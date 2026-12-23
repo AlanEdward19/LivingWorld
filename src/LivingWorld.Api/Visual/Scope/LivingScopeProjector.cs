@@ -45,7 +45,7 @@ public static class LivingScopeProjector
         foreach (var scoped in frame.Npcs)
         {
             if (!(focusedCity is { } id ? scoped.InCity(id) : isWorld && scoped.InWorld)
-                && !BodyReach.Near(bodies, scoped.Npc.CurrentLocation)) continue; // #956: o corpo conduzido e quem está perto dele, sempre
+                && scoped.Npc.ControllerId is null && !BodyReach.Near(bodies, scoped.Npc.CurrentLocation)) continue; // #956: o corpo conduzido, sempre; e quem está perto dele
             var npc = scoped.Npc;
             npcs.Add(frame.NpcVisualOf(scoped, NpcVisualOf));
             if (npc.CurrentAction == ActionType.Sleep)
@@ -114,7 +114,7 @@ public static class LivingScopeProjector
                 processes.Add(new ProcessVisual(-1_000_000 - work.Id, "build-work", work.Id, work.Progress, work.Kind, Location: work.Location));
 
         foreach (var construct in world.ExtraordinaryConstructs
-            .Where(construct => IsCellInScope(construct.Origin, focusedCity, isWorld, cityBounds))
+            .Where(construct => IsCellInScope(construct.Origin, focusedCity, isWorld, cityBounds) || BodyReach.Near(bodies, construct.Origin))
             .OrderBy(construct => construct.Id))
             processes.Add(new ProcessVisual(
                 -construct.Id - 1,

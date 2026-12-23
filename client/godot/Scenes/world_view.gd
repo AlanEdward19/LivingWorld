@@ -375,6 +375,7 @@ func _rebuild_npcs() -> void:
 func _rebuild_processes() -> void:
 	var started := Time.get_ticks_usec()
 	processes.bounds_filter = store.city.get("bounds", Rect2i()) if store.kind == "City" else Rect2i()
+	processes.power_filter = _reach_bounds()
 	processes.rebuild()
 	FrameCost.add("processes", started) # AD-189: diagnóstico do bench
 

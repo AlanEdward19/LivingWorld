@@ -838,6 +838,7 @@ func _reset_local_body() -> void:
 	_engine_cell = NO_CELL
 	_following = false
 	_asked_search = false
+	_aloft = false
 
 
 ## AD-197t: a prévia validada pelo motor (a sessão vem antes, como ao encarnar).
@@ -1725,8 +1726,11 @@ func engine_at(cell: Vector2i) -> void:
 	_follow_still = 0
 	_follow_poll = 0.0
 	_follow_from = Vector2.INF
-	await sync_pose()
-	if is_active and speed_now() <= base_speed() and fine.distance_to(before) > CUT_CELLS:
+	var by_power := _moved_by_power()
+	while _pose_reading: # a resposta a caminho pode ser de antes do salto
+		await get_tree().process_frame
+	await _read_pose()
+	if is_active and free_will != false and not by_power and not _moved_by_power() and speed_now() <= base_speed() and fine.distance_to(before) > CUT_CELLS:
 		carried.emit("%s seguiu a própria vontade." % npc_name)
 
 
@@ -1749,7 +1753,7 @@ func _follow_engine(delta: float) -> void:
 		_following = false
 		return
 	_follow_poll += delta
-	if _follow_poll < USE_POLL_S or _walk_busy or busy.active() or world_stopped(): # ocupado, `_refresh_busy` já lê a pose
+	if _follow_poll < USE_POLL_S or _walk_busy or _pose_reading or busy.active() or world_stopped(): # ocupado, `_refresh_busy` já lê a pose
 		return
 	_follow_poll = 0.0
 	_follow_still = _follow_still + 1 if _follow_from != Vector2.INF and _last_server.distance_to(_follow_from) < 0.02 else 0
@@ -1757,7 +1761,41 @@ func _follow_engine(delta: float) -> void:
 	if _follow_still >= FOLLOW_STILL:
 		_following = false
 		return
-	sync_pose()
+	_read_pose()
+
+
+## #956: a pose sem comando (o motor não a registra). Se o jogador começou a andar no meio da pergunta, vale a resposta do passo.
+var _pose_reading := false
+
+
+func _read_pose() -> void:
+	if _pose_reading or not is_active:
+		return
+	_pose_reading = true
+	var response: Dictionary = await api.player_pose(player_id)
+	_pose_reading = false
+	if is_active and response.ok and response.body is Dictionary and _walk_dir == Vector2.ZERO and not _walk_busy:
+		apply_pose(response.body)
+
+
+const POWER_MOVE_MS := 3000 ## depois de usar um poder ou de pousar, o deslocamento ainda é do poder (a resposta e o delta chegam em ordem qualquer)
+var _aloft := false
+var _power_moved_ms := -POWER_MOVE_MS
+
+
+func note_power(power: Dictionary) -> void:
+	var up: bool = not (power.get("air", {}) as Dictionary).is_empty()
+	if up or _aloft or not (power.get("casts", []) as Array).is_empty():
+		note_power_use()
+	_aloft = up
+
+
+func note_power_use() -> void:
+	_power_moved_ms = Time.get_ticks_msec()
+
+
+func _moved_by_power() -> bool:
+	return _aloft or Time.get_ticks_msec() - _power_moved_ms < POWER_MOVE_MS
 
 
 func send_walk(direction: Vector2, run: bool = false) -> void:
@@ -2013,6 +2051,7 @@ func interrupt() -> void:
 	_interrupting = true
 	_go_then = {} # #267: parou: não abre a roda do alvo
 	_stopping = true # #260: parar de propósito não é "terminou"
+	_asked_search = false # #956: leitura interrompida não abre as vagas depois
 	var stopped := busy.stopped_text()
 	var response: Dictionary = await api.player_interrupt(player_id)
 	_interrupting = false

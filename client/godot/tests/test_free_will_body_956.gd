@@ -9,12 +9,14 @@ const ActionLabels := preload("res://Store/action_labels.gd")
 const BodyScope := preload("res://Scenes/body_scope.gd")
 const Border := preload("res://tests/test_body_scope.gd")
 const T := preload("res://tests/test_inspector.gd")
+const O := preload("res://tests/observable_fixtures.gd")
 
 const BODY := 7
 const REACH := 32 ## como o motor manda em `livingState.bodyReach`
 
 var _at := Vector2(5.5, 5.5) ## onde o motor tem o corpo
 var _asked := 0
+var _commands: Array = []
 
 
 func _hud() -> PlayerHud:
@@ -24,8 +26,9 @@ func _hud() -> PlayerHud:
 	transport.on("POST /sessions", {"status": 200, "body": {"sessionToken": "tok", "playerId": "p-1"}})
 	transport.channel_replier = func(command: Dictionary) -> Dictionary:
 		var body: Variant = {"npcId": BODY, "playerId": "p-1"}
-		if String(command.command) == "walk":
+		if String(command.command) in ["walk", "pose"]:
 			_asked += 1
+			_commands.append(String(command.command))
 			body = {"playerId": "p-1", "npcId": BODY, "x": floori(_at.x), "y": floori(_at.y), "buildingId": null, "floor": 0,
 				"fx": _at.x, "fy": _at.y, "speedMps": 1.4, "cellMeters": 1.5}
 		return {"seq": command.seq, "ok": true, "status": 200, "body": body}
@@ -38,6 +41,8 @@ func _hud() -> PlayerHud:
 	await hud.incarnate(BODY, "Helena")
 	hud.sync_pose()
 	check(await wait_until(func(): return hud.fine != Vector2.INF, 120), "preparo: a pose chegou")
+	hud.free_will = true
+	_commands.clear()
 	return hud
 
 
@@ -57,6 +62,7 @@ func test_the_figure_walks_with_the_body_the_engine_moves_without_an_order() -> 
 	check(hud.fine.distance_to(Vector2(12.5, 5.5)) < 0.1, "a figura chegou aonde o motor a levou: %s" % hud.fine)
 	check(worst < 1.0, "andando, sem pulo (maior passo num quadro: %.2f células)" % worst)
 	eq(cuts, [], "perto, a cena não corta")
+	check(not "walk" in _commands and "pose" in _commands, "a pose é lida sem mandar passo (o motor não a registra)")
 	hud.queue_free()
 
 
@@ -70,6 +76,27 @@ func test_a_body_already_far_away_cuts_the_scene_and_says_so() -> void:
 	eq(cuts.size(), 1, "a cena corta uma vez")
 	check("Helena" in String(cuts[0]) if not cuts.is_empty() else false, "e a tela diz quem saiu: %s" % [cuts])
 	hud.queue_free()
+
+
+## O salto (26 m), o fio (60 m) e o teletransporte só mudam a célula na chegada: longe, mas por ordem do jogador.
+func test_a_leap_a_thread_and_a_teleport_are_not_free_will() -> void:
+	for kind in ["leap", "tether", "teleport"]:
+		var hud := await _hud()
+		var cuts: Array = []
+		hud.carried.connect(func(text: String): cuts.append(text))
+		if kind == "teleport":
+			hud.note_power_use() # a ordem saiu do painel de poderes
+		else:
+			hud.note_power({"air": {"kind": kind}, "casts": []}) # no ar; a célula ainda é a da saída
+			hud._power_moved_ms = -100000 # um arco longo: o último aviso do motor já ficou para trás
+		_at = Vector2(40.5, 5.5)
+		hud.engine_at(Vector2i(40, 5)) # pousou
+		hud.note_power({"air": {}, "casts": []})
+		check(await wait_until(func(): return hud.fine.distance_to(_at) < 0.1, 120), "%s: o corpo aparece onde chegou: %s" % [kind, hud.fine])
+		for _i in 30:
+			await tree.process_frame
+		eq(cuts, [], "%s: a cena não corta e a tela não fala em vontade própria" % kind)
+		hud.queue_free()
 
 
 func test_a_body_that_stays_put_is_not_asked_forever() -> void:
@@ -94,7 +121,7 @@ func test_the_scope_the_motor_put_the_body_in_is_asked_again() -> void:
 	app.player_hud.fine = Vector2(40.5, 15.5) # o jogador saiu da vila e soltou as teclas
 	app.session.on_snapshot(border._world())
 	app.store.cities = {"city-a": {"bounds": Rect2i(10, 10, 12, 12)}}
-	app.stream.transport.on("POST /players/", {"status": 200, "body": {"playerId": "p-1", "npcId": BODY, "x": 15, "y": 15, "buildingId": null,
+	app.stream.transport.on("GET /players/", {"status": 200, "body": {"playerId": "p-1", "npcId": BODY, "x": 15, "y": 15, "buildingId": null,
 		"floor": 0, "fx": 15.5, "fy": 15.5, "speedMps": 1.4, "cellMeters": 1.5}})
 	var before: int = border._asked(app.stream.transport, "scope=City")
 	app.store.npc_changed.emit(BODY, Vector2i(40, 15), Vector2i(15, 15), 0) # o livre-arbítrio o levou para dentro
@@ -111,8 +138,35 @@ func test_the_world_portrait_brings_the_body_and_its_form_even_inside_a_town() -
 		"power": {"manifested": true, "formId": "chama", "charge": 0, "energy": 5, "energyMax": 10, "casts": []}}]}
 	app.session.on_snapshot(world)
 	check(app.store.npcs.has(BODY), "o corpo conduzido está no retrato do mundo, mesmo sem ser externo")
-	eq(String(app.store.npcs.get(BODY, {}).get("power", {}).get("formId", "")), "chama", "com a forma que ele assumiu")
+	eq(String(app.store.npcs.get(BODY, {}).get("power", {}).get("form", "")), "chama", "com a forma que ele assumiu")
 	eq(app.store.body_reach, REACH, "e o alcance vem do motor")
+	app.queue_free()
+
+
+## Ida e volta entre o retrato da cidade e o do mundo: a figura é a mesma e fica à vista em todos os quadros, com a forma.
+func test_the_figure_never_blinks_when_the_portrait_changes() -> void:
+	var border := Border.new()
+	border.tree = tree
+	var app = await border._player_app()
+	var body: Node3D = app.world_view.npc_nodes[BODY]
+	var id := body.get_instance_id()
+	var person := {"id": {"value": BODY}, "location": {"x": 15, "y": 15}, "currentAction": 0,
+		"power": {"manifested": true, "formId": "chama", "charge": 0, "energy": 5, "energyMax": 10, "casts": []}}
+	var world: Dictionary = border._world()
+	world.payload.livingState = {"bodyReach": REACH, "npcs": [person]}
+	var city: Dictionary = O.city()
+	city.payload.livingState.npcs = [person]
+	for portrait in [world, city, world.duplicate(true)]:
+		app.session.on_snapshot(portrait)
+		for frame in 12:
+			await tree.process_frame
+			var now = app.world_view.npc_nodes.get(BODY)
+			var seen: bool = now != null and is_instance_valid(now) and now.get_instance_id() == id and now.is_visible_in_tree()
+			check(seen, "retrato %s, quadro %d: a mesma figura segue à vista" % [app.store.kind, frame])
+			if not seen:
+				app.queue_free()
+				return
+		eq(String(app.store.npcs.get(BODY, {}).get("power", {}).get("form", "")), "chama", "e a forma veio com o retrato %s" % app.store.kind)
 	app.queue_free()
 
 
@@ -124,6 +178,17 @@ func test_the_village_stays_while_the_body_is_near_its_border() -> void:
 	eq(BodyScope.wanted("City", Vector2(45.5, 15.5), city, cities, REACH), ["City", "city-b"], "dentro da outra vila: vale a outra")
 	eq(BodyScope.wanted("World", Vector2(15.5, 52.5), city, cities, REACH), ["City", "city-a"], "de volta ao alcance: a cidade")
 	eq(BodyScope.wanted("World", Vector2(15.5, 53.5), city, cities, REACH), [], "na borda do alcance: o mundo serve (histerese)")
+
+
+func test_a_power_construct_beyond_the_border_is_drawn_and_a_far_field_is_not() -> void:
+	var Processes := preload("res://Scenes/render/process_renderer.gd")
+	var shown := Processes.new()
+	shown.store = {"processes": {1: {"has_cell": true, "cell": Vector2i(25, 15), "kind": "extraordinary-construct"},
+		2: {"has_cell": true, "cell": Vector2i(25, 15), "kind": "crop"}}}
+	shown.bounds_filter = Rect2i(10, 10, 12, 12)
+	shown.power_filter = Rect2i(10, 10, 12, 12).grow(REACH)
+	eq(shown.visible_processes().map(func(p): return p.kind), ["extraordinary-construct"], "a barreira erguida fora da borda aparece; a lavoura de fora, não")
+	shown.free()
 
 
 func test_the_paper_read_by_free_will_does_not_open_the_vacancies() -> void:

@@ -46,7 +46,7 @@ public sealed class DrivenBodyScopeTests
     }
 
     [Fact]
-    public void A_driven_body_inside_the_town_is_in_the_world_portrait_too_with_who_is_near_it()
+    public void Inside_a_town_the_world_portrait_brings_the_driven_body_and_not_who_is_around_it()
     {
         var (world, _, bounds, body, mate) = Village();
         body.MoveTo(bounds.Beyond(-1), world.CurrentDate.TotalHours);
@@ -55,7 +55,36 @@ public sealed class DrivenBodyScopeTests
 
         Assert.True(body.Incarnate("p-1").IsSuccess);
 
-        Assert.Equal((true, true), (Shows(world, World, body), Shows(world, World, mate)));
+        Assert.Equal((true, false), (Shows(world, World, body), Shows(world, World, mate)));
+    }
+
+    [Fact]
+    public void Outside_the_town_the_world_portrait_brings_who_is_near_the_body_and_each_player_has_its_own_surroundings()
+    {
+        var (world, city, bounds, body, mate) = Village();
+        body.MoveTo(bounds.Beyond(2), world.CurrentDate.TotalHours);
+        mate.MoveTo(bounds.Beyond(-1), world.CurrentDate.TotalHours);
+        Assert.True(body.Incarnate("p-1").IsSuccess);
+        Assert.True(Shows(world, World, mate));
+
+        Assert.True(mate.Incarnate("p-2").IsSuccess);
+        Assert.Equal((true, true, true, true), (Shows(world, World, body), Shows(world, World, mate), Shows(world, city, body), Shows(world, city, mate)));
+    }
+
+    [Fact]
+    public void Who_leaves_the_surroundings_of_the_body_leaves_the_portrait()
+    {
+        var (world, city, bounds, body, mate) = Village();
+        Assert.True(body.Incarnate("p-1").IsSuccess);
+        body.MoveTo(bounds.Beyond(1), world.CurrentDate.TotalHours);
+        mate.MoveTo(bounds.Beyond(5), world.CurrentDate.TotalHours);
+        var near = LivingScopeProjector.Build(world, city);
+
+        mate.MoveTo(bounds.Beyond(2 + BodyReach.Cells), world.CurrentDate.TotalHours);
+        var delta = ScopeDeltaBuilder.Diff(world.CurrentDate.TotalHours, near, LivingScopeProjector.Build(world, city));
+
+        Assert.Contains(mate.Id, delta.NpcRemoved);
+        Assert.DoesNotContain(body.Id, delta.NpcRemoved);
     }
 
     [Fact]

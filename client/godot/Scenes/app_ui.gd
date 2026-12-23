@@ -311,6 +311,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.city_panel.beliefs_requested.connect(func(city_id: String): app.open_beliefs(city_id))
 	app.store.npc_changed.connect(app._on_focus_action)
 	app.store.npc_changed.connect(app._on_engine_moved) # #956
+	app.store.npc_observed.connect(app._on_body_observed) # #956
 	FrameCost.add("app.build_ui", started)
 	await _breathe(app)
 	started = Time.get_ticks_usec()

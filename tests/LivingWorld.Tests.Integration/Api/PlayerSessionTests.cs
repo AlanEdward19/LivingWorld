@@ -83,6 +83,33 @@ public class PlayerSessionTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/players/{session.PlayerId}/logout", null)).StatusCode);
     }
 
+    /// <summary>#956: a pose é só do dono do corpo (a mesma prova de identidade do passo) e perguntar não deixa registro.</summary>
+    [Fact]
+    public async Task The_pose_is_read_only_by_who_drives_the_body_and_leaves_no_record()
+    {
+        _factory.Services.GetRequiredService<SimulationHost>().Resume();
+        var (owner, session) = await Session();
+        var (other, _) = await Session();
+        long npc = FreeNpc();
+        await owner.PostAsJsonAsync($"/players/{npc}/incarnate", new { });
+        string route = $"/players/{session.PlayerId}/pose";
+        var log = _factory.Services.GetRequiredService<LivingWorld.Simulation.Players.PlayerService>().Log;
+        int recorded = log.Count;
+
+        var mine = await owner.GetAsync(route);
+        var foreign = await other.GetAsync(route);
+        var bad = _factory.CreateClient();
+        bad.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "nao-existe");
+        var unknown = await bad.GetAsync(route);
+        int after = log.Count;
+        await owner.PostAsync($"/players/{session.PlayerId}/logout", null);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.Forbidden, HttpStatusCode.Unauthorized), (mine.StatusCode, foreign.StatusCode, unknown.StatusCode));
+        Assert.Equal(npc, (await mine.Content.ReadFromJsonAsync<JsonObject>())!["npcId"]!.GetValue<long>());
+        Assert.Equal(recorded, after);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(route)).StatusCode); // sem corpo não há pose
+    }
+
     [Fact]
     public async Task With_auth_required_a_request_without_token_is_401_and_the_local_mode_keeps_the_old_routes()
     {

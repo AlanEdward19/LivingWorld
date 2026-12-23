@@ -333,6 +333,12 @@ func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: i
 	return _checked("/players/walk", {"status": response.status, "body": response.body}, "")
 
 
+## #956: a pose do corpo sem mandar nada: o motor não anda, não para e não registra.
+func player_pose(player_id: String) -> Dictionary:
+	var response: Dictionary = await _player_command({"command": "pose"}, "GET", "/players/%s/pose" % player_id.uri_encode(), null)
+	return _checked("/players/pose", {"status": response.status, "body": response.body}, "")
+
+
 ## #248: a máscara de passos ao redor do corpo (a regra do chão do motor): `x`/`y` do canto, `size`, `floor`, `buildingId`, `crowdLimit`, `mask`.
 func player_ground(player_id: String, radius: int = 8) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "ground", "r": radius}, "GET", "/players/%s/ground?r=%d" % [player_id.uri_encode(), radius], null)

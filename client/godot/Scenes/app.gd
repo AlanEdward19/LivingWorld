@@ -878,6 +878,12 @@ func _on_engine_moved(id: int, _from: Vector2i, to: Vector2i, _action: int) -> v
 		player_hud.engine_at(to)
 
 
+## #956: o que o motor diz do poder do corpo do jogador (no ar, disparando): quem se desloca por poder não foi levado pela própria vontade.
+func _on_body_observed(id: int) -> void:
+	if player_hud != null and player_hud.is_active and id == player_hud.npc_id and store.npcs.has(id):
+		player_hud.note_power(store.npcs[id].get("power", {}))
+
+
 ## #956: o corpo já está longe demais para andar até lá na tela: corta a cena (a cortina cobre e abre) e diz o que houve.
 func _on_body_carried(text: String) -> void:
 	cover_entry(true, 0.35, text)
