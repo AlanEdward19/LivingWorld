@@ -99,6 +99,38 @@ public sealed record PossessionMind
         ["distress.some"] = ["sofr", "=dor", "=dores", "=doi"],
     };
 
+    /// <summary>Palavras que perguntam por um assunto mas não dizem que ele existe: "comida" responde pela fome, e "tenho comida" não é fome.</summary>
+    private static readonly HashSet<string> AskOnly = new(StringComparer.Ordinal)
+        { "=comer", "comida", "beber", "agua", "dormir", "descansar", "companhia", "luto", "saudade", "chor", "culpa" };
+
+    /// <summary>Os assuntos de que só a frase exata do motor fala: parentesco, casa e prazo. Uma palavra trocada já é outro fato.</summary>
+    private static readonly HashSet<string> ExactTopics = new(StringComparer.Ordinal) { "spouse", "child", "parent", "housemate", "home", "since" };
+
+    /// <summary>Palavras simples que tocam prazo, lugar, o que ela quer ou a ordem que o corpo cumpriu: com elas, também só a frase exata.</summary>
+    private static readonly HashSet<string> ExactWords = Set("""
+        há tempo desde hoje longe perto fora lugar quero queria querer corpo faria fiz fez faço feito fui agir precisava vontade ordem ordens
+        obedeço obedece obedecer consinto aceito aceitar tomou tirou mando controlo controla
+        """);
+
+    /// <summary>As poucas palavras que cercam um assunto quando a pessoa o diz a seu modo ("ainda sinto muito medo aqui dentro").</summary>
+    private static readonly HashSet<string> Frame = Set("eu me estou sinto tenho muito muita ainda aqui dentro com de e um uma o a sim ah oh ai");
+
+    /// <summary>Quem sente é ela: sem uma destas palavras, o assunto solto não diz de quem é.</summary>
+    private static readonly HashSet<string> Self = Set("eu estou sinto tenho");
+
+    private static HashSet<string> Set(string words) =>
+        words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Fold).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>A palavra toca algum assunto do estado (com fato ou não)?</summary>
+    public bool Touches(string folded) => ExactWords.Contains(folded) || Topics.Any(t => WordsOf(t).Any(stem => Matches(stem, folded)));
+
+    public static bool Frames(string folded) => Frame.Contains(folded);
+
+    /// <summary>A frase dita a seu modo só afirma os assuntos <paramref name="known"/>, em primeira pessoa e com as palavras permitidas?</summary>
+    public bool Affirms(IReadOnlyList<string> words, IReadOnlySet<string> known) => words.Any(Self.Contains)
+        && words.All(w => Frame.Contains(w) || !ExactWords.Contains(w)
+            && known.Any(t => !ExactTopics.Contains(t) && WordsOf(t).Any(stem => !AskOnly.Contains(stem) && Matches(stem, w))));
+
     /// <summary>As palavras que não afirmam fato nenhum do mundo: sem gente ("alguém"), sem prazo ("dias") e sem o que se viu ou aconteceu
     /// ("vi", "entrou"). O texto que usa outra é recusado.</summary>
     private const string DefaultPlain = """
@@ -107,7 +139,7 @@ public sealed record PossessionMind
         só somente apenas mais menos muito muita pouco pouca tão tanto tanta tudo nada algo ninguém cada outro outra mesmo mesma
         próprio própria todo toda ainda já agora hoje sempre nunca jamais talvez aqui ali aí lá cá dentro fora perto longe antes depois
         enquanto eu você me mim comigo te ti contigo ele ela eles elas nós lhe se si isso isto esse essa este esta esses essas estes estas
-        aquilo aquele aquela meu minha meus minhas seu sua seus suas teu tua não sim oh ah ai ei hum bem mal
+        aquilo aquele aquela meu minha meus minhas seu sua seus suas teu tua não sim oh ah ai ei hum
         é era és sou somos são foi fui ser sendo seja está estou estar estava esteja tem tenho ter tinha tenha há haver
         vai vou ir vá volta voltar volte devolva devolver devolve pare parar para parem deixa deixar deixe solta soltar solte
         larga largar largue quero quer querer queria queira posso pode poder possa podia consigo consegue conseguir preciso precisa
@@ -117,12 +149,12 @@ public sealed record PossessionMind
         fiz faça faria fazendo feito agir penso pensa pensar pense entendo entende entender entenda acredito acreditar lembro lembrar
         esqueço esquecer espero esperar espere fico fica ficar fique continuo continua continuar continue consinto aceito aceitar
         obedeço obedece obedecer mando manda mandar mande controlo controla controlar controle uso usa usar use tomou tomar tirou tirar
-        tire existo gosto gosta gostar importo importa importar
+        tire existo importo importa importar
         corpo mente voz boca mãos mão olhos cabeça pés pernas braços coração vontade vida escolha escolher ordem ordens
         nome vez vezes tempo momento coisa coisas jeito lugar silêncio escuro resposta
         daqui dali daí dele dela deles delas desse dessa deste desta nesse nessa neste nesta nele nela disto disso nisto nisso daquilo naquilo
         favor obrigado obrigada desculpe perdão socorro ajude difícil fácil certo errado possível impossível estranho estranha
-        apesar mesmo aliás enfim logo grande pequeno enorme pior melhor bom boa ruim
+        apesar mesmo aliás enfim logo grande pequeno enorme
         """;
 
     /// <summary>A frase de uma chave (a do cenário, senão a padrão).</summary>
