@@ -158,6 +158,14 @@ func test_lightning_only_in_the_storm_of_the_engine_and_thunder_comes_after() ->
 		sky.storm = false
 		sky.advance(0.1)
 	check(absf(app._environment.ambient_light_energy - base) < 0.001, "e a luz volta")
+	sky._flash_age = 0.0
+	sky.advance(0.08)
+	check(app._environment.ambient_light_energy > base + 0.1, "outro clarão aceso")
+	sky.paused = true
+	for i in 20:
+		sky.advance(0.1)
+	check(absf(app._environment.ambient_light_energy - base) < 0.001, "pausar no meio do clarão não deixa a tela clara")
+	sky.paused = false
 	app.ambience.set_muted(false)
 	app.ambience.thunder(0.0)
 	app.ambience._process(0.1)

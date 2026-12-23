@@ -70,6 +70,7 @@ func build(p_map_size: Vector2) -> void:
 
 
 func advance(delta: float) -> void:
+	_step_flash(delta) # o clarão já aceso se apaga mesmo com o jogo pausado
 	if paused:
 		return
 	_step_storm(delta)
@@ -81,7 +82,7 @@ func advance(delta: float) -> void:
 			cloud.position.x = -map_size.x * 0.3
 
 
-func _step_storm(delta: float) -> void:
+func _step_flash(delta: float) -> void:
 	if _flash_age >= 0.0:
 		_flash_age += delta
 		var level := flash_at(_flash_age) * _flash_power
@@ -89,6 +90,9 @@ func _step_storm(delta: float) -> void:
 			_flash_age = -1.0
 			level = 0.0
 		lightning.emit(level)
+
+
+func _step_storm(delta: float) -> void:
 	if not storm:
 		return
 	_next_flash -= delta
