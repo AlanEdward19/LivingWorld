@@ -124,16 +124,10 @@ public sealed class GaleTests
     {
         var v = BeforeTheGale("""{ "HurtMs": 17.2, "HurtPerHourPerMs": 1 }""");
         var outside = v.World.AliveNpcIndex.Alive.Where(n => n.CurrentAction == ActionType.Idle && !n.IsAway).Take(2).ToList();
-        foreach (var npc in outside)
-        {
-            var street = npc.CurrentLocation;
-            while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
-            npc.ExitBuilding();
-            npc.MoveTo(street, v.World.CurrentDate.TotalHours);
-            npc.SetControlledAction(ActionType.Idle);
-        }
+        outside.ForEach(KeepOut);
         v.Clock.Run(v.World, 1);
         Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.GaleInjury); // a hora de correr
+        outside.ForEach(KeepOut); // a ordem vale também para quem decidiu correr nessa hora
         outside[0].SetHealth(80);
         outside[1].SetHealth(5);
         while (Gales.WindNow(v.World) > 0) v.Clock.Run(v.World, 1);
@@ -144,6 +138,15 @@ public sealed class GaleTests
         Assert.False(outside[1].IsAlive);
         Assert.Contains(v.Log.Events, e => e.Kind == WorldEventKind.Death && e.Payload.Contains("vendaval", StringComparison.Ordinal));
         Assert.True(hurt.Count <= 5, $"{hurt.Count} feridos: quem se abrigou não se fere");
+
+        void KeepOut(Npc npc)
+        {
+            var street = npc.CurrentLocation;
+            while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
+            npc.ExitBuilding();
+            npc.MoveTo(street, v.World.CurrentDate.TotalHours);
+            npc.SetControlledAction(ActionType.Idle);
+        }
     }
 
     /// <summary>Quem o vendaval pega no caminho ou no canteiro segue de onde o corpo está: do começo ao fim dele, minuto a minuto, ninguém que
