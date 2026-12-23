@@ -55,6 +55,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadDisease, "Disease"),
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
+        .. Group(WorldRulesScenarioLoader.LoadFire, "Fire"), // #210: causa nova de incêndio soma por Id
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut Rooms Needs[] NeedStartJitter "

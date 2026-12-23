@@ -8,7 +8,8 @@
 1. **Causa** (`Causes[]`: `{Id, Kind, Rate, HeatPm}`). O tipo diz quem sorteia: `hearth` (por casa habitada e ano, a qualquer hora do dia),
    `workshop` (por oficina aberta e ano), `lightning` (por km² e dia de tempestade), `arson` (por mágoa forte e ano; quem é
    visto responde por isso) e `external` (ninguém sorteia). Desastre, poder ou impacto acende por `Fires.Ignite(world, ctx, causa, célula)`:
-   qualquer id declarado vale, o motor não conhece nome nenhum.
+   qualquer id declarado vale, o motor não conhece nome nenhum. Um pacote ([packs.md](packs.md)) soma causas por `Id`; se o cenário não
+   declara `Causes` (usa as padrão), a lista do pacote toma o lugar delas.
 2. **Queima**, a cada `StepMinutes`: cresce com o combustível (madeira, pedra, lavoura madura, mata) e a secura; come o que queima.
 3. **Propagação**: chance por alvo perto, maior a favor do vento e no seco. O que já queimou não reacende no mesmo surto.
 4. **Gente**: a fumaça acorda quem dorme no prédio, quem está dentro foge, quem vê grita e quem ouve levanta. Adultos saudáveis fazem a
