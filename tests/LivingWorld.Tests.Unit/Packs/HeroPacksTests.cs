@@ -279,39 +279,72 @@ public class HeroPacksTests
         }
     }
 
-    /// <summary>3º aceite: quem usa fica melhor (a forma seguinte se aprende treinando) e a cidade que vê reage.</summary>
+    /// <summary>3º aceite: quem usa fica melhor e a cidade que vê reage. O domínio só vem do que o personagem faz (usar e carregar), e quem ensina a
+    /// forma é a passada de hora em hora do relógio do mundo.</summary>
     [Theory]
-    [InlineData("brasa-interior", "disparo-de-brasa", "brasa-rubra")]
-    [InlineData("doze-vidas", null, "vidro-lido")]
-    [InlineData("fio-e-telhado", "novelo-de-impacto", "fio-dourado")]
-    [InlineData("filho-do-poente", "sopro-de-inverno", "sol-inteiro")]
-    public void Use_teaches_and_the_town_reacts(string id, string? used, string learned)
+    [InlineData("brasa-interior", "disparo-de-brasa", "brasa-rubra", 15)]
+    [InlineData("fio-e-telhado", "novelo-de-impacto", "fio-dourado", 25)]
+    [InlineData("filho-do-poente", "sopro-de-inverno", "sol-inteiro", 30)]
+    public void Use_teaches_and_the_town_reacts(string id, string used, string learned, int level)
     {
         var scene = new Scene(id);
         var world = scene.World;
-        bool Knows() => scene.State.Runtime?.LearnedForms?.Contains(learned) == true;
-        Assert.False(Knows());
-        if (used is not null)
+        Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        int Mastery() => scene.State.Runtime?.MasteryMilli ?? 0;
+        Assert.True(Mastery() < level * 1000 && !Knows(scene, learned), $"já sabia: domínio {Mastery()}");
+        Assert.False(PowerCommands.Form(world, scene.Ctx, scene.Hero, learned).IsSuccess);
+        int uses = 0;
+        for (int turn = 0; turn < 200 && Mastery() < level * 1000; turn++)
         {
-            for (int i = 0; i < 40; i++)
-            {
-                scene.Reset(3);
-                world.UpsertExtraordinaryCarrier(scene.State with { Runtime = scene.State.Runtime! with { LearnedForms = null, MasteryMilli = i * 1000 * 3 / 2 } });
-                if (i % 10 == 0) Assert.True(PowerCommands.Use(world, scene.Ctx, scene.Hero, used, scene.Other.Id, null).IsSuccess);
-            }
-        }
-        else // o relógio lê a forma de quem a mostra por perto
-        {
-            Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, scene.Ctx, scene.Other.Id, "caca-de-vidro").IsSuccess);
             Place(world, scene.Hero, scene.Start);
-            Place(world, scene.Other, new CellCoord(scene.Start.X + 1, scene.Start.Y));
-            Assert.True(PowerCommands.Form(world, scene.Ctx, scene.Other, "cacador-de-vidro").IsSuccess);
+            Place(world, scene.Other, new CellCoord(scene.Start.X + 3, scene.Start.Y));
+            scene.Other.SetHealth(100); // o parceiro de treino aguenta; nada do estado de quem treina é escrito aqui
+            var done = PowerCommands.Use(world, scene.Ctx, scene.Hero, used, scene.Other.Id, null);
+            if (done is { IsSuccess: true, Value.Applied: true })
+            {
+                uses++;
+                scene.Fast((int)done.Value.ReadyInMs + Fine);
+                continue;
+            }
+            var charge = PowerCommands.Charge(world, scene.Ctx, scene.Hero, true); // a reserva acabou: carrega parado, como no jogo
+            Assert.True(charge.IsSuccess, $"nem usa ({done.Error ?? done.Value!.Reason}) nem carrega ({charge.Error})");
+            scene.Fast(20_000);
         }
-        PowerForms.LearnDue(world, scene.Ctx, scene.Hero);
-        Assert.True(Knows());
-        Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.PowerFormLearned);
-        Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryCulturalReaction);
+        Assert.True(uses >= 5 && Mastery() >= level * 1000, $"{uses} usos deram domínio {Mastery()}");
+        scene.Clock.Run(world, 1);
+        Assert.True(Knows(scene, learned));
+        Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.PowerFormLearned && e.Payload.StartsWith($"{scene.Hero.Id.Value}|", StringComparison.Ordinal)
+            && e.Payload.EndsWith($"|{learned}|training:{level}", StringComparison.Ordinal));
+        AssertTownReacted(scene);
+        Assert.True(PowerCommands.Form(world, scene.Ctx, scene.Hero, learned).IsSuccess); // e o que aprendeu serve
     }
+
+    /// <summary>O relógio aprende por contato: só depois de ver de perto a forma de outro portador.</summary>
+    [Fact]
+    public void The_watch_learns_the_form_it_meets_and_the_town_reacts()
+    {
+        const string learned = "vidro-lido";
+        var scene = new Scene("doze-vidas");
+        var world = scene.World;
+        Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        Place(world, scene.Hero, scene.Start);
+        Assert.True(PowerCommands.Form(world, scene.Ctx, scene.Hero, "barro-antigo").IsSuccess);
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, scene.Ctx, scene.Other.Id, "caca-de-vidro").IsSuccess);
+        scene.Clock.Run(world, 1);
+        Assert.False(Knows(scene, learned)); // o caçador ainda não mostrou a forma
+        Place(world, scene.Hero, scene.Start);
+        Place(world, scene.Other, new CellCoord(scene.Start.X + 1, scene.Start.Y));
+        Assert.True(PowerCommands.Form(world, scene.Ctx, scene.Other, "cacador-de-vidro").IsSuccess);
+        new PowerRealtimeSystem().Tick(world, scene.Ctx); // a passada da hora, com os dois ainda frente a frente
+        Assert.True(Knows(scene, learned));
+        Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.PowerFormLearned && e.Payload.EndsWith($"|{learned}|contact:cacador-de-vidro", StringComparison.Ordinal));
+        AssertTownReacted(scene);
+    }
+
+    private static bool Knows(Scene scene, string form) => scene.State.Runtime?.LearnedForms?.Contains(form) == true;
+
+    private static void AssertTownReacted(Scene scene) =>
+        Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryCulturalReaction && e.Payload.StartsWith($"{scene.Hero.Id.Value}|", StringComparison.Ordinal));
 
     /// <summary>A pedra que veio com ele o enfraquece: perto do caco nenhum poder sai; longe, volta.</summary>
     [Fact]

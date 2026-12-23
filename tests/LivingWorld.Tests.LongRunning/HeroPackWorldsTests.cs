@@ -59,11 +59,16 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
             + $"formas assumidas {packed.Forms}, {packed.Ms} ms em 5 anos (sem pacote {plain.Ms} ms)";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("LW_HERO_PACKS_OUT") is { Length: > 0 } path) File.AppendAllLines(path, [line]);
+        Assert.True(plain.Alive >= MinAlive, $"{period}: {plain.Alive} vivos sem o pacote: a comparação não vale");
+        Assert.True(packed.Alive >= MinAlive, $"{id}: {packed.Alive} vivos, mínimo {MinAlive}");
         Assert.True(packed.Alive >= plain.Alive / 2, $"{id}: {packed.Alive} vivos contra {plain.Alive} sem o pacote");
         Assert.True(packed.Carriers > 0, $"{id}: o poder se perdeu em cinco anos");
     }
 
     private const ulong Seed = 694; // fixa: as medidas se comparam
+
+    /// <summary>Cada período começa com 14 ou 15 pessoas: menos de 10 vivas em cinco anos é uma vila que está acabando.</summary>
+    private const int MinAlive = 10;
 
     private static (int Alive, int Carriers, int Homicides, int Forms, long Ms, string Bearer) Live(string period, string? id)
     {
