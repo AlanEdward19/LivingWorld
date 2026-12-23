@@ -751,8 +751,8 @@ public static class Wardrobe
         if (BedAfterShift(world, owner, nowMs, untilMs)) return true; // #416: o do turno da noite deita ao voltar, de manhã, fora do hábito da noite
         if (Rhythm.WantsBed(world, owner, nowMs)) return true; // #607: já quer a cama agora, a caminho do guarda-roupa: o vigia que voltou do turno às 6:05 achava o único pijama lavado às 6:15 e deitava de roupa de casa
         for (long ms = nowMs; ms < untilMs; ms += WorldMillis.PerHour)
-            if (Asleep(world, owner, rules, ms)) return true;
-        return Asleep(world, owner, rules, untilMs);
+            if (Asleep(world, owner, rules, ms) || Rhythm.WantsBed(world, owner, ms)) return true; // #961: e o sono que ele terá até lá (o vigia que deita à tarde, antes do turno, fora do hábito): os dois pijamas iam ao varal e ele deitava de roupa de casa
+        return Asleep(world, owner, rules, untilMs) || Rhythm.WantsBed(world, owner, untilMs);
     }
 
     /// <summary>#416 (AD-327): o dono está no turno, volta antes de <paramref name="untilMs"/> e chega com o sono (a queda de vigília até a volta) abaixo de <c>bed.neverAbove</c>: deita ao chegar (o turno da noite).</summary>
