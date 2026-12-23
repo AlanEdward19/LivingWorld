@@ -98,7 +98,7 @@ public static class SleepPlace
     }
 
     /// <summary>Quantos da casa (de todas as famílias dela), fora <paramref name="self"/>, já dormem na peça (ou vão até ela pelo uso, o corpo conduzido).</summary>
-    private static int Taken(WorldState world, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, Npc self)
+    internal static int Taken(WorldState world, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, Npc self)
     {
         int count = 0;
         var at = pieces[piece].Spot!.Value;
