@@ -29,6 +29,8 @@ var light: OmniLight3D = null
 var landed := false ## já bateu (projétil, feixe)
 var hit_from := Vector3.ZERO ## escudo: de onde veio o último golpe
 var hit_age := -1.0
+var mine := false ## sai do corpo do jogador: nunca perde a vez
+var plan: Dictionary = {} ## {start, hit} em ms de mundo: quando o motor diz que sai e que bate
 var memory: Dictionary = {} ## o que o interpretador guarda entre quadros
 
 
@@ -50,6 +52,13 @@ func presence() -> float:
 	if leaving >= 0.0:
 		return on * (1.0 - smoothstep(0.0, FADE_OUT, leaving))
 	return on * (smoothstep(0.0, minf(FADE_OUT, life * 0.4), life - age) if life < INF else 1.0)
+
+
+## 0..1 do caminho até bater: pelo relógio do mundo quando o motor marcou o instante, senão em `seconds` do próprio efeito.
+func flown(seconds: float) -> float:
+	if plan.is_empty():
+		return clampf(age / maxf(seconds, 0.02), 0.0, 1.0)
+	return clampf((float(layer.clock_ms.call()) - plan.start) / (plan.hit - plan.start), 0.0, 1.0)
 
 
 func alive() -> bool:

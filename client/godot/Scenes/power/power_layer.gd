@@ -2,8 +2,9 @@ extends Node3D
 ## #692 (ADR-0075): a camada de poderes: recebe "este efeito, deste corpo até ali" e desenha pelo dado (`Presentation`). Não decide nada do
 ## mundo: o que existe e quando vem da projeção `power {...}` do motor.
 ## Orçamento declarado: no máximo MAX_EFFECTS vivos, MAX_DRAWS desenhos e MAX_LIGHTS luzes. As peças são nós emprestados de uma reserva só
-## (qualquer peça serve a qualquer efeito); passou do orçamento, o efeito novo perde as peças menos importantes e o mais velho de um golpe
-## só dá a vez. Sem efeito vivo não há processo por quadro nem nó criado.
+## (qualquer peça serve a qualquer efeito); apertou, o efeito novo perde as peças menos importantes (cada vaga tem a dela guardada: nenhum
+## fica sem desenho) e, cheia, sai o mais longe da câmera. O do corpo do jogador nunca sai e desenha inteiro, tirando do mais longe.
+## Sem efeito vivo não há processo por quadro nem nó criado.
 
 const Fx := preload("res://Scenes/power/power_fx.gd")
 const Kit := preload("res://Scenes/power/fx_kit.gd")
@@ -26,6 +27,8 @@ const MIN_PARTS := 1 ## com o orçamento apertado cada efeito ainda desenha o es
 const FAR_U := 34.0 ## além disso (u da câmera) o efeito nasce só com as peças principais
 const SHAKE_FULL_U := 8.0 ## até aqui o tremor chega inteiro; some em SHAKE_GONE_U
 const SHAKE_GONE_U := 40.0
+const NEAR_TIE_U := 0.5 ## dois efeitos a esta diferença de distância estão "igualmente longe": sai o golpe mais velho
+const NEXT_TO_U := 1.6 ## u: o alvo a mais que isto do ponto do impacto não foi atingido
 const FOV_BACK := 5.0 ## por segundo: a volta do campo de visão
 
 signal sounded(fx, stage: String, at: Vector3) ## o som liga aqui: stage = charge, fire, impact, loop
@@ -36,6 +39,7 @@ var ground_at := Callable() ## (Vector3) -> altura do chão ou NAN
 var eye := Callable() ## () -> Vector3: onde está a câmera (tremor, som e detalhe pela distância)
 var shake_cb := Callable()
 var fov_cb := Callable() ## (graus)
+var clock_ms := Callable() ## () -> o relógio do mundo em ms: quem tem instante marcado pelo motor (`plan`) chega por ele
 var calm := false ## Opções: "Reduzir clarões": brilho mais baixo, sem clarão branco, sem tremor nem golpe de campo de visão
 var calm_of := Callable() ## () -> bool: a opção de agora (vale na hora, sem reabrir o mundo)
 var daylight := Callable() ## () -> 0..1: a claridade do céu (a poeira escurece à noite)
@@ -78,7 +82,8 @@ func flash_scale() -> float:
 
 
 ## Toca um efeito do catálogo. `spec`: actor, target (nós), from, to (Vector3), ms (duração; 0 = a do dado), loop (dura até `stop`), charge.
-## Devolve o número do efeito, ou 0 se o catálogo não o tem (o motor pode mandar um id que o cenário não descreve).
+## `plan` {start, hit} (ms de mundo): o disparo sai e bate nesses instantes do motor. Devolve o número do efeito, ou 0 se o catálogo não o
+## tem (o motor pode mandar um id que o cenário não descreve) ou se a casa está cheia e ele seria o mais longe.
 func play(effect_id: String, spec: Dictionary = {}) -> int:
 	var data: Variant = catalog.effects.get(effect_id)
 	return play_data(data, spec) if data is Dictionary else 0
@@ -88,8 +93,6 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	if calm_of.is_valid():
 		calm = calm_of.call()
 	_match_sky()
-	if _live.size() >= MAX_EFFECTS:
-		_drop(_oldest())
 	var fx := Fx.new()
 	fx.id = _next
 	_next += 1
@@ -105,15 +108,28 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	fx.from = spec.get("from", Vector3.ZERO)
 	fx.to = spec.get("to", fx.from + Vector3(0, 0, 4))
 	fx.memory.fixed_to = spec.has("to")
-	fx.life = INF if spec.get("loop", false) else _life_ms(data, float(spec.get("ms", 0.0))) / 1000.0
+	fx.mine = bool(fx.actor.get("driven")) if is_instance_valid(fx.actor) and fx.actor.get("driven") != null else false
+	fx.life = INF if spec.get("loop", false) else _life_ms(data, float(spec.get("ms", 0.0))) / 1000.0 + float(fx.kind.get_script_constant_map().get("AFTER_S", 0.0))
+	if spec.has("plan") and clock_ms.is_valid() and float(spec.plan.hit) > float(spec.plan.start):
+		fx.plan = spec.plan
 	_anchor(fx)
+	if _live.size() >= MAX_EFFECTS:
+		var out = _least(fx)
+		if out == fx:
+			return 0
+		_drop(out)
 	_borrow(fx)
 	_live.append(fx)
 	fx.kind.step(fx, 0.0)
 	set_process(true)
-	_announce(fx, "loop" if fx.life == INF else String(fx.kind.STAGE), fx.from)
-	if fx.kind.HITS_AT_START:
-		impact(fx, fx.from)
+	var stage := "loop" if fx.life == INF else String(fx.kind.STAGE)
+	if not fx.kind.HITS_AT_START:
+		_announce(fx, stage, fx.from)
+		return fx.id
+	var at: Vector3 = fx.memory.get("at", fx.from) # o que estoura longe soa e treme lá, não em quem lançou
+	if stage != "impact":
+		_announce(fx, stage, at)
+	impact(fx, at)
 	return fx.id
 
 
@@ -147,7 +163,7 @@ func note_hit(actor: Node3D, from: Vector3) -> void:
 ## O instante em que bate: som, tremor, campo de visão, pausa e, se o alvo tem escudo, a ondulação.
 func impact(fx, at: Vector3) -> void:
 	_announce(fx, "impact", at)
-	if fx.target != null and is_instance_valid(fx.target):
+	if fx.target != null and is_instance_valid(fx.target) and Vector2(fx.target.position.x - at.x, fx.target.position.z - at.z).length() < NEXT_TO_U:
 		note_hit(fx.target, fx.from)
 	if calm:
 		return
@@ -247,7 +263,7 @@ func _anchor(fx) -> void:
 		fx.from = body.position + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
 	elif fx.age == 0.0:
 		fx.feet = Vector3(fx.from.x, height_under(fx.from), fx.from.z)
-	if fx.target != null and is_instance_valid(fx.target):
+	if fx.target != null and is_instance_valid(fx.target) and not fx.memory.fixed_to:
 		fx.to = fx.target.position + Vector3(0, 0.68 * fx.target.scale.y, 0)
 	elif fx.age == 0.0 and not fx.memory.fixed_to and fx.actor != null and is_instance_valid(fx.actor):
 		fx.to = fx.from + Vector3(sin(fx.actor.rotation.y), 0, cos(fx.actor.rotation.y)) * 4.0
@@ -271,15 +287,15 @@ func height_under(at: Vector3) -> float:
 
 func _borrow(fx) -> void:
 	var wanted: Array = fx.kind.parts(fx)
-	var far := eye.is_valid() and (eye.call() as Vector3).distance_to(fx.from) > FAR_U
 	var share := int(ceil(float(MAX_DRAWS) / MAX_EFFECTS)) # o que cabe a cada um com a casa cheia
-	var room := MAX_DRAWS - _used
 	var count := wanted.size()
-	if far:
+	if fx.mine:
+		_make_room(count)
+	elif away(fx) > FAR_U:
 		count = mini(count, 2)
-	if room < MAX_DRAWS / 3: # enchendo: só o essencial de cada um
+	if not fx.mine and MAX_DRAWS - _used < MAX_DRAWS / 3: # enchendo: só o essencial de cada um
 		count = mini(count, share)
-	count = clampi(count, MIN_PARTS, maxi(room, 0))
+	count = clampi(count, MIN_PARTS, maxi(_room(), MIN_PARTS))
 	var box: float = fx.kind.BOUNDS * fx.size() + fx.from.distance_to(fx.to) + 2.0 # o programa move os vértices: a caixa é dita aqui
 	for i in count:
 		var spec: Array = wanted[i] # [programa, malha, material próprio?]
@@ -298,6 +314,8 @@ func _borrow(fx) -> void:
 		node.set_instance_shader_parameter("p1", Vector4.ZERO)
 		fx.parts.append(node)
 	_used += count
+	if fx.mine and float(fx.data.light) > 0.0 and _free_lights.is_empty() and _lights.size() >= MAX_LIGHTS:
+		_free_light()
 	if float(fx.data.light) > 0.0 and (not _free_lights.is_empty() or _lights.size() < MAX_LIGHTS):
 		fx.light = _free_lights.pop_back() if not _free_lights.is_empty() else _make_light()
 		fx.light.light_color = fx.color(0).lerp(Color.WHITE, 0.15)
@@ -335,17 +353,74 @@ func _drop(fx) -> void:
 		_free.append(node)
 	_used -= fx.parts.size()
 	fx.parts.clear()
-	if fx.light != null:
-		fx.light.visible = false
-		_free_lights.append(fx.light)
-		fx.light = null
+	_put_out(fx)
 	if fx.kind.has_method("done"):
 		fx.kind.done(fx)
 
 
-## Quem dá a vez quando lota: o golpe mais velho; só depois um que dura (aura, escudo).
-func _oldest():
+func _put_out(fx) -> void:
+	if fx.light != null:
+		fx.light.visible = false
+		_free_lights.append(fx.light)
+		fx.light = null
+
+
+## Quantas peças o próximo efeito pode pegar: uma fica guardada para cada vaga que ainda sobra depois dele.
+func _room() -> int:
+	return MAX_DRAWS - _used - maxi(MAX_EFFECTS - _live.size() - 1, 0) * MIN_PARTS
+
+
+## A distância da câmera à ponta mais perto do efeito (0 sem câmera ligada).
+func away(fx) -> float:
+	if not eye.is_valid():
+		return 0.0
+	var from: Vector3 = eye.call()
+	return minf(from.distance_to(fx.from), from.distance_to(fx.to))
+
+
+## O efeito do jogador desenha inteiro: os mais longe largam o que não é essencial até caber.
+func _make_room(count: int) -> void:
+	if _room() >= count:
+		return
+	var others: Array = _live.filter(func(fx) -> bool: return not fx.mine and fx.parts.size() > MIN_PARTS)
+	var gap := {}
+	for fx in others:
+		gap[fx] = away(fx)
+	others.sort_custom(func(a, b) -> bool: return gap[a] > gap[b])
+	for fx in others:
+		while fx.parts.size() > MIN_PARTS and _room() < count:
+			var node: MeshInstance3D = fx.parts.pop_back()
+			node.visible = false
+			_free.append(node)
+			_used -= 1
+
+
+func _free_light() -> void:
+	var far = null
 	for fx in _live:
+		if fx.light != null and not fx.mine and (far == null or away(fx) > away(far)):
+			far = fx
+	if far != null:
+		_put_out(far)
+
+
+## Quem dá a vez quando lota: o mais longe da câmera, contando o que chega (`fresh`); empatados, o golpe mais velho antes de um que dura
+## (aura, escudo). O do jogador só entra na conta se não há outro.
+func _least(fresh):
+	var pool: Array = _live.filter(func(fx) -> bool: return not fx.mine)
+	if pool.is_empty():
+		if not fresh.mine:
+			return fresh
+		pool = _live
+	var gap := {}
+	var far := 0.0
+	for fx in pool:
+		gap[fx] = away(fx)
+		far = maxf(far, gap[fx])
+	if not fresh.mine and away(fresh) > far + NEAR_TIE_U:
+		return fresh
+	pool = pool.filter(func(fx) -> bool: return gap[fx] >= far - NEAR_TIE_U)
+	for fx in pool:
 		if fx.life < INF:
 			return fx
-	return _live[0]
+	return pool[0]

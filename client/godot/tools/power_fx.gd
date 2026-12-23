@@ -1,7 +1,7 @@
 extends Node3D
 ## #692: galeria dos efeitos de poder (só captura; nada vai para o jogo): cada efeito do dado de exemplo num pedaço de rua, com dois corpos,
 ## em alguns instantes da vida dele. Uso (sem API): godot --path client/godot res://tools/power_fx.tscn -- out=<pasta> [only=<id,id>]
-## [light=day|dusk|night] [at=0.1,0.4] [cam=near|iso|low|back] [data=<arquivo json>] [stress=50] [forms=1] [poses=1]
+## [light=day|dusk|night] [at=0.1,0.4] [cam=near|iso|low|back] [data=<arquivo json>] [stress=50] [forms=1] [poses=1] [damage=1]
 
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const PowerLayer := preload("res://Scenes/power/power_layer.gd")
@@ -10,7 +10,7 @@ const ActionLabels := preload("res://Store/action_labels.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
 const Poses := preload("res://Scenes/power/power_poses.gd")
 
-var args := {"out": "/tmp", "only": "", "light": "dusk", "at": "", "cam": "near", "data": "res://tests/fixtures/power_presentation.json", "stress": "0", "forms": "", "poses": ""}
+var args := {"out": "/tmp", "only": "", "light": "dusk", "at": "", "cam": "near", "data": "res://tests/fixtures/power_presentation.json", "stress": "0", "forms": "", "poses": "", "damage": ""}
 var layer
 var caster
 var foe
@@ -211,6 +211,9 @@ func _poses() -> void:
 
 
 func _run() -> void:
+	if args.damage != "":
+		await _damaged()
+		return
 	if int(args.stress) > 0:
 		await _stress(int(args.stress))
 		return
@@ -272,3 +275,25 @@ func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [args.out, name])
 	print("shot ", name)
+
+
+## Quatro casas do jogo com a estrutura cada vez mais ferida, da rua, de cima e de perto.
+func _damaged() -> void:
+	for child in get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.mesh is BoxMesh and n.mesh.size.y > 0.21):
+		child.visible = false
+	var town := preload("res://Scenes/render/building_renderer.gd").new()
+	add_child(town)
+	var pms := [120, 380, 650, 1000]
+	for i in 4:
+		var plan: Array = []
+		for cell in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2)] + ([] if i == 1 else [Vector2i(2, 2)]):
+			plan.append({"cell": cell, "material": i % 2 if cell != Vector2i(1, 2) else 3})
+		town.upsert({"id": 40 + i, "cell": Vector2i(-9 + i * 5, -4), "floors": 1 + i % 2, "type": i, "footprint": plan, "walls": [], "doors": [{"cell": Vector2i(1, 2), "side": 2}]}, {"building_id": 40 + i, "function": "structure", "damage_pm": pms[i]})
+	for shot in [["rua", Vector3(0.5, 2.6, 8.5), Vector3(0.5, 0.9, -2)], ["cima", Vector3(9, 11, 9), Vector3(0.5, 0, -2)], ["perto", Vector3(3.2, 1.1, 2.4), Vector3(3.0, 0.9, -1)], ["ruina", Vector3(6.0, 1.3, 2.6), Vector3(7.6, 0.9, -1.2)]]:
+		cam.position = shot[1]
+		cam.look_at(shot[2])
+		cam.fov = 60.0
+		for i in 6:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/dano-%s.png" % [args.out, shot[0]])

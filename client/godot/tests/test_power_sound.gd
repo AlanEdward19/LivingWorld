@@ -82,3 +82,47 @@ func test_effects_ask_for_their_layers_where_they_happen() -> void:
 	eq(sound._drones.filter(func(s: Array) -> bool: return s[1] != null).size(), 0, "e se cala com ele")
 	eq(sound.find_children("*", "AudioStreamPlayer3D", true, false).size(), PowerSound.VOICES + PowerSound.DRONES, "as vozes são fixas")
 	layer.free()
+
+
+## Revisão do #698, item 8: as vozes que se sustentam são das mais perto de quem ouve, e a do corpo do jogador nunca fica sem.
+func test_the_sustained_voices_go_to_the_nearest_and_always_to_the_player() -> void:
+	var layer = PowerLayer.new()
+	layer.catalog = Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string(SAMPLE)))
+	tree.root.add_child(layer)
+	layer.process_mode = Node.PROCESS_MODE_DISABLED
+	var ear := [Vector3.ZERO]
+	layer.eye = func() -> Vector3: return ear[0]
+	var sound := PowerSound.new()
+	sound.setup(layer)
+	layer.add_child(sound)
+	var body := FakeBody.new()
+	tree.root.add_child(body)
+	body.position = Vector3(40, 0, 0)
+	var ids: Array = []
+	for i in 10: # as mais longe primeiro: pela ordem de chegada elas ficariam com as vozes
+		ids.append(layer.play("egide", {"from": Vector3(30.0 - i * 3.0, 0, 0), "to": Vector3(30.0 - i * 3.0, 0, 1), "loop": true}))
+	var mine: int = layer.play("egide", {"actor": body, "loop": true})
+	for i in 60:
+		layer.advance(1.0 / 60.0)
+		sound._process(1.0 / 60.0)
+	var heard := func() -> Array:
+		var out: Array = sound._drones.map(func(slot: Array) -> int: return slot[1].id if slot[1] != null else 0)
+		out.sort()
+		return out
+	eq(heard.call(), [ids[6], ids[7], ids[8], ids[9], mine], "as quatro mais perto e a do jogador")
+	ear[0] = Vector3(30, 0, 0)
+	for i in 60:
+		layer.advance(1.0 / 60.0)
+		sound._process(1.0 / 60.0)
+	eq(heard.call(), [ids[0], ids[1], ids[2], ids[3], mine], "quem ouve andou: as vozes trocam de dono")
+	layer.stop(ids[0])
+	for i in 60:
+		layer.advance(1.0 / 60.0)
+		sound._process(1.0 / 60.0)
+	eq(heard.call(), [ids[1], ids[2], ids[3], ids[4], mine], "a que acaba dá lugar à próxima")
+	body.free()
+	layer.free()
+
+
+class FakeBody extends Node3D:
+	var driven := true

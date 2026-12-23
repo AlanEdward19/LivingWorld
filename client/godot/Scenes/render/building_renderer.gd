@@ -13,6 +13,7 @@ const Site := preload("res://Scenes/render/work_site.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const Damage := preload("res://Scenes/power/structure_damage.gd")
 
 const MATERIAL_WALL_STONE := 0
 const MATERIAL_WALL_WOOD := 1
@@ -65,6 +66,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			_pending.append(id)
 		else:
 			set_lit(int(id), bool(store.building_states.get(id, {}).get("lit", false)))
+			Damage.dress(nodes[id], store.building_states.get(id, {}), WALL_COLORS)
 	if center != Vector3.INF:
 		_pending = Grid.nearest_first(_pending, store.buildings, Vector2(center.x, center.z))
 	if Cost.unbounded_slices:
@@ -126,6 +128,7 @@ func rework(info: Dictionary, state: Dictionary) -> void:
 func restyle(info: Dictionary, state: Dictionary) -> void:
 	if not work_of.call(int(info.id)).is_empty():
 		return # canteiro: o estado de prédio (função, luz) não muda a obra
+	Damage.dress(nodes.get(int(info.id)), state, WALL_COLORS) # #692
 	if String(dressed.get(int(info.id), "")) != signature(state):
 		upsert(info, state)
 	else:
@@ -198,6 +201,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	var parts := _merge(node, drawn, state)
 	Cost.add("building_merge", started)
 	add_child(node)
+	Damage.dress(node, state, WALL_COLORS)
 	nodes[int(info.id)] = node
 	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()), node.get_meta("props", []), node.get_meta("door_out", Vector3(0, 0, 1)))
 	if not parts.is_empty():
@@ -633,6 +637,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	# AD-197s: a casca que a câmera não toca: o beiral do telhado (0,2 de cada lado) e a cumeeira (acima da caixa nos telhados altos)
 	var roof_top: float = height + (float(form.pitch) if rectangular else 0.62)
 	var eave_shell := Grid.units(ROOF_EAVE_M)
+	root.set_meta("roof", {"cells": cells, "base": height, "pitch": roof_top - height, "eave": eave_shell, "gable": rectangular}) # #692: onde o corpo em voo e o fio encostam
 	root.set_meta("shell", AABB(Vector3(min_cell.x - eave_shell, 0, min_cell.y - eave_shell), Vector3(span.x + eave_shell * 2.0, maxf(height + Dress.u(0.9), roof_top + Dress.u(0.1)), span.y + eave_shell * 2.0)))
 	return root
 

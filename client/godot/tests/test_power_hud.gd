@@ -26,8 +26,8 @@ class FakeApi extends RefCounted:
 	func player_powers(_p: String) -> Dictionary:
 		sent.append(["list"])
 		return {"ok": true, "status": 200, "body": VIEW}
-	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null) -> Dictionary:
-		sent.append(["use", id, npc, cell])
+	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0) -> Dictionary:
+		sent.append(["use", id, npc, cell] if height < 0.0 else ["height", id, height])
 		return answer
 	func player_power_charge(_p: String, on: bool) -> Dictionary:
 		sent.append(["charge", on])
@@ -42,6 +42,12 @@ class FakeHud extends Node:
 	var player_id := "p1"
 	var is_active := true
 	var world_rate := 1.0
+	var popup := false
+	var writing := false
+	func popup_open() -> bool:
+		return popup
+	func typing() -> bool:
+		return writing
 
 
 func _play() -> Array:
@@ -89,7 +95,7 @@ func test_keys_use_powers_charge_and_change_form() -> void:
 	var made: Array = await _play()
 	var hud = made[0]
 	var play = made[1]
-	play.aim = func() -> Dictionary: return {"npc": 9}
+	play.aim = func(_power: Dictionary) -> Dictionary: return {"npc": 9}
 	hud.api.sent.clear()
 	check(play.input(_key(KEY_X)), "a tecla dos poderes é do painel")
 	check(play.input(_key(KEY_2)), "e arma os números")
@@ -98,7 +104,7 @@ func test_keys_use_powers_charge_and_change_form() -> void:
 	eq(play.view.powers[1].ready_ms, 2000.0, "a recarga da resposta aparece")
 	check(not play.input(_key(KEY_2)), "sem a tecla, o número é do jogo")
 	hud.api.sent.clear()
-	play.aim = func() -> Dictionary: return {"cell": Vector2i(4, 7)}
+	play.aim = func(_power: Dictionary) -> Dictionary: return {"cell": Vector2i(4, 7)}
 	play.input(_key(KEY_X))
 	play.input(_key(KEY_X, false))
 	eq(hud.api.sent, [["use", "p-orbe", -1, Vector2i(4, 7)]], "um toque repete o último, na célula à frente")
@@ -122,6 +128,66 @@ func test_keys_use_powers_charge_and_change_form() -> void:
 	play.input(_key(KEY_N))
 	play.input(_key(KEY_ESCAPE))
 	check(not play.view.wheel_open and hud.api.sent.size() == 1, "Esc fecha sem escolher")
+	hud.free()
+
+
+## Revisão do #698, item 3: o soltar da tecla não chega com painel aberto, texto em edição, janela sem foco ou corpo largado: tudo se solta
+## sozinho, a carga é avisada ao motor e nenhum poder sai.
+func test_what_is_held_lets_go_when_the_keys_stop_coming() -> void:
+	for why in ["painel", "digitando", "sem foco", "sem corpo", "saiu"]:
+		var made: Array = await _play()
+		var hud = made[0]
+		var play = made[1]
+		hud.api.sent.clear()
+		play.input(_key(KEY_H))
+		play.input(_key(KEY_X))
+		check(play.view.held, "%s: segurando" % why)
+		match why:
+			"painel":
+				hud.popup = true
+			"digitando":
+				hud.writing = true
+			"sem corpo":
+				hud.is_active = false
+			"sem foco":
+				play.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+			"saiu":
+				hud.remove_child(play)
+		if why != "saiu":
+			play._process(0.016)
+			play._process(0.016)
+		eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list"), [["charge", true], ["charge", false]], "%s: a carga para uma vez e nenhum poder sai" % why)
+		check(not play.view.held, "%s: os números se desarmam" % why)
+		if why == "saiu":
+			play.free()
+		else:
+			play.input(_key(KEY_X, false))
+			play.input(_key(KEY_H, false))
+			eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list").size(), 2, "%s: soltar depois não usa nem repete" % why)
+		hud.free()
+
+
+## Revisão do #698, item 9: no voo a tecla do pulo sobe, a de descer desce, e soltar fica na altura de agora (o `z` do motor).
+func test_flying_goes_up_and_down_with_the_height_of_the_engine() -> void:
+	var made: Array = await _play()
+	var hud = made[0]
+	var play = made[1]
+	var view: Dictionary = VIEW.duplicate(true)
+	view.powers[1].maxHeightM = 30.0
+	play.view.set_view(view)
+	hud.api.answer = {"ok": true, "status": 200, "body": {"powers": view}}
+	hud.api.sent.clear()
+	check(not play.input(_key(KEY_SPACE)), "no chão o pulo é do jogo")
+	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": {"kind": "flight", "height": 12.34}}
+	check(play.input(_key(KEY_SPACE)), "no ar é do voo")
+	play.input(_key(KEY_SPACE, false))
+	play.input(_key(KEY_Y))
+	play.input(_key(KEY_Y, false))
+	eq(hud.api.sent, [["height", "p-orbe", 30.0], ["height", "p-orbe", 12.3], ["height", "p-orbe", 0.0], ["height", "p-orbe", 12.3]], "sobe até o teto do poder, para, desce até o chão, para")
+	play.input(_key(KEY_SPACE))
+	hud.popup = true
+	play._process(0.016)
+	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] == "height")[-1], ["height", "p-orbe", 12.3], "abrir um painel para a subida")
 	hud.free()
 
 

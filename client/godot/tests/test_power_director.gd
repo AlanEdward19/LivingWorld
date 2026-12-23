@@ -158,7 +158,7 @@ func test_height_and_speed_choose_the_flight_the_run_and_the_landing() -> void:
 func test_leap_and_tether_follow_the_arc_of_the_engine_by_the_world_clock() -> void:
 	for kind in ["leap", "tether"]:
 		_setup()
-		director.roof_of = func(id: int) -> Variant: return Vector3(4, 6, 1) if id == 77 else null
+		director.roof_of = func(id: int, _from: Vector3, _to: Vector3) -> Variant: return Vector3(4, 6, 1) if id == 77 else null
 		var air := {"kind": kind, "height": 0.0, "startMs": 1000, "endMs": 3000, "apex": 6.0, "toCell": {"x": 8, "y": 0}}
 		if kind == "tether":
 			air.anchorBuildingId = 77
@@ -204,4 +204,121 @@ func test_the_projection_without_the_block_is_nothing() -> void:
 	_setup()
 	director.observe(1, actor, {}, 0.0)
 	check(not director.busy() and actor.power == null, "quem não porta poder não entra na conta")
+	_end()
+
+
+## Revisão do #698, item 7: o projétil chega no instante e no ponto que o motor calculou, mesmo com o relógio do mundo em outro passo.
+func test_the_projectile_arrives_when_and_where_the_engine_said() -> void:
+	const HIT_AT := {"x": 9.25, "y": 3.5, "h": 1.2}
+	for pace in [1000.0, 250.0]: # ms de mundo por segundo desenhado
+		_setup()
+		var now := [1000.0]
+		layer.clock_ms = func() -> float: return now[0]
+		var other := _person(2)
+		other.position = Vector3(12, 0, 3.5)
+		director.node_of = func(id: int) -> Variant: return other if id == 2 else null
+		var hits: Array = []
+		var fired: Array = []
+		layer.sounded.connect(func(_fx, stage: String, at: Vector3) -> void: (hits if stage == "impact" else fired).append([now[0], at]))
+		var cast := _cast("orbe-brasa", 1000, 1400, {"targetNpcId": 2, "releaseMs": 1300, "hitMs": 2100, "hitAt": HIT_AT})
+		director.observe(1, actor, _power({"casts": [cast]}), now[0])
+		eq(layer.active(), 0, "antes de sair não há disparo")
+		var poses := {}
+		var x_mid := 0.0
+		for i in 700:
+			now[0] += pace / 60.0
+			other.position.z += 0.05 # o alvo corre: o disparo não o persegue
+			director.step(1.0 / 60.0, now[0])
+			actor.advance(1.0 / 60.0)
+			layer.advance(1.0 / 60.0)
+			poses[actor.power.pose if actor.power != null else ""] = true
+			if absf(now[0] - 1700.0) <= pace / 60.0 and layer.active() > 0:
+				x_mid = layer._live[0].parts[0].position.x
+			if now[0] > 2600.0:
+				break
+		check(poses.has("charge") and poses.has("cast"), "prepara e lança (%s)" % [poses.keys()])
+		eq([fired.size(), hits.size()], [1, 1], "sai e bate uma vez")
+		if hits.size() == 1 and fired.size() == 1:
+			check(absf(fired[0][0] - 1300.0) <= pace / 60.0 + 1.0, "sai no instante do motor (%.0f)" % fired[0][0])
+			check(absf(hits[0][0] - 2100.0) <= pace / 60.0 + 1.0, "bate no instante do motor (%.0f)" % hits[0][0])
+			var want := Vector3(9.25, preload("res://Scenes/grid.gd").units(1.2), 3.5)
+			check((hits[0][1] as Vector3).distance_to(want) < 0.01, "no ponto do motor (%s)" % hits[0][1])
+		check(absf(x_mid - 4.9) < 0.6, "no meio do tempo está no meio do caminho (%.2f)" % x_mid)
+		other.free()
+		_end()
+
+
+func test_without_the_instant_of_the_engine_the_projectile_arrives_at_the_end_of_the_use() -> void:
+	_setup()
+	var now := [500.0]
+	layer.clock_ms = func() -> float: return now[0]
+	var hits: Array = []
+	layer.sounded.connect(func(_fx, stage: String, _at: Vector3) -> void: if stage == "impact": hits.append(now[0]))
+	director.observe(1, actor, _power({"casts": [_cast("orbe-brasa", 500, 900, {"targetCell": {"x": 6, "y": 0}})]}), 500.0)
+	for i in 90:
+		now[0] += 1000.0 / 60.0
+		director.step(1.0 / 60.0, now[0])
+		layer.advance(1.0 / 60.0)
+	check(hits.size() == 1 and absf(hits[0] - 1400.0) < 18.0, "chega em início + duração (%s)" % [hits])
+	_end()
+
+
+## A explosão no alvo estoura quando o golpe chega; interrompida antes de sair, não acontece.
+func test_a_blast_waits_for_the_blow_and_an_interrupted_one_never_comes() -> void:
+	_setup()
+	var cast := _cast("estouro-solar", 1000, 700, {"releaseMs": 1300, "hitMs": 1700, "hitAt": {"x": 7.5, "y": 0.5, "h": 0.0}})
+	director.observe(1, actor, _power({"casts": [cast]}), 1000.0)
+	director.step(0.016, 1600.0)
+	eq(layer.active(), 0, "o golpe ainda não chegou")
+	director.observe(1, actor, _power(), 1690.0) # o motor já tirou o uso; o relógio daqui vinha 10 ms atrás
+	eq(layer.active(), 1, "chegou: estoura")
+	check((layer._live[0].memory.at as Vector3).distance_to(Vector3(7.5, 0, 0.5)) < 0.01, "no ponto do motor")
+	layer.clear()
+	director.observe(1, actor, _power({"casts": [_cast("estouro-solar", 3000, 900, {"releaseMs": 3500, "hitMs": 3900})]}), 3000.0)
+	director.observe(1, actor, _power(), 3100.0)
+	director.step(0.016, 4000.0)
+	eq(layer.active(), 0, "interrompida na preparação: nada estoura")
+	_end()
+
+
+## Revisão do #698, item 6: o fio prende no ponto da borda que o motor escolheu, rente por fora, na altura dele.
+func test_the_thread_holds_where_the_engine_tied_it() -> void:
+	_setup()
+	const HOLD := {"x": 4.0, "y": 0.5, "height": 6.0}
+	director.observe(1, actor, _power({"air": {"kind": "tether", "height": 0.0, "startMs": 1000, "endMs": 3000, "apex": 3.0, "toCell": {"x": 8, "y": 0}, "anchorBuildingId": 77, "anchor": HOLD},
+		"casts": [_cast("fio-seda", 1000, 2000)]}), 1000.0)
+	var to: Vector3 = layer._live[0].to
+	check(to.x < 4.0 and to.x > 3.9, "por fora da parede, do lado de quem o lança (%s)" % to)
+	check(absf(to.y - preload("res://Scenes/grid.gd").units(6.0)) < 0.08, "na altura do motor")
+	_end()
+
+
+## A queda de quem voava começa na altura em que ele estava.
+func test_an_arc_that_starts_in_the_air_starts_there() -> void:
+	var air: Dictionary = Parse.power({"manifested": true, "air": {"kind": "leap", "height": 8.0, "fromHeight": 8.0, "startMs": 0, "endMs": 1000, "apex": 2.0}}).air
+	eq([PowerDirector.height_m(air, 0.0), PowerDirector.height_m(air, 500.0), PowerDirector.height_m(air, 1000.0)], [8.0, 6.0, 0.0], "sai de 8 m e chega ao chão")
+
+
+## A viagem voando de um NPC: a rota do voo com a altura de cada célula, sem somar a altura duas vezes, e a pose é a do voo.
+func test_a_flying_trip_follows_its_route_at_its_heights() -> void:
+	_setup()
+	const Renderer := preload("res://Scenes/render/npc_renderer.gd")
+	var cells: Array = [{"x": 0, "y": 0}, {"x": 0, "y": 0}, {"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 2, "y": 0}, {"x": 3, "y": 0}, {"x": 4, "y": 0}, {"x": 4, "y": 0}, {"x": 4, "y": 0}]
+	var power := _power({"air": {"kind": "flight", "height": 0.0, "startMs": 0, "endMs": 8000, "route": cells, "routeHeights": [0, 1.5, 3, 3, 3, 3, 3, 1.5, 0]}})
+	actor.set_route(power.air.route, 0.0, 8.0 / 3600.0, Renderer.flight_heights(power.air.route_heights))
+	director.observe(1, actor, power, 0.0)
+	var poses := {}
+	for i in 240:
+		NpcActor.world_tick = i / 30.0 / 3600.0
+		actor.walk.step(NpcActor.world_tick)
+		actor.position = actor.walk.position
+		director.step(1.0 / 30.0, i * 1000.0 / 30.0)
+		actor.advance(1.0 / 30.0)
+		poses[actor.power.pose if actor.power != null else ""] = true
+		eq(actor.power.lift, 0.0, "a altura já está na posição")
+		if i == 45:
+			check(absf(actor.position.y - 1.5) < 0.1 and absf(actor.position.x - 0.5) < 0.25, "sobe parado (%s)" % actor.position)
+		if i == 120:
+			check(absf(actor.position.y - 2.0) < 0.05 and absf(actor.position.x - 2.5) < 0.1, "no meio passa por cima (%s)" % actor.position)
+	check(poses.has("hover") and poses.has("fly"), "paira ao subir e voa no caminho (%s)" % [poses.keys()])
 	_end()

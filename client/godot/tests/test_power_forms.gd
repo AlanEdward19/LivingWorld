@@ -159,3 +159,28 @@ func test_the_block_as_the_engine_sends_it_is_read_without_complaint() -> void:
 		_tick(actor, 60)
 		eq(body._parts.size(), 0, "a forma sem nada escrito deixa a pessoa como é")
 		actor.free()
+
+
+## Revisão do #698, item 2: vestir de novo (perto e longe, roupa nova) parte sempre da medida original: o cabelo não cresce.
+func test_dressing_again_never_makes_the_hair_grow() -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/power_presentation.json"))
+	data.forms = [{"id": "erguido", "hair": {"lift": 1.0, "color": "#ffcc00"}}]
+	var form: Dictionary = preload("res://Scenes/power/presentation.gd").parse(data).forms["erguido"]
+	var actor := preload("res://Scenes/npc_actor.gd").new()
+	tree.root.add_child(actor)
+	actor.setup(1, Vector2i(0, 0), 5, preload("res://Store/action_labels.gd").new(), {})
+	actor.apply_observable({"stage": "Adult", "age": 30, "sex": "Female", "height_cm": 165})
+	actor.set_detail(true)
+	actor.power = preload("res://Scenes/power/power_body.gd").new(actor)
+	var plain: float = actor._hair_mesh.scale.y
+	actor.power.wear(form, true)
+	var tall: float = actor._hair_mesh.scale.y
+	check(tall > plain * 1.2, "a forma ergue o cabelo (%.2f de %.2f)" % [tall, plain])
+	for i in 12:
+		actor.set_detail(i % 2 == 0)
+		actor.advance(0.05)
+		actor.power.dress()
+	check(is_equal_approx(actor._hair_mesh.scale.y, tall), "doze trocas de detalhe depois, o mesmo cabelo (%.3f de %.3f)" % [actor._hair_mesh.scale.y, tall])
+	actor.power.wear({}, true)
+	check(is_equal_approx(actor._hair_mesh.scale.y, plain), "e a forma sai sem deixar resto")
+	actor.free()

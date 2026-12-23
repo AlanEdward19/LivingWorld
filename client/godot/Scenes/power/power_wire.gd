@@ -7,6 +7,7 @@ const PowerLayer := preload("res://Scenes/power/power_layer.gd")
 const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const PowerSound := preload("res://Scenes/power/power_sound.gd")
 const PowerPlay := preload("res://Scenes/power/power_play.gd")
+const Room := preload("res://Scenes/power/power_room.gd")
 const FxKit := preload("res://Scenes/power/fx_kit.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
@@ -37,6 +38,7 @@ static func attach(app, catalog) -> void:
 	layer.catalog = catalog
 	layer.ground_at = app.world_view.ground_at
 	layer.eye = func() -> Vector3: return app.rig.camera.global_position
+	layer.clock_ms = func() -> float: return app.world_view.npcs.clock.tick * 3600000.0
 	layer.shake_cb = func(amount: float) -> void:
 		app.rig.shake_enabled = app.settings == null or app.settings.shake
 		app.rig.add_shake(amount)
@@ -50,20 +52,14 @@ static func attach(app, catalog) -> void:
 	layer.add_child(sound)
 	var director := PowerDirector.new(layer)
 	director.node_of = func(id: int) -> Variant: return app.world_view.npc_nodes.get(id)
-	director.roof_of = func(id: int) -> Variant: return roof_of(app.world_view.building_nodes.get(id))
+	director.roof_of = func(id: int, from: Vector3, to: Vector3) -> Variant: return Room.hook(app.world_view.building_nodes.get(id), from, to)
+	director.solids_of = func(at: Vector3, reach: float) -> Array: return Room.around(at, reach, app.world_view.building_nodes, app.world_view.npcs.room)
 	app.world_view.npcs.powers = director
 	app.power_layer = layer
 	for id in app.world_view.npc_nodes: # quem já estava na cena
 		app.world_view.npcs.apply_observable(id)
 	if not FrameCost.unbounded_slices:
 		_warm(app)
-
-
-static func roof_of(node) -> Variant:
-	if node == null:
-		return null
-	var box: AABB = node.get_meta("box", AABB())
-	return Vector3(box.position.x + box.size.x / 2.0, box.position.y + box.size.y * 0.85, box.position.z + box.size.z / 2.0) if box.size.y > 0.0 else null
 
 
 static func detach(app) -> void:
@@ -99,25 +95,64 @@ static func _player_panel(app, has: bool) -> void:
 	var play := PowerPlay.new()
 	play.catalog = func() -> Variant: return app.power_layer.catalog if app.power_layer != null else null
 	play.live = func() -> Dictionary: return app.store.npcs.get(hud.npc_id, {}).get("power", {}) if app.store != null else {}
-	play.aim = func() -> Dictionary: return aim_of(app)
+	play.aim = func(power: Dictionary) -> Dictionary: return aim_of(app, power)
 	play.setup(hud, app.player_frame)
 	hud.power_play = play
 	hud.add_child(play)
 
 
-## Quem está sob a mira; sem ninguém, a célula à frente.
-static func aim_of(app) -> Dictionary:
+## O que o poder mira agora: a pessoa ou o chão sob a mira, sempre dentro do alcance que o motor diz (`power.range_m`).
+static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 	var hud = app.player_hud
-	var at: Vector2 = app.get_viewport().get_visible_rect().size / 2.0 if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else app.get_viewport().get_mouse_position()
-	var hit: Dictionary = app.selection.hit_at(at)
-	if not hit.is_empty() and String(hit.kind) == Registry.PERSON and int(hit.id) != hud.npc_id:
-		return {"npc": int(hit.id)}
 	var body = app.world_view.npc_nodes.get(hud.npc_id)
 	if body == null:
 		return {}
+	var at: Vector2 = app.get_viewport().get_visible_rect().size / 2.0 if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else app.get_viewport().get_mouse_position()
+	var hit: Dictionary = app.selection.hit_at(at)
 	var look: Vector2 = hud.heading.call()
-	var to: Vector3 = body.position + Vector3(look.x, 0, look.y) * Grid.units(AIM_M)
-	return {"cell": Vector2i(floori(to.x / Grid.CELL), floori(to.z / Grid.CELL))}
+	if not hit.is_empty() and String(hit.kind) == Registry.PERSON and int(hit.id) != hud.npc_id:
+		var other = app.world_view.npc_nodes.get(int(hit.id))
+		return aim_at(body.position, look, power, int(hit.id), other.position if other != null else null)
+	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
+	return aim_at(body.position, look, power, -1, ground.get("position"))
+
+
+## `point`: onde está a pessoa `npc` (ou o ponto do chão, sem ela) sob a mira; nulo = nada ali. O motor diz em que o poder mira (`aim`: npc,
+## cell, any ou nada), até onde (`range_m`) e se sai sem alvo (`needs_target`). Longe demais, o que se lança vai na mesma direção até onde
+## alcança e o que pode sair sem alvo (a explosão) sai em volta de quem usa. Motor que não diz ("?"): a pessoa ou a célula a AIM_M à frente.
+static func aim_at(body: Vector3, look: Vector2, power: Dictionary, npc: int, point: Variant) -> Dictionary:
+	var aims: String = power.get("aim", "?")
+	if aims == "":
+		return {}
+	var said: float = power.get("range_m", 0.0)
+	var reach := Grid.units(said) if said > 0.0 else INF
+	var near: bool = point != null and _flat(body, point) <= reach
+	if npc >= 0 and aims != "cell" and (near or reach == INF):
+		return {"npc": npc}
+	if aims == "npc":
+		return {}
+	if near:
+		return {"cell": cell_toward(body, point, reach)}
+	if not power.get("needs_target", true):
+		return {}
+	var way: Vector3 = (point - body) * Vector3(1, 0, 1) if point != null else Vector3.ZERO
+	if way.length() < 0.01:
+		way = Vector3(look.x, 0, look.y)
+	return {"cell": cell_toward(body, body + way.normalized() * minf(reach, Grid.units(AIM_M) if reach == INF else reach), reach)}
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## A célula de `to`, recuada até o centro dela (é ele que o motor mede) caber em `reach`.
+static func cell_toward(from: Vector3, to: Vector3, reach: float) -> Vector2i:
+	var steps := maxi(1, ceili(_flat(from, to) * 4.0))
+	for i in range(steps, 0, -1):
+		var cell := Grid.to_cell(from.lerp(to, float(i) / steps))
+		if _flat(from, Grid.to_world(cell)) <= reach:
+			return cell
+	return Grid.to_cell(from)
 
 
 ## Passo de desenvolvimento `fx:<id>[,s]`: toca o efeito do catálogo (ou veste a forma daquele id) no corpo conduzido, ou na pessoa mais

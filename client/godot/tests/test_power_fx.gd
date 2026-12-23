@@ -202,3 +202,57 @@ func test_wrong_data_names_the_field_and_never_breaks() -> void:
 	eq(catalog.effects.b.noise, 1.0, "número fora da faixa é aparado")
 	eq(catalog.effects.b.colors.size(), 3, "sempre três cores")
 	check(Presentation.parse(null).is_empty() and Presentation.parse([]).is_empty(), "sem bloco: vazio")
+
+
+## Revisão do #698, item 1: o que estoura longe soa e treme no lugar do estouro, não em quem lançou.
+func test_a_blast_far_from_the_caster_sounds_and_shakes_where_it_bursts() -> void:
+	for id in ["estouro-solar", "cratera"]:
+		var layer = _layer()
+		var shakes: Array = []
+		var heard: Array = []
+		layer.shake_cb = func(amount: float) -> void: shakes.append(amount)
+		layer.sounded.connect(func(_fx, stage: String, at: Vector3) -> void: heard.append([stage, at]))
+		var power: float = layer.catalog.effects[id].camera.shake
+		layer.eye = func() -> Vector3: return Vector3(60, 1, 0)
+		layer.play(id, {"from": Vector3.ZERO, "to": Vector3(60, 0, 0), "ms": 800})
+		for entry in heard:
+			check((entry[1] as Vector3).x > 59.0, "%s: %s soa no estouro (%s)" % [id, entry[0], entry[1]])
+		eq(heard.filter(func(entry: Array) -> bool: return entry[0] == "impact").size(), 1, "%s: um impacto só" % id)
+		check(shakes.size() == 1 and absf(shakes[0] - power) < 0.01, "%s: quem está junto do estouro sente inteiro (%s de %.2f)" % [id, shakes, power])
+		layer.clear()
+		shakes.clear()
+		layer.eye = func() -> Vector3: return Vector3.ZERO
+		layer.play(id, {"from": Vector3.ZERO, "to": Vector3(60, 0, 0), "ms": 800})
+		eq(shakes, [], "%s: quem lançou, a 60 u, não sente" % id)
+		layer.free()
+
+
+## Revisão do #698, item 4: cheia, cada efeito ainda desenha; quem sai é o mais longe; o golpe do jogador entra sempre e inteiro.
+func test_a_full_house_drops_the_farthest_and_never_the_player() -> void:
+	var layer = _layer()
+	layer.eye = func() -> Vector3: return Vector3.ZERO
+	var ids: Array = ["estouro-solar", "feixe-aurora", "orbe-brasa", "aura-brasa"]
+	for i in 64:
+		layer.play(ids[i % 4], {"from": Vector3(2.0 + i * 0.6, 0, 0), "to": Vector3(3.0 + i * 0.6, 0, 0), "ms": 9000, "loop": i % 4 == 3})
+		check(layer._live[-1].parts.size() >= 1, "o %dº efeito desenha" % (i + 1))
+	eq(layer.active(), PowerLayer.MAX_EFFECTS, "casa cheia")
+	check(layer.draws() <= PowerLayer.MAX_DRAWS, "dentro do orçamento (%d)" % layer.draws())
+	var body := NpcActor.new()
+	tree.root.add_child(body)
+	body.setup(1, Vector2i(0, 0), 5, ActionLabels.new(), {})
+	body.driven = true
+	body.position = Vector3(50, 0, 0) # nem longe da câmera ele perde a vez
+	var far: float = layer._live.map(func(fx) -> float: return layer.away(fx)).max()
+	var mine: int = layer.play("estouro-solar", {"actor": body, "ms": 9000})
+	check(mine > 0 and layer.find(mine).parts.size() == layer.find(mine).kind.parts(layer.find(mine)).size(), "o do jogador nasce inteiro")
+	check(layer.find(mine).light != null, "e com a luz dele")
+	check(layer._live.filter(func(fx) -> bool: return not fx.mine).map(func(fx) -> float: return layer.away(fx)).max() < far, "saiu o mais longe")
+	eq(layer.play("estouro-solar", {"from": Vector3(90, 0, 0), "to": Vector3(91, 0, 0)}), 0, "o que nasceria como o mais longe não entra")
+	for i in 80:
+		check(layer.play("orbe-brasa", {"from": Vector3(1, 0, 0), "to": Vector3(2, 0, 0), "ms": 9000}) > 0, "perto entra")
+	check(layer.find(mine) != null and layer.find(mine).parts.size() > 1, "e o do jogador continua lá")
+	check(layer.draws() <= PowerLayer.MAX_DRAWS and layer.active() <= PowerLayer.MAX_EFFECTS, "o orçamento segura")
+	for fx in layer._live:
+		check(fx.parts.size() >= 1, "ninguém fica sem desenho")
+	body.free()
+	layer.free()

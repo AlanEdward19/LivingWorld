@@ -17,7 +17,7 @@ const ACTIONS: Array[Array] = [
 	["cursor", "Prender/soltar o cursor", KEY_Z], ["switch_body", "Conduzir outra pessoa da casa", KEY_G],
 	["free_will", "Livre-arbítrio", KEY_U], ["chat", "Conversar depois do papo", KEY_T],
 	["power", "Usar poder (segure + número)", KEY_X], ["charge", "Carregar energia (segurar)", KEY_H], # #692: só valem com poder no corpo
-	["forms", "Roda de formas (segurar)", KEY_N],
+	["forms", "Roda de formas (segurar)", KEY_N], ["descend", "Descer no voo (segurar)", KEY_Y],
 ]
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.
 const RESERVED := {

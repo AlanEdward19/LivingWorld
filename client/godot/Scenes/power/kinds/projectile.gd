@@ -1,11 +1,13 @@
 extends RefCounted
-## #692 `projectile`: orbe de plasma com cauda; voa a vida toda até o alvo (que pode andar) e estoura ao chegar. O estouro mora no fim da vida.
+## #692 `projectile`: orbe de plasma com cauda; vai ao ponto mirado na saída (o motor não corrige a mira no ar) e chega no instante do motor (`plan`) ou no
+## fim da duração dita; o estouro vem depois.
 
 const STAGE := "fire"
 const SOCKET := "hands"
 const HITS_AT_START := false
 const BOUNDS := 3.0
-const SPLASH_S := 0.34 ## s guardados no fim da vida para o estouro
+const AFTER_S := 0.34 ## s do estouro, depois da chegada (a camada os soma à duração)
+const WAIT_S := 3600.0 ## com o instante do motor a vida acaba na chegada (o mundo pausado segura o orbe no ar)
 
 
 static func parts(_fx) -> Array:
@@ -15,18 +17,23 @@ static func parts(_fx) -> Array:
 static func step(fx, _dt: float) -> void:
 	if not fx.memory.has("start"):
 		fx.memory.start = fx.from
+		fx.memory.aim = fx.to
+		fx.memory.flight = maxf(fx.life - AFTER_S, 0.05)
+		if not fx.plan.is_empty():
+			fx.life = WAIT_S
+	fx.to = fx.memory.aim
 	var start: Vector3 = fx.memory.start
-	var splash: float = minf(SPLASH_S, fx.life * 0.4)
-	var flight: float = maxf(fx.life - splash, 0.05)
-	var k: float = clampf(fx.age / flight, 0.0, 1.0)
+	var k: float = fx.flown(fx.memory.flight)
 	var line: Vector3 = fx.to - start
 	var at: Vector3 = start + line * k + Vector3(0, sin(k * PI) * line.length() * 0.035, 0)
 	var r: float = maxf(fx.width() * 0.5 * fx.size(), 0.03)
 	var born: float = smoothstep(0.0, 0.10, fx.age)
 	if k >= 1.0 and not fx.landed:
 		fx.landed = true
+		fx.memory.landed_at = fx.age
+		fx.life = fx.age + AFTER_S
 		fx.layer.impact(fx, fx.to)
-	var after: float = clampf((fx.age - flight) / splash, 0.0, 1.0)
+	var after: float = clampf((fx.age - fx.memory.landed_at) / AFTER_S, 0.0, 1.0) if fx.landed else 0.0
 	fx.put(0, at)
 	if k < 1.0:
 		fx.p0(0, Vector4(0.0, r / 0.42 * (0.5 + 0.5 * born) * (1.0 + 0.05 * sin(fx.age * 40.0)), 0.0, 0.0))

@@ -5,6 +5,7 @@ extends RefCounted
 
 const Pose := preload("res://Scenes/body_pose.gd")
 const Poses := preload("res://Scenes/power/power_poses.gd")
+const Room := preload("res://Scenes/power/power_room.gd")
 const FormMesh := preload("res://Scenes/power/form_mesh.gd")
 const KINDLE := preload("res://shaders/power/kindle.gdshader")
 
@@ -18,6 +19,14 @@ const ANCHOR_AT := {"head": Vector3.ZERO, "torso": Vector3(0, 0.62, 0), "back": 
 
 const SOLE_POINTS: Array[Vector3] = [Vector3(0, -0.005, -0.034), Vector3(0, -0.022, -0.012), Vector3(0, -0.022, 0.09), Vector3(0, -0.005, 0.128)]
 
+## A grossura do corpo em volta de cada trecho (u), para o que está em volta (`power_room.gd`): só com `solids` por perto.
+const TRUNK_R := 0.125
+const LEG_R := 0.07
+const HAND_R := 0.05
+const SLEEVE_R := 0.07 ## o braço de cima com a manga
+const ROOM_BACK := 7.0 ## 1/s: longe da parede o desenho volta ao lugar do motor
+const CRAMPED_U := 0.14 ## a pose larga que precisaria sair do lugar mais que isto não cabe aqui
+
 static var _glowing: Dictionary = {} ## cor|brilho -> material compartilhado
 
 var form: Dictionary = {} ## a forma vestida ({} = a de sempre)
@@ -25,8 +34,12 @@ var pose := ""
 var power := 0.0 ## 0..1: a carga (ou a velocidade), para as poses
 var turn := 0.0 ## rad/s: a curva inclina quem voa
 var lift := 0.0 ## u acima do chão (voo, salto): só o desenho sobe
+var high := 0.0 ## u acima do chão que já vêm na posição do corpo (a viagem voando de um NPC)
 var heat := 0.0 ## 0..1: a energia que o corpo junta antes da troca (o efeito `transform` manda)
 
+var solids: Array = [] ## o que está de pé por perto (`power_room.gd`), no mundo; vazio em campo aberto
+
+var _shift := Vector3.ZERO ## o quanto o desenho saiu do lugar do motor para não entrar em nada (mundo)
 var _actor
 var _clock := 0.0 ## s na pose de agora
 var _out := -1.0 ## s desde que a pose acabou (-1 = em pose)
@@ -95,6 +108,7 @@ func dress() -> void:
 			a._hat.visible = false
 		a._shade_head()
 	elif hair.lift > 0.0:
+		a._fit_hair() # da medida de sempre: vestir de novo (perto e longe, roupa nova) não soma
 		a._hair_mesh.scale.y *= 1.0 + 0.35 * hair.lift
 	if hair.color != null:
 		a._hair_mesh.material_override = material(hair.color, hair.color, hair.glow * 0.4)
@@ -135,6 +149,7 @@ func remove() -> void:
 	pose = ""
 	_now = {}
 	lift = 0.0
+	_shift = Vector3.ZERO
 	_flash = 0.0
 	heat = 0.0
 	_swap = 1.0
@@ -338,11 +353,12 @@ func _pose(dt: float) -> void:
 		_out += dt
 		if _out >= EXIT_S:
 			_now = {}
+			_shift = Vector3.ZERO
 			if lift > 0.0:
 				_raise(lift)
 			return
 		_mix(base, clampf(dt / maxf(EXIT_S - _out + dt, dt), 0.0, 1.0))
-	_draw(a)
+	_draw(a, dt)
 
 
 ## O que o corpo desenha agora, em alvos (para sair dele e voltar a ele sem estalo).
@@ -385,10 +401,114 @@ func _mix(goal: Dictionary, w: float) -> void:
 	_now.soles = [(_now.soles[0] as Quaternion).slerp(goal.soles[0], w), (_now.soles[1] as Quaternion).slerp(goal.soles[1], w)]
 
 
-func _draw(a) -> void:
+## O ponto do boneco (o alvo da pose) no mundo, já com a altura do voo.
+func _world(p: Vector3, off: Vector3 = Vector3.ZERO) -> Vector3:
+	return _actor.position + _actor.basis * (p + Vector3(0, lift, 0)) + off
+
+
+## O tronco (do quadril ao alto da cabeça) e as pernas daquela pose, em trechos no mundo.
+func _bones(at: Dictionary) -> Array:
+	var size: float = _actor.scale.y
+	var turned := Basis(at.body as Quaternion)
+	var hip := _world(at.hip)
+	var neck := _world(at.hip + turned * (Vector3(0, 0.86, 0) - Vector3(0, Pose.HIP_Y, 0)))
+	var crown := _world(at.hip + turned * (Vector3(0, 0.90, 0) - Vector3(0, Pose.HIP_Y, 0) + Basis(at.head as Quaternion) * Vector3(0, 0.13, 0.02)))
+	return [[hip, neck, TRUNK_R * size], [neck, crown, TRUNK_R * size], [hip, _world(at.feet[0]), LEG_R * size], [hip, _world(at.feet[1]), LEG_R * size]]
+
+
+## A pose cabe aqui sem tirar o corpo do lugar? (quem voa deitado junto da fachada endireita)
+func cramped(name: String) -> bool:
+	if solids.is_empty():
+		return false
+	var goal := Poses.target(name, _clock if name == pose else 0.0, power, 0.0)
+	goal.body = Quaternion.from_euler(goal.body)
+	goal.head = Quaternion.from_euler(goal.head)
+	return Room.push(_world(Vector3.ZERO), _bones(goal), solids).length() > CRAMPED_U * _actor.scale.y
+
+
+## O corpo inteiro sai da parede de uma vez e volta aos poucos; depois cada mão que ainda entraria dobra o braço.
+func _fit(dt: float) -> Array:
+	var hands: Array = [_now.hands[0], _now.hands[1]]
+	if solids.is_empty() and _shift == Vector3.ZERO:
+		return hands
+	var home := _world(Vector3.ZERO)
+	_shift *= exp(-ROOM_BACK * dt)
+	if _shift.length() < 0.002:
+		_shift = Vector3.ZERO
+	var bones := _bones(_now).map(func(bone: Array) -> Array: return [bone[0] + _shift, bone[1] + _shift, bone[2]])
+	_shift += Room.push(home, bones, solids)
+	var inverse: Basis = _actor.basis.inverse()
+	for i in 2:
+		var shoulder: Vector3 = _now.hip + Basis(_now.body as Quaternion) * (_actor._arms[i].position - Vector3(0, Pose.HIP_Y, 0))
+		for _turn in (1 if _rigged() else 3): # o braço inteiro (corpo simples) não encolhe: gira até a ponta caber
+			if not _rigged():
+				hands[i] = shoulder + (hands[i] - shoulder).normalized() * 0.36
+			hands[i] += inverse * Room.push(home, [[_world(shoulder, _shift), _world(hands[i], _shift), HAND_R * _actor.scale.y]], solids)
+	return hands
+
+
+## O lado para onde o cotovelo aponta: o de sempre, ou o primeiro que não entra em nada.
+func _elbow(i: int, arm: Vector3, hand: Vector3) -> Dictionary:
+	var side := -1.0 if i == 0 else 1.0
+	var first := {}
+	for pole in [Vector3(side * 0.6, -0.55, -0.55), Vector3(side * 0.1, -0.7, -0.7), Vector3(-side * 0.3, -0.9, 0.3), Vector3(0, 0.2, -1), Vector3(0, 0.8, 0.6)]:
+		var sol := Pose.solve_limb(hand, Pose.UPPER_ARM, Pose.FOREARM + 0.01, pole)
+		if first.is_empty():
+			first = sol
+		if solids.is_empty():
+			return sol
+		var joint: Vector3 = _actor._body.transform * (arm + sol.basis * Vector3(0, -Pose.UPPER_ARM, 0))
+		var at: Vector3 = _actor.position + _actor.basis * joint
+		if Room.push(_world(Vector3.ZERO), [[at, at, HAND_R * _actor.scale.y]], solids) == Vector3.ZERO:
+			return sol
+	return first
+
+
+## Com os membros no lugar, o que ainda entraria (cotovelo, joelho, ombro, ponta do pé, barra do casaco) leva o corpo junto para fora.
+func _settle_joints(a, rig, hip: Vector3) -> Vector3:
+	var size: float = a.scale.y
+	var at := func(p: Vector3) -> Vector3: return a.position + a.basis * p
+	var body: Transform3D = a._body.transform
+	var wide := 0.13
+	var skirt: Vector3 = hip + body.basis * Vector3(0, -0.10, 0)
+	if rig != null and rig._hem.visible: # a barra do casaco abre com a passada (`_fold_hem`)
+		wide = rig._hem_r * maxf(rig._hem.scale.x, 1.15)
+		skirt = hip + body.basis * Vector3(0, 0.07 - rig._hem_len, 0)
+	var bones: Array = [[at.call(body * a._arms[0].position), at.call(body * a._arms[1].position), 0.075 * size], [at.call(hip), at.call(skirt), wide * size]]
+	for i in 2:
+		var arm: Transform3D = body * a._arms[i].transform
+		var leg: Transform3D = a._legs[i].transform
+		if rig == null:
+			bones.append([at.call(arm.origin), at.call(arm * Vector3(0, -0.36, 0)), HAND_R * size])
+			bones.append([at.call(leg.origin), at.call(leg * Vector3(0, -0.36, 0)), LEG_R * size])
+			continue
+		var elbow: Vector3 = arm * Vector3(0, -Pose.UPPER_ARM, 0)
+		var knee: Vector3 = leg * Vector3(0, -Pose.THIGH, 0)
+		var shin: Basis = leg.basis * rig._knees[i].basis
+		var ankle: Vector3 = knee + shin * Vector3(0, -Pose.SHIN, 0)
+		var sole: Basis = shin * rig._ankles[i].basis
+		bones.append([at.call(arm.origin), at.call(elbow), SLEEVE_R * size])
+		bones.append([at.call(elbow), at.call(elbow + arm.basis * rig._elbows[i].basis * Vector3(0, -Pose.FOREARM - 0.05, 0)), HAND_R * size])
+		bones.append([at.call(leg.origin), at.call(knee), LEG_R * size])
+		bones.append([at.call(knee), at.call(ankle), LEG_R * size])
+		bones.append([at.call(ankle + sole * Vector3(0, 0, -0.03)), at.call(ankle + sole * Vector3(0, 0, 0.12)), 0.045 * size])
+	var out := Room.push(_world(Vector3.ZERO), bones, solids)
+	if out == Vector3.ZERO:
+		return out
+	_shift += out
+	var by: Vector3 = a.basis.inverse() * out
+	a._body.position += by
+	for leg in a._legs:
+		leg.position += by
+	return by
+
+
+func _draw(a, dt: float) -> void:
 	var rig = a._rig if _rigged() else null
+	var hands := _fit(dt)
+	var off: Vector3 = Vector3(0, lift, 0) + a.basis.inverse() * _shift
 	var turned := Basis(_now.body as Quaternion)
-	var hip: Vector3 = _now.hip + Vector3(0, lift, 0)
+	var hip: Vector3 = _now.hip + off
 	var leg_x: float = rig._leg_x if rig != null else a.LEG_X
 	a._body.rotation = turned.get_euler()
 	a._body.position = hip - turned * Vector3(0, Pose.HIP_Y, 0)
@@ -396,9 +516,9 @@ func _draw(a) -> void:
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var arm: Node3D = a._arms[i]
-		var hand: Vector3 = a._body.transform.affine_inverse() * (_now.hands[i] + Vector3(0, lift, 0)) - arm.position
+		var hand: Vector3 = a._body.transform.affine_inverse() * (hands[i] + off) - arm.position
 		var root: Vector3 = hip + turned * Vector3(side * leg_x, 0, 0)
-		var foot: Vector3 = _now.feet[i] + Vector3(0, lift, 0)
+		var foot: Vector3 = _now.feet[i] + off
 		foot.y = maxf(foot.y, _sole_need(Basis(_now.soles[i] as Quaternion)))
 		var leg: Node3D = a._legs[i]
 		leg.position = root
@@ -406,7 +526,7 @@ func _draw(a) -> void:
 			arm.basis = _point(hand)
 			leg.basis = _point(_clear_of_ground(foot - root, root.y))
 			continue
-		var sol := Pose.solve_limb(hand, Pose.UPPER_ARM, Pose.FOREARM + 0.01, Vector3(side * 0.6, -0.55, -0.55))
+		var sol := _elbow(i, arm.position, hand)
 		arm.basis = sol.basis
 		rig._elbows[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
 		sol = Pose.solve_limb(foot - root, Pose.THIGH, Pose.SHIN, turned * (_now.knees[i] as Vector3) if pose in Poses.AIRBORNE else _now.knees[i])
@@ -414,6 +534,8 @@ func _draw(a) -> void:
 		var knee := Basis(Vector3.RIGHT, float(sol.flex))
 		rig._knees[i].basis = knee
 		rig._ankles[i].basis = ((sol.basis as Basis) * knee).inverse() * Basis(_now.soles[i] as Quaternion)
+	if not solids.is_empty():
+		hip += _settle_joints(a, rig, hip)
 	if rig != null:
 		rig._pelvis.rotation = a._body.rotation
 		rig._pelvis.position = hip

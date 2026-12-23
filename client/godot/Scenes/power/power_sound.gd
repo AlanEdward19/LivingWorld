@@ -7,7 +7,10 @@ const Grid := preload("res://Scenes/grid.gd")
 const HELD: Array[String] = ["aura", "beam", "tether", "shield", "sky", "portal"] ## o que soa enquanto dura
 
 const VOICES := 10
-const DRONES := 5 ## sustentações ao mesmo tempo: as mais perto de quem ouve
+const DRONES := 5 ## sustentações ao mesmo tempo: as mais perto de quem ouve; a do corpo do jogador sempre
+const RANK_S := 0.25 ## de quanto em quanto tempo se vê quem está mais perto
+const STAY := 0.8 ## quem já soa conta como mais perto: duas à mesma distância não ficam se revezando
+const SWAP_RATE := 8.0 ## 1/s: a voz que troca de dono sai e entra sem estalo
 const NEAR_M := 7.0 ## até aqui o volume é o do dado
 const FAR_M := 110.0 ## daqui em diante não se ouve
 const DRONE_DB := -13.0 ## a sustentação fica por baixo dos golpes
@@ -19,7 +22,9 @@ var layer
 var played: Array = [] ## [id do som, camada, onde] dos últimos toques (testes)
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next := 0
-var _drones: Array = [] ## [voz, efeito]
+var _drones: Array = [] ## [voz, efeito, volume 0..1, a quem ela passa]
+var _held: Array = [] ## todo efeito que se sustenta e tem som, com ou sem voz
+var _rank_in := 0.0
 var _queue: Array = [] ## [chave, som, camada]
 var _task := -1
 var _doing: Array = []
@@ -43,7 +48,7 @@ func _ready() -> void:
 		if i < VOICES:
 			_voices.append(voice)
 		else:
-			_drones.append([voice, null])
+			_drones.append([voice, null, 0.0, null])
 	prepare()
 
 
@@ -107,32 +112,68 @@ func _play(sound: Dictionary, stage: String, at: Vector3, more_db: float = 0.0) 
 
 
 func _hold(fx) -> void:
-	for slot in _drones:
-		if slot[1] == null:
-			slot[1] = fx
-			slot[0].stream = null
-			set_process(true)
-			return
+	_held.append(fx)
+	_rank()
+	set_process(true)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_work()
-	var busy := not _queue.is_empty() or _task >= 0
+	if not _held.is_empty():
+		_rank_in -= delta
+		if _rank_in <= 0.0:
+			_rank()
+	var busy := not _queue.is_empty() or _task >= 0 or not _held.is_empty()
 	for slot in _drones:
 		if slot[1] != null:
 			busy = true
-			_drone(slot)
+			_drone(slot, delta)
 	if not busy:
 		set_process(false)
 
 
+## Quem fica com as vozes: o corpo do jogador e depois os mais perto de quem ouve. Voz livre começa já; a de quem perdeu a vez passa.
+func _rank() -> void:
+	_rank_in = RANK_S
+	_held = _held.filter(func(fx) -> bool: return layer.find(fx.id) == fx)
+	var gap := {}
+	for fx in _held:
+		gap[fx] = -1.0 if fx.mine else layer.away(fx)
+	for slot in _drones:
+		slot[3] = null
+		if gap.get(slot[1], -1.0) > 0.0:
+			gap[slot[1]] *= STAY
+	var order := _held.duplicate()
+	order.sort_custom(func(a, b) -> bool: return gap[a] < gap[b] or (gap[a] == gap[b] and a.id < b.id))
+	var chosen := order.slice(0, DRONES)
+	var sounding: Array = _drones.map(func(slot: Array) -> Variant: return slot[1])
+	var waiting: Array = chosen.filter(func(fx) -> bool: return not sounding.has(fx))
+	for slot in _drones:
+		if waiting.is_empty():
+			break
+		if slot[1] == null:
+			_give(slot, waiting.pop_front(), 1.0) # começa junto do efeito, que já entra aos poucos
+		elif not chosen.has(slot[1]):
+			slot[3] = waiting.pop_front()
+
+
+func _give(slot: Array, fx, level: float) -> void:
+	slot[0].stop()
+	slot[0].stream = null
+	slot[1] = fx
+	slot[2] = level
+	slot[3] = null
+
+
 ## A sustentação segue o efeito, entra e sai com ele, e engrossa com a carga.
-func _drone(slot: Array) -> void:
+func _drone(slot: Array, delta: float) -> void:
 	var voice: AudioStreamPlayer3D = slot[0]
 	var fx = slot[1]
-	if layer.find(fx.id) == null:
-		voice.stop()
-		slot[1] = null
+	slot[2] = move_toward(slot[2], 0.0 if slot[3] != null else 1.0, SWAP_RATE * delta)
+	if layer.find(fx.id) == null or slot[2] <= 0.0:
+		_give(slot, slot[3], 0.0)
+		if slot[3] == null and slot[1] == null:
+			_rank_in = 0.0 # a vaga vai para o próximo mais perto
 		return
 	if voice.stream == null:
 		var made: Variant = _made.get(key_of(fx.data.sound, "loop"))
@@ -143,7 +184,7 @@ func _drone(slot: Array) -> void:
 		voice.play()
 	voice.position = fx.from
 	voice.pitch_scale = 1.0 + 0.35 * fx.charge
-	voice.volume_db = linear_to_db(maxf(float(fx.data.sound.gain) * fx.presence() * (1.0 + 0.6 * fx.charge), 0.001)) + DRONE_DB
+	voice.volume_db = linear_to_db(maxf(float(fx.data.sound.gain) * fx.presence() * slot[2] * (1.0 + 0.6 * fx.charge), 0.001)) + DRONE_DB
 
 
 ## Uma camada por vez, fora do quadro.

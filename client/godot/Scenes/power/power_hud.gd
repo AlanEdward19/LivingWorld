@@ -35,6 +35,11 @@ var form_left_ms := -1.0
 var selected := 0
 var page := 0
 var held := false ## a tecla dos poderes está segurada: os números estão armados
+var flying := false: ## o corpo está em voo: o rodapé diz como subir e descer
+	set(value):
+		if value != flying:
+			flying = value
+			queue_redraw()
 var rate := 1.0 ## segundos de mundo por segundo
 var wheel_open := false
 var wheel_pick := -1
@@ -69,7 +74,8 @@ func set_view(view: Dictionary) -> void:
 			_totals.erase(String(raw.id))
 		powers.append({"id": String(raw.id), "name": label_of(raw), "kind": fx.get("kind", ""), "colors": fx.get("colors", [REST, REST, Color.WHITE]),
 			"ready_ms": wait, "total_ms": float(_totals.get(String(raw.id), 0.0)), "usable": bool(raw.get("usable", true)),
-			"why": reason(raw.get("refusal"))})
+			"why": reason(raw.get("refusal")), "aim": (raw.aim if raw.get("aim") is String else "") if raw.has("needsTarget") else "?",
+			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": float(raw.get("maxHeightM", 0.0))}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
 	forms = []
 	var listed: Array = view.get("forms", [])
 	if not listed.is_empty():
@@ -116,6 +122,13 @@ func note_used(id: String, cooldown_ms: float) -> void:
 
 func pages() -> int:
 	return maxi(1, ceili(float(powers.size()) / PAGE))
+
+
+func find(id: String) -> Dictionary:
+	for power in powers:
+		if power.id == id:
+			return power
+	return {}
 
 
 ## O poder do atalho `n` (1..8) na página à vista, ou "".
@@ -319,6 +332,8 @@ func _foot() -> String:
 		out.append("%s carregar" % PlayPrefs.label("charge"))
 	if forms.size() > 1:
 		out.append("%s formas" % PlayPrefs.label("forms"))
+	if flying:
+		return "%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]
 	return "   ".join(out)
 
 

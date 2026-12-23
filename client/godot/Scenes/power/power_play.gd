@@ -11,13 +11,15 @@ const REREAD_S := 1.0 ## intervalo mínimo entre duas leituras da lista
 var hud ## player_hud.gd
 var api
 var view
-var aim: Callable = func() -> Dictionary: return {} ## {npc: id} ou {cell: Vector2i} sob a mira; {} = nada
+var aim: Callable = func(_power: Dictionary) -> Dictionary: return {} ## {npc: id} ou {cell: Vector2i} sob a mira ao alcance do poder; {} = nada
 var live: Callable = func() -> Dictionary: return {} ## `NpcVisual.power` do próprio corpo
 var catalog: Callable = func() -> Variant: return null
 var _last_live: Dictionary = {}
 var _busy := false
 var _dirty := true
 var _since := REREAD_S
+var _charging := false ## a tecla da carga está segurada e o motor foi avisado
+var _steering := 0 ## no voo: +1 subindo, -1 descendo, 0 na altura em que está
 var _used_number := false ## um número foi apertado com a tecla segurada: soltar não dispara de novo
 
 
@@ -35,13 +37,43 @@ func setup(player_hud, frame: Control) -> void:
 
 
 func _exit_tree() -> void:
+	release()
 	if view != null and is_instance_valid(view):
 		view.queue_free()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		release()
+
+
+## Solta o que estava segurado sem usar nada: o soltar da tecla não chega aqui com painel aberto, texto em edição, janela sem foco ou corpo
+## largado. A carga e a subida são avisadas ao motor direto, mesmo com outro pedido no ar.
+func release() -> void:
+	if view != null and is_instance_valid(view):
+		view.held = false
+		view.close_wheel(false)
+	_used_number = true
+	if _charging:
+		_charging = false
+		api.player_power_charge(hud.player_id, false)
+	if _steering != 0:
+		_steering = 0
+		var id := _flight()
+		if id != "":
+			api.player_power_use(hud.player_id, id, -1, null, _height())
+
+
+func _held() -> bool:
+	return view.held or view.wheel_open or _charging or _steering != 0
+
+
 func _process(delta: float) -> void:
 	_since += delta
+	if _held() and (not hud.is_active or hud.popup_open() or hud.typing()):
+		release()
 	var now: Dictionary = live.call()
+	view.flying = _flies(now) and _flight() != ""
 	if not now.is_empty() and now != _last_live:
 		# a forma ou um uso novo mudam a lista (recarga, poder da forma); a energia que corre não pede releitura
 		if now.form != _last_live.get("form", "") or now.casts.size() != (_last_live.get("casts", []) as Array).size():
@@ -70,13 +102,18 @@ func input(event: InputEvent) -> bool:
 		return _wheel_input(event)
 	if not event is InputEventKey or event.echo:
 		return event is InputEventKey and (PlayPrefs.is_key(event, "power") or PlayPrefs.is_key(event, "charge") or PlayPrefs.is_key(event, "forms"))
+	for way in [["jump", 1], ["descend", -1]]:
+		if PlayPrefs.is_key(event, way[0]) and _flies(live.call()) and _flight() != "":
+			steer(way[1] if event.pressed else 0)
+			return true
 	if PlayPrefs.is_key(event, "power") and not view.powers.is_empty():
+		var was_held: bool = view.held
 		view.held = event.pressed
 		view.queue_redraw()
 		if event.pressed:
 			_used_number = false
 			view.set_process(true)
-		elif not _used_number:
+		elif was_held and not _used_number:
 			use(view.powers[view.selected].id)
 		return true
 	if view.held and event.keycode >= KEY_1 and event.keycode <= KEY_9:
@@ -90,7 +127,8 @@ func input(event: InputEvent) -> bool:
 				use(view.power_at(n))
 		return true
 	if PlayPrefs.is_key(event, "charge") and view.energy_max > 0.0:
-		charge(event.pressed)
+		if event.pressed or _charging:
+			charge(event.pressed)
 		return true
 	if PlayPrefs.is_key(event, "forms") and event.pressed and view.forms.size() > 1:
 		view.open_wheel()
@@ -106,6 +144,12 @@ func _wheel_input(event: InputEvent) -> bool:
 		view.close_wheel(event.button_index == MOUSE_BUTTON_LEFT)
 		return true
 	if event is InputEventKey and not event.echo:
+		if not event.pressed and PlayPrefs.is_key(event, "power"):
+			view.held = false # soltou com a roda aberta: nada sai
+			return true
+		if not event.pressed and PlayPrefs.is_key(event, "charge") and _charging:
+			charge(false)
+			return true
 		if PlayPrefs.is_key(event, "forms") and not event.pressed:
 			view.close_wheel(true)
 			return true
@@ -120,7 +164,7 @@ func _wheel_input(event: InputEvent) -> bool:
 
 func use(id: String) -> void:
 	view.select(id)
-	var at: Dictionary = aim.call()
+	var at: Dictionary = aim.call(view.find(id))
 	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell")))
 	if response.is_empty() or not response.ok:
 		return
@@ -131,7 +175,35 @@ func use(id: String) -> void:
 		view.say(PowerHud.reason(use_result.get("reason")) if use_result.get("reason") is String else "O poder não pegou.")
 
 
+## No voo: sobe (+1), desce (-1) ou fica na altura de agora (0). O motor leva o corpo na velocidade do poder.
+func steer(way: int) -> void:
+	if way == _steering:
+		return
+	_steering = way
+	var id := _flight()
+	var goal: float = _height() if way == 0 else (float(view.find(id).max_height_m) if way > 0 else 0.0)
+	await _ask(func(): return await api.player_power_use(hud.player_id, id, -1, null, goal), way == 0)
+
+
+static func _flies(now: Dictionary) -> bool:
+	return (now.get("air", {}) as Dictionary).get("kind", "") == "flight"
+
+
+func _height() -> float:
+	return snappedf(float((live.call().get("air", {}) as Dictionary).get("height", 0.0)), 0.1)
+
+
+## O poder que sustenta o voo: o que o motor diz ou, sem isso, o único do corpo que tem altura.
+func _flight() -> String:
+	var said := String((live.call().get("air", {}) as Dictionary).get("power", ""))
+	if float(view.find(said).get("max_height_m", 0.0)) > 0.0:
+		return said
+	var able: Array = view.powers.filter(func(power: Dictionary) -> bool: return power.max_height_m > 0.0)
+	return able[0].id if able.size() == 1 else ""
+
+
 func charge(on: bool) -> void:
+	_charging = on
 	await _ask(func(): return await api.player_power_charge(hud.player_id, on), not on)
 
 

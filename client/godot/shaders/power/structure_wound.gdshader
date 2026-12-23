@@ -1,0 +1,107 @@
+shader_type spatial;
+// #692: a parede e o telhado feridos: trincas que se ramificam, fuligem e buracos, pelo quanto da estrutura o motor diz destruído (UV2.x).
+// Uma camada fina por cima do prédio, sem textura; UV em células ao longo da face, para a trinca seguir de uma célula à outra.
+render_mode cull_back, depth_draw_never, specular_disabled, shadows_disabled;
+
+varying float hurt;
+
+float hash(vec2 p) {
+	p = fract(p * vec2(123.34, 345.45));
+	p += dot(p, p + 34.345);
+	return fract(p.x * p.y);
+}
+
+vec2 hash2(vec2 p) {
+	return vec2(hash(p), hash(p + 17.31));
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+float cloud(vec2 p) {
+	return noise(p) * 0.55 + noise(p * 2.13 + 4.7) * 0.29 + noise(p * 4.37 + 9.1) * 0.16;
+}
+
+// Distância à junta entre os dois cacos mais perto, medida de um lado ao outro dela: trinca reta, de quina viva, e de grossura igual.
+float seam(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	vec2 best = vec2(0.0);
+	float near = 8.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 o = vec2(float(x), float(y));
+			vec2 r = o + hash2(cell + o) - f;
+			float d = dot(r, r);
+			if (d < near) {
+				near = d;
+				best = r;
+			}
+		}
+	}
+	float edge = 8.0;
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			vec2 o = vec2(float(x), float(y));
+			vec2 r = o + hash2(cell + o) - f;
+			vec2 across = r - best;
+			if (dot(across, across) > 0.0001) {
+				edge = min(edge, dot(0.5 * (r + best), normalize(across)));
+			}
+		}
+	}
+	return edge;
+}
+
+// O tijolo (ou a telha) em que o ponto cai: a parede rompe por peças inteiras, não em mancha redonda.
+vec2 brick(vec2 p) {
+	vec2 g = p / vec2(0.17, 0.085);
+	g.x += 0.5 * mod(floor(g.y), 2.0);
+	return floor(g);
+}
+
+void vertex() {
+	hurt = UV2.x;
+}
+
+void fragment() {
+	vec2 p = UV + UV2.y * vec2(37.0, 61.0);
+	float px = length(fwidth(p));
+	float where = cloud(p * 0.95);
+	float reach = smoothstep(0.0, 0.20, where - mix(0.66, 0.30, hurt)); // onde a estrutura sofreu
+	// trincas: poucas e longas, com lascas finas só junto do pior; quebram em zigue-zague e afinam até sumir
+	vec2 bent = p + (vec2(noise(p * 9.0), noise(p * 9.0 + 31.0)) - 0.5) * 0.10;
+	float wide = mix(0.003, 0.011, hurt) * reach;
+	float some = step(0.38, noise(floor(bent * 1.1) + 7.0)); // nem toda junta abriu
+	float line = (1.0 - smoothstep(wide, wide + 0.003 + px * 1.1, seam(bent * 1.15) / 1.15)) * smoothstep(0.05, 0.45, reach);
+	float chip = (1.0 - smoothstep(wide * 0.5, wide * 0.5 + 0.002 + px * 1.1, seam(bent * 3.7 + 3.0) / 3.7)) * smoothstep(0.55, 1.0, reach) * some;
+	float crack = max(line, chip * 0.7) * min(1.0, 0.012 / max(px, 0.001) + 0.35);
+	// reboco caído (o tijolo aparece) e, no miolo dele, o rombo escuro, os dois recortados por tijolo
+	vec2 at = brick(p);
+	vec2 mid = (at + 0.5) * vec2(0.17, 0.085);
+	mid.x -= 0.085 * mod(at.y, 2.0);
+	float worst = cloud(mid * 0.95) + (hash(at) - 0.5) * 0.07;
+	float bare_at = mix(0.86, 0.555, smoothstep(0.15, 1.0, hurt));
+	float bare = step(bare_at, where + (noise(p * 13.0) - 0.5) * 0.09);
+	float hole = step(mix(1.02, 0.625, smoothstep(0.3, 1.0, hurt)), worst);
+	vec2 g = p / vec2(0.17, 0.085);
+	g.x += 0.5 * mod(floor(g.y), 2.0);
+	vec2 joint = min(fract(g), 1.0 - fract(g)) * vec2(0.17, 0.085);
+	float mortar = 1.0 - smoothstep(0.004, 0.006 + px, min(joint.x, joint.y));
+	vec3 clay = COLOR.rgb * mix(vec3(0.34, 0.27, 0.22), vec3(0.58, 0.47, 0.38), hash(at + 3.0)) * (0.75 + 0.4 * noise(p * 23.0));
+	vec3 inside = mix(clay, COLOR.rgb * 0.13, mortar);
+	float soot = smoothstep(0.0, 0.40, where - mix(0.62, 0.34, hurt)) * mix(0.10, 0.42, hurt) * (0.55 + 0.45 * cloud(p * 3.0));
+	vec3 tone = vec3(0.05, 0.042, 0.036);
+	float cover = max(crack * 0.92, soot);
+	tone = mix(tone, inside * (1.0 - soot * 0.8), bare);
+	cover = mix(cover, 1.0, bare);
+	tone = mix(tone, tone * 0.25, bare * crack);
+	tone = mix(tone, vec3(0.012, 0.010, 0.009) + 0.02 * UV.y * 0.3, hole);
+	ALBEDO = tone;
+	ROUGHNESS = 1.0;
+	ALPHA = clamp(max(cover, hole), 0.0, 1.0);
+}

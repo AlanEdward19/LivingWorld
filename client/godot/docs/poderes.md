@@ -10,6 +10,8 @@
 | `power_layer.gd` · `power_fx.gd` · `kinds/*.gd` | camada única com orçamento e reaproveitamento; um efeito vivo; um desenho por `kind` |
 | `power_body.gd` · `power_poses.gd` · `form_mesh.gd` | forma vestida no corpo; poses com IK; cabelos e peças gerados |
 | `power_director.gd` | traduz `NpcVisual.power` em efeito, forma e pose; um por mundo |
+| `power_room.gd` | paredes, telhados, cercas e postes em volta: corpo e fio não entram neles |
+| `structure_damage.gd` | o prédio ferido (`damagePm`): trincas, reboco caído, rombos e entulho |
 | `power_synth.gd` · `power_sound.gd` | gera as camadas de som do dado; toca no lugar do efeito |
 | `power_hud.gd` · `power_play.gd` · `power_icons.gd` | painel e roda; teclas e pedidos ao motor; ícones por tipo |
 | `power_wire.gd` | única ligação com o app; sem o bloco não cria nada |
@@ -28,20 +30,28 @@ Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/pow
   color, glow, mirror}` na escala do boneco de 1,15 u: peças `box`, `cylinder`, `sphere`, `capsule`, `cone`, `blade`, `ring`, `cape`; âncoras
   `head`, `torso`, `back`, `waist`, `handL`, `handR`, `footL`, `footR`. Faixas e nomes são os do validador do motor (#106).
 - `power.air` (ADR-0073): `flight` sobe à altura do motor e paira ou voa pela velocidade; `leap` e `tether` seguem o arco dele pelo relógio do
-  mundo (o fio prende no prédio `anchorBuildingId`); ao sair do ar o corpo bate no chão. Quem corre além de 6,75 m/s de tela usa a pose de corrida.
+  mundo (o fio prende no ponto `anchor`, na borda do prédio); NPC que viaja voando segue `route` com `routeHeights`; ao sair do ar o corpo bate no chão. Quem corre além de 6,75 m/s de tela usa a pose de corrida.
+
+- `casts[]`: preparo até `releaseMs`; o golpe chega em `hitMs` no ponto `hitAt {x, y, h}`, pelo relógio do mundo. Sem esses campos, chega no
+  fim do uso, no alvo. Som, tremor e queda por distância saem do ponto do estouro.
+- Junto de parede o corpo se afasta só no desenho e dobra braço e cotovelo; sem espaço para o corpo deitado, paira.
 
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
 
 **X** segurada + **1–8** usa o poder; X sozinha repete o último; X+9 vira a página · **H** segurada carrega · **N** segurada abre a roda de
-formas (mouse ou 1–9; Esc cancela). O motor decide; a recusa aparece no painel. Opções > Vídeo: **Reduzir clarões**.
+formas (mouse ou 1–9; Esc cancela) · voando, **Espaço** segurado sobe, **Y** desce, soltar fica na altura. Painel aberto, texto, janela sem
+foco ou corpo largado soltam tudo. A mira segue `aim`, `rangeM` e `needsTarget` do poder: além do alcance, vai até ele; o que não precisa de
+alvo (explosão) sai em volta de si. O motor decide; a recusa aparece no painel. Opções > Vídeo: **Reduzir clarões**.
 
 ## Ver e medir sem jogar
 
 - `--steps "fx:<id>[,s]"` toca um efeito ou veste uma forma em quem está mais perto; sem o bloco no servidor, usa o exemplo dos testes.
 - `--steps "fxstress:50;perf:10"` mede com 50 efeitos vivos; `fxstress:0` limpa.
 - Galeria sem servidor: `godot --path client/godot res://tools/power_fx.tscn -- out=<pasta> [only=<id>] [light=day|dusk|night]
-  [cam=near|iso] [forms=1] [poses=1] [data=<json>]`; painel: `res://tools/power_hud.tscn`.
+  [cam=near|iso] [forms=1] [poses=1] [damage=1] [data=<json>]`; painel: `res://tools/power_hud.tscn`.
 
 ## Orçamento
 
 64 efeitos, 200 desenhos, 8 luzes, 10 vozes de som e 5 sustentações. 50 efeitos do exemplo: 184 desenhos (`tests/test_power_fx.gd` barra o teto).
+Lotado, sai o mais longe da câmera e todo efeito vivo mantém ao menos 1 desenho; o do jogador entra sempre, inteiro. As sustentações são as
+mais próximas, com a do jogador garantida. Prédio ferido: até 3 desenhos, nada por quadro.

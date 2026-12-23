@@ -16,11 +16,12 @@ static func parts(_fx) -> Array:
 static func step(fx, _dt: float) -> void:
 	var line: Vector3 = fx.to - fx.from
 	var travel: float = minf(line.length() / SPEED, fx.life * TRAVEL) if fx.life < INF else line.length() / SPEED
-	var gone: float = clampf(fx.age / maxf(travel, 0.02), 0.0, 1.0)
+	var gone: float = fx.flown(travel)
 	var w: float = maxf(fx.width() * 0.5 * fx.size(), 0.012)
 	var on: float = fx.presence()
 	if gone >= 1.0 and not fx.landed:
 		fx.landed = true
+		fx.memory.landed_at = fx.age
 		fx.layer.impact(fx, fx.to)
 	fx.put(0, fx.from)
 	fx.p0(0, Vector4(line.x, line.y, line.z, gone))
@@ -31,7 +32,7 @@ static func step(fx, _dt: float) -> void:
 	fx.p0(1, Vector4(2.0, w * 3.3 * beat, 0.15, 0.0))
 	fx.clock(1, 0.0, on)
 	var hit: float = on if gone >= 1.0 else 0.0
-	var since: float = maxf(fx.age - travel, 0.0)
+	var since: float = fx.age - fx.memory.landed_at if fx.landed else 0.0
 	fx.put(2, fx.to)
 	fx.p0(2, Vector4(2.0, w * 4.4 * beat * (1.0 + 0.8 * exp(-since * 9.0)), 0.35, 0.0))
 	fx.clock(2, 0.0, hit, 1.1)

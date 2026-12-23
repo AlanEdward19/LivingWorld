@@ -7,6 +7,7 @@ const Presentation := preload("res://Scenes/power/presentation.gd")
 const App := preload("res://Scenes/app.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const SAMPLE := "res://tests/fixtures/power_presentation.json"
 
 
@@ -19,6 +20,30 @@ func _app(presentation: Variant) -> Node:
 	tree.root.add_child(app)
 	await app.start(transport, false)
 	return app
+
+
+## Revisão do #698, item 5: a mira nunca passa do alcance do poder, e o que explode em volta de quem usa sai sem alvo.
+func test_the_aim_stays_within_the_reach_the_engine_said() -> void:
+	var body := Vector3(10.5, 0, 10.5)
+	var ahead := Vector2(1, 0)
+	var reach := func(aim: Dictionary) -> float: return Vector2(aim.cell.x + 0.5 - body.x, aim.cell.y + 0.5 - body.z).length() * Grid.cell_meters
+	var shot := {"aim": "any", "range_m": 6.0, "needs_target": true}
+	for look in [Vector2(1, 0), Vector2(0.7071, 0.7071), Vector2(-0.6, 0.8)]:
+		var aim: Dictionary = PowerWire.aim_at(body, look, shot, -1, null)
+		check(reach.call(aim) <= 6.0 and reach.call(aim) > 3.5, "sem nada sob a mira vai até onde alcança (%.1f m)" % reach.call(aim))
+		aim = PowerWire.aim_at(body, look, shot, -1, body + Vector3(look.x, 0, look.y) * 40.0)
+		check(reach.call(aim) <= 6.0 and reach.call(aim) > 3.5, "um ponto longe também (%.1f m)" % reach.call(aim))
+	eq(PowerWire.aim_at(body, ahead, shot, -1, Vector3(12.2, 0, 11.4)), {"cell": Vector2i(12, 11)}, "o chão sob a mira, quando alcança")
+	eq(PowerWire.aim_at(body, ahead, shot, 7, Vector3(13, 0, 10.5)), {"npc": 7}, "a pessoa ao alcance")
+	check(PowerWire.aim_at(body, ahead, shot, 7, Vector3(30, 0, 10.5)).has("cell"), "a pessoa longe demais não vira alvo recusado")
+	var blast := {"aim": "any", "range_m": 6.0, "needs_target": false}
+	eq(PowerWire.aim_at(body, ahead, blast, -1, null), {}, "explosão sem nada sob a mira: em volta de si")
+	eq(PowerWire.aim_at(body, ahead, blast, 7, Vector3(30, 0, 10.5)), {}, "nem com a pessoa longe demais")
+	eq(PowerWire.aim_at(body, ahead, blast, 7, Vector3(12, 0, 10.5)), {"npc": 7}, "mas acerta quem está perto")
+	eq(PowerWire.aim_at(body, ahead, {"aim": "cell", "range_m": 15.0, "needs_target": true}, 7, Vector3(13, 0, 10.5)), {"cell": Vector2i(13, 10)}, "o salto vai para o chão onde a pessoa está")
+	eq(PowerWire.aim_at(body, ahead, {"aim": "npc", "range_m": 2.0, "needs_target": true}, -1, Vector3(11, 0, 10.5)), {}, "o agarrão só mira gente: o motor diz o que falta")
+	eq(PowerWire.aim_at(body, ahead, {"aim": ""}, 7, Vector3(11, 0, 10.5)), {}, "o poder que não mira sai sem alvo")
+	eq(PowerWire.aim_at(body, ahead, {}, 7, null), {"npc": 7}, "motor que não diz a mira: como antes")
 
 
 func test_without_the_block_nothing_is_born() -> void:

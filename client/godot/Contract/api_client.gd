@@ -612,12 +612,15 @@ func power_presentation() -> Dictionary:
 
 
 ## ADR-0073: os poderes, as formas e a energia do corpo do jogador; usar (em si, numa pessoa ou numa célula), carregar e trocar de forma.
+## `height` (m, só no voo): a altura a que o corpo vai; menor que zero = não dita.
 func player_powers(player_id: String) -> Dictionary:
 	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
 
 
-func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null) -> Dictionary:
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0) -> Dictionary:
 	var body := {"powerId": power_id}
+	if height >= 0.0:
+		body["z"] = height
 	if npc_id >= 0:
 		body["npcId"] = npc_id
 	elif cell is Vector2i:

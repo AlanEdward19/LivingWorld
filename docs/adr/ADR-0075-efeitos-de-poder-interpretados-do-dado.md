@@ -14,12 +14,14 @@ O épico #687 pede mundos de herói em que cada poder tem visual, som e sensaç�
    duração. Nenhum `if` por nome de poder, forma ou pacote. Efeito novo é só dado.
 2. Tudo é **shader, malha gerada e síntese de som**. Sem textura, modelo nem amostra de terceiros.
 3. Um só `PowerLayer` por mundo, com **orçamento declarado**: 64 efeitos, 200 desenhos, 8 luzes. Nós são reaproveitados; quem passa do
-   orçamento desenha menos peças e o golpe mais velho sai antes do que dura. Sem efeito vivo, `set_process(false)`: custo zero.
+   orçamento desenha menos peças (nunca zero), o mais longe da câmera sai primeiro e o do jogador nunca. Sem efeito vivo, `set_process(false)`: custo zero.
 4. O movimento sai na placa (deslocamento no shader); a CPU só escreve relógio e pontas por efeito.
 5. A **forma** veste o corpo de sempre por cima (`PowerBody`), sem trocar o nó: roupa, cabelo, pele, olhos, tamanho e peças; ao sair, o
    corpo volta ao que o motor diz. Poses de poder são alvos de mão, pé e quadril resolvidos por IK, com a sola medida contra o chão.
 6. Brilho e luz do dado **saturam** (joelho suave): dado forte não lava a tela. A opção Reduzir clarões corta tremor, zoom e clarão.
-7. Bloco ausente = nada nasce: nem camada, nem painel, nem tecla.
+7. O motor manda na hora e no lugar: disparo, golpe, arco e fio seguem os instantes e pontos dele. Desenho e parede não se cruzam: o corpo é
+   afastado e dobrado só no desenho (`PowerRoom`), sem mudar a posição do motor.
+8. Bloco ausente = nada nasce: nem camada, nem painel, nem tecla.
 
 ## Alternativas consideradas
 - `GPUParticles3D` por efeito: um sistema por peça estoura os desenhos com 50 efeitos e não é reaproveitável entre tipos.

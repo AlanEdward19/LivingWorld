@@ -492,6 +492,8 @@ func apply_observable(id: int) -> void:
 	_apply_body(actor, obs.get("body"))
 	if powers != null: # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
 		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
+		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
+			_apply_route(actor, npc, true)
 
 
 ## #322/#320: o corpo de quem está na rua como o motor o tem (`body` do observável: vomitando ali mesmo, caído, acudindo): a pose do dado por cima da
@@ -651,12 +653,19 @@ static func ground_meters(from: Vector3, to: Vector3) -> float:
 func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	var cells: Array = info.get("route", [])
 	var arrival := float(info.get("arrival", -1.0)) # #597: hora do mundo com a fração (o ms da perna do motor)
+	var air: Dictionary = info.get("power", {}).get("air", {}) # #692: quem viaja voando segue a rota do voo, na altura do motor em cada célula
+	var flies: bool = air.get("route", []).size() >= 2
+	if flies:
+		cells = air.route
+		arrival = air.end / 3600000.0
 	if cells.size() < 2 or arrival < 0.0:
 		# #597: quem o motor pôs no fim da rota e ainda anda até lá (o trecho até a rota, o relógio atrás) fica com ela até o fim
 		if actor.walk == null or actor.walk.done or actor.walk.cells[actor.walk.cells.size() - 1] != info.cell:
 			actor.clear_route()
 		return false
 	var start := float(info.get("departed", -1))
+	if flies:
+		start = air.start / 3600000.0
 	if start < 0.0 or start >= arrival:
 		start = float(info.get("started", -1))
 	if start < 0.0 or start >= arrival:
@@ -664,7 +673,7 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	if actor.walk != null and actor.walk.same(cells, start, arrival):
 		return true # AD-189: a mesma rota em curso: nem procura as alturas de novo (varria todos os prédios)
 	_finishing.erase(int(info.id))
-	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", []))):
+	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", [])) if not flies else flight_heights(air.route_heights)):
 		return false
 	if hold:
 		actor.walk.hold(clock.tick)
@@ -686,6 +695,13 @@ func _settle_finished() -> void:
 
 ## Altura de cada índice "por cima" da rota: o telhado do prédio que cobre a célula (andares × altura do andar); sem prédio
 ## conhecido ali, um andar. {} quando a rota é toda no chão (o caso comum: nada a procurar).
+static func flight_heights(metres: Array) -> Dictionary:
+	var out := {}
+	for i in metres.size():
+		out[i] = Grid.units(metres[i])
+	return out
+
+
 func over_heights(cells: Array, over: Array) -> Dictionary:
 	var out := {}
 	if over.is_empty():
