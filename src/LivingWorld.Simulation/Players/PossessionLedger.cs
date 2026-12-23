@@ -31,6 +31,22 @@ public sealed class PossessionLedger
 {
     public List<Suspicion> Suspicions { get; set; } = [];
 
+    /// <summary>#209: o que cada possuidor já aprendeu, por possuidor. Nulo enquanto ninguém aprendeu nada.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<PossessorMemory>? Lore { get; set; }
+
+    internal PossessorMemory? LoreOf(string possessor) => Lore?.Find(m => m.Possessor == possessor);
+
+    internal PossessorMemory LearnerOf(string possessor)
+    {
+        if (LoreOf(possessor) is { } known) return known;
+        var created = new PossessorMemory { Possessor = possessor };
+        Lore ??= [];
+        int i = Lore.FindIndex(m => string.CompareOrdinal(m.Possessor, possessor) > 0);
+        Lore.Insert(i < 0 ? Lore.Count : i, created);
+        return created;
+    }
+
     internal Suspicion Of(long observer, long body)
     {
         int i = Suspicions.BinarySearch(new Suspicion { Observer = observer, Body = body }, Order.Instance);

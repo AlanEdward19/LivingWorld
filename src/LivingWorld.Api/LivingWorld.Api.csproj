@@ -19,6 +19,8 @@
     <!-- #183: as épocas do catálogo; cada arquivo declara tudo o que muda da época (bloco Epoch) -->
     <EmbeddedResource Include="..\..\scenarios\periods\acampamento.json" LogicalName="period.acampamento.json" />
     <EmbeddedResource Include="..\..\scenarios\periods\bairro.json" LogicalName="period.bairro.json" />
+    <!-- #106: os pacotes que vêm no jogo (ADR-0070) -->
+    <EmbeddedResource Include="..\..\scenarios\packs\**\pack.json" LogicalName="pack/%(RecursiveDir)pack.json" />
   </ItemGroup>
 
   <PropertyGroup>
