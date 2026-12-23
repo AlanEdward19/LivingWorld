@@ -5,6 +5,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Behavior.Resolvers;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
 
@@ -150,17 +151,17 @@ public sealed partial class BehaviorDecisionSystem
         if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0));
 
         if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, maxCells))
-            options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds)); // #378: o largo que ela achou vazio a essa hora pesa menos
+            options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, city.Location, now)); // #378: o largo que ela achou vazio a essa hora pesa menos
 
         if (marketIndex.NearestFrom(anchor) is { } market && Near(market.Location, anchor, maxCells) // #495: a casa vazia também (fora da visão do tick)
             && (world.FindCity(npc.City) is not { } c2 || market.Location != c2.Location))
-            options[count++] = (LeisureKind.Market, market.Location, (evening ? 3 : 6 + lonely / 4) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds));
+            options[count++] = (LeisureKind.Market, market.Location, (evening ? 3 : 6 + lonely / 4) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, market.Location, now));
 
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
-            options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds)); // #398: a casa que achou vazia a essa hora pesa menos
+            options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, friendHome, now)); // #398: a casa que achou vazia a essa hora pesa menos
 
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
-            options[count++] = (LeisureKind.Stroll, stroll, 6 * outside);
+            options[count++] = (LeisureKind.Stroll, stroll, 6 * outside * KnowledgeMechanic.PlaceAppeal(world, npc, stroll, now)); // #145: onde passou perigo, vai menos
 
         // #147: o lugar de lazer que o cenário declara (a taverna, o salão), só com o catálogo de necessidades; e o que a necessidade baixa soma a cada destino
         if (InnerNeeds.TablesOf(world.NeedsRules) is { } needs)

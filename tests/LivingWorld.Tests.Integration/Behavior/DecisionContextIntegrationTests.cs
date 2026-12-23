@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -93,7 +94,7 @@ public class DecisionContextIntegrationTests
         worldMem.AddNpcMemory(
             npcMem.Id, MemoryCategory.Social, "foi traído por X na colheita", importance: 90, originTick: 1,
             participants: [npcMem.Id], location: npcMem.CurrentLocation,
-            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold);
+            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold, kind: KnowledgeKind.Betrayal);
         new BehaviorDecisionSystem().Tick(worldMem, ctxMem);
 
         Assert.Equal(ActionType.Travel, npcMem.CurrentAction);
@@ -156,7 +157,7 @@ public class DecisionContextIntegrationTests
             if (withScarcityBelief)
             {
                 var fact = new Fact(
-                    new FactId(1), 5, WorldEventKind.Death, [npc.Id], city.Id, 0.9,
+                    new FactId(1), 5, WorldEventKind.Starvation, [npc.Id], city.Id, 0.9,
                     "escassez de comida no mercado");
                 world.AddFact(fact);
                 var report = new ReportState(
@@ -165,9 +166,7 @@ public class DecisionContextIntegrationTests
                 world.RegisterReport(report);
                 CanonSlotManager.Admit(city, report, historyRules, nowTick: 20);
 
-                Assert.Contains(
-                    NpcBeliefQuery.BeliefsOf(world, npc.Id),
-                    b => b.Contains("escassez", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(NpcBeliefQuery.KnowledgeOf(world, npc.Id), b => b.Kind == KnowledgeKind.Scarcity);
             }
 
             var decisionCtx = DecisionContextBuilder.Build(world, npc, tick: 0);
@@ -175,7 +174,7 @@ public class DecisionContextIntegrationTests
             {
                 Assert.Contains(
                     decisionCtx.RelevantBeliefs,
-                    b => b.Contains("escassez", StringComparison.OrdinalIgnoreCase));
+                    b => b.Kind == KnowledgeKind.Scarcity);
                 var scored = BehaviorDecisionSystem.SelectByUtility(
                     decisionCtx, rules, economy, continuityAction: null);
                 Assert.Equal(ActionType.Buy, scored.Action);

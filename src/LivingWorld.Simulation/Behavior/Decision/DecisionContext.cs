@@ -1,6 +1,6 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -12,7 +12,7 @@ namespace LivingWorld.Simulation.Behavior.Decision;
 
 /// <summary>Snapshot efêmero por (NpcId, wake) para scoring de decisão — nunca persistido, nunca
 /// <c>[Canonical]</c>, nunca carrega referência a
-/// <see cref="WorldState"/>. Coleções são listas vazias quando sem fatores, nunca <c>null</c>.
+/// <see cref="WorldState"/>. #145: memória e crença chegam por tipo, pessoa e lugar (<see cref="Knowledge"/>), nunca por texto. Coleções são listas vazias quando sem fatores, nunca <c>null</c>.
 /// <see cref="ForesightPreviews"/> é volátil por tick; omitido/
 /// <c>null</c> ≡ <see cref="ForesightMechanic.EmptyPreviews"/> (sem alocação no caminho comum). <see cref="Inner"/> traz a vida
 /// interior (AD-138); nulo = calmo, sem lembrança de fome e sem hormônio que pese (AD-139).</summary>
@@ -22,8 +22,8 @@ public sealed record DecisionContext(
     NeedsSnapshot Needs,
     BodySnapshot Body,
     HouseholdSnapshot? Household,
-    IReadOnlyList<NpcMemory> RelevantMemories,
-    IReadOnlyList<string> RelevantBeliefs,
+    IReadOnlyList<Knowledge> RelevantMemories,
+    IReadOnlyList<Knowledge> RelevantBeliefs,
     IReadOnlyList<RelationshipFact> KnownRelationships,
     IReadOnlyList<PowerOpportunity> PowerOpportunities,
     Personality Personality,
@@ -48,8 +48,8 @@ public sealed record DecisionContext(
     public NeedsSnapshot Needs { get; internal set; } = Needs;
     public BodySnapshot Body { get; internal set; } = Body;
     public HouseholdSnapshot? Household { get; internal set; } = Household;
-    public IReadOnlyList<NpcMemory> RelevantMemories { get; internal set; } = RelevantMemories;
-    public IReadOnlyList<string> RelevantBeliefs { get; internal set; } = RelevantBeliefs;
+    public IReadOnlyList<Knowledge> RelevantMemories { get; internal set; } = RelevantMemories;
+    public IReadOnlyList<Knowledge> RelevantBeliefs { get; internal set; } = RelevantBeliefs;
     public IReadOnlyList<RelationshipFact> KnownRelationships { get; internal set; } = KnownRelationships;
     public IReadOnlyList<PowerOpportunity> PowerOpportunities { get; internal set; } = PowerOpportunities;
     public Personality Personality { get; internal set; } = Personality;
@@ -78,8 +78,8 @@ public sealed record DecisionContext(
         NeedsSnapshot needs,
         BodySnapshot body,
         HouseholdSnapshot? household,
-        IReadOnlyList<NpcMemory> relevantMemories,
-        IReadOnlyList<string> relevantBeliefs,
+        IReadOnlyList<Knowledge> relevantMemories,
+        IReadOnlyList<Knowledge> relevantBeliefs,
         IReadOnlyList<RelationshipFact> knownRelationships,
         IReadOnlyList<PowerOpportunity> powerOpportunities,
         Personality personality,
