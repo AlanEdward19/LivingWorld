@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
@@ -40,6 +41,21 @@ internal static class PowerIndoors
         return tx <= ty + Corner && Through(byX) || ty <= tx + Corner && Through(byY);
 
         bool Through(CellCoord corner) => Shut(world, building, rooms, floor, from, corner) || Shut(world, building, rooms, floor, corner, to);
+    }
+
+    /// <summary>De quem está no térreo de <paramref name="id"/> a quem está fora, a linha passa pelo vão da porta da rua, aberta agora, sem parede antes nem depois?</summary>
+    internal static bool ThroughFront(WorldState world, BuildingId id, Npc inside, Npc outside)
+    {
+        if (PlayerGround.FloorOf(inside) != 0 || world.FindBuilding(id) is not { } building || PlayerGround.DoorOf(building) is not { } front
+            || Doors.FrontIsShut(world, building)) return false;
+        var a = PowerShots.Muzzle(world, inside);
+        var b = PowerShots.Muzzle(world, outside);
+        var (door, step) = front;
+        bool alongX = door.Y == step.Y;
+        double t = alongX ? (Math.Max(door.X, step.X) - a.X) / (b.X - a.X) : (Math.Max(door.Y, step.Y) - a.Y) / (b.Y - a.Y);
+        if (!(t > Corner && t < 1 - Corner)) return false; // sem cruzar a frente (ou paralela a ela: a conta não dá número)
+        double across = alongX ? a.Y + (b.Y - a.Y) * t - door.Y : a.X + (b.X - a.X) * t - door.X;
+        return across is >= 0 and <= 1 && PowerShots.Clear(world, a, PowerShots.Lerp(a, b, t - Corner)) && PowerShots.Clear(world, PowerShots.Lerp(a, b, t + Corner), b);
     }
 
     private static CellCoord Local(ShotPoint at, CellCoord origin) => new((int)Math.Floor(at.X) - origin.X, (int)Math.Floor(at.Y) - origin.Y);

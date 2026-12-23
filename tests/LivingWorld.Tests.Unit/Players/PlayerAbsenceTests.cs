@@ -47,6 +47,7 @@ public class PlayerAbsenceTests
     {
         who.MoveTo(to.CurrentLocation, tick);
         if (to.Interior is { } at) who.EnterBuilding(at.Building, at.Floor, at.LocalCell);
+        else who.ExitBuilding(); // #722: junto de quem está na rua, sai do cômodo em que estava
         if (to.Fine is { } fine) who.SetFine(fine); // quem já tem o passo fino (o corpo do jogador): ao lado dele
     }
 

@@ -172,7 +172,51 @@ public class PowerIndoorsTests
         var (front, doorstep) = PlayerGround.DoorOf(home)!.Value;
         Place(street.World, street.Hero, doorstep);
         Put(street.Other, home, new CellCoord(front.X - home.Position!.Value.X, front.Y - home.Position!.Value.Y));
+        SetDoor(street, home, Doors.FrontOf(home)!.Value, shut: true);
         Refused(street, "parede");
+        SetDoor(street, home, Doors.FrontOf(home)!.Value, shut: false);
+        Assert.True(street.Service.Strike(street.World, "alan", street.Other.Id).IsSuccess); // quem está na soleira alcança quem está à porta aberta
+    }
+
+    /// <summary>O corpo do jogador no térreo não guarda o prédio, só a célula: a parede vale do mesmo jeito.</summary>
+    [Fact]
+    public void Two_player_bodies_on_the_ground_floor_do_not_strike_through_a_wall_but_do_through_an_open_door()
+    {
+        var a = Fists();
+        Assert.True(a.Service.Incarnate(a.World, a.Other.Id, "bruno", PossessionMode.Full).IsSuccess);
+        var (house, rooms) = House(a, r => r.Blocked[0].Any(e => Within(r, e)) && r.Floors[0].Doors.Any(d => Within(r, d.Edge)),
+            b => BuildingGroundIndex.Covering(a.World, PlayerGround.DoorOf(b)!.Value.Doorstep) is null);
+        var origin = house.Position!.Value;
+        void Stand(CellCoord hero, CellCoord other)
+        {
+            Place(a.World, a.Hero, hero);
+            Place(a.World, a.Other, other);
+            Assert.True(a.Hero.Interior is null && a.Other.Interior is null);
+        }
+        CellCoord World(CellCoord local) => new(origin.X + local.X, origin.Y + local.Y);
+
+        var wall = rooms.Blocked[0].Where(e => Within(rooms, e)).OrderBy(e => (e.A.Y, e.A.X, e.B.Y, e.B.X)).First();
+        Stand(World(wall.A), World(wall.B));
+        Refused(a, "parede");
+
+        var (front, doorstep) = PlayerGround.DoorOf(house)!.Value;
+        var side = front.X == doorstep.X ? new CellCoord(1, 0) : new CellCoord(0, 1);
+        var beside = new[] { 1, -1 }.Select(d => (In: new CellCoord(front.X + side.X * d, front.Y + side.Y * d), Out: new CellCoord(doorstep.X + side.X * d, doorstep.Y + side.Y * d)))
+            .First(p => BuildingGroundIndex.Covering(a.World, p.In)?.Id == house.Id && BuildingGroundIndex.Covering(a.World, p.Out) is null);
+        SetDoor(a, house, Doors.FrontOf(house)!.Value, shut: false);
+        Stand(beside.In, beside.Out); // a parede de fora, ao lado da porta aberta
+        Refused(a, "parede");
+
+        SetDoor(a, house, Doors.FrontOf(house)!.Value, shut: true);
+        Stand(front, doorstep);
+        Refused(a, "parede");
+        SetDoor(a, house, Doors.FrontOf(house)!.Value, shut: false);
+        Assert.True(a.Service.Strike(a.World, "alan", a.Other.Id).IsSuccess);
+
+        var door = rooms.Floors[0].Doors.First(d => Within(rooms, d.Edge)).Edge;
+        SetDoor(a, house, door, shut: false);
+        Stand(World(door.B), World(door.A));
+        Assert.True(a.Service.Strike(a.World, "bruno", a.Hero.Id).IsSuccess);
     }
 
     [Fact]

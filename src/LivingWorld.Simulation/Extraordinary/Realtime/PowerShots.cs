@@ -209,7 +209,7 @@ public static class PowerShots
     /// <summary>Nenhum prédio, parede, porta fechada nem laje entre os dois.</summary>
     internal static bool InSight(WorldState world, Npc a, Npc b) => Clear(world, Muzzle(world, a), Muzzle(world, b));
 
-    private static bool Clear(WorldState world, ShotPoint from, ShotPoint to) => Trace(world, from, to).Wall is null;
+    internal static bool Clear(WorldState world, ShotPoint from, ShotPoint to) => Trace(world, from, to).Wall is null;
 
     // --- geometria ---
 
@@ -233,7 +233,7 @@ public static class PowerShots
     private static long FlightMs(WorldState world, PowerShot shot, ShotPoint from, ShotPoint to) =>
         shot.Mps <= 0 ? 0 : (long)Math.Round(Meters(world, from, to) / shot.Mps * 1000);
 
-    private static ShotPoint Lerp(ShotPoint a, ShotPoint b, double t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.H + (b.H - a.H) * t);
+    internal static ShotPoint Lerp(ShotPoint a, ShotPoint b, double t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.H + (b.H - a.H) * t);
 
     /// <summary>Até onde vai: o feixe segue pelo alcance todo (até o chão); o resto para na mira, ou no alcance se o alvo se afastou.</summary>
     private static ShotPoint Reach(WorldState world, ShotPoint from, ShotPoint aim, PowerShot shot)

@@ -67,9 +67,15 @@ public static class PlayerCombat
 
     private static bool InReach(WorldState world, Npc a, Npc b) => MetersBetween(world, a, b) <= world.Players.StrikeReachM && !Walled(world, a, b);
 
-    /// <summary>#722: com alguém dentro de um prédio, há parede, porta fechada ou laje entre os dois. Entre duas pessoas na rua vale só a distância.</summary>
-    private static bool Walled(WorldState world, Npc a, Npc b) =>
-        (a.Interior is not null || b.Interior is not null) && !LivingWorld.Simulation.Extraordinary.Realtime.PowerShots.InSight(world, a, b);
+    /// <summary>#722: com alguém dentro de um prédio (pela planta: o corpo do jogador no térreo não guarda o prédio), há parede, porta fechada ou laje entre os
+    /// dois. Pela porta da rua aberta o golpe passa. Entre duas pessoas na rua vale só a distância.</summary>
+    private static bool Walled(WorldState world, Npc a, Npc b)
+    {
+        long? inA = PlayerGround.InsideBuilding(world, a), inB = PlayerGround.InsideBuilding(world, b);
+        if (inA is null && inB is null || LivingWorld.Simulation.Extraordinary.Realtime.PowerShots.InSight(world, a, b)) return false;
+        return inA is not null && inB is not null
+            || !LivingWorld.Simulation.Extraordinary.Realtime.PowerIndoors.ThroughFront(world, new BuildingId((inA ?? inB)!.Value), inA is null ? b : a, inA is null ? a : b);
+    }
 
     /// <summary>Por que o golpe não sai agora (alcance, parede, recarga), ou nulo. O alcance e a parede recusam com 400, a recarga com 409.</summary>
     public static string? StrikeRefusal(WorldState world, Npc npc, Npc target)
