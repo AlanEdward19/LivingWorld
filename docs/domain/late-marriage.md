@@ -16,6 +16,9 @@ Tudo em `MarriageCustom` (`FamilyRules.Marriage`; nulo = desligado, mundo idênt
 - **Enxoval** (`SetupMonths`): meses de gasto de uma casa de dois.
 - **Dote** (`DowryShare`, `DowryReserveMonths`): no casamento os pais põem o enxoval, até o que montar casa custa, só do que têm
   acima da reserva da casa deles. A moeda muda de mão, nenhuma é criada (`DowryPaid`).
+- **Dote da cidade** (`TownDowryShare`; 0 = nenhum, o padrão): se a bolsa dos dois e a dos pais não chegam, o cofre da cidade completa
+  o que falta, até essa parte do que tem acima de `DowryReserveMonths` meses de gasto dos moradores (`AidGiven`, motivo `dowry`).
+  Irmandades e Misericórdias dotavam moças pobres na Itália e em Portugal; a parte é escolha, sem fonte medida (#141).
 - **Ano ruim** (`LeanYearWeight`): o celeiro comum curto tira vontade de casar. Ver "O estoque comum".
 
 O casal que se quer mas ainda não pode espera prometido até `BetrothalMonths`; depois desiste (`CourtshipRejected`, `SemMeios` ou
@@ -57,8 +60,8 @@ valor do noroeste europeu; cultura sem costume próprio usa o comum; erro cita o
 | ~60% dos 15 aos 24 anos em serviço | Kussmaul 1981, via Cambridge Group | média: lida em resumo |
 | Contrato anual com cama e comida | Kussmaul 1981 | alta |
 
-**Escolha do modelo, sem fonte medida**: `AgeNormWeight`, `SingleLifeWeight`, `SetupMonths`, `DowryShare`, `DowryReserveMonths`,
-`BetrothalMonths`, `LeanYearWeight`, `Leaning`, `WageShare`, `MaxPerHouse` e a precisão de braço de cada casa.
+**Escolha do modelo, sem fonte medida**: `AgeNormWeight`, `SingleLifeWeight`, `SetupMonths`, `DowryShare`, `TownDowryShare`,
+`DowryReserveMonths`, `BetrothalMonths`, `LeanYearWeight`, `Leaning`, `WageShare`, `MaxPerHouse` e a precisão de braço de cada casa.
 
 ## Medida
 Vila padrão, 20 sementes × 100 anos (antes → com o costume): natalidade 44,3 → **38,2‰**; mortalidade 31,1 → 32,1‰; vida ao nascer

@@ -134,6 +134,51 @@ public class MarriageCustomTests
     }
 
     [Fact]
+    public void The_town_dowers_the_poor_couple_only_with_what_it_lacks_and_no_coin_is_made()
+    {
+        var world = World(new MarriageCustom { DowryShare = 0, TownDowryShare = 0.5 });
+        var homes = Homes(world);
+        var him = Person(world, Sex.Male, 28, homes[0], coins: 100, job: true);
+        var her = Person(world, Sex.Female, 26, homes[1], coins: 100);
+        var town = world.FindCity(him.City)!;
+        town.TryDebitTreasury(town.Treasury);
+        Assert.False(MarriageMeans.CanSetUp(world, him, her)); // cofre vazio: esperam como antes
+        double reserve = MarriageMeans.CustomOf(world, him)!.DowryReserveMonths * HouseholdMeans.MonthlyCostPerPerson(world)
+            * world.Npcs.Count(n => n.IsAlive && n.City == town.Id);
+        town.CreditTreasury(new Money((long)reserve));
+        Assert.False(MarriageMeans.CanSetUp(world, him, her)); // a reserva dos moradores não é dote
+        long need = MarriageMeans.Need(world, him, her, settled: false, null);
+        town.CreditTreasury(new Money(4 * need));
+        Assert.True(MarriageMeans.CanSetUp(world, him, her));
+        Assert.True(MarriageMeans.CanSetUp(world, him, her, new MarriageRound()));
+        long before = Coins(world), treasury = town.Treasury.Amount;
+        var sink = new Sink();
+
+        MarriageSystem.Marry(world, Ctx(world, sink), him, her);
+
+        Assert.Equal(need, him.Wallet.Amount + her.Wallet.Amount);
+        Assert.Equal(treasury - (need - 200), town.Treasury.Amount);
+        Assert.Equal(before, Coins(world));
+        var help = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.AidGiven);
+        Assert.Matches($@"^city-{town.Id.Value}\|({him.Id.Value}|{her.Id.Value})\|{need - 200}\|dowry$", help.Payload);
+    }
+
+    [Fact]
+    public void Without_the_town_dowry_the_poor_couple_waits_whatever_the_treasury_holds()
+    {
+        var world = World(new MarriageCustom { DowryShare = 0 });
+        var homes = Homes(world);
+        var him = Person(world, Sex.Male, 28, homes[0], job: true);
+        var her = Person(world, Sex.Female, 26, homes[1]);
+        var town = world.FindCity(him.City)!;
+        town.CreditTreasury(new Money(10_000_000));
+        long treasury = town.Treasury.Amount;
+        Assert.False(MarriageMeans.CanSetUp(world, him, her));
+        MarriageSystem.Marry(world, Ctx(world), him, her); // a gravidez obriga: casam assim mesmo, sem dote da cidade
+        Assert.Equal(treasury, town.Treasury.Amount);
+    }
+
+    [Fact]
     public void The_servant_moves_in_eats_there_is_bound_for_a_year_and_goes_home_with_the_wage()
     {
         var world = World();
