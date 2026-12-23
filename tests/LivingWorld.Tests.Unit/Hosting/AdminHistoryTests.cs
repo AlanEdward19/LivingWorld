@@ -60,6 +60,20 @@ public class AdminHistoryTests
         Assert.Equal(aside, WorldSnapshot.VolatileHash(world));
     }
 
+    /// <summary>Cada sinal sozinho basta: a data, o tamanho, quem participou e a lição.</summary>
+    [Theory]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, false, false, true)]
+    public void One_different_detail_is_enough_to_make_another_version(bool date, bool size, bool people, bool lesson)
+    {
+        DistortedReport Told(bool other) => new(new ReportId(1), other && people ? [new NpcId(2)] : [new NpcId(1)],
+            other && size ? 2 : 1, other && date ? 9 : 5, other && lesson ? "hunger" : "loss", 0);
+        var versions = new List<DistortedReport>();
+        Assert.Equal([1, 2, 1], new[] { Told(false), Told(true), Told(false) }.Select(t => AdminHistory.VersionOf(versions, t)));
+    }
+
     [Fact]
     public void Communities_that_tell_the_same_version_do_not_diverge()
     {
@@ -146,9 +160,25 @@ public class AdminHistoryTests
         Assert.Equal(expected.Append(late).Select(f => f.Id.Value), first.Items.Concat(second.Items).Concat(third.Items).Select(f => f.Id));
         Assert.Equal(8, third.Total);
         Assert.Null(third.Next);
-        foreach (string foreign in new[] { "999999", "x" })
+        var another = ScenarioRunner.Create(4, historyRules: HistoryRules.Default).World; // onde os mesmos números existem
+        foreach (var _ in facts) NewFact(another);
+        string elsewhere = AdminHistory.Truth(another, Admin, 0, 1).Value!.Next!;
+        Assert.True(AdminHistory.Truth(another, Admin, 0, 1, elsewhere).IsSuccess);
+        foreach (string foreign in new[] { first.Next + "99999", "x", first.Items[0].Id.ToString(), elsewhere })
             Assert.False((truth ? AdminHistory.Truth(world, Admin, 0, 3, foreign) : AdminHistory.Notable(world, Admin, 0, 0, 3, foreign)).IsSuccess);
         Assert.False(AdminHistory.Truth(world, Admin, 0, AdminHistory.MaxTruthTake + 1).IsSuccess);
+    }
+
+    /// <summary>Fatos empatados em tudo menos no id, com o corte da página no meio deles.</summary>
+    [Fact]
+    public void A_page_that_ends_inside_a_tie_skips_nobody()
+    {
+        var world = World();
+        long from = 1_000_000;
+        var tied = Enumerable.Range(0, 5).Select(_ => NewFact(world, 0.9, from).Id.Value).ToList();
+        var first = AdminHistory.Notable(world, Admin, 0, from, 2).Value!;
+        var second = AdminHistory.Notable(world, Admin, 0, from, 9, first.Next).Value!;
+        Assert.Equal(tied, first.Items.Concat(second.Items).Select(f => f.Id));
     }
 
     [Fact]

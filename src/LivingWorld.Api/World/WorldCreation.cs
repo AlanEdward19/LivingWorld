@@ -37,12 +37,12 @@ public static class WorldCreation
 
     /// <summary>Monta, grava e troca o mundo aberto. Devolve (status, erro, resposta): 200, 400 (cenário) ou 409 (seed).</summary>
     public static (int Status, string Error, CreateWorldResponse? Response) Run(
-        CreateWorldRequest request, WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PackLibrary packs,
+        CreateWorldRequest request, WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PackLibrary packs, HostedSystems shared,
         Action<string>? progress = null, CancellationToken cancel = default)
     {
         var packed = packs.Apply(request.ScenarioJson, request.PackIds, cancel); // #106: sem pacote, o texto do pedido sem tocar
         if (!packed.IsSuccess) return (400, packed.Error!, null);
-        var result = packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, progress: progress));
+        var result = packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, progress: progress, shared: shared));
         if (!result.IsSuccess) return (400, result.Error!, null);
 
         var (world, clock) = result.Value!;

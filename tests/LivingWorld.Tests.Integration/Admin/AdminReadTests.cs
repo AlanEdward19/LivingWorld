@@ -8,11 +8,13 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Books;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Integration.Visual;
+using LivingWorld.Tests.Integration.World;
 using LivingWorld.Tests.Shared;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -144,16 +146,46 @@ public class AdminReadTests
         Assert.Equal(await client.GetStringAsync("/admin/entities?kind=technique"), asked);
     }
 
+    /// <summary>O mundo criado pelo jogador publica as crônicas no mesmo lugar em que o console as lê, e a Verdade respeita <c>fromMs</c>.</summary>
+    [Fact]
+    public async Task The_chronicle_of_a_world_created_by_the_player_shows_in_the_event()
+    {
+        using var factory = NewFactory();
+        var client = Client(factory);
+        var created = await client.PostAsJsonAsync("/worlds/create",
+            new CreateWorldRequest(WorldCreateEndpointsTests.FullValidScenario(62_062).ToJsonString(), "Crônicas"));
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var host = factory.Services.GetRequiredService<WorldHost>();
+        var world = host.Current;
+        var fact = new Fact(world.NextFactIdAndAdvance(), world.CurrentDate.TotalHours, WorldEventKind.Death, [], world.ActiveCities().First().Id, 99, "marcante");
+        world.AddFact(fact);
+        lock (factory.Services.GetRequiredService<SavedWorldLibrary>().Gate) host.Clock.Run(world, 2 * world.Calendar.HoursPerMonth);
+
+        var detail = JsonNode.Parse(await client.GetStringAsync($"/admin/events/{fact.Id.Value}"))!;
+        Assert.Contains(detail["documents"]!.AsArray(), d => d!["type"]!.GetValue<string>() == "chronicle");
+
+        async Task<IEnumerable<long>> From(long tick) => JsonNode.Parse(await client.GetStringAsync(
+            $"/admin/history/truth?fromMs={WorldMillis.PerHour * tick}&take=5000"))!["items"]!.AsArray().Select(f => f!["id"]!.GetValue<long>());
+        Assert.Contains(fact.Id.Value, await From(fact.Tick));
+        Assert.DoesNotContain(fact.Id.Value, await From(fact.Tick + 1));
+    }
+
     /// <summary>Quem lê a história espera o tick acabar: com a trava tomada, a resposta não sai.</summary>
     [Theory]
     [InlineData("/history/truth")]
     [InlineData("/narratives/chronicles?periodStart=0&periodEnd=100")]
     [InlineData("/admin/history/truth")]
+    [InlineData("/admin/search?kind=name&q=a")]
+    [InlineData("/narratives/biographies/{npc}")]
+    [InlineData("/narratives/reports")]
+    [InlineData("/history/beliefs?communityId={city}")]
     public async Task History_is_never_read_in_the_middle_of_a_tick(string route)
     {
         using var factory = NewFactory();
         var client = Client(factory);
         client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, EngineToken);
+        var world = factory.Services.GetRequiredService<WorldHost>().Current;
+        route = route.Replace("{npc}", $"{world.Npcs[0].Id.Value}", StringComparison.Ordinal).Replace("{city}", $"{world.Cities[0].Id.Value}", StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(route)).StatusCode); // aquecida: o que falta esperar é só a trava
         object gate = factory.Services.GetRequiredService<SavedWorldLibrary>().Gate;
         var held = new TaskCompletionSource();

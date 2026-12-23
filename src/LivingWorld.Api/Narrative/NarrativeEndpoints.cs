@@ -41,7 +41,13 @@ public static class NarrativeEndpoints
 
         app.MapGet("/narratives/biographies/{npcId:long}", async (long npcId, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
         {
-            var timeline = NpcBiographyQuery.Timeline(host.Current, new NpcId(npcId));
+            Result<IReadOnlyList<LivingWorld.Domain.History.Fact>> timeline;
+            string? trade;
+            lock (gate) // o tick acrescenta fatos enquanto se lê
+            {
+                timeline = NpcBiographyQuery.Timeline(host.Current, new NpcId(npcId));
+                trade = TradeOf(host.Current, new NpcId(npcId), names);
+            }
             if (!timeline.IsSuccess) return Results.NotFound();
 
             var claims = timeline.Value!
@@ -52,20 +58,22 @@ public static class NarrativeEndpoints
             var draft = new NarrativeDraft(null, periodStart, periodEnd, claims);
 
             var document = await NarrativeRenderer.RenderAsync(new NarrativeId(npcId), NarrativeType.Biography, draft);
-            return Results.Ok(new BiographyResponse(npcId, document.Prose, document.Claims.Select(ToClaimDto).ToList(),
-                TradeOf(host.Current, new NpcId(npcId), names)));
+            return Results.Ok(new BiographyResponse(npcId, document.Prose, document.Claims.Select(ToClaimDto).ToList(), trade));
         });
 
         app.MapGet("/narratives/reports", () =>
         {
-            var world = host.Current;
-            var responses = world.Reports.Select(report =>
+            lock (gate)
             {
-                var belief = HistoryBeliefQuery.BeliefOf(world, report.CommunityId, report.OriginFactId);
-                double confidence = belief.IsSuccess ? Math.Clamp(1.0 - belief.Value!.DistanceFromFact, 0.0, 1.0) : 0.0;
-                return new ReportResponse(report.Id.Value, report.OriginFactId.Value, report.Medium.ToString(), confidence);
-            }).ToList();
-            return Results.Ok(responses);
+                var world = host.Current;
+                var responses = world.Reports.Select(report =>
+                {
+                    var belief = HistoryBeliefQuery.BeliefOf(world, report.CommunityId, report.OriginFactId);
+                    double confidence = belief.IsSuccess ? Math.Clamp(1.0 - belief.Value!.DistanceFromFact, 0.0, 1.0) : 0.0;
+                    return new ReportResponse(report.Id.Value, report.OriginFactId.Value, report.Medium.ToString(), confidence);
+                }).ToList();
+                return Results.Ok(responses);
+            }
         });
     }
 

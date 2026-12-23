@@ -4,7 +4,7 @@ using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Hosting;
 
-/// <summary>Uma entidade que existe ou existiu no mundo. <see cref="Id"/> é o identificador estrutural, nunca um nome.
+/// <summary>Uma entidade que nasceu no mundo. <see cref="Id"/> é o identificador estrutural, nunca um nome.
 /// <see cref="Label"/> só existe em quem tem nome próprio (pessoa e cidade); nome dado por cultura é da #61.
 /// <see cref="BornAtTick"/> é nulo quando o mundo não guarda o nascimento daquele tipo.</summary>
 public sealed record AdminEntity(string Kind, string Id, string? Label, long? BornAtTick);
@@ -28,7 +28,8 @@ public static class AdminEntityIndex
     [
         new("city", w => w.Cities.Select(c => new AdminEntity("city", c.Id.Value.ToString(), NullIfEmpty(c.Name), c.FoundedAtTick))),
         new("npc", People),
-        new("technique", w => w.Technologies.Select(t => new AdminEntity("technique", $"{t.Culture.Id}:{t.Vector.Key}", null, t.DiscoveredAtTick))),
+        // o vetor é a identidade da técnica: quando o motor a registra de novo na mesma cultura, vale a primeira descoberta
+        new("technique", w => w.Technologies.DistinctBy(t => (t.Culture, t.Vector)).Select(t => new AdminEntity("technique", $"{t.Culture.Id}:{t.Vector.Key}", null, t.DiscoveredAtTick))),
         new("design", w => (w.Invention?.Designs ?? []).Select(d => new AdminEntity("design", Text(d.Id), null, d.Tick))),
         new("power", w => w.ExtraordinaryCarriers.SelectMany(c => c.PowerIds).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(id => new AdminEntity("power", id, null, null))),
         new("disease", Diseases),
@@ -48,22 +49,24 @@ public static class AdminEntityIndex
 
         int total = 0, limit = take ?? DefaultTake;
         bool reached = string.IsNullOrEmpty(after), more = false;
+        string? last = reached ? null : AdminCursor.ItemOf(world, after!);
         var items = new List<AdminEntity>();
         foreach (var entity in kinds.SelectMany(k => k.Born(world)))
         {
             if (!Matches(entity, term)) continue;
             total++;
-            if (!reached) reached = Cursor(entity) == after;
+            if (!reached) reached = Item(entity) == last;
             else if (items.Count < limit) items.Add(entity);
             else more = true;
         }
         return reached
-            ? Result<AdminEntityPage>.Ok(new AdminEntityPage(total, items, more ? Cursor(items[^1]) : null))
-            : Result<AdminEntityPage>.Fail("after: não está mais nesta busca; comece de novo sem ele");
+            ? Result<AdminEntityPage>.Ok(new AdminEntityPage(total, items, more ? AdminCursor.Of(world, Item(items[^1])) : null))
+            : Result<AdminEntityPage>.Fail("after: não é deste mundo ou não está mais nesta busca; comece de novo sem ele");
     }
 
-    /// <summary>A última entidade que o admin recebeu. Quem nasce depois entra no fim do seu tipo, então nada é pulado.</summary>
-    private static string Cursor(AdminEntity entity) => $"{entity.Kind}:{entity.Id}";
+    /// <summary>A última entidade que o admin recebeu. A ordem de quem já existia não muda, então tudo o que havia no começo da busca vem uma
+    /// vez. Quem nasce durante ela pode cair antes deste ponto e só vir na próxima; o <c>total</c> já o conta.</summary>
+    private static string Item(AdminEntity entity) => $"{entity.Kind}:{entity.Id}";
 
     private static bool Matches(AdminEntity entity, string term) =>
         entity.Id.Contains(term, StringComparison.OrdinalIgnoreCase) || entity.Label?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
@@ -75,7 +78,7 @@ public static class AdminEntityIndex
             .Concat(world.ColdArchive.AllNpcSummaries.Values.Select(s => (Id: s.Id.Value, s.Name, Born: s.BirthDate.TotalHours)))
             .OrderBy(p => p.Id).Select(p => new AdminEntity("npc", Text(p.Id), p.Name, p.Born));
 
-    /// <summary>Doenças que alguém teve: infecção em curso ou defesa que ficou. O número é a identidade; o nome mora no cenário.</summary>
+    /// <summary>Doenças que alguém tem ou de que ainda guarda defesa; a que sumiu do mundo sai da lista. O número é a identidade; o nome mora no cenário.</summary>
     private static IEnumerable<AdminEntity> Diseases(WorldState world) =>
         world.Infections.Select(i => i.Disease).Concat(world.Immunities.Select(i => i.Disease)).Distinct().Order()
             .Select(id => new AdminEntity("disease", Text(id), null, null));

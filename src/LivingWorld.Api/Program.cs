@@ -306,7 +306,7 @@ app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
 app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
 app.MapWorldStartEndpoints(packLibrary);
-app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary);
+app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary, new HostedSystems(sessions, chronicles));
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, restored => new WorldClock(
     ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink));
 app.MapWorldPreviewEndpoints(packLibrary);

@@ -36,7 +36,7 @@ public static class AdminHistory
         if (Refusal(world, take, after, MaxTruthTake, out var last) is { } refusal) return Result<AdminFactPage>.Fail(refusal);
         var skeleton = HistoryTruthGateway.Skeleton(world, EngineScope.For(access), fromTick);
         if (!skeleton.IsSuccess) return Result<AdminFactPage>.Fail(skeleton.Error!);
-        return Page(skeleton.Value!.Count, skeleton.Value.Where(f => last is null || f.Id > last.Id.Value), take ?? DefaultTruthTake);
+        return Page(world, skeleton.Value!.Count, skeleton.Value.Where(f => last is null || f.Id > last.Id.Value), take ?? DefaultTruthTake);
     }
 
     /// <summary>Os fatos mais marcantes primeiro; no empate, o mais antigo e depois o menor id.</summary>
@@ -46,18 +46,18 @@ public static class AdminHistory
         if (double.IsNaN(minSignificance)) return Result<AdminFactPage>.Fail("minSignificance: número inválido");
         if (Refusal(world, take, after, MaxTake, out var last) is { } refusal) return Result<AdminFactPage>.Fail(refusal);
         var found = world.Facts.Where(f => f.Significance >= minSignificance && f.Tick >= fromTick).ToList();
-        return Page(found.Count, found.Where(f => last is null || Rank(f).CompareTo(Rank(last)) > 0).OrderBy(Rank).Select(HistoryTruthGateway.ViewOf), take ?? DefaultTake);
+        return Page(world, found.Count, found.Where(f => last is null || Rank(f).CompareTo(Rank(last)) > 0).OrderBy(Rank).Select(HistoryTruthGateway.ViewOf), take ?? DefaultTake);
     }
 
     /// <summary>A posição do fato entre os marcantes. Fato não muda, então a página seguinte continua certa com o mundo andando.</summary>
     private static (double, long, long) Rank(Domain.History.Fact f) => (-f.Significance, f.Tick, f.Id.Value);
 
-    private static Result<AdminFactPage> Page(int total, IEnumerable<TruthFactView> rest, int take)
+    private static Result<AdminFactPage> Page(WorldState world, int total, IEnumerable<TruthFactView> rest, int take)
     {
         var items = rest.Take(take + 1).ToList(); // um a mais: diz se há outra página
         bool more = items.Count > take;
         if (more) items.RemoveAt(take);
-        return Result<AdminFactPage>.Ok(new AdminFactPage(total, items, more ? items[^1].Id.ToString(CultureInfo.InvariantCulture) : null));
+        return Result<AdminFactPage>.Ok(new AdminFactPage(total, items, more ? AdminCursor.Of(world, items[^1].Id.ToString(CultureInfo.InvariantCulture)) : null));
     }
 
     private static string? Refusal(WorldState world, int? take, string? after, int maxTake, out Domain.History.Fact? last)
@@ -65,7 +65,7 @@ public static class AdminHistory
         last = null;
         if (take < 1 || take > maxTake) return $"take: entre 1 e {maxTake}";
         if (string.IsNullOrEmpty(after)) return null;
-        last = long.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out long id) ? world.FindFact(new FactId(id)) : null;
+        last = long.TryParse(AdminCursor.ItemOf(world, after), NumberStyles.None, CultureInfo.InvariantCulture, out long id) ? world.FindFact(new FactId(id)) : null;
         return last is null ? "after: não é deste mundo; comece de novo sem ele" : null;
     }
 
@@ -103,7 +103,7 @@ public static class AdminHistory
     }
 
     /// <summary>Duas versões se contradizem quando mudam a data, o tamanho, quem participou ou a lição do fato.</summary>
-    private static int VersionOf(List<DistortedReport> versions, DistortedReport told)
+    internal static int VersionOf(List<DistortedReport> versions, DistortedReport told)
     {
         int known = versions.FindIndex(v => v.DistortedTick == told.DistortedTick && v.DistortedMagnitude.Equals(told.DistortedMagnitude)
             && v.MoralizedNarrativeSeed == told.MoralizedNarrativeSeed && v.AttributedParticipants.SequenceEqual(told.AttributedParticipants));

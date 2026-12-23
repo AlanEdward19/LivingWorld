@@ -1,3 +1,4 @@
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Hosting;
@@ -55,11 +56,12 @@ public static partial class AdminEndpoints
             return Results.Ok(State(simulation));
         });
 
-        admin.MapGet("/search", (HttpContext http, IConfiguration config, AdminAuditStore audit, string? q, string? kind) =>
+        admin.MapGet("/search", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, string? q, string? kind) =>
         {
             if (Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var hits = AdminSearch.Npcs(host.Current, kind, q);
+            Result<IReadOnlyList<AdminNpcHit>> hits;
+            lock (library.Gate) hits = AdminSearch.Npcs(host.Current, kind, q);
             if (!hits.IsSuccess) return Results.BadRequest(new { error = hits.Error });
 
             audit.Append(BranchId.Root, host.Current.CurrentDate.TotalHours, access.Actor, "search", kind ?? "name", $"q={q!.Trim()};hits={hits.Value!.Count}");

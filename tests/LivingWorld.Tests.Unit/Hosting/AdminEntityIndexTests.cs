@@ -122,6 +122,54 @@ public class AdminEntityIndexTests
             [0] = new(new NpcId(0), "Arquivada", world.Npcs[0].Sex, world.CurrentDate, world.CurrentDate, world.Npcs[0].Culture, world.Npcs[0].Profession),
         });
         Assert.Equal(people.Skip(5), Find(world, "npc", null, null, first.Next).Items.Select(e => e.Id));
-        Assert.False(AdminEntityIndex.Find(world, "npc", null, 5, "npc:999999").IsSuccess);
+        Assert.False(AdminEntityIndex.Find(world, "npc", null, 5, first.Next + "9999").IsSuccess);
+    }
+
+    /// <summary>O motor registra de novo o mesmo vetor na mesma cultura. É a mesma técnica: aparece uma vez, e a lista chega ao fim.</summary>
+    [Fact]
+    public void A_technique_recorded_twice_is_listed_once_and_the_list_ends()
+    {
+        var world = ScenarioRunner.Create(1).World;
+        void Record(int axis, long tick) => world.AddTechnology(new Technology(
+            world.Npcs[0].Culture, "passo", new TechnologyVector([axis, 0]), tick, world.Cities[0].Id, null, []));
+        Record(1, 5); Record(2, 6); Record(1, 7); Record(3, 8);
+
+        var seen = new List<AdminEntity>();
+        string? after = null;
+        for (int i = 0; i < 3; i++)
+        {
+            var page = Find(world, "technique", "", 1, after);
+            Assert.Equal(3, page.Total);
+            seen.AddRange(page.Items);
+            after = page.Next;
+        }
+        Assert.Null(after);
+        Assert.Equal([5L, 6L, 8L], seen.Select(e => e.BornAtTick!.Value));
+    }
+
+    [Fact]
+    public void The_cursor_of_another_world_is_refused()
+    {
+        WorldState here = ScenarioRunner.Create(1).World, there = ScenarioRunner.Create(2).World;
+        string next = Find(there, "npc", null, 2).Next!;
+        Assert.True(AdminEntityIndex.Find(there, "npc", null, 2, next).IsSuccess);
+        Assert.False(AdminEntityIndex.Find(here, "npc", null, 2, next).IsSuccess); // a pessoa de mesmo número existe aqui
+        Assert.False(AdminEntityIndex.Find(there, "npc", null, 2, next[(next.IndexOf('~') + 1)..]).IsSuccess);
+    }
+
+    /// <summary>O que já existia no começo da busca vem todo; o que nasce no meio dela, antes do ponto já lido, fica para a próxima e o total o conta.</summary>
+    [Fact]
+    public void Whoever_existed_when_the_search_began_is_never_skipped()
+    {
+        var world = ScenarioRunner.Create(1, extraordinary: new ExtraordinaryScenarioData(true, [])).World;
+        void Carry(int npc, string power) => world.UpsertExtraordinaryCarrier(
+            new(world.Npcs[npc].Id, [power], true, "active", new ExtraordinaryAppearanceState(1, "", ""), null, 1));
+        Carry(0, "m"); Carry(1, "z");
+        var first = Find(world, "power", "", 1);
+        Carry(2, "a");
+        var second = Find(world, "power", "", 1, first.Next);
+        Assert.Equal(["m", "z"], first.Items.Concat(second.Items).Select(e => e.Id));
+        Assert.Equal((3, null), (second.Total, second.Next));
+        Assert.Equal(["a", "m", "z"], Find(world, "power", "").Items.Select(e => e.Id));
     }
 }
