@@ -129,6 +129,8 @@ func test_shapes_are_frozen_and_checked() -> void:
 	eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false}, send_shape), [], "#303: fonte, reserva e fim")
 	var spent := {"latencyMs": 800, "tokens": 1660, "conversationTurns": 1, "conversationTokens": 1660, "conversationLatencyMs": 800, "sessionTokens": 1660, "retryInSeconds": 0}
 	eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false, "usage": spent}, send_shape), [], "#60: o gasto da conta")
+	for note in [null, "Ana estranhou"]: # #707
+		eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "rules", "fallback": "none", "ended": false, "note": note}, send_shape), [], "o que o motor ouviu")
 	check(not ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false, "usage": {"tokens": "muitos"}}, send_shape).is_empty(), "#60: gasto mal formado reprova")
 
 
@@ -419,6 +421,18 @@ func test_game_style_choices_come_from_the_engine_and_not_from_a_fixed_list() ->
 	eq(transport.bodies["POST /conversations/send"].back().message, "Bom dia, Ana! Como vai?", "a fala do motor vai como texto")
 	eq(transport.count_calls("POST /players/p1/interact"), 0, "só conversa: nada além da fala")
 	eq(transport.count_calls("GET /players/p1/dialogue/7"), 2, "depois da resposta, relê as falas de agora")
+	window.free()
+
+
+func test_free_text_says_whose_body_speaks_and_shows_what_the_engine_heard() -> void: # #707
+	var transport := _accepting()
+	transport.on("POST /conversations/send", {"status": 200, "body": {"dialogue": "Oi.", "emotion": "neutral", "intent": "greet", "proposedActions": [], "note": "Ana estranhou ser chamado de Bia"}})
+	var window := _game_window(transport)
+	await window.attach(7, "Ana", 9)
+	await window.send("Oi Bia!")
+	eq(transport.bodies["POST /conversations/send"].back(), {"sessionId": 9, "message": "Oi Bia!", "playerId": "p1"}, "diz de quem é o corpo que fala")
+	var said: Array = window.lines.map(func(l): return l.text)
+	check(said.find("Ana estranhou ser chamado de Bia") == said.find("Oi.") - 1 and said.find("Oi.") > 0, "o que o motor ouviu vem antes da resposta: " + str(said))
 	window.free()
 
 

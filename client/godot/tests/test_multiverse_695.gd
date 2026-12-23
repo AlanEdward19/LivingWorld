@@ -248,8 +248,13 @@ func test_the_long_way_home_shows_progress_and_can_be_given_up() -> void:
 ## Aceita a conexão e nunca responde.
 class Silent extends FakeTransport:
 	signal never
+	var talking: FakeTransport = null ## responde por este até chegar um DELETE, e aí trava
 
-	func request(_method: String, _path: String, _body: Variant = null, _extra: Dictionary = {}) -> Dictionary:
+	func request(method: String, path: String, body: Variant = null, extra: Dictionary = {}) -> Dictionary:
+		if method == "DELETE":
+			talking = null
+		if talking != null:
+			return await talking.request(method, path, body, extra)
 		await never
 		return {}
 
@@ -283,6 +288,29 @@ func test_a_mute_server_gives_the_game_back_with_the_reason() -> void:
 		app.api.transport = talking
 		transport.on("GET /multiverse/universes", {"status": 200, "body": [HOME, LINE]})
 		app.queue_free()
+
+
+func test_giving_up_with_a_mute_server_still_gives_the_game_back() -> void:
+	var transport := _transport([HOME, LINE])
+	var job := {"jobId": "j1", "universeId": "mae", "stage": "simulating", "fromMs": 0, "atMs": 0, "toMs": 400 * DAY, "progress": 0.1, "done": false,
+		"entered": false, "partial": false, "failed": false, "error": "", "npcId": null, "outcome": null, "detail": null}
+	transport.on("POST /multiverse/enter", {"status": 202, "body": job})
+	transport.on("GET /multiverse/jobs/j1", {"status": 200, "body": job})
+	var app = await _app(transport)
+	check(await app.multiverse.data.load_all(), "a linha aberta é conhecida")
+	_impatient(app)
+	_hurry(app.multiverse)
+	app.multiverse.travel({"kind": "enter", "universeId": "mae", "asPlayer": false, "title": "Voltando para casa"})
+	check(await wait_until(func(): return app.multiverse.passage != null and app.multiverse.passage.cancel_button.visible), "dá para desistir")
+	var stuck := Silent.new()
+	stuck.talking = transport
+	app.api.transport = stuck
+	app.multiverse.passage.cancel_button.pressed.emit()
+	check(await wait_until(func(): return stuck.talking == null), "o servidor travou ao receber a desistência")
+	check(await wait_until(func(): return app.multiverse.passage == null, 600), "a passagem solta as teclas")
+	check("parou de responder" in app.toasts.history.back(), app.toasts.history.back())
+	app.api.transport = transport
+	app.queue_free()
 
 
 func test_an_arrival_whose_answer_was_lost_still_opens_the_new_world() -> void:

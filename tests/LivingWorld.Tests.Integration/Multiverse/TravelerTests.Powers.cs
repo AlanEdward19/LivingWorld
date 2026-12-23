@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
@@ -169,6 +170,46 @@ public partial class TravelerTests
             RingOf(host.World, me.Id)!.Value.ExpiresTick - host.World.CurrentDate.TotalHours));
         host.Live(1);
         Assert.Equal((1, true), (host.World.PowerOrigins!.Artifacts.Count, host.World.CarrierOf(me.Id)!.PowerIds.Contains(JumpPower)));
+    }
+
+    /// <summary>#825: a mesma pessoa vive nas duas linhas. O poder, a forma aprendida e o objeto que ela ganha na filha ficam na filha: a mãe
+    /// parada não muda, e retomada é o mundo que seria sem filha nenhuma.</summary>
+    [Fact]
+    public void Power_won_in_a_child_line_never_reaches_the_same_person_in_the_mother()
+    {
+        const string won = "ganho", learned = "nova";
+        var gift = new PowerDescriptor(won, "test", ["attribute.strength:2"], "Active", ["energy.spend:1"], "Guaranteed", [], [], [], [],
+            Energy: new PowerEnergyDescriptor(50, [], MasteryPerUse: 5), Forms: [new PowerFormDescriptor(learned, [], [], [], ["training:5"], [])]);
+        var laws = new ExtraordinaryScenarioData(true, [Timed, gift]) { Origins = Worn().Origins };
+        using var alone = new MultiverseHost(rules: Easy, powers: laws);
+        using var host = new MultiverseHost(rules: Easy, powers: laws);
+        alone.Live(4);
+        host.Live(4);
+        var (mother, before) = (host.Library.CurrentId, WorldSnapshot.CanonicalHash(host.World));
+        var aro = Assert.Single(host.World.PowerOrigins!.Artifacts);
+        var who = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) is > 20 and < 45 && n.Id.Value != aro.BearerId).Id;
+        Assert.Null(host.World.CarrierOf(who));
+
+        Assert.True(host.Service.Jump(2 * DayMs, enter: true, null, "admin").Ok);
+        var (child, there) = (host.Library.CurrentId, host.World.FindNpc(who)!);
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(host.World, Context(host.World), who, won).IsSuccess);
+        Assert.True(PowerCommands.Use(host.World, Context(host.World), there, won, null, null).Value!.Applied);
+        host.Live(1);
+        Assert.Contains(learned, host.World.CarrierOf(who)!.Runtime!.LearnedForms!);
+        host.World.SetPowerOrigins(host.World.PowerOrigins! with { Artifacts = [host.World.PowerOrigins!.Artifacts[0] with { BearerId = who.Value, Granted = null }] });
+        host.World.Invention!.GiveItem(aro.ItemId, there.Household!.Value.Value, there.City);
+        host.Live(4);
+        Assert.Equal([won, JumpPower], host.World.CarrierOf(who)!.PowerIds.Order(StringComparer.Ordinal));
+
+        var asleep = host.Library.LoadDormant(mother);
+        Assert.Equal(before, WorldSnapshot.CanonicalHash(asleep));
+        Assert.Null(asleep.CarrierOf(who));
+        host.Enter(mother);
+        alone.Live((int)(host.World.CurrentDate.TotalHours - alone.World.CurrentDate.TotalHours) / MultiverseHost.Day);
+        Assert.Null(host.World.CarrierOf(who));
+        Assert.Equal(aro.BearerId, Assert.Single(host.World.PowerOrigins!.Artifacts).BearerId);
+        Assert.Equal(WorldSnapshot.CanonicalHash(alone.World), WorldSnapshot.CanonicalHash(host.World));
+        Assert.Contains(won, host.Library.LoadDormant(child).CarrierOf(who)!.PowerIds);
     }
 
     /// <summary>Perdido lá, está perdido: nem ele nem o poder reaparecem em casa.</summary>
