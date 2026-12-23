@@ -323,6 +323,22 @@ public sealed class CirculationTests
     }
 
     [Fact]
+    public void The_tally_counts_the_coin_of_who_left_the_village()
+    {
+        var (world, clock, _) = Create(CirculationRules.Default);
+        clock.Run(world, 2 * Month); // salário no bolso
+        var tally = new LivingWorld.Simulation.Observation.EconomyTally(world);
+        tally.SampleYear(0);
+        var banished = world.Npcs.First(n => n.IsAlive && n.Wallet.Amount > 0);
+        banished.LeaveWorld(world.CurrentDate); // vai com a moeda dele
+        world.AliveNpcIndex.OnDied(banished);
+        tally.SampleYear(10);
+        static long Total(LivingWorld.Simulation.Observation.EconomyTally.Sample s) => s.Wallets + s.Farm + s.Forge + s.Other + s.Cities;
+        Assert.True(tally.Samples[1].Wallets < tally.Samples[0].Wallets);
+        Assert.Equal(Total(tally.Samples[0]), Total(tally.Samples[1]));
+    }
+
+    [Fact]
     public void A_saved_world_goes_on_exactly_like_the_one_that_was_not_saved()
     {
         var (world, clock, _) = Create(CirculationRules.Default);
