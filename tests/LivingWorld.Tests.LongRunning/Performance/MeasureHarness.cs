@@ -55,6 +55,8 @@ public class MeasureHarness
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
         // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        // LW_MEASURE_MULTIVERSE=incursions liga também as incursões (#691), sem nenhuma em curso
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "incursions") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Incursions = LivingWorld.Domain.Multiverse.Incursions.IncursionRules.Default });
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
     }
