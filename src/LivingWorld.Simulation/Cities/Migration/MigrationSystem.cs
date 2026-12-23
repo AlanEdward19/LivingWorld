@@ -149,9 +149,8 @@ public sealed class MigrationSystem : ISimulationSystem
             return true;
 
         long aliveMembers = household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
-        var foodResource = new ResourceType(world.EconomyRules.FoodResourceId);
         double minimumFood = aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
-        bool householdLacksFood = household.Stock.GetValueOrDefault(foodResource) < minimumFood;
+        bool householdLacksFood = world.EconomyRules.FoodIn(household.Stock) < minimumFood;
         bool cityLacksFood = FoodLevel(world, head.City) < 1.0 - rules.FoodShortageThreshold / 100.0;
         if (householdLacksFood && cityLacksFood)
             return true;
@@ -256,8 +255,8 @@ public sealed class MigrationSystem : ISimulationSystem
     {
         long population = CityPopulationQuery.Population(world, cityId);
         if (population <= 0) return 1.0;
-        var foodResource = new ResourceType(world.EconomyRules.FoodResourceId);
-        long food = world.Households.Where(h => h.City == cityId).Sum(h => h.Stock.GetValueOrDefault(foodResource));
+        var economy = world.EconomyRules;
+        long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock));
         return Math.Min(1.0, food / (double)population);
     }
 
