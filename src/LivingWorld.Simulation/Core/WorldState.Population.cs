@@ -277,6 +277,7 @@ public sealed partial class WorldState
     internal void ForgetBooksOf(NpcId id)
     {
         Invention?.ForgetArchived(id.Value);
+        if (Invention is not null) LivingWorld.Simulation.Invention.ChemistryInvention.Forget(this, id.Value, CurrentDate.TotalHours); // #177: o que o emigrado sabia preparar e tomava
         if (Crime?.RecordOf(id.Value) is { } record)
         {
             Crime.Records.Remove(record);
