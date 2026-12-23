@@ -416,6 +416,35 @@
           }
         }
       ],
+      "fairs?": [
+        {
+          "closesAtMs?": "number",
+          "goods": [
+            {
+              "name?": "string",
+              "price": "number",
+              "quantity": "number",
+              "resourceId": "number"
+            }
+          ],
+          "id": "number",
+          "location": {
+            "x": "number",
+            "y": "number"
+          },
+          "name?": "string",
+          "opensAtMs?": "number",
+          "stalls": [
+            {
+              "cell": {
+                "x": "number",
+                "y": "number"
+              },
+              "side": "number"
+            }
+          ]
+        }
+      ],
       "faunaGroups": [
         {
           "center": {
