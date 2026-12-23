@@ -71,6 +71,7 @@ public class SignificanceCalculatorTests
 
     [Fact]
     [Trait("Category", "Scenario")]
+    [Trait("Baseline", "World")] // #583: conferido em todo PR (scripts/world-baselines.sh)
     public void Collapse_rate_matches_baseline_for_twenty_seeds()
     {
         var rules = HistoryRules.Default;
