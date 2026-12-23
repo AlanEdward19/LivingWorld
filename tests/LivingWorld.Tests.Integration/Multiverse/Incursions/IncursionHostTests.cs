@@ -1,4 +1,6 @@
 using LivingWorld.Api.Multiverse;
+using LivingWorld.Api.Players;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
@@ -202,9 +204,36 @@ public class IncursionHostTests
         Assert.Equal(money, Supply(host.World) + Supply(gone) + lost);
         Assert.Equal(end.Dead, gone.Npcs.Count(n => n.DeathDate is { } d && d.TotalMilliseconds == end.AtMs));
         Assert.Equal(end.Refugees, host.World.Multiverse!.Travelers.Count);
+        long arrived = host.World.CurrentDate.TotalHours;
+        var order = host.Gateway.Execute(Player, new PlayerCommandRequest(PlayerCommandKind.Act, Action: ActionType.Eat)); // sem o catálogo de necessidades, um corpo conduzido só come e bebe quando mandam, com ou sem incursão (#908)
+        Assert.True(order.Status == 200, order.Error);
         host.LiveWaiting(3);
         var after = host.World.FindNpc(mine.Id)!;
-        Assert.True(Body(host) is not null, $"o corpo do jogador: morte {after.DeathDate}, saúde {after.Health}, conduzido por {after.ControllerId}, sede ao sair {thirst}, sede {after.ThirstAt(host.World.CurrentDate.TotalHours)}, fome {after.HungerAt(host.World.CurrentDate.TotalHours)}; {host.StoryOf(mine.Id)}");
+        Assert.True(Body(host) is not null, $"o corpo do jogador, chegado às {arrived}h: morte {after.DeathDate}, saúde {after.Health}, conduzido por {after.ControllerId}, sede ao sair {thirst}, sede {after.ThirstAt(host.World.CurrentDate.TotalHours)}, fome {after.HungerAt(host.World.CurrentDate.TotalHours)}; {host.StoryOf(mine.Id)}");
+    }
+
+    /// <summary>No mundo em que o corpo sem ordem se cuida (o catálogo de necessidades), quem foge também: chega, não recebe ordem nenhuma e segue vivo.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Refugee_without_orders_looks_after_himself_where_everyone_does()
+    {
+        var rules = Short with { Outcomes = [.. Short.Outcomes.Select(o => o.Kind == IncursionOutcomeKind.Destroyed ? o with { Escape = 0.4 } : o)] };
+        using var host = new MultiverseHost(rules: With(rules), scenario: File.ReadAllText(Path.Combine(MultiverseServiceTests.RepoRoot(), "scenarios", "periods", "sandbox-casal.json")));
+        host.Live(2);
+        var home = host.Library.CurrentId;
+        var line = Sibling(host);
+        Assert.NotNull(Embodied(host).ExtraNeeds);
+        var view = Ordered(host);
+        host.Service.MendIncursion(view.Id, 0.01);
+        Wear(host, home);
+        Assert.True(host.Service.EndIncursion(view.Id, "destruicao").Ok);
+        host.WaitCollision();
+
+        Assert.Equal(line, host.Library.CurrentId);
+        var mine = Body(host);
+        long arrived = host.World.CurrentDate.TotalHours;
+        host.LiveWaiting(4); // mais que o prazo da sede
+        Assert.True(mine.Id == Body(host)?.Id, $"chegado às {arrived}h, morte {host.World.FindNpc(mine.Id)!.DeathDate}; {host.StoryOf(mine.Id)}");
     }
 
     /// <summary>Marca o universo como o mais gasto, pelo ato de um viajante que convive com quem ele é ali.</summary>
