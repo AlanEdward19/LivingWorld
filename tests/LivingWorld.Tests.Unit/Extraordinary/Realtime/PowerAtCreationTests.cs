@@ -75,6 +75,29 @@ public sealed class PowerAtCreationTests
         Assert.Contains("\"Applied\":true", results[0], StringComparison.Ordinal);
     }
 
+    /// <summary>O objeto de vários poderes registra cada um e manifesta a pessoa uma vez só; quem já era manifestado não se manifesta de novo.</summary>
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void Who_is_born_with_an_object_of_many_powers_manifests_once_and_only_if_it_had_not(bool already, int manifested)
+    {
+        string many = Ring.Replace("[\"dom\"]", "[\"dom\", \"eco\", \"giro\"]", StringComparison.Ordinal)
+            + ", \"CulturalResponses\": [{ \"CultureId\": 1, \"Manifestation\": \"brilho\", \"Response\": \"olham\", \"Reaction\": \"awe:40\" }]";
+        string powers = Two + "," + Power("eco", extra: "\"Manifestations\": [\"brilho\"]") + "," + Power("giro");
+        long bearer = Assert.Single(Load(Scenario(null, powers, block: many)).World.PowerOrigins!.Artifacts).BearerId;
+        var root = Scenario(null, powers, block: many);
+        if (already)
+            foreach (var member in root["AuthoredHouseholds"]![0]!["Members"]!.AsArray()) member!["Powers"] = new JsonArray("cura");
+        var (world, _) = Load(root);
+        Assert.Equal(bearer, Assert.Single(world.PowerOrigins!.Artifacts).BearerId);
+        var sink = new AllEvents();
+        new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: PowerArena.Load(powers, many)), sink: sink).Run(world, 3);
+        Assert.Equal(["dom", "eco", "giro"], sink.Events.Where(e => e.Kind == WorldEventKind.ExtraordinaryAcquired && e.Payload.StartsWith($"{bearer}|", StringComparison.Ordinal))
+            .Select(e => e.Payload.Split('|')[1]).Order(StringComparer.Ordinal));
+        Assert.Equal(manifested, sink.Events.Count(e => e.Kind == WorldEventKind.ExtraordinaryManifested && e.Payload.StartsWith($"{bearer}|", StringComparison.Ordinal)));
+        Assert.Equal(manifested, sink.Events.Count(e => e.Kind == WorldEventKind.ExtraordinaryCulturalReaction && e.Payload.StartsWith($"{bearer}|", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void The_endowed_keeps_what_the_genes_give_too()
     {
@@ -98,6 +121,21 @@ public sealed class PowerAtCreationTests
         Assert.Equal(["dom"], world.CarrierOf(new NpcId(state.BearerId))!.PowerIds);
         clock.Run(world, 3);
         Assert.Equal(state, Assert.Single(world.PowerOrigins!.Artifacts), (a, b) => (a!.ItemId, a.BearerId) == (b!.ItemId, b.BearerId)); // não é posto de novo
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_is_born_with_the_object_has_the_acquisition_in_the_history_once_even_if_saved_before_the_first_step(bool saved)
+    {
+        var (world, _) = Load(Scenario(null, Two, block: Ring));
+        if (saved) world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        var sink = new AllEvents();
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: PowerArena.Load(Two, Ring)), sink: sink);
+        clock.Run(world, 3);
+        long bearer = Assert.Single(world.PowerOrigins!.Artifacts).BearerId;
+        Assert.Single(sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryAcquired && e.Payload == $"{bearer}|dom|artifact:aro");
+        Assert.Single(sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryManifested && e.Payload.StartsWith($"{bearer}|dom|", StringComparison.Ordinal));
     }
 
     [Fact]

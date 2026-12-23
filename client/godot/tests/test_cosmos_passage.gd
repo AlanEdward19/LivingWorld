@@ -37,7 +37,7 @@ func test_the_ground_has_one_colour_on_both_sides_of_the_border() -> void:
 		paint.append(Color(0.30, 0.42, 0.20) if i % 5 > 0 else Color(0.42, 0.40, 0.24))
 	var backdrop = app.sky_life.backdrop
 	backdrop.set_land(backdrop.land_of(paint, 48, 48), Rect2(0, 0, 48, 48))
-	backdrop.set_season([Vector3(1.1, 0.96, 0.8), Vector3(0.02, 0.01, 0.0)]) # um outono qualquer
+	backdrop.set_season([Vector3(1.1, 0.96, 0.8), Vector3(0.02, 0.01, 0.0)], Vector3(0.2, 0.4, 0.55)) # um outono qualquer
 	check(await app.cosmos.open(1.0))
 	var view = app.cosmos.view
 	check(await wait_until(func() -> bool: return view.ready_to_show and view.data.busy == 0))

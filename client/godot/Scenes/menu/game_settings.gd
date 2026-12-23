@@ -29,6 +29,7 @@ const RENDER_SCALES: Array[float] = [1.0, 0.85, 0.75, 0.67, 0.5]
 const SENSITIVITY_MIN := 0.25
 const SENSITIVITY_MAX := 3.0
 const SUBTITLE_SCALES: Array[float] = [0.85, 1.0, 1.25, 1.5]
+const NO_SHADOW_META := "lw_no_shadow" ## #575: um sol sem sombra por escolha da cena (o do título): o nível das Opções não a liga
 const SUN_DISTANCE_META := "lw_shadow_distance" ## a distância de sombra que a cena deu ao sol (os níveis são frações dela)
 
 var path := DEFAULT_PATH ## os testes apontam para um arquivo próprio
@@ -50,6 +51,7 @@ var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela che
 var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
 var space := Space.HIGH ## #689: índice em Space.NAMES (detalhe da vista do espaço)
 var render_scale := 1.0 ## #574: escala da imagem 3D
+var scene_scale := 1.0 ## #575: fator da cena em curso sobre a escolha do jogador (o fundo do título desenha menor); nunca é gravado
 var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
@@ -174,8 +176,9 @@ func apply(tree: SceneTree) -> void:
 ## #574: a escala 3D na janela (a interface 2D não muda). FSR 1 abaixo de 100%; a 100%, nada a reamostrar.
 func apply_render_scale(viewport: Viewport) -> void:
 	var mode := Viewport.SCALING_3D_MODE_FSR if render_scale < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
-	if not is_equal_approx(viewport.scaling_3d_scale, render_scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
-		viewport.scaling_3d_scale = render_scale
+	var scale := render_scale * scene_scale
+	if not is_equal_approx(viewport.scaling_3d_scale, scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
+		viewport.scaling_3d_scale = scale
 		viewport.scaling_3d_mode = mode
 
 
@@ -201,6 +204,8 @@ func apply_shadows(root: Viewport) -> void:
 
 ## #574: o sol `light` no nível de sombras de agora. A distância é fração da que a cena deu (guardada na 1ª vez).
 func apply_light(light: DirectionalLight3D) -> void:
+	if light.has_meta(NO_SHADOW_META):
+		return
 	if not light.has_meta(SUN_DISTANCE_META):
 		light.set_meta(SUN_DISTANCE_META, light.directional_shadow_max_distance)
 	var level: Dictionary = SHADOW_LEVELS[clampi(shadows, 0, SHADOW_HIGH)]

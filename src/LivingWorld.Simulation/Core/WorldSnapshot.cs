@@ -53,6 +53,9 @@ public static class WorldSnapshot
 
     private static JsonSerializerOptions JsonOptions => SnapshotJsonOptions;
 
+    /// <summary>As opções com que todo valor do snapshot é gravado: para quem lê um pedaço dele sem montar o mundo (#690).</summary>
+    public static JsonSerializerOptions PersistedJson => SnapshotJsonOptions;
+
     private static readonly PropertyInfo[] Properties =
         typeof(WorldState).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .OrderBy(p => p.Name, StringComparer.Ordinal)
@@ -423,6 +426,12 @@ public static class WorldSnapshot
                 ? skyNode.Deserialize<LivingWorld.Simulation.Cosmos.SkyLedger>(JsonOptions) : null);
         rehydrated.RestoreOpeningPass( // #290: ausente = o mundo já andou
             node.TryGetPropertyValue("OpeningPassMs", out var openingNode) && openingNode is not null ? openingNode.Deserialize<long>(JsonOptions) : null);
+        rehydrated.UsePeriodRules( // #910: ausente = período sem mudança declarada, ou save antigo
+            node.TryGetPropertyValue("PeriodRules", out var periodRulesNode) && periodRulesNode is not null
+                ? periodRulesNode.Deserialize<List<LivingWorld.Simulation.Periods.PeriodTransformationRule>>(JsonOptions) : null);
+        rehydrated.RestoreMultiverse( // #690: ausente = mundo sem multiverso
+            node.TryGetPropertyValue("Multiverse", out var multiverseNode) && multiverseNode is not null
+                ? multiverseNode.Deserialize<LivingWorld.Simulation.Multiverse.MultiverseState>(JsonOptions) : null);
         rehydrated.RestoreNpcWakes(npcWakes);
         return rehydrated;
     }
