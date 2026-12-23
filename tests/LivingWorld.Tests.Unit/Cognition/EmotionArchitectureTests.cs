@@ -102,6 +102,16 @@ public class EmotionArchitectureTests
         return dir ?? throw new InvalidOperationException("raiz do repositório não encontrada");
     }
 
+    /// <summary>Desligada, a vila é a de antes da #146.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule() =>
+        WorldWithout.MatchesBefore("grief-by-affection", p => p with { GriefByAffection = 0 }, p => p with { GriefByAffection = null });
+
+    [Fact]
+    public void Record_world_without_grief_by_affection_when_explicitly_requested() =>
+        WorldWithout.RecordIfRequested("grief-by-affection", p => p with { GriefByAffection = 0 }, p => p with { GriefByAffection = null });
+
     [Fact]
     public void A_world_saved_without_grief_by_affection_opens_with_the_same_hash() =>
         SavedWorld.OpensWithout((world, _) => world.NeedsRules = world.NeedsRules with
