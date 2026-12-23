@@ -32,7 +32,7 @@ public class CoinDistributionTests
             for (int d = 1; d < bands[name].Length; d++) // o ano 0 é o declarado, igual em toda seed
             {
                 var band = bands[name][d];
-                var values = DefaultVillageCentury.Runs.Select(r => of(r.Coin![d])).ToList();
+                var values = DefaultVillageCentury.Runs.Select(r => of(r.Coin[d])).ToList();
                 values.Sort();
                 double low = values[values.Count / 4], high = values[values.Count - 1 - values.Count / 4];
                 if (low < band[0] || high > band[1]) outside.Add($"{name} ano {d * 10}: [{low:F3}; {high:F3}] fora de [{band[0]:F3}; {band[1]:F3}]");
@@ -45,7 +45,7 @@ public class CoinDistributionTests
     {
         foreach (var run in DefaultVillageCentury.Runs)
         {
-            Assert.True(run.Coin!.Select(Total).Distinct().Count() == 1, $"seed {run.Seed}: {string.Join(" ", run.Coin!.Select(Total))}");
+            Assert.True(run.Coin.Select(Total).Distinct().Count() == 1, $"seed {run.Seed}: {string.Join(" ", run.Coin.Select(Total))}");
             Assert.True(run.Alive[^1] > 0, $"seed {run.Seed} extinta");
         }
         Assert.True(DefaultVillageCentury.Runs.Count(r => r.HomeWaresUnits > 0) >= Needed);
