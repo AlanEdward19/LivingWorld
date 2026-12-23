@@ -11,7 +11,6 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Economy.Labor.Daily;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Health;
