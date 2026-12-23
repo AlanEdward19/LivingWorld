@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 
 const DevSteps := preload("res://Scenes/dev_steps.gd")
+const Grid := preload("res://Scenes/grid.gd")
 
 
 func test_the_argument_is_everything_after_the_first_colon() -> void:
@@ -26,6 +27,32 @@ func test_until_waits_for_the_world_clock_and_its_limit_is_in_world_hours() -> v
 	eq(DevSteps.until_verdict("9 07:00 60", first, first + 61 * 60), "limite de 60 h de mundo", "61 h de mundo: passou do limite")
 	eq(DevSteps.until_verdict("9 07:00", first, first + 71 * 60), "", "sem 3º termo o limite é 72 h de mundo")
 	eq(DevSteps.until_verdict("9 07:00", first, first + 73 * 60), "limite de 72 h de mundo", "e passa dele com 73 h")
+
+
+func test_the_plaza_scene_opens_on_someone_standing_in_the_square_641() -> void:
+	# o quintal cheio de gente em volta (as casas) não é o largo: a cena abre em quem está no largo, com mais gente ao ar livre perto
+	var roads := {}
+	for x in 5:
+		for y in 5:
+			roads[Vector2i(x, y)] = {"square": true}
+	roads[Vector2i(6, 2)] = {"square": false}
+	var spots := {1: Vector2i(30, 30), 2: Vector2i(31, 30), 3: Vector2i(30, 31), 4: Vector2i(31, 31), 5: Vector2i(1, 1), 6: Vector2i(2, 1), 7: Vector2i(6, 2)}
+	var nodes := {}
+	for id in spots:
+		nodes[id] = Node3D.new()
+		tree.root.add_child(nodes[id])
+		nodes[id].position = Grid.to_world(spots[id])
+	eq(DevSteps.plaza_spot(nodes, 3.0)[0], 1, "o raio sozinho pega o grupo do quintal")
+	var spot := DevSteps.square_spot(nodes, roads, 20.0)
+	eq([spot[0], spot[1], spot[2]], [5, 3, 2], "quem está no largo, com os dois ao ar livre perto dele")
+	for id in [5, 6]:
+		nodes[id].position = Grid.to_world(Vector2i(40, 40))
+	eq(DevSteps.square_spot(nodes, roads, 20.0)[0], 7, "largo vazio: quem está na rua mais perto dele")
+	eq(DevSteps.square_spot(nodes, {}, 20.0)[0], -1, "cidade sem largo: ninguém")
+	var house := AABB(nodes[7].position - Vector3(1, 0, 1), Vector3(2, 3, 2))
+	eq(DevSteps.square_spot(nodes, roads, 20.0, [house])[0], -1, "quem está numa casa em cima da rua não está na rua")
+	for id in nodes:
+		nodes[id].free()
 
 
 func test_the_square_scene_follows_someone_on_the_street() -> void:
