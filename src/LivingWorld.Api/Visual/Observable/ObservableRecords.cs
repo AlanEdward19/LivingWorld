@@ -88,6 +88,10 @@ public sealed record BuildingStateVisual(
 public sealed record FireVisual(long Id, string Kind, CellCoord Location, int Width, int Height, int HeatPm, int BurntPm, string Cause, int Crew)
 {
     public long? BuildingId { get; init; }
+
+    /// <summary>#869: onde o foco começou dentro do prédio (andar e célula local da planta); ausente fora de prédio.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Simulation.Fire.FireSeat? Seat { get; init; }
 }
 
 /// <summary>Uma linha de estoque resumido: até 10 unidades exato, acima disso dois algarismos significativos.</summary>

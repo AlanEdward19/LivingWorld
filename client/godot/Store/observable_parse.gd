@@ -138,6 +138,7 @@ static func fire(raw: Dictionary) -> Dictionary:
 		"rect": Rect2i(cell_of(raw.get("location")), Vector2i(maxi(1, _i(raw, "width", 1)), maxi(1, _i(raw, "height", 1)))),
 		"heat": clampi(_i(raw, "heatPm", 0), 0, 1000), "burnt": clampi(_i(raw, "burntPm", 0), 0, 1000),
 		"cause": _s(raw, "cause", ""), "crew": _i(raw, "crew", 0), "building_id": _int_or(raw.get("buildingId")),
+		"seat": {"level": int(raw.seat.floor), "cell": cell_of(raw.seat.cell)} if raw.get("seat") is Dictionary else {}, # #869: onde começou
 	}
 
 

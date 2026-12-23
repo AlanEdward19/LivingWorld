@@ -32,7 +32,7 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.BuildingStateVisual BuildingState = new(
             7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false)
         { BurntPm = 300 };
-        public static readonly LivingWorld.Api.Visual.Observable.FireVisual Fire = new(13, "building", Cell, 4, 3, 450, 100, "cozinha", 6) { BuildingId = 7 };
+        public static readonly LivingWorld.Api.Visual.Observable.FireVisual Fire = new(13, "building", Cell, 4, 3, 450, 100, "cozinha", 6) { BuildingId = 7, Seat = new(0, Cell) };
         public static readonly LivingWorld.Api.Visual.Observable.CropVisual Crop = new(
             3, Cell, 1, "Growing", "growing", 0.4, false, 1.2, 2.5, 0, "trigo", 1, 2, 300);
         public static readonly LivingWorld.Api.Visual.Observable.AnimalVisual Animal = new(5, "wolf", Cell, 80, false, "deer");
