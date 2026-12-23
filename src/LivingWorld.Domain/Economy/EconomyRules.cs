@@ -66,6 +66,10 @@ public sealed record EconomyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CreditRules? Credit { get; init; }
 
+    /// <summary>#171: posse, venda, aluguel, herança e garantia de casa e terra (<see cref="TenureRules"/>). Nulo: ninguém é dono delas.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TenureRules? Tenure { get; init; }
+
     public static Result<EconomyRules> Create(
         bool enabled, int foodResourceId, int waterResourceId,
         IReadOnlyDictionary<(int ResourceId, int LocationTypeId), long> capacityByResourceLocation,

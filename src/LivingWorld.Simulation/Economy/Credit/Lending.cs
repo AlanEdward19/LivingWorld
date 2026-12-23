@@ -37,7 +37,7 @@ internal sealed class LendRefusal
 internal static class Lending
 {
     public static LoanOffer? Find(WorldState world, Npc borrower, long amount, int termMonths, bool collateral, long monthlyCapacity,
-        LendRefusal? why = null)
+        LendRefusal? why = null, long pledged = 0)
     {
         if (!world.CreditOn || amount <= 0 || termMonths <= 0 || monthlyCapacity <= 0) return null;
         var rules = world.EconomyRules.Credit!;
@@ -58,8 +58,13 @@ internal static class Lending
             if (infamous && !kin) { why?.Reach(LendRefusal.Infamy); return null; }
             long free = lender.Wallet.Amount - VentureCapital.ReserveOf(world, venture, lender);
             if (free < amount) { why?.Reach(LendRefusal.NoMoney); return null; }
-            if (Math.Floor(free * (1 - lender.Personality.RiskAversion / 100.0)) < amount) { why?.Reach(LendRefusal.Aversion); return null; }
+            // #171: a casa ou a terra em garantia cobre a perda: tira parte do medo e dá confiança, na medida do que cobre
+            double cover = pledged > 0 ? Math.Min(1, pledged / (double)amount) : 0;
+            double fear = lender.Personality.RiskAversion / 100.0;
+            if (cover > 0) fear *= 1 - world.EconomyRules.Tenure!.PledgeEase * cover;
+            if (Math.Floor(free * (1 - fear)) < amount) { why?.Reach(LendRefusal.Aversion); return null; }
             double trust = (kin ? rules.KinTrust : honorTrust) + (collateral ? rules.CollateralTrust : 0);
+            if (cover > 0) trust += world.EconomyRules.Tenure!.PledgeTrust * cover;
             if (world.Relationships.TryGetValue(new RelationshipKey(lender.Id, borrower.Id), out var bond)) trust += bond.Trust + bond.Debt;
             if (trust < rules.MinLenderTrust) { why?.Reach(LendRefusal.Distrust); return null; }
             var offer = Offer(rules, lender, null, amount, kin ? rules.KinAnnualCharge : rules.AnnualCharge, termMonths) with { Kind = kind };

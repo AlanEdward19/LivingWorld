@@ -24,6 +24,7 @@ public static class EstateSystem
     {
         LivingWorld.Simulation.Population.Family.UnionSystem.OnDeath(world, dead); // luto de filho afasta o casal (AD-136)
         LivingWorld.Simulation.Economy.Credit.CreditEstate.PayDebts(world, ctx, dead); // AD-155: credores antes dos herdeiros
+        if (world.TenureOn) LivingWorld.Simulation.Economy.Tenure.TitleEstate.Settle(world, ctx, dead, dead.Id.Value); // #171: casa, terra e cota
         long wallet = dead.Wallet.Amount;
         var owned = OwnedWorkplaces(world, dead);
         var household = dead.Household is { } householdId ? world.FindHousehold(householdId) : null;

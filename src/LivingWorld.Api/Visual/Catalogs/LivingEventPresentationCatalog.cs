@@ -86,6 +86,10 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SupportPaid] = "Um pai ou mãe separado mandou sustento para a casa do filho",
             [WorldEventKind.LeavingsLeft] = "O que alguém levava ao morrer ficou onde caiu",
             [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que outra pessoa deixou no caminho ao morrer",
+            [WorldEventKind.PropertyTransferred] = "Uma casa, uma terra ou uma cota mudou de dono", // #171
+            [WorldEventKind.HouseOccupied] = "Uma família passou a morar numa casa",
+            [WorldEventKind.LandRentPaid] = "A fazenda pagou a renda da terra ao dono dela",
+            [WorldEventKind.DebtJudged] = "A corte mandou pagar uma dívida em parcelas",
             [WorldEventKind.StreetWorkStarted] = "Começou uma obra de calçamento na rua",
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
             [WorldEventKind.SiteWorkJoined] = "Alguém foi trabalhar de diarista numa obra",

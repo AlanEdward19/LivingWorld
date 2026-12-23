@@ -418,4 +418,18 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#171: uma casa, uma parcela de terra ou uma cota de sócio mudou de dono — payload: <c>bem (casa, terra, cota)|id|deId|paraId|como
+    /// (obra, venda, heranca, partida, penhora)|preço (na cota, a parte em décimos de milésimo)|cidadeId</c>; −1 = a comuna.</summary>
+    PropertyTransferred,
+
+    /// <summary>#171: uma família passou a morar numa casa, ou o trato dela mudou — payload: <c>prédioId|famíliaId|donoId|trato (propria, familia,
+    /// aluguel, abrigo)|aluguel</c>.</summary>
+    HouseOccupied,
+
+    /// <summary>#171: a fazenda pagou a renda do ano ao dono da parcela — payload: <c>parcelaId|donoId|fazendaId|moeda|grão|como</c>.</summary>
+    LandRentPaid,
+
+    /// <summary>#171: a corte mandou pagar uma dívida em parcelas — payload: <c>empréstimoId|devedorId|credor|saldo|parcela|decisão</c>.</summary>
+    DebtJudged,
 }

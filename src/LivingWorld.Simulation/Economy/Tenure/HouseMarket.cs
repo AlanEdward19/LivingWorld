@@ -1,0 +1,227 @@
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Streets;
+using LivingWorld.Simulation.Cities.Works;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Venture;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Economy.Tenure;
+
+/// <summary>Como uma família entra numa casa vazia (#171): é dela, é de parente, compra, aluga ou é abrigo da comuna.</summary>
+internal readonly record struct HomeOffer(string Kind, long Price, long Rent, double Yearly);
+
+/// <summary>O mercado de casas e de terra (#171): quem entra numa casa vazia se acerta com o dono; quem precisa de casa maior, ou mais perto, troca;
+/// quem tem moeda parada compra terra da comuna ou de quem está em aperto; quem perdeu a casa acha outra no prazo.</summary>
+internal static class HouseMarket
+{
+    private static long ReserveOf(WorldState world) => PavingDecision.DayWage(world) * world.StreetRules.SiteReserveDays;
+
+    /// <summary>O trato possível desta família com o dono da casa vazia; nulo se não há (o preço e o aluguel não cabem).</summary>
+    public static HomeOffer? OfferFor(WorldState world, Household household, Building house, double demand)
+    {
+        if (world.Titles?.HomeOf(house.Id.Value) is not { } title) return new HomeOffer("", 0, 0, 0);
+        string tie = Deeds.TieOf(world, title.Owner, household);
+        if (tie.Length > 0) return new HomeOffer(tie, 0, 0, 0);
+        long price = HousePricing.Of(world, house, demand), rent = HousePricing.RentOf(world, price);
+        long means = PavingDecision.MeansOf(world, household.Id.Value) - ReserveOf(world);
+        if (means >= price && Deeds.Alive(world, household.Head.Value))
+            return new HomeOffer("venda", price, 0, price / (double)Math.Max(1, world.StreetRules.PaybackYears));
+        if (rent <= world.EconomyRules.Tenure!.MaxRentShare * IncomeOf(world, household) || means >= 12 * rent)
+            return new HomeOffer("aluguel", 0, rent, 12 * rent);
+        return title.Owner == HomeTitle.Commune && household.Dwelling is null ? new HomeOffer("abrigo", 0, 0, 0) : null;
+    }
+
+    /// <summary>O salário do mês de quem trabalha na casa.</summary>
+    public static long IncomeOf(WorldState world, Household household)
+    {
+        long sum = 0;
+        foreach (var id in household.Members)
+            if (world.FindNpc(id) is { IsAlive: true, Employer: not null } npc) sum += world.EconomyRules.WageByProfession.GetValueOrDefault(npc.Profession.Id);
+        return sum;
+    }
+
+    /// <summary>Fecha o trato: a moeda vai da família ao dono e a casa muda de dono, ou o aluguel fica escrito.</summary>
+    public static void Take(WorldState world, TickContext ctx, Household household, Building house, HomeOffer offer)
+    {
+        if (world.Titles?.HomeOf(house.Id.Value) is not { } title) return;
+        title.LeaveBy = 0;
+        title.Rent = offer.Rent;
+        if (offer.Kind != "venda") return;
+        if (world.FindActiveCity(household.City) is not { } city || !PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], offer.Price)) return;
+        Deeds.PayOwner(world, ctx, title.Owner, title.City, offer.Price);
+        Deeds.Transfer(world, ctx, title, household.Head.Value, "venda", offer.Price);
+    }
+
+    /// <summary>O aluguel do mês, da família ao dono; atrasado além da tolerância, a família recebe o prazo para sair.</summary>
+    public static void CollectRent(WorldState world, TickContext ctx)
+    {
+        var rules = world.EconomyRules.Tenure!;
+        foreach (var t in world.TitleBook.Homes)
+        {
+            if (t.Rent <= 0 || t.Occupant < 0 || world.FindHousehold(new HouseholdId(t.Occupant)) is not { IsEmpty: false } home
+                || world.FindActiveCity(home.City) is not { } city) continue;
+            if (PavingDecision.PayFrom(world, ctx, city, [t.Occupant], t.Rent))
+            {
+                Deeds.PayOwner(world, ctx, t.Owner, t.City, t.Rent);
+                home.PayRent();
+                continue;
+            }
+            int arrears = home.RecordUnpaidRent();
+            ctx.LogEvent(WorldEventKind.RentUnpaid, $"{t.Occupant}|{t.Building}|{t.Rent}|{arrears}", sourceSystem: TenureSystem.SystemName);
+            if (arrears > rules.GraceMonths && t.LeaveBy == 0) t.LeaveBy = ctx.CurrentTick + (long)rules.NoticeDays * world.Calendar.HoursPerDay;
+        }
+    }
+
+    /// <summary>Quem tem ordem de saída procura casa todo dia: uma vazia com trato possível, a de um parente com vaga. No fim do prazo vai de favor
+    /// para a casa do parente, ou para a menos cheia da cidade: ninguém fica na rua.</summary>
+    public static void Rehouse(WorldState world, TickContext ctx)
+    {
+        Dictionary<BuildingId, int>? tenants = null;
+        foreach (var t in world.TitleBook.Homes)
+        {
+            if (t.LeaveBy == 0 || t.Occupant < 0 || world.FindHousehold(new HouseholdId(t.Occupant)) is not { IsEmpty: false } home
+                || home.Dwelling?.Value != t.Building) continue;
+            tenants ??= HousePricing.Tenants(world);
+            bool last = ctx.CurrentTick + world.Calendar.HoursPerDay >= t.LeaveBy;
+            double demand = HousePricing.Demand(world, home.City, tenants);
+            Building? to = null;
+            HomeOffer? deal = null;
+            Building? host = null;
+            int hostLoad = int.MaxValue;
+            foreach (var other in world.TitleBook.Homes)
+            {
+                if (other == t || other.City != home.City.Value || other.LeaveBy != 0
+                    || world.FindBuilding(new BuildingId(other.Building)) is not { UnderWork: null, Position: not null } b) continue;
+                int count = tenants.GetValueOrDefault(b.Id);
+                if (count == 0)
+                {
+                    if (OfferFor(world, home, b, demand) is { } o && (deal is not { } d || o.Yearly < d.Yearly)) { to = b; deal = o; }
+                    continue;
+                }
+                bool kin = Deeds.TieOf(world, other.Owner, home).Length > 0;
+                int room = count - DwellingCapacity.Of(world, b);
+                if (!last && !(kin && room < 0)) continue;
+                int load = room * 2 - (kin ? 1000 : 0);
+                if (load < hostLoad) { host = b; hostLoad = load; }
+            }
+            if (to is null && last && Vacant(world, home, tenants) is { } shelter) { to = shelter; deal = new HomeOffer("abrigo", 0, 0, 0); }
+            if ((to ?? host) is not { } chosen) { if (last) t.LeaveBy = 0; continue; }
+            home.Evict(ctx.CurrentTick);
+            ctx.LogEvent(WorldEventKind.Evicted, $"{home.Id.Value}|{t.Building}", sourceSystem: TenureSystem.SystemName);
+            if (to is not null) Take(world, ctx, home, to, deal!.Value);
+            else if (world.Ground is { } ground && !ground.Lodgers.Contains(home.Id.Value)) ground.Lodgers.Add(home.Id.Value);
+            home.MoveIn(chosen.Id, DwellingCapacity.InteriorCellOf(chosen, chosen.Position!.Value));
+            tenants[chosen.Id] = tenants.GetValueOrDefault(chosen.Id) + 1;
+            t.LeaveBy = 0;
+        }
+    }
+
+    /// <summary>Uma casa vazia da comuna: o abrigo de quem não paga nada.</summary>
+    private static Building? Vacant(WorldState world, Household home, Dictionary<BuildingId, int> tenants)
+    {
+        foreach (var t in world.TitleBook.Homes)
+            if (t.Owner == HomeTitle.Commune && t.City == home.City.Value && tenants.GetValueOrDefault(new BuildingId(t.Building)) == 0
+                && world.FindBuilding(new BuildingId(t.Building)) is { UnderWork: null, Position: not null } b) return b;
+        return null;
+    }
+
+    /// <summary>Quem já tem casa troca quando vale (família maior que a casa, trabalho longe, casa herdada melhor): cada família pensa nisso uma
+    /// vez por ano. A casa de antes continua do dono, para vender ou alugar.</summary>
+    public static void Swap(WorldState world, TickContext ctx, long month)
+    {
+        var tenants = HousePricing.Tenants(world);
+        var vacant = new List<Building>();
+        foreach (var t in world.TitleBook.Homes)
+            if (world.FindBuilding(new BuildingId(t.Building)) is { UnderWork: null, Position: not null } b && tenants.GetValueOrDefault(b.Id) == 0) vacant.Add(b);
+        if (vacant.Count == 0) return;
+        foreach (var home in world.Households.OrderBy(h => h.Id.Value).ToList())
+        {
+            if (vacant.Count == 0) return;
+            if ((home.Id.Value + month) % world.Calendar.MonthsPerYear != 0 || home.IsEmpty || home.PendingRelocationCity is not null
+                || home.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } house
+                || world.Titles?.HomeOf(dwelling.Value) is not { } title || title.Occupant != home.Id.Value) continue;
+            var members = home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive).ToList();
+            if (!members.Any(n => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult)) continue;
+            HomePlaces? places = null;
+            double demand = 0;
+            Building? best = null;
+            HomeOffer bestDeal = default;
+            double gain = 0;
+            foreach (var b in vacant)
+            {
+                if (b.City != home.City) continue;
+                if (places is null) { places = HomePlaces.Of(world, home.City, members); demand = HousePricing.Demand(world, home.City, tenants); }
+                if (OfferFor(world, home, b, demand) is not { } offer) continue;
+                double better = places.YearlyCost(world, home.Location) - places.YearlyCost(world, b.Position!.Value)
+                    + RoomWorth(world, members.Count, b) - RoomWorth(world, members.Count, house) + 12 * title.Rent - offer.Yearly;
+                if (better <= gain) continue;
+                gain = better;
+                best = b;
+                bestDeal = offer;
+            }
+            // mudar custa: só vale se paga, no ano, o que vale a casa própria para quem não tem (AD-184)
+            if (best is null || gain < world.StreetRules.OwnHomeDaysPerYear * (double)PavingDecision.DayWage(world)) continue;
+            Take(world, ctx, home, best, bestDeal);
+            home.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+            vacant.Remove(best);
+        }
+    }
+
+    /// <summary>O que vale por ano ter lugar para todos: por morador que cabe com folga (a planta de referência é de uma família de cinco), os dias
+    /// de jornal da casa própria.</summary>
+    private static double RoomWorth(WorldState world, int members, Building house)
+    {
+        if (HousePricing.Cells(house) is not (> 0 and var cells)) return 0;
+        double fits = cells * 5.0 / world.EconomyRules.Tenure!.ReferenceCells;
+        return Math.Min(members, fits) * world.StreetRules.OwnHomeDaysPerYear * PavingDecision.DayWage(world);
+    }
+
+    /// <summary>A terra troca de mão uma vez por mês em cada cidade: compra quem tem mais moeda parada (acima da reserva, menos o medo do risco);
+    /// vende antes quem está em aperto (parcela de dívida atrasada), depois a comuna, até a parte que o cenário deixa sair do comum.</summary>
+    public static void SellLand(WorldState world, TickContext ctx)
+    {
+        var rules = world.EconomyRules.Tenure!;
+        if (world.EconomyRules.Venture is not { } venture) return;
+        var book = world.TitleBook;
+        foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
+        {
+            Parcel? offered = null;
+            int total = 0, owned = 0;
+            foreach (var p in book.Parcels)
+            {
+                if (p.City != city.Id.Value) continue;
+                total++;
+                if (p.Owner == HomeTitle.Commune) continue;
+                owned++;
+                if (offered is null && Pledges.IsFree(world, 0, p.Id) && world.Credit is { } credit
+                    && credit.Loans.Any(l => l.Borrower == p.Owner && l.Missed > 0)) offered = p;
+            }
+            if (offered is null && owned < (int)(total * rules.MaxPrivateLand))
+                offered = book.Parcels.FirstOrDefault(p => p.City == city.Id.Value && p.Owner == HomeTitle.Commune);
+            if (offered is null || HousePricing.OfLand(world, offered) is not (> 0 and var price)) continue;
+            Npc? buyer = null;
+            double most = 0;
+            foreach (var npc in world.AliveNpcIndex.Alive)
+            {
+                if (npc.City != city.Id || npc.Id.Value == offered.Owner || npc.Wallet.Amount < price
+                    || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
+                double free = (npc.Wallet.Amount - VentureCapital.ReserveOf(world, venture, npc)) * (1 - npc.Personality.RiskAversion / 100.0);
+                if (free < price) continue;
+                // quem já tem terra pesa menos a próxima: ela não junta toda na mão do mais rico
+                free /= 1 + book.Parcels.Count(p => p.Owner == npc.Id.Value);
+                if (free <= most) continue;
+                most = free;
+                buyer = npc;
+            }
+            if (buyer is null || !buyer.TryDebitWallet(new Money(price)).IsSuccess) continue;
+            Deeds.PayOwner(world, ctx, offered.Owner, offered.City, price);
+            Deeds.Transfer(world, ctx, offered, buyer.Id.Value, "venda", price);
+        }
+    }
+}

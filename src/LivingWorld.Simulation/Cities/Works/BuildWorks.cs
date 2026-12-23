@@ -160,7 +160,7 @@ public static class BuildWorks
                     adult |= IsAdult(world, npc);
                 }
             if (!adult) continue;
-            if (TakeVacant(world, city, household, tenants, members)) continue;
+            if (TakeVacant(world, ctx, city, household, tenants, members)) continue;
             if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
         }
     }
@@ -188,13 +188,15 @@ public static class BuildWorks
         world.FindNpc(household.Head) is { IsAlive: true, Spouse: { } spouse } && household.Members.Contains(spouse);
 
     /// <summary>Uma casa pronta e vazia da cidade (a do falecido, a que alguém deixou): a família muda para ela sem obra.</summary>
-    private static bool TakeVacant(WorldState world, City city, Household household, Dictionary<BuildingId, int> tenants, List<Npc> members)
+    private static bool TakeVacant(WorldState world, TickContext ctx, City city, Household household, Dictionary<BuildingId, int> tenants, List<Npc> members)
     {
         // a mais conveniente das vazias para quem vai morar (água, mercado, trabalho de cada um), não a primeira
         Building? best = null;
         double bestCost = double.MaxValue;
         HomePlaces? places = null;
         double? quarter = null;
+        LivingWorld.Simulation.Economy.Tenure.HomeOffer? deal = null; // #171: a casa vazia tem dono: comprar, alugar, ou é de parente
+        double demand = 0;
         // só as de dentro da cidade de agora: morar na casa largada fora dela vira aglomerado e funda cidade-filha longe do trabalho
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         foreach (var b in world.Buildings.OrderBy(b => b.Id.Value))
@@ -204,12 +206,21 @@ public static class BuildWorks
             if (tenants.GetValueOrDefault(b.Id) > 0) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
-            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b);
+            LivingWorld.Simulation.Economy.Tenure.HomeOffer? offer = null;
+            if (world.TenureOn)
+            {
+                if (demand == 0) demand = LivingWorld.Simulation.Economy.Tenure.HousePricing.Demand(world, city.Id, tenants);
+                offer = LivingWorld.Simulation.Economy.Tenure.HouseMarket.OfferFor(world, household, b, demand);
+                if (offer is null) continue;
+            }
+            double cost = (offer?.Yearly ?? 0) + places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b);
             if (cost >= bestCost) continue;
             best = b;
             bestCost = cost;
+            deal = offer;
         }
         if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
+        if (deal is { } agreed) LivingWorld.Simulation.Economy.Tenure.HouseMarket.Take(world, ctx, household, best, agreed);
         if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
         household.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
         tenants[best.Id] = 1;

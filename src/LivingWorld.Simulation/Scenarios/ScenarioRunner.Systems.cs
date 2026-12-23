@@ -108,6 +108,7 @@ public static partial class ScenarioRunner
         new CityGrowthSystem(),
         new ConstructionDemandSystem(),
         new ConstructionSystem(),
+        new LivingWorld.Simulation.Economy.Tenure.TenureSystem(), // #171: dono de casa e terra, aluguel, venda e renda
         new MigrationSystem(),
         new EmigrationSystem(), // AD-145: quem não tem lugar vai embora
         new LivingWorld.Simulation.Crime.CrimeSystem(), // AD-150: furto planejado, briga, boato, denúncia e corte
