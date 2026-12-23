@@ -118,10 +118,12 @@ public sealed record TravelerLink(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
 /// <summary>Quem é daqui e saiu para <paramref name="ToSeed"/>. Enquanto a chegada não é confirmada, <paramref name="InTransit"/> guarda
-/// a pessoa e o que ela leva: é a parcela "em trânsito" da conservação, e é dela que se desfaz uma travessia interrompida.</summary>
+/// a pessoa e o que ela leva: é a parcela "em trânsito" da conservação, e é dela que se desfaz uma travessia interrompida.
+/// <paramref name="InAddedRoom"/>: saiu de dentro de um cômodo acrescentado à casa (#984); a célula sozinha não diz se ele já estava lá.</summary>
 public sealed record AbsentPerson(
     NpcId Home, string CrossingId, ulong ToSeed, long LeftAtMs, long Coin,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InAddedRoom = false);
 
 /// <summary>A lembrança <paramref name="Memory"/> daqui é a <paramref name="FromId"/> do universo <paramref name="FromSeed"/>, onde foi vivida.</summary>
 public sealed record Recollection(long Memory, ulong FromSeed, long FromId);
