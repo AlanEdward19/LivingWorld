@@ -54,6 +54,8 @@ public sealed class EconomyTally(WorldState world)
             }
         }
 
+        if (world.Ground is { } ground) other += ground.Builds.Sum(b => b.Escrow); // #168: o jornal guardado nas obras também é moeda
+        foreach (var n in world.Npcs) if (!n.IsAlive) other += n.Wallet.Amount; // quem foi banido ou acabou de morrer ainda leva a sua
         long sold = world.ResourceConsumed.GetValueOrDefault(new LivingWorld.Domain.Geography.ResourceType(4));
         Samples.Add(new Sample(year, world.AliveNpcIndex.Alive.Count, wallets, farm, forge, other,
             world.Cities.Sum(c => c.Treasury.Amount), owners, WealthInequality.Gini(adults), WealthInequality.Gini(households),
