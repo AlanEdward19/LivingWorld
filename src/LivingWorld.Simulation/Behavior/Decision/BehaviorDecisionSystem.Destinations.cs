@@ -3,6 +3,7 @@ using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Behavior.Resolvers;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
 
@@ -282,6 +283,7 @@ public sealed partial class BehaviorDecisionSystem
             var cell = friendHome.Location;
             // perto de casa pela medida barata (células, sem rota): a rota de cada amigo enchia a memória do alcance da despensa
             if (cell == here || Math.Max(Math.Abs(cell.X - home.Location.X), Math.Abs(cell.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells) continue;
+            if (KnowledgeMechanic.Shuns(world, npc, cell, world.CurrentDate.TotalHours)) continue; // #145: não vai onde lembra de perigo
             (best, bestAffection, bestId) = (cell, affection, friend.Id.Value);
         }
         if (best is not null) return best;
@@ -290,7 +292,7 @@ public sealed partial class BehaviorDecisionSystem
         if (LivingWorld.Simulation.Cities.Houses.OpenHouses.TableNear(world, npc, home.Location) is { } table && table != here
             && (!byBelief || LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, table, nowMs) >= 1)) return table;
         CellCoord? homeward = here != home.Location && home.Members.Count > 1 && !home.IsHomeless ? home.Location : null;
-        if (world.FindCity(npc.City) is not { } city || city.Location == here
+        if (world.FindCity(npc.City) is not { } city || city.Location == here || KnowledgeMechanic.Shuns(world, npc, city.Location, world.CurrentDate.TotalHours) // #145
             || Math.Max(Math.Abs(city.Location.X - home.Location.X), Math.Abs(city.Location.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells
             || (!byBelief
                 ? !SomeoneWithin(world, npc, city.Location, bonds.SocializeRadius) // ao largo só se há gente lá: ninguém sai para a praça vazia
