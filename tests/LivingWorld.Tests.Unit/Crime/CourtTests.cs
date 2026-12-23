@@ -490,6 +490,36 @@ public class CourtTests
         Assert.False(dead.IsAlive);
     }
 
+    /// <summary>O mundo gravado antes da corte (sem o bloco no JSON) reabre igual, segue sem corte e o hash é o gravado.</summary>
+    [Fact]
+    public void A_world_saved_before_the_court_reopens_with_the_same_hash_and_stays_without_one()
+    {
+        var (world, clock) = ScenarioRunner.Create(1);
+        clock.Run(world, 10 * Hpd);
+        var (before, old) = ScenarioRunner.Create(1, crimeRules: CrimeRules.Default with { Court = null });
+        old.Run(before, 10 * Hpd);
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        Assert.True(Strip(saved, "Court") > 0); // o mundo novo grava o bloco
+
+        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
+
+        Assert.Null(reopened.CrimeRules!.Court);
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(reopened)); // em 10 dias sem crime, os dois mundos só diferem no bloco
+    }
+
+    internal static int Strip(System.Text.Json.Nodes.JsonNode? node, params string[] fields)
+    {
+        int removed = 0;
+        if (node is System.Text.Json.Nodes.JsonObject o)
+        {
+            foreach (string field in fields) if (o.Remove(field)) removed++;
+            foreach (var (_, child) in o.ToList()) removed += Strip(child, fields);
+        }
+        else if (node is System.Text.Json.Nodes.JsonArray a)
+            foreach (var child in a) removed += Strip(child, fields);
+        return removed;
+    }
+
     // --- a denúncia que volta ---
 
     [Fact]
