@@ -536,4 +536,8 @@ public enum WorldEventKind
 
     /// <summary>#304: outra pessoa aprendeu a fazer a peça, fazendo — payload: <c>npcId|inventorId|objetoId|nome</c>.</summary>
     PieceCopied,
+
+    /// <summary>#144: alguém próximo soube de uma morte que não viu — payload: <c>quemSoubeId|mortoId|como (testemunha, procura, conversa,
+    /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
+    DeathNewsHeard,
 }

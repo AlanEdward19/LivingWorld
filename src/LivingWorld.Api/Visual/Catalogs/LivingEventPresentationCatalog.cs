@@ -30,6 +30,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.HouseAbandoned] = "Uma família deixou uma casa assombrada",
             [WorldEventKind.GhostDeparted] = "Um fantasma partiu",
             [WorldEventKind.PastLifeRecalled] = "Uma criança reconheceu algo de outra vida",
+            [WorldEventKind.DeathNewsHeard] = "A notícia de uma morte chegou a quem esperava",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",

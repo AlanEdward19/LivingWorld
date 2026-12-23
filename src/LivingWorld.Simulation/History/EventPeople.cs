@@ -16,7 +16,8 @@ public static class EventPeople
     internal static int[]? FieldsOf(WorldEventKind kind) => kind switch
     {
         WorldEventKind.Birth => [2, 0, 1],
-        WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth => FirstTwo,
+        WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
+            or WorldEventKind.DeathNewsHeard => FirstTwo, // #144: quem soube e quem morreu
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted => [1, 2],
 
         // o primeiro número é de outra coisa, e a pessoa vem depois
