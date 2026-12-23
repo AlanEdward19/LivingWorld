@@ -45,6 +45,7 @@ public class FireAftermathTests
                     var door = PlayerGround.DoorOf(house)!.Value;
                     Assert.Equal(from, path[0]);
                     Assert.Equal(to, path[^1]);
+                    if (BuildingGroundIndex.Covering(v.World, to) == house) continue; // foi ao quarto de um filho: FirePeopleTests olha as paredes dessa ida
                     int sill = path.ToList().IndexOf(door.Doorstep);
                     Assert.True(sill > 0 && path[sill - 1] == door.Door, "não passou da porta para a soleira");
                     for (int s = 0; s < sill; s++)

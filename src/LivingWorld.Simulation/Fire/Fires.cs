@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -43,6 +44,32 @@ public static class Fires
             ? null
             : Start(world, ctx, FireTarget.Building, building.Id.Value, at, cause, heatPm, null, causeEventId);
 
+    /// <summary>O calor de um dano que atingiu <paramref name="cell"/>: se o dado diz que esse tipo de dano acende (<c>Fire.Igniting</c>), o prédio, a lavoura
+    /// ou a mata dali pega fogo com o calor do golpe pelo material, ou arde mais se já queimava. Vale para qualquer origem; quem a causou responde.</summary>
+    internal static void Spark(WorldState world, TickContext ctx, Npc? author, string type, double damage, CellCoord cell, Building? building, long? causeEventId = null)
+    {
+        if (world.FireRules is not { } rules || damage <= 0) return;
+        FireSpark? spark = null;
+        foreach (var known in rules.Igniting)
+            if (known.Type == type) { spark = known; break; }
+        if (spark is null) return;
+        if (building is null && world.FindCropAt(cell) is not { } && WoodsFuel(world, BlockOf(cell)) <= 0) return;
+        double fuel = building is not null ? FuelOf(world, building) : world.FindCropAt(cell) is { } crop ? FuelOf(world, crop) : rules.Fuels.WoodsPm;
+        int heat = (int)Math.Min(1000, damage * spark.HeatPmPerDamage * fuel / 1000);
+        if (heat < rules.OutBelowPm) return; // só chamuscou
+        if (building is not null && world.Fire!.OfBuilding(building.Id.Value) is { } burning)
+        {
+            burning.HeatPm = Math.Min(1000, burning.HeatPm + heat);
+            world.TouchFire();
+            return;
+        }
+
+        var fire = building is not null ? IgniteBuilding(world, ctx, spark.Cause, building, heat, causeEventId) : Ignite(world, ctx, spark.Cause, cell, heat, causeEventId);
+        if (fire is null || author is null) return;
+        fire.Author = author.Id.Value;
+        if (building is not null) fire.Case = LivingWorld.Simulation.Crime.Justice.OpenCaseOf(world, author, building.City, ctx.CurrentTick);
+    }
+
     internal static ActiveFire? Start(WorldState world, TickContext ctx, FireTarget kind, long target, CellCoord at, string cause, int? heatPm,
         ActiveFire? parent, long? causeEventId, long? startMs = null)
     {
@@ -72,6 +99,8 @@ public static class Fires
             BurntPm = kind == FireTarget.Building ? ledger.DamageOf(target) : 0,
         };
         fire.Outbreak = parent?.Outbreak ?? fire.Id;
+        fire.Author = parent?.Author ?? 0;
+        fire.Case = parent?.Case;
         fire.EventId = ctx.LogEvent(parent is null ? WorldEventKind.FireStarted : WorldEventKind.FireSpread,
             $"{fire.Id}|{fire.X}|{fire.Y}|{NameOf(kind)}|{target}|{cause}|{fire.Parent}", FireSystem.SystemName, parent?.EventId ?? causeEventId);
         bool first = ledger.Active.Count == 0;

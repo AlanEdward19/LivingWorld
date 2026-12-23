@@ -84,6 +84,7 @@ public static class ScenarioPackBlocks
         "Resources" => new PackShape(Keys: Map(("Resources", "Id")), Replaceable: false),
         "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false),
         "Extraordinary" => new PackShape(Append: ["Extraordinary.CulturalResponses"]),
+        "Fire" => new PackShape(Keys: Map(("Fire.Igniting", "Type"))),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),
         "Objects" => new PackShape(Defaults: new Dictionary<string, int> { ["objectsFormat"] = LivingWorld.Domain.Objects.ObjectCatalog.CurrentFormat }),

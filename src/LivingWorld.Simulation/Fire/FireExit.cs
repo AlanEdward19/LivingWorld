@@ -26,15 +26,18 @@ internal static class FireExit
         }
 
         // a parede, a porta e o móvel de dentro mudam só a obra daquele prédio (HomeEdit.Version), não a rua: a rota guardada vale para a obra em que foi achada
-        int works = BuildingGroundIndex.Covering(world, from)?.Edit?.Version ?? -1;
+        int works = (BuildingGroundIndex.Covering(world, from) ?? BuildingGroundIndex.Covering(world, to))?.Edit?.Version ?? -1;
         if (!cache.Exits.TryGetValue((from, to), out var known) || known.Works != works) cache.Exits[(from, to)] = known = (works, Find(world, npc, from, to));
         return known.Path;
     }
 
     private static IReadOnlyList<CellCoord> Find(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
-        if (BuildingGroundIndex.Covering(world, from) is not { } inside || BuildingGroundIndex.Covering(world, to) == inside || PlayerGround.DoorOf(inside) is not { } door)
-            return Outdoors(world, from, to);
+        var goal = BuildingGroundIndex.Covering(world, to);
+        if (BuildingGroundIndex.Covering(world, from) is not { } inside) // de fora para dentro (quem busca alguém): a saída de lá, ao contrário
+            return goal is null || PlayerGround.DoorOf(goal) is null ? Outdoors(world, from, to) : [.. Find(world, npc, to, from).Reverse()];
+        if (PlayerGround.DoorOf(inside) is not { } door) return Outdoors(world, from, to);
+        if (goal == inside) return Within(world, npc, from, to, door.Door);
         var spots = new Dictionary<CellCoord, PlayerGround.Spot?>();
         PlayerGround.Spot? At(CellCoord cell) => spots.TryGetValue(cell, out var spot) ? spot : spots[cell] = PlayerGround.At(world, cell);
         var path = new List<CellCoord> { from };
@@ -42,6 +45,17 @@ internal static class FireExit
         else path.AddRange(from == door.Door ? [door.Doorstep] : [door.Door, door.Doorstep]); // cômodo sem passagem na planta: ainda assim pela porta
         if (door.Doorstep != to) path.AddRange(Outdoors(world, door.Doorstep, to).Skip(1));
         return path;
+    }
+
+    /// <summary>De um cômodo a outro da mesma casa, pelas portas de dentro; se a cama ou o móvel fecha a chegada, pelo caminho que cada um tem até a porta da rua.</summary>
+    private static IReadOnlyList<CellCoord> Within(WorldState world, Npc npc, CellCoord from, CellCoord to, CellCoord door)
+    {
+        if (from == to) return [from];
+        PlayerGround.Spot? At(CellCoord cell) => PlayerGround.At(world, cell);
+        if (PlayerWalk.Route(world, npc, 0, from, to, At) is { } straight) return [from, .. straight];
+        if (PlayerWalk.Route(world, npc, 0, to, from, At) is { } back) return [.. back.AsEnumerable().Reverse(), to];
+        List<CellCoord> Leg(CellCoord start) => start == door ? [door] : PlayerWalk.Route(world, npc, 0, start, door, At) is { } route ? [start, .. route] : [start, door];
+        return [.. Leg(from), .. Leg(to).AsEnumerable().Reverse().Skip(1)];
     }
 
     /// <summary>Quanto o contorno pode se afastar do retângulo entre a saída e a chegada, em células.</summary>

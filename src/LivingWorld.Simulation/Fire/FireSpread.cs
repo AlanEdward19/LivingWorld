@@ -79,14 +79,19 @@ internal static class FireSpread
     {
         var box = Fires.BoxOf(world, fire);
         double reach = rules.SpreadCells + rules.SpreadCellsPerWindMs * weather.WindMs;
-        double strength = rules.SpreadPerStep * fire.HeatPm / 1000.0 * weather.Dryness;
+        int guards = 0;
+        foreach (var hand in fire.Crew)
+            if (hand.ArrivesMs <= now) guards++;
+        double strength = rules.SpreadPerStep * fire.HeatPm / 1000.0 * weather.Dryness / (1 + guards * rules.GuardPerHand);
 
-        double Chance((int X0, int Y0, int X1, int Y1) other, double fuelPm)
+        double Chance((int X0, int Y0, int X1, int Y1) other, double fuelPm, bool wall = false)
         {
             double gap = Fires.Gap(box, other);
             if (gap > reach) return 0;
             double near = 1 - gap / (reach + 1);
-            return strength * fuelPm / 1000 * near * near * weather.Along(rules, (other.X0 + other.X1 - box.X0 - box.X1) / 2.0, (other.Y0 + other.Y1 - box.Y0 - box.Y1) / 2.0);
+            // o vento leva a fagulha; o calor de uma casa em chamas passa sozinho para a parede do lado
+            double radiant = wall && fire.Kind == FireTarget.Building ? rules.RadiantPush * (1 - gap / (rules.RadiantCells + 1)) : 0;
+            return strength * fuelPm / 1000 * near * near * Math.Max(radiant, weather.Along(rules, (other.X0 + other.X1 - box.X0 - box.X1) / 2.0, (other.Y0 + other.Y1 - box.Y0 - box.Y1) / 2.0));
         }
 
         int far = (int)reach + 40; // o canto de um prédio fica no máximo a isto da borda dele
@@ -95,7 +100,7 @@ internal static class FireSpread
         {
             if (other.Position is not { } at || other.UnderWork is not null || other.Id.Value == fire.Target && fire.Kind == FireTarget.Building
                 || at.X < box.X0 - far || at.X > box.X1 + far || at.Y < box.Y0 - far || at.Y > box.Y1 + far) continue;
-            double p = Chance(Fires.BoxOf(other), Fires.FuelOf(world, other));
+            double p = Chance(Fires.BoxOf(other), Fires.FuelOf(world, other), wall: true);
             if (p > 0 && rng.NextDouble() < p) (caught ??= []).Add(other);
         }
 

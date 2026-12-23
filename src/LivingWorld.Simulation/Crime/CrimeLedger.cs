@@ -70,6 +70,10 @@ public sealed class CrimeCase
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Why { get; set; }
 
+    /// <summary>#210: os mortos do incêndio criminoso (o caso passa a ser de homicídio); nulo e fora do snapshot nos outros.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Dead { get; set; }
+
     public long Accused { get; set; } = -1;
     public int Witnesses { get; set; }
     public bool Caught { get; set; }

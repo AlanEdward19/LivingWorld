@@ -44,7 +44,7 @@ public sealed class FireSystem : ISimulationSystem
         if (p.Length < 3) return;
         if (p[0] == LandPayload)
         {
-            FireCrew.Land(world, ctx, long.Parse(p[1]), long.Parse(p[2]));
+            FireCrew.Land(world, ctx, long.Parse(p[1]), long.Parse(p[2]), evt.TargetMs);
             return;
         }
 
@@ -52,6 +52,13 @@ public sealed class FireSystem : ISimulationSystem
         {
             Arson.Commit(world, ctx, p[1], long.Parse(p[2]), long.Parse(p[3]), int.Parse(p[4]));
             return;
+        }
+
+        if (p[0] == "hearth" && rules.Cause(p[1]) is { } lit)
+        {
+            if (TendedHome(world, ctx, rules, lit, evt.Id) is not { } home) return; // ninguém em casa àquela hora: não há fogo aceso
+            payload = $"home|{lit.Id}|{home}";
+            p = payload.Split('|');
         }
 
         // o tamanho com que o fogo é percebido varia: quase sempre um susto perto do valor da causa, às vezes já várias vezes maior
@@ -70,14 +77,24 @@ public sealed class FireSystem : ISimulationSystem
         double perDay = cause.Rate * world.Calendar.HoursPerDay / world.Calendar.HoursPerYear;
         switch (cause.Kind)
         {
-            case FireCause.Hearth or FireCause.Workshop:
+            case FireCause.Hearth or FireCause.Heating or FireCause.Workshop:
                 {
                     if (world.Buildings.Count == 0) return;
                     var rng = ctx.OneShot($"fire:{cause.Id}:{ctx.CurrentTick}");
                     double u = rng.NextDouble();
                     if (u >= perDay * world.Buildings.Count) return;
-                    var homes = cause.Kind == FireCause.Hearth ? Hearths(world) : Workshops(world);
+                    bool shop = cause.Kind == FireCause.Workshop;
+                    var homes = shop ? Workshops(world) : Hearths(world);
                     if (homes.Count == 0 || u >= perDay * homes.Count) return;
+                    if (!shop)
+                    {
+                        // a hora sai do dado; a casa, de quem estiver em casa quando ela chegar
+                        int hour = cause.LitHours[Index(rng, cause.LitHours.Count)] * world.Calendar.HoursPerDay / 24;
+                        int ahead = (hour - (int)(ctx.CurrentTick % world.Calendar.HoursPerDay) + world.Calendar.HoursPerDay) % world.Calendar.HoursPerDay;
+                        ctx.ScheduleEventAtMs(ctx.CurrentMs + ahead * (long)WorldMillis.PerHour + 1 + (long)(rng.NextDouble() * (WorldMillis.PerHour - 2)), SystemName, $"hearth|{cause.Id}|{homes.Count}");
+                        return;
+                    }
+
                     Schedule(world, ctx, rng, $"home|{cause.Id}|{homes[Index(rng, homes.Count)]}");
                     return;
                 }
@@ -113,6 +130,22 @@ public sealed class FireSystem : ISimulationSystem
         foreach (var household in world.Households)
             if (!household.IsEmpty && household.Dwelling is { } dwelling) homes.Add(dwelling.Value);
         return [.. homes];
+    }
+
+    /// <summary>Uma das casas com o fogo aceso agora: na de cozinhar há alguém acordado que já cozinha; na de aquecer, gente em casa e frio lá fora.</summary>
+    private static long? TendedHome(WorldState world, TickContext ctx, FireRules rules, FireCause cause, long key)
+    {
+        var tended = new SortedSet<long>();
+        bool cooking = cause.Kind == FireCause.Hearth;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            if (npc.Household is not { } h || npc.CurrentAction == Domain.Behavior.ActionType.Travel || cooking && (npc.CurrentAction == Domain.Behavior.ActionType.Sleep || npc.AgeYears(world.CurrentDate) < rules.HelperMinAge)) continue;
+            if (world.FindHousehold(h)?.Dwelling is { } dwelling && Players.PlayerGround.InsideBuilding(world, npc) == dwelling.Value) tended.Add(dwelling.Value);
+        }
+
+        if (!cooking)
+            tended.RemoveWhere(id => world.FindBuilding(new BuildingId(id))?.Position is not { } at || WeatherNow.TemperatureAt(world, at, ctx.CurrentTick) >= cause.BelowC);
+        return tended.Count == 0 ? null : tended.ElementAt(Index(ctx.OneShot($"fire-home:{key}"), tended.Count));
     }
 
     private static List<long> Workshops(WorldState world)

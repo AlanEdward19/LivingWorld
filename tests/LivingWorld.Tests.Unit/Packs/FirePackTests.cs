@@ -16,6 +16,14 @@ public class FirePackTests
         Assert.Equal(FireCause.External, world.FireRules.Causes[1].Kind);
     }
 
+    [Fact]
+    public void A_pack_says_which_new_kind_of_damage_sets_things_on_fire()
+    {
+        var world = PackFixtures.World(Burning, PackFixtures.Pack("festa", """{"Fire":{"Igniting":[{"Type":"raio","HeatPmPerDamage":20,"Cause":"faisca"}]}}""")).World;
+        Assert.Equal("raio", world.FireRules!.Igniting[^1].Type);
+        Assert.Equal(("faisca", 20.0), (world.FireRules.Igniting[^1].Cause, world.FireRules.Igniting[^1].HeatPmPerDamage));
+    }
+
     [Theory]
     [InlineData("""{"Causes":[{"Id":"cozinha","Kind":"hearth"}]}""", "blocks.Fire.Causes[0].Id: 'cozinha' já existe")]
     [InlineData("""{"Causes":[{"Id":"fogueira","Kind":"magia"}]}""", "blocks.Fire.Causes")]
