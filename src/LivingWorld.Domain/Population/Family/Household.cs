@@ -21,6 +21,14 @@ public sealed class Household
     /// <summary>#353: avisa os caches de onde as casas estão (a casa entrou na lista do mundo).</summary>
     public static void TouchLocationVersion() => Interlocked.Increment(ref s_locationVersion);
 
+    private static long s_residentsVersion = 1;
+
+    /// <summary>#182: contador monotônico, de todo o processo, incrementado quando muda quem mora com quem ou o que decide a cama de cada um: alguém entra ou sai de uma casa, casa, morre ou sai do
+    /// mundo. Serve só para invalidar caches derivados, como <see cref="LocationVersion"/>.</summary>
+    public static long ResidentsVersion => Volatile.Read(ref s_residentsVersion);
+
+    public static void TouchResidents() => Interlocked.Increment(ref s_residentsVersion);
+
     public HouseholdId Id { get; }
     public CellCoord Location { get; private set; }
 
@@ -160,8 +168,9 @@ public sealed class Household
 
     public void AddMember(NpcId npc)
     {
-        if (!_members.Contains(npc))
-            _members.Add(npc);
+        if (_members.Contains(npc)) return;
+        _members.Add(npc);
+        TouchResidents();
     }
 
     /// <summary>Remove o membro; se era o chefe e ainda sobra alguém, promove o próximo por id
@@ -171,6 +180,7 @@ public sealed class Household
         _members.Remove(npc);
         if (Head == npc && _members.Count > 0)
             Head = _members.OrderBy(m => m.Value).First();
+        TouchResidents();
     }
 
     /// <summary>Muda a cidade do household — mesmo SPEC_DEVIATION de

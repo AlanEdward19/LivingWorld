@@ -61,6 +61,7 @@ public static partial class PowerMobility
     internal static bool? Drifts(WorldState world, Npc npc, (double X, double Y) from, (double X, double Y) to)
     {
         if (AirOf(world, npc) is not { } air) return null;
+        if (air.ToCm == 0 && !Arcs(air) && DriftsOffLanding(world, from, to)) return false;
         if (air.Kind == PowerAir.Climb) return Crawls(world, npc, air, from, to);
         if (!world.Map.TryGetCell(new CellCoord((int)Math.Floor(to.X), (int)Math.Floor(to.Y)), out _)) return false;
         double height = Math.Min(HeightM(air, world.CurrentDate.TotalMilliseconds), air.ToCm / 100.0), clearance = BodyCells(world, npc, FlyingBodyM);
@@ -116,26 +117,27 @@ public static partial class PowerMobility
 
     private static double ArcM(double fromM, double toM, double apexM, double t) => fromM + (toM - fromM) * t + 4 * apexM * t * (1 - t);
 
-    /// <summary>A queda de quem voa por cima de um prédio e não se sustenta: um arco até o chão aberto mais perto que ele alcança sem tocar no
+    /// <summary>A queda de quem voa por cima de um prédio e não se sustenta: um arco até o chão seguro mais perto que ele alcança sem tocar no
     /// telhado. Nula se não há nenhum.</summary>
-    private static PowerLaunch? Fall(WorldState world, Npc npc, PowerAir air)
+    private static PowerLaunch? Fall(WorldState world, Npc npc, PowerAir air, LandingGround ground)
     {
         var from = PlayerCombat.Where(world, npc);
         long now = world.CurrentDate.TotalMilliseconds;
         double height = HeightM(air, now);
         long? off = air.Kind == PowerAir.Climb ? air.AnchorBuilding : null;
         var here = PlayerGround.PoseOf(world, npc);
-        var street = NearestOpen(world, here);
+        var street = ground.Spot;
         int dx = Math.Sign(street.X - here.X), dy = Math.Sign(street.Y - here.Y);
         for (int beyond = 0; beyond <= 6; beyond++)
         {
             var landing = new CellCoord(street.X + dx * beyond, street.Y + dy * beyond);
-            if (!OpenGround(world, landing)) continue;
+            if (!ground.Fits(landing)) continue;
+            double across = Math.Sqrt(Squared(landing.X + 0.5, landing.Y + 0.5, from.X, from.Y)) * world.Players.CellM;
             foreach (double share in (ReadOnlySpan<double>)[0.25, 0.5, 1, 2])
             {
                 double apex = height * share;
                 if (!Swept(world, npc, from, (landing.X + 0.5, landing.Y + 0.5), height, 0, apex, off)) continue;
-                return new(ArcAir(air.PowerId, PowerAir.Leap, now, ClimbMs(height + 2 * apex, air.ClimbMps), from, landing, height, 0, apex), landing);
+                return new(ArcAir(air.PowerId, PowerAir.Leap, now, Math.Max(ClimbMs(height + 2 * apex, air.ClimbMps), ClimbMs(across, FallAcrossMps)), from, landing, height, 0, apex), landing);
             }
         }
         return null;
