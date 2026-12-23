@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 
@@ -36,7 +38,7 @@ internal static class TravelerBody
 
     /// <summary>O corpo pronto para nascer em <paramref name="world"/> com <paramref name="id"/>. Com <paramref name="own"/> (o corpo que
     /// ele deixou aqui), a casa, a família e o ofício são os de lá; sem ele, chega estranho.</summary>
-    internal static Npc Rebuild(WorldState world, TravelerCapsule capsule, NpcId id, Npc? own, Func<long, long?> samePerson)
+    internal static Npc Rebuild(WorldState world, TravelerCapsule capsule, NpcId id, Npc? own, Func<long, long?> samePerson, List<LeftBehind> lost, out ForeignKnowledge? waiting)
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var body = Shift((JsonObject)capsule.Body.DeepClone(), now - capsule.LeftAtMs, world.Calendar);
@@ -52,7 +54,7 @@ internal static class TravelerBody
         body[nameof(Npc.City)] = Json(own?.City ?? world.Cities.OrderBy(c => c.Id.Value).First().Id);
         body[nameof(Npc.CurrentLocation)] = Json(own?.CurrentLocation ?? world.Cities.OrderBy(c => c.Id.Value).First().Location);
         Relate(body, left, samePerson, SameMap(world, capsule));
-        Translate(world, capsule, body, left);
+        waiting = Translate(world, capsule, body, left, lost);
         return body.Deserialize<Npc>(WorldSnapshot.SnapshotJsonOptions)!;
     }
 
@@ -116,8 +118,9 @@ internal static class TravelerBody
         a["Kind"]!.ToJsonString() == b["Kind"]!.ToJsonString() && Math.Abs(a["Tick"]!.GetValue<long>() - b["Tick"]!.GetValue<long>()) <= 24;
 
     /// <summary>Cultura, ofício e recurso são números de catálogo: em outro período querem dizer outra coisa. Entre universos de mesma
-    /// raiz ou mesmo período valem os mesmos; senão a prática do ofício não se traduz, e o corpo guarda o resto.</summary>
-    private static void Translate(WorldState world, TravelerCapsule capsule, JsonObject body, JsonObject? left)
+    /// raiz ou mesmo período valem os mesmos; senão passa o que as chaves dos dois mundos dizem (#756), e sem elas a prática do ofício
+    /// não se traduz. O que não passou vai para <paramref name="lost"/>; devolve o que ela sabe e aqui não existe.</summary>
+    private static ForeignKnowledge? Translate(WorldState world, TravelerCapsule capsule, JsonObject body, JsonObject? left, List<LeftBehind> lost)
     {
         var catalog = world.PopulationCatalog;
         bool sameWords = SameWords(world, capsule);
@@ -125,14 +128,62 @@ internal static class TravelerBody
         if (!sameWords || !catalog.IsValidCulture(new CultureId(culture)))
             body[nameof(Npc.Culture)] = left?[nameof(Npc.Culture)]?.DeepClone() ?? Json(world.Npcs.FirstOrDefault(n => n.IsAlive)?.Culture ?? new CultureId(culture));
         var profession = body[nameof(Npc.Profession)].Deserialize<ProfessionType>(WorldSnapshot.SnapshotJsonOptions);
+        var words = sameWords ? null : WordTranslation.Between(capsule, world.Multiverse?.Rules.Words);
         if (left is not null) body[nameof(Npc.Profession)] = left[nameof(Npc.Profession)]!.DeepClone();
-        else if (!sameWords || !catalog.IsValidProfession(profession)) body[nameof(Npc.Profession)] = Json(ProfessionType.None);
-        if (sameWords) return;
+        else if (words?.Profession(profession.Id) is { } trade && catalog.IsValidProfession(new ProfessionType(trade))) body[nameof(Npc.Profession)] = Json(new ProfessionType(trade));
+        else if (!sameWords || !catalog.IsValidProfession(profession))
+        {
+            body[nameof(Npc.Profession)] = Json(ProfessionType.None);
+            if (profession != ProfessionType.None) lost.Add(new LeftBehind(LeftBehind.Profession, profession.Id, words?.NameOfProfession(profession.Id)));
+        }
+        if (sameWords) return capsule.Waiting;
+        int carried = body[nameof(Npc.CarriedResourceId)]!.GetValue<int>();
+        long quantity = body[nameof(Npc.CarriedQuantity)]!.GetValue<long>();
+        if (words is not null) return TranslateBy(words, world, capsule, body, left, carried, quantity, lost);
+        if (quantity > 0) lost.Add(new LeftBehind(LeftBehind.Resource, carried, null, quantity));
+        foreach (var (id, value) in SkillsOf(body).OrderBy(s => s.Key))
+            if (value > 0 && left is null) lost.Add(new LeftBehind(LeftBehind.Skill, id));
         body[nameof(Npc.Skills)] = left?[nameof(Npc.Skills)]?.DeepClone();
         body[nameof(Npc.Vocation)] = left?[nameof(Npc.Vocation)]?.DeepClone();
         body[nameof(Npc.PreviousProfession)] = left?[nameof(Npc.PreviousProfession)]?.DeepClone();
         body[nameof(Npc.CarriedResourceId)] = 0;
         body[nameof(Npc.CarriedQuantity)] = 0;
+        return null;
+    }
+
+    private static ForeignKnowledge? TranslateBy(
+        WordTranslation words, WorldState world, TravelerCapsule capsule, JsonObject body, JsonObject? left, int carried, long quantity, List<LeftBehind> lost)
+    {
+        var (skills, waiting) = words.Skills(SkillsOf(body), capsule.Waiting, SkillsOf(left), lost);
+        body[nameof(Npc.Skills)] = Json(new SkillSet(skills));
+        body[nameof(Npc.Vocation)] = left is not null ? left[nameof(Npc.Vocation)]?.DeepClone() : Taste(words, body);
+        body[nameof(Npc.PreviousProfession)] = left is not null ? left[nameof(Npc.PreviousProfession)]?.DeepClone()
+            : body[nameof(Npc.PreviousProfession)]?["Id"]?.GetValue<int>() is { } before && words.Profession(before) is { } then ? Json(new ProfessionType(then)) : null;
+        int? here = quantity > 0 ? ResourceHere(words, world, carried, quantity, lost) : null;
+        body[nameof(Npc.CarriedResourceId)] = here ?? 0;
+        body[nameof(Npc.CarriedQuantity)] = here is null ? 0 : quantity;
+        return waiting;
+    }
+
+    /// <summary>Um recurso de lá, no número daqui; nulo = não passa, e fica dito em <paramref name="lost"/>.</summary>
+    internal static int? ResourceHere(WordTranslation words, WorldState world, int resource, long quantity, List<LeftBehind> lost)
+    {
+        if (words.Resource(resource) is { } here && world.Map.Catalog.IsValidResource(new ResourceType(here))) return here;
+        lost.Add(new LeftBehind(LeftBehind.Resource, resource, words.NameOfResource(resource), quantity));
+        return null;
+    }
+
+    private static IEnumerable<KeyValuePair<int, double>> SkillsOf(JsonObject? body) =>
+        body?[nameof(Npc.Skills)]?.Deserialize<SkillSet>(WorldSnapshot.SnapshotJsonOptions)?.Values ?? Enumerable.Empty<KeyValuePair<int, double>>();
+
+    /// <summary>O gosto por um ofício vai com quem o tem; por um que aqui não existe, não diz nada.</summary>
+    private static JsonNode? Taste(WordTranslation words, JsonObject body)
+    {
+        if (body[nameof(Npc.Vocation)]?.Deserialize<VocationState>(WorldSnapshot.SnapshotJsonOptions) is not { } vocation) return null;
+        var taste = new SortedDictionary<int, double>();
+        foreach (var (trade, liking) in vocation.Taste.OrderBy(t => t.Key))
+            if (words.Profession(trade) is { } here) taste[here] = Math.Max(liking, taste.GetValueOrDefault(here, double.MinValue));
+        return Json(vocation with { Taste = taste, HouseProfession = words.Profession(vocation.HouseProfession) ?? 0 });
     }
 
     /// <summary>As duas histórias têm raiz comum: uma célula de lá é o mesmo lugar aqui.</summary>
