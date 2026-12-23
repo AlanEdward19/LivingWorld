@@ -474,7 +474,43 @@ public class MessageTests
             var mind = i >= 0 ? ledger.Minds[i] : new InventionMind(scene.Needy.Id.Value, 0, 0, 0, 0, FailureMode.None, null, 0);
             ledger.Put(mind with { FrustrationMinutes = 5000, NeedMl = 6000 });
             scene.Clock.Run(scene.World, Calendar.HoursPerDay * Calendar.DaysPerMonth);
+            AtTheBench(scene);
         }
+    }
+
+    /// <summary>#196: a peça só anda com a pessoa na bancada. Aqui não há rotina: põe quem inventa lá até acabar cada etapa.</summary>
+    private static void AtTheBench(Scene scene)
+    {
+        var world = scene.World;
+        var origin = scene.Needy.CurrentLocation;
+        long now = world.CurrentDate.TotalHours;
+        while (PrototypeBench.Of(world, scene.Needy) is { } work)
+        {
+            work.Steps[0] = work.Steps[0] with { MinutesLeft = 1, Indoors = true };
+            scene.Needy.MoveTo(new CellCoord(work.Steps[0].X, work.Steps[0].Y), now);
+            work.SessionTick = now - 2;
+            PrototypeBench.Clock(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, scene.Sink), scene.Needy, now - 2, now);
+        }
+        scene.Needy.MoveTo(origin, now);
+    }
+
+    /// <summary>O meio de avisar passa pela mesma bancada das outras peças: sem ninguém lá, ele não fica pronto.</summary>
+    [Fact]
+    public void The_signal_is_made_at_the_bench_and_not_by_the_calendar()
+    {
+        var scene = Build(Signals, Far, Eager);
+        var world = scene.World;
+        var container = Design.Create(Hollow, scene.Relative.Id.Value, 0, 0, 0, DesignOrigin.Invented);
+        world.Invention!.AddDesign(container);
+        world.Invention.Learn(new KnownDesign(scene.Needy.Id.Value, container.Id, 1000, DesignOrigin.Taught, 0));
+        (world.Invention.Signals ??= new SignalLedger()).Put(new InventionMind(scene.Needy.Id.Value, 5000, 0, 0, 0, FailureMode.None, null, 0, NeedMl: 6000));
+        for (int m = 0; m < 12 && !PrototypeBench.Busy(world, scene.Needy.Id.Value); m++) scene.Clock.Run(world, Calendar.HoursPerDay * Calendar.DaysPerMonth);
+        Assert.True(PrototypeBench.Busy(world, scene.Needy.Id.Value));
+        scene.Clock.Run(world, 24 * 40);
+        Assert.Empty(world.Invention.Signals.Designs);
+
+        AtTheBench(scene);
+        Assert.Single(world.Invention.Signals.Designs);
     }
 
     [Fact]

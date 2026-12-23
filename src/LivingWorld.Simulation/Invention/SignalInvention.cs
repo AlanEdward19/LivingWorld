@@ -52,7 +52,7 @@ internal static class SignalInvention
     {
         var ledger = world.Invention!;
         int crossing = ledger.MindIndex(npc), carry = ledger.CarryMindIndex(npc);
-        return ledger.OrderIndex(npc) >= 0 || (crossing >= 0 && ledger.Minds[crossing].BusyUntilTick > now) || (carry >= 0 && ledger.CarryMinds[carry].BusyUntilTick > now);
+        return ledger.OrderIndex(npc) >= 0 || PrototypeBench.Busy(world, npc) || (crossing >= 0 && ledger.Minds[crossing].BusyUntilTick > now) || (carry >= 0 && ledger.CarryMinds[carry].BusyUntilTick > now);
     }
 
     private static void Start(WorldState world, TickContext ctx, SignalRules signals, SignalLedger ledger, Npc npc, long home, int improveOn,
@@ -104,17 +104,24 @@ internal static class SignalInvention
     private static void Schedule(WorldState world, TickContext ctx, SignalRules signals, Npc npc, InventionMind mind, IReadOnlyList<DesignPart> parts,
         DesignOrigin origin, int parent, long now)
     {
-        long hours = Math.Max(1, PhysicsEvaluator.Sound(parts, world.InventionRules!, signals).BuildMinutes / 60);
-        long until = now + InventionSystem.DurationTicks(world, npc, hours);
-        world.Invention!.Signals!.Put(mind with { BusyUntilTick = until, Attempts = mind.Attempts + 1 });
+        long minutes = PhysicsEvaluator.Sound(parts, world.InventionRules!, signals).BuildMinutes;
         world.InventionTally.SignalAttempts++;
-        ctx.ScheduleEvent(until, InventionSystem.SystemName, $"S|{npc.Id.Value}|{(int)origin}|{parent}|0|0|{Design.Encode(parts)}");
+        string payload = $"S|{npc.Id.Value}|{(int)origin}|{parent}|0|0|{Design.Encode(parts)}";
+        if (PrototypeBench.On(world)) // #196: anda pelas horas de quem está na bancada
+        {
+            world.Invention!.Signals!.Put(mind with { Attempts = mind.Attempts + 1 });
+            PrototypeBench.Open(world, ctx, npc, payload, parts, minutes, floats: false);
+            return;
+        }
+        long until = now + InventionSystem.DurationTicks(world, npc, Math.Max(1, minutes / 60));
+        world.Invention!.Signals!.Put(mind with { BusyUntilTick = until, Attempts = mind.Attempts + 1 });
+        ctx.ScheduleEvent(until, InventionSystem.SystemName, payload);
     }
 
     /// <summary>A peça como saiu das mãos é batida: ou se ouve além da voz, ou não serve.</summary>
-    internal static void CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended, DesignOrigin origin, int parent)
+    internal static int CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended, DesignOrigin origin, int parent)
     {
-        if (Messages.Rules(world) is not { } signals) return;
+        if (Messages.Rules(world) is not { } signals) return 0;
         var rules = world.InventionRules!;
         var invention = world.Invention!;
         var ledger = invention.Signals ??= new SignalLedger();
@@ -130,7 +137,7 @@ internal static class SignalInvention
             world.InventionTally.SignalFailures++;
             ledger.Put(mind with { Failures = mind.Failures + 1, LastFailure = sound.Failure });
             ctx.LogEvent(WorldEventKind.PrototypeFailed, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{(int)sound.Failure}|0"), InventionSystem.SystemName);
-            return;
+            return 0;
         }
         var design = Design.Create(built, npc.Id.Value, now, parent == Design.IdOf(built) ? 0 : parent, 0, origin);
         bool isNew = invention.FindDesign(design.Id) is null;
@@ -145,6 +152,7 @@ internal static class SignalInvention
             world.InventionTally.SignalChain = Math.Max(world.InventionTally.SignalChain, DesignQuery.Lineage(invention, design)?.Count ?? 1);
         }
         ctx.LogEvent(WorldEventKind.DesignPrototyped, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{design.ParentId}|0"), InventionSystem.SystemName);
+        return design.Id;
     }
 
     /// <summary>Quem sabe fazer ensina a alguém da casa ou a um amigo próximo, como nas outras peças.</summary>
