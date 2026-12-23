@@ -56,6 +56,17 @@ public class AuthoredTradesTests
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world))));
     }
 
+    /// <summary>Um mundo sem os blocos não grava nenhum campo novo: o que foi salvo antes deles abre e reconstrói o hash.</summary>
+    [Fact]
+    public void A_world_without_the_blocks_saves_none_of_the_new_fields()
+    {
+        var world = ScenarioLoaderV2.LoadWorld(Scenario().ToJsonString()).Value.World;
+        string saved = WorldSnapshot.Serialize(world);
+        Assert.All(new[] { "Trades", "EmergentTradeRules", "TradeBook", "Denominations", "NameLabels", "LearnRateBySkill", "PartsBySkill", "EmergentNameRules", "NoveltyRules", "LineageRules", "LineageBook", "LineageGenome", "Lineage" },
+            field => Assert.DoesNotContain($"\"{field}\"", saved, StringComparison.Ordinal));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
+    }
+
     [Fact]
     public void Names_and_weights_alone_leave_the_world_as_it_was()
     {
