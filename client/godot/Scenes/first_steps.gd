@@ -42,6 +42,7 @@ const PLAYER_ACTIONS: Array[Array] = [
 	["Ir até", "clique numa pessoa, móvel ou prédio vai até lá e abre a roda dele (WASD ou Espaço param)"],
 	["Entrar na mente", "M (só com posse plena): fale com a pessoa presa e leia o que ela pensa das suas ordens"],
 	["Bater e se defender", "R (ou Shift+clique sem andar) bate; botão direito ou F bloqueia; Ctrl ou Alt esquiva"],
+	["Tela na luta", "a interface se recolhe sozinha e volta depois; F2 mostra tudo (Opções > Geral desliga)"], # #929
 ]
 var spectator_grid: GridContainer
 var player_grid: GridContainer

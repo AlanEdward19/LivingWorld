@@ -180,6 +180,7 @@ public class WorldSnapshotTests
         credit.Add(new LivingWorld.Simulation.Economy.Credit.Loan { Lender = 1, Borrower = 2, Principal = 10, Balance = 11, Installment = 1 });
         world.RestoreCredit(credit);
         world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
+        world.DeclareNames(new LivingWorld.Domain.Naming.WorldNames(Professions: new Dictionary<int, string> { [91] = "Faroleiro" })); // #732: sem nome próprio some do snapshot
         world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot
         // AD-183: um feito no livro da honra, para o mutador ter folha em Honor.
         world.RestoreHonor(new LivingWorld.Simulation.Population.Naming.HonorLedger
@@ -376,6 +377,10 @@ public class WorldSnapshotTests
             ?? obj.FirstOrDefault(kv => kv.Value is JsonArray { Count: > 0 }).Key;
         if (nestedKey is not null)
             return ReplaceProperty(obj, nestedKey);
+
+        // Mapa de id para texto (#732): a chave nova teria de ser um número, então muda o primeiro texto.
+        if (obj.All(kv => int.TryParse(kv.Key, out _) && kv.Value is JsonValue v && v.TryGetValue<string>(out _)))
+            return ReplaceProperty(obj, obj.First().Key);
 
         return AppendSentinelProperty(obj);
     }

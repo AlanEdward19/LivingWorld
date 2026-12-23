@@ -3711,6 +3711,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "packs",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
