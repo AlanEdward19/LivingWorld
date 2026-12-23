@@ -277,6 +277,7 @@ public sealed class Npc
     {
         Disappear(tick);
         AwaySinceMs = nowMs;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 
@@ -288,6 +289,7 @@ public sealed class Npc
         if (AwaySinceMs is not { } since) return 0;
         long away = Math.Max(0, nowMs - since);
         AwaySinceMs = null;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         if (away > 0)
         {
             BirthDate = BirthDate.AddMilliseconds(away);
@@ -978,6 +980,7 @@ public sealed class Npc
         if (deathDate < BirthDate)
             throw new ArgumentOutOfRangeException(nameof(deathDate), deathDate, "DeathDate não pode ser anterior a BirthDate");
         DeathDate = deathDate;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 
@@ -1545,6 +1548,7 @@ public sealed class Npc
     public void Marry(NpcId spouse)
     {
         Spouse = spouse;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 
@@ -1687,6 +1691,7 @@ public sealed class Npc
     {
         if (Spouse is null) return;
         Spouse = null;
+        LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
 }
