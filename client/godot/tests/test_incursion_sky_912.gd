@@ -1,0 +1,161 @@
+extends "res://tests/test_base.gd"
+## #912: a incursão vista da rua sai só do dado do motor (`sky`, `progress`, `contact`, `outcomeKind`), cresce por etapa, acaba conforme o
+## desfecho e não deixa nada para trás; sem incursão não existe nó, quadro nem luz a mais.
+
+const S := preload("res://tests/test_street_life.gd")
+const IncursionSky := preload("res://Scenes/incursion_sky.gd")
+const RiftStep := preload("res://Scenes/dev/rift_step.gd")
+const City := preload("res://Scenes/render/rift_city.gd")
+const Rift := preload("res://Scenes/render/rift_sky.gd")
+const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
+const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+
+
+static func _light_of(app) -> Array:
+	return [app.day_cycle.sun.light_energy, app.day_cycle.sun.light_color, app.day_cycle.environment.background_color, app.day_cycle.environment.ambient_light_energy]
+
+
+static func _run(node, seconds: float) -> void:
+	for i in int(seconds / 0.1):
+		if node.is_processing():
+			node._process(0.1)
+
+
+func test_no_incursion_costs_nothing_and_changes_nothing() -> void:
+	var app = await S.city_app(tree)
+	app.day_cycle.hold(12.0)
+	var node = app.incursion_sky
+	var before := _light_of(app)
+	node.hold([])
+	check(not node.is_processing(), "sem incursão, nenhum quadro")
+	eq(node.get_children().filter(func(n: Node) -> bool: return not n is Timer).size(), 0, "nem um nó no céu")
+	# quem abre o jogo depois do fim não vê o fim
+	node.hold(RiftStep.body(0.0, 1.0, Vector3.ZERO, "Destroyed"))
+	eq([node.seen, node.ending, node.is_processing()], [{}, "", false], "uma incursão já encerrada não aparece")
+	eq(_light_of(app), before, "a luz é a de sempre")
+	app.queue_free()
+
+
+func test_the_sky_breaks_and_the_light_turns_as_the_engine_says() -> void:
+	var app = await S.city_app(tree)
+	app.day_cycle.hold(12.0)
+	var node = app.incursion_sky
+	var before := _light_of(app)
+	var last := {"sky": 0.0, "sun": float(before[0]), "light": 0.0}
+	var stages := [[0.2, 0.1, 0.0], [0.6, 0.5, 16.0], [1.0, 0.9, 40.0]]
+	for i in stages.size():
+		var s: Array = stages[i]
+		node.hold(RiftStep.body(s[0], s[1], Vector3(15, 15, s[2])))
+		_run(node, 6.0)
+		check(is_equal_approx(node.sky, s[0]), "a tela chega ao `sky` do motor na etapa %d: %.2f" % [i, node.sky])
+		node._pulse_age = -1.0 # entre um tremor e outro
+		node._next_pulse = 99.0
+		_run(node, 0.1)
+		check(app.day_cycle.sun.light_energy < last.sun, "o sol perde força na etapa %d" % i)
+		check(node._light.visible and node._light.light_energy > last.light, "a luz da rachadura cresce (segunda sombra) na etapa %d" % i)
+		eq(node._debris.visible, s[2] > 0.0 and s[0] > 0.3, "pedaços sobem só onde os mundos se tocam, etapa %d" % i)
+		last = {"sky": node.sky, "sun": app.day_cycle.sun.light_energy, "light": node._light.light_energy}
+	check(node._light.shadow_enabled, "a segunda luz faz a segunda sombra")
+	check(node._light.basis.z.normalized().distance_to(node._toward) < 0.01, "e vem do outro mundo")
+	app.queue_free()
+
+
+func test_each_ending_plays_and_leaves_the_sky_as_it_was() -> void:
+	var app = await S.city_app(tree)
+	app.day_cycle.hold(12.0)
+	var node = app.incursion_sky
+	var before := _light_of(app)
+	for pair in [["Averted", "close"], ["Scarred", "close"], ["Merged", "merge"], ["Destroyed", "shatter"], ["Annihilated", "shatter"], ["Desconhecido", "close"]]:
+		node.hold(RiftStep.body(1.0, 0.9, Vector3(15, 15, 40)), true)
+		_run(node, 1.0)
+		node.hold(RiftStep.body(0.0, 1.0, Vector3.ZERO, pair[0]))
+		eq(node.ending, pair[1], "o fim de %s" % pair[0])
+		_run(node, 2.0)
+		check(node.is_processing(), "%s: o fim passa na tela" % pair[0])
+		_run(node, 8.0)
+		await tree.process_frame
+		eq([node.seen, node.is_processing(), node.get_children().filter(func(n: Node) -> bool: return not n is Timer).size()], [{}, false, 0], "%s: nada fica" % pair[0])
+		eq(_light_of(app), before, "%s: a luz volta à de sempre" % pair[0])
+	# sumiu da lista sem fim registrado (outro mundo carregado): fecha, não fica presa
+	node.hold(RiftStep.body(1.0, 0.9), true)
+	node.hold([])
+	eq(node.ending, "close")
+	app.queue_free()
+
+
+func test_endings_reach_nothing_at_the_last_instant() -> void:
+	for how in IncursionSky.ENDING:
+		var first: Dictionary = IncursionSky.end_shape(how, 0.0, 0.8)
+		var last: Dictionary = IncursionSky.end_shape(how, 1.0, 0.8)
+		check(is_equal_approx(first.reach, IncursionSky.reach_of(0.8)) and first.veil == 0.0 and first.burst == 0.0, "%s começa de onde o céu estava" % how)
+		check((last.reach < 0.001 or last.burst > 0.999) and last.veil < 0.001 and last.light < 0.001, "%s acaba em céu limpo: %s" % [how, last])
+
+
+func test_the_reading_uses_numbers_and_never_names() -> void:
+	var mine := "a"
+	var raw := {"id": "x", "universes": ["a", "b"], "causeId": "qualquer", "stage": "etapa-inventada", "sky": 0.4, "progress": 0.3,
+		"contact": [{"universeId": "b", "x": 90, "y": 90, "radius": 9}, {"universeId": "a", "x": 3, "y": 7, "radius": 5}], "endedMs": null, "outcomeKind": null}
+	var one: Dictionary = IncursionSky.read(raw, mine)
+	eq([one.other, one.zone, one.sky, one.ended], ["b", Vector3(3.5, 7.5, 5.0), 0.4, false], "o contato é o do universo aberto")
+	for bad in [null, 3, {}, {"id": null}]:
+		eq(IncursionSky.read(bad, mine), {}, "não se lê %s" % [bad])
+	var poor: Dictionary = IncursionSky.read({"id": 1}, mine)
+	eq([poor.sky, poor.progress, poor.ended], [0.0, 0.0, false], "campo que falta vale zero")
+	check(IncursionSky.tint_of("b") == IncursionSky.tint_of("b") and IncursionSky.tint_of("b") != IncursionSky.tint_of("c"), "cada universo tem a sua cor")
+	check(IncursionSky.planet_distance(0.0) > 4.0 * IncursionSky.planet_distance(1.0) - 1000.0 and IncursionSky.planet_distance(1.0) > Rift.PLANET_R, "o outro mundo chega perto e não nos engole")
+
+
+func test_comfort_and_low_quality_are_respected() -> void:
+	var app = await S.city_app(tree)
+	app.settings = GameSettings.new()
+	app.settings.shake = false
+	app.settings.shadows = 0
+	app.rig.mode = app.rig.THIRD
+	app.rig.shake_amount = 0.0
+	var node = app.incursion_sky
+	node.hold(RiftStep.body(1.0, 0.9, Vector3(15, 15, 40)), true)
+	_run(node, 0.1)
+	node._quake(1.0)
+	_run(node, 0.1)
+	eq([app.rig.shake_amount, node.pulse], [0.0, 0.0], "com o tremor desligado, nem tremor nem clarão")
+	check(not node._light.shadow_enabled and not node._city.visible, "nas sombras baixas, sem segunda sombra e sem cidade")
+	app.settings.shake = true
+	app.settings.shadows = 3
+	node._process(0.01)
+	node._quake(1.0)
+	node._process(0.05)
+	check(app.rig.shake_amount > 0.0 and node.pulse > 0.0 and node._light.shadow_enabled, "ligados, voltam na hora")
+	app.queue_free()
+
+
+func test_the_hanging_city_stands_where_the_sky_paints_one() -> void:
+	var noise: Image = Backdrop.noise_texture().get_image()
+	if noise == null: # sem placa não há como ler a textura de volta
+		return
+	var plan: Dictionary = City.towers(noise, 5)
+	check(plan.places.size() > 200, "há cidade: %d torres" % plan.places.size())
+	eq(City.towers(noise, 5).looks, plan.looks, "o mesmo universo, a mesma cidade")
+	for place: Transform3D in plan.places:
+		if place.origin.length() < Rift.PLANET_R or place.origin.z > 0.0:
+			check(false, "torre fora do lado virado para nós: %s" % place.origin)
+			break
+
+
+func test_the_server_is_asked_and_silence_is_respected() -> void:
+	var fake = S.transport()
+	var list := RiftStep.body(0.7, 0.4, Vector3(4, 4, 16))
+	list[0].universes = ["outro", "aqui"]
+	list[0].contact.append({"universeId": "outro", "x": 0, "y": 0, "radius": 1})
+	fake.on("GET /multiverse/incursions", {"status": 200, "body": list})
+	fake.on("GET /multiverse/universes", {"status": 200, "body": [{"id": "aqui", "isCurrent": true, "kind": "branch"}, {"id": "outro", "kind": "foreign"}]})
+	var app = await S.T.make_app(tree, fake)
+	var node = app.incursion_sky
+	check(await wait_until(func(): return not node.seen.is_empty()), "a incursão do servidor chega ao céu")
+	eq([node.seen.get("other"), node.seen.get("zone")], ["outro", Vector3(4.5, 4.5, 16.0)], "lida do universo aberto")
+	app.ambience.set_muted(true)
+	node._process(0.1)
+	check(not node._hum.playing, "mudo, o ronco cala")
+	app.queue_free()
+	var none = await S.city_app(tree)
+	check(none.incursion_sky.seen.is_empty() and not none.incursion_sky.is_processing(), "servidor sem a rota: céu de sempre")
+	none.queue_free()

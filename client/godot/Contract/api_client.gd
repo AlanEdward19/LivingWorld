@@ -67,6 +67,15 @@ func world_trees() -> Dictionary:
 	return await _fetch("/world/trees", "world-trees")
 
 
+## #912: as incursões (a aberta e as que acabaram) e os universos conhecidos. A lista não tem forma congelada só dela: quem lê confere campo a campo.
+func incursions() -> Dictionary:
+	return await _fetch("/multiverse/incursions")
+
+
+func universes() -> Dictionary:
+	return await _fetch("/multiverse/universes")
+
+
 func action_catalog() -> Dictionary:
 	return await _fetch("/visual/catalog/actions", "action-catalog")
 
