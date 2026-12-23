@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using LivingWorld.Api.Periods;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
@@ -12,14 +11,25 @@ namespace LivingWorld.Tests.LongRunning;
 /// <summary>#694: os quatro mundos de teste vivem sozinhos por cinco anos e saem iguais em dois processos.</summary>
 public class HeroPackWorldsTests(ITestOutputHelper output)
 {
-    public static TheoryData<string> Packs => new("brasa-interior", "doze-vidas", "fio-e-telhado", "filho-do-poente");
+    /// <summary>O período próprio de cada mundo e o pacote dele.</summary>
+    public static TheoryData<string, string> Worlds => new()
+    {
+        { "vale-da-brasa", "brasa-interior" }, { "bairro-das-horas", "doze-vidas" }, { "altos-do-varal", "fio-e-telhado" }, { "campina-do-poente", "filho-do-poente" },
+    };
+
+    private static System.Text.Json.Nodes.JsonObject Period(string id)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios(), "periods", $"{id}.json")))!.AsObject();
+        root.Remove("Packs"); // o pacote entra pela mão do teste, para haver o mesmo mundo sem ele
+        return root;
+    }
 
     [Theory]
-    [MemberData(nameof(Packs))]
-    public void The_same_seed_gives_the_same_world_in_two_processes(string id)
+    [MemberData(nameof(Worlds))]
+    public void The_same_seed_gives_the_same_world_in_two_processes(string period, string id)
     {
         string scenario = Path.Combine(Path.GetTempPath(), $"lw-hero-{id}-{Environment.ProcessId}.json");
-        File.WriteAllText(scenario, DefaultPeriodSeeder.PayloadFor("vila-pequena"));
+        File.WriteAllText(scenario, Period(period).ToJsonString());
         try
         {
             string[] runs = new string[3];
@@ -40,12 +50,12 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
     /// <summary>2º aceite: cinco anos sem extinção nem erro. O custo sai no registro (e no arquivo de <c>LW_HERO_PACKS_OUT</c>), ao lado do
     /// mesmo mundo sem pacote.</summary>
     [Theory]
-    [MemberData(nameof(Packs))]
-    public void Five_years_pass_without_extinction(string id)
+    [MemberData(nameof(Worlds))]
+    public void Five_years_pass_without_extinction(string period, string id)
     {
-        var plain = Live(null);
-        var packed = Live(id);
-        string line = $"{id} (semente {Seed}, poder com {packed.Bearer}): vivos {packed.Alive} (sem pacote {plain.Alive}), portadores {packed.Carriers}, homicídios {packed.Homicides} (sem pacote {plain.Homicides}), "
+        var plain = Live(period, null);
+        var packed = Live(period, id);
+        string line = $"{period} + {id} (semente {Seed}, poder com {packed.Bearer}): vivos {packed.Alive} (sem pacote {plain.Alive}), portadores {packed.Carriers}, homicídios {packed.Homicides} (sem pacote {plain.Homicides}), "
             + $"formas assumidas {packed.Forms}, {packed.Ms} ms em 5 anos (sem pacote {plain.Ms} ms)";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("LW_HERO_PACKS_OUT") is { Length: > 0 } path) File.AppendAllLines(path, [line]);
@@ -53,11 +63,11 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         Assert.True(packed.Carriers > 0, $"{id}: o poder se perdeu em cinco anos");
     }
 
-    private const ulong Seed = 694; // a mesma dos passos de gravação (scripts/hero-packs-steps.sh)
+    private const ulong Seed = 694; // fixa: as medidas se comparam
 
-    private static (int Alive, int Carriers, int Homicides, int Forms, long Ms, string Bearer) Live(string? id)
+    private static (int Alive, int Carriers, int Homicides, int Forms, long Ms, string Bearer) Live(string period, string? id)
     {
-        var scenario = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
+        var scenario = Period(period);
         scenario["Seed"] = Seed;
         string json = scenario.ToJsonString();
         if (id is not null)
@@ -93,10 +103,12 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         }
     }
 
-    private static string PackPath(string id)
+    private static string PackPath(string id) => Path.Combine(Scenarios(), "packs", id, "pack.json");
+
+    private static string Scenarios()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.sln"))) dir = dir.Parent;
-        return Path.Combine(dir!.FullName, "scenarios", "packs", id, "pack.json");
+        return Path.Combine(dir!.FullName, "scenarios");
     }
 }

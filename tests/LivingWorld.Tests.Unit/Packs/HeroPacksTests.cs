@@ -28,6 +28,15 @@ public class HeroPacksTests
 
     public static TheoryData<string> Packs => new(Ids);
 
+    /// <summary>O período próprio de cada pacote (<c>scenarios/periods</c>): o mapa, os lugares e a gente pensados para ele.</summary>
+    public static TheoryData<string, string> Worlds => new()
+    {
+        { "vale-da-brasa", "brasa-interior" }, { "bairro-das-horas", "doze-vidas" }, { "altos-do-varal", "fio-e-telhado" }, { "campina-do-poente", "filho-do-poente" },
+    };
+
+    /// <summary>O período como arquivo, sem a lista de pacotes que ele já traz ligada: aqui o pacote entra pela mão do teste.</summary>
+    private static string Period(string id) => PackFixtures.Edit(PackFixtures.Read("periods", $"{id}.json"), root => root.Remove("Packs"));
+
     internal static WorldPack Read(string id)
     {
         var pack = WorldPack.Parse(PackFixtures.Read("packs", id, "pack.json"));
@@ -48,9 +57,9 @@ public class HeroPacksTests
 
         public Scene(string id, int hours = 5) : this(Read(id), hours) { }
 
-        public Scene(WorldPack pack, int hours = 5)
+        public Scene(WorldPack pack, int hours = 5, string? scenario = null)
         {
-            var (world, clock) = PackFixtures.World(DefaultPeriodSeeder.PayloadFor("vila-pequena"), pack);
+            var (world, clock) = PackFixtures.World(scenario ?? DefaultPeriodSeeder.PayloadFor("vila-pequena"), pack);
             World = world;
             world.UsePlayers(NoPace);
             Clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, Sink);
@@ -103,6 +112,52 @@ public class HeroPacksTests
             var (world, _) = PackFixtures.World(scenario, pack);
             Assert.Equal(pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Count, world.Extraordinary.Descriptors.Count);
         }
+    }
+
+    /// <summary>O mundo de início rápido: o cartão cabe na tela, cada família tem a casa dela, os quatro locais abrem com gente dentro, e o poder vai para
+    /// a primeira pessoa (a que o jogador passa a conduzir), longe do que o enfraquece.</summary>
+    [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Its_own_period_is_ready_to_play(string period, string id)
+    {
+        string text = Period(period);
+        var card = PeriodCards.From(period, "", text);
+        Assert.True(card.QuickStart);
+        Assert.InRange(card.Description.Length, 1, 300);
+        Assert.InRange(card.InitialPopulation, 12, 20);
+        var scene = new Scene(Read(id), hours: 2, scenario: text);
+        var world = scene.World;
+        Assert.Equal(world.Npcs.Min(n => n.Id.Value), scene.Hero.Id.Value);
+        Assert.Null(scene.State.Runtime?.WeakenedBy);
+        var families = world.Households.Where(h => !h.IsEmpty).ToList();
+        int homes = world.Buildings.Count(b => b.BuildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);
+        Assert.Equal(families.Count, homes); // ninguém divide a casa por falta de lote
+        Assert.Equal(4, world.Workplaces.Count);
+        Assert.All(world.Workplaces, w => Assert.NotNull(w.Building));
+        Assert.Equal(homes + 1, world.Workplaces[0].Building!.Value.Value); // o mercado: `gobuilding` dos passos de cena (scripts/hero-packs-steps.sh)
+        Assert.Contains(world.Npcs, n => n.AgeYears(world.CurrentDate) < 16);
+    }
+
+    /// <summary>O bairro dos sobrados serve ao fio: da rua, o balanço sai em mais de um lugar, sem parede que se escale.</summary>
+    [Fact]
+    public void The_tall_houses_hold_the_thread()
+    {
+        var scene = new Scene(Read("fio-e-telhado"), scenario: Period("altos-do-varal"));
+        var world = scene.World;
+        scene.Reset(3);
+        int swings = 0;
+        foreach (var building in world.Buildings.Where(b => b.Position is not null))
+        {
+            var from = PlayerGround.DoorOf(building)!.Value.Doorstep;
+            foreach (int dx in (int[])[-6, 6])
+            {
+                Place(world, scene.Hero, from);
+                var state = scene.State;
+                world.UpsertExtraordinaryCarrier(state with { Runtime = null });
+                if (PowerCommands.Use(world, scene.Ctx, scene.Hero, "balanco-no-fio", null, new CellCoord(from.X + dx, from.Y)) is { IsSuccess: true, Value.Applied: true }) swings++;
+            }
+        }
+        Assert.True(swings >= 6, $"só {swings} balanços saem das portas");
     }
 
     /// <summary>1º aceite: o pacote é só dado (um arquivo) e nada do código do motor, da API ou do cliente conhece um poder, forma ou pacote destes.</summary>
@@ -255,7 +310,7 @@ public class HeroPacksTests
     {
         var scene = new Scene("filho-do-poente");
         var world = scene.World;
-        Place(world, scene.Hero, new CellCoord(42, 16));
+        Place(world, scene.Hero, new CellCoord(33, 8));
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         Assert.Equal("caco-do-poente", scene.State.Runtime!.WeakenedBy);
         Assert.Contains("enfraquece", PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));

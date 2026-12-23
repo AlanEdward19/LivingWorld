@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# #694: os passos de uma cena de cada mundo de poder (docs/domain/hero-packs.md). Imprime o texto do `--steps`; grava quem chama o Godot.
-# Uso: godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh <pacote> [id de quem tem o poder])"
-# A semente é fixa (694): quem recebe o objeto é sempre a mesma pessoa (o teste HeroPackWorldsTests imprime quem).
+# #694: a cena curta (10 a 15 s) de cada mundo de poder (docs/domain/hero-packs.md). Imprime o texto do `--steps`; grava quem chama o Godot.
+# Uso: godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh <período>)"
+# Tudo passa pelo motor, como o jogador faria: `power:<id>` usa o poder, `form:<id>` assume a forma, `key:SPACE` sobe no voo.
 set -euo pipefail
-pack="${1:?diga o pacote: brasa-interior, doze-vidas, fio-e-telhado ou filho-do-poente}"
-hero="${2:-0}"
-case "$pack" in
-  brasa-interior) name="Vila da Brasa"; looks="brasa-acesa brasa-rubra brasa-violeta brasa-branca"; fx="aurora-feixe fagulhas-caem" ;;
-  doze-vidas) name="Vila do Relógio"; looks="barro-antigo vento-fino asa-de-ardosia casco-de-mare lume-errante mola-do-brejo fiandeira-lunar geodo-rosa sussurro raiz-mansa trovao-oco noite-liquida"; fx="trovao-cai quartzo-raio" ;;
-  fio-e-telhado) name="Vila dos Telhados"; looks="traje-de-telhado fio-dourado"; fx="fio-balanco rede-abre" ;;
-  filho-do-poente) name="Vila do Poente"; looks="manto-do-poente sol-inteiro"; fx="olhar-feixe clarao-estoura" ;;
-  *) echo "pacote desconhecido: $pack" >&2; exit 2 ;;
+world="${1:?diga o período: vale-da-brasa, bairro-das-horas, altos-do-varal ou campina-do-poente}"
+case "$world" in
+  vale-da-brasa) market=8
+    show="key:H=2;form:brasa-acesa;wait:1.4;power:disparo-de-brasa;wait:0.9;power:feixe-da-aurora;wait:3.2;power:voo-de-brasa;key:SPACE=2;orbit:70,2.5" ;;
+  bairro-das-horas) market=8
+    show="form:barro-antigo;wait:1.4;power:punho-de-barro;wait:1.6;form:lume-errante;wait:1.2;power:bola-de-lume;wait:1.2;form:trovao-oco;wait:1.2;power:trovoada;wait:1.8;form:asa-de-ardosia;wait:1.2;power:voo-de-ardosia;key:SPACE=2;orbit:50,1.5" ;;
+  altos-do-varal) market=7
+    show="form:traje-de-telhado;wait:1.2;power:salto-de-telhado;wait:2.6;power:balanco-no-fio;wait:2.6;orbit:90,0.6;power:balanco-no-fio;wait:2.6;power:novelo-de-impacto;wait:1.2;orbit:60,1.5" ;;
+  campina-do-poente) market=8
+    show="orbit:40,1;power:olhar-de-brasa;wait:1.8;power:sopro-de-inverno;wait:1.6;form:manto-do-poente;wait:1.4;power:voo-do-poente;key:SPACE=3;orbit:100,3" ;;
+  *) echo "período desconhecido: $world" >&2; exit 2 ;;
 esac
-steps="menu;wait:2;new;wait:2;period:vila-pequena;pack:$pack;worldseed:694,$name;step:4;createplay;wait:3;skip:1;player:$hero;cam:third;wait:2;rec:$pack,1"
-steps="$steps;snap:$pack-chegada|$name: quem recebeu o poder;key:H=2;key:X;wait:2;snap:$pack-uso|O primeiro poder, usado pela tecla"
-for look in $looks; do steps="$steps;fx:$look,3;wait:2;snap:$pack-$look|A forma $look"; done
-for effect in $fx; do steps="$steps;fx:$effect,2;wait:1;snap:$pack-$effect|O efeito $effect"; done
-printf '%s' "$steps;orbit:120,6;cut;quit"
+printf '%s' "menu;wait:2;sandbox:$world;wait:2;skip:0.4;gobuilding:$market,25;closeall;cam:third;wait:1;rec:$world,1;$show;snap:$world|O melhor do mundo em uma cena;cut;quit"

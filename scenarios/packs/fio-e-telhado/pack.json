@@ -135,7 +135,7 @@
         "Emitters": [
           {"Id": "vazamento-do-vale", "Type": "soro", "Source": "place:34:20", "RadiusM": 9, "DosePerHour": 1},
           {"Id": "vazamento-da-varzea", "Type": "soro", "Source": "place:62:44", "RadiusM": 9, "DosePerHour": 1},
-          {"Id": "vazamento-do-canto", "Type": "soro", "Source": "place:18:6", "RadiusM": 6, "DosePerHour": 1}
+          {"Id": "vazamento-do-canto", "Type": "soro", "Source": "place:18:4", "RadiusM": 6, "DosePerHour": 1}
         ],
         "Exposures": [{"Type": "soro", "Threshold": 60, "Powers": ["garra-de-soro"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
         "Artifacts": [

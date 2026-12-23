@@ -142,7 +142,7 @@
       "Origins": {
         "Environment": {"GravityG": 1, "Star": 1},
         "Emitters": [
-          {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:42:16", "RadiusM": 10, "DosePerHour": 1},
+          {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:33:8", "RadiusM": 10, "DosePerHour": 1},
           {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:74:34", "RadiusM": 10, "DosePerHour": 1},
           {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1}
         ],

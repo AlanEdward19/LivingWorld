@@ -3,17 +3,21 @@
 Quatro mundos prontos para jogar, feitos só com dado (#694), e como escrever o quinto. O formato do arquivo está em [packs.md](packs.md); os
 tokens de poder, em [powers-realtime.md](powers-realtime.md); as teclas, em [poderes.md](../../client/godot/docs/poderes.md).
 
-| Pacote | Quem joga | Conflito |
-|---|---|---|
-| `brasa-interior` | carrega energia, voa, dispara e sobe quatro formas (treino, raiva ou luto) | a linhagem da cinza tem fogo próprio |
-| `doze-vidas` | um relógio com doze corpos de três minutos e um a ler de outra pessoa | caçadores, furto do relógio, gente assustada |
-| `fio-e-telhado` | corpo leve, fio, salto e um arrepio que avisa do ataque | soro no chão muda quem mora perto; prender gente dá má fama |
-| `filho-do-poente` | força de outra gravidade, sol como energia, calor nos olhos, voo | cacos que o enfraquecem e mudam os vizinhos |
+| Período (o mundo) | Pacote (as regras) | Quem joga | Conflito |
+|---|---|---|---|
+| `vale-da-brasa` | `brasa-interior` | Caio carrega energia, voa, dispara e sobe quatro formas (treino, raiva ou luto) | a linhagem da cinza tem fogo próprio |
+| `bairro-das-horas` | `doze-vidas` | Nuno tem um relógio com doze corpos de três minutos e um a ler de outra pessoa | caçadores, furto do relógio, gente assustada |
+| `altos-do-varal` | `fio-e-telhado` | Lívia: corpo leve, fio, salto e um arrepio que avisa do ataque | soro no chão muda quem trabalha perto; prender gente dá má fama |
+| `campina-do-poente` | `filho-do-poente` | Elias: força de outra gravidade, sol como energia, calor nos olhos, voo | cacos que o enfraquecem e mudam os vizinhos |
+
+O pacote não leva mapa nem gente; o período leva: 36 × 36 células de 1,5 m, seis ou sete famílias, quatro locais de trabalho, na escala do
+[sandbox](sandbox.md).
 
 ## Jogar
 
-1. Novo mundo → passo Começo → marque o pacote. **Vila pequena** é o mapa em que os lugares dos pacotes foram pensados.
-2. Entre em alguém da **casa mais antiga** (o primeiro adulto dela recebe o objeto). O poder chega na primeira hora cheia: acelere o tempo.
+1. Com `Presentation.QuickStart`, o período é um botão do título: cria e entra na primeira pessoa da **primeira família**, que é quem recebe o objeto.
+   O pacote também soma a qualquer outro mundo: Novo mundo → passo Começo → marque-o e entre na casa mais antiga.
+2. O poder chega na primeira hora cheia do mundo: acelere o tempo (teclas 4 e 5).
 3. **X** + número usa, **H** carrega, **N** abre as formas. Nos corpos do relógio, os poderes mudam com a forma.
 
 ## Como cada peça vira regra
@@ -27,6 +31,7 @@ tokens de poder, em [powers-realtime.md](powers-realtime.md); as teclas, em [pod
 | forma que se conquista | `Forms[].Learn`: `training`, `emotion` ou `contact` |
 | forma por tempo | `Forms[].DurationMs` e `CooldownMs` |
 | a cidade reagir | `Manifestations` no descritor e `CulturalResponses[]` com `Reaction` |
+| o balanço ter onde prender | no período, `Rooms.shapes` com `floors` 2 ou 3 (o fio pede 5 m de altura) |
 | aparência | `Presentation.forms[]` com o **mesmo id e a mesma escala** da forma; `Cast.EffectId` e `Forms[].EffectId` apontam `Presentation.effects[]` |
 
 A ordem das teclas é a ordem alfabética dos ids. Uma pessoa tem uma reserva só: a do poder de maior `Energy.Max`.
@@ -73,4 +78,4 @@ Salve em `scenarios/packs/guarda-da-mare/pack.json` (ou na pasta `packs` dos seu
 
 - Carrega e roda sem abrir o jogo: `dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 <pack.json>`.
 - Os quatro: `bash scripts/test.sh --filter HeroPacksTests`; cinco anos e dois processos: `--project longrunning --filter HeroPackWorldsTests`.
-- Uma cena gravável: `godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh brasa-interior)"`.
+- Uma cena de 10 a 15 s: `godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh vale-da-brasa)"`.
