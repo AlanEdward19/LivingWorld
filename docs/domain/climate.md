@@ -12,7 +12,9 @@ lama, seca ou luz lê esse estado (`Climate/WeatherNow`); nada é só visual.
 
 ## O tempo do dia (por região; `WeatherLedger` no snapshot e no hash)
 
-A região do mapa gerado tem lado em metros (`WorldScale.RegionMeters` = 12 m, 8 células; AD-346); o cenário autorado diz o seu `RegionSize`.
+A região do mapa gerado tem lado em metros (`WorldScale.RegionMeters` = 12 m, 8 células; AD-346); o cenário autorado diz o seu `RegionSize`
+(o sandbox: 24, o bairro inteiro num tempo só, #341). **Dentro de um prédio** o tempo que o corpo sente é o da soleira da porta, igual em todo
+cômodo e andar (`WeatherNow.FeltCell`), mais o abrigo (`indoorC` no frio, `indoorDropC` no calor); na rua, o da célula.
 - **Estação suave**: média, amplitude, dias de chuva, chuva e vento do mês interpolados entre os meios dos meses. Hemisfério sul
   (latitude < 0) desloca seis meses. A climatologia vale na célula da primeira cidade; as outras ficam acima ou abaixo pela
   diferença de base (bioma/altitude) × 0,325 (`CellOffsetScale`: 6,5 °C/km com a unidade de altitude tomada como 50 m).
@@ -26,6 +28,8 @@ A região do mapa gerado tem lado em metros (`WorldScale.RegionMeters` = 12 m, 8
   temperatura (−0,4 °C/DP): anos chuvosos e frios em série. **Fator de safra** (1º de julho) = índice da estação jan–jun (primavera
   chuvosa ou muito seca, primavera fria, geada tardia, inverno que congela a semente sem neve), padronizado para média 1000 e DP 200,
   cauda de baixo encolhida pela metade (o pior ano tira 40–50%, não 75%): medido 1001 ± 196, autocorrelação 0,23, 2,1% < 600.
+- **Clima do planeta (#311, #312)**: com `Planet.Atmosphere`, as listas do mês, o vento e a safra normal saem do lugar da cidade no globo
+  ([planet-atmosphere.md](planet-atmosphere.md)); a lista escrita no cenário vence. O furacão que passa traz chuva e vento.
 - **Luz e estação do planeta (#309)**: horas de sol pela latitude e o dia do ano, da astronomia do planeta (Oxford: 7,6 h em
   dezembro, 16,4 h em junho); a amplitude da estação da climatologia escala com o eixo. Ver [planet-astronomy.md](planet-astronomy.md).
 - **Vento com direção (AD-189)**: de onde vem (graus do norte; norte = −y do mapa), streams próprios (`weather-wind`): a direção de
