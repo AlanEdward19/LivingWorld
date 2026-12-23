@@ -96,7 +96,7 @@ public class LotMarks525Tests
         var city = world.ActiveCities().First();
         var network = CityStreets.Of(world, city);
         var rules = world.CityRules.EffectiveLayout();
-        Assert.True(rules.RowGapCells > 0, "o teste precisa da faixa livre entre fileiras");
+        Assert.True(rules.EffectiveRowGap() > 0, "o teste precisa da faixa livre entre fileiras");
         int type = world.Buildings.First(b => b.City == city.Id && CityOccupancy.IsDwelling(world, b.BuildingTypeId)).BuildingTypeId;
         var options = Enumerable.Range(0, 4)
             .Select(r => new LotPlanner.Option(r * 90, BuildingFootprintGenerator.Generate(new BuildingId(1), type, r * 90))).ToArray();

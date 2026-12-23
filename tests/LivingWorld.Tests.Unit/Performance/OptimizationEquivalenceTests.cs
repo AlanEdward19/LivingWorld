@@ -933,7 +933,7 @@ public class OptimizationEquivalenceTests
         var (door, facing) = LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(footprint);
         var doorstep = new CellCoord(door.X + facing.X, door.Y + facing.Y);
         // #659 (AD-421): no degrau com folga, a frente e o fundo (o vão entre fileiras) também
-        var rows = LivingWorld.Simulation.Cities.Layout.LotGeometry.RowStrips([.. shape], [.. shape], facing, rules.RowGapCells);
+        var rows = LivingWorld.Simulation.Cities.Layout.LotGeometry.RowStrips([.. shape], [.. shape], facing, rules.EffectiveRowGap());
         for (int loose = 0; loose < 3; loose++)
         {
             // a mesma guarda do motor: a soleira no mapa (#214: com prédios em metros a busca chega à borda do mapa)

@@ -207,9 +207,8 @@ public class SiteWorkTests
         root["CityLayout"] = new System.Text.Json.Nodes.JsonObject { ["Streets"] = new System.Text.Json.Nodes.JsonObject { ["BuildNeedsCrew"] = true } };
         // #637 (AD-411): sem as 40 poças sorteadas no mapa de 20 × 20 as famílias ocupam mais chão (7 prédios, antes 4)
         // e o mapa enche: o único lote livre fica no canto, além do alcance da turma (4 h a 0,3 h por célula). 25 × 25 deixa lote perto.
-        // #659 (AD-421): com a rua entre as fileiras e o quintal atrás (vão de 2 células na frente e no fundo), 28 × 28.
-        root["Width"] = 28;
-        root["Height"] = 28;
+        root["Width"] = 25;
+        root["Height"] = 25;
         var (world, clock) = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         Assert.True(world.StreetRules.BuildNeedsCrew);
         var city = world.ActiveCities().First();

@@ -68,7 +68,7 @@ internal sealed class CityGround
 
         var (door, facing) = LotGeometry.DoorOf(footprint);
         var cells = footprint.Select(c => c.Cell).ToArray();
-        Take(Clearance, LotGeometry.RowStrips(cells, cells.ToHashSet(), facing, rules.RowGapCells)
+        Take(Clearance, LotGeometry.RowStrips(cells, cells.ToHashSet(), facing, rules.EffectiveRowGap())
             .Select(c => new CellCoord(c.X + origin.X, c.Y + origin.Y)), LotGrid.Clearance);
         var croft = croftCells <= 0 ? [] : LotGeometry.CroftOf(cells, cells.ToHashSet(), facing, croftCells)
             .Select(b => new CellCoord(b.X + origin.X, b.Y + origin.Y))
@@ -187,7 +187,7 @@ internal static class LotPlanner
             int k = perCell - i % perCell; // passos da porta até a rua: o quintal da frente primeiro
             if (k > terms.FrontYard + 1) continue;
             ref var slot = ref shapes[option * 2 + (isCentral ? 0 : 1)];
-            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft, rules.RowGapCells);
+            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft, rules.EffectiveRowGap());
             var street = network.Cells[streetIndex];
             if (ground.Bar is { } bar && bar.InNeighbour(street)) // AD-192: o traçado cortado no chão da vizinha
             {
@@ -287,7 +287,7 @@ internal static class LotPlanner
             bool isCentral = dx * dx + dy * dy <= centralSq;
             var terms = isCentral ? central : outer;
             ref var slot = ref shapes[option * 2 + (isCentral ? 0 : 1)];
-            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft, rules.RowGapCells);
+            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft, rules.EffectiveRowGap());
             var fit = FitOf(grid, ground.Bar, shape, origin, 1, level);
             if (fit == Fit.Never) continue;
             if (fit == Fit.Barred)

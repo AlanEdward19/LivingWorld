@@ -590,7 +590,7 @@ public static class CityOccupancy
             {
                 var (door, facing) = LotGeometry.DoorOf(footprint);
                 doorstep = new CellCoord(door.X + facing.X, door.Y + facing.Y);
-                rows = LotGeometry.RowStrips([.. shape], [.. shape], facing, layout.RowGapCells);
+                rows = LotGeometry.RowStrips([.. shape], [.. shape], facing, layout.EffectiveRowGap());
             }
             int loose = level - PlacementPolicy.StreetLevels;
             var policy = PlacementPolicy.For(world.Map, loose);
