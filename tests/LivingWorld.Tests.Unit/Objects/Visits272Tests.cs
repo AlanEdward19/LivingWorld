@@ -490,8 +490,10 @@ public class Visits272Tests
         // quem mora só passou a cozinhar uma porção por refeição; a 273 seguiu em 2; base 2+2 de 11+8 sem o costume, agora 0+2 de 9+9)
         // #638 (AD-412): somadas em quatro (272–275): com quem chega ao posto entrando no canteiro na chegada a 272 foi de 2 para 4 e as duas
         // empataram com o "sem costume" (12 a 12) por acaso; em oito sementes o costume segue tirando ~30% das visitas no escuro (43 de 60; antes 42)
+        // #674 (AD-428): somadas em oito (272–279), as mesmas oito medidas acima: com quem anda contornando os quintais as quatro empataram (28 a 28) por acaso;
+        // nas oito o costume tira o mesmo de antes (43 de 59; antes 43 de 60) e em dezesseis (272–287) também (79 de 113; antes 77 de 122)
         int NightStarts(Action<JsonObject>? edit) => DarkStarts(edit).Count;
-        List<double> DarkStarts(Action<JsonObject>? edit) => [.. NightStartsOf(272, edit), .. NightStartsOf(273, edit), .. NightStartsOf(274, edit), .. NightStartsOf(275, edit)];
+        List<double> DarkStarts(Action<JsonObject>? edit) => [.. Enumerable.Range(272, 8).SelectMany(seed => NightStartsOf((ulong)seed, edit))];
         List<double> NightStartsOf(ulong seed, Action<JsonObject>? edit) // as horas depois do pôr do sol (negativo: antes do nascer, na madrugada) em que cada visita começou no escuro
         {
             var (world, clock, _) = Load(root => // #295: o costume do escuro sem a sessão da TV no meio (quem está no programa à noite não chega à procura de companhia: isso é da TV, não do costume)

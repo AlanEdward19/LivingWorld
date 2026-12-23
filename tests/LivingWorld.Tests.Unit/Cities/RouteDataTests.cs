@@ -207,6 +207,7 @@ public class RouteDataTests
                 int nx = x + dx, ny = y + dy;
                 if (nx < 0 || ny < 0 || nx >= state.W || ny >= state.H) continue;
                 int m = ny * state.W + nx;
+                if (state.Kind[m] == StreetRoutes.Fenced) continue; // #674 (AD-428): não se chega à rede por dentro de quintal cercado
                 double c = pri.Item1 + state.Base * len * (state.Terrain[at] + state.Terrain[m]) * 0.5 * (state.Factor[at] + state.Factor[m]) * 0.5;
                 if (c >= dist[m]) continue;
                 dist[m] = c; entry[m] = entry[at];
