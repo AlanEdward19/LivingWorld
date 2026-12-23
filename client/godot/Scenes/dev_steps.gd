@@ -9,6 +9,8 @@ const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const HouseScene := preload("res://Scenes/dev/house_scene.gd") ## #828: a casa medida (entrar no corpo, provar que está dentro)
+const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida de FPS pelo relógio (o delta do motor para em 133 ms)
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
@@ -16,10 +18,7 @@ const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa
 
 
 static func parse(args: PackedStringArray) -> Array:
-	for i in args.size():
-		if args[i] == "--steps" and i + 1 < args.size():
-			return args[i + 1].split(";", false)
-	return []
+	return preload("res://Scenes/dev/step_args.gd").parse(args)
 
 
 static func _print_warning(text: String) -> void:
@@ -384,8 +383,16 @@ static func run(app: Node, steps: Array) -> void:
 						picked = line
 						break
 				print("useverb: ", arg, " -> ", picked.get("text", "(nada)"), " | usos: ", (app.player_hud.use_entries(object_entry, app.player_hud.busy.active()) if not object_entry.is_empty() else []).map(func(e): return String(e.text)), " | objetos: ", found.map(func(e): return String(e.text)))
-				if not picked.is_empty():
-					await app.player_hud.interact(picked)
+				var use_error := "não há esse uso ao alcance" if picked.is_empty() else await HouseScene.use(app, picked)
+				if use_error != "": # #828: o client-stress.sh derruba a rodada: medir sem o uso seria medir outra cena
+					print("useverb: FALHOU ", arg, ": ", use_error)
+			"usestart": # #828: `usestart[:limite_s]` espera o corpo chegar ao móvel e começar o uso pedido (sem isso o `perf` mede a caminhada)
+				var use_late: String = await HouseScene.use_started(app, float(arg if arg != "" else "60"))
+				print("usestart: ", app.player_hud.busy.label) if use_late == "" else print("useverb: FALHOU ", use_late)
+			"casa": # #828: `casa[:limite_s]` entra no corpo da 1ª pessoa da casa, fecha o guia e imprime a cena (relógio do motor e onde está cada um)
+				if await HouseScene.enter(app, float(arg if arg != "" else "60")):
+					await run(app, ["guide:close"])
+				print(HouseScene.line(app))
 			"career": # #263: imprime o cartão do emprego (a linha do HUD), o cargo, o desempenho, as contas abertas, os avisos e as vagas, como o motor os diz na ficha
 				app.player_hud.api.invalidate_npc(app.player_hud.npc_id)
 				var career_sheet: Dictionary = (await app.player_hud.api.npc_detail(app.player_hud.npc_id)).body
@@ -1176,6 +1183,7 @@ static func run(app: Node, steps: Array) -> void:
 				# Carga sintética: N NPCs andando pelo mapa para medir quadros por segundo. `stress_look` dá a cada um
 				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre.
 				var count := int(arg)
+				var mount_clock := FrameClock.new()
 				var rng := RandomNumberGenerator.new()
 				rng.seed = 7
 				for i in count:
@@ -1186,6 +1194,11 @@ static func run(app: Node, steps: Array) -> void:
 							"hair_curl": rng.randi_range(0, 100), "build": rng.randi_range(0, 100)}
 					app.store.npcs[100000 + i] = {"id": 100000 + i, "cell": cell, "action": rng.randi_range(0, 7), "city": "", "look": look}
 				app.world_view._rebuild_npcs()
+				# #794: a multidão é montada num quadro só, que pode levar centenas de ms: ele e o primeiro quadro completo dela saem à parte, em
+				# `montagem_ms`. Na média, a montagem parecia queda de FPS (o delta do motor a cortava em 133 ms e a escondia).
+				await app.get_tree().process_frame
+				var stress_clock: FrameClock = await FrameClock.from_next_frame(app.get_tree())
+				var mount_ms: float = mount_clock.tick() * 1000.0
 				var frames := 0
 				var elapsed := 0.0
 				var worst := 0.0
@@ -1193,7 +1206,7 @@ static func run(app: Node, steps: Array) -> void:
 				var stress_draws := 0.0
 				while elapsed < 4.0:
 					await app.get_tree().process_frame
-					var dt: float = app.get_process_delta_time()
+					var dt: float = stress_clock.tick()
 					elapsed += dt
 					worst = maxf(worst, dt)
 					frames += 1
@@ -1206,8 +1219,8 @@ static func run(app: Node, steps: Array) -> void:
 							var to_cell := Vector2i(clampi(from_cell.x + rng.randi_range(-1, 1), 0, 29), clampi(from_cell.y + rng.randi_range(-1, 1), 0, 29))
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
-				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
-				print("perf[stress]: ", perf_line(stress_times, stress_draws, 0.0, app)) # #528: média, p1/p5 e draw calls para o client-stress.sh
+				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " montagem_ms=", snappedf(mount_ms, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
+				print("perf[stress]: ", perf_line(stress_times, stress_draws, 0.0, app), " montagem_ms=", snappedf(mount_ms, 0.1)) # #528: média, p1/p5 e draw calls para o client-stress.sh
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0
@@ -1233,9 +1246,10 @@ static func run(app: Node, steps: Array) -> void:
 				var fps_frames := 0
 				var fps_elapsed := 0.0
 				var fps_worst := 0.0
+				var fps_clock: FrameClock = await FrameClock.from_next_frame(app.get_tree())
 				while fps_elapsed < float(arg if arg != "" else "4"):
 					await app.get_tree().process_frame
-					var fps_dt: float = app.get_process_delta_time()
+					var fps_dt: float = fps_clock.tick()
 					fps_elapsed += fps_dt
 					fps_worst = maxf(fps_worst, fps_dt)
 					fps_frames += 1
@@ -1249,10 +1263,11 @@ static func run(app: Node, steps: Array) -> void:
 				var perf_vp: RID = app.get_viewport().get_viewport_rid()
 				RenderingServer.viewport_set_measure_render_time(perf_vp, true)
 				var perf_cost := {"process": 0.0, "physics": 0.0, "render_cpu": 0.0, "gpu": 0.0}
+				var perf_clock: FrameClock = await FrameClock.from_next_frame(app.get_tree())
 				FrameCost.reset()
 				while perf_elapsed < float(perf_spec.get_slice(",", 0)):
 					await app.get_tree().process_frame
-					var perf_dt: float = app.get_process_delta_time()
+					var perf_dt: float = perf_clock.tick()
 					perf_elapsed += perf_dt
 					perf_times.append(perf_dt)
 					perf_cost.process += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
@@ -1900,11 +1915,11 @@ static func perf_line(times: Array[float], draws: float, objs: float, app: Node)
 	var p99: float = sorted[mini(sorted.size() - 1, int(floor(sorted.size() * 0.99)))]
 	var p95: float = sorted[mini(sorted.size() - 1, int(floor(sorted.size() * 0.95)))]
 	var npcs: int = app.store.npcs.size() if app.store != null else 0
-	return "frames=%d avg_fps=%.1f p1_fps=%.1f p5_fps=%.1f worst_ms=%.1f hitch33=%d draws=%d objs=%d nodes=%d npcs=%d scope=%s hitch50=%d hitch100=%d mem_mb=%d vmem_mb=%d" % [
+	return "frames=%d avg_fps=%.1f p1_fps=%.1f p5_fps=%.1f worst_ms=%.1f hitch33=%d draws=%d objs=%d nodes=%d npcs=%d scope=%s hitch50=%d hitch100=%d mem_mb=%d vmem_mb=%d dentro=%d" % [
 		times.size(), times.size() / total, 1.0 / p99, 1.0 / p95, sorted[-1] * 1000.0, slow, int(draws), int(objs),
 		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), npcs, String(app.store.kind) if app.store != null else "?",
 		slow50, slow100, roundi(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
-		roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)]
+		roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), HouseScene.inside(app)]
 
 
 ## #527: por camada do mundo (filho do world_view), quantas geometrias visíveis, quantas superfícies elas desenham e quantas fazem sombra.

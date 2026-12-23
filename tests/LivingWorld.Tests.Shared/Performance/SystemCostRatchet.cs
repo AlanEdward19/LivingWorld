@@ -54,7 +54,7 @@ public static class SystemCostRatchet
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             for (int t = 0; t < Ticks; t++) { Alternate(t); clock.Tick(world); } // aquece os dois: sem isto a referência da 1ª rodada saía 2,5 vezes mais lenta
             reference.Reset();
-            var report = SystemProfiler.Measure(world, clock, warmupTicks: 0, Ticks, Alternate);
+            var report = SystemProfiler.Measure(world, clock, warmupTicks: 0, Ticks, beforeTick: Alternate);
             double unit = reference.Milliseconds;
             var costs = report.Systems.ToDictionary(s => s.Name, s => (Array.ConvertAll(s.MillisecondsByTick, ms => ms / unit), (double)s.AllocatedBytes / Ticks));
             double[] outside = [.. report.MillisecondsByTick.Select((ms, t) => (ms - report.Systems.Sum(s => s.MillisecondsByTick[t])) / unit)];

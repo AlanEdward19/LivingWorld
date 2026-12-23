@@ -12,6 +12,7 @@ signal map_previewed(body: Dictionary) ## mapa real para o fundo 3D do menu
 signal family_requested()
 signal creation_progress(index: int, count: int, text: String) ## etapa real da criação, dita pelo servidor
 
+const JsonRaw := preload("res://Contract/json_raw.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Pages := preload("res://Scenes/menu/wizard_pages.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
@@ -53,6 +54,7 @@ var next_button: Button
 var period_cards: HBoxContainer
 var period_info: Label
 var period_hint: Label
+var pack_picker: VBoxContainer ## #106: os pacotes de dado escolhidos para este mundo
 var name_edit: LineEdit
 var name_error: Label
 var seed_edit: LineEdit
@@ -167,6 +169,8 @@ func go_to(index: int) -> void:
 			custom.sync()
 			fit_custom()
 		await refresh_preview()
+	else:
+		cancel_preview() # saiu da tela do mapa
 	if index == SUMMARY_STEP:
 		_fill_summary()
 	if is_inside_tree():
@@ -293,15 +297,20 @@ func load_periods() -> void:
 		period_info.text = "Não deu para ver os lugares disponíveis. O mundo está ligado?"
 		return
 	for item in response.body:
-		if bool(item.get("card", {}).get("quickStart", false)):
-			continue # #252: período de início rápido tem botão próprio no título, não cartão do assistente
+		var card: Dictionary = item.get("card", {})
+		if bool(card.get("quickStart", false)) and not card.get("packs"):
+			continue # #252: período de início rápido tem botão próprio no título, não cartão do assistente (#812: com pacotes tem os dois, para dar como mudá-los)
 		periods.append(item)
 	periods.sort_custom(func(a, b): return size_of(a) < size_of(b)) # #539: do menor ao maior (antes "Vila pequena" vinha por último)
 	for item in periods:
 		period_ids.append(String(item.periodId))
 	Pages.fill_periods(self, periods)
+	var packs: Dictionary = await api.packs()
+	pack_picker.fill(packs.body if packs.ok and packs.body is Array else [])
 	if not period_ids.is_empty():
-		await select_period(period_ids[0])
+		# #812: abre no menor lugar sem pacotes: um lugar com poderes é escolha do jogador, não o ponto de partida
+		var plain := periods.filter(func(item): return not item.get("card", {}).get("packs"))
+		await select_period(String((plain if not plain.is_empty() else periods)[0].periodId))
 
 
 func select_period(id: String) -> void:
@@ -313,6 +322,7 @@ func select_period(id: String) -> void:
 	if selected_period != id:
 		return
 	draft = scenario
+	pack_picker.open_with(_packs_of(draft))
 	var catalog: Dictionary = await api.period_catalog(id)
 	if selected_period != id:
 		return # escolheu outro período enquanto este carregava
@@ -385,8 +395,20 @@ func quick_create(id: String, display_name: String) -> bool:
 		create_failed.emit()
 		return false
 	draft = scenario
+	pack_picker.clear() # #106: o início rápido é o período como ele é (o que se marcou no assistente não entra) …
+	pack_picker.open_with(_packs_of(draft)) # … com os pacotes que ele já traz (#812)
 	await create()
 	return message_label.text == ""
+
+
+## #812: os pacotes que o período já traz ligados, na ordem dele.
+static func _packs_of(scenario: String) -> Array[String]:
+	var out: Array[String] = []
+	var raw := JsonRaw.member(scenario, "Packs")
+	var listed = JSON.parse_string(raw) if raw != "" else null
+	if listed is Array:
+		out.assign(listed.map(func(id): return String(id)))
+	return out
 
 
 ## Cartão apertado: escolhe; apertar de novo o já escolhido (Enter duas vezes) avança.
@@ -451,18 +473,27 @@ func surprise() -> void:
 	await go_to(SUMMARY_STEP)
 
 
+## A prévia em andamento perde a vez: o servidor também para de fazê-la.
+func cancel_preview() -> void:
+	_preview_generation += 1
+	if api != null:
+		api.cancel_world_preview()
+
+
 func refresh_preview() -> void:
 	if selected_period == "" or draft == "":
 		return
-	_preview_generation += 1
+	cancel_preview()
 	var generation := _preview_generation
 	preview_note.text = "Desenhando o mapa…"
-	var response: Dictionary = await api.world_preview(draft)
+	var response: Dictionary = await api.world_preview(draft, pack_picker.ids())
 	if generation != _preview_generation:
 		return # uma prévia mais nova já está a caminho
 	if not response.ok:
 		preview_rect.texture = null
 		preview_note.text = "Não deu para desenhar este mapa. Tente outra semente ou outro tamanho."
+		if not pack_picker.ids().is_empty() and int(response.status) == 400:
+			preview_note.text = "Este mundo não aceita os pacotes escolhidos: %s" % str(response.body)
 		return
 	preview_body = response.body
 	var workplaces: Array = plan_workplaces(response.body, WorldEditor.read_workplaces(draft))
@@ -516,6 +547,8 @@ func _fill_summary() -> void:
 		int(values.population), PeriodArt.crowd_label(int(values.population)),
 		PeriodArt.map_text(int(values.width), int(values.height)), seed_value,
 		"\nDepois de criar: ajustar algumas pessoas" if touchup_after else ""]
+	if pack_picker.names() != "":
+		summary_label.text += "\nPacotes: %s" % pack_picker.names()
 
 
 ## Manda criar. Erro vira frase humana no resumo; o assistente fica onde está.
@@ -545,9 +578,9 @@ func create() -> void:
 ## de uma vez. Servidor sem a rota assíncrona (404/405) cai em `/worlds/create`.
 func _create_on_server() -> Dictionary:
 	var chosen := world_name.strip_edges()
-	var started: Dictionary = await api.world_create_async(draft, chosen, selected_period, start_running)
+	var started: Dictionary = await api.world_create_async(draft, chosen, selected_period, start_running, pack_picker.ids())
 	if int(started.status) == 404 or int(started.status) == 405:
-		return await api.world_create(draft, chosen, selected_period, start_running)
+		return await api.world_create(draft, chosen, selected_period, start_running, pack_picker.ids())
 	if not started.ok:
 		return started
 	var url := String(started.body.get("statusUrl", "")) if started.body is Dictionary else ""
