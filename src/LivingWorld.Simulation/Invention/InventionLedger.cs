@@ -133,6 +133,12 @@ public sealed class InventionLedger
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long LastLeavingId { get; set; }
 
+    /// <summary>#196: protótipos em andamento na bancada (ordenados por pessoa). Nulo enquanto nenhum: o snapshot antigo abre igual.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PrototypeWork>? Prototypes { get; set; }
+
+    internal void TouchPrototypes() => Version++;
+
     /// <summary>AD-185: quem saiu para buscar água (ordenado por pessoa): a casa, a fonte, quando saiu e se já volta carregado. Nulo
     /// enquanto ninguém foi: o snapshot antigo abre igual.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -869,4 +875,6 @@ public sealed class InventionTally
     // idas de quem tem emprego, socorro de água a casa sem quem busque e unidades dele)
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
+    // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
+    public long BenchHours, BenchesAbandoned, BenchSightings;
 }

@@ -315,6 +315,16 @@ internal static class Doors
         return null;
     }
 
+    /// <summary>#412: os dois usos são no mesmo cômodo e um deles é privado: não podem ser ao mesmo tempo.</summary>
+    internal static bool PrivateTogether(WorldState world, UseTarget a, UseTarget b)
+    {
+        if (a.Building.Id != b.Building.Id || a.Floor != b.Floor || Rules(world) is not { } rules || !rules.PrivateUses.Contains(a.Use.Id) && !rules.PrivateUses.Contains(b.Use.Id)
+            || world.ObjectCatalog is not { } catalog || a.Building.Position is not { } origin) return false;
+        var rooms = BuildingRooms.Of(a.Building, catalog);
+        return a.Floor >= 0 && a.Floor < rooms.Floors.Length && rooms.RoomAt(a.Floor, new CellCoord(a.Cell.X - origin.X, a.Cell.Y - origin.Y)) is { } room
+            && ReferenceEquals(room, rooms.RoomAt(b.Floor, new CellCoord(b.Cell.X - origin.X, b.Cell.Y - origin.Y)));
+    }
+
     /// <summary>Outra pessoa (fora <paramref name="except"/>) com o corpo no cômodo da célula agora: quem vai tomar banho espera ela sair.</summary>
     public static Npc? Present(WorldState world, Building building, int floor, CellCoord local, Npc except)
     {
