@@ -55,7 +55,7 @@ public static class CityOccupancy
         var ground = GroundOfCity(world, city, bounds, placingId);
         var occupied = ground.Occupied;
         var network = CityStreets.Of(world, city);
-        var guard = level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null) : null;
+        var guard = level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null, clearance: level == 0 ? ground.Clearance : null) : null;
         // Só lê os marcos do passe (gravados com ocupação que é subconjunto desta): pular origens que já
         // falharam antes não muda o resultado, só evita varrer de novo bounds já cheios.
         int from = 0;
@@ -565,6 +565,7 @@ public static class CityOccupancy
         }
         List<CellCoord>? shape = null;
         CellCoord? doorstep = null;
+        CellCoord[]? rows = null;
         for (int level = Math.Max(0, firstLevel); level <= Math.Min(lastLevel, PlacementPolicy.LevelCount - 1); level++)
         {
             if (level < PlacementPolicy.StreetLevels)
@@ -585,10 +586,12 @@ public static class CityOccupancy
             {
                 var (door, facing) = LotGeometry.DoorOf(footprint);
                 doorstep = new CellCoord(door.X + facing.X, door.Y + facing.Y);
+                rows = LotGeometry.RowStrips([.. shape], [.. shape], facing, layout.EffectiveRowGap());
             }
             int loose = level - PlacementPolicy.StreetLevels;
             var policy = PlacementPolicy.For(world.Map, loose);
-            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height)
+            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height,
+                    clearance: loose == 0 ? ground.Clearance : null, rows: loose == 0 ? rows : null) // #659: o vão entre fileiras só no degrau com folga
                 : doorstep is { } step && world.StreetsOn ? GroundGuard.DoorOnMap(step, world.Map.Width, world.Map.Height) : null;
             ulong shapeHash = ShapeHash(shape, level);
             var position = ScanForFreeOriginFrom(

@@ -246,6 +246,15 @@ public sealed class PlanetClimateWiringTests
         var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a));
         Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(restored));
         Assert.Equal(a.ClimateRules.Weather!.Site!.LongitudeDeg, restored.ClimateRules.Weather!.Site!.LongitudeDeg);
+
+        // a forma posicional, a dos saves: lugar, atmosfera e mar voltam iguais, e o planeta é o mesmo
+        var saved = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(a, out _));
+        Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(saved));
+        var (before, after) = (a.ClimateRules.Weather, saved.ClimateRules.Weather!);
+        Assert.True(before.Site.CycloneShare.Count == 12 && before.Planet is { Atmosphere.Storms: not null, Ocean: not null });
+        foreach (var (was, now) in new (object?, object?)[] { (before.Site, after.Site), (before.Planet!.Atmosphere, after.Planet!.Atmosphere), (before.Planet.Ocean, after.Planet.Ocean) })
+            Assert.Equal(JsonSerializer.Serialize(was), JsonSerializer.Serialize(now));
+        Assert.Same(PlanetClimates.Of(a), PlanetClimates.Of(saved));
     }
 
     [Theory]

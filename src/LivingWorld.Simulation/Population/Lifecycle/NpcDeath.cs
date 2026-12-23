@@ -39,7 +39,7 @@ public static class NpcDeath
         var household = world.FindHousehold(householdId);
         if (household is null) return;
 
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
         ServiceSystem.Dismiss(world, ctx, household, "casa-acabou"); // #192: sem dono, os criados voltam para as casas deles
         if (world.FindHousehold(householdId) is null) return;
 

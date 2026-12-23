@@ -88,7 +88,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         var target = world.FindHousehold(caregiver.Household!.Value)!;
         if (detach && child.Household is { } oldId && world.FindHousehold(oldId) is { } old)
         {
-            old.RemoveMember(child.Id);
+            HouseholdHead.Leave(world, old, child);
             child.LeaveHousehold(now);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
         }
@@ -144,7 +144,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
             else continue;
             long wealth = brought;
             foreach (var m in home.Members)
-                if (world.FindNpc(m) is { IsAlive: true } member) wealth += member.Wallet.Amount;
+                if (world.FindNpc(m) is { IsAlive: true, Service: null } member) wealth += member.Wallet.Amount;
             int mouths = home.Members.Count + group.Count;
             double perMouth = wealth / (double)Math.Max(1, mouths);
             double means = perMouth / (perMouth + half);
@@ -177,7 +177,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
     {
         // 1. Parentes: avós e irmãos adultos (como na morte dos pais) e, agora, tios.
         foreach (var relativeId in KinIds(world, child))
-            if (world.FindNpc(relativeId) is { IsAlive: true, Household: not null } relative
+            if (world.FindNpc(relativeId) is { IsAlive: true, Household: not null, Service: null } relative
                 && rules.LifeStageOf(relative.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder
                 && world.FindHousehold(relative.Household!.Value) is not null)
                 return (relative, "parente");
@@ -186,12 +186,12 @@ public sealed class OrphanCareSystem : ISimulationSystem
         foreach (var contactId in world.RelationshipTargetsOf(child.Id).OrderBy(c => c.Value))
             if (world.Relationships.TryGetValue(new RelationshipKey(child.Id, contactId), out var relation)
                 && relation.Affection >= MinimumAffection
-                && adults.FirstOrDefault(a => a.Id == contactId) is { } friend)
+                && adults.FirstOrDefault(a => a.Id == contactId) is { Service: null } friend)
                 return (friend, "afeto");
 
         // 3. A comunidade: o adulto mais generoso da cidade, com a casa menos cheia (desempate por id).
         var community = adults
-            .Where(a => a.City == child.City && a.Id != child.Id)
+            .Where(a => a.City == child.City && a.Id != child.Id && a.Service is null)
             .OrderBy(a => world.FindHousehold(a.Household!.Value)?.Members.Count ?? int.MaxValue)
             .ThenByDescending(a => a.Personality.Altruism)
             .FirstOrDefault();

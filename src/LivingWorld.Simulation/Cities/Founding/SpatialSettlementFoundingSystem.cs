@@ -134,11 +134,6 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
             world.NextCityId(), centroid, ctx.CurrentTick, motherCityId, AggregatePopulationPool.Empty,
             name: cityName, founderId: founder?.Id.Value);
         world.AddCity(newCity);
-        // Dotação de fundação: a cidade nova recebe metade do caixa da mãe (só muda de dono, nada é cunhado).
-        var dotation = new Money(motherCity.Treasury.Amount / 2);
-        if (dotation.Amount > 0 && motherCity.TryDebitTreasury(dotation).IsSuccess)
-            newCity.CreditTreasury(dotation);
-
         foreach (var building in buildings)
             if (going is null || !world.Households.Any(h => h.Dwelling == building.Id && !going.Contains(h.Id.Value))) // a casa de quem fica segue da mãe
                 building.JoinCity(newCity.Id);
@@ -185,6 +180,9 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
                 member.JoinCity(newCity.Id);
             }
         }
+        // #659 (AD-421): a parte de quem saiu do caixa comum, contada depois que as casas mudaram de cidade
+        long left = CityPopulationQuery.Population(world, newCity.Id);
+        FoundingDotation.Transfer(motherCity, newCity, left, left + CityPopulationQuery.Population(world, motherCityId));
         if (world.FamilyRules.Names.FounderHonor) Population.Naming.Founders.Record(world, ctx, newCity, motherCity, founder, nameCustom);
     }
 
