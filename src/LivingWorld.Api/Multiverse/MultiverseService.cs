@@ -40,6 +40,7 @@ public sealed partial class MultiverseService
         library.Held = HeldBy;
         library.Deleted = OnDeleted;
         host.OnDayTurned(DayTurned);
+        players.LostAbroad = LostAbroad;
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
     }
@@ -104,7 +105,9 @@ public sealed partial class MultiverseService
 
     private void OnSaved(Guid id, WorldState world)
     {
-        if (Sync(id, world) is { } registry) Persist(registry);
+        if (Sync(id, world) is not { } registry) return;
+        Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
+        Persist(registry);
     }
 
     /// <summary>Um mundo foi apagado, pelo menu ou por aqui: some do registro e fica a notícia no diário. A raiz leva o registro inteiro.</summary>

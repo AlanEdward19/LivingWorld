@@ -178,9 +178,8 @@ public sealed partial class MultiverseService
                 registry.Arrived(crossing.Id);
                 Persist(registry);
             }
-            else if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == crossing.Id) is { } link && world.FindNpc(link.Body) is null or { DeathDate: not null })
-                registry.Close(crossing.Id); // ninguém volta: a casa dele e esta linha já não se seguram por ele
         }
+        Mourn(registry, id, world);
         foreach (var request in world.Multiverse!.Requests.ToArray())
         {
             world.TouchMultiverse().Answered(request);
@@ -188,6 +187,22 @@ public sealed partial class MultiverseService
             Grant(place, request);
         }
         if (changed) save();
+    }
+
+    /// <summary>Dos viajantes que estão em <paramref name="id"/>, os que morreram.</summary>
+    private static void Mourn(MultiverseRegistry registry, Guid id, WorldState world)
+    {
+        foreach (var crossing in registry.Crossings.Where(c => c.To == id && c.Waiting is null).ToArray())
+            if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == crossing.Id) is { } link && world.FindNpc(link.Body) is var body and (null or { DeathDate: not null }))
+                registry.Died(crossing, body?.Name ?? "", body?.DeathDate?.TotalMilliseconds ?? world.CurrentDate.TotalMilliseconds);
+    }
+
+    /// <summary>Por que o personagem <paramref name="npc"/> do mundo aberto não volta mais; nulo = nada a dizer.</summary>
+    private string? LostAbroad(NpcId npc)
+    {
+        lock (_library.Gate)
+            return _host.Current.Multiverse?.IsAbsent(npc) == true && _store.Of(_library.CurrentId)?.Lost.LastOrDefault(l => l.Home == _library.CurrentId && l.Person == npc) is { } lost
+                ? $"{_host.Current.FindNpc(npc)?.Name} morreu em outro universo ({lost.InName}) e não volta. Escolha outra pessoa ou crie um personagem." : null;
     }
 
     /// <summary>Uma cápsula que o registro não conhece é travessia que caiu no meio: a pessoa volta a si. As outras estão quitadas.</summary>
