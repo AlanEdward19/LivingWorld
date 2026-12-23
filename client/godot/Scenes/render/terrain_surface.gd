@@ -15,11 +15,15 @@ const BED_COLOR := Color("6d7f5a") ## leito e margem molhada (a estação não m
 
 const SHADER := """
 shader_type spatial;
+const float SKIRT_END = SHADE_END;
 uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
 uniform float variation = 0.15;
 uniform float max_saturation = 0.55;
+uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0); // x, z, largura, fundo do mapa (unidades)
+uniform vec3 water = vec3(0.2, 0.4, 0.55); // o rio que sai do mapa (a cor vista da água, `water_renderer.edge_color`)
 varying vec3 wpos;
+varying float off; // unidades além da borda do mapa
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -36,6 +40,7 @@ vec3 muted(vec3 c) {
 }
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	off = length(max(max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw), vec2(0.0)));
 }
 void fragment() {
 	float land = COLOR.a;
@@ -43,7 +48,26 @@ void fragment() {
 	vec3 base = COLOR.rgb * (1.0 + (n - 0.5) * 2.0 * variation * land);
 	base = mix(base, base * vec3(1.08, 1.03, 0.80), smoothstep(0.55, 0.8, n) * 0.6 * land);
 	ALBEDO = mix(base, muted(base * tint_scale + tint_offset), land);
+	if (off > 0.0) {
+		ALBEDO = mix(ALBEDO, water, smoothstep(0.35, 0.75, 1.0 - land) * smoothstep(0.0, 1.5, off));
+	}
 	ROUGHNESS = 0.95;
+}
+float grazing(float u) {
+	float m = 1.0 - u;
+	return m * m * m * m * m;
+}
+void light() {
+	// a luz difusa de sempre (Burley); além da borda a sombra do sol desvanece até sumir antes do fim da malha, onde o fundo não a recebe
+	float to_light = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float half_way = clamp(dot(LIGHT, normalize(VIEW + LIGHT)), 0.0, 1.0);
+	float edge = 2.0 * half_way * half_way * ROUGHNESS - 0.5;
+	float body = (1.0 + edge * grazing(clamp(dot(NORMAL, VIEW), 0.0, 1.0))) * (1.0 + edge * grazing(to_light)) * to_light / PI;
+	float shade = ATTENUATION;
+	if (off > 0.0 && LIGHT_IS_DIRECTIONAL) {
+		shade = mix(ATTENUATION, 1.0, smoothstep(0.0, SKIRT_END, off));
+	}
+	DIFFUSE_LIGHT += LIGHT_COLOR * body * shade;
 }
 """
 
@@ -185,6 +209,7 @@ static func mesh_of(data: Dictionary) -> ArrayMesh:
 ## cai nele em vez de ser cortada em linha reta. A cor vai da borda para a média dela, na mesma conta do horizonte
 ## (`sky_backdrop.gd`, que continua daqui em diante). Só desenho: não há célula do motor ali, e o clique não pega.
 const SKIRT := 10.0
+const SHADE_END := 9.0 ## a sombra do sol desvanece da borda do mapa até aqui: nunca chega ao fim da malha, onde acabava numa linha reta
 const SKIRT_RINGS: Array[float] = [2.5, 5.0, 7.5, 10.0]
 const BLEND := 16.0 ## unidades além da borda em que a cor já é a média
 
@@ -216,6 +241,7 @@ static func _skirt(data: Dictionary, vertices: PackedVector3Array, normals: Pack
 		return
 	var lo: Vector2i = data.lo
 	var average := edge_average(data.colors, nx, ny)
+	var heights: PackedFloat32Array = data.heights
 	var rings := SKIRT_RINGS.size()
 	var wide := nx + rings * 2
 	var tall := ny + rings * 2
@@ -232,9 +258,12 @@ static func _skirt(data: Dictionary, vertices: PackedVector3Array, normals: Pack
 				continue
 			index[gy * wide + gx] = vertices.size()
 			var far := smoothstep(0.0, BLEND, out.length())
-			vertices.append(Vector3((lo.x + x) * Grid.CELL + out.x, 0.0, (lo.y + y) * Grid.CELL + out.y))
+			vertices.append(Vector3((lo.x + x) * Grid.CELL + out.x, heights[edge], (lo.y + y) * Grid.CELL + out.y)) # o leito do rio que sai segue cavado
 			normals.append(Vector3.UP)
-			tints.append(Color(data.colors[edge]).lerp(Color(average, 1.0), far))
+			var tint := Color(data.colors[edge]).lerp(Color(average, 1.0), far)
+			if data.colors[edge].a < 0.5:
+				tint.a = data.colors[edge].a # onde o rio sai do mapa a faixa segue molhada (o shader a pinta de água)
+			tints.append(tint)
 	for gy in tall - 1:
 		for gx in wide - 1:
 			if gx >= rings and gx < rings + nx - 1 and gy >= rings and gy < rings + ny - 1:
@@ -256,10 +285,14 @@ static func _beyond(at: int, count: int) -> float:
 static var _shader: Shader ## compilado uma vez por execução
 
 
-static func material() -> ShaderMaterial:
+## `data`: o que `build` devolveu (a borda do mapa, de onde a faixa de fora conta a distância).
+static func material(data: Dictionary = {}) -> ShaderMaterial:
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = SHADER.replace("SHADE_END", "%.1f" % SHADE_END)
 	var made := ShaderMaterial.new()
 	made.shader = _shader
+	if not data.is_empty():
+		made.set_shader_parameter("map_rect", Vector4(data.lo.x, data.lo.y, data.nx - 1, data.ny - 1) * Grid.CELL)
+		made.set_shader_parameter("water", Water.edge_color(0.0))
 	return made
