@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "id": "vigia-do-farol",
+  "version": 1,
+  "name": "Vigia do Farol",
+  "description": "Uma linhagem rara acende a própria luz: aquece e cura quem está perto, ao preço do próprio fôlego.",
+  "blocks": {
+    "Extraordinary": {
+      "Enabled": true,
+      "Descriptors": [
+        {
+          "Id": "lume-do-farol",
+          "Source": "linhagem do farol",
+          "Effects": ["area:radius:3", "npc.health:+8"],
+          "Mode": "Active",
+          "Costs": ["carrier.sleep:12", "carrier.hunger:6"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["luz âmbar na pele"],
+          "Genetics": { "Mode": "Dominant", "AlleleFrequency": 0.03, "Penetrance": 0.8, "OnsetAgeMeanYears": 14, "OnsetAgeStdDevYears": 2 }
+        }
+      ]
+    },
+    "Presentation": {
+      "effects": [
+        {
+          "id": "lume-aura",
+          "kind": "aura",
+          "colors": ["ffb648", "ff7a1a", "fff1c9"],
+          "width": 0.6, "scale": 1.1, "intensity": 1.4, "noise": 0.35, "light": 3,
+          "sound": { "id": "lume-zumbido", "wave": "triangle", "baseHz": 110, "sweep": 0.2, "noise": 0.15, "gain": 0.3 }
+        },
+        {
+          "id": "lume-pulso",
+          "kind": "burst",
+          "colors": ["fff1c9", "ffb648"],
+          "scale": 3, "intensity": 2, "noise": 0.2, "light": 8, "durationMs": 900,
+          "sound": { "id": "lume-sino", "wave": "sine", "baseHz": 520, "sweep": -0.6, "gain": 0.6 },
+          "camera": { "shake": 0.15, "fov": 4, "hitStopMs": 40 }
+        }
+      ],
+      "forms": [
+        {
+          "id": "farol-aceso",
+          "scale": 1.05, "eyes": "ffd27a", "glow": "ffb648", "auraId": "lume-aura",
+          "outfit": { "primary": "2f3a4a", "secondary": "d9a441" },
+          "parts": [
+            { "shape": "sphere", "size": [0.09], "offset": [0, 0.1, 0.12], "color": "ffd27a", "anchor": "torso" }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -22,7 +22,7 @@ namespace LivingWorld.Simulation.Scenarios;
 /// blocos Economy/Cities/Dynamics e passa por aqui.</summary>
 public static class ScenarioLoaderV2
 {
-    private static readonly System.Text.Json.JsonSerializerOptions PlayersJson = new()
+    internal static readonly System.Text.Json.JsonSerializerOptions PlayersJson = new()
     {
         PropertyNameCaseInsensitive = true,
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
@@ -121,6 +121,7 @@ public static class ScenarioLoaderV2
             // AD-135: água de rio e fonte ligada por padrão; o bloco opcional {"NaturalWater": {"Enabled": false}} desliga
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
+        world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
         // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
         world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
             ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código

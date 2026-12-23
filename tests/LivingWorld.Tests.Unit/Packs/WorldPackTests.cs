@@ -1,0 +1,272 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Packs;
+using LivingWorld.Tests.Unit.Cities;
+
+namespace LivingWorld.Tests.Unit.Packs;
+
+using Done = LivingWorld.Domain.Shared.Unit;
+
+/// <summary>#106: o formato do pacote, as regras de mescla e as recusas.</summary>
+public class WorldPackTests
+{
+    private const string Stool = """{"id":"banquinho","category":"seat","shape":[{"shape":"box","size":[0.4,0.4,0.4],"color":"8a6a43"}]}""";
+
+    // ---- arquivo ----
+
+    [Theory]
+    [InlineData("""{"id":"a","version":1,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': format: inteiro obrigatório")]
+    [InlineData("""{"format":2,"id":"a","version":1,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': format: versão 2 desconhecida")]
+    [InlineData("""{"format":1,"id":"A b","version":1,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'pasta': id: ")]
+    [InlineData("""{"format":1,"id":"a","version":0,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': version: ")]
+    [InlineData("""{"format":1,"id":"a","version":1,"blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': name: ")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A"}""", "pacote 'a': blocks: ")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","script":"x","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': script: campo desconhecido")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Seed":7}}""", "pacote 'a': blocks.Seed: bloco não suportado")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Theft":null}}""", "pacote 'a': blocks.Theft: vazio")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","replaces":["Disease.Enabled"],"blocks":{"Theft":{"Enabled":false}}}""", "replaces: 'Disease.Enabled' não está em blocks")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","replaces":["Resources/1"],"blocks":{"Resources":[]}}""", "Resources só aceita acréscimo")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","requires":["a"],"blocks":{"Theft":{"Enabled":false}}}""", "requires: o pacote não pode exigir a si mesmo")]
+    [InlineData("""{"format":1,"id":"a","id":"b","version":1,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'pasta': JSON inválido")]
+    [InlineData("""{"format":1,""", "pacote 'pasta': JSON inválido")]
+    [InlineData("[]", "pacote 'pasta': o arquivo precisa ser um objeto JSON")]
+    public void A_broken_file_is_refused_naming_the_pack_and_the_field(string json, string expected)
+    {
+        var parsed = WorldPack.Parse(json, label: "pasta");
+
+        Assert.False(parsed.IsSuccess);
+        Assert.Contains(expected, parsed.Error);
+    }
+
+    [Fact]
+    public void Size_items_and_packs_per_world_have_a_ceiling()
+    {
+        var heavy = PackFixtures.Json("pesado", $$"""{"Theft":{"Enabled":false,"_nota":"{{new string('x', WorldPack.MaxBytes)}}"} }""");
+        Assert.Contains("limite de 1024 KiB", WorldPack.Parse(heavy).Error);
+
+        var many = string.Join(",", Enumerable.Range(1000, WorldPack.MaxItems + 1));
+        Assert.Contains($"{WorldPack.MaxItems + 1} itens (limite: {WorldPack.MaxItems})", WorldPack.Parse(PackFixtures.Json("cheio", $$"""{"ProfessionIds":[{{many}}]}""")).Error);
+
+        var crowd = Enumerable.Range(0, WorldPack.MaxPacksPerWorld + 1).Select(i => PackFixtures.Pack($"p{i}", $$"""{"ProfessionIds":[{{500 + i}}]}""")).ToArray();
+        Assert.Contains("no máximo 16 por mundo", PackFixtures.Refusal(PackFixtures.Village, crowd));
+        PackFixtures.Merged(PackFixtures.Village, crowd[..WorldPack.MaxPacksPerWorld]);
+    }
+
+    // ---- mescla ----
+
+    [Fact]
+    public void Without_packs_the_scenario_text_is_returned_untouched()
+    {
+        Assert.Same(PackFixtures.Sandbox, WorldPackMerger.Apply(PackFixtures.Sandbox, []).Value!.Json);
+        Assert.DoesNotContain("\"Packs\"", WorldSnapshot.Serialize(PackFixtures.World(PackFixtures.Village).World));
+        Assert.DoesNotContain("\"Presentation\"", WorldSnapshot.Serialize(PackFixtures.World(PackFixtures.Village).World));
+    }
+
+    [Fact]
+    public void A_pack_that_only_draws_leaves_the_simulated_world_equal()
+    {
+        // a expansão dos catálogos embutidos que a mescla faz antes não muda o mundo, nem a carga nem dois dias dele
+        var drawing = PackFixtures.Pack("brilho", """{"Presentation":{"effects":[{"id":"brilho","kind":"aura","colors":["ffcc00"]}]}}""");
+        foreach (var scenario in new[] { PackFixtures.Village, PackFixtures.Sandbox })
+        {
+            var (plain, plainClock) = PackFixtures.World(scenario);
+            var (packed, packedClock) = PackFixtures.World(scenario, drawing);
+            plainClock.Run(plain, 48);
+            packedClock.Run(packed, 48);
+            Assert.Equal(WorldSnapshot.CanonicalHash(plain), WorldSnapshot.CanonicalHash(packed));
+        }
+    }
+
+    [Fact]
+    public void An_id_that_exists_is_refused_unless_the_replacement_is_declared()
+    {
+        const string blocks = """{"Objects":[{"id":"table","category":"seat","shape":[{"shape":"box","size":[0.4,0.4,0.4],"color":"112233"}]}]}""";
+
+        var scenario = PackFixtures.Edit(PackFixtures.Village, r => r["CatalogExtends"] = new JsonArray("default-objects"));
+        // "table" vem do catálogo embutido que o cenário estende, não do texto dele
+        Assert.Contains("pacote 'troca': blocks.Objects[0].id: 'table' já existe (do cenário); declare \"Objects/table\"", PackFixtures.Refusal(scenario, PackFixtures.Pack("troca", blocks)));
+
+        var before = PackFixtures.Merged(scenario, PackFixtures.Pack("neutro", $$"""{"Objects":[{{Stool}}]}"""));
+        var after = PackFixtures.Merged(scenario, PackFixtures.Pack("troca", blocks, "\"Objects/table\""));
+        Assert.Equal("112233", (string)Item(after, "table")["shape"]![0]!["color"]!);
+        Assert.False(Item(after, "table").ContainsKey("usePoints")); // o item inteiro, não campo a campo
+
+        // e só o que foi declarado: o resto é igual, item por item
+        Item(before, "table").ReplaceWith(Item(after, "table").DeepClone());
+        before["Objects"]!.AsArray().Remove(Item(before, "banquinho"));
+        Assert.True(JsonNode.DeepEquals(before, after));
+
+        static JsonObject Item(JsonObject root, string id) => root["Objects"]!.AsArray().Single(o => (string)o!["id"]! == id)!.AsObject();
+    }
+
+    [Fact]
+    public void Two_packs_with_the_same_id_collide_and_the_message_names_both()
+    {
+        var first = PackFixtures.Pack("um", $$"""{"Objects":[{{Stool}}]}""");
+        var second = PackFixtures.Pack("dois", $$"""{"Objects":[{{Stool}}]}""");
+
+        Assert.Contains("pacote 'dois': blocks.Objects[0].id: 'banquinho' já existe (do pacote 'um')", PackFixtures.Refusal(PackFixtures.Sandbox, first, second));
+    }
+
+    [Fact]
+    public void A_field_that_has_a_value_needs_the_replacement_and_only_it_changes()
+    {
+        const string blocks = """{"Climate":{"StdDevMilli":50}}""";
+        var scenario = PackFixtures.Edit(PackFixtures.Village, r => r["Climate"] = JsonNode.Parse("""{"Enabled":true,"StdDevMilli":200,"MinMilli":300}"""));
+
+        Assert.Contains("blocks.Climate.StdDevMilli: já tem valor (do cenário); declare \"Climate.StdDevMilli\"", PackFixtures.Refusal(scenario, PackFixtures.Pack("seco", blocks)));
+        var merged = PackFixtures.Merged(scenario, PackFixtures.Pack("seco", blocks, "\"Climate.StdDevMilli\""));
+        Assert.Equal("""{"Enabled":true,"StdDevMilli":50,"MinMilli":300}""", merged["Climate"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void A_recipe_that_exists_is_one_item_and_a_new_output_in_it_needs_the_replacement()
+    {
+        const string blocks = """{"Recipes":{"3":{"Outputs":{"91":1}}}}""";
+
+        Assert.Contains("blocks.Recipes.3: já tem valor", PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("extra", blocks)));
+    }
+
+    [Fact]
+    public void Furnishings_only_grow()
+    {
+        var merged = PackFixtures.Merged(PackFixtures.Sandbox, PackFixtures.Pack("movel", $$"""{"Objects":[{{Stool}}],"Furnishings":{"-1":["banquinho","chair"],"default":["banquinho"]} }"""));
+        var before = PackFixtures.Merged(PackFixtures.Sandbox, PackFixtures.Pack("neutro", """{"Theft":{"Enabled":true}}"""));
+
+        string[] Of(JsonObject root, string key) => [.. root["Furnishings"]![key]!.AsArray().Select(n => (string)n!)];
+        Assert.Equal([.. Of(before, "-1"), "banquinho", "chair"], Of(merged, "-1"));
+        Assert.Equal([.. Of(before, "default"), "banquinho"], Of(merged, "default"));
+    }
+
+    [Fact]
+    public void A_repeated_resource_is_refused_and_never_replaceable()
+    {
+        var scenario = PackFixtures.Edit(PackFixtures.Village, r => r["Resources"] = JsonNode.Parse("""[{"Id":7,"Preparation":"Raw","Edible":true}]"""));
+        var pack = PackFixtures.Pack("graos", """{"Resources":[{"Id":7,"Preparation":"Prepared","Edible":true}]}""");
+
+        Assert.EndsWith("pacote 'graos': blocks.Resources[0].Id: '7' já existe (do cenário)", PackFixtures.Refusal(scenario, pack));
+    }
+
+    [Theory]
+    [InlineData("\"Objects/mesa-que-nao-existe\"")]
+    [InlineData("\"Objects.naoexiste\"")]
+    public void A_replacement_that_matches_nothing_is_refused(string replaces)
+    {
+        var pack = PackFixtures.Pack("engano", $$"""{"Objects":[{{Stool}}]}""", replaces);
+
+        Assert.Contains("não troca nada", PackFixtures.Refusal(PackFixtures.Sandbox, pack));
+    }
+
+    [Fact]
+    public void Requires_must_be_chosen_and_come_before()
+    {
+        var based = PackFixtures.Pack("base", """{"ProfessionIds":[91]}""");
+        var over = PackFixtures.Pack("topo", """{"WageByProfession":{"91":70}}""", requires: "\"base\"");
+
+        Assert.Contains("pacote 'topo': requires: precisa do pacote 'base' antes dele", PackFixtures.Refusal(PackFixtures.Village, over));
+        Assert.Contains("pacote 'topo': requires", PackFixtures.Refusal(PackFixtures.Village, over, based));
+        Assert.Contains("pacote 'base': escolhido duas vezes", PackFixtures.Refusal(PackFixtures.Village, based, based));
+        PackFixtures.Merged(PackFixtures.Village, based, over);
+    }
+
+    [Fact]
+    public void Packs_apply_in_the_order_of_the_request()
+    {
+        var a = PackFixtures.Pack("a", """{"UrgencyThreshold":60}""", "\"UrgencyThreshold\"");
+        var b = PackFixtures.Pack("b", """{"UrgencyThreshold":50}""", "\"UrgencyThreshold\"");
+
+        Assert.Equal(50, (int)PackFixtures.Merged(PackFixtures.Village, a, b)["UrgencyThreshold"]!);
+        Assert.Equal(60, (int)PackFixtures.Merged(PackFixtures.Village, b, a)["UrgencyThreshold"]!);
+    }
+
+    // ---- recusa com o campo ----
+
+    [Theory]
+    [InlineData("""{"Objects":[{"id":"x","category":"seat","shape":[{"shape":"box","size":[1,1,1],"color":"azul"}]}]}""", "blocks.Objects[0].shape[0].color: use 6 dígitos")]
+    [InlineData("""{"Objects":[{"id":"x","category":"seat","preco":3,"shape":[{"shape":"box","size":[1,1,1],"color":"112233"}]}]}""", "blocks.Objects[0].preco: campo desconhecido")]
+    [InlineData("""{"Objects":[{"category":"seat"}]}""", "blocks.Objects[0].id: obrigatório")]
+    [InlineData("""{"Disease":{"Enabled":true,"Diseases":[{"Id":7,"ContagionPerContactDay":2,"Lethality":0,"DurationDays":3,"ImmunityDays":1}]}}""", "blocks.Disease.Diseases[7].ContagionPerContactDay: fora de [0,1]")]
+    [InlineData("""{"Extraordinary":{"Enabled":true,"Descriptors":[{"Id":"x","Source":"y","Effects":["npc.mana:+5"],"Mode":"Active","Reliability":"Guaranteed"}]}}""", "npc.mana:+5")]
+    [InlineData("""{"Presentation":{"effects":[{"id":"x","kind":"explosao","colors":["112233"]}]}}""", "blocks.Presentation.effects[0].kind: use aura|")]
+    [InlineData("""{"Presentation":{"Name":"Outro menu"}}""", "blocks.Presentation.Name: campo desconhecido")]
+    [InlineData("""{"Dynamics":{"ProfessionBiases":[{"ProfessionId":77,"Weight":1}]}}""", "ProfessionId 77 não existe")]
+    [InlineData("""{"UrgencyThreshold":"alto"}""", "blocks.UrgencyThreshold: precisa ser um número")]
+    public void An_invalid_field_is_refused_naming_the_pack_and_the_path_inside_it(string blocks, string expected)
+    {
+        var error = PackFixtures.Refusal(PackFixtures.Sandbox, PackFixtures.Pack("ruim", blocks));
+
+        Assert.StartsWith("pacote 'ruim': ", error);
+        Assert.Contains(expected, error);
+    }
+
+    [Fact]
+    public void A_scenario_that_is_already_broken_does_not_blame_the_pack()
+    {
+        var scenario = PackFixtures.Edit(PackFixtures.Village, r => r.Remove("GestationDays"));
+        var error = PackFixtures.Refusal(scenario, PackFixtures.Pack("inocente", """{"ProfessionIds":[91]}"""));
+
+        Assert.DoesNotContain("inocente", error);
+        Assert.Contains("GestationDays", error);
+    }
+
+    // ---- registro ----
+
+    /// <summary>O que a frente do cosmos vai fazer: uma classe, sem tocar em arquivo de ninguém.</summary>
+    private sealed class StandInCosmos : IPackBlock
+    {
+        public string Id => "Cosmos";
+
+        public Result<Done> Validate(JsonObject scenario) =>
+            scenario["Cosmos"]!["systems"]!.AsArray().All(s => s!["stars"] is not null) ? Result<Done>.Ok(Done.Value) : Result<Done>.Fail("Cosmos.systems[0].stars: obrigatório");
+    }
+
+    [Fact]
+    public void A_new_block_only_needs_its_class_to_be_accepted_merged_and_validated()
+    {
+        const string blocks = """{"Cosmos":{"systems":[{"id":"lar","stars":1}]}}""";
+        var registry = PackBlockRegistry.Default.With(new StandInCosmos());
+        Assert.Contains(PackBlockRegistry.Discover(typeof(WorldPackTests).Assembly), b => b is StandInCosmos); // é assim que o registro padrão acha as do motor
+
+        var merged = WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("ceu", blocks, registry: registry)], registry);
+        Assert.True(merged.IsSuccess, merged.Error);
+        Assert.Contains("\"systems\":[{\"id\":\"lar\"", merged.Value!.Json);
+
+        var broken = WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("ceu", """{"Cosmos":{"systems":[{"id":"lar"}]}}""", registry: registry)], registry);
+        Assert.Equal("pacote 'ceu': blocks.Cosmos.systems[0].stars: obrigatório", broken.Error);
+        if (PackBlockRegistry.Default.Find("Cosmos") is null) Assert.Contains("blocks.Cosmos: bloco não suportado", WorldPack.Parse(PackFixtures.Json("ceu", blocks)).Error);
+    }
+
+    // ---- mundo salvo e pacote do repositório ----
+
+    [Fact]
+    public void The_saved_world_carries_the_result_and_does_not_need_the_pack()
+    {
+        var pack = PackFixtures.Pack("brilho", """{"Presentation":{"effects":[{"id":"brilho","kind":"aura","colors":["FFCC00"],"sound":{"id":"som"}}],"forms":[{"id":"forma","auraId":"brilho"}]},"ProfessionIds":[91]}""");
+        var world = PackFixtures.World(PackFixtures.Village, pack).World;
+
+        var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+
+        Assert.Equal([new AppliedPack("brilho", 1, "Teste brilho")], restored.Packs!);
+        Assert.Equal("ffcc00", restored.Presentation!.Effect("brilho")!.Colors.Single());
+        Assert.Equal("brilho", restored.Presentation.Form("forma")!.AuraId);
+        Assert.Contains(restored.PopulationCatalog.ProfessionIds, id => id == 91);
+        Assert.Equal(WorldSnapshot.Serialize(world), WorldSnapshot.Serialize(restored));
+    }
+
+    [Fact]
+    public void Every_pack_in_the_repository_loads_on_every_period()
+    {
+        var root = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
+        var folders = Directory.GetDirectories(Path.Combine(root, "packs"));
+        Assert.NotEmpty(folders);
+        foreach (var folder in folders)
+        {
+            var pack = WorldPack.Parse(File.ReadAllText(Path.Combine(folder, "pack.json")));
+            Assert.True(pack.IsSuccess, pack.Error);
+            Assert.Equal(Path.GetFileName(folder), pack.Value!.Id);
+            foreach (var file in Directory.GetFiles(Path.Combine(root, "periods"), "*.json").Append(Path.Combine(root, "default.json")))
+                PackFixtures.World(File.ReadAllText(file), pack.Value);
+        }
+    }
+}
