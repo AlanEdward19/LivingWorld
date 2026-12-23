@@ -628,6 +628,7 @@ public static class HomePlan
         if (taste.Traits is { } traits)
             foreach (var (trait, weight) in traits) w += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0;
         if (taste.Aspirations is { Count: > 0 } aspirations && MoodMechanic.AspirationOf(world, npc) is { } mine && aspirations.TryGetValue(mine.Id, out var bonus)) w += bonus;
+        if (taste.Faith != 0 && FaithMechanic.LevelOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) w += taste.Faith * (faith - 50) / 50.0; // #305
         if (taste.PerSkill > 0) w += taste.PerSkill * npc.Skills.Get(new LivingWorld.Domain.Population.Skills.SkillType(taste.Skill));
         return w;
     }
@@ -883,6 +884,9 @@ public static class HomePlan
             "owns" => Owned(home, catalog, c.Id) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min),
             "spouse" => npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household,
             "mood" => SocialInteractions.CatalogOf(world) is { } social && Band(SocialInteractions.Mood(world, social, npc, nowMs).Score),
+            "faith" => FaithMechanic.LevelOf(world, npc, nowMs) is { } faith && Band(faith), // #305
+            "weekday" => world.Calendar.WeekdayOf(nowMs / DayMs(world)) is var weekday && (c.Max is null || weekday <= c.Max) && (c.Min is null || weekday >= c.Min),
+            "hour" => nowMs % DayMs(world) / (double)WorldMillis.PerHour is var hour && (c.Below is null || hour < c.Below) && (c.Above is null || hour >= c.Above),
             "trait" => Band(SocialInteractions.Trait(npc.Personality, c.Id)),
             "mark" => (world.Careers?.HomeMarked(home.Id.Value, c.Id) ?? false) is var on && (c.Max is null || (on ? 1 : 0) <= c.Max) && (c.Min is null || (on ? 1 : 0) >= c.Min), // #279 (15c): a marca da casa (a louça na pia): da cozinha, não de quem a sujou
             "moment" => MoodMechanic.HasMoment(world, npc, c.Id, nowMs) is var has && (c.Max is null || (has ? 1 : 0) <= c.Max) && (c.Min is null || (has ? 1 : 0) >= c.Min), // #279: o momento do humor vivo (1) ou não (0): quem acabou de lavar a louça não a lava de novo

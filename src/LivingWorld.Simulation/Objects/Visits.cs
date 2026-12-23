@@ -140,6 +140,20 @@ public static class Visits
         return true;
     }
 
+    /// <summary>#305: <paramref name="npc"/> (em casa e livre: quem chama já viu) sai para a casa de <paramref name="host"/> por um motivo do catálogo (<paramref name="purpose"/>), a até <paramref name="maxM"/> metros porta a
+    /// porta, pelas regras de toda visita: de dia, com <paramref name="host"/> em casa, acordado e de pé há tempo, e com a ida inteira cabendo antes do compromisso dos dois. Verdadeiro se saiu.</summary>
+    internal static bool SeekOut(WorldState world, TickContext ctx, Npc npc, Npc host, string purpose, double maxM, long now)
+    {
+        if (RulesOf(world) is not { } rules || !world.FineTime || SocialInteractions.CatalogOf(world) is not { } catalog || HomeTending.IsDarkAt(world, now)) return false;
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } || world.FindBuilding(dwelling) is not { Position: not null } mine || PlayerGround.DoorOf(mine) is not { } mineDoor) return false;
+        if (host.Household is not { } theirs || world.FindHousehold(theirs) is not { Dwelling: { } there } home || world.FindBuilding(there) is not { Position: not null } house || PlayerGround.DoorOf(house) is not { } door) return false;
+        int cells = Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y));
+        if (cells * Math.Max(0.1, world.Players.CellM) > maxM || !Awake(world, host, catalog) || CannotAnswer(host, rules) || !InHome(world, host, there) || JustUp(world, rules, host, now) || !Fits(world, rules, npc, host, cells, now)) return false;
+        if (npc.BodyTask is { Auto: true }) ObjectUsage.YieldAuto(world, ctx, npc);
+        Depart(world, ctx, npc, mine, mineDoor, home, host, now, purpose);
+        return true;
+    }
+
     /// <summary>#336: a visita inteira (a ida pela rua, a espera na porta, o <c>stayMin</c> do dado, a volta e a folga <c>slackMin</c>) cabe antes do próximo compromisso de quem vai e de quem recebe — a regra da ida à loja
     /// (<see cref="ShopTrip"/>): ninguém sai para a casa do vizinho dez minutos antes de sair para o trabalho, nem é recebido por quem está de saída. A rua conta 1,4 × a reta, como na loja.</summary>
     private static bool Fits(WorldState world, VisitRules rules, Npc visitor, Npc host, int cells, long now)
@@ -277,10 +291,10 @@ public static class Visits
         world.CareersChanged();
     }
 
-    private static void Depart(WorldState world, TickContext ctx, Npc npc, Building mine, (CellCoord Door, CellCoord Doorstep) door, Household home, Npc host, long now)
+    private static void Depart(WorldState world, TickContext ctx, Npc npc, Building mine, (CellCoord Door, CellCoord Doorstep) door, Household home, Npc host, long now, string? purpose = null)
     {
         var ledger = world.CareersLedger();
-        var state = new VisitState { Visitor = npc.Id.Value, Host = host.Id.Value, Building = home.Dwelling!.Value.Value, Home = mine.Id.Value, Stage = "walk", Seq = ++ledger.NextVisit, StartedMs = now, UntilMs = now };
+        var state = new VisitState { Visitor = npc.Id.Value, Host = host.Id.Value, Building = home.Dwelling!.Value.Value, Home = mine.Id.Value, Stage = "walk", Seq = ++ledger.NextVisit, StartedMs = now, UntilMs = now, Purpose = purpose };
         (ledger.Visits ??= []).Add(state);
         // #316: quem vai ver o vizinho se veste para sair (no frio, o agasalho), pelo tempo que faz na porta (#324: não pelo da célula de antes). #360: ainda dentro de casa: depois de pôr o corpo
         // na soleira, a porta (#361) já não o via em casa e o agasalho ficava no armário (a visita das 7h no frio, semente 11)
@@ -370,7 +384,9 @@ public static class Visits
         if (world.FindBuilding(new BuildingId(state.Building)) is { } house) // #283: a campainha toca dentro da casa: pode acordar quem dorme (e quem acorda pode atender); #325: na porta da rua aberta (o calor) a visita chama, sem a campainha
             Noise.AtDoor(world, ctx, house, npc.Id.Value, Doors.FrontIsOpen(world, house) ? Noise.EventCall : Noise.EventDoorbell, now);
         var asker = home is null ? null : PlayerHost(world, home, rules);
-        var answerer = asker ?? (home is null ? null : Answerer(world, home));
+        var sought = state.Purpose is not null && asker is null && home is not null && home.Members.Contains(new NpcId(state.Host)) && world.FindNpc(new NpcId(state.Host)) is { ControllerId: null } s
+            && SocialInteractions.CatalogOf(world) is { } social && Awake(world, s, social) && !CannotAnswer(s, rules) && InHome(world, s, home.Dwelling!.Value) ? s : null; // #305: quem ela veio procurar atende
+        var answerer = asker ?? sought ?? (home is null ? null : Answerer(world, home));
         if (answerer is null)
         {
             var absent = world.FindNpc(new NpcId(state.Host));
@@ -387,7 +403,8 @@ public static class Visits
         if (asker is not null)
         {
             world.SlowRequested = true; // a 300× os minutos de espera passam antes de o jogador ver o aviso: o hospedeiro volta o tempo a 1×
-            Notify(world, asker, DoorbellKind, Text(rules, "doorbell", npc, asker, "{actor} está à porta"), "answer");
+            string why = state.Purpose is { } p && SocialInteractions.CatalogOf(world)?.Find(p) is { } def ? $" ({def.Name.ToLower(System.Globalization.CultureInfo.InvariantCulture)})" : ""; // #305: a que veio
+            Notify(world, asker, DoorbellKind, Text(rules, "doorbell", npc, asker, "{actor} está à porta") + why, "answer");
         }
     }
 
@@ -447,7 +464,8 @@ public static class Visits
         if (rules.StayInteraction.Length > 0 && PlayerGround.InsideBuilding(world, visitor) == state.Building && PlayerGround.InsideBuilding(world, host) == state.Building) // quem o jogador conduz no térreo não tem Interior: vale o chão do prédio
         {
             Beside(world, ctx, visitor, host, state.Building);
-            SocialInteractions.Start(world, ctx, visitor, host, rules.StayInteraction);
+            if (state.Purpose is not { } purpose || !SocialGifts.AskOnArrival(world, ctx, visitor, [host.Id, .. world.FindHousehold(host.Household!.Value)!.Members.Where(m => m != host.Id)], purpose)) // #305
+                SocialInteractions.Start(world, ctx, visitor, host, rules.StayInteraction);
         }
 
         world.CareersChanged();

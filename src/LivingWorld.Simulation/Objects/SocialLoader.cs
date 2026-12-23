@@ -318,13 +318,40 @@ public static partial class SocialLoader
             }
 
             initiative = new SocialInitiative(Opt(init["weight"], 1), init["toPlayer"] is null || Flag(init["toPlayer"]), need,
-                init["below"] is null ? null : Opt(init["below"], 45), Opt(init["affectionMin"], 0), bedtime);
+                init["below"] is null ? null : Opt(init["below"], 45), Opt(init["affectionMin"], 0), bedtime, Opt(init["faithMin"], 0), Flag(init["oncePerDay"]));
+            if (initiative.FaithMin is < 0 or > 100) return Result<SocialInteractionDef>.Fail($"{at}.initiative.faithMin: de 0 a 100"); // #305
+        }
+
+        SocialGift? gift = null; // #305: a interação que usa um dom em quem está doente
+        if (o["gift"] is { } giftNode)
+        {
+            if (joint is not null || Flag(o["compatibleWithUse"])) return Result<SocialInteractionDef>.Fail($"{at}.gift: não vale com joint nem com compatibleWithUse (as mãos pedem os dois de frente)");
+            var parsed = ParseGift(giftNode, $"{at}.gift", categories, knownNeed);
+            if (!parsed.IsSuccess) return Result<SocialInteractionDef>.Fail(parsed.Error!);
+            gift = parsed.Value;
         }
 
         string? pose = o["pose"]?.ToString(), targetPose = o["targetPose"]?.ToString();
         if (pose is { Length: > 24 } || targetPose is { Length: > 24 }) return Result<SocialInteractionDef>.Fail($"{at}.pose: nome de até 24 caracteres");
         return Result<SocialInteractionDef>.Ok(new SocialInteractionDef(id, name, category, (int)dur, pose, targetPose ?? pose, requires.Value!, accept.Value!, effects.Value!,
-            refuse, joint, initiative, o["accepted"]?.ToString(), o["refused"]?.ToString(), o["compatibleWithUse"] is not null && Flag(o["compatibleWithUse"])));
+            refuse, joint, initiative, o["accepted"]?.ToString(), o["refused"]?.ToString(), o["compatibleWithUse"] is not null && Flag(o["compatibleWithUse"]), gift));
+    }
+
+    private static Result<SocialGift> ParseGift(JsonNode node, string at, List<SocialCategory> categories, Func<string, bool> knownNeed)
+    {
+        if (node is not JsonObject o || !Text(o["power"], out var power) || power.Length == 0) return Result<SocialGift>.Fail($"{at}.power: id de Extraordinary.Descriptors obrigatório");
+        if (!Text(o["by"], out var by) || by is not (SocialGift.Actor or SocialGift.Target)) return Result<SocialGift>.Fail($"{at}.by: {SocialGift.Actor} (quem tem o dom oferece) ou {SocialGift.Target} (o doente pede)");
+        if (o["will"] is null) return Result<SocialGift>.Fail($"{at}.will: {{base, terms}} obrigatório (a vontade de quem começa)");
+        var will = ParseAccept(o["will"], $"{at}.will", categories, knownNeed);
+        if (!will.IsSuccess) return Result<SocialGift>.Fail(will.Error!);
+        if (!Number(o["feltAbove"], out var felt) || felt is < 0 or > 100) return Result<SocialGift>.Fail($"{at}.feltAbove: de 0 a 100 (o peso da doença a partir do qual alguém oferece ou pede)");
+        double visit = 0;
+        if (o["visitM"] is { } visitNode && (by != SocialGift.Target || !Number(visitNode, out visit) || visit is < 0 or > 2000)) return Result<SocialGift>.Fail($"{at}.visitM: de 0 a 2000 metros (só com by {SocialGift.Target})");
+        var texts = new Dictionary<string, string>();
+        foreach (var key in SocialGift.TextKeys)
+            if (o["texts"] is not JsonObject t || !Text(t[key], out var text) || text.Length is 0 or > 120) return Result<SocialGift>.Fail($"{at}.texts.{key}: frase de 1 a 120 caracteres");
+            else texts[key] = text;
+        return Result<SocialGift>.Ok(new SocialGift(power, by, will.Value!, felt, visit, texts));
     }
 
     private static Result<SocialRequire> ParseRequire(JsonNode? node, string at, List<RelationStateDef> states)
@@ -368,6 +395,7 @@ public static partial class SocialLoader
         var parts = of.Split('.');
         if (parts.Length == 2 && parts[0] == "relation") return parts[1] is "affection" or "trust" or "respect";
         if (parts.Length == 2 && parts[1] == "mood") return parts[0] is "actor" or "target";
+        if (parts.Length == 2 && parts[1] == "faith") return parts[0] is "actor" or "target"; // #305
         if (parts.Length == 2 && parts[1] == "slack") return parts[0] is "actor" or "target"; // #393: a folga (horas) até o compromisso depois da noite inteira
         if (parts.Length == 3 && parts[0] is "actor" or "target" && parts[1] == "need") return knownNeed(parts[2]);
         if (parts.Length == 3 && parts[0] is "actor" or "target" && parts[1] == "trait") return Traits.Contains(parts[2]); // #272: a personalidade de quem visita também pesa

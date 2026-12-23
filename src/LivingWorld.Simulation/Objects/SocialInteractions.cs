@@ -240,7 +240,7 @@ public static partial class SocialInteractions
         if ((theirs?.Affection ?? 0) < req.AffectionMin) return req.Reason ?? Text(catalog, "affection", actor, target, "falta afeição");
         if ((theirs?.Trust ?? 0) < req.TrustMin) return req.Reason ?? Text(catalog, "trust", actor, target, "falta confiança");
         if (def.Joint is { } joint && FindJoint(world, catalog, joint, actor, target) is null) return Text(catalog, "noPlace", actor, target, "não há onde");
-        return null;
+        return def.Gift is { } gift ? SocialGifts.Refusal(world, gift, actor, target, nowMs) : null; // #305: o dom
     }
 
     /// <summary>As interações do catálogo para <paramref name="other"/> ao alcance: as que valem e as que não (com o motivo), na ordem do catálogo.</summary>
@@ -251,6 +251,7 @@ public static partial class SocialInteractions
         var list = new List<SocialOption>(catalog.Interactions.Count);
         foreach (var def in catalog.Interactions)
         {
+            if (!SocialGifts.Fits(world, def, actor, other)) continue; // #305: nenhum dos dois tem o dom
             string? reason = Unavailable(world, catalog, def, actor, other, now);
             int seconds = def.Joint is { } j && JointMinutes(world, j.Use) is { } m ? m * 60 : def.DurationSec;
             bool canCall = reason is not null && catalog.Rules.Call is not null && !def.CompatibleWithUse && Sitting(world, other, now) && reason == Text(catalog, "targetUsing", actor, other, "");
@@ -279,6 +280,7 @@ public static partial class SocialInteractions
                 return parts[1] == "affection" ? mineRel?.Affection ?? 0 : mineRel?.Trust ?? 0;
             case "actor" or "target":
                 var who = parts[0] == "actor" ? actor : target;
+                if (parts[1] == "faith") return FaithMechanic.LevelOf(world, who, nowMs) ?? 0; // #305
                 if (parts[1] == "mood") return Mood(world, catalog, who, nowMs).Score;
                 if (parts[1] == "moment") return MoodMechanic.Lives(who, parts[2], nowMs) ? 1 : 0; // #268: a briga que dura (o momento vive por dias)
                 if (parts[1] == "need") return HomeLife.Value(world, who, parts[2], nowMs) ?? 50;
@@ -593,9 +595,12 @@ public static partial class SocialInteractions
 
     private static void Complete(WorldState world, TickContext ctx, SocialInteractionDef def, Npc actor, Npc partner, double fraction, long now)
     {
+        if (fraction >= 1 && !SocialGifts.Give(world, ctx, def, actor, partner)) { Release(world, ctx, actor, now); return; } // #305: o dom que já não valia não dá nada
         ApplyEffects(world, def.Effects, actor, partner, fraction, now, def.Id);
         MarkPair(world, def, actor, partner, now, accepted: true);
         MoodMechanic.OnSocial(world, def, actor, partner, accepted: true, now); // #262
+        FaithMechanic.Practiced(world, actor, def.Id, now, fraction); // #305: rezar junto, a bênção
+        FaithMechanic.Practiced(world, partner, def.Id, now, fraction);
         Release(world, ctx, actor, now);
     }
 
@@ -625,7 +630,7 @@ public static partial class SocialInteractions
         if (actor is not null && partner is not null && task.Doing && CatalogOf(world)?.Find(id) is { } def)
         {
             double fraction = Math.Clamp((now - task.StartedAtMs) / (double)Math.Max(1, task.UntilMs - task.StartedAtMs), 0, 1);
-            if (fraction >= 0.25)
+            if (fraction >= 0.25 && def.Gift is null) // #305: a bênção interrompida não alivia nem conta
             {
                 ApplyEffects(world, def.Effects, actor, partner, fraction, now, def.Id);
                 MarkPair(world, def, actor, partner, now, accepted: true);

@@ -234,7 +234,15 @@ public static partial class SocialInteractions
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, npc);
         if (Busy(world, npc, now) || npc.CurrentAction == ActionType.Sleep || !Adult(world, catalog, npc)) return false;
-        return Pick(world, ctx, npc, catalog, now) is { } pick && Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess;
+        if (SocialGifts.TryInitiate(world, ctx, npc, catalog, now)) return true; // #305: um doente e um dom ao alcance vêm antes da conversa
+        if (Pick(world, ctx, npc, catalog, now) is not { } pick || !Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess) return false;
+        if (pick.Def.Initiative!.OncePerDay)
+        {
+            world.CareersLedger().MarkHabitDone(npc.Id.Value, InvitedKey + pick.Def.Id, now / DayMs(world), now);
+            world.CareersChanged();
+        }
+
+        return true;
     }
 
     /// <summary>#279 (P1-e): com quem e o quê a pessoa puxaria conversa agora (a de maior utilidade ao alcance), sem começar. O mesmo cálculo de <see cref="TryInitiate"/>: o ranking do passatempo e a iniciativa social não divergem.</summary>
@@ -251,6 +259,7 @@ public static partial class SocialInteractions
         SocialInteractionDef? best = null;
         Npc? bestWith = null;
         double bestScore = 0;
+        double? faith = null;
         foreach (var other in candidates)
         {
             var mine = Rel(world, npc, other);
@@ -258,7 +267,9 @@ public static partial class SocialInteractions
             double affection = mine?.Affection ?? 0;
             foreach (var def in catalog.Interactions)
             {
-                if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin) continue;
+                if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin
+                    || init.FaithMin > 0 && (faith ??= FaithMechanic.LevelOf(world, npc, now) ?? 0) < init.FaithMin // #305: só quem crê chama para rezar
+                    || init.OncePerDay && world.Careers?.HabitDoneOf(npc.Id.Value, InvitedKey + def.Id)?.Day == now / DayMs(world)) continue;
                 double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
                 bool wished = MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
                 if (level >= below && !wished || Unavailable(world, catalog, def, npc, other, now) is not null) continue;
@@ -269,6 +280,10 @@ public static partial class SocialInteractions
 
         return best is not null && bestWith is not null ? (best, bestWith) : null;
     }
+
+    private const string InvitedKey = "invited:"; // #305: a interação chamada hoje (SocialInitiative.OncePerDay)
+
+    private static long DayMs(WorldState world) => world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
 
     private const string BedtimeKey = "bedtime:", BedtimeWaitKey = "bedtime-wait:";
 

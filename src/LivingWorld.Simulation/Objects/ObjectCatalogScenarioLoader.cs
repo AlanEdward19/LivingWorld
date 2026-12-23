@@ -142,6 +142,15 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Illness = illness.Value };
         }
 
+        if (root["Faith"] is { } faithNode) // #305: a fé de cada um (depois dos usos, do plano e das interações: as práticas são deles)
+        {
+            if (needCatalog is null) return Fail("Faith: precisa do bloco Needs (a fé pesa no dia de quem vive no sandbox)");
+            var plan = needCatalog.DayPlan?.Pastimes;
+            var faith = FaithLoader.Parse(faithNode, id => objects.Any(o => o.Uses?.Any(u => u.Id == id) == true) || plan?.Items.Any(i => i.Id == id) == true || social.Value?.Find(id) is not null);
+            if (!faith.IsSuccess) return Fail(faith.Error!);
+            needCatalog = needCatalog with { Faith = faith.Value };
+        }
+
         if (root["Pregnancy"] is { } pregnancyNode) // #323: a gravidez vivida no corpo (depois dos sintomas, dos objetos e do posto de saúde: o enjoo é sintoma, o cheiro é um uso, o pré-natal é no posto)
         {
             if (needCatalog is null) return Fail("Pregnancy: precisa do bloco Needs (a gravidez vive no corpo do sandbox)");

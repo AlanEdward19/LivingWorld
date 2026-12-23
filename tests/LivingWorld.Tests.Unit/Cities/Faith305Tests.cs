@@ -1,0 +1,290 @@
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Inheritance;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#305: a fé e o dom no sandbox, só por dado (<c>scenarios/catalog/faith.json</c>). A fé de cada um nasce do caráter e muda o que ele faz (reza, vai à roda de domingo, chama para rezar, procura quem benze);
+/// o dom de benzer é raro, herdado, tem custo no corpo e encurta uma doença de verdade. Antes desta issue nada disso existia no sandbox: o controle (<see cref="SandboxFixtures.WithoutFaith"/>) mede o mundo de antes.</summary>
+public class Faith305Tests
+{
+    private const long HourMs = WorldMillis.PerHour, DayMs = 24 * HourMs;
+
+    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
+
+    private static long Now(WorldState world) => world.CurrentDate.TotalMilliseconds;
+
+    private static Npc Who(WorldState world, string name) => world.Npcs.Single(n => n.Name == name);
+
+    private static double Faith(WorldState world, Npc npc) => FaithMechanic.LevelOf(world, npc, Now(world))!.Value;
+
+    private static long Tally(WorldState world, string key) => world.Faith?.Tally.GetValueOrDefault(key) ?? 0;
+
+    private static bool AtService(WorldState world, Npc npc) => world.Careers?.Outings?.Any(o => o.Npc == npc.Id.Value && o.Item == "service") == true;
+
+    // ---------------- 30 dias: decisões, não rótulo ----------------
+
+    /// <summary>O aceite: em 30 dias quem crê reza e vai à roda; quem crê pouco nunca; e no mundo sem o bloco ninguém faz nada disso.</summary>
+    [Theory]
+    [InlineData(275)]
+    [InlineData(11)]
+    [InlineData(280)]
+    public void In_thirty_days_who_believes_prays_and_who_does_not_never_does(int seed)
+    {
+        var run = Couple(body: false, seed: (ulong)seed);
+        var world = run.World;
+        var prayed = new Dictionary<long, double>(); // a menor fé com que cada um foi visto rezando ou na roda
+        Live(run, 30, w =>
+        {
+            foreach (var npc in w.Npcs)
+                if (npc.BodyTask is { Use: "pray", Auto: true } || AtService(w, npc))
+                    prayed[npc.Id.Value] = Math.Min(prayed.GetValueOrDefault(npc.Id.Value, 100), Faith(w, npc));
+        });
+        Assert.True(Tally(world, "pray") >= 20, $"rezaram {Tally(world, "pray")} vezes");
+        Assert.True(Tally(world, "service") >= 2, $"foram à roda {Tally(world, "service")} vezes");
+        Assert.True(Tally(world, "pray-together") >= 2, $"rezaram juntos {Tally(world, "pray-together")} vezes");
+        Assert.True(prayed.Count >= 3, "só um ou dois rezaram");
+        Assert.All(prayed.Values, level => Assert.True(level >= 40, $"rezou com fé {level:0}")); // a linha do dado é 45; a volta ao caráter durante a ida cabe na folga
+        Assert.All(world.Npcs, npc => Assert.True(npc.IsAlive));
+
+        var control = Couple(body: false, seed: (ulong)seed, edit: r => SandboxFixtures.WithoutFaith(r));
+        Live(control, 30, w => Assert.DoesNotContain(w.Npcs, n => n.BodyTask is { Use: "pray" } || AtService(w, n)));
+        Assert.Null(control.World.Faith);
+        Assert.Null(FaithMechanic.LevelOf(control.World, control.Marina, Now(control.World)));
+        Assert.Empty(control.World.ExtraordinaryCarriers);
+    }
+
+    /// <summary>O aceite: o dom entra numa decisão causal. Dona Lúcia (devota) adoece, sai para a casa de quem tem o dom e volta melhor antes do que voltaria; quem a benzeu pagou com o corpo e descansa. Sem a fé, não sai.</summary>
+    [Fact]
+    public void The_devout_who_falls_ill_seeks_the_healer_and_gets_better_sooner()
+    {
+        (long Sought, long Eased, long End) Case(Action<JsonObject>? edit)
+        {
+            var run = Couple(body: false, seed: 275, edit: edit);
+            var lucia = Who(run.World, "Dona Lúcia");
+            (long Sought, long Eased, long End) seen = default;
+            Live(run, 14, w => { if (Illness.CaseOf(w, lucia) is { } c) seen = (c.SoughtMs, c.EasedMs, c.EndMs); });
+            Assert.True(seen.End > 0, "a semente a adoece nesta quinzena");
+            return seen;
+        }
+
+        var (sought, eased, end) = Case(null);
+        Assert.True(sought > 0 && eased >= sought && eased - sought < 3 * HourMs, "foi procurar e foi aliviada na visita");
+        var skeptic = Case(r => r["Faith"] = Block(f => { f["base"] = 0; f["jitter"] = 0; f["perYear"] = 0; f["traits"] = new JsonObject(); f["practices"] = new JsonObject(); }));
+        Assert.Equal((0L, 0L), (skeptic.Sought, skeptic.Eased)); // a mesma doença, a mesma vizinha com o dom, sem fé
+        Assert.True(end < skeptic.End, $"{end} < {skeptic.End}");
+    }
+
+    private static JsonObject Block(Action<JsonObject> edit)
+    {
+        var block = Catalog()["Faith"]!.DeepClone().AsObject();
+        edit(block);
+        return block;
+    }
+
+    private static JsonObject Catalog() => JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "faith.json")))!.AsObject();
+
+    /// <summary>A mesma semente, o mesmo mundo.</summary>
+    [Fact]
+    public void The_same_seed_gives_the_same_faith_and_the_same_world()
+    {
+        var hashes = Enumerable.Range(0, 2).Select(_ => { var run = Couple(body: false, seed: 4); Live(run, 11); return WorldSnapshot.CanonicalHash(run.World); }).ToList();
+        Assert.Equal(hashes[0], hashes[1]);
+    }
+
+    // ---------------- a fé de cada um ----------------
+
+    [Fact]
+    public void Faith_comes_from_character_and_life_and_drifts_back()
+    {
+        var world = Couple(body: false).World;
+        var levels = world.Npcs.Select(n => Faith(world, n)).ToList();
+        Assert.True(levels.Max() - levels.Min() > 20, "ninguém é igual");
+        Assert.Equal("Fervorosa", FaithMechanic.LabelOf(world, Who(world, "Dona Lúcia"), Now(world))); // no gênero dela
+
+        var rafael = Who(world, "Rafael");
+        double before = Faith(world, rafael);
+        FaithMechanic.Practiced(world, rafael, "relief", Now(world));
+        Assert.Equal(before + 12, Faith(world, rafael), 6);
+        Assert.Equal(before + 7, FaithMechanic.LevelOf(world, rafael, Now(world) + 5 * DayMs)!.Value, 6); // um ponto por dia de volta
+        Assert.Equal(before, FaithMechanic.LevelOf(world, rafael, Now(world) + 60 * DayMs)!.Value, 6);
+        FaithMechanic.Practiced(world, rafael, "coffee", Now(world)); // o que não é prática não mexe
+        Assert.Equal(before + 12, Faith(world, rafael), 6);
+    }
+
+    // ---------------- o jogador, pela mesma regra ----------------
+
+    /// <summary>Marina (o corpo do jogador) benze Rafael: o menu só oferece quando ele está doente, o dom encurta a doença, cobra o corpo dela e descansa; pelo painel de poderes vale a mesma regra.</summary>
+    [Fact]
+    public void The_player_blesses_the_sick_pays_with_the_body_and_the_gift_rests()
+    {
+        var (world, clock, _, _, marina, rafael) = Couple(body: true);
+        SocialOption Bless() => SocialInteractions.OptionsFor(world, marina, rafael)!.Single(o => o.Id == "bless");
+        Assert.Equal((false, "Rafael não está doente"), (Bless().Available, Bless().Reason));
+        Beside(rafael, marina, 0);
+        double rested = HomeLife.Value(world, marina, "sleep", Now(world))!.Value;
+        var idle = PowerCommands.Use(world, Ctx(world), marina, "benzer", rafael.Id, null);
+        Assert.False(idle.Value is { Applied: true }, "em quem está são o dom não faz nada");
+        Assert.Contains("não tem doença", idle.Error ?? idle.Value!.Reason);
+        Assert.Equal(rested, HomeLife.Value(world, marina, "sleep", Now(world))!.Value, 6); // e não cobra nem recarrega
+        Assert.Equal(0, Assert.Single(FaithMechanic.ViewOf(world, marina, Now(world))!.Gifts!).ReadyInMs);
+        Assert.DoesNotContain(SocialInteractions.OptionsFor(world, rafael, Who(world, "Paulo"))!, o => o.Id is "bless" or "ask-blessing"); // nenhum dos dois tem o dom
+
+        Assert.True(Illness.Introduce(world, rafael, "cold", Now(world) - 12 * HourMs));
+        long end = Illness.CaseOf(world, rafael)!.EndMs;
+        foreach (var npc in new[] { marina, rafael }) npc.SetCurrentActionAtMs(ActionType.Idle, Now(world));
+        Assert.True(Bless().Available, Bless().Reason);
+        double sleep = HomeLife.Value(world, marina, "sleep", Now(world))!.Value;
+        var start = SocialInteractions.Start(world, Ctx(world), marina, rafael, "bless");
+        Assert.True(start.IsSuccess && start.Value!.Accepted, start.Error ?? start.Value!.Note);
+        for (int i = 0; i < 3600 && Illness.CaseOf(world, rafael) is { EasedMs: 0 }; i++) clock.Tick(world, 500);
+
+        var eased = Illness.CaseOf(world, rafael)!;
+        Assert.True(eased.EasedMs > 0, "o dom aliviou");
+        Assert.True(eased.EndMs < end - 6 * HourMs, $"a doença acaba antes: {(end - eased.EndMs) / (double)HourMs:0.0} h");
+        Assert.True(sleep - HomeLife.Value(world, marina, "sleep", Now(world))!.Value > 15, "o corpo de quem benze paga");
+        Assert.True(Tally(world, "relief") == 1 && Tally(world, "bless") >= 1);
+        Assert.Equal((false, "Rafael já recebeu a bênção por esta doença"), (Bless().Available, Bless().Reason));
+
+        var paulo = Who(world, "Paulo");
+        Assert.True(Illness.Introduce(world, paulo, "cold", Now(world) - HourMs));
+        Beside(paulo, marina, 0);
+        Assert.Equal("o dom de Marina ainda se recupera", SocialInteractions.OptionsFor(world, marina, paulo)!.Single(o => o.Id == "bless").Reason);
+        var gift = Assert.Single(FaithMechanic.ViewOf(world, marina, Now(world))!.Gifts!);
+        Assert.True(gift is { Name: "Benzer", ReadyInMs: > 11 * HourMs and <= 12 * HourMs });
+        Assert.Null(FaithMechanic.ViewOf(world, rafael, Now(world))!.Gifts);
+    }
+
+    /// <summary>Quem joga e tem o dom não paga por iniciativa de outro: ninguém pede a bênção começando a interação por ele; a visita diz a que veio.</summary>
+    [Fact]
+    public void Nobody_spends_the_gift_of_the_body_a_player_conducts()
+    {
+        var (world, _, _, _, marina, rafael) = Couple(body: true);
+        Assert.True(Illness.Introduce(world, rafael, "cold", Now(world) - 36 * HourMs));
+        FaithMechanic.Practiced(world, rafael, "relief", Now(world));
+        Beside(rafael, marina, 0);
+        Assert.False(SocialGifts.TryInitiate(world, Ctx(world), rafael, SocialInteractions.CatalogOf(world)!, Now(world)));
+    }
+
+    // ---------------- raro e herdado ----------------
+
+    /// <summary>O dom de Marina está nos genes dela, passa a perto de metade dos filhos, e a gente de fora da família quase nunca nasce com ele.</summary>
+    [Fact]
+    public void The_gift_is_rare_and_runs_in_the_family()
+    {
+        var world = Couple(body: false).World;
+        var layout = PowerGenome.Layout(world.Extraordinary);
+        var locus = Assert.Single(layout);
+        ulong mother = PowerGenome.Of(world, Who(world, "Marina")), father = PowerGenome.Of(world, Who(world, "Rafael"));
+        Assert.Equal((1, 0), (PowerGenome.Dose(locus, mother), PowerGenome.Dose(locus, father)));
+        int born = 0, stranger = 0;
+        for (int i = 0; i < 1000; i++)
+        {
+            born += PowerGenome.Dose(locus, PowerGenome.Inherit(layout, mother, father, Sex.Female, world.Rng.OneShot($"filho-{i}"))) > 0 ? 1 : 0;
+            stranger += PowerGenome.Dose(locus, PowerGenome.Inherit(layout, father, father, Sex.Female, world.Rng.OneShot($"outro-{i}"))) > 0 ? 1 : 0;
+        }
+
+        Assert.InRange(born, 440, 560);
+        Assert.InRange(stranger, 0, 20);
+    }
+
+    // ---------------- mundo salvo ----------------
+
+    /// <summary>Mundo salvo antes desta issue: sem o livro da fé, sem o que a visita procura e sem o alívio na doença, abre e segue igual ao que se salva hoje sem ninguém ter praticado.</summary>
+    [Fact]
+    public void A_world_saved_without_the_new_fields_reopens_the_same()
+    {
+        var run = Couple(body: false, seed: 275);
+        var world = run.World;
+        Assert.True(Illness.Introduce(world, run.Rafael, "cold", Now(world) - HourMs));
+        string today = WorldSnapshot.Serialize(world);
+        Assert.DoesNotContain("\"Faith\":{\"Shifts\"", today); // sem prática, nem o livro existe
+        Assert.DoesNotMatch("\"(EasedMs|SoughtMs|Purpose)\":", today);
+
+        run = Couple(body: false, seed: 275);
+        world = run.World;
+        bool visiting = false;
+        for (int day = 0; day < 14 && !visiting; day++)
+            Live(run, 1, w => visiting |= w.Faith is not null && w.Illness?.Cases.Any(c => c.SoughtMs > 0) == true);
+        Assert.True(visiting);
+        string saved = WorldSnapshot.Serialize(world);
+        var same = WorldSnapshot.Deserialize(saved);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(same)); // o que é novo volta inteiro
+        Assert.Equal(Faith(world, Who(world, "Dona Lúcia")), Faith(same, Who(same, "Dona Lúcia")), 9);
+
+        var node = JsonNode.Parse(saved)!.AsObject();
+        node.Remove("Faith");
+        string old = Regex.Replace(node.ToJsonString(), "\"(EasedMs|SoughtMs)\":\\d+,?|,\"Purpose\":\"[^\"]*\"", "");
+        var reopened = WorldSnapshot.Deserialize(Regex.Replace(old, ",}", "}"));
+        Assert.Null(reopened.Faith);
+        world.RestoreFaith(null);
+        foreach (var c in world.Illness!.Cases) (c.EasedMs, c.SoughtMs) = (0, 0);
+        foreach (var v in world.Careers?.Visits ?? []) v.Purpose = null;
+        world.IllnessChanged();
+        world.CareersChanged();
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+    }
+
+    // ---------------- o dado, validado na borda ----------------
+
+    [Theory]
+    [InlineData("Faith.base", "base", "101")]
+    [InlineData("Faith.jitter", "jitter", "-1")]
+    [InlineData("Faith.perYear", "perYear", "9")]
+    [InlineData("Faith.fromAge", "fromAge", "1.5")]
+    [InlineData("Faith.driftPerDay", "driftPerDay", "-2")]
+    [InlineData("Faith.traits.devotion", "traits", "{\"devotion\": 4}")]
+    [InlineData("Faith.practices.juggle", "practices", "{\"juggle\": 4}")]
+    [InlineData("Faith.levels", "levels", "[]")]
+    [InlineData("Faith.levels[0].from", "levels", "[{\"from\": 10, \"label\": \"x\"}]")]
+    [InlineData("Faith.levels[1].from", "levels", "[{\"from\": 0, \"label\": \"x\"}, {\"from\": 0, \"label\": \"y\"}]")]
+    [InlineData("Faith.levels[0].label", "levels", "[{\"from\": 0, \"label\": \"\"}]")]
+    public void A_wrong_faith_field_is_named(string path, string field, string value) =>
+        Refused(path, root => root["Faith"] = Block(f => f[field] = JsonNode.Parse(value)));
+
+    [Theory]
+    [InlineData("gift.power", "power", "\"voar\"")]
+    [InlineData("gift.by", "by", "\"nobody\"")]
+    [InlineData("gift.will", "will", "null")]
+    [InlineData("gift.feltAbove", "feltAbove", "200")]
+    [InlineData("gift.visitM", "visitM", "-3")]
+    [InlineData("gift.texts.notSick", "texts", "{}")]
+    public void A_wrong_gift_field_is_named(string path, string field, string value) => Refused(path, root =>
+    {
+        var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone().AsObject();
+        social["categories"]!.AsArray().Add(Catalog()["Social"]!["categories"]![0]!.DeepClone());
+        foreach (var item in Catalog()["Social"]!["interactions"]!.AsArray()) social["interactions"]!.AsArray().Add(item!.DeepClone());
+        social["interactions"]!.AsArray().Single(i => i!["id"]!.ToString() == "ask-blessing")!["gift"]![field] = JsonNode.Parse(value);
+        root["Social"] = social;
+    });
+
+    private static void Refused(string path, Action<JsonObject> edit)
+    {
+        var root = SandboxFixtures.Parse();
+        edit(root);
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains(path, loaded.Error);
+    }
+
+    /// <summary>O bloco <c>Extraordinary</c> do cenário manda: desligado nele, o catálogo não liga o dom, e as famílias que o citam ainda carregam; e um poder próprio convive com o do catálogo.</summary>
+    [Fact]
+    public void The_scenario_block_wins_over_the_catalog()
+    {
+        var off = Couple(body: false, edit: r => r["Extraordinary"] = new JsonObject { ["Enabled"] = false, ["Prevalence"] = 0, ["Descriptors"] = new JsonArray() }).World;
+        Assert.False(off.Extraordinary.Enabled);
+        Assert.Contains(off.Extraordinary.Descriptors, d => d.Id == "benzer");
+        var marina = Who(off, "Marina");
+        Assert.DoesNotContain(SocialInteractions.OptionsFor(off, marina, Who(off, "Rafael"))!, o => o.Id == "bless");
+    }
+}

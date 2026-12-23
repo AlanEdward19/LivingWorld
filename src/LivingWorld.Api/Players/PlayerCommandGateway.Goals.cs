@@ -69,6 +69,7 @@ public sealed partial class PlayerCommandGateway
             foreach (var property in fields.EnumerateObject()) result[property.Name] = property.Value;
             if (start) result["start"] = PlayerStartQuery.Of(world, npc);
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir
+            if (LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) result["faith"] = faith; // #305: a fé do corpo e o dom que ele tem
             return new PlayerReply(StatusCodes.Status200OK, result, null);
         }
     }
