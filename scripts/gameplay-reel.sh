@@ -77,13 +77,16 @@ mkdir -p "$OUT/fotos"
 OUT="$(cd "$OUT" && pwd)"
 # #617: a pasta é de uma gravação só (a segunda apagaria as fotos e os vídeos da primeira); trava de gravação morta não vale.
 take_lock() { # take_lock <pasta>: trava com o PID de quem a tem; falso se é de uma gravação viva
+  # #696: quem decide é a criação exclusiva do `pid` (noclobber do bash, O_EXCL), não o `mkdir`: o do Ubuntu 26.04 (uutils) sai 0 também
+  # para quem perdeu a corrida, e as duas gravações compilavam juntas.
   local holder
-  if ! mkdir "$1" 2>/dev/null; then
-    holder="$(cat "$1/pid" 2>/dev/null)"
-    if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then return 1; fi
-  fi
+  mkdir -p "$1" 2>/dev/null
+  ( set -C; echo $$ >"$1/pid" ) 2>/dev/null && return 0
+  holder="$(cat "$1/pid" 2>/dev/null)"
+  if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then return 1; fi
   echo $$ >"$1/pid"
 }
+drop_lock() { rm -f "$1/pid"; rmdir "$1" 2>/dev/null || true; } # só o que é seu: quem espera pode ter pego a pasta no meio (um `rm -rf` levaria o `pid` dele)
 LOCK="$OUT/.gravando"; BUILDING=""
 take_lock "$LOCK" || { echo "outra gravação (PID $(cat "$LOCK/pid" 2>/dev/null)) está usando $OUT: escolha outra pasta com --out, ou apague $LOCK se ela já acabou" >&2; exit 2; }
 rm -f "$OUT"/*.avi "$OUT"/fotos/*.png "$OUT/index.md" "$OUT/relatorio.md"
@@ -94,7 +97,7 @@ stop_api() {
   for _ in $(seq 1 20); do kill -0 "$API_PID" >/dev/null 2>&1 || break; sleep 0.5; done
   API_PID=""
 }
-cleanup() { stop_api; rm -rf "$WORK" "$LOCK" ${BUILDING:+"$BUILDING"}; }
+cleanup() { stop_api; rm -rf "$WORK"; drop_lock "$LOCK"; [ -z "$BUILDING" ] || drop_lock "$BUILDING"; }
 trap cleanup EXIT
 
 # API própria: banco e dados (mundos, api.state) no temporário; a do jogador nunca é tocada.
@@ -106,7 +109,7 @@ if [ -z "$API_DIR" ]; then
   mkdir -p artifacts
   for _ in $(seq 1 300); do take_lock "$ROOT/artifacts/.reel-build" && { BUILDING="$ROOT/artifacts/.reel-build"; break; }; sleep 1; done
   dotnet build src/LivingWorld.Api -c Release -o "$API_DIR" -v q -nologo >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "build da API falhou" >&2; exit 3; }
-  rm -rf ${BUILDING:+"$BUILDING"}; BUILDING=""
+  [ -z "$BUILDING" ] || drop_lock "$BUILDING"; BUILDING=""
 fi
 ADMIN="reel-$$-$RANDOM"
 # Sobe a API em `$2` e espera ela dizer, no log dela, onde escuta (até 90 s). #613: sondar uma porta e só depois subir a API deixava duas
