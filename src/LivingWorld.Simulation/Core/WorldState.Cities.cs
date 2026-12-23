@@ -43,6 +43,9 @@ public sealed partial class WorldState
     /// <summary>#496 (custo): a foto do índice de células de prédio (<see cref="LivingWorld.Simulation.Cities.BuildingGroundIndex"/>). Derivada, fora do estado canônico; trocada inteira (quem lê em paralelo não trava).</summary>
     internal LivingWorld.Simulation.Cities.BuildingGroundIndex.Snapshot? GroundCover;
 
+    /// <summary>#1059 (custo): os caminhos guardados de quem persegue um corpo possuído. Derivados, fora do estado canônico; nulo enquanto ninguém persegue.</summary>
+    internal LivingWorld.Simulation.Players.PursuitPaths? PursuitPaths;
+
     /// <summary>AD-184: o canteiro de uma obra abandonada sai do mundo (o lote volta a ser livre).</summary>
     internal void RemoveBuilding(Building building)
     {

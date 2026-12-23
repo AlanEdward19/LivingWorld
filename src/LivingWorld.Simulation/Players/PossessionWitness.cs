@@ -101,6 +101,7 @@ public static class PossessionWitness
         var s = book.Of(observer.Id.Value, body.Id.Value);
         s.Value += amount;
         s.Tick = ctx.CurrentTick;
+        PossessionPursuit.Notice(world, s, observer, body); // #1059: quem o vê guarda onde
         if (!s.Rumored && s.Value >= rules.RumorAt)
         {
             s.Rumored = true;
@@ -109,7 +110,10 @@ public static class PossessionWitness
             if (observer.Household is { } oh && world.FindHousehold(oh) is { } house)
                 foreach (var member in house.Members.OrderBy(m => m.Value))
                     if (member != observer.Id && member != body.Id && world.FindNpc(member) is { IsAlive: true } listener)
+                    {
+                        if (s.Seen is { } told && book.Of(listener.Id.Value, body.Id.Value) is var heard && (heard.Seen?.AtMs ?? -1) < told.AtMs) heard.Seen = told; // #1059: e com ele o lugar
                         Add(world, ctx, book, listener, body, s.Value / 2); // o boato chega a quem mora com ele
+                    }
         }
         if (!s.Concluded && s.Value >= rules.ConcludeAt / Belief(world)) Conclude(world, ctx, s, observer, body);
     }

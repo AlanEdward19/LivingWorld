@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Spatial;
@@ -13,8 +14,8 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>#954: quem conclui a possessão e é violento só bate no corpo ao alcance do braço e sem parede no meio. Longe, larga o que fazia e vai
-/// até ele a pé (célula a célula, no passo dele, pelas portas e pela escada), atrás de onde o vê; perdendo-o de vista, vai até onde o viu por
-/// último e, sem achá-lo ali, desiste e fica de vigia. Cada trecho é um evento agendado (<see cref="BodyTaskSystem"/>, carga
+/// até ele a pé (célula a célula, no passo dele, pelas portas e pela escada), atrás de onde o vê. Sem vê-lo, vai só pelo que sabe (#1059): onde o viu
+/// por último ou lhe contaram, senão onde ele costuma estar nessa hora; num prédio, procura nos andares. Sem achá-lo, desiste e fica de vigia. Cada trecho é um evento agendado (<see cref="BodyTaskSystem"/>, carga
 /// <c>id|início|pc ou pv|corpo</c>): nada por tick, e fora de uma caminhada destas nada roda.</summary>
 public static class PossessionPursuit
 {
@@ -66,11 +67,16 @@ public static class PossessionPursuit
         if (starts)
         {
             if (body is not { IsAlive: true }) return;
-            if (!Free(world, observer)) { Confronted(ctx, observer, body, "vigilia"); return; }
-            SetOut(world, ctx, observer, body, startedMs, now);
+            if (!Free(world, observer) || Known(world, observer, body, now) is not { } place) { Confronted(ctx, observer, body, "vigilia"); return; }
+            SetOut(world, ctx, observer, body, place, startedMs, now);
         }
 
-        if (observer.BodyTask is not { Action: Action } task || task.StartedAtMs != startedMs) return; // outra coisa interrompeu a caminhada: fica a vigia
+        if (observer.BodyTask is not { Action: Action } task || task.StartedAtMs != startedMs) // outra coisa interrompeu a caminhada: fica a vigia
+        {
+            world.PursuitPaths?.Forget(observer.Id.Value);
+            return;
+        }
+
         if (body is not { IsAlive: true } || body.City != observer.City || LivingWorld.Simulation.Careers.CareerWork.IsAway(world, body)
             || !Able(world, observer))
         {
@@ -79,10 +85,17 @@ public static class PossessionPursuit
         }
 
         long until = Math.Min(now, task.UntilMs);
-        if (Sees(world, observer, body)) task = Aim(world, task, body);
+        var s = world.PossessionBook().Of(observer.Id.Value, body.Id.Value);
+        if (Notice(world, s, observer, body)) task = Aim(task, s.Seen!);
         while (!InReach(world, observer, body))
         {
-            if (NextCell(world, observer, task) is not { } next) { GiveUp(world, ctx, observer, body, now); return; } // chegou onde o viu e ele não está, ou não há caminho
+            if (NextCell(world, observer, task) is not { } next)
+            {
+                if (Upstairs(world, observer, task) is { } higher) { task = higher; continue; }
+                GiveUp(world, ctx, observer, body, now); // chegou e ele não está, ou não há caminho
+                return;
+            }
+
             var here = PlayerGround.PoseOf(world, observer);
             long cost = CellMs(world, observer, here, next.Cell);
             if (task.LastMs + cost > until)
@@ -96,14 +109,14 @@ public static class PossessionPursuit
             if (next.Floor == 0 && PlayerGround.FloorOf(observer) == 0 && Doors.Barred(world, ctx, observer, here, next.Cell) is not null) { GiveUp(world, ctx, observer, body, now); return; }
             Move(world, ctx, observer, task, here, next.Cell, next.Floor);
             task = task with { LastMs = task.LastMs + cost };
-            if (Sees(world, observer, body)) task = Aim(world, task, body);
+            if (Notice(world, s, observer, body)) task = Aim(task, s.Seen!);
         }
 
         Finish(world, observer, now);
-        Strike(world, ctx, world.PossessionBook().Of(observer.Id.Value, body.Id.Value), observer, body);
+        Strike(world, ctx, s, observer, body);
     }
 
-    private static void SetOut(WorldState world, TickContext ctx, Npc observer, Npc body, long startedMs, long now)
+    private static void SetOut(WorldState world, TickContext ctx, Npc observer, Npc body, BodySighting place, long startedMs, long now)
     {
         var from = PlayerGround.PoseOf(world, observer);
         Fainting.Drop(world, ctx, observer, now);
@@ -115,15 +128,51 @@ public static class PossessionPursuit
         }
 
         var task = new BodyTask(Action, startedMs, startedMs + world.Players.Possession.PursuitMinutes * 60_000L) { LastMs = startedMs, Partner = body.Id.Value };
-        observer.SetBodyTask(Aim(world, task, body));
+        observer.SetBodyTask(Aim(task, place));
     }
 
-    /// <summary>O último lugar onde o corpo foi visto: célula, andar (<see cref="BodyTask.Piece"/>) e prédio.</summary>
-    private static BodyTask Aim(WorldState world, BodyTask task, Npc body)
+    /// <summary>Aonde ir: célula, andar (<see cref="BodyTask.Piece"/>) e prédio.</summary>
+    private static BodyTask Aim(BodyTask task, BodySighting place) =>
+        task with { CellX = place.X, CellY = place.Y, Piece = place.Floor, Building = place.Building };
+
+    /// <summary>Se <paramref name="observer"/> vê o corpo agora, guarda onde e diz que sim.</summary>
+    internal static bool Notice(WorldState world, Suspicion s, Npc observer, Npc body)
     {
+        if (observer.CurrentAction == ActionType.Sleep || !Sees(world, observer, body)) return false;
         var at = PlayerGround.PoseOf(world, body);
-        int floor = PlayerGround.FloorOf(body);
-        return task with { CellX = at.X, CellY = at.Y, Piece = floor, Building = floor > 0 ? body.Interior!.Building.Value : 0 };
+        world.PossessionBook(); // o livro muda: marca o bloco para o hash
+        s.Seen = new BodySighting(at.X, at.Y, PlayerGround.FloorOf(body), PlayerGround.InsideBuilding(world, body) ?? BodySighting.Street, world.CurrentDate.TotalMilliseconds);
+        return true;
+    }
+
+    /// <summary>#1059: onde <paramref name="observer"/> acha que o corpo está, sem consultar onde ele está de verdade: o lugar em que o viu ou lhe disseram, se
+    /// recente; senão o trabalho, na hora em que a pessoa costuma trabalhar, ou a casa; senão o lugar antigo. Nulo = não faz ideia.</summary>
+    private static BodySighting? Known(WorldState world, Npc observer, Npc body, long now)
+    {
+        var s = world.PossessionBook().Of(observer.Id.Value, body.Id.Value);
+        if (Notice(world, s, observer, body)) return s.Seen;
+        if (s.Seen is { } seen && now - seen.AtMs <= world.Players.Possession.SightingMinutes * 60_000L) return seen;
+        var stage = world.LifeStageRules.LifeStageOf(body.AgeYears(world.CurrentDate));
+        var habit = LivingWorld.Simulation.Careers.CareerRoutine.Now(world, body, world.ActionCatalog, body.Profession == ProfessionType.None ? null : body.Profession, stage);
+        if (habit == ActionType.Work && body.Employer is { } employer && world.FindWorkplace(employer) is { } work) return Place(world, work.Building, work.Location, now);
+        if (body.Household is { } h && world.FindHousehold(h) is { } home) return Place(world, home.Dwelling, home.Location, now);
+        return s.Seen;
+    }
+
+    /// <summary>A porta (por dentro) do prédio, ou a célula do lugar sem prédio.</summary>
+    private static BodySighting Place(WorldState world, BuildingId? building, CellCoord at, long now) =>
+        building is { } id && world.FindBuilding(id) is { } place && place.CompletedAtTick <= world.CurrentDate.TotalHours && PlayerGround.DoorOf(place) is { } door
+            ? new BodySighting(door.Door.X, door.Door.Y, 0, id.Value, now)
+            : new BodySighting(at.X, at.Y, 0, BodySighting.Street, now);
+
+    /// <summary>Chegou ao prédio e não o acha neste andar: o de cima, pela escada; nulo no último, na rua ou sem escada.</summary>
+    private static BodyTask? Upstairs(WorldState world, Npc observer, BodyTask task)
+    {
+        int floor = PlayerGround.FloorOf(observer);
+        if (task.Building == BodySighting.Street || floor != task.Piece || PlayerGround.PoseOf(world, observer) != new CellCoord(task.CellX, task.CellY)
+            || world.FindBuilding(new BuildingId(task.Building)) is not { } place || StairOf(world, task.Building) is not { } stair
+            || floor + 1 >= BuildingLayoutCache.Of(place).Layout.FloorLayouts.Count) return null;
+        return task with { CellX = stair.X, CellY = stair.Y, Piece = floor + 1 };
     }
 
     /// <summary>A próxima célula do caminho até onde o corpo foi visto, com o andar em que se pisa nela; nulo se já está lá ou se não há caminho.
@@ -142,9 +191,7 @@ public static class PossessionPursuit
             goal = stair;
         }
 
-        var cache = new Dictionary<CellCoord, PlayerGround.Spot?>();
-        PlayerGround.Spot? At(CellCoord c) => cache.TryGetValue(c, out var spot) ? spot : cache[c] = PlayerGround.At(world, c, floor);
-        return PlayerWalk.Route(world, observer, floor, here, goal, At) is { Count: > 0 } route ? (route[0], floor) : null;
+        return (world.PursuitPaths ??= new PursuitPaths()).Next(world, observer.Id.Value, floor, observer.Interior?.Building, here, goal) is { } next ? (next, floor) : null;
     }
 
     private static CellCoord? StairOf(WorldState world, long building)
@@ -217,6 +264,7 @@ public static class PossessionPursuit
     /// <summary>O corpo volta à vida dele: dentro de um prédio, no térreo, ocupa o cômodo em que parou; e decide de novo.</summary>
     private static void Finish(WorldState world, Npc observer, long now)
     {
+        world.PursuitPaths?.Forget(observer.Id.Value);
         observer.SetBodyTask(null);
         observer.Step(now, 0, now);
         if (observer.Interior is null && PlayerGround.At(world, observer.CurrentLocation) is { } spot)

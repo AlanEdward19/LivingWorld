@@ -168,6 +168,8 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail(mute.Error!);
             if (players?.Possession.PursuitMinutesValue is < 1 or > 60) // #954
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.PursuitMinutesValue: deve ficar entre 1 e 60");
+            if (players?.Possession.SightingMinutesValue is < 1 or > 1440) // #1059
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession.SightingMinutesValue: deve ficar entre 1 e 1440");
             world.UsePlayers(players);
         }
 
