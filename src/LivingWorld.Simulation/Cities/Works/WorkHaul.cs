@@ -324,7 +324,7 @@ internal static class WorkHaul
 
     /// <summary>A mata mais perto do lote: a célula logo fora dos limites da cidade, do lado mais perto, que se alcança a pé do lote
     /// (água e terreno sem passagem ficam de fora); sem nenhuma, a borda mais perto.</summary>
-    private static CellCoord WoodsFor(WorldState world, LivingWorld.Domain.Cities.City city, CellCoord site, ResourceType resource)
+    internal static CellCoord WoodsFor(WorldState world, LivingWorld.Domain.Cities.City city, CellCoord site, ResourceType resource)
     {
         // #243: a árvore viva mais perto do lote (a mesma que o jogador vê e corta, com madeira que se esgota), alcançável a pé
         var map = world.Map;

@@ -1,0 +1,7 @@
+{
+  "Issue": 196,
+  "Seeds": [1, 2, 3, 4, 5, 6],
+  "Years": 6,
+  "MinInventionsPer100PersonYears": 0.0,
+  "MaxInventionsPer100PersonYears": 1000.0
+}
