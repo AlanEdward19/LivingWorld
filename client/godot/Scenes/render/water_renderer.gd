@@ -43,10 +43,13 @@ uniform vec4 sky : source_color = vec4(0.74, 0.85, 0.93, 1.0);
 uniform vec4 ice : source_color = vec4(0.84, 0.89, 0.93, 1.0);
 uniform float ice_amount = 0.0;
 uniform vec2 flow = vec2(0.0);
+uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0);
 varying vec3 wpos;
 varying float depth;
+varying float off; // unidades além da borda do mapa: ali a água some na cor do rio que o chão de fora já traz pintada
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	off = length(max(max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw), vec2(0.0)));
 	depth = UV.x;
 }
 void fragment() {
@@ -63,7 +66,7 @@ void fragment() {
 	col = mix(col, sky.rgb, 0.12 + 0.45 * fres);
 	col += vec3(0.05) * pow(wave, 6.0) * still;
 	ALBEDO = mix(col, ice.rgb, ice_amount);
-	ALPHA = mix(0.75 + 0.22 * smoothstep(0.0, 0.5, depth), 1.0, ice_amount);
+	ALPHA = mix(0.75 + 0.22 * smoothstep(0.0, 0.5, depth), 1.0, ice_amount) * (1.0 - smoothstep(1.0, 8.0, off));
 	ROUGHNESS = mix(0.22, 0.5, ice_amount);
 	SPECULAR = 0.45;
 }
@@ -105,6 +108,40 @@ static func split(rivers: Dictionary) -> Dictionary:
 		for cell in piece:
 			into[cell] = true
 	return {"bodies": bodies, "springs": springs}
+
+
+## O rio (ou lago) que chega à borda do mapa segue `PAST` células para fora, reto, com a mesma largura: antes a água acabava redonda na última
+## célula e o leito seco virava uma mancha bege até o horizonte. Só desenho: as células de fora não existem no motor (nada para clicar).
+const PAST := 10
+static func past_edge(bodies: Dictionary, terrain: Dictionary) -> Dictionary:
+	if bodies.is_empty() or terrain.is_empty():
+		return bodies
+	var lo := Vector2i(1 << 30, 1 << 30)
+	var hi := Vector2i(-(1 << 30), -(1 << 30))
+	for cell: Vector2i in terrain:
+		lo = Vector2i(mini(lo.x, cell.x), mini(lo.y, cell.y))
+		hi = Vector2i(maxi(hi.x, cell.x), maxi(hi.y, cell.y))
+	var out := bodies.duplicate()
+	for cell: Vector2i in bodies:
+		var way := Vector2i(-1 if cell.x == lo.x else 1 if cell.x == hi.x else 0, 0)
+		if way == Vector2i.ZERO:
+			way = Vector2i(0, -1 if cell.y == lo.y else 1 if cell.y == hi.y else 0)
+		if way == Vector2i.ZERO:
+			continue
+		for k in range(1, PAST + 1):
+			out[cell + way * k] = true
+	return out
+
+
+## A cor da água vista de cima (linear), para pintar o rio além da malha: entre o raso e o fundo, com o céu refletido; gelo quando congelada.
+static func edge_color(frozen: float) -> Vector3:
+	var seen := Palette.muted(COLORS.shallow).lerp(Palette.muted(COLORS.deep), 0.6).lerp(Palette.muted(COLORS.sky), 0.15).lerp(Palette.muted(COLORS.ice), frozen).srgb_to_linear()
+	return Vector3(seen.r, seen.g, seen.b)
+
+
+func set_map(rect: Rect2) -> void:
+	if material != null:
+		material.set_shader_parameter("map_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 
 
 ## O campo da água num ponto (em células; sem o corte das células secas): a soma das bolhas das células com água perto.
