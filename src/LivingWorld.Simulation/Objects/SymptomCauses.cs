@@ -39,9 +39,12 @@ public static class SymptomCauses
     /// <summary>A sensação térmica onde o corpo está: a do tempo na célula; dentro de um prédio sem ventilação, a sombra tira <c>indoorDropC</c>. Nula sem tempo no mundo.</summary>
     public static double? FeltC(WorldState world, Npc npc, HeatRules heat)
     {
-        if (world.Weather is null || WeatherNow.RowAt(world, npc.CurrentLocation) is not { } row) return null;
-        double feel = WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, npc.CurrentLocation, world.CurrentDate.TotalHours), row);
-        return PlayerGround.InsideBuilding(world, npc) is not null ? feel - heat.IndoorDropC : feel;
+        if (world.Weather is null) return null;
+        long? inside = PlayerGround.InsideBuilding(world, npc);
+        var at = (inside is { } id ? WeatherNow.DoorstepOf(world, id) : null) ?? npc.CurrentLocation; // #341: dentro, o tempo é o da casa, igual em todo cômodo
+        if (WeatherNow.RowAt(world, at) is not { } row) return null;
+        double feel = WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row);
+        return inside is not null ? feel - heat.IndoorDropC : feel;
     }
 
     private static void Heat(WorldState world, TickContext ctx, Npc npc, SymptomRules rules, HeatRules heat, long ms)
