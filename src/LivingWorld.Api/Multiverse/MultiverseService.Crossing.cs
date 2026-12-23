@@ -1,3 +1,4 @@
+using System.Globalization;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -15,9 +16,6 @@ public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = 
 // Parte de MultiverseService: a pessoa que atravessa (o corpo, a cápsula, a chegada) e as travessias que o próprio mundo pediu.
 public sealed partial class MultiverseService
 {
-    /// <summary>Uma travessia em curso grava mundos: o aviso de gravação não coleta nem abre outra no meio.</summary>
-    private bool _moving;
-
     /// <summary>Quem é o viajante do pedido de um jogador: o corpo que ele conduz agora.</summary>
     public Voyager? VoyagerOf(string playerId)
     {
@@ -62,62 +60,65 @@ public sealed partial class MultiverseService
         _ => null,
     };
 
-    /// <summary>Tira a pessoa do universo aberto e a põe a caminho de <paramref name="to"/>. A ordem de gravação é a que não perde nem
+    private static TickContext ContextOf(WorldState world, BufferingWorldEventSink sink) => new(world, world.Rng, world.Scheduler, sink);
+
+    /// <summary>Um universo com o que é preciso para mexer nele: aberto ou parado, a conta é a mesma.</summary>
+    private sealed record Place(MultiverseRegistry Registry, Guid Id, WorldState World, TickContext Context, Action Save);
+
+    /// <summary>Tira a pessoa do universo e a põe a caminho de <paramref name="to"/>. A ordem de gravação é a que não perde nem
     /// duplica ninguém numa queda: a origem com a cápsula, o registro com ela a caminho, a origem quitada.</summary>
-    private TravelerCapsule Depart(MultiverseRegistry registry, WorldState origin, Npc npc, UniverseRecord to, long arrivesAtMs)
+    private OpenCrossing Depart(Place origin, Npc npc, UniverseRecord to, long arrivesAtMs)
     {
-        var from = registry.ActiveId;
-        var capsule = Crossing.Leave(origin, _library.ContextOf(origin), npc, to.Seed);
-        _library.Save(origin);
+        var (registry, from, world, ctx, save) = origin;
+        var capsule = Crossing.Leave(world, ctx, npc, to.Seed);
+        save();
         var home = registry.Universes.FirstOrDefault(u => u.Seed == capsule.HomeSeed)?.Id ?? from;
-        registry.Open(new OpenCrossing(capsule.CrossingId, home, capsule.Home, to.Id, capsule, arrivesAtMs));
-        registry.Append("crossed", [from, to.Id], npc.Name, [origin.CurrentDate.TotalMilliseconds, arrivesAtMs]);
-        _store.Save(registry);
-        Crossing.Settle(origin, capsule.CrossingId);
-        return capsule;
+        var crossing = new OpenCrossing(capsule.CrossingId, home, capsule.Home, to.Id, capsule, arrivesAtMs);
+        registry.Open(crossing);
+        registry.Append("crossed", [from, to.Id], npc.Name, [world.CurrentDate.TotalMilliseconds, arrivesAtMs]);
+        Persist(registry);
+        Crossing.Settle(world, capsule.CrossingId);
+        return crossing;
     }
 
-    /// <summary>Quem estava a caminho de <paramref name="id"/> e cuja hora já passou por lá chega. Repetir não duplica: quem já está, está.</summary>
-    private static List<(string Crossing, NpcId Body)> Receive(MultiverseRegistry registry, Guid id, WorldState world, TickContext ctx)
-    {
-        var arrived = new List<(string, NpcId)>();
-        foreach (var crossing in registry.Crossings)
-        {
-            if (crossing.To != id || crossing.Waiting is not { } capsule || crossing.ArrivesAtMs > world.CurrentDate.TotalMilliseconds) continue;
-            arrived.Add((crossing.Id, Crossing.Here(world, capsule) ?? Crossing.Arrive(world, ctx, capsule).Id));
-        }
-        return arrived;
-    }
+    /// <summary>Quem estava a caminho chega. Repetir não duplica: quem já está, está.</summary>
+    private static NpcId Receive(WorldState world, TickContext ctx, TravelerCapsule capsule) => Crossing.Here(world, capsule) ?? Crossing.Arrive(world, ctx, capsule).Id;
 
     /// <summary>Troca o universo aberto, com <paramref name="voyager"/> se alguém atravessa. Quem conduz outro corpo aqui o solta pela
-    /// regra da saída (o corpo segue a vida dele); a velocidade e a pausa continuam como estavam. Devolve o corpo de quem chegou.</summary>
-    private NpcId? Arrive(MultiverseRegistry registry, Guid id, WorldState world, Voyager? voyager = null)
+    /// regra da saída (o corpo segue a vida dele); a velocidade e a pausa continuam como estavam. Devolve o corpo de quem chegou.
+    /// O portão é preso duas vezes, cada uma pelo tempo de uma gravação: na partida e na troca.</summary>
+    private NpcId? Arrive(MultiverseRegistry registry, WorldState origin, Guid id, WorldState world, Voyager? voyager)
     {
-        var from = registry.ActiveId;
-        var origin = _host.Current;
-        _moving = true;
-        try
+        Guid from;
+        OpenCrossing? crossing = null;
+        bool own = false;
+        var mode = PossessionMode.Common;
+        lock (_library.Gate)
         {
-            NpcId? body = null;
-            bool own = false;
-            var mode = PossessionMode.Common;
-            string? crossing = null;
+            SameWorld(origin);
+            from = registry.ActiveId;
             if (voyager is not null)
             {
                 if (Unfit(origin, voyager, out var npc, out _) is { } unfit) throw new InvalidOperationException(unfit);
                 own = voyager.PlayerId is not null && npc!.PlayerCharacterOf == voyager.PlayerId;
                 mode = npc!.ControlMode ?? PossessionMode.Common;
-                crossing = Depart(registry, origin, npc, registry.Find(id)!, world.CurrentDate.TotalMilliseconds).CrossingId;
+                crossing = Depart(new Place(registry, from, origin, _library.ContextOf(origin), () => _library.Save(origin)), npc,
+                    registry.Find(id)!, world.CurrentDate.TotalMilliseconds);
             }
+        }
+        NpcId? body = null;
+        if (crossing?.Waiting is { } capsule)
+        {
             var sink = new BufferingWorldEventSink();
-            var arrived = Receive(registry, id, world, new TickContext(world, world.Rng, world.Scheduler, sink));
+            body = Receive(world, ContextOf(world, sink), capsule);
+            _library.SaveDormant(id, world, sink); // o que aconteceu ao chegar é da história de lá
+        }
+        lock (_library.Gate)
+        {
+            SameWorld(origin);
             _players.ReleaseBodiesOnOpen();
-            _library.Switch(id, world, _host, _clockFor(world), sink);
-            foreach (var (done, npc) in arrived)
-            {
-                registry.Arrived(done);
-                if (done == crossing) body = npc;
-            }
+            _library.Switch(id, world, _host, _clockFor(world));
+            if (crossing is not null) registry.Arrived(crossing.Id);
             _players.ReleaseBodiesOnOpen(); // o save pode ter vindo com alguém conduzido
             if (body is { } mine && voyager!.PlayerId is { } player)
             {
@@ -125,82 +126,127 @@ public sealed partial class MultiverseService
                 _players.Embody(player, mine, mode);
             }
             registry.Append("entered", [from, id], "");
-            _store.Save(registry);
+            Persist(registry);
             return body;
         }
-        finally { _moving = false; }
     }
 
-    /// <summary>O que o mundo aberto deve ao multiverso a cada gravação: quem ficou no meio de uma travessia interrompida, quem morreu
-    /// longe de casa, quem chega agora e quem pediu para partir.</summary>
-    private void Attend(MultiverseRegistry registry, Guid id, WorldState world)
+    /// <summary>A virada do dia do universo aberto, avisada pelo relógio dele (quem o faz andar já tem o portão).</summary>
+    private void DayTurned(WorldState world)
     {
-        _moving = true;
-        try
+        if (world.Multiverse is null) return;
+        lock (_library.Gate)
+            if (ReferenceEquals(world, _host.Current) && Sync(_library.CurrentId, world) is { } registry)
+                Attend(new Place(registry, _library.CurrentId, world, _library.ContextOf(world), () => _library.Save(world)));
+    }
+
+    /// <summary>A mesma virada num universo parado que está sendo vivido.</summary>
+    private void DayTurnedDormant(Guid id, WorldState world, BufferingWorldEventSink sink)
+    {
+        lock (_library.Gate)
+            if (_store.Of(id) is { } registry)
+                Attend(new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink)));
+    }
+
+    /// <summary>O que um universo deve ao multiverso a cada virada de dia: quem ficou no meio de uma travessia interrompida, quem morreu
+    /// longe de casa, quem chega e quem pediu para partir. O instante é do mundo, nunca o de gravar: aberto ou parado, a história é a mesma.</summary>
+    private void Attend(Place place)
+    {
+        var (registry, id, world, ctx, save) = place;
+        bool changed = Recover(registry, world, ctx);
+        foreach (var crossing in registry.Crossings.Where(c => c.To == id).ToArray())
         {
-            bool changed = Recover(registry, world);
-            foreach (var crossing in registry.Crossings.Where(c => c.To == id && c.Waiting is null).ToArray())
-                if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == crossing.Id) is { } link && world.FindNpc(link.Body) is null or { DeathDate: not null })
-                    registry.Close(crossing.Id); // ninguém volta: a casa dele e esta linha já não se seguram por ele
-            foreach (var (crossing, _) in Receive(registry, id, world, _library.ContextOf(world))) { registry.Arrived(crossing); changed = true; }
-            foreach (var request in world.Multiverse!.Requests.ToArray())
+            if (crossing.Waiting is { } capsule)
             {
-                world.TouchMultiverse().Answered(request);
-                changed = true;
-                Grant(registry, world, request);
+                if (crossing.ArrivesAtMs > world.CurrentDate.TotalMilliseconds) continue;
+                Receive(world, ctx, capsule);
+                save();
+                registry.Arrived(crossing.Id);
+                Persist(registry);
             }
-            if (changed) _library.Save(world);
+            else if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == crossing.Id) is { } link && world.FindNpc(link.Body) is null or { DeathDate: not null })
+                registry.Close(crossing.Id); // ninguém volta: a casa dele e esta linha já não se seguram por ele
         }
-        finally { _moving = false; }
+        foreach (var request in world.Multiverse!.Requests.ToArray())
+        {
+            world.TouchMultiverse().Answered(request);
+            changed = true;
+            Grant(place, request);
+        }
+        if (changed) save();
     }
 
     /// <summary>Uma cápsula que o registro não conhece é travessia que caiu no meio: a pessoa volta a si. As outras estão quitadas.</summary>
-    private bool Recover(MultiverseRegistry registry, WorldState world)
+    private static bool Recover(MultiverseRegistry registry, WorldState world, TickContext ctx)
     {
         bool changed = false;
         foreach (var absent in world.Multiverse!.Absent.Where(a => a.InTransit is not null).ToArray())
         {
             changed = true;
             if (registry.Crossings.Any(c => c.Id == absent.CrossingId)) Crossing.Settle(world, absent.CrossingId);
-            else Crossing.Undo(world, _library.ContextOf(world), absent);
+            else Crossing.Undo(world, ctx, absent);
         }
         return changed;
     }
 
-    /// <summary>Leva adiante a travessia que um poder abriu dentro do mundo. O jogador vai junto do corpo que conduz (fora desta
-    /// gravação); os outros partem sozinhos, e chegam quando a história do destino for vivida até ali.</summary>
-    private void Grant(MultiverseRegistry registry, WorldState world, CrossingRequest request)
+    /// <summary>Leva adiante a travessia que um poder abriu dentro do mundo. O jogador vai junto do corpo que conduz, com o mundo parado nesta
+    /// virada até ele partir; os outros partem sozinhos, e chegam quando a história do destino for vivida até ali. Sem para onde ir, ou com o
+    /// multiverso cheio, a passagem falha em quem a abriu.</summary>
+    private void Grant(Place place, CrossingRequest request)
     {
+        var (registry, id, world, ctx, save) = place;
         if (world.FindNpc(request.Npc) is not { IsAlive: true } npc) return;
-        if (npc.ControllerId is { } player)
+        var target = request.ToMs is null ? Nearest(registry, id, world, npc) : null;
+        if (request.ToMs is null ? target is null : Full(registry, world.Multiverse!.Rules) is not null)
+        {
+            CrossingRoll.Fizzle(world, ctx, npc);
+            return;
+        }
+        if (npc.ControllerId is { } player && ReferenceEquals(world, _host.Current))
         {
             var voyager = new Voyager(npc.Id, player, Paid: true);
-            var target = request.ToMs is null ? Nearest(registry, world, npc) : null;
-            if (request.ToMs is null && target is null) return;
-            Following = Task.Run(() => { if (request.ToMs is { } back) Jump(back, true, null, request.Source, voyager); else Enter(target!.Id, voyager); });
+            var hold = Hold(waits: true);
+            var before = Running;
+            _calledAway = true;
+            Following = Task.Run(async () =>
+            {
+                using (hold)
+                {
+                    await before; // o avanço do próprio mundo, se era ele que corria, para nesta virada
+                    _calledAway = false;
+                    if (request.ToMs is { } back) Jump(back, true, null, request.Source, voyager);
+                    else // o que falta viver lá pode passar do orçamento de um pedido: o poder já foi gasto, então segue até chegar
+                        while (Enter(target!.Id, voyager) is { Ok: true, Value.Partial: true } && !_cancel) await Running;
+                }
+            });
             return;
         }
-        if (request.ToMs is null)
-        {
-            if (Nearest(registry, world, npc) is not { } target) return; // não há para onde: o poder se perdeu no vazio
-            if (CrossingRoll.Attempt(world, _library.ContextOf(world), npc, null).Opened) Depart(registry, world, npc, target, registry.NowMs(target));
-            return;
-        }
-        var attempt = CrossingRoll.Attempt(world, _library.ContextOf(world), npc, request.ToMs);
+        var attempt = CrossingRoll.Attempt(world, ctx, npc, request.ToMs);
         if (!attempt.Opened) return;
-        var opened = OpenBranch(registry, world, attempt.ToMs!.Value, null, request.Source);
-        if (opened.Ok) Depart(registry, world, npc, registry.Find(opened.Value!.Id)!, opened.Value.AtMs);
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (target is not null)
+        {
+            Depart(place, npc, target, MultiverseRegistry.Across(registry.Find(id)!, now, target));
+            return;
+        }
+        // a hora é a da grade e o nome sai de quem, onde e quando: a mesma linha, viva este mundo aberto ou parado
+        long aim = InstantGrid.Aim(world.Calendar, world.Multiverse!.Rules.Instants, attempt.ToMs!.Value / WorldMillis.PerHour, world.CurrentDate.TotalHours,
+            registry.Find(id)!.DivergeMs / WorldMillis.PerHour);
+        var opened = OpenBranch(registry, id, world, save, aim * WorldMillis.PerHour, null,
+            string.Create(CultureInfo.InvariantCulture, $"{request.Source}-{npc.Id.Value}-{world.Seed:x}-{now}"), numbered: false);
+        if (opened.Ok) Depart(place, npc, registry.Find(opened.Value!.Id)!, opened.Value.AtMs);
+        else CrossingRoll.Fizzle(world, ctx, npc);
     }
 
     /// <summary>A travessia do jogador pedida por poder dentro do mundo (os testes esperam por ela).</summary>
     public Task Following { get; private set; } = Task.CompletedTask;
 
     /// <summary>Para onde vai quem só abre a porta: para casa, se está longe dela; senão o universo mais próximo (empate por id).</summary>
-    private UniverseRecord? Nearest(MultiverseRegistry registry, WorldState world, Npc npc)
+    private static UniverseRecord? Nearest(MultiverseRegistry registry, Guid from, WorldState world, Npc npc)
     {
         if (world.Multiverse!.LinkOf(npc.Id) is { } link && registry.Universes.FirstOrDefault(u => u.Seed == link.HomeSeed) is { } home) return home;
-        double[] here = registry.PositionOf(registry.Find(registry.ActiveId)!);
-        return registry.Universes.Where(u => u.Id != registry.ActiveId)
+        double[] here = registry.PositionOf(registry.Find(from)!);
+        return registry.Universes.Where(u => u.Id != from)
             .OrderBy(u => registry.PositionOf(u).Zip(here, (a, b) => (a - b) * (a - b)).Sum()).ThenBy(u => u.Id).FirstOrDefault();
     }
 }

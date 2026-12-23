@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Api.Multiverse;
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Integration.Visual;
@@ -68,6 +70,56 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Contract("multiverse-job", job);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/multiverse/jobs/{job["jobId"]}")).StatusCode);
         Assert.Equal(1, World.BranchId.Value);
+
+        // apagar, coletar e cancelar são ordens de admin (cancelar, também de quem pediu)
+        string root = universes[0]!["id"]!.GetValue<string>(), line = universes[1]!["id"]!.GetValue<string>();
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.DeleteAsync($"/multiverse/universes/{line}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsync("/multiverse/collect", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.DeleteAsync($"/multiverse/jobs/{job["jobId"]}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.DeleteAsync($"/multiverse/jobs/{job["jobId"]}?playerId=outro")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/multiverse/jobs/{job["jobId"]}")).StatusCode); // já terminou
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"/multiverse/jobs/{Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/multiverse/universes/{root}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/multiverse/universes/{line}")).StatusCode); // é o aberto
+        Contract("multiverse-collect", await Json(await admin.PostAsync("/multiverse/collect", null)));
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/multiverse/enter", new { universeId = root })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/multiverse/universes/{line}")).StatusCode);
+    }
+
+    /// <summary>Durante uma travessia o mundo aberto não é trocado nem anda: as rotas respondem 409 com o motivo, e nada muda.</summary>
+    [Fact]
+    public async Task Routes_that_switch_or_move_the_open_world_answer_409_while_a_crossing_runs()
+    {
+        var admin = _factory.CreateAdminClient();
+        var library = _factory.Services.GetRequiredService<SavedWorldLibrary>();
+        var (moving, waits, world, date) = (library.Moving, library.Waits, World, World.CurrentDate);
+        library.Moving = () => MultiverseService.BusyError;
+        library.Waits = () => true;
+        var simulation = _factory.Services.GetRequiredService<SimulationHost>();
+        bool paused = simulation.IsPaused;
+        simulation.Pause();
+        try
+        {
+            string scenario = LivingWorld.Tests.Integration.World.WorldCreateEndpointsTests.FullValidScenario(690_409).ToJsonString();
+            foreach (var response in new[]
+            {
+                await admin.PostAsync($"/worlds/{library.CurrentId}/load", null),
+                await admin.PostAsJsonAsync("/worlds/create", new CreateWorldRequest(scenario, "No meio")),
+                await admin.PostAsync("/simulation/step", null),
+            })
+            {
+                Assert.True(response.StatusCode == HttpStatusCode.Conflict, $"{response.RequestMessage!.RequestUri}: {response.StatusCode}");
+                var body = await Json(response); // criar mundo sempre respondeu a frase solta
+                Assert.Equal(MultiverseService.BusyError, (body is JsonObject ? body["error"]! : body).GetValue<string>());
+            }
+            Assert.Same(world, World);
+            Assert.Equal(date, World.CurrentDate);
+        }
+        finally
+        {
+            (library.Moving, library.Waits) = (moving, waits);
+            if (!paused) simulation.Resume();
+        }
     }
 
     private static void Contract(string name, JsonNode body) => ApiContractTests.AssertMatchesContract($"shape.{name}.json", ApiContractTests.ShapeOf(body));

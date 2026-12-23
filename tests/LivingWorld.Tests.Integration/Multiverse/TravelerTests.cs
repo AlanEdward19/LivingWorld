@@ -1,6 +1,7 @@
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
@@ -237,21 +238,85 @@ public class TravelerTests
         var mother = host.Library.CurrentId;
         host.World.TouchMultiverse().Request(new CrossingRequest(npc.Id, host.World.CurrentDate.TotalMilliseconds, JumpPower, 3 * DayMs));
         host.Library.Save(host.World);
+        Assert.Single(host.World.Multiverse!.Requests); // gravar não é hora de partir: a hora é a virada do dia
+        host.Live(1);
 
         Assert.True(host.World.FindNpc(npc.Id)!.IsAway);
         Assert.Empty(host.World.Multiverse!.Requests);
         Assert.Equal(mother, host.Library.CurrentId);
         var child = host.Service.Universes().Single(u => u.Id != mother);
         Assert.Equal(["traveler"], child.AnchorKinds);
+        Assert.Equal(0, child.DivergeMs); // quem não escolhe a hora volta à virada de mês
         host.Live(10);
 
         Assert.True(host.Enter(child.Id).Entered);
         var link = Assert.Single(host.World.Multiverse!.Travelers);
-        Assert.Equal((3 * DayMs, npc.Id), (link.ArrivedAtMs, link.Home)); // chegou no começo da linha e viveu nela
-        Assert.Equal(13 * DayMs, host.World.CurrentDate.TotalMilliseconds);
+        Assert.Equal((DayMs, npc.Id), (link.ArrivedAtMs, link.Home)); // chegou na primeira virada de dia da linha e viveu nela
+        Assert.Equal(10 * DayMs, host.World.CurrentDate.TotalMilliseconds);
         Assert.True(host.Enter(mother).Entered);
         Assert.True(host.Enter(child.Id).Entered);
         Assert.Single(host.World.Multiverse!.Travelers); // não chega duas vezes
+    }
+
+    /// <summary>O mesmo mundo, com alguém que abriu a passagem no meio do dia: aberto, gravado a cada hora ou parado e vivido depois, ele parte
+    /// no mesmo dia e a história da mãe é a mesma.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Departure_does_not_depend_on_when_the_world_is_saved_or_who_is_watching(bool jump)
+    {
+        (string Hash, Guid[] Lines, long GoneAt) Tell(bool hourly, bool dormant)
+        {
+            using var host = new MultiverseHost(rules: Easy, powers: Powers("multiverse.jump:2", "multiverse.cross"));
+            var home = host.Library.CurrentId;
+            var far = host.Service.CreateForeign(new(File.ReadAllText(Path.Combine(MultiverseServiceTests.RepoRoot(), "scenarios", "default.json")), "Longe")).Value!;
+            host.Live(4);
+            for (int h = 0; h < 5; h++) host.Host.Clock.Tick(host.World);
+            var npc = Adult(host.World);
+            host.World.TouchMultiverse().Request(new CrossingRequest(npc.Id, host.World.CurrentDate.TotalMilliseconds, JumpPower, jump ? 3 * DayMs : null));
+            host.Library.Save(host.World);
+            if (dormant)
+            {
+                Assert.True(host.Enter(far.Id).Entered);
+                for (int h = 0; h < 19 + 20 * 24; h++) host.Host.Clock.Tick(host.World);
+                host.Library.Save(host.World);
+                Assert.True(host.Enter(home).Entered);
+            }
+            else
+                for (int h = 0; h < 19 + 20 * 24; h++)
+                {
+                    host.Host.Clock.Tick(host.World);
+                    if (hourly) host.Library.Save(host.World);
+                }
+            Assert.Equal(25 * DayMs, host.World.CurrentDate.TotalMilliseconds);
+            var gone = Assert.Single(host.World.Multiverse!.Absent);
+            Assert.Equal(npc.Id, gone.Home);
+            return (WorldSnapshot.CanonicalHash(host.World), [.. host.Service.Universes().Select(u => u.Id).Order()], host.World.FindNpc(npc.Id)!.DisappearedAtTick!.Value);
+        }
+
+        var open = Tell(hourly: false, dormant: false);
+        Assert.Equal(5 * 24, open.GoneAt);
+        foreach (var other in new[] { Tell(hourly: true, dormant: false), Tell(hourly: false, dormant: true) })
+        {
+            Assert.Equal((open.Hash, open.GoneAt), (other.Hash, other.GoneAt));
+            Assert.Equal(open.Lines, other.Lines);
+        }
+    }
+
+    /// <summary>Sem lugar para mais uma linha, a passagem de quem mora no mundo falha nele: ninguém é apagado, ele se fere e a história conta.</summary>
+    [Fact]
+    public void Person_who_opens_the_way_in_a_full_multiverse_is_hurt_and_stays()
+    {
+        using var host = new MultiverseHost(rules: Easy with { MaxUniverses = 1, Travel = Easy.Travel with { Injury = 20 } }, powers: Powers("multiverse.jump:2"));
+        host.Live(3);
+        var npc = Adult(host.World);
+        npc.SetHealth(90);
+        host.World.TouchMultiverse().Request(new CrossingRequest(npc.Id, host.World.CurrentDate.TotalMilliseconds, JumpPower, DayMs));
+        host.Live(1);
+        Assert.False(host.World.FindNpc(npc.Id)!.IsAway);
+        Assert.InRange(host.World.FindNpc(npc.Id)!.Health, 1, 75);
+        Assert.Single(host.Service.Universes());
+        Assert.Contains(host.Library.Repository.LoadEvents(BranchId.Root), e => e.Kind == nameof(WorldEventKind.CrossingWentWrong) && e.Payload.Contains($"{npc.Id.Value}", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -264,7 +329,7 @@ public class TravelerTests
         var (coin, supply, health) = (npc.Wallet.Amount, Supply(host.World), npc.Health);
         Crossing.Leave(host.World, Context(host.World), npc, 123); // o processo caiu antes de o registro saber
         Assert.True(host.World.FindNpc(npc.Id)!.IsAway);
-        host.Library.Save(host.World);
+        host.Live(1);
 
         var back = host.World.FindNpc(npc.Id)!;
         Assert.Equal((true, coin, health, supply), (back.IsAlive, back.Wallet.Amount, back.Health, Supply(host.World)));

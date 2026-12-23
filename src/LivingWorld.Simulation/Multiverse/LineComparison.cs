@@ -12,63 +12,88 @@ public sealed record LineFigures(long AtMs, long Population, long Births, long D
 /// <summary>Quem vive só de um lado. <paramref name="Elsewhere"/>: o que houve com a mesma pessoa no outro: dead, away ou neverBorn.</summary>
 public sealed record OnlyHere(NpcId Id, string Name, int AgeYears, string Elsewhere);
 
-/// <summary>#690: duas linhas lado a lado. Só lê. Universos sem raiz comum não têm gente em comum: comparam-se os números.</summary>
-public sealed record LineComparison(
-    long? SharedUntilMs, LineFigures A, LineFigures B, Fact? FirstOnlyInA, Fact? FirstOnlyInB,
-    IReadOnlyList<OnlyHere> OnlyInA, IReadOnlyList<OnlyHere> OnlyInB, int SameInBoth)
+/// <summary>O que uma comparação precisa de um mundo, copiado: lê-se o mundo aberto num instante e compara-se depois, sem segurá-lo.</summary>
+public sealed class LineDigest
 {
-    public static LineComparison Between(WorldState a, WorldState b)
+    private sealed record Person(string Name, WorldDate Birth, bool Alive, bool Dead);
+
+    private readonly ulong _seed;
+    private readonly UniverseLineage? _lineage;
+    private readonly WorldDate _now;
+    private readonly Dictionary<long, Person> _people;
+    private readonly Dictionary<long, WorldDate> _archived;
+    private readonly Fact[] _facts;
+    private readonly long[] _births, _deaths;
+    private readonly long _population, _wealth;
+    private readonly int _cities, _technologies;
+
+    public LineDigest(WorldState world)
     {
-        long? shared = UniverseLineage.SharedUntilMs(a.Seed, a.Multiverse?.Lineage, b.Seed, b.Multiverse?.Lineage);
-        long nowA = a.CurrentDate.TotalMilliseconds, nowB = b.CurrentDate.TotalMilliseconds;
-        // a mesma linha (ou mãe e filha antes da separação) em dois instantes: até o mais antigo deles a história é uma só
-        if (shared is { } until) shared = Math.Min(until, Math.Min(nowA, nowB));
-        long since = shared ?? 0;
-        var (firstA, firstB) = shared is null ? (null, null) : (FirstOnlyIn(a, b, since), FirstOnlyIn(b, a, since));
-        var onlyA = shared is null ? [] : Missing(a, b, since);
-        var onlyB = shared is null ? [] : Missing(b, a, since);
-        int same = shared is null ? 0 : a.Npcs.Count(n => n.IsAlive) - onlyA.Count;
-        return new LineComparison(shared, Figures(a, since), Figures(b, since), firstA, firstB, onlyA, onlyB, same);
+        (_seed, _lineage, _now) = (world.Seed, world.Multiverse?.Lineage, world.CurrentDate);
+        _people = world.Npcs.ToDictionary(n => n.Id.Value, n => new Person(n.Name, n.BirthDate, n.IsAlive, n.DeathDate is not null));
+        var archive = world.ColdArchive.AllNpcSummaries;
+        _archived = archive.ToDictionary(e => e.Key, e => e.Value.BirthDate);
+        _facts = [.. world.Facts];
+        _births = [.. world.Npcs.Select(n => n.BirthDate.TotalMilliseconds), .. archive.Values.Select(n => n.BirthDate.TotalMilliseconds)];
+        _deaths = [.. world.Npcs.Select(n => n.DeathDate).Concat(archive.Values.Select(n => n.DeathDate)).OfType<WorldDate>().Select(d => d.TotalMilliseconds)];
+        _population = world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => (long)c.AggregatePool.Count);
+        _wealth = world.ActiveCities().Sum(c => CityPopulationQuery.Wealth(world, c.Id));
+        (_cities, _technologies) = (world.ActiveCities().Count(), world.Technologies.Count);
     }
 
-    private static LineFigures Figures(WorldState world, long since)
-    {
-        var people = world.Npcs.Select(n => (n.BirthDate, n.DeathDate)).Concat(world.ColdArchive.AllNpcSummaries.Values.Select(n => (n.BirthDate, n.DeathDate))).ToArray();
-        return new LineFigures(world.CurrentDate.TotalMilliseconds,
-            world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => (long)c.AggregatePool.Count),
-            people.Count(p => p.BirthDate.TotalMilliseconds > since), people.Count(p => p.DeathDate is { } death && death.TotalMilliseconds > since),
-            world.ActiveCities().Sum(c => CityPopulationQuery.Wealth(world, c.Id)), world.ActiveCities().Count(), world.Technologies.Count);
-    }
+    public long NowMs => _now.TotalMilliseconds;
+    public int Alive => _people.Values.Count(p => p.Alive);
+
+    public static long? SharedUntilMs(LineDigest a, LineDigest b) =>
+        UniverseLineage.SharedUntilMs(a._seed, a._lineage, b._seed, b._lineage) is { } until
+            ? Math.Min(until, Math.Min(a.NowMs, b.NowMs)) : null; // a mesma linha em dois instantes: até o mais antigo deles a história é uma só
+
+    public LineFigures Figures(long since) => new(NowMs, _population, _births.Count(ms => ms > since), _deaths.Count(ms => ms > since), _wealth, _cities, _technologies);
 
     /// <summary>O primeiro fato depois da separação que o outro lado não viveu igual (o que os dois viveram, na mesma hora, não separa).</summary>
-    private static Fact? FirstOnlyIn(WorldState here, WorldState there, long since)
+    public Fact? FirstFactNotIn(LineDigest there, long since)
     {
-        long horizon = Math.Min(here.CurrentDate.TotalMilliseconds, there.CurrentDate.TotalMilliseconds);
-        var known = there.Facts.Where(f => f.Tick * WorldMillis.PerHour >= since).Select(Words).ToHashSet();
-        return here.Facts.Where(f => f.Tick * WorldMillis.PerHour >= since && f.Tick * WorldMillis.PerHour <= horizon && !known.Contains(Words(f)))
+        long horizon = Math.Min(NowMs, there.NowMs);
+        var known = there._facts.Where(f => f.Tick * WorldMillis.PerHour >= since).Select(Words).ToHashSet();
+        return _facts.Where(f => f.Tick * WorldMillis.PerHour >= since && f.Tick * WorldMillis.PerHour <= horizon && !known.Contains(Words(f)))
             .OrderBy(f => f.Tick).ThenBy(f => f.Id.Value).FirstOrDefault();
 
         static (long, WorldEventKind, string) Words(Fact fact) => (fact.Tick, fact.Kind, fact.Payload);
     }
 
-    /// <summary>A mesma pessoa é a de mesmo id nascida antes da separação; id igual de quem nasceu depois é coincidência de contagem.</summary>
-    private static List<OnlyHere> Missing(WorldState here, WorldState there, long since)
+    /// <summary>Quem vive aqui e não lá. A mesma pessoa é a de mesmo id nascida antes da separação; id igual de quem nasceu depois é
+    /// coincidência de contagem.</summary>
+    public List<OnlyHere> PeopleNotIn(LineDigest there, long since)
     {
         var only = new List<OnlyHere>();
-        foreach (var npc in here.Npcs.Where(n => n.IsAlive))
+        foreach (var (id, person) in _people.Where(p => p.Value.Alive))
         {
-            bool common = npc.BirthDate.TotalMilliseconds <= since;
-            var other = common ? there.FindNpc(npc.Id) : null;
-            if (other is not null && other.BirthDate != npc.BirthDate) other = null; // o viajante traz a idade de lá num id daqui
-            if (other is { IsAlive: true }) continue;
+            bool common = person.Birth.TotalMilliseconds <= since;
+            var other = common ? there._people.GetValueOrDefault(id) : null;
+            if (other is not null && other.Birth != person.Birth) other = null; // o viajante traz a idade de lá num id daqui
+            if (other is { Alive: true }) continue;
             string elsewhere = other switch
             {
-                { DeathDate: null } => "away",
+                { Dead: false } => "away",
                 { } => "dead",
-                null => common && there.ColdArchive.AllNpcSummaries.TryGetValue(npc.Id.Value, out var gone) && gone.BirthDate == npc.BirthDate ? "dead" : "neverBorn",
+                null => common && there._archived.TryGetValue(id, out var born) && born == person.Birth ? "dead" : "neverBorn",
             };
-            only.Add(new OnlyHere(npc.Id, npc.Name, npc.AgeYears(here.CurrentDate), elsewhere));
+            only.Add(new OnlyHere(new NpcId(id), person.Name, (int)((_now.TotalHours - person.Birth.TotalHours) / _now.Calendar.HoursPerYear), elsewhere));
         }
         return only;
+    }
+}
+
+/// <summary>#690: duas linhas lado a lado. Só lê. Universos sem raiz comum não têm gente em comum: comparam-se os números.</summary>
+public sealed record LineComparison(
+    long? SharedUntilMs, LineFigures A, LineFigures B, Fact? FirstOnlyInA, Fact? FirstOnlyInB,
+    IReadOnlyList<OnlyHere> OnlyInA, IReadOnlyList<OnlyHere> OnlyInB, int SameInBoth)
+{
+    public static LineComparison Between(LineDigest a, LineDigest b)
+    {
+        if (LineDigest.SharedUntilMs(a, b) is not { } since) return new LineComparison(null, a.Figures(0), b.Figures(0), null, null, [], [], 0);
+        var onlyA = a.PeopleNotIn(b, since);
+        return new LineComparison(since, a.Figures(since), b.Figures(since), a.FirstFactNotIn(b, since), b.FirstFactNotIn(a, since),
+            onlyA, b.PeopleNotIn(a, since), a.Alive - onlyA.Count);
     }
 }

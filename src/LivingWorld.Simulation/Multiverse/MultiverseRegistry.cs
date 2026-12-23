@@ -51,6 +51,10 @@ public sealed class MultiverseRegistry
     /// <summary>Que data é agora no universo (vivida ou não).</summary>
     public long NowMs(UniverseRecord universe) => ElapsedMs + universe.OffsetMs;
 
+    /// <summary>Que data é em <paramref name="to"/> quando em <paramref name="from"/> é <paramref name="fromMs"/>. Um universo parado é vivido depois:
+    /// o que acontece nele tem a hora dele, não a de agora.</summary>
+    public static long Across(UniverseRecord from, long fromMs, UniverseRecord to) => fromMs - from.OffsetMs + to.OffsetMs;
+
     /// <summary>O que falta viver até agora.</summary>
     public long DebtMs(UniverseRecord universe) => Math.Max(0, NowMs(universe) - universe.SimulatedToMs);
 
@@ -141,15 +145,13 @@ public sealed class MultiverseRegistry
         return grace <= 0 ? 0 : held * Math.Clamp(1 - (ElapsedMs - universe.LastVisitMs) / grace, 0, 1);
     }
 
-    /// <summary>Quem já pode ser coletado, do esquecido há mais tempo ao mais recente (empate pelo id).</summary>
+    /// <summary>Ninguém a segura e o prazo passou: a próxima coleta pedida a leva.</summary>
+    public bool IsLoose(UniverseRecord universe, MultiverseRules rules, long dayMs) =>
+        ElapsedMs - universe.LastVisitMs >= rules.AbandonDays * dayMs && AnchorsOf(universe).Count == 0;
+
+    /// <summary>Quem uma coleta pedida leva, do esquecido há mais tempo ao mais recente (empate pelo id).</summary>
     public IReadOnlyList<UniverseRecord> Collectable(MultiverseRules rules, long dayMs) =>
-        [.. Unanchored().Where(u => ElapsedMs - u.LastVisitMs >= rules.AbandonDays * dayMs)];
-
-    /// <summary>Quem dá lugar quando o teto está cheio; nulo = todos ancorados.</summary>
-    public UniverseRecord? OldestUnanchored() => Unanchored().FirstOrDefault();
-
-    private IEnumerable<UniverseRecord> Unanchored() =>
-        _universes.Values.Where(u => AnchorsOf(u).Count == 0).OrderBy(u => u.LastVisitMs).ThenBy(u => u.Id);
+        [.. _universes.Values.Where(u => IsLoose(u, rules, dayMs)).OrderBy(u => u.LastVisitMs).ThenBy(u => u.Id)];
 
     public void Remove(Guid id)
     {

@@ -11,25 +11,31 @@ questões em aberto. Esta ADR as responde escolhendo o mais realista e barato, e
 ## Decisão
 O bloco `Multiverse` do cenário liga tudo; ausente, mundo, hash e custo são os de antes.
 
-**Linha derivada.** Volta-se ao último instante **gravado** até o pedido (um por dia na linha viva, um por mês no
-tempo vivido sob demanda, e o agora). A filha nasce do snapshot da mãe com ramo, linhagem e seed
+**Linha derivada.** Volta-se ao último instante **gravado** até o pedido (ou ao agora). O passado rareia com a idade
+(`Multiverse.Instants`): todo dia por 30 dias, toda virada de mês por 10 anos, daí para trás toda virada de ano; o tempo
+vivido sob demanda só grava a virada de mês. Nunca se poda um instante de que outra linha depende. A filha nasce do snapshot da mãe com ramo, linhagem e seed
 `H(seed da mãe, instante, intervenção)`; a intervenção leva um número do registro, então repetir abre outra linha.
 - **Sorteio com duas raízes**: a *sorte* (morrer, conceber, adoecer, brigar, o tempo de amanhã) sai da seed da
   linha; o que é da *pessoa* (nome, genoma, estatura, hábito) sai da seed de origem. Sem isso, ou as linhas
   seriam iguais, ou as pessoas trocariam de corpo. A lista é `BranchFortune`; finalidade esquecida fica na origem.
 - **Disco**: a filha mora no arquivo da raiz, sob o ramo dela, e os primeiros diffs têm por base o bloco da mãe.
   Quando o diff passa da metade da base, ela grava base própria. Se a mãe regrava o instante exato da
-  divergência, a base antiga vai para a prateleira da filha (ramo negativo).
-- **Profundidade**: sem teto próprio. O teto é o de universos vivos (`MaxUniverses`), que é o que custa.
+  divergência, a base antiga vai para a prateleira da filha (ramo negativo). O arquivo frio segue a mesma regra: a filha
+  lê do da mãe quem morreu antes da divergência e grava só os seus.
+- **Profundidade**: sem teto próprio. Os tetos são os do que custa: universos (`MaxUniverses`) e disco (`MaxMegabytes`).
 
 **Registro fora do mundo.** Fichas, relógio, âncoras e diário ficam em `{raiz}.multiverse.json`. Ramificar, coletar
 ou atravessar **não é evento da mãe**: se fosse, a filha mudaria o hash dela. `MultiverseRegistry.Append` é o ponto
-único por onde um acontecimento entra na história de dois universos (a #691 o usa), com a data de cada lado.
+único por onde um acontecimento entra na história de dois universos (a #691 o usa), com a data de cada lado. Os números
+já usados ficam também no cartão da raiz: registro perdido ou ilegível é refeito sem repetir número nem seed.
 
 **Relógio.** O tempo do multiverso anda com o universo aberto; cada universo guarda a diferença. A dívida
 (`agora − simulado até`) é paga na visita, em horas cheias, até `CatchUpMaxDays` por pedido. **Orçamento estourado é
 sucesso parcial**: o vivido fica gravado, ninguém entra, e o próximo pedido continua dali. Só um universo roda por vez.
-A resolução é sempre a cheia: não há segunda escala de detalhe para reconciliar.
+Cancelar para na virada do dia e guarda o vivido. A resolução é sempre a cheia: não há duas escalas para reconciliar.
+
+**Trava.** O portão da biblioteca só é preso para ler e gravar bytes; montar mundo, comparar e simular correm fora dele. Durante
+uma travessia o mundo aberto espera, e abrir ou criar outro save responde 409.
 
 **Viajante.**
 - **Já existe lá?** Dois corpos, identidades distintas, vínculo explícito (`TravelerLink.Counterpart`). O viajante
@@ -46,13 +52,15 @@ entre o destino e agora (o escrito em livro pesa mais). O sorteio usa um **strea
 - *Sucesso parcial*: chega ferida e, na volta no tempo, em outro instante (até `DriftDays`). O admin não rola.
 - **Meio**: poder com o efeito `multiverse.jump:<dias>` ou `multiverse.cross` (paga o custo e a confiabilidade dele antes), ou
   objeto de `Multiverse.Artifacts` nas mãos. Sem meio, 403 e nada se gasta.
-- **NPC que atravessa sozinho**: o poder só deixa um pedido no mundo; o hospedeiro o atende na gravação do dia. A cápsula
-  espera no registro e a pessoa chega quando a história do destino é vivida até a hora dela.
+- **NPC que atravessa sozinho**: o poder só deixa um pedido no mundo; partidas e chegadas acontecem na **virada do dia** do mundo,
+  esteja ele aberto ou parado, grave-se quando for. O salto dele mira a virada de mês (ou de ano), que existe em
+  qualquer mundo, e a linha não leva número: a mesma história, vivida de qualquer jeito, abre a mesma linha.
 
 **Âncora e coleta.** Seguram: ser raiz ou universo próprio, estar aberto, ter viajante, **ser a casa de um viajante**
 (a ausência não solta a âncora: sempre há para onde voltar), ter linha viva saída dela, e ser fixado. Sem âncora a
-estabilidade cai até a coleta, `AbandonDays` depois da última visita, da mais esquecida à mais recente (empate por id).
-Teto cheio: sai a mais antiga solta; todas ancoradas, o pedido é recusado.
+estabilidade cai até zero em `AbandonDays` e a linha fica *coletável*. **Nada é apagado sozinho**: quem apaga é o admin, uma linha
+ou todas as coletáveis (da mais esquecida à mais recente, empate por id). Teto cheio recusa a linha nova com o motivo;
+para um NPC, a passagem falha nele, com ferimento e notícia. *(Escolha feita na revisão do PR; falta o dono confirmar.)*
 
 ## Alternativas consideradas
 - **Reescrever o passado**: rejeitada na ADR-0008.
@@ -66,5 +74,5 @@ Teto cheio: sai a mais antiga solta; todas ancoradas, o pedido é recusado.
 - **Positivas**: mãe provadamente intocada (só é lida); parado custa zero CPU e uma ficha em memória; viver em dois
   lances dá o mesmo mundo que viver direto.
 - **Negativas**: a volta cai no instante gravado, não no minuto pedido (a resposta diz qual foi); apagar a raiz apaga
-  as linhas dela; o portão da biblioteca é um só, então gravar a simulação sob demanda pausa o laço por um instante.
+  as linhas dela; quem não apaga linhas acaba no teto; a linha que um NPC abre é montada com o mundo parado (cerca de 1 s com 1.000 pessoas).
 - **Follow-ups**: incursões (#691), esferas (#689), pré-aquecimento em segundo plano se a espera incomodar.

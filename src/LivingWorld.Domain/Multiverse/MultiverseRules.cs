@@ -4,13 +4,19 @@ namespace LivingWorld.Domain.Multiverse;
 /// borda por <see cref="Validate"/>, com o campo no erro.</summary>
 public sealed record MultiverseRules
 {
-    /// <summary>Teto de universos guardados (a raiz conta). Cheio, o mais antigo sem âncora é coletado; todos ancorados, recusa.</summary>
+    /// <summary>Teto de universos guardados (a raiz conta). Cheio, não nasce outro: nada é apagado sem ordem.</summary>
     public int MaxUniverses { get; init; } = 16;
+
+    /// <summary>Teto de disco do que o multiverso acrescenta à raiz (linhas e universos próprios), em MB. Cheio, não nasce outro.</summary>
+    public int MaxMegabytes { get; init; } = 1024;
+
+    /// <summary>De quanto em quanto tempo o passado fica gravado: mais espaçado quanto mais antigo.</summary>
+    public InstantRules Instants { get; init; } = new();
 
     /// <summary>Quantos dias de mundo uma entrada simula no máximo por pedido; o que faltar fica para o próximo.</summary>
     public int CatchUpMaxDays { get; init; } = 3600;
 
-    /// <summary>Dias (no relógio do multiverso) que uma linha sem âncora dura desde a última visita.</summary>
+    /// <summary>Dias (no relógio do multiverso) até uma linha sem âncora ficar solta, contados da última visita: só então a coleta pedida a leva.</summary>
     public int AbandonDays { get; init; } = 30;
 
     public TravelRules Travel { get; init; } = new();
@@ -21,6 +27,9 @@ public sealed record MultiverseRules
     public string? Validate()
     {
         if (MaxUniverses is < 1 or > 256) return "Multiverse.MaxUniverses: de 1 a 256";
+        if (MaxMegabytes is < 1 or > 1_048_576) return "Multiverse.MaxMegabytes: de 1 a 1048576";
+        if (Instants is null) return "Multiverse.Instants: objeto obrigatório quando declarado";
+        if (Instants.Validate() is { } instants) return instants;
         if (CatchUpMaxDays is < 1 or > 360_000) return "Multiverse.CatchUpMaxDays: de 1 a 360000";
         if (AbandonDays is < 0 or > 360_000) return "Multiverse.AbandonDays: de 0 a 360000";
         if (Travel is null) return "Multiverse.Travel: objeto obrigatório quando declarado";
@@ -67,6 +76,21 @@ public sealed record TravelRules
         if (MaxDifficulty is < 0 or > 40) return "Multiverse.Travel.MaxDifficulty: de 0 a 40";
         if (Injury is < 0 or > 100) return "Multiverse.Travel.Injury: de 0 a 100";
         if (DriftDays is < 0 or > 3600) return "Multiverse.Travel.DriftDays: de 0 a 3600";
+        return null;
+    }
+}
+
+/// <summary>Os instantes a que dá para voltar: todo dia por <see cref="DailyDays"/>, toda virada de mês por <see cref="MonthlyYears"/>, e
+/// daí para trás toda virada de ano.</summary>
+public sealed record InstantRules
+{
+    public int DailyDays { get; init; } = 30;
+    public int MonthlyYears { get; init; } = 10;
+
+    public string? Validate()
+    {
+        if (DailyDays is < 1 or > 360_000) return "Multiverse.Instants.DailyDays: de 1 a 360000";
+        if (MonthlyYears is < 0 or > 1000) return "Multiverse.Instants.MonthlyYears: de 0 a 1000";
         return null;
     }
 }

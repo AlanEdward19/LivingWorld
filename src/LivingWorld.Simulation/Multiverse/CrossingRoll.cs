@@ -48,6 +48,17 @@ public static class CrossingRoll
             long drift = days * world.Calendar.HoursPerDay * WorldMillis.PerHour * (rng.NextDouble() < 0.5 ? -1 : 1);
             toMs = Math.Clamp(aimed + drift, 0, world.CurrentDate.TotalMilliseconds);
         }
+        return new CrossingAttempt(result, toMs, Hurt(world, ctx, npc, result));
+    }
+
+    /// <summary>A passagem se abriu para lugar nenhum (não há universo ao alcance, ou o multiverso está cheio): quem a abriu paga como numa
+    /// falha, e a história registra.</summary>
+    public static CrossingAttempt Fizzle(WorldState world, TickContext ctx, Npc npc) =>
+        new(ResolutionResult.Failure, null, Hurt(world, ctx, npc, ResolutionResult.Failure));
+
+    private static int Hurt(WorldState world, TickContext ctx, Npc npc, ResolutionResult result)
+    {
+        var rules = world.Multiverse!.Rules.Travel;
         int injury = result switch
         {
             ResolutionResult.PartialSuccess or ResolutionResult.Failure => rules.Injury,
@@ -58,6 +69,6 @@ public static class CrossingRoll
         if (injury > 0) npc.SetHealth(npc.Health - injury);
         if (result is not (ResolutionResult.Success or ResolutionResult.CriticalSuccess))
             ctx.LogEvent(WorldEventKind.CrossingWentWrong, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{result}|{injury}"), sourceSystem: Crossing.SourceSystem);
-        return new CrossingAttempt(result, toMs, injury);
+        return injury;
     }
 }

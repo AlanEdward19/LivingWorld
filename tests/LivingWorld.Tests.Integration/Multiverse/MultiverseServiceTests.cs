@@ -1,3 +1,5 @@
+using LivingWorld.Api.Multiverse;
+using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
@@ -15,7 +17,7 @@ public class MultiverseServiceTests
     {
         using var host = new MultiverseHost(on: false);
         var only = Assert.Single(host.Service.Universes());
-        Assert.Equal(("foreign", true, host.World.Seed), (only.Kind, only.IsCurrent, only.Seed));
+        Assert.Equal(("foreign", true, $"{host.World.Seed}"), (only.Kind, only.IsCurrent, only.Seed));
         Assert.Equal(409, host.Service.Jump(0, true, null, "admin").Status);
         Assert.Equal(409, host.Service.Enter(Guid.NewGuid()).Status);
         Assert.NotNull(host.Service.Timeline(null, 10));
@@ -75,7 +77,7 @@ public class MultiverseServiceTests
         Assert.Equal((true, false, 23 * DayMs), (first.Partial, first.Entered, first.AtMs));
         Assert.Equal(child.Id, host.Library.CurrentId);
         Assert.Equal(23 * DayMs, host.View(motherId).SimulatedToMs);
-        Assert.False(host.Simulation.IsPaused);
+        Assert.False(host.Library.Waits!()); // e o mundo aberto volta a andar
 
         var second = host.Enter(motherId);
         Assert.True(second.Entered);
@@ -124,7 +126,7 @@ public class MultiverseServiceTests
     }
 
     [Fact]
-    public void Abandoned_line_is_collected_and_a_pinned_one_stays()
+    public void Forgotten_line_stays_until_someone_asks_for_the_collection()
     {
         using var host = new MultiverseHost(rules: new MultiverseRules { AbandonDays = 5 });
         host.Live(3);
@@ -132,32 +134,185 @@ public class MultiverseServiceTests
         string hash = WorldSnapshot.CanonicalHash(host.World);
         var loose = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!;
         var pinned = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!;
-        Assert.Equal(0, loose.Anchors);
+        Assert.Equal((0, false), (loose.Anchors, loose.Collectable));
         Assert.True(host.Service.Pin(pinned.Id, true).Ok);
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(host.World));
         host.Live(2);
         Assert.InRange(host.View(loose.Id).Stability, 0.5, 0.7);
         Assert.Equal(1, host.View(pinned.Id).Stability);
-        host.Live(4);
+        Assert.Empty(host.Service.Collect().Value!.Removed); // ainda não passou o prazo
+        host.Live(10);
+        Assert.True(host.View(loose.Id).Collectable);
+        Assert.False(host.View(pinned.Id).Collectable);
 
+        Assert.Equal([loose.Id], host.Service.Collect().Value!.Removed);
         Assert.Equal([motherId, pinned.Id], host.Service.Universes().Select(u => u.Id));
         Assert.Null(host.Library.Info(loose.Id));
         Assert.Contains(host.Service.Timeline(motherId, 1)!.Events, e => e.Kind == "collapsed");
     }
 
     [Fact]
-    public void Full_multiverse_gives_way_to_the_oldest_loose_line_or_refuses()
+    public void Full_multiverse_refuses_a_new_line_and_deletes_nothing()
     {
-        using var host = new MultiverseHost(rules: new MultiverseRules { MaxUniverses = 3 });
+        using var host = new MultiverseHost(rules: new MultiverseRules { MaxUniverses = 3, AbandonDays = 0 });
         host.Live(2);
-        var first = host.Service.Jump(0, enter: false, null, "admin").Value!.Universe!;
-        var second = host.Service.Jump(0, enter: false, null, "admin").Value!.Universe!;
-        var third = host.Service.Jump(0, enter: false, null, "admin").Value!.Universe!;
-        Assert.Equal(3, host.Service.Universes().Count);
-        Assert.Contains(host.Service.Universes(), u => u.Id == third.Id);
-        foreach (var kept in host.Service.Universes()) host.Service.Pin(kept.Id, true);
-        Assert.Equal(409, host.Service.Jump(0, enter: false, null, "admin").Status);
-        Assert.NotEqual(first.Id, second.Id);
+        host.Service.Jump(0, enter: false, null, "admin");
+        host.Service.Jump(0, enter: false, null, "admin");
+        var before = host.Service.Universes().Select(u => u.Id).ToArray();
+        string hash = WorldSnapshot.CanonicalHash(host.World);
+
+        var refused = host.Service.Jump(0, enter: false, null, "admin");
+        Assert.Equal(409, refused.Status);
+        Assert.Contains("Multiverse.MaxUniverses", refused.Error);
+        Assert.Equal(before, host.Service.Universes().Select(u => u.Id));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(host.World));
+
+        Assert.True(host.Service.Remove(before[1]).Ok); // apagar é uma ordem
+        Assert.True(host.Service.Jump(0, enter: false, null, "admin").Ok);
+    }
+
+    [Fact]
+    public void Disk_limit_refuses_a_new_line_and_every_line_shows_its_bytes()
+    {
+        using var host = new MultiverseHost(rules: new MultiverseRules { MaxMegabytes = 1, MaxUniverses = 256 }, population: 60);
+        host.Live(1);
+        Outcome<JumpResponse> jump;
+        int lines = 0;
+        while ((jump = host.Service.Jump(DayMs, enter: true, null, "admin")).Ok && ++lines < 60) host.Live(6);
+        Assert.Equal(409, jump.Status);
+        Assert.Contains("Multiverse.MaxMegabytes", jump.Error);
+        var branches = host.Service.Universes().Where(u => u.Kind == "branch").ToList();
+        Assert.Equal(lines, branches.Count);
+        Assert.All(branches, u => Assert.True(u.Bytes > 0));
+        Assert.True(branches.Sum(u => u.Bytes) >= 1 << 20);
+    }
+
+    [Fact]
+    public void Removing_refuses_what_something_still_holds()
+    {
+        using var host = new MultiverseHost();
+        host.Live(3);
+        var root = host.Library.CurrentId;
+        var child = host.Service.Jump(DayMs, enter: true, null, "admin").Value!.Universe!;
+        host.Live(1);
+        var grandchild = host.Service.Jump(DayMs + DayMs, enter: false, null, "admin").Value!.Universe!;
+        Assert.Equal(409, host.Service.Remove(root).Status);
+        Assert.Equal(409, host.Service.Remove(child.Id).Status); // aberto, e com filha
+        Assert.Equal(404, host.Service.Remove(Guid.NewGuid()).Status);
+        Assert.True(host.Service.Remove(grandchild.Id).Ok);
+        Assert.True(host.Enter(root).Entered);
+        Assert.True(host.Service.Remove(child.Id).Ok);
+        Assert.Equal([root], host.Service.Universes().Select(u => u.Id));
+    }
+
+    /// <summary>Trocar de save no meio de uma simulação sob demanda misturaria dois mundos: abrir e criar esperam por ela.</summary>
+    [Fact]
+    public void Another_world_cannot_be_opened_or_created_during_a_visit()
+    {
+        using var host = new MultiverseHost();
+        host.Live(3);
+        var motherId = host.Library.CurrentId;
+        var child = host.Service.Jump(DayMs, enter: true, null, "admin").Value!.Universe!;
+        host.Live(20);
+        string hash = WorldSnapshot.CanonicalHash(host.World);
+        var (other, _) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(4242, initialPopulation: 8);
+        lock (host.Library.Gate) // a simulação para na primeira virada de dia, à espera do portão
+        {
+            Assert.True(host.Service.Enter(motherId).Ok);
+            Assert.Throws<WorldBusyException>(() => host.Library.Load(motherId, host.Host, host.Simulation, _ => host.Host.Clock));
+            Assert.Throws<WorldBusyException>(() => host.Library.Create(host.Host, host.Simulation, other, host.Host.Clock));
+            Assert.Equal(409, host.Service.Enter(motherId).Status);
+            Assert.Equal(409, host.Service.Jump(DayMs, enter: false, null, "admin").Status);
+            Assert.Equal(409, host.Service.Remove(child.Id).Status);
+            Assert.Equal(409, host.Library.Delete(child.Id));
+            Assert.True(host.Library.Waits!());
+            Assert.Equal((child.Id, hash), (host.Library.CurrentId, WorldSnapshot.CanonicalHash(host.World)));
+        }
+        host.Wait();
+        Assert.Equal(motherId, host.Library.CurrentId);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(host.Library.LoadDormant(child.Id)));
+        Assert.True(host.Library.Create(host.Host, host.Simulation, other, host.Host.Clock)); // acabou: pode
+    }
+
+    [Fact]
+    public void Cancelled_visit_keeps_what_was_lived_and_enters_nowhere()
+    {
+        using var alone = new MultiverseHost();
+        using var host = new MultiverseHost();
+        alone.Live(3);
+        host.Live(3);
+        var motherId = host.Library.CurrentId;
+        var child = host.Service.Jump(DayMs, enter: true, null, "admin").Value!.Universe!;
+        host.Live(40);
+        Guid jobId;
+        lock (host.Library.Gate)
+        {
+            jobId = host.Service.Enter(motherId).Value!.JobId;
+            Assert.Equal(404, host.Service.Cancel(Guid.NewGuid(), null).Status);
+            Assert.Equal(403, host.Service.Cancel(jobId, "outro").Status);
+            Assert.True(host.Service.Cancel(jobId, null).Ok);
+        }
+        host.Wait();
+        var job = host.Service.Job(jobId)!;
+        Assert.Equal(("cancelled", true, false, true, 4 * DayMs), (job.Stage, job.Done, job.Entered, job.Partial, job.AtMs));
+        Assert.Equal((child.Id, 4 * DayMs), (host.Library.CurrentId, host.View(motherId).SimulatedToMs));
+        Assert.Equal(409, host.Service.Cancel(jobId, null).Status);
+
+        Assert.True(host.Enter(motherId).Entered);
+        alone.Live(40);
+        Assert.Equal(WorldSnapshot.CanonicalHash(alone.World), WorldSnapshot.CanonicalHash(host.World));
+    }
+
+    /// <summary>O registro é estado de hospedagem e pode se perder; o número já usado não volta, nem a seed que saiu dele.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Lost_registry_never_reuses_a_number_or_a_seed(bool corrupt)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "lw-multiverse-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Guid kept;
+            string goneSeed;
+            using (var host = new MultiverseHost(directory))
+            {
+                host.Live(3);
+                kept = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!.Id;
+                var gone = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!;
+                goneSeed = gone.Seed;
+                Assert.True(host.Service.Remove(gone.Id).Ok);
+            }
+            string file = Assert.Single(Directory.GetFiles(directory, "*multiverse*", SearchOption.AllDirectories));
+            if (corrupt) File.WriteAllText(file, "{ quebrado");
+            else File.Delete(file);
+
+            using var again = new MultiverseHost(directory);
+            Assert.Contains(again.Service.Universes(), u => u.Id == kept);
+            var next = again.Service.Jump(DayMs, enter: false, null, "admin");
+            Assert.True(next.Ok, next.Error);
+            Assert.NotEqual(goneSeed, next.Value!.Universe!.Seed);
+            Assert.EndsWith("linha 3", next.Value.Universe.Name, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    /// <summary>A mãe gravada por cima, ou a linha que já existe, não viram erro interno: nada nasce e a mãe fica como estava.</summary>
+    [Fact]
+    public void Line_built_over_an_instant_that_changed_or_already_born_is_not_added()
+    {
+        using var host = new MultiverseHost();
+        host.Live(2);
+        var root = host.Library.CurrentId;
+        var first = host.Library.PlanFork(root, 24, 1, "x", "um")!.Build();
+        var twin = host.Library.PlanFork(root, 24, 1, "x", "dois")!.Build();
+        var late = host.Library.PlanFork(root, 48, 2, "y", "três")!.Build();
+        Assert.NotNull(host.Library.AddFork(first));
+        Assert.Null(host.Library.AddFork(twin));
+        host.World.Npcs[0].SetHealth(41);
+        host.Library.Save(host.World);
+        Assert.Null(host.Library.AddFork(late));
+        Assert.Equal(2, host.Library.List().Count);
+        Assert.Null(host.Library.PlanFork(root, 25, 3, "z", "quatro"));
     }
 
     [Fact]
@@ -176,7 +331,7 @@ public class MultiverseServiceTests
         host.Live(3);
 
         Assert.True(host.Enter(foreign.Id).Entered);
-        Assert.Equal(foreign.Seed, host.World.Seed);
+        Assert.Equal(foreign.Seed, $"{host.World.Seed}");
         Assert.Equal(3 * DayMs, host.World.CurrentDate.TotalMilliseconds);
         Assert.True(host.Enter(motherId).Entered);
     }

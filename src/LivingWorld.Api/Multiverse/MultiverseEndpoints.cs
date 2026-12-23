@@ -29,6 +29,13 @@ public static class MultiverseEndpoints
 
         group.MapGet("/jobs/{jobId:guid}", (Guid jobId) => multiverse.Job(jobId) is { } job ? Results.Ok(job) : Results.NotFound());
 
+        group.MapDelete("/jobs/{jobId:guid}", (Guid jobId, string? playerId, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+        {
+            if (AdminEndpoints.Authorize(http, config) is not null)
+                return Write(http, config, audit, host, "multiverse.cancel", $"jobId={jobId}", () => Reply(multiverse.Cancel(jobId, null), _ => true));
+            return PlayerOf(http, tokens, players, playerId, out string player) ?? Reply(multiverse.Cancel(jobId, player), _ => true);
+        });
+
         group.MapPost("/jump", (JumpRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, "multiverse.jump", $"toMs={request.ToMs};enter={request.Enter}",
                 (source, voyager) => Reply(multiverse.Jump(request.ToMs, request.Enter, request.Name, source, voyager), r => r.Job is not null)));
@@ -39,6 +46,12 @@ public static class MultiverseEndpoints
 
         group.MapPost("/universes", (CreateUniverseRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Write(http, config, audit, host, "multiverse.create", $"name={request.Name}", () => Reply(multiverse.CreateForeign(request), _ => false)));
+
+        group.MapDelete("/universes/{id:guid}", (Guid id, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+            Write(http, config, audit, host, "multiverse.delete", $"universeId={id}", () => Reply(multiverse.Remove(id), _ => false)));
+
+        group.MapPost("/collect", (HttpContext http, IConfiguration config, AdminAuditStore audit) =>
+            Write(http, config, audit, host, "multiverse.collect", "", () => Reply(multiverse.Collect(), _ => false)));
 
         group.MapPost("/universes/{id:guid}/pin", (Guid id, PinRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
             Write(http, config, audit, host, "multiverse.pin", $"universeId={id};pinned={request.Pinned}", () => Reply(multiverse.Pin(id, request.Pinned), _ => false)));
@@ -60,13 +73,19 @@ public static class MultiverseEndpoints
             else if (npcId is { } id) sent = new Voyager(new NpcId(id), ByOrder: true);
             return Write(http, config, audit, host, action, $"{detail};npcId={sent?.Npc.Value}", () => run("admin", sent));
         }
-        string? player = PlayerEndpoints.BearerOf(http) is { } token ? tokens.PlayerOf(token) ?? "" : playerId;
-        if (player is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
-        if (player.Length == 0) return Results.StatusCode(StatusCodes.Status401Unauthorized);
-        if (PlayerEndpoints.Identify(http, tokens, policy.Required, playerId ?? player) is { } refused) return refused;
+        if (PlayerOf(http, tokens, policy, playerId, out string player) is { } refused) return refused;
         if (npcId is not null) return Results.Json(new { error = "npcId: só o admin manda outra pessoa" }, statusCode: StatusCodes.Status403Forbidden);
         return multiverse.VoyagerOf(player) is { } voyager ? run(player, voyager)
             : Results.Json(new { error = "Só atravessa quem conduz alguém neste universo." }, statusCode: StatusCodes.Status409Conflict);
+    }
+
+    /// <summary>O jogador do pedido (sessão ou, onde ela não é exigida, o id que ele diz ser); a recusa, se não dá para saber.</summary>
+    private static IResult? PlayerOf(HttpContext http, PlayerSessionTokens tokens, PlayerAuthPolicy policy, string? playerId, out string player)
+    {
+        string? known = PlayerEndpoints.BearerOf(http) is { } token ? tokens.PlayerOf(token) ?? "" : playerId;
+        player = known ?? "";
+        if (known is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        return known.Length == 0 ? Results.StatusCode(StatusCodes.Status401Unauthorized) : PlayerEndpoints.Identify(http, tokens, policy.Required, playerId ?? known);
     }
 
     private static IResult Write(HttpContext http, IConfiguration config, AdminAuditStore audit, WorldHost host, string action, string detail, Func<IResult> run)

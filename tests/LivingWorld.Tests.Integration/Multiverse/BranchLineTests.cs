@@ -213,4 +213,84 @@ public sealed class BranchLineTests : IDisposable
         _mother.Snapshot(mother, sink);
         Assert.Equal(["a", "b"], _repository.LoadEvents(BranchId.Root).Select(e => e.Payload));
     }
+
+    /// <summary>O passado rareia com a idade: some o dia, fica a virada de mês e depois a de ano, e ficam os instantes de que uma linha depende.
+    /// Todo instante que sobra se lê (a leitura confere o hash).</summary>
+    [Fact]
+    public void Old_instants_thin_out_and_everything_left_is_still_readable()
+    {
+        const int month = 30 * Day, year = 12 * month;
+        var mother = NewWorld(8);
+        mother.UseMultiverse(new MultiverseRules { Instants = new InstantRules { DailyDays = 5, MonthlyYears = 1 } });
+        _mother.Snapshot(mother, new BufferingWorldEventSink());
+        Run(_mother, mother, 17);
+        long fork = 11 * Day;
+        var (line, runner, child) = Fork(_root, mother, 1, fork, "admin-1");
+        Run(runner, child, 80);
+        string hash = WorldSnapshot.CanonicalHash(child);
+        Run(_mother, mother, 27 * 30 - 17);
+
+        long now = 27 * month;
+        var ticks = _repository.SnapshotTicks(BranchId.Root);
+        Assert.Contains(fork, ticks);
+        foreach (long kept in new long[] { 0, year, 2 * year, 16 * month, 26 * month, now - 5 * Day, now }) Assert.Contains(kept, ticks);
+        Assert.DoesNotContain(13L * month, ticks); // mais de um ano: só a virada de ano
+        Assert.DoesNotContain(now - 6 * Day, ticks);
+        Assert.True(ticks.Count < 60, $"{ticks.Count} instantes guardados de {27 * 30}");
+        Assert.All(ticks, t => Assert.Equal(t, _mother.LoadAt(t)!.CurrentDate.TotalHours));
+        Assert.All(line.Instants().Where(i => i.Owner == line), i => Assert.NotNull(runner.LoadAt(i.Tick)));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(runner.LoadLatest()!));
+        Assert.Equal(WorldSnapshot.CanonicalHash(mother), WorldSnapshot.CanonicalHash(_mother.LoadLatest()!));
+    }
+
+    /// <summary>A filha lê do arquivo da mãe quem morreu antes da divergência e guarda no dela só os seus.</summary>
+    [Fact]
+    public void Dead_archived_before_the_fork_are_read_from_the_mother_and_not_copied()
+    {
+        string folder = Directory.CreateTempSubdirectory("lw-cold-").FullName;
+        try
+        {
+            var world = NewWorld(30);
+            var motherCold = new ColdTierPersistence(Path.Combine(folder, "mae.coldtier"));
+            var root = new BranchLine(_repository, BranchId.Root, cold: motherCold);
+            var mother = new PersistentWorldRunner(_repository, BranchId.Root, Day, motherCold, root);
+            Archive(world, 3);
+            mother.Snapshot(world, new BufferingWorldEventSink());
+            var childCold = new ColdTierPersistence(Path.Combine(folder, "filha.coldtier"));
+            var runner = new PersistentWorldRunner(_repository, new BranchId(1), Day, childCold, root.Child(new BranchId(1), 0, childCold));
+            var child = runner.OpenFork("admin-1");
+            Assert.Equal(world.ColdArchive.AllNpcSummaries.Keys.Order(), child.ColdArchive.AllNpcSummaries.Keys.Order());
+            Assert.Empty(Own());
+
+            Run(mother, world, 2);
+            Archive(world, 2); // a mãe segue arquivando os dela, que a filha não pode ver
+            Run(mother, world, 1);
+            Run(runner, child, 1);
+            var mine = Archive(child, 1);
+            Run(runner, child, 1);
+            Assert.Equal(mine, Own());
+            var again = runner.LoadLatest()!;
+            Assert.Equal(4, again.ColdArchive.AllNpcSummaries.Count);
+            Assert.Equal(child.ColdArchive.AllNpcSummaries.Keys.Order(), again.ColdArchive.AllNpcSummaries.Keys.Order());
+            Run(runner, again, 1);
+            Assert.Equal(mine, Own()); // nem depois de reaberta ela copia os da mãe
+
+            IEnumerable<long> Own() => ColdTierPersistence.Parse(childCold.ReadBytes()!, world.Calendar).Keys.Order();
+        }
+        finally { Directory.Delete(folder, true); }
+
+        static List<long> Archive(WorldState world, int count)
+        {
+            var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
+            var gone = world.Npcs.Where(n => n.IsAlive && !world.Npcs.Any(o => o.IsAlive && (o.MotherId == n.Id || o.FatherId == n.Id || o.Spouse == n.Id || o.Mentor == n.Id || o.CourtingWith == n.Id))).Take(count).ToList();
+            foreach (var npc in gone)
+            {
+                foreach (var home in world.Households.Where(h => h.Members.Contains(npc.Id))) home.RemoveMember(npc.Id);
+                foreach (var work in world.Workplaces) work.Fire(npc.Id);
+                npc.Die(world.CurrentDate);
+                Assert.True(world.ColdArchive.TryArchive(world, ctx, npc, world.CurrentDate.TotalHours, new LivingWorld.Domain.Performance.PerfRules(1, 1, 1, 0)));
+            }
+            return [.. gone.Select(n => n.Id.Value).Order()];
+        }
+    }
 }

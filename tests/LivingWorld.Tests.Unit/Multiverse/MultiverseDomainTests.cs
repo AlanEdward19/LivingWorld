@@ -63,6 +63,10 @@ public class MultiverseDomainTests
     [InlineData("""{"Multiverse":[]}""", "Multiverse: objeto")]
     [InlineData("""{"Multiverse":{"Enabled":1}}""", "Multiverse.Enabled")]
     [InlineData("""{"Multiverse":{"MaxUniverses":0}}""", "Multiverse.MaxUniverses")]
+    [InlineData("""{"Multiverse":{"MaxMegabytes":0}}""", "Multiverse.MaxMegabytes")]
+    [InlineData("""{"Multiverse":{"Instants":null}}""", "Multiverse.Instants")]
+    [InlineData("""{"Multiverse":{"Instants":{"DailyDays":0}}}""", "Multiverse.Instants.DailyDays")]
+    [InlineData("""{"Multiverse":{"Instants":{"MonthlyYears":-1}}}""", "Multiverse.Instants.MonthlyYears")]
     [InlineData("""{"Multiverse":{"CatchUpMaxDays":0}}""", "Multiverse.CatchUpMaxDays")]
     [InlineData("""{"Multiverse":{"Travel":{"Injury":101}}}""", "Multiverse.Travel.Injury")]
     [InlineData("""{"Multiverse":{"Artifacts":[{"ResourceId":0}]}}""", "Multiverse.Artifacts[0].ResourceId")]
@@ -73,5 +77,24 @@ public class MultiverseDomainTests
         var read = MultiverseScenarioBlock.Read(json);
         Assert.False(read.IsSuccess);
         Assert.Contains(field, read.Error);
+    }
+
+    /// <summary>O instante a que o poder mira existe em qualquer mundo: a grade nunca o poda, e ele nunca passa do pedido.</summary>
+    [Fact]
+    public void Aimed_instant_is_always_one_the_grid_keeps()
+    {
+        var calendar = new WorldCalendar(24, 30, 12);
+        var rules = new InstantRules { DailyDays = 3, MonthlyYears = 2 };
+        long month = calendar.HoursPerMonth, year = calendar.HoursPerYear, now = 5 * year + 7 * month + 100;
+        for (long tick = 0; tick <= now; tick += 113)
+        {
+            long aim = InstantGrid.Aim(calendar, rules, tick, now, divergeTick: 0);
+            Assert.True(aim <= tick && InstantGrid.IsMonthTurn(calendar, aim));
+            Assert.True(InstantGrid.Keeps(calendar, rules, aim, now), $"{tick} → {aim}");
+        }
+        Assert.Equal(5 * year + 6 * month, InstantGrid.Aim(calendar, rules, now - month, now, 0));
+        Assert.Equal(2 * year, InstantGrid.Aim(calendar, rules, 2 * year + 3 * month + 5, now, 0)); // velho: só a virada de ano sobrou
+        Assert.Equal(5 * year, InstantGrid.Aim(calendar, rules, now - month, now, 5 * year + 6 * month)); // antes da separação: a grade da mãe é a dela
+        Assert.False(InstantGrid.Keeps(calendar, rules, now - 4 * calendar.HoursPerDay - 1, now));
     }
 }

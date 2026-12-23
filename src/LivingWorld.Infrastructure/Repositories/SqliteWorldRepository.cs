@@ -96,6 +96,14 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
     public IReadOnlyList<long> SnapshotTicks(BranchId branch) =>
         context.Snapshots.Where(s => s.BranchId == branch.Value).OrderBy(s => s.Tick).Select(s => s.Tick).ToList();
 
+    public IReadOnlyList<(long Tick, long? BaseTick)> SnapshotIndex(BranchId branch) =>
+        [.. context.Snapshots.Where(s => s.BranchId == branch.Value).OrderBy(s => s.Tick).Select(s => new { s.Tick, s.BaseTick }).AsEnumerable().Select(s => (s.Tick, s.BaseTick))];
+
+    public void DeleteSnapshots(BranchId branch, IReadOnlyList<long> ticks)
+    {
+        foreach (var some in ticks.Chunk(200)) context.Snapshots.Where(s => s.BranchId == branch.Value && some.Contains(s.Tick)).ExecuteDelete();
+    }
+
     public long? LatestTick(BranchId branch) =>
         context.Snapshots.Where(s => s.BranchId == branch.Value).Max(s => (long?)s.Tick);
 

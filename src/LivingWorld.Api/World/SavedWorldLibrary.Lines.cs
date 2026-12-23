@@ -1,7 +1,7 @@
-using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EventLog;
+using LivingWorld.Infrastructure.Multiverse;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Scheduling;
@@ -14,6 +14,17 @@ public sealed partial class SavedWorldLibrary
     /// <summary>Avisado, com o <see cref="Gate"/> preso, depois de o mundo aberto ser gravado (o relógio do multiverso acompanha).</summary>
     public Action<Guid, WorldState>? Saved { get; set; }
 
+    /// <summary>Por que o mundo aberto não pode ser trocado agora (há travessia ou simulação sob demanda em curso); nulo = pode.</summary>
+    public Func<string?>? Moving { get; set; }
+
+    /// <summary>Verdadeiro enquanto o mundo aberto espera uma travessia: o relógio dele não anda.</summary>
+    public Func<bool>? Waits { get; set; }
+
+    private void RefuseIfMoving()
+    {
+        if (Moving?.Invoke() is { } why) throw new WorldBusyException(why);
+    }
+
     /// <summary>O contexto de quem mexe no mundo aberto por fora do relógio: os eventos vão para a história dele.</summary>
     internal TickContext ContextOf(WorldState world) => new(world, world.Rng, world.Scheduler, _sink);
 
@@ -23,8 +34,8 @@ public sealed partial class SavedWorldLibrary
     {
         var file = Open(at.FileId); // abre a raiz e, com ela, todas as linhas do arquivo
         if (_entries.TryGetValue(id, out var opened)) return opened;
-        var line = Open(at.ParentId).Line.Child(new BranchId(at.Branch), at.DivergeTick);
-        var cold = _directory is null ? null : new ColdTierPersistence(DatabasePath(id) + ".coldtier");
+        var line = Open(at.ParentId).Line.Child(new BranchId(at.Branch), at.DivergeTick, ColdOf(id));
+        var cold = ColdOf(id);
         var entry = new Entry(file.Connection, file.Context, file.Repository, new PersistentWorldRunner(file.Repository, line.Branch, 24, cold, line), cold, line);
         _entries.Add(id, entry);
         return entry;
@@ -42,68 +53,116 @@ public sealed partial class SavedWorldLibrary
         }
     }
 
-    /// <summary>Abre uma linha nova do que <paramref name="owner"/> tem gravado em <paramref name="tick"/>. A mãe só é lida.</summary>
-    public (SavedWorldInfo Info, WorldState World) Fork(Guid owner, long tick, string intervention, string name)
+    private ColdTierPersistence? ColdOf(Guid id) => _directory is null ? null : new ColdTierPersistence(DatabasePath(id) + ".coldtier");
+
+    /// <summary>Uma linha nova a caminho: de onde sai e os bytes desse instante. <paramref name="Mother"/> é como a mãe estava aberta então.</summary>
+    public sealed record ForkPlan(Guid Owner, long Tick, Guid FileId, int Branch, string Intervention, string Name, SnapshotBlocks Blocks, BranchLine Mother,
+        Func<Guid, ColdTierPersistence?> ColdOf)
+    {
+        /// <summary>Monta a linha e serializa o primeiro instante dela, sem banco. É a parte que demora: chame fora do <see cref="Gate"/>.</summary>
+        public BuiltFork Build()
+        {
+            var restored = RestoredWorld.Fork(Blocks, new BranchId(Branch), Intervention);
+            var cold = ColdOf(WorldIdentity.WorldIdFor(restored.World.Seed));
+            var line = new BranchLine(Mother.Repository, new BranchId(Branch), Mother, Tick, cold);
+            var runner = new PersistentWorldRunner(Mother.Repository, line.Branch, 24, cold, line);
+            var world = runner.Adopt(restored);
+            world.Rename(Name);
+            return new BuiltFork(this, world, runner, line, cold, runner.Prepare(world, new BufferingWorldEventSink()));
+        }
+    }
+
+    public sealed record BuiltFork(ForkPlan Plan, WorldState World, PersistentWorldRunner Runner, BranchLine Line, ColdTierPersistence? Cold, PreparedSnapshot First);
+
+    /// <summary>Lê o que <paramref name="owner"/> tem gravado em <paramref name="tick"/> para abrir dali uma linha; nulo se não há. A mãe só é lida.</summary>
+    public ForkPlan? PlanFork(Guid owner, long tick, int branch, string intervention, string name)
     {
         lock (Gate)
         {
+            if (!_info.ContainsKey(owner)) return null;
             var mother = Open(owner);
-            var fileId = _info[owner].Line?.FileId ?? owner;
-            int branch = 1 + _info.Values.Where(w => w.Line?.FileId == fileId).Select(w => w.Line!.Branch).DefaultIfEmpty(0).Max();
-            var line = mother.Line.Child(new BranchId(branch), tick);
+            return mother.Runner.Read(tick) is { } blocks
+                ? new ForkPlan(owner, tick, _info[owner].Line?.FileId ?? owner, branch, intervention, name, blocks, mother.Line, ColdOf) : null;
+        }
+    }
+
+    /// <summary>Grava a linha montada. Nulo se ela não pode mais nascer: a mãe regravou, podou ou fechou esse instante enquanto se montava (vale
+    /// tentar de novo), ou a linha já existe.</summary>
+    public SavedWorldInfo? AddFork(BuiltFork built)
+    {
+        lock (Gate)
+        {
+            var (plan, world, first) = (built.Plan, built.World, built.First);
+            var id = WorldIdentity.WorldIdFor(world.Seed);
+            if (_info.ContainsKey(id) || !_info.ContainsKey(plan.Owner)) return null;
+            var mother = Open(plan.Owner);
+            if (!ReferenceEquals(mother.Line, plan.Mother) || mother.Runner.Read(plan.Tick) is not { } now
+                || now.Record.CanonicalHash != plan.Blocks.Record.CanonicalHash || now.Record.BaseTick != plan.Blocks.Record.BaseTick
+                || !(now.Record.Binary ?? []).AsSpan().SequenceEqual(plan.Blocks.Record.Binary) || !(now.Base ?? []).AsSpan().SequenceEqual(plan.Blocks.Base)) return null;
+            mother.Line.Attach(built.Line);
             try
             {
-                var opener = new PersistentWorldRunner(mother.Repository, line.Branch, 24, null, line);
-                var world = opener.OpenFork(intervention, mother.ColdTier);
-                var id = WorldIdentity.WorldIdFor(world.Seed);
-                if (_info.ContainsKey(id)) throw new InvalidOperationException("esta ramificação já existe");
-                world.Rename(name);
-                var cold = _directory is null ? null : new ColdTierPersistence(DatabasePath(id) + ".coldtier");
-                cold?.Save(world.ColdArchive.AllNpcSummaries, world.Calendar);
-                _entries.Add(id, new Entry(mother.Connection, mother.Context, mother.Repository,
-                    cold is null ? opener : new PersistentWorldRunner(mother.Repository, line.Branch, 24, cold, line), cold, line));
-                var info = InfoOf(world, _info[owner]) with { Line = new SavedLine(fileId, branch, owner, tick) };
-                Store(info);
-                return (info, world);
+                built.Runner.Commit(first);
+                _entries.Add(id, new Entry(mother.Connection, mother.Context, mother.Repository, built.Runner, built.Cold, built.Line));
+                Store(InfoOf(world, _info[plan.Owner]) with { Line = new SavedLine(plan.FileId, plan.Branch, plan.Owner, plan.Tick), Universe = null });
+                Weigh(id, first.EventBytes);
+                return _info[id];
             }
             catch
             {
-                if (!_info.Values.Any(w => w.Line?.FileId == fileId && w.Line.Branch == branch)) line.Delete();
+                built.Line.Delete();
                 throw;
             }
         }
     }
 
-    /// <summary>O mundo gravado de um universo que não está aberto, montado à parte (o chamador o simula e devolve por
-    /// <see cref="SaveDormant"/>).</summary>
-    public WorldState LoadDormant(Guid id)
+    /// <summary>Os bytes do último instante gravado de um universo parado (com <paramref name="ms"/>, do último até ali). Montar o mundo
+    /// (<see cref="RestoredWorld.Of"/>) é com o chamador, fora do <see cref="Gate"/>.</summary>
+    public SnapshotBlocks? ReadBlocks(Guid id, long? ms = null)
+    {
+        lock (Gate)
+        {
+            if (!_info.ContainsKey(id)) return null;
+            if (ms is not { } until) return Open(id).Runner.Read();
+            var instant = Instants(id).LastOrDefault(i => i.Tick * WorldMillis.PerHour <= until, (-1, default));
+            return instant.Tick < 0 ? null : Open(instant.Owner).Runner.Read(instant.Tick);
+        }
+    }
+
+    /// <summary>O universo parado <paramref name="id"/>, já montado, volta a ser gravado de onde estava.</summary>
+    public void AdoptDormant(Guid id, RestoredWorld restored)
     {
         lock (Gate)
         {
             if (id == _current) throw new InvalidOperationException("o universo aberto não é lido do disco");
-            var world = Open(id).Runner.LoadLatest() ?? throw new InvalidDataException("Mundo salvo sem snapshot.");
-            ApplyStoredName(id, world);
-            return world;
+            Open(id).Runner.Adopt(restored);
+            ApplyStoredName(id, restored.World);
         }
     }
 
-    /// <summary>O mundo de <paramref name="id"/> no último instante gravado até <paramref name="ms"/>, só para ler; nulo se não há.</summary>
-    public WorldState? LoadAt(Guid id, long ms)
+    /// <summary>O mundo gravado de um universo parado, montado à parte.</summary>
+    public WorldState LoadDormant(Guid id)
     {
-        lock (Gate)
-        {
-            var instant = Instants(id).LastOrDefault(i => i.Tick * WorldMillis.PerHour <= ms, (-1, default));
-            return instant.Tick < 0 ? null : Open(instant.Owner).Runner.LoadAt(instant.Tick);
-        }
+        var restored = RestoredWorld.Of(ReadBlocks(id) ?? throw new InvalidDataException("Mundo salvo sem snapshot."));
+        AdoptDormant(id, restored);
+        return restored.World;
     }
 
+    /// <summary>Grava um universo parado. A serialização corre fora do <see cref="Gate"/>: só quem o simula conhece este mundo.</summary>
     public void SaveDormant(Guid id, WorldState world, BufferingWorldEventSink sink)
     {
+        PersistentWorldRunner runner;
         lock (Gate)
         {
             if (id == _current) throw new InvalidOperationException("o universo aberto se grava por Save");
-            Open(id).Runner.Snapshot(world, sink);
+            runner = Open(id).Runner;
+        }
+        var ready = runner.Prepare(world, sink);
+        lock (Gate)
+        {
+            runner.Commit(ready);
             Store(InfoOf(world, _info[id]) with { Line = _info[id].Line });
+            Weigh(id, ready.EventBytes);
         }
     }
 
@@ -116,13 +175,14 @@ public sealed partial class SavedWorldLibrary
             var id = WorldIdentity.WorldIdFor(world.Seed);
             Open(id).Runner.Snapshot(world, new BufferingWorldEventSink());
             Store(InfoOf(world, null));
+            Weigh(id, 0);
             return true;
         }
     }
 
-    /// <summary>Troca o universo aberto por <paramref name="world"/>, já montado e vivido até a hora certa. O de antes é gravado e sai da
-    /// memória; pausa e velocidade seguem como estavam (atravessar não é abrir outro save).</summary>
-    public void Switch(Guid id, WorldState world, WorldHost host, WorldClock clock, BufferingWorldEventSink? arrivals = null)
+    /// <summary>Troca o universo aberto por <paramref name="world"/>, já montado, vivido até a hora certa e gravado (<see cref="SaveDormant"/>). O de
+    /// antes é gravado e sai da memória; pausa e velocidade seguem como estavam (atravessar não é abrir outro save).</summary>
+    public void Switch(Guid id, WorldState world, WorldHost host, WorldClock clock)
     {
         lock (Gate)
         {
@@ -130,16 +190,39 @@ public sealed partial class SavedWorldLibrary
             Open(id);
             _current = id;
             host.Replace(world, clock);
-            foreach (var evt in arrivals?.DrainAll() ?? []) _sink.Record(evt); // o que aconteceu ao chegar é da história de lá
-            Save(world);
+            RecordInfo(world);
+            Saved?.Invoke(id, world);
             CloseIdleFiles();
         }
     }
 
-    /// <summary>Os fatos de um universo parado, lidos do último instante gravado sem montar o mundo.</summary>
-    public IReadOnlyList<Fact> FactsOf(Guid id) { lock (Gate) return Open(id).Runner.ReadFacts(); }
+    /// <summary>Quanto um universo ocupa em disco: instantes, arquivo frio e eventos. Lido do cartão, sem abrir o arquivo dele.</summary>
+    public long BytesOf(Guid id) { lock (Gate) return _info.GetValueOrDefault(id)?.Universe?.Bytes ?? 0; }
 
-    public long BytesOf(Guid id) { lock (Gate) return Open(id).Line.OwnBytes(); }
+    private void Weigh(Guid id, long newEventBytes)
+    {
+        var entry = _entries[id];
+        var known = _info[id].Universe ?? new SavedUniverse();
+        long events = known.EventBytes + newEventBytes;
+        Store(_info[id] with { Universe = known with { EventBytes = events, Bytes = entry.Line.OwnBytes() + (entry.ColdTier?.FileSizeBytes ?? 0) + events } });
+    }
+
+    /// <summary>Os números já usados pelo multiverso de <paramref name="rootId"/>, no cartão da raiz: nunca voltam atrás.</summary>
+    public void Mark(Guid rootId, long forks, long events)
+    {
+        lock (Gate)
+        {
+            if (!_info.TryGetValue(rootId, out var root)) return;
+            var known = root.Universe ?? new SavedUniverse();
+            if (forks <= known.Forks && events <= known.Events) return;
+            Store(root with { Universe = known with { Forks = Math.Max(forks, known.Forks), Events = Math.Max(events, known.Events) } });
+        }
+    }
+
+    /// <summary>O arquivo de <paramref name="id"/> fica aberto enquanto alguém o simula (nulo: ninguém).</summary>
+    internal void KeepOpen(Guid? id) { lock (Gate) _kept = id is { } kept ? _info.GetValueOrDefault(kept)?.Line?.FileId ?? kept : null; }
+
+    private Guid? _kept;
 
     /// <summary>Universo parado não segura arquivo aberto: sobra a ficha dele no catálogo.</summary>
     public void CloseIdleFiles()
@@ -148,7 +231,7 @@ public sealed partial class SavedWorldLibrary
         {
             if (_directory is null) return; // em memória o banco É a conexão
             var inUse = _info.GetValueOrDefault(_current)?.Line?.FileId ?? _current;
-            foreach (var (id, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse).ToArray())
+            foreach (var (id, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept).ToArray())
             {
                 foreach (var line in _entries.Where(e => ReferenceEquals(e.Value.Context, entry.Context)).Select(e => e.Key).ToArray()) _entries.Remove(line);
                 entry.Context.Dispose();
@@ -177,7 +260,7 @@ public sealed partial class SavedWorldLibrary
     private static SavedWorldInfo InfoOf(WorldState world, SavedWorldInfo? previous) => new(
         WorldIdentity.WorldIdFor(world.Seed), world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
         world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), DateTimeOffset.UtcNow, world.PeriodId, world.CurrentDate.Year,
-        previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc);
+        previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc, Universe: previous?.Universe);
 
     /// <summary>Grava a ficha sem marcar o mundo como o aberto (<see cref="Write"/> marca).</summary>
     private void Store(SavedWorldInfo info)
@@ -187,3 +270,6 @@ public sealed partial class SavedWorldLibrary
         _info[info.WorldId] = info;
     }
 }
+
+/// <summary>#690: o mundo aberto não pode ser trocado agora. A rota responde 409 com esta frase.</summary>
+public sealed class WorldBusyException(string message) : InvalidOperationException(message);

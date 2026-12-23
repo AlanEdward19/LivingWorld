@@ -1,10 +1,12 @@
 namespace LivingWorld.Api.Multiverse;
 
 /// <summary>Um universo em <c>GET /multiverse/universes</c> (contrato do épico #687). <c>NowMs</c>: que data é lá agora;
-/// <c>SimulatedToMs</c>: até onde a história já foi vivida (a próxima visita simula o resto). <c>AnchorKinds</c> diz o que o segura.</summary>
+/// <c>SimulatedToMs</c>: até onde a história já foi vivida (a próxima visita simula o resto). <c>Seed</c> é texto (64 bits). <c>AnchorKinds</c> diz o que o
+/// segura; <c>Collectable</c>: nada o segura e o prazo passou, a próxima coleta pedida o leva. <c>Bytes</c>: quanto ocupa em disco.</summary>
 public sealed record UniverseView(
-    Guid Id, Guid? ParentId, string Kind, string Name, long DivergeMs, long NowMs, long SimulatedToMs, ulong Seed, IReadOnlyList<string> PackIds,
-    int Anchors, double Stability, double[] Position, bool IsCurrent, IReadOnlyList<string> AnchorKinds);
+    Guid Id, Guid? ParentId, string Kind, string Name, long DivergeMs, long NowMs, long SimulatedToMs, string Seed, IReadOnlyList<string> PackIds,
+    int Anchors, double Stability, double[] Position, bool IsCurrent, IReadOnlyList<string> AnchorKinds,
+    long Bytes, bool Collectable);
 
 /// <summary>Resposta de <c>GET /multiverse/timeline</c>.</summary>
 public sealed record TimelineView(
@@ -39,7 +41,7 @@ public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyLis
 
 /// <summary>Andamento de uma travessia ou simulação sob demanda. <c>Done</c> sem <c>Entered</c> e com <c>Partial</c>: o orçamento
 /// acabou antes de chegar a agora; o que foi vivido está gravado, é só pedir de novo. <c>NpcId</c>: quem viaja (na chegada, o corpo de
-/// lá); <c>Stage</c> refused: a passagem não se abriu (<c>Outcome</c> e <c>Detail</c> dizem como).</summary>
+/// lá); <c>Stage</c> cancelled: parou a pedido; refused: a passagem não se abriu (<c>Outcome</c> e <c>Detail</c> dizem como).</summary>
 public sealed record MultiverseJobView(
     Guid JobId, Guid UniverseId, string Stage, long FromMs, long AtMs, long ToMs, double Progress, bool Done, bool Entered, bool Partial,
     bool Failed, string Error, long? NpcId = null, string Outcome = "success", string? Detail = null);
@@ -57,6 +59,9 @@ public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = nu
 public sealed record EnterRequest(Guid UniverseId, long? NpcId = null, string? PlayerId = null);
 
 public sealed record CreateUniverseRequest(string ScenarioJson, string? Name = null, string? PeriodId = null, IReadOnlyList<string>? PackIds = null);
+
+/// <summary>Resposta de <c>POST /multiverse/collect</c>: as linhas apagadas, na ordem.</summary>
+public sealed record CollectResponse(IReadOnlyList<Guid> Removed);
 
 public sealed record PinRequest(bool Pinned);
 

@@ -4,6 +4,7 @@ using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Multiverse;
@@ -12,25 +13,55 @@ using LivingWorld.Simulation.Scenarios;
 namespace LivingWorld.Api.Multiverse;
 
 /// <summary>O multiverso do hospedeiro (#690, ADR-0068): junta o registro (fichas e relógio), a biblioteca (o que está em disco) e o
-/// mundo aberto. Só um universo roda por vez; os outros são ficha até alguém entrar. Tudo sob o <c>Gate</c> da biblioteca, o mesmo do
-/// laço do mundo; a simulação sob demanda roda fora dele, num mundo à parte.</summary>
+/// mundo aberto. Só um universo roda por vez; os outros são ficha até alguém entrar. O estado fica sob o <c>Gate</c> da biblioteca, o mesmo
+/// do laço do mundo; o que demora (montar um mundo do disco, simular) roda fora dele, num mundo à parte.</summary>
 public sealed partial class MultiverseService
 {
     public const string OffError = "Multiverse: este mundo não liga o bloco no cenário";
+    public const string BusyError = "Há uma travessia ou simulação sob demanda em curso.";
     private readonly WorldHost _host;
     private readonly SavedWorldLibrary _library;
     private readonly SimulationHost _simulation;
     private readonly PlayerCommandGateway _players;
     private readonly Func<WorldState, WorldClock> _clockFor;
     private readonly MultiverseStore _store;
+    private readonly object _doors = new(); // uma travessia por vez; sempre antes do Gate, nunca com ele preso
+    private int _moving, _waiting;
 
     public MultiverseService(WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PlayerCommandGateway players, Func<WorldState, WorldClock> clockFor)
     {
         (_host, _library, _simulation, _players, _clockFor) = (host, library, simulation, players, clockFor);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
+        library.Moving = () => Busy || _moving > 0 ? BusyError : null;
+        library.Waits = () => Busy || _waiting > 0;
+        host.OnDayTurned(DayTurned);
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
-            if (Registry() is { } registry && Recover(registry, host.Current)) library.Save(host.Current);
+            if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
+    }
+
+    /// <summary>Até ser solto, o mundo aberto não é trocado e, com <paramref name="waits"/>, também não anda.</summary>
+    private Release Hold(bool waits)
+    {
+        Interlocked.Increment(ref _moving);
+        if (waits) Interlocked.Increment(ref _waiting);
+        return new Release(this, waits);
+    }
+
+    private sealed class Release(MultiverseService service, bool waits) : IDisposable
+    {
+        public void Dispose()
+        {
+            Interlocked.Decrement(ref service._moving);
+            if (waits) Interlocked.Decrement(ref service._waiting);
+        }
+    }
+
+    /// <summary>Grava o registro e, no cartão da raiz, os números já usados (o que não pode se perder com ele).</summary>
+    private void Persist(MultiverseRegistry registry)
+    {
+        _library.Mark(registry.RootId, registry.NextFork - 1, registry.NextEvent - 1);
+        _store.Save(registry);
     }
 
     /// <summary>O registro do multiverso do mundo aberto, com o relógio acertado; nulo com o bloco desligado.</summary>
@@ -53,7 +84,9 @@ public sealed partial class MultiverseService
     private MultiverseRegistry Rebuild(Guid id, WorldState world)
     {
         var rootId = _library.Info(id)?.Line?.FileId ?? id;
-        var registry = _store.Create(rootId);
+        var used = _library.Info(rootId)?.Universe ?? new SavedUniverse();
+        long branches = _library.List().Where(w => w.Line?.FileId == rootId).Select(w => (long)w.Line!.Branch).DefaultIfEmpty(0).Max();
+        var registry = _store.Create(rootId, Math.Max(used.Forks, branches) + 1, used.Events + 1);
         ulong origin = world.Multiverse!.Lineage?.OriginSeed ?? world.Seed;
         foreach (var info in _library.List().Where(w => w.WorldId == rootId || w.Line?.FileId == rootId).OrderBy(w => w.Line?.Branch ?? 0))
             registry.Add(info.WorldId, info.Line?.ParentId, info.Line is null ? UniverseKind.Foreign : UniverseKind.Branch, info.Name, info.Seed, origin,
@@ -65,22 +98,60 @@ public sealed partial class MultiverseService
 
     private void OnSaved(Guid id, WorldState world)
     {
-        if (Sync(id, world) is not { } registry || _moving) return;
-        Attend(registry, id, world);
-        Collect(registry, world.Multiverse!.Rules, DayMs(world));
-        _store.Save(registry);
+        if (Sync(id, world) is { } registry) Persist(registry);
     }
 
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
 
-    /// <summary>Fecha as linhas que ninguém segura há mais que o prazo. A mãe não é tocada: some o ramo, fica a notícia no diário.</summary>
-    private void Collect(MultiverseRegistry registry, MultiverseRules rules, long dayMs)
+    /// <summary>Por que não cabe mais um universo; nulo = cabe. Nada é apagado para abrir lugar.</summary>
+    private string? Full(MultiverseRegistry registry, MultiverseRules rules)
     {
-        if (_job is { Done: false }) return;
-        for (bool again = true; again;) // coletar a neta pode soltar a filha
+        if (registry.Universes.Count >= rules.MaxUniverses)
+            return $"Multiverse.MaxUniverses: já há {registry.Universes.Count} universos guardados, o teto deste mundo. Apague um para abrir outro.";
+        long used = registry.Universes.Where(u => u.Id != registry.RootId).Sum(u => _library.BytesOf(u.Id));
+        return used < (long)rules.MaxMegabytes << 20 ? null
+            : $"Multiverse.MaxMegabytes: os universos guardados já ocupam {used >> 20} MB, o teto é {rules.MaxMegabytes} MB. Apague um para abrir outro.";
+    }
+
+    /// <summary>Apaga, a pedido, todas as linhas soltas (<see cref="MultiverseRegistry.IsLoose"/>), da mais esquecida à mais recente. A mãe não é
+    /// tocada: some o ramo, fica a notícia no diário. Devolve as apagadas.</summary>
+    public Outcome<CollectResponse> Collect()
+    {
+        lock (_library.Gate)
         {
-            again = false;
-            foreach (var gone in registry.Collectable(rules, dayMs)) again |= Discard(registry, gone);
+            if (Registry() is not { } registry) return Outcome<CollectResponse>.Refuse(409, OffError);
+            if (_library.Moving?.Invoke() is { } busy) return Outcome<CollectResponse>.Refuse(409, busy);
+            var gone = new List<Guid>();
+            for (bool again = true; again;) // coletar a neta pode soltar a filha
+            {
+                again = false;
+                foreach (var loose in registry.Collectable(_host.Current.Multiverse!.Rules, DayMs(_host.Current)))
+                    if (Discard(registry, loose))
+                    {
+                        gone.Add(loose.Id);
+                        again = true;
+                    }
+            }
+            Persist(registry);
+            return new CollectResponse(gone);
+        }
+    }
+
+    /// <summary>Apaga, a pedido, um universo que nada segura (o próprio, de outra seed, só se segura por ser raiz de si).</summary>
+    public Outcome<UniverseView> Remove(Guid id)
+    {
+        lock (_library.Gate)
+        {
+            if (Registry() is not { } registry) return Outcome<UniverseView>.Refuse(409, OffError);
+            if (_library.Moving?.Invoke() is { } busy) return Outcome<UniverseView>.Refuse(409, busy);
+            if (registry.Find(id) is not { } record) return Outcome<UniverseView>.Refuse(404, "universo desconhecido");
+            if (id == registry.RootId) return Outcome<UniverseView>.Refuse(409, "a raiz se apaga pelo menu de mundos, com todas as linhas dela");
+            var held = registry.AnchorsOf(record).Where(a => a != UniverseAnchor.Root).Select(Name).ToArray();
+            if (held.Length > 0) return Outcome<UniverseView>.Refuse(409, $"este universo está seguro por: {string.Join(", ", held)}");
+            var view = View(registry, record);
+            if (!Discard(registry, record)) return Outcome<UniverseView>.Refuse(409, "este universo está em uso");
+            Persist(registry);
+            return view;
         }
     }
 
@@ -93,6 +164,8 @@ public sealed partial class MultiverseService
         return true;
     }
 
+    private static string Name(UniverseAnchor anchor) => char.ToLowerInvariant(anchor.ToString()[0]) + anchor.ToString()[1..];
+
     public IReadOnlyList<UniverseView> Universes()
     {
         lock (_library.Gate)
@@ -101,7 +174,7 @@ public sealed partial class MultiverseService
             if (Registry() is not { } registry)
             {
                 long now = world.CurrentDate.TotalMilliseconds;
-                return [new UniverseView(_library.CurrentId, null, "foreign", world.Name, 0, now, now, world.Seed, [], 1, 1, [0, 0, 0], true, ["root", "active"])];
+                return [new UniverseView(_library.CurrentId, null, "foreign", world.Name, 0, now, now, Text(world.Seed), [], 1, 1, [0, 0, 0], true, ["root", "active"], 0, false)];
             }
             return [.. registry.Universes.OrderBy(u => u.Id != registry.RootId).ThenBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => View(registry, u))];
         }
@@ -110,15 +183,22 @@ public sealed partial class MultiverseService
     private UniverseView View(MultiverseRegistry registry, UniverseRecord u)
     {
         var anchors = registry.AnchorsOf(u);
-        return new UniverseView(u.Id, u.ParentId, MultiverseStore.KindOf(u), u.Name, u.DivergeMs, registry.NowMs(u), u.SimulatedToMs, u.Seed, u.PackIds,
+        return new UniverseView(u.Id, u.ParentId, MultiverseStore.KindOf(u), u.Name, u.DivergeMs, registry.NowMs(u), u.SimulatedToMs, Text(u.Seed), u.PackIds,
             anchors.Count, Math.Round(registry.Stability(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), 4), registry.PositionOf(u),
-            u.Id == registry.ActiveId, [.. anchors.Select(a => char.ToLowerInvariant(a.ToString()[0]) + a.ToString()[1..])]);
+            u.Id == registry.ActiveId, [.. anchors.Select(Name)], _library.BytesOf(u.Id),
+            registry.IsLoose(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)));
     }
+
+    /// <summary>A seed em texto: 64 bits não cabem no número de um cliente JSON.</summary>
+    private static string Text(ulong seed) => seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A linha do tempo de um universo (o aberto, sem id): instantes a que dá para voltar, ramos, os <paramref name="limit"/>
     /// fatos mais pesados em ordem de data e o que atravessou. Universo parado é lido do disco sem ser montado.</summary>
     public TimelineView? Timeline(Guid? universeId, int limit)
     {
+        TimelineView view;
+        SnapshotBlocks? blocks = null;
+        IReadOnlyList<Fact> facts = [];
         lock (_library.Gate)
         {
             var world = _host.Current;
@@ -128,19 +208,24 @@ public sealed partial class MultiverseService
             bool open = id == _library.CurrentId;
             if (record is null && !open) return null;
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
-            long diverge = record?.DivergeMs ?? 0;
-            var facts = open ? world.Facts : _library.FactsOf(id);
+            if (open) facts = [.. world.Facts];
+            else blocks = _library.ReadBlocks(id);
             var instants = _library.Instants(id);
             _library.CloseIdleFiles();
-            return new TimelineView(id, record?.ParentId, record?.Name ?? world.Name, diverge, now, record?.SimulatedToMs ?? now,
+            view = new TimelineView(id, record?.ParentId, record?.Name ?? world.Name, record?.DivergeMs ?? 0, now, record?.SimulatedToMs ?? now,
                 [.. instants.Select(i => new TimelineInstant(i.Tick * WorldMillis.PerHour, i.Owner))],
                 [.. (registry?.Universes ?? []).Where(u => u.ParentId == id).OrderBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => new TimelineBranch(u.Id, u.DivergeMs))],
-                [.. Notable(facts, limit).Select(f => new TimelineFact(f.Id.Value, f.Tick * WorldMillis.PerHour, f.Kind.ToString(),
-                    LivingEventPresentationCatalog.Describe(f.Kind), Math.Round(f.Significance, 4), [.. f.Participants.Select(p => p.Value)],
-                    record?.ParentId is not null && f.Tick * WorldMillis.PerHour <= diverge))],
+                [],
                 [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id)).Select(e =>
                     new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, e.Payload, e.CauseId))]);
         }
+        if (blocks is not null) facts = PersistentWorldRunner.FactsOf(blocks); // fora do portão: abrir o bloco é o que demora
+        return view with
+        {
+            Facts = [.. Notable(facts, limit).Select(f => new TimelineFact(f.Id.Value, f.Tick * WorldMillis.PerHour, f.Kind.ToString(),
+                LivingEventPresentationCatalog.Describe(f.Kind), Math.Round(f.Significance, 4), [.. f.Participants.Select(p => p.Value)],
+                view.ParentId is not null && f.Tick * WorldMillis.PerHour <= view.DivergeMs))],
+        };
     }
 
     private static IEnumerable<Fact> Notable(IReadOnlyList<Fact> facts, int limit) =>
@@ -153,7 +238,7 @@ public sealed partial class MultiverseService
             if (Registry() is not { } registry) return Outcome<UniverseView>.Refuse(409, OffError);
             if (registry.Find(id) is null) return Outcome<UniverseView>.Refuse(404, "universo desconhecido");
             registry.Pin(id, pinned);
-            _store.Save(registry);
+            Persist(registry);
             return View(registry, registry.Find(id)!);
         }
     }
@@ -169,7 +254,7 @@ public sealed partial class MultiverseService
             if (Registry() is not { } registry) return Outcome<UniverseView>.Refuse(409, OffError);
             if (world.Multiverse is null) world.UseMultiverse(_host.Current.Multiverse!.Rules); // de dentro dele também se volta
             if (_library.Contains(world.Seed)) return Outcome<UniverseView>.Refuse(409, "Já existe um universo com esta seed.");
-            if (!MakeRoom(registry)) return Outcome<UniverseView>.Refuse(409, "Multiverse.MaxUniverses: teto cheio e todos ancorados");
+            if (Full(registry, _host.Current.Multiverse!.Rules) is { } full) return Outcome<UniverseView>.Refuse(409, full);
             world.Rename(UniqueName(string.IsNullOrWhiteSpace(request.Name) ? $"Universo {registry.Universes.Count + 1}" : request.Name.Trim()));
             world.AssignPeriod(request.PeriodId?.Trim() ?? "");
             _library.AddDormant(world);
@@ -177,17 +262,9 @@ public sealed partial class MultiverseService
             var id = WorldIdentity.WorldIdFor(world.Seed);
             registry.Add(id, null, UniverseKind.Foreign, world.Name, world.Seed, world.Seed, 0, world.CurrentDate.TotalMilliseconds, request.PackIds);
             registry.Append("created", [id], world.Name);
-            _store.Save(registry);
+            Persist(registry);
             return View(registry, registry.Find(id)!);
         }
-    }
-
-    private bool MakeRoom(MultiverseRegistry registry)
-    {
-        int max = _host.Current.Multiverse!.Rules.MaxUniverses;
-        while (registry.Universes.Count >= max)
-            if (registry.OldestUnanchored() is not { } oldest || !Discard(registry, oldest)) return false;
-        return true;
     }
 
     private string UniqueName(string name)

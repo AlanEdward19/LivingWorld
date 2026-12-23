@@ -50,14 +50,15 @@ o salto funciona e ninguém do outro lado acredita em quem você diz que é.
 ## No motor (#690, ADR-0068)
 
 O bloco `Multiverse` do cenário liga tudo; sem ele, o mundo é o de antes. Só um universo roda por vez: os outros
-esperam em disco e vivem o que faltou quando alguém os visita.
+esperam em disco e vivem o que faltou quando alguém os visita. O passado gravado rareia com a idade (dia, mês, ano).
 
 | Rota `/multiverse/` | O que faz |
 |---|---|
 | `universes` | os universos, a data de cada um e até onde a história já foi vivida |
 | `timeline` | instantes a que dá para voltar, ramos, fatos notáveis e o que atravessou |
 | `jump` | volta a um instante gravado e abre a linha; para a frente, vive o tempo que falta |
-| `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}`) |
+| `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}`; `DELETE` cancela) |
+| `DELETE universes/{id}`, `collect` | apaga uma linha, ou todas as que nada segura (admin) |
 | `diff` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
@@ -67,10 +68,10 @@ o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefat
 
 Branch é barato, mas não é grátis, e nada impede mil deles. A viabilidade resolve isso
 dentro da ficção: um branch precisa de **âncora** — um habitante, um viajante, um artefato,
-uma consequência pendente. Sem âncora, ele deixa de persistir e é coletado.
+uma consequência pendente. Sem âncora, a estabilidade dele cai a zero e ele pode ser coletado.
 
-Com teto de coleta, o custo estabiliza: ~200 branches vivos de 20 anos numa cidade de 12
-mil ficam em ~370 MB. Sem coleta, cresce sem limite.
+A coleta é sempre uma ordem: nada some sozinho. O que limita o custo é o teto, de universos e de disco: cheio, a linha
+nova é recusada, e a passagem que alguém abriu dentro do mundo falha em quem a abriu.
 
 ## O que isso desbloqueia
 

@@ -3,10 +3,10 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Multiverse;
-using LivingWorld.Infrastructure.Records;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Population.Archive;
 using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Infrastructure;
@@ -22,6 +22,7 @@ public sealed class PersistentWorldRunner(
     private SnapshotBase? _base;
     private int _diffsSinceBase;
     private long _inheritedLimit, _lastBlock; // #690: base da mãe vale até o diff passar de metade dela; 0 = base própria
+    private IReadOnlySet<long>? _inheritedCold;
 
     /// <summary>Roda <paramref name="ticks"/> ticks, salvando a cada <c>snapshotIntervalTicks</c>.
     /// <paramref name="clock"/> precisa ter sido construído com <paramref name="sink"/> para os
@@ -42,25 +43,28 @@ public sealed class PersistentWorldRunner(
     /// memória, mesmo comportamento de antes desta mudança.</summary>
     public void Snapshot(WorldState world, BufferingWorldEventSink sink)
     {
+        lock (_repositoryGate) Commit(Prepare(world, sink));
+    }
+
+    /// <summary>A parte cara da gravação: serializa o mundo e o arquivo frio, sem tocar o banco. Um mundo que só este chamador conhece pode
+    /// ser preparado fora de qualquer trava; a seguir vem sempre <see cref="Commit"/>.</summary>
+    public PreparedSnapshot Prepare(WorldState world, BufferingWorldEventSink sink)
+    {
         lock (_repositoryGate)
         {
             var events = EventLogCompactor.Compact(sink.DrainAll(), world.Calendar);
             long tick = world.CurrentDate.TotalHours;
-            long? baseTick = null;
-            if (line?.Repository.LatestTick(branch) is { } latest && tick < latest) // rules/database-entities: nada escreve no passado
-                throw new InvalidOperationException($"escrita retroativa no {branch}: tick {tick} antes do já gravado {latest}");
             bool inherited = _inheritedLimit > 0;
             // base nova: mundo novo ou diferente, tick zero, ou 12 diffs depois da última; senão, diff sobre a base. A linha derivada
-            // segue sobre a base da mãe enquanto divergiu pouco (ADR-0068)
+            // segue sobre a base da mãe enquanto divergiu pouco (ADR-0068). A virada do mês de um mundo com linhas é base: sobrevive à poda sozinha
             bool full = _base is null || (inherited
                 ? !_base.FitsBranch(world) || _lastBlock > _inheritedLimit
-                : tick == 0 || !_base.Fits(world) || _diffsSinceBase >= DiffsPerBase);
-            if (full) line?.KeepBaseForForksAt(tick);
-
+                : tick == 0 || !_base.Fits(world) || _diffsSinceBase >= DiffsPerBase || (world.Multiverse is not null && InstantGrid.IsMonthTurn(world.Calendar, tick)));
             try
             {
                 // o mundo é serializado uma vez para o bloco e os dois hashes (#156)
                 var write = PositionalSnapshot.Write(world, full ? null : _base);
+                long? baseTick = null;
                 if (full)
                 {
                     _diffsSinceBase = 0;
@@ -72,119 +76,95 @@ public sealed class PersistentWorldRunner(
                     baseTick = _base!.Tick;
                     _diffsSinceBase++;
                 }
-
                 _lastBlock = write.Block.Length;
+                return new PreparedSnapshot(tick, write, baseTick, events, coldTier is null ? null : ColdTierPersistence.Encode(OwnCold(world), world.Calendar, coldTier.Codec), world);
+            }
+            catch
+            {
+                _base = null;
+                throw;
+            }
+        }
+    }
 
+    /// <summary>Leva ao banco o que <see cref="Prepare"/> serializou e, na virada do mês de um mundo com linhas, poda os instantes velhos.</summary>
+    public void Commit(PreparedSnapshot ready)
+    {
+        lock (_repositoryGate)
+        {
+            try
+            {
+                if (line?.Repository.LatestTick(branch) is { } latest && ready.Tick < latest) // rules/database-entities: nada escreve no passado
+                    throw new InvalidOperationException($"escrita retroativa no {branch}: tick {ready.Tick} antes do já gravado {latest}");
+                if (ready.BaseTick is null) line?.KeepBaseForForksAt(ready.Tick);
                 repository.SaveSnapshotWithEvents(
-                    branch, tick, string.Empty, write.CanonicalHash, write.VolatileHash, events, write.Block, baseTick);
+                    branch, ready.Tick, string.Empty, ready.Write.CanonicalHash, ready.Write.VolatileHash, ready.Events, ready.Write.Block, ready.BaseTick);
             }
             catch
             {
                 _base = null; // a base pode não ter chegado ao banco: a próxima gravação recomeça completa
                 throw;
             }
-
-            coldTier?.Save(world.ColdArchive.AllNpcSummaries, world.Calendar);
+            if (ready.Cold is { } cold) coldTier!.Write(cold);
+            if (line is not null && ready.World.Multiverse is { } multiverse && InstantGrid.IsMonthTurn(ready.World.Calendar, ready.Tick))
+                line.Prune(ready.World.Calendar, multiverse.Rules.Instants, ready.Tick, _base?.Tick);
         }
     }
+
+    private IReadOnlyDictionary<long, ColdTierArchive.NpcSummary> OwnCold(WorldState world) => _inheritedCold is not { Count: > 0 } inherited
+        ? world.ColdArchive.AllNpcSummaries
+        : world.ColdArchive.AllNpcSummaries.Where(e => !inherited.Contains(e.Key)).ToDictionary();
 
     /// <summary>Reidrata o mundo do snapshot mais recente do branch, ou <c>null</c> se nunca
     /// houve um salvo (mundo novo). Reidrata também o arquivo frio quando <paramref name="coldTier"/>
-    /// foi configurado.</summary>
-    public WorldState? LoadLatest()
+    /// foi configurado. A próxima gravação continua daqui.</summary>
+    public WorldState? LoadLatest() => Read() is { } blocks ? Adopt(RestoredWorld.Of(blocks)) : null;
+
+    /// <summary>Reidrata o mundo de um tick específico já salvo (idempotência de replay), só para ler: a cadeia de gravação não muda.</summary>
+    public WorldState? LoadAt(long tick) => Read(tick) is { } blocks ? RestoredWorld.Of(blocks).World : null;
+
+    /// <summary>Os bytes do instante <paramref name="tick"/> (o último, sem ele), sem montar nada.</summary>
+    public SnapshotBlocks? Read(long? tick = null)
     {
         lock (_repositoryGate)
         {
-            var record = repository.LoadLatestSnapshot(branch);
-            if (record is null) return null;
-            var world = Rehydrate(record);
-            if (coldTier is not null)
-                world.ColdArchive.RestoreNpcSummaries(coldTier.Load(world.Calendar));
-            return world;
+            if ((tick is { } at ? repository.LoadSnapshotAt(branch, at) : repository.LoadLatestSnapshot(branch)) is not { } record) return null;
+            byte[]? block = null;
+            bool own = true;
+            if (record.BaseTick is { } from)
+                (block, own) = line is null ? (repository.LoadSnapshotAt(branch, from)?.Binary, true) : line.FindBase(from);
+            return new SnapshotBlocks(record, block, !own, line?.ReadCold() ?? (coldTier is null ? [] : [new ColdBlock(coldTier.ReadBytes(), long.MaxValue)]));
         }
     }
 
-    /// <summary>Reidrata o mundo de um tick específico já salvo (idempotência de replay). Reidrata
-    /// também o arquivo frio quando <paramref name="coldTier"/> foi configurado.</summary>
-    public WorldState? LoadAt(long tick)
+    /// <summary>As próximas gravações deste ramo continuam a partir de <paramref name="restored"/>.</summary>
+    public WorldState Adopt(RestoredWorld restored)
     {
         lock (_repositoryGate)
         {
-            var record = repository.LoadSnapshotAt(branch, tick);
-            if (record is null) return null;
-            var world = Rehydrate(record);
-            if (coldTier is not null)
-                world.ColdArchive.RestoreNpcSummaries(coldTier.Load(world.Calendar));
-            return world;
+            _diffsSinceBase = 0;
+            _base = restored.Base;
+            _inheritedLimit = restored.InheritedLimit;
+            _lastBlock = restored.LastBlock;
+            _inheritedCold = restored.InheritedCold;
+            return restored.World;
         }
     }
 
-    /// <summary>Linha antiga (só JSON) pelo leitor JSON; linha nova pelo bloco binário, com a base lida do banco quando
-    /// é um diff. A cadeia continua da base reconstruída; JSON antigo recomeça com uma base completa.</summary>
-    private WorldState Rehydrate(WorldSnapshotRecord record)
+    /// <summary>Abre esta linha a partir do que a mãe tem gravado na divergência (ADR-0068) e grava o primeiro instante dela, que é só o
+    /// diff da identidade nova. A mãe não é lida viva nem escrita.</summary>
+    public WorldState OpenFork(string intervention)
     {
-        _diffsSinceBase = 0;
-        _inheritedLimit = 0;
-        if (record.Binary is null)
-        {
-            _base = null;
-            return WorldSnapshot.Deserialize(record.Json);
-        }
-
-        var world = PositionalSnapshot.Decode(
-            record.Binary, record.Tick, record.BaseTick,
-            LoadBase, out var restoredBase);
-
-        // o bloco reconstruído tem de dar o hash canônico gravado com ele: base sobrescrita ou corrompida não passa calada
-        if (WorldSnapshot.CanonicalHash(world) != record.CanonicalHash)
-            throw new InvalidDataException($"snapshot do tick {record.Tick} não reconstrói o hash canônico gravado");
-
-        // base nova na próxima gravação quando o mundo veio de um diff: a cadeia não cresce sem fim a cada reabertura
-        // (na linha derivada, o diff sobre a base da mãe continua sobre ela)
-        bool onParent = record.BaseTick is { } from && from <= line?.DivergeTick && repository.LoadSnapshotAt(branch, from) is not { BaseTick: null };
-        _base = record.BaseTick is null || onParent ? restoredBase : null;
-        if (onParent) InheritBase(record.BaseTick!.Value, record.Binary.Length);
+        if (line is not { Parent: { } parent, DivergeTick: { } tick }) throw new InvalidOperationException("só uma linha com mãe se abre de um instante");
+        var blocks = new PersistentWorldRunner(parent.Repository, parent.Branch, snapshotIntervalTicks, line: parent).Read(tick)
+            ?? throw new InvalidDataException($"a linha-mãe não tem snapshot no tick {tick}");
+        var world = Adopt(RestoredWorld.Fork(blocks, branch, intervention));
+        Snapshot(world, new BufferingWorldEventSink());
         return world;
     }
 
-    private byte[]? LoadBase(long tick) => line is null ? repository.LoadSnapshotAt(branch, tick)?.Binary : line.LoadBase(tick);
-
-    private void InheritBase(long tick, long lastBlock)
-    {
-        _inheritedLimit = Math.Max(1, (LoadBase(tick)?.Length ?? 0) / 2);
-        _lastBlock = lastBlock;
-    }
-
-    /// <summary>Abre esta linha a partir do que a mãe tem gravado em <paramref name="tick"/> (ADR-0068) e grava o primeiro instante dela,
-    /// que é só o diff da identidade nova. A mãe não é lida viva nem escrita.</summary>
-    public WorldState OpenFork(string intervention, ColdTierPersistence? parentCold = null)
-    {
-        if (line is not { Parent: { } parent, DivergeTick: { } tick }) throw new InvalidOperationException("só uma linha com mãe se abre de um instante");
-        lock (_repositoryGate)
-        {
-            var record = repository.LoadSnapshotAt(parent.Branch, tick) ?? throw new InvalidDataException($"a linha-mãe não tem snapshot no tick {tick}");
-            if (record.Binary is null) throw new InvalidDataException("snapshot antigo, só JSON: salve o mundo antes de ramificar");
-            var world = PositionalSnapshot.DecodeFork(record.Binary, record.Tick, record.BaseTick, parent.LoadBase,
-                tree => WorldFork.Rewrite(tree, branch, intervention), out _base);
-            _inheritedLimit = Math.Max(1, (parent.LoadBase(record.BaseTick ?? tick)?.Length ?? 0) / 2);
-            _lastBlock = 0;
-            if (parentCold is not null)
-                world.ColdArchive.RestoreNpcSummaries(parentCold.Load(world.Calendar)
-                    .Where(e => world.Npcs.All(n => n.Id.Value != e.Key) && e.Value.DeathDate is { } death && death.TotalHours <= tick)
-                    .ToDictionary());
-            Snapshot(world, new BufferingWorldEventSink());
-            return world;
-        }
-    }
-
-    /// <summary>Os fatos do último instante gravado, sem montar o mundo (um universo dormente é consultado sem acordar).</summary>
-    public IReadOnlyList<Fact> ReadFacts()
-    {
-        lock (_repositoryGate)
-        {
-            if (repository.LoadLatestSnapshot(branch) is not { Binary: { } block } record) return [];
-            return PositionalSnapshot.ReadProperty(block, record.BaseTick, LoadBase, nameof(WorldState.Facts))
-                ?.Deserialize<List<Fact>>(WorldSnapshot.PersistedJson) ?? [];
-        }
-    }
+    /// <summary>Os fatos de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar).</summary>
+    public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks) => blocks.Record.Binary is not { } block ? []
+        : PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, nameof(WorldState.Facts))
+            ?.Deserialize<List<Fact>>(WorldSnapshot.PersistedJson) ?? [];
 }

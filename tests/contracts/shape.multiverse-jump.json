@@ -7,6 +7,8 @@
   "universe": {
     "anchorKinds": "[]",
     "anchors": "number",
+    "bytes": "number",
+    "collectable": "boolean",
     "divergeMs": "number",
     "id": "string",
     "isCurrent": "boolean",
@@ -18,7 +20,7 @@
     "position": [
       "number"
     ],
-    "seed": "number",
+    "seed": "string",
     "simulatedToMs": "number",
     "stability": "number"
   }
