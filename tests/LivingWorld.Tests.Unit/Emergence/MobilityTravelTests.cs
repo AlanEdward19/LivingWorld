@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
@@ -47,10 +48,24 @@ public class MobilityTravelTests
         Assert.Equal(0, Mobility.TravelTicks(world, npc, from, from, 1.0));
     }
 
+    /// <summary>As casas ficam do outro lado da água de onde se trabalha e se compra. No mapa como nasce, quase ninguém precisa cruzar: o barco
+    /// poupa de 0 a 12 horas por mês entre 100 pessoas, menos que o ruído de uma decisão que muda.</summary>
+    private static void SettleAcrossTheWater(WorldState world)
+    {
+        var work = world.Workplaces.OrderBy(w => w.Id.Value).First().Location;
+        var bank = world.Map.Cells.Where(c => !c.HasWater && StreetRoutes.WaterCells(world, c.Coord, work) > 0).Select(c => c.Coord)
+            .OrderBy(c => Math.Max(Math.Abs(c.X - work.X), Math.Abs(c.Y - work.Y))).ThenBy(c => c.Y).ThenBy(c => c.X).Take(10).ToList();
+        Assert.NotEmpty(bank);
+        int i = 0;
+        foreach (var home in world.Households.OrderBy(h => h.Id.Value).ToList()) home.JoinCity(home.City, bank[i++ % bank.Count]);
+        foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Household is not null)) npc.MoveTo(world.FindHousehold(npc.Household!.Value)!.Location, 0);
+    }
+
     /// <summary>Horas em viagem por pessoa viva em 30 dias.</summary>
     private static double TravelHoursPerPerson(ulong seed, bool vehicle)
     {
         var (world, clock) = ScenarioRunner.Create(seed, costWeights: ScenarioRunner.RegionalCostWeights);
+        SettleAcrossTheWater(world);
         if (vehicle) Give(world, [.. world.Npcs.Where(n => n.IsAlive && n.Household is not null)]);
         long travel = 0, alive = 0;
         int hours = world.Calendar.HoursPerDay * 30;
