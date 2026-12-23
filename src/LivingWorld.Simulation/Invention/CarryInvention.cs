@@ -86,7 +86,7 @@ internal static class CarryInvention
                 StartInvention(world, ctx, npc, current, skill, rng, now, improveOn);
             else if (FirstKnown(world, npc.Id.Value, rules, current.NeedsClosed) is { } known)
                 InventionSystem.StartBuild(world, npc, known, current, now, onCarryMind: true);
-            else if (current.SeenDesignId > 0 && ledger.FindDesign(current.SeenDesignId) is { } seen
+            else if (DesignSights.InMind(world, npc, current.SeenDesignId, carry: true) is { } seen
                      && rng.NextDouble() < rules.CopyPreferencePm / 1000.0)
                 StartCopy(world, ctx, npc, seen, current, skill, rng, now);
             else

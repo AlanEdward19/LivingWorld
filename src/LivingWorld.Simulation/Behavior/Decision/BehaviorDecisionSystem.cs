@@ -623,7 +623,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
             // AD-141: quem atravessou água a pé sente o tempo perdido; quem foi na embarcação da casa, não
             if (world.InventionOn) LivingWorld.Simulation.Invention.InventionIntake.OnTravelArrived(world, npc, npc.CurrentLocation, destination, now);
-            if (world.InventionOn && world.InventionRules!.Cargo is not null) LivingWorld.Simulation.Invention.Spill.OnArrived(world, ctx, npc, npc.CurrentLocation, destination); // #176
+            if (world.InventionOn && world.InventionRules!.Cargo is not null) // #176: o que derramou no caminho e o que se vê ao chegar
+            {
+                LivingWorld.Simulation.Invention.Spill.OnArrived(world, ctx, npc, npc.CurrentLocation, destination);
+                LivingWorld.Simulation.Invention.DesignSights.OnArrived(world, npc, destination);
+            }
             if (world.StreetsOn) world.Ground!.RecordTrip(npc.CurrentLocation, destination); // AD-176: o pisoteio desta viagem
             // #488: de hora em hora quem sai do posto segue nele durante a hora da ida (#353/#354); quem chega fora do prédio na mesma hora já não está nele. Antes a pose seguia a do posto e,
             // no fim do passeio, a pessoa "via" os colegas que saíam junto: não contava a espera sozinha e ficava as 2–3 h da conversa parada ali

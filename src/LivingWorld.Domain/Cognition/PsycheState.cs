@@ -62,6 +62,9 @@ public enum LifeEventKind : byte
 
     /// <summary>#259: uma interação social vivida (o impacto vem do catálogo social do cenário; <c>Other</c> é a outra pessoa).</summary>
     Social = 38,
+
+    /// <summary>#176: viu uma peça inventada em uso ou exposta; <c>Other</c> é o design com o sinal trocado (nunca uma pessoa).</summary>
+    SawDesign = 39,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

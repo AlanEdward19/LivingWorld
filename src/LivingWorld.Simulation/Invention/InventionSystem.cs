@@ -105,7 +105,7 @@ public sealed class InventionSystem : ISimulationSystem
 
             if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0) is { DesignId: > 0 } known)
                 StartBuild(world, npc, known, current, now);
-            else if (current.SeenDesignId > 0 && ledger.FindDesign(current.SeenDesignId) is { } seen
+            else if (DesignSights.InMind(world, npc, current.SeenDesignId, carry: false) is { } seen
                      && rng.NextDouble() < rules.CopyPreferencePm / 1000.0)
                 StartCopy(world, ctx, npc, seen, current, skill, rng, now);
             else

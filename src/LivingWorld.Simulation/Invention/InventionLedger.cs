@@ -1012,6 +1012,8 @@ public sealed class InventionTally
     public long FishingMonths, FishGrams, FishFoodUnits;
     // #176: horas de pesca feitas, rações de peixe vendidas e estragadas e a moeda da venda
     public long FishingHours, FishSold, FishCoins, FishSpoiled;
+    // #176: vezes em que alguém guardou na memória uma peça vista
+    public long SightsRemembered;
     public long Sightings, CopiesFromSight;
     public long TombstonesWithAccounts, RumorBoosts;
     // AD-147: o que a pessoa leva

@@ -62,6 +62,12 @@ public sealed record CargoRules
     /// <summary>Até onde (células) se oferece aos vizinhos o peixe que a casa não come.</summary>
     public int FishSaleRadiusCells { get; init; } = 100;
 
+    /// <summary>De que distância (células) quem chega à beira d'água vê a peça de quem pesca (20 células de 1,5 m = 30 m).</summary>
+    public int ShoreSightCells { get; init; } = 20;
+
+    /// <summary>Quão marcante é ver uma peça que não se conhecia (0 a 100): abaixo de qualquer acontecimento da vida da família.</summary>
+    public int SightSalience { get; init; } = 20;
+
     /// <summary>A economia com o peixe: a comida fresca do mundo, com a taxa de estrago dela.</summary>
     public Economy.EconomyRules ApplyTo(Economy.EconomyRules rules)
     {
@@ -113,6 +119,8 @@ public sealed record CargoRules
         if (TreeRadiusCells is < 1 or > 200) return "Cargo.TreeRadiusCells: de 1 a 200";
         if (MaterialWaitDays < 1) return "Cargo.MaterialWaitDays: deve ser > 0";
         if (GravelResourceId < 0) return "Cargo.GravelResourceId: deve ser >= 0";
+        if (ShoreSightCells is < 0 or > 1000) return "Cargo.ShoreSightCells: de 0 a 1000";
+        if (SightSalience is < 0 or > 100) return "Cargo.SightSalience: de 0 a 100";
         if (FishResourceId < 0) return "Cargo.FishResourceId: deve ser >= 0";
         if (FishResourceId > 0 && (FishResourceId == GravelResourceId || Materials.Any(m => m.Resource == FishResourceId))) return $"Cargo.FishResourceId: {FishResourceId} já é outro recurso da carga";
         if (FishUnitGrams < 1) return "Cargo.FishUnitGrams: deve ser > 0";
