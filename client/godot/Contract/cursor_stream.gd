@@ -110,6 +110,24 @@ func prefetch(kind: String, id: String = "") -> void:
 	slot.done = true
 
 
+## #575: o mesmo pedido feito por quem ainda não tem assinatura (o fundo do título lê o mundo do Continuar): devolve já o pedido em
+## andamento; entregue a `adopt`, a primeira assinatura do jogo o usa e o retrato não é baixado duas vezes.
+static func ask(from, kind: String, id: String = "") -> Dictionary:
+	var slot := {"done": false, "response": {}, "at": 0}
+	_fill(from, slot, _query_of(kind, id))
+	return slot
+
+
+static func _fill(from, slot: Dictionary, query: String) -> void:
+	slot.response = await from.request("GET", "/visual/subscribe?" + query)
+	slot.at = Time.get_ticks_msec()
+	slot.done = true
+
+
+func adopt(kind: String, id: String, slot: Dictionary) -> void:
+	_prefetched[_query_of(kind, id)] = slot
+
+
 const PREFETCH_TTL_MS := 15000
 var _prefetched: Dictionary = {} ## consulta do escopo -> {done, response, at}
 

@@ -11,7 +11,12 @@ public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> C
     /// <summary>#281: o horário de atendimento do tipo de lugar (empregador ou loja); nulo = sempre aberto. Cada lugar tem o seu: o escritório, a escola, a padaria, a loja que só abre à noite.</summary>
     public PlaceHours? PlaceOf(int locationType) => Places?.FirstOrDefault(p => p.LocationType == locationType);
 
-    public CareerDef? Find(string id) => Careers.FirstOrDefault(c => c.Id == id);
+    public CareerDef? Find(string id)
+    {
+        for (int i = 0; i < Careers.Count; i++) // por índice, sem alocar: a rotina de cada despertar passa por aqui (#409)
+            if (Careers[i].Id == id) return Careers[i];
+        return null;
+    }
 
     /// <summary>#273: o nome da habilidade <paramref name="skillId"/> como o cenário a declara (<c>skillName</c> da carreira que a usa); nulo se nenhuma carreira a nomeia.</summary>
     public string? SkillNameOf(int skillId) => Careers.FirstOrDefault(c => c.SkillId == skillId && !string.IsNullOrEmpty(c.SkillName))?.SkillName;
