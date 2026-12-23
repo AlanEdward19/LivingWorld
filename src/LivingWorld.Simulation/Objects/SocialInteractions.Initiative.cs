@@ -95,7 +95,7 @@ public static partial class SocialInteractions
                     // da pessoa ou o fim do passeio dela serve): a maioria de quem está por perto e fora de casa não espera gente
                     var here = o.CurrentLocation;
                     if (!placeKnown || here != placeCell)
-                        (placeCell, placeKnown, placeMay) = (here, true, world.MayBeHomeAt(here) || places.NearestTo(here) is { } market && market.Location == here);
+                        (placeCell, placeKnown, placeMay) = (here, true, world.MayBeHomeAt(here) || places.IsMarketAt(here));
                     if (!placeMay && !(o.CurrentIntent == ActionType.Socialize && o.IntentTarget is not null) && !(world.FindCity(o.City) is { } city && city.Location == here)) return false;
                     if (SocialOuting.AtHome(world, o) || !SocialOuting.AtPlace(world, o, here, places, out _)) return false;
                 }
