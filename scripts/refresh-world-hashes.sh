@@ -24,4 +24,21 @@ for seed in [1, 2]:
     assert count == 1
 with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(s)
 print('Goldens e dois pins de 90 dias atualizados explicitamente.')
+
+# #583: a diversidade das 20 sementes do default.json, que os hashes acima (vila de código) não veem mudar.
+import tempfile
+p = Path('tests/baselines/civilization-diversity.json')
+base = json.loads(p.read_text(encoding='utf-8'))
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp) / 'civ.json'
+    subprocess.check_call(['dotnet', str(worker), 'civ-report', 'scenarios/' + base['Scenario'], str(base['FirstSeed']),
+                           str(base['Seeds']), str(base['GateYears']), str(out)])
+    new = json.loads(out.read_text(encoding='utf-8'))['summary']['diversity']
+print(f"diversidade: {base['Gate']['Index']} -> {new['index']}")
+base['Gate'] = {'Index': new['index'], 'ByMetric': {k: new['byMetric'][k] for k in base['Gate']['ByMetric']}}
+with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(base, indent=2) + '\n')
 PY
+# As trocas de ação por dia (20 sementes) são gravadas pelo próprio teste.
+LW_RECORD_ACTION_SWITCHES=1 bash scripts/test.sh --project longrunning --no-build --filter "FullyQualifiedName~Record_action_switches_baseline"
+git --no-pager diff --stat -- tests/golden tests/baselines tests/LivingWorld.Tests.Unit/Performance/OptimizationEquivalenceTests.cs
+echo "Regravado. Explique no PR por que o mundo mudou (rules/tests.md) e confira: bash scripts/world-baselines.sh --no-build"
