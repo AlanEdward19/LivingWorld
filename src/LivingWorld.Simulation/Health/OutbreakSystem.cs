@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -68,7 +69,9 @@ public sealed class OutbreakSystem : ISimulationSystem
 
         world.RemoveInfection(id, disease);
         ctx.LogEvent(WorldEventKind.Disease, $"{id.Value}|{disease}", sourceSystem: SystemName);
+        var home = ChemistryInvention.Rules(world) is not null && npc.Household is { } h ? world.FindHousehold(h)?.Members.ToList() : null;
         NpcDeath.Apply(world, ctx, npc, WorldEventKind.Disease);
+        ChemistryInvention.OnDiseaseDeath(world, npc, disease, home ?? [], ctx.CurrentTick); // #177: quem o perdeu busca remédio
         _ended.Clear();
         _ended.Add(infection);
         CloseFinishedOutbreaks(world, ctx);
@@ -126,12 +129,18 @@ public sealed class OutbreakSystem : ISimulationSystem
             var rng = ctx.StreamFor("disease-onset", unchecked((infection.Npc.Value * 1_000_003L + infection.OnsetTick) * 64 + infection.Disease));
             double age = Math.Max(0, now - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerYear;
             bool bedridden = rng.NextDouble() < profile.BedriddenShare;
+            // #177: quem se trata tem o cuidado do preparado (o maior entre ele e a medicina da época), sobre as reduções da doença
+            var remedy = ChemistryInvention.Treat(world, ctx, npc, infection.Disease);
+            double care = Math.Max(rules.CareLevel, remedy?.Care ?? 0);
             double lethality = profile.LethalityFor(age, npc.Undernutrition)
-                * (1 - Math.Clamp(rules.CareLevel * profile.LethalityReductionAtFullCare, 0, 1));
+                * (1 - Math.Clamp(care * profile.LethalityReductionAtFullCare, 0, 1));
             NpcId? caregiver = SickBehavior.ChooseCaregiver(world, rules, npc, now);
             if (caregiver is null) lethality = Math.Min(1, lethality * rules.UncaredLethalityMultiplier);
             bool fatal = rng.NextDouble() < lethality;
             long end = Math.Max(infection.EndTick, now + 1);
+            if (remedy is not null && care > rules.CareLevel) // a duração já veio com a medicina da época: encurta só a diferença
+                end = now + Math.Max(1, (long)((end - now) * (1 - Math.Clamp(care * profile.DurationReductionAtFullCare, 0, 0.9))
+                    / (1 - Math.Clamp(rules.CareLevel * profile.DurationReductionAtFullCare, 0, 0.9))));
             long? death = null;
             if (fatal)
             {
@@ -148,8 +157,11 @@ public sealed class OutbreakSystem : ISimulationSystem
                 DeathTick = death,
                 EndTick = end,
                 Caregiver = bedridden ? caregiver : null,
+                RemedyId = remedy?.Preparation.Id ?? 0,
             });
             if (bedridden) LivingWorld.Simulation.Cognition.LifeEventIntake.OnFellIll(world, npc, now);
+            if (remedy is { } taken) ChemistryInvention.SideEffects(world, ctx, npc, taken.Preparation);
+            else if (bedridden) ChemistryInvention.OnUntreated(world, npc, caregiver, infection.Disease, profile.HealthPenalty);
         }
     }
 
