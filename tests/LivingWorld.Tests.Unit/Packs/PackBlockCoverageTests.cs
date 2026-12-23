@@ -85,6 +85,7 @@ public class PackBlockCoverageTests
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),
         ["Invention"] = new("""{"Enabled":false}"""),
+        ["Rules"] = new("""{"Family":{"DecayPerDay":0.2}}"""),
         ["Crime"] = new("""{"Court":{"JailDaysMin":2}}"""),
         ["Brain"] = new("""{"Enabled":false}"""),
         ["NaturalWater"] = new("""{"Enabled":false}"""),

@@ -34,6 +34,10 @@ public static class ScenarioLoaderV2
         string json, int maxIterationsPerTick = 1000, Action<string>? progress = null) =>
         Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false);
 
+    /// <summary>#162: o mesmo mundo, com regras prontas em código no lugar das do JSON (o braço de comparação do teste de paridade).</summary>
+    internal static Result<(WorldState World, WorldClock Clock)> LoadWorld(string json, IReadOnlyDictionary<string, object> codeRules) =>
+        Load(json, 1000, null, stopAfterWorkplaces: false, ScenarioRules.FromCode(codeRules));
+
     /// <summary>#539 (AD-390): a planta do Novo mundo: o mapa, as cidades e os locais de trabalho autorados postos pelo MESMO
     /// <see cref="WorkplacePlacer"/> e na mesma ordem da criação (antes das casas), sem famílias, economia nem relógio. O ponto
     /// autorado é só o pedido: duas forjas pedidas no mesmo ponto saem em lotes diferentes, e a planta mostra onde ficam de verdade.
@@ -45,10 +49,10 @@ public static class ScenarioLoaderV2
     }
 
     private static Result<(WorldState World, WorldClock Clock)> Load(
-        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces)
+        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces, ScenarioRules? codeRules = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
-        var definitionResult = PeriodDefinitionValidator.Validate(json);
+        var definitionResult = PeriodDefinitionValidator.Validate(json, codeRules);
         if (!definitionResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(definitionResult.Error!);
 
@@ -81,9 +85,7 @@ public static class ScenarioLoaderV2
         // agora é usado exatamente como veio do JSON; escassez de espaço é responsabilidade do
         // placement (BuildingPlacementResolver/OverflowPlacer), que já resolve isso sem regerar
         // nada (célula livre nos bounds, senão anel de overflow, senão recusa/decline).
-        // AD-183: costume de nome declarado (bloco opcional Naming); ausente = o sorteio por cultura
-        var familyRules = LivingWorld.Simulation.Population.Naming.NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules);
-        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        var rules = definition.Rules; // #162: as regras sem bloco próprio, com o bloco Rules por cima
         // #309: o planeta declarado (Climate.Weather.Planet) impõe o calendário (dia solar, lunações no ano); sem planeta, o de sempre
         // (que é o que o planeta padrão impõe: 24 h, 12 meses de 30 dias)
         var calendar = definition.Climate?.Weather?.Planet is { } planet
@@ -94,17 +96,13 @@ public static class ScenarioLoaderV2
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
             definition.Behavior.NeedsRules, definition.Behavior.ActionCatalog,
-            ScenarioRunner.DefaultLifeStageRules,
+            rules.LifeStage,
             economyRules: definition.Economy.Rules, economyCatalog: definition.Economy.Catalog,
-            // Mesmos padrões de ScenarioRunner.Create (#112 D): sem eles o mundo carregado por JSON caía em FamilyRules.Disabled
-            // (sem risco de parto nem pisos de concepção), PerfRules.Default implícito e ecologia vazia.
-            familyRules: familyRules.Value!, perfRules: ScenarioRunner.DefaultPerfRules,
-            animalSpeciesRules: ScenarioRunner.DefaultAnimalSpeciesRules,
-            plantSpeciesRules: ScenarioRunner.DefaultPlantSpeciesRules,
-            biomeSeasonTemperatureRules: ScenarioRunner.DefaultBiomeSeasonTemperatureRules,
+            familyRules: rules.Family, bodyRules: rules.Body, perfRules: rules.Perf,
+            animalSpeciesRules: rules.AnimalSpecies, plantSpeciesRules: rules.PlantSpecies,
+            biomeSeasonTemperatureRules: rules.BiomeSeasonTemperature, combatRules: rules.Combat,
             diseaseRules: definition.Disease, climateRules: definition.Climate, theftRules: definition.Theft,
-            // Include deaths from deprivation (0.414375) as well as ordinary deaths (0.49725).
-            historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 },
+            historyRules: rules.History,
             cityRules: definition.City.Rules, cityCatalog: definition.City.Catalog,
             restPlaceCatalog: definition.Behavior.RestPlaceCatalog,
             resourceCatalog: definition.ResourceCatalog,
@@ -114,39 +112,13 @@ public static class ScenarioLoaderV2
             ontogenyRules: definition.Ontogeny,
             appearanceRules: definition.Appearance,
             objectCatalog: definition.Objects,
-            // #258: lavoura de ano agrícola ligada por padrão; o bloco opcional {"CropYear": {"Enabled": false}} a desliga (o mercado do bairro é abastecido
-            // pelo trabalho da receita do local, o lote diário de antes, não por uma safra por ano)
-            agricultureRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["CropYear"]?["Enabled"]?.GetValue<bool>() == false
-                ? LivingWorld.Domain.Economy.AgricultureRules.Disabled : LivingWorld.Domain.Economy.AgricultureRules.Default,
-            // AD-135: água de rio e fonte ligada por padrão; o bloco opcional {"NaturalWater": {"Enabled": false}} desliga
-            naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
-                ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
+            agricultureRules: rules.Agriculture, naturalWaterRules: rules.NaturalWater);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
-        // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
-        world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
-        // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
-        // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
+        world.UseInvention(rules.Invention);
         world.UseCrime(definition.Crime);
-        // AD-160b: cérebro ligado por padrão, como o cenário de código (ScenarioRunner.Create); {"Brain": {"Enabled": false}} desliga
-        world.UseBrain(System.Text.Json.Nodes.JsonNode.Parse(json)?["Brain"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : LivingWorld.Domain.Cognition.BrainRules.Default);
-        // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
-        // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
-        if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
-        {
-            var players = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson);
-            if (players is { Possession: null })
-                return Result<(WorldState, WorldClock)>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
-            if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
-                return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
-            world.UsePlayers(players);
-        }
-
-        // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
-        var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
-        if (!cosmos.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cosmos.Error!);
-        world.UseCosmos(cosmos.Value);
+        world.UseBrain(rules.Brain);
+        if (rules.Player is { } players) world.UsePlayers(players);
+        world.UseCosmos(rules.Cosmos);
         // alvo de fim de mundo e porto de viagem só se conferem com o universo montado
         if (world.Cosmos is { } universe && LivingWorld.Domain.Cosmos.WorldEnds.Error(universe) is { } cosmosError)
             return Result<(WorldState, WorldClock)>.Fail($"Cosmos.{cosmosError}");
