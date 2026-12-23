@@ -508,10 +508,12 @@ public sealed partial class BehaviorDecisionSystem
         CellCoord destination, ActionType target)
     {
         if (destination == npc.CurrentLocation) return true;
-        if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)) is not { } ceiling
+        // a ida leva ao menos uma hora: com a hora que vem já no alvo, o teto não muda a resposta
+        if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + 1) == target) return true;
+        if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc), toWork: target == ActionType.Work) is not { } ceiling
             || ceiling > world.Calendar.HoursPerDay)
             return true;
-        for (long ahead = 1; ahead <= ceiling; ahead++)
+        for (long ahead = 2; ahead <= ceiling; ahead++)
             if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + ahead) == target) return true;
         return false;
     }

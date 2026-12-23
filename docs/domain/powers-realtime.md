@@ -12,9 +12,11 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `Cast` | `EffectId` (o id do bloco de apresentação), `WindupMs`, `DurationMs`, `CooldownMs` |
 
 - `Name` (no poder e na forma) é o nome que a tela mostra; ausente, o cliente usa o id.
-- `Learn`: `contact:<forma>`, `training:<domínio>`, `emotion:<emoção>:<1-100>`; vazio = já sabe.
+- **Domínio**: ensina o uso que gasta a reserva (`energy.spend`, ou o ar pago por segundo), mesmo que ela seja de outro poder (vale o `MasteryPerUse` do poder usado; sem ele, o da reserva); estar ligado não ensina.
+- `Learn`: `contact:<forma>`, `training:<domínio>`, `emotion:<emoção>:<1-100>`; vazio = já sabe. Treino e emoção ensinam no instante em que passam
+  do limite (também no meio da carga); o contato é conferido de hora em hora.
 - `Loss`: `<atributo>:<abaixo de>`, `asleep`, `emotion:<emoção>:<1-100>`, `weakness`.
-- A troca de forma guarda a quantidade de energia, não a fração. `rest`, `sun` e `food` rendem só no trecho em que valem.
+- A troca de forma guarda a quantidade de energia, não a fração; o que não cabe na reserva nova se perde. `rest`, `sun` e `food` rendem só no trecho em que valem.
 - Custo de energia: `energy.spend:<n>`; efeito que devolve: `energy.restore:<n>`.
 
 ## Movimento e combate
@@ -24,6 +26,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `movement.ascend:<m>:<m/s>[:<energia/s>]` | voa a uma altura; passa por cima do que é mais baixo; pousa em chão aberto |
 | `movement.leap:<alcance>:<ápice>` | salto em arco; o prédio mais alto que o arco o barra |
 | `movement.tether:<alcance>:<altura mín.>:<m/s>` | balanço preso à borda de um prédio alto que alcance o corpo e o alvo, sem o fio cortar prédio algum |
+| `movement.climb:<m/s>[:<energia/s>]` | gruda na parede ao lado e sobe por fora, até `z` ou até ficar de pé no telhado; também pousa em telhado |
 | `movement.sprint:<m/s>[:<energia/s>]` | corrida longa, também nas viagens do NPC |
 | `combat.projectile:<tipo>:<m/s>:<alcance>:<dano>` | voa até o alvo; sair do caminho é esquiva |
 | `combat.beam:<tipo>:<alcance>:<dano>` · `combat.burst:<tipo>:<raio>:<alcance>:<dano>` | feixe na hora · área em volta do ponto |
@@ -36,6 +39,9 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 - Todo dano dá guarda a quem é atingido, mágoa, caso com testemunha e, se matar, homicídio.
 - O prédio ferido perde milésimos; o conserto entra nas obras de sempre, com hora, material e salário pagos. É crime de dano contra o dono, no
   valor do reparo, que a condenação devolve.
+- **Parede e telhado** (#825): sem `z` (ou com `z` do alto da parede para cima) vai ao telhado; na parede, novo uso muda a altura e sem `z` desce. No
+  telhado o corpo anda até a beira, não gasta energia e dali desce, salta ou voa. Sem energia, escorrega; sem o poder, cai na rua; enfraquecido no telhado, cai quando a hora vira. O NPC foge
+  pela parede e desce quando a hora vira.
 - Dormir ou ser preso durante `WindupMs` perde o golpe; depois de solto, ele chega mesmo que o autor morra.
 - **Defesa é por par**: quem ataca primeiro (vale a saída do disparo; o ladrão pego no ato também) começou, e por 60 s devolver nele não abre caso, mesmo com vários
   atacando. Quem começou não se defende de quem devolveu, e ninguém o acode.
@@ -44,7 +50,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 ## O NPC e a cidade
 
 - **Usa** no revide e **protege** quem ele preza (vínculo, altruísmo, coragem); prende em vez de ferir se é gentil; não explode perto de gente.
-- **Foge** por salto, teia ou voo; no ócio, recarrega.
+- **Foge** por salto, teia, voo ou parede; no ócio, recarrega.
 - **Esconde** onde a cultura reage mal, pela má fama e pela cautela; ferido demais ou sem ninguém olhando, usa.
 - A reação é a regra cultural com `Reaction`: `fear`, `awe` ou `hostility`, `:<1-100>`. Quem vê sente medo ou alegria, ganha ou perde
   confiança, guarda mágoa; a hostilidade vira má fama. Uma vez por dia por pessoa. Sem `Reaction`, só o registro.
@@ -52,11 +58,13 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 ## Origem (`Extraordinary.Origins`)
 
 - `Environment {GravityG, Star}` e o token herdável `body.native:<g>:<estrela>`: a diferença dá ou tira força, rapidez e energia do sol.
-- `Emitters[] {Id, Type, Source, RadiusM, DosePerHour}`, com `Source` = `resource:<id>`, `place:<x>:<y>`, `animal:<espécie>` ou `artifact:<id>`.
+- `Emitters[] {Id, Type, Source, RadiusM, DosePerHour}`, com `Source` = `resource:<id>`, `place:<x>:<y>`, `near:town:<n>`, `animal:<espécie>`
+  ou `artifact:<id>`. `near:town:<n>` é a `n` células do centro da cidade, em qualquer mapa; o rumo sai do `Id`.
   Perto do tipo que está em `IntrinsicVulnerabilities`, nenhum poder do portador age e a forma com `weakness` cai.
 - `Exposures[] {Type, Threshold, Powers[], HealthPerDose, DecayPerDay}`: a dose de qualquer pessoa, pesada pelo gene dela.
 - `Artifacts[] {Id, Parts[], Powers[], Bond, Keeps, LifeHours, WearHoursPerUse, Value, At}`: peça comum, com casa dona, desgaste, queda com o
-  morto, achado e furto. `Bond` = `touch`, `hours:<n>` ou `genotype`. Sem `At`, começa na casa mais antiga.
+  morto, achado e furto. `Bond` = `touch`, `hours:<n>` ou `genotype`. `At` é `{X, Y}` ou `near:town:<n>` (chão aberto);
+  sem ele, começa na casa mais antiga. Vai com quem o porta quando muda de casa; dois que dão o mesmo poder o mantêm até o último sair.
 - **Na criação do mundo** (#825) o objeto já está no lugar e com quem o porta, e `AuthoredHouseholds[].Members[].Powers: ["<id>"]` dá à pessoa os
   poderes que ela já tinha: somam-se aos dos genes e não passam aos filhos por si (só a genética do poder passa).
 
@@ -65,9 +73,14 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 Sair do jogo no meio de um poder para tudo do personagem próprio: energia, forma, recarga, salto e dose seguem de onde estavam na volta
 (`PowerAbsence`). A carga acaba, o golpe em preparo se perde, e quem voltaria dentro de algo erguido nesse meio-tempo cai até a rua. O objeto que
 dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro nem envelhece, até a volta ou até ele ser dado por morto.
+Quem parte para outro universo desce antes até a rua (`PowerMobility.StepDown`): do telhado, do ar ou do meio de uma viagem voando. Na volta (#984) ele
+está na rua que deixou, ou na célula aberta mais perto se algo se ergueu ali; quem saiu de dentro de casa volta para dentro dela.
 
 `GET /players/{id}/powers` (cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
+
+`air.kind` é `flight`, `leap`, `tether`, `climb` (na parede: `anchorBuildingId` e o ponto `anchor`) ou `roof` (de pé no telhado; `height` é a do alto da
+parede); o arco que pousa num telhado traz `toHeight`.
 
 Um uso que dispara traz em `casts[]` o `releaseMs` (sai do corpo), o `hitMs` e o `hitAt {x, y, h}` (células e metros): o instante e o ponto em que o
 dano e o crime acontecem, na parede, no corpo ou no chão. No preparo é o que se espera; ao sair, vale a mira daquela hora; se alguém deixa o

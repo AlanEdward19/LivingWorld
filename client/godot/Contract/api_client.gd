@@ -543,8 +543,12 @@ func conversation_start(npc_id: int) -> Dictionary:
 	return _checked("/conversations/start", {"status": response.status, "body": response.body}, "conversation-start")
 
 
-func conversation_send(session_id: int, message: String) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/conversations/send", {"sessionId": session_id, "message": message})
+## #707: `player_id` = de quem é o corpo que fala (no modo local; com sessão, o token diz): o motor ouve o nome por que chamou a pessoa.
+func conversation_send(session_id: int, message: String, player_id: String = "") -> Dictionary:
+	var said := {"sessionId": session_id, "message": message}
+	if player_id != "":
+		said["playerId"] = player_id
+	var response: Dictionary = await transport.request("POST", "/conversations/send", said, _player_headers())
 	return _checked("/conversations/send", {"status": response.status, "body": response.body}, "conversation-send")
 
 
@@ -596,8 +600,9 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
-func period_catalog(period_id: String) -> Dictionary:
-	return await _fetch("/periods/%s/catalog" % period_id.uri_encode())
+## `pack_ids` (#732): o catálogo com estes pacotes no lugar dos que o período traz; nulo = o do período como ele é.
+func period_catalog(period_id: String, pack_ids: Variant = null) -> Dictionary:
+	return await _fetch("/periods/%s/catalog" % period_id.uri_encode() + ("" if pack_ids == null else "?packs=" + ",".join(pack_ids).uri_encode()))
 
 
 ## Cenário do período como TEXTO cru (ver JsonRaw), com a seed trocada; "" se o período não carregou.
