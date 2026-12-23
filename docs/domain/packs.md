@@ -24,6 +24,7 @@ jogador. Link (pasta ou arquivo) é recusado: nada fora da pasta é lido. Um pac
 
 - **Item novo** entra na lista. **Id que já existe** é recusado; com `replaces`, o item inteiro é trocado (não campo a campo).
 - **Valor que o cenário já tem** só muda com `replaces`. Valor que ele não declara (o padrão do motor) pode ser escrito direto.
+- **Fome, sede, sono e social** trocam-se pelo campo de raiz (`HungerDecayPerHour`...) com `replaces`, mesmo se o cenário os declara no bloco `Needs` (#258).
 - **Móveis** (`Furnishings`), **turnos** e **respostas culturais** só se acrescentam. **Recurso** repetido é sempre recusado.
 - A ordem é a do pedido. O resultado passa pelo validador de cenário de sempre; o primeiro erro recusa tudo e nada é criado:
   `pacote 'x': blocks.Objects[0].id: 'table' já existe; declare "Objects/table" em replaces para trocar`.
