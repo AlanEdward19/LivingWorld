@@ -332,4 +332,39 @@ public class GossipTests
         Assert.Equal(LifeEventKind.ParentDied, Assert.Single(child.Psyche!.Memories).Kind);
         Assert.Equal("2|1|conversa|4|0", Assert.Single(sink.Events, e => e.Kind == WorldEventKind.DeathNewsHeard).Payload);
     }
+
+    // ---------------- com quem ----------------
+
+    /// <summary>Numa vila de verdade, a decisão de conversar guarda com quem foi, e a inspeção aponta a mesma pessoa, não o cônjuge por
+    /// falta de dado. Sem alvo na conversa (como antes), o rastro não inventa ninguém.</summary>
+    [Fact]
+    public void The_trace_and_the_inspection_say_who_the_talk_was_with()
+    {
+        var (talked, targets, strangers) = Watch(withoutPartner: false);
+        Assert.True(talked > 0 && targets > 0 && strangers > 0, $"rastros {talked}, alvos {targets}, fora do casal {strangers}");
+        Assert.Equal(0, Watch(withoutPartner: true).Talked);
+
+        static (int Talked, int Targets, int NotSpouse) Watch(bool withoutPartner)
+        {
+            var family = ScenarioRunner.DefaultFamilyRules;
+            var (world, clock) = ScenarioRunner.Create(3, initialPopulation: 60, familyRules: family with { Bonds = family.Bonds! with { TalkWithoutPartner = withoutPartner } });
+            world.ObservationRegistry.SetScope("test", LivingWorld.Simulation.Observation.SpaceScope.World()); // só quem é observado tem rastro
+            int targets = 0, notSpouse = 0;
+            for (int hour = 0; hour < 24 * 6; hour++)
+            {
+                clock.Run(world, 1);
+                foreach (var npc in world.Npcs)
+                {
+                    if (npc is not { IsAlive: true, CurrentAction: ActionType.Socialize, LastTalk: { } talk } || talk.Tick < npc.ActionStartedAtTick) continue;
+                    var target = LivingWorld.Simulation.Cities.Queries.NpcInspectionQuery.Inspect(world, npc.Id).Value!.ActionTarget;
+                    Assert.Equal(("npc", talk.With.Value.ToString()), (target!.Kind, target.Id));
+                    targets++;
+                    if (npc.Spouse != talk.With) notSpouse++;
+                }
+            }
+            int talked = world.Npcs.Sum(n => world.CognitionLog.RecentEntries(n.Id, int.MaxValue)
+                .Count(e => e.With is { } with && e.Trace.Winner == ActionType.Socialize && with != n.Id));
+            return (talked, targets, notSpouse);
+        }
+    }
 }
