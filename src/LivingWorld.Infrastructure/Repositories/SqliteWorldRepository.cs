@@ -218,6 +218,7 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         return found.OrderBy(l => l.Tick).ThenBy(l => l.Sequence).ToList();
     }
 
-    public long? FirstEventId(BranchId branch) => context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value && l.EventId != null)
+    // o resumo do ruído do dia (EventLogCompactor) é gravado com número 0: não é o primeiro evento de ninguém
+    public long? FirstEventId(BranchId branch) => context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value && l.EventId > 0)
         .OrderBy(l => l.Tick).ThenBy(l => l.Sequence).Select(l => l.EventId).FirstOrDefault();
 }

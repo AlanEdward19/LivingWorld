@@ -64,4 +64,23 @@ public class LineEventsTests
         host.Enter(mother);
         Assert.Equal(told, Ids(host));
     }
+
+    /// <summary>O resumo do ruído do dia é gravado com número 0: ele não apaga da filha o que a cidade viveu na hora da separação.</summary>
+    [Fact]
+    public void What_happened_at_the_very_hour_of_the_split_stays_in_the_derived_line_after_its_first_day()
+    {
+        using var host = new MultiverseHost();
+        host.Live(2, wait: true);
+        long shared = Happened(host);
+        host.Library.Save(host.World); // o instante gravado já tem o fato
+        host.Live(1, wait: true);
+        Assert.True(host.Service.Jump(2 * MultiverseHost.DayMs, enter: true, null, "admin").Ok);
+        Assert.Equal([shared], Ids(host));
+
+        host.LiveHours(1);
+        Happened(host, WorldEventKind.ResourceLost);
+        host.Library.Save(host.World);
+        Assert.Equal(0, host.Library.Repository.LoadEvents(new BranchId(1))[0].EventId); // o ruído está gravado, e com número 0
+        Assert.Equal([shared], Ids(host));
+    }
 }
