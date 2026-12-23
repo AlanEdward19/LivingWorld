@@ -84,7 +84,7 @@ public class CreatorTemplateEndpointsTests : IClassFixture<LivingWorldApiFactory
     [InlineData("family", "Ok", """{"Members":[{"Name":"Ana","Sex":"Female","AgeYears":9}]}""", "a família precisa de ao menos um adulto")]
     [InlineData("family", "Ok", """{"Members":[{"Name":"Ana","Sex":"Female","AgeYears":30,"ProfessionId":1,"Spouse":3}]}""", "Members[0].Spouse: índice 3 não existe na família")]
     [InlineData("family", "Ok", """{"Members":[{"Name":"Ana","Sex":"Female","AgeYears":"trinta","ProfessionId":1}]}""", "campo com o tipo errado")]
-    [InlineData("building", "Ok", """{"Name":"Um nome de prédio comprido demais para caber na tela","Furnishings":[],"Rooms":[]}""", "Name: até 40 letras")]
+    [InlineData("building", "Ok", """{"Name":"Um nome de prédio comprido demais para caber em qualquer linha da ficha","Furnishings":[],"Rooms":[]}""", "Name: até 60 caracteres")]
     [InlineData("building", "Ok", """{"Name":"Chá","Furnishings":[],"Rooms":[],"Recipe":{"Inputs":{}}}""", "Recipe.Outputs: campo obrigatório")]
     [InlineData("building", "Ok", """{"Name":"Chá","Furnishings":[],"Rooms":[],"Recipe":{"Inputs":{},"Outputs":{"1":5}}}""", "Recipe.MaxWorkersPerCycle: campo obrigatório")]
     [InlineData("power", "Ok", """{"Id":"x","Source":"dom","Effects":["npc.health:5"],"Mode":"Triggered","Reliability":"Guaranteed"}""", "ele nunca agiria")]
