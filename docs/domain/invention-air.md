@@ -48,6 +48,6 @@ Ver de cima, levar recado e vender a peça de ar (#817). Motor a combustão. O a
 Na vila de 1,5 m por célula vadear leva segundos: ninguém se frustra com a água e nada disso nasce (AD-286); as medidas são no mapa de região.
 
 ## Como medir
-`LW_PROVISION=+air` no `demography-report` (linha `invencao ar`); `LW_MEASURE_AIR=1` no `compare-simulation-cost.sh`;
+`LW_REGION=1 LW_PROVISION=+air` no `demography-report` (mapa de região; linha `invencao ar`); `LW_MEASURE_AIR=1` no `compare-simulation-cost.sh`;
 `bash scripts/test.sh --scenarios --filter AirEmergence`.
 Relacionados: [invenção](invention.md) · [por terra](invention-land.md) · [carga](invention-cargo.md).
