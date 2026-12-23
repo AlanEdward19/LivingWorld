@@ -4,6 +4,7 @@ using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
@@ -217,26 +218,30 @@ public sealed class GaleTests
         Assert.True(crowd == 1, $"{crowd} de {inShelter.Count} na mesma célula");
     }
 
-    /// <summary>A criança à beira de morrer numa casa sem nada na despensa: um adulto dela sai no vendaval, os outros ficam.</summary>
+    /// <summary>A criança ou o doente de cama à beira de morrer numa casa sem nada na despensa: um adulto dela sai no vendaval, os outros ficam, e quem
+    /// espera por ele também.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Someone_goes_out_for_a_starving_child(bool thirst)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void Someone_goes_out_for_a_starving_child_or_for_the_sick(bool thirst, bool sick)
     {
         var v = BeforeTheGale("{}");
         v.Clock.Run(v.World, 2);
         long now = v.World.CurrentDate.TotalHours;
         bool Child(Npc n) => v.World.LifeStageRules.LifeStageOf(n.AgeYears(v.World.CurrentDate)) == LifeStage.Child;
-        var home = v.World.Households.First(h => h.Members.Select(m => v.World.FindNpc(m)!) is var all && all.Any(Child)
-            && all.Count(n => !Child(n) && n.Wallet.Amount >= 1 && Gales.Shelters(v.World, n, now)) >= 2);
+        var home = v.World.Households.First(h => h.Members.Select(m => v.World.FindNpc(m)!) is var all && (sick || all.Any(Child))
+            && all.Count(n => !Child(n) && n.Wallet.Amount >= 1 && Gales.Shelters(v.World, n, now)) >= (sick ? 3 : 2));
         var members = home.Members.Select(m => v.World.FindNpc(m)!).ToList();
         var resource = new ResourceType(thirst ? v.World.EconomyRules.WaterResourceId : v.World.EconomyRules.FoodResourceId);
-        var child = members.First(Child);
-        if (thirst) child.SetThirst(3, now); else child.SetHunger(3, now);
+        var waits = sick ? members.First(n => !Child(n)) : members.First(Child);
+        if (sick) v.World.AddInfection(new Infection(waits.Id, 1, now + 500) { Symptomatic = true, Bedridden = true });
+        if (thirst) waits.SetThirst(3, now); else waits.SetHunger(3, now);
         home.Deposit(resource, 1);
-        Assert.All(members.Where(n => !Child(n)), n => Assert.True(Gales.Shelters(v.World, n, now))); // há na despensa: ninguém sai
+        Assert.All(members.Where(n => n != waits), n => Assert.True(Gales.Shelters(v.World, n, now))); // há na despensa: ninguém sai por ele
         Assert.True(home.Withdraw(resource, home.Stock[resource]).IsSuccess);
-        var goes = Assert.Single(members.Where(n => !Child(n)), n => !Gales.Shelters(v.World, n, now));
+        var goes = Assert.Single(members, n => !Gales.Shelters(v.World, n, now));
         bool left = false;
         for (int m = 0; m < 120 && !left; m++)
         {

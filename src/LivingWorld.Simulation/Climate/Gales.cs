@@ -98,20 +98,25 @@ internal static class Gales
 
     private static bool DecidesAlone(Npc npc) => npc.ControllerId is null && npc.ControlledAction is null;
 
-    /// <summary>Quem obedece ao vendaval: todos, menos quem está à beira de morrer de fome ou de sede e quem sai por alguém da casa que está.</summary>
-    public static bool Shelters(WorldState world, Npc npc, long now) =>
-        DecidesAlone(npc) && !Dying(npc.HungerAt(now)) && !Dying(npc.ThirstAt(now)) && !Provides(world, npc, now);
+    /// <summary>Quem obedece ao vendaval: todos, menos quem está à beira de morrer de fome ou de sede e quem sai por alguém da casa que está. A criança
+    /// ou o doente de cama por quem alguém sai espera em casa.</summary>
+    public static bool Shelters(WorldState world, Npc npc, long now)
+    {
+        if (!DecidesAlone(npc)) return false;
+        var goes = Provider(world, npc, now);
+        return goes != npc && (goes is not null && NeedsCare(world, npc) || !Dying(npc.HungerAt(now)) && !Dying(npc.ThirstAt(now)));
+    }
 
     private static bool Dying(int level) => 100 - level >= WaterFetch.StarvingDeficit;
 
-    /// <summary>Uma criança ou um doente de cama da casa está à beira de morrer do que a despensa não tem, e é esta pessoa quem vai buscar: o morador de
-    /// menor id que pode sair (e, para a comida, pagar).</summary>
-    private static bool Provides(WorldState world, Npc npc, long now)
+    /// <summary>Uma criança ou um doente de cama da casa está à beira de morrer do que a despensa não tem: quem vai buscar é o morador de menor id que
+    /// pode sair (e, para a comida, pagar); nulo se ninguém precisa ou ninguém pode.</summary>
+    private static Npc? Provider(WorldState world, Npc npc, long now)
     {
-        if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || home.Members.Count < 2) return false;
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || home.Members.Count < 2) return null;
         bool noFood = home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) < 1;
         bool noWater = home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.WaterResourceId)) < 1;
-        if (!noFood && !noWater) return false;
+        if (!noFood && !noWater) return null;
         bool hungry = false, thirsty = false;
         foreach (var id in home.Members)
             if (world.FindNpc(id) is { IsAlive: true, IsAway: false } member && NeedsCare(world, member))
@@ -119,13 +124,13 @@ internal static class Gales
                 hungry |= noFood && Dying(member.HungerAt(now));
                 thirsty |= noWater && Dying(member.ThirstAt(now));
             }
-        if (!hungry && !thirsty) return false;
+        if (!hungry && !thirsty) return null;
         Npc? goes = null;
         foreach (var id in home.Members)
             if (world.FindNpc(id) is { IsAlive: true, IsAway: false } member && DecidesAlone(member) && !NeedsCare(world, member)
                 && (thirsty || member.Wallet.Amount >= 1) && (goes is null || member.Id.Value < goes.Id.Value))
                 goes = member;
-        return goes == npc;
+        return goes;
     }
 
     private static bool NeedsCare(WorldState world, Npc npc) =>
