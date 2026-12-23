@@ -32,7 +32,7 @@ public sealed class GroundOccupancy : IEnumerable<CellCoord>
 }
 
 /// <summary>Um momento lembrado pelo índice dos vivos (#153): as células que encheram ou esvaziaram depois dele, com o que tinham nele. Cada leitor tem o seu, para um não mover o do outro.</summary>
-public sealed class OccupancyMark
+internal sealed class OccupancyMark
 {
     internal readonly Dictionary<CellCoord, bool> Before = [];
     internal bool On;

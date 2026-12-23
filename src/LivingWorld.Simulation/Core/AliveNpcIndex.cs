@@ -636,21 +636,21 @@ public sealed class AliveNpcIndex
         ConditionObserver?.Invoke(npc);
     }
 
-    /// <summary>#153: a marca da visão do mercado: a última visão montada vale para todas, como o memo dela sempre foi (no passo fino, a pose de um viajante monta outra no meio da decisão).</summary>
-    public OccupancyMark MarketMark { get; } = new();
+    /// <summary>#153: a marca da visão do mercado (interna: o que é público neste índice entra no hash volátil): a última visão montada vale para todas, como o memo dela sempre foi (no passo fino, a pose de um viajante monta outra no meio da decisão).</summary>
+    internal OccupancyMark MarketMark { get; } = new();
 
     /// <summary>#153: a marca do chão da decisão: só o começo do tick dela a refaz (<see cref="GroundOccupancy.Restart"/>).</summary>
-    public OccupancyMark GroundMark { get; } = new();
+    internal OccupancyMark GroundMark { get; } = new();
 
     /// <summary>#153: marca este momento em <paramref name="mark"/>: <see cref="OccupiedAt"/> passa a responder por ele.</summary>
-    public void Mark(OccupancyMark mark)
+    internal void Mark(OccupancyMark mark)
     {
         mark.Before.Clear();
         mark.On = true;
     }
 
     /// <summary>#153: havia alguém vivo em <paramref name="cell"/> no momento de <paramref name="mark"/>? Sem percorrer os vivos: o índice anota só a célula que enche ou esvazia depois dele.</summary>
-    public bool OccupiedAt(OccupancyMark mark, CellCoord cell) => mark.Before.TryGetValue(cell, out bool had) ? had : _byCell.ContainsKey(cell);
+    internal bool OccupiedAt(OccupancyMark mark, CellCoord cell) => mark.Before.TryGetValue(cell, out bool had) ? had : _byCell.ContainsKey(cell);
 
     private void Note(CellCoord cell, bool had)
     {
