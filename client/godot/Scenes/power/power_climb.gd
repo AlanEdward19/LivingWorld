@@ -18,7 +18,7 @@ const BACK := "back" ## do telhado à beira, de costas para a rua
 ## Medidas do boneco (u de 1,15 de altura).
 const CLEAR := 0.235 ## do eixo do corpo à parede: o peito e o joelho cabem
 const NEAR_EAVE := 0.35
-const HOLD := 0.2 ## por fora do beiral, o quanto acima do vão a mão alcança a beira
+const HOLD := 0.32 ## por fora do beiral, o quanto acima do vão a mão alcança a beira
 const ARM := 0.24 ## até aqui o braço chega à parede sem o tronco se inclinar
 const BACK_LEN := 0.46 ## do quadril ao ombro
 const TALL := 1.22 ## dos pés ao alto do cabelo
