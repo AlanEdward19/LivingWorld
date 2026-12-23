@@ -12,7 +12,7 @@ public sealed record AdminPauseResponse(bool IsPaused, string? Actor, string? Re
 
 /// <summary>Console de admin (Fase 26, ADR-0015), fisicamente separado da API de jogo: toda rota exige o cabeçalho
 /// <c>X-Admin-Token</c> igual a <c>ADMIN_TOKEN</c> (sem token configurado, 403) e toda ação, inclusive leitura, vai para a
-/// auditoria append-only. Pausa de admin tem teto e retoma sozinha.</summary>
+/// auditoria append-only. Pausa de admin tem teto em tempo real (<c>maxMs</c>) e retoma sozinha.</summary>
 public static partial class AdminEndpoints
 {
     public const string TokenHeader = "X-Admin-Token";

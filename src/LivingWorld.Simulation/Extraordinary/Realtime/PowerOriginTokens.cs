@@ -10,6 +10,9 @@ public readonly record struct PowerEmission(PowerEmissionKind Kind, string Key, 
 /// <summary>Como o objeto aceita quem o porta.</summary>
 public enum PowerBondKind { Touch, Hours, Genotype }
 
+/// <summary>#697: com quem fugiu de outro mundo, do céu, ou feito de outro objeto.</summary>
+public enum PowerArrivalKind { Stranger, Fall, Made }
+
 public readonly record struct PowerBond(PowerBondKind Kind, int Hours);
 
 // Os tokens das origens (ADR-0073), no mesmo parser único da carga e do motor.
@@ -41,6 +44,15 @@ public static partial class PowerFormTokens
         ["genotype"] => Result<PowerBond>.Ok(new(PowerBondKind.Genotype, 0)),
         ["hours", var text] when Whole(text, out int hours) && hours > 0 => Result<PowerBond>.Ok(new(PowerBondKind.Hours, hours)),
         _ => Result<PowerBond>.Fail($"token '{token}' inválido (use touch, hours:<n> ou genotype)"),
+    };
+
+    /// <summary>#697: <c>stranger</c>, <c>fall</c> ou <c>made:&lt;id&gt;</c> (devolve o id).</summary>
+    public static Result<(PowerArrivalKind Kind, string Of)> Arrival(string token) => token.Split(':') switch
+    {
+        ["stranger"] => Result<(PowerArrivalKind, string)>.Ok((PowerArrivalKind.Stranger, "")),
+        ["fall"] => Result<(PowerArrivalKind, string)>.Ok((PowerArrivalKind.Fall, "")),
+        ["made", { Length: > 0 } of] => Result<(PowerArrivalKind, string)>.Ok((PowerArrivalKind.Made, of)),
+        _ => Result<(PowerArrivalKind, string)>.Fail($"token '{token}' inválido (use stranger, fall ou made:<id>)"),
     };
 
     private static bool Whole(string text, out int value) =>
