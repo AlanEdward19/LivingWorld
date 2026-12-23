@@ -10,6 +10,9 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Multiverse;
 
+/// <summary>O que uma travessia cobrou de quem a abriu: os custos do poder, já na medida cobrada, e o objeto que se gastou.</summary>
+public sealed record CrossingPrice(IReadOnlyList<string> Costs, ResourceType? Artifact = null);
+
 /// <summary>Com o que alguém atravessa por conta própria: um poder manifestado ou um objeto que leva consigo.</summary>
 /// <param name="PowerId">O poder; nulo = o artefato.</param>
 /// <param name="Artifact">O objeto, quando não há poder.</param>
@@ -37,9 +40,11 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
     }
 
     /// <summary>Usa o meio e rola contra a inércia. O poder passa pelo motor de poderes (custo, confiabilidade, modo de falha) e, se
-    /// falha ali, a travessia nem começa. O objeto que se gasta se gasta em qualquer resultado; a falha crítica o destrói sempre.</summary>
-    public Result<CrossingAttempt> Use(WorldState world, TickContext ctx, Npc npc, long? toMs)
+    /// falha ali, a travessia nem começa. O objeto que se gasta se gasta em qualquer resultado; a falha crítica o destrói sempre. <paramref name="paid"/> é o que se devolve
+    /// (<see cref="CrossingRoll.CallOff"/>) se o hospedeiro não puder levá-lo.</summary>
+    public Result<CrossingAttempt> Use(WorldState world, TickContext ctx, Npc npc, long? toMs, out CrossingPrice paid)
     {
+        paid = new CrossingPrice([]);
         if (PowerId is { } power)
         {
             var invoked = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, power, npc.Id);
@@ -48,7 +53,11 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
                     ? ResolutionResult.CriticalFailure : ResolutionResult.Failure, null, 0));
             if (!invoked.IsSuccess) return Result<CrossingAttempt>.Fail(invoked.Error!);
             var state = world.TouchMultiverse();
-            foreach (var request in state.Requests.Where(r => r.Npc == npc.Id).ToArray()) state.Answered(request); // o destino é o deste pedido
+            foreach (var request in state.Requests.Where(r => r.Npc == npc.Id).ToArray()) // o destino é o deste pedido
+            {
+                paid = new CrossingPrice(request.Costs ?? []);
+                state.Answered(request);
+            }
         }
         var attempt = CrossingRoll.Attempt(world, ctx, npc, toMs);
         if (Artifact is { } artifact && (artifact.Consumed || attempt.Result == ResolutionResult.CriticalFailure))
@@ -56,6 +65,7 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
             var (resource, quantity) = npc.TakeCarried();
             world.RecordResourceConsumed(new ResourceType(resource), 1);
             if (quantity > 1) npc.PickUp(new ResourceType(resource), quantity - 1, quantity);
+            paid = new CrossingPrice([], new ResourceType(resource));
         }
         return Result<CrossingAttempt>.Ok(attempt);
     }

@@ -51,7 +51,7 @@ internal sealed class MultiverseHost : IDisposable
     public MultiverseService Service { get; }
     public WorldState World => Host.Current;
 
-    private WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new Witness(_sink, Lived));
+    public WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new Witness(_sink, Lived));
 
     /// <summary>Tudo o que o mundo aberto viveu pelo relógio, na ordem (o buffer do save esvazia a cada gravação).</summary>
     public List<WorldEvent> Lived { get; } = [];

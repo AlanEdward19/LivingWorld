@@ -114,6 +114,34 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Contract("multiverse-incursion-ended", mended);
     }
 
+    /// <summary>Quem respondia era a pessoa daqui, com o que já se disse aqui: do outro lado da passagem a conversa acabou.</summary>
+    [Fact]
+    public async Task Conversation_does_not_follow_the_player_into_another_time()
+    {
+        var admin = _factory.CreateAdminClient();
+        if (World.Multiverse is null) World.UseMultiverse(new MultiverseRules());
+        var root = _factory.Services.GetRequiredService<SavedWorldLibrary>().CurrentId;
+        JsonNode? session = null;
+        foreach (long id in World.Npcs.Where(n => n.IsAlive).Select(n => n.Id.Value).ToArray())
+            if ((session = (await Json(await admin.PostAsJsonAsync("/conversations/start", new { npcId = id })))["sessionId"]) is not null) break;
+        Assert.NotNull(session);
+        long talk = session.GetValue<long>();
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/conversations/send", new { sessionId = talk, message = "Olá" })).StatusCode);
+
+        var line = (await Json(await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0 })))["universe"]!["id"]!.GetValue<Guid>();
+        try
+        {
+            var after = await admin.PostAsJsonAsync("/conversations/send", new { sessionId = talk, message = "Lembra do que eu disse?" });
+            Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
+            Assert.Contains("session-ended", await after.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/multiverse/enter", new { universeId = root })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/multiverse/universes/{line}")).StatusCode);
+        }
+    }
+
     /// <summary>Durante uma travessia o mundo aberto não é trocado nem anda: as rotas respondem 409 com o motivo, e nada muda.</summary>
     [Fact]
     public async Task Routes_that_switch_or_move_the_open_world_answer_409_while_a_crossing_runs()

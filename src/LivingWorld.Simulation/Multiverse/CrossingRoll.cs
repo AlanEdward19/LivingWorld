@@ -57,11 +57,12 @@ public static class CrossingRoll
     public static CrossingAttempt Fizzle(WorldState world, TickContext ctx, Npc npc) =>
         new(ResolutionResult.Failure, null, Hurt(world, ctx, npc, ResolutionResult.Failure));
 
-    /// <summary>O hospedeiro não pôde levar adiante a passagem que um poder abriu (outro jogador entrou, o destino sumiu): nada foi
-    /// tentado, então o que ela custou volta a quem a abriu, e a história registra por que ele ficou.</summary>
-    public static void CallOff(WorldState world, TickContext ctx, Npc npc, CrossingRequest request)
+    /// <summary>O hospedeiro não pôde levar adiante a passagem (outro jogador entrou, o destino sumiu): quem a abriu não foi, então o que
+    /// ela custou volta a ele, e a história registra que ficou. O ferimento de uma passagem que saiu torta não se desfaz.</summary>
+    public static void CallOff(WorldState world, TickContext ctx, Npc npc, CrossingPrice paid)
     {
-        ExtraordinaryInvocationEngine.Refund(world, npc, request.Costs ?? []);
+        ExtraordinaryInvocationEngine.Refund(world, ctx, npc, paid.Costs);
+        if (paid.Artifact is { } artifact && npc.AddCarried(artifact, 1, long.MaxValue).IsSuccess) world.RecordResourceProduced(artifact, 1);
         ctx.LogEvent(WorldEventKind.CrossingWentWrong, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|Refused|0"), sourceSystem: Crossing.SourceSystem);
     }
 

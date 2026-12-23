@@ -38,18 +38,30 @@ public sealed partial class MultiverseService
     /// <summary>Paga e rola a travessia. O erro (com status) é a recusa sem custo: sem meio, longe demais.</summary>
     private Outcome<Rolled> Try(WorldState world, Npc npc, Voyager voyager, long? toMs)
     {
-        if (voyager.ByOrder) return new Rolled(new CrossingAttempt(ResolutionResult.Success, toMs, 0));
+        if (voyager.ByOrder) return new Rolled(new CrossingAttempt(ResolutionResult.Success, toMs, 0), null);
         var ctx = _library.ContextOf(world);
-        if (voyager.Paid) return new Rolled(CrossingRoll.Attempt(world, ctx, npc, toMs));
+        if (voyager.Paid) return new Rolled(CrossingRoll.Attempt(world, ctx, npc, toMs), null); // quem devolve é CallOff, com o pedido
         if (CrossingMeans.Of(world, npc, jump: toMs is not null) is not { } means)
             return Outcome<Rolled>.Refuse(403, "Quem atravessa precisa de um poder ou de um artefato que abra o caminho.");
         if (toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach)
             return Outcome<Rolled>.Refuse(409, "toMs: longe demais para esse poder");
-        var used = means.Use(world, ctx, npc, toMs);
-        return used.IsSuccess ? new Rolled(used.Value) : Outcome<Rolled>.Refuse(409, used.Error!);
+        var used = means.Use(world, ctx, npc, toMs, out var paid);
+        return used.IsSuccess ? new Rolled(used.Value, paid) : Outcome<Rolled>.Refuse(409, used.Error!);
     }
 
-    private sealed record Rolled(CrossingAttempt Attempt);
+    private sealed record Rolled(CrossingAttempt Attempt, CrossingPrice? Paid);
+
+    /// <summary>Quem pagou não foi: a linha não abriu ou a chegada foi recusada. Só devolve a quem ficou no universo de onde ia sair.</summary>
+    private void GiveBack(WorldState world, Voyager? voyager, CrossingPrice? paid)
+    {
+        if (voyager is null || paid is null) return;
+        lock (_library.Gate)
+        {
+            if (!ReferenceEquals(world, _host.Current) || world.FindNpc(voyager.Npc) is not { IsAlive: true } npc) return;
+            CrossingRoll.CallOff(world, _library.ContextOf(world), npc, paid);
+            _library.Save(world);
+        }
+    }
 
     private static string Label(ResolutionResult result) => char.ToLowerInvariant(result.ToString()[0]) + result.ToString()[1..];
 
@@ -166,9 +178,8 @@ public sealed partial class MultiverseService
                 registry.Arrived(crossing.Id);
                 Persist(registry);
             }
-            else if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == crossing.Id) is { } link && world.FindNpc(link.Body) is null or { DeathDate: not null })
-                registry.Close(crossing.Id); // ninguém volta: a casa dele e esta linha já não se seguram por ele
         }
+        Mourn(registry, id, world);
         foreach (var request in world.Multiverse!.Requests.ToArray())
         {
             world.TouchMultiverse().Answered(request);
@@ -177,6 +188,22 @@ public sealed partial class MultiverseService
         }
         if (changed) save();
         Collide(place); // #691
+    }
+
+    /// <summary>Dos viajantes que estão em <paramref name="id"/>, os que morreram.</summary>
+    private static void Mourn(MultiverseRegistry registry, Guid id, WorldState world)
+    {
+        foreach (var crossing in registry.Crossings.Where(c => c.To == id && c.Waiting is null).ToArray())
+            if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == crossing.Id) is { } link && world.FindNpc(link.Body) is var body and (null or { DeathDate: not null }))
+                registry.Died(crossing, body?.Name ?? "", body?.DeathDate?.TotalMilliseconds ?? world.CurrentDate.TotalMilliseconds);
+    }
+
+    /// <summary>Por que o personagem <paramref name="npc"/> do mundo aberto não volta mais; nulo = nada a dizer.</summary>
+    private string? LostAbroad(NpcId npc)
+    {
+        lock (_library.Gate)
+            return _host.Current.Multiverse?.IsAbsent(npc) == true && _store.Of(_library.CurrentId)?.Lost.LastOrDefault(l => l.Home == _library.CurrentId && l.Person == npc) is { } lost
+                ? $"{_host.Current.FindNpc(npc)?.Name} morreu em outro universo ({lost.InName}) e não volta. Escolha outra pessoa ou crie um personagem." : null;
     }
 
     /// <summary>Uma cápsula que o registro não conhece é travessia que caiu no meio: a pessoa volta a si. As outras estão quitadas.</summary>
@@ -287,9 +314,7 @@ public sealed partial class MultiverseService
         lock (_library.Gate)
         {
             (_job, _jobPlayer) = (job, voyager.PlayerId);
-            if (!ReferenceEquals(world, _host.Current) || world.FindNpc(voyager.Npc) is not { IsAlive: true } npc) return;
-            CrossingRoll.CallOff(world, _library.ContextOf(world), npc, request);
-            _library.Save(world);
+            GiveBack(world, voyager, new CrossingPrice(request.Costs ?? []));
         }
     }
 

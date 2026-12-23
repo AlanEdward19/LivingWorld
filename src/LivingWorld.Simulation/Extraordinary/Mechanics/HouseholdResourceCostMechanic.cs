@@ -2,6 +2,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -51,7 +52,7 @@ public sealed class HouseholdResourceCostMechanic : ExtraordinaryMechanic
         return Result<PreparedMutation>.Ok(new PreparedMutation(declaration, _ => home.Withdraw(resource, amount)));
     }
 
-    public override void RefundCost(WorldState world, Npc carrier, string declaration)
+    public override void RefundCost(WorldState world, TickContext ctx, Npc carrier, string declaration)
     {
         if (Cost.Parse(declaration) is { IsSuccess: true, Value: var (resource, amount) } && carrier.Household is { } id)
             world.FindHousehold(id)?.Deposit(resource, amount);
