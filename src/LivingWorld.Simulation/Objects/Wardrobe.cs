@@ -177,6 +177,16 @@ public static class Wardrobe
             || ColdAhead(world, npc.CurrentLocation, rules, nowMs, nowMs + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour));
     }
 
+    /// <summary>#961: quem está em casa sem agasalho e sai agora seria chamado de volta pelo frio (<see cref="ColdCallsHome"/>) até <paramref name="endMs"/>: a porta (<see cref="Door"/>) só vê
+    /// <c>lookAheadHours</c> à frente de agora, e na rua a previsão anda com o relógio. O frio que a porta já vê não conta: ela veste o agasalho.</summary>
+    internal static bool ColdCallsBack(WorldState world, Npc npc, long nowMs, long endMs)
+    {
+        if (npc.Wardrobe is not { Over: null } w || Rules(world) is not { } rules || !Layered(rules) || !w.Items.Any(g => Outer(rules, g.Kind))) return false;
+        long ahead = (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour);
+        return Apparent(world, npc.CurrentLocation) is { } feel && feel >= rules.Moments.ColdBelowC
+            && !ColdAhead(world, npc.CurrentLocation, rules, nowMs, nowMs + ahead) && ColdAhead(world, npc.CurrentLocation, rules, nowMs, endMs + ahead);
+    }
+
     private static double? Apparent(WorldState world, CellCoord at) =>
         world.Weather is not null && WeatherNow.RowAt(world, at) is { } row ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row) : null;
 

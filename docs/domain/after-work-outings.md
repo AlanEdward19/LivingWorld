@@ -57,6 +57,8 @@ achado vazio há menos de `emptyHourSpan` horas pesa 0 (o sorteio vale o bloco, 
 necessidade que a casa atende agora chama para casa (`HomeLife.HomeCannotServe`: os usos que a sobem cortados pela conta ou quebrados).
 **Cuidar antes de sair (#508, AD-363).** Em casa, a saída só vale se dura `Social.rules.outing.worthMin` (60 min): se no fim dela a casa
 já o chamaria de volta pelas mesmas regras acima (`UrgentHomeServes`, `HomePlan.CallsHome`), fica, cuida e sai depois (`SocialOuting.CalledBackSoon`).
+A #961 somou o que faltava à pergunta: o turno que começa no meio da saída, os hábitos de quem ainda está na cama, a hora de dormir
+(`Rhythm.WantsBed`) e o frio que a porta não vê (`Wardrobe.ColdCallsBack`). Em 36 sementes, 56 dias: 14 voltas do largo em menos de 15 min viram 1.
 **Passatempo ao largo (#297, AD-326)**: quem escolhe a praça em casa (`DayPlan.pastimes`, `outing.place: square`) vai pela mesma folga e
 desistência; o destino é o largo até o fim da estada sorteada ([pastimes-and-outings](pastimes-and-outings.md)).
 **A volta para casa não isola quem mora só (#489, AD-358).** Medida por pessoa (`LonelinessTally`, linhas `solidao` do `demography-report` e do
