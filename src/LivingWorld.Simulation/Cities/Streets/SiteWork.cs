@@ -131,7 +131,7 @@ public static class SiteWork
         var agri = world.AgricultureRules;
         if (agri.Enabled && npc.Employer is { } id && world.FindWorkplace(id) is { } place && world.FindCropAt(place.Location) is not null)
         {
-            int month = world.CurrentDate.Month;
+            int month = world.SeasonDate().Month;
             bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
             return !peak && (slot == 0 || slot == 3);
         }
@@ -168,13 +168,19 @@ public static class SiteWork
         Math.Max(1, PavingDecision.DayWage(world) / Math.Max(1, world.StreetRules.CrewHoursPerDay));
 
     /// <summary>O que a jornada de <paramref name="hours"/> horas paga ao diarista: com a oferta da AD-184, o jornal do dia pela oferta
-    /// e pelas horas (arredondado, pelo menos 1); sem ela, a hora cheia de antes.</summary>
-    internal static long DueFor(WorldState world, WorkSite site, long hours)
+    /// e pelas horas (arredondado, pelo menos 1); sem ela, a hora cheia de antes. #96: a hora de quem tem o ofício da obra vale o que
+    /// rende a mais (<paramref name="craft"/>), e a obra não custa mais por isso.</summary>
+    internal static long DueFor(WorldState world, WorkSite site, long hours, double craft = 1.0)
     {
+        if (craft != 1.0) return Math.Max(1, (long)Math.Round(DueFor(world, site, hours) * craft, MidpointRounding.AwayFromZero));
         if (!world.StreetRules.WageBidding) return hours * HourWage(world);
         double day = PavingDecision.DayWage(world) * site.OfferPm / 1000.0;
         return Math.Max(1, (long)Math.Round(hours * day / Math.Max(1, world.StreetRules.CrewHoursPerDay), MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>#96: quanto a hora desta pessoa na obra rende (1 sem o ofício da obra).</summary>
+    private static double CraftOf(WorldState world, Npc npc) =>
+        LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork);
 
     public static double OfferValue(WorldState world, Npc npc, PavingWork work) => OfferValue(world, npc, new WorkSite(work, null, null));
 
@@ -190,7 +196,7 @@ public static class SiteWork
     {
         var rules = world.StreetRules;
         long dayWage = PavingDecision.DayWage(world);
-        double offerDay = rules.WageBidding ? dayWage * site.OfferPm / 1000.0 : dayWage;
+        double offerDay = (rules.WageBidding ? dayWage * site.OfferPm / 1000.0 : dayWage) * CraftOf(world, npc);
         double wageDay = WageDayOf(world, npc);
         if (npc.Employer is not null && !rules.WageBidding) return new(0, offerDay, wageDay, 0, 0, "emprego");
         if (npc.City.Value != site.CityId) return new(0, offerDay, wageDay, 0, 0, "outra-cidade");
@@ -234,7 +240,7 @@ public static class SiteWork
         var agri = world.AgricultureRules;
         if (!agri.Enabled || npc.Employer is not { } id || world.FindWorkplace(id) is not { } place || world.FindCropAt(place.Location) is null)
             return rules.QuitMargin;
-        int month = world.CurrentDate.Month;
+        int month = world.SeasonDate().Month;
         bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
         return peak ? rules.QuitMarginPeak : rules.QuitMarginSlack;
     }
@@ -369,7 +375,7 @@ public static class SiteWork
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
                 if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
-                if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
+                if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay * CraftOf(world, npc))) continue;
                 double value = OfferValue(world, npc, site);
                 if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
             }
@@ -456,7 +462,8 @@ public static class SiteWork
         long hours = Math.Min(now - startedAt, world.StreetRules.CrewHoursPerDay);
         if (hours <= 0) return;
         if (world.FindActiveCity(new CityId(site.CityId)) is not { } city) return;
-        long due = DueFor(world, site, hours);
+        double craft = CraftOf(world, npc);
+        long due = DueFor(world, site, hours, craft);
         if (!Pay(world, ctx, city, site, due))
         {
             site.Crew.Remove(npc.Id.Value);
@@ -467,7 +474,6 @@ public static class SiteWork
         }
         npc.CreditWallet(new Money(due));
         LivingWorld.Simulation.Population.Trades.TradeWork.Note(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork, hours); // #96
-        double craft = LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork);
         if (site.Paving is { } work)
         {
             work.Paid += due;

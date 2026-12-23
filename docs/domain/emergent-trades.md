@@ -1,6 +1,6 @@
 # Ofícios que nascem e ofícios próprios
 
-> Issue #96, ADR-0013. Código: `src/LivingWorld.Domain/Population/Trades/`, `src/LivingWorld.Simulation/Population/Trades/`,
+> Issue #96, [ADR-0078](../adr/ADR-0078-oficios-que-nascem.md), ADR-0013. Código: `src/LivingWorld.Domain/Population/Trades/`, `src/LivingWorld.Simulation/Population/Trades/`,
 > `src/LivingWorld.Domain/Naming/`. Sem os blocos abaixo o mundo é byte a byte o de antes.
 
 ## Ofício próprio (declarado no cenário)
@@ -26,7 +26,15 @@ Uma vez por mês, só com o bloco no cenário:
 3. **Consequência.** O salário sobe tanto quanto a junção rende (`SynergyPm` da segunda habilidade, sem passar do teto); a obra e a pesca
    de quem tem a habilidade nova rendem até `ActivityOutputPm` a mais; quem o pratica passa a exercê-lo; os outros aprendem deles; o jovem só o
    escolhe onde alguém o exerce; gente de fora não chega com ele.
-4. **Esquecimento.** `ForgetAfterMonths` sem ninguém vivo que o exerça ou saiba: sai do que se pode escolher. Se a prática volta, volta o mesmo.
+4. **Esquecimento.** `ForgetAfterMonths` sem ninguém vivo que o exerça ou saiba: sai do que se pode escolher, do lugar e da tabela de salários, e
+   deixa de contar em `MaxTrades`. Se a prática volta, volta o mesmo, com o mesmo id e salário.
+
+Obra e pesca não têm lugar de trabalho: não há vaga nem folha delas. A jornada de quem tem o ofício da obra é paga pelo que rende a mais, e a pesca se
+paga em peixe. Quem vive delas não emigra por falta de emprego e segue podendo ser contratado pelo ofício que tinha antes, ao qual volta.
+Quem junta um ofício a outro continua praticando a habilidade do lugar, então a peça que ele faz segue melhorando.
+
+O que nasce depende do mundo. Na vila padrão quase sempre é lavoura com artesanato. A pesca nasceu em 5 de 6 mundos com canoas, água farta e poucas
+vagas na fazenda; a obra, em 2 de 6 com uma obra grande paga por anos. Sem a causa, em nenhum (`ActivityTradesTests`).
 
 | Campo | Padrão | | Campo | Padrão |
 |---|---|---|---|---|

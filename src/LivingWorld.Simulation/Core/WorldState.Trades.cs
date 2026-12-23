@@ -87,28 +87,39 @@ public sealed partial class WorldState
     public void WriteLabel(string key, NameLabel label) => LabelName(key, label);
 
     /// <summary>O ofício entra no mundo: no catálogo, no lugar onde se trabalha e na tabela de salários.</summary>
-    internal void AddTrade(TradeLink trade, TradeSkill skill, int? locationType, long? wage)
+    internal void AddTrade(EmergentTrade trade, TradeLink link, TradeSkill skill)
     {
-        Trades = (Trades ?? new TradeCatalog([], [])).With(trade, skill);
+        Trades = (Trades ?? new TradeCatalog([], [])).With(link, skill);
         _skillsBasis = _skillsRuled = null;
-        OfferTrade(trade.ProfessionId, offered: true);
-        if (locationType is { } type)
-            EconomyCatalog = EconomyCatalog with { LocationTypeByProfession = new Dictionary<int, int>(EconomyCatalog.LocationTypeByProfession) { [trade.ProfessionId] = type } };
-        if (wage is { } pay)
-            EconomyRules = EconomyRules with { WageByProfession = new Dictionary<int, long>(EconomyRules.WageByProfession) { [trade.ProfessionId] = pay } };
         CanonicalHashCache.MarkPropertyDirty(nameof(Trades));
-        CanonicalHashCache.MarkPropertyDirty(nameof(EconomyCatalog));
-        CanonicalHashCache.MarkPropertyDirty(nameof(EconomyRules));
+        OfferTrade(trade, offered: true);
     }
 
-    /// <summary>Tira (esquecido) ou devolve (a prática voltou) um ofício do que se pode escolher.</summary>
+    /// <summary>Tira (esquecido) ou devolve (a prática voltou) um ofício do que se pode escolher, com o lugar e o salário dele.</summary>
     /// <remarks>O conjunto é trocado, nunca mudado no lugar: o catálogo do cenário padrão é um só para todos os mundos do processo.</remarks>
-    internal void OfferTrade(int professionId, bool offered)
+    internal void OfferTrade(EmergentTrade trade, bool offered)
     {
+        int id = trade.ProfessionId;
         var ids = new HashSet<int>(PopulationCatalog.ProfessionIds);
-        if (offered) ids.Add(professionId);
-        else ids.Remove(professionId);
+        if (offered) ids.Add(id);
+        else ids.Remove(id);
         PopulationCatalog = PopulationCatalog with { ProfessionIds = ids };
         CanonicalHashCache.MarkPropertyDirty(nameof(PopulationCatalog));
+        if (trade.LocationTypeId is { } type)
+        {
+            var places = new Dictionary<int, int>(EconomyCatalog.LocationTypeByProfession);
+            if (offered) places[id] = type;
+            else places.Remove(id);
+            EconomyCatalog = EconomyCatalog with { LocationTypeByProfession = places };
+            CanonicalHashCache.MarkPropertyDirty(nameof(EconomyCatalog));
+        }
+        if (trade.Wage is { } pay)
+        {
+            var wages = new Dictionary<int, long>(EconomyRules.WageByProfession);
+            if (offered) wages[id] = pay;
+            else wages.Remove(id);
+            EconomyRules = EconomyRules with { WageByProfession = wages };
+            CanonicalHashCache.MarkPropertyDirty(nameof(EconomyRules));
+        }
     }
 }

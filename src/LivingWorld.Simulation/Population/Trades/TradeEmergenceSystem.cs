@@ -53,7 +53,9 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
         for (int i = practices.Count - 1; i >= 0; i--)
         {
             var p = practices[i];
-            p.Months = Math.Clamp(p.Months + (p.Hours >= rules.MinActivityHours ? 1 : -1), 0, most);
+            bool enough = p.Hours >= rules.MinActivityHours;
+            p.Months = Math.Clamp(p.Months + (enough ? 1 : -1), 0, most);
+            p.Idle = enough ? 0 : p.Idle + 1;
             p.Hours = 0;
             if (p.Months == 0 || world.FindNpc(new NpcId(p.Npc)) is not { IsAlive: true }) practices.RemoveAt(i);
         }
@@ -103,13 +105,13 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
             if (people.Count < rules.MinPractitioners) continue;
             var known = book.FindKey(key);
             if (known is { Forgotten: false }) continue; // outra cidade o reconheceu neste mesmo mês
-            if (known is null && book.Trades.Count >= rules.MaxTrades) continue;
+            if (book.Living >= rules.MaxTrades) continue;
             if (ctx.OneShot($"trade-recognized-{city.Value}-{key}-{ctx.CurrentTick}").NextDouble() * 1000 >= rules.RecognitionChancePm) continue;
             if (known is not null)
             {
                 known.Forgotten = false;
                 known.IdleMonths = 0;
-                world.OfferTrade(known.ProfessionId, offered: true);
+                world.OfferTrade(known, offered: true);
                 Log(ctx, WorldEventKind.TradeEmerged, known, city, people[0]);
                 continue;
             }
@@ -127,7 +129,6 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
         trade.SkillId = NewId(ctx, "skill", key, id => book.Trades.Exists(t => t.SkillId == id) || world.Trades?.Skills.Any(s => s.SkillId == id) == true);
 
         ProfessionProfile? profile = null;
-        long? wage = null;
         if (key.StartsWith("place:", StringComparison.Ordinal))
         {
             var (type, parts) = ParsePlace(key);
@@ -138,7 +139,7 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
             profile = skills.Vocation.Profiles.GetValueOrDefault(from);
             // o salário sobe tanto quanto quem junta as duas habilidades rende a mais que quem só tem a do ofício
             if (world.EconomyRules.WageByProfession.TryGetValue(from, out long paid) && skills.SkillByProfession.TryGetValue(from, out var own))
-                wage = (long)Math.Round(paid * people.Average(p => (1 + JoinedLevel(rules, skills, p, own.Id, parts) / skills.Cap) / (1 + p.Skills.Get(own) / skills.Cap)),
+                trade.Wage = (long)Math.Round(paid * people.Average(p => (1 + JoinedLevel(rules, skills, p, own.Id, parts) / skills.Cap) / (1 + p.Skills.Get(own) / skills.Cap)),
                     MidpointRounding.AwayFromZero);
         }
         else trade.Activity = key["activity:".Length..];
@@ -153,8 +154,8 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
         trade.Founder = founder.Id.Value;
         trade.Culture = founder.Culture.Id;
         book.Trades.Add(trade);
-        world.AddTrade(new TradeLink(trade.ProfessionId, trade.SkillId, profile),
-            new TradeSkill(trade.SkillId, LearnRate: rules.LearnRatePm / 1000.0, Parts: trade.Skills.Count > 0 ? trade.Skills : null), trade.LocationTypeId, wage);
+        world.AddTrade(trade, new TradeLink(trade.ProfessionId, trade.SkillId, profile),
+            new TradeSkill(trade.SkillId, LearnRate: rules.LearnRatePm / 1000.0, Parts: trade.Skills.Count > 0 ? trade.Skills : null));
         Log(ctx, WorldEventKind.TradeEmerged, trade, city, founder);
     }
 
@@ -176,7 +177,13 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
                 double level = JoinedLevel(rules, skills, npc, own.Id, trade.Skills);
                 if (level > npc.Skills.Get(skill)) npc.GainSkill(skill, level - npc.Skills.Get(skill), skills.Cap);
             }
-            else if (npc.Employer is not null) continue;
+            else
+            {
+                if (npc.Employer is not null) continue;
+                // quem vive de dois trabalhos sem lugar fica com o que já é o seu enquanto o pratica
+                if (book.Find(npc.Profession.Id) is { Activity: { } mine } && book.FindPractice(p.Npc, EmergentTrade.ActivityKey(mine)) is { Idle: 0 }) continue;
+                npc.ChangeTrade(TradeWork.PlacedTradeOf(world, npc), ctx.CurrentTick); // o ofício de antes que fica guardado é o que tem lugar
+            }
             npc.ChangeTrade(new ProfessionType(trade.ProfessionId), ctx.CurrentTick);
         }
     }
@@ -207,7 +214,7 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
             trade.IdleMonths = alive.Contains(trade.ProfessionId) ? 0 : trade.IdleMonths + 1;
             if (trade.IdleMonths < rules.ForgetAfterMonths) continue;
             trade.Forgotten = true;
-            world.OfferTrade(trade.ProfessionId, offered: false);
+            world.OfferTrade(trade, offered: false);
             Log(ctx, WorldEventKind.TradeForgotten, trade, trade.City, null);
         }
     }

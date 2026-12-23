@@ -59,6 +59,7 @@ public sealed class EmploymentSystem : ISimulationSystem
             if (WorkplaceThatHires(world, vacancyIndex, npc) is not { } workplace) continue;
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
             npc.Hire(workplace.Id);
+            npc.ChangeTrade(LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc), ctx.CurrentTick); // #96: volta ao ofício do lugar
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{workplace.Id.Value}", sourceSystem: "EmploymentSystem");
         }
     }
@@ -90,10 +91,11 @@ public sealed class EmploymentSystem : ISimulationSystem
     /// para ele. A emigração usa a mesma pergunta (<c>EmigrationSystem</c>).</summary>
     internal static Workplace? WorkplaceThatHires(WorldState world, VacancyIndex vacancyIndex, LivingWorld.Domain.Population.Npc npc, CityId? city = null)
     {
-        if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out var locationTypeId)) return null;
-        if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, locationTypeId, city ?? npc.City);
+        var trade = LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc); // #96: o pedreiro pelo ofício que tinha
+        if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(trade.Id, out var locationTypeId)) return null;
+        if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, trade, locationTypeId, city ?? npc.City);
         var workplace = vacancyIndex.FirstWorkplaceWithVacancy(locationTypeId, city ?? npc.City);
-        if (workplace is null || !Payroll.CanPay(world, workplace, npc.Profession)) return null;
+        if (workplace is null || !Payroll.CanPay(world, workplace, trade)) return null;
         if (!LivingWorld.Simulation.Economy.Production.ToolMechanic.NeedsHands(world, workplace)) return null;
         if (!LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace)) return null;
         return workplace;
@@ -101,7 +103,8 @@ public sealed class EmploymentSystem : ISimulationSystem
 
     /// <summary>AD-185: entre as oficinas do ofício na cidade com vaga hoje, que pagam e precisam da mão, a mais perto da casa de
     /// quem procura pela rota (empate: a de menor id). Sem casa, de onde a pessoa está.</summary>
-    private static Workplace? NearestThatHires(WorldState world, LivingWorld.Domain.Population.Npc npc, int locationTypeId, CityId city)
+    private static Workplace? NearestThatHires(WorldState world, LivingWorld.Domain.Population.Npc npc,
+        LivingWorld.Domain.Population.ProfessionType trade, int locationTypeId, CityId city)
     {
         var from = npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home ? home.Location : npc.CurrentLocation;
         Workplace? best = null;
@@ -110,7 +113,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         {
             if (workplace.Closed || workplace.LocationType.Id != locationTypeId || workplace.City != city
                 || workplace.Employees.Count >= workplace.MaxVacancies) continue;
-            if (!Payroll.CanPay(world, workplace, npc.Profession)
+            if (!Payroll.CanPay(world, workplace, trade)
                 || !LivingWorld.Simulation.Economy.Production.ToolMechanic.NeedsHands(world, workplace)
                 || !LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace)) continue;
             double cost = LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostOf(world, from, workplace.Location).Cost;

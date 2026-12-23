@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Climate;
 
 /// <summary>Tempo do dia (AD-180), <c>Daily</c> na primeira hora: gera o tempo de cada região (temperatura do dia com a anomalia que
 /// persiste, chuva em frentes, neve, geada, granizo, vento, neve e lama no chão, seca pela chuva da janela), fecha o mês do corpo, abre
-/// o regime do ano em janeiro e, no mês do fator, grava o fator de safra de cada região a partir da estação que passou. Quem dorme
+/// o regime do ano no meio do inverno (janeiro; julho no sul) e, no mês do fator, grava o fator de safra de cada região a partir da estação que passou. Quem dorme
 /// ao relento numa noite de geada arrisca morrer de frio. Sem tempo ligado, não faz nada.</summary>
 [LivingCapability("WEATHER", Consumers = ["climate.temperature", "economy.crop", "streets.travel",
     "health.outbreak", "population.mortality", "cities.construction", "ecology.fauna", "economy.natural-water", "inspector.climate"])]
@@ -45,7 +45,8 @@ public sealed class WeatherSystem : ISimulationSystem
         int month = world.CurrentDate.Month, dom = world.CurrentDate.Day;
         long year = world.ClimateYearOf(ctx.CurrentTick);
         double doy = month * cal.DaysPerMonth + dom + 0.5;
-        bool newYear = first || (month == 0 && dom == 0);
+        var season = world.SeasonDate(); // o ano da safra e o regime começam no meio do inverno do lugar
+        bool newYear = first || (season.Month == 0 && season.Day == 0);
         bool newMonth = !first && dom == 0;
 
         if (newMonth)
@@ -67,7 +68,7 @@ public sealed class WeatherSystem : ISimulationSystem
         }
 
         // o fator de safra do ano sai da estação que passou (uma fonte só: o tempo), antes de a espiga poder amadurecer
-        if (!first && dom == 0 && month == rules.CropFactorMonth)
+        if (!first && season.Day == 0 && season.Month == rules.CropFactorMonth)
         {
             foreach (var row in ledger.Regions)
                 world.SetClimateYear(new LivingWorld.Domain.Geography.RegionId(row.Region), year,
@@ -82,7 +83,7 @@ public sealed class WeatherSystem : ISimulationSystem
         var sharedWind = WeatherGenerator.ReadWind(ref sharedWindState);
         int daysInYear = cal.DaysPerMonth * cal.MonthsPerYear;
         double daylight = rules.DaylightHours(doy, daysInYear);
-        double seasonalDay = rules.LatitudeDeg < 0 ? (doy + daysInYear / 2.0) % daysInYear : doy;
+        double seasonalDay = rules.SeasonalDay(doy, daysInYear);
         var planetDay = PlanetStorms.DayOf(world, day, doy); // #311: nulo sem planeta com atmosfera
         double dustCooling = world.DustCoolingC(ctx.CurrentMs); // #688: 0 sem impacto
         foreach (var row in ledger.Regions)

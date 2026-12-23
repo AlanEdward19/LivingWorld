@@ -31,6 +31,23 @@ internal static class TradeWork
         npc.GainSkill(skill, SkillPracticeSystem.PracticeGain(world, skills, npc, skill) * days, skills.Cap);
     }
 
+    /// <summary>O ofício pelo qual <paramref name="npc"/> procura emprego: o dele ou, no trabalho sem lugar próprio (onde não há vaga), o que
+    /// tinha antes. Virar pedreiro não fecha a porta da fazenda.</summary>
+    public static ProfessionType PlacedTradeOf(WorldState world, Npc npc) =>
+        world.TradeBook?.Find(npc.Profession.Id) is { Activity: not null } && npc.PreviousProfession is { } before
+            && world.EconomyCatalog.LocationTypeByProfession.ContainsKey(before.Id) ? before : npc.Profession;
+
+    /// <summary>A pessoa vive da obra ou da água: fez dela as horas do mês no último mês contado ou neste.</summary>
+    public static bool Sustains(WorldState world, Npc npc)
+    {
+        if (world.EmergentTradeRules is not { } rules || world.TradeBook is not { Practices.Count: > 0 } book) return false;
+        foreach (string key in ActivityKeys)
+            if (book.FindPractice(npc.Id.Value, key) is { } p && (p.Hours >= rules.MinActivityHours || (p.Months > 0 && p.Idle == 0))) return true;
+        return false;
+    }
+
+    private static readonly string[] ActivityKeys = [EmergentTrade.ActivityKey(TradeActivity.SiteWork), EmergentTrade.ActivityKey(TradeActivity.Fishing)];
+
     private static EmergentTrade? TradeOf(WorldState world, string activity)
     {
         if (world.TradeBook is not { Trades.Count: > 0 } book) return null;

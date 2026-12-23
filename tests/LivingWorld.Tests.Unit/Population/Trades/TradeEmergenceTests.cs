@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Population.Skills;
 using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scenarios;
@@ -170,6 +171,155 @@ public class TradeEmergenceTests
         Assert.True(crew[0].Skills.Get(new SkillType(trade.SkillId)) > 5);
         Assert.True(TradeWork.Output(world, crew[0], TradeActivity.SiteWork) > 1.02);
         Assert.Equal(1.0, TradeWork.Output(world, crew[0], TradeActivity.Fishing));
+    }
+
+    /// <summary>Três pessoas sem emprego que vivem da obra até ela virar ofício.</summary>
+    private static (WorldState World, List<Npc> Crew, EmergentTrade Trade) Builders()
+    {
+        var (world, _, _) = Village(smiths: 0);
+        var crew = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and < 60).Take(3).ToList();
+        foreach (var npc in crew)
+        {
+            if (npc.Employer is { } id) world.FindWorkplace(id)!.Fire(npc.Id);
+            npc.Fire();
+            npc.SwitchProfession(new ProfessionType(Farm));
+        }
+        for (int month = 0; month < 6; month++) BuildFor(world, crew);
+        return (world, crew, world.TradeBook!.Trades.Single());
+    }
+
+    private static void BuildFor(WorldState world, IEnumerable<Npc> crew)
+    {
+        foreach (var npc in crew) TradeWork.Note(world, npc, TradeActivity.SiteWork, 80);
+        Months(world, 1);
+    }
+
+    [Fact]
+    public void A_builder_still_finds_the_job_of_the_trade_he_had_and_goes_back_to_it()
+    {
+        var (world, crew, trade) = Builders();
+        var npc = crew[0];
+        Assert.Equal((trade.ProfessionId, Farm), (npc.Profession.Id, TradeWork.PlacedTradeOf(world, npc).Id));
+
+        new EmploymentSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler));
+
+        Assert.Equal(Farm, world.FindWorkplace(npc.Employer!.Value)!.LocationType.Id);
+        Assert.Equal(Farm, npc.Profession.Id); // na folha pelo salário do lugar
+        Assert.Equal(trade.ProfessionId, npc.PreviousProfession!.Value.Id);
+    }
+
+    [Fact]
+    public void The_hour_of_who_has_the_trade_of_the_site_pays_what_it_yields_more()
+    {
+        var (world, crew, trade) = Builders();
+        var npc = crew[0];
+        SetSkill(npc, trade.SkillId, 100, Farming, 0);
+        double craft = TradeWork.Output(world, npc, TradeActivity.SiteWork);
+        Assert.Equal(1.5, craft, 6);
+        var site = new LivingWorld.Simulation.Cities.Streets.WorkSite(null, world.Cities[0], new LivingWorld.Domain.Cities.Buildings.ConstructionProject(world.Cities[0].Id, 1, new Dictionary<LivingWorld.Domain.Geography.ResourceType, long>(), 500));
+        long plain = LivingWorld.Simulation.Cities.Streets.SiteWork.DueFor(world, site, 80);
+        Assert.Equal((long)Math.Round(plain * 1.5, MidpointRounding.AwayFromZero), LivingWorld.Simulation.Cities.Streets.SiteWork.DueFor(world, site, 80, craft));
+        Assert.Equal(plain, LivingWorld.Simulation.Cities.Streets.SiteWork.DueFor(world, site, 80, 1.0));
+    }
+
+    [Fact]
+    public void Who_lives_from_two_works_without_a_place_keeps_the_one_already_his()
+    {
+        var (world, crew, builders) = Builders();
+        for (int month = 0; month < 7; month++)
+        {
+            foreach (var npc in crew) TradeWork.Note(world, npc, TradeActivity.Fishing, 60);
+            BuildFor(world, crew);
+        }
+        Assert.Equal(2, world.TradeBook!.Trades.Count);
+        Assert.All(crew, c => Assert.Equal(builders.ProfessionId, c.Profession.Id));
+        for (int month = 0; month < 2; month++) // a obra acabou: agora são pescadores, e a fazenda continua sendo o emprego deles
+        {
+            foreach (var npc in crew) TradeWork.Note(world, npc, TradeActivity.Fishing, 60);
+            Months(world, 1);
+        }
+        Assert.All(crew, c => Assert.Equal(TradeActivity.Fishing, world.TradeBook.Find(c.Profession.Id)?.Activity));
+        Assert.All(crew, c => Assert.Equal(Farm, TradeWork.PlacedTradeOf(world, c).Id));
+    }
+
+    [Fact]
+    public void A_forgotten_trade_leaves_the_place_and_the_wage_table_and_comes_back_with_both()
+    {
+        var (world, shop, smiths) = Village();
+        var plain = Village(rules: Rules with { MinPractitioners = 999 }); // o mesmo mundo, onde ele nunca nasce
+        Months(world, 6);
+        var trade = world.TradeBook!.Trades.Single();
+        long wage = world.EconomyRules.WageByProfession[trade.ProfessionId];
+        Assert.Equal(wage, trade.Wage);
+        foreach (var npc in smiths)
+        {
+            npc.SwitchProfession(new ProfessionType(Forge));
+            npc.GainSkill(new SkillType(trade.SkillId), -100, 100);
+            npc.GainSkill(new SkillType(Farming), -100, 100);
+        }
+        Months(world, 20);
+        Assert.True(trade.Forgotten);
+        Assert.False(world.EconomyCatalog.LocationTypeByProfession.ContainsKey(trade.ProfessionId));
+        Assert.False(world.EconomyRules.WageByProfession.ContainsKey(trade.ProfessionId));
+        Months(plain.World, 26);
+        Assert.Equal(Payroll.WorkingReserve(plain.World, plain.Shop), Payroll.WorkingReserve(world, shop)); // a oficina não guarda mais pelo salário dele
+
+        foreach (var npc in smiths) SetSkill(npc, Farming, 50, Smithing, 60);
+        Months(world, 7);
+        Assert.False(trade.Forgotten);
+        Assert.Equal((Forge, wage), (world.EconomyCatalog.LocationTypeByProfession[trade.ProfessionId], world.EconomyRules.WageByProfession[trade.ProfessionId]));
+    }
+
+    [Fact]
+    public void The_limit_counts_only_living_trades()
+    {
+        var (world, shop, smiths) = Village(rules: Rules with { MaxTrades = 1 });
+        Months(world, 6);
+        var first = world.TradeBook!.Trades.Single();
+        void Build(int months)
+        {
+            for (int month = 0; month < months; month++) BuildFor(world, smiths);
+        }
+        Build(8);
+        Assert.Single(world.TradeBook.Trades); // cheio
+        foreach (var npc in smiths)
+        {
+            shop.Fire(npc.Id); // perdem o emprego e o que sabiam: ninguém mais o exerce
+            npc.Fire();
+            npc.SwitchProfession(new ProfessionType(Forge));
+            npc.GainSkill(new SkillType(first.SkillId), -100, 100);
+            npc.GainSkill(new SkillType(Farming), -100, 100);
+        }
+        Build(20);
+        Assert.True(first.Forgotten);
+        Assert.Equal((2, 1), (world.TradeBook.Trades.Count, world.TradeBook.Living));
+    }
+
+    [Fact]
+    public void Practising_the_joined_trade_keeps_raising_the_skill_the_place_uses()
+    {
+        var (world, shop, smiths) = Village();
+        Months(world, 6);
+        var npc = smiths[0];
+        npc.MoveTo(shop.Location, world.CurrentDate.TotalHours);
+        npc.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Work, world.CurrentDate.TotalHours);
+        double smithing = npc.Skills.Get(new SkillType(Smithing)), farming = npc.Skills.Get(new SkillType(Farming));
+        double made = LivingWorld.Simulation.Invention.InventionSystem.Skill(npc, world.InventionRules! with { CraftSkillId = Smithing });
+        var practice = new SkillPracticeSystem(ScenarioRunner.DefaultSkillsRules);
+        for (int day = 0; day < 200; day++) practice.Tick(world, new TickContext(world, world.Rng, world.Scheduler));
+        Assert.True(npc.Skills.Get(new SkillType(Smithing)) > smithing + 0.5);
+        Assert.Equal(farming, npc.Skills.Get(new SkillType(Farming))); // a outra não se treina na forja
+        Assert.True(LivingWorld.Simulation.Invention.InventionSystem.Skill(npc, world.InventionRules! with { CraftSkillId = Smithing }) > made); // a peça segue melhorando
+    }
+
+    /// <summary>Um mundo de verdade gravado pela main antes deste bloco existir, no formato posicional: abre igual e sem ofício próprio.</summary>
+    [Fact]
+    public void A_positional_world_saved_before_the_block_opens_with_the_hash_it_was_saved_with()
+    {
+        string file = Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "fixtures", "mente", "mundo-antes-do-tipo.bin");
+        var world = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(File.ReadAllBytes(file));
+        Assert.Equal((null, null, null, null, null), (world.Trades, world.EmergentTradeRules, world.TradeBook, world.Denominations, world.NameLabels));
+        Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", WorldSnapshot.CanonicalHash(world));
     }
 
     [Fact]
