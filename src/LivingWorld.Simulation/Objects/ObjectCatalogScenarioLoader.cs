@@ -17,8 +17,12 @@ public static class ObjectCatalogScenarioLoader
 
     public static Result<ObjectCatalog?> Load(JsonObject root)
     {
+        var builtin = BuiltinNeeds.Take(root); // #258: fome, sede, sono e social no bloco Needs (só o cenário as declara, antes dos catálogos)
+        if (!builtin.IsSuccess) return Fail(builtin.Error!);
         var extended = HomeLifeLoader.Extend(root); // #255: catálogos padrão embutidos que o cenário estende (o do cenário vence por id)
         if (!extended.IsSuccess) return Fail(extended.Error!);
+        var started = builtin.Value!.ApplyStart(root);
+        if (!started.IsSuccess) return Fail(started.Error!);
         if (root["Objects"] is null)
             return root["objectsFormat"] is null && root["Furnishings"] is null
                 ? Result<ObjectCatalog?>.Ok(null)
@@ -30,7 +34,7 @@ public static class ObjectCatalogScenarioLoader
         if (root["Objects"] is not JsonArray array) return Fail("Objects: precisa ser uma lista");
 
         var needs = HomeLifeLoader.ParseNeeds(root["Needs"], root["NeedStartJitter"], root["NeedCritical"], root["AutoLight"], root["DayPlan"], root["NeedStartCurve"], root["Symptoms"], root["Clothes"]);
-        if (!needs.IsSuccess) return Fail(needs.Error!);
+        if (!needs.IsSuccess) return Fail(builtin.Value!.Explain(needs.Error!));
         var objects = new List<ObjectDescriptor>();
         for (int i = 0; i < array.Count; i++)
         {

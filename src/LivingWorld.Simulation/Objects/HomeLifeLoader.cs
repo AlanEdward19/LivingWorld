@@ -153,9 +153,10 @@ public static class HomeLifeLoader
         var needs = new List<NeedDef>();
         for (int i = 0; i < array.Count; i++)
         {
+            if (BuiltinNeeds.IsTaken(array[i])) continue; // #258: fome, sede, sono e social já foram às regras do corpo
             var at = $"Needs[{i}]";
             if (array[i] is not JsonObject o || !Text(o["id"], out var id) || id.Length == 0) return Result<NeedCatalog?>.Fail($"{at}.id: texto obrigatório");
-            if (NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)) return Result<NeedCatalog?>.Fail($"{at}.id: '{id}' já existe (as de sempre não se redeclaram)");
+            if (NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)) return Result<NeedCatalog?>.Fail($"{at}.id: '{id}' já existe (hunger, thirst, sleep e social só o próprio cenário declara, não o catálogo)");
             if (!Text(o["name"], out var name) || name.Length == 0 || name.Length > 24) return Result<NeedCatalog?>.Fail($"{at}.name: texto de 1 a 24 caracteres");
             if (!Number(o["start"], out var start) || start is < 0 or > 100) return Result<NeedCatalog?>.Fail($"{at}.start: número de 0 a 100");
             if (!Number(o["decayPerHour"], out var decay) || decay < 0) return Result<NeedCatalog?>.Fail($"{at}.decayPerHour: número maior ou igual a 0");
