@@ -67,7 +67,7 @@ public sealed class LiveCreationTests
         // fome, sede ou cansaço quem acabou de chegar. Quem morreu parou de envelhecer.
         var ids = members.Select(m => m.Id.Value.ToString()).ToHashSet();
         Assert.DoesNotContain(sink.Events, e => e.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration
-            or WorldEventKind.Exhaustion && ids.Contains(e.Payload));
+            or WorldEventKind.Exhaustion && ids.Contains(e.Payload.Split('|')[0]));
         Assert.Equal(
             members.Select((m, i) => m.IsAlive ? agesBefore[i] + 1 : m.AgeYears(world.CurrentDate)),
             members.Select(m => m.AgeYears(world.CurrentDate)));

@@ -42,9 +42,13 @@ que, e o que ficou quando acabou. Esta entrega é o motor (leitura). Rota e tela
 
 Nenhum campo novo no mundo salvo. A consulta roda fora do tick, linear no log: 41 ms com 200 mil
 eventos (melhor de 5). O tick só muda no texto de três eventos raros.
-Quando um deles vira fato histórico, o texto entra no hash; com as regras padrão isso não acontece, e os hashes gravados não mudam.
+Quando um deles vira fato histórico, o texto entra no hash. Na vila de código isso não acontece, e os hashes gravados não mudam; nos mundos
+criados pelo menu a morte por fome e por sede vira fato de propósito, então o hash de uma corrida nova difere do de antes a partir dela.
 
 ## Fora de escopo
 
 Rota e tela (B e C). Marcos de cultura, organização, governo e tratado: uma linha no registro quando #115, #116, #117 e #120
-entrarem. As causas que faltam nos emissores são da #113.
+entrarem. As causas que faltam nos emissores são da #113. Técnica
+esquecida não vira marco e o legado não traz cultura herdada nem organizações que continuaram: o motor ainda não grava nenhum dos três.
+
+**Limite**: a cidade que ficou vazia sem fusão não tem data de fim registrada, então continua recebendo os marcos do mundo inteiro.
