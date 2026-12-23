@@ -27,7 +27,9 @@ public static class MultiverseEndpoints
             limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
             : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts), _ => false));
 
-        group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId) => Reply(multiverse.Preview(toMs, universeId, playerId), _ => false));
+        group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId, HttpContext http) =>
+            playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece e o que o corpo dele pode
+            : Reply(multiverse.Preview(toMs, universeId, playerId), _ => false));
 
         group.MapGet("/jobs/current", () => multiverse.CurrentJob is { } job ? Results.Ok(job) : Results.NotFound());
 

@@ -103,6 +103,12 @@ func show_progress(share: float, text: String, can_cancel: bool) -> void:
 		cancel_button.visible = false
 
 
+## Algo segura a travessia: diz o quê, sem oferecer saída.
+func wait(text: String) -> void:
+	cancel_button.visible = false
+	detail.text = text
+
+
 func arrive(text: String) -> void:
 	cancel_button.visible = false
 	detail.text = text

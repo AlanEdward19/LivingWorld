@@ -35,6 +35,14 @@ func load_all() -> bool:
 	return true
 
 
+## Só os universos: qual deles está aberto agora.
+func look() -> Dictionary:
+	var list: Dictionary = await api._fetch("/multiverse/universes")
+	if list.ok:
+		universes = list.body
+	return list
+
+
 func universe(id: String) -> Dictionary:
 	for u in universes:
 		if String(u.id) == id:
@@ -63,12 +71,12 @@ func preview_universe(id: String, player_id: String) -> Dictionary:
 
 
 func _preview(what: String, player_id: String) -> Dictionary:
-	return await _kept("/multiverse/preview?" + what + ("&playerId=" + player_id.uri_encode() if player_id != "" else ""), "multiverse-preview")
+	return await _kept("/multiverse/preview?" + what + ("&playerId=" + player_id.uri_encode() if player_id != "" else ""), "multiverse-preview", api._player_headers() if player_id != "" else {})
 
 
-func _kept(path: String, shape: String) -> Dictionary:
+func _kept(path: String, shape: String, headers := {}) -> Dictionary:
 	if not _previews.has(path):
-		var response: Dictionary = await api._fetch(path, shape)
+		var response: Dictionary = await api._fetch(path, shape, headers)
 		if not response.ok:
 			return response
 		_previews[path] = response
@@ -102,6 +110,14 @@ func _travel(path: String, body: Dictionary, player_id: String, as_player: bool)
 	var response: Dictionary = await api.transport.request("POST", path, body, api._player_headers() if player_id != "" else {})
 	var ok: bool = response.status in [200, 202] and response.body is Dictionary
 	return {"ok": ok, "status": response.status, "body": response.body, "error": "" if ok else refusal(response)}
+
+
+## O corpo que o jogador conduz agora, do lado do servidor (−1 = nenhum).
+func body_of(player_id: String) -> int:
+	if player_id == "":
+		return -1
+	var response: Dictionary = await api._fetch("/players/%s/diary" % player_id.uri_encode(), "", api._player_headers())
+	return int(response.body.get("npcId", -1)) if response.ok and response.body is Dictionary else -1
 
 
 func job(id: String) -> Dictionary:
