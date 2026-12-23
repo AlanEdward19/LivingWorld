@@ -94,11 +94,11 @@ public static class PlayerTasks
     /// primeira sai ao fim da primeira unidade de tempo (nada entregue de antemão).</summary>
     internal static void BeginGather(WorldState world, TickContext ctx, Npc npc, ResourceType resource, CellCoord tree, long units, long perUnitMs)
     {
-        long now = world.CurrentDate.TotalMilliseconds, until = now + units * perUnitMs;
+        long now = world.CurrentDate.TotalMilliseconds, start = Math.Max(now, npc.StepReadyAtMs), until = start + units * perUnitMs; // #604: o passo em curso acaba antes do 1º golpe
         npc.Step(until, 0, now);
-        npc.SetBodyTask(new BodyTask(Gather, now, until)
+        npc.SetBodyTask(new BodyTask(Gather, start, until)
         { ResourceId = resource.Id, Units = units, PerUnitMs = perUnitMs, CellX = tree.X, CellY = tree.Y });
-        ScheduleNext(ctx, npc, now + perUnitMs, now);
+        ScheduleNext(ctx, npc, start + perUnitMs, start);
     }
 
     private static void ScheduleNext(TickContext ctx, Npc npc, long atMs, long startedAtMs) =>
