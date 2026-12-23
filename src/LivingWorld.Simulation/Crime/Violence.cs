@@ -111,7 +111,7 @@ internal static class Violence
 
         if (lethal)
         {
-            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
             foreach (var kin in KinOf(world, victim))
                 DeathNews.KinMurdered(world, kin, victim, aggressor.Id.Value, rules.KinKilledGrudge, now, where); // #144: ao saber
             return;

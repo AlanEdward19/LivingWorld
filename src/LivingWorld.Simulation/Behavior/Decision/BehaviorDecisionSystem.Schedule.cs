@@ -101,7 +101,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
 
-        long foodStock = LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, economy.FoodResourceId, world.CurrentDate.TotalMilliseconds); // #322: a lista de compras sabe o que estragou
+        long foodStock = LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, economy.FoodResourceId, world.CurrentDate.TotalMilliseconds) + economy.FreshIn(household.Stock); // #322: a lista de compras sabe o que estragou
         long waterStock = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId));
         // AD-148: com a banca de comida vazia há pouco, só a água pode levar ao mercado até a hora de voltar
         bool foodBlocked = FoodStallKnownEmpty(world, household, marketIndex);
@@ -190,7 +190,7 @@ public sealed partial class BehaviorDecisionSystem
         if (market is null || npc.Wallet.Amount < CheapestEssentialPrice(economy, market)) return false;
         if (duringWork && provisioning.RestockDuringWorkBelowDays >= 0)
         {
-            long food = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId));
+            long food = economy.FoodIn(household.Stock);
             long water = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId));
             if ((double)Math.Min(food, water) / Math.Max(1, household.Members.Count) >= provisioning.RestockDuringWorkBelowDays) return false;
         }
@@ -215,6 +215,8 @@ public sealed partial class BehaviorDecisionSystem
         // AD-185: quem encheu o cântaro na fonte volta para casa com a água antes de tudo que não é urgente
         LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc) || LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
             ? ActionType.Travel
+        : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null // #176: o peixe não espera
+            ? ActionType.Travel
         // #68: o encontro marcado vai no tempo livre; o que não pode esperar (ou já começou) passa à frente do turno e do sono
         : LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, world.CurrentDate.TotalHours, urgentOnly: routineAction is ActionType.Work or ActionType.Sleep)
             ? ActionType.Travel
@@ -231,7 +233,8 @@ public sealed partial class BehaviorDecisionSystem
             : routineAction != ActionType.Work && LivingWorld.Simulation.Invention.Leavings.WantsToFetch(world, npc, world.CurrentDate.TotalHours)
                 ? ActionType.Travel
             // AD-184: na hora livre de dia, quem ajuda na obra da casa (ou do parente, do vizinho) vai trabalhar nela
-            : routineAction is ActionType.Idle or ActionType.Socialize && LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
+            : routineAction is ActionType.Idle or ActionType.Socialize && (LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
+                || LivingWorld.Simulation.Invention.FishingOuting.GoingNow(world, npc)) // #176: ou pescar pela casa
                 ? ActionType.Work
                 : routineAction;
 
@@ -242,7 +245,7 @@ public sealed partial class BehaviorDecisionSystem
         if (candidate is not (ActionType.Work or ActionType.Idle or ActionType.Socialize) || !world.EconomyRules.Enabled
             || !world.NeedsRules.Provisioning.ChildHungerSendsShopper || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)
             || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home
-            || home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) >= 1) return false;
+            || world.EconomyRules.FoodIn(home.Stock) >= 1) return false;
         var stages = world.LifeStageRules;
         if (stages.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Child) return false;
         bool hungryChild = false;
@@ -344,7 +347,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         if (household.Members.Count < 2) return false;
 
-        bool pantryEmpty = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)) < 1
+        bool pantryEmpty = economy.FoodIn(household.Stock) < 1
             || household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)) < 1;
         if (!pantryEmpty) return false;
 
@@ -508,10 +511,12 @@ public sealed partial class BehaviorDecisionSystem
         CellCoord destination, ActionType target)
     {
         if (destination == npc.CurrentLocation) return true;
-        if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)) is not { } ceiling
+        // a ida leva ao menos uma hora: com a hora que vem já no alvo, o teto não muda a resposta
+        if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + 1) == target) return true;
+        if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc), toWork: target == ActionType.Work) is not { } ceiling
             || ceiling > world.Calendar.HoursPerDay)
             return true;
-        for (long ahead = 1; ahead <= ceiling; ahead++)
+        for (long ahead = 2; ahead <= ceiling; ahead++)
             if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + ahead) == target) return true;
         return false;
     }

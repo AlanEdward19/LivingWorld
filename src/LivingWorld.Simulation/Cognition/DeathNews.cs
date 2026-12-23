@@ -200,6 +200,17 @@ public sealed class DeathNews : ISimulationSystem
         return true;
     }
 
+    /// <summary>O morto voltou à vida (#217): quem ainda não sabia da morte não começa um luto por quem está vivo.</summary>
+    internal static void Forget(WorldState world, NpcId dead)
+    {
+        if (world.DeathNews?.Of(dead.Value) is not { } entry) return;
+        world.DeathNewsBook().Entries.Remove(entry);
+        world.TrimDeathNews();
+    }
+
+    internal static bool IsNewsOf(ScheduledEvent evt, NpcId dead) =>
+        evt.SystemName == SystemName && evt.Payload is { } payload && payload.StartsWith(dead.Value.ToString(CultureInfo.InvariantCulture) + "|", StringComparison.Ordinal);
+
     private static void CloseIfDone(WorldState world, UnheardDeath entry)
     {
         if (entry.Waiting.Count > 0) return;

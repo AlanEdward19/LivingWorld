@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Cognition;
 
@@ -29,7 +30,8 @@ public class BiasTests
     {
         var home = new HouseholdSnapshot(new HouseholdId(1), new Dictionary<ResourceType, long>
         {
-            [new ResourceType(Economy.FoodResourceId)] = food, [new ResourceType(Economy.WaterResourceId)] = 100,
+            [new ResourceType(Economy.FoodResourceId)] = food,
+            [new ResourceType(Economy.WaterResourceId)] = 100,
         }, [new NpcId(1), new NpcId(2)]);
         return new DecisionContext(new NpcId(1), 10, new NeedsSnapshot(hunger, 90, sleep, social), new BodySnapshot(1.75, 70, 30, 1.0, 1.0),
             home, [], [], [], [], Mid, CurrentAction: null, WalletAmount: wallet, ProvisionTargetDays: 14, FoodUnitPrice: 2, Bias: bias);
@@ -73,7 +75,10 @@ public class BiasTests
         var bias = CaseOf(term).Bias;
         int[] needs = [40, 55, 70, 85];
         var changed =
-            from hunger in needs from social in needs from sleep in needs from food in new long[] { 2, 8, 16, 24 }
+            from hunger in needs
+            from social in needs
+            from sleep in needs
+            from food in new long[] { 2, 8, 16, 24 }
             where Choice(Ctx(default, hunger, social, sleep, food)) != Choice(Ctx(bias, hunger, social, sleep, food))
             select (hunger, social, sleep, food);
         Assert.NotEmpty(changed);
@@ -220,16 +225,99 @@ public class BiasTests
     public void Turning_each_bias_off_changes_the_world()
     {
         var d = BiasRules.Default;
-        BiasRules[] arms = [d, d with { FutureDiscount = 0 }, d with { LossAversion = 1, LossAversionSpread = 0 }, d with { HabitPoints = 0 },
-            d with { PeerWeight = 0, PeerPoints = 0 }, d with { JobsByBelief = false }, d with { BelievedDangerPoints = 0 }];
-        var hashes = LivingWorld.Tests.Shared.ParallelSeeds.Map([.. Enumerable.Range(0, arms.Length).Select(i => (ulong)i)], i =>
+        BiasRules[] arms = [d, d with { FutureDiscount = 0 }, d with { LossAversion = 1, LossAversionSpread = 0 }, d with { HabitPoints = 0 }, d with { PeerWeight = 0, PeerPoints = 0 }];
+        var lives = LivingWorld.Tests.Shared.ParallelSeeds.Map([.. Enumerable.Range(0, arms.Length).Select(i => (ulong)i)], i => LivesAfter(Village(arms[i]), 1));
+        for (int i = 1; i < arms.Length; i++) Assert.True(lives[0] != lives[i], $"braço {i} igual ao padrão");
+    }
+
+    /// <summary>Quem perde o emprego e não vê oficina de casa nem conhece ninguém lá dentro leva dias para achar outro; conhecendo alguém, ou sem o viés, é
+    /// no mesmo dia. Na vila padrão todos veem todas as oficinas e o viés não pesa: pesa para o recém-chegado e na cidade grande.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void An_outsider_takes_days_to_hear_of_an_opening_and_an_acquaintance_tells_it_at_once()
+    {
+        var blind = BiasRules.Default with { JobSightCells = -1 };
+        double outsider = DaysToFindWork(blind, knowsSomeone: false), introduced = DaysToFindWork(blind, knowsSomeone: true), told = DaysToFindWork(blind with { JobsByBelief = false }, knowsSomeone: false);
+
+        Assert.Equal(told, introduced);
+        Assert.True(outsider >= told + 1, $"de fora {outsider:F1} dias; apresentado {introduced:F1}; sem o viés {told:F1}");
+    }
+
+    /// <summary>Média de dias até o novo emprego, um demitido por vez na mesma vila, só com o sistema de emprego correndo.</summary>
+    private static double DaysToFindWork(BiasRules biases, bool knowsSomeone)
+    {
+        var (world, clock) = Village(biases);
+        clock.Run(world, 4 * world.Calendar.HoursPerDay);
+        var system = new LivingWorld.Simulation.Economy.Labor.EmploymentSystem();
+        var workers = world.Npcs.Where(n => n.IsAlive && n.Employer is { } e && world.FindWorkplace(e)!.Employees.Count > 1
+            && !world.FindHousehold(n.Household!.Value)!.Members.Any(m => m != n.Id && world.FindNpc(m)!.Employer is not null)).Take(12).ToList();
+        Assert.True(workers.Count >= 8, $"{workers.Count} trabalhadores");
+        var waits = new List<int>();
+        foreach (var npc in workers)
         {
-            var needs = ScenarioRunner.DefaultNeedsRules;
-            var (world, clock) = ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = arms[(int)i] } });
-            clock.Run(world, world.Calendar.HoursPerYear);
-            return string.Join("|", world.Npcs.OrderBy(n => n.Id.Value).Select(n => $"{n.Id.Value}:{n.CurrentLocation}:{n.Wallet.Amount}:{n.IsAlive}:{n.CurrentAction}"));
+            var workplace = world.FindWorkplace(npc.Employer!.Value)!;
+            workplace.Fire(npc.Id);
+            npc.Fire();
+            world.RemoveRelationshipsOf(npc.Id);
+            if (knowsSomeone)
+                foreach (var other in world.Workplaces.SelectMany(w => w.Employees).ToList()) world.GetOrCreateRelationship(new RelationshipKey(npc.Id, other), world.CurrentDate.TotalHours);
+            int days = 0;
+            for (; npc.Employer is null && days < 60; days++)
+            {
+                system.Tick(world, new TickContext(world, world.Rng, world.Scheduler, new NullSink()));
+                world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerDay);
+            }
+            waits.Add(days);
+        }
+        return waits.Average();
+    }
+
+    private sealed class NullSink : IWorldEventSink
+    {
+        public void Record(WorldEvent evt)
+        {
+        }
+    }
+
+    /// <summary>O perigo lembrado na banca só existe onde há crime: no cenário do jogo, com cidades, muda ao menos uma de quatro vilas em três anos.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Believing_the_market_dangerous_changes_the_world_where_there_is_crime() =>
+        ChangesSomeVillageOfTheGame(BiasRules.Default, BiasRules.Default with { BelievedDangerPoints = 0 });
+
+    private static void ChangesSomeVillageOfTheGame(BiasRules on, BiasRules off)
+    {
+        BiasRules[] arms = [on, off];
+        const int seeds = 4;
+        string scenario = File.ReadAllText(DefaultScenario());
+        var lives = LivingWorld.Tests.Shared.ParallelSeeds.Map([.. Enumerable.Range(0, arms.Length * seeds).Select(i => (ulong)i)], i =>
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(scenario)!.AsObject();
+            node["Seed"] = ((int)i % seeds) + 1;
+            var (world, clock) = ScenarioLoaderV2.LoadWorld(node.ToJsonString()).Value;
+            world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Biases = arms[(int)i / seeds] } };
+            return LivesAfter((world, clock), 3);
         });
-        for (int i = 1; i < arms.Length; i++) Assert.True(hashes[0] != hashes[i], $"braço {i} igual ao padrão");
+        Assert.Contains(Enumerable.Range(0, seeds), seed => lives[seed] != lives[seeds + seed]);
+    }
+
+    private static string DefaultScenario()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "LivingWorld.sln"))) root = Path.GetDirectoryName(root)!;
+        return Path.Combine(root, "scenarios", "default.json");
+    }
+
+    private static (WorldState World, WorldClock Clock) Village(BiasRules biases)
+    {
+        var needs = ScenarioRunner.DefaultNeedsRules;
+        return ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = biases } });
+    }
+
+    private static string LivesAfter((WorldState World, WorldClock Clock) life, int years)
+    {
+        life.Clock.Run(life.World, (long)years * life.World.Calendar.HoursPerYear);
+        return string.Join("|", life.World.Npcs.OrderBy(n => n.Id.Value).Select(n => $"{n.Id.Value}:{n.CurrentLocation}:{n.Wallet.Amount}:{n.IsAlive}:{n.CurrentAction}"));
     }
 
     // ---------------- mundo salvo antes ----------------

@@ -52,13 +52,23 @@ public sealed class NeedsDecaySystem : ISimulationSystem
         LivingWorld.Simulation.Objects.FoodSpoilage.Hourly(world, world.CurrentDate.TotalMilliseconds); // #322: a geladeira, o estoque que caiu por fora e o lixo do que fede (sem o bloco, nada)
     }
 
+    private static long ThirstSurvivalHours(NeedsRules rules) => (long)Math.Ceiling(100.0 / rules.ThirstDecayPerHour);
+
+    /// <summary>#1014: em quantas horas, sem beber, a sede mata esta pessoa (a mesma conta de <see cref="HandleDehydration"/>).</summary>
+    internal static long HoursUntilThirstKills(WorldState world, Npc npc, long now)
+    {
+        var rules = world.NeedsRules;
+        if (rules.ThirstDecayPerHour <= 0) return long.MaxValue;
+        long survival = ThirstSurvivalHours(rules), atZero = npc.ThirstNeed.TicksAtZero(now);
+        return atZero > 0 ? survival - atZero : survival + (long)Math.Floor(npc.ThirstAt(now) / rules.ThirstDecayPerHour);
+    }
+
     /// <summary>Sede em 0 pelo tempo que ela leva para ir de 100 a 0 mata (mesmo molde da fome, mas
     /// a sede decai mais rápido, então mata antes). Derivado do <see cref="LazyNeed"/>: sem estado novo.</summary>
     private static void HandleDehydration(WorldState world, TickContext ctx, Npc npc, NeedsRules rules, long now)
     {
         if (rules.ThirstDecayPerHour <= 0) return;
-        long survivalTicks = (long)Math.Ceiling(100.0 / rules.ThirstDecayPerHour);
-        if (npc.ThirstNeed.TicksAtZero(now) >= survivalTicks)
+        if (npc.ThirstNeed.TicksAtZero(now) >= ThirstSurvivalHours(rules))
             NpcDeath.Apply(world, ctx, npc, WorldEventKind.Dehydration);
     }
 

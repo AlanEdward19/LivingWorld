@@ -23,6 +23,12 @@ public sealed partial class WorldState
     /// <summary>Uma relação que veio pronta de fora (o viajante, #690); não substitui a que já existe.</summary>
     internal void ImportRelationship(RelationshipKey key, Relationship relationship) => _relationships.TryAdd(key, relationship);
 
+    /// <summary>#525 (custo): a relação de <paramref name="from"/> para <paramref name="to"/>, a mesma de <see cref="Relationships"/>, pela lista curta do dono.</summary>
+    internal Relationship? FindRelationship(NpcId from, NpcId to) => _relationships.Find(from, to);
+
+    /// <summary>Quantas pessoas têm lugar no índice de relações (para testes): só quem está no mundo.</summary>
+    internal int RelationshipOwnerCount => _relationships.OwnerCount;
+
     /// <summary>Alvos das relações já existentes de <paramref name="from"/>, em ordem crescente de Id.</summary>
     internal IReadOnlyList<NpcId> RelationshipTargetsOf(NpcId from) => _relationships.TargetsOf(from);
 
@@ -148,9 +154,21 @@ public sealed partial class WorldState
 
     private sealed record HomeCells(long Version, HashSet<LivingWorld.Domain.Geography.CellCoord> Cells);
 
+    private readonly Dictionary<LivingWorld.Domain.Shared.CityId, HomeGrid> _homeGrids = [];
+
+    /// <summary>#842: as casas de <paramref name="city"/> por bloco de células, para achar as mais perto. Volátil, como <see cref="MayBeHomeAt"/>.</summary>
+    internal HomeGrid HomesNear(LivingWorld.Domain.Shared.CityId city)
+    {
+        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        if (_homeGrids.TryGetValue(city, out var grid) && grid.Version == version) return grid;
+        var homes = new List<Household>();
+        foreach (var household in _households) if (household.City == city) homes.Add(household);
+        return _homeGrids[city] = new HomeGrid(version, homes);
+    }
+
     private HomesByBuilding? _homesByBuilding;
 
-    /// <summary>#516: os domicílios que moram em <paramref name="building"/>, do mais antigo ao mais novo (a família da casa antes de quem veio morar de favor). Índice refeito quando uma casa nasce ou
+    /// <summary>#516: os domicílios que moram em <paramref name="building"/>, na ordem em que chegaram a ele (a família da casa antes de quem veio morar de favor, pela data da mudança). Índice refeito quando uma casa nasce ou
     /// muda (<see cref="Household.LocationVersion"/>). Volátil: sai do estado canônico.</summary>
     internal IReadOnlyList<Household> HouseholdsIn(BuildingId building)
     {
@@ -159,7 +177,7 @@ public sealed partial class WorldState
         if (index is null || index.Version != version)
         {
             var homes = new Dictionary<BuildingId, List<Household>>(_households.Count);
-            foreach (var household in _households.OrderBy(h => h.Id.Value))
+            foreach (var household in _households.OrderBy(h => h.JoinedHomeAtTick ?? long.MinValue).ThenBy(h => h.Id.Value))
                 if (household.Dwelling is { } dwelling)
                 {
                     if (!homes.TryGetValue(dwelling, out var list)) homes[dwelling] = list = new List<Household>(1);
@@ -169,6 +187,17 @@ public sealed partial class WorldState
         }
 
         return index.Homes.TryGetValue(building, out var found) ? found : [];
+    }
+
+    /// <summary>#894: a família vai morar em <paramref name="building"/>. Se já mora outra lá e o dado dá a cada um a sua cama, fica gravado desde quando: quem chegou depois fica com o que sobra.</summary>
+    internal void MoveHousehold(Household household, BuildingId building, LivingWorld.Domain.Geography.CellCoord interior)
+    {
+        bool joins = FindBuilding(building) is { } home && ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is not null
+            && _households.Any(h => h.Dwelling == building && h.Id != household.Id && !h.IsEmpty);
+        household.MoveIn(building, interior);
+        if (!joins) return;
+        household.JoinedHomeAtTick = CurrentDate.TotalHours;
+        Household.TouchLocationVersion();
     }
 
     private sealed record HomesByBuilding(long Version, Dictionary<BuildingId, List<Household>> Homes);
@@ -191,6 +220,7 @@ public sealed partial class WorldState
             AliveNpcIndex.OnDied(npc);
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 
@@ -211,22 +241,7 @@ public sealed partial class WorldState
     /// <summary>Remove toda relação de e para <paramref name="id"/>: usado quando o NPC deixa de existir no mundo (arquivo
     /// frio). Sem isso o par ficava para sempre apontando para quem já não está em <see cref="Npcs"/>, e a seção crescia
     /// com a idade do mundo, não com a população (#155, #157).</summary>
-    internal int RemoveRelationshipsOf(NpcId id)
-    {
-        int removed = 0;
-        foreach (var to in _relationships.TargetsOf(id).ToArray())
-            if (RemoveRelationship(new RelationshipKey(id, to))) removed++;
-
-        // Quem tinha relação com ele: a ordem não importa (cada remoção só mexe no próprio par), mas vai ordenada por Id.
-        var owners = _relationships.Owners.ToArray();
-        Array.Sort(owners, (a, b) => a.Value.CompareTo(b.Value));
-        foreach (var from in owners)
-        {
-            var key = new RelationshipKey(from, id);
-            if (RemoveRelationship(key)) removed++;
-        }
-        return removed;
-    }
+    internal int RemoveRelationshipsOf(NpcId id) => _relationships.RemoveEverythingOf(id);
 
     /// <summary>#156: o que só vale para quem está no mundo sai com a pessoa para o arquivo frio: a ficha criminal (a linhagem só
     /// olha a dos vivos), as lembranças de lugar vazio e o que o emigrado sabia fazer (só o vivo ensina, constrói ou segura um
@@ -240,8 +255,7 @@ public sealed partial class WorldState
             CanonicalHashCache.MarkPropertyDirty(nameof(Crime));
         }
 
-        if (Careers?.OutingsSeen is not { } seen || seen.RemoveAll(outing => outing.Npc == id.Value) == 0) return;
-        if (seen.Count == 0) Careers.OutingsSeen = null;
+        if (Careers?.RemoveOutingsOf(id.Value) is not true) return;
         CareersChanged();
         TrimCareers();
     }

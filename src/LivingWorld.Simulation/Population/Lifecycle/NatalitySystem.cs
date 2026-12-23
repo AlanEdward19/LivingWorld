@@ -68,7 +68,8 @@ public sealed class NatalitySystem : ISimulationSystem
             double chance = fertility.FemaleCycleFecundability(motherAge, SterilityDraw(world, mother))
                 * fertility.MaleFertility.At(fatherAge)
                 * AttributeMechanic.FertilityMultiplier(world, mother)
-                * AttributeMechanic.FertilityMultiplier(world, partner);
+                * AttributeMechanic.FertilityMultiplier(world, partner)
+                * LivingWorld.Simulation.Cosmos.Strangers.Fertility(world, mother, partner); // #697: outra espécie
             if (chance > 0 && hormones)
                 chance *= (Endocrine.IsPubertal(world, partner, now) ? 1.0 : 0.0)
                     * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, partner)
@@ -144,7 +145,8 @@ public sealed class NatalitySystem : ISimulationSystem
         double motherAge = (now - mother.BirthDate.TotalHours) / (double)hoursPerYear;
         double fatherAge = (now - father.BirthDate.TotalHours) / (double)hoursPerYear;
         double chance = fertility.FemaleCycleFecundability(motherAge, SterilityDraw(world, mother)) * fertility.MaleFertility.At(fatherAge)
-            * AttributeMechanic.FertilityMultiplier(world, mother) * AttributeMechanic.FertilityMultiplier(world, father) * singleActShare;
+            * AttributeMechanic.FertilityMultiplier(world, mother) * AttributeMechanic.FertilityMultiplier(world, father) * singleActShare
+            * LivingWorld.Simulation.Cosmos.Strangers.Fertility(world, mother, father);
         if (chance > 0 && fertility.Endocrine.Enabled)
             chance *= (Endocrine.IsPubertal(world, mother, now) && Endocrine.IsPubertal(world, father, now) ? 1.0 : 0.0)
                 * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, father);
@@ -201,10 +203,14 @@ public sealed class NatalitySystem : ISimulationSystem
         return world.Rng.DrawFor("contraception-user", woman.Id.Value) < UseShareOf(world, woman, rules) ? best : 0;
     }
 
-    /// <summary>#163: a norma, puxada pelo que as mulheres próximas fazem (a disposição de cada uma, sem recursão).</summary>
-    private static double UseShareOf(WorldState world, Npc woman, LivingWorld.Domain.Population.Body.ContraceptionRules rules) =>
-        Math.Clamp(rules.UseShare * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, woman,
-            other => other.Sex == Sex.Female && other.IsAlive && world.Rng.DrawFor("contraception-user", other.Id.Value) < rules.UseShare), 0, 1);
+    /// <summary>#163: a norma, puxada pelo que as mulheres próximas fazem (a disposição de cada uma, sem recursão). O puxão é na razão entre usar e não usar:
+    /// onde todas usam, ou nenhuma, ver as outras não muda nada.</summary>
+    private static double UseShareOf(WorldState world, Npc woman, LivingWorld.Domain.Population.Body.ContraceptionRules rules)
+    {
+        double pull = LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, woman,
+            other => other.Sex == Sex.Female && other.IsAlive && world.Rng.DrawFor("contraception-user", other.Id.Value) < rules.UseShare);
+        return rules.UseShare * pull / (1 - rules.UseShare + rules.UseShare * pull);
+    }
 
     /// <summary>Sorteio fixo da mulher contra a fração estéril por idade: a mesma em toda chamada (inclui a menopausa).</summary>
     public static double SterilityDraw(TickContext ctx, Npc woman) => ctx.DrawFor("sterility", woman.Id.Value);
@@ -264,6 +270,13 @@ public sealed class NatalitySystem : ISimulationSystem
 
     private static char RollSex(WorldRng rng, ReproductionRules fertility) =>
         rng.NextDouble() < fertility.MaleBirthShare ? 'M' : 'F';
+
+    /// <summary>#217: o parto, ou a barriga que aparece, de <paramref name="id"/>; a gravidez não volta com quem voltou da morte.</summary>
+    internal static bool IsPregnancyOf(ScheduledEvent evt, NpcId id)
+    {
+        if (evt.SystemName != SystemName || evt.Payload is not { } payload) return false;
+        return payload.Split('|')[payload.StartsWith(ShowsPrefix, StringComparison.Ordinal) ? 1 : 0] == id.Value.ToString();
+    }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
@@ -461,6 +474,7 @@ public sealed class NatalitySystem : ISimulationSystem
                 brainRules, mother.Brain, father?.Brain, ctx.StreamFor("brain", babyId.Value), familyRules.PersonalityHeritability));
         if (world.BodyRules.Disorders.Enabled) // AD-139: um alelo de cada pai, com mutação nova rara
             baby.SetGenome(Genome.Inherit(world, mother, father, ctx.StreamFor("genome", babyId.Value)));
+        LivingWorld.Simulation.Cosmos.Strangers.OnBirth(world, babyId, mother, father); // #697: antes do corpo, que lê de onde vem a linhagem
         // AD-134: tamanho de recém-nascido (menor se prematuro) e estatura herdada dos dois pais
         LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeNewborn(world, baby, mother, father);
 

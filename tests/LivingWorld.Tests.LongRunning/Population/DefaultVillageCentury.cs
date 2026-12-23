@@ -165,7 +165,7 @@ public static class DefaultVillageCentury
         var snapshot = new List<SnapshotPlateau.Sample>();
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
-        double hours = 0, hungry = 0;
+        double hours = 0, hungry = 0, personYears = 0;
         for (int year = 1; year <= CenturyYears; year++)
         {
             if (tally is not null && year <= FamilyLifeScenarioTests.Years)
@@ -203,7 +203,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, new MindOutcome(counter.Starved, alive.Skip(1).Zip(alive, (a, b) => (a + b) / 2.0).Sum(), hungry / hours))
+            skill, children60, employed60, new MindOutcome(counter.Starved, personYears, hungry / hours))
         { Snapshot = snapshot.ToArray() };
 
         void RunMonth()
@@ -218,6 +218,7 @@ public static class DefaultVillageCentury
                 }
             }
             clock.Run(real, real.Calendar.HoursPerMonth - real.Calendar.HoursPerDay);
+            personYears += real.AliveNpcIndex.Alive.Count / (double)real.Calendar.MonthsPerYear;
         }
     }
 

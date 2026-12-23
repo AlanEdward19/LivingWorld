@@ -23,9 +23,14 @@ public static class MultiverseEndpoints
             : multiverse.Timeline(universeId, limit ?? DefaultFacts) is { } timeline ? Results.Ok(timeline)
             : Results.NotFound(new { error = "universeId: universo desconhecido" }));
 
-        group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit) =>
-            limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
-            : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts), _ => false));
+        group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit, string? playerId, HttpContext http) =>
+            playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece
+            : limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
+            : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts, playerId), _ => false));
+
+        group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId, HttpContext http) =>
+            playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece e o que o corpo dele pode
+            : Reply(multiverse.Preview(toMs, universeId, playerId), _ => false));
 
         group.MapGet("/jobs/current", () => multiverse.CurrentJob is { } job ? Results.Ok(job) : Results.NotFound());
 
@@ -39,11 +44,11 @@ public static class MultiverseEndpoints
         });
 
         group.MapPost("/jump", (JumpRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
-            Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, "multiverse.jump", $"toMs={request.ToMs};enter={request.Enter}",
+            Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, request.AsPlayer, "multiverse.jump", $"toMs={request.ToMs};enter={request.Enter}",
                 (source, voyager) => Reply(multiverse.Jump(request.ToMs, request.Enter, request.Name, source, voyager), r => r.Job is not null)));
 
         group.MapPost("/enter", (EnterRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
-            Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, "multiverse.enter", $"universeId={request.UniverseId}",
+            Travel(http, config, audit, host, tokens, players, multiverse, request.NpcId, request.PlayerId, request.AsPlayer, "multiverse.enter", $"universeId={request.UniverseId}",
                 (_, voyager) => Reply(multiverse.Enter(request.UniverseId, voyager), job => !job.Done)));
 
         group.MapPost("/universes", (CreateUniverseRequest request, HttpContext http, IConfiguration config, AdminAuditStore audit) =>
@@ -62,9 +67,9 @@ public static class MultiverseEndpoints
     /// <summary>Voltar no tempo ou mudar de universo. O admin manda (e pode mandar alguém: <c>npcId</c>, ou o corpo de <c>playerId</c>); o
     /// jogador vai com o corpo que conduz, e só se esse corpo tem com que atravessar.</summary>
     private static IResult Travel(HttpContext http, IConfiguration config, AdminAuditStore audit, WorldHost host, PlayerSessionTokens tokens, PlayerAuthPolicy policy,
-        MultiverseService multiverse, long? npcId, string? playerId, string action, string detail, Func<string, Voyager?, IResult> run)
+        MultiverseService multiverse, long? npcId, string? playerId, bool asPlayer, string action, string detail, Func<string, Voyager?, IResult> run)
     {
-        if (AdminEndpoints.Authorize(http, config) is not null)
+        if (!asPlayer && AdminEndpoints.Authorize(http, config) is not null)
         {
             Voyager? sent = null;
             if (playerId is not null)
