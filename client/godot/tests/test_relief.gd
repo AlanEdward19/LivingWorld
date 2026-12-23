@@ -227,6 +227,11 @@ func test_the_keys_open_the_section_and_the_cave_and_give_the_view_back() -> voi
 	check(under.cells.has(Vector2i(under.at.floor())), "anda sem sair dela")
 	_key(app, KEY_G)
 	check(not under.is_open() and app.rig.camera.current, "G sai")
+	_key(app, KEY_G)
+	app.player_mode = true
+	under._process(0.01)
+	check(not under.is_open(), "assumir um corpo fecha a vista de baixo")
+	app.player_mode = false
 	app.queue_free()
 	Grid.clear_hills()
 

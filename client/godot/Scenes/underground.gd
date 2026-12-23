@@ -331,6 +331,9 @@ func _stand() -> void:
 
 
 func _process(delta: float) -> void:
+	if app.player_mode: # assumiu um corpo: a vista é dele
+		close()
+		return
 	if state == CAVE:
 		walk(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") if not _wasd() else _wasd_vector(), delta, Input.is_key_pressed(KEY_SHIFT))
 		_stand()
@@ -357,7 +360,8 @@ func _input(event: InputEvent) -> void:
 	if state == CLOSED or app.modal.active or (app.pause_menu != null and app.pause_menu.is_open()):
 		return
 	if event is InputEventKey:
-		if not event.pressed:
+		var focus := get_viewport().gui_get_focus_owner()
+		if not event.pressed or focus is LineEdit or focus is TextEdit: # quem digita num campo não anda nem fecha
 			return
 		match event.keycode:
 			KEY_ESCAPE:
