@@ -21,8 +21,10 @@ namespace LivingWorld.Simulation.Players;
 /// <see cref="PlayerCommandRecord.SampleNumber"/>, <see cref="PlayerCommandRecord.Filter"/>, <see cref="PlayerCommandRecord.Count"/>);
 /// <see cref="Create"/> é entrar como um dos candidatos dela (<see cref="PlayerCommandRecord.NpcId"/>).
 /// AD-197t: <see cref="Character"/> é montar a pessoa no criador (<see cref="PlayerCommandRecord.Spec"/>: tudo o que o jogador escolheu).
+/// ADR-0073: <see cref="UsePower"/> usa um poder (<see cref="PlayerCommandRecord.PowerId"/>, com alvo ou célula), <see cref="Charge"/> começa ou para de
+/// carregar energia (<see cref="PlayerCommandRecord.Verb"/>) e <see cref="Form"/> troca de forma (<see cref="PlayerCommandRecord.Interaction"/>; nula volta ao corpo).
 /// #220: <see cref="Grow"/> é a criança pequena crescer com o tempo acelerado até <see cref="PlayerCommandRecord.UntilMs"/>.
-public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow }
+public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow, UsePower, Charge, Form }
 
 
 /// <summary>Um comando de jogador, no instante do mundo em que foi aplicado (antes do tick seguinte rodar), em milissegundos
@@ -38,7 +40,7 @@ public sealed record PlayerCommandRecord(
     bool Refused = false, string? Reason = null, int? DeltaMs = null, long? Ticks = null, long? UntilMs = null,
     string? Interaction = null, string? Verb = null, int? ResourceId = null, long? Quantity = null,
     Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
-    CharacterSpec? Spec = null, bool? Run = null, int? Seq = null);
+    CharacterSpec? Spec = null, bool? Run = null, int? Seq = null, double? HeightM = null);
 
 /// <summary>Registro de sessões do hospedeiro (AD-196): quem encarnou, agiu, andou, golpeou e saiu, na ordem em que o mundo
 /// aplicou. Fica fora do snapshot e do hash (não é fato do mundo); reaplicar o registro a partir do snapshot do começo reproduz o
@@ -150,6 +152,10 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     private static string? AwayRefusal(WorldState world, Npc npc, ActionType? needs = null)
     {
         if (needs is { } action && PlayerBody.Refusal(world, npc, action) is { } young) return young;
+        if (needs is not (null or ActionType.Travel or ActionType.UsePower) && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc))
+            return $"{PlayerCommands.Conflict} {npc.Name} está no ar: pouse antes"; // ADR-0073
+        if (needs is ActionType.Travel && LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.IsHeld(world, npc))
+            return $"{PlayerCommands.Conflict} {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}"; // ADR-0073
         if (!LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) return null;
         if (world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job)
             return $"{PlayerCommands.Conflict} você está no trabalho até {LivingWorld.Simulation.Careers.CareerWork.Clock(world, job.ReturnMs)}";
@@ -163,6 +169,9 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     private static string ErrandPlace(string kind, string? place) => kind switch
     {
         "market" => "no mercado",
+        "fair" => "na feira", // #349
+        "store" => place is { } shop ? $"nas compras ({shop})" : "nas compras",
+        "meal" => place is { } eatery ? $"comendo fora ({eatery})" : "comendo fora",
         "doctor" => place is { } name ? $"no {name}" : "no médico",
         "remedy" => "comprando remédio",
         "clothes" => "na loja de roupa",
@@ -176,6 +185,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} move: {npc.Name} está no ar"); // ADR-0073: no ar só o passo solto
         EndSkipOnCommand(world, playerId);
         bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerCommands.Move(world, Context(world), npc.Id, playerId, dx, dy);
@@ -262,6 +272,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         if (dx != 0 || dy != 0) EndSkipOnCommand(world, playerId);
         bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerWalk.Walk(world, Context(world), npc, dx, dy, run, seq);
+        if (result.IsSuccess && (dx != 0 || dy != 0)) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, Context(world), npc); // ADR-0073: só carrega parado
         if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess)
             Record(world, playerId, PlayerCommandKind.Walk, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Walk, Dx: dx, Dy: dy, Run: run ? true : null, Seq: seq > 0 ? seq : null));
@@ -429,6 +440,9 @@ public static class PlayerReplay
                 PlayerCommandKind.Jump => service.Jump(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Interrupt => service.Interrupt(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Go => service.Go(world, record.PlayerId, record.Dx, record.Dy, record.TargetId, null, record.Interaction).IsSuccess,
+                PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy, record.HeightM).IsSuccess, // ADR-0073
+                PlayerCommandKind.Charge => service.Charge(world, record.PlayerId, record.Verb == PlayerService.ChargeOn).IsSuccess,
+                PlayerCommandKind.Form => service.Form(world, record.PlayerId, record.Interaction).IsSuccess,
                 PlayerCommandKind.Release => service.ReleaseDead(world, record.PlayerId).IsSuccess, // #271
                 PlayerCommandKind.Grow => service.Grow(world, record.PlayerId, record.UntilMs).IsSuccess, // #220
                 PlayerCommandKind.Speed => true, // #260: estado do hospedeiro; o que muda o mundo é o Δ, que vai no registro de Δ

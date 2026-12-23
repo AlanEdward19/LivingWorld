@@ -83,13 +83,14 @@ public sealed class WeatherSystem : ISimulationSystem
         int daysInYear = cal.DaysPerMonth * cal.MonthsPerYear;
         double daylight = rules.DaylightHours(doy, daysInYear);
         double seasonalDay = rules.LatitudeDeg < 0 ? (doy + daysInYear / 2.0) % daysInYear : doy;
+        var planetDay = PlanetStorms.DayOf(world, day, doy); // #311: nulo sem planeta com atmosfera
         double dustCooling = world.DustCoolingC(ctx.CurrentMs); // #688: 0 sem impacto
         foreach (var row in ledger.Regions)
         {
             ulong localState = world.Rng.StreamStateFor("weather", unchecked(day * 1_000_003L + row.Region));
             ulong localWindState = world.Rng.StreamStateFor("weather-wind", unchecked(day * 1_000_003L + row.Region));
             WeatherGenerator.Step(rules, row, shared, WeatherGenerator.Read(ref localState), doy, cal.DaysPerMonth, cal.MonthsPerYear, first,
-                sharedWind, WeatherGenerator.ReadWind(ref localWindState), dustCooling);
+                sharedWind, WeatherGenerator.ReadWind(ref localWindState), dustCooling, planetDay);
             WeatherGenerator.Foliage(rules, row, seasonalDay, cal.DaysPerMonth, cal.MonthsPerYear, daylight, first);
             if (!WeatherNow.OutdoorWorkable(rules, row)) row.OutdoorLostDays++;
         }

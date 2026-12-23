@@ -56,16 +56,16 @@ public static class CombatEncounterSystem
             return CombatRoundOutcome.Fled;
 
         ApplyStrike(world, tick, encounter, attacker, defender, isAttackerStrike: true, roundNumber);
-        if (defender.Health <= 0)
+        if (!defender.IsAlive || defender.Health <= 0)
         {
-            NpcDeath.Apply(world, tick, defender, WorldEventKind.Death, "combate");
+            if (defender.IsAlive) NpcDeath.Apply(world, tick, defender, WorldEventKind.Death, "combate");
             return FinishResolved(world, tick, encounter with { RoundsElapsed = roundNumber }, attacker, defender);
         }
 
         ApplyStrike(world, tick, encounter, defender, attacker, isAttackerStrike: false, roundNumber);
-        if (attacker.Health <= 0)
+        if (!attacker.IsAlive || attacker.Health <= 0)
         {
-            NpcDeath.Apply(world, tick, attacker, WorldEventKind.Death, "combate");
+            if (attacker.IsAlive) NpcDeath.Apply(world, tick, attacker, WorldEventKind.Death, "combate");
             return FinishResolved(world, tick, encounter with { RoundsElapsed = roundNumber }, attacker, defender);
         }
 
@@ -153,7 +153,7 @@ public static class CombatEncounterSystem
         // Failure = esquiva (0 dano); PartialSuccess = bloqueio (meio dano) — DamageOf já mapeia.
         int damage = CombatMechanic.ApplyBodyToDamage(
             world, target, CombatMechanic.DamageOf(encounter.Magnitude, resolution));
-        target.SetHealth(ExtraordinaryMechanicSupport.ClampNeed((long)target.Health - damage));
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounds(world, tick, striker, target, ResistMechanic.Impact, damage);
     }
 
     private static CombatRoundOutcome FinishResolved(
