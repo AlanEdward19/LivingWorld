@@ -40,6 +40,7 @@ var skills: Dictionary = {}
 var location_names: Dictionary = {} ## #225: id do tipo de local -> nome que o período dá (`descriptors.locationType` do catálogo)
 var touchup_after := false
 var preview_body: Dictionary = {}
+var wardrobe := "" ## #575: a época do lugar escolhido (`Presentation.Wardrobe`), para o fundo 3D da planta
 var busy := false
 var start_running := false ## pedir o mundo já rodando (só com o token de admin da sessão; o menu decide)
 var poll_seconds := 0.25 ## intervalo entre as consultas do andamento (os testes usam 0)
@@ -326,6 +327,7 @@ func select_period(id: String) -> void:
 	var catalog: Dictionary = await api.period_catalog(id)
 	if selected_period != id:
 		return # escolheu outro período enquanto este carregava
+	wardrobe = String(catalog.body.get("wardrobe", "")) if catalog.ok and catalog.body is Dictionary else ""
 	if catalog.ok:
 		professions.clear()
 		for profession_id in catalog.body.professionIds:
