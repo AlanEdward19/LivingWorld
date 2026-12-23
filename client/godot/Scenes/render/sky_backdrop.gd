@@ -7,6 +7,7 @@ extends MeshInstance3D
 
 const Grid := preload("res://Scenes/grid.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
+const Surface := preload("res://Scenes/render/terrain_surface.gd")
 
 const SHADER := """
 shader_type spatial;
@@ -18,6 +19,7 @@ uniform vec3 average = vec3(0.4, 0.45, 0.3);
 uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
 uniform vec3 ground_light = vec3(1.0); // luz que o chão recebe (linear): sol de cima + ambiente
+const float skirt = 10.0; // até aqui o chão é a malha do terreno (terrain_surface.gd SKIRT), que recebe sombra
 uniform float haze_reach = 90.0; // unidades além da borda em que a névoa toma ~63% do chão
 uniform vec4 horizon : source_color = vec4(0.66, 0.78, 0.85, 1.0);
 uniform vec4 zenith : source_color = vec4(0.28, 0.5, 0.75, 1.0);
@@ -55,8 +57,12 @@ vec3 land_at(vec2 p) {
 	base *= 1.0 + (n - 0.5) * 0.3 * dry;
 	base = mix(base, base * vec3(1.08, 1.03, 0.80), smoothstep(0.55, 0.8, n) * 0.6 * dry);
 	vec3 soil = mix(base, muted(base * tint_scale + tint_offset), dry);
-	float woods = smoothstep(0.46, 0.66, vnoise(p * 0.05 + 5.0) * 0.72 + vnoise(p * 0.21 + 2.0) * 0.28) * smoothstep(2.0, 20.0, off);
-	return soil * (1.0 - (0.34 + 0.1 * vnoise(p * 0.9)) * woods) * ground_light;
+	float woods = 0.0; // manchas de mata ao longe: pelo ruído pronto (uma leitura de textura no lugar de três ruídos calculados)
+	if (off > skirt) {
+		float forest = textureLod(cloud_noise, p * 0.0045 + 0.31, 0.0).r * 0.72 + textureLod(cloud_noise, p * 0.019 + 0.67, 0.0).r * 0.28;
+		woods = smoothstep(0.46, 0.66, forest) * smoothstep(skirt, skirt + 18.0, off);
+	}
+	return soil * (1.0 - 0.38 * woods) * ground_light;
 }
 void vertex() {
 	ndc = VERTEX.xy;
@@ -71,7 +77,7 @@ void fragment() {
 	if (dir.y < -0.0004) {
 		vec2 p = origin.xz - dir.xz * (origin.y / dir.y);
 		vec2 beyond = max(max(map_rect.xy - p, p - map_rect.xy - map_rect.zw), vec2(0.0));
-		float haze = 1.0 - exp(-length(beyond) / haze_reach);
+		float haze = 1.0 - exp(-max(length(beyond) - skirt, 0.0) / haze_reach);
 		col = haze > 0.995 ? horizon.rgb : mix(land_at(p), horizon.rgb, haze);
 	} else {
 		float up = dir.y;
@@ -138,11 +144,10 @@ func _init() -> void:
 func set_land(colors: PackedColorArray, nx: int, ny: int, rect: Rect2) -> void:
 	map_rect = rect
 	var image: Image
-	var sum := Vector3.ZERO
-	var dry := 0
+	var middle := Palette.earthy(Palette.GRASS)
 	if colors.is_empty() or nx * ny != colors.size():
 		image = Image.create(1, 1, false, Image.FORMAT_RGBA8)
-		image.fill(Palette.earthy(Palette.GRASS))
+		image.fill(middle)
 	else:
 		image = Image.create(nx, ny, false, Image.FORMAT_RGBA8)
 		for i in colors.size():
@@ -151,11 +156,8 @@ func set_land(colors: PackedColorArray, nx: int, ny: int, rect: Rect2) -> void:
 			if x > 0 and y > 0 and x < nx - 1 and y < ny - 1:
 				continue # só a borda é vista de fora
 			image.set_pixel(x, y, colors[i])
-			if colors[i].a > 0.99:
-				sum += Vector3(colors[i].r, colors[i].g, colors[i].b)
-				dry += 1
-	var middle := Palette.earthy(Palette.GRASS)
-	material.set_shader_parameter("average", sum / dry if dry > 0 else Vector3(middle.r, middle.g, middle.b))
+		middle = Surface.edge_average(colors, nx, ny)
+	material.set_shader_parameter("average", Vector3(middle.r, middle.g, middle.b))
 	material.set_shader_parameter("edge_colors", ImageTexture.create_from_image(image))
 	material.set_shader_parameter("map_rect", Vector4(rect.position.x, rect.position.y, maxf(rect.size.x, 0.01), maxf(rect.size.y, 0.01)))
 

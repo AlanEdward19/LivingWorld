@@ -185,6 +185,15 @@ func set_muted(value: bool) -> void:
 				voice.stop()
 
 
+## O jogo vai fechar (ou voltar ao menu): cala tudo já, com quadros de sobra para o áudio soltar os sons antes do fim do programa.
+func hush() -> void:
+	set_muted(true)
+	set_process(false)
+	_player.stop()
+	_sfx.stop()
+	music.hush()
+
+
 func _process(delta: float) -> void:
 	period_fade = minf(period_fade + delta / FADE_SECONDS, 1.0)
 	if _player == null or muted:

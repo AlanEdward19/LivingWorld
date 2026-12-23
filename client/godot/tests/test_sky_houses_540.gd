@@ -79,6 +79,13 @@ func test_the_land_goes_on_past_the_edge_with_the_colors_of_the_map() -> void:
 	var ground: ShaderMaterial = app.world_view.terrain.ground_material
 	for uniform in ["tint_scale", "tint_offset"]:
 		eq(backdrop.material.get_shader_parameter(uniform), ground.get_shader_parameter(uniform), "a estação do chão vale além da borda (%s)" % uniform)
+	# a faixa de chão além da borda é da mesma malha: a sombra das árvores da borda cai nela em vez de ser cortada
+	var mesh: ArrayMesh = app.world_view.terrain.ground_mesh.mesh
+	eq(mesh.get_surface_count(), 1, "a faixa não é um desenho a mais")
+	var span := mesh.get_aabb()
+	var map: Rect2 = backdrop.map_rect.grow(9.0)
+	check(span.position.x <= map.position.x and span.position.z <= map.position.y and span.end.x >= map.end.x and span.end.z >= map.end.y,
+		"o chão que recebe sombra passa 9 unidades de cada lado: %s x %s" % [span, map])
 	app.queue_free()
 
 
@@ -101,7 +108,7 @@ func test_rain_on_the_clock_is_drawn_at_every_zoom() -> void:
 	app.stream.delta_applied.emit(O.delta({"climate": W.climate({"storm": false, "intensity": "light"})}))
 	check("chuva" in app.weather_label.text, "o relógio diz chuva: " + app.weather_label.text)
 	var weather = app.world_view.weather
-	for zoom: float in [6.0, 16.0, 40.0, 120.0]:
+	for zoom: float in [3.0, 6.0, 16.0, 40.0, 120.0]:
 		for lod: Array in [["city", false, false], ["city", true, false], ["world", true, false], ["world", true, true]]:
 			weather.follow(Vector3(15, 0, 15), zoom * 1.5, Look.lod_ratio(lod[0], lod[1], lod[2]))
 			check(weather.rain.emitting and weather.rain.visible, "cai em %s com vista de %s" % [lod, zoom])
@@ -111,6 +118,7 @@ func test_rain_on_the_clock_is_drawn_at_every_zoom() -> void:
 		check(drop.x / zoom * 900.0 >= 1.0, "gota com pelo menos 1 px na vista de %s: %.2f" % [zoom, drop.x / zoom * 900.0])
 		check(drop.y / zoom * 900.0 >= 15.0, "risco com pelo menos 15 px na vista de %s" % zoom)
 		var half: Vector3 = (weather.rain.process_material as ParticleProcessMaterial).emission_box_extents
+		check(weather.position.y >= 11.0, "nasce acima de qualquer telhado na vista de %s: %.1f" % [zoom, weather.position.y])
 		check(half.x * 2.0 >= zoom * 16.0 / 9.0, "a caixa de chuva cobre a largura da tela na vista de %s" % zoom)
 	app.stream.delta_applied.emit(O.delta({"climate": W.climate({"precipitation": "none", "storm": false})}))
 	check(not weather.rain.emitting, "parou no relógio, parou na tela")
@@ -210,3 +218,12 @@ func test_house_variety_adds_no_draw_call() -> void:
 			names[String(child.name)] = true
 		check(names.size() <= 4, "casa %d: %s" % [id, names.keys()])
 	renderer.free()
+
+
+## O nome e o balão têm tamanho fixo na tela; de cima (ortográfica) saem em `fonte × pixel_size × meia altura da tela`.
+func test_the_label_over_the_head_is_readable_from_above() -> void:
+	const Actor := preload("res://Scenes/npc_actor.gd")
+	const HALF_SCREEN := 450.0 # 1600×900
+	for font: int in [Actor.NAME_FONT, Actor.THOUGHT_FONT]:
+		var tall := font * Actor.NAME_PIXEL_SIZE * HALF_SCREEN
+		check(tall >= 13.0, "texto sobre a cabeça com %.1f px, do tamanho do texto do HUD" % tall)

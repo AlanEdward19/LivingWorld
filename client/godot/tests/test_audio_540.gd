@@ -165,3 +165,15 @@ func test_lightning_only_in_the_storm_of_the_engine_and_thunder_comes_after() ->
 	app.ambience._process(0.5)
 	eq(app.ambience._thunder.playing, true, "chega depois")
 	app.queue_free()
+
+
+func test_leaving_the_game_silences_everything_before_the_program_ends() -> void:
+	var app = await S.city_app(tree)
+	app.ambience.set_weather({"precipitation": "rain", "intensity": "heavy"})
+	for _i in 5:
+		app.ambience._process(0.5)
+	check(app.ambience._loops["rain"].playing, "a chuva tocava")
+	await app.release_observation()
+	var playing: Array = app.ambience.find_children("*", "AudioStreamPlayer", true, false).filter(func(voice): return voice.playing)
+	eq(playing.size(), 0, "nenhum som segue tocando depois de sair")
+	app.queue_free()

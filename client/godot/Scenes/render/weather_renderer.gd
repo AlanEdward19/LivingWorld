@@ -76,7 +76,7 @@ func follow(center: Vector3, radius: float, lod: float) -> void:
 		view_scale = scale_now
 		_yaw = yaw
 		_shape()
-	position = (camera.global_position if near else center) + Vector3(0, (FALL_HEIGHT * 0.6 if near else FALL_HEIGHT) * view_scale, 0)
+	position = (camera.global_position if near else center) + Vector3(0, FALL_HEIGHT * 0.6 if near else FALL_HEIGHT * maxf(view_scale, 1.0), 0)
 
 
 ## A casa aberta em foco (caixa do prédio em unidades do mundo): a gota morre no telhado dela. Caixa vazia = nenhuma.
@@ -93,23 +93,25 @@ func shelter(box: AABB) -> void:
 func _shape() -> void:
 	rotation.y = _yaw # a caixa segue o giro da vista: as gotas nascem todas onde a tela alcança
 	var k := view_scale
+	var g := maxf(k, 1.0) # a queda: de perto a gota fica fina, mas continua a nascer acima dos telhados
 	var here := tilt.rotated(Vector3.UP, -_yaw)
 	(rain.draw_pass_1 as BoxMesh).size = DROP_NEAR if near_view else DROP * k
-	_configure(rain.process_material, Vector3(here.x * 0.6, -1, here.z * 0.6), RAIN_SPEED * k * 0.9, RAIN_SPEED * k * 1.1, 0.0)
+	_configure(rain.process_material, Vector3(here.x * 0.6, -1, here.z * 0.6), RAIN_SPEED * g * 0.9, RAIN_SPEED * g * 1.1, 0.0)
 	var flake := snow.draw_pass_1 as SphereMesh
 	var size := (HAIL if bool(Look.falling(weather).hail) else FLAKE) * (0.35 if near_view else k)
 	flake.radius = size
 	flake.height = size * 2.0
 	if bool(Look.falling(weather).hail):
-		_configure(snow.process_material, Vector3(here.x * 0.3, -1, here.z * 0.3), 9.0 * k, 12.0 * k, 0.0)
+		_configure(snow.process_material, Vector3(here.x * 0.3, -1, here.z * 0.3), 9.0 * g, 12.0 * g, 0.0)
 	else:
-		_configure(snow.process_material, Vector3(here.x * 0.9, -1, here.z * 0.9), 2.0 * k, 2.8 * k, 0.4 * k)
+		_configure(snow.process_material, Vector3(here.x * 0.9, -1, here.z * 0.9), 2.0 * g, 2.8 * g, 0.4 * g)
 	# meia largura e meio fundo do chão que a vista alcança (16:9 a −35°); de perto, em volta do olho
-	_extent = 11.0 if near_view else VIEW * k
-	var half := Vector3(_extent, 0.5 * k, _extent)
+	# (a vista olha a queda de lado: perto, a caixa precisa ir além da tela o tanto que a gota aparece antes de chegar ao chão)
+	_extent = 11.0 if near_view else VIEW * k + 9.0 * (g - k)
+	var half := Vector3(_extent, 0.5 * g, _extent)
 	for node: GPUParticles3D in [rain, snow]:
 		(node.process_material as ParticleProcessMaterial).emission_box_extents = half
-		var margin := FALL_HEIGHT * k
+		var margin := FALL_HEIGHT * g
 		node.visibility_aabb = AABB(Vector3(-_extent - margin, -margin * 2.0, -_extent - margin), Vector3((_extent + margin) * 2.0, margin * 2.5, (_extent + margin) * 2.0))
 
 

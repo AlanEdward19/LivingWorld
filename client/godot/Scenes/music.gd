@@ -54,6 +54,11 @@ func set_muted(value: bool) -> void:
 		_player.stream_paused = value
 
 
+func hush() -> void:
+	set_process(false)
+	_player.stop()
+
+
 func _rest() -> void:
 	track = ""
 	_player.stream = null # a faixa sai da memória no silêncio

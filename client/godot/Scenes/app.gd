@@ -756,6 +756,8 @@ func _on_snapshot(envelope: Dictionary) -> void:
 
 
 func release_observation() -> void:
+	if ambience != null:
+		ambience.hush()
 	if player_hud != null and player_hud.is_active: # #222: fechar o jogo ou voltar ao menu sai do personagem (senão o motor segue com
 		await player_hud.logout()                    # o jogador presente e o mundo fica preso no tempo real)
 	if conversation != null:
