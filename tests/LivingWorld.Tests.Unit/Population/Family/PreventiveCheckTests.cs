@@ -42,10 +42,10 @@ public class PreventiveCheckTests
     private static readonly FamilyRules Measured = ScenarioRunner.DefaultFamilyRules with { Pressure = PopulationPressureRules.Measured };
 
     private static WorldState World(FamilyRules? family = null, CityRules? cities = null,
-        LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null)
+        LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null, ulong seed = 3)
     {
         var world = new WorldState(
-            Calendar, 3, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
+            Calendar, seed, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: Economy(), economyCatalog: ScenarioRunner.DefaultEconomyCatalog,
             familyRules: family ?? Measured, cityRules: cities, ontogenyRules: ontogeny);
@@ -261,9 +261,9 @@ public class PreventiveCheckTests
         Assert.True(city.Treasury.Amount < 300);
     }
 
-    private static (WorldState World, Npc Youth, Npc Mother, Workplace Farm) EmigrationScene(int openSlots, FamilyRules? family = null)
+    private static (WorldState World, Npc Youth, Npc Mother, Workplace Farm) EmigrationScene(int openSlots, FamilyRules? family = null, ulong seed = 3)
     {
-        var world = World(family);
+        var world = World(family, seed: seed);
         var mother = Person(world, Sex.Female, 45, Prudent, wallet: 100);
         var youth = Person(world, Sex.Male, 20, Restless, wallet: 37, mother: mother.Id);
         House(world, mother, youth);
@@ -386,5 +386,20 @@ public class PreventiveCheckTests
         RunMonths(off, 120);
 
         Assert.NotEqual(WorldSnapshot.CanonicalHash(on), WorldSnapshot.CanonicalHash(off));
+    }
+
+    /// <summary>#923: a mesma pessoa, nas mesmas condições: sem jogador ela vai embora; conduzida, em nenhuma semente, porque ir embora é de quem conduz.</summary>
+    [Fact]
+    public void Who_is_conducted_by_a_player_never_emigrates_on_their_own()
+    {
+        int Leaves(bool conducted) => Enumerable.Range(1, 10).Count(seed =>
+        {
+            var (world, youth, _, _) = EmigrationScene(openSlots: 0, seed: (ulong)seed);
+            if (conducted) Assert.True(youth.Incarnate("alan").IsSuccess);
+            return RunMonths(world, 120).Any(e => e.Kind == WorldEventKind.Emigrated && e.Payload.StartsWith($"{youth.Id.Value}|", StringComparison.Ordinal));
+        });
+
+        Assert.Equal(0, Leaves(conducted: true));
+        Assert.True(Leaves(conducted: false) >= 5);
     }
 }

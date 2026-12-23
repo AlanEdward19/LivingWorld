@@ -651,4 +651,61 @@ public sealed class CreditTests
 
         Assert.Equal(Run(), Run());
     }
+
+    /// <summary>#923: o dinheiro de quem é conduzido não é emprestado pelo motor.</summary>
+    [Fact]
+    public void A_conducted_rich_man_does_not_lend_on_his_own()
+    {
+        var (v, founder, rich, _) = ShortFounder();
+        Assert.True(rich.Incarnate("alan").IsSuccess);
+        long before = rich.Wallet.Amount;
+
+        Assert.Null(Found(v, founder));
+
+        Assert.Equal(before, rich.Wallet.Amount);
+    }
+
+    /// <summary>#923: abrir um negócio é de quem conduz: o mesmo ferreiro, sem jogador, abre dentro de alguns anos.</summary>
+    [Fact]
+    public void A_conducted_smith_with_savings_does_not_open_a_shop_on_his_own()
+    {
+        bool Opens(bool conducted)
+        {
+            var v = Make();
+            var smith = Smith(v, Person(v.World, "ferreiro", 25, riskAversion: 0, ambition: 100), 50_000);
+            if (conducted) Assert.True(smith.Incarnate("alan").IsSuccess);
+            var system = new VentureSystem(ScenarioRunner.DefaultSkillsRules);
+            for (int m = 0; m < 120; m++)
+            {
+                v.World.CurrentDate = v.World.CurrentDate.AddHours(v.World.Calendar.HoursPerMonth);
+                system.Tick(v.World, v.Ctx);
+                if (v.World.Workplaces.Any(w => w.Owner == smith.Id) || LivingWorld.Simulation.Cities.Works.BuildWorks.HasWorkshop(v.World, smith)) return true;
+            }
+            return false;
+        }
+
+        Assert.Equal((true, false), (Opens(conducted: false), Opens(conducted: true)));
+    }
+
+    /// <summary>#923: a folha da oficina sai do bolso do casal, mas não do cônjuge conduzido.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_payroll_does_not_take_the_savings_of_a_conducted_spouse(bool conducted)
+    {
+        var v = Make();
+        var owner = Smith(v, Person(v.World, "dono", 35), 50_000);
+        var spouse = Person(v.World, "conjuge", 35);
+        var shop = Found(v, owner)!;
+        owner.Marry(spouse.Id);
+        spouse.Marry(owner.Id);
+        owner.TryDebitWallet(owner.Wallet);
+        shop.TryDebitTreasury(shop.Treasury);
+        spouse.CreditWallet(new Money(50_000));
+        if (conducted) Assert.True(spouse.Incarnate("alan").IsSuccess);
+
+        new WorkingCapitalSystem(ScenarioRunner.DefaultSkillsRules).Tick(v.World, v.Ctx);
+
+        Assert.Equal(conducted, spouse.Wallet.Amount == 50_000);
+    }
 }

@@ -610,4 +610,20 @@ public class MigrationSystemTests
         Assert.Equal(origin.Id, head.City); // estabilizou -- nunca migrou, então nunca oscilou de volta
         Assert.Equal(origin.Id, household.City);
     }
+
+    /// <summary>#923: a família de quem é conduzido não muda de cidade sem ele decidir; a mesma família sem jogador muda.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_household_with_a_conducted_adult_does_not_move_to_another_city_on_its_own(bool conducted)
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 1000);
+        if (conducted) Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(conducted ? (CityId?)null : destination.Id, household.PendingRelocationCity);
+    }
 }

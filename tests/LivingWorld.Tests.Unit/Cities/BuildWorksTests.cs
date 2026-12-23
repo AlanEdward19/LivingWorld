@@ -403,4 +403,36 @@ public class BuildWorksTests
         Assert.Equal(share, a.HungerAt(now) > 10);
         Assert.Equal(share, host.Stock.Values.Sum() < before);
     }
+
+    /// <summary>#923: no pleno emprego em que alguém largaria o ofício pela obra, quem é conduzido não larga.</summary>
+    [Fact]
+    public void Conducted_workers_do_not_quit_their_trade_for_the_work()
+    {
+        var (world, _, sink) = World(streets: StreetRules.Default with { HelpersBuild = false });
+        var ctx = Ctx(world, sink);
+        foreach (var npc in world.Npcs.Where(n => n.IsAlive && Adult(world, n)))
+        {
+            if (npc.Employer is null)
+            {
+                var farm = world.Workplaces.OrderBy(w => w.Id.Value).First(w => w.Employees.Count < w.MaxVacancies);
+                farm.Hire(npc.Id);
+                npc.Hire(farm.Id);
+            }
+            Assert.True(npc.Incarnate($"jogador-{npc.Id.Value}").IsSuccess);
+        }
+        var city = world.ActiveCities().First();
+        var owner = world.Households.First(h => !h.IsEmpty);
+        world.FindNpc(owner.Head)!.CreditWallet(new Money(1_000_000));
+        var work = BuildWorks.Open(world, ctx, city, BuildKind.House, -1, city.Location, 0, 0, owner.Id.Value, owner.Head.Value, 4000, 0, "teste");
+        work.OfferPm = world.StreetRules.OfferMaxPm; // paga o bastante para tirar alguém do ofício
+
+        for (int day = 0; day < 30; day++)
+        {
+            world.CurrentDate = world.CurrentDate.AddHours(24);
+            SiteWork.Staff(world, ctx, new WorkSite(null, null, null, work));
+        }
+
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.Fired);
+        Assert.Empty(work.Crew);
+    }
 }

@@ -49,7 +49,7 @@ public sealed class WorkingCapitalSystem(LivingWorld.Domain.Population.Skills.Sk
     /// <summary>O dono põe do bolso (dele e do cônjuge) o que passa da reserva da casa, até a falta.</summary>
     private static long Inject(WorldState world, VentureRules venture, Npc owner, Workplace shop, long gap)
     {
-        var spouse = owner.Spouse is { } s && world.FindNpc(s) is { IsAlive: true } sp ? sp : null;
+        var spouse = owner.Spouse is { } s && world.FindNpc(s) is { IsAlive: true, ControllerId: null } sp ? sp : null; // #923
         long free = owner.Wallet.Amount + (spouse?.Wallet.Amount ?? 0) - VentureCapital.ReserveOf(world, venture, owner);
         long put = Math.Min(gap, Math.Max(0, free));
         if (put <= 0) return 0;

@@ -84,4 +84,45 @@ public class OrphanCareChoiceTests
             Assert.Equal(legacy ? poorHome.Id : richHome.Id, child.Household);
         }
     }
+
+    /// <summary>#923: acolher uma criança é de quem conduz: ela vai para a outra tia, nas duas regras.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_conducted_aunt_is_not_given_the_child_who_goes_to_the_other(bool legacy)
+    {
+        var world = World(legacy);
+        var clock = new WorldClock([new OrphanCareSystem()]);
+        var grandmother = Person(world, "avo", 70);
+        var poorAunt = Person(world, "tia-pobre", 35, mother: grandmother.Id);
+        var mother = Person(world, "mae", 30, mother: grandmother.Id);
+        var richAunt = Person(world, "tia-com-meios", 38, wallet: 50_000, mother: grandmother.Id);
+        var child = Person(world, "orfa", 5, mother: mother.Id);
+        grandmother.Die(world.CurrentDate);
+        mother.Die(world.CurrentDate);
+        House(world, child);
+        var poorHome = House(world, poorAunt);
+        var richHome = House(world, richAunt);
+        Assert.True((legacy ? poorAunt : richAunt).Incarnate("alan").IsSuccess); // a que seria escolhida
+
+        clock.Run(world, 32 * Day);
+
+        Assert.Equal(legacy ? richHome.Id : poorHome.Id, child.Household);
+    }
+
+    /// <summary>#923: a casa que ficou sem adultos também não reparte as crianças com a avó conduzida.</summary>
+    [Fact]
+    public void A_conducted_grandmother_is_not_the_relative_who_gets_the_children()
+    {
+        var world = World();
+        var grandmother = Person(world, "avo", 68);
+        var mother = Person(world, "mae", 30, mother: grandmother.Id);
+        var child = Person(world, "orfa", 5, mother: mother.Id);
+        var home = House(world, grandmother);
+        HouseholdId? Relative() => HouseholdRedistribution.LeastBurdenedRelativeHousehold(world, child, world.LifeStageRules, world.CurrentDate);
+
+        Assert.Equal(home.Id, Relative());
+        Assert.True(grandmother.Incarnate("alan").IsSuccess);
+        Assert.Null(Relative());
+    }
 }
