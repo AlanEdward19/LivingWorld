@@ -161,6 +161,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
         long now = left.World.CurrentDate.TotalHours;
         left.Npc.SetThirst(15, now);
         left.Npc.SetHunger(90, now);
+        left.World.ReplaceNpcWakeAtMs(left.Npc.Id.Value, left.World.CurrentDate.TotalMilliseconds + BodyCare.HandsOffMs); // a sede posta à mão não acorda ninguém: o despertar marcado é o da sede de antes
         for (int m = 0; m < 180 && !BodyCare.Underway(left.World, left.Npc); m++) left.Clock.Tick(left.World, 60_000); // de hora em hora ele iria, beberia e pararia no mesmo passo
         Assert.True(BodyCare.Underway(left.World, left.Npc), $"não começou a se cuidar: {left.Npc.CurrentAction}");
         return left;

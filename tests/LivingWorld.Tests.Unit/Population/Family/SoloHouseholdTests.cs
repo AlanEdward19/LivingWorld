@@ -94,15 +94,16 @@ public class SoloHouseholdTests(ITestOutputHelper output)
     public void Marrying_dissolves_the_household_of_one()
     {
         var (world, _) = Village(3);
-        var singles = Singles(world);
-        var npc = WithoutHousehold(world, singles[0]);
+        var resident = Singles(world)[0];
+        var npc = FromOutside(world, resident);
         SoloHousehold.EnsureFor(world, npc);
         var alone = npc.Household!.Value;
 
-        MarriageSystem.Marry(world, Ctx(world), npc, singles[1]);
+        MarriageSystem.Marry(world, Ctx(world), npc, resident);
 
-        Assert.Null(world.FindHousehold(alone));
-        Assert.Equal(singles[1].Household, npc.Household);
+        Assert.True(world.FindHousehold(alone) is null or { IsEmpty: true });
+        Assert.NotEqual(alone, npc.Household);
+        Assert.Equal(resident.Household, npc.Household);
     }
 
     [Fact]

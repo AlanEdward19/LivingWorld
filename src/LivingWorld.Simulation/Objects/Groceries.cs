@@ -31,8 +31,10 @@ public static class Groceries
 
     private static long DayMs(WorldState world) => world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
 
-    /// <summary>A casa desta pessoa faz as compras pelo mercado do sandbox (o caminho da vila, AD-148, não a leva à banca).</summary>
-    public static bool Handles(WorldState world, Npc npc) => npc.ExtraNeeds is not null && Of(world) is not null;
+    /// <summary>A casa desta pessoa faz as compras pelo mercado do sandbox (o caminho da vila, AD-148, não a leva à banca). #908: a ida sai de casa (<see cref="Shop"/>); quem não
+    /// tem teto não tem de onde sair e compra na banca como na vila. Antes a compra dele virava ficar à toa, e ele morria de sede com dinheiro no bolso.</summary>
+    public static bool Handles(WorldState world, Npc npc) =>
+        npc.ExtraNeeds is not null && Of(world) is not null && npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false };
 
     /// <summary>A pessoa está no mercado (fora do mapa).</summary>
     public static bool IsAway(WorldState world, Npc npc) => world.Food is { Out: > 0 } food && npc.Household is { } h && food.TripOf(h.Value, npc.Id.Value) is not null;
