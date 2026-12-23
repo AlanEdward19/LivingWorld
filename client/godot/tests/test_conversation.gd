@@ -439,6 +439,25 @@ func test_number_keys_pick_and_an_effect_goes_through_the_engine_before_the_line
 	window.queue_free()
 
 
+## #209: quem possui não sabe o nome: a janela diz o que o motor diz que se sabe, a escolha do nome vai ao motor e o nome certo entra no título depois.
+func test_an_unknown_name_is_chosen_through_the_engine_and_the_title_learns_it() -> void:
+	var transport := _accepting()
+	var window := _game_window(transport)
+	var unsure := {"playerId": "p1", "npcId": 7, "name": "Alguém que Marina conhece", "choices": [
+		{"id": "name:9", "text": "Bom dia, Bia! Como vai?", "interaction": null, "available": true, "reason": null, "effect": "name", "end": false}]}
+	transport.on("GET /players/p1/dialogue/7", {"status": 200, "body": unsure})
+	await window.attach(7, "Ana", 9)
+	eq(window._title.text, "Conversando com Alguém que Marina conhece", "o título não entrega o nome")
+	transport.on("POST /players/p1/interact", {"status": 200, "body": {"kind": "dialogue", "id": 7, "verb": "name:9", "quantity": 0, "value": 0, "outcome": "refused",
+		"note": "Ana estranhou ser chamado de Bia", "pose": {"npcId": 1, "playerId": "p1", "x": 0, "y": 0}}})
+	transport.on("GET /players/p1/dialogue/7", {"status": 200, "body": OFFER.merged({"name": "Ana"})})
+	await window.pick(0)
+	eq(transport.bodies["POST /players/p1/interact"], [{"kind": "dialogue", "id": 7, "verb": "name:9"}], "o motor decide se o nome é esse")
+	check(window.lines.any(func(l): return "estranhou" in l.text), "a correção entra no histórico: " + str(window.lines))
+	eq(window._title.text, "Conversando com Ana", "aprendido, o nome aparece")
+	window.free()
+
+
 func test_an_unavailable_choice_sends_nothing_and_says_why() -> void:
 	var transport := _accepting()
 	var window := _game_window(transport)
