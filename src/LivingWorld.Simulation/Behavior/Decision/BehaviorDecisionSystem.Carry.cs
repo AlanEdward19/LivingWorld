@@ -225,7 +225,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool BuysFoodFirst(WorldState world, Npc npc, LivingWorld.Domain.Economy.Workplace stall, long now, LivingWorld.Domain.Behavior.ActionCatalog catalog, bool justBought)
     {
         var food = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId);
-        if (justBought || 100 - npc.HungerAt(now) <= world.NeedsRules.UrgencyThreshold || stall.Stock.GetValueOrDefault(food) < 1
+        if (justBought || 100 - npc.HungerAt(now) <= world.NeedsRules.UrgencyThreshold || world.EconomyRules.FoodIn(stall.Stock) < 1
             || !stall.Prices.TryGetValue(food, out var price) || price <= 0 || npc.Wallet.Amount < price) return false;
         long buying = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Buy, catalog);
         if (npc.CurrentAction == ActionType.Buy) buying = Math.Max(0, buying - (now - npc.ActionStartedAtTick));
