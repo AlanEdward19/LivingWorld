@@ -36,7 +36,7 @@ public class Shortfall360Tests
 
     /// <summary>14 dias com a despensa curta; por pessoa e por dia: sem comida em casa (o fresco, a refeição, o básico) e sem moeda para uma unidade do fresco (<c>BrokeEmpty</c>), e assim com fome abaixo de
     /// 30 (<c>HungryBroke</c>); a fome mínima da Dona Lúcia; as contas abertas (fiado, empréstimo) e o quanto delas foi pago.</summary>
-    internal static Crunch Measure(ulong seed, bool shortfall, Action<Run>? setup = null)
+    internal static Crunch Measure(ulong seed, bool shortfall, Action<Run>? setup = null, bool today = false)
     {
         var run = Couple(body: false, 7, seed, root =>
         {
@@ -45,6 +45,7 @@ public class Shortfall360Tests
             SandboxFixtures.WithoutHaulChoice(root); // #422: as duas pontas sem a busca do móvel (a taxa de entrega poupada dá à casa a moeda que o controle não tinha); a busca é medida na NpcFetchesFurniture422Tests
             SandboxFixtures.WithoutFoodKinds505(root); // #505 (AD-365): as duas pontas sem a comida por tipo: a cesta barata do aperto estica o dinheiro (na 99 ela chega à aposentadoria sem fiar) e a reserva da proteína segura a fome (o controle passava 0 a 2 dias com fome sem dinheiro nas seis sementes); o aperto da cesta é medido em FoodKinds505Tests
             SandboxFixtures.WithoutCityTreasury(root); // #382: o aperto é o da cidade sem caixa (a aposentadoria só no dia 8); com o caixa do período ela não chega a fiar (CityTreasury382Tests)
+            if (!today) SandboxFixtures.WithoutMealsOut349(root); // #349: o aperto (o fiado, o básico) é o de um mercado só: com o supermercado barato ninguém fica sem dinheiro para comer; o mundo de hoje se mede à parte
             if (!shortfall) SandboxFixtures.WithoutShortfall(SandboxFixtures.WithoutIncomeBudget(root)); // #350: o controle é o mundo de antes do aperto e do orçamento até a renda (a reserva da roupa e dos desejos com a comida até a renda já poupa a casa do aperto)
         });
         setup?.Invoke(run);
@@ -88,6 +89,8 @@ public class Shortfall360Tests
         var pooled = before.Concat(new ulong[] { 279, 281 }.Select(s => Measure(s, shortfall: false))).ToList();
         Assert.True(pooled.Sum(c => c.HungryBroke) >= 3, $"o controle quase não passou fome sem dinheiro ({string.Join(",", pooled.Select(c => c.HungryBroke))})");
         Assert.All(pooled, c => Assert.False(c.AnyDebt || c.BasicBought)); // sem o bloco ninguém compra o básico nem fica devendo
+        foreach (var c in seeds.Select(s => Measure(s, shortfall: true, today: true))) // #349: no mundo de hoje também ninguém passa fome por falta de dinheiro
+            Assert.True(c.HungryBroke == 0 && c.BrokeEmpty == 0 && c.LuciaMin > 40, $"hoje: {c}");
         for (int i = 0; i < seeds.Length; i++)
         {
             var c = after[i];
