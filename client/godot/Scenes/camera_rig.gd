@@ -634,6 +634,8 @@ func _spring_arm(delta: float) -> void:
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele
 		_indoor_pitch = float(plan.pitch)
 		plan = plan_third(eye, view_yaw, scene_pitch(), cap, boxes, body_scale(), _in_room, _swing_goal)
+	if fx_lifts and following != null and following.get("power") != null and following.power.climb != null: # #953
+		plan = following.power.climb.clear_arm(plan, eye, view_yaw, view_pitch, boxes)
 	if now_indoor != _indoor:
 		_trans = INDOOR_TRANSITION_S
 	_in_room = bool(plan.get("room", false))

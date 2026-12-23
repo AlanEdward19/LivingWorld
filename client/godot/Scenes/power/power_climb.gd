@@ -21,7 +21,7 @@ const TALL := 1.22 ## dos pés ao alto do cabelo
 const FACE := 0.02 ## u: a moldura e a veneziana saem isto da parede; a mão pousa por cima
 const HIP := 0.33
 const HAND := Vector3(0.235, 0.92, 0.024) ## x, y e a meia grossura da mão
-const FOOT := Vector3(0.165, 0.15, 0.028)
+const FOOT := Vector3(0.165, 0.15, 0.062)
 const STRIDE := 0.24 ## o quanto cada mão e pé avança por ciclo
 const DUTY := 0.62
 const OFF := 0.05 ## a mão que troca de lugar sai isto da parede
@@ -33,6 +33,10 @@ const TOP_SPEED := 4.0 ## u/s ao longo do caminho, quando o motor já está adia
 const BACK_SPEED := 2.4
 const EASE := 9.0 ## 1/s: a diferença entre o ponto desenhado e o do motor some assim
 const EASE_MIN := 0.6 ## u/s
+const EASE_MAX := 2.4
+const ASIDE := 0.2 ## de lado para a parede o braço precisa disto a mais
+const UPHILL := 0.45 ## o quanto o pé sobe para a água à frente dele
+const SHUFFLE := 0.12 ## u: o corpo ainda vai ao lugar do motor: passos curtos, agachado
 const TURN := 10.0 ## rad/s
 const FACING := 0.7 ## rad: já de frente para a parede o bastante para descer por ela
 const RAMP := 1.3 ## inclinação com que se vence o degrau da platibanda
@@ -52,6 +56,7 @@ var _s := 0.0 ## quanto do caminho já andou
 var _v := 0.0
 var _off := Vector3.ZERO ## do ponto calculado ao desenhado, sumindo
 var _basis := Basis()
+var _aside := 0.0
 var _way := Vector2(0, 1) ## para onde vai na parede (lado, alto)
 var _phase := 0.0
 var _pace := 0.0
@@ -105,7 +110,7 @@ func carry(here: Vector3) -> Vector3:
 
 
 static func _eased(off: Vector3, dt: float) -> Vector3:
-	return off.move_toward(Vector3.ZERO, maxf(off.length() * (1.0 - exp(-EASE * dt)), EASE_MIN * dt))
+	return off.move_toward(Vector3.ZERO, clampf(off.length() * (1.0 - exp(-EASE * dt)), EASE_MIN * dt, EASE_MAX * dt))
 
 
 ## ---- parede ---------------------------------------------------------------------------------------------------------------
@@ -117,6 +122,7 @@ func _wall(actor, here: Vector3, air: Dictionary, dt: float) -> void:
 	if treading():
 		_back_off(faces, dt)
 		return
+	_aside = ASIDE * _size * smoothstep(0.25, 1.1, absf(angle_difference(actor.rotation.y if mode != WALL else yaw, faces)))
 	var want := clampf(Grid.units(air.height) / maxf(skin.top, 0.01), 0.0, 1.0) * _long()
 	if mode != WALL:
 		yaw = actor.rotation.y
@@ -184,7 +190,7 @@ func _raw(s: float) -> Vector2:
 func _spot(s: float) -> Vector3:
 	var e := maxf(minf(ROUND, minf(s, _long() - s)), 0.0)
 	var p := (_raw(s - e) + _raw(s + e)) * 0.5
-	p.x = maxf(p.x, _past(p.y))
+	p.x = maxf(p.x, _past(p.y)) + _aside
 	return Vector3(_foot.x + _out.x * p.x, p.y, _foot.y + _out.y * p.x)
 
 
@@ -208,6 +214,7 @@ func _past(y: float) -> float:
 ## Do telhado para a parede: vira de costas para a rua ainda em cima e recua até a ponta do beiral.
 func _back_off(faces: float, dt: float) -> void:
 	mode = BACK
+	_aside = 0.0
 	_s = _long()
 	_v = 0.0
 	var edge := _spot(_s)
@@ -292,7 +299,19 @@ func rise(local: Vector3) -> float:
 		return 0.0
 	var p := at + _basis * Vector3(local.x, 0, local.z) * _size
 	var y := Hull.surface(skin, p.x, p.z)
-	return 0.0 if is_nan(y) else clampf((y - at.y + (_off.y if mode == ROOF else 0.0)) / _size, -Pose.MAX_STEP, Pose.MAX_STEP)
+	return 0.0 if is_nan(y) else clampf((y - at.y + (_off.y if mode == ROOF else 0.0)) / _size, -Pose.MAX_STEP, UPHILL)
+
+
+## O quanto um ponto da perna (grossura `thick`) está enfiado no telhado (u do boneco).
+func sink(p: Vector3, thick: float) -> float:
+	var q := at + _basis * p * _size
+	var y := Hull.surface(skin, q.x, q.z)
+	return 0.0 if is_nan(y) else (y - q.y) / _size + thick * sqrt(1.0 + Hull.slope(skin, q.x, q.z).length_squared())
+
+
+## Vai do ponto desenhado ao do motor sem ele andar: de costas para a beira ou acabando de passá-la?
+func shuffling() -> bool:
+	return mode == BACK or mode == ROOF and Vector2(_off.x, _off.z).length() > SHUFFLE
 
 
 ## A sola acompanha a água do telhado.
@@ -305,10 +324,14 @@ func tilt() -> Basis:
 
 ## As mãos e os pés trocam de lugar com o que o corpo andou de verdade: parado, tudo fica onde está.
 func _stride(was: Vector3, dt: float) -> void:
-	if mode != WALL or was == Vector3.INF or dt <= 0.0:
+	if mode == "" or was == Vector3.INF or dt <= 0.0:
 		_pace = 0.0
 		return
 	var moved := at - was
+	if mode != WALL:
+		_phase = fposmod(_phase + moved.dot(_basis.z) / _size * DUTY / STRIDE, 1.0)
+		_pace = 1.0
+		return
 	var step_ := Vector2(moved.dot(_basis.x), moved.y)
 	var length := step_.length()
 	if length < 2.0: # um salto de cena não é passo
@@ -316,6 +339,16 @@ func _stride(was: Vector3, dt: float) -> void:
 	_pace = lerpf(_pace, clampf(length / dt / 0.4, 0.0, 1.0), 1.0 - exp(-10.0 * dt))
 	if length / dt > 0.05:
 		_way = _way.lerp(step_ / length, 1.0 - exp(-9.0 * dt))
+
+
+## Agachado, em passos curtos, para trás ou para a frente conforme o corpo anda (o chão de cada pé entra depois: `rise`).
+func shuffle() -> Dictionary:
+	var out := {"hip": Vector3(0, HIP - 0.03, 0), "body": Vector3(0.38, 0, 0), "head": Vector3(-0.25, 0, 0), "hands": [Vector3(-0.27, 0.42, 0.24), Vector3(0.27, 0.42, 0.24)],
+		"feet": [], "toes": [0.0, 0.0], "knees": [Vector3(-0.3, 0, 1), Vector3(0.3, 0, 1)]}
+	for i in 2:
+		var path := Pose.foot_path(fposmod(_phase + 0.5 * i, 1.0), STRIDE, OFF, DUTY)
+		out.feet.append(Vector3(-0.11 if i == 0 else 0.11, Pose.ANKLE_H + path.y, path.x))
+	return out
 
 
 func _depth() -> float: # do eixo do corpo à parede (u)
@@ -359,20 +392,37 @@ func _reach(i: int, late: float, side: float, rest: Vector3) -> Vector3:
 
 ## O ponto do boneco (mão ou tornozelo) nunca dentro da parede nem do beiral, também no meio da troca de pose.
 func keep_out(p: Vector3, thick: float) -> Vector3:
-	if absf(angle_difference(yaw, atan2(-_out.x, -_out.y))) > 0.5:
-		return p
 	var y := at.y + p.y * _size
-	var out := _depth() - p.z * _size
+	var side := _basis * p
+	var out := _depth() + Vector2(side.x, side.z).dot(_out) * _size
 	var room := thick * _size + FACE * 0.5
+	var away := _basis.inverse() * Vector3(_out.x, 0, _out.y) / _size
 	if y < _lip.under or _lip.reach <= FACE and y < _lip.top - 0.04:
-		if out < room:
-			p.z = (_depth() - room) / _size
-	elif out < _lip.reach + room:
+		return p + away * maxf(room - out, 0.0)
+	if out < _lip.reach + room:
 		if y > _lip.top - 0.04:
 			p.y = maxf(p.y, (_lip.top - at.y) / _size + thick)
 		else:
-			p.z = (_depth() - _lip.reach - room) / _size
+			p += away * (_lip.reach + room - out)
 	return p
+
+
+## A câmera de quem está agarrado de costas para a rua: sem lugar atrás, ela encosta no corpo em vez de entrar na parede. `plan` é o de `CameraRig.plan_third`.
+static func clear_arm(plan: Dictionary, eye: Vector3, yaw_: float, pitch: float, boxes: Array) -> Dictionary:
+	const GAP := 0.06
+	var turned := Basis(Vector3.UP, yaw_)
+	var from := eye + Vector3(0, float(plan.get("lift", 0.0)), 0)
+	var origin := from + turned * Vector3.RIGHT * float(plan.get("shoulder", 0.0))
+	for entry in boxes:
+		if (entry[1] as AABB).has_point(origin):
+			plan.shoulder = 0.0
+			origin = from
+	var back := turned * Basis(Vector3.RIGHT, pitch) * Vector3(0, 0, 1)
+	for entry in boxes:
+		var hit = (entry[1] as AABB).intersects_segment(origin, origin + back * (float(plan.arm) + GAP))
+		if hit != null:
+			plan.arm = minf(plan.arm, maxf(origin.distance_to(hit) - GAP, 0.0))
+	return plan
 
 
 ## A palma na parede, os dedos para cima, no referencial do boneco.

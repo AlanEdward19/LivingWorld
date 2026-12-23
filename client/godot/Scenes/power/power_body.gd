@@ -360,6 +360,7 @@ func apply(dt: float) -> void:
 	elif lift > 0.0 or carry != Vector3.ZERO:
 		_raise(lift)
 	if climb != null and climb.treading() and not pose in Poses.AIRBORNE:
+		_clear_shins()
 		_tilt_soles(climb.tilt())
 	if not _parts.is_empty():
 		_hang(dt)
@@ -378,6 +379,32 @@ func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
 	if _rigged():
 		_actor._rig._pelvis.position += off
 
+
+## #953: a canela não passa por dentro da água (nem da platibanda): o pé sobe até ela caber.
+func _clear_shins() -> void:
+	if not _rigged():
+		return
+	var rig = _actor._rig
+	var off: Vector3 = Vector3(0, lift, 0) + _actor.basis.inverse() * (_shift + carry)
+	for i in 2:
+		var leg: Node3D = _actor._legs[i]
+		var root := leg.position
+		var sole: Basis = leg.basis * rig._knees[i].basis * rig._ankles[i].basis
+		for _n in 3:
+			var knee: Vector3 = root + leg.basis * Vector3(0, -Pose.THIGH, 0)
+			var foot: Vector3 = knee + leg.basis * rig._knees[i].basis * Vector3(0, -Pose.SHIN, 0)
+			var need := 0.0
+			for k in [0.0, 0.35, 0.65]:
+				need = maxf(need, climb.sink(knee.lerp(foot, k) - off, SHIN_R))
+			if need < 0.003:
+				break
+			var sol := Pose.solve_limb(foot + Vector3(0, need, 0) - root, Pose.THIGH, Pose.SHIN, Vector3(-0.15 if i == 0 else 0.15, 0, 1))
+			leg.basis = sol.basis
+			rig._knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
+		rig._ankles[i].basis = (leg.basis * rig._knees[i].basis).inverse() * sole
+
+
+const SHIN_R := 0.05
 
 ## #953: no telhado inclinado a sola acompanha a água.
 func _tilt_soles(to: Basis) -> void:
@@ -422,9 +449,9 @@ func _pose(dt: float) -> void:
 
 
 func _goal(name: String, t: float, turning: float) -> Dictionary:
-	if name == "climb" and climb != null:
+	if name == "climb" and climb != null and not climb.treading():
 		return climb.goal(t)
-	var goal := Poses.target(name, t, power, turning)
+	var goal: Dictionary = climb.shuffle() if name == "climb" and climb != null else Poses.target(name, t, power, turning)
 	if other_hand and name in SIDED:
 		goal = Poses.mirror(goal)
 	if aim != null and name in AIMED:
@@ -604,7 +631,7 @@ func _draw(a, dt: float) -> void:
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var arm: Node3D = a._arms[i]
-		var hand: Vector3 = a._body.transform.affine_inverse() * ((climb.keep_out(hands[i], climb.HAND.z) if walled else hands[i]) + off) - arm.position
+		var hand: Vector3 = a._body.transform.affine_inverse() * ((climb.keep_out(hands[i], lerpf(HAND_R, climb.HAND.z, _palm)) if walled else hands[i]) + off) - arm.position
 		var root: Vector3 = hip + turned * Vector3(side * leg_x, 0, 0)
 		var foot: Vector3 = (climb.keep_out(_now.feet[i], climb.FOOT.z) if walled else _now.feet[i]) + off
 		foot.y = maxf(foot.y, (lift if roofed else 0.0) + _sole_need(Basis(_now.soles[i] as Quaternion)))

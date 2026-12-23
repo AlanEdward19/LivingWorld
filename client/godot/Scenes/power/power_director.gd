@@ -440,7 +440,9 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	if goal > 0.0 and air.get("from_height", 0.0) + air.get("to_height", 0.0) > 0.0 and roof_at.is_valid(): # #953: sai de um telhado ou pousa nele: a água pode ser mais alta que a parede
 		var tread: float = roof_at.call(state.actor.position)
 		if not is_nan(tread):
-			goal = maxf(goal, (tread - state.actor.position.y) / maxf(state.actor.scale.y, 0.01))
+			var low: float = (tread - state.actor.position.y) / maxf(state.actor.scale.y, 0.01)
+			goal = maxf(goal, low)
+			body.lift = maxf(body.lift, low)
 	state.rising = goal > body.lift + 0.001
 	if goal == body.lift:
 		return
@@ -473,7 +475,7 @@ func _scale(state: Dictionary, delta: float) -> bool:
 	if body.climb.mode != mode:
 		state.seen_from = Vector3.INF # o prédio dela deixa de contar entre o que está em volta, ou volta a contar
 	if not held:
-		if body.climb.done():
+		if body.climb.done() and (body.lift == 0.0 or not air.is_empty()):
 			body.climb = null
 		return false
 	body.lift = maxf((body.climb.at.y - state.actor.position.y) / maxf(state.actor.scale.y, 0.01), 0.0)
@@ -487,13 +489,14 @@ func _scale(state: Dictionary, delta: float) -> bool:
 
 func _pose_of(state: Dictionary) -> String:
 	var power: Dictionary = state.power
-	if state.body.on_wall():
+	var climb = state.body.climb
+	if climb != null and (climb.mode == climb.WALL or climb.shuffling()):
 		return "climb"
 	if state.fire_left > 0.0 and state.fire != "":
 		return state.fire
 	if state.change != 0 or power.charge > 0.0 or state.wind > 0.0:
 		return "charge"
-	if maxf(state.body.lift, state.body.high) > 0.02 and not (state.body.climb != null and state.body.climb.treading()):
+	if maxf(state.body.lift, state.body.high) > 0.02 and not (climb != null and (climb.treading() or power.air.is_empty())): # quem acaba de largar a parede não paira
 		if power.air.get("kind") == "tether":
 			return "swing"
 		if power.air.get("kind") == "leap":

@@ -7,6 +7,7 @@ const Hull := preload("res://Scenes/power/climb_skin.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
 const PowerDirector := preload("res://Scenes/power/power_director.gd")
+const PowerClimb := preload("res://Scenes/power/power_climb.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -43,6 +44,15 @@ func _inside(skin: Dictionary, p: Vector3) -> float:
 			var side := minf(minf(p.x - box.position.x, box.end.x - p.x), minf(p.z - box.position.z, box.end.z - p.z))
 			return minf(side, minf(top - p.y, p.y - under))
 	return 0.0
+
+
+## Do ponto à casa (parede, beiral, telhado ou o que está encostado na fachada), para dentro ou para baixo (u).
+func _to_house(skin: Dictionary, p: Vector3, out: Vector2) -> float:
+	for k in 40:
+		for q: Vector3 in [p - Vector3(out.x, 0, out.y) * 0.01 * k, p - Vector3(0, 0.01 * k, 0)]:
+			if _inside(skin, q) > 0.0 or skin.fronts.any(func(box: AABB) -> bool: return box.has_point(q)):
+				return 0.01 * k
+	return 0.4
 
 
 func _deepest(actor, skin: Dictionary) -> Array:
@@ -125,7 +135,7 @@ func _whole_climb(form: String, floors: int) -> void:
 			if name == "agarrado" and i > 30: # parado a meia altura: as mãos na parede
 				r.held += 1
 				for node in actor._rig._hands:
-					r.off_wall = maxf(r.off_wall, (Vector2(node.global_position.x, node.global_position.z) - (wall[0] as Vector2)).dot(wall[1]))
+					r.off_wall = maxf(r.off_wall, _to_house(skin, node.global_position, wall[1]))
 			if name == "em pé" and i > 25: # no telhado: a sola na água
 				r.stood += 1
 				for node in actor._rig._ankles:
@@ -138,7 +148,7 @@ func _whole_climb(form: String, floors: int) -> void:
 		check(not r.poses.has("hover") and not r.poses.has("fly") and not r.poses.has("glide"), "%s: não paira nem voa (%s)" % [where, r.poses.keys()])
 		check(r.deep <= CLIP_U, "%s: %.3f u dentro da casa (%s)" % [where, r.deep, r.deep_at])
 		check(r.hop <= HOP_U, "%s: saltou %.2f u num quadro (%s)" % [where, r.hop, r.hop_at])
-		check(r.off_wall > 0.0 and r.off_wall <= 0.1, "%s: agarrado, a mão fica a %.2f u da parede" % [where, r.off_wall])
+		check(r.off_wall <= 0.1, "%s: agarrado, a mão fica a %.2f u da casa" % [where, r.off_wall])
 		check(r.gap <= 0.035, "%s: em pé no telhado, a sola a %.3f u da água" % [where, r.gap])
 		check(scene.actor.power == null or scene.actor.power.climb == null, "%s: de volta ao chão nada sobra" % where)
 		scene.free_all()
@@ -241,7 +251,7 @@ func test_the_camera_stays_out_of_the_house() -> void:
 				var eye: Vector3 = scene.actor.power.drawn_at() + Vector3(0, 1.15, 0)
 				check(CameraRig.containing(eye, boxes).is_empty(), "%s, %s: o olho não está dentro da casa" % [kind, name])
 				for yaw in [0.0, 1.5, 3.0, 4.6]:
-					var plan := CameraRig.plan_third(eye, yaw, -0.25, 4.0, boxes)
+					var plan := PowerClimb.clear_arm(CameraRig.plan_third(eye, yaw, -0.25, 4.0, boxes), eye, yaw, -0.25, boxes)
 					var back := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.25) * Vector3(0, 0, 1)
 					var spot: Vector3 = eye + Vector3(0, plan.lift, 0) + Basis(Vector3.UP, yaw) * Vector3.RIGHT * float(plan.shoulder) + back * float(plan.arm)
 					check(_inside(skin, spot) <= 0.0, "%s, %s, rumo %.1f: a câmera entra na casa (%s)" % [kind, name, yaw, spot])
