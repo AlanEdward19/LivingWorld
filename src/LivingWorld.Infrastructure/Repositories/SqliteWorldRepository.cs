@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.Records;
@@ -120,5 +121,33 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         }
 
         return decoded;
+    }
+
+    public IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth)
+    {
+        var log = context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value);
+        // O índice de cada tipo é a ordem da primeira vez que ele aparece por extenso: basta ler essas linhas para saber todos.
+        var pool = new StringInternPool();
+        EventLogKindEncoding.SeedPool(pool, log.Where(l => !l.Kind.StartsWith(EventLogKindEncoding.InternedPrefix))
+            .OrderBy(l => l.Tick).ThenBy(l => l.Sequence).Select(l => l.Kind));
+        var stored = kinds.Concat(Enumerable.Range(0, pool.Count).Where(i => kinds.Contains(pool.Resolve(i))).Select(i => $"{EventLogKindEncoding.InternedPrefix}{i}")).ToList();
+
+        var found = log.Where(l => stored.Contains(l.Kind)).ToList();
+        var known = found.Where(l => l.EventId is not null).Select(l => l.EventId!.Value).ToHashSet();
+        var wanted = found.Where(l => l.CauseEventId is not null).Select(l => l.CauseEventId!.Value).Where(known.Add).ToList();
+        for (int depth = 0; depth < maxDepth && wanted.Count > 0; depth++)
+        {
+            var next = new List<long>();
+            foreach (var ids in wanted.Chunk(500))
+                foreach (var cause in log.Where(l => l.EventId != null && ids.Contains(l.EventId.Value)))
+                {
+                    found.Add(cause);
+                    if (cause.CauseEventId is { } id && known.Add(id)) next.Add(id);
+                }
+            wanted = next;
+        }
+
+        foreach (var row in found) row.Kind = EventLogKindEncoding.Decode(row.Kind, pool);
+        return found.OrderBy(l => l.Tick).ThenBy(l => l.Sequence).ToList();
     }
 }

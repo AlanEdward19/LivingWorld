@@ -23,6 +23,9 @@ public sealed class BufferingWorldEventSink : IWorldEventSink
         return found;
     }
 
+    /// <summary>Cópia do que ainda não foi gravado; não esvazia nada.</summary>
+    public IReadOnlyList<WorldEvent> Pending() => _buffer.ToList();
+
     /// <summary>Devolve e esvazia o buffer — chamado só na fronteira de snapshot.</summary>
     public IReadOnlyList<WorldEvent> DrainAll()
     {

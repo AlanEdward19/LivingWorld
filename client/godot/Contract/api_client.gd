@@ -504,6 +504,13 @@ func treasury(city_id: String) -> Dictionary:
 	return await _fetch("/cities/%s/treasury" % city_id.uri_encode(), "city-treasury")
 
 
+## História da cidade (#125): `belief` é o que os moradores contam; `truth` só responde a quem tem a credencial de motor.
+func trajectory(city_id: String, view: String) -> Dictionary:
+	var token := OS.get_environment("LW_ENGINE_SCOPE_TOKEN")
+	var headers := {"X-Engine-Scope": token} if view == "truth" and token != "" else {}
+	return await _fetch("/cities/%s/trajectory?view=%s" % [city_id.uri_encode(), view], "city-trajectory-" + view, headers)
+
+
 func workplace_trades(workplace_id: int) -> Dictionary:
 	return await _fetch("/workplaces/%d/trades" % workplace_id, "workplace-trades")
 

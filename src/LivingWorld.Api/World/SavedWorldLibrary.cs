@@ -80,13 +80,28 @@ public sealed class SavedWorldLibrary : IDisposable
             _current = WorldIdentity.WorldIdFor(legacy.Seed);
             var entry = Open(_current);
             // Importa pelo contrato do repositório, sem copiar tabelas nem usar backup exclusivo do provider.
-            var events = legacyRepository.LoadEvents(BranchId.Root).Select(e => new WorldEvent(
-                e.Tick, Enum.Parse<WorldEventKind>(e.Kind), e.Payload, e.EventId ?? 0, e.CauseEventId, e.SourceSystem ?? "Unknown")).ToArray();
+            var events = legacyRepository.LoadEvents(BranchId.Root).Select(ToEvent).ToArray();
             entry.Repository.SaveSnapshotWithEvents(BranchId.Root, legacy.CurrentDate.TotalHours, "",
                 WorldSnapshot.CanonicalHash(legacy), WorldSnapshot.VolatileHash(legacy), events, PositionalSnapshot.EncodeFull(legacy, out _));
             entry.ColdTier?.Save(legacy.ColdArchive.AllNpcSummaries, legacy.Calendar);
             RecordInfo(legacy, AutomaticOrigin);
             return legacy;
+        }
+    }
+
+    private static WorldEvent ToEvent(LivingWorld.Infrastructure.Records.EventLogRecord e) =>
+        new(e.Tick, Enum.Parse<WorldEventKind>(e.Kind), e.Payload, e.EventId ?? 0, e.CauseEventId, e.SourceSystem ?? "Unknown");
+
+    /// <summary>Os eventos do mundo aberto dos tipos pedidos, com as causas deles: os já gravados e os que ainda esperam a próxima
+    /// gravação (#125).</summary>
+    public IReadOnlyList<WorldEvent> EventsWithCauses(IReadOnlyCollection<WorldEventKind> kinds)
+    {
+        lock (Gate)
+        {
+            int depth = LivingWorld.Domain.History.CausalRules.Default.MaxCauseChainDepth;
+            var saved = Repository.LoadEventsWithCauses(BranchId.Root, kinds.Select(k => k.ToString()).ToList(), depth).Select(ToEvent).ToList();
+            saved.AddRange(_sink.Pending());
+            return saved;
         }
     }
 

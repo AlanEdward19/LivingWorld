@@ -22,4 +22,8 @@ public interface IWorldRepository
     WorldSnapshotRecord? LoadSnapshotAt(BranchId branch, long tick);
 
     IReadOnlyList<EventLogRecord> LoadEvents(BranchId branch);
+
+    /// <summary>Só os eventos dos tipos pedidos e as causas deles, até <paramref name="maxDepth"/> elos acima, na ordem do log (#125): a
+    /// leitura não traz para a memória o log inteiro de um mundo antigo.</summary>
+    IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth);
 }

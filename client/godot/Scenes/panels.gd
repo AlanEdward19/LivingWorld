@@ -474,6 +474,7 @@ class NpcDetailPanel extends PanelContainer:
 class CityPanel extends PanelContainer:
 	signal chronicle_requested(city_id: String)
 	signal beliefs_requested(city_id: String)
+	signal history_requested(city_id: String)
 	signal treasury_requested(city_id: String)
 	signal anonymous_requested(npc_id: int)
 	var anonymous_ids: Array = [] ## moradores do pool ainda anônimos (pendingResidentIds do snapshot da cidade)
@@ -503,6 +504,10 @@ class CityPanel extends PanelContainer:
 		beliefs.text = "O que a cidade acredita"
 		beliefs.pressed.connect(func(): beliefs_requested.emit(city_id))
 		box.add_child(beliefs)
+		var history := Button.new()
+		history.text = "História da cidade"
+		history.pressed.connect(func(): history_requested.emit(city_id))
+		box.add_child(history)
 		var treasury := Button.new()
 		treasury.text = "Tesouro"
 		treasury.pressed.connect(func(): treasury_requested.emit(city_id))
