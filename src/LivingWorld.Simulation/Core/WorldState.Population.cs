@@ -175,6 +175,7 @@ public sealed partial class WorldState
         returned.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
         _npcs[at] = returned;
         _npcById[returned.Id] = returned;
+        Household.TouchResidents(); // #182: o corpo que voltou pode não ter leito
         AliveNpcIndex.OnBorn(returned);
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
@@ -206,6 +207,18 @@ public sealed partial class WorldState
     }
 
     private sealed record HomeCells(long Version, HashSet<LivingWorld.Domain.Geography.CellCoord> Cells);
+
+    private readonly Dictionary<LivingWorld.Domain.Shared.CityId, HomeGrid> _homeGrids = [];
+
+    /// <summary>#842: as casas de <paramref name="city"/> por bloco de células, para achar as mais perto. Volátil, como <see cref="MayBeHomeAt"/>.</summary>
+    internal HomeGrid HomesNear(LivingWorld.Domain.Shared.CityId city)
+    {
+        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        if (_homeGrids.TryGetValue(city, out var grid) && grid.Version == version) return grid;
+        var homes = new List<Household>();
+        foreach (var household in _households) if (household.City == city) homes.Add(household);
+        return _homeGrids[city] = new HomeGrid(version, homes);
+    }
 
     private readonly Dictionary<BuildingId, Household[]> _homesByBuilding = [];
     private long _homesVersion = -1;
