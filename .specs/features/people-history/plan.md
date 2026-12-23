@@ -28,4 +28,4 @@ e o que a cidade conta falavam de filhos e mortes que não existiram. O nascimen
 ## Estado salvo e hash
 
 Nenhum campo novo. O mundo novo com história ligada grava menos fatos, então o hash dele muda. Os goldens da vila de código rodam com a
-história desligada; se algum mudar, os valores antigos ficam e a diferença vai no PR.
+história desligada, e nenhum mudou.
