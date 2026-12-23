@@ -9,6 +9,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const HouseScene := preload("res://Scenes/dev/house_scene.gd") ## #828: a casa medida (entrar no corpo, provar que está dentro)
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida de FPS pelo relógio (o delta do motor para em 133 ms)
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
@@ -382,8 +383,13 @@ static func run(app: Node, steps: Array) -> void:
 						picked = line
 						break
 				print("useverb: ", arg, " -> ", picked.get("text", "(nada)"), " | usos: ", (app.player_hud.use_entries(object_entry, app.player_hud.busy.active()) if not object_entry.is_empty() else []).map(func(e): return String(e.text)), " | objetos: ", found.map(func(e): return String(e.text)))
-				if not picked.is_empty():
-					await app.player_hud.interact(picked)
+				var use_error := "não há esse uso ao alcance" if picked.is_empty() else await HouseScene.use(app, picked)
+				if use_error != "": # #828: o client-stress.sh derruba a rodada: medir sem o uso seria medir outra cena
+					print("useverb: FALHOU ", arg, ": ", use_error)
+			"casa": # #828: `casa[:limite_s]` entra no corpo da 1ª pessoa da casa, fecha o guia e imprime a cena (relógio do motor e onde está cada um)
+				if await HouseScene.enter(app, float(arg if arg != "" else "60")):
+					await run(app, ["guide:close"])
+				print(HouseScene.line(app))
 			"career": # #263: imprime o cartão do emprego (a linha do HUD), o cargo, o desempenho, as contas abertas, os avisos e as vagas, como o motor os diz na ficha
 				app.player_hud.api.invalidate_npc(app.player_hud.npc_id)
 				var career_sheet: Dictionary = (await app.player_hud.api.npc_detail(app.player_hud.npc_id)).body
@@ -1901,11 +1907,11 @@ static func perf_line(times: Array[float], draws: float, objs: float, app: Node)
 	var p99: float = sorted[mini(sorted.size() - 1, int(floor(sorted.size() * 0.99)))]
 	var p95: float = sorted[mini(sorted.size() - 1, int(floor(sorted.size() * 0.95)))]
 	var npcs: int = app.store.npcs.size() if app.store != null else 0
-	return "frames=%d avg_fps=%.1f p1_fps=%.1f p5_fps=%.1f worst_ms=%.1f hitch33=%d draws=%d objs=%d nodes=%d npcs=%d scope=%s hitch50=%d hitch100=%d mem_mb=%d vmem_mb=%d" % [
+	return "frames=%d avg_fps=%.1f p1_fps=%.1f p5_fps=%.1f worst_ms=%.1f hitch33=%d draws=%d objs=%d nodes=%d npcs=%d scope=%s hitch50=%d hitch100=%d mem_mb=%d vmem_mb=%d dentro=%d" % [
 		times.size(), times.size() / total, 1.0 / p99, 1.0 / p95, sorted[-1] * 1000.0, slow, int(draws), int(objs),
 		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), npcs, String(app.store.kind) if app.store != null else "?",
 		slow50, slow100, roundi(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
-		roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)]
+		roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), HouseScene.inside(app)]
 
 
 ## #527: por camada do mundo (filho do world_view), quantas geometrias visíveis, quantas superfícies elas desenham e quantas fazem sombra.

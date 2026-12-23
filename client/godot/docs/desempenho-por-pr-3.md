@@ -91,3 +91,6 @@ veredito do script: sem regressão. Motor: `Walk` de rumo zero não encerra o pu
 - #794 (a medida de FPS pelo relógio): `perf`, `fps` e `stress` somavam o `get_process_delta_time()`, que o Godot corta em 133 ms: abaixo de 7,5 FPS tudo
   aparecia como 7,5, e o pior quadro e o p1 paravam em 133 ms. Agora medem o intervalo entre quadros no relógio (`Scenes/dev/frame_clock.gd`). Média acima de
   7,5 FPS segue comparável à dos registros antigos; pior quadro antigo perto de 133 ms é "133 ou mais". Todo passo novo que mede FPS usa o `FrameClock`.
+- #828 (a casa medida por dentro): até aqui o cenário `house` do `client-stress.sh` media o **mapa do mundo** (o motor recusava a posse com o mundo
+  pausado) e com vsync: os números "casa" dos registros acima não falam da casa. Agora a pessoa entra no corpo, a cena sai no log e o `perf` diz `dentro=<prédio>`.
+  Placa por SOFTWARE (llvmpipe), 3 rodadas: 5,3/4,8/4,6 FPS, 858 a 865 draws, a mesma cena nas três. RTX 3050: A MEDIR (`client-stress.sh --only house --rounds 5`).
