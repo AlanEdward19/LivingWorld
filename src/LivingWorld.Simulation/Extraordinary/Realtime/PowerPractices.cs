@@ -19,8 +19,7 @@ internal static class PowerPractices
     {
         if (learned is null || Merge(Find(world, id), learned with { NpcId = id.Value }) is not { } kept) return;
         var origins = world.PowerOrigins ?? new PowerOriginState([], []);
-        // quem morreu não volta a aprender (quem está fora do mundo, sim)
-        var others = (origins.Practice ?? []).Where(p => p.NpcId != id.Value && world.FindNpc(new NpcId(p.NpcId)) is { DeathDate: null });
+        var others = (origins.Practice ?? []).Where(p => p.NpcId != id.Value);
         world.SetPowerOrigins(origins with { Practice = [.. others.Append(kept).OrderBy(p => p.NpcId)] });
     }
 
@@ -28,13 +27,19 @@ internal static class PowerPractices
     internal static ExtraordinaryCarrierState Recall(WorldState world, ExtraordinaryCarrierState carrier)
     {
         if (Find(world, carrier.CarrierId) is not { } kept) return carrier;
-        var origins = world.PowerOrigins!;
-        var others = origins.Practice!.Where(p => p != kept).ToList();
-        world.SetPowerOrigins(others.Count == 0 && origins is { Artifacts.Count: 0, Doses.Count: 0, Placed: false } ? null
-            : origins with { Practice = others.Count > 0 ? others : null });
+        Forget(world, carrier.CarrierId);
         var runtime = carrier.Runtime ?? new PowerRuntime();
         var all = Merge(kept, new PowerPractice(kept.NpcId, runtime.MasteryMilli, runtime.LearnedForms))!;
         return carrier with { Runtime = runtime with { MasteryMilli = all.MasteryMilli, LearnedForms = all.Forms } };
+    }
+
+    /// <summary>Já não é daqui o que ela guardava: voltou a ter poder, ou saiu de vez do mundo (quem só morreu ainda pode voltar, e lembra).</summary>
+    internal static void Forget(WorldState world, NpcId id)
+    {
+        if (world.PowerOrigins is not { Practice: { } practice } origins || !practice.Any(p => p.NpcId == id.Value)) return;
+        var others = practice.Where(p => p.NpcId != id.Value).ToList();
+        world.SetPowerOrigins(others.Count == 0 && origins is { Artifacts.Count: 0, Doses.Count: 0, Placed: false } ? null
+            : origins with { Practice = others.Count > 0 ? others : null });
     }
 
     internal static PowerPractice? Find(WorldState world, NpcId id) => world.PowerOrigins?.Practice?.FirstOrDefault(p => p.NpcId == id.Value);

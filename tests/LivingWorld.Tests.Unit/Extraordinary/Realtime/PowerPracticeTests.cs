@@ -59,16 +59,25 @@ public class PowerPracticeTests
         Assert.DoesNotContain("\"Practice\"", WorldSnapshot.Serialize(a.World), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void What_the_dead_had_learned_leaves_the_book()
+    /// <summary>Quem morreu ainda pode voltar (#217) e lembra; quem saiu de vez do mundo não deixa nada para trás.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_dead_still_know_and_who_left_the_world_for_good_leaves_the_book(bool returns)
     {
         var a = Trained();
         Lose(a);
         NpcDeath.Apply(a.World, a.Ctx, a.Hero, WorldEventKind.Homicide);
-        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, "nucleo").IsSuccess);
-        a.World.UpsertExtraordinaryCarrier(a.World.CarrierOf(a.Other.Id)! with { Runtime = new() { MasteryMilli = 7_000 } });
-        ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Other.Id, "nucleo");
-        Assert.Equal(a.Other.Id.Value, Assert.Single(a.World.PowerOrigins!.Practice!).NpcId);
+        Assert.Equal(a.Hero.Id.Value, Assert.Single(a.World.PowerOrigins!.Practice!).NpcId);
+        if (returns)
+        {
+            a.Hero.Revive(a.World.CurrentDate, 50);
+            a.World.AliveNpcIndex.OnBorn(a.Hero);
+            Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "nucleo").IsSuccess);
+            Assert.Equal(40_000, a.State.Runtime!.MasteryMilli);
+        }
+        else a.World.RemoveNpc(a.Hero.Id);
+        Assert.Null(a.World.PowerOrigins);
     }
 
     [Theory]
