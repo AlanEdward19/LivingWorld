@@ -252,4 +252,23 @@ public class PeopleHistoryTests
         world.RemoveNpc(dead.Id);
         Assert.Equal([fact], HistoryIndex.RebuildFrom(world).ByEntity(dead.Id));
     }
+
+    /// <summary>O mundo salvo antes que segue vivendo lê os fatos novos de bicho, que dizem de quem são, e continua sem ler os antigos.</summary>
+    [Fact]
+    public void An_old_world_that_lives_on_reads_the_new_facts_of_nature_and_never_the_old_ones()
+    {
+        var world = ScenarioRunner.Create(91, initialPopulation: 6, historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.1 }).World;
+        var old = SignificanceCalculator.TryRecord(new WorldEvent(1, WorldEventKind.Birth, "1|2|3"), world, world.HistoryRules).Value!;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        ctx.LogEvent(WorldEventKind.Birth, "1|2|3", FaunaLifecycleSystem.SystemName);
+        ctx.LogEvent(WorldEventKind.Starvation, "1", FaunaLifecycleSystem.SystemName);
+        foreach (var open in new[] { world, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)) })
+        {
+            var ofNature = open.Facts.Where(f => f.Beings is not null).ToList();
+            Assert.Equal(2, ofNature.Count);
+            Assert.All(ofNature, f => Assert.True(open.HistoryIndex.Reads(f.Id)));
+            Assert.False(open.HistoryIndex.Reads(old.Id));
+            Assert.Empty(open.HistoryIndex.ByEntity(new NpcId(1)));
+        }
+    }
 }
