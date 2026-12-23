@@ -1,4 +1,5 @@
 using LivingWorld.AI;
+using LivingWorld.Api.Players;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
@@ -15,16 +16,18 @@ public sealed record ConversationStartRequest(long NpcId);
 
 public sealed record ConversationStartResponse(string Decision, long? SessionId);
 
-public sealed record ConversationSendRequest(long SessionId, string Message);
+/// <summary>#707: <c>PlayerId</c> diz de quem é o corpo que fala, no modo local; com sessão, o token já diz. Sem nenhum, a fala é de ninguém.</summary>
+public sealed record ConversationSendRequest(long SessionId, string Message, string? PlayerId = null);
 
 /// <summary>#303: <c>source</c> diz quem respondeu (<c>claude</c>, <c>rules</c>...), <c>fallback</c> por que caiu na reserva (<c>none</c>,
 /// <c>no-credential</c>, <c>auth-expired</c>, <c>budget</c>, <c>timeout</c>, <c>error</c>, <c>invalid</c>; #60: <c>rate-limited</c>, <c>no-credit</c>,
 /// <c>offline</c>, <c>overloaded</c>) e <c>ended</c> se o motor fechou a conversa pela proposta validada. #60: <c>usage</c> é o que a conta Claude do
 /// jogador gastou (latência e tokens do turno, da conversa e da sessão, e quanto falta para voltar a chamar a API); nulo quando o
-/// servidor conversa sem o Claude. Campo novo opcional: o cliente antigo o ignora.</summary>
+/// servidor conversa sem o Claude. #707: <c>note</c> é o que o motor viu na fala do jogador (chamou a pessoa pelo nome certo ou errado). Campo
+/// novo opcional: o cliente antigo o ignora.</summary>
 public sealed record ConversationSendResponse(
     string Dialogue, string Emotion, string Intent, IReadOnlyList<string> ProposedActions, string Source, string Fallback, bool Ended,
-    LlmTurnUsage? Usage = null);
+    LlmTurnUsage? Usage = null, string? Note = null);
 
 public sealed record ConversationEndRequest(long SessionId);
 
@@ -45,7 +48,8 @@ public static class ConversationEndpoints
 
     public static void MapConversationEndpoints(
         this WebApplication app, WorldHost host, ConversationSessionStore sessions, ConversationOrchestrator orchestrator,
-        object? worldGate = null, string providerName = "rules", AnthropicLlmProvider? claude = null)
+        object? worldGate = null, string providerName = "rules", AnthropicLlmProvider? claude = null, PlayerCommandGateway? players = null,
+        PlayerSessionTokens? tokens = null, PlayerAuthPolicy? policy = null)
     {
         app.MapPost("/conversations/start", (ConversationStartRequest request) =>
         {
@@ -59,8 +63,10 @@ public static class ConversationEndpoints
             return Results.Ok(new ConversationStartResponse(decision.ToString(), session?.SessionId));
         });
 
-        app.MapPost("/conversations/send", async (ConversationSendRequest request) =>
+        app.MapPost("/conversations/send", async (HttpContext http, ConversationSendRequest request) =>
         {
+            string? playerId = request.PlayerId ?? tokens?.PlayerOf(PlayerEndpoints.BearerOf(http)); // #707
+            if (request.PlayerId is not null && tokens is not null && PlayerEndpoints.Identify(http, tokens, policy?.Required ?? false, request.PlayerId) is { } refused) return refused;
             var world = host.Current;
             var session = sessions.Find(request.SessionId);
             if (session is null) return Results.NotFound();
@@ -74,6 +80,7 @@ public static class ConversationEndpoints
 
             if (!session.IsActive) return Results.Conflict("session-ended");
 
+            string? note = playerId is null ? null : players?.CallInText(playerId, npc.Id.Value, request.Message); // antes da resposta: quem foi chamado já reagiu
             var ctx = NewRequestScopedTickContext(world);
             IReadOnlyList<string> intents, actions;
             lock (worldGate ?? new object())
@@ -90,7 +97,7 @@ public static class ConversationEndpoints
             var usage = claude?.Meter.EndTurn(session.SessionId, turn.Fallback, claude.RetryIn);
 
             return Results.Ok(new ConversationSendResponse(
-                turn.Dialogue, turn.Emotion, turn.Intent, turn.ProposedActions, source, FallbackCode(turn.Fallback), turn.Ended, usage));
+                turn.Dialogue, turn.Emotion, turn.Intent, turn.ProposedActions, source, FallbackCode(turn.Fallback), turn.Ended, usage, note));
         });
 
         app.MapPost("/conversations/end", (ConversationEndRequest request) =>
