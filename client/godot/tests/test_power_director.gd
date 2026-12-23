@@ -200,6 +200,31 @@ func test_leap_and_tether_follow_the_arc_of_the_engine_by_the_world_clock() -> v
 		_end()
 
 
+func test_the_ring_shows_where_the_players_body_will_land_only_during_the_arc() -> void:
+	_setup()
+	layer.ground_at = func(_at: Vector3) -> float: return 0.4
+	var air := {"kind": "leap", "height": 0.0, "startMs": 1000, "endMs": 3000, "apex": 6.0, "toCell": {"x": 8, "y": 3}}
+	director.observe(1, actor, _power({"air": air}), 1000.0)
+	director.step(0.016, 1100.0)
+	eq(director.landing, null, "o salto dos outros não marca o chão")
+	actor.driven = true
+	director.step(0.016, 1200.0)
+	check(director.landing.visible, "o do jogador marca")
+	eq(preload("res://Scenes/grid.gd").to_cell(director.landing.position), Vector2i(8, 3), "na célula que o motor diz")
+	check(absf(director.landing.position.y - 0.45) < 0.001, "rente ao chão desenhado")
+	var ring = director.landing
+	director.step(0.016, 3001.0)
+	check(not ring.visible, "pousou: some")
+	air.merge({"startMs": 4000, "endMs": 6000, "toCell": {"x": 2, "y": 2}, "toHeight": 3.0}, true)
+	director.observe(1, actor, _power({"air": air}), 4000.0)
+	director.step(0.016, 4100.0)
+	check(ring.visible and director.landing == ring, "o mesmo nó serve ao salto seguinte")
+	check(ring.position.y > 0.45 + 1.0, "o arco que acaba num telhado marca lá em cima")
+	director.forget(1)
+	check(not ring.visible, "saiu da cena no meio do salto: some")
+	_end()
+
+
 func test_leaving_the_scene_puts_out_the_effects() -> void:
 	_setup()
 	director.observe(1, actor, _power({"formId": "abissal", "casts": [_cast("egide", 0, 60000)]}), 0.0)

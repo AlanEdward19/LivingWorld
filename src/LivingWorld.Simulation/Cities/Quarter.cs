@@ -131,16 +131,17 @@ internal static class Quarter
     }
 
     /// <summary>A sujeira da casa de uma família: a do lugar mais o apinhamento (gente de todas as famílias que moram no prédio por
-    /// andar, acima de <see cref="StreetRules.CrowdPersonsPerFloor"/>). Sem casa (ao relento), 1.</summary>
+    /// andar, acima de <see cref="StreetRules.CrowdPersonsPerFloor"/>, ou a parte dela sem leito, #182). Sem casa (ao relento), 1.</summary>
     public static double HomeSqualor(WorldState world, Household household)
     {
         if (household.Dwelling is not { } id || world.FindBuilding(id) is not { } house) return household.IsHomeless ? 1 : 0;
         var rules = world.StreetRules;
         int people = 0;
-        foreach (var other in world.Households)
-            if (other.Dwelling == id) people += other.Members.Count;
+        var families = world.HouseholdsIn(id); // #182: só as da casa, sem percorrer a cidade a cada pergunta
+        for (int i = 0; i < families.Count; i++) people += families[i].Members.Count;
         double perFloor = people / (double)Math.Max(1, DwellingCapacity.CrowdUnits(world, house));
         double crowd = rules.CrowdPersonsPerFloor <= 0 ? 0 : Math.Clamp((perFloor - rules.CrowdPersonsPerFloor) / rules.CrowdPersonsPerFloor, 0, 1);
+        if (rules.CrowdPersonsPerFloor > 0) crowd = Math.Max(crowd, LivingWorld.Simulation.Objects.FamilyBeds.FloorShare(world, house)); // #182: gente dormindo no chão também é aperto
         double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
         double all = PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
         return house.Fabric is null ? all : all * (1 - Crafts.BuildingCraft.Air(world, house)); // #218
