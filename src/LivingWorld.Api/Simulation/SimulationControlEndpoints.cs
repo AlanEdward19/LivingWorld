@@ -99,6 +99,8 @@ public static class SimulationControlEndpoints
             {
                 if (!host.IsPaused)
                     return Results.Conflict("Step só é permitido com a simulação pausada.");
+                if (library.Waits?.Invoke() == true)
+                    return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
 
                 // AD-197c: o passo entra no registro do jogador (o replay o reproduz); uma hora, como sempre
                 var reply = gateway.Advance(access.Actor, 1, LivingWorld.Domain.Shared.WorldMillis.HourTick);
@@ -117,6 +119,8 @@ public static class SimulationControlEndpoints
             {
                 if (!host.IsPaused)
                     return Results.Conflict("Avanço anual só é permitido com a simulação pausada.");
+                if (library.Waits?.Invoke() == true)
+                    return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
 
                 var reply = gateway.Advance(access.Actor, worldHost.Current.Calendar.HoursPerYear, LivingWorld.Domain.Shared.WorldMillis.HourTick);
                 if (!reply.Ok) return Results.BadRequest(reply.Error);

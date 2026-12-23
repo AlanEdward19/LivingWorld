@@ -4,6 +4,7 @@ extends RefCounted
 ## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) ·
 ##         custom (Personalizar) · creator-* (#46: os editores do criador, ver dev/creator_steps.gd) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
 ##         opened (#546: ms do motor até o menu montado e até o 1º quadro desenhado) ·
+##         novsync · perf:S[,rótulo] (#575: quadros do menu por S s, pelo relógio) ·
 ##         play (entra no mundo; os passos seguintes são do jogo, ver dev_steps.gd) · quit.
 ## AD-175 (teste de verdade pelo play.sh): create (cria o mundo do assistente sem esperar, para fotografar o carregamento) ·
 ##         rename:Nome (renomeia o mundo aberto em Meus mundos) · title (volta ao título e relê o servidor) ·
@@ -26,6 +27,30 @@ static func _hand_meter(boot: Node) -> void:
 
 static func is_menu(steps: Array) -> bool:
 	return not steps.is_empty() and String(steps[0]) == "menu"
+
+
+## #575: mede `seconds` s do menu à vista: FPS médio e p1, pior quadro, processo por quadro, desenhos, primitivas e nós.
+static func perf(boot: Node, seconds: float) -> String:
+	var times: Array[float] = []
+	var total := 0.0
+	var process := 0.0
+	var draws := 0.0
+	var primitives := 0.0
+	await boot.get_tree().process_frame
+	var last := Time.get_ticks_usec()
+	while total < seconds: # pelo relógio: o `delta` do motor para em 8 passos de física (133 ms) e todo quadro mais lento viraria 7,5 FPS
+		await boot.get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		times.append((now - last) / 1000000.0)
+		last = now
+		total += times[-1]
+		process += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		draws = maxf(draws, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		primitives = maxf(primitives, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	times.sort()
+	return "frames=%d avg_fps=%s p1_fps=%s worst_ms=%s processo_ms=%s draws=%d prims=%d nodes=%d" % [times.size(), snappedf(times.size() / total, 0.1),
+		snappedf(1.0 / times[mini(times.size() - 1, int(times.size() * 0.99))], 0.1), snappedf(times[-1] * 1000.0, 0.1),
+		snappedf(process / times.size(), 0.01), int(draws), int(primitives), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))]
 
 
 static func run(boot: Node, steps: Array) -> void:
@@ -54,6 +79,11 @@ static func run(boot: Node, steps: Array) -> void:
 				var ready_ms := Time.get_ticks_msec()
 				await RenderingServer.frame_post_draw
 				print("abertura: menu=%d ms quadro=%d ms" % [ready_ms, Time.get_ticks_msec()])
+			"novsync":
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+				Engine.max_fps = 0
+			"perf":
+				print("perf[%s]: %s" % [arg.get_slice(",", 1) if "," in arg else "menu", await perf(boot, maxf(float(arg.get_slice(",", 0)), 1.0))])
 			"new":
 				menu.show_new_world()
 			"step":
