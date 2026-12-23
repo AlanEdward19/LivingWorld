@@ -18,7 +18,11 @@ public sealed record ExtraordinaryMechanicContext(
     ExtraordinaryInvocation Invocation,
     Npc Carrier,
     Npc Target,
-    ExtraordinaryMechanicKind Kind);
+    ExtraordinaryMechanicKind Kind)
+{
+    /// <summary>ADR-0073: o tipo que o token declarava (<c>chave:tipo:n</c>), já fora da declaração que a mecânica recebe; a fraqueza já pesou no número.</summary>
+    public string? DamageType { get; init; }
+}
 
 public sealed record PreparedMutation(string Token, Action<ResolutionResult> Apply);
 
