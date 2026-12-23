@@ -838,14 +838,17 @@ static func _wire_ghost(app, own: Callable) -> void:
 		var body = own.call()
 		return body.position if body != null and is_instance_valid(body) else app.rig.target
 	ghost.level = func() -> int: return app.stage.interior_view.current_floor if app.stage.active else ghost.floor_level
+	ghost.skipping = func() -> bool: return app.player_hud.skipping_time()
 	ghost.noticed.connect(func(text: String, heard: bool):
 		app.toasts.push(text, false, 2.0, MindWindow.THOUGHT)
 		if heard:
 			for i in 3: # passos que se aproximam, sem ninguém
-				app.get_tree().create_timer(0.55 * i).timeout.connect(func(): app.feedback.play("step_wood", ghost.viewer.call(), -9.0 + 3.0 * i)))
+				app.get_tree().create_timer(0.55 * i).timeout.connect(func():
+					if not ghost.quiet():
+						app.feedback.play("step_wood", ghost.viewer.call(), -9.0 + 3.0 * i)))
 	app.api.ghost_seen.connect(ghost.receive)
 	app.player_hud.released.connect(ghost.clear)
-	app.player_hud.switched.connect(func(_a = null, _b = null): ghost.clear())
+	app.player_hud.switched.connect(func(_old: int, next: int): ghost.keep_for(next))
 	app.add_child(ghost)
 	app.ghost = ghost
 

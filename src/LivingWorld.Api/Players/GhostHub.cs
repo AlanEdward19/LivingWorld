@@ -8,9 +8,10 @@ using LivingWorld.Simulation.Players;
 namespace LivingWorld.Api.Players;
 
 /// <summary>#783: o que o corpo conduzido percebe de um fantasma, como vai ao cliente. <c>How</c>: <c>saw</c> (com quem é, onde está e a figura
-/// dele), <c>heard</c> (só o aviso: quem só ouve não sabe quem nem onde) ou <c>gone</c> (a aparição acabou, ou o corpo saiu de lá).</summary>
+/// dele), <c>heard</c> (só o aviso: quem só ouve não sabe quem nem onde) ou <c>gone</c> (a aparição acabou, ou o corpo saiu de lá).
+/// <c>Body</c> é o corpo que o percebeu: ao trocar de corpo, o cliente sabe de qual dos dois é.</summary>
 public sealed record GhostMessage(string How, string? Text = null, long? NpcId = null, int? X = null, int? Y = null, int? Floor = null,
-    NpcObservable? Observable = null, Appearance? Appearance = null);
+    NpcObservable? Observable = null, Appearance? Appearance = null, long? Body = null);
 
 /// <summary>#783: leva a aparição a quem a percebe, só pelo canal persistente do jogador; a projeção do escopo não a tem. Sem assombração no
 /// mundo nada é lido. Só lê; nada entra no mundo nem no registro.</summary>
@@ -55,9 +56,10 @@ public sealed class GhostHub
 
     private static GhostMessage Of(WorldState world, PresentationNames? names, Npc body, GhostSight sight)
     {
-        if (sight.Ghost is not { } ghost) return new GhostMessage("heard", "Passos e uma voz, e não há ninguém ali.");
-        string name = PossessorLore.NameFor(world, body, ghost); // #209: quem possui ainda pode não saber quem é
-        return new GhostMessage("saw", $"Um fantasma: {name}.", ghost.Id.Value, sight.Cell!.Value.X, sight.Cell.Value.Y, sight.Floor,
-            ObservableProjector.Npc(new ObservableContext(world, names), ghost) with { Name = name }, ghost.Appearance);
+        if (sight.Ghost is not { } ghost) return new GhostMessage("heard", "Passos e uma voz, e não há ninguém ali.", Body: body.Id.Value);
+        // quem o corpo nunca conheceu não tem nome; #209: e quem possui ainda pode não saber o de quem ele conhece
+        string name = PossessorLore.Acquainted(world, body, ghost) ? PossessorLore.NameFor(world, body, ghost) : "";
+        return new GhostMessage("saw", name.Length > 0 ? $"Um fantasma: {name}." : "Um fantasma. Você não sabe quem é.", ghost.Id.Value, sight.Cell!.Value.X, sight.Cell.Value.Y, sight.Floor,
+            ObservableProjector.Npc(new ObservableContext(world, names), ghost) with { Name = name }, ghost.Appearance, body.Id.Value);
     }
 }
