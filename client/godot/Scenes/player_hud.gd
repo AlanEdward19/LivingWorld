@@ -1,6 +1,7 @@
 extends PanelContainer
 ## HUD do jogador encarnado (`/players/*`): o NPC controlado, a barra de ações que o motor aceita e a saída.
 ## O motor decide se a ação cabe: aqui só se pede. Sair não congela o personagem: ele desaparece do mundo.
+const Registry := preload("res://Store/entity_registry.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas do jogador (Opções > Controles)
 const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a régua do tempo (o −1 é o pulo)
@@ -723,6 +724,7 @@ func _became(id: int, name: String) -> void:
 	_career_away = false
 	_reset_combat()
 	is_active = true
+	Registry.unnamed.clear() # #209: o que se sabe é de cada corpo
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
 	ground = null # #248: o chão é o do corpo novo
@@ -944,7 +946,10 @@ var step_seconds := STEP_INTERVAL ## AD-197j: quanto o último passo durou no co
 var _stepping := false
 var _cooldown := 0.0
 var latencies: Array[float] = [] ## ms do pedido à resposta do motor, os últimos 64
-var offers: Array = [] ## a última oferta do motor (E)
+var offers: Array = []: ## a última oferta do motor (E)
+	set(value):
+		offers = value
+		Registry.learn_names(value) # #209
 var menu: VBoxContainer ## as interações que o motor ofereceu; nada além delas
 
 
@@ -2148,11 +2153,11 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo"}
+	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
 	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
-	"socialize": "Conversar", "idle": "Descansar"}
+	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 
 ## #233: E no jogo: toque faz a ação principal (a primeira linha do motor); segurar (HOLD_S) abre a roda com todas as ofertas.
@@ -2422,7 +2427,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			if has_social and String(verb) == "talk":
 				continue
 			var resources: Array = offer.get("resources", [])
-			if String(verb) in ["buy", "take", "steal", "gather"] and not resources.is_empty():
+			if String(verb) in ["buy", "take", "steal", "gather", "make"] and not resources.is_empty():
 				for item in resources:
 					if int(item.get("quantity", 0)) <= 0:
 						continue
@@ -2940,6 +2945,7 @@ func action_text(action: String) -> String:
 
 func _lost(text: String) -> void:
 	is_active = false
+	Registry.unnamed.clear() # #209: sem corpo, os nomes voltam a ser os do mundo
 	_drop_stale_balloons([])
 	_reset_combat()
 	set_rpg(false)
