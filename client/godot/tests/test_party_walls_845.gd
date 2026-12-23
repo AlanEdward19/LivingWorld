@@ -171,6 +171,20 @@ static func _intrusion(v: PackedVector3Array, id: int, plan: Rect2, owners: Dict
 	return out
 
 
+## As peças que entram no vizinho (só para a mensagem de falha).
+static func _culprits(renderer: Node3D, id: int, plan: Rect2, owners: Dictionary) -> String:
+	var out := ""
+	var root: Node3D = renderer.pieces(id)
+	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var xf := piece.transform
+		if piece.get_parent() != root:
+			xf = (piece.get_parent() as Node3D).transform * xf
+		var found := _intrusion(xf * piece.mesh.get_faces(), id, plan, owners)
+		if found.triangles > 0:
+			out += "; %s %s %s" % [piece.name, piece.mesh.get_class(), xf * piece.mesh.get_aabb()]
+	return out.left(400)
+
+
 ## Todos os pares de vizinhos de uma vila medieval e de uma cidade moderna: nada de um prédio dentro da planta do outro (a coluna inteira,
 ## em qualquer altura) e nenhum telhado cruzando o do vizinho por cima da rua. E a casa geminada não desenha mais do que a mesma casa só.
 func test_no_building_enters_its_neighbour_in_a_village_or_a_city() -> void:
@@ -198,7 +212,8 @@ func test_no_building_enters_its_neighbour_in_a_village_or_a_city() -> void:
 			var found := _intrusion(v, id, _plan(info), owners)
 			if found.triangles > 0:
 				deepest = maxf(deepest, found.deep)
-				faults.append("%d entra %.3f em %d (%d triângulos)" % [id, found.deep, found.other, found.triangles])
+				faults.append("%d entra %.3f em %d (%d triângulos%s)" % [id, found.deep, found.other, found.triangles,
+					_culprits(renderer, id, _plan(info), owners) if faults.size() < 3 else ""])
 			if info.footprint.size() == int(_plan(info).get_area()):
 				covers[id] = _cover(_drawn(renderer, id, "Roof"))
 			alone.upsert(info, store.building_states[id])

@@ -94,8 +94,8 @@ static func touches(cell: Vector2i, beside: Dictionary) -> bool:
 
 
 ## Os lados sem beiral do telhado retangular (`lo` e `span` em células), em bits do eixo da malha de `house_forms.gd`: 1 = -x (cumeeira),
-## 2 = +x, 4 = -z (vão), 8 = +z. Vizinho só na quina tira os dois lados dela (os beirais se cruzariam na rua). A casa de quatro águas
-## tocada só na quina, ou sem arestas de parede do motor (`plain`), perde os quatro: o recorte lhe custaria triângulos a mais.
+## 2 = +x, 4 = -z (vão), 8 = +z. Quem só toca a quina tira os dois lados dela (os beirais se cruzariam na rua). A casa de quatro águas
+## que perde um lado pela quina, ou sem arestas de parede do motor (`plain`), perde os quatro: o recorte lhe custaria triângulos a mais.
 static func flush(made: Dictionary, lo: Vector2i, span: Vector2i, beside: Dictionary, plain: bool) -> int:
 	if beside.is_empty():
 		return 0
@@ -110,15 +110,18 @@ static func flush(made: Dictionary, lo: Vector2i, span: Vector2i, beside: Dictio
 		west = west or (in_y and cell.x < lo.x)
 		south = south or (in_x and cell.y >= lo.y + span.y)
 		north = north or (in_x and cell.y < lo.y)
-	var walls := [east, west, south, north]
 	var corner := false
-	for corner_of: Array in [[Vector2i(span.x, span.y), 0, 2], [Vector2i(span.x, -1), 0, 3], [Vector2i(-1, span.y), 1, 2], [Vector2i(-1, -1), 1, 3]]:
-		if beside.has(lo + corner_of[0]) and not walls[corner_of[1]] and not walls[corner_of[2]]:
-			corner = true
-			east = east or corner_of[1] == 0
-			west = west or corner_of[1] == 1
-			south = south or corner_of[2] == 2
-			north = north or corner_of[2] == 3
+	for sx: int in [-1, 1]:
+		for sy: int in [-1, 1]:
+			var at := Vector2i(lo.x + span.x if sx > 0 else lo.x - 1, lo.y + span.y if sy > 0 else lo.y - 1)
+			var owner: int = beside.get(at, -1)
+			if owner < 0 or owner == beside.get(at - Vector2i(sx, 0), -1) or owner == beside.get(at - Vector2i(0, sy), -1):
+				continue # o dono da quina também está ao lado: a parede dele junto da nossa já não tem beiral
+			corner = corner or not ((east if sx > 0 else west) and (south if sy > 0 else north))
+			east = east or sx > 0
+			west = west or sx < 0
+			south = south or sy > 0
+			north = north or sy < 0
 	if made.form == "hipped" and (corner or plain):
 		return 15
 	if made.axis_x:
@@ -126,8 +129,8 @@ static func flush(made: Dictionary, lo: Vector2i, span: Vector2i, beside: Dictio
 	return (1 if north else 0) | (2 if south else 0) | (4 if east else 0) | (8 if west else 0) # a malha gira: x -> z, z -> -x
 
 
-## Corta as peças já postas em `root` na linha de cada vizinho: a que fica do lado de lá sai, a que só passa um pouco encolhe (caixa reta)
-## ou chega para dentro (girada, redonda). O telhado já nasce cortado. Sem peça nova; o que some são triângulos a menos.
+## Corta as peças já postas em `root` na linha de cada vizinho: a que fica do lado de lá sai, a que só passa um pouco encolhe (caixa)
+## ou chega para dentro (redonda, inclinada para lá). O telhado já nasce cortado. Sem peça nova; o que some são triângulos a menos.
 static func trim(root: Node3D, beside: Dictionary) -> void:
 	if beside.is_empty():
 		return
@@ -149,7 +152,7 @@ static func trim(root: Node3D, beside: Dictionary) -> void:
 
 
 static func _trim_piece(piece: MeshInstance3D, beside: Dictionary) -> bool:
-	var straight: bool = piece.basis == Basis.IDENTITY and (piece.mesh is BoxMesh or piece.mesh is ArrayMesh)
+	var boxy: bool = piece.mesh is BoxMesh or piece.mesh is ArrayMesh
 	var shape := piece.mesh.get_aabb()
 	var box := piece.transform * shape
 	var moved := false
@@ -166,16 +169,25 @@ static func _trim_piece(piece: MeshInstance3D, beside: Dictionary) -> bool:
 			var axis: int = Vector3.AXIS_X if side < 2 else Vector3.AXIS_Z
 			var other: int = Vector3.AXIS_Z if side < 2 else Vector3.AXIS_X
 			var left: float = box.size[axis] - least - INSET
-			if least > box.size[axis] / 2.0 + SLACK or left <= INSET or (straight and left < PANEL and box.size[other] > 0.9):
+			var own := _own_axis(piece, axis) if boxy else -1
+			if least > box.size[axis] / 2.0 + SLACK or left <= INSET or (boxy and left < PANEL and box.size[other] > 0.9):
 				piece.get_parent().remove_child(piece)
 				piece.free()
 				return true
 			var inward := -1.0 if side % 2 == 0 else 1.0
-			if straight:
-				piece.scale[axis] = left / shape.size[axis]
+			if own >= 0:
+				piece.scale[own] *= left / box.size[axis]
 				piece.position[axis] += inward * (least + INSET) / 2.0
 			else:
 				piece.position[axis] += inward * (least + INSET)
 			box = piece.transform * shape
 			moved = true
 	return moved
+
+
+## O eixo da própria peça que está sobre o eixo `axis` do mundo (o toldo gira e se inclina, mas continua reto ao longo da fachada); -1 = nenhum.
+static func _own_axis(piece: MeshInstance3D, axis: int) -> int:
+	for own in 3:
+		if absf(piece.basis[own].normalized()[axis]) > 0.9999:
+			return own
+	return -1
