@@ -626,10 +626,25 @@ public sealed class AliveNpcIndex
         AddToBucket(npc, npc.CurrentLocation);
     }
 
+    // #153: as células que ganharam a primeira pessoa ou perderam a última desde a marca, com o que tinham nela
+    private readonly Dictionary<CellCoord, bool> _atMark = [];
+    private bool _marking;
+
+    /// <summary>#153: marca este momento: <see cref="OccupiedAtMark"/> passa a responder por ele. Vale uma marca por vez (a última).</summary>
+    public void MarkOccupancy()
+    {
+        _atMark.Clear();
+        _marking = true;
+    }
+
+    /// <summary>#153: havia alguém vivo em <paramref name="cell"/> na última marca (<see cref="MarkOccupancy"/>)? Sem percorrer os vivos: o índice anota só a célula que enche ou esvazia depois dela.</summary>
+    public bool OccupiedAtMark(CellCoord cell) => _atMark.TryGetValue(cell, out bool had) ? had : _byCell.ContainsKey(cell);
+
     private void AddToBucket(Npc npc, CellCoord cell)
     {
         if (!_byCell.TryGetValue(cell, out var info))
         {
+            if (_marking) _atMark.TryAdd(cell, false);
             // #496: a célula passa a ter gente: entra no bloco dela (o balde vem com a célula, reaproveitado como em #469)
             _byCell[cell] = info = _spareCells.Count > 0 ? _spareCells.Pop() : new OccupiedCell();
             info.Cell = cell;
@@ -654,6 +669,7 @@ public sealed class AliveNpcIndex
         bucket.RemoveAt(last);
         if (_trackingInterior) RemoveOutside(info, npc);
         if (bucket.Count > 0) return;
+        if (_marking) _atMark.TryAdd(cell, true);
         _byCell.Remove(cell);
         // #496: a célula esvaziou: sai do bloco (troca pela última do bloco)
         var cells = info.Block!;
