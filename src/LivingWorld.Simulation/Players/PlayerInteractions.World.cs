@@ -39,6 +39,10 @@ public static partial class PlayerInteractions
         if (floor > 0) return; // fonte, lavoura, espólio e casas alheias são do térreo
 
         bool steal = CanSteal(world, npc);
+        bool lost = PossessorLore.CraftUnknown(world, npc); // #209: quem possui não sabe o que o corpo faz aqui: escolhe o serviço
+        if (lost && world.FindWorkplace(npc.Employer!.Value) is { } post && Near(at, inside, post.Location, post.Building))
+            offers.Add(Offer(post.LocationType.Id == Economy.Production.CropSystem.DefaultFarmLocationTypeId ? "field" : "workshop", post.Id.Value, "",
+                [PossessorLore.CraftVerb], post.Location, PossessorLore.CraftChoices(world)));
         if (steal)
             foreach (var other in world.Households.OrderBy(h => h.Id.Value))
             {
@@ -53,7 +57,7 @@ public static partial class PlayerInteractions
                 || !Near(at, inside, farm.Location, farm.Building)) continue;
             var stock = farm.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (npc.Employer == farm.Id) verbs.Add("work");
+            if (npc.Employer == farm.Id && !lost) verbs.Add("work");
             if (steal && Outsider(npc, farm) && stock.Count > 0 && farm.Prices.Count == 0) verbs.Add("steal"); // com preço, a banca oferece
             if (verbs.Count > 0) offers.Add(Offer("field", farm.Id.Value, "", verbs, farm.Location, stock));
         }
@@ -65,7 +69,7 @@ public static partial class PlayerInteractions
                 || !Near(at, inside, shop.Location, shop.Building)) continue;
             var stock = shop.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (npc.Employer == shop.Id) verbs.Add("work");
+            if (npc.Employer == shop.Id && !lost) verbs.Add("work");
             if (steal && Outsider(npc, shop) && stock.Count > 0) verbs.Add("steal");
             if (verbs.Count > 0) offers.Add(Offer("workshop", shop.Id.Value, "", verbs, shop.Location, stock));
         }
@@ -179,6 +183,19 @@ public static partial class PlayerInteractions
     /// <summary>#239: acima disto o corpo está numa tarefa longa (cortar na mata), não no passo de um segundo: não anda até acabar.</summary>
     public const long LongTaskMs = 5 * 60_000;
 
+    /// <summary>#604: a regra única de "o corpo ainda está ocupado" pelo passo em curso (andar, ir até, usar um móvel, cortar): só a tarefa longa
+    /// recusa; o passo curto (o de um segundo, o da porta) acaba e a ação começa em seguida.</summary>
+    internal static bool LongStep(Npc npc, long nowMs) => npc.StepReadyAtMs - nowMs > LongTaskMs;
+
+    /// <summary>#604: o que impede de começar a cortar: qualquer tarefa em curso (conversa, desmaio, outro corte: por cima, o efeito dela se perderia)
+    /// ou o passo longo. O "ir até" e o passatempo por vontade (#279) cedem ao comando.</summary>
+    private static bool HeldFromGather(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }) return false;
+        if (LongStep(npc, nowMs) || LivingWorld.Simulation.Objects.Fainting.Holds(npc)) return true;
+        return PlayerTasks.Of(world, npc) is { } busy && busy.Action != PlayerGo.Action;
+    }
+
     /// <summary>#237: o alcance da água, em milésimos de célula, do corpo (posição fina) à borda mais perto da célula d'água: uma célula
     /// (1,5 m, o braço e uma inclinada). Antes valia a vizinhança 3×3 da célula do corpo, até ~3 m da água e através da parede.</summary>
     public const long WaterReachThousandths = FinePose.PerCell;
@@ -219,7 +236,7 @@ public static partial class PlayerInteractions
     {
         var rules = world.StreetRules;
         if (!world.StreetsOn || rules.HouseGatherHours <= 0 || rules.HouseMaterialUnits <= 0
-            || world.CurrentDate.TotalMilliseconds < npc.StepReadyAtMs) return;
+            || HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return;
         var resource = new ResourceType(rules.HouseMaterialResourceId);
         if (PlayerTasks.Room(world, npc, resource) <= 0) return; // mãos cheias, ou com outra coisa
         if (PlayerNature.NearestWithinReach(world, at, npc.Fine is { } f && f.CellX == at.X && f.CellY == at.Y ? PlayerWalk.Projected(world, npc, f) : npc.Fine) is not { } tree) return;
@@ -241,13 +258,14 @@ public static partial class PlayerInteractions
         var resource = new ResourceType(offer.Resources[0].ResourceId);
         if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
         long now = world.CurrentDate.TotalMilliseconds;
-        if (now < npc.StepReadyAtMs) return Fail($"{PlayerCommands.Conflict} gather: o corpo ainda está ocupado");
+        if (HeldFromGather(world, npc, now)) return Fail($"{PlayerCommands.Conflict} gather: o corpo ainda está ocupado");
         var home = npc.Household is { } h ? world.FindHousehold(h)?.Location : null;
         var wood = new CellCoord(offer.X, offer.Y);
         long left = PlayerNature.Left(world, wood, now);
         if (left <= 0) return Fail($"{PlayerCommands.Conflict} gather: a árvore já não tem madeira");
         if (PlayerTasks.Room(world, npc, resource) <= 0) return Fail($"{PlayerCommands.Conflict} gather: as mãos estão cheias");
         var (units, perUnitMs) = PlayerTasks.CutSession(world, npc, resource, home ?? wood, wood, quantity, left);
+        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, resource, wood, units, perUnitMs);
         return Done(offer, "gather", units, 0);
@@ -274,7 +292,7 @@ public static partial class PlayerInteractions
         var origin = building.Position!.Value;
         int to = PlayerGround.FloorOf(npc) + step;
         var at = new CellCoord(offer.X, offer.Y);
-        if (PlayerGround.PersonAt(world, npc, at, to, building.Id) is { } someone) return Fail($"move: {someone.Name} está ali");
+        if (PlayerGround.PersonAt(world, npc, at, to, building.Id) is { } someone) return Fail($"move: {PossessorLore.NameFor(world, npc, someone)} está ali");
         PlayerCommands.TakeTheWheel(world, npc);
         var local = new CellCoord(at.X - origin.X, at.Y - origin.Y);
         if (to == 0) npc.ExitBuilding();
