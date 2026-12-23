@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Economy.Tenure;
 
