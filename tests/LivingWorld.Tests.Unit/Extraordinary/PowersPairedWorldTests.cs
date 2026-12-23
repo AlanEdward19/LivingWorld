@@ -113,7 +113,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         string.Join(",", after.Where(f => before.GetValueOrDefault(f.Key) != f.Value).Select(f => f.Key).Order(StringComparer.Ordinal));
 
     /// <summary>O que cada primitiva muda no corpo de quem usa e de quem recebe (campos gravados da pessoa). Fora da lista: nada, o efeito é no mundo
-    /// ou no estado do portador, e a prova dele é o teste da mecânica. As de travessia (<c>multiverse.</c>) também não mudam ninguém: só deixam o pedido,
+    /// ou no estado do portador, e a prova dele é o teste da mecânica. <c>InnerNeeds</c> (#147): quem sente algo relê as necessidades no despertar seguinte, e o tempo de morto não as gasta. As de travessia (<c>multiverse.</c>) também não mudam ninguém: só deixam o pedido,
     /// e quem leva a pessoa é o hospedeiro.</summary>
     private static readonly Dictionary<string, (string Carrier, string Target)> Declared = new()
     {
@@ -128,11 +128,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["carrier.sleep"] = ("SleepNeed", ""),
         ["carrier.social"] = ("SocialNeed", ""),
         ["carrier.thirst"] = ("ThirstNeed", ""),
-        ["combat.beam"] = ("", "Combat,Health,Psyche"),
-        ["combat.burst"] = ("", "Combat,Health,Psyche"),
+        ["combat.beam"] = ("", "Combat,Health,InnerNeeds,Psyche"),
+        ["combat.burst"] = ("", "Combat,Health,InnerNeeds,Psyche"),
         ["combat.grab"] = ("", "Combat"),
-        ["combat.projectile"] = ("", "Combat,Health,Psyche"),
-        ["combat.strike:"] = ("", "Combat,Health,Psyche"),
+        ["combat.projectile"] = ("", "Combat,Health,InnerNeeds,Psyche"),
+        ["combat.strike:"] = ("", "Combat,Health,InnerNeeds,Psyche"),
         ["control.body-swap"] = ("Personality", "Personality"),
         ["control.possess"] = ("", "Will"),
         ["mind.alter-trait:"] = ("", "Personality"),
@@ -146,8 +146,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["skill.copy:"] = ("Skills", ""),
         ["soul.hold-age"] = ("", "BirthDate"),
         ["soul.release"] = ("", "IsGhost"),
-        ["soul.restore"] = ("", "DeathDate,Health,HungerNeed,SleepNeed,SocialNeed,ThirstNeed"),
-        ["soul.restore-within"] = ("", "DeathDate,Health,HungerNeed,SleepNeed,SocialNeed,ThirstNeed"),
+        ["soul.restore"] = ("", "DeathDate,Health,HungerNeed,InnerNeeds,SleepNeed,SocialNeed,ThirstNeed"),
+        ["soul.restore-within"] = ("", "DeathDate,Health,HungerNeed,InnerNeeds,SleepNeed,SocialNeed,ThirstNeed"),
         ["transfer.health"] = ("Health", "Health"),
         ["transfer.hunger"] = ("HungerNeed", "HungerNeed"),
         ["transfer.lifespan-years"] = ("LifespanOffsetHours", "LifespanOffsetHours"),
