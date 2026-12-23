@@ -763,3 +763,20 @@ func test_the_fair_stall_stands_on_the_slope() -> void:
 		check(absf(xf.origin.y - low) < 0.01, "lado %d: no ponto mais baixo do chão dela" % side)
 		check(xf.basis.y.normalized().is_equal_approx(Vector3.UP), "e de nível")
 	Grid.clear_hills()
+
+
+## #782 na serra: quem some no pulo do tempo volta pisando a encosta, no lugar dele na célula.
+func test_the_skip_puts_people_back_on_the_slope() -> void:
+	_hills(20, 20, func(x, y): return x * 1.5 + y * 0.6)
+	NpcActor.frozen = false
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(1, Vector2i(4, 4), 5, null)
+	actor.spread = Vector3(0.3, 0, -0.3)
+	actor.move_to(Vector2i(12, 9), 5.0)
+	actor.settle(0.05)
+	var goal := Grid.to_world(Vector2i(12, 9)) + actor.spread
+	check(Vector2(actor.position.x - goal.x, actor.position.z - goal.z).length() < 0.001, "no lugar dele na célula: %s" % actor.position)
+	check(absf(actor.position.y - Grid.lift_at(actor.position.x, actor.position.z)) < 0.005, "no chão da encosta")
+	actor.queue_free()
+	Grid.clear_hills()
