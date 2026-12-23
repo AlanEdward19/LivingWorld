@@ -167,6 +167,15 @@ func test_the_measuring_step_lights_fires_on_the_buildings_near_the_cell_and_onl
 	check(app.store.fires.keys().all(func(id): return id < 0), "id de teste, nunca o do motor")
 
 
+## A mesma casa em outra escala (a vila do menu) tem outra espessura e outro beiral: não pode receber a malha guardada da primeira.
+func test_the_same_house_in_another_scale_has_its_own_roof() -> void:
+	var tops := []
+	for unit: float in [1.0, 0.5]:
+		var made := Forms.shape("saltbox", Vector2i(7, 4), 2, 3.0, 0.0, unit, 3)
+		tops.append((Forms.meshes(made).roof as Mesh).get_aabb().end.y - made.rise)
+	check(absf(tops[0] - 2.0 * tops[1]) < 0.001, "a espessura do telhado segue a escala: %s" % [tops])
+
+
 func test_soot_and_flames_sit_on_the_real_roof_of_every_house_form() -> void:
 	var seen := {}
 	for size in [Vector2i(7, 4), Vector2i(4, 7), Vector2i(5, 5)]:

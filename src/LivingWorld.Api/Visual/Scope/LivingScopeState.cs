@@ -141,6 +141,9 @@ public sealed record LivingScopeState(
     /// está no lote agora, o que falta e por que parou. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> Works { get; init; } = [];
 
+    /// <summary>#788: as feiras de rua abertas agora na cidade em foco (barracas, horário, estoque). Fechada, sai da lista. Mundo: vazio.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> Fairs { get; init; } = [];
+
     /// <summary>#210: os incêndios acesos no escopo (Cidade: os da área dela; Mundo: todos).</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.FireVisual> Fires { get; init; } = [];
 
@@ -165,6 +168,7 @@ public sealed record LivingScopeState(
         && Objects.SequenceEqual(other.Objects)
         && Roads.SequenceEqual(other.Roads)
         && Works.SequenceEqual(other.Works)
+        && Fairs.SequenceEqual(other.Fairs)
         && Fires.SequenceEqual(other.Fires)
         && Equals(Climate, other.Climate);
 
@@ -185,6 +189,7 @@ public sealed record LivingScopeState(
         AddRange(ref hash, Objects);
         AddRange(ref hash, Roads);
         AddRange(ref hash, Works);
+        AddRange(ref hash, Fairs);
         AddRange(ref hash, Fires);
         hash.Add(Climate);
         return hash.ToHashCode();

@@ -1,3 +1,4 @@
+using LivingWorld.Api.Packs;
 using LivingWorld.Api.Periods;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Fire;
@@ -61,7 +62,14 @@ public class FireProjectionTests
     {
         foreach (var id in DefaultPeriodSeeder.PresetIds)
             Assert.NotNull(ScenarioLoaderV2.LoadWorld(DefaultPeriodSeeder.PayloadFor(id)).Value.World.FireRules);
+        var packs = new PackLibrary(null); // o período que declara pacotes (os mundos de herói) abre com eles, como no servidor
         foreach (var id in DefaultPeriodSeeder.DataPeriodIds)
-            Assert.NotNull(ScenarioLoaderV2.LoadWorld(DefaultPeriodSeeder.DataPayloadFor(id)!).Value.World.FireRules);
+        {
+            var opened = packs.Open(DefaultPeriodSeeder.DataPayloadFor(id)!);
+            Assert.True(opened.IsSuccess, $"{id}: {opened.Error}");
+            var loaded = ScenarioLoaderV2.LoadWorld(opened.Value!);
+            Assert.True(loaded.IsSuccess, $"{id}: {loaded.Error}");
+            Assert.True(loaded.Value.World.FireRules is not null, id);
+        }
     }
 }

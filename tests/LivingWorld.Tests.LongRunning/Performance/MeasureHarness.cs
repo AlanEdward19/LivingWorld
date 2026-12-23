@@ -53,6 +53,8 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
         // LW_MEASURE_FIRE=1 liga o incêndio com as causas padrão (#210): mede o custo dele e a vila com e sem fogo, nas mesmas seeds
         if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "1") world.UseFire(new LivingWorld.Domain.Fire.FireRules());
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
@@ -90,11 +92,14 @@ public class MeasureHarness
         return loaded.Value;
     }
 
+    /// <summary>LW_MEASURE_CARRIERS=n dá o poder às n primeiras pessoas, em vez de a 1 em 20 (#825).</summary>
+    private static int? Carriers => int.TryParse(Environment.GetEnvironmentVariable("LW_MEASURE_CARRIERS"), out int count) && count > 0 ? count : null;
+
     private static void GrantPowers(WorldState world)
     {
         if (Powers is null || Powers.EndsWith("-none", StringComparison.Ordinal)) return;
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
-        foreach (var npc in world.Npcs.Where((_, i) => i % 20 == 0).ToList())
+        foreach (var npc in (Carriers is { } count ? world.Npcs.Take(count) : world.Npcs.Where((_, i) => i % 20 == 0)).ToList())
             Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "medido").IsSuccess);
     }
 

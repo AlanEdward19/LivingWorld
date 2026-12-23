@@ -1,0 +1,32 @@
+{
+  "a": "string",
+  "b": "string",
+  "inA": {
+    "atMs": "number",
+    "births": "number",
+    "cities": "number",
+    "deaths": "number",
+    "firstDivergence": "null",
+    "name": "string",
+    "onlyHere": "[]",
+    "onlyHereCount": "number",
+    "population": "number",
+    "technologies": "number",
+    "wealth": "number"
+  },
+  "inB": {
+    "atMs": "number",
+    "births": "number",
+    "cities": "number",
+    "deaths": "number",
+    "firstDivergence": "null",
+    "name": "string",
+    "onlyHere": "[]",
+    "onlyHereCount": "number",
+    "population": "number",
+    "technologies": "number",
+    "wealth": "number"
+  },
+  "sameInBoth": "number",
+  "sharedUntilMs": "number"
+}

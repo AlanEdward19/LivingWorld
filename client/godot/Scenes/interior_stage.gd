@@ -6,6 +6,7 @@ extends Control
 
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const HouseFire := preload("res://Scenes/render/house_fire.gd")
+const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 
 var interior_view
 var active := false
@@ -29,6 +30,8 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	interior_view = InteriorView.new()
+	interior_view.beside_of = func(id: int) -> Dictionary: # #913: da store, que já tem a cidade quando o desenho dela ainda está chegando
+		return PartyWalls.near(id, world.store.buildings) if world != null and is_instance_valid(world) and "store" in world and world.store != null else {}
 	add_child(interior_view)
 	floor_label = Label.new()
 	floor_label.visible = false

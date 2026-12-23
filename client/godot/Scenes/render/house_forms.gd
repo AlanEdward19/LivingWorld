@@ -111,7 +111,8 @@ static func top_of(made: Dictionary) -> float:
 
 ## As malhas do telhado e da empena (centro da planta na origem, y = 0 no alto da parede, cumeeira no eixo x): {roof, gable|null}.
 static func meshes(made: Dictionary) -> Dictionary:
-	var key := "%s|%d|%d|%d|%s|%d" % [made.form, roundi(made.along * 1000.0), roundi(made.span * 1000.0), roundi(made.rise * 1000.0), made.profile, made.get("flush", 0)]
+	var key := "%s|%d|%d|%d|%d|%d|%s|%d" % [made.form, roundi(made.along * 1000.0), roundi(made.span * 1000.0), roundi(made.rise * 1000.0),
+		roundi(made.thick * 1000.0), roundi(made.eave * 1000.0), made.profile, made.get("flush", 0)]
 	if _meshes.has(key):
 		return _meshes[key]
 	var out := {"roof": null, "gable": null}

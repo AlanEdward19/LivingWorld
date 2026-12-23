@@ -8,7 +8,7 @@ const Sandbox := preload("res://tests/test_menu_wizard_539.gd")
 const BOOT := "res://Scenes/boot.gd"
 const LATE := ["res://Scenes/app.gd", "res://Scenes/world_view.gd", "res://Scenes/dev_steps.gd", "res://Scenes/dev/reel_steps.gd",
 	"res://Scenes/menu/menu_steps.gd", "res://Scenes/render/building_renderer.gd", "res://Scenes/render/terrain_renderer.gd",
-	"res://Scenes/render/ground_renderer.gd", "res://Store/world_store.gd", "res://Scenes/family_builder.gd"]
+	"res://Scenes/render/ground_renderer.gd", "res://Store/world_store.gd", "res://Scenes/family_builder.gd", "res://Scenes/menu/menu_stage.gd"]
 
 
 ## Tudo o que `path` lê para existir: o `extends` por caminho e os `preload`, de um em um.

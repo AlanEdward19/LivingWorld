@@ -37,12 +37,21 @@ internal static class StructureDamage
         int points = Math.Max(1, layout.GroundCells.Count * layout.Layout.Floors * PointsPerCell);
         int pm = (int)Math.Round(damage * 1000 / points);
         if (pm <= 0 || building.DamagePm >= 1000) return null;
-        building.TakeDamage(pm);
-        world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
-        long hit = ctx.LogEvent(WorldEventKind.StructureDamaged,
-            $"{building.Id.Value}|{building.City.Value}|{building.DamagePm}|{author.Id.Value}|{building.Position?.X}|{building.Position?.Y}", PowerRealtimeSystem.SystemName);
+        long hit = Hurt(world, ctx, building, pm, author.Id.Value, PowerRealtimeSystem.SystemName);
         Blame(world, ctx, author, building, pm);
         return hit;
+    }
+
+    /// <summary>O dano que ninguém fez (#317: o vento).</summary>
+    internal const long NoAuthor = 0;
+
+    /// <summary>O dano no prédio e o registro dele, seja qual for a causa. Devolve o evento.</summary>
+    internal static long Hurt(WorldState world, TickContext ctx, Building building, int pm, long author, string source, long? cause = null)
+    {
+        building.TakeDamage(pm);
+        world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
+        return ctx.LogEvent(WorldEventKind.StructureDamaged,
+            $"{building.Id.Value}|{building.City.Value}|{building.DamagePm}|{author}|{building.Position?.X}|{building.Position?.Y}", source, cause);
     }
 
     /// <summary>Danificar o que é dos outros é crime contra a propriedade: quem vê aponta, o dono sabe se estava dentro acordado ou viu quem foi, e a
