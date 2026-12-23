@@ -1,8 +1,8 @@
-using Microsoft.EntityFrameworkCore;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Simulation.Core;
+using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Infrastructure.Repositories;
 
