@@ -105,7 +105,7 @@ public static class HomeFreightViews
                 (x, y) = driver.Fine is { } fine ? (fine.X / (double)FinePose.PerCell, fine.Y / (double)FinePose.PerCell) : (cell.X + 0.5, cell.Y + 0.5);
             }
 
-            var trip = building.Edit?.Trip; // #296: a ida do dia a dia
+            var trip = building.Edit?.Trip is { } outing && !DailyCar.InPark(outing, now) ? outing : null; // #296: a ida do dia a dia
             var road = trip is null ? null : DailyCar.PointOf(trip, now);
             if (road is { } on) (x, y) = (on.X, on.Y);
             var (kg, liters) = HomeFreight.CarLoadOf(haul, building);

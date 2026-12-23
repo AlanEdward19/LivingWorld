@@ -81,7 +81,7 @@ public static class PastimeOuting
             : o.Place == Trip ? TripPlan(world, npc, o, stay, slackMin, nowMs)
             : ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, stay, slackMin, nowMs, 0);
         if (plan is not { } p) return false;
-        ShopTrip.Leave(world, ctx, npc, p, "oa", "ob", nowMs, walkMs: o.Place == Trip ? o.WalkMin * MinuteMs : 0); // a porta veste a roupa de sair antes de a saída entrar no livro (fora dele a pessoa não está "no turno")
+        ShopTrip.Leave(world, ctx, npc, p, "oa", "ob", nowMs, place: store, walkMs: store is { } at ? ShopTrip.WalkMs(world, npc, at, o.WalkMin) : o.Place == Trip ? o.WalkMin * MinuteMs : 0); // a porta veste a roupa de sair antes de a saída entrar no livro (fora dele a pessoa não está "no turno")
         Add(ledger, new OutingState { Npc = npc.Id.Value, Item = item.Id, Place = o.Place, Stage = Away, LeftMs = nowMs, BackMs = p.BackMs, Store = store?.Id.Value ?? 0 });
         world.CareersChanged();
         return true;

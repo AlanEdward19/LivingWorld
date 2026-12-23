@@ -20,7 +20,7 @@ static func _cell(raw: Variant) -> Vector2i:
 	return Vector2i(int(raw.get("x", 0)), int(raw.get("y", 0))) if raw is Dictionary else Vector2i.ZERO
 
 
-## Onde o carro está na hora `now` (horas de mundo): `at` em células (o meio da célula é +0,5), `head` para onde aponta, `moving` andando com alguém ao volante,
+## Onde o carro está na hora `now` (horas de mundo): `at` em células (o meio da célula é +0,5), `head` para onde aponta, `moving` andando com alguém ao volante (antes de `out`, quem dirige ainda vem a pé),
 ## `away` fora do mapa. A mesma conta do motor (`DailyCar.PointOf`): sai da vaga em `out`, uma célula a cada `cell_h`, e chega de volta em `home`.
 static func at(car: Dictionary, now: float) -> Dictionary:
 	var trip: Dictionary = car.trip
@@ -36,7 +36,7 @@ static func at(car: Dictionary, now: float) -> Dictionary:
 	var i := mini(int(along), last - 1)
 	var a := Vector2(trip.route[i])
 	var b := Vector2(trip.route[i + 1])
-	return {"at": a.lerp(b, along - float(i)) + Vector2(0.5, 0.5), "head": (b - a) if going else (a - b), "moving": going or back > 0.0, "away": false}
+	return {"at": a.lerp(b, along - float(i)) + Vector2(0.5, 0.5), "head": (b - a) if going else (a - b), "moving": out >= 0.0 if going else back > 0.0, "away": false}
 
 
 static func load_snapshot(store, state: Dictionary) -> void:

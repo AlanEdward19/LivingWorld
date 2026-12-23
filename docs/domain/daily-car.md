@@ -26,7 +26,9 @@ para o turno antes da volta, com `slackMin` (10) de folga.
   chega mais depressa. No sandbox de hoje todo emprego fica a 1 min, e todos vão a pé.
 - **Compras** (supermercado, roupa): a lista grande longe vai de carro. A feira e o mercado ao lado seguem a pé.
 - **Chamado de fora** (o marceneiro): fica a `callWalkMin` (25) min. Sem o carro a ida e a volta a pé somam no tempo do
-  chamado; se não cabe no turno, ele recusa.
+  chamado; se não cabe no turno, ele recusa. O carro está na vaga de casa: ele anda do posto até ele, à vista, e na volta anda da
+  vaga ao posto (`CarTrip.Foot`). Enquanto anda, o carro está parado na vaga, reservado, e a recusa diz com quem está a chave.
+- **Olhar a loja** (`window-shop`): se a loja fica longe, vai de carro como na compra.
 - **Passear de carro** (`day-trip`): um passatempo de quem gosta de novidade, longe, de 40 a 90 min. Só existe com o carro, e a
   volta é antes da refeição da casa: o casal segue comendo junto.
 

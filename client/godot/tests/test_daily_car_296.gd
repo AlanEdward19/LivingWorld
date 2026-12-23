@@ -39,6 +39,8 @@ func test_the_position_is_the_engines_clock_over_the_route() -> void:
 	eq(at.call(12.8).head, Vector2(-1, 0), "virado para casa")
 	eq(at.call(13.0).at, Vector2(2.5, 2.5), "de volta à vaga")
 	eq(at.call(13.0).moving, false, "e parado")
+	eq([at.call(9.9).moving, at.call(9.9).at], [false, Vector2(2.5, 2.5)], "antes da saída, quem dirige ainda vem a pé: parado na vaga")
+	eq([at.call(13.1).moving, at.call(13.1).at], [false, Vector2(2.5, 2.5)], "e parado enquanto ela volta a pé ao posto")
 	var parked := CarBook.at(CarBook.parse(car(true, false)), 11.5)
 	eq([parked.away, parked.moving, parked.at], [false, false, Vector2(6.5, 2.5)], "destino no mapa: fica parado lá, vazio")
 

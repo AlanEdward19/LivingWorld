@@ -76,6 +76,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
 
             // Andar e célula são puros em (NpcId, BuildingId): quem já está no prédio certo não muda de lugar.
             if (npc.Interior?.Building == target.Value.Building.Id) continue;
+            if (npc.Interior is null && DailyCar.Drives(world, npc)) continue; // #296: num chamado longe com o carro da casa: a hora cheia não o põe no posto antes de ele voltar
             if (target.Value.Workplace is { } workplace && target.Value.Building.Position is not null)
             {
                 // #223: o posto vem do ofício e do lugar, com lotação por célula
