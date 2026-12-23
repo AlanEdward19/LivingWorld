@@ -43,7 +43,8 @@ começo, mesmo com o multiverso cheio. O personagem de quem está fora do jogo t
 acabou (queda antes da troca, ou save dele pelo menu), o hospedeiro leva quem joga ao refúgio, achado pela seed; se for na virada do dia, também.
 
 **A dívida do universo parado.** Vive-se em fatias durante as etapas, em segundo plano. O tamanho é dado (dias vezes pessoas), nunca o relógio, e a virada do
-dia do aberto só vem depois da fatia: a história é a mesma em qualquer máquina. Enquanto ela vive, cada hora do aberto dura um pouco mais, com teto; só a última espera o que sobrar. O que não cabe no prazo adia a colisão (`Debt`).
+dia do aberto só vem depois da fatia: a história é a mesma em qualquer máquina. Enquanto ela vive, cada hora do aberto dura um pouco mais, com teto; só a última espera o que sobrar.
+A fatia em curso fica no registro: fechar espera por ela, e depois de uma queda ela é vivida ao reabrir. O que não cabe no prazo adia a colisão (`Debt`).
 
 **Ligada no mundo normal.** `"Multiverse": {}` já traz as causas padrão. Save anterior à #691 não tem o campo: fica
 desligado e com o mesmo hash. `"Incursions": {"Enabled": false}` desliga.

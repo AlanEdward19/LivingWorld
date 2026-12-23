@@ -19,6 +19,9 @@ public sealed record OpenCrossing(string Id, Guid Home, NpcId Person, Guid To,
 public sealed record LostTraveler(Guid Home, NpcId Person, Guid In, string InName,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
+/// <summary>Até que data um universo parado vive na fatia de hoje (#691).</summary>
+public sealed record UniverseSlice(Guid Universe, long ToMs);
+
 /// <summary>O registro de universos de um multiverso (ADR-0068): fichas, relógio comum, âncoras, coleta e o diário do que atravessa.
 /// Lógica pura, sem disco nem relógio de máquina; quem hospeda guarda o JSON. Universo parado é só a ficha: nada aqui percorre
 /// mundo.</summary>
@@ -35,7 +38,8 @@ public sealed class MultiverseRegistry
     public MultiverseRegistry(Guid rootId, Guid activeId, long elapsedMs = 0, long nextFork = 1, long nextEvent = 1,
         IReadOnlyList<UniverseRecord>? universes = null, IReadOnlyList<MultiversalEvent>? journal = null, IReadOnlyList<OpenCrossing>? crossings = null,
         IncursionBook? incursions = null,
-        IReadOnlyList<LostTraveler>? lost = null)
+        IReadOnlyList<LostTraveler>? lost = null,
+        IReadOnlyList<UniverseSlice>? slices = null)
     {
         RootId = rootId;
         ActiveId = activeId;
@@ -47,6 +51,7 @@ public sealed class MultiverseRegistry
         _crossings = [.. crossings ?? []];
         Incursions = incursions;
         _lost = [.. lost ?? []];
+        Slices = slices;
     }
 
     public Guid RootId { get; }
@@ -64,6 +69,12 @@ public sealed class MultiverseRegistry
 
     public IncursionBook UseIncursions() => Incursions ??= new IncursionBook(wornToEvent: 0, healedToMs: ElapsedMs);
     public IReadOnlyList<LostTraveler> Lost => _lost;
+
+    /// <summary>A fatia que hoje ainda está sendo vivida; nulo sem nenhuma. Fica gravada para que uma queda no meio dela não mude a história: ao reabrir, ela é vivida até aqui.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<UniverseSlice>? Slices { get; private set; }
+
+    public void Slicing(IReadOnlyList<UniverseSlice>? slices) => Slices = slices;
 
     public UniverseRecord? Find(Guid id) => _universes.GetValueOrDefault(id);
 

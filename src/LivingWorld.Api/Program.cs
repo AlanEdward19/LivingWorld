@@ -179,6 +179,8 @@ builder.Services.AddHostedService(sp => new WorldShutdown(() =>
 {
     try
     {
+        try { savedWorlds.Closing?.Invoke(); }
+        catch (Exception error) { sp.GetRequiredService<ILogger<WorldShutdown>>().LogError(error, "O que estava em curso não acabou; fica para a próxima abertura"); }
         savedWorlds.Close(worldHost.Current, error => sp.GetRequiredService<ILogger<WorldShutdown>>()
             .LogError(error, "O save do dia não entrou no banco; tentando o save final"));
     }
