@@ -23,7 +23,7 @@ public sealed partial class WorldState
     /// <summary>Liga (ou desliga, com nulo) a presença neste mundo; <paramref name="ledger"/> vem do snapshot.</summary>
     public void UsePresence(PresenceRules? rules, EncounterLedger? ledger = null)
     {
-        PresenceRules = rules;
+        PresenceRules = rules is { Any: true } ? rules : null; // nenhuma mecânica = o mundo de antes, no hash inclusive
         _encounters = ledger;
         CanonicalHashCache.MarkPropertyDirty(nameof(PresenceRules));
         CanonicalHashCache.MarkPropertyDirty(nameof(Encounters));

@@ -10,6 +10,10 @@ public sealed record PresenceRules
     /// <summary>#202: a ajuda de água entre casas.</summary>
     public WaterAidRules? Water { get; init; }
 
+    /// <summary>Alguma mecânica exige encontro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Any => Water is not null;
+
     /// <summary>Todas as mecânicas que já têm encontro, com os números padrão.</summary>
     public static PresenceRules Default { get; } = new() { Water = new WaterAidRules() };
 

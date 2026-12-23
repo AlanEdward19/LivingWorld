@@ -27,8 +27,13 @@ public static class MenuWorlds
             var baseRules = off ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
             off = baseRules with { Streets = baseRules.Streets.WithAd195Mode(ad195) };
         }
-        // #68/#202: LW_PRESENCE=on liga a presença em todas as mecânicas que já têm encontro (pareado no mesmo binário)
-        var presence = Environment.GetEnvironmentVariable("LW_PRESENCE") == "on" ? LivingWorld.Domain.Population.Presence.PresenceRules.Default : null;
+        // #68/#202: LW_PRESENCE=on liga todas as mecânicas que já têm encontro e off desliga (pareado no mesmo binário); vazio = o cenário
+        var presence = Environment.GetEnvironmentVariable("LW_PRESENCE") switch
+        {
+            "on" => LivingWorld.Domain.Population.Presence.PresenceRules.Default,
+            "off" => new LivingWorld.Domain.Population.Presence.PresenceRules(),
+            _ => null,
+        };
         if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: off, presenceRules: presence);
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;

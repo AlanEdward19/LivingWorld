@@ -86,6 +86,16 @@ public static class Encounters
 
     private const int RetryHours = 3;
 
+    /// <summary>O rastro da decisão (#68): as idas pendentes de quem decide, da que vem primeiro à última, com o que as segura agora. Só lê;
+    /// vazio num mundo sem nenhuma.</summary>
+    internal static string Explain(WorldState world, Npc npc, long now)
+    {
+        if (world.Encounters is not { Items.Count: > 0 } ledger || ledger.Of(npc.Id.Value) is not { Count: > 0 } mine) return "";
+        return " encontros=[" + string.Join("; ", mine.OrderByDescending(Rank).ThenBy(e => e.Id).Select(e =>
+            $"{e.Kind}#{e.Id}->{(e.Person >= 0 ? $"npc:{e.Person}" : $"household:{e.House}")} {e.Units} {e.Stage}{(e.Urgent ? " urgente" : "")}"
+            + (e.Stage == EncounterStage.Waiting && e.NotBeforeTick > now ? $" espera={e.NotBeforeTick - now}h" : "") + $" prazo={e.DueTick - now}h")) + "]";
+    }
+
     /// <summary>Quem morreu ou saiu do mundo não vai a encontro nenhum, e ninguém mais vai a ele (o que levava segue o caminho do espólio).</summary>
     internal static void Forget(WorldState world, long npcId)
     {

@@ -124,7 +124,10 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
-            if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #202: o preset gravado sem a presença ganha a água levada em mãos (versão nova)
+            bool waterFromAfar = !stored.ContainsKey("Presence");
+            if (waterFromAfar) stored["Presence"] = PresenceOf();
+            if (!waterFromAfar && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -149,6 +152,9 @@ public static class DefaultPeriodSeeder
             CreatedAtUtc = DateTime.UtcNow,
             Source = source,
         });
+
+    /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
+    private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
 
     /// <summary>AD-180: clima ligado com o tempo diário da Inglaterra baixa (o padrão de <c>WeatherRules</c>): estações, temperatura,
     /// chuva, neve, lama, seca e o ano de safra saindo do tempo. AD-190: o ano de safra com a média, o desvio, a persistência e a
@@ -404,6 +410,7 @@ public static class DefaultPeriodSeeder
             // AD-179: tecnologia e descoberta ligadas (mobilidade, calçar): a vila do menu pode chegar à rua calçada
             ["Emergence"] = new JsonObject { ["Enabled"] = true },
 
+            ["Presence"] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             ["CitiesEnabled"] = true,
             ["CityLayout"] = CityLayoutOf(), // #251 (AD-368): casa de uma família só, lote de cada família no traçado
             ["FoodShortageThreshold"] = 0.1,

@@ -9,6 +9,7 @@ public static class PresenceSwitch
     public static PresenceRules? Rules() => Environment.GetEnvironmentVariable("LW_PRESENCE") switch
     {
         "on" => PresenceRules.Default,
+        "off" => new PresenceRules(),
         _ => null,
     };
 }

@@ -163,7 +163,7 @@ public sealed class WaterErrandTests
     [Fact]
     public void Without_the_rule_the_old_gift_from_afar_stays_and_nothing_is_written()
     {
-        var (world, _, home, child, _, _) = LoneChild(null);
+        var (world, _, home, child, _, _) = LoneChild(new PresenceRules());
         var where = world.Npcs.Where(n => n.IsAlive).ToDictionary(n => n.Id, n => n.CurrentLocation);
         for (int day = 0; day < 60 && Pot(world, home) == 0; day++)
         {
