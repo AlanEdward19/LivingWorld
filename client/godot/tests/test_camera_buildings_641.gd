@@ -431,7 +431,7 @@ func test_walking_past_houses_and_gaps_never_pumps_the_camera_641() -> void:
 
 ## Uma casa 3x3 de dois andares com as janelas acesas (como a da praça às 18 h), desenhada pelo renderizador da cidade, com as paredes
 ## nas arestas do motor (`edged`) ou nas células de material. A porta abre para +z, embaixo da célula (1, 2).
-func _lit_house(edged := false, state := {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}) -> Node3D:
+func _lit_house(edged := false, state := {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}, id := 1) -> Node3D:
 	var store := WorldStore.new()
 	store.kind = "City"
 	var footprint: Array = []
@@ -445,11 +445,11 @@ func _lit_house(edged := false, state := {"function": "dwelling", "type_name": "
 				if not Rect2i(0, 0, 3, 3).has_point(cell + d):
 					var door := cell == Vector2i(1, 2)
 					(doors if door else walls).append({"a": cell.min(cell + d), "b": cell.max(cell + d), "material": 2 if door else 1})
-	store.buildings[1] = {"id": 1, "type": -1, "cell": Vector2i(0, 0), "floors": 2, "orientation": 0, "footprint": footprint}
+	store.buildings[id] = {"id": id, "type": -1, "cell": Vector2i(0, 0), "floors": 2, "orientation": 0, "footprint": footprint}
 	if edged:
-		store.buildings[1].walls = walls
-		store.buildings[1].doors = doors
-	store.building_states[1] = state
+		store.buildings[id].walls = walls
+		store.buildings[id].doors = doors
+	store.building_states[id] = state
 	FrameCost.unbounded_slices = true
 	var renderer := BuildingRenderer.new()
 	tree.root.add_child(renderer)
@@ -510,11 +510,14 @@ func test_the_lintel_takes_the_door_and_the_roof_takes_the_chimney_641() -> void
 	renderer.set_faded({1: true})
 	var detail: Node3D = renderer.pieces(1)
 	var lintel := _at(detail.find_child("Lintel", true, false))
-	var up: Vector3 = lintel.get_center() + Vector3(0, lintel.size.y * 0.4, 0) # bem acima da folha: a linha só cruza a verga
+	var roof := _at(detail.find_child("Roof", true, false))
+	var leaf := _at(detail.find_child("Door", true, false))
+	check(roof.position.y - leaf.end.y > BuildingRenderer.COVER_GROW * 2.0, "há verga à vista entre a folha e o beiral (#540)")
+	var up := Vector3(lintel.get_center().x, (leaf.end.y + roof.position.y) * 0.5, lintel.get_center().z) # a linha só cruza a verga
 	renderer.set_cover_segment(up + Vector3(0, 0, 2), up - Vector3(0, 0, 0.5))
 	check(detail.find_child("Lintel", true, false).transparency > 0.999, "a verga tapa")
 	check(detail.find_child("Door", true, false).transparency > 0.999, "a porta não fica no ar")
-	var roof := _at(detail.find_child("Roof", true, false))
+	check(detail.find_child("Roof", true, false).transparency < 0.001, "o telhado não tapa: fica inteiro")
 	var chimney: MeshInstance3D = detail.find_children("*", "MeshInstance3D", true, false).filter(func(p): return BuildingRenderer.part_name(p) == "Chimney")[0]
 	check(chimney.transparency < 0.001, "o telhado inteiro tem a chaminé")
 	var far := Vector3(roof.end.x - 0.2, roof.get_center().y, roof.end.z - 0.2) # a quina do telhado longe da chaminé
@@ -522,6 +525,31 @@ func test_the_lintel_takes_the_door_and_the_roof_takes_the_chimney_641() -> void
 	check(detail.find_child("Roof", true, false).transparency > 0.999, "o telhado tapa")
 	check(chimney.transparency > 0.999, "a chaminé não fica no ar")
 	renderer.queue_free()
+
+
+## #641 com a #540: as casas variadas têm viga, esteio, veneziana, friso e tirante na empena: cada peça sabe em que parede ou telhado está e
+## some com ela. Sem isso ficava no ar quando a parede é recortada.
+func test_every_beam_and_shutter_of_the_varied_houses_goes_with_its_wall_641() -> void:
+	var seen := {}
+	for id in range(1, 25):
+		var renderer := _lit_house(true, {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}, id)
+		renderer.set_faded({id: true})
+		var box: AABB = renderer.nodes[id].get_meta("box")
+		renderer.set_cover_segment(box.get_center() + Vector3(0, 0, 8), box.get_center())
+		var known: Dictionary = renderer._piece_cache[id]
+		for i in known.pieces.size():
+			var part := BuildingRenderer.part_name(known.pieces[i])
+			if not part in ["Trim", "RoofBeam", "Chimney"] or known.roles[i] != BuildingRenderer.PART_MOUNT:
+				continue
+			seen[part] = int(seen.get(part, 0)) + 1
+			var hosts: PackedInt32Array = known.hosts[i]
+			check(not hosts.is_empty(), "casa %d: %s em %s está preso a uma parede ou ao telhado" % [id, part, known.boxes[i].get_center()])
+			for w in hosts:
+				if known.cut[w] == 1:
+					eq(int(known.cut[i]), 1, "casa %d: %s some com a parede dele" % [id, part])
+		renderer.queue_free()
+	for part in ["Trim", "RoofBeam", "Chimney"]:
+		check(int(seen.get(part, 0)) > 0, "as 24 casas têm %s" % part)
 
 
 ## #641 com a #669: todo enfeite da fachada (placa com o nome, toldo, lanterna, tábuas de fechado, tonel, cerca, forno) sabe em que
