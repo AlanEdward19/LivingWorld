@@ -452,4 +452,49 @@ public sealed class TenureTests
         Assert.Equal("MaxPrivateLand", (TenureRules.Default with { MaxPrivateLand = 2 }).Invalid());
         Assert.Equal("LandRentShare", (TenureRules.Default with { LandRentShare = 0 }).Invalid());
     }
+
+    /// <summary>#171: um mundo gravado antes da regra (sem os campos novos no JSON) abre com o mesmo hash e segue andando.</summary>
+    [Fact]
+    public void A_world_saved_before_the_rule_opens_with_the_same_hash()
+    {
+        var (world, clock, _) = Create(TenureRules.Default);
+        clock.Run(world, 35 * 24);
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        Assert.True(Strip(saved, inRules: false) > 0); // a vila de hoje tem a regra
+        string old = WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved.ToJsonString()));
+        var reopened = JsonNode.Parse(WorldSnapshot.Serialize(WorldSnapshot.Deserialize(saved.ToJsonString())))!;
+        // o que entra no hash; os contadores voláteis (ResourceConsumed) já recomeçavam ao abrir
+        foreach (var property in WorldSnapshot.ReflectedProperties.Where(p => p.IsDefined(typeof(CanonicalAttribute), false)))
+            Assert.Equal("", FirstDifference(saved[property.Name], reopened[property.Name], property.Name));
+        var going = WorldSnapshot.Deserialize(reopened.ToJsonString());
+        Assert.Equal(old, WorldSnapshot.CanonicalHash(going));
+        clock.Run(going, 24);
+    }
+
+    /// <summary>Onde os dois JSON diferem primeiro (vazio = iguais).</summary>
+    private static string FirstDifference(JsonNode? a, JsonNode? b, string path)
+    {
+        if (JsonNode.DeepEquals(a, b)) return "";
+        if (a is JsonObject x && b is JsonObject y)
+            foreach (string key in x.Select(p => p.Key).Union(y.Select(p => p.Key)))
+                if (FirstDifference(x[key], y[key], $"{path}.{key}") is { Length: > 0 } inner) return inner;
+        if (a is JsonArray m && b is JsonArray n && m.Count == n.Count)
+            for (int i = 0; i < m.Count; i++) if (FirstDifference(m[i], n[i], $"{path}[{i}]") is { Length: > 0 } inner) return inner;
+        return $"{path}: {a?.ToJsonString()} / {b?.ToJsonString()}";
+    }
+
+    private static readonly string[] NewFields = ["Tenure", "Titles"];
+
+    /// <summary>Tira do JSON os campos que a regra trouxe.</summary>
+    private static int Strip(JsonNode? node, bool inRules)
+    {
+        int removed = 0;
+        if (node is JsonObject o)
+        {
+            if (!inRules) foreach (string name in NewFields) if (o.Remove(name)) removed++;
+            foreach (var (key, child) in o.ToList()) removed += Strip(child, key == "StreetRules" || inRules);
+        }
+        else if (node is JsonArray a) foreach (var child in a) removed += Strip(child, inRules);
+        return removed;
+    }
 }

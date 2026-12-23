@@ -139,6 +139,11 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.IdentityChanged] = "A identidade observável de um habitante mudou",
             [WorldEventKind.PowerInherited] = "Um nascido herdou capacidade extraordinária",
             [WorldEventKind.PowerInvoked] = "Um habitante invocou uma capacidade extraordinária",
+            [WorldEventKind.SkySign] = "Um sinal apareceu no céu",
+            [WorldEventKind.AsteroidImpact] = "Um corpo do espaço caiu no planeta",
+            [WorldEventKind.HouseDestroyed] = "Uma casa foi destruída",
+            [WorldEventKind.WorldEnded] = "O mundo acabou",
+            [WorldEventKind.GridFailure] = "Uma tempestade solar derrubou a rede elétrica",
         };
 
     public static string Describe(WorldEventKind kind) =>
