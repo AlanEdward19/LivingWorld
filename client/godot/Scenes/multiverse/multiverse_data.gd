@@ -1,0 +1,112 @@
+extends RefCounted
+## #695: o que a tela do multiverso pergunta ao motor e o que manda. Só repassa: instante, risco, custo e chegada são do servidor.
+
+const POLL_S := 0.3 ## de quanto em quanto se pergunta o andamento de uma simulação longa
+
+var api
+var available := false ## o mundo aberto liga o bloco Multiverse
+var asked := false
+var universes: Array = []
+var timeline: Dictionary = {}
+var _previews := {} ## chave do pedido -> resposta (o passado não muda; limpa ao recarregar)
+
+
+func _init(p_api) -> void:
+	api = p_api
+
+
+## O mundo aberto tem linhas do tempo? (409 = não liga o bloco; servidor antigo = 404)
+func probe() -> bool:
+	var response: Dictionary = await api._fetch("/multiverse/preview")
+	asked = response.status != 0
+	available = response.ok
+	return available
+
+
+## Lê os universos e a linha aberta. Falso se o servidor não respondeu.
+func load_all() -> bool:
+	_previews.clear()
+	var list: Dictionary = await api._fetch("/multiverse/universes")
+	var line: Dictionary = await api._fetch("/multiverse/timeline?limit=60", "multiverse-timeline")
+	if not list.ok or not line.ok:
+		return false
+	universes = list.body
+	timeline = line.body
+	return true
+
+
+func universe(id: String) -> Dictionary:
+	for u in universes:
+		if String(u.id) == id:
+			return u
+	return {}
+
+
+func current() -> Dictionary:
+	for u in universes:
+		if bool(u.get("isCurrent", false)):
+			return u
+	return {}
+
+
+## A linha de onde todas saem (a primeira da lista do servidor).
+func root() -> Dictionary:
+	return universes[0] if not universes.is_empty() else {}
+
+
+func preview_instant(at_ms: int, player_id: String) -> Dictionary:
+	return await _preview("toMs=%d" % at_ms, player_id)
+
+
+func preview_universe(id: String, player_id: String) -> Dictionary:
+	return await _preview("universeId=%s" % id, player_id)
+
+
+func _preview(what: String, player_id: String) -> Dictionary:
+	var path := "/multiverse/preview?" + what + ("&playerId=" + player_id.uri_encode() if player_id != "" else "")
+	if not _previews.has(path):
+		var response: Dictionary = await api._fetch(path, "multiverse-preview")
+		if not response.ok:
+			return response
+		_previews[path] = response
+	return _previews[path]
+
+
+## `as_player`: vai com o meio do próprio corpo (paga e arrisca); senão é ordem de quem criou o mundo. Sem `player_id`, só a câmera vai.
+func jump(at_ms: int, player_id: String, as_player: bool) -> Dictionary:
+	return await _travel("/multiverse/jump", {"toMs": at_ms}, player_id, as_player)
+
+
+func enter(universe_id: String, player_id: String, as_player: bool) -> Dictionary:
+	return await _travel("/multiverse/enter", {"universeId": universe_id}, player_id, as_player)
+
+
+func _travel(path: String, body: Dictionary, player_id: String, as_player: bool) -> Dictionary:
+	if player_id != "":
+		body["playerId"] = player_id
+		body["asPlayer"] = as_player
+	var response: Dictionary = await api.transport.request("POST", path, body, api._player_headers() if player_id != "" else {})
+	var ok: bool = response.status in [200, 202] and response.body is Dictionary
+	return {"ok": ok, "status": response.status, "body": response.body, "error": "" if ok else refusal(response)}
+
+
+func job(id: String) -> Dictionary:
+	return await api._fetch("/multiverse/jobs/" + id, "multiverse-job")
+
+
+func cancel(id: String, player_id: String) -> void:
+	await api.transport.request("DELETE", "/multiverse/jobs/%s?playerId=%s" % [id, player_id.uri_encode()], null, api._player_headers() if player_id != "" else {})
+
+
+## A recusa do servidor em português, sem o nome do campo na frente.
+static func refusal(response: Dictionary) -> String:
+	if int(response.get("status", 0)) == 0:
+		return "O mundo não respondeu."
+	var body: Variant = response.get("body")
+	var error := String(body.get("error", "")) if body is Dictionary else ""
+	if error == "":
+		return "A passagem não se abriu (erro %d)." % int(response.status)
+	var cut := error.find(": ")
+	if cut > 0 and not " " in error.substr(0, cut):
+		error = error.substr(cut + 2)
+	return error[0].to_upper() + error.substr(1) + ("" if error.ends_with(".") else ".")

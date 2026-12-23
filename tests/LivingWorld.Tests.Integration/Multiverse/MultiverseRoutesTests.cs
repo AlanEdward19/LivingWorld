@@ -63,6 +63,11 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Contract("multiverse-diff", await Json(diff));
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/multiverse/diff?b={Guid.NewGuid()}")).StatusCode);
 
+        Contract("multiverse-preview", await Json(await admin.GetAsync("/multiverse/preview?toMs=0")));
+        // o jogador com o token do dono pode pedir como jogador: aí vale a regra dele
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, playerId = "sem-corpo", asPlayer = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, playerId = "sem-corpo", npcId = 1, asPlayer = true })).StatusCode);
+
         var enter = await admin.PostAsJsonAsync("/multiverse/enter", new { universeId = jumped["universe"]!["id"]!.GetValue<Guid>() });
         Assert.Equal(HttpStatusCode.OK, enter.StatusCode);
         var job = await Json(enter);

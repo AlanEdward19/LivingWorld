@@ -47,7 +47,7 @@ static func escape(app) -> void:
 
 ## #222: no modo jogador só valem as teclas do jogador (Esc e F1 aqui; o resto é do player_hud e da câmera): os atalhos do
 ## espectador (B, R, T, M, N, V, L, F, X, P, H, Tab...) não disparam no meio do jogo.
-const PLAYER_KEYS := [KEY_ESCAPE, KEY_F1, KEY_F10, KEY_QUESTION, KEY_SLASH] ## #267: e o golpe do jogador (R por padrão; #574: a tecla das Opções)
+const PLAYER_KEYS := [KEY_F6, KEY_ESCAPE, KEY_F1, KEY_F10, KEY_QUESTION, KEY_SLASH] ## #267: e o golpe do jogador (R por padrão; #574: a tecla das Opções)
 
 
 ## O guia da primeira posse (#238), ou nulo sem a moldura do jogador.
@@ -68,6 +68,9 @@ static func handle(app, event: InputEvent) -> void:
 		match event.keycode:
 			KEY_ESCAPE:
 				escape(app)
+			KEY_F6: # #695: viajar no tempo
+				if not app.modal.active and not app.player_hud.typing():
+					app.multiverse.open()
 			KEY_F1:
 				app.first_steps.toggle_help()
 			KEY_BACKSPACE:

@@ -39,6 +39,8 @@ var professions: Dictionary = {}
 var skills: Dictionary = {}
 var location_names: Dictionary = {} ## #225: id do tipo de local -> nome que o período dá (`descriptors.locationType` do catálogo)
 var touchup_after := false
+var timelines := false ## #695: o mundo nasce com o bloco Multiverse (voltar no tempo)
+var timelines_check: CheckButton
 var preview_body: Dictionary = {}
 var busy := false
 var start_running := false ## pedir o mundo já rodando (só com o token de admin da sessão; o menu decide)
@@ -388,6 +390,7 @@ func quick_create(id: String, display_name: String) -> bool:
 	world_name = display_name
 	selected_period = id
 	touchup_after = false
+	timelines = false
 	var scenario: String = await api.period_scenario(id, seed_value)
 	busy = false
 	if scenario == "":
@@ -578,9 +581,10 @@ func create() -> void:
 ## de uma vez. Servidor sem a rota assíncrona (404/405) cai em `/worlds/create`.
 func _create_on_server() -> Dictionary:
 	var chosen := world_name.strip_edges()
-	var started: Dictionary = await api.world_create_async(draft, chosen, selected_period, start_running, pack_picker.ids())
+	var scenario := WorldEditor.with_timelines(draft) if timelines else draft
+	var started: Dictionary = await api.world_create_async(scenario, chosen, selected_period, start_running, pack_picker.ids())
 	if int(started.status) == 404 or int(started.status) == 405:
-		return await api.world_create(draft, chosen, selected_period, start_running, pack_picker.ids())
+		return await api.world_create(scenario, chosen, selected_period, start_running, pack_picker.ids())
 	if not started.ok:
 		return started
 	var url := String(started.body.get("statusUrl", "")) if started.body is Dictionary else ""

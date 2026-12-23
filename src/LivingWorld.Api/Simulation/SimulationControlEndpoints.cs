@@ -122,8 +122,16 @@ public static class SimulationControlEndpoints
                 if (library.Waits?.Invoke() == true)
                     return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
 
-                var reply = gateway.Advance(access.Actor, worldHost.Current.Calendar.HoursPerYear, LivingWorld.Domain.Shared.WorldMillis.HourTick);
-                if (!reply.Ok) return Results.BadRequest(reply.Error);
+                // #695: com linhas do tempo, o ano vai mês a mês e cada virada fica gravada: dá para voltar a ela
+                var calendar = worldHost.Current.Calendar;
+                bool lines = worldHost.Current.Multiverse is not null;
+                long stretch = lines ? calendar.HoursPerMonth : calendar.HoursPerYear;
+                for (long left = calendar.HoursPerYear; left > 0; left -= stretch)
+                {
+                    var reply = gateway.Advance(access.Actor, Math.Min(stretch, left), LivingWorld.Domain.Shared.WorldMillis.HourTick);
+                    if (!reply.Ok) return Results.BadRequest(reply.Error);
+                    if (lines) library.Save(worldHost.Current);
+                }
                 loop.PublishDeltas();
                 audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.advance-year", "world", "");
                 return Results.Ok();

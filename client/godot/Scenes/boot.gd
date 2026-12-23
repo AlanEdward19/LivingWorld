@@ -22,6 +22,7 @@ const MENU_STEPS := "res://Scenes/menu/menu_steps.gd"
 
 signal _quit_ready()
 
+const CROSS_WAIT_MS := 30000 ## #695: a passagem abre depois disto mesmo que o mundo de lá não termine de ser desenhado
 const QUIT_GRACE := 2.0 ## no máximo isto à espera do servidor ao fechar a janela
 
 var menu
@@ -108,6 +109,25 @@ func _wait_app() -> void:
 		await get_tree().process_frame
 
 
+## #695: quem atravessou chega a outro universo: o App de cá sai e o de lá é montado, tudo sob a passagem (que não é filha de nenhum dos
+## dois). O corpo não é solto: o servidor já pôs o jogador no que chegou.
+func _cross(arrival: Dictionary) -> void:
+	var old = app
+	app = null
+	if old.observer != null:
+		await old.observer.clear()
+	arrival.passage.stage = "desmontar"
+	await load("res://Scenes/multiverse/dismantle.gd").run(old)
+	arrival.passage.stage = "montar"
+	_open_app({"arrival": arrival, "resume_body": int(arrival.npcId) >= 0})
+	var until := Time.get_ticks_msec() + CROSS_WAIT_MS
+	while app != null and not app.on_stage() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	await arrival.passage.remake()
+	if app != null:
+		app.toasts.push(String(arrival.text))
+
+
 func _play() -> void:
 	if _entering:
 		return
@@ -124,11 +144,15 @@ func _play() -> void:
 	if menu != null:
 		menu.queue_free()
 		menu = null
+	_open_app({"quick_start": quick, "resume_body": continued, "fresh_world": fresh})
+
+
+func _open_app(entry: Dictionary) -> void:
 	app = _app_script().new()
 	app.settings = settings
-	app.quick_start = quick
-	app.resume_body = continued
-	app.fresh_world = fresh
+	for key in entry:
+		app.set(key, entry[key])
+	app.crossed.connect(_cross)
 	app.menu_requested.connect(_show_menu)
 	app.quit_requested.connect(quit_gracefully)
 	if prefs_applied: # #574: o sol do mundo nasce durante a montagem da cena; recebe o nível de sombras escolhido ao entrar
