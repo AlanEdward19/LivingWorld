@@ -145,7 +145,7 @@ public static class Crossing
     {
         if (world.Extraordinary is not { Enabled: true } laws) return null;
         return new CapsulePowers(PowerArtifacts.Pack(world, id), [.. laws.Descriptors.Select(d => d.Id)], [.. (laws.Origins?.Artifacts ?? []).Select(a => a.Id)],
-            laws.Origins is null ? null : [.. (world.PowerOrigins?.Doses ?? []).Where(d => d.NpcId == id.Value).Select(d => d with { })]);
+            laws.Origins is null ? null : [.. (world.PowerOrigins?.Doses ?? []).Where(d => d.NpcId == id.Value).Select(d => d with { })], PowerPractices.Find(world, id));
     }
 
     /// <summary>O poder vai com o corpo, no ponto em que estava, quando as leis daqui o conhecem (o descritor existe no cenário); o que um objeto
@@ -157,19 +157,22 @@ public static class Crossing
         long now = world.CurrentDate.TotalMilliseconds, away = now - capsule.LeftAtMs, waitedMs = own?.AwaySinceMs is { } since ? now - since : 0;
         if (own is not null) PowerAbsence.KeepDoses(world, own, waitedMs);
         PowerAbsence.BringDoses(world, body.Id, capsule.Powers?.Doses, away);
+        PowerPractices.Bring(world, body.Id, capsule.Powers?.Practice);
         var (waited, left) = PowerArtifacts.Unpack(world, ctx, body, capsule.Powers?.Objects ?? [], capsule.Powers?.KnownObjects ?? []);
         var home = own is null ? null : world.CarrierOf(own.Id);
         var powers = (capsule.Carrier?.PowerIds ?? []).Where(id => world.Extraordinary.Descriptors.Any(d => d.Id == id))
             .Union(waited, StringComparer.Ordinal).Union((home?.PowerIds ?? []).Except(capsule.Powers?.KnownPowers ?? [], StringComparer.Ordinal), StringComparer.Ordinal).ToList();
         if (powers.Count == 0)
         {
-            if (home is not null) world.RemoveExtraordinaryCarrier(body.Id); // perdeu lá o que tinha
+            if (home is null) return;
+            PowerPractices.Keep(world, body.Id, capsule.Carrier ?? home);
+            world.RemoveExtraordinaryCarrier(body.Id); // perdeu lá o que tinha
             return;
         }
         var carried = capsule.Carrier ?? home!;
         var pocket = capsule.Carrier is not null && TravelerBody.SameWords(world, capsule) ? carried.DimensionalPocket : null;
         foreach (var kept in pocket ?? []) world.RecordResourceProduced(new ResourceType(kept.ResourceId), kept.Quantity);
-        PowerAbsence.Arrive(world, ctx, body, carried with
+        PowerAbsence.Arrive(world, ctx, body, PowerPractices.Recall(world, carried with
         {
             CarrierId = body.Id,
             PowerIds = powers,
@@ -183,7 +186,7 @@ public static class Crossing
             ImpersonatingId = null,
             LuckCurseAmount = 0,
             LuckCurseUntilTick = 0,
-        }, capsule.Carrier is null ? waitedMs : away);
+        }), capsule.Carrier is null ? waitedMs : away);
         foreach (string power in left) ExtraordinaryStateSystem.Lose(world, ctx, body, power, "artifact:ficou"); // o objeto não existe aqui
     }
 

@@ -113,6 +113,13 @@ public sealed record ExtraordinaryCulturalResponseRule(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Reaction { get; init; }
 }
 
+/// <summary>#825: o bloco opcional <c>Extraordinary.Conduct</c>.</summary>
+/// <param name="SightM">Até onde se vê um poder na rua (m); nulo = 20 células.</param>
+/// <param name="DefenseSeconds">Por quanto tempo devolver em quem começou é defesa.</param>
+/// <param name="SeenStrikes">O crime cometido com poder tem por testemunha quem vê o autor, e não só quem está na célula.</param>
+public sealed record PowerConductRules(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SightM = null, double DefenseSeconds = 60, bool SeenStrikes = false);
+
 /// <summary>Conteúdo extraordinário resolvido na borda do cenário.</summary>
 public sealed record ExtraordinaryScenarioData
 {
@@ -125,6 +132,9 @@ public sealed record ExtraordinaryScenarioData
 
     /// <summary>ADR-0073: ambiente, emissores, exposição e objetos que dão poder. Nulo = nada disso no mundo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerOriginRules? Origins { get; init; }
+
+    /// <summary>#825: como a gente vê e julga quem usa poder. Nulo = os números de sempre.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerConductRules? Conduct { get; init; }
 
     public ExtraordinaryScenarioData(
         bool enabled,

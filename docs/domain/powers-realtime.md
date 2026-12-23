@@ -13,6 +13,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 - `Name` (no poder e na forma) é o nome que a tela mostra; ausente, o cliente usa o id.
 - **Domínio**: ensina o uso que gasta a reserva (`energy.spend`, ou o ar pago por segundo), mesmo que ela seja de outro poder (vale o `MasteryPerUse` do poder usado; sem ele, o da reserva); estar ligado não ensina.
+  Quem perde o último poder guarda o domínio e as formas, e os retoma com o próximo (#825).
 - `Learn`: `contact:<forma>`, `training:<domínio>`, `emotion:<emoção>:<1-100>`; vazio = já sabe. Treino e emoção ensinam no instante em que passam
   do limite (também no meio da carga); o contato é conferido de hora em hora.
 - `Loss`: `<atributo>:<abaixo de>`, `asleep`, `emotion:<emoção>:<1-100>`, `weakness`.
@@ -33,6 +34,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `combat.grab:<alcance>:<ms>` | prende: não anda, não salta, não viaja |
 | `combat.resist:<tipo ou all>:<%>` | segura parte do dano (o soco é `impact`) |
 | `combat.danger-sense:<m>` | acordado, sente o ataque e já se esquiva |
+| `perception.see-through:<m>` | vê através de parede até essa distância: reage ao poder, é olhar de que o portador se esconde e testemunha o crime |
 
 - O projétil para no primeiro corpo ou parede do caminho. A parede também abriga da área e do dano direto.
 - `combat.strike`, `npc.health:-n` e `transfer.*:from-target` pedem o alcance do braço (2,2 m por padrão) e linha de visão.
@@ -43,7 +45,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
   telhado o corpo anda até a beira, não gasta energia e dali desce, salta ou voa. Sem energia, escorrega; sem o poder, cai na rua; enfraquecido no telhado, cai quando a hora vira. O NPC foge
   pela parede e desce quando a hora vira.
 - Dormir ou ser preso durante `WindupMs` perde o golpe; depois de solto, ele chega mesmo que o autor morra.
-- **Defesa é por par**: quem ataca primeiro (vale a saída do disparo; o ladrão pego no ato também) começou, e por 60 s devolver nele não abre caso, mesmo com vários
+- **Defesa é por par**: quem ataca primeiro (vale a saída do disparo; o ladrão pego no ato também) começou, e por 60 s (ou `DefenseSeconds`) devolver nele não abre caso, mesmo com vários
   atacando. Quem começou não se defende de quem devolveu, e ninguém o acode.
 - Preso, ferido ou tomado pelo jogador no alto de uma viagem voando, o corpo cai dali até a rua, nunca para dentro da casa de baixo.
 
@@ -54,6 +56,8 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 - **Esconde** onde a cultura reage mal, pela má fama e pela cautela; ferido demais ou sem ninguém olhando, usa.
 - A reação é a regra cultural com `Reaction`: `fear`, `awe` ou `hostility`, `:<1-100>`. Quem vê sente medo ou alegria, ganha ou perde
   confiança, guarda mágoa; a hostilidade vira má fama. Uma vez por dia por pessoa. Sem `Reaction`, só o registro.
+- `Extraordinary.Conduct {SightM, DefenseSeconds, SeenStrikes}` (#825, tudo opcional): até onde se vê um poder (ausente, 20 células); o prazo da
+  defesa; e, com `SeenStrikes: true`, todo mundo que vê o autor pode testemunhar o crime cometido com poder, não só quem está na célula da vítima.
 
 ## Origem (`Extraordinary.Origins`)
 
