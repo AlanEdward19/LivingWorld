@@ -4,6 +4,12 @@ O cliente assiste o mundo pelo escopo assinado (`/visual/subscribe`, `/visual/ws
 tick, só com o que mudou. A projeção **só lê** o estado do motor (`src/LivingWorld.Api/Visual/Observable/`): sem RNG, sem estado
 novo, sem mudar ordem de nada. Sem assinante o laço não projeta (`TickLoopService.PublishDeltas` sai antes).
 
+O canal (#679, AD-427): um por escopo e uma recuperação por vez. Lacuna na `sequence` pede um replay; se ele não emenda, um snapshot.
+A fila de saída por assinante tem teto (256, sai o mais velho) e, quando o último assinante sai, a `sequence` anda um: quem volta com
+o cursor antigo vê a lacuna. Recuperação logo depois de outra espera 1, 2, 4 e 8 s (`cursor_stream.gd`, `_recover`).
+O que juntou entra em fatias de até 4 ms por quadro, em ordem, com um aviso por pessoa e camada em cada fatia (#838, `delta_burst.gd`);
+passados 2 s com mais por entrar do que já entrou, vem um snapshot.
+
 ## No escopo (snapshot `livingState` e delta)
 | Onde | Campo novo | O que é |
 |---|---|---|

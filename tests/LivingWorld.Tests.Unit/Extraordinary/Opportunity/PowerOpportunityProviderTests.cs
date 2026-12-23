@@ -116,7 +116,7 @@ public sealed class PowerOpportunityProviderTests
     }
 
     [Fact]
-    public void Every_default_registry_mechanic_is_reachable_via_ApplicableTo()
+    public void Every_default_registry_mechanic_is_reachable_via_ApplicableTo_and_the_aimed_ones_only_in_a_fight()
     {
         var registry = ExtraordinaryMechanicRegistry.Default;
         Assert.True(registry.All.Count >= 27, $"expected ≥27 mechanics, got {registry.All.Count}");
@@ -135,8 +135,10 @@ public sealed class PowerOpportunityProviderTests
 
             var opps = PowerOpportunityProvider.ApplicableTo(world, npc, tick: 0, registry);
 
+            // ADR-0073: o que mira alguém ou tira o corpo do chão não é passatempo: sai em PowerConduct (revide, defesa, fuga)
+            bool aimed = LivingWorld.Simulation.Extraordinary.Culture.PowerRealtimeLoader.IsWilled(token);
             Assert.True(
-                opps.Any(o => o.MechanicToken == token),
+                opps.Any(o => o.MechanicToken == token) != aimed,
                 $"mechanic '{mechanic.Prefix}' not exposed for token '{token}'");
         }
     }

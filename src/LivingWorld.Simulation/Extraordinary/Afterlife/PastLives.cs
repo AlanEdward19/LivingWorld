@@ -2,6 +2,7 @@ using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Llm;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -14,7 +15,8 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Extraordinary.Afterlife;
 
 /// <summary>A outra vida que uma criança lembra (#217, ADR-0076): os tokens <c>soul.keep-memories</c> e <c>soul.keep-bonds</c> dizem quanto
-/// passa além dos traços e habilidades do <c>npc.reincarnate</c>. O que passou fica guardado até a idade em que a criança reconhece
+/// passa além dos traços e habilidades do <c>npc.reincarnate</c>. Só passa o que está na lista permitida (<see cref="PastLifeTrace"/>) e o
+/// vínculo com parentes de sangue: nada de par, de violência nem do texto das lembranças do morto. O que passou fica guardado até a idade em que a criança reconhece
 /// o lugar onde morreu e as pessoas que amava, quando os vê; quem é reconhecido acolhe ou estranha.</summary>
 internal static class PastLives
 {
@@ -28,19 +30,65 @@ internal static class PastLives
         if (memories == 0 && bonds == 0) return null;
         int most = world.AfterlifeRulesNow.MemoriesKept;
         double part = bonds / 100.0;
-        var ties = bonds == 0 ? [] : world.Relationships.Where(r => r.Key.From == npc.Id && r.Value.Trust + r.Value.Affection > 0)
+        var ties = bonds == 0 ? [] : world.Relationships
+            .Where(r => r.Key.From == npc.Id && r.Value.Trust + r.Value.Affection > 0 && IsOwnBlood(world, npc, r.Key.To))
             .OrderByDescending(r => r.Value.Trust + r.Value.Affection).ThenBy(r => r.Key.To.Value).Take(most)
             .Select(r => new KeptBond(r.Key.To.Value, r.Value.Trust * part, r.Value.Affection * part, r.Value.Respect * part))
             .OrderBy(b => b.Person).ToList();
-        // só as lembranças que entram no estado do mundo: as voláteis não são as mesmas num mundo reaberto
-        var told = memories == 0 ? [] : world.CanonicalMemories.Where(m => m.OwnerId == npc.Id)
-            .OrderByDescending(m => m.Importance).ThenBy(m => m.Id).Take(most)
-            .Select(m => new KeptMemory(m.Content, m.Importance * memories / 100)).ToList();
-        var lived = memories == 0 || npc.Psyche is null ? [] : npc.Psyche.Memories
+        if (memories == 0) return new PastLifeKept(ties, [], []);
+        var traces = world.AfterlifeRulesNow.RecallTraces;
+        var told = traces.Select(t => Tell(world, npc, t)).OfType<string>().Take(most).Select(t => new KeptMemory(t, memories)).ToList();
+        // sem o nome de ninguém: o que passa é o dia vivido, não com quem
+        var lived = npc.Psyche is null ? [] : npc.Psyche.Memories.Where(m => TraceOf(m.Kind) is { } t && traces.Contains(t))
             .OrderByDescending(m => m.Salience).ThenBy(m => m.Tick).ThenBy(m => m.Kind).Take(most)
-            .Select(m => m with { Salience = m.Salience * memories / 100 }).Where(m => m.Salience > 0).ToList();
+            .Select(m => m with { Other = 0, Salience = m.Salience * memories / 100 }).Where(m => m.Salience > 0).ToList();
         return new PastLifeKept(ties, told, lived);
     }
+
+    /// <summary>Só pais, irmãos e filhos: o motor esquece namoros e casos já acabados, então de um amigo não dá para garantir que nunca foi
+    /// par. Quem foi (ou é) par não passa nem sendo parente, e também não quem lhe fez mal.</summary>
+    private static bool IsOwnBlood(WorldState world, Npc npc, NpcId id)
+    {
+        if (world.FindNpc(id) is not { } other || id == npc.Id) return false;
+        bool blood = npc.MotherId == id || npc.FatherId == id || other.MotherId == npc.Id || other.FatherId == npc.Id || Siblings(npc, other);
+        bool pair = npc.Spouse == id || other.Spouse == npc.Id || npc.CourtingWith == id || other.CourtingWith == npc.Id
+            || Pair(npc.Union, id) || Pair(other.Union, npc.Id);
+        bool harmed = npc.Psyche?.Memories.Any(m => m.Other == id.Value
+            && m.Kind is (LifeEventKind.SexualAssault or LifeEventKind.Violence or LifeEventKind.Kidnapped)) ?? false;
+        return blood && !pair && !harmed;
+    }
+
+    private static bool Pair(UnionState? union, NpcId id) => union is not null && (union.AffairWith == id.Value || union.FormerSpouse == id.Value);
+
+    private static bool Siblings(Npc a, Npc b) =>
+        a.MotherId is { } m && b.MotherId == m || a.FatherId is { } f && b.FatherId == f;
+
+    /// <summary>A lembrança vivida que cada traço permite; qualquer outro tipo não tem traço e fica com o morto.</summary>
+    private static PastLifeTrace? TraceOf(LifeEventKind kind) => kind switch
+    {
+        LifeEventKind.Hired or LifeEventKind.InventionWorked => PastLifeTrace.Trade,
+        LifeEventKind.SkySign or LifeEventKind.SkyStruck => PastLifeTrace.Sky,
+        _ => null,
+    };
+
+    /// <summary>O que a criança conta, dito pelo motor a partir do estado. Nunca o texto das lembranças do morto, que pode trazer conversa,
+    /// boato ou o que não se conta a uma criança. Nulo = o morto não tinha isso.</summary>
+    private static string? Tell(WorldState world, Npc npc, PastLifeTrace trace) => trace switch
+    {
+        PastLifeTrace.Place => world.FindCity(npc.City) is { Name.Length: > 0 } city ? $"as ruas de {city.Name}" : null,
+        PastLifeTrace.Trade => npc.Employer is not null || npc.Psyche?.Memories.Any(m => TraceOf(m.Kind) == PastLifeTrace.Trade) == true
+            ? "um trabalho que as mãos ainda sabem fazer" : null,
+        PastLifeTrace.Mother => npc.MotherId is { } id && world.FindNpc(id) is { } mother ? $"o rosto da mãe, {mother.Name}" : null,
+        PastLifeTrace.Sibling => ClosestSibling(world, npc) is { } kin
+            ? $"o rosto {Gendered.Pick("do irmão", "da irmã", kin.Sex)}, {kin.Name}" : null,
+        PastLifeTrace.Sky => npc.Psyche?.Memories.Any(m => TraceOf(m.Kind) == PastLifeTrace.Sky) == true ? "uma luz estranha no céu" : null,
+        _ => null,
+    };
+
+    private static Npc? ClosestSibling(WorldState world, Npc npc) => world.Relationships
+        .Where(r => r.Key.From == npc.Id && r.Value.Affection > 0 && world.FindNpc(r.Key.To) is { } other && other.Id != npc.Id
+            && Siblings(npc, other) && IsOwnBlood(world, npc, other.Id))
+        .OrderByDescending(r => r.Value.Affection).ThenBy(r => r.Key.To.Value).Select(r => world.FindNpc(r.Key.To)).FirstOrDefault();
 
     internal static void Begin(WorldState world, TickContext ctx, Npc child, Npc donor, PastLifeKept kept)
     {

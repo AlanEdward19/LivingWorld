@@ -157,6 +157,7 @@ public sealed class ExtraordinaryScenarioLoaderTests
                 ExtraordinaryStateSystem.SystemName,
                 ExtraordinaryPowerStageSystem.SystemName,
                 ExtraordinaryPassiveTickSystem.SystemName,
+                LivingWorld.Simulation.Extraordinary.Realtime.PowerRealtimeSystem.SystemName,
                 DimensionPortalSystem.SystemName,
                 FaunaDominateSystem.SystemName,
                 FloraGrowthSystem.SystemName,

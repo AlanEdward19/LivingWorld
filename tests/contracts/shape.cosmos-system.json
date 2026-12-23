@@ -82,7 +82,7 @@
     "outerKm": "number"
   },
   "id": "string",
-  "name?": "string",
+  "name": "string",
   "star": {
     "class": "string",
     "giant": "boolean",
@@ -90,7 +90,7 @@
     "kind": "string",
     "luminosity": "number",
     "mass": "number",
-    "name?": "string",
+    "name": "string",
     "pos": [
       "number"
     ],
