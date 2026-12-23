@@ -1,6 +1,7 @@
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Visual.Scope;
@@ -38,7 +39,7 @@ public class PostRouteTests
             Assert.Equal(npc.CurrentLocation, corners[0]);
             Assert.Equal(visual.Location, corners[^1]);
             var cells = Walk(corners);
-            Assert.Equal(TravelPose.PathOf(world, npc.CurrentLocation, visual.Location), cells); // os cantos bastam para refazer o caminho
+            Assert.Equal(StreetRoutes.AroundBuildings(world, TravelPose.PathOf(world, npc.CurrentLocation, visual.Location)), cells); // os cantos bastam para refazer o caminho
             Assert.Empty(Foreign(cells));
             if (Foreign(Straight(corners[0], corners[^1])).Count > 0) straightThrough++;
             far++;
