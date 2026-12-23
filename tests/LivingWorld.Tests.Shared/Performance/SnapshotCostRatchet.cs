@@ -14,7 +14,7 @@ namespace LivingWorld.Tests.Shared.Performance;
 /// <item><b>Trabalho por seção</b> (bytes serializados, resumidos, comparados e codificados), tamanho do bloco e fração do
 /// diff de 30 dias sobre o completo. Determinística: roda no gate e nomeia a seção culpada.</item>
 /// <item><b>Relógio e alocação.</b> O relógio é a razão contra um trabalho fixo do .NET (<see cref="Yardstick"/>), medido em
-/// rodadas alternadas, para o número não depender da máquina. Roda na fase quieta (<c>Category=Timing</c>).</item>
+/// rodadas alternadas, para o número não depender da máquina, pela rodada mais rápida. Roda na fase quieta (<c>Category=Timing</c>).</item>
 /// </list>
 /// Subir além da folga reprova; o trabalho que desce além dela pede para regravar de propósito.</summary>
 public static class SnapshotCostRatchet
@@ -40,7 +40,7 @@ public static class SnapshotCostRatchet
     public const double ClockTolerance = 0.25;
 
     private const long OneMonthTicks = 30 * 24;
-    private const int Rounds = 7;
+    private const int Rounds = 11;
 
     public sealed record Work(Dictionary<string, long> BySection, long BlockBytes);
 
@@ -105,10 +105,10 @@ public static class SnapshotCostRatchet
             delta.Add(TimeOf(() => Encode(world, snapshotBase)));
         }
 
-        double unit = Median(fixedWork);
+        double unit = fixedWork.Min(); // outro processo na máquina só atrasa: a rodada mais rápida dos dois lados é a que se compara
         Clock Of(List<(double Millis, double Allocated)> rounds)
         {
-            double millis = Median(rounds.Select(r => r.Millis));
+            double millis = rounds.Min(r => r.Millis);
             return new Clock(Math.Round(millis, 2), Math.Round(millis / unit, 4), Math.Round(Median(rounds.Select(r => r.Allocated))));
         }
 
