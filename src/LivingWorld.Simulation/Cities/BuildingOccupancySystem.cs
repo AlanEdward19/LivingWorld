@@ -113,22 +113,20 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     }
 
     /// <summary>Quantos NPCs vivos estão em cada célula do térreo (a pose dentro de prédio, em coordenadas do mundo).</summary>
-    private Dictionary<CellCoord, int> CrowdOnGround(WorldState world)
+    private Dictionary<CellCoord, int> CrowdOnGround(WorldState world) => CrowdOnGround(world, _crowd);
+
+    internal static Dictionary<CellCoord, int> CrowdOnGround(WorldState world, Dictionary<CellCoord, int> crowd)
     {
-        var crowd = _crowd;
         crowd.Clear();
-        // #147 (custo): pela lista de quem está dentro de cada prédio, não por todos os habitantes de todos os tempos; é só uma contagem, a ordem não muda nada
-        var groups = world.AliveNpcIndex.InteriorGroups();
-        for (int g = 0; g < groups.Count; g++)
+        foreach (var group in world.AliveNpcIndex.InteriorGroups()) // #525 (custo): por prédio com gente, não por pessoa do mundo
         {
-            var people = groups[g].People;
-            if (people.Count == 0 || world.FindBuilding(people[0].Interior!.Building) is not { Position: { } origin }) continue;
-            for (int i = 0; i < people.Count; i++)
-            {
-                if (people[i].Interior is not { Floor.Value: 0 } inside) continue;
-                var at = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
-                CollectionsMarshal.GetValueRefOrAddDefault(crowd, at, out _)++;
-            }
+            if (world.FindBuilding(new BuildingId(group.Building)) is not { Position: { } origin }) continue;
+            foreach (var npc in group.People)
+                if (npc.Interior is { Floor.Value: 0 } inside)
+                {
+                    var at = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
+                    crowd[at] = crowd.GetValueOrDefault(at) + 1;
+                }
         }
 
         return crowd;

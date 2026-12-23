@@ -1,13 +1,11 @@
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Performance;
 
-/// <summary>#147: os atalhos da conversa e da folga (quem está por perto, a relação de um par, quem a pessoa mais gosta, a pessoa do outro lado) dizem o mesmo que a
+/// <summary>#147: os atalhos da conversa e da folga (quem a pessoa mais gosta, a pessoa do outro lado) dizem o mesmo que a
 /// definição direta, com o mundo andando, gente morrendo e relação que sobe, desce e some.</summary>
 public class KnownPeopleTests
 {
@@ -46,27 +44,16 @@ public class KnownPeopleTests
 
     private static void Check(WorldState world)
     {
-        var near = new List<Npc>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            BehaviorDecisionSystem.LocatedWithin(world.AliveNpcIndex, npc.CurrentLocation, 3, near);
-            Assert.Equal(
-                world.AliveNpcIndex.Alive.Where(o => Distance(o.CurrentLocation, npc.CurrentLocation) <= 3).Select(o => o.Id.Value).Order(),
-                near.Select(o => o.Id.Value).Order());
-
             Relationship? dearest = null;
             foreach (var to in world.RelationshipTargetsOf(npc.Id))
             {
                 var bond = world.Relationships[new RelationshipKey(npc.Id, to)];
-                Assert.Same(bond, world.RelationshipBetween(npc.Id, to));
                 Assert.Same(world.FindNpc(to), world.OtherOf(bond));
                 if (bond.Affection > (dearest?.Affection ?? 0)) dearest = bond;
             }
             Assert.Same(dearest, world.DearestOf(npc.Id));
-            foreach (var other in near)
-                Assert.Equal(world.Relationships.GetValueOrDefault(new RelationshipKey(npc.Id, other.Id)), world.RelationshipBetween(npc.Id, other.Id));
         }
     }
-
-    private static int Distance(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 }

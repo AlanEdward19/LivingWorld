@@ -118,7 +118,7 @@ public class IdleSquare495Tests
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
         var square = run.World.FindCity(tomas.City)!.Location;
         long now = Now(run), hour = WorldMillis.PerHour;
-        (run.World.Careers!.OutingsSeen ??= []).Add(new OutingSeen { Npc = tomas.Id.Value, X = square.X, Y = square.Y, AloneSinceMs = now - hour, GaveUpMs = now - hour / 2 });
+        run.World.Careers!.AddOuting(new OutingSeen { Npc = tomas.Id.Value, X = square.X, Y = square.Y, AloneSinceMs = now - hour, GaveUpMs = now - hour / 2 });
 
         Assert.Equal(0, SocialOuting.Belief(run.World, tomas, square, now)); // antes 0.15: o sorteio do bloco ainda caía no largo vazio a cada volta para casa
         Assert.Equal(0.15, SocialOuting.Belief(run.World, tomas, square, now + 24 * hour), 3); // amanhã a essa hora, a lembrança de sempre (emptyFactor)

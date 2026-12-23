@@ -361,17 +361,20 @@ public sealed partial class WorldState
 
     // Índice derivado de _relationships: alvos (To) de cada From, ordenados por To. Permite ler as
     // relações de um NPC em O(grau) em vez de varrer o dicionário inteiro (crescia ~O(n²) com os anos).
-    // #147 (custo): os alvos, as relações (mesmo índice = mesma relação) e o carimbo de versão de cada dono numa entrada só: uma relação nova
-    // procurava o dono cinco vezes em três dicionários. Derivado, fora do snapshot e dos hashes.
+    // #525 (custo): um dicionário por dono, não três: a 10 mil cada consulta é uma espera de memória. Derivado, fora do snapshot e dos hashes.
     private readonly Dictionary<NpcId, OwnedRelationships> _relationshipsByFrom = [];
 
-    /// <summary>As relações de um dono, por id do alvo, e o carimbo que invalida só os caches dele (fica quando a última relação some).</summary>
-    private sealed class OwnedRelationships
+    /// <summary>As relações de um dono: os alvos em ordem de id, as relações (mesmo índice = mesma relação) e o carimbo de versão, que invalida só os caches dele. Sem relação, as listas
+    /// ficam vazias e o carimbo segue contando.</summary>
+    private sealed class OwnedRelationships(long versionFloor)
     {
-        public readonly List<NpcId> Targets = [];
-        public readonly List<Relationship> Relations = [];
-        public readonly RelationshipAxesStamp Stamp = new();
+        public readonly List<NpcId> Targets = new(8);
+        public readonly List<Relationship> Relations = new(8);
+        public readonly RelationshipAxesStamp Stamp = new(versionFloor);
     }
+
+    // #525: a maior versão de um dono que já saiu do índice. O carimbo novo parte dela: quem volta do agregado com o mesmo id nunca repete uma versão que uma resposta guardada conhece. Só sobe
+    private long _relationshipVersionFloor;
 
     private readonly List<Npc> _npcs;
     private readonly Dictionary<NpcId, Npc> _npcById;

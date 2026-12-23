@@ -520,22 +520,6 @@ public sealed partial class BehaviorDecisionSystem
         }
     }
 
-    [ThreadStatic] private static List<Npc>? _nearby;
-
-    /// <summary>Os vivos cuja célula (sem a pose de viagem) está a até <paramref name="radius"/> de <paramref name="at"/>, sem ordem.</summary>
-    internal static void LocatedWithin(AliveNpcIndex index, CellCoord at, int radius, List<Npc> into)
-    {
-        into.Clear();
-        for (int by = AliveNpcIndex.BlockOf(at.Y - radius), byEnd = AliveNpcIndex.BlockOf(at.Y + radius); by <= byEnd; by++)
-            for (int bx = AliveNpcIndex.BlockOf(at.X - radius), bxEnd = AliveNpcIndex.BlockOf(at.X + radius); bx <= bxEnd; bx++)
-            {
-                var cells = index.OccupiedInBlock(bx, by);
-                for (int c = 0; c < cells.Count; c++)
-                    if (Math.Abs(cells[c].Cell.X - at.X) <= radius && Math.Abs(cells[c].Cell.Y - at.Y) <= radius)
-                        into.AddRange(cells[c].Bucket);
-            }
-    }
-
     /// <summary>Quem socializa conversa com alguém que está por perto (AD-128): entre os vizinhos, o de quem mais gosta ou com
     /// quem mais combina. É assim que gente de oficinas e casas diferentes passa a se conhecer. Ninguém por perto: nada.</summary>
     private static bool? SocializeWithSomeoneNearby(WorldState world, Npc npc, long tick, TickContext ctx)
@@ -547,61 +531,8 @@ public sealed partial class BehaviorDecisionSystem
 
         // Desconhecidos: uma amostra pequena de quem está por perto, escolhida pelo menor hash (não depende da ordem dos
         // baldes do índice espacial, que muda ao reidratar). Numa multidão ninguém avalia a multidão inteira.
-        Span<long> sampleIds = stackalloc long[StrangersConsidered];
-        Span<ulong> sampleKeys = stackalloc ulong[StrangersConsidered];
-        int sampled = 0;
-        void Sample(Npc other, Span<long> sampleIds, Span<ulong> sampleKeys)
-        {
-            if (other.Id == npc.Id || other.City != npc.City) return;
-            ulong key = LivingWorld.Domain.Cities.Spatial.StableHash.Mix(other.Id.Value ^ (long)salt);
-            if (sampled < StrangersConsidered)
-            {
-                sampleIds[sampled] = other.Id.Value;
-                sampleKeys[sampled++] = key;
-                return;
-            }
-
-            int worst = 0;
-            for (int k = 1; k < sampled; k++)
-                if (sampleKeys[k] > sampleKeys[worst] || (sampleKeys[k] == sampleKeys[worst] && sampleIds[k] > sampleIds[worst])) worst = k;
-            if (key < sampleKeys[worst] || (key == sampleKeys[worst] && other.Id.Value < sampleIds[worst]))
-            {
-                sampleIds[worst] = other.Id.Value;
-                sampleKeys[worst] = key;
-            }
-        }
-
-        // AD-167: a amostra é a dos menores (chave, id) da janela, então não depende da ordem de visita. Com poucos vivos, varrer a
-        // lista deles custa menos que as (2r+1)² consultas ao índice por célula (a vila padrão: ~130 vivos contra 49 células)
-        var everyone = world.AliveNpcIndex.Alive;
-        int side = 2 * radius + 1;
-        List<Npc>? near = null;
-        if (everyone.Count <= 2 * side * side)
-        {
-            var here = npc.CurrentLocation;
-            for (int i = 0; i < everyone.Count; i++)
-            {
-                var other = everyone[i];
-                if (Math.Abs(other.CurrentLocation.X - here.X) <= radius && Math.Abs(other.CurrentLocation.Y - here.Y) <= radius)
-                    Sample(other, sampleIds, sampleKeys);
-            }
-        }
-        else
-        {
-            // #147 (custo): a janela sai das células com gente dos blocos que ela toca, não de uma pergunta por célula; com alguém no meio de uma viagem (a pose
-            // conta para os desconhecidos, não para os conhecidos), a amostra segue pela consulta de sempre
-            near = _nearby ??= [];
-            LocatedWithin(world.AliveNpcIndex, npc.CurrentLocation, radius, near);
-            if (!world.AliveNpcIndex.HasPoses)
-                for (int i = 0; i < near.Count; i++) Sample(near[i], sampleIds, sampleKeys);
-            else
-                for (int dy = -radius; dy <= radius; dy++)
-                    for (int dx = -radius; dx <= radius; dx++)
-                    {
-                        var bucket = world.AliveNpcIndex.At(new CellCoord(npc.CurrentLocation.X + dx, npc.CurrentLocation.Y + dy));
-                        for (int i = 0; i < bucket.Count; i++) Sample(bucket[i], sampleIds, sampleKeys);
-                    }
-        }
+        var strangers = new NearbySample.People();
+        int sampled = NearbySample.Of(world, npc, salt, radius, strangers);
 
         Npc? best = null;
         double bestAppeal = double.NegativeInfinity;
@@ -625,23 +556,17 @@ public sealed partial class BehaviorDecisionSystem
         }
 
         for (int k = 0; k < sampled; k++)
-            if (world.FindNpc(new NpcId(sampleIds[k])) is { } stranger)
-                Consider(stranger, world.RelationshipBetween(npc.Id, stranger.Id)?.Affection ?? 0.0);
+            Consider(strangers[k]!, world.FindRelationship(npc.Id, strangers[k]!.Id)?.Affection ?? 0.0);
 
         // Conhecidos que estão por perto entram sempre: quem tem amigo ao lado conversa com o amigo.
         var targets = world.RelationshipTargetsOf(npc.Id);
         var owned = world.RelationshipsFrom(npc.Id);
-        if (near is not null && near.Count < targets.Count) // #147 (custo): menos gente por perto que conhecidos: a relação de cada um dali, em vez de onde anda cada conhecido
-        {
-            for (int i = 0; i < near.Count; i++)
-                if (near[i] is { IsAlive: true } friend && friend != npc && friend.City == npc.City && world.RelationshipBetween(npc.Id, friend.Id) is { } bond)
-                    Consider(friend, bond.Affection);
-        }
-        else for (int i = 0; i < targets.Count; i++)
-                if (world.OtherOf(owned![i]) is { IsAlive: true } friend && friend.City == npc.City
-                    && Math.Abs(friend.CurrentLocation.X - npc.CurrentLocation.X) <= radius
-                    && Math.Abs(friend.CurrentLocation.Y - npc.CurrentLocation.Y) <= radius)
-                    Consider(friend, owned[i].Affection);
+        for (int i = 0; i < targets.Count; i++)
+            if (world.AliveNpcIndex.MayBeWithin(targets[i], npc.CurrentLocation, radius)
+                && world.FindNpc(targets[i]) is { IsAlive: true } friend && friend.City == npc.City
+                && Math.Abs(friend.CurrentLocation.X - npc.CurrentLocation.X) <= radius
+                && Math.Abs(friend.CurrentLocation.Y - npc.CurrentLocation.Y) <= radius)
+                Consider(friend, owned![i].Affection);
 
         if (best is null) return false;
         if (world.NeedsRules.Catalog is not null) // #147: a conversa alimenta os dois
@@ -670,8 +595,6 @@ public sealed partial class BehaviorDecisionSystem
         }
         return true;
     }
-
-    private const int StrangersConsidered = 8;
 
     /// <summary>Registra a compra que fechou: soma ao agregado do dia da oficina, e o comprador passa a ter relação de
     /// negócio com quem atende (Trade). O primeiro contato do par vira evento, na hora seguinte, pelo

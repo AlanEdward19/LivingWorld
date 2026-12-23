@@ -61,7 +61,7 @@ public class ArchivedBooksTests
             if (lost.Count > 0)
             {
                 Outings.AddRange(lost);
-                world.CareersLedger().OutingsSeen = [.. outings];
+                world.CareersLedger().OutingsSeen = outings;
                 world.CareersChanged();
             }
 

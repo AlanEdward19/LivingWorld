@@ -16,13 +16,11 @@ public sealed partial class WorldState
     /// primeira chamada para a chave; chamadas seguintes devolvem a mesma instância.</summary>
     internal Relationship GetOrCreateRelationship(RelationshipKey key, long now)
     {
-        if (!_relationships.TryGetValue(key, out var relationship))
-        {
-            relationship = Relationship.Initial(now);
-            _relationships[key] = relationship;
-            _relationshipOrder.Append(key, relationship);
-            IndexRelationship(key, relationship);
-        }
+        if (FindRelationship(key.From, key.To) is { } known) return known;
+        var relationship = Relationship.Initial(now);
+        _relationships[key] = relationship;
+        _relationshipOrder.Append(key, relationship);
+        IndexRelationship(key, relationship);
         return relationship;
     }
 
@@ -34,42 +32,17 @@ public sealed partial class WorldState
         IndexRelationship(key, relationship);
     }
 
-    /// <summary>Alvos das relações já existentes de <paramref name="from"/>, em ordem crescente de Id.</summary>
-    internal IReadOnlyList<NpcId> RelationshipTargetsOf(NpcId from) =>
-        _relationshipsByFrom.TryGetValue(from, out var owned) ? owned.Targets : [];
-
-    /// <summary>As relações de <paramref name="from"/> na mesma ordem de <see cref="RelationshipTargetsOf"/>, sem busca por
-    /// chave: quem só precisa varrer os eixos do dono (<c>"tem vínculo forte?"</c>) não paga um hash por relação. Nulo sem nenhuma.</summary>
-    internal List<Relationship>? RelationshipsFrom(NpcId from) =>
-        _relationshipsByFrom.TryGetValue(from, out var owned) && owned.Relations.Count > 0 ? owned.Relations : null;
-
-    /// <summary>#147 (custo): a pessoa do outro lado desta relação, sem buscar pelo id a cada volta pelos conhecidos.</summary>
-    internal Npc? OtherOf(Relationship relationship) => relationship.Other ??= FindNpc(relationship.To);
-
-    /// <summary>#147 (custo): a relação de <paramref name="from"/> com <paramref name="to"/> pela lista ordenada do dono, sem o hash do par; nula se não há.</summary>
-    internal Relationship? RelationshipBetween(NpcId from, NpcId to)
+    /// <summary>#525 (custo): a relação de <paramref name="from"/> para <paramref name="to"/>, a mesma de <see cref="Relationships"/>, pela lista curta do dono: quem pergunta por vários
+    /// conhecidos da mesma pessoa não espera uma busca no dicionário do mundo inteiro por conhecido.</summary>
+    internal Relationship? FindRelationship(NpcId from, NpcId to)
     {
         if (!_relationshipsByFrom.TryGetValue(from, out var owned)) return null;
-        int at = SlotOf(owned.Targets, to);
+        int at = FirstTarget(owned.Targets, to);
         return at < owned.Targets.Count && owned.Targets[at] == to ? owned.Relations[at] : null;
     }
 
-    /// <summary>Põe a relação no índice do dono e avança o carimbo dele (o conjunto de relações dele mudou).</summary>
-    private void IndexRelationship(RelationshipKey key, Relationship relationship)
-    {
-        if (!_relationshipsByFrom.TryGetValue(key.From, out var owned)) _relationshipsByFrom[key.From] = owned = new OwnedRelationships();
-        int at = SlotOf(owned.Targets, key.To);
-        owned.Targets.Insert(at, key.To);
-        owned.Relations.Insert(at, relationship);
-        relationship.OwnerStamp = owned.Stamp;
-        relationship.To = key.To;
-        relationship.Other = null;
-        owned.Stamp.Touch();
-        owned.Stamp.ListChanged(relationship);
-    }
-
-    /// <summary>Onde <paramref name="to"/> está (ou entraria) na lista ordenada por id.</summary>
-    private static int SlotOf(List<NpcId> targets, NpcId to)
+    /// <summary>O índice de <paramref name="to"/> nos alvos em ordem de id, ou onde ele entraria.</summary>
+    private static int FirstTarget(List<NpcId> targets, NpcId to)
     {
         int lo = 0, hi = targets.Count;
         while (lo < hi)
@@ -80,10 +53,39 @@ public sealed partial class WorldState
         return lo;
     }
 
+    /// <summary>Alvos das relações já existentes de <paramref name="from"/>, em ordem crescente de Id.</summary>
+    internal IReadOnlyList<NpcId> RelationshipTargetsOf(NpcId from) =>
+        _relationshipsByFrom.TryGetValue(from, out var owned) ? owned.Targets : [];
+
+    /// <summary>Quantas pessoas têm lugar no índice de relações (para testes): só quem está no mundo.</summary>
+    internal int RelationshipOwnerCount => _relationshipsByFrom.Count;
+
+    /// <summary>As relações de <paramref name="from"/> na mesma ordem de <see cref="RelationshipTargetsOf"/>, sem busca por
+    /// chave: quem só precisa varrer os eixos do dono (<c>"tem vínculo forte?"</c>) não paga um hash por relação.</summary>
+    internal List<Relationship>? RelationshipsFrom(NpcId from) =>
+        _relationshipsByFrom.TryGetValue(from, out var owned) && owned.Relations.Count > 0 ? owned.Relations : null;
+
+    /// <summary>Põe a relação nova no índice do dono, liga-a ao carimbo dele e o avança (o conjunto de relações dele mudou).</summary>
+    private void IndexRelationship(RelationshipKey key, Relationship relationship)
+    {
+        if (!_relationshipsByFrom.TryGetValue(key.From, out var owned)) _relationshipsByFrom[key.From] = owned = new OwnedRelationships(_relationshipVersionFloor);
+        int at = FirstTarget(owned.Targets, key.To);
+        owned.Targets.Insert(at, key.To);
+        owned.Relations.Insert(at, relationship);
+        relationship.OwnerStamp = owned.Stamp;
+        relationship.To = key.To;
+        relationship.Other = null;
+        owned.Stamp.Touch();
+        owned.Stamp.ListChanged(relationship);
+    }
+
     /// <summary>Versão das relações de <paramref name="from"/>: igual à da última consulta = nenhuma relação dele foi
     /// criada, removida nem teve eixo alterado.</summary>
     internal long RelationshipAxesVersionOf(NpcId from) =>
         _relationshipsByFrom.TryGetValue(from, out var owned) ? owned.Stamp.Version : 0;
+
+    /// <summary>#147 (custo): a pessoa do outro lado desta relação, sem buscar pelo id a cada volta pelos conhecidos.</summary>
+    internal Npc? OtherOf(Relationship relationship) => relationship.Other ??= FindNpc(relationship.To);
 
     /// <summary>#147: a relação com quem <paramref name="from"/> mais gosta, afeto acima de zero, empate pelo menor id; nula sem ninguém.</summary>
     internal Relationship? DearestOf(NpcId from)
@@ -98,15 +100,16 @@ public sealed partial class WorldState
         return best;
     }
 
-    private void UnindexRelationshipTarget(RelationshipKey key)
+    private void UnindexRelationship(RelationshipKey key)
     {
         if (!_relationshipsByFrom.TryGetValue(key.From, out var owned)) return;
         owned.Stamp.Touch();
-        int index = SlotOf(owned.Targets, key.To);
-        if (index == owned.Targets.Count || owned.Targets[index] != key.To) return;
+        int index = owned.Targets.IndexOf(key.To);
+        if (index < 0) return;
         owned.Stamp.ListChanged(owned.Relations[index]);
         owned.Targets.RemoveAt(index);
         owned.Relations.RemoveAt(index);
+        if (owned.Targets.Count == 0) owned.Targets.Capacity = owned.Relations.Capacity = 0; // quem saiu do mundo não segura as listas
     }
 
     internal void AddNpcWake(Npc npc) => _npcWakeBatch.Add(npc);
@@ -279,7 +282,7 @@ public sealed partial class WorldState
         _npcById.Remove(id);
         // quem o conhece não segue apontando para a linha que saiu (a relação pode ficar: a pessoa desmaterializada volta com o mesmo id)
         foreach (var owned in _relationshipsByFrom.Values)
-            if (SlotOf(owned.Targets, id) is var slot && slot < owned.Targets.Count && owned.Targets[slot] == id) owned.Relations[slot].Other = null;
+            if (FirstTarget(owned.Targets, id) is var slot && slot < owned.Targets.Count && owned.Targets[slot] == id) owned.Relations[slot].Other = null;
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 
@@ -303,22 +306,18 @@ public sealed partial class WorldState
     internal int RemoveRelationshipsOf(NpcId id)
     {
         int removed = 0;
-        if (_relationshipsByFrom.TryGetValue(id, out var owned))
-            foreach (var to in owned.Targets.ToArray())
-            {
-                var key = new RelationshipKey(id, to);
-                if (RemoveRelationship(key)) removed++;
-            }
+        if (_relationshipsByFrom.TryGetValue(id, out var mine))
+            foreach (var to in mine.Targets.ToArray())
+                if (RemoveRelationship(new RelationshipKey(id, to))) removed++;
+        if (mine is not null) _relationshipVersionFloor = Math.Max(_relationshipVersionFloor, mine.Stamp.Version);
+        _relationshipsByFrom.Remove(id); // #525: quem saiu do mundo não deixa dono vazio: o índice cresce com quem está, não com quem já viveu
 
-        // Quem tinha relação com ele: a ordem não importa (cada remoção só mexe no próprio par), mas vai ordenada por Id.
-        var owners = _relationshipsByFrom.Keys.ToArray();
-        Array.Sort(owners, (a, b) => a.Value.CompareTo(b.Value));
-        foreach (var from in owners)
+        // Quem tinha relação com ele, em qualquer ordem: cada remoção só mexe no próprio par, e nenhuma tira dono do índice.
+        foreach (var (from, owned) in _relationshipsByFrom)
         {
-            var key = new RelationshipKey(from, id);
-            if (RemoveRelationship(key)) removed++;
+            int at = FirstTarget(owned.Targets, id);
+            if (at < owned.Targets.Count && owned.Targets[at] == id && RemoveRelationship(new RelationshipKey(from, id))) removed++;
         }
-        _relationshipsByFrom.Remove(id); // ele saiu do mundo: nem o carimbo fica
         return removed;
     }
 
@@ -334,8 +333,7 @@ public sealed partial class WorldState
             CanonicalHashCache.MarkPropertyDirty(nameof(Crime));
         }
 
-        if (Careers?.OutingsSeen is not { } seen || !seen.Forget(id.Value)) return;
-        if (seen.Count == 0) Careers.OutingsSeen = null;
+        if (Careers?.RemoveOutingsOf(id.Value) is not true) return;
         CareersChanged();
         TrimCareers();
     }
@@ -345,7 +343,7 @@ public sealed partial class WorldState
     {
         if (!_relationships.Remove(key, out var removed)) return false;
         _relationshipOrder.Remove(removed);
-        UnindexRelationshipTarget(key);
+        UnindexRelationship(key);
         return true;
     }
 

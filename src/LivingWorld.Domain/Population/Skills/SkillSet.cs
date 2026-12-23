@@ -78,7 +78,7 @@ public sealed class SkillSet
     /// dos bytes alocados por tick. Uma pessoa tem poucas habilidades: a busca linear ganha da tabela de dispersão.</summary>
     private SkillSet Copy()
     {
-        if (_ids is not null) return new SkillSet(_ids, (double[])_values!.Clone());
+        if (_ids is not null) return new SkillSet(_ids, _values.AsSpan().ToArray());
         var source = _view!;
         var ids = new int[source.Count];
         var values = new double[source.Count];

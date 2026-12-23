@@ -46,8 +46,8 @@ public static class SocialOuting
     /// esperando. Só lê (seguro no reagendamento em paralelo).</summary>
     internal static long? GiveUpDueMs(WorldState world, Npc npc)
     {
-        if (world.Careers?.OutingsSeen is not { Count: > 0 } list || RulesOf(world) is not { } rules) return null;
-        return Find(list, npc.Id.Value, npc.CurrentLocation) is { AloneSinceMs: > 0 } seen && seen.GaveUpMs < seen.AloneSinceMs
+        if (world.Careers is not { HasOutings: true } ledger || RulesOf(world) is not { } rules) return null;
+        return Find(ledger, npc.Id.Value, npc.CurrentLocation) is { AloneSinceMs: > 0 } seen && seen.GaveUpMs < seen.AloneSinceMs
             ? seen.AloneSinceMs + rules.AloneGiveUpMin * 60_000L : null;
     }
 
@@ -70,7 +70,7 @@ public static class SocialOuting
         if (targets.Count == 0) return false;
         var owned = world.RelationshipsFrom(npc.Id);
         for (int i = 0; i < targets.Count; i++)
-            if (owned![i].Affection > 0 && world.OtherOf(owned[i]) is { IsAlive: true, Household: { } fh }
+            if (owned![i].Affection > 0 && world.FindNpc(targets[i]) is { IsAlive: true, Household: { } fh }
                 && world.FindHousehold(fh) is { IsHomeless: false } friendHome && friendHome.Location == cell)
                 return true;
         return false;
@@ -84,23 +84,18 @@ public static class SocialOuting
         if (RulesOf(world) is not { } rules) return false;
         var here = npc.CurrentLocation;
         bool atPlace = WaitingAt(world, npc, here, marketIndex, out bool wentOut);
-        var list = world.Careers?.OutingsSeen;
+        var ledger = world.Careers;
         bool changed = false;
-        if (list is not null)
+        if (ledger is not null)
         {
             long forget = rules.EmptyMemoryHours * (long)WorldMillis.PerHour;
-            // só as lembranças dela (#398: na vila de código todo despertar passa aqui)
-            if (list.Of(npc.Id.Value) is { } own && nowMs >= own.QuietUntilMs) // #147: sem espera aberta e sem nada a vencer, nem se olha
+            // só as lembranças dela (#398: na vila de código todo despertar passa aqui; varrer as de todos custava por NPC)
+            OutingSeen? next;
+            for (var seen = ledger.OutingsOf(npc.Id.Value); seen is not null; seen = next)
             {
-                long quiet = long.MaxValue;
-                for (int i = own.Seen.Count - 1; i >= 0; i--)
-                {
-                    var seen = own.Seen[i];
-                    if (seen.AloneSinceMs > 0 && (!atPlace || seen.X != here.X || seen.Y != here.Y)) { seen.AloneSinceMs = 0; changed = true; } // saiu de lá: a espera acabou
-                    if (seen.AloneSinceMs == 0 && (seen.GaveUpMs == 0 || nowMs - seen.GaveUpMs >= forget)) { list.RemoveAt(own, i); changed = true; }
-                    else quiet = Math.Min(quiet, seen.AloneSinceMs > 0 ? 0 : seen.GaveUpMs + forget);
-                }
-                own.QuietUntilMs = quiet;
+                next = seen.Next;
+                if (seen.AloneSinceMs > 0 && (!atPlace || seen.X != here.X || seen.Y != here.Y)) { seen.AloneSinceMs = 0; changed = true; } // saiu de lá: a espera acabou
+                if (seen.AloneSinceMs == 0 && (seen.GaveUpMs == 0 || nowMs - seen.GaveUpMs >= forget)) { ledger.RemoveOuting(seen); changed = true; }
             }
         }
 
@@ -114,23 +109,22 @@ public static class SocialOuting
                 someone = offShift || onShiftOnly;
             }
             else someone = SocialInteractions.AnyoneInReach(world, npc);
-            var seen = Find(world.Careers?.OutingsSeen, npc.Id.Value, here);
+            var seen = Find(world.Careers, npc.Id.Value, here);
             if (someone)
             {
-                if (seen is not null) { seen.AloneSinceMs = 0; seen.GaveUpMs = 0; changed = true; world.Careers!.OutingsSeen!.Of(npc.Id.Value)!.QuietUntilMs = 0; } // viu gente: o lugar não é vazio a essa hora
+                if (seen is not null) { seen.AloneSinceMs = 0; seen.GaveUpMs = 0; changed = true; } // viu gente: o lugar não é vazio a essa hora
             }
             else if (seen is null)
             {
-                Insert(world.CareersLedger(), new OutingSeen { Npc = npc.Id.Value, X = here.X, Y = here.Y, AloneSinceMs = nowMs });
+                world.CareersLedger().AddOuting(new OutingSeen { Npc = npc.Id.Value, X = here.X, Y = here.Y, AloneSinceMs = nowMs });
                 changed = true;
             }
-            else if (seen.AloneSinceMs == 0) { seen.AloneSinceMs = nowMs; changed = true; world.Careers!.OutingsSeen!.Of(npc.Id.Value)!.QuietUntilMs = 0; }
+            else if (seen.AloneSinceMs == 0) { seen.AloneSinceMs = nowMs; changed = true; }
             else if (nowMs - seen.AloneSinceMs >= rules.AloneGiveUpMin * 60_000L && seen.GaveUpMs < seen.AloneSinceMs) { seen.GaveUpMs = nowMs; changed = true; world.InventionTally.OutingsGaveUp++; } // desistiu
         }
 
-        if (world.Careers?.OutingsSeen is { Count: 0 }) world.Careers.OutingsSeen = null;
         if (changed) world.CareersChanged();
-        if (changed && world.Careers?.OutingsSeen is null) world.TrimCareers(); // #398: o livro só de lembranças (a vila de código) que esvaziou volta a nulo, como o snapshot o restaura
+        if (changed && world.Careers is not { HasOutings: true }) world.TrimCareers(); // #398: o livro só de lembranças (a vila de código) que esvaziou volta a nulo, como o snapshot o restaura
         // #441: o olhar de novo na hora seguinte (#353) é de quem espera gente no lugar de ver gente; quem achou companhia no fim do passeio fica com ela até o despertar seguinte.
         // #488: quem sai acorda quem fica (Left), então o olhar de hora em hora sobra só para a companhia que está no turno: ela some para dentro do posto ou sai na troca sem ser a partida de uma ida
         return someone && !wentOut && (!LeavingWakes(world) || onShiftOnly);
@@ -184,13 +178,9 @@ public static class SocialOuting
             if (to is not { } dest || dest == leaver.CurrentLocation) break;
             if (Math.Max(Math.Abs(dest.X - here.X), Math.Abs(dest.Y - here.Y)) <= 3 // vai para perto: segue ao alcance
                 || SocialInteractions.AnyoneStayingInReachBut(world, stays, leaver)) continue;
-            var seen = Find(world.Careers?.OutingsSeen, stays.Id.Value, here);
-            if (seen is null) Insert(world.CareersLedger(), new OutingSeen { Npc = stays.Id.Value, X = here.X, Y = here.Y, AloneSinceMs = nowMs });
-            else if (seen.AloneSinceMs == 0)
-            {
-                seen.AloneSinceMs = nowMs;
-                world.Careers!.OutingsSeen!.Of(stays.Id.Value)!.QuietUntilMs = 0;
-            }
+            var seen = Find(world.Careers, stays.Id.Value, here);
+            if (seen is null) world.CareersLedger().AddOuting(new OutingSeen { Npc = stays.Id.Value, X = here.X, Y = here.Y, AloneSinceMs = nowMs });
+            else if (seen.AloneSinceMs == 0) seen.AloneSinceMs = nowMs;
             else continue;
             world.CareersChanged();
             // o despertar marcado antes da desistência fica; sem despertar marcado, a pessoa está no lote desta hora e se reagenda pela desistência ao decidir
@@ -219,14 +209,14 @@ public static class SocialOuting
     internal static bool GaveUpHere(WorldState world, Npc npc)
     {
         if (RulesOf(world) is null) return false;
-        return Find(world.Careers?.OutingsSeen, npc.Id.Value, npc.CurrentLocation) is { AloneSinceMs: > 0 } seen && seen.GaveUpMs >= seen.AloneSinceMs;
+        return Find(world.Careers, npc.Id.Value, npc.CurrentLocation) is { AloneSinceMs: > 0 } seen && seen.GaveUpMs >= seen.AloneSinceMs;
     }
 
     /// <summary>O peso da vontade de ir a <paramref name="cell"/> agora pelo que a pessoa lembra: <c>emptyFactor</c> se ela achou o lugar vazio a até <c>emptyHourSpan</c> horas desta hora do dia,
     /// dentro de <c>emptyMemoryHours</c>; 1 sem lembrança (ou sem o dado). Só lê.</summary>
     internal static double Belief(WorldState world, Npc npc, CellCoord cell, long nowMs)
     {
-        if (RulesOf(world) is not { } rules || Find(world.Careers?.OutingsSeen, npc.Id.Value, cell) is not { GaveUpMs: > 0 } seen) return 1;
+        if (RulesOf(world) is not { } rules || Find(world.Careers, npc.Id.Value, cell) is not { GaveUpMs: > 0 } seen) return 1;
         if (nowMs - seen.GaveUpMs >= rules.EmptyMemoryHours * (long)WorldMillis.PerHour) return 1;
         // #495: o lugar que ela acabou de achar vazio (há menos de emptyHourSpan horas) ela não procura de novo: o sorteio da folga vale o bloco todo, e o peso baixo ainda caía no mesmo lugar a cada volta
         // para casa (o Seu Tomás ia ao largo vazio, esperava a desistência, voltava e ia de novo, das 6 h às 8 h)
@@ -237,14 +227,10 @@ public static class SocialOuting
         return Math.Min(gap, day - gap) <= rules.EmptyHourSpan ? rules.EmptyFactor : 1;
     }
 
-    private static OutingSeen? Find(OutingBook? book, long npc, CellCoord cell)
+    private static OutingSeen? Find(CareerLedger? ledger, long npc, CellCoord cell)
     {
-        if (book?.Of(npc) is not { } own) return null;
-        var seen = own.Seen;
-        for (int i = 0; i < seen.Count; i++)
-            if (seen[i].X == cell.X && seen[i].Y == cell.Y) return seen[i];
+        for (var seen = ledger?.OutingsOf(npc); seen is not null; seen = seen.Next)
+            if (seen.X == cell.X && seen.Y == cell.Y) return seen;
         return null;
     }
-
-    private static void Insert(CareerLedger ledger, OutingSeen seen) => (ledger.OutingsSeen ??= []).Add(seen);
 }
