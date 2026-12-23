@@ -168,9 +168,8 @@ public static class Crossing
             .Union(waited, StringComparer.Ordinal).Union((home?.PowerIds ?? []).Except(capsule.Powers?.KnownPowers ?? [], StringComparer.Ordinal), StringComparer.Ordinal).ToList();
         if (powers.Count == 0)
         {
-            if (home is null) return;
-            PowerPractices.Keep(world, body.Id, capsule.Carrier ?? home);
-            world.RemoveExtraordinaryCarrier(body.Id); // perdeu lá o que tinha
+            if ((capsule.Carrier ?? home) is { } had) PowerPractices.Keep(world, body.Id, had); // aqui ninguém conhece o poder dele, e ele não desaprende
+            if (home is not null) world.RemoveExtraordinaryCarrier(body.Id); // perdeu lá o que tinha
             return;
         }
         var carried = capsule.Carrier ?? home!;

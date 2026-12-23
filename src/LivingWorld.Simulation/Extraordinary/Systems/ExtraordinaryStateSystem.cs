@@ -232,12 +232,10 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         return resolved;
     }
 
-    /// <summary>A pessoa com estes poderes, um deles novo: quem não tinha nenhum retoma o que já aprendeu (#825).</summary>
-    private static ExtraordinaryCarrierState Endowed(WorldState world, Npc npc, IReadOnlyList<string> powerIds)
-    {
-        var resolved = Resolve(world, npc, powerIds);
-        return world.CarrierOf(npc.Id) is null ? PowerPractices.Recall(world, resolved) : resolved;
-    }
+    /// <summary>A pessoa com estes poderes, um deles novo: quem não tinha nenhum retoma o que já aprendeu (#825). Ter registro de portador não diz que
+    /// tinha: a possessão e a memória mexida criam um, sem poder.</summary>
+    private static ExtraordinaryCarrierState Endowed(WorldState world, Npc npc, IReadOnlyList<string> powerIds) =>
+        PowerPractices.Recall(world, Resolve(world, npc, powerIds));
 
     internal static ExtraordinaryCarrierState Resolve(WorldState world, Npc npc, IReadOnlyList<string> powerIds)
     {

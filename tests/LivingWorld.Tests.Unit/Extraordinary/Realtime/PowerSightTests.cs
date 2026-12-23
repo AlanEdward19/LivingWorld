@@ -123,6 +123,31 @@ public class PowerSightTests
         Assert.Equal(on, int.Parse(assault.Payload.Split('|')[5], System.Globalization.CultureInfo.InvariantCulture) > 0);
     }
 
+    /// <summary>A procura por perto acha as mesmas pessoas que a varredura de todos os vivos: na rua, viajando e dentro dos prédios, ao longo do dia.</summary>
+    [Fact]
+    public void The_witnesses_found_nearby_are_the_ones_a_scan_of_everyone_finds()
+    {
+        var a = Of(3, Glow, "lume", player: false, block: "\"Conduct\": { \"SeenStrikes\": true }");
+        const int Minute = 60_000;
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", Minute).IsSuccess);
+        int found = 0, inside = 0, travelling = 0;
+        for (int round = 0; round < 24 * 6; round++)
+        {
+            for (int i = 0; i < 10; i++) a.Clock.Tick(a.World, Minute);
+            foreach (var author in a.World.Npcs.Where(n => n.IsAlive))
+            {
+                var here = a.World.AliveNpcIndex.At(author.CurrentLocation).Where(n => n.Id != author.Id);
+                bool Stranger(Npc n) => n.Household is null || n.Household != author.Household;
+                var scan = a.World.Npcs.Where(n => PowerWitness.Sees(a.World, n, author)).Union(here.Where(Stranger)).OrderBy(n => n.Id.Value).ToList();
+                Assert.Equal(scan, PowerWitness.Of(a.World, author, author.CurrentLocation, PowerCombat.Motive).Where(Stranger));
+                found += scan.Count;
+                inside += scan.Count(n => n.Interior is not null);
+                travelling += scan.Count(n => PlayerGround.PoseOf(a.World, n) != n.CurrentLocation && n.Interior is null);
+            }
+        }
+        Assert.True(found > 100 && inside > 0 && travelling > 0, $"{found} {inside} {travelling}");
+    }
+
     [Theory]
     [InlineData("\"SightM\": 0", "SightM")]
     [InlineData("\"DefenseSeconds\": -1", "DefenseSeconds")]

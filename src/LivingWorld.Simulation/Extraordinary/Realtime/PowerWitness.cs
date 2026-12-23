@@ -84,9 +84,31 @@ public static class PowerWitness
             long? inside = PlayerGround.InsideBuilding(world, offender);
             int sight = Sight(world);
             bool through = SeeThroughMechanic.Exists(world);
-            present = present.Union(world.AliveNpcIndex.Alive.Where(n => InView(world, n, offender, here, inside, sight, through)));
+            present = present.Union(Around(world, here, sight).Where(n => InView(world, n, offender, here, inside, sight, through)));
         }
         return present.OrderBy(n => n.Id.Value).ToList();
+    }
+
+    /// <summary>Quem pode estar a até <paramref name="sight"/> células de <paramref name="here"/>, com sobra e repetição, sem percorrer os vivos do mundo: quem está
+    /// parado sai do índice por bloco; quem viaja e quem está dentro de prédio têm a pose noutra célula, e vêm das listas deles.</summary>
+    private static IEnumerable<Npc> Around(WorldState world, CellCoord here, int sight)
+    {
+        var index = world.AliveNpcIndex;
+        int x0 = AliveNpcIndex.BlockOf(here.X - sight), x1 = AliveNpcIndex.BlockOf(here.X + sight);
+        int y0 = AliveNpcIndex.BlockOf(here.Y - sight), y1 = AliveNpcIndex.BlockOf(here.Y + sight);
+        if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > index.Alive.Count) return index.Alive;
+        var near = new List<Npc>();
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                foreach (var cell in index.OccupiedInBlock(x, y)) near.AddRange(cell.Bucket);
+        if (world.FineTime) near.AddRange(index.Travellers());
+        foreach (var group in index.InteriorGroups())
+        {
+            if (world.FindBuilding(new BuildingId(group.Building)) is not { Position: { } origin }) continue;
+            foreach (var npc in group.People)
+                if (npc.Interior is { } inside && Math.Abs(origin.X + inside.LocalCell.X - here.X) <= sight && Math.Abs(origin.Y + inside.LocalCell.Y - here.Y) <= sight) near.Add(npc);
+        }
+        return near;
     }
 
     /// <summary>O poder apareceu (uso ou forma): cada pessoa que vê reage uma vez por dia ao mesmo portador.</summary>

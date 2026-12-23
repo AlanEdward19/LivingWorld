@@ -2,6 +2,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Snapshot;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
@@ -36,6 +37,43 @@ public class PowerPracticeTests
         Assert.Equal(["alta"], a.State.Runtime.LearnedForms!);
         Assert.True(PowerCommands.Form(a.World, a.Ctx, a.Hero, "alta").IsSuccess); // sem treinar de novo
         Assert.Null(a.World.PowerOrigins); // nada fica guardado à parte
+    }
+
+    /// <summary>A possessão deixa um registro de portador sem poder nenhum: a prática volta do mesmo jeito.</summary>
+    [Fact]
+    public void Who_was_possessed_in_between_still_gets_back_what_was_learned()
+    {
+        var a = Of(3, Core + ", " + Power("posse", "\"control.possess\""), "nucleo", player: false);
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { MasteryMilli = 40_000, LearnedForms = ["alta"] } });
+        Lose(a);
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, "posse").IsSuccess);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Other, "posse", a.Hero.Id, null).Value!.Applied);
+        Assert.Empty(a.State.PowerIds);
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "nucleo").IsSuccess);
+        Assert.Equal((40_000, "alta"), (a.State.Runtime!.MasteryMilli, Assert.Single(a.State.Runtime.LearnedForms!)));
+        Assert.Null(a.World.PowerOrigins);
+    }
+
+    /// <summary>Noutro universo ninguém conhece o poder dele, e ele chega sem portador: não desaprende, usa o que sabe com um poder de lá e volta com tudo.</summary>
+    [Fact]
+    public void Who_crosses_to_where_the_power_does_not_exist_keeps_what_was_learned_there_and_back()
+    {
+        var a = Trained(player: false);
+        var b = Of(4, Core.Replace("nucleo", "outro", StringComparison.Ordinal), "outro", player: false);
+        a.World.UseMultiverse(new());
+        b.World.UseMultiverse(new());
+        var abroad = Crossing.Arrive(b.World, b.Ctx, Crossing.Leave(a.World, a.Ctx, a.Hero, b.World.Seed));
+        Assert.Null(b.World.CarrierOf(abroad.Id));
+        Assert.Equal((abroad.Id.Value, 40_000), Assert.Single(b.World.PowerOrigins!.Practice!) is var p ? (p.NpcId, p.MasteryMilli) : default);
+
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(b.World, b.Ctx, abroad.Id, "outro").IsSuccess);
+        var there = b.World.CarrierOf(abroad.Id)!;
+        Assert.Equal((40_000, "alta"), (there.Runtime!.MasteryMilli, Assert.Single(there.Runtime.LearnedForms!)));
+        b.World.UpsertExtraordinaryCarrier(there with { Runtime = there.Runtime with { MasteryMilli = 50_000 } });
+
+        var back = Crossing.Arrive(a.World, a.Ctx, Crossing.Leave(b.World, b.Ctx, abroad, a.World.Seed));
+        Assert.Equal(a.Hero.Id, back.Id);
+        Assert.Equal((50_000, "alta"), (a.State.Runtime!.MasteryMilli, Assert.Single(a.State.Runtime.LearnedForms!)));
     }
 
     [Fact]
