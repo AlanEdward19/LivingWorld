@@ -35,11 +35,14 @@ que, e o que ficou quando acabou. Esta entrega é o motor (leitura). Rota e tela
 6. Cidade fundida: a mãe é a herdeira e as técnicas transferidas aparecem como passadas a ela.
 7. A linhagem é contada mesmo com pais e avós já arquivados.
 8. Log antigo, sem a cidade no evento, ainda situa quem morreu ou saiu do mundo.
+9. Morte e cria de bicho, que usam os mesmos números de id, não entram na fome da cidade nem na linhagem.
+10. Cidade absorvida guarda o que o mundo viveu enquanto ela existia, e nada de antes ou depois.
 
 ## Dado guardado e desempenho
 
 Nenhum campo novo no mundo salvo. A consulta roda fora do tick, linear no log: 41 ms com 200 mil
 eventos (melhor de 5). O tick só muda no texto de três eventos raros.
+Quando um deles vira fato histórico, o texto entra no hash; com as regras padrão isso não acontece, e os hashes gravados não mudam.
 
 ## Fora de escopo
 

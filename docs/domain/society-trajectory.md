@@ -23,7 +23,7 @@ Fato que ninguém da cidade conta não aparece na terceira, mesmo que tenha acon
 | `emigration`, `arrival` | `Emigrated` | episódio, por cidade de destino ou de origem |
 | `outbreak_started`, `outbreak_ended` | `OutbreakStarted`, `OutbreakEnded` | único |
 | `technology_discovered`, `technology_adopted` | os do mesmo nome | único |
-| `sky_impact`, `grid_failure`, `world_ended` | `AsteroidImpact`, `GridFailure`, `WorldEnded` | único, em toda cidade de pé |
+| `sky_impact`, `grid_failure`, `world_ended` | `AsteroidImpact`, `GridFailure`, `WorldEnded` | único, em toda cidade de pé naquele dia |
 
 **Episódio**: enquanto houver um evento por ano, sem pular ano, é o mesmo marco, com a contagem e o primeiro e o último tick.
 
@@ -44,7 +44,7 @@ primeira depois do último. Quem chama entrega a série; sem ela, os dois lados 
 
 Cidade que foi absorvida ou ficou sem ninguém: a herdeira, as cidades-filhas (e onde cada uma continua), as técnicas que ela usou e
 quem ainda as usa (com a marca das que passaram na fusão) e quantos descendentes do fundador vivem. A linhagem sai dos nascimentos
-guardados na história, porque os mortos antigos já foram arquivados.
+guardados na história, porque os mortos antigos já foram arquivados. Cria de bicho grava o mesmo tipo de evento e fica de fora.
 
 ## Onde fica a cidade no evento
 

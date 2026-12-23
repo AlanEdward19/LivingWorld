@@ -207,7 +207,7 @@ public class SocietyTrajectoryTests
         var tale = Assert.Single(SocietyTaleQuery.Of(s.World, s.Daughter.Id).Value!);
         var belief = HistoryBeliefQuery.BeliefOf(s.World, s.Daughter.Id, fact.Id).Value!;
         Assert.Equal((belief.DistortedTick, belief.DistortedMagnitude), (tale.ToldTick, tale.ToldMagnitude));
-        Assert.Equal(["Kind", "Narrative", "ReportId", "ToldMagnitude", "ToldTick"], typeof(SocietyTale).GetProperties().Select(p => p.Name).Order());
+        Assert.Equal(["Kind", "ReportId", "ToldMagnitude", "ToldTick"], typeof(SocietyTale).GetProperties().Select(p => p.Name).Order());
     }
 
     [Fact]
@@ -256,9 +256,71 @@ public class SocietyTrajectoryTests
         long founder = 9_001, child = 9_002;
         var s = new Story(founder);
         // Fundador e filho já arquivados: só os nascimentos guardados ligam o neto, que está vivo.
-        s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 1, WorldEventKind.Birth, [new NpcId(child), new NpcId(1), new NpcId(founder)], null, 0.8, ""));
-        s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 2, WorldEventKind.Birth, [s.World.Npcs[3].Id, new NpcId(child), new NpcId(1)], null, 0.8, ""));
+        s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 1, WorldEventKind.Birth, [], null, 0.8, $"{child}|1|{founder}|5"));
+        s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 2, WorldEventKind.Birth, [], null, 0.8, $"{s.World.Npcs[3].Id.Value}|1|{child}|6"));
+        // Cria de bicho, com três ids de animal iguais aos de gente: não é da linhagem.
+        s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 3, WorldEventKind.Birth, [], null, 0.8, $"{founder}|{child}|{s.World.Npcs[4].Id.Value}"));
         s.Founder.JoinCity(s.Mother.Id);
         Assert.Equal(1, SocietyLegacyQuery.Of(s.World, s.Daughter.Id, [], Engine).Value!.FounderDescendants);
+    }
+
+    [Fact]
+    public void The_birth_record_of_the_engine_names_the_child_the_mother_and_the_father()
+    {
+        var (world, _) = ScenarioRunner.Create(42, historyRules: HistoryRules.Default);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 3 * world.Calendar.HoursPerYear);
+        var births = world.Facts.Where(f => f.Kind == WorldEventKind.Birth).Select(SocietyLegacyQuery.BirthOf).OfType<(long Child, long Mother, long Father)>().ToList();
+        Assert.NotEmpty(births);
+        Assert.All(births, b =>
+        {
+            if (world.FindNpc(new NpcId(b.Child)) is { } child) Assert.Equal((b.Mother, b.Father), (child.MotherId!.Value.Value, child.FatherId!.Value.Value));
+        });
+        Assert.Contains(births, b => world.FindNpc(new NpcId(b.Child)) is not null);
+    }
+
+    [Theory]
+    [InlineData(WorldEventKind.Starvation)]
+    [InlineData(WorldEventKind.Dehydration)]
+    public void An_animal_that_dies_of_hunger_is_no_famine_of_the_city(WorldEventKind kind)
+    {
+        var s = new Story();
+        s.Log1(5, kind, $"{s.Founder.Id.Value}", system: "fauna-lifecycle"); // o id é de bicho, e há gente com o mesmo número
+        Assert.Empty(s.Of(s.Daughter));
+        s.Log1(6, kind, $"{s.Founder.Id.Value}", system: "Unknown"); // log antigo de gente
+        Assert.Single(s.Of(s.Daughter));
+    }
+
+    /// <summary>Cada formato é o do emissor; a cidade errada no lugar da outra reprova.</summary>
+    [Theory]
+    [InlineData(WorldEventKind.Dehydration, "7|sede|{0}", "thirst")]
+    [InlineData(WorldEventKind.OutbreakStarted, "3|7|{0}", "outbreak_started")]
+    [InlineData(WorldEventKind.OutbreakEnded, "3|{0}|120", "outbreak_ended")]
+    [InlineData(WorldEventKind.TechnologyDiscovered, "{0}|1|4.2|", "technology_discovered")]
+    [InlineData(WorldEventKind.TechnologyAdopted, "{0}|1|4.2", "technology_adopted")]
+    [InlineData(WorldEventKind.GridFailure, "9|2|6", "grid_failure")]
+    [InlineData(WorldEventKind.WorldEnded, "9|supernova", "world_ended")]
+    public void Each_event_becomes_its_milestone_in_the_city_it_names(WorldEventKind kind, string payload, string milestone)
+    {
+        var s = new Story();
+        s.Log1(5, kind, string.Format(System.Globalization.CultureInfo.InvariantCulture, payload, s.Daughter.Id.Value));
+        Assert.Equal(milestone, Assert.Single(s.Of(s.Daughter)).Kind);
+        Assert.Equal(payload.Contains("{0}", StringComparison.Ordinal) ? 0 : 1, s.Of(s.Mother).Count);
+    }
+
+    [Fact]
+    public void A_city_keeps_what_the_world_lived_while_it_stood_and_nothing_from_before_or_after()
+    {
+        var s = new Story();
+        var late = new City(s.World.NextCityId(), ScenarioRunner.DefaultVillageLocation, 100, s.Mother.Id, AggregatePopulationPool.Empty);
+        s.World.AddCity(late);
+        s.Log1(50, WorldEventKind.AsteroidImpact, "1|9|2|3"); // antes de ela existir
+        s.Log1(150, WorldEventKind.GridFailure, "2|9|6");
+        s.World.MergeCityInto(late, s.Mother);
+        s.Log1(200, WorldEventKind.CityMerged, $"{late.Id.Value}|{s.Mother.Id.Value}");
+        s.Log1(250, WorldEventKind.AsteroidImpact, "3|9|2|3"); // depois de absorvida
+        Assert.Equal([SocietyMilestones.GridFailure, SocietyMilestones.MergedInto], s.Of(late).Select(m => m.Kind));
+        Assert.Equal(4, s.Of(s.Mother).Count);
+        s.Log.Events.RemoveAll(e => e.Kind == WorldEventKind.CityMerged);
+        Assert.Empty(s.Of(late)); // sem a data da fusão no log, não se afirma o que ela viveu
     }
 }

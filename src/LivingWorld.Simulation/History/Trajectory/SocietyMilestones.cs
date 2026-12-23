@@ -10,7 +10,11 @@ internal readonly record struct MilestoneRole(CityId City, string Kind, CityId? 
 
 /// <summary>Um tipo de marco: como o evento vira papel de cidade. <see cref="Episode"/>: muitos eventos pequenos (mortes de fome, partidas)
 /// formam um marco só, do primeiro ao último ano seguido em que acontecem.</summary>
-internal sealed record MilestoneKind(bool Episode, Func<WorldState, WorldEvent, string[], IEnumerable<MilestoneRole>> Roles);
+internal sealed record MilestoneKind(bool Episode, Func<WorldState, WorldEvent, string[], IEnumerable<MilestoneRole>> Roles)
+{
+    /// <summary>Acontecimento do mundo inteiro: o evento não diz cidade nenhuma.</summary>
+    public bool WorldWide { get; init; }
+}
 
 /// <summary>Os marcos da trajetória de uma sociedade (issue #125), num registro aberto: um sistema novo que transforma cidades (cultura,
 /// organização, governo, tratado) acrescenta uma linha aqui e aparece na trajetória, sem mexer na consulta.</summary>
@@ -41,14 +45,21 @@ public static class SocietyMilestones
     /// <summary>Os tipos de evento que viram marco: quem lê um log grande pode filtrar por eles antes.</summary>
     public static IReadOnlyCollection<WorldEventKind> EventKinds => Kinds.Keys;
 
-    internal static MilestoneKind? Of(WorldEventKind kind) => Kinds.GetValueOrDefault(kind);
+    /// <summary>O marco que este evento é, ou nulo. Bicho também nasce e morre de fome no mesmo log, e o id dele é igual ao de alguma
+    /// pessoa: a fome dele não é da cidade.</summary>
+    internal static MilestoneKind? Of(WorldEvent evt) =>
+        evt.SourceSystem == Ecology.FaunaLifecycleSystem.SystemName ? null : Kinds.GetValueOrDefault(evt.Kind);
+
+    /// <summary>O evento em que <paramref name="city"/> foi absorvida por outra, se está no log.</summary>
+    internal static WorldEvent? AbsorptionOf(CityId city, IReadOnlyList<WorldEvent> events) =>
+        events.FirstOrDefault(e => e.Kind == WorldEventKind.CityMerged && CityAt(e.Payload.Split('|'), 0) == city);
 
     private static MilestoneKind Pair(string first, string second) => new(false, (_, _, p) =>
         CityAt(p, 0) is { } a && CityAt(p, 1) is { } b ? [new MilestoneRole(a, first, b), new MilestoneRole(b, second, a)] : []);
 
-    /// <summary>Acontecimento do mundo inteiro: é marco de toda cidade que existia e ainda não tinha sido absorvida.</summary>
+    /// <summary>Marco de toda cidade já fundada; a consulta tira o que veio depois de a cidade ser absorvida.</summary>
     private static MilestoneKind Everywhere(string kind) => new(false, (world, evt, _) => world.Cities
-        .Where(c => c.FoundedAtTick <= evt.Tick && c.MergedIntoCityId is null).OrderBy(c => c.Id.Value).Select(c => new MilestoneRole(c.Id, kind)));
+        .Where(c => c.FoundedAtTick <= evt.Tick).OrderBy(c => c.Id.Value).Select(c => new MilestoneRole(c.Id, kind))) { WorldWide = true };
 
     /// <summary><c>pessoa|destino ou "fora"|origem</c>. Log de antes da #125 não traz a origem: quem saiu do mundo guarda a cidade em que
     /// vivia; de quem trocou de cidade só se sabe a chegada.</summary>
