@@ -7,6 +7,7 @@ que sobrava parava na cidade. As quatro peças moram em `EconomyRules.Circulatio
 
 ## Ferro das casas (`HomeWares`, `HomeWaresSystem`, mensal, depois da folha)
 - Cada casa quer um jogo: 3 kg de panela e fogo, mais 1 kg por adulto (faca, ferramenta de quintal). Gasta 12% ao ano.
+- O jogo em uso não vira matéria-prima de invenção; só o que passa dele. A carteira de quem um jogador conduz não compra sozinha.
 - Compra o que falta da oficina mais barata da cidade, só com a moeda acima de 20 dias de jornal por morador.
 - O que ela podia pagar e não havia pronto vira encomenda da cidade (`City.Commons.WareOrders`), somada ao livro de
   encomendas da oficina (`ToolMechanic.OrderBook`): o ferreiro trabalha porque a casa pediu.

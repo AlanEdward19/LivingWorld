@@ -15,7 +15,8 @@ namespace LivingWorld.Simulation.Economy.Circulation;
 /// <summary>#168: o ferro das casas (<see cref="HomeWaresRules"/>), <c>Monthly</c>, depois da folha. A faca, a panela e a ferramenta de
 /// quintal se gastam; a casa que tem moeda acima da reserva compra o que falta da oficina da cidade que faz ferramenta, e o que não havia
 /// pronto fica encomendado (<see cref="CityCommons.WareOrders"/>, que a oficina soma às encomendas da fazenda). O ferro mora no estoque da
-/// casa: herança, mudança e furto já o levam. Quem não tem as peças perde mais despensa (<see cref="SpoilageFactor"/>).</summary>
+/// casa: herança, mudança e furto já o levam. A carteira
+/// de quem um jogador conduz não entra: ele compra se quiser. Quem não tem as peças perde mais despensa (<see cref="SpoilageFactor"/>).</summary>
 [LivingCapability("HOME_WARES", Events = [WorldEventKind.HomeWaresBought], Consumers = ["economy.production", "household.spoilage", "timeline"])]
 [RunsAfter(typeof(WagePaymentSystem))]
 public sealed class HomeWaresSystem : ISimulationSystem
@@ -53,7 +54,7 @@ public sealed class HomeWaresSystem : ISimulationSystem
                 wearDue += kit * rules.WearPerYear / calendar.MonthsPerYear;
                 long missing = (long)Math.Ceiling(kit) - home.Stock.GetValueOrDefault(ware);
                 if (missing <= 0) continue;
-                long spare = PavingDecision.MeansOf(world, home.Id.Value) - keepPerHead * home.Members.Count;
+                long spare = PavingDecision.MeansOf(world, home.Id.Value, spareConducted: true) - keepPerHead * home.Members.Count;
                 missing -= Buy(world, ctx, city, makers, home, ware, missing, ref spare);
                 long price = makers.Count == 0 ? long.MaxValue : Math.Max(1, makers[0].Prices[ware]);
                 if (spare >= price) orders += Math.Min(missing, spare / price);
@@ -94,7 +95,7 @@ public sealed class HomeWaresSystem : ISimulationSystem
             if (bought >= wanted) break;
             long price = Math.Max(1, shop.Prices[ware]);
             long units = Math.Min(Math.Min(wanted - bought, shop.Stock.GetValueOrDefault(ware)), spare / price);
-            if (units <= 0 || !PavingDecision.PayFrom(world, ctx, city, [home.Id.Value], units * price)) continue;
+            if (units <= 0 || !PavingDecision.PayFrom(world, ctx, city, [home.Id.Value], units * price, spareConducted: true)) continue;
             shop.Withdraw(ware, units);
             shop.CreditTreasury(new Money(units * price));
             home.Deposit(ware, units);
@@ -110,6 +111,15 @@ public sealed class HomeWaresSystem : ISimulationSystem
     /// <summary>Encomendas das casas da cidade para este recurso (a oficina as soma às da fazenda); 0 sem a regra.</summary>
     internal static long OrdersOf(WorldState world, CityId city, int resourceId) =>
         world.EconomyRules.Circulation?.HomeWares is not null && WareOf(world)?.Id == resourceId ? world.FindCity(city)?.Commons?.WareOrders ?? 0 : 0;
+
+    /// <summary>O que a casa tem de <paramref name="resource"/> para usar como matéria: a faca, a panela e a ferramenta em uso não se derretem
+    /// para fazer outra coisa, só o que passa do jogo dela.</summary>
+    internal static long SpareOf(WorldState world, Household home, ResourceType resource)
+    {
+        long have = home.Stock.GetValueOrDefault(resource);
+        if (have <= 0 || world.EconomyRules.Circulation?.HomeWares is not { } rules || WareOf(world) is not { } ware || ware != resource) return have;
+        return Math.Max(0, have - (long)Math.Ceiling(KitOf(world, home, rules)));
+    }
 
     /// <summary>Quanto a despensa desta casa perde em relação à casa com o jogo completo (1 = igual; sem peça nenhuma, 1 +
     /// <see cref="HomeWaresRules.BareSpoilage"/>).</summary>

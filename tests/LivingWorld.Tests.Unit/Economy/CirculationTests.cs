@@ -104,6 +104,43 @@ public sealed class CirculationTests
     }
 
     [Fact]
+    public void The_knife_and_the_pot_in_use_are_not_raw_material()
+    {
+        var rules = new HomeWaresRules();
+        var (world, _, _) = Create(new CirculationRules { HomeWares = rules });
+        var home = world.Households.First(h => !h.IsEmpty);
+        long kit = (long)Math.Ceiling(HomeWaresSystem.KitOf(world, home, rules));
+        home.Withdraw(Iron, home.Stock.GetValueOrDefault(Iron));
+        home.Deposit(Iron, kit);
+        Assert.Equal(0, HomeWaresSystem.SpareOf(world, home, Iron));
+        home.Deposit(Iron, 2);
+        Assert.Equal(2, HomeWaresSystem.SpareOf(world, home, Iron)); // o que sobra do jogo, sim
+        home.Deposit(Food, 7);
+        Assert.Equal(home.Stock[Food], HomeWaresSystem.SpareOf(world, home, Food));
+        Assert.Equal(kit + 2, HomeWaresSystem.SpareOf(Create(null).World, home, Iron)); // sem a regra, tudo como antes
+    }
+
+    [Fact]
+    public void The_wallet_of_who_a_player_conducts_does_not_buy_wares_for_the_house()
+    {
+        var (world, _, _) = Create(new CirculationRules { HomeWares = new() });
+        world.Workplaces.First(w => w.LocationType.Id == 2).Deposit(Iron, 500, world.EconomyRules);
+        var home = world.Households.Where(h => h.Members.Count >= 2).OrderBy(h => h.Id.Value).First();
+        foreach (var npc in world.Npcs) npc.TryDebitWallet(npc.Wallet);
+        var player = world.FindNpc(home.Members[0])!;
+        player.CreditWallet(new Money(100_000));
+        Assert.True(player.Incarnate("jogador").IsSuccess);
+        new HomeWaresSystem().Tick(world, Ctx(world));
+        Assert.Equal((0L, 100_000L), (home.Stock.GetValueOrDefault(Iron), player.Wallet.Amount));
+
+        var other = world.FindNpc(home.Members[1])!; // a moeda dos outros da casa segue comprando
+        other.CreditWallet(new Money(100_000));
+        new HomeWaresSystem().Tick(world, Ctx(world));
+        Assert.True(home.Stock.GetValueOrDefault(Iron) > 0 && other.Wallet.Amount < 100_000);
+        Assert.Equal(100_000, player.Wallet.Amount);
+    }
+
+    [Fact]
     public void Orders_from_houses_reach_the_forge_order_book()
     {
         var (world, _, _) = Create(new CirculationRules { HomeWares = new() });
