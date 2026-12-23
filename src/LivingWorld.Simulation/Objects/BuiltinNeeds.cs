@@ -42,6 +42,7 @@ public sealed class BuiltinNeeds
             if (needs[i] is not JsonObject entry || entry["id"] is not JsonValue v || !v.TryGetValue(out string? id) || !NeedIds.IsBuiltin(id)) continue;
             string at = $"Needs[{i}]";
             if (!seen.Add(id)) return Result<BuiltinNeeds>.Fail($"{at}.id: '{id}' já existe");
+            if (IsTaken(entry) && root.ContainsKey(Fields.First(f => f.Need == id).Root)) continue; // já lida: o JSON saiu de HomeLifeLoader.Extend
             if (entry["decayPerHour"] is null) return Result<BuiltinNeeds>.Fail($"{at}.decayPerHour: número maior ou igual a 0");
             foreach (var (field, value) in entry)
                 if (field != "id" && taken.Move(root, id, field, value, at) is { } error) return Result<BuiltinNeeds>.Fail(error);

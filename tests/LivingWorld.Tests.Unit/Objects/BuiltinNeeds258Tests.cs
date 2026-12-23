@@ -126,4 +126,13 @@ public class BuiltinNeeds258Tests
 
         Assert.Contains("Needs[0].variation.jitter", ObjectCatalogScenarioLoader.Load(root).Error);
     }
+
+    [Fact]
+    public void The_scenario_already_joined_with_its_catalogs_loads_again_into_the_same_world()
+    {
+        var joined = SandboxFixtures.Parse();
+        Assert.True(HomeLifeLoader.Extend(joined).IsSuccess);
+
+        Assert.Equal(HashAfter(SandboxFixtures.Parse(), 6), HashAfter(joined, 6));
+    }
 }

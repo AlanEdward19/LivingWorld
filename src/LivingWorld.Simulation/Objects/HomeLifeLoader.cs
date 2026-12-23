@@ -20,7 +20,20 @@ public static class HomeLifeLoader
     }
 
     /// <summary>Acrescenta ao <paramref name="root"/> os catálogos de <c>CatalogExtends</c> (lista de nomes): o que o cenário já declara vence por id.</summary>
-    public static Result<Unit> Extend(JsonObject root)
+    public static Result<Unit> Extend(JsonObject root) => Extend(root, out _);
+
+    /// <param name="builtin">#258: fome, sede, sono e social que o cenário declarou no bloco <c>Needs</c> (lidas antes dos catálogos; o nível de partida delas vence o do catálogo). O JSON que sai pode ser carregado de novo.</param>
+    public static Result<Unit> Extend(JsonObject root, out BuiltinNeeds builtin)
+    {
+        builtin = new BuiltinNeeds();
+        var taken = BuiltinNeeds.Take(root);
+        if (!taken.IsSuccess) return Result<Unit>.Fail(taken.Error!);
+        builtin = taken.Value!;
+        var extended = ExtendCatalogs(root);
+        return extended.IsSuccess ? builtin.ApplyStart(root) : extended;
+    }
+
+    private static Result<Unit> ExtendCatalogs(JsonObject root)
     {
         if (root["CatalogExtends"] is null) return Result<Unit>.Ok(Unit.Value);
         if (root["CatalogExtends"] is not JsonArray names) return Result<Unit>.Fail("CatalogExtends: precisa ser uma lista de nomes");
