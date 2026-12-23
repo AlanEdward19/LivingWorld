@@ -119,9 +119,9 @@ public class PowerConductTests
     }
 
     /// <summary>#659: perto da borda, a mira a toda distância cai fora do mapa e o uso a recusa: quem tinha para onde saltar ficava parado diante de quem
-    /// ataca. Em todo chão aberto da borda de onde um salto dentro do mapa afasta mais de 6 m, a pessoa foge.</summary>
+    /// ataca. Em todo chão aberto do mapa de onde um salto afasta mais de 6 m, a pessoa foge, caia a mira fora do mapa, na água ou num prédio.</summary>
     [Fact]
-    public void Who_flees_near_the_edge_of_the_map_still_leaps()
+    public void Who_has_somewhere_to_leap_flees_whatever_the_far_aim_falls_on()
     {
         var a = Of(3, Power("fuga", "\"movement.leap:20:4\""), "fuga", apart: 1, player: false);
         var (world, map) = (a.World, a.World.Map);
@@ -129,8 +129,8 @@ public class PowerConductTests
         Assert.True(LivingWorld.Simulation.Extraordinary.Mechanics.LeapMechanic.Leap.TryParse("movement.leap:20:4", out var leap));
         var rested = a.State;
         bool Free(CellCoord c) => map.TryGetCell(c, out _) && PowerMobility.ObstacleM(world, c) <= 0;
-        int tried = 0;
-        foreach (var cell in map.Cells.Select(c => c.Coord).Where(c => Math.Min(Math.Min(c.X, c.Y), Math.Min(map.Width - 1 - c.X, map.Height - 1 - c.Y)) is >= 4 and <= 8))
+        int far = (int)(leap.RangeM * 0.95 / world.Players.CellM), outside = 0, water = 0, building = 0;
+        foreach (var cell in map.Cells.Select(c => c.Coord))
         {
             var beside = new CellCoord(cell.X + 1, cell.Y);
             if (!Free(cell) || !Free(beside)) continue;
@@ -142,13 +142,19 @@ public class PowerConductTests
                 PowerMobility.PlanLeap(world, a.Hero, "fuga", leap, new CellCoord(cell.X + d.Item1 * n, cell.Y + d.Item2 * n)) is { IsSuccess: true, Value.Landing: { } l }
                 && map.TryGetCell(l, out _) && Math.Max(Math.Abs(l.X - cell.X), Math.Abs(l.Y - cell.Y)) >= 5));
             if (!canLeap) continue;
-            tried++;
+            foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (-1, 0) })
+            {
+                var aim = new CellCoord(cell.X + dx * far, cell.Y + dy * far);
+                if (!map.TryGetCell(aim, out var on)) outside++;
+                else if (on.HasWater) water++;
+                else if (PowerMobility.ObstacleM(world, aim) > 0) building++;
+            }
             Assert.True(PowerConduct.Escape(world, a.Ctx, a.Hero, a.Other), $"parado em {cell}");
             var air = PowerMobility.AirOf(world, a.Hero)!;
             Assert.True(map.TryGetCell(new CellCoord((int)(air.ToX / FinePose.PerCell), (int)(air.ToY / FinePose.PerCell)), out _));
             world.UpsertExtraordinaryCarrier(rested);
         }
-        Assert.True(tried > 50, $"só {tried} lugares");
+        Assert.True(outside > 50 && water > 50 && building > 50, $"miras fora {outside}, na água {water}, em prédio {building}");
     }
 
     [Theory]

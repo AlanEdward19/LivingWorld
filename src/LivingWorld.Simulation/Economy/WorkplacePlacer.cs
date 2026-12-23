@@ -29,6 +29,15 @@ public static class WorkplacePlacer
         }
 
         var city = NearestCity(world.ActiveCities(), workplace.Location);
+        if (workplace.NoBuilding) // #349: a feira, a loja fora do recorte: só o ponto por onde se vai a ela
+        {
+            var open = new Workplace(
+                world.NextWorkplaceIdAndAdvance(), workplace.LocationType, workplace.Location, workplace.MaxVacancies,
+                employees: [], workplace.Stock, workplace.Treasury, workplace.Prices, city.Id, owner: workplace.Owner);
+            world.AddWorkplace(open);
+            return Result<Workplace>.Ok(open);
+        }
+
         int buildingTypeId = workplace.LocationType.Id;
         var candidateId = new BuildingId(world.NextBuildingId);
         var shape = BuildingSizes.For(world, candidateId, buildingTypeId, workplace.MaxVacancies); // #214: pelo que é e pela turma
