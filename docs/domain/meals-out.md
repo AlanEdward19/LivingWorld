@@ -1,6 +1,6 @@
 # Comida de fora: lojas, feira, lanchonete e marmita (#349)
 
-> Para humanos. Código: `MealsOut`, `Groceries` (`Ranked`, `FairDue`), `ShoppingLoader.MealsOut`, `CareerWork`, `WorkplacePlacer`.
+> Para humanos. Código: `MealsOut`, `FairGround`, `Groceries` (`Ranked`, `FairDue`), `ShoppingLoader.MealsOut`, `CareerWork`, `WorkplacePlacer`.
 > Dado: `Shopping.groceries.stores` e `Shopping.mealsOut` em `scenarios/catalog/home-life.json`; `places` 6–9 em `careers.json`;
 > `Workplaces[]` 6–9 em `scenarios/periods/sandbox-casal.json`. Compra da casa: [groceries](groceries.md).
 
@@ -44,7 +44,17 @@ Com a fome abaixo de `hungerBelow` (65) e em casa, a pessoa sai para comer por u
 
 ## Lugar sem prédio (`Workplaces[].NoBuilding`)
 Caixa, estoque e preço num ponto do mapa, sem casa construída e sem vaga (`MaxVacancies` 0; o carregador recusa outra coisa).
-A feira tem banca no largo só enquanto está aberta (o cliente ainda não a desenha: #788); os outros ficam fora do mapa, como o escritório da carreira.
+A feira tem banca no largo só enquanto está aberta; os outros ficam fora do mapa, como o escritório da carreira.
+
+## A feira à vista (#788)
+- `fair.stalls` (4): quantas barracas o motor monta (`FairGround`), encostadas nas paredes do largo, do ponto da feira para fora. Nunca
+  em rua, na frente de porta nem na passagem dela; sem parede que chegue, no aberto. É só desenho: 0 ou ausente, o mundo é o mesmo.
+- Quem está na parada da ida (`stayMin`) aparece numa barraca, virado para a mesa; a caminho segue fora do mapa. O corpo do jogador
+  não: a cena de fora é que o mostra.
+- Contrato, aditivo: `livingState.fairs` no retrato da cidade; `fairUpserts` e `fairRemoved` no delta (`stalls[].cell` e `side`, `goods`,
+  `opensAtMs`, `closesAtMs`); a pessoa traz `actionTarget` `stall`.
+- Godot (`fair_stalls.gd`): a feira é um nó e um desenho (malha repartida), sem nada por quadro. A mesa sai 0,4 m da parede e o meio da
+  célula fica livre; quem anda desvia dela pelo índice dos postes.
 
 ## Para o cliente (contrato, aditivo)
 - `reach` da casa (`errands`): verbos `store:<tipo>` (com `quantity`) e `eatout:<tipo>`, um por lugar aberto na chegada e que cabe antes
@@ -70,4 +80,4 @@ A feira tem banca no largo só enquanto está aberta (o cliente ainda não a des
 
 Comem mais da despensa porque a pausa do turno deixou de ser de graça; o supermercado e a feira seguram o gasto. Sem luz
 adoece menos gente porque a marmita leva a sobra da véspera antes de ela passar.
-Testes: `MealsOut349Tests`, `client/godot/tests/test_groceries.gd`.
+Testes: `MealsOut349Tests`, `Fair788Tests`, `client/godot/tests/test_groceries.gd`, `test_fair_stalls_788.gd`.
