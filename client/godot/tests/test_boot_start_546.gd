@@ -3,6 +3,8 @@ extends "res://tests/test_base.gd"
 ## entrar no mundo nunca depende de a leitura em segundo plano ter acabado. Tempo de verdade: `bash scripts/client-open.sh`.
 
 const FakeTransport := preload("res://tests/fake_transport.gd")
+const ApiClient := preload("res://Contract/api_client.gd")
+const Sandbox := preload("res://tests/test_menu_wizard_539.gd")
 const BOOT := "res://Scenes/boot.gd"
 const LATE := ["res://Scenes/app.gd", "res://Scenes/world_view.gd", "res://Scenes/dev_steps.gd", "res://Scenes/dev/reel_steps.gd",
 	"res://Scenes/menu/menu_steps.gd", "res://Scenes/render/building_renderer.gd", "res://Scenes/render/terrain_renderer.gd",
@@ -48,6 +50,55 @@ func test_entering_at_once_does_not_need_the_background_read() -> void:
 	var boot = load(BOOT).new()
 	eq(boot._app_script().resource_path, boot.APP, "sem leitura em segundo plano, lê na hora")
 	boot.free()
+
+
+## Quem escolhe o mundo com a leitura ainda em curso vê "Entrando no mundo", com os quadros andando, e só entra quando ela acaba.
+func test_entering_during_the_background_read_keeps_the_loading_screen_alive() -> void:
+	var boot = load(BOOT).new()
+	boot.quit_fn = func(): pass
+	var reading: Array = [true]
+	boot.app_reading = func() -> bool: return reading[0]
+	tree.root.add_child(boot)
+	boot.settings.path = "user://teste_546.cfg"
+	boot.menu._enter_world()
+	boot.menu._enter_world() # dois cliques não abrem dois mundos
+	for _i in 3:
+		await tree.process_frame
+	check(boot.app == null and boot.menu != null, "o jogo espera a leitura sem prender o quadro")
+	if boot.menu != null:
+		check(boot.menu.loading.is_visible_in_tree() and not boot.menu.title.visible, "com a tela de entrada à vista")
+	reading[0] = false
+	check(await wait_until(func() -> bool: return boot.app != null, 10), "acabou a leitura: entra")
+	eq(boot.menu, null, "e o menu sai")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://teste_546.cfg"))
+	boot.free()
+
+
+## O menu apaga as marcas do pedido (início rápido, Continuar) assim que ele volta; quem espera a leitura entra com elas assim mesmo.
+func test_the_body_of_who_enters_during_the_read_is_not_lost() -> void:
+	var worlds: Array = []
+	var kinds: Array = []
+	for remembered in [false, true]: # o 1º clique cria o mundo; o 2º o retoma, com corpo lembrado
+		var boot = load(BOOT).new()
+		boot.quit_fn = func(): pass
+		var reading: Array = [true]
+		boot.app_reading = func() -> bool: return reading[0]
+		tree.root.add_child(boot)
+		boot.settings.path = "user://teste_546.cfg"
+		boot.menu.api = ApiClient.new(Sandbox.new()._creating_transport(worlds))
+		boot.menu.api.validate_shapes = false
+		boot.menu.wizard.poll_seconds = 0.0
+		await boot.menu.refresh_server()
+		if remembered:
+			boot.settings.remember_body(String(worlds[0].name), 7)
+		boot.child_entered_tree.connect(func(node: Node): if node == boot.app: kinds.append([node.quick_start, node.resume_body, node.fresh_world]))
+		await boot.menu.quick_start("sandbox-casal")
+		check(boot.app == null and boot.menu != null and boot.menu.loading.visible, "espera com a tela de entrada")
+		reading[0] = false
+		check(await wait_until(func() -> bool: return boot.app != null, 10), "entra")
+		boot.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://teste_546.cfg"))
+	eq(kinds, [[true, false, false], [false, true, false]], "[início rápido, corpo da última sessão, mundo novo] de cada entrada")
 
 
 func test_steps_are_read_from_the_command_line_without_the_dev_script() -> void:

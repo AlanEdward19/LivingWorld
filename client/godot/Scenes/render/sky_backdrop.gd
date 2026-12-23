@@ -73,7 +73,7 @@ vec3 land_at(vec2 p) {
 }
 void vertex() {
 	ndc = VERTEX.xy;
-	POSITION = vec4(VERTEX.xy, 0.0, 1.0); // o fundo de tudo (profundidade invertida: 0 é o infinito)
+	POSITION = vec4(VERTEX.xy, CLIP_SPACE_FAR, 1.0); // o fundo de tudo: 0 no Forward+, -1 na Compatibilidade (OpenGL), onde 0 cobria a cidade
 }
 void fragment() {
 	bool flat_view = PROJECTION_MATRIX[3][3] > 0.5; // ortogonal: raios paralelos saindo de cada ponto da tela

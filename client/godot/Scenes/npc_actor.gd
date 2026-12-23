@@ -16,6 +16,7 @@ const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const PowerBody := preload("res://Scenes/power/power_body.gd")
 
 const LEG_X := 0.08
 ## #237: o corpo deitado fica centrado na origem do ator (a pose antiga ia de z -1,43 a -0,28: com a origem na cama, o corpo cruzava a parede de trás)
@@ -128,6 +129,7 @@ var _use_w := 0.0 ## #315: peso das mãos no alvo do uso (sobe ao chegar, sem es
 var use_bed := false ## o interior liga: cama só dentro de casa
 var _selected := false
 var _hovered := false
+var power = null ## #692: `PowerBody` (forma e pose de poder); null em quem não tem poder à vista: nada a mais
 var spec: Dictionary = {} ## aparência derivada do estado (Look.spec_of); vazio = corpo base
 var near_detail := false ## LOD "perto": ferramenta, objeto em uso e rosto
 var face_point := Vector3.INF ## alvo da ação (pessoa com quem conversa, oficina): o NPC parado vira para lá
@@ -244,6 +246,8 @@ func apply_outfit(outfit: Variant) -> void:
 	if _hat != null:
 		_hat.visible = String(worn.get("kind", "")) != "sleep" # de pijama, sem chapéu
 		_fit_hair()
+	if power != null:
+		power.dress()
 
 
 ## Uma peça do motor como a figura a guarda (sujeira e conservação em degraus de 10); vazia se não há peça.
@@ -669,6 +673,8 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	if spec.is_empty():
 		return
 	_apply_look(before)
+	if power != null: # #692: a forma de poder por cima do que o motor vestiu
+		power.dress()
 	if _first_person: # #538: o chapéu, o rosto e a barba refeitos agora também ficam fora da 1ª pessoa
 		_own_head_layers()
 
@@ -942,7 +948,7 @@ func _route_flat() -> bool:
 
 ## #589: a sonda do chão vale aqui: há sonda e (sem zona) em todo lugar, ou o corpo está numa célula com relevo.
 func probing() -> bool:
-	return _has_probe and (ground_zone == null or _in_relief)
+	return _has_probe and _footing > 0.0 and (ground_zone == null or _in_relief)
 
 
 func foot_ground(ahead: float, across: float = 0.0) -> float:
@@ -958,7 +964,7 @@ func foot_ground(ahead: float, across: float = 0.0) -> float:
 			if not y is float or is_nan(y): # chão plano ali (rua, lote): a altura da rota naquele ponto
 				y = _base_y + (_route_dy(d, along) if route else 0.0)
 			high = maxf(high, float(y))
-		raw = high - position.y
+		raw = (high - position.y) * _footing
 	elif route:
 		raw = _route_dy(d, ahead)
 	return clampf(raw / maxf(scale.y, 0.01), -BodyPose.MAX_STEP, BodyPose.MAX_STEP)
@@ -1174,6 +1180,7 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 
 
 var avoid := Vector3.ZERO ## AD-197r: desvio (só desenho) de quem anda ao redor de quem está parado; some nas pontas do trecho
+var aloft := false ## #653: no ar por poder (`power.air`: voo, salto, amarra): a altura é a do motor, o chão embaixo não puxa o corpo
 var avoid_goal := Vector3.ZERO
 
 
@@ -1274,7 +1281,7 @@ func set_hovered(hovered: bool) -> void:
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float) -> void:
 	if frozen:
-		if _has_probe and position != _frozen_at: # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
+		if _has_probe and (position != _frozen_at or _footing != (0.0 if in_air() else 1.0)): # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
 			_on_ground()
 		return
 	if avoid != avoid_goal:
@@ -1285,7 +1292,7 @@ func advance_motion(dt: float) -> void:
 		if not far_lod and walk.heading.length_squared() > 0.0001:
 			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
 		if _has_probe:
-			_on_ground()
+			_on_ground(dt)
 		return
 	if _t < 1.0:
 		_t = minf(1.0, _t + dt / _duration)
@@ -1296,14 +1303,24 @@ func advance_motion(dt: float) -> void:
 		if heading.length() > 0.01 and not far_lod:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
 	if _has_probe:
-		_on_ground()
+		_on_ground(dt)
 
 
 ## #589: com o chão medido (`ground_probe`: a rampa, o degrau, a soleira), o corpo vai na altura média do chão entre os pés (meia passada
 ## atrás e à frente; o rig ainda desce o quadril o que o pé de apoio mais baixo pede); os pés acham o deles (`foot_ground`). Sem a sonda, a altura é a da rota do motor.
 const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
 const LYING_REACH := 0.9 ## #611: unidades do boneco: do meio do corpo deitado à cabeça e aos pés
-func _on_ground() -> void:
+func _on_ground(dt := INF) -> void: # sem `dt` (mundo em pausa): assenta na hora
+	var footing := 0.0 if in_air() else 1.0
+	if _footing != footing:
+		_footing = move_toward(_footing, footing, dt / FOOTING_S) if _footed else footing
+	_footed = true
+	if _footing <= 0.0: # no ar a altura é a do motor: o chão embaixo não puxa o corpo nem estica a perna
+		position.y = _on_plane().y
+		_ground_y = NAN
+		_in_relief = false
+		_frozen_at = position
+		return
 	if ground_zone != null: # no jogo: só nas células com relevo (fora delas o chão é o plano da rota; uma consulta por quadro)
 		_in_relief = not ground_zone.is_empty() and (ground_zone.has(Grid.to_cell(position)) or _reaches_relief())
 		if not _in_relief:
@@ -1350,8 +1367,20 @@ func _on_ground() -> void:
 	# ele: nada dele entra no chão, nem a perna do lado da rua na beira da margem (#589); e ajoelhado também
 	# (em pausa também: a pose não é refeita, as pernas não acham o chão de cada pé)
 	position.y = sum / 3.0 if _rig != null and _rig.active and not lying and not frozen and UseMotion.base_of(now) != UseMotion.KNEEL else high
+	if _footing < 1.0:
+		position.y = lerpf(_base_y, position.y, _footing)
 	_ground_y = position.y
 	_frozen_at = position
+
+
+## #611/#698: não pisa no chão: no ar por poder (`aloft`), ou a rota ou o andar o põe acima do plano (o telhado por cima do qual se passa a pé).
+func in_air() -> bool:
+	return aloft or (position.y > 0.0001 and _on_plane().y > 0.0001)
+
+
+const FOOTING_S := 0.15 ## quem pousa na margem ou sai voando dela passa de uma altura à outra neste tempo, sem tranco (o leito fica até 33 cm abaixo do plano)
+var _footing := 1.0 ## 1 = apoiado no chão, 0 = no ar
+var _footed := false ## já houve um quadro: quem aparece no ar ou no chão nasce assim, sem passagem
 
 
 ## #611: o pé que pisa passa da célula do centro do corpo: quem sai da água tinha o de trás ou o da frente ainda sobre a descida, até
@@ -1436,6 +1465,11 @@ var posed_frame := -1000000 ## #564: quadro (do NpcRenderer) da última pose ref
 func pose_now() -> void:
 	animate(_anim_accum)
 	_anim_accum = 0.0
+
+
+## #692: de onde sai o efeito de poder ("hands", "chest", "eyes"), no mundo e relativo ao corpo.
+func power_socket(socket: String) -> Vector3:
+	return PowerBody.socket(self, socket)
 
 
 ## Postura pela emoção e pela doença, por cima da pose da ação: cabeça baixa, encolhido, duro ou leve.
@@ -1943,5 +1977,7 @@ func _animate(dt: float) -> void:
 	_drawn_rig = rig_on
 	if rig_on:
 		_rig.finalize(self, effective == "sleep" or UseMotion.lying(effective))
+	if power != null: # #692: a pose de poder sai da de sempre e volta a ela
+		power.apply(dt)
 	if _ring != null and (_selected or _hovered):
 		_ring.rotation.y = _clock * 1.5
