@@ -235,6 +235,7 @@
           "cityId": {
             "value": "string"
           },
+          "damagePm?": "number",
           "floors": "number",
           "groundDoors?": "[]",
           "groundFootprint": "[]",
@@ -559,6 +560,59 @@
             "professionId": "number",
             "professionName?": "string",
             "sex": "string"
+          },
+          "power?": {
+            "air?": {
+              "anchor?": {
+                "height": "number",
+                "x": "number",
+                "y": "number"
+              },
+              "anchorBuildingId?": "number",
+              "apex?": "number",
+              "endMs?": "number",
+              "fromHeight?": "number",
+              "height": "number",
+              "kind": "string",
+              "route?": [
+                {
+                  "x": "number",
+                  "y": "number"
+                }
+              ],
+              "routeHeights?": [
+                "number"
+              ],
+              "startMs?": "number",
+              "toCell?": {
+                "x": "number",
+                "y": "number"
+              }
+            },
+            "casts": [
+              {
+                "durationMs": "number",
+                "effectId": "string",
+                "hitAt?": {
+                  "h": "number",
+                  "x": "number",
+                  "y": "number"
+                },
+                "hitMs?": "number",
+                "releaseMs?": "number",
+                "startMs": "number",
+                "targetCell?": {
+                  "x": "number",
+                  "y": "number"
+                },
+                "targetNpcId?": "number"
+              }
+            ],
+            "charge": "number",
+            "energy": "number",
+            "energyMax": "number",
+            "formId?": "string",
+            "manifested": "boolean"
           },
           "relocationDestination?": {
             "x": "number",

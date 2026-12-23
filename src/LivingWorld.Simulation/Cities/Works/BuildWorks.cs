@@ -71,6 +71,7 @@ public static class BuildWorks
         ground.Lodgers.RemoveAll(id => world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } h
             || h.Dwelling is not { } d || !SharesDwelling(world, h, d));
         if (rules.HouseIsWork) StartHouses(world, ctx);
+        if (world.Extraordinary.Enabled) RepairWorks.Start(world, ctx); // ADR-0073: só poder danifica prédio
         ReturnFromLeave(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
@@ -113,10 +114,12 @@ public static class BuildWorks
         }
     }
 
-    internal static string TypeOf(BuildWork work) => work.Kind == BuildKind.House ? "casa" : "oficina";
+    internal static string TypeOf(BuildWork work) => work.Kind switch { BuildKind.House => "casa", BuildKind.Repair => "reparo", _ => "oficina" };
 
     private static bool OwnerGone(WorldState world, BuildWork work)
     {
+        if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
+            return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (world.FindHousehold(new HouseholdId(work.Household)) is not { IsEmpty: false } home) return true;
         foreach (var id in home.Members)
@@ -420,6 +423,8 @@ public static class BuildWorks
     /// parte que queimou, e o material, o mutirão e o fim são os de toda obra.</summary>
     internal static BuildWork Rebuild(WorldState world, TickContext ctx, City city, Building ruin, Household household, int burntPm, long cause)
     {
+        foreach (var repair in world.Ground!.Builds.Where(w => w.Building == ruin.Id.Value).ToList()) Abandon(world, ctx, repair, "fogo"); // ADR-0073: o reparo aberto não vale mais: a casa inteira se refaz
+        ruin.Mend(ruin.DamagePm);
         ruin.UnderWork = world.Ground!.NextWorkId++;
         Building.TouchLayoutVersion();
         long hours = Math.Max(1, world.StreetRules.HouseHours * (long)burntPm / 1000);
@@ -430,12 +435,10 @@ public static class BuildWorks
     private static BuildWork OpenOn(WorldState world, TickContext ctx, City city, BuildKind kind, Building canteiro, CellCoord position, int croft,
         long household, long owner, long hours, long spent, string payload, long? cause = null)
     {
-        var ground = world.Ground!;
-        long id = canteiro.UnderWork!.Value;
         long now = ctx.CurrentTick;
-        var work = new BuildWork
+        return Register(world, ctx, new BuildWork
         {
-            Id = id,
+            Id = canteiro.UnderWork!.Value,
             City = city.Id.Value,
             Kind = kind,
             Building = canteiro.Id.Value,
@@ -449,10 +452,15 @@ public static class BuildWorks
             Spent = spent,
             StartTick = now,
             LastProgressTick = now,
-        };
+        }, payload, cause);
+    }
+
+    /// <summary>Põe a obra na lista com o material dela, o evento de início e quem ajuda.</summary>
+    internal static BuildWork Register(WorldState world, TickContext ctx, BuildWork work, string payload, long? cause = null)
+    {
         WorkMaterial.Plan(world, work); // AD-194
-        ground.Builds.Add(work);
-        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, id, work.City, TypeOf(work), work.X, work.Y, payload, cause: cause);
+        world.Ground!.Builds.Add(work);
+        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, work.Id, work.City, TypeOf(work), work.X, work.Y, payload, cause: cause);
         if (world.StreetRules.HelpersBuild) RefreshHelpers(world, work);
         SiteWork.Touch(world);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
@@ -623,7 +631,8 @@ public static class BuildWorks
         WorkHaul.Release(world, work); // AD-195: quem estava com carga a leva para casa
         SiteWork.Touch(world);
         if (world.FindBuilding(new BuildingId(work.Building)) is not { } building) return;
-        building.Complete(now);
+        if (work.Kind == BuildKind.Repair) RepairWorks.Finish(world, building, work);
+        else building.Complete(now);
         Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
         if (work.Kind == BuildKind.House)
         {
@@ -631,7 +640,7 @@ public static class BuildWorks
             if (!rented && world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
                 home.MoveIn(building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
         }
-        else LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
+        else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
         WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
             $"{building.Id.Value}|{work.HoursByCrew}|{work.HoursByHelpers}|{work.Paid}|{(now - work.StartTick) / world.Calendar.HoursPerDay}",
             cause: work.StartEventId);

@@ -58,6 +58,8 @@ public static class CausalPolicy
         WorldEventKind.ExtraordinaryConstructDamaged, WorldEventKind.ExtraordinaryConstructRemoved,
         WorldEventKind.CombatRound, WorldEventKind.CombatResolved, WorldEventKind.NpcInstantiated,
         WorldEventKind.IdentityChanged, WorldEventKind.PossessionResisted, WorldEventKind.PowerInvoked,
+        WorldEventKind.PowerFormChanged, WorldEventKind.PowerFormLearned, // ADR-0073: troca, perda e aprendizado de forma
+        WorldEventKind.StructureDamaged, // ADR-0073: o prédio atingido abre a obra de reparo
         // Jogador e histórico (derivados de um evento anterior)
         WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.FactRecorded,
         WorldEventKind.FireSpread, WorldEventKind.FireOut, WorldEventKind.BuildingBurned, // #210: vêm do foco

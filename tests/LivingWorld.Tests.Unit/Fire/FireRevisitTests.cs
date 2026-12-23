@@ -1,9 +1,7 @@
-using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Works;
@@ -138,6 +136,30 @@ public class FireRevisitTests
             Assert.Equal(0, v.World.Fire!.DamageOf(building.Id.Value));
             v.World.RemoveBuilding(building);
         }
+    }
+
+    /// <summary>ADR-0073: o reparo que estava aberto na casa não sobra ao lado da obra dela, nem leva o canteiro embora meses depois.</summary>
+    [Fact]
+    public void A_repair_already_open_on_a_house_that_burns_down_gives_way_to_the_rebuilding()
+    {
+        var v = new FireWorlds(rules: FireWorlds.Quiet with { MaxCrew = 0, SpreadPerStep = 0 });
+        var house = v.World.Buildings.First(b => b.UnderWork is null && BuildWorks.IsHouseType(v.World, b.BuildingTypeId) && v.World.Households.Any(h => h.Dwelling == b.Id && !h.IsEmpty));
+        house.TakeDamage(300);
+        RepairWorks.Start(v.World, v.Ctx);
+        Assert.Equal(BuildKind.Repair, Assert.Single(v.World.Ground!.Builds, w => w.Building == house.Id.Value).Kind);
+
+        Fires.IgniteBuilding(v.World, v.Ctx, "cozinha", house, 900);
+        for (int i = 0; i < 12 * 12 && v.World.Fire!.Burning; i++) v.Clock.Tick(v.World, Step);
+
+        var work = Assert.Single(v.World.Ground.Builds, w => w.Building == house.Id.Value);
+        Assert.Equal(BuildKind.House, work.Kind);
+        Assert.Equal(work.Id, house.UnderWork);
+        Assert.Equal(0, house.DamagePm);
+        BuildWorks.Finish(v.World, v.Ctx, work);
+        Assert.Null(house.UnderWork);
+        Assert.Contains(v.World.Households, h => h.Dwelling == house.Id && !h.IsEmpty);
+        v.Clock.Run(v.World, 48);
+        Assert.NotNull(v.World.FindBuilding(house.Id));
     }
 
     [Theory]

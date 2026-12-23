@@ -66,6 +66,11 @@ public class ApiContractTests
             LastWorkedTick = 4,
             Materials = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.WorkMaterialVisual>.Of([new(3, "madeira", 20, 5) { OnSite = 4 }]),
         };
+        // ADR-0073: uso de poder com forma, carga, um disparo com alvo e ponto em que bate, e o corpo no ar com todo campo cheio
+        public static readonly LivingWorld.Api.Visual.Catalogs.PowerVisual Power = new(
+            true, "forma-1", 0.5, 40, 100, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1000, 400, 9, Cell, 1200, 1400, new(1.5, 2.5, 1.2))]),
+            new("tether", 4.5, 1000, 1800, 9, Cell, 3, 3, new(1.5, 2, 9),
+                LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Domain.Geography.CellCoord>.Of([Cell]), LivingWorld.Api.Visual.Observable.ValueList<double>.Of([4.5])));
         public static readonly LivingWorld.Api.Visual.Catalogs.ExtraordinaryNpcVisual Extraordinary = new(
             ["voo"], true, "manifest", 1.2, "#ffffff", "faisca", new("hunger", 1, 2), 0.5, true, 1.5);
     }
@@ -82,12 +87,12 @@ public class ApiContractTests
         private static readonly LivingWorld.Api.Visual.Scope.NpcVisual Npc =
             new(new LivingWorld.Domain.Shared.NpcId(2), Cell, null, null, null,
                 ObservableSample.Extraordinary with { NeedSubstitution = null }, null)
-            { Observable = Observable };
+            { Observable = Observable, Power = new(false, null, 0, 0, 0, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1, 1, null, null)]), new("flight", 0)) };
         private static readonly LivingWorld.Api.Visual.Scope.CityVisual CityItem =
             new(City, "B", Cell, 0, new LivingWorld.Api.Visual.Projection.CellBounds(0, 0, 1, 1))
             { Density = new(0, 0, [new(null, 1)], 0) };
         private static readonly LivingWorld.Api.Visual.Scope.BuildingVisual Building =
-            new(new LivingWorld.Domain.Shared.BuildingId(8), City, -1, Cell);
+            new(new LivingWorld.Domain.Shared.BuildingId(8), City, -1, Cell) { DamagePm = 1 }; // ADR-0073: omitido quando o prédio está inteiro
 
         // AD-173: lote sem rua à frente, sem quintal e sem caminho (prédio de degrau sem rua): a rua é opcional na forma.
         private static readonly LivingWorld.Api.Visual.Scope.BuildingVisual BuildingWithoutStreet =
@@ -157,7 +162,7 @@ public class ApiContractTests
             Npcs = [new LivingWorld.Api.Visual.Scope.NpcVisual(new LivingWorld.Domain.Shared.NpcId(1), cell, ActionType.Work, city, cell,
                 ObservableSample.Extraordinary, new LivingWorld.Domain.Population.Appearance(1, 2, 3, 4))
             {
-                Observable = ObservableSample.Npc, ActionStartedAtTick = 3,
+                Observable = ObservableSample.Npc, Power = ObservableSample.Power, ActionStartedAtTick = 3,
                 ActionTarget = new LivingWorld.Simulation.Cities.Queries.NpcActionTargetDto("workplace", "1"), Intent = ActionType.Work,
                 IntentTarget = "workplace:1",
                 Route = [cell, cell], RouteArrivalAtMs = 5 * 3_600_000L, // AD-176: a rota de quem viaja (#597: em ms)
@@ -455,7 +460,7 @@ public class ApiContractTests
             [new LivingWorld.Api.Visual.Scope.NpcVisual(npc, cell, ActionType.Work, city, cell, ObservableSample.Extraordinary,
                 new LivingWorld.Domain.Population.Appearance(1, 2, 3, 4))
             {
-                Observable = ObservableSample.Npc, ActionStartedAtTick = 3,
+                Observable = ObservableSample.Npc, Power = ObservableSample.Power, ActionStartedAtTick = 3,
                 ActionTarget = new LivingWorld.Simulation.Cities.Queries.NpcActionTargetDto("workplace", "1"), Intent = ActionType.Work,
                 IntentTarget = "workplace:1",
             }],

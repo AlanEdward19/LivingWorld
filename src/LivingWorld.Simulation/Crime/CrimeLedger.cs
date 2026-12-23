@@ -8,6 +8,10 @@ public enum CrimeKind : byte
     DomesticAssault = 4,
     Kidnapping = 5,
     SexualAssault = 6,
+
+    /// <summary>ADR-0073: dano ao prédio de outra casa ou da cidade.</summary>
+    Damage = 7,
+
     /// <summary>#210: fogo posto na casa de alguém.</summary>
     Arson = 8,
 }

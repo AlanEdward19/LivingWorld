@@ -42,7 +42,8 @@ public static class TravelPose
         long startMs = npc.ActionStartedAtMs;
         if (to == npc.CurrentLocation || atMs <= startMs || endMs <= startMs) return npc.CurrentLocation;
         if (atMs >= endMs) return to;
-        var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to) ?? PathOf(world, npc.CurrentLocation, to);
+        var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)
+            ?? LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to); // ADR-0073: quem voa vai por cima
         if (path.Count == 0) return npc.CurrentLocation;
         long index = (path.Count - 1) * (atMs - startMs) / (endMs - startMs);
         return path[(int)Math.Clamp(index, 0, path.Count - 1)];
@@ -50,7 +51,7 @@ public static class TravelPose
 
     /// <summary>A rota real entre dois lugares, guardada por par (depende só do mapa e da rede de ruas, que o carimbo de rotas
     /// acompanha): o viajante não refaz o caminho a cada tick fino.</summary>
-    private static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord from, CellCoord to)
+    internal static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord from, CellCoord to)
     {
         var stamp = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Stamp(world);
         var cache = world.PosePaths;
@@ -134,7 +135,8 @@ public static class TravelPose
         if (to == npc.CurrentLocation || endMs <= startMs) return (npc.CurrentLocation, long.MaxValue);
         if (atMs <= startMs) return (npc.CurrentLocation, startMs + 1);
         if (atMs >= endMs) return (to, long.MaxValue);
-        var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to) ?? PathOf(world, npc.CurrentLocation, to);
+        var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)
+            ?? LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to); // ADR-0073: quem voa vai por cima
         if (path.Count < 2) return (path.Count == 0 ? npc.CurrentLocation : path[0], endMs);
         long span = endMs - startMs, segments = path.Count - 1;
         long index = Math.Clamp(segments * (atMs - startMs) / span, 0, segments);

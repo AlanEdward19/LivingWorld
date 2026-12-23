@@ -6,23 +6,24 @@
 
 ## O ciclo
 1. **Causa** (`Causes[]`: `{Id, Kind, Rate, HeatPm}`). O tipo diz quem sorteia: `hearth` (por casa habitada e ano, a qualquer hora do dia),
-   `workshop` (por oficina aberta e ano), `lightning` (por km² e dia de tempestade), `arson` (por mágoa forte e ano; quem é
-   visto responde por isso) e `external` (ninguém sorteia). Desastre, poder ou impacto acende por `Fires.Ignite(world, ctx, causa, célula)`:
+   `workshop` (por oficina aberta e ano), `lightning` (por km² e dia de tempestade), `arson` (por mágoa forte e ano; ele vai a pé
+   até a porta, só acende se chegar, e responde por isso se for visto) e `external` (ninguém sorteia). Desastre, poder ou impacto acende por `Fires.Ignite(world, ctx, causa, célula)`:
    qualquer id declarado vale, o motor não conhece nome nenhum. Um pacote ([packs.md](packs.md)) soma causas por `Id`; se o cenário não
    declara `Causes` (usa as padrão), a lista do pacote toma o lugar delas.
 2. **Queima**, a cada `StepMinutes`: cresce com o combustível (madeira, pedra, lavoura madura, mata) e a secura; come o que queima.
 3. **Propagação**: chance por alvo perto, maior a favor do vento e no seco. O que já queimou não reacende no mesmo surto.
 4. **Gente**: a fumaça acorda quem dorme no prédio, quem está dentro foge, quem vê grita e quem ouve levanta. Adultos saudáveis fazem a
    fila do balde do poço, da água encanada ou do estoque; sem água, abafam. Quem fica dentro do fogo forte se fere e pode morrer.
-   `Brigade` chama os bombeiros. Quem apagou até a exaustão não é chamado de novo no mesmo incêndio.
+   `Brigade` chama os bombeiros. Quem apagou até a exaustão não é chamado de novo enquanto houver fogo aceso.
    **Ninguém atravessa parede:** a corrida vai de onde o corpo está até a porta, à soleira e à rua, contornando os prédios (`FireExit`).
    O cativo sai com os outros e o cativeiro acaba (`Crime/HeldBody`: a custódia da justiça entra no mesmo ponto).
 5. **Perdas**: despensa, oficina e celeiro perdem na proporção do queimado, de décimo em décimo, com o fato `ResourceLost` na mesma hora (o
    grão em pé some sem o fato: ainda não é estoque). A partir de `RuinPm` ninguém mora nem é mandado para o prédio. A casa vira obra no mesmo
-   lote, em nome do dono, e a família vai para a de um parente; a oficina produz menos até o conserto, feito por quem é dali ou por um
+   lote, em nome do dono (um reparo já aberto nela dá lugar à obra), e a família vai para a de um parente ou vizinho; o que não é casa
+   (igreja, hospedaria) fica em ruína até o conserto; a oficina produz menos até o conserto, feito por quem é dali ou por um
    vizinho. Fica luto e medo; o criminoso visto responde à justiça e ganha a mágoa da vítima.
-6. **Volta** (`FireHomes`): aluguel e contas da casa param enquanto ela não existe. De pé outra vez, a família que ainda mora de favor volta e
-   eles seguem de onde pararam.
+6. **Volta** (`FireHomes`): aluguel e contas da casa param enquanto ela não existe. De pé outra vez, a família que ainda mora de favor volta,
+   mesmo que quem a acolheu já tenha ido embora, e eles seguem de onde pararam.
 
 ## Tempo e custo
 - Os passos são eventos agendados só enquanto há foco; sem fogo sobra uma conta por dia para sortear as causas. `MaxActive` é o teto.
