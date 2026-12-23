@@ -5,6 +5,7 @@ extends Node3D
 ## NÃO conhece transporte: navegar nunca fala com o servidor. Só pede troca de escopo por sinal.
 
 signal scope_requested(kind: String, ref_id: String)
+signal beyond() ## #689: afastar além do mapa inteiro (a porta do cosmos)
 signal mode_changed(mode: String) ## AD-197j: o app mostra a mira no centro e solta o cursor ao voltar à isométrica
 signal see_through(ids: Dictionary) ## AD-197p: prédios entre a câmera da 3ª pessoa e o corpo (o app os deixa translúcidos)
 signal opened(ids: Dictionary) ## AD-197s: prédios em que o corpo está (o telhado some de vez; a câmera olha de cima)
@@ -228,7 +229,7 @@ func _apply() -> void:
 		position = target
 		rotation = Vector3(0, yaw, 0)
 		_pivot.rotation = Vector3(iso_pitch, 0, 0)
-		camera.size = zoom_size
+		frame_iso(zoom_size)
 		return
 	position = view_target
 	rotation = Vector3(0, view_yaw + (_swing if mode == THIRD else 0.0), 0)
@@ -728,6 +729,22 @@ func orbit(delta_yaw: float) -> void:
 	_apply()
 
 
+const ISO_BACK := 80.0 ## distância da câmera isométrica ao foco (unidades)
+const ISO_FAR := 400.0
+
+
+## #689: a vista de cima mostra `size` unidades de altura. Inclinada, o chão do pé da tela fica mais perto da câmera que o foco: com um mapa
+## grande ele passava para trás dela e sumia num corte reto. Ela recua o que for preciso (na ortogonal isso não muda o enquadramento).
+func frame_iso(size: float) -> void:
+	camera.size = size
+	camera.position.z = iso_back(size, iso_pitch)
+	camera.far = maxf(ISO_FAR, camera.position.z * 2.0 + ISO_BACK)
+
+
+static func iso_back(size: float, pitch: float = ISO_PITCH) -> float:
+	return maxf(ISO_BACK, size * 0.5 / maxf(tan(-pitch), 0.2) + 30.0)
+
+
 ## Alcance do zoom acompanha o tamanho do mapa: tudo visível no máximo; a bolha começa em 60% dele.
 func fit_to_map(map_cells: int) -> void:
 	max_size = maxf(48.0, map_cells * 1.4)
@@ -742,6 +759,8 @@ func zoom_by(factor: float) -> void:
 
 ## Roda do mouse: soma ao alvo e o `_process` aproxima o zoom devagar (zoom contínuo, sem saltos).
 func zoom_smooth(factor: float) -> void:
+	if factor > 1.0 and scope_kind == "World" and zoom_size >= max_size * 0.995:
+		beyond.emit()
 	_zoom_goal = clampf(_zoom_goal * factor, min_size, max_size)
 
 
