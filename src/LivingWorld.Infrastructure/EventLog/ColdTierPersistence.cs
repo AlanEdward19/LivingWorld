@@ -38,30 +38,40 @@ public sealed class ColdTierPersistence
 
     public ColdTierCompressionCodec Codec => _codec;
 
-    public void Save(IReadOnlyDictionary<long, ColdTierArchive.NpcSummary> entries, WorldCalendar calendar)
+    public void Save(IReadOnlyDictionary<long, ColdTierArchive.NpcSummary> entries, WorldCalendar calendar) => Write(Encode(entries, calendar, _codec));
+
+    /// <summary>O conteúdo do arquivo, sem tocar o disco (<see cref="Write"/> o grava).</summary>
+    public static byte[] Encode(IReadOnlyDictionary<long, ColdTierArchive.NpcSummary> entries, WorldCalendar calendar, ColdTierCompressionCodec codec)
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(calendar);
 
         byte[] payload = BuildPayload(entries, calendar);
-        byte[] compressed = Compress(payload, _codec);
-
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_filePath))!);
-        using var fs = File.Create(_filePath);
-        fs.Write(Magic);
-        fs.WriteByte((byte)_codec);
-        WriteInt32(fs, payload.Length);
-        fs.Write(compressed);
+        using var file = new MemoryStream();
+        file.Write(Magic);
+        file.WriteByte((byte)codec);
+        WriteInt32(file, payload.Length);
+        file.Write(Compress(payload, codec));
+        return file.ToArray();
     }
+
+    public void Write(byte[] file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_filePath))!);
+        File.WriteAllBytes(_filePath, file);
+    }
+
+    public byte[]? ReadBytes() => File.Exists(_filePath) ? File.ReadAllBytes(_filePath) : null;
 
     public IReadOnlyDictionary<long, ColdTierArchive.NpcSummary> Load(WorldCalendar calendar)
     {
         ArgumentNullException.ThrowIfNull(calendar);
+        return ReadBytes() is { } file ? Parse(file, calendar) : new Dictionary<long, ColdTierArchive.NpcSummary>();
+    }
 
-        if (!File.Exists(_filePath))
-            return new Dictionary<long, ColdTierArchive.NpcSummary>();
-
-        using var fs = File.OpenRead(_filePath);
+    public static IReadOnlyDictionary<long, ColdTierArchive.NpcSummary> Parse(byte[] file, WorldCalendar calendar)
+    {
+        using var fs = new MemoryStream(file);
         ValidateMagic(fs);
 
         int codecByte = fs.ReadByte();
@@ -73,10 +83,7 @@ public sealed class ColdTierPersistence
             throw new InvalidDataException($"codec inválido: {codecByte}");
 
         int expectedPayloadLength = ReadInt32(fs);
-        byte[] compressed = ReadRemaining(fs);
-        byte[] payload = Decompress(compressed, codec, expectedPayloadLength);
-
-        return ParsePayload(payload, calendar);
+        return ParsePayload(Decompress(ReadRemaining(fs), codec, expectedPayloadLength), calendar);
     }
 
     public ColdTierArchive.NpcSummary? TryGet(long npcId, WorldCalendar calendar) =>

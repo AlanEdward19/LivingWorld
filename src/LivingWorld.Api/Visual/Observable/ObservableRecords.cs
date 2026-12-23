@@ -59,8 +59,8 @@ public sealed record CityDensityVisual(int Inside, long Pooled, IReadOnlyList<Ac
 public sealed record ActionCount(ActionType? Action, int Count);
 
 /// <summary>Função legível e ocupação de um prédio (só o que muda; planta e andares ficam em <c>BuildingVisual</c>). AD-189:
-/// <see cref="Lit"/> = há gente acordada dentro depois do pôr do sol (morador em casa, trabalhador na oficina); casa com todos dormindo
-/// fica escura; na casa sem candeia nem fogo, também (#189). <see cref="Heated"/> = o fogo da casa ardeu hoje (a fumaça da chaminé);
+/// <see cref="Lit"/> = no escuro, há luz ligada no prédio (onde o catálogo modela a luz) ou gente acordada dentro; casa com todos dormindo
+/// ou vazia fica escura; na casa sem candeia nem fogo, também (#189). <see cref="Heated"/> = o fogo da casa ardeu hoje (a fumaça da chaminé);
 /// <see cref="FirewoodUnits"/> e <see cref="LampUnits"/> = lenha e luz no estoque dela. Nulos no prédio sem casa e no mundo sem a regra.</summary>
 public sealed record BuildingStateVisual(
     long BuildingId,
