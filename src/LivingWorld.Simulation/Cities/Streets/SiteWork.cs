@@ -306,6 +306,7 @@ public static class SiteWork
         if (site.Build is { } build)
         {
             if (build.Kind == BuildKind.Workshop) return Math.Max(0, build.Escrow - build.Reserve);
+            if (build.Household == BuildWork.CityPays) return WorkMaterial.MeansOf(world, build); // ADR-0073: o reparo do que é da cidade
             // a casa guarda a reserva de cada morador e põe na obra metade do que passa dela (o resto é a vida que segue)
             int members = world.FindHousehold(new HouseholdId(build.Household))?.Members.Count ?? 1;
             long reserve = PavingDecision.DayWage(world) * world.StreetRules.SiteReserveDays * Math.Max(1, members);
@@ -507,7 +508,7 @@ public static class SiteWork
             shop.Escrow -= due;
             return true;
         }
-        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, [house.Household], due);
+        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, WorkMaterial.PayersOf(house), due);
         return PavingDecision.PayFrom(world, ctx, city, site.Paving?.Payers ?? [], due);
     }
 }
