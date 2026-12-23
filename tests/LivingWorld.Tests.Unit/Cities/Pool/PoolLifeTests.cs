@@ -30,7 +30,9 @@ public class PoolLifeTests
         var world = new WorldState(
             ScenarioRunner.DefaultCalendar, seed, ScenarioRunner.DefaultMap(seed),
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
-            ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: Rules(idle));
+            ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: Rules(idle),
+            historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }, // o do carregador de cenários
+            animalSpeciesRules: ScenarioRunner.DefaultAnimalSpeciesRules, diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial);
         PopulationSeeder.SeedInitial(world, 20, ScenarioRunner.DefaultCulture, ScenarioRunner.DefaultVillageLocation);
         var ids = world.ReserveNpcIdBlock(PoolSize);
         var city = new City(world.NextCityId(), ScenarioRunner.DefaultVillageLocation, foundedAt, from, new AggregatePopulationPool(PoolSize, PoolSize * 70, PoolSize * 80), poolNpcIds: ids);
@@ -198,10 +200,100 @@ public class PoolLifeTests
         }
     }
 
+    /// <summary>Na data dada, <paramref name="count"/> moradores da cidade morrem de <paramref name="kind"/> pelo caminho do motor (ou, vindo do céu,
+    /// o fato é escrito direto).</summary>
     private static void Happened(WorldState world, City city, WorldEventKind kind, int count, double year, bool everywhere = false)
     {
+        var now = world.CurrentDate;
         for (int i = 0; i < count; i++)
-            world.AddFact(new Fact(new FactId(world.Facts.Count + 1), (long)(year * world.Calendar.HoursPerYear) + i, kind, [], everywhere ? null : city.Id, 0.8, ""));
+        {
+            world.CurrentDate = WorldDate.Epoch(world.Calendar).AddHours((long)(year * world.Calendar.HoursPerYear) + i);
+            if (everywhere) world.AddFact(new Fact(new FactId(world.Facts.Count + 1), world.CurrentDate.TotalHours, kind, [], null, 0.8, ""));
+            else LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), Resident(world, city), kind);
+        }
+        world.CurrentDate = now;
+    }
+
+    private static Npc Resident(WorldState world, City city)
+    {
+        var npc = new Npc(world.NextNpcIdAndAdvance(), "npc", Sex.Male, WorldDate.Epoch(world.Calendar).AddYears(-25), new CultureId(1), city.Location, null, null,
+            household: null, health: 100, personality: world.Npcs[0].Personality, profession: new ProfessionType(1), currentLocation: city.Location);
+        npc.JoinCity(city.Id);
+        world.AddNpc(npc);
+        return npc;
+    }
+
+    private static List<string> Remembered(WorldState world, City city)
+    {
+        while (city.PoolNpcIds.Count > 150) MaterializationSystem.MaterializeOne(world, Ctx(world), city.Id);
+        return world.CanonicalMemories.Concat(world.VolatileMemories).Select(m => m.Content).ToList();
+    }
+
+    /// <summary>O surto registra a morte e a pessoa também: dois mortos são quatro fatos, e quatro fatos não são a peste do ano.</summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(4, true)]
+    public void A_death_by_disease_counts_one_person_through_the_real_outbreak(int dead, bool remembered)
+    {
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            var (world, city) = World(seed, PoolLifeRules.Default, startYears: 9);
+            long now = world.CurrentDate.TotalHours;
+            for (int i = 0; i < dead; i++)
+            {
+                var npc = Resident(world, city);
+                world.AddInfection(new LivingWorld.Domain.Health.Infection(npc.Id, 1, now + 240) { InfectedTick = now, OnsetTick = now, Symptomatic = true, DeathTick = now + 1 });
+                new LivingWorld.Simulation.Health.OutbreakSystem().HandleEvent(world, At(world, now + 1),
+                    new ScheduledEvent(i + 1, now + 1, "OutbreakSystem", $"{LivingWorld.Simulation.Health.OutbreakSystem.DeathPayloadPrefix}{npc.Id.Value}|1"));
+                Assert.False(npc.IsAlive);
+            }
+            Assert.Equal(2 * dead, world.Facts.Count(f => f.Kind == WorldEventKind.Disease));
+            var texts = Remembered(world, city);
+            Assert.Equal(remembered, texts.Any(t => t.Contains($"que matou {dead}", StringComparison.Ordinal)));
+            Assert.DoesNotContain(texts, t => t.Contains($"que matou {2 * dead}", StringComparison.Ordinal));
+        }
+    }
+
+    private static TickContext At(WorldState world, long tick)
+    {
+        world.CurrentDate = WorldDate.Epoch(world.Calendar).AddHours(tick);
+        return Ctx(world);
+    }
+
+    /// <summary>O bicho morto de fome entra no registro com o número dele, lido como o de uma pessoa: sem pessoa de mesmo número o fato fica sem
+    /// lugar; com ela, ganha a cidade dela. Nenhum dos dois é a fome da cidade, nem depois de a pessoa morrer ou ir para o arquivo.</summary>
+    [Theory]
+    [InlineData(9_000, false, false)]
+    [InlineData(1, false, false)]
+    [InlineData(1, true, false)]
+    [InlineData(1, true, true)]
+    public void Starved_animals_are_not_the_famine_of_the_town(long firstId, bool peopleDieLater, bool archived)
+    {
+        var (world, city) = World(3, PoolLifeRules.Default, startYears: 9);
+        foreach (var npc in world.Npcs) npc.JoinCity(city.Id);
+        for (long id = firstId; id < firstId + 5; id++)
+            world.AddAnimal(new LivingWorld.Domain.Fauna.Animal(new LivingWorld.Domain.Fauna.AnimalId(id), "rabbit", city.Location, true, null,
+                LazyNeed.Initial(0, world.CurrentDate.TotalHours, 0.35)));
+        LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.ApplyHunger(world, Ctx(world));
+        Assert.Equal(5, world.Facts.Count(f => f.Kind == WorldEventKind.Starvation && f.Location == (firstId == 1 ? city.Id : (CityId?)null)));
+        Advance(world, 24);
+        if (peopleDieLater)
+            foreach (var npc in world.Npcs.Where(n => n.Id.Value is >= 1 and <= 5).ToList())
+            {
+                LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), npc, WorldEventKind.OldAge);
+                if (archived) world.RemoveNpc(npc.Id);
+            }
+        Assert.DoesNotContain(Remembered(world, city), t => t.Contains("fome", StringComparison.Ordinal));
+    }
+
+    /// <summary>Quem morreu na fome e já foi para o arquivo frio continua contando: o arquivo não vai no snapshot.</summary>
+    [Fact]
+    public void The_famine_is_remembered_after_its_dead_are_archived()
+    {
+        var (world, city) = World(3, PoolLifeRules.Default, startYears: 9);
+        Happened(world, city, WorldEventKind.Starvation, 4, 8.5);
+        foreach (var npc in world.Npcs.Where(n => !n.IsAlive).ToList()) world.RemoveNpc(npc.Id);
+        Assert.Contains(Remembered(world, city), t => t.Contains("que matou 4", StringComparison.Ordinal));
     }
 
     [Fact]
