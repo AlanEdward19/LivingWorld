@@ -3,7 +3,7 @@ extends "res://tests/test_base.gd"
 ## mandaria (contrato do #951) passa pelo caminho do jogo (retrato, diretor, pose) e a conferência é da malha desenhada, contra a casa desenhada.
 
 const ClimbScene := preload("res://Scenes/dev/climb_scene.gd")
-const Skin := preload("res://Scenes/power/climb_skin.gd")
+const Hull := preload("res://Scenes/power/climb_skin.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
 const PowerDirector := preload("res://Scenes/power/power_director.gd")
@@ -30,7 +30,7 @@ func _inside(skin: Dictionary, p: Vector3) -> float:
 	var over: bool = skin.cells.has(Vector2i(floori(p.x), floori(p.z)))
 	if not over and p.y < skin.base - 1.0: # fora da planta e abaixo de qualquer beiral
 		return 0.0
-	var top := Skin.surface(skin, p.x, p.z)
+	var top := Hull.surface(skin, p.x, p.z)
 	if over:
 		var side := minf(minf(p.x - 10.0, 10.0 + SIZE.x - p.x), minf(p.z - 10.0, 10.0 + SIZE.y - p.z))
 		return minf(side, (skin.top if is_nan(top) else top) - p.y)
@@ -39,7 +39,7 @@ func _inside(skin: Dictionary, p: Vector3) -> float:
 	for tile in skin.tiles:
 		var box: AABB = tile.box
 		if box.has_point(p):
-			var under: float = Skin._low(tile.downs, p.x, p.z) if not tile.downs.is_empty() else box.position.y
+			var under: float = Hull._low(tile.downs, p.x, p.z) if not tile.downs.is_empty() else box.position.y
 			var side := minf(minf(p.x - box.position.x, box.end.x - p.x), minf(p.z - box.position.z, box.end.z - p.z))
 			return minf(side, minf(top - p.y, p.y - under))
 	return 0.0
@@ -61,12 +61,12 @@ func test_the_skin_is_the_roof_on_screen() -> void:
 	for kind in HOUSES:
 		var scene := ClimbScene.new()
 		scene.build(tree, kind[0], kind[1], SIZE)
-		var skin := Skin.of(scene.house)
+		var skin := Hull.of(scene.house)
 		check(not skin.is_empty() and not skin.tiles.is_empty(), "%s: há telhado" % [kind])
 		for tile in scene.house.get_meta("roof").tiles:
 			for face in preload("res://Scenes/power/power_room.gd").slopes(tile[0], tile[1]):
 				var middle: Vector3 = (face.points[0] + face.points[1] + face.points[2]) / 3.0
-				check(absf(Skin.surface(skin, middle.x, middle.z) - middle.y) < 0.02, "%s: a água em %s (%.2f)" % [kind, middle, Skin.surface(skin, middle.x, middle.z)])
+				check(absf(Hull.surface(skin, middle.x, middle.z) - middle.y) < 0.02, "%s: a água em %s (%.2f)" % [kind, middle, Hull.surface(skin, middle.x, middle.z)])
 		scene.free_all()
 
 
@@ -104,7 +104,7 @@ func _whole_climb(form: String, floors: int) -> void:
 	for wall in _walls():
 		var scene := ClimbScene.new()
 		scene.build(tree, form, floors, SIZE)
-		var skin := Skin.of(scene.house)
+		var skin := Hull.of(scene.house)
 		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "poses": {}, "held": 0, "stood": 0}
 		scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
 			var actor = scene.actor
@@ -130,7 +130,7 @@ func _whole_climb(form: String, floors: int) -> void:
 				r.stood += 1
 				for node in actor._rig._ankles:
 					var p: Vector3 = node.global_position
-					r.gap = maxf(r.gap, absf(p.y - Skin.surface(skin, p.x, p.z) - 0.02 * actor.scale.y))
+					r.gap = maxf(r.gap, absf(p.y - Hull.surface(skin, p.x, p.z) - 0.02 * actor.scale.y))
 			return false)
 		var where := "%s de %d andar(es), parede %s" % [form, floors, wall[1]]
 		check(r.held > 0 and r.stood > 0, "%s: houve o que medir" % where)
@@ -149,7 +149,7 @@ func test_the_body_walks_around_the_chimney() -> void:
 	NpcActor.frozen = false
 	var scene := ClimbScene.new()
 	scene.build(tree, "gable", 1, SIZE)
-	var skin := Skin.of(scene.house)
+	var skin := Hull.of(scene.house)
 	eq(skin.stacks.size(), 1, "a casa tem uma chaminé")
 	var box: AABB = skin.stacks[0]
 	var middle := Vector2(box.get_center().x, box.get_center().z)
@@ -201,7 +201,7 @@ func test_a_leap_lands_on_the_roof() -> void:
 	eq(PowerDirector.height_m(Parse._air({"kind": "leap", "startMs": 0, "endMs": 1000, "fromHeight": 1.0, "toHeight": 6.0, "apex": 2.0}), 1000.0), 6.0, "o arco acaba na altura em que o motor pousa")
 	var scene := ClimbScene.new()
 	scene.build(tree, "gable", 1, SIZE)
-	var skin := Skin.of(scene.house)
+	var skin := Hull.of(scene.house)
 	var from := Vector2(12.6, 17.0)
 	var to := Vector2(12.6, 13.0)
 	var air := {"kind": "leap", "startMs": 100, "endMs": 1300, "apex": 2.5, "toHeight": scene.top_m(), "toCell": {"x": 12, "y": 12}}
@@ -215,14 +215,14 @@ func test_a_leap_lands_on_the_roof() -> void:
 		var at: Vector3 = scene.actor.power.drawn_at()
 		poses[scene.actor.power.pose] = true
 		if skin.cells.has(Vector2i(floori(at.x), floori(at.z))):
-			low = maxf(low, Skin.surface(skin, at.x, at.z) - at.y)
+			low = maxf(low, Hull.surface(skin, at.x, at.z) - at.y)
 		if last != Vector3.INF:
 			hop = maxf(hop, at.distance_to(last))
 		last = at
 	check(poses.has("land"), "aterrissa (%s)" % [poses.keys()])
 	check(low < 0.03, "não passa pelo telhado (%.3f u)" % low)
 	check(hop < 0.25, "sem salto (%.2f u num quadro)" % hop)
-	check(absf(last.y - Skin.surface(skin, last.x, last.z)) < 0.01, "e fica de pé na água")
+	check(absf(last.y - Hull.surface(skin, last.x, last.z)) < 0.01, "e fica de pé na água")
 	scene.free_all()
 
 
@@ -232,8 +232,8 @@ func test_the_camera_stays_out_of_the_house() -> void:
 	for kind in HOUSES:
 		var scene := ClimbScene.new()
 		scene.build(tree, kind[0], kind[1], SIZE)
-		var skin := Skin.of(scene.house)
-		var boxes: Array = Skin.slabs(skin).map(func(slab: AABB) -> Array: return [ClimbScene.ID, slab, slab, []])
+		var skin := Hull.of(scene.house)
+		var boxes: Array = Hull.slabs(skin).map(func(slab: AABB) -> Array: return [ClimbScene.ID, slab, slab, []])
 		for wall in _walls():
 			scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, _k: int) -> bool:
 				if i % 15 != 0 or name == "chão" or scene.actor.power == null:
@@ -280,10 +280,10 @@ func test_the_player_runs_over_the_inner_walls() -> void:
 	body.advance(Vector2.RIGHT, 3.0, 1.0)
 	check(body.pos.x < 11.0, "no chão a máscara segura (x=%.2f)" % body.pos.x)
 	var houses := {ClimbScene.ID: scene.house}
-	body.ground.over = Skin.under_foot(houses, _air(scene.on_roof()))
+	body.ground.over = Hull.under_foot(houses, _air(scene.on_roof()))
 	for i in 180:
 		body.advance(Vector2.RIGHT, 3.0, 1.0 / 60.0)
 	check(body.pos.x > 15.8 and body.pos.x < 16.0, "no telhado corre até a beira e para nela (x=%.2f)" % body.pos.x)
-	body.ground.over = Skin.under_foot(houses, _air({"kind": "climb", "height": 1.0, "anchorBuildingId": ClimbScene.ID}))
+	body.ground.over = Hull.under_foot(houses, _air({"kind": "climb", "height": 1.0, "anchorBuildingId": ClimbScene.ID}))
 	check(body.ground.over.is_empty(), "agarrado na parede vale o chão")
 	scene.free_all()

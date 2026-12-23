@@ -12,7 +12,7 @@ const Parse := preload("res://Store/observable_parse.gd")
 const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const PowerLayer := preload("res://Scenes/power/power_layer.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
-const Skin := preload("res://Scenes/power/climb_skin.gd")
+const Hull := preload("res://Scenes/power/climb_skin.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const CATALOG := "res://tests/fixtures/power_presentation.json"
 
@@ -56,7 +56,7 @@ func build(tree: SceneTree, form: String, floors: int, size: Vector2i, legacy_st
 	layer.process_mode = Node.PROCESS_MODE_DISABLED
 	director = PowerDirector.new(layer)
 	director.building_at = func(which: int) -> Variant: return house if which == ID else null
-	director.roof_at = func(at: Vector3) -> float: return Skin.roof_under({ID: house}, at)
+	director.roof_at = func(at: Vector3) -> float: return Hull.roof_under({ID: house}, at)
 	director.solids_of = func(at: Vector3, reach: float) -> Array: return Room.around(at, reach, {ID: house})
 	actor = NpcActor.new()
 	tree.root.add_child(actor)
@@ -74,7 +74,7 @@ func free_all() -> void:
 
 
 func top_m() -> float:
-	return Skin.of(house).top * Grid.cell_meters
+	return Hull.of(house).top * Grid.cell_meters
 
 
 ## Um quadro do jogo: o corpo na posição do motor, o diretor e a pose.

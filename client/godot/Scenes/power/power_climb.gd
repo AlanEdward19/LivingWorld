@@ -8,7 +8,7 @@ extends RefCounted
 
 const Grid := preload("res://Scenes/grid.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
-const Skin := preload("res://Scenes/power/climb_skin.gd")
+const Hull := preload("res://Scenes/power/climb_skin.gd")
 
 const KINDS: Array[String] = ["climb", "roof"]
 const WALL := "wall"
@@ -70,7 +70,7 @@ func step(actor, air: Dictionary, node, dt: float) -> bool:
 	_basis = actor.basis.orthonormalized()
 	var here: Vector3 = actor.position
 	var kind: String = air.get("kind", "")
-	var found := Skin.of(node) if kind in KINDS and node != null else {}
+	var found := Hull.of(node) if kind in KINDS and node != null else {}
 	if found.is_empty():
 		_let_go(here, dt)
 		return false
@@ -147,21 +147,21 @@ func _damp(want: float, dt: float) -> void:
 
 ## A parede ali e o beiral por cima dela, na largura do corpo.
 func _measure(point: Vector2, hold: Variant) -> void:
-	var found := Skin.wall(skin, point, hold)
+	var found := Hull.wall(skin, point, hold)
 	if found.is_empty():
 		return
 	_foot = found.at
 	_out = found.out
 	var side := Vector2(-_out.y, _out.x) * 0.16 * _size
-	_lip = Skin.lip(skin, _foot, _out)
+	_lip = Hull.lip(skin, _foot, _out)
 	for k in [-1.0, 1.0]:
-		var other := Skin.lip(skin, _foot + side * k, _out)
+		var other := Hull.lip(skin, _foot + side * k, _out)
 		if other.reach > 0.0:
 			_lip = {"reach": maxf(_lip.reach, other.reach), "top": maxf(_lip.top, other.top), "under": minf(_lip.under, other.under)}
 
 
 func _legs() -> Vector3: # rente à parede, por baixo do beiral, por fora dele
-	var under := clampf(_lip.under - TALL * _size, 0.0, _lip.top) if _lip.reach > FACE else _lip.top
+	var under: float = clampf(_lip.under - TALL * _size, 0.0, _lip.top) if _lip.reach > FACE else _lip.top
 	return Vector3(under, _lip.reach, _lip.top - under)
 
 
@@ -213,7 +213,7 @@ func _back_off(faces: float, dt: float) -> void:
 	var edge := _spot(_s)
 	yaw = rotate_toward(yaw, faces, TURN * dt)
 	var gap := (edge - at) * Vector3(1, 0, 1)
-	if absf(angle_difference(yaw, faces)) < FACING or is_nan(Skin.surface(skin, at.x, at.z)):
+	if absf(angle_difference(yaw, faces)) < FACING or is_nan(Hull.surface(skin, at.x, at.z)):
 		var go := gap.limit_length(BACK_SPEED * dt)
 		at += go
 		gap -= go
@@ -246,13 +246,13 @@ func _roof(actor, here: Vector3, dt: float) -> void:
 
 
 func _tread(p: Vector3, otherwise: float) -> float:
-	var y := Skin.surface(skin, p.x, p.z)
+	var y := Hull.surface(skin, p.x, p.z)
 	if is_nan(y):
 		return otherwise
 	if skin.stepped: # a platibanda é um degrau: o corpo sobe e desce dela em rampa, e os pés acham cada um o seu
-		for dir in Skin.DIRS:
+		for dir in Hull.DIRS:
 			for k in [0.07, 0.14, 0.21]:
-				var beside := Skin.surface(skin, p.x + dir.x * k, p.z + dir.y * k)
+				var beside := Hull.surface(skin, p.x + dir.x * k, p.z + dir.y * k)
 				if not is_nan(beside):
 					y = maxf(y, beside - k * RAMP)
 	return y
@@ -291,13 +291,13 @@ func rise(local: Vector3) -> float:
 	if not treading():
 		return 0.0
 	var p := at + _basis * Vector3(local.x, 0, local.z) * _size
-	var y := Skin.surface(skin, p.x, p.z)
+	var y := Hull.surface(skin, p.x, p.z)
 	return 0.0 if is_nan(y) else clampf((y - at.y + (_off.y if mode == ROOF else 0.0)) / _size, -Pose.MAX_STEP, Pose.MAX_STEP)
 
 
 ## A sola acompanha a água do telhado.
 func tilt() -> Basis:
-	var s := Skin.slope(skin, at.x, at.z)
+	var s := Hull.slope(skin, at.x, at.z)
 	return Basis(Quaternion(Vector3.UP, (_basis.inverse() * Vector3(-s.x, 1.0, -s.y)).normalized()))
 
 
@@ -348,7 +348,7 @@ func _reach(i: int, late: float, side: float, rest: Vector3) -> Vector3:
 	var body := _depth()
 	if y > _lip.top - 0.02: # por cima da beira: apoia no telhado
 		var inside: float = _lip.reach - ON_TOP
-		var on := Skin.surface(skin, _foot.x + _out.x * inside, _foot.y + _out.y * inside)
+		var on := Hull.surface(skin, _foot.x + _out.x * inside, _foot.y + _out.y * inside)
 		return Vector3(p.x, ((_lip.top if is_nan(on) else on) - at.y) / _size + rest.z + path.y, (body - inside) / _size)
 	var face: float = _lip.reach * smoothstep(_lip.under - 0.14, _lip.under, y) if _lip.reach > FACE else 0.0
 	p.z = (body - face - FACE) / _size - rest.z - path.y
