@@ -38,9 +38,17 @@ public static class MenuWorlds
             var patched = wellsOff ? rules.Streets with { Wells = null } : rules.Streets;
             return rules with { Streets = streets?.Invoke(patched) ?? patched };
         }
-        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null));
+        // #68/#202: LW_PRESENCE=on liga todas as mecânicas que já têm encontro e off desliga (pareado no mesmo binário); vazio = o cenário
+        var presence = Environment.GetEnvironmentVariable("LW_PRESENCE") switch
+        {
+            "on" => LivingWorld.Domain.Population.Presence.PresenceRules.Default,
+            "off" => new LivingWorld.Domain.Population.Presence.PresenceRules(),
+            _ => null,
+        };
+        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null), presenceRules: presence);
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
+        if (presence is not null) root["Presence"] = System.Text.Json.JsonSerializer.SerializeToNode(presence);
         off = Patched(root["CityLayout"] is { } declared
             ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(declared) : null);
         if (off is not null) root["CityLayout"] = Declared(off);
