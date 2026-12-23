@@ -11,11 +11,18 @@ public sealed class DustVeil
     public int PeakCenti { get; set; }
 }
 
+/// <summary>#688: uma data marcada no céu, ainda por vir: o instante e o que <see cref="CosmosSystem"/> aplica nele.</summary>
+public sealed record SkyDate(long AtMs, string Payload);
+
 /// <summary>#688: o que o céu deixou no mundo. Só existe com o bloco <c>Cosmos</c>: omitido do snapshot e do hash sem ele.</summary>
 public sealed class SkyLedger
 {
     /// <summary>Até que instante os eventos do céu já foram agendados.</summary>
     public long ScannedToMs { get; set; }
+
+    /// <summary>O que vem por aí, em ordem. Fica aqui e só vai para o agendador do mundo no dia: agendar gasta um id da sequência que outros
+    /// sorteios usam, e um eclipse do ano que vem não pode mudar a vida de hoje.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<SkyDate>? Agenda { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<DustVeil>? Dust { get; set; }
 

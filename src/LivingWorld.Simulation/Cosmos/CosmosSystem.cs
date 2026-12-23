@@ -8,8 +8,8 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cosmos;
 
-/// <summary>#688 (ADR-0067): o que o céu faz no mundo. Uma vez por ano calcula a janela seguinte (<see cref="CosmosEvents.Window"/>) e agenda só
-/// o que se vê ou se sente daqui; no dia, aplica. Mundo sem o bloco sai na primeira linha; com o bloco e o céu calmo, a conta é uma por ano.</summary>
+/// <summary>#688 (ADR-0067): o que o céu faz no mundo. Uma vez por ano calcula a janela seguinte (<see cref="CosmosEvents.Window"/>) e anota só
+/// o que se vê ou se sente daqui; no dia, agenda e aplica. Mundo sem o bloco sai na primeira linha; com o bloco e o céu calmo, a conta é uma por ano.</summary>
 [LivingCapability("COSMOS", Events = [WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.HouseDestroyed, WorldEventKind.GridFailure, WorldEventKind.WorldEnded],
     Consumers = ["climate.temperature", "population.mortality", "population.psyche", "cities.construction", "objects.lighting", "history.facts"])]
 public sealed class CosmosSystem : ISimulationSystem
@@ -27,21 +27,32 @@ public sealed class CosmosSystem : ISimulationSystem
     {
         if (world.Cosmos is not { } cosmos) return;
         long now = ctx.CurrentMs, day = cosmos.DayMs;
-        if (world.Sky is { } known && known.ScannedToMs > now + day) return;
-        // a primeira conta pega também o dia em que o mundo nasceu
-        long from = world.Sky?.ScannedToMs ?? (now <= day ? 0 : now), to = Math.Max(from, now) + HorizonMs;
-        world.SkyBook().ScannedToMs = to;
-        Plan(world, ctx, cosmos, from, to);
+        if (world.Sky is not { } known || known.ScannedToMs <= now + day)
+        {
+            // a primeira conta pega também o dia em que o mundo nasceu
+            long from = world.Sky?.ScannedToMs ?? (now <= day ? 0 : now), to = Math.Max(from, now) + HorizonMs;
+            world.SkyBook().ScannedToMs = to;
+            Plan(world, cosmos, from, to);
+        }
+
+        // só o que é de hoje entra no agendador do mundo
+        while (world.Sky!.Agenda is [var next, ..] && next.AtMs < now + day)
+        {
+            ctx.ScheduleEventAtMs(Math.Max(now, next.AtMs), SystemName, next.Payload);
+            var sky = world.SkyBook();
+            sky.Agenda!.RemoveAt(0);
+            if (sky.Agenda.Count == 0) sky.Agenda = null;
+        }
     }
 
     private static string Num(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
-    private static void Plan(WorldState world, TickContext ctx, CosmosWorld cosmos, long from, long to)
+    private static void Plan(WorldState world, CosmosWorld cosmos, long from, long to)
     {
         var rules = cosmos.Rules.Events;
         var (lat, lon) = SkyDamage.Site(world);
-        void At(long ms, string what, CosmosEvent e, double strength) =>
-            ctx.ScheduleEventAtMs(Math.Max(ctx.CurrentMs, ms), SystemName, $"{what}|{e.Kind}|{e.StartMs}|{e.Id}|{Num(strength)}");
+        var dates = new List<SkyDate>(world.Sky!.Agenda ?? []);
+        void At(long ms, string what, CosmosEvent e, double strength) => dates.Add(new SkyDate(ms, $"{what}|{e.Kind}|{e.StartMs}|{e.Id}|{Num(strength)}"));
 
         foreach (var e in cosmos.Events.Window(from, to, k => k is not (CosmosEventKind.MeteorShower or CosmosEventKind.Arrival or CosmosEventKind.Impact or CosmosEventKind.WorldEnd)))
         {
@@ -62,6 +73,8 @@ public sealed class CosmosSystem : ISimulationSystem
             if (seen >= from && seen < to && e.StartMs - seen >= cosmos.DayMs && (doom || e.Data.CoolingC > 0 || e.Magnitude >= 1)) At(seen, Sign, e, rules.Omens.Approaching);
             if (e.StartMs >= from && e.StartMs < to) At(e.StartMs, doom ? End : Strike, e, 0);
         }
+
+        if (dates.Count > 0) world.SkyBook().Agenda = [.. dates.OrderBy(d => d.AtMs).ThenBy(d => d.Payload, StringComparer.Ordinal)];
     }
 
     /// <summary>Quando e com que força o evento marca quem vive no lugar do mundo; força 0 = dali não se vê, ou ninguém repara.</summary>

@@ -165,13 +165,16 @@ public sealed class CosmosConsequenceTests
         Assert.True(v.World.Sky!.ScannedToMs >= 360 * Day);
     }
 
-    [Fact]
-    public void Present_but_calm_the_cosmos_leaves_everything_else_byte_for_byte_the_same()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // uma queda marcada para daqui a um ano, com aviso só na véspera, ainda não mudou nada
+    public void Present_but_calm_the_cosmos_leaves_everything_else_byte_for_byte_the_same(bool waiting)
     {
-        var with = Village(Calm());
+        var with = Village(waiting ? Falling(400, 60, day: 300, warning: 30) : Calm());
         var without = Village(null);
         Days(with, 45);
         Days(without, 45);
+        Assert.Equal(waiting ? 2 : 0, with.World.Sky!.Agenda?.Count ?? 0);
         with.World.UseCosmos(null);
         with.World.RestoreSky(null);
         Assert.Equal(WorldSnapshot.Serialize(without.World), WorldSnapshot.Serialize(with.World));

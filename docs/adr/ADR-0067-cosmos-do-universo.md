@@ -17,7 +17,7 @@ desenhar o céu a cada quadro sem perguntar ao motor.
 3. **O planeta do mundo continua em `PlanetRules`**: o cosmos o converte em órbita, massa e rotação. O calendário tem dias inteiros e é uma volta
    de estação; a diferença para o ano sideral vira precessão do eixo, e o céu nunca descola da estação que o motor vive.
 4. **Órbita é dado, posição é função do tempo** (Kepler com precessão média). Motor e cliente fazem a mesma conta.
-5. **Evento por janela**: `CosmosEvents` responde "o que acontece entre A e B" como função pura; o mundo faz uma conta por ano e agenda
+5. **Evento por janela**: `CosmosEvents` responde "o que acontece entre A e B" como função pura; o mundo faz uma conta por ano e anota
    só o que se vê ou se sente do lugar dele. Nenhuma varredura por tick.
 6. **Consequência pelos sistemas que já existem** (morte, tempo, safra, memória), nunca por estado paralelo.
 

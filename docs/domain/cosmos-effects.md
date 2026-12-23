@@ -1,7 +1,7 @@
 # O que o céu faz no mundo (#688)
 
-`CosmosSystem` (diário) calcula a janela seguinte uma vez por ano e agenda só o que se vê ou se sente do lugar do mundo. No dia, `SkyDamage`
-aplica pelos sistemas que já existem. Mundo sem o bloco `Cosmos` sai na primeira linha; com o bloco e o céu calmo, o resto do mundo fica
+`CosmosSystem` (diário) calcula a janela seguinte uma vez por ano e anota só o que se vê ou se sente do lugar do mundo. No dia, `SkyDamage`
+aplica pelos sistemas que já existem; antes dele, um evento marcado não muda nada na vida de ninguém. Mundo sem o bloco `Cosmos` sai na primeira linha; com o bloco e o céu calmo, o resto do mundo fica
 idêntico byte a byte. O lugar do mundo é `Climate.Weather.LatitudeDeg` e `Planet.Tectonics.SiteLongitudeDeg`.
 
 | No céu | No mundo |
@@ -16,7 +16,7 @@ idêntico byte a byte. O lugar do mundo é `Climate.Weather.LatitudeDeg` e `Plan
 `SkySign`, `AsteroidImpact`, `HouseDestroyed` (causa: o impacto), `GridFailure`, `WorldEnded`. Formato do payload em `WorldEventKind`.
 
 ## Estado
-`WorldState.Sky` (`SkyLedger`, no snapshot e no hash, só com o bloco): até onde a agenda foi feita, a poeira no ar e o fim do apagão. O evento em si
+`WorldState.Sky` (`SkyLedger`, no snapshot e no hash, só com o bloco): até onde a conta foi feita, o que vem por aí, a poeira no ar e o fim do apagão. O evento em si
 não se guarda: a mesma janela o devolve igual pelo `id`.
 
 ## Presságio e conhecimento
