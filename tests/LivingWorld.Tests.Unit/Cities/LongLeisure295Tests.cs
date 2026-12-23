@@ -120,7 +120,7 @@ public class LongLeisure295Tests
         var days = new List<int>();
         foreach (var seed in new[] { 275UL, 11UL, 280UL })
         {
-            var (median, perWorkday, hours) = Sittings(seed, root => { PlateOfBefore(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutKindLife505(root); SandboxFixtures.WithoutMealsOut349(root); }); // #349: a agenda em que a régua foi achada; o sandbox entregue é medido no teste abaixo // #505 (AD-365): sem a validade por tipo (o fresco que passa antes muda o dia das idas ao mercado e, na 275, um dia de trabalho ficou com 9 sentadas cortadas) // #297: a sentada é a da TV e do sofá; arrumar, cozinhar e sair entre dois programas não é trocar de lazer
+            var (median, perWorkday, hours) = Sittings(seed, root => { SmallMaps.OldNeighborhood(root); PlateOfBefore(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutKindLife505(root); SandboxFixtures.WithoutMealsOut349(root); }); // #349: a agenda em que a régua foi achada; o sandbox entregue é medido no teste abaixo // #505 (AD-365): sem a validade por tipo (o fresco que passa antes muda o dia das idas ao mercado e, na 275, um dia de trabalho ficou com 9 sentadas cortadas) // #297: a sentada é a da TV e do sofá; arrumar, cozinhar e sair entre dois programas não é trocar de lazer
             days.AddRange(perWorkday);
 
             // antes (AD-258): 4,4 a 4,9 sentadas por pessoa em dia de trabalho, até 8 num dia, mediana 40 a 45 min; agora 3,2 a 3,8, até 7, mediana 65 a 75 min (AD-296). O dia de 7 (semente 11) é
@@ -157,7 +157,7 @@ public class LongLeisure295Tests
     [Fact]
     public void Control_with_the_chores_cutting_the_show_and_no_settling_the_working_day_is_hopped()
     {
-        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8)
+        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { SmallMaps.OldNeighborhood(root); PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8)
 
         Assert.True(days.Average() > 4.2, $"sem afterSession e settleWeight, {days.Average():F2} sentadas por dia de trabalho"); // é o dado (o afazer espera o programa, mais um episódio pesa mais) que acomoda a pessoa
     }

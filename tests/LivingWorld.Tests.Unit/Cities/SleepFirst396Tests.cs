@@ -56,10 +56,11 @@ public class SleepFirst396Tests
     [Fact]
     public void The_shopkeeper_who_washed_at_midnight_sleeps_every_night_and_keeps_the_job_and_without_the_rule_he_does_not()
     {
-        var now = Measure();
+        // #468: a semana do achado é a da semente 263 no bairro antigo, nos três braços; no de hoje a medida é a de catorze sementes, no teste abaixo
+        var now = Measure(r => SmallMaps.OldNeighborhood(r));
         // #412: com a rotina da noite numa hora só (bedtime.chain) o mundo sem a regra também dorme (21 h de vigília, 2 h exausto): o efeito dela se mede nos dois braços do mundo de antes, um cuidado por hora
-        var ruled = Measure(BedtimeChain412Tests.NoChain);
-        var before = Measure(root => { BedtimeChain412Tests.NoChain(root); NoSleepFirst(root); });
+        var ruled = Measure(root => { SmallMaps.OldNeighborhood(root); BedtimeChain412Tests.NoChain(root); });
+        var before = Measure(root => { SmallMaps.OldNeighborhood(root); BedtimeChain412Tests.NoChain(root); NoSleepFirst(root); });
         string table = $"hoje {now}; um cuidado por hora: com sleepFirst {ruled}; sem {before}";
         foreach (var kept in new[] { now, ruled })
             Assert.True(kept.SleepHours >= 4 * 6 && kept.LongestAwake <= 24 && kept.ExhaustedAwake <= 2 && !kept.Fired, table); // dorme toda noite (31 h em 5 dias), nenhum dia inteiro acordado, quase nunca exausto de pé, segue no emprego
@@ -79,11 +80,21 @@ public class SleepFirst396Tests
     {
         var seeds = new ulong[] { 263, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
         var now = new Night[seeds.Length];
+        var ruled = new Night[seeds.Length]; // #412: um cuidado por hora, os dois braços em que o efeito da regra se vê
         var before = new Night[seeds.Length];
-        Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? now : before)[i / 2] = Measure(r => { r["Seed"] = seeds[i / 2]; if (i % 2 != 0) NoSleepFirst(r); }));
-        string table = string.Join("; ", seeds.Select((s, i) => $"{s}: com {now[i]}, sem {before[i]}"));
-        Assert.All(now, n => Assert.True(n.SleepHours >= 4 * 6 && !n.Fired, table));
-        Assert.True(now.Average(n => n.LongestAwake) <= 24 && now.Average(n => n.ExhaustedAwake) <= 2, table);
+        Parallel.For(0, seeds.Length * 3, i => new[] { now, ruled, before }[i % 3][i / 3] = Measure(r =>
+        {
+            r["Seed"] = seeds[i / 3];
+            if (i % 3 != 0) BedtimeChain412Tests.NoChain(r);
+            if (i % 3 == 2) NoSleepFirst(r);
+        }));
+        string table = string.Join("\n", seeds.Select((s, i) => $"{s}: hoje {now[i]}; um cuidado por hora: com {ruled[i]}, sem {before[i]}"));
+        foreach (var kept in new[] { now, ruled })
+        {
+            Assert.All(kept, n => Assert.True(n.SleepHours >= 4 * 6 && !n.Fired, table));
+            Assert.True(kept.Average(n => n.LongestAwake) <= 24 && kept.Average(n => n.ExhaustedAwake) <= 2, table);
+        }
+
         Assert.True(before.Average(n => n.LongestAwake) > 24 && before.Average(n => n.ExhaustedAwake) >= 24, table);
     }
 }

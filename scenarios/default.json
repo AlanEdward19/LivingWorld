@@ -110,7 +110,7 @@
     {
       "LocationTypeId": 1,
       "X": 46,
-      "Y": 60,
+      "Y": 62,
       "MaxVacancies": 16,
       "Treasury": 500000,
       "Stock": {},
@@ -119,7 +119,7 @@
     {
       "LocationTypeId": 3,
       "X": 74,
-      "Y": 60,
+      "Y": 62,
       "MaxVacancies": 6,
       "Treasury": 200000,
       "Stock": { "3": 30 },

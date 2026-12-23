@@ -598,8 +598,8 @@
     {
       "LocationTypeId": 6,
       "NoBuilding": true,
-      "X": 23,
-      "Y": 12,
+      "X": 55,
+      "Y": 30,
       "MaxVacancies": 0,
       "Treasury": 2000,
       "Stock": { "1": 300 },
@@ -608,8 +608,8 @@
     {
       "LocationTypeId": 7,
       "NoBuilding": true,
-      "X": 12,
-      "Y": 12,
+      "X": 24,
+      "Y": 30,
       "MaxVacancies": 0,
       "Treasury": 300,
       "Stock": { "1": 120 },
@@ -618,8 +618,8 @@
     {
       "LocationTypeId": 8,
       "NoBuilding": true,
-      "X": 16,
-      "Y": 12,
+      "X": 30,
+      "Y": 30,
       "MaxVacancies": 0,
       "Treasury": 500,
       "Stock": { "3": 30 },
@@ -628,8 +628,8 @@
     {
       "LocationTypeId": 9,
       "NoBuilding": true,
-      "X": 8,
-      "Y": 12,
+      "X": 18,
+      "Y": 30,
       "MaxVacancies": 0,
       "Treasury": 800,
       "Stock": { "3": 30 },

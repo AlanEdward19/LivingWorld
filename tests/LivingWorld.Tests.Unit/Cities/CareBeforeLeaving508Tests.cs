@@ -62,8 +62,8 @@ public class CareBeforeLeaving508Tests
             foreach (var npc in world.Npcs)
             {
                 if (!npc.IsAlive) continue;
-                var here = npc.CurrentLocation;
                 bool known = at.TryGetValue(npc.Id, out var before);
+                var here = SquareOutingTurnedBack493Tests.StillAt(square, before, npc.CurrentLocation);
                 at[npc.Id] = here;
                 if (!known || before == here) continue;
                 if (npc == tomas && (here == square || before == square))

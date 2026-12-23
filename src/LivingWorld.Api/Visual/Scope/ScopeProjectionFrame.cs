@@ -83,7 +83,9 @@ public sealed class ScopeProjectionFrame
             if (!npc.IsAlive || world.Careers is not null && LivingWorld.Simulation.Objects.FairGround.OutOfSight(world, npc)) continue; // #263: quem está no turno de trabalho (fora do mapa) não é desenhado; #788: na barraca da feira, sim
             CellCoord? relocation = npc.Household is { } home ? relocations.GetValueOrDefault(home) : null;
             bool hasBounds = _bounds.TryGetValue(npc.City, out var bounds);
-            bool insideCity = hasBounds && NpcScopeResolver.Resolve(npc, bounds).Kind == NpcScopeKind.City;
+            // #468: quem está numa barraca da feira está no largo, ainda que o motor o tenha posto na saída do mapa, além do limite da cidade
+            bool insideCity = hasBounds && (NpcScopeResolver.Resolve(npc, bounds).Kind == NpcScopeKind.City
+                || LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc) is not null);
             _npcs.Add(new ScopedNpc(npc, relocation, hasBounds, insideCity));
         }
 

@@ -67,21 +67,25 @@ public class Fair788Tests
         Assert.True(seen.Count >= run.World.Food!.Houses.Count(h => h.FairRuns > 0), $"{seen.Count} pessoas vistas na feira"); // toda casa que foi foi vista
     }
 
-    [Fact]
-    public void The_stalls_lean_on_the_walls_and_close_no_street_and_no_door()
+    /// <summary>#468: no bairro antigo e no de hoje, em que a parede mais perto do largo fica na calçada (fora do traçado das ruas).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_stalls_lean_on_the_walls_and_close_no_street_and_no_door(bool tight)
     {
-        var run = Couple(body: false, 7, 275);
+        var run = Couple(body: false, 7, 275, root => { if (tight) SmallMaps.OldNeighborhood(root); });
         while (run.World.CurrentDate.TotalMilliseconds < 5 * Day + 8 * Hour) run.Host.Cycle(run.Service);
         var world = run.World;
         var fair = Assert.Single(CityOf(world).Fairs);
         var roads = CityOf(world).Roads.ToDictionary(r => r.Cell);
+        var streets = CityStreets.Of(world, world.ActiveCities().Single()).Cells.ToHashSet();
         var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)).Where(d => d is not null).Select(d => d!.Value.Doorstep).ToHashSet();
         Assert.Equal(fair.Stalls.Count, fair.Stalls.Select(s => s.Cell).Distinct().Count());
         Assert.All(fair.Stalls, stall =>
         {
             Assert.Null(PlayerGround.BuildingIdAt(world, stall.Cell));
             Assert.DoesNotContain(stall.Cell, doors);
-            if (roads.TryGetValue(stall.Cell, out var road)) Assert.True(road.Square, $"{stall.Cell} é rua"); // só o largo
+            if (roads.TryGetValue(stall.Cell, out var road)) Assert.True(road.Square || !streets.Contains(stall.Cell), $"{stall.Cell} é rua"); // só o largo e a calçada dele
             var (dx, dy) = stall.Side switch { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) };
             Assert.NotNull(PlayerGround.BuildingIdAt(world, new CellCoord(stall.Cell.X + dx, stall.Cell.Y + dy))); // a mesa na parede: o meio da célula fica livre
         });

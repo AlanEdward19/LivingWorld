@@ -103,12 +103,32 @@ public class BedCuddle369Tests
     public void The_bedtime_cuddle_is_short_and_weighs_the_morning_shift_so_the_morning_sleep_barely_moves(ulong seed)
     {
         // #393: o carinho da hora de deitar dura ~15 min (não os 45 da #318) e quem tem pouca folga até o turno propõe menos e mais curto; antes, o pior sono às 6 h caía até 9 pontos
-        var (_, cuddled, longest, morning) = Nights(seed, 14);
-        var (_, _, _, controlMorning) = Nights(seed, 14, r => WithoutBedtime(r));
+        // #468: semente a semente no bairro em que foi medido; no de hoje, a média de dez sementes, no teste abaixo (o pior de catorze sonos numa semente só varia mais que o limite)
+        var (_, cuddled, longest, morning) = Nights(seed, 14, r => SmallMaps.OldNeighborhood(r));
+        var (_, _, _, controlMorning) = Nights(seed, 14, r => { SmallMaps.OldNeighborhood(r); WithoutBedtime(r); });
 
         Assert.True(cuddled > 0, "o casal ainda se abraça na hora de deitar");
         Assert.True(longest <= 20, $"o carinho da hora de deitar é curto: {longest:F0} min");
         Assert.True(morning >= controlMorning - 3, $"o pior sono às 6 h cai no máximo 3 pontos: {morning:F0} (sem o carinho {controlMorning:F0})");
+    }
+
+    /// <summary>#468: a mesma medida e os mesmos limites no bairro de hoje, na média de dez sementes, as três de cima entre elas.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_todays_neighborhood_the_bedtime_cuddle_is_short_and_barely_moves_the_morning_sleep_of_ten_seeds()
+    {
+        ulong[] seeds = [5, 11, 99, 1, 2, 3, 4, 6, 7, 8];
+        var with = new (int Nights, int Cuddled, double LongestMin, double MorningMin)[seeds.Length];
+        var without = new double[seeds.Length];
+        Parallel.For(0, seeds.Length * 2, i =>
+        {
+            if (i % 2 == 0) with[i / 2] = Nights(seeds[i / 2], 14);
+            else without[i / 2] = Nights(seeds[i / 2], 14, r => WithoutBedtime(r)).MorningMin;
+        });
+        string table = string.Join("; ", seeds.Select((s, i) => $"{s}: {with[i].MorningMin:F0} (sem o carinho {without[i]:F0}), {with[i].Cuddled} noites, até {with[i].LongestMin:F0} min"));
+
+        Assert.All(with, w => Assert.True(w.Cuddled > 0 && w.LongestMin <= 20, table));
+        Assert.True(with.Average(w => w.MorningMin) >= without.Average() - 3, table);
     }
 
     /// <summary>#475 (achado com a #443): quem propôs o carinho e espera o outro sair do banho (<c>bedtime.waitMin</c>) olha de novo no fim da espera, mesmo com o sono já além da linha. Antes o

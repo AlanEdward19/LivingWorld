@@ -122,7 +122,7 @@ public class NightShiftSleep387Tests
         // cansa mais que o sofá): sem o dado o vigia fica 2,8 a 3,8 h de pé nas sementes 280/275/11/5/4/276 (na 280, 5,1 h antes da #410 e 2,9 h depois); com o dado, 0,2 a 0,4 h em todas
         ulong[] seeds = [280, 275, 11];
         var now = seeds.Select(s => AwakeAfterArrival(r => SandboxFixtures.WithoutTradesman(r), s)).ToList(); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
-        var before = seeds.Select(s => AwakeAfterArrival(r => { SandboxFixtures.WithoutTradesman(r); NoMissedNight(r); }, s)).ToList();
+        var before = seeds.Select(s => AwakeAfterArrival(r => { SmallMaps.OldNeighborhood(r); SandboxFixtures.WithoutTradesman(r); NoMissedNight(r); }, s)).ToList();
         Assert.All(now, h => Assert.True(h <= 1.5, $"com o dado, acordado {h:F2} h depois de chegar ({string.Join(", ", now.Select(x => x.ToString("F2")))})"));
         Assert.True(before.Average() >= 3, $"sem o dado o vigia ficava acordado {string.Join(", ", before.Select(x => x.ToString("F2")))} h (com o dado {string.Join(", ", now.Select(x => x.ToString("F2")))} h)");
     }
@@ -203,7 +203,7 @@ public class NightShiftSleep387Tests
         // com o mesmo limite, ficam como controle a mais no mundo de antes da #443 (e, com ele, de antes da comida de fora, #349: a fila do banheiro da manhã muda)
         double built = AwakeAfterArrival(_ => { }, 275, player: true);
         Assert.True(built <= 1.5, $"o corpo livre do vigia deita logo depois de chegar do turno da noite: {built:F2} h");
-        var run = Couple(body: false, 7, 275, root => { EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutMealsOut349(root); });
+        var run = Couple(body: false, 7, 275, root => { SmallMaps.OldNeighborhood(root); EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutMealsOut349(root); }); // #468: e no bairro daquele mundo
         var marcos = run.World.Npcs.Single(n => n.Name == "Marcos");
         Assert.True(run.Service.Incarnate(run.World, marcos.Id, "alan", PossessionMode.Full).IsSuccess);
         CriticalNeeds.SetFreeWill(run.World, marcos, true);

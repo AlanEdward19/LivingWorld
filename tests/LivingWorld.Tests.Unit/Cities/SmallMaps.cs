@@ -38,8 +38,12 @@ internal static class SmallMaps
         // a visita de antes: de vizinho a até 30 m, com a vontade que cabia nessa distância
         bool own = root["Social"] is not null;
         var social = root["Social"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone();
-        if (social["visits"] is JsonObject visits && visits["custom"] is JsonObject custom && (double?)custom["nearM"] == 60)
-            (custom["nearM"], visits["maxDistanceM"], visits["want"]!["base"]) = (30, 40, 12);
+        if ((social["rules"]?["visits"] ?? social["visits"]) is JsonObject visits)
+        {
+            if (visits["custom"]?["nearM"] is not null) visits["custom"]!["nearM"] = 30;
+            (visits["maxDistanceM"], visits["want"]!["base"]) = (40, 12);
+        }
+
         if (!own) root["Social"] = social;
         (int X, int Y)[] shops = [(14, 14), (18, 14), (9, 14), (14, 10), (23, 12), (12, 12), (16, 12), (8, 12)];
         var places = root["Workplaces"]!.AsArray();
