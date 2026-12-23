@@ -1,7 +1,8 @@
 extends "res://tests/test_base.gd"
 ## #924: com uma janela que segura o jogo aberta (pausa, ajuda, conversa, criador, loja, painéis do jogador), as teclas do corpo não valem:
 ## nem andar, nem correr, nem pular, nem golpe, guarda ou poder. Ao fechar, a tecla ainda apertada volta a valer, sem salto, e a que foi
-## solta com a janela aberta não fica presa. O app é o de verdade; o motor é de mentira: anda o corpo pelo rumo mantido e para no `hold`.
+## solta com a janela aberta não fica presa. O app é o de verdade; o motor é de mentira: anda o corpo pelo rumo mantido, para no `hold` e, na
+## pausa do mundo (a que o menu de Pausa pede), recusa todo comando do corpo com 409.
 
 const App := preload("res://Scenes/app.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
@@ -14,24 +15,32 @@ const OPEN_FLOOR := 495 ## os 8 vizinhos livres na máscara de passos do motor
 const BODY_COMMANDS := ["jump", "block", "dodge", "strike", "action"]
 
 
-## O motor visto pelo canal do jogador: o último rumo anda o corpo a cada tick, menos com o mundo segurado.
+## O motor visto pelo canal do jogador: o último rumo anda o corpo a cada tick, menos com o mundo segurado ou pausado, e se apaga depois de
+## 1 s de mundo sem comando (`PlayerRules.WalkIdleStop`).
 class Motor:
 	extends RefCounted
 	const SPEED := 2.0 ## células/s
 	var at := Vector2(20.5, 20.5)
 	var heading := Vector2.ZERO
 	var held := false
+	var paused := false
+	var idle := 0.0 ## s de mundo desde o último rumo aceito
 	var applied := 0
 	var last_walk := {}
 	var seen: Array = [] ## nomes dos comandos recebidos
 
 	func tick(delta: float) -> void:
-		if not held:
+		if held or paused:
+			return
+		idle += delta
+		if idle <= 1.0:
 			at += heading * SPEED * delta
 
 	func answer(command: Dictionary) -> Dictionary:
 		var name := String(command.command)
 		seen.append(name)
+		if paused and name != "hold":
+			return {"seq": command.seq, "ok": false, "status": 409, "body": {"error": "conflict: mundo pausado pelo admin"}}
 		var body: Dictionary = {"npcId": 7, "playerId": "p-1"}
 		match name:
 			"hold":
@@ -39,6 +48,7 @@ class Motor:
 				body = {"held": held}
 			"walk":
 				last_walk = command
+				idle = 0.0
 				heading = Vector2(int(command.dx), int(command.dy)).normalized()
 				applied = int(command.get("wseq", 0))
 				body.merge({"x": floori(at.x), "y": floori(at.y), "fx": at.x, "fy": at.y, "speedMps": SPEED * 1.5, "cellMeters": 1.5, "floor": 0, "seq": applied})
@@ -51,6 +61,13 @@ class Motor:
 			"reach":
 				body = {"offers": []}
 		return {"seq": command.seq, "ok": true, "status": 200, "body": body}
+
+	func status(_path: String) -> Dictionary:
+		return {"status": 200, "body": {"isPaused": paused, "ticksPerSecond": 1.0, "atMs": 0, "tickDeltaMs": 3600000, "year": 0}}
+
+	func pause(on: bool) -> Dictionary:
+		paused = on
+		return status("")
 
 	func count(names: Array) -> int:
 		return seen.filter(func(n): return n in names).size()
@@ -69,7 +86,9 @@ func _enter() -> void:
 	transport.on("POST /sessions", {"status": 200, "body": {"sessionToken": "tok", "playerId": "p-1"}})
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
-	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 0, "tickDeltaMs": 3600000, "year": 0}})
+	transport.on("GET /simulation/status", _motor.status)
+	transport.on("POST /simulation/pause", func(_path: String) -> Dictionary: return _motor.pause(true))
+	transport.on("POST /simulation/resume", func(_path: String) -> Dictionary: return _motor.pause(false))
 	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {
 		"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
 		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")})
@@ -169,6 +188,39 @@ func test_a_held_walk_key_stops_the_body_while_any_window_is_open_and_resumes_wi
 		_key(KEY_W, false)
 		_key(KEY_SHIFT, false)
 		await _frames(20)
+	_leave()
+
+
+## O menu de Pausa de verdade: abre pela mesma função do Esc e pausa o mundo, e o motor recusa até o "parei".
+func test_the_real_pause_menu_leaves_the_body_where_the_engine_has_it_with_the_key_held_or_released() -> void:
+	await _enter()
+	var hud = _app.player_hud
+	for held_at_close: bool in [true, false]:
+		var name := "W segurado ao fechar" if held_at_close else "W solto na pausa"
+		_key(KEY_W, true)
+		await _frames(20)
+		var from: Vector2 = hud.fine
+		var engine_from: Vector2 = _motor.at
+		await _app.pause_menu.open()
+		check(_motor.paused, "%s: preparo, o menu pausou o mundo" % name)
+		await _frames(100)
+		check(from.distance_to(hud.fine) < 0.3, "%s: o corpo não anda na pausa (andou %.2f células)" % [name, from.distance_to(hud.fine)])
+		if not held_at_close:
+			_key(KEY_W, false)
+			await _frames(5)
+		from = hud.fine
+		_app.pause_menu.close()
+		await tree.process_frame
+		check(not _motor.paused, "%s: preparo, fechar volta o tempo" % name)
+		var worst := await _frames(30)
+		check(worst < Motor.SPEED * DT * 1.5, "%s: ao fechar, nenhum salto (pior %.3f células num quadro)" % [name, worst])
+		if held_at_close:
+			check(from.distance_to(hud.fine) > 2.0, "%s: volta a andar (%.2f)" % [name, from.distance_to(hud.fine)])
+			_key(KEY_W, false)
+			await _frames(20)
+		else:
+			check(engine_from.distance_to(_motor.at) < 0.4, "%s: o motor não segue andando no rumo antigo (andou %.2f)" % [name, engine_from.distance_to(_motor.at)])
+		check(hud.fine.distance_to(_motor.at) < 0.02, "%s: o corpo está onde o motor o tem (longe %.2f)" % [name, hud.fine.distance_to(_motor.at)])
 	_leave()
 
 
