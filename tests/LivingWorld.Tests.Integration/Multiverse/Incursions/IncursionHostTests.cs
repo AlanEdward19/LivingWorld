@@ -418,7 +418,7 @@ public class IncursionHostTests
     {
         using var host = new MultiverseHost(rules: Owing(perDay: 30));
         var line = Forgotten(host, 60);
-        Assert.Equal(61, Owes(host, line));
+        Assert.Equal(60, Owes(host, line));
         long deadline = Ordered(host, with: line).DeadlineMs;
         host.Service.Remove(Guid.NewGuid()); // um pedido qualquer espera a fatia do dia
         long before = Owes(host, line), most = 0;
@@ -444,7 +444,7 @@ public class IncursionHostTests
         var line = Forgotten(host, 60);
         var ordered = Ordered(host, with: line);
         long deadline = ordered.DeadlineMs;
-        Assert.Equal((59 + 2) / 3, ordered.DaysLeft); // 61 devidos, 2 podem esperar: 4 por dia contra 1 do relógio
+        Assert.Equal(20, ordered.DaysLeft); // 60 devidos, 2 podem esperar: 4 por dia contra 1 do relógio
         Assert.False(host.Library.Waits!()); // o mundo aberto segue enquanto o outro vive
         host.LiveWaiting(10);
         var view = Only(host);
@@ -462,7 +462,7 @@ public class IncursionHostTests
     [Trait("Speed", "Slow")]
     public void Two_universes_in_debt_share_the_work_of_the_day()
     {
-        using var host = new MultiverseHost(rules: With(Short with { Debt = new() { WaitDays = 2, SlicePersonDays = 8 * 12 } }));
+        using var host = new MultiverseHost(rules: With(Short with { Debt = new() { WaitDays = 2, SlicePersonDays = 8 * 12, WorldPeople = 0 } }));
         var home = host.Library.CurrentId;
         var line = Forgotten(host, 60);
         var third = host.Service.Jump(DayMs, enter: false, "terceira", "admin").Value!.Universe!.Id;

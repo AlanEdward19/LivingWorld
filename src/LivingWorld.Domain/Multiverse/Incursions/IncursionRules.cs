@@ -254,19 +254,21 @@ public sealed record IncursionDebt
     /// <summary>Dias que ele ainda pode dever quando o prazo chega, vividos ali com o mundo aberto esperando. O que passa disso é vivido em fatias durante as etapas,
     /// nunca menores que isto (abrir um mundo do disco custa); se não couber, a colisão espera.</summary>
     public int WaitDays { get; init; } = 4;
-    /// <summary>O maior trabalho de um dia de etapa, em dias vezes pessoas: um mundo de 100 vive dez vezes mais dias que um de 1.000. É dado, e não o relógio, para a história
+    /// <summary>O maior trabalho de um dia de etapa, em dias vezes pessoas (medido: menos de 1 s com 100 e com 1.000). É dado, e não o relógio, para a história
     /// ser a mesma em qualquer máquina.</summary>
-    public int SlicePersonDays { get; init; } = 20_000;
+    public int SlicePersonDays { get; init; } = 7_000;
+    /// <summary>Quantas pessoas a mais custa um mundo, seja qual for o tamanho dele (o clima, o campo, os bichos).</summary>
+    public int WorldPeople { get; init; } = 170;
     /// <summary>Quem deve mais dias que isto só colide se não houver outro par.</summary>
-    public int MaxDays { get; init; } = 3_600;
+    public int MaxDays { get; init; } = 360;
 
     /// <summary>Quantos dias cabem numa fatia de um mundo com <paramref name="people"/> pessoas; <paramref name="ceiling"/>: o teto de qualquer simulação sob demanda;
     /// <paramref name="sharing"/>: quantos universos dividem o trabalho do dia. Nunca menos
     /// de 2: um por dia não alcança o relógio, que também anda um.</summary>
-    public long SliceDays(long people, long ceiling, int sharing = 1) => Math.Max(2, Math.Min(ceiling, SlicePersonDays / Math.Max(1, sharing) / Math.Max(1, people)));
+    public long SliceDays(long people, long ceiling, int sharing = 1) => Math.Max(2, Math.Min(ceiling, SlicePersonDays / Math.Max(1, sharing) / Math.Max(1, people + WorldPeople)));
 
     internal string? Validate(string at) =>
-        WaitDays is < 1 or > 3600 ? $"{at}.WaitDays: de 1 a 3600" : SlicePersonDays is < 1 or > 1_000_000_000 ? $"{at}.SlicePersonDays: de 1 a 1000000000" : MaxDays is < 0 or > 3_600_000 ? $"{at}.MaxDays: de 0 a 3600000" : null;
+        WaitDays is < 1 or > 3600 ? $"{at}.WaitDays: de 1 a 3600" : SlicePersonDays is < 1 or > 1_000_000_000 ? $"{at}.SlicePersonDays: de 1 a 1000000000" : WorldPeople is < 0 or > 1_000_000 ? $"{at}.WorldPeople: de 0 a 1000000" : MaxDays is < 0 or > 3_600_000 ? $"{at}.MaxDays: de 0 a 3600000" : null;
 }
 
 /// <summary><see cref="Averted"/>: afastados sem dano. <see cref="Scarred"/>: afastados com cicatriz. <see cref="Merged"/>: a gente do menos estável passa toda
