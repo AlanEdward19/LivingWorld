@@ -31,15 +31,15 @@ internal sealed class PowerArena
 
     public double Energy => PowerEnergy.NowMilli(World, Hero, State) / 1000.0;
 
-    public static ExtraordinaryScenarioData Load(string descriptors)
+    public static ExtraordinaryScenarioData Load(string descriptors, string block = "")
     {
-        var loaded = ExtraordinaryScenarioLoader.Load($$"""{ "Extraordinary": { "Enabled": true, "Descriptors": [{{descriptors}}] } }""");
+        var loaded = ExtraordinaryScenarioLoader.Load($$"""{ "Extraordinary": { "Enabled": true, "Descriptors": [{{descriptors}}]{{(block.Length > 0 ? ", " + block : "")}} } }""");
         Assert.True(loaded.IsSuccess, loaded.Error);
         return loaded.Value!;
     }
 
-    public static string? LoadError(string descriptors) =>
-        ExtraordinaryScenarioLoader.Load($$"""{ "Extraordinary": { "Enabled": true, "Descriptors": [{{descriptors}}] } }""").Error;
+    public static string? LoadError(string descriptors, string block = "") =>
+        ExtraordinaryScenarioLoader.Load($$"""{ "Extraordinary": { "Enabled": true, "Descriptors": [{{descriptors}}]{{(block.Length > 0 ? ", " + block : "")}} } }""").Error;
 
     /// <summary>Um descritor mínimo: <paramref name="extra"/> são os campos que o teste quer provar.</summary>
     public static string Power(string id, string effects = "\"attribute.strength:1\"", string mode = "Active", string costs = "", string extra = "") =>
@@ -48,9 +48,9 @@ internal sealed class PowerArena
     /// <summary>A vila depois de quatro dias, com duas pessoas de casas diferentes em chão aberto (a segunda <paramref name="apart"/> células a leste) e
     /// o poder <paramref name="power"/> na primeira.</summary>
     public static PowerArena Of(ulong seed, string descriptors, string power, int apart = 2, bool player = true, Func<PlayerRules, PlayerRules>? rules = null,
-        LivingWorld.Domain.Cities.CityLayoutRules? layout = null)
+        LivingWorld.Domain.Cities.CityLayoutRules? layout = null, string block = "")
     {
-        var data = Load(descriptors);
+        var data = Load(descriptors, block);
         var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout);
         world.UsePlayers((rules ?? (r => r))(NoPace));
         var sink = new AllEvents();

@@ -31,6 +31,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
             PowerForms.CheckLoss(world, ctx, npc);
             PowerMobility.CheckHold(world, ctx, npc, hourly: true);
             PowerForms.LearnDue(world, ctx, npc);
+            PowerConduct.Rest(world, ctx, npc);
         }
     }
 

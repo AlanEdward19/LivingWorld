@@ -89,7 +89,15 @@ public static class ExtraordinaryScenarioLoader
             var response = RequiredNestedText(item, "CulturalResponses", "Response");
             if (!response.IsSuccess)
                 return Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>>.Fail(response.Error!);
-            responses.Add(new ExtraordinaryCulturalResponseRule(cultureId, manifestation.Value!, response.Value!));
+            string? reaction = null;
+            if (item["Reaction"] is { } reactionNode)
+            {
+                if (reactionNode is not JsonValue reactionValue || !reactionValue.TryGetValue(out reaction))
+                    return Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>>.Fail("Extraordinary.CulturalResponses[].Reaction: texto inválido");
+                if (Realtime.PowerFormTokens.Reaction(reaction) is { IsSuccess: false, Error: var why })
+                    return Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>>.Fail($"Extraordinary.CulturalResponses[].Reaction: {why}");
+            }
+            responses.Add(new ExtraordinaryCulturalResponseRule(cultureId, manifestation.Value!, response.Value!) { Reaction = reaction });
         }
         return Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>>.Ok(responses);
     }

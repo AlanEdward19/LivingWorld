@@ -99,6 +99,8 @@ public static class ExtraordinaryInvocationEngine
         if (PowerEffects.Find(world, invocation.PowerId) is { } used)
             PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
                 PowerShots.TravelMs(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell));
+        if (invocation.Origin == ExtraordinaryInvocationOrigin.Authored && PowerEffects.Find(world, invocation.PowerId) is { Manifestations.Count: > 0 } shown
+            && world.FindNpc(invocation.CarrierId) is { IsAlive: true } user) PowerWitness.Shown(world, ctx, user, shown);
         if (plan.Resolution == ResolutionResult.PartialSuccess)
             ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
 

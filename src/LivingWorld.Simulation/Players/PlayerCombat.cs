@@ -222,7 +222,7 @@ public static class PlayerCombat
                 until = ScheduleRetaliation(world, victim, aggressor, now);
                 break;
             case CombatReaction.Flee:
-                StepAway(world, ctx, victim, aggressor, 2);
+                if (!LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Escape(world, ctx, victim, aggressor)) StepAway(world, ctx, victim, aggressor, 2);
                 until = now + 2000;
                 if (victim.Personality.Extroversion >= 40 && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)
                 {
@@ -250,7 +250,7 @@ public static class PlayerCombat
 
     /// <summary>Marca o revide (ou a ajuda): o golpe sai depois de um tempo, mais cedo em quem é impulsivo (0,5× a 1,5× do padrão), e o
     /// NPC desperta nesse instante.</summary>
-    private static long ScheduleRetaliation(WorldState world, Npc who, Npc target, long now)
+    internal static long ScheduleRetaliation(WorldState world, Npc who, Npc target, long now)
     {
         double calm = 1.5 - who.Personality.Impulsivity / 100.0;
         long at = now + Math.Max(1, (long)Math.Round(world.Players.RetaliateWindupMs * calm));
@@ -325,6 +325,7 @@ public static class PlayerCombat
         }
         npc.SetCombat(c with { RetaliateAtMs = 0, RetaliateTarget = 0 });
         if (!npc.IsAlive || !world.Players.CombatOn || world.FindNpc(new NpcId(c.RetaliateTarget)) is not { IsAlive: true } target) return;
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Answer(world, ctx, npc, target)) return; // ADR-0073: revida ou acode com o que porta
         if (!InReach(world, npc, target))
         {
             NoteIncoming(target, CombatOutcome.Missed, 0, npc.Id.Value, c.RetaliateAtMs);

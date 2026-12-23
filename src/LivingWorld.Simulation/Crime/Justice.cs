@@ -71,7 +71,7 @@ internal static class Justice
     internal static bool LineageWeighed(WorldState world, long npc, long now) =>
         world.FamilyRules.Names.LineageInfamySpill > 0 && ReputationOf(world, npc, now) > InfamyOf(world, npc, now).All;
 
-    private static void AddInfamy(WorldState world, long npc, int amount, bool violent, long now)
+    internal static void AddInfamy(WorldState world, long npc, int amount, bool violent, long now)
     {
         if (npc < 0 || amount <= 0) return;
         var record = world.Crime!.EnsureRecord(npc);

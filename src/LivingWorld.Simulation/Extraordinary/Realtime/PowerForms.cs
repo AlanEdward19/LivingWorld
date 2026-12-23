@@ -75,6 +75,7 @@ public static class PowerForms
         Refresh(world, npc);
         Reschedule(world, ctx, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{power.Id}|{formId}|assumiu", PowerRealtimeSystem.SystemName);
+        PowerWitness.Shown(world, ctx, npc, power);
         return Result<Unit>.Ok(Unit.Value);
     }
 

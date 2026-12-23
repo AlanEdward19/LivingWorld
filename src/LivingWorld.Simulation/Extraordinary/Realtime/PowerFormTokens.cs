@@ -13,6 +13,11 @@ public enum PowerLearnKind { Contact, Training, Emotion }
 /// <summary>O que tira a forma sem o portador querer.</summary>
 public enum PowerLossKind { Stat, Sleep, Emotion, Weakness }
 
+/// <summary>O que uma cultura sente diante de um poder à vista.</summary>
+public enum PowerReactionKind { Fear, Awe, Hostility }
+
+public readonly record struct PowerReaction(PowerReactionKind Kind, int Strength);
+
 public readonly record struct PowerLearnRule(PowerLearnKind Kind, string Key, int Level);
 
 public readonly record struct PowerLossRule(PowerLossKind Kind, string Key, int Level);
@@ -63,6 +68,18 @@ public static class PowerFormTokens
         if (parts is ["emotion", var emotion, var level] && Emotions.Contains(emotion) && Level(level, out int strong))
             return Result<PowerLossRule>.Ok(new(PowerLossKind.Emotion, emotion, strong));
         return Result<PowerLossRule>.Fail($"token '{token}' inválido (use <atributo>:<1-100>, asleep, weakness ou emotion:<fear|anger|joy|grief|shame>:<1-100>)");
+    }
+
+    /// <summary><c>fear</c>, <c>awe</c> ou <c>hostility</c>, com a força: <c>fear:60</c>.</summary>
+    public static Result<PowerReaction> Reaction(string token)
+    {
+        if (token.Split(':') is [var kind, var level] && Level(level, out int strength))
+        {
+            if (kind == "fear") return Result<PowerReaction>.Ok(new(PowerReactionKind.Fear, strength));
+            if (kind == "awe") return Result<PowerReaction>.Ok(new(PowerReactionKind.Awe, strength));
+            if (kind == "hostility") return Result<PowerReaction>.Ok(new(PowerReactionKind.Hostility, strength));
+        }
+        return Result<PowerReaction>.Fail($"token '{token}' inválido (use fear|awe|hostility:<1-100>)");
     }
 
     private static bool Level(string text, out int level) =>

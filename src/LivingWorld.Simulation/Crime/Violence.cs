@@ -129,6 +129,7 @@ internal static class Violence
             foreach (var kin in KinOf(world, victim))
                 AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", rules.KinWoundedGrudge, now);
         LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounded(world, ctx, victim);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.OnWounded(world, ctx, aggressor, victim);
     }
 
     /// <summary>Parentes vivos próximos (cônjuge, pais, filhos, irmãos), em ordem de id. Uma passada pelos vivos: só em briga.</summary>

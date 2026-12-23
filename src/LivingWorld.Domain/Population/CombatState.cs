@@ -51,4 +51,9 @@ public sealed record CombatState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long HeldUntilMs { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long HeldBy { get; init; }
+
+    /// <summary>ADR-0073: a quem responde com poder (revide ou defesa de outra pessoa) e até quando isso é defesa, não agressão.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AnswersTo { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AnswersUntilMs { get; init; }
 }

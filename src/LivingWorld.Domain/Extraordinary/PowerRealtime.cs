@@ -100,6 +100,11 @@ public sealed record PowerRuntime
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerCast>? Casts { get; init; }
 
+    /// <summary>O dia em que <see cref="Witnesses"/> viram o poder (cada um reage uma vez por dia).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WitnessDay { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<long>? Witnesses { get; init; }
+
     /// <summary>Nulo = no chão.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerAir? Air { get; init; }
 }

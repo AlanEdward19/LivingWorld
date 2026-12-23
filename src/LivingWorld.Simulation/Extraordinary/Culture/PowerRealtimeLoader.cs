@@ -21,7 +21,7 @@ internal static class PowerRealtimeLoader
     private static readonly string[] Willed =
         [AscendMechanic.Key, LeapMechanic.Key, TetherMechanic.Key, ProjectileMechanic.Key, BeamMechanic.Key, BurstMechanic.Key, GrabMechanic.Key];
 
-    private static bool IsWilled(string token) => Willed.Any(key => token.StartsWith(key, StringComparison.Ordinal));
+    internal static bool IsWilled(string token) => Willed.Any(key => token.StartsWith(key, StringComparison.Ordinal));
 
     internal static Result<Unit> CheckMode(string id, string mode, IReadOnlyList<string> effects) =>
         mode is not ("Active" or "Conditional") && effects.FirstOrDefault(IsWilled) is { } token

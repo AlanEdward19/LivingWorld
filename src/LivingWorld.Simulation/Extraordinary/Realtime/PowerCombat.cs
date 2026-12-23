@@ -71,7 +71,8 @@ public static class PowerCombat
             PlayerCombat.NoteIncoming(victim, outcome == CombatOutcome.Dodged ? outcome : CombatOutcome.Blocked, 0, attacker.Id.Value, atMs);
             return 0;
         }
-        bool defending = attacker.Combat is { } c && c.LastIncomingBy == victim.Id.Value && atMs - c.LastIncomingAtMs <= SelfDefenseMs;
+        bool defending = attacker.Combat is { } c && (c.LastIncomingBy == victim.Id.Value && c.LastIncomingAtMs > 0 && atMs - c.LastIncomingAtMs <= SelfDefenseMs
+            || c.AnswersTo == victim.Id.Value && atMs <= c.AnswersUntilMs);
         Wound(world, ctx, attacker, victim, harm, defending, atMs);
         if (!victim.IsAlive) return harm;
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);

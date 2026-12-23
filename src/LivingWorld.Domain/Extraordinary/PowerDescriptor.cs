@@ -106,7 +106,11 @@ public sealed record ExtraordinaryConstruct(
 public sealed record ExtraordinaryCulturalResponseRule(
     int CultureId,
     string Manifestation,
-    string Response);
+    string Response)
+{
+    /// <summary>ADR-0073: o que quem vê sente (<c>fear</c>, <c>awe</c> ou <c>hostility</c>, <c>:1-100</c>); nulo = a resposta só fica no registro.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Reaction { get; init; }
+}
 
 /// <summary>Conteúdo extraordinário resolvido na borda do cenário.</summary>
 public sealed record ExtraordinaryScenarioData

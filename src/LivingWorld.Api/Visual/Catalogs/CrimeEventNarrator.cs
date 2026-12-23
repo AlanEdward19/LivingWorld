@@ -117,6 +117,8 @@ public static class CrimeEventNarrator
         "traicao" => "por traição",
         "heranca" => "por herança",
         "denuncia" => g(0, "por ter sido denunciado", "por ter sido denunciada"),
+        "poder" => "com um poder",
+        "medo_de_poder" => "por medo do poder que viu",
         "vinganca" => "por vingança",
         "flagrante" => g(1, "pego em flagrante", "pega em flagrante"),
         "agressao" => "por ter apanhado antes",
