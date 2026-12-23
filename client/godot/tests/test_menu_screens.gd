@@ -282,6 +282,24 @@ func test_pause_menu_says_when_the_time_ran_again_by_itself() -> void:
 	app.queue_free()
 
 
+## #1033: o roteiro de gravação que solta o mundo não é "outra pessoa": nada de aviso no vídeo.
+func test_the_recording_script_that_frees_the_world_gives_no_warning() -> void:
+	var fake = T.transport()
+	fake.on("POST /simulation/resume", {"status": 200, "body": null})
+	var app = await T.make_app(tree, fake)
+	var running: Dictionary = app.clock_panel.status.duplicate()
+	var stopped := running.duplicate()
+	stopped["isPaused"] = true
+	fake.on("GET /simulation/status", {"status": 200, "body": stopped})
+	await app.clock_panel.refresh()
+	fake.on("GET /simulation/status", {"status": 200, "body": running})
+	await load("res://Scenes/dev/reel_steps.gd").resume(app)
+	await app.clock_panel.refresh()
+	eq(fake.count_calls("POST /simulation/resume"), 1, "solta o mundo")
+	eq(app.toasts.history.any(func(t: String) -> bool: return "voltou a andar" in t), false, "e não avisa")
+	app.queue_free()
+
+
 func test_pause_menu_pauses_time_for_the_player_and_resumes_on_continue() -> void:
 	var fake = T.transport()
 	fake.on("POST /simulation/pause", {"status": 200, "body": null})
