@@ -80,6 +80,8 @@ Como poderes e formas aparecem. O motor só guarda e valida; quem desenha é o c
   O que não se lê ou não vale fica de fora, com o motivo no log do servidor.
 - **A escolha do jogador manda**: com `packIds` no pedido, mesmo vazio, vale a lista do pedido; sem ele, a do período.
 - Pacote que falta ou está quebrado recusa a prévia, a criação e o cadastro, com o nome dele. O mundo criado guarda o resultado já somado.
+- O nome que o pacote dá a ofício, habilidade, tipo de local, prédio, recurso ou povo vale nas telas do mundo criado (#732): só o que difere do
+  período fica guardado nele, até 60 caracteres e numa linha só. No Novo mundo, `GET /periods/{id}/catalog?packs=a,b` já traz os nomes dos marcados.
 - No jogo, os pacotes do período começam marcados e dá para tirar. Com `Presentation.QuickStart`, o botão do título cria com eles, e o lugar também
   aparece em Novo mundo, para mudá-los. Cada `QuickStart` ocupa uma linha do título: prefira Novo mundo para vários lugares.
 - O motor não soma pacote: um cenário com `Packs` por somar é recusado, não aberto sem eles. O `pack-hash` pede o arquivo de cada um.

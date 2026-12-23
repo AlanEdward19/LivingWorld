@@ -189,9 +189,14 @@ public sealed partial class MultiverseService
         if (changed) save();
     }
 
-    /// <summary>Dos viajantes que estão em <paramref name="id"/>, os que morreram.</summary>
+    /// <summary>Dos viajantes que estão em <paramref name="id"/>, os que morreram; e, dos que tinham morrido, os que um poder trouxe de volta (#217).</summary>
     private static void Mourn(MultiverseRegistry registry, Guid id, WorldState world)
     {
+        foreach (var lost in registry.Lost.Where(l => l.In == id).ToArray())
+            if (registry.Find(lost.Home) is { } home
+                && world.Multiverse!.Travelers.LastOrDefault(t => t.HomeSeed == home.Seed && t.Home == lost.Person && t.SplitAt == lost.SplitAt) is { } back
+                && world.FindNpc(back.Body) is { DeathDate: null } risen)
+                registry.CameBack(lost, back.CrossingId, risen.Name, world.CurrentDate.TotalMilliseconds);
         foreach (var crossing in registry.Crossings.Where(c => c.To == id && c.Waiting is null).ToArray())
             if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == crossing.Id) is { } link && world.FindNpc(link.Body) is var body and (null or { DeathDate: not null }))
                 registry.Died(crossing, body?.Name ?? "", body?.DeathDate?.TotalMilliseconds ?? world.CurrentDate.TotalMilliseconds);
@@ -201,7 +206,7 @@ public sealed partial class MultiverseService
     private string? LostAbroad(NpcId npc)
     {
         lock (_library.Gate)
-            return _host.Current.Multiverse?.IsAbsent(npc) == true && _store.Of(_library.CurrentId)?.Lost.LastOrDefault(l => l.Home == _library.CurrentId && l.Person == npc) is { } lost
+            return _host.Current.Multiverse?.IsAbsent(npc) == true && _store.Of(_library.CurrentId)?.Lost.LastOrDefault(l => l.Home == _library.CurrentId && l.Person == npc && l.SplitAt is null) is { } lost
                 ? $"{_host.Current.FindNpc(npc)?.Name} morreu em outro universo ({lost.InName}) e não volta. Escolha outra pessoa ou crie um personagem." : null;
     }
 
