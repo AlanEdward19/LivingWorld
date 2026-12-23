@@ -11,7 +11,7 @@ namespace LivingWorld.Tests.Unit.Invention;
 
 /// <summary>#47: a ponte da invenção para a descrição de objeto. Cada função medida (atravessar água, conter, puxar carga) dá um ponto de uso com pose do vocabulário do cliente, o efeito é o que a
 /// sonda mediu, e a ponte só descreve: não muda nada no mundo.</summary>
-public class DesignObject47Tests
+public class DesignObject47Tests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly InventionRules Rules = InventionRules.Default;
 
@@ -143,21 +143,27 @@ public class DesignObject47Tests
         Assert.Null(DesignObjects.Of(world, design.Id));
     }
 
-    /// <summary>O par da mesma seed: num mundo a ponte descreve tudo a cada hora, no outro ela não existe. O deslocamento e a carga (e o resto do mundo) saem iguais: nenhum efeito é aplicado de novo.</summary>
+    /// <summary>O par da mesma seed: num mundo a ponte descreve tudo a cada hora, no outro ela não existe. O deslocamento e a carga (e o resto do mundo) saem iguais em cada semente: nenhum efeito é
+    /// aplicado de novo. Várias sementes, porque nem todo mundo inventa barco em seis meses: na soma tem de haver travessia e carga puxada.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void Describing_every_hour_changes_neither_travel_nor_load_nor_anything_else()
     {
-        var (with, described) = Run(true);
-        var (without, _) = Run(false);
-        Assert.True(described > 0 && with.InventionTally.CraftWaterTrips > 0 && with.InventionTally.HaulGramsBeyondBody > 0, $"{described} descrições, {with.InventionTally.CraftWaterTrips} travessias, {with.InventionTally.HaulGramsBeyondBody} g puxados: o teste não pode passar vazio");
-        Assert.Equal(without.InventionTally.CraftWaterTrips, with.InventionTally.CraftWaterTrips);
-        Assert.Equal(without.InventionTally.HaulGramsBeyondBody, with.InventionTally.HaulGramsBeyondBody);
-        Assert.Equal(WorldSnapshot.CanonicalHash(without), WorldSnapshot.CanonicalHash(with));
-
-        static (WorldState World, long Described) Run(bool bridge)
+        var pairs = Enumerable.Range(1, 8).AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(seed => (Seed: seed, With: Run((ulong)seed, true), Without: Run((ulong)seed, false))).ToList();
+        foreach (var (seed, with, without) in pairs)
         {
-            var (world, clock) = ScenarioRunner.Create(3, inventionRules: InventionWorldTests.Eager, costWeights: ScenarioRunner.RegionalCostWeights);
+            Assert.True(with.Trips == without.Trips, $"semente {seed}: {with.Trips} travessias com a ponte, {without.Trips} sem");
+            Assert.True(with.Grams == without.Grams, $"semente {seed}: {with.Grams} g puxados com a ponte, {without.Grams} g sem");
+            Assert.Equal(without.Hash, with.Hash);
+        }
+
+        string table = string.Join("; ", pairs.Select(p => $"{p.Seed}: {p.With.Described} descrições, {p.With.Trips} travessias, {p.With.Grams} g"));
+        output.WriteLine(table);
+        Assert.True(pairs.Sum(p => p.With.Described) > 0 && pairs.Sum(p => p.With.Trips) > 0 && pairs.Sum(p => p.With.Grams) > 0, $"o teste não pode passar vazio ({table})");
+
+        static (long Described, long Trips, long Grams, string Hash) Run(ulong seed, bool bridge)
+        {
+            var (world, clock) = ScenarioRunner.Create(seed, inventionRules: InventionWorldTests.Eager, costWeights: ScenarioRunner.RegionalCostWeights);
             long described = 0;
             for (int hour = 0; hour < 180 * 24; hour++)
             {
@@ -165,7 +171,7 @@ public class DesignObject47Tests
                 if (bridge) described += DesignObjects.All(world).Count;
             }
 
-            return (world, described);
+            return (described, world.InventionTally.CraftWaterTrips, world.InventionTally.HaulGramsBeyondBody, WorldSnapshot.CanonicalHash(world));
         }
     }
 
