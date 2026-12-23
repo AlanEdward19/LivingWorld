@@ -532,7 +532,7 @@ public sealed partial class BehaviorDecisionSystem
         // baldes do índice espacial, que muda ao reidratar). Numa multidão ninguém avalia a multidão inteira.
         Span<long> sampleIds = stackalloc long[StrangersConsidered];
         Span<ulong> sampleKeys = stackalloc ulong[StrangersConsidered];
-        int sampled = 0;
+        int sampled = 0, worst = -1; // o pior da amostra só muda quando alguém entra nela (numa festa a conta era refeita a cada pessoa do largo)
         void Sample(Npc other, Span<long> sampleIds, Span<ulong> sampleKeys)
         {
             if (other.Id == npc.Id || other.City != npc.City) return;
@@ -544,13 +544,17 @@ public sealed partial class BehaviorDecisionSystem
                 return;
             }
 
-            int worst = 0;
-            for (int k = 1; k < sampled; k++)
-                if (sampleKeys[k] > sampleKeys[worst] || (sampleKeys[k] == sampleKeys[worst] && sampleIds[k] > sampleIds[worst])) worst = k;
+            if (worst < 0)
+            {
+                worst = 0;
+                for (int k = 1; k < sampled; k++)
+                    if (sampleKeys[k] > sampleKeys[worst] || (sampleKeys[k] == sampleKeys[worst] && sampleIds[k] > sampleIds[worst])) worst = k;
+            }
             if (key < sampleKeys[worst] || (key == sampleKeys[worst] && other.Id.Value < sampleIds[worst]))
             {
                 sampleIds[worst] = other.Id.Value;
                 sampleKeys[worst] = key;
+                worst = -1;
             }
         }
 

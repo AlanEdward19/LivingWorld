@@ -70,6 +70,11 @@ public sealed record LivingRhythmRules
     /// <summary>#594 (AD-403): a rua perto de casa por fase da vida (<see cref="RhythmOutdoors"/>); nula, ninguém sai à rua sem destino (fora do JSON).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RhythmOutdoors>? Outdoors { get; init; }
+
+    /// <summary>#149: quem está à toa segue à toa até a virada da rotina, se ela vem até tantas horas depois do fim da ação; 0, decide de novo na hora (fora do JSON).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int IdleJoinHours { get; init; }
+
     /// <summary>#149: os dias de folga, festa e feira e os costumes que reúnem gente (<see cref="SocialCalendar"/>); nulo, não há (fora do JSON).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public SocialCalendar? Calendar { get; init; }
@@ -119,6 +124,7 @@ public sealed record LivingRhythmRules
                 || o.HomeBeforeBedHours is < 0 or > 12)
                 return Result<LivingRhythmRules>.Fail($"Rhythm.Outdoors[{o.Stage}]: MinAgeYears 0..120, RadiusCells 1..40, pausa 0..3600 s (mín ≤ máx), casa 0..600 min (mín ≤ máx), HomeShare e LeisureShare 0..1, HomeBeforeBedHours 0..12");
         if (Outdoors is { } all && all.Select(o => o.Stage).Distinct().Count() != all.Count) return Result<LivingRhythmRules>.Fail("Rhythm.Outdoors: uma entrada por fase da vida");
+        if (IdleJoinHours is < 0 or > 6) return Result<LivingRhythmRules>.Fail("Rhythm.IdleJoinHours: 0..6");
         if (Calendar?.Problem() is { } problem) return Result<LivingRhythmRules>.Fail(problem);
         return Result<LivingRhythmRules>.Ok(Calendar is { Days.Count: 0, Customs.Count: 0 } ? this with { Calendar = null } : this); // #149: o calendário vazio é não ter calendário
     }

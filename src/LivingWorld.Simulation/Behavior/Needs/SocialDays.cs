@@ -15,25 +15,49 @@ internal static class SocialDays
         public bool Out => Square > 0 || Market > 0 || Friend > 0;
     }
 
-    [ThreadStatic] private static (SocialCalendar? Rules, WorldCalendar? Calendar, long Day, List<SocialDay>? Days) _today;
-
-    private static List<SocialDay> Today(WorldState world, SocialCalendar rules)
+    /// <summary>Os dias do calendário por dia do mundo, por thread: os planos de todos perguntam dos mesmos quatro ou cinco dias.</summary>
+    private sealed class Memory
     {
-        var calendar = world.Calendar;
-        long day = world.CurrentDate.TotalHours / calendar.HoursPerDay;
-        if (ReferenceEquals(_today.Rules, rules) && ReferenceEquals(_today.Calendar, calendar) && _today.Day == day) return _today.Days!;
-        var days = new List<SocialDay>();
-        for (int i = 0; i < rules.Days.Count; i++) if (rules.Days[i].FallsOn(calendar, day)) days.Add(rules.Days[i]);
-        _today = (rules, calendar, day, days);
-        return days;
+        public SocialCalendar? Rules;
+        public WorldCalendar? Calendar;
+        public readonly long[] Day = new long[8];
+        public readonly SocialDay[]?[] Days = new SocialDay[]?[8];
+        public int? RestCulture; // a última cultura perguntada tem folga no calendário?
+        public bool HasRest;
     }
+
+    [ThreadStatic] private static Memory? _memory;
+
+    private static Memory MemoryOf(SocialCalendar rules, WorldCalendar calendar)
+    {
+        var memory = _memory ??= new Memory();
+        if (ReferenceEquals(memory.Rules, rules) && ReferenceEquals(memory.Calendar, calendar)) return memory;
+        (memory.Rules, memory.Calendar) = (rules, calendar);
+        Array.Clear(memory.Days);
+        memory.RestCulture = null;
+        return memory;
+    }
+
+    private static SocialDay[] DaysOn(SocialCalendar rules, WorldCalendar calendar, long day)
+    {
+        var memory = MemoryOf(rules, calendar);
+        int slot = (int)(day & 7);
+        if (memory.Days[slot] is { } ready && memory.Day[slot] == day) return ready;
+        (memory.Day[slot], memory.Days[slot]) = (day, FindDays(rules, calendar, day));
+        return memory.Days[slot]!;
+    }
+
+    // à parte: a captura do filtro alocaria a cada pergunta, mesmo com o dia já guardado
+    private static SocialDay[] FindDays(SocialCalendar rules, WorldCalendar calendar, long day) => [.. rules.Days.Where(d => d.FallsOn(calendar, day))];
+
+    private static SocialDay[] Today(WorldState world, SocialCalendar rules) =>
+        DaysOn(rules, world.Calendar, world.CurrentDate.TotalHours / world.Calendar.HoursPerDay);
 
     /// <summary>O dia <paramref name="day"/> não tem turno para esta cultura.</summary>
     public static bool Closed(SocialCalendar? rules, WorldCalendar calendar, long day, int culture)
     {
         if (rules is null) return false;
-        for (int i = 0; i < rules.Days.Count; i++)
-            if (!rules.Days[i].Works && rules.Days[i].For(culture) && rules.Days[i].FallsOn(calendar, day)) return true;
+        foreach (var d in DaysOn(rules, calendar, day)) if (!d.Works && d.For(culture)) return true;
         return false;
     }
 
@@ -42,10 +66,9 @@ internal static class SocialDays
     {
         if (rules is null) return null;
         (double From, double To)? found = null;
-        for (int i = 0; i < rules.Days.Count; i++)
+        foreach (var d in DaysOn(rules, calendar, day))
         {
-            var d = rules.Days[i];
-            if (d.Square + d.Market + d.Friend <= 0 || !d.For(culture) || !d.FallsOn(calendar, day)) continue;
+            if (d.Square + d.Market + d.Friend <= 0 || !d.For(culture)) continue;
             found = found is { } f ? (Math.Min(f.From, d.FromHour), Math.Max(f.To, d.ToHour)) : (d.FromHour, d.ToHour);
         }
         return found;
@@ -55,10 +78,10 @@ internal static class SocialDays
     {
         if (world.ActionCatalog.Rhythm?.Calendar is not { Days.Count: > 0 } rules) return default;
         var days = Today(world, rules);
-        if (days.Count == 0) return default;
+        if (days.Length == 0) return default;
         double hour = world.CurrentDate.Hour * 24.0 / world.Calendar.HoursPerDay;
         double square = 0, market = 0, friend = 0, home = 0;
-        for (int i = 0; i < days.Count; i++)
+        for (int i = 0; i < days.Length; i++)
         {
             var d = days[i];
             if (hour < d.FromHour || hour >= d.ToHour || !d.For(npc.Culture.Id)) continue;
@@ -71,11 +94,17 @@ internal static class SocialDays
     public static bool? RestToday(WorldState world, Npc npc)
     {
         if (world.ActionCatalog.Rhythm?.Calendar is not { Days.Count: > 0 } rules) return null;
-        bool any = false;
-        for (int i = 0; i < rules.Days.Count; i++) any |= !rules.Days[i].Works && rules.Days[i].Weekdays is not null && rules.Days[i].For(npc.Culture.Id);
-        if (!any) return null;
+        var memory = MemoryOf(rules, world.Calendar);
+        int culture = npc.Culture.Id;
+        if (memory.RestCulture != culture)
+        {
+            memory.HasRest = false;
+            for (int i = 0; i < rules.Days.Count; i++) memory.HasRest |= !rules.Days[i].Works && rules.Days[i].Weekdays is not null && rules.Days[i].For(culture);
+            memory.RestCulture = culture;
+        }
+        if (!memory.HasRest) return null;
         var days = Today(world, rules);
-        for (int i = 0; i < days.Count; i++) if (!days[i].Works && days[i].Weekdays is not null && days[i].For(npc.Culture.Id)) return true;
+        for (int i = 0; i < days.Length; i++) if (!days[i].Works && days[i].Weekdays is not null && days[i].For(npc.Culture.Id)) return true;
         return false;
     }
 }

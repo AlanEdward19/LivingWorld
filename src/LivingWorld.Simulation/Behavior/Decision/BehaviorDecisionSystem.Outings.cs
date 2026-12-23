@@ -145,19 +145,21 @@ public sealed partial class BehaviorDecisionSystem
             && (world.FindCity(npc.City) is not { } c2 || market.Location != c2.Location))
             options[count++] = (LeisureKind.Market, market.Location, ((evening ? 3 : 6 + lonely / 4) + feast.Market) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds));
 
+        long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
+        // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
+        // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada).
+        // #149 (custo): o sorteio é o mesmo antes e depois da casa do conhecido e do passeio, então quem fica em casa ou no largo não paga a procura deles
+        bool? stays = null;
+        if (StaysAt(options[..count])) return null;
+
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
             options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0) + feast.Friend) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds)); // #398: a casa que achou vazia a essa hora pesa menos
 
-        long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
             options[count++] = (LeisureKind.Stroll, stroll, 6 * outside);
 
         if (count == 0) return null;
-        // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
-        // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada)
-        for (int i = 0; i < count; i++)
-            if (options[i].Cell == npc.CurrentLocation && options[i].Kind != LeisureKind.Stroll && !(feast.Out && options[i].Kind == LeisureKind.Home) // #149: a festa tira de casa
-                && world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany) return null;
+        if (StaysAt(options[..count])) return null;
         double total = 0;
         for (int i = 0; i < count; i++) total += options[i].Weight;
         double pick = world.Rng.DrawFor("outing", key) * total;
@@ -167,6 +169,14 @@ public sealed partial class BehaviorDecisionSystem
             if (pick < 0 || i == count - 1) return options[i].Cell;
         }
         return null;
+
+        bool StaysAt(ReadOnlySpan<(LeisureKind Kind, CellCoord Cell, double Weight)> places)
+        {
+            for (int i = 0; i < places.Length; i++)
+                if (places[i].Cell == npc.CurrentLocation && places[i].Kind != LeisureKind.Stroll && !(feast.Out && places[i].Kind == LeisureKind.Home)) // #149: a festa tira de casa
+                    return stays ??= world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany;
+            return false;
+        }
     }
 
     /// <summary>#493: a casa, para quem está fora dela (nem na célula nem na planta da casa); nulo para quem já está em casa ou não tem casa.</summary>

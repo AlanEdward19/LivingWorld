@@ -247,6 +247,7 @@ public static partial class ScenarioRunner
     {
         Shifts = [.. rhythm.Shifts.Select(s => s.FromSunrise ? s with { Season = DefaultFieldSeason } : s)],
         Calendar = DefaultSocialCalendar,
+        IdleJoinHours = 2,
     };
 
     // Durações máximas das ações do cenário medieval. #282: a rotina não é mais uma tabela por hora (RoutineSlots): é o ritmo de cada
