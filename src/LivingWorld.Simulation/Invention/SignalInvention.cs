@@ -50,8 +50,8 @@ internal static class SignalInvention
     private static bool Busy(WorldState world, long npc, long now)
     {
         var ledger = world.Invention!;
-        int boat = ledger.MindIndex(npc), carry = ledger.CarryMindIndex(npc);
-        return ledger.OrderIndex(npc) >= 0 || (boat >= 0 && ledger.Minds[boat].BusyUntilTick > now) || (carry >= 0 && ledger.CarryMinds[carry].BusyUntilTick > now);
+        int crossing = ledger.MindIndex(npc), carry = ledger.CarryMindIndex(npc);
+        return ledger.OrderIndex(npc) >= 0 || (crossing >= 0 && ledger.Minds[crossing].BusyUntilTick > now) || (carry >= 0 && ledger.CarryMinds[carry].BusyUntilTick > now);
     }
 
     private static void Start(WorldState world, TickContext ctx, SignalRules signals, SignalLedger ledger, Npc npc, long home, int improveOn,

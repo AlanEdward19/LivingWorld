@@ -1,6 +1,5 @@
 using System.Globalization;
 using LivingWorld.Domain.Invention;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scenarios;

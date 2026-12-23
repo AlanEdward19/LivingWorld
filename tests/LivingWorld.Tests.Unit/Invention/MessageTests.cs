@@ -10,7 +10,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Invention;
 

@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using LivingWorld.Domain.Invention;
 
 namespace LivingWorld.Simulation.Invention;
 
