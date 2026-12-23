@@ -79,6 +79,41 @@ func test_a_walker_goes_around_someone_standing_in_the_way() -> void:
 	renderer.queue_free()
 
 
+## #660: na rota, no passo de gente (1,4 m/s e mais), com o corpo a sair de lado devagar (AVOID_MPS): passa com folga porque olha mais à
+## frente. Controle: a começar a 1,05 m, passava a 0,39 m de quem está parado no meio do caminho.
+func test_a_walker_on_a_route_starts_to_turn_early_enough_for_its_pace() -> void:
+	var Grid := preload("res://Scenes/grid.gd")
+	for mps in [1.2, 1.4, 1.7]:
+		var renderer := NpcRenderer.new()
+		tree.root.add_child(renderer)
+		var walker := NpcActor.new()
+		var standing := NpcActor.new()
+		renderer.add_child(walker)
+		renderer.add_child(standing)
+		walker.setup(1, Vector2i(0, 0), 4, null)
+		standing.setup(2, Vector2i(6, 0), 4, null)
+		standing.position = Vector3(6.5, 0, 0.5 + 0.14) # no meio da faixa de quem vem
+		var cells: Array = []
+		for x in 13:
+			cells.append(Vector2i(x, 0))
+		var hours: float = 12.0 * Grid.cell_meters / mps / 3600.0
+		check(walker.set_route(cells, 10.0, 10.0 + hours), "a rota monta")
+		renderer.nodes = {1: walker, 2: standing}
+		renderer._pace[1] = mps
+		NpcActor.world_rate = 1.0 / 3600.0
+		var closest := 99.0
+		var frames := int(hours * 3600.0 * 30.0)
+		for f in frames:
+			renderer._frame = f
+			renderer._separate()
+			NpcActor.world_tick = 10.0 + f / 30.0 / 3600.0
+			walker.advance_motion(1.0 / 30.0)
+			closest = minf(closest, Vector2(walker.position.x - standing.position.x, walker.position.z - standing.position.z).length() * Grid.cell_meters)
+		NpcActor.world_rate = 0.0
+		check(closest >= 0.8, "a %.1f m/s passa a %.2f m de quem está parado" % [mps, closest])
+		renderer.queue_free()
+
+
 func test_steering_is_lateral_deterministic_and_zero_when_nobody_is_near() -> void:
 	var still := {NpcRenderer._key(1.0, 0.05): [Vector4(1.0, 0, 0.05, 9.0)]}
 	var a := NpcRenderer.steer_away(Vector3(0.8, 0, 0), Vector3(1, 0, 0), still)

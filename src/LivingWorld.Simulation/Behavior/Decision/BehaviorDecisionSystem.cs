@@ -616,8 +616,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
-                if (nowMs - npc.ActionStartedAtMs < Mobility.TravelMs(world, npc, npc.CurrentLocation, destination,
-                        BodyMechanic.MovementCostMultiplier(world, npc))) return false;
+                long fineMs = Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc));
+                // #660: a ida gravada de hora em hora chega quando a perna diz (a pose anda por ela), e acerta a sobra como de hora em hora
+                bool hourly = OnHourlyLegTo(npc, destination);
+                if (nowMs - npc.ActionStartedAtMs < (hourly ? npc.TravelLegEndMs - npc.ActionStartedAtMs : fineMs)) return false;
+                if (hourly) walkMs = fineMs;
             }
             else
             {

@@ -1413,11 +1413,10 @@ public static class StreetRoutes
     /// <summary>#660 (AD-418): o chão de dentro do lote nas duas pontas da rota (da célula até a soleira e da soleira até o lugar), que
     /// <see cref="PathOf"/> desenha e a rota guardada não conta (ela é uma só para o lote inteiro, <see cref="PairKey"/>). Na roça e na
     /// oficina grande são 10–20 células: a ida desenhada nesse tempo saía a 2–3,7 m/s. Andado no custo do terreno, como a ida de dentro
-    /// do mesmo prédio (<see cref="Compute"/>, <c>Internal</c>). 0 fora de prédio, dentro do mesmo prédio e no passo de uma célula (o
-    /// passo do jogador, <c>PlayerCommands.PaceMs</c>: o corpo pisa a vizinha, não vai à soleira e volta).</summary>
+    /// do mesmo prédio (<see cref="Compute"/>, <c>Internal</c>). 0 fora de prédio e dentro do mesmo prédio.
+    /// O passo do jogador (<c>PlayerCommands.PaceMs</c>) não o conta: o corpo pisa a vizinha, não vai à soleira e volta.</summary>
     internal static double InsideCost(WorldState world, CellCoord origin, CellCoord destination)
     {
-        if (Math.Abs(origin.X - destination.X) <= 1 && Math.Abs(origin.Y - destination.Y) <= 1) return 0;
         var state = StateOf(world);
         int o = Index(state, origin), d = Index(state, destination);
         if (o < 0 || d < 0 || (state.Owner[o] != 0 && state.Owner[o] == state.Owner[d])) return 0;
@@ -1428,18 +1427,18 @@ public static class StreetRoutes
     {
         var cells = new List<int>();
         if (!world.StreetsOn || origin == destination)
-            return origin == destination ? [origin] : LinePath(world.Map.Width, origin, destination, stairs);
+            return origin == destination ? [origin] : LinePath(null, world.Map.Width, origin, destination, stairs);
         var state = StateOf(world);
         var route = Get(world, origin, destination);
         int o = Index(state, origin), d = Index(state, destination);
         if (o < 0 || d < 0) return [origin, destination];
-        if (route.Internal) return LinePath(state.W, origin, destination, stairs);
+        if (route.Internal) return LinePath(state, state.W, origin, destination, stairs);
         var all = new List<int> { o };
         void Add(int c) { if (all[^1] != c) all.Add(c); }
         void Line(int a, int b)
         {
             var tmp = new List<int>();
-            if (stairs) LineCells(state, a, b, tmp, all: true); else StepCells(state.W, a, b, tmp);
+            if (stairs) LineCells(state, a, b, tmp, all: true); else StepCells(state, state.W, a, b, tmp);
             foreach (int c in tmp) Add(c);
         }
         Line(o, route.A); // de dentro do prédio até a soleira
@@ -1447,7 +1446,16 @@ public static class StreetRoutes
         else
         {
             Line(route.A, route.E);
-            if (route.E != route.X) { var leg = Leg(state, route.E, route.X); for (int i = 0; i < leg.Length; i++) Add(leg.At(i)); }
+            if (route.E != route.X)
+            {
+                var leg = Leg(state, route.E, route.X);
+                for (int i = 0; i < leg.Length; i++)
+                {
+                    // #660: a rede liga vizinhas em diagonal sem olhar as duas do lado: quem anda contorna a quina do prédio
+                    if (!stairs && Corner(state, all[^1], leg.At(i)) is >= 0 and var straight) Add(straight);
+                    Add(leg.At(i));
+                }
+            }
             Line(route.X, route.B);
         }
         Line(route.B, d); // da soleira até onde chega
@@ -1455,12 +1463,12 @@ public static class StreetRoutes
         return [.. all.Select(c => new CellCoord(c % state.W, c / state.W))];
     }
 
-    private static List<CellCoord> LinePath(int w, CellCoord a, CellCoord b, bool stairs)
+    private static List<CellCoord> LinePath(StreetRouteState? state, int w, CellCoord a, CellCoord b, bool stairs)
     {
         if (!stairs)
         {
             var cells = new List<int>();
-            StepCells(w, a.Y * w + a.X, b.Y * w + b.X, cells);
+            StepCells(state, w, a.Y * w + a.X, b.Y * w + b.X, cells);
             return [.. cells.Select(c => new CellCoord(c % w, c / w))];
         }
         var result = new List<CellCoord> { a };
@@ -1483,7 +1491,7 @@ public static class StreetRoutes
     /// 4 vizinhos (<see cref="LineCells"/>, o chão que a reta pisa) tem dx + dy passos retos: até √2 mais longa. A pose do viajante e a
     /// rota desenhada iam por ela no tempo da hipotenusa: 1,6–2,5 m/s na tela e uma esquina a cada célula. A ida de horas do
     /// passo de hora cheia segue pela escada (<c>stairs</c>, <see cref="LivingWorld.Simulation.Behavior.Decision.TravelPose.HourlyLeg"/>).</summary>
-    private static void StepCells(int w, int a, int b, List<int> into)
+    private static void StepCells(StreetRouteState? state, int w, int a, int b, List<int> into)
     {
         int x = a % w, y = a / w, bx = b % w, by = b / w;
         into.Add(a);
@@ -1491,11 +1499,29 @@ public static class StreetRoutes
         int sx = bx > x ? 1 : -1, sy = by > y ? 1 : -1, error = dx + dy;
         while (x != bx || y != by)
         {
-            int twice = 2 * error;
+            int twice = 2 * error, from = y * w + x;
             if (twice >= dy) { error += dy; x += sx; }
             if (twice <= dx) { error += dx; y += sy; }
+            if (state is not null && Corner(state, from, y * w + x) is >= 0 and var straight) into.Add(straight);
             into.Add(y * w + x);
         }
+    }
+
+    /// <summary>#660: o passo em diagonal só com as quatro células da quina do mesmo dono (tudo rua, ou tudo dentro do mesmo lote): senão o
+    /// corpo passa pelo vértice de um prédio que o custo da reta não olhou, com o ombro dentro da parede. Devolve a célula do passo reto por
+    /// onde contornar (a livre; ao cruzar a parede, a de dentro, na frente da porta); −1 sem quina, ou com prédio dos dois lados (não há
+    /// passo reto livre: o vão entre os dois é o caminho).</summary>
+    private static int Corner(StreetRouteState state, int from, int to)
+    {
+        int w = state.W, fx = from % w, tx = to % w;
+        if (fx == tx || from / w == to / w) return -1;
+        int byX = from - fx + tx, byY = to - tx + fx;
+        int own = state.Owner[from], dest = state.Owner[to], ownX = state.Owner[byX], ownY = state.Owner[byY];
+        if (own == dest && ownX == own && ownY == own) return -1;
+        int inside = own != 0 ? own : dest;
+        if (ownX == inside) return byX;
+        if (ownY == inside) return byY;
+        return ownX == own || ownX == dest ? byX : ownY == own || ownY == dest ? byY : -1;
     }
 
     /// <summary>As células por onde a rota passa (soleiras inclusive), sem prédio nem água: onde o pisoteio fica.</summary>

@@ -67,9 +67,15 @@ public sealed partial class BehaviorDecisionSystem
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return null;
+        if (OnHourlyLegTo(npc, destination)) return (destination, npc.TravelLegEndMs);
         return (destination, npc.ActionStartedAtMs
             + Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)));
     }
+
+    /// <summary>#660: quem saiu de hora em hora e segue para o mesmo lugar termina a ida que foi gravada (<see cref="TravelPose.HourlyLeg"/>),
+    /// também depois de o mundo passar ao passo fino. Refazer a conta em ms quando a pessoa acorda no meio do caminho trocava a chegada e
+    /// a forma da rota: ela saltava.</summary>
+    private static bool OnHourlyLegTo(Npc npc, CellCoord destination) => npc.TravelLegTo == destination && TravelPose.HourlyLeg(npc);
 
     /// <summary>AD-197i: a perna calculada só do estado canônico (sem a memória da última saída do processo): para quem já viajava
     /// quando o mundo passou ao passo fino.</summary>

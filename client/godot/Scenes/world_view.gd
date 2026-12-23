@@ -173,6 +173,9 @@ func bind(p_store, p_labels) -> void:
 			_rebuild_cities())
 	store.buildings_changed.connect(_on_buildings_changed)
 	store.building_removed.connect(buildings.remove)
+	store.buildings_changed.connect(npcs.mark_walls) # #653: quem desvia de alguém não entra na parede
+	store.building_removed.connect(func(id: int): npcs.mark_walls([id]))
+	store.reloaded.connect(npcs.mark_all_walls)
 	store.works_changed.connect(_on_works_changed)
 	buildings.work_of = func(id: int) -> Dictionary: return Works.of_building(store, id)
 	store.processes_changed.connect(_rebuild_processes)

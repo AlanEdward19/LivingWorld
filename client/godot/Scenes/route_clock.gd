@@ -20,6 +20,7 @@ const SLEW_MAX := 1.2
 const MEASURE_S := 0.5 ## segundos andando entre duas leituras para medir o ritmo do motor
 const MEASURE_MAX := 3.0 ## o ritmo medido não passa de tantas vezes o declarado (leitura fora de ordem não dispara o relógio)
 const AHEAD_MIN := 0.5 ## #653: à frente do motor mais que `lead`, o relógio anda a esta fração do ritmo até ele alcançar (nunca para trás)
+const SKIP_PACE := 1.0 ## #653: horas de mundo por segundo a partir das quais é o pulo, não uma velocidade (a maior, 300×, dá 0,083)
 const FAR_S := 30.0 ## #653: à frente mais que tantos segundos reais no ritmo (o fim do pulo, horas de mundo) vai direto para o motor
 
 var tick := 0.0
@@ -30,7 +31,7 @@ var server_tick := -1
 var server_at := -1.0 ## o instante do motor (horas, com a fração) na última leitura do status; -1 sem leitura
 var lead := 0.0 ## quanto o relógio pode ficar longe de `server_at` (horas): o maior entre um tick do motor e LEAD_S no ritmo
 var _since := 0.0 ## segundos andando desde a última leitura do status
-var _pace_ref := 0.0 ## #653: o último ritmo declarado não nulo (a pausa do jogador declara 0): a medida de "longe" do FAR_S
+var _pace_ref := 0.0 ## #653: a medida de "longe" do FAR_S: o maior ritmo declarado desde que o relógio esteve junto do motor (a pausa declara 0 e não conta; o pulo não passa dele)
 
 
 ## Tick que o servidor disse (delta ou status): o relógio nunca fica atrás dele. Com o instante do motor já lido (#596), a hora
@@ -55,8 +56,8 @@ func set_status(server: float, ticks_per_second: float, is_paused: bool, step_ho
 		rate = declared if paused or is_paused or nominal <= 0.0 or server_at < 0.0 else clampf(rate * declared / nominal, 0.0, declared * MEASURE_MAX)
 	nominal = declared
 	paused = is_paused
-	if declared > 0.0:
-		_pace_ref = declared
+	if declared > 0.0: # de 60× para 1×, o aviso meio segundo atrasado deixa o relógio 30 s à frente: a distância é a do ritmo de antes
+		_pace_ref = maxf(declared, _pace_ref if _pace_ref < SKIP_PACE else 0.0)
 	var was_lead := lead
 	lead = maxf(step_hours, declared * LEAD_S)
 	if server < 0.0:
@@ -71,6 +72,8 @@ func set_status(server: float, ticks_per_second: float, is_paused: bool, step_ho
 	# atrás mais que a folga (ou parado atrás) vai para o motor; à frente, só noutro mundo ou no fim do pulo (#653: nunca volta trocando o ritmo)
 	if other or ahead < -lead or (paused and ahead < 0.0) or ahead > maxf(lead, _pace_ref * FAR_S):
 		tick = server
+	if declared > 0.0 and tick - server <= lead: # junto do motor de novo: a distância passa a ser a do ritmo de agora
+		_pace_ref = declared
 
 
 ## O instante do motor agora, pela última leitura e pelo ritmo (sem leitura, o próprio relógio).

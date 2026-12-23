@@ -68,6 +68,29 @@ func test_route_clock_with_the_world_held_does_not_go_back_on_speed_changes() ->
 	check((clock.tick - engine) * 3600.0 < 7.0, "nem foge do motor: %.2f s à frente" % ((clock.tick - engine) * 3600.0))
 
 
+## De 60× (ou 300×) para 1× com o aviso meio segundo atrasado: o relógio espera o motor, nesta leitura e nas seguintes. Controle: com a
+## distância medida no ritmo novo (30 s de mundo), voltava 29 s de uma vez.
+func test_route_clock_does_not_go_back_from_a_fast_speed_to_1x_when_the_notice_is_late() -> void:
+	for fast in [10.0, 60.0, 300.0]:
+		var clock := RouteClock.new()
+		var engine := 10.0
+		clock.set_status(engine, fast * ONE_X, false)
+		clock.observe(10)
+		var run: Array = _run(clock, engine, fast * ONE_X, fast * ONE_X, 4.0)
+		var worst: float = run[1]
+		for i in 30: # o motor já está a 1×; o relógio ainda não sabe
+			clock.advance(FRAME)
+		var was := clock.tick
+		engine = run[0] + ONE_X
+		clock.set_status(engine, ONE_X, false)
+		worst = maxf(worst, (was - clock.tick) * 3600.0)
+		check((clock.tick - engine) * 3600.0 > fast * 0.5, "%d×: o relógio ficou mesmo à frente: %.0f s" % [fast, (clock.tick - engine) * 3600.0])
+		run = _run(clock, engine, ONE_X, ONE_X, fast * 3.0)
+		worst = maxf(worst, run[1])
+		check(worst <= 0.0, "%d× → 1×: o relógio não volta: voltou %.1f s de mundo" % [fast, worst])
+		check((clock.tick - run[0]) * 3600.0 < 3.0, "%d× → 1×: e o motor o alcança: %.1f s à frente" % [fast, (clock.tick - run[0]) * 3600.0])
+
+
 func test_route_clock_still_follows_another_world_and_the_end_of_a_skip() -> void:
 	var clock := RouteClock.new()
 	clock.set_status(100.0, 8.0, false) # o pulo: 8 h por segundo

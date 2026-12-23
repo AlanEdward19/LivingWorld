@@ -93,4 +93,68 @@ public class WalkPace660Tests
         }
         Assert.True(lots >= 5, $"só {lots} lotes com chão de dentro");
     }
+
+    /// <summary>Controle: com a diagonal de sempre, a rota passava pelo vértice de um prédio que o custo da reta não olhou (o ombro dentro da
+    /// parede).</summary>
+    [Fact]
+    public void The_drawn_route_never_cuts_the_corner_of_a_building()
+    {
+        var (world, clock) = ScenarioRunner.Create(1);
+        clock.Run(world, 2);
+        var state = StreetRoutes.StateOf(world);
+        var homes = world.Npcs.Where(n => n.IsAlive && n.Household is not null).Select(n => world.FindHousehold(n.Household!.Value)!.Location)
+            .Distinct().OrderBy(c => c.Y).ThenBy(c => c.X).Take(40).ToList();
+        int diagonals = 0, turned = 0, routes = 0, gaps = 0;
+        var cut = new List<string>();
+        int At(int x, int y) => state.Owner[y * state.W + x];
+        foreach (var a in homes)
+            foreach (var b in homes.Where(h => h != a))
+            {
+                var path = StreetRoutes.PathOf(world, a, b);
+                routes++;
+                for (int i = 1; i < path.Count; i++)
+                {
+                    var (p, q) = (path[i - 1], path[i]);
+                    if (p.X == q.X || p.Y == q.Y) continue;
+                    int own = At(p.X, p.Y);
+                    if (At(q.X, q.Y) == own && At(p.X, q.Y) == own && At(q.X, p.Y) == own) { diagonals++; continue; }
+                    if (own == At(q.X, q.Y) && At(p.X, q.Y) != own && At(q.X, p.Y) != own) { gaps++; continue; } // o vão entre dois prédios: não há passo reto
+                    turned++;
+                    if (cut.Count < 5) cut.Add($"{a}→{b}: {p}→{q}");
+                }
+            }
+        Assert.True(routes > 100 && diagonals > 100, $"rotas {routes}, diagonais livres {diagonals}");
+        Assert.True(gaps * 100 <= diagonals, $"{gaps} vãos entre prédios em {diagonals} diagonais");
+        Assert.True(turned == 0, $"{turned} quinas cortadas em {routes} rotas: {string.Join("; ", cut)}");
+    }
+
+    /// <summary>Controle: entre duas células vizinhas com a parede no meio, a ida contava 0 de chão e a rota desenhada dava a volta pela
+    /// porta: 10 células em 1 s.</summary>
+    [Fact]
+    public void Two_neighbouring_cells_with_a_wall_between_are_timed_by_the_way_round_through_the_door()
+    {
+        var (world, clock) = ScenarioRunner.Create(1);
+        clock.Run(world, 2);
+        world.TickDeltaMs = 2000;
+        var state = StreetRoutes.StateOf(world);
+        var npc = world.Npcs.First(n => n.IsAlive);
+        double load = Mobility.LoadFactor(world, npc);
+        int walls = 0;
+        for (int i = state.W; i < state.Owner.Length - state.W && walls < 200; i++)
+        {
+            int owner = state.Owner[i];
+            if (owner == 0 || state.Door[owner] < 0 || state.DoorOver[owner]) continue;
+            foreach (int n in new[] { i - 1, i + 1, i - state.W, i + state.W })
+            {
+                if (state.Owner[n] != 0 || n == state.Door[owner]) continue;
+                var (from, to) = (new CellCoord(i % state.W, i / state.W), new CellCoord(n % state.W, n / state.W));
+                double seconds = Mobility.TravelMs(world, npc, from, to, 1.0 / load, sheltered: true) / 1000.0;
+                double metres = Length(StreetRoutes.PathOf(world, from, to)) * WorldScale.CellMeters;
+                // na porta a rota entra e sai em passo reto: até 0,59 célula a mais que a diagonal, de cada lado (AD-418)
+                Assert.True(metres <= 1.75 * seconds + 2 * 0.59 * WorldScale.CellMeters, $"{from}→{to}: {metres:F1} m pela porta em {seconds:F1} s");
+                walls++;
+            }
+        }
+        Assert.True(walls >= 50, $"só {walls} paredes");
+    }
 }

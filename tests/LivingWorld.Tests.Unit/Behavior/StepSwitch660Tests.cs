@@ -93,6 +93,94 @@ public class StepSwitch660Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(legs >= 5 && apart > 0, $"idas {legs}, divergentes {apart}");
     }
 
+    /// <summary>Quem acorda no meio da ida gravada de hora em hora (a fome, o sono, o relógio dele) e segue para o mesmo lugar termina a
+    /// mesma ida: mesma chegada, mesma rota, e só está no destino quando a pose chega lá. Controle: a ida refeita em ms ao acordar trocava
+    /// a chegada e a forma da rota, e quem já "devia" ter chegado era posto no destino no meio do caminho.</summary>
+    [Fact]
+    public void Someone_who_wakes_halfway_on_an_hourly_trip_finishes_the_trip_that_was_recorded()
+    {
+        var (world, clock) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights);
+        int woken = 0, arrived = 0;
+        for (int day = 0; day < 12 && (woken < 5 || arrived < 3); day++)
+        {
+            List<Npc> midway = [];
+            for (int hour = 0; hour < 48 && midway.Count == 0; hour++)
+            {
+                clock.Run(world, 1);
+                midway = Midway(world, 10 * Fine);
+            }
+            var trips = midway.Select(n => (Npc: n, From: n.CurrentLocation, To: n.TravelLegTo!.Value, End: n.TravelLegEndMs, Start: n.ActionStartedAtMs)).ToList();
+            var last = trips.ToDictionary(t => t.Npc, t => Pose(world, t.Npc));
+            foreach (var t in trips) world.ReplaceNpcWakeAtMs(t.Npc.Id.Value, world.CurrentDate.TotalMilliseconds + Fine);
+            for (int tick = 0; tick < 180 && trips.Count > 0; tick++)
+            {
+                clock.Run(world, 1, tick < 5 ? Fine : 60_000);
+                foreach (var t in trips.ToList())
+                {
+                    var here = Pose(world, t.Npc);
+                    bool same = t.Npc.CurrentAction == ActionType.Travel && t.Npc.ActionStartedAtMs == t.Start && t.Npc.CurrentLocation == t.From && t.Npc.TravelLegTo == t.To;
+                    bool there = t.Npc.CurrentLocation == t.To;
+                    if (!same && !there) { trips.Remove(t); continue; } // mudou de ideia: outra ida, fora deste teste
+                    Assert.True(Steps(last[t.Npc], here) <= 1, $"{t.Npc.Id.Value}: {last[t.Npc]} → {here}, {(there ? "chegou" : "no caminho")}, tick {tick}");
+                    last[t.Npc] = here;
+                    if (there)
+                    {
+                        Assert.True(world.CurrentDate.TotalMilliseconds >= t.End, $"{t.Npc.Id.Value} chegou {t.End - world.CurrentDate.TotalMilliseconds} ms antes da hora da perna");
+                        arrived++;
+                        trips.Remove(t);
+                        continue;
+                    }
+                    Assert.Equal(t.End, t.Npc.TravelLegEndMs);
+                    if (tick == 3) woken++;
+                }
+            }
+        }
+        output.WriteLine($"acordados no caminho: {woken}, chegaram: {arrived}");
+        Assert.True(woken >= 5 && arrived >= 3, $"acordados {woken}, chegaram {arrived}");
+    }
+
+    /// <summary>Ninguém perde o turno por isso: dois mundos iguais, um segue de hora em hora e o outro passa ao passo fino com a gente já no
+    /// caminho; quem ia trabalhar chega, no segundo, até a mesma hora em que chega no primeiro.</summary>
+    [Fact]
+    public void Entering_fine_time_halfway_never_makes_anyone_later_for_work_than_the_hourly_world()
+    {
+        int workers = 0, late = 0;
+        var told = new List<string>();
+        for (int start = 4; start < 24 * 5 && workers < 10; start++)
+        {
+            var (hourly, clockA) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights);
+            clockA.Run(hourly, start);
+            var going = Midway(hourly, 0).Where(n => n.TravelPurpose == ActionType.Work).Select(n => (Id: n.Id, To: n.TravelLegTo!.Value, End: n.TravelLegEndMs)).ToList();
+            if (going.Count == 0) continue;
+            var (fine, clockB) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights);
+            clockB.Run(fine, start);
+            foreach (var g in going) Assert.Equal(g.End, fine.FindNpc(g.Id)!.TravelLegEndMs);
+            var a = new Dictionary<NpcId, long>();
+            var b = new Dictionary<NpcId, long>();
+            long begin = hourly.CurrentDate.TotalMilliseconds;
+            for (int h = 0; h < 6; h++)
+            {
+                clockA.Run(hourly, 1);
+                foreach (var g in going) if (!a.ContainsKey(g.Id) && hourly.FindNpc(g.Id) is { } n && n.CurrentLocation == g.To) a[g.Id] = hourly.CurrentDate.TotalMilliseconds;
+            }
+            for (int m = 0; m < 6 * 60; m++)
+            {
+                clockB.Run(fine, 1, 60_000);
+                foreach (var g in going) if (!b.ContainsKey(g.Id) && fine.FindNpc(g.Id) is { } n && n.CurrentLocation == g.To) b[g.Id] = fine.CurrentDate.TotalMilliseconds;
+            }
+            foreach (var g in going.Where(g => a.ContainsKey(g.Id)))
+            {
+                workers++;
+                if (b.TryGetValue(g.Id, out long at) && at <= a[g.Id]) continue;
+                late++;
+                told.Add($"{g.Id.Value}: {(a[g.Id] - begin) / 60000} min de hora em hora, {(b.TryGetValue(g.Id, out at) ? (at - begin) / 60000 : -1)} min no fino");
+            }
+        }
+        output.WriteLine($"a caminho do trabalho: {workers}, mais tarde que de hora em hora: {late}");
+        Assert.True(workers >= 5, $"poucos a caminho do trabalho: {workers}");
+        Assert.True(late == 0, string.Join("; ", told.Take(5)));
+    }
+
     /// <summary>Do passo fino para hora em hora: na hora seguinte ele está mais adiante na mesma rota, na célula do tempo passado, e o
     /// mundo reaberto o põe na mesma célula.</summary>
     [Fact]
