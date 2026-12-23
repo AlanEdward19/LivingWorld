@@ -73,6 +73,8 @@ public sealed partial class BehaviorDecisionSystem
             ? water
         : LivingWorld.Simulation.Cities.Visits.CityVisits.Destination(world, npc) is { } visited
             ? visited // #204: a visita a outra cidade: ida, lugares de lá e volta
+        : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
+            ? meeting // #68: a ida ao encontro
         : RelocationDestinationOf(world, npc) is { } relocationDest
             ? relocationDest
             // AD-186: quem saiu atrás de companhia e a achou no caminho (ou perdeu o rumo) fica onde está, não segue à cama nem à banca
@@ -101,6 +103,9 @@ public sealed partial class BehaviorDecisionSystem
             return HomeOf(world, npc) is { } home && home.Location == water ? Key("household", home.Id.Value) : CellKey("water", water);
         if (LivingWorld.Simulation.Cities.Visits.CityVisits.Destination(world, npc) is { } visited)
             return HomeOf(world, npc) is { } returning && returning.Location == visited ? Key("household", returning.Id.Value) : CellKey("site", visited); // #204
+        if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
+            return LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
+                ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);
         if (RelocationDestinationOf(world, npc) is not null)
             return world.FindHousehold(npc.Household!.Value)?.PendingRelocationCity is { } city ? "city:" + city.Value.ToString() : null;
         if (IsOutingPurpose(world, npc.TravelPurpose) && !OffShiftFarFromPantry(world, npc))

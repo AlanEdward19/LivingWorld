@@ -40,6 +40,7 @@ public static class VisitChoice
         if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false, PendingRelocationCity: null } home) return None with { Reason = "casa" };
         if (Cares(world, npc, now)) return None with { Reason = "cuidado" };
         if (LeavesChildAlone(world, npc, home)) return None with { Reason = "crianca" };
+        if (LivingWorld.Simulation.Population.Presence.Encounters.Current(world, npc.Id.Value) is not null) return None with { Reason = "compromisso" }; // #68: alguém o espera
 
         VisitVerdict best = None with { Reason = "sem-outra-cidade" };
         foreach (var city in world.ActiveCities())

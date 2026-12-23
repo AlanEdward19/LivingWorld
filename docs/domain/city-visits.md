@@ -15,7 +15,7 @@ Um dia em cada `ThinkEveryDays` (7, espalhado pelo id), na hora de folga, a pess
 - **Gosto por sair**: metade fixa, metade pela falta de companhia. **Novidade**: volta aos poucos em `NoveltyDays` = 180.
 - Vai com vontade ≥ `GoAbove` (0,05) e até `MaxWalkHours` (8) de caminho.
 
-Não vai quem cuida de doente ou está de cama, grávida, deixaria criança sozinha, não tem comida e água em casa, está de mudança ou sem casa, tem
+Não vai quem cuida de doente, tem alguém à espera, está de cama, grávida, deixaria criança sozinha, não tem comida e água em casa, está de mudança ou sem casa, tem
 menos de 16 anos, não tem folga de `MinHoursThere` (3 h) fora a viagem, ou não tem dinheiro. O dinheiro da viagem é `PurseShare` (10%) do que
 passa de `SpareFoodDays` (60) dias de comida da casa.
 
