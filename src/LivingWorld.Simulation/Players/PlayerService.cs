@@ -135,7 +135,9 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         if (AwayRefusal(world, npc, action ?? ActionType.Idle) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
+        bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerCommands.Act(world, npc.Id, playerId, action, powerId);
+        if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess) PlayerCommands.Witness(world, Context(world), npc.Id, action); // AD-197f: quem convive compara com o costume
         if (result.IsSuccess)
             Record(world, playerId, PlayerCommandKind.Act, npc.Id.Value,
@@ -178,7 +180,9 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
+        bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerCommands.Move(world, Context(world), npc.Id, playerId, dx, dy);
+        if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess)
             Record(world, playerId, PlayerCommandKind.Move, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Move, Dx: dx, Dy: dy));
         return result;
@@ -220,7 +224,9 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
             return Result<InteractionResult>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         if (AwayRefusal(world, npc, PlayerBody.ForInteraction(kind, verb)) is { } away) return Result<InteractionResult>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
+        bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerInteractions.Interact(world, Context(world), npc, kind, id, verb, resourceId, quantity);
+        if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess) BeginTaskSkip(world, npc, playerId); // #241: ação longa com o mundo só dele: o tempo acelera até acabar
         bool refused = !result.IsSuccess && result.Error!.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal);
         if (result.IsSuccess || refused)
@@ -239,7 +245,9 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         var target = PlayerGo.Resolve(world, npc, x, y, person, building);
         if (!target.IsSuccess) return Result<Unit>.Fail(target.Error!);
         EndSkipOnCommand(world, playerId);
+        bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerGo.Begin(world, Context(world), npc, target.Value, label);
+        if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess)
             Record(world, playerId, PlayerCommandKind.Go, npc.Id.Value,
                 new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Go, Dx: target.Value.Cell.X, Dy: target.Value.Cell.Y, TargetId: target.Value.Person, Interaction: label));
@@ -255,7 +263,9 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         // #618 (AD-407): rumo zero é parar ou só perguntar a pose (o cliente pede a cada 1,5 s perto de prédio e ao fim de uma ação);
         // no pulo o corpo já está parado, então só o passo de verdade é o jogador agindo e encerra o pulo
         if (dx != 0 || dy != 0) EndSkipOnCommand(world, playerId);
+        bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerWalk.Walk(world, Context(world), npc, dx, dy, run, seq);
+        if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess)
             Record(world, playerId, PlayerCommandKind.Walk, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Walk, Dx: dx, Dy: dy, Run: run ? true : null, Seq: seq > 0 ? seq : null));
         return result;
@@ -300,10 +310,10 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     }
 
     /// <summary>AD-197f: convencer a pessoa possuída a ceder (posse comum).</summary>
-    public Result<Unit> Persuade(WorldState world, string playerId)
+    public Result<string?> Persuade(WorldState world, string playerId)
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
-            return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
+            return Result<string?>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         EndSkipOnCommand(world, playerId);
         var result = PlayerCommands.Persuade(world, Context(world), npc.Id, playerId);
         if (result.IsSuccess) Record(world, playerId, PlayerCommandKind.Persuade, npc.Id.Value);
