@@ -1,5 +1,6 @@
 {
   "atMs": "number",
+  "full": "null",
   "gone": "[]",
   "goneCount": "number",
   "homeId": "null",

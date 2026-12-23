@@ -88,7 +88,7 @@ public class PackBlockCoverageTests
         ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),
-        ["Invention"] = new("""{"Enabled":false}"""),
+        ["Invention"] = new("""{"Enabled":false,"Cargo":{}}""", "\"Invention.Cargo\""),
         ["Crime"] = new("""{"Enabled":false}"""),
         ["Brain"] = new("""{"Enabled":false}"""),
         ["NaturalWater"] = new("""{"Enabled":false}"""),
@@ -168,6 +168,18 @@ public class PackBlockCoverageTests
             Assert.StartsWith($"pacote 'errado': blocks.{id}", error);
             if (!TablesById.Contains(id)) Assert.Contains("campoErrado", error);
         }
+    }
+
+    /// <summary>O bloco opcional da invenção chega ao mundo por pacote, sem ter de escrever <c>Enabled</c>, e o campo errado dentro dele é recusado com o caminho.</summary>
+    [Fact]
+    public void A_pack_brings_the_optional_chemistry_of_invention()
+    {
+        var world = PackFixtures.World(PackFixtures.Village, PackFixtures.Pack("amostra", """{"Invention":{"Chemistry":{}}}""")).World;
+        Assert.NotNull(world.InventionRules!.Chemistry);
+        var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Chemistry":{"campoErrado":1}}}"""));
+        Assert.StartsWith("pacote 'errado': ", error);
+        Assert.Contains("Invention.Chemistry", error);
+        Assert.Contains("campoErrado", error);
     }
 
     /// <summary>Tabelas de id para número: o erro do cenário já recusa a chave que não é id, citando a tabela.</summary>
