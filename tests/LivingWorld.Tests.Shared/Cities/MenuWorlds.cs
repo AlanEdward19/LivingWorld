@@ -8,7 +8,7 @@ namespace LivingWorld.Tests.Shared.Cities;
 /// (<c>padrao</c>), pelo mesmo caminho do jogo (<see cref="ScenarioLoaderV2"/>).</summary>
 public static class MenuWorlds
 {
-    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed)
+    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed, bool openYards = false)
     {
         // AD-184: LW_AD184=off mede a obra como na AD-179 (antes × depois pareado)
         var off = Environment.GetEnvironmentVariable("LW_AD184") == "off"
@@ -31,6 +31,9 @@ public static class MenuWorlds
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
         if (off is not null) root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(off);
+        // #674 (AD-428): o quintal cercado volta a ser chão de todos (o controle); o resto do traçado do período fica como é
+        if (openYards || Environment.GetEnvironmentVariable("LW_AD428") == "off")
+            root["CityLayout"]!["Streets"] = new System.Text.Json.Nodes.JsonObject { ["OpenYards"] = true };
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");
         return loaded.Value;

@@ -111,6 +111,7 @@ public sealed partial class BehaviorDecisionSystem
             var cell = new CellCoord(anchor.X + dx * distance, anchor.Y + dy * distance);
             if (cell == npc.CurrentLocation || !world.Map.TryGetCell(cell, out _) || world.IsExtraordinaryConstructCell(cell)) continue;
             if (LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell)) continue;
+            if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674
             if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
             return cell;
         }

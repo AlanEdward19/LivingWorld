@@ -85,6 +85,7 @@ public sealed partial class BehaviorDecisionSystem
                 // #324: o passo à toa não entra na casa de outra família (o mesmo do #286 para o fim do passeio): a parede geminada não leva o corpo de quem está em casa
                 // para dentro da casa do vizinho, onde a passada horária o deixava ao tirá-lo do prédio
                 if (OthersDwelling(world, npc, cell)) continue;
+                if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674: nem pula a cerca do quintal do vizinho
                 neighbors[count++] = cell;
             }
 
