@@ -66,9 +66,8 @@ public sealed partial class BehaviorDecisionSystem
         bool known = departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
-        if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return null;
         return (destination, npc.ActionStartedAtMs
-            + Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)));
+            + LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.CurrentLocation, destination)); // ADR-0073: a de quem voa ou corre por poder também é em ms
     }
 
     /// <summary>AD-197i: a perna calculada só do estado canônico (sem a memória da última saída do processo): para quem já viajava
@@ -77,9 +76,8 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (npc.CurrentAction != ActionType.Travel) return null;
         if (TravelDestinationOf(world, npc, marketIndex) is not { } destination || destination == npc.CurrentLocation) return null;
-        if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return null;
         return (destination, npc.ActionStartedAtMs
-            + Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)));
+            + LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.CurrentLocation, destination)); // ADR-0073: a de quem voa ou corre por poder também é em ms
     }
 
     /// <summary>Necessidade urgente que faz o NPC largar a rotina: fome, sede e sono sempre; solidão só
@@ -216,6 +214,9 @@ public sealed partial class BehaviorDecisionSystem
         WorldState world, Npc npc, ActionType routineAction, LifeStage stage, MarketIndex marketIndex) =>
         // AD-185: quem encheu o cântaro na fonte volta para casa com a água antes de tudo que não é urgente
         LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc) || LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+            ? ActionType.Travel
+        // #68: o encontro marcado vai no tempo livre; o que não pode esperar (ou já começou) passa à frente do turno e do sono
+        : LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, world.CurrentDate.TotalHours, urgentOnly: routineAction is ActionType.Work or ActionType.Sleep)
             ? ActionType.Travel
         : routineAction == ActionType.Sleep
             ? CaregiverHearsCry(world, npc, stage) // só aqui o choro muda algo: fora do sono a despensa vazia já manda comprar

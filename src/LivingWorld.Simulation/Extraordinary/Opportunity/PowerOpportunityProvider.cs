@@ -1,8 +1,10 @@
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 
 namespace LivingWorld.Simulation.Extraordinary.Opportunity;
@@ -39,24 +41,18 @@ public static class PowerOpportunityProvider
         var results = new List<PowerOpportunity>();
         var seenTokens = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (string powerId in carrier.PowerIds)
+        bool? concealed = null; // quem está olhando custa uma varredura: só se há o que oferecer
+        foreach (string powerId in Ids(world, carrier))
         {
-            PowerDescriptor? descriptor;
-            try
-            {
-                descriptor = world.Extraordinary.Descriptors.FirstOrDefault(
-                    d => string.Equals(d.Id, powerId, StringComparison.Ordinal));
-            }
-            catch
-            {
-                continue;
-            }
-
-            if (descriptor is null) continue;
+            if (PowerEffects.Find(world, powerId) is not { } descriptor) continue;
 
             if (!ExtraordinaryInvocationEngine.IsAvailable(
                     descriptor.Mode, DecisionOrigin, carrier.IsManifested))
                 continue;
+            // ADR-0073: em recarga não se oferece; quem esconde não mostra diante dos outros; o que mira alguém sai na briga, não no ócio
+            if (PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId)) > 0
+                || descriptor.Effects.Any(PowerRealtimeLoader.IsWilled)
+                || descriptor.Manifestations.Count > 0 && (concealed ??= PowerConduct.Hides(world, npc) && PowerWitness.AnyoneSees(world, npc))) continue;
 
             IReadOnlyList<string> effects;
             try
@@ -85,6 +81,12 @@ public static class PowerOpportunityProvider
 
         return results.Count == 0 ? Array.Empty<PowerOpportunity>() : results;
     }
+
+    /// <summary>Os poderes dele na ordem da lista e, depois, os que a forma ativa dá.</summary>
+    private static IEnumerable<string> Ids(WorldState world, ExtraordinaryCarrierState carrier) =>
+        PowerEffects.ActiveForm(world, carrier) is { Powers.Count: > 0 } form
+            ? carrier.PowerIds.Concat(form.Powers.Where(id => !carrier.PowerIds.Contains(id, StringComparer.Ordinal)))
+            : carrier.PowerIds;
 
     /// <summary>Efeitos liberados no estágio atual do carrier: estágio 0 = Effects base;
     /// estágio N&gt;0 = <c>Stages[N-1].EffectTokens</c> (mesma semântica de

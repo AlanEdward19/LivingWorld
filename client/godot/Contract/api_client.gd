@@ -144,6 +144,9 @@ var _player_pending: Dictionary = {} ## seq -> _Pending
 const CHANNEL_TIMEOUT_S := 5.0
 
 
+signal mind_said(line: Dictionary) ## #207: a pessoa possuída respondeu ou pensou (`{kind, npcId, text, about, ...}`), empurrado pelo canal
+
+
 ## Pede uma sessão: devolve `{ok, status, body:{sessionToken, playerId}}` e guarda o token.
 func create_session(player_id: String = "") -> Dictionary:
 	# #271: o id guardado no disco vai junto: no modo local o servidor o aceita e o corpo preso por uma queda volta para quem reconecta (em servidor público ele é ignorado)
@@ -179,6 +182,9 @@ func _drop_player_channel() -> void:
 
 
 func _on_player_reply(data) -> void:
+	if data is Dictionary and data.get("push") == "mind": # #207: sem `seq`: ninguém pediu
+		mind_said.emit(data)
+		return
 	if not (data is Dictionary) or not _player_pending.has(int(data.get("seq", -1))):
 		return
 	var seq := int(data.seq)
@@ -214,6 +220,23 @@ func _player_command(command: Dictionary, method: String, path: String, body: Va
 func player_hold(on: bool) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "hold", "on": on}, "POST", "/players/hold", {"on": on})
 	return {"ok": response.status == 200, "held": response.body is Dictionary and bool(response.body.get("held", false))}
+
+
+## #207: entra na mente da pessoa possuída (`inside` falso = saiu). Só pelo canal persistente: o que ela diz não tem rota HTTP.
+func player_mind(inside: bool = true) -> Dictionary:
+	return await _channel_only({"command": "mind", "inside": inside})
+
+
+## Fala com ela; a resposta chega depois por `mind_said`.
+func player_mind_say(text: String) -> Dictionary:
+	return await _channel_only({"command": "mindSay", "text": text})
+
+
+func _channel_only(command: Dictionary) -> Dictionary:
+	if player_channel == null or not player_channel.is_open():
+		return {"ok": false, "status": 0, "body": null}
+	var response: Dictionary = await _player_command(command, "", "", null)
+	return {"ok": response.status == 200 and response.body is Dictionary, "status": response.status, "body": response.body}
 
 
 func incarnate(npc_id: int, player_id: String) -> Dictionary:
@@ -607,9 +630,9 @@ func world_create_job(status_url: String) -> Dictionary:
 	return await _fetch(status_url, "world-create-job")
 
 
-## Sem pacote escolhido o pedido é o de sempre.
+## Sem pacote escolhido o pedido é o de sempre. #812: num período que já pede pacotes vai a lista mesmo vazia: o jogador tirou todos.
 func _with_packs(body: Dictionary, pack_ids: Array[String]) -> Dictionary:
-	if not pack_ids.is_empty():
+	if not pack_ids.is_empty() or JsonRaw.member(String(body.scenarioJson), "Packs") != "":
 		body["packIds"] = pack_ids
 	return body
 

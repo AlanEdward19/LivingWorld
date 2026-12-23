@@ -10,6 +10,8 @@ var sun: DirectionalLight3D
 var environment: Environment
 var window_material: StandardMaterial3D
 var lamp_material: StandardMaterial3D
+var lamp_glow ## #540: a luz dos lampiões na rua (`render/lamp_glow.gd`); nulo nos testes que só olham a luz
+var backdrop ## #540: o céu e o horizonte desenhados (`render/sky_backdrop.gd`); nulo nos testes que só olham a luz
 
 const Look := preload("res://Scenes/render/weather_look.gd")
 const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
@@ -59,6 +61,7 @@ func set_weather(weather: Dictionary) -> void:
 	sunrise = rise if valid else DEFAULT_SUNRISE
 	sunset = set_hour if valid else DEFAULT_SUNSET
 	sky = Look.sky(weather)
+	_haze = Look.haze_reach(weather)
 	_apply()
 
 
@@ -163,6 +166,9 @@ const NOON_EXPOSURE := 0.64 ## com o sol a pino (#452: 0,72 ainda estourava o ch
 ## sobe um pouco, à noite o olho perde cor (visão escotópica: menos saturação, não mais escuro).
 const DAY_SATURATION := 0.9
 const GOLDEN_SATURATION := 1.0
+## #540: o luar espalhado pelo céu. Era azul fundo (0,35 0,42 0,7 a 0,55): a parede de madeira virada para a câmera, sem a lua, saía preta.
+const NIGHT_AMBIENT := Color(0.46, 0.5, 0.74)
+const NIGHT_AMBIENT_ENERGY := 0.72
 const NIGHT_SATURATION := 0.72
 const CONTRAST := 1.03
 ## #452: a estação muda a luz do sol: no inverno o sol sobe menos e a luz é mais fria e pálida; no verão, alta e quente; no
@@ -203,6 +209,41 @@ static func grade(light: float, night: bool, season_key: String = "") -> Diction
 	return {"exposure": lerpf(NIGHT_EXPOSURE, NOON_EXPOSURE, light), "saturation": saturation, "contrast": CONTRAST, "golden": golden}
 
 
+## #540: o céu desenhado para a luz de agora (uniformes de `sky_backdrop.gd`): o horizonte é a cor de fundo de sempre, o zênite é mais
+## fundo, a hora dourada acende o lado do sol, a noite tem lua e estrelas e o tempo do motor cobre de nuvens (`sky.cover`). Pura.
+static func sky_look(light: float, night: bool, background: Color, sky_now: Dictionary, sun_basis: Basis, sun_light: Color, sun_energy: float,
+		ambient: Color, ambient_energy: float) -> Dictionary:
+	var golden := 0.0 if night else clampf(1.0 - light / GOLDEN_LIGHT, 0.0, 1.0)
+	var cover := float(sky_now.get("cover", CLEAR_COVER))
+	var gray := clampf(float(sky_now.get("dim", 0.0)) / 0.45, 0.0, 1.0)
+	var zenith := Color("070c1c").lerp(Color("4f86ba"), light).lerp(Color("5b5a83"), golden * 0.5)
+	var toward := sun_basis.z.normalized() # a luz aponta para -z: o astro está do lado de +z
+	var sun_linear := sun_light.srgb_to_linear() * sun_energy * maxf(toward.y, 0.0)
+	var ambient_linear := ambient.srgb_to_linear() * ambient_energy
+	return {
+		"horizon": background,
+		"zenith": zenith.lerp(background.darkened(0.12), gray),
+		"glow": Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.55, 0.25), golden) if not night else Color(0.35, 0.45, 0.7),
+		"cloud_color": Color("20283a").lerp(Color("f4f6f8"), light).lerp(Color("f0b48a"), golden * 0.55).lerp(Color("20283a").lerp(Color("7d858d"), light), gray),
+		"star_dir": toward,
+		"moon": 1.0 if night else 0.0,
+		"stars": 1.0 if night else clampf(1.0 - light * 6.0, 0.0, 1.0),
+		"cover": cover,
+		"ground_light": Vector3(sun_linear.r + ambient_linear.r, sun_linear.g + ambient_linear.g, sun_linear.b + ambient_linear.b),
+	}
+
+
+const CLEAR_COVER := 0.38 ## nuvens soltas com o tempo limpo
+var _haze := Look.CLEAR_REACH
+var _flash := 0.0
+
+
+## #540: o clarão do raio (0..1) ilumina o chão, as casas e as nuvens juntos.
+func set_flash(level: float) -> void:
+	_flash = level
+	_apply()
+
+
 func _apply() -> void:
 	if sun == null:
 		return
@@ -214,7 +255,7 @@ func _apply() -> void:
 		var moon_arc := (fmod(hour + 6.0, 24.0)) / 12.0 * PI
 		sun.rotation = Vector3(-deg_to_rad(20.0 + maxf(0.0, sin(moon_arc)) * 40.0), deg_to_rad(210.0), 0)
 		sun.light_color = Color(0.6, 0.7, 1.0)
-		sun.light_energy = 0.5
+		sun.light_energy = 0.36 # #540: a lua mais fraca que o céu: a parede de costas para ela também se lê
 	else:
 		var height := float(look.height)
 		sun.rotation = Vector3(-deg_to_rad(8.0 + elevation * 52.0 * height), deg_to_rad(-35.0 + (hour - 12.0) * 9.0), 0)
@@ -227,8 +268,8 @@ func _apply() -> void:
 	if light > 0.0 and light < 0.6:
 		environment.background_color = environment.background_color.lerp(Color("e9a56d"), (1.0 - light / 0.6) * 0.45)
 	environment.background_color = environment.background_color.lerp(Color("5d6670"), float(sky.dim) * light) # céu encoberto
-	environment.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.78, 0.82, 0.9) * Color(look.tint), light)
-	environment.ambient_light_energy = lerpf(0.55, 0.5, light) # a noite fica como era (claridade mínima, #225)
+	environment.ambient_light_color = NIGHT_AMBIENT.lerp(Color(0.78, 0.82, 0.9) * Color(look.tint), light)
+	environment.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, 0.5, light) + _flash * 1.1
 	# #225: ao meio-dia (neve e chão claro) a cena estourava e a placa da cidade sumia; a exposição desce com a luz do dia e a noite
 	# fica como era (a claridade mínima da noite é do motor, #225 motor). #452: saturação e contraste leves pela hora e estação.
 	var graded := grade(light, night, season)
@@ -239,3 +280,11 @@ func _apply() -> void:
 		window_material.emission_energy_multiplier = (1.0 - light) * 1.3
 	if lamp_material != null:
 		lamp_material.emission_energy_multiplier = (1.0 - light) * 3.0
+	if lamp_glow != null:
+		lamp_glow.set_level(1.0 - light)
+	if backdrop != null:
+		var drawn := sky_look(light, night, environment.background_color, sky, sun.basis, sun.light_color, sun.light_energy,
+			environment.ambient_light_color, environment.ambient_light_energy)
+		drawn.haze_reach = _haze
+		drawn.flash = _flash * 0.5
+		backdrop.apply(drawn)
