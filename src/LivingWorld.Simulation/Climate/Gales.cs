@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
@@ -135,6 +136,12 @@ internal static class Gales
     {
         if (WindNow(world) == 0 || npc.ControllerId is not null || npc.Interior is not null || HomeLocation(world, npc) == at
             || BuildingGroundIndex.Covering(world, at) is not { } building) return;
+        SpreadOut(world, npc, at, building);
+    }
+
+    // à parte de OnArrived: a lambda aloca ao entrar no método, e toda chegada passa por lá, com ou sem vendaval
+    private static void SpreadOut(WorldState world, Npc npc, CellCoord at, Building building)
+    {
         var free = BuildingOccupancySystem.OverflowSpots(building, world.ObjectCatalog);
         if (free.Count == 0) return;
         var taken = new Dictionary<(int, CellCoord), int>();
