@@ -227,7 +227,7 @@ public static partial class ScenarioRunner
     {
         Days =
         [
-            new("rest", "Dia de descanso") { Weekdays = [6], Works = false, FromHour = 10, ToHour = 20, Square = 40, Friend = 40 },
+            new("rest", "Dia de descanso") { Weekdays = [6], Works = false, FromHour = 10, ToHour = 20, Square = 40, Friend = 40, Builders = 12 },
             new("fair", "Feira do mês") { DaysOfMonth = [15], FromHour = 8, ToHour = 20, Market = 150, Square = 40 },
             new("spring", "Festa da primavera") { DaysOfMonth = [10], Month = 4, Works = false, FromHour = 10, ToHour = 22, Square = 500 },
             new("midsummer", "Festa do meio do verão") { DaysOfMonth = [24], Month = 6, Works = false, FromHour = 10, ToHour = 22, Square = 500 },

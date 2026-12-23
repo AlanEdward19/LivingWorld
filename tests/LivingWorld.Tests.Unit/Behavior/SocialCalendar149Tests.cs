@@ -111,6 +111,7 @@ public class SocialCalendar149Tests
     [InlineData("{\"Days\":[{\"Id\":\"a\",\"Name\":\"A\",\"DaysOfMonth\":[4],\"Square\":5000}]}", "Days[0].Square")]
     [InlineData("{\"Days\":[{\"Id\":\"a\",\"Name\":\"A\",\"DaysOfMonth\":[4],\"FromHour\":20,\"ToHour\":9}]}", "Days[0].FromHour")]
     [InlineData("{\"Customs\":[{\"Kind\":\"Wedding\",\"AfterDays\":0,\"FromHour\":14,\"Hours\":5,\"Place\":\"Square\",\"MinAffection\":15,\"NeighborCells\":40,\"MaxGuests\":60}]}", "Customs[0].AfterDays")]
+    [InlineData("{\"Days\":[{\"Id\":\"a\",\"Name\":\"A\",\"Weekdays\":[6],\"Builders\":99}]}", "Days[0].Builders")]
     [InlineData("{\"Dayz\":[]}", "Dayz")]
     public void A_bad_calendar_is_refused_by_the_name_of_the_field(string calendar, string field)
     {
@@ -222,5 +223,29 @@ public class SocialCalendar149Tests
         Assert.InRange(Lasts(2, catalog + 1), catalog + 1, catalog + 2);
         Assert.False((ScenarioRunner.DefaultLivingRhythm with { IdleJoinHours = 7 }).Validate().IsSuccess);
         Assert.DoesNotContain("IdleJoinHours", JsonSerializer.Serialize(ScenarioRunner.DefaultLivingRhythm));
+    }
+
+    /// <summary>No dia que chama ao mutirão vai mais gente à casa em obra, e na véspera e no dia seguinte só os de sempre. Sem <c>Builders</c> (o controle) a folga não traz ninguém a mais.</summary>
+    [Fact]
+    public void More_neighbours_come_to_the_house_on_the_day_that_calls_them()
+    {
+        (int Rest, int Common) MostHands(int builders)
+        {
+            var (world, clock) = MenuWorlds.Load("cidade-media", 5, root => root["Rhythm"]!["Calendar"] = JsonSerializer.SerializeToNode(new SocialCalendar { Days = [Sunday with { Builders = builders }] }));
+            int rest = 0, common = 0;
+            clock.Run(world, 12);
+            for (int d = 0; d < 240; d++, clock.Run(world, 24))
+                foreach (var work in world.Ground!.Builds)
+                {
+                    int family = world.FindHousehold(new HouseholdId(work.Household))!.Members.Count, guests = work.Helpers.Count - family;
+                    if (world.Calendar.WeekdayOf(world.CurrentDate.TotalHours / 24) == 6) rest = Math.Max(rest, guests); else common = Math.Max(common, guests);
+                }
+            return (rest, common);
+        }
+
+        int usual = LivingWorld.Domain.Cities.StreetRules.Default.HelpersMax;
+        var called = MostHands(12);
+        Assert.True(called.Rest > usual && called.Common <= usual, $"folga {called.Rest}, dia comum {called.Common}, de sempre {usual}");
+        Assert.True(MostHands(0).Rest <= usual);
     }
 }

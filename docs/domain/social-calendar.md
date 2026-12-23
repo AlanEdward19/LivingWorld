@@ -10,7 +10,7 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
   11 h; a ferraria trabalha à luz do fogo e fica nas 8 h.
 - **`IdleJoinHours`** (0 a 6; o menu usa 2): quem está à toa e em até essas horas entra no turno, na conversa ou na cama segue à toa até lá, sem decidir
   outra coisa no meio.
-- **`Calendar.Days[]`** `{Id, Name, Weekdays | DaysOfMonth + Month?, CultureIds?, Works, FromHour, ToHour, Square, Market, Friend, Home}`: em que dias cai, para que
+- **`Calendar.Days[]`** `{Id, Name, Weekdays | DaysOfMonth + Month?, CultureIds?, Works, FromHour, ToHour, Square, Market, Friend, Home, Builders}`: em que dias cai, para que
   culturas (ausente: todas), se há turno, e quanto soma a cada destino do tempo livre entre `FromHour` e `ToHour`. A semana e o mês são os do `WorldCalendar`.
 - **`Calendar.Customs[]`** `{Kind, AfterDays, FromHour, Hours, Place, MinAffection, NeighborCells, MaxGuests}`: `Wedding`, `Funeral` ou `Christening`.
 - O menu tem o sétimo dia de descanso, a feira do dia 15, quatro festas no ano e os três costumes (`ScenarioRunner.DefaultSocialCalendar`). O preset já gravado
@@ -25,7 +25,8 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
   (`MinAffection`), depois os vizinhos (`NeighborCells`), até `MaxGuests`. Criança não é chamada (vai quem a leva). Cada um guarda `Npc.Invitation`; na hora
   marcada a rotina é estar lá e conversar, e o turno espera. Quem já tem convite na mesma hora não é chamado de novo.
 - **O corpo vem antes**: a rotina é só o termo de hábito da decisão; fome, sede, sono e doença passam na frente, na festa como no turno.
-- **Mutirão** ([build-works.md](build-works.md)): com folga semanal no calendário, a casa se levanta nela, todos juntos (quem lavra dá mais um dia por semana na
+- **Mutirão** ([build-works.md](build-works.md)): com folga semanal no calendário, a casa se levanta nela, todos juntos, com até `Builders` (12 no menu)
+  parentes e vizinhos além dos de sempre (quem lavra dá mais um dia por semana na
   entressafra, como antes). Sem calendário, o dia de cada um sai do id. Ninguém larga um dia de turno por ele na semeadura nem na ceifa.
 - **A colheita segue a luz** (AD-180): o rendimento por hora já era escalado pela luz do dia, então a jornada nova não muda a conta da terra.
 

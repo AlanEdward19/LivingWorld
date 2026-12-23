@@ -90,6 +90,15 @@ internal static class SocialDays
         return new Pull(square, market, friend, home);
     }
 
+    /// <summary>Quantos ajudantes a mais o dia <paramref name="day"/> leva a cada casa em obra (o maior dos dias que caem nele).</summary>
+    public static int Builders(WorldState world, long day, int culture)
+    {
+        if (world.ActionCatalog.Rhythm?.Calendar is not { Days.Count: > 0 } rules) return 0;
+        int most = 0;
+        foreach (var d in DaysOn(rules, world.Calendar, day)) if (d.Builders > most && d.For(culture)) most = d.Builders;
+        return most;
+    }
+
     /// <summary>Hoje é dia de folga de todos (o dia do mutirão); nulo se o mundo não tem dia sem turno no calendário.</summary>
     public static bool? RestToday(WorldState world, Npc npc)
     {

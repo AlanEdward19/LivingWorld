@@ -8,7 +8,8 @@ public sealed record RhythmSeason(double DaylightShare, int MinHours, int MaxHou
 
 /// <summary>#149: um dia do calendário social. Cai nos dias da semana (<c>Weekdays</c>, de 0) ou do mês (<c>DaysOfMonth</c>, de 1), em <c>Month</c>
 /// (de 1) ou em todos; vale para as culturas de <c>CultureIds</c>, ou para todo mundo. <c>Works</c> falso: ninguém tem turno. Entre
-/// <c>FromHour</c> e <c>ToHour</c> o tempo livre pesa mais para o largo, a banca, a casa do conhecido ou a própria.</summary>
+/// <c>FromHour</c> e <c>ToHour</c> o tempo livre pesa mais para o largo, a banca, a casa do conhecido ou a própria. <c>Builders</c>: quantos parentes e vizinhos,
+/// além dos de sempre (<c>StreetRules.HelpersMax</c>), vão ao mutirão de cada casa em obra nesse dia.</summary>
 public sealed record SocialDay(string Id, string Name)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Weekdays { get; init; }
@@ -22,6 +23,7 @@ public sealed record SocialDay(string Id, string Name)
     public double Market { get; init; }
     public double Friend { get; init; }
     public double Home { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Builders { get; init; }
 
     public bool FallsOn(WorldCalendar calendar, long day)
     {
@@ -84,6 +86,7 @@ public sealed record SocialCalendar
             if (!(d.FromHour >= 0 && d.ToHour > d.FromHour && d.ToHour <= 24)) return $"{at}.FromHour/ToHour: 0 a 24, o começo antes do fim";
             foreach (var (name, pull) in new[] { ("Square", d.Square), ("Market", d.Market), ("Friend", d.Friend), ("Home", d.Home) })
                 if (!(pull is >= 0 and <= 1000)) return $"{at}.{name}: 0 a 1000";
+            if (d.Builders is < 0 or > 60) return $"{at}.Builders: 0 a 60";
         }
         for (int i = 0; i < Customs.Count; i++)
         {
