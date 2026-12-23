@@ -38,7 +38,8 @@ public class MarketCenturyTests
     {
         foreach (var run in DefaultVillageCentury.Runs)
         {
-            Assert.True(run.Market!.Coin.Select(Total).Distinct().Count() == 1, $"seed {run.Seed}: {string.Join(" ", run.Market!.Coin.Select(Total))}");
+            var all = run.Market!.Coin.Select(s => Total(s) + s.WrittenOff).ToList(); // o que saiu do mundo com registro conta
+            Assert.True(all.Distinct().Count() == 1, $"seed {run.Seed}: {string.Join(" ", all)}");
             Assert.True(run.Alive[^1] > 0, $"seed {run.Seed} extinta");
         }
         Assert.True(Markets.Count(m => m.Coin[^1].ForgeAlive) > DefaultVillageCentury.Seeds / 2);
