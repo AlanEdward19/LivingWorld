@@ -8,7 +8,6 @@ using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Narrative;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Api.Multiverse;
 
@@ -219,8 +218,13 @@ public sealed partial class MultiverseService
                 lock (_library.Gate)
                     _job = _job! with
                     {
-                        Stage = enter ? "arrived" : whole ? "done" : "cancelled", Progress = whole ? 1 : _job.Progress, AtMs = world.CurrentDate.TotalMilliseconds,
-                        Done = true, Entered = enter, Partial = job.Partial || !whole, NpcId = body?.Value ?? _job.NpcId,
+                        Stage = enter ? "arrived" : whole ? "done" : "cancelled",
+                        Progress = whole ? 1 : _job.Progress,
+                        AtMs = world.CurrentDate.TotalMilliseconds,
+                        Done = true,
+                        Entered = enter,
+                        Partial = job.Partial || !whole,
+                        NpcId = body?.Value ?? _job.NpcId,
                     };
             }
             catch (Exception e)
