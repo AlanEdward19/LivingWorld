@@ -28,6 +28,10 @@ public static class Hands
         return i < 0 ? (0, 0) : (ledger.Carried[i].ResourceId, ledger.Carried[i].Quantity);
     }
 
+    /// <summary>De quem é o que leva nas mãos: <see cref="Own"/> ou <see cref="Work"/>.</summary>
+    internal static byte OwnerOf(WorldState world, Npc npc) =>
+        !npc.IsCarrying && world.Invention is { Carried.Count: > 0 } ledger && ledger.HandsIndex(npc.Id.Value) is >= 0 and var i ? ledger.Carried[i].Owner : Own;
+
     public static bool Busy(WorldState world, Npc npc) => Of(world, npc).Quantity > 0;
 
     public static Result<Unit> PickUp(WorldState world, Npc npc, ResourceType resource, long quantity, long capacity, byte owner = Own)

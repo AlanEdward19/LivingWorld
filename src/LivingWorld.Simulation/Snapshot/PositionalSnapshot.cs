@@ -201,11 +201,14 @@ public static class PositionalSnapshot
     }
 
     /// <summary>Uma propriedade do mundo gravado, sem montar o mundo (a linha do tempo de um universo dormente lê só os fatos).</summary>
-    public static JsonNode? ReadProperty(byte[] data, long? baseTick, Func<long, byte[]?> loadBase, string name)
+    public static JsonNode? ReadProperty(byte[] data, long? baseTick, Func<long, byte[]?> loadBase, string name) => ReadTree(data, baseTick, loadBase)[name];
+
+    /// <summary>O mundo gravado como árvore, sem montá-lo: abrir é o que custa, então quem quer mais de uma propriedade abre uma vez só.</summary>
+    public static JsonObject ReadTree(byte[] data, long? baseTick, Func<long, byte[]?> loadBase)
     {
-        if (baseTick is not { } at) return DecodeTree(data, KindFull)[name];
+        if (baseTick is not { } at) return DecodeTree(data, KindFull);
         var baseData = loadBase(at) ?? throw new InvalidDataException($"base do snapshot no tick {at} não encontrada");
-        return SnapshotTreeDiff.Apply(DecodeTree(baseData, KindFull), DecodeTree(data, KindDelta))[name];
+        return SnapshotTreeDiff.Apply(DecodeTree(baseData, KindFull), DecodeTree(data, KindDelta));
     }
 
     public static WorldState DecodeFull(byte[] data) => WorldSnapshot.FromNode(DecodeTree(data, KindFull));

@@ -2,6 +2,7 @@ using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Records;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Population.Archive;
@@ -42,12 +43,14 @@ public sealed class RestoredWorld
         if (record.Binary is null)
         {
             var old = WorldSnapshot.Deserialize(record.Json);
+            MisplacedPeople.Repair(old);
             return new RestoredWorld { World = old, InheritedCold = RestoreCold(old, blocks.Cold, long.MaxValue) };
         }
         var world = PositionalSnapshot.Decode(record.Binary, record.Tick, record.BaseTick, _ => blocks.Base, out var restored, out string? savedHash);
         // #175: o gravado com uma regra que já saiu confere-se como estava, antes da conversão
         if ((savedHash ?? WorldSnapshot.CanonicalHash(world)) != record.CanonicalHash)
             throw new InvalidDataException($"snapshot do tick {record.Tick} não reconstrói o hash canônico gravado");
+        MisplacedPeople.Repair(world); // #1077: depois de conferir o hash gravado; mundo sadio não muda
         // base nova na próxima gravação quando o mundo veio de um diff: a cadeia não cresce sem fim a cada reabertura
         // (na linha derivada, o diff sobre a base da mãe continua sobre ela)
         return new RestoredWorld
@@ -67,6 +70,7 @@ public sealed class RestoredWorld
         if (record.Binary is null) throw new InvalidDataException("snapshot antigo, só JSON: salve o mundo antes de ramificar");
         var world = PositionalSnapshot.DecodeFork(record.Binary, record.Tick, record.BaseTick, _ => mother.Base,
             tree => WorldFork.Rewrite(tree, branch, intervention), out var motherBase, out bool converted);
+        MisplacedPeople.Repair(world);
         var cold = RestoreCold(world, mother.Cold, record.Tick);
         return new RestoredWorld
         {
@@ -97,7 +101,7 @@ public sealed class RestoredWorld
                 if ((limit == long.MaxValue || person.DeathDate is { } death && death.TotalHours <= limit) && entries.TryAdd(id, person) && level > 0) inherited.Add(id);
             }
         }
-        world.ColdArchive.RestoreNpcSummaries(entries);
+        world.RestoreColdArchive(entries);
         return inherited;
     }
 }

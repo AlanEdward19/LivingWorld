@@ -86,4 +86,11 @@ public sealed record PowerOriginState(IReadOnlyList<PowerArtifactState> Artifact
 {
     /// <summary>Os objetos do cenário já foram postos no mundo (uma vez só: o que gastou não volta).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Placed { get; init; }
+
+    /// <summary>#825: o que aprendeu quem ficou sem poder nenhum, em ordem de pessoa; nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerPractice>? Practice { get; init; }
 }
+
+/// <summary>#825: o domínio (milésimos) e as formas que a pessoa aprendeu e guarda sem ter poder: o corpo não desaprende. Voltam com o próximo.</summary>
+public sealed record PowerPractice(
+    long NpcId, int MasteryMilli, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Forms = null);
