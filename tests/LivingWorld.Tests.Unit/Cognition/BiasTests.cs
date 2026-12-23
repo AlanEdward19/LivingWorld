@@ -234,6 +234,16 @@ public class BiasTests
 
     // ---------------- mundo salvo antes ----------------
 
+    /// <summary>Desligada, a vila é a de antes da #163.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule() =>
+        WorldWithout.MatchesBefore("biases", p => p with { Biases = BiasRules.Disabled }, p => p with { Biases = null });
+
+    [Fact]
+    public void Record_world_without_biases_when_explicitly_requested() =>
+        WorldWithout.RecordIfRequested("biases", p => p with { Biases = BiasRules.Disabled }, p => p with { Biases = null });
+
     [Fact]
     public void A_world_saved_without_biases_opens_with_the_same_hash() =>
         SavedWorld.OpensWithout((world, npc) =>
