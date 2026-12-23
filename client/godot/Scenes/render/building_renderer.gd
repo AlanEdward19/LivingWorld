@@ -14,9 +14,11 @@ const Merge := preload("res://Scenes/render/building_mesh.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
+const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 
 const MATERIAL_WALL_STONE := 0
 const MATERIAL_WALL_WOOD := 1
@@ -54,6 +56,7 @@ func _init() -> void:
 func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_store = store
 	_pending.clear()
+	_unplotted.clear()
 	glow.in_city = store.kind == "City"
 	if store.kind != "City":
 		for node in nodes.values(): # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
@@ -65,15 +68,20 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 		_info_signature.clear()
 		batches.clear()
 		posts.clear() # #540: a luz e o esbarrão dos postes desta cidade não ficam para a próxima
+		for known: Variant in [_lots, _beside, _stale, _unplotted]: # #845
+			known.clear()
 		return
 	for id in nodes.keys():
 		if not store.buildings.has(id):
 			remove(id)
+	_pending.clear() # #845: os vizinhos de quem saiu entram pela varredura, com os outros
 	for id in store.buildings:
 		if _needs_drawing(store, id):
 			_pending.append(id)
+			_unplotted.append(id)
 		else:
 			set_lit(int(id), bool(store.building_states.get(id, {}).get("lit", false)))
+			_hurt(int(id), store.buildings[id])
 	if center != Vector3.INF:
 		_pending = Grid.nearest_first(_pending, store.buildings, Vector2(center.x, center.z))
 	if Cost.unbounded_slices:
@@ -84,16 +92,22 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 func _needs_drawing(store, id: Variant) -> bool:
 	var info: Dictionary = store.buildings[id]
 	var state: Dictionary = store.building_states.get(id, {})
-	return not (nodes.has(id) and _info_signature.get(id, -1) == info.hash() \
+	return _stale.has(id) or not (nodes.has(id) and _info_signature.get(id, -1) == info.hash() \
 		and String(dressed.get(id, "")) == signature(state, work_of.call(int(id))))
 
 
 ## Desenha da fila até `budget_ms`; o resto fica para os próximos quadros.
 func step(budget_ms: float = SLICE_MS) -> void:
-	if _pending.is_empty() or _store == null:
+	if (_pending.is_empty() and _unplotted.is_empty()) or _store == null:
 		return
 	var started := Time.get_ticks_usec()
 	budget_ms = Cost.slice_ms(budget_ms) # #561: com o que as outras fatias já gastaram no quadro
+	while not _unplotted.is_empty(): # #845: as plantas antes: a casa já nasce sabendo dos vizinhos (não se desenha duas vezes)
+		var id = _unplotted.pop_back()
+		if _store.buildings.has(id):
+			_restage(_lots.put(int(id), _store.buildings[id]))
+		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+			return
 	while not _pending.is_empty():
 		var id = _pending.pop_front()
 		if _store.buildings.has(id) and _needs_drawing(_store, id):
@@ -113,6 +127,18 @@ func pending_count() -> int:
 
 
 var _info_signature: Dictionary = {} ## id -> hash da planta desenhada (a diferença do `rebuild`)
+var _lots := PartyWalls.new() ## #845: as plantas da cidade: quem está colado em quem
+var _unplotted: Array = [] ## ids cuja planta ainda não entrou em `_lots`
+var _beside: Dictionary = {} ## id -> as células de vizinho com que o prédio foi desenhado
+var _stale: Dictionary = {} ## id -> true: o vizinho mudou de planta, o desenho se refaz na próxima fatia
+
+
+## #845: um prédio nasceu, mudou de planta ou saiu; dos que encostam nele (`touched`), refaz-se só quem ficou com outra vizinhança.
+func _restage(touched: Dictionary) -> void:
+	for id in touched:
+		if nodes.has(id) and not _stale.has(id) and _lots.around(id) != _beside.get(id, {}):
+			_stale[id] = true
+			_pending.append(id)
 
 
 ## Desenha (ou redesenha) um prédio. Sem planta (veio por delta e o snapshot ainda não chegou), usa um canteiro
@@ -135,10 +161,17 @@ func rework(info: Dictionary, state: Dictionary) -> void:
 func restyle(info: Dictionary, state: Dictionary) -> void:
 	if not work_of.call(int(info.id)).is_empty():
 		return # canteiro: o estado de prédio (função, luz) não muda a obra
+	_hurt(int(info.id), info)
 	if String(dressed.get(int(info.id), "")) != signature(state):
 		upsert(info, state)
 	else:
 		set_lit(int(info.id), bool(state.get("lit", false)))
+
+
+## #692: o dano de agora no prédio já desenhado; a ferida nova nasce tão translúcida quanto a peça que ela cobre.
+func _hurt(id: int, info: Dictionary) -> void:
+	if Damage.dress(nodes.get(id), info, WALL_COLORS) and (xray or faded.has(id) or opened.has(id)):
+		_fade(id, FADE if faded.has(id) else 0.0)
 
 
 ## AD-189: acende ou apaga as janelas do prédio pelo dado do motor, sem redesenhar. #527: as janelas do prédio são uma malha só
@@ -175,7 +208,8 @@ func lit_count(id: int) -> int:
 
 func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var was_faded := faded.has(int(info.id)) # AD-197s: redesenhar (a pessoa nova mudou o estado do prédio) não pode apagar a translucidez
-	remove(int(info.id))
+	_restage(_lots.put(int(info.id), info))
+	_erase(int(info.id))
 	if was_faded:
 		faded[int(info.id)] = true
 	var node := _draw(info, state)
@@ -188,8 +222,10 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	var work: Dictionary = work_of.call(int(info.id))
 	dressed[int(info.id)] = signature(state, work)
 	_info_signature[int(info.id)] = info.hash()
+	_beside[int(info.id)] = _lots.around(int(info.id))
 	if not work.is_empty() and not info.footprint.is_empty():
 		var site := Site.make(info, work, Grid.floor_height())
+		PartyWalls.trim(site, _beside[int(info.id)])
 		add_child(site)
 		nodes[int(info.id)] = site
 		posts.put(int(info.id), PackedVector2Array(), site.get_meta("props", []), site.get_meta("door_out", Vector3(0, 0, 1))) # #669
@@ -207,6 +243,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	var parts := _merge(node, drawn, state)
 	Cost.add("building_merge", started)
 	add_child(node)
+	Damage.dress(node, info, WALL_COLORS)
 	nodes[int(info.id)] = node
 	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()), node.get_meta("props", []), node.get_meta("door_out", Vector3(0, 0, 1)))
 	if not parts.is_empty():
@@ -401,6 +438,14 @@ func passes_mouse(id: int) -> bool:
 
 
 func remove(id: int) -> void:
+	_erase(id)
+	_restage(_lots.drop(id))
+
+
+## O desenho do prédio sai; a planta dele fica (redesenhar não mexe com os vizinhos).
+func _erase(id: int) -> void:
+	_beside.erase(id)
+	_stale.erase(id)
 	batches.drop(id)
 	dressed.erase(id)
 	_info_signature.erase(id)
@@ -518,6 +563,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 		max_cell = Vector2i(maxi(max_cell.x, at.x), maxi(max_cell.y, at.y))
 	var span := max_cell - min_cell + Vector2i.ONE
 	var rectangular: bool = cells.size() == span.x * span.y
+	var beside: Dictionary = _beside.get(int(info.id), {}) # #845: as células de vizinho em volta (vazio = casa isolada)
 	var form := Dress.body_of(state) # AD-188: corpo pela função; AD-189: a luz das janelas é o `lit` do motor
 	var roof_color: Color = ROOF_COLORS[info.type % ROOF_COLORS.size()] if info.type >= 0 else ROOF_COLORS[0]
 	if form.roof != null:
@@ -531,6 +577,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	if rectangular:
 		var shape_name := Forms.pick(int(info.id), String(form.style), info.type == -1, cells.size(), floors, NpcLook.era)
 		made = Forms.shape(shape_name, span, floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id))
+		made.flush = PartyWalls.flush(made, min_cell, span, beside, info.get("walls", []).is_empty())
 		if home:
 			roof_color = Forms.toned(made.roof, int(info.id), 1)
 	for key in WALL_COLORS:
@@ -607,7 +654,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 		for cell in cells:
 			var pyramid := CylinderMesh.new()
 			pyramid.top_radius = 0.0
-			pyramid.bottom_radius = 0.78
+			pyramid.bottom_radius = 0.705 if PartyWalls.touches(cell, beside) else 0.78 # #845: sem beiral junto do vizinho
 			pyramid.height = 0.62
 			pyramid.radial_segments = 4
 			var node := MeshInstance3D.new()
@@ -616,7 +663,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			node.rotation.y = PI / 4.0
 			node.position = Grid.to_world(cell, height + 0.31)
 			node.name = "Roof"
-			root.add_child(node)
+			root.add_child(node, true) # #845: nome legível (Roof2...): sem ele, da segunda pirâmide em diante a peça deixava de ser telhado
 	if info.type == -1:
 		var chimney_cell: Vector2i = min_cell
 		var foot := _roof_y(made, min_cell, Vector2(chimney_cell) + Vector2(0.5, 0.5), height) # #540: a chaminé sai do telhado desta casa
@@ -641,6 +688,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			root.set_meta("props", LampPosts.ground_rects(dress))
 			root.set_meta("door_at", door_at)
 			root.set_meta("door_out", door_out)
+	PartyWalls.trim(root, beside)
 	var body := StaticBody3D.new()
 	body.set_meta("building_id", info.id)
 	var shape := CollisionShape3D.new()
@@ -656,10 +704,25 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	root.set_meta("walls", walls)
 	root.set_meta("solid", solid)
 	# AD-197s: a casca que a câmera não toca: o beiral do telhado (0,2 de cada lado) e a cumeeira (acima da caixa nos telhados altos)
+	root.set_meta("roof", _tops(root, cells, height, roof, wall_materials.values()))
 	var roof_top: float = (float(made.wall_top) + float(made.rise) + float(made.thick) * 2.4) if rectangular else height + 0.62
 	var eave_shell := maxf(Grid.units(ROOF_EAVE_M), float(made.get("eave", 0.0))) # #540: a palha e as quatro águas saem mais
 	root.set_meta("shell", AABB(Vector3(min_cell.x - eave_shell, 0, min_cell.y - eave_shell), Vector3(span.x + eave_shell * 2.0, maxf(height + Dress.u(0.9), roof_top + Dress.u(0.1)), span.y + eave_shell * 2.0)))
 	return root
+
+
+## #692: o que está de pé para o corpo em voo, o fio e as feridas, tirado do que foi desenhado: até onde a parede sobe e as peças do telhado.
+static func _tops(root: Node3D, cells: Dictionary, height: float, roof: Material, walls: Array) -> Dictionary:
+	var tiles: Array = []
+	var base := 0.0
+	for child in root.get_children():
+		if not child is MeshInstance3D:
+			continue
+		if child.material_override == roof and not child.mesh is BoxMesh: # pelo material: o Godot troca o nome das peças repetidas
+			tiles.append([child.mesh, child.transform])
+		elif child.material_override in walls and child.mesh is BoxMesh:
+			base = maxf(base, (child.transform * child.get_aabb()).end.y)
+	return {"cells": cells, "base": base if base > 0.0 else height, "tiles": tiles}
 
 
 ## #226: a parede de fora desenhada onde o motor diz (uma por aresta da borda, painel fino rente à borda por dentro) e a porta no vão que o motor
@@ -713,6 +776,8 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		for level in floors:
 			var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
 			var lintel_y := level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane
+			if finish == "timber" and lintel_y > wall_top and lintel_y - pane < wall_top: # #575: a viga do beiral não cruza a janela do sótão
+				lintel_y = wall_top + pane + 0.03
 			var attic := lintel_y > wall_top # #540: o andar do sótão só tem janela na empena, onde ela cabe sob o telhado
 			if attic and (not on_gable or minf(Forms.wall_reach(made, true, v - pane * 0.5), Forms.wall_reach(made, true, v + pane * 0.5)) < lintel_y + 0.08):
 				continue
