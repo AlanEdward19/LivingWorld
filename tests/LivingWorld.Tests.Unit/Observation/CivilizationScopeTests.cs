@@ -13,8 +13,8 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Observation;
 
-/// <summary>Issue #112 fatia A, escopo e valor de cada métrica: um mundo de 3 anos (seed 2: várias cidades, crianças) recebe uma
-/// cidade B com pool, prédios, oficina, tecnologias e empregos montados à mão. Cada métrica de cada cidade e do mundo é comparada
+/// <summary>Issue #112 fatia A, escopo e valor de cada métrica: um mundo de 3 anos (seed 2: crianças) recebe uma
+/// cidade B com pool, prédios, oficina, tecnologias e empregos montados à mão, e uma C pequena. Cada métrica de cada cidade e do mundo é comparada
 /// com o que o estado diz para aquele escopo; zerar, trocar ou usar o escopo errado reprova.</summary>
 public class CivilizationScopeTests
 {
@@ -38,6 +38,11 @@ public class CivilizationScopeTests
         foreach (var npc in alive.Where(n => n.City == first.Id
             && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult).Take(3))
             npc.JoinCity(b.Id);
+        // #173: vinte pessoas não se dividem mais em cidades sozinhas; a terceira também é montada à mão, com um adulto e uma criança
+        var c = new City(world.NextCityId(), new CellCoord(14, 14), 0, null, AggregatePopulationPool.Empty, treasury: new Money(300), name: "C");
+        world.AddCity(c);
+        foreach (var stage in new[] { LifeStage.Adult, LifeStage.Child })
+            alive.FirstOrDefault(n => n.City == first.Id && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == stage)?.JoinCity(c.Id);
         for (int i = 0; i < 5; i++) world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), b.Id, 10, 0));
         world.Workplaces.First().JoinCity(b.Id);
 

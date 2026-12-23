@@ -5,7 +5,6 @@ using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Founding;
 using LivingWorld.Simulation.Core;
