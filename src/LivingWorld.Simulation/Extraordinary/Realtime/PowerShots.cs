@@ -1,0 +1,221 @@
+using System.Globalization;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Extraordinary.Realtime;
+
+/// <summary>Um ponto do mundo: células (fracionárias) no plano e metros de altura.</summary>
+internal readonly record struct ShotPoint(double X, double Y, double H);
+
+/// <summary>ADR-0073: projétil, feixe e explosão no tempo do mundo. Usado o poder, o preparo (<c>Cast.WindupMs</c>) corre, o disparo mira onde o
+/// alvo está quando sai, e o impacto acontece quando chega: quem saiu do caminho não é atingido. Prédio mais alto que a linha barra e
+/// sofre o dano. O que falta acontecer é evento em ms; sem passo fino (mundo por hora) resolve na hora.</summary>
+public static class PowerShots
+{
+    private const double MuzzleM = 1.2; // a altura do peito, de quem dispara e de quem é mirado
+    private const double BodyM = 0.9; // a que distância do ponto de impacto um corpo é atingido
+    private static readonly ShotMechanic[] Kinds = [new ProjectileMechanic(), new BeamMechanic(), new BurstMechanic()];
+
+    internal static bool TryRead(string token, out PowerShot shot)
+    {
+        foreach (var kind in Kinds)
+            if (kind.Shot.TryParse(token, out shot)) return true;
+        shot = default;
+        return false;
+    }
+
+    /// <summary>Por que o disparo não sai agora, ou nulo. Só lê.</summary>
+    internal static string? Refusal(WorldState world, Npc npc, Npc target, CellCoord? cell, PowerShot shot)
+    {
+        if (PowerCombat.IsHeld(world, npc) && shot.Kind == PowerShotKind.Projectile) return "npcId: quem está preso não arremessa";
+        if (Aim(world, npc, target, cell) is not { } aim) return shot.Kind == PowerShotKind.Burst ? null : "npcId, x, y: diga em quem ou onde";
+        double meters = Meters(world, Muzzle(world, npc), aim);
+        return meters <= shot.RangeM ? null
+            : string.Create(CultureInfo.InvariantCulture, $"npcId, x, y: longe demais (a {meters:0.0} m; alcança {shot.RangeM:0.0} m)");
+    }
+
+    /// <summary>Quanto o disparo mais lento do poder leva até o alvo (ms), para o efeito visível durar até o impacto.</summary>
+    internal static long TravelMs(WorldState world, PowerDescriptor power, NpcId carrier, NpcId target, CellCoord? cell)
+    {
+        long longest = 0;
+        foreach (string effect in power.Effects)
+            if (TryRead(effect, out var shot) && shot.Mps > 0 && world.FindNpc(carrier) is { } npc && world.FindNpc(target) is { } other
+                && Aim(world, npc, other, cell) is { } aim)
+                longest = Math.Max(longest, FlightMs(world, shot, Muzzle(world, npc), aim));
+        return longest;
+    }
+
+    /// <summary>O poder foi usado: sai já ou depois do preparo.</summary>
+    internal static void Begin(WorldState world, TickContext ctx, Npc npc, Npc target, ExtraordinaryInvocation use, string token, PowerShot shot)
+    {
+        if (shot.Damage <= 0) return; // a tentativa falhou: pagou e não saiu nada
+        shot = shot with { Damage = (int)Math.Round(shot.Damage * Inheritance.PowerGeneticsMechanic.Intensity(world, npc, use.PowerId)) };
+        long windup = PowerEffects.Find(world, use.PowerId)?.Cast?.WindupMs ?? 0;
+        if (windup <= 0 || !world.FineTime)
+        {
+            Release(world, ctx, npc, target.Id.Value, use.TargetCell, token, shot);
+            return;
+        }
+        long due = world.CurrentDate.TotalMilliseconds + windup;
+        ctx.ScheduleEventAtMs(due, PowerRealtimeSystem.SystemName, string.Create(CultureInfo.InvariantCulture,
+            $"aim|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{target.Id.Value}|{use.TargetCell?.X}|{use.TargetCell?.Y}"));
+    }
+
+    internal static void OnAim(WorldState world, TickContext ctx, Npc npc, string[] parts)
+    {
+        if (parts.Length != 8 || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
+        CellCoord? cell = int.TryParse(parts[6], out int x) && int.TryParse(parts[7], out int y) ? new CellCoord(x, y) : null;
+        Release(world, ctx, npc, target, cell, parts[3], shot with { Damage = damage });
+    }
+
+    /// <summary>Sai agora: mira onde o alvo está, avisa quem sente o perigo e marca o impacto.</summary>
+    private static void Release(WorldState world, TickContext ctx, Npc npc, long targetId, CellCoord? cell, string token, PowerShot shot)
+    {
+        var from = Muzzle(world, npc);
+        var target = world.FindNpc(new NpcId(targetId));
+        if (target is not { IsAlive: true })
+        {
+            if (cell is null) return; // o alvo morreu no preparo: o disparo se perde
+            target = npc;
+        }
+        var aim = Aim(world, npc, target, cell);
+        if (aim is null && shot.Kind != PowerShotKind.Burst) return;
+        var to = Reach(world, from, aim ?? from, shot);
+        long now = world.CurrentDate.TotalMilliseconds, flight = world.FineTime ? FlightMs(world, shot, from, to) : 0;
+        foreach (var body in Exposed(world, npc, shot, from, Trace(world, from, to).Stop)) PowerCombat.Alert(world, body, npc, now + flight);
+        if (flight <= 0)
+        {
+            Impact(world, ctx, npc, targetId, shot, from, to);
+            return;
+        }
+        long due = now + flight;
+        static long Milli(double value) => (long)Math.Round(value * 1000);
+        ctx.ScheduleEventAtMs(due, PowerRealtimeSystem.SystemName, string.Create(CultureInfo.InvariantCulture,
+            $"hit|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{targetId}|{Milli(from.X)}|{Milli(from.Y)}|{Milli(from.H)}|{Milli(to.X)}|{Milli(to.Y)}|{Milli(to.H)}"));
+    }
+
+    internal static void OnHit(WorldState world, TickContext ctx, Npc npc, string[] parts)
+    {
+        if (parts.Length != 12 || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
+        var at = new double[6];
+        for (int i = 0; i < at.Length; i++)
+        {
+            if (!long.TryParse(parts[6 + i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long milli)) return;
+            at[i] = milli / 1000.0;
+        }
+        Impact(world, ctx, npc, target, shot with { Damage = damage }, new ShotPoint(at[0], at[1], at[2]), new ShotPoint(at[3], at[4], at[5]));
+    }
+
+    /// <summary>Chegou: o prédio no caminho para o disparo e sofre; senão, quem está ali agora.</summary>
+    private static void Impact(WorldState world, TickContext ctx, Npc npc, long targetId, PowerShot shot, ShotPoint from, ShotPoint to)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        var (stop, wall) = Trace(world, from, to);
+        var bodies = Exposed(world, npc, shot, from, stop);
+        if (shot.Kind == PowerShotKind.Projectile && bodies.Count > 1)
+            bodies = [bodies.FirstOrDefault(b => b.Id.Value == targetId) ?? bodies[0]]; // o projétil para no primeiro corpo
+        foreach (var body in bodies)
+            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now);
+        if (targetId != npc.Id.Value && bodies.TrueForAll(b => b.Id.Value != targetId) && world.FindNpc(new NpcId(targetId)) is { IsAlive: true } missed)
+            PlayerCombat.NoteIncoming(missed, CombatOutcome.Missed, 0, npc.Id.Value, now);
+        if (shot.Kind == PowerShotKind.Burst) StructureDamage.Blast(world, ctx, npc, stop, shot);
+        else if (wall is not null && (shot.Kind == PowerShotKind.Beam || bodies.Count == 0)) StructureDamage.Strike(world, ctx, npc, wall, shot.Damage);
+    }
+
+    // --- geometria ---
+
+    private static ShotPoint Muzzle(WorldState world, Npc npc)
+    {
+        var (x, y) = PlayerCombat.Where(world, npc);
+        return new ShotPoint(x, y, PowerMobility.HeightM(world, npc) + MuzzleM);
+    }
+
+    /// <summary>Onde mira: a pessoa, senão a célula; nulo sem nenhuma das duas.</summary>
+    private static ShotPoint? Aim(WorldState world, Npc npc, Npc target, CellCoord? cell) =>
+        target.Id != npc.Id ? Muzzle(world, target) : cell is { } at ? new ShotPoint(at.X + 0.5, at.Y + 0.5, MuzzleM) : null;
+
+    /// <summary>Distância em metros entre dois pontos.</summary>
+    internal static double Meters(WorldState world, ShotPoint a, ShotPoint b)
+    {
+        double dx = (a.X - b.X) * world.Players.CellM, dy = (a.Y - b.Y) * world.Players.CellM, dh = a.H - b.H;
+        return Math.Sqrt(dx * dx + dy * dy + dh * dh);
+    }
+
+    private static long FlightMs(WorldState world, PowerShot shot, ShotPoint from, ShotPoint to) =>
+        shot.Mps <= 0 ? 0 : (long)Math.Round(Meters(world, from, to) / shot.Mps * 1000);
+
+    private static ShotPoint Lerp(ShotPoint a, ShotPoint b, double t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.H + (b.H - a.H) * t);
+
+    /// <summary>Até onde vai: o feixe segue pelo alcance todo (até o chão); o resto para na mira, ou no alcance se o alvo se afastou.</summary>
+    private static ShotPoint Reach(WorldState world, ShotPoint from, ShotPoint aim, PowerShot shot)
+    {
+        double meters = Meters(world, from, aim);
+        if (meters <= 0) return aim;
+        double t = shot.Kind == PowerShotKind.Beam ? shot.RangeM / meters : Math.Min(1, shot.RangeM / meters);
+        if (shot.Kind == PowerShotKind.Beam && aim.H < from.H) t = Math.Min(t, Math.Max(1, from.H / (from.H - aim.H)));
+        return Lerp(from, aim, t);
+    }
+
+    /// <summary>Segue a linha a cada quarto de célula: para na primeira parede mais alta que ela; de dentro de um prédio, na parede dele.</summary>
+    internal static (ShotPoint Stop, Building? Wall) Trace(WorldState world, ShotPoint from, ShotPoint to)
+    {
+        var inside = Covering(world, from);
+        double cells = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y));
+        int steps = Math.Max(1, (int)Math.Ceiling(cells * 4));
+        var clear = from;
+        for (int i = 1; i <= steps; i++)
+        {
+            var at = Lerp(from, to, i / (double)steps);
+            var cell = Cell(at);
+            if (!world.Map.TryGetCell(cell, out _)) return (clear, null);
+            if (inside is not null)
+            {
+                if (Covering(world, at)?.Id != inside.Id) return (clear, inside);
+            }
+            else if (PowerMobility.ObstacleM(world, cell) >= at.H) return (clear, Covering(world, at));
+            clear = at;
+        }
+        return (to, null);
+    }
+
+    private static CellCoord Cell(ShotPoint at) => new((int)Math.Floor(at.X), (int)Math.Floor(at.Y));
+
+    private static Building? Covering(WorldState world, ShotPoint at) =>
+        BuildingGroundIndex.Covering(world, Cell(at)) is { } building && PowerMobility.HeightM(building) >= at.H ? building : null;
+
+    /// <summary>Quem está no caminho agora, do mais perto da origem ao mais longe (empate: menor id): em volta do ponto, ou na linha do feixe.</summary>
+    private static List<Npc> Exposed(WorldState world, Npc shooter, PowerShot shot, ShotPoint from, ShotPoint to)
+    {
+        double radius = shot.Kind == PowerShotKind.Burst ? shot.RadiusM : BodyM;
+        var found = new List<(double Meters, Npc Npc)>();
+        foreach (var body in world.AliveNpcIndex.Alive)
+        {
+            if (body.Id == shooter.Id) continue;
+            var at = Muzzle(world, body);
+            var near = shot.Kind == PowerShotKind.Beam ? Closest(world, from, to, at) : to;
+            if (Meters(world, near, at) <= radius) found.Add((Meters(world, from, at), body));
+        }
+        return found.OrderBy(f => f.Meters).ThenBy(f => f.Npc.Id.Value).Select(f => f.Npc).ToList();
+    }
+
+    private static ShotPoint Closest(WorldState world, ShotPoint a, ShotPoint b, ShotPoint p)
+    {
+        double k = world.Players.CellM * world.Players.CellM;
+        double length = k * ((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)) + (b.H - a.H) * (b.H - a.H);
+        if (length <= 0) return a;
+        double along = k * ((p.X - a.X) * (b.X - a.X) + (p.Y - a.Y) * (b.Y - a.Y)) + (p.H - a.H) * (b.H - a.H);
+        return Lerp(a, b, Math.Clamp(along / length, 0, 1));
+    }
+
+    private static double Falloff(WorldState world, PowerShot shot, ShotPoint center, Npc body) =>
+        shot.Kind == PowerShotKind.Burst ? 1 - 0.5 * Math.Clamp(Meters(world, center, Muzzle(world, body)) / shot.RadiusM, 0, 1) : 1;
+}

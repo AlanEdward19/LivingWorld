@@ -174,6 +174,8 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "npc.teleportx:5", "construct.create :1x1:10:5:stone", "combat.strike:8:1",
         "combat.engage:8:1", "npc.force-actionx:1",
         "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.sprint:20",
+        "combat.projectile:fogo:30:40:12", "combat.beam:luz:60:20", "combat.burst:fogo:4:30:25", "combat.grab:20:3000", "combat.resist:all:30",
+        "combat.danger-sense:15",
     ];
 
     private static readonly string[] ValidCosts =
@@ -234,6 +236,12 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["movement.ascend"] = ("movement.ascend:30:5:2", "movement.ascend:30"),
         ["movement.leap"] = ("movement.leap:30:5", "movement.leap:30"),
         ["movement.tether"] = ("movement.tether:30:9:12", "movement.tether:30:9"),
+        ["combat.projectile"] = ("combat.projectile:fogo:30:40:12", "combat.projectile:30:40:12"),
+        ["combat.beam"] = ("combat.beam:luz:60:20", "combat.beam:luz:60"),
+        ["combat.burst"] = ("combat.burst:fogo:4:30:25", "combat.burst:fogo:0:30:25"),
+        ["combat.grab"] = ("combat.grab:20:3000", "combat.grab:20"),
+        ["combat.resist"] = ("combat.resist:fogo:50", "combat.resist:fogo:150"),
+        ["combat.danger-sense"] = ("combat.danger-sense:15", "combat.danger-sense:0"),
         ["movement.sprint"] = ("movement.sprint:20:1", "movement.sprint:0"),
         ["energy.spend"] = ("energy.spend:5", "energy.spend:0"),
         ["energy.restore"] = ("energy.restore:-5", "energy.restore:abc"),

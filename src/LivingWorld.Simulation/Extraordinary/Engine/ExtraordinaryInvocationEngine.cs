@@ -97,7 +97,8 @@ public static class ExtraordinaryInvocationEngine
         }
         PowerUseCounter.RecordSuccessfulUse(world, invocation.CarrierId);
         if (PowerEffects.Find(world, invocation.PowerId) is { } used)
-            PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId, 0);
+            PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
+                PowerShots.TravelMs(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell));
         if (plan.Resolution == ResolutionResult.PartialSuccess)
             ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
 

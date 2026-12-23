@@ -19,7 +19,7 @@ public class PowerMobilityTests
     private static readonly string Thread = Power("fio", "\"movement.tether:40:3:15\"");
 
     /// <summary>Um prédio da vila com chão aberto dos dois lados na mesma linha: a célula antes, a depois e a altura dele.</summary>
-    private static (Building Building, CellCoord Before, CellCoord After, double Height) Crossing(PowerArena a, int margin = 1)
+    internal static (Building Building, CellCoord Before, CellCoord After, double Height) Crossing(PowerArena a, int margin = 1)
     {
         bool Open(CellCoord c) => PowerMobility.ObstacleM(a.World, c) <= 0 && PlayerGround.Walkable(a.World, c);
         foreach (var building in a.World.Buildings)

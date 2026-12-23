@@ -39,7 +39,8 @@ public static class PowerCommands
     internal static bool Harms(LivingWorld.Domain.Extraordinary.PowerDescriptor power)
     {
         foreach (string effect in power.Effects)
-            if (effect.StartsWith("combat.", StringComparison.Ordinal)
+            if (effect.StartsWith("combat.", StringComparison.Ordinal) && !effect.StartsWith(Mechanics.ResistMechanic.Key, StringComparison.Ordinal)
+                    && !effect.StartsWith(Mechanics.DangerSenseMechanic.Key, StringComparison.Ordinal)
                 || effect.StartsWith(HealthEffect, StringComparison.Ordinal) && effect.Contains(":-", StringComparison.Ordinal)) return true;
         return false;
     }

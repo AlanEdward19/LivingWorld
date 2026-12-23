@@ -47,9 +47,6 @@ public sealed record PowerCast(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TargetX = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TargetY = null);
 
-/// <summary>ADR-0073: o estado em tempo real do portador, canônico e omitido do JSON enquanto nulo (poder sem energia, forma nem
-/// tempo tem os bytes de antes). A energia é guardada em milésimos no instante <see cref="EnergyAtMs"/> e lida por conta até
-/// agora: nada roda por tick.</summary>
 /// <summary>ADR-0073: o corpo fora do chão. <c>flight</c>: voa, com a altura indo de <c>FromCm</c> a <c>ToCm</c> entre os dois instantes e parada
 /// depois. <c>leap</c> e <c>tether</c>: vai em arco de um ponto a outro (milésimos de célula) e pousa em <c>EndMs</c>; a amarra guarda
 /// o prédio em que se prendeu.</summary>
@@ -73,6 +70,9 @@ public sealed record PowerAir(string PowerId, string Kind, long StartMs, long En
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long DueMs { get; init; }
 }
 
+/// <summary>ADR-0073: o estado em tempo real do portador, canônico e omitido do JSON enquanto nulo (poder sem energia, forma nem
+/// tempo tem os bytes de antes). A energia é guardada em milésimos no instante <see cref="EnergyAtMs"/> e lida por conta até
+/// agora: nada roda por tick.</summary>
 public sealed record PowerRuntime
 {
     /// <summary>Nulo = nunca acertada: vale a reserva inicial do dado.</summary>

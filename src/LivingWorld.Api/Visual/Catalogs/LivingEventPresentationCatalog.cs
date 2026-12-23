@@ -137,6 +137,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerInvoked] = "Um habitante invocou uma capacidade extraordinária",
             [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
+            [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
         };
 
     public static string Describe(WorldEventKind kind) =>

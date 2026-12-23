@@ -86,6 +86,15 @@ public static class PlayerCombat
             {
                 StrikeReadyAtMs = now + (long)Math.Ceiling(rules.StrikeCooldownMs / Capacity(world, body)),
             });
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Senses(world, target, body)) // ADR-0073: quem sente o perigo já se esquiva
+        {
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Alert(world, target, body, now);
+            if (Defend(world, ctx, body, target, now).Outcome == CombatOutcome.Dodged)
+            {
+                NoteIncoming(target, CombatOutcome.Dodged, 0, body.Id.Value, now);
+                return new StrikeResult(target.Id.Value, CombatOutcome.Dodged, 0, false, CombatReaction.None, 0, Math.Max(0, (body.Combat?.StrikeReadyAtMs ?? 0) - now));
+            }
+        }
         var (harm, lethal) = Violence.Fight(world, ctx, body, target, "jogador",
             ctx.OneShot($"player-strike-{body.Id.Value}-{target.Id.Value}-{ctx.CurrentTick}"));
         var reaction = CombatReaction.None;
@@ -125,7 +134,7 @@ public static class PlayerCombat
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    private static void NoteIncoming(Npc who, CombatOutcome outcome, int damage, long by, long atMs) =>
+    internal static void NoteIncoming(Npc who, CombatOutcome outcome, int damage, long by, long atMs) =>
         who.SetCombat((who.Combat ?? new CombatState()) with
         {
             LastIncoming = outcome,
@@ -134,11 +143,8 @@ public static class PlayerCombat
             LastIncomingAtMs = atMs,
         });
 
-    /// <summary>Um golpe de <paramref name="attacker"/> em <paramref name="victim"/> no instante <paramref name="atMs"/>: a guarda de
-    /// quem apanha vale se o golpe cai na janela (esquiva: chance pelo corpo e pelo cansaço; bloqueio: passa só uma fração); o que passa
-    /// fere pelo caminho de sempre, sem abrir caso (é revide ou ajuda).</summary>
-    internal static (CombatOutcome Outcome, int Damage, bool Lethal) Incoming(WorldState world, TickContext ctx, Npc attacker, Npc victim,
-        long atMs, string motive)
+    /// <summary>A guarda de <paramref name="victim"/> no instante do golpe: esquivou, bloqueou (a fração que passa) ou não.</summary>
+    internal static (CombatOutcome Outcome, double Factor) Defend(WorldState world, TickContext ctx, Npc attacker, Npc victim, long atMs)
     {
         var rules = world.Players;
         double factor = 1.0;
@@ -160,6 +166,16 @@ public static class PlayerCombat
                 outcome = CombatOutcome.Blocked;
             }
         }
+        return (outcome, factor);
+    }
+
+    /// <summary>Um golpe de <paramref name="attacker"/> em <paramref name="victim"/> no instante <paramref name="atMs"/>: a guarda de
+    /// quem apanha vale se o golpe cai na janela (esquiva: chance pelo corpo e pelo cansaço; bloqueio: passa só uma fração); o que passa
+    /// fere pelo caminho de sempre, sem abrir caso (é revide ou ajuda).</summary>
+    internal static (CombatOutcome Outcome, int Damage, bool Lethal) Incoming(WorldState world, TickContext ctx, Npc attacker, Npc victim,
+        long atMs, string motive)
+    {
+        var (outcome, factor) = Defend(world, ctx, attacker, victim, atMs);
         if (outcome == CombatOutcome.Dodged)
         {
             NoteIncoming(victim, CombatOutcome.Dodged, 0, attacker.Id.Value, atMs);
@@ -196,7 +212,7 @@ public static class PlayerCombat
         return flee >= recoil ? CombatReaction.Flee : CombatReaction.Recoil;
     }
 
-    private static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)
+    internal static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)
     {
         var reaction = Decide(world, ctx, victim, aggressor, now);
         long until;

@@ -234,6 +234,7 @@
           "cityId": {
             "value": "string"
           },
+          "damagePm?": "number",
           "floors": "number",
           "groundDoors?": "[]",
           "groundFootprint": "[]",
