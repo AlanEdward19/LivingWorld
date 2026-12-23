@@ -22,6 +22,7 @@ que sobrava parava na cidade. As quatro peças moram em `EconomyRules.Circulatio
 ## Fazenda comum que fecha a conta (`CommonFarm`)
 - **Preço:** nunca abaixo do que paga a folha e a ferramenta do ano, repartido pelo que a cidade come. Com o caixa
   abaixo da reserva de giro o preço sobe (até o dobro, no caixa vazio); acima dela, desce. Teto e piso do cenário valem.
+  O celeiro que não cobre até a próxima colheita encarece o grão **em cima** desse custo, não do piso.
 - **Grão no salário:** com o caixa curto, até metade do salário vai em grão do celeiro ao preço da venda, até encher a
   despensa da casa (45 dias por morador). Quem recebe grão não paga imposto sobre ele.
 - **Cidade:** cobre só até um mês de folha. É socorro, e não mais o jeito normal de a fazenda pagar.
