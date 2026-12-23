@@ -133,7 +133,7 @@ func test_height_and_speed_choose_the_flight_the_run_and_the_landing() -> void:
 	_setup()
 	var shakes: Array = []
 	layer.shake_cb = func(amount: float) -> void: shakes.append(amount)
-	director.observe(1, actor, _power({"altitudeM": 9.0}), 0.0)
+	director.observe(1, actor, _power({"air": {"kind": "flight", "height": 9.0}}), 0.0)
 	_run(1.0)
 	eq(actor.power.pose, "hover", "no ar, parado: paira")
 	check(actor.power.lift > 4.0, "sobe à altura do motor (%.1f u)" % actor.power.lift)
@@ -152,10 +152,33 @@ func test_height_and_speed_choose_the_flight_the_run_and_the_landing() -> void:
 		actor.position.x += 0.1
 		_run(0.0167)
 	eq(actor.power.pose, "dash", "no chão, depressa: corre")
-	director.observe(1, actor, _power({"mode": "swing", "altitudeM": 5.0}), 0.0)
-	_run(0.2)
-	eq(actor.power.pose, "swing", "o modo dito pelo motor manda")
 	_end()
+
+
+func test_leap_and_tether_follow_the_arc_of_the_engine_by_the_world_clock() -> void:
+	for kind in ["leap", "tether"]:
+		_setup()
+		director.roof_of = func(id: int) -> Variant: return Vector3(4, 6, 1) if id == 77 else null
+		var air := {"kind": kind, "height": 0.0, "startMs": 1000, "endMs": 3000, "apex": 6.0, "toCell": {"x": 8, "y": 0}}
+		if kind == "tether":
+			air.anchorBuildingId = 77
+		director.observe(1, actor, _power({"air": air, "casts": [_cast("fio-seda", 1000, 2000)] if kind == "tether" else []}), 1000.0)
+		var peak := 0.0
+		var poses := {}
+		for i in 130:
+			var now := 1000.0 + i * 1000.0 / 60.0
+			director.step(1.0 / 60.0, now)
+			actor.advance(1.0 / 60.0)
+			layer.advance(1.0 / 60.0)
+			peak = maxf(peak, actor.power.lift * actor.scale.y if actor.power != null else 0.0)
+			if actor.power != null:
+				poses[actor.power.pose] = true
+			if i == 30 and kind == "tether":
+				check((layer._live[0].to as Vector3).distance_to(Vector3(4, 6, 1)) < 0.5, "o fio prende no prédio do motor")
+		check(absf(peak - preload("res://Scenes/grid.gd").units(6.0)) < 0.4, "%s: chega ao ápice do motor (%.2f u)" % [kind, peak])
+		check(poses.has("swing") if kind == "tether" else (poses.has("fly") and poses.has("glide")), "%s: poses %s" % [kind, poses.keys()])
+		check(poses.has("land"), "%s: aterrissa batendo" % kind)
+		_end()
 
 
 func test_leaving_the_scene_puts_out_the_effects() -> void:
@@ -175,9 +198,9 @@ func test_leaving_the_scene_puts_out_the_effects() -> void:
 
 func test_the_projection_without_the_block_is_nothing() -> void:
 	eq(Parse.power(null), {}, "sem `power`")
-	var odd := Parse.power({"manifested": true, "charge": 7, "casts": [3, {"effectId": 9}, {"effectId": "a"}], "mode": "nadar"})
+	var odd := Parse.power({"manifested": true, "charge": 7, "casts": [3, {"effectId": 9}, {"effectId": "a"}], "air": 4})
 	eq(odd.casts.size(), 1, "uso torto é ignorado")
-	eq([odd.charge, odd.mode, odd.form], [1.0, "", ""], "o resto cai no padrão")
+	eq([odd.charge, odd.air, odd.form], [1.0, {}, ""], "o resto cai no padrão")
 	_setup()
 	director.observe(1, actor, {}, 0.0)
 	check(not director.busy() and actor.power == null, "quem não porta poder não entra na conta")

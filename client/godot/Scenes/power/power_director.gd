@@ -46,7 +46,7 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 		if not _shows(power):
 			return
 		state = {"actor": actor, "body": PowerBody.new(actor), "aura": 0, "casts": {}, "change": 0, "fire": "", "fire_left": 0.0, "last": actor.position,
-			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "leaving": false}
+			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false}
 		actor.power = state.body
 		_people[id] = state
 	state.power = power
@@ -75,12 +75,12 @@ func clear() -> void:
 
 
 static func _shows(power: Dictionary) -> bool:
-	return power.manifested or power.form != "" or power.charge > 0.0 or not power.casts.is_empty() or power.altitude > 0.0 or power.mode != ""
+	return power.manifested or power.form != "" or power.charge > 0.0 or not power.casts.is_empty() or not power.air.is_empty()
 
 
 ## O bloco `power` sumiu do observável: volta à forma de sempre com o mesmo cuidado de uma troca.
 func _settle(state: Dictionary) -> void:
-	state.power = {"manifested": false, "form": "", "charge": 0.0, "casts": [], "altitude": 0.0, "mode": ""}
+	state.power = {"manifested": false, "form": "", "charge": 0.0, "casts": [], "air": {}}
 	state.leaving = true
 	_silence(state)
 	state.change = 0
@@ -111,7 +111,7 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 			state.casts[key] = {"fx": 0, "held": false} # já tinha acabado quando a pessoa apareceu
 			continue
 		var spec := {"actor": state.actor, "ms": cast.duration, "loop": cast.duration <= 0.0 and data.kind in HELD, "charge": state.power.charge}
-		var to: Variant = _aim(cast, data.kind, spec)
+		var to: Variant = _aim(cast, data.kind, spec, state.power.air.get("anchor", -1))
 		if to != null:
 			spec.to = to
 			if not state.actor.driven:
@@ -132,7 +132,11 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 
 
 ## Aonde vai: a pessoa (o efeito a segue) ou a célula; nada dito = para a frente.
-func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
+func _aim(cast: Dictionary, kind: String, spec: Dictionary, anchor: int = -1) -> Variant:
+	if kind == "tether" and anchor >= 0 and roof_of.is_valid(): # o fio prende no alto do prédio que o motor escolheu
+		var roof: Variant = roof_of.call(anchor)
+		if roof != null:
+			return roof
 	if cast.target >= 0 and node_of.is_valid():
 		var other = node_of.call(cast.target)
 		if other != null and is_instance_valid(other):
@@ -148,6 +152,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 
 
 var node_of := Callable() ## (id) -> o boneco daquela pessoa
+var roof_of := Callable() ## (id) -> Vector3: o alto da fachada do prédio; null se não está na cena
 
 
 ## Veste a forma que o motor diz. Com uma transformação em curso, quem chama espera o instante em que ela estoura.
@@ -173,7 +178,7 @@ func _aura(state: Dictionary) -> void:
 
 
 ## Uma vez por quadro, antes de o corpo posar.
-func step(delta: float) -> void:
+func step(delta: float, now_ms: float = 0.0) -> void:
 	var started := Time.get_ticks_usec()
 	for id in _people.keys():
 		var state: Dictionary = _people[id]
@@ -181,13 +186,13 @@ func step(delta: float) -> void:
 			_silence(state)
 			_people.erase(id)
 			continue
-		_advance(state, delta)
+		_advance(state, delta, now_ms)
 		if (state.leaving or not _shows(state.power)) and state.change == 0 and state.body.idle():
 			forget(id)
 	FrameCost.add("power_body", started)
 
 
-func _advance(state: Dictionary, delta: float) -> void:
+func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 	var body = state.body
 	var actor = state.actor
 	var power: Dictionary = state.power
@@ -201,7 +206,7 @@ func _advance(state: Dictionary, delta: float) -> void:
 		state.last = actor.position
 		state.yaw = actor.rotation.y
 	state.fire_left = maxf(0.0, state.fire_left - delta)
-	_climb(state, delta)
+	_climb(state, delta, now_ms)
 	if body.pose == "land":
 		body.step(delta)
 		return
@@ -226,11 +231,28 @@ func _change(state: Dictionary) -> void:
 	_wear(state, false)
 
 
+## A altura do motor agora, em metros. No salto e na amarra é o arco dele, pelo relógio do mundo; no voo, a última altura projetada.
+static func height_m(air: Dictionary, now_ms: float) -> float:
+	if air.is_empty():
+		return 0.0
+	if air.kind == "flight" or air.end <= air.start:
+		return air.height
+	var t := clampf((now_ms - air.start) / (air.end - air.start), 0.0, 1.0)
+	return 4.0 * air.apex * t * (1.0 - t)
+
+
 ## A altura do motor, desenhada sem degrau; do voo ao chão o corpo desce acelerado e bate.
-func _climb(state: Dictionary, delta: float) -> void:
+func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	var body = state.body
-	var goal: float = Grid.units(state.power.altitude) / maxf(state.actor.scale.y, 0.01) if state.power.altitude > AIR_M else 0.0
+	var air: Dictionary = state.power.air
+	var metres := height_m(air, now_ms)
+	var goal: float = Grid.units(metres) / maxf(state.actor.scale.y, 0.01) if metres > AIR_M else 0.0
+	state.rising = goal > body.lift + 0.001
 	if goal == body.lift:
+		return
+	if goal > 0.0 and air.kind != "flight": # o arco já vem liso do relógio
+		body.lift = lerpf(body.lift, goal, 1.0 - exp(-24.0 * delta))
+		state.fell = maxf(state.fell, body.lift)
 		return
 	if goal > 0.0:
 		body.lift = lerpf(body.lift, goal, 1.0 - exp(-CLIMB * delta))
@@ -249,14 +271,16 @@ func _pose_of(state: Dictionary) -> String:
 		return state.fire
 	if state.change != 0 or power.charge > 0.0:
 		return "charge"
-	if power.mode != "":
-		return power.mode
 	if state.body.lift > 0.02:
+		if power.air.get("kind") == "tether":
+			return "swing"
+		if power.air.get("kind") == "leap":
+			return "fly" if state.rising else "glide"
 		for key in state.casts:
 			var fx = layer.find(state.casts[key].fx)
 			if fx != null and fx.data.kind == "tether":
 				return "swing"
 		if state.speed < FLY_U:
 			return "hover"
-		return "glide" if state.power.altitude <= AIR_M else "fly"
+		return "glide" if power.air.is_empty() else "fly"
 	return "dash" if state.speed > DASH_U and (power.manifested or power.form != "") else ""

@@ -110,7 +110,7 @@ static func horn(root: Vector3, mid: Vector3, tip: Vector3, radius: float, belly
 	return MeshArrays.mesh_from(arrays)
 
 
-## A malha de uma peça (`Presentation.SHAPES`), `size` em unidades do boneco (1,15 de altura), centrada; lâmina, chifre e cone nascem na
+## A malha de uma peça (`Presentation.SHAPES`), `size` em unidades do boneco (1,15 de altura), centrada; lâmina e cone nascem na
 ## base (y 0) e apontam para cima; a capa pende da gola (y 0) para baixo.
 static func part(shape: String, size: Vector3) -> Mesh:
 	return _cached("%s|%s" % [shape, size], func():
@@ -132,8 +132,6 @@ static func part(shape: String, size: Vector3) -> Mesh:
 				return NpcMesh.lathe(profile, 12, Vector2(1, size.z / size.x))
 			"cone":
 				return NpcMesh.lathe([Vector2(0, 0), Vector2(half.x, 0), Vector2(0, size.y)], 10, Vector2(1, size.z / size.x))
-			"horn":
-				return horn(Vector3.ZERO, Vector3(size.z * 0.2, size.y * 0.6, 0), Vector3(-size.z, size.y, 0), half.x, 0.8, 7, 6)
 			"blade":
 				return NpcMesh.lathe([Vector2(0, 0), Vector2(half.x, size.y * 0.06), Vector2(half.x * 0.86, size.y * 0.55), Vector2(0, size.y)], 4, Vector2(1, clampf(size.z / size.x, 0.05, 1.0) * 0.5))
 			"ring": # a faixa que abraça o corpo: por fora e por dentro

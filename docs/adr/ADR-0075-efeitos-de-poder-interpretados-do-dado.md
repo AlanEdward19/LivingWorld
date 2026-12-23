@@ -29,5 +29,4 @@ O épico #687 pede mundos de herói em que cada poder tem visual, som e sensaç�
 ## Consequências
 - **Positivas**: um pacote novo tem aparência e som sem tocar no cliente; o custo máximo é conhecido antes de rodar.
 - **Negativas / trade-offs**: o repertório de desenho é o dos 12 tipos; a primeira vez de cada som gera a onda numa thread.
-- **Follow-ups**: campos aditivos que o cliente já lê e o validador ainda recusa (`hair {style, lift, glow}`, `glow {strength}`,
-  `parts[].rot`, `parts[].glow` e as formas `cone`, `blade`, `ring`, `cape`, `horn`); `altitudeM` e `mode` na projeção para o voo (#693).
+- **Follow-ups**: poder em quem está dentro de um prédio (#722).

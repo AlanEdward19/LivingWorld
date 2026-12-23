@@ -93,8 +93,7 @@ static func observable(raw: Variant) -> Dictionary:
 	}
 
 
-## #692: `NpcVisual.power` {manifested, formId, charge 0..1, energy, energyMax, casts[]} (#687, ADR-0073). `altitudeM` e `mode` (fly, hover, glide, swing,
-## dash) são aditivos: ausentes, a altura é 0 e o cliente tira a pose do movimento desenhado. Bloco ausente = {}.
+## #692: `NpcVisual.power` {manifested, formId, charge 0..1, energy, energyMax, casts[], air?} (#687, ADR-0073). Bloco ausente = {}.
 static func power(raw: Variant) -> Dictionary:
 	if not raw is Dictionary:
 		return {}
@@ -103,10 +102,15 @@ static func power(raw: Variant) -> Dictionary:
 		if cast is Dictionary and cast.get("effectId") is String:
 			casts.append({"effect": cast.effectId, "start": _i(cast, "startMs", 0), "duration": _f(cast, "durationMs", 0.0),
 				"target": _int_or(cast.get("targetNpcId")), "cell": cell_of(cast.get("targetCell")), "has_cell": cast.get("targetCell") is Dictionary})
-	var mode := _s(raw, "mode")
+	var air: Variant = raw.get("air")
 	return {"manifested": _b(raw, "manifested", false), "form": _s(raw, "formId"), "charge": clampf(_f(raw, "charge", 0.0), 0.0, 1.0),
-		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "altitude": maxf(_f(raw, "altitudeM", 0.0), 0.0),
-		"mode": mode if mode in ["fly", "hover", "glide", "swing", "dash"] else ""}
+		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "air": _air(air) if air is Dictionary else {}}
+
+
+## O corpo fora do chão: `kind` flight (altura do motor), leap ou tether (arco de `start` a `end`, em ms de mundo, com o ápice em metros).
+static func _air(raw: Dictionary) -> Dictionary:
+	return {"kind": _s(raw, "kind"), "height": maxf(_f(raw, "height", 0.0), 0.0), "start": _f(raw, "startMs", 0.0), "end": _f(raw, "endMs", 0.0),
+		"apex": maxf(_f(raw, "apex", 0.0), 0.0), "anchor": _int_or(raw.get("anchorBuildingId"))}
 
 
 ## `actionTarget` {kind, id} (só trabalho, sono e conversa com o cônjuge vêm do motor); vazio se não há.

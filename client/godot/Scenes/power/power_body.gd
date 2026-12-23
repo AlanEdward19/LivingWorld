@@ -14,7 +14,7 @@ const EXIT_S := 0.24 ## da pose de poder de volta à de sempre
 const SKIN_MIX := 0.65 ## quanto o `tint` cobre a pele
 const CAPE_CLEAR := 0.045 ## a barra da capa nunca chega mais perto do chão que isto
 ## Onde cada âncora fica: [parte, ponto]. Mão e pé trocam de nó com o detalhe do corpo (`_holder`).
-const ANCHOR_AT := {"body": Vector3.ZERO, "head": Vector3.ZERO, "torso": Vector3(0, 0.62, 0), "back": Vector3(0, 0.815, -0.10), "hips": Vector3(0, 0.42, 0)}
+const ANCHOR_AT := {"head": Vector3.ZERO, "torso": Vector3(0, 0.62, 0), "back": Vector3(0, 0.815, -0.10), "waist": Vector3(0, 0.42, 0)}
 
 const SOLE_POINTS: Array[Vector3] = [Vector3(0, -0.005, -0.034), Vector3(0, -0.022, -0.012), Vector3(0, -0.022, 0.09), Vector3(0, -0.005, 0.128)]
 
@@ -39,8 +39,6 @@ var _flash := 0.0
 var _overlay: ShaderMaterial = null
 var _covered: Array = [] ## malhas com a camada de energia
 var _base_eye: Variant = null
-var _base_pants := Color() ## a calça de antes; `_form_pants` é a que a forma pôs (o que não for ela veio do motor)
-var _form_pants: Variant = null
 var _pulse := 0.0
 var _last_at := Vector3.INF
 var _speed := 0.0
@@ -49,7 +47,6 @@ var _speed := 0.0
 func _init(actor) -> void:
 	_actor = actor
 	_base_eye = actor._eye_color
-	_base_pants = actor._pants_color
 
 
 ## Nada mais a mostrar: o dono pode soltar.
@@ -80,18 +77,10 @@ func dress() -> void:
 	var a = _actor
 	var glow: Color = _glow_color()
 	var strength: float = float(form.glow.strength)
-	var cloth: Variant = form.outfit.primary
-	if cloth == null and form.outfit.style >= 0:
-		cloth = a.OUTFIT_COLORS[form.outfit.style]
-	if cloth != null:
-		a._shirt.albedo_color = cloth
+	if form.outfit.color != null:
+		a._shirt.albedo_color = form.outfit.color
 		if a._coat != null:
-			a._coat.albedo_color = cloth
-	if a._pants_color != _form_pants:
-		_base_pants = a._pants_color
-	_form_pants = form.outfit.secondary
-	if _form_pants != null:
-		_pants(_form_pants)
+			a._coat.albedo_color = form.outfit.color
 	var skin: Color = a._skin_color
 	if form.tint != null:
 		skin = skin.lerp(form.tint, SKIN_MIX)
@@ -117,13 +106,6 @@ func dress() -> void:
 	_grow()
 
 
-## A calça da forma (`outfit.secondary`): o ator guarda a cor e as pernas a vestem; `_undress` devolve a de antes.
-func _pants(color: Color) -> void:
-	_actor._pants_color = color
-	for leg in _actor._legs:
-		leg.get_child(0).material_override = _actor._shared_mat(color)
-
-
 ## Devolve o corpo ao que o motor diz (roupa, pele, cabelo, olhos, tamanho), sem resíduo da forma.
 func _undress() -> void:
 	var a = _actor
@@ -132,9 +114,6 @@ func _undress() -> void:
 			entry[0].free()
 	_parts.clear()
 	a._eye_color = _base_eye
-	if _form_pants != null:
-		_pants(_base_pants)
-		_form_pants = null
 	a._skin_mesh.material_override = a._shared_mat(a._skin_color * a.Look.SICK_SKIN if bool(a.spec.get("ill", false)) else a._skin_color)
 	a._paint_shirt()
 	if a._coat != null:
@@ -216,20 +195,16 @@ func _build_parts() -> void:
 	_on_rig = _rigged()
 	for data in form.get("parts", []):
 		_add_part(data, false)
-		if "x" in data.symmetry:
+		if data.mirror:
 			_add_part(data, true)
-		if "z" in data.symmetry:
-			_add_part(data, false, true)
-			if "x" in data.symmetry:
-				_add_part(data, true, true)
 	if _actor._first_person:
 		_actor._own_head_layers()
 
 
-func _add_part(data: Dictionary, mirrored: bool, behind: bool = false) -> void:
+func _add_part(data: Dictionary, mirrored: bool) -> void:
 	var anchor: String = data.anchor
-	if mirrored: # a mão e o pé espelhados são os do outro lado
-		anchor = "right" + anchor.trim_prefix("left") if anchor.begins_with("left") else ("left" + anchor.trim_prefix("right") if anchor.begins_with("right") else anchor)
+	if mirrored and anchor.right(1) in ["L", "R"]:
+		anchor = anchor.left(-1) + ("R" if anchor.right(1) == "L" else "L")
 	var holder := _holder(anchor)
 	var side := -1.0 if mirrored else 1.0
 	var node := MeshInstance3D.new()
@@ -238,7 +213,7 @@ func _add_part(data: Dictionary, mirrored: bool, behind: bool = false) -> void:
 	node.material_override = material(color, color, data.glow)
 	if data.shape in ["cape", "ring"]: # o avesso do pano e da faixa aparece
 		node.material_override = _two_sided(color, data.glow)
-	node.position = holder[1] + Vector3(data.at.x * side, data.at.y, -data.at.z if behind else data.at.z)
+	node.position = holder[1] + Vector3(data.at.x * side, data.at.y, data.at.z)
 	var turned: Vector3 = data.rot * (PI / 180.0)
 	node.rotation = Vector3(turned.x, turned.y * side, turned.z * side)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if data.shape == "cape" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -264,8 +239,8 @@ func _holder(anchor: String) -> Array:
 	var a = _actor
 	if ANCHOR_AT.has(anchor):
 		return [a._head if anchor == "head" else a._body, ANCHOR_AT[anchor]]
-	var i := 0 if anchor.begins_with("left") else 1
-	if anchor.ends_with("Hand"):
+	var i := 0 if anchor.ends_with("L") else 1
+	if anchor.begins_with("hand"):
 		return [a._rig._hands[i], Vector3(0, 0.02, 0)] if _rigged() else [a._arms[i], Vector3(0, -0.29, 0)]
 	return [a._rig._ankles[i], Vector3(0, 0.03, 0)] if _rigged() else [a._legs[i], Vector3(0, -0.31, 0)]
 

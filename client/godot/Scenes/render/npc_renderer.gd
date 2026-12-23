@@ -799,7 +799,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	if not _finishing.is_empty():
 		_settle_finished()
 	if powers != null and powers.busy():
-		powers.step(delta)
+		powers.step(delta, clock.tick * 3600000.0)
 	var any_far := false
 	var detail_radius := 6.0
 	var radius_sq := view_radius * view_radius

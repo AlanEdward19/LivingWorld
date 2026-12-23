@@ -20,14 +20,15 @@ Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/pow
 
 - `colors`: principal, borda e detalhe (as que faltam saem da principal). `width` em metros; `scale` multiplica o tamanho.
 - `noise` 0 a 1: raios na aura, chicote no feixe, rasgo no portal. `light`: luz lançada na rua. `intensity` e `light` saturam.
-- `durationMs` 0: dura enquanto o motor mantiver o uso; num golpe, a duração natural do tipo.
+- `durationMs` 0: a duração natural do tipo. Uso sem prazo no motor (aura, escudo, feixe…) dura até ele o tirar.
 - `sound`: quatro camadas da mesma receita (carga, disparo, impacto com eco, sustentação). `camera`: tremor, campo de visão e pausa de impacto,
   menores com a distância.
-- `forms[]`: `scale`, `tint`, `hair`, `eyes`, `glow`, `outfit {style, primary, secondary}`, `auraId` e `parts[]` (medidas como em
-  `Objects[].shape`, na escala do boneco de 1,15 u; `anchor`: `body` = chão entre os pés, `head`, `torso`, `back`, `hips`, `leftHand`…).
-- Extras que o cliente lê e o validador do motor ainda não aceita: `hair {color, style, lift, glow}` (estilos `spikes`, `mane`, `flame`, `crest`
-  e os cortes do corpo), `glow {color, strength}`, `parts[].rot`, `parts[].glow`, peças `cone`, `blade`, `ring`, `cape`, `horn`.
-- Projeção: além do contrato, `altitudeM` (sobe o desenho e pousa com impacto) e `mode` (`fly`, `hover`, `glide`, `swing`, `dash`), se vierem.
+- `forms[]`: `name`, `scale`, `tint`, `hair` (cor, ou `{color, style, lift, glow}`; estilos `spikes`, `mane`, `flame`, `crest` e os cortes do corpo),
+  `eyes`, `glow` (força, cor, ou `{color, strength}`), `outfit` (cor, ou `{color, glow}`), `auraId` e `parts[]` `{shape, anchor, size, at, rot,
+  color, glow, mirror}` na escala do boneco de 1,15 u: peças `box`, `cylinder`, `sphere`, `capsule`, `cone`, `blade`, `ring`, `cape`; âncoras
+  `head`, `torso`, `back`, `waist`, `handL`, `handR`, `footL`, `footR`. Faixas e nomes são os do validador do motor (#106).
+- `power.air` (ADR-0073): `flight` sobe à altura do motor e paira ou voa pela velocidade; `leap` e `tether` seguem o arco dele pelo relógio do
+  mundo (o fio prende no prédio `anchorBuildingId`); ao sair do ar o corpo bate no chão. Quem corre além de 6,75 m/s de tela usa a pose de corrida.
 
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
 

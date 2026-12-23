@@ -50,12 +50,20 @@ static func attach(app, catalog) -> void:
 	layer.add_child(sound)
 	var director := PowerDirector.new(layer)
 	director.node_of = func(id: int) -> Variant: return app.world_view.npc_nodes.get(id)
+	director.roof_of = func(id: int) -> Variant: return roof_of(app.world_view.building_nodes.get(id))
 	app.world_view.npcs.powers = director
 	app.power_layer = layer
 	for id in app.world_view.npc_nodes: # quem já estava na cena
 		app.world_view.npcs.apply_observable(id)
 	if not FrameCost.unbounded_slices:
 		_warm(app)
+
+
+static func roof_of(node) -> Variant:
+	if node == null:
+		return null
+	var box: AABB = node.get_meta("box", AABB())
+	return Vector3(box.position.x + box.size.x / 2.0, box.position.y + box.size.y * 0.85, box.position.z + box.size.z / 2.0) if box.size.y > 0.0 else null
 
 
 static func detach(app) -> void:
@@ -127,7 +135,7 @@ static func dev_play(app, id: String) -> String:
 	var ahead := actor.position + Vector3(sin(actor.rotation.y), 0, cos(actor.rotation.y)) * Grid.units(9.0)
 	if catalog.forms.has(id):
 		var kinds: Array = catalog.effects.values().filter(func(e: Dictionary) -> bool: return e.kind == "transform")
-		app.world_view.npcs.powers.observe(-2, actor, {"manifested": true, "form": id, "charge": 0.0, "energy": 1.0, "energy_max": 1.0, "altitude": 0.0, "mode": "",
+		app.world_view.npcs.powers.observe(-2, actor, {"manifested": true, "form": id, "charge": 0.0, "energy": 1.0, "energy_max": 1.0, "air": {},
 			"casts": [{"effect": kinds[0].id, "start": Time.get_ticks_msec(), "duration": 0.0, "target": -1, "has_cell": false, "cell": Vector2i.ZERO}] if not kinds.is_empty() else []}, 0.0)
 	else:
 		app.power_layer.play(id, {"actor": actor, "to": ahead + Vector3(0, 0.6, 0)})
