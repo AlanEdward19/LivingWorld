@@ -1,6 +1,7 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Trajectory;
 
 namespace LivingWorld.Simulation.Narrative;
 
@@ -27,6 +28,8 @@ public static class NpcBiographyQuery
             if (fact is null)
                 continue;
             if (deathTick is not null && fact.Tick > deathTick.Value)
+                continue;
+            if (!FactPeople.AreRight(fact, world)) // o impacto 9 não é da pessoa 9
                 continue;
             facts.Add(fact);
         }
