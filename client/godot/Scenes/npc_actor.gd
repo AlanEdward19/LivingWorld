@@ -13,6 +13,7 @@ const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 
 const LEG_X := 0.08
@@ -408,7 +409,7 @@ func swing() -> Dictionary:
 	if _swing.is_empty():
 		var posture := String(spec.get("posture", ""))
 		_swing = SwingRoom.measure(_tool_kind, float({"slump": 0.18, "hunch": 0.12, "down": 0.08}.get(posture, 0.0)) + float(form.get("stoop", 0.0)),
-			float({"slump": 0.03, "hunch": 0.04}.get(posture, 0.0)))
+			float({"slump": 0.03, "hunch": 0.04, "light": 0.025}.get(posture, 0.0)))
 	return _swing
 
 
@@ -1333,6 +1334,13 @@ func _on_ground() -> void:
 		_ground_y = NAN
 		_frozen_at = position
 		return
+	if lying: # #611: assenta onde a malha encosta: a quina baixa sob o tronco não o deixa no ar por causa do chão alto sob os pés
+		var rests := _resting_points()
+		if not rests.is_empty():
+			high = -INF
+			for at: Vector3 in rests:
+				var y: Variant = ground_probe.call(position + at)
+				high = maxf(high, (float(y) if y is float and not is_nan(y) else _base_y) - at.y)
 	# no rig cada pé acha o chão dele (`foot_ground`, com o lado do pé) e o quadril desce até o que pisa mais baixo: o corpo vai na média
 	# do pé de trás ao da frente (sobe o degrau aos poucos). Sem o rig (a perna inteira) e deitado, o corpo fica no mais alto do chão sob
 	# ele: nada dele entra no chão, nem a perna do lado da rua na beira da margem (#589)
@@ -1340,6 +1348,35 @@ func _on_ground() -> void:
 	position.y = sum / 3.0 if _rig != null and _rig.active and not lying and not frozen else high
 	_ground_y = position.y
 	_frozen_at = position
+
+
+## #611: os pontos mais baixos do corpo deitado no chão, por fatia do comprimento e por lado (do ator ao ponto, no mundo). Mede a malha uma
+## vez, com a pose já assentada e só na margem (`_on_ground`); vazio enquanto ela muda ou se há cama.
+const REST_SLICES := 12
+var bare_floor := false ## deitado sem cama (`UseMotion.lie`)
+var _resting_key: Array = []
+var _resting: Array[Vector3] = []
+func _resting_points() -> Array[Vector3]:
+	if not bare_floor or _blend < 1.0 or _rest_key.is_empty() or not is_inside_tree():
+		return []
+	var key := [_rest_key, rotation.y, scale]
+	if key == _resting_key:
+		return _resting
+	_resting_key = key
+	var lows := {}
+	var width := 2.0 * LYING_REACH / REST_SLICES
+	var inv := global_transform.affine_inverse()
+	for part: MeshInstance3D in ClipProbe.body_meshes(self):
+		var xf: Transform3D = inv * part.global_transform
+		for p in ClipProbe.mesh_points(part.mesh):
+			var at: Vector3 = xf * p
+			var slice := Vector2i(floori(at.z / width), 0 if at.x < 0.0 else 1)
+			if not lows.has(slice) or at.y < (lows[slice] as Vector3).y:
+				lows[slice] = at
+	_resting.clear()
+	for at: Vector3 in lows.values():
+		_resting.append(transform.basis * at)
+	return _resting
 
 
 ## #611: o corpo no plano da rota do motor: a posição de agora sem o que o chão medido (`_on_ground`) desceu ou subiu. É dela que saem o
@@ -1404,7 +1441,14 @@ func _apply_posture(effective: String) -> void:
 			_arms[0].rotation.z = 0.15
 			_arms[1].rotation.z = -0.15
 		"light":
-			_body.position.y += absf(sin(_clock * 4.0)) * 0.025
+			_body.position.y += _bounce(sin(_clock * 4.0), 0.025)
+
+
+## #611: o balanço do corpo de quem está de pé (alegre, na conversa, no choro). Com o rig ele dobra os joelhos e o pé fica no chão (subir o
+## corpo com a perna já esticada erguia os pés 3 cm); na peça em uso e sem o rig o corpo sobe, como antes (descer entraria no assento).
+func _bounce(wave: float, height: float) -> float:
+	var up := absf(wave)
+	return (up - 1.0 if _rig != null and _rig.active and not has_use_boxes else up) * height
 
 
 func _reset_pose() -> void:
@@ -1682,7 +1726,7 @@ var _rest: Array = []
 func lying_rest() -> Array:
 	if not is_inside_tree(): # fora da cena não há chão nem desenho a medir
 		return [_head.rotation, 0.0]
-	var key := [_hair_mesh.mesh, _hair_mesh.scale, _hair_mesh.visible, _head.scale, _head.rotation, _head.get_child_count(), _torso.scale,
+	var key := [_hair_mesh.mesh, _hair_mesh.scale, _hair_mesh.visible, _head.scale, _head.rotation, _head.get_child_count(), _torso.scale.x, _torso.scale.z, # (a respiração só mexe no comprimento)
 		_body.transform, is_visible_in_tree(), _hat.get_instance_id() if is_instance_valid(_hat) else 0]
 	if key != _rest_key:
 		_rest_key = key
@@ -1773,7 +1817,7 @@ func _animate(dt: float) -> void:
 			_head.rotation.y = sin(phase * 0.45) * 0.6
 			_arms[0].rotation.x = -0.9 + sin(phase * 0.9) * 0.5
 			_arms[1].rotation.x = -0.7 + cos(phase * 0.8) * 0.5
-			_body.position.y = absf(sin(phase * 0.9)) * 0.02
+			_body.position.y = _bounce(sin(phase * 0.9), 0.02)
 			var dots := 1 + int(_clock * 2.0) % 3
 			if _bubble_dots != dots: # AD-189: o texto só muda quando o número de pontos muda (refazer o texto custa)
 				_bubble_dots = dots
@@ -1796,7 +1840,7 @@ func _animate(dt: float) -> void:
 			_arms[1].rotation.x = -2.3
 			_arms[0].rotation.z = -0.35
 			_arms[1].rotation.z = 0.35
-			_body.position.y = absf(sin(phase * 2.6)) * 0.025
+			_body.position.y = _bounce(sin(phase * 2.6), 0.025)
 			_body.rotation.x = 0.12
 		"power":
 			_body.position.y = 0.12 + sin(phase * 0.6) * 0.06

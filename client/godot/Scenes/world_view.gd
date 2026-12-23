@@ -129,6 +129,7 @@ func build_next() -> bool:
 			add_child(crops)
 			fauna = FaunaRenderer.new()
 			fauna.name = "FaunaRenderer"
+			fauna.ground_at = ground_at
 			add_child(fauna)
 		4:
 			items = ItemRenderer.new()
@@ -296,6 +297,8 @@ func _on_terrain() -> void:
 	_reground()
 	if store != null and items != null and not (store.leavings.is_empty() and store.objects.is_empty()):
 		_rebuild_items()
+	if store != null and fauna != null and not (store.animals.is_empty() and store.fauna_groups.is_empty()):
+		_rebuild_fauna()
 
 
 var _houses = null ## #611: as células dos prédios (para a margem); null = mudaram, refaz na próxima

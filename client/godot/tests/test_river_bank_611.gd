@@ -237,10 +237,11 @@ func test_the_detector_sees_the_toe_inside_a_slope_and_the_body_that_floats() ->
 ## Quem dorme na rua (sem cama) encosta no chão, no plano e na margem: antes ficava de 7 a 14 cm no ar.
 func test_a_street_sleeper_touches_the_ground() -> void:
 	NpcActor.frozen = false
-	for look: Dictionary in [{}, {"hat": "straw"}]:
+	for hat in ["none", "straw"]:
 		var actor := NpcActor.new()
 		tree.root.add_child(actor)
-		actor.setup(4, Vector2i.ZERO, SLEEP, preload("res://Store/action_labels.gd").new(), look)
+		actor.setup(4, Vector2i.ZERO, SLEEP, preload("res://Store/action_labels.gd").new())
+		actor._set_hat(hat)
 		actor.enable_bed(false)
 		actor.set_detail(true)
 		for i in 30:
@@ -248,3 +249,65 @@ func test_a_street_sleeper_touches_the_ground() -> void:
 		var r := ClipProbe.probe(actor, func(_p: Vector3) -> float: return 0.0, [], true)
 		check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "dormindo no chão: vão %.1f cm, dentro %.1f cm (%s)" % [float(r.gap_m) * 100.0, float(r.floor_m) * 100.0, r.floor_part])
 		actor.free()
+
+
+## E numa quina: o chão baixa só debaixo do tronco ou só debaixo dos pés, para qualquer lado que ele esteja virado.
+func test_a_sleeper_rests_on_a_dip_without_hovering_or_sinking() -> void:
+	NpcActor.frozen = false
+	var ground := func(p: Vector3) -> float: return -0.09 * clampf(p.x * 2.0, 0.0, 1.0)
+	for turn in 8:
+		var actor := NpcActor.new()
+		tree.root.add_child(actor)
+		actor.setup(4, Vector2i.ZERO, SLEEP, preload("res://Store/action_labels.gd").new())
+		actor.enable_bed(false)
+		actor.set_detail(true)
+		actor.ground_probe = ground
+		actor.rotation.y = TAU * turn / 8.0
+		for i in 30:
+			actor.advance(0.05)
+		var r := ClipProbe.probe(actor, ground, [], true)
+		check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "virado %d°: vão %.1f cm, dentro %.1f cm (%s)" % [turn * 45, float(r.gap_m) * 100.0, float(r.floor_m) * 100.0, r.floor_part])
+		actor.free()
+
+
+## Quem está alegre ou conversa balança dobrando o joelho: o pé não sai do chão.
+func test_a_cheerful_body_bounces_with_its_feet_on_the_ground() -> void:
+	NpcActor.frozen = false
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(4, Vector2i.ZERO, IDLE, preload("res://Store/action_labels.gd").new())
+	actor.set_detail(true)
+	actor.spec["posture"] = "light"
+	var worst := 0.0
+	var into := 0.0
+	for i in 60:
+		actor.advance(0.05)
+		if i > 10:
+			var r := ClipProbe.probe(actor, func(_p: Vector3) -> float: return 0.0, [], true)
+			worst = maxf(worst, float(r.gap_m))
+			into = maxf(into, float(r.floor_m))
+	check(actor._rig != null and actor._rig.active, "o rig está ligado (é ele que dobra o joelho)")
+	check(worst <= 0.02 and into <= 0.0, "alegre: pé a %.1f cm do chão, dentro %.1f cm" % [worst * 100.0, into * 100.0])
+	actor.free()
+
+
+## O bicho no rio pisa no leito; o pequeno nada, com meio corpo fora d'água. Na terra, fica no plano.
+func test_animals_stand_on_the_river_bed_or_swim() -> void:
+	var app = await _app()
+	var view = app.world_view
+	for entry in [[1, "deer", Vector2i(9, 5)], [2, "rabbit", Vector2i(9, 6)], [3, "deer", Vector2i(9, 9)]]:
+		view.store.animals[entry[0]] = {"id": entry[0], "species": entry[1], "cell": entry[2], "energy": 80, "disease": false}
+	view._rebuild_fauna()
+	var deer: Vector3 = view.fauna.drawn[1]
+	check(deer.y < -0.02 and absf(deer.y - _floor(view, deer)) < 0.001, "o cervo pisa no leito (y %.3f, chão %.3f)" % [deer.y, _floor(view, deer)])
+	var rabbit: Vector3 = view.fauna.drawn[2]
+	check(rabbit.y >= _floor(view, rabbit) and rabbit.y < 0.0 and rabbit.y + 0.33 * 0.7 > -0.05, "o coelho nada, não afunda nem anda sobre a água (y %.3f)" % rabbit.y)
+	check(absf(view.fauna.drawn[3].y) < 0.001, "na terra, no plano")
+	view.store.animals[1].cell = Vector2i(9, 7) # sai do rio: sobe a margem deslizando, sempre no chão desenhado
+	view._rebuild_fauna()
+	for i in 12:
+		view.fauna.step(0.1)
+		var now: Vector3 = view.fauna.drawn[1]
+		check(absf(now.y - _floor(view, now)) < 0.001, "deslizando no chão (y %.3f, chão %.3f)" % [now.y, _floor(view, now)])
+	check(view.fauna.moving.is_empty() and absf(view.fauna.drawn[1].y) < 0.001, "chegou à terra")
+	app.free()

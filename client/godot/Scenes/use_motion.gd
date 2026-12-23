@@ -439,7 +439,8 @@ static func lie(a, own: Array = []) -> void:
 	for i in a._legs.size():
 		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), axis, hip_z)
 		a._legs[i].rotation.x = -PI / 2.0
-	if boxes.is_empty(): # #612: no chão, o corpo e a cabeça de cada um (o porte, o cabelo, o chapéu) pousam nele, não abaixo dele
+	a.bare_floor = boxes.is_empty()
+	if a.bare_floor: # #612: no chão, o corpo e a cabeça de cada um (o porte, o cabelo, o chapéu) pousam nele, não abaixo dele
 		var rest: Array = a.lying_rest()
 		a._head.rotation = rest[0]
 		a._body.position.y += float(rest[1])
