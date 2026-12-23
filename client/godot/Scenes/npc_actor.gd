@@ -31,6 +31,7 @@ const GENE_STEP := 5 ## genes em passos de 5: no máximo 21 materiais por rampa,
 
 ## Simulação pausada: ninguém anda nem anima (um passo manual leva o NPC direto ao destino).
 static var frozen := false
+static var sky_omen := Vector4.ZERO ## #912: de onde o céu se abre (xyz) e quanto (w): quem está à toa ou andando olha para lá; 0 = céu de sempre
 static var labels_muted := false ## #260: com a roda do E aberta o nome sobre a pessoa some (não cobre a roda)
 const NAME_PIXEL_SIZE := 0.0015 ## #260: o nome tem tamanho fixo na tela (não incha quando a câmera chega perto). #540: ~15 px de cima e ~21 px na rua em 900 linhas (eram 11 e 15)
 const NAME_FONT := 22
@@ -1382,6 +1383,29 @@ func _apply_posture(effective: String) -> void:
 			_body.position.y += absf(sin(_clock * 4.0)) * 0.025
 
 
+## #912: quem não está ocupado levanta os olhos para a rachadura, de tempos em tempos e cada um na sua hora (mais, quanto mais aberta);
+## parado, vira-se para ela, e um em cada quatro aponta.
+func _watch_sky(effective: String) -> void:
+	if sky_omen.w < 0.02 or not effective in ["idle", "walk", "socialize"]:
+		return
+	var turn_of_mine := fposmod(_clock * 0.09 + float(npc_id % 17) / 17.0, 1.0)
+	var share := lerpf(0.3, 0.85, sky_omen.w)
+	var k := smoothstep(0.0, 0.06, turn_of_mine) * (1.0 - smoothstep(share, share + 0.06, turn_of_mine))
+	if k <= 0.0:
+		return
+	var there := atan2(sky_omen.x, sky_omen.z)
+	var standing := effective == "idle" and not is_moving() and not driven
+	if standing:
+		rotation.y = lerp_angle(rotation.y, there, 0.08 * k)
+	var turn := angle_difference(rotation.y, there)
+	if absf(turn) > 2.0: # às costas: quem anda segue o caminho
+		return
+	_head.rotation.y = lerpf(_head.rotation.y, clampf(turn, -1.0, 1.0), k)
+	_head.rotation.x = lerpf(_head.rotation.x, -0.5, k)
+	if standing and npc_id % 4 == 0 and absf(turn) < 0.6 and sky_omen.w > 0.4:
+		_arms[1].rotation.x = lerpf(_arms[1].rotation.x, -2.2, k)
+
+
 func _reset_pose() -> void:
 	_body.position = Vector3.ZERO
 	_body.rotation = Vector3.ZERO
@@ -1788,6 +1812,7 @@ func _animate(dt: float) -> void:
 		_rig.step_x = 0.0
 	if not UseMotion.lying(effective):
 		_apply_posture(effective)
+		_watch_sky(effective)
 	var breath := sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração
 	if rig_on:

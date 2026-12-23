@@ -7,6 +7,7 @@ const Rift := preload("res://Scenes/render/rift_sky.gd")
 const City := preload("res://Scenes/render/rift_city.gd")
 const Debris := preload("res://Scenes/render/rift_debris.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 
 const POLL_IDLE := 10.0 ## segundos entre as perguntas sem incursão, e com uma à vista
@@ -51,6 +52,10 @@ func _init() -> void:
 ## O motor do jogo liga o `_process` de quem entra na cena; aqui só há quadro com incursão.
 func _ready() -> void:
 	set_process(not seen.is_empty() or ending != "")
+
+
+func _exit_tree() -> void:
+	NpcActor.sky_omen = Vector4.ZERO # é de todos os corpos: o próximo mundo começa com o céu de sempre
 
 
 func setup(p_app) -> void:
@@ -326,6 +331,7 @@ func _draw(reach: float, burst: float, veil: float) -> void:
 	_light.shadow_enabled = rich
 	_light.light_energy = level * lerpf(0.42, 0.5, dark) * (1.0 + pulse * 1.4)
 	cycle.set_omen(level, _tint, pulse * level * 0.6 + veil)
+	NpcActor.sky_omen = Vector4(_toward.x, _toward.y, _toward.z, 0.0 if app.stage.active else level)
 	_sound(level)
 
 
@@ -348,6 +354,7 @@ func _finish() -> void:
 	_drop()
 	set_process(false)
 	app.day_cycle.set_omen(0.0, _tint, 0.0)
+	NpcActor.sky_omen = Vector4.ZERO
 
 
 func _drop() -> void:

@@ -34,15 +34,17 @@ void fragment() {
 		discard;
 	}
 	float away = length(at);
-	vec3 wall = mix(vec3(0.36, 0.35, 0.37), vec3(0.5, 0.42, 0.34), tower_luck) * (0.65 + 0.5 * fract(tower_luck * 7.3));
-	vec2 g = vec2(spot.x + spot.y, spot.z) / vec2(2.4, 3.0);
+	float kind = fract(tower_luck * 5.7); // cal, arenito, tijolo, cobre velho e vidro escuro
+	vec3 wall = kind < 0.28 ? vec3(0.78, 0.74, 0.66) : kind < 0.52 ? vec3(0.66, 0.5, 0.32) : kind < 0.72 ? vec3(0.5, 0.24, 0.17) : kind < 0.86 ? vec3(0.24, 0.42, 0.38) : vec3(0.14, 0.18, 0.27);
+	wall *= 0.8 + 0.4 * fract(tower_luck * 7.3);
+	vec2 g = vec2(spot.x + spot.y, spot.z) / (vec2(2.0, 2.6) * (0.8 + 0.9 * fract(tower_luck * 3.1)));
 	vec2 pane = abs(fract(g) - 0.5);
 	float window = step(max(pane.x, pane.y), 0.3) * step(0.02, 1.0 - abs(dot(up, toward)));
 	float on = step(0.45, shard_hash(floor(g) + tower_luck * 50.0).x) * window;
-	vec3 col = wall * mix(1.0, 0.55, window) * (ground_light * clamp(dot(up, star_dir) * 0.45 + 0.6, 0.2, 1.0) + rift.rgb * 0.08);
+	vec3 col = wall * mix(1.0, 0.55, window) * (ground_light * mix(vec3(0.34, 0.38, 0.5), vec3(1.5, 1.32, 1.05), smoothstep(-0.15, 0.75, dot(up, star_dir))) + rift.rgb * 0.08);
 	col += vec3(1.0, 0.6, 0.25) * on * dark * 1.7;
 	vec3 air = mix(rift.rgb, vec3(0.55, 0.72, 0.95), 0.5) * (0.12 + 0.55 * dot(ground_light, vec3(0.33)));
-	ALBEDO = mix(col, air, clamp(smoothstep(150.0, 390.0, away) * 0.85, 0.0, 1.0));
+	ALBEDO = mix(col, air, clamp(smoothstep(150.0, 390.0, away) * 0.55, 0.0, 1.0));
 	ALPHA_HASH_SCALE = 1.0;
 	ALPHA = 1.0 - smoothstep(330.0, 388.0, away);
 }
@@ -116,9 +118,13 @@ static func towers(noise: Image, luck_seed: int) -> Dictionary:
 		var n := Vector3(cos(turn) * sin(away), sin(turn) * sin(away), -cos(away))
 		if town(noise, Vector2(n.x, n.y) * 4.0) < 0.35:
 			continue
-		var tall := 10.0 + 42.0 * pow(rng.randf(), 3.0)
-		var size := Vector3(rng.randf_range(4.0, 9.0), rng.randf_range(4.0, 9.0), tall)
-		var x := Vector3.UP.cross(n).normalized()
+		var tall := 7.0 + 58.0 * pow(rng.randf(), 3.5)
+		var size := Vector3(rng.randf_range(3.5, 11.0), rng.randf_range(3.5, 11.0), tall)
+		var x := Vector3.UP.cross(n).normalized().rotated(n, rng.randf_range(-0.5, 0.5))
+		if tall > 24.0: # as altas afinam: um segundo corpo, mais estreito, continua a primeira
+			var top := Vector3(size.x * 0.6, size.y * 0.6, tall * rng.randf_range(0.25, 0.5))
+			places.append(Transform3D(Basis(x * top.x, n.cross(x) * top.y, n * top.z), n * (Rift.PLANET_R + tall + top.z * 0.5)))
+			looks.append(Color(top.x, top.y, top.z, rng.randf()))
 		places.append(Transform3D(Basis(x * size.x, n.cross(x) * size.y, n * size.z), n * (Rift.PLANET_R + tall * 0.5)))
 		looks.append(Color(size.x, size.y, size.z, rng.randf()))
 	return {"places": places, "looks": looks}

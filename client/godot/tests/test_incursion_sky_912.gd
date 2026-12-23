@@ -166,3 +166,36 @@ func test_every_shader_of_the_incursion_compiles() -> void:
 		var shader := Shader.new()
 		shader.code = code
 		check(not shader.get_shader_uniform_list().is_empty(), "shader com erro: " + code.left(60))
+
+
+func test_the_street_view_has_people_ahead_and_nobody_in_the_face() -> void:
+	var north := Vector3(0.0, 0.53, -0.85)
+	var m := RiftStep.Grid.units(1.0)
+	var houses := [AABB(Vector3(8, 0, -14), Vector3(4, 3, 4)), AABB(Vector3(14, 0, -14), Vector3(4, 3, 4))]
+	var people := range(5).map(func(i: int) -> Vector3: return Vector3(11.5 + i * 0.5, 0.0, -6.0))
+	var spot := RiftStep.street_spot(north, [], houses, people)
+	var ahead := people.filter(func(p: Vector3) -> bool: return p.z < spot.z and p.distance_to(spot) >= 6.0 * m and p.distance_to(spot) < 12.0 * m)
+	check(ahead.size() >= 4, "gente de 6 a 12 m à frente: %s" % [spot])
+	check(people.all(func(p: Vector3) -> bool: return p.distance_to(spot) >= 4.0 * m), "ninguém a menos de 4 m")
+
+
+func test_idle_people_look_at_the_broken_sky_and_only_then() -> void:
+	await tree.process_frame # o jogo do teste anterior sai de cena, e com ele o céu dele
+	eq(RiftStep.NpcActor.sky_omen, Vector4.ZERO, "sair do jogo no meio de uma incursão não deixa ninguém olhando para o céu")
+	var app = await S.city_app(tree)
+	var actor = preload("res://Scenes/npc_actor.gd").new()
+	app.world_view.add_child(actor)
+	actor.setup(4, Vector2i(3, 3), 5, null)
+	var up := func() -> float:
+		var most := 0.0
+		for i in 120:
+			actor.animate(0.1)
+			most = minf(most, actor._head.rotation.x)
+		return most
+	check(up.call() > -0.1, "céu de sempre: ninguém olha para cima")
+	RiftStep.NpcActor.sky_omen = Vector4(0.0, 0.53, 0.85, 1.0)
+	check(up.call() < -0.4, "com o céu aberto, levanta os olhos")
+	app.incursion_sky._finish()
+	eq(RiftStep.NpcActor.sky_omen, Vector4.ZERO, "acabou: ninguém mais olha")
+	actor.queue_free()
+	app.queue_free()

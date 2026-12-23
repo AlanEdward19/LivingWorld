@@ -48,6 +48,7 @@ vec4 torn(vec3 dir) {
 	float gap = live * 0.012 + clamp(age, 0.0, 1.0) * 1.1;
 	float open = live * smoothstep(gap + 0.012, gap - 0.004, edge);
 	float rim = live * exp(-abs(edge - gap) * 26.0) * (1.0 - smoothstep(0.35, 0.8, age));
+	rim += live * exp(-edge * 60.0) * 0.6 * smoothstep(0.35, 0.8, age); // o caco já caiu: fica o fio de luz onde ele estava
 	return vec4(open, rim, luck, age);
 }
 """
@@ -164,7 +165,7 @@ void fragment() {
 		hair = smoothstep(0.012, 0.0, vein) * smoothstep(-0.4, -0.05, k.w) * (1.0 - k.x);
 	}
 	float gone = smoothstep(k.z * 0.6, k.z * 0.6 + 0.4, burst);
-	float edge_light = max(k.y, bolt * 0.9 * (1.0 - k.x)) + hair * 0.35 + (burst > 0.0 ? sin(gone * 3.14159) * 0.8 : 0.0);
+	float edge_light = max(k.y, bolt * 0.9 * (1.0 - 0.65 * k.x)) + hair * 0.35 + (burst > 0.0 ? sin(gone * 3.14159) * 0.8 : 0.0);
 	float shard = smoothstep(-0.3, 0.0, k.w) * (1.0 - k.x) * (0.05 + 0.2 * k.z); // o caco solto reflete um pouco da luz de lá
 	float cover = max(max(k.x, shard), clamp(edge_light, 0.0, 1.0)) * (1.0 - gone);
 	cover = max(cover, veil) * smoothstep(0.004, 0.2, dir.y); // a névoa de cá cobre a parte de baixo: o outro mundo está atrás dela
