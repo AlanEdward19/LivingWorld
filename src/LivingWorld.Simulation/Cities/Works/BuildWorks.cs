@@ -113,11 +113,18 @@ public static class BuildWorks
         }
     }
 
-    internal static string TypeOf(BuildWork work) => work.Kind == BuildKind.House ? "casa" : "oficina";
+    internal static string TypeOf(BuildWork work) => work.Kind switch
+    {
+        BuildKind.House => "casa",
+        BuildKind.Well => "poco",
+        BuildKind.Fountain => "chafariz",
+        _ => "oficina",
+    };
 
     private static bool OwnerGone(WorldState world, BuildWork work)
     {
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
+        if (work.ByCity) return false; // #194: a cidade encomenda
         if (world.FindHousehold(new HouseholdId(work.Household)) is not { IsEmpty: false } home) return true;
         foreach (var id in home.Members)
             if (world.FindNpc(id) is { IsAlive: true } npc && IsAdult(world, npc)) return false;
@@ -446,7 +453,8 @@ public static class BuildWorks
     /// <summary>Os ajudantes sem jornal da obra: os adultos da casa que encomenda (sempre), e até <see cref="StreetRules.HelpersMax"/>
     /// parentes (pais, filhos, irmãos) e vizinhos de afeto da cidade que querem: vontade = (1 o parente, afeto/100 o vizinho) ×
     /// (meio + metade da generosidade) × a parte das horas livres que a ida deixa − metade da necessidade da própria casa (quem
-    /// precisa de jornal vai à obra paga), a partir de <see cref="StreetRules.HelpMin"/>. Quem já trabalha noutra obra, não.</summary>
+    /// precisa de jornal vai à obra paga), a partir de <see cref="StreetRules.HelpMin"/>. Quem já trabalha noutra obra, não. #194: na obra
+    /// de água da cidade, no lugar da família e dos parentes, quem vai tirar água dela.</summary>
     internal static void RefreshHelpers(WorldState world, BuildWork work)
     {
         var rules = world.StreetRules;
@@ -460,7 +468,7 @@ public static class BuildWorks
                     adults.Add(npc);
                     if (Free(world, npc, work) && !Nursing(world, npc)) helpers.Add(npc.Id.Value);
                 }
-        if (adults.Count > 0 && rules.HelpersMax > 0)
+        if ((adults.Count > 0 || work.ByCity) && rules.HelpersMax > 0)
         {
             var site = new CellCoord(work.X, work.Y);
             var willing = new List<(double Value, long Id)>();
@@ -483,6 +491,9 @@ public static class BuildWorks
                     Consider(world, work, friend, relations[i].Affection / 100.0, site, willing);
                 }
             }
+            if (work.ByCity)
+                foreach (var (neighbour, bond) in Wells.WellWorks.Users(world, work))
+                    if (IsAdult(world, neighbour)) Consider(world, work, neighbour, bond, site, willing);
             willing.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : a.Id.CompareTo(b.Id));
             for (int i = 0; i < willing.Count && i < rules.HelpersMax; i++) helpers.Add(willing[i].Id);
             // AD-195: dia de mutirão para a família da casa (a obra é dela) e para quem quer muito (vontade ≥ MutiraoDayMin)
@@ -604,6 +615,14 @@ public static class BuildWorks
         WorkMaterial.ReturnLeftover(world, work); // AD-194
         WorkHaul.Release(world, work); // AD-195: quem estava com carga a leva para casa
         SiteWork.Touch(world);
+        if (work.IsWater)
+        {
+            long done = WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
+                $"{work.Building}|{work.HoursByCrew}|{work.HoursByHelpers}|{work.Paid}|{(now - work.StartTick) / world.Calendar.HoursPerDay}",
+                cause: work.StartEventId);
+            Wells.WellWorks.Finished(world, ctx, work, done); // #194
+            return;
+        }
         if (world.FindBuilding(new BuildingId(work.Building)) is not { } building) return;
         building.Complete(now);
         Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
@@ -710,7 +729,7 @@ internal sealed class HomePlaces
         // a água: a fonte de verdade da AD-185 (a ida a pé pela rota, como a casa vai buscar); sem ela, o poço que vende
         double water;
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world))
-            water = LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceFor(world, cell) is { } source ? source.Ticks : Nearest(_water) is > 0 and var sold ? sold : 24;
+            water = LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceAt(world, cell) is { } source ? source.Ticks : Nearest(_water) is > 0 and var sold ? sold : 24;
         else
         {
             water = Nearest(_water);

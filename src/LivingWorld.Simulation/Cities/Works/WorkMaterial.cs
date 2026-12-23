@@ -130,7 +130,13 @@ internal static class WorkMaterial
     }
 
     internal static bool CanPay(WorldState world, BuildWork work, long cost) =>
-        work.Kind == BuildKind.Workshop ? work.Escrow >= cost : PavingDecision.MeansOf(world, work.Household) >= cost;
+        MeansOf(world, work) >= cost;
+
+    /// <summary>A moeda de quem encomenda: o que o fundador guardou, o tesouro (#194, a obra da cidade) ou a casa.</summary>
+    internal static long MeansOf(WorldState world, BuildWork work) =>
+        work.Kind == BuildKind.Workshop ? work.Escrow
+        : work.ByCity ? world.FindActiveCity(new CityId(work.City))?.Treasury.Amount ?? 0
+        : PavingDecision.MeansOf(world, work.Household);
 
     internal static bool Pay(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, BuildWork work, long cost)
     {
@@ -140,7 +146,7 @@ internal static class WorkMaterial
             work.Escrow -= cost;
             return true;
         }
-        return PavingDecision.PayFrom(world, ctx, city, [work.Household], cost);
+        return PavingDecision.PayFrom(world, ctx, city, work.ByCity ? [] : [work.Household], cost);
     }
 
     /// <summary>O material que ficou no lote (obra pronta ou abandonada) volta à despensa da casa que encomendou, ou à do fundador.</summary>

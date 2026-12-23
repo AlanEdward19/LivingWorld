@@ -418,4 +418,14 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#194: um poço ou chafariz ficou sem água — payload: <c>poçoId|cidadeId|tipo (poco, chafariz)|x|y|motivo</c> (estiagem,
+    /// sem-cuidado, uso). Vem da obra que o ergueu.</summary>
+    WellDried,
+
+    /// <summary>#194: o poço que secou voltou a dar água — mesmo payload, sem motivo.</summary>
+    WellRefilled,
+
+    /// <summary>#194: o poço que ninguém cuidou desabou e sumiu — mesmo payload.</summary>
+    WellAbandoned,
 }

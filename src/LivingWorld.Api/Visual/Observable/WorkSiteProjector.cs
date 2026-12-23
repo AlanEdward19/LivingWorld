@@ -86,18 +86,18 @@ public static class WorkSiteProjector
     public static WorkSiteVisual Of(WorldState world, BuildWork work, PresentationNames names)
     {
         var site = new CellCoord(work.X, work.Y);
-        int? typeId = world.FindBuilding(new BuildingId(work.Building)) is { } canteiro ? canteiro.BuildingTypeId : null;
+        int? typeId = work.IsWater ? null : world.FindBuilding(new BuildingId(work.Building)) is { } canteiro ? canteiro.BuildingTypeId : null;
         return new WorkSiteVisual(work.Id, BuildWorks.TypeOf(work), work.City.ToString(), site,
             Fraction(work.HoursTotal - Math.Max(0, work.HoursLeft), work.HoursTotal))
         {
-            BuildingId = work.Building,
+            BuildingId = work.IsWater ? null : work.Building, // #194: o poço no quintal não é canteiro da casa
             BuildingTypeId = typeId,
             TypeName = typeId is { } t ? names.BuildingType(t) : null,
             Stalled = work.Stalled,
             Halt = HaltOf(world, site, work.Stalled, materialShort: work.MaterialShort),
-            Payer = work.Kind == BuildKind.House ? "casa" : "fundador",
-            OwnerId = work.Owner,
-            HouseholdId = work.Household,
+            Payer = work.ByCity ? "cidade" : work.Kind == BuildKind.Workshop ? "fundador" : "casa",
+            OwnerId = work.ByCity ? null : work.Owner,
+            HouseholdId = work.ByCity ? null : work.Household,
             Crew = ValueList<long>.Of(work.Crew),
             Helpers = ValueList<long>.Of(work.Helpers),
             OnSite = OnSite(world, site, work.Crew, work.Helpers),
