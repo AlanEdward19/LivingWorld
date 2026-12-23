@@ -16,6 +16,7 @@ const GroundGrid := preload("res://Scenes/ground_grid.gd")
 
 const CLIP_U := 0.02 ## u: a folga de contato do resto do projeto (2 a 3 cm)
 const HOP_U := 0.12 ## u por quadro: mais que isto é salto (o motor passa a beira de uma vez: mais de 0,6)
+const FLICK_U := 0.16 ## u por quadro, em relação ao corpo: a mão que troca de apoio e a perna que corre vão a até 0,12; acima disto é pulo
 const HOUSES := [["gable", 1], ["gable", 2], ["shed", 1], ["shed", 2], ["cottage", 2], ["flat", 1], ["hipped", 2]]
 const SIZE := Vector2i(6, 4)
 
@@ -116,11 +117,12 @@ func _whole_climb(form: String, floors: int) -> void:
 		var scene := ClimbScene.new()
 		scene.build(tree, form, floors, SIZE)
 		var skin := Hull.of(scene.house)
-		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "poses": {}, "held": 0, "stood": 0}
+		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "limbs": [], "flick": 0.0, "flick_at": "", "poses": {}, "held": 0, "stood": 0}
 		scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
 			var actor = scene.actor
 			if actor.power == null:
 				r.last = Vector3.INF
+				r.limbs = []
 				return false
 			r.poses[actor.power.pose] = true
 			var at: Vector3 = actor.power.drawn_at()
@@ -128,6 +130,18 @@ func _whole_climb(form: String, floors: int) -> void:
 				r.hop = at.distance_to(r.last)
 				r.hop_at = "%s %d, quadro %d" % [name, k, i]
 			r.last = at
+			var limbs: Array = [] # as mãos e os pés, vistos do corpo
+			for node in actor._rig._hands + actor._rig._ankles:
+				limbs.append(actor.basis.inverse() * (node.global_position - at))
+			if r.limbs.size() == limbs.size():
+				for n in limbs.size():
+					var far: float = limbs[n].distance_to(r.limbs[n])
+					if far > r.flick:
+						r.flick = far
+						r.flick_at = "%s, %s %d, quadro %d" % [["mão esquerda", "mão direita", "pé esquerdo", "pé direito"][n], name, k, i]
+					if trace and far > FLICK_U:
+						print("pula: %s %d %s | %s %d q%d | membro %d %.3f | pose %s" % [form, floors, wall[1], name, k, i, n, far, actor.power.pose])
+			r.limbs = limbs
 			if i % (2 if k in [4, 8] else 6) == 0: # na beira, quadro sim, quadro não
 				var deep := _deepest(actor, skin)
 				if trace and deep[0] > CLIP_U:
@@ -151,6 +165,7 @@ func _whole_climb(form: String, floors: int) -> void:
 		check(not r.poses.has("hover") and not r.poses.has("fly") and not r.poses.has("glide"), "%s: não paira nem voa (%s)" % [where, r.poses.keys()])
 		check(r.deep <= CLIP_U, "%s: %.3f u dentro da casa (%s)" % [where, r.deep, r.deep_at])
 		check(r.hop <= HOP_U, "%s: saltou %.2f u num quadro (%s)" % [where, r.hop, r.hop_at])
+		check(r.flick <= FLICK_U, "%s: um membro pula %.2f u num quadro (%s)" % [where, r.flick, r.flick_at])
 		check(r.off_wall <= 0.1, "%s: agarrado, a mão fica a %.2f u da casa" % [where, r.off_wall])
 		check(r.gap <= 0.035, "%s: em pé no telhado, a sola a %.3f u da água" % [where, r.gap])
 		check(scene.actor.power == null or scene.actor.power.climb == null, "%s: de volta ao chão nada sobra" % where)
