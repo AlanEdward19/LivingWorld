@@ -246,6 +246,7 @@ public class PossessorLore209Tests
     [Theory]
     [InlineData("""{ "NameDeviation": -1 }""", "Players.Possession.Knowledge.NameDeviation")]
     [InlineData("""{ "NameChoices": 1 }""", "Players.Possession.Knowledge.NameChoices")]
+    [InlineData("""{ "Greetings": [" "] }""", "Players.Possession.Knowledge.Greetings")]
     [InlineData("""{ "Texts": { "outra": "x" } }""", "Players.Possession.Knowledge.Texts.outra")]
     public void A_bad_block_is_refused_at_the_border_naming_the_field(string block, string field)
     {
@@ -315,5 +316,77 @@ public class PossessorLore209Tests
         Assert.True(PossessorLore.CraftUnknown(world, body));
         Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
         Assert.True(service.Log.Records[^1].Refused); // vai ao registro como recusado, e o replay confere a recusa
+    }
+
+    // --- #707: o nome dito no texto livre da conversa ---
+
+    /// <summary>{right} é quem ouve; {wrong}, outra pessoa do mundo; {me}, o corpo. R: chamou pelo certo; W: por outro nome; -: não chamou ninguém.</summary>
+    [Theory]
+    [InlineData("Oi {right}", "R")]
+    [InlineData("bom dia, {right}! Como vai?", "R")]
+    [InlineData("{right}, vem cá", "R")]
+    [InlineData("Como vai, {wrong}?", "W")]
+    [InlineData("Olá {wrong} tudo bem com você", "W")]
+    [InlineData("OI, DONA {WRONG}", "W")]
+    [InlineData("Vem cá, {wrong}, preciso falar com você", "W")]
+    [InlineData("Oi {wrong}. Desculpe, {right}!", "R")]
+    [InlineData("Você viu {wrong} hoje?", "-")]
+    [InlineData("Encontrei a {wrong} na praça.", "-")]
+    [InlineData("Minha irmã, {wrong}, chegou", "-")]
+    [InlineData("{wrong} e {right} chegaram", "-")]
+    [InlineData("{wrong} está em casa?", "-")]
+    [InlineData("Sou eu, {me}", "-")]
+    [InlineData("Oi! Tudo bem?", "-")]
+    [InlineData("Oi, Zxqwv!", "-")]
+    [InlineData(" ... ", "-")]
+    public void The_engine_hears_only_the_name_the_person_is_called_by(string text, string heard)
+    {
+        var (arm, _, body) = Possessed(3);
+        var world = arm.World;
+        var other = Kin(world, body)[0];
+        var wrong = world.Npcs.First(n => n.IsAlive && n.GivenName != other.GivenName && n.GivenName != body.GivenName);
+        var named = SpokenName.Of(world, body, other, text.Replace("{right}", other.GivenName).Replace("{wrong}", wrong.GivenName)
+            .Replace("{WRONG}", wrong.GivenName.ToUpperInvariant()).Replace("{me}", body.GivenName));
+        Assert.Equal(heard, named is null ? "-" : named.Id == other.Id ? "R" : "W");
+        if (heard == "W") Assert.Equal(wrong.GivenName, named!.GivenName);
+    }
+
+    [Fact]
+    public void A_name_said_in_free_text_is_the_same_gap_as_the_chosen_one_and_the_replay_repeats_it()
+    {
+        var arm = Village(7, Lore);
+        var world = arm.World;
+        var body = Pick(world);
+        var other = Kin(world, body)[0];
+        Near(other, body, world.CurrentDate.TotalHours);
+        string snapshot = WorldSnapshot.Serialize(world);
+        var service = new PlayerService(arm.Sink);
+        Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        var offered = PossessorLore.NameChoices(world, body, other).Select(n => n.GivenName).ToHashSet();
+        var wrong = world.Npcs.First(n => n.IsAlive && n.Id != body.Id && n.GivenName != body.GivenName && !offered.Contains(n.GivenName)); // fora das falas prontas
+
+        var named = SpokenName.Of(world, body, other, $"Oi {wrong.GivenName}!")!;
+        var said = service.Interact(world, "alan", DialogueOffers.Kind, other.Id.Value, PossessorLore.NameVerb + named.Id.Value);
+        Assert.Equal("refused", said.Value!.Outcome);
+        Assert.Contains(other.Name, said.Value.Note);
+        Assert.True(world.Possession!.Suspicions.Single(s => s.Observer == other.Id.Value && s.Body == body.Id.Value).Value >= new PossessionKnowledge().NameDeviation);
+        Assert.Null(SpokenName.Of(world, body, other, $"Oi {wrong.GivenName}!")); // já aprendeu: não há mais lacuna
+        Assert.False(service.Interact(world, "alan", DialogueOffers.Kind, other.Id.Value, PossessorLore.NameVerb + named.Id.Value).IsSuccess);
+
+        var replayed = PlayerReplay.Run(snapshot, service.Log.Records, new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()),
+            new BufferingWorldEventSink(), world.CurrentDate.TotalMilliseconds);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(replayed));
+    }
+
+    [Fact]
+    public void A_period_adds_its_own_greetings()
+    {
+        var rules = Lore with { Possession = Lore.Possession with { Knowledge = new PossessionKnowledge { Greetings = ["saudações"] } } };
+        foreach (var (used, heard) in new[] { (Lore, false), (rules, true) })
+        {
+            var (arm, _, body) = Possessed(3, used);
+            var other = Kin(arm.World, body)[0];
+            Assert.Equal(heard, SpokenName.Of(arm.World, body, other, $"Saudações {other.GivenName} como está") is not null);
+        }
     }
 }
