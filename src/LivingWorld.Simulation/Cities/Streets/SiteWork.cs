@@ -132,7 +132,7 @@ public static class SiteWork
         var agri = world.AgricultureRules;
         if (agri.Enabled && npc.Employer is { } id && world.FindWorkplace(id) is { } place && world.FindCropAt(place.Location) is not null)
         {
-            int month = world.CurrentDate.Month;
+            int month = world.SeasonDate().Month;
             bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
             return !peak && ((shared ?? slot == 0) || slot == 3);
         }
@@ -235,7 +235,7 @@ public static class SiteWork
         var agri = world.AgricultureRules;
         if (!agri.Enabled || npc.Employer is not { } id || world.FindWorkplace(id) is not { } place || world.FindCropAt(place.Location) is null)
             return rules.QuitMargin;
-        int month = world.CurrentDate.Month;
+        int month = world.SeasonDate().Month;
         bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
         return peak ? rules.QuitMarginPeak : rules.QuitMarginSlack;
     }

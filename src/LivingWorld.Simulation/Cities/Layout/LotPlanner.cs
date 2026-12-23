@@ -13,20 +13,25 @@ internal sealed class CityGround
     public HashSet<CellCoord> Passages { get; } = [];
     public HashSet<CellCoord> Crofts { get; } = [];
 
+    /// <summary>#659 (AD-421): a faixa da frente e do fundo de cada prédio (<see cref="CityLayoutRules.RowGapCells"/>): nenhum outro prédio
+    /// cai ali (rua de verdade e quintal entre as fileiras, não beco).</summary>
+    public HashSet<CellCoord> Clearance { get; } = [];
+
     /// <summary>AD-192 (08d 166, 182): onde o lote novo não pode cair nem dar a porta (o caminho pisado, o chão de outra cidade); nulo
     /// no chão de sempre. Só no chão da busca de quem grava a posição, nunca no plano das posições derivadas.</summary>
     public LotBar? Bar { get; private init; }
 
     /// <summary>AD-192: o mesmo chão (sem cópia) com o que barra o lote novo.</summary>
-    public CityGround WithBar(LotBar bar) => new(Occupied, Passages, Crofts) { Bar = bar };
+    public CityGround WithBar(LotBar bar) => new(Occupied, Passages, Crofts, Clearance) { Bar = bar };
 
     public CityGround() { }
 
-    private CityGround(HashSet<CellCoord> occupied, HashSet<CellCoord> passages, HashSet<CellCoord> crofts)
+    private CityGround(HashSet<CellCoord> occupied, HashSet<CellCoord> passages, HashSet<CellCoord> crofts, HashSet<CellCoord> clearance)
     {
         Occupied = occupied;
         Passages = passages;
         Crofts = crofts;
+        Clearance = clearance;
     }
 
     /// <summary>Planta, passagem e quintal de um prédio já posicionado. A passagem é a reta da porta até a rua; sem rua à
@@ -39,6 +44,8 @@ internal sealed class CityGround
 
         var (door, facing) = LotGeometry.DoorOf(footprint);
         var cells = footprint.Select(c => c.Cell).ToArray();
+        foreach (var c in LotGeometry.RowStrips(cells, cells.ToHashSet(), facing, rules.EffectiveRowGap()))
+            Clearance.Add(new CellCoord(c.X + origin.X, c.Y + origin.Y));
         var croft = croftCells <= 0 ? [] : LotGeometry.CroftOf(cells, cells.ToHashSet(), facing, croftCells)
             .Select(b => new CellCoord(b.X + origin.X, b.Y + origin.Y))
             .Where(abs => !network.Contains(abs) && abs.X >= 0 && abs.Y >= 0 && abs.X < map.Width && abs.Y < map.Height)
@@ -147,7 +154,7 @@ internal static class LotPlanner
             int k = perCell - i % perCell; // passos da porta até a rua: o quintal da frente primeiro
             if (k > terms.FrontYard + 1) continue;
             ref var slot = ref shapes[option * 2 + (isCentral ? 0 : 1)];
-            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft);
+            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft, rules.EffectiveRowGap());
             var street = network.Cells[streetIndex];
             if (ground.Bar is { } bar && bar.InNeighbour(street)) continue; // AD-192: o traçado cortado no chão da vizinha
             var origin = new CellCoord(street.X - shape.Facing.X * k - shape.Door.X, street.Y - shape.Facing.Y * k - shape.Door.Y);
@@ -223,7 +230,7 @@ internal static class LotPlanner
             bool isCentral = dx * dx + dy * dy <= centralSq;
             var terms = isCentral ? central : outer;
             ref var slot = ref shapes[option * 2 + (isCentral ? 0 : 1)];
-            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft);
+            var shape = slot ??= LotShape.Of(options[option].Footprint, terms.Setback, terms.Croft, rules.EffectiveRowGap());
             if (!Fits(ground, network, map, shape, origin, 1, level))
                 continue;
             var doorstep = new CellCoord(origin.X + shape.Door.X + shape.Facing.X, origin.Y + shape.Door.Y + shape.Facing.Y);
@@ -258,9 +265,13 @@ internal static class LotPlanner
             if (!Dry(map, abs) || network.Contains(abs) || ground.Occupied.Contains(abs) || ground.Passages.Contains(abs)) return false;
             if (level < 2 && ground.Crofts.Contains(abs)) return false;
             if (barred is not null && barred.Covers(abs)) return false;
+            if (level < 2 && ground.Clearance.Contains(abs)) return false; // #659: na frente ou no fundo de outro prédio (até o degrau 1)
         }
         foreach (var c in shape.Halo)
             if (ground.Occupied.Contains(new CellCoord(c.X + origin.X, c.Y + origin.Y))) return false;
+        if (level < 2) // #659: a frente e o fundo deste ficam livres de prédio; no degrau 2 (falta terra) fundo com fundo, como o casebre
+            foreach (var c in shape.Rows)
+                if (ground.Occupied.Contains(new CellCoord(c.X + origin.X, c.Y + origin.Y))) return false;
         // Passagem e quintal podem ter água (vau, poça, regato no fundo); só a casa pede chão seco.
         for (int j = 1; j < k; j++)
         {
