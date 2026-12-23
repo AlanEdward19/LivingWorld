@@ -48,6 +48,7 @@ public static class ScenarioLoaderV2
         string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
+        if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
         var definitionResult = PeriodDefinitionValidator.Validate(json);
         if (!definitionResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(definitionResult.Error!);
