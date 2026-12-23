@@ -1356,9 +1356,14 @@ func advance_motion(dt: float, plain := false) -> void:
 		walk.step(world_tick)
 		if _arrive_at != spread: # #653: o fim da rota é o lugar dele na célula, não o centro dela por dentro de quem já chegou
 			_arrive_at = spread if walk.arriving <= 0.0 else _arrive_at.move_toward(spread, Grid.units(AVOID_MPS) * world_dt)
-		position = walk.position + avoid * walk.taper + _arrive_at * walk.arriving + aside
+		var at: Vector3 = walk.position + avoid * walk.taper + _arrive_at * walk.arriving + aside
+		var stopped: bool = walk.waiting or walk.done
+		if not stopped or at != _on_plane(): # #653: gravar a posição, mesmo igual, refaz a transformação do corpo e de todas as peças
+			position = at
 		if not far_lod and walk.heading.length_squared() > 0.0001:
-			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
+			var facing := atan2(walk.heading.x, walk.heading.z)
+			if not stopped or absf(angle_difference(rotation.y, facing)) > 0.001:
+				rotation.y = lerp_angle(rotation.y, facing, minf(1.0, dt * 10.0))
 		if _has_probe:
 			_on_ground(dt)
 		return
@@ -1367,12 +1372,16 @@ func advance_motion(dt: float, plain := false) -> void:
 			_rate0 = world_rate
 		_t = minf(1.0, _t + (dt * world_rate / _rate0 if _rate0 > 0.0 else dt) / _duration)
 		var heading := _to - _from
-		position = _from.lerp(_to, _t) + avoid * sin(PI * _t) + aside
+		var at := _from.lerp(_to, _t) + avoid * sin(PI * _t) + aside
 		if heading.length() > 0.5: # passo de verdade: desvia para a direita no meio e volta ao lugar no fim
-			position += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
+			at += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
+		if at != _on_plane(): # com o mundo seguro o passo não anda
+			position = at
 		if heading.length() > 0.01 and not far_lod:
-			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
-	else:
+			var facing := atan2(heading.x, heading.z)
+			if absf(angle_difference(rotation.y, facing)) > 0.001:
+				rotation.y = lerp_angle(rotation.y, facing, minf(1.0, dt * 10.0))
+	elif step_aside != Vector3.ZERO: # quem está parado não grava nada: somar zero todo quadro refazia o corpo inteiro da vila parada
 		position += step_aside
 	if _has_probe:
 		_on_ground(dt)
