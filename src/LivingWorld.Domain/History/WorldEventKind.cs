@@ -420,6 +420,22 @@ public enum WorldEventKind
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
 
+    /// <summary>#688: quem vive no mundo viu um sinal no céu — payload: <c>eventoId|tipo (SolarEclipse, LunarEclipse, Comet, SolarStorm,
+    /// Supernova, Impact = o corpo vindo)|força em milésimos</c>.</summary>
+    SkySign,
+
+    /// <summary>#688: um corpo do espaço caiu no planeta — payload: <c>eventoId|Mt de TNT|km daqui|frio no auge em centésimos de °C</c>.</summary>
+    AsteroidImpact,
+
+    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
+    HouseDestroyed,
+
+    /// <summary>#688: uma tempestade solar derrubou a rede elétrica — payload: <c>eventoId|nT|horas</c>.</summary>
+    GridFailure,
+
+    /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
+    WorldEnded,
+
     /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
     /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c>.</summary>
     ServiceBegan,
