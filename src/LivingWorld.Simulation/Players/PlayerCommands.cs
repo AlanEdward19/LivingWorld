@@ -113,6 +113,7 @@ public static class PlayerCommands
         if (action == ActionType.UsePower && !world.Players.Enabled) return Result<Unit>.Fail("action: fora do que o jogador pode escolher");
         if (action == ActionType.UsePower && !Carries(world, npc, powerId))
             return Result<Unit>.Fail("powerId: o NPC não porta esse poder");
+        if (action == ActionType.Work && PossessorLore.WorkRefusal(world, npc) is { } unknown) return Result<Unit>.Fail(unknown);
         npc.SetControlledAction(action, powerId);
         WakeNow(world, npc); // AD-197c: o corpo conduzido obedece no próximo tick fino, não na hora cheia
         return Result<Unit>.Ok(Unit.Value);
@@ -131,20 +132,21 @@ public static class PlayerCommands
         if (world.FindNpc(npcId) is { } npc) PossessionWitness.OnAction(world, ctx, npc, action);
     }
 
-    /// <summary>AD-197f: quem possui tenta convencer a pessoa a ceder (posse comum): tira resistência, uma vez por hora.</summary>
-    public static Result<Unit> Persuade(WorldState world, TickContext ctx, NpcId npcId, string playerId)
+    /// <summary>AD-197f: quem possui tenta convencer a pessoa a ceder (posse comum): tira resistência, uma vez por hora.
+    /// #209: cedendo, a pessoa lembra uma coisa que quem possui não sabia (a frase devolvida; nula se não falta nada).</summary>
+    public static Result<string?> Persuade(WorldState world, TickContext ctx, NpcId npcId, string playerId)
     {
         var npc = world.FindNpc(npcId);
-        if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
-        if (PossessedByPower(world, npc) is { } taken) return taken;
-        return PossessionContest.Persuade(world, npc, ctx.CurrentTick)
-            ? Result<Unit>.Ok(Unit.Value)
-            : Result<Unit>.Fail("persuade: sem disputa de vontade agora (posse plena, regra desligada ou já tentou nesta hora)");
+        if (npc is null || npc.ControllerId != playerId) return Result<string?>.Fail($"{NotFound} jogador não controla este NPC");
+        if (PossessedByPower(world, npc) is { } taken) return Result<string?>.Fail(taken.Error!);
+        if (PossessionContest.Persuade(world, npc, ctx.CurrentTick))
+            return Result<string?>.Ok(PossessorLore.Tell(world, npc)); // #209: cedeu: lembra uma coisa que quem possui não sabia
+        return Result<string?>.Fail("persuade: sem disputa de vontade agora (posse plena, regra desligada ou já tentou nesta hora)");
     }
 
     /// <summary>AD-197g: o personagem do jogador possuído por poder não obedece a ele enquanto a outra vontade conduz o corpo; ele
     /// resiste pela mesma regra de qualquer pessoa (<see cref="PossessionContest"/>).</summary>
-    private static Result<Unit>? PossessedByPower(WorldState world, Npc npc) =>
+    internal static Result<Unit>? PossessedByPower(WorldState world, Npc npc) =>
         LivingWorld.Simulation.Extraordinary.Mechanics.ControlMechanic.IsPossessed(world, npc)
             ? Result<Unit>.Fail($"{Refused} outra vontade conduz o corpo de {npc.Name}")
             : null;

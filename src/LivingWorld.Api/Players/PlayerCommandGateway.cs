@@ -181,7 +181,7 @@ public sealed partial class PlayerCommandGateway(
                     hit => StrikeView(world, playerId, hit)),
                 PlayerCommandKind.Dodge => Map(players.Guard(world, playerId, CombatGuard.Dodge), _ => PoseOf(world, playerId)),
                 PlayerCommandKind.Block => Map(players.Guard(world, playerId, CombatGuard.Block), _ => PoseOf(world, playerId)),
-                PlayerCommandKind.Persuade => Map(players.Persuade(world, playerId), _ => new { playerId }),
+                PlayerCommandKind.Persuade => Map(players.Persuade(world, playerId), told => new { playerId, told }), // #209: o que a pessoa lembrou ao ceder
                 PlayerCommandKind.Act => Map(players.Act(world, playerId, command.Action, command.PowerId),
                     _ => new { playerId, Action = command.Action?.ToString() }),
                 PlayerCommandKind.Sleep when command.UntilHour is { } bad && (bad < 0 || bad >= world.Calendar.HoursPerDay) =>
