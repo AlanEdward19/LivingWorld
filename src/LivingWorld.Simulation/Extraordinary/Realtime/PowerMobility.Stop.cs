@@ -2,6 +2,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
@@ -48,16 +49,36 @@ public static partial class PowerMobility
         ForceDown(world, ctx, npc);
     }
 
+    /// <summary>Põe já no chão aberto quem está no ar ou num telhado.</summary>
+    internal static void Land(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (AirOf(world, npc) is null) return;
+        var (x, y) = PlayerCombat.Where(world, npc);
+        var here = new CellCoord((int)Math.Floor(x), (int)Math.Floor(y));
+        bool open = OpenGround(world, here);
+        var carrier = world.CarrierOf(npc.Id)!;
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = null } });
+        Place(world, ctx, npc, open ? here : NearestOpen(world, here), open ? ((long)Math.Round(x * FinePose.PerCell), (long)Math.Round(y * FinePose.PerCell)) : null);
+    }
+
     /// <summary>Está no ar, por salto, teia ou voo, ou no trecho alto de uma viagem voando.</summary>
     internal static bool Aloft(WorldState world, Npc npc) => AirOf(world, npc) is not null || HeightM(world, npc) > 0;
 
-    /// <summary>O instante do pouso de quem salta, se balança ou desce; 0 = no chão ou voando por vontade.</summary>
-    internal static long DownAtMs(WorldState world, Npc npc) => AirOf(world, npc) is { ToCm: 0 } air ? air.EndMs : 0;
+    /// <summary>O instante do pouso de quem salta, se balança ou desce; 0 = no chão ou voando por vontade. O NPC que subiu numa parede fica lá em cima até a
+    /// hora virar (<see cref="CheckHold"/>).</summary>
+    internal static long DownAtMs(WorldState world, Npc npc) => AirOf(world, npc) is not { } air ? 0
+        : air.ToCm == 0 || Arcs(air) ? air.EndMs
+        : air.Kind == PowerAir.Climb && npc.ControllerId is null ? WorldMillis.FromHours(world.CurrentDate.TotalHours + 1) : 0;
 
     /// <summary>O caminho do corpo no ar ainda está livre? Se algo se ergueu nele, ou onde ele pousaria, cai de onde está.</summary>
     internal static void Unstick(WorldState world, TickContext ctx, Npc npc)
     {
         if (AirOf(world, npc) is not { } air) return;
+        if (air.Kind == PowerAir.Climb)
+        {
+            HoldClimb(world, ctx, npc, air, hourly: false);
+            return;
+        }
         long now = world.CurrentDate.TotalMilliseconds;
         var (x, y) = PlayerCombat.Where(world, npc);
         double height = HeightM(air, now);
@@ -67,7 +88,7 @@ public static partial class PowerMobility
         {
             const int Steps = 64;
             double toX = air.ToX / (double)FinePose.PerCell, toY = air.ToY / (double)FinePose.PerCell, from = Fraction(air, now);
-            blocked = Stuck(toX, toY, 0);
+            blocked = air.ToCm == 0 && Stuck(toX, toY, 0);
             for (int i = 0; !blocked && i < Steps; i++)
             {
                 double t = from + (1 - from) * i / Steps;
