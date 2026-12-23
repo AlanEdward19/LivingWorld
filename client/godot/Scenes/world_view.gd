@@ -157,7 +157,7 @@ func bind(p_store, p_labels) -> void:
 	store.roads_changed.connect(_mark_ground)
 	store.building_removed.connect(_on_building_gone)
 	npcs.building_point = building_center
-	ground.edges_changed.connect(npcs.use_edges.bind(ground)) # #673: a ferramenta de quem trabalha não atravessa cerca nem parede
+	ground.edges_changed.connect(npcs.use_edges.bind(ground)) # #673: a ferramenta de quem trabalha não atravessa cerca nem parede; #653: nem quem desvia de alguém
 	route_line.target_of = npcs.goal_point
 	store.reloaded.connect(_on_reloaded)
 	store.npc_observed.connect(npcs.apply_observable)
@@ -173,9 +173,6 @@ func bind(p_store, p_labels) -> void:
 			_rebuild_cities())
 	store.buildings_changed.connect(_on_buildings_changed)
 	store.building_removed.connect(buildings.remove)
-	store.buildings_changed.connect(npcs.mark_walls) # #653: quem desvia de alguém não entra na parede
-	store.building_removed.connect(func(id: int): npcs.mark_walls([id]))
-	store.reloaded.connect(npcs.mark_all_walls)
 	store.works_changed.connect(_on_works_changed)
 	buildings.work_of = func(id: int) -> Dictionary: return Works.of_building(store, id)
 	store.processes_changed.connect(_rebuild_processes)

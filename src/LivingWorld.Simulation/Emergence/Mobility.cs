@@ -87,7 +87,8 @@ public static class Mobility
     /// <summary>#353: as horas do caminho sem arredondar, a conta única de <see cref="TravelMs"/>, <see cref="TravelTicks"/> e
     /// <see cref="HourlyTicks"/>: o custo do caminho (rota real, água, mapa) × corpo × carga, o chão do dia e a tecnologia da cidade.
     /// <paramref name="sheltered"/>: sem o chão do dia (debaixo de teto, #255; ou a pergunta "é perto?", AD-180). <paramref name="step"/>:
-    /// o passo do jogador para a célula ao lado, que não passa pela soleira (#660).</summary>
+    /// sem o chão de dentro do lote no passo fino (#660): o passo do jogador para a célula ao lado, que não passa pela soleira, e a ida que foi
+    /// cobrada de hora em hora.</summary>
     private static double TravelHours(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered, bool step = false)
     {
         double body = Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc)); // AD-179 (item 175): andar carregado é mais lento

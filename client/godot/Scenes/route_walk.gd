@@ -26,6 +26,7 @@ var start_tick := 0.0
 var end_tick := 0.0
 var cursor := 0 ## trecho atual (só avança: busca O(1) amortizada)
 var position := Vector3.ZERO
+var centre := Vector3.ZERO ## o ponto no eixo da rota, sem a faixa
 var heading := Vector3.ZERO
 var start_offset := Vector3.ZERO
 var done := false
@@ -37,8 +38,13 @@ var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rot
 const YIELD := 0.75 ## #653: quem dá passagem anda a um quarto do passo (nunca para trás)
 var lane := LANE ## #653: a faixa de quem anda na rua; 0 para quem vai pelo ar
 var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
+const WAIT_S := 6.0 ## #653: numa ida, espera ao todo até tantos segundos de mundo por quem está parado onde não cabem dois (o vão da porta)
+const STAND_S := 0.4 ## ... e a cada olhada (`npc_renderer._fit`) fica de pé mais este tanto: quem sai da frente o solta logo
+var halt := 0.0 ## #653: horas de mundo que ainda fica de pé onde está
+var patience := WAIT_S / 3600.0
+var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
 var _last_tick := INF
-var waiting := false ## #653: ainda não saiu: espera a vez atrás de quem sai junto (`leave_after`), de pé onde está
+var waiting := false ## #653: de pé onde está: espera a vez atrás de quem sai junto (`leave_after`) ou quem está no vão (`stand`)
 var from_tick := 0.0 ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
 
 
@@ -71,6 +77,7 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 		pace = total / (arrival - start)
 	start_offset = offset if first == 0 else Vector3.ZERO
 	position = from
+	centre = from
 	return true
 
 
@@ -105,12 +112,19 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
-	if give > 0.0 and tick > _last_tick and tick > from_tick:
-		var late := minf(give, (tick - _last_tick) * YIELD)
+	var passed := tick - maxf(_last_tick, from_tick)
+	if halt > 0.0 and passed > 0.0:
+		var stood := minf(halt, passed)
+		from_tick += stood
+		halt -= stood
+		patience -= stood
+		passed -= stood
+	if give > 0.0 and passed > 0.0:
+		var late := minf(give, passed * YIELD)
 		from_tick += late
 		give -= late
 	_last_tick = tick
-	waiting = tick < from_tick
+	waiting = tick < from_tick or halt > 0.0
 	var d := fraction(tick) * total
 	var last := points.size() - 1
 	while cursor < last - 1 and along[cursor + 1] < d:
@@ -121,6 +135,7 @@ func step(tick: float) -> void:
 	var f := clampf((d - along[cursor]) / segment, 0.0, 1.0) if segment > 0.0 else 1.0
 	heading = b - a
 	position = a.lerp(b, f)
+	centre = position
 	taper = clampf(minf(d, total - d) / 0.5, 0.0, 1.0) if total > 0.0 else 0.0
 	if total > 0.0 and heading.length_squared() > 0.0001:
 		position += lane_side(cursor, d) * lane * taper
@@ -158,6 +173,46 @@ func _side(i: int, by := 0) -> Vector3:
 			return Vector3.ZERO
 		j += by
 	return _side(i) if by != 0 else Vector3.ZERO
+
+
+## #653: não cabe ao lado de quem está parado à frente: fica de pé mais um pouco, enquanto a paciência desta ida durar.
+func stand() -> void:
+	halt = minf(patience, STAND_S / 3600.0)
+
+
+## #653: o relógio voltou e esta pessoa vai com ele: o trecho em que está é procurado de novo desde o começo.
+func rewind() -> void:
+	cursor = 0
+	early = 0.0
+
+
+## #653: quanto falta andar (células).
+func left() -> float:
+	return maxf(0.0, total - along[cursor] - centre.distance_to(points[cursor]))
+
+
+## #653: o caminho daqui até `reach` células adiante, no eixo da rota: o ponto de agora e as esquinas. Para numa virada de mais de 60°: dali
+## em diante o que é lado aqui passa a ser frente ou costas.
+func ahead(reach: float) -> PackedVector3Array:
+	var out := PackedVector3Array([centre])
+	var dir := Vector3(heading.x, 0, heading.z).normalized()
+	var at := centre
+	for i in range(cursor + 1, points.size()):
+		var step_to := points[i] - at
+		step_to.y = 0.0
+		var length := step_to.length()
+		if length < 0.0001:
+			continue
+		if step_to.dot(dir) < 0.5 * length:
+			break
+		out.append(at + step_to * minf(1.0, reach / length))
+		reach -= length
+		if reach <= 0.0:
+			break
+		at = points[i]
+	if out.size() == 1:
+		out.append(centre)
+	return out
 
 
 ## #838: os pontos desta rota que o boneco ainda não alcançou, sem o último, se a próxima (`next_cells`) sai de onde esta acaba.

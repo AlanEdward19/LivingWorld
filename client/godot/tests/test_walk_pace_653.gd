@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## #653/#660 (AD-418): quem anda na tela não salta. O relógio da rota nunca volta no mesmo mundo quando o ritmo muda (3× → 1× encolhia a
-## folga de 6 s para 2 s e o relógio voltava ~6 s: a pessoa da rua recuava uma célula num quadro); o lado da faixa (LANE) não vira inteiro
+## #653/#660 (AD-418): quem anda na tela não salta quando o ritmo do mundo muda (3× → 1× encolhia a folga de 6 s para 2 s, o relógio da
+## rota voltava ~6 s e a pessoa da rua recuava uma célula num quadro); o lado da faixa (LANE) não vira inteiro
 ## na esquina (0,2–0,4 m de lado num quadro, toda esquina); e o passo sem rota anda no tempo do mundo (o motor que segura o mundo, a conversa,
 ## não deixa ninguém deslizar no tempo real).
 
@@ -31,8 +31,8 @@ func _run(clock: RouteClock, engine: float, engine_rate: float, declared: float,
 	return [engine, back]
 
 
-## Controle: com o snap de antes (|relógio − motor| > folga → vai para o motor), a volta a 1× é de ~4–6 s.
-func test_route_clock_never_goes_back_when_the_speed_drops_from_3x_to_1x() -> void:
+## Pouco à frente do motor (3× → 1× encolhe a folga de 6 s para 2 s): o relógio não volta, anda mais devagar por poucos segundos.
+func test_route_clock_a_little_ahead_waits_for_the_engine_without_going_back() -> void:
 	var clock := RouteClock.new()
 	var engine := 10.0
 	clock.set_status(engine, ONE_X, false)
@@ -40,55 +40,117 @@ func test_route_clock_never_goes_back_when_the_speed_drops_from_3x_to_1x() -> vo
 	var run: Array = _run(clock, engine, ONE_X, ONE_X, 5.0)
 	clock.set_status(run[0], 3.0 * ONE_X, false) # speed:3
 	run = _run(clock, run[0], 3.0 * ONE_X, 3.0 * ONE_X, 1.0)
-	clock.tick = run[0] + 5.0 * 3.0 * ONE_X # o relógio correu 5 s reais à frente no ritmo de 3× (dentro da folga de 6 s)
+	clock.tick = run[0] + 3.5 * ONE_X
 	var worst: float = run[1]
 	var was := clock.tick
 	clock.set_status(run[0], ONE_X, false) # speed:1: a folga cai para 2 s
 	worst = maxf(worst, (was - clock.tick) * 3600.0)
-	run = _run(clock, run[0], ONE_X, ONE_X, 30.0)
+	run = _run(clock, run[0], ONE_X, ONE_X, 5.0)
 	worst = maxf(worst, run[1])
-	check(worst <= 0.0, "o relógio não volta na troca de ritmo: voltou %.2f s de mundo" % worst)
-	check(absf(clock.tick - run[0]) * 3600.0 < 2.0, "e alcança o motor: %.2f s à frente" % ((clock.tick - run[0]) * 3600.0))
+	check(worst <= 0.0, "o relógio não volta: voltou %.2f s de mundo" % worst)
+	check(absf(clock.tick - run[0]) * 3600.0 < 2.0, "e em 5 s alcança o motor: %.2f s à frente" % ((clock.tick - run[0]) * 3600.0))
 
 
-## O motor que segura o mundo (o sandbox, a conversa): `atMs` parado. Controle: de antes, 3× → 1× voltava ~6 s.
-func test_route_clock_with_the_world_held_does_not_go_back_on_speed_changes() -> void:
+## O motor que segura o mundo (o sandbox, a conversa): `atMs` parado. O relógio não foge dele, e o que volta de uma vez está em `jumped`.
+func test_route_clock_with_the_world_held_never_runs_away_from_the_engine() -> void:
 	var clock := RouteClock.new()
 	var engine := 7.0
 	clock.set_status(engine, ONE_X, false)
 	clock.observe(7)
-	var worst := 0.0
+	clock.jumped = 0.0
 	for pace in [3.0, 1.0, 3.0, 1.0]:
 		var was := clock.tick
 		clock.set_status(engine, pace * ONE_X, false)
-		worst = maxf(worst, (was - clock.tick) * 3600.0)
-		var run: Array = _run(clock, engine, 0.0, pace * ONE_X, 20.0)
-		worst = maxf(worst, run[1])
-	check(worst <= 0.0, "com o mundo seguro o relógio não volta: voltou %.2f s" % worst)
-	check((clock.tick - engine) * 3600.0 < 7.0, "nem foge do motor: %.2f s à frente" % ((clock.tick - engine) * 3600.0))
+		check(is_equal_approx((clock.tick - was) * 3600.0, clock.jumped * 3600.0), "%d×: o que voltou (%.2f s) é o que o relógio diz (%.2f s)" % [pace, (was - clock.tick) * 3600.0, -clock.jumped * 3600.0])
+		clock.jumped = 0.0
+		_run(clock, engine, 0.0, pace * ONE_X, 20.0)
+		check((clock.tick - engine) * 3600.0 < pace * 4.0 + 0.1, "não foge do motor: %.2f s à frente" % ((clock.tick - engine) * 3600.0))
+		clock.jumped = 0.0
 
 
-## De 60× (ou 300×) para 1× com o aviso meio segundo atrasado: o relógio espera o motor, nesta leitura e nas seguintes. Controle: com a
-## distância medida no ritmo novo (30 s de mundo), voltava 29 s de uma vez.
-func test_route_clock_does_not_go_back_from_a_fast_speed_to_1x_when_the_notice_is_late() -> void:
+## De 10×, 60× ou 300× para 1× com o aviso atrasado: em poucos segundos reais o relógio está com o motor, no passo normal. Controle: a
+## esperar o motor a meio passo, 1 s de atraso levava 2 min a 60× e 10 min a 300×.
+func test_after_a_late_notice_of_1x_the_clock_is_back_with_the_engine_in_seconds() -> void:
 	for fast in [10.0, 60.0, 300.0]:
-		var clock := RouteClock.new()
-		var engine := 10.0
-		clock.set_status(engine, fast * ONE_X, false)
-		clock.observe(10)
-		var run: Array = _run(clock, engine, fast * ONE_X, fast * ONE_X, 4.0)
-		var worst: float = run[1]
-		for i in 30: # o motor já está a 1×; o relógio ainda não sabe
-			clock.advance(FRAME)
-		var was := clock.tick
-		engine = run[0] + ONE_X
-		clock.set_status(engine, ONE_X, false)
-		worst = maxf(worst, (was - clock.tick) * 3600.0)
-		check((clock.tick - engine) * 3600.0 > fast * 0.5, "%d×: o relógio ficou mesmo à frente: %.0f s" % [fast, (clock.tick - engine) * 3600.0])
-		run = _run(clock, engine, ONE_X, ONE_X, fast * 3.0)
-		worst = maxf(worst, run[1])
-		check(worst <= 0.0, "%d× → 1×: o relógio não volta: voltou %.1f s de mundo" % [fast, worst])
-		check((clock.tick - run[0]) * 3600.0 < 3.0, "%d× → 1×: e o motor o alcança: %.1f s à frente" % [fast, (clock.tick - run[0]) * 3600.0])
+		for late_s in [0.3, 1.0]:
+			var clock := RouteClock.new()
+			var engine := 10.0
+			clock.set_status(engine, fast * ONE_X, false)
+			clock.observe(10)
+			var run: Array = _run(clock, engine, fast * ONE_X, fast * ONE_X, 4.0)
+			clock.jumped = 0.0
+			for i in int(late_s * 30.0): # o motor já está a 1×; o relógio ainda não sabe
+				clock.advance(FRAME)
+			engine = run[0] + late_s * ONE_X
+			var was := clock.tick
+			clock.set_status(engine, ONE_X, false)
+			var tag := "%d× → 1×, aviso %.1f s atrasado" % [fast, late_s]
+			check((was - engine) * 3600.0 > fast * late_s * 0.5, "%s: o relógio ficou mesmo à frente: %.0f s" % [tag, (was - engine) * 3600.0])
+			check(is_equal_approx(was + clock.jumped, clock.tick), "%s: o que voltou está em `jumped`" % tag)
+			run = _run(clock, engine, ONE_X, ONE_X, 4.0)
+			check(absf(clock.tick - run[0]) * 3600.0 <= 2.1, "%s: em 4 s está com o motor: %.1f s à frente" % [tag, (clock.tick - run[0]) * 3600.0])
+			was = clock.tick
+			_run(clock, run[0], ONE_X, ONE_X, 1.0)
+			check(absf((clock.tick - was) * 3600.0 - 1.0) < 0.25, "%s: e no passo normal: %.2f s de mundo num segundo" % [tag, (clock.tick - was) * 3600.0])
+
+
+## Quem está à vista quando o relógio volta: não recua, não corre nem anda a meio passo; chega ao fim da perna e espera ali. Quem está fora
+## da vista vai na hora para onde o motor diz.
+func test_when_the_clock_goes_back_who_is_in_view_keeps_the_pace_and_waits_at_the_end_and_the_rest_is_put_right() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.clock.tick = 11.0
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	var legs: Array = []
+	for id in [81, 82]:
+		var cells: Array = []
+		for x in 61:
+			cells.append([x, 13 if id == 81 else 23])
+		var leg := S.walk_payload(id, S.xy(cells), 0, 0)
+		leg["currentAction"] = 2
+		for key in ["actionStartedAtMs", "routeDepartedAtMs"]:
+			leg[key] = 11 * H
+		leg["routeArrivalAtMs"] = 11 * H + 64000 # 1,4 m/s
+		legs.append(leg)
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": legs}))
+	npcs.clock.tick = 11.0 + 40.0 * ONE_X # 40 s à frente da saída: o motor está nos 10 s
+	npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
+	for id in [81, 82]:
+		npcs.nodes[id].walk.from_tick = 11.0
+		npcs.nodes[id].walk.step(npcs.clock.tick)
+		npcs.nodes[id].position = npcs.nodes[id].walk.position
+	var here: Vector3 = npcs.nodes[81].position
+	npcs.clock.tick -= 30.0 * ONE_X
+	npcs._keep_place(-30.0 * ONE_X, func(actor) -> bool: return actor.npc_id == 81)
+	var last: float = here.x
+	var slowest := INF
+	var fastest := 0.0
+	var done_at := INF
+	for f in int(30.0 / FRAME):
+		npcs.clock.tick += FRAME * ONE_X
+		npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
+		var actor = npcs.nodes[81]
+		actor.walk.step(npcs.clock.tick)
+		if actor.walk.done:
+			done_at = minf(done_at, f * FRAME)
+			continue
+		var moved: float = (actor.walk.centre.x - last) * Grid.cell_meters / FRAME
+		last = actor.walk.centre.x
+		if f > 0:
+			slowest = minf(slowest, moved)
+			fastest = maxf(fastest, moved)
+		if f == 0:
+			var other = npcs.nodes[82]
+			check(absf(other.walk.centre.x - 0.5 - 10.0 * 1.4 / Grid.cell_meters) < 0.3, "fora da vista: já onde o motor diz (x=%.1f)" % other.walk.centre.x)
+	check(slowest > 1.2 and fastest < 1.6, "à vista: no passo dela, sem recuar nem correr: de %.2f a %.2f m/s" % [slowest, fastest])
+	check(done_at < 26.0, "chega ao fim da perna antes do motor (aos %.0f s) e espera ali" % done_at)
+	var at: Vector3 = npcs.nodes[81].position
+	npcs._keep_place(20.0 * ONE_X, func(_actor) -> bool: return true) # o relógio adianta: ela já andou esse tempo
+	check(absf(npcs.nodes[81].walk.early - 10.0 * ONE_X) < 0.001 * ONE_X, "a dianteira é gasta antes de qualquer salto")
+	npcs.clock.tick += 20.0 * ONE_X
+	npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
+	check(npcs.nodes[81].position.distance_to(at) < 0.2, "sem sair do lugar")
+	app.queue_free()
 
 
 func test_route_clock_still_follows_another_world_and_the_end_of_a_skip() -> void:

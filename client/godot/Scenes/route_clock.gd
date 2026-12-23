@@ -8,9 +8,10 @@ extends RefCounted
 ## leituras anda no ritmo que o motor MOSTROU entre as duas últimas (o declarado é só o começo: na máquina carregada o motor anda
 ## menos, e o relógio extrapolado ia dezenas de segundos à frente). Sem isto o pulo deixava o relógio 1 h à frente (o mundo parava
 ## para quem olha até o motor alcançar) ou 50 min atrás.
-## #653 (AD-418): no mesmo mundo o relógio nunca volta. À frente do motor (o ritmo caiu: 3× → 1× encolhe a folga de 6 s para 2 s, ou o
-## motor segura o mundo), anda mais devagar até ele alcançar (AHEAD_MIN do ritmo), sem salto para trás; só o fim do pulo (à frente mais
-## que FAR_S segundos reais no ritmo) e outro mundo vão direto para o motor. Na troca de ritmo o passo medido do motor segue, na proporção
+## #653 (AD-418): pouco à frente do motor (o ritmo caiu, ou o motor segura o mundo), anda mais devagar até ele alcançar (AHEAD_MIN do
+## ritmo), por no máximo SLOW_S segundos reais. Mais que isso (de 60× para 1× com o aviso atrasado), vai para o motor de uma vez e diz
+## quanto em `jumped`: o renderizador deixa quem está à vista no lugar e no passo dele, e acerta quem está fora. O fim do pulo (à frente
+## mais que FAR_S segundos reais no ritmo) e outro mundo levam todos direto para o motor. Na troca de ritmo o passo medido do motor segue, na proporção
 ## (o motor segurado continua segurado), em vez de voltar ao declarado e correr à frente.
 
 const LEAD_S := 2.0 ## segundos reais de mundo, no ritmo, que o relógio pode estar longe do motor sem ir direto para ele
@@ -19,7 +20,8 @@ const SLEW_MIN := 0.8
 const SLEW_MAX := 1.2
 const MEASURE_S := 0.5 ## segundos andando entre duas leituras para medir o ritmo do motor
 const MEASURE_MAX := 3.0 ## o ritmo medido não passa de tantas vezes o declarado (leitura fora de ordem não dispara o relógio)
-const AHEAD_MIN := 0.5 ## #653: à frente do motor mais que `lead`, o relógio anda a esta fração do ritmo até ele alcançar (nunca para trás)
+const AHEAD_MIN := 0.5 ## #653: à frente do motor mais que `lead`, o relógio anda a esta fração do ritmo até ele alcançar
+const SLOW_S := 4.0 ## #653: por no máximo tantos segundos reais: com meio minuto à frente, a rua inteira andava a meio passo por um minuto
 const SKIP_PACE := 1.0 ## #653: horas de mundo por segundo a partir das quais é o pulo, não uma velocidade (a maior, 300×, dá 0,083)
 const FAR_S := 30.0 ## #653: à frente mais que tantos segundos reais no ritmo (o fim do pulo, horas de mundo) vai direto para o motor
 
@@ -30,6 +32,7 @@ var paused := false
 var server_tick := -1
 var server_at := -1.0 ## o instante do motor (horas, com a fração) na última leitura do status; -1 sem leitura
 var lead := 0.0 ## quanto o relógio pode ficar longe de `server_at` (horas): o maior entre um tick do motor e LEAD_S no ritmo
+var jumped := 0.0 ## #653: horas que o relógio andou de uma vez no mesmo mundo (negativo = voltou; -INF = outro mundo ou o fim do pulo, todos vão com ele) desde que o renderizador leu e zerou
 var _since := 0.0 ## segundos andando desde a última leitura do status
 var _pace_ref := 0.0 ## #653: a medida de "longe" do FAR_S: o maior ritmo declarado desde que o relógio esteve junto do motor (a pausa declara 0 e não conta; o pulo não passa dele)
 
@@ -44,6 +47,7 @@ func observe(server: int) -> void:
 	var behind := float(server_tick) - tick
 	if behind > 0.0 and (server_at < 0.0 or behind > lead):
 		tick = float(server_tick)
+		jumped += behind
 
 
 ## O status do motor: `server` é o instante em horas (com a fração; < 0 = não veio), `step_hours` o Δ do tick em vigor.
@@ -69,9 +73,12 @@ func set_status(server: float, ticks_per_second: float, is_paused: bool, step_ho
 	_since = 0.0
 	observe(floori(server))
 	var ahead := tick - server
-	# atrás mais que a folga (ou parado atrás) vai para o motor; à frente, só noutro mundo ou no fim do pulo (#653: nunca volta trocando o ritmo)
-	if other or ahead < -lead or (paused and ahead < 0.0) or ahead > maxf(lead, _pace_ref * FAR_S):
+	if other or ahead > maxf(lead, _pace_ref * FAR_S): # outro mundo, ou o fim do pulo: todos para onde o motor diz
 		tick = server
+		jumped = -INF
+	elif ahead < -lead or (paused and ahead < 0.0) or ahead > lead + declared * (1.0 - AHEAD_MIN) * SLOW_S: # longe, no mesmo mundo
+		tick = server
+		jumped -= ahead
 	if declared > 0.0 and tick - server <= lead: # junto do motor de novo: a distância passa a ser a do ritmo de agora
 		_pace_ref = declared
 

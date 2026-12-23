@@ -19,6 +19,7 @@ const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const SideRoom := preload("res://Scenes/render/side_room.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -66,6 +67,7 @@ const REACT_CELLS := 0.13 ## #660: em células de desvio, o tempo entre duas olh
 static func personal() -> float: return Grid.units(PERSONAL_M)
 static func avoid_radius() -> float: return Grid.units(AVOID_RADIUS_M)
 static func avoid_max() -> float: return Grid.units(AVOID_MAX_M)
+const SETTLE := 0.3 ## #653: células que o corpo ainda anda enquanto acaba de chegar ao desvio (o fim dele é amortecido)
 const STILL_EVERY := 16 ## quadros entre refazer o índice de quem está parado
 const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos quadros (escalonado por id)
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
@@ -79,13 +81,14 @@ const LEVEL_M := 1.5 ## quem está mais alto ou mais baixo que isto (o telhado, 
 const ONCOMING_M := 20.0 ## até onde se olha quem vem de frente antes de tomar a faixa dele, e a folga (m) para voltar à sua
 const ONCOMING_SPARE_M := 3.0
 const PASS_BUCKET := 2.0 ## células: o balde de quem anda (maior que PASS_M: quase sempre só um ou dois a olhar)
+static var _blocker := INF ## #653: de quem o último `steer_away` desviou: a que distância de lado e à frente está (INF = ninguém), e quem é
+static var _blocker_along := 0.0
+static var _blocker_id := -1
 var _walkers: Dictionary = {} ## #653: balde de PASS_BUCKET -> bonecos que andam por rota (refeito com `_still`)
 const FILE_M := 0.9 ## #653: entre duas pessoas que saem juntas da mesma porta (m): um corpo e meio
 var _leaving: Dictionary = {} ## #653: porta e instante da saída -> ids que ganharam rota neste quadro, para entrarem na fila (`_line_up`)
 var _files: Dictionary = {} ## #653: porta e instante da saída -> a caminhada do último da fila (quem chega depois vai atrás dele)
 var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o motor já pôs no destino e ainda anda o fim da rota no passo dele
-var walls: Dictionary = {} ## #653: células de prédio (Vector2i -> true): o desvio de quem anda não entra na parede (`mark_walls`)
-var _walls_of: Dictionary = {} ## prédio -> as células que ele marcou
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
 var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
 var _pace: Dictionary = {} ## #597: id -> m/s de mundo da última perna (o passo da pessoa: corpo, idade, carga) para o passo sem rota
@@ -199,7 +202,47 @@ func _separate() -> void:
 			if actor.avoid_goal != Vector3.ZERO:
 				actor.avoid_goal = Vector3.ZERO
 			continue
-		actor.avoid_goal = steer_away(actor.base_position(), actor.heading_now(), _still, id, posts, _passing(id, actor), float(_pace.get(id, WALK_MPS)) / NpcActor.AVOID_MPS, walls)
+		var lead := float(_pace.get(id, WALK_MPS)) / NpcActor.AVOID_MPS
+		actor.avoid_goal = _fit(actor, steer_away(actor.base_position(), actor.heading_now(), _still, id, posts, _passing(id, actor), lead), lead)
+
+
+## #653: o desvio `goal` no que cabe (`SideRoom`) entre as paredes, as cercas e os postes de todo o caminho até o desvio acabar, e não só ao
+## lado de onde a pessoa está: na boca da viela e na quina ele começa na rua aberta e ainda está de lado quando a parede começa. Se o
+## limite tira a folga de quem está parado, passa pelo outro lado quando lá sobra mais. Se não cabe dos dois (o vão da porta), espera de pé
+## (`RouteWalk.stand`), por pouco tempo: depois passa rente, para a espera não virar fila presa.
+func _fit(actor, goal: Vector3, lead: float) -> Vector3:
+	if goal == Vector3.ZERO or (room.walls.is_empty() and room.fences.is_empty()):
+		return goal
+	var walk = actor.walk if actor.walk != null and not actor.walk.done else null
+	var heading: Vector3 = actor.heading_now()
+	var ahead := Vector3(heading.x, 0, heading.z).normalized()
+	var right := Vector3(-ahead.z, 0, ahead.x)
+	var best := goal.dot(right)
+	var span := absf(best) * lead + lead * REACT_CELLS + SETTLE # o que anda enquanto volta para a linha
+	if _blocker != INF:
+		span += maxf(_blocker_along, 0.0) + avoid_radius()
+	var base: Vector3 = actor.base_position()
+	var way: PackedVector3Array
+	var shift := 0.0
+	if walk != null:
+		way = walk.ahead(span)
+		shift = (base - way[0]).dot(right)
+	else:
+		way = PackedVector3Array([base, base + ahead * minf(span, (actor._to - base).length())])
+	var half := Grid.units(BODY_M) * 0.5
+	var limit := SideRoom.limits(way, shift, half, avoid_max(), room)
+	var kept := clampf(best, limit.x, limit.y)
+	if kept == best or _blocker == INF:
+		return right * kept
+	var other := clampf(_blocker + (avoid_radius() if best < _blocker else -avoid_radius()), maxf(limit.x, -avoid_max()), minf(limit.y, avoid_max()))
+	if absf(other - _blocker) > absf(kept - _blocker):
+		kept = other
+	if walk != null and absf(kept - _blocker) < Grid.units(BODY_M) - 0.001 and _blocker_along > 0.0 and _blocker_along <= Grid.units(FOLLOW_M) + lead * REACT_CELLS \
+			and walk.left() > _blocker_along + avoid_radius(): # quem está no fim da ida chega ao lugar dele na célula, não passa por ninguém
+		var standing = nodes.get(_blocker_id)
+		if standing == null or standing.walk == null or not standing.walk.waiting or standing.walk.halt > 0.0: # quem espera a vez na porta espera por ele
+			walk.stand()
+	return right * kept
 
 
 ## #653: o lado (células, + = direita) por que `actor` passa por quem anda no mesmo rumo, em cima dele: só o mais rápido (no empate, o de id
@@ -299,8 +342,9 @@ func _oncoming(actor, ahead: Vector3, right: Vector3, run: float) -> bool:
 ## #636: com `posts` (LampPosts), o desvio nunca leva o corpo até o poste de lampião: fica do lado do poste em que a rota está.
 ## #660: `lead` é quantas células a pessoa anda enquanto o corpo sai uma de lado (o desvio não muda mais depressa que AVOID_MPS): começa a
 ## desviar tão antes quanto precisa sair. Com o alcance fixo, a 1,4 m/s o corpo passava a 0,39 m de quem estava parado.
-## #653: do lado em que há parede (`walls`), o corpo fica na própria célula, e passa pelo lado em que sobra mais folga.
-static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_id: int = -1, posts = null, passing := 0.0, lead := 0.0, walls: Dictionary = {}) -> Vector3:
+## #653: a parede, a cerca e o batente adiante são com `_fit`.
+static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_id: int = -1, posts = null, passing := 0.0, lead := 0.0) -> Vector3:
+	_blocker = INF
 	if heading.length_squared() < 0.0001:
 		return Vector3.ZERO
 	var ahead := Vector3(heading.x, 0, heading.z).normalized()
@@ -311,7 +355,6 @@ static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_
 	var low := _key(minf(base.x, tip.x) - radius, minf(base.z, tip.z) - radius)
 	var high := _key(maxf(base.x, tip.x) + radius, maxf(base.z, tip.z) + radius)
 	var best := 0.0
-	var blocker := INF
 	for kx in range(low.x, high.x + 1):
 		for kz in range(low.y, high.y + 1):
 			var there = still.get(Vector2i(kx, kz))
@@ -328,10 +371,10 @@ static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_
 				var need := (1.0 if lat <= 0.0 else -1.0) * (radius - absf(lat))
 				if absf(need) > absf(best):
 					best = need
-					blocker = lat
+					_blocker = lat
+					_blocker_along = along
+					_blocker_id = int(other.w)
 	best = clampf(best, -avoid_max(), avoid_max()) if best != 0.0 else passing # o parado no caminho manda; sem ele, o lado de quem passa (#653)
-	if best != 0.0 and not walls.is_empty():
-		best = _within_walls(base, right, best, blocker, walls)
 	if posts != null and best != 0.0:
 		var clear := LampPosts.clearance()
 		for post: Vector2 in posts.near(Vector2(base.x, base.z)):
@@ -341,51 +384,6 @@ static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_
 			var lat := rel.dot(right)
 			best = minf(best, lat - clear) if lat > 0.0 else maxf(best, lat + clear)
 	return right * best
-
-
-## #653: `best` (o desvio, + = `right`) sem pôr o corpo na parede da célula vizinha. Se a parede tira a folga de quem está parado (`blocker`: a
-## que distância de lado ele está; INF = ninguém), passa pelo outro lado quando lá sobra mais.
-static func _within_walls(base: Vector3, right: Vector3, best: float, blocker: float, walls: Dictionary) -> float:
-	var cell := Grid.to_cell(base)
-	if walls.has(cell): # dentro do próprio lote (a roça, o pátio) não há parede entre uma célula e a outra
-		return best
-	var side := Vector2i(roundi(right.x), roundi(right.z))
-	var offset := (base - Grid.to_world(cell)).dot(right)
-	var room := 0.5 - Grid.units(BODY_M) * 0.5
-	var hi := room - offset if walls.has(cell + side) else INF
-	var lo := -room - offset if walls.has(cell - side) else -INF
-	var kept := clampf(best, lo, hi)
-	if kept == best or blocker == INF:
-		return kept
-	var other := clampf(blocker + (avoid_radius() if best < blocker else -avoid_radius()), maxf(lo, -avoid_max()), minf(hi, avoid_max()))
-	return other if absf(other - blocker) > absf(kept - blocker) else kept
-
-
-## #653: as paredes destes prédios, como a store os tem agora (novos, movidos ou demolidos).
-func mark_walls(ids: Array) -> void:
-	for id in ids:
-		for cell in _walls_of.get(int(id), []):
-			walls.erase(cell)
-		_walls_of.erase(int(id))
-		var building = store.buildings.get(int(id)) if store != null else null
-		if building == null:
-			continue
-		var cells: Array = []
-		for entry in building.footprint:
-			var cell: Vector2i = building.cell + entry.cell
-			cells.append(cell)
-			walls[cell] = true
-		_walls_of[int(id)] = cells
-
-
-## `scope`: o que a store recarregou (`reloaded`); a casa em foco não troca os prédios da cidade.
-func mark_all_walls(scope: String) -> void:
-	if scope == "Interior":
-		return
-	walls.clear()
-	_walls_of.clear()
-	if store != null:
-		mark_walls(store.buildings.keys())
 
 
 func _join(id: int, cell: Vector2i) -> void:
@@ -440,6 +438,7 @@ func _respread(cell: Vector2i) -> void:
 func use_edges(ground) -> void:
 	room.fences = ground.fences
 	room.walls = ground.walls
+	room.forget()
 	room.posts = posts
 	if posts != null:
 		posts.moved.clear() # todos conferem agora
@@ -860,6 +859,34 @@ func note_leaving(actor, start: float) -> void:
 	_leaving.get_or_add(Vector4i(door.x, door.y, roundi(start * 3600.0), roundi(top / Grid.units(LEVEL_M))), []).append(actor.npc_id)
 
 
+## Desenhado na tela neste quadro (sem câmera, no raio da vista).
+func _in_view(actor, center: Vector3, radius: float) -> bool:
+	if pose_lod.active:
+		return pose_lod.screen_frac(actor.position, actor.scale.y) > 0.0
+	return actor.position.distance_squared_to(center) <= radius * radius
+
+
+## #653: o relógio do mundo foi `by` horas para o motor de uma vez (`RouteClock.jumped`; negativo = voltou). Quem está à vista (`seen`) não
+## salta: segue de onde está, no passo dele, chega ao fim da perna esse tanto antes do motor e espera ali. Quem está fora da vista é acertado
+## na hora. Quando o relógio volta a adiantar, quem estava à frente do motor gasta primeiro a dianteira.
+func _keep_place(by: float, seen: Callable) -> void:
+	for id in nodes:
+		var walk = nodes[id].walk
+		if walk == null:
+			continue
+		if by == -INF:
+			walk.rewind()
+		elif by > 0.0:
+			var spent := minf(walk.early, by)
+			walk.from_tick += spent
+			walk.early -= spent
+		elif seen.call(nodes[id]):
+			walk.from_tick += by
+			walk.early -= by
+		else:
+			walk.rewind()
+
+
 ## #653: quem sai da mesma porta no mesmo segundo vai em fila, o mais rápido na frente (ninguém alcança ninguém), cada um a FILE_M do
 ## anterior: na abertura da Vila, 26 pares da mesma família faziam a mesma rota um dentro do outro. A linha andada não muda (nem parede, nem
 ## porta, nem poste novos no caminho) e o último chega segundos de mundo depois do motor, como o fim da rota da #597.
@@ -1001,6 +1028,9 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	if store != null:
 		clock.observe(int(store.last_tick))
 	clock.advance(delta)
+	if clock.jumped != 0.0:
+		_keep_place(clock.jumped, func(actor) -> bool: return not bubble_zoom and _in_view(actor, view_center, view_radius))
+		clock.jumped = 0.0
 	NpcActor.world_tick = clock.tick
 	NpcActor.world_rate = clock.rate if clock.server_at >= 0.0 and not clock.paused else 0.0 # #653/#660 (AD-418): o passo sem rota no tempo do mundo
 	if not _leaving.is_empty():

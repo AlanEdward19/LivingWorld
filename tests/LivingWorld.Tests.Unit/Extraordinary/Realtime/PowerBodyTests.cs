@@ -247,7 +247,7 @@ public class PowerBodyTests
         Place(a.World, a.Hero, from);
         a.Fast(50);
         var (cells, heights) = PowerMobility.FlightPlan(a.World, a.Hero, from, to)!.Value;
-        var ground = TravelPose.PathOf(a.World, from, to);
+        var ground = TravelPose.PathOf(a.World, from, to, stairs: true); // a conta da escolha (#660)
         Assert.Equal((from, to), (cells[0], cells[^1]));
         Assert.True(cells.Count < ground.Count);
         bool over = false;
@@ -299,6 +299,51 @@ public class PowerBodyTests
         a.Hero.SetTravelLeg(to, start + 90_001);
         Assert.False(TravelPose.HourlyLeg(a.Hero));
         Assert.NotNull(PowerMobility.FlightOf(a.World, a.Hero));
+    }
+
+    /// <summary>#660: a caminhada passou a ser desenhada em diagonal, e uma célula em diagonal é 1,41 vez mais longa: contar as células
+    /// dela mudaria quem voa. A escolha compara a duração das duas idas e é, par a par de portas, a da conta de antes do #660 (escrita aqui),
+    /// na ida quase reta e na diagonal. Controle: contando as células da caminhada desenhada, a ida em diagonal deixava de voar.</summary>
+    [Fact]
+    public void The_shape_the_walk_is_drawn_in_does_not_change_who_flies()
+    {
+        var a = Of(3, Wings, "asas", player: false);
+        var world = a.World;
+        const double ceiling = 30;
+        bool Open(CellCoord cell) => world.Map.TryGetCell(cell, out _) && PowerMobility.ObstacleM(world, cell) <= 0;
+        (bool Flies, int Cells) Before(IReadOnlyList<CellCoord> walk)
+        {
+            int first = 0, last = walk.Count - 1;
+            while (first < last && !Open(walk[first])) first++;
+            while (last > first && !Open(walk[last])) last--;
+            if (first >= last) return (false, 0);
+            int straight = Math.Max(Math.Abs(walk[first].X - walk[last].X), Math.Abs(walk[first].Y - walk[last].Y)) + 1;
+            double tallest = LivingWorld.Simulation.Extraordinary.Mechanics.ExtraordinaryLocomotion.StraightLine(walk[first], walk[last])
+                .SelectMany(c => Enumerable.Range(0, 9).Select(k => PowerMobility.TopM(world, new CellCoord(c.X + k % 3 - 1, c.Y + k / 3 - 1)))).Max();
+            double cruise = Math.Min(ceiling, Math.Max(LivingWorld.Domain.Geography.WorldScale.FloorMeters, tallest + FlyingM));
+            int cells = first + straight + 2 * (int)Math.Ceiling(cruise / world.Players.CellM) + walk.Count - 1 - last;
+            return (ceiling > tallest && cells < walk.Count, cells);
+        }
+
+        var doors = world.Buildings.Where(b => b.Position is not null).Select(b => PlayerGround.DoorOf(b)!.Value.Door).Take(40).ToList();
+        int[] pairs = new int[2], fly = new int[2];
+        int kept = 0;
+        foreach (var (from, to) in doors.SelectMany(f => doors.Select(t => (f, t))).Where(p => p.f != p.t))
+        {
+            int dx = Math.Abs(from.X - to.X), dy = Math.Abs(from.Y - to.Y), way = Math.Min(dx, dy) * 4 <= Math.Max(dx, dy) ? 0 : 1; // quase reta, diagonal
+            var (flies, cells) = Before(TravelPose.PathOf(world, from, to, stairs: true));
+            var plan = PowerMobility.FlightPlan(world, a.Hero, from, to);
+            Assert.True(flies == plan is not null, $"{from} → {to}: antes {(flies ? "voava" : "ia a pé")}, agora {(plan is null ? "vai a pé" : "voa")}");
+            pairs[way]++;
+            if (plan is null) continue;
+            Assert.Equal(cells, plan.Value.Cells.Count);
+            fly[way]++;
+            if (cells >= TravelPose.PathOf(world, from, to).Count) kept++;
+            // a duração segue a mesma conta: menos que a pé, na proporção dos dois caminhos
+            long walk = LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, a.Hero, from, to, LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, a.Hero));
+            Assert.True(PowerMobility.TripMs(world, a.Hero, from, to) < walk, $"{from} → {to}: voando não chega antes");
+        }
+        Assert.True(pairs[0] > 0 && fly[1] > 0 && kept > 0, $"retas {fly[0]}/{pairs[0]}, diagonais {fly[1]}/{pairs[1]}, das quais {kept} deixariam de voar pela conta de células");
     }
 
     [Theory]

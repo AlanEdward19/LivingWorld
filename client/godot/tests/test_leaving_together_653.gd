@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 const S := preload("res://tests/test_street_life.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const NpcRenderer := preload("res://Scenes/render/npc_renderer.gd")
 
 const H := 3600000
 const FRAME := 1.0 / 30.0
@@ -246,11 +247,138 @@ func test_someone_at_another_height_is_neither_overtaken_nor_lined_up_with() -> 
 	app.queue_free()
 
 
-## Rua de uma célula entre duas paredes.
-func _alley(npcs, y: int) -> void:
-	for x in range(-1, 40):
-		npcs.walls[Vector2i(x, y - 1)] = true
-		npcs.walls[Vector2i(x, y + 1)] = true
+## Rua de uma célula entre duas paredes, da coluna `from` em diante.
+func _alley(npcs, y: int, from := -1) -> void:
+	var cells: Array = []
+	for x in range(from, 40):
+		cells.append_array([Vector2i(x, y - 1), Vector2i(x, y + 1)])
+	_town(npcs, cells)
+
+
+## Só estes prédios (células) e cercas (célula -> bits de `SwingRoom.DIRS`) na rua.
+func _town(npcs, cells: Array, fences := {}) -> void:
+	npcs.room.walls = {}
+	for cell in cells:
+		npcs.room.walls[cell] = 900
+	npcs.room.fences = fences
+	npcs.room.forget()
+
+
+## Quanto (m) o corpo de `actor` (meia largura BODY_M / 2) está dentro das células `cells`.
+func _inside(actor, cells: Array) -> float:
+	var worst := 0.0
+	var half: float = Grid.units(NpcRenderer.BODY_M) * 0.5
+	for cell: Vector2i in cells:
+		var gap := Vector2(maxf(maxf(cell.x - actor.position.x, actor.position.x - cell.x - 1.0), 0.0), maxf(maxf(cell.y - actor.position.z, actor.position.z - cell.y - 1.0), 0.0))
+		worst = maxf(worst, half - gap.length())
+	return worst * Grid.cell_meters
+
+
+## Uma pessoa parada em (`at`, 13), de lado `aside`, e outra que anda de (`from`, 13) a (16, 13) a ~1,4 m/s. Devolve {near: o mais perto que
+## passaram, wall: o quanto o corpo entrou em `cells` antes do fim, late: segundos perdidos, arrived}. `leave_s`: quando o parado vai embora.
+func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := INF, door := INF) -> Dictionary:
+	var npcs = app.world_view.npcs
+	npcs.clock.tick = 11.0
+	var line := _line(16, 13).slice(from)
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 50}, "location": {"x": at, "y": 13}, "currentAction": 5, "city": {"value": "city-a"}, "actionStartedAtMs": 10 * H},
+		_leg(51, line, 11 * H, 11 * H + (line.size() - 1) * 1070)]}))
+	var still = npcs.nodes[50]
+	still.move_to(Vector2i(at, 13), 0.01)
+	still.advance_motion(1.0)
+	still.position = Grid.to_world(Vector2i(at, 13)) + Vector3(0, 0, aside)
+	var walker = npcs.nodes[51]
+	var out := {"near": INF, "wall": 0.0, "late": 0.0, "arrived": false, "jamb": 0.0, "stood": 0.0}
+	for f in int((line.size() * 1.07 + 12.0) / FRAME):
+		if f * FRAME >= leave_s and npcs.nodes.has(50):
+			npcs.on_removed(50)
+		npcs.clock.tick += FRAME / 3600.0
+		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+		if walker.walk == null or walker.walk.done:
+			out.arrived = true
+			break
+		out.late = (walker.walk.from_tick - 11.0) * 3600.0
+		if walker.walk.waiting:
+			out.stood += FRAME
+		if npcs.nodes.has(50):
+			out.near = minf(out.near, Vector2(walker.position.x - still.position.x, walker.position.z - still.position.z).length() * Grid.cell_meters)
+		if walker.walk.arriving <= 0.0:
+			out.wall = maxf(out.wall, _inside(walker, cells))
+		if absf(walker.position.x - door) < Grid.units(NpcRenderer.BODY_M) * 0.5: # no vão: quanto está fora da faixa da rota
+			out.jamb = maxf(out.jamb, absf(walker.position.z - walker.walk.position.z) * Grid.cell_meters)
+	for id in [50, 51]:
+		if npcs.nodes.has(id):
+			npcs.on_removed(id)
+	return out
+
+
+## A conta da revisão do #703: o desvio começa na rua aberta e a parede só começa adiante. Na boca da viela e na quina o corpo entrava
+## 0,4–0,5 m nela por cerca de 1 s. Controle: olhando só a célula em que a pessoa está.
+func test_at_the_mouth_of_an_alley_and_at_a_corner_the_dodge_does_not_enter_the_wall_ahead() -> void:
+	var app = await S.city_app(tree)
+	var both: Array = []
+	var right: Array = []
+	var left: Array = []
+	for x in range(8, 40):
+		both.append_array([Vector2i(x, 12), Vector2i(x, 14)])
+		right.append(Vector2i(x, 14))
+		left.append(Vector2i(x, 12))
+	for scene in [["boca, parado na 1ª célula", both, 8], ["boca, parado uma célula antes", both, 7], ["boca, parado duas células antes", both, 6],
+			["quina à direita, parado antes", right, 7], ["quina à direita, parado nela", right, 8], ["quina à esquerda, parado antes", left, 7]]:
+		for aside in [0.0, 0.14, -0.14]:
+			_town(app.world_view.npcs, scene[1])
+			var got := _pass_by(app, scene[2], aside, 0, scene[1])
+			var tag := "%s, a %.2f do meio" % [scene[0], aside]
+			check(got.wall <= 0.02, "%s: o corpo entra %.2f m na parede" % [tag, got.wall])
+			check(got.near >= 0.45, "%s: passa a %.2f m de quem está parado" % [tag, got.near])
+			check(got.arrived and got.late < 1.0, "%s: chega sem perder tempo (%.1f s)" % [tag, got.late])
+	app.queue_free()
+
+
+## No vão da porta não cabem dois: quem sai não vai para o lado, contra o batente (ia 0,84 m); espera de pé, sai assim que o outro anda, e
+## se ele não anda passa rente em poucos segundos (a espera não vira fila presa).
+func test_in_a_doorway_who_does_not_fit_waits_and_never_goes_into_the_jamb() -> void:
+	var app = await S.city_app(tree)
+	var house: Array = []
+	for x in range(4, 8):
+		for y in range(10, 17):
+			house.append(Vector2i(x, y))
+	_town(app.world_view.npcs, house)
+	var got := _pass_by(app, 8, 0.0, 5, [], INF, 8.0) # parado na soleira; a porta é a face x = 8
+	check(got.jamb <= 0.03, "no vão, o corpo sai %.2f m da linha da porta" % got.jamb)
+	check(got.stood > 3.0 and got.late < 9.0 and got.arrived, "espera %.1f s de pé, perde %.1f s ao todo e segue" % [got.stood, got.late])
+	got = _pass_by(app, 8, 0.0, 5, [], 4.0, 8.0) # o parado vai embora aos 4 s
+	check(got.stood > 0.2 and got.late < 4.0 and got.arrived, "quem estava na porta saiu: segue logo (de pé %.1f s, perdeu %.1f s)" % [got.stood, got.late])
+	check(got.jamb <= 0.03, "e sem encostar no batente: %.2f m" % got.jamb)
+	app.queue_free()
+
+
+## A cerca do quintal conta como a parede. Controle: sem ela, o mesmo desvio a atravessa.
+func test_the_dodge_does_not_cross_a_garden_fence() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	var fences := {}
+	for x in range(8, 40):
+		fences[Vector2i(x, 14)] = 1 << 3 # o lado -y da célula de baixo
+		fences[Vector2i(x, 12)] = 1 << 2 # o lado +y da de cima
+	var across := {}
+	for fenced in [true, false]:
+		_town(npcs, [], fences if fenced else {})
+		npcs.room.walls[Vector2i(200, 200)] = 900 # há prédio na cidade, longe
+		var worst := 0.0
+		npcs.clock.tick = 11.0
+		app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 50}, "location": {"x": 8, "y": 13}, "currentAction": 5, "city": {"value": "city-a"}, "actionStartedAtMs": 10 * H},
+			_leg(51, _line(16, 13), 11 * H, 11 * H + 17000)]}))
+		for f in int(14.0 / FRAME):
+			npcs.clock.tick += FRAME / 3600.0
+			npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+			if npcs.nodes[51].position.x > 7.9:
+				worst = maxf(worst, absf(npcs.nodes[51].position.z - 13.5))
+		across[fenced] = worst
+		npcs.on_removed(50)
+		npcs.on_removed(51)
+	check(across[true] <= 0.5 + (0.5 - NpcRenderer.SwingRoom.FENCE_AT) - Grid.units(NpcRenderer.BODY_M) * 0.5 + 0.01, "o corpo fica do lado de cá da cerca: %.2f célula do meio" % across[true])
+	check(across[false] > 0.4, "controle: sem cerca, o desvio passa de lá: %.2f" % across[false])
+	app.queue_free()
 
 
 ## Na viela, alguém parado no meio da faixa (conversando, caído): quem vem dá a volta sem esperar, sem encostar nele nem na parede. Controle:
@@ -320,7 +448,7 @@ func test_in_an_alley_the_wait_behind_a_slow_carrier_ends_when_the_lane_opens() 
 	app.queue_free()
 
 
-## As paredes vêm dos prédios da cidade e saem com eles.
+## As paredes vêm dos prédios da cidade (as do chão, #673) e saem com eles.
 func test_the_walls_follow_the_buildings_of_the_city() -> void:
 	var city := S.city()
 	city.payload.buildings[0]["groundFootprint"] = [{"cell": {"x": 0, "y": 0}, "material": 1}]
@@ -328,10 +456,12 @@ func test_the_walls_follow_the_buildings_of_the_city() -> void:
 	var npcs = app.world_view.npcs
 	var id: int = app.store.buildings.keys()[0]
 	var info: Dictionary = app.store.buildings[id]
-	check(not info.footprint.is_empty() and npcs.walls.has(info.cell + info.footprint[0].cell), "o prédio do retrato marca as células dele")
+	var cell: Vector2i = info.cell + info.footprint[0].cell
+	check(not info.footprint.is_empty() and npcs.room.walls.get(cell, -1) == id, "o prédio do retrato marca as células dele")
+	check(not npcs.room.edges(cell).is_empty(), "e a face da parede está lá")
 	app.store.buildings.erase(id)
-	app.store.building_removed.emit(id)
-	check(not npcs.walls.has(info.cell + info.footprint[0].cell), "e, demolido, deixa de marcar")
+	app.world_view.ground.rebuild_lots()
+	check(not npcs.room.walls.has(cell) and npcs.room.edges(cell).is_empty(), "e, demolido, deixa de marcar")
 	app.queue_free()
 
 
