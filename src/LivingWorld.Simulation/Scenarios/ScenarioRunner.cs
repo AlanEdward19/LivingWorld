@@ -23,9 +23,10 @@ public static partial class ScenarioRunner
 {
     public const int DefaultInitialPopulation = 100;
 
-    /// <summary>Teto de bytes/NPC/ano do cenário default — delega a
-    /// <see cref="DefaultPerfRules"/>.</summary>
-    public static long DefaultMaxBytesPerNpcPerYear => DefaultPerfRules.MaxBytesPerAliveNpcPerYear;
+    /// <summary>Teto de disco (blocos e log) por pessoa viva por ano da vila padrão (#156): a pior das 20 seeds de
+    /// <c>tests/baselines/bytes-per-npc-year.json</c>, anos 4 a 10, mais 10% de folga. Era 80.000, o de <see cref="DefaultPerfRules"/>, que
+    /// segue como está porque entra no hash do mundo.</summary>
+    public const long DefaultMaxBytesPerNpcPerYear = 17_000;
 
     public static readonly PerfRules DefaultPerfRules = PerfRules.Default;
 

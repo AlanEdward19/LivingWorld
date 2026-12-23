@@ -206,4 +206,7 @@ public abstract class ExtraordinaryMechanic : IExtraordinaryMechanic
     public virtual Result<PreparedMutation> PrepareCost(
         ExtraordinaryMechanicContext ctx, string declaration, int amount)
         => Result<PreparedMutation>.Fail($"Costs: alvo não suportado '{declaration}'");
+
+    /// <summary>#690: desfaz um custo já cobrado (<see cref="PrepareCost"/>). Quem não cobra não devolve.</summary>
+    public virtual void RefundCost(WorldState world, TickContext ctx, Npc carrier, string declaration) { }
 }

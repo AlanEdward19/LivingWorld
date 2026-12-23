@@ -460,6 +460,17 @@ public enum WorldEventKind
     /// largou; designId 0 = nenhum).</summary>
     PrototypeEnded,
 
+    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
+    TravelerDeparted,
+
+    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
+    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
+    TravelerArrived,
+
+    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
+    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
+    CrossingWentWrong,
+
     /// <summary>#149: um casamento, uma morte ou um nascimento chamou família e vizinhos — payload:
     /// <c>npcId (quem recebe)|costume (Wedding, Funeral, Christening)|chamados|tick em que começa|x|y</c>. Vem do fato que o convocou.</summary>
     CustomCalled,

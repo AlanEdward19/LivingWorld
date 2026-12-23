@@ -27,6 +27,15 @@ public sealed partial class WorldState
         return relationship;
     }
 
+    /// <summary>Uma relação que veio pronta de fora (o viajante, #690); não substitui a que já existe.</summary>
+    internal void ImportRelationship(RelationshipKey key, Relationship relationship)
+    {
+        if (!_relationships.TryAdd(key, relationship)) return;
+        _relationshipOrder.Append(key, relationship);
+        IndexRelationshipTarget(key, relationship);
+        AttachRelationshipStamp(key, relationship);
+    }
+
     /// <summary>Alvos das relações já existentes de <paramref name="from"/>, em ordem crescente de Id.</summary>
     internal IReadOnlyList<NpcId> RelationshipTargetsOf(NpcId from) =>
         _relationshipTargetsByFrom.TryGetValue(from, out var targets) ? targets : [];
@@ -155,6 +164,18 @@ public sealed partial class WorldState
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 
+    /// <summary>Troca o corpo de quem estava fora do mundo pelo que voltou, com o mesmo id e na mesma posição (#690).</summary>
+    internal void ReplaceAwayNpc(Npc returned)
+    {
+        int at = _npcs.FindIndex(n => n.Id == returned.Id);
+        if (at < 0 || !_npcs[at].IsAway) throw new InvalidOperationException($"NPC {returned.Id.Value} não está fora do mundo");
+        returned.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
+        _npcs[at] = returned;
+        _npcById[returned.Id] = returned;
+        AliveNpcIndex.OnBorn(returned);
+        CanonicalHashCache.MarkNpcsStructureDirty();
+    }
+
     internal void AddHousehold(Household household)
     {
         _households.Add(household);
@@ -265,6 +286,24 @@ public sealed partial class WorldState
             if (RemoveRelationship(key)) removed++;
         }
         return removed;
+    }
+
+    /// <summary>#156: o que só vale para quem está no mundo sai com a pessoa para o arquivo frio: a ficha criminal (a linhagem só
+    /// olha a dos vivos), as lembranças de lugar vazio e o que o emigrado sabia fazer (só o vivo ensina, constrói ou segura um
+    /// design; quem morre já esquece na hora). Antes ficavam para sempre e os livros cresciam com a idade do mundo.</summary>
+    internal void ForgetBooksOf(NpcId id)
+    {
+        Invention?.ForgetArchived(id.Value);
+        if (Crime?.RecordOf(id.Value) is { } record)
+        {
+            Crime.Records.Remove(record);
+            CanonicalHashCache.MarkPropertyDirty(nameof(Crime));
+        }
+
+        if (Careers?.OutingsSeen is not { } seen || seen.RemoveAll(outing => outing.Npc == id.Value) == 0) return;
+        if (seen.Count == 0) Careers.OutingsSeen = null;
+        CareersChanged();
+        TrimCareers();
     }
 
     /// <summary>Remove um par orientado (o vínculo esquecido de A por B não apaga o de B por A).</summary>
