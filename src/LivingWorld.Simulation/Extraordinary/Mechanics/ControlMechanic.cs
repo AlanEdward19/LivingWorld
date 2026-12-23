@@ -138,6 +138,9 @@ public sealed class ControlMechanic : ExtraordinaryMechanic
     internal static void ApplyPossessionResistance(WorldState world, TickContext ctx)
     {
         if (!world.Extraordinary.Enabled) return;
+        bool any = false;
+        foreach (var carrier in world.ExtraordinaryCarriers) any |= carrier.PossessedBy is not null;
+        if (!any) return;
 
         foreach (var hostState in world.ExtraordinaryCarriers
                      .Where(item => item.PossessedBy is not null)
