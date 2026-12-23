@@ -203,15 +203,16 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     }
 
     /// <summary>#242: a posição do NPC entre os moradores da casa (por id), a base de um lugar para cada um; nulo fora de casa ou no trabalho.</summary>
-    private static int? SleeperRank(WorldState world, Npc npc, Building building, bool groundOnly)
+    internal static int? SleeperRank(WorldState world, Npc npc, Building building, bool groundOnly)
     {
         if (groundOnly || npc.Household is not { } id || world.FindHousehold(id) is not { } household) return null;
+        // #516: com a cama de cada um, quem não tem a sua dorme no piso, não na cama de outro
+        if (world.ObjectCatalog is { } catalog && FamilyBeds.FloorTurnOf(world, npc, household, building) is { } turn) return HomeFurniture.BedSpots(building, catalog).Count + turn;
         int rank = 0;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)
             if (members[i].Value < npc.Id.Value) rank++;
-        // #516: com a cama de cada um, quem não tem a sua dorme no piso, não na cama de outro
-        return world.ObjectCatalog is { } catalog && catalog.FamilyBedsFor(building.BuildingTypeId) is not null ? rank + HomeFurniture.BedSpots(building, catalog).Count : rank;
+        return rank;
     }
 
     /// <summary>O lugar do <paramref name="rank"/>-ésimo morador: as camas primeiro; passadas as camas, o piso livre da casa (distinto
