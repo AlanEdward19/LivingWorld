@@ -139,6 +139,11 @@ public static class ScenarioLoaderV2
         var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
         if (!cosmos.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cosmos.Error!);
         world.UseCosmos(cosmos.Value);
+        var poolLife = LivingWorld.Simulation.Cities.Pool.PoolLifeScenarioBlock.Read(json);
+        if (!poolLife.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(poolLife.Error!);
+        if (LivingWorld.Simulation.Cities.Pool.PoolLifeScenarioBlock.NeverRecorded(poolLife.Value, world.HistoryRules) is { } unseen)
+            return Result<(WorldState, WorldClock)>.Fail(unseen);
+        world.UsePoolLife(poolLife.Value); // #212: bloco opcional PoolLife
         // alvo de fim de mundo e porto de viagem só se conferem com o universo montado
         if (world.Cosmos is { } universe && LivingWorld.Domain.Cosmos.WorldEnds.Error(universe) is { } cosmosError)
             return Result<(WorldState, WorldClock)>.Fail($"Cosmos.{cosmosError}");

@@ -639,6 +639,7 @@
   "Emergence": {
     "Enabled": true
   },
+  "PoolLife": { "Families": {}, "Memories": {} },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,
