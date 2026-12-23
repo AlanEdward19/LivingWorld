@@ -118,8 +118,8 @@ public sealed class RelationshipSystem : ISimulationSystem
     private void CollectAlive(WorldState world, IReadOnlyList<NpcId> ids, LivingWorld.Domain.Geography.CellCoord? at)
     {
         _people.Clear();
-        foreach (var id in ids)
-            if (world.FindNpc(id) is { IsAlive: true } npc && (at is null || npc.CurrentLocation == at.Value))
+        for (int i = 0; i < ids.Count; i++) // por índice (#153): o foreach pela interface encaixotava um enumerador por casa e por oficina
+            if (world.FindNpc(ids[i]) is { IsAlive: true } npc && (at is null || npc.CurrentLocation == at.Value))
                 _people.Add(npc);
         _people.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
     }
