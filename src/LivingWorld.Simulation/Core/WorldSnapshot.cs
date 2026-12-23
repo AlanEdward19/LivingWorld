@@ -379,6 +379,9 @@ public static class WorldSnapshot
         rehydrated.RestorePossession( // AD-197f: ausente = ninguém estranhou ninguém
             node.TryGetPropertyValue("Possession", out var possessionNode) && possessionNode is not null
                 ? possessionNode.Deserialize<LivingWorld.Simulation.Players.PossessionLedger>(JsonOptions) : null);
+        rehydrated.RestoreAfterlife( // #217: ausente = ninguém pode voltar, assombra ou lembra de outra vida
+            node.TryGetPropertyValue("Afterlife", out var afterlifeNode) && afterlifeNode is not null
+                ? afterlifeNode.Deserialize<LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeLedger>(JsonOptions) : null);
         rehydrated.RestoreReturnNews( // #63: ausente = nenhuma notícia de volta corre
             node.TryGetPropertyValue("ReturnNews", out var returnNewsNode) && returnNewsNode is not null
                 ? returnNewsNode.Deserialize<LivingWorld.Simulation.Players.ReturnNewsLedger>(JsonOptions) : null);
