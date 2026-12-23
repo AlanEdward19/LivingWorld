@@ -87,8 +87,9 @@ public class CareBeforeLeaving508Tests
         // #505 (AD-365): as duas pontas sem a comida por tipo, a agenda em que o vaivém foi achado (com ela o controle da 99 ficou em 2 contra 2: a manhã do Seu Tomás mudou)
         // #607: a medida é o próprio vaivém (chegou ao largo e voltou para casa em menos de 15 min), de todos os moradores. Antes era o pior dia de um só, um dia em 56 (6 contra 2): quem viaja com uma necessidade já
         // urgente passou a chegar na hora e aquele dia sumiu (2 contra 2), com a regra intacta. Em 8 sementes (99 e 1 a 7): 1 volta com o dado contra 30 sem ele; na 99, 0 contra 5
-        var with = Square(99, r => SandboxFixtures.WithoutFoodKinds505(r));
-        var without = Square(99, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
+        // #304: e sem a invenção (quem anda menos muda a agenda da 99, 0 contra 2). A regra segue: nas mesmas 8 sementes, com a invenção, 3 voltas com o dado contra 33 sem ele
+        var with = Square(99, r => SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(r)));
+        var without = Square(99, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(r)); });
         Assert.True(with.WorstDay <= 4, $"com o dado, pior dia: {with.WorstDay} idas e voltas ao largo");
         Assert.True(with.TurnedBack <= 1, $"com o dado, {with.TurnedBack} idas ao largo voltaram em menos de 15 min");
         Assert.True(without.TurnedBack >= with.TurnedBack + 3, $"sem o dado o vaivém do vaso e do café volta: {without.TurnedBack} contra {with.TurnedBack}"); // controle: é o worthMin que segura a saída

@@ -213,19 +213,31 @@ public static class HomeCommands
         var rooms = BuildingRooms.Of(building, catalog);
         if (floor < 0 || floor >= layout.FloorLayouts.Count) return "esse andar não existe";
         if (facing is not (0 or 90 or 180 or 270)) return "giro inválido (0, 90, 180 ou 270)";
+        return PlacementOn(FloorOf(layout, rooms, catalog, pieces, ignore, floor), catalog, pieces, ignore, item, floor, cell, facing);
+    }
+
+    /// <summary>O andar como a validação do lugar o vê, sem a peça <c>ignore</c>: não depende da célula nem do giro, então quem procura lugar (<see cref="HomeFit.Nearest"/>) o monta uma vez por andar (#304).</summary>
+    internal sealed record PlacementFloor(FloorLayout Layout, CachedRooms Rooms, Dictionary<CellCoord, BuildingMaterial> Materials, HashSet<CellCoord> Others, HashSet<CellCoord> FloorCells, HashSet<CellCoord> Walkable, HashSet<CellCoord> Doorways);
+
+    internal static PlacementFloor FloorOf(BuildingLayout layout, CachedRooms rooms, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int ignore, int floor)
+    {
         var floorLayout = layout.FloorLayouts[floor];
         var materials = floorLayout.Cells.ToDictionary(c => c.Cell, c => c.Material);
+        CellCoord? entry = FurniturePlanner.StartOf(materials, floor) is { } start ? FurniturePlanner.EntryOf(materials, start, floor) : null;
+        return new PlacementFloor(floorLayout, rooms, materials, HomeFurniture.CellsOf(pieces, catalog, floor, ignore),
+            materials.Where(kv => kv.Value == BuildingMaterial.Floor).Select(kv => kv.Key).ToHashSet(),
+            materials.Where(kv => InteriorWalkability.IsWalkable(kv.Value)).Select(kv => kv.Key).ToHashSet(), HomeEditor.Doorways(rooms.Floors[floor], entry));
+    }
+
+    internal static string? PlacementOn(PlacementFloor on, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int ignore, HomeItem item, int floor, CellCoord cell, int facing)
+    {
+        var (floorLayout, rooms, materials, others, floorCells, walkable, doorways) = on;
         if (!materials.TryGetValue(cell, out var material)) return "aqui não é piso da casa";
         if (material != BuildingMaterial.Floor) return "porta e escada ficam livres";
 
         // #266: a pegada inteira vale, no giro pedido: em piso, sem outra peça (#265: o que foi comprado espera no depósito, sem lugar reservado), fora da passagem das portas, sem atravessar parede, com lado livre
         var body = FurnitureBody.Of(catalog.Find(item.Object), cell, facing);
-        var others = HomeFurniture.CellsOf(pieces, catalog, floor, ignore);
-        CellCoord? entry = FurniturePlanner.StartOf(materials, floor) is { } start ? FurniturePlanner.EntryOf(materials, start, floor) : null;
         var walls = rooms.Blocked[floor];
-        var floorCells = materials.Where(kv => kv.Value == BuildingMaterial.Floor).Select(kv => kv.Key).ToHashSet();
-        var walkable = materials.Where(kv => InteriorWalkability.IsWalkable(kv.Value)).Select(kv => kv.Key).ToHashSet();
-        var doorways = HomeEditor.Doorways(rooms.Floors[floor], entry);
         if (FurniturePlacement.Refusal(body, floorCells, others, doorways, walls, walkable, needWall: item.Wall) is { } geometry) return geometry;
         foreach (var c in body.Cells)
             if (item.Rooms is { Count: > 0 } allowed && rooms.RoomAt(floor, c) is { } room && room.Kind is { } kind && !allowed.Contains(kind))

@@ -63,10 +63,11 @@ public class Making304Tests(ITestOutputHelper output)
         {
             bool off = Environment.GetEnvironmentVariable("LW_304_OFF") == "1";
             var run = Couple(body: false, 7, seed, off ? Off : null);
+            long before = GC.GetTotalAllocatedBytes(true);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             Live(run, days);
             var w = run.World;
-            string line = string.Create(CultureInfo.InvariantCulture, $"semente {seed} {days} dias {watch.ElapsedMilliseconds} ms vivos {w.Npcs.Count(n => n.IsAlive)} saúde {w.Npcs.Where(n => n.IsAlive).Average(n => n.Health):0.0} moeda {w.Npcs.Where(n => n.IsAlive).Sum(n => n.Wallet.Amount)} loja {w.FindWorkplace(new WorkplaceId(3))!.Treasury.Amount}\n{(off ? "" : Show(w))}\n");
+            string line = string.Create(CultureInfo.InvariantCulture, $"semente {seed} {days} dias {watch.ElapsedMilliseconds} ms {(GC.GetTotalAllocatedBytes(true) - before) / 1_048_576} MiB alocados vivos {w.Npcs.Count(n => n.IsAlive)} saúde {w.Npcs.Where(n => n.IsAlive).Average(n => n.Health):0.0} moeda {w.Npcs.Where(n => n.IsAlive).Sum(n => n.Wallet.Amount)} loja {w.FindWorkplace(new WorkplaceId(3))!.Treasury.Amount}\n{(off ? "" : Show(w))}\n");
             output.WriteLine(line);
             if (Environment.GetEnvironmentVariable("LW_304_OUT") is { Length: > 0 } path) File.AppendAllText(path, line);
         }
@@ -275,6 +276,32 @@ public class Making304Tests(ITestOutputHelper output)
         Assert.Equal((1L, 1L), (world.Makings!.Kinds[0].Trips, world.Makings.Kinds[0].OtherTrips));
         Assert.Equal(ride, Making.TripMs(world, run.Rafael, walk, now + 5 * WorldMillis.PerHour)); // ela voltou
         Assert.True(nature.MinGain > 1);
+    }
+
+    /// <summary>A busca de lugar monta o andar uma vez; a resposta é a mesma de validar cada célula e giro do zero (<c>HomeCommands.Placement</c>), em toda casa e peça.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Looking_for_a_place_gives_the_same_answer_as_trying_every_cell()
+    {
+        var world = Couple(body: false).World;
+        var catalog = world.ObjectCatalog!;
+        int found = 0, none = 0;
+        foreach (var house in world.Households.Where(h => h.Dwelling is not null).Select(h => world.FindBuilding(h.Dwelling!.Value)!).DistinctBy(b => b.Id))
+        {
+            var pieces = HomeFurniture.Of(house, catalog);
+            var floors = LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(house).Layout.FloorLayouts;
+            foreach (var item in catalog.Home!.Items)
+            {
+                bool Fits(HomeFitSpot at) => HomeCommands.Placement(house, catalog, catalog.Home, pieces, -1, item, at.Floor, new CellCoord(at.X, at.Y), at.Facing) is null;
+                if (HomeFit.Nearest(house, catalog, catalog.Home, item.Object, 0, null, 0) is { } spot) { found++; Assert.True(Fits(spot), $"{item.Object} em {spot}"); continue; }
+                none++;
+                for (int f = 0; f < floors.Count; f++)
+                    foreach (var c in floors[f].Cells)
+                        for (int turn = 0; turn < 360; turn += 90) Assert.False(Fits(new HomeFitSpot(f, c.Cell.X, c.Cell.Y, turn)), $"{item.Object} cabia");
+            }
+        }
+
+        Assert.True(found > 20 && none > 5, $"cabem {found}, não cabem {none}");
     }
 
     // ---------------- determinismo e borda ----------------
