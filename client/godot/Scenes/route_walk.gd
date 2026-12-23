@@ -41,7 +41,9 @@ var lane_goal := LANE ## #653: para onde a faixa vai aos poucos quando a pessoa 
 const LANE_MPS := 0.7 ## m/s de mundo com que ela vai (o mesmo do desvio, `NpcActor.AVOID_MPS`): de uma vez eram 0,21 m de lado num quadro
 var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
 var halt := 0.0 ## #653: horas de mundo que ainda fica de pé, à espera de quem está onde não cabem dois; cada olhada (`npc_renderer._fit`) renova
-var meet_side := 0.0 ## #653: o lado (+1 = a própria direita) combinado com quem vem de frente (`npc_renderer._meeting`); 0 = ninguém vem
+var meet := 0.0 ## #653: o desvio (células, + = direita) que escolheu na última olhada para quem vem de frente (`npc_renderer._meeting`)
+var meet_right := Vector3.ZERO ## ... e para que lado é a direita dele no ponto do encontro
+var meeting := false ## ... e se vinha alguém
 const MEET_LEGS := 12 ## trechos, dos dois juntos, que `closest` olha no máximo
 const FACING := -0.3 ## cosseno entre os rumos: abaixo disto, um vem de frente para o outro
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
@@ -209,11 +211,12 @@ func left() -> float:
 
 
 ## #653: onde e quando esta pessoa e a de `its` ficam mais perto, nas próximas `hours` horas de mundo, se cada uma seguir a sua rota no seu
-## passo e na sua faixa, sem desvio: (distância, quanto a outra passa à direita (+) ou à esquerda, no eixo do encontro, quanto está à frente
-## nesse eixo, daqui a quantas horas). Distância INF se nesse ponto não vêm de frente. Só posição e passo: o ritmo dos quadros não entra.
-func closest(its: RefCounted, hours: float) -> Vector4:
-	var none := Vector4(INF, 0.0, 0.0, 0.0)
-	if pace <= 0.0 or its.pace <= 0.0:
+## passo e na sua faixa, sem desvio: x = (de cá para lá no chão, daqui a quantas horas), y = o rumo desta ali, z = o da outra. INF nas horas
+## se ali não vêm de frente. Quem espera de pé (`halt`) conta parado. Só posição e passo: o ritmo dos quadros não entra.
+func closest(its: RefCounted, hours: float) -> Basis:
+	var none := Basis(Vector3(0.0, 0.0, INF), Vector3.ZERO, Vector3.ZERO)
+	var its_pace: float = its.pace if its.halt <= 0.0 else its.pace * 0.0001
+	if pace <= 0.0 or its_pace <= 0.0:
 		return none
 	var i := cursor
 	var j: int = its.cursor
@@ -236,13 +239,13 @@ func closest(its: RefCounted, hours: float) -> Vector4:
 			break
 		var u := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z) / length
 		var v := Vector2(its.points[j + 1].x - its.points[j].x, its.points[j + 1].z - its.points[j].z) / its_length
-		var span := minf(minf((along[i + 1] - mine) / pace, (its.along[j + 1] - theirs) / its.pace), left_hours)
+		var span := minf(minf((along[i + 1] - mine) / pace, (its.along[j + 1] - theirs) / its_pace), left_hours)
 		var lane_here := lane * clampf(minf(mine + span * pace, total - mine) / 0.5, 0.0, 1.0)
-		var its_lane: float = its.lane * clampf(minf(theirs + span * its.pace, its.total - theirs) / 0.5, 0.0, 1.0)
+		var its_lane: float = its.lane * clampf(minf(theirs + span * its_pace, its.total - theirs) / 0.5, 0.0, 1.0)
 		var from := Vector2(points[i].x, points[i].z) + u * (mine - along[i]) + Vector2(-u.y, u.x) * lane_here
 		var to: Vector2 = Vector2(its.points[j].x, its.points[j].z) + v * (theirs - its.along[j]) + Vector2(-v.y, v.x) * its_lane
 		var rel := to - from
-		var closing: Vector2 = v * its.pace - u * pace
+		var closing: Vector2 = v * its_pace - u * pace
 		var speed := closing.length_squared()
 		var t := clampf(-rel.dot(closing) / speed, 0.0, maxf(span, 0.0)) if speed > 0.0 else 0.0
 		rel += closing * t
@@ -255,13 +258,12 @@ func closest(its: RefCounted, hours: float) -> Vector4:
 			v_best = v
 		left_hours -= span
 		mine += span * pace
-		theirs += span * its.pace
+		theirs += span * its_pace
 		if left_hours <= 0.0 or mine >= total or theirs >= its.total:
 			break
 	if best == INF or u_best.dot(v_best) > FACING:
 		return none
-	var axis := (u_best - v_best).normalized()
-	return Vector4(sqrt(best), at.dot(Vector2(-axis.y, axis.x)), at.dot(axis), when)
+	return Basis(Vector3(at.x, at.y, when), Vector3(u_best.x, u_best.y, 0.0), Vector3(v_best.x, v_best.y, 0.0))
 
 
 ## #653: o caminho daqui até `reach` células adiante, no eixo da rota: o ponto de agora e as esquinas. Para numa virada de mais de 60°: dali
