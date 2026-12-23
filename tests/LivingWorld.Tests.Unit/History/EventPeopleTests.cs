@@ -104,6 +104,10 @@ public class EventPeopleTests
     [InlineData(WorldEventKind.SettlementFounded, "1|2|-1|novo")] // -1 = ninguém fundou
     [InlineData(WorldEventKind.ProfitDrawn, "1|city-2|3")]
     [InlineData(WorldEventKind.WindStorm, "1|2")]
+    [InlineData(WorldEventKind.DistantWorldEnded, "1|2|3|4|5|6|7")]
+    [InlineData(WorldEventKind.StrangerFell, "1|2|3|4|5|6|7|8|9")]
+    [InlineData(WorldEventKind.StrangerLost, "1|died")]
+    [InlineData(WorldEventKind.RelicFell, "1|2|3|4")]
     [InlineData(WorldEventKind.StructureDamaged, "1|cidade|100|0|2|3")] // 0 = ninguém, foi o vento
     public void What_is_not_about_people_names_nobody(WorldEventKind kind, string payload)
     {
@@ -142,6 +146,7 @@ public class EventPeopleTests
     [InlineData(WorldEventKind.AsteroidImpact, "999999|2|3|4")]
     [InlineData(WorldEventKind.GridFailure, "1|2|3")]
     [InlineData(WorldEventKind.WorldEnded, "1|StellarDeath")]
+    [InlineData(WorldEventKind.DistantWorldEnded, "999999|StellarDeath|3|4|5|6|7")]
     public void What_comes_from_the_sky_still_enters_the_record_of_a_scenario(WorldEventKind kind, string payload)
     {
         var world = World();
@@ -178,7 +183,7 @@ public class EventPeopleTests
     private static readonly HashSet<string> Things =
     [
         "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
-        "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo",
+        "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

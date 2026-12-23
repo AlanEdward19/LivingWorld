@@ -323,6 +323,11 @@ public class SocietyTrajectoryTests
     [InlineData(WorldEventKind.OutbreakEnded, "0|x|5", false)]
     [InlineData(WorldEventKind.Evicted, "0|3", true)] // #827: a casa 0 é onde esta pessoa mora; de quem não mora nela, o teste do despejo
     [InlineData(WorldEventKind.AsteroidImpact, "0|12|300|250", false)] // nem o impacto 0
+    [InlineData(WorldEventKind.DistantWorldEnded, "0|asteroid|1|x|9|5|4", false)] // nem o fim de um mundo longe, nem quem caiu de lá e se perdeu
+    [InlineData(WorldEventKind.StrangerFell, "0|1|5|3|4|2|2|0|5", false)]
+    [InlineData(WorldEventKind.StrangerLost, "0|died", false)]
+    [InlineData(WorldEventKind.RelicFell, "0|7|2|2", false)]
+    [InlineData(WorldEventKind.RelicFound, "0|7|3|fall", true)] // quem achou é a pessoa
     [InlineData(WorldEventKind.GridFailure, "0|600|40", false)]
     [InlineData(WorldEventKind.WorldEnded, "0|impact", false)]
     [InlineData(WorldEventKind.SkySign, "0|Comet|400", false)]

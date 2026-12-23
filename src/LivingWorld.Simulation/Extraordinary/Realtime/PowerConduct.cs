@@ -94,7 +94,7 @@ public static class PowerConduct
         if (npc.Health > DesperateHealth && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id)) return false;
         long now = world.CurrentDate.TotalMilliseconds;
         bool started = PowerCombat.Started(npc, target, now); // quem começou não se defende de quem devolveu
-        npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = started ? 0 : target.Id.Value, AnswersUntilMs = started ? 0 : now + PowerCombat.DefenseMs });
+        npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = started ? 0 : target.Id.Value, AnswersUntilMs = started ? 0 : now + PowerCombat.DefenseMs(world) });
         Transform(world, ctx, npc);
         return Choose(world, ctx, npc, target) is { } power && PowerCommands.Use(world, ctx, npc, power, target.Id, null) is { IsSuccess: true, Value.Applied: true };
     }
