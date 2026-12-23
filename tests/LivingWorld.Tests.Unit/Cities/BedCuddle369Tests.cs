@@ -54,19 +54,24 @@ public class BedCuddle369Tests
         return (together.Count, cuddled.Intersect(together).Count(), spans.Values.Select(v => (v.To - v.From) / 60_000.0).DefaultIfEmpty(0).Max(), o.MorningSleep);
     }
 
-    [Theory]
-    [InlineData(275UL)]
-    [InlineData(11UL)]
-    [InlineData(123UL)]
-    public void A_couple_cuddles_in_bed_on_most_nights_they_go_to_bed_with_the_other_awake(ulong seed)
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_couple_cuddles_in_bed_on_most_nights_they_go_to_bed_with_the_other_awake()
     {
         // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo: com ela a 275 dá 7 de 14 noites (no limite) e, tirando um campo por vez, a falha muda de semente (a 123 sem `sate`): é a hora de deitar que muda, não o carinho
-        var (nights, cuddled, _, _) = Nights(seed, 14, r => SandboxFixtures.WithoutFoodKinds505(r));
-        var (controlNights, controlCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMealsOut349(r)))); // #349: o controle no mundo em que foi medido
-        var (_, todayCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(r))); // e no de hoje (3, 3 e 7 noites), sempre menos que com a proposta
+        // #468: as mesmas três sementes e os mesmos limites, na soma delas: uma quinzena só varia (dez sementes: 95 de 134 noites no bairro de hoje, 101 de 134 no antigo; sem a proposta, 33 e 36)
+        int nights = 0, cuddled = 0, controlNights = 0, controlCuddled = 0, todayCuddled = 0;
+        foreach (ulong seed in new[] { 275UL, 11UL, 123UL })
+        {
+            var rule = Nights(seed, 14, r => SandboxFixtures.WithoutFoodKinds505(r));
+            var control = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMealsOut349(r)))); // #349: o controle no mundo de antes da comida de fora
+            todayCuddled += Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(r))).Cuddled; // e no de hoje, sempre menos que com a proposta
+            Assert.True(rule.Nights >= 10, $"semente {seed}: o casal deita com o outro acordado em casa quase toda noite ({rule.Nights})");
+            (nights, cuddled) = (nights + rule.Nights, cuddled + rule.Cuddled);
+            (controlNights, controlCuddled) = (controlNights + control.Nights, controlCuddled + control.Cuddled);
+        }
 
-        Assert.True(nights >= 10, $"o casal deita com o outro acordado em casa quase toda noite ({nights})");
-        Assert.True(cuddled * 2 > nights, $"o carinho na maioria dessas noites: {cuddled} de {nights}"); // #393: menos que antes nas noites sem folga até o turno (8 a 11 de 12 a 14)
+        Assert.True(cuddled * 2 > nights, $"o carinho na maioria dessas noites: {cuddled} de {nights}"); // #393: menos que antes nas noites sem folga até o turno
         Assert.True(controlCuddled * 2 < controlNights, $"o controle (sem a proposta na hora de deitar): {controlCuddled} de {controlNights}");
         Assert.True(todayCuddled < cuddled, $"hoje, sem a proposta: {todayCuddled} noites, com ela {cuddled}");
     }

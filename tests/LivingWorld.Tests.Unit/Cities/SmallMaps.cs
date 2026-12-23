@@ -25,4 +25,33 @@ internal static class SmallMaps
         root["CityLayout"] = JsonNode.Parse("""{ "Sizes": null, "StreetWidthCells": 1, "SquareRadiusCells": 1, "MaxStreetCells": 40, "LaneSpacingCells": 13, "FarmerCroftCells": 2, "ArtisanCroftCells": 1 }""");
         return root;
     }
+
+    /// <summary>O bairro do sandbox de antes da #468 (24×24 células, ruas de 1,5 m, planta antiga). É o mundo dos controles "sem o dado" achados na semana de uma semente dele: em metros reais
+    /// a pessoa anda mais e a mesma semente tem outra semana. O comportamento com o dado se mede no bairro de hoje.</summary>
+    public static JsonObject OldNeighborhood(JsonObject root)
+    {
+        (root["Width"], root["Height"], root["RegionSize"], root["VillageX"], root["VillageY"]) = (24, 24, 24, 12, 12);
+        root["Settlements"]!.AsArray().Single()!["X"] = 12;
+        root["Settlements"]!.AsArray().Single()!["Y"] = 12;
+        (root["Cities"]!.AsArray().Single()!["X"], root["Cities"]!.AsArray().Single()!["Y"]) = (12, 12);
+        root.Remove("SeekCompanyMaxCells");
+        // a visita de antes: de vizinho a até 30 m, com a vontade que cabia nessa distância
+        bool own = root["Social"] is not null;
+        var social = root["Social"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone();
+        if (social["visits"] is JsonObject visits && visits["custom"] is JsonObject custom && (double?)custom["nearM"] == 60)
+            (custom["nearM"], visits["maxDistanceM"], visits["want"]!["base"]) = (30, 40, 12);
+        if (!own) root["Social"] = social;
+        (int X, int Y)[] shops = [(14, 14), (18, 14), (9, 14), (14, 10), (23, 12), (12, 12), (16, 12), (8, 12)];
+        var places = root["Workplaces"]!.AsArray();
+        for (int i = 0; i < places.Count; i++) (places[i]!["X"], places[i]!["Y"]) = shops[i];
+        var cells = new JsonArray();
+        for (int y = 0; y < 24; y++)
+            for (int x = 0; x < 24; x++)
+                cells.Add(new JsonObject { ["X"] = x, ["Y"] = y, ["Terrain"] = 1, ["Biome"] = 1, ["Altitude"] = 0 });
+        root["Cells"] = cells;
+        var layout = root["CityLayout"]!.AsObject();
+        layout.Remove("PathLotsKeepFrontYard");
+        (layout["ChainedBoundsReachCells"], layout["Sizes"], layout["StreetWidthCells"], layout["MaxStreetCells"], layout["LaneSpacingCells"]) = (12, null, 1, 40, 13);
+        return root;
+    }
 }

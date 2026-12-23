@@ -58,6 +58,11 @@ public sealed record CityLayoutRules(
     /// ordem (~2 m: 1 célula), em células. 1 = a rua de uma célula de antes.</summary>
     public int StreetWidthCells { get; init; } = 3;
 
+    /// <summary>#468: a casa achada pelo caminho a pé também guarda o quintal da frente (e a calçada) entre a porta e a rua. Desligado, essa busca aceitava a porta
+    /// colada na rua, em cima da calçada, quando o lugar ficava mais perto do largo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PathLotsKeepFrontYard { get; init; }
+
     /// <summary>AD-176: rua de verdade (pisoteio, superfície, rota, calçamento). O traçado acima vira só a reserva de espaço.</summary>
     public StreetRules Streets { get; init; } = StreetRules.Default;
 

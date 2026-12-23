@@ -508,6 +508,7 @@
   "HysteresisEnabled": true,
   "ContinuityBonus": 25,
   "HomelessSleepEfficiency": 0.5,
+  "SeekCompanyMaxCells": 24,
   "MaxDurationHours": {
     "Eat": 1,
     "Sleep": 10,
@@ -671,6 +672,7 @@
     "SideSetbackCells": 2,
     "FarmerCroftCells": 3,
     "CentralDepthCells": 0,
+    "PathLotsKeepFrontYard": true,
     "SidewalkCells": 1,
     "Streets": {
       "Pavement": { "Street": "Stone", "Sidewalk": "Gravel", "SidewalkWidth": 1 },

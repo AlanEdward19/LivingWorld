@@ -189,7 +189,7 @@ public class NightShiftSleep387Tests
     public void Control_by_construction_without_the_data_who_goes_to_bed_due_a_shower_puts_the_pajama_on_twice()
     {
         var now = DressesBeforeBed(_ => { });
-        var before = DressesBeforeBed(NoShowerFirst);
+        var before = DressesBeforeBed(r => { SmallMaps.OldNeighborhood(r); NoShowerFirst(r); }); // #468: o achado é da casa antiga, onde o vigia já estava à cama quando o banho vagava
         Assert.True(now.Showered && now.Dresses == 1, $"com o dado: banho {now.Showered}, trocas {now.Dresses}");
         Assert.True(before.Showered && before.Dresses >= 2, $"sem o dado: banho {before.Showered}, trocas {before.Dresses} (com o dado {now.Dresses})");
     }

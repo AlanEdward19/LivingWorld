@@ -27,7 +27,11 @@ pessoa. Vista de dentro (1ª e 3ª pessoa), a vila parecia de brinquedo. Agora o
 - O alcance da cidade cresceu com os lotes: a folga em volta do limite (absorção, lote novo, cidade-filha) é ao menos
   `CityRingCells` = 8 (rua + quintais) e a cadeia a partir do miolo é ao menos `ChainCellsPerSqrtPerson` × √população (2,5).
 - O mapa gerado dá ~70 células (157 m²) por pessoa (antes 30, da casa 3×3): casa, quintal, rua e a parte do celeiro e da oficina;
-  o menor lugarejo tem 30 células de lado (45 m). Cenário autorado (como o `sandbox-casal`, 24 × 24) declara o próprio traçado.
+  o menor lugarejo tem 30 células de lado (45 m). Os cenários autorados seguem a mesma tabela de
+  tamanhos e a rua de 4,5 m (#468): `default` e `periods/medieval` em 120 × 120 células (180 m), `sandbox-casal` em 56 × 56 (84 m).
+- `CityLayout.PathLotsKeepFrontYard` (#468): o lote que chega à rua por uma vereda também guarda o recuo da frente. Sem ele, a porta podia
+  nascer colada na rua, com a casa em cima da calçada. Ausente = como antes; só o `sandbox-casal` o liga.
+- Celeiro do menu: com a água em rio, lago e brejo (#215) há chão seco para o tamanho da turma, maior que 9 × 12 m nos três mundos.
 
 ## Árvore (`Domain/Geography/TreeGrowth`, `PlayerNature`)
 - Espécie pelo sorteio da célula (sal 7, por peso): carvalho, faia, freixo, bétula, pinheiro, amieiro e bordo, com altura adulta

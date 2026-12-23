@@ -19,7 +19,7 @@ public class SquareOutingTurnedBack493Tests
         long arrivedMs = -1;
         var run = Couple(body: false, 7, seed, edit);
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
-        var square = new CellCoord(12, 12);
+        var square = run.World.Cities.First().Location; // #468: o largo de cada mapa (era a célula fixa do antigo)
         var perDay = new Dictionary<long, int>();
         var prev = tomas.CurrentLocation;
         Live(run, days, world =>
