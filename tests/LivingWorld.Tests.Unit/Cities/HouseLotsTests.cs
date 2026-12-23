@@ -48,8 +48,10 @@ public class HouseLotsTests
         Assert.True(DwellingCapacity.FloorsOf(home) > 1, "a casa do menu é sobrado");
         Assert.Equal(1, DwellingCapacity.Of(family, home)); // de uma família só, com os dois andares
         Assert.Equal(DwellingCapacity.FloorsOf(home), DwellingCapacity.CrowdUnits(family, home)); // o aperto segue sendo gente por andar
-        // o resto do traçado é o padrão: do dado vêm só a regra da casa e o alcance dos lotes pela gente (o dobro de casas, a mesma área por casa)
-        Assert.Equal(CityLayoutRules.Default with { Sizes = BuildingSizeRules.Default with { HouseholdsPerHouse = 1, ChainCellsPerSqrtPerson = LivingWorld.Api.Periods.DefaultPeriodSeeder.FamilyHouseChain } }, family.CityRules.EffectiveLayout());
+        // o resto do traçado é o da vila de código: do dado vêm só a regra da casa, o alcance dos lotes pela gente (o dobro de casas, a mesma área por casa)
+        // e a ferraria que incomoda (#195), que as duas vilas declaram igual
+        var expected = ScenarioRunner.DefaultCityLayout with { Sizes = BuildingSizeRules.Default with { HouseholdsPerHouse = 1, ChainCellsPerSqrtPerson = LivingWorld.Api.Periods.DefaultPeriodSeeder.FamilyHouseChain } };
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(expected), System.Text.Json.JsonSerializer.Serialize(family.CityRules.EffectiveLayout()));
     }
 
     /// <summary>Num térreo de 6 × 4 células com sala, cozinha e quarto, o corte pela área deixava a cozinha numa faixa de 4 × 1 (1,5 m de largura,

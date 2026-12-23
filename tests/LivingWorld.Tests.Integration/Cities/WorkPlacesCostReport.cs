@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
@@ -43,12 +42,12 @@ public class WorkPlacesCostReport
                     cold.Add(Time(() => Choose(world, type, crew, rule: true)));
                     warm.Add(Time(() => Choose(world, type, crew, rule: true)));
                 }
-                Line($"escolha {name} seed={seed} pop={people} antes={Mid(before)} depois_frio={Mid(cold)} depois_quente={Mid(warm)}");
+                Line($"escolha {name} seed={seed} pop={people} antes={Mid(before)} depois_frio={Mid(cold)} depois_quente={Mid(warm)} lote={Choose(world, type, crew, rule: true)}");
             }
-            const int hours = 24 * 30;
+            long hours = world.Calendar.HoursPerYear;
             int shops = world.Workplaces.Count;
             var tick = Time(() => clock.Run(world, hours));
-            Line($"tick seed={seed} pop={people} ms={tick.Ms / hours:F3} bytes={tick.Bytes / hours} oficinas_abertas={world.Workplaces.Count - shops}");
+            Line($"tick seed={seed} pop={people} ms={tick.Ms / hours:F3} bytes={tick.Bytes / hours} oficinas_abertas={world.Workplaces.Count - shops} mundo={WorldSnapshot.CanonicalHash(world)[..12]}");
         }
     }
 

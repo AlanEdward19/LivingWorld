@@ -31,3 +31,7 @@ centro. O valor da casa e os lotes seguintes já partem do largo. Quem funda sem
 - Vale só com a rua e a busca de água de verdade e com água no mapa; sem isso, o lote mais perto do largo, como antes.
 - `StreetRules.Places` nulo (`LW_195=off`) devolve a colocação de antes.
 - Os números do incômodo (raio, dias de jornal) são estimativas sem fonte firme. **Precisam de conferência.**
+
+## Custo
+A escolha só acontece quando alguém abre: 2 ou 3 vezes em cinco anos na metrópole do menu (cerca de 440 pessoas), 8 a 18 ms e 2,6 a 2,8 MB cada.
+Diluída no tick dá no máximo 1,0008 em tempo e 1,005 em alocação. `WorkPlacesCostReport` (relatório, fora do gate) repete a medida da escolha.

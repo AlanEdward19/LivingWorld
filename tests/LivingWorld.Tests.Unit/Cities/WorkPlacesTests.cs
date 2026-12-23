@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Cities;
 

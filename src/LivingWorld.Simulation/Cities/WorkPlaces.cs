@@ -94,7 +94,8 @@ internal static class WorkPlaces
         private int _crew;
         private double _strength;
         private bool _field;
-        private HashSet<CellCoord>? _taken;
+        private bool[]? _taken;
+        private long[] _nearest = [];
         private CityBounds _bounds;
 
         public List<CellCoord> Anchors { get; } = [];
@@ -152,6 +153,9 @@ internal static class WorkPlaces
             }
             Gather(anyone: false);
             if (_workers.Count == 0) Gather(anyone: true);
+            var ordered = _workers.OrderBy(w => w.Home.Y).ThenBy(w => w.Home.X).ToList(); // estável: no empate, a ordem das casas
+            _workers.Clear();
+            _workers.AddRange(ordered);
         }
 
         /// <summary>As viagens por ano entre ela e quem compra o que ela faz (outro local que usa isso de insumo ou de ferramenta; as casas,
@@ -184,20 +188,26 @@ internal static class WorkPlaces
         }
 
         /// <summary>O chão que não pode virar campo: prédio, rua, quintal e caminho de porta, e o campo de outra lavoura.</summary>
-        private static HashSet<CellCoord> Taken(WorldState world, City city, CityBounds bounds)
+        private static bool[] Taken(WorldState world, City city, CityBounds bounds)
         {
-            var taken = WorkStands.BlockedCells(world);
-            taken.UnionWith(CityStreets.Of(world, city).Set);
+            int width = world.Map.Width, height = world.Map.Height;
+            var taken = new bool[width * height]; // uma marca por célula do mapa: a cidade grande tem milhares de células ocupadas
+            void Mark(int x, int y)
+            {
+                if (x >= 0 && y >= 0 && x < width && y < height) taken[y * width + x] = true;
+            }
+            foreach (var cell in WorkStands.KnownBlockedCells(world)) Mark(cell.X, cell.Y);
+            foreach (var cell in CityStreets.Of(world, city).Set) Mark(cell.X, cell.Y);
             var ground = CityOccupancy.GroundOfCity(world, city, bounds, new BuildingId(world.NextBuildingId));
-            taken.UnionWith(ground.Crofts);
-            taken.UnionWith(ground.Passages);
+            foreach (var cell in ground.Crofts) Mark(cell.X, cell.Y);
+            foreach (var cell in ground.Passages) Mark(cell.X, cell.Y);
             foreach (var w in world.Workplaces)
             {
                 if (w.City != city.Id || w.Closed || !WorkStands.IsField(w) || w.Building is not { } id || world.FindBuilding(id) is not { Position: not null } barn) continue;
                 int plot = Math.Max(1, world.Players.FieldPlotCells);
                 foreach (var stand in WorkStands.StandsOf(world, barn, w))
                     for (int y = 0; y < plot; y++)
-                        for (int x = 0; x < plot; x++) taken.Add(new CellCoord(stand.X + x, stand.Y + y));
+                        for (int x = 0; x < plot; x++) Mark(stand.X + x, stand.Y + y);
             }
             return taken;
         }
@@ -211,9 +221,10 @@ internal static class WorkPlaces
             // a turma: quem mora mais perto é quem vem (a contratação procura a vaga mais perto de casa)
             double hours = 0;
             int left = _crew;
-            foreach (var (home, workers) in _workers.OrderBy(w => Apart(w.Home, cell)).ThenBy(w => w.Home.Y).ThenBy(w => w.Home.X))
+            foreach (long key in Nearest(cell))
             {
                 if (left <= 0) break;
+                var (home, workers) = _workers[(int)(key & int.MaxValue)];
                 int come = Math.Min(left, workers);
                 hours += 2 * come * days * StreetRoutes.CostOf(world, home, cell).Cost;
                 left -= come;
@@ -225,6 +236,16 @@ internal static class WorkPlaces
             foreach (var (home, already) in _neighbours)
                 cost += Math.Max(0, NuisanceTo(rules, _strength, Apart(home, cell)) - already) * rules.NuisanceDaysPerYear * dayWage;
             return _field ? cost + Land(world, cell, days, hourValue, dayWage) : cost;
+        }
+
+        /// <summary>As casas de quem pode vir, da mais perto do lote à mais longe: a distância na metade de cima da chave, e na de baixo o lugar na lista,
+        /// que já está por linha e coluna (<see cref="Of"/>). A mesma folha serve a todos os lotes da escolha.</summary>
+        private ReadOnlySpan<long> Nearest(CellCoord cell)
+        {
+            if (_nearest.Length != _workers.Count) _nearest = new long[_workers.Count];
+            for (int i = 0; i < _nearest.Length; i++) _nearest[i] = ((long)Apart(_workers[i].Home, cell) << 32) | (uint)i;
+            Array.Sort(_nearest);
+            return _nearest;
         }
 
         /// <summary>A lavoura: a caminhada de cada dia do celeiro ao canteiro (a terra livre mais perto), o dia perdido de quem fica sem
@@ -258,7 +279,7 @@ internal static class WorkPlaces
             int Free(int x, int y, ref int inside)
             {
                 var at = new CellCoord(x, y);
-                if (_taken!.Contains(at) || !world.Map.TryGetCell(at, out var ground) || ground.HasWater) return 0;
+                if (!world.Map.TryGetCell(at, out var ground) || _taken![y * world.Map.Width + x] || ground.HasWater) return 0;
                 if (_bounds.Contains(at)) inside++;
                 return 1;
             }
