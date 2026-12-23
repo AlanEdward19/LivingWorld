@@ -1,7 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
-using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Integration.Periods;

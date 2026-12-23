@@ -22,7 +22,9 @@ internal sealed record PeriodCustoms(FamilyRules Family, CrimeRules? Crime, Inve
         var crime = RuleBlock.Over(root, "Crime", CrimeRules.Default);
         if (!crime.IsSuccess) return Result<PeriodCustoms>.Fail(crime.Error!);
         if (crime.Value!.Inheritance.SpouseShare is < 0 or > 1) return Result<PeriodCustoms>.Fail("Crime.Inheritance.SpouseShare: fora de [0,1]");
-        var invention = InventionScenarioReader.Read(root["Invention"], Epochs.Declared(root));
+        // #177: a química do cenário só vale contra doença que ele tem
+        var diseases = root["Invention"]?["Chemistry"] is null ? null : WorldRulesScenarioLoader.LoadDisease(root.ToJsonString()).Value;
+        var invention = InventionScenarioReader.Read(root["Invention"], diseases ?? LivingWorld.Domain.Health.DiseaseRules.Disabled, Epochs.Declared(root));
         if (!invention.IsSuccess) return Result<PeriodCustoms>.Fail(invention.Error!);
         var agriculture = RuleBlock.Over(root, "CropYear", AgricultureRules.Default);
         if (!agriculture.IsSuccess) return Result<PeriodCustoms>.Fail(agriculture.Error!);

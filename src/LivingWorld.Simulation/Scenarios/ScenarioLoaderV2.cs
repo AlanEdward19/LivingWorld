@@ -151,6 +151,8 @@ public static class ScenarioLoaderV2
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);
         if (!multiverse.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(multiverse.Error!);
+        if (multiverse.Value?.Words?.Validate(id => world.PopulationCatalog.IsValidProfession(new(id)), id => world.Map.Catalog.IsValidResource(new(id))) is { } unknown)
+            return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
         world.UseMultiverse(multiverse.Value);
         world.UsePresence(presence.Value); // #68: bloco opcional Presence
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
@@ -166,6 +168,8 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail(mute.Error!);
             if (players?.Possession.PursuitMinutesValue is < 1 or > 60) // #954
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.PursuitMinutesValue: deve ficar entre 1 e 60");
+            if (players?.Possession.SightingMinutesValue is < 1 or > 1440) // #1059
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession.SightingMinutesValue: deve ficar entre 1 e 1440");
             world.UsePlayers(players);
         }
 

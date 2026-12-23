@@ -158,8 +158,20 @@ public static class Leavings
     /// viagem começa nesta hora); devolve verdadeiro para a decisão virar a viagem.</summary>
     internal static bool WantsToFetch(WorldState world, Npc npc, long now)
     {
-        if (!On(world) || world.Invention!.Leavings is not { Count: > 0 } list || npc.Household is not { } h) return false;
-        if (npc.CurrentAction == ActionType.Travel || !Grown(world, npc)) return false;
+        if (ToFetch(world, npc) is not { } l) return false;
+        world.Invention!.PutLeaving(l with { FetcherId = npc.Id.Value, FetchTick = now });
+        world.InventionTally.LeavingsFetches++;
+        return true;
+    }
+
+    /// <summary>#841: a resposta que <see cref="WantsToFetch"/> daria agora, sem marcar a ida.</summary>
+    internal static bool WouldFetch(WorldState world, Npc npc) => ToFetch(world, npc) is not null;
+
+    /// <summary>O espólio que a pessoa iria buscar agora; nulo = nenhum. Só leitura.</summary>
+    private static Leaving? ToFetch(WorldState world, Npc npc)
+    {
+        if (!On(world) || world.Invention!.Leavings is not { Count: > 0 } list || npc.Household is not { } h) return null;
+        if (npc.CurrentAction == ActionType.Travel || !Grown(world, npc)) return null;
         var rules = world.InventionRules!.Leavings;
         foreach (var l in list)
         {
@@ -167,11 +179,9 @@ public static class Leavings
             var cell = new CellCoord(l.X, l.Y);
             if (cell == npc.CurrentLocation || !CanTakeSomething(world, npc, l)) continue;
             if (Mobility.TravelTicks(world, npc, npc.CurrentLocation, cell, 1.0) > rules.MaxFetchHours) continue;
-            world.Invention.PutLeaving(l with { FetcherId = npc.Id.Value, FetchTick = now });
-            world.InventionTally.LeavingsFetches++;
-            return true;
+            return l;
         }
-        return false;
+        return null;
     }
 
     /// <summary>A ida de busca ainda vale: quem foi está vivo e viajando desde a hora em que decidiu ir.</summary>

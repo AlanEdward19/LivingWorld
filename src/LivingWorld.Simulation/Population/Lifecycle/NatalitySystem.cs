@@ -189,6 +189,9 @@ public sealed class NatalitySystem : ISimulationSystem
     /// a inventou), ela é usuária (sorteio fixo contra a norma) e já tem os filhos que quer ou ainda adia o primeiro. Sem tecnologia: 0, sem custo.</summary>
     public static double ContraceptiveProtection(WorldState world, Npc woman)
     {
+        // #177: com a química no mundo vale o que ela mesma usa e o efeito medido, nunca uma categoria de tecnologia
+        if (LivingWorld.Simulation.Invention.ChemistryInvention.Rules(world) is { } chemistry)
+            return LivingWorld.Simulation.Invention.ChemistryInvention.Protection(world, chemistry, woman);
         if (world.Technologies.Count == 0) return 0;
         var rules = world.PopulationRules.Fertility.Contraception;
         bool postpones = rules.PostponeUntilAgeYears is { } until && woman.AgeYears(world.CurrentDate) < until; // #183: adia o primeiro filho
@@ -368,6 +371,7 @@ public sealed class NatalitySystem : ISimulationSystem
         }
 
         ApplyDeliveryStrain(mother, physiology, risk);
+        LivingWorld.Simulation.Invention.ChemistryInvention.OnBirth(world, mother, father); // #177: um filho a mais do que a casa quer
         PostpartumMood(world, ctx, mother, now);
         LivingWorld.Simulation.Health.Lactation.RefreshHousehold(world, mother, now);
     }

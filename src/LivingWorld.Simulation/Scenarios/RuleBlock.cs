@@ -25,6 +25,7 @@ internal static class RuleBlock
 
     public static Result<T> Over<T>(JsonObject block, string key, T standard, bool strict) where T : class
     {
+        if (block.Count == 0) return Result<T>.Ok(standard); // nada declarado: o próprio padrão, não uma cópia
         try
         {
             var merged = JsonSerializer.SerializeToNode(standard, Lenient)!.AsObject();
