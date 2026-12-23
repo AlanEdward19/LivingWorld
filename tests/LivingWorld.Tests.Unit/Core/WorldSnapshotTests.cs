@@ -166,6 +166,10 @@ public class WorldSnapshotTests
         var credit = new LivingWorld.Simulation.Economy.Credit.CreditLedger();
         credit.Add(new LivingWorld.Simulation.Economy.Credit.Loan { Lender = 1, Borrower = 2, Principal = 10, Balance = 11, Installment = 1 });
         world.RestoreCredit(credit);
+        // #171: uma casa com dono, para o mutador ter folha em Titles.
+        var titles = new LivingWorld.Simulation.Economy.Tenure.TitleLedger();
+        titles.Add(new LivingWorld.Simulation.Economy.Tenure.HomeTitle { Building = 1, City = new Guid("00000000-0000-0000-0000-000000000001"), Owner = 1 });
+        world.RestoreTitles(titles);
         // AD-183: um feito no livro da honra, para o mutador ter folha em Honor.
         world.RestoreHonor(new LivingWorld.Simulation.Population.Naming.HonorLedger
         {

@@ -84,6 +84,7 @@ public class PositionalSnapshotTests
         world.RestoreIllness(new LivingWorld.Simulation.Objects.IllnessLedger { Cases = [new() { Npc = 1, Profile = "cold", Via = "ambient" }] }); // #321: sem doença no livro some do snapshot
         world.RestoreCareers(new LivingWorld.Simulation.Careers.CareerLedger { Jobs = [new() { Npc = 1, Career = "escritorio", Employer = 1 }] }); // #263: livro de carreiras vazio some do snapshot
         world.CreditBook.AddArrear(1, 2, 3); // AD-155: livro do crédito vazio some do snapshot
+        world.TitleBook.Add(new LivingWorld.Simulation.Economy.Tenure.HomeTitle { Building = 1, City = new Guid("00000000-0000-0000-0000-000000000001"), Owner = 1 }); // #171: livro de posses vazio some do snapshot
         world.RestoreHonor(new LivingWorld.Simulation.Population.Naming.HonorLedger { Records = [new() { Npc = 1, Honor = 5 }] }); // AD-183
         var tree = WorldSnapshot.BuildPersistentTree(world);
 
