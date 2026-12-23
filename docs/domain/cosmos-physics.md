@@ -46,4 +46,13 @@ Nada de `Math.Sin/Exp/Log/Pow` (variam por plataforma): seno e cosseno de `Deter
 logaritmo por série curta com redução exata, arco-tangente por série. Só + − × ÷ e raiz, então o mesmo universo em toda máquina.
 
 ## Custo
-Setor mais denso (3.896 estrelas): ~1,1 ms (aceite: 5 ms). Um milhão de estrelas percorridas com menos de 50 MB alocados.
+Setor mais denso (no teto, 4.000 estrelas): ~1 ms (aceite: 5 ms). Um milhão de estrelas percorridas com menos de 50 MB alocados.
+
+## O sorteio contra o que se observa
+Gigantes de 30 a 6.000 Terras por 100 estrelas, em 1.000 de 0,8 a 1,2 massa solar: 18 entre 2 e 8 UA e 7 entre 8 e 32 UA. A California Legacy Survey
+mede cerca de 14 e 9 ([Fulton et al. 2021](https://arxiv.org/abs/2105.11584)). Cinturão de gelo: 58%. Herschel vê disco em 17% das estrelas F a K,
+mas só os mais brilhantes, e o de Kuiper fica perto da mediana ([Sibthorpe et al. 2018](https://arxiv.org/abs/1803.00072)). Cinturão de asteroides: 8%; não há medida de
+quantas estrelas têm um. As taxas ficam como estão: a maioria das casas sorteadas não tem gigante, e por isso os mundos do menu declaram o seu sistema.
+
+O centro da galáxia não tem disco fino, como Sgr A*: cai pouco gás (5 a 10 bilionésimos de Sol por ano) e ele quase não brilha
+([EHT 2022](https://discovery.ucl.ac.uk/id/eprint/10149326/)). Disco brilhante aparece em buraco negro de estrela: uns 9 a menos de 160 anos-luz de casa.
