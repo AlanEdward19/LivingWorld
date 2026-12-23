@@ -1,6 +1,7 @@
 # ADR-0070: Pacotes de dado (mods sem script) e a rota do catálogo de poderes
 
-- **Status**: aceito (o dono aprovou o formato na #106 e a rota pública na #64, em 2026-12-22)
+- **Status**: proposto (a aprovação do formato e da rota pública está registrada na #106 e na #64, em 2026-12-22; passa a "aceito" quando o dono
+  confirmar no PR #702)
 - **Data**: 2026-12-22
 - **Decisores**: Alan Edward (dono), agente da #106/#64
 

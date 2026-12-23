@@ -1,6 +1,6 @@
 {
   "name": "string",
-  "packs": [
+  "packs?": [
     {
       "id": "string",
       "name": "string",

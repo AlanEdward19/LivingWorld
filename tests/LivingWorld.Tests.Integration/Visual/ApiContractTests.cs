@@ -238,7 +238,11 @@ public class ApiContractTests
             Optional(shape!, "skipHoursPerSecond", "number");
         }
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
-        if (name == "world-info") shape!["packs"] = new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" });
+        if (name == "world-info")
+        {
+            shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
+            Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
+        }
         if (name == "packs")
         {
             shape![0]!["requires"] = new JsonArray("string");

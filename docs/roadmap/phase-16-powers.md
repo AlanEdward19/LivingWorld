@@ -7,7 +7,7 @@
 > `switch` por nome em `Simulation/Extraordinary/` (teste de arquitetura). Cada mecânica declara
 > seus `Primitives`; o catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do registro e o
 > `ExtraordinaryScenarioLoader` recusa na carga token que nenhuma mecânica aceite.
-> A rota `GET /authoring/extraordinary/primitives` (aprovada pelo dono, [ADR-0070](../adr/ADR-0070-pacotes-de-dado.md)) publica o catálogo
+> A rota `GET /authoring/extraordinary/primitives` (proposta no [ADR-0070](../adr/ADR-0070-pacotes-de-dado.md)) publica o catálogo
 > inteiro: um teste compara a resposta com o registro, e um poder montado só com ela é aceito, concedido e usado.
 > **Falta**: fechar a fase no `ROADMAP.md` e rodar o Verifier independente.
 
