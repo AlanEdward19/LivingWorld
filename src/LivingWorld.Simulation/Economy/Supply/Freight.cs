@@ -9,7 +9,8 @@ namespace LivingWorld.Simulation.Economy.Supply;
 
 /// <summary>O frete entre oficinas (#179, <see cref="LivingWorld.Domain.Invention.HaulRules.Freight"/>): o insumo que uma oficina ou a cidade compra
 /// de outra só chega se um empregado o trouxer. Ele sai no horário de trabalho, com o meio que tem em casa, pega e paga na banca de quem
-/// vende, e volta; o que não coube pede outra ida. Sem empregado que possa ir, nada chega. No caminho a carga está nas mãos dele
+/// vende, e volta; o que não coube pede outra ida. A cidade que compra de uma banca sem empregado chama um morador e paga a ida dele. Sem
+/// ninguém que possa ir, nada chega. No caminho a carga está nas mãos dele
 /// (<see cref="Hands.Freight"/>): está na conta do mundo a cada tick e cai com ele se ele morre.</summary>
 internal static class Freight
 {
@@ -50,7 +51,7 @@ internal static class Freight
         if (seller is null) return;
         long units = Math.Min(Math.Min(wanted, seller.Stock.GetValueOrDefault(resource)), funds.Amount / price);
         if (units <= 0) return;
-        var carrier = CarrierOf(world, buyer) ?? CarrierOf(world, seller);
+        var carrier = CarrierOf(world, buyer) ?? CarrierOf(world, seller) ?? (buyer is null ? Hired(world, city) : null);
         if (carrier is null) { world.InventionTally.FreightNoCarrier++; return; }
         (ledger.FreightOrders ??= []).Add(new FreightOrder(++ledger.LastFreightId, resource.Id, units, seller.Id.Value, to, city.Id, carrier.Id.Value, false, world.CurrentDate.TotalHours));
         world.InventionTally.FreightOrdered++;
@@ -64,12 +65,38 @@ internal static class Freight
         bool bestMeans = false;
         foreach (var id in shop.Employees)
         {
-            if (world.FindNpc(id) is not { IsAlive: true, ControllerId: null } npc || Health.SickBehavior.IsBedridden(world, id)
-                || Hands.Busy(world, npc) || OrderOf(world, id.Value) is not null) continue;
+            if (world.FindNpc(id) is not { } npc || !CanCarry(world, npc)) continue;
             bool means = npc.Household is { } h && (world.Invention!.BestHauler(h.Value, world.InventionRules!).Exists || world.Invention.HerdOf(h.Value) is not null);
             if (best is null || (means && !bestMeans) || (means == bestMeans && id.Value < best.Id.Value)) (best, bestMeans) = (npc, means);
         }
         return best;
+    }
+
+    private static bool CanCarry(WorldState world, Npc npc) => npc is { IsAlive: true, ControllerId: null } && !Health.SickBehavior.IsBedridden(world, npc.Id)
+        && !Hands.Busy(world, npc) && OrderOf(world, npc.Id.Value) is null;
+
+    /// <summary>O morador que a cidade chama quando a banca não tem empregado: adulto, antes quem não tem emprego, depois o de menor id. Sem ele a
+    /// serraria sem gente nunca vendia, e sem vender nunca chamava gente.</summary>
+    private static Npc? Hired(WorldState world, LivingWorld.Domain.Cities.City city)
+    {
+        Npc? best = null;
+        foreach (var npc in world.Npcs)
+        {
+            if (npc.City != city.Id || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult || !CanCarry(world, npc)) continue;
+            if (best is null || (npc.Employer is null && best.Employer is not null) || ((npc.Employer is null) == (best.Employer is null) && npc.Id.Value < best.Id.Value)) best = npc;
+        }
+        return best;
+    }
+
+    /// <summary>A ida de quem não é da banca é paga pela cidade: o jornal pelas horas de ida e volta.</summary>
+    private static void PayTrip(WorldState world, Npc npc, FreightOrder o, CellCoord to)
+    {
+        if (o.To != City || npc.Employer?.Value == o.From || world.FindWorkplace(new WorkplaceId(o.From)) is not { } seller || world.FindCity(o.City) is not { } city) return;
+        double hours = 2 * Cities.Streets.StreetRoutes.CostOf(world, seller.Location, to).Cost;
+        var pay = new Money(Math.Min(city.Treasury.Amount, Math.Max(1, (long)(hours * Cities.Streets.PavingDecision.DayWage(world) / Math.Max(1, world.StreetRules.CrewHoursPerDay)))));
+        if (pay.Amount <= 0 || !city.TryDebitTreasury(pay).IsSuccess) return;
+        npc.CreditWallet(pay);
+        world.RecordTreasury(city.Id, world.CurrentDate.TotalHours, revenue: 0, spending: pay.Amount);
     }
 
     /// <summary>Uma vez por dia: quem já está no lugar pega ou entrega; a encomenda sem portador, sem andar há dias ou sem carga acaba.</summary>
@@ -80,7 +107,7 @@ internal static class Freight
         foreach (var o in orders.ToList())
         {
             var npc = world.FindNpc(new NpcId(o.CarrierId));
-            bool employed = npc is { IsAlive: true } && npc.Employer is { } e && (e.Value == o.From || e.Value == o.To);
+            bool employed = npc is { IsAlive: true } && (o.To == City ? npc.City == o.City : npc.Employer is { } e && (e.Value == o.From || e.Value == o.To));
             bool holds = npc is { IsAlive: true } && Hands.Of(world, npc) is var (held, units) && units > 0 && held == o.ResourceId;
             if (employed && TargetOf(world, npc!) is { } target && (!o.Loaded || holds) && world.CurrentDate.TotalHours - o.Tick <= patience * (o.Loaded ? 3 : 1))
             {
@@ -154,6 +181,7 @@ internal static class Freight
         if (buyer is not null) buyer.Deposit(resource, room, world.EconomyRules); else world.FindCity(o.City)!.DepositStock(resource, room);
         if (room < units) Hands.PickUp(world, npc, resource, units - room, units, Hands.Freight);
         world.InventionTally.FreightUnits += room;
+        if (buyer is null) PayTrip(world, npc, o, npc.CurrentLocation);
         long left = o.Units - room;
         Replace(world, o, left <= 0 ? null : o with { Units = left, Loaded = room < units, Tick = world.CurrentDate.TotalHours });
         return left > 0 && room == units;

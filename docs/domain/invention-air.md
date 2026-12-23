@@ -11,6 +11,7 @@ ninguém tenta. Nada proíbe voar e nada diz como: a busca compõe partes, a son
 - **Lâmina no vento**: parte chata no plano do chão; ergue ½ · ρ · v² · C · A. O pano só puxa: sem varas que atravessem os dois
   sentidos do vão, dobra. As varas aguentam o peso espalhado (M = P · L / 8) com a segurança e a junção de sempre, e têm de aguentar a
   **rajada** (1,5 vez o vento médio, 2,25 vezes a força), não só o vento. Peso mais para um lado do que as lâminas: **vira**.
+  Quem nunca viu nada voar nem perdeu uma peça não conta com nenhuma das duas; aprende na primeira falha.
 - **Ar quente**: o oco que segura o ar ergue ρ · V · ΔT / (T + ΔT), menos a peça e a lenha. A lenha repõe o calor perdido pela área.
   A caixa oca é aberta de um lado e vai de boca para baixo.
 - **Força própria**: peso W em que W · v ÷ (L/D) cabe na potência de uma pessoa (75 W), ou seja, W³ = P² · (L/D)² · ρ · C · A / 2.
@@ -43,7 +44,7 @@ Entram na lista por `Air.Materials`, com id próprio, e não aparecem nas outras
 | Vento seguro 8 m/s, acidente 5‰, linha 2 g/m | escolha nossa | dado do cenário |
 
 ## O que fica de fora
-Ver de cima, levar recado e vender a peça de ar (issue à parte). Motor a combustão. O arrasto do vento na linha não entra na conta.
+Ver de cima, levar recado e vender a peça de ar (#817). Motor a combustão. O arrasto do vento na linha não entra na conta.
 Na vila de 1,5 m por célula vadear leva segundos: ninguém se frustra com a água e nada disso nasce (AD-286); as medidas são no mapa de região.
 
 ## Como medir
