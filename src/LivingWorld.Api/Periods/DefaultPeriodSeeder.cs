@@ -124,6 +124,11 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
+            bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
+            if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
+            if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
+            if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
+            if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
             // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
             bool allKnowing = !stored.ContainsKey("Players");
             if (allKnowing) stored["Players"] = PlayersOf();
@@ -133,22 +138,21 @@ public static class DefaultPeriodSeeder
             // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
             bool skyless = !stored.ContainsKey(CosmosKey) && UneditedButForTheSky(stored, preset);
             if (skyless) stored[CosmosKey] = new JsonObject();
-            if (!allKnowing && !fireless && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
-                && stored.ContainsKey("StartHour")) continue;
-            if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
-            if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
-            if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
-            if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
+            if (!allKnowing && !fireless && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
 
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
+    private const int OldRegionCells = 5;
+
     private static bool UneditedButForTheSky(JsonObject stored, Preset preset)
     {
         var code = JsonNode.Parse(BuildPayload(preset))!.AsObject();
         code.Remove(CosmosKey);
+        // #469: até o AD-346 o próprio preset saía com regiões de 5 células; quem ainda as tem não editou nada (e continua com elas)
+        if (stored["RegionSize"] is JsonValue region && region.TryGetValue<int>(out int cells) && cells == OldRegionCells) code["RegionSize"] = OldRegionCells;
         return JsonNode.DeepEquals(code, stored);
     }
 

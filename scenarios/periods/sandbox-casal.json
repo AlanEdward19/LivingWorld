@@ -198,7 +198,7 @@
     "PipedLitresPerMinute": 15,
     "Brigade": { "ArrivesMinutes": 10, "LitresPerMinute": 1000 }
   },
-  "RegionSize": 5,
+  "RegionSize": 24,
   "BiomeIds": [
     1
   ],
