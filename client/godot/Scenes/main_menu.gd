@@ -330,6 +330,7 @@ func _show_continue_place() -> void:
 	if city_id == "":
 		_forget_place(id)
 		return
+	var world: Dictionary = picture.response.body.duplicate() # cópia rasa já: o prazo do retrato pode vencer durante as esperas abaixo
 	var city: Dictionary = await api.scope_picture("City", city_id)
 	var trees: Dictionary = await api.world_trees() if city.ok and _place_world == id else {"ok": false}
 	if not city.ok or _place_world != id:
@@ -341,7 +342,7 @@ func _show_continue_place() -> void:
 		return
 	var wardrobe := String(catalog.body.get("wardrobe", "")) if catalog.ok and catalog.body is Dictionary else ""
 	var scale = info.body.get("scale")
-	await backdrop.show_world(picture.response.body.duplicate(), city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes, wardrobe)
+	await backdrop.show_world(world, city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes, wardrobe)
 
 
 var picture_ttl := CursorStream.PREFETCH_TTL_MS / 1000.0 ## segundos em que o retrato ainda serve ao jogo; os testes encurtam

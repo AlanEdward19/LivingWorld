@@ -3,6 +3,7 @@ extends Node3D
 ## passa devagar, é ele que dá a profundidade. Duas malhas por lugar, dois desenhos, nada por quadro.
 
 const Village := preload("res://Scenes/menu/menu_village.gd")
+const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
@@ -110,3 +111,40 @@ func _grass(eye_z: float, place: Dictionary) -> ArrayMesh:
 				tool.set_color(v[1])
 				tool.add_vertex(v[0])
 	return tool.commit()
+
+
+const PUFFS := 30 ## tufos por chaminé: juntos viram um fio contínuo
+static var _tuft: ImageTexture
+
+
+## A fumaça das chaminés vista de perto: tufos macios virados para a câmera, que se juntam num fio e se desfazem no alto. A do jogo é uma
+## bolinha de poucas faces, feita para se ver de longe; de perto parecia bolha.
+static func plume(points: PackedVector3Array) -> GPUParticles3D:
+	var out := BuildingRenderer._smoke_at(points)
+	out.amount = PUFFS * points.size()
+	out.lifetime = 5.0
+	out.preprocess = out.lifetime
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var process := out.process_material as ParticleProcessMaterial # é deste sistema (`_smoke_at` o duplica)
+	process.spread = 5.0
+	process.scale_min = 0.7
+	process.scale_max = 1.3
+	process.color = Color(0.92, 0.76, 0.76, 0.42)
+	if _tuft == null:
+		var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		for y in 32:
+			for x in 32:
+				var away := Vector2(x - 15.5, y - 15.5).length() / 16.0
+				image.set_pixel(x, y, Color(1, 1, 1, pow(clampf(1.0 - away, 0.0, 1.0), 1.5)))
+		_tuft = ImageTexture.create_from_image(image)
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = _tuft
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 0.5
+	quad.material = material
+	out.draw_pass_1 = quad
+	return out

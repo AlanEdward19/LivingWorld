@@ -37,7 +37,7 @@ func _init(buildings: Node, ground: Node) -> void:
 		func(): _show(Front.material()),
 		func(): _show(buildings.glow._material),
 		func(): _keep(SkyBackdrop.new()),
-		func(): _keep(BuildingRenderer._smoke_at(PackedVector3Array([Vector3.ZERO, Vector3(0.5, 0, 0)]))),
+		func(): _keep(Front.plume(PackedVector3Array([Vector3.ZERO, Vector3(0.5, 0, 0)]))),
 	]
 
 

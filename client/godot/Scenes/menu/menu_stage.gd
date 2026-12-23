@@ -186,14 +186,8 @@ func _gather_smoke() -> void:
 		return
 	var eye := focus() + Basis(Vector3.UP, place.angle) * Village.eye(place.reach)
 	tops.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(eye) < b.distance_squared_to(eye))
-	var hearths := BuildingRenderer._smoke_at(PackedVector3Array(tops.slice(0, HEARTHS)))
+	var hearths := Front.plume(PackedVector3Array(tops.slice(0, HEARTHS)))
 	hearths.name = "Hearths"
-	var puffs := hearths.process_material as ParticleProcessMaterial # é deste sistema (`_smoke_at` o duplica): de perto a bolinha vira pluma
-	puffs.scale_min = 1.1
-	puffs.scale_max = 2.2
-	puffs.color = Color(0.86, 0.72, 0.74, 0.4)
-	hearths.preprocess = hearths.lifetime
-	hearths.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	buildings.add_child(hearths)
 
 

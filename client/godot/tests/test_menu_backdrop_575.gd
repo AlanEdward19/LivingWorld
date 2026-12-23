@@ -512,6 +512,52 @@ func test_the_title_lets_go_of_an_old_picture() -> void:
 	test._done(menu)
 
 
+## Servidor lento: o retrato do mundo vence o prazo enquanto a cidade ainda vem. O fundo já guardou o que precisa dele.
+func test_a_slow_city_still_becomes_the_background() -> void:
+	var transport := SlowCity.new()
+	transport.routes = MenuTest.new()._transport(true, [MenuTest.world_item("a", "Aldeia")]).routes
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": _world()})
+	transport.on("GET /visual/subscribe?scope=City", {"status": 200, "body": Obs.city()})
+	transport.on("GET /world/trees", {"status": 200, "body": {"clear": []}})
+	var test = MenuTest.new()
+	test.tree = tree
+	var menu = test._menu(transport)
+	menu.picture_ttl = 0.05
+	await menu.refresh_server()
+	check(await wait_until(func() -> bool: return menu.backdrop.showing == "world", 120), "a vila do Continuar entrou")
+	eq(menu._world_picture, {}, "com o retrato já solto")
+	test._done(menu)
+
+
+class SlowCity extends "res://tests/fake_transport.gd":
+	func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
+		if "scope=City" in path:
+			await (Engine.get_main_loop() as SceneTree).create_timer(0.3).timeout
+		return super.request(method, path, body, extra_headers)
+
+
+## De perto, nenhum pinheiro atravessa a copa de uma folhosa.
+func test_no_fir_stands_inside_another_crown_up_close() -> void:
+	var backdrop := _backdrop()
+	var place: Dictionary = backdrop.stage.place
+	var gone := {}
+	for item in place.clear + Village.clearing(place.focus, place.reach, place.angle):
+		gone[Vector2i(int(item.x), int(item.y))] = true
+	var lens: Vector2 = place.focus + Vector2(sin(place.angle), cos(place.angle)) * Village.eye(place.reach).z
+	var near: Array = []
+	for cell: Vector2i in place.terrain:
+		if Scenery.cell_hash(cell) < Scenery.TREE_CHANCE and not gone.has(cell) and Vector2(cell).distance_to(lens) < Village.CLOSE - 1.0:
+			near.append([cell, Village.crown_reach(cell), bool(Scenery.tree_species(Scenery.cell_hash(cell, 7)).get("conifer", false))])
+	var crossed := 0
+	for i in near.size():
+		for j in i:
+			if near[i][2] != near[j][2] and Vector2(near[i][0] - near[j][0]).length() < (near[i][1] + near[j][1]) * Village.CROSSED:
+				crossed += 1
+	check(near.size() > 10, "árvores perto: %d" % near.size())
+	eq(crossed, 0, "copas atravessadas")
+	backdrop.free()
+
+
 func test_another_world_does_not_get_the_picture() -> void:
 	var made := await _continue_menu("a")
 	made[0]._on_continue()

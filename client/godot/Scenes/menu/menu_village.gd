@@ -20,6 +20,9 @@ const CROWN_ROOM := 7.0 ## a maior copa (unidades), que entra na vista antes do 
 const LENS_HALF := 0.72 ## tangente da meia largura da vista (16:9): o que está dentro dela, entre a câmera e a vila, é campina
 const GLADE := 0.3 ## a campina começa a esta fração do raio da vila, para o lado da câmera
 const LENS_ROOM := 3.0 ## células entre a copa e a câmera
+const BLOCK := 8 ## células do quadrado em que se procuram copas vizinhas (duas copas somam menos que isto)
+const CROSSED := 0.8 ## duas copas mais juntas que esta fração da soma dos raios se atravessam
+const CLOSE := 60.0 ## células até a câmera em que duas árvores enfiadas uma na outra ainda se veem
 const SWAY := 0.09 ## radianos para cada lado: a câmera passa devagar diante da vila e volta, sempre com o sol e o primeiro plano na vista
 const DUSK_HOURS := 1.2 ## horas antes do pôr do sol em que a luz fica presa
 const SUN_SIDE := 0.36 ## radianos entre o rumo da câmera e o do sol, que entra na vista, à direita dos botões
@@ -225,10 +228,29 @@ static func view_angle(buildings: Dictionary, roads: Dictionary, focus: Vector2,
 	return best
 
 
+## O pinheiro que atravessa a copa de uma folhosa: fica a maior das duas. `near`: [célula, raio da copa, conífera?].
+static func _part_crowns(near: Array, out: Array) -> void:
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	var held: Array[Dictionary] = [{}, {}] # por espécie: quadrado de BLOCK células -> as que já ficaram
+	for tree: Array in near:
+		var cell: Vector2i = tree[0]
+		var block := cell / BLOCK
+		var inside := false
+		for n in 9:
+			for other: Array in held[0 if tree[2] else 1].get(block + Vector2i(n % 3 - 1, n / 3 - 1), []):
+				inside = inside or Vector2(cell - other[0]).length() < (tree[1] + other[1]) * CROSSED
+		if inside:
+			out.append({"x": cell.x, "y": cell.y, "w": 1, "h": 1})
+		else:
+			held[1 if tree[2] else 0].get_or_add(block, []).append(tree)
+
+
 ## As árvores que tapariam a vila saem: as que estão dentro da vista, entre a câmera e a vila (a campina), e as que ficam atrás da câmera,
 ## que ninguém vê. As dos lados ficam e emolduram; a mata atrás da vila fecha o fundo contra o céu.
 static func clearing(focus: Vector2, reach: float, angle: float) -> Array:
 	var out: Array = []
+	var lens := Vector2(sin(angle), cos(angle)) * eye(reach).z
+	var near: Array = [] # as que ficam perto da câmera: [lugar, copa, conífera]
 	var span := HALF + 1
 	for y in range(-span, span + 1):
 		for x in range(-span, span + 1):
@@ -236,10 +258,16 @@ static func clearing(focus: Vector2, reach: float, angle: float) -> Array:
 			if Scenery.cell_hash(cell) >= Scenery.TREE_CHANCE:
 				continue
 			var wide := crown_reach(cell)
+			var kept := true
 			for turn: float in [-SWAY, 0.0, SWAY]: # os dois cantos e o meio da passada da câmera
 				if _covers(Vector2(cell) - focus, wide, angle + turn, reach):
-					out.append({"x": cell.x, "y": cell.y, "w": 1, "h": 1})
+					kept = false
 					break
+			if not kept:
+				out.append({"x": cell.x, "y": cell.y, "w": 1, "h": 1})
+			elif (Vector2(cell) - focus).distance_to(lens) < CLOSE:
+				near.append([cell, wide, bool(Scenery.tree_species(Scenery.cell_hash(cell, 7)).get("conifer", false))])
+	_part_crowns(near, out)
 	return out
 
 
