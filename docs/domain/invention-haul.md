@@ -30,6 +30,9 @@ insumo que muda de estoque sozinho.
 Para a obra da cidade, a banca sem empregado não para a compra: a cidade chama um morador adulto (antes quem não tem emprego) e paga o
 jornal das horas de ida e volta. Sem isso a serraria sem gente não vendia, e sem vender não chamava gente (4 de 20 sementes com gente nas duas em 90 dias; agora, 18 ou mais).
 
+A cidade reparte a encomenda entre até `FreightCarriers` portadores. Quem está na estrada com o frete segue até chegar, mesmo depois do turno;
+só larga com fome ou sede à beira da morte. Sem isso a ida de 9 a 14 h nunca acabava, e a cidade longe da pedreira não fazia casa.
+
 ## Desgaste
 Cada viagem gasta da vida do veículo t·km ÷ `WearTonKm`, mais no piso áspero. Quem na casa sabe fazer o design (ou alguém da cidade, pago)
 conserta com material e horas; o que o tempo gastou não volta.

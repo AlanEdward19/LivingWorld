@@ -288,6 +288,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     else if (100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit
                              && LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, now, urgentOnly: true))
                         candidate = ActionType.Travel; // #68: a ida já começada, ou a que não pode esperar, segue
+                    else if (LivingWorld.Simulation.Economy.Supply.Freight.Presses(world, npc, now))
+                        (candidate, forWater) = (ActionType.Work, false); // #179: o portador na estrada segue
                     else if (!waterByHand && LivingWorld.Simulation.Economy.Supply.WaterFetch.NeighbourWatersChild(world, npc, now))
                         candidate = ActionType.Eat; // o vizinho trouxe água: a criança bebe
                     else if (candidate is not (ActionType.Eat or ActionType.Buy or ActionType.Travel)

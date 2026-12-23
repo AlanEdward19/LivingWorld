@@ -107,6 +107,9 @@ public sealed record HaulRules
     public bool Freight { get; init; } = true;
     public int FreightPatienceDays { get; init; } = 5;
 
+    /// <summary>Entre quantos portadores a cidade reparte a encomenda de um material: meia tonelada de pedra não é trabalho de um só.</summary>
+    public int FreightCarriers { get; init; } = 3;
+
     /// <summary>O pasto comum de cada cidade: hectares, matéria seca em pé (kg/ha) quando cheio e crescimento logístico por mês (‰).</summary>
     public int CommonsHectares { get; init; } = 40;
     public int GrassKgPerHa { get; init; } = 2500;
@@ -153,6 +156,7 @@ public sealed record HaulRules
         if (RepairWorkPm is < 0 or > 1000) return "Haul.RepairWorkPm: de 0 a 1000";
         if (CartingPm is < 0 or > 1000) return "Haul.CartingPm: de 0 a 1000";
         if (FreightPatienceDays < 1) return "Haul.FreightPatienceDays: deve ser > 0";
+        if (FreightCarriers is < 1 or > 100) return "Haul.FreightCarriers: de 1 a 100";
         if (CommonsHectares is < 0 or > 1_000_000) return "Haul.CommonsHectares: de 0 a 1000000";
         if (GrassKgPerHa is < 0 or > 100_000) return "Haul.GrassKgPerHa: de 0 a 100000";
         if (GrassGrowthPm is < 0 or > 1000) return "Haul.GrassGrowthPm: de 0 a 1000";
