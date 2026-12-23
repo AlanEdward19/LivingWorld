@@ -341,7 +341,9 @@ internal static class CourtSession
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long want = (long)world.CrimeRules!.CourtOn!.ReliefDays * Math.Max(1, home.Members.Count) - home.Stock.GetValueOrDefault(food);
         if (want <= 0) return 0;
-        long got = CourtCustody.BuyFromStall(world, city, food, want, now);
+        long got = Math.Min(want, city.Stock.GetValueOrDefault(food)); // primeiro o que a cidade guarda (a despensa confiscada), depois a compra
+        if (got > 0 && !city.WithdrawStock(food, got).IsSuccess) got = 0;
+        if (got < want) got += CourtCustody.BuyFromStall(world, city, food, want - got, now);
         if (got > 0) home.Deposit(food, got);
         return got;
     }

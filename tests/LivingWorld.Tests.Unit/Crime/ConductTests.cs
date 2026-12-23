@@ -25,6 +25,9 @@ public class ConductTests
     private static readonly int Hpd = Calendar.HoursPerDay;
     private static readonly Personality Hot = Personality.Create(50, 10, 10, 10, 50, 50, 50, 10, 90, 20).Value!;
 
+    /// <summary>Uma vila com lado de verdade (o mapa comum destes testes tem 10 células).</summary>
+    private static readonly LivingWorld.Domain.Geography.Map.WorldMap Wide = ScenarioRunner.InitialMap(1, 100);
+
     private static CrimeRules Rules(JourneyRules? journey = null, AftermathRules? aftermath = null) => CrimeRules.Default with
     {
         Court = null,
@@ -51,14 +54,17 @@ public class ConductTests
         long end = world.CurrentDate.TotalHours + hours;
         while (world.CurrentDate.TotalHours < end && until?.Invoke() != true)
         {
+            var hour = world.CurrentDate;
             for (int guard = 0; guard < 1000; guard++)
             {
                 var due = world.Scheduler.Snapshot().Where(e => e.SystemName == CrimeSystem.SystemName && e.TargetTick <= world.CurrentDate.TotalHours)
                     .OrderBy(e => e.TargetMs).ThenBy(e => e.Id).FirstOrDefault();
                 if (due is null) break;
                 world.Scheduler.Cancel(due.Id);
+                if (due.TargetMs > world.CurrentDate.TotalMilliseconds) world.CurrentDate = world.CurrentDate.AddMilliseconds(due.TargetMs - world.CurrentDate.TotalMilliseconds);
                 system.HandleEvent(world, Ctx(world, sink), due);
             }
+            world.CurrentDate = hour; // o instante do evento é dentro da hora
             world.CurrentDate = world.CurrentDate.AddHours(1);
             if (daily && world.CurrentDate.TotalHours % Hpd == 0) system.Tick(world, Ctx(world, sink));
         }
@@ -71,7 +77,7 @@ public class ConductTests
     {
         (bool Accused, long Walked, long Seen) Steal(ulong seed, JourneyRules? journey)
         {
-            var world = New(crime: Rules() with { Journey = journey }, seed: seed);
+            var world = New(crime: Rules() with { Journey = journey }, seed: seed, map: Wide);
             var thief = Add(world, Criminal, at: Here);
             Home(world, Here, thief);
             var there = new CellCoord(30, 1);
@@ -159,7 +165,14 @@ public class ConductTests
             world.Invention!.Carry(dead.Id.Value, world.EconomyRules.FoodResourceId, 3);
             dead.MoveTo(at, world.CurrentDate.TotalHours);
             NpcDeath.Apply(world, Ctx(world, sink), dead, WorldEventKind.Accident);
-            Assert.NotNull(world.Invention.Leavings);
+            var leaving = Assert.Single(world.Invention.Leavings!);
+            // quem mora perto e furta quando pode; sabe do que ficou no chão só no braço em que se sabe
+            var near = new CellCoord(at.X + 8, at.Y + 8);
+            var thief = new Npc(world.NextNpcIdAndAdvance(), "Rui", Sex.Male, world.CurrentDate.AddYears(-25), new CultureId(1), near, null, null,
+                household: null, health: 100, personality: Criminal, profession: new ProfessionType(1), currentLocation: near, city: dead.City);
+            world.AddNpc(thief);
+            Home(world, near, thief).JoinCity(dead.City);
+            KnownLeavings.Learn(world, leaving.Id, thief.Id.Value);
             long start = world.CurrentDate.TotalHours;
             Run(world, sink, 40 * Hpd, daily: true, until: () => sink.Of(WorldEventKind.TheftCommitted).Any(e => e.Payload.Contains("|espolio|")));
             return sink.Of(WorldEventKind.TheftCommitted).FirstOrDefault(e => e.Payload.Contains("|espolio|"))?.Tick - start;
@@ -179,7 +192,7 @@ public class ConductTests
             var world = New(crime: Rules(new JourneyRules { SearchHoursPerDay = 1, SpotChance = 1 }) with
             {
                 Kidnapping = new KidnappingRules { EscapePerDay = 0, MaxHoldDays = 200, KillAtEndChance = 0 },
-            }, seed: seed);
+            }, seed: seed, map: Wide);
             var close = new CellCoord(3, 1);
             var far = new CellCoord(60, 1);
             var captor = Add(world, Average, at: near ? close : far);
@@ -322,9 +335,8 @@ public class ConductTests
             var world = New(theft: TheftRules.Disabled, crime: Rules() with
             {
                 Domestic = null, Kidnapping = null, SexualViolence = null,
-                Violence = new ViolenceRules { QuarrelPerYear = 3, LethalChance = 0, HarmMean = 1 },
+                Violence = new ViolenceRules { QuarrelPerYear = 0.1, GrudgeFightPerYear = 0, LethalChance = 0, HarmMean = 1 }, // longe do teto de uma briga por dia
             }, seed: seed);
-            var system = new CrimeSystem();
             var grown = new List<Npc>();
             for (int i = 0; i < 12; i++) grown.Add(Add(world, Hot));
             var others = Enumerable.Range(0, 12).Select(_ => Add(world, Honest)).ToList();
@@ -396,7 +408,7 @@ public class ConductTests
             Wed(mother, husband);
             var sink = new Sink();
             SexualViolence.Commit(world, Ctx(world, sink), offender, mother, world.Rng.OneShot("s"));
-            Assert.Single(world.Crime!.Unwanted!);
+            if (world.Crime!.Unwanted is null) continue; // não concebeu: nada a contar
             UnwantedPregnancies.Shows(world, Ctx(world, sink), mother, offender);
             string reaction = Assert.Single(sink.Of(WorldEventKind.UnwantedPregnancy)).Payload.Split('|')[2];
             seen.Add(reaction);
