@@ -29,6 +29,7 @@ public static class SignificanceCalculator
             [WorldEventKind.HouseClosed] = 0.35,
             [WorldEventKind.BedTaken] = 0.3,
             [WorldEventKind.BedLeft] = 0.2,
+            [WorldEventKind.BuildingImproved] = 0.3, // #218
             [WorldEventKind.ChildAbandoned] = 0.8,
             [WorldEventKind.Death] = 0.90,
             [WorldEventKind.Starvation] = 0.75,

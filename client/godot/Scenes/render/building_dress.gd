@@ -70,7 +70,34 @@ static func body_of(state: Dictionary) -> Dictionary:
 	if not state.is_empty():
 		people = (state.get("workers", []) as Array).size() if style not in ["dwelling", "lodging", ""] else (state.get("residents", []) as Array).size()
 	body.people = people
+	return crafted(body, state.get("fabric", {}))
+
+
+## #218: a técnica muda o corpo do prédio pelo que ela é (parede, telhado, janela, chaminé, calha), nunca por época: a parede vai do barro
+## ao rebocado claro, o telhado da palha à telha e à lousa (mais deitado: telha não precisa da água íngreme da palha), a janela cresce.
+const WALL_CRAFT := [Color("b99a72"), Color("a8624a"), Color("d8d2c4")]
+const ROOF_CRAFT := [Color("8d6b45"), Color("a8502f"), Color("4c5563")]
+static func crafted(body: Dictionary, fabric: Dictionary) -> Dictionary:
+	var wall := clampi(int(fabric.get("wall", 0)), 0, WALL_CRAFT.size())
+	if wall > 0:
+		body.wall = WALL_CRAFT[wall - 1]
+	var roof := clampi(int(fabric.get("roof", 0)), 0, ROOF_CRAFT.size())
+	if roof > 0:
+		body.roof = ROOF_CRAFT[roof - 1]
+		body.pitch = float(body.pitch) * (1.0 - 0.12 * roof)
+	body.pane = 1.0 + 0.12 * int(fabric.get("window", 0))
+	body.hearth = int(fabric.get("hearth", 0))
+	body.drain = int(fabric.get("drain", 0))
 	return body
+
+
+## #218: a assinatura da técnica desenhada (um dígito por parte): muda só quando a obra acaba.
+static func craft_key(state: Dictionary) -> String:
+	var fabric: Dictionary = state.get("fabric", {})
+	var key := ""
+	for look in ["wall", "roof", "window", "hearth", "drain"]:
+		key += str(clampi(int(fabric.get(look, 0)), 0, 9))
+	return key
 
 
 ## AD-189: janelas acesas só quando o motor diz que o prédio está iluminado (`lit`: gente acordada dentro depois do pôr do

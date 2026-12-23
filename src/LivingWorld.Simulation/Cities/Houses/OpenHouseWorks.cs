@@ -23,6 +23,13 @@ public sealed class HouseFit
     public long MealPrice { get; set; }
     public long BedRent { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Floors { get; set; }
+
+    // #218: a reforma de uma parte da casa (nulo = a obra prepara lugares e camas)
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Part { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Level { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Tech { get; set; } = "";
+    /// <summary>A primeira obra com a técnica: cultura e vetor da tecnologia que nasce quando ela fica pronta.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Trial { get; set; }
 }
 
 /// <summary>#186: a obra da casa aberta: gente, horas e material como qualquer obra (<see cref="BuildWorks"/>), dentro de um prédio que

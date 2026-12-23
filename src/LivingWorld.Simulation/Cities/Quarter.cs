@@ -142,7 +142,8 @@ internal static class Quarter
         double perFloor = people / (double)Math.Max(1, DwellingCapacity.CrowdUnits(world, house));
         double crowd = rules.CrowdPersonsPerFloor <= 0 ? 0 : Math.Clamp((perFloor - rules.CrowdPersonsPerFloor) / rules.CrowdPersonsPerFloor, 0, 1);
         double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
-        return PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
+        double all = PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
+        return house.Fabric is null ? all : all * (1 - Crafts.BuildingCraft.Air(world, house)); // #218
     }
 
     /// <summary>Fator da higiene sobre os casos do ambiente: 1 + ganho × (sujeira − referência), entre o piso e o teto.</summary>

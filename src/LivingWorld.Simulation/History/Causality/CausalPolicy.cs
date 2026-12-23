@@ -48,6 +48,7 @@ public static class CausalPolicy
         WorldEventKind.BuildWorkDone, WorldEventKind.WorkStalled, WorldEventKind.WorkResumed, WorldEventKind.WorkAbandoned, // AD-184: causa = a obra aberta
         WorldEventKind.WorkMaterialArrived, WorldEventKind.WorkWeatherLost, WorldEventKind.WorkMaterialShort, // AD-194: idem
         WorldEventKind.HouseOpened, WorldEventKind.HouseClosed, WorldEventKind.BedTaken, WorldEventKind.BedLeft, // #186: a obra que abriu a casa; daí em diante, a abertura
+        WorldEventKind.BuildingImproved, // #218: a obra que a fez
         WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
         // AD-168: o espólio no chão vem da morte de quem o levava
         WorldEventKind.LeavingsLeft,

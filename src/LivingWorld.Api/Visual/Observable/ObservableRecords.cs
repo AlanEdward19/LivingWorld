@@ -81,7 +81,15 @@ public sealed record BuildingStateVisual(
     /// <summary>#186: o que o prédio faz para quem é de fora, lido do que rende nele; ausente quando ele só tem a função de sempre.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public BuildingUseVisual? Use { get; init; }
+
+    /// <summary>#218: as partes feitas com técnica inventada; ausente na casa de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BuildingPartVisual>? Fabric { get; init; }
 }
+
+/// <summary>#218: uma parte do prédio. <c>Look</c> é o que o cliente desenha (<c>wall</c>, <c>roof</c>, <c>window</c>, <c>hearth</c>,
+/// <c>drain</c>); <c>Level</c>, quão boa é a técnica; <c>Tech</c>, a tecnologia de que veio.</summary>
+public sealed record BuildingPartVisual(string Part, string Look, int Level, string Tech, long DoneTick);
 
 /// <summary>#186: o uso emergente do prédio. <c>Label</c> compõe-se do que rende, do maior para o menor (mesa, pouso, venda, ofício); não há
 /// lista de estabelecimentos. <c>Name</c> é o que o povo dá à casa aberta, na língua de quem atende. O cliente desenha pelo que há

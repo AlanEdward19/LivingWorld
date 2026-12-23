@@ -111,7 +111,7 @@ var _info_signature: Dictionary = {} ## id -> hash da planta desenhada (a difere
 static func signature(state: Dictionary, work: Dictionary = {}) -> String:
 	if not work.is_empty(): # AD-193: canteiro — muda de forma com o décimo da obra e com o material no lote
 		return "site|%d|%d" % [Works.stage(work), int(round(Works.pile_fraction(work) * 4.0))]
-	return "%s|%s|%s|%s" % [Dress.style_of(state), Dress.sign_text(state), bool(state.get("closed", false)), Dress.use_key(state)]
+	return "%s|%s|%s|%s|%s" % [Dress.style_of(state), Dress.sign_text(state), bool(state.get("closed", false)), Dress.use_key(state), Dress.craft_key(state)]
 
 
 ## AD-193: a obra andou (fração, turma, material): redesenha o canteiro só quando a forma desenhada muda.
@@ -526,7 +526,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 					for level in floors:
 						if Scenery.cell_hash(cell, level * 4 + DIRS.find(dir) + 11) < 0.5:
 							var outward := Vector3(dir.x, 0, dir.y) * 0.505
-							var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
+							var pane := Grid.units(Grid.window_meters * float(form.pane)) # ADR-0052: janela e peitoril em metros do motor; #218: a técnica a aumenta
 							var window := _box(root, Vector3(pane if dir.x == 0 else 0.04, pane, pane if dir.y == 0 else 0.04),
 								Grid.to_world(cell, level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane / 2.0) + outward, window_material)
 							window.name = "Window"
@@ -554,7 +554,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			var rect: Rect2 = panel.rect
 			solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
 	else:
-		var edged := _edge_walls(root, info, cells, height, wall_materials, trim, door, step, window_material, windows, walls, solid)
+		var edged := _edge_walls(root, info, cells, height, wall_materials, trim, door, step, window_material, windows, walls, solid, float(form.pane))
 		if edged.door_at != Vector3.INF:
 			door_at = edged.door_at
 			door_out = edged.door_out
@@ -598,7 +598,8 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			root.add_child(node)
 	if info.type == -1:
 		var chimney_cell: Vector2i = min_cell
-		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.to_world(chimney_cell, height + Dress.u(0.55)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")))
+		var flue := Dress.u(0.22) * (1.0 + 0.18 * int(form.hearth)) # #218: a chaminé da técnica é mais larga e de tijolo
+		_box(root, Vector3(flue, Dress.u(0.7), flue), Grid.to_world(chimney_cell, height + Dress.u(0.55)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c") if int(form.hearth) == 0 else Color("9a5a44")))
 		var chimney_top := Grid.to_world(chimney_cell, height + Dress.u(0.95)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
 		root.set_meta("chimneys", PackedVector3Array([chimney_top])) # #527: mesclado, a fumaça é a do lote do quadrado
 		if not merged:
@@ -618,6 +619,14 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			root.set_meta("props", LampPosts.ground_rects(dress))
 			root.set_meta("door_at", door_at)
 			root.set_meta("door_out", door_out)
+	if int(form.drain) > 0 and door_at != Vector3.INF: # #218: a calha de pedra ao pé da fachada, rente ao chão, que leva o despejo embora
+		var along := Vector3(absf(door_out.z), 0, absf(door_out.x))
+		var run := float(span.x if door_out.x == 0.0 else span.y)
+		var middle := Vector3(min_cell.x + span.x / 2.0, 0.0, min_cell.y + span.y / 2.0)
+		var front := Vector3(door_at.x, 0.012, door_at.z) if door_out.x != 0.0 else Vector3(middle.x, 0.012, door_at.z)
+		if door_out.x != 0.0:
+			front.z = middle.z
+		_box(root, along * run + Vector3(absf(door_out.x), 0, absf(door_out.z)) * 0.1 + Vector3(0, 0.024, 0), front + door_out * 0.08, _shared_flat(Color("6f7378"))).name = "Drain"
 	var body := StaticBody3D.new()
 	body.set_meta("building_id", info.id)
 	var shape := CollisionShape3D.new()
@@ -640,7 +649,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 ## #226: a parede de fora desenhada onde o motor diz (uma por aresta da borda, painel fino rente à borda por dentro) e a porta no vão que o motor
 ## deixa aberto (verga, laterais e folha). Devolve onde a porta abre ({door_at, door_out}; INF sem porta). Preenche `windows`, `walls` e `solid`.
 func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: float, wall_materials: Dictionary, trim: Material, door: Material,
-		step: Material, window_mat: Material, windows: Array, walls: Array, solid: Array) -> Dictionary:
+		step: Material, window_mat: Material, windows: Array, walls: Array, solid: Array, pane_scale := 1.0) -> Dictionary:
 	var floors: int = info.floors
 	var found := {"door_at": Vector3.INF, "door_out": Vector3(0, 0, 1)}
 	for panel in WallPanels.panels(info.walls, cells, info.cell):
@@ -662,7 +671,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		var thickness: float = size.x if outward.x != 0 else size.z
 		for level in floors:
 			if Scenery.cell_hash(inner, level * 4 + DIRS.find(outward) + 11) < 0.5:
-				var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
+				var pane := Grid.units(Grid.window_meters * pane_scale) # ADR-0052: janela e peitoril em metros do motor; #218: a técnica a aumenta
 				var window := _box(root, Vector3(pane if outward.x == 0 else 0.04, pane, pane if outward.y == 0 else 0.04),
 					center + Vector3(0, level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane / 2.0, 0) + face * (thickness / 2.0 + 0.005), window_mat)
 				window.name = "Window"

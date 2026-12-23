@@ -34,6 +34,9 @@ static func building_state(store, registry, id: int) -> Dictionary:
 	if bool(state.closed):
 		lines.append("Fechado")
 	var links: Array = []
+	var crafted: Array = state.get("fabric_names", [])
+	if not crafted.is_empty(): # #218: partes refeitas com técnica inventada, com o nível dela
+		lines.append("Técnica: %s" % ", ".join(crafted))
 	var use: Dictionary = state.get("use", {})
 	if not use.is_empty(): # #186: o que ele faz para quem é de fora
 		lines.append("Uso: %s" % String(use.label))

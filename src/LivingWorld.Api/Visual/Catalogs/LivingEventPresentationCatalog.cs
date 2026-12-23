@@ -96,6 +96,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.HouseClosed] = "Uma casa deixou de atender gente de fora",
             [WorldEventKind.BedTaken] = "Alguém alugou uma cama na casa de outra família",
             [WorldEventKind.BedLeft] = "Um hóspede deixou a cama que alugava",
+            [WorldEventKind.BuildingImproved] = "Uma parte de um prédio foi feita com técnica nova",
             [WorldEventKind.WorkStalled] = "Uma obra parou por falta de gente",
             [WorldEventKind.WorkResumed] = "Uma obra parada voltou a andar",
             [WorldEventKind.WorkAbandoned] = "Uma obra foi abandonada e o lote ficou livre",

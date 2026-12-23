@@ -109,4 +109,8 @@ public sealed class BuildWork
     /// <summary>#186: o que a reforma prepara (<see cref="BuildKind.Refit"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Houses.HouseFit? Fit { get; set; }
+
+    /// <summary>#218: a técnica com que a casa nova está sendo feita.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Domain.Cities.Buildings.FabricPart>? Fabric { get; set; }
 }

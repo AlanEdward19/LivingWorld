@@ -432,4 +432,8 @@ public enum WorldEventKind
 
     /// <summary>#186: o hóspede deixou a cama — payload: <c>casaId|prédioId|motivo (saiu, atraso)</c>.</summary>
     BedLeft,
+
+    /// <summary>#218: uma parte de um prédio passou a ser feita com a técnica da cidade — payload:
+    /// <c>prédioId|casaId|parte|nível|tecnologia|como (tentativa, reforma, casa-nova)</c>.</summary>
+    BuildingImproved,
 }

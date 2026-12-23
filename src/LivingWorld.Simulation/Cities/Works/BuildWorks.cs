@@ -211,7 +211,8 @@ public static class BuildWorks
             if (tenants.GetValueOrDefault(b.Id) > 0) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
-            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b);
+            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b)
+                - Crafts.BuildingCraftWorks.Worth(world, b, members.Count); // #218: a casa bem feita vale a ida mais longa
             if (cost >= bestCost) continue;
             best = b;
             bestCost = cost;
@@ -293,8 +294,15 @@ public static class BuildWorks
         // AD-194: com o material no canteiro, ele chega carga por carga pelas horas da obra; sem a regra, vira horas na abertura
         var (materialHours, spent) = rules.MaterialOnSite ? (0L, 0L) : Material(world, ctx, city, household, site.Position, budget - fee);
         long hours = rules.HouseHours + (long)croftArea * rules.CroftHoursPerCell + materialHours;
-        Open(world, ctx, city, BuildKind.House, typeId, site.Position, site.Orientation, site.Croft, household.Id.Value,
+        var craft = Crafts.BuildingCraftWorks.ForNewHouse(world, city, site.Position, members.Count, budget - fee - spent); // #218
+        hours += craft.Hours;
+        var work = Open(world, ctx, city, BuildKind.House, typeId, site.Position, site.Orientation, site.Croft, household.Id.Value,
             household.Head.Value, hours, spent + fee, $"{household.Id.Value}|{hours}|{croftArea}|{spent + fee}", shape);
+        if (craft.Parts.Count > 0)
+        {
+            work.Fabric = craft.Parts;
+            if (work.MaterialNeeded > 0) work.MaterialNeeded += craft.Units;
+        }
         return true;
     }
 
@@ -658,7 +666,9 @@ public static class BuildWorks
         long done = WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
             $"{building.Id.Value}|{work.HoursByCrew}|{work.HoursByHelpers}|{work.Paid}|{(now - work.StartTick) / world.Calendar.HoursPerDay}",
             cause: work.StartEventId);
-        if (work.Kind == BuildKind.Refit) Houses.OpenHouseWorks.Finished(world, ctx, work, building, done); // #186
+        if (work.Fit?.Part is not null) Crafts.BuildingCraftWorks.Finished(world, ctx, work, building, done); // #218
+        else if (work.Kind == BuildKind.Refit) Houses.OpenHouseWorks.Finished(world, ctx, work, building, done); // #186
+        else Crafts.BuildingCraftWorks.Built(world, ctx, work, building, done);
     }
 
     /// <summary>Obra abandonada (sem mão por meses, sem dono, cidade desfeita): o canteiro sai e o lote volta a ser livre; o que o

@@ -343,6 +343,7 @@ public static class ObservableProjector
             string? typeName = ctx.Names.BuildingType(building.BuildingTypeId);
             string? locationName = workplace is null ? null : ctx.Names.LocationType(workplace.LocationType.Id);
             bool closed = workplace?.Closed ?? false;
+            var fabric = FabricOf(world, building, previous?.Fabric);
             var use = UseOf(world, building, trades?.GetValueOrDefault(building.Id) ?? 0, previous?.Use);
             bool lit = night && SomeoneAwakeInside(world, homes, homeCount, workplace);
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
@@ -352,16 +353,36 @@ public static class ObservableProjector
                 && previous.WorkplaceId == workplace?.Id.Value && previous.LocationTypeId == workplace?.LocationType.Id
                 && previous.LocationTypeName == locationName && previous.OwnerId == workplace?.Owner?.Value
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
-                && ReferenceEquals(previous.Use, use)
+                && ReferenceEquals(previous.Use, use) && ReferenceEquals(previous.Fabric, fabric)
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, workplace?.Owner?.Value,
                     households, people, staff, lines, pantry, closed, lit)
-                { Use = use };
+                { Use = use, Fabric = fabric };
         }
 
         return result;
+    }
+
+    /// <summary>#218: as partes feitas com técnica; a lista anterior quando nada mudou.</summary>
+    private static IReadOnlyList<BuildingPartVisual>? FabricOf(WorldState world, Building building, IReadOnlyList<BuildingPartVisual>? previous)
+    {
+        if (building.Fabric is not { Parts.Count: > 0 } fabric) return null;
+        bool same = previous is not null && previous.Count == fabric.Parts.Count;
+        for (int i = 0; same && i < fabric.Parts.Count; i++)
+            same = previous![i].Part == fabric.Parts[i].Part && previous[i].DoneTick == fabric.Parts[i].DoneTick && previous[i].Level == fabric.Parts[i].Level;
+        if (same) return previous;
+        var list = new BuildingPartVisual[fabric.Parts.Count];
+        for (int i = 0; i < list.Length; i++)
+        {
+            var made = fabric.Parts[i];
+            string look = "";
+            foreach (var part in world.StreetRules.Crafts?.Parts ?? [])
+                if (part.Key == made.Part) look = part.Look;
+            list[i] = new BuildingPartVisual(made.Part, look, made.Level, made.Tech, made.DoneTick);
+        }
+        return list;
     }
 
     /// <summary>#186: o uso emergente do prédio (a casa aberta, vários ofícios, ofício numa casa); o anterior quando nada mudou.</summary>

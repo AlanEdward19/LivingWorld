@@ -128,7 +128,23 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"pantry": _i(raw, "pantryUnits", 0), "closed": _b(raw, "closed", false),
 		"lit": _b(raw, "lit", false), # AD-189: gente acordada dentro depois do pôr do sol (o motor diz)
 		"use": building_use(raw.use) if raw.get("use") is Dictionary else {}, # #186: o que o prédio faz para quem é de fora
+		"fabric": building_fabric(raw.fabric) if raw.get("fabric") is Array else {}, # #218: com que técnica cada parte foi feita
+		"fabric_names": building_fabric_names(raw.fabric) if raw.get("fabric") is Array else [],
 	}
+
+
+## #218: as partes feitas com técnica inventada (`buildingStates[].fabric`): o que se desenha -> nível.
+static func building_fabric(raw: Array) -> Dictionary:
+	var out := {}
+	for part in raw:
+		if part is Dictionary and _s(part, "look", "") != "":
+			out[_s(part, "look", "")] = maxi(int(out.get(_s(part, "look", ""), 0)), _i(part, "level", 0))
+	return out
+
+
+## As mesmas partes para a ficha: "parede 2, telhado 1" (o nome vem do mundo).
+static func building_fabric_names(raw: Array) -> Array:
+	return raw.filter(func(part): return part is Dictionary).map(func(part): return "%s %d" % [_s(part, "part", ""), _i(part, "level", 0)])
 
 
 ## #186: o uso emergente do prédio (`buildingStates[].use`): descrição, nome dado pelo povo, lugares, camas, ofícios e o que rendeu no ano.

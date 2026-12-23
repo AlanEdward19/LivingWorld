@@ -88,6 +88,10 @@ public sealed class Building(
 
     private OpenHouse? _open;
 
+    /// <summary>#218: a técnica com que cada parte foi feita; nulo = nenhuma inventada (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingFabric? Fabric { get; set; }
+
     private static long s_openVersion = 1;
 
     /// <summary>Muda quando um prédio abre, fecha ou é restaurado aberto (invalida o índice de casas abertas).</summary>
@@ -103,7 +107,7 @@ public sealed class Building(
     /// porque a planta derivada se guarda por objeto.</summary>
     public Building Reshaped(BuildingShape shape) =>
         new(Id, City, BuildingTypeId, CompletedAtTick, Position, Orientation, ClusterFoundingScheduledAtTick, CroftCells, shape)
-        { UnderWork = UnderWork, Edit = Edit, Open = Open };
+        { UnderWork = UnderWork, Edit = Edit, Open = Open, Fabric = Fabric };
 
     public void MarkClusterFoundingScheduled(long tick) => ClusterFoundingScheduledAtTick = tick;
 
