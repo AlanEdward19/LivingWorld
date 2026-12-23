@@ -28,7 +28,8 @@ public class ApiContractTests
             [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77));
         public static readonly LivingWorld.Api.Visual.Observable.CityDensityVisual Density = new(12, 30, [new(ActionType.Work, 5)], 14.5, 4);
         public static readonly LivingWorld.Api.Visual.Observable.EventInvolved Involved = new(
-            1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true) { WellId = 13 };
+            1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true)
+        { WellId = 13 };
         public static readonly LivingWorld.Api.Visual.Observable.BuildingStateVisual BuildingState = new(
             7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false);
         public static readonly LivingWorld.Api.Visual.Observable.CropVisual Crop = new(

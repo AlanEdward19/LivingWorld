@@ -1,5 +1,4 @@
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
@@ -42,7 +41,7 @@ public sealed class WellSystem : ISimulationSystem
         var rules = world.StreetRules.Wells!;
         var wells = world.Ground!.Wells!;
         int perYear = world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear;
-        int vessel = WellSources.VesselUnits(world);
+        int trip = WellSources.TripUnits(world);
         bool changed = false;
         for (int i = 0; i < wells.Count; i++)
         {
@@ -60,14 +59,14 @@ public sealed class WellSystem : ISimulationSystem
             }
             well.Level = Math.Min(fountain ? rules.FountainCapacity : rules.WellCapacity, well.Level + InflowPerDay(world, well));
             // seca (e o evento) sem um cântaro; volta quando enche dois: ninguém vai e volta de um poço que pinga
-            if (well.Level < vessel)
+            if (well.Level < trip)
             {
                 if (well.Dry && well.DriedLogged) continue;
                 changed |= !well.Dry;
                 well.Dry = well.DriedLogged = true;
                 Event(ctx, WorldEventKind.WellDried, well, SpringShare(world, well) < 1 ? "estiagem" : well.Condition < rules.RepairBelowPm ? "sem-cuidado" : "uso");
             }
-            else if (well.Dry && well.Level >= 2L * vessel)
+            else if (well.Dry && well.Level >= 2L * trip)
             {
                 well.Dry = false;
                 changed = true;
@@ -125,8 +124,8 @@ public sealed class WellSystem : ISimulationSystem
         if (WellSources.Owner(world, well) is { } home && world.FindNpc(home.Head) is { IsAlive: true } head)
         {
             int giving = head.Personality.Altruism;
-            bool low = well.Level < Math.Max(2L * WellSources.VesselUnits(world), (long)home.Members.Count * world.NaturalWaterRules.DaysOfSupply)
-                && InflowPerDay(world, well) < 2L * WellSources.VesselUnits(world);
+            bool low = well.Level < Math.Max(2L * WellSources.TripUnits(world), (long)home.Members.Count * world.NaturalWaterRules.DaysOfSupply)
+                && InflowPerDay(world, well) < 2L * WellSources.TripUnits(world);
             access = giving < rules.PrivateAltruism || low ? WellAccess.Private : giving < rules.FreeAltruism ? WellAccess.Paid : WellAccess.Free;
             if (access == WellAccess.Paid)
                 price = Math.Max(1, Streets.PavingDecision.DayWage(world) * rules.PricePmOfDayWage / 1000);

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -138,7 +137,7 @@ internal static class WellSources
         PavingDecision.DayWage(world) / (double)Math.Max(1, world.StreetRules.CrewHoursPerDay);
 
     /// <summary>Unidades de um cântaro cheio (o vaso da casa).</summary>
-    public static int VesselUnits(WorldState world) =>
+    public static int TripUnits(WorldState world) =>
         Math.Max(1, world.NaturalWaterRules.Fetch.VesselMl / Math.Max(1, world.InventionRules?.UnitMlOf(world.EconomyRules.WaterResourceId) ?? 1000));
 
     /// <summary>Quem está no poço tira até <paramref name="want"/> unidades: sai do nível dele e, se o dono cobra e a pessoa não é da casa, ela
@@ -159,7 +158,7 @@ internal static class WellSources
             }
             world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
         }
-        if (!well.Dry && well.Level < VesselUnits(world)) MarkDry(world, well);
+        if (!well.Dry && well.Level < TripUnits(world)) MarkDry(world, well);
         return units;
     }
 

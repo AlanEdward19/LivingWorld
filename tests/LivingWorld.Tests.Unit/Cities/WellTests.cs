@@ -2,13 +2,11 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Wells;
-using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Scheduling;
@@ -51,8 +49,15 @@ public class WellTests
     {
         var well = new Well
         {
-            Id = world.Ground!.NextWorkId++, City = city.Id.Value, Kind = kind, X = cell.X, Y = cell.Y, Building = home?.Dwelling!.Value.Value ?? -1,
-            DepthM = depth, Hours = depth * 20, Level = level,
+            Id = world.Ground!.NextWorkId++,
+            City = city.Id.Value,
+            Kind = kind,
+            X = cell.X,
+            Y = cell.Y,
+            Building = home?.Dwelling!.Value.Value ?? -1,
+            DepthM = depth,
+            Hours = depth * 20,
+            Level = level,
         };
         (world.Ground.Wells ??= []).Add(well);
         WellSources.Changed(world);

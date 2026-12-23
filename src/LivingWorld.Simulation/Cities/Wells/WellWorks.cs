@@ -97,7 +97,7 @@ internal static class WellWorks
                 Building = work.Building,
                 DepthM = work.DepthM,
                 Hours = work.HoursTotal,
-                Level = WellSources.VesselUnits(world) * 2L, // a água começa a minar no fundo; o resto enche com os dias
+                Level = WellSources.TripUnits(world) * 2L, // a água começa a minar no fundo; o resto enche com os dias
                 BuiltTick = ctx.CurrentTick,
                 EventId = eventId,
             };

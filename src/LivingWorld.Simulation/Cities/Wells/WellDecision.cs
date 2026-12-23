@@ -54,7 +54,7 @@ internal static class WellDecision
     {
         var uses = new List<WaterUse>();
         var sharing = new Dictionary<CellCoord, int>();
-        double tripsPerMember = world.Calendar.DaysPerMonth * (double)world.Calendar.MonthsPerYear / WellSources.VesselUnits(world);
+        double tripsPerMember = world.Calendar.DaysPerMonth * (double)world.Calendar.MonthsPerYear / WellSources.TripUnits(world);
         foreach (var home in world.Households)
         {
             if (home.City != city || home.IsEmpty || home.IsHomeless || SourceOf(world, home) is not { } source) continue;
