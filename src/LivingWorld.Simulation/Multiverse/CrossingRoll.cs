@@ -35,6 +35,9 @@ public static class CrossingRoll
         return (int)Math.Min(rules.MaxDifficulty, Math.Round(difficulty));
     }
 
+    /// <summary>A chance (0 a 1) de cada resultado de <see cref="Attempt"/> com esta dificuldade. Nada é sorteado.</summary>
+    public static double Chance(ResolutionResult result, int difficulty) => Resolver.D20Chance(result, difficulty, 0, VarianceProfile.Dramatico("multiverse"));
+
     /// <summary>Rola e cobra: falha fere, a crítica fere o dobro, e o sucesso parcial fere e (na volta no tempo) erra o instante. O sorteio
     /// é um stream só desta tentativa: nenhum outro sorteio do mundo se desloca.</summary>
     public static CrossingAttempt Attempt(WorldState world, TickContext ctx, Npc npc, long? toMs)

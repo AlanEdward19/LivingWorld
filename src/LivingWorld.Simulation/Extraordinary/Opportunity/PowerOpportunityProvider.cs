@@ -64,6 +64,12 @@ public static class PowerOpportunityProvider
                 continue;
             }
 
+            if (AfterlifeOpportunity.For(world, npc, descriptor, effects) is { } beyond) // #217: o alvo é um morto
+            {
+                if (beyond.Opportunity is { } one) results.Add(one);
+                continue;
+            }
+
             foreach (string effectToken in effects)
             {
                 try
