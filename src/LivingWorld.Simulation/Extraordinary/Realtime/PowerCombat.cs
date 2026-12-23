@@ -73,12 +73,14 @@ public static class PowerCombat
     }
 
     /// <summary>Um ataque de um no outro, com ou sem poder, quando um deles porta algum: devolve se o atacante se defende (o outro começou contra ele, ou
-    /// ele acode alguém). Senão, foi ele que começou, e a vítima guarda isso por <see cref="DefenseMs"/>.</summary>
-    internal static bool NoteAttack(WorldState world, Npc attacker, Npc victim, long atMs)
+    /// ele acode alguém). Senão, foi ele que começou, e a vítima guarda isso por <see cref="DefenseMs"/>. <paramref name="sinceMs"/> = quando ele
+    /// agiu, se antes de agora: a defesa que sai no prazo não vira ataque porque demorou a chegar.</summary>
+    internal static bool NoteAttack(WorldState world, Npc attacker, Npc victim, long atMs, long? sinceMs = null)
     {
         if (!world.Extraordinary.Enabled || attacker.Id == victim.Id || (world.CarrierOf(attacker.Id) ?? world.CarrierOf(victim.Id)) is null) return false;
-        if (Started(victim, attacker, atMs) || attacker.Combat is { } c && c.AnswersTo == victim.Id.Value && atMs <= c.AnswersUntilMs) return true;
-        var aggressors = (victim.Combat?.Aggressors ?? []).Where(a => a.Id != attacker.Id.Value && a.UntilMs >= atMs).ToList();
+        long acted = sinceMs ?? atMs;
+        if (Started(victim, attacker, acted) || attacker.Combat is { } c && c.AnswersTo == victim.Id.Value && acted <= c.AnswersUntilMs) return true;
+        var aggressors = (victim.Combat?.Aggressors ?? []).Where(a => a.Id != attacker.Id.Value && a.UntilMs >= atMs - DefenseMs).ToList();
         if (aggressors.Count >= MaxAggressors) aggressors.RemoveAt(0);
         aggressors.Add(new CombatAggressor(attacker.Id.Value, atMs + DefenseMs));
         victim.SetCombat((victim.Combat ?? new CombatState()) with { Aggressors = aggressors });
@@ -139,10 +141,11 @@ public static class PowerCombat
 
     /// <summary>O impacto num corpo: a guarda dele, a resistência, a fraqueza e o porte decidem o que fere (<paramref name="measured"/>: a fraqueza e
     /// o porte já pesaram). Devolve o dano dado. Quem disparou pode já estar morto: o disparo chega do mesmo jeito.</summary>
-    internal static int Hit(WorldState world, TickContext ctx, Npc attacker, Npc victim, string type, double damage, long atMs, bool measured = false)
+    internal static int Hit(WorldState world, TickContext ctx, Npc attacker, Npc victim, string type, double damage, long atMs, bool measured = false,
+        long? sinceMs = null)
     {
         if (!victim.IsAlive || attacker.Id == victim.Id) return 0;
-        bool defending = NoteAttack(world, attacker, victim, atMs);
+        bool defending = NoteAttack(world, attacker, victim, atMs, sinceMs);
         var (outcome, guard) = PlayerCombat.Defend(world, ctx, attacker, victim, atMs);
         double dealt = outcome == CombatOutcome.Dodged ? 0
             : damage * guard * Passes(world, victim, type) * (measured ? 1 : ExtraordinaryInvocationEngine.ResolveVulnerabilityFactor(world, victim, type));

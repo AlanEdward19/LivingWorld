@@ -136,7 +136,7 @@ public static class PowerShots
         long now = world.CurrentDate.TotalMilliseconds, flight = world.FineTime ? FlightMs(world, shot, from, check) : 0;
         foreach (var body in Exposed(world, npc, shot, from, check))
         {
-            PowerCombat.NoteAttack(world, npc, body, now);
+            PowerCombat.NoteAttack(world, npc, body, now, use.StartMs);
             PowerCombat.Alert(world, body, npc, now + flight);
         }
         PowerCasts.Aimed(world, npc.Id, use, (now + flight, check));
@@ -173,17 +173,17 @@ public static class PowerShots
         if (shot.Kind == PowerShotKind.Projectile && Meters(world, check, stop) > SamePointM)
         {
             if (Exposed(world, npc, shot, from, check).Count == 0) Fly(world, ctx, npc, targetId, token, shot, check, to, use);
-            else Impact(world, ctx, npc, targetId, shot, from, check, null);
+            else Impact(world, ctx, npc, targetId, shot, from, check, null, use);
         }
-        else Impact(world, ctx, npc, targetId, shot, from, stop, wall);
+        else Impact(world, ctx, npc, targetId, shot, from, stop, wall, use);
     }
 
-    private static void Impact(WorldState world, TickContext ctx, Npc npc, long targetId, PowerShot shot, ShotPoint from, ShotPoint stop, Building? wall)
+    private static void Impact(WorldState world, TickContext ctx, Npc npc, long targetId, PowerShot shot, ShotPoint from, ShotPoint stop, Building? wall, ShotUse use)
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var bodies = Struck(world, npc, targetId, shot, from, stop);
         foreach (var body in bodies)
-            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now);
+            PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now, sinceMs: use.StartMs);
         if (targetId != npc.Id.Value && bodies.TrueForAll(b => b.Id.Value != targetId) && world.FindNpc(new NpcId(targetId)) is { IsAlive: true } missed)
             PlayerCombat.NoteIncoming(missed, CombatOutcome.Missed, 0, npc.Id.Value, now);
         if (shot.Kind == PowerShotKind.Burst) StructureDamage.Blast(world, ctx, npc, stop, shot);

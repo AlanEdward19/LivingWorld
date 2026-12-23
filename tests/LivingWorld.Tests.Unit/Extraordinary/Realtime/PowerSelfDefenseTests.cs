@@ -113,6 +113,51 @@ public class PowerSelfDefenseTests
     }
 
     [Fact]
+    public void Defense_that_left_in_time_is_defense_even_if_it_lands_later()
+    {
+        var (a, _) = Three();
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.Hero.SetCombat(new CombatState { Aggressors = [new CombatAggressor(a.Other.Id.Value, now - 100)] }); // o prazo acabou há pouco
+        PowerCombat.Hit(a.World, a.Ctx, a.Hero, a.Other, "fogo", 10, now, sinceMs: now - 200);
+        Assert.True(a.Other.Health < 100);
+        Assert.Equal(0, Cases(a, a.Hero, a.Other));
+        PowerCombat.Hit(a.World, a.Ctx, a.Hero, a.Other, "fogo", 10, now); // esta já saiu fora do prazo
+        Assert.Equal(1, Cases(a, a.Hero, a.Other));
+    }
+
+    [Fact]
+    public void The_shot_carries_the_instant_it_was_thrown()
+    {
+        var (a, _) = Three();
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.Hero.SetCombat(new CombatState { Aggressors = [new CombatAggressor(a.Other.Id.Value, now + 50)] }); // o prazo acaba com o dardo no ar
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, "dardo", a.Other.Id, null).Value!.Applied);
+        a.Fast(1000);
+        Assert.True(a.Other.Health < 100);
+        Assert.Equal(0, Cases(a, a.Hero, a.Other));
+    }
+
+    [Fact]
+    public void Who_catches_a_thief_in_the_act_and_hits_did_not_start_it()
+    {
+        var (a, thief) = Three();
+        var victim = a.Hero;
+        Place(a.World, thief, victim.CurrentLocation);
+        var target = new TheftTarget(TheftTargetKind.Person, victim, a.World.FindHousehold(victim.Household!.Value)!, null, 0, 1, 1, 1, victim.CurrentLocation);
+        bool Fought() => a.Sink.Events.Any(e => e.Kind == WorldEventKind.Assault && e.Payload.Contains("|flagrante|", StringComparison.Ordinal));
+        for (int i = 0; i < 400 && !Fought(); i++)
+        {
+            thief.SetCombat(null);
+            victim.SetCombat(null);
+            Theft.Commit(a.World, a.Ctx, thief, TheftMotive.Hunger, target, a.Ctx.OneShot($"teste-furto-{i}"));
+        }
+        Assert.True(Fought());
+        Assert.True(PowerCombat.Started(thief, victim, a.World.CurrentDate.TotalMilliseconds));
+        Assert.False(PowerCombat.Started(victim, thief, a.World.CurrentDate.TotalMilliseconds));
+        Assert.Equal(0, a.World.Crime!.Cases.Count(c => c.Kind == CrimeKind.Assault && c.Offender == victim.Id.Value));
+    }
+
+    [Fact]
     public void The_right_to_hit_back_ends_and_the_memory_has_a_limit()
     {
         var (a, _) = Three();

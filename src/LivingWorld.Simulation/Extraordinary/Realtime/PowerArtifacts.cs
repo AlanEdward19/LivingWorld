@@ -61,9 +61,17 @@ public static class PowerArtifacts
     private static CellCoord? PlaceOf(WorldState world, PowerArtifactState state)
     {
         if (GroundOf(world, state.ItemId) is { } ground) return new CellCoord(ground.X, ground.Y);
+        if (WithTheAway(world, state)) return null;
         if (state.BearerId >= 0 && world.FindNpc(new NpcId(state.BearerId)) is { IsAlive: true } bearer) return PlayerGround.PoseOf(world, bearer);
         return ItemOf(world, state.ItemId) is { } item ? world.FindHousehold(new HouseholdId(item.HouseholdId))?.Location : null;
     }
+
+    /// <summary>O personagem próprio saiu do jogo com ele (#63): fora do mundo os dois, até a volta ou até ser dado por morto.</summary>
+    private static bool WithTheAway(WorldState world, PowerArtifactState state) =>
+        state.BearerId >= 0 && world.FindNpc(new NpcId(state.BearerId)) is { } bearer && WillReturn(bearer);
+
+    /// <summary>Fora do jogo e não dado por morto nesta ausência (a marca de uma ausência anterior fica no corpo).</summary>
+    private static bool WillReturn(Npc npc) => npc.IsAway && (npc.PresumedDeadAtTick is not { } declared || declared < npc.DisappearedAtTick);
 
     private static void Put(WorldState world, PowerArtifactState state)
     {
@@ -90,6 +98,11 @@ public static class PowerArtifacts
                 continue;
             }
             bool ground = GroundOf(world, state.ItemId) is not null;
+            if (!ground && WithTheAway(world, state))
+            {
+                Wait(world, state);
+                continue;
+            }
             bool kept = !ground && world.FindNpc(new NpcId(state.BearerId)) is { IsAlive: true, Household: { } home } && home.Value == item.HouseholdId;
             if (!ground && !kept && Abandoned(world, item)) ground = Forsake(world, ctx, state, item);
             var now = kept ? state : Release(world, ctx, state, "perdeu");
@@ -97,8 +110,19 @@ public static class PowerArtifacts
         }
     }
 
+    /// <summary>Uma hora fora do mundo: a peça não envelhece nem o laço avança.</summary>
+    private static void Wait(WorldState world, PowerArtifactState state)
+    {
+        var items = world.Invention!.Items;
+        int i = items.FindIndex(x => x.Id == state.ItemId);
+        items[i] = items[i] with { ExpiresTick = items[i].ExpiresTick + 1 };
+        world.Invention.Touch();
+        if (!state.Bonded) Put(world, state with { SinceTick = state.SinceTick + 1 });
+    }
+
     private static bool Abandoned(WorldState world, CraftedItem item) =>
-        world.FindHousehold(new HouseholdId(item.HouseholdId)) is not { } home || home.Members.All(m => world.FindNpc(m) is not { IsAlive: true });
+        world.FindHousehold(new HouseholdId(item.HouseholdId)) is not { } home
+        || home.Members.All(m => world.FindNpc(m) is not { } n || !n.IsAlive && !WillReturn(n));
 
     /// <summary>A casa dona acabou: a peça fica onde ela era (ou onde caiu quem a portava), sem dono, para quem a achar.</summary>
     private static bool Forsake(WorldState world, TickContext ctx, PowerArtifactState state, CraftedItem item)

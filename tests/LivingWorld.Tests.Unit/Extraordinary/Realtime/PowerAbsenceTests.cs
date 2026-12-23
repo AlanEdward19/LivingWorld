@@ -20,6 +20,9 @@ public class PowerAbsenceTests
         Power("fio", "\"movement.tether:40:3:2\""),
         Power("asas", "\"movement.ascend:30:10:5\"", extra: Reserve + ", \"Forms\": [ { \"Id\": \"breve\", \"DurationMs\": 4000 } ]"));
 
+    private static string Ring(string power) => "\"Origins\": { \"Artifacts\": [{ \"Id\": \"aro\", \"Parts\": [{ \"Shape\": \"Cylinder\", \"LengthMm\": 8, "
+        + $"\"WidthMm\": 25, \"HeightMm\": 25, \"WallMm\": 3, \"Material\": 1 }}], \"Powers\": [\"{power}\"], \"LifeHours\": 5000 }}] }}";
+
     /// <summary>O personagem próprio com todos os poderes, já no jogo.</summary>
     private static PowerArena Own()
     {
@@ -146,6 +149,65 @@ public class PowerAbsenceTests
         Assert.Equal((mastery, (long?)null), (a.State.Runtime!.MasteryMilli, a.State.Runtime.ChargeFromMs));
         a.Fast(2000);
         Assert.Equal(energy + 2, a.Energy, 1);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Who_has_the_power_by_an_object_keeps_the_object_the_power_and_the_progress(bool alone, bool reopen)
+    {
+        var a = Of(3, All, "mola", player: false, block: Ring("asas"));
+        var aro = Assert.Single(a.World.PowerOrigins!.Artifacts);
+        a = new PowerArena { World = a.World, Clock = a.Clock, Sink = a.Sink, Service = a.Service, Ctx = a.Ctx, Hero = a.World.FindNpc(new NpcId(aro.BearerId))!, Other = a.Other };
+        LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Hero.Id, "mola"); // só o poder do objeto
+        Assert.Equal(["asas"], a.State.PowerIds);
+        var home = a.World.FindHousehold(a.Hero.Household!.Value)!;
+        if (alone)
+            foreach (var member in home.Members.Where(m => m != a.Hero.Id).ToList())
+                LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(a.World, a.Ctx, a.World.FindNpc(member)!, LivingWorld.Domain.History.WorldEventKind.Death, "teste");
+        else Assert.Contains(home.Members, m => m != a.Hero.Id && a.World.FindNpc(m)!.AgeYears(a.World.CurrentDate) >= 18); // haveria a quem passar
+        a.Hero.MarkPlayerCharacter("alan");
+        Assert.True(a.Service.Incarnate(a.World, a.Hero.Id, "alan").IsSuccess);
+        a.Fast(0);
+        PowerEnergy.Add(a.World, a.Ctx, a.Hero, -400);
+        Assert.True(PowerCommands.Charge(a.World, a.Ctx, a.Hero, on: true).IsSuccess);
+        a.Fast(3000);
+        double energy = a.Energy;
+        int mastery = PowerEnergy.Settled(a.World, a.State).MasteryMilli;
+        long life = a.World.Invention!.Items.Single(i => i.Id == aro.ItemId).ExpiresTick - a.World.CurrentDate.TotalHours;
+        Assert.True(mastery > 0);
+
+        a = AwayAnHour(a, reopen, world => a.Clock.Run(world, 5));
+        Assert.Equal(["asas"], a.State.PowerIds);
+        Assert.Equal((mastery, a.Hero.Id.Value), (a.State.Runtime!.MasteryMilli, Assert.Single(a.World.PowerOrigins!.Artifacts).BearerId));
+        Assert.Equal(energy, a.Energy, 2);
+        Assert.DoesNotContain(a.World.Invention!.Leavings ?? [], l => l.ItemId == aro.ItemId);
+        Assert.Equal(life, a.World.Invention.Items.Single(i => i.Id == aro.ItemId).ExpiresTick - a.World.CurrentDate.TotalHours);
+        a.Clock.Run(a.World, 1); // de volta, o objeto segue com ele
+        Assert.Equal((a.Hero.Id.Value, true), (Assert.Single(a.World.PowerOrigins!.Artifacts).BearerId, a.State.PowerIds.Contains("asas")));
+    }
+
+    [Fact]
+    public void The_object_of_who_is_given_up_for_dead_goes_to_the_family_and_a_later_absence_is_a_new_one()
+    {
+        PowerArtifactState Aro(PowerArena a) => Assert.Single(a.World.PowerOrigins!.Artifacts);
+        var a = Of(3, All, "fio", player: false, block: Ring("mola"));
+        var own = a.World.FindNpc(new NpcId(Aro(a).BearerId))!;
+        own.MarkPlayerCharacter("alan");
+        own.LeaveWorld(a.World.CurrentDate.TotalMilliseconds, a.World.CurrentDate.TotalHours);
+        PowerArtifacts.Hourly(a.World, a.Ctx, a.World.Extraordinary.Origins!);
+        Assert.Equal(own.Id.Value, Aro(a).BearerId);
+        own.MarkPresumedDead(a.World.CurrentDate.TotalHours);
+        PowerArtifacts.Hourly(a.World, a.Ctx, a.World.Extraordinary.Origins!);
+        Assert.NotEqual(own.Id.Value, Aro(a).BearerId);
+
+        a.World.SetPowerOrigins(a.World.PowerOrigins! with { Artifacts = [Aro(a) with { BearerId = own.Id.Value }] }); // voltou, achou o objeto e saiu de novo
+        own.ReturnToWorld(a.World.CurrentDate.TotalMilliseconds);
+        own.LeaveWorld(a.World.CurrentDate.TotalMilliseconds, a.World.CurrentDate.TotalHours + 10);
+        PowerArtifacts.Hourly(a.World, a.Ctx, a.World.Extraordinary.Origins!);
+        Assert.Equal(own.Id.Value, Aro(a).BearerId);
     }
 
     [Theory]

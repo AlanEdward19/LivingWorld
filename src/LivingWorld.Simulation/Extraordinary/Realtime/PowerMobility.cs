@@ -66,7 +66,7 @@ public static partial class PowerMobility
     /// <summary>Por que o corpo não sai do chão daqui, ou nulo.</summary>
     private static string? Grounded(WorldState world, Npc npc)
     {
-        if (AirOf(world, npc) is not null) return $"movement: {npc.Name} já está no ar";
+        if (Aloft(world, npc)) return $"movement: {npc.Name} já está no ar";
         if (PowerCombat.IsHeld(world, npc)) return $"movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}";
         if (npc.Interior is not null || PlayerGround.InsideBuilding(world, npc) is not null) return "movement: precisa de céu aberto";
         return null;
@@ -159,6 +159,13 @@ public static partial class PowerMobility
     {
         if (world.CarrierOf(npc.Id) is not { } carrier) return;
         long now = world.CurrentDate.TotalMilliseconds;
+        if (FlightOf(world, npc) is not null) // ainda no trecho de chão de uma viagem voando: ela acaba aqui, senão o corpo trocaria de rota
+        {
+            var here = PlayerGround.PoseOf(world, npc);
+            npc.SetCurrentActionAtMs(ActionType.Idle, now);
+            Place(world, ctx, npc, here, null);
+            carrier = world.CarrierOf(npc.Id)!;
+        }
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = launch.Air } });
         if (launch.Landing is not null)
         {

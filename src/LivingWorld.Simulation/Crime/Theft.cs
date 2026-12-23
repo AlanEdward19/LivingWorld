@@ -358,7 +358,10 @@ internal static class Theft
 
         if (!took && victim is { IsAlive: true } && world.CrimeOn && world.CrimeRules!.Violence.Enabled
             && victim.CurrentLocation == target.Where && rng.NextDouble() < rules.CaughtFightChance)
+        {
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.NoteAttack(world, thief, victim, world.CurrentDate.TotalMilliseconds); // ADR-0073: quem começou foi o ladrão
             Violence.Fight(world, ctx, victim, thief, "flagrante", rng); // pego no ato: a vítima reage
+        }
     }
 
     /// <summary>A vítima soube (ou acredita saber) quem foi: perde confiança nele; quem confiava sente a traição (mágoa).</summary>
