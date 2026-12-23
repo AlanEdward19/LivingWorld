@@ -36,7 +36,7 @@ public sealed class LineDigest
         // o arquivo dos mortos é um só para a linha inteira: num instante antigo ele já traz quem ainda vai morrer
         var archive = world.ColdArchive.AllNpcSummaries.Where(e => e.Value.DeathDate is not { } death || death <= _now).ToArray();
         _archived = archive.ToDictionary(e => e.Key, e => e.Value.BirthDate);
-        _facts = [.. world.Facts];
+        _facts = [.. world.Facts.Where(f => world.HistoryIndex.Reads(f.Id))];
         _births = [.. world.Npcs.Select(n => n.BirthDate.TotalMilliseconds), .. archive.Select(e => e.Value.BirthDate.TotalMilliseconds)];
         _deaths = [.. world.Npcs.Select(n => n.DeathDate).Concat(archive.Select(e => e.Value.DeathDate)).OfType<WorldDate>().Select(d => d.TotalMilliseconds)];
         _population = world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => (long)c.AggregatePool.Count);

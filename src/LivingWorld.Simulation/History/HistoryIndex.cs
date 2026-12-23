@@ -6,7 +6,8 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.History;
 
 /// <summary>Índice derivado sobre <see cref="Fact"/>s e <see cref="ReportState"/>s — consulta
-/// por ano/entidade/tipo sem varrer a base. Reconstruído na rehidratação, nunca serializado.</summary>
+/// por ano/entidade/tipo sem varrer a base. Reconstruído na rehidratação, nunca serializado. Só entra fato de gente
+/// (<see cref="Reads"/>): o de bicho, gravado antes da #856, continua no mundo e ninguém o lê.</summary>
 public sealed class HistoryIndex
 {
     private readonly WorldCalendar _calendar;
@@ -17,6 +18,8 @@ public sealed class HistoryIndex
     private readonly Dictionary<long, List<ReportId>> _reportsByEntity = [];
     private readonly Dictionary<WorldEventKind, List<ReportId>> _reportsByKind = [];
     private readonly Dictionary<FactId, ReportState> _reportByOriginFact = [];
+
+    private HashSet<FactId> _ofCreatures = [];
 
     private int _lastQueryReads;
 
@@ -29,6 +32,12 @@ public sealed class HistoryIndex
     /// tamanho da janela pedida.</summary>
     public IReadOnlyList<int> YearsBetween(long first, long last) =>
         _factsByYear.Keys.Where(year => year >= first && year <= last).Order().ToList();
+
+    /// <summary>O fato é de gente. Quem varre <see cref="WorldState.Facts"/> para contar a história pergunta aqui antes.</summary>
+    public bool Reads(FactId id) => !_ofCreatures.Contains(id);
+
+    /// <summary>Algum fato lido ou recusado tem a forma dos de bicho: saber mais sobre os mortos pode mudar a leitura.</summary>
+    internal bool HasDoubt { get; private set; }
 
     public IReadOnlyList<FactId> ByYear(int year)
     {
@@ -87,8 +96,11 @@ public sealed class HistoryIndex
     public static HistoryIndex RebuildFrom(WorldState world)
     {
         var index = new HistoryIndex(world.Calendar);
-        foreach (var fact in world.Facts.OrderBy(f => f.Id.Value))
-            index.IndexFact(fact);
+        var facts = world.Facts.OrderBy(f => f.Id.Value).ToList();
+        index.HasDoubt = facts.Exists(PeopleHistory.MayBeOfCreature);
+        if (index.HasDoubt) index._ofCreatures = PeopleHistory.OfCreatures(facts, world);
+        foreach (var fact in facts)
+            if (index.Reads(fact.Id)) index.IndexFact(fact);
 
         foreach (var report in world.Reports.OrderBy(r => r.Id.Value))
             index.IndexReport(report, world);
@@ -102,7 +114,15 @@ public sealed class HistoryIndex
         return index;
     }
 
-    internal void OnFactAdded(Fact fact) => IndexFact(fact);
+    internal void OnFactAdded(Fact fact, WorldState world)
+    {
+        if (PeopleHistory.MayBeOfCreature(fact))
+        {
+            HasDoubt = true;
+            _ofCreatures.UnionWith(PeopleHistory.OfCreatures([fact], world));
+        }
+        if (Reads(fact.Id)) IndexFact(fact);
+    }
 
     internal void OnReportAdded(ReportState report, WorldState world) => IndexReport(report, world);
 
