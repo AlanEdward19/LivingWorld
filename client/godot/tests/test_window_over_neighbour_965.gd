@@ -5,30 +5,26 @@ extends "res://tests/test_base.gd"
 const Walls := preload("res://tests/test_shared_wall_window_913.gd")
 const Towns := preload("res://tests/test_party_walls_845.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
-const Scenery := preload("res://Scenes/scenery.gd")
 const Grid := preload("res://Scenes/grid.gd")
-const Forms := preload("res://Scenes/render/house_forms.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 
 
-## O primeiro id depois de `from` cuja casa 8x5 é a de andares inteiros sob o telhado (enxaimel).
-static func _timbered(from: int) -> int:
-	var id := from
-	while Forms.pick(id, "dwelling", true, 40, 2, "medieval") != "timbered":
-		id += 1
-	return id
-
-
-## Um lote 8x5 em que o sorteio põe janela nos dois andares do lado da vizinha (a fila de baixo): o canto dele.
-static func _lot() -> Vector2i:
-	for x in range(0, 400):
-		var found := [false, false]
-		for level in 2:
-			for dx in 8:
-				found[level] = found[level] or Scenery.cell_hash(Vector2i(x + dx, 4), level * 4 + BuildingRenderer.DIRS.find(Vector2i(0, 1)) + 11) < 0.5
-		if found[0] and found[1]:
-			return Vector2i(x, 0)
-	return Vector2i.ZERO
+## Uma casa 8x5 de dois andares que, sozinha, tem janela nos dois no lado de baixo (0, 1), onde a vizinha vai encostar: a primeira que o
+## desenho diz que serve (a forma do telhado e o sorteio das janelas mudam com o id e com o lugar).
+func _home() -> Dictionary:
+	var tried := ""
+	for x in 12:
+		for id in range(1, 9):
+			var info := Towns._house(id, Vector2i(x, 0), Vector2i(8, 5), 2, Vector2i(0, -1))
+			var renderer := _pieces(Towns._store([info]))
+			var seen := _facade(renderer, info)
+			if tried == "":
+				tried = "%s" % [renderer.nodes[id].get_meta("windows").map(func(w: Node3D) -> Vector3: return w.position)]
+			renderer.free()
+			if _on(seen, Vector2i(0, 1), 0).size() > 0 and _on(seen, Vector2i(0, 1), 1).size() > 0:
+				return info
+	check(false, "nenhuma casa com janela nos dois andares; a primeira tem as janelas em %s" % tried)
+	return Towns._house(1, Vector2i.ZERO, Vector2i(8, 5), 2, Vector2i(0, -1))
 
 
 ## A cidade desenhada peça a peça (cada janela é um nó).
@@ -76,8 +72,8 @@ func _inside() -> RefCounted:
 
 func test_the_upper_window_stays_above_a_lower_neighbour_outside_and_inside() -> void:
 	NpcLook.set_era("medieval")
-	var lot := _lot()
-	var mine := Towns._house(_timbered(1), lot, Vector2i(8, 5), 2, Vector2i(0, -1))
+	var mine := _home()
+	var lot: Vector2i = mine.cell
 	var side := Vector2i(0, 1)
 	var walls := _inside()
 	var lone_store := Towns._store([mine])
@@ -87,7 +83,7 @@ func test_the_upper_window_stays_above_a_lower_neighbour_outside_and_inside() ->
 	check(above.size() > 0 and _on(free, side, 0).size() > 0, "sozinha, tem janela nos dois andares desse lado (%s)" % [_on(free, side)])
 	lone.free()
 	for floors: int in [1, 2, 3]:
-		var store := Towns._store([mine, Towns._house(_timbered(mine.id + 1), lot + Vector2i(0, 5), Vector2i(8, 5), floors, side)])
+		var store := Towns._store([mine, Towns._house(mine.id + 10, lot + Vector2i(0, 5), Vector2i(8, 5), floors, side)])
 		var renderer := _pieces(store)
 		var stage: Control = walls._stage(renderer, store)
 		var label := "vizinha de %d andar(es), a casa tem 2" % floors
@@ -149,9 +145,9 @@ func test_only_the_windows_the_neighbour_covers_go_in_whole_towns() -> void:
 ## A vizinha ganha andares na mesma planta: só quem perde a janela se refaz; volta ao que era, a janela também.
 func test_a_neighbour_that_grows_takes_the_window_and_only_that_house_is_redrawn() -> void:
 	NpcLook.set_era("medieval")
-	var lot := _lot()
-	var mine := Towns._house(_timbered(1), lot, Vector2i(8, 5), 2, Vector2i(0, -1))
-	var low := Towns._house(_timbered(mine.id + 1), lot + Vector2i(0, 5), Vector2i(8, 5), 1, Vector2i(0, 1))
+	var mine := _home()
+	var lot: Vector2i = mine.cell
+	var low := Towns._house(mine.id + 10, lot + Vector2i(0, 5), Vector2i(8, 5), 1, Vector2i(0, 1))
 	var hut := Towns._house(900, lot + Vector2i(0, 10), Vector2i(8, 4), 1, Vector2i(0, 1))
 	var store := Towns._store([mine, low, hut])
 	var renderer := _pieces(store)
