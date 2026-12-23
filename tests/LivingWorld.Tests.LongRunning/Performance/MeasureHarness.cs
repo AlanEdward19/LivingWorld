@@ -53,6 +53,8 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
     }
 
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
