@@ -1,0 +1,147 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Emergence;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Extraordinary.Realtime;
+
+// ADR-0073: a velocidade e a rota de quem anda por poder: o passo solto do jogador e a viagem do NPC no passo fino leem a mesma regra.
+public static partial class PowerMobility
+{
+    /// <summary>A corrida longa do corpo, se tem uma e energia para ela.</summary>
+    internal static PowerSprint? SprintOf(WorldState world, Npc npc)
+    {
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return null;
+        PowerSprint? best = null;
+        foreach (string effect in PowerEffects.Of(world, carrier))
+            if (SprintMechanic.Sprint.TryParse(effect, out var sprint) && (best is null || sprint.Mps > best.Value.Mps)) best = sprint;
+        return best is { EnergyPerSecond: > 0 } && PowerEnergy.NowMilli(world, carrier) <= 0 ? null : best;
+    }
+
+    /// <summary>A velocidade (m/s) do passo solto com o que os poderes mudam: <paramref name="mps"/> é a do corpo sem eles.</summary>
+    internal static double PacedMps(WorldState world, Npc npc, double mps, bool running)
+    {
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is null) return mps;
+        double paced = mps * ExtraordinaryLocomotion.Resolve(world, npc).SpeedMultiplier;
+        return running && SprintOf(world, npc) is { } sprint ? Math.Max(paced, sprint.Mps) : paced;
+    }
+
+    /// <summary>A velocidade de quem voa: a de referência do corpo (sem chão, sem lama) vezes a do poder; correndo, a da corrida.</summary>
+    internal static double FlyingMps(WorldState world, Npc npc, bool running) =>
+        PacedMps(world, npc, world.Players.WalkMps * (running ? world.Players.RunFactor : 1), running);
+
+    /// <summary>Cobra a corrida longa pelo tempo corrido; zerou, a forma que gasta também acerta o fim.</summary>
+    internal static void PaySprint(WorldState world, TickContext ctx, Npc npc, long elapsedMs)
+    {
+        if (SprintOf(world, npc) is not { EnergyPerSecond: > 0 } sprint) return;
+        PowerEnergy.Add(world, null, npc, -sprint.EnergyPerSecond * elapsedMs / 1000.0);
+        if (PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) <= 0) PowerForms.Reschedule(world, ctx, npc);
+    }
+
+    /// <summary>Quem voa entra na célula: dentro do mapa e acima do que está de pé ali.</summary>
+    internal static bool Clears(WorldState world, CellCoord cell, double heightM) =>
+        world.Map.TryGetCell(cell, out _) && TopM(world, cell) is var obstacle && (obstacle <= 0 || heightM > obstacle);
+
+    /// <summary>O teto do voo do portador (m): o maior <c>movement.ascend</c> dos poderes; 0 = rente ao chão.</summary>
+    internal static double CeilingM(WorldState world, ExtraordinaryCarrierState carrier) => CeilingM(PowerEffects.Of(world, carrier));
+
+    internal static double CeilingM(IReadOnlyList<string> effects)
+    {
+        double ceiling = 0;
+        for (int i = 0; i < effects.Count; i++)
+            if (AscendMechanic.Ascend.TryParse(effects[i], out var ascend)) ceiling = Math.Max(ceiling, ascend.MaxM);
+        return ceiling;
+    }
+
+    // --- a viagem do NPC no passo fino ---
+
+    /// <summary>A viagem de quem voa: sai a pé até o céu aberto, sobe parado, passa em linha reta por cima de tudo e desce para entrar a pé. As células
+    /// do caminho e a altura (m) em cada uma; a subida e a descida repetem a célula, uma a cada <see cref="PlayerRules.CellM"/> de altura. Nula se vai
+    /// melhor pelo chão (não voa, o teto não vence os telhados, ou o caminho ficaria maior).</summary>
+    internal static (IReadOnlyList<CellCoord> Cells, IReadOnlyList<double> HeightsM)? FlightPlan(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    {
+        if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier || !ExtraordinaryLocomotion.Resolve(world, npc).CanFly) return null;
+        var ground = TravelPose.PathOf(world, from, to);
+        int first = 0, last = ground.Count - 1;
+        while (first < last && !OpenGround(world, ground[first])) first++;
+        while (last > first && !OpenGround(world, ground[last])) last--;
+        if (first >= last) return null;
+        var line = ExtraordinaryLocomotion.StraightLine(ground[first], ground[last]);
+        double ceiling = CeilingM(world, carrier), cruise = 0;
+        if (ceiling <= 0)
+        {
+            for (int i = 1; i < line.Count; i++) // rente ao chão: só por chão aberto, sem raspar quina
+                if (!OpenGround(world, line[i]) || !OpenGround(world, new CellCoord(line[i].X, line[i - 1].Y)) || !OpenGround(world, new CellCoord(line[i - 1].X, line[i].Y)))
+                    return null;
+        }
+        else
+        {
+            double tallest = 0;
+            foreach (var cell in line)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++) tallest = Math.Max(tallest, TopM(world, new CellCoord(cell.X + dx, cell.Y + dy)));
+            if (ceiling <= tallest) return null;
+            cruise = Math.Min(ceiling, Math.Max(WorldScale.FloorMeters, tallest + FlyingBodyM));
+        }
+        int climb = (int)Math.Ceiling(cruise / world.Players.CellM), count = first + line.Count + 2 * climb + ground.Count - 1 - last;
+        if (count >= ground.Count) return null;
+        var cells = new List<CellCoord>(count);
+        var heights = new List<double>(count);
+        void Add(CellCoord cell, double height) { cells.Add(cell); heights.Add(height); }
+        for (int i = 0; i < first; i++) Add(ground[i], 0);
+        for (int i = 0; i < climb; i++) Add(line[0], cruise * i / climb);
+        foreach (var cell in line) Add(cell, cruise);
+        for (int i = climb - 1; i >= 0; i--) Add(line[^1], cruise * i / climb);
+        for (int i = last + 1; i < ground.Count; i++) Add(ground[i], 0);
+        return (cells, heights);
+    }
+
+    /// <summary>As células do caminho de quem viaja: as do voo, se vai voando, ou as do chão.</summary>
+    internal static IReadOnlyList<CellCoord> TripCells(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
+        FlightPlan(world, npc, from, to)?.Cells ?? TravelPose.PathOf(world, from, to);
+
+    /// <summary>O voo da viagem em curso, para quem desenha o corpo; nulo para quem não viaja voando.</summary>
+    public static (IReadOnlyList<CellCoord> Cells, IReadOnlyList<double> HeightsM)? FlightOf(WorldState world, Npc npc) =>
+        world.Extraordinary.Enabled && npc.IsAlive && npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } to && AirOf(world, npc) is null
+            ? FlightPlan(world, npc, npc.CurrentLocation, to) : null;
+
+    /// <summary>Quanto a viagem dura em ms: a de qualquer pessoa, na proporção da linha reta (quem voa) e da velocidade do poder.</summary>
+    internal static long TripMs(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    {
+        long walk = Mobility.TravelMs(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
+        if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier) return walk;
+        double ms = walk;
+        if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(TravelPose.PathOf(world, from, to).Count - 1);
+        double factor = Math.Max(0.1, ExtraordinaryLocomotion.Resolve(world, npc).SpeedMultiplier);
+        if (SprintOf(world, npc) is { } sprint && sprint.Mps / world.Players.WalkMps is var fast && fast > factor
+            && (sprint.EnergyPerSecond <= 0 || PowerEnergy.NowMilli(world, carrier) >= sprint.EnergyPerSecond * ms / fast)) // ms de corrida × energia/s = milésimos
+            factor = fast;
+        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(ms / factor));
+    }
+
+    /// <summary>A chegada paga o que o poder cobra por viajar: os custos do poder de movimento e a corrida longa pelo tempo da ida.</summary>
+    internal static void PayTrip(WorldState world, TickContext ctx, Npc npc, long tripMs)
+    {
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is null) return;
+        if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) ExtraordinaryLocomotion.TryPayMovementCosts(world, npc, ctx.CurrentTick, ctx);
+        PaySprint(world, ctx, npc, tripMs);
+    }
+
+    /// <summary>A altura agora (m) de quem viaja voando: a do ponto do caminho em que está.</summary>
+    private static double CruiseM(WorldState world, Npc npc)
+    {
+        if (FlightOf(world, npc) is not { } flight) return 0;
+        long span = npc.TravelLegEndMs - npc.ActionStartedAtMs;
+        if (span <= 0) return 0;
+        double at = Math.Clamp((world.CurrentDate.TotalMilliseconds - npc.ActionStartedAtMs) / (double)span, 0, 1) * (flight.Cells.Count - 1);
+        int i = Math.Min((int)at, flight.Cells.Count - 2);
+        return flight.HeightsM[i] + (flight.HeightsM[i + 1] - flight.HeightsM[i]) * (at - i);
+    }
+}

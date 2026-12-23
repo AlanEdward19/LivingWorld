@@ -25,6 +25,14 @@ internal static class ShopTrip
         return Math.Max(MinuteMs, (long)(cells * 1.4 * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
     }
 
+    /// <summary>#349: a caminhada até um lugar que pode não ter prédio (a feira na rua, a loja fora do recorte do mapa): de casa ao ponto do mapa por onde se vai a ele, mais os <paramref name="walkMin"/> do dado.</summary>
+    public static long WalkToMs(WorldState world, Npc npc, Workplace store, int walkMin)
+    {
+        if (store.Building is not null || HomeLife.HomeOf(world, npc) is not { } home || PlayerGround.DoorOf(home) is not { } from) return WalkMs(world, npc, store, walkMin);
+        long cells = Math.Max(Math.Abs(from.Doorstep.X - store.Location.X), Math.Abs(from.Doorstep.Y - store.Location.Y));
+        return Math.Max(MinuteMs, walkMin * MinuteMs + (long)(cells * 1.4 * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
+    }
+
     /// <summary>A ida cabe agora? Devolve a chegada e a volta, ou nulo. <paramref name="ordered"/>: a ordem do jogador (o corpo conduzido vai mesmo com sono, na hora que ele quis; a loja aberta e o
     /// turno continuam valendo). <paramref name="woke"/>: #404, o sono acabou neste despertar (a ação ainda é a cama, mas a pessoa já está de pé).</summary>
     public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false, bool hungry = false, bool noMeal = false, bool woke = false) =>

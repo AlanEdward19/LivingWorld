@@ -113,10 +113,26 @@ public static class WeatherGenerator
         return rounded < 0 ? rounded + 360 : rounded;
     }
 
+    /// <summary>#311: o que as tempestades do planeta fazem com o dia da cidade: ciclone por perto hoje e ontem, a parte dos dias da época
+    /// em que há um, e a chuva (mm) e o vento (m/s) do furacão que passa.</summary>
+    public readonly record struct PlanetDay(bool CycloneNear, bool CycloneNearYesterday, double CycloneShare, double RainMm, double WindMs);
+
+    /// <summary>Quanto o dia com ciclone por perto chove mais do que a média (vezes a chance), no máximo, e a maior chance de um dia.</summary>
+    private const double MaxCycloneWetFactor = 2.0, MaxWetChance = 0.95;
+
+    /// <summary>A chance de chuva do dia com e sem ciclone. A média da época não muda: o que os dias com ele ganham, os sem ele perdem; no
+    /// lugar chuvoso o ganho para antes, onde a chance bate no teto.</summary>
+    internal static double WetChance(double freq, bool near, double share)
+    {
+        if (share is <= 0.01 or >= 0.99) return freq;
+        double with = Math.Max(1, Math.Min(Math.Min(MaxCycloneWetFactor, 1 / share), MaxWetChance / freq)), without = (1 - share * with) / (1 - share);
+        return freq * (near ? with : without);
+    }
+
     /// <summary>Avança a linha um dia. <paramref name="first"/> = o primeiro dia do mundo (chuva média e chão meio molhado).</summary>
     public static void Step(
         WeatherRules r, WeatherRegionRow row, Draws shared, Draws local, double dayOfYear, int daysPerMonth, int monthsPerYear,
-        bool first, WindDraws? sharedWind = null, WindDraws? localWind = null, double dustCoolingC = 0)
+        bool first, WindDraws? sharedWind = null, WindDraws? localWind = null, double dustCoolingC = 0, PlanetDay? planet = null)
     {
         var c = DayClimate(r, dayOfYear, daysPerMonth, monthsPerYear);
         double w = Math.Clamp(r.SharedShare, 0, 1);
@@ -147,9 +163,22 @@ public static class WeatherGenerator
 
         // chuva: cadeia de Markov de dois estados; a frequência do mês, mudada pelo regime do ano
         double normalFreq = c.Freq;
-        double freq = Math.Clamp(normalFreq * (1 + z * r.RegimeRainShare), 0.02, 0.95);
+        double freq = Math.Clamp(normalFreq * (1 + z * r.RegimeRainShare), 0.02, MaxWetChance);
+        double yesterday = freq;
+        if (planet is { } sky)
+        {
+            yesterday = WetChance(freq, sky.CycloneNearYesterday, sky.CycloneShare);
+            freq = WetChance(freq, sky.CycloneNear, sky.CycloneShare);
+        }
         double p11 = Math.Max(Math.Clamp(r.WetAfterWet, 0, 0.99), freq + 0.01);
         double p01 = freq * (1 - p11) / (1 - freq);
+        if (yesterday != freq)
+        {
+            // #311: a chance mudou de ontem para hoje: a transição parte da de ontem, senão a chuva do mês sairia diferente
+            p01 = (freq - yesterday * p11) / (1 - yesterday);
+            if (p01 < 0) (p01, p11) = (0, freq / yesterday);
+            else if (p01 > 1) (p01, p11) = (1, (freq - (1 - yesterday)) / yesterday);
+        }
         double u = shareDraw ? shared.RainU : local.RainU;
         bool wet = u < (row.Wet && !first ? p11 : p01);
         double normalMm = c.NormalMm;
@@ -161,6 +190,10 @@ public static class WeatherGenerator
             amount = 1.0 + (intensity - 1.0) * -DeterministicMath.Log(Math.Max(1e-12, 1 - ua));
         }
 
+        double frontMm = amount; // a chuva comum do dia: só ela traz granizo (o furacão tem o núcleo quente e quase não o faz)
+        // #311: a tempestade tropical que passa traz a chuva dela, some ou não a frente do dia
+        if (planet is { RainMm: >= 1 } passing) { wet = true; amount += passing.RainMm; }
+
         // nublado e chuvoso: amplitude menor; seco e limpo: maior (a média do mês continua a da fonte)
         double range = c.Range;
         range *= wet ? 0.75 : (1 - 0.75 * freq) / (1 - freq);
@@ -171,6 +204,7 @@ public static class WeatherGenerator
         double windU = shareDraw ? shared.WindU : local.WindU;
         double wind = c.Wind * (0.5 + windU);
         if (storm) wind = Math.Max(wind, r.StormWindMs);
+        if (planet is { } blowing) wind = Math.Max(wind, blowing.WindMs);
 
         // neve no chão e o que ela solta derretendo
         double snow = row.SnowMm + (kind == Precipitation.Snow ? amount : 0);
@@ -198,7 +232,7 @@ public static class WeatherGenerator
         row.Wet = wet;
         row.Kind = kind;
         row.Storm = storm;
-        row.Hail = storm && kind == Precipitation.Rain && amount >= r.HailAtOrAboveMm && mean >= r.HailMinMeanC;
+        row.Hail = storm && kind == Precipitation.Rain && frontMm >= r.HailAtOrAboveMm && mean >= r.HailMinMeanC;
         row.Frost = min < r.FrostBelowC;
         row.WindDecims = (int)Math.Round(wind * 10);
         row.SnowMm = (int)Math.Round(snow);
@@ -209,7 +243,7 @@ public static class WeatherGenerator
         row.MonthMaxSumCenti += row.MaxCenti;
         row.MonthDays++;
 
-        int month = (int)(dayOfYear / daysPerMonth);
+        int month = (int)(r.SeasonalDay(dayOfYear, daysPerMonth * monthsPerYear) / daysPerMonth); // a estação da safra é a do lugar
         if (month < r.CropFactorMonth)
         {
             if (month >= 2)
@@ -268,7 +302,7 @@ public static class WeatherGenerator
     private static void SeedFoliage(WeatherRules r, WeatherRegionRow row, double seasonalDay, int daysPerMonth, int monthsPerYear)
     {
         int daysInYear = daysPerMonth * monthsPerYear;
-        double shift = r.LatitudeDeg < 0 ? daysInYear / 2.0 : 0; // o dia do ano do calendário que corresponde ao dia sazonal
+        double shift = r.SouthernSeasons ? daysInYear / 2.0 : 0; // o dia do ano do calendário que corresponde ao dia sazonal
         double gdd = 0, cold = 0;
         row.LeafPm = 0;
         row.LeafPhase = LeafPhase.Bare;

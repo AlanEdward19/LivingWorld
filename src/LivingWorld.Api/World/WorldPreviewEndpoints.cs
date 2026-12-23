@@ -43,10 +43,11 @@ public static class WorldPreviewEndpoints
             var packed = packs.Apply(request.ScenarioJson, request.PackIds, cancel); // #106: a recusa do pacote já aparece na prévia
             if (!packed.IsSuccess) return Results.BadRequest(packed.Error);
             string scenario = packed.Value!.Json;
-            var result = PackLibrary.Guard(packed.Value, () => MapScenarioLoader.Load(scenario));
+            var result = packs.Guard(packed.Value, () => MapScenarioLoader.Load(scenario));
             if (!result.IsSuccess) return Results.BadRequest(result.Error);
 
-            var placed = PackLibrary.Guard(packed.Value, () => PlacedWorkplaces(scenario, draft: packed.Value.Packs.Count == 0));
+            cancel.ThrowIfCancellationRequested();
+            var placed = packs.Guard(packed.Value, () => PlacedWorkplaces(scenario, draft: packed.Value.Packs.Count == 0, cancel));
             if (!placed.IsSuccess) return Results.BadRequest(placed.Error);
 
             var map = result.Value!;
@@ -68,19 +69,14 @@ public static class WorldPreviewEndpoints
     /// só o pedido (duas forjas pedidas no miolo saem em dois lotes). Antes a planta desenhava o pedido e as duas caíam na mesma célula.</summary>
     /// <remarks>Pôr os lotes custa o mesmo que na criação (a metrópole ~1 s); a planta é função só do texto do rascunho, então o mesmo
     /// rascunho (Planta → Resumo, Voltar e Avançar) sai da memória. Poucos rascunhos guardados: o assistente só olha um por vez.</remarks>
-    private static Result<IReadOnlyList<PreviewWorkplace>> PlacedWorkplaces(string scenarioJson, bool draft)
+    public static Result<IReadOnlyList<PreviewWorkplace>> PlacedWorkplaces(string scenarioJson, bool draft, CancellationToken cancel)
     {
         string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((draft ? "rascunho\n" : "") + scenarioJson)));
         if (PlanCache.TryGetValue(key, out var known)) return Result<IReadOnlyList<PreviewWorkplace>>.Ok(known);
-        var plan = Plan(scenarioJson, draft);
+        var plan = draft ? Plan(scenarioJson) : Whole(scenarioJson, cancel);
         // rascunho que o mapa aceita e o cenário inteiro ainda não: a prévia do mapa segue valendo. Com pacote (#106) o cenário já tem de estar inteiro, e o mundo
         // é montado até o fim (~1 s no maior do menu): o que só falha quando as pessoas nascem aparece aqui, não depois do botão Criar
-        if (!draft)
-        {
-            if (!plan.IsSuccess) return Result<IReadOnlyList<PreviewWorkplace>>.Fail(plan.Error!);
-            var whole = ScenarioLoaderV2.LoadWorld(scenarioJson);
-            if (!whole.IsSuccess) return Result<IReadOnlyList<PreviewWorkplace>>.Fail(whole.Error!);
-        }
+        if (!draft && !plan.IsSuccess) return Result<IReadOnlyList<PreviewWorkplace>>.Fail(plan.Error!);
         var placed = plan.IsSuccess ? Placed(plan.Value!) : [];
         if (PlanCache.Count >= PlanCacheSize) PlanCache.Clear();
         PlanCache[key] = placed;
@@ -90,13 +86,20 @@ public static class WorldPreviewEndpoints
     private const int PlanCacheSize = 16;
     private static readonly ConcurrentDictionary<string, IReadOnlyList<PreviewWorkplace>> PlanCache = new();
 
-    private static Result<WorldState> Plan(string scenarioJson, bool draft)
+    /// <summary>O mundo inteiro, uma vez só: os locais de trabalho dele são os da planta. Quem desistiu do pedido para a conta na etapa seguinte.</summary>
+    private static Result<WorldState> Whole(string scenarioJson, CancellationToken cancel)
+    {
+        var loaded = ScenarioLoaderV2.LoadWorld(scenarioJson, progress: _ => cancel.ThrowIfCancellationRequested());
+        return loaded.IsSuccess ? Result<WorldState>.Ok(loaded.Value.World) : Result<WorldState>.Fail(loaded.Error!);
+    }
+
+    private static Result<WorldState> Plan(string scenarioJson)
     {
         try
         {
             return ScenarioLoaderV2.LoadPlan(scenarioJson);
         }
-        catch (Exception e) when (draft && e is (InvalidOperationException or System.Text.Json.JsonException or FormatException))
+        catch (Exception e) when (e is InvalidOperationException or System.Text.Json.JsonException or FormatException)
         {
             return Result<WorldState>.Fail(e.Message);
         }

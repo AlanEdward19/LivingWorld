@@ -74,10 +74,11 @@ internal sealed class PlacementPolicy
     }
 }
 
-/// <summary>AD-173, nos degraus sem rua: a planta não cai em rua nem na passagem de porta de outro prédio, e a soleira do
+/// <summary>AD-173, nos degraus sem rua: a planta não cai em rua, na passagem de porta nem (#659) na frente ou no fundo de outro prédio, e a soleira do
 /// próprio prédio (a célula na frente da porta) fica livre e seca, para a porta ter por onde sair.</summary>
 internal sealed class GroundGuard(HashSet<CellCoord> streets, HashSet<CellCoord> passages, CellCoord? doorstep,
-    int mapWidth = int.MaxValue, int mapHeight = int.MaxValue, bool onlyOnMap = false)
+    int mapWidth = int.MaxValue, int mapHeight = int.MaxValue, bool onlyOnMap = false, HashSet<CellCoord>? clearance = null,
+    CellCoord[]? rows = null)
 {
     /// <summary>AD-176: nos últimos degraus (encostando, só sem sobreposição) a soleira pode cair em outro prédio (aí se entra por
     /// escada, laje ou telhado), mas nunca fora do mapa: casa sem acesso não nasce.</summary>
@@ -94,8 +95,11 @@ internal sealed class GroundGuard(HashSet<CellCoord> streets, HashSet<CellCoord>
         for (int i = 0; i < shape.Count; i++)
         {
             var abs = new CellCoord(shape[i].X + origin.X, shape[i].Y + origin.Y);
-            if (streets.Contains(abs) || passages.Contains(abs)) return false;
+            if (streets.Contains(abs) || passages.Contains(abs) || (clearance is not null && clearance.Contains(abs))) return false; // #659: nem na frente ou no fundo de outro
         }
+        if (rows is not null) // #659: a frente e o fundo do próprio prédio sem outro prédio (as células relativas à origem)
+            foreach (var r in rows)
+                if (occupied.Contains(new CellCoord(r.X + origin.X, r.Y + origin.Y))) return false;
         if (doorstep is not { } step) return true;
         var at = new CellCoord(step.X + origin.X, step.Y + origin.Y);
         return !occupied.Contains(at) && (water is null || !water.Contains(at));

@@ -99,13 +99,16 @@ public static class SiteWork
         world.StreetsOn && world.Ground!.Builds.Count > 0 && Index(world).TryGetValue(-npc.Id.Value - 1, out var found) ? found as BuildWork : null;
 
     /// <summary>É ajudante de alguma obra (as horas dele na obra contam, sem jornal).</summary>
-    internal static bool IsHelper(WorldState world, Npc npc) => HelpOf(world, npc) is not null;
+    /// #196: quem tem um protótipo na bancada também.
+    internal static bool IsHelper(WorldState world, Npc npc) =>
+        HelpOf(world, npc) is not null || LivingWorld.Simulation.Invention.PrototypeBench.Of(world, npc) is not null;
 
     /// <summary>Agora é hora livre de obra para o ajudante: de dia (antes de <see cref="StreetRules.BuildDaylightEndHour"/>) e, se tem
     /// emprego, fora das horas de trabalho da rotina dele.</summary>
     internal static bool HelpingNow(WorldState world, Npc npc)
     {
-        if (HelpOf(world, npc) is not { } work || npc.City.Value != work.City) return false;
+        if (HelpOf(world, npc) is not { } work) return LivingWorld.Simulation.Invention.PrototypeBench.Now(world, npc); // #196
+        if (npc.City.Value != work.City) return false;
         int hpd = world.Calendar.HoursPerDay, hour = world.CurrentDate.Hour;
         if (hour >= world.StreetRules.BuildDaylightEndHour || hour < hpd / 4) return false;
         // com fome ou sede abaixo do piso a hora livre é de comer e beber em casa, não de levantar parede
@@ -131,7 +134,7 @@ public static class SiteWork
         var agri = world.AgricultureRules;
         if (agri.Enabled && npc.Employer is { } id && world.FindWorkplace(id) is { } place && world.FindCropAt(place.Location) is not null)
         {
-            int month = world.CurrentDate.Month;
+            int month = world.SeasonDate().Month;
             bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
             return !peak && (slot == 0 || slot == 3);
         }
@@ -150,6 +153,7 @@ public static class SiteWork
     /// AD-180: com chuva forte, neve ou chão congelado ninguém vai (não trabalha nem recebe no dia).</summary>
     internal static CellCoord? DestinationOf(WorldState world, Npc npc)
     {
+        if (LivingWorld.Simulation.Invention.PrototypeBench.DestinationOf(world, npc) is { } bench) return bench; // #196: só fora de qualquer obra
         CellCoord? cell = WorkOf(world, npc) is { } site ? HaulTarget(site, npc) ?? SiteOf(world, site)
             : HelpingNow(world, npc) && HelpOf(world, npc) is { } build ? HaulTarget(build, npc) ?? new CellCoord(build.X, build.Y) : null;
         return cell is { } c && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, c) ? c : null;
@@ -234,7 +238,7 @@ public static class SiteWork
         var agri = world.AgricultureRules;
         if (!agri.Enabled || npc.Employer is not { } id || world.FindWorkplace(id) is not { } place || world.FindCropAt(place.Location) is null)
             return rules.QuitMargin;
-        int month = world.CurrentDate.Month;
+        int month = world.SeasonDate().Month;
         bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
         return peak ? rules.QuitMarginPeak : rules.QuitMarginSlack;
     }
@@ -306,6 +310,7 @@ public static class SiteWork
         if (site.Build is { } build)
         {
             if (build.Kind == BuildKind.Workshop) return Math.Max(0, build.Escrow - build.Reserve);
+            if (build.Household == BuildWork.CityPays) return WorkMaterial.MeansOf(world, build); // ADR-0073: o reparo do que é da cidade
             // a casa guarda a reserva de cada morador e põe na obra metade do que passa dela (o resto é a vida que segue)
             int members = world.FindHousehold(new HouseholdId(build.Household))?.Members.Count ?? 1;
             long reserve = PavingDecision.DayWage(world) * world.StreetRules.SiteReserveDays * Math.Max(1, members);
@@ -445,6 +450,7 @@ public static class SiteWork
                 && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, npc.CurrentLocation)) // AD-180: dia perdido
                 BuildWorks.Progress(world, ctx, help, npc, Math.Min(now - startedAt, world.StreetRules.CrewHoursPerDay), paid: 0, now,
                     atSite: npc.CurrentLocation == new CellCoord(help.X, help.Y));
+            LivingWorld.Simulation.Invention.PrototypeBench.Clock(world, ctx, npc, startedAt, now); // #196
             return;
         }
         // AD-195: as horas na fonte da viagem de material (cortando na mata, na banca, na despensa) são jornada: o diarista recebe
@@ -507,7 +513,7 @@ public static class SiteWork
             shop.Escrow -= due;
             return true;
         }
-        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, [house.Household], due);
+        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, WorkMaterial.PayersOf(house), due);
         return PavingDecision.PayFrom(world, ctx, city, site.Paving?.Payers ?? [], due);
     }
 }

@@ -13,7 +13,8 @@ completo: `scenarios/cosmos/solar.json` (o Sistema Solar, instante 0 = 2000-01-0
 - **O planeta do mundo** não se declara aqui: raio, dia, ano, eixo e lua vêm de `PlanetRules` ([planet-astronomy.md](planet-astronomy.md)).
 - **Órbita é dado, posição é função do tempo**: zero custo por tick. Rotas e a conta do cliente: [cosmos-api.md](cosmos-api.md).
 - **O céu mexe no mundo**: eventos por janela e o que fazem aqui embaixo: [cosmos-events.md](cosmos-events.md) e [cosmos-effects.md](cosmos-effects.md).
-- **Mundos do menu** têm o bloco padrão (`"Cosmos": {}`): galáxia da semente e cada evento na taxa real.
+- **Mundos do menu** (`scenarios/cosmos/menu.json`): galáxia da semente e cada evento na taxa real; o sistema de casa é declarado, com as órbitas do nosso
+  (cinturão de asteroides, gigante com anéis, cinturão de gelo) e nomes da semente, e há um buraco negro com disco a 39 anos-luz.
 
 ## É o mesmo LOD, um nível acima
 

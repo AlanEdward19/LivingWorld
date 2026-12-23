@@ -24,7 +24,7 @@ public sealed partial class BehaviorDecisionSystem
         var eligibility = EligibilityOf(world, npc);
         string elig = string.Join(",", new[] { ActionType.Buy, ActionType.Work, ActionType.Eat, ActionType.Travel, ActionType.Socialize }
             .Select(a => $"{a}:{(ConstrainByDevelopment(world, npc, a) == a ? 1 : 0)}"));
-        string line = $"DEC urgent={urgent} routine={routine} restock={restock} elig={elig} social={npc.SocialAt(now)}";
+        string line = $"DEC urgent={urgent} routine={routine} restock={restock} elig={elig} social={npc.SocialAt(now)}{LivingWorld.Simulation.Population.Presence.Encounters.Explain(world, npc, now)}";
         if (!urgent) return line + $" nonUrgent={NonUrgentCandidate(world, npc, routine, stage, index)}";
         var provision = ProvisionViewFor(world, npc, index);
         var decision = SelectByUtility(

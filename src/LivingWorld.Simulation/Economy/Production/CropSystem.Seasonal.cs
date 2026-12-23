@@ -25,8 +25,7 @@ public sealed partial class CropSystem
         var econ = world.EconomyRules;
         var food = new ResourceType(econ.FoodResourceId);
         long tick = ctx.CurrentTick;
-        int month = world.CurrentDate.Month;
-        bool monthStart = world.CurrentDate.Day == 0;
+        var (month, monthStart) = (world.SeasonDate().Month, world.SeasonDate().Day == 0); // os meses da lavoura são os da estação do lugar
         var farms = Farms(world);
         if (farms.Count == 0) return;
 
@@ -336,13 +335,14 @@ public sealed partial class CropSystem
     internal static long DaysToNextHarvest(WorldState world, AgricultureRules ag, CropBatch field)
     {
         var cal = world.CurrentDate.Calendar;
-        int month = world.CurrentDate.Month;
+        var season = world.SeasonDate();
+        int month = season.Month;
         bool standing = field.Status == CropStatus.Growing && field.LastSeedSown > 0 && month < ag.FailMonth;
         if (field.Status == CropStatus.Mature || (standing && month >= Math.Max(ag.EarliestRipeningMonth, ag.ExpectedHarvestMonth)))
             return cal.DaysPerMonth / 2;
         int months = (ag.ExpectedHarvestMonth - month + cal.MonthsPerYear) % cal.MonthsPerYear;
         if (months == 0) months = cal.MonthsPerYear;
-        return Math.Max(1, months * (long)cal.DaysPerMonth - world.CurrentDate.Day + cal.DaysPerMonth / 2);
+        return Math.Max(1, months * (long)cal.DaysPerMonth - season.Day + cal.DaysPerMonth / 2);
     }
 
     /// <summary>Ratos, mofo e caruncho: perda mensal do celeiro e da semente equivalente à perda anual da regra.</summary>
@@ -387,6 +387,23 @@ public sealed partial class CropSystem
     internal static long FoundingReservePerPerson(AgricultureRules ag) =>
         ag.BarnReserveYears > 0 ? (long)Math.Round(ag.BarnReserveYears * ag.HandKeepPerYear) : 0;
 
+    /// <summary>Do primeiro dia do ano da estação ao meio do mês esperado da colheita.</summary>
+    private static long DaysFromMidwinterToHarvest(WorldCalendar cal, AgricultureRules ag) =>
+        Math.Max(1, (ag.ExpectedHarvestMonth == 0 ? cal.MonthsPerYear : ag.ExpectedHarvestMonth) * (long)cal.DaysPerMonth + cal.DaysPerMonth / 2);
+
+    /// <summary>Grau-dia que a lavoura juntou do meio do inverno até hoje, pela média do clima: zero no mundo que começa em janeiro no norte;
+    /// no sul ele começa no verão, com o trigo quase maduro.</summary>
+    private static double GrownSinceMidwinter(WorldState world, AgricultureRules ag)
+    {
+        var (cal, season) = (world.Calendar, world.SeasonDate());
+        int today = season.Month * cal.DaysPerMonth + season.Day, year = cal.DaysPerMonth * cal.MonthsPerYear;
+        if (today == 0 || world.ClimateRules.Weather is not { Enabled: true } weather) return 0;
+        double sum = 0;
+        for (int d = 0; d < today; d++)
+            sum += Math.Max(0, weather.MeanTempAt(weather.SeasonalDay(d + 0.5, year), cal.DaysPerMonth, cal.MonthsPerYear) - ag.BaseTemperature);
+        return sum;
+    }
+
     /// <summary>Estado inicial declarado do mundo novo (AD-135), como a despensa inicial: o trigo foi semeado no outono anterior
     /// pelos lavradores que a vila tem, e o celeiro guarda o bastante para chegar à colheita. Fazenda construída depois nasce em
     /// pousio e semeia com semente das outras fazendas da cidade.</summary>
@@ -394,6 +411,7 @@ public sealed partial class CropSystem
     {
         var ag = world.AgricultureRules;
         if (!ag.Enabled || !world.EconomyRules.Enabled) return;
+        double grown = ag.InitialDevelopment + GrownSinceMidwinter(world, ag);
         var farmsByCity = world.Workplaces.Where(w => w.LocationType.Id == DefaultFarmLocationTypeId)
             .OrderBy(w => w.Id.Value).GroupBy(w => w.City).ToList();
         foreach (var group in farmsByCity)
@@ -409,10 +427,12 @@ public sealed partial class CropSystem
                     field.SetArable((long)Math.Round(residents / (double)count * ag.SownHectaresPerFounder * ag.SeedPerHectare));
                 field.StartSeason();
                 field.Sow(seed, seed * 1000);
-                field.Develop(ag.InitialDevelopment);
+                field.Develop(grown);
+                // o celeiro chega à colheita: a conta da regra é a de quem começa no meio do inverno; no sul janeiro já é o verão da ceifa
+                long provision = (long)Math.Round(ag.InitialProvisionPerPerson * (DaysToNextHarvest(world, ag, field) / (double)DaysFromMidwinterToHarvest(world.Calendar, ag)));
                 // AD-191: a vila fundada guarda, além do que leva à colheita, a reserva que a venda espera ver no celeiro
                 // (BarnReserveYears do que se come num ano): sem ela a primeira safra ruim era carestia, furto em massa e banimento
-                field.StoreBarn(residents / count * (ag.InitialProvisionPerPerson + FoundingReservePerPerson(ag)));
+                field.StoreBarn(residents / count * (provision + FoundingReservePerPerson(ag)));
             }
         }
     }

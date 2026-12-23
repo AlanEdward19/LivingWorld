@@ -11,6 +11,9 @@ public enum CombatReaction { None = 0, Recoil = 1, Flee = 2, Retaliate = 3, Call
 /// <summary>#234: o resultado do último golpe recebido, para o cliente animar (acertou, esquivou, bloqueou, errou).</summary>
 public enum CombatOutcome { None = 0, Hit = 1, Dodged = 2, Blocked = 3, Missed = 4 }
 
+/// <summary>ADR-0073: quem começou contra a pessoa, e até quando devolver nele é defesa.</summary>
+public sealed record CombatAggressor(long Id, long UntilMs);
+
 /// <summary>#234: estado de combate do corpo (tempos em ms de mundo). Omitido do JSON (e do hash) enquanto nulo: quem nunca lutou
 /// não muda. Canônico: a recarga, a guarda e a reação pendente alimentam decisões do motor.</summary>
 public sealed record CombatState
@@ -46,4 +49,17 @@ public sealed record CombatState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastIncomingAtMs { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastIncomingBy { get; init; }
+
+    /// <summary>ADR-0073: preso (agarrado ou atado) por <see cref="HeldBy"/> até este instante: não anda, não salta, não viaja.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long HeldUntilMs { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long HeldBy { get; init; }
+
+    /// <summary>ADR-0073: a quem responde com poder (revide ou defesa de outra pessoa) e até quando isso é defesa, não agressão.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AnswersTo { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AnswersUntilMs { get; init; }
+
+    /// <summary>ADR-0073: quem começou contra esta pessoa, do ataque mais antigo ao mais recente. Quem só devolveu não entra.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CombatAggressor>? Aggressors { get; init; }
 }

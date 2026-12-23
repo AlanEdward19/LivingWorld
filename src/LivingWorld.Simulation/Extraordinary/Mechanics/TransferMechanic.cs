@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -15,7 +16,7 @@ public sealed class TransferMechanic : ExtraordinaryMechanic
     public override string Prefix => KeyPrefix;
     public override ExtraordinaryMechanicKind Kind => ExtraordinaryMechanicKind.Effect;
 
-    private const string FromTargetSuffix = ":from-target";
+    internal const string FromTargetSuffix = ":from-target";
     private const string LifespanKey = KeyPrefix + "lifespan-years";
 
     /// <summary>Transferência lida de um token: <see cref="Stat"/> nulo = anos de vida.</summary>
@@ -67,7 +68,14 @@ public sealed class TransferMechanic : ExtraordinaryMechanic
         return Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, resolution =>
         {
             int moved = ExtraordinaryMechanicSupport.ScaledAmount(amount, resolution);
-            stat.SubtractRaw(donor, moved, tick);
+            // ADR-0073: tirar a saúde de alguém é ferir, e só passa adiante o que saiu dele; tirar outra coisa deixa mágoa
+            if (fromTarget && stat == NpcStatAccessors.Health && donor.Id != recipient.Id)
+                moved = PowerCombat.Wounds(ctx.World, ctx.Tick, recipient, donor, ctx.DamageType ?? "", moved);
+            else
+            {
+                stat.SubtractRaw(donor, moved, tick);
+                if (fromTarget) PowerCombat.Drained(ctx.World, ctx.Tick, recipient, donor);
+            }
             int room = stat.Max - stat.Read(recipient, tick);
             stat.AddClamped(recipient, Math.Min(moved, Math.Max(0, room)), tick);
         }));
@@ -94,6 +102,7 @@ public sealed class TransferMechanic : ExtraordinaryMechanic
             long moved = ExtraordinaryMechanicSupport.ScaledAmount(years, resolution) * hoursPerYear;
             donor.ShiftLifespanOffset(moved);
             recipient.ShiftLifespanOffset(-moved);
+            if (fromTarget) PowerCombat.Drained(ctx.World, ctx.Tick, recipient, donor);
         }));
     }
 

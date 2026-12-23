@@ -10,6 +10,11 @@ namespace LivingWorld.Simulation.Core;
 public sealed class AliveNpcIndex
 {
     private readonly List<Npc> _alive;
+
+    /// <summary>ADR-0073: avisa, no instante em que muda, quem mudou de ação ou de lugar (rua ou prédio): a energia dos poderes rende por isso. Nulo com
+    /// os poderes desligados.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal Action<Npc>? ConditionObserver { get; }
     private readonly Dictionary<CellCoord, OccupiedCell> _byCell = new(); // #496: a célula guarda o balde e quem ali está fora do turno
 
     // AD-197h: no passo fino, quem viaja está na célula da rota em que a pose de agora o põe (TravelPose), não na origem: percepção,
@@ -331,9 +336,10 @@ public sealed class AliveNpcIndex
         }
     }
 
-    private AliveNpcIndex(List<Npc> alive)
+    private AliveNpcIndex(List<Npc> alive, Action<Npc>? conditions)
     {
         _alive = alive;
+        ConditionObserver = conditions;
         foreach (var npc in alive)
         {
             Track(npc);
@@ -459,7 +465,8 @@ public sealed class AliveNpcIndex
     public static AliveNpcIndex RebuildFrom(WorldState world)
     {
         var alive = world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value).ToList();
-        return new AliveNpcIndex(alive);
+        return new AliveNpcIndex(alive, world.Extraordinary.Enabled
+            ? npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(world, npc) : null);
     }
 
     public void OnBorn(Npc npc)
@@ -500,7 +507,7 @@ public sealed class AliveNpcIndex
         else npc.TravelObserver = null;
         npc.HealthObserver = OnHealthChanged;
         npc.ActionObserver = OnActionChanged;
-        if (_trackingInside || _trackingInterior)
+        if (_trackingInside || _trackingInterior || ConditionObserver is not null)
         {
             npc.InteriorObserver = OnInteriorChanged;
             if (_trackingInside && npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
@@ -527,6 +534,7 @@ public sealed class AliveNpcIndex
 
     private void OnInteriorChanged(Npc npc, BuildingId? before)
     {
+        if (before is null != npc.Interior is null) ConditionObserver?.Invoke(npc);
         if (before is { } same && npc.Interior?.Building == same) // #496: andou dentro do mesmo prédio (célula ou andar): só a extensão do grupo muda
         {
             if (_trackingInterior && _interiorByBuilding.TryGetValue(same.Value, out var moved))
@@ -581,6 +589,7 @@ public sealed class AliveNpcIndex
 
     private void OnActionChanged(Npc npc, LivingWorld.Domain.Behavior.ActionType? previous)
     {
+        ConditionObserver?.Invoke(npc);
         bool free = IsOffShift(npc.CurrentAction);
         if (free == IsOffShift(previous)) return;
         if (_trackingInterior && npc.Interior is null && _byCell.TryGetValue(npc.CurrentLocation, out var info)) Flip(info.OutsideOffShift, npc, free);
@@ -624,12 +633,36 @@ public sealed class AliveNpcIndex
         }
         RemoveFromBucket(npc, previous);
         AddToBucket(npc, npc.CurrentLocation);
+        ConditionObserver?.Invoke(npc);
+    }
+
+    /// <summary>#153: a marca da visão do mercado (interna: o que é público neste índice entra no hash volátil): a última visão montada vale para todas, como o memo dela sempre foi (no passo fino, a pose de um viajante monta outra no meio da decisão).</summary>
+    internal OccupancyMark MarketMark { get; } = new();
+
+    /// <summary>#153: a marca do chão da decisão: só o começo do tick dela a refaz (<see cref="GroundOccupancy.Restart"/>).</summary>
+    internal OccupancyMark GroundMark { get; } = new();
+
+    /// <summary>#153: marca este momento em <paramref name="mark"/>: <see cref="OccupiedAt"/> passa a responder por ele.</summary>
+    internal void Mark(OccupancyMark mark)
+    {
+        mark.Before.Clear();
+        mark.On = true;
+    }
+
+    /// <summary>#153: havia alguém vivo em <paramref name="cell"/> no momento de <paramref name="mark"/>? Sem percorrer os vivos: o índice anota só a célula que enche ou esvazia depois dele.</summary>
+    internal bool OccupiedAt(OccupancyMark mark, CellCoord cell) => mark.Before.TryGetValue(cell, out bool had) ? had : _byCell.ContainsKey(cell);
+
+    private void Note(CellCoord cell, bool had)
+    {
+        if (MarketMark.On) MarketMark.Before.TryAdd(cell, had);
+        if (GroundMark.On) GroundMark.Before.TryAdd(cell, had);
     }
 
     private void AddToBucket(Npc npc, CellCoord cell)
     {
         if (!_byCell.TryGetValue(cell, out var info))
         {
+            Note(cell, had: false);
             // #496: a célula passa a ter gente: entra no bloco dela (o balde vem com a célula, reaproveitado como em #469)
             _byCell[cell] = info = _spareCells.Count > 0 ? _spareCells.Pop() : new OccupiedCell();
             info.Cell = cell;
@@ -654,6 +687,7 @@ public sealed class AliveNpcIndex
         bucket.RemoveAt(last);
         if (_trackingInterior) RemoveOutside(info, npc);
         if (bucket.Count > 0) return;
+        Note(cell, had: true);
         _byCell.Remove(cell);
         // #496: a célula esvaziou: sai do bloco (troca pela última do bloco)
         var cells = info.Block!;

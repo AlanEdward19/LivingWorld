@@ -24,7 +24,8 @@ public sealed partial class BehaviorDecisionSystem
         if (!carries && ledger.HeldBy(npc.Id.Value) == 0) return; // AD-157: quem só leva o recipiente vazio também o devolve
         // AD-185: a água da fonte só entra na despensa quando quem a leva chega em casa (perto não basta)
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && !PersonalCarry.PantryOutOfReach(world, npc, home)
-            && !LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc))
+            && !LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc)
+            && !LivingWorld.Simulation.Population.Presence.Encounters.Carries(world, npc.Id.Value)) // #68: o que é de outra casa não entra nesta
         {
             // AD-182 (08c item 111): o recipiente de quem está indo comprar perto de casa fica com ele até a compra acabar
             if (!carries && PersonalCarry.HoldsForMarket(world, npc, home)) return;
@@ -67,7 +68,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Ao sair de casa (a viagem começa na porta): estima quanto tempo fica fora (ida, o que vai fazer lá e volta) e leva o
     /// que a sede e a fome vão pedir. Quem saiu para comer em casa (estava longe) não arruma nada.</summary>
     /// <summary>AD-157b: a última saída arrumada (pessoa, tick, destino, ida), só memória do mesmo tick.</summary>
-    [ThreadStatic] private static (long Npc, long Tick, CellCoord From, ActionType? Purpose, CellCoord Destination, long Leg) _departure;
+    [ThreadStatic] private static (WorldState? World, long Npc, long Tick, CellCoord From, ActionType? Purpose, CellCoord Destination, long Leg) _departure;
 
     internal static void PackOnDeparture(WorldState world, Npc npc, MarketIndex marketIndex, long now)
     {
@@ -82,7 +83,7 @@ public sealed partial class BehaviorDecisionSystem
         var origin = npc.CurrentLocation;
         long leg = npc.TravelPurpose == ActionType.Buy
             ? Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc)) : -1;
-        _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+        _departure = (world, npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
         if (npc.TravelPurpose == ActionType.Buy) PersonalCarry.TakeCarrierToMarket(world, npc, home); // AD-182 (08c item 111)
         if (!PersonalCarry.LeavesPantryBehind(world, npc, home, destination)) return; // AD-151: perto de casa não arruma nada
         if (leg < 0) leg = Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc));
@@ -107,11 +108,11 @@ public sealed partial class BehaviorDecisionSystem
             }
         }
         // AD-185: para a fonte o cântaro sai vazio (bebe-se lá); leva só a comida que a ida e a volta pedem
-        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc)) waterHours = 0;
+        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc) || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) waterHours = 0;
         PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now);
         // AD-179 (item 175): carregado, a ida demora mais; a chegada agendada usa a ida com a carga
         if (Mobility.LoadFactor(world, npc) != 1.0)
-            _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+            _departure = (world, npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
     }
 
     /// <summary>O que o local de trabalho dá a quem trabalha lá (AD-151): a água do poço da propriedade e a refeição por conta do

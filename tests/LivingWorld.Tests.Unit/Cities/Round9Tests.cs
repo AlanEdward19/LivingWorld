@@ -347,7 +347,7 @@ public class Round9Tests
     [Fact]
     public void A_bill_nobody_pays_gets_a_fee_and_then_the_service_is_cut_in_the_sandbox_scenario()
     {
-        var (world, clock, _, marina, _) = Playing(startHour: 7, edit: root => root["NeedCritical"] = new JsonObject
+        var (world, clock, _, marina, _) = Playing(startHour: 7, edit: root => SandboxFixtures.WithoutMealsOut349(root)["NeedCritical"] = new JsonObject // #349: na agenda em que o Rafael só lembra da conta no dia 9 (com a comida de fora ele a paga no dia 4, em dia)
         {
             ["below"] = new JsonObject { ["bladder"] = 14, ["hygiene"] = 14, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12 },
             ["freeWillDefault"] = true, // sem `payBills` (#274, #275): com ele o corpo livre e o parceiro pagam a conta vencida; aqui ninguém paga

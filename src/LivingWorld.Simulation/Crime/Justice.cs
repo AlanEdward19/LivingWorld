@@ -71,7 +71,7 @@ internal static class Justice
     internal static bool LineageWeighed(WorldState world, long npc, long now) =>
         world.FamilyRules.Names.LineageInfamySpill > 0 && ReputationOf(world, npc, now) > InfamyOf(world, npc, now).All;
 
-    private static void AddInfamy(WorldState world, long npc, int amount, bool violent, long now)
+    internal static void AddInfamy(WorldState world, long npc, int amount, bool violent, long now)
     {
         if (npc < 0 || amount <= 0) return;
         var record = world.Crime!.EnsureRecord(npc);
@@ -154,7 +154,7 @@ internal static class Justice
         };
         ledger.Cases.Add(crime);
         // AD-154: o crime de dentro de casa ou às escondidas só mancha a fama quando alguém de fora viu ou quando é denunciado
-        if (!IsPersonal(kind) || seers > 0) AddInfamy(world, accused, rules.InfamyPerCrime, kind != CrimeKind.Theft, now);
+        if (!IsPersonal(kind) || seers > 0) AddInfamy(world, accused, rules.InfamyPerCrime, !IsProperty(kind), now);
         return new CrimeOutcome(crime.Id, seers, accused);
     }
 
@@ -237,7 +237,7 @@ internal static class Justice
                 else value = value + value / 2 + 1;
             }
             crime.Knowers.Add(new CaseKnower { Npc = heard.Value, Accused = accused, Value = value });
-            AddInfamy(world, accused, Math.Max(1, rules.InfamyPerCrime / 10), crime.Kind != CrimeKind.Theft, now);
+            AddInfamy(world, accused, Math.Max(1, rules.InfamyPerCrime / 10), !IsProperty(crime.Kind), now);
             if (accused >= 0 && world.Relationships.TryGetValue(new RelationshipKey(heard, new NpcId(accused)), out var bond))
                 bond.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules); // ouvi dizer: confio menos nele
             if (heard.Value == crime.Victim && crime.Kind == CrimeKind.Theft && world.FindNpc(new NpcId(accused)) is { } who)
@@ -268,7 +268,7 @@ internal static class Justice
 
         if (rules.Authority == JusticeAuthority.None)
         {
-            Violence.AddGrudge(world, who.Id.Value, accused.Id.Value, crime.Kind == CrimeKind.Theft ? "furto" : "agressao",
+            Violence.AddGrudge(world, who.Id.Value, accused.Id.Value, crime.Kind == CrimeKind.Theft ? "furto" : crime.Kind == CrimeKind.Damage ? "dano" : "agressao",
                 world.CrimeRules.Violence.AssaultGrudge, now);
             crime.Closed = true;
             return;
@@ -279,7 +279,7 @@ internal static class Justice
         double affection = world.Relationships.TryGetValue(new RelationshipKey(who.Id, accused.Id), out var bond) ? bond.Affection : 0;
         if (kin || affection >= rules.SilenceAffection) { crime.Closed = true; return; } // silêncio de quem é chegado
         double fear = Math.Max(PsycheMechanic.EmotionOf(world, who, Emotion.Fear, now), InfamyOf(world, accused.Id.Value, now).Violent / 100.0);
-        double petty = crime.Kind == CrimeKind.Theft && crime.Value < rules.PettyTheftValue ? rules.PettyReportFactor : 1.0;
+        double petty = IsProperty(crime.Kind) && crime.Value < rules.PettyTheftValue ? rules.PettyReportFactor : 1.0;
         petty *= ReportFactor(world.CrimeRules, crime.Kind);
         if (rng.NextDouble() >= rules.ReportChance * petty * (1 - rules.FearSilence * fear))
         {
@@ -332,7 +332,7 @@ internal static class Justice
         long now = ctx.CurrentTick;
         var record = world.Crime!.EnsureRecord(convict.Id.Value);
         record.Convictions++;
-        AddInfamy(world, convict.Id.Value, rules.InfamyPerCrime, crime.Kind != CrimeKind.Theft, now);
+        AddInfamy(world, convict.Id.Value, rules.InfamyPerCrime, !IsProperty(crime.Kind), now);
         var deterrence = world.Crime.EnsureDeterrence(crime.City);
         double level = Decay(deterrence.Level, deterrence.Tick, now, rules.DeterrenceHalfLifeDays, world.Calendar.HoursPerDay);
         deterrence.Level = level + (1 - level) * rules.PunishmentDeterrence;
@@ -354,13 +354,13 @@ internal static class Justice
             if (roll < sexual.ExecutionShare + sexual.BanishShare || crime.Good == "crianca") return ("banimento", 0);
         }
 
-        long owed = crime.Kind == CrimeKind.Theft ? crime.Value + (long)(rules.FineMultiple * crime.Value)
+        long owed = IsProperty(crime.Kind) ? crime.Value + (long)(rules.FineMultiple * crime.Value)
             : crime.Kind == CrimeKind.SexualAssault ? world.CrimeRules.SexualViolence!.Fine : rules.AssaultFine;
         long paid = Math.Min(owed, convict.Wallet.Amount);
         if (paid > 0 && convict.TryDebitWallet(new Money(paid)).IsSuccess)
         {
             // restituição à vítima primeiro; o resto (multa) à cidade
-            long restitution = crime.Kind == CrimeKind.Theft ? Math.Min(paid, crime.Value) : paid;
+            long restitution = IsProperty(crime.Kind) ? Math.Min(paid, crime.Value) : paid;
             long fine = paid - restitution;
             if (world.FindNpc(new NpcId(crime.Victim)) is { IsAlive: true } victim) victim.CreditWallet(new Money(restitution));
             else fine += restitution;
@@ -372,7 +372,7 @@ internal static class Justice
             else if (fine > 0) convict.CreditWallet(new Money(fine));
         }
 
-        bool grave = crime.Kind == CrimeKind.Theft && crime.Value >= rules.GraveTheftValue;
+        bool grave = IsProperty(crime.Kind) && crime.Value >= rules.GraveTheftValue;
         if (record.Convictions >= rules.BanishAfterConvictions && grave) // só o ladrão grave reincidente; o briguento paga ou apanha
             return ("banimento", paid);
         if (grave || paid < owed)
@@ -423,8 +423,12 @@ internal static class Justice
         CrimeKind.DomesticAssault => "violencia_domestica",
         CrimeKind.Kidnapping => "sequestro",
         CrimeKind.SexualAssault => "violencia_sexual",
+        CrimeKind.Damage => "dano",
         _ => "homicidio",
     };
+
+    /// <summary>Crime contra o que é dos outros: mancha a fama sem a tornar violenta, e a pena repõe o valor.</summary>
+    public static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Damage;
 
     /// <summary>Crime contra a pessoa em que a vítima conhece o autor e decide ela mesma (ou quem fala por ela) se denuncia.</summary>
     public static bool IsPersonal(CrimeKind kind) => kind is CrimeKind.DomesticAssault or CrimeKind.Kidnapping or CrimeKind.SexualAssault;

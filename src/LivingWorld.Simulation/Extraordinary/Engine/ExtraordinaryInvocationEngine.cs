@@ -6,6 +6,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Scheduling;
 
@@ -25,7 +26,8 @@ public sealed record ExtraordinaryInvocation(
     NpcId TargetId,
     ResolutionResult? Resolution = null,
     CellCoord? TargetCell = null,
-    ExtraordinaryInvocationOrigin Origin = ExtraordinaryInvocationOrigin.Authored);
+    ExtraordinaryInvocationOrigin Origin = ExtraordinaryInvocationOrigin.Authored,
+    double? TargetHeightM = null);
 
 public sealed record ExtraordinaryInvocationResult(
     long InvocationId,
@@ -41,7 +43,7 @@ public static class ExtraordinaryInvocationEngine
 {
     public static Result<ExtraordinaryInvocationResult> InvokeAuthored(
         WorldState world, TickContext ctx, NpcId carrierId, string powerId, NpcId targetId,
-        CellCoord? targetCell = null, ResolutionResult? requestedResolution = null)
+        CellCoord? targetCell = null, ResolutionResult? requestedResolution = null, double? targetHeightM = null)
     {
         // Compatibilidade de contrato: resultados antigos ainda desserializam, mas não têm
         // autoridade. ResolutionCheck sempre é resolvido pelo motor no stream do portador.
@@ -50,7 +52,7 @@ public static class ExtraordinaryInvocationEngine
             world, ctx,
             new ExtraordinaryInvocation(
                 world.NextEventId, carrierId, powerId, targetId, null, targetCell,
-                ExtraordinaryInvocationOrigin.Authored));
+                ExtraordinaryInvocationOrigin.Authored, targetHeightM));
         // Rejeição de validação é zero-state. Uma resolução declarada como falha já pagou seus
         // custos e, portanto, é uma tentativa causal real que precisa reservar o id.
         if (result.IsSuccess || result.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true)
@@ -94,11 +96,26 @@ public static class ExtraordinaryInvocationEngine
                 WorldEventKind.ExtraordinaryEffectApplied, $"{prefix}{effect.Token}", source, priorId);
         }
         PowerUseCounter.RecordSuccessfulUse(world, invocation.CarrierId);
+        if (world.Multiverse is { Requests.Count: > 0 } && plan.Costs.Count > 0) // #690: o hospedeiro pode recusar a travessia: o que ela custou vai com o pedido
+            world.TouchMultiverse().Charged(invocation.CarrierId, invocation.PowerId, [.. plan.Costs.Select(c => c.Token)]);
+        if (PowerEffects.Find(world, invocation.PowerId) is { } used)
+            PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
+                PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell));
+        if (invocation.Origin == ExtraordinaryInvocationOrigin.Authored && PowerEffects.Find(world, invocation.PowerId) is { Manifestations.Count: > 0 } shown
+            && world.FindNpc(invocation.CarrierId) is { IsAlive: true } user) PowerWitness.Shown(world, ctx, user, shown);
         if (plan.Resolution == ResolutionResult.PartialSuccess)
             ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
 
         return Result<ExtraordinaryInvocationResult>.Ok(new ExtraordinaryInvocationResult(
             invocation.InvocationId, plan.Resolution, plan.Costs.Count, plan.Effects.Count));
+    }
+
+    /// <summary>#690: devolve a <paramref name="carrier"/> o que um poder cobrou por algo que nem chegou a ser tentado
+    /// (<paramref name="costs"/>: as declarações pagas, já na medida cobrada).</summary>
+    public static void Refund(WorldState world, TickContext ctx, Npc carrier, IReadOnlyList<string> costs)
+    {
+        foreach (string cost in costs)
+            (ExtraordinaryMechanicRegistry.Default.Resolve(cost) as ExtraordinaryMechanic)?.RefundCost(world, ctx, carrier, cost);
     }
 
     private static Result<InvocationPlan> Prepare(
@@ -109,7 +126,7 @@ public static class ExtraordinaryInvocationEngine
             return Result<InvocationPlan>.Fail("Extraordinary.Enabled: false");
 
         var carrierState = world.CarrierOf(invocation.CarrierId);
-        if (carrierState is null || !carrierState.PowerIds.Contains(invocation.PowerId, StringComparer.Ordinal))
+        if (carrierState is null || !PowerEffects.Has(world, carrierState, invocation.PowerId))
             return Result<InvocationPlan>.Fail("Carrier.PowerIds: poder não adquirido");
 
         var descriptor = world.Extraordinary.Descriptors.FirstOrDefault(
@@ -122,13 +139,16 @@ public static class ExtraordinaryInvocationEngine
             return Result<InvocationPlan>.Fail(
                 $"Mode: '{descriptor.Mode}' indisponível para origem {invocation.Origin}");
 
+        if (descriptor.Cast is not null && PowerCasts.ReadyInMs(world, carrierState, PowerCasts.TimerKey(descriptor.Id)) is > 0 and var wait)
+            return Result<InvocationPlan>.Fail(FormattableString.Invariant($"Cast.CooldownMs: o poder ainda se recupera (faltam {wait} ms)"));
+
         var carrier = world.FindNpc(invocation.CarrierId);
         if (carrier is null || !carrier.IsAlive)
             return Result<InvocationPlan>.Fail("CarrierId: NPC ausente ou morto");
 
         var effectDeclarations = ExtraordinaryPowerStageSystem.EffectiveEffects(
             descriptor, carrier.AgeYears(world.CurrentDate), carrierState.UseCount);
-        var effectTargets = ResolveEffectTargets(world, invocation, descriptor, carrier);
+        var effectTargets = ResolveEffectTargets(world, invocation.TargetId, descriptor, carrier, effectDeclarations);
         if (!effectTargets.IsSuccess) return Result<InvocationPlan>.Fail(effectTargets.Error!);
 
         var primaryTarget = world.FindNpc(invocation.TargetId) ?? carrier;
@@ -148,9 +168,13 @@ public static class ExtraordinaryInvocationEngine
             costs.Value!, effects.Value!, failureModes.Value!, resolution.Value));
     }
 
-    private static Result<IReadOnlyList<Npc>> ResolveEffectTargets(
-        WorldState world, ExtraordinaryInvocation invocation, PowerDescriptor descriptor, Npc carrier)
+    /// <summary>Quem o uso alcança. O efeito que fere de perto só vale ao alcance do braço e à vista (ADR-0073): com alvo, a recusa sai antes de
+    /// cobrar; em área, quem está atrás de parede fica de fora.</summary>
+    internal static Result<IReadOnlyList<Npc>> ResolveEffectTargets(
+        WorldState world, NpcId targetId, PowerDescriptor descriptor, Npc carrier, IReadOnlyList<string> effects)
     {
+        bool contact = false;
+        for (int i = 0; i < effects.Count && !contact; i++) contact = PowerCombat.IsContact(effects[i]);
         if (AreaTargetResolver.HasSelector(descriptor.Effects))
         {
             var ids = AreaTargetResolver.Resolve(world, carrier, descriptor.Effects);
@@ -159,13 +183,15 @@ public static class ExtraordinaryInvocationEngine
                 .Select(world.FindNpc)
                 .Where(npc => npc is { IsAlive: true })
                 .Cast<Npc>()
+                .Where(npc => !contact || npc.Id == carrier.Id || PowerShots.InSight(world, carrier, npc))
                 .ToList();
             return Result<IReadOnlyList<Npc>>.Ok(npcs);
         }
 
-        var target = world.FindNpc(invocation.TargetId);
+        var target = world.FindNpc(targetId);
         if (target is null || (!target.IsAlive && !target.IsGhost))
             return Result<IReadOnlyList<Npc>>.Fail("TargetId: NPC ausente ou morto");
+        if (contact && PowerCombat.ReachRefusal(world, carrier, target) is { } far) return Result<IReadOnlyList<Npc>>.Fail(far);
         return Result<IReadOnlyList<Npc>>.Ok([target]);
     }
 
@@ -228,7 +254,10 @@ public static class ExtraordinaryInvocationEngine
         var scaled = ScaleTypedMagnitude(ctx, registry, declaration, vulnerabilitySubject, isCost);
         if (!scaled.IsSuccess)
             return Result<PreparedMutation?>.Fail(scaled.Error!);
-        return mechanic.PrepareEffect(ctx, scaled.Value.Declaration);
+        bool typed = scaled.Value.Declaration != declaration && ExtraordinaryMechanicSupport.TrySplitTypedMagnitude(declaration, out _, out _);
+        if (!typed) return mechanic.PrepareEffect(ctx, scaled.Value.Declaration);
+        ExtraordinaryMechanicSupport.TrySplitTypedMagnitude(declaration, out _, out string type);
+        return mechanic.PrepareEffect(ctx with { DamageType = type }, scaled.Value.Declaration);
     }
 
     private static Result<(string Declaration, string Key, int Amount)> ScaleTypedMagnitude(
@@ -271,13 +300,32 @@ public static class ExtraordinaryInvocationEngine
         var carrier = world.CarrierOf(subject.Id);
         if (carrier is null)
             return 1;
-        var tags = carrier.PowerIds
-            .Select(id => world.Extraordinary.Descriptors.FirstOrDefault(
-                power => string.Equals(power.Id, id, StringComparison.Ordinal)))
-            .Where(power => power is not null)
-            .SelectMany(power => power!.IntrinsicVulnerabilities);
+        var tags = PowerEffects.Powers(world, carrier).SelectMany(power => power.IntrinsicVulnerabilities);
         return ExtraordinaryMechanicSupport.VulnerabilityFactor(tags, type);
     }
+
+    /// <summary>Por que o portador não paga estes custos agora (o campo e o motivo), ou nulo. Só lê (ADR-0073: troca de forma).</summary>
+    internal static string? CostRefusal(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs) =>
+        costs.Count == 0 ? null : PrepareCosts(ExtraordinaryMechanicRegistry.Default, CostContext(world, ctx, carrier, powerId, 0), costs).Error;
+
+    /// <summary>Paga os custos fora de uma invocação, com o mesmo registro; o que não couber é o erro, sem pagar nada.</summary>
+    internal static Result<Unit> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs)
+    {
+        if (costs.Count == 0) return Result<Unit>.Ok(Unit.Value);
+        var context = CostContext(world, ctx, carrier, powerId, world.NextEventId);
+        var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
+        if (!prepared.IsSuccess) return Result<Unit>.Fail(prepared.Error!);
+        world.NextEventIdAndAdvance(); // só quem paga gasta o número
+        foreach (var cost in prepared.Value!)
+        {
+            cost.Apply(ResolutionResult.Success);
+            ctx.LogEvent(WorldEventKind.ExtraordinaryCostPaid, Prefix(context.Invocation) + cost.Token, "ExtraordinaryInvocationEngine");
+        }
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    private static ExtraordinaryMechanicContext CostContext(WorldState world, TickContext ctx, Npc carrier, string powerId, long id) =>
+        new(world, ctx, new ExtraordinaryInvocation(id, carrier.Id, powerId, carrier.Id), carrier, carrier, ExtraordinaryMechanicKind.Cost);
 
     private static Result<IReadOnlyList<PreparedMutation>> PrepareCosts(
         IExtraordinaryMechanicRegistry registry,

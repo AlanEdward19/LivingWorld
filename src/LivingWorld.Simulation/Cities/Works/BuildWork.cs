@@ -1,7 +1,8 @@
 namespace LivingWorld.Simulation.Cities.Works;
 
-/// <summary>O que a obra levanta (AD-184): a casa de uma família ou a oficina de quem empreende.</summary>
-public enum BuildKind : byte { House = 0, Workshop = 1 }
+/// <summary>O que a obra levanta (AD-184): a casa de uma família ou a oficina de quem empreende. ADR-0073: ou o reparo de um prédio
+/// danificado, que segue de pé e em uso.</summary>
+public enum BuildKind : byte { House = 0, Workshop = 1, Repair = 2 }
 
 /// <summary>AD-195: uma viagem de material de alguém da obra: vai à fonte (a despensa da casa, a banca de quem vende ou a mata), pega
 /// a carga nas mãos e volta ao lote. <see cref="Stage"/> 0 = indo à fonte, 1 = voltando com a carga.</summary>
@@ -37,6 +38,9 @@ public sealed class BuildShare
 /// abre.</summary>
 public sealed class BuildWork
 {
+    /// <summary>ADR-0073: em <see cref="Household"/> e <see cref="Owner"/>, o reparo do que não tem dono: o tesouro da cidade paga.</summary>
+    public const long CityPays = -1;
+
     public long Id { get; set; }
     public Guid City { get; set; }
     public BuildKind Kind { get; set; }
@@ -45,7 +49,7 @@ public sealed class BuildWork
     public int X { get; set; }
     public int Y { get; set; }
     public int Croft { get; set; }
-    /// <summary>Casa que encomenda (mora nela, na casa) ou a do fundador (na oficina).</summary>
+    /// <summary>Casa que encomenda (mora nela, na casa) ou a do fundador (na oficina). No reparo, a de quem é dono, ou <see cref="CityPays"/>.</summary>
     public long Household { get; set; }
     /// <summary>Quem encomenda: o chefe da casa, ou o fundador.</summary>
     public long Owner { get; set; }
@@ -87,6 +91,10 @@ public sealed class BuildWork
     public int WoodsX { get; set; } = -1;
     public int WoodsY { get; set; } = -1;
     public long CutStock { get; set; }
+
+    /// <summary>ADR-0073 (Kind = Repair): o dano, em milésimos, que esta obra repõe.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int RepairPm { get; set; }
 
     // Oficina (Kind = Workshop): o que o fundador já levantou e o plano com que ela abre.
     /// <summary>Moeda guardada para a obra e o giro (paga os diaristas; o resto vira o caixa da oficina).</summary>

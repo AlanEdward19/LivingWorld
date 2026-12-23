@@ -102,4 +102,85 @@ public class PackLimitsTests
         Assert.True(WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("rua", """{"CityLayout":{"MaxStreetCells":50}}""", "\"CityLayout.MaxStreetCells\"")]).IsSuccess);
         Assert.Contains("blocks.CityLayout.LarguraDaRua: campo desconhecido", PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("rua", """{"CityLayout":{"LarguraDaRua":5}}""")));
     }
+
+    /// <summary>A vila num mapa autorado célula a célula, como o de um mundo do menu.</summary>
+    private static string Authored(int side) => PackFixtures.Edit(PackFixtures.Village, r =>
+    {
+        r["Width"] = side;
+        r["Height"] = side;
+        r["Cells"] = new JsonArray([.. Enumerable.Range(0, side * side).Select(i => new JsonObject { ["X"] = i % side, ["Y"] = i / side, ["Terrain"] = 1, ["Biome"] = 1, ["Altitude"] = 0 })]);
+    });
+
+    /// <summary>Um pacote grande de verdade: 40 poderes com tudo o que um poder declara, e 40 efeitos e 20 formas para os mostrar.</summary>
+    private static WorldPack Heroes(string id)
+    {
+        var powers = Enumerable.Range(0, 40).Select(i => $$"""
+            {"Id":"{{id}}-dom-{{i}}","Source":"linhagem {{id}}","Effects":["area:radius:3","npc.health:+8"],"Mode":"Active","Costs":["carrier.sleep:12","carrier.hunger:6"],"Reliability":"Guaranteed",
+             "Manifestations":["luz na pele"],"Genetics":{"Mode":"Dominant","AlleleFrequency":0.03,"Penetrance":0.8,"OnsetAgeMeanYears":14,"OnsetAgeStdDevYears":2} }
+            """);
+        var effects = Enumerable.Range(0, 40).Select(i => $$"""
+            {"id":"{{id}}-luz-{{i}}","kind":"{{(i == 0 ? "aura" : "burst")}}","colors":["fff1c9","ffb648"],"width":0.6,"scale":3,"intensity":2,"noise":0.2,"light":8,"durationMs":900,
+             "sound":{"id":"{{id}}-sino-{{i}}","wave":"sine","baseHz":520,"sweep":-0.6,"noise":0.1,"gain":0.6},"camera":{"shake":0.15,"fov":4,"hitStopMs":60} }
+            """);
+        var forms = Enumerable.Range(0, 20).Select(i => $$"""
+            {"id":"{{id}}-forma-{{i}}","name":"Forma","scale":1.2,"tint":"ffb648","hair":"fff1c9","eyes":"ffffff","glow":1,"auraId":"{{id}}-luz-0",
+             "parts":[{"shape":"cape","anchor":"back","size":[0.5,1,0.1],"at":[0,0,0],"rot":[0,0,0],"color":"aa2222","glow":0.5,"mirror":false}]}
+            """);
+        return PackFixtures.Pack(id, $$"""
+            {"Extraordinary":{"Enabled":true,"Descriptors":[{{string.Join(',', powers)}}]},"Presentation":{"effects":[{{string.Join(',', effects)}}],"forms":[{{string.Join(',', forms)}}] } }
+            """);
+    }
+
+    /// <summary>#812: o mapa não entra na conta de quem não o lê. Dois pacotes grandes cabem num mapa autorado de 36 × 36, e num de 200 × 200.</summary>
+    [Theory]
+    [InlineData(36)]
+    [InlineData(200)]
+    [Trait("Speed", "Slow")]
+    public void Two_big_packs_fit_in_an_authored_map(int side)
+    {
+        var (sun, sea) = (Heroes($"sol-{side}"), Heroes($"mar-{side}")); // ids por caso: a resposta guardada de um não serve ao outro
+        Assert.True(sun.Blocks.ToJsonString().Length > 25_000);
+
+        var merged = WorldPackMerger.Apply(Authored(side), [sun, sea]);
+
+        Assert.True(merged.IsSuccess, merged.Error);
+        Assert.Equal(side * side, JsonNode.Parse(merged.Value!.Json)!["Cells"]!.AsArray().Count);
+    }
+
+    /// <summary>E o teto continua: um pacote feito para gastar é recusado com ou sem mapa autorado, e um mapa enorme conta uma vez por pacote.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void An_abusive_pack_is_still_refused_in_an_authored_map()
+    {
+        var blocks = Heroes("pesado").Blocks.DeepClone().AsObject();
+        blocks["Extraordinary"]!["_nota"] = new string('n', 950_000); // cada tentativa relê tudo isto
+        var abusive = PackFixtures.Pack("pesado", blocks.ToJsonString());
+        Assert.Contains(Over, PackFixtures.Refusal(PackFixtures.Village, abusive));
+        Assert.Contains(Over, PackFixtures.Refusal(Authored(36), abusive));
+
+        var small = Enumerable.Range(0, WorldPack.MaxPacksPerWorld).Select(i => PackFixtures.Pack($"p{i}", $$"""{"Objects":[{"id":"nada-{{i}}","category":"seat","shape":[{"shape":"box","size":[0.4,0.4,0.4],"color":"8a6a43"}]}]}""")).ToArray();
+        string huge = PackFixtures.Edit(Authored(36), r => r["Cells"]![0]!["_nota"] = new string('n', 3_000_000));
+        Assert.Contains(Over, PackFixtures.Refusal(huge, small));
+    }
+
+    /// <summary>Quem não declara <see cref="IPackBlock.ReadsMap"/> lê o mesmo com e sem o mapa. Um bloco novo que passe a olhar as células e esqueça de dizer cai aqui.</summary>
+    [Fact]
+    public void Only_the_blocks_that_say_so_read_the_authored_map()
+    {
+        var sandbox = JsonNode.Parse(PackFixtures.Sandbox)!.AsObject();
+        Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(sandbox).IsSuccess);
+        foreach (var with in new[] { JsonNode.Parse(Authored(36))!.AsObject(), sandbox })
+        {
+            Assert.NotNull(with["Cells"]);
+            var without = with.DeepClone().AsObject();
+            without.Remove("Cells");
+            foreach (var block in PackBlockRegistry.Default.Blocks.Where(b => with.ContainsKey(b.Id)))
+            {
+                string? read = PackProbe.Portrait(block.Read(with));
+                Assert.Equal(block.Validate(with).IsSuccess, block.Validate(without).IsSuccess);
+                if (block.ReadsMap) Assert.NotEqual(read, PackProbe.Portrait(block.Read(without)));
+                else Assert.True(read == PackProbe.Portrait(block.Read(without)), $"{block.Id} lê Cells: declare ReadsMap");
+            }
+        }
+    }
 }

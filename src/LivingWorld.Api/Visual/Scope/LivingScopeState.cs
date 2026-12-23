@@ -26,6 +26,10 @@ public sealed record NpcVisual(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public NpcObservable? Observable { get; init; }
 
+    /// <summary>ADR-0073: o uso de poder visível (forma, energia, carga e disparos em curso); omitido em quem não porta poder.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PowerVisual? Power { get; init; }
+
     /// <summary>AD-170: tick em que a ação atual começou, o alvo dela e a intenção (o que foi fazer e onde). AD-172: a projeção
     /// sempre preenche; no delta de um NPC já conhecido vem omitido (com alvo e intenção) quando os quatro não mudaram.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -87,6 +91,9 @@ public sealed record BuildingVisual(
     /// <summary>AD-184: obra em curso neste lote (canteiro): o prédio ainda não existe, ninguém mora nem trabalha nele. Nulo = pronto.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Simulation.Cities.Works.WorkView? Work { get; init; }
+    /// <summary>ADR-0073: quanto da estrutura está destruído, em milésimos (0 = inteiro, e o campo não vai).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int DamagePm { get; init; }
 }
 public sealed record ProcessVisual(
     long Id, string Kind, long TargetId, double Progress, string DescriptorKey,
@@ -134,6 +141,9 @@ public sealed record LivingScopeState(
     /// está no lote agora, o que falta e por que parou. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> Works { get; init; } = [];
 
+    /// <summary>#788: as feiras de rua abertas agora na cidade em foco (barracas, horário, estoque). Fechada, sai da lista. Mundo: vazio.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> Fairs { get; init; } = [];
+
     /// <summary>AD-172: tick desta foto (fora do JSON e da igualdade). O delta e o redutor avançam os processos lineares pela
     /// diferença entre o tick do delta e este.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -155,6 +165,7 @@ public sealed record LivingScopeState(
         && Objects.SequenceEqual(other.Objects)
         && Roads.SequenceEqual(other.Roads)
         && Works.SequenceEqual(other.Works)
+        && Fairs.SequenceEqual(other.Fairs)
         && Equals(Climate, other.Climate);
 
     public override int GetHashCode()
@@ -174,6 +185,7 @@ public sealed record LivingScopeState(
         AddRange(ref hash, Objects);
         AddRange(ref hash, Roads);
         AddRange(ref hash, Works);
+        AddRange(ref hash, Fairs);
         hash.Add(Climate);
         return hash.ToHashCode();
     }
