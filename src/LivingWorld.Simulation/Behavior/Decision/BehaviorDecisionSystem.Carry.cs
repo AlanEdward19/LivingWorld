@@ -214,6 +214,11 @@ public sealed partial class BehaviorDecisionSystem
         PersonalCarry.FeltAway(world, npc, Mobility.TravelTicks(world, npc, npc.CurrentLocation, home.Location, 1.0));
     }
 
+    /// <summary>#1014: quem está diante da banca vê que ela não tem água, e vai à fonte. Antes o mercado, a 0 horas dali, ganhava sempre, e quem
+    /// tinha moeda esperava até morrer de sede. Quem vem de longe não sabe: só vê ao chegar.</summary>
+    internal static bool SeesDry(Npc npc, LivingWorld.Domain.Economy.Workplace stall, LivingWorld.Domain.Geography.ResourceType water) =>
+        stall.Location == npc.CurrentLocation && stall.Stock.GetValueOrDefault(water) < 1;
+
     /// <summary>AD-185: a sede urgente sem água no que leva nem em casa vai à fonte, se a fonte fica mais perto que o mercado mais
     /// perto com água ou se não há com que pagar a água dele. Marca a ida. Quem podia pagar e tem o mercado mais perto só fica com o
     /// mercado se a escolha foi comprar: a escolha que não vai ao mercado (à toa em casa) ia à fonte (antes morria de sede com moeda
@@ -224,8 +229,9 @@ public sealed partial class BehaviorDecisionSystem
         var market = NearestEssentialsMarket(world, npc, marketIndex);
         long marketTicks = market is null ? long.MaxValue
             : Mobility.TravelTicks(world, npc, npc.CurrentLocation, market.Location, BodyMechanic.MovementCostMultiplier(world, npc));
-        bool canPay = market is not null && market.Prices.TryGetValue(new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId), out var price)
-            && price > 0 && npc.Wallet.Amount >= price && candidate == ActionType.Buy;
+        var water = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId);
+        bool canPay = market is not null && market.Prices.TryGetValue(water, out var price)
+            && price > 0 && npc.Wallet.Amount >= price && candidate == ActionType.Buy && !SeesDry(npc, market, water);
         return LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSendsToSource(world, npc, now, marketTicks, canPay);
     }
 }

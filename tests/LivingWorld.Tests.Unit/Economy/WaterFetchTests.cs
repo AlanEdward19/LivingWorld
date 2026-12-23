@@ -443,6 +443,36 @@ public sealed class WaterFetchTests
         Assert.True(home.Stock.GetValueOrDefault(Water(world)) > 0);
     }
 
+    /// <summary>#1014: com sede urgente e moeda, quem está diante da banca sem água vai à fonte (antes esperava ali até morrer de sede); com
+    /// água na banca, fica e compra. Quem ainda está longe não adivinha que ela secou.</summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(40, false)]
+    public void Who_stands_thirsty_at_a_stall_without_water_goes_to_the_source(long stock, bool goes)
+    {
+        var (world, clock) = ScenarioRunner.Create(17);
+        long now = Now(world);
+        var (home, free, _, _) = Scene(world);
+        foreach (var w in world.Workplaces.Where(w => w.Prices.ContainsKey(Water(world))))
+        {
+            w.SetPrice(Water(world), 1);
+            w.Withdraw(Water(world), w.Stock.GetValueOrDefault(Water(world)));
+            if (stock > 0) w.Deposit(Water(world), stock, world.EconomyRules);
+        }
+        var stall = world.Workplaces.First(w => w.City == home.City && w.Prices.ContainsKey(Water(world)));
+        Drain(world, home);
+        free.CreditWallet(new Money(50));
+        free.MoveTo(new CellCoord(stall.Location.X + 5, stall.Location.Y), now);
+        Assert.False(BehaviorDecisionSystem.SeesDry(free, stall, Water(world)));
+        free.MoveTo(stall.Location, now);
+        Assert.Equal(goes, BehaviorDecisionSystem.SeesDry(free, stall, Water(world)));
+        free.SetThirst(5, now);
+
+        clock.Run(world, 1);
+
+        Assert.Equal(goes, world.Invention!.WaterTripIndex(free.Id.Value) >= 0);
+    }
+
     /// <summary>#414 (achado na vila de 100 anos, seed 35): o marido abandonado e só fica sem teto (o abandono despeja quem fica sozinho), com a
     /// despensa sem água. A sede urgente não passava pelo portão da ida à fonte (só para quem tem casa) e ele morria em 33 h, à toa, a duas
     /// células da fonte. Sem teto, a sede leva à fonte do mesmo jeito.</summary>
