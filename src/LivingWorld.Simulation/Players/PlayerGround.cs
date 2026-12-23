@@ -136,7 +136,7 @@ public static class PlayerGround
             return Result<Unit>.Fail(refusal);
         // AD-197u: a célula (1,5 m, 2,25 m²) comporta gente; só barra quando já está cheia (PlayerRules.CellCrowd)
         int crowd = CrowdAt(world, npc, to, floor, npc.Interior?.Building, out var someone);
-        if (crowd > 0 && crowd >= world.Players.CellCrowd) return Result<Unit>.Fail($"move: {someone!.Name} está ali");
+        if (crowd > 0 && crowd >= world.Players.CellCrowd) return Result<Unit>.Fail($"move: {PossessorLore.NameFor(world, npc, someone!)} está ali");
         return Result<Unit>.Ok(Unit.Value);
     }
 
