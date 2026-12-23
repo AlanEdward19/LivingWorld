@@ -55,4 +55,4 @@ fuma com `heated`; trocar refaz a fumaça do quadrado, nenhuma malha. O mundo qu
   lenheiro, preços, contágio, falta ao trabalho, calor, duração e horas da roupa, fibra e sebo por dia, horas de deitar.
 
 ## Não entregue
-Lenha para cozinhar (só o aquecimento queima); incêndio (#210); carvão e outros combustíveis (#187).
+Lenha para cozinhar (#815; só o aquecimento queima); incêndio (#210); carvão e outros combustíveis (#187).
