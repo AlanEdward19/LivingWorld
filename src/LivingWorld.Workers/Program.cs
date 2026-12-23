@@ -124,6 +124,14 @@ if (args.Length == 3 && args[0] == "snapshot-bytes")
     return 0;
 }
 
+// SHA-256 das linhas que o PersistentWorldRunner grava em <ticks>, a cada <intervalo> (codificação ao lado do relógio, #156): o
+// teste de dois processos exige as mesmas linhas. `dotnet <dll> snapshot-rows <seed> <ticks> <intervalo>`.
+if (args.Length == 4 && args[0] == "snapshot-rows")
+{
+    Console.WriteLine(SnapshotRowsDigest.Compute(ulong.Parse(args[1]), long.Parse(args[2]), long.Parse(args[3])));
+    return 0;
+}
+
 if (args.Length == 6 && args[0] == "branch-hash")
 {
     Console.WriteLine(LivingWorld.Workers.BranchHashCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), args[5]));
