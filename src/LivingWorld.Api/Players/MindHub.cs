@@ -107,15 +107,16 @@ public sealed class MindHub
 
     private async Task Speak(string playerId, Session session, MindSnapshot mind, string kind, Func<LlmContext> context, Func<MindLine> engine, string? about, Func<bool> stillHeld)
     {
+        MindLine line;
         try
         {
-            var (line, reason) = Provider is { } provider
+            var (said, reason) = Provider is { } provider
                 ? await MindSpeech.Ask(provider, ProviderName, mind, context(), Emotions, Budget)
                 : (null, LlmFallbackReason.None);
-            line ??= engine() with { Fallback = reason };
-            if (stillHeld()) Deliver(playerId, session, mind, kind, line, about); // a posse pode ter acabado enquanto a LLM respondia
+            line = said ?? engine() with { Fallback = reason };
         }
-        finally { lock (session) session.Asking = false; }
+        finally { lock (session) session.Asking = false; } // antes de entregar: quem ouve a resposta já pode falar de novo
+        if (stillHeld()) Deliver(playerId, session, mind, kind, line, about); // a posse pode ter acabado enquanto a LLM respondia
     }
 
     private void Deliver(string playerId, Session session, MindSnapshot mind, string kind, MindLine line, string? about)

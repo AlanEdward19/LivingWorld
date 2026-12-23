@@ -165,6 +165,17 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
         }
     }
 
+    [Fact]
+    public async Task Whoever_hears_the_reply_can_speak_again_at_once()
+    {
+        var hub = new MindHub();
+        var mind = new MindSnapshot(1, "Ana", LivingWorld.Domain.Population.Sex.Female, LivingWorld.Domain.Population.PossessionMind.Default, [new("fear", "Estou com medo.")], "afraid");
+        var again = new TaskCompletionSource<bool>();
+        using var listening = hub.Listen("alan", _ => again.TrySetResult(hub.Say("alan", mind, "E agora?", () => false)));
+        Assert.True(hub.Say("alan", mind, "Oi", () => true));
+        Assert.True(await again.Task.WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
     private sealed class Scripted(Func<LlmContext, string> says) : ILlmProvider
     {
         public Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default) =>
