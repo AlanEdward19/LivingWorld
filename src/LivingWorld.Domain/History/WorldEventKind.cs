@@ -498,4 +498,10 @@ public enum WorldEventKind
 
     /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
     GaleInjury,
+
+    /// <summary>#966: o céu e o mar avisam que vem vendaval — payload: <c>ventoEmDécimosDeMetroPorSegundo (o da chegada)|horasAntes</c>.</summary>
+    GaleWarning,
+
+    /// <summary>#966: o vendaval passou — payload: <c>maiorVentoEmDécimosDeMetroPorSegundo|horas</c>.</summary>
+    GalePassed,
 }

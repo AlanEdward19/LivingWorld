@@ -386,17 +386,22 @@ public class DefaultPeriodSeederTests
 
     /// <summary>#317: o preset gravado com o planeta de antes das tempestades (ou só do vendaval) ganha as regras numa versão nova, só se ninguém o editou.</summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void SeedIfEmpty_gives_the_storm_rules_to_a_stored_planet_only_if_nobody_edited_it(bool edited, bool hadWindDamage)
+    [InlineData(false, "nada")]
+    [InlineData(false, "vento")]
+    [InlineData(false, "vendaval")]
+    [InlineData(true, "nada")]
+    [InlineData(true, "vento")]
+    [InlineData(true, "vendaval")]
+    public void SeedIfEmpty_gives_the_storm_rules_to_a_stored_planet_only_if_nobody_edited_it(bool edited, string had)
     {
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
         var air = old["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]!.AsObject();
-        Assert.True(hadWindDamage ? air["Storms"]!.AsObject().Remove("Gale") : air.Remove("Storms"), "o preset de hoje liga a regra");
+        Assert.NotEmpty(air["Storms"]!["Gale"]!.AsObject()); // o preset de hoje liga a regra
+        if (had == "nada") air.Remove("Storms");
+        else if (had == "vento") air["Storms"]!.AsObject().Remove("Gale");
+        else air["Storms"]!["Gale"] = new JsonObject(); // #317, antes do vento do ciclone e do aviso (#966)
         if (edited) old["Climate"]!["Weather"]!["LatitudeDeg"] = 25;
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {

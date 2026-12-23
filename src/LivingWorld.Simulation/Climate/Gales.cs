@@ -24,7 +24,8 @@ namespace LivingWorld.Simulation.Climate;
 /// cada pessoa pergunta <see cref="Cover"/>; sem a regra, tudo sai na primeira linha.</summary>
 internal static class Gales
 {
-    /// <summary>O vento da tempestade em cada hora do dia; a posição 0 é a última hora da véspera. Nulo num dia sem vendaval.</summary>
+    /// <summary>O vento da tempestade em cada hora do dia; a posição 0 é a última hora da véspera, e no fim vão as horas de amanhã que o aviso alcança
+    /// (<see cref="GaleRules.WarningHours"/>). Nulo num dia sem vendaval.</summary>
     private sealed record DayWind(long Day, double[]? Winds);
 
     private static readonly ConditionalWeakTable<WorldState, DayWind> Days = new();
@@ -38,8 +39,16 @@ internal static class Gales
     /// <summary>O vendaval chegou nesta hora: na anterior ainda não soprava.</summary>
     public static bool BeginsNow(WorldState world) => WindNow(world) > 0 && WindAt(world, -1) == 0;
 
-    /// <summary>Sopra vendaval, ou ele acabou nesta hora: quem está a caminho larga a ida e decide de novo de onde o corpo está.</summary>
-    public static bool Unsettled(WorldState world) => WindNow(world) > 0 || WindAt(world, -1) > 0;
+    /// <summary>O vento de que as pessoas se guardam: o do vendaval que sopra ou, com aviso, o do que chega na próxima hora (#966); 0 sem perigo.</summary>
+    public static double Threat(WorldState world) =>
+        WindNow(world) is > 0 and var wind ? wind : RulesOf(world)?.WarningHours is null ? 0 : WindAt(world, 1);
+
+    /// <summary>Há vendaval de que se guardar, ou ele acabou nesta hora: quem está a caminho larga a ida e decide de novo de onde o corpo está.</summary>
+    public static bool Unsettled(WorldState world) => Threat(world) > 0 || WindAt(world, -1) > 0;
+
+    /// <summary>#966: ninguém muda de cidade com o vendaval soprando ou já avisado: a partida fica para outro dia.</summary>
+    public static bool HoldsDepartures(WorldState world) =>
+        WindNow(world) > 0 || RulesOf(world)?.WarningHours is { } hours && BlowsWithin(world, hours);
 
     private static double WindAt(WorldState world, int offset) =>
         Today(world) is { } winds && winds[world.CurrentDate.TotalHours % world.Calendar.HoursPerDay + 1 + offset] is var wind && wind >= RulesOf(world)!.WindMs ? wind : 0;
@@ -56,7 +65,7 @@ internal static class Gales
 
     private static double[]? OfDay(WorldState world, GaleRules rules, long day) =>
         world.ClimateRules.Weather!.Site is { } site && PlanetClimates.Of(world) is { } planet
-            ? PlanetStorms.WindsFrom(planet.WeatherFor(world.Calendar), site, day * world.Calendar.HoursPerDay - 1, world.Calendar.HoursPerDay + 1, rules.WindMs) : null;
+            ? PlanetStorms.WindsFrom(planet.WeatherFor(world.Calendar), site, day * world.Calendar.HoursPerDay - 1, world.Calendar.HoursPerDay + 1 + (rules.WarningHours ?? 0), rules.WindMs) : null;
 
     /// <summary>Está na rua: em viagem, na lida do campo (ou ainda nele depois do turno) ou numa célula sem prédio. Quem saiu do mapa (no turno, na loja) não conta.</summary>
     public static bool InTheOpen(WorldState world, Npc npc)
@@ -78,7 +87,7 @@ internal static class Gales
     /// a cama dorme ali mesmo). Só quem está à beira de morrer de fome ou de sede enfrenta o vento.</summary>
     public static ActionType? Cover(WorldState world, Npc npc, ActionType wanted, ActionType chosen, long now)
     {
-        double wind = WindNow(world);
+        double wind = Threat(world);
         if (wind == 0 || !Shelters(world, npc, now)) return null;
         bool outdoorWork = chosen == ActionType.Work && WorksInTheOpen(world, npc);
         if (chosen == ActionType.Work && !outdoorWork) return null;
@@ -93,7 +102,7 @@ internal static class Gales
     {
         if (!Unsettled(world) || !DecidesAlone(npc)) return null;
         if (npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } heading && heading != npc.CurrentLocation) return heading;
-        return WindNow(world) is > 0 and var wind && Shelters(world, npc, world.CurrentDate.TotalHours) ? RefugeOf(world, npc, wind) : null;
+        return Threat(world) is > 0 and var wind && Shelters(world, npc, world.CurrentDate.TotalHours) ? RefugeOf(world, npc, wind) : null;
     }
 
     private static bool DecidesAlone(Npc npc) => npc.ControllerId is null && npc.ControlledAction is null;
@@ -139,7 +148,7 @@ internal static class Gales
     /// <summary>Quem chega ao abrigo que não é a sua casa fica no piso livre menos cheio do prédio, não na célula da porta com todos os outros.</summary>
     public static void OnArrived(WorldState world, Npc npc, CellCoord at)
     {
-        if (WindNow(world) == 0 || npc.ControllerId is not null || npc.Interior is not null || HomeLocation(world, npc) == at
+        if (Threat(world) == 0 || npc.ControllerId is not null || npc.Interior is not null || HomeLocation(world, npc) == at
             || BuildingGroundIndex.Covering(world, at) is not { } building) return;
         SpreadOut(world, npc, at, building);
     }
@@ -159,7 +168,7 @@ internal static class Gales
 
     /// <summary>No vendaval, quem está dentro de um prédio e não saiu a caminho fica nele, no lugar em que está.</summary>
     public static bool KeepsInside(WorldState world, Npc npc) =>
-        WindNow(world) > 0 && npc.IsAlive && npc.CurrentAction != ActionType.Travel && !AtOpenPost(world, npc) && BuildingGroundIndex.Covered(world, npc.CurrentLocation);
+        Threat(world) > 0 && npc.IsAlive && npc.CurrentAction != ActionType.Travel && !AtOpenPost(world, npc) && BuildingGroundIndex.Covered(world, npc.CurrentLocation);
 
     private static CellCoord? HomeLocation(WorldState world, Npc npc) =>
         npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home ? home.Location : null;
@@ -193,16 +202,26 @@ internal static class Gales
 
     /// <summary>A parte do grão em pé que o vendaval de hoje deita (0 num dia sem ele).</summary>
     public static double CropLoss(WorldState world) =>
-        Today(world) is { } winds && winds.Skip(1).Max() >= RulesOf(world)!.WindMs ? RulesOf(world)!.CropLoss : 0;
+        Today(world) is { } winds && winds.Skip(1).Take(world.Calendar.HoursPerDay).Max() >= RulesOf(world)!.WindMs ? RulesOf(world)!.CropLoss : 0;
 
-    /// <summary>A hora do vendaval: quando chega, avisa e acorda quem está na rua; nas seguintes, fere parte de quem ficou.</summary>
+    /// <summary>A hora do vendaval: antes dele, o aviso; quando chega (ou na hora anterior, com aviso), acorda quem está na rua; nas seguintes, fere
+    /// parte de quem ficou.</summary>
     public static void Hour(WorldState world, TickContext ctx, GaleRules rules)
     {
-        if (!Unsettled(world)) return;
         double wind = WindNow(world);
+        if (rules.WarningHours is { } warning && wind == 0 && WindAt(world, warning) is > 0 and var coming && !BlowsWithin(world, warning - 1))
+            ctx.LogEvent(WorldEventKind.GaleWarning, string.Create(CultureInfo.InvariantCulture, $"{Math.Round(coming * 10)}|{warning}"), GaleSystem.SystemName);
+        if (!Unsettled(world)) return;
         var alive = world.AliveNpcIndex.Alive;
+        if (wind == 0 && Threat(world) > 0) // chega na próxima hora: quem está na rua se recolhe
+        {
+            Wake(world, alive.Where(n => n.IsAlive && InTheOpen(world, n)));
+            return;
+        }
+
         if (wind == 0) // acabou agora: quem ainda corria para o abrigo decide de novo
         {
+            if (rules.WarningHours is { } ahead && !BlowsWithin(world, ahead)) LogPassed(world, ctx, rules);
             Wake(world, alive.Where(n => n.IsAlive && n.CurrentAction == ActionType.Travel));
             return;
         }
@@ -229,6 +248,23 @@ internal static class Gales
         foreach (var npc in dying) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "vendaval");
     }
 
+    private static bool BlowsWithin(WorldState world, int hours)
+    {
+        for (int h = 1; h <= hours; h++) if (WindAt(world, h) > 0) return true;
+        return false;
+    }
+
+    /// <summary>#966: a notícia do fim: quantas horas soprou e o maior vento, contados para trás no caminho da tempestade (até três dias).</summary>
+    private static void LogPassed(WorldState world, TickContext ctx, GaleRules rules)
+    {
+        const int Back = 72;
+        var winds = PlanetStorms.WindsFrom(PlanetClimates.Of(world)!.WeatherFor(world.Calendar), world.ClimateRules.Weather!.Site!, world.CurrentDate.TotalHours - Back, Back, rules.WindMs)!;
+        int hours = 0;
+        double peak = 0;
+        while (hours < Back && winds[Back - 1 - hours] >= rules.WindMs) peak = Math.Max(peak, winds[Back - 1 - hours++]);
+        ctx.LogEvent(WorldEventKind.GalePassed, string.Create(CultureInfo.InvariantCulture, $"{Math.Round(peak * 10)}|{hours}"), GaleSystem.SystemName);
+    }
+
     private static void Wake(WorldState world, IEnumerable<Npc> people)
     {
         var awake = new HashSet<long>(world.NpcWakeBatch.Select(n => n.Id.Value));
@@ -238,7 +274,7 @@ internal static class Gales
 }
 
 /// <summary>#317: a hora do vendaval, antes da decisão das pessoas. Sem a regra (<see cref="GaleRules"/>), sai na primeira linha.</summary>
-[LivingCapability("WEATHER", Events = [WorldEventKind.GaleBegan, WorldEventKind.GaleInjury], Consumers = ["behavior.decision", "health", "economy.crop"])]
+[LivingCapability("WEATHER", Events = [WorldEventKind.GaleBegan, WorldEventKind.GaleInjury, WorldEventKind.GaleWarning, WorldEventKind.GalePassed], Consumers = ["behavior.decision", "health", "economy.crop"])]
 public sealed class GaleSystem : ISimulationSystem
 {
     public const string SystemName = "gale";

@@ -159,6 +159,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
             [WorldEventKind.GaleBegan] = "Vendaval: todos correm para debaixo de teto",
             [WorldEventKind.GaleInjury] = "O vendaval feriu alguém na rua",
+            [WorldEventKind.GaleWarning] = "O céu fecha no horizonte: vem vendaval",
+            [WorldEventKind.GalePassed] = "O vendaval passou: a rua volta a encher",
         };
 
     public static string Describe(WorldEventKind kind) =>
