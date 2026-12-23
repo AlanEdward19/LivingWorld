@@ -41,9 +41,9 @@ static func perf(boot: Node, seconds: float) -> String:
 		draws = maxf(draws, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		primitives = maxf(primitives, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	times.sort()
-	return "frames=%d avg_fps=%.1f p1_fps=%.1f worst_ms=%.1f processo_ms=%.2f draws=%d prims=%d nodes=%d" % [times.size(), times.size() / total,
-		1.0 / times[mini(times.size() - 1, int(times.size() * 0.99))], times[-1] * 1000.0, process / times.size(), int(draws), int(primitives),
-		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))]
+	return "frames=%d avg_fps=%s p1_fps=%s worst_ms=%s processo_ms=%s draws=%d prims=%d nodes=%d" % [times.size(), snappedf(times.size() / total, 0.1),
+		snappedf(1.0 / times[mini(times.size() - 1, int(times.size() * 0.99))], 0.1), snappedf(times[-1] * 1000.0, 0.1),
+		snappedf(process / times.size(), 0.01), int(draws), int(primitives), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))]
 
 
 static func run(boot: Node, steps: Array) -> void:
