@@ -66,34 +66,38 @@ internal static class WaterErrand
 
     /// <summary>Quem da casa pode levar: o que quis ajudar, se pode andar com o cântaro; senão um livre da casa, senão um empregado. Fora quem o
     /// jogador está mandando fazer algo, quem está longe de casa e quem já tem uma ida marcada.</summary>
-    internal static Npc? BearerOf(WorldState world, Household from, Npc? willing = null)
+    internal static Npc? BearerOf(WorldState world, Household from, Npc? willing = null, IReadOnlyList<long>? except = null)
     {
         if (willing is not null && CanBear(world, from, willing)) return willing;
         Npc? employed = null;
         foreach (var id in from.Members)
         {
-            if (world.FindNpc(id) is not { } m || !CanBear(world, from, m)) continue;
+            if (world.FindNpc(id) is not { } m || (except is not null && except.Contains(id.Value)) || !CanBear(world, from, m)) continue;
             if (!WaterFetch.Employed(world, m)) return m;
             employed ??= m;
         }
         return employed;
     }
 
+    /// <summary>Pode andar com o cântaro: crescido, fora da cama e sem ordem do jogador.</summary>
+    internal static bool Able(WorldState world, Npc npc) => npc.ControlledAction is null && WaterFetch.CanFetch(world, npc);
+
     private static bool CanBear(WorldState world, Household from, Npc npc) =>
-        npc.ControlledAction is null && WaterFetch.CanFetch(world, npc) && WaterFetch.NearHome(world, npc, from)
+        Able(world, npc) && WaterFetch.NearHome(world, npc, from)
         && Encounters.Current(world, npc.Id.Value) is null && world.Invention!.WaterTripIndex(npc.Id.Value) < 0;
 
     /// <summary>De onde sai a água de quem ajuda: a sobra de casa, ou a fonte ao alcance.</summary>
     private static bool HasWaterToGive(WorldState world, Household from) => Spare(world, from) > 0 || WaterFetch.SourceFor(world, from.Location) is not null;
 
     /// <summary>Marca a ida (nada muda de mãos ainda). Devolve as unidades prometidas.</summary>
-    internal static long Promise(WorldState world, Npc bearer, Household from, Household to, long units, long now, bool urgent, Npc? person = null)
+    internal static long Promise(WorldState world, Npc bearer, Household from, Household to, long units, long now, bool urgent, Npc? person = null,
+        List<long>? passed = null)
     {
         long spare = Spare(world, from);
         long can = Math.Min(units, WaterFetch.RoomForWater(world, bearer, from));
         if (spare > 0) can = Math.Min(can, spare);
         if (can <= 0) return 0;
-        world.EncounterBook.Add(new Encounter
+        var e = new Encounter
         {
             Kind = EncounterKind.WaterAid,
             Actor = bearer.Id.Value,
@@ -102,9 +106,23 @@ internal static class WaterErrand
             Units = can,
             Urgent = urgent,
             CreatedTick = now,
-            DueTick = now + world.PresenceRules!.Water!.ExpireDays * DayHours(world),
-        });
+            Passed = passed,
+        };
+        e.DueTick = WaitsUntil(world, e);
+        world.EncounterBook.Add(e);
         return can;
+    }
+
+    /// <summary>Até quando a ida que não começou espera por quem prometeu.</summary>
+    internal static long WaitsUntil(WorldState world, Encounter e) => e.CreatedTick + world.PresenceRules!.Water!.ExpireDays * DayHours(world);
+
+    /// <summary>A ida começou (ou pegou a água e segue): vale o tempo do caminho até <paramref name="to"/>, no mínimo o alcance da regra, mais a
+    /// paciência. Quem não chegou até lá não segura mais ninguém: a casa chama outro.</summary>
+    private static void SetOut(WorldState world, Npc npc, Encounter e, EncounterStage stage, CellCoord? to, long now)
+    {
+        var rules = world.PresenceRules!.Water!;
+        e.Stage = stage;
+        e.DueTick = now + Math.Max(rules.MaxWalkHours, to is { } place ? Hours(world, npc.CurrentLocation, place) : 0) + rules.UrgentPatienceHours;
     }
 
     /// <summary>Casa a que um parente (ou gente de afeto) que quis ajudar pode mandar alguém: a despensa ou a fonte, e quem leve.</summary>
@@ -112,7 +130,8 @@ internal static class WaterErrand
         HasWaterToGive(world, from) && BearerOf(world, from, willing) is { } bearer ? Promise(world, bearer, from, to, units, now, urgent: false) : 0;
 
     /// <summary>A sede que aperta: a criança pequena com a casa seca, ou o doente de cama sem água. Chama o vizinho mais perto que possa vir
-    /// (primeiro quem tem água sobrando em casa), e o acorda; se já há alguém chamado que não saiu na paciência da regra, chama o seguinte.</summary>
+    /// (primeiro quem tem água sobrando em casa), e o acorda; se quem foi chamado não
+    /// saiu na paciência da regra, ou saiu e não pode mais chegar, chama o seguinte, sem repetir quem já não veio.</summary>
     internal static void Cry(WorldState world, TickContext ctx, Npc npc, long now)
     {
         if (!WaterFetch.On(world) || 100 - npc.ThirstAt(now) <= world.NeedsRules.UrgencyThreshold) return;
@@ -123,26 +142,30 @@ internal static class WaterErrand
         bool atHome = !home.IsHomeless && npc.CurrentLocation == home.Location;
         if (atHome ? WaterFetch.PotWater(world, home) > 0 : !sick) return; // a criança fora de casa volta com quem cuida dela
         var rules = world.PresenceRules!.Water!;
-        long skip = -1;
+        List<long>? passed = null;
         foreach (var e in world.EncounterBook.For(home.Id.Value).ToList())
         {
             if (e.Kind != EncounterKind.WaterAid || (e.Person >= 0 && e.Person != npc.Id.Value)) continue;
-            if (e.Stage != EncounterStage.Waiting) return; // já vem alguém
-            if (!e.Urgent) { e.Urgent = true; e.CreatedTick = now; e.NotBeforeTick = now; Wake(world, ctx, e.Actor, now); return; }
-            if (now - e.CreatedTick < rules.UrgentPatienceHours) { Wake(world, ctx, e.Actor, now); return; }
-            skip = e.Actor;
+            if (!Encounters.Lapsed(world, e, now))
+            {
+                if (e.Stage != EncounterStage.Waiting) return; // já vem alguém
+                if (!e.Urgent) { e.Urgent = true; e.CreatedTick = now; e.NotBeforeTick = now; Wake(world, ctx, e.Actor, now); return; }
+                if (now - e.CreatedTick < rules.UrgentPatienceHours) { Wake(world, ctx, e.Actor, now); return; }
+            }
+            (passed ??= []).AddRange(e.Passed ?? []);
+            passed.Add(e.Actor);
             world.EncounterBook.Remove(e);
         }
         if (atHome && WaterFetch.FetcherOut(world, h.Value, npc.Id.Value)) return; // alguém da casa já foi à fonte
-        if (Nearest(world, home, npc.CurrentLocation, skip, outside: !atHome) is not { } found) return;
+        if (Nearest(world, home, npc.CurrentLocation, passed, outside: !atHome) is not { } found) return;
         long units = atHome ? Math.Max(1, home.Members.Count) * (long)rules.AskBelowDays : 2;
-        if (Promise(world, found.Bearer, found.From, home, units, now, urgent: true, atHome ? null : npc) > 0) Wake(world, ctx, found.Bearer.Id.Value, now);
+        if (Promise(world, found.Bearer, found.From, home, units, now, urgent: true, atHome ? null : npc, passed) > 0) Wake(world, ctx, found.Bearer.Id.Value, now);
     }
 
     private static void Wake(WorldState world, TickContext ctx, long npcId, long now) =>
         LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npcId, now + 1);
 
-    private static (Household From, Npc Bearer)? Nearest(WorldState world, Household home, CellCoord at, long skip, bool outside)
+    private static (Household From, Npc Bearer)? Nearest(WorldState world, Household home, CellCoord at, List<long>? passed, bool outside)
     {
         var near = new List<(bool Dry, long Distance, long Id, Household From)>();
         foreach (var other in world.Households)
@@ -154,7 +177,7 @@ internal static class WaterErrand
         near.Sort((a, b) => a.Dry != b.Dry ? a.Dry.CompareTo(b.Dry) : a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Id.CompareTo(b.Id));
         long reach = world.PresenceRules!.Water!.MaxWalkHours;
         foreach (var (_, _, _, from) in near)
-            if (HasWaterToGive(world, from) && BearerOf(world, from) is { } bearer && bearer.Id.Value != skip && Hours(world, from.Location, at) <= reach)
+            if (HasWaterToGive(world, from) && BearerOf(world, from, except: passed) is { } bearer && Hours(world, from.Location, at) <= reach)
                 return (from, bearer);
         return null;
     }
@@ -182,18 +205,19 @@ internal static class WaterErrand
             if (units <= 0) { world.EncounterBook.Remove(e); return false; }
             world.Invention!.Carry(npc.Id.Value, water.Id, (int)units);
             world.RecordResourceProduced(water, units);
-            e.Stage = EncounterStage.Carrying;
+            SetOut(world, npc, e, EncounterStage.Carrying, Encounters.PlaceOf(world, e), now);
             return true;
         }
         if (WaterFetch.NearHome(world, npc, own) && Math.Min(units, Spare(world, own)) is > 0 and var fromPantry && own.Withdraw(water, fromPantry).IsSuccess)
         {
             world.Invention!.Carry(npc.Id.Value, water.Id, (int)fromPantry);
-            e.Stage = EncounterStage.Carrying;
+            SetOut(world, npc, e, EncounterStage.Carrying, Encounters.PlaceOf(world, e), now);
             return true;
         }
         if (e.Stage == EncounterStage.Fetching) return true; // a caminho da fonte
         if (WaterFetch.SourceFor(world, own.Location) is not { } source) { world.EncounterBook.Remove(e); return false; }
-        (e.SourceX, e.SourceY, e.Stage) = (source.Cell.X, source.Cell.Y, EncounterStage.Fetching);
+        (e.SourceX, e.SourceY) = (source.Cell.X, source.Cell.Y);
+        SetOut(world, npc, e, EncounterStage.Fetching, source.Cell, now);
         return true;
     }
 

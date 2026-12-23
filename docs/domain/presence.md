@@ -14,7 +14,9 @@ quando, e se aperta. Ela não é uma ação nova: é uma viagem, e disputa a hor
 - **O encontro** acontece quando os dois estão na mesma célula. Só então a coisa passa, e o evento é gravado.
 - **Ninguém em casa**: volta com o que trouxe e tenta de novo 3 horas depois.
 - **Morreu no caminho**: a ida acaba, e o que levava fica no chão, como o de qualquer morto.
-- **Passou do prazo**: acaba sem efeito.
+- **Passou do prazo**: acaba sem efeito. A que ainda não começou vale `ExpireDays` dias; a já começada, o tempo do caminho (no
+  mínimo `MaxWalkHours`) mais `UrgentPatienceHours`.
+- **Quem levava caiu de cama, ou o jogador o mandou fazer outra coisa**: a ida acaba, a água fica com ele e a casa chama outro.
 
 Enquanto o jogador diz o que a pessoa faz, ela não sai em ida do motor nem recebe uma nova.
 
@@ -32,7 +34,8 @@ recebia de longe um depósito na despensa. Agora:
 5. **A entrega**: com alguém da casa para receber. A criança e o doente bebem na hora. Quem recebeu lembra de quem trouxe.
 
 **A sede que aperta** (criança sozinha com a casa seca, doente sem água) chama a casa mais perto que tenha quem venha, primeiro
-as que têm sobra. Se em `UrgentPatienceHours` horas a pessoa não saiu, chama a seguinte.
+as que têm sobra. Se em `UrgentPatienceHours` horas a pessoa não saiu, ou saiu e não pode mais chegar, chama a
+seguinte, sem repetir quem já não veio.
 
 ## Ligar e desligar
 Bloco opcional do cenário; ausente, nada exige encontro e o mundo é o de antes, no hash inclusive. Um campo errado ou fora do

@@ -206,6 +206,67 @@ public sealed class WaterErrandTests
         Assert.NotEqual(called, Assert.Single(world.Encounters!.Items).Actor);
     }
 
+    /// <summary>A criança chamou, e quem foi chamado já saiu com o cântaro.</summary>
+    private static (WorldState World, Household Home, Npc Child, Npc Bearer) OnTheRoad()
+    {
+        var (world, _, home, child, _, _) = LoneChild(PresenceRules.Default);
+        child.SetThirst(3, Now(world));
+        WaterErrand.Cry(world, Context(world), child, Now(world));
+        var bearer = world.FindNpc(new NpcId(Assert.Single(world.Encounters!.Items).Actor))!;
+        Assert.True(Encounters.WantsToGo(world, bearer, Now(world), urgentOnly: true));
+        Assert.NotEqual(EncounterStage.Waiting, world.Encounters!.Items[0].Stage);
+        WaterErrand.Cry(world, Context(world), child, Now(world) + 1); // vem alguém: ninguém mais é chamado
+        Assert.Equal(bearer.Id.Value, Assert.Single(world.Encounters!.Items).Actor);
+        return (world, home, child, bearer);
+    }
+
+    [Theory]
+    [InlineData("doente")]
+    [InlineData("possuído")]
+    [InlineData("atrasado")]
+    public void When_who_carries_the_jug_cannot_go_on_another_is_called_and_the_water_stays_with_the_first(string why)
+    {
+        var (world, _, child, bearer) = OnTheRoad();
+        int jug = world.Invention!.CarriedQuantity(bearer.Id.Value, Water(world).Id);
+        long all = AllWater(world), when = Now(world) + 1;
+        if (why == "doente") PutToBed(world, bearer);
+        else if (why == "possuído") bearer.SetControlledAction(ActionType.Work);
+        else when = world.Encounters!.Items[0].DueTick;
+        Assert.True(when - Now(world) <= 24, "o prazo de quem já saiu é de horas, não de dias");
+
+        WaterErrand.Cry(world, Context(world), child, when);
+
+        Assert.NotEqual(bearer.Id.Value, Assert.Single(world.Encounters!.Items).Actor);
+        Assert.Equal(jug, world.Invention.CarriedQuantity(bearer.Id.Value, Water(world).Id));
+        Assert.Equal(all, AllWater(world));
+    }
+
+    [Fact]
+    public void The_daily_pass_frees_a_trip_whose_bearer_fell_ill()
+    {
+        var (world, home, _, bearer) = OnTheRoad();
+        PutToBed(world, bearer);
+        Encounters.Prune(world, Now(world));
+        Assert.Empty(world.Encounters!.For(home.Id.Value));
+    }
+
+    private static void PutToBed(WorldState world, Npc npc) => 
+        world.AddInfection(new LivingWorld.Domain.Health.Infection(npc.Id, 1, Now(world) + 500) { Symptomatic = true, Bedridden = true });
+
+    [Fact]
+    public void Everyone_who_did_not_come_is_passed_over_until_a_third_is_called()
+    {
+        var (world, _, _, child, _, _) = LoneChild(PresenceRules.Default);
+        child.SetThirst(3, Now(world));
+        var called = new List<long>();
+        for (int i = 0; i < 4; i++)
+        {
+            WaterErrand.Cry(world, Context(world), child, Now(world) + i * PresenceRules.Default.Water!.UrgentPatienceHours);
+            called.Add(Assert.Single(world.Encounters!.Items).Actor);
+        }
+        Assert.Equal(called.Count, called.Distinct().Count());
+    }
+
     [Fact]
     public void Who_lives_beyond_the_reach_does_not_feel_called()
     {
@@ -261,9 +322,9 @@ public sealed class WaterErrandTests
         else Assert.Equal(json.Contains("MaxWalkHours") ? 2 : (int?)null, read.Value?.Water?.MaxWalkHours);
     }
 
-    /// <summary>#202: o mundo gravado antes da regra (sem os campos no JSON) abre igual, sem a regra, e volta a gravar o mesmo JSON.</summary>
+    /// <summary>#202: o mundo gravado antes da regra (sem os campos no JSON) abre sem ela, em texto e no formato posicional, com o hash de quando foi gravado.</summary>
     [Fact]
-    public void A_world_saved_before_the_rule_reopens_without_it_and_writes_the_same_json()
+    public void A_world_saved_before_the_rule_reopens_without_it_and_keeps_its_hash()
     {
         var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 7);
         var saved = System.Text.Json.Nodes.JsonNode.Parse(LivingWorld.Simulation.Core.WorldSnapshot.Serialize(world))!.AsObject();
@@ -273,6 +334,12 @@ public sealed class WaterErrandTests
         var reopened = LivingWorld.Simulation.Core.WorldSnapshot.Deserialize(saved.ToJsonString());
 
         Assert.Null(reopened.PresenceRules);
-        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(saved, System.Text.Json.Nodes.JsonNode.Parse(LivingWorld.Simulation.Core.WorldSnapshot.Serialize(reopened))));
+        world.UsePresence(null);
+        string hash = WorldSnapshot.CanonicalHash(world);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
+        var positional = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(reopened, out _));
+        Assert.Null(positional.PresenceRules);
+        Assert.Null(positional.Encounters);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(positional));
     }
 }

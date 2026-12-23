@@ -81,6 +81,7 @@ public static class Encounters
         if (WaterErrand.Deliver(world, ctx, npc, e)) { world.EncounterBook.Remove(e); return; }
         // ninguém para receber: volta com o que trouxe e tenta mais tarde
         e.Stage = EncounterStage.Waiting;
+        e.DueTick = WaterErrand.WaitsUntil(world, e);
         e.NotBeforeTick = ctx.CurrentTick + RetryHours;
     }
 
@@ -104,6 +105,10 @@ public static class Encounters
             if (ledger.Items[i] is var e && (e.Actor == npcId || e.Person == npcId)) ledger.Remove(e);
     }
 
+    /// <summary>A ida acabou para quem ia: passou do prazo, morreu, caiu de cama ou o jogador o mandou fazer outra coisa. O que levava fica com ele.</summary>
+    internal static bool Lapsed(WorldState world, Encounter e, long now) =>
+        now >= e.DueTick || world.FindNpc(new NpcId(e.Actor)) is not { IsAlive: true } actor || !WaterErrand.Able(world, actor);
+
     /// <summary>Uma vez por dia: o que passou do prazo ou perdeu uma das partes acaba.</summary>
     internal static void Prune(WorldState world, long now)
     {
@@ -111,8 +116,7 @@ public static class Encounters
         for (int i = ledger.Items.Count - 1; i >= 0; i--)
         {
             var e = ledger.Items[i];
-            bool stale = now >= e.DueTick && e.Stage == EncounterStage.Waiting;
-            if (stale || PlaceOf(world, e) is null || world.FindNpc(new NpcId(e.Actor)) is not { IsAlive: true }) ledger.Remove(e);
+            if (Lapsed(world, e, now) || PlaceOf(world, e) is null) ledger.Remove(e);
         }
     }
 }

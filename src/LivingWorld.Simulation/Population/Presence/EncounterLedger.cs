@@ -29,7 +29,13 @@ public sealed class Encounter
     public bool Urgent { get; set; }
     public EncounterStage Stage { get; set; }
     public long CreatedTick { get; set; }
+
+    /// <summary>Até quando vale: a que espera, os dias da regra; a já começada, as horas do caminho mais a paciência.</summary>
     public long DueTick { get; set; }
+
+    /// <summary>Quem já foi chamado para isto e não veio, do primeiro ao último; nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Passed { get; set; }
 
     /// <summary>Não tenta de novo antes disto (chegou e não havia ninguém).</summary>
     public long NotBeforeTick { get; set; }
