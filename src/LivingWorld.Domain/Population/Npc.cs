@@ -36,6 +36,10 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, BuildingId?>? InteriorObserver { get; set; }
 
+    /// <summary>#921: avisa quem acompanha os vivos por cidade (índice dos vivos, ligado só pela projeção) quando o NPC muda de cidade, com a cidade de antes.</summary>
+    [JsonIgnore]
+    public Action<Npc, CityId>? CityObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -1567,7 +1571,9 @@ public sealed class Npc
     /// <summary>Muda a cidade do NPC — espelha <see cref="JoinHousehold"/>.</summary>
     public void JoinCity(CityId city)
     {
+        var before = City;
         City = city;
+        if (before != city) CityObserver?.Invoke(this, before);
         TouchCanonical();
     }
 

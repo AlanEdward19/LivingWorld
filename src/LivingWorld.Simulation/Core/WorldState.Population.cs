@@ -300,6 +300,7 @@ public sealed partial class WorldState
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
         Household.TouchResidents();
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 

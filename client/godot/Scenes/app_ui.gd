@@ -202,6 +202,9 @@ static func _top_bar(app, ui: Control) -> void:
 	app.clock_panel = Panels.ClockPanel.new()
 	app.clock_panel.api = app.api
 	app.clock_panel.status_changed.connect(app._on_clock_status)
+	app.clock_panel.released.connect(func(): # #1033
+		app.pause_menu.time_ran_again()
+		app.toasts.push("O tempo voltou a andar sem você pedir: a pausa venceu ou outra pessoa a soltou."))
 	app.clock_panel.show_status_text = false # o relógio do topo já diz ano e pausa; a linha técnica vira dica (cabe em 1280)
 	bar.add_child(app.clock_panel)
 	app.clock_panel.speed_picker.custom_minimum_size.x = text_width(app.clock_panel.speed_picker, SPEED_SAMPLE, 16) + 44 # #533: todo degrau ocupa o mesmo lugar
@@ -547,6 +550,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.admin_window.api = app.api
 	app.admin_window.calendar_of = func() -> Dictionary: return {"hoursPerDay": app.day_cycle.hours_per_day}
 	app.admin_window.date_of = app._date_text
+	app.admin_window.resuming.connect(func(): app.clock_panel.asked = true) # #1033
 	app.admin_window.npc_selected.connect(func(id: int): app.select_npc(id))
 	app.admin_window.family_requested.connect(app.open_family_builder)
 	app.economy = EconomyWindow.new()
