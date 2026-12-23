@@ -268,11 +268,6 @@ public sealed class PersistentWorldRunner(
         return first;
     }
 
-    /// <summary>Os fatos de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar).</summary>
-    public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks) => blocks.Record.Binary is not { } block ? []
-        : PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, nameof(WorldState.Facts))
-            ?.Deserialize<List<Fact>>(WorldSnapshot.PersistedJson) ?? [];
-
     /// <summary>Os fatos de gente de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar). De quem era
     /// cada morte antiga (#856) dizem as pessoas gravadas ali, lidas só se houver o que perguntar, e, de quem já foi para o arquivo frio, os outros fatos.</summary>
     public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks)
