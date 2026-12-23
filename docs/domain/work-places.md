@@ -25,8 +25,8 @@ centro. O valor da casa e os lotes seguintes já partem do largo. Quem funda sem
 `City.FounderHouse` guarda o prédio; o cliente recebe `houseOfFounderId` no prédio e o link na ficha da cidade.
 
 ## Limites
-- **Bairro de ofício ainda não se forma.** A vizinhança que já ouve um martelo só muda o lote da ferraria nova em 2 de 20 sementes: havendo
-  lote longe das casas, ela vai para lá. Falta um motivo para ofícios iguais se juntarem (freguês que compara, carga dividida).
+- **Bairro de ofício ainda não se forma.** A vizinhança que já ouve um martelo não aproxima a ferraria nova da outra em nenhuma de 20
+  sementes (eram 2 no traçado antigo): havendo lote longe das casas, ela vai para lá. Falta um motivo para ofícios iguais se juntarem (freguês que compara, carga dividida).
 - Vale só com a rua e a busca de água de verdade e com água no mapa; sem isso, o lote mais perto do largo, como antes.
 - `StreetRules.Places` nulo (`LW_195=off`) devolve a colocação de antes.
 - Os números do incômodo (raio, dias de jornal) são estimativas sem fonte firme. **Precisam de conferência.**
