@@ -12,6 +12,7 @@ const REREAD_S := 1.0 ## intervalo mínimo entre duas leituras da lista
 var hud ## player_hud.gd
 var api
 var view
+var focus: Node = null ## #929: `fight_focus.gd` da moldura: o poder em uso e a forma que acaba recolhem a interface
 var aim: Callable = func(_power: Dictionary) -> Dictionary: return {} ## {npc: id} ou {cell: Vector2i} sob a mira ao alcance do poder; {} = nada
 var live: Callable = func() -> Dictionary: return {} ## `NpcVisual.power` do próprio corpo
 var catalog: Callable = func() -> Variant: return null
@@ -36,10 +37,13 @@ func setup(player_hud, frame: Control) -> void:
 	if frame != null:
 		frame.add_child(view)
 		frame.power_panel = view
+		focus = frame.focus
 
 
 func _exit_tree() -> void:
 	release()
+	if is_instance_valid(focus):
+		focus.hold_form(false)
 	if view != null and is_instance_valid(view):
 		view.queue_free()
 
@@ -89,6 +93,8 @@ func _process(delta: float) -> void:
 		_steering = 0 # pousou com a tecla segurada: o próximo voo começa solto
 	if not now.is_empty() and now != _last_live:
 		# a forma ou um uso novo mudam a lista (recarga, poder da forma); a energia que corre não pede releitura
+		if focus != null and hud.is_active and _casting(now, _last_live):
+			focus.note()
 		if now.form != _last_live.get("form", "") or now.casts.size() != (_last_live.get("casts", []) as Array).size():
 			_dirty = true
 		_last_live = now
@@ -108,6 +114,19 @@ func refresh() -> void:
 	if is_instance_valid(view) and response.ok and response.body is Dictionary:
 		view.catalog = catalog.call()
 		view.set_view(response.body)
+		_note_form()
+
+
+## #929: um uso que ainda não estava na lista do corpo (o mesmo uso relido não conta outra vez).
+static func _casting(now: Dictionary, before: Dictionary) -> bool:
+	var known: Array = before.get("casts", [])
+	return now.casts.any(func(cast: Dictionary) -> bool: return not known.any(func(old: Dictionary) -> bool: return old.effect == cast.effect and old.start == cast.start))
+
+
+## #929: só a forma que o motor já marcou para acabar é de luta; a que fica vestida como roupa não recolhe a interface.
+func _note_form() -> void:
+	if focus != null:
+		focus.hold_form(view.form_left_ms >= 0.0)
 
 
 ## Verdadeiro = a tecla era dos poderes. Segurar a tecla dos poderes arma os números; soltar sem número usa o escolhido.
@@ -192,6 +211,8 @@ func use(id: String) -> String:
 	var use_result: Dictionary = response.body.get("use", {}) if response.body.get("use") is Dictionary else {}
 	if use_result.get("applied", true):
 		view.note_used(id, float(use_result.get("readyInMs", 0)))
+		if focus != null and hud.is_active:
+			focus.note() # #929: com o mundo parado o uso não chega pela lista do corpo
 		return ""
 	var refused: String = PowerHud.reason(use_result.get("reason")) if use_result.get("reason") is String else "O poder não pegou."
 	view.say(refused)
@@ -267,6 +288,7 @@ func _ask(send: Callable, always: bool = false) -> Dictionary:
 	if response.ok and response.body is Dictionary:
 		if response.body.get("powers") is Dictionary:
 			view.set_view(response.body.powers)
+			_note_form()
 	elif not always:
 		var why: Variant = response.body.get("error") if response.body is Dictionary else null
 		view.say(PowerHud.reason(why) if why is String else "O motor não respondeu (erro %d)." % response.status)
