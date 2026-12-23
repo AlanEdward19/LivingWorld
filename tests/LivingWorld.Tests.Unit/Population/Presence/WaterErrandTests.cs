@@ -92,6 +92,16 @@ public sealed class WaterErrandTests
     }
 
     [Fact]
+    public void The_decision_trace_of_the_helper_shows_the_pending_trip_and_nobody_elses_does()
+    {
+        var (world, _, home, child, _, _) = LoneChild(PresenceRules.Default);
+        var pending = AskUntilPromised(world, home);
+        string trace = BehaviorDecisionSystem.ExplainDecision(world, world.FindNpc(new NpcId(pending.Actor))!);
+        Assert.Contains($"encontros=[WaterAid#{pending.Id}->", trace);
+        Assert.DoesNotContain("encontros=", BehaviorDecisionSystem.ExplainDecision(world, child));
+    }
+
+    [Fact]
     public void The_helper_carries_the_jug_and_hands_it_over_only_at_the_door()
     {
         var (world, _, home, child, giver, _) = LoneChild(PresenceRules.Default);
