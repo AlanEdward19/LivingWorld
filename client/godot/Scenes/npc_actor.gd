@@ -832,6 +832,7 @@ func base_pose() -> String:
 ## #315: chega ao lugar do uso andando (em `seconds`), em vez de aparecer nele; ao parar vira para `rest_yaw`.
 func glide_to(target: Vector3, seconds: float) -> void:
 	walk = null
+	_leave_aside()
 	_from = position
 	_to = target
 	_t = 0.0
@@ -1168,9 +1169,9 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 	if frozen: # pausado: parado aparece no lugar; no meio de um passo, o passo (que o relógio parado segura) termina nele
 		_to = Grid.to_world(cell) + spread
 		if _t >= 1.0:
-			position = _to
+			position = _to + aside
 		return
-	_from = position
+	_from = position - aside
 	_to = Grid.to_world(cell) + spread
 	_duration = maxf(seconds, 0.001)
 	_rate0 = -1.0
@@ -1180,7 +1181,21 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 var avoid := Vector3.ZERO ## AD-197r: desvio (só desenho) de quem anda ao redor de quem está parado; some nas pontas do trecho
 var aloft := false ## #653: no ar por poder (`power.air`): sem faixa da rua, sem desvio, sem fila, e ninguém desvia dele
 var avoid_goal := Vector3.ZERO
+var aside := Vector3.ZERO ## #653: o passo para o lado de quem dá passagem no vão (`npc_renderer._give_way`), por cima do lugar dele; só desenho
+var aside_goal := Vector3.ZERO
 var _arrive_at := Vector3.ZERO ## #653: `spread` seguido sem salto enquanto a caminhada termina
+
+
+## #653: pode dar um passo para o lado. Quem dorme, está sentado, deitado ou de joelhos num uso, voa, ou é conduzido pelo jogador, não.
+func can_step_aside() -> bool:
+	var still := base_pose()
+	return not driven and not aloft and still != "sleep" and String(spec.get("sick_pose", "")) != "bed" and UseMotion.base_of(still) in ["", UseMotion.STAND]
+
+
+## #653: sai de onde está desenhado para outro lugar: o passo para o lado passa a fazer parte do ponto de partida.
+func _leave_aside() -> void:
+	aside = Vector3.ZERO
+	aside_goal = Vector3.ZERO
 
 
 ## Rumo de quem anda agora (para onde desviar do lado): o da rota, ou o do passo; ZERO parado.
@@ -1208,6 +1223,7 @@ func set_fine(at: Vector2) -> void:
 	var to := Vector3(at.x * Grid.CELL, position.y, at.y * Grid.CELL)
 	var heading := to - position
 	walk = null # #222: o corpo do jogador anda pela posição fina, nunca pela rota do motor desenhada
+	_leave_aside()
 	if heading.length() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), 0.35)
 		# #222: só marca "andando" (a pose de passo) sem interpolar de volta da posição anterior: antes o _from velho puxava o
@@ -1226,6 +1242,7 @@ func move_to(new_cell: Vector2i, duration: float, real_time := false) -> void:
 	if driven:
 		return
 	cell = new_cell
+	_leave_aside()
 	_from = position
 	_to = Grid.to_world(new_cell) + spread
 	_duration = maxf(duration, 0.001)
@@ -1244,7 +1261,7 @@ func held() -> bool:
 
 
 func is_moving() -> bool:
-	return _t < 1.0 or (walk != null and not walk.done)
+	return _t < 1.0 or (walk != null and not walk.done) or aside != aside_goal
 
 
 ## Rota do motor (células, início da viagem, chegada em ticks). A mesma rota já em curso não recomeça. False se não dá.
@@ -1256,6 +1273,7 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 	if not next.setup(cells, start, arrival, position, heights, via):
 		walk = null
 		return false
+	_leave_aside()
 	walk = next
 	_arrive_at = Vector3.ZERO
 	_t = 1.0
@@ -1295,11 +1313,16 @@ func advance_motion(dt: float) -> void:
 	var world_dt := dt * world_rate * 3600.0 if world_rate > 0.0 else dt # #660: segundos de mundo do quadro (sem relógio, os reais)
 	if avoid != avoid_goal:
 		avoid += (avoid.lerp(avoid_goal, minf(1.0, dt * 10.0)) - avoid).limit_length(Grid.units(AVOID_MPS) * world_dt)
+	var step_aside := Vector3.ZERO
+	if aside != aside_goal:
+		step_aside = aside
+		aside = aside.move_toward(aside_goal, Grid.units(AVOID_MPS) * world_dt)
+		step_aside = aside - step_aside
 	if walk != null:
 		walk.step(world_tick)
 		if _arrive_at != spread: # #653: o fim da rota é o lugar dele na célula, não o centro dela por dentro de quem já chegou
 			_arrive_at = spread if walk.arriving <= 0.0 else _arrive_at.move_toward(spread, Grid.units(AVOID_MPS) * world_dt)
-		position = walk.position + avoid * walk.taper + _arrive_at * walk.arriving
+		position = walk.position + avoid * walk.taper + _arrive_at * walk.arriving + aside
 		if not far_lod and walk.heading.length_squared() > 0.0001:
 			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
 		if _has_probe:
@@ -1310,11 +1333,13 @@ func advance_motion(dt: float) -> void:
 			_rate0 = world_rate
 		_t = minf(1.0, _t + (dt * world_rate / _rate0 if _rate0 > 0.0 else dt) / _duration)
 		var heading := _to - _from
-		position = _from.lerp(_to, _t) + avoid * sin(PI * _t)
+		position = _from.lerp(_to, _t) + avoid * sin(PI * _t) + aside
 		if heading.length() > 0.5: # passo de verdade: desvia para a direita no meio e volta ao lugar no fim
 			position += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
 		if heading.length() > 0.01 and not far_lod:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
+	else:
+		position += step_aside
 	if _has_probe:
 		_on_ground()
 
@@ -1716,7 +1741,9 @@ func _animate(dt: float) -> void:
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
 	var still := base_pose()
 	var moving := is_moving() and still != "sleep" and not lying
-	var effective := ("idle" if held() or (walk != null and walk.waiting) else "walk") if moving else ("sleep" if lying else still) # segura no meio do passo: de pé, sem golpear a ferramenta fora do lugar
+	var effective := ("idle" if held() or (walk != null and walk.waiting and aside == aside_goal) else "walk") if moving else ("sleep" if lying else still) # segura no meio do passo: de pé, sem golpear a ferramenta fora do lugar
+	if effective == "work" and aside != Vector3.ZERO: # #653: fora do lugar, a dar passagem: a ferramenta não acertaria a peça
+		effective = "idle"
 	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
 		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
 	elif effective == "work" and not is_nan(work_yaw): # #673: junto da cerca ou da parede, vira primeiro e só então levanta a ferramenta

@@ -8,7 +8,6 @@ using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Tests.Integration.Infrastructure;

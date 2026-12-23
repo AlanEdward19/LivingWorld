@@ -275,20 +275,27 @@ func _inside(actor, cells: Array) -> float:
 
 
 ## Uma pessoa parada em (`at`, 13), de lado `aside`, e outra que anda de (`from`, 13) a (16, 13) a ~1,4 m/s. Devolve {near: o mais perto que
-## passaram, wall: o quanto o corpo entrou em `cells` antes do fim, late: segundos perdidos, arrived}. `leave_s`: quando o parado vai embora.
-func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := INF, door := INF) -> Dictionary:
+## passaram, wall: o quanto o corpo entrou em `cells` antes do fim, late: segundos perdidos, arrived, stood: segundos de pé, jamb: o quanto
+## saiu da linha no vão `door`, moved: até onde o parado saiu do lugar, home: a que distância dele acabou 4 s depois}. `leave_s`: quando o
+## parado vai embora; `back`: anda de 16 para `from`; `prepare`: o que fazer com o parado antes; `limit_s`: até quando esperar.
+func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := INF, door := INF, back := false, prepare := Callable(), limit_s := 0.0) -> Dictionary:
 	var npcs = app.world_view.npcs
 	npcs.clock.tick = 11.0
 	var line := _line(16, 13).slice(from)
+	if back:
+		line.reverse()
 	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 50}, "location": {"x": at, "y": 13}, "currentAction": 5, "city": {"value": "city-a"}, "actionStartedAtMs": 10 * H},
 		_leg(51, line, 11 * H, 11 * H + (line.size() - 1) * 1070)]}))
 	var still = npcs.nodes[50]
 	still.move_to(Vector2i(at, 13), 0.01)
 	still.advance_motion(1.0)
 	still.position = Grid.to_world(Vector2i(at, 13)) + Vector3(0, 0, aside)
+	if prepare.is_valid():
+		prepare.call(still)
+	var spot: Vector3 = still.position
 	var walker = npcs.nodes[51]
-	var out := {"near": INF, "wall": 0.0, "late": 0.0, "arrived": false, "jamb": 0.0, "stood": 0.0}
-	for f in int((line.size() * 1.07 + 12.0) / FRAME):
+	var out := {"near": INF, "wall": 0.0, "late": 0.0, "arrived": false, "jamb": 0.0, "stood": 0.0, "moved": 0.0, "home": 0.0, "in_wall": 0.0}
+	for f in int(maxf(line.size() * 1.07 + 12.0, limit_s) / FRAME):
 		if f * FRAME >= leave_s and npcs.nodes.has(50):
 			npcs.on_removed(50)
 		npcs.clock.tick += FRAME / 3600.0
@@ -301,10 +308,17 @@ func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := IN
 			out.stood += FRAME
 		if npcs.nodes.has(50):
 			out.near = minf(out.near, Vector2(walker.position.x - still.position.x, walker.position.z - still.position.z).length() * Grid.cell_meters)
+			out.moved = maxf(out.moved, still.position.distance_to(spot) * Grid.cell_meters)
+			out.in_wall = maxf(out.in_wall, _inside(still, cells))
 		if walker.walk.arriving <= 0.0:
 			out.wall = maxf(out.wall, _inside(walker, cells))
 		if absf(walker.position.x - door) < Grid.units(NpcRenderer.BODY_M) * 0.5: # no vão: quanto está fora da faixa da rota
 			out.jamb = maxf(out.jamb, absf(walker.position.z - walker.walk.position.z) * Grid.cell_meters)
+	if npcs.nodes.has(50) and out.arrived: # quem deu passagem volta ao lugar
+		for f in int(4.0 / FRAME):
+			npcs.clock.tick += FRAME / 3600.0
+			npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+		out.home = still.position.distance_to(spot) * Grid.cell_meters
 	for id in [50, 51]:
 		if npcs.nodes.has(id):
 			npcs.on_removed(id)
@@ -334,21 +348,77 @@ func test_at_the_mouth_of_an_alley_and_at_a_corner_the_dodge_does_not_enter_the_
 	app.queue_free()
 
 
-## No vão da porta não cabem dois: quem sai não vai para o lado, contra o batente (ia 0,84 m); espera de pé, sai assim que o outro anda, e
-## se ele não anda passa rente em poucos segundos (a espera não vira fila presa).
-func test_in_a_doorway_who_does_not_fit_waits_and_never_goes_into_the_jamb() -> void:
-	var app = await S.city_app(tree)
+## Uma casa de x 4 a 7; a porta é a face x = 8, na linha 13.
+func _house() -> Array:
 	var house: Array = []
 	for x in range(4, 8):
 		for y in range(10, 17):
 			house.append(Vector2i(x, y))
+	return house
+
+
+## No vão da porta não cabem dois e ninguém atravessa ninguém: quem está parado na soleira (fora) ou logo dentro dá um passo para o lado e
+## volta; quem passa não vai contra o batente. Nos dois sentidos, em todo quadro a 0,45 m ou mais. Controle: sem dar passagem, não chega.
+func test_in_a_doorway_who_stands_there_steps_aside_and_nobody_walks_through_anybody() -> void:
+	var app = await S.city_app(tree)
+	var house := _house()
 	_town(app.world_view.npcs, house)
-	var got := _pass_by(app, 8, 0.0, 5, [], INF, 8.0) # parado na soleira; a porta é a face x = 8
-	check(got.jamb <= 0.03, "no vão, o corpo sai %.2f m da linha da porta" % got.jamb)
-	check(got.stood > 3.0 and got.late < 9.0 and got.arrived, "espera %.1f s de pé, perde %.1f s ao todo e segue" % [got.stood, got.late])
-	got = _pass_by(app, 8, 0.0, 5, [], 4.0, 8.0) # o parado vai embora aos 4 s
-	check(got.stood > 0.2 and got.late < 4.0 and got.arrived, "quem estava na porta saiu: segue logo (de pé %.1f s, perdeu %.1f s)" % [got.stood, got.late])
-	check(got.jamb <= 0.03, "e sem encostar no batente: %.2f m" % got.jamb)
+	for back in [false, true]:
+		for at in [8, 7]:
+			for aside in [0.0, 0.14, -0.14]:
+				var got := _pass_by(app, at, aside, 5, [], INF, 8.0, back)
+				var tag := "%s, parado %s, a %.2f do meio" % ["entrando" if back else "saindo", "na soleira" if at == 8 else "logo dentro", aside]
+				check(got.near >= 0.45, "%s: chegam a %.2f m um do outro" % [tag, got.near])
+				check(got.jamb <= 0.03, "%s: no vão, o corpo sai %.2f m da linha da porta" % [tag, got.jamb])
+				check(got.arrived and got.late < 3.0, "%s: chega, tendo perdido %.1f s" % [tag, got.late])
+				check(got.moved > 0.2 and got.moved < 2.2, "%s: quem estava parado deu um passo de %.2f m" % [tag, got.moved])
+				check(got.home < 0.05, "%s: e voltou ao lugar (a %.2f m)" % [tag, got.home])
+	app.queue_free()
+
+
+## Quem dorme, está sentado ou é conduzido pelo jogador não é empurrado, e numa viela sem lugar de lado ninguém sai: quem chega espera o
+## tempo que for, sem encostar, e segue assim que o vão fica livre.
+func test_in_a_doorway_who_cannot_step_aside_is_waited_for_and_never_pushed() -> void:
+	var app = await S.city_app(tree)
+	var tight := _house()
+	for x in range(8, 40):
+		tight.append_array([Vector2i(x, 12), Vector2i(x, 14)])
+	for scene in [["dorme", _house(), func(a): a.use_motion = "sleep"], ["está sentado", _house(), func(a): a.use_motion = "sit"],
+			["é o corpo do jogador", _house(), func(a): a.driven = true], ["não tem para onde ir", tight, func(_a): pass]]:
+		_town(app.world_view.npcs, scene[1])
+		var got := _pass_by(app, 8, 0.0, 5, [], 25.0, 8.0, false, scene[2], 50.0)
+		check(got.moved < 0.01, "quem %s não sai do lugar (%.2f m)" % [scene[0], got.moved])
+		check(got.near >= 0.45, "quem %s: quem chega fica a %.2f m" % [scene[0], got.near])
+		check(got.stood > 15.0, "quem %s: quem chega espera de pé (%.1f s)" % [scene[0], got.stood])
+		check(got.arrived and got.late < 27.0, "quem %s foi embora aos 25 s: quem esperava segue logo (perdeu %.1f s)" % [scene[0], got.late])
+	app.queue_free()
+
+
+## Dois que chegam à mesma porta de lados opostos com alguém na soleira: um só se afasta de cada vez e os dois passam (a espera de um pelo
+## outro não vira fila presa).
+func test_two_people_waiting_for_each_other_at_a_doorway_both_get_through() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	_town(npcs, _house())
+	npcs.clock.tick = 11.0
+	var out := _line(16, 13).slice(5)
+	var into := out.duplicate()
+	into.reverse()
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 50}, "location": {"x": 8, "y": 13}, "currentAction": 5, "city": {"value": "city-a"}, "actionStartedAtMs": 10 * H},
+		_leg(51, out, 11 * H, 11 * H + 11770), _leg(52, into, 11 * H - 5000, 11 * H + 6770)]}))
+	var near := INF
+	var arrived := {}
+	for f in int(40.0 / FRAME):
+		npcs.clock.tick += FRAME / 3600.0
+		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+		for id in [51, 52]:
+			var actor = npcs.nodes[id]
+			if actor.walk == null or actor.walk.done:
+				arrived[id] = true
+			else:
+				near = minf(near, Vector2(actor.position.x - npcs.nodes[50].position.x, actor.position.z - npcs.nodes[50].position.z).length() * Grid.cell_meters)
+	check(arrived.size() == 2, "os dois chegam em 40 s: %s" % [arrived.keys()])
+	check(near >= 0.45, "e nenhum passa por dentro de quem estava na soleira: %.2f m" % near)
 	app.queue_free()
 
 

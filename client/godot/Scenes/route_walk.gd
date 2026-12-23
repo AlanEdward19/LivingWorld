@@ -38,10 +38,7 @@ var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rot
 const YIELD := 0.75 ## #653: quem dá passagem anda a um quarto do passo (nunca para trás)
 var lane := LANE ## #653: a faixa de quem anda na rua; 0 para quem vai pelo ar
 var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
-const WAIT_S := 6.0 ## #653: numa ida, espera ao todo até tantos segundos de mundo por quem está parado onde não cabem dois (o vão da porta)
-const STAND_S := 0.4 ## ... e a cada olhada (`npc_renderer._fit`) fica de pé mais este tanto: quem sai da frente o solta logo
-var halt := 0.0 ## #653: horas de mundo que ainda fica de pé onde está
-var patience := WAIT_S / 3600.0
+var halt := 0.0 ## #653: horas de mundo que ainda fica de pé, à espera de quem está onde não cabem dois; cada olhada (`npc_renderer._fit`) renova
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
 var _last_tick := INF
 var waiting := false ## #653: de pé onde está: espera a vez atrás de quem sai junto (`leave_after`) ou quem está no vão (`stand`)
@@ -117,7 +114,6 @@ func step(tick: float) -> void:
 		var stood := minf(halt, passed)
 		from_tick += stood
 		halt -= stood
-		patience -= stood
 		passed -= stood
 	if give > 0.0 and passed > 0.0:
 		var late := minf(give, passed * YIELD)
@@ -175,9 +171,9 @@ func _side(i: int, by := 0) -> Vector3:
 	return _side(i) if by != 0 else Vector3.ZERO
 
 
-## #653: não cabe ao lado de quem está parado à frente: fica de pé mais um pouco, enquanto a paciência desta ida durar.
-func stand() -> void:
-	halt = minf(patience, STAND_S / 3600.0)
+## #653: não cabe ao lado de quem está parado à frente: fica de pé mais `hours`. Não atravessa ninguém: espera enquanto a olhada seguinte pedir.
+func stand(hours: float) -> void:
+	halt = hours
 
 
 ## #653: o relógio voltou e esta pessoa vai com ele: o trecho em que está é procurado de novo desde o começo.
@@ -192,8 +188,8 @@ func left() -> float:
 
 
 ## #653: o caminho daqui até `reach` células adiante, no eixo da rota: o ponto de agora e as esquinas. Para numa virada de mais de 60°: dali
-## em diante o que é lado aqui passa a ser frente ou costas.
-func ahead(reach: float) -> PackedVector3Array:
+## em diante o que é lado aqui passa a ser frente ou costas (`turns`: segue pelas viradas, para saber por onde ele ainda passa).
+func ahead(reach: float, turns := false) -> PackedVector3Array:
 	var out := PackedVector3Array([centre])
 	var dir := Vector3(heading.x, 0, heading.z).normalized()
 	var at := centre
@@ -203,7 +199,7 @@ func ahead(reach: float) -> PackedVector3Array:
 		var length := step_to.length()
 		if length < 0.0001:
 			continue
-		if step_to.dot(dir) < 0.5 * length:
+		if not turns and step_to.dot(dir) < 0.5 * length:
 			break
 		out.append(at + step_to * minf(1.0, reach / length))
 		reach -= length
