@@ -454,7 +454,8 @@ internal static class Justice
             other.SetUnion(theirs with { AffairWith = null });
         npc.LeaveWorld(world.CurrentDate);
         long bundle = world.CrimeRules!.Justice.BanishBundleCoin ?? world.TheftRules.MaxCoinTaken;
-        long toCity = EstateSystem.Forfeit(world, ctx, npc, Keeper(world, npc), bundle);
+        var keeper = Keeper(world, npc);
+        long toCity = EstateSystem.Forfeit(world, ctx, npc, keeper, bundle);
         world.AliveNpcIndex.OnDied(npc);
         world.ForgetHealthOf(npc.Id);
         ctx.LogEvent(WorldEventKind.Banished,
@@ -463,6 +464,7 @@ internal static class Justice
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
             home.RemoveMember(npc.Id);
+            if (home.IsEmpty) EstateSystem.ForfeitPantry(world, home, keeper, npc.City); // morava só: a despensa segue os outros bens
             HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
         }
     }

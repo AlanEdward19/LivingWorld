@@ -55,7 +55,7 @@ criança na casa, metade do peso). A fama violenta pesa 1,3×.
 
 ## Eventos, dados e custo
 `OfficeTaken`, `Arrested`, `Released`, `Pardoned`, `OutlawReturned`, `AsylumTaken`; `Verdict` ganha quem julgou, a apelação e a comida
-de socorro; `CrimeReported` ganha `tardia`. O cenário muda cada campo em `{"Crime": {"Court": {...}}}`; campo errado falha pelo nome.
+de socorro; `CrimeReported` ganha `tardia`. O cenário muda cada campo de crime em `{"Crime": {"Court": {...}, "Justice": {"BanishBundleCoin": 5}}}`; campo errado falha pelo nome.
 Custo: por caso, por preso e por revista mensal; sem preso, a decisão faz uma checagem nula.
 
 ## Fontes (de memória; precisam de conferência)
