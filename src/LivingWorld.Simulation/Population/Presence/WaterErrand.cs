@@ -170,7 +170,8 @@ internal static class WaterErrand
         var near = new List<(bool Dry, long Distance, long Id, Household From)>();
         foreach (var other in world.Households)
         {
-            if (other.IsEmpty || other.IsHomeless || (other.Id == home.Id && !outside) || other.City != home.City) continue;
+            if (other.IsEmpty || other.IsHomeless || (other.Id == home.Id && !outside) || other.City != home.City
+                || !LivingWorld.Simulation.Invention.Messages.Near(world, at, other.Location)) continue; // #187: o grito não passa do contato do dia a dia
             long d = Math.Abs((long)other.Location.X - at.X) + Math.Abs((long)other.Location.Y - at.Y);
             near.Add((Spare(world, other) <= 0, d, other.Id.Value, other));
         }

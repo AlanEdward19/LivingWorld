@@ -45,13 +45,15 @@ public class MessageTests
     private sealed record Scene(WorldState World, WorldClock Clock, Sink Sink, Npc Needy, Npc Relative, Household House, Household Distant);
 
     /// <summary>A casa necessitada (uma adulta e o filho) e a mãe dela, com moeda de sobra, em <paramref name="where"/>.</summary>
-    private static Scene Build(SignalRules? signals, CellCoord where, InventionRules? rules = null)
+    private static Scene Build(SignalRules? signals, CellCoord where, InventionRules? rules = null, int needyAge = 30, bool water = false, bool byHand = false)
     {
         var world = new WorldState(
             Calendar, 7, ScenarioRunner.DefaultMap(1, ScenarioRunner.RegionalCostWeights), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: Economy, familyRules: ScenarioRunner.DefaultFamilyRules,
-            economyCatalog: new EconomyCatalog(new Dictionary<int, ProductionRecipe>(), [1], new Dictionary<int, int>()));
+            economyCatalog: new EconomyCatalog(new Dictionary<int, ProductionRecipe>(), [1], new Dictionary<int, int>()),
+            naturalWaterRules: water ? NaturalWaterRules.Default : null);
+        if (byHand) world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default);
         world.UseInvention((rules ?? ScenarioRunner.DefaultInventionRules) with { Signals = signals });
         world.AddWorkplace(new Workplace(
             world.NextWorkplaceIdAndAdvance(), new LocationType(1), Home, 5, employees: [],
@@ -59,7 +61,7 @@ public class MessageTests
             treasury: Money.Zero, prices: new Dictionary<ResourceType, long> { [new ResourceType(1)] = 1, [new ResourceType(2)] = 1 }));
 
         var relative = Person(world, "mãe", 60, where, wallet: 100_000);
-        var needy = Person(world, "filha", 30, Home, mother: relative.Id);
+        var needy = Person(world, "filha", needyAge, Home, mother: relative.Id);
         var child = Person(world, "neto", 5, Home, mother: needy.Id);
         var house = House(world, 1, Home, needy, child);
         var distant = House(world, 2, where, relative);
@@ -223,6 +225,204 @@ public class MessageTests
         var relayed = Send(relay: true);
         Assert.True(relayed.DesignId > 0);
         Assert.Equal(1, relayed.Relays);
+    }
+
+    // ---------------- quem está lá para ouvir e para bater ----------------
+
+    private static Scene Struck(CellCoord? at = null)
+    {
+        var scene = Build(Signals with { AudiblePwM2 = 200 }, at ?? Far);
+        Own(scene.World, scene.Needy);
+        scene.World.Invention!.Signals!.Agree(1, 2);
+        return scene;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Nobody_hears_the_call_in_an_empty_house_and_it_has_to_be_sent_again(bool struck)
+    {
+        var scene = struck ? Struck() : Build(Signals, Far);
+        scene.Relative.MoveTo(Middle, 0); // viajou
+        scene.Clock.Run(scene.World, 24 * 3);
+
+        Assert.True(scene.Sink.Count(WorldEventKind.HelpAsked) >= 2, "sem resposta, a casa manda outro");
+        Assert.Equal(0, scene.Sink.Count(WorldEventKind.HelpHeard));
+        Assert.Equal(0, scene.Sink.Count(WorldEventKind.AidGiven));
+
+        scene.Relative.MoveTo(Far, 0);
+        scene.Clock.Run(scene.World, 24 * 3);
+        Assert.True(scene.Sink.Count(WorldEventKind.HelpHeard) > 0);
+        Assert.True(scene.Sink.Count(WorldEventKind.AidGiven) > 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_is_away_is_told_on_the_way_back_by_whoever_stayed(bool struck)
+    {
+        var scene = struck ? Struck() : Build(Signals, Far);
+        var stayed = Person(scene.World, "tio", 50, Far);
+        scene.Distant.AddMember(stayed.Id);
+        stayed.JoinHousehold(scene.Distant.Id);
+        scene.Relative.MoveTo(Middle, 0);
+        scene.Clock.Run(scene.World, 30);
+
+        var kept = scene.World.Invention!.Signals!.Messages.Single(m => m.ReceiverId == scene.Relative.Id.Value);
+        Assert.Equal(stayed.Id.Value, kept.KeeperId);
+        Assert.Equal(0, scene.Sink.Count(WorldEventKind.HelpHeard));
+        long back = scene.World.CurrentDate.TotalMilliseconds;
+        scene.Relative.MoveTo(Far, 0);
+        scene.Clock.Run(scene.World, 2);
+
+        long heard = scene.Sink.MsOf(WorldEventKind.HelpHeard);
+        Assert.InRange(heard, back, back + WorldMillis.PerHour);
+        Assert.Equal(scene.Sink.Only(WorldEventKind.HelpHeard).EventId, scene.Sink.Events.First(e => e.Event.Kind == WorldEventKind.AidGiven).Event.CauseEventId);
+        Assert.Equal(1, scene.Sink.Count(WorldEventKind.HelpAsked)); // o mesmo recado
+    }
+
+    [Fact]
+    public void A_captive_does_not_hear_even_held_next_door()
+    {
+        var scene = Struck();
+        scene.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default, new LivingWorld.Simulation.Crime.CrimeLedger());
+        scene.World.Crime!.AddCaptivity(new LivingWorld.Simulation.Crime.Captivity { Victim = scene.Relative.Id.Value, Offender = 99, HoldX = Far.X, HoldY = Far.Y });
+        scene.Clock.Run(scene.World, 48);
+
+        Assert.True(scene.Sink.Count(WorldEventKind.HelpAsked) > 0);
+        Assert.Equal(0, scene.Sink.Count(WorldEventKind.HelpHeard));
+    }
+
+    [Theory]
+    [InlineData(true)] // a dona do oco viajou: só a criança em casa
+    [InlineData(false)] // só há criança na casa
+    public void Without_a_grown_person_at_home_nobody_strikes_and_nobody_goes(bool away)
+    {
+        var scene = away ? Struck() : Build(Signals with { AudiblePwM2 = 200 }, Far, needyAge: 7);
+        if (away) scene.Needy.MoveTo(Middle, 0);
+        else { Own(scene.World, scene.Needy); scene.World.Invention!.Signals!.Agree(1, 2); }
+        scene.Clock.Run(scene.World, 48);
+
+        Assert.Equal(0, scene.Sink.Count(WorldEventKind.HelpAsked));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_house_in_between_only_repeats_the_call_with_someone_there_to_strike(bool home)
+    {
+        var scene = Build(Signals with { AudiblePwM2 = 3200 }, Far);
+        Own(scene.World, scene.Needy);
+        var between = Person(scene.World, "vizinha", 40, Middle);
+        House(scene.World, 3, Middle, between);
+        Own(scene.World, between);
+        var ledger = scene.World.Invention!.Signals!;
+        ledger.Agree(1, 3); ledger.Agree(3, 2);
+        if (!home) between.MoveTo(new CellCoord(5, 9), 0);
+        scene.Clock.Run(scene.World, 24);
+
+        Assert.Equal(home, ledger.Messages.First().DesignId > 0);
+    }
+
+    // ---------------- a espera ----------------
+
+    /// <summary>A espera é de quem pede, não de cada parente chamado: com um ou com três longe, o dia sem ninguém livre pesa um dia só.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void The_wait_counts_once_a_day_no_matter_how_many_relatives_are_called(int more)
+    {
+        var scene = Build(Signals, Far);
+        for (int i = 0; i < more; i++)
+        {
+            var friend = Person(scene.World, "irmã", 40, new CellCoord(9, 2 + i), mother: scene.Relative.Id);
+            House(scene.World, 10 + i, new CellCoord(9, 2 + i), friend);
+            scene.World.GetOrCreateRelationship(new RelationshipKey(scene.Needy.Id, friend.Id), 0);
+        }
+        scene.Clock.Run(scene.World, 24); // um passo diário
+
+        int waited = scene.World.Invention!.Signals!.Minds.Single(m => m.NpcId == scene.Needy.Id.Value).FrustrationMinutes;
+        Assert.InRange(waited, 1, 24 * 60);
+        if (more > 0) Assert.Equal(24 * 60, waited); // a única adulta já saiu: os outros esperam o dia
+    }
+
+    // ---------------- a água ----------------
+
+    /// <summary>A água segue a mesma regra da comida: quem mora longe só manda se soube, e a remessa (ou a ida) aponta para o recado.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Water_from_far_away_also_waits_for_the_news(bool byHand)
+    {
+        Scene Dry(SignalRules? signals)
+        {
+            var scene = Build(signals, Far, needyAge: 7, water: true, byHand: byHand); // só crianças: ninguém busca água nem leva recado
+            scene.Distant.Deposit(new ResourceType(2), 100);
+            return scene;
+        }
+        int Water(Scene s) => s.Sink.Events.Count(e => e.Event.Kind == WorldEventKind.AidGiven && e.Event.Payload.EndsWith("|water", StringComparison.Ordinal))
+            + (s.World.Encounters?.For(1).Count() ?? 0);
+
+        var always = Dry(null);
+        always.Clock.Run(always.World, 24 * 5);
+        Assert.True(Water(always) > 0, "controle: sem o bloco a água vai na hora");
+
+        var unaware = Dry(Signals);
+        unaware.Clock.Run(unaware.World, 24 * 5);
+        Assert.Equal(0, Water(unaware));
+
+        var told = Dry(Signals);
+        (told.World.Invention!.Signals ??= new SignalLedger()).Messages.Add(new HelpMessage(1, told.Needy.Id.Value, told.Relative.Id.Value, 0, 0, 0, 0, 0, EventId: 0));
+        told.Clock.Run(told.World, 24 * 5);
+        Assert.True(Water(told) > 0, "quem ouviu manda");
+        if (!byHand) Assert.Equal(0, told.Sink.Events.First(e => e.Event.Payload.EndsWith("|water", StringComparison.Ordinal)).Event.CauseEventId);
+    }
+
+    // ---------------- o livro dos recados ----------------
+
+    [Fact]
+    public void The_code_agreed_with_a_house_that_is_gone_is_forgotten()
+    {
+        var scene = Struck();
+        var ledger = scene.World.Invention!.Signals!;
+        ledger.Agree(1, 77); // casa que não existe mais
+        Assert.True(ledger.Shares(77, 1));
+        scene.Clock.Run(scene.World, Calendar.HoursPerDay * (Calendar.DaysPerMonth + 1));
+
+        Assert.Equal([new SharedCode(1, 2)], ledger.Codes);
+        Assert.False(ledger.Shares(1, 77));
+    }
+
+    [Fact]
+    public void The_messages_of_a_house_are_found_by_house_and_person_in_any_order_of_sending()
+    {
+        var ledger = new SignalLedger();
+        foreach (var (house, person) in new[] { (5L, 2L), (1L, 9L), (5L, 1L), (3L, 4L), (1L, 2L) })
+        {
+            Assert.True(ledger.IndexOf(house, person) < 0);
+            ledger.Messages.Insert(~ledger.IndexOf(house, person), new HelpMessage(house, 0, person, 0, 0, 0, 1, 0));
+        }
+        Assert.Equal([(1L, 2L), (1L, 9L), (3L, 4L), (5L, 1L), (5L, 2L)], ledger.Messages.Select(m => (m.HouseholdId, m.ReceiverId)));
+        Assert.Equal(3, ledger.FirstOf(5));
+        Assert.Equal(1, ledger.IndexOf(1, 9));
+    }
+
+    /// <summary>O que o observador lê do evento, campo por campo: quem pede, quem ouve, a cidade, o meio, a peça e a célula da casa que pede.</summary>
+    [Fact]
+    public void The_events_carry_each_field_in_the_position_the_observer_reads()
+    {
+        var scene = Struck();
+        scene.Clock.Run(scene.World, 25);
+        var asked = scene.Sink.Only(WorldEventKind.HelpAsked);
+        var heard = scene.Sink.Only(WorldEventKind.HelpHeard);
+        var message = scene.World.Invention!.Signals!.Messages.Single();
+        long minutes = (message.ArriveMs - message.SentMs) / 60_000;
+
+        Assert.Equal($"{scene.Needy.Id.Value}|{scene.Relative.Id.Value}|{scene.House.City.Value}|toque|{Home.X}|{Home.Y}|{message.DesignId}|{minutes}", asked.Payload);
+        Assert.Equal($"{scene.Relative.Id.Value}|{scene.Needy.Id.Value}|toque|{message.DesignId}|0|{minutes}", heard.Payload);
+        var seen = LivingWorld.Api.Visual.Observable.EventInvolvementReader.Read(scene.World, asked);
+        Assert.Equal((scene.Needy.Id.Value, scene.Relative.Id.Value, "toque", message.DesignId), (seen.SubjectId, seen.OtherId, seen.Outcome, seen.DesignId));
+        Assert.Equal(Home, LivingWorld.Api.Visual.Observable.EventInvolvementReader.LocationOf(scene.World, asked, seen));
     }
 
     // ---------------- inventar o meio ----------------

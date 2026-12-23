@@ -18,6 +18,7 @@ internal static class SignalInvention
     public static void Month(WorldState world, TickContext ctx, long now)
     {
         if (Messages.Rules(world) is not { } signals || world.Invention!.Signals is not { } ledger) return;
+        Messages.ForgetEmptyHouses(world);
         Teach(world, ctx, ledger, now);
         var rules = world.InventionRules!;
         foreach (var mind in ledger.Minds.ToList())

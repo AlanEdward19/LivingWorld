@@ -1,6 +1,6 @@
 # Informação à distância (#187)
 
-> Parte de [invention.md](invention.md). O bloco `Invention.Signals` é opcional e vem **desligado**: ausente, todos sabem de tudo na
+> Parte de [invention.md](invention.md); decisão no [ADR-0077](../adr/ADR-0077-informacao-a-distancia.md). O bloco `Invention.Signals` é opcional e vem **desligado**: ausente, todos sabem de tudo na
 > hora e o mundo é o mesmo, byte a byte. `{}` liga com os valores padrão; cada campo troca o seu, validado na borda.
 
 ## O que muda quando está ligado
@@ -15,7 +15,8 @@ casa tem de **chegar** a quem mora além do contato do dia a dia (`ContactM`).
 | Toque | qualquer oco percutido que se ouve até lá, com o significado já combinado; viaja a 343 m/s, mais o tempo dos sinais |
 | Código | duas casas combinam o toque quando um recado chega a pé e uma delas já tem com que tocar |
 | Rede | a casa que ouve, tem a sua peça e combinou com a próxima repete o toque (até `MaxRelays`) |
-| Decisão | quem ouviu decide na chegada se ajuda (`MutualAidSystem`), e segue sabendo por `NewsDays` dias |
+| Presença | bate ou leva quem está em casa e pode (adulto, fora da cama); ouve quem está em casa; o ausente (viagem, cativeiro) é avisado na volta por quem ficou; casa vazia perde o recado, e a que pede manda outro |
+| Decisão | quem ouviu decide na chegada se ajuda (`MutualAidSystem`), e segue sabendo por `NewsDays` dias; vale para comida, moeda e água, em remessa ou em mãos |
 
 Eventos: `HelpAsked` (com a célula da casa) → `HelpHeard` (causa: o pedido) → `AidGiven` (causa: o que ouviu).
 
@@ -31,7 +32,7 @@ fração irradiada, alcance da voz, sinais por minuto e distância de contato.
 
 ## Invenção sobre invenção
 
-As horas de espera pela resposta viram frustração, na mesma régua das outras. Passado o limiar, a pessoa parte de um oco que sabe fazer
+As horas de espera pela resposta viram frustração, na mesma régua das outras, uma vez por pessoa e dia por mais parentes que ela chame. Passado o limiar, a pessoa parte de um oco que sabe fazer
 ou que tem em casa. Sem oco, não há ideia. O design novo nasce com origem `Derived` e o pai apontado; quem já tem uma peça que não
 alcança parte dela para fazer outra que se ouça mais longe. A cadeia recipiente → toque → toque melhor sai em `Lineage`
 (`GET` do design, campo só acrescentado): quem, quando, a partir de qual e para quê.
@@ -39,7 +40,7 @@ alcança parte dela para fazer outra que se ouça mais longe. A cadeia recipient
 ## O que fica de fora
 
 - O mensageiro não anda no mapa: conta como adulto ocupado, sem ocupar o corpo dele.
-- A comida e a moeda do socorro continuam indo na hora; só a notícia viaja.
+- A comida e a moeda do socorro continuam indo na hora; só a notícia viaja. A esmola da cidade segue sem recado.
 - Preço, notícia, fama e ordem ainda não correm por recado; escrita, fio, onda, obra de infraestrutura e abandono de ofício também não.
 
 ## Medida

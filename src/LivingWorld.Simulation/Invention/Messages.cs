@@ -39,13 +39,51 @@ public static class Messages
         if (meters <= rules.ContactM) return true;
 
         var ledger = world.Invention!.Signals ??= new SignalLedger();
-        long now = ctx.CurrentMs, fresh = now - WorldMillis.FromHours(rules.NewsDays * (long)world.Calendar.HoursPerDay);
-        if (ledger.Messages.RemoveAll(m => m.ArriveMs < fresh) > 0) ledger.Touch();
-        int found = ledger.Messages.FindIndex(m => m.HouseholdId == house.Id.Value && m.ReceiverId == helper.Id.Value);
+        long now = ctx.CurrentMs;
+        int found = ledger.IndexOf(house.Id.Value, helper.Id.Value);
+        if (found >= 0 && (ledger.Messages[found] is var old) && (old.ArriveMs < Fresh(world, rules, now) || (old.Lost && now >= BackMs(old))))
+        {
+            if (old.Lost) Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); // não havia ninguém lá: um dia sem resposta
+            ledger.Messages.RemoveAt(found);
+            ledger.Touch();
+            found = -1;
+        }
         if (found < 0) { Send(world, ctx, rules, ledger, house, sender, helper, home, meters); return false; }
-        if (!ledger.Messages[found].Heard) return false; // a caminho
+        if (!ledger.Messages[found].Heard) return false; // a caminho, ou com quem o guarda para o ausente
         cause = ledger.Messages[found].EventId;
         return true;
+    }
+
+    private static long Fresh(WorldState world, SignalRules rules, long now) => now - WorldMillis.FromHours(rules.NewsDays * (long)world.Calendar.HoursPerDay);
+
+    /// <summary>Quando quem mandou pode mandar de novo: o toque, logo; quem foi a pé, ao voltar.</summary>
+    private static long BackMs(HelpMessage m) => m.DesignId > 0 ? m.ArriveMs : m.ArriveMs + (m.ArriveMs - m.SentMs);
+
+    /// <summary>Uma vez por dia: o recado velho deixa de valer.</summary>
+    internal static void Prune(WorldState world, long now)
+    {
+        if (Rules(world) is not { } rules || world.Invention!.Signals is not { Messages.Count: > 0 } ledger) return;
+        long fresh = Fresh(world, rules, now);
+        if (ledger.Messages.RemoveAll(m => m.ArriveMs < fresh) > 0) ledger.Touch();
+    }
+
+    /// <summary>As duas casas se sabem pelo contato do dia a dia, sem recado (sempre, sem o bloco).</summary>
+    internal static bool Near(WorldState world, CellCoord a, CellCoord b) => Rules(world) is not { } rules || Meters(world, a, b) <= rules.ContactM;
+
+    /// <summary>A pessoa está em casa: à distância da voz dela e em mãos próprias (quem viaja ou está em cativeiro não está).</summary>
+    private static bool Present(WorldState world, SignalRules rules, Npc npc, Household home) =>
+        npc.IsAlive && world.Crime?.CaptivityOf(npc.Id.Value) is null
+        && (npc.CurrentLocation == home.Location || Meters(world, npc.CurrentLocation, home.Location) <= rules.VoiceRangeM);
+
+    private static Domain.Population.Body.LifeStage StageOf(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+
+    /// <summary>Alguém crescido em casa que não seja <paramref name="except"/>: quem ouve o recado pelo ausente ou, com <paramref name="able"/>, quem bate o toque.</summary>
+    private static Npc? Someone(WorldState world, SignalRules rules, Household home, NpcId? except = null, bool able = false)
+    {
+        foreach (var id in home.Members)
+            if (id != except && world.FindNpc(id) is { } m && Present(world, rules, m, home) && StageOf(world, m) != Domain.Population.Body.LifeStage.Child
+                && !(able && Health.SickBehavior.IsBedridden(world, m.Id))) return m;
+        return null;
     }
 
     /// <summary>Tempo de quem leva a pé (ms): a rota de verdade, no passo do mundo.</summary>
@@ -74,45 +112,66 @@ public static class Messages
         {
             int adults = 0, away = 0;
             foreach (var id in house.Members)
-                if (world.FindNpc(id) is { IsAlive: true } m && world.LifeStageRules.LifeStageOf(m.AgeYears(world.CurrentDate)) == Domain.Population.Body.LifeStage.Adult
+                if (world.FindNpc(id) is { } m && Present(world, rules, m, house) && StageOf(world, m) == Domain.Population.Body.LifeStage.Adult
                     && !Health.SickBehavior.IsBedridden(world, m.Id)) adults++;
-            foreach (var m in ledger.Messages)
-                if (m.HouseholdId == house.Id.Value && m.DesignId == 0 && now < m.ArriveMs + (m.ArriveMs - m.SentMs)) away++; // ainda na ida ou na volta
-            if (away >= adults) { Wait(world, ledger, sender, world.Calendar.HoursPerDay * 60L, meters); return; } // ninguém livre para levar hoje
+            for (int i = ledger.FirstOf(house.Id.Value); i < ledger.Messages.Count && ledger.Messages[i].HouseholdId == house.Id.Value; i++)
+                if (ledger.Messages[i].DesignId == 0 && now < BackMs(ledger.Messages[i])) away++; // ainda na ida ou na volta
+            if (away >= adults) { Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); return; } // ninguém livre para levar hoje
             long walk = WalkMs(world, house.Location, home.Location);
             arrive = now + walk;
-            Wait(world, ledger, sender, 2 * walk / 60_000, meters);
+            Wait(world, ledger, sender, now, 2 * walk / 60_000, meters);
         }
         long sent = ctx.LogEvent(WorldEventKind.HelpAsked, string.Create(CultureInfo.InvariantCulture,
             $"{sender.Id.Value}|{helper.Id.Value}|{house.City.Value}|{(design > 0 ? "toque" : "a-pe")}|{house.Location.X}|{house.Location.Y}|{design}|{(arrive - now) / 60_000}"), sourceSystem: InventionSystem.SystemName);
         if (design > 0) world.InventionTally.MessagesByDesign++; else world.InventionTally.MessagesOnFoot++;
-        ledger.Messages.Add(new HelpMessage(house.Id.Value, sender.Id.Value, helper.Id.Value, design, relays, now, arrive, sent));
+        ledger.Messages.Insert(~ledger.IndexOf(house.Id.Value, helper.Id.Value), new HelpMessage(house.Id.Value, sender.Id.Value, helper.Id.Value, design, relays, now, arrive, sent));
         ledger.Touch();
-        ctx.ScheduleEventAtMs(arrive, Population.Family.MutualAidSystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"recado|{house.Id.Value}|{helper.Id.Value}"));
+        Remind(ctx, arrive, house.Id.Value, helper.Id.Value);
     }
 
+    private static void Remind(TickContext ctx, long atMs, long house, long receiver) =>
+        ctx.ScheduleEventAtMs(atMs, Population.Family.MutualAidSystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"recado|{house}|{receiver}"));
+
     /// <summary>O recado chega: vira evento e devolve o id dele, para a decisão de quem ouviu apontar para a causa. Nulo se já não vale.
-    /// Quem leva a pé combina o toque quando uma das casas já tem com que tocar.</summary>
+    /// Só ouve quem está em casa: o ausente recebe na volta, de quem ficou; sem ninguém lá, o recado se perde e a casa tem de mandar outro.
+    /// Quem leva a pé combina o toque com quem o recebe quando uma das casas já tem com que tocar.</summary>
     internal static long? Arrive(WorldState world, TickContext ctx, HouseholdId from, Npc receiver)
     {
         if (Rules(world) is not { } rules || world.Invention!.Signals is not { } ledger) return null;
-        int at = ledger.Messages.FindIndex(m => m.HouseholdId == from.Value && m.ReceiverId == receiver.Id.Value && !m.Heard && m.ArriveMs <= ctx.CurrentMs);
-        if (at < 0) return null;
-        var message = ledger.Messages[at];
-        if (message.DesignId == 0 && receiver.Household is { } home
-            && (Best(world, rules, ledger, from.Value).DesignId > 0 || Best(world, rules, ledger, home.Value).DesignId > 0)) ledger.Agree(from.Value, home.Value);
+        int at = ledger.IndexOf(from.Value, receiver.Id.Value);
+        if (at < 0 || ledger.Messages[at] is not { EventId: HelpMessage.Pending } message || message.ArriveMs > ctx.CurrentMs) return null;
+        if (receiver.Household is not { } hid || world.FindHousehold(hid) is not { } home) return null;
+        bool present = Present(world, rules, receiver, home), first = message.KeeperId < 0;
+        var keeper = present || !first ? null : Someone(world, rules, home, except: receiver.Id);
+        if (!present && first && keeper is null)
+        {
+            ledger.Messages[at] = message with { EventId = HelpMessage.Unheard };
+            ledger.Touch();
+            return null;
+        }
+        if (first && message.DesignId == 0
+            && (Best(world, rules, ledger, from.Value).DesignId > 0 || Best(world, rules, ledger, hid.Value).DesignId > 0)) ledger.Agree(from.Value, hid.Value);
+        if (!present)
+        {
+            if (keeper is not null) { ledger.Messages[at] = message with { KeeperId = keeper.Id.Value }; ledger.Touch(); }
+            long again = ctx.CurrentMs + WorldMillis.PerHour; // quem ficou com o recado o dá quando o ausente chega
+            if (message.ArriveMs >= Fresh(world, rules, again)) Remind(ctx, again, from.Value, receiver.Id.Value);
+            return null;
+        }
         long id = ctx.LogEvent(WorldEventKind.HelpHeard, string.Create(CultureInfo.InvariantCulture,
-            $"{message.ReceiverId}|{message.SenderId}|{(message.DesignId > 0 ? "toque" : "a-pe")}|{message.DesignId}|{message.Relays}|{(message.ArriveMs - message.SentMs) / 60_000}"),
+            $"{message.ReceiverId}|{message.SenderId}|{(message.DesignId > 0 ? "toque" : "a-pe")}|{message.DesignId}|{message.Relays}|{((first ? message.ArriveMs : ctx.CurrentMs) - message.SentMs) / 60_000}"),
             sourceSystem: InventionSystem.SystemName, causeEventId: message.SentEventId);
         ledger.Messages[at] = message with { EventId = id };
         ledger.Touch();
         return id;
     }
 
-    /// <summary>As horas sem resposta pesam em quem pede: o mesmo limiar das outras frustrações decide se tenta algo novo.</summary>
-    private static void Wait(WorldState world, SignalLedger ledger, Npc sender, long minutes, long meters)
+    /// <summary>As horas sem resposta pesam em quem pede, uma vez por dia por mais gente que chame: o mesmo limiar das outras frustrações
+    /// decide se tenta algo novo.</summary>
+    private static void Wait(WorldState world, SignalLedger ledger, Npc sender, long now, long minutes, long meters)
     {
         if (sender.AgeYears(world.CurrentDate) < world.InventionRules!.MinInventorAgeYears) return;
+        minutes = ledger.NewWait(sender.Id.Value, now / WorldMillis.FromHours(world.Calendar.HoursPerDay), minutes);
         int i = ledger.MindIndex(sender.Id.Value);
         var mind = i >= 0 ? ledger.Minds[i] : new InventionMind(sender.Id.Value, 0, 0, 0, 0, FailureMode.None, null, 0);
         ledger.Put(mind with
@@ -123,25 +182,30 @@ public static class Messages
     }
 
     /// <summary>A peça da casa que se ouve mais longe (m, já com a qualidade); 0 se não tem.</summary>
-    internal static (int DesignId, long RangeM) Best(WorldState world, SignalRules rules, SignalLedger ledger, long household)
+    internal static (int DesignId, long RangeM) Best(WorldState world, SignalRules rules, SignalLedger ledger, long household) =>
+        ledger.Designs.Count == 0 ? default : ledger.BestOf(household, world.Invention!.Touches, () => BestByHouse(world, rules, ledger));
+
+    private static Dictionary<long, (int DesignId, long RangeM)> BestByHouse(WorldState world, SignalRules rules, SignalLedger ledger)
     {
-        (int DesignId, long RangeM) best = default;
-        if (ledger.Designs.Count == 0) return best;
+        var best = new Dictionary<long, (int DesignId, long RangeM)>();
+        var ranges = new Dictionary<int, long>();
         foreach (var item in world.Invention!.Items)
         {
-            if (item.HouseholdId != household || item.ForSale || ledger.Designs.BinarySearch(item.DesignId) < 0 || world.Invention.FindDesign(item.DesignId) is not { } design) continue;
-            long range = PhysicsEvaluator.Sound(design.Parts, world.InventionRules!, rules).RangeM * item.QualityPm / 1000;
-            if (range > best.RangeM) best = (item.DesignId, range);
+            if (item.ForSale || ledger.Designs.BinarySearch(item.DesignId) < 0) continue;
+            if (!ranges.TryGetValue(item.DesignId, out long range))
+                ranges[item.DesignId] = range = world.Invention.FindDesign(item.DesignId) is { } design ? PhysicsEvaluator.Sound(design.Parts, world.InventionRules!, rules).RangeM : 0;
+            range = range * item.QualityPm / 1000;
+            if (range > best.GetValueOrDefault(item.HouseholdId).RangeM) best[item.HouseholdId] = (item.DesignId, range);
         }
         return best;
     }
 
     /// <summary>O caminho do toque até a casa de destino: busca em largura pelas casas que têm uma peça e um código combinado com a anterior
-    /// (a rede de muitos pontos nasce de ligar as casas, não de um item).</summary>
+    /// (a rede de muitos pontos nasce de ligar as casas, não de um item). Em cada uma, a primeira também, alguém apto tem de estar lá para bater.</summary>
     private static (int DesignId, int Relays, long Meters)? Relay(WorldState world, SignalRules rules, SignalLedger ledger, Household from, Household to)
     {
         var first = Best(world, rules, ledger, from.Id.Value);
-        if (first.DesignId == 0) return null;
+        if (first.DesignId == 0 || Someone(world, rules, from, able: true) is null) return null;
         var seen = new HashSet<long> { from.Id.Value };
         var frontier = new List<(Household House, long RangeM, long Meters)> { (from, first.RangeM, 0) };
         for (int relays = 0; relays <= rules.MaxRelays && frontier.Count > 0; relays++)
@@ -151,13 +215,12 @@ public static class Messages
             {
                 long direct = Meters(world, house.Location, to.Location);
                 if (direct <= range && ledger.Shares(house.Id.Value, to.Id.Value)) return (first.DesignId, relays, meters + direct);
-                foreach (var code in ledger.Codes)
+                foreach (long other in ledger.LinksOf(house.Id.Value))
                 {
-                    long other = code.HouseA == house.Id.Value ? code.HouseB : code.HouseB == house.Id.Value ? code.HouseA : -1;
-                    if (other < 0 || seen.Contains(other) || world.FindHousehold(new HouseholdId(other)) is not { } relay) continue;
+                    if (seen.Contains(other) || world.FindHousehold(new HouseholdId(other)) is not { } relay) continue;
                     long hop = Meters(world, house.Location, relay.Location);
                     var own = hop <= range ? Best(world, rules, ledger, other) : default;
-                    if (own.DesignId == 0) continue;
+                    if (own.DesignId == 0 || Someone(world, rules, relay, able: true) is null) continue;
                     seen.Add(other);
                     next.Add((relay, own.RangeM, meters + hop));
                 }
@@ -166,6 +229,10 @@ public static class Messages
         }
         return null;
     }
+
+    /// <summary>Todo mês: o que se combinou com casa que acabou não vale mais.</summary>
+    internal static void ForgetEmptyHouses(WorldState world) =>
+        world.Invention?.Signals?.ForgetCodes(id => world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false });
 
     /// <summary>Quem morreu não espera mais; o recado que levava ou esperava fica como estava.</summary>
     internal static void Forget(WorldState world, long npcId)
