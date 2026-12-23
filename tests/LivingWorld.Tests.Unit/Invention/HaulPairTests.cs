@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
-using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
