@@ -2,7 +2,6 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -155,7 +154,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
         long now = left.World.CurrentDate.TotalHours;
         left.Npc.SetThirst(15, now);
         left.Npc.SetHunger(90, now);
-        for (int h = 0; h < 6 && !BodyCare.Underway(left.World, left.Npc); h++) left.Clock.Run(left.World, 1);
+        for (int m = 0; m < 180 && !BodyCare.Underway(left.World, left.Npc); m++) left.Clock.Tick(left.World, 60_000); // de hora em hora ele iria, beberia e pararia no mesmo passo
         Assert.True(BodyCare.Underway(left.World, left.Npc), $"não começou a se cuidar: {left.Npc.CurrentAction}");
         return left;
     }
@@ -167,14 +166,14 @@ public class BodyCare908Tests(ITestOutputHelper output)
     public void An_order_in_the_middle_of_the_care_stops_it_at_once(ActionType order)
     {
         var left = Caring();
-        var at = left.Npc.CurrentLocation;
+        var at = PlayerGround.PoseOf(left.World, left.Npc);
 
         Assert.True(left.Service.Act(left.World, "alan", order).IsSuccess);
 
         Assert.Equal(ActionType.Idle, left.Npc.CurrentAction); // largou já, antes de qualquer tick
         Assert.Equal(order, left.Npc.ControlledAction);
         Assert.False(BodyCare.Underway(left.World, left.Npc));
-        Assert.Equal(at, left.Npc.CurrentLocation);
+        Assert.Equal(at, PlayerGround.PoseOf(left.World, left.Npc)); // onde estava, sem pular para o destino
         if (order == ActionType.Idle) return;
         left.Clock.Run(left.World, 1);
         Assert.Equal(order, left.Npc.ControlledAction); // o cuidado não a desfaz
