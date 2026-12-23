@@ -10,8 +10,13 @@ namespace LivingWorld.Tests.Unit.Cities;
 public class SquareOutingTurnedBack493Tests
 {
     /// <summary>O pior dia (chegadas e saídas do largo) do Seu Tomás em <paramref name="days"/> dias do sandbox.</summary>
-    internal static int WorstDay(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
+    internal static int WorstDay(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null) => Square(seed, days, edit).WorstDay;
+
+    /// <summary>O pior dia e, no período todo, quantas vezes ele chegou ao largo e já saiu em até 20 min (a volta que não valeu a ida, #508).</summary>
+    internal static (int WorstDay, int QuickReturns) Square(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
+        int quick = 0;
+        long arrivedMs = -1;
         var run = Couple(body: false, 7, seed, edit);
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
         var square = new CellCoord(12, 12);
@@ -24,10 +29,13 @@ public class SquareOutingTurnedBack493Tests
             {
                 long day = world.CurrentDate.TotalMilliseconds / WorldMillis.PerHour / 24;
                 perDay[day] = perDay.GetValueOrDefault(day) + 1;
+                long now = world.CurrentDate.TotalMilliseconds;
+                if (at == square) arrivedMs = now;
+                else if (arrivedMs >= 0 && now - arrivedMs <= 20 * 60_000L) quick++;
             }
             prev = at;
         });
-        return perDay.Count == 0 ? 0 : perDay.Values.Max();
+        return (perDay.Count == 0 ? 0 : perDay.Values.Max(), quick);
     }
 
     [Fact]
