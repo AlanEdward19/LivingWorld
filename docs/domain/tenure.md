@@ -17,6 +17,7 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
 - **Terra** = renda de um ano × 15. A renda é 10% da última colheita que cabe à parcela.
 
 ## Como a posse muda (`PropertyTransferred`)
+- **Jogador:** a casa de quem é conduzido não compra nem troca de casa sozinha, e ele não compra terra sem ordem.
 - **Venda:** quem entra numa casa vazia compra, aluga, ou mora de graça se é parente do dono. Cada família dona pensa
   em trocar uma vez por ano: por casa maior, mais perto do trabalho ou herdada.
 - **Terra:** uma parcela por mês e por cidade. Vende antes quem tem parcela de dívida atrasada, depois a comuna, até
