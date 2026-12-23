@@ -100,16 +100,36 @@ public static class HomeLife
     public static void Kidney(WorldState world, Npc npc, long ms)
     {
         if (npc.ExtraNeeds is not { } extra || Catalog(world) is not { HasWater: true } catalog) return;
-        bool asleep = npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep && npc.SleepNeed.DecayRatePerHour < 0;
+        bool asleep = Asleep(npc);
         foreach (var def in catalog.Needs)
         {
             if (def.Water is not { } water || !extra.TryGetValue(def.Id, out var need)) continue;
-            double hydration = Math.Clamp(Value(world, npc, water.From, ms) ?? 100, 0, 100) / 100.0;
-            double rate = def.DecayPerHour * TraitFactor(npc, def) * (water.DryShare + (1 - water.DryShare) * hydration) * (asleep ? water.SleepFactor : 1)
-                + BodySymptoms.DrainPerHour(world, npc, def.Id, ms); // #368: a diarreia apressa a bexiga aos poucos (antes tirava o bloco da hora de uma vez)
-            if (npc.Reproduction?.Pregnancy is not null) rate *= PregnancyBody.Factor(world, npc, def.Id, ms); // #323: a gravidez aperta a bexiga (no começo e no fim)
+            double rate = KidneyRate(world, npc, def, water, asleep, ms);
             if (Math.Abs(rate - need.DecayRatePerHour) > 1e-9) npc.SetExtraNeed(def.Id, need.WithDecayRateAtMs(rate, ms));
         }
+    }
+
+    private static bool Asleep(Npc npc) => npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep && npc.SleepNeed.DecayRatePerHour < 0;
+
+    private static double KidneyRate(WorldState world, Npc npc, NeedDef def, NeedWater water, bool asleep, long ms)
+    {
+        double hydration = Math.Clamp(Value(world, npc, water.From, ms) ?? 100, 0, 100) / 100.0;
+        double rate = def.DecayPerHour * TraitFactor(npc, def) * (water.DryShare + (1 - water.DryShare) * hydration) * (asleep ? water.SleepFactor : 1)
+            + BodySymptoms.DrainPerHour(world, npc, def.Id, ms); // #368: a diarreia apressa a bexiga aos poucos (antes tirava o bloco da hora de uma vez)
+        if (npc.Reproduction?.Pregnancy is not null) rate *= PregnancyBody.Factor(world, npc, def.Id, ms); // #323: a gravidez aperta a bexiga (no começo e no fim)
+        return rate;
+    }
+
+    /// <summary>#1027: a queda por hora de <paramref name="need"/> com a pessoa de pé, ainda que agora durma: a fome e a sede sem o fator do sono (<see cref="Npc.AwakeDecayRate"/>) e a bexiga sem o dela.</summary>
+    internal static double AwakeRate(WorldState world, Npc npc, string need, double currentRate) =>
+        Asleep(npc) && Catalog(world)?.Find(need) is { Water: { } water } def ? KidneyRate(world, npc, def, water, asleep: false, world.CurrentDate.TotalMilliseconds) : npc.AwakeDecayRate(need, currentRate);
+
+    /// <summary>#1027: o nível em <paramref name="ms"/> se a pessoa se levanta agora: para quem dorme, a queda é a da vigília; para quem está de pé, o de sempre (<see cref="Value"/>).</summary>
+    internal static double? AwakeValue(WorldState world, Npc npc, string id, long ms)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (!Asleep(npc) || ms <= now || CriticalNeeds.LazyOf(npc, id) is not { } lazy) return Value(world, npc, id, ms);
+        return Math.Clamp(lazy.ValueAtMs(now) - AwakeRate(world, npc, id, lazy.DecayRatePerHour) * (ms - now) / WorldMillis.PerHour, 0, 100);
     }
 
     /// <summary>O nível (0–100) de uma necessidade, de sempre ou do catálogo, em <paramref name="ms"/>; nulo se o id não existe.</summary>
@@ -190,11 +210,11 @@ public static class HomeLife
     }
 
     /// <summary>#495: uma necessidade do catálogo abaixo do limite que a casa atende agora (<see cref="HomeCannotServe"/>): a que chama quem está fora para casa.</summary>
-    public static bool UrgentHomeServes(WorldState world, Npc npc, long ms)
+    public static bool UrgentHomeServes(WorldState world, Npc npc, long ms, bool awake = false)
     {
         if (Catalog(world) is not { } catalog) return false;
         foreach (var def in catalog.Needs)
-            if ((Value(world, npc, def.Id, ms) ?? def.Start) < def.UrgentBelow && !HomeCannotServe(world, npc, def.Id)) return true;
+            if (((awake ? AwakeValue(world, npc, def.Id, ms) : Value(world, npc, def.Id, ms)) ?? def.Start) < def.UrgentBelow && !HomeCannotServe(world, npc, def.Id)) return true;
         return false;
     }
 
