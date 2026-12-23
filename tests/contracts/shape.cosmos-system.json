@@ -1,0 +1,100 @@
+{
+  "ageGyr": "number",
+  "belts": [
+    {
+      "count": "number",
+      "id": "string",
+      "inclinationDeg": "number",
+      "innerKm": "number",
+      "kind": "string",
+      "outerKm": "number",
+      "seed": "number"
+    }
+  ],
+  "blackHole?": {
+    "disk": "null",
+    "horizonKm": "number",
+    "lensDeflectionDegAt10Horizons": "number",
+    "photonSphereKm": "number",
+    "shadowKm": "number"
+  },
+  "bodies": [
+    {
+      "a": "number",
+      "absoluteMagnitude?": "number",
+      "apsisPeriodMs": "number",
+      "atmosphere?": {
+        "colors": [
+          "string"
+        ],
+        "composition": [
+          {
+            "gas": "string",
+            "share": "number"
+          }
+        ],
+        "layers": [
+          {
+            "fromKm": "number",
+            "id": "string",
+            "tempK": "number",
+            "toKm": "number"
+          }
+        ],
+        "pressure": "number",
+        "scaleHeightKm": "number",
+        "surfaceTempK": "number"
+      },
+      "axialTiltDeg": "number",
+      "axisAzimuthDeg": "number",
+      "axisPeriodMs": "number",
+      "civilization?": "null",
+      "e": "number",
+      "equilibriumTempK": "number",
+      "gravity": "number",
+      "habitable": "boolean",
+      "i": "number",
+      "id": "string",
+      "insolation": "number",
+      "kind": "string",
+      "m0": "number",
+      "massKg": "number",
+      "name": "string",
+      "node": "number",
+      "nodePeriodMs": "number",
+      "parentId?": "string",
+      "peri": "number",
+      "periodMs": "number",
+      "radiusKm": "number",
+      "rings?": {
+        "color": "string",
+        "innerKm": "number",
+        "opacity": "number",
+        "outerKm": "number",
+        "seed": "number"
+      },
+      "rotation0Deg": "number",
+      "rotationMs": "number"
+    }
+  ],
+  "habitableZone": {
+    "innerKm": "number",
+    "outerKm": "number"
+  },
+  "id": "string",
+  "name?": "string",
+  "star": {
+    "class": "string",
+    "giant": "boolean",
+    "id": "string",
+    "kind": "string",
+    "luminosity": "number",
+    "mass": "number",
+    "name?": "string",
+    "pos": [
+      "number"
+    ],
+    "radius": "number",
+    "tempK": "number"
+  }
+}
