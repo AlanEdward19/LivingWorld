@@ -2,6 +2,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
@@ -60,6 +61,16 @@ public class ReturnToTheStreetTests
         Assert.Null(PowerMobility.AirOf(world, back));
     }
 
+    /// <summary>A casa ganha um cômodo de uma célula, no térreo.</summary>
+    private static void AddRoom(PowerArena a, Building building, CellCoord cell)
+    {
+        building.Edit ??= new HomeEdit();
+        building.Edit.Cells.Add(new CellCoord(cell.X - building.Position!.Value.X, cell.Y - building.Position.Value.Y));
+        building.Edit.Touch();
+        Building.TouchLayoutVersion();
+        Assert.Equal(building.Id.Value, PlayerGround.BuildingIdAt(a.World, cell));
+    }
+
     [Theory]
     [InlineData(PowerAir.Climb, false, false)]
     [InlineData(PowerAir.Climb, true, false)]
@@ -102,11 +113,7 @@ public class ReturnToTheStreetTests
         a.Clock.Run(a.World, 3);
         if (grew)
         {
-            building.Edit ??= new HomeEdit();
-            building.Edit.Cells.Add(new CellCoord(street.X - building.Position!.Value.X, street.Y - building.Position.Value.Y));
-            building.Edit.Touch();
-            Building.TouchLayoutVersion();
-            Assert.Equal(building.Id.Value, PlayerGround.BuildingIdAt(a.World, street));
+            AddRoom(a, building, street);
         }
         else a.World.RemoveBuilding(building);
         var back = Back(a.World, capsule, undone: false);
@@ -161,6 +168,57 @@ public class ReturnToTheStreetTests
         Assert.Equal(building.Id.Value, PlayerGround.InsideBuilding(a.World, back));
     }
 
+    /// <summary>O cômodo acrescentado à casa é casa: quem saiu de dentro dele volta para ele, com ou sem poder, andando por si ou posto ali pelo motor,
+    /// chegando ou desfeita a travessia, e também do mundo salvo enquanto estava fora.</summary>
+    [Theory]
+    [InlineData(false, false, false, null)]
+    [InlineData(true, false, false, null)]
+    [InlineData(false, true, false, null)]
+    [InlineData(false, false, true, null)]
+    [InlineData(false, true, true, null)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, true, false, true)]
+    public void Who_left_from_a_room_added_to_the_house_comes_back_to_it(bool powered, bool placed, bool undone, bool? positional)
+    {
+        var (a, building, _) = Village();
+        if (!powered) a.World.RemoveExtraordinaryCarrier(a.Hero.Id);
+        var at = building.Position!.Value;
+        var room = a.World.Map.Cells.Select(c => c.Coord).Where(c => PowerMobility.ObstacleM(a.World, c) == 0)
+            .MinBy(c => (Math.Abs(c.X - at.X) + Math.Abs(c.Y - at.Y), c.X, c.Y));
+        AddRoom(a, building, room);
+        Place(a.World, a.Hero, room);
+        if (placed) a.Hero.EnterBuilding(building.Id, new FloorLevel(0), new CellCoord(room.X - at.X, room.Y - at.Y));
+        Assert.Equal(building.Id.Value, PlayerGround.InsideBuilding(a.World, a.Hero));
+
+        var capsule = Crossing.Leave(a.World, a.Ctx, a.Hero, 9);
+        Assert.Null(a.Hero.Interior);
+        a.Clock.Run(a.World, 3);
+        var world = positional is { } format ? Reopened(a.World, format) : a.World;
+        var back = Back(world, capsule, undone);
+        Assert.Equal(room, back.CurrentLocation);
+        Assert.Equal(building.Id.Value, PlayerGround.InsideBuilding(world, back));
+    }
+
+    /// <summary>Só quem saiu de um cômodo acrescentado deixa a marca no estado gravado.</summary>
+    [Fact]
+    public void Who_left_from_the_street_or_the_house_as_built_leaves_no_new_mark()
+    {
+        foreach (bool inside in new[] { false, true })
+        {
+            var (a, _, door) = Village();
+            if (inside) Place(a.World, a.Hero, door);
+            Crossing.Leave(a.World, a.Ctx, a.Hero, 9);
+            Assert.DoesNotContain("InAddedRoom", WorldSnapshot.Serialize(a.World), StringComparison.Ordinal);
+        }
+    }
+
+    private static WorldState Reopened(WorldState saved, bool positional)
+    {
+        var world = positional ? PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(saved, out _)) : WorldSnapshot.Deserialize(WorldSnapshot.Serialize(saved));
+        Assert.Equal(WorldSnapshot.CanonicalHash(saved), WorldSnapshot.CanonicalHash(world));
+        return world;
+    }
+
     /// <summary>O mundo salvo com ele fora reabre com o mesmo hash, nos dois formatos, e o devolve à rua; também o que foi salvo antes de ele descer ao
     /// sair, com o corpo ainda por cima da casa.</summary>
     [Theory]
@@ -179,8 +237,7 @@ public class ReturnToTheStreetTests
             a.Hero.MoveTo(roof, a.World.CurrentDate.TotalHours);
             a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = a.State.Runtime! with { Air = air } });
         }
-        var world = positional ? PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _)) : WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
-        Assert.Equal(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(world));
+        var world = Reopened(a.World, positional);
         InTheStreet(world, Back(world, capsule, undone: false));
     }
 }

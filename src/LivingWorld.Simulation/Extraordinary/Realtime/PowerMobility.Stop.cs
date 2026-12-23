@@ -70,13 +70,21 @@ public static partial class PowerMobility
     }
 
     /// <summary>#984: o corpo que ficou aqui (<paramref name="left"/>) estava na rua? O que cobre a célula dele pode ter sido erguido depois que ele saiu.
-    /// Num mundo salvo antes de <see cref="StepDown"/> ele ainda está por cima da casa.</summary>
-    internal static bool LeftOutdoors(WorldState world, Npc left)
+    /// Num mundo salvo antes de <see cref="StepDown"/> ele ainda está por cima da casa. <paramref name="inAddedRoom"/>: ao sair, <see cref="InAddedRoom"/>.</summary>
+    internal static bool LeftOutdoors(WorldState world, Npc left, bool inAddedRoom)
     {
         if (world.CarrierOf(left.Id)?.Runtime?.Air is not null || BuildingGroundIndex.Covering(world, left.CurrentLocation) is not { Position: { } at } building) return true;
         if (left.AwaySinceMs is { } since && building.CompletedAtTick > WorldMillis.ToHourFloor(since)) return true;
         // a célula é do que o morador acrescentou à casa, e ele não estava dentro dela
-        return left.Interior is null && !BuildingLayoutCache.BaseOf(building).CoversGround(new CellCoord(left.CurrentLocation.X - at.X, left.CurrentLocation.Y - at.Y));
+        return !inAddedRoom && left.Interior is null && !BuildingLayoutCache.BaseOf(building).CoversGround(new CellCoord(left.CurrentLocation.X - at.X, left.CurrentLocation.Y - at.Y));
+    }
+
+    /// <summary>#984: está dentro de um prédio, num cômodo que o morador acrescentou à planta dele?</summary>
+    internal static bool InAddedRoom(WorldState world, Npc npc)
+    {
+        var here = PlayerGround.PoseOf(world, npc);
+        return BuildingGroundIndex.Covering(world, here) is { Position: { } at } building && PlayerGround.InsideBuilding(world, npc) == building.Id.Value
+            && !BuildingLayoutCache.BaseOf(building).CoversGround(new CellCoord(here.X - at.X, here.Y - at.Y));
     }
 
     /// <summary>#984: de volta à rua que deixou; se algo se ergueu ali, à célula aberta mais perto.</summary>
