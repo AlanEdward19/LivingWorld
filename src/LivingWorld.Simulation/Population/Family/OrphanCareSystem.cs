@@ -82,7 +82,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         }
     }
 
-    private static void Move(WorldState world, TickContext ctx, Npc child, Npc caregiver, string bond, bool detach)
+    internal static void Move(WorldState world, TickContext ctx, Npc child, Npc caregiver, string bond, bool detach)
     {
         var now = world.CurrentDate;
         var target = world.FindHousehold(caregiver.Household!.Value)!;

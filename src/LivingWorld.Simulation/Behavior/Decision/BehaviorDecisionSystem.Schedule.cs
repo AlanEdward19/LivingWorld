@@ -97,6 +97,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false)
     {
         var economy = world.EconomyRules;
+        if (!duringWork && FetchesWashWater(world, npc, marketIndex)) return true;
         if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
@@ -158,6 +159,17 @@ public sealed partial class BehaviorDecisionSystem
         // cheia e a comida cara demais a ida não traz nada, e a pessoa ficava indo ao mercado sem parar em vez de viver.
         return (!foodBlocked && Affords(npc, market, economy.FoodResourceId, foodStock, members, target, shortfall))
             || (!waterFetched && Affords(npc, market, economy.WaterResourceId, waterStock, members, target, shortfall));
+    }
+
+    /// <summary>#908: quem não tem teto vai à banca pela água do banho (<see cref="LivingWorld.Simulation.Objects.HomeLife.LacksWashWater"/>); sem moeda, só se ela é também o poço
+    /// (<see cref="DrawFromWell"/>). Quem dorme não levanta por isso.</summary>
+    internal static bool FetchesWashWater(WorldState world, Npc npc, MarketIndex marketIndex)
+    {
+        if (npc.ExtraNeeds is null || !world.EconomyRules.Enabled || npc.CurrentAction == ActionType.Sleep || !LivingWorld.Simulation.Objects.HomeLife.LacksWashWater(world, npc)) return false;
+        if (NearestProvisionMarket(world, world.FindHousehold(npc.Household!.Value)!, marketIndex) is not { } market) return false;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        return market.Stock.GetValueOrDefault(water) > 0 && market.Prices.TryGetValue(water, out var price) && price > 0
+            && (npc.Wallet.Amount >= price || IsWell(world, market, water));
     }
 
     /// <summary>AD-182 (08c item 147): o resto deixado na banca vale a volta antecipada se soma ao menos
@@ -507,10 +519,12 @@ public sealed partial class BehaviorDecisionSystem
         CellCoord destination, ActionType target)
     {
         if (destination == npc.CurrentLocation) return true;
-        if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)) is not { } ceiling
+        // a ida leva ao menos uma hora: com a hora que vem já no alvo, o teto não muda a resposta
+        if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + 1) == target) return true;
+        if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc), toWork: target == ActionType.Work) is not { } ceiling
             || ceiling > world.Calendar.HoursPerDay)
             return true;
-        for (long ahead = 1; ahead <= ceiling; ahead++)
+        for (long ahead = 2; ahead <= ceiling; ahead++)
             if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + ahead) == target) return true;
         return false;
     }

@@ -9,6 +9,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Migration;
@@ -87,7 +88,7 @@ public sealed class MigrationSystem : ISimulationSystem
         var grownBounds = new Dictionary<CityId, (long Population, CityBounds Bounds)>();
         foreach (var household in world.Households.OrderBy(h => h.Id.Value).ToList())
         {
-            if (household.PendingRelocationCity is not null) continue;
+            if (household.PendingRelocationCity is not null || SoloHousehold.IsConductedAlone(world, household)) continue;
             var head = world.FindNpc(household.Head);
             if (head is not { IsAlive: true }) continue; // só household materializado decide
             if (HasConductedAdult(world, household)) continue; // #923: a mudança levaria junto quem é conduzido

@@ -331,6 +331,7 @@ public sealed class Npc
         ControlledPowerId = null;
         ControlMode = null;
         Captive = null;
+        WarnedNeeds = null;
         TouchCanonical();
     }
 
@@ -525,6 +526,7 @@ public sealed class Npc
         ControlledPowerId = null;
         ControlMode = null;
         Captive = null;
+        WarnedNeeds = null;
         DisappearedAtTick = tick;
         TouchCanonical();
     }
@@ -747,10 +749,11 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null)
     {
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
+        WarnedNeeds = warnedNeeds;
         Symptoms = symptoms;
         Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;
@@ -972,6 +975,41 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#217: volta da morte com <paramref name="health"/> de saúde. O relógio do corpo não andou enquanto esteve morto (a data de
+    /// nascimento anda o tempo morto, como em <see cref="ReturnToWorld"/>), e o corpo refeito não traz a fome, a sede, o cansaço nem a
+    /// desnutrição que o mataram abaixo dessa saúde. A gravidez não volta. Só o motor chama.</summary>
+    public void Revive(WorldDate now, int health)
+    {
+        if (DeathDate is not { } died || Emigrated) throw new InvalidOperationException($"NPC {Id} não está morto");
+        DeathDate = null;
+        IsGhost = false;
+        long since = died.TotalMilliseconds, nowMs = now.TotalMilliseconds;
+        BirthDate = BirthDate.AddMilliseconds(Math.Max(0, nowMs - since));
+        LazyNeed Remade(LazyNeed need) => new(Math.Max(health, need.ValueAtMs(since)), nowMs, need.DecayRatePerHour);
+        HungerNeed = Remade(HungerNeed);
+        ThirstNeed = Remade(ThirstNeed);
+        SleepNeed = Remade(SleepNeed);
+        SocialNeed = Remade(SocialNeed);
+        if (ExtraNeeds is { } extra)
+            foreach (var key in extra.Keys.ToList()) extra[key] = Remade(extra[key]);
+        HungerZeroSinceTick = null;
+        Undernutrition = Math.Min(Undernutrition, (100 - health) / 100.0);
+        PregnantUntil = null;
+        if (Reproduction?.Pregnancy is not null) Reproduction = Reproduction with { Pregnancy = null };
+        StepReadyAtMs = 0;
+        JumpUntilMs = 0;
+        SetHealth(health);
+    }
+
+    /// <summary>#217: o corpo não envelheceu <paramref name="hours"/> horas: a data de nascimento anda com ele, e tudo que lê a idade
+    /// (fase da vida, fisiologia, risco de morte) vê a mesma idade.</summary>
+    public void HoldAge(long hours)
+    {
+        if (hours <= 0) return;
+        BirthDate = BirthDate.AddMilliseconds(hours * WorldMillis.PerHour);
+        TouchCanonical();
+    }
+
     /// <summary>Saiu do mundo simulado como emigrante (AD-145): <see cref="DeathDate"/> marca o dia da partida e a pessoa deixa de
     /// ser simulada como qualquer ausente, mas não morreu. Omitido do snapshot enquanto falso.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -1002,6 +1040,13 @@ public sealed class Npc
     {
         Die(date);
         Emigrated = true;
+        TouchCanonical();
+    }
+
+    /// <summary>#217: o fantasma partiu; a pessoa segue morta.</summary>
+    public void DepartAsGhost()
+    {
+        IsGhost = false;
         TouchCanonical();
     }
 
@@ -1264,6 +1309,23 @@ public sealed class Npc
         "social" => SocialNeed.ValueAtMs(ms),
         _ => null,
     };
+
+    /// <summary>#958: as necessidades críticas de que o jogador já foi avisado neste cruzamento da linha (ordem do id), com o corpo sem se cuidar sozinho. Só do corpo conduzido; nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NeedWarning>? WarnedNeeds { get; private set; }
+
+    public void WarnNeed(string need, bool harms)
+    {
+        WarnedNeeds = [.. (WarnedNeeds ?? []).Where(w => w.Need != need).Append(new NeedWarning(need, harms)).OrderBy(w => w.Need, StringComparer.Ordinal)];
+        TouchCanonical();
+    }
+
+    public void ForgetNeedWarning(string need)
+    {
+        if (WarnedNeeds is not { } warned || !warned.Any(w => w.Need == need)) return;
+        WarnedNeeds = warned.Count == 1 ? null : [.. warned.Where(w => w.Need != need)];
+        TouchCanonical();
+    }
 
     /// <summary>#234: o estado de combate (recarga do golpe, guarda, reação e revide pendente). Nulo enquanto a pessoa nunca lutou.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

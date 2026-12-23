@@ -162,6 +162,23 @@ public class MigrationSystemTests
     }
 
     [Fact]
+    public void A_homeless_person_a_player_conducts_does_not_move_city_on_its_own()
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (origin, destination) = MakeTwoCities(world);
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 1000);
+        household.Evict(0);
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Null(household.PendingRelocationCity);
+
+        npc.ReleaseController();
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(destination.Id, household.PendingRelocationCity); // sem jogador, muda como antes
+    }
+
+    [Fact]
     public void Migrating_npc_never_ends_up_with_no_city_it_moves_directly_to_the_destination()
     {
         var world = MakeWorld(MakeRules(foodWeight: 1));
