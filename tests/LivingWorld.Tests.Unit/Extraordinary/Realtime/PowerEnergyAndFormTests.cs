@@ -35,6 +35,42 @@ public class PowerEnergyAndFormTests
         Assert.Equal(30.1, a.Energy, 1); // 36 por hora = 0,1 em 10 s
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Any_use_that_spends_the_reserve_teaches_even_when_another_power_brings_it(bool player)
+    {
+        const string well = "\"Energy\": { \"Max\": 100, \"Start\": 1, \"MasteryPerUse\": 10 }";
+        string all = string.Join(",", Power("fonte", mode: "Passive", extra: well), Power("golpe", "\"npc.hunger:1\"", costs: "\"energy.spend:20\""),
+            Power("gratis", "\"npc.hunger:1\""), Power("asas", "\"movement.flight:4\", \"movement.ascend:30:10:2\""));
+        var a = Of(3, all, "fonte", player: player);
+        foreach (string id in new[] { "golpe", "gratis", "asas" }) Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, id).IsSuccess);
+        foreach (var (id, height, mastery) in new[] { ("gratis", (double?)null, 0), ("golpe", null, 10_000), ("gratis", null, 10_000), ("asas", 5, 20_000), ("gratis", null, 20_000) })
+        {
+            Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, id, null, null, height).Value!.Applied);
+            Assert.Equal((id, mastery), (id, a.State.Runtime?.MasteryMilli ?? 0));
+        }
+    }
+
+    [Fact]
+    public void What_the_used_power_says_it_teaches_counts_even_when_the_larger_reserve_teaches_nothing()
+    {
+        var a = Of(3, Power("corpo", mode: "Passive", extra: "\"Energy\": { \"Max\": 200 }") + ","
+            + Power("golpe", "\"npc.hunger:1\"", costs: "\"energy.spend:20\"", extra: "\"Energy\": { \"Max\": 100, \"MasteryPerUse\": 3 }"), "corpo");
+        Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "golpe").IsSuccess);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, "golpe", null, null).Value!.Applied);
+        Assert.Equal(3000, a.State.Runtime!.MasteryMilli);
+    }
+
+    [Fact]
+    public void A_passive_power_teaches_nothing_by_being_on_not_even_when_it_spends()
+    {
+        var a = Of(3, Power("aura", "\"npc.hunger:1\"", mode: "Passive", costs: "\"energy.spend:1\"", extra: "\"Energy\": { \"Max\": 100, \"Start\": 0.5, \"Regen\": [\"base:5\"], \"MasteryPerUse\": 1 }"), "aura", player: false);
+        a.Clock.Run(a.World, 24 * 30);
+        Assert.True(a.State.UseCount > 0); // agiu de hora em hora
+        Assert.Equal(0, a.State.Runtime?.MasteryMilli ?? 0);
+    }
+
     [Fact]
     public void Use_has_a_cooldown_and_shows_a_cast_while_it_lasts()
     {
@@ -83,7 +119,7 @@ public class PowerEnergyAndFormTests
     [Fact]
     public void Sun_feeds_by_day_in_the_open_food_by_satiety_and_training_by_mastery()
     {
-        var a = Of(3, Power("p", extra: "\"Energy\": { \"Max\": 100, \"Regen\": [\"sun:100\", \"food:10\", \"training:7\"], \"MasteryPerUse\": 100 }"), "p", player: false);
+        var a = Of(3, Power("p", costs: "\"energy.spend:1\"", extra: "\"Energy\": { \"Max\": 100, \"Regen\": [\"sun:100\", \"food:10\", \"training:7\"], \"MasteryPerUse\": 100 }"), "p", player: false);
         var energy = PowerEnergy.DescriptorOf(a.World, a.State)!;
         a.Hero.SetHunger(50, a.World.CurrentDate.TotalHours);
         double day = PowerEnergy.RatePerHour(a.World, a.Hero, a.State, energy);
@@ -120,6 +156,19 @@ public class PowerEnergyAndFormTests
         Assert.True(a.Service.Form(a.World, "alan", "maior").IsSuccess);
         Assert.True(a.Service.Form(a.World, "alan", null).IsSuccess); // volta por vontade
         Assert.Null(a.State.Runtime!.FormId);
+    }
+
+    [Fact]
+    public void From_one_form_to_another_the_energy_is_the_same_even_above_the_reserve_of_the_body()
+    {
+        var a = Of(3, Power("p", "\"energy.restore:90\"", extra: "\"Energy\": { \"Max\": 100, \"Start\": 1 }, \"Forms\": [ { \"Id\": \"alta\", \"EnergyFactor\": 2 }, { \"Id\": \"larga\", \"EnergyFactor\": 3 }, { \"Id\": \"baixa\", \"EnergyFactor\": 1.5 } ]"), "p");
+        Assert.True(a.Service.Form(a.World, "alan", "alta").IsSuccess);
+        Assert.True(a.Service.UsePower(a.World, "alan", "p", null, null, null).IsSuccess);
+        Assert.Equal(190, a.Energy, 1);
+        Assert.True(a.Service.Form(a.World, "alan", "larga").IsSuccess);
+        Assert.Equal(190, a.Energy, 1); // e não os 100 do corpo de base
+        Assert.True(a.Service.Form(a.World, "alan", "baixa").IsSuccess);
+        Assert.Equal(150, a.Energy, 1); // o que não cabe na nova se perde
     }
 
     [Fact]

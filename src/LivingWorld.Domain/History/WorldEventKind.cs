@@ -443,7 +443,7 @@ public enum WorldEventKind
     /// <summary>ADR-0073: o portador aprendeu uma forma nova — payload: <c>npcId|poderId|formaId|regra</c> (a regra do dado que valeu).</summary>
     PowerFormLearned,
 
-    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId|x|y</c>.</summary>
+    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId (0 = ninguém, o vento)|x|y</c>.</summary>
     StructureDamaged,
 
     /// <summary>#196: alguém começou um protótipo na bancada — payload: <c>npcId|cidadeId|etapa|x|y|minutos</c> (o lugar da montagem).</summary>
@@ -470,6 +470,9 @@ public enum WorldEventKind
     /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
     /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
     CrossingWentWrong,
+
+    /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
+    WindStorm,
 
     /// <summary>#148: alguém passou a querer algo da vida — payload: <c>npcId|tipo|meta|causa (trait:Nome, home, envy, lived:Tipo, chance)|deQuemId (-1 = ninguém)</c>.</summary>
     AspirationFormed,
