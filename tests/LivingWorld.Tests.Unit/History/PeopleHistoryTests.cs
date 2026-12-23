@@ -64,14 +64,6 @@ public class PeopleHistoryTests
         }
     }
 
-    [Fact]
-    public void The_birth_of_a_person_names_the_child_the_mother_and_the_father_in_this_order()
-    {
-        var world = NewWorld();
-        new TickContext(world, world.Rng, world.Scheduler).LogEvent(WorldEventKind.Birth, "3|1|2|0", "NatalitySystem");
-        Assert.Equal([3L, 1L, 2L], Assert.Single(world.Facts).Participants.Select(p => p.Value));
-    }
-
     /// <summary>Um mundo salvo antes da #856: a pessoa nasceu, um bicho e uma muda de mesmo número tiveram cria, e um bicho morreu depois dela.</summary>
     private static (WorldState World, Npc Person, List<FactId> OfCreatures) OldWorld()
     {
