@@ -17,6 +17,7 @@ const Stage := preload("res://Scenes/menu/menu_stage.gd")
 const People := preload("res://Scenes/menu/menu_people.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const OptionsScreen := preload("res://Scenes/menu/options_screen.gd")
+const NpcLook := preload("res://Scenes/npc_look.gd")
 const HttpTransport := preload("res://Contract/http_transport.gd")
 const CursorStream := preload("res://Contract/cursor_stream.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
@@ -184,6 +185,62 @@ func test_continue_world_becomes_the_background() -> void:
 	await menu._show_continue_place()
 	eq(transport.calls.size(), before, "o mesmo mundo não é pedido de novo")
 	test._done(menu)
+
+
+## A época é do lugar desenhado: o mundo moderno do Continuar sai moderno, a vila do título sai medieval mesmo vindo de um, e a do jogo volta.
+func test_each_place_is_drawn_in_its_own_era() -> void:
+	NpcLook.set_era("modern") # saiu de um mundo moderno para o título
+	var backdrop := _backdrop()
+	eq(_eras(backdrop), ["medieval"], "a vila do título é medieval")
+	check(await backdrop.show_world(_world(), Obs.city(), {}, {}, false, "modern"), "o mundo moderno do Continuar")
+	eq(NpcLook.era, "modern", "as casas dele nas formas modernas")
+	eq(_eras(backdrop), ["modern"], "e a gente com a roupa da época")
+	backdrop.show_map(_plan())
+	eq(_eras(backdrop), ["medieval"], "a planta de um lugar medieval")
+	backdrop.show_map(_plan(), "modern")
+	eq(_eras(backdrop), ["modern"], "a planta de um lugar moderno")
+	backdrop.show_map(_plan())
+	backdrop.free()
+	eq(NpcLook.era, "modern", "ao sair do menu, a época de antes volta")
+	NpcLook.set_era("medieval")
+	backdrop = _backdrop()
+	var trees: Dictionary = Grid.trees
+	Grid.use_scale({"trees": {"oldYears": 99}}) # o mundo aberto já disse as medidas e a época dele quando o menu sai
+	NpcLook.set_era("modern")
+	backdrop.free()
+	eq(NpcLook.era, "modern", "a do mundo aberto fica")
+	NpcLook.set_era("medieval")
+	Grid.use_scale({"trees": trees})
+
+
+## A época da roupa de quem anda no fundo, pelo estilo com que cada um foi desenhado.
+static func _eras(backdrop) -> Array:
+	var out := {}
+	for w in backdrop.stage.people.walkers:
+		var actor = w.actor
+		for era in ["medieval", "modern"]:
+			if actor._style == NpcLook.style_of(actor.npc_id, String(actor.spec.get("stage", "adult")), bool(actor.spec.get("female", false)), era):
+				out[era] = true
+	return out.keys()
+
+
+func test_the_continue_world_says_its_era() -> void:
+	var transport = MenuTest.new()._transport(true, [MenuTest.world_item("a", "Cidade")])
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": _world()})
+	transport.on("GET /visual/subscribe?scope=City", {"status": 200, "body": Obs.city()})
+	transport.on("GET /world/trees", {"status": 200, "body": {"clear": []}})
+	transport.on("GET /periods/medieval/catalog", {"status": 200, "body": {"professionIds": [], "professionNames": {}, "wardrobe": "modern"}})
+	var test = MenuTest.new()
+	test.tree = tree
+	var menu = test._menu(transport)
+	await menu.refresh_server()
+	check(await wait_until(func() -> bool: return menu.backdrop.showing == "world", 60), "o mundo do Continuar vira o fundo")
+	eq(NpcLook.era, "modern", "na época que o período dele declara")
+	menu.wizard.wardrobe = "modern"
+	menu.wizard.map_previewed.emit(_plan())
+	eq(NpcLook.era, "modern", "a planta usa a do lugar escolhido")
+	test._done(menu)
+	eq(NpcLook.era, "medieval", "e o menu devolve a que havia")
 
 
 func test_late_world_does_not_cover_the_plan() -> void:

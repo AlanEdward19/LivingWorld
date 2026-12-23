@@ -46,6 +46,7 @@ var _home: Dictionary = {} ## o lugar do título (a vila do jogo ou o mundo do C
 var _home_name := "title"
 var _jobs := {} ## origem ("title", "world", "map") -> {task, stop}: a leitura em segundo plano de cada uma
 var _old_scale: Array = []
+var _old_era := ""
 var _screen: Viewport
 
 
@@ -182,7 +183,7 @@ func _drop_still() -> void:
 
 
 ## A planta do Novo mundo (o mesmo mapa da prévia 2D).
-func show_map(body: Dictionary) -> void:
+func show_map(body: Dictionary, wardrobe := "") -> void:
 	_asked = "map"
 	await read_parts()
 	if _asked != "map":
@@ -190,6 +191,7 @@ func show_map(body: Dictionary) -> void:
 	var village = _parts().Village
 	var place: Dictionary = await _work("map", func(_stop: Array) -> Dictionary: return village.from_preview(body))
 	if not place.is_empty() and _asked == "map":
+		place["wardrobe"] = wardrobe
 		_show(place, "map")
 
 
@@ -200,6 +202,7 @@ func show_home() -> void:
 		return
 	if stage != null and is_same(stage.place, _home): # a planta nem chegou a entrar: nada a refazer
 		_drop_next()
+		_use_rules(_home)
 		_asked = _home_name
 	elif _home.is_empty():
 		_asked = ""
@@ -211,7 +214,7 @@ func show_home() -> void:
 
 ## A vila do mundo do Continuar: os retratos (corpos de `/visual/subscribe`) conferidos e lidos fora do quadro. false = não serviu
 ## (fora do contrato, sem prédio, cancelado): o fundo de agora fica. Só lê os retratos (o do mundo pode seguir para o jogo).
-func show_world(world: Dictionary, city: Dictionary, trees: Dictionary, scale: Dictionary, validate := true) -> bool:
+func show_world(world: Dictionary, city: Dictionary, trees: Dictionary, scale: Dictionary, validate := true, wardrobe := "") -> bool:
 	await read_parts()
 	var parts := _parts()
 	var checker = parts.ShapeValidator
@@ -233,6 +236,7 @@ func show_world(world: Dictionary, city: Dictionary, trees: Dictionary, scale: D
 	LateFree.drop([world, city])
 	if place.is_empty() or place.buildings.is_empty():
 		return false
+	place["wardrobe"] = wardrobe
 	_home = place
 	_home_name = "world"
 	if _asked != "map": # a planta pedida enquanto o retrato vinha continua valendo
@@ -285,7 +289,7 @@ func _show(place: Dictionary, name: String) -> void:
 	if place.is_empty():
 		return
 	_drop_next()
-	_use_scale(place.scale)
+	_use_rules(place)
 	_next = _parts().new(place)
 	_next.visible = false
 	_next.lens = camera
@@ -360,15 +364,17 @@ func _sunset() -> void:
 		"star_dir": sun.basis.z.normalized(), "moon": 0.0, "stars": 0.0, "haze_reach": 30.0, "ground_light": Vector3(0.33, 0.23, 0.37)})
 
 
-## As medidas do motor (andar, porta, árvore) valem para o desenho do fundo; ao sair, volta o que havia, se ninguém as trocou.
-func _use_scale(scale: Dictionary) -> void:
-	if scale.is_empty():
-		return
+## As medidas do motor (andar, porta, árvore) e a época (roupa e forma das casas, `Presentation.Wardrobe` do período) do lugar valem
+## para o desenho do fundo; ao sair, volta o que havia, se o mundo aberto não as trocou.
+func _use_rules(place: Dictionary) -> void:
+	var look = _parts().NpcLook
 	if _old_scale.is_empty():
+		_old_era = look.era
 		_old_scale = [{"cellMeters": Grid.cell_meters, "floorMeters": Grid.floor_meters, "doorMeters": Grid.door_meters,
 			"doorWidthMeters": Grid.door_width_meters, "windowSillMeters": Grid.window_sill_meters, "windowMeters": Grid.window_meters,
 			"trees": Grid.trees}, {}]
-	Grid.use_scale(scale)
+	Grid.use_scale(place.scale)
+	look.set_era(look.era_for(String(place.get("wardrobe", ""))))
 	_old_scale[1] = Grid.trees
 
 
@@ -378,4 +384,5 @@ func _exit_tree() -> void:
 	settings.apply_render_scale(_screen)
 	if not _old_scale.is_empty() and is_same(Grid.trees, _old_scale[1]):
 		Grid.use_scale(_old_scale[0])
+		_parts().NpcLook.set_era(_old_era)
 	_old_scale = []

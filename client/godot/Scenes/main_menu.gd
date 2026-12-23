@@ -97,7 +97,7 @@ func _ready() -> void:
 	wizard.creation_progress.connect(func(index: int, count: int, text: String): loading.set_progress(index, count, text))
 	wizard.create_failed.connect(_on_create_failed)
 	wizard.created.connect(_on_created)
-	wizard.map_previewed.connect(func(body: Dictionary): backdrop.show_map(body))
+	wizard.map_previewed.connect(func(body: Dictionary): backdrop.show_map(body, wizard.wardrobe))
 	wizard.family_requested.connect(show_family_builder)
 	loading = LoadingScreen.new()
 	add_child(loading)
@@ -317,6 +317,9 @@ func _show_continue_place() -> void:
 	if not info.ok or _place_world != id:
 		_forget_place(id)
 		return
+	var catalog_path := "/periods/%s/catalog" % String(info.body.get("periodId", "")).uri_encode()
+	if "loose_paths" in api.transport:
+		api.transport.loose_paths = PLACE_PATHS + [catalog_path]
 	var picture := CursorStream.ask(api.transport, "World")
 	_world_picture = picture
 	while not picture.done and _place_world == id:
@@ -332,8 +335,13 @@ func _show_continue_place() -> void:
 	if not city.ok or _place_world != id:
 		_forget_place(id)
 		return
+	var catalog: Dictionary = await api.period_catalog(String(info.body.get("periodId", ""))) # a época do mundo: roupa e forma das casas
+	if _place_world != id:
+		_forget_place(id)
+		return
+	var wardrobe := String(catalog.body.get("wardrobe", "")) if catalog.ok and catalog.body is Dictionary else ""
 	var scale = info.body.get("scale")
-	await backdrop.show_world(picture.response.body.duplicate(), city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes)
+	await backdrop.show_world(picture.response.body.duplicate(), city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes, wardrobe)
 
 
 var picture_ttl := CursorStream.PREFETCH_TTL_MS / 1000.0 ## segundos em que o retrato ainda serve ao jogo; os testes encurtam
