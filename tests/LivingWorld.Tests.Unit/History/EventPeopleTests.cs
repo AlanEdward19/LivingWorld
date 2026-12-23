@@ -71,14 +71,16 @@ public class EventPeopleTests
         Assert.All(world.Facts, f => Assert.Equal(city, f.Location));
     }
 
-    [Fact]
-    public void An_eviction_is_recorded_for_the_people_of_the_house_and_not_for_the_person_with_its_number()
+    [Theory]
+    [InlineData(WorldEventKind.Evicted)]
+    [InlineData(WorldEventKind.HouseAbandoned)]
+    public void What_happens_to_a_house_is_recorded_for_its_people_and_not_for_the_person_with_its_number(WorldEventKind kind)
     {
         var world = World();
         var home = world.Households.First(h => h.Members.Count > 0
             && world.FindNpc(new NpcId(h.Id.Value)) is { IsAlive: true } && !h.Members.Contains(new NpcId(h.Id.Value)));
 
-        Ctx(world).LogEvent(WorldEventKind.Evicted, $"{home.Id.Value}|1", sourceSystem: "LodgingSystem");
+        Ctx(world).LogEvent(kind, $"{home.Id.Value}|1|2", sourceSystem: "teste");
 
         var fact = Assert.Single(world.Facts); // o limiar é o do carregador de cenários
         Assert.Equal(home.Members, fact.Participants);
@@ -159,7 +161,7 @@ public class EventPeopleTests
         string people = string.Join('|', Enumerable.Repeat(alive, 9));
         foreach (var kind in Enum.GetValues<WorldEventKind>())
         {
-            string payload = kind is WorldEventKind.Evicted or WorldEventKind.RentUnpaid ? $"{home.Id.Value}|1" : people;
+            string payload = EventPeople.OfHouse(kind) ? $"{home.Id.Value}|1" : people;
             double weight = SignificanceCalculator.Compute(new WorldEvent(1, kind, payload), world, world.HistoryRules);
             Assert.True(SignificanceCalculator.CanMeetThreshold(kind, HistoryRules.Default with { SkeletonSignificanceThreshold = weight }), kind.ToString());
         }
@@ -170,13 +172,13 @@ public class EventPeopleTests
         "npcId", "npcIds", "npcAId", "spouseAId", "pretendenteId", "candidatoId", "fundadorId", "attackerId", "defenderId", "childId", "hostId", "ajudanteId",
         "compradorId", "mortoId", "pacienteZeroId", "ladraoId", "criancaId", "quemSaiuId", "infielId", "traidoId", "aprendizId", "maeId", "donoId",
         "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId",
-        "vendedorId", "paiId", "quemSoubeId", "spouseBId", "npcBId",
+        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "spouseBId", "npcBId",
     ];
 
     private static readonly HashSet<string> Things =
     [
         "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
-        "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo",
+        "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

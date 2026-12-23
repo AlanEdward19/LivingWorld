@@ -30,7 +30,7 @@ public static class EventPeople
         WorldEventKind.AuthoredImmigration => [2], // a lista de quem chegou
 
         // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
-        WorldEventKind.RentUnpaid or WorldEventKind.Evicted => None,
+        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned => None,
 
         // ninguém: o número é de casa, oficina, obra, planta, livro, fato, relato, doença, cidade, encontro, quantia, vento ou evento do céu
         WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed or WorldEventKind.FactRecorded
@@ -67,12 +67,13 @@ public static class EventPeople
             or WorldEventKind.PrototypeEnded or WorldEventKind.Emigrated or WorldEventKind.SupportPaid or WorldEventKind.SiteWorkJoined
             or WorldEventKind.SiteWorkLeft or WorldEventKind.HouseSold or WorldEventKind.ChildAbandoned or WorldEventKind.CharacterArrived
             or WorldEventKind.CharacterJoinedFamily or WorldEventKind.TravelerDeparted or WorldEventKind.TravelerArrived
-            or WorldEventKind.CrossingWentWrong => First,
+            or WorldEventKind.CrossingWentWrong or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
+            or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled => First,
         _ => null,
     };
 
     /// <summary>O evento fala de quem mora numa casa, e o payload só traz o número dela.</summary>
-    internal static bool OfHouse(WorldEventKind kind) => kind is WorldEventKind.Evicted or WorldEventKind.RentUnpaid;
+    internal static bool OfHouse(WorldEventKind kind) => kind is WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned;
 
     /// <summary>O campo com a cidade onde aconteceu, nos eventos que não começam por uma pessoa (#970); -1 = o payload não diz.</summary>
     private static int CityFieldOf(WorldEventKind kind) => kind switch
