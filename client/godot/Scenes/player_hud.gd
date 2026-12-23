@@ -1581,7 +1581,9 @@ func glide(direction: Vector2, delta: float) -> void:
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
 			warning.emit("Tempo pausado: aperte 1 para continuar.")
-	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
+	if ground != null and (power_play != null or not ground.over.is_empty()): # #953: em cima do telhado o passo é o do telhado
+		ground.over = power_play.roof.call() if power_play != null else {}
+	if fine != Vector2.INF and (ground == null or ground.over.is_empty()): # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
 	var run_now := PlayPrefs.held("run") and running
 	if direction != _walk_dir:

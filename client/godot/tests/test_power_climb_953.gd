@@ -10,6 +10,8 @@ const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const PlayerBody := preload("res://Scenes/player_body.gd")
+const GroundGrid := preload("res://Scenes/ground_grid.gd")
 
 const CLIP_U := 0.02 ## u: a folga de contato do resto do projeto (2 a 3 cm)
 const HOP_U := 0.12 ## u por quadro: mais que isto é salto (o motor passa a beira de uma vez: mais de 0,6)
@@ -257,4 +259,31 @@ func test_nobody_climbing_costs_nothing() -> void:
 		scene.frame({"kind": "flight", "height": 3.0}, i % 6 == 0)
 		check(scene.actor.power.climb == null, "quem voa não tem escalada")
 	check(not scene.house.has_meta("climb_skin"), "a casa só é medida quando alguém sobe nela")
+	scene.free_all()
+
+
+func _air(raw: Dictionary) -> Dictionary:
+	return Parse.power({"manifested": true, "charge": 0.0, "casts": [], "air": raw}).air
+
+
+## O passo do jogador em cima do telhado: as paredes de baixo não o seguram, a beira segura; de volta ao chão vale a máscara do motor.
+func test_the_player_runs_over_the_inner_walls() -> void:
+	NpcActor.frozen = false
+	var scene := ClimbScene.new()
+	scene.build(tree, "gable", 1, SIZE)
+	var shut: Array = []
+	shut.resize(400)
+	shut.fill(0) # a máscara do chão não deixa sair de célula nenhuma
+	var body := PlayerBody.new()
+	body.ground = GroundGrid.from_body({"x": 2, "y": 2, "size": 20, "mask": shut})
+	body.place(Vector2(10.5, 11.5))
+	body.advance(Vector2.RIGHT, 3.0, 1.0)
+	check(body.pos.x < 11.0, "no chão a máscara segura (x=%.2f)" % body.pos.x)
+	var houses := {ClimbScene.ID: scene.house}
+	body.ground.over = Skin.under_foot(houses, _air(scene.on_roof()))
+	for i in 180:
+		body.advance(Vector2.RIGHT, 3.0, 1.0 / 60.0)
+	check(body.pos.x > 15.8 and body.pos.x < 16.0, "no telhado corre até a beira e para nela (x=%.2f)" % body.pos.x)
+	body.ground.over = Skin.under_foot(houses, _air({"kind": "climb", "height": 1.0, "anchorBuildingId": ClimbScene.ID}))
+	check(body.ground.over.is_empty(), "agarrado na parede vale o chão")
 	scene.free_all()

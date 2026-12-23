@@ -33,6 +33,14 @@ static func of(node) -> Dictionary:
 	return out
 
 
+## As células do telhado em que o motor tem o corpo de pé (`power.air`); {} se não está num telhado ou se a casa não está na tela.
+static func under_foot(buildings: Dictionary, air: Dictionary) -> Dictionary:
+	if air.get("kind", "") != "roof":
+		return {}
+	var node = buildings.get(air.anchor)
+	return node.get_meta("roof", {}).get("cells", {}) if node != null and is_instance_valid(node) else {}
+
+
 ## Uma peça do telhado: a caixa justa, as águas de cima e as faces de baixo; `slab` = a altura da laje, `rim` = a largura da platibanda.
 static func _tile(mesh: Mesh, at: Transform3D) -> Dictionary:
 	var v := mesh.get_faces()

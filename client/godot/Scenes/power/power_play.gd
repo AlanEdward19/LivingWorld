@@ -14,6 +14,7 @@ var api
 var view
 var aim: Callable = func(_power: Dictionary) -> Dictionary: return {} ## {npc: id} ou {cell: Vector2i} sob a mira ao alcance do poder; {} = nada
 var live: Callable = func() -> Dictionary: return {} ## `NpcVisual.power` do próprio corpo
+var roof: Callable = func() -> Dictionary: return {} ## #953: as células do telhado em que o próprio corpo está de pé; {} = não está num
 var catalog: Callable = func() -> Variant: return null
 var _last_live: Dictionary = {}
 var _busy := false

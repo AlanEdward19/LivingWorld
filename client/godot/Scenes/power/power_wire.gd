@@ -114,6 +114,7 @@ static func _player_panel(app, has: bool) -> void:
 	var play := PowerPlay.new()
 	play.catalog = func() -> Variant: return app.power_layer.catalog if app.power_layer != null else null
 	play.live = func() -> Dictionary: return app.store.npcs.get(hud.npc_id, {}).get("power", {}) if app.store != null else {}
+	play.roof = func() -> Dictionary: return ClimbSkin.under_foot(app.world_view.building_nodes, play.live.call().get("air", {}))
 	play.aim = func(power: Dictionary) -> Dictionary: return aim_of(app, power)
 	play.setup(hud, app.player_frame)
 	hud.power_play = play
