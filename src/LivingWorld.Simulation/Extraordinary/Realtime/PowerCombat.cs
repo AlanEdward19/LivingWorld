@@ -43,7 +43,7 @@ public static class PowerCombat
         double reach = 0;
         foreach (string effect in PowerEffects.Of(world, carrier))
             if (DangerSenseMechanic.Sense.TryParse(effect, out double meters)) reach = Math.Max(reach, meters);
-        return reach > 0 && PlayerCombat.MetersBetween(world, npc, attacker) <= reach;
+        return reach > 0 && PowerIndoors.MetersBetween(world, npc, attacker) <= reach;
     }
 
     /// <summary>O sentido de perigo levanta a esquiva sozinho até o impacto, se a guarda está livre (a mesma recarga da guarda por vontade).</summary>
@@ -109,7 +109,7 @@ public static class PowerCombat
     internal static string? ReachRefusal(WorldState world, Npc npc, Npc target)
     {
         if (target.Id == npc.Id || !target.IsAlive) return null;
-        double meters = PlayerCombat.MetersBetween(world, npc, target);
+        double meters = PowerIndoors.MetersBetween(world, npc, target);
         return meters > world.Players.StrikeReachM
             ? string.Create(CultureInfo.InvariantCulture, $"npcId: longe demais (a {meters:0.0} m; alcança {world.Players.StrikeReachM:0.0} m)")
             : PowerShots.InSight(world, npc, target) ? null : "npcId: há uma parede no caminho";
@@ -198,7 +198,7 @@ public static class PowerCombat
     internal static string? GrabRefusal(WorldState world, Npc npc, Npc target, PowerGrab grab)
     {
         if (target.Id == npc.Id) return "npcId: diga quem prender";
-        double meters = PlayerCombat.MetersBetween(world, npc, target);
+        double meters = PowerIndoors.MetersBetween(world, npc, target);
         return meters <= grab.RangeM ? PowerShots.InSight(world, npc, target) ? null : "npcId: há uma parede no caminho"
             : string.Create(CultureInfo.InvariantCulture, $"npcId: longe demais (a {meters:0.0} m; alcança {grab.RangeM:0.0} m)");
     }

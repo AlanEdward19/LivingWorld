@@ -21,6 +21,20 @@ internal static class PowerIndoors
     internal static double StoreyM(WorldState world, Npc npc, CellCoord cell) =>
         npc.Interior is { } inside && BuildingGroundIndex.Covering(world, cell)?.Id == inside.Building ? StoreyM(npc) : 0;
 
+    /// <summary>Onde o corpo está agora, em células: dentro de casa, a célula do cômodo (o lugar dele no mapa é o do prédio, não o do cômodo).</summary>
+    internal static (double X, double Y) Where(WorldState world, Npc npc)
+    {
+        if (npc.Interior is null || PowerMobility.ArcPoint(world, npc) is not null) return PlayerCombat.Where(world, npc);
+        var cell = PlayerGround.PoseOf(world, npc);
+        return npc.Fine is { } fine && fine.CellX == cell.X && fine.CellY == cell.Y
+            ? (fine.X / (double)FinePose.PerCell, fine.Y / (double)FinePose.PerCell)
+            : (cell.X + 0.5, cell.Y + 0.5);
+    }
+
+    /// <summary>Distância (m) entre dois corpos: com alguém dentro de casa, pela célula e pelo andar; na rua, a conta de sempre.</summary>
+    internal static double MetersBetween(WorldState world, Npc a, Npc b) =>
+        a.Interior is null && b.Interior is null ? PlayerCombat.MetersBetween(world, a, b) : PowerShots.Meters(world, PowerShots.Muzzle(world, a), PowerShots.Muzzle(world, b));
+
     internal static int FloorAt(double heightM) => (int)Math.Floor(heightM / WorldScale.FloorMeters);
 
     /// <summary>Algo do prédio fica entre dois pontos vizinhos (a menos de uma célula) de dentro dele?</summary>

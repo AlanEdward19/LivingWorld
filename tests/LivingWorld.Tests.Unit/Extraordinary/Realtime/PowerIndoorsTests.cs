@@ -65,8 +65,8 @@ public class PowerIndoorsTests
             var a = Arena(kind);
             var (house, rooms) = House(a, r => r.Floors[0].Doors.Any(d => Within(r, d.Edge)));
             var door = rooms.Floors[0].Doors.First(d => Within(rooms, d.Edge)).Edge;
-            a.World.SetDoor(new DoorMark { Building = house.Id.Value, Ax = door.A.X, Ay = door.A.Y, Bx = door.B.X, By = door.B.Y,
-                State = shut ? Doors.Closed : Doors.Open, Why = "test" }, shut ? Doors.Open : Doors.Closed);
+            int state = shut ? Doors.Closed : Doors.Open, start = shut ? Doors.Open : Doors.Closed;
+            a.World.SetDoor(new DoorMark { Building = house.Id.Value, Ax = door.A.X, Ay = door.A.Y, Bx = door.B.X, By = door.B.Y, State = state, Why = "test" }, start);
             Put(a.Hero, house, door.A);
             Put(a.Other, house, door.B);
             if (shut) Assert.Equal(0, Harm(a));
