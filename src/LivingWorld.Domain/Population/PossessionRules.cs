@@ -66,6 +66,10 @@ public sealed record PossessionRules
     /// dos valores da pessoa, o alvo <c>belief.possession</c> da cultura).</summary>
     public double ConcludeAt { get; init; } = 100;
 
+    /// <summary>Resíduo do mundo salvo antes da #208, que gravava aqui a crença do lugar: guardado só para ele abrir com o mesmo hash.
+    /// Ninguém lê, e cenário que o declare é recusado: a crença é a da cultura (<c>belief.possession</c>).</summary>
+    public double? Belief { get; init; }
+
     // --- reação ---
     /// <summary>Quem conclui e se importa com a pessoa a partir disto apoia: a resistência dela sobe <see cref="SupportBoost"/>.</summary>
     public double HelpCare { get; init; } = 50;
