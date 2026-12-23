@@ -1,11 +1,7 @@
 using LivingWorld.Domain.Organizations;
-using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Observation;
-using LivingWorld.Simulation.Organizations;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared;
 using Xunit.Abstractions;
 using static LivingWorld.Tests.Unit.Organizations.OrganizationWorlds;

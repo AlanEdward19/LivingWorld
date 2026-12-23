@@ -7,7 +7,6 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Organizations;
-using LivingWorld.Simulation.Population;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
 using Xunit.Abstractions;

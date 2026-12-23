@@ -70,6 +70,11 @@ devolve o motivo e não toca no mundo. Benefício novo é campo do tipo, lido on
 
 As magnitudes do preset são suposição declarada. A guilda não fixa preço nem salário.
 
+**Peso na vida das pessoas**, na vila padrão inteira (10 anos, 20 sementes, a mesma gente com e sem guilda;
+`OrganizationVillageReport`): a vila é próspera, quase não há fome (0,14 dia por pessoa-ano) nem desemprego, e o socorro e o aval
+não mudam nada que se meça. O ensino muda: quem era criança chega ao fim com 4,3 ± 0,3 pontos a mais no ofício (50,3 → 54,6; 20 de
+20 sementes). O socorro e o aval pesam quando falta tudo, e é isso que os testes com gente arruinada mostram.
+
 ## Ver também
 - [society.md](society.md) — o contexto coletivo
 - [economy.md](economy.md) — a moeda que entra e sai da caixa
