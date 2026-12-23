@@ -34,6 +34,18 @@ func test_the_title_does_not_wait_for_the_scripts_of_the_game() -> void:
 		check(not read.has(path), "%s é lido antes do título: a partida paga a compilação dele" % path)
 
 
+## #1093: os roteiros de gravação e medida só são lidos por quem os pede com `--steps`.
+func test_the_game_does_not_read_the_recording_scripts() -> void:
+	var read := graph("res://Scenes/app.gd")
+	check(read.size() > 100, "o jogo está no grafo: %d scripts" % read.size())
+	for path in ["res://Scenes/dev_steps.gd", "res://Scenes/dev/reel_steps.gd"]:
+		check(not read.has(path), "%s é lido por quem só joga" % path)
+	var reel = load("res://Scenes/dev/reel_steps.gd")
+	reel.pace = 0.25
+	eq(preload("res://Scenes/dev/step_args.gd").ReelSteps.pace, 0.25, "o jogo divide pelo ritmo que a gravação pôs")
+	reel.pace = 1.0
+
+
 func test_the_game_is_read_after_the_title_and_opens_the_world() -> void:
 	var boot = load(BOOT).new()
 	boot.quit_fn = func(): pass

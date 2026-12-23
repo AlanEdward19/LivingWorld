@@ -2,17 +2,13 @@ extends RefCounted
 ## #546, #1093: os scripts grandes, lidos num fio próprio com o título na tela, em partes. O motor não cancela uma leitura em curso: quem fechava
 ## o jogo no meio dela escrevia dezenas de erros de script. Aqui, fechar descarta as partes que faltam e espera só a que está sendo lida.
 
-## Cada parte lê o que as anteriores ainda não leram: até ~0,3 s, e ~0,5 s a última. A ordem é só para fatiar: quem tirar ou renomear um
-## destes tira ou renomeia aqui (há teste).
-const STAGE := ["res://Scenes/render/ground_renderer.gd", "res://Scenes/render/building_renderer.gd", "res://Scenes/npc_actor.gd",
-	"res://Scenes/menu/menu_stage.gd"]
-const GAME := ["res://Scenes/interior_stage.gd", "res://Scenes/player_hud.gd", "res://Scenes/power/power_wire.gd", "res://Scenes/cosmos/cosmos_host.gd",
-	"res://Scenes/cosmos/cosmos_gate.gd", "res://Scenes/multiverse/multiverse_gate.gd", "res://Scenes/inspector.gd", "res://Scenes/character_creator.gd",
-	"res://Scenes/dev/reel_steps.gd", "res://Scenes/camera_rig.gd", "res://Contract/world_reader.gd", "res://Scenes/buy_mode.gd",
-	"res://Scenes/family_builder.gd", "res://Scenes/pause_menu.gd", "res://Contract/http_transport.gd", "res://Scenes/brain_panel.gd",
-	"res://Scenes/feedback.gd", "res://Scenes/conversation_window.gd", "res://Scenes/app_ui.gd", "res://Scenes/app.gd", "res://Scenes/world_touchup.gd"]
+## Cada parte lê o que as anteriores ainda não leram: a maior leva ~0,7 s. Cada corte custa: o que a parte nova usa é analisado de novo
+## (24 partes: ~11% a mais até o jogo pronto), por isso são poucos. Quem renomear um destes renomeia aqui (há teste).
+const GAME := ["res://Scenes/render/building_renderer.gd", "res://Scenes/interior_stage.gd", "res://Scenes/cosmos/cosmos_gate.gd",
+	"res://Scenes/player_hud.gd", "res://Scenes/app_ui.gd", "res://Scenes/app.gd", "res://Scenes/family_builder.gd", "res://Scenes/world_touchup.gd"]
+const STAGE := ["res://Scenes/render/building_renderer.gd", "res://Scenes/menu/menu_stage.gd"]
 
-## O máximo que fechar espera pela parte em curso. Ela leva até ~0,5 s; o resto é para a máquina muito carregada, onde sair antes traria os erros.
+## O máximo que fechar espera pela parte em curso. Ela leva até ~0,7 s; o resto é para a máquina muito carregada, onde sair antes traria os erros.
 const GRACE_MS := 10000
 
 static var read: Callable = func(path: String) -> Resource: return load(path) ## os testes trocam
