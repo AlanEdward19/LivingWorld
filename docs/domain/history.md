@@ -41,6 +41,10 @@ Guardar cada refeição de 100 mil NPCs por 100 anos é inviável. O nível de d
 
 Compressão perde detalhe, nunca coerência: o resumo continua consistente com o que restou.
 
+O tamanho tem régua: 10 anos da vila padrão, média de 4 sementes, em `tests/baselines/event-log-village.json` (hoje uns 37 KB por
+ano). `VillageEventLogTests` reprova se o log passar de 25% acima do gravado, e pede para apertar o teto se ele encolher mais de 5%.
+Leva cerca de 30 s em 4 núcleos (1 min 45 s de processador), com as sementes em paralelo.
+
 ## Eventos emergentes
 
 Os eventos que valem a pena não são roteirizados — nascem da combinação de sistemas: seca
