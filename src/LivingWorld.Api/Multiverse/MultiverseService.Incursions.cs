@@ -108,7 +108,9 @@ public sealed partial class MultiverseService
         bool changed = record.StagesTold <= stage;
         while (record.StagesTold <= stage)
         {
-            registry.Append("incursion.stage", [record.A.Universe, record.B.Universe], $"{record.Id}|{record.Stages[record.StagesTold].Id}", causeId: record.JournalId);
+            long turned = record.StartElapsedMs + IncursionTimes.StartOf(record.Stages, record.StagesTold, dayMs); // a hora em que virou, não a desta conta
+            registry.Append("incursion.stage", [record.A.Universe, record.B.Universe], $"{record.Id}|{record.Stages[record.StagesTold].Id}",
+                [turned + (registry.Find(record.A.Universe)?.OffsetMs ?? 0), turned + (registry.Find(record.B.Universe)?.OffsetMs ?? 0)], record.JournalId);
             record = record with { StagesTold = record.StagesTold + 1 };
         }
         book.Put(record);

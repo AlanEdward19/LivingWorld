@@ -38,7 +38,12 @@ public sealed class IncursionSystem : ISimulationSystem
         if (world.Multiverse is null) return;
         long hour = ctx.CurrentTick % world.Calendar.HoursPerDay;
         if (hour == LookHour && world.Multiverse.Incursions is not null) Onlookers(world, ctx);
-        if (hour != 0 || IncursionActs.RulesOf(world) is not { } rules) return;
+        if (hour != 0)
+        {
+            if (IncursionActs.Ongoing(world) is { } now && Turned(world, now)) Tell(world, ctx, IncursionActs.RulesOf(world)!, now); // a etapa vira na hora dela: o povo reage quando o céu muda, não na meia-noite seguinte
+            return;
+        }
+        if (IncursionActs.RulesOf(world) is not { } rules) return;
         Causes(world, ctx, rules);
         if (world.Multiverse!.Incursions is not { } incursions) return;
         foreach (var incursion in incursions.ToArray())
@@ -95,15 +100,29 @@ public sealed class IncursionSystem : ISimulationSystem
     private static bool Uses(TickContext ctx, IncursionCause cause, double daysPerYear, double drive, string who) => cause is { UsePerYear: > 0, Force: > 0 }
         && ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"multiverse-tear-{who}-{ctx.CurrentTick}")).NextDouble() < cause.UsePerYear * drive / daysPerYear;
 
-    private static void Live(WorldState world, TickContext ctx, IncursionRules rules, WorldIncursion incursion)
+    private static int StageNow(WorldState world, WorldIncursion incursion) =>
+        IncursionTimes.StageAt(incursion.Stages, world.CurrentDate.TotalMilliseconds - incursion.StartMs, world.Calendar.HoursPerDay * (long)WorldMillis.PerHour);
+
+    private static bool Turned(WorldState world, WorldIncursion incursion) => incursion.Told <= StageNow(world, incursion);
+
+    /// <summary>Conta ao povo as etapas que viraram e ainda não foram contadas.</summary>
+    private static WorldIncursion Tell(WorldState world, TickContext ctx, IncursionRules rules, WorldIncursion incursion)
     {
-        long dayMs = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
-        int stage = IncursionTimes.StageAt(incursion.Stages, ctx.CurrentMs - incursion.StartMs, dayMs);
-        while (incursion.Told <= stage)
+        if (!Turned(world, incursion)) return incursion;
+        while (Turned(world, incursion))
         {
             long evt = Announce(world, ctx, rules, incursion, incursion.Stages[incursion.Told]);
             incursion = incursion with { Told = incursion.Told + 1, EventId = evt };
         }
+        world.TouchMultiverse().Reflect(incursion);
+        return incursion;
+    }
+
+    private static void Live(WorldState world, TickContext ctx, IncursionRules rules, WorldIncursion incursion)
+    {
+        long dayMs = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
+        int stage = StageNow(world, incursion);
+        incursion = Tell(world, ctx, rules, incursion);
         if (incursion is { CauseHere: true, CauseGone: false } && !IncursionActs.CauseStands(world, rules, incursion))
         {
             incursion = incursion with { CauseGone = true };

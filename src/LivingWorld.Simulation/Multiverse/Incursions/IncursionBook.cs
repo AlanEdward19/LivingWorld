@@ -58,6 +58,9 @@ public static class IncursionTimes
     }
 
     public static long LengthMs(IReadOnlyList<IncursionStage> stages, long dayMs) => stages.Sum(s => s.Days * dayMs);
+
+    /// <summary>Quanto depois do começo a etapa <paramref name="stage"/> vira.</summary>
+    public static long StartOf(IReadOnlyList<IncursionStage> stages, int stage, long dayMs) => stages.Take(stage).Sum(s => s.Days * dayMs);
 }
 
 /// <summary>Quanto do desgaste de um universo veio de cada causa: é daqui que sai a causa de uma fronteira que cede sozinha.</summary>

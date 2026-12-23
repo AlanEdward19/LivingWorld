@@ -200,11 +200,27 @@ public class IncursionWorldTests
         Days(world, clock, 28);
         var told = log.Events.Where(e => e.Kind == WorldEventKind.IncursionStage).ToList();
         Assert.Equal(rules.Stages.Select(s => s.Id), told.Select(e => e.Payload.Split('|')[2]));
-        Assert.Equal([1, 10, 20], told.Select(e => (e.Tick - start) / 24)); // o povo vê o céu mudar na primeira virada de dia
+        Assert.Equal([0, 10, 20], told.Select(e => (e.Tick - start) / 24)); // o povo vê o céu mudar no mesmo dia em que ele muda
         Assert.All(told, e => Assert.Equal((rift.Id, "ordem"), (e.Payload.Split('|')[1], e.Payload.Split('|')[3])));
         Assert.Contains(log.Events, e => e.Kind == WorldEventKind.HouseDestroyed && e.SourceSystem == IncursionSystem.SystemName && e.CauseEventId is not null);
         Assert.NotEmpty(world.Multiverse!.Requests); // alguém foi levado pela fenda, com destino
         Assert.All(world.Multiverse.Requests, r => Assert.Equal((4242UL, rift.Id), (r.ToSeed!.Value, r.Source)));
+    }
+
+    /// <summary>Uma incursão começada às 10h vira de etapa às 10h: quem mora aqui reage nessa hora, não na meia-noite seguinte, e uma vez só.</summary>
+    [Fact]
+    public void Stage_that_turns_in_the_middle_of_the_day_is_felt_at_that_hour()
+    {
+        var rules = Rules() with { Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Days = 1, Fall = 0, Burn = 0, CrossPerDay = 0 })] };
+        var (world, clock, log) = Village(rules, people: 20);
+        for (int h = 0; h < 34; h++) clock.Tick(world);
+        Collide(world, rules);
+        long start = world.CurrentDate.TotalHours;
+        Assert.Equal(10, start % 24);
+        for (int h = 0; h < 60; h++) clock.Tick(world);
+        var told = log.Events.Where(e => e.Kind == WorldEventKind.IncursionStage).Select(e => e.Tick - start).ToList();
+        Assert.Equal(3, told.Count);
+        Assert.All(told.Select((at, i) => at - i * 24), late => Assert.InRange(late, 0, 1));
     }
 
     /// <summary>A colisão que espera o outro universo não derruba, queima nem leva mais do que a que acaba no prazo: só o céu e o raio ficam.</summary>
