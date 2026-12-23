@@ -32,6 +32,7 @@ var done := false
 var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas pontas: chega e sai do lugar exato)
 var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
+var waiting := false ## #653: ainda não saiu: espera a vez atrás de quem sai junto (`leave_after`), de pé onde está
 var from_tick := 0.0 ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
 
 
@@ -75,6 +76,15 @@ func hold(now: float) -> void:
 	from_tick = maxf(start_tick, now)
 
 
+## #653: sai `gap` células atrás de quem está na frente na fila (`ahead`: quando ele saiu e o passo dele). Quem sai junto da mesma porta fazia
+## a mesma rota no mesmo instante e a família ia uma pessoa dentro da outra o caminho todo. Quem é mais rápido e chegou depois à fila vai no passo de quem está na
+## frente até o mesmo destino, em vez de atravessá-lo.
+func leave_after(ahead: RefCounted, gap: float) -> void:
+	if pace > ahead.pace and cells[cells.size() - 1] == ahead.cells[ahead.cells.size() - 1]:
+		pace = ahead.pace
+	from_tick = maxf(from_tick, ahead.from_tick + gap / minf(ahead.pace, pace))
+
+
 func same(route_cells: Array, start: float, arrival: float) -> bool:
 	return is_equal_approx(start, start_tick) and is_equal_approx(arrival, end_tick) and route_cells == cells
 
@@ -86,6 +96,7 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
+	waiting = tick < from_tick
 	var d := fraction(tick) * total
 	var last := points.size() - 1
 	while cursor < last - 1 and along[cursor + 1] < d:
