@@ -76,16 +76,16 @@ public class Fair788Tests
         while (run.World.CurrentDate.TotalMilliseconds < 5 * Day + 8 * Hour) run.Host.Cycle(run.Service);
         var world = run.World;
         var store = Assert.Single(FairGround.OpenIn(world, world.ActiveCities().Single().Id));
-        var before = FairGround.StallsOf(world, store);
+        var before = FairGround.PlacesOf(world, store);
         // outra cidade com o largo ao lado: a rua dela passa onde estavam as barracas
         var beside = new CellCoord(before[0].Cell.X - 8, before[0].Cell.Y);
         var other = new LivingWorld.Domain.Cities.City(world.NextCityId(), beside, world.CurrentDate.TotalHours, store.City, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty, name: "Outra");
         world.AddCity(other);
         store.JoinCity(other.Id);
-        var after = FairGround.StallsOf(world, store); // antes de reabrir: carregar prédios já refaz a conta
+        var after = FairGround.PlacesOf(world, store); // antes de reabrir: carregar prédios já refaz a conta
         var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
 
-        Assert.Equal(FairGround.StallsOf(reopened, reopened.FindWorkplace(store.Id)!), after);
+        Assert.Equal(FairGround.PlacesOf(reopened, reopened.FindWorkplace(store.Id)!), after);
         Assert.NotEqual(before, after);
     }
 
