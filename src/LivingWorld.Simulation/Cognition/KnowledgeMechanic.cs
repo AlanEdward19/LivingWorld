@@ -35,7 +35,7 @@ public static class KnowledgeMechanic
     private static double ScoreOf(NpcMemory memory, NeedsSnapshot needs, long now, LlmRules rules) =>
         rules.RecallImportanceWeight * memory.Importance / 100.0
         + rules.RecallRecencyWeight / (1.0 + Math.Max(0, now - memory.OriginTick))
-        + (IsRelevant(memory.Kind, needs) ? rules.RecallRelevanceWeight : 0);
+        + (IsRelevant(memory.Kind ?? KnowledgeKind.None, needs) ? rules.RecallRelevanceWeight : 0);
 
     /// <summary>O tipo serve à necessidade mais apertada: comida para a fome, gente para o convívio. O perigo serve sempre.</summary>
     private static bool IsRelevant(KnowledgeKind kind, NeedsSnapshot needs)
@@ -70,17 +70,35 @@ public static class KnowledgeMechanic
             var memories = psyche.Memories;
             for (int i = 0; i < memories.Count; i++)
                 if (memories[i].Place is { } place && Nearness(rules, place, cell) is > 0 and var near)
-                    worst = Math.Max(worst, near * PsycheMechanic.StrengthOf(psycheRules, memories[i], tick, hpd));
+                    worst = Math.Max(worst, near * FearOf(psycheRules, memories[i], tick, hpd));
             if (psyche.Beliefs is { } beliefs)
                 for (int i = 0; i < beliefs.Count; i++)
                     if (beliefs[i].Place is { } place && Nearness(rules, place, cell) is > 0 and var near)
-                        worst = Math.Max(worst, near * StrengthOf(psycheRules, beliefs[i], tick, hpd));
+                        worst = Math.Max(worst, near * Faded(beliefs[i].Strength, tick - beliefs[i].Tick, rules.PlaceFearHalfLifeDays * rules.LastingFearFactor * hpd));
         }
         for (int i = 0; i < registered.Count; i++)
             if (registered[i].Kind == KnowledgeKind.Danger && Nearness(rules, registered[i].Location, cell) is > 0 and var near)
-                worst = Math.Max(worst, near * PsycheMechanic.StrengthOf(psycheRules, AsLived(registered[i]), tick, hpd));
+                worst = Math.Max(worst, near * FearOf(psycheRules, AsLived(registered[i]), tick, hpd));
         return worst / 100.0;
     }
+
+    /// <summary>O medo (0–100) que uma lembrança ainda põe do lugar. Apaga em meses, muito antes da lembrança: quem levou um susto volta a
+    /// passar ali. O que se repetiu, ou devastou (<see cref="PsycheRules.ImprintSalience"/>), dura mais.</summary>
+    private static double FearOf(PsycheRules psyche, in EpisodicMemory m, long tick, int hoursPerDay)
+    {
+        var rules = psyche.KnowledgeOrDefault;
+        bool lasting = m.RehearsedTick > m.Tick || m.Salience >= psyche.ImprintSalience;
+        return Faded(m.Salience, tick - m.RehearsedTick, rules.PlaceFearHalfLifeDays * (lasting ? rules.LastingFearFactor : 1) * hoursPerDay);
+    }
+
+    /// <summary>A vontade (0–1) de sair de perto que uma ameaça ou traição registrada ainda dá: dias, não a vida toda. Zero abaixo de
+    /// <see cref="KnowledgeRules.FleeFrom"/> e no que não é perigo nem traição.</summary>
+    public static double AlarmOf(KnowledgeRules rules, in Knowledge known, long tick) =>
+        known.Kind is KnowledgeKind.Danger or KnowledgeKind.Betrayal
+        && Faded(known.Importance, tick - known.Tick, rules.AlarmHalfLifeHours) / 100 is var alarm && alarm >= rules.FleeFrom ? alarm : 0;
+
+    private static double Faded(double strength, long elapsed, double halfLifeHours) =>
+        elapsed <= 0 ? strength : strength * DeterministicMath.Exp(-0.6931471805599453 * elapsed / halfLifeHours);
 
     /// <summary>Fração (0–1) da vontade de ir a <paramref name="cell"/> que sobra depois do perigo lembrado dali.</summary>
     public static double PlaceAppeal(WorldState world, Npc npc, CellCoord cell, long tick) =>
@@ -171,6 +189,7 @@ public static class KnowledgeMechanic
                 var kind = KnowledgeCatalog.Of(kept[i].Kind);
                 if (kind == KnowledgeKind.None || PsycheMechanic.StrengthOf(psycheRules, kept[i], tick, hpd) >= rules.WeakBelow) continue;
                 if ((pass == 0 && kept[i].Other == 0) || (pass == 1 && kept[i].Place is null)) continue;
+                if (pass == 2 && kept[i].Place is not null) continue; // perigos de lugares diferentes não viram um medo sem lugar
                 int evidence = 0;
                 double strongest = 0;
                 bool samePerson = true, samePlace = true;
@@ -199,7 +218,7 @@ public static class KnowledgeMechanic
     private static int EvidenceOf(in EpisodicMemory m) => m.Other == 0 && m.RehearsedTick > m.Tick ? 2 : 1;
 
     private static bool Joins(in EpisodicMemory seed, in EpisodicMemory other, KnowledgeKind kind, int pass) =>
-        KnowledgeCatalog.Of(other.Kind) == kind && (pass == 0 ? other.Other == seed.Other : pass != 1 || other.Place == seed.Place);
+        KnowledgeCatalog.Of(other.Kind) == kind && (pass == 0 ? other.Other == seed.Other : other.Place == seed.Place || pass == 2 && other.Place is null);
 
     private static IReadOnlyList<PersonalBelief> Believe(WorldState world, IReadOnlyList<PersonalBelief>? had, PersonalBelief fresh, long tick)
     {

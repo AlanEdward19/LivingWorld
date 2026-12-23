@@ -22,7 +22,7 @@ public static class MemoryCompactionJob
     {
         var groups = world.VolatileMemories
             // #145: com tipo, só se fundem as do mesmo tipo, pessoa e lugar; sem tipo, como antes (o lugar é só apresentação)
-            .GroupBy(m => (m.OwnerId, m.Category, m.Kind, m.Subject, Location: m.Kind == KnowledgeKind.None ? default : m.Location))
+            .GroupBy(m => (m.OwnerId, m.Category, m.Kind, m.Subject, Location: m.Kind is null ? default : m.Location))
             .Where(g => g.Count() >= 2);
 
         foreach (var group in groups)

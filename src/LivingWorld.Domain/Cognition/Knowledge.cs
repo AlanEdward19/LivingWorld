@@ -90,6 +90,18 @@ public sealed record KnowledgeRules
     /// <summary>Perigo (0–1) a partir do qual a pessoa não vai ali atrás de companhia.</summary>
     public double DangerRefuses { get; init; } = 0.3;
 
+    /// <summary>Meia-vida (dias) do medo que um susto deixa de um lugar: um golpe de saliência 75 deixa de afastar em cerca de dois meses.</summary>
+    public double PlaceFearHalfLifeDays { get; init; } = 45;
+
+    /// <summary>Quantas vezes mais dura o medo do que se repetiu ou devastou.</summary>
+    public double LastingFearFactor { get; init; } = 4;
+
+    /// <summary>Meia-vida (horas) da vontade de sair de perto depois de uma ameaça ou traição.</summary>
+    public double AlarmHalfLifeHours { get; init; } = 72;
+
+    /// <summary>Alarme (0–1) abaixo do qual a pessoa já segue a vida.</summary>
+    public double FleeFrom { get; init; } = 0.3;
+
     /// <summary>Força (0–100) abaixo da qual a lembrança é fraca o bastante para se fundir em crença quando a memória está cheia.</summary>
     public int WeakBelow { get; init; } = 40;
 
@@ -112,6 +124,7 @@ public sealed record KnowledgeRules
     public string? Validate() =>
         DangerCells < 0 ? "Psyche.Knowledge.DangerCells: deve ser >= 0"
         : DangerAvoidance is < 0 or > 1 ? "Psyche.Knowledge.DangerAvoidance: deve estar em 0..1"
+        : PlaceFearHalfLifeDays <= 0 || LastingFearFactor <= 0 || AlarmHalfLifeHours <= 0 ? "Psyche.Knowledge: meia-vida do medo deve ser > 0"
         : BeliefCapacity < 0 ? "Psyche.Knowledge.BeliefCapacity: deve ser >= 0"
         : BeliefHalfLifeFactor <= 0 ? "Psyche.Knowledge.BeliefHalfLifeFactor: deve ser > 0"
         : null;
