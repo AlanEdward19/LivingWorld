@@ -184,7 +184,7 @@ public class IdleSquare495Tests
             bool alone = helena.IsAlive && helena.CurrentAction is not (ActionType.Sleep or ActionType.Work or ActionType.Travel) && !CareerWork.IsAway(world, helena)
                 && PlayerGround.InsideBuilding(world, helena) is null && helena.CurrentLocation != home.Location && !SocialInteractions.AnyoneInReach(world, helena);
             // #349: a amostra é de 5 em 5 min; quem viu alguém passar entre duas delas recomeçou a espera (o olhar do motor, <c>AloneSinceMs</c>) e só vale com alguém perto de fato (o Seu Joaquim chegando ao posto)
-            if (alone && since >= 0 && world.Careers?.OutingsSeen?.Find(s => s.Npc == helena.Id.Value && s.X == helena.CurrentLocation.X && s.Y == helena.CurrentLocation.Y) is { } seen && seen.AloneSinceMs > since
+            if (alone && since >= 0 && world.Careers?.OutingsSeen?.FirstOrDefault(s => s.Npc == helena.Id.Value && s.X == helena.CurrentLocation.X && s.Y == helena.CurrentLocation.Y) is { } seen && seen.AloneSinceMs > since
                 && world.Npcs.Any(n => n != helena && n.IsAlive && !CareerWork.IsAway(world, n) && Math.Max(Math.Abs(n.CurrentLocation.X - helena.CurrentLocation.X), Math.Abs(n.CurrentLocation.Y - helena.CurrentLocation.Y)) <= 3))
             {
                 longest = Math.Max(longest, last - since);
