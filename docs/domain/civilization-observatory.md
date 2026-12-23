@@ -58,4 +58,4 @@ Gini, tesouro per capita, tecnologias) cada série é dividida pela média absol
 (escala relativa); a distância entre duas seeds é a média, por ano, de `|a − b|`; o índice da métrica é a
 média sobre os pares de seeds, e o índice geral, a média das métricas. Mundo congelado dá 0; séries
 embaralhadas dão > 0. Baseline do gate em `tests/baselines/civilization-diversity.json` (20 seeds × 10 anos
-do cenário padrão), atualizável só por commit explícito; o cenário de referência de séculos é a fatia D.
+do cenário padrão), regravado só por `scripts/refresh-world-hashes.sh` e conferido em todo PR (`scripts/world-baselines.sh`, #583); o cenário de referência de séculos é a fatia D.
