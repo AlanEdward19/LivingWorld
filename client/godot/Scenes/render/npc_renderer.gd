@@ -69,6 +69,8 @@ const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos qu
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
 var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o motor já pôs no destino e ainda anda o fim da rota no passo dele
+var ground_probe := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
+var ground_zone = null ## #611: as células com relevo: fora delas ninguém pergunta o chão
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
 var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
 var _pace: Dictionary = {} ## #597: id -> m/s de mundo da última perna (o passo da pessoa: corpo, idade, carga) para o passo sem rota
@@ -123,6 +125,51 @@ static func bank_offsets(ids: Array, side: Vector2i) -> Dictionary:
 	for k in sorted.size():
 		out[sorted[k]] = out_dir * Grid.units(BANK_M) + along * (float(k) - (sorted.size() - 1) * 0.5) * personal()
 	return out
+
+
+## #788: a fila diante da mesa de uma barraca da feira (`side` = o lado da mesa): dois à frente, um atrás deles, dois, um… Ninguém fica a menos de 0,6 m
+## de outro, nem de quem está na barraca da célula vizinha. Quem compra vem antes de quem só parou ali; em cada grupo, a ordem é a dos ids.
+const QUEUE_SIDE_M := 0.375
+const QUEUE_ROW_M := 0.5
+static func queue_offsets(buyers: Array, others: Array, side: Vector2i) -> Dictionary:
+	var first := buyers.duplicate()
+	first.sort()
+	var rest := others.duplicate()
+	rest.sort()
+	var sorted := first + rest
+	var out := {}
+	var back := Vector3(-side.x, 0, -side.y)
+	var along := Vector3(-side.y, 0, side.x)
+	var row := 0
+	var at := 0
+	while at < sorted.size():
+		if row % 2 == 1 or sorted.size() == 1: # um só, no meio
+			out[sorted[at]] = back * Grid.units(QUEUE_ROW_M) * row
+			at += 1
+		else:
+			for k in mini(2, sorted.size() - at):
+				out[sorted[at + k]] = back * Grid.units(QUEUE_ROW_M) * row + along * Grid.units(QUEUE_SIDE_M) * (1.0 if k == 1 else -1.0)
+			at += 2
+		row += 1
+	return out
+
+
+## #788: os lugares de quem está numa célula de barraca da feira, ou nulo se ninguém ali está comprando nela.
+func stall_offsets(cell: Vector2i, members: Array) -> Variant:
+	if store == null:
+		return null
+	var side := Vector2i.ZERO
+	var buyers: Array = []
+	var others: Array = []
+	for id in members:
+		var target: Variant = store.npcs.get(id, {}).get("target")
+		if target is Dictionary and target.get("kind") == "stall":
+			var parts := String(target.id).split(",")
+			side = Vector2i(int(parts[0]), int(parts[1])) - cell if parts.size() == 2 else side
+			buyers.append(id)
+		else:
+			others.append(id)
+	return queue_offsets(buyers, others, side) if side != Vector2i.ZERO else null
 
 
 ## Posição da vaga `slot` de um grupo de `count`: anel único até 6; depois centro + anéis de 6, 12, 18... (hexagonal).
@@ -251,11 +298,14 @@ static func clear_of_posts(spot: Vector3, posts, center := Vector3.INF) -> Vecto
 func _respread(cell: Vector2i) -> void:
 	var members: Array = cell_members.get(cell, [])
 	var bank: Variant = spring_bank(cell)
-	var offsets := spread_offsets(members) if bank == null else bank_offsets(members, bank)
+	var stall: Variant = stall_offsets(cell, members) if bank == null else null
+	var offsets: Dictionary = stall if stall != null else spread_offsets(members) if bank == null else bank_offsets(members, bank)
 	for id in offsets:
 		var actor = nodes.get(id)
 		if actor != null: # #616: o rearranjo anda no passo da pessoa (antes 0,35 s reais fixos: 2,6 m/s a 1×, lento a 300×)
-			var spot: Vector3 = clear_of_posts(Grid.to_world(actor.cell) + offsets[id], posts, Grid.to_world(actor.cell))
+			var spot: Vector3 = Grid.to_world(actor.cell) + offsets[id]
+			if stall == null: # #788: a fila da barraca já fica fora da mesa; recuar para o centro juntaria os dois da frente
+				spot = clear_of_posts(spot, posts, Grid.to_world(actor.cell))
 			if actor.action == WORK:
 				spot = _work_spot(actor, spot, offsets)
 			actor.set_spread(spot - Grid.to_world(actor.cell), pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
@@ -456,6 +506,8 @@ func spawn(info: Dictionary) -> void:
 	add_child(actor)
 	actor.setup(info.id, info.cell, info.action, labels, info.get("look", {}))
 	actor.set_selected(info.id == selected)
+	actor.ground_zone = ground_zone
+	actor.ground_probe = ground_probe
 	if store.names.has(info.id):
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor
@@ -506,6 +558,7 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	_lift(actor, npc) # o retrato novo (`sync`) de quem paira sem rota só passa por aqui
 	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
 		powers_wanted.call() # reaplica quem está na cena, este corpo também
 		return
@@ -608,7 +661,7 @@ func target_point(npc: Dictionary) -> Vector3:
 				return Vector3.INF
 			var at: Vector3 = building_point.call(int(work.building_id)) if int(work.building_id) >= 0 else Vector3.INF
 			return at if at != Vector3.INF else Grid.to_world(work.cell)
-		"water", "site": # AD-189: a fonte e a obra, por célula "x,y"
+		"water", "site", "stall": # AD-189: a fonte e a obra, por célula "x,y"; #788: a mesa da barraca em que compra
 			var parts := String(target.id).split(",")
 			return Grid.to_world(Vector2i(int(parts[0]), int(parts[1]))) if parts.size() == 2 else Vector3.INF
 	return Vector3.INF
@@ -670,6 +723,7 @@ static func ground_meters(from: Vector3, to: Vector3) -> float:
 ## rota chegou. Células de `routeOver` vão na altura do prédio por cima do qual se passa.
 ## #597: `hold` (o boneco já desenhado): a perna nova anda de onde ele está a partir de agora, sem saltar o que o relógio já passou.
 func _apply_route(actor, info: Dictionary, hold := false) -> bool:
+	_lift(actor, info)
 	var cells: Array = info.get("route", [])
 	var arrival := float(info.get("arrival", -1.0)) # #597: hora do mundo com a fração (o ms da perna do motor)
 	var air: Dictionary = info.get("power", {}).get("air", {}) # #692: quem viaja voando segue a rota do voo, na altura do motor em cada célula
@@ -698,6 +752,11 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		actor.walk.hold(clock.tick)
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
+
+
+## #653: no ar ou no chão, como o motor diz agora, com rota nova ou não.
+func _lift(actor, info: Dictionary) -> void:
+	actor.aloft = bool(info.get("aloft", false))
 
 
 ## #597: quem o motor já pôs no destino e terminou de andar o fim da rota entra no lugar da célula (um passo curto, no passo dele).
