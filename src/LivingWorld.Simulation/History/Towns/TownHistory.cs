@@ -57,6 +57,11 @@ internal static class TownHistory
         world.SetTownYear(null);
     }
 
+    /// <summary>O marco de um fato que resume o ano de uma cidade; nulo no fato de uma pessoa ou de um dia.</summary>
+    public static string? SeriesOf(Fact fact) =>
+        fact.Participants.Count == 0 && fact.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Emigrated
+            ? fact.Payload.Split('|')[0] : null;
+
     private static void AddToYear(WorldState world, MilestoneRole role, WorldEvent evt)
     {
         var year = world.TownYear?.ToList() ?? [];

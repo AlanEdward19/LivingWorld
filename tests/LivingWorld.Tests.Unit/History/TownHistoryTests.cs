@@ -62,8 +62,8 @@ public class TownHistoryTests
         t.Pass(t.Year + 1);
 
         var tales = t.Tales(t.Daughter);
-        Assert.Single(tales, x => x.Kind == nameof(WorldEventKind.SettlementFounded));
-        Assert.Single(tales, x => x.Kind == nameof(WorldEventKind.Starvation) && x.ToldMagnitude > 0.75);
+        Assert.Single(tales, x => x.Kind == nameof(WorldEventKind.SettlementFounded) && x.Milestone is null);
+        Assert.Single(tales, x => x.Kind == nameof(WorldEventKind.Starvation) && x.Milestone == SocietyMilestones.Famine && x.ToldMagnitude > 0.75);
         Assert.Single(tales, x => x.Kind == nameof(WorldEventKind.Emigrated));
         Assert.Empty(t.Tales(t.Mother));
 
