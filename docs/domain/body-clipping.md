@@ -58,14 +58,14 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 - Com `ground_probe` (o chão medido), o corpo vai na altura média do chão entre os pés, o pé acha o mais alto do calcanhar à ponta,
   no balanço já vai na altura de onde vai pisar, e o quadril desce o que o pé de apoio mais baixo pede (`npc_actor._on_ground`,
   `foot_ground`; `npc_rig`). Sem a sonda vale a altura da rota do motor (o telhado na rota "por cima").
-- O chão desenhado é `WorldView.ground_at` (o triângulo do terreno, `TerrainRenderer.height_at`) nas células com relevo (`relief`) sob o centro, o pé à frente ou quem dorme;
+- O chão desenhado é `WorldView.ground_at` (o triângulo do terreno, `TerrainRenderer.height_at`) nas células com relevo (`relief`) sob o centro ou os pés;
   fora delas vale o plano. É a sonda de todo boneco do jogo (`NpcRenderer.ground_probe`/`ground_zone`, #611), o chão do detector e o
   dos objetos soltos e dos bichos (o pequeno nada). No rig cada pé acha o chão do seu lado (`foot_ground(ahead, across)`) e, parado, o quadril
   desce até o pé mais baixo; sem o rig o corpo fica no mais alto do chão sob ele, e deitado, onde a malha encosta (`_resting_points`).
 - **A margem desce dentro da célula com água** (#611, AD-426; `terrain_surface.gd`), nunca na terra: rua, lote, prédio e grama ficam no
   plano, sem degrau. Só a quina de terra que o rio corta na diagonal baixa (`QUOIN`), e volta ao plano com rua, lote ou prédio nela
   (`fit_shore`). A trilha, o quintal e o caminho da porta na água são um vau: ali não se desenha chão.
-- Em pausa o corpo também assenta (uma vez por posição); quem sai da margem volta ao plano da rota; quem dorme na rua encosta no chão.
+- Em pausa o corpo também assenta (uma vez por posição); quem sai da margem volta ao plano da rota; quem dorme na rua encosta no chão, de costas retas.
 - Na margem o detector confere o chão sob **todo** ponto do corpo e mede o vão de quem flutua (`na_margem`, `flutuando` = mais de 2 cm,
   `vao_max_cm`); o passo `bank:x,y` põe gente andando, parada e dormindo ali. Testes: `tests/test_river_bank_611.gd`.
 

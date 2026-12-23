@@ -1,0 +1,31 @@
+129
+f1ba5bf197229d2c2bdffb91d2f204c83f83adaaf532a3a2cf722440d05d880f
+b2f5b6acbf293fb99ab881e575fa1014d14affe49f933355798991396c2caae5
+0 27,27 porta 3,11 quintal 0
+1 35,38 porta 7,2 quintal 0
+2 31,22 porta 0,2 quintal 2
+3 22,31 porta 1,0 quintal 2
+4 35,29 porta 0,2 quintal 2
+5 24,20 porta 5,1 quintal 2
+6 18,20 porta 2,5 quintal 2
+7 17,29 porta 1,0 quintal 2
+8 33,17 porta 5,1 quintal 2
+9 22,39 porta 2,5 quintal 2
+10 27,40 porta 0,2 quintal 2
+11 13,20 porta 2,5 quintal 2
+12 17,37 porta 2,7 quintal 2
+13 26,13 porta 5,1 quintal 2
+14 40,21 porta 2,4 quintal 2
+15 12,29 porta 1,0 quintal 2
+16 44,33 porta 3,11 quintal 0
+17 9,36 porta 3,11 quintal 0
+18 40,7 porta 3,0 quintal 0
+19 6,7 porta 3,0 quintal 0
+20 14,8 porta 3,11 quintal 0
+21 44,19 porta 3,11 quintal 0
+22 47,6 porta 3,0 quintal 0
+23 26,44 porta 11,3 quintal 0
+24 32,5 porta 3,11 quintal 0
+25 5,19 porta 3,11 quintal 0
+26 2,32 porta 3,0 quintal 0
+27 21,1 porta 3,11 quintal 0

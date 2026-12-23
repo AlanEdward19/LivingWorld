@@ -1354,20 +1354,17 @@ func _on_ground() -> void:
 	_frozen_at = position
 
 
-## #611: o corpo passa da célula do centro dele: o pé que pisa à frente já está na descida (ficava 2,6 cm no ar) e quem dorme ao lado da
-## água tem a cabeça ou as pernas sobre ela (9 cm). Só para quem se vê de perto (o rig) ou dorme no chão: os outros seguem com uma consulta.
+## #611: o pé que pisa passa da célula do centro do corpo: quem sai da água tinha o de trás ou o da frente ainda sobre a descida, até
+## 2,6 cm no ar. Só para quem se vê de perto (o rig): os outros seguem com uma consulta.
 const STEP_REACH := 0.35 ## unidades do boneco: meia passada e a ponta do pé
 const SIDE_REACH := 0.12
 func _reaches_relief() -> bool:
-	var lying := bare_floor and _lies(base_pose())
-	if not lying and (_rig == null or not _rig.active):
+	if _rig == null or not _rig.active:
 		return false
-	var along := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * (LYING_REACH if lying else STEP_REACH) * scale.x
+	var along := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * STEP_REACH * scale.x
 	var across := Vector3(cos(rotation.y), 0.0, -sin(rotation.y)) * SIDE_REACH * scale.x
-	for part in ([-1.0, -0.5, 0.5, 1.0] if lying else [-1.0, 1.0]):
-		if ground_zone.has(Grid.to_cell(position + along * part + across)) or ground_zone.has(Grid.to_cell(position + along * part - across)):
-			return true
-	return false
+	return (ground_zone.has(Grid.to_cell(position + along + across)) or ground_zone.has(Grid.to_cell(position + along - across))
+		or ground_zone.has(Grid.to_cell(position - along + across)) or ground_zone.has(Grid.to_cell(position - along - across)))
 
 
 ## #611: os pontos mais baixos do corpo deitado no chão, por fatia do comprimento e por lado (do ator ao ponto, no mundo). Mede a malha uma

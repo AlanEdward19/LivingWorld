@@ -254,12 +254,14 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 	check(still.position.y < -0.05, "o terreno entrou: assenta sem se mexer (%.3f)" % still.position.y)
 	NpcActor.frozen = false
 	for at: Vector2i in [Vector2i(5, 6), Vector2i(4, 6), Vector2i(4, 5), Vector2i(2, 3), Vector2i(4, 3), Vector2i(5, 7)]: # (4, 6), (4, 3) e (5, 7): secas, ao lado da água
-		for turn in 8: # as quatro últimas com chapéu: a aba é o mais baixo do corpo e fica além da beira
+		for turn in 8: # as quatro últimas, um idoso de chapéu: a aba é o mais baixo do corpo e as costas dele são curvas em pé
 			var actor := NpcActor.new()
 			view.npcs.add_child(actor)
 			actor.setup(9, at, SLEEP, app.labels if app.get("labels") != null else preload("res://Store/action_labels.gd").new())
 			actor.enable_bed(false)
-			actor._set_hat("straw" if turn >= 4 else "none")
+			if turn >= 4:
+				actor.apply_observable({"stage": "Elder", "age": 82, "sex": "Male", "height_cm": 170})
+				actor._set_hat("straw")
 			actor.ground_zone = view.terrain.relief
 			actor.ground_probe = view.ground_at
 			actor.set_detail(true)
@@ -268,7 +270,7 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 				actor.advance(0.05)
 			eq(actor.pose, "sleep", "dorme")
 			var r := ClipProbe.probe(actor, floor_y, [], true)
-			check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "dormindo em %s virado %d%s: %.1f cm no chão (%s), vão %.1f cm" % [at, (turn % 4) * 90, " de chapéu" if turn >= 4 else "",
+			check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "dormindo em %s virado %d%s: %.1f cm no chão (%s), vão %.1f cm" % [at, (turn % 4) * 90, " (idoso)" if turn >= 4 else "",
 				float(r.floor_m) * 100.0, r.floor_part, float(r.gap_m) * 100.0])
 			actor.free()
 	app.queue_free()
@@ -310,6 +312,27 @@ func test_a_street_sleeper_touches_the_ground() -> void:
 		var r := ClipProbe.probe(actor, func(_p: Vector3) -> float: return 0.0, [], true)
 		check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "dormindo no chão: vão %.1f cm, dentro %.1f cm (%s)" % [float(r.gap_m) * 100.0, float(r.floor_m) * 100.0, r.floor_part])
 		actor.free()
+
+
+## O idoso tem as costas curvas em pé; deitado, elas ficam retas: no chão da rua ele encosta (ficava 9 cm no ar) e na cama não entra nela.
+func test_an_old_sleeper_lies_flat_on_the_street_and_in_bed() -> void:
+	NpcActor.frozen = false
+	for age in [66, 82]:
+		for bed in [false, true]:
+			var actor := NpcActor.new()
+			tree.root.add_child(actor)
+			actor.setup(16, Vector2i.ZERO, SLEEP, preload("res://Store/action_labels.gd").new())
+			actor.apply_observable({"stage": "Elder", "age": age, "sex": "Male", "height_cm": 170})
+			actor._set_hat("none" if bed else "straw")
+			actor.enable_bed(bed)
+			actor.set_detail(true)
+			for i in 30:
+				actor.advance(0.05)
+			check(float(actor.form.stoop) > 0.0 and actor._rig.active, "é um corpo de costas curvas, com o rig")
+			var r := ClipProbe.probe(actor, func(_p: Vector3) -> float: return 0.0, ClipProbe.boxes_of(actor._bed, "cama") if bed else [], true)
+			check(float(r.floor_m) <= 0.0 and float(r.box_m) <= 0.0 and (bed or float(r.gap_m) <= 0.02), "%d anos, cama %s: vão %.1f cm, no chão %.1f cm (%s), na cama %.1f cm (%s)" % [
+				age, bed, float(r.gap_m) * 100.0, float(r.floor_m) * 100.0, r.floor_part, float(r.box_m) * 100.0, r.box_part])
+			actor.free()
 
 
 ## E numa quina: o chão baixa só debaixo do tronco ou só debaixo dos pés, para qualquer lado que ele esteja virado.

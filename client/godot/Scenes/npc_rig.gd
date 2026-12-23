@@ -334,8 +334,9 @@ func locomotion(a, dt: float, moving: bool) -> void:
 	else:
 		gait = 0.0
 	var stoop := float(a.form.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
-	a._body.rotation.x += stoop
-	a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
+	if not a._lies(a._last_effective): # #611: deitado, as costas ficam retas (a curva erguia do chão, em 9 cm, o idoso já pousado nele)
+		a._body.rotation.x += stoop
+		a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
 	if gait <= 0.0:
 		if a.probe_now: # #589: parado no chão medido (a margem): o quadril desce até o pé que pisa mais baixo (o corpo fica no mais alto)
 			var low := 0.0
