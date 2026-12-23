@@ -99,7 +99,8 @@ public sealed class MaterializationPrior
         var bornIn = olderThanCity && _parent is not null ? _parent : _city;
         return new MaterializationProfile(id, _city.Id, sex, ageYears, birthday, personality, profession, _culture,
             tie is null ? _wealthPerHead : _homes!.WealthOf(this, tie, ageYears, _wealthPerHead), _healthPerHead, bornIn.Location,
-            olderThanCity && _parent is not null ? _parent.Id : _city.Id) { Tie = tie };
+            olderThanCity && _parent is not null ? _parent.Id : _city.Id)
+        { Tie = tie };
     }
 
     /// <summary>O sorteio de sexo e de idade de quem encabeça uma casa do agregado, sem os laços (a casa se ajusta a ele).</summary>
