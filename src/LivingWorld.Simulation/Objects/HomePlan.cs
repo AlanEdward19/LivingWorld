@@ -866,10 +866,10 @@ public static class HomePlan
         int n = 0;
         if (home.Edit?.Parcels is { } parcels)
             for (int i = 0; i < parcels.Count; i++)
-                if (parcels[i].Id == objectId) n++;
+                if (parcels[i].Id == objectId || catalog.Making is not null && catalog.Home?.Item(parcels[i].Id)?.Includes(objectId) == true) n++;
         var pieces = HomeFurniture.Of(home, catalog);
         for (int i = 0; i < pieces.Count; i++)
-            if (pieces[i].Spot is not null && pieces[i].Id == objectId) n++;
+            if (pieces[i].Spot is not null && (pieces[i].Id == objectId || catalog.Making is not null && catalog.Home?.Item(pieces[i].Id)?.Includes(objectId) == true)) n++; // #304: a peça que leva a outra embutida conta
         return n;
     }
 
@@ -895,6 +895,8 @@ public static class HomePlan
             "needed" => (PregnancyBody.LeavesToPartner(world, npc, nowMs) ? 0 : Wardrobe.Needed(world, npc, nowMs)) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #389: a peça de que alguém da casa precisa está no cesto (o único agasalho no frio, a roupa do turno), com a lavagem cabendo; #323: a gestante poupada a deixa ao marido em casa
             "spared" => (PregnancyBody.Spared(world, npc, nowMs) ? 1 : 0) is var sp && (c.Max is null || sp <= c.Max) && (c.Min is null || sp >= c.Min), // #323: a gestante poupada dos afazeres (fim da gravidez, enjoo forte): fica com o parceiro
             "broken" or "beauty" or "aspiration" or "worn" => FurnitureLack.Holds(world, npc, home, catalog, c), // #299: a peça quebrada, o cômodo sem graça, a aspiração; #424: a peça gasta
+            "walked" => Band(Making.WalkedHours(world, npc, nowMs)), // #304: as horas que a casa andou na semana, ao trabalho e às lojas
+            "cramped" => npc.Household is { } hid && Making.Cramped(world, hid.Value, c.Id, nowMs), // #304: a peça que a casa quis e não coube
             _ => false,
         };
     }
@@ -1030,7 +1032,7 @@ public static class HomePlan
             }
 
             if (!wants) continue;
-            if (!HasRoom(home, catalog, homeCatalog, goal)) continue; // sem lugar em casa, ninguém compra; #299: a peça que substitui outra precisa caber no lugar da velha (quem troca o fogão mede antes)
+            if (!HasRoom(home, catalog, homeCatalog, goal) && Making.NoRoom(world, hid.Value, goal.Buy, nowMs)) continue; // #304: a falta de lugar fica lembrada; sem lugar em casa, ninguém compra; #299: a peça que substitui outra precisa caber no lugar da velha (quem troca o fogão mede antes)
             long shortfall = item.Price - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos); #362: a reserva fica na casa, em qualquer carteira
             long helped = shortfall > 0 ? HelpWith(world, npc, shortfall, commit: true).Helped : 0;
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
@@ -1079,7 +1081,7 @@ public static class HomePlan
     /// <summary>A casa tem onde pôr a peça do desejo (<c>HomeFit.Nearest</c> não nulo)? A que substitui outra (<c>replaces</c>) conta com a velha fora (#299: antes comprava sem medir, e o fogão novo que não
     /// cabia ficava no depósito com o dinheiro gasto). Conta pura da planta e das peças: a resposta só muda quando a casa muda (<c>HomeEdit.Version</c>), então vale por casa, peça, cômodo e peça trocada até lá
     /// (#281: o olhar das compras agora vale por horas e a busca varre a casa inteira). Não entra no snapshot nem no hash.</summary>
-    private static bool HasRoom(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, PlanGoal goal)
+    internal static bool HasRoom(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, PlanGoal goal)
     {
         var memory = RoomCache.GetOrCreateValue(home);
         int version = home.Edit?.Version ?? -1;
@@ -1091,7 +1093,7 @@ public static class HomePlan
     }
 
     /// <summary>Muda a marca do comprador do pedido na posição <paramref name="index"/> (a marca é do prédio: o hash dos prédios e o cache da planta se renovam, como em qualquer mudança de pedido).</summary>
-    private static void Retag(WorldState world, Building home, int index, long? buyer)
+    internal static void Retag(WorldState world, Building home, int index, long? buyer)
     {
         var parcels = home.Edit!.Parcels;
         parcels[index] = parcels[index] with { Buyer = buyer };

@@ -449,7 +449,7 @@ public static class HomeCommands
         Car = edit.Car,
     };
 
-    private static HomeEdit Editable(WorldState world, Building building)
+    internal static HomeEdit Editable(WorldState world, Building building)
     {
         building.Edit ??= new HomeEdit();
         return building.Edit;

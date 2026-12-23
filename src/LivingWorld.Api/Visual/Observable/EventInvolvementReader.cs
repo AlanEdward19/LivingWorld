@@ -56,6 +56,9 @@ public static class EventInvolvementReader
             WorldEventKind.Evicted => new(HouseholdId: L(0), BuildingId: L(1)),
             WorldEventKind.Trade => new(SubjectId: L(0), OtherId: L(1), WorkplaceId: L(2), Amount: L(4)),
             WorldEventKind.DesignPrototyped => new(SubjectId: L(0), DesignId: (int?)L(1)),
+            WorldEventKind.PieceInvented => new(SubjectId: L(0), Outcome: S(2), Motive: S(3)), // #304
+            WorldEventKind.PieceTrialFailed => new(SubjectId: L(0), Outcome: S(1), Motive: S(3)),
+            WorldEventKind.PieceCopied => new(SubjectId: L(0), OtherId: L(1), Outcome: S(3)),
             WorldEventKind.DesignLearned => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2)),
             WorldEventKind.DesignSold => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2), Amount: L(3)),
             WorldEventKind.LeavingsLeft => new(LeavingId: L(0), SubjectId: L(1), HouseholdId: L(2), Amount: L(6)),

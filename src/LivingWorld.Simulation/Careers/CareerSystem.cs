@@ -32,6 +32,7 @@ public sealed class CareerSystem : ISimulationSystem
         if (hod == 0 && ledger.Rhythms is { Count: > 0 } rhythms && rhythms.RemoveAll(x => world.FindNpc(new NpcId(x.Npc)) is not { IsAlive: true }) > 0) world.CareersChanged(); // #281: o livro de ritmo de quem morreu (ou saiu do mundo) não fica para sempre
 
         foreach (var job in ledger.Jobs.ToList()) TickJob(world, ctx, ledger, catalog, job, nowMs);
+        LivingWorld.Simulation.Objects.Making.Hourly(world, ctx, ledger, catalog, nowMs); // #304: quem tem oficina e um motivo começa um protótipo
         Workshop.Hourly(world, ledger, catalog, nowMs); // #498: as encomendas da freguesia de fora chegam à oficina
 
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);

@@ -171,7 +171,9 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Repair = repair.Value };
         }
 
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut));
+        var making = MakingLoader.Parse(root["Making"], home.Value, needCatalog, careers.Value, moods.Value); // #304: depois da loja, da oficina e das aspirações
+        if (!making.IsSuccess) return Fail(making.Error!);
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, making.Value));
     }
 
     /// <summary>#226: o bloco opcional <c>Rooms</c> ({kinds:[{id,uses:[ActionType],weight,minCells,minSide}], plans:{"default"|id[@up]:[ids]}}): os tipos de cômodo e o
