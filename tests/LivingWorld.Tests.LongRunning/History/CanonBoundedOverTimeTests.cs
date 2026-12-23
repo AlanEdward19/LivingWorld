@@ -37,6 +37,7 @@ public class CanonBoundedOverTimeTests
     }
 
     [Fact]
+    [Trait("Baseline", "World")] // #583: conferido em todo PR (scripts/world-baselines.sh)
     public void Bytes_per_retained_report_matches_baseline_for_twenty_seeds()
     {
         var actual = new Dictionary<int, double>();
