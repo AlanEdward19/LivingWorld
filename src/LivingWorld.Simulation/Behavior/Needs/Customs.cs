@@ -54,7 +54,7 @@ internal static class Customs
         return now >= invitation.FromTick && now < invitation.ToTick ? new CellCoord(invitation.X, invitation.Y) : null;
     }
 
-    private static double AffectionOf(WorldState world, Npc npc, Npc toward) => 
+    private static double AffectionOf(WorldState world, Npc npc, Npc toward) =>
         world.RelationshipTargetsOf(npc.Id) is var targets && world.RelationshipsFrom(npc.Id) is { } rows && IndexOf(targets, toward.Id) is >= 0 and var at ? rows[at].Affection : 0;
 
     private static int IndexOf(IReadOnlyList<NpcId> targets, NpcId id)
