@@ -137,7 +137,7 @@ func _follow(job: Dictionary, trip: Dictionary, before: String, player: String) 
 		passage.show_progress(float(job.progress), "O mundo vive o tempo\nem que você esteve fora:\n%s · %d%%" % [Words.date(int(job.atMs), calendar()), int(float(job.progress) * 100.0)], not sent)
 		if _cancelled and not sent:
 			sent = true
-			await data.cancel(String(job.jobId), player)
+			data.cancel(String(job.jobId), player) # sem esperar: quem diz se o servidor ainda está lá é a pergunta seguinte, que tem limite
 		await app.get_tree().create_timer(Data.POLL_S).timeout
 		var next := await _ask(data.job.bind(String(job.jobId)))
 		if next.ok:
