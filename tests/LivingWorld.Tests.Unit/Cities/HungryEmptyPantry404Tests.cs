@@ -73,11 +73,14 @@ public class HungryEmptyPantry404Tests
     /// <summary>O achado por construção, no mundo de hoje: o Seu Joaquim às 19 h, em casa à toa, exausto (o sono a 15: a cama chama), com a fome a 30 e a casa sem nada (nem o arroz e feijão), o mercado
     /// aberto e dinheiro. Com <c>hungryBelow</c> a cama espera e ele sai para o mercado; sem o dado, a cama vence e ninguém vai (nem a entrega: quem quer a cama não "não teve como ir").</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Hungry_and_exhausted_with_nothing_to_eat_the_bed_waits_for_the_market(bool data)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void Hungry_and_exhausted_with_nothing_to_eat_the_bed_waits_for_the_market(bool data, bool today)
     {
-        var run = Couple(body: false, 19, 263, root => { SandboxFixtures.WithoutMealsOut349(root); if (!data) NoHungryBelow(root); }); // #349: sem a lanchonete (com ela ele sai para comer, com ou sem o dado); aqui, a ida ao mercado
+        // #349: no sandbox entregue (today) a mesma pessoa sai antes da cama do mesmo jeito, para a lanchonete, porque não há o que comer (`empty`). A dupla com e sem o dado mede a ida ao mercado, sem os lugares de comer: com
+        // eles a fome a 30 leva à rua com ou sem hungryBelow
+        var run = Couple(body: false, 19, 263, root => { if (!today) SandboxFixtures.WithoutMealsOut349(root); if (!data) NoHungryBelow(root); });
         while (run.World.Food is null) run.Host.Cycle(run.Service);
         var world = run.World;
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
@@ -97,6 +100,7 @@ public class HungryEmptyPantry404Tests
 
         Assert.Equal(data, Groceries.ShopsFirst(world, ctx, joaquim, now));
         Assert.Equal(data, world.Food!.Of(household.Id.Value)!.Trip is { Delivery: false });
+        Assert.Equal(today ? MealsOut.Empty : null, world.Food.Of(household.Id.Value)!.Trip?.Meal);
     }
 
     [Fact]

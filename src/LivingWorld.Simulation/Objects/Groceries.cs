@@ -69,8 +69,11 @@ public static class Groceries
     /// <summary>A rápida pelo fresco: o fresco fora do freezer abaixo de <c>freshBelowDays</c> e (#382) passados <c>minGapDays</c> desde a volta da última ida. Quem voltou há pouco e tem comida em casa come
     /// o que tem (a aposentada em casa o dia todo voltava a cada dia e meio por três unidades).</summary>
     private static bool FreshRunDue(WorldState world, GroceryRules g, Household household, HouseFood house, long ms) =>
-        g.TopUp.FreshBelowDays > 0 && (house.LastRunMs <= 0 || ms - house.LastRunMs >= (long)(g.TopUp.MinGapDays * DayMs(world)))
+        g.TopUp.FreshBelowDays > 0 && GapPassed(world, g, house, ms)
         && FreshDaysOf(world, g, household, ms) < g.TopUp.FreshBelowDays;
+
+    /// <summary>#382: passados <c>minGapDays</c> desde a volta da última ida (#349: a da feira também conta e também espera).</summary>
+    private static bool GapPassed(WorldState world, GroceryRules g, HouseFood house, long ms) => house.LastRunMs <= 0 || ms - house.LastRunMs >= (long)(g.TopUp.MinGapDays * DayMs(world));
 
     /// <summary>A lista: o que falta para a meta da ida (só o fresco na ida rápida), sem passar do que cabe na geladeira e no freezer.</summary>
     private static long ListOf(WorldState world, GroceryRules g, GroceryRun run, Household household, HouseFood house, long ms)
@@ -172,7 +175,7 @@ public static class Groceries
         var resource = new ResourceType(g.Resource);
         foreach (var rule in stores)
         {
-            if (rule.Fair is not { } fair || house.FairDay == ms / DayMs(world) + 1 || !CareerWork.PlaceIsOpen(world, careers, rule.LocationType, ms)
+            if (rule.Fair is not { } fair || house.FairDay == ms / DayMs(world) + 1 || !GapPassed(world, g, house, ms) || !CareerWork.PlaceIsOpen(world, careers, rule.LocationType, ms)
                 || FreshDaysOf(world, g, household, ms) >= fair.BelowDays) continue;
             foreach (var w in world.Workplaces)
                 if (!w.Closed && w.LocationType.Id == rule.LocationType && w.Stock.GetValueOrDefault(resource) >= 1 && w.Prices.GetValueOrDefault(resource) > 0
@@ -228,10 +231,10 @@ public static class Groceries
         return rule.Fair is not null && CareerWork.CatalogOf(world) is { } careers && CareerWork.PlaceIsOpen(world, careers, type, world.CurrentDate.TotalMilliseconds);
     }
 
-    /// <summary>#349: as outras lojas que o corpo do jogador pode escolher agora (abertas na chegada; a feira, só para quem mora perto): o tipo, o nome, o preço, os minutos a pé e a lista da casa nela.</summary>
+    /// <summary>#349: as outras lojas que o corpo do jogador pode escolher agora (abertas na chegada, com volta antes do turno; a feira, só para quem mora perto): o tipo, o nome, o preço, os minutos a pé e a lista da casa nela.</summary>
     public static IReadOnlyList<(int Type, string Name, long Price, int WalkMin, long List)> StoreOffers(WorldState world, Npc npc, long nowMs)
     {
-        if (Of(world) is not { Stores: { } stores } g || CareerWork.CatalogOf(world) is not { } careers || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household
+        if (Of(world) is not { Stores: { } stores } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household
             || world.Food?.Of(hid.Value) is not { } house) return [];
         var resource = new ResourceType(g.Resource);
         var list = new List<(int, string, long, int, long)>();
@@ -240,7 +243,7 @@ public static class Groceries
             {
                 if (w.Closed || w.LocationType.Id != rule.LocationType || w.Stock.GetValueOrDefault(resource) < 1 || w.Prices.GetValueOrDefault(resource) <= 0) continue;
                 long walk = WalkMs(world, g, npc, w);
-                if (rule.Fair is { } fair && walk > fair.NearMin * MinuteMs || !CareerWork.PlaceIsOpen(world, careers, rule.LocationType, nowMs + walk)) continue;
+                if (rule.Fair is { } fair && walk > fair.NearMin * MinuteMs || ShopTrip.Plan(world, npc, walk, (rule.Fair is { } at ? RunOf(at) : g.Big).StayMin, g.SlackMin, nowMs, rule.LocationType, ordered: true) is null) continue;
                 list.Add((rule.LocationType, PlaceName(world, w), w.Prices.GetValueOrDefault(resource), (int)Math.Ceiling(walk / (double)MinuteMs),
                     ListOf(world, g, rule.Fair is { } f ? RunOf(f) : g.Big, household, house, nowMs)));
             }
@@ -473,6 +476,9 @@ public static class Groceries
         if (ShopTrip.Plan(world, npc, store, g.WalkMin, g.Big.StayMin, g.SlackMin, nowMs, ordered: true) is not { } plan)
             return CareerWork.CatalogOf(world) is { } careers && !CareerWork.PlaceIsOpen(world, careers, g.LocationType, nowMs + ShopTrip.WalkMs(world, npc, store, g.WalkMin)) ? "o mercado está fechado na chegada" : "não dá tempo antes do turno";
         if (units <= 0 && ListOf(world, g, g.Big, household, house, nowMs) <= 0) return "a despensa está cheia";
+        long price = store.Prices.GetValueOrDefault(new ResourceType(g.Resource)), basic = RulesOf(world)?.Shortfall is { } sf ? Shortfall.BasicPrice(sf, store) : 0;
+        if (npc.Wallet.Amount < (basic > 0 ? Math.Min(basic, price) : price) && (basic <= 0 || Shortfall.TabRoom(world, RulesOf(world)!.Shortfall!, npc, store, nowMs) < basic))
+            return $"falta dinheiro: a unidade custa {price} e você tem {npc.Wallet.Amount}";
         Begin(world, ctx, npc, house, store, big: true, freshOnly: false, units, plan, delivery: false, nowMs);
         return null;
     }
@@ -483,6 +489,7 @@ public static class Groceries
         foreach (var store in world.Workplaces)
         {
             if (store.Closed || store.LocationType.Id != rule.LocationType || store.Stock.GetValueOrDefault(resource) < 1 || store.Prices.GetValueOrDefault(resource) <= 0) continue;
+            if (npc.Wallet.Amount < store.Prices.GetValueOrDefault(resource)) return $"falta dinheiro: a unidade custa {store.Prices.GetValueOrDefault(resource)} e você tem {npc.Wallet.Amount}";
             var run = rule.Fair is { } fair ? RunOf(fair) : g.Big;
             long walk = WalkMs(world, g, npc, store);
             if (ShopTrip.Plan(world, npc, walk, run.StayMin, g.SlackMin, nowMs, rule.LocationType, ordered: true) is not { } plan)

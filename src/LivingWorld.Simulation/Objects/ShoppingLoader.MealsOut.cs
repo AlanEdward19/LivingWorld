@@ -50,7 +50,7 @@ public static partial class ShoppingLoader
         const string at = Root + ".mealsOut";
         rules = null;
         if (groceries is null) return $"{at}: precisa de groceries (come fora quem não tem comida ou tempo em casa)";
-        if (node is not JsonObject m) return $"{at}: {{resource, places, hungerBelow, cookMin, slackMin?, tiredBelow?, tiredEveryHours?, pointCoins?, takeaway?, lunch?, choresWait?}}";
+        if (node is not JsonObject m) return $"{at}: {{resource, places, hungerBelow, cookMin, slackMin?, tiredBelow?, tiredEveryHours?, pointCoins?, takeaway?, takeawayHoldMin?, lunch?, choresWait?}}";
         if (Within(m["resource"], $"{at}.resource", 1, 100000, out var res) is { } r1) return r1;
         if (!resource(res)) return $"{at}.resource: recurso com descritor em Objects";
         if (Within(m["hungerBelow"], $"{at}.hungerBelow", 0, 100, out var hunger) is { } r2) return r2;
@@ -60,6 +60,7 @@ public static partial class ShoppingLoader
         if (Within(m["tiredEveryHours"], $"{at}.tiredEveryHours", 0, 720, out var every, optional: true) is { } r6) return r6;
         if (Within(m["pointCoins"], $"{at}.pointCoins", 0, 100, out var point, optional: true) is { } r7) return r7;
         if (Flag(m["takeaway"], $"{at}.takeaway", out bool takeaway) is { } r8) return r8;
+        if (Within(m["takeawayHoldMin"], $"{at}.takeawayHoldMin", 0, 1440, out var hold, optional: true) is { } r10) return r10;
         if (Flag(m["choresWait"], $"{at}.choresWait", out bool chores) is { } r9) return r9;
         if (m["places"] is not JsonArray { Count: > 0 } array) return $"{at}.places: lista de {{locationType, walkMin, stayMin, gains, diet}}";
         var places = new List<MealPlace>();
@@ -104,7 +105,7 @@ public static partial class ShoppingLoader
             lunch = new LunchRules(items, (int)pack);
         }
 
-        rules = new MealsOutRules((int)res, places, hunger, (int)cook, (int)slack, tired, every, point, takeaway, lunch, chores);
+        rules = new MealsOutRules((int)res, places, hunger, (int)cook, (int)slack, tired, every, point, takeaway, lunch, chores, (int)hold);
         return null;
     }
 

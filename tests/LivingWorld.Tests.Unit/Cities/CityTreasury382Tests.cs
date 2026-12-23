@@ -73,26 +73,34 @@ public class CityTreasury382Tests
         Assert.True(treasury >= 4 * 150, $"o caixa inicial ({treasury}) não cobre um mês da aposentadoria");
     }
 
-    /// <summary>As idas ao mercado da Dona Lúcia em 14 dias (despensa normal, sem o aluguel como em <c>Groceries298Tests</c>) e a fome mínima de todos.</summary>
-    private static (long Runs, double MinHunger) Trips(ulong seed, bool gap)
+    /// <summary>As idas às compras da Dona Lúcia em 14 dias (despensa normal, sem o aluguel como em <c>Groceries298Tests</c>; o mercado, o supermercado e a feira), quantas delas foram só pelo fresco (a
+    /// rápida, a feira) com menos de <c>minGapDays</c> da volta da anterior, e a fome mínima de todos.</summary>
+    private static (long Runs, int Soon, double MinHunger) Trips(ulong seed, bool gap)
     {
         var run = Couple(body: false, 7, seed, root =>
         {
             root.Remove("Tenancies");
             SandboxFixtures.WithoutHaulChoice(root); // #422: as duas pontas na agenda em que a cadência foi achada (a ida à loja de móveis muda o dia de quem compra); a busca é medida na NpcFetchesFurniture422Tests
-            SandboxFixtures.WithoutMealsOut349(root); // #349: com o supermercado e a feira ela vai ao mercado 3 a 4 vezes em 14 dias com ou sem a espera; a cadência é a do mundo de um mercado só
             if (!gap) SandboxFixtures.WithoutFreshRunGap(root);
         });
         var world = run.World;
         var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
         double minHunger = 100;
+        long back = 0;
+        int soon = 0;
         Live(run, 14, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
+            if (w.Food?.Of(lucia.Household!.Value.Value)?.Trip is { Meal: null } t && t.BackMs != back)
+            {
+                if (back > 0 && !t.Big && t.AtMs - back < 2 * 24L * WorldMillis.PerHour) soon++;
+                back = t.BackMs;
+            }
+
             foreach (var n in w.Npcs) if (n.IsAlive && n.Household is not null) minHunger = Math.Min(minHunger, HomeLife.Value(w, n, "hunger", now) ?? 100);
         });
         var a = world.Food!.Of(lucia.Household!.Value.Value)!;
-        return (a.BigRuns + a.TopUps + a.Deliveries, minHunger);
+        return (a.BigRuns + a.TopUps + a.FairRuns + a.Deliveries, soon, minHunger); // #349: a ida à feira também é uma ida
     }
 
     [Trait("Speed", "Slow")]
@@ -103,13 +111,15 @@ public class CityTreasury382Tests
         // comida dura mais e o controle da semente 11 caiu de 7 para 6 idas; nas três, 6/5/8 sem a espera e 5/5/5 com ela
         // #495 (AD-355): com o mercado na escolha do tempo livre de casa vazia o controle das três ficou 5/6/6 (nenhuma passa de 6) e a espera 5/5/5; a semente 7 (a das medidas do sandbox) entra na
         // soma: 7 sem a espera, 5 com ela. Mais uma semente é mais um braço "com a espera" entre 2 e 6 idas
+        // #349: com o supermercado e a feira na conta, a compra grande dura mais e o total de idas do controle já fica em 5 ou 6; o que a espera tira é a ida só pelo fresco logo depois de outra (a rápida na
+        // quinta e a feira no sábado, a rápida dois dias depois da feira). É ela que se conta agora, no mundo de hoje: em 12 sementes e todas as casas, 98 idas antes de 2 dias sem a espera e 45 com ela
         ulong[] seeds = [11, 275, 280, 7];
         var before = seeds.Select(s => Trips(s, gap: false)).ToList();
         var after = seeds.Select(s => Trips(s, gap: true)).ToList();
-        string table = string.Join(", ", seeds.Select((s, i) => $"{s}: {before[i].Runs} -> {after[i].Runs} idas, fome mínima {before[i].MinHunger:F0} -> {after[i].MinHunger:F0}"));
+        string table = string.Join(", ", seeds.Select((s, i) => $"{s}: {before[i].Runs} -> {after[i].Runs} idas ({before[i].Soon} -> {after[i].Soon} cedo demais), fome mínima {before[i].MinHunger:F0} -> {after[i].MinHunger:F0}"));
 
-        // #353: com a ida custando o caminho real o controle ficou em 6/5/7 (18 idas, no limite de 6 por semente); a espera ainda tira idas (5/5/6) e o controle passa da cadência em alguma
-        Assert.True(before.Sum(b => b.Runs) > after.Sum(a => a.Runs) && before.Max(b => b.Runs) > 6, $"o controle (sem a espera) não passou da cadência: {table}");
+        Assert.True(before.Sum(b => b.Soon) >= 3, $"o controle (sem a espera) não voltou cedo demais pelo fresco: {table}");
+        Assert.True(after.All(a => a.Soon == 0), $"com a espera, ninguém volta só pelo fresco antes do prazo: {table}");
         Assert.All(after, a => Assert.InRange(a.Runs, 2L, 6L)); // de 1 a 3 idas por semana (a #328)
         Assert.True(after.Min(a => a.MinHunger) >= before.Min(b => b.MinHunger), $"fome mínima: {table}");
     }

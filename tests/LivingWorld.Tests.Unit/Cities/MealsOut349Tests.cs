@@ -286,6 +286,153 @@ public class MealsOut349Tests
         Assert.All(new[] { Super, Snack, Restaurant }, t => Assert.False(Groceries.HasStallNow(world, At(t))));
     }
 
+    // ------------------------------------------------------------------------------------------------ o dinheiro da comida, a criança, o doente e o jogador
+
+    /// <summary>A casa do casal com uma filha de 8 anos.</summary>
+    private static void WithChild(JsonObject root)
+    {
+        var members = root["AuthoredHouseholds"]![0]!["Members"]!.AsArray();
+        var bia = members[1]!.DeepClone().AsObject();
+        (bia["Name"], bia["Sex"], bia["AgeYears"]) = ("Bia", "Female", 8);
+        foreach (var key in new[] { "Spouse", "Workplace", "Skills" }) bia.Remove(key);
+        members.Add(bia);
+    }
+
+    /// <summary>A carteira da casa com a comida até a renda e <paramref name="meals"/> refeições da lanchonete.</summary>
+    private static void PayFor(WorldState world, Household home, Npc buyer, int meals)
+    {
+        foreach (var id in home.Members) { var n = world.FindNpc(id)!; n.TryDebitWallet(n.Wallet); }
+        long now = world.CurrentDate.TotalMilliseconds;
+        var g = Groceries.RulesOf(world)!.Groceries!;
+        long food = (long)Math.Ceiling(IncomeBudget.FoodUntil(world, g, home, Shortfall.IncomeInDays(world, home, now) ?? 1, Shortfall.RulesOf(world)!.UntilIncome!.ExtraDays, now) - 1e-9) * Groceries.FreshPrice(world, g);
+        buyer.CreditWallet(new Money(food + meals * world.Workplaces.Single(w => w.LocationType.Id == Snack).Prices[Meal]));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    [InlineData(3, 2)]
+    public void When_the_money_does_not_cover_everyone_the_child_eats_first_and_the_food_until_the_income_stays_in_the_wallet(int meals, int brought)
+    {
+        var (run, home, food) = House(edit: WithChild);
+        var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
+        var bia = world.Npcs.Single(n => n.Name == "Bia");
+        EmptyPantry(world, home);
+        SetHunger(world, marina, 30);
+        SetHunger(world, rafael, 15); // com mais fome que ela
+        SetHunger(world, bia, 40);
+        PayFor(world, home, marina, meals);
+        Assert.True(TryGo(world, marina, home, food));
+        var trip = food.Trip!;
+        Assert.Equal(Snack, world.FindWorkplace(new WorkplaceId(trip.Store))!.LocationType.Id);
+        RunUntil(run, () => trip.Done);
+        Assert.Equal(brought, trip.Carried);
+        if (brought == 0) return;
+        Assert.Equal(brought == 1 ? [bia.Id.Value] : null, trip.For?.ToArray());
+        RunUntil(run, () => food.Trip is null);
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (brought == 1)
+        {
+            Assert.Equal(0, FoodSpoilage.Usable(world, rafael, home, Meal.Id, now)); // guardada para a criança: o pai não come a refeição dela
+            Assert.Equal(1, FoodSpoilage.Usable(world, bia, home, Meal.Id, now));
+            Assert.Equal(1, FoodSpoilage.Usable(world, rafael, home, Meal.Id, now + 121 * 60_000L)); // passado o prazo do dado, é de quem quiser
+        }
+
+        double before = HomeLife.Value(world, bia, "hunger", now) ?? 0;
+        RunUntil(run, () => (HomeLife.Value(world, bia, "hunger", world.CurrentDate.TotalMilliseconds) ?? 0) > before + 20, hours: 2); // e ela come a refeição que veio
+    }
+
+    [Fact]
+    public void The_sick_one_does_not_go_and_eats_what_is_brought_unless_nauseous()
+    {
+        foreach (bool nausea in new[] { false, true })
+        {
+            var (run, home, food) = House();
+            var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
+            long now = world.CurrentDate.TotalMilliseconds;
+            Assert.True(BodySymptoms.Start(world, rafael, new LivingWorld.Domain.Objects.SymptomCause("test-sick", [new(nausea ? "nausea" : "weakness", 100)], RiseMin: 0, HoldMin: 600, FallMin: 60), now));
+            EmptyPantry(world, home);
+            SetHunger(world, marina, 30);
+            SetHunger(world, rafael, 20);
+            if (!nausea) Assert.False(TryGo(world, rafael, home, food)); // de cama, não sai
+            Assert.True(TryGo(world, marina, home, food));
+            var trip = food.Trip!;
+            RunUntil(run, () => trip.Done);
+            Assert.Equal(nausea ? 0 : 1, trip.Carried); // o enjoado recusa a comida: não se compra para estragar
+        }
+    }
+
+    [Fact]
+    public void The_lunch_of_the_shift_leaves_the_food_money_of_the_house_alone()
+    {
+        var (run, home, food) = House(hour: 7);
+        var (world, marina) = (run.World, run.Marina);
+        long now = world.CurrentDate.TotalMilliseconds, noon = now + 5 * WorldMillis.PerHour;
+        EmptyPantry(world, home);
+        PayFor(world, home, marina, meals: 1);
+        marina.TryDebitWallet(new Money(3 * Groceries.FreshPrice(world, Groceries.RulesOf(world)!.Groceries!))); // falta dinheiro para a comida de casa e o almoço
+        Assert.True(marina.Wallet.Amount >= 9, "a carteira paga a refeição");
+        Assert.Equal(0, MealsOut.AtBreak(world, marina, null, noon, now));
+        Assert.Equal((1, 0), ((int)food.LunchesMissed, (int)food.LunchesBought));
+        marina.CreditWallet(new Money(200));
+        Assert.Equal(1, MealsOut.AtBreak(world, marina, null, noon, now));
+    }
+
+    [Fact]
+    public void The_goal_never_sends_the_player_to_a_stall_that_is_not_there()
+    {
+        foreach (bool saturday in new[] { false, true })
+        {
+            var (run, home, _) = House(hour: 8, body: true);
+            var (world, marina) = (run.World, run.Marina);
+            while (saturday && world.CurrentDate.TotalMilliseconds < (5 * 24 + 8) * (long)WorldMillis.PerHour) run.Host.Cycle(run.Service);
+            EmptyPantry(world, home);
+            if (marina.Wallet.Amount < 50) marina.CreditWallet(new Money(50));
+            SetHunger(world, marina, 10);
+            var step = PlayerGoals.Of(world, marina).Single(g => g.Kind == "need.hunger").Step!;
+            Assert.Equal("Banca com comida", step.Label);
+            var there = world.Workplaces.Where(w => w.Location == new CellCoord(step.X, step.Y) && w.Prices.ContainsKey(Food)).ToList();
+            Assert.Contains(there, w => Groceries.HasStallNow(world, w));
+            var fair = world.Workplaces.Single(w => w.LocationType.Id == Fair);
+            Assert.Equal(saturday, Groceries.HasStallNow(world, fair));
+        }
+    }
+
+    [Fact]
+    public void The_player_without_money_is_told_before_the_walk_and_the_wheel_hides_what_does_not_fit_before_the_shift()
+    {
+        var (run, home, food) = House(hour: 18, body: true);
+        var (world, marina) = (run.World, run.Marina);
+        IReadOnlyList<string> Places() => PlayerInteractions.Offers(world, marina).Single(o => o.Kind == PlayerInteractions.ErrandsKind).Uses!.Select(u => u.Id)
+            .Where(id => id.StartsWith(PlayerInteractions.StorePrefix, StringComparison.Ordinal) || id.StartsWith(PlayerInteractions.EatOutPrefix, StringComparison.Ordinal)).ToList();
+        marina.TryDebitWallet(marina.Wallet);
+        var broke = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, home.Id.Value, PlayerInteractions.StorePrefix + Super);
+        Assert.Contains("falta dinheiro", broke.Error);
+        Assert.Null(food.Trip); // recusada antes da caminhada
+        Assert.NotEmpty(Places());
+
+        // a mesma roda com o turno a 20 min: nada que não caiba antes dele
+        var (morning, _, _) = House(hour: 7, body: true);
+        (world, marina) = (morning.World, morning.Marina);
+        long now = world.CurrentDate.TotalMilliseconds;
+        var next = HomePlan.NextCommitment(world, marina, now)!.Value;
+        while (next.Leave - world.CurrentDate.TotalMilliseconds > 20 * 60_000L) morning.Host.Cycle(morning.Service);
+        Assert.False(CareerWork.IsAway(world, marina));
+        Assert.Empty(Places());
+    }
+
+    /// <summary>Sem os blocos da #349 o mundo não guarda nada dela: os campos novos não aparecem no retrato (conferido contra a <c>main</c> no PR: em 3 dias só diferem os textos e os lugares do catálogo) e com eles aparecem.</summary>
+    [Fact]
+    public void Without_the_blocks_the_snapshot_has_none_of_the_new_fields()
+    {
+        string[] fields = ["MealsOut", "MealsOutCoins", "LastMealOutMs", "Lunchboxes", "LunchesBought", "LunchesMissed", "Lunchbox", "FairDay", "FairRuns", "Meal", "Fair", "Held", "For"];
+        string Json(Fortnight f) => WorldSnapshot.Serialize(f.World);
+        string before = Json(Live14(11, before: true)), after = Json(Live14(11));
+        Assert.All(fields, f => Assert.DoesNotContain($"\"{f}\":", before));
+        Assert.Contains("\"MealsOut\":", after);
+        Assert.Contains("\"Lunchboxes\":", after);
+    }
+
     // ------------------------------------------------------------------------------------------------ o dado
 
     [Theory]
@@ -295,6 +442,7 @@ public class MealsOut349Tests
     [InlineData("groceries.minuteCost", -1)]
     [InlineData("mealsOut.resource", 999)]
     [InlineData("mealsOut.choresWait", 3)]
+    [InlineData("mealsOut.takeawayHoldMin", -1)]
     [InlineData("mealsOut.places[0].stayMin", 0)]
     [InlineData("mealsOut.places[0].gains[0].need", "vento")]
     [InlineData("mealsOut.lunch.box[0].share", 2)]

@@ -41,7 +41,7 @@ public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, i
 /// <summary>#349: a comida de fora (<c>Shopping.mealsOut</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Resource</c>: a refeição que os lugares vendem. Quem está em casa com a fome abaixo de
 /// <c>HungerBelow</c> sai para comer quando a casa está sem comida, quando não há refeição pronta e o compromisso sai antes de dar para cozinhar (<c>CookMin</c>), ou quando está cansado demais para cozinhar
 /// (o sono abaixo de <c>TiredBelow</c>; a casa faz isso no máximo uma vez a cada <c>TiredEveryHours</c>). <c>PointCoins</c>: quantas moedas vale um ponto de necessidade na escolha do lugar. <c>Takeaway</c>: traz
-/// a refeição de quem ficou em casa com fome. <c>Lunch</c>: o almoço do turno (a marmita ou a compra perto do trabalho); nulo: a pausa alimenta de graça, como antes.
+/// a refeição de quem ficou em casa com fome, até onde vai o dinheiro (a criança e quem tem mais fome primeiro; se não há para todos, a refeição fica guardada para eles por <c>TakeawayHoldMin</c>). <c>Lunch</c>: o almoço do turno (a marmita ou a compra perto do trabalho); nulo: a pausa alimenta de graça, como antes.
 /// <c>ChoresWait</c>: o afazer que fica para depois da refeição (a louça) espera também quem está cozinhando agora, fora do hábito da casa: quem volta do turno sem ter comido cozinha a qualquer hora.</summary>
 public sealed record MealsOutRules(
     int Resource, IReadOnlyList<MealPlace> Places, double HungerBelow, int CookMin, int SlackMin = 10,
@@ -50,7 +50,8 @@ public sealed record MealsOutRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PointCoins = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Takeaway = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LunchRules? Lunch = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ChoresWait = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ChoresWait = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int TakeawayHoldMin = 0);
 
 /// <summary>#349: um lugar de comer (a lanchonete, o restaurante): a caminhada (como em <see cref="GroceryStore"/>), quanto fica, o que a refeição dá na hora e o que ela vale na dieta (0 a 1).</summary>
 public sealed record MealPlace(int LocationType, int WalkMin, int StayMin, IReadOnlyList<NeedGain> Gains, double Diet);

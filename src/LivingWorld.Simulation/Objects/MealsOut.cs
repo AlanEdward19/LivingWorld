@@ -103,13 +103,13 @@ public static class MealsOut
         if (text is not null) Groceries.Say(world, npc, nowMs, text, 0, 0, Groceries.PlaceName(world, to.Store));
     }
 
-    /// <summary>Os lugares de comer que o corpo do jogador pode escolher agora (abertos na chegada): o tipo, o nome, o preço e os minutos a pé.</summary>
+    /// <summary>Os lugares de comer que o corpo do jogador pode escolher agora (abertos na chegada, com volta antes do turno): o tipo, o nome, o preço e os minutos a pé.</summary>
     public static IReadOnlyList<(int Type, string Name, long Price, int WalkMin)> Offers(WorldState world, Npc npc, long nowMs)
     {
-        if (RulesOf(world) is not { } m || CareerWork.CatalogOf(world) is not { } careers) return [];
+        if (RulesOf(world) is not { } m) return [];
         var list = new List<(int, string, long, int)>();
         foreach (var e in Eateries(world, m, npc))
-            if (CareerWork.PlaceIsOpen(world, careers, e.Place.LocationType, nowMs + e.WalkMs))
+            if (ShopTrip.Plan(world, npc, e.WalkMs, e.Place.StayMin, m.SlackMin, nowMs, e.Place.LocationType, ordered: true) is not null)
                 list.Add((e.Place.LocationType, Groceries.PlaceName(world, e.Store), e.Price, (int)Math.Ceiling(e.WalkMs / (double)MinuteMs)));
         return list;
     }
@@ -152,7 +152,26 @@ public static class MealsOut
         world.FoodLedger().Out--;
         world.FoodChanged();
         if (trip.Carried > 0 && RulesOf(world) is { } m) FoodSpoilage.Stash(world, household, m.Resource, trip.Carried, trip.CarriedCoins, freshOnly: true, Groceries.PerDay(g, household), nowMs);
+        if (trip is { Carried: > 0, For: { } who } && RulesOf(world) is { TakeawayHoldMin: > 0 } hold) house.Held = who.Select(id => new MealHeld(id, nowMs + hold.TakeawayHoldMin * MinuteMs)).ToList();
         ShopTrip.Return(world, ctx, npc);
+    }
+
+    /// <summary>As refeições deste recurso guardadas para outros da casa, que esta pessoa não come.</summary>
+    internal static long HeldForOthers(WorldState world, HouseFood house, Npc npc, int resource, long nowMs)
+    {
+        if (house.Held is not { } held || RulesOf(world)?.Resource != resource) return 0;
+        long units = 0;
+        foreach (var h in held) if (h.Npc != npc.Id.Value && h.UntilMs > nowMs && world.FindNpc(new NpcId(h.Npc)) is { IsAlive: true }) units++;
+        return units;
+    }
+
+    /// <summary>A pessoa sentou para comer: a refeição dela não está mais guardada (e a que venceu volta a ser de todos).</summary>
+    internal static void Release(WorldState world, Household household, Npc npc, long nowMs)
+    {
+        if (world.Food?.Of(household.Id.Value) is not { Held: { } held } house) return;
+        held.RemoveAll(h => h.Npc == npc.Id.Value || h.UntilMs <= nowMs);
+        if (held.Count == 0) house.Held = null;
+        world.FoodChanged();
     }
 
     private static bool Eat(WorldState world, Npc npc, Household household, HouseFood house, GroceryTrip trip, long nowMs)
@@ -166,11 +185,23 @@ public static class MealsOut
         house.MealsOut++;
         house.MealsOutCoins += coins;
         house.LastMealOutMs = nowMs;
-        long carried = 0;
-        if (m.Takeaway)
+        if (m.Takeaway && Groceries.RulesOf(world)?.Groceries is { } g)
+        {
+            var hungry = new List<(bool Child, double Level, long Id)>();
             foreach (var id in household.Members)
-                if (id != npc.Id && world.FindNpc(id) is { IsAlive: true } mate && CriticalNeeds.AtHomeNow(world, mate) && (HomeLife.Value(world, mate, Hunger, nowMs) ?? 100) < m.HungerBelow) carried++;
-        if (carried > 0 && Pay(world, npc, store, m.Resource, carried) is { } more) (trip.Carried, trip.CarriedCoins) = (carried, more);
+                if (id != npc.Id && world.FindNpc(id) is { IsAlive: true } mate && CriticalNeeds.AtHomeNow(world, mate) && (HomeLife.Value(world, mate, Hunger, nowMs) ?? 100) is var level && level < m.HungerBelow
+                    && BodySymptoms.Refusing(world, mate, Hunger, nowMs) is null) // quem está enjoado não pede: a refeição estragaria
+                    hungry.Add((mate.AgeYears(world.CurrentDate) < g.MinAgeYears, level, id.Value));
+            long price = store.Prices.GetValueOrDefault(new ResourceType(m.Resource));
+            long carried = Math.Min(hungry.Count, Math.Min(store.Stock.GetValueOrDefault(new ResourceType(m.Resource)), // o dinheiro da comida até a renda e o das contas ficam: leva as que dá
+                Math.Max(0, trip.Meal == Ordered ? npc.Wallet.Amount : Affordable(world, g, npc, household, trip.Meal!, nowMs)) / price));
+            if (carried > 0 && Pay(world, npc, store, m.Resource, carried) is { } more)
+            {
+                (trip.Carried, trip.CarriedCoins) = (carried, more);
+                if (carried < hungry.Count) trip.For = hungry.OrderByDescending(h => h.Child).ThenBy(h => h.Level).ThenBy(h => h.Id).Take((int)carried).Select(h => h.Id).ToList();
+            }
+        }
+
         Groceries.Say(world, npc, nowMs, "ateOut", 1 + trip.Carried, coins + trip.CarriedCoins, Groceries.PlaceName(world, store));
         return true;
     }
@@ -231,9 +262,10 @@ public static class MealsOut
         if (job is null && FromPantry(world, null, npc, atMs) is > 0 and var packed) return packed;
         var house = npc.Household is { } hid ? world.Food?.Of(hid.Value) : null;
         Eatery? best = null;
+        long money = npc.Household is { } own && world.FindHousehold(own) is { } family && Groceries.RulesOf(world)?.Groceries is { } g ? Affordable(world, g, npc, family, Empty, atMs) : npc.Wallet.Amount; // a comida da casa até a renda vem antes
         if (CareerWork.CatalogOf(world) is { } careers)
             foreach (var e in Eateries(world, m, npc))
-                if (e.Price <= npc.Wallet.Amount && CareerWork.PlaceIsOpen(world, careers, e.Place.LocationType, atMs) && (best is not { } b || e.Price < b.Price)) best = e;
+                if (e.Price <= money && CareerWork.PlaceIsOpen(world, careers, e.Place.LocationType, atMs) && (best is not { } b || e.Price < b.Price)) best = e;
         if (best is { } to && Pay(world, npc, to.Store, m.Resource, 1) is { } coins)
         {
             if (house is not null) { house.LunchesBought++; house.MealsOutCoins += coins; world.FoodChanged(); }

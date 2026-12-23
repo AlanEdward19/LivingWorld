@@ -339,6 +339,8 @@ public static class FoodSpoilage
     {
         long stock = household.Stock.GetValueOrDefault(new ResourceType(resource));
         if (RulesOf(world) is not { } rules || rules.Item(resource) is null || world.Food?.Of(household.Id.Value) is not { } house) return stock;
+        if (house.Held is not null) stock -= MealsOut.HeldForOthers(world, house, npc, resource, ms); // #349: a refeição guardada para outro da casa
+        if (stock <= 0) return 0;
         long refused = Refused(world, rules, npc, house, household, resource, ms);
         return refused == 0 || EatsAnyway(world, rules, npc, house, household, resource, ms) ? stock : stock - refused;
     }
@@ -519,6 +521,7 @@ public static class FoodSpoilage
     {
         if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return;
         bool eating = use.Effects.Any(e => e.Need == "hunger" && e.PerHour > 0);
+        if (eating) MealsOut.Release(world, household, npc, nowMs);
         bool cooking = !eating && use.Produces is { Count: > 0 };
         HouseFood? house = null;
         var worst = Look.Fresh;
