@@ -21,6 +21,7 @@ signal fauna_changed() ## animais (cidade) ou bandos (mundo)
 signal items_changed() ## espólio no chão e objetos inventados
 signal climate_changed()
 signal works_changed(ids: Array) ## AD-193: obras em andamento (fração, turma, quem está no lote, parada) mudaram
+signal wells_changed() ## #194: poços e chafarizes (água, acesso, estado, novo, abandonado) mudaram
 signal roads_changed() ## ruas mudaram (retrato, delta `roadUpserts`/`roadRemoved` ou releitura da camada): só o chão redesenha
 
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -30,6 +31,7 @@ const Ground := preload("res://Store/city_ground.gd")
 const Roads := preload("res://Store/road_book.gd")
 const ScopeDelta := preload("res://Store/scope_delta.gd")
 const Works := preload("res://Store/work_book.gd")
+const Wells := preload("res://Store/well_book.gd")
 
 var kind := ""
 var terrain_rev := 0 ## #249: sobe quando o terreno ou os rios mudam de verdade (o desenho do chão só refaz nesse caso)
@@ -54,6 +56,7 @@ var fauna_groups: Dictionary = {} ## "espécie:região" -> bando (escopo Mundo)
 var leavings: Dictionary = {} ## id -> espólio no chão
 var objects: Dictionary = {} ## id -> peça inventada
 var works: Dictionary = {} ## AD-193: id da obra -> obra em andamento (Works.parse), só no escopo Cidade
+var wells: Dictionary = {} ## #194: id -> poço ou chafariz (Wells.parse), só no escopo Cidade
 var climate: Dictionary = {} ## estação e clima do escopo (Parse.climate); vazio = não modelado
 var last_tick := -1 ## tick do último snapshot ou delta aplicado (AD-172: processos rest/food avançam sozinhos)
 var climate_regions: Array = [] ## camada Climate do mundo (Parse.climate_regions): [{region, cell, temperature, drought, weather}]
@@ -165,7 +168,7 @@ func _read(envelope: Dictionary) -> void:
 ## Traz para cá o que o rascunho leu (só referências: O(1) por campo) e avisa como o carregamento na hora avisava.
 func _adopt(draft, scope: String) -> void:
 	# #536: o que o retrato novo substitui é solto fora do fio principal (o mundo inteiro da metrópole, ~40 ms aqui)
-	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, leavings, objects, works,
+	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, leavings, objects, works, wells,
 		null if is_same(roads, draft.roads) else roads, terrain if scope == "World" and not is_same(terrain, draft.terrain) else null])
 	kind = draft.kind
 	last_tick = draft.last_tick
@@ -183,6 +186,7 @@ func _adopt(draft, scope: String) -> void:
 	leavings = draft.leavings
 	objects = draft.objects
 	works = draft.works
+	wells = draft.wells
 	climate = draft.climate
 	if scope == "City":
 		city = draft.city
@@ -280,7 +284,7 @@ func _load_processes(living: Variant) -> void:
 
 
 func _clear_observable() -> void:
-	for bag in [building_states, crops, animals, fauna_groups, leavings, objects, works]:
+	for bag in [building_states, crops, animals, fauna_groups, leavings, objects, works, wells]:
 		bag.clear()
 	climate = {}
 
@@ -304,6 +308,7 @@ func _load_observable(state: Dictionary) -> void:
 		objects[int(raw.id)] = Parse.object(raw)
 	climate = Parse.climate(state.get("climate"))
 	Works.load_snapshot(self, state)
+	Wells.load_snapshot(self, state)
 
 
 func _load_roads(state: Variant, layer: Variant = null) -> void:
@@ -527,6 +532,7 @@ func apply_delta(envelope: Dictionary) -> void:
 	ScopeDelta.apply_roads(self, delta)
 	FrameCost.add("roads", started)
 	Works.apply_delta(self, delta)
+	Wells.apply_delta(self, delta)
 	if kind == "City" and not delta.get("indicators", []).is_empty() and city.has("indicators"):
 		for update in delta.indicators:
 			if update.get("key") != null and update.get("value") != null:

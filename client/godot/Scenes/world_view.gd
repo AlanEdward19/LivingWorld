@@ -13,6 +13,7 @@ const EventMarkers := preload("res://Scenes/render/event_markers.gd")
 const CropRenderer := preload("res://Scenes/render/crop_renderer.gd")
 const FaunaRenderer := preload("res://Scenes/render/fauna_renderer.gd")
 const ItemRenderer := preload("res://Scenes/render/item_renderer.gd")
+const WellRenderer := preload("res://Scenes/render/well_renderer.gd")
 const GroundRenderer := preload("res://Scenes/render/ground_renderer.gd")
 const RouteLine := preload("res://Scenes/render/route_line.gd")
 const BuildingLabels := preload("res://Scenes/render/building_labels.gd")
@@ -39,6 +40,7 @@ var events: EventMarkers
 var crops: CropRenderer
 var fauna: FaunaRenderer
 var items: ItemRenderer
+var wells: WellRenderer ## poços e chafarizes (#194)
 var ground: GroundRenderer ## ruas e lotes que o motor expõe (AD-177)
 var building_labels: BuildingLabels ## função/nome dos prédios, só de perto
 var route_line: RouteLine ## rota restante de quem está selecionado ou sendo seguido (AD-181)
@@ -130,6 +132,9 @@ func build_next() -> bool:
 			items = ItemRenderer.new()
 			items.name = "ItemRenderer"
 			add_child(items)
+			wells = WellRenderer.new()
+			wells.name = "WellRenderer"
+			add_child(wells)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
 			add_child(route_line)
@@ -153,6 +158,7 @@ func bind(p_store, p_labels) -> void:
 	crops.store = store
 	fauna.store = store
 	items.store = store
+	wells.store = store
 	ground.store = store
 	store.roads_changed.connect(_mark_ground)
 	store.building_removed.connect(_on_building_gone)
@@ -165,6 +171,7 @@ func bind(p_store, p_labels) -> void:
 	store.crops_changed.connect(_rebuild_crops)
 	store.fauna_changed.connect(_rebuild_fauna)
 	store.items_changed.connect(_rebuild_items)
+	store.wells_changed.connect(_refresh_wells)
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
@@ -244,6 +251,7 @@ func _on_reloaded(kind: String) -> void:
 		_rebuild_fauna()
 	if _layer_changed("items", [scope_key, store.leavings, store.objects, bounds], scope_changed):
 		_rebuild_items()
+	_refresh_wells()
 	FrameCost.add("reload.layers", started)
 	started = Time.get_ticks_usec()
 	_apply_climate()
@@ -307,6 +315,12 @@ func _rebuild_fauna() -> void:
 func _rebuild_items() -> void:
 	items.bounds_filter = _scope_bounds()
 	items.rebuild()
+
+
+## Poço novo, secando, gasto ou em obra (#194): o desenho compara o que mostra e só refaz se mudou.
+func _refresh_wells() -> void:
+	wells.bounds_filter = _scope_bounds()
+	wells.refresh()
 
 
 ## Estado novo de prédio: só redesenha os que mudaram de aparência (função, placa, fechado).
@@ -373,6 +387,7 @@ func _on_buildings_changed(ids: Array) -> void:
 func _on_works_changed(ids: Array) -> void:
 	if store.kind != "City":
 		return
+	_refresh_wells()
 	var missing := {}
 	for id in ids:
 		var work = store.works.get(int(id))

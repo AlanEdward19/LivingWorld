@@ -10,6 +10,7 @@ const Describe := preload("res://Scenes/inspector_describe.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Works := preload("res://Store/work_book.gd")
 const WorkDescribe := preload("res://Scenes/work_describe.gd")
+const WellDescribe := preload("res://Scenes/well_describe.gd")
 const PackView := preload("res://Scenes/pack_view.gd") ## #456: "Leva: 2 comida, 1,5 L de água" na ficha da pessoa
 
 signal follow_requested(entity: Dictionary)
@@ -324,6 +325,8 @@ func _describe_sync(entity: Dictionary) -> Dictionary:
 			return Describe.street(store, String(id))
 		Registry.WORK: # AD-193
 			return WorkDescribe.describe(store, registry, WorkDescribe.work_of(store, int(id), server_body), hours_per_day.call(), date_of)
+		Registry.WELL: # #194
+			return WellDescribe.describe(store, int(id), server_body, date_of)
 	return {"text": "", "links": []}
 
 

@@ -8,6 +8,7 @@ const Look := preload("res://Scenes/npc_look.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Style := preload("res://Scenes/render/street_style.gd")
 const Works := preload("res://Store/work_book.gd")
+const Wells := preload("res://Store/well_book.gd")
 
 const NEAR_PIXELS := 32.0
 
@@ -68,6 +69,10 @@ func hit_at(screen: Vector2) -> Dictionary:
 	if thing != null:
 		var parts := String(thing).split(":")
 		return Registry.ref(Registry.LEAVING if parts[0] == "leaving" else Registry.ITEM, int(parts[1]))
+	var well = nearest(app.world_view.wells.positions, camera, screen, 22.0) # #194: o poço pronto ou a cova dele
+	if well != null:
+		var named := String(well).split(":")
+		return Registry.ref(Registry.WELL if named[0] == "well" else Registry.WORK, int(named[1]))
 	var crop = nearest(app.world_view.crops.positions, camera, screen, 22.0)
 	if crop != null:
 		return Registry.ref(Registry.CROP, int(crop))
@@ -195,6 +200,15 @@ func describe(hit: Dictionary) -> String:
 					Registry.STAGE_NAMES.get(String(crop.stage), String(crop.stage)), int(crop.expected)]
 		Registry.ANIMAL, Registry.FAUNA, Registry.LEAVING, Registry.ITEM:
 			return "%s\nclique: ficha" % app.registry.title_of(entity)
+		Registry.WELL:
+			var well = store.wells.get(int(id))
+			if well != null:
+				return "%s · %s\nclique: ficha" % [app.registry.title_of(entity), Wells.summary(well)]
+		Registry.WORK: # #194: a cova do poço (a obra com canteiro é dica do prédio)
+			var work = store.works.get(int(id))
+			if work != null:
+				return "%s · %d%% feita%s\nclique: ficha" % [app.registry.title_of(entity), int(round(float(work.progress) * 100.0)),
+					(" · parada (%s)" % String(work.halt)) if String(work.halt) != "" else ""]
 		Registry.OBJECT:
 			return "%s\nclique: ficha do objeto" % app.registry.title_of(entity)
 		Registry.STREET:
