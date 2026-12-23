@@ -13,6 +13,7 @@ const MARGIN_M := 0.45 ## quem anda não encosta na parede
 const STONE := Color("8f8a80")
 const FACETS := 3 ## pedaços por lado de cada parede de célula
 const BUMP_M := 0.16
+const FLOOR_DIP := 0.3
 const CHIMNEY_M := 1.1 ## o que a encosta tem de terra e pedra em volta do buraco da boca
 
 
@@ -47,7 +48,7 @@ static func _corner(cells: Dictionary, x: int, y: int, height: float) -> Array:
 			count += 1
 	var at := Vector2i(x, y)
 	var rough := Grid.units(ROUGH_M)
-	var floor_y := total / maxf(count, 1.0) + (Scenery.cell_hash(at, 21) - 0.5) * rough * 0.3
+	var floor_y := total / maxf(count, 1.0) # o do motor, sem sorteio: é nele que se pisa e se deita
 	var roof := height if count == 4 else height * EDGE_HEIGHT
 	return [floor_y, floor_y + roof + (Scenery.cell_hash(at, 22) - 0.3) * rough,
 		Vector3((Scenery.cell_hash(at, 23) - 0.5) * rough, 0, (Scenery.cell_hash(at, 24) - 0.5) * rough)]
@@ -72,7 +73,7 @@ static func build(cells: Dictionary, height_m: float, mouth: Vector2i) -> ArrayM
 			var c: Array = corners[at]
 			low.append(Vector3(at.x * Grid.CELL, c[0], at.y * Grid.CELL) + c[2])
 			high.append(Vector3(at.x * Grid.CELL, c[1], at.y * Grid.CELL) + c[2])
-		_face(st, low[0], low[1], low[2], low[3], STONE.darkened(0.3))
+		_face(st, low[0], low[1], low[2], low[3], STONE.darkened(0.3), 0.0, 0.0)
 		if cell != mouth:
 			_face(st, high[3], high[2], high[1], high[0], STONE.darkened(0.1))
 		else: # o buraco da boca: a borda sobe até a superfície
@@ -84,14 +85,14 @@ static func build(cells: Dictionary, height_m: float, mouth: Vector2i) -> ArrayM
 			if cells.has(cell + dir):
 				continue
 			var next := (side + 1) % 4
-			_face(st, high[side], high[next], low[next], low[side], STONE)
+			_face(st, high[side], high[next], low[next], low[side], STONE, 1.0, 0.0)
 	st.generate_normals()
 	return st.commit()
 
 
 ## Um quadrado de quatro pontos no sentido horário de quem o vê, picado em pedaços que fogem do plano (`_rough`: o vizinho que divide a
-## aresta foge igual, então não há fresta).
-static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
+## aresta foge igual, então não há fresta). `top` e `base`: quanto a pedra pode subir em a-b e em d-c (0 no piso).
+static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, top := 1.0, base := 1.0) -> void:
 	st.set_smooth_group(-1)
 	for j in FACETS:
 		for i in FACETS:
@@ -99,7 +100,7 @@ static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 			for corner in [Vector2(i, j), Vector2(i + 1, j), Vector2(i + 1, j + 1), Vector2(i, j + 1)]:
 				var uv: Vector2 = corner / FACETS
 				var spot := a.lerp(b, uv.x).lerp(d.lerp(c, uv.x), uv.y)
-				p.append(spot + _rough(spot))
+				p.append(spot + _rough(spot, lerpf(top, base, uv.y)))
 			for tri in [[0, 1, 2], [0, 2, 3]]:
 				var middle: Vector3 = (p[tri[0]] + p[tri[1]] + p[tri[2]]) / 3.0
 				var tone := color.lightened(0.16 * Scenery.cell_hash(Vector2i(int(middle.x * 40.0), int(middle.z * 40.0) + int(middle.y * 700.0)), 25))
@@ -109,10 +110,13 @@ static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 
 
 ## Quanto a pedra foge do plano no ponto: ondas de comprimentos que não casam, contínuas (o mesmo ponto foge sempre igual).
-static func _rough(p: Vector3) -> Vector3:
+## `rise` 0 (o piso e o pé da parede): só afunda, FLOOR_DIP do que fugiria; a pedra não sobe por dentro da cama nem do pé de quem anda.
+static func _rough(p: Vector3, rise: float) -> Vector3:
 	var size := Grid.units(BUMP_M)
-	return Vector3(sin(p.x * 5.3 + p.y * 7.1) + sin(p.z * 8.7 - p.y * 3.9), sin(p.x * 6.1 - p.z * 4.7) + sin(p.z * 9.3 + p.x * 2.2),
+	var out := Vector3(sin(p.x * 5.3 + p.y * 7.1) + sin(p.z * 8.7 - p.y * 3.9), sin(p.x * 6.1 - p.z * 4.7) + sin(p.z * 9.3 + p.x * 2.2),
 		sin(p.z * 5.9 + p.y * 6.7) + sin(p.x * 8.3 + p.y * 4.3)) * size * 0.5
+	out.y = lerpf(-absf(out.y) * FLOOR_DIP, out.y, rise)
+	return out
 
 
 ## O passo de quem anda na galeria: de `from` por `step` (células, x e z), deslizando na parede. Nunca sai das células de gruta.

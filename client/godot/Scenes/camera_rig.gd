@@ -16,6 +16,9 @@ const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: sensibilidade,
 
 const ISO_PITCH := deg_to_rad(-35.264)
 const ISO := "iso"
+const ISO_REACH := 80.0 ## a que distância do alvo fica a câmera isométrica (na ortogonal não muda o tamanho de nada)
+const FAR := 400.0
+const HILL_TREE_M := 15.0 ## #308: a mata em cima do morro mais alto
 const THIRD := "third"
 const FIRST := "first"
 const THIRD_DISTANCE_M := 4.5 ## metros atrás do personagem (AD-197r; AD-197s3: em metros do motor, a escala do mundo muda)
@@ -189,10 +192,19 @@ func _init() -> void:
 	add_child(_pivot)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.far = 400.0
-	camera.position = Vector3(0, 0, 80)
+	camera.far = FAR
+	camera.position = Vector3(0, 0, ISO_REACH)
 	_pivot.add_child(camera)
 	_apply()
+
+
+## #308: a distância da câmera isométrica ao alvo: a de sempre no mundo plano; com relevo, recua até a borda de baixo da tela passar por cima
+## do morro mais alto (antes a serra da frente era cortada e se via o fundo por dentro dela). Só desloca no eixo do olhar: a imagem não muda.
+func iso_reach() -> float:
+	if not Grid.hilly():
+		return ISO_REACH
+	var over := Grid.hill_top + Grid.units(HILL_TREE_M) - target.y + zoom_size * 0.5 * cos(iso_pitch)
+	return maxf(ISO_REACH, over / sin(-iso_pitch))
 
 
 func _apply() -> void:
@@ -219,6 +231,9 @@ func _apply() -> void:
 		rotation = Vector3(0, yaw, 0)
 		_pivot.rotation = Vector3(iso_pitch, 0, 0)
 		camera.size = zoom_size
+		if Grid.hilly() or camera.far != FAR: # #308: o morro da frente não é cortado pela câmera
+			camera.position = Vector3(0, 0, iso_reach())
+			camera.far = maxf(FAR, camera.position.z + zoom_size * 0.5 / tan(-iso_pitch) + ISO_REACH) if Grid.hilly() else FAR
 		return
 	position = view_target
 	rotation = Vector3(0, view_yaw + (_swing if mode == THIRD else 0.0), 0)
@@ -475,7 +490,7 @@ func set_mode(value: String) -> void:
 			opened.emit({})
 		set_cursor_captured(false)
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		camera.position = Vector3(0, 0, 80)
+		camera.position = Vector3(0, 0, iso_reach())
 		camera.rotation = Vector3.ZERO
 		camera.near = 0.05
 		_pivot.position = Vector3.ZERO

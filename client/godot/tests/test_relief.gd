@@ -780,3 +780,55 @@ func test_the_skip_puts_people_back_on_the_slope() -> void:
 	check(absf(actor.position.y - Grid.lift_at(actor.position.x, actor.position.z)) < 0.005, "no chão da encosta")
 	actor.queue_free()
 	Grid.clear_hills()
+
+
+## #308: a vista isométrica com o alvo no fundo do vale: nenhum ponto do morro que cai na tela fica atrás do plano de corte da câmera.
+func test_the_hill_in_front_is_never_cut_by_the_camera() -> void:
+	Grid.clear_hills()
+	var rig := CameraRig.new()
+	rig.fit_to_map(128)
+	rig.set_zoom(60.0)
+	eq(rig.camera.position, Vector3(0, 0, 80), "no mundo plano a câmera fica onde sempre esteve")
+	eq(rig.camera.far, 400.0, "e vê até onde via")
+	_hills(128, 128, func(x: int, y: int) -> float: return 58.0 if absi(x - 64) + absi(y - 64) > 12 else 0.0)
+	for zoom: float in [22.0, 48.0, 67.0, 179.0]:
+		for turn in 4:
+			rig.target = Vector3(64, 0, 64)
+			rig.yaw = turn * PI / 2.0 + PI / 4.0
+			rig.set_zoom(zoom)
+			var pivot: Node3D = rig.camera.get_parent()
+			var see: Transform3D = (rig.transform * pivot.transform * rig.camera.transform).affine_inverse()
+			var cut := 0
+			var seen := 0
+			for y in range(0, 129, 2):
+				for x in range(0, 129, 2):
+					var p: Vector3 = see * Vector3(x, Grid.lift_at(x, y), y)
+					if absf(p.y) > zoom * 0.5 or absf(p.x) > zoom * 0.9:
+						continue
+					seen += 1
+					cut += int(-p.z < rig.camera.near or -p.z > rig.camera.far)
+			check(seen > 5 and cut == 0, "zoom %d, giro %d: %d de %d pontos cortados" % [zoom, turn, cut, seen])
+	Grid.clear_hills()
+	rig.set_zoom(60.0)
+	eq(rig.camera.position, Vector3(0, 0, 80), "de volta ao plano, a câmera volta")
+	eq(rig.camera.far, 400.0, "e a vista também")
+	rig.free()
+
+
+## #308: a pedra do piso não sobe por dentro da cama de palha nem do pé de quem anda; só afunda um pouco.
+func test_the_cave_floor_never_rises_through_a_bed_or_a_foot() -> void:
+	Grid.cell_meters = M
+	var cells := CaveMesh.gallery(_floors(), 10, Vector2i(2, 2))
+	var points: PackedVector3Array = CaveMesh.build(cells, 2.6, Vector2i(2, 2)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var floor_y := Grid.units(-2.0)
+	var seen := 0
+	var highest := -1.0
+	var lowest := 0.0
+	for p in points:
+		if p.y > floor_y + Grid.units(0.4): # acima disso é parede ou teto
+			continue
+		seen += 1
+		highest = maxf(highest, p.y - floor_y)
+		lowest = minf(lowest, p.y - floor_y)
+	check(seen > 100 and highest < 0.001, "nenhuma pedra do piso passa da altura em que se pisa (%.2f m)" % (highest * M))
+	check(lowest > -Grid.units(0.06), "e ninguém flutua mais de 6 cm (%.2f m)" % (lowest * M))
