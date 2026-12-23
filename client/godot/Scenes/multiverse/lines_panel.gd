@@ -122,6 +122,9 @@ static func _lower(text: String) -> String:
 
 func _describe(universe: Dictionary, box: VBoxContainer) -> void:
 	Kit.text("Lá é %s." % Words.date(int(universe.nowMs), calendar), box, 15)
+	if universe.get("ended") != null:
+		Kit.text("Este universo acabou no %s. Viviam %s; %s." % [Words.date(int(universe.ended.atMs), calendar), Words.plural(int(universe.ended.population), "pessoa", "pessoas"),
+			Words.plural(int(universe.ended.refugees), "escapou", "escaparam") if int(universe.ended.refugees) > 0 else "ninguém escapou"], box, 16, Kit.ERROR)
 	if universe.get("parentId") != null:
 		Kit.text("Separou-se de %s no %s." % [data.universe(String(universe.parentId)).get("name", "outra linha"), Words.date(int(universe.divergeMs), calendar)], box, 15)
 	var held := Words.held(universe)
@@ -132,8 +135,9 @@ func _describe(universe: Dictionary, box: VBoxContainer) -> void:
 func _show_buttons(chosen: Dictionary) -> void:
 	var here := bool(chosen.get("isCurrent", false))
 	var pinned := String(chosen.id) == String(base.id)
-	enter_button.disabled = here
-	enter_button.tooltip_text = "Você já está nesta linha" if here else ""
+	var over: bool = chosen.get("ended") != null
+	enter_button.disabled = here or over
+	enter_button.tooltip_text = "Você já está nesta linha" if here else ("Este universo acabou: não há para onde ir" if over else "")
 	pin_button.visible = not (pinned and here)
 	pin_button.text = "Comparar com a minha" if pinned else "Fixar para comparar"
 	var held := Words.held(chosen)

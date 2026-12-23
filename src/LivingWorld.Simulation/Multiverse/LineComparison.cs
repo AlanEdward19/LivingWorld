@@ -47,7 +47,8 @@ public sealed class LineDigest
     public long NowMs => _now.TotalMilliseconds;
     public int Alive => _people.Values.Count(p => p.Alive);
 
-    public string? NameOf(long id) => _people.GetValueOrDefault(id)?.Name;
+    /// <summary>Quem tem este id aqui é essa pessoa: casar pode trocar o nome, e viajar troca a data de nascimento, mas não os dois.</summary>
+    public bool Has(long id, string name, WorldDate birth) => _people.TryGetValue(id, out var person) && (person.Name == name || person.Birth == birth);
 
     public static long? SharedUntilMs(LineDigest a, LineDigest b) =>
         UniverseLineage.SharedUntilMs(a._seed, a._lineage, b._seed, b._lineage) is { } until

@@ -59,6 +59,7 @@ public class LineDiffTests
         world.GetOrCreateRelationship(new RelationshipKey(me.Id, friend.Id), world.CurrentDate.TotalHours);
         me.MarkPlayerCharacter("viajante");
         Assert.True(host.Gateway.Embody("viajante", me.Id, PossessionMode.Common));
+        friend.Rename(friend.Name + " Outro"); // casou depois da separação: na outra linha guarda o nome de solteiro
         friend.Die(world.CurrentDate);
         stranger.Die(world.CurrentDate);
         host.Live(2);
