@@ -239,3 +239,34 @@ func test_the_mute_key_silences_the_fire() -> void:
 	_run(sound, 1.0)
 	check(sound.voices.is_empty(), "mudo: nenhuma voz")
 	sound.free()
+
+
+# ---------------------------------------------------------------- no colo
+
+func test_who_is_carried_out_rides_in_the_arms_of_the_carrier_and_not_inside_the_body() -> void:
+	var NpcActor = load("res://Scenes/npc_actor.gd")
+	var adult = NpcActor.new()
+	var child = NpcActor.new()
+	for actor in [adult, child]:
+		tree.root.add_child(actor)
+	adult.setup(1, Vector2i(3, 3), 0, ActionLabels.new())
+	child.setup(2, Vector2i(3, 3), 0, ActionLabels.new())
+	child.scale = Vector3.ONE * 0.5
+	adult.position = Vector3(3, 0, 3)
+	adult.rotation.y = 0.7
+	child.move_to(Vector2i(9, 9), 5.0)
+	child.set_use_motion("carried")
+	child.carrier = adult
+	child.advance_motion(0.1)
+	var flat := Vector2(child.position.x - adult.position.x, child.position.z - adult.position.z)
+	check(flat.length() > 0.2 and flat.length() < 0.5, "à frente do peito, não dentro dele: %f" % flat.length())
+	check(child.position.y > 0.2, "acima do chão")
+	check(not child.is_moving(), "não anda no ar")
+	adult.position = Vector3(5, 0, 1)
+	child.advance_motion(0.1)
+	check(Vector2(child.position.x - 5.0, child.position.z - 1.0).length() < 0.5, "vai com quem o leva")
+	child.carrier = null
+	child.advance_motion(0.1)
+	check(child.position.y < 0.2, "no chão outra vez, no passo do motor")
+	adult.free()
+	child.free()

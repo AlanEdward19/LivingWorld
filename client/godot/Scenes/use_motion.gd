@@ -62,6 +62,8 @@ const MOTIONS := {
 	"retch": {"base": STAND, "recline": -1.25, "crouch": 0.09, "heave": 0.1}, # #322: vomitando na rua, em pé onde parou: joelhos dobrados, curvado para a frente, mãos nos joelhos
 	"backache": {"base": STAND, "recline": 0.16}, # #323: a gestante parada com dor nas costas: inclinada para trás, as mãos apoiadas na lombar
 	"douse": {"base": STAND, "recline": -0.14}, # #210: jogando água no fogo: as duas mãos no balde, de baixo para a frente
+	"carry": {"base": STAND, "recline": 0.05}, # #869: com alguém no colo (os braços são do ator, também andando)
+	"carried": {"base": STAND, "recline": 0.0}, # #869: as pernas soltas, no colo de quem o tira do fogo
 	"repair": {"base": KNEEL, "recline": -0.55}, # #427: consertando a peça quebrada: ajoelhado diante dela, curvado, as mãos trabalhando por dentro
 }
 
@@ -288,6 +290,10 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			var throw := smoothstep(0.35, 0.55, swing) * (1.0 - smoothstep(0.7, 1.0, swing))
 			_both(a, Vector3(0.06 * (1.0 - throw), 0.46 + 0.26 * throw, 0.16 + 0.2 * throw) + back, 0.2, rig_on, w)
 			a._head.rotation.x = -0.12 * throw
+		"carried": # #869: agarrado ao pescoço de quem o leva, a cabeça no ombro
+			_hand(a, 0, Vector3(-0.14, 0.72, 0.2) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.14, 0.72, 0.2) + back, rig_on, w)
+			a._head.rotation.y = 0.5
 		"repair": # #427: ajoelhado diante da peça: a esquerda segura firme, a direita aperta (gira a chave em vaivém); a cabeça olha onde as mãos trabalham
 			var turn := sin(t * 4.5)
 			_hand(a, 0, Vector3(-0.12, 0.5, 0.34) + back, rig_on, w)

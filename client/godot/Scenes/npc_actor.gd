@@ -1224,7 +1224,7 @@ func move_to(new_cell: Vector2i, duration: float) -> void:
 
 
 func is_moving() -> bool:
-	return _t < 1.0 or (walk != null and not walk.done)
+	return not is_instance_valid(carrier) and (_t < 1.0 or (walk != null and not walk.done))
 
 
 ## Rota do motor (células, início da viagem, chegada em ticks). A mesma rota já em curso não recomeça. False se não dá.
@@ -1271,6 +1271,13 @@ func set_hovered(hovered: bool) -> void:
 func advance_motion(dt: float) -> void:
 	if frozen:
 		return
+	if carrier != null:
+		if is_instance_valid(carrier) and carrier.visible:
+			var ahead := Vector3(sin(carrier.rotation.y), 0.0, cos(carrier.rotation.y))
+			position = carrier.position + ahead * LAP_AHEAD * carrier.scale.y + Vector3.UP * LAP_UP * carrier.scale.y
+			rotation.y = carrier.rotation.y + PI # de frente para quem leva
+			return
+		carrier = null
 	if avoid != avoid_goal:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
 	if walk != null:
@@ -1428,6 +1435,10 @@ func striking() -> bool:
 const DEFENSE_TIME := {"dodge": 0.38, "block": 0.32, "hurt": 0.4, "recoil": 0.3} ## s de cada reação no corpo
 var _defense := ""
 var _defense_from := -1.0
+var carrier: Node3D = null ## #869: quem leva este corpo no colo agora (o motor diz): a posição e o rumo são os dele
+var carrying := false ## #869: leva alguém no colo: os braços à frente, também andando
+const LAP_UP := 0.42 ## unidades do boneco adulto: o quanto os pés de quem vai no colo ficam acima do chão
+const LAP_AHEAD := 0.31 ## e à frente do peito de quem leva (as duas malhas não se cruzam)
 var guarding := false ## #234: a guarda do motor vale agora (braços cruzados à frente)
 var combat_reaction := "" ## #234: a reação de briga em curso que o motor projetou (retaliate, flee, callHelp, recoil)
 
@@ -1815,6 +1826,10 @@ func _animate(dt: float) -> void:
 			for i in _legs.size():
 				_legs[i].position.y += lift
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
+	if carrying: # #869: os dois antebraços por baixo de quem vai no colo
+		for i in 2:
+			_arms[i].rotation.x = -1.15
+			_arms[i].rotation.z = 0.2 if i == 0 else -0.2
 	if guarding: # #234: a guarda do motor: braços cruzados à frente, corpo firme
 		_arms[0].rotation.x = -1.7
 		_arms[1].rotation.x = -1.7

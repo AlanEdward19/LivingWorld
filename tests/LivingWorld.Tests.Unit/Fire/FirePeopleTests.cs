@@ -113,6 +113,8 @@ public class FirePeopleTests
             if (child.CurrentAction != ActionType.Travel) continue;
             var bearer = v.World.FindNpc(new NpcId(held.Partner))!;
             Assert.Equal(FireRescue.Carry, bearer.BodyTask!.Use);
+            Assert.Equal(("carried", (long?)bearer.Id.Value), (FireCrew.ViewOf(child)!.Pose, FireCrew.ViewOf(child)!.With)); // #869: o cliente põe a criança no colo de quem a leva
+            Assert.Equal(("carry", (long?)child.Id.Value), (FireCrew.ViewOf(bearer)!.Pose, FireCrew.ViewOf(bearer)!.With));
             Assert.True(FireCrew.CanFight(v.World, v.World.FireRules!, bearer));
             Assert.Equal(PlayerGround.PoseOf(v.World, bearer), PlayerGround.PoseOf(v.World, child));
             if (!carried) Assert.Equal(from, child.CurrentLocation);

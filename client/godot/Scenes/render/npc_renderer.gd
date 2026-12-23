@@ -505,6 +505,8 @@ func _apply_body(actor, body: Variant) -> void:
 		return
 	actor.set_meta("body_pose", pose)
 	actor.set_use_motion(pose)
+	actor.carrying = pose == "carry" # #869
+	actor.carrier = nodes.get(int(body.with)) if pose == "carried" and body.get("with") != null else null
 	if pose == "":
 		actor.rest_yaw = NAN
 		actor.set_thought("", actor.mood_text, actor.mood_color)

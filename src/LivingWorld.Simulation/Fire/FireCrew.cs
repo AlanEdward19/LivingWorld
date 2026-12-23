@@ -445,7 +445,14 @@ internal static class FireCrew
         return spots.ConvertAll(static s => s.Cell);
     }
 
-    /// <summary>O corpo diante do fogo, para o cliente: apagando ou esperando do lado de fora.</summary>
-    internal static BodyView? ViewOf(Npc npc) => npc.CurrentAction != ActionType.Travel && npc.BodyTask is { Action: Action } task // correndo para lá, é quem viaja
-        ? new BodyView(task.Use == Fight ? "firefighting" : "fleeing", task.Use == Fight ? "Apagando o incêndio" : "Fugindo do fogo", task.Use == Fight ? "douse" : "watch", null) : null;
+    /// <summary>O corpo diante do fogo, para o cliente: apagando ou esperando do lado de fora; no caminho, quem leva alguém no colo e quem é levado (#869).</summary>
+    internal static BodyView? ViewOf(Npc npc)
+    {
+        if (npc.BodyTask is not { Action: Action } task) return null;
+        if (npc.CurrentAction == ActionType.Travel) // correndo para lá, é quem viaja
+            return task.Partner == 0 ? null
+                : task.Use == FireRescue.Carry ? new BodyView("carrying", "Tirando alguém do fogo", "carry", task.Partner)
+                : task.Use == FireRescue.Carried ? new BodyView("carried", "No colo", "carried", task.Partner) : null;
+        return task.Use == Fight ? new BodyView("firefighting", "Apagando o incêndio", "douse", null) : new BodyView("fleeing", "Fugindo do fogo", "watch", null);
+    }
 }
