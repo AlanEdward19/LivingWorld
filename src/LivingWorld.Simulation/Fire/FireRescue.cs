@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
