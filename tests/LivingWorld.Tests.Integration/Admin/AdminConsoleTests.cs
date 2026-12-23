@@ -108,18 +108,27 @@ public class AdminConsoleTests
         var loop = factory.Services.GetRequiredService<TickLoopService>();
         var worldHost = factory.Services.GetRequiredService<WorldHost>();
         var client = AdminClient(factory);
+        var time = new ManualTimeProvider();
+        loop.Clock = time;
 
         var response = await client.PostAsJsonAsync("/admin/world/pause", new { reason = "manutenção", maxMs = 100 * 3_600_000L });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         long tick = worldHost.Current.CurrentDate.TotalHours;
         string hash = WorldSnapshot.CanonicalHash(worldHost.Current);
-        for (int i = 0; i < 99; i++) loop.RunOneCycle();
+        loop.RunOneCycle();
+        for (int i = 0; i < 100 * 60 - 1; i++) // #1033: 100 h de tempo real, não 100 voltas; ler o status não estica o teto que o admin pediu
+        {
+            time.Advance(TimeSpan.FromMinutes(1));
+            if (i % 1000 == 0) await client.GetAsync("/simulation/status");
+            loop.RunOneCycle();
+        }
         Assert.True(factory.Services.GetRequiredService<SimulationHost>().IsPaused);
         Assert.Equal(tick, worldHost.Current.CurrentDate.TotalHours);
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(worldHost.Current));
 
-        loop.RunOneCycle(); // o centésimo ciclo vence o teto
+        time.Advance(TimeSpan.FromMinutes(1));
+        loop.RunOneCycle(); // a centésima hora real vence o teto
         Assert.False(factory.Services.GetRequiredService<SimulationHost>().IsPaused);
         loop.RunOneCycle();
         Assert.Equal(tick + 1, worldHost.Current.CurrentDate.TotalHours);
@@ -131,7 +140,7 @@ public class AdminConsoleTests
     }
 
     [Fact]
-    public async Task Pause_validates_reason_and_cap_and_defaults_to_seven_simulated_days()
+    public async Task Pause_validates_reason_and_cap_and_defaults_to_seven_days()
     {
         using var factory = NewFactory();
         var client = AdminClient(factory);

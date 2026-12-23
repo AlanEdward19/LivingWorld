@@ -67,7 +67,7 @@ zero.
 
 | Controle | Efeito |
 |---|---|
-| Pausa | Nenhum tick avança; o mundo congela num `WorldDate` exato |
+| Pausa | Nenhum tick avança; o mundo congela num `WorldDate` exato. Dura até quem pausou continuar; se o cliente dele some, solta depois de 1 h real sem sinal. A do console de admin solta no teto pedido (`maxMs`, em tempo real). A velocidade do laço não conta (#1033) |
 | Velocidade | Multiplicador de ticks por segundo real |
 | Avanço rápido | Roda N ticks o mais rápido possível, sem esperar tempo real |
 | Snapshot | Estado completo num `WorldDate`, para salvar, ramificar ou depurar |
