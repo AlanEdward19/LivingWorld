@@ -16,6 +16,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const LANE := 0.14 ## afastamento para a direita do rumo, no meio do trecho (some nas pontas)
 const BLEND := 0.6 ## em quantas células o boneco sai de onde estava desenhado e entra na rota
 const NEAR := 0.2 ## #597: até tanto (células) do começo, o BLEND cobre; além, anda até a rota no passo (o BLEND de 1,5 célula em 0,6 corria 3×)
+const CORNER := 0.3 ## #660 (AD-418): em quantas células antes e depois de cada esquina o lado da faixa (LANE) vira de um trecho para o outro
 
 var cells: Array = [] ## Vector2i da rota, como veio
 var points := PackedVector3Array()
@@ -97,10 +98,40 @@ func step(tick: float) -> void:
 	position = a.lerp(b, f)
 	taper = clampf(minf(d, total - d) / 0.5, 0.0, 1.0) if total > 0.0 else 0.0
 	if total > 0.0 and heading.length_squared() > 0.0001:
-		position += Vector3(-heading.z, 0, heading.x).normalized() * LANE * taper
+		position += lane_side(cursor, d) * LANE * taper
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
 	done = d >= total
+
+
+## #660 (AD-418): o lado da faixa no ponto `d` do trecho `i`: o do trecho, misturado com o do vizinho perto da esquina (metade a metade nela).
+## Antes o lado virava inteiro no quadro da esquina: 0,2–0,4 m de lado num quadro (a 1×, 8–16 m/s), em toda esquina da rota.
+func lane_side(i: int, d: float) -> Vector3:
+	var side := _side(i)
+	var length := along[i + 1] - along[i]
+	var reach := minf(CORNER, length * 0.5)
+	if reach <= 0.0:
+		return side
+	if d - along[i] < reach:
+		side = side.lerp(_side(i, -1), 0.5 * (1.0 - (d - along[i]) / reach))
+	elif along[i + 1] - d < reach:
+		side = side.lerp(_side(i, 1), 0.5 * (1.0 - (along[i + 1] - d) / reach))
+	return side
+
+
+## A direita do trecho `i` (`by` 0), ou do primeiro trecho com comprimento antes (-1) ou depois (+1) dele, pulando as células repetidas.
+## Sem vizinho (a ponta da rota), a do próprio trecho.
+func _side(i: int, by := 0) -> Vector3:
+	var j := i + by
+	while j >= 0 and j + 1 < points.size():
+		var h := points[j + 1] - points[j]
+		h.y = 0.0
+		if h.length_squared() > 0.0001:
+			return Vector3(-h.z, 0, h.x).normalized()
+		if by == 0:
+			return Vector3.ZERO
+		j += by
+	return _side(i) if by != 0 else Vector3.ZERO
 
 
 ## O que falta andar: o ponto desenhado agora e as células adiante (para a linha da rota no chão).
