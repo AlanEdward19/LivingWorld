@@ -25,19 +25,21 @@ public class BuildingOccupancyCostTests(ITestOutputHelper output)
         Assert.True(failure is null, failure);
     }
 
-    /// <summary>Par de mutação: com o cache esquecendo cada planta, como antes dele, a mesma medida passa da folga.</summary>
+    /// <summary>Par de mutação, na mesma janela do mesmo mundo: com o cache a ocupação fica debaixo do teto; com o cache esquecendo cada planta, como antes dele, passa por cima.</summary>
     [Fact]
     public void Generating_the_layout_on_every_entry_fails_the_ratchet()
     {
+        double recorded = BuildingOccupancyCost.Recorded().ByPopulation[ScaleScenarioFixture.PopulationSmall].BytesPerTick;
+        double with = Window(), without;
         BuildingLayoutCache.DefectForTests = BuildingLayoutCache.Defect.ForgetsEveryRead;
-        try
-        {
-            double without = BuildingOccupancyCost.Measure(ScaleScenarioFixture.PopulationSmall, warmupTicks: 0, measuredTicks: 24).BytesPerTick;
-            Assert.StartsWith("sem cache", BuildingOccupancyCost.Verdict(
-                "sem cache", without, BuildingOccupancyCost.Recorded().ByPopulation[ScaleScenarioFixture.PopulationSmall].BytesPerTick));
-            output.WriteLine($"{without:F0} bytes por hora sem o cache");
-        }
+        try { without = Window(); }
         finally { BuildingLayoutCache.DefectForTests = BuildingLayoutCache.Defect.None; }
+
+        output.WriteLine($"bytes por hora: {with:F0} com o cache, {without:F0} sem ele, {recorded:F0} gravados");
+        Assert.DoesNotContain("Subiu", BuildingOccupancyCost.Verdict("com cache", with, recorded) ?? "");
+        Assert.Contains("Subiu", BuildingOccupancyCost.Verdict("sem cache", without, recorded) ?? "");
+
+        static double Window() => BuildingOccupancyCost.Measure(ScaleScenarioFixture.PopulationSmall, warmupTicks: 24, measuredTicks: 24).BytesPerTick;
     }
 
     [Fact]
