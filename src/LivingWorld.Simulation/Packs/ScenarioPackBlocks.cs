@@ -59,7 +59,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
-        .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut Rooms Needs[] NeedStartJitter "
+        .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
         .. Group(json => PeriodCustoms.Load(JsonNode.Parse(json)!, ScenarioRunner.DefaultFamilyRules), "Family Unions Crime Invention CropYear"), // #183

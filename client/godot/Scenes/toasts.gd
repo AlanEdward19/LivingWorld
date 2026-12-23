@@ -27,7 +27,7 @@ func record(text: String) -> void:
 
 
 ## `event` marca aviso de acontecimento do mundo (o modo jogador limpa esses; os avisos do motor ao jogador ficam).
-func push(text: String, event: bool = false, hold: float = 0.0) -> void:
+func push(text: String, event: bool = false, hold: float = 0.0, tint: Color = Color.TRANSPARENT) -> void: # #207: `tint` = a cor própria do aviso
 	for item in _items: # #222: o mesmo aviso ainda na tela não se repete; só renova. #271: nem entra de novo no histórico ("Contratado" aparecia duas vezes: o aviso e o aviso segurado)
 		if is_instance_valid(item.label) and item.label.text == "• " + text:
 			item.born = _clock
@@ -36,7 +36,7 @@ func push(text: String, event: bool = false, hold: float = 0.0) -> void:
 	history.append(text)
 	var label := Label.new()
 	label.text = "• " + text
-	label.add_theme_color_override("font_color", Color("ffe9a6") if not compact else Color(1, 1, 1, 0.9))
+	label.add_theme_color_override("font_color", tint if tint.a > 0.0 else Color("ffe9a6") if not compact else Color(1, 1, 1, 0.9))
 	label.add_theme_font_size_override("font_size", 16 if not compact else COMPACT_SIZE)
 	label.add_theme_constant_override("outline_size", 0 if not compact else 4)
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
