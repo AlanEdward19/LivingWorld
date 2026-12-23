@@ -45,7 +45,10 @@ public sealed class DeathNews : ISimulationSystem
             if (world.FindNpc(new NpcId(id)) is { } mourner && !Near(mourner.CurrentLocation, place, rules.SightCells))
                 (waiting ??= []).Add(new DeathMourner
                 {
-                    Id = id, Kind = kind, Scale = scale, SameHome = dead.Household is { } shared && mourner.Household == shared,
+                    Id = id,
+                    Kind = kind,
+                    Scale = scale,
+                    SameHome = dead.Household is { } shared && mourner.Household == shared,
                 });
         if (waiting is null) return false;
 

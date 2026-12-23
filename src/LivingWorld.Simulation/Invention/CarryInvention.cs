@@ -313,7 +313,7 @@ internal static class CarryInvention
             bool needs = mindIndex >= 0 && ledger.CarryMinds[mindIndex].FrustrationMinutes > 0;
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
             bool hasOne = function == HaulInvention.Function ? ledger.BestHauler(home.Value, rules).Exists : ledger.BestCarrier(home.Value, rules).Exists;
-            if (needs && !hasOne && rng.NextDouble() < rules.BuildChancePm / 1000.0)
+            if (needs && !hasOne && rng.NextDouble() < InventionMarket.WillToMake(world, teacher, function))
                 builders.Add((teacher, known, null));
             else if (open.GetValueOrDefault((teacher.City, function)) > 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0
                      && InventionMarket.MarketFor(world, teacher) is { } market)
