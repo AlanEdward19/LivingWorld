@@ -94,8 +94,10 @@ internal static class PowerOriginLoader
         if (block["Keeps"] is { } flag && (flag is not JsonValue value || !value.TryGetValue(out keeps))) throw new FieldError($"{at}.Keeps: deve ser true ou false");
         long life = Whole(block, at, "LifeHours");
         if (life == 0) throw new FieldError($"{at}.LifeHours: deve ser maior que zero");
+        string? near = block["At"] is JsonValue ? Text(block, at, "At") : null;
+        if (near is not null && PowerFormTokens.Near(near) is { IsSuccess: false, Error: var where }) throw new FieldError($"{at}.At: {where}");
         return new PowerArtifact(Required(block, at, "Id"), Parts(block["Parts"], $"{at}.Parts"), granted, bond, keeps, life,
-            Whole(block, at, "WearHoursPerUse"), Whole(block, at, "Value"), Cell(block["At"], $"{at}.At"));
+            Whole(block, at, "WearHoursPerUse"), Whole(block, at, "Value"), near is null ? Cell(block["At"], $"{at}.At") : null, near);
     }
 
     private static CellCoord? Cell(JsonNode? node, string at)

@@ -55,10 +55,11 @@ public sealed record PowerCast(
 
 /// <summary>ADR-0073: o corpo fora do chão. <c>flight</c>: voa, com a altura indo de <c>FromCm</c> a <c>ToCm</c> entre os dois instantes e parada
 /// depois. <c>leap</c> e <c>tether</c>: vai em arco de um ponto a outro (milésimos de célula) e pousa em <c>EndMs</c>; a amarra guarda
-/// o prédio em que se prendeu.</summary>
+/// o prédio em que se prendeu. <c>climb</c> (#825): grudado por fora da parede de <c>AnchorBuilding</c>, ou de pé no telhado dele; indo ao telhado,
+/// <c>ToX</c> e <c>ToY</c> são o ponto em que vai pisar.</summary>
 public sealed record PowerAir(string PowerId, string Kind, long StartMs, long EndMs, int FromCm, int ToCm)
 {
-    public const string Flight = "flight", Leap = "leap", Tether = "tether";
+    public const string Flight = "flight", Leap = "leap", Tether = "tether", Climb = "climb";
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int ApexCm { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FromX { get; init; }

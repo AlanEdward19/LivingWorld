@@ -34,18 +34,23 @@ public static partial class PowerMobility
     /// <summary>De pé o corpo cabe numa célula: a folga nunca passa da metade dela.</summary>
     private static double StandingCells(WorldState world, Npc npc) => Math.Min(0.5, BodyCells(world, npc, StandingBodyM));
 
-    /// <summary>Distância (células) do ponto à célula mais perto que chega à altura <paramref name="heightM"/>; <paramref name="reach"/> se nenhuma está mais perto que isso.</summary>
-    private static double Gap(WorldState world, double x, double y, double heightM, double reach)
+    /// <summary>Distância (células) do ponto à célula mais perto que chega à altura <paramref name="heightM"/>; <paramref name="reach"/> se nenhuma está mais perto que isso. Do
+    /// telhado em que se pisa (<paramref name="off"/>, de onde sai, e <paramref name="onto"/>, onde pousa) só conta a parede, não a cumeeira.</summary>
+    private static double Gap(WorldState world, double x, double y, double heightM, double reach, long? off = null, long? onto = null)
     {
+        const double sole = 0.01; // de pé no alto da parede não é encostar nela
         double nearest = reach;
         for (int cy = (int)Math.Floor(y - reach); cy <= (int)Math.Floor(y + reach); cy++)
             for (int cx = (int)Math.Floor(x - reach); cx <= (int)Math.Floor(x + reach); cx++)
             {
                 double dx = Math.Max(0, Math.Max(cx - x, x - cx - 1)), dy = Math.Max(0, Math.Max(cy - y, y - cy - 1));
                 double distance = Math.Sqrt(dx * dx + dy * dy);
-                if (distance < nearest && TopM(world, new CellCoord(cx, cy)) is > 0 and var top && top >= heightM) nearest = distance;
+                if (distance < nearest && Top(new CellCoord(cx, cy)) is > 0 and var top && top >= heightM) nearest = distance;
             }
         return nearest;
+
+        double Top(CellCoord cell) => (off ?? onto) is not null && BuildingGroundIndex.Covering(world, cell)?.Id.Value is { } id && (id == off || id == onto)
+            ? ObstacleM(world, cell) - sole : TopM(world, cell);
     }
 
     /// <summary>O trecho serve: com a folga inteira ou, já perto (subiu ao lado da parede), sem chegar mais perto.</summary>
@@ -56,6 +61,7 @@ public static partial class PowerMobility
     internal static bool? Drifts(WorldState world, Npc npc, (double X, double Y) from, (double X, double Y) to)
     {
         if (AirOf(world, npc) is not { } air) return null;
+        if (air.Kind == PowerAir.Climb) return Crawls(world, npc, air, from, to);
         if (!world.Map.TryGetCell(new CellCoord((int)Math.Floor(to.X), (int)Math.Floor(to.Y)), out _)) return false;
         double height = Math.Min(HeightM(air, world.CurrentDate.TotalMilliseconds), air.ToCm / 100.0), clearance = BodyCells(world, npc, FlyingBodyM);
         double after = Gap(world, to.X, to.Y, height, clearance);
@@ -92,15 +98,16 @@ public static partial class PowerMobility
 
     /// <summary>O corpo faz o arco inteiro de um ponto a outro (células) sem tocar em nada? Conferido a cada oitavo de célula, com a menor altura
     /// do trecho nas duas pontas dele (o arco é côncavo: no meio do trecho ele nunca está mais baixo).</summary>
-    private static bool Swept(WorldState world, Npc npc, (double X, double Y) from, (double X, double Y) to, double startM, double apexM)
+    private static bool Swept(WorldState world, Npc npc, (double X, double Y) from, (double X, double Y) to, double startM, double endM, double apexM,
+        long? off = null, long? onto = null)
     {
         double dx = to.X - from.X, dy = to.Y - from.Y, clearance = StandingCells(world, npc);
         int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy) * 8));
-        double before = Gap(world, from.X, from.Y, startM, clearance), x = from.X, y = from.Y, height = startM;
+        double before = Gap(world, from.X, from.Y, startM, clearance, off, onto), x = from.X, y = from.Y, height = startM;
         for (int i = 1; i <= steps; i++)
         {
-            double t = i / (double)steps, nx = from.X + dx * t, ny = from.Y + dy * t, next = ArcM(startM, 0, apexM, t), low = Math.Min(height, next);
-            double after = Math.Min(Gap(world, x, y, low, clearance), Gap(world, nx, ny, low, clearance));
+            double t = i / (double)steps, nx = from.X + dx * t, ny = from.Y + dy * t, next = ArcM(startM, endM, apexM, t), low = Math.Min(height, next);
+            double after = Math.Min(Gap(world, x, y, low, clearance, off, onto), Gap(world, nx, ny, low, clearance, off, onto));
             if (!Passes(before, after, clearance)) return false;
             (before, x, y, height) = (after, nx, ny, next);
         }
@@ -116,6 +123,7 @@ public static partial class PowerMobility
         var from = PlayerCombat.Where(world, npc);
         long now = world.CurrentDate.TotalMilliseconds;
         double height = HeightM(air, now);
+        long? off = air.Kind == PowerAir.Climb ? air.AnchorBuilding : null;
         var here = PlayerGround.PoseOf(world, npc);
         var street = NearestOpen(world, here);
         int dx = Math.Sign(street.X - here.X), dy = Math.Sign(street.Y - here.Y);
@@ -126,15 +134,15 @@ public static partial class PowerMobility
             foreach (double share in (ReadOnlySpan<double>)[0.25, 0.5, 1, 2])
             {
                 double apex = height * share;
-                if (!Swept(world, npc, from, (landing.X + 0.5, landing.Y + 0.5), height, apex)) continue;
-                return new(ArcAir(air.PowerId, PowerAir.Leap, now, ClimbMs(height + 2 * apex, air.ClimbMps), from, landing, height, apex), landing);
+                if (!Swept(world, npc, from, (landing.X + 0.5, landing.Y + 0.5), height, 0, apex, off)) continue;
+                return new(ArcAir(air.PowerId, PowerAir.Leap, now, ClimbMs(height + 2 * apex, air.ClimbMps), from, landing, height, 0, apex), landing);
             }
         }
         return null;
     }
 
-    private static PowerAir ArcAir(string powerId, string kind, long now, long ms, (double X, double Y) from, CellCoord landing, double startM, double apexM) =>
-        new(powerId, kind, now, now + Math.Max(100, ms), Cm(startM), 0)
+    private static PowerAir ArcAir(string powerId, string kind, long now, long ms, (double X, double Y) from, CellCoord landing, double startM, double endM,
+        double apexM) => new(powerId, kind, now, now + Math.Max(100, ms), Cm(startM), Cm(endM))
         {
             ApexCm = Cm(apexM),
             FromX = (long)Math.Round(from.X * FinePose.PerCell),
@@ -150,7 +158,7 @@ public static partial class PowerMobility
     /// <summary>Onde o fio pode prender, do melhor ao pior: na borda de cada prédio ao alcance do corpo e do alvo, o ponto mais alto primeiro e, no
     /// empate, o prédio de menor id. De cada prédio, o ponto mais perto do meio do balanço e o mais perto do corpo. O alcance é o do fio
     /// esticado, do chão ao ponto. Se a linha passa livre, quem confere é <see cref="ThreadClears"/>.</summary>
-    private static List<ThreadHold> Anchors(WorldState world, Npc npc, Mechanics.PowerTether tether, CellCoord target)
+    private static List<ThreadHold> Anchors(WorldState world, Npc npc, Mechanics.PowerTether tether, CellCoord target, double startM)
     {
         var (x, y) = PlayerCombat.Where(world, npc);
         double tx = target.X + 0.5, ty = target.Y + 0.5, range = tether.RangeM / world.Players.CellM;
@@ -173,7 +181,7 @@ public static partial class PowerMobility
             double far = Math.Max(Squared(hold.X, hold.Y, x, y), Squared(hold.X, hold.Y, tx, ty));
             if (far >= range * range) return;
             double height = Math.Min(HeightM(building), Math.Sqrt(range * range - far) * world.Players.CellM);
-            if (height >= tether.MinHeightM) holds.Add(new ThreadHold(building, hold.X, hold.Y, height));
+            if (height >= tether.MinHeightM && height > startM) holds.Add(new ThreadHold(building, hold.X, hold.Y, height));
         }
     }
 
@@ -196,14 +204,14 @@ public static partial class PowerMobility
 
     /// <summary>Do começo ao fim do balanço, nada corta o fio esticado do corpo ao ponto: nem outro prédio, nem o que o prende, que ele só toca na
     /// borda do ponto.</summary>
-    private static bool ThreadClears(WorldState world, ThreadHold hold, (double X, double Y) from, (double X, double Y) to, double apexM)
+    private static bool ThreadClears(WorldState world, ThreadHold hold, (double X, double Y) from, (double X, double Y) to, double startM, double endM, double apexM)
     {
         int moments = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(Squared(from.X, from.Y, to.X, to.Y)) * 2));
         var origin = hold.Building.Position!.Value;
         var plan = BuildingLayoutCache.Of(hold.Building).GroundCells;
         for (int m = 0; m <= moments; m++)
         {
-            double k = m / (double)moments, x = from.X + (to.X - from.X) * k, y = from.Y + (to.Y - from.Y) * k, body = ArcM(0, 0, apexM, k);
+            double k = m / (double)moments, x = from.X + (to.X - from.X) * k, y = from.Y + (to.Y - from.Y) * k, body = ArcM(startM, endM, apexM, k);
             if (Pierces(plan, (x - origin.X, y - origin.Y), (hold.X - origin.X, hold.Y - origin.Y))) return false;
             int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(Squared(hold.X, hold.Y, x, y)) * 4));
             for (int i = 1; i < steps; i++)

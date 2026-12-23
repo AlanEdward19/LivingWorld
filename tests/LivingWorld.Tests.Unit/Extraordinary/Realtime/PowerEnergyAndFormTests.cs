@@ -123,6 +123,19 @@ public class PowerEnergyAndFormTests
     }
 
     [Fact]
+    public void From_one_form_to_another_the_energy_is_the_same_even_above_the_reserve_of_the_body()
+    {
+        var a = Of(3, Power("p", "\"energy.restore:90\"", extra: "\"Energy\": { \"Max\": 100, \"Start\": 1 }, \"Forms\": [ { \"Id\": \"alta\", \"EnergyFactor\": 2 }, { \"Id\": \"larga\", \"EnergyFactor\": 3 }, { \"Id\": \"baixa\", \"EnergyFactor\": 1.5 } ]"), "p");
+        Assert.True(a.Service.Form(a.World, "alan", "alta").IsSuccess);
+        Assert.True(a.Service.UsePower(a.World, "alan", "p", null, null, null).IsSuccess);
+        Assert.Equal(190, a.Energy, 1);
+        Assert.True(a.Service.Form(a.World, "alan", "larga").IsSuccess);
+        Assert.Equal(190, a.Energy, 1); // e não os 100 do corpo de base
+        Assert.True(a.Service.Form(a.World, "alan", "baixa").IsSuccess);
+        Assert.Equal(150, a.Energy, 1); // o que não cabe na nova se perde
+    }
+
+    [Fact]
     public void A_form_that_drains_ends_when_the_energy_does()
     {
         var a = Of(3, Shaped(energy: "\"Energy\": { \"Max\": 12, \"Regen\": [] }").Replace("\"DurationMs\": 5000", "\"DurationMs\": 0"), "brasa");

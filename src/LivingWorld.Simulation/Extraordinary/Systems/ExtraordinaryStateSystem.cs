@@ -210,8 +210,16 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         if (world.CarrierOf(npcId) is not { } existing || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal)) return world.CarrierOf(npcId);
         var ids = existing.PowerIds.Where(id => !string.Equals(id, powerId, StringComparison.Ordinal)).ToList();
         ExtraordinaryCarrierState? resolved = ids.Count == 0 ? null : Resolve(world, npc, ids);
-        if (resolved is null) world.RemoveExtraordinaryCarrier(npcId);
-        else world.UpsertExtraordinaryCarrier(resolved);
+        if (resolved is null)
+        {
+            PowerMobility.Land(world, ctx, npc); // sem estado de portador não há queda: quem estava no ar ou num telhado já está na rua
+            world.RemoveExtraordinaryCarrier(npcId);
+        }
+        else
+        {
+            world.UpsertExtraordinaryCarrier(resolved);
+            PowerMobility.CheckHold(world, ctx, npc, hourly: false); // o que o segurava foi embora: desce já
+        }
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.ExtraordinaryRevoked, $"{npcId.Value}|{powerId}|{why}", sourceSystem: SystemName);
         return resolved;

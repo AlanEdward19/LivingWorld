@@ -109,6 +109,11 @@ public static class PowerArtifacts
                 Wait(world, state);
                 continue;
             }
+            if (!ground && state.Bonded && world.FindNpc(new NpcId(state.BearerId)) is { IsAlive: true, Household: { } moved } bearer && moved.Value != item.HouseholdId)
+            {
+                world.Invention!.GiveItem(state.ItemId, moved.Value, bearer.City); // #825: quem o porta mudou de casa: a peça vai com ele
+                item = item with { HouseholdId = moved.Value, City = bearer.City };
+            }
             bool kept = !ground && world.FindNpc(new NpcId(state.BearerId)) is { IsAlive: true, Household: { } home } && home.Value == item.HouseholdId;
             if (!ground && !kept && Abandoned(world, item)) ground = Forsake(world, ctx, state, item);
             var now = kept ? state : Release(world, ctx, state, "perdeu");
@@ -147,9 +152,10 @@ public static class PowerArtifacts
         ledger.AddDesign(design);
         var home = world.Households.Where(h => !h.IsEmpty).OrderBy(h => h.Id.Value).First();
         long id = ledger.NextItemId++;
-        bool ground = artifact.At is not null && world.InventionRules!.Leavings.Enabled;
+        var at = artifact.Near is { } near ? PowerPlaces.Near(world, PowerFormTokens.Near(near).Value, artifact.Id, ground: true) : artifact.At;
+        bool ground = at is not null && world.InventionRules!.Leavings.Enabled;
         ledger.Items.Add(new CraftedItem(id, design.Id, ground ? -1 : home.Id.Value, home.City, ctx.CurrentTick, ctx.CurrentTick + artifact.LifeHours, 1000));
-        if (ground) ledger.PutLeaving(new Leaving(++ledger.LastLeavingId, artifact.At!.Value.X, artifact.At.Value.Y, -1, -1, -1, ctx.CurrentTick, id));
+        if (ground) ledger.PutLeaving(new Leaving(++ledger.LastLeavingId, at!.Value.X, at.Value.Y, -1, -1, -1, ctx.CurrentTick, id));
         ledger.Touch();
         return new PowerArtifactState(id, artifact.Id);
     }
@@ -195,10 +201,23 @@ public static class PowerArtifacts
     {
         if (state.BearerId < 0) return state;
         if (state.Granted is { } granted && RuleOf(world, state) is not { Keeps: true } && world.FindNpc(new NpcId(state.BearerId)) is { } bearer)
-            foreach (string power in granted) ExtraordinaryStateSystem.Lose(world, ctx, bearer, power, $"artifact:{state.ArtifactId}:{why}");
+            foreach (string power in granted)
+                if (!Inherit(world, state, power)) ExtraordinaryStateSystem.Lose(world, ctx, bearer, power, $"artifact:{state.ArtifactId}:{why}");
         var free = new PowerArtifactState(state.ItemId, state.ArtifactId);
         Put(world, free);
         return free;
+    }
+
+    /// <summary>#825: outro objeto que a pessoa porta, e que já a aceitou, dá o mesmo poder? Então é ele que o dá daqui em diante.</summary>
+    private static bool Inherit(WorldState world, PowerArtifactState leaving, string power)
+    {
+        foreach (var other in world.PowerOrigins!.Artifacts)
+        {
+            if (other.ItemId == leaving.ItemId || other.BearerId != leaving.BearerId || other.Granted is not { } gives || RuleOf(world, other)?.Powers.Contains(power) != true) continue;
+            Put(world, other with { Granted = [.. gives, power] });
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Cada uso do que o objeto dá gasta a peça.</summary>

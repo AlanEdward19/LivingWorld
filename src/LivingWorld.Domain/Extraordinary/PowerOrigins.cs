@@ -19,7 +19,7 @@ public sealed record PowerEnvironment(double GravityG, double Star)
 }
 
 /// <summary>O que emana <see cref="Type"/> até <see cref="RadiusM"/>: enfraquece quem é vulnerável ao tipo e, com dose, altera quem fica
-/// perto. <see cref="Source"/> é um token (<c>resource:</c>, <c>place:</c>, <c>animal:</c> ou <c>artifact:</c>).</summary>
+/// perto. <see cref="Source"/> é um token (<c>resource:</c>, <c>place:</c>, <c>near:town:</c>, <c>animal:</c> ou <c>artifact:</c>).</summary>
 public sealed record PowerEmitter(string Id, string Type, string Source, double RadiusM, double DosePerHour);
 
 /// <summary>O que a dose acumulada de um tipo faz com qualquer pessoa: passado o limiar (a genética o aproxima ou afasta), os poderes; e o
@@ -28,10 +28,13 @@ public sealed record PowerExposure(string Type, double Threshold, IReadOnlyList<
 
 /// <summary>Um objeto que dá poder a quem o porta: peça comum do mundo, com casa dona, desgaste e furto.</summary>
 /// <param name="Bond">Quem o objeto aceita: <c>touch</c>, <c>hours:&lt;n&gt;</c> ou <c>genotype</c>.</param>
+/// <param name="At">A célula em que nasce no chão; nulo (e sem <paramref name="Near"/>) = na primeira casa.</param>
+/// <param name="Near">#825: nasce no chão a tantas células da cidade (<c>near:town:&lt;n&gt;</c>), em vez de numa célula do mapa.</param>
 /// <param name="Keeps">O poder fica com a pessoa depois que ela perde o objeto.</param>
 public sealed record PowerArtifact(
     string Id, IReadOnlyList<DesignPart> Parts, IReadOnlyList<string> Powers, string Bond, bool Keeps, long LifeHours, long WearHoursPerUse,
-    long Value, CellCoord? At);
+    long Value, CellCoord? At,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Near = null);
 
 /// <summary>Um desses objetos no mundo: a peça, quem o porta (-1 = ninguém) desde quando, se já aceitou a pessoa e o que deu a ela.</summary>
 public sealed record PowerArtifactState(
