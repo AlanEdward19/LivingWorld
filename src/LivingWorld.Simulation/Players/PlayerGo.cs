@@ -57,8 +57,8 @@ public static class PlayerGo
         long cells = Math.Max(Math.Abs(from.X - target.Cell.X), Math.Abs(from.Y - target.Cell.Y));
         double mps = Math.Max(0.3, world.Players.WalkMps);
         long estimate = Math.Max(4000, (long)(cells * 1.4 * world.Players.CellM / mps * 1000) * 2 + 3000);
-        long start = Math.Max(now, npc.StepReadyAtMs); // #599: o passo em curso acaba primeiro (o corpo já está na célula dele); a andada conta dali
         PlayerCommands.TakeTheWheel(world, npc);
+        long start = Math.Max(Math.Max(now, npc.StepReadyAtMs), LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.DownAtMs(world, npc)); // #599: o passo em curso acaba primeiro (o corpo já está na célula dele); a andada conta dali. ADR-0073: e quem desce pousa antes
         var task = new BodyTask(Action, now, start + estimate)
         {
             CellX = target.Cell.X,
