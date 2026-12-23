@@ -116,14 +116,15 @@ public sealed class PersistentWorldRunner(
 
         var world = PositionalSnapshot.Decode(
             record.Binary, record.Tick, record.BaseTick,
-            baseTick => repository.LoadSnapshotAt(branch, baseTick)?.Binary, out var restoredBase);
+            baseTick => repository.LoadSnapshotAt(branch, baseTick)?.Binary, out var restoredBase, out string? savedHash);
 
         // o bloco reconstruído tem de dar o hash canônico gravado com ele: base sobrescrita ou corrompida não passa calada
-        if (WorldSnapshot.CanonicalHash(world) != record.CanonicalHash)
+        // (#175: o gravado com uma regra que já saiu confere-se como estava, antes da conversão)
+        if ((savedHash ?? WorldSnapshot.CanonicalHash(world)) != record.CanonicalHash)
             throw new InvalidDataException($"snapshot do tick {record.Tick} não reconstrói o hash canônico gravado");
 
         // base nova na próxima gravação quando o mundo veio de um diff: a cadeia não cresce sem fim a cada reabertura
-        _base = record.BaseTick is null ? restoredBase : null;
+        _base = record.BaseTick is null && savedHash is null ? restoredBase : null; // convertido: recomeça com uma base completa
         return world;
     }
 }

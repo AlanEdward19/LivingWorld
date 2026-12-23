@@ -13,6 +13,11 @@ internal static class LegacyTechnology
 {
     private const string OldSystem = "tech-discovery";
     private const string OldMobility = "mobility";
+    private const string OldRules = "EmergenceRules";
+
+    /// <summary>O hash canônico de um mundo gravado com a regra antiga, para conferir o que se leu antes de converter; nulo num mundo de hoje.</summary>
+    internal static string? SavedHashOf(JsonObject tree) =>
+        tree.ContainsKey(OldRules) ? Snapshot.IncrementalHasher.ComputeSaved(tree, [OldRules]) : null;
 
     /// <summary>As regras antigas viram as de calçar; nulo se não dizem se estavam ligadas.</summary>
     internal static PavingRules? PavingOf(JsonObject emergence)
