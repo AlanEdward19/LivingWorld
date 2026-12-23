@@ -20,13 +20,13 @@ uniform float burst = 0.0;
 varying vec3 at;
 varying vec3 up;
 varying vec3 spot;
-varying float luck;
+varying float tower_luck;
 """ + Rift.TORN + """
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD;
 	up = normalize(mat3(MODEL_MATRIX) * (NORMAL / max(INSTANCE_CUSTOM.xyz * INSTANCE_CUSTOM.xyz, vec3(0.01))));
 	spot = VERTEX * INSTANCE_CUSTOM.xyz;
-	luck = INSTANCE_CUSTOM.w;
+	tower_luck = INSTANCE_CUSTOM.w;
 }
 void fragment() {
 	vec4 k = torn(normalize(at));
@@ -34,11 +34,11 @@ void fragment() {
 		discard;
 	}
 	float away = length(at);
-	vec3 wall = mix(vec3(0.36, 0.35, 0.37), vec3(0.5, 0.42, 0.34), luck) * (0.65 + 0.5 * fract(luck * 7.3));
+	vec3 wall = mix(vec3(0.36, 0.35, 0.37), vec3(0.5, 0.42, 0.34), tower_luck) * (0.65 + 0.5 * fract(tower_luck * 7.3));
 	vec2 g = vec2(spot.x + spot.y, spot.z) / vec2(2.4, 3.0);
 	vec2 pane = abs(fract(g) - 0.5);
 	float window = step(max(pane.x, pane.y), 0.3) * step(0.02, 1.0 - abs(dot(up, toward)));
-	float on = step(0.45, shard_hash(floor(g) + luck * 50.0).x) * window;
+	float on = step(0.45, shard_hash(floor(g) + tower_luck * 50.0).x) * window;
 	vec3 col = wall * mix(1.0, 0.55, window) * (ground_light * clamp(dot(up, star_dir) * 0.45 + 0.6, 0.2, 1.0) + rift.rgb * 0.08);
 	col += vec3(1.0, 0.6, 0.25) * on * dark * 1.7;
 	vec3 air = mix(rift.rgb, vec3(0.55, 0.72, 0.95), 0.5) * (0.12 + 0.55 * dot(ground_light, vec3(0.33)));

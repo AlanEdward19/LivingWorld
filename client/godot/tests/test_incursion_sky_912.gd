@@ -159,3 +159,10 @@ func test_the_server_is_asked_and_silence_is_respected() -> void:
 	var none = await S.city_app(tree)
 	check(none.incursion_sky.seen.is_empty() and not none.incursion_sky.is_processing(), "servidor sem a rota: céu de sempre")
 	none.queue_free()
+
+
+func test_every_shader_of_the_incursion_compiles() -> void:
+	for code in [Rift.SHADER, City.SHADER, preload("res://Scenes/render/rift_debris.gd").SHADER]:
+		var shader := Shader.new()
+		shader.code = code
+		check(not shader.get_shader_uniform_list().is_empty(), "shader com erro: " + code.left(60))
