@@ -447,6 +447,7 @@ public static class HomeCommands
         Parcels = [.. edit.Parcels],
         NextParcel = edit.NextParcel,
         Car = edit.Car,
+        Trip = edit.Trip,
     };
 
     private static HomeEdit Editable(WorldState world, Building building)

@@ -12,18 +12,19 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Objects;
 
-/// <summary>#297 (AD-326): a saída de casa por passatempo (<c>DayPlan.pastimes</c>, <c>kind: outing</c>), no mesmo ranking da TV e do sofá. Três lugares, do dado:
+/// <summary>#297 (AD-326): a saída de casa por passatempo (<c>DayPlan.pastimes</c>, <c>kind: outing</c>), no mesmo ranking da TV e do sofá. Quatro lugares, do dado:
 /// <list type="bullet">
 /// <item><c>walk</c>: a caminhada pelo bairro, fora do mapa (o caminho da ida às lojas: a porta, os dois eventos, a volta para dentro de casa);</item>
 /// <item><c>shop</c>: ir olhar a loja (a de móveis), fora do mapa pelo mesmo caminho, só se ela abre na chegada; volta com o momento do humor que pode virar desejo (a meta <c>moment</c>);</item>
 /// <item><c>square</c>: o largo da cidade, NO mapa: a pessoa anda até lá pela viagem da folga (#242) e fica o que sorteou; lá vale o que já existe (a conversa com quem está ao alcance, a desistência
-/// de quem não vê ninguém, #378); o peso do largo é o do costume que ela lembra (<see cref="SocialOuting.Belief"/>), não a verdade.</item>
+/// de quem não vê ninguém, #378); o peso do largo é o do costume que ela lembra (<see cref="SocialOuting.Belief"/>), não a verdade;</item>
+/// <item><c>trip</c> (#296): o passeio longe, fora do bairro, só com o carro da casa (<see cref="DailyCar"/>).</item>
 /// </list>
 /// A luz do dia e a chuva são o que ela vê da janela. Na volta, os efeitos do dado por hora fora (a diversão, o cansaço, a fome), a prática da habilidade e o momento do humor cujo gatilho é o uso com o id do passatempo.
 /// Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.</summary>
 public static class PastimeOuting
 {
-    public const string Walk = "walk", Shop = "shop", Square = "square";
+    public const string Walk = "walk", Shop = "shop", Square = "square", Trip = "trip";
     private const string Away = "away", Go = "go", There = "there";
     private const long MinuteMs = 60_000L;
 
@@ -51,6 +52,7 @@ public static class PastimeOuting
         {
             Square => SquareOf(world, npc) is not null && Fits(world, npc, (o.StayMaxMin + 2L * o.WalkMin + slackMin) * MinuteMs, nowMs),
             Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs) is not null,
+            Trip => TripPlan(world, npc, o, o.StayMinMin, slackMin, nowMs) is not null,
             _ => ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, o.StayMinMin, slackMin, nowMs, 0) is not null,
         };
     }
@@ -76,9 +78,10 @@ public static class PastimeOuting
         Workplace? store = null;
         (long AtMs, long BackMs)? plan = o.Place == Shop
             ? (store = StoreOf(world, o)) is { } s ? ShopTrip.Plan(world, npc, s, o.WalkMin, stay, slackMin, nowMs) : null
+            : o.Place == Trip ? TripPlan(world, npc, o, stay, slackMin, nowMs)
             : ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, stay, slackMin, nowMs, 0);
         if (plan is not { } p) return false;
-        ShopTrip.Leave(world, ctx, npc, p, "oa", "ob", nowMs); // a porta veste a roupa de sair antes de a saída entrar no livro (fora dele a pessoa não está "no turno")
+        ShopTrip.Leave(world, ctx, npc, p, "oa", "ob", nowMs, walkMs: o.Place == Trip ? o.WalkMin * MinuteMs : 0); // a porta veste a roupa de sair antes de a saída entrar no livro (fora dele a pessoa não está "no turno")
         Add(ledger, new OutingState { Npc = npc.Id.Value, Item = item.Id, Place = o.Place, Stage = Away, LeftMs = nowMs, BackMs = p.BackMs, Store = store?.Id.Value ?? 0 });
         world.CareersChanged();
         return true;
@@ -153,6 +156,10 @@ public static class PastimeOuting
     /// <summary>Luz do dia e tempo seco, se o dado pede: o que ela vê da janela.</summary>
     private static bool Sky(WorldState world, Npc npc, PlanOuting o, long nowMs) =>
         !(o.Daylight && HomeTending.IsDarkAt(world, nowMs)) && !(o.Dry && WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain });
+
+    /// <summary>#296: o passeio longe só sai de carro (a pé ninguém vai): com o carro da casa livre e a volta antes do próximo compromisso.</summary>
+    private static (long AtMs, long BackMs)? TripPlan(WorldState world, Npc npc, PlanOuting o, int stay, int slackMin, long nowMs) =>
+        DailyCar.GoMs(world, npc, o.WalkMin * MinuteMs, 0, stay, nowMs) is { } go ? ShopTrip.Plan(world, npc, go, stay, slackMin, nowMs, 0) : null;
 
     /// <summary>O largo da cidade da pessoa.</summary>
     private static CellCoord? SquareOf(WorldState world, Npc npc) => world.FindCity(npc.City) is { } city ? city.Location : null;

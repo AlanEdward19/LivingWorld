@@ -187,7 +187,7 @@ public static class HomeHaulTrip
         long goMs = way == Way.Car && car is not null ? DriveMs(world, home, shop, car) ?? 0 : ShopTrip.WalkMs(world, npc, shop, rule.WalkMaxMin);
         if (ShopTrip.Plan(world, npc, goMs, rule.StayMin * (way == Way.Car ? 2 : 1), rule.StayMin, nowMs, shop.LocationType.Id) is not { } plan) return false;
         if (HomePlan.MealAtHand(world, npc, plan.BackMs)) return false; // o móvel não é urgente: quem voltaria com a refeição da casa já na mesa vai depois dela
-        if (way == Way.Car && HomeFreight.CarCell(world, home) != front.Park) return false; // o carro não está em frente de casa
+        if (way == Way.Car && (DailyCar.Out(world, home) is not null || HomeFreight.CarCell(world, home) != front.Park)) return false; // o carro não está em frente de casa (#296: ou saiu com alguém)
         Npc? companion = null;
         if (helperId != 0) // #503: a peça pesada: quem ajuda a erguer precisa poder sair agora também; senão a ida espera
         {
@@ -353,7 +353,7 @@ public static class HomeHaulTrip
     internal static bool UnloadAtHome(WorldState world, TickContext ctx, Npc npc, Building home, int seq)
     {
         if (npc.ControllerId is not null || npc.BodyTask is { Auto: false } || !CriticalNeeds.AtHomeNow(world, npc) || HomeFreight.HaulOf(world) is not { } haul || HomeFreight.Find(home, seq) is not { Where: "car" } parcel
-            || HomeFreight.FrontOf(world, home) is not { } front || HomeFreight.CarCell(world, home) != front.Park || HomeFreight.DriverOf(world, home) is not null) return false;
+            || HomeFreight.FrontOf(world, home) is not { } front || DailyCar.Out(world, home) is not null || HomeFreight.CarCell(world, home) != front.Park || HomeFreight.DriverOf(world, home) is not null) return false;
         long nowMs = world.CurrentDate.TotalMilliseconds;
         bool alone = haul.Hands.LiftKg <= 0 || (haul.HeftOf(parcel.Id)?.Kg ?? 0) <= haul.Hands.LiftKg;
         if (!alone && (world.FindHousehold(npc.Household!.Value) is not { } household

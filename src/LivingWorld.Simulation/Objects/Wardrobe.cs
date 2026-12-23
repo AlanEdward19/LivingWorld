@@ -547,7 +547,7 @@ public static class Wardrobe
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is not { } state) return;
         long nowMs = world.CurrentDate.TotalMilliseconds;
-        bool rain = WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain };
+        bool rain = WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain } && !DailyCar.Drives(world, npc); // #296: quem veio de carro chega seco
         if (state.Over is not null)
         {
             if (state.OverSinceMs < 0) state = state with { OverSinceMs = nowMs }; // o agasalho pendurado no trabalho volta ao corpo para o caminho
@@ -972,7 +972,7 @@ public static class Wardrobe
         npc.SetWardrobe(npc.Wardrobe! with { Trip = new ClothesTrip(store.Id.Value, plan.AtMs, plan.BackMs, false) });
         Outing(world, npc, nowMs, store.Location); // #388: o frio do lugar da loja também conta
         npc.SetWardrobe(npc.Wardrobe! with { Trip = new ClothesTrip(store.Id.Value, plan.AtMs, plan.BackMs, true) });
-        ShopTrip.Leave(world, ctx, npc, plan, "ca", "cb", nowMs, store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "ca", "cb", nowMs, store.Location, store, ShopTrip.WalkMs(world, npc, store, rules.Shop?.Store?.WalkMin ?? 0));
         Say(world, npc, rules, nowMs, "goShop", npc.GivenName, null);
         return true;
     }

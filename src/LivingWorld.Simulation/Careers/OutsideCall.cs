@@ -31,6 +31,9 @@ public static class OutsideCall
         if (rng.NextDouble() >= calls.PerDay / Math.Max(1, level.Hours)) return;
         double hours = calls.MinHours + rng.NextDouble() * (calls.MaxHours - calls.MinHours);
         long back = nowMs + (long)(hours * WorldMillis.PerHour);
+        long walk = (DailyCar.RulesOf(world)?.CallWalkMin ?? 0) * 60_000L; // #296: com o carro da casa a ida está nas horas do chamado; sem ele, vai a pé e demora o que andar a mais
+        long? drive = walk > 0 ? DailyCar.GoMs(world, npc, walk, 0, (int)Math.Ceiling(hours * 60), nowMs) : null;
+        if (walk > 0 && drive is null) back += 2 * walk;
         if (back > job.WorkEndMs) return; // não volta antes do fim do turno: recusa
         var part = new ResourceType(calls.PartResource);
         long labor = (long)Math.Round(calls.LaborPerHour * hours, MidpointRounding.AwayFromZero);
@@ -47,6 +50,7 @@ public static class OutsideCall
         if (npc.IntentStatus == IntentStatus.Active) npc.InvalidateIntent();
         job.CallBackMs = back;
         job.CallLabor = labor;
+        if (drive is { } go) DailyCar.Depart(world, ctx, npc, null, go, back, nowMs);
         ctx.ScheduleEventAtMs(back, CareerSystem.SystemName, $"{Event}|{npc.Id.Value}|{back}");
         CareerWork.Notify(world, world.CareersLedger(), catalog, nowMs, npc, "call-out", $"{npc.GivenName} saiu para um chamado fora do bairro: volta {CareerWork.When(world, back)}.", 0, null);
         world.CareersChanged();
