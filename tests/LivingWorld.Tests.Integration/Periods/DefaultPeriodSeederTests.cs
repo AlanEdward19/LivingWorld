@@ -663,6 +663,34 @@ public class DefaultPeriodSeederTests
     }
 
     [Fact]
+    public void SeedIfEmpty_gives_a_stored_rhythm_blind_to_the_light_the_light_rules_as_a_new_version()
+    {
+        // #606: o mundo gravado antes de a cama seguir a luz ganha Rhythm.Light do dado; o resto do payload fica intacto
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        Assert.True(old["Rhythm"]!.AsObject().Remove("Light"), "o preset de hoje traz a luz");
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente: não cria uma terceira versão
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        Assert.True(upgraded["Rhythm"]?["Light"]?["Stages"] is JsonArray { Count: 3 });
+        upgraded["Rhythm"]!.AsObject().Remove("Light");
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    [Fact]
     public void SeedIfEmpty_never_touches_a_period_registered_by_an_operator_with_a_preset_id()
     {
         var (repository, _) = EmptyRepository();
