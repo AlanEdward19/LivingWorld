@@ -420,12 +420,6 @@ public enum WorldEventKind
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
 
-    /// <summary>#189: a casa amanheceu com frio e sem lenha nenhuma para queimar — payload: <c>casaId|grausAbaixoDoConforto×100</c>.</summary>
-    HouseWentCold,
-
-    /// <summary>#189: alguém da casa acabou uma roupa de inverno — payload: <c>quemFezId|paraQuemId|recursoDoMaterial</c>.</summary>
-    WinterGarmentMade,
-
     /// <summary>#688: quem vive no mundo viu um sinal no céu — payload: <c>eventoId|tipo (SolarEclipse, LunarEclipse, Comet, SolarStorm,
     /// Supernova, Impact = o corpo vindo)|força em milésimos</c>.</summary>
     SkySign,
@@ -479,4 +473,10 @@ public enum WorldEventKind
 
     /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
     WindStorm,
+
+    /// <summary>#189: a casa amanheceu com frio e sem lenha nenhuma para queimar — payload: <c>casaId|grausAbaixoDoConforto×100</c>.</summary>
+    HouseWentCold,
+
+    /// <summary>#189: alguém da casa acabou uma roupa de inverno — payload: <c>quemFezId|paraQuemId|recursoDoMaterial</c>.</summary>
+    WinterGarmentMade,
 }

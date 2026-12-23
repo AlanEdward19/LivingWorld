@@ -58,4 +58,12 @@ public sealed class HearthOldSaveTests
             foreach (var child in a) removed += Strip(child);
         return removed;
     }
+
+    /// <summary>O log guarda o tipo do evento pelo número: tipo novo entra no fim da lista, senão o mundo salvo lê um evento por outro.</summary>
+    [Fact]
+    public void The_new_event_kinds_do_not_renumber_the_recorded_ones()
+    {
+        Assert.Equal(139, (int)LivingWorld.Domain.History.WorldEventKind.WindStorm);
+        Assert.True(LivingWorld.Domain.History.WorldEventKind.HouseWentCold > LivingWorld.Domain.History.WorldEventKind.WindStorm);
+    }
 }
