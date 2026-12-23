@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Simulation.Behavior.Needs;
@@ -15,13 +16,18 @@ internal static class CareerRoutine
     /// <summary>A ação de rotina da pessoa na hora absoluta <paramref name="absHour"/>.</summary>
     public static ActionType At(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long absHour)
     {
+        if (CareerWork.OnSiteOf(world, npc) is { } on) return OnSiteAt(world, on.Catalog, on.Level, catalog, stage, absHour);
         int hpd = world.Calendar.HoursPerDay;
-        int hod = (int)(absHour % hpd);
-        if (CareerWork.OnSiteOf(world, npc) is not { } on)
-            return catalog.Rhythm is { } rhythm ? PersonalRhythm.At(world, npc, rhythm, profession, stage, absHour) // #282: o dia da pessoa
-                : RoutineBoundaries.RoutineAt(catalog, profession, stage, hod, hpd);
-        if (CareerWork.InOnSiteShift(world, on.Catalog, on.Level, absHour)) return ActionType.Work;
-        var free = RoutineBoundaries.RoutineAt(catalog, null, stage, hod, hpd);
+        return catalog.Rhythm is { } rhythm ? PersonalRhythm.At(world, npc, rhythm, profession, stage, absHour) // #282: o dia da pessoa
+            : RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)(absHour % hpd), hpd);
+    }
+
+    /// <summary>A rotina de quem tem cargo no local, com o cargo já resolvido: quem olha várias horas à frente (<see cref="HoursUntilChange"/>, a cada despertar) o procura uma vez só (#409, custo).</summary>
+    private static ActionType OnSiteAt(WorldState world, CareerCatalog careers, CareerLevel level, ActionCatalog catalog, LifeStage stage, long absHour)
+    {
+        if (CareerWork.InOnSiteShift(world, careers, level, absHour)) return ActionType.Work;
+        int hpd = world.Calendar.HoursPerDay;
+        var free = RoutineBoundaries.RoutineAt(catalog, null, stage, (int)(absHour % hpd), hpd);
         return free == ActionType.Work ? ActionType.Idle : free; // fora do horário do cargo não há outro trabalho
     }
 
@@ -51,12 +57,12 @@ internal static class CareerRoutine
     public static int HoursUntilChange(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long absHour)
     {
         int hpd = world.Calendar.HoursPerDay;
-        if (CareerWork.OnSiteOf(world, npc) is null)
+        if (CareerWork.OnSiteOf(world, npc) is not { } on)
             return catalog.Rhythm is { } rhythm ? PersonalRhythm.HoursUntilChange(world, npc, rhythm, profession, stage, absHour) // #282
                 : RoutineBoundaries.HoursUntilChange(catalog, profession, stage, (int)(absHour % hpd), hpd);
-        var now = At(world, npc, catalog, profession, stage, absHour);
+        var now = OnSiteAt(world, on.Catalog, on.Level, catalog, stage, absHour);
         for (int ahead = 1; ahead < hpd; ahead++)
-            if (At(world, npc, catalog, profession, stage, absHour + ahead) != now) return ahead;
+            if (OnSiteAt(world, on.Catalog, on.Level, catalog, stage, absHour + ahead) != now) return ahead;
         return hpd;
     }
 }
