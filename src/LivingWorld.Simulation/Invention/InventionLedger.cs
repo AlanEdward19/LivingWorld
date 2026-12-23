@@ -1025,6 +1025,12 @@ public sealed class InventionLedger
         Touch();
     }
 
+    /// <summary>Tira as linhas de quem já não está no mundo, sem lápide: nenhuma delas segurava design algum (#156).</summary>
+    internal void ForgetArchived(long npcId)
+    {
+        if (Known.RemoveAll(known => known.NpcId == npcId) > 0) Touch();
+    }
+
     internal IEnumerable<KnownDesign> KnownBy(long npcId)
     {
         int index = KnownIndex(npcId, 0);
