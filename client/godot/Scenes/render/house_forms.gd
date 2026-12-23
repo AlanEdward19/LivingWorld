@@ -106,7 +106,7 @@ static func wall_reach(made: Dictionary, on_gable: bool, v: float) -> float:
 
 ## As malhas do telhado e da empena (centro da planta na origem, y = 0 no alto da parede, cumeeira no eixo x): {roof, gable|null}.
 static func meshes(made: Dictionary) -> Dictionary:
-	var key := "%s|%.3f|%.3f|%.3f|%s" % [made.form, made.along, made.span, made.rise, made.profile]
+	var key := "%s|%d|%d|%d|%s" % [made.form, roundi(made.along * 1000.0), roundi(made.span * 1000.0), roundi(made.rise * 1000.0), made.profile]
 	if _meshes.has(key):
 		return _meshes[key]
 	var out := {"roof": null, "gable": null}
