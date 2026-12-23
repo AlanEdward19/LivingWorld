@@ -19,7 +19,7 @@ namespace LivingWorld.Simulation.Cities.Visits;
 
 /// <summary>#204: ir ou não ir, e por quê. <see cref="Reason"/>: vai, na-visita, sem-regra, sem-outra-cidade, idade, casa, cuidado, crianca,
 /// mantimento, sem-mercado, dinheiro, medo, sem-curiosidade, sem-fama, longe, hora, vontade. Os termos são os que entraram na conta.</summary>
-public sealed record VisitVerdict(bool Goes, string Reason, CityId City, double Curiosity = 0, double Fame = 0, double Fear = 0, double Boredom = 0,
+public readonly record struct VisitVerdict(bool Goes, string Reason, CityId City, double Curiosity = 0, double Fame = 0, double Fear = 0, double Boredom = 0,
     double Will = 0, long WalkHours = 0, long HoursThere = 0, long Purse = 0, CellCoord Sight = default);
 
 /// <summary>#204: a vontade de visitar o bairro denso de outra cidade = curiosidade × fama × gosto por sair − caminho. A curiosidade é a aversão
@@ -43,9 +43,11 @@ public static class VisitChoice
         if (LivingWorld.Simulation.Population.Presence.Encounters.Current(world, npc.Id.Value) is not null) return None with { Reason = "compromisso" }; // #68: alguém o espera
 
         VisitVerdict best = None with { Reason = "sem-outra-cidade" };
-        foreach (var city in world.ActiveCities())
+        var cities = world.Cities;
+        for (int i = 0; i < cities.Count; i++) // por índice: a cada pessoa que pensa nisso, nenhuma alocação
         {
-            if (city.Id == npc.City) continue;
+            var city = cities[i];
+            if (city.Id == npc.City || city.MergedIntoCityId is not null) continue;
             var one = Weigh(world, npc, city, now);
             if (best.City == default || one.Will > best.Will || (one.Will == best.Will && string.CompareOrdinal(one.City.Value.ToString("N"), best.City.Value.ToString("N")) < 0)) best = one;
         }
