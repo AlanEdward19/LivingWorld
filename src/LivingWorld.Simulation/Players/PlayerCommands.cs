@@ -41,6 +41,7 @@ public static class PlayerCommands
         if (npc is { IsAway: true }) // #63 (AD-366): fora do mundo só o dono o traz de volta, no mesmo lugar
         {
             if (!own) return Result<Unit>.Fail($"{NotFound} NPC fora do mundo");
+            if (world.Multiverse?.IsAbsent(npc.Id) == true) return Result<Unit>.Fail($"{Conflict} {npc.Name} está em outro universo; volte por lá");
             if (ControlledBy(world, playerId) is not null) return Result<Unit>.Fail($"{Conflict} jogador já controla outro NPC");
             PlayerAway.Return(world, ctx, npc);
         }
@@ -333,7 +334,7 @@ public static class PlayerCommands
                 PossessionContest.End(world, other, ctx.CurrentTick);
                 ReleaseBody(world, other);
             }
-            else if (other is { IsAway: true, DeathDate: null } && world.Multiverse?.Absent.Any(a => a.Home == other.Id) != true)
+            else if (other is { IsAway: true, DeathDate: null } && world.Multiverse?.IsAbsent(other.Id) != true)
             {
                 PlayerAway.Return(world, ctx, other);
                 LateReturn.Apply(world, ctx, other, LateReturn.ByPlayer);

@@ -84,17 +84,19 @@ public static class Crossing
         Settled(world, ctx, body, capsule);
 
         NpcId? counterpart = Counterpart(world, capsule);
+        if (capsule.HomeSeed == world.Seed && capsule.SplitAt is null) state.CameBack(capsule.Home); // o corpo de casa foi retomado sem ele: a ausência acabou aqui
         state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt));
         Told(ctx, body, capsule, counterpart);
         return body;
     }
 
     /// <summary>O corpo de quem já chegou por esta travessia (nulo = ainda não): receber de novo não duplica ninguém. Só o original retoma o
-    /// corpo de casa, e ele é um só: presente ali, já voltou. De qualquer cópia, só o número da travessia diz.</summary>
+    /// corpo de casa: presente ali e sem ausência aberta, já voltou (presente com ela, alguém o retomou sem ele, e quem chega ganha outro).
+    /// De qualquer cópia, só o número da travessia diz.</summary>
     public static NpcId? Here(WorldState world, TravelerCapsule capsule)
     {
         if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == capsule.CrossingId) is { } link) return link.Body;
-        return capsule.HomeSeed == world.Seed && capsule.SplitAt is null && world.FindNpc(capsule.Home) is { IsAway: false, DeathDate: null } home ? home.Id : null;
+        return capsule.HomeSeed == world.Seed && capsule.SplitAt is null && !world.Multiverse.IsAbsent(capsule.Home) && world.FindNpc(capsule.Home) is { IsAway: false, DeathDate: null } home ? home.Id : null;
     }
 
     private static Npc Resume(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc own)

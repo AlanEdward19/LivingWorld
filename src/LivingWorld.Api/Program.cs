@@ -106,6 +106,7 @@ var worldClock = new WorldClock(
 // e nada no processo conseguia trocar de instância em runtime. Troca real acontece em
 // `WorldCreateEndpoints` via `host.Replace`.
 var worldHost = new WorldHost(world, worldClock);
+worldHost.Replaced = sessions.EndAll; // #690: ninguém segue conversando com quem ficou no outro mundo
 
 // SimulationHost fica pronto no DI para pausa/velocidade/avanço e para o gateway realtime —
 // este host ainda não ticka automaticamente (decisão explícita: troca a origem do mundo por

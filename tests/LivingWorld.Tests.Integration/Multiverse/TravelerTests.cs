@@ -17,7 +17,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Tests.Integration.Multiverse;
 
 /// <summary>#690: a pessoa que atravessa: o que ela leva, quem ela encontra, o que fica para trás e a volta para casa.</summary>
-public class TravelerTests
+public partial class TravelerTests
 {
     private const long DayMs = MultiverseHost.DayMs;
     private const string Player = "viajante";

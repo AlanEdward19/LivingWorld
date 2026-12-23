@@ -73,6 +73,8 @@ uma consequência pendente. Sem âncora, a estabilidade dele cai a zero e ele po
 
 A coleta é sempre uma ordem: nada some sozinho. O que limita o custo é o teto, de universos e de disco: cheio, a linha
 nova é recusada, e a passagem que alguém abriu dentro do mundo falha em quem a abriu.
+Quem pagou a travessia e não pôde ir (a linha não abriu, outro jogador entrou) recebe de volta o custo; cancelar não devolve.
+Enquanto a pessoa está fora, o corpo dela em casa não pode ser assumido, e nenhum universo de que a volta dela dependa se apaga.
 
 ## O que isso desbloqueia
 

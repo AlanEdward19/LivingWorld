@@ -51,7 +51,7 @@ internal sealed class MultiverseHost : IDisposable
     public MultiverseService Service { get; }
     public WorldState World => Host.Current;
 
-    private WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: _sink);
+    public WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: _sink);
 
     /// <summary>O laço do mundo: hora a hora, gravando na virada do dia.</summary>
     public void Live(int days)

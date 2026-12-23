@@ -158,9 +158,10 @@ public sealed class MultiverseRegistry
     public IReadOnlyList<UniverseRecord> Collectable(MultiverseRules rules, long dayMs) =>
         [.. _universes.Values.Where(u => IsLoose(u, rules, dayMs)).OrderBy(u => u.LastVisitMs).ThenBy(u => u.Id)];
 
+    /// <summary>O universo foi apagado. O aberto não se apaga; se este ainda consta como tal, quem joga está num mundo que o registro não conhece.</summary>
     public void Remove(Guid id)
     {
-        if (id == ActiveId) throw new InvalidOperationException("o universo aberto não se fecha");
+        if (id == ActiveId) ActiveId = RootId;
         _universes.Remove(id);
         _crossings.RemoveAll(c => c.Home == id || c.To == id);
     }

@@ -17,10 +17,14 @@ public sealed class WorldHost(WorldState initialWorld, WorldClock initialClock)
 
     private Action<WorldState>? _dayTurned;
 
+    /// <summary>Avisado depois de o mundo aberto ser trocado por outro.</summary>
+    public Action? Replaced { get; set; }
+
     public void Replace(WorldState world, WorldClock clock)
     {
         Current = world;
         Clock = clock;
         Clock.DayTurned = _dayTurned;
+        Replaced?.Invoke();
     }
 }

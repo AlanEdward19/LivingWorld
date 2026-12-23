@@ -45,6 +45,9 @@ public sealed class MultiverseState
     /// <summary>De onde é o corpo <paramref name="body"/>, se veio de fora.</summary>
     public TravelerLink? LinkOf(NpcId body) => _travelers.Find(t => t.Body == body);
 
+    /// <summary>A pessoa daqui está em outro universo (ou a caminho): o corpo dela espera, e só a volta dela o retoma.</summary>
+    public bool IsAbsent(NpcId home) => _absent.Exists(a => a.Home == home);
+
     internal long TakeCrossingNumber() => NextCrossing++;
     internal void Arrived(TravelerLink link)
     {

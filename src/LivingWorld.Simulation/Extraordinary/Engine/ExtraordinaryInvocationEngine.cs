@@ -112,10 +112,10 @@ public static class ExtraordinaryInvocationEngine
 
     /// <summary>#690: devolve a <paramref name="carrier"/> o que um poder cobrou por algo que nem chegou a ser tentado
     /// (<paramref name="costs"/>: as declarações pagas, já na medida cobrada).</summary>
-    public static void Refund(WorldState world, Npc carrier, IReadOnlyList<string> costs)
+    public static void Refund(WorldState world, TickContext ctx, Npc carrier, IReadOnlyList<string> costs)
     {
         foreach (string cost in costs)
-            (ExtraordinaryMechanicRegistry.Default.Resolve(cost) as ExtraordinaryMechanic)?.RefundCost(world, carrier, cost);
+            (ExtraordinaryMechanicRegistry.Default.Resolve(cost) as ExtraordinaryMechanic)?.RefundCost(world, ctx, carrier, cost);
     }
 
     private static Result<InvocationPlan> Prepare(
