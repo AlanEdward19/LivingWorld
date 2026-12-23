@@ -59,4 +59,13 @@ public static class MenuWorlds
             if (!streets.ContainsKey(key)) streets[key] = null;
         return node;
     }
+
+    /// <summary>O nascer do sol do primeiro dia pela conta dos livros (declinação de Cooper 1969, cos H = −tg φ · tg δ), fora do motor, na
+    /// latitude em que a semente pôs a vila (#311): a hora esperada da abertura muda com o lugar.</summary>
+    public static double TextbookSunrise(WorldState world)
+    {
+        double latitude = world.ClimateRules.Weather!.LatitudeDeg * Math.PI / 180, day = world.CurrentDate.Month * 30 + world.CurrentDate.Day + 1;
+        double declination = 23.45 * Math.PI / 180 * Math.Sin(2 * Math.PI * (284 + day) / 365);
+        return 12 - Math.Acos(-Math.Tan(latitude) * Math.Tan(declination)) * 12 / Math.PI;
+    }
 }
