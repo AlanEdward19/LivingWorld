@@ -25,9 +25,9 @@ public class AirWorldTests
 
     private static DesignPart Rod(short length, short width, short thick) => new(PartShape.Box, length, width, thick, 0, 1, 0, JointKind.Fixed, 0, 0, 0, 1);
 
-    /// <summary>Lâmina de linho de 2 m com duas varas em cruz: ergue a linha.</summary>
+    /// <summary>Lâmina de linho de 2 m com duas varas em cruz que aguentam a rajada: ergue a linha.</summary>
     private static readonly IReadOnlyList<DesignPart> Kite =
-        [new(PartShape.Box, 2000, 2000, 1, 0, 6, 0, JointKind.Fixed, -1, 0, 0, 0), Rod(2000, 20, 20), Rod(20, 2000, 20)];
+        [new(PartShape.Box, 2000, 2000, 1, 0, 6, 0, JointKind.Fixed, -1, 0, 0, 0), Rod(2000, 26, 26), Rod(26, 2000, 26)];
 
     private static IReadOnlyList<DesignPart> Bag(short diameter) => [new(PartShape.Sphere, diameter, diameter, diameter, 1, 6, 0, JointKind.Fixed, -1, 0, 0, 0)];
 

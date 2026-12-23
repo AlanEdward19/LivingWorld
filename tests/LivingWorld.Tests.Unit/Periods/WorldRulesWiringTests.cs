@@ -48,9 +48,9 @@ public class WorldRulesWiringTests
     }
 
     [Fact]
-    public void Default_scenario_turns_on_only_the_cargo_and_the_haul_of_the_invention_rules()
+    public void Default_scenario_turns_on_only_the_cargo_the_haul_and_the_air_of_the_invention_rules()
     {
-        var expected = new LivingWorld.Domain.Invention.CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules) with { Haul = new LivingWorld.Domain.Invention.HaulRules() };
+        var expected = new LivingWorld.Domain.Invention.CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules) with { Haul = new LivingWorld.Domain.Invention.HaulRules(), Air = new LivingWorld.Domain.Invention.AirRules() };
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(expected), System.Text.Json.JsonSerializer.Serialize(Load(Default()).InventionRules));
     }
 

@@ -101,6 +101,7 @@ internal static class FlightByHand
             {
                 PartShape.Box => (l - t) * (w - t) * (h - t / 2), // aberta de um lado
                 PartShape.Sphere => Ball(l - t),
+                PartShape.Capsule => Tube(w - t, Math.Max(0, l - w)) + Ball(w - t),
                 _ => Tube(w - t, Math.Max(0, l - t)),
             };
             mass += (outer - inner) * m.DensityKgM3;
