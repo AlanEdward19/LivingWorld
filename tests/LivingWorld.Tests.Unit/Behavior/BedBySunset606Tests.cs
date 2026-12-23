@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Behavior;
 
@@ -49,6 +50,29 @@ public class BedBySunset606Tests
         Assert.True(wake >= wakeBlind - 0.1, $"levanta {wake:F2}, sem o bloco {wakeBlind:F2}"); // nunca perde o sono da manhã por ter ficado de pé
         var rule = ScenarioRunner.DefaultLight.Stages.Single(s => s.Stage == ScenarioRunner.DefaultLifeStageRules.LifeStageOf(age));
         Assert.True(24 - bed + wake >= rule.MinSleepHours - 0.2, $"dorme {24 - bed + wake:F2}");
+    }
+
+    /// <summary>A noite curta do verão descansa: em julho a vila levanta com o sono de quem não segue a luz (controle: o mesmo mundo sem o bloco), quase ninguém exausto, e
+    /// chega ao turno na mesma hora. Sem o acerto das horas dormidas, quem levantava antes do fim da ação não recuperava nada.</summary>
+    [Theory]
+    [InlineData(21)]
+    [InlineData(22)]
+    public void The_short_night_of_summer_still_rests(int seed)
+    {
+        SleepWatch July(bool light)
+        {
+            var (world, clock) = MenuWorlds.Load("cidade-media", (ulong)seed, root => { if (!light) root["Rhythm"]!.AsObject().Remove("Light"); });
+            clock.Run(world, 180 * 24);
+            return new SleepWatch(world, clock).Watch(5);
+        }
+
+        var lit = July(true);
+        var blind = July(false);
+        Assert.True(lit.SleepOnWaking >= blind.SleepOnWaking - 3, $"sono ao acordar {lit.SleepOnWaking:F1}, sem o bloco {blind.SleepOnWaking:F1}");
+        Assert.True(lit.Tired <= 0.03 * lit.Wakes, $"{lit.Tired} de {lit.Wakes} levantaram com menos de 50");
+        Assert.True(lit.HoursPerDay is > 5 and < 8, $"dorme {lit.HoursPerDay:F2} h");
+        Assert.True(Math.Abs(lit.Arrival - blind.Arrival) < 0.5, $"chega ao turno às {lit.Arrival:F2}, sem o bloco {blind.Arrival:F2}");
+        Assert.True(lit.Health >= blind.Health - 1, $"saúde {lit.Health:F1}, sem o bloco {blind.Health:F1}");
     }
 
     [Fact]

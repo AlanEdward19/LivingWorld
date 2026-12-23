@@ -30,8 +30,9 @@ Pura do estado canônico e do dado; o sorteio é `world.Rng.DrawFor("rhythm-chro
   espera até `BedAfterSunsetHours` depois do pôr do sol (mais o cronotipo) sem descer de `MinSleepHours` de sono; o cansaço puxa a cama
   só até o pôr do sol (o sono crítico é da decisão e vence sempre); quem não tem turno levanta depois do mínimo de sono, e quem tem
   dorme menos no verão. Na noite longa o atraso `WakeAfterSunriseHours` some aos poucos até a noite sobrar `LongNightHours` além do
-  sono: levanta-se com a luz. Nos mundos do menu (`ScenarioRunner.DefaultLight`): criança 1,5 h e 8 h de sono, adulto 2 h e 6 h, idoso
-  2 h e 6 h; o preset gravado sem o bloco ganha versão nova. O cenário de código não tem o bloco.
+  sono: levanta-se com a luz. Nos mundos do menu (`ScenarioRunner.DefaultLight`): criança 1,5 h e 8 h de sono, adulto 2 h e 7 h, idoso
+  2 h e 7 h; o preset gravado sem o bloco ganha versão nova. A noite curta descansa: quem deixa a cama antes do fim da ação recupera, do que falta
+  para o teto do lugar de descanso, a parte das horas dormidas (antes, nada). O cenário de código não tem o bloco.
 - **Companhia** (adulto): `SocialHours` (+ `SocialExtroversionHours` pela extroversão) antes de `SocialBeforeBedHours` da cama; na
   folga desde `RestDaySocialAfterWakeHours` depois de acordar; nunca dentro do turno. O dado põe 4 h até deitar (0): com 2,5 h
   acabando 1 h antes da cama, o turno mais tarde e a volta para casa comiam a janela e 20% dos adultos ficavam com social 0.
@@ -56,6 +57,6 @@ hora: sai na hora do turno e começa nela ([hourly-travel](hourly-travel.md), #3
 ## Testes
 `PersonalRhythmTests` (cotovia e coruja, turno e folga do lugar, noite longa, cansaço, cônjuge, snapshot, semente), `OutingsTests`
 (escuro, com controle `DarkOutingFactor` 0), `HouseholdProvisioningTests` (nada a comprar), `WorkStandsTests` (canteiros; turma da cidade-media espalhada no tempo e no espaço),
-`BedBySunset606Tests` (a cama e o acordar com e sem a luz; recusas), `SummerEvening606Tests` (a Vila de verão em 1×),
+`BedBySunset606Tests` (a cama e o acordar com e sem a luz; o descanso em julho; recusas), `SummerEvening606Tests` (a Vila de verão em 1×),
 `BehaviorScenarioLoaderTests` (recusas), `DefaultPeriodSeederTests` (o preset gravado com a tabela ganha o ritmo em versão nova).
 Relatório por hora (Category=Report): `tests/LivingWorld.Tests.Integration/Cities/LivingCityReport.cs`.

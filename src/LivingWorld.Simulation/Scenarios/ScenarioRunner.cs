@@ -221,8 +221,8 @@ public static partial class ScenarioRunner
     public static readonly RhythmLight DefaultLight = new(
     [
         new(LifeStage.Child, BedAfterSunsetHours: 1.5, MinSleepHours: 8, EveningHomeFactor: 0.3),
-        new(LifeStage.Adult, BedAfterSunsetHours: 2, MinSleepHours: 6, EveningHomeFactor: 0.5),
-        new(LifeStage.Elder, BedAfterSunsetHours: 2, MinSleepHours: 6, EveningHomeFactor: 0.5),
+        new(LifeStage.Adult, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
+        new(LifeStage.Elder, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
     ], LongNightHours: 8);
 
     // Durações máximas das ações do cenário medieval. #282: a rotina não é mais uma tabela por hora (RoutineSlots): é o ritmo de cada
