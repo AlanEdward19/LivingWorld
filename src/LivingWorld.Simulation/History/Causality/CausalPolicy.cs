@@ -66,6 +66,7 @@ public static class CausalPolicy
         // #217: vêm do poder invocado, da morte de quem assombra ou de quem renasceu
         WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.HouseAbandoned,
         WorldEventKind.GhostDeparted, WorldEventKind.PastLifeRecalled,
+        WorldEventKind.DeathNewsHeard, // #144: vem da morte (ver, ouvir ou procurar)
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,

@@ -209,7 +209,7 @@ public static class BuildWorks
             if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id)) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
-            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b);
+            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b) + WorkPlaces.NuisanceYearly(world, b.Position.Value); // #195
             if (cost >= bestCost) continue;
             best = b;
             bestCost = cost;
@@ -217,6 +217,7 @@ public static class BuildWorks
         if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
         if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
         world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+        Founding.FounderHouse.MovedIn(world, household, best.Id); // #195
         tenants[best.Id] = 1;
         return true;
     }
@@ -256,6 +257,8 @@ public static class BuildWorks
         int croftArea = 0;
         long fee = 0;
         double best = double.MaxValue;
+        bool first = Founding.FounderHouse.Awaits(world, city, household); // #195: quem fundou escolhe primeiro: o lote mais perto do largo
+        int depth = int.MaxValue;
         // #214: sem lote para a casa que quer, a família aceita a casa menor antes de seguir apertada
         foreach (var option in BuildingSizes.Choices(world, typeId, wanted))
         {
@@ -268,11 +271,13 @@ public static class BuildWorks
                     int area = CroftArea(candidate, lot.Orientation, lot.Croft);
                     long lotFee = rules.CroftFeeDaysPerCell * dayWage * area;
                     if (lotFee > budget) continue;
-                    double cost = places.YearlyCost(world, lot.Origin) * rules.PaybackYears + lotFee;
+                    double cost = (places.YearlyCost(world, lot.Origin) + WorkPlaces.NuisanceYearly(world, lot.Origin)) * rules.PaybackYears + lotFee;
                     if (quarter > 0)
                         cost += quarter * rules.PaybackYears * Quarter.SiteSqualor(world, lot.Origin,
                             BuildingFootprintGenerator.Generate(candidate.Id, typeId, lot.Orientation, shape), lot.Croft);
-                    if (cost >= best) continue;
+                    int steps = first ? Founding.FounderHouse.StreetDepth(world, city, lot.Origin, BuildingFootprintGenerator.Generate(candidate.Id, typeId, lot.Orientation, shape)) : 0;
+                    if (steps > depth || (steps == depth || !first) && cost >= best) continue;
+                    depth = steps;
                     best = cost;
                     chosen = (lot.Origin, lot.Orientation, lot.Croft);
                     croftArea = area;
@@ -332,7 +337,7 @@ public static class BuildWorks
                     lots++;
                     long lotFee = rules.CroftFeeDaysPerCell * dayWage * CroftArea(candidate, lot.Orientation, lot.Croft);
                     if (lotFee > budget) continue;
-                    double cost = places.YearlyCost(world, lot.Origin) * rules.PaybackYears + lotFee;
+                    double cost = (places.YearlyCost(world, lot.Origin) + WorkPlaces.NuisanceYearly(world, lot.Origin)) * rules.PaybackYears + lotFee;
                     if (cost < best) { best = cost; bestFee = lotFee; }
                 }
         }
@@ -622,7 +627,10 @@ public static class BuildWorks
         if (work.Kind == BuildKind.House)
         {
             if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
+            {
                 world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
+                Founding.FounderHouse.MovedIn(world, home, building.Id); // #195
+            }
         }
         else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
         WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,

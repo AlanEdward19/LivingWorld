@@ -347,34 +347,15 @@ public sealed partial class WorldState
 
     [Volatile] internal CanonicalHashCache CanonicalHashCache { get; } = new();
 
-    private readonly Dictionary<RelationshipKey, Relationship> _relationships;
+    // Ordem de criação das relações, estável a remoções: é a ordem do snapshot e do hash. Também acha as de cada pessoa em O(grau).
+    private readonly OrderedRelationships _relationships = new();
 
     /// <summary>Uma <see cref="Relationship"/> por par ordenado, criada sob demanda
     /// ("quem nunca se encontra nunca se conhece"). Este dicionário **é** a
     /// coleção canônica, sem lista paralela: não há iteração ordenada por id sequencial fazendo
     /// sentido para um par (quem precisar de determinismo ordena por
     /// <c>(From.Value, To.Value)</c> na hora, ex. <c>RelationshipSystem</c>/hash).</summary>
-    [Canonical] public IReadOnlyDictionary<RelationshipKey, Relationship> Relationships => _relationshipOrder;
-
-    // Ordem de criação das relações, estável a remoções: é a ordem do snapshot e do hash (ver OrderedRelationships).
-    private readonly OrderedRelationships _relationshipOrder = new();
-
-    // Índice derivado de _relationships: alvos (To) de cada From, ordenados por To. Permite ler as
-    // relações de um NPC em O(grau) em vez de varrer o dicionário inteiro (crescia ~O(n²) com os anos).
-    // #525 (custo): um dicionário por dono, não três: a 10 mil cada consulta é uma espera de memória. Derivado, fora do snapshot e dos hashes.
-    private readonly Dictionary<NpcId, OwnedRelationships> _relationshipsByFrom = [];
-
-    /// <summary>As relações de um dono: os alvos em ordem de id, as relações (mesmo índice = mesma relação) e o carimbo de versão, que invalida só os caches dele. Sem relação, as listas
-    /// ficam vazias e o carimbo segue contando.</summary>
-    private sealed class OwnedRelationships(long versionFloor)
-    {
-        public readonly List<NpcId> Targets = new(8);
-        public readonly List<Relationship> Relations = new(8);
-        public readonly RelationshipAxesStamp Stamp = new(versionFloor);
-    }
-
-    // #525: a maior versão de um dono que já saiu do índice. O carimbo novo parte dela: quem volta do agregado com o mesmo id nunca repete uma versão que uma resposta guardada conhece. Só sobe
-    private long _relationshipVersionFloor;
+    [Canonical] public IReadOnlyDictionary<RelationshipKey, Relationship> Relationships => _relationships;
 
     private readonly List<Npc> _npcs;
     private readonly Dictionary<NpcId, Npc> _npcById;
@@ -603,8 +584,6 @@ public sealed partial class WorldState
         _householdById = [];
         _workplaces = [];
         _workplaceById = [];
-        _relationships = [];
-        _relationshipOrder.Map = _relationships;
         _cities = [];
         _cityById = [];
         _buildings = [];
@@ -746,13 +725,8 @@ public sealed partial class WorldState
         _nextWorkplaceId = nextWorkplaceId;
         FamilyRules = (familyRules ?? FamilyRules.Disabled).WithAppearanceAttraction(appearanceRules?.AttractionWeight ?? 0);
         BodyRules = bodyRules ?? BodyRules.Default;
-        _relationships = relationships is null ? [] : new Dictionary<RelationshipKey, Relationship>(relationships);
-        _relationshipOrder.Map = _relationships;
-        foreach (var (key, relationship) in _relationships)
-        {
-            _relationshipOrder.Append(key, relationship);
-            IndexRelationship(key, relationship);
-        }
+        if (relationships is not null)
+            foreach (var (key, relationship) in relationships) _relationships.TryAdd(key, relationship);
         _cities = (cities ?? []).ToList();
         _cityById = ToLookup(_cities, c => c.Id);
         _buildings = (buildings ?? []).ToList();
