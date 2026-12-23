@@ -165,6 +165,11 @@ public class PackBlockCoverageTests
         }
     }
 
+    /// <summary>#175: a tecnologia por eixos saiu; quem ainda escreve o bloco dela é mandado para o que ficou no lugar.</summary>
+    [Fact]
+    public void The_old_technology_block_is_refused_and_points_to_paving() =>
+        Assert.Contains("use Paving", Assert.ThrowsAny<Exception>(() => PackFixtures.Pack("antigo", """{"Emergence":{"Enabled":true}}""")).Message);
+
     /// <summary>Tabelas de id para número: o erro do cenário já recusa a chave que não é id, citando a tabela.</summary>
     private static readonly string[] TablesById = ["SpoilagePerDayByResource", "WageByProfession", "PriceFloor", "PriceCeiling", "DemandBaselinePerNpc",
         "LocationTypeByProfession", "Recipes", "BuildingRecipes"];
