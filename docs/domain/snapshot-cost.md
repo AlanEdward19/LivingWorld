@@ -56,4 +56,4 @@ Regravar é ato de propósito: `LW_RECORD_SNAPSHOT_COST`, `LW_RECORD_SNAPSHOT_PL
 - **Pessoa limpa reaproveitada**: nenhuma das 1.000 ou 5.000 fica igual por um dia, nem por 30. Não há o que reaproveitar.
 - **Decaimento preguiçoso das relações**: o esfriamento virou semanal e custa 0,11% do tick. Ele depende do parentesco da semana e apaga
   pares, então não tem forma fechada. Calculado na leitura, o bloco de hoje teria de sair igual: o diff não encolhe sem mudar o formato.
-- **Colunas numéricas** para relações e pessoas: mudam o formato em disco. Proposta e números no PR da #156, à espera do dono.
+- **Colunas numéricas** para relações e pessoas: mudam o formato em disco. Proposta e números na issue #885, à espera do dono.
