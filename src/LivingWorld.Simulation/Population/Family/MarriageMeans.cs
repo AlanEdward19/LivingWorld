@@ -139,12 +139,13 @@ public static class MarriageMeans
     internal static bool HasHalfTheSetup(WorldState world, Npc npc) =>
         2 * (npc.Wallet.Amount + DowryOf(world, npc)) >= Need(world, npc, npc, settled: false, null);
 
-    /// <summary>No casamento, os pais completam o que falta ao casal, cada um até o que o costume pede dele. A moeda só muda de mão.</summary>
+    /// <summary>No casamento, os pais põem o enxoval: cada um dá a parte do costume, até somar o que montar casa custa ao casal, tenha ele
+    /// poupança ou não. Quem já entra em casa montada não recebe. A moeda só muda de mão.</summary>
     internal static void PayDowries(WorldState world, TickContext ctx, Npc a, Npc b)
     {
         if (world.FamilyRules.Marriage is null || !world.EconomyRules.Enabled) return;
         bool settled = Holdings.HoldsOwnHome(world, a) || Holdings.HoldsOwnHome(world, b);
-        long missing = Need(world, a, b, settled, null) - a.Wallet.Amount - b.Wallet.Amount;
+        long missing = Need(world, a, b, settled, null);
         foreach (var (child, spouse) in new[] { (a, b), (b, a) })
             foreach (var parentId in new[] { child.FatherId, child.MotherId })
             {

@@ -114,7 +114,7 @@ public class MarriageCustomTests
     }
 
     [Fact]
-    public void Parents_with_plenty_complete_what_the_couple_lacks_and_no_coin_is_made()
+    public void Parents_with_plenty_give_the_setup_of_the_house_and_no_coin_is_made()
     {
         var world = World(new MarriageCustom { DowryShare = 0.5 });
         var homes = Homes(world);
@@ -128,8 +128,8 @@ public class MarriageCustomTests
         MarriageSystem.Marry(world, Ctx(world, sink), him, her);
 
         var dowry = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.DowryPaid);
-        Assert.Equal($"{father.Id.Value}|{him.Id.Value}|{her.Id.Value}|{need - 200}", dowry.Payload);
-        Assert.Equal(need, him.Wallet.Amount + her.Wallet.Amount);
+        Assert.Equal($"{father.Id.Value}|{him.Id.Value}|{her.Id.Value}|{need}", dowry.Payload);
+        Assert.Equal(need + 200, him.Wallet.Amount + her.Wallet.Amount); // a poupança deles fica
         Assert.Equal(before, Coins(world));
     }
 
