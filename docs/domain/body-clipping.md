@@ -57,7 +57,7 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   a pelve baixa do rig sobre as pernas simples enfiava a coxa no chão por alguns quadros (`npc_actor._sync_rig`).
 - Com `ground_probe` (o chão medido), o corpo vai na altura média do chão entre os pés, o pé acha o mais alto do calcanhar à ponta,
   no balanço já vai na altura de onde vai pisar, e o quadril desce o que o pé de apoio mais baixo pede (`npc_actor._on_ground`,
-  `foot_ground`; `npc_rig`). Sem a sonda vale a altura da rota do motor (o telhado na rota "por cima").
+  `foot_ground`; `npc_rig`). Sem a sonda e no ar (`in_air`: voo, telhado, salto) vale a altura do motor.
 - O chão desenhado é `WorldView.ground_at` (o triângulo do terreno, `TerrainRenderer.height_at`) nas células com relevo (`relief`) sob o centro ou os pés;
   fora delas vale o plano. É a sonda de todo boneco do jogo (`NpcRenderer.ground_probe`/`ground_zone`, #611), o chão do detector e o
   dos objetos soltos e dos bichos (o pequeno nada). No rig cada pé acha o chão do seu lado (`foot_ground(ahead, across)`) e, parado, o quadril

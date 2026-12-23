@@ -96,7 +96,7 @@ func sample(app: Node) -> int:
 		bodies += 1
 		var bank: bool = world_view != null and world_view.terrain != null and _by_relief(world_view.terrain.relief, Grid.to_cell(actor.global_position))
 		var result := ClipProbe.probe(actor, entry[1], entry[2], bank)
-		if bank and float(result.gap_m) < INF:
+		if bank and float(result.gap_m) < INF and not actor.in_air(): # quem o motor pôs no ar não pisa ali; o que entra no chão conta para todos
 			bank_bodies += 1
 			if float(result.gap_m) > worst_float_m:
 				worst_float_m = float(result.gap_m)
