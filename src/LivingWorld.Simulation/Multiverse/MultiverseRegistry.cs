@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -83,7 +84,9 @@ public sealed class MultiverseRegistry
     public void Simulated(Guid id, long worldMs) => Change(id, r => r with { SimulatedToMs = Math.Max(r.SimulatedToMs, worldMs) });
 
     public void Rename(Guid id, string name) => Change(id, r => r with { Name = name });
-    public void InCosmos(Guid id, string? cosmosId) => Change(id, r => r with { CosmosId = cosmosId });
+    /// <summary>O que a ficha diz do mundo sem abri-lo: o universo físico em volta e os pacotes de que ele nasceu.</summary>
+    public void Describe(Guid id, WorldState world) =>
+        Change(id, r => r with { CosmosId = world.Cosmos?.UniverseId, PackIds = [.. (world.Packs ?? []).Select(p => p.Id)] });
     public void Pin(Guid id, bool pinned) => Change(id, r => r with { Pinned = pinned });
 
     /// <summary>Ponto da #691: a incursão desgasta (ou alivia) a linha; 1 = no limite.</summary>

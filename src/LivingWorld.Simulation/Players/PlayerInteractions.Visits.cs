@@ -16,11 +16,11 @@ public static partial class PlayerInteractions
     private static void VisitOffers(WorldState world, Npc npc, List<InteractionOffer> offers)
     {
         foreach (var guest in Visits.GuestsFor(world, npc)) // o visitante que já entrou: mandar embora, sem tirar o E principal de quem toca a campainha
-            offers.Add(Offer(VisitKind, guest.Visitor.Id.Value, guest.Visitor.Name, ["dismiss"], guest.At) with { Uses = [new OfferUse("dismiss", guest.Send, 0, null, false)] });
+            offers.Add(Offer(VisitKind, guest.Visitor.Id.Value, PossessorLore.NameFor(world, npc, guest.Visitor), ["dismiss"], guest.At) with { Uses = [new OfferUse("dismiss", PossessorLore.Mask(world, npc, guest.Visitor, guest.Send), 0, null, false)] });
         if (Visits.RingingFor(world, npc) is not { } ringing) return;
-        offers.Insert(0, Offer(VisitKind, ringing.Visitor.Id.Value, ringing.Visitor.Name, ["receive", "send"], ringing.Doorstep)
+        offers.Insert(0, Offer(VisitKind, ringing.Visitor.Id.Value, PossessorLore.NameFor(world, npc, ringing.Visitor), ["receive", "send"], ringing.Doorstep)
             with
-        { Uses = [new OfferUse("receive", ringing.Receive, 0, null, false), new OfferUse("send", ringing.Send, 0, null, false)] });
+        { Uses = [new OfferUse("receive", PossessorLore.Mask(world, npc, ringing.Visitor, ringing.Receive), 0, null, false), new OfferUse("send", PossessorLore.Mask(world, npc, ringing.Visitor, ringing.Send), 0, null, false)] });
     }
 
     private static Result<InteractionResult> VisitAnswer(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer, string verb)

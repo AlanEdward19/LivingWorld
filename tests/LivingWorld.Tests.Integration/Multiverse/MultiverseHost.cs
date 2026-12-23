@@ -40,7 +40,7 @@ internal sealed class MultiverseHost : IDisposable
         Simulation = new SimulationHost(Host);
         Players = new PlayerService(_sink);
         Gateway = new PlayerCommandGateway(Host, Simulation, Players, Library, new PlayerLogStore(directory), new ConversationSessionStore());
-        Service = new MultiverseService(Host, Library, Simulation, Gateway, ClockFor);
+        Service = new MultiverseService(Host, Library, Simulation, Gateway, new LivingWorld.Api.Packs.PackLibrary(null), ClockFor);
     }
 
     public SavedWorldLibrary Library { get; }
