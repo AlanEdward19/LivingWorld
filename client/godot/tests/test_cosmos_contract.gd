@@ -194,7 +194,7 @@ func _drop(v: Node) -> void:
 
 func test_the_first_year_never_asks_for_a_time_before_the_world() -> void:
 	var calls: Array = []
-	var d := Data.new(engine(calls, old))
+	var d := Data.new(engine(calls))
 	await d.open()
 	await d._load_events(3.6e6)
 	check(d.events.size() > 0, "os acontecimentos chegam no primeiro dia do mundo (%s)" % [calls])
