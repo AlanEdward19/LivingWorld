@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Economy;
@@ -246,11 +247,13 @@ public class Fair788Tests
     {
         var run = Couple(body: true, 8, 275, root => BigSquare(root, FarFromTheWalls.Value!.Value));
         Until(run, 5 * Day + 8 * Hour);
+        for (int i = 0; i < 60 && run.Marina.CurrentAction == ActionType.Travel; i++) run.Host.Cycle(run.Service); // quem está a caminho tem a pose da rota, não a célula em que o teste a põe
         var world = run.World;
         var store = FairOf(world);
         var stalls = FairGround.StallsOf(world, store);
         Assert.Contains(stalls, s => Cheb(s.Cell, store.Location) > 1); // o caso da revisão: a barraca além do ponto
         run.Marina.CreditWallet(new Money(100));
+        if (run.Marina.Interior is not null) run.Marina.ExitBuilding(); // e quem está em casa sai antes
         InteractionOffer? Stall() => PlayerInteractions.Offers(world, run.Marina).SingleOrDefault(o => o.Kind == "stall" && o.Id == store.Id.Value);
         foreach (var stall in stalls)
         {

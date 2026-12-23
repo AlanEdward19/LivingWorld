@@ -24,7 +24,7 @@ public static class HistoryTruthGateway
         var facts = new List<TruthFactView>();
         foreach (var fact in world.Facts.OrderBy(f => f.Id.Value))
         {
-            if (fact.Tick < fromTick) continue;
+            if (fact.Tick < fromTick || !world.HistoryIndex.Reads(fact.Id)) continue;
             var found = HistoryTruthQuery.GetFact(world, fact.Id);
             if (!found.IsSuccess) continue;
             var f = found.Value!;
