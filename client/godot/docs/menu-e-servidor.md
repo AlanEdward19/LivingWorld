@@ -2,7 +2,7 @@
 
 > Parte do [README](../README.md).
 
-**Menu (AD-174, `Scenes/menu/`)**: título sobre uma ilha 3D girando · Continuar (só com mundo do jogador, AD-335; nome, ano,
+**Menu (AD-174, `Scenes/menu/`)**: título sobre uma vila do jogo girando (#575) · Continuar (só com mundo do jogador, AD-335; nome, ano,
 pessoas) · Novo mundo em passos (começo → nome e semente → pessoas → planta de `/worlds/preview`, que também vira o fundo 3D → resumo),
 com Voltar/Avançar, barra e "Surpreenda-me"; "Personalizar" (mapa, vilas, prédios, famílias, retoques) é desvio opcional ·
 carregamento por etapas reais · Meus mundos (jogar, apagar com confirmação pelo nome; o aberto diz à vista por que não se
@@ -36,3 +36,9 @@ maior; Personalizar rola por dentro e cabe em 1280, 1600 e 1920. Passos de teste
 **#537 (AD-401)**: Criar mundo (assistente) pede 1× ao servidor logo depois de criar (só com o token da sessão; sem isso o mundo
 corria no ritmo ocioso durante a entrada e abria de madrugada) e a primeira tela já é a vila por dentro, enquadrada inteira, sob a
 cortina "Chegando a <vila>…" (`App.enter_fresh_city`, como o duplo clique). Início rápido, Continuar e Meus mundos seguem iguais.
+
+**#575**: o fundo do título é um lugar do jogo com a arte do jogo (`menu_stage.gd` monta com os renderizadores do `world_view`),
+no fim da tarde e na estação dele: a vila que vem com o jogo (`title_village.json`, retrato de um mundo real; refaça com
+`scripts/title-village.py`), depois a maior cidade do mundo do Continuar (`/visual/subscribe` em `mode=Spectator`, só leitura) e, no Novo
+mundo, a planta. O título aparece antes da vila; a troca de lugar é por véu. `menu_village.gd` recorta uma janela de 89×89 células e no
+máximo 48 prédios (o custo não cresce com o mundo) e tira a árvore que cortaria a vista. Passos: `opened`, `novsync`, `perf:S[,rótulo]`.

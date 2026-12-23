@@ -379,6 +379,8 @@ func _cylinder(radius: float, height: float) -> Mesh:
 	mesh.top_radius = radius * 0.8
 	mesh.bottom_radius = radius
 	mesh.height = height
+	mesh.radial_segments = 12 # #575: o tronco com o padrão do motor (64 lados, 4 anéis) eram 768 triângulos por árvore; assim são 48
+	mesh.rings = 0
 	return mesh
 
 

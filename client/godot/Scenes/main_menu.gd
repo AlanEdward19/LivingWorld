@@ -59,8 +59,8 @@ func _ready() -> void:
 	add_child(backdrop)
 	var shade := TextureRect.new() # escurece as bordas para o texto ler bem sobre o mundo girando
 	var gradient := Gradient.new()
-	gradient.set_color(0, Color(0.03, 0.05, 0.1, 0.35))
-	gradient.set_color(1, Color(0.03, 0.05, 0.1, 0.8))
+	gradient.set_color(0, Color(0.03, 0.05, 0.1, 0.18))
+	gradient.set_color(1, Color(0.03, 0.05, 0.1, 0.55))
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill = GradientTexture2D.FILL_RADIAL
@@ -262,6 +262,7 @@ func refresh_server(quiet := false) -> void:
 		await _load_quick_starts()
 		if current == offline:
 			_switch(title)
+		_show_continue_place()
 		return
 	if await _try_launcher_api():
 		return
@@ -292,7 +293,45 @@ func _try_launcher_api() -> bool:
 	title.set_continue(await continue_info(status.body))
 	await _load_quick_starts()
 	_switch(title)
+	_show_continue_place()
 	return true
+
+
+var _place_world := "" ## #575: o mundo cuja vila o fundo já mostra
+
+
+## #575: com mundo para continuar, o fundo do título vira a vila dele (a maior), pelos retratos que o jogo lê ao entrar. Pedido depois
+## de o título estar pronto; sem resposta, ou se o jogador já saiu do título, fica o fundo que está.
+func _show_continue_place() -> void:
+	var id := _open_world_id
+	if title.world_info.is_empty() or id == "" or id == _place_world:
+		return
+	_place_world = id
+	var info: Dictionary = await api.world_info()
+	var world: Dictionary = await api.scope_picture("World")
+	var city_id := largest_city(world.body)
+	if not info.ok or city_id == "" or current == loading:
+		_place_world = ""
+		return
+	var city: Dictionary = await api.scope_picture("City", city_id)
+	var trees: Dictionary = await api.world_trees()
+	if not city.ok or current == loading:
+		_place_world = ""
+		return
+	var scale = info.body.get("scale")
+	await backdrop.show_world(world.body, city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes)
+
+
+## #575: id da cidade com mais gente do retrato do mundo; "" sem cidade.
+static func largest_city(world: Variant) -> String:
+	var payload = world.get("payload") if world is Dictionary else null
+	var best := ""
+	var people := -1
+	for city in payload.get("cities", []) if payload is Dictionary else []:
+		if int(city.get("population", 0)) > people:
+			people = int(city.get("population", 0))
+			best = String(city.id.value)
+	return best
 
 
 ## #252: os períodos que o servidor oferece como início rápido viram botões do título.
@@ -360,7 +399,7 @@ func show_title() -> void:
 	if saved_worlds_screen != null:
 		saved_worlds_screen.queue_free()
 		saved_worlds_screen = null
-	backdrop.show_island(7)
+	backdrop.show_home()
 	_switch(title)
 
 
