@@ -31,7 +31,7 @@ Entram na lista por `Air.Materials`, com id próprio, e não aparecem nas outras
 
 | Dado | Valor | Fonte |
 |---|---|---|
-| Linho 250 g/m², 6000 min/kg | 575 h de fiar e 75 h de tecer para 6,5 m² = 24 min por g/m² | acoup.blog, reconstrução da roupa antiga |
+| Linho 250 g/m², 24.000 min/kg | 575 h de fiar e 75 h de tecer para 6,5 m² = 100 h por m² (o peso por m² é escolha nossa) | acoup.blog, reconstrução da roupa antiga |
 | Papel de trapo 100 g/m², 1500 min/kg | sem fonte achada para o trabalho | **precisa de conferência** |
 | Ar 1,225 kg/m³ a 15 °C | atmosfera padrão | ISO 2533 |
 | Sustentação 0,8; arrasto da placa 1,28 | placa plana inclinada | NASA Glenn, *Kite Lift* e *Flat plate drag* |

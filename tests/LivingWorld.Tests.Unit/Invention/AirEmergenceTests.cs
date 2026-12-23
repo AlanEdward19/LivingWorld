@@ -36,7 +36,12 @@ public class AirEmergenceTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void Most_trials_fail_and_what_flies_carries_little()
     {
-        foreach (var r in Runs.Value) output.WriteLine(r.Line);
+        foreach (var r in Runs.Value)
+        {
+            output.WriteLine(r.Line);
+            foreach (var d in r.Designs)
+                output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {d.Origin} carga={Payload(d)}g {PhysicsEvaluator.Fly(d.Parts, Rules, Rules.AllMaterials)} {string.Join(" ", d.Parts.Select(x => $"{x.Shape}/{x.Material}/{x.LengthMm}x{x.WidthMm}x{x.HeightMm}w{x.WallMm}"))}"));
+        }
         long attempts = Runs.Value.Sum(r => r.Attempts), failures = Runs.Value.Sum(r => r.Failures);
 
         Assert.True(Runs.Value.Count(r => r.Inventions > 0) >= 3, "poucas seeds inventaram algo que voa");

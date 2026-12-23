@@ -71,7 +71,7 @@ public sealed record AirRules
     /// papel de trapo (100 g/m²). A espessura é a menor que o motor mede (1 mm); a densidade é a que dá o peso por área.</summary>
     public IReadOnlyList<MaterialSpec> Materials { get; init; } =
     [
-        new(6, 250, 10, 350, PartShape.Box, 12_000, 1, 1, 0, 6000, 60, Formable: true, ColorRgb: 0xE6DCC3, FinishPm: 200, GrainPm: 300),
+        new(6, 250, 10, 350, PartShape.Box, 12_000, 1, 1, 0, 24_000, 60, Formable: true, ColorRgb: 0xE6DCC3, FinishPm: 200, GrainPm: 300),
         new(7, 100, 5, 500, PartShape.Box, 4000, 1, 1, 0, 1500, 12, Formable: true, ColorRgb: 0xF2EBD9, FinishPm: 300, GrainPm: 100),
     ];
 
