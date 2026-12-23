@@ -168,6 +168,11 @@ func test_the_figure_never_blinks_when_the_portrait_changes() -> void:
 	var app = await border._player_app()
 	var body: Node3D = app.world_view.npc_nodes[BODY]
 	var id := body.get_instance_id()
+	# o corpo do jogador como o jogo o tem: conduzido e na posição fina. O preparo deixava a figura solta na célula do molde, longe dali: o retrato novo a
+	# levava como a qualquer pessoa, e o véu do #782 a escondia no caminho
+	body.position = Vector3(app.player_hud.fine.x, body.position.y, app.player_hud.fine.y)
+	app._on_player_fine(app.player_hud.fine)
+	check(body.driven, "preparo: a figura é a do corpo conduzido")
 	eq(_sight(app, id), "", "preparo: a figura está à vista antes da troca")
 	var person := {"id": {"value": BODY}, "location": {"x": 15, "y": 15}, "currentAction": 0,
 		"power": {"manifested": true, "formId": "chama", "charge": 0, "energy": 5, "energyMax": 10, "casts": []}}
