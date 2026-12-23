@@ -115,6 +115,53 @@ public class CultureConsumerTests
         Assert.NotEqual(arms[0], arms[1]);
     }
 
+    /// <summary>Casais sem amor que se separam em um ano, de 100, na cidade com este tanto de tradição e religiosidade.</summary>
+    private static int Separations(ulong seed, double custom)
+    {
+        var world = Empty(seed, Rules.With((1, "tradicao", custom), (1, "religiosidade", custom)));
+        var city = AddCity(world, 5, 5);
+        var random = new Random((int)seed);
+        for (int i = 0; i < 100; i++)
+        {
+            var (a, b) = (AddPerson(world, city, 30, 1, RandomPersonality(random)), AddPerson(world, city, 30, 1, RandomPersonality(random)));
+            a.Marry(b.Id);
+            b.Marry(a.Id);
+            AddHome(world, city, a, b);
+        }
+        new WorldClock([new LivingWorld.Simulation.Population.Family.UnionSystem()]).Run(world, world.Calendar.HoursPerYear);
+        return world.Npcs.Count(n => n.Spouse is null) / 2;
+    }
+
+    [Fact]
+    public void Couples_part_less_in_a_city_that_does_not_accept_it()
+    {
+        var pairs = ParallelSeeds.Map(1, Seeds, seed => (Loose: Separations(seed, 10), Strict: Separations(seed, 90)));
+        Assert.True(pairs.Count(p => p.Strict < p.Loose) >= Pass, string.Join(" ", pairs));
+    }
+
+    [Fact]
+    public void The_widows_part_follows_how_equal_the_city_wants_people_to_be_and_coin_is_conserved()
+    {
+        (long Widow, long Children) Settle(CultureRules? rules)
+        {
+            var world = LivingWorld.Tests.Unit.Crime.CrimeTestWorld.New(crime: LivingWorld.Domain.Crime.CrimeRules.Default);
+            world.UseCultures(rules);
+            var city = AddCity(world, 5, 5);
+            var (father, widow) = (AddPerson(world, city, 60), AddPerson(world, city, 55));
+            father.CreditWallet(new Money(900));
+            father.Marry(widow.Id);
+            widow.Marry(father.Id);
+            var child = AddPerson(world, city, 25, mother: widow.Id, father: father.Id);
+            LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(
+                world, new TickContext(world, world.Rng, world.Scheduler), father, WorldEventKind.Death);
+            return (widow.Wallet.Amount, child.Wallet.Amount);
+        }
+        var (plain, norm, equal) = (Settle(null), Settle(Rules), Settle(Rules.With((1, "igualitarismo", 100))));
+        Assert.Equal(plain, norm); // no preset, a cidade na norma da época reparte como o cenário manda
+        Assert.True(equal.Widow > norm.Widow);
+        Assert.Equal((900, 900), (norm.Widow + norm.Children, equal.Widow + equal.Children));
+    }
+
     [Fact]
     public void Values_weigh_on_the_decision_without_ever_making_a_score_negative()
     {
