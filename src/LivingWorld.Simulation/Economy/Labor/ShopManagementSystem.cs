@@ -14,7 +14,7 @@ namespace LivingWorld.Simulation.Economy.Labor;
 /// <summary>#170: a decisão do mês de quem toca a oficina, antes do giro e da folha: solta a mão que a encomenda não paga há
 /// <see cref="LayoffRules.SlackMonths"/> meses e acerta o salário. Consumidores: a folha (<see cref="WagePaymentSystem"/>), a escolha de
 /// emprego e o jornal da obra, que comparam o que se paga (<see cref="WageMarket"/>), e quem ficou sem emprego.</summary>
-[LivingCapability("SHOP_MANAGEMENT", Events = [WorldEventKind.Fired, WorldEventKind.WageChanged], Consumers = ["timeline.wages", "inspector.employment", "economy.labor-allocation"])]
+[LivingCapability("SHOP_MANAGEMENT", Events = [WorldEventKind.WageChanged], Consumers = ["timeline.wages", "inspector.employment", "economy.labor-allocation"])]
 [RunsAfter(typeof(MarketPricingSystem))]
 public sealed class ShopManagementSystem(SkillsRules skills) : ISimulationSystem
 {
