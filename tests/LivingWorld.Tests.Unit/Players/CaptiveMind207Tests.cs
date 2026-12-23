@@ -3,7 +3,6 @@ using LivingWorld.AI;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
-using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;

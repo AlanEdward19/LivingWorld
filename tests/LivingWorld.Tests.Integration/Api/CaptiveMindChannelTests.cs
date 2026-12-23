@@ -6,8 +6,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Players;
 using LivingWorld.Domain.Llm;
-using LivingWorld.Domain.Shared;
-using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Shared;
