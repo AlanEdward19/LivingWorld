@@ -288,6 +288,7 @@ func _show(place: Dictionary, name: String) -> void:
 	_use_scale(place.scale)
 	_next = _parts().new(place)
 	_next.visible = false
+	_next.lens = camera
 	add_child(_next)
 	_asked = name
 	if FrameCost.unbounded_slices:

@@ -23,20 +23,24 @@ func build(place: Dictionary) -> void:
 	var eye := Village.eye(place.reach)
 	position = Vector3(place.focus.x + 0.5, 0.0, place.focus.y + 0.5)
 	rotation.y = place.angle
-	_add("Fence", _fence(eye.z - FENCE_AWAY), 0.95)
-	_add("Grass", _grass(eye.z, place), 1.0)
+	_add("Fence", _fence(eye.z - FENCE_AWAY))
+	_add("Grass", _grass(eye.z, place))
 
 
-func _add(title: String, mesh: ArrayMesh, rough: float) -> void:
+static func material() -> StandardMaterial3D:
+	var made := StandardMaterial3D.new()
+	made.vertex_color_use_as_albedo = true
+	made.vertex_color_is_srgb = true
+	made.roughness = 1.0
+	made.cull_mode = BaseMaterial3D.CULL_DISABLED # a lâmina de capim se vê dos dois lados
+	return made
+
+
+func _add(title: String, mesh: ArrayMesh) -> void:
 	var node := MeshInstance3D.new()
 	node.name = title
 	node.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = rough
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	node.material_override = material
+	node.material_override = material()
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 

@@ -233,8 +233,9 @@ static func clearing(focus: Vector2, reach: float, angle: float) -> Array:
 			var cell := Vector2i(focus.round()) + Vector2i(x, y)
 			if Scenery.cell_hash(cell) >= Scenery.TREE_CHANCE:
 				continue
+			var wide := crown_reach(cell)
 			for turn: float in [-SWAY, 0.0, SWAY]: # os dois cantos e o meio da passada da câmera
-				if _covers(Vector2(cell) - focus, crown_reach(cell), angle + turn, reach):
+				if _covers(Vector2(cell) - focus, wide, angle + turn, reach):
 					out.append({"x": cell.x, "y": cell.y, "w": 1, "h": 1})
 					break
 	return out

@@ -10,9 +10,11 @@ const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const SkyBackdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 const People := preload("res://Scenes/menu/menu_people.gd")
 const Trees := preload("res://Scenes/menu/menu_trees.gd")
 const Front := preload("res://Scenes/menu/menu_front.gd")
+const Warm := preload("res://Scenes/menu/menu_warm.gd")
 const ShapeValidator := preload("res://Contract/shape_validator.gd")
 
 const SHADE_REACH := 0.7 ## só a copa dentro desta fração do raio da vila faz sombra: com o sol baixo, a da mata cobriria a vila inteira
@@ -26,6 +28,7 @@ var ground: GroundRenderer
 var buildings: BuildingRenderer
 var people: People
 var front: Front ## o primeiro plano: capim e cerca perto da câmera
+var lens: Camera3D ## a câmera do fundo: o aquecimento dos programas de desenho aparece diante dela (atrás da imagem parada)
 var land: Array = [] ## o chão além da janela, para o céu do fundo ([cores da borda, retângulo], `sky_backdrop.set_land`)
 var season: Array = []
 
@@ -74,6 +77,8 @@ var _built := 0 ## partes da montagem já feitas (`_step`)
 func _step() -> void:
 	match _built:
 		0:
+			if _warming():
+				return
 			terrain.clear_zones = place.clear + Village.clearing(place.focus, place.reach, place.angle)
 		1:
 			terrain.rebuild(store)
@@ -93,6 +98,28 @@ func _step() -> void:
 		7:
 			front.build(place)
 	_built += 1
+
+
+var _warm: Warm
+
+
+## Um tipo de material por quadro antes da montagem (só na primeira da sessão).
+func _warming() -> bool:
+	if lens == null or FrameCost.unbounded_slices:
+		return false
+	if _warm == null:
+		_warm = Warm.new(buildings, ground)
+		_warm.position = Vector3(0, 0, -4)
+		lens.add_child(_warm)
+	if _warm.step():
+		return true
+	_warm.queue_free()
+	return false
+
+
+func _exit_tree() -> void:
+	if _warm != null and is_instance_valid(_warm):
+		_warm.queue_free()
 
 
 ## A mata do fundo é fixa: a árvore que a campina tirou (tamanho zero) sai de vez e a placa não a calcula mais. A copa ganha o contorno do
