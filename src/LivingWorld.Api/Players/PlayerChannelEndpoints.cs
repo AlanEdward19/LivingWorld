@@ -120,6 +120,11 @@ public static class PlayerChannelEndpoints
                 "walk" => new PlayerCommandRequest(PlayerCommandKind.Walk, Dx: node?["dx"]?.GetValue<int>() ?? 0, Dy: node?["dy"]?.GetValue<int>() ?? 0,
                     Run: node?["run"]?.GetValue<bool>() ?? false, Seq: node?["wseq"]?.GetValue<int>() ?? 0),
                 "jump" => new PlayerCommandRequest(PlayerCommandKind.Jump),
+                // ADR-0073: usar um poder, carregar energia e trocar de forma ("formId" ausente volta ao corpo de sempre)
+                "power" when node?["powerId"] is { } powerId => new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: node?["npcId"]?.GetValue<long>(),
+                    PowerId: powerId.GetValue<string>(), X: node?["x"]?.GetValue<int>(), Y: node?["y"]?.GetValue<int>(), Z: node?["z"]?.GetValue<double>()),
+                "charge" => new PlayerCommandRequest(PlayerCommandKind.Charge, On: node?["on"]?.GetValue<bool>() ?? true),
+                "form" => new PlayerCommandRequest(PlayerCommandKind.Form, Label: node?["formId"]?.GetValue<string>()),
                 "go" => new PlayerCommandRequest(PlayerCommandKind.Go, NpcId: node?["npcId"]?.GetValue<long>(), X: node?["x"]?.GetValue<int>(), Y: node?["y"]?.GetValue<int>(),
                     BuildingId: node?["buildingId"]?.GetValue<long>(), Label: node?["label"]?.GetValue<string>()), // #267: ir até
                 "interrupt" => new PlayerCommandRequest(PlayerCommandKind.Interrupt), // #241: para a ação em andamento

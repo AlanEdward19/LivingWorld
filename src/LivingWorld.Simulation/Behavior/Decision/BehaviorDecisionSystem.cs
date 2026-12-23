@@ -176,6 +176,16 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            if (fine && npc.Combat is { HeldUntilMs: > 0 } bound && bound.HeldUntilMs > nowMs && LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.IsHeld(world, npc))
+            {
+                world.ReplaceNpcWakeAtMs(npc.Id.Value, bound.HeldUntilMs); // ADR-0073: preso, não decide nem viaja até se soltar
+                continue;
+            }
+            if (fine && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.DownAtMs(world, npc) is var down && down > nowMs)
+            {
+                world.ReplaceNpcWakeAtMs(npc.Id.Value, down); // ADR-0073: no meio do salto ou da queda, decide quando pousar
+                continue;
+            }
             // #234: quem apanhou do jogador e marcou o revide (ou acode a quem pediu ajuda) golpeia na hora marcada
             if (npc.Combat is { RetaliateAtMs: > 0 }) LivingWorld.Simulation.Players.PlayerCombat.OnWake(world, ctx, npc, nowMs);
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
@@ -606,7 +616,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         if (action == ActionType.Travel && TravelDestinationOf(world, npc, marketIndex) is { } destination && destination != npc.CurrentLocation)
         {
             var extraordinary = ExtraordinaryLocomotion.Resolve(world, npc);
-            if (extraordinary.HasModifier)
+            if (extraordinary.HasModifier && !world.FineTime) // ADR-0073: no passo fino a viagem por poder é em ms, como a de todos
             {
                 var advance = ExtraordinaryLocomotion.Advance(
                     world, npc, destination, now, occupancy, extraordinary, ctx);
@@ -617,8 +627,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
-                if (nowMs - npc.ActionStartedAtMs < Mobility.TravelMs(world, npc, npc.CurrentLocation, destination,
-                        BodyMechanic.MovementCostMultiplier(world, npc))) return false;
+                long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.CurrentLocation, destination);
+                if (nowMs - npc.ActionStartedAtMs < tripMs) return false;
+                LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.PayTrip(world, ctx, npc, tripMs); // ADR-0073: voar ou correr por poder custa
             }
             else
             {

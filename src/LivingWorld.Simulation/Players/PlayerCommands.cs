@@ -4,6 +4,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -197,6 +198,7 @@ public static class PlayerCommands
         if (LivingWorld.Simulation.Objects.Doors.Barred(world, ctx, npc, from, to) is { } barred) return Result<Unit>.Fail(barred); // #325: o banheiro trancado: bate e não entra
         long pace = rules.PaceOn ? PaceMs(world, npc, from, to) : 0;
         TakeTheWheel(world, npc);
+        if (PowerMobility.AirOf(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo: antes do passo, desce
         npc.MoveTo(to, ctx.CurrentTick);
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
             npc.MoveWithinBuilding(new LivingWorld.Domain.Geography.CellCoord(to.X - origin.X, to.Y - origin.Y));
@@ -222,6 +224,7 @@ public static class PlayerCommands
     /// fica à toa em vez de o motor o mandar de volta para a rota.</summary>
     internal static void TakeTheWheel(WorldState world, Npc npc)
     {
+        PowerMobility.StopFlight(world, null, npc); // ADR-0073: quem viajava voando desce de onde está, nunca para dentro do prédio de baixo
         var pose = PlayerGround.PoseOf(world, npc);
         if (npc.CurrentAction == ActionType.Travel)
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
@@ -255,20 +258,27 @@ public static class PlayerCommands
         if (!world.CrimeOn) return Result<StrikeResult>.Fail("strike: violência desligada no cenário");
         if (PlayerCombat.StrikeRefusal(world, npc, target) is { } tooFar) return Result<StrikeResult>.Fail(tooFar); // #234: metros e recarga
 
-        // o quanto ferir vai contra a pessoa: vínculo (AD-197e) e, com a disputa de vontade, também os valores (AD-197f)
-        double care = PossessionContest.On(world) ? PossessionContest.HarmWeight(world, npc, target) : PossessionWill.CareFor(world, npc, target);
-        bool against = world.Players.Enabled && care >= world.Players.RefuseHarmCare; // LW_AD196=off: sem vontade na posse
-        // AD-197f: na posse comum é uma disputa de vontade (valores, vínculos, cansaço, controle)
-        if (npc.ControlMode != PossessionMode.Full && PossessionContest.Refuses(world, npc, target, ctx.CurrentTick))
-            return Result<StrikeResult>.Fail(string.Create(CultureInfo.InvariantCulture,
-                $"{Refused} {npc.Name} não fere {target.Name} (peso {PossessionContest.HarmWeight(world, npc, target):0})"));
-        if (npc.ControlMode == PossessionMode.Full)
-            npc.RecordCaptiveObjection(target.Id.Value, against ? (int)Math.Round(care) : 0, ctx.CurrentTick);
+        if (HarmRefusal(world, npc, target, ctx.CurrentTick) is { } unwilling) return Result<StrikeResult>.Fail(unwilling);
 
         var result = PlayerCombat.Strike(world, ctx, npc, target); // fere pelo caminho da briga e o alvo decide a reação (#234)
         PossessionWitness.OnStrike(world, ctx, npc, target); // AD-197f: quem convive estranha
         if (!world.Players.CombatOn || result.Reaction == CombatReaction.None) WakeNow(world, target); // AD-197c: quem apanha reage já
         return Result<StrikeResult>.Ok(result);
+    }
+
+    /// <summary>O quanto ferir vai contra a pessoa conduzida: vínculo (AD-197e) e, com a disputa de vontade, também os valores (AD-197f). Na posse
+    /// comum ela pode recusar (o motivo); na plena não recusa, mas a objeção fica gravada. Vale para o golpe e para o poder que fere.</summary>
+    internal static string? HarmRefusal(WorldState world, Npc npc, Npc target, long tick)
+    {
+        double care = PossessionContest.On(world) ? PossessionContest.HarmWeight(world, npc, target) : PossessionWill.CareFor(world, npc, target);
+        bool against = world.Players.Enabled && care >= world.Players.RefuseHarmCare; // LW_AD196=off: sem vontade na posse
+        // AD-197f: na posse comum é uma disputa de vontade (valores, vínculos, cansaço, controle)
+        if (npc.ControlMode != PossessionMode.Full && PossessionContest.Refuses(world, npc, target, tick))
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{Refused} {npc.Name} não fere {target.Name} (peso {PossessionContest.HarmWeight(world, npc, target):0})");
+        if (npc.ControlMode == PossessionMode.Full)
+            npc.RecordCaptiveObjection(target.Id.Value, against ? (int)Math.Round(care) : 0, tick);
+        return null;
     }
 
     /// <summary>#234: o corpo levanta a guarda (esquiva ou bloqueio) por uma janela curta. Recusa não muda o mundo.</summary>

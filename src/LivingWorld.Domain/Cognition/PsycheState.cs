@@ -69,6 +69,9 @@ public enum LifeEventKind : byte
     /// <summary>#688: sentiu cair o que veio do céu (impacto em <c>Cosmos.Events.Omens.Struck</c>).</summary>
     SkyStruck = 40,
 
+    /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
+    SawPower = 41,
+
     /// <summary>#217: alguém que tinha morrido está vivo outra vez (impacto em <c>AfterlifeRules</c>).</summary>
     DeadReturned = 44,
 

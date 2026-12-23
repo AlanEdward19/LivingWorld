@@ -203,6 +203,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 		stream.sleeper = sleeper
 	stream.snapshot_received.connect(_on_snapshot)
 	stream.delta_applied.connect(_on_delta)
+	stream.burst.connect(_on_burst)
 	store.interior_changed.connect(session.on_interior_changed)
 	store.events_arrived.connect(_on_events)
 	stream.connection_changed.connect(session.on_connection)
@@ -236,6 +237,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 		interior_stream.sleeper = sleeper
 	interior_stream.snapshot_received.connect(_on_snapshot)
 	interior_stream.delta_applied.connect(_on_delta)
+	interior_stream.burst.connect(_on_burst)
 	interior_stream.contract_error.connect(_on_contract_error)
 	interior_stream.scope_gone.connect(session.on_scope_gone)
 	road_sync = RoadSync.new()
@@ -627,6 +629,11 @@ func _update_minimap_focus() -> void:
 
 func _on_delta(envelope: Dictionary) -> void:
 	store.apply_delta(envelope)
+
+
+## #838: a fatia de uma recuperação (vários deltas no mesmo quadro): as telas são avisadas uma vez, no fim dela.
+func _on_burst(on: bool) -> void:
+	store.burst.hold(store, on)
 
 
 ## Todo evento entra na linha do tempo e vira aviso; com lugar, também marcador clicável no mapa. Crime só de registro
