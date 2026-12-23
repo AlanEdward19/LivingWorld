@@ -276,7 +276,7 @@ func _inside(actor, cells: Array) -> float:
 
 ## Uma pessoa parada em (`at`, 13), de lado `aside`, e outra que anda de (`from`, 13) a (16, 13) a ~1,4 m/s. Devolve {near: o mais perto que
 ## passaram, wall: o quanto o corpo entrou em `cells` antes do fim, late: segundos perdidos, arrived, stood: segundos de pé, jamb: o quanto
-## saiu da linha no vão `door`, moved: até onde o parado saiu do lugar, home: a que distância dele acabou 4 s depois}. `leave_s`: quando o
+## saiu da linha no vão `door`, freed: segundos entre o parado ir embora e quem esperava andar, moved: até onde o parado saiu do lugar, home: a que distância dele acabou 4 s depois}. `leave_s`: quando o
 ## parado vai embora; `back`: anda de 16 para `from`; `prepare`: o que fazer com o parado antes; `limit_s`: até quando esperar.
 func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := INF, door := INF, back := false, prepare := Callable(), limit_s := 0.0) -> Dictionary:
 	var npcs = app.world_view.npcs
@@ -294,7 +294,7 @@ func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := IN
 		prepare.call(still)
 	var spot: Vector3 = still.position
 	var walker = npcs.nodes[51]
-	var out := {"near": INF, "wall": 0.0, "late": 0.0, "arrived": false, "jamb": 0.0, "stood": 0.0, "moved": 0.0, "home": 0.0, "in_wall": 0.0}
+	var out := {"near": INF, "wall": 0.0, "late": 0.0, "arrived": false, "jamb": 0.0, "stood": 0.0, "moved": 0.0, "home": 0.0, "freed": INF}
 	for f in int(maxf(line.size() * 1.07 + 12.0, limit_s) / FRAME):
 		if f * FRAME >= leave_s and npcs.nodes.has(50):
 			npcs.nodes[50].driven = false # o corpo do jogador não some com o escopo (#249): larga-se antes
@@ -307,10 +307,11 @@ func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := IN
 		out.late = (walker.walk.from_tick - 11.0) * 3600.0
 		if walker.walk.waiting:
 			out.stood += FRAME
+		elif f * FRAME >= leave_s:
+			out.freed = minf(out.freed, f * FRAME - leave_s)
 		if npcs.nodes.has(50):
 			out.near = minf(out.near, Vector2(walker.position.x - still.position.x, walker.position.z - still.position.z).length() * Grid.cell_meters)
 			out.moved = maxf(out.moved, still.position.distance_to(spot) * Grid.cell_meters)
-			out.in_wall = maxf(out.in_wall, _inside(still, cells))
 		if walker.walk.arriving <= 0.0:
 			out.wall = maxf(out.wall, _inside(walker, cells))
 		if absf(walker.position.x - door) < Grid.units(NpcRenderer.BODY_M) * 0.5: # no vão: quanto está fora da faixa da rota
@@ -421,7 +422,7 @@ func test_in_a_doorway_who_cannot_step_aside_is_waited_for_and_never_pushed() ->
 		check(got.moved < 0.01, "quem %s não sai do lugar (%.2f m)" % [scene[0], got.moved])
 		check(got.near >= 0.45, "quem %s: quem chega fica a %.2f m" % [scene[0], got.near])
 		check(got.stood > 15.0, "quem %s: quem chega espera de pé (%.1f s)" % [scene[0], got.stood])
-		check(got.arrived and got.late < 27.0, "quem %s foi embora aos 25 s: quem esperava segue logo (perdeu %.1f s)" % [scene[0], got.late])
+		check(got.arrived and got.freed <= 1.2, "quem %s foi embora aos 25 s: quem esperava anda %.1f s depois" % [scene[0], got.freed])
 	app.queue_free()
 
 
