@@ -37,7 +37,7 @@ public class SavedBeforeStreets659Tests
     [Fact]
     public void A_world_born_with_the_new_streets_but_saved_without_them_opens_and_keeps_every_recorded_building()
     {
-        var (_, world, recorded, _) = Open("modern-40-sem-planta-gravada");
+        var (_, world, recorded, _) = Open("modern-55-sem-planta-gravada");
         Assert.Null(world.CityRules.Layout);
         Assert.Equal(recorded[1], WorldSnapshot.CanonicalHash(world));
         var placed = world.Buildings.Where(b => b.Position is not null).Select(b => b.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
