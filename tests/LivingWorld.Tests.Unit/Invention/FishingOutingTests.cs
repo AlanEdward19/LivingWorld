@@ -1,13 +1,9 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;

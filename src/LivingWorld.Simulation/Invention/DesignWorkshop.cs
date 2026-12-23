@@ -202,8 +202,12 @@ public static class DesignWorkshop
             return;
         }
         InventionSystem.AddItem(world, npc, design, skill, now);
-        if (carry) ledger.PutCarryMind(mind with { FrustrationMinutes = 0, BusyUntilTick = now,
-            NeedsClosed = mind.NeedsClosed && ledger.ContainmentOf(design, rules).ClosedMl == 0 });
+        if (carry) ledger.PutCarryMind(mind with
+        {
+            FrustrationMinutes = 0,
+            BusyUntilTick = now,
+            NeedsClosed = mind.NeedsClosed && ledger.ContainmentOf(design, rules).ClosedMl == 0
+        });
         else ledger.PutMind(mind with { FrustrationMinutes = 0, BusyUntilTick = now });
     }
 

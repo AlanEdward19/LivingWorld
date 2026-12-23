@@ -233,8 +233,13 @@ internal static class CarryInvention
         else if (ledger.FunctionOf(design.Id) != HaulInvention.Function) ledger.MarkCarryDesign(design.Id);
         ledger.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         InventionSystem.AddItem(world, npc, design, skill, now);
-        ledger.PutCarryMind(mind with { FrustrationMinutes = 0, LastTried = null, LastFailure = FailureMode.None,
-            NeedsClosed = mind.NeedsClosed && ledger.ContainmentOf(design, rules).ClosedMl == 0 });
+        ledger.PutCarryMind(mind with
+        {
+            FrustrationMinutes = 0,
+            LastTried = null,
+            LastFailure = FailureMode.None,
+            NeedsClosed = mind.NeedsClosed && ledger.ContainmentOf(design, rules).ClosedMl == 0
+        });
         if (isNew && origin == DesignOrigin.Invented)
         {
             if (haul) world.InventionTally.HaulInventions++;
