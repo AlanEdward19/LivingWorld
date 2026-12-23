@@ -11,33 +11,43 @@ namespace LivingWorld.Simulation.Core;
 /// continuam no dicionário.</summary>
 internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey, Relationship>
 {
-    private readonly List<(RelationshipKey Key, Relationship? Value)> _order = [];
+    /// <summary>Em blocos: crescer não copia as relações já guardadas nem dobra a memória (#144, a vila que se conhece mais).</summary>
+    private const int BlockBits = 8, BlockSize = 1 << BlockBits;
+
+    private readonly List<(RelationshipKey Key, Relationship? Value)[]> _blocks = [];
+    private int _length;
     private int _holes;
 
     internal Dictionary<RelationshipKey, Relationship> Map { get; set; } = [];
 
+    private ref (RelationshipKey Key, Relationship? Value) At(int slot) => ref _blocks[slot >> BlockBits][slot & (BlockSize - 1)];
+
     public void Append(RelationshipKey key, Relationship value)
     {
-        value.OrderSlot = _order.Count;
-        _order.Add((key, value));
+        if (_length >> BlockBits == _blocks.Count) _blocks.Add(new (RelationshipKey, Relationship?)[BlockSize]);
+        value.OrderSlot = _length;
+        At(_length++) = (key, value);
     }
 
     public void Remove(Relationship value)
     {
-        _order[value.OrderSlot] = (default, null);
+        At(value.OrderSlot) = default;
         _holes++;
-        if (_holes < 64 || _holes * 2 < _order.Count) return;
+        if (_holes < 64 || _holes * 2 < _length) return;
 
         // Compacta sem mudar a ordem relativa.
         int write = 0;
-        for (int read = 0; read < _order.Count; read++)
+        for (int read = 0; read < _length; read++)
         {
-            if (_order[read].Value is not { } kept) continue;
+            if (At(read) is not { Value: { } kept } entry) continue;
             kept.OrderSlot = write;
-            _order[write++] = _order[read];
+            At(write++) = entry;
         }
 
-        _order.RemoveRange(write, _order.Count - write);
+        for (int slot = write; slot < _length; slot++) At(slot) = default;
+        _length = write;
+        int blocks = (write + BlockSize - 1) >> BlockBits;
+        _blocks.RemoveRange(blocks, _blocks.Count - blocks);
         _holes = 0;
     }
 
@@ -50,8 +60,8 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
     {
         get
         {
-            foreach (var (key, value) in _order)
-                if (value is not null) yield return key;
+            for (int slot = 0; slot < _length; slot++)
+                if (At(slot) is { Value: not null } entry) yield return entry.Key;
         }
     }
 
@@ -59,15 +69,15 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
     {
         get
         {
-            foreach (var (_, value) in _order)
-                if (value is not null) yield return value;
+            for (int slot = 0; slot < _length; slot++)
+                if (At(slot).Value is { } value) yield return value;
         }
     }
 
     public IEnumerator<KeyValuePair<RelationshipKey, Relationship>> GetEnumerator()
     {
-        foreach (var (key, value) in _order)
-            if (value is not null) yield return new KeyValuePair<RelationshipKey, Relationship>(key, value);
+        for (int slot = 0; slot < _length; slot++)
+            if (At(slot) is { Value: { } value } entry) yield return new KeyValuePair<RelationshipKey, Relationship>(entry.Key, value);
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
