@@ -91,7 +91,16 @@ public static class SandboxFixtures
         foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena" or "Seu Tomás").ToList()) starts.Remove(start); // #285: o marceneiro saiu junto com a loja
         var extends = root["CatalogExtends"]!.AsArray();
         foreach (var node in extends.Where(n => n!.ToString() == "home-build").ToList()) extends.Remove(node);
+        WithoutMaking304(root); // #304: sem o bloco Home não há onde vender nem pôr a peça nova
         return DropOrphanTenancies(root); // #263: o aluguel da Helena sai com ela
+    }
+
+    /// <summary>#304: sem a invenção no sandbox, para o teste que tira do cenário o que ela exige (<c>Home</c>, <c>DayPlan.goals</c>) ou que mede a agenda de antes dela.</summary>
+    public static JsonObject WithoutMaking304(JsonObject root)
+    {
+        var extends = root["CatalogExtends"]!.AsArray();
+        foreach (var node in extends.Where(n => n!.ToString() == "making").ToList()) extends.Remove(node);
+        return root;
     }
 
     /// <summary>#272: o período traz também os três vizinhos (Helena, Marcos e Dona Lúcia, as famílias 4 e 5). Os testes de emprego, contas e dinheiro do casal, do comerciante e do marceneiro (#263, #264) querem o mundo de antes da

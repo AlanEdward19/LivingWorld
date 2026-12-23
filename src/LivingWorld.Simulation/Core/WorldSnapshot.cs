@@ -406,6 +406,9 @@ public static class WorldSnapshot
         rehydrated.RestoreIllness( // #321: ausente = ninguém adoeceu no sandbox
             node.TryGetPropertyValue("Illness", out var illnessNode) && illnessNode is not null
                 ? illnessNode.Deserialize<LivingWorld.Simulation.Objects.IllnessLedger>(JsonOptions) : null);
+        rehydrated.RestoreMakings( // #304: ausente = ninguém inventou nada
+            node.TryGetPropertyValue("Makings", out var makingsNode) && makingsNode is not null
+                ? makingsNode.Deserialize<LivingWorld.Simulation.Objects.MakingLedger>(JsonOptions) : null);
         rehydrated.RestoreCareers( // #263: ausente = ninguém tem carreira nem conta
             node.TryGetPropertyValue("Careers", out var careersNode) && careersNode is not null
                 ? careersNode.Deserialize<LivingWorld.Simulation.Careers.CareerLedger>(JsonOptions) : null);
