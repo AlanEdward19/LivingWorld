@@ -184,4 +184,13 @@ public class PersonalityDriftTests
         });
         for (int i = 1; i < worlds.Length; i++) Assert.True(worlds[i] != worlds[0], $"desligar '{arms.ElementAt(i).Key}' não mudou o mundo");
     }
+
+    /// <summary>Quem já vivia num mundo salvo antes da deriva guarda a personalidade que tinha.</summary>
+    [Fact]
+    public void A_world_saved_without_drift_opens_with_the_same_hash() =>
+        Cognition.SavedWorld.OpensWithout((world, npc) =>
+        {
+            world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Personality = PersonalityRules.Default } };
+            npc.DriftPersonality(npc.Personality, 77);
+        }, "NeedsRules.Psyche.Personality", "Npcs.0.TraitDrift");
 }
