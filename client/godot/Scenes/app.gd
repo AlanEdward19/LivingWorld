@@ -77,6 +77,7 @@ var conversation
 var mind ## #207: a janela da mente possuída
 var narrative
 var player_hud
+var ghost ## #783: o fantasma que o corpo do jogador vê
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
