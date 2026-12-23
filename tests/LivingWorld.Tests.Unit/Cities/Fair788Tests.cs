@@ -1,6 +1,6 @@
-using LivingWorld.Domain.Behavior;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
