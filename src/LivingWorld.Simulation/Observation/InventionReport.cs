@@ -34,8 +34,8 @@ public sealed record InventionSummary(
         return new InventionSummary(world.Seed, world.InventionTally, ledger.Designs.Count, ledger.Tombstones.Count, knowers, ledger.Items.Count, ids, firstText,
             carry.Count, worn.Count, ledger.Items.Count(i => worn.Contains(i.DesignId)), haul.ToList(),
             ledger.Items.Count(i => ledger.FunctionOf(i.DesignId) == HaulInvention.Function), firstHaulText,
-            ledger.Chemistry?.Preparations.Select(p => p.Target).Where(t => t > 0).Distinct().Order().ToList(),
-            ledger.Chemistry?.Solves(ChemistryRules.Fertility) ?? false, ledger.Chemistry?.Preparations.Count ?? 0, ledger.Chemistry?.Users.Count ?? 0);
+            ledger.Chemistry?.Preparations.Where(p => p.ConfirmedTick is not null).Select(p => p.Target).Where(t => t > 0).Distinct().Order().ToList(),
+            ledger.Chemistry?.Preparations.Any(p => p.Target == ChemistryRules.Fertility && p.ConfirmedTick is not null) ?? false, ledger.Chemistry?.Preparations.Count ?? 0, ledger.Chemistry?.Users.Count ?? 0);
     }
 
     /// <summary>Partes e o que a sonda de terra mediu (AD-153).</summary>
@@ -109,7 +109,7 @@ public sealed record InventionSummary(
         if (runs.Any(r => r.Tally.Chemistry is { Attempts: > 0 } or { IdeasDiscarded: > 0 })) // #177: só com a química ligada
         {
             long Chem(Func<ChemistryTally, long> f) => runs.Sum(r => f(r.Tally.Chemistry));
-            sb.AppendLine(inv, $"quimica seeds_com_preparado={runs.Count(r => r.Tally.Chemistry.Inventions > 0)} de {runs.Count} provas={Chem(t => t.Attempts)} sem_efeito={Chem(t => t.NoEffect)} venenosas={Chem(t => t.Poisonous)} inventados={Chem(t => t.Inventions)} ideias_descartadas={Chem(t => t.IdeasDiscarded)} ensinados={Chem(t => t.Taught)} perdidos={Chem(t => t.Lost)}");
+            sb.AppendLine(inv, $"quimica seeds_com_preparado={runs.Count(r => r.Tally.Chemistry.Inventions > 0)} de {runs.Count} provas={Chem(t => t.Attempts)} suspeitas={Chem(t => t.Suspicions)} largadas={Chem(t => t.NoEffect)} venenosas={Chem(t => t.Poisonous)} confirmados={Chem(t => t.Inventions)} ideias_descartadas={Chem(t => t.IdeasDiscarded)} ensinados={Chem(t => t.Taught)} perdidos={Chem(t => t.Lost)}");
             sb.AppendLine(inv, $"quimica tratados={Chem(t => t.Treated)} vendas={Chem(t => t.Sales)} moedas={Chem(t => t.SaleCoins)} sem_moeda={Chem(t => t.CouldNotPay)} mortes_por_intoxicacao={Chem(t => t.PoisonDeaths)}");
             sb.AppendLine(inv, $"quimica uso_comecos={Chem(t => t.UseStarts)} uso_meses={Chem(t => t.UseMonths)} uso_falhas={Chem(t => t.UseFailures)} largou_sem_quem_faca={Chem(t => t.UseStopsNoSupply)} largou_por_mal={Chem(t => t.UseStopsIllness)} largou_outro={Chem(t => t.UseStopsOther)}");
             foreach (var r in runs)

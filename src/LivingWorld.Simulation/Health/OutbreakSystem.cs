@@ -71,6 +71,7 @@ public sealed class OutbreakSystem : ISimulationSystem
         ctx.LogEvent(WorldEventKind.Disease, $"{id.Value}|{disease}", sourceSystem: SystemName);
         var home = ChemistryInvention.Rules(world) is not null && npc.Household is { } h ? world.FindHousehold(h)?.Members.ToList() : null;
         NpcDeath.Apply(world, ctx, npc, WorldEventKind.Disease);
+        ChemistryInvention.Outcome(world, ctx, infection, home ?? [], survived: false); // #177: quem o tratou viu que não serviu
         ChemistryInvention.OnDiseaseDeath(world, npc, disease, home ?? [], ctx.CurrentTick); // #177: quem o perdeu busca remédio
         _ended.Clear();
         _ended.Add(infection);
@@ -158,6 +159,7 @@ public sealed class OutbreakSystem : ISimulationSystem
                 EndTick = end,
                 Caregiver = bedridden ? caregiver : null,
                 RemedyId = remedy?.Preparation.Id ?? 0,
+                RemedyFrom = remedy?.From,
             });
             if (bedridden) LivingWorld.Simulation.Cognition.LifeEventIntake.OnFellIll(world, npc, now);
             if (remedy is { } taken) ChemistryInvention.SideEffects(world, ctx, npc, taken.Preparation);
@@ -176,6 +178,7 @@ public sealed class OutbreakSystem : ISimulationSystem
         {
             world.RemoveInfection(infection.Npc, infection.Disease);
             if (world.FindNpc(infection.Npc) is not { IsAlive: true } npc || rules.Find(infection.Disease) is not { } profile) continue;
+            if (infection.RemedyId != 0) ChemistryInvention.Outcome(world, ctx, infection, npc.Household is { } h && world.FindHousehold(h) is { } home ? home.Members : [npc.Id], survived: true);
             if (profile.ImmunityDays > 0)
                 world.SetImmunity(npc.Id, profile.Id, now + (long)profile.ImmunityDays * world.Calendar.HoursPerDay);
             if (profile.SequelaChance > 0

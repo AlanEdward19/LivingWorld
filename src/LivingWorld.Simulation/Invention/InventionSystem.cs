@@ -51,8 +51,8 @@ public sealed class InventionSystem : ISimulationSystem
             CompletePrototype(world, ctx, npc, intended, (DesignOrigin)Int(f[2]), Int(f[3]), Int(f[4]));
         else if (f[0] == "C" && f.Length == 7 && Design.Decode(f[6]) is { } container)
             CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
-        else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 5 && Preparation.Decode(f[3]) is { } mix)
-            ChemistryInvention.Complete(world, ctx, npc, Int(f[2]), mix, Int(f[4]));
+        else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 6 && Preparation.Decode(f[3]) is { } mix)
+            ChemistryInvention.Complete(world, ctx, npc, Int(f[2]), mix, Int(f[4]), Int(f[5]));
         else if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
     }

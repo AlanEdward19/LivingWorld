@@ -55,7 +55,8 @@ public class ChemistryTests(ITestOutputHelper output)
         var ledger = world.Invention!.Chemistry ??= new ChemistryLedger();
         var made = Preparation.Create(target, mix, knowers[0].Id.Value, 0, 0);
         ledger.Add(made);
-        foreach (var npc in knowers) ledger.Learn(new KnownDesign(npc.Id.Value, made.Id, 1000, DesignOrigin.Invented, 0));
+        ledger.Confirm(made.Id, 0);
+        foreach (var npc in knowers) ledger.Learn(new KnownPreparation(npc.Id.Value, made.Id, 1000, DesignOrigin.Invented, 0, PriorPm: 800, Confirmed: true));
         return made;
     }
 
@@ -129,7 +130,7 @@ public class ChemistryTests(ITestOutputHelper output)
         Assert.True(Run(death: true).Preparations > 0);
     }
 
-    /// <summary>Provar custa: com o olho de quem não é do ofício, a maior parte das misturas provadas não serve ou faz mal.</summary>
+    /// <summary>Provar custa: com o olho de quem não é do ofício, a maior parte das suspeitas não serve de nada, e há misturas que fazem mal.</summary>
     [Fact]
     public void Most_proofs_fail_and_some_poison()
     {
@@ -146,8 +147,9 @@ public class ChemistryTests(ITestOutputHelper output)
                 }
             Months(world, 3);
             var tally = world.InventionTally.Chemistry;
-            worked += world.Invention!.Chemistry!.Known.Count(k => k.Origin == DesignOrigin.Invented);
-            useless += tally.NoEffect;
+            var rules = world.InventionRules!.Chemistry!;
+            foreach (var p in world.Invention!.Chemistry!.Preparations)
+                if (ChemistryEvaluator.Evaluate(p.Ingredients, rules.Target(p.Target)!, rules).Works) worked++; else useless++;
             poisonous += tally.Poisonous;
         }
         output.WriteLine($"serviram {worked}, sem efeito {useless}, venenosas {poisonous}");
@@ -174,6 +176,247 @@ public class ChemistryTests(ITestOutputHelper output)
         Assert.True(Frustration(4, rich: true) > 0);
         Assert.True(Frustration(6, rich: true) > Frustration(4, rich: true));
         Assert.True(Frustration(4, rich: false) > Frustration(4, rich: true));
+    }
+
+    /// <summary>O quarto filho enche a casa; é o quinto parto que pesa. Quem acaba de nascer não conta como filho que já estava lá.</summary>
+    [Fact]
+    public void The_child_just_born_is_not_one_of_those_already_at_home()
+    {
+        var world = World(new ChemistryRules());
+        var mother = Person(world);
+        var kids = Enumerable.Range(0, 4).Select(i => Person(world, age: i, mother: mother)).ToArray(); // o de idade 0 é o deste parto
+        HormonesTests.Home(world, [mother, .. kids]);
+        ChemistryInvention.OnBirth(world, mother, null);
+        Assert.Null(world.Invention!.Chemistry);
+
+        var twin = Person(world, age: 0, mother: mother);
+        world.FindHousehold(mother.Household!.Value)!.AddMember(twin.Id);
+        ChemistryInvention.OnBirth(world, mother, null);
+        Assert.Null(world.Invention!.Chemistry);
+    }
+
+    // --- acreditar: só pelo que se vê ---
+
+    private static Npc[] Treat(WorldState world, Npc healer, Preparation p, int cases, bool survived, HormonesTests.Sink? sink = null)
+    {
+        var sick = new List<Npc>();
+        for (int i = 0; i < cases; i++)
+        {
+            var patient = Person(world);
+            HormonesTests.Home(world, patient);
+            sick.Add(patient);
+            ChemistryInvention.Outcome(world, HormonesTests.Ctx(world, sink), new Infection(patient.Id, p.Target, world.CurrentDate.TotalHours)
+            { RemedyId = p.Id, RemedyFrom = healer.Id.Value, OnsetTick = world.CurrentDate.TotalHours }, [patient.Id], survived);
+        }
+        return [.. sick];
+    }
+
+    [Fact]
+    public void A_mixture_is_born_a_suspicion_and_only_the_cases_seen_confirm_or_end_it()
+    {
+        foreach (bool cured in new[] { true, false })
+        {
+            var world = World(new ChemistryRules { RecoveryCreditPm = 1000 });
+            var maker = Person(world);
+            var kin = Person(world);
+            HormonesTests.Home(world, maker, kin);
+            var sink = new HormonesTests.Sink();
+            // argila contra a febre: não serve de nada, e quem a fez não tem como saber
+            ChemistryInvention.Complete(world, HormonesTests.Ctx(world, sink), maker, 3, Clay, 0, 400);
+            var ledger = world.Invention!.Chemistry!;
+            var p = Assert.Single(ledger.Preparations);
+            Assert.False(Assert.Single(ledger.Known).Confirmed);
+            Assert.DoesNotContain(sink.Events, e => e.Kind is WorldEventKind.DesignPrototyped or WorldEventKind.PrototypeFailed);
+            Months(world, 240);
+            Assert.False(ledger.Knows(kin.Id.Value, p.Id)); // suspeita não se ensina
+
+            Treat(world, maker, p, 2, cured, sink);
+            Assert.False(Assert.Single(ledger.Known).Confirmed);
+            Treat(world, maker, p, 1, cured, sink);
+            if (cured)
+            {
+                Assert.True(Assert.Single(ledger.Known).Confirmed); // acredita no que não funciona
+                Assert.NotNull(ledger.Find(p.Id)!.ConfirmedTick);
+                Assert.Single(sink.Events, e => e.Kind == WorldEventKind.DesignPrototyped);
+            }
+            else
+            {
+                Assert.Empty(ledger.Known);
+                Assert.Empty(ledger.Preparations);
+                Assert.Empty(ledger.Lost); // era só uma suspeita: não deixa lápide
+                Assert.Equal(Preparation.Encode(Clay), ledger.MindOf(maker.Id.Value, 3).LastTried);
+                Assert.Single(sink.Events, e => e.Kind == WorldEventKind.PrototypeFailed);
+            }
+        }
+    }
+
+    /// <summary>Surtos seguidos numa vila com duas curandeiras: uma tem o que serve, a outra o que não serve. Nenhuma lê o efeito.</summary>
+    [Fact]
+    public void What_works_is_believed_more_often_than_what_does_not_and_the_useless_is_sometimes_believed()
+    {
+        (int Real, int Useless) Believers(ulong seed)
+        {
+            var profile = new DiseaseProfile(Flux, 0, 0.3, 7, 90) { LethalityReductionAtFullCare = 0.8, DurationReductionAtFullCare = 0.5 };
+            var world = World(new ChemistryRules(), seed, DiseasePresets.PreIndustrial with { Diseases = [profile] });
+            long now = world.CurrentDate.TotalHours;
+            var makers = new List<(Npc Npc, Preparation P)>();
+            for (int i = 0; i < 40; i++)
+            {
+                var maker = Person(world);
+                var kids = Enumerable.Range(0, 6).Select(k => Person(world, age: 3 + k, mother: maker)).ToArray();
+                HormonesTests.Home(world, [maker, .. kids]);
+                var mix = i % 2 == 0 ? Clay : [new Ingredient(9, 1)];
+                ChemistryInvention.Complete(world, HormonesTests.Ctx(world), maker, Flux, mix, 0, 400);
+                makers.Add((maker, Preparation.Create(Flux, mix, 0, 0, 0)));
+                foreach (var kid in kids) world.AddInfection(new Infection(kid.Id, Flux, now + 7 * 24) { InfectedTick = now, OnsetTick = now });
+            }
+            new WorldClock([new OutbreakSystem()]).Run(world, 24 * 12);
+            int Count(int parity) => makers.Where((m, i) => i % 2 == parity && world.Invention!.Chemistry!.Known.Any(k => k.NpcId == m.Npc.Id.Value && k.DesignId == m.P.Id && k.Confirmed)).Count();
+            return (Count(0), Count(1));
+        }
+
+        var runs = Enumerable.Range(1, 12).Select(s => Believers((ulong)s)).ToList();
+        output.WriteLine($"acreditam (de 20) no que serve / no que não serve: {string.Join(" ", runs.Select(r => $"{r.Real}/{r.Useless}"))}");
+        Assert.True(runs.Sum(r => r.Real) > 2 * runs.Sum(r => r.Useless));
+        Assert.True(runs.Sum(r => r.Useless) > 0);
+    }
+
+    [Fact]
+    public void Months_of_use_without_pregnancy_confirm_the_contraceptive_and_a_pregnancy_counts_against_it()
+    {
+        var world = World(new ChemistryRules { DropChancePm = 0 });
+        var woman = Person(world);
+        HormonesTests.Home(world, woman);
+        ChemistryInvention.Complete(world, HormonesTests.Ctx(world), woman, ChemistryRules.Fertility, [new Ingredient(3, 1)], 0, 400);
+        var ledger = world.Invention!.Chemistry!;
+        ledger.PutUser(new PreparationUse(woman.Id.Value, ledger.Preparations[0].Id, world.CurrentDate.TotalHours, 1000));
+        Months(world, 9);
+        Assert.Equal((2, 2, false), (ledger.Known[0].Trials, ledger.Known[0].Good, ledger.Known[0].Confirmed));
+        Months(world, 4);
+        Assert.True(ledger.Known[0].Confirmed);
+
+        woman.BecomePregnant(world.CurrentDate.AddHours(24 * 200));
+        Months(world, 1);
+        Assert.Equal((4, 3), (ledger.Known[0].Trials, ledger.Known[0].Good));
+    }
+
+    // --- a escolha do preparado ---
+
+    /// <summary>Em casa há quem faça bem o que pouco ajuda (ou o que faz mal) e quem faça pior o que ajuda mais: vale o efeito percebido, como sai
+    /// das mãos, menos o mal percebido.</summary>
+    [Theory]
+    [InlineData(300, 0)] // pouco efeito, mão perfeita
+    [InlineData(900, 700)] // muito efeito e muito mal
+    public void The_choice_weighs_the_perceived_effect_the_hand_and_the_harm(int priorPm, int harmPm)
+    {
+        var world = World(new ChemistryRules());
+        var sick = Person(world);
+        var skilled = Person(world);
+        var other = Person(world);
+        HormonesTests.Home(world, sick, skilled, other);
+        var ledger = world.Invention!.Chemistry = new ChemistryLedger();
+        var worse = Preparation.Create(Flux, [new Ingredient(5, 3)], skilled.Id.Value, 0, 0);
+        var better = Preparation.Create(Flux, Clay, other.Id.Value, 0, 0);
+        ledger.Add(worse);
+        ledger.Add(better);
+        ledger.Learn(new KnownPreparation(skilled.Id.Value, worse.Id, 1000, DesignOrigin.Invented, 0, priorPm, harmPm, Confirmed: true));
+        ledger.Learn(new KnownPreparation(other.Id.Value, better.Id, 700, DesignOrigin.Taught, 0, 800, Confirmed: true));
+
+        Assert.Equal(better.Id, ChemistryInvention.Treat(world, HormonesTests.Ctx(world), sick, Flux)!.Value.Preparation.Id);
+    }
+
+    [Fact]
+    public void Harm_seen_at_home_weighs_against_the_preparation()
+    {
+        var world = World(new ChemistryRules { PoisonDeathPpm = 0 });
+        var sick = Person(world);
+        var maker = Person(world);
+        HormonesTests.Home(world, sick, maker);
+        var p = Give(world, 3, [new Ingredient(8, 1), new Ingredient(1, 1), new Ingredient(2, 1)], maker);
+        int before = world.Invention!.Chemistry!.KnownFor(maker.Id.Value, 3).WorthPm;
+        ChemistryInvention.SideEffects(world, HormonesTests.Ctx(world), sick, p);
+        Assert.True(sick.Health < 100);
+        Assert.True(world.Invention.Chemistry.KnownFor(maker.Id.Value, 3).WorthPm < before);
+    }
+
+    // --- só adultos, e o corpo do jogador ---
+
+    /// <summary>Tudo o que toca a contracepção, aos 17 e aos 18: a frustração do parto, provar, usar, aprender, ensinar e fornecer.</summary>
+    [Theory]
+    [InlineData(17.0, false)]
+    [InlineData(18.1, true)]
+    public void Contraception_is_only_for_adults(double age, bool allowed)
+    {
+        var rules = Eager with { AcceptancePm = 1000, AdoptChancePm = 1000, DropChancePm = 0 };
+
+        var birth = World(rules);
+        var mother = Person(birth, age: age);
+        HormonesTests.Home(birth, [mother, .. Enumerable.Range(0, 5).Select(_ => Person(birth, age: 1, mother: mother))]);
+        ChemistryInvention.OnBirth(birth, mother, null);
+        Assert.Equal(allowed, birth.Invention!.Chemistry is not null);
+
+        var tries = World(rules);
+        var seeker = Person(tries, age: age);
+        HormonesTests.Home(tries, seeker);
+        (tries.Invention!.Chemistry = new ChemistryLedger()).PutMind(new ChemistryMind(seeker.Id.Value, ChemistryRules.Fertility, 2000));
+        Months(tries, 6);
+        Assert.Equal(allowed, tries.InventionTally.Chemistry.Attempts > 0);
+
+        var uses = World(rules);
+        var user = Person(uses, age: age);
+        var elder = Person(uses, age: 45);
+        HormonesTests.Home(uses, user, elder);
+        var p = Give(uses, ChemistryRules.Fertility, Root, elder);
+        uses.Invention!.Chemistry!.PutMind(new ChemistryMind(user.Id.Value, ChemistryRules.Fertility, 2000));
+        Months(uses, 6);
+        Assert.Equal(allowed, uses.InventionTally.Chemistry.UseStarts > 0);
+        Assert.Equal(allowed, Lessons(rules, age, 45)); // aprende
+        Assert.Equal(allowed, Lessons(rules, 45, age)); // ensina
+        Assert.True(uses.Invention.Chemistry.Knows(elder.Id.Value, p.Id));
+
+        var asks = World(rules with { BaseAttemptChancePm = 0 }); // ela não prova o próprio
+        var adult = Person(asks);
+        var young = Person(asks, age: age);
+        HormonesTests.Home(asks, adult, young);
+        Give(asks, ChemistryRules.Fertility, Root, young);
+        asks.Invention!.Chemistry!.PutMind(new ChemistryMind(adult.Id.Value, ChemistryRules.Fertility, 2000));
+        Months(asks, 2);
+        Assert.Equal(allowed, asks.InventionTally.Chemistry.UseStarts > 0); // fornece
+    }
+
+    /// <summary>Uma mestra e uma parente em casa, doze meses com ensino certo: a parente aprendeu o contraceptivo?</summary>
+    private static bool Lessons(ChemistryRules rules, double teacherAge, double pupilAge)
+    {
+        var world = World(rules);
+        world.UseInvention(world.InventionRules! with { TeachChancePm = 1000 });
+        var teacher = Person(world, age: teacherAge);
+        var pupil = Person(world, age: pupilAge);
+        HormonesTests.Home(world, teacher, pupil);
+        var p = Give(world, ChemistryRules.Fertility, Root, teacher);
+        Months(world, 6);
+        return world.Invention!.Chemistry!.Knows(pupil.Id.Value, p.Id);
+    }
+
+    [Fact]
+    public void A_body_led_by_a_player_takes_and_tries_nothing_by_itself()
+    {
+        foreach (bool led in new[] { false, true })
+        {
+            var world = World(Eager with { AcceptancePm = 1000, AdoptChancePm = 1000, DropChancePm = 0 });
+            var npc = Person(world);
+            var healer = Person(world);
+            HormonesTests.Home(world, npc, healer);
+            Give(world, Flux, Clay, healer);
+            Give(world, ChemistryRules.Fertility, Root, healer);
+            var ledger = world.Invention!.Chemistry!;
+            ledger.PutMind(new ChemistryMind(npc.Id.Value, ChemistryRules.Fertility, 2000));
+            ledger.PutMind(new ChemistryMind(npc.Id.Value, 3, 2000));
+            if (led) Assert.True(npc.Incarnate("jogador").IsSuccess);
+            Assert.Equal(led, ChemistryInvention.Treat(world, HormonesTests.Ctx(world), npc, Flux) is null);
+            Months(world, 3);
+            Assert.Equal(led, ledger.UserIndex(npc.Id.Value) < 0);
+            Assert.Equal(led, ledger.MindOf(npc.Id.Value, 3).Attempts == 0);
+        }
     }
 
     // --- o contraceptivo ---
@@ -331,7 +574,7 @@ public class ChemistryTests(ITestOutputHelper output)
         var heir = Person(world);
         HormonesTests.Home(world, tester, heir);
         var sink = new HormonesTests.Sink();
-        ChemistryInvention.Complete(world, HormonesTests.Ctx(world, sink), tester, 3, [new Ingredient(8, 3)], 0);
+        ChemistryInvention.Complete(world, HormonesTests.Ctx(world, sink), tester, 3, [new Ingredient(8, 3)], 0, 500);
         Assert.False(tester.IsAlive);
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.Death && e.Payload == $"{tester.Id.Value}|{ChemistryInvention.PoisonCause}");
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.PrototypeFailed);
@@ -415,6 +658,7 @@ public class ChemistryTests(ITestOutputHelper output)
         Assert.Null(Load(null).World!.InventionRules!.Chemistry);
         Assert.Equal(new ChemistryRules().Substances.Count, Load("{}").World!.InventionRules!.Chemistry!.Substances.Count);
         Assert.Equal(900, Load("""{"AcceptancePm": 900}""").World!.InventionRules!.Chemistry!.AcceptancePm);
+        Assert.StartsWith("Invention.Chemistry.AdultAgeYears", Load("""{"AdultAgeYears": 16}""").Error);
         Assert.StartsWith("Invention.Chemistry.AcceptancePm", Load("""{"AcceptancePm": 2000}""").Error);
         Assert.Contains("Acceptance", Load("""{"Acceptance": 1}""").Error);
         Assert.StartsWith("Invention.Chemistry.Substances[0].PotencyPm",

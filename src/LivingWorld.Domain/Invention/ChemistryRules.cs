@@ -89,6 +89,22 @@ public sealed record ChemistryRules
     public int FrustrationKeepPm { get; init; } = 950;
     public int FrustrationThresholdMinutes { get; init; } = 240;
 
+    // --- acreditar (ninguém lê o efeito: só se vê quem sarou, quem morreu e quem engravidou) ---
+
+    /// <summary>Quantos casos vistos confirmam ou derrubam a suspeita, e quanto a pessoa precisa acreditar (‰) para seguir com o preparado.</summary>
+    public int ConfirmTrials { get; init; } = 3;
+    public int BelievePm { get; init; } = 500;
+
+    /// <summary>Meses de uso seguidos sem gravidez que valem um caso a favor.</summary>
+    public int UseMonthsPerTrial { get; init; } = 4;
+
+    /// <summary>Chance (‰) de quem sarou dar o crédito ao preparado: a maioria das doenças passa sozinha. Sarar mais cedo que o costume soma o dobro
+    /// da parte do tempo que encurtou.</summary>
+    public int RecoveryCreditPm { get; init; } = 500;
+
+    /// <summary>Quanto cada ponto de saúde perdido com o preparado pesa contra ele (‰) na escolha.</summary>
+    public int HarmWeightPm { get; init; } = 50;
+
     // --- quem inventa, ensina e usa ---
 
     /// <summary>Chance por mês (‰) de quem está no limiar, com abertura, tempo livre e habilidade médios, provar uma mistura.</summary>
@@ -112,6 +128,11 @@ public sealed record ChemistryRules
     public int AdoptChancePm { get; init; } = 250;
     public int TieGainPm { get; init; } = 500;
     public int DropChancePm { get; init; } = 10;
+
+    /// <summary>Idade a partir da qual alguém busca, prova, aprende, ensina, fornece ou usa o que evita gravidez: só adultos (nunca menos de
+    /// <see cref="LegalAdultYears"/>).</summary>
+    public int AdultAgeYears { get; init; } = LegalAdultYears;
+    public const int LegalAdultYears = 18;
 
     /// <summary>Idade em que se deixa de usar (a fertilidade acabou).</summary>
     public int StopAgeYears { get; init; } = 50;
@@ -164,11 +185,16 @@ public sealed record ChemistryRules
         if (HardshipPm < 0) return "HardshipPm: deve ser >= 0";
         if (TieGainPm < 0) return "TieGainPm: deve ser >= 0";
         if (TolerablePm < SafeToxicityPm) return "TolerablePm: menor que SafeToxicityPm";
+        if (AdultAgeYears < LegalAdultYears) return $"AdultAgeYears: deve ser >= {LegalAdultYears}";
+        if (ConfirmTrials <= 0) return "ConfirmTrials: deve ser > 0";
+        if (UseMonthsPerTrial <= 0) return "UseMonthsPerTrial: deve ser > 0";
+        if (HarmWeightPm < 0) return "HarmWeightPm: deve ser >= 0";
         if (VariantsPerAttempt <= 0) return "VariantsPerAttempt: deve ser > 0";
         if (FrustrationThresholdMinutes <= 0) return "FrustrationThresholdMinutes: deve ser > 0";
         foreach (var (name, value) in new[] { (nameof(MixLossPm), MixLossPm), (nameof(MinEfficacyPm), MinEfficacyPm), (nameof(AcceptancePm), AcceptancePm),
                      (nameof(FrustrationKeepPm), FrustrationKeepPm), (nameof(BaseAttemptChancePm), BaseAttemptChancePm), (nameof(AdoptChancePm), AdoptChancePm),
-                     (nameof(DropChancePm), DropChancePm), (nameof(JudgmentNoisePm), JudgmentNoisePm), (nameof(IllusionPm), IllusionPm) })
+                     (nameof(DropChancePm), DropChancePm), (nameof(JudgmentNoisePm), JudgmentNoisePm), (nameof(IllusionPm), IllusionPm),
+                     (nameof(BelievePm), BelievePm), (nameof(RecoveryCreditPm), RecoveryCreditPm) })
             if (value is < 0 or > 1000) return $"{name}: fora de 0..1000";
         foreach (var (culture, value) in AcceptanceByCulturePm)
             if (value is < 0 or > 1000) return $"AcceptanceByCulturePm[{culture}]: fora de 0..1000";

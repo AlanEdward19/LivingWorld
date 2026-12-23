@@ -27,8 +27,8 @@ public sealed record DesignView(
     int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null, PreparationView? Preparation = null);
 
 /// <summary>#177: o que um preparado (função "remedy" ou "contraceptive") é e o que o avaliador mediu: a doença que trata (0 = não
-/// engravidar), a mistura (substância e doses), a parte dos casos que evita e a toxicidade (0..1) e quem usa agora.</summary>
-public sealed record PreparationView(int Target, string TargetName, IReadOnlyList<PreparationPartView> Mix, double Efficacy, double Toxicity, int Minutes, int Users);
+/// engravidar), a mistura (substância e doses), a parte dos casos que evita e a toxicidade (0..1), quem usa agora e se alguém já confirmou o que era suspeita.</summary>
+public sealed record PreparationView(int Target, string TargetName, IReadOnlyList<PreparationPartView> Mix, double Efficacy, double Toxicity, int Minutes, int Users, bool Confirmed = false);
 
 public sealed record PreparationPartView(int Substance, string Name, int Doses);
 
@@ -99,7 +99,7 @@ public static class DesignQuery
             effect.Works, effect.Failure.ToString(), 0, 0, 0, 0, ledger.Known.Count(k => k.DesignId == p.Id), 0, Function: FunctionName(p),
             Preparation: new PreparationView(p.Target, name,
                 p.Ingredients.Select(i => new PreparationPartView(i.Substance, rules.Substance(i.Substance)?.Name ?? "", i.Doses)).ToList(),
-                effect.EfficacyPm / 1000.0, effect.ToxicityPm / 1000.0, effect.Minutes, ledger.Users.Count(u => u.PreparationId == p.Id)));
+                effect.EfficacyPm / 1000.0, effect.ToxicityPm / 1000.0, effect.Minutes, ledger.Users.Count(u => u.PreparationId == p.Id), p.ConfirmedTick is not null));
     }
 
     private static string FunctionName(byte function) =>

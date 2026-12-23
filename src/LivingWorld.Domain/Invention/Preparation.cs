@@ -10,6 +10,10 @@ public readonly record struct Ingredient(short Substance, short Doses);
 /// (<see cref="ChemistryTarget.Id"/>). O id é o hash da mistura e do problema, no mesmo espaço dos designs.</summary>
 public sealed record Preparation(int Id, int Target, IReadOnlyList<Ingredient> Ingredients, long InventorId, long Tick, int ParentId)
 {
+    /// <summary>Quando alguém confirmou, pelos casos que viu, o que era só suspeita; nulo = ninguém ainda.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? ConfirmedTick { get; init; }
+
     public static Preparation Create(int target, IReadOnlyList<Ingredient> ingredients, long inventor, long tick, int parent) =>
         new(IdOf(target, ingredients), target, ingredients, inventor, tick, parent);
 

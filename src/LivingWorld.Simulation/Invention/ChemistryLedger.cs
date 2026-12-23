@@ -11,13 +11,26 @@ public readonly record struct ChemistryMind(
 /// <summary>Quem usa um preparado todo mês para não engravidar (#177) e com que fidelidade ele é feito (a de quem fornece).</summary>
 public readonly record struct PreparationUse(long NpcId, int PreparationId, long SinceTick, short FidelityPm);
 
-/// <summary>O que a química guarda no mundo (#177, canônico): preparados que funcionaram, quem sabe fazer (por pessoa e preparado),
+/// <summary>O que uma pessoa acha que um preparado faz (#177). Nasce como suspeita, com a esperança de quem o imaginou
+/// (<see cref="PriorPm"/>), e só os casos que ela viu a mudam: <see cref="Good"/> de <see cref="Trials"/> deram certo.
+/// <see cref="HarmPm"/>: o mal que já viu ele fazer. <see cref="Confirmed"/>: passou por casos bastantes, ou aprendeu de quem confirmou.</summary>
+public readonly record struct KnownPreparation(long NpcId, int DesignId, short FidelityPm, DesignOrigin Origin, long SinceTick,
+    int PriorPm, int HarmPm = 0, int Trials = 0, int Good = 0, bool Confirmed = false)
+{
+    /// <summary>Quanto acredita que ajuda (‰): a esperança pesa dois casos.</summary>
+    [JsonIgnore] public int PerceivedPm => (2 * PriorPm + 1000 * Good) / (2 + Trials);
+
+    /// <summary>O que pesa na escolha: o efeito percebido, como sai das mãos dela, menos o mal percebido.</summary>
+    [JsonIgnore] public int WorthPm => PerceivedPm * FidelityPm / 1000 - HarmPm;
+}
+
+/// <summary>O que a química guarda no mundo (#177, canônico): preparados em que alguém acredita, quem sabe fazer (por pessoa e preparado),
 /// quem busca solução (por pessoa e problema), quem usa (por pessoa) e os que se perderam. Nasce com o primeiro problema vivido: sem
 /// bloco de química o campo não existe. Só muda por aqui, para a versão do livro andar junto.</summary>
 public sealed class ChemistryLedger
 {
     public List<Preparation> Preparations { get; init; } = [];
-    public List<KnownDesign> Known { get; init; } = [];
+    public List<KnownPreparation> Known { get; init; } = [];
     public List<ChemistryMind> Minds { get; init; } = [];
     public List<PreparationUse> Users { get; init; } = [];
     public List<DesignTombstone> Lost { get; init; } = [];
@@ -43,10 +56,21 @@ public sealed class ChemistryLedger
         Version++;
     }
 
-    internal void Bury(Preparation preparation, DesignTombstone stone)
+    /// <summary>Alguém confirmou a suspeita pela primeira vez: passa a contar como invenção.</summary>
+    internal bool Confirm(int id, long tick)
+    {
+        int i = Preparations.FindIndex(p => p.Id == id);
+        if (i < 0 || Preparations[i].ConfirmedTick is not null) return false;
+        Preparations[i] = Preparations[i] with { ConfirmedTick = tick };
+        Version++;
+        return true;
+    }
+
+    /// <summary>Ninguém mais sabe: o que foi confirmado deixa lápide; a suspeita largada some.</summary>
+    internal void Bury(Preparation preparation, DesignTombstone? stone)
     {
         Preparations.Remove(preparation);
-        Lost.Add(stone);
+        if (stone is { } s) Lost.Add(s);
         Version++;
     }
 
@@ -68,12 +92,21 @@ public sealed class ChemistryLedger
 
     internal bool Knows(long npcId, int preparationId) => KnownIndex(npcId, preparationId) >= 0;
 
-    internal void Learn(KnownDesign known)
+    /// <summary>Quem já o conhece melhora a mão e guarda o que viu.</summary>
+    internal void Learn(KnownPreparation known)
     {
         int i = KnownIndex(known.NpcId, known.DesignId);
         if (i < 0) Known.Insert(~i, known);
-        else if (Known[i].FidelityPm < known.FidelityPm) Known[i] = known;
+        else if (Known[i].FidelityPm < known.FidelityPm || (known.Confirmed && !Known[i].Confirmed))
+            Known[i] = Known[i] with { FidelityPm = Math.Max(Known[i].FidelityPm, known.FidelityPm), Confirmed = Known[i].Confirmed || known.Confirmed };
         else return;
+        Version++;
+    }
+
+    internal void PutKnown(int index, KnownPreparation known)
+    {
+        if (Known[index] == known) return;
+        Known[index] = known;
         Version++;
     }
 
@@ -85,13 +118,13 @@ public sealed class ChemistryLedger
         Version++;
     }
 
-    /// <summary>O que a pessoa sabe contra o problema: a melhor linha pela fidelidade; padrão = nada.</summary>
-    internal KnownDesign KnownFor(long npcId, int target)
+    /// <summary>O preparado em que a pessoa mais confia contra o problema (<see cref="KnownPreparation.WorthPm"/>); padrão = nenhum que valha.</summary>
+    internal KnownPreparation KnownFor(long npcId, int target, bool confirmed = false)
     {
-        KnownDesign best = default;
+        KnownPreparation best = default;
         int i = KnownIndex(npcId, 0);
         for (i = i >= 0 ? i : ~i; i < Known.Count && Known[i].NpcId == npcId; i++)
-            if (Known[i].FidelityPm > best.FidelityPm && Find(Known[i].DesignId)?.Target == target) best = Known[i];
+            if (Known[i].WorthPm > best.WorthPm && (Known[i].Confirmed || !confirmed) && Find(Known[i].DesignId)?.Target == target) best = Known[i];
         return best;
     }
 
@@ -186,7 +219,7 @@ public sealed class ChemistryLedger
 /// <summary>Contagem de medição da química (volátil: só o relatório lê).</summary>
 public sealed class ChemistryTally
 {
-    public long Attempts, IdeasDiscarded, NoEffect, Poisonous, Inventions, Taught, Lost;
+    public long Attempts, IdeasDiscarded, Suspicions, NoEffect, Poisonous, Inventions, Taught, Lost;
     public long Treated, FreeSupplies, Sales, SaleCoins, CouldNotPay;
     public long PoisonDeaths, HealthLost;
     public long UseStarts, UseMonths, UseFailures, UseStopsNoSupply, UseStopsIllness, UseStopsOther;

@@ -159,6 +159,10 @@ public sealed record Infection(NpcId Npc, int Disease, long EndTick)
     /// <summary>#177: o preparado com que se tratou; 0 = nenhum (fora do snapshot: sem química o hash é o de antes).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int RemedyId { get; init; }
+
+    /// <summary>#177: quem o deu; vê, com a casa, no que deu. Nulo sem preparado.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? RemedyFrom { get; init; }
 }
 
 /// <summary>Imunidade depois da cura; expira por calendário em <see cref="UntilTick"/>.</summary>
