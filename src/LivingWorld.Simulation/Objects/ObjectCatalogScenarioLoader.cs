@@ -17,7 +17,7 @@ public static class ObjectCatalogScenarioLoader
 
     public static Result<ObjectCatalog?> Load(JsonObject root)
     {
-        var extended = HomeLifeLoader.Extend(root); // #255: catálogos padrão embutidos que o cenário estende (o do cenário vence por id)
+        var extended = HomeLifeLoader.Extend(root, out var builtin); // #255: catálogos padrão embutidos que o cenário estende (o do cenário vence por id); #258: as quatro de sempre do bloco Needs
         if (!extended.IsSuccess) return Fail(extended.Error!);
         if (root["Objects"] is null)
             return root["objectsFormat"] is null && root["Furnishings"] is null
@@ -30,7 +30,7 @@ public static class ObjectCatalogScenarioLoader
         if (root["Objects"] is not JsonArray array) return Fail("Objects: precisa ser uma lista");
 
         var needs = HomeLifeLoader.ParseNeeds(root["Needs"], root["NeedStartJitter"], root["NeedCritical"], root["AutoLight"], root["DayPlan"], root["NeedStartCurve"], root["Symptoms"], root["Clothes"]);
-        if (!needs.IsSuccess) return Fail(needs.Error!);
+        if (!needs.IsSuccess) return Fail(builtin.Explain(needs.Error!));
         var objects = new List<ObjectDescriptor>();
         for (int i = 0; i < array.Count; i++)
         {
