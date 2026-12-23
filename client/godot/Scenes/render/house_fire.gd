@@ -48,6 +48,7 @@ func _init(p_view) -> void:
 	light.shadow_enabled = true # a luz não passa para o cômodo ao lado: a mesma sombra barata do abajur (#306)
 	light.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 	light.shadow_bias = 0.08
+	light.light_specular = 0.0 # um ponto de luz no lugar de um fogo inteiro: sem bola de brilho no vidro
 	light.shadow_caster_mask = view.LAMP_SHADOW_LAYER
 	for node in [ash, smoke, flames, light]:
 		add_child(node)

@@ -150,7 +150,11 @@ float thick(vec3 p) { // 0 embaixo, 1 junto do forro; a borda de baixo ondula
 	return smoothstep(0.0, 0.34, up - (1.0 - who.x * 0.92) + wave * smoothstep(0.0, 0.2, who.x));
 }
 void fragment() {
-	vec4 seen = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_texture, SCREEN_UV).r, 1.0);
+	float deep = texture(depth_texture, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	deep = deep * 2.0 - 1.0; // ali a profundidade vai de -1 a 1
+#endif
+	vec4 seen = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, deep, 1.0);
 	vec3 stop = (INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
 	bool flat_view = PROJECTION_MATRIX[3][3] > 0.5;
 	vec3 eye = (INV_VIEW_MATRIX * vec4(flat_view ? vec3(VERTEX.xy, 0.0) : vec3(0.0), 1.0)).xyz;
@@ -164,6 +168,8 @@ void fragment() {
 	if (to <= from) discard;
 	vec3 p = eye + dir * from; vec3 q = eye + dir * to; vec3 mid = (p + q) * 0.5;
 	float amount = (thick(p) + thick(q) + 4.0 * thick(mid)) / 6.0 * (to - from);
+	vec2 rim = min(mid.xz - lo.xz, lo.xz + size.xz - mid.xz); // de cima, com a parede da frente baixa, a quina da caixa se desfaz
+	amount *= mix(smoothstep(0.0, 0.9, min(rim.x, rim.y)), 1.0, step(0.9, cap));
 	float alpha = min(1.0 - exp(-amount * mix(0.9, 2.6, who.x)), cap);
 	if (alpha < 0.004) discard;
 	float curl = noise(mid * 2.2 + vec3(TIME * 0.15, -TIME * 0.22, TIME * 0.1));
