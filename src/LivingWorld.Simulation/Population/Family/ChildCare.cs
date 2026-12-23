@@ -73,7 +73,8 @@ public static class ChildCare
         List<long>? taken = null;
         int grams = 0;
         // a mais nova primeiro: é a que corre mais risco só
-        foreach (var child in small.OrderByDescending(c => c.BirthDate.TotalHours).ThenBy(c => c.Id.Value))
+        if (small.Count > 1) small.Sort(static (a, b) => b.BirthDate.TotalHours != a.BirthDate.TotalHours ? b.BirthDate.TotalHours.CompareTo(a.BirthDate.TotalHours) : a.Id.Value.CompareTo(b.Id.Value));
+        foreach (var child in small)
         {
             double risk = RiskAlone(world, rules, npc, child, away, now);
             int weight = GramsOf(world, rules, child);
