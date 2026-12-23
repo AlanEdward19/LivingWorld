@@ -4,6 +4,7 @@ extends RefCounted
 ## cama. Malhas e materiais são compartilhados entre todos os NPCs (chave por forma e cor); nenhuma peça projeta sombra.
 
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
+const Pose := preload("res://Scenes/body_pose.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 
 static var _meshes: Dictionary = {}
@@ -245,7 +246,7 @@ static func tool(arm: Node3D, kind: String) -> Node3D:
 
 ## Barriga de gravidez (filho do tronco do corpo); a escala acompanha a fração da gestação.
 static func belly(body: Node3D, cloth: Color) -> MeshInstance3D:
-	var node := part(body, _sphere(0.14), cloth, Vector3(0, 0.56, 0.11))
+	var node := part(body, _sphere(0.14), cloth, Vector3(0, Pose.fit_y(0.56), 0.11))
 	node.name = "Belly"
 	return node
 

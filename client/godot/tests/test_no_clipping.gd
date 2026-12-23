@@ -131,6 +131,60 @@ func test_every_use_pose_keeps_every_body_out_of_the_floor_and_the_piece() -> vo
 	check(seen >= 120, "conferiu todas as poses em todos os corpos (%d)" % seen)
 
 
+## #592: em todo assento do catálogo, todo adulto que o motor gera (do mais baixo ao mais alto: `GrowthRules`, 3,5 desvios da média de cada
+## sexo) senta com a sola no chão (a no máximo 2 cm dele), sem o corpo entrar no assento e com o quadril apoiado nele.
+const ADULTS := [["Female", 138], ["Female", 146], ["Female", 159], ["Female", 180], ["Male", 148], ["Male", 160], ["Male", 171], ["Male", 182], ["Male", 194]]
+const SOLE_MAX_M := 0.02
+
+
+## #592: o piso desenhado fica no plano em que o corpo pisa e o móvel assenta; 6 cm acima, comia as solas e o tapete.
+func test_the_drawn_floor_is_where_the_body_steps() -> void:
+	var chair: Dictionary = _catalog().filter(func(d): return d.id == "chair")[0]
+	var view := _view(chair, [])
+	var found := 0
+	for node in view.find_children("*", "MeshInstance3D", true, false):
+		if node.mesh is BoxMesh and is_equal_approx(node.mesh.size.y, InteriorView.FLOOR_SLAB) and is_equal_approx(node.mesh.size.x, Grid.CELL):
+			found += 1
+			var top_m: float = (node.position.y + node.mesh.size.y / 2.0) * 1.5
+			check(top_m >= 0.0 and top_m <= 0.01, "o topo do piso está a %.1f cm de onde o corpo pisa" % (top_m * 100.0))
+	check(found > 0, "a casa tem piso")
+	view.free()
+
+
+func test_every_seated_adult_has_the_soles_on_the_floor() -> void:
+	var seen := 0
+	for descriptor in _catalog():
+		for use in descriptor.uses:
+			if not UseMotion.seated(String(use.get("pose", ""))):
+				continue
+			for tall in ADULTS:
+				for age in [30, 78]:
+					var view := _view(descriptor, [_occupant(7, IDLE, descriptor.id, use.id)])
+					var actor = view.occupant_nodes[7]
+					actor.apply_observable({"stage": "Elder" if age > 60 else "Adult", "age": age, "sex": tall[0], "height_cm": tall[1]})
+					var tag := "%s/%s, %s de %d cm e %d anos" % [descriptor.id, use.id, tall[0], tall[1], age]
+					var r := _worst(view, actor, 2.0)
+					if ClipProbe.clipped(r):
+						failures.append(_say(tag, r))
+					for i in 2:
+						var sole := _sole_m(actor, i)
+						check(sole <= SOLE_MAX_M, "%s: a sola %d está a %.1f cm do chão" % [tag, i, sole * 100.0])
+					var gap := ClipProbe.rest_gap(actor, func(_p: Vector3) -> float: return 0.0, _boxes(view))
+					check(gap <= ClipProbe.REST_M, "%s: o quadril apoia no assento (%.1f cm no ar)" % [tag, gap * 100.0])
+					seen += 1
+					view.free()
+	check(seen >= 100, "todos os assentos em todos os adultos (%d)" % seen)
+
+
+## Do chão (y = 0) ao ponto mais baixo do sapato `i`, em metros.
+func _sole_m(actor, i: int) -> float:
+	var shoe: MeshInstance3D = actor._rig._feet[i]
+	var low := INF
+	for p in ClipProbe.mesh_points(shoe.mesh):
+		low = minf(low, (shoe.global_transform * p).y)
+	return low * Grid.cell_meters
+
+
 ## #600: quem senta ou deita está SOBRE a peça medida (Cadeira, Cama e todo uso assentado do catálogo), e o detector vê quem senta longe dela:
 ## o mesmo corpo do jogador (ancorado por `anchor_boxes`, como em `app._anchor_player`), no lugar do uso e a 2 células dele.
 func test_the_seated_body_is_over_the_measured_seat_and_a_far_one_is_seen_in_the_air() -> void:

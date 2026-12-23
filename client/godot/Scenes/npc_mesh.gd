@@ -4,6 +4,7 @@ extends RefCounted
 ## (cache por chave): o custo por NPC é só o nó, nunca a malha. Longe usa as mesmas malhas (poucas dezenas de vértices por peça).
 
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
+const Pose := preload("res://Scenes/body_pose.gd")
 
 static var _cache: Dictionary = {}
 const SEGMENTS := 10
@@ -68,7 +69,7 @@ static func _ellipsoid(rx: float, ry: float, rz: float, segments: int = 8) -> Ar
 	return lathe(profile, segments, Vector2(1.0, rz / rx))
 
 
-## Tronco (centro em y 0,62; quadril em -0,26, ombro em +0,25): `kind` = male, female, child, elder_male, elder_female ("elder" = elder_male).
+## Tronco (centro em y 0,62; perfil no corpo de perna curta: quadril em -0,26, ombro em +0,25; #592: o do adulto passa por `_grown`): `kind` = male, female, child, elder_male, elder_female ("elder" = elder_male).
 ## Cintura e ombros diferentes por sexo e idade; seção achatada na frente-trás. O pescoço entra pela cabeça. #454: a mulher tem busto
 ## discreto (duas formas rasas na frente, na mesma malha) e o quadril mais largo que o ombro; o idoso perde a cintura e o ombro (cai).
 static func torso(kind: String) -> Mesh:
@@ -92,11 +93,11 @@ static func torso(kind: String) -> Mesh:
 			_:
 				p = [Vector2(0, -0.27), Vector2(0.11, -0.265), Vector2(0.15, -0.2), Vector2(0.15, -0.12), Vector2(0.14, -0.03),
 					Vector2(0.158, 0.08), Vector2(0.185, 0.18), Vector2(0.19, 0.225), Vector2(0.13, 0.258), Vector2(0.06, 0.275), Vector2(0, 0.28)]
-		var body := lathe(p, 12, Vector2(1.0, 0.76))
+		var body := lathe(p if kind == "child" else _grown(p), 12, Vector2(1.0, 0.76))
 		if kind != "female" and kind != "elder_female":
 			return body
 		# busto discreto: a frente do peito avança um pouco, suave (sem emenda); com a idade desce e achata
-		return swell_front(body, 0.125 if kind == "female" else 0.09, 0.05, 0.022 if kind == "female" else 0.016))
+		return swell_front(body, _grown_y(0.125 if kind == "female" else 0.09), 0.05, 0.022 if kind == "female" else 0.016))
 
 
 ## #454: empurra para a frente (+z) a faixa em torno de `center_y` (meia altura `half`), mais no meio da frente e nada dos lados para trás;
@@ -123,11 +124,21 @@ static func swell_front(mesh: ArrayMesh, center_y: float, half: float, amount: f
 
 ## #361: o agasalho por cima da camisa: casca do tronco um pouco maior que o maior tronco (cabe em todos os `kind`), aberta na gola e na barra,
 ## descendo até o meio da coxa (mais comprido que a camisa). Mesmo referencial do tronco (filho dele: segue escala, respiração e deitar).
-static func coat() -> Mesh:
-	return _cached("coat", func():
+static func coat(child: bool = false) -> Mesh:
+	return _cached("coat-%s" % child, func():
 		var p: Array = [Vector2(0.19, -0.40), Vector2(0.18, -0.30), Vector2(0.172, -0.2), Vector2(0.176, -0.12), Vector2(0.174, -0.03),
 			Vector2(0.182, 0.08), Vector2(0.204, 0.18), Vector2(0.208, 0.228), Vector2(0.146, 0.264), Vector2(0.082, 0.284), Vector2(0.068, 0.302)]
-		return lathe(p, 12, Vector2(1.0, 0.8)))
+		return lathe(p if child else _grown(p), 12, Vector2(1.0, 0.8)))
+
+
+## #592: o perfil do tronco (centro em TORSO_Y) de quem tem a perna do adulto: o quadril sobe e o tronco encurta até ele, o ombro fica.
+const TORSO_Y := 0.62
+static func _grown(profile: Array) -> Array:
+	return profile.map(func(at: Vector2) -> Vector2: return Vector2(at.x, _grown_y(at.y)))
+
+
+static func _grown_y(y: float) -> float:
+	return Pose.fit_y(TORSO_Y + y) - TORSO_Y
 
 
 ## Cabeça em ovo (testa larga, queixo mais estreito) já com o pescoço descendo; centro em 0, olhos em y +0,02.

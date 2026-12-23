@@ -2,10 +2,15 @@ extends RefCounted
 ## #230: matemática pura do corpo articulado (sem nós, testável): IK de dois ossos (perna e braço), trajetória do pé no ciclo
 ## de passada, mistura de poses, altura do chão sob o pé e proporções por idade. Nada aqui decide comportamento nem lê estado.
 
-const THIGH := 0.19 ## coxa e canela somam 0,34: quadril em 0,36, tornozelo a 0,02 do chão (o pé é a sola de 0,02)
-const SHIN := 0.15
+## #592: a perna é da idade de quem a tem. O adulto tem o quadril a 46% da altura e a canela que chega ao chão de um assento comum; a
+## criança (até a fase adulta) mantém a perna curta. A altura do motor escala o corpo inteiro: a coxa e a canela crescem com ela.
+const THIGH := 0.245 ## coxa e canela somam 0,50: quadril em 0,52, tornozelo a 0,02 do chão (o pé é a sola de 0,02)
+const SHIN := 0.255
 const ANKLE_H := 0.02
-const HIP_Y := 0.36
+const HIP_Y := 0.52
+const CHILD_THIGH := 0.19
+const CHILD_SHIN := 0.15
+const CHILD_HIP_Y := 0.36
 const UPPER_ARM := 0.17
 const FOREARM := 0.14
 const SHOULDER_Y := 0.82
@@ -65,13 +70,20 @@ static func gait_params(speed: float, body_scale: float, stage: String, run: flo
 
 
 ## #256: quanto o quadril tem de descer para o pé (a `reach_z` à frente ou atrás do quadril, `lift` acima do chão) ser alcançado sem
-## esticar a perna além do osso: a perna mede THIGH+SHIN e o quadril está a HIP_Y-ANKLE_H do tornozelo; sem isto o IK esticava e o pé de
+## esticar a perna além do osso: a perna mede `leg` (coxa e canela) e o quadril em pé está a isso do tornozelo; sem isto o IK esticava e o pé de
 ## apoio escorregava. Dá o balanço natural do quadril (mais baixo com as pernas abertas, mais alto com elas sob o corpo).
-static func drop_for_reach(reach_z: float, lift: float) -> float:
-	var leg := THIGH + SHIN - 0.004
-	var up := HIP_Y - ANKLE_H - lift
-	var vertical := sqrt(maxf(leg * leg - reach_z * reach_z, 0.0))
-	return maxf(up - vertical, 0.0)
+static func drop_for_reach(reach_z: float, lift: float, leg: float = THIGH + SHIN) -> float:
+	var bone := leg - 0.004
+	var vertical := sqrt(maxf(bone * bone - reach_z * reach_z, 0.0))
+	return maxf(leg - lift - vertical, 0.0)
+
+
+## #592: a altura `y` do corpo de perna curta (as medidas da roupa e do tronco nasceram nele: quadril em CHILD_HIP_Y, ombro em SHOULDER_Y)
+## no corpo de quadril em `hip_y`: abaixo do quadril cresce com a perna, do quadril ao ombro o tronco encurta, do ombro para cima não muda.
+static func fit_y(y: float, hip_y: float = HIP_Y) -> float:
+	if y <= CHILD_HIP_Y:
+		return y * hip_y / CHILD_HIP_Y
+	return y if y >= SHOULDER_Y else remap(y, CHILD_HIP_Y, SHOULDER_Y, hip_y, SHOULDER_Y)
 
 
 ## Aproximação exponencial independente do quadro: `rate` em 1/s. Sem estalo ao mudar de alvo.

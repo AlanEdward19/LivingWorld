@@ -29,8 +29,9 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 - `use_anchor.gd` mede as partes desenhadas perto do lugar do uso (`interior_view.anchor_boxes`, no referencial do uso:
   +z para a peça, metros). O ator guarda em `use_boxes`; o jogador recebe o mesmo no uso (`app._anchor_player`).
 - **Sentar** (`UseMotion._sit`): a pelve no topo medido do assento (o que cobre 25% do quadril, `SEAT_COVER`: a almofada solta não; o macio afunda `SINK_M`); o quadril avança o que falta para o
-  joelho passar da borda; as costas ficam fora do encosto (`_clear_back`). A canela pende: a perna do boneco é curta para móvel de
-  altura real (o pé só toca o chão onde alcança).
+  joelho passar da borda; as costas ficam fora do encosto (`_clear_back`). A sola fica no chão (#592): a perna
+  adulta tem a proporção real (coxa + canela = metade da altura) e, se o assento é alto para ela, o quadril vem para a beira e a coxa
+  desce até o pé pousar (`_perch`). A criança pequena fica com o pé pendurado.
 - **Deitar** (`lie`): o eixo do corpo no colchão medido, o travesseiro inclina a cabeça, a cabeceira empurra o corpo. A cama
   própria do NPC e a de doente são medidas do mesmo jeito (`UseAnchor.measure_own`; colchão e travesseiro são tecido, a coberta
   por cima do corpo não é onde ele deita).
@@ -53,9 +54,9 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 
 ## Chão
 
+- O piso da casa é desenhado no plano em que o corpo pisa (`InteriorView.FLOOR_TOP`, #592); estava 6 cm acima e comia as solas.
 - Quando o rig (o corpo de perto) liga ou desliga, o desenho do outro esqueleto não fica até o LOD da pose (#564) posar de novo:
   a pelve baixa do rig sobre as pernas simples enfiava a coxa no chão por alguns quadros (`npc_actor._sync_rig`).
-
 - Com `ground_probe` (o chão medido), o corpo vai na altura média do chão entre os pés, o pé acha o mais alto do calcanhar à ponta,
   no balanço já vai na altura de onde vai pisar, e o quadril desce o que o pé de apoio mais baixo pede (`npc_actor._on_ground`,
   `foot_ground`; `npc_rig`). Sem a sonda vale a altura da rota do motor (o telhado na rota "por cima").
@@ -96,4 +97,3 @@ o de antes. Medida em `client-stress.sh --compare` (praça, Vila, Cidade, casa, 
 - A sonda ainda não está ligada aos bonecos do jogo: no jogo eles andam no plano da rota e flutuam sobre a margem que desce (até
   ~17 cm na beira da água; não entram no chão). Ligada, a varredura da Vila achou o corpo entrando no chão onde a rua/lote plano
   encosta na margem rebaixada (um degrau desenhado): #611.
-- A perna curta do boneco não alcança o chão sentada em cadeira de altura real (o pé pende; não atravessa): #592.

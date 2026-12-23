@@ -16,6 +16,7 @@ const UseMotion := preload("res://Scenes/use_motion.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 
 const LEG_X := 0.08
+const LEG_MESH := 0.36 ## o comprimento da malha da perna: a escala dela dá o do osso (a mesma malha para todo mundo)
 ## #237: o corpo deitado fica centrado na origem do ator (a pose antiga ia de z -1,43 a -0,28: com a origem na cama, o corpo cruzava a parede de trás)
 const LYING_SHIFT := 0.855
 const SKIN_TONES: Array[Color] = [Color("f1c9a5"), Color("e0ac7e"), Color("c68a5c"), Color("a06a44"), Color("7a4b30")]
@@ -86,6 +87,9 @@ var _outfit_color: Variant = null ## cor do traje escolhido; vence a camisa do o
 var _cloth_base := Color("7a8b99") ## #316: a camisa sem a roupa do motor (ofício, traje do criador ou a cor da semente)
 var worn: Dictionary = {} ## #316: a peça vestida como o motor diz ({kind, color, dirt, condition}); vazia sem o catálogo de roupa
 var worn_outer: Dictionary = {} ## #361: o agasalho por cima (`outfit.outer`, mesma forma); vazio sem agasalho
+var hip_y := BodyPose.HIP_Y ## #592: a perna de quem é (`form`: a do adulto ou a curta da criança): altura do quadril em pé, coxa e canela
+var thigh := BodyPose.THIGH
+var shin := BodyPose.SHIN
 var _coat: StandardMaterial3D ## #361: material do agasalho (nasce no 1º agasalho vestido; depois só troca de cor)
 var _coat_node: MeshInstance3D ## #361: a casca do agasalho sobre o tronco (nasce no 1º agasalho; depois só liga e desliga)
 var label_text := ""
@@ -279,7 +283,7 @@ func _sync_coat() -> void:
 		_coat.roughness = Look.worn_roughness(dirt, condition)
 	var shell := on and not far_lod
 	if shell and _coat_node == null:
-		_coat_node = _part(_torso, NpcMesh.coat(), _coat, Vector3.ZERO)
+		_coat_node = _part(_torso, NpcMesh.coat(hip_y < BodyPose.HIP_Y), _coat, Vector3.ZERO)
 		_coat_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # a sombra do tronco já dá a silhueta: sombra sem custo a mais
 	if _coat_node != null:
 		_coat_node.visible = shell
@@ -365,7 +369,8 @@ func _build() -> void:
 	_shadow_parts.append(_hair_mesh)
 	for side in [-1, 1]:
 		_arms.append(_limb(_body, Vector3(side * 0.22, 0.82, 0), NpcMesh.limb(0.34, 0.05, 0.042), _shirt, 0.34))
-		_legs.append(_limb(self, Vector3(side * 0.08, 0.36, 0), NpcMesh.limb(0.36, 0.066, 0.05), pants, 0.36))
+		_legs.append(_limb(self, Vector3(side * 0.08, hip_y, 0), NpcMesh.limb(LEG_MESH, 0.066, 0.05), pants, LEG_MESH))
+	plain_legs()
 
 	apply_look(look)
 	if not worn_outer.is_empty(): # #361: o agasalho chegou antes do corpo
@@ -720,6 +725,13 @@ func _apply_style() -> void:
 	_fit_hair() # #650: o corte novo, achatado sob o chapéu se houver
 	_hair_mesh.position = Vector3.ZERO
 	_torso.mesh = NpcMesh.torso(String(form.torso))
+	hip_y = float(form.hip_y)
+	thigh = float(form.thigh)
+	shin = float(form.shin)
+	if _coat_node != null:
+		_coat_node.mesh = NpcMesh.coat(hip_y < BodyPose.HIP_Y)
+	if _rig == null or not _rig.active: # com o rig as pernas são coxa e canela (ele as mede em `refit`)
+		plain_legs()
 	_pants_color = _style.pants
 	for leg in _legs:
 		leg.get_child(0).material_override = _shared_mat(_pants_color)
@@ -742,6 +754,14 @@ func _paint_hair() -> void:
 	if _hair_mesh.material_override != material:
 		_hair_mesh.material_override = material
 		_face_expression = "-"
+
+
+## #592: a perna simples (longe, sem joelho) do comprimento de quem a tem: a escala da malha comum.
+func plain_legs() -> void:
+	for leg in _legs:
+		var bone: Node3D = leg.get_child(0)
+		bone.scale.y = hip_y / LEG_MESH
+		bone.position.y = -hip_y / 2.0
 
 
 func _refresh_held() -> void:
@@ -1386,7 +1406,7 @@ func _reset_pose() -> void:
 	for limb in _arms + _legs:
 		limb.rotation = Vector3.ZERO
 	for i in _legs.size():
-		_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), 0.36, 0)
+		_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), hip_y, 0)
 	_torso.scale = _torso_base
 	if _rig != null and _rig.active:
 		_rig.reset_joints()
@@ -1788,7 +1808,7 @@ func _animate(dt: float) -> void:
 	var breath := sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração
 	if rig_on:
-		_rig.locomotion(self, dt, moving)
+		_rig.locomotion(self, dt, moving, effective == "sleep" or UseMotion.lying(effective))
 	if effective == "walk" and running and not rig_on: # #224: correr: passada mais rápida e larga, corpo inclinado
 		var stride := sin(_clock * 15.0 + float(npc_id))
 		_legs[0].rotation.x = stride * 1.0
