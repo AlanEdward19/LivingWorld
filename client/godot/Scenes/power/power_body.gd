@@ -388,13 +388,15 @@ func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
 
 const SHOE: Array[Vector3] = [Vector3(0, 0, 0.12), Vector3(0, 0, -0.03), Vector3(-0.036, -0.012, 0.0), Vector3(0.036, -0.012, 0.0), Vector3(-0.03, -0.012, 0.09), Vector3(0.03, -0.012, 0.09)]
 const STEADY := 0.09 ## u por quadro (a 60 por segundo): a mão e o pé não andam mais que isto em volta do corpo quando a pose troca
-const LEG_AT: Array = [[-0.5, 0.06], [0.0, 0.06], [0.35, 0.055], [0.65, 0.045]] ## o que da perna não entra na casa: [onde (-1 raiz, 0 junta, 1 ponta), grossura]
+const LEG_AT: Array = [[-0.5, 0.06], [0.0, 0.05], [0.35, 0.045], [0.65, 0.035]] ## o que da perna não entra na casa: [onde (-1 raiz, 0 junta, 1 ponta), grossura]
 const ARM_AT: Array = [[0.0, 0.055], [0.5, 0.05], [0.9, 0.035]]
-const PALM_AT: Array = [[Vector3.ZERO, 0.035], [Vector3(0, -0.04, 0), 0.024], [Vector3(0, -0.085, 0), 0.01]]
+const PALM_AT: Array = [[Vector3.ZERO, 0.035], [Vector3(0, -0.04, 0), 0.03], [Vector3(0, -0.085, 0), 0.016]]
 
-const SWING := 0.6 ## rad por quadro (a 60 por segundo): o joelho e o cotovelo não giram mais que isto em volta do membro
+const SWING := 0.35 ## rad por quadro (a 60 por segundo): o joelho e o cotovelo não giram mais que isto em volta do membro
+const JOINT := 0.13 ## u por quadro: nem andam mais que isto
+const FOLD := Vector2(0.16, 0.2) ## u: a perna e o braço que trocam de lugar não se fecham mais que isto (a junta rodopiaria)
 
-var _ends: Array = [] ## #953: como as duas pernas e os dois braços ficaram no quadro anterior, vistos do corpo ([ponta, eixo, para onde a junta aponta]); vazio em quem não escala
+var _ends: Array = [] ## #953: como as duas pernas e os dois braços ficaram no quadro anterior, vistos do corpo ([ponta, eixo, para onde a junta aponta, junta]); vazio em quem não escala
 var _loose := 0.0 ## s desde que largou a casa: o limite do passo do membro afrouxa até sumir
 
 
@@ -430,12 +432,22 @@ func _clear_house(dt: float) -> void:
 			end = _free(limb, last)
 		if end.distance_to(last) > most:
 			late = true
-			end = last + (end - last).limit_length(most)
-			_bend(limb, end, _pole(limb))
+			var next := last + (end - last).limit_length(most)
+			var root: Vector3 = (limb.frame as Transform3D) * (limb.node as Node3D).position - off
+			var fold := FOLD.y if n > 1 else FOLD.x
+			if next.distance_to(root) < fold and end.distance_to(root) > next.distance_to(root):
+				next = root + (next - root).normalized() * fold
+			_bend(limb, next, _pole(limb))
 			if held:
-				_free(limb, last)
+				var got := _free(limb, last) - next
+				if n < 2 and climb.treading() and Vector2(got.x, got.z).length() > 0.015: # a platibanda ou a beira no caminho do pé: primeiro ele sobe
+					_bend(limb, last + Vector3(0, most, 0), _pole(limb))
+					_free(limb, last)
+		if n < was.size() and _joint_of(limb).distance_to(was[n][3]) > JOINT * most / STEADY:
+			late = true
+			_ease_joint(limb, was[n], JOINT * most / STEADY)
 		tip.basis = (frame * limb.node.basis * limb.joint.basis).inverse() * (limb.turn as Basis)
-		_ends.append([_end_of(limb), _axis(limb), _pole(limb)])
+		_ends.append([_end_of(limb), _axis(limb), _pole(limb), _joint_of(limb)])
 	if held and rig._hem.visible:
 		_clear_hem(rig, off)
 	if climb == null and not late: # tudo já no lugar da pose de sempre
@@ -467,6 +479,23 @@ func _end_of(limb: Dictionary) -> Vector3:
 	var node: Node3D = limb.node
 	var joint: Node3D = limb.joint
 	return (limb.frame as Transform3D) * (node.position + node.basis * (Vector3(0, -limb.upper, 0) + joint.basis * Vector3(0, -limb.lower, 0))) - limb.off
+
+
+## O joelho ou o cotovelo, no mesmo referencial.
+func _joint_of(limb: Dictionary) -> Vector3:
+	var node: Node3D = limb.node
+	return (limb.frame as Transform3D) * (node.position + node.basis * Vector3(0, -limb.upper, 0)) - limb.off
+
+
+## A junta gira de volta, com a ponta no lugar, até não ter andado mais que `most` desde `was`.
+func _ease_joint(limb: Dictionary, was: Array, most: float) -> void:
+	var end := _end_of(limb)
+	var axis := _axis(limb)
+	var goal := _pole(limb)
+	for k in 5:
+		_bend(limb, end, _swung(was, axis, goal, SWING * (4 - k) * 0.5))
+		if _joint_of(limb).distance_to(was[3]) <= most:
+			return
 
 
 ## Da raiz à ponta do membro (unitário), visto do corpo.
@@ -509,8 +538,8 @@ func _free(limb: Dictionary, last: Vector3) -> Vector3:
 		var bent := _worst(bones, back)
 		if maxf(need.length(), bent.length()) < 0.001:
 			break
-		if n > 2: # girar a junta não bastou: a ponta anda também
-			need += bent * 0.7
+		if n > 4: # girar a junta não bastou: a ponta anda também
+			need += bent * 0.4
 		_bend(limb, now + need, _pole(limb) * 0.1 + bent)
 	return _end_of(limb)
 
@@ -603,7 +632,7 @@ func _goal(name: String, t: float, turning: float) -> Dictionary:
 ## O que o corpo desenha agora, em alvos (para sair dele e voltar a ele sem estalo).
 func _read_limb(n: int) -> Array:
 	var limb := _limb(n, Vector3.ZERO)
-	return [_end_of(limb), _axis(limb), _pole(limb)]
+	return [_end_of(limb), _axis(limb), _pole(limb), _joint_of(limb)]
 
 
 func _read() -> Dictionary:

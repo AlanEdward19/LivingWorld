@@ -330,7 +330,12 @@ func locomotion(a, dt: float, moving: bool) -> void:
 	_lift = lerpf(0.05, 0.11, run)
 	_duty = float(gait_now.duty)
 	if gait > 0.004:
-		phase = fmod(phase + TAU * float(gait_now.cycles) * maxf(dt, 0.0), TAU * 64.0)
+		var cycles := float(gait_now.cycles)
+		if a.probe_now and a.power != null and a.power.climb != null: # #953: no telhado inclinado o passo encurta e apressa
+			var short: float = a.power.climb.short_step()
+			_stride *= short
+			cycles /= sqrt(short)
+		phase = fmod(phase + TAU * cycles * maxf(dt, 0.0), TAU * 64.0)
 	else:
 		gait = 0.0
 	var stoop := float(a.form.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
@@ -372,7 +377,10 @@ func locomotion(a, dt: float, moving: bool) -> void:
 			ground_need = maxf(ground_need, -a.foot_ground(fp_need.x * gait, (-1.0 if i == 0 else 1.0) * _leg_x))
 		elif not flat and stance: # #589: o pé de apoio no chão mais baixo (o de trás no degrau)
 			reach_need = maxf(reach_need, -a.foot_ground(fp_need.x * gait) * gait)
-	_drop += (lerpf(0.012, 0.035, run) * gait + reach_need + ground_need)
+	var need: float = lerpf(0.012, 0.035, run) * gait + reach_need + ground_need
+	if a.probe_now and a.power != null and a.power.climb != null: # #953: o pé de baixo pisa quando o corpo chega a ele; agachar até lá poria o joelho de trás na água
+		need = minf(need, a.power.climb.most_drop())
+	_drop += need
 
 
 ## #315: sentado neste quadro: o tornozelo vai a `foot_y` (acima do chão) e `foot_z` à frente do quadril; o joelho dobra pelo IK.
