@@ -29,9 +29,14 @@ var position := Vector3.ZERO
 var heading := Vector3.ZERO
 var start_offset := Vector3.ZERO
 var done := false
+const ARRIVE := 1.2 ## #653: em quantas células do fim o boneco vai da rota para o lugar dele na célula
+var arriving := 0.0 ## 0 longe do fim, 1 na chegada
 var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas pontas: chega e sai do lugar exato)
 var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
+const YIELD := 0.75 ## #653: quem dá passagem anda a um quarto do passo (nunca para trás)
+var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
+var _last_tick := INF
 var waiting := false ## #653: ainda não saiu: espera a vez atrás de quem sai junto (`leave_after`), de pé onde está
 var from_tick := 0.0 ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
 
@@ -96,6 +101,11 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
+	if give > 0.0 and tick > _last_tick and tick > from_tick:
+		var late := minf(give, (tick - _last_tick) * YIELD)
+		from_tick += late
+		give -= late
+	_last_tick = tick
 	waiting = tick < from_tick
 	var d := fraction(tick) * total
 	var last := points.size() - 1
@@ -112,6 +122,7 @@ func step(tick: float) -> void:
 		position += lane_side(cursor, d) * LANE * taper
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
+	arriving = clampf(1.0 - (total - d) / ARRIVE, 0.0, 1.0)
 	done = d >= total
 
 

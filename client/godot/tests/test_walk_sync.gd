@@ -135,6 +135,24 @@ func test_the_body_the_engine_walks_moves_evenly_between_poses() -> void:
 	check(body.pos.distance_to(engine) < 0.011, "o motor parou: o corpo chega ao lugar dele (%s)" % body.pos.distance_to(engine))
 
 
+## #660: andando com a tecla, a pose que chega com 0,2 m de erro (quadros de 40 ms na gravação) não vira um quadro a 3,6 m/s. Controle: 2,8 passos.
+func test_a_late_pose_while_walking_does_not_make_one_frame_run() -> void:
+	var body := _body(_grid({}), Vector2(40.5, 40.5))
+	var dt := 1.0 / 30.0
+	var worst := 0.0
+	for i in 90:
+		if i % 4 == 0: # o erro alterna: a pose vem ora adiantada, ora no lugar
+			body.reconcile_to(body.pos + Vector2(0.2 if i % 8 == 0 else 0.0, 0.0))
+		var before := body.pos
+		body.advance(Vector2.RIGHT, SPEED, dt)
+		worst = maxf(worst, body.pos.distance_to(before) / (SPEED * dt))
+	check(worst < 1.3, "o maior quadro é %.2f do passo" % worst)
+	body.reconcile_to(body.pos + Vector2(0.0, 0.8)) # longe do motor: aí a correção não espera
+	for i in 20:
+		body.advance(Vector2.RIGHT, SPEED, dt)
+	check(body.pos.y > 41.0, "o erro grande some logo (y=%.2f)" % body.pos.y)
+
+
 # --- o laço inteiro: um motor simulado (tick de 50 ms, comando por rede com latência) e o HUD de verdade ---
 
 class FakeApi:

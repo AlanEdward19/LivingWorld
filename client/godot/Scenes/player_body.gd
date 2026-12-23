@@ -16,6 +16,8 @@ const SNAP_DISTANCE := 2.0 ## células: erro maior que isto vira salto (teleport
 const LEAD_ALLOWANCE := 0.35 ## s de dianteira sobre o motor que são latência normal, não erro
 const CONVERGE_RATE := 10.0 ## 1/s: quão rápido o erro fora da tolerância é absorvido
 const CHUNK := 0.25 ## #248: células por trecho do passo (o mesmo do motor: PlayerWalk.Advance)
+const CORRECT_SHARE := 0.25 ## #660: fração do passo do quadro que a correção pode somar enquanto o corpo anda
+const CORRECT_FAR := 0.35 ## #660: células de erro a partir das quais a correção não espera (o corpo longe do motor importa mais que o passo parelho)
 const DEADBAND := 0.01 ## #248: células de erro que não vale corrigir
 
 var pos := Vector2.INF
@@ -103,7 +105,7 @@ func advance(direction: Vector2, speed: float, delta: float) -> Vector2:
 	else:
 		rate = maxf(speed, 0.5) / ACCEL_TIME
 	velocity = velocity.move_toward(direction * speed, rate * delta)
-	var nudge := _absorb(delta)
+	var nudge := _absorb(delta, speed if direction != Vector2.ZERO else 0.0)
 	var move := velocity * delta * _crowd_factor() + nudge
 	var pieces := maxi(1, ceili(move.length() / (radius * 0.5)))
 	for i in pieces:
@@ -113,13 +115,16 @@ func advance(direction: Vector2, speed: float, delta: float) -> Vector2:
 
 
 ## O pedaço da correção deste quadro: exponencial, ou parelho enquanto o motor leva o corpo (`carry_to`).
-func _absorb(delta: float) -> Vector2:
+## #660: andando, a correção pequena nunca soma mais que CORRECT_SHARE do passo do quadro: a pose que chegava com 0,2 m de erro dava um quadro a 3,6 m/s.
+func _absorb(delta: float, speed := 0.0) -> Vector2:
 	_carry_age += delta
 	var share := 1.0 - exp(-CONVERGE_RATE * delta)
 	if _carry_left > 0.0:
 		share = minf(1.0, delta / _carry_left)
 		_carry_left = maxf(0.0, _carry_left - delta)
 	var nudge := _correction * share
+	if speed > 0.0 and _carry_left <= 0.0 and share < 1.0 and _correction.length() < CORRECT_FAR:
+		nudge = nudge.limit_length(speed * delta * CORRECT_SHARE)
 	_correction -= nudge
 	return nudge
 
@@ -198,7 +203,7 @@ func reconcile(server: Vector2) -> void:
 
 ## #248: um quadro pelas regras do motor: velocidade cheia no rumo (o motor não acelera), passo por trechos, a máscara decide cada troca de célula.
 func _advance_on_ground(direction: Vector2, speed: float, delta: float) -> Vector2:
-	var nudge := _absorb(delta)
+	var nudge := _absorb(delta, speed if direction != Vector2.ZERO else 0.0)
 	var start := pos
 	if direction != Vector2.ZERO and speed > 0.0:
 		pos = walk_through(pos, direction, speed * delta)

@@ -1177,6 +1177,7 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 
 var avoid := Vector3.ZERO ## AD-197r: desvio (só desenho) de quem anda ao redor de quem está parado; some nas pontas do trecho
 var avoid_goal := Vector3.ZERO
+var _arrive_at := Vector3.ZERO ## #653: `spread` seguido sem salto enquanto a caminhada termina
 
 
 ## Rumo de quem anda agora (para onde desviar do lado): o da rota, ou o do passo; ZERO parado.
@@ -1252,6 +1253,7 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 		walk = null
 		return false
 	walk = next
+	_arrive_at = Vector3.ZERO
 	_t = 1.0
 	return true
 
@@ -1291,7 +1293,9 @@ func advance_motion(dt: float) -> void:
 		avoid += (avoid.lerp(avoid_goal, minf(1.0, dt * 10.0)) - avoid).limit_length(Grid.units(AVOID_MPS) * world_dt)
 	if walk != null:
 		walk.step(world_tick)
-		position = walk.position + avoid * walk.taper
+		if _arrive_at != spread: # #653: o fim da rota é o lugar dele na célula, não o centro dela por dentro de quem já chegou
+			_arrive_at = spread if walk.arriving <= 0.0 else _arrive_at.move_toward(spread, Grid.units(AVOID_MPS) * world_dt)
+		position = walk.position + avoid * walk.taper + _arrive_at * walk.arriving
 		if not far_lod and walk.heading.length_squared() > 0.0001:
 			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
 		if _has_probe:

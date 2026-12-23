@@ -101,3 +101,33 @@ func test_a_faster_walker_overtakes_beside_and_not_through_the_slower_one() -> v
 	check(worst < 0.5, "sem atravessar o outro: %.1f s a menos de 0,3 m" % worst)
 	check(side < 0.5, "sem sair da célula da rua: %.2f célula do meio" % side)
 	app.queue_free()
+
+
+## A cidade abre com a família já de saída: todos chegam ao desenho no mesmo ponto da porta. Controle: 1,6 s um dentro do outro, à espera.
+func test_who_waits_at_the_door_when_the_city_opens_does_not_stand_inside_the_others() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.clock.tick = 11.0
+	var legs: Array = []
+	for id in [41, 42, 43, 44]:
+		legs.append(_leg(id, _line(20, 13), 11 * H, 11 * H + 24000))
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": legs}))
+	var worst := _walk(npcs, [41, 42, 43, 44], 10.0)
+	check(worst < 0.2, "nem à espera, nem andando: %.1f s a menos de 0,3 m" % worst)
+	app.queue_free()
+
+
+## Duas ruas que se juntam: chegam à esquina no mesmo instante e no mesmo passo. Um espera abrir espaço. Controle: 0,7 s um dentro do outro.
+func test_two_streets_that_merge_do_not_put_one_person_inside_the_other() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.clock.tick = 11.0
+	var south: Array = []
+	for y in range(23, 13, -1):
+		south.append([10, y])
+	for x in range(10, 21):
+		south.append([x, 13])
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(41, _line(20, 13), 11 * H, 11 * H + 20000), _leg(42, S.xy(south), 11 * H, 11 * H + 20000)]}))
+	var worst := _walk(npcs, [41, 42], 19.0)
+	check(worst < 0.4, "a esquina não põe um dentro do outro: %.1f s a menos de 0,3 m" % worst)
+	app.queue_free()
