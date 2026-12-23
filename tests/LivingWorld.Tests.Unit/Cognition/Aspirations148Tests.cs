@@ -1,9 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
-using LivingWorld.Domain.Cognition.Aspirations;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition.Aspirations;
 using LivingWorld.Simulation.Core;

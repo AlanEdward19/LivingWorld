@@ -1,5 +1,3 @@
-using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Cognition.Aspirations;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;

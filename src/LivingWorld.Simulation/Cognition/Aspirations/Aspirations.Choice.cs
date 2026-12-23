@@ -1,8 +1,6 @@
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Cognition.Aspirations;
-using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Simulation.Core;
 
