@@ -31,7 +31,8 @@ Teto de `MaxLivingStrains` linhagens vivas, para limitar o custo.
 - **Imunidade entre parentes**: cada filha se afasta da mãe na escala `Antigen` (até `AntigenicStep` por mudança). Ter tido uma
   protege da outra em 1 − distância. Ninguém tem duas da mesma família ao mesmo tempo.
 - **Onda**: caso novo depois de `WaveGapDays` sem nenhum. **Endêmica**: circula há `EndemicAfterDays`. **Extinta**: sem doente e
-  sem lugar no meio (`ExtinctBelow`); a doença extinta segue no livro, com casos e mortes.
+  sem lugar no meio (`ExtinctBelow`). A extinta segue no livro enquanto alguém vivo é imune a ela e a família ainda corre; depois só
+  entra na soma `Forgotten` (o nome e as mortes ficam nos fatos), e o livro não cresce com a idade do mundo.
 
 ## Nome e história
 

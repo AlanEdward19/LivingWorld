@@ -159,9 +159,11 @@ public sealed record WorldDiseaseCount(int Born, int FromAnimals, int Recognized
         if (world.Diseases is not { } book) return new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         var all = book.Living.Select(s => (s.Origin, s.Recognized, s.Endemic, s.Waves, s.Cases, s.Deaths))
             .Concat(book.Extinct.Select(e => (e.Origin, e.Recognized, Endemic: e.WasEndemic, e.Waves, e.Cases, e.Deaths))).ToList();
-        return new(all.Count, all.Count(d => d.Origin == LivingWorld.Domain.Health.DiseaseOrigin.Animal), all.Count(d => d.Recognized),
-            all.Count(d => d.Endemic), book.Extinct.Count, book.Extinct.Count(e => e.Recognized), book.Living.Count,
-            all.Sum(d => d.Waves), all.Sum(d => d.Cases), all.Sum(d => d.Deaths));
+        var past = book.Forgotten ?? new(0, 0, 0, 0, 0, 0, 0);
+        return new(all.Count + past.Count, all.Count(d => d.Origin == LivingWorld.Domain.Health.DiseaseOrigin.Animal) + past.FromAnimals,
+            all.Count(d => d.Recognized) + past.Recognized, all.Count(d => d.Endemic) + past.Endemic, book.Extinct.Count + past.Count,
+            book.Extinct.Count(e => e.Recognized) + past.Recognized, book.Living.Count,
+            all.Sum(d => d.Waves) + past.Waves, all.Sum(d => d.Cases) + past.Cases, all.Sum(d => d.Deaths) + past.Deaths);
     }
 }
 
