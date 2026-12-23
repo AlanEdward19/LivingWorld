@@ -18,6 +18,34 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// miolo cobria o largo. O vão vem do dado (<c>RowGapCells</c>, <c>LaneWidthCells</c>), igual em todo mundo e período, e não da água.</summary>
 public class VillageStreets659Tests
 {
+    /// <summary>#860: em todo cenário, traga ele <c>CityLayout</c> ou não, o mundo novo grava a planta com que nasceu. Reaberto, dá o mesmo hash e deixa
+    /// cada prédio no lugar, também a casa sem posição gravada (a derivada de quando falta terra).</summary>
+    [Fact]
+    public void Every_new_world_saves_its_layout_and_reopens_with_every_building_in_place()
+    {
+        string scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
+        var files = Directory.GetFiles(Path.Combine(scenarios, "periods"), "*.json").Concat(Directory.GetFiles(scenarios, "*.json")).Order(StringComparer.Ordinal).ToList();
+        Assert.True(files.Count(f => !File.ReadAllText(f).Contains("\"CityLayout\"")) >= 7, "faltam cenários sem CityLayout");
+        var worlds = files.Select(f => (Name: Path.GetFileName(f), ScenarioLoaderV2.LoadWorld(File.ReadAllText(f)).Value.World)).ToList();
+        worlds.Add(("vila de código", ScenarioRunner.Create(1).World));
+        foreach (var (name, world) in worlds)
+        {
+            Assert.True(world.CityRules.Layout is not null, $"{name}: planta não gravada");
+            if (world.ActiveCities().FirstOrDefault() is { } city && world.Buildings.FirstOrDefault(b => b.City == city.Id) is { } house)
+                for (int i = 0; i < 3; i++) world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), city.Id, house.BuildingTypeId, 0, shape: house.Shape));
+            var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.Write(world, null).Block);
+            Assert.True(WorldSnapshot.CanonicalHash(world) == WorldSnapshot.CanonicalHash(reopened), $"{name}: hash");
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(world.CityRules.Layout), System.Text.Json.JsonSerializer.Serialize(reopened.CityRules.Layout));
+            Assert.Equal(StreetLayoutStats.LotLines(world), StreetLayoutStats.LotLines(reopened));
+        }
+    }
+
+    /// <summary>#860: a planta de quem foi salvo sem ela não acompanha o padrão de hoje. Falhou aqui? Um padrão mudou: escreva o valor de antes em
+    /// <see cref="CityLayoutRules.Unsaved"/>, não neste texto.</summary>
+    [Fact]
+    public void The_layout_of_a_world_saved_without_one_is_frozen() =>
+        Assert.Equal("@FROZEN@", System.Text.Json.JsonSerializer.Serialize(CityLayoutRules.Unsaved));
+
     [Theory]
     [InlineData("cidade-media", 4242UL)] // a Vila do reel
     [InlineData("cidade-media", 7UL)]
