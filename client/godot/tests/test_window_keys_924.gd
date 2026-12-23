@@ -97,6 +97,8 @@ func _enter() -> void:
 	_app.player_id = "p-1"
 	tree.root.add_child(_app)
 	await _app.start(transport, false)
+	_app.clock_panel.set_control_enabled(true) # como no jogo local: quem joga tem o relógio, e o menu de Pausa pausa o mundo
+	await _app.clock_panel.refresh()
 	_app.player_hud.session_enabled = true
 	var node := NpcActor.new()
 	node.setup(7, Vector2i(20, 20), 0, _app.labels)
