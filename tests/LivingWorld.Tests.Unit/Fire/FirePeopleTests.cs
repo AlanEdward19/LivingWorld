@@ -1,7 +1,7 @@
-using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
