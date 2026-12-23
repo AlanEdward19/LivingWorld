@@ -84,7 +84,7 @@ public class PackBlockCoverageTests
         ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),
-        ["Invention"] = new("""{"Enabled":false}"""),
+        ["Invention"] = new("""{"Enabled":false,"Cargo":{},"Haul":{},"Air":{}}""", "\"Invention.Cargo\",\"Invention.Haul\",\"Invention.Air\""),
         ["Crime"] = new("""{"Enabled":false}"""),
         ["Brain"] = new("""{"Enabled":false}"""),
         ["NaturalWater"] = new("""{"Enabled":false}"""),

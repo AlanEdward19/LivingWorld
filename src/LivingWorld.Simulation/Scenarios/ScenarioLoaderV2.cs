@@ -122,18 +122,9 @@ public static class ScenarioLoaderV2
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
-        // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
-        // #176: {"Invention": {"Cargo": {...}}} liga a carga como coisa física (tampa, material, peixe); ausente = como antes
-        var inventionNode = System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"];
-        var cargo = CargoRulesReader.Read(inventionNode?["Cargo"]);
-        if (!cargo.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cargo.Error!);
-        var haul = HaulRulesReader.Read(inventionNode?["Haul"], cargo.Value is not null); // #179: piso, tração animal, frete e desgaste
-        if (!haul.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(haul.Error!);
-        var air = AirRulesReader.Read(inventionNode?["Air"], ScenarioRunner.DefaultInventionRules); // #178: ir pelo ar
-        if (!air.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(air.Error!);
-        world.UseInvention(inventionNode?["Enabled"]?.GetValue<bool>() == false
-            ? null : cargo.Value is { } cargoRules ? cargoRules.ApplyTo(ScenarioRunner.DefaultInventionRules) with { Haul = haul.Value, Air = air.Value }
-            : air.Value is null ? ScenarioRunner.DefaultInventionRules : ScenarioRunner.DefaultInventionRules with { Air = air.Value }); // AD-149: mesma invenção do cenário de código
+        var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]); // AD-141, #176, #179, #178
+        if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
+        world.UseInvention(invention.Value);
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Crime.CrimeRules.Default);
