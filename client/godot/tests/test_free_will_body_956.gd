@@ -120,7 +120,9 @@ func test_the_scope_the_motor_put_the_body_in_is_asked_again() -> void:
 	var app = await border._player_app()
 	app.store.body_reach = 0
 	app.player_hud.fine = Vector2(40.5, 15.5) # o jogador saiu da vila e soltou as teclas
-	app.session.on_snapshot(border._world())
+	var world: Dictionary = border._world()
+	world.payload.livingState = {"npcs": [{"id": {"value": BODY}, "location": {"x": 40, "y": 15}, "currentAction": 0}]}
+	app.session.on_snapshot(world)
 	app.store.cities = {"city-a": {"bounds": Rect2i(10, 10, 12, 12)}}
 	app.stream.transport.on("GET /players/", {"status": 200, "body": {"playerId": "p-1", "npcId": BODY, "x": 15, "y": 15, "buildingId": null,
 		"floor": 0, "fx": 15.5, "fy": 15.5, "speedMps": 1.4, "cellMeters": 1.5}})
@@ -144,6 +146,21 @@ func test_the_world_portrait_brings_the_body_and_its_form_even_inside_a_town() -
 	app.queue_free()
 
 
+## O que tira a figura da vista; vazio = é a mesma e está à vista.
+func _sight(app, id: int) -> String:
+	var now = app.world_view.npc_nodes.get(BODY)
+	if now == null or not is_instance_valid(now):
+		return "sem figura (no retrato: %s)" % app.store.npcs.has(BODY)
+	if now.get_instance_id() != id:
+		return "outra figura (conduzida: %s)" % now.driven
+	var up: Node = now
+	while up != null:
+		if up is Node3D and not up.visible:
+			return "escondida por %s" % up.get_path()
+		up = up.get_parent()
+	return ""
+
+
 ## Ida e volta entre o retrato da cidade e o do mundo: a figura é a mesma e fica à vista em todos os quadros, com a forma.
 func test_the_figure_never_blinks_when_the_portrait_changes() -> void:
 	var border := Border.new()
@@ -151,6 +168,7 @@ func test_the_figure_never_blinks_when_the_portrait_changes() -> void:
 	var app = await border._player_app()
 	var body: Node3D = app.world_view.npc_nodes[BODY]
 	var id := body.get_instance_id()
+	eq(_sight(app, id), "", "preparo: a figura está à vista antes da troca")
 	var person := {"id": {"value": BODY}, "location": {"x": 15, "y": 15}, "currentAction": 0,
 		"power": {"manifested": true, "formId": "chama", "charge": 0, "energy": 5, "energyMax": 10, "casts": []}}
 	var world: Dictionary = border._world()
@@ -161,10 +179,9 @@ func test_the_figure_never_blinks_when_the_portrait_changes() -> void:
 		app.session.on_snapshot(portrait)
 		for frame in 12:
 			await tree.process_frame
-			var now = app.world_view.npc_nodes.get(BODY)
-			var seen: bool = now != null and is_instance_valid(now) and now.get_instance_id() == id and now.is_visible_in_tree()
-			check(seen, "retrato %s, quadro %d: a mesma figura segue à vista" % [app.store.kind, frame])
-			if not seen:
+			var gone := _sight(app, id)
+			eq(gone, "", "retrato %s, quadro %d: a mesma figura segue à vista" % [app.store.kind, frame])
+			if gone != "":
 				app.queue_free()
 				return
 		eq(String(app.store.npcs.get(BODY, {}).get("power", {}).get("form", "")), "chama", "e a forma veio com o retrato %s" % app.store.kind)

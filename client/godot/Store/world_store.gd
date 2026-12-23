@@ -190,6 +190,7 @@ func _adopt(draft, scope: String) -> void:
 	works = draft.works
 	fairs = draft.fairs
 	climate = draft.climate
+	body_reach = draft.body_reach
 	if scope == "City":
 		city = draft.city
 		pending_footprints = draft.pending_footprints
