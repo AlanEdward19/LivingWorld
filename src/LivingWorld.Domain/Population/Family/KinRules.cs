@@ -28,6 +28,10 @@ public sealed record KinRules
     /// <summary>Pontos de vitalidade perdidos por unidade do coeficiente de endogamia (F) do filho. Filho de primos-irmãos: F = 1/16.</summary>
     public double InbreedingVitalityLoss { get; init; } = 240;
 
+    /// <summary>Chance por ano de um casado de temperamento médio, com oportunidade, começar um caso; vale no lugar de
+    /// <see cref="UnionRules.AffairPerYear"/>, que não tinha fonte e dava o dobro das pesquisas.</summary>
+    public double AffairPerYear { get; init; } = 0.025;
+
     /// <summary>Quem abandona a família sem outra cidade para onde ir procura parente ou amigo na vila, em vez de ficar na rua.</summary>
     public bool AbandonmentFindsShelter { get; init; } = true;
 
@@ -44,6 +48,7 @@ public sealed record KinRules
         if (RearingYearsToBeFather is < 0 or > 30) return "Kin.RearingYearsToBeFather: fora de [0,30]";
         if (!(AbsentFatherPressure >= 0 && AbsentFatherPressure <= 1)) return "Kin.AbsentFatherPressure: fora de [0,1]";
         if (!(InbreedingVitalityLoss >= 0 && InbreedingVitalityLoss <= 400)) return "Kin.InbreedingVitalityLoss: fora de [0,400]";
+        if (!(AffairPerYear >= 0 && AffairPerYear <= 1)) return "Kin.AffairPerYear: fora de [0,1]";
         if (FoundingFamilies is < 0 or > 1000) return "Kin.FoundingFamilies: fora de [0,1000]";
         if (FoundingPeople is < 1 or > 10000) return "Kin.FoundingPeople: fora de [1,10000]";
         return null;

@@ -6,7 +6,7 @@ namespace LivingWorld.Workers;
 
 /// <summary>Medição da criação e do parentesco (#173), só para os relatórios: <c>LW_KIN</c> vazio = padrão; <c>off</c> = desligado; ou lista
 /// com vírgula: <c>-serve</c> (servir antes dos 15), <c>-teach</c>, <c>-social</c> (pai pelo casamento), <c>-inbreeding</c>,
-/// <c>-shelter</c>, <c>-founding</c>, <c>ServeFromAge=n</c>, <c>InbreedingVitalityLoss=n</c>.</summary>
+/// <c>-shelter</c>, <c>-founding</c>, <c>ServeFromAge=n</c>, <c>InbreedingVitalityLoss=n</c>, <c>AffairPerYear=n</c>.</summary>
 public static class KinSwitch
 {
     public static FamilyRules? FamilyRules(FamilyRules? baseRules)
@@ -29,6 +29,7 @@ public static class KinSwitch
                 "-shelter" => kin with { AbandonmentFindsShelter = false },
                 "-founding" => kin with { FoundingFamilies = 0, FoundingPeople = 1 },
                 "ServeFromAge" => kin with { ServeFromAge = (int)v },
+                "AffairPerYear" => kin with { AffairPerYear = v },
                 "InbreedingVitalityLoss" => kin with { InbreedingVitalityLoss = v },
                 _ => throw new ArgumentException($"LW_KIN: '{key}' desconhecido"),
             };

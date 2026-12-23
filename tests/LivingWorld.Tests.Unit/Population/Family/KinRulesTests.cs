@@ -287,6 +287,35 @@ public class KinRulesTests
     // ------------------------------------------------------------------ dado e desligado
 
     /// <summary>Abre o mundo de volta nos dois formatos: quem cria a criança continua sendo o pai dela.</summary>
+    /// <summary>A taxa de casos do bloco vale no lugar da das uniões; sem o bloco, a das uniões segue valendo.</summary>
+    [Fact]
+    public void The_rate_of_affairs_is_the_one_of_the_block()
+    {
+        static bool Strays(double? rate, double before)
+        {
+            var world = World(rate is { } r ? KinRules.Default with { AffairPerYear = r } : null, unions: UnionRules.Medieval with { AffairPerYear = before });
+            var homes = Homes(world);
+            var husband = Person(world, Sex.Male, 35, homes[0]);
+            var wife = Person(world, Sex.Female, 33, homes[0]);
+            var friend = Person(world, Sex.Female, 30, homes[1]);
+            Wed(husband, wife);
+            foreach (var (a, b) in new[] { (husband, friend), (friend, husband) })
+                world.GetOrCreateRelationship(new RelationshipKey(a.Id, b.Id), 0).CopyAxesFrom(Relationship.FromAxes(80, 80, 60, 0, 0));
+            var sink = new Sink();
+            var system = new UnionSystem();
+            for (int month = 0; month < 24 && husband.Union?.AffairWith is null; month++)
+            {
+                world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerMonth);
+                system.Tick(world, Ctx(world, sink));
+            }
+            return sink.Events.Any(e => e.Kind == WorldEventKind.AffairStarted && e.Payload.StartsWith($"{husband.Id.Value}|", StringComparison.Ordinal));
+        }
+
+        Assert.True(Strays(rate: 1, before: 0));
+        Assert.False(Strays(rate: 0, before: 1));
+        Assert.True(Strays(rate: null, before: 1));
+    }
+
     [Fact]
     public void The_social_father_and_the_rules_survive_saving_in_both_formats()
     {
@@ -334,6 +363,7 @@ public class KinRulesTests
     [Theory]
     [InlineData("""{"Kin": {"ServeFromAge": 3}}""", "Kin.ServeFromAge")]
     [InlineData("""{"Kin": {"InbreedingVitalityLoss": -1}}""", "Kin.InbreedingVitalityLoss")]
+    [InlineData("""{"Kin": {"AffairPerYear": 2}}""", "Kin.AffairPerYear")]
     [InlineData("""{"Kin": {"FoundingPeople": 0}}""", "Kin.FoundingPeople")]
     [InlineData("""{"Kin": {"Tribe": 1}}""", "Tribe")]
     [InlineData("""{"Kin": {"Enabled": 1}}""", "Kin.Enabled")]
