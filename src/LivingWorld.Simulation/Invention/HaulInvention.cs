@@ -19,7 +19,7 @@ internal static class HaulInvention
     {
         var c = PhysicsEvaluator.Contain(parts, rules, materials);
         var carry = new Judgment(CarryInvention.Function, c.Works, c.Failure, CarryInvention.Score(c, mind, rules));
-        if (!rules.LandVehicles) return carry;
+        if (!rules.LandVehicles || mind.NeedsClosed) return carry; // #176: o que derrama ou estraga pede recipiente, não veículo
         var h = PhysicsEvaluator.Haul(parts, rules, materials);
         long score = Score(h, mind, rules);
         if (score <= carry.Score) return carry;
