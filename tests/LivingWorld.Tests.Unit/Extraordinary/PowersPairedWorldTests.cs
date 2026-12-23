@@ -237,8 +237,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             var field = OpenField(world, wall: Catalog[i].Prefix == ClimbMechanic.Key); // escalar pede uma parede ao lado
             carrier.ExitBuilding();
-            TeleportMechanic.Move(carrier, field, tick);
-            TeleportMechanic.Move(target, new CellCoord(field.X + 1, field.Y), tick);
+            TeleportMechanic.Move(world, ctx, carrier, field);
+            TeleportMechanic.Move(world, ctx, target, new CellCoord(field.X + 1, field.Y));
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, carrier.Id, id).IsSuccess, token);
             if (token.StartsWith("bond.", StringComparison.Ordinal)) // o vínculo pede um par: quem usa cumpre o juramento, o outro o quebra
             {

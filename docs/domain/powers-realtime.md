@@ -36,6 +36,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 - O projétil para no primeiro corpo ou parede do caminho. A parede também abriga da área e do dano direto.
 - Dentro do prédio (#722) valem a parede do cômodo, a porta fechada e a laje; a porta aberta deixa passar. A janela conta como parede: o motor não tem janela que abre. A altura do disparo conta o andar.
+- Quem é teleportado, ou passa por um portal, chega de pé no chão do destino: o cômodo, o telhado, o salto e a viagem em curso ficam para trás.
   O dano continua do prédio inteiro (`damagePm`), não por cômodo.
 - `combat.strike`, `npc.health:-n` e `transfer.*:from-target` pedem o alcance do braço (2,2 m por padrão) e linha de visão.
 - Todo dano dá guarda a quem é atingido, mágoa, caso com testemunha e, se matar, homicídio.

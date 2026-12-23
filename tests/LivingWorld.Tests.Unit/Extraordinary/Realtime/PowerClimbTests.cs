@@ -292,7 +292,7 @@ public class PowerClimbTests
     }
 
     /// <summary>De pé no telhado, sem a subida.</summary>
-    private static void OnTheRoofOf(PowerArena a, Building building, double height, CellCoord? at = null)
+    internal static void OnTheRoofOf(PowerArena a, Building building, double height, CellCoord? at = null)
     {
         var cell = at ?? PlayerGround.DoorOf(building)!.Value.Door;
         Place(a.World, a.Hero, cell);
