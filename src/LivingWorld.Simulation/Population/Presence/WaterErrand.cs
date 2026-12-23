@@ -165,21 +165,18 @@ internal static class WaterErrand
     private static void Wake(WorldState world, TickContext ctx, long npcId, long now) =>
         LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npcId, now + 1);
 
-    private static (Household From, Npc Bearer)? Nearest(WorldState world, Household home, CellCoord at, List<long>? passed, bool outside)
+    /// <summary>Quem vem: da casa mais perto com água sobrando; sem nenhuma, da mais perto que possa encher na fonte. No empate, a de menor id.
+    /// #842: procura em volta de <paramref name="at"/> e para na primeira que serve, sem ordenar a cidade.</summary>
+    internal static (Household From, Npc Bearer)? Nearest(WorldState world, Household home, CellCoord at, List<long>? passed, bool outside)
     {
-        var near = new List<(bool Dry, long Distance, long Id, Household From)>();
-        foreach (var other in world.Households)
-        {
-            if (other.IsEmpty || other.IsHomeless || (other.Id == home.Id && !outside) || other.City != home.City) continue;
-            long d = Math.Abs((long)other.Location.X - at.X) + Math.Abs((long)other.Location.Y - at.Y);
-            near.Add((Spare(world, other) <= 0, d, other.Id.Value, other));
-        }
-        near.Sort((a, b) => a.Dry != b.Dry ? a.Dry.CompareTo(b.Dry) : a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Id.CompareTo(b.Id));
+        var near = world.HomesNear(home.City);
         long reach = world.PresenceRules!.Water!.MaxWalkHours;
-        foreach (var (_, _, _, from) in near)
-            if (HasWaterToGive(world, from) && BearerOf(world, from, except: passed) is { } bearer && Hours(world, from.Location, at) <= reach)
-                return (from, bearer);
-        return null;
+        return Among(dry: false) ?? Among(dry: true);
+
+        (Household, Npc)? Among(bool dry) => near.First(at,
+            other => !other.IsEmpty && !other.IsHomeless && (other.Id != home.Id || outside) && Spare(world, other) <= 0 == dry,
+            from => HasWaterToGive(world, from) && BearerOf(world, from, except: passed) is { } bearer && Hours(world, from.Location, at) <= reach
+                ? (from, bearer) : ((Household, Npc)?)null);
     }
 
     /// <summary>O pedido ainda faz sentido: a casa segue com menos água que a semana, a pessoa segue de cama.</summary>
