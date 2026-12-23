@@ -398,6 +398,7 @@ public class ApiContractTests
         var send = await client.PostAsJsonAsync("/conversations/send", new { sessionId, message = "olá" });
         Assert.Equal(HttpStatusCode.OK, send.StatusCode);
         var sent = ShapeOf(JsonNode.Parse(await send.Content.ReadAsStringAsync()))!;
+        Optional(sent, "note", "string"); // #707: nulo quando a fala não chamou a pessoa por um nome
         // #60: o gasto da conta Claude do jogador; nulo quando o servidor conversa sem o Claude (o deste teste).
         Optional(sent, "usage", new JsonObject
         {

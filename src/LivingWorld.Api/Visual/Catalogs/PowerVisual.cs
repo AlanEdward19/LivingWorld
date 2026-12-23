@@ -24,9 +24,10 @@ public sealed record PowerCastVisual(
 /// <summary>O ponto em que o fio prende: células (fracionárias) e metros de altura.</summary>
 public sealed record PowerAnchorVisual(double X, double Y, double Height);
 
-/// <summary>O corpo fora do chão: <c>Kind</c> é <c>flight</c>, <c>leap</c> ou <c>tether</c>; <c>Height</c> em metros agora. No salto e na amarra vêm
+/// <summary>O corpo fora do chão: <c>Kind</c> é <c>flight</c>, <c>leap</c>, <c>tether</c>, <c>climb</c> (grudado por fora do prédio
+/// <c>AnchorBuildingId</c>, no ponto <c>Anchor</c>) ou <c>roof</c> (de pé no telhado dele, na altura do alto da parede); <c>Height</c> em metros agora. No salto e na amarra vêm
 /// a saída, a chegada (ms de mundo), a célula do pouso, o ápice do arco, a altura da saída
-/// (omitida do chão) e o prédio e o ponto em que o fio prende. Na viagem voando de um NPC vêm as células do caminho e a altura em cada uma (a subida e a
+/// (omitida do chão), a da chegada (<c>ToHeight</c>, só num telhado) e o prédio e o ponto em que o fio prende. Na viagem voando de um NPC vêm as células do caminho e a altura em cada uma (a subida e a
 /// descida repetem a célula), percorridas da saída à chegada da viagem.</summary>
 public sealed record PowerAirVisual(
     string Kind, double Height,
@@ -38,7 +39,8 @@ public sealed record PowerAirVisual(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? FromHeight = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerAnchorVisual? Anchor = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ValueList<CellCoord>? Route = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ValueList<double>? RouteHeights = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ValueList<double>? RouteHeights = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ToHeight = null);
 
 /// <summary>ADR-0073: o uso de poder visível de um NPC (contrato do épico #687). <c>Charge</c> é a fração da reserva enquanto carrega (0 parado);
 /// <c>Energy</c>/<c>EnergyMax</c> em unidades inteiras, para o delta não mudar a cada quadro.</summary>
@@ -71,10 +73,15 @@ public sealed record PowerVisual(
                 : new PowerAirVisual(PowerAir.Flight, height, npc.ActionStartedAtMs, npc.TravelLegEndMs, Route: ValueList<CellCoord>.Of(flight.Cells),
                     RouteHeights: ValueList<double>.Of(flight.HeightsM.Select(h => Math.Round(h, 1)).ToList()));
         const double cell = LivingWorld.Domain.Population.FinePose.PerCell;
+        if (air.Kind == PowerAir.Climb)
+            return PowerMobility.OnRoof(world, npc) ? new PowerAirVisual("roof", height, AnchorBuildingId: air.AnchorBuilding)
+                : new PowerAirVisual(air.Kind, height, AnchorBuildingId: air.AnchorBuilding,
+                    Anchor: PowerMobility.HoldOf(world, npc) is { } hold ? new PowerAnchorVisual(hold.X, hold.Y, height) : null);
         return air.Kind == PowerAir.Flight ? new PowerAirVisual(air.Kind, height)
             : new PowerAirVisual(air.Kind, height, air.StartMs, air.EndMs, air.ApexCm / 100.0,
                 new CellCoord((int)Math.Floor(air.ToX / cell), (int)Math.Floor(air.ToY / cell)), air.AnchorBuilding,
                 air.FromCm > 0 ? air.FromCm / 100.0 : null,
-                air.AnchorBuilding is null ? null : new PowerAnchorVisual(air.AnchorX / cell, air.AnchorY / cell, air.AnchorCm / 100.0));
+                air.AnchorBuilding is null ? null : new PowerAnchorVisual(air.AnchorX / cell, air.AnchorY / cell, air.AnchorCm / 100.0),
+                ToHeight: air.ToCm > 0 ? air.ToCm / 100.0 : null);
     }
 }

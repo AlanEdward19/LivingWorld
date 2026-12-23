@@ -71,7 +71,7 @@ public static class BuildWorks
         ground.Lodgers.RemoveAll(id => world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } h
             || h.Dwelling is not { } d || !SharesDwelling(world, h, d));
         if (rules.HouseIsWork) StartHouses(world, ctx);
-        if (world.Extraordinary.Enabled) RepairWorks.Start(world, ctx); // ADR-0073: só poder danifica prédio
+        if (world.Extraordinary.Enabled || LivingWorld.Simulation.Climate.WindDamage.RulesOf(world) is not null) RepairWorks.Start(world, ctx); // ADR-0073, #317: só poder e vento danificam prédio
         ReturnFromLeave(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
@@ -123,20 +123,22 @@ public static class BuildWorks
         _ => "oficina",
     };
 
-    private static bool OwnerGone(WorldState world, BuildWork work)
+    /// <summary>Ninguém responde pela obra. O reparo o idoso também encomenda: ele mora ali e paga.</summary>
+    internal static bool OwnerGone(WorldState world, BuildWork work)
     {
         if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
             return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (work.ByCity) return false; // #194: a cidade encomenda
-        return world.FindHousehold(new HouseholdId(work.Household)) is not { } home || !CanOrder(world, home);
+        return world.FindHousehold(new HouseholdId(work.Household)) is not { } home || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair);
     }
 
-    /// <summary>A casa tem um adulto vivo que encomende e responda pela obra.</summary>
-    internal static bool CanOrder(WorldState world, Household home)
+    /// <summary>A casa tem um adulto vivo (ou, com <paramref name="elders"/>, um idoso) que encomende e responda pela obra.</summary>
+    internal static bool CanOrder(WorldState world, Household home, bool elders = false)
     {
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && IsAdult(world, npc)) return true;
+            if (world.FindNpc(id) is { IsAlive: true } npc && (IsAdult(world, npc)
+                || (elders && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder))) return true;
         return false;
     }
 

@@ -21,6 +21,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PresumedDead] = "Uma pessoa desaparecida foi dada como morta",
             [WorldEventKind.Returned] = "Uma pessoa desaparecida voltou para casa",
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
+            [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
+            [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
+            [WorldEventKind.CrossingWentWrong] = "Uma travessia entre universos deu errado",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",
@@ -150,6 +153,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
+            [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
         };
 
     public static string Describe(WorldEventKind kind) =>

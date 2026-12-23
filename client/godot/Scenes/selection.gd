@@ -318,7 +318,23 @@ func update_fade(hovered: Dictionary) -> void:
 	app.world_view.buildings.set_faded(covering)
 
 
-func update_hover() -> void:
+## #641: o que está sob o mouse só abre os prédios da frente por HOVER_FADE_S depois do último movimento. Mouse parado (ou que nunca se mexeu)
+## não é interesse: a casa ficava transparente à toa. Pessoa selecionada, alvo seguido e a pilha do Tab não dependem disto.
+const HOVER_FADE_S := 2.0
+var _mouse_at := Vector2.INF
+var _mouse_still := INF ## segundos desde o último movimento
+
+
+func _mouse_moved(mouse: Vector2, delta: float) -> bool:
+	if _mouse_at != Vector2.INF and mouse != _mouse_at:
+		_mouse_still = 0.0
+	else:
+		_mouse_still += delta
+	_mouse_at = mouse
+	return _mouse_still < HOVER_FADE_S
+
+
+func update_hover(delta: float) -> void:
 	if app.stage == null or not app.rig.camera.is_inside_tree():
 		card_person = -1
 		app.tooltip.visible = false
@@ -330,15 +346,15 @@ func update_hover() -> void:
 		app.reading.plan.update_tooltip(mouse)
 		sync_card()
 		return
-	hover_at(mouse)
+	hover_at(mouse, delta)
 
 
-## A dica do que está sob o ponto `mouse` da tela (o mouse de agora em `update_hover`).
-func hover_at(mouse: Vector2) -> void:
+## A dica do que está sob o ponto `mouse` da tela (o mouse de agora em `update_hover`); `delta` = o tempo desde a leitura anterior.
+func hover_at(mouse: Vector2, delta := 0.0) -> void:
 	if app.reading != null:
 		app.reading.on_hover(mouse)
 	var hit: Dictionary = hit_at(mouse)
-	update_fade(hit)
+	update_fade(hit if _mouse_moved(mouse, delta) else {})
 	app.hover_text = describe(hit)
 	card_person = int(hit.id) if not hit.is_empty() and hit.kind == Registry.PERSON else -1
 	app.world_view.hover_npc(card_person if not app.stage.active else -1)
