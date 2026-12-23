@@ -895,9 +895,9 @@ func set_bubble(value: bool) -> void:
 		_bubble_node.visible = false
 
 
-## #232: fase, peso e corrida da passada do rig ([] sem rig): o tempo dos passos do corpo do jogador.
+## #232: fase, peso e corrida da passada do rig ([] sem rig, ou no ar: quem voa não pisa): o tempo dos passos do corpo do jogador.
 func step_state() -> Array:
-	if _rig == null or not _rig.active:
+	if aloft or _rig == null or not _rig.active:
 		return []
 	return [_rig.phase, _rig.gait, _rig.run]
 

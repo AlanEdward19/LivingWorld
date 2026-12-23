@@ -567,6 +567,42 @@ func test_the_walls_follow_the_buildings_of_the_city() -> void:
 	app.queue_free()
 
 
+## #692 com #653: a viagem voando segue a rota do voo na altura do motor, sem a faixa da rua e sem som de passo; e quem paira ou pousa sem
+## rota muda de regra também quando a notícia vem no retrato novo (o canal que caiu).
+func test_a_flying_trip_keeps_its_heights_and_makes_no_footsteps() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.clock.tick = 11.0
+	var flyer := _leg(71, _line(12, 13), 11 * H, 11 * H + 20000)
+	var way: Array = _line(12, 13).map(func(c): return {"x": c[0], "y": c[1]} if c is Array else c)
+	flyer["power"] = {"manifested": true, "charge": 0.0, "energy": 5, "energyMax": 5, "casts": [], "air": {"kind": "flight", "height": 6.0,
+		"startMs": 11 * H, "endMs": 11 * H + 20000, "route": way, "routeHeights": way.map(func(_c): return 6.0)}}
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [flyer, _leg(72, _line(12, 15), 11 * H, 11 * H + 20000)]}))
+	for id in [71, 72]:
+		npcs.nodes[id].full_rig = true
+	_walk(npcs, [71, 72], 6.0)
+	var axis := Grid.to_world(Vector2i(0, 13)).z
+	check(absf(npcs.nodes[71].position.y - Grid.units(6.0)) < 0.05, "vai na altura do motor (%.2f)" % npcs.nodes[71].position.y)
+	check(npcs.nodes[71].position.x > 1.5 and absf(npcs.nodes[71].position.z - axis) < 0.01, "pelo meio da rota do voo")
+	eq(npcs.nodes[71].step_state(), [], "no ar não há passo para soar")
+	check(not npcs.nodes[72].step_state().is_empty(), "controle: quem anda na rua tem")
+	var info: Dictionary = app.store.npcs[72] # o retrato novo traz quem andava já no ar, sem célula nem ação novas
+	npcs.nodes[72].clear_route()
+	info.route = []
+	info.cell = npcs.nodes[72].cell
+	info.action = npcs.nodes[72].action
+	info["power"] = app.store.npcs[71].power.duplicate(true)
+	info.power.air.route = []
+	info.aloft = true
+	npcs.sync()
+	check(npcs.nodes[72].aloft, "quem paira sem rota sai das regras da rua")
+	info.power.air = {}
+	info.aloft = false
+	npcs.sync()
+	check(not npcs.nodes[72].aloft, "e volta a elas ao pousar")
+	app.queue_free()
+
+
 ## Quem voa, salta ou balança (`power.air` do motor, ADR-0073) segue a rota dele: sem a faixa da rua, sem desviar, sem fila na porta e sem
 ## ceder; e ninguém na rua desvia dele. Ao pousar, volta às regras de quem anda. Controle: a mesma pessoa sem `power.air`.
 func test_someone_in_the_air_neither_uses_the_street_lane_nor_dodges_pedestrians() -> void:
