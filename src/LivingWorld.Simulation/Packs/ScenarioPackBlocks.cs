@@ -41,7 +41,7 @@ public static class ScenarioPackBlocks
             + "ContinuityBonus# HomelessSleepEfficiency# StarvationSurvivalHours# MealTimeDeficit# SleepRecoverPerHour# SleepHungerFactor# SleepThirstFactor# "
             + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[]"),
         .. Group(EconomyScenarioLoader.Load, "EconomyEnabled? FoodResourceId# WaterResourceId# PriceSensitivity# SpoilagePerDayByResource WageByProfession PriceFloor "
-            + "PriceCeiling DemandBaselinePerNpc WageTaxRate# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Recipes "
+            + "PriceCeiling DemandBaselinePerNpc WageTaxRate# SurplusDrawShare# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Recipes "
             + "MarketLocationTypeIds[] CraftLocationTypeIds[] LocationTypeByProfession"),
         .. Group(json => CityScenarioLoader.Load(json), "CitiesEnabled? FoodShortageThreshold# HousingShortageThreshold# SecurityShortageThreshold# EmigrationRatePerDeficitUnit# "
             + "MigrationEmploymentWeight# MigrationFoodWeight# MigrationSecurityWeight# MigrationFamilyTiesWeight# FoundingConcentrationThreshold# "
@@ -51,7 +51,8 @@ public static class ScenarioPackBlocks
         .. Group(PeriodDescriptorsLoader.Load, "Descriptors"),
         .. Group(ResourceProcessCatalogLoader.Load, "Resources[] ProcessRecipes[]"),
         .. Group(ExtraordinaryScenarioLoader.Load, "Extraordinary"),
-        .. Group(EmergenceScenarioLoader.Load, "Emergence"),
+        .. Group(json => EmergenceScenarioLoader.Load(json) is { IsSuccess: true, Value: { } rules } ? KnownTechnologies.Load(json, rules) // #183: Known
+            : Result<IReadOnlyList<(string, LivingWorld.Domain.Emergence.TechnologyVector)>>.Fail(EmergenceScenarioLoader.Load(json).Error!), "Emergence"),
         .. Group(OntogenyScenarioLoader.Load, "Ontogeny"),
         .. Group(WorldRulesScenarioLoader.LoadDisease, "Disease"),
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
