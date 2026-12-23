@@ -284,7 +284,8 @@ public enum WorldEventKind
     /// <summary>Morte na forca por sentença (AD-150) — payload: <c>npcId</c>.</summary>
     Executed,
 
-    /// <summary>Saiu do mundo pela justiça (AD-150) — payload: <c>npcId|casoId|crime|modo</c> (modo: sentenca, fuga).</summary>
+    /// <summary>Saiu do mundo pela justiça (AD-150) — payload: <c>npcId|casoId|crime|modo[|confiscado]</c> (modo: sentenca, fuga;
+    /// #677: a moeda que foi ao caixa da cidade, quando não há família).</summary>
     Banished,
 
     /// <summary>Herdeiros brigaram pela partilha (AD-150) — payload: <c>herdeiroId|outroHerdeiroId|mortoId|valor</c>.</summary>
