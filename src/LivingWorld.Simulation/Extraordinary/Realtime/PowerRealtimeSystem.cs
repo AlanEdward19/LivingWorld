@@ -5,7 +5,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
-/// <summary>ADR-0073: o lado em tempo real dos poderes. O que tem hora marcada (fim da forma, pouso, impacto) é evento em ms; de hora em hora, só
+/// <summary>ADR-0073: o lado em tempo real dos poderes. O que tem hora marcada (fim da forma, aprendizado, pouso, impacto) é evento em ms; de hora em hora, só
 /// para portador vivo, acerta a energia, confere a perda da forma e o aprendizado. Só é registrado com poderes ligados.</summary>
 [LivingCapability("EXTRAORDINARY", Events = [WorldEventKind.PowerFormChanged, WorldEventKind.PowerFormLearned, WorldEventKind.StructureDamaged],
     Consumers = ["extraordinary.attributes", "movement.pose", "player.powers", "crime.violence", "works.repair"])]
@@ -52,6 +52,8 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         if (!npc.IsAlive) return;
         if (kind == "form") PowerForms.OnDue(world, ctx, npc, due);
         else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
+        else if (kind == "learn" && parts.Length == 4) PowerForms.OnLearn(world, ctx, npc, parts[3]);
+        else if (kind == "born" && parts.Length == 5) PowerArtifacts.OnOpened(world, ctx, npc, parts[3], manifests: parts[4] == "1");
         else if (kind == "aim") PowerShots.OnAim(world, ctx, npc, parts);
     }
 }
