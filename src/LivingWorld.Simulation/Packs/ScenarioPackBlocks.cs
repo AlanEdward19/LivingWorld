@@ -7,7 +7,6 @@ using LivingWorld.Simulation.Behavior;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Economy.Production;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Geography;
 using LivingWorld.Simulation.Objects;

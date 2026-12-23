@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;

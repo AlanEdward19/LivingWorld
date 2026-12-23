@@ -16,7 +16,6 @@ using LivingWorld.Simulation.Cities.Founding;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 

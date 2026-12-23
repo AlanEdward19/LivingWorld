@@ -4,7 +4,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
-using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
 using LivingWorld.Tests.Unit.Invention;
