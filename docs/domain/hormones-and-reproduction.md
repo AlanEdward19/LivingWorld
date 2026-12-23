@@ -75,4 +75,4 @@ Fontes, conferência e medidas em `docs/decisions-log.md` (AD-139). Medida de 20
 Weobong et al. 2015 (Gana rural): mãe deprimida, mortalidade ×2,86 até 6 meses e ×1,88 até 12.
 O'Hara e Swain 1996: 13% das mães. STRAW+10 e TREMIN: transição de 6 a 10 anos, ciclos pulados no fim.
 Monozigóticos: 3,5 a 4 por mil partos em qualquer população. Desligar tudo:
-`ReproductionRules.WithoutPerimenopauseCareAndTwins()` (golden `reproduction-extras-off`).
+`"Reproduction": {…, "Transitions": null}` (golden `reproduction-extras-off`). Mundo salvo sem o bloco reabre sem elas.

@@ -20,8 +20,8 @@ public static class PostpartumCare
     /// <summary>Parte do cuidado do lactente que ninguém dá agora (0 = nenhuma).</summary>
     public static double Deficit(WorldState world, Npc baby, long tick)
     {
-        var rules = world.PopulationRules.Fertility.Endocrine;
-        if (!rules.Enabled || rules.PostpartumCareWithdrawal <= 0) return 0;
+        var fertility = world.PopulationRules.Fertility;
+        if (!fertility.Endocrine.Enabled || fertility.Transitions is not { PostpartumCareWithdrawal: > 0 } rules) return 0;
         if (baby.MotherId is not { } motherId || world.FindNpc(motherId) is not { IsAlive: true } mother) return 0;
         if (mother.Household is not { } home || baby.Household != home) return 0;
         // só o parto deste bebê, e só a mãe que ainda sente alguma coisa (barato: quase toda mãe sai aqui)

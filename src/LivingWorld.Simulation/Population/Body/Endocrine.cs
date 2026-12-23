@@ -200,23 +200,24 @@ public static class Endocrine
     {
         var r = Rules(world);
         const double menopauseFrom = 40; // o mesmo limiar de IsCycling
-        if (!r.Perimenopause || AgeYears(world, npc, tick) < menopauseFrom - r.PerimenopauseYears - 1) return double.PositiveInfinity;
+        if (!r.Enabled || world.PopulationRules.Fertility.Transitions is not { LateCycleYears: > 0 } t
+            || AgeYears(world, npc, tick) < menopauseFrom - t.LateCycleYears - 1) return double.PositiveInfinity;
         double stop = world.PopulationRules.Fertility.FemaleSterileFraction.AgeAbove(SterilityDraw(world, npc));
         return stop <= menopauseFrom ? double.PositiveInfinity : stop;
     }
 
-    private static double AnovulationAt(EndocrineRules r, double ageYears, double stopAge) =>
-        double.IsPositiveInfinity(stopAge) ? 0
-            : r.PerimenopauseAnovulation * Math.Clamp((ageYears - stopAge + r.PerimenopauseYears) / r.PerimenopauseYears, 0, 1);
+    private static double AnovulationAt(ReproductiveTransitionRules? t, double ageYears, double stopAge) =>
+        t is null || double.IsPositiveInfinity(stopAge) ? 0
+            : t.LateCycleAnovulation * Math.Clamp((ageYears - stopAge + t.LateCycleYears) / t.LateCycleYears, 0, 1);
 
     /// <summary>Chance de um ciclo dela passar sem ovular neste momento da vida (0 fora da transição).</summary>
     public static double AnovulationChance(WorldState world, Npc npc, long tick) =>
-        AnovulationAt(Rules(world), AgeYears(world, npc, tick), TransitionStopAge(world, npc, tick));
+        AnovulationAt(world.PopulationRules.Fertility.Transitions, AgeYears(world, npc, tick), TransitionStopAge(world, npc, tick));
 
     /// <summary>O ciclo cuja ovulação cairia em <paramref name="ovulationTick"/> ovulou: sorteio fixo da pessoa e do dia.</summary>
     private static bool Ovulates(WorldState world, Npc npc, double stopAge, long ovulationTick)
     {
-        double fails = AnovulationAt(Rules(world), AgeYears(world, npc, ovulationTick), stopAge);
+        double fails = AnovulationAt(world.PopulationRules.Fertility.Transitions, AgeYears(world, npc, ovulationTick), stopAge);
         if (fails <= 0) return true;
         ulong s = world.Rng.StreamStateFor("ovulation", unchecked(npc.Id.Value * 1_000_003L + ovulationTick));
         return WorldRng.NextDouble(ref s) >= fails;

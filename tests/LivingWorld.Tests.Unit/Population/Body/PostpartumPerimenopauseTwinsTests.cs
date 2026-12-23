@@ -21,7 +21,8 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
 
     private static ReproductionRules Rules(double depressed, double withdrawal = 0.8) => ReproductionRules.Default with
     {
-        Endocrine = EndocrineRules.Default with { PostpartumDepressionShare = depressed, PostpartumCareWithdrawal = withdrawal },
+        Endocrine = EndocrineRules.Default with { PostpartumDepressionShare = depressed },
+        Transitions = new() { PostpartumCareWithdrawal = withdrawal },
     };
 
     /// <summary>Mãe que acabou de parir (com a tristeza, se a regra a dá) e o bebê, com ou sem outro cuidador em casa.</summary>
@@ -119,9 +120,9 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
     // ---------------- anos antes da menopausa ----------------
 
     /// <summary>Por faixa de cinco anos a partir dos 35: ovulações e concepções esperadas que dão nascido por mulher-ano casada.</summary>
-    private static (double[] Ovulations, double[] Births) ByAge(EndocrineRules endocrine)
+    private static (double[] Ovulations, double[] Births) ByAge(ReproductiveTransitionRules transitions)
     {
-        var fertility = ReproductionRules.Default with { Endocrine = endocrine };
+        var fertility = ReproductionRules.Default with { Transitions = transitions };
         var world = HormonesTests.World(fertility);
         var ovulations = new double[3];
         var births = new double[3];
@@ -148,8 +149,8 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
     [Fact]
     public void Between_forty_and_fifty_conceptions_fall_because_ovulations_are_missing()
     {
-        var with = ByAge(EndocrineRules.Default);
-        var steady = ByAge(EndocrineRules.Default with { PerimenopauseAnovulation = 0 });
+        var with = ByAge(new());
+        var steady = ByAge(new() { LateCycleAnovulation = 0 });
         string shown = $"ovulações {string.Join(' ', with.Ovulations.Select(o => o.ToString("F2")))} x {string.Join(' ', steady.Ovulations.Select(o => o.ToString("F2")))}"
             + $" | nascidos {string.Join(' ', with.Births.Select(o => o.ToString("F3")))} x {string.Join(' ', steady.Births.Select(o => o.ToString("F3")))}";
 
@@ -162,7 +163,7 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
     [Fact]
     public void In_the_last_years_before_menopause_periods_are_skipped_and_the_gap_doubles()
     {
-        var world = HormonesTests.World(ReproductionRules.Default);
+        var world = HormonesTests.World(ReproductionRules.PreIndustrial);
         long year = Calendar.HoursPerYear;
         int early = 0, late = 0, women = 0;
         for (int w = 0; w < 300; w++)
@@ -208,7 +209,7 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
             MiscarriageRiskByAge = AgeCurve.Of((0, 0.0)),
             PretermBands = [],
             TwinRate = 1,
-            IdenticalTwinsShareGenome = share,
+            Transitions = new() { IdenticalTwinsShareGenome = share },
         };
         var power = new PowerDescriptor("power-a", "genetica", ["npc.health:1"], "Active", [], "Guaranteed", [], [], [], []);
         var world = HormonesTests.World(rules, extraordinary: new ExtraordinaryScenarioData(true, [power],

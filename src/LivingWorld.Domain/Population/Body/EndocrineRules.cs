@@ -98,31 +98,6 @@ public sealed record EndocrineRules
     public double PostpartumDepressionShare { get; init; } = 0.12;
     public double PostpartumLowMood { get; init; } = 0.5;
 
-    /// <summary>#161: parte do cuidado do próprio lactente (leite e atenção) que a tristeza pós-parto plena (1,0) tira da mãe; vale na
-    /// proporção da tristeza que resta. Com 0,8 e a tristeza inicial de 0,5, o bebê sem outro cuidador tem ~2x o risco nos primeiros
-    /// meses (Weobong et al. 2015, Gana rural: razão de taxas 2,86 [1,58–5,19] até 6 meses e 1,88 [1,09–3,24] até 12). 0 desliga.</summary>
-    public double PostpartumCareWithdrawal { get; init; } = 0.8;
-
-    /// <summary>#161: parte do cuidado que falta que outro adulto da casa repõe (leva o bebê ao peito, dá a papa). Outra lactante repõe
-    /// tudo. Sem fonte para o número.</summary>
-    public double PostpartumCareCover { get; init; } = 0.7;
-
-    // --- anos antes da menopausa (#161) ---
-
-    /// <summary>#161: anos antes da última ovulação em que o ciclo falha cada vez mais (transição de 6 a 10 anos depois de o ciclo ficar
-    /// irregular, dados TREMIN; STRAW+10: no fim, dois ciclos pulados ou 60 dias sem menstruar). 0 desliga: ciclo regular até parar.</summary>
-    public double PerimenopauseYears { get; init; } = 6;
-
-    /// <summary>#161: chance de um ciclo passar sem ovular no fim da transição (sobe em linha de 0). Sem ovulação não vem a menstruação
-    /// seguinte: o intervalo entre duas dobra ou triplica. Calibrado pela queda da fecundidade natural entre 35–39 e 40–44 (40 a 50%).</summary>
-    public double PerimenopauseAnovulation { get; init; } = 0.9;
-
-    /// <summary>#161: com a transição ligada, a fecundabilidade por ovulação para de cair nesta idade: dali em diante quem derruba as
-    /// concepções é a ovulação que falta (e a perda de gestação, que já sobe com a idade).</summary>
-    public double PerimenopauseFecundabilityAge { get; init; } = 38;
-
-    [System.Text.Json.Serialization.JsonIgnore] public bool Perimenopause => Enabled && PerimenopauseYears > 0;
-
     /// <summary>Multiplicadores da chance de parto prematuro: gêmeos, mãe abaixo de 18 anos, desnutrição plena.</summary>
     public double PretermTwinMultiplier { get; init; } = 6.0;
     public double PretermTeenMultiplier { get; init; } = 1.5;
@@ -140,9 +115,6 @@ public sealed record EndocrineRules
         if (MensesDays < CrampDays || CrampDays < 0) return "Endocrine.MensesDays: deve conter os dias de cólica";
         if (DysmenorrheaShare is < 0 or > 1 || PremenstrualShare is < 0 or > 1 || PostpartumDepressionShare is < 0 or > 1)
             return "Endocrine: frações fora de [0,1]";
-        if (PostpartumCareWithdrawal is < 0 or > 1 || PostpartumCareCover is < 0 or > 1 || PerimenopauseAnovulation is < 0 or > 1)
-            return "Endocrine: PostpartumCare/PerimenopauseAnovulation fora de [0,1]";
-        if (PerimenopauseYears < 0 || PerimenopauseFecundabilityAge < 0) return "Endocrine.Perimenopause: negativo";
         return null;
     }
 }

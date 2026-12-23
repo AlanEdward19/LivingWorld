@@ -63,7 +63,9 @@ public static partial class ScenarioRunner
     public static readonly PopulationRules DefaultPopulationRules = PopulationRules.Create(
         DefaultLifeTable, fertilityMinAge: 16, fertilityMaxAge: 45, annualConceptionChance: 0.25, gestationDays: 270,
         conditionalInitialMortality: true)
-        .Value ?? throw new InvalidOperationException("population rules default inválida — bug no cenário, não no gerador");
+        .Value is { } populationDefaults
+        ? populationDefaults with { Reproduction = ReproductionRules.PreIndustrial } // #161: mundo novo nasce com as transições do corpo
+        : throw new InvalidOperationException("population rules default inválida — bug no cenário, não no gerador");
 
     // Conteúdo real do cenário medieval: decaimento por hora tal que sede
     // (33h) e sono (67h) esgotam antes de fome (50h) sem comer/dormir — pressão de sobrevivência
@@ -437,18 +439,11 @@ public static partial class ScenarioRunner
         var population = scenario switch
         {
             "default" => null,
-            ReproductionExtrasOff => DefaultPopulationRules with { Reproduction = DefaultPopulationRules.Fertility.WithoutPerimenopauseCareAndTwins() },
+            ReproductionExtrasOff => DefaultPopulationRules with { Reproduction = null },
             _ => throw new ArgumentException($"cena desconhecida: {scenario}"),
         };
         var (world, clock) = Create(seed, populationRules: population);
         clock.Run(world, ticks);
-        if (population is not null)
-        {
-            // as regras fazem parte do estado: volta a elas o texto do cenário padrão para comparar só o que aconteceu no mundo
-            var state = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
-            state[nameof(WorldState.PopulationRules)]!.AsObject().Remove(nameof(PopulationRules.Reproduction));
-            world = WorldSnapshot.Deserialize(state.ToJsonString());
-        }
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }
 }

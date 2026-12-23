@@ -220,7 +220,7 @@ public sealed class NatalitySystem : ISimulationSystem
         if (rng.NextDouble() < fertility.TwinRate)
         {
             bool oneEgg = rng.NextDouble() < fertility.MonozygoticTwinShare;
-            identical = oneEgg && fertility.IdenticalTwinsShareGenome; // #161
+            identical = oneEgg && fertility.Transitions is { IdenticalTwinsShareGenome: true }; // #161
             sexes += oneEgg ? sexes : RollSex(rng, fertility).ToString();
         }
 
