@@ -234,6 +234,7 @@ public static class DefaultPeriodSeeder
 
     private const string PresenceKey = "Presence";
     private const string PoolLifeKey = "PoolLife";
+    private const string TownHistoryKey = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Key;
 
     private const int OldRegionCells = 5;
 
@@ -244,6 +245,7 @@ public static class DefaultPeriodSeeder
         if (full[CosmosKey] is null or JsonObject { Count: 0 }) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
+        if (!full.ContainsKey(TownHistoryKey)) full[TownHistoryKey] = new JsonObject(); // #827: com os números padrão de TownHistoryRules
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
         return full;
@@ -434,6 +436,7 @@ public static class DefaultPeriodSeeder
             ["Climate"] = ClimateOf(),
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
+            [TownHistoryKey] = new JsonObject(), // #827: os moradores contam a fundação, a fome e o surto da cidade
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),

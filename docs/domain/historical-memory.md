@@ -70,6 +70,11 @@ dos fatos domina esse número e pode ser amostrado por relevância histórica (~
 Nenhum caminho da API de jogo dá acesso à verdade. Se as duas consultas nunca divergem no
 cenário de teste, o sistema de distorção não está ligado.
 
+## O que a cidade conta do que viveu (#827)
+
+O bloco `TownHistory` do cenário diz que marcos da cidade viram história e quanto pesam (`Milestone`, `Weight`). Fome, sede e partidas são contadas no
+ano: viram um fato só, a partir de `MinPerYear` casos que sejam ao menos `MinShare` da cidade. Sem o bloco, a cidade não conta; `{}` usa os números padrão.
+
 ## O que isso desbloqueia
 
 Duas cidades com versões incompatíveis da mesma guerra, ambas agindo com coerência.

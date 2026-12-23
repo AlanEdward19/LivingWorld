@@ -27,6 +27,10 @@ public static class SocietyMilestones
         TechnologyDiscovered = "technology_discovered", TechnologyAdopted = "technology_adopted",
         SkyImpact = "sky_impact", GridFailure = "grid_failure", WorldEnded = "world_ended";
 
+    /// <summary>Os marcos que um cenário pode citar.</summary>
+    public static IReadOnlyList<string> Names { get; } = [Founded, DaughterFounded, MergedInto, Absorbed, Famine, Thirst, Emigration, Arrival, OutbreakStarted, OutbreakEnded,
+        TechnologyDiscovered, TechnologyAdopted, SkyImpact, GridFailure, WorldEnded];
+
     private static readonly SortedDictionary<WorldEventKind, MilestoneKind> Kinds = new()
     {
         [WorldEventKind.SettlementFounded] = Pair(Founded, DaughterFounded),

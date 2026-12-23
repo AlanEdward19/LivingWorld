@@ -15,6 +15,8 @@ public static class FactPeople
     {
         switch (fact.Kind)
         {
+            case var kind when EventPeople.OfHouse(kind) && LivesInTheHouse(fact, world):
+                return true; // quem mora só na casa de mesmo número que o seu
             case var kind when StartsWithAnotherNumber(kind):
                 var fields = fact.Payload.Split('|');
                 return fact.Participants is not [var only] || !long.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out long number)
@@ -34,25 +36,14 @@ public static class FactPeople
         }
     }
 
+    private static bool LivesInTheHouse(Fact fact, WorldState world) => fact.Participants is [var only]
+        && world.FindHousehold(new HouseholdId(only.Value)) is { } home && home.Members.Contains(only);
+
     /// <summary>A pessoa morreu nesta hora e depois voltou à vida (#217): a morte foi dela, e a data que ela guarda já não é essa. A volta diz há quantos dias.</summary>
     private static bool CameBackFrom(Fact death, NpcId id, WorldState world) =>
         world.HistoryIndex.ByEntity(id).Select(world.FindFact).Any(f => f is { Kind: WorldEventKind.DeadReturned } back && back.Tick >= death.Tick
             && back.Payload.Split('|') is [var who, _, var days, ..] && who == death.Payload && days == $"{(back.Tick - death.Tick) / world.Calendar.HoursPerDay}");
 
-    /// <summary>Os tipos cujo registro começa por um número que não é de pessoa: doença, casa, oficina, dinheiro, empréstimo, espólio, obra, prédio,
-    /// planta, luta, livro, relato, uso de poder, vento ou acontecimento do céu. Tipo novo que comece assim entra aqui.</summary>
-    internal static bool StartsWithAnotherNumber(WorldEventKind kind) => kind is
-        WorldEventKind.OutbreakStarted or WorldEventKind.OutbreakEnded
-        or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.WindStorm
-        or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.RentUnpaid or WorldEventKind.AuthoredImmigration
-        or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt or WorldEventKind.AuthoredWorkplaceFounded
-        or WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed
-        or WorldEventKind.LoanGranted or WorldEventKind.LoanRepaid or WorldEventKind.LoanDefaulted
-        or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected
-        or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone
-        or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned
-        or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkMaterialShort or WorldEventKind.WorkWeatherLost
-        or WorldEventKind.StructureDamaged or WorldEventKind.PlantMatured
-        or WorldEventKind.CombatEncounterStarted or WorldEventKind.CombatRound
-        or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered;
+    /// <summary>O primeiro número do registro não é de pessoa: quem diz é a tabela da gravação (<see cref="EventPeople"/>, #969).</summary>
+    internal static bool StartsWithAnotherNumber(WorldEventKind kind) => EventPeople.FieldsOf(kind) is { } fields && !fields.Contains(0);
 }

@@ -108,6 +108,8 @@ public static class ScenarioLoaderV2
         var climateRules = stopAfterWorkplaces ? litClimate.Value
             : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
         if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
+        var townHistory = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Read(json);
+        if (!townHistory.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(townHistory.Error!);
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
@@ -122,7 +124,7 @@ public static class ScenarioLoaderV2
             biomeSeasonTemperatureRules: ScenarioRunner.DefaultBiomeSeasonTemperatureRules,
             diseaseRules: definition.Disease, climateRules: climateRules, theftRules: definition.Theft,
             // Include deaths from deprivation (0.414375) as well as ordinary deaths (0.49725).
-            historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 },
+            historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4, Towns = townHistory.Value }, // #827: bloco opcional TownHistory
             cityRules: definition.City.Rules, cityCatalog: definition.City.Catalog,
             restPlaceCatalog: definition.Behavior.RestPlaceCatalog,
             resourceCatalog: definition.ResourceCatalog,

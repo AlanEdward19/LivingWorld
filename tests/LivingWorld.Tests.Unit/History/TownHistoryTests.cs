@@ -232,4 +232,76 @@ public class TownHistoryTests
             Assert.StartsWith("Events[0].", new TownHistoryRules { Events = [wrong] }.Problem(), StringComparison.Ordinal);
         Assert.StartsWith("Events[1].Milestone", new TownHistoryRules { Events = [fine, fine with { Weight = 0.6 }] }.Problem(), StringComparison.Ordinal);
     }
+
+    /// <summary>A fundação pelo sistema que roda com a população agregada: sem evento no log, a cidade nova a conta.</summary>
+    [Fact]
+    public void A_town_founded_by_the_aggregate_system_tells_it_and_its_mother_does_not()
+    {
+        var rules = CityRules.Create(enabled: true, foodShortageThreshold: 20, housingShortageThreshold: 20, securityShortageThreshold: 20,
+            emigrationRatePerDeficitUnit: 0.1, migrationEmploymentWeight: 1, migrationFoodWeight: 1, migrationSecurityWeight: 1, migrationFamilyTiesWeight: 1, 0.5,
+            foundingResourceThreshold: 0, foundingRouteThreshold: 0, foundingDefensibilityThreshold: 0, foundingLeadershipThreshold: 0, 10, materializationIdleTicksBeforeEligible: 5).Value!;
+        var world = new WorldState(ScenarioRunner.DefaultCalendar, seed: 23, ScenarioRunner.DefaultMap(23), ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
+            ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: rules, historyRules: HistoryRules.Default);
+        var mother = new City(world.NextCityId(), ScenarioRunner.DefaultVillageLocation, 0, null, new AggregatePopulationPool(50, 500, 400));
+        world.AddCity(mother);
+        var founding = new LivingWorld.Simulation.Cities.Founding.SettlementFoundingSystem();
+        founding.Tick(world, new TickContext(world, world.Rng, world.Scheduler));
+        new WorldClock([founding, new TownHistorySystem(), new FactToReportConversionScheduler()]).Run(world, 14);
+
+        var daughter = world.Cities.Single(c => c.Id != mother.Id);
+        Assert.Equal(nameof(WorldEventKind.SettlementFounded), Assert.Single(SocietyTaleQuery.Of(world, daughter.Id).Value!).Kind);
+        Assert.Empty(SocietyTaleQuery.Of(world, mother.Id).Value!);
+    }
+
+    /// <summary>Três mortes são fome numa aldeia, não numa cidade grande: conta a parte da cidade, e não só o número.</summary>
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(400, false)]
+    public void The_same_deaths_are_a_famine_in_a_village_and_not_in_a_big_town(int others, bool told)
+    {
+        var t = new Town();
+        t.Daughter.AbsorbPool(new AggregatePopulationPool(others, 0, 0), []);
+        t.Starve(0, 4);
+        t.Pass(t.Year + 1);
+        Assert.Equal(told, t.Tales(t.Daughter).Any(x => x.Milestone == SocietyMilestones.Famine));
+    }
+
+    /// <summary>O mundo salvo antes não tem <c>Towns</c> nem <c>TownYear</c>: sem os dois, reabre com o hash de um mundo que nunca os teve.</summary>
+    [Fact]
+    public void Without_its_two_fields_the_saved_world_is_the_world_of_before()
+    {
+        string hash = WorldSnapshot.CanonicalHash(new Town(HistoryRules.Default with { Towns = null }).World);
+        var t = new Town();
+        t.Ctx.LogEvent(WorldEventKind.Emigrated, $"999999|fora|{t.Daughter.Id.Value}", "emigration"); // abre o ano sem mexer em ninguém
+        Assert.NotNull(t.World.TownYear);
+        var tree = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(t.World))!.AsObject();
+        Assert.True(tree.Remove("TownYear"));
+        Assert.True(tree["HistoryRules"]!.AsObject().Remove("Towns"));
+        tree["NextHistoryEventId"] = new Town(HistoryRules.Default with { Towns = null }).World.NextHistoryEventId; // o evento que abriu o ano
+
+        var old = WorldSnapshot.Deserialize(tree.ToJsonString());
+        Assert.Equal((null, null, hash), (old.HistoryRules.Towns, old.TownYear, WorldSnapshot.CanonicalHash(old)));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(old, out _))));
+        Assert.DoesNotContain("Town", WorldSnapshot.Serialize(old), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_scenario_says_what_weighs_and_wrong_data_is_refused_with_the_field()
+    {
+        Assert.Null(TownHistoryScenarioBlock.Read("{}").Value);
+        Assert.Equal(TownHistoryRules.Default.Events, TownHistoryScenarioBlock.Read("""{"TownHistory":{}}""").Value!.Events);
+        var only = Assert.Single(TownHistoryScenarioBlock.Read("""{"TownHistory":{"Events":[{"Milestone":"famine","Weight":0.6,"MinPerYear":9,"MinShare":0.1}]}}""").Value!.Events);
+        Assert.Equal(new TownEventRule { Milestone = "famine", Weight = 0.6, MinPerYear = 9, MinShare = 0.1 }, only);
+        foreach (var (events, field) in new[]
+        {
+            ("""[{"Milestone":"fome","Weight":0.6}]""", "Events[0].Milestone"), ("""[{"Milestone":"famine","Weight":2}]""", "Events[0].Weight"),
+            ("""[{"Milestone":"famine","MinShare":-1}]""", "Events[0].MinShare"), ("""[{"Milestone":"famine","Peso":1}]""", "Peso"), ("null", "Events"), ("[null]", "Events[0]"),
+        })
+            Assert.Contains(field, TownHistoryScenarioBlock.Read("{\"TownHistory\":{\"Events\":" + events + "}}").Error!, StringComparison.Ordinal);
+        string root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot();
+        foreach (string json in new[] { "scenarios", "scenarios/periods" }.SelectMany(d => Directory.GetFiles(Path.Combine(root, d), "*.json")).Select(File.ReadAllText))
+            if (json.Contains("\"CitiesEnabled\": true", StringComparison.Ordinal)) // todo cenário da casa com cidades liga
+                Assert.Equal(TownHistoryRules.Default.Events, TownHistoryScenarioBlock.Read(json).Value!.Events);
+    }
 }

@@ -51,6 +51,7 @@ internal static class TownHistory
             {
                 if (rules.Of(series.Milestone) is not { } rule || series.Count < rule.MinPerYear || Heir(world, series.City) is not { } teller) continue;
                 double hit = (double)series.Count / (series.Count + CityPopulationQuery.Population(world, teller));
+                if (hit < rule.MinShare) continue;
                 Record(world, ctx, series.Kind, series.LastTick, teller, null, rule.Weight + (1 - rule.Weight) * hit, string.Create(
                     CultureInfo.InvariantCulture, $"{series.Milestone}|{series.City.Value}|{series.Count}|{series.FirstTick}|{series.LastTick}"));
             }
