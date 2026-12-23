@@ -110,14 +110,17 @@ internal static class BiasMechanic
 
     // ---------------- imitação ----------------
 
-    /// <summary>Fração (0–1) dos vínculos próximos (a casa e quem ela quer bem) que <paramref name="did"/>; −1 sem vínculo próximo.</summary>
-    public static double ShareOfPeers(WorldState world, Npc npc, Func<Npc, bool> did)
+    /// <summary>Fração (0–1) dos vínculos próximos (a casa e quem ela quer bem) que <paramref name="did"/>; −1 sem vínculo próximo. No que é da casa
+    /// inteira (<paramref name="outside"/>), só conta quem mora em outra: a própria casa nunca seria exemplo do que lhe falta.</summary>
+    public static double ShareOfPeers(WorldState world, Npc npc, Func<Npc, bool> did, bool outside = false)
     {
         var rules = RulesOf(world);
         int known = 0, doing = 0;
         var seen = new HashSet<NpcId> { npc.Id };
         if (npc.Household is { } home && world.FindHousehold(home) is { } household)
-            foreach (var member in household.Members) Look(member);
+            foreach (var member in household.Members)
+                if (outside) seen.Add(member);
+                else Look(member);
         if (world.RelationshipsFrom(npc.Id) is { } relations)
         {
             var targets = world.RelationshipTargetsOf(npc.Id);
@@ -136,11 +139,11 @@ internal static class BiasMechanic
     }
 
     /// <summary>Fator da vontade pela imitação: ninguém dos seus fez = 1 − peso/2; todos fizeram = 1 + peso. Sem vínculo, 1.</summary>
-    public static double PeerPull(WorldState world, Npc npc, Func<Npc, bool> did)
+    public static double PeerPull(WorldState world, Npc npc, Func<Npc, bool> did, bool outside = false)
     {
         double weight = RulesOf(world).PeerWeight;
         if (weight == 0) return 1;
-        double share = ShareOfPeers(world, npc, did);
+        double share = ShareOfPeers(world, npc, did, outside);
         return share < 0 ? 1 : 1 + weight * (1.5 * share - 0.5);
     }
 
