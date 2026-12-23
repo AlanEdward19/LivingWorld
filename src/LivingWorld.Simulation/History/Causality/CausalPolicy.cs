@@ -73,6 +73,7 @@ public static class CausalPolicy
     private static readonly WorldEventKind[] Roots =
     [
         WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, // #688: vem do céu
+        WorldEventKind.WindStorm, // #317: vem do tempo
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.DiseaseEmerged, WorldEventKind.DiseaseIntroduced, // #166: a mudança sorteada e a mão de quem solta
