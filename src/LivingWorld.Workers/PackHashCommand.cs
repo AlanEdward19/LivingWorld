@@ -14,7 +14,11 @@ internal static class PackHashCommand
             if (!pack.IsSuccess) return Refuse(pack.Error);
             packs.Add(pack.Value!);
         }
-        var merged = WorldPackMerger.Apply(File.ReadAllText(scenarioPath), packs);
+        var asked = PeriodPacks.Split(File.ReadAllText(scenarioPath));
+        if (!asked.IsSuccess) return Refuse(asked.Error);
+        var absent = asked.Value.Ids.Where(id => packs.All(p => p.Id != id)).ToList();
+        if (absent.Count > 0) return Refuse($"o cenário pede pacotes que não vieram no comando: {string.Join(", ", absent)}; passe também o pack.json de cada um");
+        var merged = WorldPackMerger.Apply(asked.Value.Json, packs);
         if (!merged.IsSuccess) return Refuse(merged.Error);
         var loaded = ScenarioLoaderV2.LoadWorld(merged.Value!.Json);
         if (!loaded.IsSuccess) return Refuse(loaded.Error);
