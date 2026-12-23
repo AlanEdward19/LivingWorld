@@ -240,6 +240,8 @@ public class HeroPacksTests
     {
         var scene = new Scene(id);
         var world = scene.World;
+        // conduzido, como no jogo: sozinho ele pode resolver viajar no meio do voo e parar em cima de um prédio, de onde não se desce
+        Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
         foreach (var power in world.Extraordinary.Descriptors)
         {
             string? form = PowerForms.All(world, scene.State).Select(f => f.Form).FirstOrDefault(f => f.Powers.Contains(power.Id))?.Id;
