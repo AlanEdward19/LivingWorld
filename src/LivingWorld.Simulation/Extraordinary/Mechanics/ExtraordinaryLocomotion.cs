@@ -35,7 +35,7 @@ public static class ExtraordinaryLocomotion
         Npc npc,
         CellCoord destination,
         long tick,
-        HashSet<CellCoord> occupancy,
+        GroundOccupancy occupancy,
         ExtraordinaryLocomotionProfile profile,
         TickContext? ctx = null)
     {

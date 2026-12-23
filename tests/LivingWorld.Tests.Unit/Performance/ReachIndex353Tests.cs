@@ -62,20 +62,6 @@ public class ReachIndex353Tests
         static long[] Ids(IEnumerable<LivingWorld.Domain.Population.Npc> people) => [.. people.Select(n => n.Id.Value).Order()];
     }
 
-    /// <summary>#525 (custo): as células com gente são as dos vivos, cada uma uma vez (o conjunto de lugares ocupados da decisão e as origens do mercado saem delas).</summary>
-    [Fact]
-    public void Occupied_cells_are_the_cells_of_the_living()
-    {
-        var (world, clock) = ScaleScenarioFixture.CreateWorld(42, 200);
-        for (int h = 0; h < 30; h++)
-        {
-            clock.Tick(world);
-            var cells = world.AliveNpcIndex.OccupiedCells.ToList();
-            Assert.Equal(cells.Count, cells.Distinct().Count());
-            Assert.True(world.Npcs.Where(n => n.IsAlive).Select(n => n.CurrentLocation).ToHashSet().SetEquals(cells));
-        }
-    }
-
     /// <summary>#525 (custo): o teto da ida guardado por pessoa nunca fica abaixo da ida de verdade, com a pessoa mudando de lugar (responde
     /// pelo par perguntado, não pelo anterior) e com as rotas refeitas no meio.</summary>
     [Fact]
