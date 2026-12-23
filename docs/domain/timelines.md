@@ -59,7 +59,7 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 | `jump` | volta a um instante gravado e abre a linha; para a frente, vive o tempo que falta |
 | `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}` ou `jobs/current`; `DELETE` cancela) |
 | `DELETE universes/{id}`, `collect` | apaga uma linha, ou todas as que nada segura (admin) |
-| `diff` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado |
+| `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado; o que se acha num instante, o custo e o risco de ir |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
 o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato; o admin manda sem rolar. Ramificar uma
