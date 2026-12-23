@@ -129,9 +129,12 @@ public static class DefaultPeriodSeeder
             if (allKnowing) stored["Players"] = PlayersOf();
             // #688: o preset gravado sem o universo ganha o padrão (versão nova), só se for o do código sem uma vírgula mudada: o que alguém
             // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
-            bool skyless = !stored.ContainsKey(CosmosKey) && UneditedButForTheSky(stored, preset);
+            // #212: idem as famílias e as lembranças de quem sai do agregado (PoolLife).
+            bool unedited = UneditedButForNewBlocks(stored, preset);
+            bool skyless = unedited && !stored.ContainsKey(CosmosKey), kinless = unedited && !stored.ContainsKey(PoolLifeKey);
             if (skyless) stored[CosmosKey] = new JsonObject();
-            if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            if (kinless) stored[PoolLifeKey] = PoolLifeOf();
+            if (!allKnowing && !skyless && !kinless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -143,10 +146,13 @@ public static class DefaultPeriodSeeder
 
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
-    private static bool UneditedButForTheSky(JsonObject stored, Preset preset)
+    private const string PoolLifeKey = "PoolLife";
+
+    private static bool UneditedButForNewBlocks(JsonObject stored, Preset preset)
     {
         var code = JsonNode.Parse(BuildPayload(preset))!.AsObject();
-        code.Remove(CosmosKey);
+        foreach (var key in new[] { CosmosKey, PoolLifeKey })
+            if (!stored.ContainsKey(key)) code.Remove(key);
         return JsonNode.DeepEquals(code, stored);
     }
 
@@ -165,6 +171,9 @@ public static class DefaultPeriodSeeder
             CreatedAtUtc = DateTime.UtcNow,
             Source = source,
         });
+
+    /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
+    private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
 
     /// <summary>AD-180: clima ligado com o tempo diário da Inglaterra baixa (o padrão de <c>WeatherRules</c>): estações, temperatura,
     /// chuva, neve, lama, seca e o ano de safra saindo do tempo. AD-190: o ano de safra com a média, o desvio, a persistência e a
@@ -425,6 +434,7 @@ public static class DefaultPeriodSeeder
             // AD-179: tecnologia e descoberta ligadas (mobilidade, calçar): a vila do menu pode chegar à rua calçada
             ["Emergence"] = new JsonObject { ["Enabled"] = true },
 
+            [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
             ["CitiesEnabled"] = true,
             ["CityLayout"] = CityLayoutOf(), // #251 (AD-368): casa de uma família só, lote de cada família no traçado
             ["FoodShortageThreshold"] = 0.1,
