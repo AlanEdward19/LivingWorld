@@ -1,0 +1,120 @@
+extends "res://tests/test_base.gd"
+## #926: a vila ao amanhecer e ao pôr do sol: a névoa baixa pela hora e pelo tempo do motor, os raios (a névoa recebe a sombra das casas) e a
+## fumaça das chaminés com o vento do motor.
+
+const S := preload("res://tests/test_street_life.gd")
+const O := preload("res://tests/observable_fixtures.gd")
+const W := preload("res://tests/test_weather.gd")
+const Mist := preload("res://Scenes/render/dawn_mist.gd")
+const Water := preload("res://Scenes/render/water_renderer.gd")
+const Buildings := preload("res://Scenes/render/building_renderer.gd")
+
+const CALM := {"precipitation": "none", "intensity": "none", "wind": 1.0, "wind_from": 270.0, "wet_pm": 500}
+
+
+static func _at(hour: float, extra := {}) -> float:
+	var weather := CALM.duplicate()
+	weather.merge(extra, true)
+	return Mist.strength(weather, hour, 6.0, 18.0)
+
+
+func test_the_mist_gathers_before_dawn_and_the_sun_undoes_it() -> void:
+	check(_at(6.0) > 0.95, "no nascer do sol, cheia: %.2f" % _at(6.0))
+	check(_at(5.0) > 0.2 and _at(5.0) < _at(6.0), "ela se junta antes")
+	check(_at(7.2) < _at(6.0) and _at(7.2) > 0.0, "e o sol a vai desfazendo")
+	eq([_at(8.0), _at(12.0), _at(0.0)], [0.0, 0.0, 0.0], "de dia e no meio da noite, nenhuma")
+	check(_at(18.5) > 0.3 and _at(18.5) < _at(6.0), "ao anoitecer, mais fraca: %.2f" % _at(18.5))
+
+
+func test_wind_drought_and_storm_leave_no_mist_and_wet_ground_gives_more() -> void:
+	eq(Mist.strength({}, 6.0, 6.0, 18.0), 0.0, "sem o tempo do motor, nada inventado")
+	for none: Dictionary in [{"wind": 8.0}, {"drought": true}, {"heat_wave": true}, {"storm": true}]:
+		eq(_at(6.0, none), 0.0, "sem névoa com %s" % none)
+	check(_at(6.0, {"wet_pm": 0}) < _at(6.0, {"wet_pm": 500}) * 0.6, "chão seco dá pouca")
+	eq(_at(6.0, {"precipitation": "rain", "intensity": "heavy"}), 0.0, "nem com chuva forte")
+	var drizzle := _at(6.0, {"precipitation": "rain", "intensity": "light"})
+	check(drizzle > 0.5 and drizzle < _at(6.0), "a fraca só a afina: %.2f" % drizzle)
+	check(_at(6.0, {"wind": 4.5}) < _at(6.0) and _at(6.0, {"wind": 4.5}) > 0.0, "a brisa a afina")
+
+
+func test_the_city_draws_one_mist_mesh_only_while_there_is_mist_and_never_over_the_open_house() -> void:
+	var app = await S.city_app(tree)
+	var mist = app.world_view.mist
+	app.stream.delta_applied.emit(O.delta({"climate": W.climate({"precipitation": "none", "intensity": "none", "storm": false, "windMs": 1.0, "groundWetPm": 500})}))
+	app.day_cycle.hold(12.0)
+	app._update_air(0.1)
+	check(not mist.visible, "ao meio-dia nem é desenhada")
+	app.day_cycle.hold(app.day_cycle.sunrise)
+	app._update_air(0.1)
+	check(mist.visible and mist.level > 0.9, "no nascer do sol: %.2f" % mist.level)
+	eq(mist.material.get_shader_parameter("amount"), mist.level, "a placa recebe a força")
+	mist.set_land({}, Rect2(0, 0, 14, 9)) # o terreno do mapa (`terrain.land_drawn`)
+	check(app.world_view.terrain.land_drawn.is_connected(mist.set_land), "o terreno novo refaz os lençóis")
+	eq(mist.mesh.get_surface_count(), 1, "todos os lençóis num desenho só")
+	check(mist.mesh.get_aabb().end.y < 1.0, "baixa: rente ao chão")
+	check(mist.material.render_priority < 0, "desenhada antes dos rótulos")
+	var box := AABB(Vector3(3, 0, 4), Vector3(5, 4, 6))
+	app.world_view.weather.shelter(box)
+	app._update_air(0.1)
+	eq([mist.material.get_shader_parameter("room_min"), mist.material.get_shader_parameter("room_max")], [box.position, box.end], "não tapa a casa aberta")
+	var home: int = app.world_view.buildings.nodes.keys()[0]
+	var walls: AABB = app.world_view.buildings.nodes[home].get_meta("box")
+	var info: Dictionary = app.store.buildings[home]
+	var eye: Vector3 = preload("res://Scenes/grid.gd").to_world(info.cell + info.footprint[0].cell) + Vector3(0, walls.position.y + 0.8, 0)
+	eq(app.world_view.house_box_at(eye), walls, "quem está dentro de casa não vê névoa no cômodo")
+	eq(app.world_view.house_box_at(Vector3(-40, 1, -40)), AABB(), "na rua, vê")
+	mist.in_city = false
+	check(not mist.visible, "no mapa-múndi não há")
+	app.queue_free()
+
+
+## Céu fechado: a névoa pode ficar, os raios não.
+func test_a_closed_sky_has_no_sun_rays() -> void:
+	eq(Mist.rays(CALM), 1.0, "céu aberto")
+	for closed: Dictionary in [{"precipitation": "rain", "intensity": "light"}, {"precipitation": "snow", "intensity": "light"}, {"storm": true}]:
+		eq(Mist.rays(closed), 0.0, "nenhum raio com %s" % closed)
+	var mist := Mist.new()
+	mist.apply({"precipitation": "rain", "intensity": "light", "wet_pm": 500, "wind": 1.0}, 6.0, 6.0, 18.0)
+	check(mist.level > 0.5, "ainda há névoa")
+	eq(mist.material.get_shader_parameter("rays"), 0.0, "e a placa recebe o céu fechado")
+	mist.apply(CALM, 6.0, 6.0, 18.0)
+	eq(mist.material.get_shader_parameter("rays"), 1.0, "abriu, voltam")
+	mist.free()
+
+
+## A névoa passa por cima do riacho e da nascente: a água é pintada antes dela (e do resto que é transparente).
+func test_the_mist_is_painted_over_the_water() -> void:
+	var water := Water.new()
+	water.rebuild({Vector2i(2, 2): true, Vector2i(9, 9): true, Vector2i(9, 10): true, Vector2i(9, 11): true, Vector2i(9, 12): true, Vector2i(9, 13): true})
+	var mist := Mist.new()
+	for made: ShaderMaterial in [water.material, water.spring_material]:
+		check(made.render_priority < mist.material.render_priority, "água %d antes da névoa %d" % [made.render_priority, mist.material.render_priority])
+	check(mist.material.render_priority < 0, "e a névoa antes do resto")
+	mist.free()
+	water.free()
+
+
+## Os raios são a sombra das casas na névoa: o material não pode perder a sombra nem a luz do sol.
+func test_the_mist_takes_the_shadow_of_the_houses() -> void:
+	var code: String = Mist.new().material.shader.code
+	check("LIGHT_COLOR * mix(0.6, ATTENUATION, rays)" in code, "a luz do sol passa pela sombra (a imagem é provada por `tools/mist_proof.gd`)")
+	check(not "unshaded" in code and not "shadows_disabled" in code, "e o material a recebe")
+
+
+func test_the_chimney_smoke_leans_with_the_wind_of_the_engine() -> void:
+	var app = await S.city_app(tree)
+	var buildings = app.world_view.buildings
+	var process := Buildings._smoke_process()
+	app.stream.delta_applied.emit(O.delta({"climate": W.climate({"windMs": 0.0, "windFromDeg": 270.0})}))
+	app._update_air(0.1)
+	eq(process.direction, Vector3.UP, "sem vento, sobe reta")
+	eq([process.gravity.x, process.gravity.z], [0.0, 0.0], "e nada a leva")
+	app.stream.delta_applied.emit(O.delta({"climate": W.climate({"windMs": 10.0, "windFromDeg": 270.0})}))
+	app._update_air(0.1)
+	check(process.direction.x > 0.4 and absf(process.direction.z) < 0.01, "vento de oeste: sai para leste: %s" % process.direction)
+	check(process.gravity.x > 0.3, "e é levada para leste")
+	for other: ParticleProcessMaterial in buildings.batches.smoke_processes():
+		eq(other.gravity, process.gravity, "a mesma em todo lote")
+	buildings.set_smoke_light(0.0)
+	check((Buildings._smoke_puff().material as StandardMaterial3D).albedo_color.r < 0.5, "à noite a fumaça não brilha")
+	app.queue_free()

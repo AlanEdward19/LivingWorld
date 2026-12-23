@@ -84,6 +84,8 @@ var _span := 0.0
 var _plans: Dictionary = {} ## nível -> {célula local: material} (a planta do motor, para saber se uma célula é parede)
 var _panels: Dictionary = {} ## nível -> [Rect2] painéis finos de parede (células absolutas) para a colisão do corpo (#226)
 var _view_dir := Vector3.ZERO
+var beside_of: Callable = func(_id: int) -> Dictionary: return {} ## #913: o palco liga: as células de outros prédios em volta deste (absolutas)
+var _beside: Dictionary = {} ## as da casa aberta, lidas uma vez ao abrir
 var _tint: Dictionary = {} ## célula local -> cor do piso do cômodo (#226: só apresentação: o cômodo e o tipo são do motor)
 var _paint_floor: Dictionary = {} ## #264: "andar|x|y" -> cor que o morador deu ao piso (o motor diz; o cliente só pinta)
 var _paint_wall: Dictionary = {} ## #264: "andar|ax,ay,bx,by" -> cor da parede
@@ -124,6 +126,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 	_clear()
 	visible = true
 	origin = p_origin
+	_beside = beside_of.call(int(info.get("building", -1)))
 	_labels = labels
 	floor_count = int(info.floors)
 	_read_paint(info)
@@ -672,10 +675,12 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 
 
 ## #306: a janela vista de dentro, na parede de fora, no mesmo lugar da fachada (mesma regra de building_renderer.gd: célula, andar e lado): o vidro
-## mostra o céu da hora do motor (`set_daylight`). Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
+## mostra o céu da hora do motor (`set_daylight`). #913: a parede colada a outro prédio é cega, como na fachada. Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
 func _add_window(parent: Node3D, panel: Dictionary, level: int, center: Vector2, size: Vector3) -> Array:
 	var outward: Vector2i = panel.get("outward", Vector2i.ZERO)
 	if outward == Vector2i.ZERO or Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) >= 0.5:
+		return []
+	if _beside.has(origin + Vector2i(panel.cell) + outward):
 		return []
 	var pane := Grid.units(Grid.window_meters)
 	var thickness: float = size.x if outward.x != 0 else size.z
@@ -1086,7 +1091,7 @@ func update_near(camera_pos: Vector3) -> void:
 	for wall in _walls:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):
-			node.visible = not wall_is_low(at, chest, wall) # a verga some onde a parede foi cortada (#260)
+			node.visible = not wall_is_low(at, chest, wall) and not _lintel_at_lens(at, node, wall) # a verga some onde a parede foi cortada (#260) e rente à lente (#655)
 			continue
 		var low := wall_is_low(at, chest, wall, bool(wall.get("low", false))) # #268: a parede comprida conta pelo ponto mais perto do corpo, não pelo centro
 		_set_wall_low(wall, low)
@@ -1108,6 +1113,16 @@ func update_near(camera_pos: Vector3) -> void:
 			var node := lid as MeshInstance3D
 			var flat := Vector2(node.position.x - at.x, node.position.z - at.z).length()
 			node.transparency = 1.0 - smoothstep(FADE_LID_NEAR, FADE_LID_FAR, flat)
+
+
+const LINTEL_NEAR := 0.3 ## #655: unidades: a verga mais perto que isto da câmera some (quem entra em casa passa a câmera pelo vão da porta)
+
+
+## A câmera toca a verga? A que já sumiu só volta com um terço a mais de distância (não pisca no limite).
+static func _lintel_at_lens(at: Vector3, node: MeshInstance3D, wall: Dictionary) -> bool:
+	var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
+	var near := LINTEL_NEAR if node.visible else LINTEL_NEAR * 1.33
+	return AABB(node.position - half, half * 2.0).grow(near).has_point(at)
 
 
 const CUT_COS_FAR := -0.2 ## #250: parede do lado da câmera (cosseno do ângulo corpo→parede × corpo→câmera): a partir daqui começa a recortar

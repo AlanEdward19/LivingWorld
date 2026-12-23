@@ -1416,11 +1416,14 @@ static func run(app: Node, steps: Array) -> void:
 					print("crowd: ", best_count, " pessoas perto de ", app.world_view.npc_nodes[best_id].position)
 					app.rig.focus(app.world_view.npc_nodes[best_id].position)
 					app.rig.set_zoom(float(arg) if arg != "" else 4.0)
-			"praca": # #564: `praca[:raio_m[,iso|zoom]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
-				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0), app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB())))
+			"praca": # #564: `praca[:raio_m[,iso|zoom[,largo]]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
+				var plaza_reach := Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0)
+				var in_square := arg.get_slice(",", 2) == "largo" # #641: só quem está no largo da cidade (o raio sozinho pegava um quintal entre casas)
+				var plaza_houses: Array = app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB()))
+				var plaza := square_spot(app.world_view.npc_nodes, app.store.roads, plaza_reach, plaza_houses) if in_square else plaza_spot(app.world_view.npc_nodes, plaza_reach, plaza_houses)
 				if plaza[0] >= 0:
 					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
-					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position)
+					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position, " largo=%s hora=%s" % [plaza[2], app.time_label.text] if in_square else "")
 					if arg.get_slice(",", 1) == "iso": # isométrica de perto em cima da praça
 						app.rig.set_mode(app.rig.ISO)
 						app.rig.follow(null)
@@ -1431,6 +1434,11 @@ static func run(app: Node, steps: Array) -> void:
 							app.rig.set_zoom(float(arg.get_slice(",", 1)))
 						app.rig.follow(plaza_body)
 						app.rig.set_mode(app.rig.THIRD)
+						if in_square and (plaza[3] as Vector3).distance_to(plaza_body.position) > Grid.units(0.5): # de costas para a rua, de frente para a gente do largo
+							var toward: Vector3 = plaza[3] - plaza_body.position
+							app.rig.yaw = atan2(-toward.x, -toward.z)
+							app.rig._snap_view()
+							app.rig._snap = true
 			"camdump": # só diagnóstico (AD-197s): onde estão corpo e câmera, e em que caixas de prédio cada um está
 				print(camera_report(app))
 			"stacks": # só medida (AD-197r): quantas pessoas ficam a menos de 0,25 unidade de outra e o maior bolo (com onde e o que fazem)
@@ -1457,6 +1465,27 @@ static func run(app: Node, steps: Array) -> void:
 					app.store.roads[cell].snow_cm = fake.snow_cm
 				app.store.climate_changed.emit()
 				app.world_view._mark_ground()
+			"air": # só captura (#926): o ar do tempo de agora: `air:VENTO_MS,DE_GRAUS,MOLHADO_PM` (ex.: `air:0,0,700` névoa parada; `air:8,270,0` vento de oeste)
+				var air := arg.split(",")
+				app.store.climate = app.store.climate.duplicate()
+				app.store.climate.weather = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
+				app.store.climate.weather.merge({"wind": float(air[0]), "wind_from": float(air[1]) if air.size() > 1 else 0.0,
+					"wet_pm": int(air[2]) if air.size() > 2 else 0, "drought": false, "heat_wave": false}, true)
+				app.store.climate_changed.emit()
+				await app.get_tree().process_frame
+				print("air: névoa=", app.world_view.mist.level, " fumaça=", app.world_view.buildings.smoke_push)
+			"mist": # só medida (#926): lençóis de névoa na câmera de gente (`mist:1` ou `mist:2`)
+				app.world_view.mist.material.set_shader_parameter("street_one", arg != "2")
+			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
+				var spot := arg.split(",")
+				var walker: Camera3D = app.get_node_or_null("StreetEye")
+				if walker == null:
+					walker = Camera3D.new()
+					walker.name = "StreetEye"
+					app.add_child(walker)
+				walker.position = Vector3((float(spot[0]) + 0.5) * Grid.CELL, 1.65 / Grid.cell_meters, (float(spot[1]) + 0.5) * Grid.CELL)
+				walker.rotation = Vector3(deg_to_rad(-6.0), -deg_to_rad(float(spot[2])), 0)
+				walker.current = true
 			"near": # câmera bem perto de um morador na rua (LOD "perto": ferramenta, objeto e rosto)
 				var id := _street_npc(app)
 				if id >= 0:
@@ -2011,6 +2040,55 @@ static func plaza_spot(nodes: Dictionary, radius: float, houses: Array = []) -> 
 				count += 1
 		if count > best[1]:
 			best = [id, count]
+	return best
+
+
+## #641: [id, quantos, no largo, para onde olhar] de quem está no largo (`roads`: as ruas do motor) com mais gente ao ar livre (em célula de rua) a
+## menos de `radius`; com o largo vazio, quem está na rua mais perto do meio dele. [-1, 0, 0, INF] sem largo ou sem ninguém na rua.
+static func square_spot(nodes: Dictionary, roads: Dictionary, radius: float, houses: Array = []) -> Array:
+	var middle := Vector3.ZERO
+	var cells := 0
+	for cell: Vector2i in roads:
+		if bool(roads[cell].get("square", false)):
+			middle += Grid.to_world(cell)
+			cells += 1
+	if cells == 0:
+		return [-1, 0, 0, Vector3.INF]
+	middle /= cells
+	var outside := []
+	var inside := []
+	for id in nodes:
+		var node: Node3D = nodes[id]
+		var road: Variant = roads.get(Grid.to_cell(node.position))
+		if not node.is_visible_in_tree() or road == null or bool(road.get("planned", false)):
+			continue
+		if houses.any(func(box: AABB): return box.has_point(node.position + Vector3(0, 0.5, 0))): # célula de rua com casa em cima: está em casa
+			continue
+		outside.append(id)
+		if bool(road.get("square", false)):
+			inside.append(id)
+	outside.sort()
+	inside.sort()
+	var best := [-1, 0, inside.size(), middle]
+	if inside.is_empty():
+		var gap := INF
+		for id in outside:
+			var far: float = nodes[id].position.distance_to(middle)
+			if far < gap:
+				gap = far
+				best = [id, 1, 0, middle]
+		return best
+	for id in inside:
+		var at: Vector3 = nodes[id].position
+		var sum := Vector3.ZERO
+		var count := 0
+		for other in outside:
+			var there: Vector3 = nodes[other].position
+			if other != id and at.distance_to(there) <= radius:
+				sum += there
+				count += 1
+		if count + 1 > int(best[1]):
+			best = [id, count + 1, inside.size(), sum / count if count > 0 else middle]
 	return best
 
 
