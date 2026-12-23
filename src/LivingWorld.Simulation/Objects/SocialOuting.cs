@@ -171,14 +171,14 @@ public static class SocialOuting
     {
         if (!LeavingWakes(world) || RulesOf(world) is not { } rules || to == leaver.CurrentLocation) return;
         var around = leftBehind ??= [];
-        SocialInteractions.InReachOf(world, leaver, leaver.Interior is null ? leaver.CurrentLocation : LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, leaver), around, marketIndex);
+        SocialInteractions.InReachOf(world, leaver, leaver.Interior is null ? leaver.CurrentLocation : LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, leaver), around, marketIndex, maybeAlone: true);
         long due = nowMs + rules.AloneGiveUpMin * 60_000L;
         bool resolved = to is not null;
         for (int i = 0; i < around.Count; i++)
         {
             var stays = around[i];
             var here = stays.CurrentLocation;
-            // InReachOf já deixou só quem espera gente ali (WaitingAt: acordado, fora do turno, parado, fora de casa, no lugar; #496: o lugar antes do alcance)
+            // InReachOf já deixou só quem espera gente ali (WaitingAt: acordado, fora do turno, parado, fora de casa, no lugar; #496: o lugar antes do alcance) e pode ficar sozinho
             // sem destino dado (a saída da decisão), ele se pede só agora: quase sempre ninguém espera ali, e o destino custa o caminho
             if (!resolved) { to = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelDestinationOf(world, leaver, marketIndex); resolved = true; }
             if (to is not { } dest || dest == leaver.CurrentLocation) break;
