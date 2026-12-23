@@ -242,7 +242,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["bond.oath:"] = ("bond.oath:npc.health:-5", "bond.oath:"),
     };
 
-    private static (string Valid, string Invalid) CaseFor(string head)
+    internal static (string Valid, string Invalid) CaseFor(string head)
     {
         if (Cases.TryGetValue(head, out var explicitCase)) return explicitCase;
         foreach (var stat in NpcStatAccessors.All)

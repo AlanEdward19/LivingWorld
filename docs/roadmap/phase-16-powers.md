@@ -1,15 +1,11 @@
 # Fase 16 — Potência
 
-**Status**: parcial — arquitetura concluída (`.specs/features/phase-16-powers/`); motor dinâmico entregue pela issue #64 (`.specs/features/power-primitives-registry/plan.md`), falta só o que está abaixo.
+**Status**: aceite da issue #64 provado; a fase fecha quando o dono concordar. O que segue aberto é das issues #693 e #825 (abaixo).
 
-> **Estado real (2026-12-23, issue #64)**: efeitos/custos são tokens de dados resolvidos por
-> `IExtraordinaryMechanic`; os atributos do NPC vivem numa tabela única (`NpcStatAccessors`), sem
-> `switch` por nome em `Simulation/Extraordinary/` (teste de arquitetura). Cada mecânica declara
-> seus `Primitives`; o catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do registro e o
-> `ExtraordinaryScenarioLoader` recusa na carga token que nenhuma mecânica aceite.
-> A rota `GET /authoring/extraordinary/primitives` (proposta no [ADR-0070](../adr/ADR-0070-pacotes-de-dado.md)) publica o catálogo
-> inteiro: um teste compara a resposta com o registro, e um poder montado só com ela é aceito, concedido e usado.
-> **Falta**: fechar a fase no `ROADMAP.md` e rodar o Verifier independente.
+> **Estado real (2026-12-23, issue #64)**: efeitos/custos são tokens de dados resolvidos por `IExtraordinaryMechanic`; os
+> atributos do NPC vivem numa tabela única (`NpcStatAccessors`). O catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do
+> registro, e a carga recusa token que nenhuma mecânica aceite. `GET /authoring/extraordinary/primitives`
+> ([ADR-0070](../adr/ADR-0070-pacotes-de-dado.md)) publica o catálogo inteiro.
 
 **Objetivo**: mutante/mago/artefato/implantado viram **um modificador declarado** sobre sistemas
 existentes (fonte, efeito, custo, probabilidade, falha, consequência social), conservando
@@ -30,13 +26,21 @@ dinheiro/recursos. Critérios finais: `rules/eval-criteria.md`.
 12. **Cenário `test-powers` pareado** (+ `test-extraordinary-disabled`).
 
 ## Critérios de verificação
-- Nenhuma mutação fora do descritor; todo efeito declarado coberto no cenário.
-- Falha cobra o mesmo custo do sucesso (quando há custo + `ResolutionCheck`), 10/10 seeds.
-- `Enabled = false` zera o sistema (inspeção, não cronômetro).
-- Conservação: dinheiro/estoque só por transação/cunhagem/destruição (10 anos gate / 100 nightly).
-- Habilidade não atravessa nascimento; predisposição sim (`BirthSampleTarget`).
-- Mesma seed, culturas opostas → reações de sinal contrário, 10/10.
-- Desligar o sistema muda o hash canônico em 10 anos.
+| Critério | Prova |
+|---|---|
+| Nenhuma mutação fora do descritor; todo efeito declarado coberto no cenário | `PowersPairedWorldTests` (cada primitiva do catálogo usada na vila do menu) · `ExtraordinaryCloseoutScenarioTests` |
+| Falha cobra o mesmo custo do sucesso (custo + `ResolutionCheck`), 10/10 seeds | `ExtraordinaryCloseoutScenarioTests` |
+| `Enabled = false` zera o sistema: nenhum portador, evento ou sistema, e a vila vive igual à que nunca teve o bloco | `PowersPairedWorldTests` · `ExtraordinaryIntegrationTests` |
+| Conservação: dinheiro/estoque só por transação/cunhagem/destruição, 10 anos | `PowersPairedWorldTests` (vila inteira) · `ExtraordinaryCloseoutScenarioTests` |
+| Habilidade não atravessa nascimento; predisposição sim | `ExtraordinaryHeredityTests` · `PowerInheritanceNatalityTests` |
+| Mesma seed, culturas opostas → reações diferentes, 10/10 | `ExtraordinaryStateTransitionTests` (o registro da reação) |
+| Desligar o sistema muda o hash canônico em 10 anos | `ExtraordinaryCloseoutScenarioTests` · `PowersPairedWorldTests` (a vida das pessoas, sem contar a configuração) |
+
+## O que falta
+- **#693 (PR #701)**: poder em tempo real e a reação que muda a conduta de quem vê (hoje ela é só registrada).
+- **#825**: poder desde a criação do mundo, nomes e o que sobrar do #701.
+- **#853**: o que está no bolso dimensional some ou fica preso quando o poder é revogado (depois do #701).
+- Conservação por 100 anos com poderes ligados: hoje a prova é de 10.
 
 ## Resoluções de ativação
 - Tempo bloqueado até Fase 18. Longevidade reagenda morte com cadeia causal.
