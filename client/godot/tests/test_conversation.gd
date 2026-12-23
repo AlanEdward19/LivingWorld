@@ -129,6 +129,8 @@ func test_shapes_are_frozen_and_checked() -> void:
 	eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false}, send_shape), [], "#303: fonte, reserva e fim")
 	var spent := {"latencyMs": 800, "tokens": 1660, "conversationTurns": 1, "conversationTokens": 1660, "conversationLatencyMs": 800, "sessionTokens": 1660, "retryInSeconds": 0}
 	eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false, "usage": spent}, send_shape), [], "#60: o gasto da conta")
+	for note in [null, "Ana estranhou"]: # #707
+		eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "rules", "fallback": "none", "ended": false, "note": note}, send_shape), [], "o que o motor ouviu")
 	check(not ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false, "usage": {"tokens": "muitos"}}, send_shape).is_empty(), "#60: gasto mal formado reprova")
 
 
