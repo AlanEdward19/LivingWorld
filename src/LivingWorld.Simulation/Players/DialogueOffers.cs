@@ -24,7 +24,7 @@ public static class DialogueOffers
     /// <summary>O <c>kind</c> do <c>interact</c> que escolhe uma fala: <c>id</c> é a pessoa, <c>verb</c> é o id da fala.</summary>
     public const string Kind = "dialogue";
 
-    public const string Social = "social", Apply = "apply", Repay = "repay", Collect = "collect";
+    public const string Social = "social", Apply = "apply", Repay = "repay", Collect = "collect", Name = "name";
 
     /// <summary>Sem o bloco no cenário (mundo sem vida social): as falas de sempre, todas só conversa.</summary>
     private static readonly DialogueRules Plain = new(9,
@@ -42,8 +42,19 @@ public static class DialogueOffers
         var rules = catalog?.Dialogue ?? Plain;
         var scene = new Scene(world, actor, other, catalog);
         var eligible = new List<(DialogueLineDef Line, DialogueChoice Choice)>();
+        bool named = !PossessorLore.NameUnknown(world, actor, other); // #209: sem saber o nome, a primeira fala que o usaria vira a escolha dele
         foreach (var line in rules.Lines)
-            if (Offer(scene, rules, line) is { } choice) eligible.Add((line, choice));
+        {
+            if (Offer(scene, rules, line) is not { } choice) continue;
+            if (!named && line is { End: false, Interaction: null, Topic: null } && line.Say.Contains("{target}", StringComparison.Ordinal))
+            {
+                foreach (var guess in PossessorLore.NameChoices(world, actor, other))
+                    eligible.Add((line, new DialogueChoice(PossessorLore.NameVerb + guess.Id.Value.ToString(CultureInfo.InvariantCulture),
+                        line.Say.Replace("{target}", guess.Name).Replace("{actor}", actor.Name), null, true, null, Name, false)));
+                named = true;
+            }
+            eligible.Add((line, choice));
+        }
         if (eligible.Count <= rules.Max) return eligible.ConvertAll(e => e.Choice);
 
         // passando do máximo: a despedida e o que o estado pediu ficam; depois o que só a relação de vocês permite (o abraço do amigo, o beijo do cônjuge); o resto na ordem até encher
@@ -51,7 +62,7 @@ public static class DialogueOffers
         int room = rules.Max;
         for (int tier = 0; tier < 3 && room > 0; tier++)
             for (int i = 0; i < eligible.Count && room > 0; i++)
-                if (!keep[i] && Tier(eligible[i].Line) == tier) { keep[i] = true; room--; }
+                if (!keep[i] && (eligible[i].Choice.Effect == Name ? 0 : Tier(eligible[i].Line)) == tier) { keep[i] = true; room--; }
         var kept = new List<DialogueChoice>(rules.Max);
         for (int i = 0; i < eligible.Count; i++)
             if (keep[i]) kept.Add(eligible[i].Choice);
@@ -72,6 +83,12 @@ public static class DialogueOffers
         var rules = SocialInteractions.CatalogOf(world)?.Dialogue ?? Plain;
         switch (choice.Effect)
         {
+            case Name:
+                if (!PlayerInteractions.Offers(world, actor).Any(o => o.Kind == "person" && o.Id == otherId)) // chama-se pelo nome quem está ao alcance
+                    return Fail($"{PlayerCommands.Conflict} fala: {PossessorLore.NameFor(world, actor, other)} está longe");
+                var guess = world.FindNpc(new NpcId(long.Parse(choiceId[PossessorLore.NameVerb.Length..], CultureInfo.InvariantCulture)))!;
+                var (right, note) = PossessorLore.CallByName(world, ctx, actor, other, guess);
+                return Done(otherId, choiceId, 0, right ? "done" : "refused", note);
             case Social:
                 var social = PlayerInteractions.Interact(world, ctx, actor, "person", otherId, "social:" + choice.Interaction);
                 return social.IsSuccess ? Done(otherId, choiceId, 0, social.Value!.Outcome ?? "done", social.Value.Note) : Fail(social.Error!);
@@ -112,7 +129,7 @@ public static class DialogueOffers
             case DialogueTopics.Owed when s.Owed > 0:
                 text = text.Replace("{coins}", s.Owed.ToString(CultureInfo.InvariantCulture));
                 break;
-            case DialogueTopics.Relative when s.Relative is { } kin:
+            case DialogueTopics.Relative when s.Relative is { } kin && !PossessorLore.NameUnknown(s.World, s.Actor, kin): // #209
                 text = text.Replace("{relative}", kin.Name);
                 break;
             case DialogueTopics.Quarrel when s.Quarrel: break;
@@ -121,13 +138,15 @@ public static class DialogueOffers
             default: return null;
         }
 
+        if (PossessorLore.NameUnknown(s.World, s.Actor, s.Other)) // #209: fala sem dizer o nome que não sabe
+            text = text.Replace(", {target}", "").Replace("{target}", PossessorLore.RulesFor(s.World, s.Actor)!.Text("you"));
         text = text.Replace("{target}", s.Other.Name).Replace("{actor}", s.Actor.Name);
         string? reason = null, effect = null;
         if (line.Interaction is { } id)
         {
             if (s.Catalog?.Find(id) is not { } def) return null;
             effect = Social;
-            reason = SocialInteractions.Unavailable(s.World, s.Catalog, def, s.Actor, s.Other, s.Now);
+            reason = PossessorLore.Mask(s.World, s.Actor, s.Other, SocialInteractions.Unavailable(s.World, s.Catalog, def, s.Actor, s.Other, s.Now));
         }
         else if (line.Topic == DialogueTopics.Job) effect = Apply;
         else if (line.Topic == DialogueTopics.Owe)
