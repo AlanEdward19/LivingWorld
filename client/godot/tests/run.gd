@@ -65,6 +65,7 @@ func _init() -> void:
 					quit(1))
 			await instance.call(method.name)
 			finished[0] = true
+			await _clear("%s::%s" % [name, method.name])
 			for message in script_errors.messages.slice(errors_before):
 				instance.failures.append("SCRIPT ERROR: " + message)
 			if instance.failures.is_empty():
@@ -79,3 +80,14 @@ func _init() -> void:
 	if ran == 0:
 		print("client-test: nenhum teste casou com o filtro '%s'" % filter)
 	quit(1 if (failed > 0 or ran == 0) else 0)
+
+
+## #982: o que um teste esquece na raiz não segue vivo no seguinte: um app solto tenta reconectar para sempre e muda a contagem de nós dos
+## outros. O que o próprio teste já mandou soltar (`queue_free`) sai antes; o resto sai aqui e diz de quem é.
+func _clear(owner: String) -> void:
+	await process_frame
+	await process_frame
+	for left in root.get_children():
+		if is_instance_valid(left) and not left.is_queued_for_deletion():
+			print("  sobra de %s na raiz: %s" % [owner, left])
+			left.free()
