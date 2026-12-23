@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.LongRunning.Performance;
@@ -53,7 +52,7 @@ public class PairedMeasureHarness
             (timeOn, timeOff, bytesOn, bytesOff) = (timeOn + on.Micros, timeOff + off.Micros, bytesOn + on.Bytes, bytesOff + off.Bytes);
         }
         ratios.Sort();
-        return FormattableString.Invariant($"seed={seed} dias={Days} mediana={(ratios[Days / 2] + ratios[Days / 2 - 1]) / 2:F4} soma={timeOn / timeOff:F4} aloc={bytesOn / bytesOff:F4} us/npc-tick={timeOff / (Days * 24.0 * plain.World.AliveNpcIndex.Alive.Count):F3}");
+        return FormattableString.Invariant($"seed={seed} dias={Days} mediana={(ratios[Days / 2] + ratios[Days / 2 - 1]) / 2:F4} soma={timeOn / timeOff:F4} aloc={bytesOn / bytesOff:F4} us/npc-tick={timeOff / (Days * 24.0):F3}");
     }
 
     /// <summary>Um dia do mundo: microssegundos e bytes por pessoa viva (os mundos podem divergir).</summary>
