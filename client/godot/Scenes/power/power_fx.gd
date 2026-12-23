@@ -35,6 +35,10 @@ var hit_age := -1.0
 var mine := false ## sai do corpo do jogador: nunca perde a vez
 var plan: Dictionary = {} ## {start, hit} em ms de mundo: quando o motor diz que sai e que bate
 var solids: Array = [] ## paredes que ele não pode cruzar (o fio): cruzou, some antes de ser desenhado
+var indoors: Dictionary = {} ## #722: {box, shut}: o cômodo (ou o prédio fechado) em que ele está; {} na rua
+var spot := Vector3i.MAX ## célula e andar em que `indoors` foi perguntado
+var programs: Array = [] ## o programa de cada peça; "" = material só dele
+var walls := 0 ## paredes entre ele e quem ouve
 var memory: Dictionary = {} ## o que o interpretador guarda entre quadros
 
 

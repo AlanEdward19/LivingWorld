@@ -18,18 +18,43 @@ static var _meshes: Dictionary = {}
 static var _noise: ImageTexture
 
 
-static func material(name: String) -> ShaderMaterial:
-	if not _materials.has(name):
-		_materials[name] = own_material(name)
-	return _materials[name]
+static func material(name: String, indoors: bool = false) -> ShaderMaterial:
+	var key := name + "@" if indoors else name
+	if not _materials.has(key):
+		_materials[key] = own_material(name, indoors)
+	return _materials[key]
 
 
 ## Material só deste dono (o rastro: a lista de pontos não cabe por instância).
-static func own_material(name: String) -> ShaderMaterial:
+static func own_material(name: String, indoors: bool = false) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
-	out.shader = SHADERS[name]
+	out.shader = _indoor_shader(name) if indoors else SHADERS[name]
 	out.render_priority = PRIORITY[name]
 	out.set_shader_parameter("noise_tex", noise())
+	return out
+
+
+const ROOM_FADE := 0.10 ## u: some macio ao chegar na parede (no vão da porta não fica um corte reto)
+const CARD_AT := {"glow": "world - view * ahead", "spark": "at"} ## o ponto da peça, se não é o próprio vértice (o brilho avança para a câmera)
+static var _indoor: Dictionary = {}
+
+
+## #722: o mesmo programa, preso à caixa `room_lo`..`room_hi` do cômodo. Sai do texto do da rua, que não muda nem paga nada por isto.
+static func _indoor_shader(name: String) -> Shader:
+	if _indoor.has(name):
+		return _indoor[name]
+	var place: String = CARD_AT.get(name, "world")
+	var put := "VERTEX = (VIEW_MATRIX * vec4(%s, 1.0)).xyz;" % ("at" if name == "spark" else "world")
+	var code: String = SHADERS[name].code.replace("\r\n", "\n").strip_edges()
+	code = code.replace('#include "common.gdshaderinc"',
+		'#include "res://shaders/power/common.gdshaderinc"\ninstance uniform vec3 room_lo;\ninstance uniform vec3 room_hi;\nvarying vec3 room_at;')
+	code = code.replace(put, put + "\n\troom_at = %s;" % place)
+	code = code.replace("void fragment() {", "void fragment() {\n\tif (any(lessThan(room_at, room_lo)) || any(greaterThan(room_at, room_hi))) {\n\t\tdiscard;\n\t}")
+	code = code.trim_suffix("}") + "\tvec3 room_edge = min(room_at - room_lo, room_hi - room_at);\n" \
+		+ "\tfloat room_in = smoothstep(0.0, %.2f, min(room_edge.x, room_edge.z));\n\tALBEDO *= room_in;\n\tALPHA *= room_in;\n}\n" % ROOM_FADE
+	var out := Shader.new()
+	out.code = code
+	_indoor[name] = out
 	return out
 
 
@@ -135,11 +160,15 @@ static func _cloud(count: int) -> ArrayMesh:
 ## Aquecimento: um programa por quadro diante da câmera (a primeira explosão não trava). Só chamado quando o mundo tem `Presentation`.
 static func prewarm_steps(holder: Node3D) -> Array[Callable]:
 	var out: Array[Callable] = []
-	for name in SHADERS:
+	for step in SHADERS.keys().map(func(n: String) -> Array: return [n, false]) + SHADERS.keys().map(func(n: String) -> Array: return [n, true]):
+		var name: String = step[0]
 		out.append(func():
 			var node := MeshInstance3D.new()
 			node.mesh = mesh("cloud16" if name in ["puff", "spark"] else ("ball" if name == "shell" else "quad"))
-			node.material_override = material(name)
+			node.material_override = material(name, step[1])
+			if step[1]:
+				node.set_instance_shader_parameter("room_lo", Vector3.ONE * -1e6)
+				node.set_instance_shader_parameter("room_hi", Vector3.ONE * 1e6)
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.custom_aabb = AABB(Vector3.ONE * -5.0, Vector3.ONE * 10.0)
 			node.set_instance_shader_parameter("fx", Vector4(0.1, 0.5, 0.004, 0.01)) # quase invisível, mas desenhado
