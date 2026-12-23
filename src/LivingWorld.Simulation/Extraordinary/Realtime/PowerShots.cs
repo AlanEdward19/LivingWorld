@@ -208,10 +208,10 @@ public static class PowerShots
         return Struck(world, npc, target.Id.Value, shot, from, FirstStop(world, npc, shot, from, Reach(world, from, aim ?? from, shot)));
     }
 
-    /// <summary>Nenhum prédio entre os dois.</summary>
+    /// <summary>Nada de pé entre os dois: nem prédio nem construção de um poder.</summary>
     internal static bool InSight(WorldState world, Npc a, Npc b) => Clear(world, Muzzle(world, a), Muzzle(world, b));
 
-    private static bool Clear(WorldState world, ShotPoint from, ShotPoint to) => Trace(world, from, to).Wall is null;
+    private static bool Clear(WorldState world, ShotPoint from, ShotPoint to) => Trace(world, from, to).Stop == to; // a construção de um poder barra sem ser prédio
 
     // --- geometria ---
 
