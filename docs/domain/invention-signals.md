@@ -15,7 +15,7 @@ casa tem de **chegar** a quem mora além do contato do dia a dia (`ContactM`).
 | Toque | qualquer oco percutido que se ouve até lá, com o significado já combinado; viaja a 343 m/s, mais o tempo dos sinais |
 | Código | duas casas combinam o toque quando um recado chega a pé e uma delas já tem com que tocar |
 | Rede | a casa que ouve, tem a sua peça e combinou com a próxima repete o toque (até `MaxRelays`) |
-| Presença | bate ou leva quem está em casa e pode (adulto, fora da cama); ouve quem está em casa; o ausente (viagem, cativeiro) é avisado na volta por quem ficou; casa vazia perde o recado, e a que pede manda outro |
+| Presença | bate ou leva quem está em casa e pode (crescido, do jovem ao idoso, fora da cama); ouve quem está em casa; o ausente (viagem, cativeiro) é avisado na volta por quem ficou; casa vazia perde o recado, e a que pede manda outro |
 | Decisão | quem ouviu decide na chegada se ajuda (`MutualAidSystem`), e segue sabendo por `NewsDays` dias; vale para comida, moeda e água, em remessa ou em mãos |
 
 Eventos: `HelpAsked` (com a célula da casa) → `HelpHeard` (causa: o pedido) → `AidGiven` (causa: o que ouviu).

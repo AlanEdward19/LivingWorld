@@ -293,6 +293,41 @@ public class MessageTests
         Assert.Equal(0, scene.Sink.Count(WorldEventKind.HelpHeard));
     }
 
+    /// <summary>Quem mora só não morre calado: o jovem e o idoso também andam até os seus. Só a criança não vai.</summary>
+    [Theory]
+    [InlineData(15, true)]
+    [InlineData(83, true)]
+    [InlineData(7, false)]
+    public void Whoever_is_grown_and_on_their_feet_carries_the_message(int age, bool goes)
+    {
+        var scene = Build(Signals, Far, needyAge: age);
+        scene.Clock.Run(scene.World, 24 * 3);
+
+        Assert.Equal(goes, scene.Sink.Count(WorldEventKind.HelpAsked) > 0);
+        Assert.Equal(goes, scene.Sink.Count(WorldEventKind.AidGiven) > 0);
+    }
+
+    /// <summary>Quem não tem mais ninguém pede ao vizinho: o de longe também precisa ser avisado, e o socorro dele aponta para o recado. Tem
+    /// moeda e ainda não sabe comprar, como o órfão que fica com a casa: a ajuda vai em comida.</summary>
+    [Fact]
+    public void Someone_with_no_kin_left_sends_word_to_a_distant_neighbour_who_then_feeds_them()
+    {
+        var scene = Build(Signals, Far, needyAge: 15);
+        var orphan = Person(scene.World, "órfão", 15, new CellCoord(1, 9));
+        var alone = House(scene.World, 3, new CellCoord(1, 9), orphan);
+        for (int i = 0; i < 4; i++)
+            House(scene.World, 10 + i, new CellCoord(9, 9 + i), Person(scene.World, "vizinha", 40, new CellCoord(9, 9 + i))).Deposit(new ResourceType(1), 500);
+        scene.Clock.Run(scene.World, 24 * 8);
+
+        var given = scene.Sink.Events.FirstOrDefault(e => e.Event.Kind == WorldEventKind.AidGiven && e.Event.Payload.EndsWith("|food|vizinho", StringComparison.Ordinal)
+            && e.Event.Payload.Split('|')[1] == $"{orphan.Id.Value}").Event;
+        Assert.NotNull(given);
+        var heard = scene.Sink.Events.Single(e => e.Event.EventId == given.CauseEventId).Event;
+        Assert.Equal(WorldEventKind.HelpHeard, heard.Kind);
+        Assert.Equal(given.Payload.Split('|')[0], heard.Payload.Split('|')[0]);
+        Assert.True(alone.Stock.GetValueOrDefault(new ResourceType(1)) > 0);
+    }
+
     [Theory]
     [InlineData(true)] // a dona do oco viajou: só a criança em casa
     [InlineData(false)] // só há criança na casa

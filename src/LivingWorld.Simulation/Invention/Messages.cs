@@ -11,7 +11,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Invention;
 
-/// <summary>O recado (#187): a necessidade de uma casa só chega a quem mora longe quando alguém a leva. A pé, um adulto da casa por dia vai
+/// <summary>O recado (#187): a necessidade de uma casa só chega a quem mora longe quando alguém a leva. A pé, alguém crescido da casa por dia vai
 /// no tempo do caminho e, chegando, combina o que o toque da casa quer dizer. Com um oco que se ouve longe e o código combinado, o pedido
 /// chega na hora a todos ao alcance, e as casas que têm o seu repetem para as de trás. A espera é a frustração que faz inventar.
 /// Consumidor causal: <c>MutualAidSystem</c>, em que só ajuda quem soube.</summary>
@@ -75,14 +75,17 @@ public static class Messages
         npc.IsAlive && world.Crime?.CaptivityOf(npc.Id.Value) is null
         && (npc.CurrentLocation == home.Location || Meters(world, npc.CurrentLocation, home.Location) <= rules.VoiceRangeM);
 
-    private static Domain.Population.Body.LifeStage StageOf(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+    private static bool Grown(WorldState world, Npc npc) =>
+        world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != Domain.Population.Body.LifeStage.Child;
+
+    /// <summary>Quem bate o toque ou leva o recado: crescido (o jovem e o idoso também) e de pé.</summary>
+    private static bool Able(WorldState world, Npc npc) => Grown(world, npc) && !Health.SickBehavior.IsBedridden(world, npc.Id);
 
     /// <summary>Alguém crescido em casa que não seja <paramref name="except"/>: quem ouve o recado pelo ausente ou, com <paramref name="able"/>, quem bate o toque.</summary>
     private static Npc? Someone(WorldState world, SignalRules rules, Household home, NpcId? except = null, bool able = false)
     {
         foreach (var id in home.Members)
-            if (id != except && world.FindNpc(id) is { } m && Present(world, rules, m, home) && StageOf(world, m) != Domain.Population.Body.LifeStage.Child
-                && !(able && Health.SickBehavior.IsBedridden(world, m.Id))) return m;
+            if (id != except && world.FindNpc(id) is { } m && Present(world, rules, m, home) && (able ? Able(world, m) : Grown(world, m))) return m;
         return null;
     }
 
@@ -110,13 +113,12 @@ public static class Messages
         }
         else
         {
-            int adults = 0, away = 0;
+            int able = 0, away = 0;
             foreach (var id in house.Members)
-                if (world.FindNpc(id) is { } m && Present(world, rules, m, house) && StageOf(world, m) == Domain.Population.Body.LifeStage.Adult
-                    && !Health.SickBehavior.IsBedridden(world, m.Id)) adults++;
+                if (world.FindNpc(id) is { } m && Present(world, rules, m, house) && Able(world, m)) able++;
             for (int i = ledger.FirstOf(house.Id.Value); i < ledger.Messages.Count && ledger.Messages[i].HouseholdId == house.Id.Value; i++)
                 if (ledger.Messages[i].DesignId == 0 && now < BackMs(ledger.Messages[i])) away++; // ainda na ida ou na volta
-            if (away >= adults) { Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); return; } // ninguém livre para levar hoje
+            if (away >= able) { Wait(world, ledger, sender, now, world.Calendar.HoursPerDay * 60L, meters); return; } // ninguém livre para levar hoje
             long walk = WalkMs(world, house.Location, home.Location);
             arrive = now + walk;
             Wait(world, ledger, sender, now, 2 * walk / 60_000, meters);
