@@ -18,12 +18,14 @@ static func recorded(name: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/%s.json" % name))
 
 
-## O servidor gravado, com o `/multiverse/*` ausente. O planeta só atende por `home`, como no #751 de hoje.
-static func engine(calls: Array = []) -> Callable:
+## O servidor gravado, com o `/multiverse/*` ausente. O planeta atende pelo id do universo e por `home`; `old` = só por `home`.
+static func engine(calls: Array = [], old := false) -> Callable:
 	return func(path: String) -> Dictionary:
 		calls.append(path)
 		var file: String = {"/cosmos/universe": "cosmos_universe", "/cosmos/systems": "cosmos_systems", "/cosmos/systems/home": "cosmos_system", "/cosmos/events": "cosmos_events",
 			"/planet/home/surface": "planet_surface", "/planet/home/weather": "planet_weather"}.get(path.get_slice("?", 0), "")
+		if not old and path.begins_with("/planet/home_world/"):
+			file = "planet_surface" if path.contains("/surface") else "planet_weather"
 		if path.contains("fromMs=-"):
 			return {"status": 400, "body": {"error": "fromMs: de 0 a 3155760000000000"}}
 		return {"status": 200, "body": recorded(file)} if file != "" else {"status": 404, "body": null}
@@ -75,8 +77,8 @@ func test_the_fields_that_move_the_drawing_come_from_the_engine() -> void:
 	check(nova.strength > _first(list, "comet").strength, "magnitude menor = mais brilho")
 
 
-func _open(calls: Array = []) -> RefCounted:
-	var d := Data.new(engine(calls))
+func _open(calls: Array = [], old := false) -> RefCounted:
+	var d := Data.new(engine(calls, old))
 	await d.open()
 	await d._load_neighbours()
 	await d._load_events(1.95e12)
@@ -96,6 +98,10 @@ func test_the_whole_view_opens_with_the_recorded_answers() -> void:
 func test_the_planet_answers_by_its_id_or_by_home() -> void:
 	var calls: Array = []
 	var d = await _open(calls)
+	check(calls.has("/planet/home_world/surface") and not calls.has("/planet/home/surface"), "o servidor que conhece o id responde por ele")
+	d.close()
+	calls.clear()
+	d = await _open(calls, true)
 	check(calls.any(func(c: String) -> bool: return c.begins_with("/planet/home_world/")), "pede pelo id do cosmos (%s)" % [calls])
 	check(calls.has("/planet/home/surface"), "e, se o servidor não o conhece, por `home`")
 	calls.clear()
@@ -188,7 +194,7 @@ func _drop(v: Node) -> void:
 
 func test_the_first_year_never_asks_for_a_time_before_the_world() -> void:
 	var calls: Array = []
-	var d := Data.new(engine(calls))
+	var d := Data.new(engine(calls, old))
 	await d.open()
 	await d._load_events(3.6e6)
 	check(d.events.size() > 0, "os acontecimentos chegam no primeiro dia do mundo (%s)" % [calls])
@@ -268,6 +274,9 @@ func test_the_sample_speaks_like_the_engine() -> void:
 
 func test_the_site_comes_from_the_engine_when_it_says_so() -> void:
 	var raw := recorded("cosmos_universe")
+	check((await _site_of(raw)).distance_to(Vector2(deg_to_rad(45.0), 0.0)) < 1e-5, "o motor gravado diz: 45° N, 0°")
+	raw.home.erase("lat")
+	raw.home.erase("lon")
 	eq(await _site_of(raw), Model.DEFAULT_SITE, "o servidor que não diz: a latitude de reserva")
 	raw.home["lat"] = null
 	raw.home["lon"] = null
