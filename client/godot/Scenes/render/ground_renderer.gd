@@ -231,7 +231,7 @@ func _continue_pass() -> void:
 			continue
 		var road: Dictionary = drawn_roads[cell]
 		var entry = _cell_cache.get(cell)
-		if entry != null and not anims.has(cell) and entry.road == road and (float(entry.w) >= 1.0 or entry.near == _near(cell)):
+		if entry != null and not anims.has(cell) and entry.road == road and entry.covered == walls.has(cell) and (float(entry.w) >= 1.0 or entry.near == _near(cell)):
 			cache_hits += 1
 			_shown[cell] = entry.shown
 		else:
@@ -239,7 +239,7 @@ func _continue_pass() -> void:
 			var style := _animated(cell, Style.style_of(road))
 			_road_cell(cell, style)
 			# cópia: a célula da rua pode mudar no lugar (chão, umidade) e o mesmo dicionário não diria que mudou
-			entry = {"road": road.duplicate(), "w": float(style.width), "near": _near(cell) if float(style.width) < 1.0 else null,
+			entry = {"road": road.duplicate(), "covered": walls.has(cell), "w": float(style.width), "near": _near(cell) if float(style.width) < 1.0 else null,
 				"shown": _shown[cell], "data": _packed(_pieces), "n": _pieces.size()}
 			if anims.has(cell):
 				_cell_cache.erase(cell)
@@ -269,7 +269,7 @@ func _near(cell: Vector2i) -> Array:
 	for dir in DIRS:
 		var next := cell + dir
 		out.append(float(_shown.get(next, [-1.0])[0]) if drawn_roads.has(next) else (1.0 if fords.has(next) or lot_cells.get(next, {}).get("kind", "") == "path" else 0.0))
-	out.append(1.0 if _trodden_block(cell) else 0.0)
+	out.append(float(_trodden_mask(cell)))
 	return out
 
 
@@ -311,16 +311,27 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 	var center := Grid.to_world(cell, ROAD_Y)
 	center += Vector3(Scenery.cell_hash(cell, 1) - 0.5, 0, Scenery.cell_hash(cell, 2) - 0.5) * 2.0 * jitter
 	var turn := (Scenery.cell_hash(cell, 3) - 0.5) * jitter * 4.0
-	_piece(center, Vector3(w, 0.02, w), color, turn)
+	var covered := walls.has(cell) # #1002: sob a casa o chão é o piso dela
+	if not covered:
+		_piece(center, Vector3(w, 0.02, w), color, turn)
 	if w < 1.0:
 		for dir in DIRS:
+			if covered:
+				break
 			var next := cell + dir
 			if not drawn_roads.has(next) and not fords.has(next) and not (lot_cells.get(next, {}).get("kind", "") == "path"):
 				continue
 			var other := w if not drawn_roads.has(next) else minf(w, float(_shown.get(next, [w])[0]))
 			_arm(center, cell, dir, other, color, ROAD_Y)
-		if _trodden_block(cell): # #673: chão pisado em bloco: o miolo entre quatro trilhas também é terra, não um ladrilho de capim
+		var open := _trodden_mask(cell) # #673: chão pisado em bloco: o miolo entre quatro trilhas também é terra, não um ladrilho de capim
+		if open == 15:
 			_piece(Grid.to_world(cell, ROAD_Y - 0.003) + Vector3(0.5, 0, 0.5), Vector3(1.0, 0.02, 1.0), color)
+		elif open > 0: # #1002: na quina da casa, só os quartos do bloco que ficam fora dela
+			for k in BLOCK.size():
+				if open & (1 << k):
+					_piece(Grid.to_world(cell, ROAD_Y - 0.003) + Vector3(0.25 + 0.5 * BLOCK[k].x, 0, 0.25 + 0.5 * BLOCK[k].y), Vector3(0.5, 0.02, 0.5), color)
+	if covered:
+		return
 	Pieces.surface_detail(_add, cell, center, style)
 	Pieces.puddles(_add, cell, center, w, WeatherLook.puddles(ground))
 	if not style.work.is_empty():
@@ -331,11 +342,23 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 
 ## #673: a célula e as três do canto dela (leste, sul e sudeste) são todas de chão de terra (trilha ou terra batida). Antes só as tiras
 ## se desenhavam: um pátio inteiro pisado virava uma grade de tiras em volta de quadrados, que se lia como calçamento.
+const BLOCK: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 func _trodden_block(cell: Vector2i) -> bool:
-	for step in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+	for step in BLOCK:
 		if not int(drawn_roads.get(cell + step, {}).get("surface", -1)) in [0, 1]:
 			return false
 	return true
+
+
+## #1002: as células de `BLOCK` a pintar (bits): 0 se não é bloco pisado; a coberta por prédio fica de fora.
+func _trodden_mask(cell: Vector2i) -> int:
+	if not _trodden_block(cell):
+		return 0
+	var out := 0
+	for k in BLOCK.size():
+		if not walls.has(cell + BLOCK[k]):
+			out |= 1 << k
+	return out
 
 
 ## Braço do centro da célula até a borda na direção `dir` (rua ou caminho contínuo de uma célula à outra).
