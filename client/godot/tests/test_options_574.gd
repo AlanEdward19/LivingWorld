@@ -193,6 +193,6 @@ func test_the_keys_of_new_actions_give_way_to_what_the_player_had_chosen() -> vo
 		for id in full:
 			check(not seen.has(full[id]), "%s: «%s» e «%s» na mesma tecla" % [old, id, seen.get(full[id], "")])
 			seen[full[id]] = id
-			check(not PlayPrefs.RESERVED.has(full[id]) and not full[id] in [KEY_K, KEY_L, KEY_M, KEY_P], "%s: «%s» numa tecla que já faz outra coisa" % [old, id])
+			check(not PlayPrefs.RESERVED.has(full[id]) and (id == "mind" or not full[id] in [KEY_K, KEY_L, KEY_M, KEY_P]), "%s: «%s» numa tecla que já faz outra coisa" % [old, id])
 		eq(PlayPrefs.sanitize(kept), kept, "guardada e relida, é a mesma")
 		check(PlayPrefs.assign(old, "career", KEY_COMMA).ok, "e trocar outra tecla depois funciona")

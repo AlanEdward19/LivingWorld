@@ -17,13 +17,13 @@ static var _skin: ShaderMaterial
 static var _stone: StandardMaterial3D
 
 
-static func level(state: Dictionary) -> int:
-	return clampi(ceili(float(state.get("damage_pm", 0)) * STEPS / 1000.0), 0, STEPS)
+static func level(info: Dictionary) -> int:
+	return clampi(ceili(float(info.get("damage_pm", 0)) * STEPS / 1000.0), 0, STEPS)
 
 
 ## Veste (ou despe) o prédio já desenhado; de graça quando o degrau é o mesmo. Verdadeiro = nasceram peças (quem o vê translúcido as acerta).
-static func dress(node: Node3D, state: Dictionary, colors: Dictionary = {}) -> bool:
-	var now := level(state)
+static func dress(node: Node3D, info: Dictionary, colors: Dictionary = {}) -> bool:
+	var now := level(info)
 	if node == null or int(node.get_meta("damage", 0)) == now:
 		return false
 	node.set_meta("damage", now)

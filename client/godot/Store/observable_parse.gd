@@ -156,7 +156,6 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"owner_id": _int_or(raw.get("ownerId")), "households": _ids(raw.get("householdIds")),
 		"residents": _ids(raw.get("residentIds")), "workers": _ids(raw.get("workerIds")), "stock": stock,
 		"pantry": _i(raw, "pantryUnits", 0), "closed": _b(raw, "closed", false),
-		"damage_pm": _i(raw, "damagePm", 0), # #692: quanto da estrutura está destruído, em milésimos (só o prédio ferido o traz)
 		"lit": _b(raw, "lit", false), # AD-189: gente acordada dentro depois do pôr do sol (o motor diz)
 	}
 

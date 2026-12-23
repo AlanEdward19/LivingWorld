@@ -145,7 +145,7 @@ static func sanitize(bindings: Dictionary) -> Dictionary:
 
 
 ## #692: quem já usava a tecla de uma ação nova fica com ela; a nova vai para uma tecla livre (quase sempre a que a outra ação deixou), e a
-## troca aparece nas Opções. K, L, M e P são do minimapa, da lista, do som e da planta.
+## troca aparece nas Opções. K, L, M e P são do minimapa, da lista, da mente (ou do som) e da planta.
 static func _give_way(full: Dictionary) -> void:
 	for id in LATER:
 		if full[id] != _default_map()[id] or full.values().count(full[id]) < 2:

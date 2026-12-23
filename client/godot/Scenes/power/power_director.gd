@@ -178,12 +178,14 @@ func _due(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 	if not entry.posed and now_ms >= release - LEAD_MS:
 		entry.posed = true
 		if data.kind in TWO_HANDS or data.kind in ONE_HAND:
+			state.body.aim = _target(state, entry.cast, data.kind)
 			_strike(state, data.kind, entry.cast.duration / 1000.0 if data.kind == "beam" else 0.0)
 	if now_ms >= entry.when:
 		_launch(state, entry, now_ms)
 
 
 func _strike(state: Dictionary, kind: String, seconds: float) -> void:
+	state.body.other_hand = state.actor.driven and open_side.is_valid() and open_side.call() # a outra mão ficaria escondida atrás do corpo
 	state.fire = "fire" if kind in TWO_HANDS else "cast"
 	state.fire_left = maxf(THROW_S if kind == "tether" else FIRE_HOLD_S, seconds)
 	state.body.strike_pose(state.fire, true)
@@ -259,6 +261,13 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	return found.at
 
 
+## O mesmo ponto, só para o corpo se virar para ele; nulo = para a frente.
+func _target(state: Dictionary, cast: Dictionary, kind: String) -> Variant:
+	var spec := {"actor": state.actor}
+	var to: Variant = _aim(cast, kind, spec)
+	return spec.target.position if to == null and spec.get("target") != null else to
+
+
 ## Aonde vai: o ponto em que o motor parou o golpe, a pessoa (o efeito a segue) ou a célula; nada dito = para a frente.
 func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 	var stop: Variant = cast.get("hit_at")
@@ -282,6 +291,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 	return at
 
 
+var open_side := Callable() ## () -> bool: a câmera do jogador mostra o lado de x negativo do corpo que ele conduz
 var node_of := Callable() ## (id) -> o boneco daquela pessoa
 var thread_of := Callable() ## (id, caminho, ponto do motor) -> {at, solids, normal, room}: onde o fio prende na borda do prédio (`power_room.thread`)
 var solids_of := Callable() ## (Vector3, alcance) -> o que está de pé em volta (`power_room.gd`)
@@ -347,7 +357,10 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 			var release: float = entry.cast.get("release", 0.0)
 			if now_ms < release - LEAD_MS:
 				state.wind = clampf((now_ms - entry.cast.start) / maxf(release - entry.cast.start, 1.0), 0.05, 1.0)
+				body.aim = _target(state, entry.cast, layer.catalog.effects[entry.cast.effect].kind)
 			_due(state, entry, now_ms)
+	if state.wind <= 0.0 and state.fire_left <= 0.0:
+		body.aim = null
 	_climb(state, delta, now_ms)
 	_look_around(state, delta)
 	if body.pose == "land":

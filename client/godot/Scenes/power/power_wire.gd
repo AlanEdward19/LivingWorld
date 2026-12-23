@@ -61,6 +61,7 @@ static func _build(app, catalog) -> void:
 		sound.setup(layer)
 		layer.add_child(sound)
 	var director := PowerDirector.new(layer)
+	director.open_side = func() -> bool: return app.rig.ots_side > 0.0 # sobre o ombro direito, quem se vê é a mão direita
 	director.node_of = func(id: int) -> Variant: return app.world_view.npc_nodes.get(id)
 	director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread(app.world_view.building_nodes, id, path, wish)
 	director.solids_of = func(at: Vector3, reach: float) -> Array: return Room.around(at, reach, app.world_view.building_nodes, app.world_view.npcs.room)

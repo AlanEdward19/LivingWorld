@@ -13,6 +13,9 @@ const GROW_S := 0.55 ## a troca de tamanho e o cabelo que sobe passam um pouco d
 const FLASH_S := 0.6
 const FLASH_TOP := 0.8 ## 1 seria o branco: o bastante para esconder a troca, sem apagar a silhueta (de dia o fundo já é claro)
 const CALM_BURN := 0.3 ## com "Reduzir clarões" a energia no corpo não passa deste brilho (acima de 1 seria o branco)
+const SIDED: Array[String] = ["fire", "cast", "swing"] ## poses com lado: a mão que lança (ou segura o fio)
+const AIMED: Array[String] = ["charge", "fire", "cast"] ## poses que se viram para `aim`
+const AIM_MIN_U := 0.3 ## alvo mais perto que isto não tem rumo
 const EXIT_S := 0.24 ## da pose de poder de volta à de sempre
 const SKIN_MIX := 0.65 ## quanto o `tint` cobre a pele
 const HEAD_RIM := 0.06
@@ -147,8 +150,14 @@ func _undress() -> void:
 	a._refresh_face()
 
 
+var aim: Variant = null ## o ponto do mundo a que o uso de agora vai (nulo = para onde o corpo já olha)
+var other_hand := false ## lança com a mão de x negativo (a do lado aberto da câmera, em quem o jogador conduz)
+
+
 ## Solta tudo (a pessoa saiu de cena ou o mundo trocou de catálogo): o corpo de sempre, no mesmo quadro.
 func remove() -> void:
+	other_hand = false
+	aim = null
 	form = {}
 	pose = ""
 	_now = {}
@@ -361,7 +370,7 @@ func _pose(dt: float) -> void:
 	if _now.is_empty():
 		_now = base
 	if pose != "":
-		var goal := Poses.target(pose, _clock, power, turn)
+		var goal := _goal(pose, _clock, turn)
 		_grip(goal)
 		var w := 1.0 - exp(-float(Poses.RATE[pose]) * dt)
 		_mix(goal, w)
@@ -375,6 +384,17 @@ func _pose(dt: float) -> void:
 			return
 		_mix(base, clampf(dt / maxf(EXIT_S - _out + dt, dt), 0.0, 1.0))
 	_draw(a, dt)
+
+
+func _goal(name: String, t: float, turning: float) -> Dictionary:
+	var goal := Poses.target(name, t, power, turning)
+	if other_hand and name in SIDED:
+		goal = Poses.mirror(goal)
+	if aim != null and name in AIMED:
+		var to: Vector3 = (aim - _actor.position) * Vector3(1, 0, 1)
+		if to.length() > AIM_MIN_U:
+			goal = Poses.face(goal, angle_difference(_actor.rotation.y, atan2(to.x, to.z)))
+	return goal
 
 
 ## O que o corpo desenha agora, em alvos (para sair dele e voltar a ele sem estalo).
@@ -404,7 +424,7 @@ func _grip(goal: Dictionary) -> void:
 	goal.head = Quaternion.from_euler(goal.head)
 	goal.soles = []
 	for i in 2:
-		var sole := Quaternion.from_euler(Vector3(goal.toes[i], 0, 0))
+		var sole := Quaternion.from_euler(Vector3(goal.toes[i], goal.get("yaw", 0.0), 0))
 		goal.soles.append(goal.body * sole if pose in Poses.AIRBORNE else sole)
 
 
@@ -436,7 +456,7 @@ func _bones(at: Dictionary) -> Array:
 func cramped(name: String) -> bool:
 	if solids.is_empty():
 		return false
-	var goal := Poses.target(name, _clock if name == pose else 0.0, power, 0.0)
+	var goal := _goal(name, _clock if name == pose else 0.0, 0.0)
 	goal.body = Quaternion.from_euler(goal.body)
 	goal.head = Quaternion.from_euler(goal.head)
 	return Room.push(_world(Vector3.ZERO), _bones(goal), solids).length() > CRAMPED_U * _actor.scale.y
@@ -655,7 +675,7 @@ static func socket(a, name: String) -> Vector3:
 				if a._rig != null and a._rig.active:
 					end = Vector3(0, -Pose.UPPER_ARM, 0) + a._rig._elbows[i].basis * Vector3(0, -Pose.FOREARM - 0.05, 0)
 				ends.append(arm * end)
-			# só a pose de disparo junta as duas mãos; em qualquer outra o meio delas é a barriga: sai da mão direita
-			at = (ends[0] + ends[1]) * 0.5 if a.power != null and a.power.pose == "fire" else ends[1]
-			at += Vector3(0, 0, 0.05)
+			# só a pose de disparo junta as duas mãos; em qualquer outra o meio delas é a barriga: sai da mão que lança
+			at = (ends[0] + ends[1]) * 0.5 if a.power != null and a.power.pose == "fire" else ends[0 if a.power != null and a.power.other_hand else 1]
+			at += Basis(Vector3.UP, a._body.rotation.y) * Vector3(0, 0, 0.05)
 	return a.basis * at

@@ -43,6 +43,8 @@ func test_no_part_of_the_body_goes_under_the_ground_in_any_power_pose() -> void:
 					actor.power.wear(forms[form_id])
 				for name in Poses.NAMES:
 					# entra (de pé ou andando), fica e sai, na carga cheia e vazia, curvando para os dois lados
+					actor.power.other_hand = seen % 4 > 1
+					actor.power.aim = [null, Vector3(6, 0, 1), Vector3(-2, 0, -5)][seen % 3]
 					actor.power.strike_pose(name, true)
 					actor.power.power = float(seen % 2)
 					actor.power.turn = [-2.5, 0.0, 2.5][seen % 3]
@@ -108,6 +110,32 @@ func test_the_hands_go_to_where_the_effect_is_born() -> void:
 		actor.advance(0.034)
 	check((actor.power_socket("hands") as Vector3).z < hands.z - 0.1, "e descem depois")
 	actor.free()
+
+
+## Quem conduz fica parado de lado para a mira: o corpo se vira para o alvo, de pé, e lança com a mão que a câmera mostra.
+func test_the_caster_stands_up_and_points_at_the_target_with_the_open_hand() -> void:
+	for turned in [0.0, 1.9]:
+		for aim in [Vector3(0, 0, 6), Vector3(5, 0, 2), Vector3(-3, 0, -5)]:
+			for other in [false, true]:
+				for name in ["fire", "cast"]:
+					var actor := _actor(1, BODIES[0], true)
+					actor.rotation.y = turned
+					actor.power.aim = aim
+					actor.power.other_hand = other
+					actor.power.strike_pose(name, true)
+					for _i in 14:
+						actor.advance(0.034)
+					var what := "%s, corpo a %.1f, alvo %s, outra mão %s" % [name, turned, aim, other]
+					var to: Vector3 = (aim - actor.position).slide(Vector3.UP).normalized()
+					var hand: Vector3 = actor.power_socket("hands").slide(Vector3.UP)
+					check(hand.normalized().dot(to) > 0.85, "%s: o braço aponta para o alvo (%s)" % [what, hand])
+					if name == "cast":
+						var left := to.cross(Vector3.DOWN) # à esquerda de quem encara o alvo é o lado de x positivo
+						check(hand.dot(left) * (-1.0 if other else 1.0) > 0.0, "%s: sai da mão certa" % what)
+					var up: Vector3 = (actor.basis * actor._body.basis * Vector3.UP).normalized()
+					check(up.y > cos(deg_to_rad(8.0)), "%s: tronco firme (%s)" % [what, up])
+					check(actor._rig._pelvis.position.y > 0.31, "%s: sem agachar (quadril em %.3f)" % [what, actor._rig._pelvis.position.y])
+					actor.free()
 
 
 func test_who_has_no_power_pays_nothing() -> void:

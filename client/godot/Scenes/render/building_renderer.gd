@@ -137,7 +137,7 @@ func rework(info: Dictionary, state: Dictionary) -> void:
 func restyle(info: Dictionary, state: Dictionary) -> void:
 	if not work_of.call(int(info.id)).is_empty():
 		return # canteiro: o estado de prédio (função, luz) não muda a obra
-	_hurt(int(info.id), state)
+	_hurt(int(info.id), info)
 	if String(dressed.get(int(info.id), "")) != signature(state):
 		upsert(info, state)
 	else:
@@ -145,8 +145,8 @@ func restyle(info: Dictionary, state: Dictionary) -> void:
 
 
 ## #692: o dano de agora no prédio já desenhado; a ferida nova nasce tão translúcida quanto a peça que ela cobre.
-func _hurt(id: int, state: Dictionary) -> void:
-	if Damage.dress(nodes.get(id), state, WALL_COLORS) and (xray or faded.has(id) or opened.has(id)):
+func _hurt(id: int, info: Dictionary) -> void:
+	if Damage.dress(nodes.get(id), info, WALL_COLORS) and (xray or faded.has(id) or opened.has(id)):
 		_fade(id, FADE if faded.has(id) else 0.0)
 
 
@@ -216,7 +216,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	var parts := _merge(node, drawn, state)
 	Cost.add("building_merge", started)
 	add_child(node)
-	Damage.dress(node, state, WALL_COLORS)
+	Damage.dress(node, info, WALL_COLORS)
 	nodes[int(info.id)] = node
 	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()), node.get_meta("props", []), node.get_meta("door_out", Vector3(0, 0, 1)))
 	if not parts.is_empty():

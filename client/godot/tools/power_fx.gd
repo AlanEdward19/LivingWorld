@@ -311,7 +311,7 @@ func _damaged() -> void:
 		var plan: Array = []
 		for cell in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2)] + ([] if i == 1 else [Vector2i(2, 2)]):
 			plan.append({"cell": cell, "material": i % 2 if cell != Vector2i(1, 2) else 3})
-		town.upsert({"id": 40 + i, "cell": Vector2i(-9 + i * 5, -4), "floors": 1 + i % 2, "type": i, "footprint": plan, "walls": [], "doors": [{"cell": Vector2i(1, 2), "side": 2}]}, {"building_id": 40 + i, "function": "structure", "damage_pm": pms[i]})
+		town.upsert({"id": 40 + i, "cell": Vector2i(-9 + i * 5, -4), "floors": 1 + i % 2, "type": i, "footprint": plan, "walls": [], "doors": [{"cell": Vector2i(1, 2), "side": 2}], "damage_pm": pms[i]}, {"building_id": 40 + i, "function": "structure"})
 	for shot in [["rua", Vector3(0.5, 2.6, 8.5), Vector3(0.5, 0.9, -2)], ["cima", Vector3(9, 11, 9), Vector3(0.5, 0, -2)], ["perto", Vector3(3.2, 1.1, 2.4), Vector3(3.0, 0.9, -1)], ["ruina", Vector3(6.0, 1.3, 2.6), Vector3(7.6, 0.9, -1.2)]]:
 		cam.position = shot[1]
 		cam.look_at(shot[2])

@@ -40,6 +40,29 @@ static func on_body(out: Dictionary, p: Vector3) -> Vector3:
 	return out.hip + Basis.from_euler(out.body) * (p - Vector3(0, Pose.HIP_Y, 0))
 
 
+## A mesma pose pelo outro lado (a mão que lança passa a ser a outra).
+static func mirror(out: Dictionary) -> Dictionary:
+	var flip := Vector3(-1, 1, 1)
+	out.hip *= flip
+	out.body *= Vector3(1, -1, -1)
+	out.head *= Vector3(1, -1, -1)
+	for key in ["hands", "feet", "knees"]:
+		out[key] = [out[key][1] * flip, out[key][0] * flip]
+	out.toes = [out.toes[1], out.toes[0]]
+	return out
+
+
+## A pose inteira virada para outro rumo (`yaw` em volta do pé): quem lança encara o alvo mesmo parado de lado para ele.
+static func face(out: Dictionary, yaw: float) -> Dictionary:
+	var to := Basis(Vector3.UP, yaw)
+	out.hip = to * (out.hip as Vector3)
+	out.body.y += yaw
+	for key in ["hands", "feet", "knees"]:
+		out[key] = [to * (out[key][0] as Vector3), to * (out[key][1] as Vector3)]
+	out.yaw = yaw
+	return out
+
+
 static func _make(hip: Vector3, body: Vector3, head: Vector3) -> Dictionary:
 	return {"hip": hip, "body": body, "head": head, "hands": [Vector3.ZERO, Vector3.ZERO], "feet": [Vector3.ZERO, Vector3.ZERO],
 		"toes": [0.0, 0.0], "knees": [Vector3(-0.15, 0, 1), Vector3(0.15, 0, 1)]}
@@ -68,14 +91,14 @@ static func _charge(t: float, k: float) -> Dictionary:
 	return out
 
 
-## Disparar com as duas mãos: recolhe junto do quadril, gira e empurra; depois segura o coice.
+## Disparar com as duas mãos: recolhe junto do quadril, gira e empurra; depois segura o coice. O tronco fica firme e em pé: a base é que é larga.
 static func _fire(t: float) -> Dictionary:
 	var push := smoothstep(0.10, 0.20, t)
 	var kick := exp(-maxf(t - 0.20, 0.0) * 9.0) * push
 	var hum := sin(t * 58.0) * 0.004 * push
-	var out := _make(Vector3(0, 0.285, lerpf(-0.05, 0.05, push) - 0.03 * kick), Vector3(lerpf(0.04, 0.22, push) - 0.10 * kick, lerpf(-0.75, 0.0, push), 0), Vector3(-0.12, lerpf(0.7, 0.0, push), 0))
+	var out := _make(Vector3(0, 0.315, lerpf(-0.03, 0.02, push) - 0.02 * kick), Vector3(lerpf(0.02, 0.09, push) - 0.07 * kick, lerpf(0.75, 0.30, push), 0), Vector3(-0.12, lerpf(-0.7, -0.30, push), 0)) # aberto para o lado que lança: de costas, as mãos aparecem
 	_arms(out, Vector3(0.10, 0.50, 0.17).lerp(Vector3(-0.045, 0.80, 0.33 - 0.04 * kick + hum), push), Vector3(0.23, 0.50, 0.10).lerp(Vector3(0.045, 0.77, 0.33 - 0.04 * kick - hum), push))
-	out.feet = [Vector3(-0.11, SOLE, 0.17), Vector3(0.13, SOLE, -0.19)]
+	out.feet = [Vector3(-0.10, SOLE, 0.13), Vector3(0.12, SOLE, -0.14)]
 	out.knees = [Vector3(-0.2, 0, 1), Vector3(0.45, 0, 1)]
 	return out
 
@@ -84,9 +107,9 @@ static func _fire(t: float) -> Dictionary:
 static func _cast(t: float) -> Dictionary:
 	var push := smoothstep(0.08, 0.18, t)
 	var kick := exp(-maxf(t - 0.18, 0.0) * 8.0) * push
-	var out := _make(Vector3(0, 0.30, lerpf(-0.03, 0.04, push)), Vector3(0.10 * push, lerpf(-0.6, 0.30, push), 0), Vector3(-0.05, lerpf(0.5, -0.26, push), 0))
-	_arms(out, Vector3(-0.25, 0.72, 0.16).lerp(Vector3(-0.33, 0.58, -0.10), push), Vector3(0.36, 0.86, -0.14).lerp(Vector3(0.12, 0.84 + 0.02 * kick, 0.34 - 0.05 * kick), push))
-	out.feet = [Vector3(-0.10, SOLE, 0.14), Vector3(0.12, SOLE, -0.16)]
+	var out := _make(Vector3(0, 0.326, lerpf(-0.02, 0.02, push)), Vector3(0.03 * push, lerpf(0.6, -0.08, push), 0), Vector3(-0.03, lerpf(-0.5, 0.06, push), 0)) # o ombro da mão que lança recua e volta: o braço sai reto dele, sem cruzar o peito
+	_arms(out, Vector3(-0.25, 0.72, 0.16).lerp(Vector3(-0.33, 0.58, -0.10), push), Vector3(0.36, 0.86, -0.14).lerp(Vector3(0.17, 0.84 + 0.02 * kick, 0.34 - 0.05 * kick), push))
+	out.feet = [Vector3(-0.09, SOLE, 0.10), Vector3(0.11, SOLE, -0.12)]
 	out.knees = [Vector3(-0.2, 0, 1), Vector3(0.4, 0, 1)]
 	return out
 
