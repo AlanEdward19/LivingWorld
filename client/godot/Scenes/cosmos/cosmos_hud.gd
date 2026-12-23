@@ -1,0 +1,155 @@
+extends Control
+## #689: o que se lê sobre o cosmos: nomes no lugar certo (sem um em cima do outro), a escada de escalas à direita e a ficha do clique.
+
+const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
+const Names := preload("res://Scenes/cosmos/cosmos_names.gd")
+const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
+const Card := preload("res://Scenes/cosmos/cosmos_card.gd")
+const HINT := "Roda: aproximar e afastar  ·  Arrastar: girar  ·  Clique: dados e viagem  ·  Esc: voltar para casa"
+const MAX_LABELS := 26
+
+var view
+var card
+var labels: Array = [] ## [{text, at, strong}] do último quadro (testes leem)
+var _ladder: VBoxContainer
+var _rungs: Array = []
+var _title: Label
+var _measure: Label
+var _hint: Label
+var _age := 0.0
+var _saying := 0.0 ## segundos que o aviso ainda fica
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if view.host.ui_theme() != null:
+		theme = view.host.ui_theme()
+	_title = _label(24, Color(0.96, 0.97, 1.0))
+	_measure = _label(15, Color(0.72, 0.80, 0.95))
+	_hint = _label(14, Color(0.72, 0.80, 0.95))
+	_hint.text = HINT
+	_ladder = VBoxContainer.new()
+	_ladder.add_theme_constant_override("separation", 4)
+	add_child(_ladder)
+	for i in range(Scale.RUNGS.size() - 1, -1, -1): # do mais longe, em cima, à casa
+		var rung: Array = Scale.RUNGS[i]
+		var button := Button.new()
+		button.text = rung[0]
+		button.focus_mode = Control.FOCUS_NONE
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(108, 30)
+		button.pressed.connect(func() -> void: view.go_level(rung[1]))
+		_ladder.add_child(button)
+		_rungs.append(button)
+	card = Card.new()
+	card.view = view
+	add_child(card)
+
+
+func _label(size_px: int, color: Color) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", size_px)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0.0, 0.01, 0.04, 0.85))
+	label.add_theme_constant_override("outline_size", 6)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	return label
+
+
+## Um aviso no lugar da linha de ajuda, por alguns segundos.
+func say(what: String) -> void:
+	_hint.text = what
+	_saying = 6.0
+
+
+func follow(delta: float) -> void:
+	_age += delta
+	if _saying > 0.0:
+		_saying -= delta
+		if _saying <= 0.0:
+			_hint.text = HINT
+	var u: float = view.camera.level
+	modulate.a = smoothstep(0.03, 0.14, u)
+	_title.text = view.place_name()
+	_measure.text = "%s  ·  altura da vista: %s" % [view.scale_name(), Text.length(view.camera.height)]
+	var top := 66.0
+	_title.position = Vector2(24.0, top)
+	_measure.position = Vector2(24.0, top + 32.0)
+	_hint.position = Vector2(24.0, size.y - 38.0)
+	_hint.modulate.a = 1.0 if _saying > 0.0 else 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
+	_ladder.position = Vector2(size.x - 132.0, (size.y - _ladder.size.y) * 0.5)
+	card.position = Vector2(24.0, top + 74.0)
+	for i in _rungs.size():
+		_rungs[i].set_pressed_no_signal(Scale.RUNGS.size() - 1 - i == Scale.rung(u))
+	_collect(u)
+	queue_redraw()
+
+
+## Quem ganha nome: o que está sob o cursor sempre; o resto por importância, sem sobrepor.
+func _collect(u: float) -> void:
+	var wanted: Array = [] # [importância, texto, ponto, raio, presença, forte]
+	var hovered: Dictionary = view.hovered
+	for id in view.bodies.on_screen:
+		var s: Dictionary = view.bodies.on_screen[id]
+		var hot: bool = hovered.get("id", "") == id
+		if String(id).begins_with("incursion:"):
+			wanted.append([80.0, view.name_of({"kind": "body", "id": id}), s.at, s.px, s.show, hot])
+			continue
+		var b: Dictionary = view.model.body(id)
+		var alone: bool = id == view.model.body_id and u < 1.6
+		if (s.px > size.y * 0.16 or alone) and not hot: # o corpo que enche a tela já está no título
+			continue
+		wanted.append([(200.0 if hot else 0.0) + (60.0 if b.is_star else 0.0) + log(b.radius), view.model.body_name(id), s.at, s.px, s.show, hot])
+	for id in view.heavens.seen:
+		var hot: bool = hovered.get("id", "") == id
+		var label: String = view.name_of({"kind": "star", "id": id})
+		if hot or Names.given(view.data.neighbour(id).get("name", ""), id) or id == view.data.universe.system:
+			var s: Dictionary = view.heavens.seen[id]
+			wanted.append([200.0 if hot else (90.0 if id == view.data.universe.system else 50.0), label, s.at, 9.0, s.show, hot])
+	for id in view.multiverse.seen:
+		var s: Dictionary = view.multiverse.seen[id]
+		wanted.append([200.0 if hovered.get("id", "") == id else 40.0, view.name_of({"kind": "universe", "id": id}), s.at, s.px * 1.08, s.show, hovered.get("id", "") == id])
+	if u < 0.62:
+		for city in view.host.cities():
+			if view.lights.seen.has(city.id):
+				var s: Dictionary = view.lights.seen[city.id]
+				wanted.append([float(city.people), city.name, s.at, s.px, s.show * (1.0 - smoothstep(0.42, 0.62, u)), hovered.get("id", "") == city.id])
+	wanted.sort_custom(func(a, b): return a[0] > b[0])
+	labels.clear()
+	var used: Array[Rect2] = [Rect2(_ladder.position, _ladder.size).grow(6.0), Rect2(Vector2(16, 60), Vector2(430, 62)), Rect2(Vector2(16, size.y - 44.0), Vector2(700, 40))]
+	if card.visible:
+		used.append(card.get_rect())
+	var font := get_theme_default_font()
+	for w in wanted:
+		if w[4] < 0.2 or labels.size() >= MAX_LABELS:
+			continue
+		var width: float = font.get_string_size(w[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var box := Rect2(w[2] + Vector2(-width * 0.5, minf(w[3], 260.0) + 7.0), Vector2(width, 18.0))
+		if box.end.y > size.y - 8.0:
+			box.position.y = w[2].y - w[3] - 26.0
+		var free := box.position.x > 4.0 and box.end.x < size.x - 4.0 and box.position.y > 56.0
+		for other in used:
+			if other.intersects(box.grow(3.0)):
+				free = false
+		if free:
+			used.append(box)
+			labels.append({"text": w[1], "at": box.position + Vector2(0.0, 14.0), "strong": w[5], "alpha": w[4]})
+
+
+func _draw() -> void:
+	var font := get_theme_default_font()
+	for l in labels:
+		var tint := Color(1.0, 0.93, 0.72) if l.strong else Color(0.83, 0.89, 1.0)
+		tint.a = l.alpha * (1.0 if l.strong else 0.86)
+		draw_string_outline(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0.0, 0.01, 0.04, 0.8 * tint.a))
+		draw_string(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, tint)
+	if view.hovered.is_empty():
+		return
+	for group in [view.lights.seen, view.multiverse.seen, view.heavens.seen, view.bodies.on_screen]:
+		if group.has(view.hovered.id):
+			var s: Dictionary = group[view.hovered.id]
+			if s.px < size.y * 0.4:
+				draw_arc(s.at, maxf(s.px + 5.0, 11.0), 0.0, TAU, 48, Color(1.0, 0.86, 0.5, 0.75 * s.show), 1.5, true)
+			return

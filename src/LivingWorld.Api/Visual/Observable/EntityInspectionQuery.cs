@@ -160,7 +160,7 @@ public static class EntityInspectionQuery
         {
             var views = new List<EntityEventView>();
             if (sink is not null)
-                foreach (var evt in sink.NewestMatching(evt => (factParticipant is null || !PeopleHistory.IsOfCreature(evt.SourceSystem)) && match(EventInvolvementReader.Read(world, evt)), RecentTake, ScanLimit))
+                foreach (var evt in sink.NewestMatching(evt => (factParticipant is null || !SignificanceCalculator.IsOfNature(evt.SourceSystem)) && match(EventInvolvementReader.Read(world, evt)), RecentTake, ScanLimit))
                     views.Add(View(evt));
             if (factParticipant is { } person)
                 foreach (var fact in world.HistoryIndex.ByEntity(new NpcId(person)).Reverse().Select(world.FindFact).OfType<Fact>().Take(RecentTake))

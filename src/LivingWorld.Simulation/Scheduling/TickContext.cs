@@ -29,7 +29,7 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         if (world.HistoryRules.Enabled && kind is not (WorldEventKind.FactRecorded
             or WorldEventKind.ReportConverted or WorldEventKind.CompensatingCorrection
             or WorldEventKind.PossessionResisted or WorldEventKind.NpcInstantiated)
-            && SignificanceCalculator.CanMeetThreshold(kind, world.HistoryRules) && !PeopleHistory.IsOfCreature(sourceSystem))
+            && SignificanceCalculator.CanMeetThreshold(kind, world.HistoryRules))
             SignificanceCalculator.TryRecord(
                 new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem), world, world.HistoryRules);
         sink?.Record(new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem));

@@ -51,15 +51,17 @@ public class PeopleHistoryTests
     [InlineData(FaunaLifecycleSystem.SystemName, WorldEventKind.Starvation, "1")]
     [InlineData(FloraLifecycleSystem.SystemName, WorldEventKind.Birth, "1|2")]
     [InlineData(FloraLifecycleSystem.SystemName, WorldEventKind.Death, "1")]
-    public void A_litter_a_sprout_and_a_dead_animal_stay_in_the_log_and_out_of_history(string system, WorldEventKind kind, string payload)
+    public void A_fact_that_says_which_animal_it_is_about_is_read_and_is_never_of_a_person(string system, WorldEventKind kind, string payload)
     {
-        var world = NewWorld();
-        var sink = new Sink();
-        var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
-        ctx.LogEvent(kind, payload, system);
-        Assert.Single(sink.Events);
-        Assert.Empty(world.Facts);
-        Assert.Equal("not_people", SignificanceCalculator.TryRecord(sink.Events[0], world, world.HistoryRules).Error);
+        var (world, _) = ScenarioRunner.Create(91, initialPopulation: 6, historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.1 });
+        new TickContext(world, world.Rng, world.Scheduler).LogEvent(kind, payload, system); // #898: gravado com o bicho ou a planta
+        var fact = Assert.Single(world.Facts);
+        foreach (var read in new[] { world, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)) })
+        {
+            Assert.Equal([fact.Id], read.HistoryIndex.ByKind(kind));
+            Assert.Empty(read.HistoryIndex.ByEntity(new NpcId(1)));
+            Assert.False(read.HistoryIndex.HasDoubt);
+        }
     }
 
     [Fact]
