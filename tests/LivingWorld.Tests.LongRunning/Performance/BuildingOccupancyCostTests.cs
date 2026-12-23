@@ -73,7 +73,7 @@ public class BuildingOccupancyCostTests(ITestOutputHelper output)
         return each;
     }
 
-    /// <summary>A balança pesa certo: um vetor e um dicionário conhecidos, o que é partilhado uma vez só, e o que está dentro de um struct.</summary>
+    /// <summary>A balança pesa certo: um vetor de tamanho conhecido, o que é partilhado uma vez só, e o que está dentro de um struct.</summary>
     [Fact]
     public void The_scale_weighs_each_object_once()
     {
