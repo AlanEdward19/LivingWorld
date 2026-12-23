@@ -67,6 +67,10 @@ public sealed record CityLayoutRules(
     /// (<see cref="SideSetbackCells"/>, ou parede-meia). 0 = como antes (o fundo de uma fileira podia encostar a 1 célula da frente da outra).</summary>
     public int RowGapCells { get; init; } = 2;
 
+    /// <summary>#659 (AD-421): a maior parte do lado do mapa que o largo ocupa. Num mapa apertado o largo encolhe abaixo de <see cref="SquareRadiusCells"/>
+    /// antes de tirar a terra das casas: um quarto do lado deixa o largo padrão inteiro nos mundos do menu. 0 = sem limite, como antes.</summary>
+    public double SquareMapShare { get; init; } = 0.25;
+
     /// <summary>AD-176: rua de verdade (pisoteio, superfície, rota, calçamento). O traçado acima vira só a reserva de espaço.</summary>
     public StreetRules Streets { get; init; } = StreetRules.Default;
 
@@ -74,6 +78,11 @@ public sealed record CityLayoutRules(
 
     /// <summary>A regra de antes do AD-173, para medir pareado.</summary>
     public static CityLayoutRules Off { get; } = new(Enabled: false);
+
+    /// <summary>O raio do largo neste mapa: o pedido, até <see cref="SquareMapShare"/> do menor lado.</summary>
+    public int SquareRadiusOn(int mapWidth, int mapHeight) =>
+        SquareMapShare <= 0 ? Math.Max(0, SquareRadiusCells)
+            : Math.Clamp((int)(Math.Min(mapWidth, mapHeight) * SquareMapShare / 2), 0, Math.Max(0, SquareRadiusCells));
 
     /// <summary>Maior quintal da frente possível (alcance da porta até a rua).</summary>
     public int MaxFrontYardCells() => Math.Max(0, FrontYardCells);

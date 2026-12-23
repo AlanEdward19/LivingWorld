@@ -59,26 +59,20 @@ public class VillageStreets659Tests
         Assert.True(plan.RowGaps > 0 && plan.NarrowFronts > 0, plan.Line("sem o vão"));
     }
 
-    /// <summary>O mundo salvo antes da AD-421 não tem os dois campos: ele abre com as casas onde estavam, nenhuma muda de lugar nem de porta.</summary>
+    /// <summary>Um mundo salvo pelo código de antes da AD-421 (arquivo gravado por ele, 5 dias de vila-pequena e 12 casas sem posição gravada, as
+    /// derivadas de quando falta terra) abre com cada prédio no mesmo lugar, com a mesma porta e o mesmo quintal que aquele código dava.</summary>
     [Fact]
-    public void A_world_saved_before_the_lane_and_row_fields_reopens_with_the_same_lots_and_doors()
+    public void A_world_saved_before_these_rules_reopens_with_the_same_lots_and_doors()
     {
-        var root = JsonNode.Parse(LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
-        root["Seed"] = 1UL;
-        root["CityLayout"]!["RowGapCells"] = 0;
-        root["CityLayout"]!["LaneWidthCells"] = 1;
-        var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
-        // casas sem posição gravada (as derivadas, de quando faltou terra) também não podem andar
-        var city = world.ActiveCities().First();
-        var house = world.Buildings.First(b => b.City == city.Id && CityOccupancy.IsDwelling(world, b.BuildingTypeId));
-        for (int i = 0; i < 12; i++) world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), city.Id, house.BuildingTypeId, 0, shape: house.Shape));
+        string file = Path.Combine(SandboxFixtures.RepoRoot(), "tests", "fixtures", "saves", "vila-pequena-antes-da-ad421");
+        using var reader = new StreamReader(new System.IO.Compression.GZipStream(File.OpenRead(file + ".json.gz"), System.IO.Compression.CompressionMode.Decompress));
+        string saved = reader.ReadToEnd();
+        Assert.DoesNotContain("RowGapCells", saved, StringComparison.Ordinal); // é mesmo o formato antigo
+        var world = WorldSnapshot.Deserialize(saved);
+        Assert.Equal(12, world.Buildings.Count(b => b.Position is null));
 
-        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
-        Assert.Equal(2, RemoveEverywhere(saved, "LaneWidthCells", "RowGapCells"));
-        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
-
-        Assert.Equal(Lots(world), Lots(reopened));
-        Assert.Equal(0, StreetLayoutStats.Measure(reopened).Unreachable);
+        Assert.Equal(File.ReadAllLines(file + ".lotes.txt"), Lots(world));
+        Assert.Equal(0, StreetLayoutStats.Measure(world).Unreachable);
     }
 
     /// <summary>A vila que cresce depois da semeadura segue a mesma regra: a casa nova da fila de obra deixa rua e quintal.</summary>
@@ -120,6 +114,34 @@ public class VillageStreets659Tests
         Assert.True(plan.Dwellings >= 11 && plan.SquareOpen == plan.SquareCells && plan.Unreachable == 0, plan.Line("24 x 24"));
     }
 
+    /// <summary>O largo que encolhe não muda nenhum mundo do jogo: com e sem o limite, as ruas e os lotes são os mesmos.</summary>
+    [Theory]
+    [InlineData("default.json", 1UL)]
+    [InlineData("periods/medieval.json", 1UL)]
+    [InlineData("sandbox-casal", 275UL)]
+    [InlineData("vila-pequena", 1UL)]
+    [InlineData("cidade-media", 4242UL)]
+    [InlineData("grande-metropole", 3UL)]
+    public void The_square_limit_changes_no_world_of_the_game(string source, ulong seed)
+    {
+        string payload = source.EndsWith(".json", StringComparison.Ordinal)
+            ? File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", source))
+            : LivingWorld.Api.Periods.DefaultPeriodSeeder.DataPayloadFor(source) ?? LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor(source);
+        (string[] Lots, List<CellCoord> Streets) Plan(double? share)
+        {
+            var root = JsonNode.Parse(payload)!;
+            root["Seed"] = seed;
+            if (share is { } s) root["CityLayout"]!["SquareMapShare"] = s;
+            var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+            return (Lots(world), [.. world.ActiveCities().SelectMany(c => CityStreets.Of(world, c).Cells)]);
+        }
+        var with = Plan(null);
+        var without = Plan(0);
+        Assert.NotEmpty(with.Lots);
+        Assert.Equal(without.Lots, with.Lots);
+        Assert.Equal(without.Streets, with.Streets);
+    }
+
     /// <summary>A casa pronta da fila da cidade, pelo caminho de <see cref="ConstructionSystem"/>; falso se só coubesse sobre rua ou água.</summary>
     private static bool AddHouse(WorldState world)
     {
@@ -140,23 +162,10 @@ public class VillageStreets659Tests
         });
     }
 
-    private static List<string> Lots(WorldState world) =>
+    private static string[] Lots(WorldState world) =>
         [.. world.ActiveCities().SelectMany(city => CityStreets.Placed(world, city)).Select(p =>
         {
-            var (door, facing) = LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(p.Building));
-            return $"{p.Building.Id.Value} em {p.Origin} porta {door} para {facing} quintal {p.Croft}";
+            var door = LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(p.Building)).Door;
+            return $"{p.Building.Id.Value} {p.Origin.X},{p.Origin.Y} porta {door.X},{door.Y} quintal {p.Croft}";
         })];
-
-    private static int RemoveEverywhere(JsonNode? node, params string[] names)
-    {
-        int removed = 0;
-        if (node is JsonObject obj)
-        {
-            foreach (var name in names) if (obj.Remove(name)) removed++;
-            foreach (var (_, child) in obj.ToList()) removed += RemoveEverywhere(child, names);
-        }
-        else if (node is JsonArray array)
-            foreach (var child in array) removed += RemoveEverywhere(child, names);
-        return removed;
-    }
 }

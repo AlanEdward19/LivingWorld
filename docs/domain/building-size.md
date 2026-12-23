@@ -26,7 +26,7 @@ pessoa. Vista de dentro (1ª e 3ª pessoa), a vila parecia de brinquedo. Agora o
   a lado), principal até 60 células, travessas a cada 22, quintal de lavrador 3 e de artesão 2 células (#659, AD-421).
 - Vão entre fileiras (#659, AD-421): `RowGapCells` = 2 células na frente e no fundo de todo prédio, na largura dele, sem outro prédio
   (calçada e rua na frente, quintal ou horta no fundo); o vizinho de lado na mesma fileira segue com o recuo (1) ou parede-meia. Só
-  no degrau 2 (falta terra: parede-meia) e nos degraus sem rua com encosto o fundo pode encostar. O largo não recebe prédio, nem o
+  no degrau 2 (falta terra: parede-meia) e nos degraus sem rua com encosto o fundo pode encostar. O largo ocupa até um quarto do lado do mapa (`SquareMapShare`) e não recebe prédio, nem o
   autorado (a forja do menu, marcada no ponto de fundação, vai ao lote de rua de sempre). Sem as poças (#637), era a água que
   espalhava a vila: a planta adensava em fileiras com becos de 1,5 m.
 - O alcance da cidade cresceu com os lotes: a folga em volta do limite (absorção, lote novo, cidade-filha) é ao menos
