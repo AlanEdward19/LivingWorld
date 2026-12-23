@@ -33,8 +33,9 @@ public sealed record CapsuleObject(
     string ArtifactId, long LifeHours, short QualityPm, long WornHours, bool Keeps,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Granted = null);
 
-/// <summary>Uma lembrança que vai junto; <paramref name="Lasting"/>: marcante (canônica) ou das que se apagam.</summary>
-public sealed record CapsuleMemory(NpcMemory Memory, bool Lasting);
+/// <summary>Uma lembrança que vai junto; <paramref name="Lasting"/>: marcante (canônica) ou das que se apagam. <paramref name="FromSeed"/> e
+/// <paramref name="FromId"/>: onde ela foi vivida e o número dela lá, a identidade que não muda (ninguém compara o texto).</summary>
+public sealed record CapsuleMemory(NpcMemory Memory, bool Lasting, ulong FromSeed, long FromId);
 
 /// <summary>O que o viajante sente por alguém. Nome e nascimento dizem se quem tem este id no destino é a mesma pessoa.</summary>
 public sealed record CapsuleBond(NpcId To, string Name, long BornMs, Relationship Feeling);

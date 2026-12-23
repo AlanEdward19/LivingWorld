@@ -1,8 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
-using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -186,25 +187,38 @@ public static class Crossing
         foreach (string power in left) ExtraordinaryStateSystem.Lose(world, ctx, body, power, "artifact:ficou"); // o objeto não existe aqui
     }
 
-    /// <summary>Uma pessoa só tem uma memória: ficam as que o corpo daqui já tinha e entram as vividas fora.</summary>
+    /// <summary>Uma pessoa só tem uma memória: ficam as que o corpo daqui já tinha e entram as que ele ainda não tem.</summary>
     private static void Remember(WorldState world, TravelerCapsule capsule, Npc body, Func<long, long?> samePerson)
     {
-        var had = MemoriesOf(world, body.Id).Select(m => (m.Memory.Category, m.Memory.Content)).ToList();
+        var state = world.TouchMultiverse();
+        state.Forgot(world.CanonicalMemories.Concat(world.VolatileMemories).Select(m => m.Id).ToHashSet());
+        var had = MemoriesOf(world, body.Id).Select(m => (m.FromSeed, m.FromId)).ToHashSet();
         long hours = WorldMillis.ToHourFloor(world.CurrentDate.TotalMilliseconds - capsule.LeftAtMs);
-        foreach (var (memory, lasting) in capsule.Memories)
+        bool sameMap = TravelerBody.SameMap(world, capsule);
+        NpcId? Who(NpcId id) => id == capsule.FromBody ? body.Id : samePerson(id.Value) is { } same ? new NpcId(same) : null;
+        foreach (var (memory, lasting, fromSeed, fromId) in capsule.Memories)
         {
-            if (had.Remove((memory.Category, memory.Content))) continue;
-            var with = memory.Participants.Select(p => p == capsule.FromBody ? body.Id.Value : samePerson(p.Value)).OfType<long>().Select(p => new NpcId(p)).ToList();
-            world.AddNpcMemory(body.Id, memory.Category, memory.Content, memory.Importance, memory.OriginTick + hours, with, memory.Location,
-                canonicalImportanceThreshold: lasting ? int.MinValue : int.MaxValue);
+            if (had.Contains((fromSeed, fromId))) continue;
+            var subject = memory.Subject is { } about ? Who(about) : null;
+            bool means = TravelerBody.MeansTheSame(memory.Kind ?? KnowledgeKind.None, sameMap, memory.Subject is null || subject is not null);
+            long id = world.ImportMemory(memory with
+            {
+                OwnerId = body.Id,
+                OriginTick = memory.OriginTick + hours,
+                Participants = memory.Participants.Select(Who).OfType<NpcId>().ToList(),
+                Kind = means ? memory.Kind : null,
+                Subject = subject,
+            }, lasting);
+            if (fromSeed != world.Seed || fromId != id) state.Recalled(new Recollection(id, fromSeed, fromId));
         }
     }
 
-    private static List<CapsuleMemory> MemoriesOf(WorldState world, NpcId id) =>
-    [
-        .. world.CanonicalMemories.Where(m => m.OwnerId == id).Select(m => new CapsuleMemory(m, true)),
-        .. world.VolatileMemories.Where(m => m.OwnerId == id).Select(m => new CapsuleMemory(m, false)),
-    ];
+    private static List<CapsuleMemory> MemoriesOf(WorldState world, NpcId id)
+    {
+        var lived = (world.Multiverse?.Recollections ?? []).ToDictionary(r => r.Memory);
+        CapsuleMemory Of(NpcMemory m, bool lasting) => lived.TryGetValue(m.Id, out var there) ? new(m, lasting, there.FromSeed, there.FromId) : new(m, lasting, world.Seed, m.Id);
+        return [.. world.CanonicalMemories.Where(m => m.OwnerId == id).Select(m => Of(m, true)), .. world.VolatileMemories.Where(m => m.OwnerId == id).Select(m => Of(m, false))];
+    }
 
     private static List<CapsuleBond> BondsOf(WorldState world, NpcId id) =>
     [

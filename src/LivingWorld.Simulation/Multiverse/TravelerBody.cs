@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -50,7 +51,7 @@ internal static class TravelerBody
         body[nameof(Npc.ActionStartedAtTick)] = world.CurrentDate.TotalHours;
         body[nameof(Npc.City)] = Json(own?.City ?? world.Cities.OrderBy(c => c.Id.Value).First().Id);
         body[nameof(Npc.CurrentLocation)] = Json(own?.CurrentLocation ?? world.Cities.OrderBy(c => c.Id.Value).First().Location);
-        Relate(body, left, samePerson);
+        Relate(body, left, samePerson, SameMap(world, capsule));
         Translate(world, capsule, body, left);
         return body.Deserialize<Npc>(WorldSnapshot.SnapshotJsonOptions)!;
     }
@@ -58,7 +59,7 @@ internal static class TravelerBody
     private static JsonNode Json<T>(T value) => JsonSerializer.SerializeToNode(value, WorldSnapshot.SnapshotJsonOptions)!;
 
     /// <summary>Quem o corpo cita por id só continua citado se for a mesma pessoa aqui (ids de outra história são de outra gente).</summary>
-    private static void Relate(JsonObject body, JsonObject? left, Func<long, long?> samePerson)
+    private static void Relate(JsonObject body, JsonObject? left, Func<long, long?> samePerson, bool sameMap)
     {
         foreach (string parent in new[] { nameof(Npc.MotherId), nameof(Npc.FatherId) })
         {
@@ -71,8 +72,30 @@ internal static class TravelerBody
         {
             var mine = (left?["Psyche"]?["Memories"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
             foreach (var memory in lived.OfType<JsonObject>())
-                memory["Other"] = mine.Find(m => SameEpisode(m, memory))?["Other"]!.GetValue<long>() ?? samePerson(memory["Other"]!.GetValue<long>()) ?? 0;
+            {
+                var known = mine.Find(m => SameEpisode(m, memory));
+                memory["Other"] = known?["Other"]!.GetValue<long>() ?? samePerson(memory["Other"]!.GetValue<long>()) ?? 0;
+                if (known is null && sameMap) continue;
+                memory.Remove("Place"); // o lugar é do mapa de lá; o que já era daqui volta a ter o seu
+                if (known?["Place"] is { } place) memory["Place"] = place.DeepClone();
+            }
         }
+        if (body["Psyche"] is JsonObject psyche)
+        {
+            var beliefs = new JsonArray();
+            foreach (var belief in (psyche["Beliefs"] as JsonArray ?? []).OfType<JsonObject>().Where(Fits))
+            {
+                var here = (JsonObject)belief.DeepClone();
+                if (Person(belief) is not Knowledge.Nobody and var id) here["Person"] = samePerson(id)!.Value;
+                beliefs.Add(here);
+            }
+            foreach (var waited in (left?["Psyche"]?["Beliefs"] as JsonArray ?? []).OfType<JsonObject>().Where(b => !Fits(b))) beliefs.Add(waited.DeepClone()); // lá não queria dizer nada: não a esqueceu
+            psyche.Remove("Beliefs");
+            if (beliefs.Count > 0) psyche["Beliefs"] = beliefs;
+        }
+
+        static long Person(JsonObject belief) => belief["Person"]!.GetValue<long>();
+        bool Fits(JsonObject belief) => (sameMap || belief["Place"] is null) && (Person(belief) == Knowledge.Nobody || samePerson(Person(belief)) is not null);
         foreach (string list in new[] { "Moments", "Wishes" }) // aqui o alvo é id + 1 (0 = ninguém)
             if (body["Moods"]?[list] is JsonArray moods)
                 foreach (var mood in moods.OfType<JsonObject>())
@@ -111,6 +134,18 @@ internal static class TravelerBody
         body[nameof(Npc.CarriedResourceId)] = 0;
         body[nameof(Npc.CarriedQuantity)] = 0;
     }
+
+    /// <summary>As duas histórias têm raiz comum: uma célula de lá é o mesmo lugar aqui.</summary>
+    internal static bool SameMap(WorldState world, TravelerCapsule capsule) =>
+        capsule.FromSeed == world.Seed || UniverseLineage.SharedUntilMs(world.Seed, world.Multiverse?.Lineage, capsule.FromSeed, capsule.FromLineage) is not null;
+
+    /// <summary>#145: o tipo de uma lembrança, que é o que a decisão lê, só vale onde o lugar (ou a pessoa) de que ela fala existe.</summary>
+    internal static bool MeansTheSame(KnowledgeKind kind, bool sameMap, bool samePerson) => kind switch
+    {
+        KnowledgeKind.Danger or KnowledgeKind.FoodMarket or KnowledgeKind.JobOpening => sameMap,
+        KnowledgeKind.Betrayal or KnowledgeKind.Aid => samePerson,
+        _ => true,
+    };
 
     internal static bool SameWords(WorldState world, TravelerCapsule capsule) =>
         world.PeriodId == capsule.FromPeriod || UniverseLineage.SharedUntilMs(world.Seed, world.Multiverse?.Lineage, capsule.FromSeed, capsule.FromLineage) is not null;
