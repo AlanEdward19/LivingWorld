@@ -10,25 +10,18 @@ using Microsoft.EntityFrameworkCore;
 namespace LivingWorld.Tests.Integration.Infrastructure;
 
 /// <summary>#659 (AD-421): um mundo salvo pelo código de antes (bloco e hash gravados por ele: 5 dias de vila-pequena, semente 1, e 12 casas sem
-/// posição gravada, as derivadas de quando falta terra) abre pelo caminho do jogo, que recusa o mundo se o hash canônico não bater.</summary>
+/// posição gravada, as derivadas de quando falta terra) abre pelo caminho do jogo, que recusa o mundo se o hash canônico não bater.
+/// #860: o mesmo com um mundo que nem guardava a planta (modern.json em 40 × 40, sem <c>CityLayout</c>).</summary>
 public class SavedBeforeStreets659Tests
 {
-    [Fact]
-    public void A_world_saved_before_the_street_rules_opens_with_its_hash_lots_and_doors()
+    [Theory]
+    [InlineData("vila-pequena-antes-da-ad421", true)]
+    [InlineData("modern-40-antes-da-ad421", false)]
+    public void A_world_saved_before_the_street_rules_opens_with_its_hash_lots_and_doors(string name, bool savedLayout)
     {
-        string file = Path.Combine(RepoRoot(), "tests", "fixtures", "saves", "vila-pequena-antes-da-ad421");
-        string[] recorded = File.ReadAllLines(file + ".txt"); // tick, hash canônico, hash volátil e uma linha por prédio
-        long tick = long.Parse(recorded[0], System.Globalization.CultureInfo.InvariantCulture);
-        var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        using var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
-        context.Database.Migrate();
-        var repository = new SqliteWorldRepository(context);
-        repository.SaveSnapshotWithEvents(BranchId.Root, tick, string.Empty, recorded[1], recorded[2], [], File.ReadAllBytes(file + ".lwsnap"));
+        var (runner, world, recorded, repository) = Open(name);
 
-        var runner = new PersistentWorldRunner(repository, BranchId.Root, 24);
-        var world = runner.LoadLatest()!;
-
+        Assert.Equal(savedLayout, world.CityRules.Layout is not null);
         Assert.Equal(recorded[1], WorldSnapshot.CanonicalHash(world));
         Assert.Equal(12, world.Buildings.Count(b => b.Position is null));
         Assert.Equal(recorded[3..], StreetLayoutStats.LotLines(world));
@@ -37,6 +30,37 @@ public class SavedBeforeStreets659Tests
         world.CurrentDate = world.CurrentDate.AddHours(1);
         runner.Snapshot(world, new BufferingWorldEventSink());
         Assert.Equal(recorded[3..], StreetLayoutStats.LotLines(new PersistentWorldRunner(repository, BranchId.Root, 24).LoadLatest()!));
+    }
+
+    /// <summary>#860: entre o #681 e a #860, o mundo de cenário sem <c>CityLayout</c> nasceu com a planta nova e não a gravou. No arquivo ele é igual ao de antes do
+    /// #681, então abre com a planta de antes: ruas e casas sem posição gravada podem mudar, mas ele abre e nenhum prédio com posição gravada sai do lugar.</summary>
+    [Fact]
+    public void A_world_born_with_the_new_streets_but_saved_without_them_opens_and_keeps_every_recorded_building()
+    {
+        var (_, world, recorded, _) = Open("modern-55-sem-planta-gravada");
+        Assert.Null(world.CityRules.Layout);
+        Assert.Equal(recorded[1], WorldSnapshot.CanonicalHash(world));
+        var placed = world.Buildings.Where(b => b.Position is not null).Select(b => b.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
+        string[] Kept(IEnumerable<string> lines) => [.. lines.Where(l => placed.Contains(l.Split(' ')[0])).Select(l => l[..l.IndexOf(" quintal", StringComparison.Ordinal)])];
+        Assert.True(placed.Count > 20, $"só {placed.Count} prédios com posição gravada");
+        Assert.Equal(Kept(recorded[3..]), Kept(StreetLayoutStats.LotLines(world)));
+    }
+
+    /// <summary>Abre o mundo gravado em <c>tests/fixtures/saves</c> pelo caminho do jogo.</summary>
+    private static (PersistentWorldRunner Runner, WorldState World, string[] Recorded, SqliteWorldRepository Repository) Open(string name)
+    {
+        string file = Path.Combine(RepoRoot(), "tests", "fixtures", "saves", name);
+        string[] recorded = File.ReadAllLines(file + ".txt"); // tick, hash canônico, hash volátil e uma linha por prédio
+        long tick = long.Parse(recorded[0], System.Globalization.CultureInfo.InvariantCulture);
+        var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
+        context.Database.Migrate();
+        var repository = new SqliteWorldRepository(context);
+        repository.SaveSnapshotWithEvents(BranchId.Root, tick, string.Empty, recorded[1], recorded[2], [], File.ReadAllBytes(file + ".lwsnap"));
+
+        var runner = new PersistentWorldRunner(repository, BranchId.Root, 24);
+        return (runner, runner.LoadLatest()!, recorded, repository);
     }
 
     private static string RepoRoot()
