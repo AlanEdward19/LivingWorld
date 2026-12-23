@@ -121,7 +121,7 @@ public sealed record EndocrineRules
     /// concepções é a ovulação que falta (e a perda de gestação, que já sobe com a idade).</summary>
     public double PerimenopauseFecundabilityAge { get; init; } = 38;
 
-    public bool Perimenopause => Enabled && PerimenopauseYears > 0;
+    [System.Text.Json.Serialization.JsonIgnore] public bool Perimenopause => Enabled && PerimenopauseYears > 0;
 
     /// <summary>Multiplicadores da chance de parto prematuro: gêmeos, mãe abaixo de 18 anos, desnutrição plena.</summary>
     public double PretermTwinMultiplier { get; init; } = 6.0;
