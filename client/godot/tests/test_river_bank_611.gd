@@ -238,7 +238,8 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 	NpcActor.frozen = true
 	var still = view.npc_nodes[7]
 	still.move_to(Vector2i(2, 5), 1.0)
-	still.advance(0.05)
+	for i in 20: # #782: mudado de lugar na pausa, some de onde estava e volta no lugar novo (~0,6 s)
+		still.advance(0.05)
 	still.set_detail(true)
 	still.advance(0.05)
 	var rest := ClipProbe.probe(still, floor_y, [], true)
@@ -246,7 +247,8 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 		"parado na água com o mundo em pausa: os pés no leito (vão %.1f cm, dentro %.1f cm)" % [float(rest.gap_m) * 100.0, float(rest.floor_m) * 100.0])
 	view.terrain.relief.clear() # o terreno monta em segundo plano: quem já estava lá assenta quando ele entra
 	still.move_to(Vector2i(3, 5), 1.0)
-	still.advance(0.05)
+	for i in 20:
+		still.advance(0.05)
 	check(absf(still.position.y) < 0.001, "sem terreno, no plano")
 	view.terrain._fill_relief()
 	view.terrain.attached.emit()
