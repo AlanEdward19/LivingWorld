@@ -29,6 +29,8 @@ public class CrimeNarrationTests
 
         Assert.Equal("Ana furtou 4 de comida da casa de Rui (por fome, valor 8); ninguém viu",
             Tell(WorldEventKind.TheftCommitted, $"{ana.Id.Value}|{rui.Id.Value}|casa|fome|comida|4|8|levou|0|-1"));
+        Assert.Equal("Ana furtou 4 de comida do celeiro (por fome, valor 8); ninguém viu", // #191
+            Tell(WorldEventKind.TheftCommitted, $"{ana.Id.Value}|-1|celeiro|fome|comida|4|8|levou|0|-1"));
         Assert.Equal("Rui agrediu Ana (por vingança): morreu; 2 viram",
             Tell(WorldEventKind.Assault, $"{rui.Id.Value}|{ana.Id.Value}|vinganca|30|morto|2|5"));
         Assert.Equal("Ana foi condenada por furto: açoite no pelourinho (não tinha como pagar) — inocente de verdade",

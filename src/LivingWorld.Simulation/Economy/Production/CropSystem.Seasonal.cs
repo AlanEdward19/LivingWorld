@@ -75,7 +75,9 @@ public sealed partial class CropSystem
                 Harvest(world, ctx, ag, farm, field, workers, food, residents, farmsPerCity);
             }
 
-            StockShop(world, econ, ag, farm, field, farms, residents, food);
+            // #191: a semente que ainda falta para semear não entra na conta da cozinha do celeiro (com o campo semeado, a do ano seguinte sai da colheita)
+            long seedMissing = Relief.DearthKitchen.On(world) && field.LastSeedSown == 0 ? Math.Max(0, SeedTarget(ag, farm, field, residents, farmsPerCity) - field.SeedReserve) : 0;
+            StockShop(world, econ, ag, farm, field, farms, residents, food, seedMissing);
             if (monthStart)
                 SpoilStores(ctx, ag, farm, field, food);
         }
@@ -281,7 +283,7 @@ public sealed partial class CropSystem
     /// dias de consumo de quem mora na cidade, dentro da capacidade do estoque.</summary>
     private static void StockShop(
         WorldState world, EconomyRules econ, AgricultureRules ag, Workplace farm, CropBatch field,
-        List<(Workplace Farm, CropBatch Field)> farms, Dictionary<CityId, long> residents, ResourceType food)
+        List<(Workplace Farm, CropBatch Field)> farms, Dictionary<CityId, long> residents, ResourceType food, long seedMissing)
     {
         long capacity = econ.CapacityOf(food, farm.LocationType);
         long target = Math.Min(capacity, ag.ShopStockDaysPerPerson * Math.Max(1, residents.GetValueOrDefault(farm.City)));
@@ -291,10 +293,12 @@ public sealed partial class CropSystem
         long cityBarn = 0;
         foreach (var (other, otherField) in farms)
             if (other.City == farm.City) cityBarn += otherField.Barn;
-        long ration = Math.Max(1, cityBarn / DaysToNextHarvest(world, ag, field));
+        long days = DaysToNextHarvest(world, ag, field);
+        long ration = Math.Max(1, cityBarn / days);
         // AD-182 (08c item 148): a venda sabe que o celeiro está racionando (o vendedor reparte a compra; ver DearthSaleDays)
         farm.SetRationedSale(ag.DearthSaleDays > 0 && missing > ration);
-        missing = Math.Min(missing, ration);
+        long pot = Relief.DearthKitchen.Open(world, farm, missing > ration, cityBarn, seedMissing, days); // #191: a parte da ração do dia que vira refeição
+        missing = Math.Min(missing, Math.Max(0, ration - pot));
         if (missing <= 0) return;
 
         long taken = field.TakeBarn(missing);

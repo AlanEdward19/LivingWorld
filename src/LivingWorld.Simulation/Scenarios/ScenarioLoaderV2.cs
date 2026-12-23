@@ -90,6 +90,8 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        var dearth = LivingWorld.Simulation.Economy.Relief.DearthScenarioBlock.Read(json);
+        if (!dearth.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(dearth.Error!);
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
@@ -122,6 +124,7 @@ public static class ScenarioLoaderV2
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
+        world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
         world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
             ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga

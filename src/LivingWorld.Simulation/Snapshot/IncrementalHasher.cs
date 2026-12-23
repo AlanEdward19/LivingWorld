@@ -22,6 +22,7 @@ public static class IncrementalHasher
         nameof(WorldState.MoneyMinted),
         nameof(WorldState.MoneyDestroyed),
         nameof(WorldState.Relationships),
+        nameof(WorldState.Dearth),
         nameof(WorldState.Households),
         nameof(WorldState.Workplaces),
         nameof(WorldState.Buildings),

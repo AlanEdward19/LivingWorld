@@ -334,6 +334,11 @@ public static class WorldSnapshot
             animalSpeciesRules, plantSpeciesRules, biomeSeasonTemperatureRules,
             nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, emergenceRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
         rehydrated.AssignPeriod(periodId);
+        rehydrated.UseDearth( // #191: ausente = sem o socorro da carestia
+            node.TryGetPropertyValue("DearthRules", out var dearthRulesNode) && dearthRulesNode is not null
+                ? dearthRulesNode.Deserialize<LivingWorld.Domain.Economy.DearthRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Dearth", out var dearthNode) && dearthNode is not null
+                ? dearthNode.Deserialize<LivingWorld.Simulation.Economy.Relief.DearthLedger>(JsonOptions) : null);
         rehydrated.UseInvention(
             node.TryGetPropertyValue("InventionRules", out var inventionRulesNode) && inventionRulesNode is not null
                 ? inventionRulesNode.Deserialize<LivingWorld.Domain.Invention.InventionRules>(JsonOptions) : null,

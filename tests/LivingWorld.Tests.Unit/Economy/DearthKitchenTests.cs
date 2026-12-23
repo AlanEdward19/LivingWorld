@@ -1,0 +1,285 @@
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Economy.Production;
+using LivingWorld.Simulation.Economy.Relief;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Tests.Unit.Economy;
+
+/// <summary>#191: na carestia o celeiro serve comida a quem não tem, sem deixar estoque em casa de pobre, e o furto de comida procura o que
+/// compensa.</summary>
+public sealed class DearthKitchenTests
+{
+    private sealed class NoSink : IWorldEventSink { public void Record(WorldEvent evt) { } }
+
+    private static ResourceType Food(WorldState world) => new(world.EconomyRules.FoodResourceId);
+    private static long Now(WorldState world) => world.CurrentDate.TotalHours;
+    private static long Pantry(WorldState world, Household home) => home.Stock.GetValueOrDefault(Food(world));
+    private static long Barns(WorldState world) => world.Workplaces.Sum(w => world.FindCropAt(w.Location)?.Barn ?? 0);
+    private static long Seeds(WorldState world) => world.Workplaces.Sum(w => world.FindCropAt(w.Location)?.SeedReserve ?? 0);
+
+    private static void Empty(WorldState world, Household home)
+    {
+        if (Pantry(world, home) > 0) home.Withdraw(Food(world), Pantry(world, home));
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { } m && m.Wallet.Amount > 0) m.TryDebitWallet(m.Wallet);
+    }
+
+    /// <summary>A vila sem comida nas casas, nas bancas e nos bolsos, e um pouco de grão no celeiro (o racionamento aperta).</summary>
+    private static (WorldState World, WorldClock Clock, Workplace Farm, CropBatch Field) Dearth(DearthRules? rules, ulong seed = 23, long barn = 20_000)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed, dearthRules: rules);
+        var farm = world.Workplaces.OrderBy(w => w.Id.Value).First(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId);
+        world.Invention!.Carried.Clear();
+        foreach (var shop in world.Workplaces)
+        {
+            if (shop.Stock.GetValueOrDefault(Food(world)) is > 0 and var stock) shop.Withdraw(Food(world), stock);
+            if (world.FindCropAt(shop.Location) is { } f) f.TakeBarn(f.Barn);
+        }
+        foreach (var home in world.Households) Empty(world, home);
+        var field = world.FindCropAt(farm.Location)!;
+        field.StoreBarn(barn);
+        return (world, clock, farm, field);
+    }
+
+    private static Npc Grown(WorldState world) => world.Npcs.Where(n => n.IsAlive && n.Household is not null && n.AgeYears(world.CurrentDate) is >= 20 and < 50)
+        .OrderBy(n => n.Id.Value).First();
+
+    [Fact]
+    public void The_hungry_poor_eat_at_the_granary_as_often_as_hunger_calls_and_nothing_is_left_in_the_pantry()
+    {
+        var (world, _, farm, _) = Dearth(DearthRules.Default);
+        Assert.True(DearthKitchen.Open(world, farm, rationing: true, Barns(world), seedMissing: 0, days: 100) > 0);
+        var npc = Grown(world);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        npc.MoveTo(farm.Location, Now(world));
+        long barn = Barns(world);
+
+        for (int meal = 1; meal <= 3; meal++) // uma ração só por dia reprovaria na segunda
+        {
+            npc.SetHunger(5, Now(world));
+            Assert.True(DearthKitchen.TryServe(world, npc, Now(world)), $"refeição {meal}");
+            Assert.True(npc.HungerAt(Now(world)) > 30);
+        }
+
+        Assert.Equal(0, Pantry(world, home));
+        Assert.Equal(barn - world.DearthMealsServed - world.DearthMealsTakenHome, Barns(world));
+        Assert.Equal(world.DearthMealsTakenHome, world.Invention!.CarriedTotal(Food(world).Id));
+    }
+
+    [Fact]
+    public void The_pot_ends_with_the_budget_of_the_day()
+    {
+        var (world, _, farm, _) = Dearth(DearthRules.Default, barn: 200);
+        long budget = DearthKitchen.Open(world, farm, rationing: true, Barns(world), seedMissing: 0, days: 100);
+        Assert.Equal(1, budget); // metade da ração do dia (200 / 100)
+        var npc = Grown(world);
+        npc.MoveTo(farm.Location, Now(world));
+        npc.SetHunger(5, Now(world));
+        Assert.True(DearthKitchen.TryServe(world, npc, Now(world)));
+        npc.SetHunger(5, Now(world));
+        Assert.False(DearthKitchen.TryServe(world, npc, Now(world)));
+    }
+
+    [Fact]
+    public void The_kitchen_weighs_the_seed_still_to_be_sown_and_opens_only_when_the_granary_is_rationing()
+    {
+        var (world, _, farm, field) = Dearth(DearthRules.Default, barn: 2_000);
+        long barn = Barns(world);
+        Assert.Equal(0, DearthKitchen.Open(world, farm, rationing: false, barn, 0, 100));
+        Assert.Equal(0, DearthKitchen.Open(world, farm, rationing: true, barn, seedMissing: barn, 100));
+        Assert.Equal(5, DearthKitchen.Open(world, farm, rationing: true, barn, barn / 2, 100)); // metade do grão é semente por semear
+        Assert.Equal(10, DearthKitchen.Open(world, farm, rationing: true, barn, 0, 100));
+        long seed = field.SeedReserve;
+        var npc = Grown(world);
+        npc.MoveTo(farm.Location, Now(world));
+        npc.SetHunger(5, Now(world));
+        DearthKitchen.TryServe(world, npc, Now(world));
+        Assert.Equal(seed, field.SeedReserve);
+    }
+
+    [Fact]
+    public void Who_has_food_at_home_is_not_served()
+    {
+        var (world, _, farm, _) = Dearth(DearthRules.Default);
+        DearthKitchen.Open(world, farm, rationing: true, Barns(world), 0, 100);
+        var npc = Grown(world);
+        world.FindHousehold(npc.Household!.Value)!.Deposit(Food(world), 5);
+        npc.MoveTo(farm.Location, Now(world));
+        npc.SetHunger(5, Now(world));
+        Assert.Null(DearthKitchen.Calls(world, npc, Now(world)));
+        Assert.False(DearthKitchen.TryServe(world, npc, Now(world)));
+    }
+
+    /// <summary>Quantas refeições do celeiro e quanta fome crítica a vila teve em alguns dias de carestia; confere o grão e a semente.</summary>
+    private static (long Meals, long Critical, long SeedsLost) FewDays(ulong seed, bool on)
+    {
+        var (world, clock, _, _) = Dearth(on ? DearthRules.Default : null, seed);
+        long seeds = Seeds(world), critical = 0;
+        for (int h = 0; h < 5 * 24; h++)
+        {
+            clock.Run(world, 1);
+            foreach (var n in world.AliveNpcIndex.Alive) if (n.HungerAt(Now(world)) < 20) critical++;
+        }
+        return (world.DearthMealsServed, critical, seeds - Seeds(world));
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_the_running_village_the_poor_walk_to_the_granary_and_go_less_hungry()
+    {
+        var seeds = Enumerable.Range(1, 10).Select(i => (ulong)i).ToArray();
+        var on = seeds.Select(s => FewDays(s, true)).ToList();
+        var off = seeds.Select(s => FewDays(s, false)).ToList();
+        Assert.All(on, r => Assert.True(r.Meals > 0));
+        Assert.All(off, r => Assert.Equal(0, r.Meals));
+        Assert.True(on.Sum(r => r.Critical) < off.Sum(r => r.Critical), $"{on.Sum(r => r.Critical)} contra {off.Sum(r => r.Critical)}");
+        Assert.Equal(off.Sum(r => r.SeedsLost), on.Sum(r => r.SeedsLost));
+    }
+
+    // ---- o furto que compensa ----
+
+    private static (WorldState World, Npc Thief, Household Near, Household Far) Thieves(DearthRules? rules, long near, long far, long barn = 0)
+    {
+        var (world, _, _, _) = Dearth(rules, barn: barn);
+        var thief = Grown(world);
+        var from = world.FindHousehold(thief.Household!.Value)!.Location;
+        var others = world.Households.Where(h => h.Id != thief.Household && !h.IsEmpty && h.City == thief.City)
+            .OrderBy(h => Math.Abs(h.Location.X - from.X) + Math.Abs(h.Location.Y - from.Y)).ThenBy(h => h.Id.Value).ToList();
+        if (near > 0) others[0].Deposit(Food(world), near);
+        if (far > 0) others[^1].Deposit(Food(world), far);
+        return (world, thief, others[0], others[^1]);
+    }
+
+    private static TheftTarget? Target(WorldState world, Npc thief) => Theft.FindTarget(world, thief, TheftMotive.Hunger, foodOnly: true);
+
+    [Fact]
+    public void The_house_as_poor_as_the_thief_is_no_target_and_the_one_with_plenty_is()
+    {
+        var (world, thief, _, far) = Thieves(DearthRules.Default, near: 2, far: 500);
+        Assert.Equal(far.Id, Target(world, thief)!.Value.House!.Id);
+
+        var (poor, hungry, _, _) = Thieves(DearthRules.Default, near: 2, far: 0);
+        Assert.Null(Target(poor, hungry));
+
+        var (before, old, near, _) = Thieves(null, near: 2, far: 500); // sem a regra, o socorrido mais perto era o alvo
+        Assert.Equal(near.Id, Target(before, old)!.Value.House!.Id);
+    }
+
+    [Fact]
+    public void Grain_stolen_from_the_granary_leaves_the_granary()
+    {
+        var (world, thief, _, _) = Thieves(DearthRules.Default, near: 2, far: 0, barn: 1_000);
+        var target = Target(world, thief)!.Value;
+        Assert.Equal(TheftTargetKind.Barn, target.Kind);
+        var home = world.FindHousehold(thief.Household!.Value)!;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, new NoSink());
+        for (ulong i = 0; i < 40 && Pantry(world, home) == 0; i++) Theft.Commit(world, ctx, thief, TheftMotive.Hunger, target, new WorldRng(i));
+        Assert.True(Pantry(world, home) > 0);
+        Assert.Equal(1_000, Barns(world) + Pantry(world, home));
+    }
+
+    [Fact]
+    public void A_house_fed_by_the_granary_is_remembered_for_the_days_of_the_rule()
+    {
+        var (world, _, farm, _) = Dearth(DearthRules.Default);
+        DearthKitchen.Open(world, farm, rationing: true, Barns(world), 0, 100);
+        var npc = Grown(world);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        npc.MoveTo(farm.Location, Now(world));
+        npc.SetHunger(5, Now(world));
+        Assert.False(DearthKitchen.RelievedLately(world, home, Now(world)));
+        DearthKitchen.TryServe(world, npc, Now(world));
+        Assert.True(DearthKitchen.RelievedLately(world, home, Now(world) + 29 * 24));
+        Assert.False(DearthKitchen.RelievedLately(world, home, Now(world) + 31 * 24));
+    }
+
+    /// <summary>O caso que nasce do furto visto contra uma casa que comeu (ou não) do socorro: o valor julgado e a mágoa da vítima.</summary>
+    private static (long Judged, bool Grudge) RobAHouse(bool relieved)
+    {
+        for (ulong s = 0; s < 200; s++)
+        {
+            var (world, thief, _, far) = Thieves(DearthRules.Default, near: 0, far: 500);
+            if (relieved) world.DearthBook.Remember(far.Id.Value, Now(world));
+            foreach (var id in far.Members) world.FindNpc(id)!.MoveTo(far.Location, Now(world));
+            var ctx = new TickContext(world, world.Rng, world.Scheduler, new NoSink());
+            Theft.Commit(world, ctx, thief, TheftMotive.Hunger, Target(world, thief)!.Value, new WorldRng(s));
+            if (world.Crime!.Cases is [{ Accused: var accused } seen] && accused == thief.Id.Value)
+                return (seen.Value, world.Crime.GrudgeOf(far.Head.Value, thief.Id.Value) is not null);
+        }
+        throw new InvalidOperationException("ninguém viu o furto em 200 sorteios");
+    }
+
+    [Fact]
+    public void Robbing_a_house_just_relieved_is_judged_heavier_and_leaves_a_grudge()
+    {
+        var relieved = RobAHouse(relieved: true);
+        var common = RobAHouse(relieved: false);
+        Assert.Equal((long)Math.Ceiling(common.Judged * DearthRules.Default.Theft!.ReliefTheftGravity), relieved.Judged);
+        Assert.True(relieved.Grudge);
+        Assert.False(common.Grudge);
+    }
+
+    [Fact]
+    public void The_chronicle_says_the_grain_left_the_granary()
+    {
+        var (world, thief, _, _) = Thieves(DearthRules.Default, near: 2, far: 0, barn: 1_000);
+        var sink = new Kept();
+        Theft.Commit(world, new TickContext(world, world.Rng, world.Scheduler, sink), thief, TheftMotive.Hunger, Target(world, thief)!.Value, new WorldRng(1));
+        Assert.Contains(sink.Events, e => e.Payload.Contains("|celeiro|", StringComparison.Ordinal));
+    }
+
+    private sealed class Kept : IWorldEventSink
+    {
+        public readonly List<WorldEvent> Events = [];
+        public void Record(WorldEvent evt) => Events.Add(evt);
+    }
+
+    // ---- bloco do cenário, snapshot e hash ----
+
+    [Fact]
+    public void Without_the_rule_the_world_stores_nothing_and_with_it_the_snapshot_returns_the_same_world()
+    {
+        var (off, _) = ScenarioRunner.Create(3);
+        Assert.DoesNotContain("\"DearthRules\"", WorldSnapshot.Serialize(off));
+        Assert.DoesNotContain("\"Dearth\"", WorldSnapshot.Serialize(off));
+        var (empty, _) = ScenarioRunner.Create(3, dearthRules: new DearthRules());
+        Assert.Equal(WorldSnapshot.CanonicalHash(off), WorldSnapshot.CanonicalHash(empty));
+
+        var (world, clock, _, _) = Dearth(DearthRules.Default);
+        clock.Run(world, 30);
+        Assert.NotNull(world.Dearth);
+        var copy = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(copy));
+        Assert.Equal(world.Dearth!.Kitchens, copy.Dearth!.Kitchens);
+    }
+
+    [Theory]
+    [InlineData("""{"Dearth":{"Kitchen":{"ShareOfRation":2}}}""", "ShareOfRation")]
+    [InlineData("""{"Dearth":{"Kitchen":{"MaxWalkHours":0}}}""", "MaxWalkHours")]
+    [InlineData("""{"Dearth":{"Theft":{"WorthDays":-1}}}""", "WorthDays")]
+    [InlineData("""{"Dearth":{"Theft":{"ReliefTheftGravity":0}}}""", "ReliefTheftGravity")]
+    [InlineData("""{"Dearth":{"Soup":{}}}""", "Soup")]
+    public void The_scenario_block_names_the_wrong_field(string json, string field)
+    {
+        var read = DearthScenarioBlock.Read(json);
+        Assert.False(read.IsSuccess);
+        Assert.Contains(field, read.Error);
+    }
+
+    [Fact]
+    public void The_scenario_block_is_optional_and_its_parts_too()
+    {
+        Assert.Null(DearthScenarioBlock.Read("{}").Value);
+        var part = DearthScenarioBlock.Read("""{"Dearth":{"Kitchen":{}}}""").Value!;
+        Assert.Equal(new DearthKitchenRules(), part.Kitchen);
+        Assert.Null(part.Theft);
+    }
+}
