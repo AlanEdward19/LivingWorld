@@ -134,7 +134,7 @@ public class PeopleHistoryTests
             double weight = (s.Kind switch { WorldEventKind.Death => 0.9, WorldEventKind.OldAge => 0.85, WorldEventKind.Birth => 0.7, _ => 0.75 }) * (0.5 + 0.15 * people) * (s.Alive ? 1 : 0.85);
             return new Fact(new FactId(i), s.Tick, s.Kind, [], null, weight, s.Payload);
         }).Select(f => f with { Participants = [.. f.Payload.Split('|').Where(p => long.TryParse(p, out _)).Select(p => new NpcId(long.Parse(p)))] }).ToList();
-        return PeopleHistory.OfCreatures(facts, nextNpcId: 50, _ => default).Select(f => f.Value).ToHashSet();
+        return PeopleHistory.OfCreatures(facts, nextNpcId: 50, new WorldCalendar(24, 30, 12), _ => default).Select(f => f.Value).ToHashSet();
     }
 
     /// <summary>Sem a pessoa no mundo nem no arquivo frio, os próprios fatos dizem de quem era cada morte: ela só morre uma vez, e nunca antes de chegar.</summary>
@@ -150,6 +150,9 @@ public class PeopleHistoryTests
         Assert.Equal([0], Refused((20, Hunger, "5", false), (50, Birth, "5|1|2|0", true), (100, Hunger, "5", false))); // antes de ela nascer
         Assert.Equal([0], Refused((20, Hunger, "7", false), (50, Birth, "5|1|2|0", true), (100, Hunger, "7", false))); // antes de quem nasceu primeiro
         Assert.Equal([1], Refused((20, Hunger, "4", false), (30, Hunger, "50", false), (50, Birth, "5|1|2|0", true))); // 50 ainda não foi de ninguém
+        // #217: morreu, voltou cinco dias depois e morreu de novo; o bicho morreu entre as duas mortes
+        Assert.Equal([1], Refused((100, Hunger, "5", false), (180, Hunger, "5", false), (221, WorldEventKind.DeadReturned, "5|1|5|0", true), (900, WorldEventKind.OldAge, "5", false)));
+        Assert.Equal([], Refused((100, WorldEventKind.OldAge, "5", false), (221, WorldEventKind.DeadReturned, "5|1|5|0", true), (900, Hunger, "5", false)));
         Assert.Equal([0, 1], Refused((1, Birth, "5|1|2", false), (2, Birth, "5|1", false), (3, Birth, "5|1|2|0", false)));
     }
 
@@ -186,6 +189,22 @@ public class PeopleHistoryTests
         opened.RestoreColdArchive(new Dictionary<long, ColdTierArchive.NpcSummary> { [gone.Id.Value] = summary });
         Assert.Single(opened.Facts);
         Assert.Empty(opened.HistoryIndex.ByEntity(gone.Id));
+    }
+
+    /// <summary>#217: quem voltou à vida continua com a morte de antes na história, também depois de salvar e reabrir.</summary>
+    [Fact]
+    public void Who_came_back_keeps_the_death_they_had()
+    {
+        var world = NewWorld();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var npc = world.Npcs[0];
+        NpcDeath.Apply(world, ctx, npc, WorldEventKind.Starvation);
+        npc.Revive(world.CurrentDate, 50);
+        world.AliveNpcIndex.OnBorn(npc);
+        ctx.LogEvent(WorldEventKind.DeadReturned, $"{npc.Id.Value}|{world.Npcs[1].Id.Value}|0|0", "AfterlifeSystem");
+        var told = world.HistoryIndex.ByEntity(npc.Id).ToList();
+        Assert.Equal(2, told.Count);
+        Assert.Equal(told, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).HistoryIndex.ByEntity(npc.Id));
     }
 
     /// <summary>Duas linhas do tempo não se separam por causa de uma ninhada antiga.</summary>
