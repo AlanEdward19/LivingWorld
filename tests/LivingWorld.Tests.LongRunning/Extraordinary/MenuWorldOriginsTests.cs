@@ -35,8 +35,13 @@ public sealed class MenuWorldOriginsTests
     {
         var (world, clock) = MenuWorlds.Load("vila-pequena", 692);
         clock.Run(world, 14 * world.Calendar.HoursPerYear);
-        var from = Assert.Single(world.Sky!.Strangers!, s => s.GravityG > 1.5);
-        Assert.True(Fact(world, WorldEventKind.StrangerFound, $"{from.Npc}|"));
+        // dois fugiram do mesmo mundo: um fim só no registro, e cada um a queda e o achado dele
+        var both = world.Sky!.Strangers!.Where(s => s.GravityG > 1.5).ToList();
+        Assert.Equal(2, both.Count);
+        Assert.Single(world.Facts, f => f.Kind == WorldEventKind.DistantWorldEnded);
+        Assert.Equal(2, world.Facts.Count(f => f.Kind == WorldEventKind.StrangerFell));
+        Assert.All(both, s => Assert.True(Fact(world, WorldEventKind.StrangerFound, $"{s.Npc}|")));
+        var from = both[0];
         Assert.True(Fact(world, WorldEventKind.PowerAwakened, $"{from.Npc}|corpo-de-outra-gravidade|biology:"));
         Assert.Contains("corpo-de-outra-gravidade", world.CarrierOf(new NpcId(from.Npc))!.PowerIds);
     }
