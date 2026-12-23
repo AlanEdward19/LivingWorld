@@ -71,7 +71,7 @@ public static class BuildWorks
         ground.Lodgers.RemoveAll(id => world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } h
             || h.Dwelling is not { } d || !SharesDwelling(world, h, d));
         if (rules.HouseIsWork) StartHouses(world, ctx);
-        if (world.Extraordinary.Enabled) RepairWorks.Start(world, ctx); // ADR-0073: só poder danifica prédio
+        if (world.Extraordinary.Enabled || LivingWorld.Simulation.Climate.WindDamage.RulesOf(world) is not null) RepairWorks.Start(world, ctx); // ADR-0073, #317: só poder e vento danificam prédio
         ReturnFromLeave(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
@@ -116,7 +116,8 @@ public static class BuildWorks
 
     internal static string TypeOf(BuildWork work) => work.Kind switch { BuildKind.House => "casa", BuildKind.Repair => "reparo", BuildKind.Granary => "celeiro", _ => "oficina" };
 
-    private static bool OwnerGone(WorldState world, BuildWork work)
+    /// <summary>Ninguém responde pela obra. O reparo o idoso também encomenda: ele mora ali e paga.</summary>
+    internal static bool OwnerGone(WorldState world, BuildWork work)
     {
         if (work.Kind == BuildKind.Granary) return FarmOf(world, work) is null; // #168: a cidade paga; some só se a fazenda some
         if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
@@ -124,7 +125,8 @@ public static class BuildWorks
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (world.FindHousehold(new HouseholdId(work.Household)) is not { IsEmpty: false } home) return true;
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && IsAdult(world, npc)) return false;
+            if (world.FindNpc(id) is { IsAlive: true } npc && (IsAdult(world, npc)
+                || (work.Kind == BuildKind.Repair && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder))) return false;
         return true;
     }
 
