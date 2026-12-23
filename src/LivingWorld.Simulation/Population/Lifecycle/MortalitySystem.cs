@@ -52,6 +52,10 @@ public sealed class MortalitySystem : ISimulationSystem
         NpcDeath.Apply(world, ctx, npc, kind, kind != WorldEventKind.Death ? "" : label.Length > 0 ? label : ResidualLabel(world, npc, ctx.CurrentTick));
     }
 
+    /// <summary>#217: a morte sorteada para <paramref name="id"/>; quem volta à vida sorteia outra.</summary>
+    internal static bool IsDeathOf(ScheduledEvent evt, NpcId id) => evt.SystemName == SystemName && evt.Payload is { } payload
+        && payload.StartsWith(DeathPayloadPrefix, StringComparison.Ordinal) && payload.Split('|')[1] == id.Value.ToString();
+
     /// <summary>Nome da sobra da tábua pela idade na hora da morte (AD-164). Só rotula.</summary>
     public static string ResidualLabel(WorldState world, Npc npc, long tick) =>
         world.NeedsRules.Physiology.DeathCauses.ResidualLabel(

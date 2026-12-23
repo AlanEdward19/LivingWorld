@@ -24,9 +24,9 @@ using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Afterlife;
 
-/// <summary>#217 (ADR-0076): os quatro casos do além, declarados em dados num cenário e com efeito sobre a vida dos outros: o corpo que
+/// <summary>#217 (ADR-0079): os quatro casos do além, declarados em dados num cenário e com efeito sobre a vida dos outros: o corpo que
 /// não envelhece, a volta da morte, a outra vida lembrada e o fantasma que assombra a casa.</summary>
-public sealed class Afterlife217Tests
+public sealed partial class Afterlife217Tests
 {
     private const string Ageless = "p-a", Raise = "p-b", Reborn = "p-c", Lingers = "p-d", Sees = "p-e", Frees = "p-f", Talks = "p-g";
 

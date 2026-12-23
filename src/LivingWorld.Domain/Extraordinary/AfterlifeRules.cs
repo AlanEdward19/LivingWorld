@@ -23,7 +23,7 @@ public enum PastLifeTrace
     Sky,
 }
 
-/// <summary>#217 (ADR-0076): como o mundo reage a quem volta da morte, a quem fica como fantasma e a quem lembra de outra vida. Bloco
+/// <summary>#217 (ADR-0079): como o mundo reage a quem volta da morte, a quem fica como fantasma e a quem lembra de outra vida. Bloco
 /// opcional <c>Extraordinary.Afterlife</c> do cenário; nulo = <see cref="Default"/>. O que cada poder faz (quem volta, com que saúde,
 /// em que prazo, a que custo) está nos tokens do poder; aqui só a reação das pessoas, a mesma para qualquer poder.</summary>
 public sealed record AfterlifeRules

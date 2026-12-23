@@ -22,7 +22,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Afterlife;
 
-/// <summary>A volta de um morto (#217, ADR-0076) pelo token <c>soul.restore</c>. O corpo volta no estado que o poder declara; a vida
+/// <summary>A volta de um morto (#217, ADR-0079) pelo token <c>soul.restore</c>. O corpo volta no estado que o poder declara; a vida
 /// não volta sozinha: a vaga foi dada, quem casou de novo segue casado, e o que os herdeiros levaram só volta das mãos de quem se
 /// importa. Quem o amava o recebe, quem não o amava o teme, e só quem sabe (vê ou ouve, <see cref="ReturnNews"/>) reage.</summary>
 internal static class Resurrection
@@ -43,7 +43,8 @@ internal static class Resurrection
     internal static void NoteEstate(WorldState world, Npc dead, IReadOnlyList<Npc> heirs, IReadOnlyList<long> shares, IReadOnlyList<Workplace> shops,
         long namesake, long legacy)
     {
-        if (SoulMechanic.RestoreWindow(world) is null) return;
+        // dado por morto num sumiço (#63), o corpo segue vivo: a partilha corre, mas não há morto a trazer
+        if (dead.DeathDate is null || SoulMechanic.RestoreWindow(world) is null) return;
         var entry = Entry(world, dead);
         for (int i = 0; i < shares.Count; i++)
             if (shares[i] > 0) entry.Shares.Add(new EstateShare(heirs[i].Id.Value, shares[i]));
@@ -116,7 +117,7 @@ internal static class Resurrection
         long now = ctx.CurrentTick;
         int days = (int)((now - npc.DeathDate!.Value.TotalHours) / hpd);
         var entry = world.Afterlife?.FallenOf(npc.Id.Value);
-        if (world.Afterlife?.HauntingOf(npc.Id.Value) is { } haunting) world.AfterlifeBook().Hauntings.Remove(haunting);
+        if (world.Afterlife?.HauntingOf(npc.Id.Value) is { } haunting) Haunting.End(world, haunting);
         if (entry is not null) world.AfterlifeBook().Fallen.Remove(entry);
         world.TrimAfterlife();
         if (world.CarrierOf(npc.Id) is { PendingReincarnation: not null } carrier) // a mente voltou ao corpo: não nasce noutro
@@ -125,6 +126,7 @@ internal static class Resurrection
         npc.Revive(world.CurrentDate, Math.Clamp(health, 1, 100));
         if (npc.CurrentAction != ActionType.Idle) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         world.AliveNpcIndex.OnBorn(npc);
+        ForgetOldFate(world, ctx, npc.Id);
         Disappearance.ReleaseJob(world, ctx, npc);
         ComeHome(world, ctx, npc);
         long month = world.Calendar.HoursPerMonth;
@@ -135,6 +137,13 @@ internal static class Resurrection
         ctx.LogEvent(WorldEventKind.DeadReturned, $"{npc.Id.Value}|{by.Id.Value}|{days}|{bonds}", sourceSystem: AfterlifeSystem.SystemName);
         if (entry is not null) TakeBack(world, ctx, npc, entry);
         Rethink(world);
+    }
+
+    /// <summary>O que a vida de antes deixou marcado não vale para esta: a morte já sorteada para o mês e o parto da gravidez que não voltou.</summary>
+    private static void ForgetOldFate(WorldState world, TickContext ctx, NpcId id)
+    {
+        foreach (var evt in world.PendingEvents)
+            if (MortalitySystem.IsDeathOf(evt, id) || NatalitySystem.IsPregnancyOf(evt, id)) ctx.CancelEvent(evt.Id);
     }
 
     /// <summary>A casa: a do cônjuge que ainda é dele; senão a sua, se ainda existe; senão a do parente mais próximo da cidade; senão

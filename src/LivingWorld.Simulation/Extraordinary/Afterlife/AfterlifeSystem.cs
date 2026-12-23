@@ -6,7 +6,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Afterlife;
 
-/// <summary>Dono da capacidade AFTERLIFE (#217, ADR-0076): a aparição do fantasma, a criança que reconhece a outra vida e o prazo de
+/// <summary>Dono da capacidade AFTERLIFE (#217, ADR-0079): a aparição do fantasma, a criança que reconhece a outra vida e o prazo de
 /// quem ainda pode voltar. Só eventos agendados: nada por tick, e o mundo em que nenhum poder alcança a morte não agenda nada.</summary>
 [LivingCapability("EXTRAORDINARY",
     Events = [WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.HouseAbandoned,
@@ -31,7 +31,7 @@ public sealed class AfterlifeSystem : ISimulationSystem
         if (evt.Payload?.Split('|') is not [var kind, var text] || !long.TryParse(text, CultureInfo.InvariantCulture, out long id)) return;
         switch (kind)
         {
-            case Haunt: Haunting.Appear(world, ctx, id); break;
+            case Haunt when world.Afterlife?.HauntingOf(id)?.NextEvent == evt.Id: Haunting.Appear(world, ctx, id); break;
             case Recall: PastLives.Check(world, ctx, id); break;
             // quem voltou e morreu de novo tem outro prazo: o evento antigo não o apaga
             case Forget when world.Afterlife?.FallenOf(id) is { } fallen

@@ -5,7 +5,7 @@ using LivingWorld.Simulation.Extraordinary.Afterlife;
 
 namespace LivingWorld.Simulation.Core;
 
-// Parte de WorldState — quem pode voltar, quem assombra e quem lembra de outra vida (#217, ADR-0076).
+// Parte de WorldState — quem pode voltar, quem assombra e quem lembra de outra vida (#217, ADR-0079).
 public sealed partial class WorldState
 {
     /// <summary>Nulo enquanto nenhum poder do mundo alcança a morte: omitido do snapshot e do hash.</summary>

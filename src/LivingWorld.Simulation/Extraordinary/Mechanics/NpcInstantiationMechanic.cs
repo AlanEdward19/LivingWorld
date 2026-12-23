@@ -18,7 +18,7 @@ namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 /// </summary>
 public static class NpcInstantiationMechanic
 {
-    public static void OnCarrierDeath(WorldState world, TickContext ctx, Npc npc)
+    public static void OnCarrierDeath(WorldState world, TickContext ctx, Npc npc, NpcId? killer = null)
     {
         if (!npc.IsAlive)
             return;
@@ -50,7 +50,7 @@ public static class NpcInstantiationMechanic
             CopyPersonality(npc.Personality),
             reincarnate,
             ctx.CurrentTick,
-            PastLives.Keep(world, npc));
+            PastLives.Keep(world, npc, killer));
         var carrier = world.CarrierOf(npc.Id);
         if (carrier is null)
         {
