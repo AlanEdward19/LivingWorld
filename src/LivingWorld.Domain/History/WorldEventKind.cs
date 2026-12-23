@@ -531,6 +531,6 @@ public enum WorldEventKind
     /// <summary>#966: o céu e o mar avisam que vem vendaval — payload: <c>ventoEmDécimosDeMetroPorSegundo (o da chegada)|horasAntes</c>.</summary>
     GaleWarning,
 
-    /// <summary>#966: o vendaval passou — payload: <c>maiorVentoEmDécimosDeMetroPorSegundo|horas</c>.</summary>
+    /// <summary>#966: o vendaval passou — payload: <c>ventoEmDécimosDeMetroPorSegundo (o maior)|horas</c>.</summary>
     GalePassed,
 }

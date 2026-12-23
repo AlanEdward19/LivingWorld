@@ -282,8 +282,8 @@ public sealed class GaleTests
         clock.Run(world, 12);
     }
 
-    /// <summary>#966: com o aviso, o céu fecha três horas antes, o trabalho no campo segue, e na hora anterior a rua se recolhe: o vendaval encontra a
-    /// rua vazia, também quando ele chega logo depois da meia-noite. No fim, uma notícia com as horas e o maior vento.</summary>
+    /// <summary>#966: com o aviso, o céu fecha três horas antes, o trabalho no campo segue, e na hora anterior a rua se recolhe: o vendaval só encontra
+    /// na rua quem a sede ou a fome obriga, também quando ele chega logo depois da meia-noite. No fim, uma notícia com as horas e o maior vento.</summary>
     [Theory]
     [InlineData(9, 15)]
     [InlineData(1, 2)]
@@ -298,16 +298,33 @@ public sealed class GaleTests
         int working = InTheOpen(v.World);
         v.Clock.Run(v.World, 1);
         if (from == 9) Assert.True(working >= 5 && InTheOpen(v.World) >= 5, $"na rua a três horas: {working}; a duas: {InTheOpen(v.World)}");
-        v.Clock.Run(v.World, 2);
+        v.Clock.Run(v.World, 1);
+        // na rua, só quem está à beira de morrer de fome ou de sede (na vila da madrugada, uma pessoa sozinha com sede)
+        var exposed = v.World.AliveNpcIndex.Alive.Where(n => Gales.InTheOpen(v.World, n)).ToList();
+        Assert.DoesNotContain(exposed, n => Gales.Shelters(v.World, n, v.World.CurrentDate.TotalHours));
+        Assert.True(exposed.Count <= 1, $"{exposed.Count} na rua");
+        v.Clock.Run(v.World, 1);
         Assert.Equal(arrives, v.World.CurrentDate.TotalHours);
-        Assert.Equal($"{Math.Round(v.Wind * 10)}|0", Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleBegan).Payload);
-        Assert.Equal(0, InTheOpen(v.World));
+        Assert.Equal($"{Math.Round(v.Wind * 10)}|{exposed.Count}", Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleBegan).Payload);
 
         v.Clock.Run(v.World, v.End - arrives);
         var passed = Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GalePassed).Payload.Split('|').Select(int.Parse).ToArray();
         Assert.Equal(Math.Min(72, v.End - arrives), passed[1]);
         Assert.True(passed[0] >= Math.Round(v.Wind * 10));
         Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleWarning);
+    }
+
+    /// <summary>#966: a família que ia mudar de cidade não parte com o vendaval já avisado; sem aviso, a mesma família parte.</summary>
+    [Theory]
+    [InlineData("""{ "WarningHours": 3 }""", false)]
+    [InlineData("{}", true)]
+    public void Nobody_moves_to_another_city_under_a_warning(string gale, bool leaves)
+    {
+        var v = BeforeTheGale(gale, hoursBefore: 2);
+        foreach (var household in v.World.Households) household.Evict(v.World.CurrentDate.TotalHours); // sem teto, toda casa procura outra cidade
+        Assert.Equal(!leaves, Gales.HoldsDepartures(v.World));
+        new LivingWorld.Simulation.Cities.Migration.MigrationSystem().Tick(v.World, new TickContext(v.World, v.World.Rng, v.World.Scheduler));
+        Assert.Equal(leaves, v.World.Households.Any(h => h.PendingRelocationCity is not null));
     }
 
     /// <summary>#966: sem o campo não há aviso nem notícia do fim, e a rua só se esvazia quando o vento chega.</summary>
