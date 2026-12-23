@@ -4,6 +4,12 @@ extends RefCounted
 ## Só na hora de desenhar: nada por quadro. Quem encosta num prédio que nasce, muda de planta ou sai é devolvido por `put` e `drop`.
 
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const Forms := preload("res://Scenes/render/house_forms.gd")
+const Dress := preload("res://Scenes/render/building_dress.gd")
+const NpcLook := preload("res://Scenes/npc_look.gd")
+const Grid := preload("res://Scenes/grid.gd")
+
+const SIDES: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 const INSET := 0.002 ## a peça cortada para um fio antes da linha: por trás da face da parede, sem brigar com ela na tela
 const SLACK := 0.001
@@ -106,6 +112,72 @@ static func near(id: int, buildings: Dictionary) -> Dictionary:
 			if box.grow(1).has_point(at) and not cells.has(at) and touches(at, cells):
 				out[at] = int(other)
 	return out
+
+
+## A forma (`house_forms.gd`) do prédio de planta retangular, com `form` = `Dress.body_of` do estado dele.
+static func made_of(info: Dictionary, form: Dictionary, span: Vector2i) -> Dictionary:
+	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma; o resto, a altura da função
+	var shape_name := Forms.pick(int(info.id), String(form.style), info.type == -1, span.x * span.y, info.floors, NpcLook.era)
+	return Forms.shape(shape_name, span, info.floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id))
+
+
+## #965: o que a altura de um prédio deve à forma dele, para saber que janela do vizinho ele cobre: {lo, span, height, made} (`made` vazio =
+## planta recortada, de parede inteira). O canteiro vale pela casa pronta: a janela que ela vai tapar não some a cada décimo da obra.
+static func stand(info: Dictionary, state: Dictionary) -> Dictionary:
+	if info.footprint.is_empty():
+		return {}
+	var box := Rect2i(info.cell + info.footprint[0].cell, Vector2i.ONE)
+	for entry in info.footprint:
+		box = box.merge(Rect2i(info.cell + entry.cell, Vector2i.ONE))
+	var full: bool = info.footprint.size() == box.get_area()
+	return {"lo": box.position, "span": box.size, "height": info.floors * Grid.floor_height(), "plain": info.get("walls", []).is_empty(),
+		"made": made_of(info, Dress.body_of(state), box.size) if full else {}}
+
+
+## Até onde o prédio `other` (`stand`) sobe no trecho da divisa em frente à janela: a parede, a empena e a espessura do telhado. Beiral
+## não há: o telhado dele acaba na parede do lado colado (`flush`). `cell` = a célula dele na divisa; `out` = o lado que dá para a janela.
+static func top_at(other: Dictionary, cell: Vector2i, out: Vector2i) -> float:
+	var made: Dictionary = other.made
+	if made.is_empty():
+		return other.height
+	var at := Vector2(cell - other.lo) + Vector2(0.5, 0.5) + Vector2(out) * 0.5 - Vector2(other.span) / 2.0
+	var u := at.x if made.axis_x else at.y
+	var v := at.y if made.axis_x else -at.x # a malha gira: x -> z, z -> -x
+	var reach := Grid.units(Grid.window_meters) / 2.0 if (out.x != 0) == bool(made.axis_x) else 0.0 # na empena, a largura da janela
+	var rise := 0.0
+	for point: Vector2 in made.profile:
+		rise = maxf(rise, Forms.roof_at(made, u, clampf(point.x, v - reach, v + reach)))
+	var top: float = made.wall_top + rise + made.thick * (2.4 if made.form == "flat" else 1.0)
+	return maxf(top, other.height) if other.plain else top
+
+
+## As janelas que o vizinho tapa, por fora e por dentro da casa: [célula, lado] da divisa -> o primeiro andar com a janela livre (o peitoril
+## acima do vizinho). `beside` = `around` ou `near`; `stand_of` = id -> `stand` ({} = não se sabe: tapa todos).
+static func blind(info: Dictionary, beside: Dictionary, stand_of: Callable) -> Dictionary:
+	var out := {}
+	if beside.is_empty():
+		return out
+	var cells := {}
+	for entry in info.footprint:
+		cells[info.cell + entry.cell] = true
+	for cell: Vector2i in beside:
+		for side in SIDES:
+			if not cells.has(cell + side):
+				continue
+			var other: Dictionary = stand_of.call(beside[cell])
+			var free: int = info.floors
+			if not other.is_empty():
+				free = clampi(ceili((top_at(other, cell, side) - Grid.units(Grid.window_sill_meters)) / Grid.floor_height() - SLACK), 0, free)
+			out[[cell + side, -side]] = free
+	return out
+
+
+## `blind` direto da store, para a casa vista de dentro.
+static func blind_in(id: int, store) -> Dictionary:
+	if not store.buildings.has(id):
+		return {}
+	return blind(store.buildings[id], near(id, store.buildings), func(other: int) -> Dictionary:
+		return stand(store.buildings[other], store.building_states.get(other, {})))
 
 
 ## A célula encosta num vizinho (`beside` = `around`)?

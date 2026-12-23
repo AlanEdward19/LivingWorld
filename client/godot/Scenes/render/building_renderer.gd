@@ -17,12 +17,12 @@ const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
-const NpcLook := preload("res://Scenes/npc_look.gd")
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 
 const MATERIAL_WALL_STONE := 0
 const MATERIAL_WALL_WOOD := 1
 const MATERIAL_DOOR := 2
+const PANE_FLUSH := 0.0005 ## #965: quanto o vidro da divisa passa da linha: quase nada, a parede é que recua (`Forms.SETBACK`)
 const PLACEHOLDER_FOOTPRINT := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 
 var nodes: Dictionary = {} ## id -> Node3D
@@ -71,7 +71,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 		_info_signature.clear()
 		batches.clear()
 		posts.clear() # #540: a luz e o esbarrão dos postes desta cidade não ficam para a próxima
-		for known: Variant in [_lots, _beside, _stale, _unplotted]: # #845
+		for known: Variant in [_lots, _beside, _stale, _unplotted, _stands, _blind]: # #845
 			known.clear()
 		return
 	for id in nodes.keys():
@@ -134,6 +134,30 @@ var _lots := PartyWalls.new() ## #845: as plantas da cidade: quem está colado e
 var _unplotted: Array = [] ## ids cuja planta ainda não entrou em `_lots`
 var _beside: Dictionary = {} ## id -> as células de vizinho com que o prédio foi desenhado
 var _stale: Dictionary = {} ## id -> true: o vizinho mudou de planta, o desenho se refaz na próxima fatia
+
+
+## #965: a forma de cada prédio (`PartyWalls.stand`) e as janelas que os vizinhos lhe tapam, como foi desenhado: id -> [info, `blind`].
+var _stands: Dictionary = {}
+var _blind: Dictionary = {}
+
+
+func _stand_of(id: int) -> Dictionary:
+	if not _stands.has(id) and _store != null and _store.buildings.has(id):
+		_stands[id] = PartyWalls.stand(_store.buildings[id], _store.building_states.get(id, {}))
+	return _stands.get(id, {})
+
+
+## O prédio mudou de altura (andares, função)? Dos colados nele, refaz-se só quem ganha ou perde janela com isso.
+func _restand(info: Dictionary, state: Dictionary) -> void:
+	var now := PartyWalls.stand(info, state)
+	var before: Dictionary = _stands.get(int(info.id), now)
+	_stands[int(info.id)] = now
+	if before == now:
+		return
+	for id in _lots.around(int(info.id)).values():
+		if nodes.has(id) and _blind.has(id) and not _stale.has(id) and PartyWalls.blind(_blind[id][0], _lots.around(id), _stand_of) != _blind[id][1]:
+			_stale[id] = true
+			_pending.append(id)
 
 
 ## #845: um prédio nasceu, mudou de planta ou saiu; dos que encostam nele (`touched`), refaz-se só quem ficou com outra vizinhança.
@@ -212,6 +236,7 @@ func lit_count(id: int) -> int:
 func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var was_faded := faded.has(int(info.id)) # AD-197s: redesenhar (a pessoa nova mudou o estado do prédio) não pode apagar a translucidez
 	_restage(_lots.put(int(info.id), info))
+	_restand(info, state)
 	_erase(int(info.id))
 	if was_faded:
 		faded[int(info.id)] = true
@@ -226,6 +251,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	dressed[int(info.id)] = signature(state, work)
 	_info_signature[int(info.id)] = info.hash()
 	_beside[int(info.id)] = _lots.around(int(info.id))
+	_blind[int(info.id)] = [info, PartyWalls.blind(info, _beside[int(info.id)], _stand_of)]
 	if not work.is_empty() and not info.footprint.is_empty():
 		var site := Site.make(info, work, Grid.floor_height())
 		PartyWalls.trim(site, _beside[int(info.id)])
@@ -663,11 +689,13 @@ func passes_mouse(id: int) -> bool:
 func remove(id: int) -> void:
 	_erase(id)
 	_restage(_lots.drop(id))
+	_stands.erase(id)
 
 
 ## O desenho do prédio sai; a planta dele fica (redesenhar não mexe com os vizinhos).
 func _erase(id: int) -> void:
 	_beside.erase(id)
+	_blind.erase(id)
 	_stale.erase(id)
 	batches.drop(id)
 	dressed.erase(id)
@@ -800,8 +828,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma e de cor; o resto, a cor da função
 	var made := {} # #540: a forma do telhado e das paredes (vazio = planta recortada: uma pirâmide por célula)
 	if rectangular:
-		var shape_name := Forms.pick(int(info.id), String(form.style), info.type == -1, cells.size(), floors, NpcLook.era)
-		made = Forms.shape(shape_name, span, floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id))
+		made = PartyWalls.made_of(info, form, span)
 		made.flush = PartyWalls.flush(made, min_cell, span, beside, info.get("walls", []).is_empty())
 		if home:
 			roof_color = Forms.toned(made.roof, int(info.id), 1)
@@ -960,6 +987,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	var finish: String = made.get("finish", "plain") if home else "plain"
 	var beam: Material = _shared_flat(Forms.TIMBER) if finish == "timber" else trim
 	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id))) if finish in ["planks", "plaster"] else null
+	var blind: Dictionary = _blind[int(info.id)][1] if _blind.has(int(info.id)) else {} # #965
 	var panels := WallPanels.panels(info.walls, cells, info.cell)
 	var sides := {} # os painéis de fachada: a tampa entre dois vizinhos ninguém vê
 	for panel in panels:
@@ -979,7 +1007,10 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 					ends |= face_bit(Vector3(side.x, 0, side.y))
 		walls.append(AABB(Vector3(rect.position.x * Grid.CELL, 0, rect.position.y * Grid.CELL), size))
 		solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
-		_box(root, Vector3(size.x, wall_top, size.z), center + Vector3(0, wall_top / 2.0, 0), wall_materials.get(material, wall_materials[0]))
+		var shared: bool = blind.has([inner, outward])
+		var free_level: int = blind.get([inner, outward], 0) # #965: abaixo dele, a janela está tapada pelo prédio colado
+		var back := Vector3(outward.x, 0, outward.y) * (Forms.SETBACK if shared and free_level < floors else 0.0)
+		_box(root, Vector3(size.x, wall_top, size.z) - back.abs(), center + Vector3(0, wall_top / 2.0, 0) - back / 2.0, wall_materials.get(material, wall_materials[0]))
 		_box(root, Vector3(size.x + 0.04, 0.12, size.z + 0.04), center + Vector3(0, 0.06, 0), trim, ends | BELOW, "Trim") # rodapé
 		for level in range(1, floors):
 			if finish != "modern" and level * Grid.floor_height() < wall_top - 0.1:
@@ -998,7 +1029,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 			_box(root, Vector3(size.x + 0.03, 0.1, size.z + 0.03), center + Vector3(0, wall_top - 0.05, 0), beam, ends | ABOVE, "Trim")
 		var on_gable: bool = not made.is_empty() and (outward.x != 0) == bool(made.axis_x)
 		var v := 0.0 if made.is_empty() else (center.z - corner.y - float(made.span) / 2.0 if made.axis_x else float(made.span) / 2.0 - (center.x - corner.x))
-		for level in floors:
+		for level in range(free_level, floors):
 			var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
 			var lintel_y := level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane
 			if finish == "timber" and lintel_y > wall_top and lintel_y - pane < wall_top: # #575: a viga do beiral não cruza a janela do sótão
@@ -1007,12 +1038,12 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 			if attic and (not on_gable or minf(Forms.wall_reach(made, true, v - pane * 0.5), Forms.wall_reach(made, true, v + pane * 0.5)) < lintel_y + 0.08):
 				continue
 			if (attic and absf(v) <= 0.55) or Scenery.cell_hash(inner, level * 4 + DIRS.find(outward) + 11) < 0.5:
-				if shutter != null and not attic: # venezianas abertas dos dois lados
+				if shutter != null and not attic and not shared: # venezianas abertas dos dois lados (na divisa não: abririam sobre o vizinho)
 					for side: float in [-1.0, 1.0]:
 						_box(root, along * pane * 0.42 + Vector3(0, pane * 1.08, 0) + face.abs() * 0.05,
 							center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + 0.01) + along * side * pane * 0.74, shutter, face_bit(-face), "Trim")
 				var window := _box(root, Vector3(pane if outward.x == 0 else 0.04, pane, pane if outward.y == 0 else 0.04),
-					center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + (0.012 if attic else 0.005)), window_mat)
+					center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + (PANE_FLUSH - 0.02 if shared else 0.012 if attic else 0.005)), window_mat)
 				window.name = "Window"
 				windows.append(window)
 	for opening in WallPanels.openings(info.doors, cells, info.cell):

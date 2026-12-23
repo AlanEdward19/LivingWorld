@@ -172,12 +172,22 @@ func test_the_neighbours_read_from_the_store_are_the_ones_the_facade_uses() -> v
 			lots.put(id, store.buildings[id])
 		var touching := 0
 		var spent := 0
+		var measured := 0
 		for id in store.buildings:
 			var known := lots.around(id)
 			touching += int(not known.is_empty())
 			var started := Time.get_ticks_usec()
 			var got := PartyWalls.near(id, store.buildings)
 			spent += Time.get_ticks_usec() - started
+			started = Time.get_ticks_usec()
+			var stands := {}
+			for other in known.values():
+				if not stands.has(other):
+					stands[other] = PartyWalls.stand(store.buildings[other], store.building_states[other])
+			var levels := PartyWalls.blind(store.buildings[id], known, func(other: int) -> Dictionary: return stands[other])
+			measured += Time.get_ticks_usec() - started # #965: o teto do que o desenho de um prédio gasta a mais (lá a forma do vizinho fica guardada)
+			eq(PartyWalls.blind_in(id, store), levels, "vila %d, prédio %d: a janela tapada é a mesma pela store" % [town_seed, id])
 			eq(got, known, "vila %d, prédio %d" % [town_seed, id])
 		print("#913: vizinhos de uma casa entre %d prédios: %d us em média" % [store.buildings.size(), spent / store.buildings.size()])
+		print("#965: que janelas os vizinhos tapam: %d us por prédio, em média" % [measured / store.buildings.size()])
 		check(touching > 20, "a vila %d tem casas coladas (%d)" % [town_seed, touching])
