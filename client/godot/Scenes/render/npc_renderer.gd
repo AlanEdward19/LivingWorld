@@ -85,6 +85,7 @@ const MEET_SPARE := 0.06 ## células: a folga além de um corpo (na virada a fai
 const MEET_AHEAD := 1.8 ## quantos corpos de desvio ainda cabem fazer até o encontro mais distante que se olha
 const MEET_TAIL_S := 0.05 ## segundos reais que o desvio, amortecido, chega depois da conta
 const MEET_SIDE := 1.3 ## células para cada lado do caminho em que se procura quem vem (a ida e a volta na diagonal distam uma)
+const MEET_MAX_X := 30.0 ## #1125: acima disto (segundos de mundo por segundo real) o cruzamento dura menos de um quadro: não se procura quem vem de frente
 const MEET_CLOSE_M := 0.35 ## com menos que isto (m) entre os dois, já abertos, um espera o outro passar
 const PASS_LEFT_M := 0.55 ## ... para o meio da rua: a faixa da direita (LANE) menos isto ainda é dentro da própria célula
 const LEVEL_M := 1.5 ## quem está mais alto ou mais baixo que isto (o telhado, a laje, quem voa) não é estorvo nem fila
@@ -270,6 +271,7 @@ func _separate() -> void:
 		_forget_pairs()
 	if _still.is_empty() and _walkers.is_empty():
 		return
+	var hasty := _world_rate() * 3600.0 > MEET_MAX_X
 	var i := _frame % _every # uma fatia dos moradores por quadro (sem varrer todos todo quadro)
 	var count := _ids.size()
 	while i < count:
@@ -291,7 +293,12 @@ func _separate() -> void:
 		var lead := float(_pace.get(id, WALK_MPS)) / NpcActor.AVOID_MPS
 		var react := _react(lead)
 		var side := _passing(id, actor)
-		var meeting := _meeting(actor, lead, react)
+		var meeting := 0.0
+		if not hasty:
+			meeting = _meeting(actor, lead, react)
+		elif actor.walk != null: # de volta ao ritmo em que se vê, a olhada seguinte decide do zero; o desvio já aberto fecha aos poucos
+			actor.walk.meeting = false
+			actor.walk.meet = 0.0
 		actor.avoid_goal = _fit(actor, steer_away(actor.base_position(), actor.heading_now(), _still, id, posts, meeting if meeting != 0.0 else side, lead, react), lead, react)
 		if meeting != 0.0 and _blocker == INF:
 			_open_for(actor, meeting, lead, react)

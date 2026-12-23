@@ -313,6 +313,71 @@ func test_at_10x_two_people_and_two_groups_still_pass_beside_each_other() -> voi
 		app.queue_free()
 
 
+## A 60× ninguém procura quem vem de frente (o cruzamento dura menos de um quadro). De volta a 1× no meio dele, ninguém salta de lado: o
+## desvio abre no passo de sempre, e com 3 m ou mais entre os dois ainda dá tempo de passar um ao lado do outro.
+func test_back_from_60x_to_1x_in_the_middle_of_a_crossing_nobody_jumps_sideways() -> void:
+	for fps: int in [30, 60]:
+		var app = await S.city_app(tree)
+		var npcs = app.world_view.npcs
+		var frame: float = 1.0 / fps
+		var late := 0
+		var early := 0
+		for k in 12:
+			var id := 5000 + k * 2
+			var t0 := 11 * H + k * 200000
+			var engine := float(t0) / H
+			npcs._frame += k
+			npcs.clock.set_status(engine, 60.0 / 3600.0, false)
+			npcs.clock.tick = engine
+			npcs.clock.jumped = 0.0
+			app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(id, S.xy(SLANT), t0, t0 + SLANT.size() * 1150), _leg(id + 1, S.xy(SLANT_BACK), t0, t0 + SLANT.size() * 1150)]}))
+			var speed := 60.0
+			var world := 0.0
+			var turn_at := 3.0 + k * 0.45 # segundos de mundo a 60× antes de voltar a 1×: de longe a em cima um do outro
+			var left := 0.0
+			var gap := INF
+			var jump := 0.0
+			var was := {}
+			while world < 14.0:
+				var step := frame * speed
+				if speed > 1.0 and world + step > turn_at:
+					step = turn_at - world
+					speed = 1.0
+				world += step
+				engine += step / 3600.0
+				npcs.clock.set_status(engine, speed / 3600.0, false)
+				npcs.clock.tick = engine
+				npcs.clock.jumped = 0.0
+				npcs.advance(frame, Vector3.ZERO, 60.0, false, false)
+				var a = npcs.nodes[id]
+				var b = npcs.nodes[id + 1]
+				if speed > 1.0:
+					check(not a.walk.meeting and a.avoid_goal == Vector3.ZERO, "a 60× ninguém procura quem vem")
+					continue
+				var apart: float = Vector2(a.position.x - b.position.x, a.position.z - b.position.z).length() * Grid.cell_meters
+				if left == 0.0:
+					left = apart
+				for node in [a, b]:
+					if node.walk == null or node.walk.taper < 1.0:
+						was.erase(node)
+						continue
+					if was.has(node):
+						jump = maxf(jump, (node.avoid - was[node]).length() * Grid.cell_meters)
+					was[node] = node.avoid
+				if was.size() == 2:
+					gap = minf(gap, apart)
+			check(jump <= 0.7 * frame * 1.05, "%d qps, a %.1f m um do outro: o desvio anda %.3f m num quadro" % [fps, left, jump])
+			if left >= 3.0:
+				early += 1
+				check(gap >= CLOSE_M, "%d qps, de volta a 1× a %.1f m: passam a %.2f m" % [fps, left, gap])
+			else:
+				late += 1
+			npcs.on_removed(id)
+			npcs.on_removed(id + 1)
+		check(early > 0 and late > 0, "controle: há voltas de longe (%d) e de perto (%d)" % [early, late])
+		app.queue_free()
+
+
 ## Na mesma estrada entre paredes, onde às vezes não cabem dois: alguém espera, ninguém entra na parede e a espera acaba, mesmo com três de
 ## cada lado e quem espera à frente de quem não espera.
 func test_between_walls_the_wait_of_three_or_more_people_ends() -> void:
