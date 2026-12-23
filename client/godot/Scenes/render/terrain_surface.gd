@@ -289,7 +289,7 @@ static var _shader: Shader ## compilado uma vez por execução
 static func material(data: Dictionary = {}) -> ShaderMaterial:
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER.replace("SHADE_END", "%.1f" % SHADE_END)
+		_shader.code = SHADER.replace("SHADE_END", str(SHADE_END))
 	var made := ShaderMaterial.new()
 	made.shader = _shader
 	if not data.is_empty():
