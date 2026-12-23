@@ -425,4 +425,20 @@ public enum WorldEventKind
 
     /// <summary>#189: alguém da casa acabou uma roupa de inverno — payload: <c>quemFezId|paraQuemId|recursoDoMaterial</c>.</summary>
     WinterGarmentMade,
+
+    /// <summary>#688: quem vive no mundo viu um sinal no céu — payload: <c>eventoId|tipo (SolarEclipse, LunarEclipse, Comet, SolarStorm,
+    /// Supernova, Impact = o corpo vindo)|força em milésimos</c>.</summary>
+    SkySign,
+
+    /// <summary>#688: um corpo do espaço caiu no planeta — payload: <c>eventoId|Mt de TNT|km daqui|frio no auge em centésimos de °C</c>.</summary>
+    AsteroidImpact,
+
+    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
+    HouseDestroyed,
+
+    /// <summary>#688: uma tempestade solar derrubou a rede elétrica — payload: <c>eventoId|nT|horas</c>.</summary>
+    GridFailure,
+
+    /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
+    WorldEnded,
 }

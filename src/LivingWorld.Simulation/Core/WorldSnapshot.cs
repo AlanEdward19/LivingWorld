@@ -391,6 +391,12 @@ public static class WorldSnapshot
                 ? hearthRulesNode.Deserialize<LivingWorld.Domain.Hearth.HearthRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Hearth", out var hearthNode) && hearthNode is not null
                 ? hearthNode.Deserialize<LivingWorld.Simulation.Hearth.HearthLedger>(JsonOptions) : null);
+        rehydrated.UseCosmos( // #688: ausente = mundo sem cosmos
+            node.TryGetPropertyValue("CosmosRules", out var cosmosNode) && cosmosNode is not null
+                ? cosmosNode.Deserialize<LivingWorld.Domain.Cosmos.CosmosRules>(JsonOptions) : null);
+        rehydrated.RestoreSky( // #688: ausente = o céu ainda não deixou nada
+            node.TryGetPropertyValue("Sky", out var skyNode) && skyNode is not null
+                ? skyNode.Deserialize<LivingWorld.Simulation.Cosmos.SkyLedger>(JsonOptions) : null);
         rehydrated.RestoreOpeningPass( // #290: ausente = o mundo já andou
             node.TryGetPropertyValue("OpeningPassMs", out var openingNode) && openingNode is not null ? openingNode.Deserialize<long>(JsonOptions) : null);
         rehydrated.RestoreNpcWakes(npcWakes);
