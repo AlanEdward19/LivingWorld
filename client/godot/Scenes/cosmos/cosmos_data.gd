@@ -12,10 +12,18 @@ const NEIGHBOUR_LY := 70.0
 const MIN_LUMINOSITY := 0.01 ## anãs mais fracas que isto não se veem nesta escala
 const MAX_SYSTEMS_KEPT := 8
 const EVENT_WINDOW_MS := 3.15576e10 ## um ano para cada lado
-const RETRY_MS := 60000 ## rota ausente: só pergunta de novo depois disto
+const EVENT_LAST_MS := 3.15576e15 ## o motor não aceita instante além do ano 100 mil
+const RETRY_MS := 60000 ## rota que o servidor não tem: só pergunta de novo depois disto
+const RETRY_SOON_MS := 5000 ## e a que só falhou (servidor ocupado, sem resposta)
+const TIMEOUT_MS := 20000
+const HOME_ALIAS := "home" ## como as rotas do planeta também chamam o do mundo
 
 var fetch: Callable
+var stamp: Callable ## o tique do jogo agora
+var read_tick := 0.0 ## o tique no momento em que o servidor disse `universe.time_ms`
+var timeout_ms := TIMEOUT_MS
 var asked_ms := -RETRY_MS
+var refused := false ## a última pergunta de abertura teve resposta, e foi não
 var available := false
 var loading := false
 var universe := {}
@@ -23,6 +31,8 @@ var neighbours: Array = []
 var neighbour_at := {} ## id -> posição em `neighbours`: são milhares, ninguém varre a lista por quadro
 var systems := {} ## id -> sistema lido
 var missing := {} ## id -> true: sistema que o servidor não tem
+var unreachable := {} ## id -> true: sistema que não veio agora; um novo clique pergunta de novo
+var revision := 0 ## muda quando chega outra lista de universos ou de incursões
 var events: Array = []
 var universes: Array = []
 var incursions: Array = []
@@ -35,21 +45,48 @@ var busy := 0 ## leituras de `load_rest` em curso
 var _recent: Array[String] = []
 var _asked := {}
 var _tasks: Array[int] = []
+var _gone := {} ## rota -> true: o servidor disse que não a tem
+var _planet_name := {} ## corpo -> o nome que as rotas do planeta aceitaram
 var _alias := {} ## id do universo aberto nas rotas do multiverso -> o do cosmos
 
 
-func _init(p_fetch: Callable) -> void:
+func _init(p_fetch: Callable, p_stamp := func() -> float: return 0.0) -> void:
 	fetch = p_fetch
+	stamp = p_stamp
 
 
 ## Vale perguntar agora? (já lido, em curso ou ausente há pouco: não)
 func can_ask() -> bool:
-	return not available and not loading and Time.get_ticks_msec() - asked_ms >= RETRY_MS
+	return not available and not loading and Time.get_ticks_msec() - asked_ms >= (RETRY_MS if refused else RETRY_SOON_MS)
 
 
-func _ask(path: String) -> Variant:
-	var response: Dictionary = await fetch.call(path)
-	return response.get("body") if int(response.get("status", 0)) == 200 else null
+## {body, gone}: `gone` = o servidor respondeu que não há; sem corpo e sem `gone` = não respondeu (a tempo), e vale perguntar de novo.
+func _ask(path: String) -> Dictionary:
+	var box: Array = [null]
+	_fill(box, path)
+	var tree := Engine.get_main_loop() as SceneTree
+	var limit := Time.get_ticks_msec() + timeout_ms
+	while box[0] == null and not closed and Time.get_ticks_msec() < limit:
+		await tree.process_frame
+	var response: Dictionary = box[0] if box[0] is Dictionary else {}
+	var status := int(response.get("status", 0))
+	var body: Variant = response.get("body") if status == 200 else null
+	return {"body": body, "gone": body == null and status >= 400 and status < 500 and not status in [408, 429]}
+
+
+func _fill(box: Array, path: String) -> void:
+	box[0] = await fetch.call(path)
+
+
+## O corpo da resposta de uma rota que pode não existir: a que não existe é perguntada uma vez só.
+func _route(path: String) -> Variant:
+	var name := path.get_slice("?", 0)
+	if _gone.has(name):
+		return null
+	var got := await _ask(path)
+	if got.gone:
+		_gone[name] = true
+	return got.body
 
 
 func _note(read) -> void:
@@ -65,10 +102,13 @@ func open() -> bool:
 		return true
 	loading = true
 	asked_ms = Time.get_ticks_msec()
-	var raw: Variant = await _ask("/cosmos/universe")
+	var got := await _ask("/cosmos/universe")
+	var raw: Variant = got.body
+	refused = got.gone
 	var read := Read.new()
 	if raw != null and not closed:
 		universe = read.universe(raw)
+		read_tick = stamp.call()
 	_note(read)
 	if not universe.is_empty():
 		var home := await system(universe.system)
@@ -84,6 +124,22 @@ func load_rest(now_ms: float) -> void:
 		_count(job)
 
 
+## Com a vista aberta o mundo anda: relê o tempo do corpo em foco, os acontecimentos, os universos e as incursões, e insiste no que falhou.
+func refresh(body: String, now_ms: float) -> void:
+	if busy > 0:
+		return
+	if neighbours.is_empty():
+		_count(_load_neighbours)
+	_count(_load_multiverse)
+	_count(_load_events.bind(now_ms))
+	if not _asked.has(universe.body):
+		_count(load_planet.bind(universe.body, now_ms))
+	if body != universe.body and body != "" and not _asked.has(body):
+		_count(load_planet.bind(body, now_ms))
+	elif weathers.has(body):
+		_count(_load_weather.bind(body, now_ms))
+
+
 func _count(job: Callable) -> void:
 	busy += 1
 	await job.call()
@@ -92,18 +148,17 @@ func _count(job: Callable) -> void:
 
 func _load_neighbours() -> void:
 	var reach := mini(universe.max_r, ceili(NEIGHBOUR_LY / universe.sector_ly))
-	var raw: Variant = await _ask("/cosmos/systems?r=%d&minLuminosity=%s" % [reach, str(MIN_LUMINOSITY)]) # sem setor = em volta da casa
+	var raw: Variant = await _route("/cosmos/systems?r=%d&minLuminosity=%s" % [reach, str(MIN_LUMINOSITY)]) # sem setor = em volta da casa
 	if raw == null or closed:
 		return
 	var home: PackedFloat64Array = universe.home_ly
+	var axes := Model.tilted()
 	var box: Array = [null, []]
 	await _off_frame(func() -> void:
 		var read := Read.new()
-		var axes := Model.tilted()
 		box[1] = read.systems(raw, home)
-		for s in box[1]: # dos eixos da galáxia para os da eclíptica, em precisão dupla
-			var p: PackedFloat64Array = s.pos
-			s.pos = PackedFloat64Array([axes.x.x * p[0] + axes.y.x * p[1] + axes.z.x * p[2], axes.x.y * p[0] + axes.y.y * p[1] + axes.z.y * p[2], axes.x.z * p[0] + axes.y.z * p[1] + axes.z.z * p[2]])
+		for s in box[1]:
+			s.pos = _to_ecliptic(s.pos, axes)
 		box[0] = read)
 	if closed or box[0] == null:
 		return
@@ -115,13 +170,18 @@ func _load_neighbours() -> void:
 	changed.emit("neighbours")
 
 
+## Dos eixos da galáxia para os da eclíptica, em precisão dupla.
+static func _to_ecliptic(p: PackedFloat64Array, axes: Basis) -> PackedFloat64Array:
+	return PackedFloat64Array([axes.x.x * p[0] + axes.y.x * p[1] + axes.z.x * p[2], axes.x.y * p[0] + axes.y.y * p[1] + axes.z.y * p[2], axes.x.z * p[0] + axes.y.z * p[1] + axes.z.z * p[2]])
+
+
 ## A estrela `id` da lista em volta da casa; vazio se não está nela.
 func neighbour(id: String) -> Dictionary:
 	return neighbours[neighbour_at[id]] if neighbour_at.has(id) else {}
 
 
 func _load_multiverse() -> void:
-	var raw: Variant = await _ask("/multiverse/universes")
+	var raw: Variant = await _route("/multiverse/universes")
 	if raw == null or closed:
 		return
 	var read := Read.new()
@@ -137,8 +197,9 @@ func _load_multiverse() -> void:
 		u.id = _alias.get(u.id, u.id)
 		u.parent = _alias.get(u.parent, u.parent)
 	_note(read)
+	revision += 1
 	changed.emit("universes")
-	raw = await _ask("/multiverse/incursions")
+	raw = await _route("/multiverse/incursions")
 	if raw == null or closed:
 		return
 	read = Read.new()
@@ -147,15 +208,21 @@ func _load_multiverse() -> void:
 		i.a = _alias.get(i.a, i.a)
 		i.b = _alias.get(i.b, i.b)
 	_note(read)
+	revision += 1
 	changed.emit("incursions")
 
 
 func _load_events(now_ms: float) -> void:
-	var raw: Variant = await _ask("/cosmos/events?fromMs=%d&toMs=%d" % [int(now_ms - EVENT_WINDOW_MS), int(now_ms + EVENT_WINDOW_MS)])
-	if raw == null or closed:
+	var got := await _ask("/cosmos/events?fromMs=%d&toMs=%d" % [int(maxf(now_ms - EVENT_WINDOW_MS, 0.0)), int(clampf(now_ms + EVENT_WINDOW_MS, 1.0, EVENT_LAST_MS))])
+	if got.gone and not closed: # o cenário pode aceitar uma janela menor: sem pedir janela, vem a dele
+		got.body = await _route("/cosmos/events")
+	if got.body == null or closed:
 		return
 	var read := Read.new()
-	events = read.events(raw)
+	events = read.events(got.body, universe.home_ly)
+	for e in events:
+		if not e.at.is_empty():
+			e.at = _to_ecliptic(e.at, Model.tilted())
 	_note(read)
 	changed.emit("events")
 
@@ -165,11 +232,15 @@ func system(id: String) -> Dictionary:
 		_recent.erase(id)
 		_recent.append(id)
 		return systems[id]
-	var raw: Variant = await _ask("/cosmos/systems/" + id.uri_encode())
+	unreachable.erase(id)
+	var got := await _ask("/cosmos/systems/" + id.uri_encode())
 	if closed:
 		return {}
+	if got.body == null and not got.gone:
+		unreachable[id] = true
+		return {}
 	var read := Read.new()
-	var out := read.system(raw) if raw != null else {}
+	var out := read.system(got.body) if got.body != null else {}
 	_note(read)
 	if out.is_empty():
 		missing[id] = true
@@ -186,6 +257,21 @@ func system(id: String) -> Dictionary:
 	return out
 
 
+## Não adianta esperar por este sistema: não existe, ou não veio.
+func gave_up(id: String) -> bool:
+	return missing.has(id) or unreachable.has(id)
+
+
+## `surface` ou `weather` de um corpo. O planeta do mundo tem dois nomes nessas rotas, o id do cosmos e `home`: vale o que o servidor conhecer.
+func _ask_planet(body: String, what: String) -> Dictionary:
+	var got := await _ask("/planet/%s/%s" % [String(_planet_name.get(body, body)).uri_encode(), what])
+	if got.gone and body == universe.body and body != HOME_ALIAS and not _planet_name.has(body):
+		got = await _ask("/planet/%s/%s" % [HOME_ALIAS, what])
+		if got.body != null:
+			_planet_name[body] = HOME_ALIAS
+	return got
+
+
 ## Pede a superfície e o tempo de um corpo, uma vez; sem rota o corpo fica com o desenho por tipo.
 func load_planet(body: String, now_ms: float) -> void:
 	if _asked.has(body):
@@ -193,7 +279,12 @@ func load_planet(body: String, now_ms: float) -> void:
 	_asked[body] = true
 	_count(_load_weather.bind(body, now_ms))
 	var where := "/planet/%s/surface" % body
-	var raw: Variant = await _ask("/planet/%s/surface" % body.uri_encode())
+	var got := await _ask_planet(body, "surface")
+	var raw: Variant = got.body
+	if raw == null and not got.gone: # não respondeu: a próxima releitura pergunta de novo
+		_asked.erase(body)
+		if surfaces.has(body):
+			return
 	var stand_in := _wet_body(body) if raw == null else {} # sem a rota, um mundo com água líquida tem o relevo da própria semente
 	if closed or (raw == null and stand_in.is_empty()):
 		return
@@ -234,7 +325,8 @@ func drop_planet(body: String) -> void:
 
 func _load_weather(body: String, now_ms: float) -> void:
 	var where := "/planet/%s/weather" % body
-	var raw: Variant = await _ask("/planet/%s/weather?atMs=%d" % [body.uri_encode(), int(now_ms)])
+	var got := await _ask_planet(body, "weather?atMs=%d" % int(maxf(now_ms, 0.0)))
+	var raw: Variant = got.body
 	if closed or (raw == null and (weathers.has(body) or _wet_body(body).is_empty())):
 		return
 	var read := Read.new()
@@ -242,14 +334,9 @@ func _load_weather(body: String, now_ms: float) -> void:
 	_note(read)
 	if grid.is_empty():
 		return
-	weathers[body] = {"texture": ImageTexture.create_from_image(Textures.weather_image(grid)), "storms": grid.storms, "bytes": int(grid.w) * int(grid.h) * 4}
+	var sky: bool = not grid.cloud.is_empty()
+	weathers[body] = {"texture": ImageTexture.create_from_image(Textures.weather_image(grid)) if sky else null, "storms": grid.storms, "bytes": int(grid.w) * int(grid.h) * 4 if sky else 0}
 	changed.emit("weather")
-
-
-## O tempo do planeta anda: relê sem apagar o que está na tela.
-func refresh_weather(body: String, now_ms: float) -> void:
-	if weathers.has(body):
-		_load_weather(body, now_ms)
 
 
 func _off_frame(job: Callable) -> void:

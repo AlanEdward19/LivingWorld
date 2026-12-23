@@ -10,6 +10,7 @@ const SQUEEZE := 0.45
 const DEFAULT_SITE := Vector2(0.70, 0.0) ## latitude do mapa quando o servidor não diz (a longitude sai da rotação: `find_site`)
 const BUBBLE := 2.2e21 ## raio da bolha de um universo (m): cabe a galáxia com folga
 const GALAXY_TILT := 1.05 ## a eclíptica é inclinada em relação ao disco da galáxia
+const SETTLE_S := 1.2 ## o conjunto de universos que chega ou muda com a vista aberta se arruma neste tempo
 const HOLE_VIEW := 9.0 ## o disco do buraco negro vai longe do horizonte: o enquadramento conta com ele
 
 var data
@@ -25,6 +26,9 @@ var bases := {} ## corpo -> Basis (eixos do corpo na eclíptica)
 var spins := {} ## corpo -> giro (rad) em volta do próprio eixo
 var universe_at := {} ## universo -> PackedFloat64Array (m, do centro do conjunto)
 var spread := BUBBLE * 1.4
+var mix := 1.0 ## 0..1: do arranjo de antes ao de agora
+var _was := {} ## {at, spread} de antes
+var _will := {} ## e o de agora
 var map_height := 300.0
 var _site := DEFAULT_SITE
 var galaxy_basis := tilted()
@@ -71,10 +75,39 @@ func anchor(p_universe: String, p_system: String, p_body: String) -> bool:
 		body_id = p_body if system.bodies.has(p_body) else system.star
 		home_offset = system_offset(system_id)
 	a_ref = _reference()
-	_layout_universes()
-	var r := view_radius(body_id)
-	scale.setup(map_height, r, _moon_reach(body_id), squeeze(system_reach(), 1.0), data.universe.galaxy.radius, spread)
+	if universe_at.is_empty():
+		_layout_universes()
+	_set_scale()
 	return true
+
+
+func _set_scale() -> void:
+	scale.setup(map_height, view_radius(body_id), _moon_reach(body_id), squeeze(system_reach(), 1.0), data.universe.galaxy.radius, spread)
+
+
+## A lista de universos chegou ou mudou com a vista aberta: o arranjo novo entra aos poucos, então nem a altura nem as bolhas pulam.
+func relayout() -> void:
+	_was = {"at": universe_at.duplicate(), "spread": spread}
+	_layout_universes()
+	if universe_at == _was.at and spread == _was.spread:
+		return
+	_will = {"at": universe_at.duplicate(), "spread": spread}
+	mix = 0.0
+	_blend()
+
+
+func settle(delta: float) -> void:
+	if mix < 1.0:
+		mix = minf(1.0, mix + delta / SETTLE_S)
+		_blend()
+
+
+func _blend() -> void:
+	var k := smoothstep(0.0, 1.0, mix)
+	spread = lerpf(_was.spread, _will.spread, k)
+	for id in _will.at:
+		universe_at[id] = M.add(M.mul(_was.at.get(id, _will.at[id]), 1.0 - k), _will.at[id], k) if k < 1.0 else _will.at[id]
+	_set_scale()
 
 
 ## Da casa à estrela `id` (m), pelas posições do servidor.

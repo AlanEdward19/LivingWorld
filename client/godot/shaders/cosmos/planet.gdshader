@@ -27,13 +27,19 @@ uniform float air = 1.0; // 0 = sem ar; 1 = Terra
 uniform float cloud_amount = 1.0;
 uniform vec3 cloud_tint = vec3(1.0);
 uniform float aurora = 0.35;
+uniform float aurora_at = 0.925; // seno da latitude (magnética) do anel: a tempestade solar o empurra para longe do polo
 uniform vec3 aurora_color = vec3(0.12, 1.0, 0.45);
 uniform vec4 storm_pos[8]; // xyz = centro, w = raio (raios do corpo)
-uniform vec4 storm_info[8]; // x = intensidade, y = giro, z = 1 furacão / 0 trovoada, w = semente
+uniform vec4 storm_info[8]; // x = intensidade, y = giro, z = tipo (0 ciclone, 1 depressão, 2 tempestade tropical, 3 furacão), w = semente
 uniform int storm_count = 0;
 uniform vec4 impact_pos = vec4(0.0); // xyz = lugar, w = segundos desde o choque (<0 = nenhum)
 uniform float impact_size = 0.0;
+uniform float impact_crater = 1.0; // 1 = abriu cratera; 0 = explodiu no ar
 uniform float meteors = 0.0; // chuva de meteoros 0..1
+uniform vec3 meteor_from = vec3(0.0); // de onde vêm (referencial do corpo); 0 = não dito
+uniform int octaves = 8; // detalhe: relevo, passos da luz no ar e finura da sombra das nuvens
+uniform int air_steps = 9;
+uniform float soft_foot = 0.0012;
 
 const float SCALE_H = 0.0085; // altura de escala do ar, exagerada ~6x para se ver do espaço
 const float AIR_TOP = 0.062;
@@ -72,8 +78,9 @@ vec2 globe_uv(vec3 n) {
 vec4 terrain_detail(vec3 q, float foot) {
 	float finest = -log2(max(foot * 5.0, 1e-9));
 	float coarse = max(3.4, finest - 6.0);
+	finest -= float(8 - octaves); // menos detalhe tira o grão fino; a forma da terra é a mesma
 	vec4 sum = vec4(0.0);
-	for (int i = 0; i < 8; i++) {
+	for (int i = 0; i < octaves; i++) {
 		float k = floor(coarse) + float(i);
 		float w = smoothstep(finest + 0.6, finest - 0.9, k) * (coarse > 3.41 ? smoothstep(coarse - 0.2, coarse + 1.0, k) : 1.0);
 		if (w <= 0.0)
@@ -92,7 +99,7 @@ float cloud_field(vec3 n, float foot) {
 	vec2 wind = vec2(0.0);
 	if (has_weather) {
 		vec4 w = textureLod(weather_tex, uv, 0.0);
-		cover = mix(cover, w.r, 0.85);
+		cover = 0.13 + 0.50 * w.r; // o motor diz a fração do céu tapada, e um terço do planeta é 1: céu tapado não é parede branca, tem falhas e véus
 		wind = w.gb * 2.0 - 1.0;
 	}
 	vec3 east = normalize(vec3(-n.z, 0.0, n.x) + 1e-5) * -1.0;
@@ -100,32 +107,52 @@ float cloud_field(vec3 n, float foot) {
 	float drift = clock * 0.0016;
 	float storm = 0.0;
 	float eye = 1.0;
+	float calm = 0.0; // em volta de uma tempestade o céu abre: é o que deixa ver a forma dela
 	vec3 p = n;
+	vec4 ripple = vec4(9.0); // uma leitura de ruído para todas as tempestades, e só onde há uma
 	for (int i = 0; i < storm_count; i++) {
 		vec3 d = n - storm_pos[i].xyz;
-		float r = length(d) / storm_pos[i].w;
-		if (r > 2.6)
+		float r = dot(d, d) / (storm_pos[i].w * storm_pos[i].w);
+		if (r > 6.76)
 			continue;
+		r = sqrt(r);
+		if (ripple.x > 5.0)
+			ripple = noise4(n * 26.0) * vec4(1.0, 0.33, 0.33, 0.33);
 		float power = storm_info[i].x;
 		vec3 axis = storm_pos[i].xyz;
+		float kind = storm_info[i].z;
 		float fade = smoothstep(2.6, 0.7, r);
-		if (storm_info[i].z > 0.5) {
-			vec3 e = normalize(cross(vec3(0.0, 1.0, 0.0), axis));
-			vec3 u = cross(axis, e);
-			vec2 xy = vec2(dot(d, e), dot(d, u)) / storm_pos[i].w;
+		vec3 e = normalize(cross(vec3(0.0, 1.0, 0.0), axis));
+		vec3 u = cross(axis, e);
+		vec2 xy = vec2(dot(d, e), dot(d, u)) / storm_pos[i].w;
+		float pull = 0.5;
+		calm = max(calm, smoothstep(2.6, 1.3, r) * (kind > 0.5 ? 0.34 : 0.24) * power);
+		if (kind > 1.5) { // tempestade tropical e furacão: espiral; só o furacão tem olho
 			float ang = atan(xy.y, xy.x) - storm_info[i].y * clock * 0.02;
 			float swirl = ang * storm_info[i].y + log(max(r, 0.03)) * 3.4;
-			float arms = 0.5 + 0.5 * cos(swirl * 2.0 + noise1(n * 26.0) * 1.3);
+			float arms = 0.5 + 0.5 * cos(swirl * 2.0 + ripple.x * 1.3);
 			float body = smoothstep(1.05, 0.25, r) + arms * smoothstep(2.3, 0.5, r) * 0.95;
+			if (kind > 2.5)
+				eye *= 1.0 - 0.95 * smoothstep(0.105, 0.05, r);
+			else
+				body *= 0.86 + 0.5 * ripple.y;
 			storm = max(storm, body * power * 1.05);
-			eye *= 1.0 - 0.95 * smoothstep(0.105, 0.05, r) * power;
 			eye *= 1.0 - 0.30 * smoothstep(0.35, 1.5, r) * smoothstep(2.4, 1.2, r) * (1.0 - arms) * power;
-			// o campo em volta é arrastado pelo giro
-			float a = storm_info[i].y * fade * 1.1;
-			p = mix(p, p * cos(a) + cross(axis, p) * sin(a) + axis * dot(axis, p) * (1.0 - cos(a)), fade);
-		} else {
-			storm = max(storm, smoothstep(1.3, 0.2, r + noise1(n * 40.0 + storm_info[i].w) * 0.35) * power);
+			pull = 1.1;
+		} else if (kind > 0.5) { // depressão: um aglomerado sem forma
+			storm = max(storm, smoothstep(1.3, 0.2, r + ripple.z * 0.35) * power);
+		} else { // ciclone: a frente, uma vírgula de nuvem com o rasgo seco atrás dela
+			float ang = atan(xy.y, xy.x) + storm_info[i].w - storm_info[i].y * clock * 0.004;
+			float arm = 0.5 + 0.5 * cos(ang * storm_info[i].y + log(max(r, 0.06)) * 2.1 + ripple.x * 0.8);
+			arm *= arm * arm;
+			float front = arm * smoothstep(2.4, 0.8, r) * smoothstep(0.05, 0.4, r) + 0.75 * smoothstep(0.62, 0.10, r);
+			storm = max(storm, front * power);
+			eye *= 1.0 - 0.60 * (1.0 - arm) * smoothstep(0.25, 0.65, r) * smoothstep(2.0, 1.0, r) * power;
+			pull = 0.7;
 		}
+		// o campo em volta é arrastado pelo giro
+		float a = storm_info[i].y * fade * pull;
+		p = mix(p, p * cos(a) + cross(axis, p) * sin(a) + axis * dot(axis, p) * (1.0 - cos(a)), fade);
 	}
 	p += east * (wind.x * 0.05) + north * (wind.y * 0.04);
 	vec3 s = vec3(p.x, p.y * 1.7, p.z); // sistemas mais largos que altos
@@ -138,16 +165,18 @@ float cloud_field(vec3 n, float foot) {
 		fine += noise1(TURN * w1 * 9.7 + mid.yzw * 0.24) * 0.15 + noise1(TURN * (TURN * w1) * 23.0 + mid.zwy * 0.30) * 0.095;
 	if (foot < 0.0009)
 		fine += (noise1(w1 * 71.0) * 0.05 + noise1(w1 * 173.0) * 0.03);
-	float d = big + fine + (cover - 0.5) * 1.75 - 0.02;
+	float d = big + fine + (cover - calm - 0.5) * 1.75 - 0.02;
 	d = max(d, storm * 0.95 + fine * 0.8 - 0.1);
-	return pow(clamp((d + 0.12) / 1.05, 0.0, 1.0), 1.35) * eye * cloud_amount;
+	float x = max((d + 0.12) / 1.05, 0.0);
+	x = x < 0.6 ? x : 0.6 + 0.4 * (1.0 - exp((0.6 - x) / 0.4)); // satura macio: a nuvem grossa ainda tem relevo
+	return pow(x, 1.35) * eye * cloud_amount;
 }
 
-vec3 night_glow(vec3 n, float up) { // raios dentro das trovoadas e dos furacões
+vec3 night_glow(vec3 n, float up) { // raios dentro das tempestades tropicais; uma frente não precisa deles
 	vec3 sum = vec3(0.0);
 	for (int i = 0; i < storm_count; i++) {
 		float r = length(n - storm_pos[i].xyz) / storm_pos[i].w;
-		if (r > 1.4)
+		if (r > 1.4 || storm_info[i].z < 0.5)
 			continue;
 		for (int k = 0; k < 3; k++) {
 			float rate = 0.7 + float(k) * 0.43;
@@ -179,11 +208,13 @@ vec3 aurora_light(vec3 rd, float t_ground) {
 				continue;
 			vec3 p = cam_dir * (1.0 + cam_alt) + rd * x;
 			vec3 n = normalize(p);
-			float m = abs(dot(n, pole));
+			float dark = smoothstep(0.10, -0.22, dot(n, sun_dir));
+			float m = abs(dot(n, pole)) + 0.925 - aurora_at;
+			if (dark <= 0.0 || abs(m - 0.912) > 0.075) // fora do anel ou de dia não há o que somar
+				continue;
 			float wob = noise1(n * 5.0 + vec3(clock * 0.020, 0.0, 0.0)) * 0.018 + noise1(n * 13.0 - vec3(0.0, clock * 0.03, 0.0)) * 0.007;
 			float band = exp(-pow((m - 0.925 + wob) / 0.0105, 2.0)) + 0.45 * exp(-pow((m - 0.900 + wob * 1.6) / 0.007, 2.0));
 			float rays = 0.45 + 0.75 * max(0.0, noise1(vec3(n.x, 0.0, n.z) * 34.0 + vec3(0.0, clock * 0.12, 0.0)));
-			float dark = smoothstep(0.10, -0.22, dot(n, sun_dir));
 			vec3 tint = mix(aurora_color, vec3(0.75, 0.10, 0.55), smoothstep(0.018, 0.040, h));
 			sum += tint * band * rays * dark * (1.0 - float(i) * 0.19) / max(abs(dot(rd, n)), 0.22);
 		}
@@ -201,11 +232,10 @@ vec3 air_light(vec3 rd, float a, float b, float strength, out vec3 out_t) {
 	float mie = 0.25 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
 	vec3 sum = vec3(0.0);
 	float depth = 0.0;
-	const int N = 9;
 	vec3 ro = cam_dir * (1.0 + cam_alt);
 	float last = a;
-	for (int i = 0; i < N; i++) {
-		float f = (float(i) + 1.0) / float(N);
+	for (int i = 0; i < air_steps; i++) {
+		float f = (float(i) + 1.0) / float(air_steps);
 		float next = mix(a, b, f);
 		float dt = next - last;
 		vec3 p = ro + rd * (last + dt * 0.5);
@@ -328,7 +358,7 @@ void fragment() {
 		float cloud_far = 1.0 - close_up;
 		if (cloud_amount > 0.0 && cloud_far > 0.0 && mu > -0.05) {
 			vec3 lifted = normalize(n + (sun_dir - n * mu) * CLOUD_H * 1.4 / max(mu, 0.22));
-			light *= 1.0 - 0.62 * cloud_field(lifted, max(foot, 0.0012)) * cloud_far;
+			light *= 1.0 - 0.62 * cloud_field(lifted, max(foot, soft_foot)) * cloud_far;
 		}
 		vec3 lit = albedo * light + mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 0.3) * night; // à noite o olho quase não vê cor
 		// brilho do sol no mar: largo pela ondulação, com o miolo intenso
@@ -354,8 +384,9 @@ void fragment() {
 			float r = length(n - impact_pos.xyz) / impact_size;
 			float front = 0.4 + s * 0.9;
 			float hot = exp(-s * 0.22);
-			lit *= 1.0 - 0.75 * smoothstep(1.3, 0.3, r) * smoothstep(0.0, 2.0, s);
-			lit += vec3(4.5, 1.5, 0.35) * hot * smoothstep(0.9, 0.0, r + noise1(n * 80.0) * 0.4);
+			lit *= 1.0 - 0.75 * impact_crater * smoothstep(1.3, 0.3, r + noise1(n * 60.0) * 0.3) * smoothstep(0.0, 2.0, s);
+			lit += vec3(4.5, 1.5, 0.35) * hot * impact_crater * smoothstep(0.9, 0.0, r + noise1(n * 80.0) * 0.4);
+			lit += vec3(5.0, 4.6, 3.8) * (1.0 - impact_crater) * exp(-s * 1.3) * exp(-r * r * 1.6); // no ar: só o clarão e a onda
 			lit += vec3(1.6, 1.1, 0.7) * exp(-pow((r - front) * 3.0, 2.0)) * exp(-s * 0.35) * 0.9;
 		}
 		color = lit * cover;
@@ -375,13 +406,14 @@ void fragment() {
 			float d = cloud_field(n, foot);
 			float mu = dot(n, sun_dir);
 			vec3 slant = normalize(n + (sun_dir - n * mu) * 0.010);
-			float ahead = cloud_field(slant, max(foot, 0.0022));
+			float ahead = cloud_field(slant, max(foot, soft_foot + 0.0010));
 			float self_shadow = clamp(1.0 - (ahead - d * 0.72) * 1.35, 0.30, 1.25);
 			float sun_vis = occlusion(n, occluder_a) * occlusion(n, occluder_b) * ring_shadow(n);
 			vec3 through = exp(-(air_color * 0.24 + 0.02) * air * min(air_mass(1.0 / SCALE_H, mu + 0.035), 30.0) * 0.62);
 			vec3 white = cloud_tint * sun_color * through * smoothstep(-0.07, 0.40, mu) * self_shadow * 0.98 * sun_vis;
 			white += cloud_tint * (air_color * 0.5 + 0.25) * smoothstep(-0.12, 0.5, mu) * 0.13 + vec3(0.30, 0.42, 0.85) * 0.026;
-			white += night_glow(n, d) * smoothstep(0.02, 0.5, d);
+			if (mu < 0.25)
+				white += night_glow(n, d) * smoothstep(0.02, 0.5, d) * smoothstep(0.25, -0.05, mu);
 			float a = (1.0 - exp(-d * d * 4.2 - d * 0.9)) * 1.0 * cloud_far * clamp((1.0 + CLOUD_H - m2) / max(edge, 1e-6), 0.0, 1.0);
 			a *= smoothstep(0.0, 0.10, facing) * 0.6 + 0.4;
 			color = mix(color, white, a);
@@ -409,14 +441,15 @@ void fragment() {
 			float beat = floor(clock * 0.8 + hash33(cell).x * 9.0);
 			vec3 h = hash33(cell + beat);
 			vec3 at = normalize((cell + 0.2 + h * 0.6) / 9.0);
-			vec3 dir = normalize(cross(at, vec3(0.3, 1.0, 0.2)));
+			vec3 dir = dot(meteor_from, meteor_from) > 0.5 ? normalize(at * dot(meteor_from, at) - meteor_from + 1e-4) : normalize(cross(at, vec3(0.3, 1.0, 0.2)));
+			float open_sky = dot(meteor_from, meteor_from) > 0.5 ? smoothstep(-0.05, 0.30, dot(n, meteor_from)) : 1.0; // só cai no lado virado para o radiante
 			float s = dot(n - at, dir);
 			float side = length(n - at - dir * s);
 			float ph = fract(clock * 0.8 + hash33(cell).x * 9.0);
 			float head = ph * 0.035;
 			float foot_m = ground.x * pixel;
 			float line = smoothstep(max(foot_m * 1.4, 0.0002), 0.0, side) * smoothstep(head, head - 0.002, s) * smoothstep(head - 0.016, head, s);
-			color += vec3(0.8, 0.95, 1.0) * line * step(h.z, meteors * 0.35) * (1.0 - ph) * 2.2 * smoothstep(0.02, 0.3, cam_alt) * smoothstep(0.1, -0.1, dot(n, sun_dir));
+			color += vec3(0.8, 0.95, 1.0) * line * step(h.z, meteors * 0.35) * open_sky * (1.0 - ph) * 2.2 * smoothstep(0.02, 0.3, cam_alt) * smoothstep(0.1, -0.1, dot(n, sun_dir));
 		}
 	}
 

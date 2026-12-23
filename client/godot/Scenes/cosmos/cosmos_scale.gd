@@ -61,9 +61,16 @@ func _monotone_slopes() -> PackedFloat64Array:
 	return out
 
 
-## Altura visível (m) no nível `u`.
+## O nível (<= 0) em que a vista tem `h` metros de altura: quem abre com o mapa aproximado sobe primeiro pelo próprio mapa.
+func level_below(h: float) -> float:
+	return minf(0.0, (log(maxf(h, 1e-3)) / log(10.0) - logs[0]) / slopes[0])
+
+
+## Altura visível (m) no nível `u`. Abaixo de 0 a escada segue reta, na mesma inclinação: é o mapa se afastando até caber na tela.
 func height(u: float) -> float:
-	var x := clampf(u, 0.0, MULTIVERSE)
+	if u < 0.0:
+		return pow(10.0, logs[0] + u * slopes[0])
+	var x := minf(u, MULTIVERSE)
 	var i := 0
 	while i < levels.size() - 2 and x > levels[i + 1]:
 		i += 1

@@ -84,7 +84,7 @@ func update(model, camera, screen: Vector2, clock: float) -> void:
 		for node in parts:
 			node.visible = false
 		return
-	var key := "%d/%d/%s" % [data.universes.size(), data.incursions.size(), model.universe_id]
+	var key := "%d/%s/%.4f" % [data.revision, model.universe_id, model.mix]
 	if key != _key or parts.is_empty():
 		_key = key
 		_build(model)

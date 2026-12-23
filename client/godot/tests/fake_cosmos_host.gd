@@ -8,6 +8,8 @@ var light := 1.0
 var silent := false
 var allowed := true
 var scale := 1.0
+var from_height := 300.0 ## o quanto do mapa se vê ao abrir
+var detail := 2
 var held: Array = [] ## [nível, altura, coberto] de cada quadro
 var released := 0
 var towns: Array = [
@@ -26,6 +28,8 @@ func ui_theme() -> Theme: return preload("res://Scenes/ui_theme.gd").build()
 func world_name() -> String: return "Mundo"
 func render_scale() -> float: return scale
 func map_height() -> float: return 300.0
+func view_height() -> float: return from_height
+func quality() -> int: return detail
 func map_camera() -> Dictionary: return {"yaw": PI / 4.0, "offset": Vector2(20.0, -10.0)}
 func cities() -> Array: return towns
 func still_allowed() -> bool: return allowed

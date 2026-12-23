@@ -2,10 +2,13 @@ extends Node3D
 ## #689: os corpos do sistema em foco. Cada um é um quadrado (dois triângulos) em que o shader resolve a esfera por pixel: planeta com a
 ## superfície do servidor, rocha, gigante, estrela ou buraco negro. Um desenho por corpo, e só dos que cabem na escala de agora.
 
+const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
 
 const FAR := 40000.0 ## unidades: quem está além é trazido para cá com o mesmo tamanho aparente
+const QUIET_AURORA := 0.925 ## seno da latitude do anel de aurora em dia calmo
+const IMPACT_SHOW_S := 60.0
 const FULL_ALT := 1.6 ## altura (raios) abaixo da qual o corpo é desenhado na tela inteira
 const SHADERS := {
 	"planet": preload("res://shaders/cosmos/planet.gdshader"), "rock": preload("res://shaders/cosmos/rock.gdshader"), "gas": preload("res://shaders/cosmos/gas.gdshader"),
@@ -20,6 +23,7 @@ var clock := 0.0
 var other: MeshInstance3D = null ## o planeta do outro universo (incursão)
 var _quad := QuadMesh.new()
 var _impacts := {} ## acontecimento -> relógio em que apareceu
+var _quality := Quality.level(Quality.HIGH)
 
 
 func _init() -> void:
@@ -64,6 +68,22 @@ static func look_of(b: Dictionary, has_surface: bool) -> String:
 	return "planet" if has_surface else "rock"
 
 
+func set_quality(level: Dictionary) -> void:
+	_quality = level
+	for node in nodes.values() + ([other] if other != null else []):
+		_detail(node)
+
+
+func _detail(node: MeshInstance3D) -> void:
+	var m: ShaderMaterial = node.material_override
+	match node.get_meta("look"):
+		"planet":
+			for field in ["octaves", "air_steps", "soft_foot"]:
+				m.set_shader_parameter(field, _quality[field])
+		"hole":
+			m.set_shader_parameter("steps", _quality.hole_steps)
+
+
 func _make(look: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = _quad
@@ -74,6 +94,7 @@ func _make(look: String) -> MeshInstance3D:
 	material.set_shader_parameter("noise_tex", noise)
 	node.material_override = material
 	node.set_meta("look", look)
+	_detail(node)
 	node.visible = false
 	add_child(node)
 	return node
@@ -344,62 +365,84 @@ func _planet(m: ShaderMaterial, model, camera, b: Dictionary, inward: Basis, tow
 		m.set_shader_parameter("map_blend", 0.0)
 		m.set_shader_parameter("map_haze", Vector4.ZERO)
 	var w: Dictionary = data.weathers.get(b.id, {})
-	m.set_shader_parameter("has_weather", not w.is_empty())
+	m.set_shader_parameter("has_weather", w.get("texture") != null)
 	var centres: Array[Vector4] = []
 	var kinds: Array[Vector4] = []
 	if not w.is_empty():
-		m.set_shader_parameter("weather_tex", w.texture)
+		if w.texture != null:
+			m.set_shader_parameter("weather_tex", w.texture)
 		for storm in w.storms:
 			var c := M.to3(M.surface_dir(storm.lat, storm.lon))
 			centres.append(Vector4(c.x, c.y, c.z, storm.radius_km * 1000.0 / b.radius))
-			kinds.append(Vector4(storm.intensity, 1.0 if storm.lat >= 0.0 else -1.0, 1.0 if storm.kind == "hurricane" else 0.0, M.seed01(storm.id) * 50.0))
+			kinds.append(Vector4(lerpf(0.55, 1.0, storm.intensity), 1.0 if storm.lat >= 0.0 else -1.0, float(storm.rank), M.seed01(storm.id) * 50.0))
 	m.set_shader_parameter("storm_count", centres.size())
 	while centres.size() < 8:
 		centres.append(Vector4.ZERO)
 		kinds.append(Vector4.ZERO)
 	m.set_shader_parameter("storm_pos", centres)
 	m.set_shader_parameter("storm_info", kinds)
-	var storm := event_strength("solarStorm", model.system.star, now_ms)
-	m.set_shader_parameter("aurora", 0.32 + 0.9 * storm)
-	m.set_shader_parameter("meteors", event_strength("meteorShower", b.id, now_ms))
+	var solar := under("solarStorm", b.id, now_ms)
+	m.set_shader_parameter("aurora", 0.32 + 0.9 * solar.force)
+	m.set_shader_parameter("aurora_at", lerpf(QUIET_AURORA, minf(sin(solar.event.aurora_lat + deg_to_rad(3.0)), QUIET_AURORA), smoothstep(0.0, 0.3, solar.force)) if solar.force > 0.0 else QUIET_AURORA)
+	var shower := under("meteorShower", b.id, now_ms)
+	m.set_shader_parameter("meteors", shower.force)
+	m.set_shader_parameter("meteor_from", inward * shower.event.radiant if shower.force > 0.0 else Vector3.ZERO)
 	_impact(m, b)
 
 
 var now_ms := 0.0
 
 
-## Força 0..1 de um acontecimento em curso naquele corpo (sobe e desce nas pontas).
-func event_strength(kind: String, id: String, t_ms: float) -> float:
-	var best := 0.0
+## O acontecimento mais forte em curso naquele corpo: {force 0..1 (sobe e desce nas pontas), event}.
+func under(kind: String, id: String, t_ms: float) -> Dictionary:
+	var out := {"force": 0.0, "event": {}}
 	for e in data.events:
 		if e.kind != kind or e.body != id or t_ms < e.start_ms or t_ms > e.end_ms:
 			continue
 		var edge := maxf((e.end_ms - e.start_ms) * 0.08, 1.0)
-		best = maxf(best, clampf(minf(t_ms - e.start_ms, e.end_ms - t_ms) / edge, 0.15, 1.0) * clampf(e.magnitude, 0.1, 1.0))
-	return best
+		var force: float = clampf(minf(t_ms - e.start_ms, e.end_ms - t_ms) / edge, 0.15, 1.0) * e.strength
+		if force > out.force:
+			out = {"force": force, "event": e}
+	return out
 
 
-## O choque dura segundos na tela, seja qual for a velocidade do mundo: conta do quadro em que apareceu.
+## O choque dura segundos na tela, seja qual for a velocidade do mundo: conta do quadro em que apareceu. Depois fica a marca, se abriu cratera.
 func _impact(m: ShaderMaterial, b: Dictionary) -> void:
 	var at := Vector4(0.0, 1.0, 0.0, -1.0)
 	var size := 0.0
+	var crater := 1.0
+	var newest := INF
 	for e in data.events:
 		if e.kind != "impact" or e.body != b.id or now_ms < e.start_ms:
 			continue
 		if not _impacts.has(e.id):
 			_impacts[e.id] = clock if now_ms - e.start_ms < 8.64e7 else -INF # já era antigo ao abrir: não encena
-		var age: float = clock - float(_impacts[e.id])
-		if age < 60.0:
-			var c := M.to3(M.surface_dir(e.lat, e.lon))
-			at = Vector4(c.x, c.y, c.z, age)
-			size = clampf(float(e.data.get("craterM", 40000.0)) / b.radius * 6.0, 0.02, 0.4)
+		var age: float = minf(clock - float(_impacts[e.id]), 1.0e4)
+		if age >= newest or (age >= IMPACT_SHOW_S and e.crater_m <= 0.0):
+			continue
+		newest = age
+		var c := M.to3(M.surface_dir(e.lat, e.lon))
+		at = Vector4(c.x, c.y, c.z, age)
+		crater = 1.0 if e.crater_m > 0.0 else 0.0
+		size = clampf(e.crater_m / b.radius * 6.0, 0.012, 0.4) if e.crater_m > 0.0 else 0.012 + 0.03 * e.strength
 	m.set_shader_parameter("impact_pos", at)
 	m.set_shader_parameter("impact_size", size)
+	m.set_shader_parameter("impact_crater", crater)
 
 
-func _star(m: ShaderMaterial, id: String, _model) -> void:
-	var storm := event_strength("solarStorm", id, now_ms)
-	m.set_shader_parameter("flare", storm * (0.55 + 0.45 * sin(clock * 0.35)))
+## A erupção acontece na estrela antes de a tempestade chegar ao planeta: do aviso até a chegada, cada vez mais fraca.
+func flare_of(star: String, model, t_ms: float) -> float:
+	var best := 0.0
+	for e in data.events:
+		if e.kind == "solarStorm" and model.system.bodies.has(e.body) and model.system.star == star:
+			var until: float = e.start_ms if e.warning_ms < e.start_ms else e.end_ms
+			if t_ms >= e.warning_ms and t_ms <= until:
+				best = maxf(best, e.strength * (1.0 - 0.7 * (t_ms - e.warning_ms) / maxf(until - e.warning_ms, 1.0)))
+	return best
+
+
+func _star(m: ShaderMaterial, id: String, model) -> void:
+	m.set_shader_parameter("flare", flare_of(id, model, now_ms) * (0.55 + 0.45 * sin(clock * 0.35)))
 	m.set_shader_parameter("flare_dir", Vector3(0.95, 0.30, 0.25).normalized())
 
 

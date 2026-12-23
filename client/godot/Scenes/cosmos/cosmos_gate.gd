@@ -16,8 +16,12 @@ var _opening := false
 
 func _init(p_app) -> void:
 	app = p_app
-	data = Data.new(func(path: String) -> Dictionary: return await app.transport.request("GET", path))
+	data = Data.new(func(path: String) -> Dictionary: return await app.transport.request("GET", path), _tick)
 	app.rig.beyond.connect(func() -> void: open(1.0))
+
+
+func _tick() -> float:
+	return app.day_cycle._tick
 
 
 func active() -> bool:
@@ -48,7 +52,7 @@ func allowed() -> bool:
 
 func raise(clicks: float) -> bool:
 	var host := Host.new(app)
-	host.start_clock(data.universe.time_ms)
+	host.start_clock(data.universe.time_ms, data.read_tick)
 	view = View.new()
 	view.name = "Cosmos"
 	view.setup(data, host)
@@ -98,6 +102,6 @@ func open_with_sample() -> void:
 		data.close()
 		data = Data.new(func(path: String) -> Dictionary:
 			var body: Variant = Sample.answer(path, app.day_cycle._tick * 3.6e6)
-			return {"status": 200 if body != null else 404, "body": body})
+			return {"status": 200 if body != null else 404, "body": body}, _tick)
 		await data.open()
 	raise(1.0)

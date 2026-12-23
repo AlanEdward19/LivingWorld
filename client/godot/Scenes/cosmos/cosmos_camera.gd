@@ -9,6 +9,8 @@ const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const REACH := 10.0 ## unidades da cena entre a câmera e o foco, em toda escala
 const WHEEL := 0.075 ## nível por clique da roda
 const EASE := 5.0 ## por segundo
+const AT_SWITCH := 0.0012 ## só troca de foco parado na altura em que a troca não se vê
+const LAST_SPEED := 0.008 ## níveis por segundo no fim: o resto da chegada não se arrasta
 const MAX_SPEED := 0.85 ## níveis por segundo
 const MAX_DECADES := 7.5 ## e quantas vezes 10 a altura muda por segundo, onde a escada é íngreme (um buraco negro tem 30 km)
 const ACCEL := 5.0 ## níveis por segundo²: a câmera arranca e para, não pula (mais que EASE × MAX_SPEED, senão passa do ponto)
@@ -18,6 +20,7 @@ const BODY_FLOOR := 0.74 ## até onde se desce num corpo que não tem mapa
 const FOREIGN_FLOOR := 2.86 ## e num universo que o servidor não descreve por dentro
 
 var model
+var low := 0.0 ## o nível da casa: 0 com o mapa inteiro na tela, menos que isso se ele estava aproximado ao abrir
 var level := 0.0
 var goal := 0.0
 var user_yaw := 0.0
@@ -50,10 +53,17 @@ func _init(p_model) -> void:
 	model = p_model
 
 
+## Começa onde a câmera do mapa está: `h` metros de altura visível.
+func start_at(h: float) -> void:
+	low = model.scale.level_below(h)
+	level = low
+	goal = low
+
+
 func floor_level() -> float:
 	if not model.at_home():
 		return FOREIGN_FLOOR
-	return 0.0 if model.on_home_body() else BODY_FLOOR
+	return low if model.on_home_body() else BODY_FLOOR
 
 
 func zoom(clicks: float) -> void:
@@ -80,15 +90,15 @@ func _step_route() -> void:
 		return
 	if route.universe != model.universe_id:
 		goal = Scale.MULTIVERSE
-		if absf(level - goal) < 0.003:
+		if absf(level - goal) < AT_SWITCH:
 			_switch(route.universe, model.system_id, model.body_id)
 		return
 	if model.at_home() and route.system != model.system_id:
-		if model.data.missing.has(route.system):
-			route = {} # o servidor não conhece o sistema: fica onde está
+		if model.data.gave_up(route.system):
+			route = {} # o servidor não conhece o sistema, ou não respondeu: fica onde está
 			return
 		goal = Scale.STARS
-		if absf(level - goal) < 0.003:
+		if absf(level - goal) < AT_SWITCH:
 			if model.data.systems.has(route.system):
 				_switch(route.universe, route.system, route.body)
 			elif need_system.is_valid():
@@ -96,7 +106,7 @@ func _step_route() -> void:
 		return
 	if model.at_home() and route.body != "" and route.body != model.body_id and model.system.bodies.has(route.body):
 		goal = Scale.SYSTEM
-		if absf(level - goal) < 0.002:
+		if absf(level - goal) < AT_SWITCH:
 			_switch(route.universe, route.system, route.body)
 		return
 	if _pan_t < 1.0:
@@ -130,10 +140,12 @@ var _hour := 12.0
 func step(delta: float, t_ms: float, hour: float) -> void:
 	_t_ms = t_ms
 	_hour = hour
+	model.settle(delta)
 	_step_route()
 	var top := minf(MAX_SPEED, MAX_DECADES / maxf(model.scale.steepness(level), 0.01))
-	_speed = move_toward(_speed, clampf((goal - level) * EASE, -top, top), ACCEL * delta)
-	level = clampf(level + _speed * delta, 0.0, Scale.MULTIVERSE)
+	var left := goal - level
+	_speed = move_toward(_speed, clampf(left * EASE + signf(left) * LAST_SPEED, -top, top), ACCEL * delta)
+	level = clampf(level + _speed * delta, minf(low, 0.0), Scale.MULTIVERSE)
 	if absf(goal - level) < 0.0004:
 		level = goal
 		_speed = 0.0

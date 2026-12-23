@@ -2,7 +2,7 @@ extends RefCounted
 ## #689: dados de exemplo NO FORMATO DO CONTRATO (#687), como se a rota tivesse respondido: servem aos testes e às capturas enquanto a
 ## API do cosmos não existe no servidor aberto. O jogo normal nunca usa isto: sem a rota, a visão some em silêncio.
 ## Unidades das rotas (`docs/domain/cosmos-api.md`): anos-luz com z para o norte, km, kg, graus, kPa, K, ms do mundo; estrela em Sóis.
-## A grade do planeta e as tempestades ainda não têm rota: o formato delas aqui é o que o leitor aceita (`cosmos_read.gd`).
+## O formato é o das respostas gravadas do motor (`tests/test_cosmos_contract.gd` confere campo a campo).
 
 const AU := 1.495978707e11
 const AU_KM := AU / 1000.0
@@ -135,16 +135,26 @@ static func _home(star: Dictionary) -> Dictionary:
 			{"id": p + "outer", "kind": "ice", "innerKm": 33.0 * AU_KM, "outerKm": 47.0 * AU_KM, "inclinationDeg": 6.0, "count": 3000, "seed": 23}])
 
 
-## Acontecimentos na janela: um de cada tipo do motor, espalhados em volta de `from_ms`.
+## Acontecimentos em volta de `from_ms`, no formato e na escala do motor (`tests/fixtures/cosmos_events.json` é a resposta dele): todos trazem
+## o planeta do mundo em `bodyId`, e `magnitude` é nT, meteoros por hora ou magnitude aparente conforme o tipo.
 static func events(from_ms: float) -> Dictionary:
-	return {"events": [
-		{"id": "e-storm", "kind": "solarStorm", "bodyId": HOME_SYSTEM, "startMs": from_ms - 3.6e6, "endMs": from_ms + 9.0e7, "lat": 11.46, "lon": 22.92, "magnitude": 0.8, "data": {}},
-		{"id": "e-meteor", "kind": "meteorShower", "bodyId": HOME_BODY, "startMs": from_ms - 3.6e6, "endMs": from_ms + 9.0e7, "lat": 17.19, "lon": 57.30, "magnitude": 0.5, "data": {}},
-		{"id": "e-nova", "kind": "supernova", "bodyId": "s-blue", "startMs": from_ms - 8.64e7, "endMs": from_ms + 5.0e9, "lat": 0.00, "lon": 0.00, "magnitude": 1.0, "data": {}}]}
+	var blue := [HOME_LY[0] + 33.0, HOME_LY[1] - 24.0, HOME_LY[2] + 14.0] # o lugar de "s-blue"
+	return {"fromMs": from_ms - 1.0e10, "toMs": from_ms + 1.0e10, "events": [
+		_event("storm-0", "solarStorm", from_ms - 3.6e6, from_ms + 9.0e7, 1100.0, {"peakMs": from_ms + 1.8e7, "warningMs": from_ms - 1.4e8, "auroraLatDeg": 38.0}),
+		_event("storm-1", "solarStorm", from_ms + 1.6e8, from_ms + 2.4e8, 900.0, {"peakMs": from_ms + 1.8e8, "warningMs": from_ms - 1.0e6, "auroraLatDeg": 41.0}),
+		_event("shower-0", "meteorShower", from_ms - 3.6e6, from_ms + 9.0e7, 90.0, {"peakMs": from_ms + 4.3e7, "name": "Cauda Longa", "sourceId": "home_c1", "radiant": [0.93, -0.33, 0.17]}),
+		_event("supernova-0", "supernova", from_ms - 8.64e7, from_ms + 1.1e11, -8.5, {"peakMs": from_ms - 8.64e7, "pos": blue, "distanceLy": 43.0})]}
 
 
-static func impact(at_ms: float) -> Dictionary:
-	return {"id": "e-impact", "kind": "impact", "bodyId": HOME_BODY, "startMs": at_ms, "endMs": at_ms + 60000.0, "lat": 17.19, "lon": 8.59, "magnitude": 7.0, "data": {"craterM": 90000.0}}
+static func _event(id: String, kind: String, start: float, end: float, magnitude: float, extra: Dictionary, lat: Variant = null, lon: Variant = null) -> Dictionary:
+	return {"id": id, "kind": kind, "bodyId": HOME_BODY, "startMs": start, "endMs": end, "lat": lat, "lon": lon, "magnitude": magnitude, "data": extra}
+
+
+## Um asteroide de 900 m, com cratera, ou um de 19 m, que explode no ar.
+static func impact(at_ms: float, airburst := false) -> Dictionary:
+	if airburst:
+		return _event("impact-air", "impact", at_ms, at_ms, 0.53, {"peakMs": at_ms, "warningMs": at_ms - 6.2e5, "type": "airburst", "diameterM": 19.0, "velocityKmS": 20.35}, 17.19, 8.59)
+	return _event("impact-0", "impact", at_ms, at_ms, 56671.0, {"peakMs": at_ms, "warningMs": at_ms - 1.7e10, "type": "surface", "diameterM": 900.0, "velocityKmS": 20.35, "craterKm": 14.4, "coolingC": 6.3}, 17.19, 8.59)
 
 
 ## Grade equiretangular do planeta (norte primeiro, -180° à esquerda): altura em metros (int16), temperatura em décimos de °C (int16),
@@ -166,21 +176,23 @@ static func surface(w := 512, h := 256) -> Dictionary:
 		"rain": Marshalls.raw_to_base64(rain), "water": Marshalls.raw_to_base64(water), "biome": Marshalls.raw_to_base64(biome)}
 
 
+## Nuvem (uint8), vento (int16, cm/s) e tempestades, a mais importante primeiro.
 static func weather(w := 64, h := 32) -> Dictionary:
 	var grid := Terrain.weather(311, w, h)
 	var cloud := PackedByteArray(); cloud.resize(w * h)
-	var east := PackedByteArray(); east.resize(w * h)
-	var north := PackedByteArray(); north.resize(w * h)
+	var east := PackedByteArray(); east.resize(w * h * 2)
+	var north := PackedByteArray(); north.resize(w * h * 2)
 	for i in w * h:
 		cloud[i] = int(grid.cloud[i] * 255.0)
-		east.encode_s8(i, int(grid.east[i]))
-		north.encode_s8(i, int(grid.north[i]))
+		east.encode_s16(i * 2, int(grid.east[i] * 100.0))
+		north.encode_s16(i * 2, int(grid.north[i] * 100.0))
 	return {"w": w, "h": h, "cloud": Marshalls.raw_to_base64(cloud), "windEast": Marshalls.raw_to_base64(east), "windNorth": Marshalls.raw_to_base64(north),
-		"storms": [{"id": "h1", "kind": "hurricane", "lat": 20.63, "lon": 49.27, "radiusKm": 620, "intensity": 1.0, "headingDeg": 300},
-			{"id": "h2", "kind": "hurricane", "lat": -17.19, "lon": -20.05, "radiusKm": 480, "intensity": 0.8, "headingDeg": 240},
-			{"id": "t1", "kind": "thunderstorm", "lat": 3.44, "lon": -14.32, "radiusKm": 420, "intensity": 0.9, "headingDeg": 90},
-			{"id": "t2", "kind": "thunderstorm", "lat": 6.88, "lon": 108.86, "radiusKm": 500, "intensity": 1.0, "headingDeg": 90},
-			{"id": "t3", "kind": "thunderstorm", "lat": -8.59, "lon": 154.70, "radiusKm": 380, "intensity": 0.8, "headingDeg": 90}]}
+		"storms": [{"id": 2496, "kind": "hurricane", "lat": 20.63, "lon": 49.27, "radiusKm": 620, "intensity": 1.0, "headingDeg": 300, "windMs": 62.0},
+			{"id": 2432, "kind": "hurricane", "lat": -17.19, "lon": -20.05, "radiusKm": 480, "intensity": 0.8, "headingDeg": 240, "windMs": 48.0},
+			{"id": 2176, "kind": "tropicalStorm", "lat": 12.4, "lon": -44.3, "radiusKm": 420, "intensity": 0.36, "headingDeg": 280, "windMs": 25.0},
+			{"id": 2560, "kind": "tropicalDepression", "lat": -8.59, "lon": 14.70, "radiusKm": 330, "intensity": 0.2, "headingDeg": 270, "windMs": 14.0},
+			{"id": 2307, "kind": "cyclone", "lat": 52.0, "lon": 12.0, "radiusKm": 1118, "intensity": 0.26, "headingDeg": 66, "windMs": 18.0},
+			{"id": 2369, "kind": "cyclone", "lat": -48.0, "lon": 40.0, "radiusKm": 990, "intensity": 0.22, "headingDeg": 100, "windMs": 15.0}]}
 
 
 static func universes(now_ms: float) -> Dictionary:

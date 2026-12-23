@@ -17,6 +17,7 @@ var _title: Label
 var _measure: Label
 var _hint: Label
 var _age := 0.0
+var _saying := 0.0 ## segundos que o aviso ainda fica
 
 
 func _ready() -> void:
@@ -56,8 +57,18 @@ func _label(size_px: int, color: Color) -> Label:
 	return label
 
 
+## Um aviso no lugar da linha de ajuda, por alguns segundos.
+func say(what: String) -> void:
+	_hint.text = what
+	_saying = 6.0
+
+
 func follow(delta: float) -> void:
 	_age += delta
+	if _saying > 0.0:
+		_saying -= delta
+		if _saying <= 0.0:
+			_hint.text = HINT
 	var u: float = view.camera.level
 	modulate.a = smoothstep(0.03, 0.14, u)
 	_title.text = view.place_name()
@@ -66,7 +77,7 @@ func follow(delta: float) -> void:
 	_title.position = Vector2(24.0, top)
 	_measure.position = Vector2(24.0, top + 32.0)
 	_hint.position = Vector2(24.0, size.y - 38.0)
-	_hint.modulate.a = 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
+	_hint.modulate.a = 1.0 if _saying > 0.0 else 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
 	_ladder.position = Vector2(size.x - 132.0, (size.y - _ladder.size.y) * 0.5)
 	card.position = Vector2(24.0, top + 74.0)
 	var nearest := 0

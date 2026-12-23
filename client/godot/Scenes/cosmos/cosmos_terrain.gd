@@ -99,7 +99,7 @@ static func weather(noise_seed: int, w := 64, h := 32) -> Dictionary:
 		for x in w:
 			var d := _way(x, y, w, h)
 			var c := 0.42 + 0.20 * exp(-pow(lat / 0.14, 2.0)) - 0.20 * exp(-pow((absf(lat) - 0.42) / 0.16, 2.0)) + 0.18 * exp(-pow((absf(lat) - 1.0) / 0.22, 2.0)) + noise.get_noise_3dv(d) * 0.55
-			cloud.append(clampf(c, 0.02, 0.98))
+			cloud.append(clampf(c * 1.5, 0.0, 1.0)) # a fração do céu tapada, na média e nos extremos do motor (dois terços)
 			east.append(clampf(-9.0 * cos(lat * 3.0) + noise.get_noise_3dv(d * 1.3 + Vector3.ONE) * 14.0, -60.0, 60.0))
 			north.append(clampf(noise.get_noise_3dv(d * 1.3 - Vector3.ONE) * 14.0, -60.0, 60.0))
 	return {"w": w, "h": h, "cloud": cloud, "east": east, "north": north, "storms": []}

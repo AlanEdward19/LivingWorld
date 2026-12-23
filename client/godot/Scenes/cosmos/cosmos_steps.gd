@@ -99,7 +99,7 @@ static func _tour(app, view) -> void:
 			draws = maxi(draws, view.draw_count())
 			calls = maxi(calls, view.draw_calls())
 		if is_instance_valid(view):
-			view.camera.goal = 0.0
+			view.camera.goal = view.camera.low
 	times.sort()
 	if not times.is_empty():
 		print("cosmos: viagem quadros=%d ms_medio=%.2f ms_p95=%.2f ms_pior=%.2f geometrias_max=%d draw_calls_max=%d passo_max=%.4f" % [times.size(), times.reduce(func(a, b): return a + b) / times.size(),

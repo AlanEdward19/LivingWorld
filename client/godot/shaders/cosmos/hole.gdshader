@@ -12,6 +12,7 @@ uniform float disk = 1.0;
 uniform vec3 disk_tint = vec3(1.0, 0.62, 0.30);
 uniform float sky_gain = 1.0;
 uniform float star_gain = 1.0;
+uniform int steps = 96;
 
 void vertex() {
 	vec4 clip;
@@ -68,7 +69,8 @@ void fragment() {
 	float h2 = dot(hv, hv);
 	bool swallowed = false;
 	float glow = 0.0;
-	for (int i = 0; i < 96; i++) {
+	float stride = 96.0 / float(steps);
+	for (int i = 0; i < steps; i++) {
 		float r2 = dot(p, p);
 		float r = sqrt(r2);
 		if (r < 1.0) {
@@ -77,7 +79,7 @@ void fragment() {
 		}
 		if (r > extent * 1.03 && dot(p, v) > 0.0)
 			break;
-		float dt = clamp((r - 0.92) * 0.16, 0.022, 1.1);
+		float dt = clamp((r - 0.92) * 0.16 * stride, 0.022 * stride, 1.1 * stride);
 		vec3 acc = -1.5 * h2 * p / (r2 * r2 * r);
 		v += acc * dt;
 		vec3 next = p + v * dt;

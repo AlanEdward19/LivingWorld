@@ -40,6 +40,7 @@ var resolution_pick: OptionButton
 var resolution_note: Label
 var shadows_pick: OptionButton
 var render_scale_pick: OptionButton
+var space_pick: OptionButton
 var sensitivity_slider: HSlider
 var sensitivity_label: Label
 var invert_check: CheckButton
@@ -148,6 +149,12 @@ func _build_graphics(page: VBoxContainer) -> void:
 	render_scale_pick.select(_nearest(GameSettings.RENDER_SCALES, settings.render_scale))
 	render_scale_pick.item_selected.connect(func(i: int): settings.render_scale = GameSettings.RENDER_SCALES[i]; _changed())
 	_line(page, "Escala da imagem 3D", render_scale_pick)
+	space_pick = OptionButton.new()
+	for name in GameSettings.Space.NAMES:
+		space_pick.add_item(name)
+	space_pick.select(clampi(settings.space, 0, GameSettings.Space.HIGH))
+	space_pick.item_selected.connect(func(i: int): settings.space = i; _changed())
+	_line(page, "Detalhe do espaço", space_pick)
 	Kit.text(GRAPHICS_NOTE, page, 14)
 
 

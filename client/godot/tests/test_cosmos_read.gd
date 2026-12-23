@@ -22,7 +22,7 @@ func test_the_sample_is_valid_in_every_route() -> void:
 	for s in d.neighbours.slice(0, 40):
 		await d.system(s.id)
 	eq(d.errors, [] as Array[String], "o exemplo segue o contrato")
-	check(d.neighbours.size() > 100 and d.universes.size() == 7 and d.events.size() == 3 and d.incursions.size() == 1, "e tudo foi lido")
+	check(d.neighbours.size() > 100 and d.universes.size() == 7 and d.events.size() == 4 and d.incursions.size() == 1, "e tudo foi lido")
 	eq(d.missing.size(), 0)
 
 

@@ -17,11 +17,13 @@ const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
 const Multiverse := preload("res://Scenes/cosmos/cosmos_multiverse.gd")
 const Lights := preload("res://Scenes/cosmos/cosmos_lights.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
+const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const Hud := preload("res://Scenes/cosmos/cosmos_hud.gd")
 const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
 
 const HANDOVER := 0.10 ## nível em que o mapa já saiu da tela
-const WEATHER_EVERY_S := 30.0
+const REFRESH_EVERY_S := 30.0 ## o servidor é relido com a vista aberta
+const WARM_FRAMES := 3 ## quadros desenhados por baixo do mapa, para a placa compilar os shaders antes da passagem
 const PICK_PX := 26.0
 const DRAG_PX := 5.0
 const TURN_SPEED := 0.005
@@ -50,7 +52,9 @@ var _layer: CanvasLayer
 var _eye: Camera3D
 var _press := Vector2.INF
 var _dragged := false
-var _weather_clock := 0.0
+var _since_read := 0.0
+var _drawn := 0
+var _quality := -1
 var _noise_task := -1
 var _noise_box: Array = [null]
 var ready_to_show := false
@@ -67,6 +71,9 @@ func setup(p_data, p_host) -> void:
 	var from: Dictionary = host.map_camera()
 	camera.map_yaw = from.yaw
 	camera.map_offset = from.offset
+	camera.start_at(host.view_height())
+	camera.place(host.now_ms(), host.hour())
+	host.hold_map(camera.level, camera.height, false) # daqui em diante só a vista mexe na câmera: o giro lido acima vale até o fim
 	camera.need_system = func(id: String) -> void: _fetch_system(id)
 
 
@@ -157,24 +164,21 @@ func _raise() -> void:
 
 func _on_data(what: String) -> void:
 	if what in ["universes", "incursions"]:
-		_reanchor()
+		model.relayout()
 		lights.contacts = []
 		for i in data.incursions:
 			if i.a == data.universe.id or i.b == data.universe.id:
 				lights.contacts.append_array(i.contact)
 
 
-## Chegou dado que muda o tamanho das escalas: refaz a escada sem tirar a câmera do lugar (só acontece perto da casa).
-func _reanchor() -> void:
-	model.anchor(model.universe_id, model.system_id, model.body_id)
-
-
 func _fetch_system(id: String) -> void:
 	if _fetching == id:
 		return
 	_fetching = id
-	await data.system(id)
+	var got: Dictionary = await data.system(id)
 	_fetching = ""
+	if got.is_empty() and is_instance_valid(hud):
+		hud.say("Este sistema não está no servidor." if data.missing.has(id) else "O servidor não respondeu. Clique de novo para tentar.")
 
 
 var _fetching := ""
@@ -197,12 +201,12 @@ func step(delta: float) -> void:
 		return
 	now_ms = host.now_ms()
 	hour = host.hour()
-	_weather_clock += delta
-	if _weather_clock >= WEATHER_EVERY_S:
-		_weather_clock = 0.0
-		data.refresh_weather(model.body_id, now_ms)
+	_since_read += delta
+	if _since_read >= REFRESH_EVERY_S:
+		_since_read = 0.0
+		data.refresh(model.body_id if model.at_home() else "", now_ms)
 	camera.step(delta, now_ms, hour)
-	if camera.level <= 0.004 and camera.goal <= 0.0 and model.on_home_body():
+	if camera.level <= camera.low and camera.goal <= camera.low and model.on_home_body():
 		_land()
 		return
 	var u: float = camera.level
@@ -210,10 +214,15 @@ func step(delta: float) -> void:
 	host.hold_map(u, camera.height, cover >= 1.0)
 	_screen.modulate.a = cover
 	var window := _screen.get_viewport_rect().size
-	var size := Vector2i((window * host.render_scale()).max(Vector2(16, 16)))
+	if host.quality() != _quality:
+		_quality = host.quality()
+		heavens.set_quality(Quality.level(_quality))
+		bodies.set_quality(Quality.level(_quality))
+	var size := Vector2i((window * maxf(host.render_scale() * Quality.level(_quality).scale, 0.25)).max(Vector2(16, 16)))
 	if _port.size != size:
 		_port.size = size
-	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_drawn += 1
+	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if cover > 0.0 or _drawn <= WARM_FRAMES else SubViewport.UPDATE_DISABLED # sobre o mapa ainda aproximado não há o que ver daqui
 	draw(window, delta)
 	sound.follow(u, model, host.muted(), delta)
 
@@ -281,27 +290,38 @@ func go_to(what: Dictionary) -> void:
 				camera.travel({"body": what.id, "level": Scale.PLANET})
 				data.load_planet(what.id, now_ms)
 		"star":
+			data.unreachable.erase(what.id) # um novo clique é uma nova tentativa
 			camera.travel({"system": what.id, "body": "", "level": Scale.SYSTEM})
 		"universe":
 			camera.travel({"universe": what.id, "system": home.system, "body": home.body, "level": Scale.GALAXY if what.id != model.universe_id else Scale.GALAXY})
 		"city":
 			to_city = what.id
-			camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": 0.0})
+			camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
 
 
 func go_home() -> void:
 	var home: Dictionary = data.universe
 	to_city = ""
-	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": 0.0})
+	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
 
 
 ## A escada da tela leva a uma escala sem trocar o que está em foco.
 func go_level(level: float) -> void:
+	to_city = ""
+	if level <= 0.0:
+		go_home()
+		return
 	if level < camera.floor_level():
 		go_home()
 		camera.route.level = level
 		return
 	camera.travel({"level": level})
+
+
+## Zoom pela mão do jogador: desiste da viagem em curso, e da cidade em que ela ia acabar.
+func zoom(clicks: float) -> void:
+	to_city = ""
+	camera.zoom(clicks)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -318,9 +338,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			hover(event.position)
 	elif event is InputEventMagnifyGesture:
-		camera.zoom(-log(event.factor) / log(1.18))
+		zoom(-log(event.factor) / log(1.18))
 	elif event is InputEventPanGesture:
-		camera.zoom(event.delta.y * 0.5)
+		zoom(event.delta.y * 0.5)
 	elif event is InputEventKey and event.pressed:
 		used = _key(event)
 	else:
@@ -333,10 +353,10 @@ func _button(event: InputEventMouseButton) -> bool:
 	match event.button_index:
 		MOUSE_BUTTON_WHEEL_UP:
 			if event.pressed:
-				camera.zoom(-1.0)
+				zoom(-1.0)
 		MOUSE_BUTTON_WHEEL_DOWN:
 			if event.pressed:
-				camera.zoom(1.0)
+				zoom(1.0)
 		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
 			if event.pressed:
 				_press = event.position
@@ -358,9 +378,9 @@ func _key(event: InputEventKey) -> bool:
 			else:
 				go_home()
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
-			camera.zoom(-1.0)
+			zoom(-1.0)
 		KEY_MINUS, KEY_KP_SUBTRACT:
-			camera.zoom(1.0)
+			zoom(1.0)
 		KEY_A, KEY_LEFT, KEY_Q:
 			camera.orbit(Vector2(-0.14, 0.0))
 		KEY_D, KEY_RIGHT, KEY_E:
@@ -389,7 +409,7 @@ func _land() -> void:
 func texture_bytes() -> int:
 	var sum: int = data.texture_bytes()
 	if heavens != null:
-		sum += Textures.SKY_SIZE.x * Textures.SKY_SIZE.y * 4 + Textures.DISK_SIZE.x * Textures.DISK_SIZE.y * 4 + Textures.SOFT_SIZE.x * Textures.SOFT_SIZE.y * 4 + int(pow(Textures.NOISE_SIDE, 3)) * 4
+		sum += Textures.SKY_SIZE.x * Textures.SKY_SIZE.y * 4 + Textures.DISK_SIZE.x * Textures.DISK_SIZE.y * 4 + Textures.SOFT_SIZE.x * Textures.SOFT_SIZE.y * 4 + heavens.cloud_view.size.x * heavens.cloud_view.size.y * 4 + int(pow(Textures.NOISE_SIDE, 3)) * 4
 	if bodies != null and bodies.ground.texture != null:
 		sum += Textures.bytes_of(bodies.ground.texture)
 	return sum

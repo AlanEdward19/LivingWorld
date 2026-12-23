@@ -179,3 +179,19 @@ func test_every_options_tab_fits_inside_the_window() -> void:
 			check(window.encloses(frame), "%s, aba %s: o painel sai da janela (%s)" % [size, screen.TAB_NAMES[tab], frame])
 			check(window.encloses(screen.back_button.get_global_rect()), "%s, aba %s: o Voltar fica à vista" % [size, screen.TAB_NAMES[tab]])
 		viewport.free()
+
+
+## #689: o detalhe do espaço é lembrado, e um arquivo estragado cai na faixa certa.
+func test_the_space_detail_is_saved_and_clamped() -> void:
+	var screen := _screen()
+	await tree.process_frame
+	eq(screen.settings.space, 2, "começa no detalhe inteiro")
+	eq(screen.space_pick.item_count, GameSettings.Space.NAMES.size())
+	screen.space_pick.item_selected.emit(0)
+	eq(GameSettings.load_from(PATH).space, 0, "e volta igual ao reabrir o jogo")
+	var file := ConfigFile.new()
+	file.load(PATH)
+	file.set_value("view", "space", 99)
+	file.save(PATH)
+	eq(GameSettings.load_from(PATH).space, 2)
+	_restore(screen)

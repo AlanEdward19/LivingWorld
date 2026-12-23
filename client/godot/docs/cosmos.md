@@ -3,7 +3,7 @@
 > Parte do [README](../README.md). Decisão: [ADR-0074](../../../docs/adr/ADR-0074-visao-continua-do-cosmos.md).
 
 Do mapa, continue afastando a câmera (ou **Espaço ▲** na barra, que aparece depois da primeira vez): planeta, sistema, estrelas
-vizinhas, galáxia, multiverso. Aproximar desfaz o caminho até a casa. Sem as rotas do cosmos no servidor, o zoom só para no fim.
+vizinhas, galáxia, multiverso. A subida começa no zoom em que o mapa está e a volta termina nele. Sem as rotas do cosmos no servidor, o zoom só para no fim.
 
 | Ação | Como |
 | --- | --- |
@@ -20,10 +20,14 @@ vizinhas, galáxia, multiverso. Aproximar desfaz o caminho até a casa. Sem as r
 | `/cosmos/universe`, `/cosmos/systems` | galáxia (braços, passo, bojo), estrelas com a cor da temperatura |
 | `/cosmos/systems/{id}` | corpos na posição de agora (Kepler com precessão), eixo, ar, anéis, cinturões, disco do buraco negro |
 | `/planet/{id}/surface` | relevo, mar, neve, deserto e mata do planeta |
-| `/planet/{id}/weather` | nuvens, furacões e raios |
-| `/cosmos/events` | aurora e erupção, chuva de meteoros, choque com clarão e cratera, supernova |
+| `/planet/{id}/weather` | nuvens e vento (int16, cm/s); as 8 tempestades mais importantes: furacão (com olho), tempestade tropical, depressão e ciclone (frente), cada um com o seu desenho |
+| `/cosmos/events` | erupção na estrela do aviso à chegada, depois aurora até a latitude dita; meteoros a partir do radiante; choque com cratera ou explosão no ar; supernova no lugar dela, no céu e entre as estrelas; os outros, na ficha |
 | `/multiverse/universes`, `/multiverse/incursions` | bolhas e linhas; o outro planeta no céu e o ponto de contato |
 | estado do mapa | luzes à noite: as cidades do mundo, no lugar e no tamanho delas |
+
+`/planet/*` é pedido pelo id do planeta do mundo e, se o servidor não o conhece, por `home`. `home.lat`/`home.lon` dizem onde o mapa fica; sem
+eles, 40° N. Aberta, a vista relê tempo, acontecimentos, universos e incursões a cada 30 s. Só um "não tenho" (4xx) vira ausência; falha ou
+20 s sem resposta valem outra tentativa. As respostas gravadas do motor estão em `tests/fixtures/` e `test_cosmos_contract.gd` as lê.
 
 Só a primeira é obrigatória (com o sistema da casa); cada uma que falta tira só a parte dela. Dado ruim sai da tela com um aviso no log
 que diz a rota e o campo. Sem `/planet/*`, um mundo com água líquida possível (ar e temperatura do motor) ganha mares e nuvens sorteados pela
@@ -43,17 +47,21 @@ logo acima. O som da cidade, música inclusive, some no mesmo trecho, pausa enqu
 | `cosmos_view.gd`, `cosmos_host.gd`, `cosmos_tone.gd` | a vista, a cola com o jogo (relógio, mapa, cidades, som) e a cor do mapa na vista |
 | `cosmos_scale.gd`, `cosmos_camera.gd` | a escada de escalas e a câmera; viagem entre corpos |
 | `cosmos_data.gd`, `cosmos_read.gd`, `cosmos_model.gd`, `cosmos_math.gd` | pedir, validar, pôr no lugar |
+| `cosmos_quality.gd` | os três níveis de detalhe |
 | `cosmos_terrain.gd`, `cosmos_tones.gd` | relevo sorteado enquanto falta a rota; cores do chão |
 | `cosmos_bodies.gd`, `_orbits`, `_heavens`, `_multiverse`, `_lights` | as camadas do desenho; shaders em `shaders/cosmos/` |
 | `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, escada, rótulos, cartão e um som por escala |
 
 ## Memória
 Teto declarado de 48 MiB para todas as texturas (`Textures.CEILING`): no máximo dois planetas com relevo (1024 × 512), o céu, a galáxia,
-o ruído e o mapa pintado. Fechar a vista solta tudo; os testes conferem o pior caso e a soltura.
+as nebulosas, o ruído e o mapa pintado. Fechar a vista solta tudo; os testes conferem o pior caso e a soltura.
 
 ## Custo
 Script por quadro (mediana, headless): 0,2 a 0,8 ms conforme a escala; 63 nós com a vista aberta; no pior quadro medido, 22 desenhos
 (Sistema Solar inteiro; 25 no meio da viagem). O teste trava 5 mil estrelas abaixo de 6 ms. O custo de verdade é de pixel: meça em placa.
+
+Se pesar: **Opções > Gráficos > Detalhe do espaço** (Leve, Média, Alta) muda na hora a resolução da vista, as oitavas do relevo, os passos do
+ar e do buraco negro e o número de nebulosas e estrelas de enfeite. No render por software, Média custa ~60% e Leve ~40% da Alta.
 
 ## Capturas e medida
 Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H]`; lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,

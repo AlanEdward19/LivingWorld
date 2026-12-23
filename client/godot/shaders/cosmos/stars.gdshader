@@ -18,12 +18,12 @@ void vertex() {
 	float far = length(at);
 	float mag = INSTANCE_CUSTOM.x;
 	float nova = abs(float(INSTANCE_ID) - burst_of) < 0.5 ? burst : 0.0;
-	float px = 3.2 + 17.0 * mag + nova * 105.0 + (INSTANCE_CUSTOM.y > 0.5 ? 7.0 : 0.0);
+	float px = 3.2 + 17.0 * mag + (nova > 0.0 ? 22.0 + nova * 90.0 : 0.0) + (INSTANCE_CUSTOM.y > 0.5 ? 7.0 : 0.0);
 	vec4 c = VIEW_MATRIX * vec4(at, 1.0);
 	c.xy += VERTEX.xy * px * unit_px * far;
 	POSITION = PROJECTION_MATRIX * c;
 	v_at = VERTEX.xy;
-	v_tint = COLOR.rgb;
+	v_tint = nova > 0.0 ? vec3(0.80, 0.86, 1.0) : COLOR.rgb;
 	float close = smoothstep(0.01, 0.10, far / max(unit, 1e-9)); // a própria estrela em foco já é um corpo
 	v_info = vec3(mag * close, INSTANCE_CUSTOM.y, nova);
 }

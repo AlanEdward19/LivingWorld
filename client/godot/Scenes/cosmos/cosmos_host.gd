@@ -6,6 +6,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
 const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
+const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const HOUR_MS := 3.6e6
 const GROUND := 0.5 ## refletância de um chão comum: onde a luz do mapa é medida
@@ -17,6 +18,7 @@ var base_ms := NAN ## hora do universo quando ele foi lido, e o tique do jogo na
 var base_tick := 0.0
 var set_hour := NAN ## só os passos de captura: segura a hora do mapa
 var _held := false
+var _zoom := 0.0 ## o zoom do mapa na hora em que a visão abriu: é para ele que se volta
 var _help := true
 var _covered := false
 var _tasks: Array[int] = []
@@ -33,9 +35,10 @@ func still_allowed() -> bool:
 	return app.rig != null and app.rig.mode == app.rig.ISO and app.store.kind == "World"
 
 
-func start_clock(universe_ms: float) -> void:
+## `tick`: o do jogo no momento em que o servidor disse a hora. Quem reabre horas depois usa o par antigo, nunca a hora velha com o tique novo.
+func start_clock(universe_ms: float, tick: float) -> void:
 	base_ms = universe_ms
-	base_tick = app.day_cycle._tick
+	base_tick = tick
 
 
 ## Hora do universo: a do motor na leitura, mais o que o relógio do jogo andou (interpolado) desde então.
@@ -81,8 +84,18 @@ func render_scale() -> float:
 	return clampf(app.get_viewport().scaling_3d_scale, 0.25, 1.0)
 
 
+## A altura visível do mapa inteiro (m) e a de agora: a subida começa na de agora.
 func map_height() -> float:
 	return app.rig.max_size * Grid.cell_meters
+
+
+func view_height() -> float:
+	return app.rig.zoom_size * Grid.cell_meters
+
+
+## Nível de detalhe do espaço nas opções de vídeo.
+func quality() -> int:
+	return int(app.settings.space) if app.settings != null else Quality.HIGH
 
 
 func _middle() -> Vector2:
@@ -108,6 +121,7 @@ func cities() -> Array:
 func hold_map(u: float, height_m: float, covered: bool) -> void:
 	if not _held:
 		_held = true
+		_zoom = app.rig.zoom_size
 		_take_sound()
 		app.rig.set_process(false)
 		app.rig.set_process_unhandled_input(false)
@@ -116,6 +130,7 @@ func hold_map(u: float, height_m: float, covered: bool) -> void:
 			app.help_label.visible = false
 	if not covered:
 		app.rig.camera.size = maxf(height_m / Grid.cell_meters, 0.01)
+		app.rig.zoom_size = clampf(app.rig.camera.size, app.rig.min_size, app.rig.max_size) # o detalhe do mapa segue a altura, como na roda
 	_fade_city(0.0 if covered else 1.0 - smoothstep(0.0, QUIET_AT, u))
 	if covered != _covered:
 		_covered = covered
@@ -141,7 +156,8 @@ func release_map() -> void:
 	app.rig.set_process_unhandled_input(true)
 	if app.help_label != null:
 		app.help_label.visible = _help
-	app.rig.camera.size = app.rig.zoom_size
+	app.rig.zoom_size = _zoom
+	app.rig.camera.size = _zoom
 
 
 ## Vento, bichos, chuva e música da cidade somem na subida e voltam na descida: no espaço só se ouve o som da escala.

@@ -63,7 +63,7 @@ func show_for(what: Dictionary) -> void:
 			var s: Dictionary = view.data.neighbour(what.id)
 			if not s.is_empty():
 				kind = Text.KINDS.get(s.kind, s.kind)
-				lines = Text.star(s)
+				lines = Text.star(s, view.data.events, view.now_ms)
 		"universe":
 			kind = "Universo"
 			for u in view.data.universes:

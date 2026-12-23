@@ -1,13 +1,16 @@
 extends "res://Scenes/cosmos/cosmos_layer.gd"
 ## #689: o fundo e as escalas grandes: o céu visto de dentro da galáxia, as estrelas vizinhas, nebulosas, a galáxia em volume e o que há
-## além. Os dois desenhos caros (o céu e o disco) são assados UMA vez em textura e soltos com a visão.
+## além. Os desenhos caros (o céu, o disco e as nebulosas) são assados UMA vez em textura e soltos com a visão.
 
+const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
+const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const SKY := preload("res://shaders/cosmos/sky.gdshader")
 const SKY_BAKE := preload("res://shaders/cosmos/sky_bake.gdshader")
 const STARS := preload("res://shaders/cosmos/stars.gdshader")
 const NEBULA := preload("res://shaders/cosmos/nebula.gdshader")
+const NEBULA_BAKE := preload("res://shaders/cosmos/nebula_bake.gdshader")
 const GALAXY := preload("res://shaders/cosmos/galaxy.gdshader")
 const GALAXY_BAKE := preload("res://shaders/cosmos/galaxy_bake.gdshader")
 const GALAXY_SOFT := preload("res://shaders/cosmos/galaxy_soft.gdshader")
@@ -16,12 +19,13 @@ const DEEP := preload("res://shaders/cosmos/deep.gdshader")
 
 const LOOSE_STARS := 26000
 const NEBULAE := 16
-const NOVA_FADE_MS := 7.8e9 ## uma supernova brilha uns três meses
 
 var data
 var sky_view: SubViewport
 var disk_view: SubViewport
 var soft_view: SubViewport ## o disco borrado, para o gás longe do plano
+var cloud_view: SubViewport ## as nebulosas
+var _quality := Quality.level(Quality.HIGH)
 var _soften := 0 ## quadros até borrar o disco recém-assado
 var seen := {} ## estrela -> {at, px, depth, show}
 var _sky: GeometryInstance3D
@@ -33,6 +37,8 @@ var _loose: GeometryInstance3D
 var _baked_for := "" ## universo cuja galáxia está assada
 var _star_count := -1
 var chosen := "" ## a estrela sob o cursor
+var burst := 0.0 ## a supernova em curso: brilho 0..1
+var burst_at := PackedFloat64Array([0.0, 0.0, 0.0]) ## e onde (metros, da casa)
 var _places := PackedVector3Array() ## anos-luz, da casa
 var _named: Array[int] = []
 var _to_screen := Transform3D.IDENTITY ## anos-luz -> eixos da câmera
@@ -46,6 +52,7 @@ func build(p_data) -> void:
 	sky_view = _bake(SKY_BAKE, Textures.SKY_SIZE)
 	disk_view = _bake(GALAXY_BAKE, Textures.DISK_SIZE)
 	soft_view = _bake(GALAXY_SOFT, Textures.SOFT_SIZE)
+	cloud_view = _bake(NEBULA_BAKE, Vector2i.ONE * int(_quality.atlas))
 	soft_view.get_child(0).material.set_shader_parameter("disk_tex", disk_view.get_texture())
 	_sky = part(quad(), SKY, -100)
 	_deep = part(quad(), DEEP, -99)
@@ -53,6 +60,20 @@ func build(p_data) -> void:
 	_loose = part(crowd(quad(), LOOSE_STARS), GALAXY_STARS, -80)
 	put(_sky, {"sky_tex": sky_view.get_texture()})
 	put(_galaxy, {"disk_tex": disk_view.get_texture(), "soft_tex": soft_view.get_texture()})
+
+
+## Menos nebulosas e estrelas de enfeite, e a textura delas menor; as estrelas do servidor ficam todas.
+func set_quality(level: Dictionary) -> void:
+	_quality = level
+	_loose.multimesh.visible_instance_count = mini(level.loose, LOOSE_STARS)
+	if _nebulae != null:
+		_nebulae.multimesh.visible_instance_count = mini(level.nebulae, NEBULAE)
+	var side := Vector2i.ONE * int(level.atlas)
+	if cloud_view.size != side:
+		cloud_view.size = side
+		cloud_view.get_child(0).size = side
+		if _nebulae != null:
+			cloud_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _bake(shader: Shader, side: Vector2i) -> SubViewport:
@@ -109,7 +130,9 @@ func _build_stars(model) -> void:
 		if old != null:
 			parts.erase(old)
 			old.queue_free()
-	var multi := crowd(quad(), maxi(_star_count, 1), true, true)
+	var multi := crowd(quad(), _star_count + 1, true, true) # a última é a supernova, que pode ser de uma estrela fora da lista
+	multi.set_instance_custom_data(_star_count, Color(0.0, 0.0, 0.0, 0.0))
+	multi.set_instance_color(_star_count, Color.BLACK)
 	_places.resize(_star_count)
 	_named.clear()
 	for i in _star_count:
@@ -124,7 +147,8 @@ func _build_stars(model) -> void:
 		multi.set_instance_custom_data(i, Color(mag * mag, 1.0 if s.kind == "blackHole" else (2.0 if s.kind == "neutron" else 0.0), 0.0, 0.0))
 	_stars = part(multi, STARS, -70)
 	# nebulosas: enfeite do espaço entre as estrelas, sempre as mesmas para a mesma semente
-	var clouds := crowd(quad(), NEBULAE, true, true)
+	var clouds := crowd(quad(), NEBULAE, false, true)
+	var gas: Array[Vector4] = []
 	var tints := [Color(0.86, 0.22, 0.24), Color(0.80, 0.42, 0.20), Color(0.20, 0.55, 0.62), Color(0.42, 0.28, 0.78), Color(0.84, 0.30, 0.42)]
 	for i in NEBULAE:
 		var key := "%s/nebulosa%d" % [str(data.universe.seed), i]
@@ -132,9 +156,14 @@ func _build_stars(model) -> void:
 		var far := lerpf(40.0, 210.0, M.seed01(key, 1))
 		var at: Vector3 = model.galaxy_basis * Vector3(cos(turn) * far, lerpf(-46.0, 46.0, M.seed01(key, 2)), sin(turn) * far)
 		clouds.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
-		clouds.set_instance_color(i, tints[int(M.seed01(key, 5) * tints.size()) % tints.size()])
-		clouds.set_instance_custom_data(i, Color(M.seed01(key, 3), lerpf(16.0, 58.0, pow(M.seed01(key, 4), 1.6)), 0.0, 0.0))
+		var tint: Color = tints[int(M.seed01(key, 5) * tints.size()) % tints.size()]
+		gas.append(Vector4(tint.r, tint.g, tint.b, M.seed01(key, 3)))
+		clouds.set_instance_custom_data(i, Color(0.0, lerpf(16.0, 58.0, pow(M.seed01(key, 4), 1.6)), 0.0, 0.0))
 	_nebulae = part(clouds, NEBULA, -75)
+	put(_nebulae, {"cloud_tex": cloud_view.get_texture()})
+	cloud_view.get_child(0).material.set_shader_parameter("clouds", gas)
+	cloud_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	set_quality(_quality)
 
 
 func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void:
@@ -150,8 +179,10 @@ func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void
 	var home: bool = model.at_home()
 	var inward: Basis = model.galaxy_basis.transposed()
 	var px := 2.0 * tan(deg_to_rad(camera.fov) * 0.5) / screen.y
+	_novae(now_ms)
+	var burst_dir: Vector3 = (inward * M.to3(M.add(burst_at, model.home_offset, -1.0), 1.0 / M.LIGHT_YEAR)).normalized()
 	if appear(_sky, smoothstep(0.22, 0.5, u) * (1.0 - smoothstep(2.58, 2.90, u)) if home else 0.0):
-		put(_sky, {"view_to_sky": inward * camera.basis, "gain": lerpf(0.55, 1.0, smoothstep(1.2, 2.2, u))})
+		put(_sky, {"view_to_sky": inward * camera.basis, "gain": lerpf(0.55, 1.0, smoothstep(1.2, 2.2, u)), "nova": Vector4(burst_dir.x, burst_dir.y, burst_dir.z, burst), "pixel": px})
 	if appear(_deep, smoothstep(2.62, 2.92, u)):
 		put(_deep, {"view_to_sky": inward * camera.basis, "foam": smoothstep(3.22, 3.80, u), "clock": clock})
 	var ly: float = M.LIGHT_YEAR * camera.unit
@@ -160,8 +191,7 @@ func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void
 	if appear(_nebulae, near * smoothstep(2.15, 2.45, u)):
 		put(_nebulae, {"origin_at": origin, "unit": ly, "clock": clock})
 	if appear(_stars, near):
-		put(_stars, {"origin_at": origin, "unit": ly, "unit_px": px, "clock": clock})
-		_novae(now_ms)
+		put(_stars, {"origin_at": origin, "unit": ly, "unit_px": px, "clock": clock, "burst_of": float(_star_count) if burst > 0.0 else -1.0, "burst": burst})
 		var turn: Basis = camera.basis.transposed()
 		_to_screen = Transform3D(turn * Basis.from_scale(Vector3.ONE * ly), turn * origin)
 		_size = screen
@@ -177,16 +207,19 @@ func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void
 		put(_loose, {"centre_at": camera.seen(model.galaxy_center()), "galaxy_axes": model.galaxy_basis, "unit": radius * camera.unit, "unit_px": px})
 
 
+## A supernova no lugar que o motor diz, esteja ou não na lista de vizinhas. A magnitude dele é a do auge e o fim é quando ela some a olho
+## nu: entre os dois o brilho cai em linha reta, em magnitudes.
 func _novae(now_ms: float) -> void:
-	var of := -1.0
-	var force := 0.0
+	burst = 0.0
 	for e in data.events:
-		if e.kind == "supernova" and now_ms >= e.start_ms and now_ms <= e.end_ms:
-			var star: String = e.body.get_slice("/", 0)
-			if data.neighbour_at.has(star):
-				of = float(data.neighbour_at[star])
-				force = exp(-(now_ms - e.start_ms) / NOVA_FADE_MS) * clampf(e.magnitude, 0.2, 1.0)
-	put(_stars, {"burst_of": of, "burst": force})
+		if e.kind == "supernova" and not e.at.is_empty() and now_ms >= e.start_ms and now_ms <= e.end_ms:
+			var faded := lerpf(e.magnitude, maxf(Read.NAKED_EYE, e.magnitude), (now_ms - e.start_ms) / maxf(e.end_ms - e.start_ms, 1.0))
+			var now := maxf(Read.strength("supernova", faded), 0.05)
+			if now > burst:
+				burst = now
+				burst_at = e.at
+	if burst > 0.0:
+		_stars.multimesh.set_instance_transform(_star_count, Transform3D(Basis.IDENTITY, M.to3(burst_at, 1.0 / M.LIGHT_YEAR)))
 
 
 ## Onde caíram na tela as estrelas que ganham rótulo: as que têm nome e a do cursor. As outras milhares só se procuram no clique.

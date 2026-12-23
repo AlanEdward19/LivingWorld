@@ -68,7 +68,7 @@ func test_the_end_of_the_zoom_opens_it_and_coming_home_leaves_no_trace() -> void
 	eq(app.get_viewport().disable_3d, false, "a cidade volta a ser desenhada")
 	eq(app.world_view.process_mode, Node.PROCESS_MODE_INHERIT)
 	check(app.rig.is_processing() and app.rig.is_processing_unhandled_input(), "a câmera do mapa volta a mandar")
-	eq(app.rig.zoom_size, before, "com o zoom de onde saiu")
+	check(absf(app.rig.zoom_size - before) < 1e-3, "com o zoom de onde saiu")
 	check(absf(app.rig.camera.size - app.rig.zoom_size) < 1e-3, "e a mesma altura na tela")
 	await tree.process_frame
 	await tree.process_frame
@@ -183,7 +183,7 @@ func test_the_button_goes_up_and_comes_back() -> void:
 	check(button != null and button.text.contains("Espaço"), "o atalho aparece depois que o servidor respondeu")
 	app.cosmos.view.go_level(1.0)
 	button.pressed.emit()
-	eq(app.cosmos.view.camera.route.level, 0.0, "aberto, o botão leva para casa")
+	eq(app.cosmos.view.camera.route.level, app.cosmos.view.camera.low, "aberto, o botão leva para casa, no zoom de onde saiu")
 	app.cosmos.close()
 	button.pressed.emit()
 	check(await wait_until(app.cosmos.active), "fechado, o botão abre de novo")

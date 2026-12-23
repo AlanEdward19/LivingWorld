@@ -6,8 +6,12 @@ const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 
 const KINDS := {"star": "Estrela", "whiteDwarf": "Anã branca", "neutron": "Estrela de nêutrons", "blackHole": "Buraco negro", "rocky": "Planeta rochoso",
 	"gasGiant": "Gigante gasoso", "iceGiant": "Gigante de gelo", "moon": "Lua", "dwarf": "Planeta anão", "asteroid": "Asteroide", "comet": "Cometa"}
-const EVENTS := {"solarStorm": "Tempestade solar", "meteorShower": "Chuva de meteoros", "supernova": "Supernova", "impact": "Impacto", "eclipse": "Eclipse", "comet": "Passagem de cometa",
-	"nova": "Nova", "conjunction": "Conjunção"}
+const EVENTS := {"solarStorm": "Tempestade solar", "meteorShower": "Chuva de meteoros", "supernova": "Supernova", "impact": "Impacto", "comet": "Passagem de cometa",
+	"solarEclipse": "Eclipse do sol", "lunarEclipse": "Eclipse da lua", "worldEnd": "Fim de um mundo", "arrival": "Chegada de viajantes"}
+const EVENT_TYPES := {"total": "total", "annular": "anular", "partial": "parcial", "penumbral": "penumbral", "surface": "com cratera", "airburst": "explosão no ar", "supernova": "a estrela explode",
+	"stellarExpansion": "a estrela incha", "giantImpact": "impacto gigante", "tidalBreakup": "rasgado pela maré"}
+const TODAY_MS := 8.64e7
+const MAX_EVENTS := 5
 const LAYERS := {"troposphere": "troposfera", "stratosphere": "estratosfera", "mesosphere": "mesosfera", "thermosphere": "termosfera", "exosphere": "exosfera"}
 const STAGES := {"tremors": "tremores", "sharedSky": "céu compartilhado", "contact": "contato", "merge": "fusão", "resolved": "resolvida"}
 const YEAR_MS := 3.15576e10
@@ -90,19 +94,39 @@ static func body(b: Dictionary, model, events: Array, now_ms: float) -> Array:
 		lines.append(["Planetas e outros" if b.is_star else "Luas", str(moons)])
 	if not b.rings.is_empty():
 		lines.append(["Anéis até", length(b.rings.outer)])
-	for e in events:
-		if e.body == b.id and now_ms >= e.start_ms and now_ms <= e.end_ms:
-			lines.append(["Agora", EVENTS.get(e.kind, e.kind)])
+	lines.append_array(happening(events.filter(func(e: Dictionary) -> bool: return e.body == b.id or (e.source == model.system_id and b.id == model.system.star)), now_ms))
 	return lines
 
 
-static func star(s: Dictionary) -> Array:
+## O nome do acontecimento, com o que o distingue: "Eclipse do sol (parcial)", "Passagem de cometa: Halley".
+static func event_name(e: Dictionary) -> String:
+	var out: String = EVENTS.get(e.kind, "Acontecimento no céu")
+	if EVENT_TYPES.has(e.type):
+		out += " (%s)" % EVENT_TYPES[e.type]
+	return out + (": " + e.name if e.name != "" else "")
+
+
+## As linhas da ficha: o que está em curso, o que foi hoje e o que já se sabe que vem.
+static func happening(events: Array, now_ms: float) -> Array:
+	var lines: Array = []
+	for e in events:
+		if now_ms >= e.start_ms and now_ms <= e.end_ms:
+			lines.append(["Agora", event_name(e)])
+		elif now_ms > e.end_ms and now_ms - e.start_ms < TODAY_MS:
+			lines.append(["Hoje", event_name(e)])
+		elif now_ms < e.start_ms and now_ms >= e.warning_ms:
+			lines.append(["Em " + span(e.start_ms - now_ms), event_name(e)])
+	return lines.slice(0, MAX_EVENTS)
+
+
+static func star(s: Dictionary, events: Array = [], now_ms := 0.0) -> Array:
 	var lines := [["Tipo", KINDS.get(s.kind, s.kind) + (" " + s["class"] if s["class"] != "" and s.kind == "star" else "")]]
 	if s.temp_k > 0.0:
 		lines.append(["Temperatura", number(s.temp_k) + " K"])
 	lines.append(["Raio", length(s.radius)])
 	lines.append(["Brilho", number(s.luminosity) + " do nosso sol"])
 	lines.append(["Distância", length(M.length(s.pos))])
+	lines.append_array(happening(events.filter(func(e: Dictionary) -> bool: return e.source == s.id), now_ms))
 	return lines
 
 

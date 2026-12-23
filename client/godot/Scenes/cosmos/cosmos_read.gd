@@ -11,6 +11,9 @@ const SUN_MASS := 1.98847e30
 const STAR_DAY_MS := 2.16e9 ## a rota não dá a rotação da estrela: 25 dias, a do Sol
 const SEED_SPAN := 4503599627370496.0 ## a semente do motor tem 64 bits; o JSON do Godot só guarda 53 inteiros
 const BELT_THICKNESS := 0.10
+const NAKED_EYE := 6.0 ## magnitude aparente do que mal se vê a olho nu
+const STORM_KINDS := ["cyclone", "tropicalDepression", "tropicalStorm", "hurricane"] ## do menos ao mais importante
+const MAX_STORMS := 8 ## o shader desenha até 8
 const STARS := ["star", "whiteDwarf", "neutron", "blackHole"]
 const MAX_ORBIT_E := 0.9995
 const MAX_BODIES := 96 ## corpos de um sistema que o cliente desenha (o resto vira cinturão no motor)
@@ -126,7 +129,7 @@ func universe(body: Variant) -> Dictionary:
 	var at := point(home, "pos", where + ".home")
 	var out := {"id": text(d, "universeId", where), "seed": seed_of(d, where), "time_ms": num(d, "timeMs", where),
 		"system": text(home, "systemId", where + ".home"), "body": text(home, "bodyId", where + ".home"),
-		"has_site": home.has("lat") and home.has("lon"), # opcional: a rota ainda não diz onde o mapa fica no planeta
+		"has_site": home.get("lat") != null and home.get("lon") != null, # opcional: servidor antigo não diz onde o mapa fica no planeta
 		"lat": angle(home, "lat", where + ".home", -90.0, 90.0, 0.0), "lon": angle(home, "lon", where + ".home", -360.0, 360.0, 0.0),
 		"home_ly": at, "sector_ly": num(galaxy, "sectorLy", where + ".galaxy", 0.01, 1e6), "max_r": int(num(galaxy, "maxQueryRadius", where + ".galaxy", 0, 1000)),
 		"galaxy": {"name": text(galaxy, "name", where, false), "radius": radius_ly * M.LIGHT_YEAR, "arms": int(num(galaxy, "arms", where + ".galaxy", 0, 24)),
@@ -253,7 +256,24 @@ func _body(d: Dictionary, where: String) -> Dictionary:
 	return out
 
 
-func events(body: Variant) -> Array:
+## Força 0..1 de um acontecimento, para o desenho. Cada tipo do motor tem a sua `magnitude`: nT na tempestade solar, meteoros por hora na
+## chuva, Mt de TNT no impacto, magnitude aparente (menor = mais brilhante) no cometa e na supernova.
+static func strength(kind: String, magnitude: float) -> float:
+	match kind:
+		"solarStorm":
+			return clampf(inverse_lerp(log(100.0), log(1800.0), log(maxf(magnitude, 1.0))), 0.1, 1.0)
+		"meteorShower":
+			return clampf(sqrt(maxf(magnitude, 0.0) / 150.0), 0.1, 1.0)
+		"impact":
+			return clampf((log(maxf(magnitude, 1e-3)) / log(10.0) + 2.0) / 8.0, 0.05, 1.0)
+		"comet", "supernova":
+			return clampf((NAKED_EYE - magnitude) / 12.0, 0.0, 1.0)
+	return 1.0
+
+
+## Acontecimentos. `at` (só com `data.pos`) sai em metros a partir da casa, nos eixos da galáxia; `radiant` é a direção de onde vêm os
+## meteoros, na eclíptica.
+func events(body: Variant, home_ly := PackedFloat64Array([0.0, 0.0, 0.0])) -> Array:
 	var out: Array = []
 	for raw in _list(body, "events").slice(0, 256):
 		var d := _dict(raw)
@@ -261,9 +281,26 @@ func events(body: Variant) -> Array:
 		var before := failed
 		var e := {"id": text(d, "id", where), "kind": text(d, "kind", where), "body": text(d, "bodyId", where, false), "start_ms": num(d, "startMs", where), "end_ms": num(d, "endMs", where),
 			"lat": angle(d, "lat", where, -90.0, 90.0, 0.0), "lon": angle(d, "lon", where, -360.0, 360.0, 0.0), "magnitude": num(d, "magnitude", where, -INF, INF, 0.0), "data": _dict(d.get("data"))}
+		e.merge(_event_data(e, where + ".data", home_ly))
 		if failed == before:
 			out.append(e)
 	return out
+
+
+func _event_data(e: Dictionary, where: String, home_ly: PackedFloat64Array) -> Dictionary:
+	var d: Dictionary = e.data
+	var at := PackedFloat64Array()
+	if d.get("pos") != null:
+		var p := point(d, "pos", where)
+		if not p.is_empty():
+			at = turned(PackedFloat64Array([p[0] - home_ly[0], p[1] - home_ly[1], p[2] - home_ly[2]]), M.LIGHT_YEAR)
+	var radiant := Vector3.ZERO
+	if d.get("radiant") != null:
+		var r := point(d, "radiant", where)
+		if not r.is_empty():
+			radiant = M.to3(turned(r, 1.0)).normalized()
+	return {"type": text(d, "type", where, false), "name": text(d, "name", where, false), "source": text(d, "sourceId", where, false), "strength": strength(e.kind, e.magnitude), "at": at, "radiant": radiant,
+		"warning_ms": num(d, "warningMs", where, -INF, INF, e.start_ms), "crater_m": num(d, "craterKm", where, 0.0, 1e5, 0.0) * KM, "aurora_lat": angle(d, "auroraLatDeg", where, -90.0, 90.0, 60.0)}
 
 
 func universes(body: Variant) -> Array:
@@ -346,33 +383,49 @@ func _bytes(d: Dictionary, field: String, size: int, where: String) -> PackedByt
 	return bytes
 
 
+## Nuvem, vento (cm/s na rota, m/s aqui) e tempestades. Cada parte vale por si: a que vier ruim é dita em `errors` e sai, sem levar as outras.
 func weather(body: Variant, where: String) -> Dictionary:
 	var d := _dict(body)
+	var storms := _storms(d, where)
 	var w := int(num(d, "w", where, 2, 1024)) if d.has("w") else 0
 	var h := int(num(d, "h", where, 2, 512)) if d.has("h") else 0
 	if w <= 0 or h <= 0:
 		fail(where, "w/h", "inválidos")
-		return {}
+		w = 0
+		h = 0
 	var n := w * h
-	var cloud := _bytes(d, "cloud", n, where)
-	var east := _bytes(d, "windEast", n, where)
-	var north := _bytes(d, "windNorth", n, where)
-	if cloud.is_empty() or east.is_empty() or north.is_empty():
+	var cloud := _bytes(d, "cloud", n, where) if n > 0 else PackedByteArray()
+	var east := _bytes(d, "windEast", n * 2, where) if n > 0 else PackedByteArray()
+	var north := _bytes(d, "windNorth", n * 2, where) if n > 0 else PackedByteArray()
+	if cloud.is_empty() and storms.is_empty():
 		return {}
+	var blows := not east.is_empty() and not north.is_empty()
 	var ca := PackedFloat32Array()
 	var ea := PackedFloat32Array()
 	var na := PackedFloat32Array()
-	for i in n:
+	for i in cloud.size():
 		ca.append(cloud[i] / 255.0)
-		ea.append(east.decode_s8(i))
-		na.append(north.decode_s8(i))
-	var storms: Array = []
-	for raw in _list(d, "storms").slice(0, 8): # o shader desenha até 8
+		ea.append(east.decode_s16(i * 2) * 0.01 if blows else 0.0)
+		na.append(north.decode_s16(i * 2) * 0.01 if blows else 0.0)
+	return {"w": w, "h": h, "cloud": ca, "east": ea, "north": na, "storms": storms}
+
+
+## As mais importantes primeiro (furacão, tempestade tropical, depressão, ciclone; no tipo, a mais forte), até onde o desenho vai.
+func _storms(d: Dictionary, where: String) -> Array:
+	var out: Array = []
+	for raw in _list(d, "storms").slice(0, 256):
 		var s := _dict(raw)
-		var at := "%s.storms[%d]" % [where, storms.size()]
+		var at := "%s.storms[%d]" % [where, out.size()]
 		var before := failed
 		var storm := {"id": text(s, "id", at), "kind": text(s, "kind", at), "lat": angle(s, "lat", at, -90.0, 90.0), "lon": angle(s, "lon", at, -360.0, 360.0),
-			"radius_km": num(s, "radiusKm", at, 1.0, 20000.0), "intensity": num(s, "intensity", at, 0.0, 1.0, 1.0)}
+			"radius_km": num(s, "radiusKm", at, 1.0, 20000.0), "intensity": num(s, "intensity", at, 0.0, 1.0, 1.0), "heading": angle(s, "headingDeg", at, -360.0, 720.0, 0.0)}
+		if storm.kind != "" and not storm.kind in STORM_KINDS:
+			fail(at, "kind", "desconhecido (%s)" % storm.kind)
 		if failed == before:
-			storms.append(storm)
-	return {"w": w, "h": h, "cloud": ca, "east": ea, "north": na, "storms": storms}
+			storm["rank"] = STORM_KINDS.find(storm.kind)
+			out.append(storm)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.rank != b.rank:
+			return a.rank > b.rank
+		return a.intensity > b.intensity if a.intensity != b.intensity else a.id < b.id)
+	return out.slice(0, MAX_STORMS)

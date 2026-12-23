@@ -12,6 +12,7 @@ com luz, sombra e ambiente dela.
 ## Decisão
 1. **Um número só, o nível** (0 mapa, 1 planeta, 2 sistema, 2,5 estrelas, 3 galáxia, 4 multiverso). A altura visível é uma curva
    monótona no logaritmo; foco, inclinação e abertura da lente saem do nível. Voltar é andar a mesma curva ao contrário.
+   Com o mapa aproximado o nível começa abaixo de 0, na mesma inclinação: a subida parte da câmera onde ela está.
 2. **Origem flutuante em precisão dupla**: posições em `PackedFloat64Array` (m), a câmera sempre na origem da cena e o mundo em volta
    dela na escala do quadro (o foco fica a 10 unidades em toda escala). Só a diferença já pequena vira `Vector3`.
 3. **Mundo 3D separado** (`SubViewport` com `own_world_3d`), criado quando a câmera do mapa passa do fim do zoom e destruído na volta.
@@ -29,6 +30,8 @@ com luz, sombra e ambiente dela.
 ## Licenças assumidas (a física é do motor; o desenho precisa ser lido)
 - Na escala do sistema as órbitas são comprimidas (distância^0,45) e os corpos têm tamanho mínimo na tela.
 - Estrelas de cor mais quente que a real e brilho de tela para o disco do buraco negro, que vai no máximo a 14 horizontes.
+- A nuvem do motor é a fração do céu tapada (um terço do planeta em 100%): desenhada ao pé da letra, o planeta seria branco e nenhuma
+  tempestade se leria. A cobertura é comprimida e o céu abre em volta das tempestades.
 - As bolhas dos universos usam a posição da rota, com a menor distância virando pouco mais que duas bolhas.
 
 ## Alternativas consideradas
@@ -40,4 +43,4 @@ com luz, sombra e ambiente dela.
 - **Positivas**: poucos desenhos em qualquer escala, custo zero na vila, nada para baixar.
 - **Negativas**: o custo passa a ser de pixel (o planeta de tela cheia é o quadro mais caro); shader não compila em teste headless,
   então o visual é conferido por captura.
-- **Follow-ups**: superfície, tempo e acontecimentos seguem o contrato da #687 até as rotas existirem no motor.
+- **Contrato**: os testes leem respostas gravadas do motor (`client/godot/tests/fixtures/`), não exemplos escritos à mão.
