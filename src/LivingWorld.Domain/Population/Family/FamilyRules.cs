@@ -59,6 +59,11 @@ public sealed record FamilyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PopulationPressureRules? Pressure { get; init; }
 
+    /// <summary>Costume do casamento por cultura (#192): idade usual, casa e renda, dote e serviço antes de casar. Nulo =
+    /// desligado (omitido do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MarriageCustomRules? Marriage { get; init; }
+
     public static Result<FamilyRules> Create(
         IReadOnlyDictionary<(RelationshipEventType Type, RelationshipAxis Axis), double> relationshipDeltas,
         double decayPerDay,

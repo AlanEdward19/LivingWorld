@@ -40,6 +40,7 @@ public static class CausalPolicy
         WorldEventKind.CourtshipSucceeded, WorldEventKind.Marriage, WorldEventKind.OrphanTakenIn,
         WorldEventKind.PowerInherited, WorldEventKind.MilestoneRegressed,
         WorldEventKind.UnionEnded, WorldEventKind.AffairDiscovered, WorldEventKind.SupportPaid,
+        WorldEventKind.ServiceEnded, WorldEventKind.DowryPaid, // #192: o fim vem do contrato; o dote, do casamento combinado
         // Cidade, saúde e tecnologia
         WorldEventKind.SettlementFounded, WorldEventKind.CityMerged, WorldEventKind.OutbreakStarted,
         WorldEventKind.OutbreakEnded,
@@ -58,6 +59,8 @@ public static class CausalPolicy
         WorldEventKind.ExtraordinaryConstructDamaged, WorldEventKind.ExtraordinaryConstructRemoved,
         WorldEventKind.CombatRound, WorldEventKind.CombatResolved, WorldEventKind.NpcInstantiated,
         WorldEventKind.IdentityChanged, WorldEventKind.PossessionResisted, WorldEventKind.PowerInvoked,
+        WorldEventKind.PowerFormChanged, WorldEventKind.PowerFormLearned, // ADR-0073: troca, perda e aprendizado de forma
+        WorldEventKind.StructureDamaged, // ADR-0073: o prédio atingido abre a obra de reparo
         // Jogador e histórico (derivados de um evento anterior)
         WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.FactRecorded,
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
@@ -72,6 +75,7 @@ public static class CausalPolicy
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,
+        WorldEventKind.ServiceBegan, // #192: a decisão do jovem de servir em outra casa
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda

@@ -103,12 +103,12 @@ if (args.Length == 3 && args[0] == "lodging-hash")
 }
 
 // Modo CLI usado pelo teste de determinismo entre processos: calcula os
-// hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks>`.
-if (args.Length == 3 && args[0] == "hash")
+// hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks> [regra desligada, ex.: Marriage]`.
+if (args.Length is 3 or 4 && args[0] == "hash")
 {
     var seed = ulong.Parse(args[1]);
     var ticks = long.Parse(args[2]);
-    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks);
+    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args.Length == 4 ? args[3] : null);
     Console.WriteLine($"{canonical};{volatileHash}");
     return 0;
 }

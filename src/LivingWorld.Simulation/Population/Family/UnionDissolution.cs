@@ -121,7 +121,7 @@ public static class UnionDissolution
         return household;
     }
 
-    private static IEnumerable<Household> KinHomes(WorldState world, Npc npc)
+    internal static IEnumerable<Household> KinHomes(WorldState world, Npc npc)
     {
         foreach (var parentId in new[] { npc.MotherId, npc.FatherId })
             if (parentId is { } pid && world.FindNpc(pid) is { IsAlive: true, Household: { } h } && world.FindHousehold(h) is { } home)
@@ -135,7 +135,7 @@ public static class UnionDissolution
         }
     }
 
-    private static void Move(WorldState world, TickContext ctx, Npc npc, Household? from, Household to)
+    internal static void Move(WorldState world, TickContext ctx, Npc npc, Household? from, Household to)
     {
         if (from is not null && from.Id == to.Id) return;
         from?.RemoveMember(npc.Id);

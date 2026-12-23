@@ -14,6 +14,12 @@ public static class MarriageSystem
 {
     public static void Marry(WorldState world, TickContext ctx, Npc spouseA, Npc spouseB)
     {
+        MarriageMeans.PayDowries(world, ctx, spouseA, spouseB); // #192
+        foreach (var spouse in new[] { spouseA, spouseB })
+        {
+            ServiceSystem.End(world, ctx, spouse, "casou"); // sai da casa em que servia pela dele: a despensa de lá não é sua
+            if (spouse.Household is { } own && world.FindHousehold(own) is { } left) ServiceSystem.Dismiss(world, ctx, left, "casa-acabou", spouse.Id);
+        }
         var previousA = spouseA.Household;
         var previousB = spouseB.Household;
         // AD-184: onde cada um morava (a casa e a célula), para o casal morar onde dá até a casa nova ficar pronta

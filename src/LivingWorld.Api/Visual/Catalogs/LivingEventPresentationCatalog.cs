@@ -55,6 +55,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.AuthoredImmigration] = "Uma família chegou à cidade",
             [WorldEventKind.AuthoredWorkplaceFounded] = "Um novo local de trabalho foi fundado",
             [WorldEventKind.OrphanTakenIn] = "Uma criança sem família foi acolhida por um adulto",
+            [WorldEventKind.ServiceBegan] = "Um jovem foi servir na casa de outra família",
+            [WorldEventKind.ServiceEnded] = "Um jovem deixou a casa em que servia",
+            [WorldEventKind.DowryPaid] = "Os pais deram o dote do casamento",
             [WorldEventKind.UnionEnded] = "Um casal se separou",
             [WorldEventKind.AffairStarted] = "Uma pessoa casada começou um caso",
             [WorldEventKind.AffairDiscovered] = "Uma traição foi descoberta",
@@ -140,6 +143,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.HouseDestroyed] = "Uma casa foi destruída",
             [WorldEventKind.WorldEnded] = "O mundo acabou",
             [WorldEventKind.GridFailure] = "Uma tempestade solar derrubou a rede elétrica",
+            [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
+            [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
+            [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
         };
 
     public static string Describe(WorldEventKind kind) =>

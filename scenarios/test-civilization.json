@@ -38,6 +38,7 @@
       "Y": 150
     }
   ],
+  "Marriage": { "Common": { "UsualAgeWomen": 25, "UsualAgeMen": 27 } },
   "InitialPopulation": 100,
   "Culture": 1,
   "VillageX": 50,

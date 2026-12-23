@@ -7,13 +7,19 @@ python3 - <<'PY'
 import json, re, subprocess
 from pathlib import Path
 worker = Path('src/LivingWorld.Workers/bin/Release/net10.0/LivingWorld.Workers.dll')
-def hashes(seed, ticks):
-    return subprocess.check_output(['dotnet', str(worker), 'hash', str(seed), str(ticks)], text=True, encoding='utf-8').strip().split(';')
+def hashes(seed, ticks, *without):
+    return subprocess.check_output(['dotnet', str(worker), 'hash', str(seed), str(ticks), *without], text=True, encoding='utf-8').strip().split(';')
 p = Path('tests/golden/world-hashes.json')
 entries = json.loads(p.read_text(encoding='utf-8'))
 for entry in entries:
     assert entry['Scenario'] == 'default'
     entry['CanonicalHash'] = hashes(entry['Seed'], entry['Ticks'])[0]
+with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(entries, indent=2) + '\n')
+# O mundo com uma regra opcional desligada: só muda quando a mudança não é dessa regra.
+p = Path('tests/golden/rule-off-hashes.json')
+entries = json.loads(p.read_text(encoding='utf-8'))
+for entry in entries:
+    entry['CanonicalHash'] = hashes(entry['Seed'], entry['Ticks'], entry['Without'])[0]
 with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(entries, indent=2) + '\n')
 p = Path('tests/LivingWorld.Tests.Unit/Performance/OptimizationEquivalenceTests.cs')
 s = p.read_text(encoding='utf-8')

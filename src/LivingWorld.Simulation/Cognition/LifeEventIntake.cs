@@ -118,6 +118,14 @@ public static class LifeEventIntake
                     if (mother.FatherId is { } gf) Experience(world, gf.Value, LifeEventKind.ChildUnwedPregnancy, motherId, tick, parents);
                     return;
                 }
+            case WorldEventKind.ServiceBegan:
+                // #192: ir servir marca como um primeiro emprego, com quem manda na casa na lembrança
+                Experience(world, IdAt(payload, 0), LifeEventKind.Hired, IdAt(payload, 1), tick);
+                return;
+            case WorldEventKind.DowryPaid:
+                Experience(world, IdAt(payload, 1), LifeEventKind.AidReceived, IdAt(payload, 0), tick);
+                Experience(world, IdAt(payload, 0), LifeEventKind.AidGiven, IdAt(payload, 1), tick);
+                return;
             case WorldEventKind.OrphanTakenIn:
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);
                 return;

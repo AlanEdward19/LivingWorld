@@ -26,12 +26,14 @@ public static class PlayerDiary
         WorldEventKind.Birth, WorldEventKind.Marriage, WorldEventKind.Hired, WorldEventKind.Fired, WorldEventKind.VocationChosen,
         WorldEventKind.CharacterArrived, WorldEventKind.CharacterJoinedFamily, WorldEventKind.HouseSold, WorldEventKind.UnionEnded,
         WorldEventKind.PlayerIncarnated, WorldEventKind.Returned, WorldEventKind.Banished,
+        WorldEventKind.ServiceBegan, WorldEventKind.ServiceEnded,
     };
 
     /// <summary>Verbos do registro de sessão que valem como "fiz isto" (andar e pular ficam de fora: seria ruído).</summary>
     private static readonly IReadOnlySet<PlayerCommandKind> Deeds = new HashSet<PlayerCommandKind>
     {
         PlayerCommandKind.Act, PlayerCommandKind.Interact, PlayerCommandKind.Strike, PlayerCommandKind.Persuade, PlayerCommandKind.Sleep,
+        PlayerCommandKind.UsePower, PlayerCommandKind.Form,
     };
 
     /// <summary>As últimas <see cref="Max"/> linhas, da mais nova para a mais velha. <paramref name="controlledSinceMs"/>: quando o
