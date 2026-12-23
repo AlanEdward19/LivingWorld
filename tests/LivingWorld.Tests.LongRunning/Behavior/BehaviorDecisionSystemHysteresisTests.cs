@@ -97,6 +97,7 @@ public class BehaviorDecisionSystemHysteresisTests
     }
 
     [Fact]
+    [Trait("Baseline", "World")] // #583: conferido em todo PR (scripts/world-baselines.sh)
     public void Action_switches_per_day_with_hysteresis_matches_the_recorded_baseline_and_stays_under_the_physical_ceiling()
     {
         var perSeed = Enumerable.Range(1, 20).ToDictionary(seed => seed, seed => SwitchesPerDay((ulong)seed, hysteresisEnabled: true));

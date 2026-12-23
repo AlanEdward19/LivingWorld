@@ -1,12 +1,10 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cultures;
-using LivingWorld.Simulation.Population.Naming;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared;
