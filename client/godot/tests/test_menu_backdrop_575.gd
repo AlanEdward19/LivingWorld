@@ -203,14 +203,15 @@ func test_each_place_is_drawn_in_its_own_era() -> void:
 	backdrop.free()
 	eq(NpcLook.era, "modern", "ao sair do menu, a época de antes volta")
 	NpcLook.set_era("medieval")
+	var before := {"cellMeters": Grid.cell_meters, "floorMeters": Grid.floor_meters, "doorMeters": Grid.door_meters, "doorWidthMeters": Grid.door_width_meters,
+		"windowSillMeters": Grid.window_sill_meters, "windowMeters": Grid.window_meters, "trees": Grid.trees}
 	backdrop = _backdrop()
-	var trees: Dictionary = Grid.trees
 	Grid.use_scale({"trees": {"oldYears": 99}}) # o mundo aberto já disse as medidas e a época dele quando o menu sai
 	NpcLook.set_era("modern")
 	backdrop.free()
 	eq(NpcLook.era, "modern", "a do mundo aberto fica")
 	NpcLook.set_era("medieval")
-	Grid.use_scale({"trees": trees})
+	Grid.use_scale(before)
 
 
 ## A época da roupa de quem anda no fundo, pelo estilo com que cada um foi desenhado.
