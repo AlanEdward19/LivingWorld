@@ -69,6 +69,18 @@ func test_title_shows_before_the_village_is_built() -> void:
 	backdrop.free()
 
 
+## Quem sai do menu no 1º quadro não deixa nada acordando num fundo que já não existe (erro de script derruba o teste).
+func test_leaving_at_once_is_clean() -> void:
+	FrameCost.unbounded_slices = false
+	var backdrop := _backdrop()
+	await tree.process_frame
+	backdrop.free()
+	for _i in 3:
+		await tree.process_frame
+	FrameCost.unbounded_slices = true
+	check(not is_instance_valid(backdrop), "o fundo saiu")
+
+
 func test_plan_and_back_to_the_title() -> void:
 	var backdrop := _backdrop()
 	var home = backdrop.stage
