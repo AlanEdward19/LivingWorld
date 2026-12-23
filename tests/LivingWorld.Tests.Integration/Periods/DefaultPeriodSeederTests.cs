@@ -586,6 +586,75 @@ public class DefaultPeriodSeederTests
         Assert.Equal(3, repository.FindLatestVersion("sandbox-casal")!.Version);
     }
 
+    private sealed class Logged : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? error, Func<TState, Exception?, string> text) =>
+            Lines.Add(text(state, error));
+    }
+
+    /// <summary>#812: um arquivo de período ruim fica de fora com o motivo no log; os outros entram.</summary>
+    [Fact]
+    public void A_bad_period_file_is_left_out_with_the_reason_and_the_others_get_in()
+    {
+        var (repository, _) = EmptyRepository();
+        string good = DefaultPeriodSeeder.DataPayloadFor("sandbox-casal")!;
+        var narrow = System.Text.Json.Nodes.JsonNode.Parse(good)!.AsObject();
+        narrow.Remove("Width");
+        var badPacks = System.Text.Json.Nodes.JsonNode.Parse(good)!.AsObject();
+        badPacks["Packs"] = "vigia-do-farol";
+        var missingPack = System.Text.Json.Nodes.JsonNode.Parse(good)!.AsObject();
+        missingPack["Packs"] = new System.Text.Json.Nodes.JsonArray("sumido");
+        (string Id, string Json)[] files = [("cortado", good[..200]), ("lista", "[]"), ("sem-largura", narrow.ToJsonString()), ("pacotes-tortos", badPacks.ToJsonString()),
+            ("exemplo", "{}"), ("falta-pacote", missingPack.ToJsonString()), ("vale", good)];
+        var log = new Logged();
+
+        Assert.Equal(["falta-pacote", "pacotes-tortos", "sem-largura", "vale"], DefaultPeriodSeeder.InMenu(files)); // e ler os nomes não lança: é o que roda ao subir o servidor
+        DefaultPeriodSeeder.SeedDataPeriods(repository, files, new LivingWorld.Api.Packs.PackLibrary(null), log);
+
+        Assert.Equal(["falta-pacote", "vale"], repository.ListLatestPerPeriod().Select(t => t.PeriodId)); // o que só pede um pacote que falta aparece: a prévia diz qual
+        Assert.Equal(4, log.Lines.Count);
+        foreach (var (id, reason) in new[] { ("cortado", ""), ("lista", ""), ("sem-largura", "Width: campo obrigatório"), ("pacotes-tortos", "Packs: lista de ids") })
+            Assert.Contains(log.Lines, line => line.StartsWith($"Período {id} fora do menu", StringComparison.Ordinal) && line.Contains(reason));
+    }
+
+    /// <summary>#812: trocar o nome que a tela mostra não solta quem já jogou das versões novas do arquivo.</summary>
+    [Fact]
+    public void A_renamed_data_period_still_gets_its_new_versions()
+    {
+        var (repository, _) = EmptyRepository();
+        string first = DefaultPeriodSeeder.DataPayloadFor("sandbox-casal")!;
+        string renamed = first.Replace("\"Sandbox: casal\"", "\"Casal do subúrbio\"");
+        Assert.NotEqual(first, renamed);
+        void Seed(string id, string json) => DefaultPeriodSeeder.SeedDataPeriods(repository, [(id, json)]);
+
+        Seed("novo", first);
+        Seed("novo", renamed);
+        Seed("novo", renamed); // idempotente
+        Assert.Equal((2, renamed), (repository.FindLatestVersion("novo")!.Version, repository.FindLatestVersion("novo")!.PayloadJson));
+
+        void Stored(string id, string source) => repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = id,
+            Version = 1,
+            PayloadJson = first,
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = source,
+        });
+        Stored("sandbox-casal", "Sandbox: casal"); // gravado antes da #812
+        Seed("sandbox-casal", renamed);
+        Assert.Equal(2, repository.FindLatestVersion("sandbox-casal")!.Version);
+
+        Stored("de-alguem", "Sandbox: casal"); // cadastro do operador, com o mesmo nome do arquivo
+        Seed("de-alguem", renamed);
+        Assert.Equal(1, repository.FindLatestVersion("de-alguem")!.Version);
+    }
+
     private static string RepoRoot()
     {
         var at = new DirectoryInfo(AppContext.BaseDirectory);

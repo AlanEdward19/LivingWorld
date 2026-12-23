@@ -360,7 +360,7 @@ public class WorldPackTests
         Assert.True(JsonNode.DeepEquals(saved, again));
     }
 
-    /// <summary>#812: um mundo de verdade gravado pela versão anterior aos pacotes (main 921bbd52, sandbox-casal, 48 horas), não o código de hoje contra ele mesmo.</summary>
+    /// <summary>#812: um mundo de verdade gravado pela versão anterior aos pacotes (main 921bbd5d, sandbox-casal, 48 horas), não o código de hoje contra ele mesmo.</summary>
     [Fact]
     public void A_world_file_written_before_packs_existed_opens_with_the_hash_it_was_saved_with()
     {
@@ -400,6 +400,21 @@ public class WorldPackTests
         Assert.True(WorldPackMerger.Apply(PackFixtures.Village, [pack], registry, report: (doing, _) => reported.Add(doing)).IsSuccess);
 
         Assert.Equal(["campos do bloco Multiverse do pacote a ficaram sem conferir"], reported); // uma vez, não a cada campo
+    }
+
+    /// <summary>#812: faltar memória uma vez não condena o pacote: a resposta guardada seria a própria exceção, para todo pedido seguinte.</summary>
+    [Fact]
+    public void Running_out_of_memory_once_is_not_the_answer_forever()
+    {
+        var pack = PackFixtures.Pack("memoria", """{"Theft":{"Enabled":true}}""");
+        int calls = 0;
+        string? Check(PackProbe.Budget budget) => calls++ == 0 ? throw new OutOfMemoryException() : "a resposta de verdade";
+        string? Ask() => WorldPackMerger.Unread(pack, Check, [], new PackProbe.Budget(100), CancellationToken.None);
+
+        Assert.Throws<OutOfMemoryException>(Ask);
+        Assert.Equal("a resposta de verdade", Ask());
+        Assert.Equal("a resposta de verdade", Ask());
+        Assert.Equal(2, calls); // e a boa, sim, fica guardada
     }
 
     private sealed class UnreadableBlock : IPackBlock

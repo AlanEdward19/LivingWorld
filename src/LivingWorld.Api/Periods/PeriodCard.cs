@@ -26,11 +26,13 @@ public static class PeriodCards
 {
     /// <summary>Cartão do período; um payload que não valida mais ainda tem nome, época e descrição, com os números zerados.</summary>
     /// <remarks><paramref name="packs"/> (#812): com ele, os números são os do período já com os pacotes que ele pede.</remarks>
-    public static PeriodCard From(string periodId, string source, string payloadJson, LivingWorld.Api.Packs.PackLibrary? packs = null)
+    public static PeriodCard From(string periodId, string source, string payloadJson, LivingWorld.Api.Packs.PackLibrary? packs = null,
+        Lazy<IReadOnlyList<LivingWorld.Api.Packs.PackEntry>>? known = null)
     {
         var presentation = JsonNode.Parse(payloadJson)?["Presentation"] as JsonObject; // os textos são os do período, com ou sem pacote
-        var asked = packs?.AskedBy(payloadJson);
-        if (asked is not null && packs!.Open(payloadJson) is { IsSuccess: true } opened) payloadJson = opened.Value!;
+        var summed = packs?.CardOf(payloadJson, known);
+        var asked = summed?.Packs;
+        payloadJson = summed?.Json ?? payloadJson;
         var root = JsonNode.Parse(payloadJson)?.AsObject();
         string name = Text(presentation, "Name") is { Length: > 0 } declared ? declared
             : !string.IsNullOrWhiteSpace(source) ? source : periodId;

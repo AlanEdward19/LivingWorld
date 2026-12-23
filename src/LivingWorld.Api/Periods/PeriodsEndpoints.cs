@@ -73,15 +73,27 @@ public static class PeriodsEndpoints
 
         app.MapGet("/periods", (IPeriodTemplateRepository repository) =>
         {
+            var known = new Lazy<IReadOnlyList<LivingWorld.Api.Packs.PackEntry>>(packs.All);
             var catalog = repository.ListLatestPerPeriod()
+                .AsParallel().AsOrdered() // o título do jogo espera esta lista, e cada cartão valida um cenário inteiro
                 .Select(t =>
                 {
-                    var root = JsonDocument.Parse(t.PayloadJson).RootElement;
-                    return new PeriodSummaryResponse(
-                        t.PeriodId, t.Version, t.Source, t.CreatedAtUtc,
-                        root.GetProperty("Width").GetInt32(), root.GetProperty("Height").GetInt32(),
-                        PeriodCards.From(t.PeriodId, t.Source, t.PayloadJson, packs));
-                });
+                    try
+                    {
+                        var root = JsonDocument.Parse(t.PayloadJson).RootElement;
+                        return new PeriodSummaryResponse(
+                            t.PeriodId, t.Version, t.Source, t.CreatedAtUtc,
+                            root.GetProperty("Width").GetInt32(), root.GetProperty("Height").GetInt32(),
+                            PeriodCards.From(t.PeriodId, t.Source, t.PayloadJson, packs, known));
+                    }
+                    catch (Exception e) when (e is not OutOfMemoryException)
+                    {
+                        app.Logger.LogWarning(e, "Período {Id} (versão {Version}) fora do menu: não consegui lê-lo", t.PeriodId, t.Version); // um ruim não esconde os outros
+                        return null;
+                    }
+                })
+                .OfType<PeriodSummaryResponse>()
+                .ToList();
             return Results.Ok(catalog);
         });
 

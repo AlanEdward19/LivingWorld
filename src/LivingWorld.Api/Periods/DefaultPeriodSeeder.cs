@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Infrastructure.Repositories;
+using LivingWorld.Simulation.Periods;
 
 namespace LivingWorld.Api.Periods;
 
@@ -41,14 +42,48 @@ public static class DefaultPeriodSeeder
     /// <summary>#252: períodos do menu que são só um arquivo de dados (<c>scenarios/periods/*.json</c>, embutido no assembly): id do período e do
     /// arquivo. O motor não sabe de nenhum; o conteúdo (casal, casa, móveis) é todo do arquivo. #812: achados sozinhos, em ordem de id: entra no menu
     /// o arquivo que tem um nome para mostrar (<c>Presentation.Name</c>); sem nome é cenário de exemplo.</summary>
-    public static IReadOnlyList<string> DataPeriodIds { get; } =
-        InMenu(EmbeddedIds().Select(id => (id, DataPayloadFor(id)!)));
+    public static IReadOnlyList<string> DataPeriodIds { get; } = InMenu(Embedded());
 
     /// <summary>Quais arquivos de período vão para o menu, e em que ordem.</summary>
     public static IReadOnlyList<string> InMenu(IEnumerable<(string Id, string Json)> files) =>
-        [.. files.Where(f => PeriodCards.NameOf("", "", f.Json).Length > 0).Select(f => f.Id).Order(StringComparer.Ordinal)];
+        [.. files.Where(f => MenuName(f.Json) is { Error: null, Name.Length: > 0 }).Select(f => f.Id).Order(StringComparer.Ordinal)];
+
+    /// <summary>O nome que o arquivo dá ao período (vazio: cenário de exemplo), ou por que o arquivo não se lê. Nunca lança: um arquivo ruim não derruba o servidor.</summary>
+    private static (string Name, string? Error) MenuName(string json)
+    {
+        try
+        {
+            return (PeriodCards.NameOf("", "", json), null);
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return ("", e.Message);
+        }
+    }
+
+    /// <summary>Por que o arquivo não serve de período, ou nulo. Vale sozinho ou, se não, com os pacotes que pede. O que vale sozinho e pede um
+    /// pacote que falta fica no menu: a prévia diz qual falta.</summary>
+    private static string? Wrong(string json, LivingWorld.Api.Packs.PackLibrary? packs)
+    {
+        try
+        {
+            var asked = LivingWorld.Simulation.Packs.PeriodPacks.Split(json);
+            if (!asked.IsSuccess) return asked.Error;
+            var alone = PeriodDefinitionValidator.Validate(asked.Value.Json);
+            if (alone.IsSuccess) return null;
+            if (asked.Value.Ids.Count == 0 || packs is null) return alone.Error;
+            var opened = packs.Open(json);
+            return opened.IsSuccess ? PeriodDefinitionValidator.Validate(opened.Value!).Error : opened.Error;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) // alguns loaders lançam em vez de devolver erro
+        {
+            return e.Message;
+        }
+    }
 
     private const string ResourcePrefix = "period.", ResourceSuffix = ".json";
+
+    private static IEnumerable<(string Id, string Json)> Embedded() => EmbeddedIds().Select(id => (id, DataPayloadFor(id)!));
 
     private static IEnumerable<string> EmbeddedIds() => typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceNames()
         .Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal) && n.EndsWith(ResourceSuffix, StringComparison.Ordinal))
@@ -63,22 +98,35 @@ public static class DefaultPeriodSeeder
         return reader.ReadToEnd();
     }
 
-    private static void SeedDataPeriods(IPeriodTemplateRepository repository)
+    /// <summary>A fonte de um período gravado por aqui. É o arquivo, não o nome da tela: trocar o <c>Presentation.Name</c> não solta quem já jogou da versão nova.</summary>
+    private static string SourceOf(string id) => $"scenarios/periods/{id}.json";
+
+    /// <summary>Gravado por este seeder, e não por um operador. Antes da #812 a fonte era o nome do único período de dados que havia.</summary>
+    private static bool IsOurs(PeriodTemplateRecord stored) =>
+        stored.Source == SourceOf(stored.PeriodId) || stored is { PeriodId: "sandbox-casal", Source: "Sandbox: casal" };
+
+    /// <summary>Grava os períodos de <paramref name="files"/> que têm nome para o menu. O que não se lê ou não vale fica de fora com o motivo no log, e os outros seguem.</summary>
+    public static void SeedDataPeriods(IPeriodTemplateRepository repository, IEnumerable<(string Id, string Json)> files, LivingWorld.Api.Packs.PackLibrary? packs = null, ILogger? log = null)
     {
-        foreach (var id in DataPeriodIds)
+        foreach (var (id, payload) in files.OrderBy(f => f.Id, StringComparer.Ordinal))
         {
-            string? payload = DataPayloadFor(id);
-            if (payload is null) continue;
+            var (name, error) = MenuName(payload);
+            if (error is null && name.Length == 0) continue; // cenário de exemplo
+            if ((error ?? Wrong(payload, packs)) is { } reason)
+            {
+                log?.LogError("Período {Id} fora do menu: scenarios/periods/{Id}.json não vale: {Reason}", id, id, reason);
+                continue;
+            }
+
             var latest = repository.FindLatestVersion(id);
-            string source = PeriodCards.NameOf(id, "", payload);
-            if (latest is null) Save(repository, id, source, 1, payload);
-            else if (latest.Source == source && latest.PayloadJson != payload) Save(repository, id, source, latest.Version + 1, payload); // o arquivo mudou
+            if (latest is null) Save(repository, id, SourceOf(id), 1, payload);
+            else if (IsOurs(latest) && latest.PayloadJson != payload) Save(repository, id, SourceOf(id), latest.Version + 1, payload); // o arquivo mudou
         }
     }
 
-    public static void SeedIfEmpty(IPeriodTemplateRepository repository)
+    public static void SeedIfEmpty(IPeriodTemplateRepository repository, LivingWorld.Api.Packs.PackLibrary? packs = null, ILogger? log = null)
     {
-        SeedDataPeriods(repository);
+        SeedDataPeriods(repository, Embedded(), packs, log);
         foreach (var preset in Presets)
         {
             var latest = repository.FindLatestVersion(preset.Id);

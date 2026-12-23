@@ -40,6 +40,106 @@ public class PeriodPacksEndpointsTests : IClassFixture<LivingWorldApiFactory>
         return factory.Services.GetRequiredService<WorldHost>().Current;
     }
 
+    private static void Store(IServiceProvider services, string id, string payload)
+    {
+        using var scope = services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<LivingWorld.Infrastructure.Repositories.IPeriodTemplateRepository>().Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = id,
+            Version = 1,
+            PayloadJson = payload,
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = "teste",
+        });
+    }
+
+    /// <summary>Um período já gravado que não se lê some sozinho do menu, sem levar os outros.</summary>
+    [Fact]
+    public async Task One_unreadable_period_does_not_take_the_menu_down()
+    {
+        var factory = _factory.WithWebHostBuilder(_ => { });
+        var client = factory.CreateClient();
+        Store(factory.Services, "sem-largura", """{"Presentation":{"Name":"Sem largura"}}""");
+        Store(factory.Services, "cortado", """{"Width":1""");
+
+        var listed = JsonNode.Parse(await client.GetStringAsync("/periods"))!.AsArray().Select(p => p!["periodId"]!.GetValue<string>()).ToList();
+
+        Assert.All(DefaultPeriodSeeder.PresetIds.Concat(DefaultPeriodSeeder.DataPeriodIds), id => Assert.Contains(id, listed));
+        Assert.DoesNotContain("sem-largura", listed);
+        Assert.DoesNotContain("cortado", listed);
+    }
+
+    /// <summary>O cartão soma o pacote sem o conferir (o título espera a lista); os números são os do mundo com ele, e um pacote que falta deixa os do período.</summary>
+    [Fact]
+    public void The_card_counts_what_the_packs_bring_and_survives_a_missing_one()
+    {
+        var root = Directory.CreateTempSubdirectory("lw-cartao").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "oficio"));
+            File.WriteAllText(Path.Combine(root, "oficio", "pack.json"), """
+                {"format":1,"id":"oficio","name":"Ofício","version":1,"blocks":{"ProfessionIds":[77]}}
+                """);
+            var packs = new LivingWorld.Api.Packs.PackLibrary(root);
+            PeriodCard Card(params string[] ids) => PeriodCards.From("p", "teste", Scenario(81240, ids).ToJsonString(), packs);
+
+            int alone = Card().ProfessionCount;
+            Assert.True(alone > 0);
+            Assert.Equal(alone + 1, Card("oficio").ProfessionCount);
+            Assert.Equal(alone, Card("oficio", "sumido").ProfessionCount);
+            Assert.Equal(["Ofício", "sumido"], Card("oficio", "sumido").Packs!.Select(p => p.Name));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>A criação em segundo plano que cai por defeito nosso deixa a pilha no log do servidor, não só o texto para o jogador.</summary>
+    [Fact]
+    public async Task A_background_creation_that_crashes_leaves_the_stack_in_the_log()
+    {
+        var log = new Caught();
+        var factory = _factory.WithWebHostBuilder(host => host.ConfigureServices(services =>
+        {
+            services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(log);
+            services.AddScoped<LivingWorld.Infrastructure.Repositories.AdminAuditStore>(_ => throw new InvalidOperationException("defeito nosso"));
+        }));
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Admin-Token", LivingWorldApiFactory.AdminToken);
+
+        var accepted = await client.PostAsJsonAsync("/worlds/create/async?startRunning=true", new CreateWorldRequest(Scenario(81250, null).ToJsonString(), "Cai"));
+        string status = JsonNode.Parse(await accepted.Content.ReadAsStringAsync())!["statusUrl"]!.GetValue<string>();
+        JsonNode job;
+        do
+        {
+            await Task.Delay(50);
+            job = JsonNode.Parse(await client.GetStringAsync(status))!;
+        }
+        while (!job["done"]!.GetValue<bool>());
+
+        Assert.Equal(500, job["status"]!.GetValue<int>());
+        Assert.Contains(log.Errors, e => e.Message == "defeito nosso" && e.StackTrace is not null);
+    }
+
+    private sealed class Caught : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentBag<Exception> Errors { get; } = [];
+
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? error, Func<TState, Exception?, string> text)
+        {
+            if (error is not null) Errors.Add(error);
+        }
+
+        public void Dispose() { }
+    }
+
     private static string Text(string body) => System.Text.RegularExpressions.Regex.Unescape(body);
 
     [Fact]

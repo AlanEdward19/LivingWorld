@@ -308,7 +308,9 @@ func load_periods() -> void:
 	var packs: Dictionary = await api.packs()
 	pack_picker.fill(packs.body if packs.ok and packs.body is Array else [])
 	if not period_ids.is_empty():
-		await select_period(period_ids[0])
+		# #812: abre no menor lugar sem pacotes: um lugar com poderes é escolha do jogador, não o ponto de partida
+		var plain := periods.filter(func(item): return not item.get("card", {}).get("packs"))
+		await select_period(String((plain if not plain.is_empty() else periods)[0].periodId))
 
 
 func select_period(id: String) -> void:

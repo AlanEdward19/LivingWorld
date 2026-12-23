@@ -114,19 +114,22 @@ public sealed class PackLibrary(string? userDirectory)
         return packs.IsSuccess ? WorldPackMerger.Apply(asked.Value.Json, packs.Value!, cancel: cancel, report: Report) : Result<PackedScenario>.Fail(packs.Error!);
     }
 
-    /// <summary>#812: o período como o mundo dele abre: com os pacotes que ele pede. É por aqui que o cartão, o catálogo e os nomes das telas o leem.</summary>
+    /// <summary>#812: o período como o mundo dele abre: com os pacotes que ele pede. É por aqui que o catálogo e os nomes das telas o leem.</summary>
     public Result<string> Open(string payloadJson)
     {
         var packed = Apply(payloadJson, null);
         return packed.IsSuccess ? Result<string>.Ok(packed.Value!.Json) : Result<string>.Fail(packed.Error!);
     }
 
-    /// <summary>Os pacotes que o período pede, com o nome que a tela mostra (o id, se o pacote falta). Nulo se ele não pede nenhum.</summary>
-    public IReadOnlyList<PeriodPack>? AskedBy(string payloadJson)
+    /// <summary>O que o cartão mostra: os pacotes que o período pede, com o nome da tela (o id, se o pacote falta), e o período somado a eles. Nulo se ele não pede nenhum.
+    /// A soma não é conferida aqui (o título do jogo espera a lista de períodos); quem confere é a prévia e a criação. Se não se somam, vai o período sem eles.
+    /// <paramref name="known"/>: a estante já lida, para a lista de períodos não reler a pasta a cada um.</summary>
+    public (IReadOnlyList<PeriodPack> Packs, string Json)? CardOf(string payloadJson, Lazy<IReadOnlyList<PackEntry>>? known = null)
     {
-        if (PeriodPacks.Split(payloadJson) is not { IsSuccess: true, Value.Ids: { Count: > 0 } ids }) return null;
-        var known = All();
-        return [.. ids.Select(id => new PeriodPack(id, known.FirstOrDefault(e => e.Id == id)?.Pack?.Name ?? id))];
+        if (PeriodPacks.Split(payloadJson) is not { IsSuccess: true, Value: { Ids: { Count: > 0 } ids } split }) return null;
+        var found = (known?.Value ?? All()).Where(e => e.Pack is not null).DistinctBy(e => e.Id).ToDictionary(e => e.Id, e => e.Pack!);
+        string? sum = ids.All(found.ContainsKey) ? WorldPackMerger.Sum(split.Json, [.. ids.Select(id => found[id])]) : null;
+        return ([.. ids.Select(id => new PeriodPack(id, found.GetValueOrDefault(id)?.Name ?? id))], sum ?? payloadJson);
     }
 
     /// <summary>Nulo: a subpasta não tem <c>pack.json</c>. Um link é recusado sem ser seguido, e a leitura para no limite mesmo que o arquivo cresça no meio.</summary>

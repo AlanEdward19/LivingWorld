@@ -193,7 +193,7 @@ playerGateway.ReleaseBodiesOnOpen();
 // UX pass 3: repositório de períodos começa vazio em todo processo novo — sem isso, o wizard de
 // "criar mundo" não teria nenhum template real pra oferecer (ver DefaultPeriodSeeder.cs).
 using (var seedScope = app.Services.CreateScope())
-    DefaultPeriodSeeder.SeedIfEmpty(seedScope.ServiceProvider.GetRequiredService<IPeriodTemplateRepository>());
+    DefaultPeriodSeeder.SeedIfEmpty(seedScope.ServiceProvider.GetRequiredService<IPeriodTemplateRepository>(), packLibrary, app.Logger);
 
 // #271: todo pedido de jogador (a rota traz o id local ou o token a sessão) conta como sinal de vida; o prazo e a soltura são do laço (TickLoopService)
 app.Use(async (http, next) =>

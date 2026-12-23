@@ -74,6 +74,22 @@ public static class WorldPackMerger
 
     private const string Map = "Cells";
 
+    /// <summary>#812: só a soma, sem conferir nada: é o que o cartão do menu mostra de um período com pacotes. Nulo se algo não se soma. O mundo sai sempre de <see cref="Apply(string, IReadOnlyList{WorldPack}, PackBlockRegistry?, CancellationToken, Action{string, Exception}?)"/>.</summary>
+    internal static string? Sum(string scenarioJson, IReadOnlyList<WorldPack> packs)
+    {
+        try
+        {
+            if (Selection(packs) is not null || JsonNode.Parse(scenarioJson) is not JsonObject root || !HomeLifeLoader.Extend(root).IsSuccess) return null;
+            var merge = new PackMerge(root);
+            foreach (var pack in packs) merge.Apply(pack, PackBlockRegistry.Default);
+            return root.ToJsonString();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A conferência de um pacote já feita: o erro (ou nulo), o que ela gastou e o que tinha para gastar.</summary>
     private sealed record Answer(string? Error, long Spent, long Given);
 
@@ -81,7 +97,7 @@ public static class WorldPackMerger
     /// refeita daria: o gasto guardado também sai do que o pedido tem.</summary>
     private static readonly ConcurrentDictionary<string, Lazy<Answer>> Answers = new(StringComparer.Ordinal);
 
-    private static string? Unread(WorldPack pack, Func<PackProbe.Budget, string?> check, JsonObject before, PackProbe.Budget budget, CancellationToken cancel)
+    internal static string? Unread(WorldPack pack, Func<PackProbe.Budget, string?> check, JsonObject before, PackProbe.Budget budget, CancellationToken cancel)
     {
         // semente, tamanho e pessoas mudam a cada prévia e não mudam que campos existem
         var rules = new JsonObject(before.Where(p => !ScenarioPackBlocks.NotForPacks.ContainsKey(p.Key)).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
@@ -101,10 +117,11 @@ public static class WorldPackMerger
                 if (answer.Error != PackProbe.Budget.Over || answer.Given >= budget.Left) return budget.Spend(answer.Spent) ? answer.Error : PackProbe.Budget.Over;
                 Answers.TryRemove(KeyValuePair.Create(key, waiting)); // parou no teto com menos do que este pedido tem: refaz
             }
-            catch (OperationCanceledException)
+            catch (Exception e)
             {
-                Answers.TryRemove(KeyValuePair.Create(key, waiting)); // quem fazia a conta desistiu: quem só esperava refaz
-                cancel.ThrowIfCancellationRequested();
+                Answers.TryRemove(KeyValuePair.Create(key, waiting)); // o Lazy guardaria a exceção para todo pedido seguinte
+                if (e is not OperationCanceledException) throw;
+                cancel.ThrowIfCancellationRequested(); // quem fazia a conta desistiu: quem só esperava refaz
             }
         }
     }
