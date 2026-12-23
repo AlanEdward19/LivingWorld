@@ -623,8 +623,8 @@ func _process(delta: float) -> void:
 		follow_label.text = director.label()
 	_hover_clock += delta
 	if _hover_clock >= 0.07:
+		_update_hover(_hover_clock)
 		_hover_clock = 0.0
-		_update_hover()
 
 
 ## #540: a caixa do prédio aberto em foco (vazia fora de casa).
@@ -906,11 +906,11 @@ func hover_held(mouse: Vector2) -> bool:
 	return false
 
 
-func _update_hover() -> void:
+func _update_hover(delta: float) -> void:
 	if player_mode: # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
 		tooltip.visible = false
 		return
-	selection.update_hover()
+	selection.update_hover(delta)
 
 
 ## Clique simples abre a ficha; duplo clique entra (prédio ou cidade).
