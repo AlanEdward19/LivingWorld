@@ -38,7 +38,8 @@ internal static class HillPath
             start = leaving.Cave.Front;
         }
         if (to is { } entering) end = entering.Cave.Front;
-        foreach (var cell in start == end ? [start] : AroundMines(world, StreetRoutes.GroundPathOf(world, start, end))) Add(path, cell);
+        if (start == end) Add(path, start);
+        else foreach (var cell in AroundMines(world, StreetRoutes.GroundPathOf(world, start, end))) Add(path, cell);
         if (to is { } into)
         {
             AddStep(path, into.Cave.Front, into.Cave.Mouth);

@@ -74,7 +74,7 @@ public static class ReliefEndpoints
     private static readonly ConditionalWeakTable<MapGeology, Cached> Cache = new();
     private static readonly ReliefView Flat = new("", 0, 0, WorldScale.CellMeters, "", "", "", "", 0, [], []);
 
-    internal static ReliefView Of(WorldState world)
+    public static ReliefView Of(WorldState world)
     {
         if (world.Map.Geology is not { } g) return Flat;
         var cached = Cache.GetOrCreateValue(g);
@@ -126,7 +126,7 @@ public static class ReliefEndpoints
 
     /// <summary>A altura do chão em cada canto de célula, com os lotes nivelados: todo canto da planta de um prédio fica no patamar dele, sem vão
     /// nem parede enterrada, também entre vizinhos de patamares diferentes.</summary>
-    internal static float[] Corners(WorldState world, MapGeology g)
+    public static float[] Corners(WorldState world, MapGeology g)
     {
         var lots = LotsOf(world, g);
         var corners = Averages(Levelled(lots, g), g);
@@ -164,7 +164,7 @@ public static class ReliefEndpoints
 
     private static short Cm(double meters) => (short)Math.Clamp(Math.Round(meters * 100, MidpointRounding.AwayFromZero), short.MinValue + 1, short.MaxValue);
 
-    /// <summary>As plantas postas, com o patamar de cada uma: a altura média dela. As que se tocam dividem cantos do chão e por isso dividem o
+    /// <summary>As plantas postas (com as células que o morador acrescentou), com o patamar de cada uma: a altura média dela. As que se tocam dividem cantos do chão e por isso dividem o
     /// patamar (o da média de todas).</summary>
     private static List<(List<CellCoord> Cells, float Level)> LotsOf(WorldState world, MapGeology g)
     {
@@ -175,7 +175,7 @@ public static class ReliefEndpoints
         foreach (var building in world.Buildings.OrderBy(b => b.Id.Value))
         {
             if (building.Position is not { } origin) continue;
-            var cells = BuildingFootprintGenerator.Generate(building).Select(c => new CellCoord(origin.X + c.Cell.X, origin.Y + c.Cell.Y))
+            var cells = BuildingLayoutCache.Of(building).Layout.FloorLayouts[0].Cells.Select(c => new CellCoord(origin.X + c.Cell.X, origin.Y + c.Cell.Y))
                 .Where(c => g.IndexOf(c) >= 0).Distinct().ToList();
             if (cells.Count == 0) continue;
             int me = plants.Count;
@@ -192,7 +192,7 @@ public static class ReliefEndpoints
         for (int i = 0; i < plants.Count; i++)
         {
             var (height, count) = sums.GetValueOrDefault(Root(i));
-            sums[Root(i)] = (height + plants[i].Sum(g.HeightM), count + plants[i].Count);
+            sums[Root(i)] = (height + plants[i].Sum(c => g.HeightM(c)), count + plants[i].Count);
         }
         return plants.Select((cells, i) => (cells, (float)(sums[Root(i)].Height / sums[Root(i)].Count))).ToList();
     }
@@ -207,7 +207,7 @@ public static class ReliefEndpoints
         const int reach = PadMargin + PadBlend;
         foreach (var (cells, level) in lots)
         {
-            if (cells.All(g.IsTerrace)) continue;
+            if (cells.All(c => g.IsTerrace(c))) continue;
             foreach (var cell in cells)
                 for (int dy = -reach; dy <= reach; dy++)
                     for (int dx = -reach; dx <= reach; dx++)

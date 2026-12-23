@@ -477,6 +477,8 @@ func spawn(info: Dictionary) -> void:
 	nodes[info.id] = actor
 	if not _apply_route(actor, info):
 		_join(int(info.id), info.cell)
+		if actor.has_meta("in_cave"): # #308: aparece já no piso da gruta, sem descer pela pedra
+			actor.settle()
 	else: # entrou no escopo no meio da viagem: já no ponto da rota pelo tempo decorrido, sem passar pela célula de partida
 		actor.walk.step(clock.tick)
 		actor.position = actor.walk.position

@@ -1169,6 +1169,14 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 	_t = 0.0
 
 
+## #308: já no lugar na célula, sem andar até ele.
+func settle() -> void:
+	position = Grid.to_world(cell) + spread
+	_from = position
+	_to = position
+	_t = 1.0
+
+
 var avoid := Vector3.ZERO ## AD-197r: desvio (só desenho) de quem anda ao redor de quem está parado; some nas pontas do trecho
 var avoid_goal := Vector3.ZERO
 

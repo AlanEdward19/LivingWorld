@@ -283,7 +283,8 @@ func _prepare() -> void:
 
 ## A altura (no mundo) do piso do andar em obra: a do patamar do lote na encosta (#308) mais os andares de baixo.
 func _floor_y() -> float:
-	return stage.interior_view.position.y + float(floor_level) * Grid.floor_height()
+	var pad: float = stage.interior_view.position.y if stage != null and stage.interior_view != null else 0.0
+	return pad + float(floor_level) * Grid.floor_height()
 
 
 func _raise_camera() -> void:

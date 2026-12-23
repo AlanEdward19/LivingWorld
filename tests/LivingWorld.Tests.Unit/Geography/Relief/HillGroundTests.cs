@@ -2,7 +2,6 @@ using LivingWorld.Api.World;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Geography.Relief;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
@@ -63,7 +62,7 @@ public class HillGroundTests
                 if (world.Map.Geology!.IndexOf(a) < 0 || world.Map.Geology.IndexOf(b) < 0 || HillGround.Takes(world, a) || HillGround.Takes(world, b)) continue;
                 var path = StreetRoutes.PathOf(world, a, b);
                 Assert.Equal((a, b), (path[0], path[^1]));
-                Assert.DoesNotContain(path, world.Mines!.Keeps);
+                Assert.DoesNotContain(path, cell => world.Mines!.Keeps(cell));
                 for (int i = 1; i < path.Count; i++)
                     Assert.True(Math.Max(Math.Abs(path[i].X - path[i - 1].X), Math.Abs(path[i].Y - path[i - 1].Y)) <= 1, $"salto de {path[i - 1]} a {path[i]}");
                 compared++;
@@ -164,7 +163,7 @@ public class HillGroundTests
         Assert.Contains(cave.Front, into);
         Assert.DoesNotContain(cave.Mouth, into.SkipLast(inside.Length)); // entra uma vez só
         var back = StreetRoutes.PathOf(world, cave.Beds[1], village);
-        Assert.Equal(inside.Reverse(), back.Take(inside.Length));
+        Assert.Equal(Enumerable.Reverse(inside), back.Take(inside.Length));
         var across = StreetRoutes.PathOf(world, cave.Beds[0], cave.Beds[1]);
         Assert.All(across, cell => Assert.NotNull(g.CaveAt(cell))); // de um lugar a outro, sem sair
     }
@@ -193,7 +192,7 @@ public class HillGroundTests
             var cells = BuildingFootprintGenerator.Generate(building).Select(c => new CellCoord(building.Position!.Value.X + c.Cell.X, building.Position.Value.Y + c.Cell.Y)).ToList();
             var heights = cells.SelectMany(c => new[] { At(c.X, c.Y), At(c.X + 1, c.Y), At(c.X, c.Y + 1), At(c.X + 1, c.Y + 1) }).ToList();
             Assert.Equal(heights.Min(), heights.Max(), 3); // todo canto da planta no mesmo patamar: sem vão nem parede enterrada
-            Assert.InRange(heights[0], cells.Min(g.HeightM) - 2, cells.Max(g.HeightM) + 2); // e perto do chão de antes
+            Assert.InRange(heights[0], cells.Min(c => g.HeightM(c)) - 2, cells.Max(c => g.HeightM(c)) + 2); // e perto do chão de antes
         }
 
         float At(int x, int y) => corners[y * (g.Width + 1) + x];
@@ -203,16 +202,21 @@ public class HillGroundTests
     public void The_relief_is_levelled_again_when_a_plant_grows_without_a_new_building()
     {
         var (world, _) = MountainVillage.Load();
-        var house = world.Buildings.First(b => b.Position is not null);
-        string before = ReliefEndpoints.Of(world).Corners;
-        Assert.Same(ReliefEndpoints.Of(world), ReliefEndpoints.Of(world));
-        int count = world.Buildings.Count;
         var g = world.Map.Geology!;
         var slope = world.Map.Cells.Select(c => c.Coord).First(c => c.X > 20 && c.Y > 20 && c.X < g.Width - 40 && c.Y < g.Height - 40 && !g.IsWater(c) && !g.IsTerrace(c)
             && Math.Abs(g.HeightM(new(c.X + 10, c.Y)) - g.HeightM(c)) > 2);
-        house.RecordLot(slope, house.Orientation ?? 0, house.CroftCells ?? 0); // o prédio mudou de lote: mesma contagem
+        var house = new Building(new BuildingId(90_003), world.Cities.First().Id, 1, 0, slope, 0);
+        world.AddBuilding(house);
+        string before = ReliefEndpoints.Of(world).Version;
+        Assert.Same(ReliefEndpoints.Of(world), ReliefEndpoints.Of(world));
+        int count = world.Buildings.Count;
+        var plan = BuildingFootprintGenerator.Generate(house);
+        int east = plan.Max(c => c.Cell.X);
+        house.Edit = new HomeEdit { Cells = [.. plan.Where(c => c.Cell.X == east).Select(c => new CellCoord(east + 1, c.Cell.Y))] }; // a obra do morador: mesma contagem
+        house.Edit.Touch();
+        Building.TouchLayoutVersion();
         Assert.Equal(count, world.Buildings.Count);
-        Assert.NotEqual(before, ReliefEndpoints.Of(world).Corners);
+        Assert.NotEqual(before, ReliefEndpoints.Of(world).Version);
     }
 
     private static int Apart(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));

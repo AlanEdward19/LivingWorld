@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Relief;
 using LivingWorld.Domain.Shared;

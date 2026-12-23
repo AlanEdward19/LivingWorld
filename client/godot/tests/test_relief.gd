@@ -293,7 +293,7 @@ func test_the_spoil_heap_is_drawn_where_the_engine_reserved_it() -> void:
 	check(bare.end.x < 13.0, "sem monte do motor, só o poço: %s" % bare)
 	cut.heap = {"x": 20, "y": 10, "radiusMeters": 3.0, "heightMeters": 2.1}
 	mine.spent = false
-	renderer.show_mines([mine])
+	renderer.show_mines([mine.duplicate(true)])
 	var box: AABB = renderer._mesh.mesh.get_aabb()
 	check(box.end.x > 22.0 and box.end.x < 22.8, "o monte vai até o raio do motor em volta de (20, 10): %s" % box)
 	var above := 0.0
@@ -398,8 +398,7 @@ func test_the_house_on_the_slope_is_edited_and_seen_from_its_own_level() -> void
 	check(absf(view.position.y - 16.0) < 0.001, "a casa está no patamar: %s" % view.position)
 	check(absf(mode._floor_y() - 16.0) < 0.001, "o piso em obra também: %s" % mode._floor_y())
 	var camera: Camera3D = made[4].camera
-	camera.position = Vector3(12.0, 30.0, 12.0)
-	camera.rotation = Vector3(-PI / 2.0 + 0.01, 0, 0)
+	camera.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0 + 0.01), Vector3(12.0, 30.0, 12.0))
 	var hit: Vector3 = mode.floor_point(Vector2(50, 50))
 	check(absf(hit.y - 16.0) < 0.01, "o clique cai no piso da casa: %s" % hit)
 	suite._free(made)
