@@ -1,4 +1,3 @@
-using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;

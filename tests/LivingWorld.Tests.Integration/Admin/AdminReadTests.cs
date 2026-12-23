@@ -7,7 +7,6 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Books;
