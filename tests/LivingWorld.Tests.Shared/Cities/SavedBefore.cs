@@ -2,11 +2,12 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Shared.Cities;
 
 /// <summary>Épica #687: o mundo gravado antes de um campo existir tem de reabrir com o mesmo hash. Tira do retrato os campos novos (como estava
-/// gravado antes), reabre e compara o JSON canônico inteiro (o que entra no hash; os contadores voláteis não voltam de um mundo gravado).</summary>
+/// gravado antes), reabre (pelo JSON e pelo bloco posicional) e compara o JSON canônico inteiro (o que entra no hash; os contadores voláteis não voltam de um mundo gravado).</summary>
 public static class SavedBefore
 {
     /// <param name="fields">Nomes dos campos novos; saem de qualquer nível do retrato.</param>
@@ -14,10 +15,20 @@ public static class SavedBefore
     public static (int Removed, bool Same, WorldState Reopened) Reopen(WorldState world, params string[] fields)
     {
         var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
-        int removed = Strip(saved, fields.ToHashSet(StringComparer.Ordinal));
+        var names = fields.ToHashSet(StringComparer.Ordinal);
+        int removed = Strip(saved, names);
         var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
-        return (removed, JsonNode.DeepEquals(Canonical(saved), Canonical(JsonNode.Parse(WorldSnapshot.Serialize(reopened))!)), reopened);
+        // o banco guarda o bloco binário posicional: o mesmo retrato antigo, por ele, tem de dar o mesmo mundo
+        var tree = WorldSnapshot.BuildPersistentTree(world);
+        Strip(tree, names);
+        var positional = WorldSnapshot.FromNode(PositionalTreeCodec.Decode(PositionalTreeCodec.Encode(tree))!.AsObject());
+        var before = Canonical(saved);
+        bool same = JsonNode.DeepEquals(before, Written(reopened)) && JsonNode.DeepEquals(before, Written(positional))
+            && WorldSnapshot.CanonicalHash(reopened) == WorldSnapshot.CanonicalHash(positional);
+        return (removed, same, reopened);
     }
+
+    private static JsonNode Written(WorldState world) => Canonical(JsonNode.Parse(WorldSnapshot.Serialize(world))!);
 
     private static JsonNode Canonical(JsonNode snapshot)
     {
