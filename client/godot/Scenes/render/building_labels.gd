@@ -112,7 +112,6 @@ func rebuild(store, registry, building_nodes: Dictionary) -> void:
 		var node: Node3D = building_nodes.get(id)
 		if node == null:
 			continue
-		var box: AABB = node.get_meta("box", AABB())
 		var label := Label3D.new()
 		label.name = "Label_%d" % int(id)
 		label.text = text_for(store.buildings[id], store.building_states.get(id, {}), registry)
@@ -122,10 +121,22 @@ func rebuild(store, registry, building_nodes: Dictionary) -> void:
 		label.font_size = 40
 		label.outline_size = 12
 		Palette.legible(label)
-		label.position = Vector3(box.position.x + box.size.x / 2.0, box.end.y + 0.35, box.position.z + box.size.z / 2.0)
+		label.position = _over(node)
 		label.visible = shown
 		add_child(label)
 		labels[id] = label
+
+
+## #695: a casa refeita numa fatia seguinte (a obra que acabou) muda de altura depois do rótulo: ele vai para cima dela, sem refazer os outros.
+func settle(building_nodes: Dictionary) -> void:
+	for id in labels:
+		if building_nodes.has(id):
+			labels[id].position = _over(building_nodes[id])
+
+
+static func _over(node: Node3D) -> Vector3:
+	var box: AABB = node.get_meta("box", AABB())
+	return Vector3(box.position.x + box.size.x / 2.0, box.end.y + 0.35, box.position.z + box.size.z / 2.0)
 
 
 ## #602: o nome do lugar para o texto ao jogador ("Indo: Lavoura"), o mesmo do clique no prédio: o vínculo que o servidor nomeou,

@@ -25,7 +25,7 @@ public class ArchivedBooksUnitTests
         foreach (long id in new[] { gone.Id.Value, living.Id.Value }.Order())
         {
             world.Crime!.EnsureRecord(id).Convictions = 1;
-            (world.CareersLedger().OutingsSeen ??= []).Add(new OutingSeen { Npc = id, X = 1, Y = 1, GaveUpMs = 1 });
+            world.CareersLedger().AddOuting(new OutingSeen { Npc = id, X = 1, Y = 1, GaveUpMs = 1 });
             world.Invention!.Learn(new KnownDesign(id, 7, 1000, DesignOrigin.Taught, 0));
         }
 
