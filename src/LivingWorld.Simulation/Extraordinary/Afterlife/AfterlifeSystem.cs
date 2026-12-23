@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Extraordinary.Afterlife;
 
 /// <summary>Dono da capacidade AFTERLIFE (#217, ADR-0076): a aparição do fantasma, a criança que reconhece a outra vida e o prazo de
 /// quem ainda pode voltar. Só eventos agendados: nada por tick, e o mundo em que nenhum poder alcança a morte não agenda nada.</summary>
-[LivingCapability("AFTERLIFE",
+[LivingCapability("EXTRAORDINARY",
     Events = [WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.HouseAbandoned,
         WorldEventKind.GhostDeparted, WorldEventKind.PastLifeRecalled],
     Consumers = ["timeline.knowledge"])]
