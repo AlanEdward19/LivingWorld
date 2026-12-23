@@ -39,7 +39,7 @@ Com a fome abaixo de `hungerBelow` (65) e em casa, a pessoa sai para comer por u
 
 ## Lugar sem prédio (`Workplaces[].NoBuilding`)
 Caixa, estoque e preço num ponto do mapa, sem casa construída e sem vaga (`MaxVacancies` 0; o carregador recusa outra coisa).
-A feira tem banca no largo só enquanto está aberta; os outros ficam fora do mapa, como o escritório da carreira.
+A feira tem banca no largo só enquanto está aberta (o cliente ainda não a desenha: #788); os outros ficam fora do mapa, como o escritório da carreira.
 
 ## Para o cliente (contrato, aditivo)
 - `reach` da casa (`errands`): verbos `store:<tipo>` (com `quantity`) e `eatout:<tipo>`, um por lugar aberto na chegada.
