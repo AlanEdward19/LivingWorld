@@ -18,7 +18,6 @@ public sealed class MarriageRound
     internal Dictionary<CityId, bool> VacantHouse { get; } = [];
     internal Dictionary<CityId, double> Barn { get; } = [];
     internal Dictionary<long, long> Dowry { get; } = [];
-    internal Dictionary<CityId, double> TownSpare { get; } = [];
     internal Dictionary<long, double> Willingness { get; } = [];
 
     internal void Clear()
@@ -27,7 +26,6 @@ public sealed class MarriageRound
         VacantHouse.Clear();
         Barn.Clear();
         Dowry.Clear();
-        TownSpare.Clear();
         Willingness.Clear();
     }
 }
@@ -86,9 +84,7 @@ public static class MarriageMeans
         if ((ca.Income || cb.Income) && a.Employer is null && b.Employer is null && !settled) return false;
         long need = Need(world, a, b, settled, round);
         long have = a.Wallet.Amount + b.Wallet.Amount;
-        if (have >= need) return true;
-        have += DowryOf(world, a, round) + DowryOf(world, b, round);
-        return have >= need || have + TownDowryFor(world, a, b, round) >= need;
+        return have >= need || have + DowryOf(world, a, round) + DowryOf(world, b, round) >= need;
     }
 
     /// <summary>Moedas que o casal precisa para montar casa: o enxoval e, sem casa dele nem vaga na cidade, os dias de trabalho da obra
@@ -138,50 +134,26 @@ public static class MarriageMeans
         return (long)(custom.DowryShare * Math.Max(0, parent.Wallet.Amount - reserve));
     }
 
-    /// <summary>O dote que a cidade pode dar ao casal (#141, <see cref="MarriageCustom.TownDowryShare"/>): a parte do costume sobre o
-    /// que o cofre tem acima da reserva para os moradores.</summary>
-    internal static long TownDowryFor(WorldState world, Npc a, Npc b, MarriageRound? round = null)
-    {
-        MarriageCustom ca = CustomOf(world, a)!, cb = CustomOf(world, b)!;
-        var custom = cb.TownDowryShare > ca.TownDowryShare ? cb : ca;
-        if (custom.TownDowryShare <= 0 || world.FindCity(a.City) is not { } city) return 0;
-        if (round is null || !round.TownSpare.TryGetValue(a.City, out double spare))
-        {
-            int people = 0;
-            foreach (var npc in world.AliveNpcIndex.Alive)
-                if (npc.City == a.City) people++;
-            spare = Math.Max(0, city.Treasury.Amount - custom.DowryReserveMonths * HouseholdMeans.MonthlyCostPerPerson(world) * people);
-            if (round is not null) round.TownSpare[a.City] = spare;
-        }
-        return (long)(custom.TownDowryShare * spare);
-    }
-
     /// <summary>Quem serve já juntou, com o dote, metade do que montar casa pede (a outra metade é de quem casar com ele).</summary>
     internal static bool HasHalfTheSetup(WorldState world, Npc npc) =>
         2 * (npc.Wallet.Amount + DowryOf(world, npc)) >= Need(world, npc, npc, settled: false, null);
 
     /// <summary>No casamento, os pais põem o enxoval: cada um dá a parte do costume, até somar o que montar casa custa ao casal, tenha ele
-    /// poupança ou não. O que ainda faltar às bolsas dos dois, a cidade completa se tem esse costume. Quem já entra em casa montada
-    /// não recebe. A moeda só muda de mão.</summary>
+    /// poupança ou não. Quem já entra em casa montada não recebe. A moeda só muda de mão.</summary>
     internal static void PayDowries(WorldState world, TickContext ctx, Npc a, Npc b)
     {
         if (world.FamilyRules.Marriage is null || !world.EconomyRules.Enabled) return;
         bool settled = Holdings.HoldsOwnHome(world, a) || Holdings.HoldsOwnHome(world, b);
-        long need = Need(world, a, b, settled, null), missing = need;
+        long missing = Need(world, a, b, settled, null);
         foreach (var (child, spouse) in new[] { (a, b), (b, a) })
             foreach (var parentId in new[] { child.FatherId, child.MotherId })
             {
-                if (missing <= 0) break;
+                if (missing <= 0) return;
                 long gift = Math.Min(missing, GiftOf(world, child, parentId));
                 if (gift <= 0 || world.FindNpc(parentId!.Value) is not { } parent || !parent.TryDebitWallet(new Money(gift)).IsSuccess) continue;
                 child.CreditWallet(new Money(gift));
                 missing -= gift;
                 ctx.LogEvent(WorldEventKind.DowryPaid, $"{parent.Id.Value}|{child.Id.Value}|{spouse.Id.Value}|{gift}", sourceSystem: "MarriageSystem");
             }
-        long help = Math.Min(need - a.Wallet.Amount - b.Wallet.Amount, TownDowryFor(world, a, b));
-        if (help <= 0 || world.FindCity(a.City) is not { } city || !city.TryDebitTreasury(new Money(help)).IsSuccess) return;
-        a.CreditWallet(new Money(help));
-        world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: help);
-        ctx.LogEvent(WorldEventKind.AidGiven, $"city-{city.Id.Value}|{a.Id.Value}|{help}|dowry", sourceSystem: "MarriageSystem");
     }
 }

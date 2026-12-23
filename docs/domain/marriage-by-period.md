@@ -6,9 +6,12 @@ número pesa: [late-marriage.md](late-marriage.md).
 
 | Cenário | Mulher / homem | Casa própria | Renda, enxoval, dote | Serviço |
 |---|---|---|---|---|
-| `medieval`, `creatures`, presets do menu, `default`, `test-living-village`, `test-civilization` | 25 / 27 | sim | sim | sim |
+| `medieval`, `creatures`, presets do menu, `default`, `test-living-village` | 25 / 27 | sim | sim | sim |
 | `modern`, `futuristic`, `sandbox-casal` | 28 / 30 | sim | renda e enxoval, sem dote | não |
 | `prehistoric` | 16 / 20 | não | não | não |
+
+O cenário de séculos `test-civilization` não declara o bloco: são 100 pessoas em três vilas, cada uma com uma ou duas solteiras, e casar
+tarde não repõe a gente (com o bloco, 1 de 4 sementes extinta e outra com 12 vivos em 300 anos; sem ele, 272 na semente 2; #141).
 
 A idade é a que a vizinhança acha usual, não uma trava: quem quer muito casa antes, e por isso a mediana medida fica abaixo dela.
 

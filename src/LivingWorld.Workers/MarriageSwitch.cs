@@ -7,7 +7,7 @@ namespace LivingWorld.Workers;
 /// <summary>Medição do costume do casamento (#192), só para os relatórios: <c>LW_MARRIAGE</c> vazio = padrão (ligado); <c>off</c> =
 /// desligado (o de antes); ou uma lista com vírgula do que tirar, uma coisa por braço: <c>-age</c> (idade usual), <c>-home</c> (casa
 /// própria), <c>-setup</c> (enxoval), <c>-income</c> (renda), <c>-dowry</c>, <c>-single</c> (gosto pela vida a dois), <c>-service</c>.
-/// <c>Campo=valor</c> troca um número (UsualAgeWomen, UsualAgeMen, AgeNormWeight, SetupMonths, DowryShare, TownDowryShare, SingleLifeWeight, LeanYearWeight, Leaning).</summary>
+/// <c>Campo=valor</c> troca um número (UsualAgeWomen, UsualAgeMen, AgeNormWeight, SetupMonths, DowryShare, SingleLifeWeight, LeanYearWeight, Leaning).</summary>
 public static class MarriageSwitch
 {
     public static FamilyRules? FamilyRules(FamilyRules? baseRules)
@@ -35,7 +35,6 @@ public static class MarriageSwitch
                 "AgeNormWeight" => c with { AgeNormWeight = v },
                 "SetupMonths" => c with { SetupMonths = v },
                 "DowryShare" => c with { DowryShare = v },
-                "TownDowryShare" => c with { TownDowryShare = v },
                 "SingleLifeWeight" => c with { SingleLifeWeight = v },
                 "LeanYearWeight" => c with { LeanYearWeight = v },
                 "Leaning" => c with { Service = c.Service! with { Leaning = v } },

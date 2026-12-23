@@ -73,11 +73,6 @@ public sealed record MarriageCustom
     /// <summary>Meses de gasto da própria casa que os pais guardam antes de dar o dote.</summary>
     public double DowryReserveMonths { get; init; } = 12;
 
-    /// <summary>Dote da cidade ao casal pobre (#141): parte do que o cofre dela tem acima da reserva (<see cref="DowryReserveMonths"/>
-    /// meses de gasto dos moradores) que um casal pode levar no casamento, só até o que lhe falta. 0 = a cidade não dota ninguém.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public double TownDowryShare { get; init; }
-
     /// <summary>Quanto quem não gosta de companhia (pouco extrovertido e pouco agradável) quer menos se casar; 0 = todos querem.</summary>
     public double SingleLifeWeight { get; init; } = 0.7;
 
@@ -100,7 +95,6 @@ public sealed record MarriageCustom
         if (!(AgeNormWeight >= 0 && AgeNormWeight <= 1)) return $"{field}.AgeNormWeight: fora de [0,1]";
         if (!(SetupMonths >= 0 && SetupMonths <= 1200)) return $"{field}.SetupMonths: fora de [0,1200]";
         if (!(DowryShare >= 0 && DowryShare <= 1)) return $"{field}.DowryShare: fora de [0,1]";
-        if (!(TownDowryShare >= 0 && TownDowryShare <= 1)) return $"{field}.TownDowryShare: fora de [0,1]";
         if (!(DowryReserveMonths >= 0 && DowryReserveMonths <= 1200)) return $"{field}.DowryReserveMonths: fora de [0,1200]";
         if (!(SingleLifeWeight >= 0 && SingleLifeWeight <= 1)) return $"{field}.SingleLifeWeight: fora de [0,1]";
         if (!(LeanYearWeight >= 0 && LeanYearWeight <= 1)) return $"{field}.LeanYearWeight: fora de [0,1]";
