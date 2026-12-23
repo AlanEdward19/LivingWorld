@@ -11,9 +11,9 @@ using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Snapshot;
 using LivingWorld.Tests.Unit.Population.Body;
 using Xunit.Abstractions;
-using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Invention;
 
