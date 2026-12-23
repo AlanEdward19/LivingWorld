@@ -29,7 +29,7 @@ public class SystemCostTests(ITestOutputHelper output)
         // quem reprova é medido de novo e o veredito sai de todas as rodadas (a regra do client-stress.sh): regressão fica, máquina ruim por um minuto não
         if (SystemCostRatchet.TimeFailures(sample.Systems, recorded).Count > 0)
             sample = SystemCostRatchet.Summarize([.. measured, .. SystemCostRatchet.Rounds(population, rounds)]);
-        output.WriteLine($"{sample.MicrosPerNpcTick:F3} µs por NPC-tick; referência {sample.ReferenceMilliseconds:F0} ms; JIT: {SystemCostRatchet.JitMode}");
+        output.WriteLine($"{sample.MicrosPerNpcTick:F3} µs por NPC-tick; referência {sample.ReferenceMilliseconds:F0} ms; coleta {sample.Collection:F3} × a referência; JIT: {SystemCostRatchet.JitMode}");
         output.WriteLine($"dá para apertar o teto: {string.Join(", ", SystemCostRatchet.TimeGains(sample.Systems, recorded).DefaultIfEmpty("nenhum"))}");
         var failures = SystemCostRatchet.TimeFailures(sample.Systems, recorded);
         Assert.True(failures.Count == 0, SystemCostRatchet.Message(failures));
@@ -79,7 +79,7 @@ public class SystemCostRecorder(ITestOutputHelper output)
         {
             var sample = SystemCostRatchet.Measure(population, rounds);
             SystemCostRatchet.Record(population, sample, bytesOnly: mode == "bytes");
-            output.WriteLine($"{population}: {sample.MicrosPerNpcTick:F3} µs por NPC-tick, referência {sample.ReferenceMilliseconds:F0} ms, JIT: {SystemCostRatchet.JitMode}");
+            output.WriteLine($"{population}: {sample.MicrosPerNpcTick:F3} µs por NPC-tick, referência {sample.ReferenceMilliseconds:F0} ms, coleta {sample.Collection:F3} × a referência, JIT: {SystemCostRatchet.JitMode}");
         }
     }
 }

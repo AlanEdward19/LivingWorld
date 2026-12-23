@@ -23,34 +23,42 @@ public sealed class SystemProfiler
 
         public void Tick(WorldState world, TickContext ctx)
         {
-            long bytes = GC.GetAllocatedBytesForCurrentThread(), started = Stopwatch.GetTimestamp();
+            long bytes = GC.GetAllocatedBytesForCurrentThread(), started = Working();
             inner.Tick(world, ctx);
-            Ticks += Stopwatch.GetTimestamp() - started;
+            Ticks += Working() - started;
             AllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
             Calls++;
         }
 
         public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
         {
-            long bytes = GC.GetAllocatedBytesForCurrentThread(), started = Stopwatch.GetTimestamp();
+            long bytes = GC.GetAllocatedBytesForCurrentThread(), started = Working();
             inner.HandleEvent(world, ctx, evt);
-            Ticks += Stopwatch.GetTimestamp() - started;
+            Ticks += Working() - started;
             AllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
         }
     }
 
-    /// <summary><c>MillisecondsByTick</c>: o tempo em cada tick medido (a mesma hora faz o mesmo trabalho em toda rodada).</summary>
+    /// <summary>O relógio sem as pausas da coleta de lixo. Quem alocou foi o mês inteiro, mas a pausa inteira caía na conta de quem estava rodando, e
+    /// no mesmo tick em toda rodada: na CI um sistema mensal saiu 17 vezes mais caro. A coleta tem linha própria e continua no total.</summary>
+    private static long Working() => Stopwatch.GetTimestamp() - Paused();
+
+    private static long Paused() => (long)(GC.GetTotalPauseDuration().TotalSeconds * Stopwatch.Frequency);
+
+    /// <summary>Tempos sem a coleta de lixo. <c>MillisecondsByTick</c>: o de cada tick medido (a mesma hora faz o mesmo trabalho em toda rodada).</summary>
     public sealed record SystemCost(string Name, TickFrequency Frequency, double Milliseconds, long AllocatedBytes, int Calls, double[] MillisecondsByTick);
 
+    /// <summary><c>TotalMilliseconds</c> = sistemas + coleta (<c>CollectionMilliseconds</c>) + fora dos sistemas; o <c>MillisecondsByTick</c> é sem a coleta.</summary>
     public sealed record Report(
         int Ticks, long AliveNpcTicks, double TotalMilliseconds, long TotalAllocatedBytes,
         IReadOnlyList<SystemCost> Systems, long Wakes, long WakesWithoutEffect,
         IReadOnlyDictionary<WakeCause, long> ScheduledBy, int Relationships, int Alive,
-        IReadOnlyDictionary<(WakeCause Cause, ActionType? During), long> ScheduledByAction, double[] MillisecondsByTick)
+        IReadOnlyDictionary<(WakeCause Cause, ActionType? During), long> ScheduledByAction, double[] MillisecondsByTick,
+        double CollectionMilliseconds)
     {
         public double MicrosPerAliveNpcTick => TotalMilliseconds * 1000.0 / Math.Max(1, AliveNpcTicks);
         public double BytesPerAliveNpcTick => (double)TotalAllocatedBytes / Math.Max(1, AliveNpcTicks);
-        public double OutsideSystemsMilliseconds => TotalMilliseconds - Systems.Sum(s => s.Milliseconds);
+        public double OutsideSystemsMilliseconds => TotalMilliseconds - CollectionMilliseconds - Systems.Sum(s => s.Milliseconds);
         public long OutsideSystemsBytes => TotalAllocatedBytes - Systems.Sum(s => s.AllocatedBytes);
 
         public string Format(int top = 12)
@@ -68,6 +76,7 @@ public sealed class SystemProfiler
             var ranked = Systems.OrderByDescending(s => s.Milliseconds).ToList();
             foreach (var s in ranked.Take(top)) Line(s.Name, s.Frequency.ToString(), s.Milliseconds, s.AllocatedBytes, $"  chamadas={s.Calls}");
             if (ranked.Count > top) Line($"(outros {ranked.Count - top} sistemas)", "", ranked.Skip(top).Sum(s => s.Milliseconds), ranked.Skip(top).Sum(s => s.AllocatedBytes));
+            Line("(coleta de lixo)", "", CollectionMilliseconds, 0);
             Line("(fora dos sistemas)", "", OutsideSystemsMilliseconds, OutsideSystemsBytes);
             Line("(total)", "", TotalMilliseconds, TotalAllocatedBytes);
             void Line(string name, string frequency, double ms, long bytes, string tail = "") =>
@@ -89,7 +98,7 @@ public sealed class SystemProfiler
         foreach (Timed t in profiled.Systems.Cast<Timed>()) { t.Ticks = 0; t.AllocatedBytes = 0; t.Calls = 0; }
         world.WakeCounters.Reset();
 
-        long alive = 0, allocated = 0, elapsed = 0;
+        long alive = 0, allocated = 0, elapsed = 0, collected = 0;
         var timed = profiled.Systems.Cast<Timed>().ToArray();
         var totalByTick = new double[ticks];
         double[][] byTick = [.. timed.Select(_ => new double[ticks])];
@@ -98,12 +107,13 @@ public sealed class SystemProfiler
             beforeTick?.Invoke(i);
             alive += world.AliveNpcIndex.Alive.Count();
             for (int k = 0; k < timed.Length; k++) byTick[k][i] = -timed[k].Ticks;
-            long bytes = GC.GetAllocatedBytesForCurrentThread(), started = Stopwatch.GetTimestamp();
+            long bytes = GC.GetAllocatedBytesForCurrentThread(), started = Stopwatch.GetTimestamp(), paused = Paused();
             profiled.Tick(world);
-            long spent = Stopwatch.GetTimestamp() - started;
+            long spent = Stopwatch.GetTimestamp() - started, pause = Paused() - paused;
             allocated += GC.GetAllocatedBytesForCurrentThread() - bytes;
             elapsed += spent;
-            totalByTick[i] = spent * 1000.0 / Stopwatch.Frequency;
+            collected += pause;
+            totalByTick[i] = (spent - pause) * 1000.0 / Stopwatch.Frequency;
             for (int k = 0; k < timed.Length; k++) byTick[k][i] = (byTick[k][i] + timed[k].Ticks) * 1000.0 / Stopwatch.Frequency;
         }
 
@@ -117,6 +127,7 @@ public sealed class SystemProfiler
             world.Relationships.Count, world.AliveNpcIndex.Alive.Count(),
             (from cause in Enum.GetValues<WakeCause>()
              from during in Enum.GetValues<ActionType>().Cast<ActionType?>().Append(null)
-             select (cause, during)).ToDictionary(k => k, k => counters.ScheduledBy(k.cause, k.during)), totalByTick);
+             select (cause, during)).ToDictionary(k => k, k => counters.ScheduledBy(k.cause, k.during)), totalByTick,
+            collected * 1000.0 / Stopwatch.Frequency);
     }
 }

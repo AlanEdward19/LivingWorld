@@ -23,10 +23,12 @@ public static class SystemCostRatchet
     /// <summary>Tempo do sistema ÷ tempo da referência na mesma rodada; bytes por tick. Nulo no arquivo = ainda não gravado (conta como zero: reprova).</summary>
     public sealed record Cost(double? Time, double? BytesPerTick);
 
-    public sealed record Sample(IReadOnlyDictionary<string, Cost> Systems, double MicrosPerNpcTick, double ReferenceMilliseconds);
+    /// <summary><c>Collection</c>: a coleta de lixo do mês, em vezes a referência. Está no total e não tem teto próprio: a 1.000 NPCs é zero ou uma pausa,
+    /// conforme a máquina. Quem a segura é o teto de alocação, que é exato.</summary>
+    public sealed record Sample(IReadOnlyDictionary<string, Cost> Systems, double MicrosPerNpcTick, double ReferenceMilliseconds, double Collection);
 
     /// <summary>Uma rodada: o tempo de cada sistema em cada hora, já dividido pela referência da rodada, e os bytes por tick.</summary>
-    public sealed record Round(IReadOnlyDictionary<string, (double[] TimeByTick, double BytesPerTick)> Systems, double MicrosPerNpcTick, double ReferenceMilliseconds);
+    public sealed record Round(IReadOnlyDictionary<string, (double[] TimeByTick, double BytesPerTick)> Systems, double MicrosPerNpcTick, double ReferenceMilliseconds, double Collection);
 
     public static Sample Measure(int population, int rounds, Func<ISimulationSystem, ISimulationSystem>? replace = null) =>
         Summarize(Rounds(population, rounds, replace));
@@ -35,9 +37,9 @@ public static class SystemCostRatchet
     /// uma pausa da máquina estraga uma hora de uma rodada e a mediana a descarta; na mediana da rodada inteira ela ficaria na conta.</summary>
     public static Sample Summarize(IReadOnlyList<Round> rounds) => new(
         rounds[0].Systems.Keys.ToDictionary(name => name, name => new Cost(
-            Enumerable.Range(0, Ticks).Sum(t => Median(rounds.Select(r => r.Systems[name].TimeByTick[t]))),
+            Enumerable.Range(0, Ticks).Sum(t => Median(rounds.Select(r => r.Systems[name].TimeByTick[t]))) + (name == Total ? Median(rounds.Select(r => r.Collection)) : 0),
             Median(rounds.Select(r => r.Systems[name].BytesPerTick)))),
-        Median(rounds.Select(r => r.MicrosPerNpcTick)), Median(rounds.Select(r => r.ReferenceMilliseconds)));
+        Median(rounds.Select(r => r.MicrosPerNpcTick)), Median(rounds.Select(r => r.ReferenceMilliseconds)), Median(rounds.Select(r => r.Collection)));
 
     /// <summary>O segundo mês do fixture, uma vez por rodada: o primeiro aquece o JIT em camadas e os caches do mundo. A referência se alterna com o
     /// mundo dentro da rodada, a cada 6 ticks: a deriva da máquina pega as duas.</summary>
@@ -58,7 +60,7 @@ public static class SystemCostRatchet
             double[] outside = [.. report.MillisecondsByTick.Select((ms, t) => (ms - report.Systems.Sum(s => s.MillisecondsByTick[t])) / unit)];
             costs[Outside] = (outside, (double)report.OutsideSystemsBytes / Ticks);
             costs[Total] = (Array.ConvertAll(report.MillisecondsByTick, ms => ms / unit), (double)report.TotalAllocatedBytes / Ticks);
-            samples.Add(new Round(costs, report.MicrosPerAliveNpcTick, unit));
+            samples.Add(new Round(costs, report.MicrosPerAliveNpcTick, unit, report.CollectionMilliseconds / unit));
         }
 
         return samples;
@@ -141,7 +143,7 @@ public static class SystemCostRatchet
         return kept;
     }
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static SortedDictionary<string, SortedDictionary<string, Cost>> Load() =>
         File.Exists(BaselinePath()) ? JsonSerializer.Deserialize<SortedDictionary<string, SortedDictionary<string, Cost>>>(File.ReadAllText(BaselinePath()))! : [];
