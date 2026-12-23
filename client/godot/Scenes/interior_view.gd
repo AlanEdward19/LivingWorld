@@ -1311,7 +1311,7 @@ func set_occupants(occupants: Array) -> void:
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
 				actor.glide_to(use.position, pace_seconds.call(id, actor.position, use.position))
 			elif not on_the_way:
-				actor.position = use.position if use.active else Grid.to_world(cell, level * Grid.floor_height())
+				actor.place(use.position if use.active else Grid.to_world(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
 			_fit_work(actor, cell, level, use.active)
@@ -1715,7 +1715,7 @@ func _use_point(object_id: String, action: int) -> Dictionary:
 
 func _apply_occupant_visibility() -> void:
 	for actor in occupant_nodes.values():
-		actor.visible = int(actor.get_meta("floor", 0)) == current_floor
+		actor.show_if(int(actor.get_meta("floor", 0)) == current_floor)
 
 
 func visible_occupant_ids() -> Array:

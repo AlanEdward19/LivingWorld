@@ -236,6 +236,8 @@ func test_high_speed_and_pause_follow_the_world_clock() -> void:
 	for tick in [12, 13, 14, 15]:
 		app.stream.delta_applied.emit(delta(tick, {}))
 		npcs.advance(0.05, Vector3.ZERO, 40.0, false, false)
+	for i in 3: # #782: nesse ritmo ele some onde estava (0,2 s) e segue, fora do desenho, no lugar do motor
+		npcs.advance(0.05, Vector3.ZERO, 40.0, false, false)
 	check(actor.walk.done and actor.position.distance_to(Grid.to_world(Vector2i(5, 4))) < 0.01, "a 200× chega e não quebra")
 	npcs.clock.set_status(15, 1.0, true)
 	var tick_before: float = npcs.clock.tick
