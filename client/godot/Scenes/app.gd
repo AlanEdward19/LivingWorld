@@ -191,7 +191,6 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	api.registry = registry
 	labels = ActionLabels.new()
 	session = Session.new(self)
-	stage.interior_view.furniture_outdated.connect(session.refresh_interior) # #516: a enxerga posta na hora de deitar aparece para quem já olhava a casa
 	selection = Selection.new(self)
 	router = WindowRouter.new()
 	director = FollowDirector.new(self)
