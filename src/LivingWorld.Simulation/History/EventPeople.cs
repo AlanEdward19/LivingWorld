@@ -42,7 +42,7 @@ public static class EventPeople
             or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
             or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
             or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
-            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
 
         // o primeiro número é a pessoa de quem o evento fala
         WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Disease
@@ -71,7 +71,7 @@ public static class EventPeople
             or WorldEventKind.CrossingWentWrong or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
-            or WorldEventKind.PowerAwakened => First,
+            or WorldEventKind.PowerAwakened or WorldEventKind.GaleInjury => First,
         _ => null,
     };
 
