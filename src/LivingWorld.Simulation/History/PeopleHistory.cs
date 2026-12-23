@@ -28,7 +28,7 @@ public static class PeopleHistory
     /// <summary>O fato não guarda quem o gravou; o que entrega o bicho é a forma do registro. Nascimento de gente tem quatro campos (filho, mãe,
     /// pai e casa); a ninhada tem três e a muda, dois. A morte de bicho traz só o número, como a de gente por fome: vale a hora em que a pessoa
     /// morreu. Quando <paramref name="life"/> não a sabe (o arquivo frio não vai no snapshot, ou está incompleto), quem fala são os outros fatos: ela já não vivia
-    /// quando aquele foi escrito, já tinha chegado ao mundo, e só morre uma vez, na morte que só gente tem ou na primeira que sobra.</summary>
+    /// quando aquele foi escrito nem viveu depois dele, já tinha chegado ao mundo, e só morre uma vez, na morte que só gente tem ou na primeira que sobra.</summary>
     public static HashSet<FactId> OfCreatures(IEnumerable<Fact> facts, long nextNpcId, WorldCalendar calendar, Func<long, Life> life)
     {
         var creatures = new HashSet<FactId>();
@@ -50,7 +50,7 @@ public static class PeopleHistory
             }
             else if (fact.Kind == WorldEventKind.DeadReturned)
             {
-                if (fact.Payload.Split('|') is [var who, _, var days, ..] && Number(who) is { } alive && Number(days) is { } gone) returns.Add((alive, fact.Tick, gone));
+                if (fact.Payload.Split('|') is [var who, _, var days, ..] && Number(who) is { } risen && Number(days) is { } gone) returns.Add((risen, fact.Tick, gone));
             }
             else if (DemographyDeath.IsNpcDeath(fact.Kind) && Number(fact.Payload.Split('|')[0]) is { } dead)
                 certain.Add((fact, dead));
@@ -69,7 +69,11 @@ public static class PeopleHistory
 
         births.Sort(); // o número de gente só cresce: quem tem um número maior que o de um recém-nascido chegou depois dele
         var ends = certain.Where(d => !Undone(d.Fact, d.Id)).GroupBy(d => d.Id).ToDictionary(g => g.Key, g => g.Min(d => d.Fact.Tick));
-        var could = doubts.Where(d => d.Id < nextNpcId && !SignificanceCalculator.WrittenWhileAlive(d.Fact) && d.Fact.Tick >= Arrival(births, d.Id)).ToList();
+        // ela ainda vivia quando voltou à vida e em todo registro escrito com ela viva: a morte dela veio depois
+        var alive = returns.Select(r => (r.Id, r.Tick)).Concat(doubts.Where(d => SignificanceCalculator.WrittenWhileAlive(d.Fact)).Select(d => (d.Id, d.Fact.Tick)))
+            .GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.Max(a => a.Tick));
+        var could = doubts.Where(d => d.Id < nextNpcId && !SignificanceCalculator.WrittenWhileAlive(d.Fact)
+            && d.Fact.Tick >= Math.Max(Arrival(births, d.Id), alive.GetValueOrDefault(d.Id))).ToList();
         foreach (var first in could.GroupBy(d => d.Id)) ends.TryAdd(first.Key, first.Min(d => d.Fact.Tick));
         var hers = could.Where(d => ends[d.Id] == d.Fact.Tick).Select(d => d.Fact.Id).ToHashSet();
         creatures.UnionWith(doubts.Select(d => d.Fact.Id).Where(id => !hers.Contains(id)));

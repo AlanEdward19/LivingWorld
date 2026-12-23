@@ -40,9 +40,10 @@ O custo do motor vai no PR.
 
 ## Limite
 
-Universo guardado, lido sem montar o mundo, não tem as pessoas nem o arquivo frio à mão. A morte de bicho com o número de quem foi embora sem deixar
-fato de morte ainda aparece nele, até o universo ser aberto. O mesmo vale, num mundo aberto, para quem não está nem entre as pessoas nem no arquivo
-frio: na dúvida, a morte fica, para nunca perder a de uma pessoa.
+Universo guardado, lido sem montar o mundo, tem as pessoas gravadas ali, mas não o arquivo frio. De quem não está em nenhum dos dois (também num
+mundo aberto com o arquivo frio atrasado) falam os outros fatos. Sobram dois casos: quem foi embora sem deixar fato de morte pode ganhar a de um
+bicho, e, se um bicho de mesmo número morreu enquanto a pessoa estava no agregado da cidade, vale a primeira das duas mortes. Abrir o universo com
+o arquivo frio em dia resolve os dois.
 
 ## Estado salvo e hash
 
