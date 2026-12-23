@@ -1,8 +1,10 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Packs;
 using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -25,7 +27,10 @@ public class PowersPairedWorldTests
     private static IReadOnlyList<(string Id, string Token, bool Cost)> Tokens { get; } =
         [.. Catalog.Select((p, i) => ($"p{i}", ExtraordinaryPrimitiveCatalogTests.CaseFor(p.Prefix).Valid, p.Kind == "cost"))];
 
-    private static string Scenario(ulong seed, bool? enabled)
+    /// <summary>Golpe e movimento só saem por vontade: a carga não os aceita num poder que age sozinho.</summary>
+    private static bool ActsAlone(string token) => !token.StartsWith("combat.", StringComparison.Ordinal) && !token.StartsWith("movement.", StringComparison.Ordinal);
+
+    private static string Scenario(ulong seed, bool? enabled, string mode)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["Seed"] = seed;
@@ -34,13 +39,13 @@ public class PowersPairedWorldTests
             {
                 ["Enabled"] = on,
                 ["Prevalence"] = 0.5,
-                ["Descriptors"] = new JsonArray([.. Tokens.Select(t => new JsonObject
+                ["Descriptors"] = new JsonArray([.. Tokens.Where(t => mode == "Active" || ActsAlone(t.Token)).Select(t => new JsonObject
                 {
                     ["Id"] = t.Id,
                     ["Source"] = "teste",
                     ["Effects"] = new JsonArray(t.Cost ? "npc.social:1" : t.Token),
                     ["Costs"] = new JsonArray(t.Cost ? t.Token : "carrier.sleep:1"),
-                    ["Mode"] = "Active",
+                    ["Mode"] = mode,
                     ["Reliability"] = "Guaranteed",
                     ["Energy"] = new JsonObject { ["Max"] = 100, ["Start"] = 1 }, // as primitivas de energia só valem num poder que a tem
                 })]),
@@ -54,9 +59,9 @@ public class PowersPairedWorldTests
         public void Record(WorldEvent evt) { if (evt.SourceSystem.StartsWith("Extraordinary") || evt.Kind.ToString().StartsWith("Extraordinary")) Events.Add(evt); }
     }
 
-    private static (WorldState World, WorldClock Clock, Heard Heard) Load(ulong seed, bool? enabled)
+    private static (WorldState World, WorldClock Clock, Heard Heard) Load(ulong seed, bool? enabled, string mode = "Active")
     {
-        var loaded = ScenarioLoaderV2.LoadWorld(Scenario(seed, enabled));
+        var loaded = ScenarioLoaderV2.LoadWorld(Scenario(seed, enabled, mode));
         Assert.True(loaded.IsSuccess, loaded.Error);
         var heard = new Heard();
         return (loaded.Value.World, new WorldClock(loaded.Value.Clock.Systems, sink: heard), heard);
@@ -73,6 +78,46 @@ public class PowersPairedWorldTests
     /// <summary>O que cada morador é, para ver quem mudou.</summary>
     private static Dictionary<NpcId, string> People(WorldState world, long tick) => world.Npcs.ToDictionary(n => n.Id, n =>
         $"{n.IsAlive}|{n.Health}|{n.HungerAt(tick)}|{n.ThirstAt(tick)}|{n.SleepAt(tick)}|{n.SocialAt(tick)}|{n.CurrentLocation}|{n.Wallet.Amount}|{n.Personality}");
+
+    /// <summary>Uma pessoa, campo a campo, como ela é gravada.</summary>
+    private static Dictionary<string, string> Traits(Npc npc) =>
+        JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject().ToDictionary(f => f.Key, f => f.Value?.ToJsonString() ?? "");
+
+    private static string Changed(Dictionary<string, string> before, Dictionary<string, string> after) =>
+        string.Join(",", after.Where(f => before.GetValueOrDefault(f.Key) != f.Value).Select(f => f.Key).Order(StringComparer.Ordinal));
+
+    /// <summary>O que cada primitiva muda no corpo de quem usa e de quem recebe (campos gravados da pessoa). Fora da lista: nada, o efeito é no mundo
+    /// ou no estado do portador, e a prova dele é o teste da mecânica.</summary>
+    private static readonly Dictionary<string, (string Carrier, string Target)> Declared = new()
+    {
+        ["carrier.health"] = ("Health", ""),
+        ["carrier.hunger"] = ("HungerNeed", ""),
+        ["carrier.sleep"] = ("SleepNeed", ""),
+        ["carrier.social"] = ("SocialNeed", ""),
+        ["carrier.thirst"] = ("ThirstNeed", ""),
+        ["combat.beam"] = ("", "Combat,Health,Psyche"),
+        ["combat.burst"] = ("", "Combat,Health,Psyche"),
+        ["combat.grab"] = ("", "Combat"),
+        ["combat.projectile"] = ("", "Combat,CurrentLocation,Health,Psyche"),
+        ["combat.strike:"] = ("", "Combat,CurrentLocation,Health,Psyche"),
+        ["control.body-swap"] = ("Personality", "Personality"),
+        ["control.possess"] = ("", "Will"),
+        ["mind.alter-trait:"] = ("", "Personality"),
+        ["npc.force-action"] = ("", "ActionStartedAtTick,CurrentAction"),
+        ["npc.health"] = ("", "Health"),
+        ["npc.hunger"] = ("", "HungerNeed"),
+        ["npc.sleep"] = ("", "SleepNeed"),
+        ["npc.social"] = ("", "SocialNeed"),
+        ["npc.teleport"] = ("", "CurrentLocation"),
+        ["npc.thirst"] = ("", "ThirstNeed"),
+        ["skill.copy:"] = ("Skills", ""),
+        ["transfer.health"] = ("Health", "Health"),
+        ["transfer.hunger"] = ("HungerNeed", "HungerNeed"),
+        ["transfer.lifespan-years"] = ("LifespanOffsetHours", "LifespanOffsetHours"),
+        ["transfer.sleep"] = ("", "SleepNeed"),
+        ["transfer.social"] = ("SocialNeed", "SocialNeed"),
+        ["transfer.thirst"] = ("ThirstNeed", "ThirstNeed"),
+    };
 
     /// <summary>A vila sem a configuração do extraordinário: o que sobra é só o que as pessoas viveram.</summary>
     private static string Life(WorldState world)
@@ -99,7 +144,8 @@ public class PowersPairedWorldTests
             // o que a primitiva pede do mundo: necessidade para pagar, habilidade para copiar, fantasma para comungar, chão livre
             foreach (var stat in NpcStatAccessors.All) stat.AddClamped(carrier, 50, tick);
             world.FindHousehold(carrier.Household!.Value)!.Deposit(new ResourceType(9), 5);
-            target.GainSkill(new SkillType(1), 10, 100);
+            if (Catalog[i].Prefix == "skill.copy:") target.GainSkill(new SkillType(1), 100, 100); // só agora: quem copia já foi alvo antes
+            target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
             if (token == "mind.commune") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             var field = OpenField(world);
@@ -111,6 +157,7 @@ public class PowersPairedWorldTests
 
             string? error = null;
             bool used = false;
+            var (carrierBefore, targetBefore) = (Traits(carrier), Traits(target));
             foreach (var cell in CellsAround(target.CurrentLocation))
             {
                 var result = ExtraordinaryInvocationEngine.Invoke(world, ctx, new ExtraordinaryInvocation(1000 + i, carrier.Id, id, target.Id, TargetCell: cell));
@@ -119,6 +166,12 @@ public class PowersPairedWorldTests
             }
             if (!used) { wrong.Add($"{token}: {error}"); continue; }
 
+            // só o que a primitiva declara muda em quem usa e em quem recebe, e muda de fato
+            var (onCarrier, onTarget) = Declared.GetValueOrDefault(Catalog[i].Prefix, ("", ""));
+            if (cost) onTarget = "SocialNeed"; // o poder que testa um custo tem npc.social:1 de efeito
+            else onCarrier = string.Join(",", onCarrier.Split(',', StringSplitOptions.RemoveEmptyEntries).Append("SleepNeed").Distinct().Order(StringComparer.Ordinal)); // e o que testa um efeito custa sono
+            var (carrierNow, targetNow) = (Changed(carrierBefore, Traits(carrier)), Changed(targetBefore, Traits(target)));
+            if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");
             if (Catalog[i].Target is not ("area" or "world"))
@@ -160,6 +213,25 @@ public class PowersPairedWorldTests
             Assert.NotEmpty(on.ExtraordinaryCarriers);
             Assert.NotEmpty(onHeard.Events);
             Assert.True(Life(none) != Life(on), $"seed {seed}: os poderes ligados não mudaram a vida de ninguém");
+        }
+    }
+
+    /// <summary>Só os sistemas do extraordinário no relógio, com poderes que agem sozinhos: sem lavoura nem mesa, o estoque de cada casa e oficina tem de ficar parado.</summary>
+    [Fact]
+    public void Powers_alone_neither_create_nor_consume_stock_or_money()
+    {
+        foreach (string mode in new[] { "Active", "Passive" })
+        {
+            var (world, whole, _) = Load(1, true, mode);
+            whole.Run(world, 24); // a vila acorda e quem tem poder o recebe
+            var systems = whole.Systems.Where(s => s.GetType().Namespace!.Contains(".Extraordinary")).ToList();
+            Assert.Contains(systems, s => s is ExtraordinaryPassiveTickSystem);
+            Assert.NotEmpty(world.ExtraordinaryCarriers);
+            var (stock, money) = (Stock(world), Money(world));
+
+            new WorldClock(systems).Run(world, 90 * 24);
+
+            Assert.True((stock, money) == (Stock(world), Money(world)), $"{mode}: estoque {stock} → {Stock(world)}, dinheiro {money} → {Money(world)}");
         }
     }
 

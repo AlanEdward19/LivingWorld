@@ -1,6 +1,6 @@
 # Fase 16 — Potência
 
-**Status**: aceite da issue #64 provado; a fase fecha quando o dono concordar. O que segue aberto está em "O que falta".
+**Status**: critérios da fase provados como na tabela; a fase fecha quando o dono concordar. O que segue aberto está em "O que falta".
 
 > **Estado real (2026-12-23, issue #64)**: efeitos/custos são tokens de dados resolvidos por `IExtraordinaryMechanic`; os
 > atributos do NPC vivem numa tabela única (`NpcStatAccessors`). O catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do
@@ -28,15 +28,18 @@ dinheiro/recursos. Critérios finais: `rules/eval-criteria.md`.
 ## Critérios de verificação
 | Critério | Prova |
 |---|---|
-| Nenhuma mutação fora do descritor; todo efeito declarado coberto no cenário | `PowersPairedWorldTests` (cada primitiva do catálogo usada na vila do menu) · `ExtraordinaryCloseoutScenarioTests` |
+| Nenhuma mutação fora do descritor; todo efeito declarado coberto no cenário | `PowersPairedWorldTests` (cada primitiva usada na vila do menu: em quem usa e em quem recebe só mudam os campos declarados, nos outros nada) |
 | Falha cobra o mesmo custo do sucesso (custo + `ResolutionCheck`), 10/10 seeds | `ExtraordinaryCloseoutScenarioTests` |
 | `Enabled = false` zera o sistema: nenhum portador, evento ou sistema, e a vila vive igual à que nunca teve o bloco | `PowersPairedWorldTests` · `ExtraordinaryIntegrationTests` |
-| Conservação: dinheiro/estoque só por transação/cunhagem/destruição, 10 anos | `PowersPairedWorldTests` (vila inteira) · `ExtraordinaryCloseoutScenarioTests` |
+| Conservação de dinheiro, 10 anos da vila inteira, com os poderes que as pessoas usam por si | `PowersPairedWorldTests` |
+| Conservação de estoque: os poderes sozinhos não criam nem gastam (90 dias, ativos e passivos), nem o uso de cada um | `PowersPairedWorldTests` |
 | Habilidade não atravessa nascimento; predisposição sim | `ExtraordinaryHeredityTests` · `PowerInheritanceNatalityTests` |
 | Mesma seed, culturas opostas → reações diferentes, 10/10 | `ExtraordinaryStateTransitionTests` (o registro da reação) |
-| Desligar o sistema muda o hash canônico em 10 anos | `ExtraordinaryCloseoutScenarioTests` · `PowersPairedWorldTests` (a vida das pessoas, sem contar a configuração) |
+| Desligar o sistema muda o mundo | `PowersPairedWorldTests` (3 sementes: em 20 dias a vida das pessoas já é outra, sem contar a configuração) |
 
 ## O que falta
+- **Token tolerado**: a carga aceita tokens que o catálogo não lista, sem efeito (`movement.levitar:3`) ou lidos como o parecido (`npc.teleportx:5`), por
+  decisão da [ADR-0040](../adr/ADR-0040-parser-unico-de-primitivas-do-extraordinario.md). A #64 pede recusa: o dono escolhe.
 - **#825**: poder desde a criação do mundo, nomes e o que sobrou do tempo real (#693, entregue: energia, formas, combate e a
   reação da cidade que muda a conduta de quem vê, `CulturalResponses[].Reaction`).
 - **#853**: o que está no bolso dimensional some ou fica preso quando o poder é revogado.
