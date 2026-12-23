@@ -104,6 +104,7 @@ public sealed class WindDamageTests
         string json = WorldSnapshot.Serialize(world), hash = WorldSnapshot.CanonicalHash(world);
         Assert.Contains("TropicalMinSeaC", json);
         Assert.DoesNotContain("WindDamage", json);
+        Assert.DoesNotContain("\"Gale\"", json);
         foreach (var opened in new[] { WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) })
         {
             Assert.Null(WindDamage.RulesOf(opened));

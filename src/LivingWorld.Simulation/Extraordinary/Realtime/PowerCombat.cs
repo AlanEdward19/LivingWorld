@@ -16,8 +16,13 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// consequências da briga (<see cref="Violence.Wound"/>): caso na justiça, mágoa, vingança e morte.</summary>
 public static class PowerCombat
 {
+    private const long UsualDefenseMs = 60_000;
+
+    /// <summary>O motivo do crime cometido com poder.</summary>
+    internal const string Motive = "poder";
+
     /// <summary>Por quanto tempo devolver em quem começou, ou acudir alguém, é defesa: não abre caso.</summary>
-    internal const long DefenseMs = 60_000;
+    internal static long DefenseMs(WorldState world) => world.Extraordinary.Conduct is { } rules ? (long)(rules.DefenseSeconds * 1000) : UsualDefenseMs;
 
     /// <summary>De quantos agressores a pessoa guarda conta ao mesmo tempo; passou, o ataque mais antigo sai.</summary>
     private const int MaxAggressors = 8;
@@ -82,9 +87,9 @@ public static class PowerCombat
         if (!world.Extraordinary.Enabled || attacker.Id == victim.Id || (world.CarrierOf(attacker.Id) ?? world.CarrierOf(victim.Id)) is null) return false;
         long acted = sinceMs ?? atMs;
         if (Started(victim, attacker, acted) || attacker.Combat is { } c && c.AnswersTo == victim.Id.Value && acted <= c.AnswersUntilMs) return true;
-        var aggressors = (victim.Combat?.Aggressors ?? []).Where(a => a.Id != attacker.Id.Value && a.UntilMs >= atMs - DefenseMs).ToList();
+        var aggressors = (victim.Combat?.Aggressors ?? []).Where(a => a.Id != attacker.Id.Value && a.UntilMs >= atMs - DefenseMs(world)).ToList();
         if (aggressors.Count >= MaxAggressors) aggressors.RemoveAt(0);
-        aggressors.Add(new CombatAggressor(attacker.Id.Value, atMs + DefenseMs));
+        aggressors.Add(new CombatAggressor(attacker.Id.Value, atMs + DefenseMs(world)));
         victim.SetCombat((victim.Combat ?? new CombatState()) with { Aggressors = aggressors });
         return false;
     }
@@ -170,7 +175,7 @@ public static class PowerCombat
         bool lethal = victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
         if (world.CrimeOn)
         {
-            Violence.Wound(world, ctx, attacker, victim, "poder", harm, lethal,
+            Violence.Wound(world, ctx, attacker, victim, Motive, harm, lethal,
                 ctx.OneShot($"power-wound-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), defending, victimKnows: true);
             return;
         }

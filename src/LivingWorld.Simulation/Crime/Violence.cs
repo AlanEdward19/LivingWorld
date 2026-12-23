@@ -115,10 +115,7 @@ internal static class Violence
         {
             NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
             foreach (var kin in KinOf(world, victim))
-            {
-                AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", rules.KinKilledGrudge, now);
-                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now, place: where);
-            }
+                DeathNews.KinMurdered(world, kin, victim, aggressor.Id.Value, rules.KinKilledGrudge, now, where); // #144: ao saber
             return;
         }
 

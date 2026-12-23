@@ -63,6 +63,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
                     // Só o uso que ainda corre quando o mundo for olhado de novo (o próximo passo): o que acaba antes disso, ou já acabou e espera o evento, não segura ninguém no prédio
                     if (npc.IsAlive && npc.BodyTask is { Action: ObjectUsage.Action, Building: var used, UntilMs: var until } && used == inside.Building.Value
                         && until > world.CurrentDate.TotalMilliseconds + world.TickDeltaMs) continue;
+                    if (LivingWorld.Simulation.Climate.Gales.KeepsInside(world, npc)) continue; // #317
 
                     Release(world, npc, crowd);
                     npc.ExitBuilding();
@@ -145,6 +146,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         switch (npc.CurrentAction)
         {
             case ActionType.Sleep:
+                if (world.Crime is { Captives: not null } crime && crime.CaptivityOf(npc.Id.Value) is not null) break; // #1050: o preso fica no cativeiro, mesmo no prédio em que mora
                 if (npc.Household is { } householdId && world.FindHousehold(householdId) is { Dwelling: { } dwelling } household
                     && (npc.CurrentLocation == household.Location || InOwnHome(world, npc, household, dwelling))) // #284: o corpo que dorme na cama da própria casa (noutra célula do prédio) não é posto para fora a cada hora
                     target = dwelling;
@@ -256,7 +258,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     }
 
     /// <summary>Piso livre (fora da mobília, da porta e da escada) além das camas, na ordem da planta.</summary>
-    private static List<FurnitureSpot> OverflowSpots(Building building, LivingWorld.Domain.Objects.ObjectCatalog? catalog)
+    internal static List<FurnitureSpot> OverflowSpots(Building building, LivingWorld.Domain.Objects.ObjectCatalog? catalog)
     {
         var cached = BuildingLayoutCache.Of(building);
         if (OverflowCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog) && known.FamilyBeds == building.FamilyBeds) return known.Spots;
