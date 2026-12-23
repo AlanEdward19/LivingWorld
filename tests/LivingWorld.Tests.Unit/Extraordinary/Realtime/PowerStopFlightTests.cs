@@ -17,7 +17,7 @@ public class PowerStopFlightTests
     private static readonly string Wings = Power("asas", "\"movement.flight:4\", \"movement.ascend:30:10:5\"", extra: "\"Energy\": { \"Max\": 1000, \"Start\": 1 }");
 
     /// <summary>A pessoa no meio da viagem, no ponto em que passa por cima de um prédio; ela saiu de uma casa ou da rua (<paramref name="street"/>).</summary>
-    private static (PowerArena A, CellCoord Roof, double Height) OverAHouse(bool street, string? wings = null, string block = "")
+    internal static (PowerArena A, CellCoord Roof, double Height) OverAHouse(bool street, string? wings = null, string block = "")
     {
         var a = Of(3, wings ?? Wings, "asas", player: false, block: block);
         var doors = a.World.Buildings.Where(b => b.Position is not null).Select(b => PlayerGround.DoorOf(b)!.Value.Door).ToList();
