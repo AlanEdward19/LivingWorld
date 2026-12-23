@@ -13,7 +13,9 @@ que, e o que ficou quando acabou. Esta entrega é o motor (leitura). Rota e tela
 3. `SocietyTaleQuery` (novo): o que os moradores contam, por `HistoryBeliefQuery`. Outro tipo, sem nada do fato.
 4. `SocietyLegacyQuery` (novo): herdeira, filhas, técnicas ainda em uso e linhagem viva de uma cidade extinta.
 5. `CausalProvenance.ChainOf` (novo): as causas de um evento sem lançar erro quando o log não tem todas.
-6. `Emigrated`, `Starvation` e `Dehydration` passam a gravar a cidade no fim do payload (log antigo continua lido).
+6. `FactPeople` (novo): deixa fora o fato preso à pessoa errada, até a origem ser corrigida (#856, #969, #970).
+7. `FactText` (novo, API): a crônica e a biografia em frases.
+8. `Emigrated`, `Starvation` e `Dehydration` passam a gravar a cidade no fim do payload (log antigo continua lido).
 
 ## Decisões
 
@@ -39,6 +41,8 @@ que, e o que ficou quando acabou. Esta entrega é o motor (leitura). Rota e tela
 9. Morte e cria de bicho, que usam os mesmos números de id, não entram na fome da cidade nem na linhagem.
 10. Cidade absorvida guarda o que o mundo viveu enquanto ela existia, e nada de antes ou depois.
 11. Toda cidade-filha tem o marco de fundação, com ou sem o evento no log, uma vez só, nela e na mãe.
+12. Relato que o registro prende à pessoa ou à cidade errada (surto, despejo, bicho) não entra no que os moradores contam.
+13. Crônica e biografia dizem uma frase com data e nome; nunca o registro do motor.
 
 ## Dado guardado e desempenho
 
