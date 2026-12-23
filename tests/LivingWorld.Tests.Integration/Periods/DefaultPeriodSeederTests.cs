@@ -239,6 +239,38 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#311: o mesmo para o planeta com clima, no preset que já tinha o universo; o editado e o que escolheu outro céu ficam.</summary>
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("InitialPopulation", 1)]
+    [InlineData("Cosmos", 1)]
+    [InlineData("Climate", 2)]
+    public void SeedIfEmpty_gives_the_living_planet_only_to_an_untouched_preset(string? edited, int version)
+    {
+        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)!["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]));
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        old["Climate"]!["Weather"]!.AsObject().Remove("Planet");
+        if (edited == "Cosmos") old["Cosmos"] = new JsonObject { ["Enabled"] = false };
+        else if (edited == "Climate") { old.Remove("Climate"); old["InitialPopulation"] = 77; } // editado e de antes do clima: ganha o tempo, não o planeta
+        else if (edited is not null) old[edited] = 77;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(version, latest.Version);
+        Assert.Equal(edited is null, JsonNode.Parse(latest.PayloadJson)!["Climate"]!["Weather"]!.AsObject().ContainsKey("Planet"));
+    }
+
     /// <summary>#688: o preset antigo e nunca editado (região de 5 células, sem ritmo, clima nem hora de começo de hoje) também ganha o universo, e a
     /// região dele fica como estava.</summary>
     [Fact]
@@ -265,6 +297,7 @@ public class DefaultPeriodSeederTests
         Assert.Equal(2, latest.Version);
         var upgraded = JsonNode.Parse(latest.PayloadJson)!;
         Assert.NotNull(upgraded["Cosmos"]);
+        Assert.NotNull(upgraded["Climate"]!["Weather"]!["Planet"]);
         Assert.NotNull(upgraded["Players"]);
         Assert.Equal(5, (int)upgraded["RegionSize"]!);
     }
@@ -293,6 +326,34 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(today, JsonNode.Parse(first.PayloadJson)), "os dois blocos entram na primeira partida");
         DefaultPeriodSeeder.SeedIfEmpty(repository);
         Assert.Equal(2, repository.FindLatestVersion(FirstPresetId())!.Version);
+    }
+
+    /// <summary>#688: o preset que nasceu com o primeiro universo (vazio, tudo da semente) ganha o de hoje, com asteroides e anéis em casa; o que
+    /// alguém mudou no universo fica.</summary>
+    [Theory]
+    [InlineData("{}", true)]
+    [InlineData("""{"Seed":9}""", false)]
+    public void SeedIfEmpty_changes_the_first_universe_only_if_nobody_edited_it(string stored, bool changes)
+    {
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        var old = today.DeepClone().AsObject();
+        old["Cosmos"] = JsonNode.Parse(stored);
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(changes ? 2 : 1, latest.Version);
+        Assert.True(JsonNode.DeepEquals(changes ? today : old, JsonNode.Parse(latest.PayloadJson)));
     }
 
     /// <summary>#688: o preset que alguém editou, mesmo guardado com o nome do preset, não é regravado para ganhar o universo.</summary>

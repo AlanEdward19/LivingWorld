@@ -142,6 +142,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.TradeEmerged] = "Um novo ofício nasceu na cidade",
             [WorldEventKind.TradeForgotten] = "Um ofício foi esquecido",
             [WorldEventKind.GridFailure] = "Uma tempestade solar derrubou a rede elétrica",
+            [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
+            [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
+            [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
         };
 
     public static string Describe(WorldEventKind kind) =>
