@@ -57,6 +57,7 @@ internal static class Haunting
         }
 
         world.AfterlifeBook();
+        haunting.AppearedAtTick = ctx.CurrentTick;
         var there = new List<Npc>();
         foreach (var npc in world.AliveNpcIndex.Alive)
             if (IsThere(world, haunting, npc)) there.Add(npc);
@@ -68,7 +69,7 @@ internal static class Haunting
     }
 
     /// <summary>Na casa (dentro do prédio, ou na célula dela em quem não tem interior); sem casa, à vista de onde ele morreu.</summary>
-    private static bool IsThere(WorldState world, HauntingEntry haunting, Npc npc)
+    internal static bool IsThere(WorldState world, HauntingEntry haunting, Npc npc)
     {
         if (npc.Interior is { } interior) return interior.Building.Value == haunting.Building;
         var at = npc.CurrentLocation;
@@ -80,13 +81,16 @@ internal static class Haunting
         return Math.Max(Math.Abs(at.X - haunting.X), Math.Abs(at.Y - haunting.Y)) <= world.Players.SightCells;
     }
 
+    /// <summary>Quem está ali e acordado o vê se o amava ou se vê os mortos; os outros só ouvem.</summary>
+    internal static bool Sees(WorldState world, Npc npc, Npc ghost) => npc.CurrentAction != ActionType.Sleep
+        && (Ties.Bond(world, npc, ghost) >= world.AfterlifeRulesNow.KeepBond || SoulMechanic.SeesSpirits(world, npc));
+
     private static void Notice(WorldState world, TickContext ctx, HauntingEntry haunting, Npc ghost, Npc npc)
     {
         var rules = world.AfterlifeRulesNow;
         long now = ctx.CurrentTick;
         double bond = Ties.Bond(world, npc, ghost);
-        bool loves = bond >= rules.KeepBond, asleep = npc.CurrentAction == ActionType.Sleep;
-        bool sees = !asleep && (loves || SoulMechanic.SeesSpirits(world, npc));
+        bool loves = bond >= rules.KeepBond, asleep = npc.CurrentAction == ActionType.Sleep, sees = Sees(world, npc, ghost);
         double weight = haunting.Strength / 100.0 * (sees ? 1 : rules.HeardScale);
         if (asleep) npc.SetSleep(Math.Max(0, npc.SleepAt(now) - (int)Math.Round(rules.SleepLost * haunting.Strength / 100.0)), now);
         double feeling = weight * (loves ? bond / 100 : Ties.Fearfulness(npc));
