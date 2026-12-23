@@ -96,7 +96,7 @@ public class ReachIndex353Tests
 
     private static void AssertSameAsScan(WorldState world, WorldClock clock, int hours, bool expectWaiting = false)
     {
-        int reached = 0, inside = 0, waiting = 0;
+        int reached = 0, inside = 0, waiting = 0, spared = 0;
         for (int h = 0; h < hours; h++)
         {
             clock.Tick(world);
@@ -106,7 +106,9 @@ public class ReachIndex353Tests
                 bool scan = ScanReach(world, npc);
                 Assert.Equal(scan, SocialInteractions.AnyoneInReach(world, npc));
                 if (scan) reached++;
-                waiting += AssertCompanyLikeScan(world, npc, places);
+                var (waitingHere, sparedHere) = AssertCompanyLikeScan(world, npc, places);
+                waiting += waitingHere;
+                spared += sparedHere;
                 var at = PlayerGround.PoseOf(world, npc);
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dx = -1; dx <= 1; dx++)
@@ -121,11 +123,12 @@ public class ReachIndex353Tests
         }
         Assert.True(reached > 0 && inside > 0, $"o teste precisa de gente ao alcance ({reached}) e de células com prédio ({inside})");
         if (expectWaiting) Assert.True(waiting > 0, "o teste precisa de gente esperando num lugar de ver gente ao alcance de alguém");
+        if (expectWaiting) Assert.True(spared * 4 > waiting, $"a partida ainda pergunta por quem segue acompanhado: só {spared} de {waiting} dispensados");
     }
 
     /// <summary>#496 (custo): as perguntas de #488 (a companhia que fica, quem fica além de quem sai, quem pode estar esperando ao alcance) pelos blocos de células e pela extensão
     /// de quem está dentro de cada prédio respondem como a varredura de todos os vivos.</summary>
-    private static int AssertCompanyLikeScan(WorldState world, LivingWorld.Domain.Population.Npc npc, LivingWorld.Simulation.Economy.Market.MarketIndex places)
+    private static (int Waiting, int Spared) AssertCompanyLikeScan(WorldState world, LivingWorld.Domain.Population.Npc npc, LivingWorld.Simulation.Economy.Market.MarketIndex places)
     {
         var at = PlayerGround.PoseOf(world, npc);
         bool known = false;
@@ -158,6 +161,13 @@ public class ReachIndex353Tests
         // #496: com o lugar perguntado antes do alcance (a partida, SocialOuting.Left), ficam os mesmos que o lugar deixaria depois
         SocialInteractions.InReachOf(world, npc, at, into, places);
         Assert.Equal(atPlace, into.Select(n => n.Id.Value).ToList());
+        // #496: a partida só pergunta por quem pode ficar sozinho; quem ela dispensa segue mesmo com companhia sem quem sai
+        SocialInteractions.InReachOf(world, npc, at, into, places, maybeAlone: true);
+        var maybeAlone = into.Select(n => n.Id.Value).ToHashSet();
+        Assert.Subset(atPlace.ToHashSet(), maybeAlone);
+        foreach (long id in atPlace)
+            if (!maybeAlone.Contains(id))
+                Assert.True(SocialInteractions.AnyoneStayingInReachBut(world, world.FindNpc(new LivingWorld.Domain.Shared.NpcId(id))!, npc), $"{id} ficaria sozinho com a saída de {npc.Id.Value}");
         if (someone is not null)
         {
             bool others = false;
@@ -166,7 +176,7 @@ public class ReachIndex353Tests
                 if (other != someone && other.CurrentAction != ActionType.Travel && SocialInteractions.InReach(world, npc, at, other, ref known, ref inside)) { others = true; break; }
             Assert.Equal(others, SocialInteractions.AnyoneStayingInReachBut(world, npc, someone));
         }
-        return atPlace.Count;
+        return (atPlace.Count, atPlace.Count - maybeAlone.Count);
     }
 
     private static bool AtHome(WorldState world, LivingWorld.Domain.Population.Npc npc) =>
