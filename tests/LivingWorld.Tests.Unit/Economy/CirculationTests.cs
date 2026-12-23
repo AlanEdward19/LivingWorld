@@ -179,6 +179,20 @@ public sealed class CirculationTests
         Assert.Equal(50, OreMechanic.Smelt(Create(null).World, forge, 50, 5, 1, Day)); // sem a regra, o ferro sai do nada, como antes
     }
 
+    /// <summary>Cavado todo dia, o brejo esgotado dá no ano tudo o que recresce no ano: a sobra de cada dia não se perde.</summary>
+    [Fact]
+    public void A_bog_dug_every_day_gives_all_the_ore_that_grows_in_the_year()
+    {
+        var ore = new OreRules { Deposit = 1_000, RegrowthPerYear = 500 }; // 1,4 por dia
+        var (world, _, _) = Create(new CirculationRules { Ore = ore });
+        var forge = world.Workplaces.First(w => w.LocationType.Id == 2);
+        int year = world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear;
+        long now = 0;
+        long Dig(int days) { long made = 0; for (int d = 0; d < days; d++) made += OreMechanic.Smelt(world, forge, 50, 50, 5, now += Day); return made; }
+        Dig(year); // esgota
+        Assert.InRange(Dig(4 * year) * ore.OrePerIron, 4 * 500 - ore.OrePerIron, 4 * 500 + ore.OrePerIron);
+    }
+
     [Fact]
     public void Digging_the_ore_takes_part_of_the_working_day()
     {
@@ -251,6 +265,30 @@ public sealed class CirculationTests
         Assert.True(field.Barn < barn, "nenhum salário saiu em grão");
         Assert.Equal(grain, Grain());
         Assert.Equal(coin, Coin(world));
+    }
+
+    /// <summary>Com o celeiro abaixo do que a cidade come até a colheita, ninguém recebe em grão: o pouco que há é da ração de todos. Acima,
+    /// só sai o que passa.</summary>
+    [Theory]
+    [InlineData(0.9)]
+    [InlineData(1.0)]
+    [InlineData(1.1)]
+    public void Wages_in_grain_never_take_what_the_city_eats_until_the_harvest(double cover)
+    {
+        var (world, clock, _) = Create(new CirculationRules { CommonFarm = new() });
+        clock.Run(world, 5 * Day);
+        var farm = world.Workplaces.First(w => w.LocationType.Id == 1);
+        var field = world.FindCropAt(farm.Location)!;
+        Give(world.Cities.Single(), farm, farm.Treasury.Amount - CommonFarm.MonthPayroll(world, farm) / 2);
+        foreach (var home in world.Households) home.Withdraw(Food, home.Stock.GetValueOrDefault(Food));
+        long need = (long)Math.Ceiling(world.Households.Sum(h => h.Members.Count) * world.AgricultureRules.HandKeepPerYear / 360.0
+            * CropSystem.DaysToNextHarvest(world, world.AgricultureRules, field));
+        field.TakeBarn(field.Barn);
+        field.StoreBarn((long)(need * cover));
+        long before = field.Barn;
+        new LivingWorld.Simulation.Economy.Labor.WagePaymentSystem().Tick(world, Ctx(world));
+        if (cover <= 1) Assert.Equal(before, field.Barn);
+        else Assert.InRange(field.Barn, need, before - 1);
     }
 
     [Fact]
@@ -383,6 +421,11 @@ public sealed class CirculationTests
         new WorldClock([new LivingWorld.Simulation.Population.Archive.ColdArchiveSystem()]).Run(world, (world.PerfRules.ColdArchiveAfterYears + 1L) * world.Calendar.HoursPerYear);
         Assert.Null(world.FindNpc(leaver.Id));
         tally.SampleYear(20);
+
+        // moeda destruída por outra causa não passa por saída de gente: a soma tem de denunciar
+        world.BurnCirculatingMoney(Ctx(world), new Money(7), "outra-causa");
+        tally.SampleYear(30);
+        Assert.Equal(tally.Samples[2].WrittenOff, tally.Samples[3].WrittenOff);
 
         static long Total(LivingWorld.Simulation.Observation.EconomyTally.Sample s) => s.Wallets + s.Farm + s.Forge + s.Other + s.Cities;
         Assert.True(tally.Samples[1].Wallets < tally.Samples[0].Wallets);

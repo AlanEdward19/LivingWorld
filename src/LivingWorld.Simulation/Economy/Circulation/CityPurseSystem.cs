@@ -24,9 +24,6 @@ public sealed class CityPurseSystem : ISimulationSystem
 {
     public const string SystemName = "economy-city-purse";
 
-    /// <summary>A reforma se decide quando o celeiro já perdeu metade do que a última trouxe.</summary>
-    private const double RenewAt = 0.5;
-
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Monthly;
 
@@ -82,18 +79,18 @@ public sealed class CityPurseSystem : ISimulationSystem
             double quality = GranaryQuality(world, farm, ctx.CurrentTick);
             if (world.Ground!.Builds.Find(w => w.Kind == BuildKind.Granary && w.Building == barn.Value) is { } open)
             {
-                TopUp(world, ctx, city, open, reserve);
+                TopUp(world, ctx, city, open, rules, reserve);
                 continue;
             }
-            if (quality > RenewAt || world.Ground!.Builds.Exists(w => w.Building == barn.Value)) continue; // danificado, primeiro o reparo (ADR-0073)
+            if (quality > rules.GranaryRenewAt || world.Ground!.Builds.Exists(w => w.Building == barn.Value)) continue; // danificado, primeiro o reparo (ADR-0073)
             long stored = field.Barn + field.SeedReserve;
             long hours = (long)Math.Ceiling(stored / 1000.0 * rules.GranaryHoursPerThousand);
             if (hours <= 0) continue;
             long cost = PavingDecision.CostOf(hours, PavingDecision.DayWage(world), world.StreetRules);
             double saved = stored * world.AgricultureRules.BarnLossPerYear * rules.GranaryLossCut * (1 - quality)
                 * Math.Max(1, farm.Prices.GetValueOrDefault(food, 1)) * rules.PaybackYears;
-            // a sobra paga até o dobro do jornal: sem braço a oferta sobe (AD-184); o que não se gastar volta ao cofre
-            long escrow = Math.Min(2 * cost, city.Treasury.Amount - reserve);
+            // a sobra paga acima do jornal (GranaryEscrowCosts): sem braço a oferta sobe (AD-184); o que não se gastar volta ao cofre
+            long escrow = Math.Min((long)Math.Ceiling(rules.GranaryEscrowCosts * cost), city.Treasury.Amount - reserve);
             if (saved < cost || escrow < cost || !city.TryDebitTreasury(new Money(escrow)).IsSuccess) continue;
             world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: escrow);
             BuildWorks.OpenGranary(world, ctx, city, farm, barn, hours, escrow, $"{(long)saved}|{cost}");
@@ -102,10 +99,10 @@ public sealed class CityPurseSystem : ISimulationSystem
 
     /// <summary>O jornal guardado da obra em curso não cobre as horas que faltam à oferta de hoje (ela sobe sem braço): o cofre completa, com
     /// folga para a próxima alta, do que passa da reserva. Sem isto a obra parava com três horas por fazer.</summary>
-    private static void TopUp(WorldState world, TickContext ctx, City city, BuildWork work, long reserve)
+    private static void TopUp(WorldState world, TickContext ctx, City city, BuildWork work, CityPurseRules rules, long reserve)
     {
         long day = PavingDecision.DayWage(world);
-        long due = (long)Math.Ceiling((PavingDecision.CostOf(work.HoursLeft, day, world.StreetRules) + day) * (work.OfferPm + world.StreetRules.OfferRaisePm * 4) / 1000.0);
+        long due = (long)Math.Ceiling((PavingDecision.CostOf(work.HoursLeft, day, world.StreetRules) + day) * (work.OfferPm + world.StreetRules.OfferRaisePm * rules.GranaryOfferRaises) / 1000.0);
         long add = Math.Min(due - work.Escrow, city.Treasury.Amount - reserve);
         if (add <= 0 || !city.TryDebitTreasury(new Money(add)).IsSuccess) return;
         work.Escrow += add;

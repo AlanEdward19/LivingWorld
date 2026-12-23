@@ -29,17 +29,20 @@ internal static class OreMechanic
         return made;
     }
 
+    /// <summary>O minério de hoje. O que recresceu é a diferença entre duas contas inteiras feitas do começo do mundo: com a oficina cavando
+    /// todo dia, a fração de um dia entra no seguinte em vez de se perder.</summary>
     private static long Left(WorldState world, LivingWorld.Domain.Cities.City city, OreRules rules, long now)
     {
         if (city.Commons?.OreLeft is not { } left) return rules.Deposit;
         long year = (long)world.Calendar.HoursPerMonth * world.Calendar.MonthsPerYear;
-        return Math.Min(rules.Deposit, left + Math.Max(0, now - city.Commons.OreTick) * rules.RegrowthPerYear / year);
+        long Grown(long tick) => (long)((Int128)tick * rules.RegrowthPerYear / year);
+        return Math.Min(rules.Deposit, left + Math.Max(0, Grown(now) - Grown(city.Commons.OreTick)));
     }
 
     /// <summary>A parte da jornada que sobra da ida e volta ao brejo; sem água no raio, a turma cava à porta (o depósito é da cidade).</summary>
     private static double WalkShare(WorldState world, Workplace workplace, OreRules rules)
     {
         double day = Math.Max(1, world.StreetRules.CrewHoursPerDay);
-        return NaturalWaterSystem.NearestWater(world, workplace.Location, rules.SearchRadius) is { } bog ? Math.Clamp((day - 2.0 * bog.Ticks) / day, 0.1, 1) : 1;
+        return NaturalWaterSystem.NearestWater(world, workplace.Location, rules.SearchRadius) is { } bog ? Math.Clamp((day - 2.0 * bog.Ticks) / day, rules.DigShareMin, 1) : 1;
     }
 }

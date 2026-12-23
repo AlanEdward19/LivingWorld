@@ -29,10 +29,12 @@ public sealed record CirculationRules
     {
         if (HomeWares is { } w && !(w.KitPerHome >= 0 && w.KitPerAdult >= 0 && w.WearPerYear is >= 0 and <= 1 && w.KeepDays >= 0 && w.BareSpoilage >= 0))
             return "HomeWares";
-        if (Ore is { } o && !(o.OrePerIron > 0 && o.DigPerWorkerDay > 0 && o.Deposit >= 0 && o.RegrowthPerYear >= 0 && o.SearchRadius >= 0)) return "Ore";
+        if (Ore is { } o && !(o.OrePerIron > 0 && o.DigPerWorkerDay > 0 && o.Deposit >= 0 && o.RegrowthPerYear >= 0 && o.SearchRadius >= 0
+            && o.DigShareMin is > 0 and <= 1)) return "Ore";
         if (CommonFarm is { } f && !(f.PriceRecovery is >= 0 and <= 5 && f.KindShareMax is >= 0 and <= 1 && f.EmergencyMonths >= 0 && f.KindPantryPerMember >= 0)) return "CommonFarm";
         if (CityPurse is { } c && !(c.ReserveDaysPerResident >= 0 && c.ShareOutPerMonth is >= 0 and <= 1 && c.GranaryHoursPerThousand >= 0
-            && c.GranaryLossCut is >= 0 and <= 1 && c.GranaryYears > 0 && c.PaybackYears > 0)) return "CityPurse";
+            && c.GranaryLossCut is >= 0 and <= 1 && c.GranaryYears > 0 && c.PaybackYears > 0
+            && c.GranaryRenewAt is >= 0 and <= 1 && c.GranaryEscrowCosts >= 1 && c.GranaryOfferRaises >= 0)) return "CityPurse";
         return null;
     }
 }
@@ -65,6 +67,8 @@ public sealed record OreRules
     public long RegrowthPerYear { get; init; } = 1_000;
     /// <summary>Raio, em células, em que se procura o brejo (a água mais perto da oficina).</summary>
     public int SearchRadius { get; init; } = 60;
+    /// <summary>O menos da jornada que sobra para cavar, por longe que fique o brejo (a turma acampa lá).</summary>
+    public double DigShareMin { get; init; } = 0.1;
 }
 
 /// <summary>A fazenda comum (sem dono) vende ao preço que paga a folha e, com o caixa curto, paga parte do salário em grão. A cidade só a
@@ -96,6 +100,12 @@ public sealed record CityPurseRules
     public int GranaryYears { get; init; } = 20;
     /// <summary>Anos de grão salvo que têm de pagar a obra.</summary>
     public int PaybackYears { get; init; } = 5;
+    /// <summary>A reforma se decide quando o que a última trouxe já caiu a esta parte.</summary>
+    public double GranaryRenewAt { get; init; } = 0.5;
+    /// <summary>Quantas vezes o custo ao jornal de hoje a cidade separa para a obra: sem braço a oferta sobe; o que sobra volta ao cofre.</summary>
+    public double GranaryEscrowCosts { get; init; } = 2;
+    /// <summary>Quantas altas da oferta a cidade cobre de uma vez quando completa a obra em curso.</summary>
+    public int GranaryOfferRaises { get; init; } = 4;
 }
 
 /// <summary>#168: a moeda do começo do mundo, repartida entre casas, oficinas e cidade em vez de sair do nada no caixa de duas oficinas.

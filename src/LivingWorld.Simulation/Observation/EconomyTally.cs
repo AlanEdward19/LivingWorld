@@ -15,8 +15,8 @@ public sealed class EconomyTally(WorldState world)
         int Year, int Alive, long Wallets, long Farm, long Forge, long Other, long Cities, long Owners,
         double GiniAdults, double GiniHouseholds, bool ForgeAlive, int ForgeWorkers, long ForgeIronSold)
     {
-        /// <summary>#168: a moeda que o mundo já baixou com registro (evento <c>Destroyed</c>): a de quem saiu sem deixar parente, quando a
-        /// ficha dele é arquivada. A soma dos lugares mais ela não muda.</summary>
+        /// <summary>#168: a moeda de quem saiu sem deixar parente, baixada quando o arquivo frio guarda a ficha dele. Só ela: moeda criada ou
+        /// destruída por qualquer outra causa muda a soma dos lugares mais ela, e tem de aparecer.</summary>
         public long WrittenOff { get; init; }
     }
 
@@ -65,7 +65,7 @@ public sealed class EconomyTally(WorldState world)
         Samples.Add(new Sample(year, world.AliveNpcIndex.Alive.Count, wallets, farm, forge, other,
             world.Cities.Sum(c => c.Treasury.Amount), owners, WealthInequality.Gini(adults), WealthInequality.Gini(households),
             forgeAlive, forgeWorkers, sold)
-        { WrittenOff = world.MoneyDestroyed.Amount - world.MoneyMinted.Amount });
+        { WrittenOff = world.PurchaseTally.ArchivedCoin });
     }
 
     /// <summary>#168: linha <c>moeda seed=...</c>, chave=valor, uma posição por década: a parte (%) da moeda em cada lugar, o Gini dos

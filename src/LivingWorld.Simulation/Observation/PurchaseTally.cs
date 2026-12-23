@@ -37,6 +37,9 @@ public sealed class PurchaseTally
     // #168: a circulação da moeda — ferro vendido às casas, minério cavado, grão pago como salário, a cidade cobrindo a fazenda e a partilha
     public long HomeWaresUnits, HomeWaresCoin, OreDug, WageKindUnits, FarmTopUps, FarmTopUpCoin, CommonsSharedCoin, GranariesRenewed;
 
+    // #168: a moeda que saiu do mundo com quem partiu sem deixar parente, na hora em que o arquivo frio guarda a ficha dele
+    public long ArchivedCoin;
+
     // Diagnóstico da hora de trabalho (só a sonda liga): o empregado na hora da rotina de trabalho, o que a decisão fez dela
     public static bool Diagnose;
     public long[] UrgentAtWork = new long[16];

@@ -61,7 +61,8 @@ internal static class CommonFarm
     }
 
     /// <summary>Quanto do salário líquido de cada um vai em grão neste mês (moeda ao preço da venda), sem mexer em nada ainda. A despensa da
-    /// casa limita (não se paga grão que apodrece) e o celeiro também.</summary>
+    /// casa limita (não se paga grão que apodrece) e o celeiro também: só sai o que passa do que a cidade come até a colheita
+    /// (<see cref="CropSystem.BarnSurplus"/>), então na carestia ninguém recebe em grão o que falta à ração dos outros.</summary>
     public static long[]? PlanKind(WorldState world, Workplace farm, List<(Npc Npc, Domain.Shared.Money Wage)> due)
     {
         if (RulesFor(world, farm) is not { KindShareMax: > 0 } rules || due.Count == 0) return null;
@@ -70,7 +71,8 @@ internal static class CommonFarm
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long price = Math.Max(1, farm.Prices.GetValueOrDefault(food, 1));
         long perMember = rules.KindPantryPerMember;
-        long barn = field.Barn;
+        long barn = Math.Min(field.Barn, CropSystem.BarnSurplus(world, farm, field));
+        if (barn <= 0) return null;
         var room = new Dictionary<Domain.Shared.HouseholdId, long>();
         var kind = new long[due.Count];
         for (int i = 0; i < due.Count; i++)

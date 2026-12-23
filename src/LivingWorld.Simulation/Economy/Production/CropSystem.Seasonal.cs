@@ -316,6 +316,19 @@ public sealed partial class CropSystem
             farm.Deposit(food, taken, econ);
     }
 
+    /// <summary>#168: o que há nos celeiros da cidade além do que ela come, com todos à mesa, até a próxima colheita. Zero quando o celeiro raciona.</summary>
+    internal static long BarnSurplus(WorldState world, Workplace farm, CropBatch field)
+    {
+        var ag = world.AgricultureRules;
+        long barns = 0, residents = 0;
+        foreach (var other in world.Workplaces)
+            if (other.City == farm.City && !other.Closed && other.LocationType.Id == farm.LocationType.Id && world.FindCropAt(other.Location) is { } crop) barns += crop.Barn;
+        foreach (var household in world.Households)
+            if (household.City == farm.City) residents += household.Members.Count;
+        double perDay = ag.HandKeepPerYear / (double)(world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear);
+        return Math.Max(0, barns - (long)Math.Ceiling(residents * perDay * DaysToNextHarvest(world, ag, field)));
+    }
+
     /// <summary>AD-190: a venda (ou a semeadura) que tira grão do celeiro de outra fazenda da cidade paga a ela o preço de hoje da
     /// própria venda, até o caixa que tem. Antes o grão passava de graça e o dinheiro da venda ficava só com a fazenda perto das
     /// casas: a da borda (AD-185) produzia para o celeiro comum, não vendia, deixava de pagar a folha (WageUnpaid de 57 a 1.103
