@@ -128,6 +128,7 @@ public class Groceries298Tests
             root["Spoilage"] = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Spoilage"]!.DeepClone();
             edit?.Invoke(root);
             Cravings420Tests.Before420(root);
+            SandboxFixtures.WithoutMealsOut349(root); // #349: nem a marmita e a feira, que mexem no que sobra na geladeira (sem freezer, 4 perdidos em vez de 5)
             foreach (var store in root["Spoilage"]!["storage"]!.AsArray().ToList())
                 if (edit is not null && (string)store!["kind"]! == "freezer") root["Spoilage"]!["storage"]!.AsArray().Remove(store);
         };

@@ -4,6 +4,7 @@ extends Node
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
 const NpcLook := preload("res://Scenes/npc_look.gd")
+const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
@@ -61,6 +62,7 @@ var minimap
 var toasts
 var sky_life
 var ambience
+var _soundscape_clock := 0.0
 var catalog = AssetCatalog.load_default()
 var clock_panel
 var list_panel
@@ -69,6 +71,7 @@ var npc_panel
 var city_panel
 var brain_panel
 var conversation
+var mind ## #207: a janela da mente possuída
 var narrative
 var player_hud
 var feedback ## #232: sons, poeira e números do retorno de ação
@@ -202,6 +205,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 		stream.sleeper = sleeper
 	stream.snapshot_received.connect(_on_snapshot)
 	stream.delta_applied.connect(_on_delta)
+	stream.burst.connect(_on_burst)
 	store.interior_changed.connect(session.on_interior_changed)
 	store.events_arrived.connect(_on_events)
 	stream.connection_changed.connect(session.on_connection)
@@ -235,6 +239,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 		interior_stream.sleeper = sleeper
 	interior_stream.snapshot_received.connect(_on_snapshot)
 	interior_stream.delta_applied.connect(_on_delta)
+	interior_stream.burst.connect(_on_burst)
 	interior_stream.contract_error.connect(_on_contract_error)
 	interior_stream.scope_gone.connect(session.on_scope_gone)
 	road_sync = RoadSync.new()
@@ -507,6 +512,8 @@ func _update_time_label(status: Dictionary = {}) -> void:
 func _on_weather(weather: Dictionary) -> void:
 	day_cycle.set_season(Season.season_key(store.climate) if store != null else "") # #452: a luz do sol pela estação do motor
 	day_cycle.set_weather(weather)
+	sky_life.set_weather(weather)
+	ambience.set_weather(weather)
 	last_weather = weather
 	_show_weather()
 	weather_label.tooltip_text = WeatherLook.tooltip(weather)
@@ -584,6 +591,10 @@ func _process(delta: float) -> void:
 	if time_label != null and day_cycle != null:
 		_update_time_label()
 	_update_house_lights()
+	_soundscape_clock += delta
+	if _soundscape_clock >= Soundscape.EVERY and ambience != null:
+		_soundscape_clock = 0.0
+		ambience.place = Soundscape.read(self) # #540: o rio, as pessoas e a casa em volta do ponto de vista
 	if world_view != null and rig != null:
 		world_view.view_center = rig.target
 		world_view.view_radius = rig.zoom_size * 1.5
@@ -593,6 +604,7 @@ func _process(delta: float) -> void:
 		world_view.set_lod(WorldView.lod_for(store.kind if not stage.active else "Interior", rig.zoom_size, rig.mode != rig.ISO))
 		var iso_city: bool = store.kind == "City" and rig.mode == rig.ISO and not rig.build_view and not stage.active
 		world_view.terrain.cut_view(rig.target if iso_city else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
+		world_view.weather.shelter(_open_house_box()) # #540: não chove dentro da casa aberta
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
@@ -611,6 +623,14 @@ func _process(delta: float) -> void:
 		_update_hover()
 
 
+## #540: a caixa do prédio aberto em foco (vazia fora de casa).
+func _open_house_box() -> AABB:
+	if not stage.active or stage.covered_building < 0:
+		return AABB()
+	var node = world_view.buildings.nodes.get(stage.covered_building)
+	return node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
+
+
 ## #225: o anel do minimapa: o corpo que você controla; sem corpo, a pessoa seguida (onde o diretor a achou por último).
 func _update_minimap_focus() -> void:
 	var body: Node3D = player_actor() if player_hud != null and player_hud.is_active else null
@@ -624,6 +644,11 @@ func _update_minimap_focus() -> void:
 
 func _on_delta(envelope: Dictionary) -> void:
 	store.apply_delta(envelope)
+
+
+## #838: a fatia de uma recuperação (vários deltas no mesmo quadro): as telas são avisadas uma vez, no fim dela.
+func _on_burst(on: bool) -> void:
+	store.burst.hold(store, on)
 
 
 ## Todo evento entra na linha do tempo e vira aviso; com lugar, também marcador clicável no mapa. Crime só de registro
@@ -737,6 +762,8 @@ func _on_snapshot(envelope: Dictionary) -> void:
 
 
 func release_observation() -> void:
+	if ambience != null:
+		ambience.hush()
 	if player_hud != null and player_hud.is_active: # #222: fechar o jogo ou voltar ao menu sai do personagem (senão o motor segue com
 		await player_hud.logout()                    # o jogador presente e o mundo fica preso no tempo real)
 	if conversation != null:

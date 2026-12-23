@@ -204,13 +204,16 @@ public static class DefaultPeriodSeeder
 
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
+    private const string PresenceKey = "Presence";
+
     private const int OldRegionCells = 5;
 
-    /// <summary>A cópia com o universo e o planeta padrão nos lugares em que faltam ou estão vazios; o que já está escrito não muda.</summary>
+    /// <summary>A cópia com o universo, o planeta e os blocos que vieram depois nos lugares em que faltam ou estão vazios; o que já está escrito não muda.</summary>
     private static JsonObject WithUniverse(JsonObject stored)
     {
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null or JsonObject { Count: 0 }) full[CosmosKey] = CosmosOf();
+        if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         return full;
     }
@@ -222,6 +225,9 @@ public static class DefaultPeriodSeeder
         if (completed["RegionSize"] is JsonValue region && region.TryGetValue<int>(out int cells) && cells == OldRegionCells) code["RegionSize"] = OldRegionCells;
         return JsonNode.DeepEquals(code, completed);
     }
+
+    /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
+    private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
 
     /// <summary>#311 e #312: o planeta do mundo do menu: placas, atmosfera e mar da Terra com a geografia da semente, e a vila na terra
     /// temperada mais próxima da latitude do tempo.</summary>
@@ -390,6 +396,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
