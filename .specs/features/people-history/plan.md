@@ -41,7 +41,8 @@ O custo do motor vai no PR.
 ## Limite
 
 Universo guardado, lido sem montar o mundo, não tem as pessoas nem o arquivo frio à mão. A morte de bicho com o número de quem foi embora sem deixar
-fato de morte ainda aparece nele, até o universo ser aberto.
+fato de morte ainda aparece nele, até o universo ser aberto. O mesmo vale, num mundo aberto, para quem não está nem entre as pessoas nem no arquivo
+frio: na dúvida, a morte fica, para nunca perder a de uma pessoa.
 
 ## Estado salvo e hash
 
