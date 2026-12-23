@@ -135,6 +135,14 @@ public static class ScenarioLoaderV2
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
             world.UsePlayers(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson));
 
+        // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
+        var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
+        if (!cosmos.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cosmos.Error!);
+        world.UseCosmos(cosmos.Value);
+        // alvo de fim de mundo e porto de viagem só se conferem com o universo montado
+        if (world.Cosmos is { } universe && LivingWorld.Domain.Cosmos.WorldEnds.Error(universe) is { } cosmosError)
+            return Result<(WorldState, WorldClock)>.Fail($"Cosmos.{cosmosError}");
+
         // #255: hora do dia em que o mundo começa (0 até horas do dia − 1); ausente = meia-noite, como sempre. Vale antes de semear gente (as necessidades nascem na hora certa).
         // #225 (AD-333): "Sunrise" = a primeira hora cheia com o sol de pé há meia hora no primeiro dia, pelo nascer que o motor calcula (estação e latitude):
         // o mundo novo abre de dia em qualquer lugar e estação (07:00 fixo é noite no inverno de 52° N).

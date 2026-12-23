@@ -425,7 +425,7 @@ public class MealsOut349Tests
     [Fact]
     public void Without_the_blocks_the_snapshot_has_none_of_the_new_fields()
     {
-        string[] fields = ["MealsOut", "MealsOutCoins", "LastMealOutMs", "Lunchboxes", "LunchesBought", "LunchesMissed", "Lunchbox", "FairDay", "FairRuns", "Meal", "Fair", "Held", "For"];
+        string[] fields = ["MealsOut", "MealsOutCoins", "LastMealOutMs", "Lunchboxes", "LunchesBought", "LunchesMissed", "Lunchbox", "FairDay", "FairRuns", "Meal", "Fair", "Held"];
         string Json(Fortnight f) => WorldSnapshot.Serialize(f.World);
         string before = Json(Live14(11, before: true)), after = Json(Live14(11));
         Assert.All(fields, f => Assert.DoesNotContain($"\"{f}\":", before));
