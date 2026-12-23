@@ -21,11 +21,15 @@ const QUOIN := 0.09 ## #611: quanto baixa a quina de terra entre duas células d
 
 const SHADER := """
 shader_type spatial;
+const float SKIRT_END = SHADE_END;
 uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
 uniform float variation = 0.15;
 uniform float max_saturation = 0.55;
+uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0); // x, z, largura, fundo do mapa (unidades)
+uniform vec3 water = vec3(0.2, 0.4, 0.55); // o rio que sai do mapa (a cor vista da água, `water_renderer.edge_color`)
 varying vec3 wpos;
+varying float off; // unidades além da borda do mapa (negativo: dentro dele)
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -42,6 +46,8 @@ vec3 muted(vec3 c) {
 }
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 past = max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw);
+	off = max(past.x, past.y) > 0.0 ? length(max(past, vec2(0.0))) : max(past.x, past.y);
 }
 void fragment() {
 	float land = COLOR.a;
@@ -49,7 +55,26 @@ void fragment() {
 	vec3 base = COLOR.rgb * (1.0 + (n - 0.5) * 2.0 * variation * land);
 	base = mix(base, base * vec3(1.08, 1.03, 0.80), smoothstep(0.55, 0.8, n) * 0.6 * land);
 	ALBEDO = mix(base, muted(base * tint_scale + tint_offset), land);
+	if (off > -0.5) { // desde a última meia célula: ali o leito do rio de uma célula já subiu ao plano (#611) e cobriria a água
+		ALBEDO = mix(ALBEDO, water, smoothstep(0.35, 0.75, 1.0 - land) * smoothstep(-0.5, 0.5, off));
+	}
 	ROUGHNESS = 0.95;
+}
+float grazing(float u) {
+	float m = 1.0 - u;
+	return m * m * m * m * m;
+}
+void light() {
+	// a luz difusa de sempre (Burley); além da borda a sombra do sol desvanece até sumir antes do fim da malha, onde o fundo não a recebe
+	float to_light = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float half_way = clamp(dot(LIGHT, normalize(VIEW + LIGHT)), 0.0, 1.0);
+	float edge = 2.0 * half_way * half_way * ROUGHNESS - 0.5;
+	float body = (1.0 + edge * grazing(clamp(dot(NORMAL, VIEW), 0.0, 1.0))) * (1.0 + edge * grazing(to_light)) * to_light / PI;
+	float shade = ATTENUATION;
+	if (off > 0.0 && LIGHT_IS_DIRECTIONAL) {
+		shade = mix(ATTENUATION, 1.0, smoothstep(0.0, SKIRT_END, off));
+	}
+	DIFFUSE_LIGHT += LIGHT_COLOR * body * shade;
 }
 """
 
@@ -247,10 +272,12 @@ static func move_vertices(mesh: ArrayMesh, data: Dictionary, cells: Array[Vector
 			mesh.surface_update_vertex_region(0, i * 12, PackedVector3Array([Vector3(at.x * Grid.CELL, at.y, at.z * Grid.CELL)]).to_byte_array())
 
 
-## #611: a altura do chão num ponto do mundo, também na borda do mapa (a célula mais perto).
+## #611: a altura do chão num ponto do mundo; além da borda do mapa, a do ponto da borda mais perto (#871: a faixa de fora segue assim).
 static func bed_at(data: Dictionary, at: Vector3) -> float:
-	var cell := Grid.to_cell(at).clamp(data.lo, (data.lo as Vector2i) + Vector2i(data.nx - 2, data.ny - 2))
-	return height_in(data, cell, at.x / Grid.CELL - cell.x, at.z / Grid.CELL - cell.y)
+	var lo := Vector2(data.lo)
+	var inside := (Vector2(at.x, at.z) / Grid.CELL).clamp(lo, lo + Vector2(data.nx - 1, data.ny - 1))
+	var cell := Vector2i(inside.floor()).clamp(data.lo, (data.lo as Vector2i) + Vector2i(data.nx - 2, data.ny - 2))
+	return height_in(data, cell, inside.x - cell.x, inside.y - cell.y)
 
 
 ## A altura do chão num ponto da célula (`u`, `v` de 0 a 1 dentro dela), pelos mesmos triângulos da malha: dois na terra (diagonal do canto
@@ -354,6 +381,7 @@ static func mesh_of(data: Dictionary) -> ArrayMesh:
 ## cai nele em vez de ser cortada em linha reta. A cor vai da borda para a média dela, na mesma conta do horizonte
 ## (`sky_backdrop.gd`, que continua daqui em diante). Só desenho: não há célula do motor ali, e o clique não pega.
 const SKIRT := 10.0
+const SHADE_END := 9.0 ## a sombra do sol desvanece da borda do mapa até aqui: nunca chega ao fim da malha, onde acabava numa linha reta
 const SKIRT_RINGS: Array[float] = [2.5, 5.0, 7.5, 10.0]
 const BLEND := 16.0 ## unidades além da borda em que a cor já é a média
 
@@ -385,6 +413,7 @@ static func _skirt(data: Dictionary, vertices: PackedVector3Array, normals: Pack
 		return
 	var lo: Vector2i = data.lo
 	var average := edge_average(data.colors, nx, ny)
+	var heights: PackedFloat32Array = data.heights
 	var rings := SKIRT_RINGS.size()
 	var wide := nx + rings * 2
 	var tall := ny + rings * 2
@@ -401,9 +430,12 @@ static func _skirt(data: Dictionary, vertices: PackedVector3Array, normals: Pack
 				continue
 			index[gy * wide + gx] = vertices.size()
 			var far := smoothstep(0.0, BLEND, out.length())
-			vertices.append(Vector3((lo.x + x) * Grid.CELL + out.x, 0.0, (lo.y + y) * Grid.CELL + out.y))
+			vertices.append(Vector3((lo.x + x) * Grid.CELL + out.x, heights[edge], (lo.y + y) * Grid.CELL + out.y)) # o leito do rio que sai segue cavado
 			normals.append(Vector3.UP)
-			tints.append(Color(data.colors[edge]).lerp(Color(average, 1.0), far))
+			var tint := Color(data.colors[edge]).lerp(Color(average, 1.0), far)
+			if data.colors[edge].a < 0.5:
+				tint.a = data.colors[edge].a # onde o rio sai do mapa a faixa segue molhada (o shader a pinta de água)
+			tints.append(tint)
 	for gy in tall - 1:
 		for gx in wide - 1:
 			if gx >= rings and gx < rings + nx - 1 and gy >= rings and gy < rings + ny - 1:
@@ -415,32 +447,14 @@ static func _skirt(data: Dictionary, vertices: PackedVector3Array, normals: Pack
 			indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
 
 
-## #611: a altura do chão além da borda do mapa (`at` em células desde `lo`), pelos triângulos de `_skirt`: onde o rio chega à borda, a
-## saia sobe do leito ao plano no primeiro anel. 0 dali em diante.
+## #611: a altura do chão além da borda do mapa (`at` em células desde `lo`), pela mesma conta de `_skirt` (#871): cada ponto da faixa tem a
+## altura da borda de onde ele sai, então o leito do rio segue cavado até o fim dela. 0 dali em diante.
 static func skirt_height(data: Dictionary, at: Vector2) -> float:
-	var x := _skirt_axis(at.x, data.nx)
-	var y := _skirt_axis(at.y, data.ny)
-	if x.z < 0.0 or x.z > 1.0 or y.z < 0.0 or y.z > 1.0:
+	var edge := at.clamp(Vector2.ZERO, Vector2(data.nx - 1, data.ny - 1))
+	var out := (at - edge).abs() * Grid.CELL
+	if maxf(out.x, out.y) > SKIRT:
 		return 0.0
-	var h := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
-	for corner in 4:
-		var column := int(x[corner & 1])
-		var line := int(y[corner >> 1])
-		if column >= 0 and line >= 0:
-			h[corner] = data.heights[line * int(data.nx) + column]
-	if x.z + y.z <= 1.0: # a diagonal vai de (1,0) a (0,1), como em `_skirt`
-		return h[0] + x.z * (h[1] - h[0]) + y.z * (h[2] - h[0])
-	return h[3] + (1.0 - x.z) * (h[2] - h[3]) + (1.0 - y.z) * (h[1] - h[3])
-
-
-## O canto de antes, o de depois (-1 = o primeiro anel, fora do mapa) e a fração entre eles.
-static func _skirt_axis(p: float, count: int) -> Vector3:
-	var ring := SKIRT_RINGS[0] / Grid.CELL
-	if p < 0.0:
-		return Vector3(-1.0, 0.0, 1.0 + p / ring)
-	if p >= count - 1:
-		return Vector3(count - 1, -1.0, (p - (count - 1)) / ring)
-	return Vector3(floorf(p), floorf(p) + 1.0, p - floorf(p))
+	return bed_at(data, Vector3(data.lo.x + edge.x, 0, data.lo.y + edge.y) * Grid.CELL)
 
 
 ## Quantas unidades além da borda fica a coluna (ou linha) `at` da grade estendida (negativo = antes do começo).
@@ -453,10 +467,14 @@ static func _beyond(at: int, count: int) -> float:
 static var _shader: Shader ## compilado uma vez por execução
 
 
-static func material() -> ShaderMaterial:
+## `data`: o que `build` devolveu (a borda do mapa, de onde a faixa de fora conta a distância).
+static func material(data: Dictionary = {}) -> ShaderMaterial:
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = SHADER.replace("SHADE_END", str(SHADE_END))
 	var made := ShaderMaterial.new()
 	made.shader = _shader
+	if not data.is_empty():
+		made.set_shader_parameter("map_rect", Vector4(data.lo.x, data.lo.y, data.nx - 1, data.ny - 1) * Grid.CELL)
+		made.set_shader_parameter("water", Water.edge_color(0.0))
 	return made
