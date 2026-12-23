@@ -3,6 +3,26 @@ using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Extraordinary;
 
+/// <summary>#217: o que uma criança pode lembrar de outra vida. É lista fechada de propósito: só entra aqui o que uma criança pode ouvir.
+/// Violência, traição, casamento, namoro e gravidez não têm nome nesta lista, então nenhum cenário consegue pedi-los.</summary>
+public enum PastLifeTrace
+{
+    /// <summary>A cidade onde viveu.</summary>
+    Place,
+
+    /// <summary>O ofício: as mãos sabem o trabalho, e o dia em que foi contratado ou em que um invento deu certo.</summary>
+    Trade,
+
+    /// <summary>O rosto da mãe.</summary>
+    Mother,
+
+    /// <summary>O rosto do irmão ou da irmã de quem mais gostava.</summary>
+    Sibling,
+
+    /// <summary>O que viu no céu ou caiu dele: o espanto e o medo do fogo.</summary>
+    Sky,
+}
+
 /// <summary>#217 (ADR-0076): como o mundo reage a quem volta da morte, a quem fica como fantasma e a quem lembra de outra vida. Bloco
 /// opcional <c>Extraordinary.Afterlife</c> do cenário; nulo = <see cref="Default"/>. O que cada poder faz (quem volta, com que saúde,
 /// em que prazo, a que custo) está nos tokens do poder; aqui só a reação das pessoas, a mesma para qualquer poder.</summary>
@@ -47,8 +67,14 @@ public sealed record AfterlifeRules
     /// <summary>Lembranças, no máximo, que passam de uma vida a outra.</summary>
     public int MemoriesKept { get; init; } = 6;
 
+    /// <summary>O que pode passar, em ordem de importância; o que não está aqui não passa.</summary>
+    public IReadOnlyList<PastLifeTrace> RecallTraces { get; init; } =
+        [PastLifeTrace.Mother, PastLifeTrace.Place, PastLifeTrace.Trade, PastLifeTrace.Sibling, PastLifeTrace.Sky];
+
     public Result<Unit> Validate()
     {
+        if (RecallTraces is null || RecallTraces.Any(t => !Enum.IsDefined(t)) || RecallTraces.Distinct().Count() != RecallTraces.Count)
+            return Fail(nameof(RecallTraces), $"use, sem repetir, {string.Join(", ", Enum.GetNames<PastLifeTrace>())}");
         foreach (var (name, value, max) in new (string, double, double)[]
         {
             (nameof(KeepBond), KeepBond, 100), (nameof(TrustLost), TrustLost, 100), (nameof(EstateReturned), EstateReturned, 1),

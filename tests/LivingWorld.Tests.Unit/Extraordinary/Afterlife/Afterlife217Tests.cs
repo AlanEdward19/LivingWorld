@@ -15,6 +15,7 @@ using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -117,6 +118,10 @@ public sealed class Afterlife217Tests
     [InlineData("\"Afterlife\": { \"LeaveAtDread\": 0 },", "Extraordinary.Afterlife.LeaveAtDread")]
     [InlineData("\"Afterlife\": { \"RecallFromAge\": 9, \"RecallToAge\": 4 },", "Extraordinary.Afterlife.RecallToAge")]
     [InlineData("\"Afterlife\": { \"Dreaded\": { \"Salience\": 50, \"Fear\": 2 } },", "Extraordinary.Afterlife.Dreaded")]
+    [InlineData("\"Afterlife\": { \"RecallTraces\": [\"SexualAssault\"] },", "RecallTraces")]
+    [InlineData("\"Afterlife\": { \"RecallTraces\": [\"Married\"] },", "RecallTraces")]
+    [InlineData("\"Afterlife\": { \"RecallTraces\": [22] },", "RecallTraces")]
+    [InlineData("\"Afterlife\": { \"RecallTraces\": [\"Place\", \"Place\"] },", "RecallTraces")]
     [InlineData("\"Afterlife\": { \"Outro\": 1 },", "Outro")]
     public void A_wrong_afterlife_block_is_refused_naming_the_field(string block, string field)
     {
@@ -326,6 +331,67 @@ public sealed class Afterlife217Tests
         Assert.NotNull(dead.Household);
     }
 
+    /// <summary>A viúva mudou de cidade: ele volta para a casa dela e conta na cidade dela, não na que deixou.</summary>
+    [Fact]
+    public void Who_comes_back_counts_in_the_city_where_the_family_lives_now()
+    {
+        var arm = Village();
+        var (dead, spouse, _) = Family(arm.World);
+        var healer = Stranger(arm, dead);
+        Give(arm, healer, Raise);
+        Kill(arm, dead);
+        var elsewhere = new CityId(new Guid(77, 0, 0, new byte[8]));
+        var home = arm.World.FindHousehold(spouse.Household!.Value)!;
+        home.JoinCity(elsewhere);
+        foreach (var id in home.Members) arm.World.FindNpc(id)!.JoinCity(elsewhere);
+
+        Assert.True(Use(arm, healer, Raise, dead).IsSuccess);
+
+        Assert.Equal((home.Id, elsewhere), (dead.Household!.Value, dead.City));
+    }
+
+    /// <summary>Os pais morreram e um vizinho acolheu a criança: o pai que volta e tem teto a leva de volta; a que vive com o outro dos dois fica.</summary>
+    [Fact]
+    public void The_children_others_took_in_go_back_to_the_parent_who_returns()
+    {
+        var arm = Village();
+        var world = arm.World;
+        var (dead, spouse, child) = Family(world);
+        SetParent(child, dead);
+        SetParent(child, spouse);
+        var healer = Stranger(arm, dead);
+        Give(arm, healer, Raise);
+        var home = world.FindHousehold(dead.Household!.Value)!;
+        var neighbour = world.Npcs.First(n => n.IsAlive && Adult(world, n) && n != healer && n.Household is { } h && h != home.Id && !world.FindHousehold(h)!.IsHomeless);
+        Kill(arm, dead);
+        OrphanCareSystem.Move(world, arm.Ctx, child, neighbour, "comunidade", detach: true);
+
+        Assert.True(Use(arm, healer, Raise, dead).IsSuccess);
+
+        Assert.Equal((home.Id, home.Id), (dead.Household!.Value, child.Household!.Value));
+        Assert.Contains(child.Id, home.Members);
+        Assert.DoesNotContain(child.Id, world.FindHousehold(neighbour.Household!.Value)!.Members);
+    }
+
+    [Fact]
+    public void A_child_who_comes_back_never_lives_alone()
+    {
+        var arm = Village();
+        var world = arm.World;
+        var (father, mother, child) = Family(world);
+        var healer = Stranger(arm, father, child);
+        Give(arm, healer, Raise);
+        Kill(arm, child);
+        foreach (var npc in world.FindHousehold(father.Household!.Value)!.Members.Select(m => world.FindNpc(m)!).ToList()) Kill(arm, npc);
+        _ = mother;
+
+        Assert.True(Use(arm, healer, Raise, child).IsSuccess);
+
+        var home = world.FindHousehold(child.Household!.Value)!;
+        Assert.Contains(child.Id, home.Members);
+        Assert.True(HouseholdRedistribution.HasLivingAdultOrElder(world, home, world.LifeStageRules, world.CurrentDate));
+    }
+
     [Fact]
     public void Past_the_window_or_alive_or_reborn_nobody_brings_back()
     {
@@ -381,48 +447,118 @@ public sealed class Afterlife217Tests
 
     // --- a outra vida ---
 
-    /// <summary>O doador morre, uma criança nasce com o que sobrou dele e cresce até lembrar, na casa de quem o amava.</summary>
-    private static (Npc Donor, Npc Spouse, Npc Baby) RebornIn(Arm arm)
+    /// <summary>O doador morre, uma criança nasce com o que sobrou dele e cresce até lembrar. Quem o amava é um filho já crescido.</summary>
+    private static (Npc Donor, Npc Kin, Npc Baby, Npc Spouse) RebornIn(Arm arm, Action<Npc, Npc>? before = null)
     {
         var world = arm.World;
         var (donor, spouse, baby) = Family(world);
+        var kin = world.Npcs.First(n => n.IsAlive && Adult(world, n) && n.Id != donor.Id && n.Id != spouse.Id && n.Household != donor.Household);
+        SetParent(kin, donor);
         Give(arm, donor, Reborn);
-        Tie(arm, donor, spouse, 80, 90);
-        Tie(arm, spouse, donor, 90, 90);
-        world.AddNpcMemory(donor.Id, MemoryCategory.Episodic, "o poço da praça secou", 90, arm.Now, [donor.Id], donor.CurrentLocation, 50);
+        Tie(arm, donor, kin, 80, 90);
+        Tie(arm, kin, donor, 90, 90);
+        Tie(arm, donor, spouse, 100, 100);
+        before?.Invoke(donor, spouse);
         Kill(arm, donor);
         NpcInstantiationMechanic.ApplyPendingReincarnation(world, arm.Ctx, baby);
-        return (donor, spouse, baby);
+        return (donor, kin, baby, spouse);
     }
+
+    private static void SetParent(Npc child, Npc parent) =>
+        typeof(Npc).GetProperty(parent.Sex == Sex.Male ? nameof(Npc.FatherId) : nameof(Npc.MotherId))!.SetValue(child, (NpcId?)parent.Id);
 
     [Fact]
     public void The_child_keeps_part_of_the_memories_and_bonds_and_knows_the_person_when_it_sees_them()
     {
         var arm = Village();
-        var (donor, spouse, child) = RebornIn(arm);
+        var (donor, kin, child, _) = RebornIn(arm);
         var life = arm.World.Afterlife!.PastLifeOf(child.Id.Value)!;
-        var kept = life.Kept.Bonds.Single(b => b.Person == spouse.Id.Value);
+        var kept = life.Kept.Bonds.Single(b => b.Person == kin.Id.Value);
         Assert.Equal((40.0, 45.0), (kept.Trust, kept.Affection)); // metade, a perda que o poder declara
-        Assert.Contains(life.Kept.Memories, m => m is { Content: "o poço da praça secou", Importance: 45 });
+        string streets = $"as ruas de {arm.World.FindCity(donor.City)!.Name}";
+        Assert.Contains(life.Kept.Memories, m => m.Content == streets && m.Importance == 50);
 
         life.PlaceKnown = true;
-        var known = arm.World.GetOrCreateRelationship(new RelationshipKey(child.Id, spouse.Id), arm.Now);
+        var known = arm.World.GetOrCreateRelationship(new RelationshipKey(child.Id, kin.Id), arm.Now);
         known.Shift(RelationshipAxis.Affection, -known.Affection);
-        double back = arm.World.GetOrCreateRelationship(new RelationshipKey(spouse.Id, child.Id), arm.Now).Affection;
-        foreach (var npc in new[] { child, spouse }) npc.SetCurrentActionAtMs(ActionType.Idle, arm.World.CurrentDate.TotalMilliseconds);
-        PlayerAbsenceBeside(child, spouse, arm.Now);
+        double back = arm.World.GetOrCreateRelationship(new RelationshipKey(kin.Id, child.Id), arm.Now).Affection;
+        foreach (var npc in new[] { child, kin }) npc.SetCurrentActionAtMs(ActionType.Idle, arm.World.CurrentDate.TotalMilliseconds);
+        PlayerAbsenceBeside(child, kin, arm.Now);
         life.Kept = life.Kept with { Bonds = [kept] };
         while (child.AgeYears(arm.World.CurrentDate) > 9) child.HoldAge(arm.World.Calendar.HoursPerYear);
         PastLives.Check(arm.World, arm.Ctx, child.Id.Value);
 
         var recalled = Assert.Single(arm.Of(WorldEventKind.PastLifeRecalled));
-        Assert.StartsWith($"{child.Id.Value}|{donor.Id.Value}|{spouse.Id.Value}|", recalled.Payload, StringComparison.Ordinal);
-        Assert.Equal(45, arm.World.Relationships[new RelationshipKey(child.Id, spouse.Id)].Affection, 6);
-        Assert.Contains(spouse.Psyche!.Memories, m => m.Kind == LifeEventKind.PastLifeMet && m.Other == child.Id.Value);
+        Assert.StartsWith($"{child.Id.Value}|{donor.Id.Value}|{kin.Id.Value}|", recalled.Payload, StringComparison.Ordinal);
+        Assert.Equal(45, arm.World.Relationships[new RelationshipKey(child.Id, kin.Id)].Affection, 6);
+        Assert.Contains(kin.Psyche!.Memories, m => m.Kind == LifeEventKind.PastLifeMet && m.Other == child.Id.Value);
         Assert.Contains(arm.World.CanonicalMemories.Concat(arm.World.VolatileMemories),
-            m => m.OwnerId == child.Id && m.Content.Contains("o poço da praça secou", StringComparison.Ordinal));
+            m => m.OwnerId == child.Id && m.Content.Contains(streets, StringComparison.Ordinal));
         if (recalled.Payload.EndsWith("acolheu", StringComparison.Ordinal))
-            Assert.True(arm.World.Relationships[new RelationshipKey(spouse.Id, child.Id)].Affection >= back);
+            Assert.True(arm.World.Relationships[new RelationshipKey(kin.Id, child.Id)].Affection >= back);
+    }
+
+    /// <summary>A lista é a permitida: um morto que viveu tudo o que o motor registra só passa o trabalho e o céu, sem nome de ninguém, e nada
+    /// do que as lembranças dele dizem por escrito.</summary>
+    [Fact]
+    public void A_child_never_receives_what_is_not_on_the_allowed_list()
+    {
+        const string secret = "texto que a criança não pode ouvir";
+        var arm = Village();
+        var (donor, _, child, spouse) = RebornIn(arm, (donor, spouse) =>
+        {
+            foreach (var kind in Enum.GetValues<LifeEventKind>().Where(k => k != LifeEventKind.None))
+                donor.SetPsyche((donor.Psyche ?? PsycheState.Empty) with
+                {
+                    Memories = [.. donor.Psyche?.Memories ?? [], new EpisodicMemory(kind, spouse.Id.Value, arm.Now, 100, arm.Now)],
+                });
+            arm.World.AddNpcMemory(donor.Id, MemoryCategory.Episodic, secret, 100, arm.Now, [spouse.Id], donor.CurrentLocation, 50);
+        });
+        var kept = arm.World.Afterlife!.PastLifeOf(child.Id.Value)!.Kept;
+        Assert.Equal([LifeEventKind.Hired, LifeEventKind.InventionWorked, LifeEventKind.SkySign, LifeEventKind.SkyStruck],
+            kept.Lived.Select(m => m.Kind).Distinct().Order());
+        Assert.All(kept.Lived, m => Assert.Equal(0, m.Other));
+        Assert.NotEmpty(kept.Memories);
+        Assert.DoesNotContain(kept.Memories, m => m.Content.Contains(secret, StringComparison.Ordinal) || m.Content.Contains(spouse.Name, StringComparison.Ordinal));
+
+        var had = child.Psyche?.Memories.Select(m => m.Kind).ToHashSet() ?? [];
+        while (child.AgeYears(arm.World.CurrentDate) > 9) child.HoldAge(arm.World.Calendar.HoursPerYear);
+        child.MoveTo(donor.CurrentLocation, arm.Now);
+        PastLives.Check(arm.World, arm.Ctx, child.Id.Value); // conhece o lugar: desperta tudo o que passou
+        Assert.Single(arm.Of(WorldEventKind.PastLifeRecalled));
+        Assert.Subset(new HashSet<LifeEventKind>(had) { LifeEventKind.Hired, LifeEventKind.InventionWorked, LifeEventKind.SkySign, LifeEventKind.SkyStruck },
+            child.Psyche!.Memories.Select(m => m.Kind).ToHashSet());
+        Assert.DoesNotContain(arm.World.CanonicalMemories.Concat(arm.World.VolatileMemories),
+            m => m.OwnerId == child.Id && m.Content.Contains(secret, StringComparison.Ordinal));
+    }
+
+    /// <summary>O par do morto (cônjuge, ex, amante, namoro), quem lhe fez mal e quem não é parente de sangue não passam, por maior que seja o afeto.</summary>
+    [Theory]
+    [InlineData("conjuge")]
+    [InlineData("ex")]
+    [InlineData("amante")]
+    [InlineData("namoro")]
+    [InlineData("amigo")]
+    [InlineData("agressor")]
+    public void The_pair_of_the_dead_is_never_loved_by_the_child(string how)
+    {
+        var arm = Village();
+        Npc? whom = null;
+        var (_, kin, child, _) = RebornIn(arm, (donor, spouse) =>
+        {
+            whom = how == "conjuge" ? spouse : arm.World.Npcs.First(n => n.IsAlive && Adult(arm.World, n) && n.Id != spouse.Id && n.Id != donor.Id
+                && n.FatherId != donor.Id && n.MotherId != donor.Id && donor.MotherId != n.Id && donor.FatherId != n.Id);
+            if (how is not ("conjuge" or "amigo")) SetParent(whom, donor); // nem sendo parente
+            Tie(arm, donor, whom, 100, 100);
+            if (how == "ex") donor.SetUnion((donor.Union ?? new UnionState()) with { FormerSpouse = whom.Id.Value });
+            if (how == "amante") whom.SetUnion((whom.Union ?? new UnionState()) with { AffairWith = donor.Id.Value });
+            if (how == "namoro") donor.StartCourtship(whom.Id);
+            if (how == "agressor")
+                donor.SetPsyche((donor.Psyche ?? PsycheState.Empty) with { Memories = [new EpisodicMemory(LifeEventKind.Violence, whom.Id.Value, arm.Now, 90, arm.Now)] });
+        });
+        var bonds = arm.World.Afterlife!.PastLifeOf(child.Id.Value)!.Kept.Bonds;
+        Assert.Contains(bonds, b => b.Person == kin.Id.Value);
+        Assert.DoesNotContain(bonds, b => b.Person == whom!.Id.Value);
     }
 
     private static void PlayerAbsenceBeside(Npc who, Npc to, long tick) => Players.PlayerAbsenceTests.Beside(who, to, tick);
@@ -431,7 +567,7 @@ public sealed class Afterlife217Tests
     public void Who_did_not_love_the_dead_finds_the_child_strange()
     {
         var arm = Village();
-        var (donor, _, child) = RebornIn(arm);
+        var (donor, _, child, _) = RebornIn(arm);
         var other = Stranger(arm, donor, child);
         var life = arm.World.Afterlife!.PastLifeOf(child.Id.Value)!;
         life.PlaceKnown = true;
@@ -449,7 +585,7 @@ public sealed class Afterlife217Tests
     public void Who_lives_another_life_is_not_brought_back()
     {
         var arm = Village();
-        var (donor, spouse, _) = RebornIn(arm);
+        var (donor, _, _, spouse) = RebornIn(arm);
         Give(arm, spouse, Raise);
         Assert.False(Use(arm, spouse, Raise, donor).IsSuccess);
     }

@@ -138,9 +138,11 @@ internal static class Resurrection
     }
 
     /// <summary>A casa: a do cônjuge que ainda é dele; senão a sua, se ainda existe; senão a do parente mais próximo da cidade; senão
-    /// fica sem teto. Quem casou de novo segue com quem está: desfaz-se só o lado dele.</summary>
+    /// fica sem teto. Quem casou de novo segue com quem está: desfaz-se só o lado dele. A criança só volta para onde há um adulto: a
+    /// própria casa, a do pai ou da mãe, ou a de quem a acolher. Passa a contar na cidade da casa, e os filhos que outros acolheram voltam.</summary>
     private static void ComeHome(WorldState world, TickContext ctx, Npc npc)
     {
+        bool child = !IsAdult(world, npc) && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child;
         Household? home = null;
         if (npc.Spouse is { } spouseId && world.FindNpc(spouseId) is { IsAlive: true } spouse)
         {
@@ -148,17 +150,45 @@ internal static class Resurrection
             else npc.EndMarriage();
         }
         if (home is null && npc.Household is { } old) home = world.FindHousehold(old);
+        if (child && home is not null && !HouseholdRedistribution.HasLivingAdultOrElder(world, home, world.LifeStageRules, world.CurrentDate)) home = null;
+        if (child) home ??= new[] { npc.MotherId, npc.FatherId }.OfType<NpcId>().Select(world.FindNpc)
+            .Where(parent => parent is { IsAlive: true }).Select(parent => HomeOf(world, parent!)).FirstOrDefault(h => h is not null);
         home ??= Disappearance.CloseBonds(world, npc, world.Players)
             .Where(b => b.Strength >= world.AfterlifeRulesNow.KeepBond).OrderByDescending(b => b.Strength).ThenBy(b => b.Id.Value)
             .Select(b => world.FindNpc(b.Id)!).Where(kin => kin.City == npc.City && IsAdult(world, kin))
             .Select(kin => HomeOf(world, kin)).FirstOrDefault(h => h is not null);
-        if (home is null)
+        if (home is not null)
         {
-            HouseholdRedistribution.CreateUnitaryHousehold(world, npc);
-            return;
+            if (!home.Members.Contains(npc.Id)) home.AddMember(npc.Id);
+            npc.JoinHousehold(home.Id);
         }
-        if (!home.Members.Contains(npc.Id)) home.AddMember(npc.Id);
-        npc.JoinHousehold(home.Id);
+        else if (!child || !OrphanCareSystem.TryTakeIn(world, ctx, npc, detach: false))
+            HouseholdRedistribution.CreateUnitaryHousehold(world, npc);
+
+        CountWhereHomeIs(world, npc);
+        if (IsAdult(world, npc)) Reclaim(world, ctx, npc);
+    }
+
+    /// <summary>A família pode ter mudado de cidade enquanto ele esteve morto: ele conta onde a casa conta, a do cônjuge primeiro.</summary>
+    private static void CountWhereHomeIs(WorldState world, Npc npc)
+    {
+        var host = HomeOf(world, npc)?.Members.Where(id => id != npc.Id).Select(world.FindNpc).Where(m => m is { IsAlive: true })
+            .OrderByDescending(m => m!.Id == npc.Spouse).ThenBy(m => m!.Id.Value).FirstOrDefault();
+        if (host is not null && host.City != npc.City) npc.JoinCity(host.City);
+    }
+
+    /// <summary>Os filhos crianças que outros acolheram voltam para o pai ou a mãe que tem teto; quem vive com o outro dos dois fica lá.</summary>
+    private static void Reclaim(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (HomeOf(world, npc) is not { IsHomeless: false } home) return;
+        foreach (var kid in world.Npcs.Where(k => k.IsAlive && (k.MotherId == npc.Id || k.FatherId == npc.Id) && k.Household != home.Id
+                     && world.LifeStageRules.LifeStageOf(k.AgeYears(world.CurrentDate)) == LifeStage.Child).OrderBy(k => k.Id.Value).ToList())
+        {
+            var otherId = kid.MotherId == npc.Id ? kid.FatherId : kid.MotherId;
+            if (otherId is { } id && world.FindNpc(id) is { IsAlive: true } other && other.Household is not null && other.Household == kid.Household) continue;
+            OrphanCareSystem.Move(world, ctx, kid, npc, npc.Sex == Sex.Male ? "pai" : "mae", detach: kid.Household is not null);
+            if (kid.City != npc.City) kid.JoinCity(npc.City);
+        }
     }
 
     private static Household? HomeOf(WorldState world, Npc npc) => npc.Household is { } id ? world.FindHousehold(id) : null;
