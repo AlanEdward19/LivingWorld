@@ -188,7 +188,7 @@ public sealed class CrimeSystem : ISimulationSystem
         resource = -1;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return -1;
         var economy = world.EconomyRules;
-        if (home.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)) >= 1
+        if (economy.FoodIn(home.Stock) >= 1
             && home.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)) >= 1) return -1; // nada falta: sem olhar ninguém
         double worst = -1;
         foreach (var memberId in home.Members)
@@ -237,7 +237,7 @@ public sealed class CrimeSystem : ISimulationSystem
         var rules = world.TheftRules;
         if (npc.Wallet.Amount >= rules.PoorBelowCoin) return false;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return true;
-        long food = home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId));
+        long food = world.EconomyRules.FoodIn(home.Stock);
         return food < rules.PoorPantryDays * Math.Max(1, home.Members.Count);
     }
 

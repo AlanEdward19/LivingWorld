@@ -90,7 +90,7 @@ public static class NpcInspectionQuery
                 ? new NpcEmploymentDto(workplace.Id, workplace.LocationType.Id, workplace.Building, workplace.Owner)
                 : null,
             Money: npc.Wallet.Amount,
-            Carrying: npc.IsCarrying ? new NpcCarryDto(npc.CarriedResourceId, npc.CarriedQuantity) : null,
+            Carrying: LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands ? new NpcCarryDto(hands.ResourceId, hands.Quantity) : null,
             CatalogNeeds: LivingWorld.Simulation.Objects.HomeLife.Readings(world, npc, nowMs) is { Count: > 0 } readings ? readings : null,
             NeedHint: LivingWorld.Simulation.Objects.HomeLife.Hint(world, npc, nowMs),
             NeedRates: world.ObjectCatalog?.Needs is not null ? LivingWorld.Simulation.Objects.HomeLife.Rates(world, npc) : null,

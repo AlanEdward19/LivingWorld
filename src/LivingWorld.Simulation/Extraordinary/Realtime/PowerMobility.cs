@@ -19,7 +19,7 @@ public readonly record struct PowerLaunch(PowerAir Air, CellCoord? Landing);
 /// <summary>ADR-0073: o corpo fora do chão, igual para jogador e NPC. A altura e o ponto no ar são conta sobre o instante (nada por
 /// tick); o pouso é um evento em ms. O corpo tem folga: nada mais alto que ele
 /// chega perto (parede, beiral, telhado): quem voa para antes, quem salta pousa antes.
-/// Pousar é em chão aberto; quem escala pousa também em telhado (#825).</summary>
+/// Pousar é em chão aberto, seco e com saída a pé (#1019); quem escala pousa também em telhado (#825).</summary>
 public static partial class PowerMobility
 {
     private const int MaxLandingSearch = 64;
@@ -126,7 +126,7 @@ public static partial class PowerMobility
     }
 
     /// <summary>O arco até o alvo. Se o corpo tocaria em algo no caminho (parede, beiral, telhado; o prédio do fio também), ele pousa antes, na célula
-    /// aberta mais perto do alvo cujo arco passa livre; sem nenhuma, não sai.</summary>
+    /// segura mais perto do alvo cujo arco passa livre; sem nenhuma, não sai.</summary>
     private static Result<PowerLaunch> Arc(WorldState world, Npc npc, string powerId, string kind, CellCoord target, double apexM,
         Func<double, double> seconds, ThreadHold? hold)
     {
@@ -139,6 +139,8 @@ public static partial class PowerMobility
         double dx = target.X + 0.5 - from.X, dy = target.Y + 0.5 - from.Y;
         int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy) * 4));
         CellCoord? tried = null;
+        var ground = new LandingGround(world, start);
+        bool unsafeOnly = false;
         for (int i = steps; i > 0; i--)
         {
             double t = i / (double)steps;
@@ -150,6 +152,11 @@ public static partial class PowerMobility
             double endM = roof is null ? 0 : HeightM(roof);
             if (roof is null && !OpenGround(world, landing) || !Swept(world, npc, from, (landing.X + 0.5, landing.Y + 0.5), startM, endM, apexM, off, roof?.Id.Value)
                 || hold is { } held && !ThreadClears(world, held, from, (landing.X + 0.5, landing.Y + 0.5), startM, endM, apexM)) continue;
+            if (roof is null && !ground.Safe(landing) && (startM > 0 || ground.Safe(start))) // quem já está na água ou no vão salta de lá para onde der
+            {
+                unsafeOnly = true;
+                continue;
+            }
             double lx = landing.X + 0.5 - from.X, ly = landing.Y + 0.5 - from.Y;
             long ms = (long)Math.Round(seconds(Math.Sqrt(lx * lx + ly * ly) * world.Players.CellM) * 1000);
             var air = ArcAir(powerId, kind, world.CurrentDate.TotalMilliseconds, ms, from, landing, startM, endM, apexM);
@@ -161,7 +168,7 @@ public static partial class PowerMobility
                 AnchorCm = Cm(at.HeightM),
             }, landing));
         }
-        return Result<PowerLaunch>.Fail("movement: sem espaço para o arco (prédio ou borda no caminho)");
+        return Result<PowerLaunch>.Fail(unsafeOnly ? "movement: ali só há água ou vão sem saída a pé; mire em chão seco" : "movement: sem espaço para o arco (prédio ou borda no caminho)");
     }
 
     /// <summary>O corpo sai do chão: para de andar (no arco) e o pouso fica marcado.</summary>
@@ -202,8 +209,13 @@ public static partial class PowerMobility
     {
         if (heightM < 0 || heightM > ascend.MaxM) return string.Create(CultureInfo.InvariantCulture, $"z: a altura vai de 0 a {ascend.MaxM} m");
         double under = TopM(world, PlayerGround.PoseOf(world, npc));
-        return under > 0 && heightM <= under && RoofUnder(world, npc) is null
-            ? string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} z: há um prédio de {under} m embaixo") : null;
+        if (under > 0)
+            return heightM <= under && RoofUnder(world, npc) is null
+                ? string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} z: há um prédio de {under} m embaixo") : null;
+        if (heightM > 0) return null;
+        var here = PlayerGround.PoseOf(world, npc);
+        var ground = new LandingGround(world, here);
+        return ground.Fits(here) ? null : $"{PlayerCommands.Conflict} z: {(ground.Closed(here) ? "embaixo é um vão sem saída a pé; vá até a rua" : "embaixo é água; vá até a margem")} para descer";
     }
 
     private static void Turn(WorldState world, TickContext ctx, Npc npc, PowerAir air, double heightM, double energyPerSecond)
@@ -230,7 +242,7 @@ public static partial class PowerMobility
         PowerForms.Reschedule(world, ctx, npc);
     }
 
-    /// <summary>O voo não se sustenta (sem energia, sem o poder, dormiu): desce ali ou, por cima de um prédio, cai em arco no chão aberto mais perto.</summary>
+    /// <summary>O voo não se sustenta (sem energia, sem o poder, dormiu): desce ali ou, por cima de um prédio, da água ou de um vão fechado, cai em arco no chão seguro mais perto.</summary>
     internal static void ForceDown(WorldState world, TickContext ctx, Npc npc)
     {
         if (AirOf(world, npc) is { Kind: PowerAir.Climb } cling)
@@ -240,19 +252,16 @@ public static partial class PowerMobility
         }
         if (AirOf(world, npc) is not { Kind: PowerAir.Flight, ToCm: > 0 } air) return;
         var here = PlayerGround.PoseOf(world, npc);
-        if (!OpenGround(world, here))
+        var ground = new LandingGround(world, here);
+        if (!ground.Fits(here))
         {
             if (RoofUnder(world, npc) is { } roof)
             {
                 Alight(world, ctx, npc, air, roof);
                 return;
             }
-            if (Fall(world, npc, air) is { } fall)
-            {
-                Begin(world, ctx, npc, fall);
-                return;
-            }
-            Place(world, ctx, npc, NearestOpen(world, here), null);
+            Drop(world, ctx, npc, air, ground);
+            return;
         }
         Turn(world, ctx, npc, air, 0, 0);
     }
@@ -304,8 +313,9 @@ public static partial class PowerMobility
                 if (climb is null && AirOf(world, npc) is { } perch) FallOff(world, ctx, npc, perch); // não tem mais com que ficar ali
                 return;
             }
-            bool open = OpenGround(world, here);
-            if (arc || !open) Place(world, ctx, npc, open ? here : NearestOpen(world, here), !arc || !open ? null : (air.ToX, air.ToY));
+            // quem desceu a parede por vontade escolheu onde pisa, e sobe de novo por ela
+            var spot = air.Kind == PowerAir.Climb && OpenGround(world, here) ? here : new LandingGround(world, here).Spot;
+            if (arc || spot != here) Place(world, ctx, npc, spot, arc && spot == here ? (air.ToX, air.ToY) : null);
             PowerForms.Reschedule(world, ctx, npc);
             if (npc.ControllerId is null) PlayerCommands.WakeNow(world, npc); // pousou: decide dali
         }
@@ -320,25 +330,6 @@ public static partial class PowerMobility
         if (npc.Fine is not { } pose) return;
         var (x, y) = exact ?? (cell.X * FinePose.PerCell + 500, cell.Y * FinePose.PerCell + 500);
         npc.SetFine(pose with { X = x, Y = y, AtMs = world.CurrentDate.TotalMilliseconds });
-    }
-
-    /// <summary>A célula de chão aberto mais perto (empate: menor Y, depois menor X); a própria se não há nenhuma por perto.</summary>
-    private static CellCoord NearestOpen(WorldState world, CellCoord from)
-    {
-        for (int radius = 1; radius <= MaxLandingSearch; radius++)
-        {
-            CellCoord? best = null;
-            long bestDistance = long.MaxValue;
-            for (int dy = -radius; dy <= radius; dy++)
-                for (int dx = -radius; dx <= radius; dx++)
-                {
-                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius || (long)dx * dx + (long)dy * dy is var d && d >= bestDistance) continue;
-                    var cell = new CellCoord(from.X + dx, from.Y + dy);
-                    if (OpenGround(world, cell)) (best, bestDistance) = (cell, (long)dx * dx + (long)dy * dy);
-                }
-            if (best is { } found) return found;
-        }
-        return from;
     }
 
     private static long ClimbMs(double meters, double mps) => Math.Max(1, (long)Math.Ceiling(meters / mps * 1000));

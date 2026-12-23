@@ -264,6 +264,8 @@ public class MenuWorldsYearsReport
                 "barnprice" => ag with { BarnReserveYears = 0 },
                 _ => ag,
             };
+        // #843: LW_MENU_YIELD=2 (grãos por semente) põe o mundo em carestia, igual nos dois braços
+        if (double.TryParse(Environment.GetEnvironmentVariable("LW_MENU_YIELD"), CultureInfo.InvariantCulture, out double yield)) ag = ag with { YieldPerSeed = yield };
         world.AgricultureRules = ag;
         if (off.Contains("water"))
             world.NaturalWaterRules = world.NaturalWaterRules with { Fetch = world.NaturalWaterRules.Fetch with { NoEmptyTrips = false } };

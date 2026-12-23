@@ -2968,6 +2968,13 @@
                 "string"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3708,6 +3715,13 @@
             "in": "path",
             "name": "id",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "packs",
             "schema": {
               "type": "string"
             }

@@ -44,6 +44,9 @@ public sealed class HauntingEntry
     public int EveryHours { get; set; }
     public int Strength { get; set; }
 
+    /// <summary>A hora da última aparição: enquanto ela dura, quem está ali o percebe (#783). 0 = ainda não apareceu.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AppearedAtTick { get; set; }
+
     /// <summary>A hora em que parte sozinho; nulo = só se alguém o fizer partir.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? DepartsAtTick { get; set; }
 

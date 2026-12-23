@@ -304,7 +304,7 @@ public sealed partial class PlayerCommandGateway(
     /// <summary>AD-197q: a amostra como o cliente a mostra (nomes do ofício e da cidade de nascimento resolvidos aqui).</summary>
     private object SampleView(LivingWorld.Simulation.Core.WorldState world, CharacterSample sample)
     {
-        var names = Names?.For(world.PeriodId);
+        var names = Names?.For(world);
         string CityName(Guid id) => world.FindCity(new CityId(id))?.Name ?? "";
         return new
         {
