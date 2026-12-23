@@ -37,6 +37,8 @@ public sealed partial class MultiverseService
         library.Saved = OnSaved;
         library.Moving = () => Busy || _moving > 0 ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0;
+        library.Held = HeldBy;
+        library.Deleted = id => { if (_store.Of(id) is { } registry && registry.RootId == id) _store.Drop(registry); };
         host.OnDayTurned(DayTurned);
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
@@ -79,7 +81,7 @@ public sealed partial class MultiverseService
         registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
         registry.Describe(id, world);
-        foreach (var gone in registry.Universes.Where(u => _library.Info(u.Id) is null && u.Id != id).ToArray()) registry.Remove(gone.Id); // apagado pelo menu
+        Prune(registry, keep: id);
         return registry;
     }
 
@@ -150,13 +152,37 @@ public sealed partial class MultiverseService
             if (_library.Moving?.Invoke() is { } busy) return Outcome<UniverseView>.Refuse(409, busy);
             if (registry.Find(id) is not { } record) return Outcome<UniverseView>.Refuse(404, "universo desconhecido");
             if (id == registry.RootId) return Outcome<UniverseView>.Refuse(409, "a raiz se apaga pelo menu de mundos, com todas as linhas dela");
-            var held = registry.AnchorsOf(record).Where(a => a != UniverseAnchor.Root).Select(Name).ToArray();
-            if (held.Length > 0) return Outcome<UniverseView>.Refuse(409, $"este universo está seguro por: {string.Join(", ", held)}");
+            if (HeldBy(id) is { } held) return Outcome<UniverseView>.Refuse(409, held);
             var view = View(registry, record);
             if (!Discard(registry, record)) return Outcome<UniverseView>.Refuse(409, "este universo está em uso");
             Persist(registry);
             return view;
         }
+    }
+
+    /// <summary>O que impede apagar <paramref name="id"/>, por qualquer caminho; nulo = nada. A raiz leva com ela todas as linhas do arquivo: só a
+    /// segura quem viaja entre elas e um universo que fica (o de fora perderia a casa, o de casa ficaria sem volta).</summary>
+    private string? HeldBy(Guid id)
+    {
+        if (_store.Of(id) is not { } registry) return null;
+        Prune(registry, keep: _library.CurrentId);
+        if (registry.Find(id) is not { } record) return null;
+        if (id != registry.RootId)
+        {
+            var held = registry.AnchorsOf(record).Where(a => a != UniverseAnchor.Root && (a != UniverseAnchor.Active || id == _library.CurrentId)).Select(Name).ToArray();
+            return held.Length > 0 ? $"este universo está seguro por: {string.Join(", ", held)}" : null;
+        }
+        bool Goes(Guid? universe) => universe == id || universe is { } u && _library.Info(u)?.Line?.FileId == id;
+        return registry.Crossings.Any(c =>
+        {
+            bool[] ends = [Goes(c.Home), Goes(c.To), c.Waiting is { } w ? Goes(WorldIdentity.WorldIdFor(w.FromSeed)) : Goes(c.To)];
+            return ends.Any(e => e) && ends.Any(e => !e);
+        }) ? $"este universo está seguro por: {Name(UniverseAnchor.Traveler)}" : null;
+    }
+
+    private void Prune(MultiverseRegistry registry, Guid keep)
+    {
+        foreach (var gone in registry.Universes.Where(u => _library.Info(u.Id) is null && u.Id != keep).ToArray()) registry.Remove(gone.Id); // apagado pelo menu
     }
 
     private bool Discard(MultiverseRegistry registry, UniverseRecord gone)

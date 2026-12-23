@@ -59,16 +59,24 @@ public sealed class MultiverseState
         if (at >= 0) _absent[at] = _absent[at] with { InTransit = null };
     }
     internal void Request(CrossingRequest request) => _requests.Add(request);
+    /// <summary>O poder que abriu a passagem de <paramref name="npc"/> cobrou isto.</summary>
+    internal void Charged(NpcId npc, string source, IReadOnlyList<string> costs)
+    {
+        int at = _requests.FindLastIndex(r => r.Npc == npc && r.Source == source && r.Costs is null);
+        if (at >= 0) _requests[at] = _requests[at] with { Costs = costs };
+    }
     internal void Answered(CrossingRequest request) => _requests.Remove(request);
 }
 
 /// <summary>Um viajante: o corpo daqui (<paramref name="Body"/>, identidade nova), de onde ele é (seed, linhagem e pessoa) e, se a mesma
 /// pessoa já existia aqui, quem ela é (<paramref name="Counterpart"/>). Os dois coexistem; o vínculo é explícito. Quando ele parte, o
-/// vínculo fica: se voltar, é o mesmo corpo que o povo daqui conheceu.</summary>
+/// vínculo fica: se voltar, é o mesmo corpo que o povo daqui conheceu. Ramificar uma linha com um visitante dentro faz
+/// dele dois, com a mesma casa: <paramref name="SplitAt"/> (a seed da linha onde ele se separou; nulo = o original) diz qual é qual.</summary>
 public sealed record TravelerLink(
     NpcId Body, string CrossingId, ulong HomeSeed, NpcId Home, long ArrivedAtMs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NpcId? Counterpart = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? HomeLineage = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? HomeLineage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
 /// <summary>Quem é daqui e saiu para <paramref name="ToSeed"/>. Enquanto a chegada não é confirmada, <paramref name="InTransit"/> guarda
 /// a pessoa e o que ela leva: é a parcela "em trânsito" da conservação, e é dela que se desfaz uma travessia interrompida.</summary>
@@ -77,6 +85,8 @@ public sealed record AbsentPerson(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null);
 
 /// <summary>Travessia pedida dentro do mundo (efeito de poder). <paramref name="ToMs"/> = volta no tempo; nulo = a outro universo, que
-/// o hospedeiro escolhe (a casa de quem está fora; senão o mais próximo).</summary>
+/// o hospedeiro escolhe (a casa de quem está fora; senão o mais próximo). <paramref name="Costs"/>: o que o poder já cobrou, para
+/// devolver se o hospedeiro recusar.</summary>
 public sealed record CrossingRequest(
-    NpcId Npc, long AtMs, string Source, long? ToMs = null);
+    NpcId Npc, long AtMs, string Source, long? ToMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null);

@@ -27,6 +27,8 @@ public static class MultiverseEndpoints
             limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
             : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts), _ => false));
 
+        group.MapGet("/jobs/current", () => multiverse.CurrentJob is { } job ? Results.Ok(job) : Results.NotFound());
+
         group.MapGet("/jobs/{jobId:guid}", (Guid jobId) => multiverse.Job(jobId) is { } job ? Results.Ok(job) : Results.NotFound());
 
         group.MapDelete("/jobs/{jobId:guid}", (Guid jobId, string? playerId, HttpContext http, IConfiguration config, AdminAuditStore audit) =>

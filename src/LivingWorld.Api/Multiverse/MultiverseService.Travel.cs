@@ -20,8 +20,12 @@ public sealed partial class MultiverseService
     private MultiverseJobView? _job;
     private string? _jobPlayer;
     private volatile bool _cancel, _calledAway;
+    private Guid _cancelled, _chain; // o andamento cancelado; o que segue em rodadas (a travessia longa de um poder), enquanto segue
 
     public MultiverseJobView? Job(Guid id) => _job is { } job && job.JobId == id ? job : null;
+
+    /// <summary>O andamento da travessia ou simulação mais recente: quem abriu a passagem por poder, dentro do mundo, não recebeu id nenhum.</summary>
+    public MultiverseJobView? CurrentJob => _job;
 
     /// <summary>A última simulação sob demanda terminou (os testes esperam por ela; o cliente consulta o andamento).</summary>
     public Task Running { get; private set; } = Task.CompletedTask;
@@ -34,8 +38,8 @@ public sealed partial class MultiverseService
         {
             if (Job(jobId) is not { } job) return Outcome<MultiverseJobView>.Refuse(404, "jobId: simulação desconhecida");
             if (player is not null && player != _jobPlayer) return Outcome<MultiverseJobView>.Refuse(403, "Só quem pediu a simulação a cancela.");
-            if (job.Done) return Outcome<MultiverseJobView>.Refuse(409, "A simulação já terminou.");
-            _cancel = true;
+            if (job.Done && _chain != jobId) return Outcome<MultiverseJobView>.Refuse(409, "A simulação já terminou.");
+            (_cancel, _cancelled) = (true, jobId);
             return job;
         }
     }
@@ -65,10 +69,7 @@ public sealed partial class MultiverseService
                 if (toMs < world.CurrentDate.TotalMilliseconds && !_library.Instants(here).Any(i => i.Tick * WorldMillis.PerHour <= toMs))
                     return Outcome<JumpResponse>.Refuse(404, "toMs: não há instante gravado tão antigo nesta linha");
                 if (Full(registry, world.Multiverse!.Rules) is { } full)
-                {
-                    if (voyager is { Paid: true }) CrossingRoll.Fizzle(world, _library.ContextOf(world), npc!);
                     return Outcome<JumpResponse>.Refuse(409, full);
-                }
                 attempt = new CrossingAttempt(ResolutionResult.Success, toMs, 0);
                 if (npc is not null)
                 {
@@ -135,7 +136,9 @@ public sealed partial class MultiverseService
     /// <summary>Entra em <paramref name="id"/>. Se ele ficou parado, vive antes o que faltou (até o orçamento do cenário por pedido),
     /// em segundo plano; o universo de partida espera. <paramref name="voyager"/> paga e rola antes (só quando dá para chegar
     /// neste pedido) e parte no fim, quando há onde chegar.</summary>
-    public Outcome<MultiverseJobView> Enter(Guid id, Voyager? voyager = null)
+    public Outcome<MultiverseJobView> Enter(Guid id, Voyager? voyager = null) => Enter(id, voyager, Guid.NewGuid());
+
+    private Outcome<MultiverseJobView> Enter(Guid id, Voyager? voyager, Guid jobId)
     {
         lock (_doors)
         {
@@ -169,7 +172,7 @@ public sealed partial class MultiverseService
                     long from = world.CurrentDate.TotalMilliseconds;
                     long now = registry.NowMs(registry.Find(id)!) / WorldMillis.PerHour * WorldMillis.PerHour; // a dívida se paga em horas cheias
                     long to = Math.Min(now, from + world.Multiverse!.Rules.CatchUpMaxDays * DayMs(world));
-                    job = new MultiverseJobView(Guid.NewGuid(), id, "simulating", from, from, Math.Max(from, to), 0, false, false, to < now, false, "", voyager?.Npc.Value);
+                    job = new MultiverseJobView(jobId, id, "simulating", from, from, Math.Max(from, to), 0, false, false, to < now, false, "", voyager?.Npc.Value);
                     if (voyager is not null && !job.Partial)
                     {
                         if (Unfit(origin, voyager, out var npc, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
@@ -211,23 +214,24 @@ public sealed partial class MultiverseService
     /// (<see cref="SavedWorldLibrary.Moving"/>); a pausa e a velocidade de quem joga não são tocadas.</summary>
     private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive)
     {
-        (_job, _jobPlayer, _cancel) = (job, voyager?.PlayerId, false);
+        (_job, _jobPlayer, _cancel) = (job, voyager?.PlayerId, _cancelled == job.JobId);
         Running = Task.Run(() =>
         {
             try
             {
                 bool whole = Live(job, world, sink);
-                bool enter = whole && !job.Partial && arrive is not null;
+                bool stopped = !whole || _cancel;
+                bool enter = !stopped && !job.Partial && arrive is not null;
                 var body = enter ? arrive!() : null;
                 lock (_library.Gate)
                     _job = _job! with
                     {
-                        Stage = enter ? "arrived" : whole ? "done" : "cancelled",
+                        Stage = enter ? "arrived" : stopped ? "cancelled" : "done",
                         Progress = whole ? 1 : _job.Progress,
                         AtMs = world.CurrentDate.TotalMilliseconds,
                         Done = true,
                         Entered = enter,
-                        Partial = job.Partial || !whole,
+                        Partial = job.Partial || stopped,
                         NpcId = body?.Value ?? _job.NpcId,
                     };
             }

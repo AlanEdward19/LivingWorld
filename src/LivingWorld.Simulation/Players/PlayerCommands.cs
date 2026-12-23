@@ -309,6 +309,31 @@ public static class PlayerCommands
         return true;
     }
 
+    /// <summary>#690: <paramref name="playerId"/> chegou de outro universo no corpo <paramref name="arrived"/>. Quem ele conduzia aqui não sai do
+    /// mundo (não é o jogador que sai do jogo): retoma a própria vida, ao lado de quem chegou. Com <paramref name="own"/>, o personagem
+    /// dele passa a ser o corpo que chegou, e o outro eu que esperava fora do mundo volta a ele.</summary>
+    internal static void Supersede(WorldState world, TickContext ctx, string playerId, NpcId arrived, bool own)
+    {
+        foreach (var other in world.Npcs.Where(n => n.Id != arrived && (n.ControllerId == playerId || own && n.PlayerCharacterOf == playerId)).ToArray())
+        {
+            if (own && other.PlayerCharacterOf == playerId) other.MarkPlayerCharacter(null);
+            if (other.ControllerId == playerId)
+            {
+                PossessionWill.Release(world, other, ctx.CurrentTick);
+                PossessionContest.End(world, other, ctx.CurrentTick);
+                ReleaseBody(world, other);
+            }
+            else if (other is { IsAway: true, DeathDate: null } && world.Multiverse?.Absent.Any(a => a.Home == other.Id) != true)
+            {
+                PlayerAway.Return(world, ctx, other);
+                LateReturn.Apply(world, ctx, other, LateReturn.ByPlayer);
+                other.Reappear();
+                LivingWorld.Simulation.Population.Lifecycle.MortalitySystem.CoverUntilNextSweep(world, ctx, other);
+                LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, other.Id.Value, ctx.CurrentTick + 1);
+            }
+        }
+    }
+
     /// <summary>#273: o corpo solto volta ao motor. Quem dormia segue dormindo (soltá-lo no meio da noite o acordava e ele ficava com sono 14); o resto recomeça a escolha do zero. O motor o acorda já.</summary>
     internal static void ReleaseBody(WorldState world, Npc npc)
     {

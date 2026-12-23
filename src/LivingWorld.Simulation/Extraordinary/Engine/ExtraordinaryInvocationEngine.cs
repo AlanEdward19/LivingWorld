@@ -94,11 +94,21 @@ public static class ExtraordinaryInvocationEngine
                 WorldEventKind.ExtraordinaryEffectApplied, $"{prefix}{effect.Token}", source, priorId);
         }
         PowerUseCounter.RecordSuccessfulUse(world, invocation.CarrierId);
+        if (world.Multiverse is { Requests.Count: > 0 } && plan.Costs.Count > 0) // #690: o hospedeiro pode recusar a travessia: o que ela custou vai com o pedido
+            world.TouchMultiverse().Charged(invocation.CarrierId, invocation.PowerId, [.. plan.Costs.Select(c => c.Token)]);
         if (plan.Resolution == ResolutionResult.PartialSuccess)
             ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
 
         return Result<ExtraordinaryInvocationResult>.Ok(new ExtraordinaryInvocationResult(
             invocation.InvocationId, plan.Resolution, plan.Costs.Count, plan.Effects.Count));
+    }
+
+    /// <summary>#690: devolve a <paramref name="carrier"/> o que um poder cobrou por algo que nem chegou a ser tentado
+    /// (<paramref name="costs"/>: as declarações pagas, já na medida cobrada).</summary>
+    public static void Refund(WorldState world, Npc carrier, IReadOnlyList<string> costs)
+    {
+        foreach (string cost in costs)
+            (ExtraordinaryMechanicRegistry.Default.Resolve(cost) as ExtraordinaryMechanic)?.RefundCost(world, carrier, cost);
     }
 
     private static Result<InvocationPlan> Prepare(

@@ -10,7 +10,8 @@ namespace LivingWorld.Simulation.Multiverse;
 /// ancoradas até a volta (ou a morte dele). Com <paramref name="Waiting"/>, ele ainda está no caminho: o destino está parado, e ele
 /// chega quando a história de lá passar por <paramref name="ArrivesAtMs"/>.</summary>
 public sealed record OpenCrossing(string Id, Guid Home, NpcId Person, Guid To,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
 /// <summary>O registro de universos de um multiverso (ADR-0068): fichas, relógio comum, âncoras, coleta e o diário do que atravessa.
 /// Lógica pura, sem disco nem relógio de máquina; quem hospeda guarda o JSON. Universo parado é só a ficha: nada aqui percorre
@@ -110,10 +111,10 @@ public sealed class MultiverseRegistry
         return evt;
     }
 
-    /// <summary>A viagem de uma pessoa é uma só: a nova travessia substitui a anterior.</summary>
+    /// <summary>A viagem de uma pessoa é uma só: a nova travessia substitui a anterior. A cópia dela em outra linha viaja por si.</summary>
     public void Open(OpenCrossing crossing)
     {
-        _crossings.RemoveAll(c => c.Home == crossing.Home && c.Person == crossing.Person);
+        _crossings.RemoveAll(c => c.Home == crossing.Home && c.Person == crossing.Person && c.SplitAt == crossing.SplitAt);
         _crossings.Add(crossing);
     }
 

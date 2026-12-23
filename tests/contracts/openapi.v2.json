@@ -2919,6 +2919,18 @@
         ]
       }
     },
+    "/multiverse/jobs/current": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/multiverse/jobs/{jobId}": {
       "delete": {
         "parameters": [

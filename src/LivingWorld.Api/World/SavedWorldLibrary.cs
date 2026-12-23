@@ -279,7 +279,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             if (id == _current) return 409;
             if (!_info.ContainsKey(id)) return 404;
-            if (Moving?.Invoke() is not null) return 409;
+            if (Moving?.Invoke() is not null || Held?.Invoke(id) is not null) return 409;
             if (_info[id].Line is not null) return DeleteLine(id);
             // as linhas moram no arquivo da raiz: a raiz só sai com todas elas, e nunca com uma aberta
             if (_info[_current].Line?.FileId == id) return 409;
@@ -293,6 +293,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
                 File.Delete(Path.Combine(_directory, $"{id:D}.multiverse.json")); // #690
             }
             _info.Remove(id);
+            Deleted?.Invoke(id);
             return 204;
         }
     }
