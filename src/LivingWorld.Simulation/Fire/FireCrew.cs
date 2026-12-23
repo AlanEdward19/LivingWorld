@@ -4,12 +4,15 @@ using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
@@ -17,38 +20,6 @@ using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Fire;
-
-/// <summary>#210: onde está cada vivo neste passo, montado uma vez para todos os focos (só com fogo aceso).</summary>
-internal sealed class FireCrowd(WorldState world)
-{
-    internal readonly record struct Body(Npc Npc, CellCoord At, long? Inside);
-
-    private List<Body>? _all;
-
-    public List<Body> All
-    {
-        get
-        {
-            if (_all is not null) return _all;
-            _all = [];
-            foreach (var npc in world.AliveNpcIndex.Alive)
-            {
-                if (CareerWork.IsAway(world, npc)) continue; // fora do mapa
-                bool walking = npc.CurrentAction == ActionType.Travel; // já saiu de onde a posição guardada diz
-                _all.Add(new Body(npc, PlayerGround.PoseOf(world, npc), walking ? null : PlayerGround.InsideBuilding(world, npc)));
-            }
-
-            _all.Sort(static (a, b) => a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
-            return _all;
-        }
-    }
-
-    public void Moved(Npc npc, CellCoord to)
-    {
-        int i = _all!.FindIndex(b => b.Npc.Id == npc.Id);
-        if (i >= 0) _all[i] = new Body(npc, to, null);
-    }
-}
 
 /// <summary>#210: a gente diante do fogo: quem dorme acorda com a fumaça ou o grito, quem está dentro sai (e leva quem não anda), quem ouve
 /// corre com balde, quem ficou se fere ou morre. Quem está nisso fica fora da rotina (<see cref="Fires.Holds"/>) até o fogo acabar.</summary>
@@ -70,7 +41,7 @@ internal static class FireCrew
         List<CellCoord> Spots() => spots ??= SpotsAround(world, fire, building);
 
         if (building is not null) Evacuate(world, ctx, rules, fire, building, crowd, rng, Spots, now);
-        Arrive(world, ctx, rules, fire, rng, now);
+        Arrive(world, ctx, rules, fire, crowd, rng, now);
         if (fire.NoticedMs > 0 && fire.Crew.Count < rules.MaxCrew) Muster(world, ctx, rules, fire, building, crowd, rng, Spots, now);
     }
 
@@ -78,7 +49,7 @@ internal static class FireCrew
     {
         double sight = rules.NoticeCells * (1 + 2 * heat);
         var box = Fires.BoxOf(world, fire);
-        foreach (var body in crowd.All)
+        foreach (var body in crowd.Near(box, sight))
         {
             bool inside = building is not null && body.Inside == fire.Target;
             if (body.Npc.CurrentAction == ActionType.Sleep)
@@ -99,8 +70,8 @@ internal static class FireCrew
     private static void Evacuate(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Building building, FireCrowd crowd, WorldRng rng, Func<List<CellCoord>> spots, long now)
     {
         List<Npc>? inside = null;
-        foreach (var body in crowd.All)
-            if (body.Inside == fire.Target && body.Npc.IsAlive) (inside ??= []).Add(body.Npc);
+        foreach (var body in crowd.InsideOf(fire.Target))
+            if (body.Npc.IsAlive) (inside ??= []).Add(body.Npc);
         if (inside is null) return;
 
         long hours = ctx.CurrentTick;
@@ -154,18 +125,58 @@ internal static class FireCrew
 
     private static void Out(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc, FireCrowd crowd, Func<List<CellCoord>> spots, long now)
     {
+        HeldBody.Release(world, ctx, npc); // o cativo sai com os outros e não é posto de volta
+        if (Visits.Holds(world, npc))
+        {
+            Visits.GoHomeNow(world, ctx, npc); // a visita acaba na soleira
+            crowd.Away(npc);
+            return;
+        }
+
         bool free = !Bound(world, npc);
         if (free) Fainting.Drop(world, ctx, npc, ctx.CurrentMs);
+        var at = IndoorCell(world, npc, fire);
         npc.ExitBuilding();
+        npc.SetFine(null);
         var around = spots();
         var to = around.Count > 0 ? around[(int)(npc.Id.Value % Math.Min(around.Count, 12))] : npc.CurrentLocation;
-        npc.SetFine(null);
-        npc.MoveTo(to, ctx.CurrentTick);
-        crowd.Moved(npc, to);
-        if (!free) return; // caído ou de visita: quem o levou o deixou lá fora, a cena dele segue
-        bool fights = CanFight(world, rules, npc) && fire.Crew.Count < rules.MaxCrew;
-        Hold(npc, fire, ctx.CurrentMs, rules, fights ? Fight : Flee, to);
-        if (fights) fire.Crew.Add(new FireHand { Npc = npc.Id.Value, ArrivesMs = now });
+        if (!free)
+        {
+            // caído: quem o levou o deixou lá fora, a cena dele segue
+            npc.MoveTo(to, ctx.CurrentTick);
+            crowd.Away(npc);
+            return;
+        }
+
+        bool fights = CanFight(world, rules, npc) && fire.Crew.Count < rules.MaxCrew && !IsSpent(world, fire, npc);
+        npc.MoveTo(at, ctx.CurrentTick);
+        long arrives = Send(world, ctx, rules, fire, npc, fights ? Fight : Flee, at, to, now, 0);
+        crowd.Left(npc);
+        if (fights) fire.Crew.Add(new FireHand { Npc = npc.Id.Value, ArrivesMs = arrives });
+    }
+
+    /// <summary>De que célula do chão o corpo começa a sair: a em que está; de um andar que passa da planta do térreo, a da porta.</summary>
+    private static CellCoord IndoorCell(WorldState world, Npc npc, ActiveFire fire)
+    {
+        var at = PlayerGround.PoseOf(world, npc);
+        if (PlayerGround.BuildingIdAt(world, at) == fire.Target) return at;
+        return world.FindBuilding(new BuildingId(fire.Target)) is { } building && PlayerGround.DoorOf(building) is { } door ? door.Door : at;
+    }
+
+    /// <summary>Põe o corpo a correr de <paramref name="from"/> até <paramref name="to"/>, pela porta e pela rua (<see cref="FireExit"/>). Devolve quando chega.</summary>
+    private static long Send(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc, string use, CellCoord from, CellCoord to, long now, long delayMs)
+    {
+        long clock = ctx.CurrentMs;
+        Hold(npc, fire, clock, rules, use, to);
+        if (from == to) return now;
+        var path = FireExit.Path(world, npc, from, to);
+        double cells = 0;
+        for (int i = 1; i < path.Count; i++) cells += path[i].X != path[i - 1].X && path[i].Y != path[i - 1].Y ? Math.Sqrt(2) : Math.Max(Math.Abs(path[i].X - path[i - 1].X), Math.Abs(path[i].Y - path[i - 1].Y));
+        long arrives = now + delayMs + (long)(cells * WorldScale.CellMeters / rules.RunMps * 1000);
+        npc.SetCurrentActionAtMs(ActionType.Travel, clock);
+        npc.SetTravelLeg(to, Math.Max(clock + 1, arrives));
+        ctx.ScheduleEventAtMs(arrives, FireSystem.SystemName, $"{FireSystem.LandPayload}|{npc.Id.Value}|{fire.Id}");
+        return arrives;
     }
 
     private static void Hold(Npc npc, ActiveFire fire, long now, FireRules rules, string use, CellCoord to)
@@ -173,6 +184,14 @@ internal static class FireCrew
         long until = now + rules.MaxHoldMinutes * 60_000L;
         npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use, Units = fire.Id, Building = fire.Kind == FireTarget.Building ? fire.Target : 0, CellX = to.X, CellY = to.Y });
         npc.Step(until, 0, now);
+    }
+
+    /// <summary>Já apagou este incêndio até cair de cansaço: descansa, não volta à turma.</summary>
+    private static bool IsSpent(WorldState world, ActiveFire fire, Npc npc)
+    {
+        foreach (var other in world.Fire!.Active)
+            if (other.Outbreak == fire.Outbreak && other.Spent.Contains(npc.Id.Value)) return true;
+        return false;
     }
 
     // ---------------------------------------------------------------- quem acode
@@ -184,12 +203,12 @@ internal static class FireCrew
     {
         var box = Fires.BoxOf(world, fire);
         List<(double Far, Npc Npc, CellCoord At, bool Slept)>? near = null;
-        foreach (var body in crowd.All)
+        foreach (var body in crowd.Near(box, rules.AlarmCells))
         {
             double far = Fires.Gap(box, (body.At.X, body.At.Y, body.At.X, body.At.Y));
             bool slept = body.Npc.CurrentAction == ActionType.Sleep;
             if (far > rules.AlarmCells || slept && far > rules.ShoutCells) continue;
-            if (!body.Npc.IsAlive || Bound(world, body.Npc) || !CanFight(world, rules, body.Npc)) continue;
+            if (!body.Npc.IsAlive || Bound(world, body.Npc) || !CanFight(world, rules, body.Npc) || IsSpent(world, fire, body.Npc)) continue;
             if (slept && rng.NextDouble() >= rules.HearPerStep) continue; // ainda não ouviu
             (near ??= []).Add((far, body.Npc, body.At, slept));
         }
@@ -209,47 +228,50 @@ internal static class FireCrew
             if (npc.CurrentLocation != at) npc.MoveTo(at, ctx.CurrentTick); // quem viajava larga a viagem onde está
             var around = spots();
             var to = around.Count > 0 ? around[(fire.Crew.Count * 5 + 3) % around.Count] : new CellCoord(fire.X, fire.Y);
-            long arrives = now + (long)(far * WorldScale.CellMeters * 1.3 / rules.RunMps * 1000) + (slept ? rules.RiseSeconds * 1000L : 0);
-            Hold(npc, fire, clock, rules, Fight, to);
-            if (at != to)
-            {
-                npc.SetCurrentActionAtMs(ActionType.Travel, clock);
-                npc.SetTravelLeg(to, Math.Max(clock + 1, arrives));
-            }
-
+            long arrives = Send(world, ctx, rules, fire, npc, Fight, at, to, now, slept ? rules.RiseSeconds * 1000L : 0);
+            crowd.Left(npc);
             fire.Crew.Add(new FireHand { Npc = npc.Id.Value, ArrivesMs = arrives });
         }
     }
 
-    private static void Arrive(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, WorldRng rng, long now)
+    private static void Arrive(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, FireCrowd crowd, WorldRng rng, long now)
     {
         for (int i = fire.Crew.Count - 1; i >= 0; i--)
         {
             var hand = fire.Crew[i];
             if (world.FindNpc(new NpcId(hand.Npc)) is not { IsAlive: true } npc || !Fires.Holds(npc)) { fire.Crew.RemoveAt(i); continue; }
-            if (ctx.CurrentMs >= npc.BodyTask!.UntilMs) { fire.Crew.RemoveAt(i); Free(world, npc); continue; } // exausto: volta à vida dele
+            if (ctx.CurrentMs >= npc.BodyTask!.UntilMs) { fire.Crew.RemoveAt(i); fire.Spent.Add(hand.Npc); Free(world, npc); continue; } // exausto: volta à vida dele
             if (now < hand.ArrivesMs) continue;
-            if (npc.CurrentAction == ActionType.Travel)
-            {
-                npc.MoveTo(new CellCoord(npc.BodyTask.CellX, npc.BodyTask.CellY), ctx.CurrentTick);
-                npc.SetCurrentActionAtMs(ActionType.Idle, ctx.CurrentMs);
-            }
 
             // brasa, telha que cai: queima leve em quem apaga, raramente
             if (rng.NextDouble() < 0.01 * fire.HeatPm / 1000) npc.SetHealth(Math.Max(Math.Min(npc.Health, AliveNpcIndex.EndangeredHealth + 1), npc.Health - 10));
         }
+
+        foreach (var npc in crowd.Held) // quem só fugiu
+        {
+            if (!npc.IsAlive || npc.BodyTask is not { Action: Action, Use: Flee } task || task.Units != fire.Id) continue;
+            if (ctx.CurrentMs >= task.UntilMs) Free(world, npc);
+        }
+    }
+
+    /// <summary>Chegou aonde corria (o evento marcado na saída).</summary>
+    internal static void Land(WorldState world, TickContext ctx, long id, long fire)
+    {
+        if (world.FindNpc(new NpcId(id)) is not { IsAlive: true, CurrentAction: ActionType.Travel, BodyTask: { Action: Action } task } npc || task.Units != fire) return;
+        npc.MoveTo(new CellCoord(task.CellX, task.CellY), ctx.CurrentTick);
+        npc.SetCurrentActionAtMs(ActionType.Idle, ctx.CurrentMs);
     }
 
     /// <summary>Quanto de calor (milésimos) a gente tira neste passo: a água da casa primeiro, depois a fonte mais perto a pé, a encanada e a
     /// brigada; sem água, só abafar e abrir aceiro.</summary>
-    internal static double Douse(WorldState world, FireRules rules, ActiveFire fire, Building? building, long now)
+    internal static double Douse(WorldState world, FireRules rules, ActiveFire fire, Building? building, FireCrowd crowd, long now)
     {
         long stepMs = rules.StepMinutes * 60_000L;
         double hands = 0; // gente × passo inteiro
         foreach (var hand in fire.Crew) hands += Math.Clamp((now - hand.ArrivesMs) / (double)stepMs, hand.ArrivesMs <= now ? 0.2 : 0, 1);
         if (fire.NoticedMs > 0)
-            foreach (var body in world.AliveNpcIndex.Alive) // o corpo de um jogador ao lado do fogo, do lado de fora, também leva balde
-                if (body.ControllerId is not null && CanFight(world, rules, body) && body.CurrentAction != ActionType.Sleep && Fires.Gap(world, fire, PlayerGround.PoseOf(world, body)) is > 0 and <= 4) hands++;
+            foreach (var body in crowd.Players) // o corpo de um jogador ao lado do fogo, do lado de fora, também leva balde
+                if (body.IsAlive && CanFight(world, rules, body) && body.CurrentAction != ActionType.Sleep && Fires.Gap(world, fire, PlayerGround.PoseOf(world, body)) is > 0 and <= 4) hands++;
         double litres = 0;
         if (rules.Brigade is { } brigade && fire.NoticedMs > 0 && now >= fire.NoticedMs + brigade.ArrivesMinutes * 60_000L) litres += (double)brigade.LitresPerMinute * rules.StepMinutes;
         // o fogo pequeno se alcança inteiro; no telhado em chamas quase toda a água se perde no caminho
@@ -260,7 +282,7 @@ internal static class FireCrew
         litres += hands * rules.PipedLitresPerMinute * rules.StepMinutes;
         double busy = 0; // parte do passo gasta com a água de casa
         double fromHome = hands * rules.BucketLitres * seconds / (rules.FillSeconds + 10);
-        if (building is not null && FromStock(world, rules, building, fromHome) is var used and > 0)
+        if (building is not null && FromStock(world, rules, crowd.HomesOf(building), fromHome) is var used and > 0)
         {
             litres += used;
             busy = used / fromHome;
@@ -275,13 +297,13 @@ internal static class FireCrew
         return litres * grip + hands * rules.BeatPm;
     }
 
-    private static double FromStock(WorldState world, FireRules rules, Building building, double wanted)
+    private static double FromStock(WorldState world, FireRules rules, List<Household> homes, double wanted)
     {
         var water = new ResourceType(world.EconomyRules.WaterResourceId);
         double got = 0;
-        foreach (var household in world.Households)
+        foreach (var household in homes)
         {
-            if (household.Dwelling != building.Id || got >= wanted) continue;
+            if (got >= wanted) break;
             long units = Math.Min(household.Stock.GetValueOrDefault(water), (long)Math.Ceiling((wanted - got) / rules.LitresPerStockUnit));
             if (units <= 0 || !household.Withdraw(water, units).IsSuccess) continue;
             world.RecordResourceConsumed(water, units);
@@ -294,13 +316,13 @@ internal static class FireCrew
     // ---------------------------------------------------------------- o fim
 
     /// <summary>Solta quem apagava ou esperava este foco. Devolve quantos de fora da casa ajudaram.</summary>
-    internal static int Release(WorldState world, ActiveFire fire, long now)
+    internal static int Release(WorldState world, ActiveFire fire, FireCrowd crowd, long now)
     {
         int helpers = 0;
         foreach (var hand in fire.Crew)
             if (hand.ArrivesMs <= now) helpers++;
-        foreach (var npc in world.AliveNpcIndex.Alive)
-            if (Fires.Holds(npc) && npc.BodyTask!.Units == fire.Id) Free(world, npc);
+        foreach (var npc in crowd.Held)
+            if (npc.IsAlive && Fires.Holds(npc) && npc.BodyTask!.Units == fire.Id) Free(world, npc);
         return helpers;
     }
 
@@ -315,7 +337,7 @@ internal static class FireCrew
         long now = world.CurrentDate.TotalMilliseconds;
         if (npc.CurrentAction == ActionType.Travel)
         {
-            var at = PlayerGround.PoseOf(world, npc); // ia a caminho: para onde chegou
+            var at = TravelPose.OnLeg(world, npc, now); // ia a caminho: para onde chegou
             npc.MoveTo(at, world.CurrentDate.TotalHours);
             npc.SetCurrentActionAtMs(ActionType.Idle, now);
         }

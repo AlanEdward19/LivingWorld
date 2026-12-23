@@ -188,7 +188,16 @@
   "Width": 24,
   "Height": 24,
   "Seed": 252,
-  "Fire": { "Enabled": true },
+  "Fire": {
+    "Causes": [
+      { "Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80 },
+      { "Id": "oficina", "Kind": "workshop", "Rate": 0.005, "HeatPm": 120 },
+      { "Id": "raio", "Kind": "lightning", "Rate": 0.07, "HeatPm": 200 },
+      { "Id": "criminoso", "Kind": "arson", "Rate": 0.0005, "HeatPm": 160 }
+    ],
+    "PipedLitresPerMinute": 15,
+    "Brigade": { "ArrivesMinutes": 10, "LitresPerMinute": 1000 }
+  },
   "RegionSize": 5,
   "BiomeIds": [
     1

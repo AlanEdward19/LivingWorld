@@ -16,7 +16,7 @@ namespace LivingWorld.Simulation.Fire;
 public sealed class FireSystem : ISimulationSystem
 {
     public const string SystemName = "fire";
-    internal const string StepPayload = "step";
+    internal const string StepPayload = "step", LandPayload = "land";
 
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
@@ -26,7 +26,8 @@ public sealed class FireSystem : ISimulationSystem
         if (world.FireRules is not { } rules) return;
         foreach (var cause in rules.Causes)
             if (cause.Rate > 0) Draw(world, ctx, rules, cause);
-        if (world.Fire!.Damage.Count > 0) FireLosses.Repair(world, rules);
+        if (world.Fire!.Damage.Count > 0) FireLosses.Repair(world, ctx, rules);
+        if (world.Fire.Displaced.Count > 0) FireHomes.Daily(world);
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -41,6 +42,12 @@ public sealed class FireSystem : ISimulationSystem
 
         var p = payload.Split('|');
         if (p.Length < 3) return;
+        if (p[0] == LandPayload)
+        {
+            FireCrew.Land(world, ctx, long.Parse(p[1]), long.Parse(p[2]));
+            return;
+        }
+
         // o tamanho com que o fogo é percebido varia: quase sempre um susto perto do valor da causa, às vezes já várias vezes maior
         double u = ctx.OneShot($"fire-lit:{evt.Id}").NextDouble();
         int heat = Math.Clamp((int)((rules.Cause(p[1])?.HeatPm ?? 80) * (0.5 + 4.5 * u * u * u)), 1, 1000);

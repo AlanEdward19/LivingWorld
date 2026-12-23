@@ -300,7 +300,7 @@ public enum WorldEventKind
     Kidnapped,
 
     /// <summary>Fim do cativeiro (AD-154) — payload: <c>vitimaId|autorId|desfecho|dias|valorPago|casoId</c> (desfecho: resgate, soltura,
-    /// fuga, achada, morte, autor_saiu).</summary>
+    /// fuga, achada, morte, autor_saiu, incendio).</summary>
     KidnappingEnded,
 
     /// <summary>Violência sexual (AD-154), evento abstrato do motor, sem detalhe do ato — payload:

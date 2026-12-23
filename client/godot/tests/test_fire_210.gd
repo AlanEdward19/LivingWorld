@@ -9,6 +9,7 @@ const UseMotion := preload("res://Scenes/use_motion.gd")
 const FireRenderer := preload("res://Scenes/render/fire_renderer.gd")
 
 const Describe := preload("res://Scenes/inspector_describe.gd")
+const DevSteps := preload("res://Scenes/dev_steps.gd")
 
 const HOUSE := 4
 
@@ -114,3 +115,42 @@ func test_the_building_sheet_says_it_is_burning_and_how_much_was_lost() -> void:
 	var text := "\n".join(Describe.building_state(app.world_view.store, app.registry, HOUSE).lines)
 	check(text.contains("Pegando fogo: 2 apagando"), text)
 	check(text.contains("Queimado: 23%"), text)
+
+
+## Quem o motor tira do prédio em chamas sem dizer a rota (desmaiado, carregado) sai desenhado pela porta: nenhum trecho cruza a parede.
+func test_who_is_taken_out_of_the_burning_house_leaves_by_the_door() -> void:
+	var app = await city_app(tree, [fire(1, 600)])
+	var view = app.world_view
+	var house: Dictionary = view.store.buildings[HOUSE]
+	var inside: Vector2i = house.cell + house.footprint[0].cell
+	house.doors = [{"a": Vector2i(1, 3), "b": Vector2i(2, 3), "material": 2}] # abre para baixo (y = 3) na segunda coluna
+	house.footprint = []
+	for x in 4:
+		for y in 3:
+			house.footprint.append({"cell": Vector2i(x, y), "material": 1})
+	inside = house.cell
+	var to: Vector2i = house.cell + Vector2i(-2, 0) # do outro lado da parede da esquerda
+	var id: int = view.npcs.nodes.keys()[0]
+	var actor = view.npcs.nodes[id]
+	view.npcs.clock.paused = false
+	actor.clear_route()
+	actor.move_to(inside, 0.001)
+	view.store.npcs[id].cell = to
+	view.store.npcs[id].route = []
+	view.npcs.on_changed(id, inside, to, actor.action)
+	check(actor.walk != null, "anda por um caminho, não em linha reta")
+	if actor.walk != null:
+		eq(actor.walk.cells, [inside, house.cell + Vector2i(1, 2), house.cell + Vector2i(1, 3), to], "de dentro, a porta, a soleira, o destino")
+	view.store.fires.clear() # controle: sem fogo, a troca de célula de sempre
+	actor.clear_route()
+	actor.move_to(inside, 0.001)
+	view.npcs.on_changed(id, inside, to, actor.action)
+	check(actor.walk == null, "sem fogo nada muda")
+
+
+func test_the_measuring_step_lights_fires_on_the_buildings_near_the_cell_and_only_in_the_drawing() -> void:
+	var app = await city_app(tree, [])
+	eq(DevSteps.light_fires(app.store, Vector2i(3, 3), 5, 900), app.store.buildings.size(), "um foco por prédio que existe")
+	app.store.fires_changed.emit()
+	check(app.world_view.fires.flames.multimesh.instance_count > 0, "arde na tela")
+	check(app.store.fires.keys().all(func(id): return id < 0), "id de teste, nunca o do motor")

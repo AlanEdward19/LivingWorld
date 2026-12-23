@@ -633,7 +633,51 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 		var old_cell: Vector2i = actor.cell
 		_leave(id, old_cell)
 		_join(id, to_cell) # define o lugar na célula nova antes do passo
+		if _out_of_fire(actor, old_cell, to_cell):
+			_finishing[id] = to_cell
+			return
 		actor.move_to(to_cell, walk_seconds(actor, to_cell))
+
+
+## #210: quem o motor tirou de dentro de um prédio em chamas sem dizer a rota (desmaiado, carregado) sai desenhado pela porta e pela soleira,
+## nunca em linha reta pela parede. Quem corre sozinho já traz a rota do motor. Devolve se a saída começou.
+func _out_of_fire(actor, from_cell: Vector2i, to_cell: Vector2i) -> bool:
+	if store.fires.is_empty() or clock.paused or clock.rate <= 0.0:
+		return false
+	for fire in store.fires.values():
+		var building = store.buildings.get(int(fire.building_id))
+		if building == null or not _covers(building, from_cell) or _covers(building, to_cell):
+			continue
+		for door in building.get("doors", []):
+			var way := doorway(building, door)
+			if way.is_empty():
+				continue
+			var cells: Array = [from_cell]
+			for cell in [way[0], way[1], to_cell]:
+				if cell != cells[cells.size() - 1]:
+					cells.append(cell)
+			var meters := 0.0
+			for i in range(1, cells.size()):
+				meters += ground_meters(Grid.to_world(cells[i - 1]), Grid.to_world(cells[i]))
+			return actor.set_route(cells, clock.tick, clock.tick + maxf(meters, 0.1) / float(_pace.get(actor.npc_id, WALK_MPS)) / 3600.0)
+	return false
+
+
+static func _covers(building: Dictionary, cell: Vector2i) -> bool:
+	for entry in building.footprint:
+		if building.cell + entry.cell == cell:
+			return true
+	return false
+
+
+## As duas células de uma abertura (aresta {a, b} em células locais): [a de dentro, a soleira]; vazio se ela não dá para fora.
+static func doorway(building: Dictionary, door: Dictionary) -> Array:
+	var a: Vector2i = building.cell + door.a
+	var one := a
+	var other := a + (Vector2i(-1, 0) if door.a.x == door.b.x else Vector2i(0, -1))
+	if _covers(building, one) == _covers(building, other):
+		return []
+	return [one, other] if _covers(building, one) else [other, one]
 
 
 ## #597 (AD-406): segundos REAIS do passo até `to_cell` no passo da pessoa (a última perna; sem ela, o de referência) e no ritmo do

@@ -107,7 +107,7 @@ public sealed class LodgingSystem : ISimulationSystem
             long bestRent = long.MaxValue;
             foreach (var building in lodgings)
             {
-                if (building.City != household.City || building.Position is null) continue;
+                if (building.City != household.City || building.Position is null || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, building.Id.Value)) continue;
                 long rent = rentOf(building);
                 int occupied = tenants.TryGetValue(building.Id, out var residents) ? residents.Count : 0;
                 if (occupied >= DwellingCapacity.Of(world, building) || rent > head.Wallet.Amount || rent >= bestRent) continue;

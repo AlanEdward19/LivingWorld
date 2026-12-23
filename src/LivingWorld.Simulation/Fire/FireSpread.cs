@@ -24,29 +24,29 @@ internal static class FireSpread
             var crop = fire.Kind == FireTarget.Crop ? world.FindCropAt(new CellCoord(fire.X, fire.Y)) : null;
             if (fire.Kind == FireTarget.Building && building is null || fire.Kind == FireTarget.Crop && (crop is null || crop.Id.Value != fire.Target))
             {
-                Extinguish(world, ctx, fire, "fim", now);
+                Extinguish(world, ctx, fire, "fim", crowd, now);
                 continue;
             }
 
             var weather = FireWeather.At(world, rules, new CellCoord(fire.X, fire.Y));
             var rng = ctx.OneShot($"fire-step:{fire.Id}:{now}");
             FireCrew.React(world, ctx, rules, fire, building, crowd, rng, now);
-            string how = Burn(world, ctx, rules, fire, building, crop, weather, now);
-            if (fire.HeatPm < rules.OutBelowPm || fire.BurntPm >= 1000) { Extinguish(world, ctx, fire, fire.BurntPm >= 985 ? "fim" : how, now); continue; }
-            if (fire.HeatPm >= rules.SpreadFromPm) Jump(world, ctx, rules, fire, weather, rng, now);
+            string how = Burn(world, ctx, rules, fire, building, crop, weather, crowd, now);
+            if (fire.HeatPm < rules.OutBelowPm || fire.BurntPm >= 1000) { Extinguish(world, ctx, fire, fire.BurntPm >= 985 ? "fim" : how, crowd, now); continue; }
+            if (fire.HeatPm >= rules.SpreadFromPm) Jump(world, ctx, rules, fire, weather, crowd, rng, now);
         }
 
         world.TouchFire();
     }
 
     /// <summary>Cresce, é apagado e consome. Devolve o que mais o segurou neste passo (<c>agua</c>, <c>chuva</c> ou <c>fim</c>).</summary>
-    private static string Burn(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Building? building, CropBatch? crop, FireWeather weather, long now)
+    private static string Burn(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Building? building, CropBatch? crop, FireWeather weather, FireCrowd crowd, long now)
     {
         double fuel = building is not null ? Fires.FuelOf(world, building) : crop is not null ? Fires.FuelOf(world, crop) : rules.Fuels.WoodsPm;
         double dry = building is not null ? 0.5 + weather.Dryness / 2 : weather.Dryness; // dentro de casa o teto e a parede tiram metade do tempo
         double left = 1000 - fire.BurntPm;
         double heat = Math.Min(left, fire.HeatPm + rules.GrowthPerStep * (0.5 + fuel / 2000) * dry * fire.HeatPm * (left - fire.HeatPm) / 1000);
-        double water = FireCrew.Douse(world, rules, fire, building, now), rain = rules.RainPmPerStep * weather.Rain * (building is not null ? 1 / 3.0 : 1);
+        double water = FireCrew.Douse(world, rules, fire, building, crowd, now), rain = rules.RainPmPerStep * weather.Rain * (building is not null ? 1 / 3.0 : 1);
         heat = Math.Max(0, heat - water - rain);
         int before = fire.BurntPm;
         fire.HeatPm = (int)heat;
@@ -55,10 +55,10 @@ internal static class FireSpread
         return water >= rain && water > 0 ? "agua" : rain > 0 ? "chuva" : "fim";
     }
 
-    private static void Extinguish(WorldState world, TickContext ctx, ActiveFire fire, string how, long now)
+    private static void Extinguish(WorldState world, TickContext ctx, ActiveFire fire, string how, FireCrowd crowd, long now)
     {
         world.Fire!.Active.Remove(fire);
-        int helpers = FireCrew.Release(world, fire, now);
+        int helpers = FireCrew.Release(world, fire, crowd, now);
         long out_ = ctx.LogEvent(WorldEventKind.FireOut, $"{fire.Id}|{fire.X}|{fire.Y}|{Fires.NameOf(fire.Kind)}|{fire.Target}|{fire.Cause}|{fire.BurntPm}|"
             + $"{(now - fire.StartMs) / 60_000}|{helpers}|{fire.Dead}|{how}", FireSystem.SystemName, fire.EventId);
         FireLosses.Settle(world, ctx, fire, out_, now);
@@ -74,7 +74,7 @@ internal static class FireSpread
 
     // ---------------------------------------------------------------- de um para o outro
 
-    private static void Jump(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, FireWeather weather, WorldRng rng, long now)
+    private static void Jump(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, FireWeather weather, FireCrowd crowd, WorldRng rng, long now)
     {
         var box = Fires.BoxOf(world, fire);
         double reach = rules.SpreadCells + rules.SpreadCellsPerWindMs * weather.WindMs;
@@ -90,7 +90,7 @@ internal static class FireSpread
 
         int far = (int)reach + 40; // o canto de um prédio fica no máximo a isto da borda dele
         List<Building>? caught = null;
-        foreach (var other in world.Buildings)
+        foreach (var other in crowd.BuildingsNear(box, far))
         {
             if (other.Position is not { } at || other.UnderWork is not null || other.Id.Value == fire.Target && fire.Kind == FireTarget.Building
                 || at.X < box.X0 - far || at.X > box.X1 + far || at.Y < box.Y0 - far || at.Y > box.Y1 + far) continue;
@@ -104,7 +104,7 @@ internal static class FireSpread
                     Fires.Start(world, ctx, FireTarget.Building, other.Id.Value, other.Position!.Value, fire.Cause, null, fire, null, now);
 
         List<CropBatch>? fields = null;
-        foreach (var crop in world.ActiveCropBatches)
+        foreach (var crop in crowd.CropsNear(box, reach + Fires.CropRadius))
         {
             var at = crop.Plot;
             if (Fires.FuelOf(world, crop) is var fuel and > 0

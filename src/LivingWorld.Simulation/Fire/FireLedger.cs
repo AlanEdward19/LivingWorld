@@ -12,15 +12,6 @@ public sealed class FireHand
     public long ArrivesMs { get; set; }
 }
 
-/// <summary>#210: o que um foco já levou de um estoque (vira um evento só, quando ele acaba).</summary>
-public sealed class FireLoss
-{
-    /// <summary>A casa ou a oficina dona do estoque.</summary>
-    public long Owner { get; set; }
-    public int Resource { get; set; }
-    public long Units { get; set; }
-}
-
 /// <summary>#210: um foco aceso, estado canônico do mundo. Milésimos: <see cref="HeatPm"/> o fogo agora, <see cref="BurntPm"/> o que já queimou.</summary>
 public sealed class ActiveFire
 {
@@ -42,7 +33,8 @@ public sealed class ActiveFire
     public long NoticedMs { get; set; }
     public int Dead { get; set; }
     public List<FireHand> Crew { get; set; } = [];
-    public List<FireLoss> Lost { get; set; } = [];
+    /// <summary>Quem já apagou este foco até a exaustão: não é chamado de novo.</summary>
+    public List<long> Spent { get; set; } = [];
 }
 
 /// <summary>#210: onde um foco já acabou enquanto outros ainda ardem: queimado ou encharcado e vigiado, não reacende por fagulha. O livro se
@@ -62,6 +54,17 @@ public sealed class FireDamage
     public int Pm { get; set; }
 }
 
+/// <summary>#210: a família que o fogo tirou de casa e espera a volta: o dono do imóvel se ela morava de aluguel (0 = a casa era dela) e as
+/// contas da casa, paradas desde <see cref="SinceMs"/>.</summary>
+public sealed class FireDisplaced
+{
+    public long Household { get; set; }
+    public long Building { get; set; }
+    public long Landlord { get; set; }
+    public long SinceMs { get; set; }
+    public List<LivingWorld.Simulation.Careers.BillState> Bills { get; set; } = [];
+}
+
 /// <summary>#210: o livro dos incêndios do mundo. Existe só com o bloco <c>Fire</c> no cenário (omitido do snapshot e do hash sem ele).
 /// Focos e estragos em ordem de id.</summary>
 public sealed class FireLedger
@@ -70,6 +73,7 @@ public sealed class FireLedger
     public List<ActiveFire> Active { get; set; } = [];
     public List<FireScar> Scars { get; set; } = [];
     public List<FireDamage> Damage { get; set; } = [];
+    public List<FireDisplaced> Displaced { get; set; } = [];
 
     /// <summary>Quantos focos já houve e quantos prédios se perderam (relatório e leitura).</summary>
     public long Total { get; set; }

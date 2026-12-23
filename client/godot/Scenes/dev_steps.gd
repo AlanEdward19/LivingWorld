@@ -6,6 +6,7 @@ extends RefCounted
 
 
 const Registry := preload("res://Store/entity_registry.gd")
+const FireParse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -1169,6 +1170,24 @@ static func run(app: Node, steps: Array) -> void:
 					await app.get_tree().process_frame
 				await app.get_tree().create_timer(0.3).timeout
 				print("hover: ", app.hover_text.replace("\n", " | "))
+			"fire": # #210 (só medição e captura): `fire:X,Y[,n[,calor]]` acende n focos (padrão 1, calor 0 a 1000, padrão 900) nos prédios mais perto da célula, com quem está em volta jogando água; não mexe no motor. `fire:off` apaga
+				if app.banner != null:
+					app.banner.text = "MEDIDA DE DESEMPENHO: fogo de teste. Isto não é o mundo do jogo."
+					app.banner.visible = arg != "off"
+				for fire_id in app.store.fires.keys():
+					if fire_id < 0:
+						app.store.fires.erase(fire_id)
+				if arg != "off":
+					var fire_args := arg.split(",")
+					var fire_at := Vector2i(int(fire_args[0]), int(fire_args[1]))
+					var lit := light_fires(app.store, fire_at, int(fire_args[2]) if fire_args.size() > 2 else 1, int(fire_args[3]) if fire_args.size() > 3 else 900)
+					var hands := 0
+					for npc_id in app.world_view.npcs.nodes:
+						if hands < lit * 24 and Vector2(app.store.npcs[npc_id].cell - fire_at).length() <= 40.0:
+							app.world_view.npcs._apply_body(app.world_view.npcs.nodes[npc_id], {"state": "firefighting", "label": "Apagando o incêndio", "pose": "douse", "with": null})
+							hands += 1
+					print("fire: focos=", lit, " apagando=", hands)
+				app.store.fires_changed.emit()
 			"stress", "stress_look":
 				if app.banner != null:
 					app.banner.text = "MEDIDA DE DESEMPENHO: pessoas de teste. Isto não é o mundo do jogo."
@@ -2367,3 +2386,16 @@ static func _building_away(app, min_m: float) -> int:
 			best_d = d
 			best = int(id)
 	return best
+
+## #210: focos de teste (id negativo) nos `count` prédios mais perto de `at`, na forma de `Parse.fire`. Devolve quantos acendeu.
+static func light_fires(store, at: Vector2i, count: int, heat: int) -> int:
+	var near: Array = store.buildings.values()
+	near.sort_custom(func(a, b): return (a.cell - at).length_squared() < (b.cell - at).length_squared())
+	var lit := mini(count, near.size())
+	for i in lit:
+		var rect := Rect2i(near[i].cell, Vector2i.ONE)
+		for entry in near[i].footprint:
+			rect = rect.merge(Rect2i(near[i].cell + entry.cell, Vector2i.ONE))
+		store.fires[-1 - i] = FireParse.fire({"id": -1 - i, "kind": "building", "location": {"x": rect.position.x, "y": rect.position.y}, "width": rect.size.x, "height": rect.size.y,
+			"heatPm": heat, "burntPm": 300, "cause": "teste", "crew": 24, "buildingId": int(near[i].id)})
+	return lit

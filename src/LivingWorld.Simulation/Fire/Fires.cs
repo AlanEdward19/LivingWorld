@@ -100,6 +100,10 @@ public static class Fires
         return false;
     }
 
+    /// <summary>Ninguém se muda para lá: queima agora ou o fogo o deixou em ruína.</summary>
+    public static bool Uninhabitable(WorldState world, long building) =>
+        world.Fire is { } ledger && (ledger.Active.Count > 0 && ledger.OfBuilding(building) is not null || ledger.Damage.Count > 0 && ledger.DamageOf(building) >= world.FireRules!.RuinPm);
+
     /// <summary>Quem apaga ou foge de um incêndio está fora da rotina até ele acabar.</summary>
     public static bool Holds(Npc npc) => npc.BodyTask is { Action: FireCrew.Action };
 

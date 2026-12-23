@@ -30,11 +30,12 @@ public class EconomyDepthConservationTests
         }
     }
 
-    private static (WorldState World, WorldClock Clock, LossSink Sink) Load(int seed, int population)
+    private static (WorldState World, WorldClock Clock, LossSink Sink) Load(int seed, int population, string? fire = null)
     {
         var node = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "default.json")))!.AsObject();
         node["Seed"] = seed;
         node["InitialPopulation"] = population;
+        if (fire is not null) node["Fire"] = JsonNode.Parse(fire);
         var loaded = ScenarioLoaderV2.LoadWorld(node.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var sink = new LossSink();
@@ -56,6 +57,30 @@ public class EconomyDepthConservationTests
         // AD-157b: com a carga pessoal ligada, a comida e a água que a pessoa levou de casa estão com ela (voltam à despensa)
         + (world.Invention?.CarriedTotal(resource.Id) ?? 0)
         + (world.Invention?.GroundTotal(resource.Id) ?? 0); // AD-168: o espólio no chão
+
+    /// <summary>#210: com muito fogo (causas centenas de vezes mais comuns), o que queima sai do estoque e vira perda na mesma hora: nada some nem nasce.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Money_and_every_resource_are_conserved_every_day_of_three_years_full_of_fires(int seed)
+    {
+        var (world, clock, sink) = Load(seed, population: 40, fire: """
+            { "Causes": [ { "Id": "cozinha", "Kind": "hearth", "Rate": 1 }, { "Id": "oficina", "Kind": "workshop", "Rate": 1 }, { "Id": "raio", "Kind": "lightning", "Rate": 1 } ] }
+            """);
+        long initialMoney = TotalMoney(world);
+        var resources = new[] { 1, 2, 3, 5 }.Select(id => new ResourceType(id)).ToList();
+        long Balance(ResourceType r) => Stocked(world, r) + world.ResourceConsumed.GetValueOrDefault(r) + sink.Lost.GetValueOrDefault(r.Id) - world.ResourceProduced.GetValueOrDefault(r);
+        var before = resources.ToDictionary(r => r, Balance);
+        for (long tick = 1; tick <= 3 * OneYearInHours; tick++)
+        {
+            clock.Tick(world);
+            if (tick % 24 != 0 && !world.Fire!.Burning) continue; // todo dia, e toda hora com fogo aceso
+            Assert.True(initialMoney + world.MoneyMinted.Amount - world.MoneyDestroyed.Amount == TotalMoney(world), $"tick {tick}: dinheiro");
+            foreach (var r in resources) Assert.True(before[r] == Balance(r), $"tick {tick}, recurso {r.Id}: {before[r]} != {Balance(r)}");
+        }
+
+        Assert.True(world.Fire!.Total > 20, $"só {world.Fire.Total} focos");
+    }
 
     [Theory]
     [InlineData(1)]

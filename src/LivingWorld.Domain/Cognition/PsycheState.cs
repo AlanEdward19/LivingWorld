@@ -64,7 +64,7 @@ public enum LifeEventKind : byte
     Social = 38,
 
     /// <summary>#210: escapou de um incêndio ou perdeu a casa para ele (o impacto vem do bloco <c>Fire</c> do cenário).</summary>
-    HouseFire = 39,
+    HouseFire = 42,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

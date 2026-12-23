@@ -40,6 +40,7 @@ public class FireTests
                 {
                     var before = v.World.Fire.Active.Where(f => f.Kind == FireTarget.Building).SelectMany(f => v.Sleepers(f.Target).Select(n => (f.Target, n))).ToList();
                     v.Clock.Tick(v.World, Step);
+                    v.Clock.Tick(v.World, 60_000); // a corrida até a rua leva alguns segundos
                     woke = before.Any(s => s.n.IsAlive && s.n.CurrentAction != ActionType.Sleep && Fires.Holds(s.n) && PlayerGround.InsideBuilding(v.World, s.n) != s.Target);
                 }
             }

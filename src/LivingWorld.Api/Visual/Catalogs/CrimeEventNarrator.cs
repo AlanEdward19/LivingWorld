@@ -96,6 +96,7 @@ public static class CrimeEventNarrator
         "fuga" => $"{who(0)} fugiu do cativeiro de {who(1)} depois de {at(3)} dias",
         "achada" => $"{who(0)} foi {g(0, "achado", "achada")} pela família no cativeiro de {who(1)} depois de {at(3)} dias",
         "morte" => $"{who(0)} morreu no cativeiro de {who(1)}",
+        "incendio" => $"{who(0)} saiu do cativeiro quando a casa de {who(1)} pegou fogo, depois de {at(3)} dias",
         "autor_saiu" => $"{who(0)} saiu do cativeiro: {who(1)} não está mais na vila",
         _ => $"{who(1)} soltou {who(0)} depois de {at(3)} dias",
     };

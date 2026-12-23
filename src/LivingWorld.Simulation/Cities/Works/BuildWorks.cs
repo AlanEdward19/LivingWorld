@@ -149,7 +149,7 @@ public static class BuildWorks
                 building = [];
                 foreach (var w in world.Ground!.Builds) if (w.Kind == BuildKind.House) building.Add(w.Household);
             }
-            if (building!.Contains(household.Id.Value) || !NeedsHouse(world, household, tenants, host!)) continue;
+            if (building!.Contains(household.Id.Value) || LivingWorld.Simulation.Fire.FireHomes.IsAwaiting(world, household.Id.Value) || !NeedsHouse(world, household, tenants, host!)) continue;
             if (world.FindActiveCity(household.City) is not { } city) continue;
             var members = new List<Npc>();
             bool adult = false;
@@ -201,7 +201,7 @@ public static class BuildWorks
         {
             if (b.City != city.Id || b.UnderWork is not null || b.Position is not { } at || (world.CityRules.Enabled && !bounds.Contains(at))
                 || !IsHouseType(world, b.BuildingTypeId)) continue;
-            if (tenants.GetValueOrDefault(b.Id) > 0) continue;
+            if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
             double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b);
@@ -627,7 +627,8 @@ public static class BuildWorks
         Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
         if (work.Kind == BuildKind.House)
         {
-            if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
+            bool rented = LivingWorld.Simulation.Fire.FireHomes.Rehouse(world, ctx, building); // #210: a casa que o fogo levou devolve quem morava nela
+            if (!rented && world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
                 home.MoveIn(building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
         }
         else LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
