@@ -34,6 +34,7 @@ public class PlayerTexts593Tests
         var marina = world.Npcs.Single(n => n.Name == "Marina");
         var rafael = world.Npcs.Single(n => n.Name == "Rafael");
         Assert.True(service.Incarnate(world, marina.Id, "alan", PossessionMode.Full).IsSuccess);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, marina, false); // #372: o assunto é o passo da porta; sem carreiras no catálogo o corpo livre também se cuida sozinho (ia beber)
         var home = world.FindBuilding(world.Households.First().Dwelling!.Value)!;
         var door = PlayerGround.DoorOf(home)!.Value;
         int dx = door.Doorstep.X - door.Door.X, dy = door.Doorstep.Y - door.Door.Y;
