@@ -47,11 +47,25 @@ histórico **coerentes com as estatísticas agregadas de onde veio**. Se a cidad
 uma fome há dez anos, o ferreiro recém-materializado provavelmente perdeu alguém nela.
 Materialização não é sorteio livre: é amostragem condicionada pelo agregado.
 
+### A casa e o passado de quem sai (#212)
+Bloco opcional `PoolLife` do cenário; sem ele a pessoa chega sozinha, como antes.
+- **Famílias** (`Families`): a casa de cada id reservado sai de uma conta sobre o próprio id. Nada é guardado nem visitado por tick.
+  Quem sai traz a casa toda: cônjuge, pais, filhos, nome de família, domicílio. Cada um que entra no detalhe sai do agregado.
+  O dinheiro das crianças vem com quem encabeça a casa. A família já morava ali: fica com a moradia vazia mais central ou,
+  sem nenhuma, com a dela, posta no lote que escolheria.
+- **Lembranças** (`Memories`): cada item de `Events` diz que fatos do registro da cidade marcam um ano (três mortes de fome, cinco à mão armada).
+  Quem tinha `MinAgeYears` na época chega lembrando; quem é mais velho que a cidade lembra a cidade-mãe. A marca pesa na vida:
+  quem viveu a fome guarda mais comida.
+- O criador de personagem mostra só os adultos; as crianças vêm com a família.
+
 ## Desmaterialização
 
 Um NPC detalhado que perdeu relevância volta a ser estatística. O que é historicamente
 significativo é preservado — feitos, cargos, laços com personagens ainda detalhados,
 relação com o jogador. O resto é descartado sem culpa.
+
+Com `PoolLife.Families`, a casa volta inteira ou não volta: criança crescendo, gravidez, aprendiz, oficina, dom, jogador ou
+parente em outra casa segura todos no detalhe. A despensa fica com a cidade.
 
 ## Conservação
 
