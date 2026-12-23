@@ -6,7 +6,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
-using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;

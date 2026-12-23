@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cities.Spatial;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
@@ -15,8 +14,8 @@ namespace LivingWorld.Simulation.Cities;
 /// <summary>#195: o lugar de uma oficina ou lavoura nova. Quem abre olha alguns lotes de rua da cidade e fica com o que custa menos por
 /// ano, na mesma moeda da escolha da casa (<see cref="Works.HomePlaces"/>: horas pela rota × o valor da hora): a ida de quem vai
 /// trabalhar, a de quem compra ou vende para ela, a queixa de quem mora ao lado do que incomoda e, na lavoura, a terra livre em volta.
-/// Só lê o mundo; sem sorteio. Um ofício que incomoda onde já há outro igual custa menos (a vizinhança já perdeu o sossego): é daí que
-/// sai o bairro de ofício, nenhum lugar é marcado.</summary>
+/// Só lê o mundo; sem sorteio. Um ofício que incomoda onde já há outro igual custa menos (a vizinhança já perdeu o sossego); nenhum lugar
+/// é marcado.</summary>
 internal static class WorkPlaces
 {
     /// <summary>Só onde as idas de cada dia são de verdade: a rua e a busca de água (sem fonte no mapa, a vila é a de antes).</summary>

@@ -1,7 +1,6 @@
 # Onde nasce a oficina, a lavoura e a casa de quem funda (#195)
 
-Quem abre uma oficina compara alguns lotes de rua e fica com o que custa menos por ano. Nada marca bairros no mapa: eles saem da soma
-das escolhas. A casa já escolhia assim ([build-works](build-works.md)); aqui a mesma conta chega ao trabalho.
+Quem abre uma oficina compara alguns lotes de rua e fica com o que custa menos por ano. Nada marca bairros no mapa. A casa já escolhia assim ([build-works](build-works.md)); aqui a mesma conta chega ao trabalho.
 
 ## A conta de cada lote (`WorkPlaces`)
 Tudo na moeda da escolha da casa: horas pela rota × o valor da hora (jornal ÷ jornada).
@@ -9,7 +8,7 @@ Tudo na moeda da escolha da casa: horas pela rota × o valor da hora (jornal ÷ 
 - **Freguesia e insumo**: viagens por ano entre ela e quem usa o que ela faz (insumo, ferramenta) ou faz o que ela consome, em cargas de
   `UnitsPerTrip`; se vende comida, a ida das casas. Com outras do mesmo ofício, a freguesia se reparte.
 - **Incômodo** (`NuisanceByLocationType`): cada família a menos de `NuisanceRadiusCells` perde até `NuisanceDaysPerYear` dias de jornal
-  por ano. A casa que já ouve um ofício igual não perde de novo: a segunda ferraria sai mais barata junto da primeira.
+  por ano. A casa que já ouve um ofício igual não perde de novo.
 - **Terra**, só na lavoura: a caminhada até o canteiro livre mais perto e o dia perdido de quem fica sem terra. O campo de outra lavoura,
   o prédio e a rua não contam como terra.
 
@@ -26,6 +25,8 @@ centro. O valor da casa e os lotes seguintes já partem do largo. Quem funda sem
 `City.FounderHouse` guarda o prédio; o cliente recebe `houseOfFounderId` no prédio e o link na ficha da cidade.
 
 ## Limites
+- **Bairro de ofício ainda não se forma.** A vizinhança que já ouve um martelo só muda o lote da ferraria nova em 2 de 20 sementes: havendo
+  lote longe das casas, ela vai para lá. Falta um motivo para ofícios iguais se juntarem (freguês que compara, carga dividida).
 - Vale só com a rua e a busca de água de verdade e com água no mapa; sem isso, o lote mais perto do largo, como antes.
 - `StreetRules.Places` nulo (`LW_195=off`) devolve a colocação de antes.
 - Os números do incômodo (raio, dias de jornal) são estimativas sem fonte firme. **Precisam de conferência.**

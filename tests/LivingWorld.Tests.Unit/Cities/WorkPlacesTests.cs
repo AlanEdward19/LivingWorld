@@ -1,6 +1,8 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Construction;
@@ -14,17 +16,24 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// <summary>#195: a oficina e a lavoura novas nascem onde a vida de cada dia pede, não no lote mais perto do largo.</summary>
 public class WorkPlacesTests
 {
-    private const int Farm = 1, Forge = 2;
+    private const int Farm = 1, Forge = 2, Quiet = 99;
     private static readonly ulong[] Seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
     private static (CellCoord At, WorldState World, City City) Place(ulong seed, int type, bool on, Func<PlaceRules, PlaceRules>? change = null, int crew = 4)
     {
         var (world, _) = MenuWorlds.Load("cidade-media", seed, r => r with { Places = on ? (change ?? (p => p))(PlaceRules.Default) : null });
+        return (Choose(world, type, crew).Lot, world, world.ActiveCities().OrderBy(c => c.Id.Value).First());
+    }
+
+    /// <summary>O lote que uma obra nova deste tipo escolhe agora, e o prédio que ela faria nele.</summary>
+    private static (CellCoord Lot, Building Built) Choose(WorldState world, int type, int crew = 4)
+    {
         var city = world.ActiveCities().OrderBy(c => c.Id.Value).First();
         var id = new BuildingId(world.NextBuildingId);
         var candidate = new Building(id, city.Id, type, world.CurrentDate.TotalHours, shape: BuildingSizes.For(world, id, type, crew));
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
-        return (WorkPlaces.Resolve(candidate, city, world, bounds, type, crew, founder: null)!.Value.Lot.Position, world, city);
+        var (lot, shape) = WorkPlaces.Resolve(candidate, city, world, bounds, type, crew, founder: null)!.Value;
+        return (lot.Position, new Building(id, city.Id, type, world.CurrentDate.TotalHours, lot.Position, lot.Orientation, shape: shape));
     }
 
     private static int Apart(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
@@ -38,10 +47,16 @@ public class WorkPlacesTests
     public void Rule_off_keeps_the_lot_nearest_to_the_square()
     {
         var (at, world, city) = Place(1, Forge, on: false);
+        Assert.Equal(BySquare(world, city), at);
+    }
+
+    /// <summary>O lote livre mais perto do largo para uma ferraria.</summary>
+    private static CellCoord BySquare(WorldState world, City city)
+    {
         var id = new BuildingId(world.NextBuildingId);
         var candidate = new Building(id, city.Id, Forge, world.CurrentDate.TotalHours, shape: BuildingSizes.For(world, id, Forge, 4));
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
-        Assert.Equal(BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true)!.Value.Lot.Position, at);
+        return BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true)!.Value.Lot.Position;
     }
 
     [Fact]
@@ -103,6 +118,58 @@ public class WorkPlacesTests
             if (on <= off && Apart(at, city.Location) >= Apart(old, city.Location)) better++;
         }
         Assert.True(better >= 9 && sumOn < sumOff, $"mais na borda em {better} de {Seeds.Length}: {sumOn} contra {sumOff} células da vila no campo");
+    }
+
+    /// <summary>A vizinhança que já ouve o martelo custa menos à ferraria nova. O par é o mesmo mundo com um ofício que não incomoda no mesmo lote.
+    /// O efeito existe e nunca é o contrário, mas é raro (medido: 2 de 20): com lote longe das casas a ferraria vai para lá, não para junto da outra.</summary>
+    [Fact]
+    public void A_new_forge_is_never_farther_from_a_forge_than_from_a_quiet_shop_on_the_same_lot()
+    {
+        int nearer = 0, farther = 0;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            int Gap(int neighbour)
+            {
+                var (_, world, city) = Place(seed, Forge, on: true);
+                var at = BySquare(world, city); // no meio das casas
+                var shop = new Building(world.NextBuildingIdAndAdvance(), city.Id, neighbour, 0, at);
+                world.AddBuilding(shop);
+                world.AddWorkplace(new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(neighbour), at, 4, [],
+                    new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city.Id, shop.Id));
+                return Apart(at, Choose(world, Forge).Lot);
+            }
+            int forge = Gap(Forge), quiet = Gap(Quiet);
+            if (forge < quiet) nearer++;
+            if (forge > quiet) farther++;
+        }
+        Assert.True(nearer > 0 && farther == 0, $"mais perto em {nearer}, mais longe em {farther} de 20");
+    }
+
+    /// <summary>Sem água no mapa a vila é a de antes: a oficina fica no lote de sempre e a casa não ouve ofício nenhum.</summary>
+    [Fact]
+    public void A_world_without_water_on_the_map_places_as_before()
+    {
+        static WorldState Dry(bool on)
+        {
+            var (world, _) = MenuWorlds.Load("cidade-media", 2, r => r with { Places = on ? PlaceRules.Default : null });
+            var root = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+            int wet = 0;
+            void Drain(System.Text.Json.Nodes.JsonNode? node)
+            {
+                if (node is System.Text.Json.Nodes.JsonArray list) foreach (var item in list) Drain(item);
+                if (node is not System.Text.Json.Nodes.JsonObject o) return;
+                foreach (var key in o.Select(p => p.Key).ToList())
+                    if (key == "HasWater") { if (o[key]!.GetValue<bool>()) wet++; o[key] = false; }
+                    else Drain(o[key]);
+            }
+            Drain(root);
+            Assert.True(wet > 0);
+            return WorldSnapshot.Deserialize(root.ToJsonString());
+        }
+        var (dryOn, dryOff) = (Dry(on: true), Dry(on: false));
+        foreach (int type in new[] { Farm, Forge }) Assert.Equal(Choose(dryOff, type).Lot, Choose(dryOn, type).Lot);
+        Assert.All(dryOn.Households, h => Assert.Equal(0, WorkPlaces.NuisanceAt(dryOn, h.Location)));
+        Assert.NotEqual(Place(2, Forge, on: false).At, Place(2, Forge, on: true).At); // com água, a mesma semente escolhe outro lote
     }
 
     [Fact]

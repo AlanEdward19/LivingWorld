@@ -1,5 +1,4 @@
 using LivingWorld.Simulation.Cities.Streets;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Tests.Shared.Cities;
 
