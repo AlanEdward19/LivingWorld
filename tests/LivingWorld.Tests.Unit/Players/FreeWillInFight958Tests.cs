@@ -1,9 +1,11 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -198,7 +200,50 @@ public class FreeWillInFight958Tests
         Blow(world, other, who);
 
         Assert.NotEqual(CombatReaction.None, who.Combat!.Reaction);
-        Assert.True(LivingWorld.Simulation.Careers.CareerView.Of(world, who)!.FreeWill);
+        Assert.True(CareerViews.Of(world, who)!.FreeWill);
+    }
+
+    /// <summary>Na forma o aviso crítico pede tempo normal uma vez. Se o jogador acelera de novo, o motor mantém a velocidade e não repete o aviso, nem depois de <c>repeatHours</c>, enquanto a
+    /// necessidade segue na mesma faixa; atendida e crítica outra vez, avisa de novo.</summary>
+    [Fact]
+    public void In_a_form_the_critical_notice_comes_once_per_crossing_and_the_chosen_speed_stays()
+    {
+        var (world, clock, who, _) = Load();
+        var service = new PlayerService(new AllEvents());
+        var host = new SimulationHost(new WorldHost(world, clock));
+        int fast = world.Players.Time.MaxPlayerSpeed;
+        int Warned() => world.Careers!.Notices.Count(n => n.Npc == who.Id.Value && n.Kind == CriticalNeeds.NoticeKind);
+        void Run(double hours, Func<bool> until)
+        {
+            long end = Ms(world) + (long)(hours * WorldMillis.PerHour);
+            for (int i = 0; i < 200_000 && Ms(world) < end && !until(); i++)
+            {
+                foreach (var need in new[] { "hunger", "thirst", "sleep", "hygiene", "bladder", "social" })
+                    if (HomeLife.Value(world, who, need, Ms(world)) < 50) Set(world, who, need, 95);
+                host.Cycle(service);
+            }
+        }
+
+        Assert.DoesNotContain(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!); // sem forma, ele se cuida: o tempo não desce
+        Take(world, who);
+        Assert.Contains(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!);
+        Set(world, who, "fun", 10.5);
+        PlayerCommands.WakeNow(world, who);
+        Assert.True(service.SetSpeed(world, host, "alan", fast).IsSuccess);
+        Run(3, () => Warned() > 0);
+        Assert.Equal(1, Warned());
+
+        Assert.True(service.SetSpeed(world, host, "alan", fast).IsSuccess); // o cliente desceu o tempo; o jogador acelera de novo
+        long start = Ms(world);
+        Run(4.5, () => false);
+        Assert.True(Ms(world) - start >= 4 * WorldMillis.PerHour);
+        Assert.Equal(1, Warned());
+        Assert.True(host.PlayerSpeed == fast || world.Careers!.Notices.Any(n => n.Kind == Visits.DoorbellKind)); // só a campainha desce o tempo no motor
+
+        Set(world, who, "fun", 10.5); // alguém o distraiu, e a diversão volta a cair
+        PlayerCommands.WakeNow(world, who);
+        Run(3, () => Warned() > 1);
+        Assert.Equal(2, Warned());
     }
 
     /// <summary>O fim da luta volta igual nas duas formas de gravar, e quem não lutou não grava nada novo.</summary>

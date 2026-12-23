@@ -39,6 +39,7 @@ Com o livre-arbítrio ligado, "sem ordem" não tira o corpo conduzido do lugar (
 O corpo ainda reage sozinho ao golpe (esquiva, revide, recuo): isso lê só o botão (`CriticalNeeds.FreeWillOn`).
 Vence os dois casos a sede ou a fome na linha de perigo (`TimeRules.CriticalNeedDeficit`); na forma, que pode durar
 dias, também a necessidade do catálogo que já tira saúde. Quem ia para casa por vontade para ao apanhar; a andada que o jogador mandou segue.
+Na forma, o aviso `need-critical` desce o tempo a 1× uma vez; acelerando de novo, só volta se a necessidade for atendida e cruzar a linha outra vez.
 
 ## O que o cliente recebe
 - `strike` 200: `outcome` (Hit), `damage`, `lethal`, `reaction`/`reactionMs`, `readyInMs`, `pose`.

@@ -36,6 +36,10 @@ public static class PlayerStance
         return !Dying(world, npc, now, fighting);
     }
 
+    /// <summary>Desde quando a forma ativa o segura; nulo se ela não segura.</summary>
+    internal static long? HeldByFormSinceMs(WorldState world, Npc npc) =>
+        Holds(world, npc) && world.CarrierOf(npc.Id) is { IsManifested: true, Runtime: { FormId: not null } runtime } ? runtime.FormSinceMs : null;
+
     /// <summary>A sede ou a fome na linha de perigo (<c>TimeRules.CriticalNeedDeficit</c>, a que já desce o tempo). A luta dura segundos, a forma pode durar dias: fora da luta conta também
     /// qualquer necessidade do catálogo que já esteja tirando saúde.</summary>
     private static bool Dying(WorldState world, Npc npc, long nowMs, bool fighting)

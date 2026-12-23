@@ -387,6 +387,9 @@ public static class CriticalNeeds
         world.CareersChanged();
     }
 
+    /// <summary>#958: a necessidade voltou a ficar acima da linha crítica depois de <paramref name="ms"/> (alguém cuidou dela; sozinha ela só cai).</summary>
+    private static bool RoseSince(Npc npc, string id, double line, long ms) => LazyOf(npc, id) is { } need && need.MsOfLastEvent > ms && need.ValueAtLastEvent >= line;
+
     private static string TextOf(WorldState world, NeedCritical rules, string id)
     {
         if (rules.Texts is not null && rules.Texts.TryGetValue(id, out var text)) return text;
@@ -407,14 +410,16 @@ public static class CriticalNeeds
         var ledger = catalog is null ? null : world.CareersLedger();
         bool? wantsBed = null; // uma conta da cama por despertar: as perguntas abaixo (ceia, volta a dormir, ida à cama) são do mesmo instante e do mesmo estado
         bool WantsBedNow() => wantsBed ??= Rhythm.WantsBed(world, npc, nowMs);
+        long? shaped = PlayerStance.HeldByFormSinceMs(world, npc); // #958
         bool tell = npc.ControllerId is not null; // #275: o livro de avisos e a cama por uso são do corpo do jogador; o parceiro cuida de si pelo mesmo caminho (crítico, o que procura, a conta), sem enchê-lo, e deita pela rotina do motor
         for (int ci = 0; ci < critical.Count && tell && ledger is not null; ci++)
         {
-            var (id, value, _) = critical[ci];
+            var (id, value, line) = critical[ci];
             string head = TextOf(world, rules, id);
             bool recent = false;
             foreach (var n in ledger.Notices)
-                if (n.Npc == npc.Id.Value && n.Kind == NoticeKind && n.Text.StartsWith(head, StringComparison.Ordinal) && nowMs - n.Ms < rules.RepeatHours * (long)WorldMillis.PerHour) { recent = true; break; }
+                if (n.Npc == npc.Id.Value && n.Kind == NoticeKind && n.Text.StartsWith(head, StringComparison.Ordinal) && (nowMs - n.Ms < rules.RepeatHours * (long)WorldMillis.PerHour
+                    || shaped is { } since && n.Ms >= since && !RoseSince(npc, id, line, n.Ms))) { recent = true; break; } // #958: na forma o aviso desce o tempo; quem acelera de novo não é parado outra vez pela mesma necessidade na mesma faixa
             if (recent) continue;
             ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, NoticeKind, $"{head} ({(int)Math.Round(value)}%)", (long)Math.Round(value), null, catalog!.Rules.NoticeKeep);
             world.CareersChanged();
