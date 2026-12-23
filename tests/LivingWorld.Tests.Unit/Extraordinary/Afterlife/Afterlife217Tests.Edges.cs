@@ -265,6 +265,7 @@ public sealed partial class Afterlife217Tests
         [LifeEventKind.Possessed] = null,
         [LifeEventKind.Social] = null,
         [LifeEventKind.SawPower] = null,
+        [LifeEventKind.SawDesign] = null, // #176: a peça é de quem a viu nesta vida; o ofício é que passa
         [LifeEventKind.DeadReturned] = null,
         [LifeEventKind.SawGhost] = null,
         [LifeEventKind.PastLifeMet] = null,
