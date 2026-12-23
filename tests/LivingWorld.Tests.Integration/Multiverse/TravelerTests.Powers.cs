@@ -5,6 +5,7 @@ using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Multiverse;
@@ -78,6 +79,35 @@ public partial class TravelerTests
         Assert.Equal((0, null), (Clockwork(host.World, me.Id).Ready, host.World.CarrierOf(me.Id)!.Runtime!.FormId));
     }
 
+    /// <summary>#984: quem abre a passagem de cima do telhado volta à rua, ao lado da casa, com o mundo gravado e reaberto no meio.</summary>
+    [Fact]
+    public void Who_left_from_a_roof_comes_back_to_the_street_beside_the_house()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: new(true, [Timed]));
+        host.Live(4);
+        var me = Embodied(host);
+        Give(host.World, me);
+        var home = host.Library.CurrentId;
+        var house = host.World.Buildings.First(b => b.Position is not null && b.UnderWork is null);
+        var roof = PlayerGround.DoorOf(house)!.Value.Door;
+        long now = host.World.CurrentDate.TotalMilliseconds;
+        int cm = (int)(PowerMobility.ObstacleM(host.World, roof) * 100);
+        me.MoveTo(roof, host.World.CurrentDate.TotalHours);
+        var carrier = host.World.CarrierOf(me.Id)!;
+        host.World.UpsertExtraordinaryCarrier(carrier with { Runtime = (carrier.Runtime ?? new()) with { Air = new PowerAir(JumpPower, PowerAir.Climb, now, now, cm, cm) { ClimbMps = 1, AnchorBuilding = house.Id.Value } } });
+        Assert.Null(PlayerGround.InsideBuilding(host.World, me));
+
+        var jump = host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)! with { ByOrder = true }).Value!;
+        var waiting = host.Library.LoadDormant(home);
+        Assert.True(waiting.FindNpc(me.Id)!.IsAway);
+        Assert.Equal(0, PowerMobility.ObstacleM(waiting, waiting.FindNpc(me.Id)!.CurrentLocation));
+        Assert.Equal(me.Id.Value, Send(host, host.Library.CurrentId, new NpcId(jump.NpcId!.Value), home));
+        var back = host.World.FindNpc(me.Id)!;
+        Assert.True(back.IsAlive);
+        Assert.Null(PowerMobility.AirOf(host.World, back));
+        Assert.Null(PlayerGround.InsideBuilding(host.World, back));
+    }
+
     /// <summary>Quem ganhou corpo novo em casa (o de antes foi retomado sem ele) é, dali em diante, esse corpo: sai e volta como qualquer um.</summary>
     [Fact]
     public void New_body_at_home_goes_out_again_and_comes_back_with_coin_and_cargo()
@@ -129,6 +159,108 @@ public partial class TravelerTests
 
         var next = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20);
         Assert.Equal(200, host.Gateway.Execute(Player, new PlayerCommandRequest(PlayerCommandKind.Incarnate, NpcId: next.Id.Value)).Status);
+    }
+
+    /// <summary>#217: morreu em outro universo e alguém de lá o trouxe de volta. O registro sabe das duas coisas: ninguém o dá por perdido, a casa
+    /// dele e aquela linha voltam a se segurar por ele, e ele pode voltar para casa.</summary>
+    [Theory]
+    [InlineData(true, true)] // a virada do dia vê a morte, e outra vê a volta
+    [InlineData(true, false)] // a volta só é sabida quando o jogador sai de lá
+    [InlineData(false, false)] // morto e de volta entre duas gravações: não chegou a constar
+    public void Who_died_abroad_and_was_brought_back_there_is_not_lost_and_gets_home(bool deathKnown, bool returnKnown)
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: Powers("soul.restore:40", "soul.restore-within:720"));
+        var t = AwayWithCargo(host);
+        Assert.True(host.Enter(t.Line).Entered);
+        Assert.True(host.Gateway.Embody(Player, t.Body, PossessionMode.Common));
+        var abroad = Body(host);
+        NpcDeath.Apply(host.World, Context(host.World), abroad, WorldEventKind.Death, "teste");
+        if (deathKnown) host.Live(1);
+        Assert.Equal(deathKnown ? (1, 0) : (0, 1), (host.Service.Registry()!.Lost.Count, host.Service.Registry()!.Crossings.Count));
+
+        var healer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20);
+        Give(host.World, healer);
+        var cast = ExtraordinaryInvocationEngine.Invoke(host.World, Context(host.World), new ExtraordinaryInvocation(host.World.NextEventId, healer.Id, JumpPower, abroad.Id));
+        Assert.True(cast.IsSuccess, cast.Error);
+        if (returnKnown) host.Live(1);
+        Assert.True(abroad.IsAlive);
+        Assert.True(host.Enter(t.Home).Entered);
+
+        var registry = host.Service.Registry()!;
+        Assert.Empty(registry.Lost);
+        var open = Assert.Single(registry.Crossings);
+        Assert.Equal((t.Home, t.AtHome.Id, t.Line), (open.Home, open.Person, open.To));
+        Assert.Contains("traveler", host.View(t.Line).AnchorKinds);
+        Assert.Contains("homeOfTraveler", host.View(t.Home).AnchorKinds);
+        Assert.Equal(deathKnown ? ["died", "returned"] : [], registry.Journal.Where(e => e.Kind is "died" or "returned").Select(e => e.Kind));
+        Assert.All(registry.Journal.Where(e => e.Kind == "returned"), e => Assert.Equal((t.AtHome.Name, t.Line, t.Home), (e.Payload, e.Universes[0], e.Universes[1])));
+        var refused = host.Gateway.Execute(Player, new PlayerCommandRequest(PlayerCommandKind.Incarnate, NpcId: t.AtHome.Id.Value));
+        Assert.Contains("volte por lá", refused.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("morreu", refused.Error, StringComparison.Ordinal);
+
+        Assert.Equal(t.AtHome.Id, ComeHome(host, t.Line, t.Body, t.Home));
+        Assert.True(host.World.FindNpc(t.AtHome.Id)!.IsAlive);
+        Assert.Empty(host.World.Multiverse!.Absent);
+        Assert.Empty(host.Service.Registry()!.Crossings);
+    }
+
+    /// <summary>#217: trazido de volta e já de partida, sem gravação no meio: sai de lá vivo, não perdido.</summary>
+    [Fact]
+    public void Who_was_brought_back_and_leaves_at_once_is_not_lost()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: Powers("soul.restore:40", "soul.restore-within:720"));
+        var t = AwayWithCargo(host);
+        Assert.True(host.Enter(t.Line).Entered);
+        Assert.True(host.Gateway.Embody(Player, t.Body, PossessionMode.Common));
+        var abroad = Body(host);
+        NpcDeath.Apply(host.World, Context(host.World), abroad, WorldEventKind.Death, "teste");
+        host.Live(1);
+        Assert.Single(host.Service.Registry()!.Lost);
+        var healer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20);
+        Give(host.World, healer);
+        Assert.True(ExtraordinaryInvocationEngine.Invoke(host.World, Context(host.World), new ExtraordinaryInvocation(host.World.NextEventId, healer.Id, JumpPower, abroad.Id)).IsSuccess);
+
+        Assert.Equal(t.AtHome.Id.Value, Send(host, t.Line, t.Body, t.Home));
+
+        Assert.True(host.World.FindNpc(t.AtHome.Id)!.IsAlive);
+        Assert.Empty(host.Service.Registry()!.Lost);
+        Assert.Empty(host.Service.Registry()!.Crossings);
+    }
+
+    /// <summary>#217: quem morreu antes de a linha nascer morreu nas duas. Trazido de volta na filha, vive nela, com o livro dos mortos que ela
+    /// herdou; na mãe segue morto, e a mãe não muda.</summary>
+    [Fact]
+    public void Who_is_brought_back_in_a_line_lives_only_in_that_line()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: Powers("soul.restore:40", "soul.restore-within:720"));
+        host.Live(3);
+        Embodied(host);
+        var dead = host.World.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(host.World.CurrentDate) > 20);
+        NpcDeath.Apply(host.World, Context(host.World), dead, WorldEventKind.Death, "teste");
+        host.Live(2);
+        var home = host.Library.CurrentId;
+        Assert.True(host.Service.Jump(4 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)! with { ByOrder = true }).Ok);
+        var line = host.Library.CurrentId;
+        Assert.NotEqual(home, line);
+        Assert.True(host.Enter(home).Entered);
+        string mother = WorldSnapshot.Serialize(host.World);
+        Assert.True(host.Enter(line).Entered);
+
+        var there = host.World.FindNpc(dead.Id)!;
+        Assert.False(there.IsAlive);
+        Assert.NotNull(host.World.Afterlife!.FallenOf(dead.Id.Value));
+        var healer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20);
+        Give(host.World, healer);
+        var cast = ExtraordinaryInvocationEngine.Invoke(host.World, Context(host.World), new ExtraordinaryInvocation(host.World.NextEventId, healer.Id, JumpPower, dead.Id));
+        Assert.True(cast.IsSuccess, cast.Error);
+        host.Library.Save(host.World); // sem viver outro dia: a mãe alcançaria o relógio comum, e a comparação abaixo é dela
+        Assert.Null(host.World.FindNpc(dead.Id)!.DeathDate);
+        Assert.Null(host.World.Afterlife?.FallenOf(dead.Id.Value));
+
+        Assert.True(host.Enter(home).Entered);
+        Assert.Equal(mother, WorldSnapshot.Serialize(host.World));
+        Assert.NotNull(host.World.FindNpc(dead.Id)!.DeathDate);
+        Assert.Empty(host.Service.Registry()!.Lost);
     }
 
     private static Npc Wearer(MultiverseHost host)
