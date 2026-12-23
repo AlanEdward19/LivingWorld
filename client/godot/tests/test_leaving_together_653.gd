@@ -177,6 +177,87 @@ func test_nobody_overtakes_into_someone_coming_the_other_way() -> void:
 	app.queue_free()
 
 
+## Um vai por `out` e o outro volta por `back`, partindo com `k` meios segundos de diferença. [a menor distância entre os dois corpos, a das linhas
+## sem desvio, o maior passo num quadro, o maior afastamento (células) do corpo à linha das células da rota], no meio do caminho (as pontas não).
+func _cross(app, out: Array, back: Array, k: int, id: int) -> Array:
+	var npcs = app.world_view.npcs
+	var t0 := 11 * H + k * 200000
+	npcs.clock.tick = float(t0) / H
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(id, S.xy(out), t0, t0 + out.size() * 1150), _leg(id + 1, S.xy(back), t0 + k * 500, t0 + k * 500 + back.size() * 1150)]}))
+	var seen := [INF, INF, 0.0, 0.0]
+	var was := Vector3.INF
+	for f in int((out.size() * 1.15 + k * 0.5) / FRAME):
+		npcs.clock.tick += FRAME / 3600.0
+		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+		var a = npcs.nodes[id]
+		var b = npcs.nodes[id + 1]
+		if a.walk == null or b.walk == null or a.walk.taper < 1.0 or b.walk.taper < 1.0:
+			was = Vector3.INF
+			continue
+		seen[0] = minf(seen[0], Vector2(a.position.x - b.position.x, a.position.z - b.position.z).length() * Grid.cell_meters)
+		seen[1] = minf(seen[1], Vector2(a.walk.position.x - b.walk.position.x, a.walk.position.z - b.walk.position.z).length() * Grid.cell_meters)
+		if was != Vector3.INF:
+			seen[2] = maxf(seen[2], Vector2(a.position.x - was.x, a.position.z - was.z).length() * Grid.cell_meters)
+		was = a.position
+		for node in [a, b]:
+			seen[3] = maxf(seen[3], absf((node.position - node.walk.centre).dot(Vector3(-node.walk.heading.z, 0, node.walk.heading.x).normalized())))
+	npcs.on_removed(id)
+	npcs.on_removed(id + 1)
+	return seen
+
+
+const SLANT := [[0, 12], [1, 12], [2, 12], [3, 12], [4, 12], [5, 13], [6, 13], [7, 13], [8, 14], [9, 14], [10, 14], [11, 15], [12, 15], [13, 15], [14, 16]]
+const SLANT_BACK := [[14, 16], [13, 16], [12, 16], [11, 15], [10, 15], [9, 15], [8, 14], [7, 14], [6, 14], [5, 13], [4, 13], [3, 13], [2, 12], [1, 12], [0, 12]]
+
+
+## A ida e a volta pela mesma estrada em diagonal trocam de célula em pontos diferentes (a reta é traçada de cada ponta): sem abrir para quem
+## vem de frente, um atravessava o outro no meio da troca. Controle: as linhas dos dois, sem o desvio, cruzam-se.
+func test_two_people_meeting_on_a_slanted_road_open_to_their_right() -> void:
+	var app = await S.city_app(tree)
+	var control := INF
+	for k in 8:
+		var seen := _cross(app, SLANT, SLANT_BACK, k, 201 + k * 10)
+		control = minf(control, seen[1])
+		check(seen[0] >= 0.4, "partida %d: cruzam-se a %.2f m" % [k, seen[0]])
+		check(seen[2] < 0.12, "partida %d: sem salto ao abrir e ao voltar: %.2f m num quadro" % [k, seen[2]])
+	check(control < 0.3, "controle: sem abrir, as linhas dos dois passam a %.2f m" % control)
+	app.queue_free()
+
+
+## O mesmo na esquina, e na viela (parede dos dois lados), onde o corpo não entra na parede; com água dos dois lados, ninguém pisa nela.
+func test_two_people_meeting_at_a_corner_in_an_alley_or_between_water_stay_on_free_ground() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	var corner: Array = []
+	for x in 8:
+		corner.append([x, 3])
+	for y in range(4, 11):
+		corner.append([7, y])
+	var corner_back := corner.duplicate()
+	corner_back.reverse()
+	for k in 8:
+		var seen := _cross(app, corner, corner_back, k, 301 + k * 10)
+		check(seen[0] >= 0.3, "esquina, partida %d: cruzam-se a %.2f m" % [k, seen[0]])
+	var straight: Array = []
+	for x in 15:
+		straight.append([x, 13])
+	var straight_back := straight.duplicate()
+	straight_back.reverse()
+	_alley(npcs, 13)
+	for k in 4:
+		var seen := _cross(app, straight, straight_back, k, 401 + k * 10)
+		check(seen[0] >= 0.3, "viela, partida %d: cruzam-se a %.2f m" % [k, seen[0]])
+		check(seen[3] * Grid.cell_meters <= 0.75 - 0.22, "viela, partida %d: o corpo fica a %.2f m do meio (a parede está a 0,75)" % [k, seen[3] * Grid.cell_meters])
+	npcs.room.walls = {}
+	npcs.room.forget()
+	npcs.room.water = func(cell: Vector2i) -> bool: return cell.y != 13
+	for k in 4:
+		var seen := _cross(app, straight, straight_back, k, 501 + k * 10)
+		check(seen[0] >= 0.3, "entre a água, partida %d: cruzam-se a %.2f m" % [k, seen[0]])
+		check(seen[3] * Grid.cell_meters <= 0.75 - 0.22, "entre a água, partida %d: o corpo fica a %.2f m do meio (a água está a 0,75)" % [k, seen[3] * Grid.cell_meters])
+	app.queue_free()
+
+
 ## Três no mesmo rumo: enquanto o segundo passa o primeiro, o terceiro espera; ninguém sai da célula da rua (à direita está a parede).
 func test_a_third_person_waits_while_another_overtakes_and_nobody_leaves_the_street_cell() -> void:
 	var app = await S.city_app(tree)

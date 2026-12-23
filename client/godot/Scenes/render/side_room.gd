@@ -32,6 +32,8 @@ static func limits(way: PackedVector3Array, shift: float, half: float, reach: fl
 				var cell := Vector2i(x, y)
 				for rect: Rect2 in room.edges(cell):
 					out = _narrow(out, rect.grow(half), a, dir, right, length)
+				if room.water.is_valid() and room.water.call(cell):
+					out = _narrow(out, Rect2(Vector2(cell), Vector2.ONE).grow(half), a, dir, right, length)
 				if room.posts != null:
 					var clear: float = room.posts.clearance()
 					for post: Vector2 in room.posts.near(Vector2(x, y) + Vector2(0.5, 0.5)):

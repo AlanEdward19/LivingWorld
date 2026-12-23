@@ -41,6 +41,7 @@ var lane_goal := LANE ## #653: para onde a faixa vai aos poucos quando a pessoa 
 const LANE_MPS := 0.7 ## m/s de mundo com que ela vai (o mesmo do desvio, `NpcActor.AVOID_MPS`): de uma vez eram 0,21 m de lado num quadro
 var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
 var halt := 0.0 ## #653: horas de mundo que ainda fica de pé, à espera de quem está onde não cabem dois; cada olhada (`npc_renderer._fit`) renova
+var meet := 0.0 ## #653: o lado que abriu na última olhada para quem vem de frente (`npc_renderer._meeting`); 0 = ninguém
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
 var _last_tick := INF
 var own := false ## #653: a perna nasceu no cliente (`npc_renderer._go`: da entrada ao posto), na hora do desenho: a hora do motor não diz nada dela

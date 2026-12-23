@@ -78,6 +78,8 @@ const PASS_M := 0.7 ## #653: quem anda no mesmo rumo a menos disto (m) de outro 
 const BODY_M := 0.45 ## #653: a largura de um corpo com folga: com outro à frente nesta faixa, espera abrir FOLLOW_M antes de seguir
 const FOLLOW_M := 0.8
 const OVERTAKE_M := 1.1 ## #653: quem é mesmo mais rápido (5%) começa a passar antes de FOLLOW_M: senão seguia atrás para sempre
+const MEET_MIN := 0.02 ## células: na rua reta a faixa já deixa 0,42 m entre os dois; por menos que isto ninguém sai dela
+const MEET_CLOSE_M := 0.35 ## com menos que isto (m) entre os dois, já abertos, um espera o outro passar
 const PASS_LEFT_M := 0.55 ## ... para o meio da rua: a faixa da direita (LANE) menos isto ainda é dentro da própria célula
 const LEVEL_M := 1.5 ## quem está mais alto ou mais baixo que isto (o telhado, a laje, quem voa) não é estorvo nem fila
 const ONCOMING_M := 20.0 ## até onde se olha quem vem de frente antes de tomar a faixa dele, e a folga (m) para voltar à sua
@@ -274,7 +276,12 @@ func _separate() -> void:
 			continue
 		var lead := float(_pace.get(id, WALK_MPS)) / NpcActor.AVOID_MPS
 		var react := _react(lead)
-		actor.avoid_goal = _fit(actor, steer_away(actor.base_position(), actor.heading_now(), _still, id, posts, _passing(id, actor), lead, react), lead, react)
+		var side := _passing(id, actor)
+		var meeting := _meeting(actor, lead, react)
+		var met := _met # `_fit` pode chamar outros
+		actor.avoid_goal = _fit(actor, steer_away(actor.base_position(), actor.heading_now(), _still, id, posts, meeting if meeting != 0.0 else side, lead, react), lead, react)
+		if meeting != 0.0 and _blocker == INF:
+			_wait_turn(actor, met, actor.avoid_goal.length())
 
 
 ## #653: o desvio `goal` no que cabe (`SideRoom`) entre as paredes, as cercas e os postes de todo o caminho até o desvio acabar, e não só ao
@@ -282,7 +289,7 @@ func _separate() -> void:
 ## limite tira a folga de quem está parado, passa pelo outro lado, se lá cabe melhor. Se não cabe dos dois (o vão da porta), quem está
 ## parado dá passagem (`_give_way`) e quem chega espera de pé (`RouteWalk.stand`) o tempo que for: ninguém atravessa ninguém à vista.
 func _fit(actor, goal: Vector3, lead: float, react: float) -> Vector3:
-	if goal == Vector3.ZERO or (room.walls.is_empty() and room.fences.is_empty()):
+	if goal == Vector3.ZERO or (room.walls.is_empty() and room.fences.is_empty() and not room.water.is_valid()):
 		return goal
 	var walk = actor.walk if actor.walk != null and not actor.walk.done else null
 	var heading: Vector3 = actor.heading_now()
@@ -453,6 +460,68 @@ func _passing(id: int, actor) -> float:
 	if past < 0.0 or left_taken or _oncoming(actor, ahead, right, past * walk.pace):
 		return 0.0
 	return -Grid.units(PASS_LEFT_M)
+
+
+## #653: o lado (células, + = direita) que `actor` abre para quem vem de frente. A faixa (LANE) só separa quem anda na mesma linha de células;
+## na estrada em diagonal a ida e a volta trocam de célula em pontos diferentes, e um caía em cima do outro. Os dois medem a folga na linha
+## sem desvio e no mesmo eixo (o meio dos dois rumos): escolhem o mesmo, e cada um abre metade do que falta para a largura de um corpo, à sua
+## direita (à esquerda, se já se cruzam por ali). Começa a tempo de acabar antes de se encontrarem; `_fit` o prende ao chão livre. 0 = ninguém.
+## O corpo do jogador e quem espera de pé estão em `_still`: só quem anda abre por eles (`steer_away`). Quem não tem ninguém de frente olha uma
+## vez a cada duas (o alcance já conta com isso): a maioria, e metade do custo.
+var _met: Array = [] ## de `_meeting`: [quem vem, a folga entre as duas linhas, quanto falta até ele] do que pede mais lado
+func _meeting(actor, lead: float, react: float) -> float:
+	var walk = actor.walk
+	if walk == null or walk.waiting or walk.heading.length_squared() < 0.0001 or (walk.meet == 0.0 and (_frame / STEER_EVERY + actor.npc_id) % 2 == 0):
+		return 0.0
+	var body := Grid.units(BODY_M)
+	var level := Grid.units(LEVEL_M)
+	var base: Vector3 = walk.position
+	var ahead := Vector3(walk.heading.x, 0, walk.heading.z).normalized()
+	var look := react * 2.0 # até duas olhadas
+	var reach := body * lead + look * 2.0 + body # os dois andam: a metade de cada um leva o dobro do chão
+	var far := (reach + 0.5) * (reach + 0.5)
+	var pad := clampf(react, 0.5, 1.0) # o que se anda entre dois índices (STILL_EVERY)
+	var tip := base + ahead * reach
+	var best := 0.0
+	for bx in range(floori((minf(base.x, tip.x) - pad) / PASS_BUCKET), floori((maxf(base.x, tip.x) + pad) / PASS_BUCKET) + 1):
+		for bz in range(floori((minf(base.z, tip.z) - pad) / PASS_BUCKET), floori((maxf(base.z, tip.z) + pad) / PASS_BUCKET) + 1):
+			var there = _walkers.get(Vector2i(bx, bz))
+			if there == null:
+				continue
+			for other in there:
+				if other == actor or not is_instance_valid(other):
+					continue
+				var its_walk = other.walk
+				if its_walk == null or its_walk.done or its_walk.waiting:
+					continue
+				var its: Vector3 = its_walk.heading
+				if ahead.dot(its) >= 0.0: # a maioria: vai no mesmo rumo
+					continue
+				var rel: Vector3 = its_walk.position - base
+				if rel.dot(ahead) < -body or rel.length_squared() > far:
+					continue
+				its = Vector3(its.x, 0, its.z).normalized()
+				if ahead.dot(its) > -0.3 or absf(other.position.y - actor.position.y) >= level:
+					continue
+				var axis := (ahead - its).normalized()
+				var lat := rel.dot(Vector3(-axis.z, 0, axis.x))
+				var along := rel.dot(axis)
+				var need := (body - absf(lat)) * 0.5
+				if need < MEET_MIN or along < -body or along > (need * lead + look) * 2.0 + body:
+					continue
+				if lat > 0.0:
+					need = -need
+				if absf(need) > absf(best) or (need == -best and need > 0.0):
+					best = need
+					_met = [other, absf(lat), along]
+	walk.meet = best
+	return best
+
+
+## #653: não cabem os dois lado a lado (a viela, a porteira): o de id maior espera de pé, e o outro passa por ele como por quem está parado.
+func _wait_turn(actor, met: Array, side: float) -> void:
+	if met[2] > 0.0 and actor.npc_id > met[0].npc_id and met[1] + side * 2.0 < Grid.units(MEET_CLOSE_M) and _in_view(actor, _view_center, _view_radius):
+		actor.walk.stand(_stand_hours())
 
 
 ## #653: quem anda no rumo `heading` tem à sua frente, na sua faixa, quem está a `rel` dele (no cruzamento, os dois podem ter-se à frente).
