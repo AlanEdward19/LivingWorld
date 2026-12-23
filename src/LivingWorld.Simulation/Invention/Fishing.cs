@@ -66,13 +66,15 @@ public static class Fishing
             int free = fisher.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;
             double reach = Math.Clamp((double)craft.SpeedMmS / rules.WalkPaceMmS, 0.5, 2.0);
             double steady = Math.Clamp((double)craft.MetacentricMm / (3.0 * rules.MinMetacentricHeightMm), 0.2, 1.0);
-            double perHour = rules.FishGramsPerHour * reach * steady * stock.Grams / capacity;
+            double perHour = rules.FishGramsPerHour * reach * steady * stock.Grams / capacity
+                * LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, fisher, LivingWorld.Domain.Population.Trades.TradeActivity.Fishing); // #96: quem sabe tira mais
             double luck = 0.75 + 0.5 * ctx.OneShot($"fish-{id}-{ctx.CurrentTick}").NextDouble();
             long perTrip = (long)Math.Min(perHour * free * luck, Math.Max(0, craft.PayloadG));
             long caught = Math.Min(stock.Grams, perTrip * rules.FishingDaysPerMonth);
             long units = Math.Min(want, caught / unitG);
             if (units <= 0) continue;
             caught = units * unitG;
+            LivingWorld.Simulation.Population.Trades.TradeWork.Note(world, fisher, LivingWorld.Domain.Population.Trades.TradeActivity.Fishing, (long)free * rules.FishingDaysPerMonth);
             ledger.Fish[stockIndex] = stock with { Grams = stock.Grams - caught };
             home.Deposit(food, units);
             world.RecordResourceProduced(food, units);

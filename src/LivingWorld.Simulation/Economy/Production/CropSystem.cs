@@ -36,7 +36,7 @@ public sealed partial class CropSystem : ISimulationSystem
         if (!world.EconomyRules.Enabled) return;
         if (world.AgricultureRules.Enabled)
         {
-            TickSeasonal(world, ctx, _skillsRules);
+            TickSeasonal(world, ctx, _skillsRules is null ? null : world.SkillsFor(_skillsRules));
             return;
         }
 

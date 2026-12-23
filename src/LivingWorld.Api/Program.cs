@@ -274,7 +274,7 @@ app.MapGet("/world/calendar", () =>
 app.MapGet("/npcs/{id:long}", (long id, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
 {
     var result = NpcInspectionQuery.Inspect(worldHost.Current, new NpcId(id));
-    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current))) : Results.NotFound();
 });
 
 // Comando explícito e nomeado — o GET acima nunca materializa; quem precisa do detalhe
@@ -282,7 +282,7 @@ app.MapGet("/npcs/{id:long}", (long id, LivingWorld.Api.Visual.Observable.Presen
 app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
 {
     var result = NpcInspectionQuery.MaterializeAndInspect(worldHost.Current, new NpcId(id));
-    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current))) : Results.NotFound();
 });
 
 // LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
@@ -303,6 +303,13 @@ app.MapLlmStatusEndpoints(llm);
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints();
+app.MapWorldCatalogEndpoints(worldHost); // #96: o catálogo do mundo aberto, com os ofícios que nasceram nele
+if (LivingWorld.Api.Naming.TradeNamingService.Proposes(llm.Name))
+{
+    var naming = new LivingWorld.Api.Naming.TradeNamingService(worldHost, savedWorlds,
+        app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), llm.Provider, llm.Name, llm.Budget, app.Logger);
+    app.Lifetime.ApplicationStarted.Register(() => _ = naming.RunAsync(app.Lifetime.ApplicationStopping));
+}
 app.MapWorldStartEndpoints();
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary);
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, restored => new WorldClock(

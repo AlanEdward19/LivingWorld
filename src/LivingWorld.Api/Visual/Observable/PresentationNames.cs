@@ -49,6 +49,20 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
     private string? _periodId;
     private PresentationNames _names = PresentationNames.None;
 
+    private TradeNames.Merged? _merged;
+
+    /// <summary>#96: os nomes do período mais os dos ofícios próprios e nascidos deste mundo. Sem nenhum, os do período, a mesma instância.</summary>
+    public PresentationNames For(LivingWorld.Simulation.Core.WorldState world)
+    {
+        var period = For(world.PeriodId);
+        if (world.TradeBook is not { Trades.Count: > 0 } && world.NameLabels is null) return period;
+        lock (_gate)
+        {
+            if (_merged is not { } merged || !merged.IsFor(period, world)) _merged = merged = TradeNames.Merge(period, world);
+            return merged.Names;
+        }
+    }
+
     public PresentationNames For(string periodId)
     {
         lock (_gate)

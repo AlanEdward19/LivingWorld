@@ -43,12 +43,13 @@ public sealed class ProductionSystem : ISimulationSystem
 
         var catalog = world.EconomyCatalog;
         var rules = world.EconomyRules;
+        var skills = _skillsRules is null ? null : world.SkillsFor(_skillsRules);
         var vacancyIndex = VacancyIndex.BuildForTick(world);
 
         foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
         {
             if (catalog.Recipes.TryGetValue(workplace.LocationType.Id, out var recipe))
-                Produce(world, ctx, workplace, recipe, rules, _skillsRules, vacancyIndex);
+                Produce(world, ctx, workplace, recipe, rules, skills, vacancyIndex);
 
             // Spoilage é propriedade do estoque, não da recipe — roda em todo Workplace, mesmo
             // um sem produção declarada (mercado, guarda, etc).

@@ -15,6 +15,7 @@ using LivingWorld.Simulation.Ontogeny;
 using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Population;
 using LivingWorld.Simulation.Population.Naming;
+using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Simulation.Packs;
@@ -55,6 +56,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadDisease, "Disease"),
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
+        .. Group(EmergentTradesBlock.Load, EmergentTradesBlock.Key),
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut Rooms Needs[] NeedStartJitter "

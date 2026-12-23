@@ -435,4 +435,10 @@ public enum WorldEventKind
 
     /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
     WorldEnded,
+
+    /// <summary>#96: uma prática virou ofício (ou um ofício esquecido voltou) — payload: <c>ofícioId|habilidadeId|cidadeId|fundadorId|chave</c>.</summary>
+    TradeEmerged,
+
+    /// <summary>#96: ninguém mais exerce nem sabe um ofício nascido no mundo — payload: <c>ofícioId|habilidadeId|cidadeId|-1|chave</c>.</summary>
+    TradeForgotten,
 }

@@ -143,6 +143,9 @@ public static class ScenarioLoaderV2
             world.UsePlayers(players);
         }
 
+        world.UseTrades(definition.Dynamics.OwnTrades(), definition.EmergentTrades); // #96: ofícios próprios e a regra de nascimento; ausentes = desligado
+        foreach (var (key, label) in definition.Dynamics.OwnNames()) world.LabelName(key, label);
+
         // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
         var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
         if (!cosmos.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cosmos.Error!);

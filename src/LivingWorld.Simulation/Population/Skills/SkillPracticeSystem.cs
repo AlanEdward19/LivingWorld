@@ -36,6 +36,7 @@ public sealed class SkillPracticeSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         if (!_rules.Enabled) return; // flag de teste desliga o sistema
+        var rules = world.SkillsFor(_rules);
 
         foreach (var npc in world.AliveNpcIndex.Alive) // vivos em ordem de id, sem lista nova por dia
         {
@@ -44,10 +45,10 @@ public sealed class SkillPracticeSystem : ISimulationSystem
             if (npc.CurrentAction != ActionType.Work) continue;
             if (world.FindWorkplace(employerId) is not { } workplace) continue;
             if (npc.CurrentLocation != workplace.Location) continue;
-            if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
+            if (!rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
 
-            double gain = PracticeGain(world, _rules, npc, skillType);
-            npc.GainSkill(skillType, gain, _rules.Cap);
+            double gain = PracticeGain(world, rules, npc, skillType);
+            npc.GainSkill(skillType, gain, rules.Cap);
         }
     }
 
@@ -57,6 +58,7 @@ public sealed class SkillPracticeSystem : ISimulationSystem
     {
         double age = (double)(world.CurrentDate.TotalHours - npc.BirthDate.TotalHours) / world.CurrentDate.Calendar.HoursPerYear;
         return rules.Gain(npc.Skills.Get(skill), SkillGainSource.Practice, npc.RateGene.Value)
+            * rules.LearnRateOf(skill) // #96: a habilidade própria do mundo tem o seu passo
             * rules.Learning.Aptitude(age) // plasticidade da idade (AD-132)
             * SkillMechanic.ManifestedLearnRate(world, npc)
             * VocationMechanic.LearningFit(rules, npc) // aprende mais no que combina com ele (AD-136)

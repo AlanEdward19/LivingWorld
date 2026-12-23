@@ -32,10 +32,11 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     /// <summary>Menor distância de habilidade (fração do teto) para alguém virar mestre de outro.</summary>
     private const double MentorMinGapOfCap = 0.15;
 
-    private readonly SkillsRules _rules;
+    private readonly SkillsRules _basis;
+    private SkillsRules _rules; // #96: a base com os ofícios do mundo do tick em curso
     private readonly LifeStageRules _lifeStageRules;
     private readonly RearingRules _rearing;
-    private readonly SkillType[] _workSkills;
+    private SkillType[] _workSkills;
     private readonly List<Personality> _caregivers = [];
     private readonly List<Npc> _caregiverNpcs = [];
 
@@ -48,7 +49,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
 
     public SkillTeachingSystem(SkillsRules rules, LifeStageRules lifeStageRules, RearingRules? rearing = null)
     {
-        _rules = rules;
+        _basis = _rules = rules;
         _lifeStageRules = lifeStageRules;
         _rearing = rearing ?? RearingRules.Default;
         _workSkills = rules.WorkSkills();
@@ -59,7 +60,9 @@ public sealed class SkillTeachingSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (!_rules.Enabled) return; // flag de teste desliga o sistema
+        if (!_basis.Enabled) return; // flag de teste desliga o sistema
+        var ruled = world.SkillsFor(_basis);
+        if (!ReferenceEquals(ruled, _rules)) (_rules, _workSkills) = (ruled, ruled.WorkSkills());
 
         var living = world.AliveNpcIndex.Alive; // vivos em ordem de id; aqui ninguém nasce nem morre
         var calendar = world.CurrentDate.Calendar;
@@ -222,7 +225,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         workplace.CreditTreasury(new Money(DeliberateTrainingCost));
 
         double gain = _rules.Gain(npc.Skills.Get(skillType), SkillGainSource.DeliberateTraining, npc.RateGene.Value) * aptitude;
-        _pending.Add((skillType, gain));
+        _pending.Add((skillType, gain * _rules.LearnRateOf(skillType)));
     }
 
     /// <summary>Criança com profissão mapeada ganha pela escola, taxa de <see cref="SkillGainSource.School"/> — sem prédio
@@ -233,7 +236,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         SkillType? target = _rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var own) ? own : Inclination(npc);
         if (target is not { } skillType) return;
         double gain = _rules.Gain(npc.Skills.Get(skillType), SkillGainSource.School, npc.RateGene.Value) * aptitude;
-        if (gain > 0) _pending.Add((skillType, gain));
+        if (gain > 0) _pending.Add((skillType, gain * _rules.LearnRateOf(skillType)));
     }
 
     /// <summary>A criança aprende o que os adultos da casa onde vive sabem (pais biológicos, adotivos, avós, tios, quem a
@@ -256,7 +259,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             if (ceiling <= child.Skills.Get(skill)) continue;
             double rate = _rules.BaseRateBySource.GetValueOrDefault(SkillGainSource.Parental);
             double gain = SkillCurve.Gain(child.Skills.Get(skill), ceiling, rate) * child.RateGene.Value * aptitude;
-            if (gain > 0) _pending.Add((skill, gain));
+            if (gain > 0) _pending.Add((skill, gain * _rules.LearnRateOf(skill)));
         }
     }
 
@@ -282,7 +285,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         if (observer.Skills.Get(skillType) >= known) return;
         double rate = _rules.BaseRateBySource.GetValueOrDefault(SkillGainSource.Observation);
         double gain = SkillCurve.Gain(observer.Skills.Get(skillType), known, rate) * observer.RateGene.Value * aptitude;
-        if (gain > 0) _pending.Add((skillType, gain));
+        if (gain > 0) _pending.Add((skillType, gain * _rules.LearnRateOf(skillType)));
     }
 
     /// <summary>AD-151: os três trabalhando de menor Id em cada célula, calculados uma vez por passada (a varredura da célula por
@@ -333,7 +336,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         double masterFactor = (masterSkill / _rules.Cap) * (1.0 + masterTeaching / _rules.Cap);
 
         double baseGain = _rules.Gain(apprentice.Skills.Get(skillType), SkillGainSource.Tutoring, apprentice.RateGene.Value);
-        _pending.Add((skillType, baseGain * masterFactor * aptitude));
+        _pending.Add((skillType, baseGain * masterFactor * aptitude * _rules.LearnRateOf(skillType)));
 
         // Ensinar também treina o ensino: o mestre ganha em TeachingSkill pela taxa de prática, uma vez por dia de ensino.
         if (!_taughtToday.Add(master.Id.Value)) return;
@@ -355,7 +358,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             double level = npc.Skills.Get(skill);
             if (level <= 0) continue;
             double loss = level * learning.LossFraction(
-                age, practiced == skill, _rules.IsPhysical(skill), learning.MaintenanceEveryDays, daysPerYear);
+                age, _rules.Keeps(practiced, skill), _rules.IsPhysical(skill), learning.MaintenanceEveryDays, daysPerYear);
             if (loss > 0) _pending.Add((skill, -loss));
         }
     }

@@ -22,6 +22,10 @@ if (args.Length >= 1 && args[0] == "llm-benchmark")
     return LlmBenchmarkCommand.Run(args, Console.Out);
 }
 
+// Ofícios que nascem (#96): `dotnet <dll> trade-probe <seed-inicial> <seeds> <anos> [off]`.
+if (args.Length is 4 or 5 && args[0] == "trade-probe")
+    return TradeProbeCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), args.Length == 4, Console.Out);
+
 // Observatório de civilização (issue #112): série anual por seed, sem persistência.
 // `dotnet <dll> civ-report <scenario-path> <seed-inicial> <seeds> <anos> <saida.json>`.
 if (args.Length == 6 && args[0] == "civ-report")

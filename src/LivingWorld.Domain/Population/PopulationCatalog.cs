@@ -34,11 +34,13 @@ public sealed record PopulationCatalog(
     /// declarado (o caso comum, cenário sem viés de período) o sorteio é uniforme, byte a
     /// byte igual ao algoritmo original — profissão sem peso explícito em
     /// <see cref="ProfessionWeights"/> vale peso 1 (mesma chance de antes).</summary>
-    public ProfessionType RollProfession(WorldRng rng)
+    public ProfessionType RollProfession(WorldRng rng, Func<int, bool>? known = null)
     {
         if (ProfessionIds.Count == 0) return ProfessionType.None;
 
         var sorted = ProfessionIds.OrderBy(id => id).ToList();
+        if (known is not null) sorted.RemoveAll(id => !known(id)); // #96
+        if (sorted.Count == 0) return ProfessionType.None;
 
         if (ProfessionWeights is null || ProfessionWeights.Count == 0)
         {

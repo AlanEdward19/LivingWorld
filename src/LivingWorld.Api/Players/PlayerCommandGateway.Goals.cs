@@ -21,8 +21,8 @@ public sealed partial class PlayerCommandGateway
         {
             var world = host.Current;
             if (PlayerCommands.ControlledBy(world, playerId) is not { } npc) return NoBody(playerId);
-            var names = Names?.For(world.PeriodId);
-            var rules = ScenarioRunner.DefaultSkillsRules;
+            var names = Names?.For(world);
+            var rules = world.SkillsFor(ScenarioRunner.DefaultSkillsRules);
             var main = new
             {
                 playerId,

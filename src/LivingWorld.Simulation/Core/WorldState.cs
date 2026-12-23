@@ -73,7 +73,7 @@ public sealed partial class WorldState
 
     /// <summary>Ids de cultura/profissão/tipo-de-local válidos para este cenário
     /// — decide quem pode nascer com qual cultura e barra literal de conteúdo em C#.</summary>
-    [Canonical] public PopulationCatalog PopulationCatalog { get; }
+    [Canonical] public PopulationCatalog PopulationCatalog { get; private set; }
 
     /// <summary>Tabela de vida e janela de fertilidade do cenário — alimenta
     /// toda decisão de nascimento e morte.</summary>
@@ -100,10 +100,10 @@ public sealed partial class WorldState
     /// <summary>Parâmetros cenário-driven da economia — capacidade, perda, salário,
     /// preço. <see cref="EconomyRules.Enabled"/> falso equivale a "economia não existe"
     /// (desligar muda o hash porque as coleções abaixo ficam sempre vazias nesse cenário).</summary>
-    [Canonical] public EconomyRules EconomyRules { get; }
+    [Canonical] public EconomyRules EconomyRules { get; private set; }
 
     /// <summary>Recipe de produção por local e vínculo profissão→local do cenário.</summary>
-    [Canonical] public EconomyCatalog EconomyCatalog { get; }
+    [Canonical] public EconomyCatalog EconomyCatalog { get; private set; }
 
     /// <summary>Todo peso/limiar/duração/flag de relações e famílias — mesmo grupo de
     /// <see cref="NeedsRules"/>/<see cref="EconomyRules"/>: cenário-driven, entra no hash canônico

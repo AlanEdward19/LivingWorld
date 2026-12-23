@@ -9,6 +9,7 @@ signal family_requested()
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
+const TradesPanel := preload("res://Scenes/menu/trades_panel.gd") ## #96
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 var wizard ## NewWorldWizard: dono do rascunho (draft, edit, refresh_preview)
@@ -20,6 +21,7 @@ var conception_spin: SpinBox
 var longevity_spin: SpinBox
 var settlement_rows: VBoxContainer
 var building_rows: VBoxContainer
+var trades: TradesPanel
 var family_label: Label
 var preview_rect: TextureRect
 var touchup_check: CheckButton
@@ -48,6 +50,9 @@ func _ready() -> void:
 	building_rows = VBoxContainer.new()
 	left.add_child(building_rows)
 	Kit.button("+ Local de trabalho", left, _add_building)
+	trades = TradesPanel.new()
+	trades.wizard = wizard
+	left.add_child(trades)
 	family_label = Kit.text("", left, 14)
 	Kit.button("Criar famílias e pessoas…", left, func(): family_requested.emit())
 	preview_rect = TextureRect.new()
@@ -121,6 +126,7 @@ func sync() -> void:
 	for i in values.settlements.size():
 		_settlement_row(i, values.settlements[i], values)
 	_sync_buildings(values)
+	trades.sync()
 	var family_count: int = WorldEditor.read_households(wizard.draft).size()
 	family_label.text = "%s por você; as sorteadas continuam (zere as pessoas do começo para ficar só com as suas)." % NumText.count(family_count, "família criada", "famílias criadas") if family_count > 0 else ""
 	touchup_check.set_pressed_no_signal(wizard.touchup_after)

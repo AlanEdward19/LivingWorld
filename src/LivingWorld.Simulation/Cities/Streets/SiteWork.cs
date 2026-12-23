@@ -465,11 +465,13 @@ public static class SiteWork
             return;
         }
         npc.CreditWallet(new Money(due));
+        LivingWorld.Simulation.Population.Trades.TradeWork.Note(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork, hours); // #96
+        double craft = LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork);
         if (site.Paving is { } work)
         {
             work.Paid += due;
             work.HoursWorked += hours;
-            work.HoursLeft -= hours;
+            work.HoursLeft -= craft == 1.0 ? hours : (long)Math.Round(hours * craft, MidpointRounding.AwayFromZero);
             if (work.Stalled == true)
             {
                 work.Stalled = null;
@@ -489,7 +491,7 @@ public static class SiteWork
             return;
         }
         // a força de quem trabalha rende mais horas de obra (o poder modula a base, AD-084), como na fila sem turma
-        long done = hauling ? 0 : (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc), MidpointRounding.AwayFromZero);
+        long done = hauling ? 0 : (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc) * craft, MidpointRounding.AwayFromZero);
         site.Project!.HoursBanked += done; // AD-195: as horas no largo buscando material são jornada paga, não passo da receita
         site.Project.HoursWorked += hours;
         site.Project.Paid += due;
