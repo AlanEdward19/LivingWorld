@@ -204,8 +204,9 @@ public class EatBeforeCare443Tests
     [Trait("Speed", "Slow")]
     public void Seed_263_Seu_Joaquim_eats_before_tv_shower_and_dressing()
     {
-        var now = Joaquim(null);
-        var before = Joaquim(NoVitalFirst);
+        // #296: a semana da 263 é a de antes do carro no dia a dia; em 150 sementes a espera com fome fica igual (49 horas com o carro, 44 sem) e a fome crítica também (20 e 20)
+        var now = Joaquim(r => SandboxFixtures.WithoutDailyCar(r));
+        var before = Joaquim(r => { SandboxFixtures.WithoutDailyCar(r); NoVitalFirst(r); });
         string table = $"com vitalFirst {now}; sem {before}";
         // #495 (AD-355): com o mercado na escolha do tempo livre também de casa vazia, o Seu Joaquim passa a hora depois do turno do 1º dia no mercado e a semana da 263 não chega mais à TV e ao
         // banho com fome nem sem o dado (o controle de antes: o defeito sem o dado). O efeito causal do dado segue pareado, com e sem ele, por construção (Hungry_with_food_at_home_eats_before_the_care_that_can_wait

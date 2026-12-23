@@ -133,7 +133,7 @@ public class LongLeisure295Tests
         Assert.True(days.Average() <= 4, $"{days.Average():F2} sentadas de lazer por pessoa em dia de trabalho [{string.Join(",", days)}]");
     }
 
-    /// <summary>#349: a mesma régua no sandbox entregue, sem tirar nada dele, em 24 sementes: a comida de fora (a marmita, o café na rua, a feira) não corta o lazer. Um dia isolado passa de 7 com ou sem ela (2 dias em
+    /// <summary>#349: a mesma régua no sandbox entregue (menos o carro da #296), em 24 sementes: a comida de fora (a marmita, o café na rua, a feira) não corta o lazer. Um dia isolado passa de 7 com ou sem ela (2 dias em
     /// 430 nos dois braços; o que corta também é igual: o banheiro, a refeição, a conversa), por isso a conta é da soma, contra o controle sem a #349, e a média tem o limite de sempre.</summary>
     [Trait("Speed", "Slow")]
     [Fact]
@@ -142,7 +142,11 @@ public class LongLeisure295Tests
         ulong[] seeds = [275, 11, 280, .. Enumerable.Range(1, 21).Select(i => (ulong)i)];
         var shipped = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
         var control = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
-        Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], i % 2 == 0 ? null : root => SandboxFixtures.WithoutMealsOut349(root)));
+        Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], root =>
+        {
+            SandboxFixtures.WithoutDailyCar(root); // #296: os dois braços sem o carro (a régua é a da comida de fora); com ele, em 48 sementes, 3,42 sentadas por dia contra 3,43 e 2 dias acima de 7 em 861 nos dois
+            if (i % 2 != 0) SandboxFixtures.WithoutMealsOut349(root);
+        }));
         List<int> days = shipped.SelectMany(s => s.PerWorkday).ToList(), before = control.SelectMany(s => s.PerWorkday).ToList();
         int over = days.Count(d => d > 7), overBefore = before.Count(d => d > 7);
         string table = $"média {before.Average():F2} -> {days.Average():F2}, dias acima de 7: {overBefore} de {before.Count} -> {over} de {days.Count}, mediana {control.Average(s => s.MedianMin):F0} -> {shipped.Average(s => s.MedianMin):F0} min";

@@ -157,9 +157,10 @@ public static class PastimeOuting
     private static bool Sky(WorldState world, Npc npc, PlanOuting o, long nowMs) =>
         !(o.Daylight && HomeTending.IsDarkAt(world, nowMs)) && !(o.Dry && WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain });
 
-    /// <summary>#296: o passeio longe só sai de carro (a pé ninguém vai): com o carro da casa livre e a volta antes do próximo compromisso.</summary>
+    /// <summary>#296: o passeio longe só sai de carro (a pé ninguém vai): com o carro da casa livre e a volta antes do próximo compromisso e da próxima refeição da casa (o casal segue comendo junto).</summary>
     private static (long AtMs, long BackMs)? TripPlan(WorldState world, Npc npc, PlanOuting o, int stay, int slackMin, long nowMs) =>
-        DailyCar.GoMs(world, npc, o.WalkMin * MinuteMs, 0, stay, nowMs) is { } go ? ShopTrip.Plan(world, npc, go, stay, slackMin, nowMs, 0) : null;
+        DailyCar.GoMs(world, npc, o.WalkMin * MinuteMs, 0, stay, nowMs) is { } go && ShopTrip.Plan(world, npc, go, stay, slackMin, nowMs, 0) is { } plan
+            && !HomePlan.MealAtHand(world, npc, plan.BackMs) ? plan : null;
 
     /// <summary>O largo da cidade da pessoa.</summary>
     private static CellCoord? SquareOf(WorldState world, Npc npc) => world.FindCity(npc.City) is { } city ? city.Location : null;

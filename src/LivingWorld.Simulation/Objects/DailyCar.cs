@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -90,6 +91,8 @@ public static class DailyCar
         if (route.Count > 1) cellMs = Math.Max(1, Math.Min(cellMs, goMs / (route.Count - 1))); // na chegada marcada o carro já está lá
         var edit = home.Edit ??= new HomeEdit();
         var rest = npc.CurrentLocation;
+        npc.ExitBuilding(); // quem parte do posto (o chamado) deixa o prédio; de casa, a porta já o tirou
+        npc.SetFine(null);
         edit.Trip = new CarTrip(npc.Id.Value, nowMs, backMs, cellMs, rest.X, rest.Y, route, off);
         Noise.Outside(world, ctx, home, front.Park, npc.Id.Value, Noise.EventCar, nowMs);
         Step(world, ctx, home, nowMs);
@@ -111,6 +114,8 @@ public static class DailyCar
         Park(world, ctx, home);
         var rest = new CellCoord(trip.RestX, trip.RestY);
         if (npc.IsAlive && npc.CurrentLocation != rest && trip.Route.Contains(npc.CurrentLocation)) npc.MoveTo(rest, ctx.CurrentTick);
+        if (npc is { IsAlive: true, ControllerId: null, Interior: null } && npc.CurrentLocation == rest && PlayerGround.At(world, rest) is { Building: { Position: { } origin } post }) // de volta ao posto: dentro dele
+            Cities.InteriorEntry.TryEnter(world, npc, post.Id, new FloorLevel(0), new CellCoord(rest.X - origin.X, rest.Y - origin.Y));
     }
 
     /// <summary>O evento do carro: enquanto ele anda no mapa o corpo de quem dirige vai com ele, uma vez por tick; fora do mapa ou parado no destino, espera a hora de voltar. Quem dirigia não chegou (morreu, mudou

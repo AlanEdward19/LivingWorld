@@ -196,6 +196,32 @@ public class DailyCar296Tests
         Assert.True(routes.Count >= 4);
     }
 
+    /// <summary>Quem sai para passear está de volta antes da refeição da casa: o casal segue comendo junto (em 48 sementes, 29,9 refeições a dois por quinzena com o carro e 29,7 sem ele).</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_ride_ends_before_the_meal_of_the_house()
+    {
+        int rides = 0;
+        foreach (ulong seed in new ulong[] { 275, 11, 280, 1 })
+        {
+            var run = Couple(body: false, 7, seed);
+            var seen = new HashSet<(long, long)>();
+            Live(run, 14, w =>
+            {
+                foreach (var b in w.Buildings)
+                {
+                    if (b.Edit?.Trip is not { } trip || seen.Contains((b.Id.Value, trip.OutMs)) || w.Careers?.Outings?.Any(o => o.Npc == trip.Driver && o.Item == "day-trip") != true) continue;
+                    seen.Add((b.Id.Value, trip.OutMs));
+                    var driver = w.FindNpc(new NpcId(trip.Driver))!;
+                    Assert.False(HomePlan.MealAtHand(w, driver, trip.HomeMs), $"semente {seed}: {driver.Name} volta do passeio na hora da refeição");
+                }
+            });
+            rides += seen.Count;
+        }
+
+        Assert.True(rides >= 8, $"só {rides} passeios em quatro quinzenas");
+    }
+
     [Fact]
     public void The_drawn_point_is_the_engines_clock_over_the_route_both_ways()
     {

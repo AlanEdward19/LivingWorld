@@ -27,7 +27,8 @@ para o turno antes da volta, com `slackMin` (10) de folga.
 - **Compras** (supermercado, roupa): a lista grande longe vai de carro. A feira e o mercado ao lado seguem a pé.
 - **Chamado de fora** (o marceneiro): fica a `callWalkMin` (25) min. Sem o carro a ida e a volta a pé somam no tempo do
   chamado; se não cabe no turno, ele recusa.
-- **Passear de carro** (`day-trip`): um passatempo de quem gosta de novidade, longe, de 40 a 90 min. Só existe com o carro.
+- **Passear de carro** (`day-trip`): um passatempo de quem gosta de novidade, longe, de 40 a 90 min. Só existe com o carro, e a
+  volta é antes da refeição da casa: o casal segue comendo junto.
 
 ## A ida
 `HomeEdit.Trip` (`CarTrip`) guarda quem dirige, a hora de sair e de voltar, a rota pelas ruas e o tempo por célula
