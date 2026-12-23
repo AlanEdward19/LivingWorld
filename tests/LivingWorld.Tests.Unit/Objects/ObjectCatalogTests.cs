@@ -39,7 +39,7 @@ public class ObjectCatalogTests
     {
         var catalog = ObjectCatalogScenarioLoader.Load(Root()).Value!;
 
-        Assert.Equal(9, catalog.Objects.Count(o => o.ResourceId is null));
+        Assert.Equal(11, catalog.Objects.Count(o => o.ResourceId is null)); // as 9 de sempre, a cama de casal e a enxerga (#516)
         Assert.Equal(2, catalog.Objects.Count(o => o.ResourceId is not null));
         Assert.Equal(["bed", "table", "chest"], catalog.FurnishingFor(3));
         Assert.Equal(["table", "bench", "crate"], catalog.FurnishingFor(999));
@@ -66,7 +66,7 @@ public class ObjectCatalogTests
         }
 
         var furniture = assets["furniture"]!.AsObject();
-        Assert.Equal(furniture.Count, catalog.Furnishings.Count);
+        Assert.Equal(furniture.Count, catalog.Furnishings.Keys.Count(k => !k.EndsWith("@up", StringComparison.Ordinal))); // #516: a reserva do cliente só mobilia o térreo
         foreach (var (key, ids) in furniture)
             Assert.Equal(ids!.AsArray().Select(n => (string)n!).ToArray(), catalog.Furnishings[key]);
     }
@@ -168,7 +168,7 @@ public class ObjectCatalogTests
         var snapshot = InteriorProjector.Build(world, building.Id).Value!;
 
         Assert.Equal(["bed", "bed", "table", "chest"], snapshot.Objects!.Furniture.Select(p => p.Id));
-        Assert.Equal(11, snapshot.Objects.Catalog.Count); // 9 peças de mobília + os 2 recursos padrão
+        Assert.Equal(13, snapshot.Objects.Catalog.Count); // 11 peças de mobília + os 2 recursos padrão
     }
 
     [Fact]
