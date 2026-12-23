@@ -1413,7 +1413,8 @@ static func run(app: Node, steps: Array) -> void:
 			"praca": # #564: `praca[:raio_m[,iso|zoom[,largo]]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
 				var plaza_reach := Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0)
 				var in_square := arg.get_slice(",", 2) == "largo" # #641: só quem está no largo da cidade (o raio sozinho pegava um quintal entre casas)
-				var plaza := square_spot(app.world_view.npc_nodes, app.store.roads, plaza_reach) if in_square else plaza_spot(app.world_view.npc_nodes, plaza_reach, app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB())))
+				var plaza_houses: Array = app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB()))
+				var plaza := square_spot(app.world_view.npc_nodes, app.store.roads, plaza_reach, plaza_houses) if in_square else plaza_spot(app.world_view.npc_nodes, plaza_reach, plaza_houses)
 				if plaza[0] >= 0:
 					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
 					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position, " largo=%s hora=%s" % [plaza[2], app.time_label.text] if in_square else "")
@@ -2017,7 +2018,7 @@ static func plaza_spot(nodes: Dictionary, radius: float, houses: Array = []) -> 
 
 ## #641: [id, quantos, no largo, para onde olhar] de quem está no largo (`roads`: as ruas do motor) com mais gente ao ar livre (em célula de rua) a
 ## menos de `radius`; com o largo vazio, quem está na rua mais perto do meio dele. [-1, 0, 0, INF] sem largo ou sem ninguém na rua.
-static func square_spot(nodes: Dictionary, roads: Dictionary, radius: float) -> Array:
+static func square_spot(nodes: Dictionary, roads: Dictionary, radius: float, houses: Array = []) -> Array:
 	var middle := Vector3.ZERO
 	var cells := 0
 	for cell: Vector2i in roads:
@@ -2033,6 +2034,8 @@ static func square_spot(nodes: Dictionary, roads: Dictionary, radius: float) -> 
 		var node: Node3D = nodes[id]
 		var road: Variant = roads.get(Grid.to_cell(node.position))
 		if not node.is_visible_in_tree() or road == null or bool(road.get("planned", false)):
+			continue
+		if houses.any(func(box: AABB): return box.has_point(node.position + Vector3(0, 0.5, 0))): # célula de rua com casa em cima: está em casa
 			continue
 		outside.append(id)
 		if bool(road.get("square", false)):

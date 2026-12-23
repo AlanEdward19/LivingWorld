@@ -49,6 +49,8 @@ func test_the_plaza_scene_opens_on_someone_standing_in_the_square_641() -> void:
 		nodes[id].position = Grid.to_world(Vector2i(40, 40))
 	eq(DevSteps.square_spot(nodes, roads, 20.0)[0], 7, "largo vazio: quem está na rua mais perto dele")
 	eq(DevSteps.square_spot(nodes, {}, 20.0)[0], -1, "cidade sem largo: ninguém")
+	var house := AABB(nodes[7].position - Vector3(1, 0, 1), Vector3(2, 3, 2))
+	eq(DevSteps.square_spot(nodes, roads, 20.0, [house])[0], -1, "quem está numa casa em cima da rua não está na rua")
 	for id in nodes:
 		nodes[id].free()
 

@@ -629,6 +629,35 @@ func test_at_night_no_lit_window_floats_in_front_of_the_followed_body_641() -> v
 	app.queue_free()
 
 
+## #641: para quem joga e para quem observa o recorte leva o tempo do quadro: a câmera passa por uma quina num quadro e a fachada não volta.
+func test_the_cut_facade_holds_for_the_player_and_the_observer_641() -> void:
+	for playing in [false, true]:
+		var app = await T.make_app(tree, O.transport())
+		await app.enter_scope("City", "city-a")
+		app.set_process(false)
+		var renderer = app.world_view.buildings
+		var ana: Node3D = app.world_view.npc_nodes[7]
+		var box: AABB = app.world_view.building_nodes[4].get_meta("box")
+		ana.position = Vector3(box.get_center().x, 0.0, box.end.z + 0.6)
+		app.rig.set_mode(app.rig.THIRD)
+		app.rig.follow(ana)
+		if playing:
+			app.player_hud.npc_id = 7
+			app.player_hud.is_active = true
+		var look := func(at: Vector3) -> int:
+			app.rig.camera.global_position = at
+			if playing:
+				app._player_view_effects()
+			else:
+				app._cover_followed()
+			return renderer.pieces(4).find_children("*", "MeshInstance3D", true, false).filter(func(p): return p.transparency > 0.999).size()
+		renderer.set_faded({4: true})
+		var cut: int = look.call(ana.position + Vector3(0, 1.4, -box.size.z - 2.0))
+		check(cut > 0, "%s: a casa entre a câmera e o corpo é recortada" % ("jogando" if playing else "observando"))
+		check(look.call(ana.position + Vector3(0, 1.4, 3.0)) >= cut, "%s: no quadro seguinte ela ainda não voltou" % ("jogando" if playing else "observando"))
+		app.queue_free()
+
+
 ## #641 com a #540: a casa em que o corpo está fica sem telhado e sem empena: a janela do sótão, a chaminé e o tirante saem com eles (as
 ## janelas acesas da empena ficavam no ar, por cima da parede).
 func test_the_open_house_keeps_no_attic_window_in_the_air_641() -> void:

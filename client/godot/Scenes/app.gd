@@ -2054,8 +2054,14 @@ func _cover_followed() -> void:
 	if world_view == null or world_view.buildings == null or rig == null:
 		return
 	var body: Node3D = rig.following if rig.mode == rig.THIRD and rig.following != null and is_instance_valid(rig.following) else null
+	_cover_body(body)
+
+
+## O recorte entre a câmera e `body` (null = nenhum), igual para quem observa e para quem joga. Com o tempo do quadro: sem ele o tempo mínimo
+## do recorte não vale, e a fachada pisca quando a câmera passa por uma quina.
+func _cover_body(body: Node3D) -> void:
 	if body != null and rig.camera.is_inside_tree():
-		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0), get_process_delta_time())
+		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
 	else:
 		world_view.buildings.clear_cover_segment()
 
@@ -2111,10 +2117,7 @@ func _player_view_effects() -> void:
 		if rig.mode == rig.FIRST:
 			own.rotation.y = rig.yaw + PI
 		own.running = player_hud.running and own.is_moving()
-	if own != null and not inside and rig.mode == rig.THIRD and rig.camera.is_inside_tree(): # #227: a translucidez só no que fica entre a câmera e o corpo
-		world_view.buildings.set_cover_segment(rig.camera.global_position, own.position + Vector3(0, rig.eye_height() * 0.55, 0))
-	else:
-		world_view.buildings.clear_cover_segment()
+	_cover_body(own if not inside and rig.mode == rig.THIRD else null) # #227: a translucidez só no que fica entre a câmera e o corpo
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo
 		var meters: float = rig.camera.global_position.distance_to(own.global_position) / maxf(Grid.units(1.0), 0.0001) if rig.camera.is_inside_tree() else 0.0
 		own.set_legible(rig.mode == rig.THIRD and not talking and (inside or rig.view_pitch < deg_to_rad(-32.0) or rig.lift > Grid.units(0.5)), meters)
