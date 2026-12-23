@@ -603,17 +603,20 @@ public static class ObjectUsage
         // baixas e entre os usos que mais a sobem com o sorteio semeado do mundo (peso = o quanto falta), em vez de sempre o mesmo
         // #412: a lista e o sorteio só existem se há o que cuidar (no fim da rotina emendada a última procura não acha nada); cada volta da mesma hora tem o seu sorteio
         List<(NeedDef Def, double Key)>? order = null;
-        WorldRng? drawn = null;
         foreach (var d in needs.Needs)
         {
             double gap = (before is not null && before.TryGetValue(d.Id, out var bedLevel) ? bedLevel : margin > 0 ? d.UrgentBelow + margin : d.SeekBelow ?? d.UrgentBelow) - (HomeLife.Value(world, npc, d.Id, now) ?? d.Start);
-            if (gap <= 0) continue;
-            drawn ??= world.Rng.OneShot(round == 0 ? $"care-{npc.Id.Value}-{now}" : $"care-{npc.Id.Value}-{now}-{round}");
-            (order ??= []).Add((d, gap * (0.75 + 0.5 * drawn.NextDouble())));
+            if (gap > 0) (order ??= []).Add((d, gap));
         }
 
-        if (order is null || drawn is not { } rng) return false;
-        order.Sort(static (a, b) => b.Key.CompareTo(a.Key) is not 0 and var byKey ? byKey : string.CompareOrdinal(a.Def.Id, b.Def.Id));
+        if (order is null) return false;
+        var rng = world.Rng.OneShot(round == 0 ? $"care-{npc.Id.Value}-{now}" : $"care-{npc.Id.Value}-{now}-{round}");
+        if (order.Count > 1) // com uma só não se sorteia: o número tirado à toa mudaria o sorteio do uso, logo abaixo
+        {
+            for (int i = 0; i < order.Count; i++) order[i] = (order[i].Def, order[i].Key * (0.75 + 0.5 * rng.NextDouble()));
+            order.Sort(static (a, b) => b.Key.CompareTo(a.Key) is not 0 and var byKey ? byKey : string.CompareOrdinal(a.Def.Id, b.Def.Id));
+        }
+
         // #443 (vitalFirst): com um cuidado a fazer, a fome e a sede abaixo da procura e o que comer ou beber em casa vêm antes dele (Seu Joaquim via TV e tomava banho com fome 27). Sem cuidado a fazer, o
         // despertar segue para o OnWake como antes (a ida ao mercado, a procura na mesma ordem); indo deitar (margem, bedtime.before), a rotina da noite segue a dela (a ceia, o lanche que enche)
         if (margin <= 0 && before is null && CriticalNeeds.VitalFirst(world, ctx, npc, now)) return true;
