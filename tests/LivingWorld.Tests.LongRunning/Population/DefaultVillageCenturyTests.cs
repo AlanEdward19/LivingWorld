@@ -28,4 +28,18 @@ public class DefaultVillageCenturyTests
         Assert.Equal(Enumerable.Range(1, 20).Select(s => (ulong)s), DefaultVillageCentury.Runs.Select(r => r.Seed));
         Assert.All(DefaultVillageCentury.Runs, r => Assert.Equal(DefaultVillageCentury.CenturyYears + 1, r.Alive.Length));
     }
+
+    /// <summary>#167: no frio morre mais gente que no calor, por qualquer causa (diferença pareada por seed, 95%), e a vila não paga com fome.</summary>
+    [Fact]
+    public void More_people_die_in_winter_than_in_summer_and_almost_nobody_starves()
+    {
+        var runs = DefaultVillageCentury.Runs;
+        double[] more = runs.Select(r => (double)(r.DeathsByMonth![11] + r.DeathsByMonth[0] + r.DeathsByMonth[1] - r.DeathsByMonth[5] - r.DeathsByMonth[6] - r.DeathsByMonth[7])).ToArray();
+        double mean = more.Average(), sd = Math.Sqrt(more.Sum(x => (x - mean) * (x - mean)) / (more.Length - 1));
+        long personYears = runs.Sum(r => r.Alive.Sum(a => (long)a));
+        string all = $"mortes por mês {string.Join(" ", Enumerable.Range(0, 12).Select(m => runs.Sum(r => r.DeathsByMonth![m])))}; fome {runs.Sum(r => r.Starved)} em {personYears} pessoas-ano";
+        Assert.True(mean - 1.73 * sd / Math.Sqrt(more.Length) > 0, all);
+        Assert.All(runs, r => Assert.True(r.Alive.Min() > 0, all)); // nenhuma vila some
+        Assert.True(runs.Sum(r => r.Starved) < personYears / 1000.0, all); // menos de uma morte de fome por mil pessoas-ano
+    }
 }

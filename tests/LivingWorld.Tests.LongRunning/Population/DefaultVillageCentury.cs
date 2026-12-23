@@ -27,7 +27,8 @@ public static class DefaultVillageCentury
     public sealed record Run(
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
-        FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60);
+        FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
+        int[]? DeathsByMonth = null, int Starved = 0); // #167: mortes por mês do ano e mortes de fome, nos cem anos
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -117,13 +118,18 @@ public static class DefaultVillageCentury
         return runs;
     }
 
-    private sealed class LaborMoveCounter : IWorldEventSink
+    private sealed class LaborMoveCounter(long hoursPerMonth) : IWorldEventSink
     {
         public int Moves { get; private set; }
+        public int[] DeathsByMonth { get; } = new int[12];
+        public int Starved { get; private set; }
 
         public void Record(WorldEvent evt)
         {
             if (evt.Kind == WorldEventKind.Fired && evt.SourceSystem == "LaborAllocation") Moves++;
+            if (evt.SourceSystem != YearEventTally.DeathSource || !DemographyDeath.IsNpcDeath(evt.Kind)) return;
+            DeathsByMonth[evt.Tick / hoursPerMonth % 12]++;
+            if (evt.Kind == WorldEventKind.Starvation) Starved++;
         }
     }
 
@@ -135,7 +141,7 @@ public static class DefaultVillageCentury
     private static Run Simulate(ulong seed)
     {
         var (real, _) = ScenarioRunner.Create(seed);
-        var counter = new LaborMoveCounter();
+        var counter = new LaborMoveCounter(real.Calendar.HoursPerMonth);
         // Seeds 1..4: a observação de FamilyLifeScenarioTests (sink de famílias e amostra mensal) nos 60 primeiros anos.
         bool family = seed <= FamilyLifeScenarioTests.Seeds;
         var tally = family ? new FamilyLifeTally(real) : null;
@@ -189,7 +195,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60);
+            skill, children60, employed60, counter.DeathsByMonth, counter.Starved);
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>

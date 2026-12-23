@@ -1,4 +1,4 @@
-# Vida selvagem, caça e relento (#167)
+# Vida selvagem, caça e o inverno no corpo (#167)
 
 Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: fauna de antes, hash byte a byte igual.
 
@@ -23,6 +23,8 @@ Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: f
 - Quem não tem casa já corria risco de morrer nas noites abaixo de zero (`RoughSleepDeathPerDegNight`, `climate.md`).
 - Novo: `Climate.Weather.RoughSleepContagion`. Em dia de geada, quem não tem casa pega tantas vezes mais as doenças que o frio
   favorece. Ausente = sem efeito.
+- Novo: `Climate.Weather.SeasonDeathPerC` (0,0215). A morte sem doença nomeada pesa mais nos meses frios e menos nos quentes,
+  com média 1 no ano, então a esperança de vida não muda.
 
 ## De onde vêm os números
 | Dado | Valor | Origem |
@@ -31,6 +33,7 @@ Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: f
 | Coelho cruza com | 120 dias | 3–4 meses ([NSW DPI](https://www.dpi.nsw.gov.au/biosecurity/vertebrate-pests/pest-animals-in-nsw/rabbits/rabbit-biology)) |
 | Ninhada | 5 | médias de 4 a 6 (mesma busca, várias fontes) |
 | Lobo come | 1,7–2,8 kg/dia | lobo de 35 kg ([IOP Kraków](https://www.iop.krakow.pl/pobierz-publikacje,1391)) |
+| Morte por °C de frio | 2,15% | de 0,27% (Finlândia) a 2,15% (Atenas, casa pouco aquecida), [Eurowinter 1997](https://doi.org/10.1016/S0140-6736(96)12338-2); estudo moderno |
 | Caça só de quem tem terra | norma `Lord` | qualificação de 40 xelins, 1389 ([Game law](https://en.wikipedia.org/wiki/Game_law)); [free warren](https://en.wikipedia.org/wiki/Free_warren) |
 
 Os números com link vêm do resumo da busca; o texto completo não foi lido.

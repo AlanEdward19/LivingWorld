@@ -130,8 +130,8 @@ public static class DefaultPeriodSeeder
             {
                 stored["Wildlife"] = On();
                 stored["Granary"] = On();
-                if (stored["Climate"] is JsonObject sky && sky["Weather"] is JsonObject weather && !weather.ContainsKey(nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion)))
-                    weather[nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion)] = RoughSleepContagion;
+                if (stored["Climate"] is JsonObject sky && sky["Weather"] is JsonObject weather)
+                    foreach (var (key, value) in BodyInWinter) if (!weather.ContainsKey(key)) weather[key] = value;
                 if (stored["Descriptors"] is JsonObject names && names["Resource"] is JsonArray goods && !goods.OfType<JsonObject>().Any(g => (int?)g["Id"] == Meat))
                     goods.Add(MeatName());
             }
@@ -182,6 +182,8 @@ public static class DefaultPeriodSeeder
     private static JsonObject ClimateOf()
     {
         var d = LivingWorld.Domain.Climate.ClimateRules.Default;
+        var weather = new JsonObject { ["Enabled"] = true };
+        foreach (var (key, value) in BodyInWinter) weather[key] = value;
         return new()
         {
             ["Enabled"] = true,
@@ -191,12 +193,13 @@ public static class DefaultPeriodSeeder
             ["StdDevMilli"] = d.StdDevMilli,
             ["Persistence"] = d.Persistence,
             ["SharedShare"] = d.SharedShare,
-            ["Weather"] = new JsonObject { ["Enabled"] = true, [nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion)] = RoughSleepContagion },
+            ["Weather"] = weather,
         };
     }
 
-    /// <summary>#167: o relento de geada no contágio, a mata com caça e a decisão do celeiro ligados nos mundos do menu, com os números do padrão.</summary>
-    private const double RoughSleepContagion = 3;
+    /// <summary>#167: o relento e a estação no corpo, a mata com caça e a decisão do celeiro ligados nos mundos do menu, com os números do padrão.</summary>
+    private static readonly (string Key, double Value)[] BodyInWinter =
+        [(nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion), 3), (nameof(LivingWorld.Domain.Climate.WeatherRules.SeasonDeathPerC), 0.0215)];
     private static readonly int Meat = new LivingWorld.Domain.Ecology.HuntingRules().MeatResourceId;
     private static JsonObject On() => new() { ["Enabled"] = true };
     private static JsonObject MeatName() => new() { ["Id"] = Meat, ["Name"] = "Carne" };

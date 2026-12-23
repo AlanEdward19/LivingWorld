@@ -323,9 +323,9 @@ public static partial class ScenarioRunner
         new("rabbit", HungerDecayPerTick: 0.35, ReproduceEnergyThreshold: 50, ReproduceRadius: 2, ReproduceProbability: 0.1, PredatorOf: null, PredationProbability: 0, Diet: AnimalSpeciesRules.FloraDiet, ForageRadius: 2, MealEnergy: 25, GrazeStageCost: 500, BreedStartMonth: 2, BreedEndMonth: 8, GestationDays: 30, LitterSize: 3, AnnualMortality: 0.6, WandersWhenHungry: true),
     ];
 
-    /// <summary>#167: o clima padrão com o relento de geada pesando no contágio.</summary>
+    /// <summary>#167: o clima padrão com o relento de geada pesando no contágio e a estação na morte.</summary>
     private static readonly LivingWorld.Domain.Climate.ClimateRules RoughWinters = LivingWorld.Domain.Climate.ClimateRules.Default with
-        { Weather = LivingWorld.Domain.Climate.ClimateRules.Default.Weather! with { RoughSleepContagion = 3 } };
+        { Weather = LivingWorld.Domain.Climate.ClimateRules.Default.Weather! with { RoughSleepContagion = 3, SeasonDeathPerC = 0.0215 } };
 
     /// <summary>#167: as mesmas espécies quando o mundo tem <see cref="LivingWorld.Domain.Ecology.WildlifeRules"/>: a colônia de coelho cruza e pasta em volta
     /// das tocas, ninhadas do tamanho das de verdade, e o lobo caça no território, come menos vezes e não vive só de coelho.
