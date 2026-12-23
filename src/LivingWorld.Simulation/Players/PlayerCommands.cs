@@ -4,6 +4,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -197,6 +198,7 @@ public static class PlayerCommands
         if (LivingWorld.Simulation.Objects.Doors.Barred(world, ctx, npc, from, to) is { } barred) return Result<Unit>.Fail(barred); // #325: o banheiro trancado: bate e não entra
         long pace = rules.PaceOn ? PaceMs(world, npc, from, to) : 0;
         TakeTheWheel(world, npc);
+        if (PowerMobility.AirOf(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo: antes do passo, desce
         npc.MoveTo(to, ctx.CurrentTick);
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
             npc.MoveWithinBuilding(new LivingWorld.Domain.Geography.CellCoord(to.X - origin.X, to.Y - origin.Y));
@@ -222,6 +224,7 @@ public static class PlayerCommands
     /// fica à toa em vez de o motor o mandar de volta para a rota.</summary>
     internal static void TakeTheWheel(WorldState world, Npc npc)
     {
+        PowerMobility.StopFlight(world, null, npc); // ADR-0073: quem viajava voando desce de onde está, nunca para dentro do prédio de baixo
         var pose = PlayerGround.PoseOf(world, npc);
         if (npc.CurrentAction == ActionType.Travel)
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);

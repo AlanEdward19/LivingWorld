@@ -30,6 +30,10 @@ mundo sem poderes não pode mudar de hash nem de custo, e nenhuma regra pode cit
    ambiente é gravidade e estrela lidas num ponto só (`PowerBody.EnvironmentOf`, que o cosmo troca depois); emissor enfraquece o vulnerável
    e acumula dose em qualquer pessoa, pesada pelo gene de ritmo e barrada pelo genótipo.
 
+8. **Quem começou fica guardado no corpo** (`CombatState.Aggressors`, até oito, por 60 s): defesa é devolver em quem está ali. O último golpe
+   recebido não basta: apagava o primeiro agressor e fazia de quem começou um defensor.
+9. **Fora do jogo o tempo do corpo não anda** (#63): na volta, tudo que tem hora anda o tempo da ausência e os eventos são marcados de novo.
+
 ## Alternativas consideradas
 - Um sistema por passo fino — custo por NPC-tick com ou sem poder; recusado pelo teto do épico.
 - Rotas ou regras próprias do jogador — duas verdades para o mesmo descritor.

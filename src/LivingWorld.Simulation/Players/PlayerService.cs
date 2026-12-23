@@ -152,7 +152,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     private static string? AwayRefusal(WorldState world, Npc npc, ActionType? needs = null)
     {
         if (needs is { } action && PlayerBody.Refusal(world, npc, action) is { } young) return young;
-        if (needs is not (null or ActionType.Travel or ActionType.UsePower) && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null)
+        if (needs is not (null or ActionType.Travel or ActionType.UsePower) && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc))
             return $"{PlayerCommands.Conflict} {npc.Name} está no ar: pouse antes"; // ADR-0073
         if (needs is ActionType.Travel && LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.IsHeld(world, npc))
             return $"{PlayerCommands.Conflict} {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}"; // ADR-0073

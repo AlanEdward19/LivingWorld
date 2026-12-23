@@ -1,3 +1,5 @@
+using LivingWorld.Simulation.Population.Lifecycle;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
@@ -33,6 +35,13 @@ public class PowerOriginsTests
     private static CraftedItem ItemOf(PowerArena a) => a.World.Invention!.Items.Single(i => i.Id == Aro(a).ItemId);
 
     private static Npc Bearer(PowerArena a) => a.World.FindNpc(new LivingWorld.Domain.Shared.NpcId(Aro(a).BearerId))!;
+
+    /// <summary>Uma célula onde não há ninguém: um parente ali recolheria o espólio na hora.</summary>
+    private static CellCoord Lonely(PowerArena a)
+    {
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        return Enumerable.Range(1, 40).Select(i => new CellCoord(at.X + i, at.Y)).First(c => !a.World.AliveNpcIndex.At(c).Any());
+    }
 
     private static bool Has(PowerArena a, Npc npc, string power) => a.World.CarrierOf(npc.Id)?.PowerIds.Contains(power) == true;
 
@@ -80,6 +89,55 @@ public class PowerOriginsTests
         Leavings.Collect(a.World, a.Ctx, a.Other, fallen.Id, "achado");
         Hour(a);
         Assert.Equal(a.Other.Household, Bearer(a).Household);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_object_in_the_hand_of_the_dead_goes_into_one_estate_only(bool loaded)
+    {
+        var a = Of(3, $"{Gift}, {Other}", "comum", block: Artifact());
+        var bearer = Bearer(a);
+        long item = Aro(a).ItemId;
+        var ledger = a.World.Invention!;
+        ledger.Hold(bearer.Id.Value, item);
+        if (loaded) ledger.Carry(bearer.Id.Value, 1, 3);
+        Place(a.World, bearer, Lonely(a));
+        NpcDeath.Apply(a.World, a.Ctx, bearer, WorldEventKind.Death, "teste");
+        Assert.Single(ledger.Leavings!, l => l.ItemId == item);
+        Assert.Equal((-1L, -1L, false), (Aro(a).BearerId, ledger.HolderOf(item), Has(a, bearer, "dom")));
+        Hour(a);
+        Assert.Single(ledger.Leavings!, l => l.ItemId == item);
+        Assert.Equal(-1, Aro(a).BearerId);
+    }
+
+    [Fact]
+    public void The_object_in_the_hand_of_someone_else_of_the_house_does_not_fall_with_the_dead()
+    {
+        var a = Of(3, $"{Gift}, {Other}", "comum", block: Artifact());
+        var bearer = Bearer(a);
+        long item = Aro(a).ItemId;
+        long kin = a.World.FindHousehold(bearer.Household!.Value)!.Members.First(m => m != bearer.Id).Value;
+        a.World.Invention!.Hold(kin, item);
+        Place(a.World, bearer, Lonely(a));
+        NpcDeath.Apply(a.World, a.Ctx, bearer, WorldEventKind.Death, "teste");
+        Assert.DoesNotContain(a.World.Invention.Leavings ?? [], l => l.ItemId == item);
+        Assert.Equal((-1L, kin), (Aro(a).BearerId, a.World.Invention.HolderOf(item)));
+    }
+
+    [Fact]
+    public void A_stolen_object_leaves_the_hand_of_the_victim()
+    {
+        var a = Of(3, $"{Gift}, {Other}", "comum", block: Artifact());
+        var victim = Bearer(a);
+        long item = Aro(a).ItemId;
+        a.World.Invention!.Hold(victim.Id.Value, item);
+        var thief = a.World.Npcs.First(n => n.IsAlive && n.Household is not null && n.Household != victim.Household && n.AgeYears(a.World.CurrentDate) >= 18);
+        PowerArtifacts.Steal(a.World, a.Ctx, thief, PowerArtifacts.Loot(a.World, thief)!.Value);
+        Assert.Equal((0L, -1L), (a.World.Invention.HeldBy(victim.Id.Value), a.World.Invention.HolderOf(item)));
+        Place(a.World, victim, Lonely(a));
+        NpcDeath.Apply(a.World, a.Ctx, victim, WorldEventKind.Death, "teste"); // a vítima morre longe: o que já não é dela não cai com ela
+        Assert.DoesNotContain(a.World.Invention.Leavings ?? [], l => l.ItemId == item);
     }
 
     [Fact]

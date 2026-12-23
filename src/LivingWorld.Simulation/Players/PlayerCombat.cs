@@ -92,6 +92,7 @@ public static class PlayerCombat
             LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Alert(world, target, body, now);
             if (Defend(world, ctx, body, target, now).Outcome == CombatOutcome.Dodged)
             {
+                LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.NoteAttack(world, body, target, now);
                 NoteIncoming(target, CombatOutcome.Dodged, 0, body.Id.Value, now);
                 return new StrikeResult(target.Id.Value, CombatOutcome.Dodged, 0, false, CombatReaction.None, 0, Math.Max(0, (body.Combat?.StrikeReadyAtMs ?? 0) - now));
             }
@@ -172,7 +173,7 @@ public static class PlayerCombat
 
     /// <summary>Um golpe de <paramref name="attacker"/> em <paramref name="victim"/> no instante <paramref name="atMs"/>: a guarda de
     /// quem apanha vale se o golpe cai na janela (esquiva: chance pelo corpo e pelo cansaço; bloqueio: passa só uma fração); o que passa
-    /// fere pelo caminho de sempre, sem abrir caso (é revide ou ajuda).</summary>
+    /// fere pelo caminho de sempre, sem abrir caso (é revide ou ajuda), a não ser que quem golpeia tenha começado a briga (ADR-0073).</summary>
     internal static (CombatOutcome Outcome, int Damage, bool Lethal) Incoming(WorldState world, TickContext ctx, Npc attacker, Npc victim,
         long atMs, string motive)
     {
@@ -183,7 +184,8 @@ public static class PlayerCombat
             return (outcome, 0, false);
         }
         var (harm, lethal) = Violence.Fight(world, ctx, attacker, victim, motive,
-            ctx.OneShot($"combat-hit-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), factor, defense: true);
+            ctx.OneShot($"combat-hit-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), factor,
+            defense: !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(attacker, victim, atMs));
         if (victim.IsAlive) NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
         return (outcome, harm, lethal);
     }
@@ -225,7 +227,8 @@ public static class PlayerCombat
             case CombatReaction.Flee:
                 if (!LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Escape(world, ctx, victim, aggressor)) StepAway(world, ctx, victim, aggressor, 2);
                 until = now + 2000;
-                if (victim.Personality.Extroversion >= 40 && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)
+                if (victim.Personality.Extroversion >= 40 && !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, now) // ADR-0073: quem começou não é acudido
+                    && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)
                 {
                     reaction = CombatReaction.CallHelp; // grita por ajuda enquanto foge: quem se importa acode (e revida)
                     int threshold = LlmRules.Default.CanonicalMemoryImportanceThreshold;
@@ -290,7 +293,8 @@ public static class PlayerCombat
     /// porta, gente na célula). Quem caminhava para onde está; dentro de prédio não se afasta.</summary>
     private static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
     {
-        if (who.Interior is not null) return;
+        if (who.Interior is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
+            || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, who) is not null) return; // ADR-0073: quem voava cai; no meio do arco não há onde pisar
         var threat = Where(world, from);
         static double Sq(double a, double b) => (a - b) * (a - b);
         for (int i = 0; i < cells; i++)

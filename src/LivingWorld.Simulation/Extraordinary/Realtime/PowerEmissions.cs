@@ -157,10 +157,14 @@ internal static class PowerEmissions
                         ExtraordinaryStateSystem.Acquire(world, ctx, npc, power, $"exposure:{exposure.Type}", causeEventId: null);
             }
         }
-        // uma vez por dia, a dose que já passou, ou de quem morreu, sai do livro
+        // uma vez por dia, a dose que já passou, ou de quem morreu, sai do livro (a de quem saiu do jogo espera a volta)
         if (ctx.CurrentTick % world.Calendar.HoursPerDay == 0)
-            changed |= book.RemoveAll(d => world.FindNpc(new NpcId(d.NpcId)) is not { IsAlive: true }
-                || rules.Exposures.FirstOrDefault(x => x.Type == d.Type) is not { } rule || Left(world, d, rule, ctx.CurrentTick) <= 0) > 0;
+            changed |= book.RemoveAll(d => world.FindNpc(new NpcId(d.NpcId)) switch
+            {
+                { IsAway: true } => false,
+                { IsAlive: true } => rules.Exposures.FirstOrDefault(x => x.Type == d.Type) is not { } rule || Left(world, d, rule, ctx.CurrentTick) <= 0,
+                _ => true,
+            }) > 0;
         if (changed) world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], book)) with { Doses = book });
     }
 

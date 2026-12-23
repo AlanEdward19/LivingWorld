@@ -83,6 +83,7 @@ public static class PowerShots
     {
         if (shot.Damage <= 0) return; // a tentativa falhou: pagou e não saiu nada
         shot = shot with { Damage = (int)Math.Round(shot.Damage * Inheritance.PowerGeneticsMechanic.Intensity(world, npc, use.PowerId)) };
+        PowerCombat.NoteAttack(world, npc, target, world.CurrentDate.TotalMilliseconds); // começa quem mira primeiro, não quem acerta primeiro
         long windup = PowerEffects.Find(world, use.PowerId)?.Cast?.WindupMs ?? 0;
         long now = world.CurrentDate.TotalMilliseconds, due = now + windup;
         if (windup <= 0 || !world.FineTime)
@@ -133,7 +134,11 @@ public static class PowerShots
     {
         var check = FirstStop(world, npc, shot, from, to);
         long now = world.CurrentDate.TotalMilliseconds, flight = world.FineTime ? FlightMs(world, shot, from, check) : 0;
-        foreach (var body in Exposed(world, npc, shot, from, check)) PowerCombat.Alert(world, body, npc, now + flight);
+        foreach (var body in Exposed(world, npc, shot, from, check))
+        {
+            PowerCombat.NoteAttack(world, npc, body, now);
+            PowerCombat.Alert(world, body, npc, now + flight);
+        }
         PowerCasts.Aimed(world, npc.Id, use, (now + flight, check));
         if (flight <= 0)
         {

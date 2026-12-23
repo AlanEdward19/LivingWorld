@@ -48,6 +48,7 @@ public static class PowerEnergy
     /// <summary>Saldo por hora nas condições de agora: as fontes que valem, a carga e menos o gasto da forma ativa e do voo.</summary>
     internal static double RatePerHour(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
     {
+        if (npc.IsAway) return 0; // fora do mundo o corpo não gasta nem recupera
         double rate = 0;
         for (int i = 0; carrier.Runtime?.WeakenedBy is null && i < energy.Regen.Count; i++)
         {

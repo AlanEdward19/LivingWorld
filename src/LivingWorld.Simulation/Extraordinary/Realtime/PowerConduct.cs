@@ -20,9 +20,6 @@ public static class PowerConduct
     private const int DesperateHealth = 40;
     private const int MercyHealth = 30;
 
-    /// <summary>A janela em que quem acode ou devolve com poder age em defesa.</summary>
-    private const long DefenseMs = 60_000;
-
     /// <summary>As oportunidades de poder deste corpo mudam sem que a decisão perceba (recarga, forma, quem está olhando)?</summary>
     internal static bool Shifts(WorldState world, Npc npc) =>
         world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is { } carrier && (carrier.Runtime is not null || PowerWitness.Reacts(world));
@@ -53,7 +50,8 @@ public static class PowerConduct
         return 0.6 * PossessionWill.CareFor(world, npc, victim) / 100 + 0.5 * p.Altruism / 100 + 0.3 * (100 - p.RiskAversion) / 100 > 0.6;
     }
 
-    /// <summary>Alguém foi ferido: portador acordado e perto que protege vai contra quem feriu, no tempo de reação do revide.</summary>
+    /// <summary>Alguém foi ferido: portador acordado e perto que protege vai contra quem feriu, no tempo de reação do revide. Quem
+    /// feriu em defesa não chega aqui.</summary>
     internal static void OnWounded(WorldState world, TickContext ctx, Npc aggressor, Npc victim)
     {
         if (!world.Extraordinary.Enabled || !world.FineTime || !world.Players.CombatOn || !aggressor.IsAlive) return;
@@ -94,7 +92,9 @@ public static class PowerConduct
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || !Armed(world, carrier)) return false;
         if (npc.Health > DesperateHealth && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id)) return false;
-        npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = target.Id.Value, AnswersUntilMs = world.CurrentDate.TotalMilliseconds + DefenseMs });
+        long now = world.CurrentDate.TotalMilliseconds;
+        bool started = PowerCombat.Started(npc, target, now); // quem começou não se defende de quem devolveu
+        npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = started ? 0 : target.Id.Value, AnswersUntilMs = started ? 0 : now + PowerCombat.DefenseMs });
         Transform(world, ctx, npc);
         return Choose(world, ctx, npc, target) is { } power && PowerCommands.Use(world, ctx, npc, power, target.Id, null) is { IsSuccess: true, Value.Applied: true };
     }

@@ -91,6 +91,8 @@ public static partial class PlayerWalk
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} walk: o corpo está ocupado (faltam {npc.StepReadyAtMs - now} ms)");
         var pose = FineOf(world, npc, now);
         if (dx != 0 || dy != 0 || pose.HeadingX != 0 || pose.HeadingY != 0) PlayerCommands.TakeTheWheel(world, npc);
+        if (PowerMobility.ArcPoint(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo, por cima de um prédio: cai até a rua
+        if (PowerMobility.AirOf(world, npc) is not null) pose = FineOf(world, npc, now);
         long elapsed = Math.Clamp(now - pose.AtMs, 0, world.Players.WalkHold);
         if (elapsed > 0 && (pose.HeadingX != 0 || pose.HeadingY != 0))
             pose = Advance(world, ctx, npc, pose, elapsed);

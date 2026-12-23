@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Snapshot;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Realtime;
@@ -17,7 +19,7 @@ public sealed class PowerSavedWorldTests
     [
         ("Reliability", "Energy"), ("Reliability", "Forms"), ("Reliability", "Cast"), ("PowerIds", "Runtime"), ("Manifestation", "Reaction"),
         ("CulturalResponses", "Origins"), (null, "PowerOrigins"), (null, "DamagePm"), (null, "RepairPm"), (null, "HeldUntilMs"), (null, "HeldBy"), (null, "AnswersTo"),
-        (null, "AnswersUntilMs"),
+        (null, "AnswersUntilMs"), (null, "Aggressors"),
     ];
 
     [Fact]
@@ -43,15 +45,42 @@ public sealed class PowerSavedWorldTests
             """), "luz", apart: 6, block: Culture.Replace("\"Response\"", "\"Reaction\": \"awe:40\", \"Response\"", StringComparison.Ordinal)
             + ", \"Origins\": { \"Emitters\": [ { \"Id\": \"pedra\", \"Type\": \"brasa\", \"Source\": \"place:2:2\", \"RadiusM\": 3 } ] }");
         Assert.True(PowerCommands.Form(a.World, a.Ctx, a.Hero, "dourada").IsSuccess);
-        a.Fast(100);
-        var building = a.World.Buildings.First(b => b.Position is not null);
-        StructureDamage.Strike(a.World, a.Ctx, a.Hero, building, 40);
+        Fight(a);
         var saved = JsonNode.Parse(WorldSnapshot.Serialize(a.World))!;
 
         int stripped = Strip(saved);
-        Assert.True(stripped >= 7, $"{stripped}");
+        Assert.True(stripped >= 9, $"{stripped}");
         var reopened = JsonNode.Parse(WorldSnapshot.Serialize(WorldSnapshot.Deserialize(saved.ToJsonString())));
         Assert.Equal(Lasting(saved), Lasting(reopened!));
+    }
+
+    [Fact]
+    public void The_positional_format_brings_back_the_runtime_the_damage_and_the_fight_with_the_same_hash()
+    {
+        var a = Of(3, Power("luz", "\"combat.projectile:fogo:24:40:20\", \"movement.ascend:30:10:5\"", extra: $$"""
+            {{Shines}}, "Energy": { "Max": 100, "Regen": ["rest:4"], "MasteryPerUse": 1 }, "Cast": { "EffectId": "risco", "WindupMs": 500, "DurationMs": 9000, "CooldownMs": 9000 },
+            "Forms": [ { "Id": "dourada", "DurationMs": 60000 } ]
+            """), "luz", apart: 6);
+        Assert.True(PowerCommands.Form(a.World, a.Ctx, a.Hero, "dourada").IsSuccess);
+        Fight(a);
+        Assert.NotNull(a.State.Runtime);
+        Assert.NotNull(a.Other.Combat!.Aggressors);
+        Assert.Contains(a.World.Buildings, b => b.DamagePm > 0);
+
+        var reopened = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Equal(JsonSerializer.Serialize(a.State.Runtime), JsonSerializer.Serialize(reopened.CarrierOf(a.Hero.Id)!.Runtime));
+        Assert.Equal(JsonSerializer.Serialize(a.Other.Combat), JsonSerializer.Serialize(reopened.FindNpc(a.Other.Id)!.Combat));
+    }
+
+    /// <summary>Um disparo que acerta a outra pessoa, ela presa, e um prédio danificado.</summary>
+    private static void Fight(PowerArena a)
+    {
+        a.Fast(0);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, "luz", a.Other.Id, null).Value!.Applied);
+        a.Fast(1000);
+        PowerCombat.Grab(a.World, a.Ctx, a.Hero, a.Other, new LivingWorld.Simulation.Extraordinary.Mechanics.PowerGrab(20, 4000));
+        StructureDamage.Strike(a.World, a.Ctx, a.Hero, a.World.Buildings.First(b => b.Position is not null), 40);
     }
 
     /// <summary>O JSON sem os contadores de sessão (<c>[Volatile]</c>), que a reabertura zera de propósito.</summary>

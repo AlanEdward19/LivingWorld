@@ -105,7 +105,8 @@ public static class PowerArtifacts
     {
         var at = world.FindHousehold(new HouseholdId(item.HouseholdId))?.Location ?? world.FindNpc(new NpcId(state.BearerId))?.CurrentLocation;
         if (at is not { } cell || !world.InventionRules!.Leavings.Enabled) return false;
-        world.Invention!.PutLeaving(new Leaving(++world.Invention.LastLeavingId, cell.X, cell.Y, -1, -1, state.BearerId, ctx.CurrentTick, item.Id));
+        world.Invention!.LetGo(item.Id);
+        world.Invention.PutLeaving(new Leaving(++world.Invention.LastLeavingId, cell.X, cell.Y, -1, -1, state.BearerId, ctx.CurrentTick, item.Id));
         return true;
     }
 
@@ -126,6 +127,7 @@ public static class PowerArtifacts
     private static void Remove(WorldState world, long itemId)
     {
         var ledger = world.Invention!;
+        ledger.LetGo(itemId);
         if (ledger.Items.RemoveAll(i => i.Id == itemId) > 0) ledger.Touch();
         var origins = world.PowerOrigins!;
         world.SetPowerOrigins(origins with { Artifacts = origins.Artifacts.Where(a => a.ItemId != itemId).ToList() });
@@ -185,14 +187,15 @@ public static class PowerArtifacts
 
     // --- morte e furto ---
 
-    /// <summary>Quem o portava morreu longe de casa: fica no chão com ele, para alguém achar, buscar ou levar.</summary>
+    /// <summary>Quem o portava morreu longe de casa: fica no chão com ele, para alguém achar, buscar ou levar. O que estava na mão de alguém não cai
+    /// daqui: na do morto, vai no espólio com o resto (<see cref="Invention.Leavings"/>); na de outra pessoa da casa, segue com ela.</summary>
     internal static void Fall(WorldState world, TickContext ctx, Npc dead, long householdId, long heirId, long? cause)
     {
         foreach (var state in world.PowerOrigins?.Artifacts.Where(a => a.BearerId == dead.Id.Value).ToList() ?? [])
         {
             Release(world, ctx, state, "morreu");
             var ledger = world.Invention!;
-            if (GroundOf(world, state.ItemId) is not null) continue;
+            if (GroundOf(world, state.ItemId) is not null || ledger.HolderOf(state.ItemId) >= 0) continue;
             var at = dead.CurrentLocation;
             long id = ++ledger.LastLeavingId;
             ledger.PutLeaving(new Leaving(id, at.X, at.Y, householdId, heirId, dead.Id.Value, ctx.CurrentTick, state.ItemId));
@@ -222,7 +225,8 @@ public static class PowerArtifacts
         long itemId = target.ItemId;
         if (thief.Household is not { } home || world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ItemId == itemId) is not { } state) return (0, 0);
         Release(world, ctx, state, "furto");
-        world.Invention!.GiveItem(itemId, home.Value, thief.City);
+        world.Invention!.LetGo(itemId);
+        world.Invention.GiveItem(itemId, home.Value, thief.City);
         return (1, target.Value);
     }
 }

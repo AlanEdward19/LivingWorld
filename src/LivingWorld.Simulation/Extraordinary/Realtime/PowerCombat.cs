@@ -16,8 +16,11 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// consequências da briga (<see cref="Violence.Wound"/>): caso na justiça, mágoa, vingança e morte.</summary>
 public static class PowerCombat
 {
-    /// <summary>Quem apanhou há até tanto tempo e devolve no mesmo agressor está se defendendo: não abre caso.</summary>
-    private const long SelfDefenseMs = 60_000;
+    /// <summary>Por quanto tempo devolver em quem começou, ou acudir alguém, é defesa: não abre caso.</summary>
+    internal const long DefenseMs = 60_000;
+
+    /// <summary>De quantos agressores a pessoa guarda conta ao mesmo tempo; passou, o ataque mais antigo sai.</summary>
+    private const int MaxAggressors = 8;
 
     /// <summary>A guarda que o sentido levanta dura até um pouco depois do impacto.</summary>
     private const long SenseMarginMs = 200;
@@ -56,6 +59,30 @@ public static class PowerCombat
             GuardUntilMs = impactMs + SenseMarginMs,
             GuardReadyAtMs = impactMs + world.Players.GuardCooldownMs,
         });
+    }
+
+    // --- quem começou ---
+
+    /// <summary>Quem <paramref name="npc"/> atacou sem estar se defendendo, há pouco: numa briga entre os dois, foi ele que começou.</summary>
+    internal static bool Started(Npc npc, Npc against, long atMs)
+    {
+        if (against.Combat?.Aggressors is not { } aggressors) return false;
+        for (int i = 0; i < aggressors.Count; i++)
+            if (aggressors[i].Id == npc.Id.Value) return atMs <= aggressors[i].UntilMs;
+        return false;
+    }
+
+    /// <summary>Um ataque de um no outro, com ou sem poder, quando um deles porta algum: devolve se o atacante se defende (o outro começou contra ele, ou
+    /// ele acode alguém). Senão, foi ele que começou, e a vítima guarda isso por <see cref="DefenseMs"/>.</summary>
+    internal static bool NoteAttack(WorldState world, Npc attacker, Npc victim, long atMs)
+    {
+        if (!world.Extraordinary.Enabled || attacker.Id == victim.Id || (world.CarrierOf(attacker.Id) ?? world.CarrierOf(victim.Id)) is null) return false;
+        if (Started(victim, attacker, atMs) || attacker.Combat is { } c && c.AnswersTo == victim.Id.Value && atMs <= c.AnswersUntilMs) return true;
+        var aggressors = (victim.Combat?.Aggressors ?? []).Where(a => a.Id != attacker.Id.Value && a.UntilMs >= atMs).ToList();
+        if (aggressors.Count >= MaxAggressors) aggressors.RemoveAt(0);
+        aggressors.Add(new CombatAggressor(attacker.Id.Value, atMs + DefenseMs));
+        victim.SetCombat((victim.Combat ?? new CombatState()) with { Aggressors = aggressors });
+        return false;
     }
 
     // --- dano de perto: golpe, toque que fere, tirar de alguém ---
@@ -105,6 +132,7 @@ public static class PowerCombat
     /// <summary>Tirou de alguém o que não é a saúde (vigor, anos): quem está acordado sabe quem foi e guarda mágoa.</summary>
     internal static void Drained(WorldState world, TickContext ctx, Npc taker, Npc donor)
     {
+        if (donor.IsAlive) NoteAttack(world, taker, donor, world.CurrentDate.TotalMilliseconds);
         if (world.CrimeOn && taker.Id != donor.Id && donor.IsAlive && donor.CurrentAction != ActionType.Sleep)
             Violence.AddGrudge(world, donor.Id.Value, taker.Id.Value, "agressao", world.CrimeRules!.Violence.AssaultGrudge / 2, ctx.CurrentTick);
     }
@@ -114,6 +142,7 @@ public static class PowerCombat
     internal static int Hit(WorldState world, TickContext ctx, Npc attacker, Npc victim, string type, double damage, long atMs, bool measured = false)
     {
         if (!victim.IsAlive || attacker.Id == victim.Id) return 0;
+        bool defending = NoteAttack(world, attacker, victim, atMs);
         var (outcome, guard) = PlayerCombat.Defend(world, ctx, attacker, victim, atMs);
         double dealt = outcome == CombatOutcome.Dodged ? 0
             : damage * guard * Passes(world, victim, type) * (measured ? 1 : ExtraordinaryInvocationEngine.ResolveVulnerabilityFactor(world, victim, type));
@@ -123,8 +152,6 @@ public static class PowerCombat
             PlayerCombat.NoteIncoming(victim, outcome == CombatOutcome.Dodged ? outcome : CombatOutcome.Blocked, 0, attacker.Id.Value, atMs);
             return 0;
         }
-        bool defending = attacker.Combat is { } c && (c.LastIncomingBy == victim.Id.Value && c.LastIncomingAtMs > 0 && atMs - c.LastIncomingAtMs <= SelfDefenseMs
-            || c.AnswersTo == victim.Id.Value && atMs <= c.AnswersUntilMs);
         Wound(world, ctx, attacker, victim, harm, defending, atMs, measured);
         if (!victim.IsAlive) return harm;
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
@@ -178,13 +205,14 @@ public static class PowerCombat
     internal static void Grab(WorldState world, TickContext ctx, Npc npc, Npc target, PowerGrab grab)
     {
         long now = world.CurrentDate.TotalMilliseconds;
+        NoteAttack(world, npc, target, now);
         Alert(world, target, npc, now);
         if (PlayerCombat.Defend(world, ctx, npc, target, now).Outcome == CombatOutcome.Dodged)
         {
             PlayerCombat.NoteIncoming(target, CombatOutcome.Dodged, 0, npc.Id.Value, now);
             return;
         }
-        PowerMobility.ForceDown(world, ctx, target);
+        if (!PowerMobility.StopFlight(world, ctx, target)) PowerMobility.ForceDown(world, ctx, target);
         PowerCommands.StopCharge(world, ctx, target);
         if (target.CurrentAction == ActionType.Travel)
         {

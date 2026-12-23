@@ -181,6 +181,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 world.ReplaceNpcWakeAtMs(npc.Id.Value, bound.HeldUntilMs); // ADR-0073: preso, não decide nem viaja até se soltar
                 continue;
             }
+            if (fine && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.DownAtMs(world, npc) is var down && down > nowMs)
+            {
+                world.ReplaceNpcWakeAtMs(npc.Id.Value, down); // ADR-0073: no meio do salto ou da queda, decide quando pousar
+                continue;
+            }
             // #234: quem apanhou do jogador e marcou o revide (ou acode a quem pediu ajuda) golpeia na hora marcada
             if (npc.Combat is { RetaliateAtMs: > 0 }) LivingWorld.Simulation.Players.PlayerCombat.OnWake(world, ctx, npc, nowMs);
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
