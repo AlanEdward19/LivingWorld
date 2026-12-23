@@ -40,7 +40,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 - O prédio ferido perde milésimos; o conserto entra nas obras de sempre, com hora, material e salário pagos. É crime de dano contra o dono, no
   valor do reparo, que a condenação devolve.
 - **Parede e telhado** (#825): sem `z` (ou com `z` do alto da parede para cima) vai ao telhado; na parede, novo uso muda a altura e sem `z` desce. No
-  telhado o corpo anda até a beira, não gasta energia e dali desce, salta ou voa. Sem energia, escorrega; sem o poder, cai na rua. O NPC foge
+  telhado o corpo anda até a beira, não gasta energia e dali desce, salta ou voa. Sem energia, escorrega; sem o poder, cai na rua; enfraquecido no telhado, cai quando a hora vira. O NPC foge
   pela parede e desce quando a hora vira.
 - Dormir ou ser preso durante `WindupMs` perde o golpe; depois de solto, ele chega mesmo que o autor morra.
 - **Defesa é por par**: quem ataca primeiro (vale a saída do disparo; o ladrão pego no ato também) começou, e por 60 s devolver nele não abre caso, mesmo com vários
