@@ -28,7 +28,7 @@ internal enum TheftTargetKind : byte
     /// <summary>Espólio no chão de quem morreu longe de casa (AD-168).</summary>
     Ground = 5,
 
-    /// <summary>O grão do celeiro de uma fazenda, com a banca vazia (#191).</summary>
+    /// <summary>A comida que a cozinha do celeiro pôs para fora hoje, com a banca vazia (#191).</summary>
     Barn = 6,
 }
 
@@ -230,7 +230,7 @@ internal static class Theft
         return new TheftTarget(TheftTargetKind.House, world.FindNpc(house.Head), house, null, foodId, taken, 0, taken * price, house.Location);
     }
 
-    /// <summary>#191: com a banca vazia, o furto que compensa: a despensa com folga (mais dias por morador que o limite da regra) ou o celeiro,
+    /// <summary>#191: com a banca vazia, o furto que compensa: a despensa com folga (mais dias por morador que o limite da regra) ou a cozinha do celeiro,
     /// pelo que se leva e pela distância. A casa tão pobre quanto a do ladrão não é alvo; sem nada que valha, não há furto.</summary>
     private static TheftTarget? WorthyFood(WorldState world, Npc thief, DearthTheftRules rules, ResourceType food, long want, long price)
     {
@@ -247,10 +247,10 @@ internal static class Theft
             if (score > bestScore)
                 (best, bestScore) = (new TheftTarget(TheftTargetKind.House, world.FindNpc(h.Head), h, null, food.Id, units, 0, units * price, h.Location), score);
         }
-        foreach (var farm in world.Workplaces)
+        // o grão guardado fica trancado (quem o levasse comeria o que dura até a colheita); ao alcance está a comida que a cozinha põe para fora no dia
+        foreach (var farm in LivingWorld.Simulation.Economy.Relief.DearthKitchen.WithFoodOut(world, thief.City))
         {
-            if (farm.City != thief.City || farm.Closed || farm.Owner == thief.Id || world.FindCropAt(farm.Location) is not { Barn: > 0 } field) continue;
-            long units = Math.Min(want, field.Barn);
+            long units = Math.Min(want, LivingWorld.Simulation.Economy.Relief.DearthKitchen.FoodOut(world, farm));
             double score = units * rules.GranaryAppeal / (1.0 + Distance(origin, farm.Location) / 20.0);
             if (score > bestScore)
                 (best, bestScore) = (new TheftTarget(TheftTargetKind.Barn, null, null, farm, food.Id, units, 0, units * price, farm.Location), score);
@@ -452,7 +452,7 @@ internal static class Theft
         var resource = new ResourceType(target.ResourceId);
         var withdrawn = target.Kind == TheftTargetKind.House
             ? target.House!.Withdraw(resource, target.Units)
-            : target.Kind == TheftTargetKind.Barn ? Result<long>.Ok(world.FindCropAt(target.Where)?.TakeBarn(target.Units) ?? 0)
+            : target.Kind == TheftTargetKind.Barn ? Result<long>.Ok(LivingWorld.Simulation.Economy.Relief.DearthKitchen.Rob(world, target.Shop!, target.Units))
             : target.Shop!.Withdraw(resource, target.Units);
         long units = withdrawn.IsSuccess ? withdrawn.Value : 0;
         if (units <= 0) return (0, 0);

@@ -110,8 +110,8 @@ internal static class DearthKitchen
         return false;
     }
 
-    /// <summary>Come da panela quem está no celeiro com a cozinha aberta: uma refeição para si e, se a casa tem quem não pôde vir, a dele nas
-    /// mãos. O grão sai do celeiro da cidade, a começar pelo daqui. Falso = não era para ele, ou a panela acabou.</summary>
+    /// <summary>Come da panela quem está no celeiro com a cozinha aberta: a de quem não pôde vir de casa vai nas mãos, e uma refeição
+    /// para si. O grão sai do celeiro da cidade, a começar pelo daqui. Falso = não era para ele, ou a panela acabou.</summary>
     internal static bool TryServe(WorldState world, Npc npc, long now)
     {
         if (world.Dearth is not { Kitchens.Count: > 0 } book || !On(world)) return false;
@@ -124,13 +124,7 @@ internal static class DearthKitchen
         var kitchen = world.FindWorkplace(new WorkplaceId(book.Kitchens[at].Workplace))!;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         bool ate = false;
-        if (100 - npc.HungerAt(now) >= Invention.PersonalCarry.AppetiteDeficit && Dish(world, book, at, kitchen))
-        {
-            npc.SetHunger(Math.Max(npc.HungerAt(now), ObjectUse.ConsumeLevel(world, Food(world), LivingWorld.Domain.Objects.ObjectEffectTargets.Hunger)), now);
-            world.RecordResourceConsumed(Food(world), 1);
-            world.DearthMealsServed++;
-            ate = true;
-        }
+        // primeiro a refeição de quem não pôde vir (a criança pequena é quem menos aguenta), depois a própria
         if (home is { IsHomeless: false } && world.InventionOn && Housebound(world, npc, home, now) is > 0 and var waiting)
         {
             long unit = Math.Max(1, world.InventionRules!.UnitGramsOf(Food(world).Id));
@@ -141,6 +135,13 @@ internal static class DearthKitchen
                 world.DearthMealsTakenHome++;
                 ate = true;
             }
+        }
+        if (100 - npc.HungerAt(now) >= Invention.PersonalCarry.AppetiteDeficit && Dish(world, book, at, kitchen))
+        {
+            npc.SetHunger(Math.Max(npc.HungerAt(now), ObjectUse.ConsumeLevel(world, Food(world), LivingWorld.Domain.Objects.ObjectEffectTargets.Hunger)), now);
+            world.RecordResourceConsumed(Food(world), 1);
+            world.DearthMealsServed++;
+            ate = true;
         }
         if (ate && home is not null && world.DearthRules!.Theft is not null) book.Remember(home.Id.Value, now);
         return ate;
@@ -159,6 +160,33 @@ internal static class DearthKitchen
         }
         book.Kitchens[at] = book.Kitchens[at] with { Served = book.Kitchens[at].Served + 1 };
         return true;
+    }
+
+    /// <summary>As fazendas da cidade com comida da cozinha ainda por servir hoje, em ordem de id.</summary>
+    internal static IEnumerable<Workplace> WithFoodOut(WorldState world, CityId city)
+    {
+        if (world.Dearth is not { Kitchens.Count: > 0 } book || !On(world)) yield break;
+        foreach (var kitchen in book.Kitchens)
+            if (kitchen.Served < kitchen.Budget && world.FindWorkplace(new WorkplaceId(kitchen.Workplace)) is { Closed: false } farm && farm.City == city)
+                yield return farm;
+    }
+
+    /// <summary>Quanto falta servir hoje aqui (e o grão da cidade ainda cobre).</summary>
+    internal static long FoodOut(WorldState world, Workplace farm)
+    {
+        if (world.Dearth is not { } book || book.IndexOf(farm.Id.Value) is not (>= 0 and var at)) return 0;
+        long grain = 0;
+        foreach (var w in world.Workplaces) if (w.City == farm.City && world.FindCropAt(w.Location) is { } field) grain += field.Barn;
+        return Math.Min(grain, book.Kitchens[at].Budget - book.Kitchens[at].Served);
+    }
+
+    /// <summary>O ladrão leva comida da cozinha: sai da conta do dia, nunca do que está guardado até a colheita.</summary>
+    internal static long Rob(WorldState world, Workplace farm, long units)
+    {
+        if (world.Dearth is not { } book || book.IndexOf(farm.Id.Value) is not (>= 0 and var at)) return 0;
+        long taken = 0;
+        while (taken < units && Dish(world, book, at, farm)) taken++;
+        return taken;
     }
 
     /// <summary>A casa comeu do socorro há pouco (o furto contra ela é mais grave).</summary>

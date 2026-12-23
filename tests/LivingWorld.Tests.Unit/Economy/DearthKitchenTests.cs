@@ -174,16 +174,29 @@ public sealed class DearthKitchenTests
     }
 
     [Fact]
-    public void Grain_stolen_from_the_granary_leaves_the_granary()
+    public void The_thief_reaches_the_food_the_kitchen_put_out_today_and_never_the_grain_kept_for_the_harvest()
     {
+        var (closed, idle, _, _) = Thieves(DearthRules.Default, near: 2, far: 0, barn: 1_000);
+        Assert.Null(Target(closed, idle)); // celeiro cheio e trancado, sem cozinha: nada a levar
+
         var (world, thief, _, _) = Thieves(DearthRules.Default, near: 2, far: 0, barn: 1_000);
+        long out_ = OpenKitchen(world);
         var target = Target(world, thief)!.Value;
         Assert.Equal(TheftTargetKind.Barn, target.Kind);
         var home = world.FindHousehold(thief.Household!.Value)!;
         var ctx = new TickContext(world, world.Rng, world.Scheduler, new NoSink());
-        for (ulong i = 0; i < 40 && Pantry(world, home) == 0; i++) Theft.Commit(world, ctx, thief, TheftMotive.Hunger, target, new WorldRng(i));
-        Assert.True(Pantry(world, home) > 0);
-        Assert.Equal(1_000, Barns(world) + Pantry(world, home));
+        for (ulong i = 0; i < 200; i++) Theft.Commit(world, ctx, thief, TheftMotive.Hunger, target, new WorldRng(i));
+        Assert.Equal(out_, Pantry(world, home)); // duzentas tentativas levam só o do dia
+        Assert.Equal(1_000 - out_, Barns(world));
+        Assert.Null(Target(world, thief));
+    }
+
+    private static long OpenKitchen(WorldState world)
+    {
+        var farm = world.Workplaces.OrderBy(w => w.Id.Value).First(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId);
+        long budget = DearthKitchen.Open(world, farm, rationing: true, Barns(world), seedMissing: 0, days: 50);
+        Assert.Equal(10, budget);
+        return budget;
     }
 
     [Fact]
@@ -231,6 +244,7 @@ public sealed class DearthKitchenTests
     public void The_chronicle_says_the_grain_left_the_granary()
     {
         var (world, thief, _, _) = Thieves(DearthRules.Default, near: 2, far: 0, barn: 1_000);
+        OpenKitchen(world);
         var sink = new Kept();
         Theft.Commit(world, new TickContext(world, world.Rng, world.Scheduler, sink), thief, TheftMotive.Hunger, Target(world, thief)!.Value, new WorldRng(1));
         Assert.Contains(sink.Events, e => e.Payload.Contains("|celeiro|", StringComparison.Ordinal));

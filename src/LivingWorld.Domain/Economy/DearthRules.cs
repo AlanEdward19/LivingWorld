@@ -26,7 +26,7 @@ public sealed record DearthRules
 /// para casa vai só a refeição de quem não pode ir (<see cref="MealsForHousebound"/> por pessoa).</summary>
 public sealed record DearthKitchenRules
 {
-    public double ShareOfRation { get; init; } = 0.5;
+    public double ShareOfRation { get; init; } = 0.8;
     public double MealsPerMouth { get; init; } = 2;
     public int MaxWalkHours { get; init; } = 3;
     public int MealsForHousebound { get; init; } = 1;
@@ -40,7 +40,7 @@ public sealed record DearthKitchenRules
 }
 
 /// <summary>O furto de comida que compensa. Com a banca vazia, o ladrão olha as despensas que têm mais de <see cref="WorthDays"/> dias de comida
-/// por morador e o celeiro (com o ganho valendo <see cref="GranaryAppeal"/>, pelo risco de gente por perto), e escolhe pelo que se leva e
+/// por morador e a comida que a cozinha do celeiro pôs para fora (com o ganho valendo <see cref="GranaryAppeal"/>, pelo risco de gente por perto), e escolhe pelo que se leva e
 /// pela distância; a casa tão pobre quanto a dele não é alvo. Furtar de quem comeu do socorro nos últimos <see cref="ReliefMemoryDays"/> dias
 /// pesa <see cref="ReliefTheftGravity"/> vezes no caso, e a mágoa vem mesmo de quem não confiava no ladrão.</summary>
 public sealed record DearthTheftRules
