@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Population;
@@ -121,8 +120,14 @@ internal static class Gossip
         if (who >= 0 && who != said.Who && who != said.Whom) who = Testimony.WrongPerson(world, teller.Id, new NpcId(said.Who), [], tick);
         return said with
         {
-            Who = who, Whom = whom, When = after.Tick, Magnitude = (int)Math.Round(Math.Clamp(after.Magnitude, 0, 1) * 100), Kind = after.Kind,
-            Hops = fact.Hops + 1, From = teller.Id.Value, Tick = tick,
+            Who = who,
+            Whom = whom,
+            When = after.Tick,
+            Magnitude = (int)Math.Round(Math.Clamp(after.Magnitude, 0, 1) * 100),
+            Kind = after.Kind,
+            Hops = fact.Hops + 1,
+            From = teller.Id.Value,
+            Tick = tick,
         };
     }
 
