@@ -341,7 +341,8 @@ public class Layers361Tests
     public void In_fourteen_cold_days_who_goes_out_in_the_cold_wears_the_coat_and_the_post_is_no_longer_cold()
     {
         int away = 0, controlAway = 0, needed = 0, neededOut = 0;
-        foreach (var seed in new[] { 275UL, 11UL, 280UL })
+        // #409: mais uma semente (a 5): sem a hora de espera no posto antes do turno, as três somam 297 no frio fora de casa, e o mínimo para medir é 300
+        foreach (var seed in new[] { 275UL, 11UL, 280UL, 5UL })
         {
             // #369 (AD-315): sem o carinho na hora de deitar, que muda a agenda da noite (a medida é o agasalho; com ele, 275 sai com o único agasalho secando)
             var layers = Measure(seed, root => BedCuddle369Tests.WithoutBedtime(root));
