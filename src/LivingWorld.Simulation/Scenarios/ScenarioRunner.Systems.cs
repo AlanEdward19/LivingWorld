@@ -61,6 +61,7 @@ public static partial class ScenarioRunner
         new PeriodEvolutionSystem(periodTransformationRules ?? []),
         new ClimateYearSystem(),
         new LivingWorld.Simulation.Cosmos.CosmosSystem(), // #688: agenda o que vem do céu (sem o bloco Cosmos, sai na primeira linha)
+        new ShelterSystem(), // #831: quem perdeu a casa de dia se abriga antes da noite (a geada é cobrada pelo WeatherSystem)
         new WeatherSystem(), // AD-180: o tempo do dia antes de quem o lê
         new NaturalWaterSystem(), // antes da natalidade: a despensa de água já cheia no dia
         new MortalitySystem(),
@@ -106,7 +107,6 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cities.Works.BuildWorksSystem(), // AD-184: casa e oficina são obra
         new LivingWorld.Simulation.Cities.Works.WorkHaulSystem(), // AD-195: quem traz o material anda de verdade
         new LodgingSystem(),
-        new ShelterSystem(), // #831: quem ficou sem casa levanta um abrigo improvisado
         new CityGrowthSystem(),
         new ConstructionDemandSystem(),
         new ConstructionSystem(),

@@ -265,6 +265,14 @@ public sealed class Shelter831Tests
     }
 
     [Fact]
+    public void The_shelter_goes_up_before_the_night_frost_is_charged()
+    {
+        var order = ScenarioRunner.DefaultSystems().Select(x => x.GetType()).ToList();
+
+        Assert.InRange(order.IndexOf(typeof(ShelterSystem)), 0, order.IndexOf(typeof(LivingWorld.Simulation.Climate.WeatherSystem)) - 1);
+    }
+
+    [Fact]
     public void The_shelter_survives_saving_and_a_world_without_one_does_not_write_it()
     {
         var (world, _, home) = OneFamilyWithoutHome();

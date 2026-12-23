@@ -6,7 +6,8 @@ ainda não tem casa (`Household.LostHome`).
 ## O que acontece
 | Passo | Regra | Onde |
 |---|---|---|
-| Abrigo | No dia seguinte (6 h de trabalho no mínimo), alguém de pé, da família ou da cidade, levanta um abrigo | `ShelterSystem` |
+| Acolhida | Quem é parente ou gosta dela a recebe, se tem o que comer e ainda não acolhe ninguém (`StreetRules.HostWill`); dividem mesa e água, que é o custo de quem acolhe, até a casa nova | `Hosting`, `BuildWorks` |
+| Abrigo | Sem quem acolha: à meia-noite, antes da geada (6 h de trabalho no mínimo), alguém de pé, da família ou da cidade, levanta um abrigo | `ShelterSystem` |
 | Lugar | O próprio lote; se um prédio de outro está em cima, a obra que a família já abriu; senão o prédio de trabalho mais perto | `ShelterSystem.PlaceFor` |
 | Vida nele | É o lugar para onde a família volta: dorme no chão, guarda água e comida, come, busca água na fonte | `Household.IsHomeless` falso no abrigo |
 | Frio | Sem vento nem chuva, e 5 °C mais quente que fora; ainda adoece e mata em noite de geada | `WeatherSystem`, `WeatherRules.ShelterWarmthC` |
@@ -19,6 +20,9 @@ A casa nova sai pelo caminho de sempre: vaga na cidade ou obra (`BuildWorks`, `L
 Numa vila arrasada há sempre alguém assim: a "viagem" se refazia a cada despertar, sem destino (morria de sede com água consigo)
 ou entre a venda e o abrigo, dia e noite, sem comprar a comida que havia; a fraqueza dela assustava a seguinte. Agora ela segue
 com o que tinha escolhido (`BehaviorDecisionSystem`).
+
+**Quem chega de fora sem casa** entra na mesma regra quando tem domicílio próprio e sem teto, o que o PR #925 faz na primeira
+necessidade urgente. Até lá, a pessoa sem domicílio nenhum não é coberta.
 
 ## Medido
 Vila de cerca de 100 pessoas, todas as casas derrubadas de uma vez, vivos um ano depois, 11 sementes (1 a 10 e 13):
@@ -47,5 +51,5 @@ derruba a vila é o grão: o fogo chega ao celeiro e leva cerca de 90%. Quando e
   galhos, que deixa passar ar, e 6 h de trabalho.
 
 ## Não entregue
-- #891: acolhida por parente ou vizinho (hoje só no incêndio, PR #718), partida quando não há como reconstruir e abrigo à vista no jogo.
+- #891: partida quando não há como reconstruir e abrigo à vista no jogo.
 - #892: quem perde também toda a comida da vila morre, com ou sem casa.
