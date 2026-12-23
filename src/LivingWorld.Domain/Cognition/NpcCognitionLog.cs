@@ -54,13 +54,13 @@ public sealed class NpcCognitionLog
         AddToRing(state.Ring, new TraceEntry(tick, trace), _windowSize);
     }
 
-    /// <summary>#144: anota no rastro mais recente, se foi a decisão de conversar tomada nesta hora, com quem foi a conversa. Quem não tem
-    /// rastro (fora de vista) não ganha um por isto.</summary>
-    public void NoteTalk(NpcId id, long tick, NpcId with)
+    /// <summary>#144: a conversa acaba horas depois da decisão: anota com quem foi na última decisão registrada, se ela foi conversar, é de
+    /// <paramref name="sinceTick"/> para cá e ainda não tem par. Quem não tem rastro (fora de vista) não ganha um por isto.</summary>
+    public void NoteTalk(NpcId id, long sinceTick, NpcId with)
     {
         if (!_byNpcId.TryGetValue(id.Value, out var state)) return;
         var last = state.RecentRing.Count > 0 ? state.RecentRing : state.Watchlist.Count > 0 ? state.Watchlist : state.Ring;
-        if (last.Count > 0 && last[^1] is { Trace.Winner: ActionType.Socialize } entry && entry.Tick == tick) last[^1] = entry with { With = with };
+        if (last.Count > 0 && last[^1] is { Trace.Winner: ActionType.Socialize, With: null } entry && entry.Tick >= sinceTick) last[^1] = entry with { With = with };
     }
 
     public IReadOnlyList<TraceEntry> RecentEntries(NpcId id, int count)

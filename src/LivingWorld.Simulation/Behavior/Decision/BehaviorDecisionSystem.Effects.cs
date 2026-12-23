@@ -647,7 +647,7 @@ public sealed partial class BehaviorDecisionSystem
         }
         npc.LastTalk = (best.Id, tick); // #144: só apresentação
         best.LastTalk = (npc.Id, tick);
-        world.CognitionLog.NoteTalk(npc.Id, tick, best.Id);
+        if (npc.CurrentAction == ActionType.Socialize) world.CognitionLog.NoteTalk(npc.Id, tick - world.Calendar.HoursPerDay, best.Id);
         LivingWorld.Simulation.Cognition.Gossip.Converse(world, npc, best, tick, ctx); // #144: a conversa pode levar uma notícia
         return true;
     }
