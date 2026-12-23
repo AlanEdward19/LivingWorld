@@ -1,0 +1,130 @@
+using System.Globalization;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Simulation.History;
+
+/// <summary>De quem um evento fala (#969): em que campos do payload (formato em <see cref="WorldEventKind"/>) há número de pessoa. Casa, oficina, obra,
+/// doença, cidade, quantia e evento do céu numeram cada um na sua conta: lidos como pessoa, davam o fato a quem tivesse o mesmo
+/// número. Todo tipo é declarado aqui; tipo novo sem linha reprova em <c>EventPeopleTests</c>.</summary>
+public static class EventPeople
+{
+    private static readonly int[] None = [], First = [0], Second = [1], FirstTwo = [0, 1];
+
+    /// <summary>Os campos com gente, na ordem em que entram no fato; nulo quando o tipo não foi declarado.</summary>
+    internal static int[]? FieldsOf(WorldEventKind kind) => kind switch
+    {
+        WorldEventKind.Birth => [2, 0, 1],
+        WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth => FirstTwo,
+        WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted => [1, 2],
+
+        // o primeiro número é de outra coisa, e a pessoa vem depois
+        WorldEventKind.OutbreakStarted // doença|paciente zero
+            or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt // oficina|dono
+            or WorldEventKind.LoanRepaid or WorldEventKind.LoanDefaulted // empréstimo|tomador
+            or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected => Second, // espólio|morto ou quem recolheu
+        WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
+        WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
+        WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
+        WorldEventKind.AuthoredImmigration => [2], // a lista de quem chegou
+
+        // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
+        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned => None,
+
+        // ninguém: o número é de casa, oficina, obra, planta, livro, fato, relato, doença, cidade, encontro, quantia, vento ou evento do céu
+        WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed or WorldEventKind.FactRecorded
+            or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered
+            or WorldEventKind.CompensatingCorrection or WorldEventKind.CityMerged or WorldEventKind.CombatRound
+            or WorldEventKind.PlantMatured or WorldEventKind.TechnologyDiscovered or WorldEventKind.TechnologyAdopted
+            or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.OutbreakEnded or WorldEventKind.StreetWorkStarted
+            or WorldEventKind.StreetWorkDone or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled
+            or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
+            or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
+            or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
+            or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+
+        // o primeiro número é a pessoa de quem o evento fala
+        WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Disease
+            or WorldEventKind.Accident or WorldEventKind.OldAge or WorldEventKind.MaternalDeath or WorldEventKind.Homicide
+            or WorldEventKind.Executed or WorldEventKind.PresumedDead or WorldEventKind.Hired or WorldEventKind.Fired or WorldEventKind.WageUnpaid
+            or WorldEventKind.ExtraordinaryUseAttempted or WorldEventKind.ExtraordinaryCostPaid or WorldEventKind.ExtraordinaryEffectApplied
+            or WorldEventKind.ExtraordinaryUseFailed or WorldEventKind.ExtraordinaryAcquired or WorldEventKind.ExtraordinaryAcquisitionFailed
+            or WorldEventKind.ExtraordinaryManifested or WorldEventKind.ExtraordinaryDormant or WorldEventKind.ExtraordinaryCulturalReaction
+            or WorldEventKind.ExtraordinaryConstructCreated or WorldEventKind.ExtraordinaryConstructDamaged
+            or WorldEventKind.ExtraordinaryConstructRemoved or WorldEventKind.ExtraordinaryRevoked or WorldEventKind.ExtraordinaryFailureApplied
+            or WorldEventKind.CombatResolved or WorldEventKind.NpcInstantiated or WorldEventKind.IdentityChanged or WorldEventKind.PowerInherited
+            or WorldEventKind.PowerInvoked or WorldEventKind.PossessionResisted or WorldEventKind.PossessionExpelled
+            or WorldEventKind.PossessionSuspected or WorldEventKind.PossessionConcluded or WorldEventKind.PossessionConfronted
+            or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.AidGiven or WorldEventKind.Trade
+            or WorldEventKind.EstateSettled or WorldEventKind.TheftDiscovered or WorldEventKind.TheftCommitted or WorldEventKind.Assault
+            or WorldEventKind.CrimeReported or WorldEventKind.Verdict or WorldEventKind.Banished or WorldEventKind.InheritanceDisputed
+            or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.KidnappingEnded or WorldEventKind.SexualAssault
+            or WorldEventKind.PlayerIncarnated or WorldEventKind.PlayerDisappeared or WorldEventKind.DisappearedFound or WorldEventKind.SearchGaveUp
+            or WorldEventKind.Returned or WorldEventKind.LearnedAlive or WorldEventKind.MilestoneRegressed or WorldEventKind.OrphanTakenIn
+            or WorldEventKind.UnionEnded or WorldEventKind.AffairStarted or WorldEventKind.AffairDiscovered or WorldEventKind.UnwedPregnancy
+            or WorldEventKind.VocationChosen or WorldEventKind.DesignPrototyped or WorldEventKind.PrototypeFailed or WorldEventKind.DesignLearned
+            or WorldEventKind.DesignSold or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled or WorldEventKind.PrototypeResumed
+            or WorldEventKind.PrototypeEnded or WorldEventKind.Emigrated or WorldEventKind.SupportPaid or WorldEventKind.SiteWorkJoined
+            or WorldEventKind.SiteWorkLeft or WorldEventKind.HouseSold or WorldEventKind.ChildAbandoned or WorldEventKind.CharacterArrived
+            or WorldEventKind.CharacterJoinedFamily or WorldEventKind.TravelerDeparted or WorldEventKind.TravelerArrived
+            or WorldEventKind.CrossingWentWrong or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
+            or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
+            or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
+            or WorldEventKind.PowerAwakened
+            or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded => First, // #691: a testemunha que conta ("x" = ninguém viu)
+        _ => null,
+    };
+
+    /// <summary>O evento fala de quem mora numa casa, e o payload só traz o número dela.</summary>
+    internal static bool OfHouse(WorldEventKind kind) => kind is WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned;
+
+    /// <summary>O campo com a cidade onde aconteceu, nos eventos que não começam por uma pessoa (#970); -1 = o payload não diz.</summary>
+    private static int CityFieldOf(WorldEventKind kind) => kind switch
+    {
+        WorldEventKind.SettlementFounded or WorldEventKind.TechnologyDiscovered or WorldEventKind.TechnologyAdopted => 0,
+        WorldEventKind.OutbreakEnded or WorldEventKind.StructureDamaged or WorldEventKind.AuthoredImmigration
+            or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
+            or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
+            or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
+            or WorldEventKind.WorkMaterialShort => 1,
+        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed => 2,
+        _ => -1,
+    };
+
+    /// <summary>A cidade que o próprio evento diz; nulo quando ele não diz (vale então a de quem o viveu).</summary>
+    internal static CityId? CityOf(WorldEvent evt)
+    {
+        int field = CityFieldOf(evt.Kind);
+        if (field < 0 || SignificanceCalculator.IsOfNature(evt.SourceSystem)) return null;
+        var parts = evt.Payload.Split('|');
+        return field < parts.Length && Guid.TryParse(parts[field], out var city) ? new CityId(city) : null;
+    }
+
+    /// <summary>O evento é do mundo inteiro (veio do céu): pesa por si, sem ninguém em particular.</summary>
+    internal static bool OfEveryone(WorldEventKind kind) => kind is WorldEventKind.SkySign or WorldEventKind.AsteroidImpact
+        or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded;
+
+    /// <summary>As pessoas de quem o evento fala; vazio para o que é de bicho, planta (#898) ou coisa.</summary>
+    public static IReadOnlyList<NpcId> Of(WorldEvent evt, WorldState world)
+    {
+        if (SignificanceCalculator.IsOfNature(evt.SourceSystem) || string.IsNullOrWhiteSpace(evt.Payload)) return [];
+        if (OfHouse(evt.Kind))
+            return FirstNumber(evt.Payload) is { } house && world.FindHousehold(new HouseholdId(house)) is { } household ? [.. household.Members] : [];
+        if (FieldsOf(evt.Kind) is not { Length: > 0 } fields) return [];
+
+        var parts = evt.Payload.Split('|');
+        var people = new List<NpcId>(fields.Length);
+        int firstPerson = evt.Kind == WorldEventKind.StructureDamaged ? 1 : 0; // -1 = ninguém; no dano a prédio, 0 também (o vento). Nos outros, 0 é a primeira pessoa do mundo
+        foreach (int field in fields)
+        {
+            if (field >= parts.Length) continue;
+            foreach (string part in parts[field].Split(','))
+                if (long.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) && id >= firstPerson) people.Add(new NpcId(id));
+        }
+        return people;
+    }
+
+    private static long? FirstNumber(string payload) =>
+        long.TryParse(payload.AsSpan(0, payload.IndexOf('|') is >= 0 and var bar ? bar : payload.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) ? id : null;
+}

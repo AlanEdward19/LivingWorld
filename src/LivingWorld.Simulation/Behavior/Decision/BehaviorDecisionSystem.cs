@@ -144,7 +144,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
-            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action or LivingWorld.Simulation.Objects.Fainting.FaintAction or LivingWorld.Simulation.Objects.Fainting.AidAction or LivingWorld.Simulation.Objects.Fainting.RetchAction } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null) // #320: caído ou acudindo, também (#322: vomitando na rua)
+            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action or LivingWorld.Simulation.Objects.Fainting.FaintAction or LivingWorld.Simulation.Objects.Fainting.AidAction or LivingWorld.Simulation.Objects.Fainting.RetchAction } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null || LivingWorld.Simulation.Players.PossessionPursuit.Holds(npc, nowMs)) // #320: caído ou acudindo, também (#322: vomitando na rua; #954: indo até o corpo possuído)
             {
                 if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
@@ -290,7 +290,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         && (100 - npc.HungerAt(now) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit || candidate == ActionType.Travel
                             || LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstFirst(world, npc, now))) // a caminho da água: segue, salvo fome à beira da morte (com a sede também, segue)
                         candidate = ActionType.Travel;
-                    else if (ThirstGoesToSource(world, npc, now, marketIndex, candidate))
+                    else if (ThirstGoesToSource(world, npc, now, marketIndex, candidate, catalog, justBought: justCompleted && npc.CurrentAction == ActionType.Buy))
                         candidate = ActionType.Travel;
                     else if (100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit
                              && LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, now, urgentOnly: true))

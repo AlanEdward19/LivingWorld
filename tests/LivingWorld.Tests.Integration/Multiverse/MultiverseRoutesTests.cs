@@ -71,6 +71,8 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         me.DefaultRequestHeaders.Authorization = new("Bearer", session["sessionToken"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.OK, (await me.GetAsync($"/multiverse/preview?toMs=0&playerId={mine}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await me.GetAsync("/multiverse/preview?toMs=0&playerId=outro")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await me.GetAsync($"/multiverse/diff?b={universes[1]!["id"]}&playerId={mine}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await me.GetAsync($"/multiverse/diff?b={universes[1]!["id"]}&playerId=outro")).StatusCode);
         me.DefaultRequestHeaders.Authorization = new("Bearer", "nao-existe");
         Assert.Equal(HttpStatusCode.Unauthorized, (await me.GetAsync($"/multiverse/preview?toMs=0&playerId={mine}")).StatusCode);
         // o jogador com o token do dono pode pedir como jogador: aí vale a regra dele

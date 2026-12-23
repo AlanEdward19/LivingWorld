@@ -85,7 +85,7 @@ static func run(app: Node, arg: String) -> void:
 		"go":
 			var api = app.api.transport
 			await api.request("POST", "/simulation/speed", {"ticksPerSecond": (float(parts[1]) if parts.size() > 1 else 6.0) * ReelSteps.pace})
-			await api.request("POST", "/simulation/resume", {})
+			await ReelSteps.resume(app) # #1033: foi o roteiro que soltou o mundo
 			node._held = false
 			node.ask()
 		"street":

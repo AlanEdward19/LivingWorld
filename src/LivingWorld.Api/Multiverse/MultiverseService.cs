@@ -279,7 +279,7 @@ public sealed partial class MultiverseService
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
             if (open)
             {
-                facts = [.. Notable(world.Facts, limit)];
+                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id)), limit)];
                 foreach (var who in facts.SelectMany(f => f.Participants))
                     if (world.FindNpc(who) is { } npc) names[who.Value] = npc.Name;
             }

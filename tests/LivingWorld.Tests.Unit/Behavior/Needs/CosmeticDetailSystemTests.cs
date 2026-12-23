@@ -87,7 +87,7 @@ public class CosmeticDetailSystemTests
         registry.SetScope("client", SpaceScope.World());
         system.OnPromoted(npc, world, tick: 25);
 
-        Assert.Equal(new CellCoord(9, 9), npc.CurrentLocation);
+        Assert.Equal(default, npc.CurrentLocation); // a posição é do retrato: observar não muda o mundo
         Assert.True(system.TryGetState(npc.Id, out var state));
         Assert.Equal(CosmeticDetailLayer.FullDetail, state.Layer);
         Assert.Equal(new Position(9, 9), state.LazyPosition.LastKnown);
