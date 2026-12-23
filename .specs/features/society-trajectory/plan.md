@@ -23,6 +23,7 @@ que, e o que ficou quando acabou. Esta entrega é o motor (leitura). Rota e tela
 | De onde vêm os eventos | quem chama entrega o log | guardar eventos no mundo: muda o hash e o tamanho do save |
 | Indicadores | série do observatório recebida pronta | recalcular aqui: duas contas para o mesmo número |
 | Cidade no evento | gravada na hora | a cidade atual da pessoa: errada depois da mudança ou da fusão |
+| Fundação sem evento | lida da data e da mãe que a cidade guarda | gravar o evento no emissor: muda o hash de todo mundo que funda cidade |
 | Causa ausente | `ChainComplete` falso | lançar erro: a tela inteira cairia por um elo |
 
 ## Critérios
@@ -37,6 +38,7 @@ que, e o que ficou quando acabou. Esta entrega é o motor (leitura). Rota e tela
 8. Log antigo, sem a cidade no evento, ainda situa quem morreu ou saiu do mundo.
 9. Morte e cria de bicho, que usam os mesmos números de id, não entram na fome da cidade nem na linhagem.
 10. Cidade absorvida guarda o que o mundo viveu enquanto ela existia, e nada de antes ou depois.
+11. Toda cidade-filha tem o marco de fundação, com ou sem o evento no log, uma vez só, nela e na mãe.
 
 ## Dado guardado e desempenho
 

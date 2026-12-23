@@ -54,6 +54,10 @@ public static class SocietyMilestones
     internal static WorldEvent? AbsorptionOf(CityId city, IReadOnlyList<WorldEvent> events) =>
         events.FirstOrDefault(e => e.Kind == WorldEventKind.CityMerged && CityAt(e.Payload.Split('|'), 0) == city);
 
+    /// <summary>As cidades cuja fundação está no log.</summary>
+    internal static HashSet<CityId> FoundedIn(IReadOnlyList<WorldEvent> events) =>
+        events.Where(e => e.Kind == WorldEventKind.SettlementFounded).Select(e => CityAt(e.Payload.Split('|'), 0)).OfType<CityId>().ToHashSet();
+
     private static MilestoneKind Pair(string first, string second) => new(false, (_, _, p) =>
         CityAt(p, 0) is { } a && CityAt(p, 1) is { } b ? [new MilestoneRole(a, first, b), new MilestoneRole(b, second, a)] : []);
 

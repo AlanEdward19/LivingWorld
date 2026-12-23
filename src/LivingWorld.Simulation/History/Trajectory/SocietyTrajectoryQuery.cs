@@ -12,9 +12,10 @@ public sealed record MilestoneCause(long EventId, long Tick, string Kind, string
 
 /// <summary>Um marco: do primeiro ao último evento (iguais num acontecimento único), quantos eventos o formam, a outra cidade envolvida, a
 /// cadeia de causas da mais próxima até a raiz e os indicadores da cidade antes e depois (nulos sem amostra daquele lado).
-/// <see cref="ChainComplete"/> falso: a causa registrada não está mais no log, ou a cadeia passou do limite.</summary>
+/// <see cref="ChainComplete"/> falso: a causa registrada não está mais no log, ou a cadeia passou do limite. <see cref="EventId"/> nulo: a
+/// fundação que nenhum evento contou e que se sabe pela própria cidade; dela não há causa.</summary>
 public sealed record SocietyMilestone(
-    string Kind, long FirstTick, long LastTick, int Count, long EventId, Guid? OtherCity, string Detail,
+    string Kind, long FirstTick, long LastTick, int Count, long? EventId, Guid? OtherCity, string Detail,
     IReadOnlyList<MilestoneCause> Causes, IReadOnlyList<string> Systems, bool ChainComplete,
     IReadOnlyDictionary<string, double>? Before, IReadOnlyDictionary<string, double>? After);
 
@@ -60,7 +61,23 @@ public static class SocietyTrajectoryQuery
 
         int maxDepth = (rules ?? CausalRules.Default).MaxCauseChainDepth;
         var samples = SamplesOf(city, series);
-        return Result<IReadOnlyList<SocietyMilestone>>.Ok(drafts.Select(d => Finish(d, byId, maxDepth, samples)).ToList());
+        return Result<IReadOnlyList<SocietyMilestone>>.Ok(UntoldFoundings(world, city, events, samples)
+            .Concat(drafts.Select(d => Finish(d, byId, maxDepth, samples))).OrderBy(m => m.FirstTick).ToList());
+    }
+
+    /// <summary>As fundações que o log não conta (nem todo sistema que funda cidade grava o evento), tiradas do que a cidade-filha guarda.</summary>
+    private static IEnumerable<SocietyMilestone> UntoldFoundings(
+        WorldState world, CityId city, IReadOnlyList<WorldEvent> events, List<(long Tick, IReadOnlyDictionary<string, double> Metrics)> samples)
+    {
+        var told = SocietyMilestones.FoundedIn(events);
+        foreach (var daughter in world.Cities.OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value))
+        {
+            if (daughter.FoundedFromCityId is not { } mother || (daughter.Id != city && mother != city) || told.Contains(daughter.Id)) continue;
+            bool born = daughter.Id == city;
+            var (before, after) = Around(samples, daughter.FoundedAtTick, daughter.FoundedAtTick);
+            yield return new SocietyMilestone(born ? SocietyMilestones.Founded : SocietyMilestones.DaughterFounded,
+                daughter.FoundedAtTick, daughter.FoundedAtTick, 1, null, (born ? mother : daughter.Id).Value, "", [], [], false, before, after);
+        }
     }
 
     private sealed class Draft(MilestoneRole role, WorldEvent first, long year)
@@ -87,18 +104,26 @@ public static class SocietyTrajectoryQuery
         Draft d, Dictionary<long, WorldEvent> byId, int maxDepth, List<(long Tick, IReadOnlyDictionary<string, double> Metrics)> samples)
     {
         var (chain, complete) = CausalProvenance.ChainOf(byId, d.Anchor, maxDepth);
-        IReadOnlyDictionary<string, double>? before = null, after = null;
-        foreach (var (tick, metrics) in samples)
-        {
-            if (tick < d.First.Tick) before = metrics;
-            else if (tick >= d.LastTick) { after = metrics; break; }
-        }
-
+        var (before, after) = Around(samples, d.First.Tick, d.LastTick);
         return new SocietyMilestone(
             d.Role.Kind, d.First.Tick, d.LastTick, d.Count, d.Anchor.EventId, d.Role.Other?.Value, d.Anchor.Payload,
             chain.Select(e => new MilestoneCause(e.EventId, e.Tick, e.Kind.ToString(), e.SourceSystem)).ToList(),
             chain.Select(e => e.SourceSystem).Prepend(d.Anchor.SourceSystem).Distinct().Order(StringComparer.Ordinal).ToList(),
             complete, before, after);
+    }
+
+    /// <summary>A última amostra antes de <paramref name="first"/> e a primeira a partir de <paramref name="last"/>.</summary>
+    private static (IReadOnlyDictionary<string, double>? Before, IReadOnlyDictionary<string, double>? After) Around(
+        List<(long Tick, IReadOnlyDictionary<string, double> Metrics)> samples, long first, long last)
+    {
+        IReadOnlyDictionary<string, double>? before = null;
+        foreach (var (tick, metrics) in samples)
+        {
+            if (tick < first) before = metrics;
+            else if (tick >= last) return (before, metrics);
+        }
+
+        return (before, null);
     }
 
     private static List<(long, IReadOnlyDictionary<string, double>)> SamplesOf(CityId city, IReadOnlyList<WorldYearSample>? series)
