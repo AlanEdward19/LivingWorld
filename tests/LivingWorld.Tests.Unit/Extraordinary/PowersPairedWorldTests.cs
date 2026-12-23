@@ -199,6 +199,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             if (Catalog[i].Prefix == "skill.copy:") target.GainSkill(new SkillType(1), 100, 100); // só agora: quem copia já foi alvo antes
             target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
             target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
+            foreach (var stat in NpcStatAccessors.All) if (stat.Read(target, tick) > 90) stat.Write(target, 90, tick); // nem a fome, a sede ou o sono de quem acabou de comer: o que recebe aparece
             if (token == "mind.commune") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             var field = OpenField(world);

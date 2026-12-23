@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Tests.Shared.Cities;
