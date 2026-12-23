@@ -51,6 +51,7 @@ signal incoming(outcome: String, damage: int, by: int) ## #234: golpe recebido p
 signal placed(building_id: int, floor: int) ## #227: onde o motor diz que o corpo está: prédio (-1 = fora) e andar; o app entra e sai da casa em foco
 signal sheet_read(body: Dictionary) ## #232: ficha do corpo lida do motor (números subindo pelo que mudou)
 signal busy_changed(action: String, seconds: float) ## #241: o motor diz que o corpo ocupou-se de `action` por `seconds` reais ("" = acabou ou parou); o app anima em laço
+signal mind_requested() ## #207: abrir a mente da pessoa possuída
 signal jumped(air_s: float) ## #222: o motor deixou o corpo pular por `air_s` segundos reais (o app anima o salto)
 
 const CHOICES := [["Eat", 0], ["Sleep", 1], ["Work", 2], ["Socialize", 3], ["Idle", 5], ["Buy", 6]] ## PlayerCommands.Choosable
@@ -2074,6 +2075,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var with := _chat_with
 		_chat_with = -1
 		interact({"text": "Conversar", "kind": "person", "id": with, "verb": "talk", "resource": -1})
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "mind") and rpg and is_active and not popup_open() and not typing():
+		get_viewport().set_input_as_handled()
+		mind_requested.emit() # #207: a mente da pessoa possuída
 	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "free_will") and rpg and not popup_open() and not typing() and free_will != null:
 		get_viewport().set_input_as_handled()
 		toggle_free_will() # #268: livre-arbítrio do corpo sem ordem

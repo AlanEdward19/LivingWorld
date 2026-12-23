@@ -55,4 +55,4 @@ static func apply_delta(store, delta: Dictionary) -> void:
 	for removed in delta.get("carRemoved", []) if delta.get("carRemoved") is Array else []:
 		changed = store.cars.erase(int(removed)) or changed
 	if changed:
-		store.cars_changed.emit()
+		store.burst.tell(store, &"cars_changed")

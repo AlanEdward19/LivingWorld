@@ -33,4 +33,4 @@ static func apply_delta(store, delta: Dictionary) -> void:
 	for removed in delta.get("fairRemoved", []) if delta.get("fairRemoved") is Array else []:
 		changed = store.fairs.erase(int(removed)) or changed
 	if changed:
-		store.fairs_changed.emit()
+		store.burst.tell(store, &"fairs_changed")

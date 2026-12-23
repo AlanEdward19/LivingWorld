@@ -88,3 +88,18 @@ func test_the_home_car_is_not_drawn_twice() -> void:
 	layer._step_car()
 	check(not layer.car.visible, "fora do bairro: não se desenha")
 	layer.queue_free()
+
+
+func test_a_burst_of_deltas_rebuilds_the_cars_and_the_fairs_once() -> void: # #838
+	var app = await Sites.city_app(tree)
+	var told := {"cars": 0, "fairs": 0}
+	app.store.cars_changed.connect(func(): told.cars += 1)
+	app.store.fairs_changed.connect(func(): told.fairs += 1)
+	app.store.burst.hold(app.store, true)
+	app.stream.delta_applied.emit(Sites.delta(9, {"carUpserts": [car()], "fairRemoved": []}))
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [car(true)]}))
+	app.store.burst.tell(app.store, &"fairs_changed")
+	eq([told.cars, told.fairs], [0, 0], "dentro da fatia, nenhum aviso")
+	app.store.burst.hold(app.store, false)
+	eq([told.cars, told.fairs], [1, 1], "um aviso no fim dela")
+	check(not app.store.cars[HOUSE].trip.is_empty(), "com o último estado")
