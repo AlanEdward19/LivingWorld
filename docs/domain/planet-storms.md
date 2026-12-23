@@ -26,7 +26,9 @@ horas: o dia do planeta pode ter 6 ou 240 h.
   muda (`CycloneShare`, medido ao carregar): chove quando o mapa do planeta mostra o ciclone em cima.
 - **Furacão**: soma chuva (~130 mm no dia, no centro; Lonfat et al. 2004) e vento (r^−0,6 a partir do anel do olho; Holland 1980) ao
   tempo do dia; a chuva comum do mês desconta a que eles trazem em média, para a do lugar continuar a mesma → safra, conforto, obra, trabalho ao ar livre, que já liam o tempo.
-- Estragos (casa, árvore, enchente) são dos desastres (#317).
+- **Prédio** (#317, `WindDamage`): vento acima de 25,7 m/s destrói parte da estrutura (metade a 74,7 m/s; Emanuel 2011, casa de hoje), e cada
+  dia só acrescenta o que o vento subiu desde a véspera: um vendaval de vários dias conta pelo dia mais forte, e o que amaina e volta a subir fere de novo. Entra no `DamagePm` do prédio e na obra de reparo paga pelo dono (ADR-0073). Dado: `Storms.WindDamage`
+  (ausente ou nulo = sem dano; o mundo do menu o liga). Ferido, árvore e enchente ainda faltam na #317; prédio interditado ou caído, na #754.
 
 ## Rota `GET /planet/{bodyId}/weather?atMs=`
 `bodyId` = `home` ou `home_world` (o planeta da cidade). `atMs` = hora do mundo em ms (ausente = agora). Resposta: `w` 72, `h` 36 (linha 0 no norte,
