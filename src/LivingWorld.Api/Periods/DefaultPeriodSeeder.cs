@@ -234,6 +234,7 @@ public static class DefaultPeriodSeeder
 
     private const string PresenceKey = "Presence";
     private const string DearthKey = "Dearth";
+    private const string PoolLifeKey = "PoolLife";
 
     private const int OldRegionCells = 5;
 
@@ -244,6 +245,7 @@ public static class DefaultPeriodSeeder
         if (full[CosmosKey] is null or JsonObject { Count: 0 }) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
         if (!full.ContainsKey(DearthKey)) full[DearthKey] = DearthOf(); // #191
+        if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         return full;
     }
@@ -260,6 +262,8 @@ public static class DefaultPeriodSeeder
     private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
     /// <summary>#191: a cozinha do celeiro e o furto que compensa, com os números padrão de <c>DearthRules</c>.</summary>
     private static JsonObject DearthOf() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
+    /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
+    private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
 
     /// <summary>#311 e #312: o planeta do mundo do menu: placas, atmosfera e mar da Terra com a geografia da semente, e a vila na terra
     /// temperada mais próxima da latitude do tempo.</summary>
@@ -430,6 +434,7 @@ public static class DefaultPeriodSeeder
             ["Climate"] = ClimateOf(),
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
+            [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
