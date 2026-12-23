@@ -26,7 +26,7 @@ public class CriticalWithoutCareers372Tests
         if (!careers)
         {
             Assert.True(HomeLifeLoader.Extend(root).IsSuccess); // o catálogo inteiro (o jornal da mobília vem com as carreiras), menos o bloco delas
-            foreach (var key in new[] { "Careers", "CareerStart", "Tenancies" }) root.Remove(key);
+            foreach (var key in new[] { "Careers", "CareerStart", "Tenancies", "Making" }) root.Remove(key); // #304: sem cargo não há bancada onde inventar
         }
 
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
