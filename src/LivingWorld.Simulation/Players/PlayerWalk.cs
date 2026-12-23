@@ -77,7 +77,7 @@ public static partial class PlayerWalk
         if ((dx != 0 || dy != 0) && LivingWorld.Simulation.Objects.ObjectUsage.Active(npc)) LivingWorld.Simulation.Objects.ObjectUsage.Stop(world, ctx, npc);
         if (dx == 0 && dy == 0 && LivingWorld.Simulation.Objects.ObjectUsage.Active(npc)) return Result<Unit>.Ok(Unit.Value); // soltar a tecla não para o uso: quem leva o corpo é o motor
         // #239: quem corta na mata está ocupado (o passo dura segundos; a tarefa, horas): não sai andando antes de acabar
-        if ((dx != 0 || dy != 0) && (PlayerTasks.Of(world, npc) is not null || npc.StepReadyAtMs - now > PlayerInteractions.LongTaskMs))
+        if ((dx != 0 || dy != 0) && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now)))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} walk: o corpo está ocupado (faltam {npc.StepReadyAtMs - now} ms)");
         var pose = FineOf(world, npc, now);
         if (dx != 0 || dy != 0 || pose.HeadingX != 0 || pose.HeadingY != 0) PlayerCommands.TakeTheWheel(world, npc);
@@ -112,7 +112,7 @@ public static partial class PlayerWalk
         long now = world.CurrentDate.TotalMilliseconds;
         bool stop = npc.ControllerId is null || !world.FineTime || (pose.HeadingX == 0 && pose.HeadingY == 0)
             || now - pose.CmdMs > world.Players.WalkIdleStop
-            || PlayerTasks.Of(world, npc) is not null || npc.StepReadyAtMs - now > PlayerInteractions.LongTaskMs;
+            || PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now);
         if (!stop && PlayerGround.PoseOf(world, npc) is var cell && (pose.CellX != cell.X || pose.CellY != cell.Y))
             stop = true; // a grade moveu o corpo (porta, escada, outro mando): a pose fina não vale mais
         if (stop)
