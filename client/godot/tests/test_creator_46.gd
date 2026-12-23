@@ -142,6 +142,7 @@ func test_the_plan_is_drawn_with_the_keyboard_alone() -> void:
 	_press(editor.canvas, ["ui_left", "ui_left", "ui_up"])
 	eq(editor.canvas.cursor, Vector2i(0, 0), "não sai do desenho")
 	editor.choose_tool("wall")
+	eq(editor.tool_buttons.keys().filter(func(id): return editor.tool_buttons[id].button_pressed), ["wall"], "uma ferramenta acesa por vez")
 	_press(editor.canvas, ["ui_down", "ui_down", "ui_right", "ui_accept"]) # o lado já era o de baixo: anda duas; a direita só escolhe o lado
 	eq(editor.draft.edge(0, Vector2i(0, 2), Vector2i(1, 2)), "wall", "a parede no lado escolhido")
 	_press(editor.canvas, ["ui_cancel"])

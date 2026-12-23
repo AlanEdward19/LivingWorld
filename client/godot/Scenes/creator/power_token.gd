@@ -28,7 +28,7 @@ const LABEL := {
 const VALUE := {"extroversion": "Expansividade", "agreeableness": "Amabilidade", "conscientiousness": "Cuidado", "emotionalStability": "Serenidade", "openness": "Curiosidade",
 	"ambition": "Ambição", "loyalty": "Lealdade", "altruism": "Altruísmo", "impulsivity": "Impulsividade", "riskAversion": "Prudência",
 	"Eat": "Comer", "Sleep": "Dormir", "Work": "Trabalhar", "Socialize": "Conversar", "Travel": "Viajar", "Idle": "Descansar", "Buy": "Comprar", "UsePower": "Usar um poder",
-	"Steal": "Furtar", "Cry": "Chorar", "ActionType": "ação"}
+	"Steal": "Furtar", "Cry": "Chorar", "ActionType": "ação", "±n": "quanto (+ ou −)", "n": "quanto"}
 
 
 static func value_text(name: String) -> String:

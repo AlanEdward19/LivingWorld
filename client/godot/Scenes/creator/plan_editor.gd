@@ -190,7 +190,8 @@ func block_text() -> String:
 
 func choose_tool(id: String) -> void:
 	tool = id
-	tool_buttons[id].set_pressed_no_signal(true)
+	for other in tool_buttons: # sem sinal, o grupo não solta a de antes
+		tool_buttons[other].set_pressed_no_signal(other == id)
 	canvas.picks_edges = id in ["wall", "door"]
 	if id in ["street"] and level != 0:
 		show_level(0)
