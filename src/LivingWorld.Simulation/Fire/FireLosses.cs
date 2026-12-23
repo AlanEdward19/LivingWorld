@@ -94,7 +94,7 @@ internal static class FireLosses
             if (!world.NeedsRules.Psyche.Enabled) continue;
             foreach (var id in home.Members)
                 if (world.FindNpc(id) is { IsAlive: true } npc && npc.AgeYears(world.CurrentDate) >= 3)
-                    PsycheMechanic.Experience(world, npc, LivingWorld.Domain.Cognition.LifeEventKind.HouseFire, 0, ctx.CurrentTick, 1.0, world.FireRules.HomeLost);
+                    PsycheMechanic.Experience(world, npc, LivingWorld.Domain.Cognition.LifeEventKind.HouseFire, 0, ctx.CurrentTick, 1.0, world.FireRules.HomeLost, place: building.Position);
         }
 
         ctx.LogEvent(WorldEventKind.BuildingBurned, $"{building.Id.Value}|{fire.X}|{fire.Y}|{fire.Id}|{(homes.Count > 0 ? homes[0].Id.Value : -1)}|{work}|{fire.Cause}",
