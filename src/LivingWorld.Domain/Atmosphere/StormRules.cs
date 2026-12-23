@@ -59,6 +59,9 @@ public sealed record StormRules
     /// <summary>Chuva do dia no centro de um furacão, por m/s de vento (mm; 33 m/s → ~130 mm; Lonfat et al. 2004).</summary>
     public double TropicalRainMmPerMs { get; init; } = 4;
 
+    /// <summary>#317: o que o vento forte faz aos prédios; nulo = nada.</summary>
+    public WindDamageRules? WindDamage { get; init; } = new();
+
     public static string? Validate(StormRules r)
     {
         foreach (var (name, v, lo, hi) in new[]
@@ -77,6 +80,7 @@ public sealed record StormRules
             ("TropicalRadiusKm", r.TropicalRadiusKm, 20, 2000), ("TropicalRainMmPerMs", r.TropicalRainMmPerMs, 0, 50),
         })
             if (!(v >= lo && v <= hi)) return $"{name}: fora de [{lo}, {hi}]";
+        if (r.WindDamage is { } wind && WindDamageRules.Validate(wind) is { } error) return $"WindDamage.{error}";
         return r.HurricaneWindMs < r.NamedWindMs ? "HurricaneWindMs: menor que NamedWindMs" : null;
     }
 }
