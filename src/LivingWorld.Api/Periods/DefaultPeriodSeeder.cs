@@ -55,7 +55,7 @@ public static class DefaultPeriodSeeder
         {
             return (PeriodCards.NameOf("", "", json), null);
         }
-        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception e) when (e is not OutOfMemoryException) // cortado, de outro tipo, com chave repetida
         {
             return ("", e.Message);
         }

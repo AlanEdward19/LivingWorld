@@ -80,13 +80,24 @@ public class PeriodPacksEndpointsTests : IClassFixture<LivingWorldApiFactory>
             File.WriteAllText(Path.Combine(root, "oficio", "pack.json"), """
                 {"format":1,"id":"oficio","name":"Ofício","version":1,"blocks":{"ProfessionIds":[77]}}
                 """);
+            foreach (var (id, blocks) in new[] { ("lanca", """{"Invention":{"Enabled":"sim"}}"""), ("nao-vale", """{"ProfessionIds":["x"]}""") })
+            {
+                Directory.CreateDirectory(Path.Combine(root, id));
+                File.WriteAllText(Path.Combine(root, id, "pack.json"), $$"""{"format":1,"id":"{{id}}","name":"{{id}}","version":1,"blocks":{{blocks}}}""");
+            }
             var packs = new LivingWorld.Api.Packs.PackLibrary(root);
+            Assert.Equal(3, packs.All().Count(e => !e.BuiltIn && e.Pack is not null)); // os quebrados só se revelam ao somar
             PeriodCard Card(params string[] ids) => PeriodCards.From("p", "teste", Scenario(81240, ids).ToJsonString(), packs);
 
             int alone = Card().ProfessionCount;
             Assert.True(alone > 0);
             Assert.Equal(alone + 1, Card("oficio").ProfessionCount);
             Assert.Equal(alone, Card("oficio", "sumido").ProfessionCount);
+            foreach (string broken in new[] { "lanca", "nao-vale" }) // o período continua no menu, com os números dele e o pacote à vista
+            {
+                Assert.Equal(alone, Card(broken).ProfessionCount);
+                Assert.Equal([broken], Card(broken).Packs!.Select(p => p.Id));
+            }
             Assert.Equal(["Ofício", "sumido"], Card("oficio", "sumido").Packs!.Select(p => p.Name));
         }
         finally

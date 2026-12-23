@@ -640,7 +640,7 @@ public class DefaultPeriodSeederTests
         badPacks["Packs"] = "vigia-do-farol";
         var missingPack = System.Text.Json.Nodes.JsonNode.Parse(good)!.AsObject();
         missingPack["Packs"] = new System.Text.Json.Nodes.JsonArray("sumido");
-        (string Id, string Json)[] files = [("cortado", good[..200]), ("lista", "[]"), ("sem-largura", narrow.ToJsonString()), ("pacotes-tortos", badPacks.ToJsonString()),
+        (string Id, string Json)[] files = [("cortado", good[..200]), ("lista", "[]"), ("repetido", """{"Presentation":{"Wardrobe":"modern"},"Presentation":{"Name":"Repetido"}}"""), ("sem-largura", narrow.ToJsonString()), ("pacotes-tortos", badPacks.ToJsonString()),
             ("exemplo", "{}"), ("falta-pacote", missingPack.ToJsonString()), ("vale", good)];
         var log = new Logged();
 
@@ -648,8 +648,8 @@ public class DefaultPeriodSeederTests
         DefaultPeriodSeeder.SeedDataPeriods(repository, files, new LivingWorld.Api.Packs.PackLibrary(null), log);
 
         Assert.Equal(["falta-pacote", "vale"], repository.ListLatestPerPeriod().Select(t => t.PeriodId)); // o que só pede um pacote que falta aparece: a prévia diz qual
-        Assert.Equal(4, log.Lines.Count);
-        foreach (var (id, reason) in new[] { ("cortado", ""), ("lista", ""), ("sem-largura", "Width: campo obrigatório"), ("pacotes-tortos", "Packs: lista de ids") })
+        Assert.Equal(5, log.Lines.Count);
+        foreach (var (id, reason) in new[] { ("cortado", ""), ("lista", ""), ("repetido", "Presentation"), ("sem-largura", "Width: campo obrigatório"), ("pacotes-tortos", "Packs: lista de ids") })
             Assert.Contains(log.Lines, line => line.StartsWith($"Período {id} fora do menu", StringComparison.Ordinal) && line.Contains(reason));
     }
 
