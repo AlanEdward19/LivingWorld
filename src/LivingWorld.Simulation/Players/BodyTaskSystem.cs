@@ -116,6 +116,12 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
+        if (parts.Length == 4 && parts[2] == PossessionWitness.TellKind && long.TryParse(parts[0], out long teller) && long.TryParse(parts[1], out long rumoredMs) && long.TryParse(parts[3], out long strange))
+        {
+            PossessionWitness.TellLater(world, ctx, teller, rumoredMs, strange); // #1059: o boato espera quem mora junto acordar ou voltar
+            return;
+        }
+
         if (parts.Length == 3 && parts[2] == "s" && long.TryParse(parts[0], out long actorId) && long.TryParse(parts[1], out long met))
         {
             if (world.FindNpc(new NpcId(actorId)) is { IsAlive: true } actor) LivingWorld.Simulation.Objects.SocialInteractions.Step(world, ctx, actor, met); // #259: interação social

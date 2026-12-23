@@ -294,6 +294,48 @@ public class SimulationControlEndpointsTests : IClassFixture<LivingWorldApiFacto
         Assert.Contains(audit!, a => a.Action == "world.pause-expired");
     }
 
+    /// <summary>#1033: o laço de menos de uma volta por minuto não estica o prazo: 1 h real é 1 h, com a sobra de uma volta.</summary>
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.02)]
+    public async Task A_loop_slower_than_one_cycle_a_minute_keeps_the_hour(double ticksPerSecond)
+    {
+        using var factory = new LivingWorldApiFactory();
+        var (client, host, loop, time) = Paused(factory);
+        await client.PostAsJsonAsync("/simulation/speed", new SetSpeedRequest(ticksPerSecond));
+        await client.PostAsync("/simulation/pause", null);
+        var step = TimeSpan.FromSeconds(1.0 / ticksPerSecond);
+        RunFor(loop, time, step, 1);
+        var from = time.Elapsed;
+
+        while (host.IsPaused && time.Elapsed - from < TimeSpan.FromHours(3)) RunFor(loop, time, step, 1);
+
+        Assert.InRange((time.Elapsed - from).TotalSeconds, 3600, 3600 + step.TotalSeconds);
+    }
+
+    /// <summary>#1033: dois jogos com o relógio: o que pausou some e o outro segue lendo o status, e a pausa fica; quando o segundo some, a hora
+    /// de silêncio conta do último sinal dele.</summary>
+    [Fact]
+    public async Task With_two_clients_the_pause_lasts_while_one_of_them_is_there()
+    {
+        using var factory = new LivingWorldApiFactory();
+        var (first, host, loop, time) = Paused(factory);
+        var second = factory.CreateAdminClient();
+        await first.PostAsync("/simulation/pause", null); // e o primeiro some
+
+        for (int minute = 0; minute < 150; minute++)
+        {
+            RunFor(loop, time, TimeSpan.FromSeconds(1), 60);
+            Assert.True((await second.GetFromJsonAsync<SimulationStatusResponse>("/simulation/status"))!.IsPaused, $"minuto {minute}");
+        }
+
+        RunFor(loop, time, TimeSpan.FromSeconds(1), 1); // o laço vê o último sinal do segundo
+        RunFor(loop, time, TimeSpan.FromSeconds(1), 3599);
+        Assert.True(host.IsPaused);
+        RunFor(loop, time, TimeSpan.FromSeconds(1), 1);
+        Assert.False(host.IsPaused);
+    }
+
     /// <summary>#1033: a máquina dormiu a noite toda com o jogo pausado: ao acordar, o cliente ainda não leu o status e a pausa segue.</summary>
     [Fact]
     public async Task A_night_asleep_does_not_end_the_pause()
