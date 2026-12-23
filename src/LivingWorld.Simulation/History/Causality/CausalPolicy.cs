@@ -63,15 +63,20 @@ public static class CausalPolicy
         WorldEventKind.StructureDamaged, // ADR-0073: o prédio atingido abre a obra de reparo
         // Jogador e histórico (derivados de um evento anterior)
         WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.FactRecorded,
+        // #217: vêm do poder invocado, da morte de quem assombra ou de quem renasceu
+        WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.HouseAbandoned,
+        WorldEventKind.GhostDeparted, WorldEventKind.PastLifeRecalled,
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
+        WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
     ];
 
     private static readonly WorldEventKind[] Roots =
     [
-        WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, // #688: vem do céu
+        WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, WorldEventKind.DistantWorldEnded, // #688: vem do céu
+        WorldEventKind.StrangerFell, // #697: vem do fim de um mundo, que quem partiu no primeiro aviso ainda não viu
         WorldEventKind.WindStorm, // #317: vem do tempo
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
@@ -86,6 +91,7 @@ public static class CausalPolicy
         WorldEventKind.PrototypeStarted, // #196: a decisão de quem inventa
         WorldEventKind.ExtraordinaryUseAttempted, WorldEventKind.ExtraordinaryAcquired,
         WorldEventKind.ExtraordinaryAcquisitionFailed, WorldEventKind.ExtraordinaryRevoked,
+        WorldEventKind.RelicFell, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, // #697: a pedra vem do céu; o esforço, o que já emanava aqui e o objeto que começou no mundo não têm evento de antes
         WorldEventKind.CombatEncounterStarted,
         // Autoria e jogador: comando externo ao mundo
         WorldEventKind.AuthoringCommandApplied, WorldEventKind.AuthoringCommandRejected,
