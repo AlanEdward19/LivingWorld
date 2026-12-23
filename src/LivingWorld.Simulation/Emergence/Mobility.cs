@@ -78,16 +78,18 @@ public static class Mobility
     /// <summary>AD-197h: a mesma duração de <see cref="TravelTicks"/> no passo fino, em milissegundos e sem arredondar para a hora: o custo
     /// do caminho (rota real, água, mapa) × corpo × carga, alongado pelo chão do dia e encurtado pela tecnologia da cidade. Um trajeto
     /// curto leva minutos. Ao menos um segundo entre lugares distintos; 0 no mesmo lugar.</summary>
-    public static long TravelMs(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered = false)
+    public static long TravelMs(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered = false, bool step = false)
     {
         if (origin == destination) return 0;
-        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(TravelHours(world, npc, origin, destination, bodyMultiplier, sheltered) * WorldMillis.PerHour));
+        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(TravelHours(world, npc, origin, destination, bodyMultiplier, sheltered, step) * WorldMillis.PerHour));
     }
 
     /// <summary>#353: as horas do caminho sem arredondar, a conta única de <see cref="TravelMs"/>, <see cref="TravelTicks"/> e
     /// <see cref="HourlyTicks"/>: o custo do caminho (rota real, água, mapa) × corpo × carga, o chão do dia e a tecnologia da cidade.
-    /// <paramref name="sheltered"/>: sem o chão do dia (debaixo de teto, #255; ou a pergunta "é perto?", AD-180).</summary>
-    private static double TravelHours(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered)
+    /// <paramref name="sheltered"/>: sem o chão do dia (debaixo de teto, #255; ou a pergunta "é perto?", AD-180). <paramref name="step"/>:
+    /// sem o chão de dentro do lote no passo fino (#660): o passo do jogador para a célula ao lado, que não passa pela soleira, e a ida que foi
+    /// cobrada de hora em hora.</summary>
+    private static double TravelHours(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered, bool step = false)
     {
         double body = Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc)); // AD-179 (item 175): andar carregado é mais lento
         LivingWorld.Simulation.Cities.Streets.StreetRoute? route = null;
@@ -98,6 +100,8 @@ public static class Mobility
             route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, origin, destination);
             cost = route.Cost;
             water = route.Water;
+            // #660 (AD-418): no passo fino, o chão de dentro do lote nas pontas (o que a ida desenha); de hora em hora a ida já é o resumo da hora
+            if (world.FineTime && !step) cost += LivingWorld.Simulation.Cities.Streets.StreetRoutes.InsideCost(world, origin, destination);
         }
         else
         {
@@ -150,6 +154,7 @@ public static class Mobility
         if (!world.StreetsOn || origin == destination
             || (toWork is { } work ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination, npc.Id.Value, work)
                 : LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination)) is not { } ceiling) return null;
+        if (world.FineTime) ceiling += LivingWorld.Simulation.Cities.Streets.StreetRoutes.InsideCost(world, origin, destination); // #660: a mesma parcela de TravelHours
         double hours = Math.Max(0, ceiling) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
         if (LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
             hours *= Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),

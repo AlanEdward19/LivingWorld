@@ -362,15 +362,15 @@ func test_home_is_offered_only_when_away() -> void:
 
 func test_the_old_world_leaves_in_slices() -> void:
 	var old := Node.new()
-	for i in 40:
+	for i in 5:
 		var branch := Node3D.new()
 		old.add_child(branch)
-		for j in 100:
+		for j in 4:
 			branch.add_child(MeshInstance3D.new())
 	tree.root.add_child(old)
 	var whole := old.get_child_count()
 	var frames := Engine.get_process_frames()
-	await Dismantle.run(old)
+	await Dismantle.run(old, 0) # fatia já gasta: o resto espera o quadro seguinte, em qualquer máquina
 	check(not is_instance_valid(old), "o mundo antigo saiu inteiro (%d ramos)" % whole)
 	check(Engine.get_process_frames() - frames >= 2, "em mais de um quadro")
 
