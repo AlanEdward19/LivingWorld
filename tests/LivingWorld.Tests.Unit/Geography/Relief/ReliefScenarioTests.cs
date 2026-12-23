@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Geography;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Geography.Relief;
@@ -34,6 +35,19 @@ public class ReliefScenarioTests
     }
 
     [Fact]
+    public void The_cover_says_where_trees_grow()
+    {
+        var root = Scenario(Full);
+        root["Relief"]!["Covers"]![0]!["Trees"] = 0; // a encosta de rocha, nua; a outra cobertura não diz: como em todo mundo
+        var world = WorldOn(MapScenarioLoader.Load(root.ToJsonString()).Value!);
+        var plain = WorldOn(MapScenarioLoader.Load(Scenario(Full).ToJsonString()).Value!);
+        int Count(WorldState w, int terrain) => w.Map.Cells.Count(c => c.Terrain.Id == terrain && PlayerNature.TreeAt(w, c.Coord) is not null);
+        Assert.Equal(0, Count(world, 2));
+        Assert.True(Count(plain, 2) > 0);
+        Assert.Equal(Count(plain, 1), Count(world, 1));
+    }
+
+    [Fact]
     public void Authored_cells_win_over_the_block()
     {
         var root = Scenario(Full);
@@ -49,6 +63,7 @@ public class ReliefScenarioTests
     [InlineData("""{ "ReliefM": -1, "Covers": [ { "Terrain": 1, "Biome": 1 } ] }""", "Relief.ReliefM")]
     [InlineData("""{ "Covers": [ { "Terrain": 9, "Biome": 1 } ] }""", "Relief.Covers[0].Terrain")]
     [InlineData("""{ "Covers": [ { "Terrain": 1, "Biome": 1, "MinSlope": 0.1 } ] }""", "Relief.Covers[0]")]
+    [InlineData("""{ "Covers": [ { "Terrain": 1, "Biome": 1, "Trees": 1.5 } ] }""", "Relief.Covers[0].Trees")]
     [InlineData("""{ "Relevo": 3, "Covers": [ { "Terrain": 1, "Biome": 1 } ] }""", "Relief")]
     [InlineData("""{ "Covers": [ { "Terrain": 1, "Biome": 1 } ], "Subsoil": { "Ores": [ { "ResourceId": 7 } ] } }""", "Relief.Subsoil.Ores[0].ResourceId")]
     [InlineData("""{ "Covers": [ { "Terrain": 1, "Biome": 1 } ], "Subsoil": { "Ores": [ { "ResourceId": 1, "Setting": "Magia" } ] } }""", "Relief.Subsoil")]

@@ -1,0 +1,243 @@
+extends "res://tests/test_base.gd"
+## #308 (ADR-0072): o relevo e o subsolo no cliente: tudo pousa na altura que o motor diz, a malha em blocos tem níveis de detalhe sem
+## fresta, o corte mostra a camada certa, a gruta não deixa atravessar a pedra, e o mundo plano fica como era.
+
+const Grid := preload("res://Scenes/grid.gd")
+const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
+const Strata := preload("res://Scenes/render/strata.gd")
+const CaveMesh := preload("res://Scenes/render/cave_mesh.gd")
+const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
+const Underground := preload("res://Scenes/underground.gd")
+const Scenery := preload("res://Scenes/scenery.gd")
+const AppTest := preload("res://tests/test_app.gd")
+const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
+
+const M := 1.5 ## metros por célula
+
+
+## Um relevo de `w` × `h` células cuja altura em metros no canto (x, y) é `height_of(x, y)`.
+func _hills(w: int, h: int, height_of: Callable) -> void:
+	Grid.cell_meters = M
+	var corners := PackedFloat32Array()
+	for y in h + 1:
+		for x in w + 1:
+			corners.append(height_of.call(x, y))
+	Grid.use_hills(corners.to_byte_array(), w, h)
+
+
+func test_the_flat_world_has_no_lift_and_pays_nothing() -> void:
+	Grid.clear_hills()
+	check(not Grid.hilly(), "sem relevo")
+	eq(Grid.to_world(Vector2i(3, 4)), Vector3(3.5, 0, 4.5), "a célula no plano de sempre")
+	eq(Grid.lift_at(9.0, 9.0), 0.0, "sem altura")
+	eq(Grid.laid(Basis.IDENTITY, Vector3(3, 0, 3)), Basis.IDENTITY, "a peça de chão não se inclina")
+	Grid.use_hills(PackedByteArray([1, 2, 3, 4]), 5, 5)
+	check(not Grid.hilly(), "lista de tamanho errado não vira relevo")
+	var mines := MineRenderer.new()
+	mines.show_caves([])
+	mines.show_mines([])
+	eq(mines._mesh.mesh, null, "nenhuma malha")
+	mines.free()
+
+
+func test_everything_stands_on_the_engine_height() -> void:
+	_hills(8, 8, func(x, _y): return x * 3.0) # sobe 3 m por célula = 2 unidades
+	check(absf(Grid.lift_at(2.25, 5.5) - 4.5) < 0.001, "a altura interpola dentro da célula")
+	check(absf(Grid.to_world(Vector2i(2, 5)).y - 5.0) < 0.001, "o centro da célula fica no meio da subida")
+	check(absf(Grid.tilt_at(2.5, 5.5).x - 2.0) < 0.001, "a inclinação é a do terreno")
+	check(absf(Grid.laid(Basis.IDENTITY, Vector3(2.5, 0, 5.5)).x.y - 2.0) < 0.001, "a peça deitada sobe com a encosta")
+	var root := Node3D.new()
+	var wall := Node3D.new()
+	root.add_child(wall)
+	root.set_meta("box", AABB(Vector3.ZERO, Vector3.ONE))
+	BuildingRenderer.raise(root, {"cell": Vector2i(2, 5), "footprint": []})
+	check(absf(wall.position.y - 5.0) < 0.001 and absf((root.get_meta("box") as AABB).position.y - 5.0) < 0.001, "o prédio e a caixa dele sobem juntos")
+	root.free()
+	Grid.clear_hills()
+
+
+func test_the_hill_mesh_has_levels_of_detail_and_keeps_the_heights() -> void:
+	_hills(40, 32, func(x, y): return 6.0 * sin(x * 0.4) + 4.0 * cos(y * 0.3))
+	var flat := PackedFloat32Array()
+	flat.resize(41 * 33)
+	var colors := PackedColorArray()
+	colors.resize(41 * 33)
+	var chunks := HillMesh.build({"nx": 41, "ny": 33, "heights": flat, "colors": colors}, Grid.hills)
+	eq(chunks.size(), 2, "um bloco cheio e o resto")
+	eq(chunks[0].lods, 4, "o bloco cheio tem quatro níveis além do completo")
+	var arrays: Array = chunks[0].mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in range(0, 33 * 33, 37):
+		check(absf(vertices[i].y - Grid.lift_at(vertices[i].x, vertices[i].z)) < 0.01, "o vértice %d está na altura do motor" % i)
+	# o nível grosso tem bem menos triângulos e não usa vértice que não existe
+	var rim := HillMesh._rim(33, 32, 32)
+	var full := HillMesh._indices(33, 32, 32, 1, rim, 33 * 33)
+	var coarse := HillMesh._indices(33, 32, 32, 8, rim, 33 * 33)
+	check(coarse.size() * 7 < full.size(), "o nível de longe custa menos de um sétimo: %d contra %d" % [coarse.size(), full.size()])
+	for i in coarse:
+		check(i < vertices.size(), "índice dentro da lista")
+	Grid.clear_hills()
+
+
+func test_trees_stand_on_the_slope_and_only_where_the_engine_says() -> void:
+	_hills(30, 30, func(x, _y): return x * 1.5)
+	var terrain := {}
+	for x in 30:
+		for y in 30:
+			terrain[Vector2i(x, y)] = 1
+	var bare := PackedByteArray()
+	bare.resize(900)
+	for i in 900:
+		bare[i] = 1 if i % 30 < 15 else 0 # a metade oeste não sustenta árvore
+	var scenery := Scenery.new()
+	scenery.build(terrain, {}, [], bare, 30)
+	check(scenery._tree_index.size() > 5, "há árvores")
+	for cell: Vector2i in scenery._tree_index:
+		check(cell.x >= 15, "nenhuma árvore em %s, onde o motor diz que não há" % cell)
+	scenery.free()
+	Grid.clear_hills()
+
+
+func _layer(kind: String, top: float, bottom: float, rock = null) -> Dictionary:
+	return {"kind": kind, "rock": rock, "resourceId": 6 if kind == "ore" else null, "resourceName": "Minério de ferro" if kind == "ore" else null,
+		"topMeters": top, "bottomMeters": bottom}
+
+
+func _section(width := 8) -> Dictionary:
+	var columns := []
+	for x in width:
+		var h := x * 1.0
+		columns.append({"heightMeters": h, "waterTableMeters": 5.0, "water": x == 0, "layers": [
+			_layer("soil", 0.0, 1.0), _layer("rock", 1.0, 4.0, "limestone"), _layer("ore", 4.0, 6.0, "limestone"), _layer("rock", 6.0, h + 20.0, "shale")]})
+	return {"y": 3, "cellMeters": M, "baseMeters": -20.0, "columns": columns}
+
+
+func test_the_section_reads_the_layer_under_the_pointer() -> void:
+	Grid.cell_meters = M
+	var section := _section()
+	var found := Strata.layer_at(section, 5, 0.5) # coluna a 5 m: 4,5 m embaixo
+	eq(Strata.name_of(found.layer, Underground.ore_name(found.layer)), "Minério de ferro", "o veio, com o nome que o motor manda")
+	check(absf(found.depth - 4.5) < 0.001, "a profundidade")
+	eq(Strata.name_of(Strata.layer_at(section, 5, 3.0).layer), "Calcário", "a rocha de cima")
+	eq(Strata.layer_at(section, 5, 6.0), {}, "acima do chão é ar")
+	eq(Strata.layer_at(section, 99, 0.0), {}, "fora do mapa")
+
+
+func test_the_section_mesh_has_no_gap_between_layers_nor_columns() -> void:
+	Grid.cell_meters = M
+	var section := _section()
+	section.columns[3].layers.remove_at(2) # o veio some na coluna 3 (falha): as vizinhas não podem abrir fresta
+	section.columns[3].layers[2].topMeters = 4.0
+	var data := Strata.section_arrays(section)
+	var left := {} # coluna -> [(topo, fundo)] na borda esquerda, na ordem
+	for q in data.vertices.size() / 4:
+		if data.vertices[q * 4].z == 0.0: # só as camadas (água e lençol ficam à frente)
+			left.get_or_add(int(data.vertices[q * 4].x), []).append(Vector2(data.vertices[q * 4].y, data.vertices[q * 4 + 3].y))
+	eq(left.size(), 8, "todas as colunas")
+	for x: int in left:
+		for k in range(1, left[x].size()):
+			check(absf(left[x][k].x - left[x][k - 1].y) < 0.001, "coluna %d: a camada %d começa onde a de cima acaba" % [x, k])
+
+
+func test_the_mine_cut_is_drawn_only_near_the_section() -> void:
+	Grid.cell_meters = M
+	var cut := {"x": 2, "y": 3, "depthMeters": 4.0, "dug": 1000, "left": 5, "resourceId": 6, "resourceName": "Minério de ferro", "shaft": true}
+	var far := cut.duplicate()
+	far.y = 9
+	eq(Strata.mine_arrays(_section(), [{"cuts": [cut]}]).vertices.size(), 8, "o vão e a escora")
+	eq(Strata.mine_arrays(_section(), [{"cuts": [far]}]).vertices.size(), 0, "a lavra de outra linha não entra no corte")
+	var renderer := MineRenderer.new()
+	renderer.mine_list = [{"workplaceId": 7, "spent": false, "mouth": {"x": 2, "y": 3}, "cuts": [cut]}]
+	check("Minério de ferro" in renderer.describe(7) and "4.0 m" in renderer.describe(7), "a dica diz o que se tira e a que fundura: %s" % renderer.describe(7))
+	eq(renderer.line_of(7), 3, "o corte que mostra a frente")
+	renderer.free()
+
+
+## Uma gruta em L de 5 × 3 num mapa de 10 × 10, piso a -2 m.
+func _floors() -> PackedByteArray:
+	var floors := PackedByteArray()
+	floors.resize(200)
+	for i in 100:
+		floors.encode_s16(i * 2, CaveMesh.NONE)
+	for cell in [Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(4, 3), Vector2i(4, 4), Vector2i(8, 8)]:
+		floors.encode_s16((cell.y * 10 + cell.x) * 2, -200)
+	return floors
+
+
+func test_nobody_walks_through_the_cave_rock() -> void:
+	Grid.cell_meters = M
+	var cells := CaveMesh.gallery(_floors(), 10, Vector2i(2, 2))
+	eq(cells.size(), 5, "só a galeria ligada à boca")
+	eq(CaveMesh.gallery(_floors(), 10, Vector2i(0, 0)), {}, "na rocha não há galeria")
+	var at := Vector2(2.5, 2.5)
+	for _i in 200:
+		at = CaveMesh.slide(cells, at, Vector2(0.05, 0.03))
+		check(cells.has(Vector2i(at.floor())), "sempre dentro da gruta")
+	check(at.x > 4.0 and at.y > 4.0, "desliza na parede e dobra o canto: %s" % at)
+	check(absf(CaveMesh.floor_at(cells, at) - Grid.units(-2.0)) < 0.001, "pisa no chão do motor")
+	check(CaveMesh.build(cells, 2.6, Vector2i(2, 2)).get_surface_count() == 1, "a galeria é uma malha só")
+
+
+func _key(app: Node, code: int) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	if app.underground.is_open():
+		app.underground._input(key)
+	else:
+		app._unhandled_input(key)
+
+
+func _hilly_app() -> Node:
+	var corners := PackedFloat32Array()
+	for y in 11:
+		for x in 11:
+			corners.append(x * 1.0)
+	var none := PackedByteArray()
+	none.resize(100)
+	var transport = AppTest.new()._transport()
+	transport.on("GET /world/relief", {"status": 200, "body": {"version": "v1", "width": 10, "height": 10, "cellMeters": M,
+		"corners": Marshalls.raw_to_base64(corners.to_byte_array()), "rock": Marshalls.raw_to_base64(none), "treeless": Marshalls.raw_to_base64(none),
+		"caveFloors": Marshalls.raw_to_base64(_floors()), "caveHeightMeters": 2.6, "caveMouths": [{"x": 2, "y": 2}]}})
+	transport.on("GET /world/mines", {"status": 200, "body": {"mines": []}})
+	transport.on("GET /world/section", {"status": 200, "body": _section(10)})
+	var app := AppTest.App.new()
+	tree.root.add_child(app)
+	await app.start(transport, false)
+	return app
+
+
+func test_the_keys_open_the_section_and_the_cave_and_give_the_view_back() -> void:
+	var app = await _hilly_app()
+	check(await wait_until(func(): return Grid.hilly() and app.world_view.mines.caves.size() == 1), "o relevo e a boca da gruta chegaram")
+	var under = app.underground
+	_key(app, KEY_U)
+	check(await wait_until(func(): return under._camera.current), "U abre o corte e a vista passa para ele")
+	eq(under.state, Underground.SECTION, "é o corte")
+	var row: int = under.row
+	_key(app, KEY_S if row < 5 else KEY_W)
+	check(under.row != row, "W e S movem a linha do corte")
+	check(await wait_until(func(): return app.api.transport.calls.has("GET /world/section?y=%d" % under.row)), "e pede a linha nova")
+	_key(app, KEY_ESCAPE)
+	check(not under.is_open() and app.rig.camera.current and not under.is_processing(), "Esc devolve a câmera e nada segue rodando")
+	_key(app, KEY_G)
+	eq(under.state, Underground.CAVE, "G entra na gruta")
+	eq(under.cells.size(), 5, "na galeria do motor")
+	under.walk(Vector2(0, -1), 0.1)
+	check(under.cells.has(Vector2i(under.at.floor())), "anda sem sair dela")
+	_key(app, KEY_G)
+	check(not under.is_open() and app.rig.camera.current, "G sai")
+	app.queue_free()
+	Grid.clear_hills()
+
+
+func test_a_flat_world_has_neither_section_nor_cave() -> void:
+	var transport = AppTest.new()._transport()
+	var app = AppTest.App.new()
+	tree.root.add_child(app)
+	await app.start(transport, false)
+	_key(app, KEY_U)
+	_key(app, KEY_G)
+	check(not app.underground.is_open() and app.rig.camera.current, "o mundo plano só avisa")
+	check(not transport.calls.any(func(c): return c.begins_with("GET /world/section") or c.begins_with("GET /world/mines")), "e não pede nada do subsolo")
+	app.queue_free()
