@@ -32,7 +32,8 @@ public class WorldRulesWiringTests
     public void Json_world_gets_the_same_default_rules_as_ScenarioRunner_Create_rule_by_rule()
     {
         var json = Load(Default());
-        var created = ScenarioRunner.Create(1, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled).World; // #167: o JSON não traz o bloco Wildlife
+        var created = ScenarioRunner.Create(1, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default).World; // #167: o JSON não traz os blocos Wildlife e Granary
 
         var rules = typeof(WorldState).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => (p.Name.EndsWith("Rules") || p.Name.EndsWith("Catalog")) && !DeclaredByScenarioOrState.Contains(p.Name))

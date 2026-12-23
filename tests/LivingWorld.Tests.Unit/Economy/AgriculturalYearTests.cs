@@ -22,7 +22,7 @@ public sealed class AgriculturalYearTests
         for (int m = 0; m < months; m++)
         {
             clock.Run(world, HoursPerMonth);
-            long now = world.ResourceProduced.GetValueOrDefault(food);
+            long now = world.ResourceProduced.GetValueOrDefault(food) - (world.Wildlife?.EatenUnits ?? 0); // #167: a carne na panela não é colheita
             produced[m] = now - last;
             last = now;
         }

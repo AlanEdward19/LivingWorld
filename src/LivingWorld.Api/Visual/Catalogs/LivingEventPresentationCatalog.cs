@@ -23,6 +23,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
             [WorldEventKind.AnimalHunted] = "Alguém voltou da mata com caça",
             [WorldEventKind.HuntingAccident] = "Alguém se feriu caçando",
+            [WorldEventKind.GranarySale] = "O dono do celeiro vendeu a sobra da safra",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",

@@ -165,6 +165,10 @@ public sealed record WeatherRules
     public double RoughSleepVulnerableFactor { get; init; } = 3;
     public double RoughSleepHealthPerDegNight { get; init; } = 1;
 
+    /// <summary>#167: em dia de geada, quem dorme ao relento pega as doenças que o frio favorece tantas vezes mais. Nulo = o relento não muda o contágio, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? RoughSleepContagion { get; init; }
+
     /// <summary>Seca: a fonte natural dá só esta fração da água por dia de seca severa (a fração de chuva sobre o limiar).</summary>
     public double DroughtSpringFloor { get; init; } = 0.2;
 

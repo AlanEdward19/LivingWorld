@@ -35,7 +35,8 @@ public sealed record PeriodDefinition(
     LivingWorld.Domain.Health.DiseaseRules? Disease = null,
     LivingWorld.Domain.Climate.ClimateRules? Climate = null,
     LivingWorld.Domain.Crime.TheftRules? Theft = null,
-    LivingWorld.Simulation.Wildlife.WildlifeScenario? Wildlife = null);
+    LivingWorld.Simulation.Wildlife.WildlifeScenario? Wildlife = null,
+    LivingWorld.Domain.Economy.GranaryRules? Granary = null);
 
 /// <summary>Orquestra a validação de um <c>periodDefinition</c>: encadeia
 /// <see cref="MapScenarioLoader"/>, <see cref="PopulationScenarioLoader"/>,
@@ -119,6 +120,10 @@ public static class PeriodDefinitionValidator
         if (!wildlifeResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(wildlifeResult.Error!);
 
+        var granaryResult = LivingWorld.Simulation.Economy.GranaryScenarioLoader.Load(json); // #167
+        if (!granaryResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(granaryResult.Error!);
+
         var population = populationResult.Value!;
         var dynamics = dynamicsResult.Value!;
 
@@ -130,7 +135,7 @@ public static class PeriodDefinitionValidator
             mapResult.Value!, population, behaviorResult.Value!, economyResult.Value!, cityResult.Value!, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
             extraordinaryResult.Value!, emergenceResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
-            diseaseResult.Value, climateResult.Value, theftResult.Value, wildlifeResult.Value));
+            diseaseResult.Value, climateResult.Value, theftResult.Value, wildlifeResult.Value, granaryResult.Value));
     }
 
     private static Result<LivingWorld.Domain.Population.AppearanceRules?> ParseAppearance(string json) =>

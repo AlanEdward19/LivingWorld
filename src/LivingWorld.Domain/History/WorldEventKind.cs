@@ -424,4 +424,7 @@ public enum WorldEventKind
 
     /// <summary>#167: quem caçava voltou ferido — payload: <c>caçadorId|saúdePerdida</c>.</summary>
     HuntingAccident,
+
+    /// <summary>#167: o dono do celeiro vendeu o que não valia guardar — payload: <c>fazendaId|anosGuardadosMilli|celeiro|àsCasas|raçãoECerveja</c>.</summary>
+    GranarySale,
 }

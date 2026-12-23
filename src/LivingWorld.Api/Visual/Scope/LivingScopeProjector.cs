@@ -324,7 +324,7 @@ public static class LivingScopeProjector
             {
                 var involved = EventInvolvementReader.Read(world, evt);
                 return new NotableVisualEvent(
-                    evt.Tick, evt.Kind, CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt.Kind),
+                    evt.Tick, evt.Kind, CrimeEventNarrator.Describe(world, evt) ?? WildlifeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt.Kind),
                     EventInvolvementReader.LocationOf(world, evt, involved) ?? LocationOf(world, evt))
                 { Involved = involved, EventId = evt.EventId };
             });

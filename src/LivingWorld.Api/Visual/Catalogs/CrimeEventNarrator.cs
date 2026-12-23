@@ -27,11 +27,11 @@ public static class CrimeEventNarrator
             WorldEventKind.Assault =>
                 $"{Who(0)} agrediu {Who(1)} ({Motive(At(2), G)}): {(At(4) == "morto" ? "morreu" : $"{G(1, "ferido", "ferida")}, perdeu {At(3)} de saúde")}; {Seen(At(5))}",
             WorldEventKind.CrimeReported =>
-                $"{Who(0)} denunciou {Who(1)} por {At(3)}{(At(4) == "0" ? $" (acusação falsa: não foi {G(1, "ele", "ela")})" : "")}",
+                $"{Who(0)} denunciou {Who(1)} por {Crime(At(3))}{(At(4) == "0" ? $" (acusação falsa: não foi {G(1, "ele", "ela")})" : "")}",
             WorldEventKind.Verdict => Verdict(At, Who, G),
             WorldEventKind.Banished => At(3) == "fuga"
-                ? $"{Who(0)} fugiu da vila antes do julgamento por {At(2)}"
-                : $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {At(2)}",
+                ? $"{Who(0)} fugiu da vila antes do julgamento por {Crime(At(2))}"
+                : $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {Crime(At(2))}",
             WorldEventKind.Executed => $"{Who(0)} foi {G(0, "enforcado", "enforcada")} por sentença",
             WorldEventKind.Homicide => $"{Who(0)} foi {G(0, "morto", "morta")} numa agressão",
             WorldEventKind.InheritanceDisputed => $"{Who(0)} e {Who(1)} brigaram pela herança de {Who(2)} ({At(3)} moedas)",
@@ -47,6 +47,8 @@ public static class CrimeEventNarrator
             _ => null,
         };
     }
+
+    private static string Crime(string kind) => kind == "caca_proibida" ? "caçar no que é do senhor" : kind; // #167
 
     private static string Theft(Func<int, string> at, Func<int, string> who, Gender g)
     {
@@ -67,7 +69,7 @@ public static class CrimeEventNarrator
     {
         string truth = at(7) == "1" ? "" : " — inocente de verdade";
         if (at(4) != "culpado")
-            return $"{who(0)} foi {g(0, "julgado", "julgada")} por {at(3)} e {g(0, "inocentado", "inocentada")}{(at(7) == "1" ? $" — mas tinha sido {g(0, "ele", "ela")}" : "")}";
+            return $"{who(0)} foi {g(0, "julgado", "julgada")} por {Crime(at(3))} e {g(0, "inocentado", "inocentada")}{(at(7) == "1" ? $" — mas tinha sido {g(0, "ele", "ela")}" : "")}";
         string sentence = at(5) switch
         {
             "multa" => $"multa e restituição de {at(6)} moedas",
@@ -77,7 +79,7 @@ public static class CrimeEventNarrator
             "forca" => "forca",
             _ => at(5),
         };
-        return $"{who(0)} foi {g(0, "condenado", "condenada")} por {at(3)}: {sentence}{truth}";
+        return $"{who(0)} foi {g(0, "condenado", "condenada")} por {Crime(at(3))}: {sentence}{truth}";
     }
 
     /// <summary>O laço de quem apanhou (pessoa 1) no gênero dela: "a filha", "a mãe", "outra moradora,"; "o cônjuge" serve aos dois.</summary>

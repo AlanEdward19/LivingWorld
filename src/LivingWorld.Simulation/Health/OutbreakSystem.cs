@@ -313,12 +313,30 @@ public sealed class OutbreakSystem : ISimulationSystem
         WorldRng rng, long now)
     {
         double roll = rng.NextDouble(); // sempre sorteia: a sequência não depende de quem já é imune
+        if (RoughFactor(world, profile) is > 1 and var rough && SleptInFrost(world, target)) rate *= rough; // #167
         if (rate <= 0 || roll >= rate) return;
         if (!IsSusceptible(world, profile, target, now)) return;
         foreach (var pending in _caught)
             if (pending.Npc == target && pending.Disease == profile.Id) return;
         _caught.Add(NewInfection(world, rules, profile, target, now, rng, source.OutbreakTick, source.OutbreakCity));
     }
+
+    /// <summary>#167: quantas vezes mais quem dorme na geada pega a doença que o frio favorece; 1 = nada (regra desligada ou doença que o frio não ajuda).</summary>
+    private static double RoughFactor(WorldState world, DiseaseProfile profile) =>
+        profile.ColdSensitivityPerC > 0 && world.WeatherOn ? world.ClimateRules.Weather!.RoughSleepContagion ?? 1 : 1;
+
+    private static bool AnyFrost(WorldState world)
+    {
+        if (!world.WeatherOn || world.Weather is not { } sky) return false;
+        foreach (var row in sky.Regions)
+            if (row.Frost) return true;
+        return false;
+    }
+
+    /// <summary>#167: sem casa, num lugar em que hoje geou.</summary>
+    private static bool SleptInFrost(WorldState world, NpcId id) =>
+        world.FindNpc(id) is { } npc && !(npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false })
+        && Climate.WeatherNow.RowAt(world, npc.CurrentLocation) is { Frost: true };
 
     /// <summary>Vivo, sem a doença agora, sem imunidade vigente e sem a imunidade de infância de quem já existia no começo do mundo.</summary>
     public static bool IsSusceptible(WorldState world, DiseaseProfile profile, NpcId target, long now)
@@ -347,13 +365,16 @@ public sealed class OutbreakSystem : ISimulationSystem
             // AD-192: água e comida, piolho e pulga pegam mais na casa suja (apinhada, colada, sem escoamento, água longe ou suja)
             bool hygiene = Hygienic(world, profile);
             double scale = hygiene ? Math.Max(1, world.StreetRules.HygieneMax) : 1;
+            double rough = AnyFrost(world) ? RoughFactor(world, profile) : 1; // #167: o relento de geada também pega o que vem do ar e do corpo gelado
+            scale *= rough;
             int cases = Poisson(alive.Count * max * profile.Season(month, _anomaly) / daysPerYear * scale, rng);
             for (int i = 0; i < cases; i++)
             {
                 var npc = alive[Math.Min(alive.Count - 1, (int)(rng.NextDouble() * alive.Count))];
                 double age = Math.Max(0, now - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerYear;
                 if (rng.NextDouble() * max >= incidence.At(age) || !IsSusceptible(world, profile, npc.Id, now)) continue;
-                if (hygiene && rng.NextDouble() * scale >= HygieneOf(world, npc)) continue;
+                if ((hygiene || rough > 1)
+                    && rng.NextDouble() * scale >= (hygiene ? HygieneOf(world, npc) : 1) * (rough > 1 && SleptInFrost(world, npc.Id) ? rough : 1)) continue;
                 bool pending = false;
                 foreach (var p in _caught) pending |= p.Npc == npc.Id && p.Disease == profile.Id;
                 if (!pending) _caught.Add(NewInfection(world, rules, profile, npc.Id, now, rng));

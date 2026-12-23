@@ -1,0 +1,47 @@
+# Vida selvagem, caça e relento (#167)
+
+Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: fauna de antes, hash byte a byte igual.
+
+## O bicho
+- Cada animal tem idade e porte. Cresce pela curva de von Bertalanffy (`GrowthDays` = 95% do adulto) e só cruza depois de
+  `BreedAgeDays`. Morre de velho em `LifespanDays`.
+- O filhote é mais fácil de pegar (`YoungCatchFactor`), tanto para o lobo quanto para o caçador; o peso decide a carne.
+- `Shelter`: com poucos animais quase todos estão na toca; com muitos, sobram os que ficam à mostra (`n / (n + Shelter)`).
+  É o que impede o lobo de comer o último coelho.
+- `RoamCells`: o predador com fome segue o rastro da presa mais próxima; o bando inteiro toma o mesmo rumo no dia.
+- `ArrivalsPerYear`: um bando chega de fora do mapa. O mapa é um pedaço de uma região, não uma ilha.
+- A projeção leva porte, se é filhote e o que está fazendo (pastando, fugindo, caçando, dormindo), tudo do estado.
+
+## A caça
+- Sai quem tem comida para poucos dias: o desempregado abaixo de `IdleBelowDays`; o empregado só abaixo de `HungryBelowDays`.
+- Custa `HoursPerHunt` horas do dia, fome a mais e risco de ferimento. A chance depende dos animais ao alcance de casa.
+- O animal caçado sai da fauna. A carne é um recurso com validade própria, que cai com o calor, e entra na refeição.
+- `Right = Lord`: caçar é crime (`caca_proibida`); o couteiro às vezes pega, a justiça julga, e o medo da corte tira parte da
+  vontade de ir. `Right = Free`: qualquer um caça.
+
+## O relento
+- Quem não tem casa já corria risco de morrer nas noites abaixo de zero (`RoughSleepDeathPerDegNight`, `climate.md`).
+- Novo: `Climate.Weather.RoughSleepContagion`. Em dia de geada, quem não tem casa pega tantas vezes mais as doenças que o frio
+  favorece. Ausente = sem efeito.
+
+## De onde vêm os números
+| Dado | Valor | Origem |
+|---|---|---|
+| Coelho adulto | 1,6 kg | 1,2–2 kg ([Mammal Society](https://mammal.org.uk/british-mammals/european-rabbit)) |
+| Coelho cruza com | 120 dias | 3–4 meses ([NSW DPI](https://www.dpi.nsw.gov.au/biosecurity/vertebrate-pests/pest-animals-in-nsw/rabbits/rabbit-biology)) |
+| Ninhada | 5 | médias de 4 a 6 (mesma busca, várias fontes) |
+| Lobo come | 1,7–2,8 kg/dia | lobo de 35 kg ([IOP Kraków](https://www.iop.krakow.pl/pobierz-publikacje,1391)) |
+| Caça só de quem tem terra | norma `Lord` | qualificação de 40 xelins, 1389 ([Game law](https://en.wikipedia.org/wiki/Game_law)); [free warren](https://en.wikipedia.org/wiki/Free_warren) |
+
+Os números com link vêm do resumo da busca; o texto completo não foi lido.
+
+**Escolhidos, sem fonte conferida:** `Shelter`, `RoamCells`, chegadas, ninhada e idade de cruza do lobo, longevidades, parte
+comível, chance por hora, acidente, couteiro, medo da corte, validade da carne e `RoughSleepContagion` (3).
+
+## O que se mede
+`WildlifeVillageTests` (pares da mesma seed) e `PredatorPreyCenturyTests` (20 seeds × 100 anos): a caça põe carne na mesa e
+rareia o coelho; o lobo some e volta; o inverno mata e adoece mais que o verão, e mais ainda sem teto.
+
+## Limites
+- A praga de coelho na lavoura e a pele como mercadoria não existem ainda.
+- Veado e javali podem entrar por cenário (`Species` + `Life`); os presets só trazem coelho e lobo.

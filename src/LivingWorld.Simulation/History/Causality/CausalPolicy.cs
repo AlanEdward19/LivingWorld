@@ -70,7 +70,7 @@ public static class CausalPolicy
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,
-        WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident, // #167: vêm do estado da casa e da mata
+        WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident, WorldEventKind.GranarySale, // #167: vêm do estado da casa e da mata
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda

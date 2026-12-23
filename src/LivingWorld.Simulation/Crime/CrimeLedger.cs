@@ -10,7 +10,7 @@ public enum CrimeKind : byte
     SexualAssault = 6,
 
     /// <summary>#167: caçar onde a caça é do senhor. Sem vítima; vai à corte como o furto pequeno, e a multa é da cidade.</summary>
-    Poaching = 7,
+    Poaching = 9, // 7 e 8 reservados no épico #687 (dano e incêndio)
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador

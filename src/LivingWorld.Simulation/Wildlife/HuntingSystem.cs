@@ -16,10 +16,10 @@ namespace LivingWorld.Simulation.Wildlife;
 /// <summary>Caça e carne (#167), um passe por casa e por dia. A panela gasta primeiro a carne mais velha, que vira comida da despensa; o que passa
 /// da validade se perde. A casa com a despensa curta manda à caça quem não tem emprego e, com fome, quem tem: custa o dia, fome e risco. O
 /// que pega sai da fauna. Com a caça do senhor, o medo da corte segura parte e o couteiro às vezes pega (AD-150).</summary>
-[LivingCapability("HUNTING", Events = [WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident], Consumers = ["household.food", "map.fauna"])]
+[LivingCapability("GAME_HUNTING", Events = [WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident], Consumers = ["household.food", "map.fauna"])]
 public sealed class HuntingSystem : ISimulationSystem
 {
-    public const string SystemName = "hunting";
+    public const string SystemName = "wildlife-hunting";
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
 
