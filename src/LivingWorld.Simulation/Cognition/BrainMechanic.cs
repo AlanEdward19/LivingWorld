@@ -34,7 +34,7 @@ internal static class BrainMechanic
 
     /// <summary>Depois de uma escolha pela utilidade: guarda a participação (milésimos, com sinal) de cada grupo na nota da
     /// vencedora. Nota sem nenhum grupo (poder, furto) não deixa nada para aprender.</summary>
-    internal static void Remember(Npc npc, ActionType action, ReadOnlySpan<double> groups, double valueNow = 0)
+    internal static void Remember(Npc npc, ActionType action, ReadOnlySpan<double> groups, double valueNow = 0, bool exactShares = false)
     {
         double total = 0;
         foreach (double g in groups) total += Math.Abs(g);
@@ -57,6 +57,7 @@ internal static class BrainMechanic
         }
 
         brain.Remember(action, shares, valueNow);
+        if (exactShares) brain.RememberExact(shares); // #185: só no experimento de resolução
         npc.TouchBrain();
     }
 

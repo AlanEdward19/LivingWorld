@@ -87,5 +87,10 @@ public sealed record ScenarioWorldRules(
         return rules.Error is { } wrong ? Result<ScenarioWorldRules>.Fail(wrong) : Result<ScenarioWorldRules>.Ok(world);
     }
 
+    /// <summary>#185: os números do cérebro de <paramref name="block"/> por cima do padrão, como o bloco <c>Rules.Brain</c>.</summary>
+    public static Result<BrainRules> ReadBrain(JsonObject block) =>
+        RuleReader.Merge(typeof(BrainRules), BrainRules.Default, block, "Rules.Brain", out var merged) is { } wrong
+            ? Result<BrainRules>.Fail(wrong) : Result<BrainRules>.Ok((BrainRules)merged!);
+
     private static bool Off(JsonObject root, string block) => root[block]?["Enabled"]?.GetValue<bool>() == false;
 }

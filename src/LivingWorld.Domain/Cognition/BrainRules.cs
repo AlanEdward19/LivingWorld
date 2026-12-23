@@ -36,6 +36,11 @@ public sealed record BrainRules(
     bool LeisureLearns = false,
     bool LeisureMayIdle = true)
 {
+    /// <summary>#185, só para medir: aprende com a participação em milésimos, sem o arredondamento de 1/31 de <see cref="BrainState.Pending"/>. Não é
+    /// campo de cenário nem vai para o mundo salvo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ExactShares { get; init; }
+
     /// <summary>Ligado, com os números do desenho (`.specs/features/neural-brain/design.md`).</summary>
     public static BrainRules Default { get; } = new(
         Enabled: true, MinGain: -500, MaxGain: 1000,
@@ -147,6 +152,9 @@ public sealed record BrainRules(
         if (rules.MinGain < -1000 || rules.MinGain > 0) return Result<BrainRules>.Fail("Brain.MinGain: fora de [-1000,0]");
         if (rules.MaxGain < 0 || rules.MaxGain > short.MaxValue) return Result<BrainRules>.Fail("Brain.MaxGain: fora de [0,32767]");
         if (rules.CriticalNeed is < 0 or > 100) return Result<BrainRules>.Fail("Brain.CriticalNeed: fora de [0,100]");
+        if (rules.LeisureNeedFloor is < 0 or > 100) return Result<BrainRules>.Fail("Brain.LeisureNeedFloor: fora de [0,100]");
+        if (rules.MeanStep < 1) return Result<BrainRules>.Fail("Brain.MeanStep: deve ser >= 1");
+        if (rules.LearningPerPoint < 0) return Result<BrainRules>.Fail("Brain.LearningPerPoint: não pode ser negativo");
         if (rules.BaseMaxGain < rules.BaseMinGain) return Result<BrainRules>.Fail("Brain.BaseMaxGain: abaixo de BaseMinGain");
         if (rules.GainStep < 1) return Result<BrainRules>.Fail("Brain.GainStep: deve ser >= 1");
         if (rules.PantryDayValue < 0 || rules.MoneyDayValue < 0 || rules.ValueHorizonDays < 0 || rules.WageHoursPerMonth < 0)

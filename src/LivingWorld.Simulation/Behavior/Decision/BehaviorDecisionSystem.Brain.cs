@@ -57,7 +57,7 @@ public sealed partial class BehaviorDecisionSystem
         WorldState world, Npc npc, ActionType chosen, ReadOnlySpan<double> groups, long now, bool justCompleted)
     {
         if (!BrainRememberStores(npc, chosen, justCompleted)) return;
-        BrainMechanic.Remember(npc, chosen, groups, world.BrainRules!.ValuesSustenance ? BrainValueAt(world, npc, now) : 0);
+        BrainMechanic.Remember(npc, chosen, groups, world.BrainRules!.ValuesSustenance ? BrainValueAt(world, npc, now) : 0, world.BrainRules.ExactShares);
     }
 
     /// <summary>A escolha vai ser guardada: começa uma ação (ou a que segue não é a guardada).</summary>

@@ -120,6 +120,9 @@ public static class DemographyReport
         public long HomelessHouseMonths { get; init; }
         public long LodgerHouseMonths { get; init; }
         public int MeasuredYears { get; init; }
+
+        /// <summary>#185: a variedade do dia entre adultos do mesmo ofício no último mês (<see cref="DayVarietyTally"/>).</summary>
+        public double DayVariety { get; init; }
     }
 
     private sealed class BothSinks(IWorldEventSink a, IWorldEventSink b) : IWorldEventSink
@@ -171,6 +174,7 @@ public static class DemographyReport
         var clock = new WorldClock(systems, baseClock.MaxIterationsPerTick, sinks);
         int months = years * world.Calendar.MonthsPerYear;
         int minAlive = int.MaxValue;
+        var variety = new DayVarietyTally(world); // #185: o último mês
         long homelessMonths = 0, lodgerMonths = 0, worksAtWarmup = 0; // AD-194
         for (int m = 0; m < months; m++)
         {
@@ -183,6 +187,7 @@ public static class DemographyReport
                     workday.SampleHour(); // AD-148: o dia do adulto
                     distress.SampleHour(); // AD-157: horas com fome ou sede crítica
                     domestic.SampleHour(); // AD-164: de onde vem a fome depois da agressão
+                    if (m == months - 1) variety.SampleHour();
                 }
                 tally.Disease.SampleDay();
             }
@@ -220,6 +225,7 @@ public static class DemographyReport
             HomelessHouseMonths = homelessMonths,
             LodgerHouseMonths = lodgerMonths,
             MeasuredYears = Math.Max(0, years - warmupYears),
+            DayVariety = variety.Mean(),
         };
     }
 
@@ -359,7 +365,7 @@ public static class DemographyReport
         if (r.Invention is { } invention) sb.Append(inv, $" constr_boas={invention.Tally.Built} constr_falhas={invention.Tally.BuildFailures}");
         var fam = t.Family;
         sb.Append(inv, $" casamentos={fam.Marriages}"); // AD-178: razão pareada de casamentos
-        sb.Append(inv, $" obras_prontas={r.WorksDone} sem_casa_meses={r.HomelessHouseMonths} favor_meses={r.LodgerHouseMonths} anos={r.MeasuredYears}"); // AD-194
+        sb.Append(inv, $" obras_prontas={r.WorksDone} sem_casa_meses={r.HomelessHouseMonths} favor_meses={r.LodgerHouseMonths} anos={r.MeasuredYears} variedade={r.DayVariety:F4}"); // AD-194, #185
         sb.Append(inv, $" oficio_n={fam.FollowCompared} oficio_segue={fam.Followed} oficio_acaso={fam.FollowByChance:F2} oficio_alta_n={fam.HighPressureCompared} oficio_alta={fam.HighPressureFollowed} oficio_baixa_n={fam.LowPressureCompared} oficio_baixa={fam.LowPressureFollowed}");
         r.Reference?.Append(sb);
         r.DomesticHunger?.Append(sb);

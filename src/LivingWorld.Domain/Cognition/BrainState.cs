@@ -52,6 +52,7 @@ public sealed class BrainState
     /// <summary>Participação (milésimos, com sinal) do grupo na nota da ação guardada.</summary>
     public int ShareOf(int group)
     {
+        if (_exact is { } exact) return exact[group];
         int raw = (int)((Pending >> (ShareBits * group)) & ((1 << ShareBits) - 1));
         if (raw > ShareMax) raw -= 1 << ShareBits;
         return (int)Math.Round(raw * 1000.0 / ShareMax, MidpointRounding.AwayFromZero);
@@ -63,6 +64,7 @@ public sealed class BrainState
 
     public void Remember(ActionType action, ReadOnlySpan<short> shares, double value = 0)
     {
+        _exact = null;
         long packed = 0;
         for (int g = 0; g < Groups; g++)
         {
@@ -73,5 +75,10 @@ public sealed class BrainState
         Pending = packed | ((long)((int)action + 1) << 48) | (v << 52);
     }
 
-    public void Forget() => Pending = 0;
+    /// <summary>#185: a participação sem arredondar, só no experimento de resolução (<see cref="BrainRules.ExactShares"/>); nunca é salva.</summary>
+    private short[]? _exact;
+
+    public void RememberExact(ReadOnlySpan<short> shares) => _exact = shares.ToArray();
+
+    public void Forget() => (Pending, _exact) = (0, null);
 }

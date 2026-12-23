@@ -100,6 +100,25 @@ public static class BrainVariant
 {
     public static LivingWorld.Domain.Cognition.BrainRules? FromEnvironment() =>
         Environment.GetEnvironmentVariable("LW_BRAIN_VARIANT") is { Length: > 0 } name
-            ? LivingWorld.Domain.Cognition.BrainRules.Variant(name)
+            ? Parse(name)
             : null;
+
+    /// <summary>#185: um nome de <see cref="LivingWorld.Domain.Cognition.BrainRules.Variant"/> ou <c>Campo=número[,Campo=número]</c>, lido pelo mesmo
+    /// caminho do bloco <c>Rules.Brain</c> do cenário (<c>ExactShares=1</c> liga o experimento de resolução). Campo errado falha pelo nome.</summary>
+    public static LivingWorld.Domain.Cognition.BrainRules? Parse(string name)
+    {
+        if (!name.Contains('=')) return LivingWorld.Domain.Cognition.BrainRules.Variant(name);
+        var block = new System.Text.Json.Nodes.JsonObject();
+        bool exact = false;
+        foreach (string part in name.Split(','))
+        {
+            var (field, value) = (part[..part.IndexOf('=')], part[(part.IndexOf('=') + 1)..]);
+            if (field == nameof(LivingWorld.Domain.Cognition.BrainRules.ExactShares)) exact = value == "1";
+            else block[field] = System.Text.Json.Nodes.JsonNode.Parse(value);
+        }
+
+        var read = ScenarioWorldRules.ReadBrain(block);
+        if (!read.IsSuccess) throw new ArgumentException(read.Error);
+        return read.Value! with { ExactShares = exact };
+    }
 }
