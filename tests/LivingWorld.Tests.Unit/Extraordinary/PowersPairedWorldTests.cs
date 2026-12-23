@@ -52,7 +52,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     private static JsonArray EffectsOf(string token) =>
         new([token, .. Partners.GetValueOrDefault(token.Split(':')[0], []).Select(p => (JsonNode)ExtraordinaryPrimitiveCatalogTests.CaseFor(p).Valid)]);
 
-    private static string Scenario(ulong seed, bool? enabled, string mode)
+    private static string Scenario(ulong seed, bool? enabled, string mode, Func<string, bool>? only = null)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["Seed"] = seed;
@@ -61,7 +61,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             {
                 ["Enabled"] = on,
                 ["Prevalence"] = 0.5,
-                ["Descriptors"] = new JsonArray([.. Tokens.Where(t => mode == "Active" || ActsAlone(t.Token)).Select(t => new JsonObject
+                ["Descriptors"] = new JsonArray([.. Tokens.Where(t => (mode == "Active" || ActsAlone(t.Token)) && only?.Invoke(t.Token) != false).Select(t => new JsonObject
                 {
                     ["Id"] = t.Id,
                     ["Source"] = "teste",
@@ -82,9 +82,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         public void Record(WorldEvent evt) { if (evt.SourceSystem.StartsWith("Extraordinary") || evt.Kind.ToString().StartsWith("Extraordinary")) Events.Add(evt); }
     }
 
-    private static (WorldState World, WorldClock Clock, Heard Heard) Load(ulong seed, bool? enabled, string mode = "Active")
+    private static (WorldState World, WorldClock Clock, Heard Heard) Load(ulong seed, bool? enabled, string mode = "Active", Func<string, bool>? only = null)
     {
-        var loaded = ScenarioLoaderV2.LoadWorld(Scenario(seed, enabled, mode));
+        var loaded = ScenarioLoaderV2.LoadWorld(Scenario(seed, enabled, mode, only));
         Assert.True(loaded.IsSuccess, loaded.Error);
         var heard = new Heard();
         return (loaded.Value.World, new WorldClock(loaded.Value.Clock.Systems, sink: heard), heard);
@@ -366,10 +366,12 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         private long _before;
         private string _use = "";
         public Dictionary<string, int> Applied { get; } = [];
+        public Dictionary<WorldEventKind, int> Seen { get; } = [];
         public List<string> Wrong { get; } = [];
 
         public void Record(WorldEvent evt)
         {
+            Seen[evt.Kind] = Seen.GetValueOrDefault(evt.Kind) + 1;
             if (evt.Kind == WorldEventKind.ExtraordinaryUseAttempted) (_before, _use) = (Stock(world), evt.Payload);
             if (evt.Kind != WorldEventKind.ExtraordinaryEffectApplied) return;
             string token = evt.Payload[(evt.Payload.LastIndexOf('|') + 1)..];
@@ -400,5 +402,28 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         Assert.Empty(watch.Wrong);
         Assert.True(watch.Applied.Values.Sum() > 0, "ninguém usou poder nenhum em 10 anos");
         output.WriteLine($"{watch.Applied.Values.Sum()} efeitos aplicados: {string.Join(", ", watch.Applied.OrderByDescending(a => a.Value).Select(a => $"{a.Key} {a.Value}"))}");
+    }
+
+    /// <summary>#217: com um poder para cada primitiva, dez anos podem passar sem que ninguém use um de alma. Aqui só existem os que alcançam a morte, com a
+    /// mesma conta a cada tick: quem volta, a herança que volta com ele, o fantasma e quem renasce não criam nem somem com nada.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [Trait("Category", "Scenario")]
+    public void Ten_years_of_a_village_whose_powers_reach_death_create_and_lose_no_money(ulong seed)
+    {
+        var (world, loaded, _) = Load(seed, true, only: t => t.StartsWith("soul.", StringComparison.Ordinal));
+        var watch = new StockAroundEachUse(world);
+        var clock = new WorldClock(loaded.Systems, sink: watch);
+        long money = Money(world), ticks = 10L * world.Calendar.HoursPerYear;
+        for (long tick = 1; tick <= ticks; tick++)
+        {
+            clock.Run(world, 1);
+            if (money != Money(world)) Assert.Fail($"tick {tick}: {Money(world) - money} a mais");
+        }
+        output.WriteLine($"{string.Join(", ", watch.Applied.Select(a => $"{a.Key} {a.Value}"))} | {string.Join(", ", new[] { WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.GhostDeparted, WorldEventKind.HouseAbandoned, WorldEventKind.PastLifeRecalled }.Select(k => $"{k} {watch.Seen.GetValueOrDefault(k)}"))} | vivos {world.Npcs.Count(n => n.IsAlive)} de {world.Npcs.Count}");
+        Assert.Empty(watch.Wrong);
+        Assert.True(watch.Seen.GetValueOrDefault(WorldEventKind.DeadReturned) > 0, "ninguém voltou em 10 anos");
     }
 }

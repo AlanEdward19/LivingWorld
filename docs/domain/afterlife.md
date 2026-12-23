@@ -37,6 +37,8 @@ Exemplo de corpo que não envelhece depois dos 25, pago em fome uma vez por dia:
 - **O corpo que o jogador conduzia**: volta para ele, a não ser que ele já conduza outro; aí a pessoa segue a vida dela.
 - **Morto em outro universo** ([ADR-0068](../adr/ADR-0068-linhas-e-universos-no-motor.md)): trazido de volta lá, deixa de constar como
   perdido na próxima virada de dia ou gravação, e pode voltar para casa. O diário dos dois universos conta a morte e a volta.
+- **Voltar não rejuvenesce**: quem morreu de velho volta com a mesma idade e logo morre outra vez. Quantas vezes, quem limita é o custo e a
+  recarga do poder.
 - **Renasce**: entre `RecallFromAge` e `RecallToAge`, a criança reconhece o lugar onde morreu e os pais, irmãos e filhos que amava, ao
   vê-los. O primeiro reconhecimento traz o que `RecallTraces` permite. É uma lista fechada, própria para criança: violência, traição,
   casamento, namoro, gravidez, o par do morto, quem lhe fez mal ou o matou e o texto das lembranças
