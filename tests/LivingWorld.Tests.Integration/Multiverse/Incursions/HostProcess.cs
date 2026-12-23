@@ -16,7 +16,9 @@ public static class HostProcess
     {
         using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(HostProcess).Assembly.Location}\" {arguments}")
         {
-            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
         })!;
         var error = process.StandardError.ReadToEndAsync();
         string output = process.StandardOutput.ReadToEnd();

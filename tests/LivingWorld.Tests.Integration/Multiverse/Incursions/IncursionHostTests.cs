@@ -4,12 +4,9 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Players;
-using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Integration.Multiverse.Incursions;
 
@@ -29,7 +26,8 @@ public class IncursionHostTests
 
     internal static MultiverseRules With(IncursionRules rules) => new()
     {
-        Travel = new TravelRules { BaseDifficulty = 0, PerDecade = 0, FactWeight = 0, DriftDays = 0, Injury = 0 }, Incursions = rules,
+        Travel = new TravelRules { BaseDifficulty = 0, PerDecade = 0, FactWeight = 0, DriftDays = 0, Injury = 0 },
+        Incursions = rules,
     };
 
     private static ExtraordinaryScenarioData Powers(string effect) => new(true, [new PowerDescriptor(Power, "test", [effect], "Active", [], "Guaranteed", [], [], [], [])]);
@@ -165,7 +163,10 @@ public class IncursionHostTests
         Assert.Equal(couples, host.World.Npcs.Count(n => n.IsAlive && n.Spouse is { } s && host.World.FindNpc(s) is { IsAlive: true }));
         Assert.Equal(families, host.World.Npcs.Where(n => n.IsAlive).Select(n => n.Household).Distinct().Count());
         Assert.Equal(409, host.Service.Enter(lost).Status); // ninguém entra onde nada mais existe
+        var band = host.World.Multiverse!.Travelers.Select(t => t.Body).ToList();
         host.LiveWaiting(5); // e o mundo que ficou, com o dobro de gente, vive
+        var fallen = band.Where(b => host.World.FindNpc(b)!.DeathDate is not null).Select(host.StoryOf).ToList(); // quem chega sem nada acha água, comida e teto
+        Assert.True(!fallen.Any(l => l.Contains("Starvation", StringComparison.Ordinal) || l.Contains("Dehydration", StringComparison.Ordinal) || l.Contains("frio", StringComparison.Ordinal)), string.Join("\n", fallen));
         Assert.All(host.World.Npcs.Where(n => n.IsAlive), n => Assert.NotNull(n.Household));
     }
 
@@ -203,8 +204,7 @@ public class IncursionHostTests
         Assert.Equal(end.Refugees, host.World.Multiverse!.Travelers.Count);
         host.LiveWaiting(3);
         var after = host.World.FindNpc(mine.Id)!;
-        Assert.True(Body(host) is not null, $"o corpo do jogador: morte {after.DeathDate}, saúde {after.Health}, conduzido por {after.ControllerId}, fora {after.IsAway}; "
-            + string.Join(" / ", host.Service.Timeline(null, 500)!.Facts.Where(f => f.Participants.Contains(mine.Id.Value)).Select(f => $"{f.Kind} em {f.AtMs}")));
+        Assert.True(Body(host) is not null, $"o corpo do jogador: morte {after.DeathDate}, saúde {after.Health}, conduzido por {after.ControllerId}, sede {after.ThirstAt(host.World.CurrentDate.TotalHours)}, fome {after.HungerAt(host.World.CurrentDate.TotalHours)}; {host.StoryOf(mine.Id)}");
     }
 
     /// <summary>Marca o universo como o mais gasto, pelo ato de um viajante que convive com quem ele é ali.</summary>

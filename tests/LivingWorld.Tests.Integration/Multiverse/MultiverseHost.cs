@@ -51,7 +51,23 @@ internal sealed class MultiverseHost : IDisposable
     public MultiverseService Service { get; }
     public WorldState World => Host.Current;
 
-    private WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: _sink);
+    private WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new Witness(_sink, Lived));
+
+    /// <summary>Tudo o que o mundo aberto viveu pelo relógio, na ordem (o buffer do save esvazia a cada gravação).</summary>
+    public List<WorldEvent> Lived { get; } = [];
+
+    /// <summary>O que houve com uma pessoa, para a mensagem de um teste.</summary>
+    public string StoryOf(NpcId npc) => string.Join(" / ", Lived.Where(e => e.Payload.StartsWith($"{npc.Value}|", StringComparison.Ordinal) || e.Payload == npc.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        .TakeLast(12).Select(e => $"{e.Tick}h {e.Kind} {e.Payload}"));
+
+    private sealed class Witness(IWorldEventSink inner, List<WorldEvent> lived) : IWorldEventSink
+    {
+        public void Record(WorldEvent evt)
+        {
+            lived.Add(evt);
+            inner.Record(evt);
+        }
+    }
 
     /// <summary>O laço do mundo: hora a hora, gravando na virada do dia.</summary>
     public void Live(int days)

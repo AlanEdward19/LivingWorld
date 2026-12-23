@@ -10,7 +10,6 @@ using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cosmos;
-using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -19,7 +18,7 @@ namespace LivingWorld.Simulation.Multiverse.Incursions;
 /// <summary>#691 (ADR-0069): o que uma incursão faz a quem vive num dos dois mundos, uma vez por dia (e, no fim da tarde, quem foi olhar). As causas daqui (quem rasga, artefato, máquina, viajante) viram
 /// atos que o hospedeiro leva ao registro; as etapas viram medo, lembrança, gente que passa e casa que cai, pelos sistemas que já existem. Sem o bloco sai
 /// na primeira linha; com ele e sem incursão, custa olhar as listas de causa.</summary>
-[LivingCapability("INCURSION", Events = [WorldEventKind.IncursionStage, WorldEventKind.IncursionEnded, WorldEventKind.HouseDestroyed, WorldEventKind.WorldEnded],
+[LivingCapability("INCURSION", Events = [WorldEventKind.IncursionStage, WorldEventKind.IncursionEnded],
     Consumers = ["population.psyche", "population.mortality", "cities.construction", "behavior.leisure", "history.facts", "timeline.multiverse"])]
 public sealed class IncursionSystem : ISimulationSystem
 {

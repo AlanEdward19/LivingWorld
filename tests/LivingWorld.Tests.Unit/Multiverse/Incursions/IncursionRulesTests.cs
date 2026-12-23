@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Simulation.Multiverse;
-using LivingWorld.Simulation.Multiverse.Incursions;
 
 namespace LivingWorld.Tests.Unit.Multiverse.Incursions;
 

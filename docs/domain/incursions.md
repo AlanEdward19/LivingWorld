@@ -61,3 +61,4 @@ As datas são as do universo aberto. `universes[].ended` traz a ficha de um univ
 
 `"Multiverse": {}` liga com o padrão. Exemplo com artefato, máquina, remédio e um ser com nome:
 `scenarios/multiverse/incursoes.json`. Campo desconhecido ou fora da faixa é recusado com o nome dele.
+Um pacote também pode trazer o bloco. Lista declarada (`Causes`, `Stages`, `Outcomes`) substitui a padrão: repita nela o que quiser manter.
