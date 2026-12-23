@@ -9,6 +9,7 @@ const UseMotion := preload("res://Scenes/use_motion.gd")
 const FireRenderer := preload("res://Scenes/render/fire_renderer.gd")
 
 const Describe := preload("res://Scenes/inspector_describe.gd")
+const Forms := preload("res://Scenes/render/house_forms.gd")
 const DevSteps := preload("res://Scenes/dev_steps.gd")
 
 const HOUSE := 4
@@ -164,3 +165,26 @@ func test_the_measuring_step_lights_fires_on_the_buildings_near_the_cell_and_onl
 	app.store.fires_changed.emit()
 	check(app.world_view.fires.flames.multimesh.instance_count > 0, "arde na tela")
 	check(app.store.fires.keys().all(func(id): return id < 0), "id de teste, nunca o do motor")
+
+
+func test_soot_and_flames_sit_on_the_real_roof_of_every_house_form() -> void:
+	var seen := {}
+	for size in [Vector2i(7, 4), Vector2i(4, 7), Vector2i(5, 5)]:
+		for form in Forms.FORMS:
+			var made := Forms.shape(form, size, 2, 3.0, 0.0, 1.0, 3)
+			var shape := {"height": made.wall_top, "made": made, "lo": Vector2.ZERO, "span": Vector2(size)}
+			var faces: PackedVector3Array = Forms.meshes(made).roof.get_faces()
+			var turn := Basis.IDENTITY if made.axis_x else Basis(Vector3.UP, -PI / 2.0)
+			for u: float in [0.12, 0.37, 0.81]:
+				for v: float in [0.17, 0.44, 0.9]:
+					var on: Dictionary = FireRenderer._roof_point(shape, u, v)
+					var local: Vector3 = turn.inverse() * (on.at - Vector3(size.x / 2.0, made.wall_top, size.y / 2.0))
+					var top := -INF # a face mais alta da malha desenhada naquele ponto
+					for i in range(0, faces.size(), 3):
+						var hit = Geometry3D.ray_intersects_triangle(Vector3(local.x, 50, local.z), Vector3.DOWN, faces[i], faces[i + 1], faces[i + 2])
+						if hit != null:
+							top = maxf(top, hit.y)
+					check(absf(top - local.y) < 0.02, "%s %s (%s, %s): %f no telhado %f" % [form, size, u, v, local.y, top])
+					check(on.normal.y > 0.2, "a normal sai do telhado")
+			seen[form] = true
+	eq(seen.size(), Forms.FORMS.size(), "todas as formas")

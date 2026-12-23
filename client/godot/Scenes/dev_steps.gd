@@ -1442,7 +1442,7 @@ static func run(app: Node, steps: Array) -> void:
 				var snow := arg == "snow"
 				var fake := {"precipitation": "snow" if snow else "rain", "intensity": "heavy" if snow else (arg if arg != "" else "heavy"),
 					"storm": not snow, "wind": 9.0, "ground": "snow" if snow else "mud", "snow_cm": 12.0 if snow else 0.0, "now_c": -3.0 if snow else 9.0,
-					"feels_c": -7.0 if snow else 6.0, "sunrise": 7.0, "sunset": 17.0}
+					"feels_c": -7.0 if snow else 6.0, "min_c": -5.0 if snow else 7.0, "max_c": 0.0 if snow else 11.0, "mm": 12.0, "daylight": 10.0, "wet_pm": 800, "lost_days": 0, "sunrise": 7.0, "sunset": 17.0}
 				app.store.climate = app.store.climate.duplicate()
 				app.store.climate.weather = fake
 				for cell in app.store.roads:

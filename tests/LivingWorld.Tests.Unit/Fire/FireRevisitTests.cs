@@ -2,6 +2,7 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Works;
@@ -75,6 +76,11 @@ public class FireRevisitTests
                 Assert.Null(PlayerGround.TerrainRefusal(a, 0, null, path[i - 1], path[i], c => PlayerGround.At(a, c)));
         }
 
+        while (a.CurrentDate.TotalMilliseconds % WorldMillis.PerHour != 0) // na hora cheia: o livro de trocas guarda os contatos da hora fora do snapshot
+        {
+            clockA.Tick(a, Step);
+            clockB.Tick(b, Step);
+        }
         b = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(b));
         Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(b));
         foreach (var w in new[] { a, b }) Assert.NotNull(Fires.IgniteBuilding(w, Ctx(w), "cozinha", w.FindBuilding(house.Id)!, 300));

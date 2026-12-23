@@ -6,13 +6,14 @@ extends Node3D
 
 const Grid := preload("res://Scenes/grid.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd")
+const Forms := preload("res://Scenes/render/house_forms.gd")
+const Buildings := preload("res://Scenes/render/building_renderer.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 
 const MAX_FLAMES := 320
 const MAX_SMOKE := 220
 const MAX_SOOT := 600
 const MAX_LIGHTS := 3
-const EAVE_M := 0.3 ## o beiral de building_renderer.gd (ROOF_EAVE_M)
 const FLAMES_FULL := 26.0 ## chamas de um foco no auge
 const SMOKE_FULL := 14.0
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -202,7 +203,7 @@ func _burn(fire: Dictionary, thin: float, tongues: Array, puffs: Array) -> void:
 				at = edge[0] + edge[1] * 0.3 + Vector3(0, float(shape.height) * (0.25 + 0.55 * v), 0)
 		var tall := base * (0.55 + heat * 1.35) * (0.7 + 0.6 * _roll(fire, i, 4))
 		tongues.append([Transform3D(Basis.from_scale(Vector3(tall * 0.95, tall, 1.0)), at), Color(_roll(fire, i, 5), _roll(fire, i, 6), 0, 0)])
-	var top := float(shape.get("height", 0.4 * base)) + float(shape.get("pitch", 0.0)) * 0.6
+	var top := float(shape.get("height", 0.4 * base)) + float(shape.get("rise", 0.0)) * 0.6
 	for i in int(ceilf(_share(fire, SMOKE_FULL) * thin)):
 		if puffs.size() >= MAX_SMOKE:
 			return
@@ -335,21 +336,30 @@ func _shape_of(info: Dictionary) -> Dictionary:
 				var out := Vector3(dir.x, 0, dir.y)
 				edges.append([Grid.to_world(cell) + out * 0.5, out])
 	var span := hi - lo + Vector2i.ONE
-	var plain: bool = cells.size() == span.x * span.y
-	return {"height": maxi(1, int(info.get("floors", 1))) * Grid.floor_height(), "edges": edges, "lo": Vector2(lo), "span": Vector2(span),
-		"pitch": float(Dress.body_of(store.building_states.get(int(info.id), {})).pitch) if plain else 0.0}
+	var made := {} # planta recortada: um telhado por célula, quase liso
+	if cells.size() == span.x * span.y:
+		made = Buildings.made_of(info, Dress.body_of(store.building_states.get(int(info.id), {})), span)
+	var top := maxi(1, int(info.get("floors", 1))) * Grid.floor_height()
+	return {"height": float(made.get("wall_top", top)), "rise": float(made.get("rise", 0.0)), "made": made, "edges": edges, "lo": Vector2(lo), "span": Vector2(span)}
 
 
-## Ponto do telhado de duas águas em u, v de 0 a 1, com a normal da água. O prisma do renderizador de prédios cai ao longo do lado maior (a
-## cumeeira cruza o menor) e passa do beiral.
+## Ponto da face de cima do telhado em u, v de 0 a 1, com a normal dela: o telhado de verdade da casa (`house_forms.gd`, #540).
 static func _roof_point(shape: Dictionary, u: float, v: float) -> Dictionary:
-	var span: Vector2 = shape.span
-	var along_x := span.x >= span.y
-	var from_ridge := ((u if along_x else v) - 0.5) * maxf(span.x, span.y)
-	var half := maxf(span.x, span.y) / 2.0 + Grid.units(EAVE_M)
-	var slope := float(shape.pitch) / half * (1.0 if from_ridge >= 0.0 else -1.0)
-	var normal := (Vector3(slope, 1, 0) if along_x else Vector3(0, 1, slope)).normalized()
-	return {"at": Vector3(shape.lo.x + u * span.x, float(shape.height) + float(shape.pitch) * (1.0 - absf(from_ridge) / half), shape.lo.y + v * span.y), "normal": normal}
+	var at: Vector2 = Vector2(u, v) * shape.span
+	var y := _roof_height(shape, at)
+	var step := 0.05
+	var normal := Vector3(y - _roof_height(shape, at + Vector2(step, 0)), step, y - _roof_height(shape, at + Vector2(0, step))).normalized()
+	return {"at": Vector3(shape.lo.x + at.x, y, shape.lo.y + at.y), "normal": normal}
+
+
+## `at` = medida a partir do canto da planta. A malha gira −90° quando a cumeeira anda em z: o vão vira −x (como em `building_renderer._roof_y`).
+static func _roof_height(shape: Dictionary, at: Vector2) -> float:
+	var made: Dictionary = shape.made
+	if made.is_empty():
+		return shape.height
+	var from: Vector2 = at - shape.span / 2.0
+	var up := Forms.roof_at(made, from.x, from.y) if made.axis_x else Forms.roof_at(made, from.y, -from.x)
+	return float(shape.height) + up + float(made.thick) * (0.5 if made.form == "flat" else 1.0)
 
 
 # ---------------------------------------------------------------- malhas
