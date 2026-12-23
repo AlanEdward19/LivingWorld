@@ -23,7 +23,7 @@ const MENU_STEPS := "res://Scenes/menu/menu_steps.gd"
 signal _quit_ready()
 
 const CROSS_WAIT_MS := 30000 ## #695: a passagem abre depois disto mesmo que o mundo de lá não termine de ser desenhado
-const READ_GRACE_MS := 1000 ## #1093: no máximo isto à espera da parte dos scripts em leitura ao fechar
+const HIDE_MS := 700 ## #1093: se a parte dos scripts em leitura passar disto ao fechar, a janela é minimizada enquanto ela acaba
 const QUIT_GRACE := 2.0 ## no máximo isto à espera do servidor ao fechar a janela
 
 var menu
@@ -184,8 +184,12 @@ func quit_gracefully() -> void:
 		if not _released:
 			get_tree().create_timer(quit_grace).timeout.connect(func(): _quit_ready.emit())
 			await _quit_ready
-	var until := Time.get_ticks_msec() + READ_GRACE_MS
-	while WarmReader.busy() and Time.get_ticks_msec() < until: # #1093: sair no meio de um script escreve erros
+	var asked := Time.get_ticks_msec()
+	var hidden := false
+	while WarmReader.busy() and Time.get_ticks_msec() - asked < WarmReader.GRACE_MS: # #1093: sair no meio de um script escreve erros
+		if not hidden and Time.get_ticks_msec() - asked > HIDE_MS:
+			hidden = true
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 		await get_tree().process_frame
 	local_server.stop()
 	quit_fn.call()

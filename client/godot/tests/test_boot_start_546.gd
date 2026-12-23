@@ -164,16 +164,38 @@ func test_closing_during_the_background_read_waits_only_for_the_part_in_course()
 	WarmReader.want(["a", "b", "c"])
 	await wait_until(func() -> bool: return not read.is_empty(), 60)
 	var started := Time.get_ticks_msec()
-	await boot.quit_gracefully()
+	boot.quit_gracefully()
+	WarmReader.want(["c", "d"]) # o retrato do mundo chega enquanto se espera
+	await wait_until(func() -> bool: return not quits.is_empty(), 120)
 	eq(quits, [false], "sai uma vez, sem leitura em curso")
 	check(Time.get_ticks_msec() - started < 1000, "em menos de 1 s: %d ms" % (Time.get_ticks_msec() - started))
 	eq(read.size(), 1, "as partes que faltavam não são lidas: %s" % [read])
-	check(WarmReader.pending("c") and not WarmReader.busy(), "quem esperava uma delas não a lê na hora de sair")
+	check(WarmReader.pending("c") and WarmReader.pending("d") and not WarmReader.busy(), "quem esperava uma delas não a lê na hora de sair")
 	boot.free()
 	WarmReader.want(["c"]) # um menu novo na mesma sessão retoma
 	check(await wait_until(func() -> bool: return not WarmReader.pending("c"), 60), "pedida de novo, é lida")
 	WarmReader.finish()
 	WarmReader.read = kept
 	WarmReader._dropped.clear()
-	for name in ["a", "b", "c"]:
+	for name in ["a", "b", "c", "d"]:
 		WarmReader._kept.erase(name)
+
+
+## Máquina muito carregada: a parte em curso passa de 1 s, e o jogo não sai no meio dela.
+func test_closing_waits_for_a_part_that_takes_longer_than_usual() -> void:
+	WarmReader.finish()
+	var read: Array = []
+	var kept := _slow_reader(read, 1400)
+	var boot = load(BOOT).new()
+	var quits: Array = []
+	boot.quit_fn = func(): quits.append(WarmReader.busy())
+	tree.root.add_child(boot)
+	WarmReader.want(["a", "b"])
+	await wait_until(func() -> bool: return not read.is_empty(), 60)
+	await boot.quit_gracefully()
+	eq(quits, [false], "sai uma vez, com a parte acabada")
+	eq(read, ["a"], "e só ela")
+	boot.free()
+	WarmReader.read = kept
+	WarmReader._dropped.clear()
+	WarmReader._kept.erase("a")
