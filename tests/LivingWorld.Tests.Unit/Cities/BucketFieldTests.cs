@@ -45,6 +45,55 @@ public class BucketFieldTests
         }
     }
 
+    /// <summary>A entrada da rede de cada célula do mapa (e a distância até ela) é a do heap, na vila de verdade.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(42)]
+    public void Every_entry_of_a_village_map_is_the_one_of_the_heap(int seed)
+    {
+        var (world, clock) = ScenarioRunner.Create((ulong)seed);
+        clock.Run(world, world.Calendar.HoursPerMonth + 1);
+        AssertEntries(StreetRoutes.StateOf(world));
+    }
+
+    /// <summary>O mesmo numa grade em que quase tudo empata (chão e passo iguais) e em outra de custos sorteados.</summary>
+    [Theory]
+    [InlineData(1, 1.0)]
+    [InlineData(4, 1.0)]
+    [InlineData(9, 40.0)]
+    public void Every_entry_matches_the_heap_on_a_drawn_map(int seed, double spread)
+    {
+        const int Side = 60;
+        const int Cells = Side * Side;
+        double Draw(int i) { uint h = (uint)(i * 2654435761u + (uint)seed * 40503u); h ^= h >> 13; h *= 1274126177u; h ^= h >> 16; return h % 1000 / 1000.0; }
+        AssertEntries(new StreetRouteState
+        {
+            W = Side,
+            H = Side,
+            Base = 0.013,
+            AnyNet = true,
+            Net = [.. Enumerable.Range(0, Cells).Select(i => Draw(i + Cells) < 0.02)],
+            Terrain = [.. Enumerable.Range(0, Cells).Select(i => 1 + (spread - 1) * Math.Floor(Draw(i) * 5) / 5)],
+            Factor = [.. Enumerable.Repeat(1.0, Cells)],
+            G = new double[Cells],
+            Entry = new int[Cells],
+        });
+    }
+
+    private static void AssertEntries(StreetRouteState state)
+    {
+        Assert.Contains(true, state.Net);
+        StreetRoutes.HeapEntries(state);
+        double[] dist = [.. state.G];
+        int[] entry = [.. state.Entry];
+        Array.Fill(state.G, -1);
+        Array.Fill(state.Entry, -7);
+        Assert.True(StreetRoutes.BucketEntries(state));
+        Assert.Equal(dist, state.G);
+        Assert.Equal(entry, state.Entry);
+        Assert.True(entry.Distinct().Count() > 1); // mais de uma entrada: há o que desempatar
+    }
+
     /// <summary>O anterior fica lembrado depois da primeira vez; o campo que volta do estoque para outro polo esquece os do polo velho.</summary>
     [Fact]
     public void A_field_reused_for_another_hub_forgets_the_steps_of_the_old_one()
