@@ -177,13 +177,16 @@ builder.Services.AddScoped<AdminAuditStore>();
 // aberto (no Windows, preso) até o processo sair.
 builder.Services.AddHostedService(sp => new WorldShutdown(() =>
 {
-    lock (savedWorlds.Gate)
+    try
     {
-        try { savedWorlds.Save(worldHost.Current); }
-        finally { savedWorlds.Dispose(); }
+        savedWorlds.Close(worldHost.Current, error => sp.GetRequiredService<ILogger<WorldShutdown>>()
+            .LogError(error, "O save do dia não entrou no banco; tentando o save final"));
     }
-    worldRepositoryContext.Dispose();
-    worldDatabase.Dispose();
+    finally
+    {
+        worldRepositoryContext.Dispose();
+        worldDatabase.Dispose();
+    }
 }, sp.GetRequiredService<ILogger<WorldShutdown>>()));
 
 var app = builder.Build();
@@ -302,7 +305,9 @@ var orchestrator = new ConversationOrchestrator(
     // por causa de um vocabulário pensado só para o fake.
     knownEmotions: LlmProviderFactory.KnownEmotions,
     budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
-app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude);
+var playerPolicy = new LivingWorld.Api.Players.PlayerAuthPolicy( // AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
+    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
+app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude, playerGateway, playerTokens, playerPolicy);
 app.MapLlmStatusEndpoints(llm);
 // #207: a mente presa fala com as frases do motor; uma LLM de verdade só as reescreve (o que sair do estado é recusado).
 playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvider ? null : llm.Provider;
@@ -318,8 +323,6 @@ WorldClock ClockFor(WorldState restored) => new(
     ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink);
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
 // #690: linhas do tempo e universos (desligado sem o bloco `Multiverse` no cenário)
-var playerPolicy = new LivingWorld.Api.Players.PlayerAuthPolicy(
-    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
 app.MapMultiverseEndpoints(new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary, ClockFor), worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
@@ -335,7 +338,6 @@ app.MapNpcDirectoryEndpoints(worldHost);
 app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
 LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
-// AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
 app.MapAuthoringEndpoints();
