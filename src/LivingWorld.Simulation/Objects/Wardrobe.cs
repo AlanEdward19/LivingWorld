@@ -732,6 +732,7 @@ public static class Wardrobe
     private static bool BedBefore(WorldState world, Npc owner, ClothesRules rules, long nowMs, long untilMs)
     {
         if (BedAfterShift(world, owner, nowMs, untilMs)) return true; // #416: o do turno da noite deita ao voltar, de manhã, fora do hábito da noite
+        if (Rhythm.WantsBed(world, owner, nowMs)) return true; // #607: já quer a cama agora, a caminho do guarda-roupa: o vigia que voltou do turno às 6:05 achava o único pijama lavado às 6:15 e deitava de roupa de casa
         for (long ms = nowMs; ms < untilMs; ms += WorldMillis.PerHour)
             if (Asleep(world, owner, rules, ms)) return true;
         return Asleep(world, owner, rules, untilMs);
