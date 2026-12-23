@@ -4,9 +4,9 @@ using LivingWorld.Simulation.History.Queries;
 
 namespace LivingWorld.Simulation.History.Trajectory;
 
-/// <summary>Um caso que os moradores contam: do que se trata, quando dizem que foi, o tamanho que dão a ele e o que tiram dele. Sem o id
+/// <summary>Um caso que os moradores contam: do que se trata, quando dizem que foi, o tamanho que dão a ele. Sem o id
 /// do fato nem a data, o lugar ou os nomes verdadeiros: quem lê isto sabe o que a cidade sabe.</summary>
-public sealed record SocietyTale(long ReportId, string Kind, long ToldTick, double ToldMagnitude, string Narrative);
+public sealed record SocietyTale(long ReportId, string Kind, long ToldTick, double ToldMagnitude);
 
 /// <summary>A trajetória de uma cidade como os moradores a contam (issue #125): o cânone vivo dela, por <see cref="HistoryBeliefQuery"/>,
 /// na ordem em que eles dizem que aconteceu. Fato que ninguém dali conhece não tem relato no cânone e não aparece. A versão verdadeira
@@ -22,7 +22,7 @@ public static class SocietyTaleQuery
             var belief = HistoryBeliefQuery.BeliefOf(world, city, slot.OriginFactId);
             if (!belief.IsSuccess || world.FindFact(slot.OriginFactId) is not { } origin) continue;
             var told = belief.Value!;
-            tales.Add(new SocietyTale(told.ReportId.Value, origin.Kind.ToString(), told.DistortedTick, told.DistortedMagnitude, told.MoralizedNarrativeSeed));
+            tales.Add(new SocietyTale(told.ReportId.Value, origin.Kind.ToString(), told.DistortedTick, told.DistortedMagnitude));
         }
 
         return Result<IReadOnlyList<SocietyTale>>.Ok(tales.OrderBy(t => t.ToldTick).ThenBy(t => t.ReportId).ToList());

@@ -30,16 +30,19 @@ public static class SocietyTrajectoryQuery
         IReadOnlyList<WorldYearSample>? series = null, CausalRules? rules = null)
     {
         if (scope is null) return Result<IReadOnlyList<SocietyMilestone>>.Fail(HistoryTruthGateway.ForbiddenError);
-        if (world.FindCity(city) is null) return Result<IReadOnlyList<SocietyMilestone>>.Fail("City: não existe");
+        if (world.FindCity(city) is not { } home) return Result<IReadOnlyList<SocietyMilestone>>.Fail("City: não existe");
 
         var byId = new Dictionary<long, WorldEvent>();
         var open = new Dictionary<(string Kind, CityId? Other), Draft>();
         var drafts = new List<Draft>();
         foreach (var evt in events)
             if (!byId.TryGetValue(evt.EventId, out var seen) || evt.Tick < seen.Tick) byId[evt.EventId] = evt; // o id 0 é do primeiro evento do mundo e também de quem não tem id
-        foreach (var evt in events.Where(e => SocietyMilestones.Of(e.Kind) is not null).OrderBy(e => e.Tick).ThenBy(e => e.EventId))
+        long? absorbedAt = SocietyMilestones.AbsorptionOf(city, events)?.Tick;
+        foreach (var evt in events.Where(e => SocietyMilestones.Of(e) is not null).OrderBy(e => e.Tick).ThenBy(e => e.EventId))
         {
-            var kind = SocietyMilestones.Of(evt.Kind)!;
+            var kind = SocietyMilestones.Of(evt)!;
+            // Do mundo inteiro, só o que ela viveu; absorvida sem a data no log, não dá para saber e não se afirma.
+            if (kind.WorldWide && home.MergedIntoCityId is not null && !(evt.Tick <= absorbedAt)) continue;
             foreach (var role in kind.Roles(world, evt, evt.Payload.Split('|')))
             {
                 if (role.City != city) continue;

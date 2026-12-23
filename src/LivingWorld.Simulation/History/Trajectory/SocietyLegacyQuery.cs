@@ -26,24 +26,32 @@ public static class SocietyLegacyQuery
         if (scope is null) return Result<SocietyLegacy?>.Fail(HistoryTruthGateway.ForbiddenError);
         if (world.FindCity(id) is not { } city) return Result<SocietyLegacy?>.Fail("City: não existe");
         bool merged = city.MergedIntoCityId is not null;
-        if (!merged && Inhabited(world, id)) return Result<SocietyLegacy?>.Ok(null);
+        var inhabited = Inhabited(world);
+        if (!merged && inhabited.Contains(id)) return Result<SocietyLegacy?>.Ok(null);
 
-        var heir = merged ? Survivor(world, id) : null;
-        var end = events.FirstOrDefault(e => e.Kind == WorldEventKind.CityMerged && e.Payload.StartsWith(id.Value + "|", StringComparison.Ordinal));
+        var heir = merged ? Survivor(world, inhabited, id) : null;
+        var end = SocietyMilestones.AbsorptionOf(id, events);
         var daughters = world.Cities.Where(c => c.FoundedFromCityId == id).OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value)
-            .Select(c => new LegacyDaughter(c.Id.Value, c.FoundedAtTick, Survivor(world, c.Id)?.Value)).ToList();
+            .Select(c => new LegacyDaughter(c.Id.Value, c.FoundedAtTick, Survivor(world, inhabited, c.Id)?.Value)).ToList();
         return Result<SocietyLegacy?>.Ok(new SocietyLegacy(
-            heir?.Value, end?.Tick, daughters, Technologies(world, id, end, events), FounderDescendants(world, city.FounderId)));
+            heir?.Value, end?.Tick, daughters, Technologies(world, inhabited, id, end, events), FounderDescendants(world, city.FounderId)));
     }
 
-    private static bool Inhabited(WorldState world, CityId id) =>
-        world.FindCity(id)!.AggregatePool.Count > 0 || world.Npcs.Any(n => n.IsAlive && n.City == id);
+    /// <summary>As cidades com alguém, numa passada pela população: perguntar por cidade custaria pessoas × cidades × técnicas.</summary>
+    private static HashSet<CityId> Inhabited(WorldState world)
+    {
+        var inhabited = world.Cities.Where(c => c.AggregatePool.Count > 0).Select(c => c.Id).ToHashSet();
+        foreach (var npc in world.Npcs)
+            if (npc.IsAlive) inhabited.Add(npc.City);
+        return inhabited;
+    }
 
     /// <summary>A cidade viva em que <paramref name="id"/> continua: ela mesma ou a última da fila de fusões; nulo se ninguém mora lá.</summary>
-    private static CityId? Survivor(WorldState world, CityId id) =>
-        world.FindActiveCity(id) is { } active && Inhabited(world, active.Id) ? active.Id : null;
+    private static CityId? Survivor(WorldState world, HashSet<CityId> inhabited, CityId id) =>
+        world.FindActiveCity(id) is { } active && inhabited.Contains(active.Id) ? active.Id : null;
 
-    private static List<LegacyTechnology> Technologies(WorldState world, CityId id, WorldEvent? end, IReadOnlyList<WorldEvent> events)
+    private static List<LegacyTechnology> Technologies(
+        WorldState world, HashSet<CityId> inhabited, CityId id, WorldEvent? end, IReadOnlyList<WorldEvent> events)
     {
         var used = new HashSet<(int Culture, string Key)>();
         var passed = new HashSet<(int Culture, string Key)>();
@@ -60,11 +68,17 @@ public static class SocietyLegacyQuery
             var key = (tech.Culture.Id, tech.Vector.Key);
             if (tech.OriginCity != id && !used.Contains(key) && !passed.Contains(key) && !tech.AdoptedBy.Contains(id)) continue;
             result.Add(new LegacyTechnology(tech.Vector.Key, tech.Category, tech.Culture.Id, tech.OriginCity == id, passed.Contains(key),
-                tech.AdoptedBy.Where(c => c != id && Inhabited(world, c)).Select(c => c.Value).Order().ToList()));
+                tech.AdoptedBy.Where(c => c != id && inhabited.Contains(c)).Select(c => c.Value).Order().ToList()));
         }
 
         return result;
     }
+
+    /// <summary>Quem nasceu e de quem, pelo registro do nascimento (<c>filho|mãe|pai|casa</c>); nulo no de bicho, que tem três ids de animal, e
+    /// no de planta, dois. A lista de participantes do fato não serve: nela o pai vem antes do filho.</summary>
+    internal static (long Child, long Mother, long Father)? BirthOf(Fact fact) =>
+        fact.Payload.Split('|') is { Length: >= 4 } p && long.TryParse(p[0], out long child) && long.TryParse(p[1], out long mother) && long.TryParse(p[2], out long father)
+            ? (child, mother, father) : null;
 
     /// <summary>Conta pelos nascimentos guardados na história (os mortos antigos já saíram do mundo e levariam o elo com eles) e, para quem
     /// nasceu antes de a história começar, pelos pais que a pessoa ainda traz.</summary>
@@ -72,8 +86,8 @@ public static class SocietyLegacyQuery
     {
         if (founder is not { } first) return null;
         var line = new HashSet<long> { first };
-        foreach (var factId in world.HistoryIndex.ByKind(WorldEventKind.Birth))
-            if (world.FindFact(factId) is { Participants: [var child, .. var parents] } && parents.Any(p => line.Contains(p.Value))) line.Add(child.Value);
+        foreach (var fact in world.Facts) // em ordem de tempo: os pais entram na linha antes dos filhos
+            if (fact.Kind == WorldEventKind.Birth && BirthOf(fact) is var (child, mother, father) && (line.Contains(mother) || line.Contains(father))) line.Add(child);
         int alive = 0;
         foreach (var npc in world.Npcs.OrderBy(n => n.Id.Value))
         {
