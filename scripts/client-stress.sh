@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # FPS do cliente Godot na cena que o jogador vê, PAREADO contra a main (#457, #528). Cenários (média, p1/p5 = FPS no percentil
 # 99/95 do tempo de quadro, pior quadro e draw calls de cada um, pela linha do passo `perf` da #527):
-#   stress  `stress:500`, 500 NPCs sintéticos (vsync)        house  casa do sandbox aberta, `menu;sandbox;wait:3;perf:5` (vsync)
+#   stress  `stress:500`, 500 NPCs sintéticos, sem vsync     house  #828: casa do sandbox por dentro, no corpo de quem mora, sem vsync
 #   village Vila do menu (150, `cidade-media`), vista da cidade, sem vsync    city  Cidade do menu (400, `grande-metropole`), idem
 #   praca   #564: a Cidade (400) às 17h (8 h de mundo; depois anda a 1x), câmera de gente (3ª pessoa) em quem tem mais gente a 20 m, sem vsync
 # API própria (build Release deste ramo, porta LW_STRESS_PORT, banco temporário): o mundo nasce pausado = mesma cena toda rodada.
 # #683: com --compare e o motor diferente da ref (`src/`, `scenarios/` ou o build), cada braço roda na API DELE (a da ref é compilada do
 # worktree): o mesmo período, a mesma semente e a mesma hora, cada um no seu motor. Motor igual: uma API só, sem build a mais. A saída diz qual.
 # Uso: bash scripts/client-stress.sh [--compare [ref]] [--rounds N] [--tol PCT] [--p1-tol PCT] [--only a,b] [--no-house] [cliente]
-#   (--only: stress, village, house, city, praca; a ref sem o passo `praca` (antes da #564) mede só o atual e o piso da praça)
+#   (--only: stress, village, house, city, praca; a ref sem o passo `praca` (antes da #564) ou `casa` (antes da #828) mede só o atual e o piso)
+# Rodada falha (não conta): vista da cidade fora da cidade, casa sem o corpo dentro ou com outra cena (relógio, lugares), `useverb:` que não aconteceu.
 #   sem --compare: mede o ramo atual (N rodadas, padrão 3), imprime as medianas e confere o piso.
 #   --compare [ref]: ref padrão origin/main; worktree temporário da ref (removido ao sair); N padrão 5 pares alternados.
 # Saída: 0 ok · 1 regressão ou piso furado (não pendente) · 2 sem Godot · 3 API própria não subiu · 4 menos de 3 pares válidos.
@@ -20,12 +21,14 @@
 # Ambiente: GODOT_BIN (senão find-godot.sh), LW_STRESS_PORT (5293; a API da ref na seguinte, ou em LW_STRESS_BASE_PORT),
 # LW_STRESS_API_DIR (pasta com a API do ramo já compilada), LW_STRESS_BASE_API_DIR (idem, a da ref),
 # LW_GODOT_LIMIT_S (180 s por rodada), LW_STRESS_STEPS, LW_STRESS_HOUSE_STEPS, LW_STRESS_VILLAGE_STEPS, LW_STRESS_CITY_STEPS,
-# LW_STRESS_PLAZA_STEPS.
+# LW_STRESS_PLAZA_STEPS,
+# LW_STRESS_HOUSE_TPS (ticks de 50 ms por segundo na casa: 0.01 = parada na mesma hora; com `useverb:` nos passos, 20 = tempo de quem joga).
 set -uo pipefail
 
 # Piso por cenário, "cenário:média_mín:p1_mín:pendência" ("-" = sem piso nesse número ou sem pendência). Meta AAA da auditoria
 # (#527/#528): Cidade (400) média ≥ 90 e p1 ≥ 50 sem vsync; Vila (150) média e p1 ≥ 60; casa com vsync travada em ~60; stress o
 # piso do ADR-0047 (50). Antes da #527 a Cidade e a Vila davam 15 e 40 FPS (o piso as reprova: `merge:0` prova); com ela, ~100 e ~160.
+# Casa: 55/50 é o piso de antes da #828, que media o mapa com vsync; vale até sair o número da casa por dentro na RTX 3050 (A MEDIR).
 # Praça (#564): média ≥ 60 e p1 ≥ 45 perto da multidão, na câmera de gente.
 FLOORS="stress:50:-:- house:55:50:- village:60:60:- city:90:50:- praca:60:45:-"
 
@@ -76,18 +79,33 @@ median_of() { local r; r="$(stress_verdict "$1" "$1" 0)"; case "$r" in *insufici
 
 # A linha de medida de uma rodada -> "fps p1 p5 pior_ms draws" ("-" no que falta; "- - - - -" = rodada falha). Lê o `perf` (#527:
 # avg_fps, p1_fps, p5_fps, worst_ms, draws e scope), o `stress` e o `fps` de antes. A vista da cidade (village, city) que não
-# entrou na cidade (scope diferente de City) é rodada falha: mediria o mapa do mundo.
+# entrou na cidade (scope diferente de City) é rodada falha: mediria o mapa do mundo. #828: a casa pede também o corpo dentro (`dentro=<prédio>`).
 parse_measure() {
   local line=" $2" fps
   field() { local v; v="$(printf '%s\n' "$line" | sed -n "s/.* $1=\([0-9.]*\).*/\1/p")"; printf '%s' "$v"; }
   fps="$(field avg_fps)"; [ -n "$fps" ] || fps="$(field fps)"
   [ -n "$fps" ] || fps="$(printf '%s\n' "$line" | sed -n 's/^ fps: \([0-9.]*\).*/\1/p')"
   case "$1" in village | city | praca) case "$line" in *" scope="*) [[ "$line" == *" scope=City "* || "$line" == *" scope=City" ]] || fps="" ;; esac ;; esac
+  [ "$(field npcs)" != 0 ] || fps="" # cena sem ninguém não é a cena: o retrato da cidade não chegou
+  [ "$1" != house ] || [[ "$line" == *" scope=City "* && "$line" == *" dentro="[0-9]* ]] || fps=""
   [ -n "$fps" ] || { echo "- - - - -"; return; }
   local p1 p5 worst draws
   p1="$(field p1_fps)"; p5="$(field p5_fps)"; worst="$(field worst_ms)"; [ -n "$worst" ] || worst="$(field pior_quadro_ms)"; draws="$(field draws)"
   echo "$fps ${p1:--} ${p5:--} ${worst:--} ${draws:--}"
 }
+
+# #828: por que a rodada não vale, lido na saída do cliente ("" = vale). O `useverb:` que não aconteceu conta em qualquer cenário.
+round_problem() { # round_problem <cenário> <saída> <cena da 1ª rodada, "" = livre>
+  local bad scene
+  bad="$(printf '%s\n' "$2" | grep -m1 -E '^(useverb|casa): FALHOU')"
+  [ -n "$bad" ] && { echo "$bad"; return; }
+  [ "$1" = house ] || return 0
+  scene="$(scene_of "$2")"
+  if [ -z "$scene" ]; then echo "a casa não disse a cena (falta o passo \`casa\`)"
+  elif [[ "$scene" != *" gente="[0-9]* ]]; then echo "ninguém na cena: [$scene]"
+  elif [ -n "$3" ] && [ "$scene" != "$3" ]; then echo "outra cena: [$scene], a 1ª rodada foi [$3]"; fi
+}
+scene_of() { printf '%s\n' "$1" | tr -d '\r' | grep -m1 '^casa: corpo='; }
 
 # O p1 reprova só nos cenários de cena real: o `stress` sintético move os 500 NPCs em lote a cada 30 quadros e o p1 dele pula de
 # 30 a 58 FPS entre rodadas iguais (medido na #528).
@@ -104,6 +122,15 @@ engine_changed() {
   git diff --quiet "$1" -- $ENGINE_PATHS 2>/dev/null || return 0
   # shellcheck disable=SC2086
   [ -n "$(git ls-files --others --exclude-standard -- $ENGINE_PATHS)" ]
+}
+
+# #794: até ali o cliente somava o delta do motor, que o Godot corta em 133 ms: abaixo de 7,5 FPS ele diz 7,5, e o p1 e o pior quadro param
+# em 133 ms. Com um lado de cada jeito, a cena lenta não se compara (falsa queda, ou queda escondida): a saída avisa. Vazio = os dois iguais.
+by_clock() { [ -f "$1/Scenes/dev/frame_clock.gd" ]; }
+measure_note() { # measure_note <cliente da base> <cliente atual>
+  local side
+  if by_clock "$1"; then by_clock "$2" && return; side="o ramo ainda mede"; else by_clock "$2" || return; side="a ref ainda mede"; fi
+  echo "ATENÇÃO: $side pelo delta do motor (antes da #794), o outro lado pelo relógio: média abaixo de 7,5 FPS, quadro acima de 133 ms e o \`stress\` inteiro (contava a montagem da multidão) não se comparam"
 }
 
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0   # `source` só carrega as funções (testes)
@@ -127,14 +154,19 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$ROUNDS" ] || { [ "$COMPARE" = 1 ] && ROUNDS=5 || ROUNDS=3; }
 scenarios=()
-for sc in stress village house city praca; do case ",$ONLY," in *",$sc,"*) scenarios+=("$sc") ;; esac; done
+# A casa por último: ela cria e apaga mundos e deixa o laço do motor quase parado.
+for sc in stress village city praca house; do case ",$ONLY," in *",$sc,"*) scenarios+=("$sc") ;; esac; done
 [ "${#scenarios[@]}" -gt 0 ] || { echo "--only sem cenário conhecido (stress, village, house, city, praca): $ONLY" >&2; exit 2; }
 LIMIT="${LW_GODOT_LIMIT_S:-180}"
+# Com `useverb:`, o `perf` só começa com o corpo já no uso (`usestart`), não na caminhada até o móvel.
+HOUSE_STEPS="${LW_STRESS_HOUSE_STEPS:-wait:5;casa:90;novsync;wait:1;perf:8,casa;quit}"
+case "$HOUSE_STEPS" in *usestart*) ;; *) HOUSE_STEPS="$(printf '%s' "$HOUSE_STEPS" | sed 's/useverb:[^;]*/&;usestart:60/g')" ;; esac
+case "$HOUSE_STEPS" in *useverb:*) HOUSE_TPS="${LW_STRESS_HOUSE_TPS:-20}" ;; *) HOUSE_TPS="${LW_STRESS_HOUSE_TPS:-0.01}" ;; esac
 CITY_VIEW="wait:5;city;wait:4;novsync;wait:1;perf:8,cidade;quit"
 steps_of() {
   case "$1" in
-    stress) printf '%s' "${LW_STRESS_STEPS:-wait:2;stress:500;quit}" ;;
-    house) printf '%s' "${LW_STRESS_HOUSE_STEPS:-menu;sandbox;wait:3;perf:5,casa;quit}" ;;
+    stress) printf '%s' "${LW_STRESS_STEPS:-wait:2;novsync;wait:1;stress:500;quit}" ;;
+    house) printf '%s' "$HOUSE_STEPS" ;;
     village) printf '%s' "${LW_STRESS_VILLAGE_STEPS:-$CITY_VIEW}" ;;
     city) printf '%s' "${LW_STRESS_CITY_STEPS:-$CITY_VIEW}" ;;
     praca) printf '%s' "${LW_STRESS_PLAZA_STEPS:-wait:5;city;wait:5;praca:20,30;wait:3;novsync;wait:1;perf:8,praca;quit}" ;;
@@ -142,7 +174,7 @@ steps_of() {
 }
 label_of() {
   case "$1" in
-    stress) printf 'stress:500' ;; house) printf 'casa aberta `perf:5`' ;;
+    stress) printf 'stress:500' ;; house) printf 'casa do sandbox por dentro (#828)' ;;
     village) printf 'Vila (150) vista da cidade' ;; city) printf 'Cidade (400) vista da cidade' ;;
     praca) printf 'Praça da Cidade (400) às 17h, câmera de gente' ;;
   esac
@@ -253,11 +285,36 @@ run_world() {
 }
 pause_world() { local arm; LIVE=0; for arm in $ARMS; do admin_post "$arm" simulation/pause; done; }
 
+# #828: a casa. Pausado, o motor recusa a posse (e a medida era do mapa). O mundo é novo em toda rodada (mesma semente, 07:00) e fica solto a
+# HOUSE_TPS: a 0.01 o motor aceita o corpo e o relógio quase não anda (um tick de 50 ms a cada 100 s reais), então a cena é a mesma.
+# A semente repetida é recusada (409): abre um mundo que não é a casa (a API sempre nasce com um), apaga a casa da rodada passada e cria outra.
+world_ids() { # world_ids <braço> -> "<id da casa ou -> <id de um mundo que não é a casa>"
+  curl -fs "$(of API "$1")/worlds" | python3 -c '
+import json, sys
+worlds = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+pick = lambda house: next((str(w["worldId"]) for w in worlds if (w.get("periodId") == "sandbox-casal") == house), "-")
+print(pick(True), pick(False))' | tr -d '\r'
+}
+fresh_house() { # fresh_house <braço>
+  local arm="$1" api old other
+  api="$(of API "$arm")"; read -r old other < <(world_ids "$arm")
+  if [ "$old" != - ]; then
+    curl -fs -X POST "$api/worlds/$other/load" >/dev/null && curl -fs -X DELETE "$api/worlds/$old" >/dev/null ||
+      { echo "não consegui apagar a casa da rodada anterior ($api)" >&2; return 1; }
+  fi
+  (create_world sandbox-casal "$api") || return 1
+  admin_post "$arm" simulation/speed "{\"ticksPerSecond\":$HOUSE_TPS}" && admin_post "$arm" simulation/tick-delta '{"deltaMs":50}' &&
+    admin_post "$arm" simulation/resume || { echo "não consegui soltar o mundo da casa ($api)" >&2; return 1; }
+}
+
 CUR="$(native "$(cd "$PROJECT" && pwd)")"
 BASE=""
 if [ "$COMPARE" = 1 ]; then
   case "$PROJECT" in /* | ?:*) BASE="$(native "$BASE_WT/client/godot")" ;; *) BASE="$(native "$BASE_WT/$PROJECT")" ;; esac # cópia fora do repo: a base é o cliente da ref
 fi
+
+NOTE=""; [ -n "$BASE" ] && NOTE="$(measure_note "$BASE" "$CUR")"
+[ -n "$NOTE" ] && echo "$NOTE"
 
 # Limite de tempo por rodada: timeout (GNU/Git Bash), gtimeout (macOS com coreutils) ou perl alarm.
 limited() {
@@ -270,15 +327,29 @@ for p in "$CUR" ${BASE:+"$BASE"}; do bash scripts/godot-dev.sh --headless --path
 # run_one <projeto> <cenário> <braço> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
 # main antiga) mede com o `fps` de antes: só média e pior quadro.
 run_one() {
-  local steps out code alone=0
+  local steps out code alone=0 arm="$3" scene="" problem mount
   steps="$(steps_of "$2")"
   grep -q '"perf":' "$1/Scenes/dev_steps.gd" 2>/dev/null || steps="$(printf '%s' "$steps" | sed 's/perf:\([0-9.]*\)[^;]*/fps:\1/g')"
   [ "$LIVE" = 1 ] && [ "$ARMS" != cur ] && alone=1
   [ "$alone" = 1 ] && { admin_post "$3" simulation/resume || { echo "não consegui pôr o mundo para andar ($3)" >&2; echo "- - - - -"; return; }; }
+  [ "$ARMS" = cur ] && arm=cur
+  [ "$2" = house ] && { fresh_house "$arm" || { echo "- - - - -"; return; }; }
   out="$(LW_API_URL="$(of API "$3")" limited bash scripts/godot-dev.sh --path "$1" -- --steps "$steps" 2>&1)"; code=$?
   [ "$alone" = 1 ] && admin_post "$3" simulation/pause
+  # a cena da casa é a da 1ª rodada de cada motor; com o mundo andando (HOUSE_TPS de quem joga) ela muda sozinha e só é impressa
+  if [ "$2" = house ]; then
+    [ "$HOUSE_TPS" = 0.01 ] && scene="$(cat "$WORK/scene-$arm" 2>/dev/null)"
+    [ -n "$scene" ] || scene_of "$out" >"$WORK/scene-$arm"
+    scene_of "$out" >&2
+  fi
+  if [ "$2" = stress ]; then # a montagem da multidão, fora da média: a medida de cada rodada e a mediana no fim
+    mount="$(printf '%s\n' "$out" | sed -n 's/^stress: .* montagem_ms=\([0-9.]*\).*/\1/p' | tail -n 1)"
+    echo "${mount:--}" >>"$WORK/mount-$3"; echo "stress: montagem_ms=${mount:--}" >&2
+  fi
+  problem="$(round_problem "$2" "$out" "$scene")"
   out="$(parse_measure "$2" "$(printf '%s\n' "$out" | grep -E '^(stress|fps|perf\[[^]]*\]): ' | tail -n 1)")"
-  [ "$out" = "- - - - -" ] && echo "rodada FALHOU (código $code, limite ${LIMIT}s)" >&2
+  if [ -n "$problem" ]; then out="- - - - -"; elif [ "$2" = house ] && [ "$out" = "- - - - -" ]; then problem="o corpo não estava dentro da casa"; fi
+  [ "$out" = "- - - - -" ] && echo "rodada FALHOU (código $code, limite ${LIMIT}s)${problem:+: $problem}" >&2
   echo "$out"
 }
 
@@ -288,8 +359,12 @@ val() { eval "printf '%s' \"\${$1:-}\""; }
 record() { # record <B|C> <cenário> <fps p1 p5 pior draws>
   add "$1_$2" "$3"; add "$1P_$2" "$4"; add "$1F_$2" "$5"; add "$1W_$2" "$6"; add "$1D_$2" "$7"
 }
-# A ref tem o cenário? A praça precisa do passo `praca` (#564); sem ele a base mediria outra cena: mede só o atual e o piso.
-base_has() { [ "$1" != praca ] || grep -q '"praca":' "$BASE/Scenes/dev_steps.gd" 2>/dev/null; }
+# A ref tem o cenário? A praça precisa do passo `praca` (#564) e a casa do `casa` (#828); sem ele a base mediria outra cena: mede só o atual e o piso.
+base_has() {
+  case "$1" in praca | house) ;; *) return 0 ;; esac
+  local step=praca; [ "$1" = house ] && step=casa
+  grep -q "\"$step\":" "$BASE/Scenes/dev_steps.gd" 2>/dev/null
+}
 # run_pairs <cenário> <de> <até>: as rodadas (ou pares alternados) de <de> a <até>; cada par inverte quem vai primeiro.
 run_pairs() {
   local sc="$1" r first arm proj f p p5 w d
@@ -315,7 +390,7 @@ regressed() {
   p1_gated "$1" && is_regression "$(stress_verdict "$(val "BP_$1")" "$(val "CP_$1")" "$P1TOL")"
 }
 for sc in "${scenarios[@]}"; do
-  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; praca) open_world grande-metropole 8 && run_world ;; house) WORLD="" ;; esac
+  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; praca) open_world grande-metropole 8 && run_world ;; house) WORLD="" ;; esac # a casa cria o mundo dela a cada rodada
   run_pairs "$sc" 1 "$ROUNDS"
   # Máquina dividida: um processo alheio derruba 3 de 5 pares de um lado só. Queda vista é confirmada com outros N pares e o
   # veredito sai dos 2N; a queda real fica, o ruído se dilui.
@@ -323,18 +398,34 @@ for sc in "${scenarios[@]}"; do
     echo "$sc: queda nos $ROUNDS pares; confirmando com mais $ROUNDS"
     run_pairs "$sc" $((ROUNDS + 1)) $((ROUNDS * 2))
   fi
-  if [ "$sc" = praca ]; then pause_world; fi # o mundo andando não vaza para outro cenário
+  if [ "$sc" = praca ] || [ "$sc" = house ]; then pause_world; fi # o mundo andando não vaza para outro cenário
 done
 
+if [ -s "$WORK/scene-cur" ] && [ -s "$WORK/scene-base" ] && ! cmp -s "$WORK/scene-cur" "$WORK/scene-base"; then
+  echo "ATENÇÃO: o motor mudou a cena da casa: base [$(cat "$WORK/scene-base")], atual [$(cat "$WORK/scene-cur")]"
+fi
+
+mount_of() { median_of "$(tr '\n' ' ' <"$WORK/mount-$1" 2>/dev/null)"; }
+mount_note() { # mount_note <cenário>: ", montagem …" só no stress
+  [ "$1" = stress ] || return 0
+  if [ "$COMPARE" = 1 ]; then echo "; montagem $(mount_of base) -> $(mount_of cur) ms"; else echo "; montagem $(mount_of cur) ms"; fi
+}
 worst_of() { printf '%s\n' $1 | grep -v '^-$' | sort -g | tail -n 1; }
 int_of() { [ "$1" = - ] && echo - || printf '%.0f' "$1"; }
 comma() { printf '%s' "${1//./,}"; }
 status=0
-floor_of() { floor_verdict "$(median_of "$(val "C_$1")")" "$(median_of "$(val "CP_$1")")" "$(floor_spec "$1")"; }
+# #828: o piso da casa ainda é o antigo (do mapa, com vsync); quando sair o número da RTX 3050, troque em FLOORS e tire a casa daqui.
+TO_MEASURE="house"
+floor_of() {
+  local fl note=""
+  fl="$(floor_verdict "$(median_of "$(val "C_$1")")" "$(median_of "$(val "CP_$1")")" "$(floor_spec "$1")")"
+  case " $TO_MEASURE " in *" $1 "*) note=" [piso A MEDIR na RTX 3050]" ;; esac
+  echo "$fl$note"
+}
 if [ "$COMPARE" = 0 ]; then
   for sc in "${scenarios[@]}"; do
     fl="$(floor_of "$sc")"; case "$fl" in abaixo*) status=1 ;; esac
-    echo "$(label_of "$sc"): mediana $(median_of "$(val "C_$sc")") FPS, p1 $(median_of "$(val "CP_$sc")"), p5 $(median_of "$(val "CF_$sc")"), pior quadro $(worst_of "$(val "CW_$sc")") ms, draws $(int_of "$(median_of "$(val "CD_$sc")")") (${ROUNDS} rodadas; piso: $fl)"
+    echo "$(label_of "$sc"): mediana $(median_of "$(val "C_$sc")") FPS, p1 $(median_of "$(val "CP_$sc")"), p5 $(median_of "$(val "CF_$sc")"), pior quadro $(worst_of "$(val "CW_$sc")") ms, draws $(int_of "$(median_of "$(val "CD_$sc")")") (${ROUNDS} rodadas$(mount_note "$sc"); piso: $fl)"
   done
   case "$status" in 0) echo "PISO: ok (pendências não bloqueiam; regressão: use --compare)" ;; *) echo "PISO: FURADO" ;; esac
   exit "$status"
@@ -364,11 +455,11 @@ for sc in "${scenarios[@]}"; do
   wb="$(worst_of "$(val "BW_$sc")")"; wc="$(worst_of "$(val "CW_$sc")")"
   db="$(int_of "$(median_of "$(val "BD_$sc")")")"; dc="$(int_of "$(median_of "$(val "CD_$sc")")")"
   fl="$(floor_of "$sc")"; case "$fl" in abaixo*) status=1 ;; esac
-  echo "== $(label_of "$sc"): média $mb -> $mc FPS (Δ ${d}%, $below/$n pares abaixo: $verdict); $p1; p5 $(median_of "$(val "CF_$sc")"); pior quadro ${wb:--} -> ${wc:--} ms; draws $db -> $dc; piso: $fl"
-  line="$line $(label_of "$sc") média $(comma "$mb") → $(comma "$mc") FPS ($(comma "$d")%; $verdict), $(comma "$p1"), draws $db → $dc, pior quadro $(comma "${wb:--}") → $(comma "${wc:--}") ms, piso $fl;"
+  echo "== $(label_of "$sc"): média $mb -> $mc FPS (Δ ${d}%, $below/$n pares abaixo: $verdict); $p1; p5 $(median_of "$(val "CF_$sc")"); pior quadro ${wb:--} -> ${wc:--} ms; draws $db -> $dc$(mount_note "$sc"); piso: $fl"
+  line="$line $(label_of "$sc") média $(comma "$mb") → $(comma "$mc") FPS ($(comma "$d")%; $verdict), $(comma "$p1"), draws $db → $dc, pior quadro $(comma "${wb:--}") → $(comma "${wc:--}") ms$(mount_note "$sc"), piso $fl;"
 done
 echo
 echo "Linha para client/godot/docs/desempenho-por-pr.md:"
-echo "${line%;}."
+echo "${line%;}.${NOTE:+ $NOTE.}"
 case "$status" in 0) echo "VEREDITO: sem regressão (piso pendente não bloqueia)" ;; 1) echo "VEREDITO: REGRESSÃO OU PISO FURADO" ;; *) echo "VEREDITO: inconclusivo (menos de 3 pares válidos)" ;; esac
 exit "$status"

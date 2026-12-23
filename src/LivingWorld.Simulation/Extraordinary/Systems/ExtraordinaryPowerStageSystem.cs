@@ -19,7 +19,7 @@ public sealed class ExtraordinaryPowerStageSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        foreach (var (carrier, npc) in world.LivingCarriers().ToList()) // AD-156: só vivos, ordem de id
+        foreach (var (carrier, npc) in world.LivingCarriers()) // AD-156: só vivos, ordem de id
         {
             if (!npc.IsAlive) continue;
 
@@ -35,11 +35,9 @@ public sealed class ExtraordinaryPowerStageSystem : ISimulationSystem
     {
         int ageYears = npc.AgeYears(world.CurrentDate);
         int highest = 0;
-        foreach (string powerId in carrier.PowerIds)
+        for (int i = 0; i < carrier.PowerIds.Count; i++) // toda hora, por portador: sem enumerador nem lambda
         {
-            var descriptor = world.Extraordinary.Descriptors.FirstOrDefault(
-                candidate => string.Equals(candidate.Id, powerId, StringComparison.Ordinal));
-            if (descriptor is null) continue;
+            if (Realtime.PowerEffects.Find(world, carrier.PowerIds[i]) is not { } descriptor) continue;
             highest = Math.Max(highest, ResolveStageIndex(descriptor, ageYears, carrier.UseCount));
         }
         return highest;
