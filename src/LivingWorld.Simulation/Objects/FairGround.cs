@@ -32,7 +32,7 @@ public static class FairGround
     private static readonly ConditionalWeakTable<Workplace, Layout> Known = new();
 
     /// <summary>A regra da feira deste local; nula se ele não é uma feira.</summary>
-    private static FairRun? RuleOf(WorldState world, Workplace store)
+    internal static FairRun? RuleOf(WorldState world, Workplace store)
     {
         if (Groceries.RulesOf(world)?.Groceries?.Stores is not { } stores) return null;
         foreach (var rule in stores) if (rule.LocationType == store.LocationType.Id) return rule.Fair;
@@ -60,8 +60,17 @@ public static class FairGround
         return (opens, closes);
     }
 
-    /// <summary>As barracas da feira (<c>fair.stalls</c>), na ordem em que se montam: do ponto dela para fora.</summary>
+    /// <summary>As barracas abertas agora, na ordem em que se montam. #1027: com quem venda no dado (<c>fair.sellers</c>), só as que têm alguém vendendo.</summary>
     public static IReadOnlyList<FairStall> StallsOf(WorldState world, Workplace store)
+    {
+        var all = PlacesOf(world, store);
+        if (RuleOf(world, store)?.Sellers is null) return all;
+        var open = FairSellers.StallsAt(world, store, world.CurrentDate.TotalMilliseconds);
+        return all.Where((_, i) => open.Contains(i)).ToList();
+    }
+
+    /// <summary>Os lugares de barraca da feira (<c>fair.stalls</c>), com ou sem alguém: do ponto dela para fora.</summary>
+    internal static IReadOnlyList<FairStall> PlacesOf(WorldState world, Workplace store)
     {
         if (RuleOf(world, store) is not { Stalls: > 0 and var count }) return [];
         var city = world.FindActiveCity(store.City);
@@ -116,15 +125,20 @@ public static class FairGround
     /// ninguém trocar de barraca quando outro chega ou vai embora. Nula se o dado não tem barracas.</summary>
     internal static int? Pick(WorldState world, Workplace store, Npc npc, long atMs)
     {
-        if (RuleOf(world, store) is not { Stalls: > 0 } fair || StallsOf(world, store).Count is not (> 0 and var count)) return null;
+        if (RuleOf(world, store) is not { Stalls: > 0 } fair || PlacesOf(world, store).Count is not (> 0 and var count)) return null;
+        var open = fair.Sellers is null ? null : FairSellers.StallsAt(world, store, atMs); // #1027: só a barraca com quem venda
+        if (open is { Count: 0 }) return null;
         var busy = new int[count];
         long stay = fair.StayMin * MinuteMs;
         foreach (var house in world.Food!.Houses)
             if (house.Trip is { Fair: true, Stall: { } taken } other && other.Store == store.Id.Value && other.Npc != npc.Id.Value && other.AtMs < atMs + stay && atMs < other.AtMs + stay) busy[taken % count]++;
-        int best = (int)(npc.Id.Value % count);
-        for (int i = 1; i < count; i++)
-            if ((int)((npc.Id.Value + i) % count) is var next && busy[next] < busy[best]) best = next;
-        return best;
+        if (world.Careers?.Outings is { } strolls)
+            foreach (var o in strolls)
+                if (o.Place == PastimeOuting.Fair && o.Store == store.Id.Value && o.Npc != npc.Id.Value && o.AtMs < atMs + stay && atMs < o.AtMs + o.StayMs) busy[o.Stall % count]++;
+        int best = -1;
+        for (int i = 0; i < count; i++)
+            if ((int)((npc.Id.Value + i) % count) is var next && (open is null || open.Contains(next)) && (best < 0 || busy[next] < busy[best])) best = next;
+        return best < 0 ? null : best;
     }
 
     /// <summary>A célula em que se compra na feira aberta mais perto de <paramref name="at"/>: o ponto dela ou a frente de uma barraca (as barracas podem ficar longe do ponto).</summary>
@@ -141,12 +155,30 @@ public static class FairGround
     /// <summary>A barraca em que esta pessoa está agora: entre a chegada e a saída da ida à feira aberta. Nulo a caminho, em outra loja ou em casa, e para o corpo do jogador (a cena de fora do cliente é que o mostra).</summary>
     public static FairStall? StallOf(WorldState world, Npc npc)
     {
+        if (FairSellers.AtFair(world, npc) is { } outing) // #1027: quem vende ou passeia
+            return npc.ControllerId is null && world.FindWorkplace(new WorkplaceId(outing.Store)) is { } fairStore && PlacesOf(world, fairStore) is { Count: > 0 } places
+                ? outing.Place == FairSellers.Selling ? BesideOf(world, places, outing.Stall % places.Count) : places[outing.Stall % places.Count] : null;
         if (world.Food is not { Out: > 0 } food || npc.ControllerId is not null || npc.Household is not { } home || food.TripOf(home.Value, npc.Id.Value) is not { } trip) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         if (now < trip.AtMs || now >= trip.BackMs || world.FindWorkplace(new WorkplaceId(trip.Store)) is not { } store || RuleOf(world, store) is not { } fair
             || now >= trip.AtMs + fair.StayMin * MinuteMs || !Groceries.HasStallNow(world, store)) return null;
-        var stalls = StallsOf(world, store);
+        var stalls = PlacesOf(world, store);
         return stalls.Count == 0 ? null : stalls[(int)((trip.Stall ?? npc.Id.Value) % stalls.Count)];
+    }
+
+    /// <summary>#1027: onde fica quem vende: ao lado da mesa, na célula vizinha junto da mesma parede, para a frente dela ficar livre ao freguês; sem vizinha livre, na frente.</summary>
+    private static FairStall BesideOf(WorldState world, IReadOnlyList<FairStall> places, int index)
+    {
+        var stall = places[index];
+        var (dx, dy) = Sides[stall.Side];
+        foreach (int way in (int[])[1, -1])
+        {
+            var beside = new CellCoord(stall.Cell.X - dy * way, stall.Cell.Y + dx * way);
+            if (PlayerGround.Walkable(world, beside) && !BuildingGroundIndex.Covered(world, beside) && !places.Any(p => p.Cell == beside)
+                && !world.Buildings.Any(b => PlayerGround.DoorOf(b) is { } door && door.Doorstep == beside)) return stall with { Cell = beside };
+        }
+
+        return stall;
     }
 
     /// <summary>A célula do lado da mesa, no texto dos alvos por célula ("x,y").</summary>

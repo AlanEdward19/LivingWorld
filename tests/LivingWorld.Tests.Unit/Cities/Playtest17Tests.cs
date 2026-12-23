@@ -55,7 +55,7 @@ public class Playtest17Tests
     public void The_couple_at_home_starts_each_meal_together_not_one_after_the_other_in_eight_days()
     {
         // #304: a mesa de uma semente fica no mundo em que foi medida (12 refeições, no limite); com a invenção, a agenda dela muda e a conta vai a 11.
-        // Com a invenção ligada quem responde é o conjunto de 22 sementes abaixo, com os mesmos limites.
+        // Com a invenção ligada quem responde é o conjunto de sementes abaixo, com os mesmos limites.
         var gaps = MealGaps(275, 8, making: false);
         Assert.True(gaps.Count >= 12, $"só {gaps.Count} refeições em que os dois comeram");
         var sorted = gaps.Select(g => g.Min).OrderBy(m => m).ToList();
@@ -64,12 +64,14 @@ public class Playtest17Tests
         Assert.True(sorted[sorted.Count / 2] <= 15, $"mediana {sorted[sorted.Count / 2]} min");
     }
 
-    /// <summary>#341: os mesmos limites somados em 22 sementes, para o achado não depender da agenda de uma: ao menos 12 refeições a dois por semente em oito dias, e 85% começando juntas.</summary>
+    /// <summary>#341: os mesmos limites somados em 22 sementes, para o achado não depender da agenda de uma: ao menos 12 refeições a dois por semente em oito dias, e 85% começando juntas.
+    /// #1027: mais as 101 a 196, declaradas antes de rodar, com os mesmos limites. A manhã de feira de quem vende tira 0,38 ± 0,15 refeição a dois por semente (12,94 → 12,56 nas 96 novas), e as 22 ficavam no limite
+    /// (277 → 265, com piso de 264): duas refeições de sorte decidiam o teste.</summary>
     [Trait("Speed", "Slow")]
     [Fact]
     public void Over_many_seeds_the_couple_at_home_still_eats_together()
     {
-        ulong[] seeds = [275, 99, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+        ulong[] seeds = [275, 99, .. Enumerable.Range(1, 20).Select(i => (ulong)i), .. Enumerable.Range(101, 96).Select(i => (ulong)i)];
         var gaps = seeds.AsParallel().SelectMany(seed => MealGaps(seed, 8)).ToList();
         Assert.True(gaps.Count >= 12 * seeds.Length, $"só {gaps.Count} refeições em que os dois comeram, em {seeds.Length} sementes");
         int together = gaps.Count(g => g.Min <= 30);
