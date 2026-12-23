@@ -325,6 +325,15 @@ public sealed partial class InventionLedger
             }
     }
 
+    /// <summary>A peça exposta deixa de estar à venda; a que não estava fica como está.</summary>
+    internal void TakeOffMarket(long itemId)
+    {
+        int i = Items.FindIndex(x => x.Id == itemId && x.ForSale);
+        if (i < 0) return;
+        Items[i] = Items[i] with { SellerId = 0, MarketId = null, Price = 0 };
+        Touch();
+    }
+
     /// <summary>Designs concebidos para carregar (ordenados): a função de um design é o problema de quem o concebeu (AD-147).</summary>
     public List<int> CarryDesigns { get; init; } = [];
 
@@ -380,6 +389,27 @@ public sealed partial class InventionLedger
         _bestCarrierByHousehold = null;
         _carriersByHousehold = null;
         _bestHaulerByHousehold = null;
+        _itemsByHousehold = null;
+        _functionByItem = null;
+    }
+
+    private Dictionary<long, List<CraftedItem>>? _itemsByHousehold;
+    private Dictionary<long, byte>? _functionByItem;
+
+    /// <summary>As peças de uma casa, na ordem de <see cref="Items"/>. Só memória, refeita quando as peças mudam: com muitas peças no mundo,
+    /// a pergunta de uma pessoa não percorre as das outras casas.</summary>
+    internal IReadOnlyList<CraftedItem> ItemsOf(long householdId)
+    {
+        if (_itemsByHousehold is null)
+        {
+            _itemsByHousehold = [];
+            foreach (var item in Items)
+            {
+                if (!_itemsByHousehold.TryGetValue(item.HouseholdId, out var list)) _itemsByHousehold[item.HouseholdId] = list = [];
+                list.Add(item);
+            }
+        }
+        return _itemsByHousehold.TryGetValue(householdId, out var mine) ? mine : [];
     }
 
     public Design? FindDesign(int id)
@@ -515,8 +545,9 @@ public sealed partial class InventionLedger
     }
 
     /// <summary>O recipiente de uma pessoa (AD-157): o que ela levou de casa ou, em casa, o melhor que ninguém da casa levou; padrão =
-    /// nenhum (mãos nuas). <paramref name="itemId"/> é o item, para quem vai sair com ele.</summary>
-    internal Carrier CarrierFor(long npcId, long householdId, InventionRules rules, out long itemId)
+    /// nenhum (mãos nuas). <paramref name="itemId"/> é o item, para quem vai sair com ele. #176: com a peça num lugar só, quem não está
+    /// em casa (<paramref name="atHome"/>) só tem o que trouxe; chame por <see cref="Gear.CarrierOf"/>, que sabe onde a pessoa está.</summary>
+    internal Carrier CarrierFor(long npcId, long householdId, InventionRules rules, bool atHome, out long itemId)
     {
         itemId = 0;
         if (Items.Count == 0) return default;
@@ -529,6 +560,7 @@ public sealed partial class InventionLedger
             foreach (var (id, c) in list) if (id == mine) { itemId = id; return c; }
             return default; // o que levou não é desta casa (mudou de casa) ou gastou
         }
+        if (!atHome && rules.Cargo is not null) return default;
         foreach (var (id, c) in list)
             if (!IsHeld(id)) { itemId = id; return c; }
         return default;
@@ -539,9 +571,9 @@ public sealed partial class InventionLedger
     internal List<(CraftedItem Item, byte Function, long HolderId)> UsableOf(long householdId)
     {
         var found = new List<(CraftedItem, byte, long)>();
-        foreach (var item in Items)
+        foreach (var item in ItemsOf(householdId))
         {
-            if (item.HouseholdId != householdId || item.ForSale || InLeaving(item.Id)) continue;
+            if (item.ForSale || InLeaving(item.Id)) continue;
             byte function = FunctionOf(item.DesignId);
             if (function is not (1 or 2)) continue;
             long holder = -1;
@@ -559,9 +591,9 @@ public sealed partial class InventionLedger
         (Hauler, Craft, long) best = default;
         long top = 0;
         if (Items.Count == 0 || (function == 2 ? !BestHauler(householdId, rules).Exists : BestCraftSpeed(householdId, rules) <= 0)) return best;
-        foreach (var item in Items)
+        foreach (var item in ItemsOf(householdId))
         {
-            if (item.HouseholdId != householdId || item.ForSale || FindDesign(item.DesignId) is not { } design) continue;
+            if (item.ForSale || FindDesign(item.DesignId) is not { } design) continue;
             if (function == 2 && FunctionOf(design.Id) != 2) continue;
             if (!Holds(npcId, item.Id) && (!atHome || IsHeld(item.Id) || InLeaving(item.Id))) continue;
             if (function == 2)
@@ -604,8 +636,12 @@ public sealed partial class InventionLedger
 
     private byte HeldFunction(long itemId)
     {
-        foreach (var item in Items) if (item.Id == itemId) return FunctionOf(item.DesignId);
-        return 0;
+        if (_functionByItem is null)
+        {
+            _functionByItem = [];
+            foreach (var item in Items) _functionByItem[item.Id] = FunctionOf(item.DesignId);
+        }
+        return _functionByItem.GetValueOrDefault(itemId);
     }
 
     /// <summary>#176: todos os itens que a pessoa leva (o recipiente, o veículo, a embarcação), por id.</summary>
@@ -656,11 +692,20 @@ public sealed partial class InventionLedger
     /// <summary>#176: a peça não está na casa: alguém a leva, está à venda no mercado ou no chão.</summary>
     internal bool OutOfHouse(long itemId) => IsHeld(itemId) || InLeaving(itemId);
 
-    private bool IsHeld(long itemId)
+    private bool IsHeld(long itemId) => HolderOf(itemId) >= 0;
+
+    /// <summary>Quem está com o item na mão; −1 = ninguém (a pessoa 0 existe).</summary>
+    internal long HolderOf(long itemId)
     {
-        if (Held is not { Count: > 0 } held) return false;
-        foreach (var h in held) if (h.ItemId == itemId) return true; // poucos fora de casa ao mesmo tempo
-        return false;
+        if (Held is not { Count: > 0 } held) return -1;
+        foreach (var h in held) if (h.ItemId == itemId) return h.NpcId; // poucos fora de casa ao mesmo tempo
+        return -1;
+    }
+
+    /// <summary>O item sai da mão de quem o tinha, para passar a outro lugar ou a outra casa.</summary>
+    internal void LetGo(long itemId)
+    {
+        if (HolderOf(itemId) is >= 0 and var holder) LetGo(holder, itemId); // #176: só ele; o resto do que a pessoa leva segue com ela
     }
 
     /// <summary>A pessoa sai com o item (<paramref name="itemId"/> &gt; 0) ou o devolve à casa (0).</summary>
@@ -1025,7 +1070,7 @@ public sealed class InventionTally
     public long HomeForMealFromWork, HomeForMealFromOtherPlace, HomeForMealThirsty, HomeForMealFromOtherHome, HomeForMealSocial, HomeForMealIdle, HomeForMealTravel; // AD-157b: só diagnóstico
     public long HomeForMeal, CarrierCargoTrips, CarrierCargoGrams, CargoFrustrations, AwayFrustrations, StarvedAway, DehydratedAway;
     // AD-153: levar por terra
-    public long SpilledUnits, SpoiledSavedUnits, LunchesCut, MaterialGramsGathered, MaterialGramsIn, MaterialGramsUsed, MaterialGramsLost, MaterialShort, OrdersDropped, LandCargoCapped, LandCargoGramsCut, HaulAttempts, HaulInventions, HaulPrototypeFailures, HaulTaught, HaulBuilt, HaulSales;
+    public long SpilledUnits, SpoiledSavedUnits, LunchesCut, MaterialGramsGathered, MaterialGramsIn, MaterialGramsUsed, MaterialGramsLost, MaterialShort, OrdersDropped, OrdersRefused, LandCargoCapped, LandCargoGramsCut, HaulAttempts, HaulInventions, HaulPrototypeFailures, HaulTaught, HaulBuilt, HaulSales;
     public long HaulTrips, HaulGramsBeyondBody, HaulDrag, HaulSkid, HaulRoll;
     public long HaulerRouteBlocked; // AD-176: compras em que a rota tinha terreno sem caminho demais para o veículo de terra
     // AD-168: o espólio de quem morre longe (deixados, mortos em casa com carga, idas para buscar, recolhidos pela casa, achados sem
