@@ -20,6 +20,7 @@ public class CivilizationConservationTests
         var root = JsonNode.Parse(ObservatoryFixture.DefaultScenarioJson())!.AsObject();
         root["EmigrationRatePerDeficitUnit"] = emigrationRate;
         root["Crime"] = new JsonObject { ["Enabled"] = false }; // AD-150: o banimento também tira gente; aqui só a emigração conta
+        root["Kin"] = new JsonObject { ["Enabled"] = false }; // #173: com o grupo mínimo a vila de vinte não funda nada; aqui só a conta do observador importa
         root["Cities"]![0]!["AggregatePool"] = new JsonObject { ["Count"] = pool, ["WealthSum"] = pool * 100, ["HealthSum"] = pool * 100 };
 
         long initial = 0, initialCities = 0;
