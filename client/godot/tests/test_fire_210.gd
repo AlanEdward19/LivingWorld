@@ -8,6 +8,8 @@ const Validator := preload("res://Contract/shape_validator.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const FireRenderer := preload("res://Scenes/render/fire_renderer.gd")
 
+const Describe := preload("res://Scenes/inspector_describe.gd")
+
 const HOUSE := 4
 
 
@@ -103,3 +105,11 @@ func test_who_fights_the_fire_throws_water_facing_it() -> void:
 	var to := Vector2(clampf(actor.position.x, rect.position.x, rect.end.x), clampf(actor.position.z, rect.position.y, rect.end.y)) - Vector2(actor.position.x, actor.position.z)
 	if to.length() > 0.01:
 		check(absf(angle_difference(actor.rest_yaw, atan2(to.x, to.y))) < 0.01, "virado para o fogo")
+
+
+func test_the_building_sheet_says_it_is_burning_and_how_much_was_lost() -> void:
+	var app = await city_app(tree, [fire(1, 500)])
+	app.stream.delta_applied.emit(O.delta({"buildingStateUpserts": [state_of(app, 230)]}))
+	var text := "\n".join(Describe.building_state(app.world_view.store, app.registry, HOUSE).lines)
+	check(text.contains("Pegando fogo: 2 apagando"), text)
+	check(text.contains("Queimado: 23%"), text)

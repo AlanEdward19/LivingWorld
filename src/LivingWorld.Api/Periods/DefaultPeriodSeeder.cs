@@ -125,7 +125,8 @@ public static class DefaultPeriodSeeder
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
             if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
-                && stored.ContainsKey("StartHour")) continue;
+                && stored.ContainsKey("StartHour") && stored.ContainsKey("Fire")) continue;
+            if (!stored.ContainsKey("Fire")) stored["Fire"] = FireOf(); // #210: o preset gravado antes não pegava fogo (versão nova)
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
@@ -170,6 +171,10 @@ public static class DefaultPeriodSeeder
             ["Weather"] = new JsonObject { ["Enabled"] = true },
         };
     }
+
+    /// <summary>#210: a aldeia de lareira e oficina, sem água encanada nem bombeiro: as causas e os números são os padrões de
+    /// <see cref="LivingWorld.Domain.Fire.FireRules"/> (docs/domain/fire.md).</summary>
+    private static JsonObject FireOf() => new() { ["Enabled"] = true };
 
     /// <summary>#222: os nomes dos recursos que a vila produz (comida e água da lavoura, ferramentas da oficina), para a banca, a
     /// despensa e o jogador dizerem "Comprar comida" e não "recurso 1". Só descritivo: o motor nunca decide por eles.</summary>
@@ -280,6 +285,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            ["Fire"] = FireOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),

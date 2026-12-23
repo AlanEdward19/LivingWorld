@@ -9,11 +9,12 @@ const Dress := preload("res://Scenes/render/building_dress.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 
 const MAX_FLAMES := 320
-const MAX_SMOKE := 160
+const MAX_SMOKE := 220
 const MAX_SOOT := 600
 const MAX_LIGHTS := 3
-const FLAMES_FULL := 20.0 ## chamas de um foco no auge
-const SMOKE_FULL := 9.0
+const EAVE_M := 0.3 ## o beiral de building_renderer.gd (ROOF_EAVE_M)
+const FLAMES_FULL := 26.0 ## chamas de um foco no auge
+const SMOKE_FULL := 14.0
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 const FLAME_CODE := """
@@ -40,14 +41,16 @@ void fragment() {
 	float up = 1.0 - UV.y;
 	float t = TIME * (1.1 + seed.y * 0.5) + seed.x * 31.0;
 	float n = noise(vec2(UV.x * 3.5 + seed.x * 17.0, up * 2.6 - t * 1.9)) * 0.65 + noise(vec2(UV.x * 8.0, up * 6.0 - t * 3.1)) * 0.35;
-	float width = mix(0.92, 0.12, pow(up, 0.8)) * smoothstep(-0.12, 0.16, up);
-	float body = width - abs(UV.x - 0.5) * 2.0 - (n - 0.35) * (0.25 + up * 0.9);
+	float across = abs(UV.x - 0.5) * 2.0;
+	float tongue = noise(vec2(UV.x * 5.0 + seed.x * 13.0, t * 0.9)); // várias línguas de alturas que mudam no mesmo quadro
+	float top = (0.42 + 0.62 * tongue) * (1.0 - across * across * 0.9);
+	float body = (top - up) * 1.5 - (n - 0.4) * (0.35 + up * 0.9) - pow(across, 4.0) * 0.6;
 	if (body < 0.02) discard;
-	float core = clamp(body * 2.1 - up * 0.35, 0.0, 1.0);
+	float core = clamp(body * 1.25 - up * 0.25, 0.0, 1.0);
 	vec3 color = mix(vec3(0.86, 0.17, 0.03), vec3(1.0, 0.48, 0.07), smoothstep(0.05, 0.4, core));
 	color = mix(color, vec3(1.0, 0.86, 0.38), smoothstep(0.45, 0.85, core));
 	ALBEDO = color * (1.05 + core * 0.5);
-	ALPHA = smoothstep(0.02, 0.14, body) * 0.94;
+	ALPHA = smoothstep(0.02, 0.2, body) * smoothstep(0.0, 0.16, up - across * across * 0.12) * smoothstep(1.0, 0.86, across) * 0.92;
 }
 """
 
@@ -188,15 +191,17 @@ func _burn(fire: Dictionary, thin: float, tongues: Array, puffs: Array) -> void:
 	for i in int(ceilf(_share(fire, FLAMES_FULL) * thin)):
 		var u := _roll(fire, i, 1)
 		var v := _roll(fire, i, 2)
-		var at := Vector3(rect.position.x + u * rect.size.x, 0.0, rect.position.y + v * rect.size.y)
+		var hot := i % 5 # no chão o fogo anda em manchas: cinco focos por quadro, as chamas em volta deles
+		var at := Vector3(rect.position.x + clampf(_roll(fire, hot, 21) + (u - 0.5) * 0.32, 0.02, 0.98) * rect.size.x, 0.0,
+			rect.position.y + clampf(_roll(fire, hot, 22) + (v - 0.5) * 0.32, 0.02, 0.98) * rect.size.y)
 		if not shape.is_empty():
 			if _roll(fire, i, 3) < clampf((heat - 0.15) * 1.6, 0.0, 0.75):
 				at = _roof_point(shape, 0.12 + u * 0.76, 0.12 + v * 0.76).at - Vector3(0, 0.12, 0)
 			else:
 				var edge: Array = shape.edges[int(u * shape.edges.size()) % shape.edges.size()]
-				at = edge[0] + edge[1] * 0.08 + Vector3(0, float(shape.height) * (0.25 + 0.55 * v), 0)
+				at = edge[0] + edge[1] * 0.3 + Vector3(0, float(shape.height) * (0.25 + 0.55 * v), 0)
 		var tall := base * (0.55 + heat * 1.35) * (0.7 + 0.6 * _roll(fire, i, 4))
-		tongues.append([Transform3D(Basis.from_scale(Vector3(tall * 0.62, tall, 1.0)), at), Color(_roll(fire, i, 5), _roll(fire, i, 6), 0, 0)])
+		tongues.append([Transform3D(Basis.from_scale(Vector3(tall * 0.95, tall, 1.0)), at), Color(_roll(fire, i, 5), _roll(fire, i, 6), 0, 0)])
 	var top := float(shape.get("height", 0.4 * base)) + float(shape.get("pitch", 0.0)) * 0.6
 	for i in int(ceilf(_share(fire, SMOKE_FULL) * thin)):
 		if puffs.size() >= MAX_SMOKE:
@@ -249,12 +254,19 @@ func _rebuild_soot() -> void:
 		for fire in store.fires.values():
 			if int(fire.building_id) >= 0:
 				burnt[int(fire.building_id)] = maxi(int(fire.burnt), int(burnt.get(int(fire.building_id), 0)))
-	var key := hash([burnt, store.kind if store != null else ""])
+	var open := {}
+	for fire in store.fires.values() if store != null and store.kind == "City" else []:
+		if int(fire.building_id) < 0:
+			open[int(fire.id)] = int(fire.burnt)
+	var key := hash([burnt, open, store.kind if store != null else ""])
 	if key == _soot_key:
 		return
 	_soot_key = key
 	_burnt = burnt
 	var marks: Array = []
+	for fire in store.fires.values() if store != null and store.kind == "City" else []:
+		if int(fire.building_id) < 0:
+			_ash(fire, marks)
 	for id in burnt:
 		var info = store.buildings.get(int(id))
 		if info != null and not info.footprint.is_empty() and info.get("work", {}).is_empty():
@@ -289,6 +301,17 @@ static func _char(id: int, shape: Dictionary, damage: float, marks: Array) -> vo
 		marks.append([Transform3D(Basis(right * size, up * size, normal), on.at + normal * 0.04 - up * size * 0.5), _seed(who, 100 + j)])
 
 
+## A terra queimada debaixo da lavoura e da mata em chamas, em volta das mesmas manchas; cresce com o que já queimou.
+static func _ash(fire: Dictionary, marks: Array) -> void:
+	var rect: Rect2i = fire.rect
+	for i in 5 + int(float(fire.burnt) / 100.0):
+		var hot := i % 5
+		var size := 1.6 + 2.2 * _roll(fire, i, 23) * (0.5 + float(fire.burnt) / 1000.0)
+		var at := Vector3(rect.position.x + clampf(_roll(fire, hot, 21) + (_roll(fire, i, 24) - 0.5) * 0.4, 0.05, 0.95) * rect.size.x, 0.05,
+			rect.position.y + clampf(_roll(fire, hot, 22) + (_roll(fire, i, 25) - 0.5) * 0.4, 0.05, 0.95) * rect.size.y)
+		marks.append([Transform3D(Basis(Vector3.RIGHT * size, Vector3.FORWARD * size, Vector3.UP), at + Vector3.BACK * size * 0.5), _seed(fire, i)])
+
+
 static func _seed(who: Dictionary, i: int) -> Color:
 	return Color(_roll(who, i, 17), _roll(who, i, 18), 0, 0)
 
@@ -317,16 +340,16 @@ func _shape_of(info: Dictionary) -> Dictionary:
 		"pitch": float(Dress.body_of(store.building_states.get(int(info.id), {})).pitch) if plain else 0.0}
 
 
-## Ponto do telhado de duas águas (cumeeira no lado maior) em u, v de 0 a 1, com a normal da água.
+## Ponto do telhado de duas águas em u, v de 0 a 1, com a normal da água. O prisma do renderizador de prédios cai ao longo do lado maior (a
+## cumeeira cruza o menor) e passa do beiral.
 static func _roof_point(shape: Dictionary, u: float, v: float) -> Dictionary:
 	var span: Vector2 = shape.span
 	var along_x := span.x >= span.y
-	var across := (v if along_x else u) * 2.0 - 1.0
-	var half := (span.y if along_x else span.x) / 2.0
-	var side := 1.0 if across >= 0.0 else -1.0
-	var slope := float(shape.pitch) / half
-	var normal := (Vector3(0, 1, side * slope) if along_x else Vector3(side * slope, 1, 0)).normalized()
-	return {"at": Vector3(shape.lo.x + u * span.x, float(shape.height) + float(shape.pitch) * (1.0 - absf(across)), shape.lo.y + v * span.y), "normal": normal}
+	var from_ridge := ((u if along_x else v) - 0.5) * maxf(span.x, span.y)
+	var half := maxf(span.x, span.y) / 2.0 + Grid.units(EAVE_M)
+	var slope := float(shape.pitch) / half * (1.0 if from_ridge >= 0.0 else -1.0)
+	var normal := (Vector3(slope, 1, 0) if along_x else Vector3(0, 1, slope)).normalized()
+	return {"at": Vector3(shape.lo.x + u * span.x, float(shape.height) + float(shape.pitch) * (1.0 - absf(from_ridge) / half), shape.lo.y + v * span.y), "normal": normal}
 
 
 # ---------------------------------------------------------------- malhas

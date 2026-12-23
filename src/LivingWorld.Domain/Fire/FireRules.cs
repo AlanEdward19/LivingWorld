@@ -153,7 +153,7 @@ public sealed record FireRules
         foreach (var (name, value) in new[] { ("SpreadPerStep", SpreadPerStep), ("WakePerStep", WakePerStep), ("HearPerStep", HearPerStep), ("ArsonExecutionShare", ArsonExecutionShare) })
             if (value is not (>= 0 and <= 1)) return $"Fire.{name}: fora de [0,1]";
         foreach (var (name, value) in new[] { ("GrowthPerStep", GrowthPerStep), ("DryFactor", DryFactor), ("WetFactor", WetFactor), ("SoakingRainMm", SoakingRainMm),
-            ("BucketLitres", BucketLitres), ("RunMps", RunMps), ("LitresPerStockUnit", LitresPerStockUnit) })
+            ("BucketLitres", BucketLitres), ("RunMps", RunMps), ("LitresPerStockUnit", LitresPerStockUnit), ("CropBurnsFaster", CropBurnsFaster) })
             if (value is not (> 0 and <= 100)) return $"Fire.{name}: precisa ser maior que 0 e até 100";
         if (WetFactor > DryFactor) return "Fire.WetFactor: maior que DryFactor";
         foreach (var (name, value) in new[] { ("SpreadCells", SpreadCells), ("SpreadCellsPerWindMs", SpreadCellsPerWindMs), ("WindPush", WindPush), ("HeatPmPerLitre", HeatPmPerLitre),

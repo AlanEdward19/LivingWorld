@@ -188,6 +188,7 @@
   "Width": 24,
   "Height": 24,
   "Seed": 252,
+  "Fire": { "Enabled": true },
   "RegionSize": 5,
   "BiomeIds": [
     1
