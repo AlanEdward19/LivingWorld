@@ -636,6 +636,13 @@ class Watch extends Node:
 	var worst_cluster := 0 ## #638: o maior grupo de corpos encadeados a menos de CLOSE_M num quadro (1 = ninguém colado)
 	var wall_frames := 0 ## #598: quadros com o plano perto da câmera dentro de parede, verga ou prédio (`camera_wall_probe.gd`)
 	var wall_first := "" ## o primeiro deles (o que tocou, o modo e onde estava a câmera), para o relatório
+	var see_frames := 0 ## #641: quadros com peça translúcida de prédio entre a câmera e o corpo seguido
+	var loose_frames := 0 ## #641: quadros com janela ou porta mais opaca que a parede em que está (quadro de luz no ar)
+	var room_frames := 0 ## #641: quadros com a câmera no cômodo do prédio do mundo em que o corpo seguido está (não é entrada)
+	var blinks := 0 ## #641: peças de prédio que sumiram e voltaram (ou o contrário) em menos de BLINK_FRAMES quadros
+	var _cut := {} ## #641: as peças recortadas no quadro passado
+	var _cut_at := {} ## #641: peça -> o quadro da última troca
+	const BLINK_FRAMES := 15 ## meio segundo de vídeo
 	var scene := "" ## a cena gravada
 	var _fastest := {} ## #627: pessoa -> a maior velocidade desenhada dela na cena (m/s de mundo)
 
@@ -680,6 +687,25 @@ class Watch extends Node:
 					wall_first = "quadro %d: %s" % [frames, touched]
 					print("reel-wall: %s %s" % [scene, wall_first])
 					WallProbe.shoot(app, "parede-%s" % scene)
+			var through := WallProbe.see_through_hit(app, cam)
+			if through != "":
+				see_frames += 1
+				if see_frames == 1:
+					print("reel-wall: %s quadro %d: %s" % [scene, frames, through])
+			if WallProbe.loose_mounts(app, cam) > 0:
+				loose_frames += 1
+			if WallProbe.room_hit(app, cam):
+				room_frames += 1
+			_blinking(WallProbe.cut_pieces(app))
+
+	func _blinking(cut: Dictionary) -> void:
+		for piece in cut.keys() + _cut.keys():
+			if cut.has(piece) == _cut.has(piece):
+				continue
+			if _cut_at.has(piece) and _cut_at[piece] != frames and frames - int(_cut_at[piece]) < BLINK_FRAMES:
+				blinks += 1
+			_cut_at[piece] = frames
+		_cut = cut
 
 	func _follow(nodes: Dictionary, prefix: String, now: Dictionary, world_s: float) -> void:
 		for id in nodes:
@@ -761,8 +787,8 @@ class Watch extends Node:
 		var sorted := _paces.duplicate()
 		sorted.sort()
 		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" +
-			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m]
+			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f camera_translucido=%d janela_solta=%d camera_no_comodo=%d recorte_pisca=%d") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m, see_frames, loose_frames, room_frames, blinks]
 
 
 	## #617: os quadros com o mundo quase parado, quantos se mexeram neles e a que velocidade na tela (p50/p95/máx).

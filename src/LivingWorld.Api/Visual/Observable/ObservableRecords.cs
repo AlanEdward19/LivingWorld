@@ -59,8 +59,8 @@ public sealed record CityDensityVisual(int Inside, long Pooled, IReadOnlyList<Ac
 public sealed record ActionCount(ActionType? Action, int Count);
 
 /// <summary>Função legível e ocupação de um prédio (só o que muda; planta e andares ficam em <c>BuildingVisual</c>). AD-189:
-/// <see cref="Lit"/> = há gente acordada dentro depois do pôr do sol (morador em casa, trabalhador na oficina); casa com todos dormindo
-/// fica escura.</summary>
+/// <see cref="Lit"/> = no escuro, há luz ligada no prédio (onde o catálogo modela a luz) ou gente acordada dentro; casa com todos dormindo
+/// ou vazia fica escura.</summary>
 public sealed record BuildingStateVisual(
     long BuildingId,
     int BuildingTypeId,
