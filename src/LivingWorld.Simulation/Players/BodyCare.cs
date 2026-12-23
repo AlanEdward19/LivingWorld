@@ -13,23 +13,29 @@ namespace LivingWorld.Simulation.Players;
 /// <summary>#908: o corpo que o jogador conduz, sem ordem nenhuma, atende a sede, a fome e o sono urgentes pela decisão de qualquer morador (a água da casa ou da
 /// fonte, a despensa, a compra que paga, a cama). Nada o protege: sem água nem comida ele sofre como os outros. Uma ordem do jogador vence e para o cuidado na hora
 /// (<see cref="Yield"/>). Onde o catálogo de necessidades cuida do corpo pelos móveis da casa (<see cref="CriticalNeeds"/>), a regra continua sendo a de lá; quem não tem
-/// casa que o atenda, ou não consegue voltar a ela, segue o caminho de quem não tem casa. Sem estado novo: o
+/// casa que o atenda, ou não consegue voltar a ela, segue o caminho de quem não tem casa. Numa luta ou numa forma que acaba (#958, <see cref="PlayerStance.Holds"/>) ele fica onde
+/// está, com ou sem o catálogo, e só sai para o que o está matando (<see cref="PlayerStance.Deadly"/>). Sem estado novo: o
 /// cuidado em curso é a própria ação do corpo com a ordem "à toa", e a última ordem fica no <see cref="Npc.StepReadyAtMs"/> que já existia.</summary>
 public static class BodyCare
 {
     /// <summary>Quanto tempo de mundo depois da última ordem o corpo ainda espera o jogador antes de ir se cuidar.</summary>
     public const long HandsOffMs = 10 * 60_000;
 
-    /// <summary>O corpo é conduzido, está sem ordem, e ninguém mais cuida dele (nem o catálogo, nem outra vontade por poder).</summary>
+    /// <summary>O corpo pode se cuidar agora? Parado numa luta ou numa forma (#958), só do que o está matando; o cuidado que isso começou vai até o fim (<see cref="Halt"/> para o que não era isso).</summary>
     public static bool Applies(WorldState world, Npc npc) =>
+        LeftAlone(world, npc) && (IsCare(npc.CurrentAction) || !PlayerStance.Holds(world, npc) || PlayerStance.Deadly(world, npc).Count > 0);
+
+    /// <summary>O corpo é conduzido, está sem ordem, e ninguém mais cuida dele (nem o catálogo, nem outra vontade por poder).</summary>
+    private static bool LeftAlone(WorldState world, Npc npc) =>
         npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && !CatalogCares(world, npc) && !ControlMechanic.IsPossessed(world, npc);
 
     /// <summary>O catálogo cuida deste corpo? O livre-arbítrio dele só usa os móveis da própria casa: sem casa, sem a peça que mata a sede e a fome (ou com ela cortada), ou longe
-    /// dela com uma necessidade do corpo crítica e sem ir a lugar nenhum, ninguém o atendia e ele morria de sede (ou ficava dias na rua, sem dormir nem ir ao vaso, com a saúde em 0). Com o livre-arbítrio desligado, quem decide é o jogador.</summary>
+    /// dela com uma necessidade do corpo crítica e sem ir a lugar nenhum, ninguém o atendia e ele morria de sede (ou ficava dias na rua, sem dormir nem ir ao vaso, com a saúde em 0). Com o livre-arbítrio desligado, quem decide é o jogador
+    /// (o botão, e não a pausa da luta ou da forma: quem não tem casa morria de sede numa forma longa).</summary>
     private static bool CatalogCares(WorldState world, Npc npc)
     {
         if (npc.ExtraNeeds is null || CriticalNeeds.RulesOf(world) is not { } rules) return false;
-        if (!CriticalNeeds.FreeWill(world, npc)) return true;
+        if (!CriticalNeeds.FreeWillOn(world, npc)) return true;
         return HomeLife.HomeServes(world, npc, "thirst") && HomeLife.HomeServes(world, npc, "hunger") && !Stranded(world, npc, rules);
     }
 
@@ -59,7 +65,17 @@ public static class BodyCare
         CriticalNeeds.RulesOf(world) is { } rules && HomeCalls(world, npc, rules, nowMs) && !CriticalNeeds.AtHomeNow(world, npc);
 
     /// <summary>O cuidado está em curso: sem ordem, o corpo faz (ou vai fazer) algo que só o cuidado começa.</summary>
-    public static bool Underway(WorldState world, Npc npc) => IsCare(npc.CurrentAction) && Applies(world, npc);
+    public static bool Underway(WorldState world, Npc npc) => IsCare(npc.CurrentAction) && LeftAlone(world, npc);
+
+    /// <summary>#958: a sede, a fome ou o sono urgentes tiram o corpo do lugar? Numa luta ou numa forma, só quando já o estão matando.</summary>
+    internal static bool Presses(WorldState world, Npc npc) =>
+        !PlayerStance.Holds(world, npc) || PlayerStance.Deadly(world, npc).Any(id => id is "thirst" or "hunger" or "sleep");
+
+    /// <summary>#958: a luta ou a forma que começou para o cuidado em curso, onde o corpo está.</summary>
+    internal static void Halt(WorldState world, Npc npc)
+    {
+        if (Underway(world, npc)) Stop(world, npc);
+    }
 
     /// <summary>Neste despertar o corpo se cuida? O que já começou segue; para começar, a necessidade tem de ser urgente e o jogador ter soltado o corpo.</summary>
     internal static bool Due(WorldState world, Npc npc, bool bodyNeed, long nowMs) =>

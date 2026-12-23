@@ -185,6 +185,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
             if (npc.Will is { Controlled: true }) LivingWorld.Simulation.Players.PossessionContest.OnWake(world, ctx, npc, now);
             else if (npc.Will is { Dazed: true }) LivingWorld.Simulation.Players.PossessionContest.OnWakeDazed(world, npc, now); // #63: retoma o corpo quando a vontade volta
+            if (npc.ControllerId is not null) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopFullCharge(world, ctx, npc); // #958: em qualquer mundo, com ou sem o catálogo de necessidades
             bool possessed = ControlMechanic.IsPossessed(world, npc);
             if (!possessed)
                 EvaluateProfessionSwitch(world, ctx, npc, laborIndex, stage);
@@ -235,10 +236,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #908: sem ordem, o corpo conduzido com sede, fome ou sono urgentes decide como qualquer morador; sem urgência, só acaba o cuidado que começou
                 if (urgent && npc.Household is null) LivingWorld.Simulation.Population.Family.SoloHousehold.EnsureFor(world, npc); // qualquer um, conduzido ou não
                 bool bodyNeed = npc.ControlledAction == ActionType.Idle && urgent
-                    && (IsUrgent(npc.HungerAt(now), rules) || IsUrgent(npc.ThirstAt(now), rules) || IsUrgent(npc.SleepAt(now), rules));
+                    && (IsUrgent(npc.HungerAt(now), rules) || IsUrgent(npc.ThirstAt(now), rules) || IsUrgent(npc.SleepAt(now), rules))
+                    && LivingWorld.Simulation.Players.BodyCare.Presses(world, npc); // #958: na luta e na forma, só o que mata
                 bool washes = !possessed && !bodyNeed && npc.ControlledAction == ActionType.Idle && FetchesWashWater(world, npc, marketIndex)
                     && LivingWorld.Simulation.Players.BodyCare.Due(world, npc, true, nowMs); // sem teto, a água do banho
                 bool caring = washes || !possessed && npc.ControlledAction == ActionType.Idle && LivingWorld.Simulation.Players.BodyCare.Due(world, npc, bodyNeed, nowMs);
+                if (caring) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, ctx, npc); // #958: ir se cuidar encerra a carga, como na ordem do jogador
                 if (npc.ControlledAction is { } playerAction && !(caring && bodyNeed))
                 {
                     // Controlador externo: troca só a escolha. A resolução abaixo (percepção, passos, viagem) é a de qualquer NPC.
@@ -469,7 +472,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     : ResolveWithStepCap(npc.Id.Value, candidate, world, npc, marketIndex, rules.MaxActionSelectionSteps);
                 // #410: no mundo dos usos (eatByUse) comer em casa é um uso: a ação Eat que o motor escolhe para o corpo que se cuida sozinho vira a refeição ou o lanche do catálogo; sem uso que comece
                 // (sem apetite, a mesa ocupada, nada que o uso coma) a pessoa fica à toa em casa. Antes a ação abstrata tirava uma refeição da despensa ao acabar, por fora do uso (e às vezes depois dele)
-                if (chosen == ActionType.Eat && (npc.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeBody(world, npc)) && LivingWorld.Simulation.Objects.CriticalNeeds.EatsByUse(world, npc)
+                if (chosen == ActionType.Eat && (npc.ControllerId is null || caring || LivingWorld.Simulation.Objects.CriticalNeeds.FreeBody(world, npc)) && LivingWorld.Simulation.Objects.CriticalNeeds.EatsByUse(world, npc)
                     && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                 {
                     LivingWorld.Simulation.Objects.CriticalNeeds.EatByUse(world, ctx, npc, now, nowMs);

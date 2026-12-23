@@ -128,6 +128,7 @@ public static class HomeLife
     {
         if (Value(world, npc, id, ms) is not { } now) return;
         double next = Math.Clamp(now + delta, 0, 100);
+        if (delta > 0 && npc.WarnedNeeds is not null) CriticalNeeds.Rose(world, npc, id, next); // #958
         if (NeedIds.IsBuiltin(id))
         {
             npc.SetBuiltinNeedAtMs(id, next, ms);
@@ -337,6 +338,19 @@ public static class HomeLife
         }
         return false;
     }
+
+    /// <summary>#958: o nível abaixo do qual a necessidade tira saúde: a linha do próprio dado, ou o zero da fome, da sede e do sono (o motor mata quem fica nele). Nulo: não tira.</summary>
+    internal static double? HealthLine(WorldState world, string need)
+    {
+        if (need is "hunger" or "thirst" or "sleep") return AtZero;
+        double line = 0;
+        if (Catalog(world)?.Find(need)?.Effects is { } effects)
+            foreach (var effect in effects)
+                if (effect.Target == NeedEffectTargets.Health && effect.PerHour < 0) line = Math.Max(line, effect.Below);
+        return line > 0 ? line : null;
+    }
+
+    private const double AtZero = 1e-9;
 
     /// <summary>Quando a pessoa precisa redecidir por causa do catálogo: o fim do uso de objeto em curso, ou o instante em que a necessidade que ainda decai cruza o
     /// limite de urgência (se já cruzou, uma hora depois: o NPC que não achou como atendê-la tenta de novo sem acordar a cada tick). <c>long.MaxValue</c>: nada.</summary>

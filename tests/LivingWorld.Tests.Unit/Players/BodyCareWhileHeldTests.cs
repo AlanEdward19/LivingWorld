@@ -1,0 +1,188 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Unit.Cities;
+using LivingWorld.Tests.Unit.Extraordinary.Realtime;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
+
+namespace LivingWorld.Tests.Unit.Players;
+
+/// <summary>#908 com #958: o corpo sem ordem que se cuida sozinho (<see cref="BodyCare"/>) fica onde está numa luta ou numa forma que acaba, com ou sem o catálogo de necessidades, e só sai para o que o
+/// está matando.</summary>
+public class BodyCareWhileHeldTests
+{
+    private const string Shape = "longa";
+
+    /// <summary>Gasta a reserva em mais de cinco dias: mais do que se vive sem beber.</summary>
+    private const string Energy = "\"Energy\": { \"Max\": 100, \"Start\": 0.5, \"ChargePerSecond\": 1 }, \"Forms\": [ { \"Id\": \"" + Shape + "\", \"DrainPerSecond\": 0.0001 } ]";
+
+    private static long Ms(WorldState world) => world.CurrentDate.TotalMilliseconds;
+
+    /// <summary>Uma vila sem o catálogo, com o corpo conduzido em chão aberto, sem necessidade nenhuma e sem ordem há mais de dez minutos.</summary>
+    private static PowerArena Village()
+    {
+        var a = PowerArena.Of(3, PowerArena.Power("brasa", extra: Energy), "brasa");
+        Assert.Null(a.Hero.ExtraNeeds);
+        Fill(a.World, a.Hero);
+        for (int m = 0; m < 12; m++) a.Clock.Tick(a.World, 60_000);
+        Fill(a.World, a.Hero);
+        Assert.False(BodyCare.Underway(a.World, a.Hero));
+        return a;
+    }
+
+    private static void Fill(WorldState world, Npc npc)
+    {
+        long now = world.CurrentDate.TotalHours;
+        npc.SetHunger(95, now);
+        npc.SetThirst(95, now);
+        npc.SetSleep(95, now);
+    }
+
+    /// <summary>Segura o corpo: um golpe que ele leva, sem a reação dele (quem revida ou foge está ocupado com isso), ou a forma longa.</summary>
+    private static void Hold(PowerArena a, bool fight)
+    {
+        if (!fight) Assert.True(PowerForms.Switch(a.World, a.Ctx, a.Hero, Shape).IsSuccess);
+        else
+        {
+            PowerCombat.Hit(a.World, a.Ctx, a.Other, a.Hero, "fogo", 1, Ms(a.World));
+            a.Hero.SetCombat(a.Hero.Combat! with { Reaction = CombatReaction.None, ReactionUntilMs = 0, RetaliateAtMs = 0 });
+        }
+        Assert.True(PlayerStance.Holds(a.World, a.Hero));
+    }
+
+    /// <summary>Passa o tempo com o corpo acordado a cada passo, até <paramref name="until"/>.</summary>
+    private static bool Awake(PowerArena a, int steps, int stepMs, Func<bool> until)
+    {
+        for (int i = 0; i < steps; i++)
+        {
+            if (until()) return true;
+            PlayerCommands.WakeNow(a.World, a.Hero);
+            a.Clock.Tick(a.World, stepMs);
+        }
+        return until();
+    }
+
+    /// <summary>A sede urgente que ainda não mata (25) espera o fim da luta e da forma; acabadas, o corpo vai beber.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Without_the_catalog_the_body_stays_in_the_fight_and_in_the_form_and_goes_when_they_end(bool fight)
+    {
+        var a = Village();
+        a.Hero.SetThirst(25, a.World.CurrentDate.TotalHours);
+        Hold(a, fight);
+
+        Assert.False(Awake(a, fight ? 50 : 60, fight ? 1000 : 60_000, () => BodyCare.Underway(a.World, a.Hero)), $"largou para {a.Hero.CurrentAction}");
+        Assert.True(PlayerStance.Holds(a.World, a.Hero));
+
+        if (!fight) Assert.True(PowerCommands.Form(a.World, a.Ctx, a.Hero, null).IsSuccess);
+        Assert.True(Awake(a, 60, 60_000, () => BodyCare.Underway(a.World, a.Hero)), $"não foi: {a.Hero.CurrentAction}");
+        Assert.False(PlayerStance.Holds(a.World, a.Hero));
+    }
+
+    /// <summary>O cuidado que já começou para no golpe e na troca de forma, na hora.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_care_under_way_stops_at_the_blow_and_at_the_form(bool fight)
+    {
+        var a = Village();
+        a.Hero.SetThirst(25, a.World.CurrentDate.TotalHours);
+        Assert.True(Awake(a, 60, 60_000, () => BodyCare.Underway(a.World, a.Hero)), $"não foi: {a.Hero.CurrentAction}");
+
+        Hold(a, fight);
+
+        Assert.Equal(ActionType.Idle, a.Hero.CurrentAction);
+        Assert.False(BodyCare.Underway(a.World, a.Hero));
+    }
+
+    /// <summary>A sede que mata (10) vence a luta e a forma. Atendida, o corpo volta a ficar: a fome urgente que não mata não o tira da forma.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Without_the_catalog_the_thirst_that_kills_wins(bool fight)
+    {
+        var a = Village();
+        var (world, npc) = (a.World, a.Hero);
+        npc.SetThirst(10, world.CurrentDate.TotalHours);
+        Hold(a, fight);
+
+        Assert.True(Awake(a, 50, 1000, () => BodyCare.Underway(world, npc)), $"não foi: {npc.CurrentAction}");
+        Assert.True(PlayerStance.Holds(world, npc));
+        if (fight) return;
+
+        Assert.True(Awake(a, 12 * 60, 60_000, () => npc.ThirstAt(world.CurrentDate.TotalHours) > 30 && !BodyCare.Underway(world, npc)),
+            $"sede {npc.ThirstAt(world.CurrentDate.TotalHours)}, {npc.CurrentAction}");
+        Assert.Equal(Shape, a.State.Runtime!.FormId);
+        npc.SetHunger(25, world.CurrentDate.TotalHours);
+        Assert.False(Awake(a, 60, 60_000, () => BodyCare.Underway(world, npc)), $"largou para {npc.CurrentAction}");
+    }
+
+    /// <summary>Sem o catálogo a reserva cheia também encerra a carga, na hora, mesmo depois de outro despertar no meio.</summary>
+    [Fact]
+    public void Without_the_catalog_a_full_reserve_ends_the_charge()
+    {
+        var a = Village();
+        Assert.True(PowerCommands.Charge(a.World, a.Ctx, a.Hero, true).IsSuccess);
+        long full = PowerCommands.FullAtMs(a.World, a.Hero)!.Value;
+        PlayerCommands.WakeNow(a.World, a.Hero);
+        a.Clock.Tick(a.World, 1000);
+        Assert.InRange(a.World.PendingWakeMsOf(a.Hero.Id.Value)!.Value, Ms(a.World), full);
+
+        while (Ms(a.World) + 1000 < full)
+        {
+            Assert.NotNull(a.State.Runtime!.ChargeFromMs);
+            a.Clock.Tick(a.World, 1000);
+        }
+        for (int i = 0; i < 3; i++) a.Clock.Tick(a.World, 1000);
+
+        Assert.Null(a.State.Runtime!.ChargeFromMs);
+        Assert.False(PlayerStance.Holds(a.World, a.Hero));
+    }
+
+    /// <summary>No sandbox, o catálogo cuida de quem tem casa; quem não tem e está numa forma longa bebe pelo caminho de quem não tem casa, em vez de morrer de sede. A forma segue.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void With_the_catalog_who_has_no_home_drinks_during_a_long_form_and_lives()
+    {
+        var root = SandboxFixtures.Parse();
+        root["Seed"] = 11;
+        root["Extraordinary"] = JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [ {{PowerArena.Power("brasa", extra: Energy)}} ] }""");
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var (world, clock) = loaded.Value;
+        clock.Run(world, 24);
+        var npc = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "brasa").IsSuccess);
+        Assert.True(new PlayerService(new AllEvents()).Incarnate(world, npc.Id, "alan").IsSuccess);
+        world.FindHousehold(npc.Household!.Value)!.Evict(world.CurrentDate.TotalHours);
+        npc.ExitBuilding();
+        Assert.True(PowerForms.Switch(world, ctx, npc, Shape).IsSuccess);
+
+        int zero = 0, worst = 0;
+        bool drank = false;
+        for (int h = 0, before = 100; h < 60 && npc.IsAlive; h++)
+        {
+            var (step, ticks) = world.Players.Time.CapStep(WorldMillis.PerHour);
+            clock.Run(world, ticks, step);
+            long now = world.CurrentDate.TotalHours;
+            int thirst = npc.ThirstAt(now);
+            (drank, before) = (drank || thirst > before, thirst);
+            zero = thirst == 0 || npc.HungerAt(now) == 0 ? zero + 1 : 0;
+            worst = Math.Max(worst, zero);
+        }
+
+        Assert.True(npc.IsAlive, $"morreu: {BodyPeril.LossOf(world, "alan")?.Text}");
+        Assert.True(drank);
+        Assert.InRange(worst, 0, 12);
+        Assert.Equal(Shape, world.CarrierOf(npc.Id)!.Runtime!.FormId);
+    }
+}
