@@ -283,7 +283,10 @@ public class Coat359Tests
             if (seed is 275 or 11 or 280) { dirty += flag.Dirty; coatWorn += flag.CoatWorn; } // só estas três na conta da sujeira: as outras, limpas, folgariam o limite
 
             Assert.True(flag.Samples > 2000 && control.Samples > 2000, $"pouco frio para medir ({flag.Samples}, {control.Samples})");
-            Assert.True(share < 0.06 && share < before / 3, $"fora de alcance {share:P1} com a flag, {before:P1} sem (semente {seed})");
+            // #607: contra o controle conta só o que a regra decide, a peça no varal da lavagem ou parada no cesto; a chuva molha o agasalho nos dois braços (na 11, com a flag, os 76 fora de alcance são todos de chuva).
+            // Antes a razão levava a chuva junto e passava por pouco (2,7% contra 8,6%, teto de 1/3); sem ela, 0,0% contra 4,1% na 11 e 2,3% contra 22,6% na 275, teto de 1/5. Em 12 sementes a pior razão é 0,10
+            double washed = (flag.OutOfReach - flag.Rained) / (double)flag.Samples, washedBefore = (control.OutOfReach - control.Rained) / (double)control.Samples;
+            Assert.True(share < 0.06 && share < before && washed < washedBefore / 5, $"fora de alcance {share:P1} com a flag, {before:P1} sem; pela lavagem {washed:P1} contra {washedBefore:P1} (semente {seed})");
             // #368: a parte do frio acordado com ele vestido (as duas corridas têm amostras diferentes: na 280 a diferença de amostras, 93, passa a diferença de vestido, 16)
             double worn = flag.CoatWorn / (double)flag.Samples, wornBefore = control.CoatWorn / (double)control.Samples;
             wornGain += (worn - wornBefore) / seeds.Length;
