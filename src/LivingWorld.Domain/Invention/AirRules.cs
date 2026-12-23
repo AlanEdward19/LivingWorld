@@ -30,6 +30,12 @@ public sealed record AirRules
     public int WindMmS { get; init; } = 5000;
     public int SafeWindMmS { get; init; } = 8000;
 
+    /// <summary>A rajada, em vezes (‰) o vento médio: a força vai com o quadrado, e é ela que a armação tem de aguentar.</summary>
+    public int GustPm { get; init; } = 1500;
+
+    /// <summary>Quanto (‰ da meia largura) o peso pode puxar de lado antes de a lâmina presa deitar.</summary>
+    public int TiltPm { get; init; } = 100;
+
     /// <summary>Coeficiente de sustentação (‰) de uma lâmina plana inclinada no vento, e quantas vezes a sustentação passa do arrasto (‰)
     /// numa asa plana e grosseira.</summary>
     public int LiftPm { get; init; } = 800;
@@ -90,7 +96,7 @@ public sealed record AirRules
             (nameof(LossWm2K), LossWm2K, 0, 1000), (nameof(FuelKJPerKg), FuelKJPerKg, 1, 200_000), (nameof(FuelEfficiencyPm), FuelEfficiencyPm, 1, 1000),
             (nameof(GasTightPm), GasTightPm, 0, 1000), (nameof(MinFireMinutes), MinFireMinutes, 0, 1440), (nameof(WindMmS), WindMmS, 1, 50_000),
             (nameof(SafeWindMmS), SafeWindMmS, 0, 50_000), (nameof(LiftPm), LiftPm, 0, 5000), (nameof(LiftToDragPm), LiftToDragPm, 1, 100_000),
-            (nameof(PanelThinness), PanelThinness, 1, 1000), (nameof(LineGramsPerM), LineGramsPerM, 1, 10_000), (nameof(LineMinutes), LineMinutes, 0, 1440),
+            (nameof(PanelThinness), PanelThinness, 1, 1000), (nameof(GustPm), GustPm, 1000, 5000), (nameof(TiltPm), TiltPm, 0, 1000), (nameof(LineGramsPerM), LineGramsPerM, 1, 10_000), (nameof(LineMinutes), LineMinutes, 0, 1440),
             (nameof(LinePm), LinePm, 0, 1000), (nameof(LaunchMinutes), LaunchMinutes, 0, 1440), (nameof(IdeaPm), IdeaPm, 0, 1000),
             (nameof(MishapPm), MishapPm, 0, 1000), (nameof(TrialHeightMm), TrialHeightMm, 0, 1_000_000), (nameof(FlightHeightMm), FlightHeightMm, 0, 10_000_000),
             (nameof(HalfLethalFallMm), HalfLethalFallMm, 1, 1_000_000), (nameof(FallDragPm), FallDragPm, 1, 5000),

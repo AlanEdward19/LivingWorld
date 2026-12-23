@@ -9,12 +9,13 @@ ninguém tenta. Nada proíbe voar e nada diz como: a busca compõe partes, a son
 
 ## A sonda (`PhysicsEvaluator.Fly`)
 - **Lâmina no vento**: parte chata no plano do chão; ergue ½ · ρ · v² · C · A. O pano só puxa: sem varas que atravessem os dois
-  sentidos do vão, dobra. As varas aguentam o peso espalhado (M = P · L / 8) com a segurança e a junção de sempre.
+  sentidos do vão, dobra. As varas aguentam o peso espalhado (M = P · L / 8) com a segurança e a junção de sempre, e têm de aguentar a
+  **rajada** (1,5 vez o vento médio, 2,25 vezes a força), não só o vento. Peso mais para um lado do que as lâminas: **vira**.
 - **Ar quente**: o oco que segura o ar ergue ρ · V · ΔT / (T + ΔT), menos a peça e a lenha. A lenha repõe o calor perdido pela área.
   A caixa oca é aberta de um lado e vai de boca para baixo.
 - **Força própria**: peso W em que W · v ÷ (L/D) cabe na potência de uma pessoa (75 W), ou seja, W³ = P² · (L/D)² · ρ · C · A / 2.
   Com lâminas que uma pessoa ergueria, dá uma fração do peso dela: por isso ninguém voa batendo asa.
-- **Falhas**: pesa mais do que o ar leva; quebra; ergue, mas não o bastante para o que se quer.
+- **Falhas**: pesa mais do que o ar leva; quebra na rajada; vira; ergue, mas não o bastante para o que se quer.
 
 ## O que se faz com o que voa
 - **Linha**: a peça presa leva uma linha para a outra margem, e o vau guiado por ela custa metade. Precedente: em 1848 uma pipa levou a
@@ -38,6 +39,7 @@ Entram na lista por `Air.Materials`, com id próprio, e não aparecem nas outras
 | Altura que mata metade: 14,8 m (48 pés) | estudo de quedas, 2017 | https://journals.sagepub.com/doi/abs/10.1177/1460408616689807 |
 | Ar de dentro 80 K mais quente | ordem de grandeza dos balões de fogo | escolha nossa |
 | Perda 7 W/m²K, lenha 15 MJ/kg, metade aproveitada | ordem de grandeza | escolha nossa |
+| Rajada 1,5 vez o vento médio; torta acima de 10% da meia largura | escolha nossa | **precisa de conferência** |
 | Vento seguro 8 m/s, acidente 5‰, linha 2 g/m | escolha nossa | dado do cenário |
 
 ## O que fica de fora

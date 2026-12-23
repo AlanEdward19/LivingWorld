@@ -4,14 +4,16 @@ namespace LivingWorld.Domain.Invention;
 /// o ar quente ergue nos ocos, o que a força de uma pessoa sustenta sem linha, e o que a armação e o pano aguentam.</summary>
 public readonly record struct Flight(
     FailureMode Failure, long MassG, long WindLiftG, long GasLiftG, long OwnLiftG, long FrameHoldsG, long BagHoldsG, long FuelGPerHour,
-    int OwnSpeedMmS, long PanelMm2, int BuildMinutes)
+    int OwnSpeedMmS, long PanelMm2, int BuildMinutes, bool Tilts = false)
 {
     public bool Works => Failure == FailureMode.None;
 
-    /// <summary>O que sobe preso por uma linha com este vento, além da peça: a lâmina no vento ou o oco com ar quente.</summary>
+    /// <summary>O que sobe preso por uma linha com este vento, além da peça: a lâmina no vento ou o oco com ar quente. A lâmina torta vira, e a
+    /// armação tem de aguentar o que a rajada ergue, não só o vento médio.</summary>
     public long LineG(AirRules air, int windMmS)
     {
-        long wind = (long)Int128.Min(FrameHoldsG, (Int128)WindLiftG * windMmS * windMmS / ((long)air.WindMmS * air.WindMmS)) - MassG;
+        Int128 lift = (Int128)WindLiftG * windMmS * windMmS / ((long)air.WindMmS * air.WindMmS);
+        long wind = Tilts || lift * air.GustPm * air.GustPm / 1_000_000 > FrameHoldsG ? 0 : (long)lift - MassG;
         return Math.Max(0, Math.Max(wind, windMmS <= air.SafeWindMmS ? GasG(air, 0) : 0));
     }
 
@@ -35,7 +37,7 @@ public static partial class PhysicsEvaluator
     {
         var air = rules.Air ?? throw new ArgumentException("Air: regra ausente", nameof(rules));
         if (!IsBuildable(parts, materials)) return new Flight(FailureMode.Invalid, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        long massG = 0, gasG = 0, bagMm2 = 0, bagHoldsG = 0, panelMm2 = 0, minutes = 0;
+        long massG = 0, momentG = 0, momentA = 0, gasG = 0, bagMm2 = 0, bagHoldsG = 0, panelMm2 = 0, minutes = 0;
         int xMin = int.MaxValue, xMax = int.MinValue, yMin = int.MaxValue, yMax = int.MinValue;
         bool moved = false;
         for (int i = 0; i < parts.Count; i++)
@@ -47,6 +49,7 @@ public static partial class PhysicsEvaluator
             long bodyG = (outer - cavity) * m.DensityKgM3 / Million;
             long coatG = coat is null ? 0 : Surface(p) * rules.CoatingMm * coat.DensityKgM3 / Million;
             massG += bodyG + coatG;
+            momentG += (bodyG + coatG) * p.OffsetYMm;
             // a lâmina que se molda não se escava: o oco dela não custa trabalho
             minutes += bodyG * (m.GatherMinutesPerKg + m.WorkMinutesPerKg) / 1000
                 + (m.Formable ? 0 : cavity * m.DensityKgM3 / Million * m.WorkMinutesPerKg / 1000)
@@ -63,6 +66,7 @@ public static partial class PhysicsEvaluator
             }
             if (p.Shape != PartShape.Box || (long)p.HeightMm * air.PanelThinness > Math.Min(p.LengthMm, p.WidthMm)) continue;
             panelMm2 += (long)p.LengthMm * p.WidthMm;
+            momentA += (long)p.LengthMm * p.WidthMm * p.OffsetYMm;
             moved |= i > 0 && p.Joint is JointKind.Hinge or JointKind.Flexible;
             xMin = Math.Min(xMin, p.OffsetXMm - p.LengthMm / 2);
             xMax = Math.Max(xMax, p.OffsetXMm + p.LengthMm / 2);
@@ -72,11 +76,15 @@ public static partial class PhysicsEvaluator
 
         long windG = 0, ownG = 0, frameG = 0;
         int ownSpeed = 0;
+        bool tilts = false;
         if (panelMm2 > 0)
         {
             Int128 lift = (Int128)air.DensityGM3 * air.LiftPm * panelMm2;
             windG = (long)(lift * air.WindMmS * air.WindMmS / 2 / 1_000_000_000_000 / rules.GravityMmS2);
             frameG = Math.Min(FrameHoldsG(parts, materials, rules, xMax - xMin, alongY: false), FrameHoldsG(parts, materials, rules, yMax - yMin, alongY: true));
+            // o vento puxa pelo meio das lâminas e o peso pelo meio da massa: se um fica ao lado do outro, a peça deita para esse lado
+            tilts = windG > massG && massG > 0
+                && Int128.Abs((Int128)momentA / panelMm2 * massG - momentG) * 2000 > (Int128)(yMax - yMin) * air.TiltPm * (windG - massG);
             if (moved) // sem parte que se mexa contra o ar, a força da pessoa não vira empuxo
             {
                 Int128 power = (Int128)rules.HumanPowerW * rules.PlateEfficiencyPm; // mW
@@ -87,10 +95,10 @@ public static partial class PhysicsEvaluator
         }
         long fuel = (long)((Int128)bagMm2 * air.LossWm2K * air.FireHeatK * 3600 / 1000 / ((long)air.FuelKJPerKg * air.FuelEfficiencyPm));
         var flight = new Flight(FailureMode.None, massG, windG, gasG, ownG, frameG, bagHoldsG, gasG > 0 ? fuel : 0, ownSpeed, panelMm2,
-            (int)Math.Min(int.MaxValue / 4, minutes));
+            (int)Math.Min(int.MaxValue / 4, minutes), tilts);
         if (flight.LineG(air, air.WindMmS) > 0 || flight.FreeG(air, 0) > 0) return flight;
-        // ergueria a si mesma se a armação aguentasse: quebra; senão, pesa mais do que o ar leva
-        return flight with { Failure = Math.Max(windG, ownG) > massG ? FailureMode.Breaks : FailureMode.TooHeavy };
+        // ergueria a si mesma se não fosse torta (vira) ou se a armação aguentasse (quebra); senão, pesa mais do que o ar leva
+        return flight with { Failure = tilts ? FailureMode.Capsizes : Math.Max(windG, ownG) > massG ? FailureMode.Breaks : FailureMode.TooHeavy };
     }
 
     /// <summary>Quanto peso (g) espalhado as peças que não dobram aguentam num eixo do vão das lâminas.</summary>

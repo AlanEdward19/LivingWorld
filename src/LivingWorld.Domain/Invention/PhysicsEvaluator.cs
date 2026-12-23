@@ -257,7 +257,8 @@ public static partial class PhysicsEvaluator
         {
             PartShape.Box => (long)(p.LengthMm - 2 * w) * (p.WidthMm - 2 * w) * (p.HeightMm - w),
             PartShape.Sphere => Sphere(p.LengthMm - 2 * w),
-            _ => Cylinder(p.WidthMm - 2 * w, Math.Max(0, p.LengthMm - 2 * w)),
+            PartShape.Cylinder => Cylinder(p.WidthMm - 2 * w, Math.Max(0, p.LengthMm - 2 * w)),
+            _ => OuterVolume(p with { LengthMm = (short)Math.Max(0, p.LengthMm - 2 * w), WidthMm = (short)(p.WidthMm - 2 * w) }), // #178: as pontas redondas também por dentro
         };
     }
 

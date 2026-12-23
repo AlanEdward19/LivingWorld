@@ -27,7 +27,7 @@ internal static class AirInvention
         if (!f.Works)
             return new Judgment(false, false, f.Failure, f.Failure switch
             {
-                FailureMode.Breaks => 300_000,
+                FailureMode.Breaks or FailureMode.Capsizes => 300_000,
                 FailureMode.TooHeavy => 200_000 - Math.Min(150_000, (f.MassG - Math.Max(f.WindLiftG, f.GasLiftG)) / 10),
                 _ => 0,
             });
@@ -182,7 +182,7 @@ internal static class AirInvention
     private static void CountFailure(InventionTally tally, FailureMode mode)
     {
         tally.AirPrototypeFailures++;
-        if (mode == FailureMode.Breaks) tally.AirBroke++;
+        if (mode is FailureMode.Breaks or FailureMode.Capsizes) tally.AirBroke++;
         else if (mode == FailureMode.TooHeavy) tally.AirTooHeavy++;
         else tally.AirTooSmall++;
     }
