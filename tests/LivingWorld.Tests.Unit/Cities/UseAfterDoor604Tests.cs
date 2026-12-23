@@ -68,21 +68,23 @@ public class UseAfterDoor604Tests
     }
 
     [Theory]
-    [InlineData(Fine)]
-    [InlineData(3_600_000)] // no Δ de uma hora o passo cabe no tick: a chegada é na hora, não no tick seguinte
-    public void An_npc_follows_the_same_rule_and_arrives_when_the_step_ends(int deltaMs)
+    [InlineData(Fine, 1000)]
+    [InlineData(Fine, 1033)] // o passo real dura milissegundos quebrados: acaba no meio de um tick
+    [InlineData(3_600_000, 1000)] // no Δ de uma hora o passo cabe no tick: a chegada é na hora, não no tick seguinte
+    public void An_npc_follows_the_same_rule_and_arrives_when_the_step_ends(int deltaMs, int stepMs)
     {
         var (world, clock, service, marina, home, piece, use) = House(throughDoor: false);
         Assert.True(service.SetTickDelta(world, "alan", deltaMs).IsSuccess);
-        long ready = world.CurrentDate.TotalMilliseconds + 1000;
-        marina.Step(ready, 0, world.CurrentDate.TotalMilliseconds);
+        long began = world.CurrentDate.TotalMilliseconds, ready = began + stepMs;
+        marina.Step(ready, 0, began);
 
         var begun = ObjectUsage.Begin(world, Ctx(world), marina, home, piece, use);
 
         Assert.True(begun.IsSuccess, begun.Error);
         for (int i = 0; i < 10 && marina.BodyTask is { Doing: false }; i++) clock.Tick(world, deltaMs);
         Assert.True(marina.BodyTask is { Doing: true });
-        Assert.Equal(deltaMs == Fine ? ready : ready - 1000, marina.BodyTask!.StartedAtMs);
+        if (deltaMs == Fine) Assert.InRange(marina.BodyTask!.StartedAtMs, ready, ready + Fine - 1); // no primeiro tick depois do passo, sem andada fina
+        else Assert.Equal(began, marina.BodyTask!.StartedAtMs);
     }
 
     [Fact]
@@ -134,5 +136,62 @@ public class UseAfterDoor604Tests
         Assert.Equal(first.StartedAtMs, npc.BodyTask!.StartedAtMs);
         arm.Clock.Tick(arm.World, 60_000);
         Assert.Equal(first.Units, npc.CarriedQuantity); // a última unidade saiu na hora marcada
+    }
+
+    [Theory]
+    [InlineData(SocialInteractions.Action)]
+    [InlineData(Fainting.FaintAction)]
+    public void A_short_task_in_course_is_not_replaced_by_a_cut(string action)
+    {
+        var (arm, npc, service, _) = InTheWoods(3);
+        var tree = Assert.Single(PlayerService.Reach(arm.World, "alan")!, o => o.Kind == "nature");
+        long now = arm.World.CurrentDate.TotalMilliseconds;
+        var task = new BodyTask(action, now, now + 60_000) { Use = "chat", Partner = npc.Id.Value + 1, Doing = true, LastMs = now };
+        npc.SetBodyTask(task);
+        npc.Step(task.UntilMs, 0, now);
+        if (action == Fainting.FaintAction) Ctx(arm.World).ScheduleEventAtMs(task.UntilMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{now}|fw");
+
+        Assert.DoesNotContain(PlayerService.Reach(arm.World, "alan")!, o => o.Kind == "nature");
+        Assert.False(service.Interact(arm.World, "alan", "nature", tree.Id, "gather").IsSuccess);
+        Assert.Equal(task, npc.BodyTask); // antes: o corte entrava no lugar da conversa, e o desmaiado levantava sem voltar a si
+        if (action != Fainting.FaintAction) return;
+        arm.Clock.Tick(arm.World, 60_000);
+        Assert.False(Fainting.Down(npc), "volta a si na hora marcada");
+    }
+
+    [Theory]
+    [InlineData(PlayerGo.Action, false)]
+    [InlineData(ObjectUsage.Action, true)]
+    public void Going_somewhere_or_an_idle_pastime_yields_to_the_cut(string action, bool auto)
+    {
+        var (arm, npc, service, _) = InTheWoods(3);
+        long now = arm.World.CurrentDate.TotalMilliseconds;
+        npc.SetBodyTask(new BodyTask(action, now, now + 60_000) { Use = "relax", Auto = auto, LastMs = now });
+
+        var tree = Assert.Single(PlayerService.Reach(arm.World, "alan")!, o => o.Kind == "nature");
+        var cut = service.Interact(arm.World, "alan", "nature", tree.Id, "gather");
+
+        Assert.True(cut.IsSuccess, cut.Error);
+        Assert.Equal(PlayerTasks.Gather, npc.BodyTask!.Action);
+    }
+
+    [Fact]
+    public void Talking_right_after_the_door_is_accepted_and_starts_when_the_step_ends()
+    {
+        var (world, clock, _, marina, _, _, _) = House(throughDoor: true);
+        var other = world.Npcs.Single(n => n.Id != marina.Id);
+        other.MoveTo(PlayerGround.PoseOf(world, marina), 0);
+        long now = world.CurrentDate.TotalMilliseconds, ready = marina.StepReadyAtMs;
+        other.Step(now, 0, now);
+        other.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, now);
+
+        var talk = SocialInteractions.Start(world, Ctx(world), marina, other, "chat");
+
+        Assert.True(talk.IsSuccess, talk.Error); // antes: "conflict: social: você está no meio de outra coisa"
+        Assert.True(talk.Value!.Accepted, talk.Value.Note);
+        Assert.True(marina.BodyTask is { Action: SocialInteractions.Action, Doing: false }, "a conversa espera o passo acabar");
+        for (int i = 0; i < 200 && marina.BodyTask is { Doing: false }; i++) clock.Tick(world, Fine);
+        Assert.True(marina.BodyTask is { Action: SocialInteractions.Action, Doing: true }, "a conversa acontece");
+        Assert.True(marina.BodyTask!.StartedAtMs >= ready, "só depois de o passo acabar");
     }
 }

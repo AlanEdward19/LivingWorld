@@ -162,7 +162,7 @@ public static class ObjectUsage
         {
             if (start > now) // #604: a chegada espera o passo acabar (o evento a faz em Walk)
             {
-                npc.SetBodyTask(task);
+                npc.SetBodyTask(task with { Waits = true });
                 ctx.ScheduleEventAtMs(start, BodyTaskSystem.SystemName, Payload(npc, now));
                 return Result<Unit>.Ok(Unit.Value);
             }
@@ -254,7 +254,7 @@ public static class ObjectUsage
 
     private static void Walk(WorldState world, TickContext ctx, Npc npc, BodyTask task, UseTarget target, long now)
     {
-        if (!world.FineTime || npc.ControllerId is null && now <= task.LastMs) // #604: o NPC que esperou o passo acabar chega na hora, como em Begin
+        if (!world.FineTime || npc.ControllerId is null && task.Waits) // #604: o NPC que esperou o passo acabar chega na hora, como em Begin
         {
             Place(world, npc, target);
             Arrive(world, ctx, npc, target, now);
@@ -280,7 +280,7 @@ public static class ObjectUsage
             return;
         }
 
-        npc.SetBodyTask(task with { LastMs = now, UntilMs = Math.Max(task.UntilMs, now + Math.Max(4000, world.TickDeltaMs + 1)) }); // #301: a caminho até o próximo passo da andada; no passo largo do admin (5 min) a decisão do tick seguinte trocava o destino antes de o corpo andar (a refeição e o copo se revezavam e ninguém chegava)
+        npc.SetBodyTask(task with { LastMs = now, Waits = false, UntilMs = Math.Max(task.UntilMs, now + Math.Max(4000, world.TickDeltaMs + 1)) }); // #301: a caminho até o próximo passo da andada; no passo largo do admin (5 min) a decisão do tick seguinte trocava o destino antes de o corpo andar (a refeição e o copo se revezavam e ninguém chegava)
         ctx.ScheduleEventAtMs(now + Math.Max(1, world.TickDeltaMs), BodyTaskSystem.SystemName, Payload(npc, task.StartedAtMs));
     }
 

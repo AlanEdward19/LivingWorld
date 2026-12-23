@@ -182,8 +182,14 @@ public static partial class PlayerInteractions
     /// recusa; o passo curto (o de um segundo, o da porta) acaba e a ação começa em seguida.</summary>
     internal static bool LongStep(Npc npc, long nowMs) => npc.StepReadyAtMs - nowMs > LongTaskMs;
 
-    /// <summary>#604: o corte em curso segura o corpo até o fim, mesmo nos últimos minutos: outro corte por cima perderia a unidade que falta.</summary>
-    private static bool Cutting(Npc npc) => npc.BodyTask is { Action: PlayerTasks.Gather };
+    /// <summary>#604: o que impede de começar a cortar: qualquer tarefa em curso (conversa, desmaio, outro corte: por cima, o efeito dela se perderia)
+    /// ou o passo longo. O "ir até" e o passatempo por vontade (#279) cedem ao comando.</summary>
+    private static bool HeldFromGather(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }) return false;
+        if (LongStep(npc, nowMs) || LivingWorld.Simulation.Objects.Fainting.Holds(npc)) return true;
+        return PlayerTasks.Of(world, npc) is { } busy && busy.Action != PlayerGo.Action;
+    }
 
     /// <summary>#237: o alcance da água, em milésimos de célula, do corpo (posição fina) à borda mais perto da célula d'água: uma célula
     /// (1,5 m, o braço e uma inclinada). Antes valia a vizinhança 3×3 da célula do corpo, até ~3 m da água e através da parede.</summary>
@@ -225,7 +231,7 @@ public static partial class PlayerInteractions
     {
         var rules = world.StreetRules;
         if (!world.StreetsOn || rules.HouseGatherHours <= 0 || rules.HouseMaterialUnits <= 0
-            || Cutting(npc) || LongStep(npc, world.CurrentDate.TotalMilliseconds)) return;
+            || HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return;
         var resource = new ResourceType(rules.HouseMaterialResourceId);
         if (PlayerTasks.Room(world, npc, resource) <= 0) return; // mãos cheias, ou com outra coisa
         if (PlayerNature.NearestWithinReach(world, at, npc.Fine is { } f && f.CellX == at.X && f.CellY == at.Y ? PlayerWalk.Projected(world, npc, f) : npc.Fine) is not { } tree) return;
@@ -247,13 +253,14 @@ public static partial class PlayerInteractions
         var resource = new ResourceType(offer.Resources[0].ResourceId);
         if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
         long now = world.CurrentDate.TotalMilliseconds;
-        if (Cutting(npc) || LongStep(npc, now)) return Fail($"{PlayerCommands.Conflict} gather: o corpo ainda está ocupado");
+        if (HeldFromGather(world, npc, now)) return Fail($"{PlayerCommands.Conflict} gather: o corpo ainda está ocupado");
         var home = npc.Household is { } h ? world.FindHousehold(h)?.Location : null;
         var wood = new CellCoord(offer.X, offer.Y);
         long left = PlayerNature.Left(world, wood, now);
         if (left <= 0) return Fail($"{PlayerCommands.Conflict} gather: a árvore já não tem madeira");
         if (PlayerTasks.Room(world, npc, resource) <= 0) return Fail($"{PlayerCommands.Conflict} gather: as mãos estão cheias");
         var (units, perUnitMs) = PlayerTasks.CutSession(world, npc, resource, home ?? wood, wood, quantity, left);
+        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, resource, wood, units, perUnitMs);
         return Done(offer, "gather", units, 0);
