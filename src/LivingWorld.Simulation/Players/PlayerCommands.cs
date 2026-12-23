@@ -106,6 +106,17 @@ public static class PlayerCommands
     {
         var npc = world.FindNpc(npcId);
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
+        if (ActRefusal(world, npc, action, powerId) is { } refused) return refused;
+        if (action == ActionType.Work && PossessorLore.WorkRefusal(world, npc) is { } unknown) return Result<Unit>.Fail(unknown);
+        npc.SetControlledAction(action, powerId);
+        WakeNow(world, npc); // AD-197c: o corpo conduzido obedece no próximo tick fino, não na hora cheia
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>Por que a ordem não vale para este corpo agora, sem mudar o mundo; nulo se vale. O que quem possui ainda não sabe
+    /// do ofício (#209) fica com quem chama.</summary>
+    internal static Result<Unit>? ActRefusal(WorldState world, Npc npc, ActionType? action, string? powerId = null)
+    {
         if (PossessedByPower(world, npc) is { } taken) return taken;
         // #220: chorar é a voz da criança pequena (chama quem cuida, como a de todo bebê); para os demais, fora do que se escolhe
         if (action is { } chosen && !Choosable.Contains(chosen) && !(chosen == ActionType.Cry && PlayerBody.IsSmallChild(world, npc)))
@@ -113,10 +124,7 @@ public static class PlayerCommands
         if (action == ActionType.UsePower && !world.Players.Enabled) return Result<Unit>.Fail("action: fora do que o jogador pode escolher");
         if (action == ActionType.UsePower && !Carries(world, npc, powerId))
             return Result<Unit>.Fail("powerId: o NPC não porta esse poder");
-        if (action == ActionType.Work && PossessorLore.WorkRefusal(world, npc) is { } unknown) return Result<Unit>.Fail(unknown);
-        npc.SetControlledAction(action, powerId);
-        WakeNow(world, npc); // AD-197c: o corpo conduzido obedece no próximo tick fino, não na hora cheia
-        return Result<Unit>.Ok(Unit.Value);
+        return null;
     }
 
     /// <summary>AD-197c (ADR-0050, decisão 2): quem é tocado pelo jogador é despertado pelo evento, no próximo tick fino. De hora em

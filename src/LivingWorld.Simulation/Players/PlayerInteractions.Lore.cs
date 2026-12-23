@@ -54,9 +54,11 @@ public static partial class PlayerInteractions
     private static Result<InteractionResult> ChooseCraft(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer, int? resourceId)
     {
         if (offer.Resources.FirstOrDefault(r => r.ResourceId == resourceId) is not { } chosen) return Fail("resourceId: escolha um dos serviços da oferta");
-        if (PlayerCommands.PossessedByPower(world, npc) is { } taken) return Fail(taken.Error!);
+        // a ordem de trabalho vale antes de qualquer escrita: o comando recusado não muda o mundo (o replay confere a recusa)
+        if (npc.ControllerId is not { } player) return Fail($"{PlayerCommands.NotFound} jogador não controla este NPC");
+        if (PlayerCommands.ActRefusal(world, npc, ActionType.Work) is { } refused) return Fail(refused.Error!);
         var (right, note) = PossessorLore.ChooseCraft(world, ctx, npc, chosen.ResourceId);
-        if (right && PlayerCommands.Act(world, npc.Id, npc.ControllerId!, ActionType.Work) is { IsSuccess: false } busy) return Fail(busy.Error!);
+        if (right) _ = PlayerCommands.Act(world, npc.Id, player, ActionType.Work);
         return Result<InteractionResult>.Ok(new InteractionResult(offer.Kind, offer.Id, PossessorLore.CraftVerb, 0, 0, right ? "done" : "refused", note));
     }
 }

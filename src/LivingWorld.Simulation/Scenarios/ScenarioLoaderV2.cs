@@ -135,6 +135,8 @@ public static class ScenarioLoaderV2
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
         {
             var players = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson);
+            if (players is { Possession: null })
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
             if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
                 return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
             world.UsePlayers(players);

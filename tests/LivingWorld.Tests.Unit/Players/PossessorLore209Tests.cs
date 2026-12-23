@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
@@ -253,5 +254,66 @@ public class PossessorLore209Tests
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.False(loaded.IsSuccess);
         Assert.Contains(field, loaded.Error);
+    }
+
+    [Fact]
+    public void A_null_possession_block_is_refused_at_the_border_naming_the_field()
+    {
+        var root = SandboxFixtures.Parse();
+        root["Players"]!["Possession"] = null;
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(loaded.IsSuccess);
+        Assert.StartsWith("Players.Possession:", loaded.Error);
+    }
+
+    /// <summary>O jogador cria o mundo pelo menu: ali também quem possui não sabe nada da pessoa.</summary>
+    [Theory]
+    [InlineData("vila-pequena")]
+    [InlineData("cidade-media")]
+    [InlineData("grande-metropole")]
+    public void In_every_world_of_the_menu_the_possessor_does_not_know_the_person(string period)
+    {
+        var root = JsonNode.Parse(LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor(period))!;
+        root["InitialPopulation"] = 60; // a regra não depende do tamanho; o mundo inteiro só deixaria o teste lento
+        var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        clock.Run(world, 24 * 3);
+        var body = world.Npcs.First(n => n.IsAlive && n.Employer is not null && n.Household is { } h
+            && world.FindHousehold(h) is { Dwelling: not null, Members.Count: >= 2 });
+        Assert.True(new PlayerService(new BufferingWorldEventSink()).Incarnate(world, body.Id, "alan").IsSuccess);
+        var housemate = world.FindNpc(world.FindHousehold(body.Household!.Value)!.Members.First(m => m != body.Id))!;
+
+        Assert.NotEqual(housemate.Name, PossessorLore.NameFor(world, body, housemate));
+        Assert.True(PossessorLore.CraftUnknown(world, body));
+        Assert.StartsWith(PlayerCommands.Conflict, PlayerCommands.Act(world, body.Id, "alan", ActionType.Work).Error);
+    }
+
+    [Fact]
+    public void An_order_the_body_cannot_take_teaches_nothing()
+    {
+        const string power = "possess-power";
+        var (world, _) = ScenarioRunner.Create(4, extraordinary: new ExtraordinaryScenarioData(true,
+            [new PowerDescriptor(power, "test", ["control.possess"], "Active", [], "Guaranteed", [], [], [], [])]));
+        world.UsePlayers(Lore);
+        new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new BufferingWorldEventSink()).Run(world, 24);
+        var body = Pick(world);
+        if (body.Interior is not null) body.ExitBuilding();
+        body.MoveTo(PostOf(world, body).Location, world.CurrentDate.TotalHours);
+        var service = new PlayerService(new BufferingWorldEventSink());
+        Assert.True(service.Incarnate(world, body.Id, "alan").IsSuccess);
+        var offer = PlayerInteractions.Offers(world, body).First(o => o.Verbs.Contains(PossessorLore.CraftVerb));
+        int right = world.EconomyCatalog.Recipes[PostOf(world, body).LocationType.Id].Outputs.Keys.First();
+
+        // outra vontade toma o corpo, por poder: a ordem não vale, e escolher o serviço certo não pode ensinar nada
+        var owner = world.Npcs.First(n => n.IsAlive && n.Id != body.Id);
+        var look = new ExtraordinaryAppearanceState(1, "", "");
+        world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(owner.Id, [power], true, "active", look, null, world.CurrentDate.TotalHours));
+        world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(body.Id, [], false, "dormant", look, null, world.CurrentDate.TotalHours,
+            PossessedBy: owner.Id));
+        string before = WorldSnapshot.CanonicalHash(world);
+        var refused = service.Interact(world, "alan", offer.Kind, offer.Id, PossessorLore.CraftVerb, right);
+        Assert.False(refused.IsSuccess);
+        Assert.True(PossessorLore.CraftUnknown(world, body));
+        Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
+        Assert.True(service.Log.Records[^1].Refused); // vai ao registro como recusado, e o replay confere a recusa
     }
 }
