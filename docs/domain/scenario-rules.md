@@ -58,6 +58,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Needs` | `Needs`, campos de raiz | da vila | = | = | = | próprio | próprio | = | = | = |
 | `Ontogeny` | `Ontogeny` | humana | = | = | = | = | = | = | = | = |
 | `Perf` | — | tetos da vila | = | = | = | = | = | = | = | = |
+| `Period` | `Dynamics` | sem mudança de ofício | = | = | = | = | = | = | = | = |
 | `PlantSpecies` | — | da vila | = | = | = | = | = | = | = | = |
 | `Player` | `Players` | sem jogador | = | = | = | = | próprio | próprio | próprio | próprio |
 | `Population` | `LifeTableBrackets` | a tabela é obrigatória | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |

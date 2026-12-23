@@ -18,6 +18,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Population.Presence;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Scenarios;
@@ -82,6 +83,7 @@ public sealed class ScenarioRulesTests
         ["Invention"] = InventionRules.Default with { PantryNeedsPresence = false },
         ["Player"] = new PlayerRules { DeclareDeadAfterDays = 900 },
         ["Presence"] = PresenceRules.Default,
+        ["Period"] = new List<PeriodTransformationRule> { new(PeriodTransformationKind.Emerge, [], [97], 48) },
     };
 
     private static WorldState Loaded(string? json = null)
@@ -166,6 +168,8 @@ public sealed class ScenarioRulesTests
     [InlineData("""{"Disease":{"Diseases":[{"Id":1}]}}""", "Rules.Disease.Diseases")]
     [InlineData("""{"Climate":{"Preset":"Default","Weather":{"MeanTempC":[1,2]}}}""", "Rules.Climate.Weather.MeanTempC")]
     [InlineData("""{"Body":{"HeightMin":1}}""", "Rules.Body.HeightMin")]
+    [InlineData("""{"Period":[{"Kind":"Merge","SourceProfessionIds":[1],"TargetProfessionIds":[2]}]}""", "Rules.Period")]
+    [InlineData("""{"Period":[{"Kind":"Disappear","SourceProfessionIds":[99],"TargetProfessionIds":[]}]}""", "Rules.Period")]
     public void A_wrong_rule_fails_naming_the_field(string rules, string field)
     {
         var root = JsonNode.Parse(Base)!.AsObject();

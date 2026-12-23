@@ -148,6 +148,14 @@ public static class PeriodDefinitionValidator
         var behavior = behaviorResult.Value!;
         var economy = economyResult.Value!;
         var city = cityResult.Value!;
+        // #910: as mudanças do período; as de Rules.Period passam pela mesma conferência das do bloco Dynamics
+        if (rules.Over(nameof(WorldState.PeriodRules), dynamics.TransformationRules) is var changes && !ReferenceEquals(changes, dynamics.TransformationRules) && rules.Error is null)
+        {
+            dynamics = dynamics with { TransformationRules = changes };
+            if ((PeriodDynamicsLoader.WrongRule(changes) ?? ValidateProfessionReferences(population.Catalog, dynamics)) is { } wrongChange)
+                return Result<PeriodDefinition>.Fail(wrongChange.Replace("Dynamics.TransformationRules", "Rules.Period", StringComparison.Ordinal));
+        }
+
         var definition = new PeriodDefinition(
             mapResult.Value!, population with { Rules = demography, LifeTable = demography.LifeTable },
             behavior with { NeedsRules = rules.Over(nameof(WorldState.NeedsRules), behavior.NeedsRules) }, economy with { Rules = rules.Over(nameof(WorldState.EconomyRules), economy.Rules) },
