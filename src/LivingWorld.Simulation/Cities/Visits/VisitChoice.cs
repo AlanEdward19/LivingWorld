@@ -130,8 +130,10 @@ public static class VisitChoice
         double news = crime ? 1 : 0;
         var past = world.Ground!.Visits?.Past;
         long keep = (long)world.StreetRules.CityVisits!.NoveltyDays * world.Calendar.HoursPerDay;
-        foreach (var other in world.RelationshipTargetsOf(npc.Id))
+        var targets = world.RelationshipTargetsOf(npc.Id);
+        for (int i = 0; i < targets.Count; i++)
         {
+            var other = targets[i];
             if (world.FindNpc(other) is not { IsAlive: true } known) continue;
             if (known.City == city.Id) { news++; continue; }
             if (past is null) continue;
@@ -158,8 +160,9 @@ public static class VisitChoice
     private static bool LeavesChildAlone(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home)
     {
         bool child = false, adult = false;
-        foreach (var id in home.Members)
+        for (int i = 0; i < home.Members.Count; i++) // por índice, como as cidades: sem enumerador a cada pessoa
         {
+            var id = home.Members[i];
             if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true } m) continue;
             if (world.LifeStageRules.LifeStageOf(m.AgeYears(world.CurrentDate)) == LifeStage.Child) child = true;
             else if (CityVisits.Of(world, id.Value) is null) adult = true;
