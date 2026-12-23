@@ -29,9 +29,10 @@ public static class CrimeEventNarrator
             WorldEventKind.CrimeReported =>
                 $"{Who(0)} denunciou {Who(1)} por {Crime(At(3))}{(At(4) == "0" ? $" (acusação falsa: não foi {G(1, "ele", "ela")})" : "")}",
             WorldEventKind.Verdict => Verdict(At, Who, G),
-            WorldEventKind.Banished => At(3) == "fuga"
+            WorldEventKind.Banished => (At(3) == "fuga"
                 ? $"{Who(0)} fugiu da vila antes do julgamento por {Crime(At(2))}"
-                : $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {Crime(At(2))}",
+                : $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {Crime(At(2))}")
+                + (At(4) is "" or "0" ? "" : $"; {At(4)} moedas confiscadas para o caixa da cidade"),
             WorldEventKind.Executed => $"{Who(0)} foi {G(0, "enforcado", "enforcada")} por sentença",
             WorldEventKind.Homicide => $"{Who(0)} foi {G(0, "morto", "morta")} numa agressão",
             WorldEventKind.InheritanceDisputed => $"{Who(0)} e {Who(1)} brigaram pela herança de {Who(2)} ({At(3)} moedas)",

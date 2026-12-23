@@ -1,0 +1,24 @@
+{
+  "r": "number",
+  "sector": [
+    "number"
+  ],
+  "sectorLy": "number",
+  "systems": [
+    {
+      "class": "string",
+      "giant": "boolean",
+      "id": "string",
+      "kind": "string",
+      "luminosity": "number",
+      "mass": "number",
+      "name?": "string",
+      "pos": [
+        "number"
+      ],
+      "radius": "number",
+      "tempK": "number"
+    }
+  ],
+  "truncated": "boolean"
+}

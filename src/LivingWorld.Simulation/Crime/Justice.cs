@@ -384,20 +384,21 @@ internal static class Justice
         return ("multa", paid);
     }
 
-    /// <summary>Sai do mundo pela justiça (sentença ou fuga): a moeda fica com quem fica na casa (senão os herdeiros), o caso
-    /// amoroso acaba, a vaga na casa se fecha. A moeda do mundo não muda.</summary>
+    /// <summary>Sai do mundo pela justiça (sentença ou fuga): os bens ficam (<see cref="EstateSystem.Forfeit"/>: credores, depois quem
+    /// fica na casa ou os herdeiros, senão a cidade), o caso amoroso acaba, a vaga na casa se fecha. A moeda do mundo não muda. Vale
+    /// igual para quem o jogador controla: a pena é da pessoa.</summary>
     public static void Banish(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, string mode)
     {
         if (!npc.IsAlive) return;
-        long savings = npc.Wallet.Amount;
-        if (savings > 0 && Keeper(world, npc) is { } keeper && npc.TryDebitWallet(new Money(savings)).IsSuccess)
-            keeper.CreditWallet(new Money(savings));
         if (npc.Union?.AffairWith is { } lover && world.FindNpc(new NpcId(lover)) is { Union: { } theirs } other && theirs.AffairWith == npc.Id.Value)
             other.SetUnion(theirs with { AffairWith = null });
         npc.LeaveWorld(world.CurrentDate);
+        long bundle = world.CrimeRules!.Justice.BanishBundleCoin ?? world.TheftRules.MaxCoinTaken;
+        long toCity = EstateSystem.Forfeit(world, ctx, npc, Keeper(world, npc), bundle);
         world.AliveNpcIndex.OnDied(npc);
         world.ForgetHealthOf(npc.Id);
-        ctx.LogEvent(WorldEventKind.Banished, $"{npc.Id.Value}|{crime.Id}|{KindName(crime.Kind)}|{mode}", Theft.SourceName);
+        ctx.LogEvent(WorldEventKind.Banished,
+            $"{npc.Id.Value}|{crime.Id}|{KindName(crime.Kind)}|{mode}" + (toCity > 0 ? $"|{toCity}" : ""), Theft.SourceName);
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
             home.RemoveMember(npc.Id);
