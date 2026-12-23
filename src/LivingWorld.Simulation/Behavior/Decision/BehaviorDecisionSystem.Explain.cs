@@ -29,7 +29,7 @@ public sealed partial class BehaviorDecisionSystem
         var provision = ProvisionViewFor(world, npc, index);
         var decision = SelectByUtility(
             DecisionContextBuilder.Build(world, npc, now, provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
-                foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty),
+                foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty, marketDanger: provision.Danger),
             rules, world.EconomyRules, npc.CurrentAction, captureTrace: true, eligibility: eligibility,
             brainGains: world.BrainOn ? BrainMechanic.GainsFor(world.BrainRules!, npc, now) : null);
         var t = decision.Trace;

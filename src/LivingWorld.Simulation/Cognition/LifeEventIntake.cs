@@ -164,6 +164,9 @@ public static class LifeEventIntake
         void Offer(Npc? who, LifeEventKind kind, double scale)
         {
             if (who is not { IsAlive: true } || who.Id == dead.Id) return;
+            // #146: na família o afeto também pesa; sem vínculo registrado (o bebê, o irmão que mal conheceu) vale o parentesco
+            if (kind != LifeEventKind.FriendDied && rules.GriefByAffectionOrDefault > 0
+                && world.Relationships.TryGetValue(new RelationshipKey(who.Id, dead.Id), out var felt)) scale *= rules.ClosenessOf(felt.Affection);
             double current = mourned.TryGetValue(who.Id.Value, out var had) ? rules.ImpactOf(had.Kind).Salience * had.Scale : -1;
             if (rules.ImpactOf(kind).Salience * scale > current) mourned[who.Id.Value] = (kind, scale);
         }

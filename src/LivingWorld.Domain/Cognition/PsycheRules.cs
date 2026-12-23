@@ -76,6 +76,32 @@ public sealed record PsycheRules
     /// <summary>Afeto (0..100) a partir do qual a morte de alguém de fora da família enluta.</summary>
     public double FriendAffectionForGrief { get; init; } = 60;
 
+    /// <summary>#146: quanto o afeto pela pessoa muda o luto da família (Carr et al. 2000: viuvez de casamento em conflito traz menos saudade).
+    /// 0 = só o parentesco conta; 0,6 = quem não sentia nada por ela sente 40% do luto do parentesco, quem mais a queria sente 160%.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? GriefByAffection { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double GriefByAffectionOrDefault => GriefByAffection ?? 0.6;
+
+    /// <summary>#146: afeto (0..100) em que o luto da família é o do parentesco (a média entre parentes da vila, medida: 69).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? GriefReferenceAffection { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double GriefReferenceOrDefault => GriefReferenceAffection ?? 70;
+
+    /// <summary>#146: dias até o luto já não tirar a pessoa do trabalho: três meias-vidas, quando resta um oitavo dele.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double MourningDays => 3 * GriefHalfLifeDays;
+
+    /// <summary>#146: fator do luto pelo afeto que a pessoa tinha por quem morreu.</summary>
+    public double ClosenessOf(double affection)
+    {
+        double from = affection - GriefReferenceOrDefault;
+        return 1 + GriefByAffectionOrDefault * from / (from < 0 ? GriefReferenceOrDefault : Math.Max(1, 100 - GriefReferenceOrDefault));
+    }
+
     // --- efeitos na vida (consumidores) ---
 
     /// <summary>Fração dos dias de trabalho que o luto pleno (1,0) tira; cai com o luto.</summary>
@@ -155,6 +181,13 @@ public sealed record PsycheRules
     [System.Text.Json.Serialization.JsonIgnore]
     public GossipRules GossipOrDefault => Gossip ?? GossipRules.Default;
 
+    /// <summary>#163: os vieses da decisão. Nulo = <see cref="BiasRules.Default"/> (e fora do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BiasRules? Biases { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public BiasRules BiasesOrDefault => !Enabled ? BiasRules.Disabled : Biases ?? BiasRules.Default;
+
     public IReadOnlyDictionary<LifeEventKind, LifeEventImpact> Impacts { get; init; } = DefaultImpacts;
 
     public static IReadOnlyDictionary<LifeEventKind, LifeEventImpact> DefaultImpacts { get; } =
@@ -214,9 +247,10 @@ public sealed record PsycheRules
     {
         if (MemoryCapacity < 0) return "Psyche.MemoryCapacity: deve ser >= 0";
         if (MemoryHalfLifeDays <= 0) return "Psyche.MemoryHalfLifeDays: deve ser > 0";
+        if (GriefByAffectionOrDefault is not (>= 0 and <= 1) || GriefReferenceOrDefault is not (> 0 and <= 100)) return "Psyche.GriefByAffection: peso em [0,1] e referência em (0,100]";
         if (GriefHalfLifeDays <= 0 || FearHalfLifeDays <= 0 || AngerHalfLifeDays <= 0 || JoyHalfLifeDays <= 0
             || ShameHalfLifeDays <= 0 || LonelinessHalfLifeDays <= 0)
             return "Psyche: meia-vida de emoção deve ser > 0";
-        return Knowledge?.Validate() ?? Gossip?.Validate();
+        return Knowledge?.Validate() ?? Gossip?.Validate() ?? Biases?.Validate();
     }
 }

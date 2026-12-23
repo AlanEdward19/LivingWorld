@@ -41,7 +41,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
     /// <summary>Despensa que uma ida ao mercado tenta formar e abaixo da qual a casa pede reposição.</summary>
     private const int ProvisionTargetDays = 2;
-    private const int PurchaseDaysOfSupply = 4;
+    internal const int PurchaseDaysOfSupply = 4;
 
     /// <summary>Quem mora longe do mercado repõe a despensa para a ida e a volta, não só para o dia: cada dia de caminho
     /// (ida e volta) soma um dia à meta, e a compra cobre a meta mais uma folga.</summary>
@@ -255,7 +255,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     var decision = SelectByUtility(
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
                             provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
-                            foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty,
+                            foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty, marketDanger: provision.Danger,
                             reuseContext: recordTrace ? null : _context, reuseInner: recordTrace ? null : _inner), // AD-197m: idem o contexto inteiro (AD-287: e a vida interior)
                         rules,
                         world.EconomyRules,
@@ -319,7 +319,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         BrainRemember(world, npc, candidate, brainGroups.AsSpan(BrainState.Groups, BrainState.Groups), now, justCompleted);
                         if (LivingWorld.Simulation.Observation.BrainDecisionTally.Diagnose) // AD-160: sonda, só o brain-trace liga
                             ProbeBrain(npc, DecisionContextBuilder.Build(world, npc, now, provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
-                                foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty),
+                                foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty, marketDanger: provision.Danger),
                                 rules, world.EconomyRules, continuityAction,
                                 EligibilityOf(world, npc), candidate, now);
                     }
@@ -736,6 +736,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         if (lyingDown && npc.Wardrobe is not null) LivingWorld.Simulation.Objects.Wardrobe.LieDown(world, npc, nowMs); // #416: deita de pijama (a cama de verdade, não o cochilo)
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
+        BiasMechanic.Began(world, npc, action, now); // #163: o hábito daquela parte do dia
         if (action == ActionType.Work) LivingWorld.Simulation.Invention.PrototypeBench.Begin(world, npc, npc.ActionStartedAtTick); // #196: a sessão na bancada
         if (lyingDown && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc, ctx)) // #314: deita na cama (ou cochila no sofá), não na célula do último uso
             LivingWorld.Simulation.Objects.Doors.LieDown(world, npc); // #325: quem deita fecha o quarto se há por quê (e o último tranca a porta da rua)

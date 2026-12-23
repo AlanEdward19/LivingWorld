@@ -20,15 +20,15 @@ public static class DecisionContextBuilder
 
     public static DecisionContext Build(
         WorldState world, Npc npc, long tick, LlmRules? llmRules = null, double provisionTargetDays = 2.0,
-        long foodUnitPrice = 0, bool shopperOut = false, bool foodStallKnownEmpty = false) =>
-        Build(world, npc, tick, null, llmRules, provisionTargetDays, foodUnitPrice, shopperOut, foodStallKnownEmpty);
+        long foodUnitPrice = 0, bool shopperOut = false, bool foodStallKnownEmpty = false, double marketDanger = 0) =>
+        Build(world, npc, tick, null, llmRules, provisionTargetDays, foodUnitPrice, shopperOut, foodStallKnownEmpty, marketDanger: marketDanger);
 
     /// <summary>AD-197l: com <paramref name="reuse"/>, as relações da decisão reaproveitam a instância (o contexto sem rastro não sai
     /// da decisão).</summary>
     internal static DecisionContext Build(
         WorldState world, Npc npc, long tick, LazyRelationshipFacts? reuse, LlmRules? llmRules = null, double provisionTargetDays = 2.0,
         long foodUnitPrice = 0, bool shopperOut = false, bool foodStallKnownEmpty = false, DecisionContext? reuseContext = null,
-        InnerLifeSnapshot? reuseInner = null)
+        InnerLifeSnapshot? reuseInner = null, double marketDanger = 0)
     {
         var needs = new NeedsSnapshot(
             npc.HungerAt(tick),
@@ -56,13 +56,14 @@ public static class DecisionContextBuilder
         bool canEarn = npc.Wallet.Amount >= 1 || CanEarn(world, npc); // só pesa sem moeda (IncomeNeed): o caminho comum não procura obra
 
         var (planHunger, planThirst) = PlanLines(world, npc);
+        var bias = LivingWorld.Simulation.Cognition.BiasMechanic.SnapshotOf(world, npc, tick, marketDanger); // #163
 
         // AD-197m: a decisão sem rastro reaproveita o mesmo contexto de NPC em NPC no tick
         return reuseContext is not null
             ? reuseContext.Reset(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst)
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, bias)
             : new DecisionContext(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst);
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, bias);
     }
 
     /// <summary>#278: o fator de urgência do plano do dia sobre a fome e a sede (o nível abaixo do qual pesam agora; 0 = nada). Só quem tem catálogo de necessidades e plano paga: o mundo grande sai no primeiro teste.</summary>

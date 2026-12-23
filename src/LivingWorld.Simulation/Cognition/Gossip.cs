@@ -62,6 +62,7 @@ internal static class Gossip
     public static void Converse(WorldState world, Npc speaker, Npc listener, long tick, Scheduling.TickContext ctx)
     {
         if (DeathNews.PassOn(world, ctx, speaker, listener)) return;
+        if (BiasMechanic.TellPrice(world, speaker, listener, tick) || BiasMechanic.TellPrice(world, listener, speaker, tick)) return; // #163
         if ((speaker.Psyche?.Heard ?? listener.Psyche?.Heard) is null || !On(world, out var rules)) return;
         if (!Tell(world, speaker, listener, tick, rules, ctx)) Tell(world, listener, speaker, tick, rules, ctx);
     }
