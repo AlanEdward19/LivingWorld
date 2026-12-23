@@ -142,7 +142,11 @@ public class LongLeisure295Tests
         ulong[] seeds = [275, 11, 280, .. Enumerable.Range(1, 21).Select(i => (ulong)i)];
         var shipped = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
         var control = new (double MedianMin, List<int> PerWorkday, double Hours)[seeds.Length];
-        Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], i % 2 == 0 ? null : root => SandboxFixtures.WithoutMealsOut349(root)));
+        Parallel.For(0, seeds.Length * 2, i => (i % 2 == 0 ? shipped : control)[i / 2] = Sittings(seeds[i / 2], root =>
+        {
+            SandboxFixtures.WithoutFaith(root); // #305: os dois braços sem a fé (a régua é a da comida de fora). Com ela, em 96 sementes, a média é 3,40 (3,48 sem) e os dias acima de 7 são 9 em 1.724 (4 em 1.725)
+            if (i % 2 == 1) SandboxFixtures.WithoutMealsOut349(root);
+        }));
         List<int> days = shipped.SelectMany(s => s.PerWorkday).ToList(), before = control.SelectMany(s => s.PerWorkday).ToList();
         int over = days.Count(d => d > 7), overBefore = before.Count(d => d > 7);
         string table = $"média {before.Average():F2} -> {days.Average():F2}, dias acima de 7: {overBefore} de {before.Count} -> {over} de {days.Count}, mediana {control.Average(s => s.MedianMin):F0} -> {shipped.Average(s => s.MedianMin):F0} min";
