@@ -37,6 +37,7 @@ public static class Encounters
     /// escolha virar a viagem. <paramref name="urgentOnly"/>: em hora de trabalho, de sono ou de necessidade própria, só a urgente ou a já começada.</summary>
     internal static bool WantsToGo(WorldState world, Npc npc, long now, bool urgentOnly)
     {
+        if (Cosmos.Landings.Heading(world, npc) is { } fallen && npc.ControlledAction is null) return fallen != npc.CurrentLocation; // #697: quem já decidiu ir ver o que caiu
         if (Current(world, npc.Id.Value) is not { } e || npc.ControlledAction is not null) return false;
         if (e.Stage == EncounterStage.Waiting && (e.NotBeforeTick > now || (urgentOnly && !e.Urgent))) return false;
         if (PlaceOf(world, e) is null || !WaterErrand.StillNeeded(world, e)) { world.EncounterBook.Remove(e); return false; }
@@ -50,6 +51,7 @@ public static class Encounters
 
     /// <summary>O destino da ida em curso; nulo para quem viaja por outro motivo (o motivo próprio fica em <c>TravelPurpose</c>).</summary>
     internal static CellCoord? ErrandDestination(WorldState world, Npc npc) =>
+        npc.TravelPurpose is null && Cosmos.Landings.Heading(world, npc) is { } fallen ? fallen : // #697
         world.Encounters is { Items.Count: > 0 } && npc.TravelPurpose is null && Current(world, npc.Id.Value) is { } e ? Heading(world, npc, e) : null;
 
     /// <summary>A outra parte da ida em curso, para a intenção que o cliente mostra: a pessoa ou a casa; na ida à fonte, nulo.</summary>
@@ -66,7 +68,11 @@ public static class Encounters
     /// <summary>Chegou a uma célula: na fonte pega o que leva; onde está a outra parte, o encontro acontece.</summary>
     internal static void OnArrived(WorldState world, TickContext ctx, Npc npc, CellCoord cell)
     {
-        if (Current(world, npc.Id.Value) is not { } e) return;
+        if (Current(world, npc.Id.Value) is not { } e)
+        {
+            Cosmos.Landings.Settle(world, ctx, npc); // #697
+            return;
+        }
         if (e.Stage == EncounterStage.Fetching && cell.X == e.SourceX && cell.Y == e.SourceY)
             WaterErrand.TakeLoad(world, npc, e, ctx.CurrentTick);
         Settle(world, ctx, npc);
@@ -75,6 +81,7 @@ public static class Encounters
     /// <summary>A cada despertar de quem leva algo: se a outra parte está aqui, entrega.</summary>
     internal static void Settle(WorldState world, TickContext ctx, Npc npc)
     {
+        Cosmos.Landings.Settle(world, ctx, npc); // #697
         if (Current(world, npc.Id.Value) is not { Stage: EncounterStage.Carrying } e) return;
         if (PlaceOf(world, e) is not { } place) { world.EncounterBook.Remove(e); return; }
         if (place != npc.CurrentLocation) return;
