@@ -147,6 +147,7 @@ func forget() -> void:
 	waiting = false
 	_deadline.stop()
 	npc_id = -1
+	npc_name = ""
 	lines = []
 	_rebuild()
 
@@ -175,6 +176,7 @@ func receive(message: Dictionary) -> void:
 	var line := _line(message)
 	if int(message.get("npcId", -1)) != npc_id:
 		npc_id = int(message.get("npcId", -1))
+		npc_name = "" # outra pessoa: o nome vem na próxima abertura; o aviso usa o do corpo
 		lines = []
 	_add(line)
 	if line.kind == "reply":
@@ -220,7 +222,7 @@ func _draw_line(line: Dictionary) -> void:
 			var margin := MarginContainer.new()
 			margin.add_theme_constant_override("margin_left", 22)
 			var label := _label(size, THOUGHT)
-			label.text = "%s pensa%s: “%s”" % [npc_name, " (%s)" % String(line.about).to_lower() if String(line.about) != "" else "", line.text]
+			label.text = "%s pensa%s: “%s”" % [npc_name, " (%s)" % _order(String(line.about)) if String(line.about) != "" else "", line.text]
 			margin.add_child(label)
 			_history.add_child(margin)
 		"say":
@@ -231,6 +233,11 @@ func _draw_line(line: Dictionary) -> void:
 			var said := _label(size, VOICE)
 			said.text = "%s: %s" % [npc_name, line.text]
 			_history.add_child(said)
+
+
+## "Golpeou (com Bia)" vira "golpeou com Bia": minúscula só na primeira letra, sem parênteses dentro de parênteses.
+static func _order(about: String) -> String:
+	return about.left(1).to_lower() + about.substr(1).replace(" (", " ").replace(")", "")
 
 
 func _to_end() -> void:

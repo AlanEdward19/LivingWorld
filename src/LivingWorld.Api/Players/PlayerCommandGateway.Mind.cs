@@ -32,7 +32,6 @@ public sealed partial class PlayerCommandGateway
                 name = mind.Name,
                 emotion = mind.Emotion,
                 facts = mind.Facts.Select(f => f.Text).ToList(),
-                state = PossessionWill.View(world, npc!, world.CurrentDate.TotalHours),
                 lines,
             }, null);
         }
@@ -93,13 +92,15 @@ public sealed partial class PlayerCommandGateway
         Mind.Think(playerId, mind, OrderText(world, players.Log.Last, before.Npc), () => Holds(playerId, mind.NpcId));
     }
 
-    /// <summary>O que o corpo fez, com as mesmas palavras do diário.</summary>
+    /// <summary>O que o corpo fez, com as mesmas palavras do diário e sem o nome que o possuidor ainda não sabe (#209).</summary>
     private static string OrderText(WorldState world, PlayerCommandRecord? order, Npc body)
     {
         if (order is null) return "";
+        if (order.Kind == PlayerCommandKind.Go)
+            return order.TargetId is { } toward && world.FindNpc(new NpcId(toward)) is { } met ? $"Foi até {PossessorLore.NameFor(world, body, met)}" : "Pôs-se a caminho";
         var entry = new DiaryEntry(order.AtMs, "own", order.Kind.ToString(), 0, false, true,
             Verb: order.Action?.ToString() ?? order.Verb ?? order.Interaction, TargetId: order.TargetId, Interaction: order.Interaction);
         var other = order.TargetId is { } id && order.Interaction is (null or "person" or DialogueOffers.Kind) ? world.FindNpc(new NpcId(id)) : null;
-        return DiaryText(entry, other?.Name ?? "", UseName(world, entry.Verb), other?.Sex, body.Sex);
+        return DiaryText(entry, other is null ? "" : PossessorLore.NameFor(world, body, other), UseName(world, entry.Verb), other?.Sex, body.Sex);
     }
 }

@@ -9,8 +9,9 @@ using LivingWorld.Simulation.Extraordinary.Mechanics;
 
 namespace LivingWorld.Simulation.Players;
 
-/// <summary>Um fato do estado da pessoa presa, já em palavras: o assunto e a frase. É tudo o que a conversa da mente pode afirmar.</summary>
-public sealed record MindFact(string Topic, string Text);
+/// <summary>Um fato do estado da pessoa presa, já em palavras: o assunto, a frase e o que a preenche (<c>Slot</c>: nome, prazo ou lugar), que
+/// só vale nesta frase. É tudo o que a conversa da mente pode afirmar.</summary>
+public sealed record MindFact(string Topic, string Text, string? Slot = null);
 
 /// <summary>Uma ordem que o corpo acabou de cumprir, vista pela pessoa: contra os valores dela (e contra quem), o que ela precisava,
 /// o que faria por si, ou nada disso.</summary>
@@ -57,7 +58,7 @@ public static class MindState
         var affect = PsycheMechanic.AffectOf(world, npc, tick);
         var facts = new List<MindFact>();
         void Say(string topic, string key, string? name = null, string? time = null, string? place = null) =>
-            facts.Add(new MindFact(topic, Fill(rules.Text(key), npc.Sex, name, time, place)));
+            facts.Add(new MindFact(topic, Fill(rules.Text(key), npc.Sex, name, time, place), name ?? time ?? place));
 
         int distress = npc.Captive?.Distress ?? 0;
         var hurt = npc.Captive is { LastObjectionTarget: >= 0 } mind ? world.FindNpc(new NpcId(mind.LastObjectionTarget)) : null;
@@ -83,7 +84,7 @@ public static class MindState
         if (npc.Captive is null && PossessionContest.On(world))
         {
             bool holds = PossessionContest.Resistance(world, npc, tick) >= PossessionContest.Rules(world).RefuseFactor * PossessionContest.Control(world, npc, tick);
-            Say("resist", holds ? "resist" : "spent");
+            Say(holds ? "resist" : "spent", holds ? "resist" : "spent");
         }
         Say("want", hurt is not null && distress > 0 ? "want.stop" : "want.body");
         if ((npc.Captive?.SinceTick ?? npc.Will?.SinceTick) is { } since) Say("since", "since", time: Span(rules, tick - since, world.Calendar.HoursPerDay));
