@@ -241,7 +241,7 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	var actor = state.actor
 	var wish: Variant = null
 	if air.get("hold") != null:
-		var held := Vector3(air.hold.x * Grid.CELL, Grid.units(air.hold.y) - Room.HOOK_DOWN, air.hold.z * Grid.CELL)
+		var held := Grid.on_ground(Vector3(air.hold.x * Grid.CELL, 0.0, air.hold.z * Grid.CELL), Grid.units(air.hold.y) - Room.HOOK_DOWN) # #308: o motor conta do chão dali
 		spec.normal = (actor.position - held).slide(Vector3.UP).normalized()
 		wish = held + spec.normal * (Room.TRIM + Room.HOOK_OUT)
 	if air.get("anchor", -1) < 0 or not thread_of.is_valid():
@@ -251,7 +251,7 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	for i in THREAD_LOOKS:
 		var t := float(i) / (THREAD_LOOKS - 1)
 		var at: Vector3 = (actor.position as Vector3).lerp(land, t)
-		path.append(Vector3(at.x, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y, at.z))
+		path.append(Grid.on_ground(at, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y))
 	var found: Dictionary = thread_of.call(air.anchor, path, wish)
 	if found.is_empty():
 		return wish
@@ -423,7 +423,8 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	var body = state.body
 	var air: Dictionary = state.power.air
 	var metres := height_m(air, now_ms)
-	body.high = maxf(state.actor.position.y, 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
+	var body_at: Vector3 = state.actor.position
+	body.high = maxf(body_at.y - Grid.lift_at(body_at.x, body_at.z), 0.0) / maxf(state.actor.scale.y, 0.01) if not air.get("route", []).is_empty() else 0.0
 	if not air.get("route", []).is_empty(): # a viagem de um NPC: a rota desenhada já traz a altura (`npc_renderer._apply_route`)
 		metres = 0.0
 	var goal: float = Grid.units(metres) / maxf(state.actor.scale.y, 0.01) if metres > AIR_M else 0.0

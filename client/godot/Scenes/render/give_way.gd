@@ -21,8 +21,8 @@ static func off(way: PackedVector3Array, lane: float, at: Vector2) -> float:
 
 
 ## O ponto livre mais perto de `home` a `need` ou mais do caminho e de cada um de `others`, com o passo até lá livre para um corpo de meia
-## largura `half`; Vector2.INF se não há. `water`: células em que não se pisa.
-static func spot(home: Vector2, way: PackedVector3Array, lane: float, need: float, others: PackedVector2Array, half: float, room, water: Dictionary) -> Vector2:
+## largura `half`; Vector2.INF se não há. `water`: células em que não se pisa; `pits` (x, z, raio): os buracos e montes da mina (#308).
+static func spot(home: Vector2, way: PackedVector3Array, lane: float, need: float, others: PackedVector2Array, half: float, room, water: Dictionary, pits: Array[Vector3] = []) -> Vector2:
 	var rects := _around(home, NEAREST + 0.1 * STEPS + half, room)
 	var ahead := Vector2(way[way.size() - 1].x - way[0].x, way[way.size() - 1].z - way[0].z)
 	var first := Vector2(-ahead.y, ahead.x).angle() # de lado para o caminho primeiro
@@ -34,6 +34,8 @@ static func spot(home: Vector2, way: PackedVector3Array, lane: float, need: floa
 				continue
 			var cell := Vector2i(at.floor())
 			if cell != here and water.has(cell):
+				continue
+			if pits.any(func(pit: Vector3) -> bool: return at.distance_to(Vector2(pit.x, pit.y)) < pit.z + half):
 				continue
 			if not _blocked(home, at, rects, half):
 				return at

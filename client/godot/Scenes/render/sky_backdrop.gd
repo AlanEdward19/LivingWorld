@@ -20,7 +20,7 @@ uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
 uniform vec3 water = vec3(0.2, 0.4, 0.55); // o rio que sai do mapa: segue serpenteando até se perder na névoa
 uniform vec3 ground_light = vec3(1.0); // luz que o chão recebe (linear): sol de cima + ambiente
-const float skirt = 10.0; // até aqui o chão é a malha do terreno (terrain_surface.gd SKIRT), que recebe sombra
+uniform float skirt = 10.0; // até aqui o chão é a malha do terreno (terrain_surface.gd SKIRT; #308: na serra, hill_mesh.gd APRON), que recebe sombra
 uniform float haze_reach = 90.0; // unidades além da borda em que a névoa toma ~63% do chão
 uniform vec4 horizon : source_color = vec4(0.66, 0.78, 0.85, 1.0);
 uniform vec4 zenith : source_color = vec4(0.28, 0.5, 0.75, 1.0);
@@ -168,6 +168,7 @@ func set_land(land: Dictionary, rect: Rect2) -> void:
 	var middle: Color = land.middle
 	material.set_shader_parameter("average", Vector3(middle.r, middle.g, middle.b))
 	material.set_shader_parameter("edge_colors", ImageTexture.create_from_image(land.image))
+	material.set_shader_parameter("skirt", float(land.get("skirt", Surface.SKIRT)))
 	material.set_shader_parameter("map_rect", Vector4(rect.position.x, rect.position.y, maxf(rect.size.x, 0.01), maxf(rect.size.y, 0.01)))
 
 

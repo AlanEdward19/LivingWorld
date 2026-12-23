@@ -336,6 +336,7 @@ public static class HomeCommands
         if (xs.Max() - xs.Min() + 1 > BuildingShape.MaxSide || ys.Max() - ys.Min() + 1 > BuildingShape.MaxSide) return "a casa não pode passar do tamanho máximo";
         var worldCell = new CellCoord(origin.X + cell.X, origin.Y + cell.Y);
         if (!PlayerGround.Walkable(world, worldCell) || PlayerGround.At(world, worldCell) is not null) return "o lote não vai até aí (rua, outro prédio ou fora do mapa)";
+        if (LivingWorld.Simulation.Cities.HillGround.Takes(world, worldCell) || world.Mines?.KeepsClear(worldCell) == true) return "a mina ou a gruta está aí"; // #308
         if (world.Ground is { } ground && ground.IndexOf(worldCell) is var at and >= 0 && ground.PavingAt(at) != GroundSurface.None) return "a rua está aí";
         return null;
     }

@@ -63,10 +63,12 @@ public static class TravelPose
     {
         var stamp = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Stamp(world);
         var cache = world.PosePaths;
-        if (cache.Stamp != stamp || cache.Paths.Count > 4096)
+        int shafts = world.Mines?.Shafts ?? 0;
+        if (cache.Stamp != stamp || cache.Shafts != shafts || cache.Paths.Count > 4096)
         {
             cache.Paths.Clear();
             cache.Stamp = stamp;
+            cache.Shafts = shafts;
         }
         if (!cache.Paths.TryGetValue((from, to, stairs), out var path))
             cache.Paths[(from, to, stairs)] = path = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, from, to, stairs);

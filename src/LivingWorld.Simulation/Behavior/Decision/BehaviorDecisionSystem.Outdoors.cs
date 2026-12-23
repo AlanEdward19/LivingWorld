@@ -110,7 +110,7 @@ public sealed partial class BehaviorDecisionSystem
             int dy = d switch { 1 or 2 or 3 => 1, 5 or 6 or 7 => -1, _ => 0 };
             var cell = new CellCoord(anchor.X + dx * distance, anchor.Y + dy * distance);
             if (cell == npc.CurrentLocation || !world.Map.TryGetCell(cell, out _) || world.IsExtraordinaryConstructCell(cell)) continue;
-            if (LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell)) continue;
+            if (LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) || LivingWorld.Simulation.Cities.HillGround.Takes(world, cell)) continue;
             if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
             return cell;
         }
