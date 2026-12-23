@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Cities.Layout;
 /// conjuntos. Derivada, nunca persistida: sempre a mesma resposta dos conjuntos.</summary>
 internal sealed class LotGrid
 {
-    public const byte Outside = 1, Wet = 2, Street = 4, Occupied = 8, Passage = 16, Croft = 32;
+    public const byte Outside = 1, Wet = 2, Street = 4, Occupied = 8, Passage = 16, Croft = 32, Clearance = 64;
 
     /// <summary>Folga da janela além das ruas: a maior planta com quintal e recuo.</summary>
     private const int Margin = 24;
@@ -35,6 +35,7 @@ internal sealed class LotGrid
         foreach (var cell in ground.Occupied) Mark(cell, Occupied);
         foreach (var cell in ground.Passages) Mark(cell, Passage);
         foreach (var cell in ground.Crofts) Mark(cell, Croft);
+        foreach (var cell in ground.Clearance) Mark(cell, Clearance);
     }
 
     /// <summary>Tudo o que há na célula (<see cref="Outside"/> = fora do mapa).</summary>
@@ -56,5 +57,6 @@ internal sealed class LotGrid
 
     private byte Beyond(CellCoord cell) => (byte)(Terrain(cell)
         | (Network.Contains(cell) ? Street : 0) | (_ground.Occupied.Contains(cell) ? Occupied : 0)
-        | (_ground.Passages.Contains(cell) ? Passage : 0) | (_ground.Crofts.Contains(cell) ? Croft : 0));
+        | (_ground.Passages.Contains(cell) ? Passage : 0) | (_ground.Crofts.Contains(cell) ? Croft : 0)
+        | (_ground.Clearance.Contains(cell) ? Clearance : 0));
 }
