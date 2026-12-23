@@ -63,7 +63,7 @@ public sealed class DomesticHungerProbe(WorldState world) : IWorldEventSink
                 }
             case WorldEventKind.Starvation when evt.SourceSystem == YearEventTally.DeathSource && now >= MeasureFromTick:
                 {
-                    if (long.TryParse(evt.Payload, CultureInfo.InvariantCulture, out long dead)) Starved[GroupOf(dead, now)]++;
+                    if (long.TryParse(evt.Payload.Split('|')[0], CultureInfo.InvariantCulture, out long dead)) Starved[GroupOf(dead, now)]++;
                     return;
                 }
             case WorldEventKind.SupportPaid when now >= MeasureFromTick:
