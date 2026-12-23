@@ -30,6 +30,7 @@
       "firstDivergence": {
         "atMs": "number",
         "kind": "string",
+        "known": "boolean",
         "label": "string",
         "participants": [
           "number"
