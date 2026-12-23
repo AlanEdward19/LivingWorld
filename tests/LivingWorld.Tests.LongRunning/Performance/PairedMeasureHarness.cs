@@ -7,7 +7,7 @@ namespace LivingWorld.Tests.LongRunning.Performance;
 
 /// <summary>Custo de um bloco opcional sem o ruído de comparar processos (#96): dois mundos da mesma seed no mesmo processo, um com o bloco, um sem,
 /// avançam um dia cada, alternando quem vai primeiro. Cada dia dá uma razão; a mediana dos dias é a resposta e os pares do mesmo braço contra
-/// ele mesmo (<c>controle</c>) dizem o quanto ela pode errar. Só roda com <c>LW_MEASURE_PAIR</c>=<c>trades</c>; grava em <c>LW_MEASURE_OUT</c>.</summary>
+/// ele mesmo (<c>controle</c>) dizem o quanto ela pode errar. Só roda com <c>LW_MEASURE_PAIR</c>=<c>trades</c> ou <c>names</c>; grava em <c>LW_MEASURE_OUT</c>.</summary>
 [Trait("Category", "Scenario")]
 [Trait("Category", "Measure")]
 [Trait("Category", "Report")]
@@ -18,6 +18,11 @@ public class PairedMeasureHarness
     private static readonly Dictionary<string, Action<WorldState>> Blocks = new()
     {
         ["trades"] = world => world.UseTrades(null, new EmergentTradeRules()),
+        ["names"] = world => // #61: nomes por cultura, limiar de novidade e linhagens
+        {
+            world.UseEmergentNames(new LivingWorld.Domain.Naming.EmergentNameRules(), new LivingWorld.Domain.Invention.NoveltyRules());
+            world.UseLineages(new LivingWorld.Domain.Population.Lineages.LineageRules());
+        },
     };
 
     [Fact]
