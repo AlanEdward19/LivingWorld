@@ -49,7 +49,10 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
 - `FamilyBeds: {"<tipo>": {"object", "max"}}` (ao lado de `Furnishings`): a cama que a casa ganha por morador que ainda não tem a sua. No menu, a enxerga (`straw-bed`), até 8.
   Erro na borda diz o campo (`FamilyBeds.-1.max`). Sem o bloco, a casa e o hash de antes.
 - **Quem dorme onde** (`Objects/FamilyBeds.cs`): o chefe e o cônjuge dividem a cama que dorme dois (`sleepPlaces`); cada um dos outros tem a sua, por id, a mesma toda noite, NPC ou corpo do jogador.
-  Com duas famílias na mesma casa a conta é do prédio: cada cama de casal leva um casal, na ordem em que as famílias chegaram, e quem sobra das camas tem um pedaço de chão só seu.
+  Com duas famílias na mesma casa a conta é do prédio, família por família pela data da mudança (`Household.JoinedHomeAtTick`, canônico, omitido para quem estava lá primeiro): o dono não troca de cama quando
+  chega hóspede, nem se for um viúvo na cama de casal. O hóspede fica com o que sobra; depois das camas, um pedaço de chão para cada um.
+  Cama só se divide com o próprio cônjuge. Quem chega e acha a sua ocupada (a conta mudou com alguém já dormindo) vai, até a noite seguinte, para uma cama de solteiro vazia, para a enxerga que a casa
+  ainda pode pôr ou para o chão; a cama do casal ele não toma, mesmo vazia, porque os donos ainda vão deitar. Ninguém é tirado de onde dorme.
   Nos mundos com `Needs` vale o mesmo (`SleepPlace.Settle`); lá, quem não tem cama tenta antes o sofá. O cliente recebe quem dorme no chão sem peça.
   Quem não acha lugar põe mais uma ao deitar. O lugar das `max` camas é planejado de uma vez, depois da mobília da casa (quarto de baixo primeiro, o resto em cima), então a cama nova não muda peça nem índice.
 - `Building.FamilyBeds` (canônico, omitido com 0) conta as camas postas; só cresce: a cama fica quando alguém sai de casa.
