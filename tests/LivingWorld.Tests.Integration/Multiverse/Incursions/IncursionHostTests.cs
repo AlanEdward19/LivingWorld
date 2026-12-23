@@ -202,7 +202,9 @@ public class IncursionHostTests
         Assert.Equal(end.Dead, gone.Npcs.Count(n => n.DeathDate is { } d && d.TotalMilliseconds == end.AtMs));
         Assert.Equal(end.Refugees, host.World.Multiverse!.Travelers.Count);
         host.LiveWaiting(3);
-        Assert.NotNull(Body(host));
+        var after = host.World.FindNpc(mine.Id)!;
+        Assert.True(Body(host) is not null, $"o corpo do jogador: morte {after.DeathDate}, saúde {after.Health}, conduzido por {after.ControllerId}, fora {after.IsAway}; "
+            + string.Join(" / ", host.Service.Timeline(null, 500)!.Facts.Where(f => f.Participants.Contains(mine.Id.Value)).Select(f => $"{f.Kind} em {f.AtMs}")));
     }
 
     /// <summary>Marca o universo como o mais gasto, pelo ato de um viajante que convive com quem ele é ali.</summary>
