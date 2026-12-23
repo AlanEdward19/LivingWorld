@@ -24,8 +24,12 @@ internal static class PersonalityMechanic
         if (rules.Maturation.Count == 0 || age <= rules.Maturation[0].Age || age > rules.Maturation[^1].Age + 1) return;
         int years = (int)age;
         if ((age - years) * world.Calendar.HoursPerYear >= world.Calendar.HoursPerDay) return;
-        Apply(npc, trait => Matured(world, npc, rules, trait, years) - Matured(world, npc, rules, trait, years - 1), rules.MaxDrift);
+        Birthday(world, npc, rules, years);
     }
+
+    /// <summary>À parte para que os dias sem aniversário não aloquem a captura.</summary>
+    private static void Birthday(WorldState world, Npc npc, PersonalityRules rules, int years) =>
+        Apply(npc, trait => Matured(world, npc, rules, trait, years) - Matured(world, npc, rules, trait, years - 1), rules.MaxDrift);
 
     /// <summary>Pontos inteiros que a idade já deu a esta pessoa: a curva média vezes o passo próprio dela, fixo pela semente.</summary>
     private static int Matured(WorldState world, Npc npc, PersonalityRules rules, int trait, int age)
