@@ -19,11 +19,12 @@ const ACTIONS: Array[Array] = [
 	["power", "Usar poder (segure + número)", KEY_X], ["charge", "Carregar energia (segurar)", KEY_H], # #692: só valem com poder no corpo
 	["forms", "Roda de formas (segurar)", KEY_N], ["descend", "Descer no voo (segurar)", KEY_Y],
 	["mind", "Entrar na mente de quem possui", KEY_M], # #207
+	["show_all", "Mostrar tudo durante a luta", KEY_F2], # #929
 ]
-const LATER: Array[String] = ["power", "charge", "forms", "descend"] ## ações que chegaram depois de haver teclas guardadas: cedem a delas
+const LATER: Array[String] = ["power", "charge", "forms", "descend", "show_all"] ## ações que chegaram depois de haver teclas guardadas: cedem a delas
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.
 const RESERVED := {
-	KEY_ESCAPE: "o menu", KEY_F1: "a ajuda", KEY_F10: "o menu", KEY_TAB: "a mochila", KEY_ENTER: "a confirmação",
+	KEY_ESCAPE: "o menu", KEY_F1: "a ajuda", KEY_F6: "a viagem no tempo", KEY_F10: "o menu", KEY_TAB: "a mochila", KEY_ENTER: "a confirmação",
 	KEY_KP_ENTER: "a confirmação", KEY_BACKSPACE: "o voltar da ficha", KEY_UP: "o andar pelas setas", KEY_DOWN: "o andar pelas setas",
 	KEY_LEFT: "o andar pelas setas", KEY_RIGHT: "o andar pelas setas", KEY_EQUAL: "o zoom", KEY_PLUS: "o zoom", KEY_MINUS: "o zoom",
 	KEY_KP_ADD: "o zoom", KEY_KP_SUBTRACT: "o zoom", KEY_CTRL: "a esquiva", KEY_ALT: "a esquiva", KEY_META: "o sistema",

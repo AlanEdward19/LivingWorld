@@ -1,8 +1,6 @@
-using System.Runtime.CompilerServices;
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Simulation.Cities;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Performance;
+using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.LongRunning.Performance;
 
@@ -11,7 +9,7 @@ namespace LivingWorld.Tests.LongRunning.Performance;
 /// cache dos postos a cada hora (1.752 bytes sozinho, 312.342 com o contador mexido ao lado).</summary>
 [Trait("Category", "Scenario")]
 [Collection(ScalePerformanceCollection.Name)]
-public class BuildingOccupancyCostTests
+public class BuildingOccupancyCostTests(ITestOutputHelper output)
 {
     [Fact]
     public void Putting_a_thousand_people_inside_buildings_allocates_what_the_baseline_says() => AssertAllocation(ScaleScenarioFixture.PopulationSmall);
@@ -30,19 +28,21 @@ public class BuildingOccupancyCostTests
         Assert.True(failure is null, failure);
     }
 
-    /// <summary>Par de mutação: gerar a planta de novo para cada prédio olhado, como antes do cache, passa da folga.</summary>
+    /// <summary>Par de mutação, na mesma janela do mesmo mundo: com o cache a ocupação fica debaixo do teto; com o cache esquecendo cada planta, como antes dele, passa por cima.</summary>
     [Fact]
     public void Generating_the_layout_on_every_entry_fails_the_ratchet()
     {
-        var (world, _) = ScaleScenarioFixture.CreateWorld(42, ScaleScenarioFixture.PopulationSmall);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        BuildingLayoutGenerator.Generate(world.Buildings[0]);
-        long oneLayout = GC.GetAllocatedBytesForCurrentThread() - before;
-
         double recorded = BuildingOccupancyCost.Recorded().ByPopulation[ScaleScenarioFixture.PopulationSmall].BytesPerTick;
-        double entriesPerHour = ScaleScenarioFixture.PopulationSmall / 24.0; // cada pessoa entra num prédio ao menos uma vez por dia
+        double with = Window(), without;
+        BuildingLayoutCache.DefectForTests = BuildingLayoutCache.Defect.ForgetsEveryRead;
+        try { without = Window(); }
+        finally { BuildingLayoutCache.DefectForTests = BuildingLayoutCache.Defect.None; }
 
-        Assert.NotNull(BuildingOccupancyCost.Verdict("sem cache", recorded + entriesPerHour * oneLayout, recorded));
+        output.WriteLine($"bytes por hora: {with:F0} com o cache, {without:F0} sem ele, {recorded:F0} gravados");
+        Assert.DoesNotContain("Subiu", BuildingOccupancyCost.Verdict("com cache", with, recorded) ?? "");
+        Assert.Contains("Subiu", BuildingOccupancyCost.Verdict("sem cache", without, recorded) ?? "");
+
+        static double Window() => BuildingOccupancyCost.Measure(ScaleScenarioFixture.PopulationSmall, warmupTicks: 24, measuredTicks: 24).BytesPerTick;
     }
 
     [Fact]
@@ -66,22 +66,26 @@ public class BuildingOccupancyCostTests
         Assert.True(failure is null, failure);
     }
 
-    /// <summary>O mundo já nasce com o cache cheio: as mesmas plantas são montadas de novo, à parte, e pesadas.</summary>
-    private static double CacheBytesPerBuilding()
+    /// <summary>O peso das plantas que o próprio mundo guardou, depois de um dia vivido: planta, porta e o que as segura.</summary>
+    private double CacheBytesPerBuilding()
     {
-        var (world, _) = ScaleScenarioFixture.CreateWorld(42, 10_000);
-        var layouts = new CachedBuildingLayout[world.Buildings.Count];
-        long before = GC.GetTotalMemory(forceFullCollection: true);
-        Fill(layouts, world);
-        long after = GC.GetTotalMemory(forceFullCollection: true);
-        GC.KeepAlive(world);
-        GC.KeepAlive(layouts);
-        return (double)(after - before) / layouts.Length;
+        var (world, clock) = ScaleScenarioFixture.CreateWorld(42, 10_000);
+        clock.Run(world, 24);
+        var stored = world.Buildings.Select(BuildingLayoutCache.StoredFor).OfType<object>().ToList();
+        Assert.True(stored.Count > world.Buildings.Count / 2, $"só {stored.Count} de {world.Buildings.Count} prédios tinham planta guardada");
+        double each = (double)RetainedSize.Of(stored) / stored.Count;
+        output.WriteLine($"{stored.Count} plantas de {world.Buildings.Count} prédios, {each:F0} bytes cada");
+        return each;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Fill(CachedBuildingLayout[] layouts, WorldState world)
+    /// <summary>A balança pesa certo: um vetor de tamanho conhecido, o que é partilhado uma vez só, e o que está dentro de um struct.</summary>
+    [Fact]
+    public void The_scale_weighs_each_object_once()
     {
-        for (int i = 0; i < layouts.Length; i++) layouts[i] = new CachedBuildingLayout(BuildingLayoutGenerator.Generate(world.Buildings[i]));
+        long array = RetainedSize.Of([new long[100]]);
+        Assert.Equal(24 + 800, array);
+        var shared = new long[100];
+        Assert.Equal(24 + 800 + 24 + 2 * 8, RetainedSize.Of([new object[] { shared, shared }]));
+        Assert.Equal(24 + 800 + 24 + 16, RetainedSize.Of([new (long[] Inner, int Other)[] { (shared, 1) }]));
     }
 }

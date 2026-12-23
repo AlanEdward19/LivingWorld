@@ -259,6 +259,7 @@ public class ApiContractTests
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
         if (name == "world-info")
         {
+            Optional(shape!, "names", "object"); // #732: por tipo, id para nome; nulo no mundo que diz o mesmo que o período
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
         }
@@ -390,6 +391,7 @@ public class ApiContractTests
         var send = await client.PostAsJsonAsync("/conversations/send", new { sessionId, message = "olá" });
         Assert.Equal(HttpStatusCode.OK, send.StatusCode);
         var sent = ShapeOf(JsonNode.Parse(await send.Content.ReadAsStringAsync()))!;
+        Optional(sent, "note", "string"); // #707: nulo quando a fala não chamou a pessoa por um nome
         // #60: o gasto da conta Claude do jogador; nulo quando o servidor conversa sem o Claude (o deste teste).
         Optional(sent, "usage", new JsonObject
         {
