@@ -240,6 +240,45 @@ static func run(app: Node, steps: Array) -> void:
 					eye.look_at_from_position(pose * Vector3(away * 0.35, 1.9, away), pose * Vector3(0, 1.1, 0.2))
 					eye.current = true
 					print("fairview: ", stalls, " compradores=", app.store.npcs.values().filter(func(n): return n.get("target") is Dictionary and n.target.get("kind") == "stall").map(func(n): return [n.get("name"), n.cell]))
+			"streetcar": # #296: `streetcar[:casa[,distância]|wait]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
+				if arg in ["on", "off"]:
+					app.world_view.cars.visible = arg == "on"
+				else:
+					var layer: Node3D = app.world_view.cars
+					if arg == "wait": # espera (até 5 min reais) um carro andar na rua
+						var clock = app.world_view.npcs.clock
+						for i in 1200: # o admin salta até um carro sair, e de novo aos poucos até perto da volta dele; dali em diante, tempo real
+							var homes: Array = app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return c.trip.home - clock.tick)
+							if not homes.is_empty() and homes.min() < 0.35:
+								break
+							await app.api.transport.request("POST", "/simulation/accelerate", {"on": true})
+							await app.get_tree().create_timer(0.05).timeout
+							await app.api.transport.request("POST", "/simulation/accelerate", {"on": false})
+							await app.get_tree().create_timer(0.2).timeout
+						print("streetcar: ", app.player_frame.clock_label.text, " voltas em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - clock.tick) * 60.0, 0.1)))
+						for i in 3000:
+							if app.store.cars.values().any(func(c): return layer.CarBook.at(c, clock.tick).moving):
+								break
+							await app.get_tree().create_timer(0.1).timeout
+						arg = ""
+					var picked := int(arg.get_slice(",", 0)) if arg != "" else -1
+					for id in app.store.cars:
+						var spot: Dictionary = layer.CarBook.at(app.store.cars[id], app.world_view.npcs.clock.tick)
+						print("streetcar: casa %d em %s andando=%s fora=%s ida=%s" % [id, spot.at, spot.moving, spot.away, app.store.cars[id].trip.get("driver", "-")])
+						if picked < 0 and spot.moving:
+							picked = id
+					var car: Node3D = layer.get_node_or_null("Car%d" % picked)
+					if car == null:
+						print("streetcar: nenhum carro na rua")
+					else:
+						var near := float(arg.get_slice(",", 1)) if arg.contains(",") else 3.0
+						var follow: Camera3D = car.get_node_or_null("CarEye")
+						if follow == null:
+							follow = Camera3D.new()
+							follow.name = "CarEye"
+							car.add_child(follow)
+						follow.look_at_from_position(car.to_global(Vector3(near * 0.8, 1.7, -near)), car.to_global(Vector3(0, 0.9, 0)))
+						follow.current = true
 			"zoom":
 				app.rig.zoom_by(float(arg))
 			"yaw":
