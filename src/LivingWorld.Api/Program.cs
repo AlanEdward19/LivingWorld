@@ -302,6 +302,11 @@ var orchestrator = new ConversationOrchestrator(
     budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
 app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude);
 app.MapLlmStatusEndpoints(llm);
+// #207: a mente presa fala com as frases do motor; uma LLM de verdade só as reescreve (o que sair do estado é recusado).
+playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvider ? null : llm.Provider;
+playerGateway.Mind.ProviderName = llm.Name;
+playerGateway.Mind.Emotions = LlmProviderFactory.KnownEmotions;
+playerGateway.Mind.Budget = llm.Budget;
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints(packLibrary);
@@ -314,6 +319,7 @@ LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibra
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapDesignEndpoints(worldHost);
+LivingWorld.Api.Planet.PlanetEndpoints.MapPlanetEndpoints(app, worldHost); // #311, #312: o planeta vivo (contrato do #687)
 LivingWorld.Api.Visual.Observable.EntityEndpoints.MapEntityEndpoints(app, worldHost); // AD-170: ficha genérica por tipo
 app.MapSimulationControlEndpoints();
 app.MapRealtimeEndpoints();
