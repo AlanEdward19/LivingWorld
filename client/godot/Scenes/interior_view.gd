@@ -2,6 +2,8 @@ extends Node3D
 ## Interior de um prédio: um nó por andar, empilhados; o andar visível corta teto e andares acima.
 ## A planta vem pronta do servidor (layout por andar); o cliente nunca inventa parede nem escada.
 
+signal furniture_outdated ## #516: alguém se deitou numa cama que o motor pôs depois do retrato da casa: quem ouve relê a casa
+
 const Grid := preload("res://Scenes/grid.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
@@ -60,6 +62,8 @@ var catalog = AssetCatalog.new() ## mobília por tipo de prédio; o app injeta o
 var furniture: Node3D
 var _use_slots: Dictionary = {} ## #237: id do catálogo -> [{base: Vector3, yaw: float, level: int}] cada peça colocada, com o andar e o giro que o motor deu (alvos de uso)
 var _use_points: Dictionary = {} ## id do catálogo -> pontos de uso do descritor
+var _planned := false ## #516: a mobília na tela tem o lugar dado pelo motor
+var _asked_beds: Dictionary = {} ## #516: camas sem peça na tela (casa, andar e célula) que já pediram a releitura: uma vez só cada
 var _beds: Dictionary = {} ## #315: ids do catálogo desenhados como cama (`model.kind`): quem deita nelas fica sobre o colchão
 var _footprints: Dictionary = {} ## #315: id do catálogo -> pegada (células) para o lugar do uso caber nela, como o motor faz
 var _use_totals: Dictionary = {} ## #315: id do NPC -> quantos usam a mesma peça no andar (a cama de casal com dois)
@@ -186,6 +190,7 @@ func _place_furniture(info: Dictionary, building_type: int, lodging_units: int =
 			if descriptor.get("model") is Dictionary and String(descriptor.model.get("kind", "")) in ["bed", "pallet"]:
 				_beds[String(descriptor.id)] = true
 	if objects is Dictionary and factory != null and _any_planned(objects):
+		_planned = true
 		_place_planned(info, objects, factory) # #237: o motor diz onde cada peça fica; o cliente só desenha
 		return
 	var remaining := lodging_units
@@ -284,7 +289,7 @@ func _place_planned(info: Dictionary, objects: Dictionary, factory) -> void:
 		var node := _add_object(factory, String(placed.id), int(placed.variation), cell, containers[level], yaw)
 		_piece_nodes[piece_index] = node
 		_lit_piece = -1
-		_register_slot(String(placed.id), cell, yaw, level, _footprint_center(factory, String(placed.id), yaw), node.get_meta("fx") if node != null and node.has_meta("fx") else null)
+		_register_slot(String(placed.id), cell, yaw, level, _footprint_center(factory, String(placed.id), yaw), node.get_meta("fx") if node != null and node.has_meta("fx") else null, true)
 
 
 ## #266: onde fica o centro da pegada em relação ao centro da célula de origem (células), no giro dado: o modelo é desenhado centrado na pegada que o motor deu.
@@ -436,12 +441,12 @@ func _register_base(piece_id: String, cell: Vector2i) -> void:
 
 
 ## #237: lugar de uso de uma peça: base no chão do andar `level` e giro `yaw` (rad) em torno de Y.
-func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, center: Vector2 = Vector2.ZERO, fx: Variant = null) -> void:
+func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, center: Vector2 = Vector2.ZERO, fx: Variant = null, planned: bool = false) -> void:
 	if not _use_slots.has(piece_id):
 		_use_slots[piece_id] = []
 	# #266: o ponto de uso é medido a partir do centro da pegada (o corpo deita no meio da cama de duas células)
 	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx,
-		"cells": FurnitureFootprint.cells(cell, _footprints.get(piece_id, Vector2i(1, 1)), roundi(rad_to_deg(yaw)))})
+		"cells": FurnitureFootprint.cells(cell, _footprints.get(piece_id, Vector2i(1, 1)), roundi(rad_to_deg(yaw))) if planned else []}) # #516: só a peça que o motor pôs diz quem está nela
 
 
 func _add_piece(piece_id: String, cell: Vector2i, parent: Node3D) -> void:
@@ -902,6 +907,7 @@ func _clear() -> void:
 	_uses.clear()
 	_footprints.clear()
 	_beds.clear()
+	_planned = false
 	_walls.clear()
 	_pieces.clear()
 	_lamps.clear()
@@ -1584,7 +1590,10 @@ func _use_ranks(occupants: Array) -> Dictionary:
 		var object_id = occupant.get("usingObject")
 		if object_id != null:
 			var npc_id: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
-			var key := "%s@%d#%d" % [String(object_id), _floor_of(occupant), _slot_under(occupant, String(object_id))] # #516: a fila é de cada peça
+			var under := _slot_under(occupant, String(object_id))
+			if under < 0 and _planned and _beds.has(String(object_id)):
+				_ask_for_bed(occupant)
+			var key := "%s@%d#%d" % [String(object_id), _floor_of(occupant), under] # #516: a fila é de cada peça
 			by_object[key] = by_object.get(key, []) + [npc_id]
 	var ranks := {}
 	for key in by_object:
@@ -1594,6 +1603,13 @@ func _use_ranks(occupants: Array) -> Dictionary:
 			ranks[ids[i]] = i
 			_use_totals[ids[i]] = ids.size()
 	return ranks
+
+
+func _ask_for_bed(occupant: Dictionary) -> void:
+	var key := "%s@%d@%s,%s" % [origin, _floor_of(occupant), occupant.localCell.x, occupant.localCell.y]
+	if not _asked_beds.has(key):
+		_asked_beds[key] = true
+		furniture_outdated.emit()
 
 
 ## #516: a peça (índice entre as do mesmo id no andar) em cuja pegada o motor pôs o corpo, ou -1: cada um dorme na cama dele, não na do primeiro da fila.
