@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Systems;
@@ -24,21 +25,12 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        foreach (var construct in world.ExtraordinaryConstructs
-                     .Where(item => item.ExpiresAtTick <= ctx.CurrentTick)
-                     .OrderBy(item => item.Id).ToList())
-        {
-            world.RemoveExtraordinaryConstruct(construct.Id);
-            ctx.LogEvent(
-                WorldEventKind.ExtraordinaryConstructRemoved,
-                $"{construct.CreatorId.Value}|{construct.SourceInvocationId}|{construct.Id}|expired", sourceSystem: SystemName);
-        }
-
+        if (world.ExtraordinaryConstructs.Count > 0) ExpireConstructs(world, ctx);
         ControlMechanic.ApplyPossessionResistance(world, ctx);
 
-        foreach (var (carrier, npc) in world.LivingCarriers().ToList()) // AD-156: só vivos, ordem de id
+        foreach (var (carrier, npc) in world.LivingCarriers()) // AD-156: só vivos, ordem de id
         {
-            if (!npc.IsAlive) continue;
+            if (!npc.IsAlive || Settled(world, npc, carrier)) continue;
             var resolved = Resolve(world, npc, carrier.PowerIds);
             if (carrier.IsManifested && !resolved.IsManifested)
             {
@@ -58,6 +50,50 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             }
             world.UpsertExtraordinaryCarrier(resolved);
         }
+    }
+
+    private static void ExpireConstructs(WorldState world, TickContext ctx)
+    {
+        foreach (var construct in world.ExtraordinaryConstructs
+                     .Where(item => item.ExpiresAtTick <= ctx.CurrentTick)
+                     .OrderBy(item => item.Id).ToList())
+        {
+            world.RemoveExtraordinaryConstruct(construct.Id);
+            ctx.LogEvent(
+                WorldEventKind.ExtraordinaryConstructRemoved,
+                $"{construct.CreatorId.Value}|{construct.SourceInvocationId}|{construct.Id}|expired", sourceSystem: SystemName);
+        }
+    }
+
+    /// <summary>Nada mudou para o portador nesta hora (mesmos poderes agindo, mesma aparência, mesmo ritmo)? É a conta de <see cref="Resolve"/>
+    /// sem alocar: o portador parado, que é quase todos em quase toda hora, não é regravado.</summary>
+    private static bool Settled(WorldState world, Npc npc, ExtraordinaryCarrierState carrier)
+    {
+        if (carrier.DimensionalPortals is not null) return false;
+        PowerDescriptor? looks = null, need = null;
+        double senescence = 1;
+        bool any = false;
+        var all = world.Extraordinary.Descriptors;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var descriptor = all[i];
+            if (!Holds(carrier.PowerIds, descriptor.Id) || !ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, npc)) continue;
+            senescence = any ? Math.Min(senescence, descriptor.SenescenceRateMultiplier) : descriptor.SenescenceRateMultiplier;
+            any = true;
+            if (descriptor.Appearance is not null && (looks is null || string.CompareOrdinal(descriptor.Id, looks.Id) < 0)) looks = descriptor;
+            if (descriptor.NeedSubstitution is not null && (need is null || string.CompareOrdinal(descriptor.Id, need.Id) < 0)) need = descriptor;
+        }
+        double form = PowerEffects.ActiveForm(world, carrier)?.Scale ?? 1;
+        return carrier.IsManifested == any && carrier.SenescenceRateMultiplier == senescence && Equals(carrier.NeedSubstitution, need?.NeedSubstitution)
+            && carrier.Appearance is { } shown && shown.ScaleMultiplier == (looks?.Appearance!.ScaleMultiplier ?? 1) * form
+            && shown.SkinTint == (looks?.Appearance!.SkinTint ?? "") && shown.MovementTrail == (looks?.Appearance!.MovementTrail ?? "");
+    }
+
+    private static bool Holds(IReadOnlyList<string> ids, string id)
+    {
+        for (int i = 0; i < ids.Count; i++)
+            if (string.Equals(ids[i], id, StringComparison.Ordinal)) return true;
+        return false;
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -103,7 +139,15 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     internal static void AcquireGenetic(WorldState world, TickContext ctx, Npc npc, string powerId, long? causeEventId) =>
         Acquire(world, ctx, npc, powerId, "genetic:onset", causeEventId);
 
-    private static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId)
+    /// <summary>Quem já tinha estes poderes quando o mundo começou: é estado, não aquisição, e não entra no registro.</summary>
+    internal static void Hold(WorldState world, Npc npc, IReadOnlyList<string> powers, long tick)
+    {
+        var ids = (world.CarrierOf(npc.Id)?.PowerIds ?? []).Concat(powers).Distinct(StringComparer.Ordinal).ToList();
+        world.UpsertExtraordinaryCarrier(Resolve(world, npc, ids));
+        PowerGeneticsMechanic.RefreshMetabolism(world, npc, tick);
+    }
+
+    internal static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId)
     {
         var existing = world.CarrierOf(npc.Id);
         if (existing?.PowerIds.Contains(powerId, StringComparer.Ordinal) == true) return;
@@ -126,7 +170,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     }
 
     /// <summary>O gatilho do ambiente só desperta quem tem o genótipo, quando o poder declara isso (AD-156).</summary>
-    private static bool PassesGenotypeGate(WorldState world, Npc npc, string powerId) =>
+    internal static bool PassesGenotypeGate(WorldState world, Npc npc, string powerId) =>
         !PowerInheritanceRules.Resolve(world.Extraordinary.InheritanceRules).For(powerId).TriggerRequiresGenotype
         || PowerGenome.Find(world, powerId) is { } locus && PowerGeneticsMechanic.HasAffectedGenotype(world, npc, locus);
 
@@ -154,17 +198,23 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     public static Result<ExtraordinaryCarrierState?> RevokeAuthored(
         WorldState world, TickContext ctx, NpcId npcId, string powerId)
     {
-        var npc = world.FindNpc(npcId);
-        var existing = world.CarrierOf(npcId);
-        if (npc is null || existing is null || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal))
+        if (world.FindNpc(npcId) is not { } npc || world.CarrierOf(npcId) is not { } existing || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal))
             return Result<ExtraordinaryCarrierState?>.Fail("PowerId: poder não pertence ao NPC");
+        return Result<ExtraordinaryCarrierState?>.Ok(Lose(world, ctx, npc, powerId, "authoring:web"));
+    }
+
+    /// <summary>O poder deixa a pessoa; sem nenhum outro, deixa de ser portadora. <paramref name="why"/> vai para o registro.</summary>
+    internal static ExtraordinaryCarrierState? Lose(WorldState world, TickContext ctx, Npc npc, string powerId, string why)
+    {
+        var npcId = npc.Id;
+        if (world.CarrierOf(npcId) is not { } existing || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal)) return world.CarrierOf(npcId);
         var ids = existing.PowerIds.Where(id => !string.Equals(id, powerId, StringComparison.Ordinal)).ToList();
         ExtraordinaryCarrierState? resolved = ids.Count == 0 ? null : Resolve(world, npc, ids);
         if (resolved is null) world.RemoveExtraordinaryCarrier(npcId);
         else world.UpsertExtraordinaryCarrier(resolved);
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
-        ctx.LogEvent(WorldEventKind.ExtraordinaryRevoked, $"{npcId.Value}|{powerId}|authoring:web", sourceSystem: SystemName);
-        return Result<ExtraordinaryCarrierState?>.Ok(resolved);
+        ctx.LogEvent(WorldEventKind.ExtraordinaryRevoked, $"{npcId.Value}|{powerId}|{why}", sourceSystem: SystemName);
+        return resolved;
     }
 
     internal static ExtraordinaryCarrierState Resolve(WorldState world, Npc npc, IReadOnlyList<string> powerIds)
@@ -178,15 +228,16 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         var need = active.Select(descriptor => descriptor.NeedSubstitution).FirstOrDefault(value => value is not null);
         double senescence = active.Count == 0 ? 1 : active.Min(descriptor => descriptor.SenescenceRateMultiplier);
         var existing = world.CarrierOf(npc.Id);
-        return new ExtraordinaryCarrierState(
+        double form = existing is null ? 1 : PowerEffects.ActiveForm(world, existing)?.Scale ?? 1; // ADR-0073: a forma muda o tamanho
+        var resolved = new ExtraordinaryCarrierState(
             npc.Id,
             powerIds.OrderBy(id => id, StringComparer.Ordinal).ToList(),
             active.Count > 0,
             active.Count > 0 ? "manifested" : "dormant",
             appearance is null
-                ? new ExtraordinaryAppearanceState(1, "", "")
+                ? new ExtraordinaryAppearanceState(form, "", "")
                 : new ExtraordinaryAppearanceState(
-                    appearance.ScaleMultiplier, appearance.SkinTint, appearance.MovementTrail),
+                    appearance.ScaleMultiplier * form, appearance.SkinTint, appearance.MovementTrail),
             need,
             senescence,
             existing?.PreAlterationTraits,
@@ -203,7 +254,9 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             existing?.BodySwapPartner,
             existing?.ImpersonatingId,
             existing?.UseCount ?? 0,
-            existing?.CurrentStageIndex ?? 0);
+            existing?.CurrentStageIndex ?? 0,
+            existing?.Runtime);
+        return existing is null ? resolved : PowerEnergy.Carried(world, npc, existing, resolved);
     }
 
     private static bool MatchesTrigger(string rule, string trigger) =>
