@@ -78,10 +78,18 @@ public sealed record PsycheRules
 
     /// <summary>#146: quanto o afeto pela pessoa muda o luto da família (Carr et al. 2000: viuvez de casamento em conflito traz menos saudade).
     /// 0 = só o parentesco conta; 0,6 = quem não sentia nada por ela sente 40% do luto do parentesco, quem mais a queria sente 160%.</summary>
-    public double GriefByAffection { get; init; } = 0.6;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? GriefByAffection { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double GriefByAffectionOrDefault => GriefByAffection ?? 0.6;
 
     /// <summary>#146: afeto (0..100) em que o luto da família é o do parentesco (a média entre parentes da vila, medida: 69).</summary>
-    public double GriefReferenceAffection { get; init; } = 70;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? GriefReferenceAffection { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double GriefReferenceOrDefault => GriefReferenceAffection ?? 70;
 
     /// <summary>#146: dias até o luto já não tirar a pessoa do trabalho: três meias-vidas, quando resta um oitavo dele.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -90,8 +98,8 @@ public sealed record PsycheRules
     /// <summary>#146: fator do luto pelo afeto que a pessoa tinha por quem morreu.</summary>
     public double ClosenessOf(double affection)
     {
-        double from = affection - GriefReferenceAffection;
-        return 1 + GriefByAffection * from / (from < 0 ? GriefReferenceAffection : Math.Max(1, 100 - GriefReferenceAffection));
+        double from = affection - GriefReferenceOrDefault;
+        return 1 + GriefByAffectionOrDefault * from / (from < 0 ? GriefReferenceOrDefault : Math.Max(1, 100 - GriefReferenceOrDefault));
     }
 
     // --- efeitos na vida (consumidores) ---
@@ -239,7 +247,7 @@ public sealed record PsycheRules
     {
         if (MemoryCapacity < 0) return "Psyche.MemoryCapacity: deve ser >= 0";
         if (MemoryHalfLifeDays <= 0) return "Psyche.MemoryHalfLifeDays: deve ser > 0";
-        if (GriefByAffection is not (>= 0 and <= 1) || GriefReferenceAffection is not (> 0 and <= 100)) return "Psyche.GriefByAffection: peso em [0,1] e referência em (0,100]";
+        if (GriefByAffectionOrDefault is not (>= 0 and <= 1) || GriefReferenceOrDefault is not (> 0 and <= 100)) return "Psyche.GriefByAffection: peso em [0,1] e referência em (0,100]";
         if (GriefHalfLifeDays <= 0 || FearHalfLifeDays <= 0 || AngerHalfLifeDays <= 0 || JoyHalfLifeDays <= 0
             || ShameHalfLifeDays <= 0 || LonelinessHalfLifeDays <= 0)
             return "Psyche: meia-vida de emoção deve ser > 0";
