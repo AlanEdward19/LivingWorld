@@ -183,11 +183,37 @@ public sealed record SubsoilRules
     /// <summary>Parte do calcário no nível das grutas que é oca (0 = sem caverna).</summary>
     public double CaveShare { get; init; } = 0.3;
 
+    /// <summary>A fertilidade em que a lavoura rende o que a receita diz (o vale bom); abaixo dela rende menos, acima mais.</summary>
+    public double ReferenceFertility { get; init; } = 0.6;
+
+    /// <summary>Quanto a gruta abriga quem não tem casa: 0 = como o chão, 1 = como uma moradia; e até onde se anda por esse abrigo (m).</summary>
+    public double CaveShelter { get; init; } = 0.5;
+    public double CaveShelterReachM { get; init; } = 200;
+
     /// <summary>O recurso da pedra de cantaria; nulo = a pedra não vira recurso.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? StoneResourceId { get; init; }
 
     public IReadOnlyList<OreRule> Ores { get; init; } = [];
+
+    /// <summary>Trabalho para tirar um metro cúbico, relativo ao calcário (1); <c>None</c> é o solo. O que o cenário não diz vale o de
+    /// <see cref="PhysicalHardness"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<RockKind, double>? Hardness { get; init; }
+
+    public double HardnessOf(RockKind rock) => Hardness is { } own && own.TryGetValue(rock, out double v) ? v : PhysicalHardness(rock);
+
+    /// <summary>Ordem de grandeza da escavação a picareta: terra solta sai três vezes mais depressa que calcário; granito e basalto, duas
+    /// vezes mais devagar.</summary>
+    private static double PhysicalHardness(RockKind rock) => rock switch
+    {
+        RockKind.None => 0.35,
+        RockKind.Shale => 0.7,
+        RockKind.Slate => 0.9,
+        RockKind.Gneiss => 1.7,
+        RockKind.Granite or RockKind.Basalt => 2.0,
+        _ => 1.0,
+    };
 
     public static string? Validate(SubsoilRules r, GeographyCatalog catalog)
     {
@@ -196,9 +222,12 @@ public sealed record SubsoilRules
                  {
                      ("SoilMaxDepthM", r.SoilMaxDepthM, 0.0, 50.0), ("LayerThicknessM", r.LayerThicknessM, 0.5, 5000),
                      ("FaultWidthM", r.FaultWidthM, 1, 5000), ("CaveShare", r.CaveShare, 0, 1),
+                     ("ReferenceFertility", r.ReferenceFertility, 0.05, 1), ("CaveShelter", r.CaveShelter, 0, 1), ("CaveShelterReachM", r.CaveShelterReachM, 0, 10_000),
                  })
             if (!(v >= lo && v <= hi)) return $"{name}: fora de [{lo}, {hi}]";
         if (r.StoneResourceId is { } stone && !catalog.IsValidResource(new ResourceType(stone))) return $"StoneResourceId: id {stone} fora de ResourceIds";
+        foreach (var (rock, v) in r.Hardness ?? new Dictionary<RockKind, double>())
+            if (!Enum.IsDefined(rock) || !(v is >= 0.01 and <= 100)) return $"Hardness[{rock}]: fora de [0.01, 100]";
         if (r.Ores.Count > 32) return "Ores: até 32 minérios";
         for (int i = 0; i < r.Ores.Count; i++)
         {

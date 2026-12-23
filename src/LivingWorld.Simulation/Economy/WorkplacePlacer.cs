@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Mining;
 
 namespace LivingWorld.Simulation.Economy;
 
@@ -35,6 +36,9 @@ public static class WorkplacePlacer
         var candidateShape = BuildingFootprintGenerator.Generate(candidateId, buildingTypeId, orientation: workplace.Orientation, shape)
             .Select(cell => cell.Cell)
             .ToList();
+        // #308: a casa da mina vai para junto do veio (a geologia do mapa manda, não a coordenada do cenário)
+        if (MineSite.Near(world, world.EconomyCatalog.Recipes.GetValueOrDefault(buildingTypeId), workplace.Location, candidateShape) is { } site)
+            workplace = workplace with { Location = site };
         long cityPopulation = CityPopulationQuery.Population(world, city.Id);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, cityPopulation).Bounds;
         var authoredFootprint = candidateShape
@@ -44,7 +48,7 @@ public static class WorkplacePlacer
         CellCoord position;
         int orientation;
         // #214: a autoria marcou o ponto para a planta de antes; a planta em metros só fica lá se todo o chão a mais for seco e do mapa
-        bool fits = shape is null || authoredFootprint.All(c => world.Map.TryGetCell(c, out var ground) && !ground.HasWater);
+        bool fits = shape is null || authoredFootprint.All(c => world.Map.TryGetCell(c, out var ground) && world.Map.IsBuildable(ground));
         if (fits && CityOccupancy.IsFree(world, city, bounds, authoredFootprint, candidateId))
         {
             position = workplace.Location;

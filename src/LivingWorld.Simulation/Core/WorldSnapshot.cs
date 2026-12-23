@@ -359,6 +359,9 @@ public static class WorldSnapshot
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);
+        rehydrated.RestoreMines( // #308: ausente = ninguém minerou
+            node.TryGetPropertyValue("Mines", out var minesNode) && minesNode is not null
+                ? minesNode.Deserialize<LivingWorld.Simulation.Economy.Mining.MineLedger>(JsonOptions) : null);
         rehydrated.RestoreLights( // #258: ausente = nenhuma luz de catálogo ligada
             node.TryGetPropertyValue("Lights", out var lightsNode) && lightsNode is not null
                 ? lightsNode.Deserialize<LivingWorld.Simulation.Objects.LightLedger>(JsonOptions) : null);

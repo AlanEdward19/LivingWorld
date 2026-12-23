@@ -1,0 +1,19 @@
+{
+  "elevationMeters": "number",
+  "fertility": "number",
+  "heightMeters": "number",
+  "layers": [
+    {
+      "bottomMeters": "number",
+      "kind": "string",
+      "resourceId": "null",
+      "rock": "null",
+      "topMeters": "number"
+    }
+  ],
+  "outcrop": "boolean",
+  "slope": "number",
+  "waterTableMeters": "number",
+  "x": "number",
+  "y": "number"
+}

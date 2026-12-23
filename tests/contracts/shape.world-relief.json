@@ -1,0 +1,16 @@
+{
+  "caveFloors": "string",
+  "caveHeightMeters": "number",
+  "caveMouths": [
+    {
+      "x": "number",
+      "y": "number"
+    }
+  ],
+  "cellMeters": "number",
+  "corners": "string",
+  "height": "number",
+  "rock": "string",
+  "version": "string",
+  "width": "number"
+}

@@ -38,7 +38,8 @@ internal sealed class PlacementPolicy
     public static PlacementPolicy For(WorldMap map, int level = 0) =>
         ByMap.GetValue(map, m =>
         {
-            var water = m.Cells.Where(c => c.HasWater).Select(c => c.Coord).ToHashSet();
+            var water = m.Cells.Where(c => !m.IsBuildable(c)) // #308: água e, no relevo contínuo, encosta íngreme
+               .Select(c => c.Coord).ToHashSet();
             return [new PlacementPolicy(CityOccupancy.MinGap, water), new PlacementPolicy(0, water), None];
         })[level];
 

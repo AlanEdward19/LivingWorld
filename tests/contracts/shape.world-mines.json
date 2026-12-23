@@ -1,0 +1,23 @@
+{
+  "mines": [
+    {
+      "cuts": [
+        {
+          "depthMeters": "number",
+          "dug": "number",
+          "left": "number",
+          "resourceId": "number",
+          "shaft": "boolean",
+          "x": "number",
+          "y": "number"
+        }
+      ],
+      "mouth": {
+        "x": "number",
+        "y": "number"
+      },
+      "spent": "boolean",
+      "workplaceId": "number"
+    }
+  ]
+}

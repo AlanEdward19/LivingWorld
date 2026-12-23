@@ -81,6 +81,40 @@ public sealed class MapGeology
     /// <summary>Fertilidade do solo, 0 a 1 (1 sem subsolo declarado: a lavoura rende o de sempre).</summary>
     public double Fertility(CellCoord c) => _subsoil?.Fertility[IndexOf(c)] ?? 1;
 
+    /// <summary>Quanto a terra em volta rende sobre o que a receita promete: a fertilidade média do campo (até
+    /// <paramref name="radiusCells"/> células, sem a água) sobre <see cref="SubsoilRules.ReferenceFertility"/>. 1 sem subsolo.</summary>
+    public double YieldFactor(CellCoord c, int radiusCells)
+    {
+        if (_subsoil is not { } sub) return 1;
+        double sum = 0;
+        int count = 0;
+        for (int y = Math.Max(0, c.Y - radiusCells); y <= Math.Min(Height - 1, c.Y + radiusCells); y++)
+            for (int x = Math.Max(0, c.X - radiusCells); x <= Math.Min(Width - 1, c.X + radiusCells); x++)
+            {
+                int i = y * Width + x;
+                if (_water[i]) continue;
+                sum += sub.Fertility[i];
+                count++;
+            }
+        return count == 0 ? 0 : sum / count / Spec.Rules.Subsoil!.ReferenceFertility;
+    }
+
+    /// <summary>A boca de gruta mais perto, até <paramref name="reachM"/> metros; nula sem gruta ao alcance.</summary>
+    public CellCoord? NearestCave(CellCoord from, double reachM)
+    {
+        double reach = reachM / WorldScale.CellMeters;
+        long best = (long)(reach * reach);
+        CellCoord? found = null;
+        foreach (var mouth in CaveMouths)
+        {
+            long dx = mouth.X - from.X, dy = mouth.Y - from.Y, d = dx * dx + dy * dy;
+            if (d > best || (d == best && found is not null)) continue;
+            best = d;
+            found = mouth;
+        }
+        return found;
+    }
+
     /// <summary>A rocha a <paramref name="depthM"/> metros de profundidade (nenhuma dentro do solo ou sem subsolo).</summary>
     public RockKind RockAt(CellCoord c, double depthM)
     {
@@ -122,6 +156,9 @@ public sealed class MapGeology
     }
 
     private IReadOnlyList<CellCoord>? _mouths;
+
+    /// <summary>A altura do vão da gruta (m).</summary>
+    public const double CaveHeightM = SubsoilGenerator.CaveHeightM;
 
     /// <summary>As bocas de gruta, uma por galeria ligada: a célula da gruta com o teto mais fino (onde a encosta a corta), por linha e
     /// coluna. Galeria de menos de quatro células não tem boca que se note.</summary>

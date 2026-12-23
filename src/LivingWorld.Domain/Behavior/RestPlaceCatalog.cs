@@ -15,6 +15,9 @@ public enum RestPlaceKind
 
     /// <summary>Quarto alugado por diária numa hospedagem, longe de casa (lodging-and-rent); recupera como a moradia.</summary>
     Lodging = 3,
+
+    /// <summary>#308: a gruta mais perto, para quem não tem casa; recupera entre o chão e a moradia (<c>CaveShelter</c>).</summary>
+    Cave = 4,
 }
 
 /// <summary>Struct: o resolvedor devolve um por NPC a cada decisão de dormir; como classe era 7% dos bytes alocados por tick.</summary>
@@ -50,7 +53,7 @@ public sealed record RestPlaceCatalog(double GroundEfficiency, double DwellingEf
 
     public double EfficiencyOf(RestPlaceKind kind) => kind switch
     {
-        RestPlaceKind.Ground => GroundEfficiency,
+        RestPlaceKind.Ground or RestPlaceKind.Cave => GroundEfficiency, // #308: a gruta soma o abrigo dela (SubsoilRules.CaveShelter)
         RestPlaceKind.Dwelling or RestPlaceKind.Lodging => DwellingEfficiency,
         RestPlaceKind.Bed => BedEfficiency,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "RestPlaceKind desconhecido"),

@@ -16,6 +16,10 @@ public sealed record ProductionRecipe(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ToolUse? Tool { get; init; }
 
+    /// <summary>#308: o ofício cava o subsolo do mapa atrás do minério das saídas; <c>null</c> = produz como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MiningRules? Mine { get; init; }
+
     public static Result<ProductionRecipe> Create(
         IReadOnlyDictionary<int, long> inputs, IReadOnlyDictionary<int, long> outputs,
         int? requiresCellResource, int maxWorkersPerCycle)

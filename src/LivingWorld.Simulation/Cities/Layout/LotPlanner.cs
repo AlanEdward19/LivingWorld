@@ -279,7 +279,7 @@ internal static class LotPlanner
     private static bool InMap(WorldMap map, CellCoord cell) => cell.X >= 0 && cell.Y >= 0 && cell.X < map.Width && cell.Y < map.Height;
 
     private static bool Dry(WorldMap map, CellCoord cell) =>
-        cell.X >= 0 && cell.Y >= 0 && cell.X < map.Width && cell.Y < map.Height && map.TryGetCell(cell, out var m) && !m.HasWater;
+        cell.X >= 0 && cell.Y >= 0 && cell.X < map.Width && cell.Y < map.Height && map.TryGetCell(cell, out var m) && map.IsBuildable(m);
 
     /// <summary>Identidade da busca para os marcos: planta, porta, degrau e os termos do lote (no centro e fora dele).</summary>
     public static ulong Key(IReadOnlyList<Option> options, CityLayoutRules rules, LotProfile profile, int level)

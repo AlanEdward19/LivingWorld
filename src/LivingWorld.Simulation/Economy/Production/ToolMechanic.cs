@@ -57,6 +57,7 @@ internal static class ToolMechanic
     public static bool NeedsHands(WorldState world, Workplace workplace)
     {
         if (!world.EconomyCatalog.Recipes.TryGetValue(workplace.LocationType.Id, out var recipe)) return true;
+        if (recipe.Mine is not null && LivingWorld.Simulation.Economy.Mining.MineWorks.IsSpent(world, workplace)) return false; // #308: mina esgotada
         bool makesTools = false;
         foreach (var (resourceId, perWorker) in recipe.Outputs)
         {

@@ -37,6 +37,7 @@ internal static class WorkStands
         public int Buildings { get; } = buildings;
         public HashSet<CellCoord>? Blocked { get; set; }
         public Dictionary<(long Building, int Wanted), CellCoord[]> Stands { get; } = [];
+        public Dictionary<CellCoord, CellCoord[]> Mouths { get; } = [];
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, Derived> Cache = new();
@@ -54,11 +55,38 @@ internal static class WorkStands
     /// faixas de 8 pessoas, para a lista não mudar a cada contratação.</summary>
     internal static CellCoord[] StandsOf(WorldState world, Building building, Workplace workplace)
     {
+        if (world.Mines?.Of(workplace.Id.Value)?.Mouth is { } mouth && MouthStands(world, mouth) is { Length: > 0 } atMine) return atMine; // #308: a turma trabalha na boca da mina
         var derived = DerivedOf(world);
         int wanted = (workplace.Employees.Count + 7) / 8 * 8;
         if (derived.Stands.TryGetValue((building.Id.Value, wanted), out var known)) return known;
         derived.Blocked ??= BlockedCells(world);
         return derived.Stands[(building.Id.Value, wanted)] = Of(world, building, workplace, derived.Blocked, wanted);
+    }
+
+    /// <summary>#308: os postos em volta da boca da mina (fora do buraco), do mais perto ao mais longe; guardados por boca enquanto os prédios
+    /// não mudam.</summary>
+    private static CellCoord[] MouthStands(WorldState world, CellCoord mouth)
+    {
+        var derived = DerivedOf(world);
+        if (derived.Mouths.TryGetValue(mouth, out var known)) return known;
+        var result = new List<CellCoord>();
+        for (int ring = 1; ring <= 3; ring++)
+            for (int dy = -ring; dy <= ring; dy++)
+                for (int dx = -ring; dx <= ring; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != ring) continue;
+                    var cell = new CellCoord(mouth.X + dx, mouth.Y + dy);
+                    if (IsUnderBuilding(world, cell) || !world.Map.TryGetCell(cell, out var ground) || ground.HasWater) continue;
+                    result.Add(cell);
+                }
+        return derived.Mouths[mouth] = [.. result];
+    }
+
+    /// <summary>#308: a célula está sob a planta de um prédio (pela mesma lista dos postos, refeita só quando os prédios mudam).</summary>
+    internal static bool IsUnderBuilding(WorldState world, CellCoord cell)
+    {
+        var derived = DerivedOf(world);
+        return (derived.Blocked ??= BlockedCells(world)).Contains(cell);
     }
 
     /// <summary>Células (mundo) cobertas por planta de prédio: ali não é campo.</summary>

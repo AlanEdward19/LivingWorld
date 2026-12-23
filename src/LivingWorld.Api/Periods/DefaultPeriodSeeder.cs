@@ -40,7 +40,7 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#252: períodos do menu que são só um arquivo de dados (<c>scenarios/periods/*.json</c>, embutido no assembly): id do período e do
     /// arquivo. O motor não sabe de nenhum; o conteúdo (casal, casa, móveis) é todo do arquivo.</summary>
-    public static IReadOnlyList<string> DataPeriodIds { get; } = ["sandbox-casal"];
+    public static IReadOnlyList<string> DataPeriodIds { get; } = ["sandbox-casal", "vale-da-serra"];
 
     /// <summary>O payload do período de dados (o arquivo embutido), ou nulo se o id não é um deles.</summary>
     public static string? DataPayloadFor(string periodId)

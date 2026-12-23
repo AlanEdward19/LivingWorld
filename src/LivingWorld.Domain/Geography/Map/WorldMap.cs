@@ -112,11 +112,13 @@ public sealed class WorldMap
     /// <summary>#308: dá para levantar casa ou abrir rua aqui: seco e, com relevo contínuo, num declive em que se constrói.</summary>
     public bool IsBuildable(MapCell cell) => !cell.HasWater && (Geology is null || Geology.IsBuildable(cell.Coord));
 
-    /// <summary>#308: o que a subida de <paramref name="from"/> a <paramref name="to"/> acrescenta ao custo do caminho: com relevo
-    /// contínuo, os metros subidos pela regra de Naismith; sem ele, os degraus de altitude vezes o peso do cenário.</summary>
-    public double ClimbCost(MapCell from, MapCell to) => Geology is { } g
-        ? Math.Max(0, g.HeightM(to.Coord) - g.HeightM(from.Coord)) * Cost.Base * MapGeology.ClimbEffort / WorldScale.CellMeters
-        : Math.Max(0, to.Altitude - from.Altitude) * Cost.AltitudeWeight;
+    /// <summary>#308: a altura da célula na conta da subida: metros com relevo contínuo; sem ele, os degraus de altitude.</summary>
+    public float ClimbHeight(MapCell cell) => Geology is { } g ? (float)g.HeightM(cell.Coord) : cell.Altitude;
+
+    /// <summary>#308: quanto custa cada unidade de <see cref="ClimbHeight"/> subida: a regra de Naismith por metro com relevo contínuo;
+    /// sem ele, o peso do cenário. Descer não custa a mais.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double ClimbWeight => Geology is null ? Cost.AltitudeWeight : Cost.Base * MapGeology.ClimbEffort / WorldScale.CellMeters;
 
     public MapCell CellAt(CellCoord coord) => _cellByCoord[coord];
 

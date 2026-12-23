@@ -62,7 +62,7 @@ public sealed partial class CropSystem : ISimulationSystem
                 // o ano de safra da região multiplica a colheita (weather-drought): seca corta, fartura soma; sem clima vale 1000
                 long yield = (long)Math.Floor(
                     DefaultHarvestPerWorker * workers.Count * world.ClimateFactorAt(workplace.Location, ctx.CurrentTick) / 1000.0
-                    * ToolMechanic.OutputFactor(world, workplace, workers.Count));
+                    * ToolMechanic.OutputFactor(world, workplace, workers.Count) * SoilFactor(world, workplace));
                 long lost = workplace.Deposit(new ResourceType(harvestable.CropResourceId), yield, world.EconomyRules);
                 if (lost > 0)
                     ctx.LogEvent(
@@ -104,6 +104,12 @@ public sealed partial class CropSystem : ISimulationSystem
             }
         }
     }
+
+    /// <summary>Raio do campo em volta da casa da fazenda, em células (~36 m).</summary>
+    private const int FieldRadiusCells = 24;
+
+    /// <summary>#308: a colheita depende da terra do campo (fundo, úmida sem encharcar, sobre rocha boa); 1 no mapa sem subsolo.</summary>
+    internal static double SoilFactor(WorldState world, Workplace farm) => world.Map.Geology?.YieldFactor(farm.Location, FieldRadiusCells) ?? 1.0;
 
     /// <summary>O cultivo lê a temperatura da célula; a fórmula de rendimento não muda com ela.</summary>
     public static float ReadCellTemperature(WorldState world, CellCoord cell, long currentTick) =>
