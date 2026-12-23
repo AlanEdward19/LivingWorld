@@ -25,10 +25,10 @@ internal sealed class MultiverseHost : IDisposable
     public const long DayMs = Day * (long)WorldMillis.PerHour;
     private readonly BufferingWorldEventSink _sink = new();
 
-    public MultiverseHost(string? directory = null, MultiverseRules? rules = null, int population = 12, ulong seed = 690, bool on = true, ExtraordinaryScenarioData? powers = null, string? scenario = null)
+    public MultiverseHost(string? directory = null, MultiverseRules? rules = null, int population = 12, ulong seed = 690, bool on = true, ExtraordinaryScenarioData? powers = null)
     {
-        var (world, _) = scenario is null ? ScenarioRunner.Create(seed, initialPopulation: population, extraordinary: powers) : ScenarioLoaderV2.LoadWorld(scenario).Value;
-        if (scenario is null) world.UsePlayers(PlayerRules.Default);
+        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: population, extraordinary: powers);
+        world.UsePlayers(PlayerRules.Default);
         if (on) world.UseMultiverse(rules ?? new MultiverseRules());
         Library = new SavedWorldLibrary(directory, _sink);
         using var connection = new SqliteConnection("Data Source=:memory:");

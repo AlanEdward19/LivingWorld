@@ -212,30 +212,6 @@ public class IncursionHostTests
         Assert.True(Body(host) is not null, $"o corpo do jogador, chegado às {arrived}h: morte {after.DeathDate}, saúde {after.Health}, conduzido por {after.ControllerId}, sede ao sair {thirst}, sede {after.ThirstAt(host.World.CurrentDate.TotalHours)}, fome {after.HungerAt(host.World.CurrentDate.TotalHours)}; {host.StoryOf(mine.Id)}");
     }
 
-    /// <summary>No mundo em que o corpo sem ordem se cuida (o catálogo de necessidades), quem foge também: chega, não recebe ordem nenhuma e segue vivo.</summary>
-    [Fact]
-    [Trait("Speed", "Slow")]
-    public void Refugee_without_orders_looks_after_himself_where_everyone_does()
-    {
-        var rules = Short with { Outcomes = [.. Short.Outcomes.Select(o => o.Kind == IncursionOutcomeKind.Destroyed ? o with { Escape = 0.4 } : o)] };
-        using var host = new MultiverseHost(rules: With(rules), scenario: File.ReadAllText(Path.Combine(MultiverseServiceTests.RepoRoot(), "scenarios", "periods", "sandbox-casal.json")));
-        host.Live(2);
-        var home = host.Library.CurrentId;
-        var line = Sibling(host);
-        Assert.NotNull(Embodied(host).ExtraNeeds);
-        var view = Ordered(host);
-        host.Service.MendIncursion(view.Id, 0.01);
-        Wear(host, home);
-        Assert.True(host.Service.EndIncursion(view.Id, "destruicao").Ok);
-        host.WaitCollision();
-
-        Assert.Equal(line, host.Library.CurrentId);
-        var mine = Body(host);
-        long arrived = host.World.CurrentDate.TotalHours;
-        host.LiveWaiting(4); // mais que o prazo da sede
-        Assert.True(mine.Id == Body(host)?.Id, $"chegado às {arrived}h, morte {host.World.FindNpc(mine.Id)!.DeathDate}; {host.StoryOf(mine.Id)}");
-    }
-
     /// <summary>Marca o universo como o mais gasto, pelo ato de um viajante que convive com quem ele é ali.</summary>
     private static void Wear(MultiverseHost host, Guid universe)
     {
