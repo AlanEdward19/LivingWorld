@@ -164,6 +164,7 @@ public class OrganizationScenarioTests(ITestOutputHelper output)
         var guild = OrganizationMechanic.Found(world, Ctx(world), Guild, city.Id, members).Value!;
         var outsider = AddPerson(world, city);
         foreach (var member in members) Trusts(world, outsider, member, standing);
+        foreach (var other in seekers.Except(members)) Trusts(world, outsider, other, Organization.NeutralReputation); // os outros, a régua
         Month(world); // o mês refaz a reputação pela opinião de fora
         Assert.Equal(standing, guild.Reputation, 6);
 
@@ -187,5 +188,40 @@ public class OrganizationScenarioTests(ITestOutputHelper output)
         var pairs = ParallelSeeds.Map(1, Seeds, seed => (High: DaysUntilHired(seed, 95), Neutral: DaysUntilHired(seed, Organization.NeutralReputation)));
         output.WriteLine(string.Join(" ", pairs.Select(p => $"{p.High:F1}/{p.Neutral:F1}")));
         Assert.True(pairs.Count(p => p.High < p.Neutral) >= Pass);
+    }
+
+    // --- Nome no mundo inteiro ---
+
+    /// <summary>A vila padrão por cinco anos, sem nada montado: a reputação das guildas a cada mês, e a confiança crua dos de fora
+    /// nos membros (o que a conta de antes usava).</summary>
+    private static (List<double> Names, List<double> Raw) NamesInTheVillage(ulong seed)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed, organizationRules: Rules());
+        var (names, raw) = (new List<double>(), new List<double>());
+        for (int month = 0; month < 60; month++)
+        {
+            clock.Run(world, world.Calendar.HoursPerMonth);
+            foreach (var guild in world.Organizations!.All)
+            {
+                if (!guild.IsActive || guild.FoundedAtTick + world.Calendar.HoursPerMonth > world.CurrentDate.TotalHours) continue;
+                names.Add(guild.Reputation);
+                raw.Add(world.Relationships.Where(t => guild.Has(t.Key.To.Value) && !guild.Has(t.Key.From.Value)
+                    && world.FindNpc(t.Key.From) is { IsAlive: true } n && n.City == guild.City).Select(t => t.Value.Trust).DefaultIfEmpty(0).Average());
+            }
+        }
+        return (names, raw);
+    }
+
+    [Trait("Category", "Scenario")]
+    [Fact]
+    public void In_the_ordinary_village_being_in_the_guild_does_not_hurt_the_name()
+    {
+        var runs = ParallelSeeds.Map(1, Seeds, NamesInTheVillage);
+        output.WriteLine(string.Join("\n", runs.Select(r => r.Names.Count == 0 ? "sem guilda"
+            : $"nome {r.Names.Average():F1} ({r.Names.Min():F1} a {r.Names.Max():F1}); confiança crua {r.Raw.Average():F1}")));
+        var withGuild = runs.Where(r => r.Names.Count > 0).ToList();
+        Assert.True(withGuild.Count >= Pass, $"só {withGuild.Count} vilas com guilda");
+        Assert.True(withGuild.Count(r => r.Names.Average() >= Organization.NeutralReputation - 5) >= Pass);
+        Assert.All(withGuild, r => Assert.True(r.Raw.Average() < Organization.NeutralReputation - 5)); // a média crua sempre pareceu má fama
     }
 }

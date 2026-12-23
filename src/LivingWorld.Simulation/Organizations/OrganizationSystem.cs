@@ -28,9 +28,14 @@ public sealed class OrganizationSystem : ISimulationSystem
         foreach (var organization in ledger.All) if (organization.IsActive) active.Add(organization);
 
         foreach (var organization in active)
-            if (OrganizationMechanic.SeatOf(world, organization.City) is { } seat && seat.Id != organization.City
-                && !active.Any(o => o.City == seat.Id && o.Type == organization.Type && o.Profession == organization.Profession))
-                organization.MoveSeat(seat.Id); // a cidade se fundiu: a organização vai junto, se lá não houver uma igual
+        {
+            if (OrganizationMechanic.SeatOf(world, organization.City) is not { } seat || seat.Id == organization.City) continue;
+            // a cidade se fundiu: a organização vai junto; se lá houver uma igual, as duas viram uma
+            if (active.Find(o => o.IsActive && o.City == seat.Id && o.Type == organization.Type && o.Profession == organization.Profession) is { } same)
+                OrganizationMechanic.Merge(world, ctx, organization, same);
+            else organization.MoveSeat(seat.Id);
+        }
+        active.RemoveAll(o => !o.IsActive);
         foreach (var organization in active) ReleaseTheDeparted(world, ctx, rules, organization);
         active.RemoveAll(o => !o.IsActive);
         foreach (var organization in active) CollectDues(world, rules.Find(organization.Type)!, organization);
@@ -55,7 +60,7 @@ public sealed class OrganizationSystem : ISimulationSystem
     }
 
     /// <summary>A cota do mês: uma parte da sobra de cada um, até a caixa cobrir o alvo. Se todos juntos passariam dele, cada um paga
-    /// menos na mesma proporção.</summary>
+    /// menos na mesma proporção. Do personagem de um jogador nada se cobra: a bolsa é de quem o conduz.</summary>
     private static void CollectDues(WorldState world, OrganizationType type, Organization organization)
     {
         if (type.DuesShare <= 0) return;
@@ -67,36 +72,62 @@ public sealed class OrganizationSystem : ISimulationSystem
         double Share(Npc npc) => Math.Max(0, npc.Wallet.Amount - daily * type.DuesReserveDays) * type.DuesShare;
         double total = 0;
         foreach (var member in organization.Members)
-            if (world.FindNpc(new NpcId(member.Npc)) is { IsAlive: true } npc) total += Share(npc);
+            if (world.FindNpc(new NpcId(member.Npc)) is { IsAlive: true, ControllerId: null } npc) total += Share(npc);
         double scale = total > missing ? missing / total : 1;
         foreach (var member in organization.Members)
         {
-            if (world.FindNpc(new NpcId(member.Npc)) is not { IsAlive: true } npc) continue;
+            if (world.FindNpc(new NpcId(member.Npc)) is not { IsAlive: true, ControllerId: null } npc) continue;
             long due = (long)Math.Floor(Share(npc) * scale);
             if (due > 0 && npc.TryDebitWallet(new Money(due)).IsSuccess) organization.Credit(new Money(due));
         }
     }
 
-    /// <summary>Reputação: a confiança média que os de fora da organização, na cidade-sede, têm nos membros que conhecem. Uma passada
+    /// <summary>Reputação: quanto os de fora da organização, na cidade-sede, confiam nos membros que conhecem, contra quanto confiam nos
+    /// outros moradores que conhecem. A confiança começa em zero ("não conheço"), então só a comparação diz se o nome é bom. Uma passada
     /// só pelas relações da cidade serve a todas.</summary>
     private static void Rate(WorldState world, OrganizationLedger ledger, List<Organization> active)
     {
         if (active.Count == 0) return;
-        var sums = new Dictionary<long, (double Trust, int Ties)>();
-        foreach (var outsider in world.AliveNpcIndex.Alive)
+        var cities = new Dictionary<CityId, Regard>();                       // de qualquer morador em qualquer outro
+        var ofMembers = new Dictionary<long, (Regard By, Regard In)>();      // o que os membros sentem; o que os de fora sentem deles
+        foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (world.RelationshipsFrom(outsider.Id) is not { } ties) continue;
-            var targets = world.RelationshipTargetsOf(outsider.Id);
+            if (world.RelationshipsFrom(npc.Id) is not { } ties) continue;
+            var targets = world.RelationshipTargetsOf(npc.Id);
+            var mine = new Regard();
             for (int i = 0; i < ties.Count; i++)
+            {
+                if (world.FindNpc(targets[i]) is not { IsAlive: true } other || other.City != npc.City) continue;
+                if (npc.Household is { } home && other.Household == home) continue; // o que a própria casa pensa não é nome na cidade
+                mine = mine.Plus(ties[i].Trust, 1);
                 foreach (var organization in ledger.Of(targets[i].Value))
                 {
-                    if (organization.City != outsider.City || organization.Has(outsider.Id.Value)) continue;
-                    var (trust, count) = sums.GetValueOrDefault(organization.Id);
-                    sums[organization.Id] = (trust + ties[i].Trust, count + 1);
+                    if (organization.City != npc.City || organization.Has(npc.Id.Value)) continue;
+                    var (by, inside) = ofMembers.GetValueOrDefault(organization.Id);
+                    ofMembers[organization.Id] = (by, inside.Plus(ties[i].Trust, 1));
                 }
+            }
+            cities[npc.City] = cities.GetValueOrDefault(npc.City).Plus(mine.Trust, mine.Ties);
+            foreach (var organization in ledger.Of(npc.Id.Value))
+            {
+                if (organization.City != npc.City) continue;
+                var (by, inside) = ofMembers.GetValueOrDefault(organization.Id);
+                ofMembers[organization.Id] = (by.Plus(mine.Trust, mine.Ties), inside);
+            }
         }
         foreach (var organization in active)
-            organization.SetReputation(sums.TryGetValue(organization.Id, out var s) ? s.Trust / s.Ties : Organization.NeutralReputation);
+        {
+            var (by, inside) = ofMembers.GetValueOrDefault(organization.Id);
+            var others = cities.GetValueOrDefault(organization.City).Plus(-by.Trust - inside.Trust, -by.Ties - inside.Ties);
+            organization.SetReputation(inside.Ties == 0 || others.Ties == 0 ? Organization.NeutralReputation
+                : Organization.NeutralReputation + inside.Mean - others.Mean);
+        }
+    }
+
+    private readonly record struct Regard(double Trust, int Ties)
+    {
+        public double Mean => Trust / Ties;
+        public Regard Plus(double trust, int ties) => new(Trust + trust, Ties + ties);
     }
 
     private static void AdmitAndFound(WorldState world, TickContext ctx, OrganizationRules rules, List<Organization> active)
@@ -111,6 +142,7 @@ public sealed class OrganizationSystem : ISimulationSystem
             var free = new SortedDictionary<(Guid City, int Trade), List<Npc>>();
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
+                if (npc.ControllerId is not null) continue; // quem conduz o personagem é que escolhe entrar
                 int? trade = type.SameProfession ? npc.Profession.Id : null;
                 if (OrganizationMechanic.Ineligible(world, type, npc.City, trade, npc) is not null || world.FindActiveCity(npc.City) is null) continue;
                 if (!seats.TryGetValue((npc.City, trade), out var organization))

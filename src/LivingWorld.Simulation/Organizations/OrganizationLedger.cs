@@ -52,6 +52,12 @@ public sealed class OrganizationLedger
         Index(npc, organization);
     }
 
+    internal void Receive(Organization organization, OrganizationMember member)
+    {
+        organization.Receive(member);
+        Index(member.Npc, organization);
+    }
+
     internal void Leave(Organization organization, long npc, long tick)
     {
         organization.Remove(npc, tick);

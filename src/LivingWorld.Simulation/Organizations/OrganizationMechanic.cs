@@ -89,6 +89,24 @@ public static class OrganizationMechanic
             $"{organization.Id}|{next.Id.Value}|{npc}|{type.Id}|{type.Succession}", sourceSystem: SourceSystem, causeEventId: cause);
     }
 
+    /// <summary>As cidades de duas organizações iguais se fundiram: uma passa a ser a outra, com a gente (cada um com a antiguidade que
+    /// tinha) e a caixa. Quem recebe segue com o líder dela.</summary>
+    internal static void Merge(WorldState world, TickContext ctx, Organization from, Organization into)
+    {
+        into.Credit(from.Treasury);
+        from.TryDebit(from.Treasury);
+        var members = from.Members.ToList();
+        world.Organizations!.End(from, ctx.CurrentTick);
+        long ended = ctx.LogEvent(WorldEventKind.OrganizationDissolved, $"{from.Id}|{from.Type}|{from.City.Value}|{members.Count}",
+            sourceSystem: SourceSystem);
+        foreach (var member in members)
+        {
+            if (into.Has(member.Npc)) continue;
+            world.Organizations.Receive(into, member);
+            ctx.LogEvent(WorldEventKind.OrganizationJoined, $"{into.Id}|{member.Npc}|{into.Type}", sourceSystem: SourceSystem, causeEventId: ended);
+        }
+    }
+
     /// <summary>Fim: a caixa é repartida entre os membros que restam (o troco ao de menor id); sem nenhum, vai à cidade.</summary>
     private static void Dissolve(WorldState world, TickContext ctx, Organization organization, long cause)
     {
@@ -121,7 +139,7 @@ public static class OrganizationMechanic
     }
 
     /// <summary>Quem assume pela regra do tipo (empate: quem entrou antes, depois o menor id). Quem já se mudou ou trocou de ofício e
-    /// sai na virada do mês só assume se não houver outro.</summary>
+    /// sai na virada do mês, ou é conduzido por um jogador (que não escolheu liderar), só assume se não houver outro.</summary>
     internal static Npc? Successor(WorldState world, OrganizationType type, Organization organization) =>
         Successor(world, type, organization, staying: true) ?? Successor(world, type, organization, staying: false);
 
@@ -132,6 +150,7 @@ public static class OrganizationMechanic
         foreach (var member in organization.Members) // em ordem de entrada
         {
             if (world.FindNpc(new NpcId(member.Npc)) is not { IsAlive: true } npc) continue;
+            if (staying && npc.ControllerId is not null) continue;
             if (staying && Ineligible(world, type, organization.City, organization.Profession, npc) is not null) continue;
             double score = type.Succession switch
             {
@@ -197,6 +216,14 @@ public static class OrganizationMechanic
                 ctx.LogEvent(WorldEventKind.AidGiven, $"org-{organization.Id}|{recipient.Id.Value}|{give}", sourceSystem: aidSystem);
             }
         return deficit;
+    }
+
+    /// <summary>Alguma organização tem esta pessoa como líder.</summary>
+    internal static bool Leads(WorldState world, NpcId npc)
+    {
+        if (world.Organizations is not { } ledger) return false;
+        foreach (var organization in ledger.Of(npc.Value)) if (organization.CurrentLeader == npc.Value) return true;
+        return false;
     }
 
     /// <summary>O que o nome das organizações de alguém soma ao dele na fila da contratação: a melhor delas, de −peso a +peso.</summary>
