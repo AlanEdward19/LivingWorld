@@ -289,13 +289,14 @@ public static class DailyCar
     {
         if (RulesOf(world) is null || HomeFreight.HaulOf(world) is not { } haul || HomeFreight.VehicleOf(haul) is null) return [];
         HashSet<long>? driven = null;
-        foreach (var npc in world.AliveNpcIndex.Alive)
+        var people = world.AliveNpcIndex.LivingIn(city); // #921: só quem mora nela, não os vivos do mundo
+        foreach (var npc in people)
             if (npc.BodyTask is { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction, Building: { } b }) (driven ??= []).Add(b);
         var seen = new HashSet<long>();
         var list = new List<(long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip)>();
-        foreach (var house in world.Households)
+        foreach (var npc in people)
         {
-            if (house.Dwelling is not { } id || !seen.Add(id.Value) || driven?.Contains(id.Value) == true || world.FindBuilding(id) is not { Position: not null } home || home.City != city) continue;
+            if (npc.Household is not { } hid || world.FindHousehold(hid)?.Dwelling is not { } id || !seen.Add(id.Value) || driven?.Contains(id.Value) == true || world.FindBuilding(id) is not { Position: not null } home || home.City != city) continue;
             if (home.Edit?.Trip is { } trip)
             {
                 var (from, end) = (trip.Route[Math.Max(0, trip.Route.Count - 2)], trip.Route[^1]);
