@@ -17,6 +17,7 @@ const Inspector := preload("res://Scenes/inspector.gd")
 const BrainPanel := preload("res://Scenes/brain_panel.gd")
 const ConversationWindow := preload("res://Scenes/conversation_window.gd")
 const MindWindow := preload("res://Scenes/mind_window.gd") ## #207
+const GhostView := preload("res://Scenes/ghost_view.gd") ## #783
 const NarrativeWindow := preload("res://Scenes/narrative_window.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
@@ -201,6 +202,9 @@ static func _top_bar(app, ui: Control) -> void:
 	app.clock_panel = Panels.ClockPanel.new()
 	app.clock_panel.api = app.api
 	app.clock_panel.status_changed.connect(app._on_clock_status)
+	app.clock_panel.released.connect(func(): # #1033
+		app.pause_menu.time_ran_again()
+		app.toasts.push("O tempo voltou a andar sem você pedir: a pausa venceu ou outra pessoa a soltou."))
 	app.clock_panel.show_status_text = false # o relógio do topo já diz ano e pausa; a linha técnica vira dica (cabe em 1280)
 	bar.add_child(app.clock_panel)
 	app.clock_panel.speed_picker.custom_minimum_size.x = text_width(app.clock_panel.speed_picker, SPEED_SAMPLE, 16) + 44 # #533: todo degrau ocupa o mesmo lugar
@@ -546,6 +550,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.admin_window.api = app.api
 	app.admin_window.calendar_of = func() -> Dictionary: return {"hoursPerDay": app.day_cycle.hours_per_day}
 	app.admin_window.date_of = app._date_text
+	app.admin_window.resuming.connect(func(): app.clock_panel.asked = true) # #1033
 	app.admin_window.npc_selected.connect(func(id: int): app.select_npc(id))
 	app.admin_window.family_requested.connect(app.open_family_builder)
 	app.economy = EconomyWindow.new()
@@ -828,6 +833,31 @@ static func build_scene(app) -> void:
 
 
 ## #232: retorno a cada ação (sons, poeira, números, tremor), só do que o motor confirmou.
+## #783: o fantasma que o corpo vê (figura translúcida) ou só ouve (aviso e passos sem ninguém), só pelo que o motor manda a quem o percebe.
+static func _wire_ghost(app, own: Callable) -> void:
+	var ghost := GhostView.new()
+	ghost.name = "Ghost"
+	ghost.labels = app.labels
+	ghost.context = func() -> Dictionary: return app.world_view.npcs.figure_context()
+	ghost.viewer = func() -> Vector3:
+		var body = own.call()
+		return body.position if body != null and is_instance_valid(body) else app.rig.target
+	ghost.level = func() -> int: return app.stage.interior_view.current_floor if app.stage.active else ghost.floor_level
+	ghost.skipping = func() -> bool: return app.player_hud.skipping_time()
+	ghost.noticed.connect(func(text: String, heard: bool):
+		app.toasts.push(text, false, 2.0, MindWindow.THOUGHT)
+		if heard:
+			for i in 3: # passos que se aproximam, sem ninguém
+				app.get_tree().create_timer(0.55 * i).timeout.connect(func():
+					if not ghost.quiet():
+						app.feedback.play("step_wood", ghost.viewer.call(), -9.0 + 3.0 * i)))
+	app.api.ghost_seen.connect(ghost.receive)
+	app.player_hud.released.connect(ghost.clear)
+	app.player_hud.switched.connect(func(_old: int, next: int): ghost.keep_for(next))
+	app.add_child(ghost)
+	app.ghost = ghost
+
+
 static func _wire_feedback(app) -> void:
 	var fb = Feedback.new()
 	fb.name = "Feedback"
@@ -850,6 +880,7 @@ static func _wire_feedback(app) -> void:
 		app.rig.add_shake(amount)
 	app.add_child(fb)
 	app.feedback = fb
+	_wire_ghost(app, own)
 	app.player_hud.acted.connect(fb.on_acted)
 	app.player_hud.struck_result.connect(fb.on_struck_result)
 	app.player_hud.defended.connect(fb.on_defended)

@@ -362,17 +362,18 @@ func test_home_is_offered_only_when_away() -> void:
 
 func test_the_old_world_leaves_in_slices() -> void:
 	var old := Node.new()
-	for i in 40:
+	for i in 4:
 		var branch := Node3D.new()
 		old.add_child(branch)
-		for j in 100:
+		for j in 5:
 			branch.add_child(MeshInstance3D.new())
 	tree.root.add_child(old)
 	var whole := old.get_child_count()
 	var frames := Engine.get_process_frames()
-	await Dismantle.run(old)
+	await Dismantle.run(old, 0) # #1062: fatia zero, um nó por quadro em qualquer máquina: 4 mil nós cabiam nos 6 ms de uma rápida
 	check(not is_instance_valid(old), "o mundo antigo saiu inteiro (%d ramos)" % whole)
-	check(Engine.get_process_frames() - frames >= 2, "em mais de um quadro")
+	check(Engine.get_process_frames() - frames >= 2 * 4 * 6, "a fatia vencida espera o próximo quadro, na leitura e na soltura")
+	check(Dismantle.SLICE_MS <= 6, "no jogo a fatia cabe num quadro de 60 FPS")
 
 
 func test_a_full_frame_leaves_the_rest_of_the_village_for_the_next_ones() -> void:

@@ -1516,6 +1516,7 @@ static func run(app: Node, steps: Array) -> void:
 				var raw: Dictionary = await app.api.player_walk(app.player_hud.player_id, int(arg.get_slice(",", 0)), int(arg.get_slice(",", 1)), false)
 				print("walkraw: status=", raw.get("status"), " body=", raw.get("body"))
 			"resume": # #237: retoma o mundo (admin) para medir com o tempo correndo, como o dono joga
+				app.clock_panel.asked = true
 				var resumed: Dictionary = await app.api.admin_resume("dev")
 				print("resume: ok=", resumed.get("ok"), " status=", resumed.get("status"))
 			"walkwatch": # #237: `walkwatch:W=4` anda 4 s e, a cada 0,25 s, imprime o corpo, a dica na tela e o escopo (prova de oferta velha / troca de escopo)

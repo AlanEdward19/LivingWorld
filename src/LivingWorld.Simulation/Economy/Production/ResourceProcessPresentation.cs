@@ -25,8 +25,8 @@ public static class ResourceProcessPresentation
             actor?.CurrentLocation);
     }
 
-    public static MaterialProcessSnapshot? CarryOf(Npc npc) =>
-        npc.IsAlive && npc.IsCarrying
+    public static MaterialProcessSnapshot? CarryOf(WorldState world, Npc npc) =>
+        npc.IsAlive && LivingWorld.Simulation.Invention.Hands.Busy(world, npc)
             ? new MaterialProcessSnapshot(
                 CarryIdOffset + npc.Id.Value, "water", npc.Id.Value, 1, "carry-water", 0, npc.CurrentLocation)
             : null;

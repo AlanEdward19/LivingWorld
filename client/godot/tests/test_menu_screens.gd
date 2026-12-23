@@ -255,6 +255,33 @@ func test_save_now_posts_world_save_before_the_windows_kill_and_fails_fast_witho
 	eq(LocalServer.save_now(port), false, "servidor desligado: falha logo, o jogo segue fechando")
 
 
+## #1033: com o menu aberto, o tempo que volta a andar sozinho é dito nele (os avisos ficam escondidos atrás), e a frase "parado" sai.
+func test_pause_menu_says_when_the_time_ran_again_by_itself() -> void:
+	var fake = T.transport()
+	fake.on("POST /simulation/pause", {"status": 200, "body": null})
+	fake.on("POST /simulation/resume", {"status": 200, "body": null})
+	var app = await T.make_app(tree, fake)
+	app.clock_panel.set_control_enabled(true)
+	var running: Dictionary = app.clock_panel.status.duplicate()
+	var stopped := running.duplicate()
+	stopped["isPaused"] = true
+	fake.on("GET /simulation/status", {"status": 200, "body": stopped})
+	await app.pause_menu.open()
+	for _i in 200: # sem corpo e além das 168 voltas de antes: o menu segura a pausa
+		await app.clock_panel.refresh()
+	eq(app.toasts.history.any(func(t: String) -> bool: return "voltou a andar" in t), false, "parado: nenhum aviso")
+	check("O tempo está parado" in app.pause_menu.save_line.text, app.pause_menu.save_line.text)
+	fake.on("GET /simulation/status", {"status": 200, "body": running})
+	await app.clock_panel.refresh()
+	check("voltou a andar" in app.pause_menu.save_line.text and not "está parado" in app.pause_menu.save_line.text, app.pause_menu.save_line.text)
+	check(app.toasts.history.any(func(t: String) -> bool: return "voltou a andar" in t), "e nos avisos, para quem não está no menu")
+	await app.pause_menu.close()
+	eq(fake.count_calls("POST /simulation/resume"), 0, "Continuar não solta o que já anda")
+	await app.pause_menu.open()
+	check(not "voltou a andar" in app.pause_menu.save_line.text, "aberto de novo, o aviso velho não fica")
+	app.queue_free()
+
+
 func test_pause_menu_pauses_time_for_the_player_and_resumes_on_continue() -> void:
 	var fake = T.transport()
 	fake.on("POST /simulation/pause", {"status": 200, "body": null})
