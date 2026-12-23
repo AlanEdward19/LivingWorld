@@ -137,6 +137,7 @@
     }
   ],
 
+  "Presence": { "Water": {} },
   "PoolLife": { "Families": {}, "Memories": {} },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
