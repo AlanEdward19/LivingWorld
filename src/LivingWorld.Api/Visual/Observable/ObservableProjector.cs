@@ -42,7 +42,7 @@ public sealed class ObservableContext
         if (ledger.Held is { } held)
             foreach (var h in held)
             {
-                _held[h.NpcId] = h.ItemId;
+                if (!_held.ContainsKey(h.NpcId)) _held[h.NpcId] = ledger.HeldBy(h.NpcId); // #176: com mais de um item, o recipiente
                 _holderByItem[h.ItemId] = h.NpcId;
             }
         foreach (var item in ledger.Items) _items[item.Id] = item;

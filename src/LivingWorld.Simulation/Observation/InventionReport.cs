@@ -73,6 +73,8 @@ public sealed record InventionSummary(
         sb.AppendLine(inv, $"invencao material kg_do_estoque={Sum(t => t.StockGramsUsed) / 1000} kg_do_mercado={Sum(t => t.MarketGramsBought) / 1000} kg_reaproveitados={Sum(t => t.SalvagedGrams) / 1000} horas_de_coleta_poupadas={Sum(t => t.GatherMinutesSaved) / 60}");
         sb.AppendLine(inv, $"invencao pesca meses_de_pesca={Sum(t => t.FishingMonths)} kg_de_peixe={Sum(t => t.FishGrams) / 1000} unidades_de_comida_da_agua={Sum(t => t.FishFoodUnits)}");
         sb.AppendLine(inv, $"invencao copia_por_evento vistas={Sum(t => t.Sightings)} copias_do_que_viu={Sum(t => t.CopiesFromSight)} lapides_com_relatos={Sum(t => t.TombstonesWithAccounts)} gatilhos_com_rumor={Sum(t => t.RumorBoosts)}");
+        if (Sum(t => t.MaterialGramsGathered + t.FishingHours + t.SightsRemembered + t.SpilledUnits + t.MaterialShort) > 0) // #176: só com Invention.Cargo
+            sb.AppendLine(inv, $"invencao carga_fisica derramadas={Sum(t => t.SpilledUnits)} salvas_do_estrago={Sum(t => t.SpoiledSavedUnits)} kg_colhidos={Sum(t => t.MaterialGramsGathered) / 1000} kg_gastos={Sum(t => t.MaterialGramsUsed) / 1000} sem_material={Sum(t => t.MaterialShort)} encomendas_largadas={Sum(t => t.OrdersDropped)} encomendas_sem_como={Sum(t => t.OrdersRefused)} horas_de_pesca={Sum(t => t.FishingHours)} peixe_vendido={Sum(t => t.FishSold)} peixe_estragado={Sum(t => t.FishSpoiled)} lembrancas_de_peca={Sum(t => t.SightsRemembered)}");
         if (Sum(t => t.BenchHours) > 0) // #196
             sb.AppendLine(inv, $"invencao bancada horas={Sum(t => t.BenchHours)} largados={Sum(t => t.BenchesAbandoned)} viram_na_bancada={Sum(t => t.BenchSightings)}");
         // AD-147

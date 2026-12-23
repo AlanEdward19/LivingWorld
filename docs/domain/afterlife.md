@@ -45,6 +45,8 @@ Exemplo de corpo que não envelhece depois dos 25, pago em fome uma vez por dia:
   dele nunca passam. Quem amava o morto acolhe a criança; os outros a estranham.
 - **Assombra**: vê o fantasma quem o amava ou porta `soul.see-spirits`; os outros só ouvem. Tira o sono, deixa saudade ou medo. O medo
   junta na casa até a família ir embora, e ninguém se muda para lá. Conversar com ele (`mind.commune`) conta quem ele viu e acalma.
+- **O jogador** (#783): se o corpo que conduz vê, o cliente mostra a figura translúcida no lugar da aparição; se só ouve, passos e um
+  aviso; se não percebe, a API não manda nada (`push: "ghost"` no canal). Não barra passo nem recebe clique.
 - **Quem decide**: a pessoa que porta o poder e ama o morto (ou teme o fantasma) sai da rotina para usá-lo, se nada mais urgente a
   segura. Se não dá certo, tenta de novo no dia seguinte. O jogador escolhe o mesmo poder na mesma lista.
 
