@@ -70,6 +70,8 @@ func test_reopening_hours_later_shows_the_right_hour() -> void:
 	var first: float = view.host.now_ms()
 	app.cosmos.close()
 	await tree.process_frame
+	# o servidor também andou: o jogo pergunta o relógio de tempos em tempos, e a resposta velha desfaria as sete horas
+	app.transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": true, "ticksPerSecond": 1.0, "atMs": int((app.day_cycle._tick + 7.0) * 3.6e6), "tickDeltaMs": 3600000, "year": 0}})
 	app.day_cycle._tick += 7.0
 	await app.cosmos.open(1.0)
 	view = await _opened(app)
