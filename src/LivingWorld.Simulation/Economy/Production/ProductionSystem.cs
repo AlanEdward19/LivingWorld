@@ -51,7 +51,7 @@ public sealed class ProductionSystem : ISimulationSystem
                 Produce(world, ctx, workplace, recipe, rules, _skillsRules, vacancyIndex);
 
             if (LivingWorld.Simulation.Hearth.HearthWorkshop.HasByproductOrder(world, workplace)) // #189
-                LivingWorld.Simulation.Hearth.HearthWorkshop.Byproducts(world, ctx, workplace, vacancyIndex.PresentWorkersAt(workplace).Count);
+                LivingWorld.Simulation.Hearth.HearthWorkshop.Byproducts(world, ctx, workplace, vacancyIndex.PresentCountAt(workplace));
 
             // Spoilage é propriedade do estoque, não da recipe — roda em todo Workplace, mesmo
             // um sem produção declarada (mercado, guarda, etc).

@@ -48,13 +48,22 @@ public sealed class VacancyIndex
 
         var present = new List<Npc>(employees.Count);
         foreach (var npc in employees)
-        {
-            if (npc.IsAlive && npc.CurrentLocation == workplace.Location
-                && (!_presenceNeedsWork || npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Work))
-                present.Add(npc);
-        }
+            if (IsPresent(npc, workplace)) present.Add(npc);
         return present;
     }
+
+    /// <summary>Quantos estão trabalhando ali agora, sem montar a lista.</summary>
+    public int PresentCountAt(Workplace workplace)
+    {
+        if (!_employeesByWorkplace.TryGetValue(workplace.Id, out var employees)) return 0;
+        int present = 0;
+        foreach (var npc in employees)
+            if (IsPresent(npc, workplace)) present++;
+        return present;
+    }
+
+    private bool IsPresent(Npc npc, Workplace workplace) => npc.IsAlive && npc.CurrentLocation == workplace.Location
+        && (!_presenceNeedsWork || npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Work);
 
     public static VacancyIndex BuildForTick(WorldState world)
     {

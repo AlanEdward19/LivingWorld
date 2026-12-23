@@ -102,15 +102,17 @@ public sealed class HearthLedger
         _garments![garment.Npc] = garment;
     }
 
-    internal void RemoveHouses(Predicate<HouseHearth> gone)
-    {
-        if (Houses.RemoveAll(gone) > 0) _houses = null;
-    }
+    internal void RemoveHouses(Predicate<HouseHearth> gone) => Remove(Houses, _houses, gone, static r => r.Household);
 
-    internal void RemoveGarments(Predicate<WinterGarment> gone)
+    internal void RemoveGarments(Predicate<WinterGarment> gone) => Remove(Garments, _garments, gone, static g => g.Npc);
+
+    /// <summary>Tira da lista e do índice o que saiu: uma morte não refaz o índice de todos.</summary>
+    private static void Remove<T>(List<T> list, Dictionary<long, T>? index, Predicate<T> gone, Func<T, long> key) => list.RemoveAll(row =>
     {
-        if (Garments.RemoveAll(gone) > 0) _garments = null;
-    }
+        if (!gone(row)) return false;
+        index?.Remove(key(row));
+        return true;
+    });
 
     private static void Insert<T>(List<T> list, T row, Func<T, long> key)
     {
