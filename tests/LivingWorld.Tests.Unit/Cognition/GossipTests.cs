@@ -429,13 +429,15 @@ public class GossipTests
         return WorldSnapshot.CanonicalHash(world);
     });
 
-    /// <summary>Desligada, a vila é a de antes da #144: os hashes gravados foram conferidos com o código que ainda não tinha a conversa.</summary>
+    /// <summary>Desligada, a vila é a de antes da #144: os hashes gravados saíram do código da <c>main</c> que ainda não tinha a conversa, com a mesma
+    /// semente, 90 dias e história, e não deste.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule() =>
         BaselineFixture.AssertMatches(BaselinesDir, "world-without-gossip", WithoutGossip());
 
-    /// <summary>Regrava só com <c>LW_RECORD_WITHOUT_GOSSIP=1</c> (<c>scripts/refresh-world-hashes.sh</c>).</summary>
+    /// <summary>Regrava só com <c>LW_RECORD_WITHOUT_GOSSIP=1</c>, à mão e fora de <c>scripts/refresh-world-hashes.sh</c>: regravado junto com os outros, o teste
+    /// de cima se compararia com ele mesmo. Quem mudar o mundo confere antes que a mudança também vale com a conversa desligada.</summary>
     [Fact]
     public void Record_world_without_gossip_when_explicitly_requested()
     {

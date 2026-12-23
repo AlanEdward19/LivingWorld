@@ -40,7 +40,5 @@ with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(bas
 PY
 # As trocas de ação por dia (20 sementes) são gravadas pelo próprio teste.
 LW_RECORD_ACTION_SWITCHES=1 bash scripts/test.sh --project longrunning --no-build --filter "FullyQualifiedName~Record_action_switches_baseline"
-# O mundo com a conversa (#144) desligada, que tem de continuar sendo o de antes dela.
-LW_RECORD_WITHOUT_GOSSIP=1 bash scripts/test.sh --project unit --no-build --filter "FullyQualifiedName~Record_world_without_gossip"
 git --no-pager diff --stat -- tests/golden tests/baselines tests/LivingWorld.Tests.Unit/Performance/OptimizationEquivalenceTests.cs
 echo "Regravado. Explique no PR por que o mundo mudou (rules/tests.md) e confira: bash scripts/world-baselines.sh --no-build"
