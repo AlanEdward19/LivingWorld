@@ -112,6 +112,20 @@ public class LineDiffTests
             new Fact(new FactId(id), host.World.CurrentDate.TotalHours, WorldEventKind.Homicide, [host.World.Npcs[0].Id], null, significance, what));
     }
 
+    /// <summary>A linha que parou antes não "deixou de viver" o que veio depois: só conta a hora a que as duas chegaram.</summary>
+    [Fact]
+    public void What_only_the_older_line_had_time_to_live_is_not_a_difference()
+    {
+        using var host = new MultiverseHost();
+        host.Live(4, wait: true);
+        host.World.AddFact(new Fact(new FactId(900), host.World.CurrentDate.TotalHours, WorldEventKind.Homicide, [host.World.Npcs[0].Id], null, 0.9, "depois"));
+        host.Live(1, wait: true);
+        var child = host.Service.Jump(3 * DayMs, enter: false, null, "admin").Value!.Universe!.Id;
+        var diff = host.Service.DiffWithFacts(host.Library.CurrentId, child, 5 * DayMs, 10).Value!;
+        Assert.Equal((5 * DayMs, 3 * DayMs), (diff.Lines.InA.AtMs, diff.Lines.InB.AtMs));
+        Assert.Equal((0, 0), (diff.InA.Total, diff.InB.Total));
+    }
+
     [Fact]
     public async Task Only_the_console_reads_the_sample_and_every_reading_is_audited()
     {
@@ -136,6 +150,7 @@ public class LineDiffTests
         string route = $"/admin/diff?a={mother}&b={line}&atMs={world.CurrentDate.TotalMilliseconds}";
         Assert.Equal(HttpStatusCode.Forbidden, (await factory.CreateClient().GetAsync(route)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync(route + "&take=0")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync(route + "&take=501")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/admin/diff")).StatusCode); // sem dizer com quem comparar
         var answer = JsonNode.Parse(await admin.GetStringAsync(route))!;
         Assert.Equal("segredo", answer["inA"]!["items"]![0]!["payload"]!.GetValue<string>());
