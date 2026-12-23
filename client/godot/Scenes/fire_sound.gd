@@ -110,6 +110,7 @@ func _open(id: int) -> void:
 		var voice := AudioStreamPlayer.new()
 		voice.stream = Ambience.sound(LOOPS[layer])
 		voice.volume_db = Ambience.MUTED_DB
+		voice.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master" # o volume dos efeitos, nas opções
 		voice.pitch_scale = 0.94 + float(hash([id, layer]) & 0xff) / 256.0 * 0.12 # dois focos não soam como um só
 		add_child(voice)
 		voice.play(float(hash([layer, id]) & 0xff) / 256.0 * voice.stream.get_length())
