@@ -599,10 +599,12 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.mind.offset_right = -PlayerFrame.EDGE
 	app.mind.offset_top = CONVERSATION_TOP
 	app.mind.offset_bottom = -PlayerFrame.EDGE
-	app.player_hud.mind_requested.connect(func(): app.mind.toggle())
+	app.player_hud.mind_requested.connect(func(): if not app.modal.active: app.mind.toggle()) # nunca por cima de um popup
 	app.modal.changed.connect(func(open: bool): if open: app.mind.close()) # a coluna é a mesma da mochila e da conversa: uma de cada vez
 	app.player_hud.released.connect(app.mind.forget)
 	app.player_hud.switched.connect(func(_a = null, _b = null): app.mind.forget())
+	if app.player_frame != null: # a faixa de teclas quebra a linha antes da coluna em vez de passar por baixo dela
+		app.mind.visibility_changed.connect(func(): app.player_frame.hints.offset_right = -PlayerFrame.EDGE * (2 if app.mind.visible else 1) - (CONVERSATION_W if app.mind.visible else 0.0))
 	ui.add_child(app.mind)
 	FrameCost.add("app.build_ui", started)
 
