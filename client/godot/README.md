@@ -45,6 +45,7 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Estrutura de pastas, capturas e demos (`--steps`) | [docs/estrutura.md](docs/estrutura.md) |
 | Do mapa ao planeta, à galáxia e ao multiverso (#689) | [docs/cosmos.md](docs/cosmos.md) |
 | Poderes: efeitos, formas, som, painel e passos `fx:` (#692) | [docs/poderes.md](docs/poderes.md) |
+| Viajar no tempo e mudar de linha (#695) | [docs/multiverso.md](docs/multiverso.md) |
 | Aparência pelo estado, rua, rota e tempo do dia | [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md) |
 | Piso de desempenho (ADR-0047) e método de medição | [docs/desempenho.md](docs/desempenho.md) |
 | Medições por entrega (antes/depois, FPS) | [docs/desempenho-por-pr.md](docs/desempenho-por-pr.md) |
