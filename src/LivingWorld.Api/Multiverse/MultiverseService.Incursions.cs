@@ -25,7 +25,12 @@ public sealed partial class MultiverseService
     {
         var (registry, id, world, _, save) = place;
         if (IncursionActs.RulesOf(world) is not { } rules && registry.Incursions is null) return;
-        if (registry.Find(id) is not { Ended: null } here) return;
+        if (registry.Find(id) is not { } here) return;
+        if (here.Ended is { } end)
+        {
+            if (ReferenceEquals(world, _host.Current)) CallCollision(end.IncursionId); // uma queda no fim, ou um save aberto por fora: ninguém joga num universo que acabou
+            return;
+        }
         rules = IncursionActs.RulesOf(world) ?? IncursionRules.Default;
         var book = registry.UseIncursions();
         long dayMs = DayMs(world), elapsed = world.CurrentDate.TotalMilliseconds - here.OffsetMs;
@@ -36,7 +41,7 @@ public sealed partial class MultiverseService
         if (open)
         {
             book.Catch(registry, rules, (long)world.Calendar.HoursPerYear * WorldMillis.PerHour);
-            if (book.Yielding(registry, id, rules.Threshold) is { } other && book.Blamed(id, other.Id) is { } blamed && rules.CauseOf(blamed) is { } cause)
+            if (book.Yielding(registry, id, rules, dayMs) is { } other && book.Blamed(id, other.Id) is { } blamed && rules.CauseOf(blamed) is { } cause)
             {
                 book.Start(registry, rules, id, other.Id, cause, elapsed, dayMs, force: 0);
                 changed = true;
@@ -49,7 +54,7 @@ public sealed partial class MultiverseService
             save();
             Persist(registry);
         }
-        if (open && book.Records.FirstOrDefault(r => !r.Over && r.DeadlineElapsedMs <= registry.ElapsedMs) is { } due) CallCollision(due.Id);
+        if (open) Press(registry, book, rules, dayMs);
     }
 
     /// <summary>Leva um ato do mundo ao registro. Verdadeiro se ele precisa ser gravado já (o desgaste de um dia pode esperar o próximo save).</summary>
@@ -67,7 +72,7 @@ public sealed partial class MultiverseService
                 var npc = deed.Npc is { } who ? world.FindNpc(who) : null;
                 if (book.OngoingOf(id) is { } running) // já havia uma: quem rasga de novo a aperta
                     book.Put(running with { Force = running.Force + deed.Amount });
-                else if (rules.CauseOf(deed.CauseId!) is { } cause && (Partner(registry, book, id, deed.AlsoSeed) is { } other))
+                else if (rules.CauseOf(deed.CauseId!) is { } cause && (Partner(place, book, rules, deed.AlsoSeed) is { } other))
                     book.Start(registry, rules, id, other.Id, cause, elapsed, DayMs(world), deed.Amount, id, npc?.Id, npc?.Name, SpotOf(world, cause, npc));
                 else if (npc is { IsAlive: true }) CrossingRoll.Fizzle(world, ctx, npc); // rasgou para lugar nenhum
                 return true;
@@ -87,8 +92,9 @@ public sealed partial class MultiverseService
         }
     }
 
-    private static UniverseRecord? Partner(MultiverseRegistry registry, IncursionBook book, Guid id, ulong? seed) =>
-        seed is { } wanted && registry.Universes.FirstOrDefault(u => u.Seed == wanted && u.Id != id && u.Ended is null && book.OngoingOf(u.Id) is null) is { } home ? home : book.Nearest(registry, id);
+    private static UniverseRecord? Partner(Place place, IncursionBook book, IncursionRules rules, ulong? seed) =>
+        seed is { } wanted && place.Registry.Universes.FirstOrDefault(u => u.Seed == wanted && u.Id != place.Id && u.Ended is null && book.OngoingOf(u.Id) is null) is { } home
+            ? home : book.Nearest(place.Registry, place.Id, rules, DayMs(place.World));
 
     private static CellCoord? SpotOf(WorldState world, IncursionCause cause, Npc? npc) => npc?.CurrentLocation
         ?? (cause.Kind == IncursionCauseKind.Machine ? world.Buildings.Where(b => b.BuildingTypeId == cause.BuildingTypeId).OrderBy(b => b.Id.Value).FirstOrDefault()?.Position : null);
@@ -145,6 +151,71 @@ public sealed partial class MultiverseService
         IncursionActs.Ongoing(world) is { } rift && registry.Find(to) is { Ended: null } other && other.Seed == rift.OtherSeed
         && rift.RadiusAt(world.CurrentDate.TotalMilliseconds, DayMs(world)) is > 0 and var radius && rift.Covers(npc.CurrentLocation, radius);
 
+    /// <summary>O que o prazo pede hoje: quem está parado e deve demais vive a fatia do dia, ao lado do mundo aberto; no prazo, sem dívida demais, é a colisão. Com ela, a colisão
+    /// espera mais um dia.</summary>
+    private void Press(MultiverseRegistry registry, IncursionBook book, IncursionRules rules, long dayMs)
+    {
+        int most = _host.Current.Multiverse!.Rules.CatchUpMaxDays;
+        var slices = new List<(Guid Universe, long ToMs)>();
+        foreach (var record in book.Records.Where(r => !r.Over).ToArray())
+        {
+            bool due = record.DeadlineElapsedMs <= registry.ElapsedMs, late = false;
+            foreach (var side in new[] { record.A.Universe, record.B.Universe })
+                if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && IncursionBook.DaysToLive(registry, record, side, rules, dayMs, most) is > 0 and var days)
+                {
+                    slices.Add((side, parked.SimulatedToMs + days * dayMs));
+                    late = true;
+                }
+            if (due && late) Postpone(registry, book, record, dayMs);
+            else if (due) CallCollision(record.Id);
+        }
+        if (slices.Count > 0 && !Slicing) CallSlices(registry, slices);
+    }
+
+    private void Postpone(MultiverseRegistry registry, IncursionBook book, IncursionRecord record, long dayMs)
+    {
+        book.Put(record with { DeadlineElapsedMs = registry.ElapsedMs + dayMs });
+        Persist(registry);
+    }
+
+    private Task _slicing = Task.CompletedTask;
+    private volatile MultiverseJobView? _slice;
+    private volatile bool _sliceStop;
+
+    private bool Slicing => !_slicing.IsCompleted;
+
+    /// <summary>Menu que troca ou apaga um mundo: a fatia para na próxima virada de dia dela, e o pedido repetido passa.</summary>
+    private bool Interrupted() => Slicing && (_sliceStop = true);
+
+    /// <summary>Espera a fatia do dia: o que se pede ao registro vem sempre depois dela, nunca no meio (a mesma história em qualquer máquina). Chame sem o portão.</summary>
+    private void Quiet()
+    {
+        if (!Monitor.IsEntered(_library.Gate)) _slicing.Wait();
+    }
+
+    private static bool LastHour(WorldState world) => world.CurrentDate.TotalHours % world.Calendar.HoursPerDay == world.Calendar.HoursPerDay - 1;
+
+    /// <summary>A fatia de hoje, em segundo plano e com prioridade baixa. O mundo aberto segue; só a virada do dia dele espera por ela (<see cref="SavedWorldLibrary.Waits"/>). Quem
+    /// cancela para a de hoje: a de amanhã retoma de onde parou, e a colisão espera o que faltar.</summary>
+    private void CallSlices(MultiverseRegistry registry, IReadOnlyList<(Guid Universe, long ToMs)> slices)
+    {
+        _sliceStop = false;
+        _slice = null;
+        _slicing = Task.Factory.StartNew(() =>
+        {
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+            try
+            {
+                foreach (var (universe, to) in slices)
+                    if (!PayDebt(registry, universe, to, aside: true)) break;
+            }
+            catch (Exception e) // nada se perdeu: a virada de amanhã tenta de novo, de onde parou
+            {
+                lock (_library.Gate) _slice = new MultiverseJobView(Guid.NewGuid(), slices[0].Universe, "failed", 0, 0, 0, 0, true, false, false, true, e.Message);
+            }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
     /// <summary>O prazo acabou: o mundo aberto espera nesta virada até os dois lados terem o desfecho.</summary>
     private void CallCollision(string incursionId)
     {
@@ -180,24 +251,51 @@ public sealed partial class MultiverseService
 
     private void Resolve(string incursionId)
     {
+        Quiet();
         lock (_doors)
         {
             MultiverseRegistry registry;
             IncursionRecord record;
             lock (_library.Gate)
             {
-                if (Registry() is not { } open || open.Incursions?.Find(incursionId) is not { Over: false } found) return;
+                if (Registry() is not { } open) return;
+                var found = open.Incursions?.Find(incursionId);
+                if (found is not { Over: false })
+                {
+                    if (open.Find(open.ActiveId) is { Ended: { } end }) Evacuate(open, end, found);
+                    return;
+                }
                 (registry, record) = (open, found);
             }
             foreach (var side in new[] { record.A.Universe, record.B.Universe })
-                if (side != registry.ActiveId) PayDebt(registry, side, record.DeadlineElapsedMs);
+                if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && !PayDebt(registry, side, record.DeadlineElapsedMs + parked.OffsetMs, aside: false))
+                {
+                    lock (_library.Gate)
+                        if (registry.Incursions!.Find(incursionId) is { Over: false } waiting) Postpone(registry, registry.Incursions, waiting, DayMs(_host.Current));
+                    return;
+                }
             lock (_library.Gate)
                 if (registry.Incursions!.Find(incursionId) is { Over: false } still) Settle(registry, still); // quem vive ao fundo pode tê-la fechado no caminho
         }
     }
 
-    /// <summary>O universo de fundo vive o que falta até o prazo, em segundo plano, com o andamento à vista. Sem teto: o fim não chega a quem não viveu até ele.</summary>
-    private void PayDebt(MultiverseRegistry registry, Guid id, long elapsedMs)
+    /// <summary>Ao abrir um mundo (o processo subiu, ou o menu o carregou): o universo que já acabou leva quem joga para onde a gente dele foi, e o que uma queda deixou pela
+    /// metade se cumpre.</summary>
+    private void LeaveEnded()
+    {
+        string? incursion = null;
+        lock (_library.Gate)
+        {
+            if (Registry() is not { } registry) return;
+            if (registry.Find(registry.ActiveId)?.Ended is { } end) incursion = end.IncursionId;
+            else if (registry.Incursions?.Records.LastOrDefault(r => r is { Over: true, Riders: not null }) is { } record) Seat(registry, record);
+        }
+        if (incursion is not null) Resolve(incursion);
+    }
+
+    /// <summary>O universo parado vive até <paramref name="toMs"/> (data dele, em horas cheias), fora do portão e com o andamento à vista. Falso se pararam antes: o que foi vivido
+    /// está gravado.</summary>
+    private bool PayDebt(MultiverseRegistry registry, Guid id, long toMs, bool aside)
     {
         SnapshotBlocks blocks;
         lock (_library.Gate)
@@ -215,18 +313,26 @@ public sealed partial class MultiverseService
             {
                 _library.AdoptDormant(id, restored);
                 if (Recover(registry, world, ContextOf(world, sink))) _library.SaveDormant(id, world, sink);
-                long from = world.CurrentDate.TotalMilliseconds, to = (elapsedMs + registry.Find(id)!.OffsetMs) / WorldMillis.PerHour * WorldMillis.PerHour;
-                if (to <= from) return;
-                job = new MultiverseJobView(Guid.NewGuid(), id, "colliding", from, from, to, 0, false, false, false, false, "");
-                (_job, _jobPlayer) = (job, null);
+                long from = world.CurrentDate.TotalMilliseconds, to = toMs / WorldMillis.PerHour * WorldMillis.PerHour;
+                if (to <= from) return true;
+                job = new MultiverseJobView(Guid.NewGuid(), id, aside ? "catchingUp" : "colliding", from, from, to, 0, false, false, false, false, "");
+                if (aside) _slice = job;
+                else (_job, _jobPlayer, _cancel) = (job, null, false);
             }
+            bool whole = false;
             try
             {
-                do _cancel = false; while (!Live(job, world, sink)); // cancelar não adia o fim do mundo
+                return whole = Live(job, world, sink, aside);
             }
             finally
             {
-                lock (_library.Gate) _job = _job! with { Stage = "done", Done = true, Progress = 1, AtMs = world.CurrentDate.TotalMilliseconds };
+                lock (_library.Gate)
+                {
+                    var last = (aside ? _slice : _job)! with { Stage = whole ? "done" : "cancelled", Done = true, Partial = !whole, AtMs = world.CurrentDate.TotalMilliseconds };
+                    if (whole) last = last with { Progress = 1 };
+                    if (aside) _slice = last;
+                    else _job = last;
+                }
             }
         }
         finally { _library.KeepOpen(null); }
@@ -239,8 +345,6 @@ public sealed partial class MultiverseService
         var sink = new BufferingWorldEventSink();
         return new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink));
     }
-
-    private sealed record Conductor(string PlayerId, NpcId Body, bool Own, PossessionMode Mode);
 
     /// <summary>O desfecho, decidido pela força que sobrou, aplicado aos dois lados. A escolha é gravada antes de qualquer um partir: uma queda no meio recomeça dela, e quem
     /// já passou não passa de novo.</summary>
@@ -259,49 +363,65 @@ public sealed partial class MultiverseService
         }
         bool both = outcome.Kind == IncursionOutcomeKind.Annihilated;
         var lost = record.Lost ?? IncursionBook.Weaker(registry, record);
-        record = record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, Lost = lost };
+        var active = registry.ActiveId;
+        bool homeless = active == lost || (both && record.Involves(active)); // o universo aberto acaba: quem joga vai com quem escapa
+        record = record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, Lost = lost, Riders = record.Riders ?? (homeless ? RidersOf(_host.Current) : null) };
         book.Put(record);
         Persist(registry);
 
-        var active = registry.ActiveId;
         Place gone = Open(registry, lost), kept = Open(registry, record.Other(lost));
-        bool homeless = active == lost || (both && record.Involves(active)); // o universo aberto acaba: quem joga vai com quem escapa
-        Place? refuge = !both ? kept : homeless ? Shelter(registry, record, active == lost ? gone : kept) : null;
-        var conductors = !homeless ? [] : _host.Current.AliveNpcIndex.Alive.Where(n => n.ControllerId is not null).OrderBy(n => n.Id.Value)
-            .Select(n => new Conductor(n.ControllerId!, n.Id, n.PlayerCharacterOf == n.ControllerId, n.ControlMode ?? PossessionMode.Common)).ToArray();
-
-        IReadOnlyDictionary<NpcId, NpcId> bodies = new Dictionary<NpcId, NpcId>();
-        foreach (var place in both ? new[] { gone, kept } : [gone])
-        {
-            var moved = End(place, record, outcome, rules, refuge);
-            if (place.Id == active) bodies = moved;
-        }
+        Place? refuge = !both ? kept : homeless ? Shelter(registry, record.Id, record.StartElapsedMs, active == lost ? gone : kept) : null;
+        foreach (var place in both ? new[] { gone, kept } : [gone]) End(place, record, outcome, rules, refuge);
         if (!both && kept.World.Multiverse!.Incursions?.FirstOrDefault(i => i.Id == record.Id) is { Over: false } theirs)
             IncursionSystem.Finish(kept.World, kept.Context, rules, theirs, outcome);
-        book.End(registry, rules, record, outcome, elapsed);
+        book.End(registry, rules, book.Find(record.Id)!, outcome, elapsed);
         if (refuge is not null && refuge.Id != active) refuge.Save();
         if (!homeless) _library.Save(_host.Current);
         Persist(registry);
-        if (homeless) MoveIn(registry, active, refuge!, conductors, bodies);
+        if (homeless) MoveIn(registry, active, refuge!, record.Id);
     }
 
-    /// <summary>Com os dois universos no fim, quem joga ainda tem para onde ir: uma linha aberta do último instante antes de tudo começar.</summary>
-    private Place Shelter(MultiverseRegistry registry, IncursionRecord record, Place from)
+    /// <summary>Quem joga neste mundo: os corpos conduzidos e os personagens de quem não está conduzindo agora. Nulo = ninguém.</summary>
+    private static IReadOnlyList<IncursionRider>? RidersOf(WorldState world)
     {
-        long before = record.StartElapsedMs + registry.Find(from.Id)!.OffsetMs - 1;
-        var opened = OpenBranch(registry, from.Id, from.World, from.Save, Math.Max(0, before), null, $"refugio-{record.Id}", numbered: false);
-        if (!opened.Ok && registry.Universes.FirstOrDefault(u => u.ParentId == from.Id && u.Ended is null && u.DivergeMs <= before) is { } already) return Open(registry, already.Id); // aberta antes de uma queda
+        var riders = new List<IncursionRider>();
+        foreach (var npc in world.Npcs.Where(n => n.DeathDate is null && world.Multiverse?.IsAbsent(n.Id) != true).OrderBy(n => n.Id.Value))
+        {
+            if (npc.ControllerId is { } player) riders.Add(new IncursionRider(player, npc.Id, npc.PlayerCharacterOf == player, npc.ControlMode ?? PossessionMode.Common));
+            if (npc.PlayerCharacterOf is { } owner && owner != npc.ControllerId) riders.Add(new IncursionRider(owner, npc.Id, Own: true));
+        }
+        return riders.Count > 0 ? riders : null;
+    }
+
+    /// <summary>O universo aberto já tinha acabado (uma queda antes da troca, ou um save dele aberto pelo menu): quem joga vai para onde a gente dele foi.</summary>
+    private void Evacuate(MultiverseRegistry registry, UniverseEnd end, IncursionRecord? record)
+    {
+        var from = registry.ActiveId;
+        var refuge = record is { Outcome: not IncursionOutcomeKind.Annihilated } && registry.Find(record.Other(from)) is { Ended: null } other
+            ? Open(registry, other.Id) : Shelter(registry, end.IncursionId, record?.StartElapsedMs ?? end.AtMs - registry.Find(from)!.OffsetMs, Open(registry, from));
+        MoveIn(registry, from, refuge, end.IncursionId);
+    }
+
+    /// <summary>Com os dois universos no fim, quem joga ainda tem para onde ir: uma linha aberta do último instante antes de tudo começar. A seed dela sai da incursão: repetir
+    /// depois de uma queda acha a mesma, seja de quem for o instante de onde ela saiu.</summary>
+    private Place Shelter(MultiverseRegistry registry, string incursionId, long startElapsedMs, Place from)
+    {
+        string source = $"refugio-{incursionId}";
+        if (registry.Universes.FirstOrDefault(u => u.Ended is null && u.ParentId is { } p && registry.Find(p) is { } mother && u.Seed == UniverseSeed.Branch(mother.Seed, u.DivergeMs, source)) is { } already)
+            return Open(registry, already.Id);
+        long before = startElapsedMs + registry.Find(from.Id)!.OffsetMs - 1;
+        var opened = OpenBranch(registry, from.Id, from.World, from.Save, Math.Max(0, before), null, source, numbered: false);
         if (!opened.Ok) throw new InvalidDataException(opened.Error);
         var (id, world, _) = opened.Value!;
         var sink = new BufferingWorldEventSink();
         return new Place(registry, id, world, ContextOf(world, sink), () => SaveDormant(id, world, sink));
     }
 
-    /// <summary>Um universo acaba: o povo sente, quem escapa chega ao refúgio, o resto morre com ele, e fica a ficha do que houve. Devolve o corpo de lá e o de cá de quem passou.</summary>
-    private IReadOnlyDictionary<NpcId, NpcId> End(Place place, IncursionRecord record, IncursionOutcomeRule outcome, IncursionRules rules, Place? refuge)
+    /// <summary>Um universo acaba: o povo sente, quem escapa chega ao refúgio, o resto morre com ele, e fica a ficha do que houve.</summary>
+    private void End(Place place, IncursionRecord record, IncursionOutcomeRule outcome, IncursionRules rules, Place? refuge)
     {
         var (registry, id, world, ctx, save) = place;
-        if (registry.Find(id) is { Ended: not null }) return new Dictionary<NpcId, NpcId>(); // já acabou, antes de uma queda no meio
+        if (registry.Find(id) is { Ended: not null }) return; // já acabou, antes de uma queda no meio
         foreach (var crossing in registry.Crossings.Where(c => c.To == id && c.Waiting is not null).ToArray()) // quem vinha a caminho chega a tempo do fim
         {
             Receive(world, ctx, crossing.Waiting!);
@@ -310,17 +430,17 @@ public sealed partial class MultiverseService
         }
         var rift = world.Multiverse!.Incursions?.FirstOrDefault(i => i.Id == record.Id);
         if (rift is { Over: false }) IncursionSystem.Finish(world, ctx, rules, rift, outcome);
+        WorldEnding.Recall(world, ctx);
         var families = WorldEnding.Escapees(world, ctx, rift, record.Id, outcome.Escape);
         int population = world.AliveNpcIndex.Alive.Count;
-        var bodies = refuge is null ? new Dictionary<NpcId, NpcId>() : Flee(place, refuge, record, families);
+        int escaped = refuge is null ? 0 : Flee(place, refuge, record, families);
         int dead = WorldEnding.Finish(world, ctx, record.Id, outcome);
-        registry.End(id, new UniverseEnd(world.CurrentDate.TotalMilliseconds, record.Id, outcome.Id, population, bodies.Count, dead, WorldEnding.Coin(world), WorldEnding.Goods(world)));
+        registry.End(id, new UniverseEnd(world.CurrentDate.TotalMilliseconds, record.Id, outcome.Id, population, escaped, dead, WorldEnding.Coin(world), WorldEnding.Goods(world)));
         save();
-        return bodies;
     }
 
-    /// <summary>As famílias partem e chegam, com a mesma ordem de gravação de uma travessia só: a origem com as cápsulas, o registro com todos a caminho, o destino com os corpos.</summary>
-    private Dictionary<NpcId, NpcId> Flee(Place origin, Place refuge, IncursionRecord record, IReadOnlyList<IReadOnlyList<Npc>> families)
+    /// <summary>As famílias partem e chegam, com a mesma ordem de gravação de uma travessia só: a origem com as cápsulas, o registro com todos a caminho, o destino com os corpos. Devolve quantos passaram.</summary>
+    private int Flee(Place origin, Place refuge, IncursionRecord record, IReadOnlyList<IReadOnlyList<Npc>> families)
     {
         var (registry, from, world, ctx, save) = origin;
         long arrives = refuge.World.CurrentDate.TotalMilliseconds;
@@ -331,36 +451,52 @@ public sealed partial class MultiverseService
         foreach (var capsule in capsules.SelectMany(c => c))
             registry.Open(new OpenCrossing(capsule.CrossingId, registry.Universes.FirstOrDefault(u => u.Seed == capsule.HomeSeed)?.Id ?? from, capsule.Home, refuge.Id, capsule, arrives, capsule.SplitAt));
         int people = capsules.Sum(c => c.Count);
+        var book = registry.Incursions!;
+        if (from == registry.ActiveId && book.Find(record.Id) is { Riders: { } riders } boarding)
+            book.Put(boarding with { Riders = [.. riders.Select(r => capsules.SelectMany(c => c).FirstOrDefault(c => c.FromBody == r.Body) is { } mine ? r with { CrossingId = mine.CrossingId } : r)] });
         if (people > 0) registry.Append("incursion.refugees", [from, refuge.Id], $"{record.Id}|{people}", [world.CurrentDate.TotalMilliseconds, arrives], record.JournalId);
         Persist(registry);
-        var arrived = Crossing.ArriveTogether(refuge.World, refuge.Context, capsules);
+        Crossing.ArriveTogether(refuge.World, refuge.Context, capsules);
         refuge.Save();
-        var bodies = new Dictionary<NpcId, NpcId>();
         foreach (var capsule in capsules.SelectMany(c => c))
         {
             Crossing.Settle(world, capsule.CrossingId);
             registry.Arrived(capsule.CrossingId);
-            bodies[capsule.FromBody] = arrived[capsule.CrossingId];
         }
         Persist(registry);
-        return bodies;
+        return people;
     }
 
     /// <summary>O universo aberto passa a ser o refúgio, e cada jogador retoma o corpo com que chegou.</summary>
-    private void MoveIn(MultiverseRegistry registry, Guid from, Place refuge, IReadOnlyList<Conductor> conductors, IReadOnlyDictionary<NpcId, NpcId> bodies)
+    private void MoveIn(MultiverseRegistry registry, Guid from, Place refuge, string incursionId)
     {
-        _players.ReleaseBodiesOnOpen();
         _library.Switch(refuge.Id, refuge.World, _host, _clockFor(refuge.World));
-        foreach (var player in conductors) // o outro eu dele, conduzido no save, segue a vida
-            if (bodies.TryGetValue(player.Body, out var arrived)) _players.Supersede(player.PlayerId, arrived, player.Own);
-        _players.ReleaseBodiesOnOpen(); // o save pode ter vindo com alguém conduzido
-        foreach (var player in conductors)
-        {
-            if (!bodies.TryGetValue(player.Body, out var body)) continue;
-            if (player.Own) refuge.World.FindNpc(body)!.MarkPlayerCharacter(player.PlayerId);
-            _players.Embody(player.PlayerId, body, player.Mode);
-        }
         registry.Append("entered", [from, refuge.Id], "");
+        Persist(registry);
+        if (registry.Incursions?.Find(incursionId) is { Riders: not null } record) Seat(registry, record);
+        else _players.ReleaseBodiesOnOpen(); // o save pode ter vindo com alguém conduzido
+    }
+
+    /// <summary>Cada jogador do universo que acabou é dono do corpo com que chegou ao aberto. Quem está do outro lado o conduz já; depois de uma queda, quem reconecta o encontra livre,
+    /// como em qualquer mundo reaberto. Só então a lista se apaga: uma queda antes disso a cumpre de novo.</summary>
+    private void Seat(MultiverseRegistry registry, IncursionRecord record)
+    {
+        var world = _host.Current;
+        var here = record.Riders!.Select(r => (Rider: r, Body: registry.Crossings.FirstOrDefault(c => c.Id == r.CrossingId && c.To == registry.ActiveId)?.Waiting is { } capsule
+            ? Receive(world, _library.ContextOf(world), capsule) : world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == r.CrossingId)?.Body, Present: _players.Presence.Knows(r.PlayerId))).ToArray();
+        if (record.Riders!.Any(r => r.CrossingId is not null) && here.All(h => h.Body is null)) return; // o aberto é outro universo: a lista espera por ele
+        foreach (var (rider, body, _) in here)
+            if (body is { } arrived) _players.Supersede(rider.PlayerId, arrived, rider.Own); // o outro eu dele, conduzido no save, segue a vida
+        _players.ReleaseBodiesOnOpen();
+        foreach (var (rider, body, present) in here)
+        {
+            if (body is not { } arrived || world.FindNpc(arrived) is not { } self) continue;
+            if (rider.Own) self.MarkPlayerCharacter(rider.PlayerId);
+            if (present && rider.Mode is { } mode) _players.Embody(rider.PlayerId, arrived, mode);
+        }
+        _library.Save(world);
+        foreach (var rider in record.Riders!.Where(r => r.CrossingId is not null)) registry.Arrived(rider.CrossingId!);
+        registry.Incursions!.Seated(record.Id);
         Persist(registry);
     }
 
@@ -369,6 +505,7 @@ public sealed partial class MultiverseService
     /// <summary>Começa uma incursão. O admin manda (com a causa que quiser, a de ordem por padrão); o jogador rasga com o poder ou o artefato do corpo que conduz.</summary>
     public Outcome<IncursionView> StartIncursion(StartIncursionRequest request, Voyager? voyager = null)
     {
+        Quiet();
         lock (_library.Gate)
         {
             if (Ready(out var registry, out var refused) is not { } place) return refused;
@@ -377,7 +514,7 @@ public sealed partial class MultiverseService
             if (voyager is { ByOrder: false })
             {
                 if (Unfit(place.World, voyager with { ByOrder = true }, out var npc, out int status) is { } unfit) return Outcome<IncursionView>.Refuse(status, unfit);
-                if (book.Nearest(registry, place.Id) is null) return Outcome<IncursionView>.Refuse(409, NoPartner);
+                if (book.Nearest(registry, place.Id, rules, DayMs(place.World)) is null) return Outcome<IncursionView>.Refuse(409, NoPartner);
                 var torn = IncursionActs.Tear(place.World, place.Context, npc!);
                 if (!torn.IsSuccess) return Outcome<IncursionView>.Refuse(403, torn.Error!);
                 if (!torn.Value) return Outcome<IncursionView>.Refuse(409, "O rasgo se desfez em quem o abriu.");
@@ -388,7 +525,7 @@ public sealed partial class MultiverseService
                 var cause = request.CauseId is { } wanted ? rules.CauseOf(wanted) : rules.Causes.FirstOrDefault(c => c.Kind == IncursionCauseKind.Order);
                 if (cause is null) return Outcome<IncursionView>.Refuse(404, "causeId: causa que este mundo não declara");
                 if (request.Force is { } force && !(force is > 0 and <= 5)) return Outcome<IncursionView>.Refuse(400, "force: maior que 0, até 5");
-                var other = request.UniverseId is { } id ? registry.Find(id) : book.Nearest(registry, place.Id);
+                var other = request.UniverseId is { } id ? registry.Find(id) : book.Nearest(registry, place.Id, rules, DayMs(place.World));
                 if (request.UniverseId is not null && other is null) return Outcome<IncursionView>.Refuse(404, "universeId: universo desconhecido");
                 if (other is null || other.Id == place.Id || other.Ended is not null || book.OngoingOf(other.Id) is not null) return Outcome<IncursionView>.Refuse(409, NoPartner);
                 book.Start(registry, rules, place.Id, other.Id, cause, registry.ElapsedMs, DayMs(place.World), request.Force ?? (cause.Force > 0 ? cause.Force : rules.Threshold));
@@ -405,6 +542,7 @@ public sealed partial class MultiverseService
     /// <summary>Tira força de uma incursão. O admin tira o que quiser (tudo, por padrão); o jogador usa o poder ou o remédio do corpo que conduz.</summary>
     public Outcome<IncursionView> MendIncursion(string id, double? amount, Voyager? voyager = null)
     {
+        Quiet();
         lock (_library.Gate)
         {
             if (Ready(out var registry, out var refused) is not { } place) return refused;
@@ -434,6 +572,7 @@ public sealed partial class MultiverseService
     /// <summary>Encerra já com o desfecho pedido (só admin, para teste): um que acaba com um universo passa pela mesma colisão do prazo.</summary>
     public Outcome<IncursionView> EndIncursion(string id, string outcomeId)
     {
+        Quiet();
         lock (_library.Gate)
         {
             if (Ready(out var registry, out var refused) is not { } place) return refused;
@@ -443,7 +582,7 @@ public sealed partial class MultiverseService
             if (rules.Outcomes.FirstOrDefault(o => o.Id == outcomeId) is not { } outcome) return Outcome<IncursionView>.Refuse(404, "outcomeId: desfecho que este mundo não declara");
             book.Put(record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, DeadlineElapsedMs = registry.ElapsedMs });
             Persist(registry);
-            CallCollision(id);
+            Press(registry, book, rules, DayMs(place.World));
             return View(registry, book.Find(id)!);
         }
     }

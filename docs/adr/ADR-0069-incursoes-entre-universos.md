@@ -19,7 +19,7 @@ pela mesma cápsula de um viajante, e o universo de onde saíram se fecha.
 outro, lugar, etapas). Daí em diante o mundo vive as etapas pela própria data, com os próprios sorteios. O que ele faz com
 a fronteira (desgastar, rasgar, remendar, estudar, perder a causa) sai como **ato pendente** (`IncursionDeed`), que o
 hospedeiro leva ao registro na virada do dia. O universo parado vive o mesmo quando paga a dívida; antes do desfecho ela
-é paga até o prazo, um universo de cada vez. Nunca há dois mundos por tick. O que o parado fez ao viver a dívida conta a partir
+é paga até o prazo, um universo de cada vez. Nunca há dois mundos no mesmo tick. O que o parado fez ao viver a dívida conta a partir
 de agora, não no passado do outro: remédio que chega depois do prazo vira cicatriz, não colisão evitada.
 
 **Causa por dado.** `Multiverse.Incursions.Causes` é uma lista; o motor só conhece os tipos: `Wear` (atos do diário e
@@ -39,7 +39,11 @@ conta, porque é sorteado por quem hospeda. O save do universo que acaba continu
 escapam; a partida segue no universo que ficou. Se os dois acabam, segue numa linha aberta do último instante antes do
 começo, mesmo com o multiverso cheio.
 
-**Queda no meio.** O desfecho e quem perde são gravados antes de alguém partir; cada etapa seguinte é repetível.
+**Queda no meio.** O desfecho, quem perde e quem joga são gravados antes de alguém partir; cada etapa seguinte é repetível. Aberto num universo que
+acabou (queda antes da troca, ou save dele pelo menu), o hospedeiro leva quem joga ao refúgio, achado pela seed; se for na virada do dia, também.
+
+**A dívida do universo parado.** Vive-se em fatias de um dia de etapa, com teto e em segundo plano; só a virada do dia do aberto espera a fatia, e o que
+se pede ao registro também, para a história ser a mesma em qualquer máquina. O que não cabe no prazo adia a colisão (`Debt`).
 
 **Ligada no mundo normal.** `"Multiverse": {}` já traz as causas padrão. Save anterior à #691 não tem o campo: fica
 desligado e com o mesmo hash. `"Incursions": {"Enabled": false}` desliga.
@@ -51,6 +55,5 @@ desligado e com o mesmo hash. `"Incursions": {"Enabled": false}` desliga.
 
 ## Consequências
 - Positivas: um mecanismo só para acúmulo, vilão, artefato, máquina e admin; cenário novo não pede código.
-- Negativas: o desfecho espera o universo de fundo viver até o prazo, com o mundo aberto parado e o andamento à vista em
-  `jobs`. Os prédios e estoques de um universo que acaba não passam: são a perda registrada.
+- Negativas: o desfecho espera o universo de fundo viver até `Debt.WaitDays` dias, com o mundo aberto parado e o andamento à vista em `jobs`. Os prédios e estoques de um universo que acaba não passam: são a perda registrada.
 - Guarda: `IncursionRulesTests`, `IncursionWorldTests`, `IncursionHostTests`, `MultiverseRoutesTests`.

@@ -150,7 +150,7 @@ public sealed partial class MultiverseService
     {
         if (world.Multiverse is null) return;
         lock (_library.Gate)
-            if (ReferenceEquals(world, _host.Current) && Sync(_library.CurrentId, world) is { } registry)
+            if (ReferenceEquals(world, _host.Current) && Sync(_library.CurrentId, world, turning: true) is { } registry)
                 Attend(new Place(registry, _library.CurrentId, world, _library.ContextOf(world), () => _library.Save(world)));
     }
 

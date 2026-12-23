@@ -35,14 +35,16 @@ public sealed partial class MultiverseService
         (_host, _library, _simulation, _players, _packs, _clockFor) = (host, library, simulation, players, packs, clockFor);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
-        library.Moving = () => Busy || _moving > 0 ? BusyError : null;
-        library.Waits = () => Busy || _waiting > 0;
+        library.Moving = () => Busy || _moving > 0 || Interrupted() ? BusyError : null;
+        library.Waits = () => Busy || _waiting > 0 || Slicing && LastHour(_host.Current);
+        library.Opened = LeaveEnded;
         library.Held = HeldBy;
         library.Deleted = OnDeleted;
         host.OnDayTurned(DayTurned);
         players.LostAbroad = LostAbroad;
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
+        LeaveEnded();
     }
 
     /// <summary>Até ser solto, o mundo aberto não é trocado e, com <paramref name="waits"/>, também não anda.</summary>
@@ -75,11 +77,13 @@ public sealed partial class MultiverseService
         lock (_library.Gate) return Sync(_library.CurrentId, _host.Current);
     }
 
-    private MultiverseRegistry? Sync(Guid id, WorldState world)
+    /// <param name="turning">A virada do dia, que acerta o relógio sempre. Fora dela ele espera a fatia em curso: o que o parado vive não pode depender de quem olhou o registro
+    /// no meio.</param>
+    private MultiverseRegistry? Sync(Guid id, WorldState world, bool turning = false)
     {
         if (world.Multiverse is null) return null;
         var registry = _store.Of(id) ?? Rebuild(id, world);
-        registry.Sync(id, world.CurrentDate.TotalMilliseconds);
+        if (turning || !Slicing) registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
         registry.Describe(id, world);
         Prune(registry, keep: id);
@@ -106,7 +110,7 @@ public sealed partial class MultiverseService
     private void OnSaved(Guid id, WorldState world)
     {
         if (Sync(id, world) is not { } registry) return;
-        Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
+        if (!Slicing) Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);
     }
 
@@ -145,6 +149,7 @@ public sealed partial class MultiverseService
     /// tocada: some o ramo, fica a notícia no diário. Devolve as apagadas.</summary>
     public Outcome<CollectResponse> Collect()
     {
+        Quiet();
         lock (_library.Gate)
         {
             if (Registry() is not { } registry) return Outcome<CollectResponse>.Refuse(409, OffError);
@@ -168,6 +173,7 @@ public sealed partial class MultiverseService
     /// <summary>Apaga, a pedido, um universo que nada segura (o próprio, de outra seed, só se segura por ser raiz de si).</summary>
     public Outcome<UniverseView> Remove(Guid id)
     {
+        Quiet();
         lock (_library.Gate)
         {
             if (Registry() is not { } registry) return Outcome<UniverseView>.Refuse(409, OffError);
@@ -302,6 +308,7 @@ public sealed partial class MultiverseService
         var loaded = _packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json));
         if (!loaded.IsSuccess) return Outcome<UniverseView>.Refuse(400, loaded.Error!);
         var world = loaded.Value.World;
+        Quiet();
         lock (_library.Gate)
         {
             if (Registry() is not { } registry) return Outcome<UniverseView>.Refuse(409, OffError);
