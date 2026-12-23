@@ -81,6 +81,16 @@ func test_garbage_never_breaks_the_reader() -> void:
 		read.incursions(junk)
 
 
+## O motor lista também as incursões encerradas: elas não põem planeta no céu nem tomam o lugar da que está em curso.
+func test_an_ended_incursion_is_over() -> void:
+	var read := Read.new()
+	var one := {"universes": ["u-0", "u-5"], "causeId": "ordem", "progress": 1, "startMs": 1, "deadlineMs": 2}
+	var all: Array = range(40).map(func(n: int) -> Dictionary: return one.merged({"id": "velha-%d" % n, "stage": "ended", "endedMs": 2}))
+	all.append(one.merged({"id": "sem-data", "stage": "ended", "endedMs": null}))
+	all.append(one.merged({"id": "agora", "stage": "contact", "endedMs": null}))
+	eq(read.incursions(all).map(func(i: Dictionary) -> String: return i.id), ["agora"])
+
+
 func test_a_truncated_grid_is_refused_with_its_field() -> void:
 	var read := Read.new()
 	var raw := Sample.surface(16, 8)

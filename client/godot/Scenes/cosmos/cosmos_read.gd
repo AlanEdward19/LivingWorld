@@ -337,9 +337,12 @@ func universes(body: Variant) -> Array:
 	return out
 
 
+## Só as que ainda acontecem: a lista do motor guarda também as encerradas (`stage` "ended", com `endedMs`), e o outro planeta não fica
+## no céu depois do fim.
 func incursions(body: Variant) -> Array:
 	var out: Array = []
-	for raw in _list(body, "incursions").slice(0, 32):
+	var live := _list(body, "incursions").filter(func(raw: Variant) -> bool: return _dict(raw).get("stage") != "ended" and _dict(raw).get("endedMs") == null)
+	for raw in live.slice(0, 32):
 		var d := _dict(raw)
 		var where := "/multiverse/incursions[%d]" % out.size()
 		var before := failed
