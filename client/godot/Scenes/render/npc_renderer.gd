@@ -824,8 +824,9 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	full_posed = 0
 	for id in nodes:
 		var actor = nodes[id]
+		var at: Vector3 = actor.position if actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
 		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
-		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(actor.position, actor.scale.y)
+		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(at, actor.scale.y)
 		var far_now := far_iso
 		if person_view: # fora da tela fica como está (girar a câmera não refaz a multidão de uma vez)
 			far_now = actor.far_lod if frac <= 0.0 else (crowded and not actor.driven and PoseLod.far_for(frac, actor.far_lod))
@@ -837,7 +838,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		any_far = any_far or far_now
 		if actor.bubble != bubble_zoom:
 			actor.set_bubble(bubble_zoom)
-		var distance_sq: float = actor.position.distance_squared_to(view_center)
+		var distance_sq: float = at.distance_squared_to(view_center)
 		# fora da tela (ou pequeno demais para ver o gesto) não posa; sem câmera, o raio da vista de antes
 		var near: bool = not bubble_zoom and (frac >= PoseLod.MIN_FRAC if pose_lod.active else distance_sq <= radius_sq)
 		var detail: bool = detail_zoom and distance_sq <= detail_sq

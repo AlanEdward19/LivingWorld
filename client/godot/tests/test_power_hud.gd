@@ -173,7 +173,7 @@ func test_flying_goes_up_and_down_with_the_height_of_the_engine() -> void:
 	var hud = made[0]
 	var play = made[1]
 	var view: Dictionary = VIEW.duplicate(true)
-	view.powers[1].maxHeightM = 30.0
+	view.powers[1].effects = ["movement.flight:4", "movement.ascend:30:6:1"]
 	play.view.set_view(view)
 	hud.api.answer = {"ok": true, "status": 200, "body": {"powers": view}}
 	hud.api.sent.clear()

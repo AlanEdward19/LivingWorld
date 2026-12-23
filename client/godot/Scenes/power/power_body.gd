@@ -331,6 +331,11 @@ func apply(dt: float) -> void:
 		_hang(dt)
 
 
+## Onde o corpo é desenhado: a posição do motor com a altura do voo.
+func drawn_at() -> Vector3:
+	return _actor.position + Vector3(0, lift * _actor.scale.y, 0)
+
+
 func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
 	_actor._body.position.y += by
 	for leg in _actor._legs:

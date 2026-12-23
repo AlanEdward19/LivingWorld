@@ -322,3 +322,28 @@ func test_a_flying_trip_follows_its_route_at_its_heights() -> void:
 			check(absf(actor.position.y - 2.0) < 0.05 and absf(actor.position.x - 2.5) < 0.1, "no meio passa por cima (%s)" % actor.position)
 	check(poses.has("hover") and poses.has("fly"), "paira ao subir e voa no caminho (%s)" % [poses.keys()])
 	_end()
+
+
+## Quem voa fica no quadro: a câmera sobe com o corpo, na rua e por cima de uma casa, em qualquer altura.
+func test_the_camera_keeps_whoever_flies_in_the_picture() -> void:
+	const CameraRig := preload("res://Scenes/camera_rig.gd")
+	const Grid := preload("res://Scenes/grid.gd")
+	for over_house in [false, true]:
+		_setup()
+		var rig := CameraRig.new()
+		tree.root.add_child(rig)
+		rig.blockers = func() -> Array: return [[5, AABB(Vector3(-2, 0, -2), Vector3(5, 2.9, 5)), AABB(Vector3(-2.2, 0, -2.2), Vector3(5.4, 2.9, 5.4))]] if over_house else []
+		rig.set_mode(CameraRig.THIRD)
+		rig.follow(actor)
+		for metres in [6.0, 12.0, 20.0]:
+			director.observe(1, actor, _power({"air": {"kind": "flight", "height": metres}}), 0.0)
+			for i in 200:
+				director.step(1.0 / 60.0, i * 16.0)
+				actor.advance(1.0 / 60.0)
+				rig._process(1.0 / 60.0)
+			var body: Vector3 = actor._body.global_position
+			var seen: Vector3 = rig.camera.global_transform.affine_inverse() * body
+			check(absf(body.y - Grid.units(metres)) < 0.8, "o corpo está a %d m (%.2f)" % [metres, body.y])
+			check(seen.z < -0.4 and absf(seen.y / seen.z) < 0.45, "%s, %d m: no quadro (%s)" % ["sobre a casa" if over_house else "na rua", metres, seen])
+		rig.free()
+		_end()

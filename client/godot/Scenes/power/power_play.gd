@@ -193,13 +193,15 @@ func _height() -> float:
 	return snappedf(float((live.call().get("air", {}) as Dictionary).get("height", 0.0)), 0.1)
 
 
-## O poder que sustenta o voo: o que o motor diz ou, sem isso, o único do corpo que tem altura.
+## O poder que sustenta o voo: o que o motor diz ou, sem isso, o do corpo que tem altura.
 func _flight() -> String:
 	var said := String((live.call().get("air", {}) as Dictionary).get("power", ""))
 	if float(view.find(said).get("max_height_m", 0.0)) > 0.0:
 		return said
 	var able: Array = view.powers.filter(func(power: Dictionary) -> bool: return power.max_height_m > 0.0)
-	return able[0].id if able.size() == 1 else ""
+	if able.any(func(power: Dictionary) -> bool: return power == view.powers[view.selected]):
+		return view.powers[view.selected].id # vários: o que se usou por último
+	return able[0].id if not able.is_empty() else ""
 
 
 func charge(on: bool) -> void:

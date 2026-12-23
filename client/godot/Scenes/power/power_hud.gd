@@ -75,7 +75,7 @@ func set_view(view: Dictionary) -> void:
 		powers.append({"id": String(raw.id), "name": label_of(raw), "kind": fx.get("kind", ""), "colors": fx.get("colors", [REST, REST, Color.WHITE]),
 			"ready_ms": wait, "total_ms": float(_totals.get(String(raw.id), 0.0)), "usable": bool(raw.get("usable", true)),
 			"why": reason(raw.get("refusal")), "aim": (raw.aim if raw.get("aim") is String else "") if raw.has("needsTarget") else "?",
-			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": float(raw.get("maxHeightM", 0.0))}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
+			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects"))}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
 	forms = []
 	var listed: Array = view.get("forms", [])
 	if not listed.is_empty():
@@ -187,6 +187,15 @@ static func sector_at(aim: Vector2, count: int) -> int:
 
 
 ## --- textos -------------------------------------------------------------------------------------------------------------------
+
+## Até onde o poder sobe (m): o que ele declara em `movement.ascend:<m>:<m/s>`; 0 = não voa em altura.
+static func ceiling(effects: Variant) -> float:
+	var top := 0.0
+	for token in effects if effects is Array else []:
+		if String(token).begins_with("movement.ascend:"):
+			top = maxf(top, String(token).get_slice(":", 1).to_float())
+	return top
+
 
 ## O nome dito pelo dado, ou o id escrito como gente ("feixe-aurora" -> "Feixe aurora").
 static func label_of(raw: Dictionary) -> String:
