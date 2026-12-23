@@ -1,5 +1,6 @@
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
@@ -42,6 +43,7 @@ public static class PlayerCombat
     /// <summary>Posição do corpo em células (fracionária): a pose fina de quem anda solto, senão o centro da célula da pose.</summary>
     internal static (double X, double Y) Where(WorldState world, Npc npc)
     {
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, npc) is { } arc) return arc; // ADR-0073: no meio de um salto
         var cell = world.AliveNpcIndex.PoseOf(npc) ?? npc.CurrentLocation; // a mesma pose do alcance em células (TravelPose.Reach)
         if (npc.Fine is { } fine && fine.CellX == cell.X && fine.CellY == cell.Y)
             return (fine.X / (double)FinePose.PerCell, fine.Y / (double)FinePose.PerCell);
@@ -54,7 +56,9 @@ public static class PlayerCombat
         var (ax, ay) = Where(world, a);
         var (bx, by) = Where(world, b);
         double dx = ax - bx, dy = ay - by;
-        return Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM; // a raiz é exata (IEEE): vale na regra de determinismo
+        double flat = Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM; // a raiz é exata (IEEE): vale na regra de determinismo
+        double dz = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, a) - LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, b);
+        return dz == 0 ? flat : Math.Sqrt(flat * flat + dz * dz); // ADR-0073: quem voa está longe do chão; no chão a conta é a de sempre
     }
 
     private static bool InReach(WorldState world, Npc a, Npc b) => MetersBetween(world, a, b) <= world.Players.StrikeReachM;
@@ -84,6 +88,16 @@ public static class PlayerCombat
             {
                 StrikeReadyAtMs = now + (long)Math.Ceiling(rules.StrikeCooldownMs / Capacity(world, body)),
             });
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Senses(world, target, body)) // ADR-0073: quem sente o perigo já se esquiva
+        {
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Alert(world, target, body, now);
+            if (Defend(world, ctx, body, target, now).Outcome == CombatOutcome.Dodged)
+            {
+                LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.NoteAttack(world, body, target, now);
+                NoteIncoming(target, CombatOutcome.Dodged, 0, body.Id.Value, now);
+                return new StrikeResult(target.Id.Value, CombatOutcome.Dodged, 0, false, CombatReaction.None, 0, Math.Max(0, (body.Combat?.StrikeReadyAtMs ?? 0) - now));
+            }
+        }
         var (harm, lethal) = Violence.Fight(world, ctx, body, target, "jogador",
             ctx.OneShot($"player-strike-{body.Id.Value}-{target.Id.Value}-{ctx.CurrentTick}"));
         var reaction = CombatReaction.None;
@@ -123,7 +137,7 @@ public static class PlayerCombat
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    private static void NoteIncoming(Npc who, CombatOutcome outcome, int damage, long by, long atMs) =>
+    internal static void NoteIncoming(Npc who, CombatOutcome outcome, int damage, long by, long atMs) =>
         who.SetCombat((who.Combat ?? new CombatState()) with
         {
             LastIncoming = outcome,
@@ -132,11 +146,8 @@ public static class PlayerCombat
             LastIncomingAtMs = atMs,
         });
 
-    /// <summary>Um golpe de <paramref name="attacker"/> em <paramref name="victim"/> no instante <paramref name="atMs"/>: a guarda de
-    /// quem apanha vale se o golpe cai na janela (esquiva: chance pelo corpo e pelo cansaço; bloqueio: passa só uma fração); o que passa
-    /// fere pelo caminho de sempre, sem abrir caso (é revide ou ajuda).</summary>
-    internal static (CombatOutcome Outcome, int Damage, bool Lethal) Incoming(WorldState world, TickContext ctx, Npc attacker, Npc victim,
-        long atMs, string motive)
+    /// <summary>A guarda de <paramref name="victim"/> no instante do golpe: esquivou, bloqueou (a fração que passa) ou não.</summary>
+    internal static (CombatOutcome Outcome, double Factor) Defend(WorldState world, TickContext ctx, Npc attacker, Npc victim, long atMs)
     {
         var rules = world.Players;
         double factor = 1.0;
@@ -158,13 +169,24 @@ public static class PlayerCombat
                 outcome = CombatOutcome.Blocked;
             }
         }
+        return (outcome, factor);
+    }
+
+    /// <summary>Um golpe de <paramref name="attacker"/> em <paramref name="victim"/> no instante <paramref name="atMs"/>: a guarda de
+    /// quem apanha vale se o golpe cai na janela (esquiva: chance pelo corpo e pelo cansaço; bloqueio: passa só uma fração); o que passa
+    /// fere pelo caminho de sempre, sem abrir caso (é revide ou ajuda), a não ser que quem golpeia tenha começado a briga (ADR-0073).</summary>
+    internal static (CombatOutcome Outcome, int Damage, bool Lethal) Incoming(WorldState world, TickContext ctx, Npc attacker, Npc victim,
+        long atMs, string motive)
+    {
+        var (outcome, factor) = Defend(world, ctx, attacker, victim, atMs);
         if (outcome == CombatOutcome.Dodged)
         {
             NoteIncoming(victim, CombatOutcome.Dodged, 0, attacker.Id.Value, atMs);
             return (outcome, 0, false);
         }
         var (harm, lethal) = Violence.Fight(world, ctx, attacker, victim, motive,
-            ctx.OneShot($"combat-hit-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), factor, defense: true);
+            ctx.OneShot($"combat-hit-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), factor,
+            defense: !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(attacker, victim, atMs));
         if (victim.IsAlive) NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
         return (outcome, harm, lethal);
     }
@@ -194,7 +216,7 @@ public static class PlayerCombat
         return flee >= recoil ? CombatReaction.Flee : CombatReaction.Recoil;
     }
 
-    private static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)
+    internal static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)
     {
         var reaction = Decide(world, ctx, victim, aggressor, now);
         long until;
@@ -204,9 +226,10 @@ public static class PlayerCombat
                 until = ScheduleRetaliation(world, victim, aggressor, now);
                 break;
             case CombatReaction.Flee:
-                StepAway(world, ctx, victim, aggressor, 2);
+                if (!LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Escape(world, ctx, victim, aggressor)) StepAway(world, ctx, victim, aggressor, 2);
                 until = now + 2000;
-                if (victim.Personality.Extroversion >= 40 && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)
+                if (victim.Personality.Extroversion >= 40 && !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, now) // ADR-0073: quem começou não é acudido
+                    && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)
                 {
                     reaction = CombatReaction.CallHelp; // grita por ajuda enquanto foge: quem se importa acode (e revida)
                     int threshold = LlmRules.Default.CanonicalMemoryImportanceThreshold;
@@ -214,10 +237,10 @@ public static class PlayerCombat
                     {
                         ScheduleRetaliation(world, helper, aggressor, now);
                         world.AddNpcMemory(helper.Id, MemoryCategory.Episodic, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
-                            70, ctx.CurrentTick, [victim.Id, aggressor.Id], helper.CurrentLocation, threshold);
+                            70, ctx.CurrentTick, [victim.Id, aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
                     }
                     world.AddNpcMemory(victim.Id, MemoryCategory.Episodic, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
-                        70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold);
+                        70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
                 }
                 break;
             default:
@@ -232,7 +255,7 @@ public static class PlayerCombat
 
     /// <summary>Marca o revide (ou a ajuda): o golpe sai depois de um tempo, mais cedo em quem é impulsivo (0,5× a 1,5× do padrão), e o
     /// NPC desperta nesse instante.</summary>
-    private static long ScheduleRetaliation(WorldState world, Npc who, Npc target, long now)
+    internal static long ScheduleRetaliation(WorldState world, Npc who, Npc target, long now)
     {
         double calm = 1.5 - who.Personality.Impulsivity / 100.0;
         long at = now + Math.Max(1, (long)Math.Round(world.Players.RetaliateWindupMs * calm));
@@ -271,7 +294,8 @@ public static class PlayerCombat
     /// porta, gente na célula). Quem caminhava para onde está; dentro de prédio não se afasta.</summary>
     private static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
     {
-        if (who.Interior is not null) return;
+        if (who.Interior is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
+            || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, who) is not null) return; // ADR-0073: quem voava cai; no meio do arco não há onde pisar
         var threat = Where(world, from);
         static double Sq(double a, double b) => (a - b) * (a - b);
         for (int i = 0; i < cells; i++)
@@ -307,6 +331,7 @@ public static class PlayerCombat
         }
         npc.SetCombat(c with { RetaliateAtMs = 0, RetaliateTarget = 0 });
         if (!npc.IsAlive || !world.Players.CombatOn || world.FindNpc(new NpcId(c.RetaliateTarget)) is not { IsAlive: true } target) return;
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Answer(world, ctx, npc, target)) return; // ADR-0073: revida ou acode com o que porta
         if (!InReach(world, npc, target))
         {
             NoteIncoming(target, CombatOutcome.Missed, 0, npc.Id.Value, c.RetaliateAtMs);

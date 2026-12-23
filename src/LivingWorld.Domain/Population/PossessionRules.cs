@@ -99,6 +99,10 @@ public sealed record PossessionRules
     [System.Text.Json.Serialization.JsonIgnore] public double HomeValue => HomeValueWeight ?? 0.8;
     [System.Text.Json.Serialization.JsonIgnore] public double OfferShare => HouseOfferShare ?? 0.5;
 
+    /// <summary>#207: as frases e o vocabulário da pessoa presa; nulo = os padrão. Só apresentação.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PossessionMind? Mind { get; init; }
+
     public static readonly PossessionRules Default = new();
 
     public static readonly PossessionRules Off = new() { WillContest = false, Strangeness = false, Reaction = false };

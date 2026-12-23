@@ -19,6 +19,11 @@ public sealed record WeatherRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PlanetRules? Planet { get; init; }
 
+    /// <summary>#311, #312 (ADR-0071): o lugar da cidade no planeta, preenchido pelo carregador quando o planeta tem atmosfera. Nulo =
+    /// a climatologia é a escrita aqui (e some do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Atmosphere.PlanetSite? Site { get; init; }
+
     /// <summary>O planeta declarado ou o padrão.</summary>
     public PlanetRules PlanetOrDefault() => Planet ?? PlanetRules.Default;
 
@@ -203,7 +208,7 @@ public sealed record WeatherRules
     public double MeanTempAt(double dayOfYear, int daysPerMonth, int monthsPerYear)
     {
         double value = Interpolate(MeanTempC, dayOfYear, daysPerMonth, monthsPerYear);
-        double amplitude = PlanetAstronomy.SeasonalAmplitude(PlanetOrDefault());
+        double amplitude = Site is { SeasonsFromPlanet: true } ? 1.0 : PlanetAstronomy.SeasonalAmplitude(PlanetOrDefault());
         if (amplitude == 1.0 || MeanTempC.Count == 0) return value;
         double annual = 0;
         for (int i = 0; i < MeanTempC.Count; i++) annual += MeanTempC[i];
