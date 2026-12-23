@@ -584,7 +584,7 @@ func target_point(npc: Dictionary) -> Vector3:
 				return Vector3.INF
 			var at: Vector3 = building_point.call(int(work.building_id)) if int(work.building_id) >= 0 else Vector3.INF
 			return at if at != Vector3.INF else Grid.to_world(work.cell)
-		"water", "site": # AD-189: a fonte e a obra, por célula "x,y"
+		"water", "site", "stall": # AD-189: a fonte e a obra, por célula "x,y"; #788: a mesa da barraca em que compra
 			var parts := String(target.id).split(",")
 			return Grid.to_world(Vector2i(int(parts[0]), int(parts[1]))) if parts.size() == 2 else Vector3.INF
 	return Vector3.INF

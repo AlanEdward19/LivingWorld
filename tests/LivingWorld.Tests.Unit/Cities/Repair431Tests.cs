@@ -101,7 +101,7 @@ public class Repair431Tests(ITestOutputHelper output)
     [Fact]
     public void On_shift_without_calls_the_tradesman_fixes_his_own_house_and_goes_back_to_the_post()
     {
-        var run = Couple(body: false, startHour: 7, seed: 280, root => Repair(SandboxFixtures.WithoutMealsOut349(root))["fail"] = new JsonObject { ["atMin"] = 0, ["atMax"] = 0 }); // #349: na agenda em que ele chega em casa sem fome (com o café fora, ele lancha antes e começa 2,0 h depois)
+        var run = Couple(body: false, startHour: 7, seed: 280, root => Repair(root)["fail"] = new JsonObject { ["atMin"] = 0, ["atMax"] = 0 });
         var world = run.World;
         var paulo = Tradesman(world);
         while (world.CurrentDate.TotalMilliseconds % DayMs < 11 * Hour) run.Host.Cycle(run.Service); // segunda às 11h, no turno
@@ -124,6 +124,7 @@ public class Repair431Tests(ITestOutputHelper output)
         Assert.True(started!.Value - broke < 2 * Hour + away, $"começou {(started.Value - broke) / (double)Hour:F1} h depois de quebrar, no turno (fora do bairro mais {away / (double)Hour:F1} h)");
         Assert.True(fixedAt is { } f && f % DayMs < 19 * Hour, "consertado antes do fim do turno");
         Assert.NotNull(backAt); // e voltou ao posto
+        Assert.True(backAt!.Value - fixedAt!.Value < Hour, $"voltou ao posto {(backAt.Value - fixedAt.Value) / (double)Hour:F1} h depois do conserto"); // #349: antes trocava de roupa e ficava nos passatempos de casa (3 h) em pleno turno
     }
 
     [Fact]

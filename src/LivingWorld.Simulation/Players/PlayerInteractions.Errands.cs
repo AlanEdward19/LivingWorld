@@ -96,8 +96,8 @@ public static partial class PlayerInteractions
         {
             if (world.FindNpc(new NpcId(req.Borrower)) is not { } who) continue;
             var texts = Objects.Groceries.RulesOf(world)?.Texts;
-            string Line(string key, string fallback) => (texts?.GetValueOrDefault(key) ?? fallback).Replace("{who}", who.Name).Replace("{coins}", req.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            offers.Add(Offer(LoanKind, who.Id.Value, who.Name, [LendVerb, RefuseVerb], at) with
+            string Line(string key, string fallback) => (texts?.GetValueOrDefault(key) ?? fallback).Replace("{who}", PossessorLore.NameFor(world, npc, who)).Replace("{coins}", req.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            offers.Add(Offer(LoanKind, who.Id.Value, PossessorLore.NameFor(world, npc, who), [LendVerb, RefuseVerb], at) with
             {
                 Uses = [new OfferUse(LendVerb, Line("lendUse", "Emprestar {coins} moedas a {who}"), 0, null, false), new OfferUse(RefuseVerb, Line("refuseUse", "Não emprestar a {who}"), 0, null, false)],
             });

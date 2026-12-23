@@ -167,6 +167,7 @@ public static class SandboxFixtures
         shopping.Remove("mealsOut");
         var groceries = shopping["groceries"]!.AsObject();
         foreach (var key in new[] { "stores", "minuteCost", "shelfWear" }) groceries.Remove(key);
+        groceries["big"]!.AsObject().Remove("earlyHours");
         Drop(shopping["supply"]!.AsArray(), "locationType");
         Drop(root["Workplaces"]!.AsArray(), "LocationTypeId");
         return root;

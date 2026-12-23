@@ -4,8 +4,10 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#298: uma ida ao mercado (a grande da semana ou a rápida): abaixo de <c>BelowDays</c> dias de comida por morador (ou, na rápida, de <c>FreshBelowDays</c> dias de comida fresca), a casa
 /// vai e compra até <c>TargetDays</c> dias; a grande também vai a cada <c>EveryDays</c> dias desde a última. <c>FreshOnly</c>: a ida rápida traz só o perecível (pão, leite, verdura). <c>StayMin</c>:
-/// o tempo no mercado. <c>MinGapDays</c> (#382): a rápida só pelo fresco não sai antes desses dias desde a volta da última ida (quem tem comida em casa come o que tem até lá; 0 = sem espera).</summary>
-public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin, double EveryDays = 0, double FreshBelowDays = 0, bool FreshOnly = false, double MinGapDays = 0);
+/// o tempo no mercado. <c>MinGapDays</c> (#382): a rápida só pelo fresco não sai antes desses dias desde a volta da última ida (quem tem comida em casa come o que tem até lá; 0 = sem espera). <c>EarlyHours</c> (#349):
+/// na grande, a tantas horas de vencer o ritmo da semana ela vai no lugar da rápida pelo fresco (ninguém volta ao mercado na mesma noite; 0 = só no vencimento).</summary>
+public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin, double EveryDays = 0, double FreshBelowDays = 0, bool FreshOnly = false, double MinGapDays = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double EarlyHours = 0);
 
 /// <summary>#298: as compras de comida da casa em dado (<c>Shopping.groceries</c>). <c>Resource</c>: o alimento da lista (o do mercado); <c>MealResource</c>: a refeição pronta, que conta como
 /// comida da casa; <c>PerMemberPerDay</c>: quanto um morador come por dia (a conta da lista). <c>LocationType</c>: o tipo de lugar que vende (o mercado). <c>Big</c> e <c>TopUp</c>: as duas idas.
@@ -35,13 +37,15 @@ public sealed record GroceryStore(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double ShelfWear = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FairRun? Fair = null);
 
-/// <summary>#349: a ida à feira: uma por dia de feira, de quem mora a até <c>NearMin</c> minutos dela, com o fresco fora do freezer abaixo de <c>BelowDays</c> dias; leva fresco para <c>TargetDays</c>.</summary>
-public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, int StayMin);
+/// <summary>#349: a ida à feira: uma por dia de feira, de quem mora a até <c>NearMin</c> minutos dela, com o fresco fora do freezer abaixo de <c>BelowDays</c> dias; leva fresco para <c>TargetDays</c>. <c>Stalls</c> (#788): quantas barracas se veem no largo
+/// enquanto ela está aberta (só desenho: 0 deixa a feira como antes, sem aparecer).</summary>
+public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, int StayMin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Stalls = 0);
 
 /// <summary>#349: a comida de fora (<c>Shopping.mealsOut</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Resource</c>: a refeição que os lugares vendem. Quem está em casa com a fome abaixo de
 /// <c>HungerBelow</c> sai para comer quando a casa está sem comida, quando não há refeição pronta e o compromisso sai antes de dar para cozinhar (<c>CookMin</c>), ou quando está cansado demais para cozinhar
 /// (o sono abaixo de <c>TiredBelow</c>; a casa faz isso no máximo uma vez a cada <c>TiredEveryHours</c>). <c>PointCoins</c>: quantas moedas vale um ponto de necessidade na escolha do lugar. <c>Takeaway</c>: traz
-/// a refeição de quem ficou em casa com fome. <c>Lunch</c>: o almoço do turno (a marmita ou a compra perto do trabalho); nulo: a pausa alimenta de graça, como antes.
+/// a refeição de quem ficou em casa com fome, até onde vai o dinheiro (a criança e quem tem mais fome primeiro; se não há para todos, a refeição fica guardada para eles por <c>TakeawayHoldMin</c>). <c>Lunch</c>: o almoço do turno (a marmita ou a compra perto do trabalho); nulo: a pausa alimenta de graça, como antes.
 /// <c>ChoresWait</c>: o afazer que fica para depois da refeição (a louça) espera também quem está cozinhando agora, fora do hábito da casa: quem volta do turno sem ter comido cozinha a qualquer hora.</summary>
 public sealed record MealsOutRules(
     int Resource, IReadOnlyList<MealPlace> Places, double HungerBelow, int CookMin, int SlackMin = 10,
@@ -50,7 +54,8 @@ public sealed record MealsOutRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PointCoins = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Takeaway = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LunchRules? Lunch = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ChoresWait = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ChoresWait = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int TakeawayHoldMin = 0);
 
 /// <summary>#349: um lugar de comer (a lanchonete, o restaurante): a caminhada (como em <see cref="GroceryStore"/>), quanto fica, o que a refeição dá na hora e o que ela vale na dieta (0 a 1).</summary>
 public sealed record MealPlace(int LocationType, int WalkMin, int StayMin, IReadOnlyList<NeedGain> Gains, double Diet);

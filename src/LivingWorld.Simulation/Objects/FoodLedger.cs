@@ -57,7 +57,13 @@ public sealed class GroceryTrip
     /// <summary>#349: a ida é à feira (<see cref="LivingWorld.Domain.Objects.FairRun"/>), ou é para comer fora (<c>Meal</c>: o motivo, <c>empty</c>, <c>time</c>, <c>tired</c> ou <c>order</c>).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Fair { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Meal { get; set; }
+
+    /// <summary>#349: para quem é a refeição trazida, quando o dinheiro não deu para todos os que ficaram com fome.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<long>? For { get; set; }
 }
+
+/// <summary>#349: uma refeição trazida de fora guardada para <c>Npc</c> até <c>UntilMs</c>.</summary>
+public sealed record MealHeld(long Npc, long UntilMs);
 
 /// <summary>#430 (AD-351): a ida de um morador à loja buscar a peça de reposição antes do conserto: quem foi, a peça quebrada (<c>Object</c>), a loja, a chegada e a volta, e se o balcão já
 /// passou (<c>Done</c>). A peça comprada fica na peça quebrada (<c>BrokenStorage.PartCoins</c>); na volta o conserto começa em casa.</summary>
@@ -173,6 +179,9 @@ public sealed class HouseFood
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long MealsOut { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long MealsOutCoins { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastMealOutMs { get; set; }
+
+    /// <summary>#349: as refeições trazidas de fora guardadas para quem tinha mais fome (nula: nenhuma).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<MealHeld>? Held { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Lunchboxes { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LunchesBought { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LunchesMissed { get; set; }

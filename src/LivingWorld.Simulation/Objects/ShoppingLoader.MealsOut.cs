@@ -28,14 +28,15 @@ public static partial class ShoppingLoader
             FairRun? fair = null;
             if (s["fair"] is { } fn)
             {
-                if (fn is not JsonObject f) return $"{at}.fair: {{nearMin, belowDays, targetDays, stayMin}}";
+                if (fn is not JsonObject f) return $"{at}.fair: {{nearMin, belowDays, targetDays, stayMin, stalls}}";
                 if (!freshOnly) return $"{at}.fair: exige freshOnly (a ida à feira é pelo fresco)";
                 if (Within(f["nearMin"], $"{at}.fair.nearMin", 1, 240, out var near) is { } f1) return f1;
                 if (Within(f["belowDays"], $"{at}.fair.belowDays", 0.1, 60, out var below) is { } f2) return f2;
                 if (Within(f["targetDays"], $"{at}.fair.targetDays", 0.1, 90, out var target) is { } f3) return f3;
                 if (target <= below) return $"{at}.fair.targetDays: acima de belowDays";
                 if (Within(f["stayMin"], $"{at}.fair.stayMin", 1, 240, out var stay) is { } f4) return f4;
-                fair = new FairRun((int)near, below, target, (int)stay);
+                if (Within(f["stalls"], $"{at}.fair.stalls", 0, 24, out var stalls, optional: true) is { } f5) return f5;
+                fair = new FairRun((int)near, below, target, (int)stay, (int)stalls);
             }
 
             list.Add(new GroceryStore((int)type, (int)walk, freshOnly, wear, fair));
@@ -50,7 +51,7 @@ public static partial class ShoppingLoader
         const string at = Root + ".mealsOut";
         rules = null;
         if (groceries is null) return $"{at}: precisa de groceries (come fora quem não tem comida ou tempo em casa)";
-        if (node is not JsonObject m) return $"{at}: {{resource, places, hungerBelow, cookMin, slackMin?, tiredBelow?, tiredEveryHours?, pointCoins?, takeaway?, lunch?, choresWait?}}";
+        if (node is not JsonObject m) return $"{at}: {{resource, places, hungerBelow, cookMin, slackMin?, tiredBelow?, tiredEveryHours?, pointCoins?, takeaway?, takeawayHoldMin?, lunch?, choresWait?}}";
         if (Within(m["resource"], $"{at}.resource", 1, 100000, out var res) is { } r1) return r1;
         if (!resource(res)) return $"{at}.resource: recurso com descritor em Objects";
         if (Within(m["hungerBelow"], $"{at}.hungerBelow", 0, 100, out var hunger) is { } r2) return r2;
@@ -60,6 +61,7 @@ public static partial class ShoppingLoader
         if (Within(m["tiredEveryHours"], $"{at}.tiredEveryHours", 0, 720, out var every, optional: true) is { } r6) return r6;
         if (Within(m["pointCoins"], $"{at}.pointCoins", 0, 100, out var point, optional: true) is { } r7) return r7;
         if (Flag(m["takeaway"], $"{at}.takeaway", out bool takeaway) is { } r8) return r8;
+        if (Within(m["takeawayHoldMin"], $"{at}.takeawayHoldMin", 0, 1440, out var hold, optional: true) is { } r10) return r10;
         if (Flag(m["choresWait"], $"{at}.choresWait", out bool chores) is { } r9) return r9;
         if (m["places"] is not JsonArray { Count: > 0 } array) return $"{at}.places: lista de {{locationType, walkMin, stayMin, gains, diet}}";
         var places = new List<MealPlace>();
@@ -104,7 +106,7 @@ public static partial class ShoppingLoader
             lunch = new LunchRules(items, (int)pack);
         }
 
-        rules = new MealsOutRules((int)res, places, hunger, (int)cook, (int)slack, tired, every, point, takeaway, lunch, chores);
+        rules = new MealsOutRules((int)res, places, hunger, (int)cook, (int)slack, tired, every, point, takeaway, lunch, chores, (int)hold);
         return null;
     }
 

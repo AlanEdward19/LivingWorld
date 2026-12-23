@@ -1,0 +1,21 @@
+{
+  "events": [
+    {
+      "bodyId": "string",
+      "data": {
+        "peakMs": "number",
+        "sourceId": "string",
+        "type": "string"
+      },
+      "endMs": "number",
+      "id": "string",
+      "kind": "string",
+      "lat": "number",
+      "lon": "number",
+      "magnitude": "number",
+      "startMs": "number"
+    }
+  ],
+  "fromMs": "number",
+  "toMs": "number"
+}

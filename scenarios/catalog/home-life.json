@@ -1872,7 +1872,7 @@
  },
  "Shopping": {
   "groceries": {"resource": 1, "mealResource": 3, "perMemberPerDay": 3, "locationType": 5,
-   "big": {"belowDays": 2, "targetDays": 8, "everyDays": 7, "stayMin": 40},
+   "big": {"belowDays": 2, "targetDays": 8, "everyDays": 7, "stayMin": 40, "earlyHours": 12},
    "topUp": {"belowDays": 1, "freshBelowDays": 1, "targetDays": 2.5, "freshOnly": true, "stayMin": 15, "minGapDays": 2},
    "walkMin": 10, "slackMin": 30, "minAgeYears": 16, "leaveHungerAbove": 40, "retryMin": 30, "hungryBelow": 45, "firstBelowDays": 1,
    "delivery": {"fee": 8, "hours": 2, "belowDays": 1},
@@ -1880,8 +1880,8 @@
    "minuteCost": 0.75, "shelfWear": 0.1,
    "stores": [
     {"locationType": 6, "walkMin": 22, "shelfWear": 0.1},
-    {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 3, "targetDays": 5, "stayMin": 30}}]},
-  "mealsOut": {"resource": 3, "hungerBelow": 65, "cookMin": 60, "slackMin": 10, "tiredBelow": 40, "tiredEveryHours": 72, "pointCoins": 0.15, "takeaway": true, "choresWait": true,
+    {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 3, "targetDays": 5, "stayMin": 30, "stalls": 4}}]},
+  "mealsOut": {"resource": 3, "hungerBelow": 65, "cookMin": 60, "slackMin": 10, "tiredBelow": 40, "tiredEveryHours": 72, "pointCoins": 0.15, "takeaway": true, "takeawayHoldMin": 120, "choresWait": true,
    "places": [
     {"locationType": 8, "walkMin": 5, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
     {"locationType": 9, "walkMin": 10, "stayMin": 45, "diet": 0.75, "gains": [{"need": "hunger", "amount": 60}, {"need": "thirst", "amount": 20}, {"need": "fun", "amount": 14}, {"need": "social", "amount": 8}]}],

@@ -133,7 +133,22 @@ public static class ScenarioLoaderV2
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
-            world.UsePlayers(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson));
+        {
+            var players = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson);
+            if (players is { Possession: null })
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
+            if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
+                return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
+            world.UsePlayers(players);
+        }
+
+        // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
+        var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
+        if (!cosmos.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cosmos.Error!);
+        world.UseCosmos(cosmos.Value);
+        // alvo de fim de mundo e porto de viagem só se conferem com o universo montado
+        if (world.Cosmos is { } universe && LivingWorld.Domain.Cosmos.WorldEnds.Error(universe) is { } cosmosError)
+            return Result<(WorldState, WorldClock)>.Fail($"Cosmos.{cosmosError}");
 
         // #255: hora do dia em que o mundo começa (0 até horas do dia − 1); ausente = meia-noite, como sempre. Vale antes de semear gente (as necessidades nascem na hora certa).
         // #225 (AD-333): "Sunrise" = a primeira hora cheia com o sol de pé há meia hora no primeiro dia, pelo nascer que o motor calcula (estação e latitude):

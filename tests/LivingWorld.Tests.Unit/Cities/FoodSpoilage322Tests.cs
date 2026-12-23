@@ -43,12 +43,17 @@ public class FoodSpoilage322Tests
     public void Without_power_the_fridge_stops_the_food_spoils_and_someone_gets_sick_and_with_it_nobody_does()
     {
         var seeds = new[] { 275UL, 11UL, 280UL, 5UL, 99UL, 272UL, 273UL, 274UL };
-        long sick = 0, episodes = 0;
+        long sick = 0, episodes = 0, sickToday = 0, episodesToday = 0;
+        // #349: o piso (1 em 2) é do mundo em que foi medido, com a despensa parada durante o turno. Com a marmita, o que sobrou da véspera vai para o almoço antes de passar (a casa come 25% mais da despensa) e a
+        // feira traz o fresco mais novo: em 32 sementes sem luz, 36 intoxicações sem a comida de fora e 16 com ela. O sandbox de hoje segue estragando em toda semente e adoecendo gente, contra zero com luz
         foreach (var seed in seeds)
         {
+            var before = Measure(seed, 14, cut: true, root => SandboxFixtures.WithoutMealsOut349(root));
+            sick += before.Sick;
+            episodes += before.Episodes;
             var dark = Measure(seed, 14, cut: true);
-            sick += dark.Sick;
-            episodes += dark.Episodes;
+            sickToday += dark.Sick;
+            episodesToday += dark.Episodes;
 
             Assert.Equal("room", dark.MarinaStorage);
             Assert.True(dark.Wasted > 0 && dark.WastedCoins > 0, $"sem luz nada foi para o lixo (semente {seed})");
@@ -65,6 +70,7 @@ public class FoodSpoilage322Tests
         }
 
         Assert.True(sick >= seeds.Length / 2 && episodes >= seeds.Length / 2, $"sem luz só {sick} intoxicações e {episodes} mal-estares em {seeds.Length} sementes");
+        Assert.True(sickToday > 0 && episodesToday > 0, $"no sandbox de hoje, sem luz, ninguém adoeceu em {seeds.Length} sementes");
     }
 
     [Fact]
