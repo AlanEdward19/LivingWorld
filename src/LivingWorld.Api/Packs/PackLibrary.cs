@@ -6,6 +6,9 @@ namespace LivingWorld.Api.Packs;
 /// <summary>Um pacote que o servidor encontrou: ou serve (<see cref="Pack"/>), ou diz por que não (<see cref="Error"/>).</summary>
 public sealed record PackEntry(string Id, bool BuiltIn, WorldPack? Pack, string? Error);
 
+/// <summary>#812: um pacote que o período já traz ligado.</summary>
+public sealed record PeriodPack(string Id, string Name);
+
 /// <summary>Os pacotes à mão (#106, ADR-0070): os que vêm no jogo (<c>scenarios/packs/*/pack.json</c>, embutidos como os períodos) e os da pasta do
 /// jogador (uma subpasta por pacote). A pasta é lida a cada pedido, então um pacote novo aparece sem reiniciar. O pedido escolhe por id nesta
 /// lista: nenhum caminho vem de fora. A pasta é entrada não confiável: sem link (nada fora dela é lido), com limite de tamanho e de quantidade, e
@@ -15,6 +18,11 @@ public sealed class PackLibrary(string? userDirectory)
     private const string ResourcePrefix = "pack/";
     private const string FolderMark = "pasta:"; // ":" não cabe num id de pacote
     public const int MaxFolders = 100;
+
+    /// <summary>Onde fica, com a pilha, o que vira recusa para o jogador mas pode ser defeito do motor.</summary>
+    public ILogger? Log { get; set; }
+
+    private void Report(string doing, Exception error) => Log?.LogWarning(error, "Pacote recusado por exceção: {Doing}", doing);
 
     private static readonly Lazy<IReadOnlyList<PackEntry>> BuiltIn = new(() =>
     {
@@ -66,7 +74,8 @@ public sealed class PackLibrary(string? userDirectory)
         var chosen = new List<WorldPack>(ids.Count);
         foreach (var id in ids)
         {
-            if (known.FirstOrDefault(e => e.Id == id) is not { } entry)
+            var entry = known.FirstOrDefault(e => e.Id == id) ?? known.FirstOrDefault(e => e.Id == FolderMark + id); // o que está quebrado diz por quê
+            if (entry is null)
                 return Result<IReadOnlyList<WorldPack>>.Fail(WorldPack.Error(id, "não encontrado neste servidor (veja GET /packs)"));
             if (entry.Pack is null) return Result<IReadOnlyList<WorldPack>>.Fail(entry.Error!);
             chosen.Add(entry.Pack);
@@ -76,7 +85,7 @@ public sealed class PackLibrary(string? userDirectory)
 
     /// <summary>Roda <paramref name="load"/> (criar o mundo, desenhar a planta) sobre o cenário já com os pacotes. O que o motor recusar ou lançar com um pacote no meio vira a recusa
     /// do pedido, com o nome do pacote; sem pacote, tudo segue como sempre foi.</summary>
-    public static Result<T> Guard<T>(PackedScenario scenario, Func<Result<T>> load)
+    public Result<T> Guard<T>(PackedScenario scenario, Func<Result<T>> load)
     {
         if (scenario.Packs.Count == 0) return load();
         string? error;
@@ -86,16 +95,41 @@ public sealed class PackLibrary(string? userDirectory)
             if (loaded.IsSuccess) return loaded;
             error = loaded.Error;
         }
-        catch (Exception e) when (e is not OperationCanceledException) { error = e.Message; }
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        {
+            Report($"mundo com os pacotes {string.Join(", ", scenario.Packs.Select(p => p.Id))}", e);
+            error = e.Message;
+        }
 
-        return Result<T>.Fail(WorldPack.Error(string.Join("', '", scenario.Packs.Select(p => p.Id)), $"o mundo não abre com ele: {error}"));
+        return Result<T>.Fail(WorldPack.Error(string.Join(", ", scenario.Packs.Select(p => p.Id)), $"o mundo não abre com ele: {error}"));
     }
 
-    /// <summary>O cenário do pedido com os pacotes dele. Sem pacote, o texto do pedido sem tocar.</summary>
+    /// <summary>O cenário do pedido com os pacotes dele. <paramref name="packIds"/> nulo: os que o próprio cenário pede em <c>Packs</c> (#812); lista, mesmo vazia: a escolha do
+    /// jogador vale no lugar. Sem pacote nem o campo, o texto do pedido sem tocar.</summary>
     public Result<PackedScenario> Apply(string scenarioJson, IReadOnlyList<string>? packIds, CancellationToken cancel = default)
     {
-        var packs = Resolve(packIds);
-        return packs.IsSuccess ? WorldPackMerger.Apply(scenarioJson, packs.Value!, cancel: cancel) : Result<PackedScenario>.Fail(packs.Error!);
+        var asked = PeriodPacks.Split(scenarioJson);
+        if (!asked.IsSuccess) return Result<PackedScenario>.Fail(asked.Error!);
+        var packs = Resolve(packIds ?? asked.Value.Ids);
+        return packs.IsSuccess ? WorldPackMerger.Apply(asked.Value.Json, packs.Value!, cancel: cancel, report: Report) : Result<PackedScenario>.Fail(packs.Error!);
+    }
+
+    /// <summary>#812: o período como o mundo dele abre: com os pacotes que ele pede. É por aqui que o catálogo e os nomes das telas o leem.</summary>
+    public Result<string> Open(string payloadJson)
+    {
+        var packed = Apply(payloadJson, null);
+        return packed.IsSuccess ? Result<string>.Ok(packed.Value!.Json) : Result<string>.Fail(packed.Error!);
+    }
+
+    /// <summary>O que o cartão mostra: os pacotes que o período pede, com o nome da tela (o id, se o pacote falta), e o período somado a eles. Nulo se ele não pede nenhum.
+    /// A soma não é conferida aqui (o título do jogo espera a lista de períodos); quem confere é a prévia e a criação. Se não se somam, vai o período sem eles.
+    /// <paramref name="known"/>: a estante já lida, para a lista de períodos não reler a pasta a cada um.</summary>
+    public (IReadOnlyList<PeriodPack> Packs, string Json)? CardOf(string payloadJson, Lazy<IReadOnlyList<PackEntry>>? known = null)
+    {
+        if (PeriodPacks.Split(payloadJson) is not { IsSuccess: true, Value: { Ids: { Count: > 0 } ids } split }) return null;
+        var found = (known?.Value ?? All()).Where(e => e.Pack is not null).DistinctBy(e => e.Id).ToDictionary(e => e.Id, e => e.Pack!);
+        string? sum = ids.All(found.ContainsKey) ? WorldPackMerger.Sum(split.Json, [.. ids.Select(id => found[id])]) : null;
+        return ([.. ids.Select(id => new PeriodPack(id, found.GetValueOrDefault(id)?.Name ?? id))], sum ?? payloadJson);
     }
 
     /// <summary>Nulo: a subpasta não tem <c>pack.json</c>. Um link é recusado sem ser seguido, e a leitura para no limite mesmo que o arquivo cresça no meio.</summary>
