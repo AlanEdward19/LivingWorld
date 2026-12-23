@@ -66,6 +66,14 @@ public class FreeWillInFight958Tests
 
     private static void Take(WorldState world, Npc npc, string form = Shape) => Assert.True(PowerForms.Switch(world, Ctx(world), npc, form).IsSuccess);
 
+    /// <summary>O que o cliente lê do corpo. Quem não tem emprego, conta nem aviso não tem visão nenhuma: um aviso qualquer a abre, como o crítico faz no jogo.</summary>
+    private static CareerView View(WorldState world, Npc npc)
+    {
+        if (CareerViews.Of(world, npc) is { } view) return view;
+        world.Careers!.Notify(Ms(world), npc.Id.Value, npc.Household?.Value ?? 0, "teste", "teste", 0, null, 40);
+        return CareerViews.Of(world, npc)!;
+    }
+
     private static bool Wakes(WorldState world, Npc npc) => CriticalNeeds.OnWake(world, Ctx(world), npc, Ms(world));
 
     private static bool Serves(WorldState world, Npc npc, string need) =>
@@ -131,7 +139,7 @@ public class FreeWillInFight958Tests
         var (world, _, who, other) = Load();
         Take(world, who, Outfit);
         Assert.True(CriticalNeeds.FreeWill(world, who));
-        Assert.DoesNotContain(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!);
+        Assert.DoesNotContain(CriticalNeeds.NoticeKind, View(world, who).StopKinds!);
 
         Set(world, who, "bladder", 3);
         Blow(world, other, who);
@@ -345,7 +353,7 @@ public class FreeWillInFight958Tests
         Blow(world, other, who);
 
         Assert.NotEqual(CombatReaction.None, who.Combat!.Reaction);
-        Assert.True(CareerViews.Of(world, who)!.FreeWill);
+        Assert.True(View(world, who).FreeWill);
     }
 
     private static List<string> Warnings(WorldState world, Npc npc) =>
@@ -375,7 +383,7 @@ public class FreeWillInFight958Tests
         Assert.True(harm < line);
         double Now() => HomeLife.Value(world, who, "hygiene", Ms(world))!.Value;
         CriticalNeeds.SetFreeWill(world, who, false);
-        Assert.Contains(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!);
+        Assert.Contains(CriticalNeeds.NoticeKind, View(world, who).StopKinds!);
         Assert.True(service.SetSpeed(world, host, "alan", world.Players.Time.MaxPlayerSpeed).IsSuccess);
 
         Set(world, who, "hygiene", line + 1);
@@ -500,9 +508,9 @@ public class FreeWillInFight958Tests
         int Warned() => Warnings(world, who).Count;
         void Run(double hours, Func<bool> until) => Pass(world, host, service, who, "fun", hours, until);
 
-        Assert.DoesNotContain(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!); // sem forma, ele se cuida: o tempo não desce
+        Assert.DoesNotContain(CriticalNeeds.NoticeKind, View(world, who).StopKinds!); // sem forma, ele se cuida: o tempo não desce
         Take(world, who);
-        Assert.Contains(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!);
+        Assert.Contains(CriticalNeeds.NoticeKind, View(world, who).StopKinds!);
         Set(world, who, "fun", 10.5);
         PlayerCommands.WakeNow(world, who);
         Assert.True(service.SetSpeed(world, host, "alan", fast).IsSuccess);
