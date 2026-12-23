@@ -69,10 +69,16 @@ public static class FamilyBeds
     /// <summary>Onde o corpo se deita em cada peça, por mobília já planejada (a lista muda quando a casa muda): a conta do ponto de uso não se refaz a cada noite de cada pessoa. Derivado, fora do hash.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, FurnitureSpot?[]> Lying = [];
 
-    /// <summary>#182: o descanso (0 a 1) de quem mora na casa e não tem leito nela, porque todas as camas que cabem já têm dono: ele dorme no chão. Só lê; nulo para quem tem leito, sem
-    /// <c>floorRest</c> no dado e enquanto a casa ainda pode ganhar uma cama (a dele entra quando ele se deita).</summary>
-    public static double? FloorRestOf(WorldState world, Npc npc, Household household) =>
-        household.Dwelling is { } dwelling && FullHouse(world, dwelling) is { } full && Array.IndexOf(full.OnFloor, npc.Id) >= 0 ? full.FloorRest : null;
+    /// <summary>#182: o descanso (0 a 1) de quem dorme no chão de casa: quem não tem leito nela, porque todas as camas que cabem já têm dono, e quem tem o seu, mas o achou ocupado e se deitou no chão esta
+    /// noite (<see cref="VacantBedOf"/>). Só lê; nulo para os outros, sem <c>floorRest</c> no dado e enquanto a casa ainda pode ganhar uma cama (a dele entra quando ele se deita).</summary>
+    public static double? FloorRestOf(WorldState world, Npc npc, Household household)
+    {
+        if (household.Dwelling is not { } dwelling) return null;
+        if (FullHouse(world, dwelling) is { } full && Array.IndexOf(full.OnFloor, npc.Id) >= 0) return full.FloorRest;
+        return npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep && npc.Interior is { } inside && inside.Building == dwelling
+            && world.ObjectCatalog is { FamilyBeds: not null } catalog && world.FindBuilding(dwelling) is { } home && catalog.FamilyBedsFor(home.BuildingTypeId) is { FloorRest: { } rest }
+            && SleepPlace.Of(world, home, npc) is null ? rest : null;
+    }
 
     /// <summary>#182: a parte dos moradores do prédio que dorme no chão (0 a 1): a casa sem leito para todos é uma casa apinhada (<c>Quarter.HomeSqualor</c>).</summary>
     public static double FloorShare(WorldState world, Building house) =>

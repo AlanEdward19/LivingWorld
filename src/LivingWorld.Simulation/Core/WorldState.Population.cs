@@ -184,49 +184,46 @@ public sealed partial class WorldState
 
     private sealed record HomeCells(long Version, HashSet<LivingWorld.Domain.Geography.CellCoord> Cells);
 
-    private HomesByBuilding? _homesByBuilding;
+    private readonly Dictionary<BuildingId, Household[]> _homesByBuilding = [];
+    private long _homesVersion = -1;
+    [ThreadStatic] private static List<Household>? t_homesInOrder;
 
     /// <summary>#516: os domicílios que moram em <paramref name="building"/>, na ordem em que chegaram a ele (a família da casa antes de quem veio morar de favor, pela data da mudança). Índice refeito quando uma casa nasce ou
     /// muda (<see cref="Household.LocationVersion"/>). Volátil: sai do estado canônico.</summary>
     internal IReadOnlyList<Household> HouseholdsIn(BuildingId building)
     {
         long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
-        var index = _homesByBuilding;
-        if (index is null || index.Version != version) _homesByBuilding = index = IndexHomes(index, version);
-        return index.Homes.TryGetValue(building, out var found) ? found : [];
+        if (_homesVersion != version)
+        {
+            IndexHomes();
+            _homesVersion = version;
+        }
+
+        return _homesByBuilding.TryGetValue(building, out var found) ? found : [];
     }
 
-    /// <summary>#182: uma mudança de casa toca um ou dois prédios: a lista de cada um dos outros é a mesma de antes (listas prontas nunca mudam), e, se nenhuma mudou, o índice inteiro.</summary>
-    private HomesByBuilding IndexHomes(HomesByBuilding? before, long version)
+    /// <summary>#182: uma mudança de casa toca um ou dois prédios: só a lista deles se refaz. Lista pronta nunca muda (quem já a tem na mão segue com a de antes); o que se atualiza é o índice.</summary>
+    private void IndexHomes()
     {
-        var order = new List<Household>(_households.Count);
+        var order = t_homesInOrder ??= []; // rascunho por fio: só vive dentro desta conta
+        order.Clear();
         for (int i = 0; i < _households.Count; i++)
             if (_households[i].Dwelling is not null) order.Add(_households[i]);
         order.Sort(ByHomeThenArrival);
 
-        int groups = 0, kept = 0;
-        for (int start = 0; start < order.Count; start += GroupAt(start).Length, groups++)
-            if (Before(start) is not null) kept++;
-        if (before is not null && kept == groups && groups == before.Homes.Count) return before with { Version = version };
-
-        var homes = new Dictionary<BuildingId, Household[]>(groups);
-        for (int start = 0; start < order.Count;)
+        var homes = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(order);
+        int lived = 0;
+        for (int start = 0, end; start < homes.Length; start = end, lived++)
         {
-            var group = homes[order[start].Dwelling!.Value] = Before(start) ?? GroupAt(start).ToArray();
-            start += group.Length;
+            var dwelling = homes[start].Dwelling!.Value;
+            for (end = start + 1; end < homes.Length && homes[end].Dwelling == dwelling;) end++;
+            if (!_homesByBuilding.TryGetValue(dwelling, out var known) || !homes[start..end].SequenceEqual(known)) _homesByBuilding[dwelling] = homes[start..end].ToArray();
         }
 
-        return new HomesByBuilding(version, homes);
-
-        ReadOnlySpan<Household> GroupAt(int start)
-        {
-            int end = start + 1;
-            while (end < order.Count && order[end].Dwelling == order[start].Dwelling) end++;
-            return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(order)[start..end];
-        }
-
-        Household[]? Before(int start) =>
-            before is not null && before.Homes.TryGetValue(order[start].Dwelling!.Value, out var old) && GroupAt(start).SequenceEqual(old) ? old : null;
+        if (lived != _homesByBuilding.Count) // alguém deixou a última família: a casa vazia sai
+            foreach (var dwelling in _homesByBuilding.Keys)
+                if (!order.Exists(h => h.Dwelling == dwelling)) _homesByBuilding.Remove(dwelling);
+        order.Clear();
     }
 
     private static readonly Comparison<Household> ByHomeThenArrival = static (a, b) =>
@@ -247,8 +244,6 @@ public sealed partial class WorldState
         household.JoinedHomeAtTick = CurrentDate.TotalHours;
         Household.TouchLocationVersion();
     }
-
-    private sealed record HomesByBuilding(long Version, Dictionary<BuildingId, Household[]> Homes);
 
     /// <summary>Household sem membros é dissolvido — sai da lista canônica.</summary>
     internal void RemoveHousehold(HouseholdId id)

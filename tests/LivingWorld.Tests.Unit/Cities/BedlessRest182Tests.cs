@@ -159,6 +159,35 @@ public class BedlessRest182Tests
         }
     }
 
+    /// <summary>#894: quem tem leito, mas o achou ocupado e se deitou no chão, descansa naquela noite como quem não tem; levantou-se, ou voltou ao leito, descansa como antes.</summary>
+    [Fact]
+    public void Who_found_the_bed_taken_and_lies_on_the_floor_rests_on_the_floor_that_night()
+    {
+        var (world, _, family, home) = Crowded(7);
+        var son = family.Members.Select(id => world.FindNpc(id)!).First(n => n.Spouse is null && FamilyBeds.SpotOf(world, n, home) is not null);
+        var brother = Bedless(world, family)[0];
+        foreach (var id in family.Members) world.FindNpc(id)!.ExitBuilding();
+        var bed = FamilyBeds.SpotOf(world, son, home)!.Value;
+        brother.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours); // o irmão já dorme na cama que é dele
+        Assert.True(InteriorEntry.TryEnter(world, brother, home.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(bed.Floor), bed.Cell).IsSuccess);
+
+        son.MoveTo(family.Location, world.CurrentDate.TotalHours);
+        son.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+        new BuildingOccupancySystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
+        Assert.NotNull(FamilyBeds.SpotOf(world, son, home)); // o leito continua dele
+        Assert.Null(SleepPlace.Of(world, home, son)); // mas hoje dorme no chão
+        Assert.Equal(FloorRest, RestPlaceResolver.Resolve(world, son).RecoveryEfficiency);
+
+        son.SetCurrentAction(ActionType.Idle, world.CurrentDate.TotalHours);
+        Assert.Equal(world.RestPlaceCatalog.DwellingEfficiency, RestPlaceResolver.Resolve(world, son).RecoveryEfficiency);
+        brother.ExitBuilding();
+        son.ExitBuilding();
+        son.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+        new BuildingOccupancySystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
+        Assert.Equal(bed.Cell, son.Interior!.LocalCell);
+        Assert.Equal(world.RestPlaceCatalog.DwellingEfficiency, RestPlaceResolver.Resolve(world, son).RecoveryEfficiency);
+    }
+
     /// <summary>O índice de famílias por prédio aproveita as listas que não mudaram: depois de cada mudança ele é igual à conta feita do zero, e a lista que alguém já tinha na mão não muda.</summary>
     [Fact]
     public void The_index_of_families_by_house_is_the_count_from_scratch_after_every_move()
