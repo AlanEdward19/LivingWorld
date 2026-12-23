@@ -30,7 +30,7 @@ public class FireTests
     public void A_house_catches_fire_from_a_drawn_cause_and_wakes_who_sleeps_in_it()
     {
         // a causa é a do motor: a taxa do dado faz o sorteio do dia pegar uma casa habitada; ninguém no teste acende nada
-        var v = new FireWorlds(3, new FireRules { Causes = [new("cozinha", FireCause.Hearth, 1)] }, hours: 1);
+        var v = new FireWorlds(3, new FireRules { Causes = [new("lareira", FireCause.Heating, 1)] }, hours: 1);
         bool woke = false;
         for (int day = 0; day < 40 && !woke; day++)
             for (int h = 0; h < 24 && !woke; h++)
@@ -48,7 +48,7 @@ public class FireTests
         Assert.True(woke, "ninguém que dormia numa casa em chamas acordou e saiu");
         var start = v.Of(WorldEventKind.FireStarted).First();
         Assert.Equal("building", start[3]);
-        Assert.Equal("cozinha", start[5]);
+        Assert.Equal("lareira", start[5]);
         Assert.Contains(v.World.Households, h => h.Dwelling?.Value == long.Parse(start[4]));
     }
 
@@ -289,6 +289,13 @@ public class FireTests
     [InlineData("""{"Fuels": {"WoodsPm": 2000}}""", "Fire.Fuels.WoodsPm")]
     [InlineData("""{"WetFactor": 2}""", "Fire.WetFactor")]
     [InlineData("""{"HelpWill": 2}""", "Fire.HelpWill")]
+    [InlineData("""{"VoiceWake": 2}""", "Fire.VoiceWake")]
+    [InlineData("""{"RadiantPush": -1}""", "Fire.RadiantPush")]
+    [InlineData("""{"CarryMps": 0}""", "Fire.CarryMps")]
+    [InlineData("""{"RescueBelowPm": -5}""", "Fire.RescueBelowPm")]
+    [InlineData("""{"Causes": [{"Id": "a", "Kind": "hearth", "Hours": [25]}]}""", "Fire.Causes[a].Hours")]
+    [InlineData("""{"Igniting": [{"Type": "", "HeatPmPerDamage": 5}]}""", "Fire.Igniting")]
+    [InlineData("""{"Igniting": [{"Type": "calor", "HeatPmPerDamage": -5}]}""", "Fire.Igniting")]
     [InlineData("""{"ImpactHeatPm": 0}""", "Fire.ImpactHeatPm")]
     [InlineData("""{"Faisca": 2}""", "Faisca")]
     [InlineData("""{"Brigade": {"ArrivesMinutes": -1, "LitresPerMinute": 5}}""", "Fire.Brigade")]
@@ -304,6 +311,6 @@ public class FireTests
     {
         Assert.Null(WorldRulesScenarioLoader.LoadFire("{}").Value);
         Assert.Null(WorldRulesScenarioLoader.LoadFire("""{"Fire": {"Enabled": false}}""").Value);
-        Assert.Equal(4, WorldRulesScenarioLoader.LoadFire("""{"Fire": {}}""").Value!.Causes.Count);
+        Assert.Equal(5, WorldRulesScenarioLoader.LoadFire("""{"Fire": {}}""").Value!.Causes.Count);
     }
 }

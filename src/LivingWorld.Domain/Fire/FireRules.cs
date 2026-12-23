@@ -3,15 +3,33 @@ using LivingWorld.Domain.Cognition;
 
 namespace LivingWorld.Domain.Fire;
 
-/// <summary>#210: uma causa de incêndio, dado do cenário. <see cref="Kind"/> diz ao motor quem a sorteia: <c>hearth</c> (fogo de cozinha e
-/// lareira, por casa habitada e ano), <c>workshop</c> (por oficina aberta e ano), <c>lightning</c> (raio, por km² e dia de tempestade),
+/// <summary>#210: uma causa de incêndio, dado do cenário. <see cref="Kind"/> diz ao motor quem a sorteia: <c>hearth</c> (o fogo de cozinhar, por
+/// casa habitada e ano: só pega na hora de cozinhar e onde há alguém acordado em casa), <c>heating</c> (a lareira ou o braseiro da noite fria, por
+/// casa habitada e ano: só com gente em casa e abaixo de <see cref="BelowC"/>), <c>workshop</c> (por oficina aberta e ano), <c>lightning</c> (raio, por km² e dia de tempestade),
 /// <c>arson</c> (mão de alguém, por mágoa forte e ano) ou <c>external</c> (ninguém sorteia: outro sistema a acende por
 /// <c>Fires.Ignite</c>, como desastre, poder ou impacto).</summary>
 public sealed record FireCause(string Id, string Kind, double Rate = 0, int HeatPm = 80)
 {
-    public const string Hearth = "hearth", Workshop = "workshop", Lightning = "lightning", Arson = "arson", External = "external";
-    public static readonly IReadOnlyList<string> Kinds = [Hearth, Workshop, Lightning, Arson, External];
+    public const string Hearth = "hearth", Heating = "heating", Workshop = "workshop", Lightning = "lightning", Arson = "arson", External = "external";
+    public static readonly IReadOnlyList<string> Kinds = [Hearth, Heating, Workshop, Lightning, Arson, External];
+
+    private static readonly int[] Cooking = [6, 7, 11, 12, 18, 19], Night = [19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5];
+
+    /// <summary>As horas do dia (0–23) em que o fogo de casa está aceso; ausente = as de cozinhar (<c>hearth</c>) ou as da noite (<c>heating</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int>? Hours { get; init; }
+
+    /// <summary>Só acende o fogo de aquecer abaixo desta temperatura de fora (°C).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double BelowC { get; init; }
+
+    [JsonIgnore]
+    public IReadOnlyList<int> LitHours => Hours ?? (Kind == Heating ? Night : Cooking);
 }
+
+/// <summary>#210: um tipo de dano que acende (o mesmo id livre dos disparos e das resistências), quanto calor (milésimos) cada ponto de dano deixa
+/// na madeira e com que nome de causa o fogo entra na história.</summary>
+public sealed record FireSpark(string Type, double HeatPmPerDamage, string Cause = "poder");
 
 /// <summary>#210: o que pega fogo e quanto (milésimos da madeira seca).</summary>
 public sealed record FireFuels
@@ -37,11 +55,15 @@ public sealed record FireRules
 
     public IReadOnlyList<FireCause> Causes { get; init; } =
     [
-        new("cozinha", FireCause.Hearth, 0.01, 80),
+        new("cozinha", FireCause.Hearth, 0.007, 80),
+        new("lareira", FireCause.Heating, 0.005, 100) { BelowC = 12 },
         new("oficina", FireCause.Workshop, 0.015, 120),
         new("raio", FireCause.Lightning, 0.07, 200),
         new("criminoso", FireCause.Arson, 0.0005, 160),
     ];
+
+    /// <summary>Os tipos de dano que acendem o que atingem (poder, arma, o que vier): os de fora desta lista só quebram.</summary>
+    public IReadOnlyList<FireSpark> Igniting { get; init; } = [new("calor", 10)];
 
     public FireFuels Fuels { get; init; } = new();
 
@@ -67,12 +89,27 @@ public sealed record FireRules
     public int SpreadFromPm { get; init; } = 250;
     public double SpreadPerStep { get; init; } = 0.06;
     public double SpreadCells { get; init; } = 6;
+    /// <summary>De um prédio em chamas ao vizinho, até quantas células o calor irradiado acende a parede com qualquer vento, e quanto ele vale colado a ela
+    /// (1 = o mesmo que sem vento): num beco o vento contra não salva a casa do lado.</summary>
+    public double RadiantCells { get; init; } = 6;
+    public double RadiantPush { get; init; } = 3;
+    /// <summary>Quanto cada pessoa que acode segura a propagação: molha a parede do vizinho, apaga a fagulha que cai (com n pessoas o risco é dividido por 1 + n × isto).</summary>
+    public double GuardPerHand { get; init; } = 0.5;
     public double SpreadCellsPerWindMs { get; init; } = 0.8;
     public double WindPush { get; init; } = 0.12;
 
     // -------------------------------------------------- gente
     /// <summary>Chance, por passo, de quem dorme no prédio em chamas acordar com a fumaça (cresce com o calor).</summary>
     public double WakePerStep { get; init; } = 0.1;
+    /// <summary>Chance, por passo, de o grito de quem já acordou, dali do lado, acordar quem dorme no prédio (cai com a distância).</summary>
+    public double VoiceWake { get; init; } = 0.6;
+    /// <summary>Quanto do sono leve de um adulto a criança (menos de <see cref="ChildAge"/> anos) tem: ela dorme no meio do barulho.</summary>
+    public double ChildWake { get; init; } = 0.4;
+    public int ChildAge { get; init; } = 13;
+    /// <summary>Calor (milésimos) a partir do qual ninguém mais entra para buscar quem ficou.</summary>
+    public int RescueBelowPm { get; init; } = 850;
+    /// <summary>O passo de quem sai com alguém no colo ou nos ombros.</summary>
+    public double CarryMps { get; init; } = 1.4;
     /// <summary>Calor (milésimos) a partir do qual ficar dentro fere, e o dano à saúde por passo.</summary>
     public int DangerPm { get; init; } = 450;
     public int HarmMin { get; init; } = 15;
@@ -148,28 +185,40 @@ public sealed record FireRules
             if (!FireCause.Kinds.Contains(cause.Kind)) return $"Fire.Causes[{cause.Id}].Kind: um de {string.Join(", ", FireCause.Kinds)}";
             if (!double.IsFinite(cause.Rate) || cause.Rate is < 0 or > 100) return $"Fire.Causes[{cause.Id}].Rate: fora de [0,100]";
             if (cause.HeatPm is < 1 or > 1000) return $"Fire.Causes[{cause.Id}].HeatPm: fora de [1,1000]";
+            if (cause.Hours is { } lit && (lit.Count == 0 || lit.Any(h => h is < 0 or > 23))) return $"Fire.Causes[{cause.Id}].Hours: horas de 0 a 23, ao menos uma";
+            if (cause.BelowC is not (>= -100 and <= 100)) return $"Fire.Causes[{cause.Id}].BelowC: fora de [-100,100]";
+        }
+
+        if (Igniting is null) return "Fire.Igniting: lista inválida";
+        seen.Clear();
+        foreach (var spark in Igniting)
+        {
+            if (spark is null || string.IsNullOrWhiteSpace(spark.Type)) return "Fire.Igniting[].Type: obrigatório";
+            if (!seen.Add(spark.Type)) return $"Fire.Igniting: tipo {spark.Type} duplicado";
+            if (spark.HeatPmPerDamage is not (> 0 and <= 1000)) return $"Fire.Igniting[{spark.Type}].HeatPmPerDamage: maior que 0 e até 1000";
+            if (string.IsNullOrWhiteSpace(spark.Cause) || spark.Cause.Contains('|')) return $"Fire.Igniting[{spark.Type}].Cause: obrigatório e sem \"|\"";
         }
 
         if (Fuels is null) return "Fire.Fuels: bloco inválido";
         foreach (var (name, value) in new[] { ("Fuels.WoodWallPm", Fuels.WoodWallPm), ("Fuels.StoneWallPm", Fuels.StoneWallPm), ("Fuels.RipeCropPm", Fuels.RipeCropPm),
-            ("Fuels.WoodsPm", Fuels.WoodsPm), ("RainPmPerStep", RainPmPerStep), ("SpreadFromPm", SpreadFromPm), ("DangerPm", DangerPm) })
+            ("Fuels.WoodsPm", Fuels.WoodsPm), ("RainPmPerStep", RainPmPerStep), ("SpreadFromPm", SpreadFromPm), ("DangerPm", DangerPm), ("RescueBelowPm", RescueBelowPm) })
             if (value is < 0 or > 1000) return $"Fire.{name}: fora de [0,1000]";
         if (BurnPmPerStep is < 1 or > 1000) return "Fire.BurnPmPerStep: fora de [1,1000]";
         if (OutBelowPm is < 1 or > 500) return "Fire.OutBelowPm: fora de [1,500]";
         if (ImpactHeatPm is < 1 or > 1000) return "Fire.ImpactHeatPm: fora de [1,1000]";
         if (RuinPm is < 1 or > 1000) return "Fire.RuinPm: fora de [1,1000]";
-        foreach (var (name, value) in new[] { ("SpreadPerStep", SpreadPerStep), ("WakePerStep", WakePerStep), ("HearPerStep", HearPerStep), ("ArsonExecutionShare", ArsonExecutionShare), ("HelpWill", HelpWill), ("HelpWillAltruism", HelpWillAltruism) })
+        foreach (var (name, value) in new[] { ("SpreadPerStep", SpreadPerStep), ("WakePerStep", WakePerStep), ("VoiceWake", VoiceWake), ("ChildWake", ChildWake), ("HearPerStep", HearPerStep), ("ArsonExecutionShare", ArsonExecutionShare), ("HelpWill", HelpWill), ("HelpWillAltruism", HelpWillAltruism) })
             if (value is not (>= 0 and <= 1)) return $"Fire.{name}: fora de [0,1]";
         foreach (var (name, value) in new[] { ("GrowthPerStep", GrowthPerStep), ("DryFactor", DryFactor), ("WetFactor", WetFactor), ("SoakingRainMm", SoakingRainMm),
-            ("BucketLitres", BucketLitres), ("RunMps", RunMps), ("LitresPerStockUnit", LitresPerStockUnit), ("CropBurnsFaster", CropBurnsFaster) })
+            ("BucketLitres", BucketLitres), ("RunMps", RunMps), ("CarryMps", CarryMps), ("LitresPerStockUnit", LitresPerStockUnit), ("CropBurnsFaster", CropBurnsFaster) })
             if (value is not (> 0 and <= 100)) return $"Fire.{name}: precisa ser maior que 0 e até 100";
         if (WetFactor > DryFactor) return "Fire.WetFactor: maior que DryFactor";
-        foreach (var (name, value) in new[] { ("SpreadCells", SpreadCells), ("SpreadCellsPerWindMs", SpreadCellsPerWindMs), ("WindPush", WindPush), ("HeatPmPerLitre", HeatPmPerLitre),
+        foreach (var (name, value) in new[] { ("SpreadCells", SpreadCells), ("RadiantCells", RadiantCells), ("RadiantPush", RadiantPush), ("GuardPerHand", GuardPerHand), ("SpreadCellsPerWindMs", SpreadCellsPerWindMs), ("WindPush", WindPush), ("HeatPmPerLitre", HeatPmPerLitre),
             ("BeatPm", BeatPm), ("PipedLitresPerMinute", PipedLitresPerMinute), ("RepairHoursPerDay", RepairHoursPerDay) })
             if (value is not (>= 0 and <= 1000)) return $"Fire.{name}: fora de [0,1000]";
         if (HarmMin < 0 || HarmMax < HarmMin || HarmMax > 100) return "Fire.HarmMax: HarmMin e HarmMax em [0,100], em ordem";
         foreach (var (name, value) in new[] { ("NoticeCells", NoticeCells), ("AlarmCells", AlarmCells), ("ShoutCells", ShoutCells), ("MaxCrew", MaxCrew), ("WaterCells", WaterCells),
-            ("FillSeconds", FillSeconds), ("RiseSeconds", RiseSeconds), ("HelperMinAge", HelperMinAge), ("ArsonGrudge", ArsonGrudge) })
+            ("FillSeconds", FillSeconds), ("RiseSeconds", RiseSeconds), ("HelperMinAge", HelperMinAge), ("ChildAge", ChildAge), ("ArsonGrudge", ArsonGrudge) })
             if (value is < 0 or > 1000) return $"Fire.{name}: fora de [0,1000]";
         if (HelperMaxAge < HelperMinAge) return "Fire.HelperMaxAge: menor que HelperMinAge";
         if (MaxHoldMinutes is < 1 or > 1440) return "Fire.MaxHoldMinutes: fora de [1,1440]";

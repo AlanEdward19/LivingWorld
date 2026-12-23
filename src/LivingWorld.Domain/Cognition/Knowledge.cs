@@ -63,7 +63,7 @@ public static class KnowledgeCatalog
     public static KnowledgeKind Of(LifeEventKind lived) => lived switch
     {
         LifeEventKind.Violence or LifeEventKind.SexualAssault or LifeEventKind.Kidnapped or LifeEventKind.KinMurdered
-            or LifeEventKind.KinAssaulted => KnowledgeKind.Danger,
+            or LifeEventKind.KinAssaulted or LifeEventKind.HouseFire => KnowledgeKind.Danger,
         LifeEventKind.Famine => KnowledgeKind.Scarcity,
         LifeEventKind.Betrayed or LifeEventKind.Robbed or LifeEventKind.Abandoned => KnowledgeKind.Betrayal,
         LifeEventKind.AidReceived => KnowledgeKind.Aid,

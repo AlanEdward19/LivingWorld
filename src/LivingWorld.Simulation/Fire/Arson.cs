@@ -53,6 +53,16 @@ internal static class Arson
         world.Fire!.Spent.Add(by); // quem pôs não é chamado para apagar
         var rng = ctx.OneShot($"arson:{fire.Id}");
         var where = victim.Household is { } home && world.FindHousehold(home) is { } house ? house.Location : victim.CurrentLocation;
-        Justice.OnCrime(world, ctx, CrimeKind.Arson, author, victim, victim.Id.Value, where, 0, "casa", "vinganca", caught: false, rng);
+        var crime = Justice.OnCrime(world, ctx, CrimeKind.Arson, author, victim, victim.Id.Value, where, 0, "casa", "vinganca", caught: false, rng);
+        fire.Author = by;
+        fire.Case = crime.CaseId >= 0 ? crime.CaseId : null;
+    }
+
+    /// <summary>Alguém morreu deste fogo: se ele foi posto, é homicídio, e o caso vale para todos os focos da mesma série.</summary>
+    internal static void Killed(WorldState world, TickContext ctx, ActiveFire fire, Npc dead)
+    {
+        var crime = Justice.Killed(world, ctx, fire.Case, fire.Author, dead, new Domain.Geography.CellCoord(fire.X, fire.Y), ctx.OneShot($"fire-killed:{fire.Id}:{dead.Id.Value}"));
+        foreach (var other in world.Fire!.Active)
+            if (other.Outbreak == fire.Outbreak) other.Case = crime;
     }
 }

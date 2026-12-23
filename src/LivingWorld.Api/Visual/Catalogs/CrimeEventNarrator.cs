@@ -34,6 +34,7 @@ public static class CrimeEventNarrator
                 : $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {At(2)}")
                 + (At(4) is "" or "0" ? "" : $"; {At(4)} moedas confiscadas para o caixa da cidade"),
             WorldEventKind.Executed => $"{Who(0)} foi {G(0, "enforcado", "enforcada")} por sentença",
+            WorldEventKind.Homicide when At(1) == "fogo" => $"{Who(0)} morreu num incêndio posto por alguém",
             WorldEventKind.Homicide => $"{Who(0)} foi {G(0, "morto", "morta")} numa agressão",
             WorldEventKind.InheritanceDisputed => $"{Who(0)} e {Who(1)} brigaram pela herança de {Who(2)} ({At(3)} moedas)",
             WorldEventKind.TheftDiscovered => $"{Who(1)} soube que {Who(0)} {G(1, "o", "a")} furtou",
