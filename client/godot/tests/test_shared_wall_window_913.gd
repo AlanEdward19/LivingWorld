@@ -1,0 +1,131 @@
+extends "res://tests/test_base.gd"
+## #913: vista de dentro, a parede de fora colada a outro prédio não tem janela (vidro, caixilho e peitoril): do outro lado está a casa do
+## lado, não o céu. É a mesma regra da fachada (#845). As vilas são as sorteadas no teste do #845, sem depender da planta do motor.
+
+const Towns := preload("res://tests/test_party_walls_845.gd")
+const InteriorStage := preload("res://Scenes/interior_stage.gd")
+const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
+const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
+const ActionLabels := preload("res://Store/action_labels.gd")
+const Cost := preload("res://Contract/frame_cost.gd")
+
+
+class World:
+	extends Node3D
+	var buildings: Node3D
+
+
+var _camera: Camera3D
+
+
+func _stage(buildings: Node3D) -> Control:
+	var stage := InteriorStage.new()
+	stage.interior_view.catalog = AssetCatalog.load_default()
+	tree.root.add_child(stage)
+	if buildings != null:
+		stage.world = World.new()
+		stage.world.buildings = buildings
+		stage.add_child(stage.world)
+	_camera = Camera3D.new()
+	stage.add_child(_camera)
+	return stage
+
+
+## Abre a casa e devolve onde há janela por dentro: [andar, célula, lado] -> true. O lado sai de onde a parede está na célula.
+func _windows(stage: Control, info: Dictionary) -> Dictionary:
+	var layout: Array = []
+	for level in int(info.floors):
+		var cells: Array = info.footprint.map(func(e: Dictionary) -> Dictionary: return {"cell": e.cell, "material": e.material})
+		layout.append({"level": level, "cells": cells, "walls": info.walls, "doors": info.doors if level == 0 else []})
+	stage.enter({"building": info.id, "floors": info.floors, "layout": layout, "occupants": []}, info.cell, ActionLabels.new(), _camera, -1, 0, info.id)
+	return _seen(stage)
+
+
+func _seen(stage: Control) -> Dictionary:
+	var out := {}
+	for wall in stage.interior_view._walls:
+		if (wall.get("panes", []) as Array).is_empty():
+			continue
+		var edge: Vector3 = wall.edge
+		var side := Vector2i(int(signf(edge.x)), 0) if absf(edge.x) > absf(edge.z) else Vector2i(0, int(signf(edge.z)))
+		out[[String(wall.node.get_parent().name), wall.cell, side]] = true
+	return out
+
+
+## As janelas de `all` que não dão para a célula de outro prédio.
+func _open_side(all: Dictionary, owners: Dictionary) -> Dictionary:
+	var out := {}
+	for at in all:
+		if not owners.has(at[1] + at[2]):
+			out[at] = true
+	return out
+
+
+func _owners(store: RefCounted, except_id: int) -> Dictionary:
+	var out := {}
+	for id in store.buildings:
+		if id != except_id:
+			for entry in store.buildings[id].footprint:
+				out[store.buildings[id].cell + entry.cell] = id
+	return out
+
+
+func test_no_window_on_a_wall_shared_with_another_building_and_the_others_stay() -> void:
+	var store := Towns._town(913, 2, 6, false)
+	var renderer := BuildingRenderer.new()
+	tree.root.add_child(renderer)
+	renderer.rebuild(store)
+	var alone := _stage(null)
+	var beside := _stage(renderer)
+	var blind := 0
+	var kept := 0
+	for id in store.buildings:
+		var all := _windows(alone, store.buildings[id])
+		var expected := _open_side(all, _owners(store, id))
+		var got := _windows(beside, store.buildings[id])
+		check(got.hash() == expected.hash() or got == expected, "prédio %d: %d janelas por dentro, esperado %d (sozinho %d)" % [id, got.size(), expected.size(), all.size()])
+		blind += all.size() - expected.size()
+		kept += expected.size()
+	check(blind > 20 and kept > 20, "a vila tem parede-meia e parede livre que contam (%d e %d)" % [blind, kept])
+	print("#913: %d janelas a menos, %d ficam" % [blind, kept])
+	for node in [alone, beside, renderer]:
+		node.queue_free()
+
+
+## A vizinha que some não mexe na casa aberta (nada por quadro); na próxima abertura a janela está lá, e some de novo quando ela volta.
+func test_a_neighbour_that_goes_or_comes_counts_the_next_time_the_house_opens() -> void:
+	var left := Towns._house(1, Vector2i(0, 0), Vector2i(6, 5), 1, Vector2i(0, 1))
+	var right := Towns._house(2, Vector2i(6, 0), Vector2i(6, 5), 1, Vector2i(0, 1))
+	var store := Towns._store([left, right])
+	var renderer := BuildingRenderer.new()
+	tree.root.add_child(renderer)
+	renderer.rebuild(store)
+	var stage := _stage(renderer)
+	var paired := _windows(stage, left)
+	check(paired.keys().all(func(at: Array) -> bool: return at[2] != Vector2i(1, 0)), "colada: sem janela no lado da vizinha (%s)" % [paired.keys()])
+	renderer.remove(2)
+	eq(_seen(stage).size(), paired.size(), "a casa aberta não muda no meio")
+	var free := _windows(stage, left)
+	check(free.size() > paired.size(), "sem a vizinha, a janela volta (%d, eram %d)" % [free.size(), paired.size()])
+	renderer.upsert(right, store.building_states[2])
+	eq(_windows(stage, left).size(), paired.size(), "a vizinha voltou: parede cega de novo")
+	stage.queue_free()
+	renderer.queue_free()
+
+
+## Voltar ao mundo já dentro de casa: ela abre antes de a cidade terminar de registrar as plantas.
+func test_a_house_opened_before_the_city_is_drawn_already_knows_its_neighbours() -> void:
+	var store := Towns._store([Towns._house(1, Vector2i(0, 0), Vector2i(6, 5), 1, Vector2i(0, 1)), Towns._house(2, Vector2i(6, 0), Vector2i(6, 5), 1, Vector2i(0, 1))])
+	var renderer := BuildingRenderer.new()
+	tree.root.add_child(renderer)
+	renderer.set_process(false)
+	var was: bool = Cost.unbounded_slices
+	Cost.unbounded_slices = false
+	renderer.rebuild(store)
+	var stage := _stage(renderer)
+	var got := _windows(stage, store.buildings[1])
+	Cost.unbounded_slices = was
+	eq(renderer.nodes.size(), 0, "preparo: nada da cidade foi desenhado ainda")
+	check(got.keys().all(func(at: Array) -> bool: return at[2] != Vector2i(1, 0)), "sem janela no lado da vizinha (%s)" % [got.keys()])
+	stage.queue_free()
+	renderer.queue_free()
