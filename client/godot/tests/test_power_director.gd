@@ -135,6 +135,19 @@ func test_the_form_changes_when_the_transformation_bursts_and_its_aura_lasts() -
 	_end()
 
 
+## Revisão do #698: o poder some no meio da carga: o corpo apaga e o diretor larga a pessoa.
+func test_a_power_that_ends_during_the_transformation_leaves_no_glow() -> void:
+	_setup()
+	director.observe(1, actor, _power(), 0.0)
+	director.observe(1, actor, _power({"formId": "solar", "casts": [_cast("despertar", 5, 1000)]}), 5.0)
+	_run(0.2)
+	check(actor.power.heat > 0.2, "carregando")
+	director.observe(1, actor, {}, 200.0)
+	_run(2.0)
+	check(actor.power == null and not director.busy(), "apagado, e nada mais roda por quadro")
+	_end()
+
+
 func test_height_and_speed_choose_the_flight_the_run_and_the_landing() -> void:
 	_setup()
 	var shakes: Array = []

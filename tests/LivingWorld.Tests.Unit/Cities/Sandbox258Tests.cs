@@ -53,6 +53,7 @@ public class Sandbox258Tests
         Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);
         var body = Marina(world);
         Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, body, false); // #372: parada até a ordem do teste; sem carreiras no catálogo o corpo livre também se cuida sozinho
         var home = world.FindBuilding(world.Households.First().Dwelling!.Value)!;
         var door = PlayerGround.DoorOf(home)!.Value;
         body.MoveTo(door.Door, 0);
@@ -245,9 +246,15 @@ public class Sandbox258Tests
         Assert.Equal(2, home.Stock.GetValueOrDefault(Meal)); // e a faz refeição, uma por uma (nada vira dois)
         double before = body.HungerAt(world.CurrentDate.TotalHours);
         Assert.True(service.Interact(world, "alan", "object", Offer(world, "Mesa").Id, "use:meal").IsSuccess);
-        Run(world, clock, 40 * 60_000);
+        bool mate = false; // #372: sem carreiras no catálogo o Rafael também vive a rotina dele e pode sentar para o café com ela: come a outra porção
+        for (int i = 0; i < 80; i++)
+        {
+            Run(world, clock, 30_000);
+            mate |= Rafael(world).BodyTask is { Use: "meal" };
+        }
+
         Assert.True(body.HungerAt(world.CurrentDate.TotalHours) > before + 40);
-        Assert.Equal(1, home.Stock.GetValueOrDefault(Meal));
+        Assert.Equal(mate ? 0 : 1, home.Stock.GetValueOrDefault(Meal)); // um prato por pessoa que comeu
     }
 
     [Fact]

@@ -110,6 +110,7 @@ func _settle(state: Dictionary) -> void:
 	state.leaving = true
 	_silence(state)
 	state.change = 0
+	state.body.heat = 0.0 # a transformação que o motor cortou no meio não deixa o corpo aceso
 	_wear(state, false)
 
 
