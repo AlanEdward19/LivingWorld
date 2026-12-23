@@ -76,7 +76,7 @@ public static class DialogueOffers
     public static Result<InteractionResult> Choose(WorldState world, TickContext ctx, Npc actor, long otherId, string choiceId)
     {
         if (world.FindNpc(new NpcId(otherId)) is not { } other) return Fail($"{PlayerCommands.NotFound} fala: pessoa desconhecida");
-        var choice = For(world, actor, other).FirstOrDefault(c => c.Id == choiceId);
+        var choice = For(world, actor, other).FirstOrDefault(c => c.Id == choiceId) ?? Called(world, actor, other, choiceId);
         if (choice is null) return Fail($"{PlayerCommands.Conflict} fala: '{choiceId}' não está na conversa de agora");
         if (!choice.Available) return Fail($"{PlayerCommands.Conflict} fala: {choice.Reason}");
         long now = world.CurrentDate.TotalMilliseconds;
@@ -110,6 +110,13 @@ public static class DialogueOffers
                 return Done(otherId, choiceId, 0, "said", null);
         }
     }
+
+    /// <summary>#707: no texto livre chama-se por qualquer nome de gente do mundo, não só pelos da oferta; vale enquanto há o que aprender.</summary>
+    private static DialogueChoice? Called(WorldState world, Npc actor, Npc other, string choiceId) =>
+        choiceId.StartsWith(PossessorLore.NameVerb, StringComparison.Ordinal) && PossessorLore.NameUnknown(world, actor, other)
+        && long.TryParse(choiceId.AsSpan(PossessorLore.NameVerb.Length), NumberStyles.None, CultureInfo.InvariantCulture, out long id)
+        && id != actor.Id.Value && world.FindNpc(new NpcId(id)) is { IsAlive: true } named
+            ? new DialogueChoice(choiceId, named.GivenName, null, true, null, Name, false) : null;
 
     private static DialogueChoice? Offer(Scene s, DialogueRules rules, DialogueLineDef line)
     {

@@ -166,6 +166,68 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
     }
 
     [Fact]
+    public async Task A_wrong_name_written_in_the_conversation_is_a_gap_of_whoever_possesses_and_only_of_them()
+    {
+        var simulation = _factory.Services.GetRequiredService<SimulationHost>();
+        var gateway = Gateway();
+        var log = _factory.Services.GetRequiredService<PlayerService>().Log;
+        var client = _factory.CreateClient();
+        simulation.Pause();
+        gateway.EnforcePause = false;
+        var rules = World().Players;
+        const string me = "conversa-707";
+        try
+        {
+            var world = World();
+            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge() } });
+            var body = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null && n.Spouse is { } s && world.FindNpc(s) is { IsAlive: true, DisappearedAtTick: null });
+            var loved = world.FindNpc(body.Spouse!.Value)!;
+            foreach (var one in (LivingWorld.Domain.Population.Npc[])[body, loved]) if (one.Interior is not null) one.ExitBuilding();
+            loved.MoveTo(body.CurrentLocation, world.CurrentDate.TotalHours);
+            loved.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Idle, world.CurrentDate.TotalHours);
+            Assert.True(gateway.Execute(me, new(PlayerCommandKind.Incarnate, body.Id.Value, Mode: LivingWorld.Domain.Population.PossessionMode.Full)).Ok);
+            var wrong = world.Npcs.First(n => n.IsAlive && n.GivenName != loved.GivenName && n.GivenName != body.GivenName);
+            var start = (await (await client.PostAsJsonAsync("/conversations/start", new { npcId = loved.Id.Value })).Content.ReadFromJsonAsync<JsonObject>())!;
+            long talk = start["sessionId"]!.GetValue<long>();
+            async Task<string?> Say(string text, string? who)
+            {
+                var sent = await client.PostAsJsonAsync("/conversations/send", new { sessionId = talk, message = text, playerId = who });
+                Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+                return (await sent.Content.ReadFromJsonAsync<JsonObject>())!["note"]?.GetValue<string>();
+            }
+
+            int before = log.Count;
+            Assert.Null(await Say($"Oi {wrong.GivenName}!", null)); // sem dizer quem fala, como antes
+            Assert.Null(await Say($"Oi {wrong.GivenName}!", "outro"));
+            Assert.Equal(before, log.Count);
+            Assert.True(PossessorLore.NameUnknown(world, body, loved));
+
+            Assert.Contains(loved.Name, await Say($"Oi {wrong.GivenName}!", me)); // a pessoa corrige
+            var record = Assert.Single(log.Since(before));
+            Assert.Equal((DialogueOffers.Kind, loved.Id.Value, true), (record.Interaction, record.TargetId, record.Verb!.StartsWith(PossessorLore.NameVerb)));
+            Assert.Contains(world.Possession!.Suspicions, x => x.Observer == loved.Id.Value && x.Body == body.Id.Value && x.Value > 0);
+            Assert.Null(await Say($"Oi {wrong.GivenName}!", me)); // já sabe o nome
+        }
+        finally
+        {
+            gateway.Execute(me, new(PlayerCommandKind.Logout));
+            World().UsePlayers(rules);
+            gateway.EnforcePause = true;
+            simulation.Resume();
+        }
+    }
+
+    [Fact]
+    public async Task Nobody_speaks_in_a_conversation_as_another_session()
+    {
+        var (client, _, socket) = await Enter();
+        long talk = (await (await client.PostAsJsonAsync("/conversations/start", new { npcId = World().Npcs.First(n => n.IsAlive && n.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep).Id.Value })).Content.ReadFromJsonAsync<JsonObject>())!["sessionId"]!.GetValue<long>();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/conversations/send", new { sessionId = talk, message = "oi", playerId = "outro" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/conversations/send", new { sessionId = talk, message = "oi" })).StatusCode);
+        socket.Dispose();
+    }
+
+    [Fact]
     public async Task Whoever_hears_the_reply_can_speak_again_at_once()
     {
         var hub = new MindHub();

@@ -422,6 +422,18 @@ func test_game_style_choices_come_from_the_engine_and_not_from_a_fixed_list() ->
 	window.free()
 
 
+func test_free_text_says_whose_body_speaks_and_shows_what_the_engine_heard() -> void: # #707
+	var transport := _accepting()
+	transport.on("POST /conversations/send", {"status": 200, "body": {"dialogue": "Oi.", "emotion": "neutral", "intent": "greet", "proposedActions": [], "note": "Ana estranhou ser chamado de Bia"}})
+	var window := _game_window(transport)
+	await window.attach(7, "Ana", 9)
+	await window.send("Oi Bia!")
+	eq(transport.bodies["POST /conversations/send"].back(), {"sessionId": 9, "message": "Oi Bia!", "playerId": "p1"}, "diz de quem é o corpo que fala")
+	var said: Array = window.lines.map(func(l): return l.text)
+	check(said.find("Ana estranhou ser chamado de Bia") == said.find("Oi.") - 1 and said.find("Oi.") > 0, "o que o motor ouviu vem antes da resposta: " + str(said))
+	window.free()
+
+
 func test_number_keys_pick_and_an_effect_goes_through_the_engine_before_the_line() -> void:
 	var transport := _accepting()
 	var window := _game_window(transport)

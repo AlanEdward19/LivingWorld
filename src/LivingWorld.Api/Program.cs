@@ -300,7 +300,9 @@ var orchestrator = new ConversationOrchestrator(
     // por causa de um vocabulário pensado só para o fake.
     knownEmotions: LlmProviderFactory.KnownEmotions,
     budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
-app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude);
+var playerAuth = new LivingWorld.Api.Players.PlayerAuthPolicy( // AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
+    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
+app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude, playerGateway, playerTokens, playerAuth);
 app.MapLlmStatusEndpoints(llm);
 // #207: a mente presa fala com as frases do motor; uma LLM de verdade só as reescreve (o que sair do estado é recusado).
 playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvider ? null : llm.Provider;
@@ -327,9 +329,7 @@ app.MapActionLabelEndpoints();
 app.MapNpcDirectoryEndpoints(worldHost);
 app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
-// AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
-app.MapPlayerEndpoints(playerGateway, playerTokens, new LivingWorld.Api.Players.PlayerAuthPolicy(
-    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()));
+app.MapPlayerEndpoints(playerGateway, playerTokens, playerAuth);
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
 app.MapAuthoringEndpoints();
 app.MapWatchlistEndpoints(worldHost);

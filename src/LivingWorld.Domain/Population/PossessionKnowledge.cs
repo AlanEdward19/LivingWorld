@@ -24,6 +24,19 @@ public sealed record PossessionKnowledge
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, string>? Texts { get; init; }
 
+    /// <summary>#707: saudações e tratamentos que vêm antes do nome de quem se chama ("bom dia, Ana", "oi Ana"), no texto livre da conversa.
+    /// Somam às do modelo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Greetings { get; init; }
+
+    private static readonly string[] CommonGreetings =
+    [
+        "oi", "olá", "opa", "ei", "alô", "ó", "bom dia", "boa tarde", "boa noite", "e aí", "fala", "salve", "tchau", "adeus", "até logo", "até mais",
+        "obrigado", "obrigada", "valeu", "desculpe", "desculpa", "escuta", "olha", "querido", "querida", "seu", "dona", "senhor", "senhora",
+    ];
+
+    public IEnumerable<string> AllGreetings() => CommonGreetings.Concat(Greetings ?? []);
+
     private static readonly IReadOnlyDictionary<string, string> Phrases = new Dictionary<string, string>
     {
         ["someone"] = "Alguém que {actor} conhece",
@@ -51,6 +64,7 @@ public sealed record PossessionKnowledge
         foreach (var (name, value) in new[] { (nameof(NameDeviation), NameDeviation), (nameof(HomeDeviation), HomeDeviation), (nameof(CraftDeviation), CraftDeviation) })
             if (!(value is >= 0 and <= 1000)) return Result<Unit>.Fail($"{at}{name}: deve estar entre 0 e 1000");
         if (NameChoices is < 2 or > 6) return Result<Unit>.Fail($"{at}{nameof(NameChoices)}: deve estar entre 2 e 6");
+        if (Greetings?.Any(string.IsNullOrWhiteSpace) == true) return Result<Unit>.Fail($"{at}{nameof(Greetings)}: palavra vazia");
         foreach (var key in Texts?.Keys.Order(StringComparer.Ordinal) ?? Enumerable.Empty<string>())
             if (!Phrases.ContainsKey(key)) return Result<Unit>.Fail($"{at}{nameof(Texts)}.{key}: frase desconhecida");
         return Result<Unit>.Ok(Unit.Value);
