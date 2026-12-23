@@ -1,23 +1,24 @@
 using LivingWorld.Domain.Health;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Health;
 
 /// <summary>Nome da doença que o mundo criou (#166), sem LLM: o sinal mais marcante (<see cref="DiseaseForge.SignsOf"/>), a palavra
-/// do cenário para ele, "brava" quando mata, e de onde veio (o bicho ou o lugar). É o nome de reserva que a #61 pode trocar.</summary>
+/// do cenário para ele, a de doença que mata muito, e de onde veio (o bicho ou a cidade que a viu primeiro). É o nome de reserva que a #61 pode trocar.</summary>
 public static class DiseaseNaming
 {
-    /// <summary>Acima desta letalidade no auge da idade o povo a chama de brava.</summary>
+    /// <summary>Acima desta letalidade no auge da idade a palavra ganha a de <see cref="DiseaseEvolutionRules.FierceWord"/>.</summary>
     private const double Fierce = 0.15;
 
-    public static string For(WorldState world, DiseaseStrain strain, DiseaseEvolutionRules rules)
+    public static string For(WorldState world, DiseaseStrain strain, CityId seenAt, DiseaseEvolutionRules rules)
     {
-        string word = rules.SignWords.TryGetValue(DiseaseForge.SignsOf(strain.Profile)[0], out var sign) ? sign : "mal";
-        if (strain.Profile.LethalityFor(25, 0) >= Fierce) word += " brava";
+        string word = rules.SignWords[DiseaseForge.SignsOf(strain.Profile)[0]];
+        if (strain.Profile.LethalityFor(25, 0) >= Fierce) word = $"{word} {rules.FierceWord}";
         string place = "";
         foreach (var city in world.Cities)
-            if (city.Id == strain.BornCity) place = city.Name;
-        string from = strain.Species is { Length: > 0 } species ? species : place;
+            if (city.Id == seenAt) place = city.Name;
+        string from = strain.Species is { Length: > 0 } species ? rules.SpeciesWords.GetValueOrDefault(species, species) : place;
         string name = from.Length == 0 ? word : $"{word} de {from}";
         string candidate = name;
         for (int n = 2; Taken(world, strain.Id, candidate); n++) candidate = $"{name} {Roman(n)}";

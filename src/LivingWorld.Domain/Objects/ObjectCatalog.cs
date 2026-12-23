@@ -97,6 +97,9 @@ public static class ObjectFootprint
 /// acende quando o motor diz que é noite e a casa está ocupada; o objeto não tem estado de ligado e desligado ainda.</summary>
 public sealed record ObjectLight(string Color, double RangeM, double Energy, double HeightM);
 
+/// <summary>#516: as camas pela gente da casa (<c>FamilyBeds</c>, por tipo de prédio): quem não tem lugar nas camas da mobília ganha um <c>Object</c> (a enxerga), até <c>Max</c> por casa.</summary>
+public sealed record FamilyBedRule(string Object, int Max);
+
 /// <summary>Catálogo de objetos do cenário: descritores e a mobília por tipo de prédio (chave "default" ou o id numérico).
 /// Nulo no mundo = cenário sem <c>Objects</c>: omitido do snapshot e do hash (opt-in). <c>LeftOut</c> (#300, <c>FurnishingsLeftOut</c>): por tipo de prédio, o objeto que a mobília
 /// de partida deixa de fora e por quê (a banheira que não cabe no orçamento da casa): dado para o teste de todo uso da casa e para quem lê o cenário; o motor não o lê.</summary>
@@ -108,7 +111,8 @@ public sealed record ObjectCatalog(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] MoodCatalog? Moods = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CareerCatalog? Careers = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeCatalog? Home = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? LeftOut = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? LeftOut = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, FamilyBedRule>? FamilyBeds = null)
 {
     public const int CurrentFormat = 1;
 
@@ -126,10 +130,23 @@ public sealed record ObjectCatalog(
             : Array.Empty<string>();
     }
 
+    /// <summary>#516: a mobília dos andares de cima (chave <c>"&lt;tipo&gt;@up"</c> ou <c>"default@up"</c>, como o plano dos cômodos); vazia sem ela.</summary>
+    public IReadOnlyList<string> UpperFurnishingFor(int buildingTypeId)
+    {
+        var index = IndexOf(this);
+        return index.ByTypeUp.TryGetValue(buildingTypeId, out var own) ? own
+            : Furnishings.TryGetValue("default" + LivingWorld.Domain.Cities.Buildings.RoomCatalog.UpperSuffix, out var fallback) ? fallback
+            : Array.Empty<string>();
+    }
+
+    /// <summary>#516: a regra das camas pela gente da casa para o tipo de prédio; nula = só as camas da mobília.</summary>
+    public FamilyBedRule? FamilyBedsFor(int buildingTypeId) => FamilyBeds is null ? null : IndexOf(this).Beds.GetValueOrDefault(buildingTypeId);
+
     // Índices derivados fora do record (a igualdade de record compararia campos privados): o motor consulta o catálogo a cada
     // decisão de dormir/comer, então busca por id e por tipo de prédio não pode alocar nem varrer texto.
     private sealed record Index(
-        Dictionary<string, ObjectDescriptor> ById, Dictionary<int, IReadOnlyList<string>> ByType, Dictionary<int, ObjectDescriptor> ByResource);
+        Dictionary<string, ObjectDescriptor> ById, Dictionary<int, IReadOnlyList<string>> ByType, Dictionary<int, ObjectDescriptor> ByResource,
+        Dictionary<int, IReadOnlyList<string>> ByTypeUp, Dictionary<int, FamilyBedRule> Beds);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ObjectCatalog, Index> Indexes = new();
 
@@ -143,10 +160,19 @@ public sealed record ObjectCatalog(
             if (c.Objects[i].ResourceId is int resourceId) byResource.TryAdd(resourceId, c.Objects[i]);
         }
         var byType = new Dictionary<int, IReadOnlyList<string>>();
+        var byTypeUp = new Dictionary<int, IReadOnlyList<string>>();
+        const string up = LivingWorld.Domain.Cities.Buildings.RoomCatalog.UpperSuffix;
         foreach (var (key, ids) in c.Furnishings)
             if (int.TryParse(key, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int typeId))
                 byType[typeId] = ids;
-        return new Index(byId, byType, byResource);
+            else if (key.EndsWith(up, StringComparison.Ordinal)
+                && int.TryParse(key.AsSpan(0, key.Length - up.Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int upperId))
+                byTypeUp[upperId] = ids;
+        var beds = new Dictionary<int, FamilyBedRule>();
+        if (c.FamilyBeds is not null)
+            foreach (var (key, rule) in c.FamilyBeds)
+                if (int.TryParse(key, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int bedType)) beds[bedType] = rule;
+        return new Index(byId, byType, byResource, byTypeUp, beds);
     });
 }
 

@@ -235,7 +235,7 @@ public class DiseaseEvolutionTests
         foreach (var npc in world.Npcs.Where(n => n.Id.Value % 10 == 0).ToList()) // um por casa em metade das casas
         {
             Sick(world, npc, 2);
-            DiseaseEvolution.CountCase(world, Ctx(world), world.Infections.First(i => i.Npc == npc.Id), 0);
+            DiseaseEvolution.CountCase(world, world.Infections.First(i => i.Npc == npc.Id), 0);
         }
 
         var events = Days(world, 120).Events;
@@ -267,19 +267,59 @@ public class DiseaseEvolutionTests
         Assert.Null(Run(new(1 + Quiet.SpilloverRadiusCells + 1, 1)).Diseases);
     }
 
-    // ---------- medo, quarentena ----------
-
-    /// <summary>A mesma vila com uma doença nova: o povo que a viu matar fecha a casa, o que não viu morrer ninguém não fecha.</summary>
-    private static (WorldState World, Household Home, Sink Events) FearedDisease(int deaths)
+    [Fact]
+    public void The_name_uses_only_the_words_of_the_scenario()
     {
         var world = NewWorld(Rules(Quiet, Cough));
+        string Name(DiseaseEvolutionRules rules, string? species) => DiseaseNaming.For(world, new DiseaseStrain(2,
+            Cough with { Id = 2, Lethality = 0.5 }, DiseaseOrigin.Animal, null, 2, 0, default)
+        { Species = species }, default, rules);
+        Assert.Equal("tosse mortal de lobo", Name(Quiet, "wolf"));
+        Assert.Equal("tosse mortal de coelho", Name(Quiet, "rabbit"));
+        Assert.Equal("tosse mortal de quimera", Name(Quiet, "quimera")); // espécie só do cenário
+        Assert.Equal("tosse má de cão-do-mato", Name(Quiet with { FierceWord = "má", SpeciesWords = new Dictionary<string, string> { ["wolf"] = "cão-do-mato" } }, "wolf"));
+        foreach (var species in ScenarioRunner.DefaultAnimalSpeciesRules) Assert.Contains(species.Species, Quiet.SpeciesWords.Keys);
+    }
+
+    // ---------- história: a doença não é uma pessoa ----------
+
+    [Fact]
+    public void A_disease_event_is_never_a_fact_of_the_person_or_house_with_the_same_number()
+    {
+        IReadOnlyList<long> People(WorldEventKind kind, string payload) =>
+            LivingWorld.Simulation.History.SignificanceCalculator.ParseParticipants(kind, payload).Select(p => p.Value).ToList();
+        string city = Guid.Empty.ToString();
+        Assert.Empty(People(WorldEventKind.DiseaseEmerged, $"7|febre|Mutation|1||{city}"));
+        Assert.Empty(People(WorldEventKind.DiseaseBecameEndemic, "7|febre|40|3"));
+        Assert.Empty(People(WorldEventKind.DiseaseExtinct, "7|febre|40|3|900"));
+        Assert.Equal([11L, 12L], People(WorldEventKind.DiseaseIntroduced, $"7|febre|{city}|11,12"));
+        Assert.Equal([21L, 22L], People(WorldEventKind.HouseholdQuarantined, "7|21|22|3"));
+
+        var world = NewWorld(Rules(Quiet, Cough));
+        for (int i = 0; i < 9; i++) Add(world);
+        var born = new Guid(5, 5, 5, new byte[8]);
+        var fact = LivingWorld.Simulation.History.SignificanceCalculator.TryRecord(new WorldEvent(10, WorldEventKind.DiseaseEmerged, $"7|febre|Animal||wolf|{born}"),
+            world, LivingWorld.Domain.History.HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 });
+        Assert.True(fact.IsSuccess, fact.Error); // a crônica guarda a doença nova, com o lugar e sem dono
+        Assert.Empty(fact.Value!.Participants);
+        Assert.Equal(new CityId(born), fact.Value.Location);
+    }
+
+    // ---------- medo, quarentena ----------
+
+    /// <summary>A mesma vila com uma doença nova: a cidade que a viu matar fecha a casa, a que não viu morrer ninguém não fecha.</summary>
+    private static (WorldState World, Household Home, Sink Events) FearedDisease(
+        int deaths, DiseaseEvolutionRules? evolution = null, CityId seenIn = default, int days = 8, Action<WorldState>? before = null)
+    {
+        var world = NewWorld(Rules(evolution ?? Quiet, Cough));
         var home = House(world, Add(world, 40, Wary), Add(world, 38, Wary), Add(world, 12));
         House(world, Add(world), Add(world));
-        world.AddStrain(new DiseaseStrain(2, Cough with { Id = 2, Lethality = 0, ContagionPerContactDay = 0, BedriddenShare = 1 }, DiseaseOrigin.Mutation, 1, 1, 0, default)
-        { Antigen = 1, Cases = 10, Deaths = deaths, Recognized = true });
+        world.AddStrain(new DiseaseStrain(2, Cough with { Id = 2, DurationDays = days, Lethality = 0, ContagionPerContactDay = 0, BedriddenShare = 1 }, DiseaseOrigin.Mutation, 1, 1, 0, default)
+        { Antigen = 1, Cases = 1000, Deaths = deaths, Recognized = true, Seen = [new(seenIn, 10, deaths, [])] });
         Sick(world, world.Npcs[3], 2, inBed: true);
         Sick(world, world.Npcs[4], 2, inBed: true);
-        Sick(world, world.Npcs[2], 2);
+        Sick(world, world.Npcs[2], 2, days);
+        before?.Invoke(world);
         return (world, home, Days(world, 1));
     }
 
@@ -312,13 +352,138 @@ public class DiseaseEvolutionTests
     }
 
     [Fact]
+    public void Deaths_in_another_city_and_people_still_incubating_frighten_no_one_here()
+    {
+        var elsewhere = new CityId(new Guid(9, 9, 9, new byte[8]));
+        var (world, home, _) = FearedDisease(deaths: 9, seenIn: elsewhere);
+        Assert.False(world.IsHouseClosed(home.Id));
+        var profile = world.FindDisease(2)!;
+        Assert.Equal(0, DiseaseEvolution.Fear(world, profile, default));
+        Assert.Equal(Quiet.MaxFear, DiseaseEvolution.Fear(world, profile, elsewhere));
+
+        // só o sintoma conta para a cidade: quem pegou e ainda incuba não muda o que ela viu
+        int seen = world.FindStrain(2)!.Seen!.Single(c => c.City == default).Sick;
+        Sick(world, world.Npcs[0], 2);
+        DiseaseEvolution.CountCase(world, world.Infections.First(i => i.Npc == world.Npcs[0].Id), world.CurrentDate.TotalHours);
+        Assert.Equal(seen, world.FindStrain(2)!.Seen!.Single(c => c.City == default).Sick);
+        Days(world, 1);
+        Assert.Equal(seen + 1, world.FindStrain(2)!.Seen!.Single(c => c.City == default).Sick);
+    }
+
+    [Fact]
+    public void Who_mourns_a_victim_of_the_disease_fears_it_more_than_the_neighbour_who_only_heard()
+    {
+        var (world, _, _) = FearedDisease(deaths: 1);
+        var profile = world.FindDisease(2)!;
+        long now = world.CurrentDate.TotalHours;
+        var (widow, neighbour, dead) = (world.Npcs[0], world.Npcs[1], world.Npcs[4]);
+        DiseaseEvolution.CountDeath(world, 2, dead);
+        LivingWorld.Simulation.Cognition.PsycheMechanic.Experience(world, widow, LivingWorld.Domain.Cognition.LifeEventKind.SpouseDied, dead.Id.Value, now);
+        LivingWorld.Simulation.Cognition.PsycheMechanic.Experience(world, neighbour, LivingWorld.Domain.Cognition.LifeEventKind.SpouseDied, 999, now); // morreu de outra coisa
+
+        double heard = DiseaseEvolution.Fear(world, profile, default);
+        Assert.Equal(heard, DiseaseEvolution.FearOf(world, profile, neighbour, now));
+        Assert.InRange(DiseaseEvolution.FearOf(world, profile, widow, now), heard + 0.05, Quiet.MaxFear);
+    }
+
+    [Fact]
+    public void The_door_stays_closed_while_the_second_patient_is_in_bed()
+    {
+        var (world, home, _) = FearedDisease(deaths: 9);
+        Sick(world, world.Npcs[1], 2, days: 30);
+        var again = Days(world, 1).Events;
+        Assert.DoesNotContain(again, e => e.Kind == WorldEventKind.HouseholdQuarantined); // é a mesma quarentena
+        Assert.Equal(2, world.Infections.Count(i => i.ClosedHouse == home.Id.Value));
+        Assert.Single(world.Infections.Where(i => i.ClosedHouse is not null).Select(i => i.ClosedUntilTick).Distinct());
+
+        Days(world, 12); // o primeiro sarou
+        Assert.False(world.IsInfected(world.Npcs[2].Id, 2));
+        Assert.True(world.IsHouseClosed(home.Id));
+    }
+
+    [Fact]
+    public void Someone_already_in_bed_when_the_house_closes_keeps_it_closed_too()
+    {
+        var (world, home, _) = FearedDisease(deaths: 9, before: w => Sick(w, w.Npcs[1], 2, days: 30, inBed: true));
+        Assert.Equal(2, world.Infections.Count(i => i.ClosedHouse == home.Id.Value));
+    }
+
+    [Fact]
+    public void A_long_disease_does_not_lock_the_house_past_the_term()
+    {
+        var (world, home, _) = FearedDisease(deaths: 9, evolution: Quiet with { QuarantineMaxDays = 40 }, days: 540);
+        Days(world, 38);
+        Assert.True(world.IsHouseClosed(home.Id));
+        Days(world, 3);
+        Assert.False(world.IsHouseClosed(home.Id));
+        Assert.True(SickBehavior.IsBedridden(world, world.Npcs[2].Id)); // ele segue de cama
+        Assert.Equal(ActionType.Work, SickBehavior.Constrain(world, world.Npcs[1], ActionType.Work, world.CurrentDate.TotalHours));
+    }
+
+    [Fact]
+    public void Hunger_beats_fear_and_opens_the_door()
+    {
+        var (fed, home, _) = FearedDisease(deaths: 9, days: 30);
+        Days(fed, 3);
+        Assert.True(fed.IsHouseClosed(home.Id));
+        fed.Npcs[2].SetUndernutrition(0.5); // 0,5 × 2 ≥ o medo mais alto
+        Days(fed, 1);
+        Assert.False(fed.IsHouseClosed(home.Id));
+
+        var (hungry, shut, sink) = FearedDisease(deaths: 9, before: w => w.Npcs[1].SetUndernutrition(0.5));
+        Assert.False(hungry.IsHouseClosed(shut.Id));
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.HouseholdQuarantined);
+    }
+
+    [Fact]
+    public void The_engine_never_closes_the_house_of_someone_a_player_drives()
+    {
+        var (world, home, sink) = FearedDisease(deaths: 9, before: w => Assert.True(w.Npcs[1].Incarnate("jogador").IsSuccess));
+        Assert.False(world.IsHouseClosed(home.Id));
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.HouseholdQuarantined);
+
+        var (closed, taken, _) = FearedDisease(deaths: 9);
+        Assert.True(closed.Npcs[1].Incarnate("jogador").IsSuccess); // assumiu alguém de uma casa já fechada
+        Days(closed, 1);
+        Assert.False(closed.IsHouseClosed(taken.Id));
+    }
+
+    [Fact]
+    public void A_colleague_in_quarantine_is_not_at_work_to_catch_it()
+    {
+        bool Caught(bool quarantined)
+        {
+            var world = NewWorld(Rules(Quiet, Cough with { ContagionPerContactDay = 1, Lethality = 0, IncubationDays = 5, BedriddenShare = 0 }) with { CommunityContactsPerDay = 0 });
+            var (sick, mate, child) = (Add(world), Add(world), Add(world, 8));
+            House(world, sick);
+            var home = House(world, mate, child);
+            var shop = new LivingWorld.Domain.Economy.Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(1), Here, maxVacancies: 2,
+                employees: [], stock: new Dictionary<ResourceType, long>(), treasury: Money.Zero, prices: new Dictionary<ResourceType, long>());
+            world.AddWorkplace(shop);
+            foreach (var worker in new[] { sick, mate }) { shop.Hire(worker.Id); worker.Hire(shop.Id); }
+            Sick(world, sick);
+            if (quarantined)
+            {
+                Sick(world, child, inBed: true);
+                world.ReplaceInfection(world.Infections.First(i => i.Npc == child.Id) with { ClosedHouse = home.Id.Value, ClosedUntilTick = 24 * 40, OnsetTick = 24 * 3 });
+            }
+
+            new WorldClock([new OutbreakSystem()]).Run(world, 24);
+            return world.IsInfected(mate.Id, 1);
+        }
+
+        Assert.True(Caught(quarantined: false));
+        Assert.False(Caught(quarantined: true));
+    }
+
+    [Fact]
     public void A_closed_house_infects_its_own_and_not_the_village()
     {
         var world = NewWorld(Rules(Quiet, Cough with { ContagionPerContactDay = 1, Lethality = 0, IncubationDays = 5 }) with { CommunityContactsPerDay = 40, BedriddenVisitFactor = 1 });
         var home = House(world, Add(world), Add(world));
         var outsiders = Enumerable.Range(0, 20).Select(_ => Add(world)).ToList();
         Sick(world, world.Npcs[0], inBed: true);
-        world.ReplaceInfection(world.Infections[0] with { ClosedHouse = home.Id.Value });
+        world.ReplaceInfection(world.Infections[0] with { ClosedHouse = home.Id.Value, ClosedUntilTick = 24 * 40 });
         Days(world, 1);
 
         Assert.True(world.IsInfected(world.Npcs[1].Id, 1));
@@ -348,12 +513,41 @@ public class DiseaseEvolutionTests
         Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(reopened));
     }
 
+    /// <summary>O mesmo no formato gravado de verdade: o bloco posicional sem nenhum campo da #166 reabre igual e segue igual.</summary>
+    [Fact]
+    public void An_old_world_in_the_positional_format_reopens_with_the_same_hash_and_goes_on_the_same()
+    {
+        var (today, _) = ScenarioRunner.Create(seed: 7);
+        var (before, clock) = ScenarioRunner.Create(seed: 7, diseaseRules: DiseasePresets.PreIndustrial with { Evolution = null, Introductions = null });
+        var tree = LivingWorld.Simulation.Snapshot.PositionalTreeCodec.Decode(LivingWorld.Simulation.Snapshot.PositionalSnapshot.Body(
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(today, out _)))!;
+        Assert.True(Strip(tree) > 0);
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(OldBlock(tree))));
+
+        clock.Run(before, 24 * 200);
+        Assert.NotEmpty(before.Infections);
+        byte[] saved = LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(before, out _);
+        Assert.Equal(0, Strip(LivingWorld.Simulation.Snapshot.PositionalTreeCodec.Decode(LivingWorld.Simulation.Snapshot.PositionalSnapshot.Body(saved))));
+        var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(saved);
+        clock.Run(before, 24 * 20);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(reopened, 24 * 20);
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(reopened));
+    }
+
+    /// <summary>Bloco completo sem compressão: magic (8 bytes), tipo 0, corpo.</summary>
+    private static byte[] OldBlock(JsonNode tree)
+    {
+        var (any, _) = ScenarioRunner.Create(seed: 7, initialPopulation: 12);
+        byte[] magic = LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(any, out _)[..8];
+        return [.. magic, 0, .. LivingWorld.Simulation.Snapshot.PositionalTreeCodec.Encode(tree)];
+    }
+
     private static int Strip(JsonNode? node)
     {
         int removed = 0;
         if (node is JsonArray list) foreach (var child in list) removed += Strip(child);
         if (node is not JsonObject o) return removed;
-        foreach (string field in new[] { "Evolution", "Introductions", "ClosedHouse" }) if (o.Remove(field)) removed++;
+        foreach (string field in new[] { "Evolution", "Introductions", "ClosedHouse", "ClosedUntilTick" }) if (o.Remove(field)) removed++;
         foreach (var (_, child) in o.ToList()) removed += Strip(child);
         return removed;
     }
@@ -469,6 +663,24 @@ public class DiseaseEvolutionTests
         Assert.True(result.Value.With.Alive < result.Value.Without.Alive);
         Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
         Assert.Equal(result.Value.With, DiseaseWhatIf.Run(WorldSnapshot.Serialize(world), request, 20).Value!.With);
+    }
+
+    [Fact]
+    public void The_control_of_a_disease_made_by_hand_never_counts_a_mutation_that_took_its_number()
+    {
+        // toda a gente pega tosse e toda tosse muda: no controle, a primeira filha nasce com o mesmo id da doença feita à mão
+        var rules = Rules(Quiet with { MutationPerCase = 1 }, Cough with { ContagionPerContactDay = 0.5 });
+        var (world, _) = ScenarioRunner.Create(5, diseaseRules: rules);
+        foreach (var npc in world.AliveNpcIndex.Alive.Take(5).ToList()) Sick(world, npc);
+        string saved = WorldSnapshot.Serialize(world);
+        var control = WorldSnapshot.Deserialize(saved);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(control, 24 * 5);
+        Assert.NotNull(control.FindStrain(2)); // o número foi mesmo tomado
+
+        var result = DiseaseWhatIf.Run(saved, new DiseaseIntroduction { City = world.Cities[0].Name, Profile = new DiseaseProfile(0, 0, 0, 5, 300) }, 5);
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(2, result.Value!.Introduced.DiseaseId);
+        Assert.Equal((0, 0, 0), (result.Value.Without.Cases, result.Value.Without.Deaths, result.Value.Without.SickNow));
     }
 
     // ---------- cenário JSON ----------

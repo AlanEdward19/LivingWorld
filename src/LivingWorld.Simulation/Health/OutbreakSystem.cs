@@ -40,7 +40,7 @@ public sealed class OutbreakSystem : ISimulationSystem
 
         long now = ctx.CurrentTick;
         long day = now / world.Calendar.HoursPerDay;
-        int month = world.CurrentDate.Month;
+        int month = world.SeasonDate().Month; // as épocas da doença são da estação do lugar
         // AD-180: o desvio do tempo do dia na vila (mais frio ou mais quente que o normal) pesa sobre o calendário da doença
         _anomaly = world.WeatherOn && world.ActiveCities().FirstOrDefault() is { } village
             ? LivingWorld.Simulation.Climate.WeatherNow.AnomalyC(world, village.Location) : 0;
@@ -51,6 +51,7 @@ public sealed class OutbreakSystem : ISimulationSystem
         {
             ProcessOnsets(world, ctx, rules, now);
             ResolveRecoveries(world, ctx, rules, now);
+            DiseaseEvolution.OpenHouses(world, rules, now);
             Spread(world, ctx, rules, now, day, month);
         }
 
@@ -74,7 +75,7 @@ public sealed class OutbreakSystem : ISimulationSystem
         if (world.FindNpc(id) is not { IsAlive: true } npc) return;
 
         world.RemoveInfection(id, disease);
-        DiseaseEvolution.CountDeath(world, disease);
+        DiseaseEvolution.CountDeath(world, disease, npc);
         ctx.LogEvent(WorldEventKind.Disease, $"{id.Value}|{disease}", sourceSystem: SystemName);
         NpcDeath.Apply(world, ctx, npc, WorldEventKind.Disease);
         _ended.Clear();
@@ -150,7 +151,7 @@ public sealed class OutbreakSystem : ISimulationSystem
             }
 
             // #166: com medo da doença, quem manda na casa pode fechar a porta
-            var closer = bedridden ? DiseaseEvolution.DecidesQuarantine(world, ctx, rules, profile, infection, npc, now) : null;
+            var closing = bedridden ? DiseaseEvolution.CloseHouse(world, ctx, rules, profile, infection, npc, now) : null;
             world.ReplaceInfection(infection with
             {
                 Symptomatic = true,
@@ -158,9 +159,11 @@ public sealed class OutbreakSystem : ISimulationSystem
                 DeathTick = death,
                 EndTick = end,
                 Caregiver = bedridden ? caregiver : null,
-                ClosedHouse = closer is null ? null : npc.Household?.Value,
+                ClosedHouse = closing is null ? null : npc.Household?.Value,
+                ClosedUntilTick = closing?.Until,
             });
-            if (closer is { } who)
+            DiseaseEvolution.CountSick(world, ctx, infection.Disease, npc.City);
+            if (closing?.Decider is { } who)
                 ctx.LogEvent(WorldEventKind.HouseholdQuarantined, $"{npc.Household!.Value.Value}|{who.Value}|{npc.Id.Value}|{profile.Id}", sourceSystem: SystemName);
             if (bedridden) LivingWorld.Simulation.Cognition.LifeEventIntake.OnFellIll(world, npc, now);
         }
@@ -256,6 +259,7 @@ public sealed class OutbreakSystem : ISimulationSystem
                     int j = step % 2 == 0 ? self + offset : self - offset;
                     j = ((j % employees.Count) + employees.Count) % employees.Count;
                     if (j == self) continue;
+                    if (world.FindNpc(employees[j]) is { } mate && world.IsHouseClosed(mate.Household)) continue; // de quarentena, não foi trabalhar
                     met++;
                     TryInfect(world, rules, profile, source, employees[j], profile.Crew * season, rng, now);
                 }
@@ -267,7 +271,7 @@ public sealed class OutbreakSystem : ISimulationSystem
                 WallSpread(world, rules, profile, source, sick, house, season * (inBed ? rules.BedriddenVisitFactor : 1.0), rng, now);
 
             double contacts = rules.CommunityContactsPerDay * (inBed ? rules.BedriddenVisitFactor : 1.0);
-            double fear = DiseaseEvolution.Fear(world, profile);
+            double fear = DiseaseEvolution.Fear(world, profile, sick.City);
             if (fear > 0 && KnownInCity(world, source, sick)) contacts *= 1 - fear;
             if (closed) contacts = 0;
             int count = (int)contacts + (rng.NextDouble() < contacts - (int)contacts ? 1 : 0);
@@ -281,7 +285,7 @@ public sealed class OutbreakSystem : ISimulationSystem
         }
 
         _caught.Sort((a, b) => a.Npc.Value != b.Npc.Value ? a.Npc.Value.CompareTo(b.Npc.Value) : a.Disease.CompareTo(b.Disease));
-        AddCaught(world, ctx, now);
+        AddCaught(world, now);
     }
 
     /// <summary>Já pegou hoje esta doença ou uma da mesma família (#166: a filha que acabou de surgir conta).</summary>
@@ -293,12 +297,12 @@ public sealed class OutbreakSystem : ISimulationSystem
         return false;
     }
 
-    private void AddCaught(WorldState world, TickContext ctx, long now)
+    private void AddCaught(WorldState world, long now)
     {
         foreach (var infection in _caught)
         {
             world.AddInfection(infection);
-            if (world.Diseases is not null) DiseaseEvolution.CountCase(world, ctx, infection, now);
+            if (world.Diseases is not null) DiseaseEvolution.CountCase(world, infection, now);
         }
     }
 
@@ -411,7 +415,7 @@ public sealed class OutbreakSystem : ISimulationSystem
         }
 
         _caught.Sort((a, b) => a.Npc.Value != b.Npc.Value ? a.Npc.Value.CompareTo(b.Npc.Value) : a.Disease.CompareTo(b.Disease));
-        AddCaught(world, ctx, now);
+        AddCaught(world, now);
     }
 
     /// <summary>As doenças com fonte própria, no meio ou fora: as do cenário e depois as que alguém soltou no mundo (#166); nulo no fim.</summary>
@@ -465,7 +469,7 @@ public sealed class OutbreakSystem : ISimulationSystem
                     if (zero.City != city.Id || !IsSusceptible(world, arriving, zero.Id, now)) continue;
                     var infection = NewInfection(world, rules, arriving, zero.Id, now, rng, now, city.Id);
                     world.AddInfection(infection);
-                    if (world.Diseases is not null) DiseaseEvolution.CountCase(world, ctx, infection, now);
+                    if (world.Diseases is not null) DiseaseEvolution.CountCase(world, infection, now);
                     ctx.LogEvent(WorldEventKind.OutbreakStarted, $"{arriving.Id}|{zero.Id.Value}|{city.Id.Value}", sourceSystem: SystemName);
                     break;
                 }

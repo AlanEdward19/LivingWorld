@@ -1,3 +1,5 @@
+using LivingWorld.Domain.Geography;
+
 namespace LivingWorld.Domain.Cognition;
 
 /// <summary>Tipo de lembrança da própria vida (AD-138). Só o motor cria lembranças, a partir dos eventos que já emite.</summary>
@@ -75,13 +77,17 @@ public enum LifeEventKind : byte
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),
 /// quando (<see cref="Tick"/>), quão marcante foi (<see cref="Salience"/>, 0..100) e a última vez que algo relacionado a
-/// reavivou (<see cref="RehearsedTick"/>). A força atual decai a partir do último reforço; ver <c>PsycheRules.StrengthOf</c>.</summary>
-public readonly record struct EpisodicMemory(LifeEventKind Kind, long Other, long Tick, int Salience, long RehearsedTick);
+/// reavivou (<see cref="RehearsedTick"/>). #145: <see cref="Place"/> é onde foi, só no que põe medo de um lugar, e
+/// <see cref="MarkedTick"/> a última vez em que esse mesmo acontecimento se repetiu, ou devastou (nulo = um susto só). A força atual decai a partir do último reforço; ver <c>PsycheRules.StrengthOf</c>.</summary>
+public readonly record struct EpisodicMemory(LifeEventKind Kind, long Other, long Tick, int Salience, long RehearsedTick,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CellCoord? Place = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? MarkedTick = null);
 
 /// <summary>Vida interior do NPC (AD-138): lembranças da própria vida e emoções com duração. As emoções são guardadas em
 /// milésimos no tick <see cref="AffectTick"/> e decaem sozinhas com o tempo (meia-vida por emoção), sem passo por tick:
 /// quem lê calcula o valor atual. <see cref="CalmFromTick"/> é o tick a partir do qual todas já estão abaixo de 2% (leitura
-/// barata). Estado canônico; nulo = nada vivido ainda (snapshot antigo abre com nulo).</summary>
+/// barata). #145: <see cref="Beliefs"/> guarda o que
+/// as lembranças fracas e repetidas deixaram ao se fundir. Estado canônico; nulo = nada vivido ainda (snapshot antigo abre com nulo).</summary>
 public sealed record PsycheState(
     IReadOnlyList<EpisodicMemory> Memories,
     long AffectTick = 0,
@@ -91,7 +97,8 @@ public sealed record PsycheState(
     int Anger = 0,
     int Joy = 0,
     int Shame = 0,
-    int Loneliness = 0)
+    int Loneliness = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PersonalBelief>? Beliefs = null)
 {
     public static PsycheState Empty { get; } = new(Array.Empty<EpisodicMemory>());
 }

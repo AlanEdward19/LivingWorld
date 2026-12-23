@@ -73,6 +73,8 @@ public sealed record InventionSummary(
         sb.AppendLine(inv, $"invencao material kg_do_estoque={Sum(t => t.StockGramsUsed) / 1000} kg_do_mercado={Sum(t => t.MarketGramsBought) / 1000} kg_reaproveitados={Sum(t => t.SalvagedGrams) / 1000} horas_de_coleta_poupadas={Sum(t => t.GatherMinutesSaved) / 60}");
         sb.AppendLine(inv, $"invencao pesca meses_de_pesca={Sum(t => t.FishingMonths)} kg_de_peixe={Sum(t => t.FishGrams) / 1000} unidades_de_comida_da_agua={Sum(t => t.FishFoodUnits)}");
         sb.AppendLine(inv, $"invencao copia_por_evento vistas={Sum(t => t.Sightings)} copias_do_que_viu={Sum(t => t.CopiesFromSight)} lapides_com_relatos={Sum(t => t.TombstonesWithAccounts)} gatilhos_com_rumor={Sum(t => t.RumorBoosts)}");
+        if (Sum(t => t.BenchHours) > 0) // #196
+            sb.AppendLine(inv, $"invencao bancada horas={Sum(t => t.BenchHours)} largados={Sum(t => t.BenchesAbandoned)} viram_na_bancada={Sum(t => t.BenchSightings)}");
         // AD-147
         sb.AppendLine(inv, $"invencao recipientes_vivos={runs.Sum(r => r.CarryDesigns)} com_tira={runs.Sum(r => r.WornCarryDesigns)} pecas_com_tira={runs.Sum(r => r.WornCarryItems)} seeds_com_tira={runs.Count(r => r.WornCarryDesigns > 0)}");
         sb.AppendLine(inv, $"invencao carregar seeds_com_recipiente={runs.Count(r => r.Tally.CarryInventions > 0)} invencoes={Sum(t => t.CarryInventions)} tentativas={Sum(t => t.CarryAttempts)} falhas={Sum(t => t.CarryPrototypeFailures)} descartes={Sum(t => t.CarryIdeasDiscarded)} copias={Sum(t => t.CarryCopies)} ensinados={Sum(t => t.CarryTaught)} encomendas={Sum(t => t.CarryBuilt)} vendas={Sum(t => t.CarrySales)} frustracoes_carga={Sum(t => t.CargoFrustrations)} frustracoes_longe={Sum(t => t.AwayFrustrations)}");

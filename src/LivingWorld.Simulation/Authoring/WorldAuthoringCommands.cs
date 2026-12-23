@@ -65,9 +65,12 @@ public static class WorldAuthoringCommands
         var loaded = AuthoredHouseholdsLoader.Load(
             root, world.PopulationCatalog, world.PopulationRules.LifeTable.MaxLongevityYears,
             world.Map.Settlements.Select(s => s.Name).ToList(), appearanceEnabled: world.AppearanceRules is not null,
-            tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375)
+            tradeMinAgeYears: world.PopulationRules.TradeAge, // #532 (AD-375)
+            powerIds: world.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!loaded.IsSuccess) return Result<AuthoredHouseholdCreated>.Fail(loaded.Error!);
         var family = loaded.Value![0];
+        if (!world.Extraordinary.Enabled && family.Members.Any(m => m.Powers is { Count: > 0 }))
+            return Result<AuthoredHouseholdCreated>.Fail("AuthoredHouseholds[0].Members[].Powers: os poderes deste mundo estão desligados");
 
         var city = family.Settlement is null
             ? world.ActiveCities().OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value).FirstOrDefault()
@@ -101,9 +104,12 @@ public static class WorldAuthoringCommands
         }
 
         var ids = newcomers.Select(n => n.Id.Value).ToList();
-        ctx.LogEvent(
+        long arrived = ctx.LogEvent(
             WorldEventKind.AuthoredImmigration, $"{firstHousehold}|{city.Id.Value}|{string.Join(',', ids)}",
             sourceSystem: "WorldAuthoringCommands");
+        for (int i = 0; i < family.Members.Count; i++) // #825: os ids seguem a ordem da lista
+            foreach (string power in family.Members[i].Powers ?? [])
+                ExtraordinaryStateSystem.Acquire(world, ctx, world.FindNpc(new NpcId(firstNpc + i))!, power, "authoring:web", arrived);
         return Result<AuthoredHouseholdCreated>.Ok(new AuthoredHouseholdCreated(firstHousehold, city.Id.Value.ToString(), ids));
     }
 

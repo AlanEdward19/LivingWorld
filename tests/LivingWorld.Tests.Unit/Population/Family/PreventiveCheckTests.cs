@@ -314,16 +314,23 @@ public class PreventiveCheckTests
         Assert.True(youth.IsAlive);
     }
 
-    /// <summary>#166: a doença que o povo viu matar faz partir quem tem vaga na terra; a que não mata ninguém, não.</summary>
+    /// <summary>#166: a doença que a cidade viu matar faz partir quem tem vaga na terra; a que não mata ninguém ali, não.</summary>
     [Theory]
-    [InlineData(9, true)]
-    [InlineData(0, false)]
-    public void Fear_of_a_deadly_disease_drives_away_the_one_a_vacancy_would_hold(int deathsSeen, bool leaves)
+    [InlineData(9, true, true)]
+    [InlineData(0, true, false)]
+    [InlineData(9, false, false)] // matou noutra cidade: aqui ninguém viu
+    public void Fear_of_a_deadly_disease_drives_away_the_one_a_vacancy_would_hold(int deathsSeen, bool here, bool leaves)
     {
         var quiet = new DiseaseEvolutionRules { MutationPerCase = 0, SpilloverPerAnimalYear = 0 };
         var world = World(disease: new DiseaseRules(true, [new DiseaseProfile(1, 0, 0, 10, 10)], int.MaxValue, 0) { Evolution = quiet });
         var youth = EmigrationScene(openSlots: 1, world: world).Youth;
-        world.AddStrain(new DiseaseStrain(2, new DiseaseProfile(2, 0, 0, 10, 10), DiseaseOrigin.Mutation, 1, 1, 0, default) { Cases = 10, Deaths = deathsSeen, Recognized = true });
+        world.AddStrain(new DiseaseStrain(2, new DiseaseProfile(2, 0, 0, 10, 10), DiseaseOrigin.Mutation, 1, 1, 0, default)
+        {
+            Cases = 10,
+            Deaths = deathsSeen,
+            Recognized = true,
+            Seen = [new(here ? youth.City : new CityId(new Guid(9, 9, 9, new byte[8])), 10, deathsSeen, [])],
+        });
         for (int i = 0; i < 2; i++)
         {
             var sick = Person(world, Sex.Female, 50, Prudent);

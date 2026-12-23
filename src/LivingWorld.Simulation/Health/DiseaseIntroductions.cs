@@ -47,7 +47,7 @@ public static class DiseaseIntroductions
         {
             var strain = new DiseaseStrain(id, profile, DiseaseOrigin.Authored, null, id, now, chosen[0].City) { LastCaseTick = now, Recognized = true };
             if (string.IsNullOrWhiteSpace(profile.Name))
-                strain = strain with { Profile = profile with { Name = DiseaseNaming.For(world, strain, world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default) } };
+                strain = strain with { Profile = profile with { Name = DiseaseNaming.For(world, strain, strain.BornCity, world.DiseaseRules.Evolution ?? DiseaseEvolutionRules.Default) } };
             world.AddStrain(strain);
             profile = strain.Profile;
         }
@@ -59,7 +59,7 @@ public static class DiseaseIntroductions
         {
             var infection = OutbreakSystem.NewInfection(world, world.DiseaseRulesNow, profile, npc.Id, now, rng, now, npc.City);
             world.AddInfection(infection);
-            DiseaseEvolution.CountCase(world, ctx, infection, now);
+            DiseaseEvolution.CountCase(world, infection, now);
             if (opened == npc.City) continue;
             opened = npc.City;
             ctx.LogEvent(WorldEventKind.OutbreakStarted, $"{id}|{npc.Id.Value}|{npc.City.Value}", sourceSystem: OutbreakSystem.SystemName);
