@@ -45,9 +45,11 @@ public class OptimizationEquivalenceTests
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte
-    [InlineData(1UL, "09246de7ff14be5140a04b0ca120cdf0d564613f89705a3cdad69e6a4b55d560", "d3bb7909025ca87ad79aee4d77071c5eaf95a9d4d5f64cd09403b927a6bd1b0e")]
+    // #164: canônico regravado de propósito: os blocos `Journey`, `Aftermath`, `RansomTalks` e `Danger` de `CrimeRules` vêm ligados no padrão e entram no mundo salvo (em 90 dias o volátil é o mesmo);
+    // sem eles (`LW_CRIME_OFF=journey,aftermath,ransom,danger`, comando `hash`) os hashes das sementes 1 e 2 são os do #165, byte a byte
+    [InlineData(1UL, "d5172968c3c226605180151c7e7a91c970df4a71e73324b0d6a77dc6a9b08c1b", "d3bb7909025ca87ad79aee4d77071c5eaf95a9d4d5f64cd09403b927a6bd1b0e")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "e8ae0b59e907966284f03251951b9b93309b2cf05baebfbd86e7eb662f0c087b", "404e9cfff19d4d16d6998aad2f124131bc29fba71418b8b66b7b227405833e2a")]
+    [InlineData(2UL, "df2f71f2eed2283d7e12a94125d44be0fc42df083dbd4cd6d9589e2e931d62a1", "404e9cfff19d4d16d6998aad2f124131bc29fba71418b8b66b7b227405833e2a")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
