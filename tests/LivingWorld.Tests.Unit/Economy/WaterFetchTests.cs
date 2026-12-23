@@ -17,9 +17,10 @@ namespace LivingWorld.Tests.Unit.Economy;
 /// volta carregado; a despensa só recebe o que chegou em casa. Sem ninguém que possa ir, a ajuda dos seus traz a água.</summary>
 public sealed class WaterFetchTests
 {
-    private static (WorldState World, TickContext Ctx) NewWorld(NaturalWaterRules? rules = null)
+    private static (WorldState World, TickContext Ctx) NewWorld(NaturalWaterRules? rules = null,
+        LivingWorld.Domain.Population.Presence.PresenceRules? presence = null)
     {
-        var (world, _) = ScenarioRunner.Create(17, naturalWaterRules: rules);
+        var (world, _) = ScenarioRunner.Create(17, naturalWaterRules: rules, presenceRules: presence);
         return (world, new TickContext(world, world.Rng, world.Scheduler));
     }
 
@@ -387,9 +388,9 @@ public sealed class WaterFetchTests
     }
 
     [Fact]
-    public void A_household_with_nobody_able_to_fetch_gets_water_from_its_own()
+    public void Without_presence_a_household_with_nobody_able_to_fetch_gets_water_from_its_own()
     {
-        var (world, ctx) = NewWorld();
+        var (world, ctx) = NewWorld(presence: new LivingWorld.Domain.Population.Presence.PresenceRules()); // com a presença: WaterErrandTests (#202)
         // a criança pequena sozinha em casa (os crescidos foram embora) e alguém de afeto com água sobrando noutra casa
         var child = world.Npcs.Where(n => n.IsAlive && n.Household is not null && n.AgeYears(world.CurrentDate) < 8).OrderBy(n => n.Id.Value).First();
         var home = world.FindHousehold(child.Household!.Value)!;
