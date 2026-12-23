@@ -293,7 +293,7 @@ public static class ObservableProjector
 
         var recipes = world.CityCatalog.BuildingRecipes;
         var result = new BuildingStateVisual[visible.Count];
-        bool night = IsNight(world);
+        var awakeIn = IsNight(world) ? AwakeInside(world) : null; // de dia nenhuma janela acende: não olha ninguém
         var householdIds = new List<long>();
         var residents = new List<long>();
         var workers = new List<long>();
@@ -345,7 +345,7 @@ public static class ObservableProjector
             bool closed = workplace?.Closed ?? false;
             var fabric = FabricOf(world, building, previous?.Fabric);
             var use = UseOf(world, building, trades?.GetValueOrDefault(building.Id) ?? 0, previous?.Use);
-            bool lit = night && SomeoneAwakeInside(world, homes, homeCount, workplace);
+            bool lit = awakeIn is not null && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? awakeIn.Contains(building.Id.Value));
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
                 && ReferenceEquals(previous.Stock, lines) && previous.BuildingId == building.Id.Value
@@ -410,21 +410,19 @@ public static class ObservableProjector
         return use.Equals(previous) ? previous : use;
     }
 
-    /// <summary>AD-189: depois do pôr e antes do nascer do sol do dia (hora solar, a luz do tempo do motor); sem o tempo, nunca.</summary>
-    public static bool IsNight(WorldState world) => LivingWorld.Simulation.Objects.HomeTending.IsDark(world); // #258: a mesma conta do NPC que acende a luz
+    /// <summary>AD-189: escuro dentro de casa agora, com minutos (a mesma conta da luz que acende sozinha, #274): de um pouco antes do pôr até um pouco depois do
+    /// nascer do sol do dia; sem o tempo, nunca. #540: pela hora cheia, a rua ficava até 59 min no escuro com todas as janelas pretas.</summary>
+    public static bool IsNight(WorldState world) =>
+        LivingWorld.Simulation.Objects.RoomLighting.IsDarkIndoors(world, (world.ObjectCatalog?.Needs?.AutoLight ?? new LivingWorld.Domain.Objects.AutoLightRules()).DarkMarginMin);
 
-    /// <summary>AD-189: alguém acordado dentro: morador vivo na célula da casa sem estar dormindo, ou trabalhador na oficina.</summary>
-    private static bool SomeoneAwakeInside(WorldState world, List<Household>? homes, int homeCount, Workplace? workplace)
+    /// <summary>AD-189: os prédios com gente acordada debaixo do teto (morador, visita, trabalhador, jogador); quem dorme, está a caminho ou no quintal não conta.</summary>
+    private static HashSet<long> AwakeInside(WorldState world)
     {
-        for (int i = 0; i < homeCount; i++)
-            foreach (var member in homes![i].Members)
-                if (world.FindNpc(member) is { IsAlive: true } npc && npc.CurrentLocation == homes[i].Location && npc.CurrentAction != ActionType.Sleep)
-                    return true;
-        if (workplace is not null)
-            foreach (var employee in workplace.Employees)
-                if (world.FindNpc(employee) is { IsAlive: true } npc && npc.CurrentLocation == workplace.Location && npc.CurrentAction != ActionType.Sleep)
-                    return true;
-        return false;
+        var inside = new HashSet<long>();
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel) && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) is { } id)
+                inside.Add(id);
+        return inside;
     }
 
     /// <summary>A lista anterior quando tem o mesmo conteúdo; senão uma nova (vazia compartilhada).</summary>
