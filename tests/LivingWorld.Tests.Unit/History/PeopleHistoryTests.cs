@@ -191,6 +191,27 @@ public class PeopleHistoryTests
         Assert.Empty(opened.HistoryIndex.ByEntity(gone.Id));
     }
 
+    /// <summary>O arquivo frio é gravado depois do banco. Se ele ficou para trás, quem morreu por último falta nele, e a morte dela não se perde.</summary>
+    [Fact]
+    public void An_archive_that_fell_behind_does_not_erase_the_last_death()
+    {
+        var world = NewWorld();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var (first, last) = (world.Npcs[0], world.Npcs[1]);
+        foreach (var npc in new[] { first, last }) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Starvation);
+        var behind = new Dictionary<long, ColdTierArchive.NpcSummary> { [first.Id.Value] = ColdTierArchive.NpcSummary.From(first) };
+        foreach (var npc in new[] { first, last })
+        {
+            world.RemoveRelationshipsOf(npc.Id);
+            world.RemoveNpc(npc.Id);
+        }
+
+        var opened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        opened.RestoreColdArchive(behind);
+        Assert.Single(opened.HistoryIndex.ByEntity(last.Id));
+        Assert.Single(opened.HistoryIndex.ByEntity(first.Id));
+    }
+
     /// <summary>#217: quem voltou à vida continua com a morte de antes na história, também depois de salvar e reabrir.</summary>
     [Fact]
     public void Who_came_back_keeps_the_death_they_had()

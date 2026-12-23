@@ -19,18 +19,15 @@ public static class PeopleHistory
         sourceSystem is FaunaLifecycleSystem.SystemName or FloraLifecycleSystem.SystemName;
 
     /// <summary>Os fatos de bicho e de planta de um mundo salvo antes da #856.</summary>
-    internal static HashSet<FactId> OfCreatures(IEnumerable<Fact> facts, WorldState world)
-    {
-        bool archived = world.ColdArchive is { AllNpcSummaries.Count: > 0 }; // com o arquivo frio, quem não está em lugar nenhum não morreu aqui
-        return OfCreatures(facts, world.NextNpcId, world.Calendar, id =>
+    internal static HashSet<FactId> OfCreatures(IEnumerable<Fact> facts, WorldState world) =>
+        OfCreatures(facts, world.NextNpcId, world.Calendar, id =>
             world.FindNpc(new NpcId(id)) is { } npc ? new Life(true, npc.DeathDate?.TotalHours)
-            : archived ? new Life(true, world.ColdArchive!.Lookup(id)?.DeathDate?.TotalHours)
-            : default);
-    }
+            : world.ColdArchive?.Lookup(id) is { } dead ? new Life(true, dead.DeathDate?.TotalHours)
+            : default); // em nenhum dos dois: o arquivo frio é gravado depois do banco e pode faltar o último que entrou
 
     /// <summary>O fato não guarda quem o gravou; o que entrega o bicho é a forma do registro. Nascimento de gente tem quatro campos (filho, mãe,
     /// pai e casa); a ninhada tem três e a muda, dois. A morte de bicho traz só o número, como a de gente por fome: vale a hora em que a pessoa
-    /// morreu. Quando <paramref name="life"/> não a sabe (o arquivo frio não vai no snapshot), quem fala são os outros fatos: ela já não vivia
+    /// morreu. Quando <paramref name="life"/> não a sabe (o arquivo frio não vai no snapshot, ou está incompleto), quem fala são os outros fatos: ela já não vivia
     /// quando aquele foi escrito, já tinha chegado ao mundo, e só morre uma vez, na morte que só gente tem ou na primeira que sobra.</summary>
     public static HashSet<FactId> OfCreatures(IEnumerable<Fact> facts, long nextNpcId, WorldCalendar calendar, Func<long, Life> life)
     {
@@ -53,13 +50,14 @@ public static class PeopleHistory
             }
             else if (fact.Kind == WorldEventKind.DeadReturned)
             {
-                if (fact.Payload.Split('|') is [var who, _, var days, ..] && Number(who) is { } back && Number(days) is { } gone) returns.Add((back, fact.Tick, gone));
+                if (fact.Payload.Split('|') is [var who, _, var days, ..] && Number(who) is { } alive && Number(days) is { } gone) returns.Add((alive, fact.Tick, gone));
             }
             else if (DemographyDeath.IsNpcDeath(fact.Kind) && Number(fact.Payload.Split('|')[0]) is { } dead)
                 certain.Add((fact, dead));
         }
         // quem voltou à vida (#217) já não guarda a data daquela morte; a volta diz há quantos dias ela foi
-        bool Undone(Fact fact, long id) => returns.Any(r => r.Id == id && r.Tick >= fact.Tick && (r.Tick - fact.Tick) / calendar.HoursPerDay == r.Days);
+        var back = returns.ToLookup(r => r.Id);
+        bool Undone(Fact fact, long id) => back[id].Any(r => r.Tick >= fact.Tick && (r.Tick - fact.Tick) / calendar.HoursPerDay == r.Days);
         foreach (var (fact, id) in deaths)
         {
             if (Undone(fact, id)) continue;
