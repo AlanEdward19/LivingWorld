@@ -40,7 +40,7 @@ class Motor:
 		var name := String(command.command)
 		seen.append(name)
 		if paused and name != "hold":
-			return {"seq": command.seq, "ok": false, "status": 409, "body": {"error": "conflict: mundo pausado pelo admin"}}
+			return {"seq": command.seq, "ok": false, "status": 409, "error": "conflict: mundo pausado pelo admin"} # o formato do canal
 		var body: Dictionary = {"npcId": 7, "playerId": "p-1"}
 		match name:
 			"hold":
@@ -116,7 +116,7 @@ func _enter() -> void:
 
 
 func _leave() -> void:
-	for code in [KEY_W, KEY_D, KEY_F, KEY_SHIFT, KEY_SPACE, KEY_R]:
+	for code in [KEY_W, KEY_D, KEY_F, KEY_SHIFT, KEY_SPACE, KEY_R, KEY_1]:
 		_key(code, false)
 	_app.queue_free()
 	_app = null
@@ -223,6 +223,66 @@ func test_the_real_pause_menu_leaves_the_body_where_the_engine_has_it_with_the_k
 		else:
 			check(engine_from.distance_to(_motor.at) < 0.4, "%s: o motor não segue andando no rumo antigo (andou %.2f)" % [name, engine_from.distance_to(_motor.at)])
 		check(hud.fine.distance_to(_motor.at) < 0.02, "%s: o corpo está onde o motor o tem (longe %.2f)" % [name, hud.fine.distance_to(_motor.at)])
+	_leave()
+
+
+## #942: o admin pausa o mundo sem janela nenhuma aberta e sem o cliente saber: a primeira recusa já para o corpo.
+func test_an_admin_pause_without_a_window_stops_the_body_and_the_player_can_bring_the_time_back() -> void:
+	await _enter()
+	var hud = _app.player_hud
+	var said: Array = []
+	hud.warning.connect(func(text: String): said.append(text))
+	_key(KEY_W, true)
+	await _frames(20)
+	var from: Vector2 = hud.fine
+	_motor.pause(true)
+	await _frames(100)
+	check(not _app.modal.active, "preparo: nenhuma janela aberta")
+	check(from.distance_to(hud.fine) < 0.3, "o corpo para com o mundo (andou %.2f células)" % from.distance_to(hud.fine))
+	check(said.any(func(text: String): return "pausado" in text and "Aperte 1" in text), "diz o motivo e como voltar: %s" % [said])
+	check(hud.paused and hud._pause.visible and "Aperte 1" in hud._pause.text, "e a faixa fica enquanto durar (%s)" % hud._pause.text)
+	from = hud.fine
+	for code in [KEY_W, KEY_D, KEY_W, KEY_D]: # trocar de rumo não faz o corpo andar aos poucos
+		_key(code, not Input.is_key_pressed(code))
+		await _frames(4)
+	check(from.distance_to(hud.fine) < 0.02, "outra tecla também não anda (andou %.2f)" % from.distance_to(hud.fine))
+
+	_key(KEY_W, true)
+	await _frames(4)
+	from = hud.fine
+	_key(KEY_1, true)
+	_key(KEY_1, false)
+	check(not _motor.paused, "1 solta o mundo")
+	var worst := await _frames(30)
+	check(from.distance_to(hud.fine) > 2.0, "e o W ainda apertado volta a andar (%.2f)" % from.distance_to(hud.fine))
+	check(worst < Motor.SPEED * DT * 1.5, "sem salto num quadro (pior %.3f células)" % worst)
+	check(not hud.paused and not hud._pause.visible, "a faixa sai")
+	_leave()
+
+
+## Quem pausou solta o tempo em outro cliente, com a tecla já solta: o motor não segue no rumo de antes da pausa.
+func test_a_key_released_during_an_admin_pause_does_not_walk_the_engine_when_someone_else_resumes() -> void:
+	await _enter()
+	_app.clock_panel.set_control_enabled(false, "só o admin")
+	var hud = _app.player_hud
+	var said: Array = []
+	hud.warning.connect(func(text: String): said.append(text))
+	_key(KEY_W, true)
+	await _frames(20)
+	var engine_from: Vector2 = _motor.at
+	_motor.pause(true)
+	await _frames(20)
+	_key(KEY_W, false)
+	await _frames(20)
+	check(said.any(func(text: String): return "pausado" in text and "administra" in text and not "Aperte 1" in text), "sem o relógio, diz quem solta: %s" % [said])
+	_key(KEY_1, true)
+	_key(KEY_1, false)
+	await _frames(3)
+	check(_motor.paused, "e 1 não solta o que não é de quem joga")
+	_motor.pause(false)
+	var worst := await _frames(30)
+	check(engine_from.distance_to(_motor.at) < 0.4, "o motor não segue no rumo antigo (andou %.2f)" % engine_from.distance_to(_motor.at))
+	check(hud.fine.distance_to(_motor.at) < 0.02 and worst < Motor.SPEED * DT * 1.5, "o corpo está onde o motor o tem, sem salto (longe %.2f, pior %.3f)" % [hud.fine.distance_to(_motor.at), worst])
 	_leave()
 
 

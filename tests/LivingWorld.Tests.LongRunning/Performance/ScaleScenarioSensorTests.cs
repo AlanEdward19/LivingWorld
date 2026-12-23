@@ -91,6 +91,23 @@ public class ScaleScenarioSensorTests
         File.WriteAllText(path, baseline.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 
+    /// <summary>#153: aperta só o teto da alocação por tick; não regrava para cima.</summary>
+    [Fact]
+    [Trait("Category", "Scenario")]
+    [Trait("Category", "Measure")]
+    public void Record_scale_allocation_baseline_when_explicitly_requested()
+    {
+        if (Environment.GetEnvironmentVariable("LW_RECORD_SCALE_ALLOCATION") != "1") return;
+        string path = Path.Combine(BaselinesDir, "scale-sensor.json");
+        var baseline = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        foreach (int population in new[] { ScaleScenarioFixture.PopulationSmall, ScaleScenarioFixture.PopulationLarge })
+        {
+            var row = baseline[population.ToString()]!;
+            row["BytesAllocPerTick"] = Math.Min(row["BytesAllocPerTick"]!.GetValue<double>(), Math.Ceiling(MeasureTicks(population).BytesPerTick));
+        }
+        File.WriteAllText(path, baseline.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
+
     private static void AssertWithinBaseline(int initialPopulation)
     {
         var sample = Measure(initialPopulation);
@@ -147,6 +164,12 @@ public class ScaleScenarioSensorTests
 
     private static ScaleSensorSample Measure(int initialPopulation)
     {
+        var (micros, bytes) = MeasureTicks(initialPopulation);
+        return new ScaleSensorSample(micros, bytes, MeasureDiskBytesPerAliveNpcPerYear(initialPopulation));
+    }
+
+    private static (double MicrosPerAliveNpcTick, double BytesPerTick) MeasureTicks(int initialPopulation)
+    {
         var (world, clock) = ScaleScenarioFixture.CreateWorld((ulong)Seed, initialPopulation);
 
         GC.Collect();
@@ -166,11 +189,7 @@ public class ScaleScenarioSensorTests
         sw.Stop();
         long allocDelta = GC.GetTotalAllocatedBytes(precise: true) - beforeAlloc;
 
-        double microsPerAliveNpcTick = sw.Elapsed.TotalMicroseconds / Math.Max(1, aliveNpcTicks);
-        double bytesPerTick = (double)allocDelta / OneMonthTicks;
-        double bytesPerAliveNpcPerYear = MeasureDiskBytesPerAliveNpcPerYear(initialPopulation);
-
-        return new ScaleSensorSample(microsPerAliveNpcTick, bytesPerTick, bytesPerAliveNpcPerYear);
+        return (sw.Elapsed.TotalMicroseconds / Math.Max(1, aliveNpcTicks), (double)allocDelta / OneMonthTicks);
     }
 
     private static double MeasureDiskBytesPerAliveNpcPerYear(int initialPopulation)
