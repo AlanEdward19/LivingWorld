@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Cities.Buildings;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Performance;
