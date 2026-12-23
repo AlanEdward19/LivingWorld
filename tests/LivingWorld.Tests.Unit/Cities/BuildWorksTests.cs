@@ -435,4 +435,34 @@ public class BuildWorksTests
         Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.Fired);
         Assert.Empty(work.Crew);
     }
+
+    /// <summary>#923: o casal que mora de favor encomenda a casa dele; se um jogador conduz um dos dois, ninguém o muda nem gasta o dinheiro dele numa obra.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_household_of_a_conducted_adult_does_not_get_a_new_house_on_its_own(bool conducted)
+    {
+        var (world, clock, sink) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0 });
+        var (a, b) = Singles(world);
+        foreach (var spouse in new[] { a, b }) spouse.TryDebitWallet(spouse.Wallet);
+        MarriageSystem.Marry(world, Ctx(world, sink), a, b);
+        var couple = world.FindHousehold(a.Household!.Value)!;
+        var roof = couple.Dwelling;
+        if (conducted) Assert.True(b.Incarnate("alan").IsSuccess);
+
+        bool Ordered() => world.Ground!.Builds.Any(w => w.Household == couple.Id.Value);
+        for (int h = 0; h < 24 * 10 && !Ordered(); h++)
+        {
+            clock.Run(world, 1);
+            if (!conducted) continue;
+            long now = world.CurrentDate.TotalHours; // sem ordem ele não bebe: o teste é a casa, não a sede (#908)
+            b.SetThirst(100, now);
+            b.SetHunger(100, now);
+            b.SetSleep(100, now);
+        }
+
+        Assert.True(a.IsAlive && b.IsAlive);
+        Assert.Equal(!conducted, Ordered());
+        Assert.Equal(roof, couple.Dwelling);
+    }
 }

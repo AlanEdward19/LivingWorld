@@ -362,4 +362,34 @@ public class HormonesTests
 
         Assert.InRange(Preterm(NatalitySystem.PretermRisk(rules.Endocrine, teen, 16, twins: true)) / Preterm(1.0), 6.0, 12.0);
     }
+
+    /// <summary>#923: um filho não vem sozinho para quem um jogador conduz, no casamento ou no namoro, seja a mãe, seja o pai; solto o corpo, volta a vir.</summary>
+    [Theory]
+    [InlineData(true, "ninguém")]
+    [InlineData(true, "a mãe")]
+    [InlineData(true, "o pai")]
+    [InlineData(false, "ninguém")]
+    [InlineData(false, "a mãe")]
+    [InlineData(false, "o pai")]
+    public void A_conducted_person_does_not_conceive_on_their_own(bool married, string conducted)
+    {
+        var (world, woman, man) = Courting(UnionRules.Medieval with { Intimacy = IntimacyRules.Medieval with { CourtingPerMonth = 1 } });
+        if (married)
+        {
+            world = World();
+            (woman, man) = (Person(world, Sex.Female, 25), Person(world, Sex.Male, 27));
+            Home(world, woman, man);
+            Wed(woman, man);
+        }
+        var body = conducted == "a mãe" ? woman : conducted == "o pai" ? man : null;
+        if (body is not null)
+        {
+            Assert.True(body.Incarnate("alan").IsSuccess);
+            Assert.Equal(int.MaxValue, MonthsToConceive(world, woman, 6));
+            body.ReleaseController();
+        }
+
+        Assert.NotEqual(int.MaxValue, MonthsToConceive(world, woman, 6));
+        Assert.Equal(man.Id.Value, woman.Reproduction!.Pregnancy!.FatherId);
+    }
 }

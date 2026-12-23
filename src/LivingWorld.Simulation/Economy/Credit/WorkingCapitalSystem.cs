@@ -13,7 +13,7 @@ namespace LivingWorld.Simulation.Economy.Credit;
 /// <summary>Capital de giro (AD-155), <c>Monthly</c>, antes da folha. A oficina de dono cujo caixa não cobre a folha do mês: (1) o dono
 /// põe do bolso o que o casal tem acima da reserva da casa; (2) se o negócio tem freguesia (a venda que a conta promete passa da folha),
 /// ele pede emprestado alguns meses de folha, com a oficina em garantia (<see cref="Lending"/>: parente, conhecido, o rico da vila, o
-/// tesouro da cidade); (3) o que ainda falta ele corta: demite os últimos que entraram, nunca ele mesmo, até a folha caber no caixa.
+/// tesouro da cidade), salvo se um jogador conduz o dono, que decide ele mesmo se empenha a oficina (#923); (3) o que ainda falta ele corta: demite os últimos que entraram, nunca ele mesmo, até a folha caber no caixa.
 /// (4) A casa sem comida e sem dinheiro para o mês pede emprestado a parente ou conhecido (<see cref="FoodCredit"/>).
 /// A oficina sem dono é da cidade, que a cobre (<see cref="OwnerDrawSystem"/>). Consumidores: a folha paga (<see cref="WagePaymentSystem"/>),
 /// a parcela que o <see cref="CreditSystem"/> cobra e o desempregado que procura trabalho (<see cref="EmploymentSystem"/>).</summary>
@@ -65,6 +65,7 @@ public sealed class WorkingCapitalSystem(LivingWorld.Domain.Population.Skills.Sk
     /// ao caixa. Devolve quanto da falta ele cobriu.</summary>
     private long Borrow(WorldState world, TickContext ctx, CreditRules rules, VentureRules venture, Npc owner, Workplace shop, long due)
     {
+        if (owner.ControllerId is not null) return 0; // #923: empenhar a oficina é de quem conduz; o credor a tomaria no calote
         if (world.Credit?.Loans.Any(l => l.Workplace == shop.Id.Value && l.Purpose == LoanPurpose.Working) == true) return 0;
         if (VentureTrade.Of(world, skillsRules, shop.LocationType.Id) is not { } trade) return 0;
         var plan = VenturePlan.For(world, venture, trade, shop.City, self: shop);
@@ -77,7 +78,8 @@ public sealed class WorkingCapitalSystem(LivingWorld.Domain.Population.Skills.Sk
         return offer.Amount;
     }
 
-    /// <summary>Demite os que entraram por último (o fim da lista), nunca o dono, até a folha caber no caixa.</summary>
+    /// <summary>Demite os que entraram por último (o fim da lista), nunca o dono, até a folha caber no caixa. #923: também na oficina de quem é conduzido: não é uma
+    /// escolha do dono, é quem não recebe que sai, e nada dele é empenhado.</summary>
     private static void LayOff(WorldState world, TickContext ctx, Workplace shop, Npc owner)
     {
         while (true)

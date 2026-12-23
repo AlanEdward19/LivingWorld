@@ -131,8 +131,8 @@ public sealed class MigrationSystem : ISimulationSystem
         }
     }
 
-    /// <summary>#923: mora na casa um adulto conduzido por um jogador: a casa só muda de cidade se ele decidir.</summary>
-    private static bool HasConductedAdult(WorldState world, Household household)
+    /// <summary>#923: mora na casa um adulto conduzido por um jogador: a casa só muda de cidade, ou de teto dentro dela, se ele decidir.</summary>
+    internal static bool HasConductedAdult(WorldState world, Household household)
     {
         foreach (var id in household.Members)
             if (world.FindNpc(id) is { IsAlive: true, ControllerId: not null } member

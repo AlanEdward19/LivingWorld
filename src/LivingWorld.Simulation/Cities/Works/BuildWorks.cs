@@ -135,7 +135,7 @@ public static class BuildWorks
     // ---------------------------------------------------------------- casa nova
 
     /// <summary>Casas que precisam de moradia, em ordem de id, uma vez por semana cada (pelo id e pelo dia): muda para uma casa vazia
-    /// da cidade se houver; senão abre a obra.</summary>
+    /// da cidade se houver; senão abre a obra. #923: a casa onde mora um adulto conduzido por um jogador não se muda nem encomenda casa sozinha.</summary>
     private static void StartHouses(WorldState world, TickContext ctx)
     {
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
@@ -164,7 +164,7 @@ public static class BuildWorks
                     members.Add(npc);
                     adult |= IsAdult(world, npc);
                 }
-            if (!adult) continue;
+            if (!adult || LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) continue;
             if (TakeVacant(world, city, household, tenants, members)) continue;
             if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
         }

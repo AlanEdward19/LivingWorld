@@ -708,4 +708,44 @@ public sealed class CreditTests
 
         Assert.Equal(conducted, spouse.Wallet.Amount == 50_000);
     }
+
+    /// <summary>#923: a folha que não fecha empenha a oficina de quem ninguém conduz; a do jogador, não: sem dívida não há o que o credor tomar.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_shop_of_a_conducted_owner_is_not_pledged_for_the_payroll(bool conducted)
+    {
+        var v = Make(credit: ScenarioRunner.DefaultEconomyRules.Credit! with { WorkingTermMonths = 60, MaxInstallmentShare = 1 }); // a parcela cabe: o que decide é quem conduz
+        var owner = Smith(v, Person(v.World, "dono", 35), 50_000);
+        var shop = Found(v, owner)!;
+        Person(v.World, "rico", 50).CreditWallet(new Money(1_000_000));
+        owner.TryDebitWallet(owner.Wallet);
+        shop.TryDebitTreasury(shop.Treasury);
+        if (conducted) Assert.True(owner.Incarnate("alan").IsSuccess);
+
+        new WorkingCapitalSystem(ScenarioRunner.DefaultSkillsRules).Tick(v.World, v.Ctx);
+
+        Assert.Equal(conducted ? 0 : 1, v.World.Credit?.Loans.Count(l => l.Borrower == owner.Id.Value && l.Workplace == shop.Id.Value) ?? 0);
+        Assert.Equal((false, (NpcId?)owner.Id), (shop.Closed, shop.Owner));
+    }
+
+    /// <summary>#923, declarado: na oficina de quem é conduzido, o último que entrou ainda sai quando o caixa não paga a folha.</summary>
+    [Fact]
+    public void The_last_hired_still_leaves_the_shop_of_a_conducted_owner_who_cannot_pay()
+    {
+        var v = Make();
+        var owner = Smith(v, Person(v.World, "dono", 35), 50_000);
+        var shop = Found(v, owner)!;
+        var worker = Person(v.World, "ajudante", 25);
+        shop.Hire(worker.Id);
+        worker.Hire(shop.Id);
+        owner.TryDebitWallet(owner.Wallet);
+        shop.TryDebitTreasury(shop.Treasury);
+        shop.CreditTreasury(new Money(Payroll.Due(v.World, shop).Sum(d => d.Wage.Amount) - 1));
+        Assert.True(owner.Incarnate("alan").IsSuccess);
+
+        new WorkingCapitalSystem(ScenarioRunner.DefaultSkillsRules).Tick(v.World, v.Ctx);
+
+        Assert.Equal((shop.Id, (WorkplaceId?)null), (owner.Employer!.Value, worker.Employer));
+    }
 }

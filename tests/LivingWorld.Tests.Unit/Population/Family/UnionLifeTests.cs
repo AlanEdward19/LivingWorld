@@ -552,4 +552,57 @@ public class UnionLifeTests
             Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
         }
     }
+
+    /// <summary>#923: com os dois conduzidos ninguém está esperando: os meses do noivo só contam a partir de quando um dos dois é solto.</summary>
+    [Fact]
+    public void The_months_when_both_fiances_are_conducted_do_not_count_as_waiting()
+    {
+        var world = World(UnionRules.Medieval with { EngagementWaitMonthsValue = 3 });
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        Assert.True(groom.Incarnate("alan").IsSuccess);
+        Assert.True(bride.Incarnate("bia").IsSuccess);
+        var ctx = Ctx(world);
+        ctx.ScheduleEvent(ctx.CurrentTick + 24, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+        var clock = new WorldClock([new CourtshipSystem()]);
+
+        clock.Run(world, 5 * Calendar.HoursPerMonth);
+        bride.ReleaseController();
+        clock.Run(world, 2 * Calendar.HoursPerMonth);
+        Assert.Equal((NpcId?)groom.Id, bride.CourtingWith); // sete meses depois da data, mas só dois de espera
+
+        clock.Run(world, 2 * Calendar.HoursPerMonth);
+        Assert.Null(bride.CourtingWith);
+    }
+
+    /// <summary>#923: o encontro casual não escolhe quem é conduzido, e o amante conduzido não vira pai sozinho.</summary>
+    [Fact]
+    public void A_conducted_man_is_neither_the_casual_partner_nor_the_father_by_affair()
+    {
+        var world = World(UnionRules.Medieval with { AffairPaternityShare = 1.0 });
+        var woman = Person(world, Sex.Female, 25);
+        var favourite = Person(world, Sex.Male, 27);
+        var second = Person(world, Sex.Male, 28);
+        foreach (var (man, affection) in new[] { (favourite, 95), (second, 85) })
+            foreach (var (from, to) in new[] { (woman, man), (man, woman) })
+                world.GetOrCreateRelationship(new RelationshipKey(from.Id, to.Id), 0).CopyAxesFrom(Relationship.FromAxes(affection, affection, 50, 0, 0));
+        Npc? Casual() => LivingWorld.Simulation.Population.Lifecycle.NatalitySystem.NonMaritalPartner(world, woman, IntimacyRules.Medieval, world.CurrentDate.TotalHours, out _);
+        Assert.Same(favourite, Casual());
+        woman.SetUnion(new UnionState(Unions: 1, AffairWith: favourite.Id.Value));
+        favourite.SetUnion(new UnionState(AffairWith: woman.Id.Value));
+        Assert.Same(favourite, UnionSystem.BiologicalFather(world, Ctx(world), woman, second));
+
+        Assert.True(favourite.Incarnate("alan").IsSuccess);
+
+        Assert.Same(second, UnionSystem.BiologicalFather(world, Ctx(world), woman, second));
+        woman.SetUnion(null);
+        favourite.SetUnion(null);
+        Assert.Same(second, Casual());
+        Assert.True(woman.Incarnate("bia").IsSuccess);
+        Assert.Null(Casual());
+    }
 }

@@ -311,12 +311,12 @@ public sealed class UnionSystem : ISimulationSystem
     }
 
     /// <summary>O pai biológico de uma concepção (AD-136): o marido, ou, se a mulher tem caso em curso com um homem vivo,
-    /// o amante na fração <see cref="UnionRules.AffairPaternityShare"/>. Sorteio próprio, só aberto quando há caso.</summary>
+    /// o amante na fração <see cref="UnionRules.AffairPaternityShare"/>. Sorteio próprio, só aberto quando há caso. #923: o amante que um jogador conduz não vira pai sozinho.</summary>
     public static Npc BiologicalFather(WorldState world, TickContext ctx, Npc mother, Npc husband)
     {
         var rules = world.FamilyRules.Unions;
         if (!rules.Enabled || mother.Union?.AffairWith is not { } loverId) return husband;
-        if (world.FindNpc(new NpcId(loverId)) is not { IsAlive: true, Sex: Sex.Male } lover
+        if (world.FindNpc(new NpcId(loverId)) is not { IsAlive: true, Sex: Sex.Male, ControllerId: null } lover
             || lover.Union?.AffairWith != mother.Id.Value) return husband;
         var rng = ctx.StreamFor("paternity", unchecked(mother.Id.Value * 1_000_003L + ctx.CurrentTick));
         return rng.NextDouble() < rules.AffairPaternityShare ? lover : husband;
