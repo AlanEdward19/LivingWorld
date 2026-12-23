@@ -348,6 +348,12 @@ func test_an_own_building_type_writes_the_blocks_the_engine_already_reads() -> v
 	eq(WorldEditor.read_building_types(second).map(func(t): return t.id), [100, 101], "o segundo tipo tem número próprio")
 	var bare: String = WorldEditor.without_building_type(WorldEditor.without_building_type(second, 101), 100)
 	check(not '"100"' in bare and WorldEditor.read_building_types(bare).is_empty(), "tirar não deixa sobra")
+	var named := '{"Descriptors":{"Ideology":[{"Id":1,"Name":"Ordem","RangeMin":0.50}],"LocationType":[{"Id":2,"Name":"Oficina","Explanation":"ferro"}]},"LocationTypeIds":[]}'
+	var more: String = WorldEditor.with_building_type(named, {"id": -1, "name": "Escola"})
+	eq(WorldEditor.read_building_types(more).map(func(t): return t.name), ["Escola"], "os nomes de fábrica não são tipos da pessoa")
+	eq(JSON.parse_string(more).Descriptors.LocationType, [{"Id": 2.0, "Name": "Oficina", "Explanation": "ferro"}, {"Id": 100.0, "Name": "Escola"}], "e ficam na lista")
+	check('"RangeMin":0.50' in more, "o resto dos nomes sai como veio")
+	eq(JsonRaw.set_member("{}", "a", "1"), '{"a":1}', "objeto vazio não ganha vírgula")
 	var recipe := {"Inputs": {}, "Outputs": {"4": 6.0}, "MaxWorkersPerCycle": 6.0}
 	var makes: String = WorldEditor.with_building_type(SCENARIO, {"id": -1, "name": "Tecelagem", "furnishings": [], "rooms": [], "recipe": recipe})
 	eq(WorldEditor.read_recipes(makes).get("100"), recipe, "o que produz vai para Recipes, que o motor já lê")

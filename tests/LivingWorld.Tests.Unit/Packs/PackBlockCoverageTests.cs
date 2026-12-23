@@ -20,11 +20,11 @@ public class PackBlockCoverageTests
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
         ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
+        ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}]}"""),
         ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CultureIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["LocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["LifeTableBrackets"] = new("""[{"MinAgeYears":0,"MaxAgeYears":89,"BaseAnnualMortality":0.02}]""", "\"LifeTableBrackets\""),
-        ["BuildingTypes"] = new("""[{"Id":1,"Name":"Estufa"}]""", Invalid: """[{"Id":1}]"""),
         ["MaxLongevityYears"] = new("89", "\"MaxLongevityYears\""),
         ["FertilityMinAge"] = new("17", "\"FertilityMinAge\""),
         ["FertilityMaxAge"] = new("44", "\"FertilityMaxAge\""),
@@ -128,7 +128,7 @@ public class PackBlockCoverageTests
     }
 
     /// <summary>O que só dá nome ou desenho e nenhum sistema lê: chega ao cenário validado, não ao estado do motor.</summary>
-    private static readonly string[] NotInWorldHash = ["Descriptors", "Presentation", "BuildingTypes"];
+    private static readonly string[] NotInWorldHash = ["Descriptors", "Presentation"];
 
     public static TheoryData<string> Blocks() => [.. PackBlockRegistry.Default.Blocks.Select(b => b.Id).Where(id => id != "Descriptors")];
 

@@ -27,8 +27,9 @@ ou bloqueando a passagem · tipo de cômodo que o lugar não tem.
 
 Um tipo novo é um número (em `LocationTypeIds`, se a lista não for vazia: vazia quer dizer "qualquer tipo") com o que o cenário já sabia dizer:
 `Furnishings["100"]` (móveis), `Rooms.plans["100"]` (cômodos), `Recipes["100"]` (o que produz) e `LocationTypeByProfession` (quem trabalha ali).
-Sem produzir nada o lugar não dá renda, e as pessoas escolhem outro emprego. O bloco novo `BuildingTypes: [{"Id":100,"Name":"Casa de chá"}]` dá só o **nome**, que aparece
-na ficha do prédio e nos textos; fica no mundo salvo e não entra no hash (é apresentação).
+Sem produzir nada o lugar não dá renda, e as pessoas escolhem outro emprego. O **nome** vai onde todo período diz os seus, em
+`Descriptors.LocationType` (`{"Id":100,"Name":"Casa de chá"}`; a tela usa de 100 para cima): aparece na ficha e nos textos, fica no mundo salvo (#732) e não
+entra no hash.
 
 ## Poder próprio
 

@@ -36,7 +36,7 @@ public class CreatorDeterminismTests
         var root = JsonNode.Parse(File.ReadAllText(source))!.AsObject();
         LivingWorld.Simulation.Objects.DefaultObjects.AddTo(root);
         root["LocationTypeIds"]!.AsArray().Add(100);
-        root["BuildingTypes"] = JsonNode.Parse("""[{"Id":100,"Name":"Casa de chá"}]""");
+        root["Descriptors"] = JsonNode.Parse("""{"LocationType":[{"Id":100,"Name":"Casa de chá"}]}""");
         root["AuthoredHouseholds"] = JsonNode.Parse($$$"""
             [{"Members":[{"Name":"Ana","Sex":"Female","AgeYears":30,"ProfessionId":1,"Spouse":1},{"Name":"Beto","Sex":"Male","AgeYears":32,"ProfessionId":2,"Spouse":0}],
               "Plan":{"Floors":[{"Rows":["aaaaa","aaaaa","aaaaa","aaaaa"],"Rooms":{"a":"quarto"}}],"Door":[2,3],

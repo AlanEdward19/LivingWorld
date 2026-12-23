@@ -355,6 +355,9 @@ public static class WorldSnapshot
         rehydrated.UsePresentation(
             node.TryGetPropertyValue(nameof(WorldState.Presentation), out var presentationNode) && presentationNode is not null
                 ? presentationNode.Deserialize<LivingWorld.Simulation.Packs.Presentation.WorldPresentation>(JsonOptions) : null);
+        rehydrated.DeclareNames( // #732: ausentes no mundo que não difere do período e no salvo antigo
+            node.TryGetPropertyValue(nameof(WorldState.DeclaredNames), out var namesNode) && namesNode is not null
+                ? namesNode.Deserialize<LivingWorld.Domain.Naming.WorldNames>(JsonOptions) : null);
         rehydrated.UseInvention(
             node.TryGetPropertyValue("InventionRules", out var inventionRulesNode) && inventionRulesNode is not null
                 ? inventionRulesNode.Deserialize<LivingWorld.Domain.Invention.InventionRules>(JsonOptions) : null,
@@ -418,9 +421,6 @@ public static class WorldSnapshot
         rehydrated.UseWeather( // AD-180: ausente = mundo antigo ou tempo desligado (o tempo nasce no próximo dia)
             node.TryGetPropertyValue("Weather", out var weatherNode) && weatherNode is not null
                 ? weatherNode.Deserialize<LivingWorld.Simulation.Climate.WeatherLedger>(JsonOptions) : null);
-        rehydrated.UseBuildingTypes( // #46: ausente = nenhum tipo de prédio próprio
-            node.TryGetPropertyValue("BuildingTypes", out var buildingTypesNode) && buildingTypesNode is not null
-                ? buildingTypesNode.Deserialize<List<LivingWorld.Domain.Cities.Buildings.BuildingTypeLabel>>(JsonOptions) : null);
         rehydrated.UsePoolLife( // #212: ausente = quem sai do agregado chega sozinho
             node.TryGetPropertyValue("PoolLife", out var poolLifeNode) && poolLifeNode is not null
                 ? poolLifeNode.Deserialize<LivingWorld.Domain.Cities.PoolLifeRules>(JsonOptions) : null);

@@ -49,7 +49,7 @@ static func set_member(text: String, key: String, raw_value: String) -> String:
 	if close < 0:
 		return text
 	var before := text.substr(0, close).rstrip(" \t\n\r")
-	return before + ',"%s":%s' % [key, raw_value] + text.substr(close)
+	return before + ("" if before.ends_with("{") else ",") + '"%s":%s' % [key, raw_value] + text.substr(close)
 
 
 ## Tira o membro do topo `key`, com a vírgula que sobraria; texto igual se ele não existe.

@@ -36,6 +36,7 @@ const Ambience := preload("res://Scenes/ambience.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
 const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
+const MultiverseGate := preload("res://Scenes/multiverse/multiverse_gate.gd")
 const FirstSteps := preload("res://Scenes/first_steps.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -397,6 +398,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.stage.slot_sources.append(app.player_frame)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
+	app.player_frame.focus.wanted = func() -> bool: return app.settings == null or app.settings.fight_focus # #929
 	app.player_frame.chosen.connect(func(entry: Dictionary): app.player_hud.interact(entry))
 	app.player_frame.speed_chosen.connect(func(speed: int): app.player_hud.set_speed(speed)) # #260: pausa/1×/2×/3× no HUD
 	app.player_frame.go_now_requested.connect(func(): app.player_hud.go_now()) # #267: o turno sem armadilha
@@ -734,6 +736,7 @@ static func _overlays(app, ui: Control) -> void:
 	app.pause_menu.quit_pressed.connect(func(): app.quit_requested.emit())
 	app.pause_menu.help_pressed.connect(func(): app.first_steps.open_help())
 	ui.add_child(app.pause_menu)
+	app.multiverse = MultiverseGate.new(app) # #695
 	_popups(app)
 	app.curtain = ColorRect.new()
 	app.curtain.color = Color("0d1420")

@@ -5,6 +5,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Population;
 
 namespace LivingWorld.Api.Creator;
@@ -97,8 +98,8 @@ public static class CreatorBlocks
 
         // os mesmos leitores do cenário; móvel e cômodo que o catálogo padrão não tem valem como o bloco diz (o mundo confere o dele)
         const string Id = "100";
-        var root = new JsonObject { ["BuildingTypes"] = new JsonArray(new JsonObject { ["Id"] = 100, ["Name"] = text }) };
-        if (BuildingTypesLoader.Load(root).Error is { } named) return named.Replace("BuildingTypes[0].", "", StringComparison.Ordinal);
+        var root = new JsonObject { ["Descriptors"] = new JsonObject { ["LocationType"] = new JsonArray(new JsonObject { ["Id"] = 100, ["Name"] = text }) } };
+        if (PeriodDescriptorsLoader.Load(root.ToJsonString()).Error is { } named) return named.Replace("Descriptors.LocationType[].", "", StringComparison.Ordinal);
         DefaultObjects.AddTo(root);
         Declare(root["Objects"]!.AsArray(), body["Furnishings"]!.AsArray());
         Declare(root["Rooms"]!["kinds"]!.AsArray(), body["Rooms"]!.AsArray());

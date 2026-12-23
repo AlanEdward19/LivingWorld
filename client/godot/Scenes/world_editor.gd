@@ -48,6 +48,11 @@ static func with_size(text: String, width: int, height: int) -> String:
 	return with_settlements(out, settlements)
 
 
+## #695: liga o multiverso (voltar no tempo e mudar de linha) com as regras do motor; quem já o traz fica com as suas.
+static func with_timelines(text: String) -> String:
+	return text if JsonRaw.member(text, "Multiverse") not in ["", "null"] else JsonRaw.set_member(text, "Multiverse", "{}")
+
+
 static func with_population(text: String, count: int) -> String:
 	return JsonRaw.replace_member(text, "InitialPopulation", str(clampi(count, 1, MAX_POPULATION)))
 
@@ -357,13 +362,13 @@ const FIRST_OWN_TYPE := 100 ## acima dos tipos que os cenários de fábrica usam
 
 ## [{id, name, furnishings: [móvel], rooms: [cômodo], recipe: {o que produz}}]
 static func read_building_types(text: String) -> Array:
-	var own = _parse(text, "BuildingTypes")
+	var own: Array = _place_names(text).filter(func(item): return int(item.Id) >= FIRST_OWN_TYPE)
 	var furnishings = _parse(text, "Furnishings")
 	var rooms = _parse(text, "Rooms")
 	var plans: Dictionary = rooms.get("plans", {}) if rooms is Dictionary else {}
 	var recipes := read_recipes(text)
 	var out: Array = []
-	for item in own if own is Array else []:
+	for item in own:
 		var key := str(int(item.Id))
 		out.append({"id": int(item.Id), "name": String(item.Name),
 			"furnishings": furnishings.get(key, []) if furnishings is Dictionary else [], "rooms": plans.get(key, []), "recipe": recipes.get(key, {})})
@@ -376,7 +381,21 @@ static func read_recipes(text: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## Põe ou troca um tipo (`id` < 0 = novo): o nome em `BuildingTypes`, a mobília em `Furnishings` e os cômodos em `Rooms.plans`, os blocos que o motor já lê.
+## Os nomes de tipo de local que o cenário declara (`Descriptors.LocationType`), os de fábrica e os da pessoa.
+static func _place_names(text: String) -> Array:
+	var names = _parse(text, "Descriptors")
+	var places = names.get("LocationType") if names is Dictionary else null
+	return places if places is Array else []
+
+
+static func _with_place_names(text: String, places: Array) -> String:
+	var names := JsonRaw.member(text, "Descriptors")
+	if names == "":
+		return JsonRaw.set_member(text, "Descriptors", emit({"LocationType": places}))
+	return JsonRaw.replace_member(text, "Descriptors", JsonRaw.set_member(names, "LocationType", emit(places)))
+
+
+## Põe ou troca um tipo (`id` < 0 = novo): o nome em `Descriptors.LocationType`, a mobília em `Furnishings` e os cômodos em `Rooms.plans`, os blocos que o motor já lê.
 static func with_building_type(text: String, type: Dictionary) -> String:
 	var ids: Array = _whole_numbers(text, "LocationTypeIds")
 	var id := int(type.get("id", -1))
@@ -388,10 +407,13 @@ static func with_building_type(text: String, type: Dictionary) -> String:
 	if not ids.is_empty() and not (id in ids):
 		ids.append(id)
 	var out := JsonRaw.set_member(text, "LocationTypeIds", emit(ids))
-	var labels: Array = read_building_types(text).filter(func(t): return t.id != id).map(func(t): return {"Id": t.id, "Name": t.name})
-	labels.append({"Id": id, "Name": String(type.name)})
-	labels.sort_custom(func(a, b): return a.Id < b.Id)
-	out = JsonRaw.set_member(out, "BuildingTypes", emit(labels))
+	var places: Array = _place_names(text)
+	var at := places.find_custom(func(item): return int(item.Id) == id)
+	if at < 0:
+		places.append({"Id": id, "Name": String(type.name)})
+	else:
+		places[at].Name = String(type.name)
+	out = _with_place_names(out, places)
 	out = _with_entry(out, "Furnishings", "", str(id), type.get("furnishings", []))
 	out = _with_entry(out, "Recipes", "", str(id), type.get("recipe", {}))
 	return _with_entry(out, "Rooms", "plans", str(id), type.get("rooms", []))
@@ -401,7 +423,7 @@ static func without_building_type(text: String, id: int) -> String:
 	var ids: Array = _whole_numbers(text, "LocationTypeIds")
 	var kept := ids.filter(func(other): return int(other) != id)
 	var out := JsonRaw.set_member(text, "LocationTypeIds", emit(ids if kept.is_empty() else kept)) # vazia passaria a valer "qualquer tipo"
-	out = JsonRaw.set_member(out, "BuildingTypes", emit(read_building_types(text).filter(func(t): return t.id != id).map(func(t): return {"Id": t.id, "Name": t.name})))
+	out = _with_place_names(out, _place_names(text).filter(func(item): return int(item.Id) != id))
 	out = _with_entry(out, "Furnishings", "", str(id), null)
 	out = _with_entry(out, "Recipes", "", str(id), null)
 	return _with_entry(out, "Rooms", "plans", str(id), null)

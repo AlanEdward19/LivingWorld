@@ -16,8 +16,8 @@ servidor valida, o motor é a fonte da verdade, e mundo sem conteúdo novo conti
   leitos, vagas e pontos de uso são contados do desenho. Fica no mundo salvo, junto da forma do prédio, e entra no hash.
 - **Quem desenhou escolheu o lugar**: o que não cabe (água, outro prédio, o largo da praça, porta sem saída) é recusado com o motivo, nunca
   mudado de lugar. O local sem planta segue indo para o lote vizinho, como antes. Os desenhados sobem primeiro.
-- **Tipo de prédio próprio**: um número novo nos blocos que já existiam (`Furnishings`, `Rooms.plans`, `Recipes`). O bloco novo `BuildingTypes` dá
-  só o nome; é apresentação, salva no mundo e fora do hash.
+- **Tipo de prédio próprio**: um número novo nos blocos que já existiam: `Furnishings`, `Rooms.plans`, `Recipes` e, para o nome,
+  `Descriptors.LocationType`. Nenhum bloco novo.
 - **Poder**: um item de `Extraordinary.Descriptors`, sem formato novo. O criador só oferece o que o motor executa: nada no mundo dispara um poder
   `Triggered`, então a conferência do criador o recusa. O cenário escrito à mão continua aceitando a palavra, para não quebrar arquivo existente.
 - **Modelo**: o texto do bloco, guardado fora do mundo (um arquivo por modelo em `<pasta dos mundos>/templates`) e devolvido sem mudar um byte.
@@ -26,7 +26,7 @@ servidor valida, o motor é a fonte da verdade, e mundo sem conteúdo novo conti
   errado). Ler e conferir não gravam nada e seguem abertos.
 
 ## Quem decidiu o quê
-- **Falta o dono confirmar**: o formato `Plan`/`BuildingTypes`, as rotas `/creator/*` e a pasta dos modelos.
+- **Falta o dono confirmar**: o formato `Plan`, as rotas `/creator/*` e a pasta dos modelos.
 - **Pedido pelo orquestrador na revisão do PR, que declara agir por delegação**: aceitar o formato por só acrescentar, exigir admin fora do
   loopback, a regra do largo e a recusa de `Triggered`.
 
