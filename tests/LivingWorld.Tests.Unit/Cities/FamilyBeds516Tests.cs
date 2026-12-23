@@ -225,9 +225,11 @@ public class FamilyBeds516Tests
     /// <summary>#894: a conta mudou com gente já deitada: um irmão mais velho volta para a família com o mais novo dormindo no lugar que passa a ser dele. Sem <c>Needs</c> ninguém é tirado da cama, então quem
     /// chega se deita noutro lugar vazio, e na noite seguinte cada um está no seu. Com cama para todos (<c>max</c> 8) e no chão (<c>max</c> 1).</summary>
     [Theory]
-    [InlineData(8)]
-    [InlineData(1)]
-    public void Who_arrives_never_lies_on_someone_already_asleep(int max)
+    [InlineData(8, false)]
+    [InlineData(1, false)]
+    [InlineData(8, true)]
+    [InlineData(1, true)]
+    public void Who_arrives_never_lies_on_someone_already_asleep(int max, bool parentsLast)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["FamilyBeds"]!["-1"]!["max"] = max;
@@ -252,10 +254,14 @@ public class FamilyBeds516Tests
             var occupancy = new LivingWorld.Simulation.Cities.BuildingOccupancySystem();
             var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
             foreach (var npc in world.Npcs) if (npc.Interior is not null) npc.ExitBuilding();
-            Sleep(family.Members);
+            var parents = family.Members.Where(m => world.FindNpc(m)!.Spouse is { } s && family.Members.Contains(s)).Take(2).ToArray(); // com os pais ainda de pé, a cama deles está vazia: quem chega não a toma, e eles não se deitam com ele
+            Sleep(parentsLast ? [.. family.Members.Except(parents)] : family.Members);
             var before = world.FindNpc(kids[2].Id)!.Interior;
             family.AddMember(late);
             Sleep([late]);
+            if (parentsLast) Sleep(parents);
+            Assert.Equal(world.FindNpc(parents[0])!.Interior, world.FindNpc(parents[1])!.Interior); // o casal dorme junto, na cama dele
+            Assert.Equal(FamilyBeds.SpotOf(world, world.FindNpc(parents[0])!, home)!.Value.Cell, world.FindNpc(parents[0])!.Interior!.LocalCell);
 
             Assert.Equal(before, world.FindNpc(kids[2].Id)!.Interior); // ninguém foi tirado de onde dorme
             foreach (var place in family.Members.Select(m => world.FindNpc(m)!).GroupBy(n => n.Interior!).Where(g => g.Count() > 1))
@@ -354,6 +360,94 @@ public class FamilyBeds516Tests
             npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
             return SleepPlace.Settle(world, npc);
         }
+    }
+
+    /// <summary>#894: o mesmo num mundo com <c>Needs</c>: o filho volta com outro dormindo na cama que é dele e os pais ainda de pé. Ele não se deita na cama do casal, nem com quem está na sua, e os pais dormem juntos.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(1)]
+    public void In_a_world_with_needs_only_a_couple_shares_a_bed(int max)
+    {
+        var root = SandboxFixtures.Parse();
+        root["FamilyBeds"] = JsonNode.Parse($$$"""{"-1":{"object":"bed","max":{{{max}}}}}""");
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var world = loaded.Value.World;
+        LivingWorld.Domain.Population.Npc Named(string name) => world.Npcs.Single(n => n.Name.StartsWith(name, StringComparison.Ordinal));
+        var father = Named("Seu Joaquim");
+        var family = world.Households.Single(h => h.Members.Contains(father.Id));
+        var home = world.FindBuilding(family.Dwelling!.Value)!;
+        var mother = world.Npcs.First(n => n.IsAlive && n.Spouse is null && n.Id != father.Id && !family.Members.Contains(n.Id));
+        var others = world.Npcs.Where(n => n.IsAlive && n.Id != father.Id && n.Id != mother.Id && n.Spouse is null).OrderBy(n => n.Id.Value).Take(2).ToList();
+        foreach (var npc in others.Append(mother))
+        {
+            if (npc.Household is { } old) world.FindHousehold(old)!.RemoveMember(npc.Id);
+            npc.JoinHousehold(family.Id);
+        }
+
+        foreach (var id in family.Members.Where(m => m != father.Id).ToList()) family.RemoveMember(id);
+        father.Marry(mother.Id);
+        mother.Marry(father.Id);
+        family.AddMember(mother.Id);
+        family.AddMember(others[1].Id);
+        foreach (var npc in others.Append(father).Append(mother)) npc.ExitBuilding();
+
+        Lie(others[1]); // o mais novo na única cama de solteiro
+        family.AddMember(others[0].Id); // o mais velho volta: aquela cama passa a ser dele
+        Lie(others[0]);
+        Lie(father);
+        Lie(mother);
+
+        var seen = LivingWorld.Api.Visual.Projection.InteriorProjector.BuildOccupants(world, home.Id)!;
+        Assert.Equal(father.Interior, mother.Interior);
+        Assert.True(SleepPlace.Of(world, home, father)!.Value.Use.SleepPlaces > 1);
+        Assert.Equal(3, family.Members.Select(m => world.FindNpc(m)!.Interior!).Distinct().Count()); // o casal, e cada filho no seu lugar
+        Assert.Equal(4, seen.Count(o => family.Members.Contains(o.Npc)));
+
+        void Lie(LivingWorld.Domain.Population.Npc npc)
+        {
+            npc.MoveTo(family.Location, world.CurrentDate.TotalHours);
+            npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+            if (!SleepPlace.Settle(world, npc)) Assert.Null(SleepPlace.Of(world, home, npc));
+        }
+    }
+
+    /// <summary>#894: a data da mudança no mundo salvo: com duas famílias na mesma casa o mundo volta com o mesmo hash, pelo JSON e pela forma posicional, com a mesma ordem; e o mundo gravado antes do campo reabre com o
+    /// hash que tinha, sem o campo aparecer.</summary>
+    [Fact]
+    public void The_date_of_the_move_survives_the_save_and_an_old_world_reopens_without_it()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 7);
+        var homes = Homes(world);
+        var (guest, (host, home)) = (homes[0].Household, homes[^1]); // o hóspede é a família mais antiga: só a data o põe depois
+        world.MoveHousehold(guest, home.Id, host.Location);
+        FamilyBeds.Furnish(world, guest);
+        Assert.NotNull(guest.JoinedHomeAtTick);
+        Assert.Equal([host.Id, guest.Id], world.HouseholdsIn(home.Id).Select(h => h.Id));
+
+        foreach (var reopened in Reopen(world))
+        {
+            Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+            Assert.Equal(guest.JoinedHomeAtTick, reopened.FindHousehold(guest.Id)!.JoinedHomeAtTick);
+            Assert.Equal([host.Id, guest.Id], reopened.HouseholdsIn(home.Id).Select(h => h.Id));
+        }
+
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        Assert.Equal(1, saved["Households"]!.AsArray().Count(h => h!.AsObject().Remove("JoinedHomeAtTick"))); // só a família que chegou depois o tem
+        var old = WorldSnapshot.Deserialize(saved.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(old))));
+        Assert.NotEqual(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(old));
+        foreach (var reopened in Reopen(old))
+        {
+            Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(reopened));
+            Assert.Equal([guest.Id, host.Id], reopened.HouseholdsIn(home.Id).Select(h => h.Id)); // sem a data vale o id, como antes
+        }
+
+        static WorldState[] Reopen(WorldState from) =>
+        [
+            WorldSnapshot.Deserialize(WorldSnapshot.Serialize(from)),
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(from, out _)),
+        ];
     }
 
     /// <summary>#894: num mundo do menu (sem <c>Needs</c>) o jogador chega perto da cama nova e deita nela pelo uso <c>sleep</c>, como na do sandbox.</summary>

@@ -30,17 +30,30 @@ public static class FamilyBeds
         return PieceOf(world, npc, household, home) is { } bed ? LyingOn(world, home, world.ObjectCatalog, origin, bed) : null;
     }
 
-    /// <summary>#894: onde quem chega se deita agora: a cama dele; se outro ainda dorme nela (a conta mudou com ele deitado), a primeira cama vazia, até a noite seguinte. Nulo: o chão.</summary>
+    /// <summary>#894: onde quem chega se deita agora (<see cref="VacantBedOf"/>), andar e célula. Nulo: o chão.</summary>
     internal static FurnitureSpot? VacantSpotOf(WorldState world, Npc npc, Building home)
     {
         if (world.ObjectCatalog is not { } catalog || catalog.FamilyBedsFor(home.BuildingTypeId) is null || home.Position is not { } origin) return null;
-        if (npc.Household is not { } id || world.FindHousehold(id) is not { } household || household.Dwelling != home.Id) return null;
-        if (PieceOf(world, npc, household, home) is not { } bed) return null;
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } household) return null;
+        return VacantBedOf(world, npc, household, home) is { } bed ? LyingOn(world, home, catalog, origin, bed) : null;
+    }
+
+    /// <summary>#894: a cama em que quem chega se deita agora: a dele, que só divide com o próprio cônjuge. Se outro ainda dorme nela (a conta mudou com ele deitado), até a noite seguinte vale uma cama de
+    /// solteiro vazia, ou a que falta na casa (quem está na dele vai precisar de uma). A cama de casal dos outros ele não toma, mesmo vazia: os donos ainda vão deitar. Nulo: sem leito agora.</summary>
+    internal static SleepPlace.Spot? VacantBedOf(WorldState world, Npc npc, Household household, Building home)
+    {
+        if (world.ObjectCatalog is not { } catalog || BedOf(world, npc, household, home) is not { } own) return null;
         var pieces = HomeFurniture.Of(home, catalog);
-        if (SleepPlace.Taken(world, home, catalog, pieces, bed.Piece, npc) < bed.Use.SleepPlaces) return LyingOn(world, home, catalog, origin, bed);
-        for (int i = 0; i < pieces.Count; i++)
-            if (SleepPlace.SpotOf(catalog, pieces, i) is { IsBed: true } other && SleepPlace.Taken(world, home, catalog, pieces, i, npc) == 0) return LyingOn(world, home, catalog, origin, other);
-        return null;
+        if (SleepPlace.Taken(world, home, catalog, pieces, own.Piece, npc, own.Use.SleepPlaces > 1 ? npc.Spouse : null) == 0) return own;
+        while (true)
+        {
+            for (int i = 0; i < pieces.Count; i++)
+                if (SleepPlace.SpotOf(catalog, pieces, i) is { IsBed: true, Use.SleepPlaces: 1 } other && SleepPlace.Taken(world, home, catalog, pieces, i, npc) == 0) return other;
+            if (home.FamilyBeds >= catalog.FamilyBedsFor(home.BuildingTypeId)!.Max) return null;
+            home.FamilyBeds++;
+            world.TouchBuildings();
+            pieces = HomeFurniture.Of(home, catalog);
+        }
     }
 
     private static FurnitureSpot? LyingOn(WorldState world, Building home, ObjectCatalog catalog, CellCoord origin, SleepPlace.Spot bed)
