@@ -189,7 +189,7 @@ public static class CriticalNeeds
 
         string label;
         BodyTask? stopped = null;
-        (ActionType Action, long StartedMs, ActionType? Purpose, CellCoord? LegTo, long LegEndMs)? interrupted = null;
+        (ActionType Action, long StartedMs, ActionType? Purpose, CellCoord? LegTo, long LegEndMs, CellCoord? From)? interrupted = null;
         List<QueuedUse>? queue = npc.UseQueue?.ToList();
         bool atHome = AtHome(world, npc);
         if (npc.BodyTask is { } task && PlayerTasks.Of(world, npc) is not null)
@@ -230,7 +230,7 @@ public static class CriticalNeeds
             needs.RemoveAll(n => Serves(action.ToString(), n) || action == ActionType.Travel && npc.TravelPurpose is { } purpose && Serves("Travel:" + purpose, n));
             if (!atHome || needs.Count == 0) return false;
             label = it.Labels?.GetValueOrDefault(action.ToString()) ?? action.ToString();
-            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs);
+            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs, npc.TravelFrom);
             if (action == ActionType.Work) CareerWork.ClosePlain(world, npc, nowMs); // #279 (15c): quem larga o turno comum para se cuidar recebe o pedaço que trabalhou (o que já foi pago não se repete: se a ação voltar, o estado "pago até" cobre)
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
@@ -253,7 +253,7 @@ public static class CriticalNeeds
                 var rest = ObjectUsage.Leftover(world, stopped, nowMs);
                 ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back, rest?.LeftMs ?? 0, leftover: rest is not null);
             }
-            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
+            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); npc.SetTravelFrom(before.From); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
             if (queue is not null && stopped is not null) npc.SetUseQueue(queue);
             return false;
         }
