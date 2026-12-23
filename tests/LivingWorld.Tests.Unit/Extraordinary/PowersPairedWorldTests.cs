@@ -113,8 +113,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["combat.beam"] = ("", "Combat,Health,Psyche"),
         ["combat.burst"] = ("", "Combat,Health,Psyche"),
         ["combat.grab"] = ("", "Combat"),
-        ["combat.projectile"] = ("", "Combat,CurrentLocation,Health,Psyche"),
-        ["combat.strike:"] = ("", "Combat,CurrentLocation,Health,Psyche"),
+        ["combat.projectile"] = ("", "Combat,Health,Psyche"),
+        ["combat.strike:"] = ("", "Combat,Health,Psyche"),
         ["control.body-swap"] = ("Personality", "Personality"),
         ["control.possess"] = ("", "Will"),
         ["mind.alter-trait:"] = ("", "Personality"),
@@ -197,6 +197,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             foreach (var stat in NpcStatAccessors.All) stat.AddClamped(carrier, 50, tick);
             world.FindHousehold(carrier.Household!.Value)!.Deposit(new ResourceType(9), 5);
             if (Catalog[i].Prefix == "skill.copy:") target.GainSkill(new SkillType(1), 100, 100); // só agora: quem copia já foi alvo antes
+            target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
             target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
             if (token == "mind.commune") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
@@ -247,6 +248,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             if (cost) onTarget = "SocialNeed"; // o poder que testa um custo tem npc.social:1 de efeito
             else onCarrier = string.Join(",", onCarrier.Split(',', StringSplitOptions.RemoveEmptyEntries).Append("SleepNeed").Distinct().Order(StringComparer.Ordinal)); // e o que testa um efeito custa sono
             var (carrierNow, targetNow) = (Changed(carrierBefore, Traits(carrier)), Changed(targetBefore, Traits(target)));
+            // quem apanha pode fugir ou recuar: só então o lugar muda, e por vontade dele
+            if (token.StartsWith("combat.", StringComparison.Ordinal) && target.Combat?.Reaction is CombatReaction.Flee or CombatReaction.CallHelp or CombatReaction.Recoil)
+                targetNow = string.Join(",", targetNow.Split(',').Where(f => f != "CurrentLocation"));
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");
@@ -258,10 +262,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     }
 
     /// <summary>O chão livre mais longe de todo mundo: quem não é da dupla não está perto por acaso.</summary>
+    /// <remarks>E com a linha livre: o raio atinge todos nela até uma parede.</remarks>
     private static CellCoord OpenField(WorldState world) =>
         (from x in Enumerable.Range(1, world.Map.Width - 3) from y in Enumerable.Range(1, world.Map.Height - 2) select new CellCoord(x, y))
         .OrderByDescending(c => world.Npcs.Min(n => Math.Max(Math.Abs(n.CurrentLocation.X - c.X), Math.Abs(n.CurrentLocation.Y - c.Y))))
-        .First(c => Enumerable.Range(0, 2).All(d => TeleportMechanic.DestinationError(world, new CellCoord(c.X + d, c.Y), world.Npcs[0]) is null));
+        .First(c => world.Npcs.All(n => Math.Abs(n.CurrentLocation.Y - c.Y) > 1) && Enumerable.Range(0, 2).All(d => TeleportMechanic.DestinationError(world, new CellCoord(c.X + d, c.Y), world.Npcs[0]) is null));
 
     private static IEnumerable<CellCoord> CellsAround(CellCoord at) =>
         from r in Enumerable.Range(0, 5)

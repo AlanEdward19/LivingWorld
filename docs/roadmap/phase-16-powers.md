@@ -40,8 +40,8 @@ dinheiro/recursos. Critérios finais: `rules/eval-criteria.md`.
 ## O que falta
 - **Token tolerado**: a carga aceita tokens que o catálogo não lista, sem efeito (`movement.levitar:3`) ou lidos como o parecido (`npc.teleportx:5`), por
   decisão da [ADR-0040](../adr/ADR-0040-parser-unico-de-primitivas-do-extraordinario.md). A #64 pede recusa: o dono escolhe.
-- **#825**: poder desde a criação do mundo, nomes e o que sobrou do tempo real (#693, entregue: energia, formas, combate e a
-  reação da cidade que muda a conduta de quem vê, `CulturalResponses[].Reaction`).
+- **#825** (o tempo real da #693, o poder desde a criação do mundo e os nomes já entraram): aprender a forma no instante, grudar em
+  parede e pousar em telhado, lugar relativo à cidade e as sobras da revisão do PR #701.
 - **#853**: o que está no bolso dimensional some ou fica preso quando o poder é revogado.
 - **#877**: conservação por 100 anos com poderes ligados. Hoje a prova é de 10 anos em 3 sementes, em que a vila usa por si só 10 das primitivas.
 
