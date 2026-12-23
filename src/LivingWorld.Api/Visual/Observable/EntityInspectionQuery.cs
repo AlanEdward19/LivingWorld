@@ -276,6 +276,7 @@ public static class EntityInspectionQuery
             {
                 "casa" => homeName is { } house ? $"obra da {house}" : "obra de uma casa",
                 "oficina" => ownerName is { } founder ? $"obra da oficina de {founder}" : "obra de uma oficina",
+                "reparo" => $"reparo de {work.TypeName ?? "um prédio"}",
                 _ => $"obra da cidade: {work.TypeName ?? work.Kind}",
             };
             return new EntityInspection("work", id.ToString(), what, new WorkEntityState(work, ownerName, homeName, crew, helpers), links,

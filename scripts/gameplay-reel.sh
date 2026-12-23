@@ -85,7 +85,11 @@ take_lock() { # take_lock <pasta>: trava com o PID de quem a tem; falso se é de
   ( set -C; echo $$ >"$1/pid" ) 2>/dev/null && return 0
   holder="$(cat "$1/pid" 2>/dev/null)"
   if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then return 1; fi
-  echo $$ >"$1/pid"
+  # A do morto troca de dono uma vez só: quem cria `morta-<pid>` com exclusividade confere que o `pid` ainda é o do morto e assume.
+  ( set -C; : >"$1/morta-$holder" ) 2>/dev/null || return 1
+  if [ "$(cat "$1/pid" 2>/dev/null)" = "$holder" ]; then echo $$ >"$1/pid"; else holder=""; fi
+  rm -f "$1"/morta-*
+  [ -n "$holder" ]
 }
 drop_lock() { rm -f "$1/pid"; rmdir "$1" 2>/dev/null || true; } # só o que é seu: quem espera pode ter pego a pasta no meio (um `rm -rf` levaria o `pid` dele)
 LOCK="$OUT/.gravando"; BUILDING=""

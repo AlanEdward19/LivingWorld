@@ -18,15 +18,35 @@ public sealed record PeriodCard(
     int ProfessionCount,
     IReadOnlyList<string> Professions,
     bool InventionEnabled,
-    bool QuickStart = false);
+    bool QuickStart = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LivingWorld.Api.Packs.PeriodPack>? Packs = null); // #812: os pacotes que o período já traz ligados; ausente se nenhum
 
 public static class PeriodCards
 {
     /// <summary>Cartão do período; um payload que não valida mais ainda tem nome, época e descrição, com os números zerados.</summary>
-    public static PeriodCard From(string periodId, string source, string payloadJson)
+    /// <remarks><paramref name="packs"/> (#812): com ele, os números são os do período já com os pacotes que ele pede.</remarks>
+    public static PeriodCard From(string periodId, string source, string payloadJson, LivingWorld.Api.Packs.PackLibrary? packs = null,
+        Lazy<IReadOnlyList<LivingWorld.Api.Packs.PackEntry>>? known = null)
     {
+        if (packs?.CardOf(payloadJson, known) is not { } summed) return Build(periodId, source, payloadJson, payloadJson, null).Card;
+        try
+        {
+            if (Build(periodId, source, payloadJson, summed.Json, summed.Packs) is { Valid: true } whole) return whole.Card;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // um pacote quebrado não some com o período: a prévia, que se abre pelo cartão, é que diz qual pacote é
+        }
+
+        return Build(periodId, source, payloadJson, payloadJson, summed.Packs).Card;
+    }
+
+    /// <summary>Os textos são os do período (<paramref name="ownJson"/>), com ou sem pacote; os números, os de <paramref name="payloadJson"/>.</summary>
+    private static (PeriodCard Card, bool Valid) Build(string periodId, string source, string ownJson, string payloadJson, IReadOnlyList<LivingWorld.Api.Packs.PeriodPack>? asked)
+    {
+        var presentation = JsonNode.Parse(ownJson)?["Presentation"] as JsonObject;
         var root = JsonNode.Parse(payloadJson)?.AsObject();
-        var presentation = root?["Presentation"] as JsonObject;
         string name = Text(presentation, "Name") is { Length: > 0 } declared ? declared
             : !string.IsNullOrWhiteSpace(source) ? source : periodId;
         string era = Text(presentation, "Era");
@@ -37,7 +57,7 @@ public static class PeriodCards
 
         var validation = PeriodDefinitionValidator.Validate(payloadJson);
         if (!validation.IsSuccess)
-            return new(name, era, description, technology, 0, 0, 0, [], invention, quick);
+            return (new(name, era, description, technology, 0, 0, 0, [], invention, quick, asked), false);
 
         var definition = validation.Value!;
         var catalog = PeriodCatalog.From(definition);
@@ -50,7 +70,7 @@ public static class PeriodCards
             .Where(catalog.ProfessionNames.ContainsKey)
             .Select(id => catalog.ProfessionNames[id])
             .ToList();
-        return new(name, era, description, technology, population, settlements, catalog.ProfessionIds.Count, professions, invention, quick);
+        return (new(name, era, description, technology, population, settlements, catalog.ProfessionIds.Count, professions, invention, quick, asked), true);
     }
 
     /// <summary>Só o nome legível (para listas que não precisam do cartão inteiro, como <c>GET /worlds</c>).</summary>
