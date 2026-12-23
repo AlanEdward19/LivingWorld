@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Health;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Core;
@@ -42,7 +43,17 @@ public sealed partial class WorldState
         if (string.IsNullOrEmpty(name) && _diseases is not null)
             foreach (var gone in _diseases.Extinct)
                 if (gone.Id == id) name = gone.Name;
+        if (string.IsNullOrEmpty(name) && _diseases?.Forgotten is not null) name = DiseaseNameInHistory(id);
         return string.IsNullOrEmpty(name) ? id.ToString(System.Globalization.CultureInfo.InvariantCulture) : name;
+    }
+
+    // a extinta que saiu do livro: o nome ficou no fato de quando o povo a reconheceu
+    private string? DiseaseNameInHistory(int id)
+    {
+        foreach (var fact in Facts)
+            if (fact.Kind is WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseExtinct && fact.Payload.Split('|') is [var disease, var name, ..]
+                && int.TryParse(disease, System.Globalization.CultureInfo.InvariantCulture, out int known) && known == id) return name;
+        return null;
     }
 
     /// <summary>Família e posição de reconhecimento da doença, viva ou extinta; a do cenário é a raiz da própria família.</summary>

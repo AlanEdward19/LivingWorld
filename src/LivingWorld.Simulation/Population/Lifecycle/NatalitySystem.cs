@@ -241,6 +241,10 @@ public sealed class NatalitySystem : ISimulationSystem
             ctx.ScheduleEvent(shows, SystemName, $"{ShowsPrefix}{mother.Id.Value}|{father.Id.Value}");
     }
 
+    /// <summary>#690: quem chegou grávida de outro universo dá à luz aqui, na data que a gestação dela já tinha.</summary>
+    internal static void ExpectFrom(TickContext ctx, Npc mother, PregnancyState pregnancy, long atTick) =>
+        ctx.ScheduleEvent(atTick, SystemName, $"{mother.Id.Value}|{pregnancy.FatherId}|{mother.Household?.Value ?? -1}|0");
+
     /// <summary>Prefixo do evento em que a gravidez fora da união aparece (AD-139).</summary>
     public const string ShowsPrefix = "show|";
 
@@ -274,11 +278,13 @@ public sealed class NatalitySystem : ISimulationSystem
         var mother = world.FindNpc(motherId);
         // #63 (AD-366): a gestação da personagem própria não anda enquanto ela está fora do mundo: o parto espera a volta (dia a dia) e,
         // de volta, a data do parto andou o tempo fora (Npc.ReturnToWorld): o evento vai para lá
-        if (mother is { PlayerCharacterOf: not null, Reproduction.Pregnancy: { } carried } && carried.FatherId == fatherId.Value)
+        if ((mother?.PlayerCharacterOf is not null || world.Multiverse is not null) && mother?.Reproduction?.Pregnancy is { } carried && carried.FatherId == fatherId.Value)
         {
             if (mother.IsAway) { ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerDay, SystemName, evt.Payload); return; }
             if (carried.EndTick > ctx.CurrentTick) { ctx.ScheduleEvent(carried.EndTick, SystemName, evt.Payload); return; }
         }
+        // #690: quem partiu grávida levou a gestação (e quem voltou depois do parto não a tem mais): este aviso ficou sem dono
+        if (world.Multiverse is not null && mother is { Reproduction.Pregnancy: null }) return;
         // o bebê nasce onde a mãe mora agora (ela pode ter casado, ou se separado, durante a gravidez)
         var household = mother?.Household is { } currentHome && world.FindHousehold(currentHome) is { } home
             ? home : world.FindHousehold(householdId);
