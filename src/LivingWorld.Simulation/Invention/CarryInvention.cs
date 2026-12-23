@@ -198,7 +198,7 @@ internal static class CarryInvention
     }
 
     /// <summary>Conclusão do protótipo: a peça como saiu das mãos passa pela sonda real de conter.</summary>
-    internal static void CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended, DesignOrigin origin, int parent)
+    internal static int CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended, DesignOrigin origin, int parent)
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
@@ -215,7 +215,7 @@ internal static class CarryInvention
         {
             if (haul) world.InventionTally.HaulPrototypeFailures++;
             Fail(world, ctx, npc, mind, judged.Failure, built);
-            return;
+            return 0;
         }
 
         var design = Design.Create(built, npc.Id.Value, now, parent, 0, origin);
@@ -233,6 +233,7 @@ internal static class CarryInvention
         }
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|0"), InventionSystem.SystemName);
+        return design.Id;
     }
 
     /// <summary>Construção de quem sabe que falhou: desanima e só volta a tentar daqui a uns meses.</summary>

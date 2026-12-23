@@ -100,9 +100,12 @@ public sealed partial record InventionRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool PrototypeNeedsPresence { get; init; }
 
-    /// <summary>#196: até que hora se trabalha numa bancada debaixo de teto (à luz do fogo). Escolha sem fonte.</summary>
+    /// <summary>#196: até que hora se trabalha numa bancada debaixo de teto (à luz do fogo). Escolha sem fonte. Nulo = 21; só o valor
+    /// trocado entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? BenchIndoorEndHourOverride { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public int BenchIndoorEndHour => 21;
+    public int BenchIndoorEndHour => BenchIndoorEndHourOverride ?? 21;
 
     /// <summary>Habilidade de ofício usada para julgar e construir.</summary>
     public int CraftSkillId { get; init; } = 7;

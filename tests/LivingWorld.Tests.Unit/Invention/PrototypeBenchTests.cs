@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Invention;
 
@@ -208,5 +209,104 @@ public class PrototypeBenchTests
         clock.Run(world, 24 * 5);
         new WorldClock(ScenarioRunner.DefaultSystems(), clock.MaxIterationsPerTick).Run(reopened, 24 * 5);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+    }
+
+    /// <summary>Deixa só a montagem, com a pessoa na bancada, a mão certa e uma hora de trabalho por fazer; faz essa hora.</summary>
+    private static void LastHour(WorldState world, Npc npc, PrototypeWork work, Sink sink)
+    {
+        npc.GainSkill(new LivingWorld.Domain.Population.Skills.SkillType(world.InventionRules!.CraftSkillId), 100, 100);
+        work.Steps.RemoveRange(0, work.Steps.Count - 1);
+        work.Steps[0] = work.Steps[0] with { MinutesLeft = 1 };
+        long now = world.CurrentDate.TotalHours;
+        npc.MoveTo(new CellCoord(work.Steps[0].X, work.Steps[0].Y), now);
+        work.SessionTick = now - 2;
+        PrototypeBench.Clock(world, Ctx(world, sink), npc, now - 2, now);
+    }
+
+    [Fact]
+    public void A_piece_that_works_counts_as_working_even_if_its_maker_already_knew_the_design()
+    {
+        var (world, clock, sink) = World();
+        var npc = Idle(world);
+        LastHour(world, npc, OpenCarry(world, npc, sink), sink);
+        int first = Assert.Single(world.Invention!.KnownBy(npc.Id.Value)).DesignId;
+        clock.Run(world, 1);
+        LastHour(world, npc, OpenCarry(world, npc, sink), sink);
+
+        Assert.Equal(first, Assert.Single(world.Invention.KnownBy(npc.Id.Value)).DesignId); // a mesma peça outra vez
+        Assert.Equal([("funcionou", first.ToString()), ("funcionou", first.ToString())],
+            sink.Of(WorldEventKind.PrototypeEnded, npc).Select(e => (e[5], e[6])));
+    }
+
+    [Fact]
+    public void Who_moves_house_takes_the_piece_to_the_new_bench_and_who_stays_keeps_it_where_it_is()
+    {
+        var (world, _, sink) = World();
+        var npc = Idle(world);
+        var work = OpenCarry(world, npc, sink);
+        var steps = work.Steps.ToList();
+        PrototypeBench.Daily(world, Ctx(world, sink));
+        Assert.Equal(steps, work.Steps); // na mesma casa, nada muda
+
+        var old = world.FindHousehold(npc.Household!.Value)!;
+        var other = world.Households.Where(h => h.Id != old.Id && !h.IsHomeless && !h.IsEmpty && h.Location != old.Location).OrderBy(h => h.Id.Value).First();
+        npc.JoinHousehold(other.Id);
+        PrototypeBench.Daily(world, Ctx(world, sink));
+
+        Assert.Equal(steps[..^1], work.Steps[..^1]); // o material segue onde nasce
+        Assert.Equal(steps[^1] with { X = other.Location.X, Y = other.Location.Y }, work.Steps[^1]); // o trabalho feito não se perde
+        LastHour(world, npc, work, sink);
+        var end = Assert.Single(sink.Of(WorldEventKind.PrototypeEnded, npc));
+        Assert.Equal(("funcionou", other.Location.X.ToString(), other.Location.Y.ToString()), (end[5], end[3], end[4]));
+    }
+
+    [Fact]
+    public void A_raft_half_built_at_the_shore_stays_there_when_its_maker_moves_house()
+    {
+        var (world, _, sink) = World();
+        var npc = Idle(world);
+        var parts = Box(world);
+        PrototypeBench.Open(world, Ctx(world, sink), npc, $"P|{npc.Id.Value}|0|0|0|0|{Design.Encode(parts)}", parts, 600, floats: true);
+        var work = PrototypeBench.Of(world, npc)!;
+        var bench = work.Steps[^1] with { X = work.Steps[^1].X + 1, Indoors = false }; // a margem, ao relento e fora de casa
+        work.Steps[^1] = bench;
+        npc.JoinHousehold(world.Households.Where(h => h.Id != npc.Household && !h.IsHomeless && !h.IsEmpty).OrderBy(h => h.Id.Value).First().Id);
+        PrototypeBench.Daily(world, Ctx(world, sink));
+        Assert.Equal(bench, work.Steps[^1]);
+    }
+
+    [Theory]
+    [InlineData(12, false)]
+    [InlineData(null, true)] // sem valor, 21h
+    public void The_hour_the_indoor_bench_closes_is_data_and_only_a_changed_one_is_saved(int? end, bool openAtOnePm)
+    {
+        var (world, clock, sink) = World(rules: ScenarioRunner.DefaultInventionRules with { BenchIndoorEndHourOverride = end });
+        var npc = Idle(world);
+        clock.Run(world, 24 + 13); // 13h do segundo dia
+        if (npc.Employer is not null) { world.FindWorkplace(npc.Employer.Value)!.Fire(npc.Id); npc.Fire(); }
+        var work = OpenCarry(world, npc, sink);
+        work.Steps.RemoveRange(0, work.Steps.Count - 1);
+        world.FindHousehold(npc.Household!.Value)!.Deposit(new ResourceType(world.EconomyRules.WaterResourceId), 200);
+        npc.SetHunger(100, world.CurrentDate.TotalHours);
+        npc.SetThirst(100, world.CurrentDate.TotalHours);
+
+        Assert.Null(PrototypeBench.BlockedBy(world, npc, work));
+        Assert.Equal(openAtOnePm, PrototypeBench.Now(world, npc));
+        Assert.Equal(end is not null, WorldSnapshot.Serialize(world).Contains("BenchIndoorEndHour", StringComparison.Ordinal));
+    }
+
+    /// <summary>Um mundo gravado pela <c>main</c> de antes da #196 (vila de 24 pessoas, dia 60, com um protótipo correndo pelo prazo): reabre com
+    /// o mesmo hash, segue na regra em que nasceu e o prazo aberto chega ao fim.</summary>
+    [Fact]
+    public void A_world_saved_before_the_bench_reopens_with_the_same_hash_and_its_deadline_still_runs()
+    {
+        var world = OldSaves.Open(OldSaves.Village);
+        Assert.Equal(OldSaves.VillageHash, WorldSnapshot.CanonicalHash(world));
+        Assert.False(PrototypeBench.On(world));
+        var sink = new Sink();
+        new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink).Run(world, 24 * 3);
+        Assert.Contains(sink.Events, e => e.Kind is WorldEventKind.DesignPrototyped or WorldEventKind.PrototypeFailed);
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.PrototypeStarted);
+        Assert.Equal(0, world.InventionTally.BenchHours);
     }
 }

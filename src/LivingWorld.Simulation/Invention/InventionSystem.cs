@@ -50,18 +50,20 @@ public sealed class InventionSystem : ISimulationSystem
         Conclude(world, ctx, npc, payload);
     }
 
-    /// <summary>O trabalho acabou (o prazo do evento ou, com #196, as horas na bancada): a peça vai ao avaliador.</summary>
-    internal static void Conclude(WorldState world, TickContext ctx, Npc npc, string payload)
+    /// <summary>O trabalho acabou (o prazo do evento ou, com #196, as horas na bancada): a peça vai ao avaliador. Devolve o design que passou
+    /// nele; 0 = falhou, ou não era o protótipo de um design.</summary>
+    internal static int Conclude(WorldState world, TickContext ctx, Npc npc, string payload)
     {
         var f = payload.Split('|');
         if (f[0] == "P" && f.Length == 7 && Design.Decode(f[6]) is { } intended)
-            CompletePrototype(world, ctx, npc, intended, (DesignOrigin)Int(f[2]), Int(f[3]), Int(f[4]));
-        else if (f[0] == "C" && f.Length == 7 && Design.Decode(f[6]) is { } container)
-            CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
-        else if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
+            return CompletePrototype(world, ctx, npc, intended, (DesignOrigin)Int(f[2]), Int(f[3]), Int(f[4]));
+        if (f[0] == "C" && f.Length == 7 && Design.Decode(f[6]) is { } container)
+            return CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
+        if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
         else if (f[0] == "M" && f.Length == 5)
             LivingWorld.Simulation.Emergence.TechDiscoverySystem.Discover(world, ctx, $"{f[2]}|{f[3]}|{f[4]}");
+        return 0;
     }
 
     private static void ExpireItems(WorldState world, long now)
@@ -205,7 +207,7 @@ public sealed class InventionSystem : ISimulationSystem
         ctx.ScheduleEvent(until, SystemName, payload);
     }
 
-    private static void CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended,
+    private static int CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended,
         DesignOrigin origin, int parent, int secondParent)
     {
         var rules = world.InventionRules!;
@@ -217,7 +219,7 @@ public sealed class InventionSystem : ISimulationSystem
         var perf = PhysicsEvaluator.Evaluate(built, rules, RiderKg(npc, rules));
         int index = ledger.MindIndex(npc.Id.Value);
         var mind = index >= 0 ? ledger.Minds[index] : new InventionMind(npc.Id.Value, 0, 0, 0, 0, FailureMode.None, null, 0);
-        if (!perf.Works) { Fail(world, ctx, npc, mind, perf.Failure, built, now, build: false); return; }
+        if (!perf.Works) { Fail(world, ctx, npc, mind, perf.Failure, built, now, build: false); return 0; }
 
         var design = Design.Create(built, npc.Id.Value, now, parent, secondParent, origin);
         bool isNew = ledger.FindDesign(design.Id) is null;
@@ -230,6 +232,7 @@ public sealed class InventionSystem : ISimulationSystem
         if (origin == DesignOrigin.ReverseEngineered) world.InventionTally.ReverseEngineered++;
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|{secondParent}"), SystemName);
+        return design.Id;
     }
 
     /// <summary>Construção agendada pela fatia 1 (evento "B" de snapshot antigo): conclui como antes.</summary>

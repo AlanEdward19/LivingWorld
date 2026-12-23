@@ -263,9 +263,7 @@ public static class PrototypeBench
         var ledger = world.Invention!;
         long now = ctx.CurrentTick;
         Remove(ledger, work);
-        InventionSystem.Conclude(world, ctx, npc, work.Payload);
-        int made = 0; // o design que passou no avaliador nesta hora; 0 = não funcionou (ou é a técnica da cidade)
-        foreach (var k in ledger.KnownBy(work.NpcId)) if (k.SinceTick == now && k.Origin != DesignOrigin.Taught) made = k.DesignId;
+        int made = InventionSystem.Conclude(world, ctx, npc, work.Payload); // 0 = não funcionou (ou é a técnica da cidade)
         Log(ctx, WorldEventKind.PrototypeEnded, work, last, $"{(made > 0 || work.Payload[0] == 'M' ? "funcionou" : "falhou")}|{made}|{Days(world, now - work.StartTick)}", work.StartEventId);
         if (made == 0 || work.Watchers is not { } watchers) return;
         bool carry = work.Payload[0] == 'C';
@@ -301,11 +299,28 @@ public static class PrototypeBench
                 Log(ctx, WorldEventKind.PrototypeEnded, work, work.Steps[0], $"{gone}|0|{Days(world, now - work.StartTick)}", work.StartEventId);
                 continue;
             }
+            Follow(world, npc!, work);
             if (work.Stalled || idle <= world.StreetRules.StallDays * (long)world.Calendar.HoursPerDay) continue;
             work.Stalled = true;
             ledger.TouchPrototypes();
             Log(ctx, WorldEventKind.PrototypeStalled, work, work.Steps[0], BlockedBy(world, npc!, work) ?? "sem-tempo", work.StartEventId);
         }
+    }
+
+    /// <summary>Quem mudou de casa (ou perdeu a oficina) leva a peça: a montagem passa à bancada de agora. A que ainda é dele fica onde está, e
+    /// a da margem também: o que flutua não se carrega pela cidade.</summary>
+    private static void Follow(WorldState world, Npc npc, PrototypeWork work)
+    {
+        var step = work.Steps[^1];
+        bool floats = work.Payload[0] == 'P';
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home || (floats && !step.Indoors)) return;
+        var cell = new CellCoord(step.X, step.Y);
+        if (step.Indoors && cell == home.Location && !home.IsHomeless) return;
+        if (npc.Employer is { } e && world.FindWorkplace(e) is { Closed: false } shop && shop.Owner == npc.Id && shop.Location == cell) return;
+        var bench = BenchFor(world, npc, floats);
+        if (bench.X == step.X && bench.Y == step.Y && bench.Indoors == step.Indoors) return;
+        work.Steps[^1] = bench with { MinutesLeft = step.MinutesLeft };
+        world.Invention!.TouchPrototypes();
     }
 
     private static void Remove(InventionLedger ledger, PrototypeWork work)

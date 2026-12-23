@@ -15,7 +15,8 @@ A soma das etapas é o `BuildMinutes` que a física já dava, mais as viagens a 
 ## Estar lá
 - A pessoa vai pelo mesmo caminho de quem ajuda numa obra ([site-work](site-work.md)): o trabalho livre
   ganha a célula da etapa como destino e as horas contam quando a sessão começa **e** termina ali.
-- Só em hora livre da rotina, com luz; na bancada com teto, até as 21h (escolha sem fonte).
+- Só em hora livre da rotina, com luz; na bancada com teto, até `BenchIndoorEndHour`
+  (21h, escolha sem fonte; dado das regras).
 - Param o trabalho (`BlockedBy`): fome e sede abaixo do piso de quem ajuda em obra, casa sem água, cama,
   mau tempo na etapa ao relento e obra em que a pessoa já trabalha.
 - O turno do emprego na mesma célula não conta (`SessionTick` marca a sessão da bancada).
@@ -31,6 +32,9 @@ A soma das etapas é o `BuildMinutes` que a física já dava, mais as viagens a 
 
 Payload: `npcId|cidadeId|etapa|x|y|...`. O Observatório põe o evento na célula. A causa é o começo.
 
+Quem muda de casa leva a peça: no dia seguinte a montagem passa à casa nova, com o trabalho já feito. A oficina que
+ainda é da pessoa e a margem não mudam (`Follow`).
+
 ## Quem passa vê
 Quem está ao lado durante uma sessão, é de outra casa e tem o mesmo problema entra em `Watchers`. Se a peça
 funcionar, guarda o design (`SeenDesignId`) e pode copiá-lo na próxima tentativa.
@@ -42,4 +46,6 @@ no largo da cidade e monta na bancada dele, pelas horas que daria em `PrototypeT
 
 ## Estado e medida
 `InventionLedger.Prototypes` é canônico (snapshot e hash) e nulo quando não há peça aberta.
+A invenção cai: sem a pessoa na bancada, a peça não anda. Em 24 sementes × 6 anos sobra 0,64 da taxa do prazo
+(95%: 0,57 a 0,72), e `PrototypeBenchRateTests` prende essa parte.
 As linhas `invencao bancada` do relatório (`InventionReport`) somam as horas, as peças largadas e quem viu.
