@@ -45,8 +45,23 @@ public sealed class SystemProfiler
         int Ticks, long AliveNpcTicks, double TotalMilliseconds, long TotalAllocatedBytes,
         IReadOnlyList<SystemCost> Systems, long Wakes, long WakesWithoutEffect,
         IReadOnlyDictionary<WakeCause, long> ScheduledBy, int Relationships, int Alive,
-        IReadOnlyDictionary<(WakeCause Cause, ActionType? During), long> ScheduledByAction)
+        IReadOnlyDictionary<(WakeCause Cause, ActionType? During), long> ScheduledByAction,
+        IReadOnlyDictionary<(WakeCause? Cause, ActionType? Before, ActionType? After, bool WithoutEffect), long> Transitions)
     {
+        /// <summary>A tabela "ação antes → depois" (#152), as <paramref name="top"/> maiores de cada lado, em % de todos os despertares. <c>NoCause</c>: ninguém calculou o despertar (quase sempre quem saiu e chegou no mesmo tick, #353; também o recém-nascido e quem foi adiantado por outra pessoa).</summary>
+        public string FormatTransitions(int top = 8)
+        {
+            var sb = new StringBuilder();
+            foreach (bool withoutEffect in new[] { true, false })
+            {
+                sb.AppendLine(withoutEffect ? "sem efeito (causa: antes → depois):" : "com efeito (causa: antes → depois):");
+                foreach (var (key, count) in Transitions.Where(t => t.Key.WithoutEffect == withoutEffect).OrderByDescending(t => t.Value).ThenBy(t => t.Key.ToString(), StringComparer.Ordinal).Take(top))
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"  {100.0 * count / Math.Max(1, Wakes),5:F2}%  {key.Cause?.ToString() ?? "NoCause"}: {key.Before?.ToString() ?? "-"} → {key.After?.ToString() ?? "-"}");
+            }
+
+            return sb.ToString();
+        }
+
         public double MicrosPerAliveNpcTick => TotalMilliseconds * 1000.0 / Math.Max(1, AliveNpcTicks);
         public double BytesPerAliveNpcTick => (double)TotalAllocatedBytes / Math.Max(1, AliveNpcTicks);
         public double OutsideSystemsMilliseconds => TotalMilliseconds - Systems.Sum(s => s.Milliseconds);
@@ -73,10 +88,12 @@ public sealed class SystemProfiler
     public static WorldClock Wrap(WorldClock clock) =>
         new(clock.Systems.Select(s => (ISimulationSystem)new Timed(s)).ToList(), clock.MaxIterationsPerTick);
 
-    /// <summary>Aquece, zera os contadores e mede <paramref name="ticks"/> ticks.</summary>
-    public static Report Measure(WorldState world, WorldClock clock, int warmupTicks, int ticks)
+    /// <summary>Aquece, zera os contadores e mede <paramref name="ticks"/> ticks. <paramref name="transitions"/> liga a tabela "ação antes → depois"
+    /// (#152): os dicionários dela entram na conta da decisão, então quem compara custo deixa desligada.</summary>
+    public static Report Measure(WorldState world, WorldClock clock, int warmupTicks, int ticks, bool transitions = false)
     {
         var profiled = Wrap(clock);
+        if (transitions) world.WakeCounters.TrackTransitions(); // antes do aquecimento: o despertar já marcado no começo da medida tem causa
         profiled.Run(world, warmupTicks);
         foreach (Timed t in profiled.Systems.Cast<Timed>()) { t.Ticks = 0; t.AllocatedBytes = 0; t.Calls = 0; }
         world.WakeCounters.Reset();
@@ -101,6 +118,7 @@ public sealed class SystemProfiler
             world.Relationships.Count, world.AliveNpcIndex.Alive.Count(),
             (from cause in Enum.GetValues<WakeCause>()
              from during in Enum.GetValues<ActionType>().Cast<ActionType?>().Append(null)
-             select (cause, during)).ToDictionary(k => k, k => counters.ScheduledBy(k.cause, k.during)));
+             select (cause, during)).ToDictionary(k => k, k => counters.ScheduledBy(k.cause, k.during)),
+            counters.Transitions.ToDictionary());
     }
 }

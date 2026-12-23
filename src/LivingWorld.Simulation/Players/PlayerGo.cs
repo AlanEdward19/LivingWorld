@@ -26,8 +26,8 @@ public static class PlayerGo
         if (person is { } who)
         {
             if (world.FindNpc(new NpcId(who)) is not { IsAlive: true } other || other.Id == npc.Id) return Result<Target>.Fail($"{PlayerCommands.NotFound} go: pessoa ausente");
-            if (LivingWorld.Simulation.Careers.CareerWork.IsAway(world, other)) return Result<Target>.Fail($"{PlayerCommands.Conflict} go: {other.Name} está no trabalho");
-            if (PlayerGround.FloorOf(other) != PlayerGround.FloorOf(npc)) return Result<Target>.Fail($"{PlayerCommands.Conflict} go: {other.Name} está em outro andar");
+            if (LivingWorld.Simulation.Careers.CareerWork.IsAway(world, other)) return Result<Target>.Fail($"{PlayerCommands.Conflict} go: {PossessorLore.NameFor(world, npc, other)} está no trabalho");
+            if (PlayerGround.FloorOf(other) != PlayerGround.FloorOf(npc)) return Result<Target>.Fail($"{PlayerCommands.Conflict} go: {PossessorLore.NameFor(world, npc, other)} está em outro andar");
             return Result<Target>.Ok(new Target(PlayerGround.PoseOf(world, other), who));
         }
 
@@ -49,7 +49,7 @@ public static class PlayerGo
         long now = world.CurrentDate.TotalMilliseconds;
         if (!world.FineTime) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: só no passo fino");
         bool yielding = npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }; // #279: o passatempo por vontade cede, mas só a um comando que vale
-        if (!yielding && (PlayerTasks.Of(world, npc) is not null || npc.StepReadyAtMs - now > PlayerInteractions.LongTaskMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
+        if (!yielding && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now))) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) > 0) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: use a escada primeiro");
         if (yielding) LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
         if (PlayerTasks.Of(world, npc) is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
@@ -57,8 +57,8 @@ public static class PlayerGo
         long cells = Math.Max(Math.Abs(from.X - target.Cell.X), Math.Abs(from.Y - target.Cell.Y));
         double mps = Math.Max(0.3, world.Players.WalkMps);
         long estimate = Math.Max(4000, (long)(cells * 1.4 * world.Players.CellM / mps * 1000) * 2 + 3000);
-        long start = Math.Max(now, npc.StepReadyAtMs); // #599: o passo em curso acaba primeiro (o corpo já está na célula dele); a andada conta dali
         PlayerCommands.TakeTheWheel(world, npc);
+        long start = Math.Max(Math.Max(now, npc.StepReadyAtMs), LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.DownAtMs(world, npc)); // #599: o passo em curso acaba primeiro (o corpo já está na célula dele); a andada conta dali. ADR-0073: e quem desce pousa antes
         var task = new BodyTask(Action, now, start + estimate)
         {
             CellX = target.Cell.X,
