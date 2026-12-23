@@ -154,15 +154,12 @@ public static class NpcWakeScheduler
         // maior que o tempo até a fronteira acordava o NPC a cada hora só para confirmar a mesma viagem (#152).
         // #469 (AD-346): quem já faz o que a rotina vai pedir (dorme antes da hora de dormir, está à toa antes da folga) não acorda na
         // virada: 9 em cada 10 desses despertares não mudavam nada; o fim da ação em curso acorda e decide já na faixa nova
-        if (!world.FineTime && npc.CurrentAction == upcoming) return long.MaxValue;
+        if (npc.CurrentAction == upcoming) return long.MaxValue;
         bool alreadyHeadingThere = npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == upcoming;
         long lead = alreadyHeadingThere ? 0 : BehaviorDecisionSystem.CommuteLeadHours(world, npc, upcoming);
         return now + Math.Max(1, untilChange - lead);
     }
 
-    /// <summary>#594 (AD-403): <see cref="NextRoutineBoundaryWake"/> no passo fino com o ritmo pessoal: o minuto da troca do plano, menos
-    /// o caminho real (ms) quando a ação nova é trabalho ou cama noutro lugar. Antes a troca caía na hora cheia e a ida contava em horas
-    /// inteiras: todo mundo acordava, saía e voltava nos primeiros minutos da hora.</summary>
     /// <summary>#594: ao passar de hora em hora para o passo fino (o jogador entra no mundo, a velocidade volta a 1×) os despertares
     /// agendados ainda estão na hora cheia e a vila ficava parada até a próxima virada. Quem não está a caminho e tem a rua perto de casa
     /// ou a troca da rotina antes disso acorda nela. Só adianta (o mínimo com o despertar guardado): no passo fino seguido não muda nada.
@@ -176,11 +173,14 @@ public static class NpcWakeScheduler
         {
             if (npc.CurrentAction == ActionType.Travel || world.PendingWakeMsOf(npc.Id.Value) is not { } pending || pending <= nowMs) continue;
             long due = BehaviorDecisionSystem.OutdoorsWakeMs(world, npc, nowMs, entry: true);
-            if (BehaviorDecisionSystem.MinuteRoutine(world, npc, catalog)) due = Math.Min(due, RoutineBoundaryWakeMs(npc, catalog, nowMs, world, null));
+            due = Math.Min(due, RoutineBoundaryWakeMs(npc, catalog, nowMs, world, null));
             if (due > nowMs && due < pending) world.ReplaceNpcWakeAtMs(npc.Id.Value, due);
         }
     }
 
+    /// <summary>#594 (AD-403): <see cref="NextRoutineBoundaryWake"/> no passo fino: o instante da troca (o minuto do plano no ritmo pessoal, a hora cheia na tabela e no cargo no local, #409), menos
+    /// o caminho real (ms) quando a ação nova é trabalho ou cama noutro lugar. Antes a troca caía na hora cheia e a ida contava em horas
+    /// inteiras: todo mundo acordava, saía e voltava nos primeiros minutos da hora.</summary>
     internal static long RoutineBoundaryWakeMs(Npc npc, ActionCatalog catalog, long nowMs, WorldState world, LifeStage? knownStage)
     {
         var stage = knownStage ?? world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
@@ -257,8 +257,7 @@ public static class NpcWakeScheduler
                 WakeCause.ActionEnd); // AD-197h: a duração em ms (a mesma conta da conclusão)
         if (npc.SleepRecoverPerHour > 0) Consider(ref next, ref cause, LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, nowMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
         if (!waterBound)
-            Consider(ref next, ref cause, BehaviorDecisionSystem.MinuteRoutine(world, npc, catalog) ? RoutineBoundaryWakeMs(npc, catalog, nowMs, world, lifeStage)
-                : NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage) * H, WakeCause.RoutineBoundary);
+            Consider(ref next, ref cause, RoutineBoundaryWakeMs(npc, catalog, nowMs, world, lifeStage), WakeCause.RoutineBoundary);
         if (travelArrivalMs is { } arrival)
             Consider(ref next, ref cause, arrival, WakeCause.TravelArrival);
         long outing = long.MaxValue;

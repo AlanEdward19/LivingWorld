@@ -220,7 +220,7 @@ public sealed partial class BehaviorDecisionSystem
     internal enum SeekGate : byte { Open, Away, Content, NotLonely }
 
     /// <summary>#426: (NPC, hora) de quem a decisão em curso achou fora de casa, de folga, querendo conversar. Só vale para essa pessoa nessa hora.</summary>
-    [ThreadStatic] private static (long Npc, long Hour) _offDutyAway;
+    [ThreadStatic] private static (WorldState? World, long Npc, long Hour) _offDutyAway;
 
     internal static SeekGate WhyNotSeeking(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home, long now)
     {
@@ -229,7 +229,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Psyche is not { } stored || now >= stored.CalmFromTick || stored.Loneliness < threshold * 1000) return SeekGate.NotLonely;
         if (100 - npc.SocialAt(now) <= world.NeedsRules.UrgencyThreshold) return SeekGate.Content;
         // #426: longe de casa só procura quem a decisão deste tick achou de folga (no turno, a pessoa fica no posto)
-        if (npc.CurrentLocation != home.Location && _offDutyAway != (npc.Id.Value, now)) return SeekGate.Away;
+        if (npc.CurrentLocation != home.Location && !(ReferenceEquals(_offDutyAway.World, world) && _offDutyAway.Npc == npc.Id.Value && _offDutyAway.Hour == now)) return SeekGate.Away;
         // e só quem já se sente só (a solidão das conversas sem ninguém): uma noite sozinho em casa não tira ninguém de casa
         if (LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness < threshold) return SeekGate.NotLonely;
         return SeekGate.Open;

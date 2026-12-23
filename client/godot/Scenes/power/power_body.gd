@@ -556,6 +556,8 @@ func _draw(a, dt: float) -> void:
 		var root: Vector3 = hip + turned * Vector3(side * leg_x, 0, 0)
 		var foot: Vector3 = _now.feet[i] + off
 		foot.y = maxf(foot.y, _sole_need(Basis(_now.soles[i] as Quaternion)))
+		if rig != null and a.probe_now: # #611: na margem cada pé da pose acha o chão dele
+			foot.y += a.foot_ground(foot.z, foot.x)
 		var leg: Node3D = a._legs[i]
 		leg.position = root
 		if rig == null:

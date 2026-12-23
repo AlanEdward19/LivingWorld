@@ -40,7 +40,7 @@ namespace LivingWorld.Simulation.Core;
 /// (ver <see cref="SimulationHost"/>).</summary>
 public sealed partial class WorldState
 {
-    private readonly WorldRngRegistry _rng;
+    private WorldRngRegistry _rng; // só RestoreMultiverse o troca (linha derivada, ADR-0068), antes do primeiro tick
     private readonly EventScheduler _scheduler;
     private long _nextEventId;
     private long _nextHistoryEventId;
