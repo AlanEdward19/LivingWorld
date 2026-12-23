@@ -653,7 +653,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			node.rotation.y = PI / 4.0
 			node.position = Grid.to_world(cell, height + 0.31)
 			node.name = "Roof"
-			root.add_child(node)
+			root.add_child(node, true) # #845: nome legível (Roof2...): sem ele, da segunda pirâmide em diante a peça deixava de ser telhado
 	if info.type == -1:
 		var chimney_cell: Vector2i = min_cell
 		var foot := _roof_y(made, min_cell, Vector2(chimney_cell) + Vector2(0.5, 0.5), height) # #540: a chaminé sai do telhado desta casa
