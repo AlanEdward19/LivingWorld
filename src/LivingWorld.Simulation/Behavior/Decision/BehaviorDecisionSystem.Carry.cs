@@ -230,6 +230,10 @@ public sealed partial class BehaviorDecisionSystem
             : Mobility.TravelTicks(world, npc, npc.CurrentLocation, market.Location, BodyMechanic.MovementCostMultiplier(world, npc));
         bool canPay = market is not null && market.Prices.TryGetValue(new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId), out var price)
             && price > 0 && npc.Wallet.Amount >= price && candidate == ActionType.Buy;
+        // #191: quem está diante da banca sem água vê que não há o que comprar, e vai à fonte. Antes o mercado "mais perto" ganhava sempre, e quem
+        // tinha moeda esperava ali até morrer de sede (a cozinha do celeiro traz mais gente para a porta dessa banca)
+        if (canPay && LivingWorld.Simulation.Economy.Relief.DearthKitchen.On(world) && market!.Location == npc.CurrentLocation
+            && market.Stock.GetValueOrDefault(new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId)) < 1) canPay = false;
         return LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSendsToSource(world, npc, now, marketTicks, canPay);
     }
 }

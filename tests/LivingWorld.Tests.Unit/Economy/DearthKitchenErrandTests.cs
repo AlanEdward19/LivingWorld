@@ -297,4 +297,23 @@ public sealed class DearthKitchenErrandTests
         Assert.False(LivingWorld.Simulation.Invention.PersonalCarry.ConsumeFromPack(s.World, s.Grown, Now(s.World), 50));
         Assert.Equal(1, s.World.Invention!.CarriedQuantity(s.Grown.Id.Value, Food(s.World).Id));
     }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)] // sem a regra segue como era: espera na banca seca
+    public void Who_stands_thirsty_at_a_stall_without_water_goes_to_the_spring_instead_of_waiting(bool rule, bool goes)
+    {
+        var s = Village();
+        var world = s.World;
+        if (!rule) world.UseDearth(new DearthRules());
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        if (s.Farm.Stock.GetValueOrDefault(water) is > 0 and var stock) s.Farm.Withdraw(water, stock);
+        if (s.Home.Stock.GetValueOrDefault(water) is > 0 and var pot) s.Home.Withdraw(water, pot);
+        s.Farm.SetPrice(water, 1);
+        s.Grown.CreditWallet(new Money(50));
+        s.Grown.MoveTo(s.Farm.Location, Now(world));
+        s.Grown.SetThirst(12, Now(world));
+        s.Clock.Run(world, 2);
+        Assert.Equal(goes, world.Invention!.WaterTripIndex(s.Grown.Id.Value) >= 0);
+    }
 }

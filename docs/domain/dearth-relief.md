@@ -23,7 +23,8 @@ Enquanto o celeiro raciona, a fazenda põe comida pronta para fora todo dia.
 7. **O que se sabe**: de longe ninguém sabe que a panela acabou. Quem chega tarde descobre e conta em casa; no dia seguinte há outra.
 8. **Na ceifa**: se o que está em pé dá a semente toda e a mesa até o fim da ceifa, a panela enche do grão cortado no dia, antes da semente.
    Sem isso a panela fechava com o trigo maduro no campo e quem ceifava em jejum deixava metade dele cair.
-9. **Nada vai para a despensa como estoque**: o grão guardado fica no celeiro, sob guarda.
+9. **A sede de quem foi até lá**: quem está diante da banca e vê que ela não tem água vai à fonte, mesmo com moeda no bolso.
+10. **Nada vai para a despensa como estoque**: o grão guardado fica no celeiro, sob guarda.
 
 Sem o rol, a mesma comida matava: quem morava ao lado comia todo dia e quem morava longe, nunca. O corpo morre de jejum seguido, não de
 comer pouco; uma refeição a cada poucos dias para todos salva quase todos.
