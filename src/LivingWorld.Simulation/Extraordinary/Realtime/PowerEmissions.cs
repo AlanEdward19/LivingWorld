@@ -27,16 +27,17 @@ internal static class PowerEmissions
         public double MostSquared { get; } = cells * cells;
     }
 
-    private sealed record Field(PowerOriginRules Rules, Source[] Sources);
+    /// <summary><see cref="Doses"/>: por exposição, na ordem do dado, os emissores que a alimentam.</summary>
+    private sealed record Field(PowerOriginRules Rules, Source[] Sources, Source[][] Doses);
 
     /// <summary>Os emissores do mundo, na ordem do dado: montados uma vez por mundo. Derivado, fora do estado.</summary>
     private static readonly ConditionalWeakTable<WorldState, Field> Fields = [];
 
     private static readonly ConditionalWeakTable<WorldMap, ConcurrentDictionary<int, List<CellCoord>>> DepositsByMap = [];
 
-    private static Source[] SourcesOf(WorldState world, PowerOriginRules rules)
+    private static Field FieldOf(WorldState world, PowerOriginRules rules)
     {
-        if (Fields.TryGetValue(world, out var had) && ReferenceEquals(had.Rules, rules)) return had.Sources;
+        if (Fields.TryGetValue(world, out var had) && ReferenceEquals(had.Rules, rules)) return had;
         var sources = new List<Source>();
         foreach (var emitter in rules.Emitters)
             if (PowerFormTokens.Emission(emitter.Source) is { IsSuccess: true, Value: var emission })
@@ -46,9 +47,10 @@ internal static class PowerEmissions
                     PowerEmissionKind.Resource => Deposits(world.Map, emission.X),
                     _ => [],
                 }, emitter.RadiusM / world.Players.CellM));
-        var field = new Field(rules, sources.ToArray());
+        var field = new Field(rules, sources.ToArray(),
+            rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray());
         Fields.AddOrUpdate(world, field);
-        return field.Sources;
+        return field;
     }
 
     /// <summary>As células do mapa com o recurso: o mapa não muda, então a varredura acontece uma vez por recurso.</summary>
@@ -87,7 +89,7 @@ internal static class PowerEmissions
         string[] types = PowerEffects.Weaknesses(world, carrier);
         if (types.Length == 0) return null;
         var cell = PlayerGround.PoseOf(world, npc);
-        foreach (var source in SourcesOf(world, rules))
+        foreach (var source in FieldOf(world, rules).Sources)
         {
             if (Array.IndexOf(types, source.Emitter.Type) < 0) continue;
             if (!located) Locate(world, source);
@@ -100,7 +102,7 @@ internal static class PowerEmissions
     internal static void RefreshAll(WorldState world, TickContext ctx, PowerOriginRules rules)
     {
         if (rules.Emitters.Count == 0) return;
-        foreach (var source in SourcesOf(world, rules)) Locate(world, source);
+        foreach (var source in FieldOf(world, rules).Sources) Locate(world, source);
         foreach (var (state, npc) in world.LivingCarriers())
             if (state.Runtime?.WeakenedBy is not null || PowerEffects.Weaknesses(world, state).Length > 0) Refresh(world, ctx, npc, located: true);
     }
@@ -124,8 +126,8 @@ internal static class PowerEmissions
     internal static void Expose(WorldState world, TickContext ctx, PowerOriginRules rules)
     {
         if (rules.Exposures.Count == 0) return;
-        var sources = SourcesOf(world, rules);
-        foreach (var source in sources) Locate(world, source);
+        var field = FieldOf(world, rules);
+        foreach (var source in field.Sources) Locate(world, source);
         var book = world.PowerOrigins?.Doses as List<PowerDose> ?? world.PowerOrigins?.Doses.ToList() ?? [];
         bool changed = false;
         var alive = world.AliveNpcIndex.Alive; // em ordem de id, como o livro
@@ -137,11 +139,11 @@ internal static class PowerEmissions
             var cell = PlayerGround.PoseOf(world, npc);
             for (int e = 0; e < rules.Exposures.Count; e++)
             {
-                var exposure = rules.Exposures[e];
                 double taken = 0;
-                foreach (var source in sources)
-                    if (source.Emitter.DosePerHour > 0 && source.Emitter.Type == exposure.Type && Reaches(source, cell)) taken += source.Emitter.DosePerHour;
+                foreach (var source in field.Doses[e])
+                    if (Reaches(source, cell)) taken += source.Emitter.DosePerHour;
                 if (taken <= 0) continue;
+                var exposure = rules.Exposures[e];
                 int at = Find(book, first, npc.Id.Value, exposure.Type);
                 if (at < 0) book.Insert(at = ~at, new PowerDose(npc.Id.Value, exposure.Type, 0, ctx.CurrentTick));
                 var dose = book[at];

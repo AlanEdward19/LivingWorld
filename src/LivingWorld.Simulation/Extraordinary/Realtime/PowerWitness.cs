@@ -6,6 +6,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
@@ -39,9 +40,12 @@ public static class PowerWitness
     {
         if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep
             || observer.Household is { } home && npc.Household == home
-            || inside is { } building && observer.Interior is { } within && within.Building.Value != building) return false;
+            || observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
         var from = PlayerGround.PoseOf(world, observer);
-        return Math.Abs(from.X - here.X) <= SightCells && Math.Abs(from.Y - here.Y) <= SightCells && PlayerGround.InsideBuilding(world, observer) == inside;
+        if (Math.Abs(from.X - here.X) > SightCells || Math.Abs(from.Y - here.Y) > SightCells) return false;
+        // da rua não se vê quem está dentro de casa: o índice do chão responde sem buscar a planta do prédio de cada um
+        if (inside is null && observer.Interior is { } at && BuildingGroundIndex.Covering(world, from)?.Id == at.Building) return false;
+        return PlayerGround.InsideBuilding(world, observer) == inside;
     }
 
     internal static bool AnyoneSees(WorldState world, Npc npc, NpcId? besides = null)

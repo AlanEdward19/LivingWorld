@@ -22,7 +22,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 |---|---|
 | `movement.ascend:<m>:<m/s>[:<energia/s>]` | voa a uma altura; passa por cima do que é mais baixo; pousa em chão aberto |
 | `movement.leap:<alcance>:<ápice>` | salto em arco; o prédio mais alto que o arco o barra |
-| `movement.tether:<alcance>:<altura mín.>:<m/s>` | balanço preso a um prédio alto que alcance o corpo e o alvo |
+| `movement.tether:<alcance>:<altura mín.>:<m/s>` | balanço preso à borda de um prédio alto que alcance o corpo e o alvo, sem o fio cortar prédio algum |
 | `movement.sprint:<m/s>[:<energia/s>]` | corrida longa, também nas viagens do NPC |
 | `combat.projectile:<tipo>:<m/s>:<alcance>:<dano>` | voa até o alvo; sair do caminho é esquiva |
 | `combat.beam:<tipo>:<alcance>:<dano>` · `combat.burst:<tipo>:<raio>:<alcance>:<dano>` | feixe na hora · área em volta do ponto |
@@ -58,3 +58,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 `GET /players/{id}/powers` (cada poder traz `aim`, `rangeM` e `needsTarget`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
+
+Um uso que dispara traz em `casts[]` o `releaseMs` (sai do corpo), o `hitMs` e o `hitAt {x, y, h}` (células e metros): o instante e o ponto em que o
+dano e o crime acontecem, na parede, no corpo ou no chão. No preparo é o que se espera; ao sair, vale a mira daquela hora; se alguém deixa o
+caminho, segue até o próximo ponto; golpe perdido no preparo some de `casts`.
