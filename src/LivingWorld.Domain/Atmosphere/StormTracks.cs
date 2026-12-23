@@ -7,8 +7,9 @@ namespace LivingWorld.Domain.Atmosphere;
 internal sealed class StormTracks
 {
     private const long StreamKey = 0x5702_0311;
-    private const int MaxLifeDays = 20;
-    private const int MaxCached = 400;
+    /// <summary>Vida máxima em horas, não em dias do planeta: o dia dele pode ter 6 h ou 240 h.</summary>
+    private const int MaxLifeHours = 480;
+    private const int MaxPerDay = 1024; // vagas de id por dia do planeta
 
     private readonly PlanetClimate _climate;
     private readonly StormRules _rules;
@@ -20,11 +21,13 @@ internal sealed class StormTracks
     private readonly double[][] _shear = new double[12][];
     private readonly double _seaShift; // da temperatura do mar daqui para a do planeta de referência
     private readonly Dictionary<long, Storm[]> _born = [];
+    private readonly int _lookBackDays;
 
     public StormTracks(PlanetClimate climate, StormRules rules, ulong seed, double hoursPerDay, double daysPerYear)
     {
         _climate = climate; _rules = rules; _hoursPerDay = hoursPerDay; _daysPerYear = daysPerYear;
         _rng = new WorldRng(seed).Derive(StreamKey);
+        _lookBackDays = (int)Math.Ceiling(MaxLifeHours / hoursPerDay) + 1;
         var g = climate.Geography;
         double warmSum = 0, warmArea = 0;
         for (int i = 0; i < g.Count; i++)
@@ -71,14 +74,14 @@ internal sealed class StormTracks
         return warm * calm * spin * moist;
     }
 
-    /// <summary>Esperado de nascimentos por dia no mês (furacões e afins, ciclones).</summary>
+    /// <summary>Esperado de nascimentos por 24 h no mês (furacões e afins, ciclones).</summary>
     public (double Tropical, double Cyclone) ExpectedPerDay(int month) => (_tropical[month][^1], _cyclone[month][^1]);
 
     /// <summary>As tempestades vivas em algum momento entre as duas horas.</summary>
     public List<Storm> Between(double fromHour, double toHour)
     {
         var found = new List<Storm>();
-        long first = (long)Math.Floor(fromHour / _hoursPerDay) - MaxLifeDays - 1, last = (long)Math.Floor(toHour / _hoursPerDay);
+        long first = (long)Math.Floor(fromHour / _hoursPerDay) - _lookBackDays, last = (long)Math.Floor(toHour / _hoursPerDay);
         for (long day = first; day <= last; day++)
             foreach (var storm in BornOn(day))
                 if (storm.BornHour <= toHour && storm.EndHour >= fromHour) found.Add(storm);
@@ -90,7 +93,7 @@ internal sealed class StormTracks
         lock (_born)
         {
             if (_born.TryGetValue(day, out var known)) return known;
-            if (_born.Count >= MaxCached) _born.Clear();
+            if (_born.Count >= 20 * _lookBackDays) _born.Clear();
             return _born[day] = Create(day);
         }
     }
@@ -108,14 +111,14 @@ internal sealed class StormTracks
         foreach (bool tropical in new[] { true, false })
         {
             var cumulative = tropical ? _tropical[month] : _cyclone[month];
-            int count = Poisson(cumulative[^1], ref stream);
-            for (int k = 0; k < count && storms.Count < 64; k++)
+            int count = Poisson(cumulative[^1] * _hoursPerDay / 24, ref stream); // as regras contam por 24 h
+            for (int k = 0; k < count && storms.Count < MaxPerDay; k++)
             {
                 double pick = WorldRng.NextDouble(ref stream) * cumulative[^1];
                 int cell = Array.BinarySearch(cumulative, pick);
                 if (cell < 0) cell = ~cell;
                 cell = Math.Min(cell, cumulative.Length - 1);
-                long id = day * 64 + storms.Count;
+                long id = day * MaxPerDay + storms.Count;
                 double hour = (day + WorldRng.NextDouble(ref stream)) * _hoursPerDay;
                 ulong own = _rng.Derive(day).DeriveState(k * 2 + (tropical ? 1 : 2));
                 var track = tropical ? TropicalTrack(cell, hour, ref own) : CycloneTrack(cell, hour, month, ref own);
@@ -141,7 +144,7 @@ internal sealed class StormTracks
         double wind = _rules.TropicalSeedWindMs, reach = 0.25 + 0.7 * WorldRng.NextDouble(ref rng); // ar seco e mistura: poucos chegam ao potencial
         double wobbleU = 0, wobbleV = 0, kmPerDeg = 2 * Math.PI * g.RadiusM / 1000 / 360;
         var track = new List<StormFix>();
-        for (int step = 0; step <= MaxLifeDays * 24 / Storm.StepHours; step++)
+        for (int step = 0; step < MaxLifeHours / Storm.StepHours; step++)
         {
             int i = g.IndexOf(lat, lon);
             double season = YearFraction(hour);
@@ -218,12 +221,15 @@ internal sealed class StormTracks
         return degrees < 0 ? degrees + 360 : degrees;
     }
 
-    /// <summary>Poisson pelo produto (médias pequenas).</summary>
+    /// <summary>Poisson pelo produto; a média grande (dia longo) entra em parcelas, para o produto não sumir.</summary>
     private static int Poisson(double mean, ref ulong rng)
     {
-        double limit = DeterministicMath.Exp(-mean), product = WorldRng.NextDouble(ref rng);
         int n = 0;
-        while (product > limit && n < 60) { product *= WorldRng.NextDouble(ref rng); n++; }
+        for (; mean > 0 && n < MaxPerDay; mean -= 30)
+        {
+            double limit = DeterministicMath.Exp(-Math.Min(mean, 30)), product = WorldRng.NextDouble(ref rng);
+            while (product > limit) { product *= WorldRng.NextDouble(ref rng); n++; }
+        }
         return n;
     }
 }

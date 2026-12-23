@@ -25,10 +25,11 @@ public sealed record PlanetSite
 public sealed record SiteClimatology(double[] MeanTempC, double[] DiurnalRangeC, double[] WetDaysPerMonth, double[] RainMmPerMonth,
     double[] AnomalySdC, double[] WindMs, double[] WindRoseFrom, double[] WindAdvectionC, double[] WarmWindFromDeg)
 {
-    private const double MonthDays = 365.0 / 12;
-
-    public static SiteClimatology Of(PlanetClimate climate, double latDeg, double lonDeg, double elevationM)
+    /// <param name="calendar">O gerador lê a chuva e os dias de chuva do mês como 1/<c>MonthsPerYear</c> de 365 dias, e sorteia um dia do
+    /// mundo por vez: as duas contas saem do calendário, senão o ano de poucos meses choveria uma fração do que o planeta chove.</param>
+    public static SiteClimatology Of(PlanetClimate climate, double latDeg, double lonDeg, double elevationM, WorldCalendar calendar)
     {
+        double monthDays = 365.0 / calendar.MonthsPerYear, dayShare = calendar.HoursPerDay / 24.0;
         var g = climate.Geography;
         double[] New() => new double[12];
         double[] mean = New(), range = New(), wet = New(), rain = New(), sd = New(), wind = New(), advection = New(), warm = New(), rose = new double[8];
@@ -43,10 +44,10 @@ public sealed record SiteClimatology(double[] MeanTempC, double[] DiurnalRangeC,
             double storminess = climate.Storminess[m][cell], humidity = climate.Humidity[m][cell];
 
             // chuva: quanto chove num dia de chuva cresce com a água que cabe no ar; o resto é número de dias
-            double daily = Math.Max(0, climate.RainMmPerDay[m][cell]);
+            double daily = Math.Max(0, climate.RainMmPerDay[m][cell]) * dayShare;
             double perWetDay = 1.5 + 0.1 * MoistureTransport.SaturatedColumnMm(mean[m]), x = daily / perWetDay;
-            rain[m] = daily * MonthDays;
-            wet[m] = MonthDays * Math.Min(0.95, x / (1 + 0.9 * x));
+            rain[m] = daily * monthDays;
+            wet[m] = monthDays * Math.Min(0.95, x / (1 + 0.9 * x));
 
             // amplitude do dia: o sol do mês, menos o que a umidade e a nuvem seguram
             double sun = EnergyBalance.Insolation(climate.Planet, climate.Atmosphere.SolarConstantWm2, latDeg, (m + 0.5) / 12);

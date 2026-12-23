@@ -90,8 +90,9 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
-        // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário
-        var climateRules = LivingWorld.Simulation.Climate.CityClimatology.Apply(definition.Climate, definition.Map.Seed, calendar,
+        // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário. A planta (LoadPlan)
+        // não roda o tempo: não paga por ela
+        var climateRules = stopAfterWorkplaces ? definition.Climate : LivingWorld.Simulation.Climate.CityClimatology.Apply(definition.Climate, definition.Map.Seed, calendar,
             System.Text.Json.Nodes.JsonNode.Parse(json)?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject);
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,

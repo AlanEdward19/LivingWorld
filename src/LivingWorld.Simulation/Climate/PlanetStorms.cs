@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Atmosphere;
+using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 
@@ -8,29 +9,23 @@ namespace LivingWorld.Simulation.Climate;
 /// chover; o furacão que passa traz chuva e vento. Sem planeta com atmosfera, nada disto roda.</summary>
 public static class PlanetStorms
 {
-    /// <summary>Anos sorteados para medir quantos dias de cada mês têm ciclone por perto.</summary>
+    /// <summary>Anos sorteados para medir quantos dias de cada mês têm ciclone por perto e quanta chuva é de furacão.</summary>
     private const int ShareYears = 12;
-
-    /// <summary>Quanto o dia com ciclone por perto chove mais do que a média (vezes a chance), no máximo.</summary>
-    private const double MaxWetFactor = 2.0;
 
     public static WeatherGenerator.PlanetDay? DayOf(WorldState world, long day, double dayOfYear)
     {
-        if (world.ClimateRules.Weather is not { Site: { } site, Planet.Atmosphere.Storms: { } storms } rules) return null;
-        if (PlanetClimates.Of(world) is not { } planet) return null;
-        var weather = planet.WeatherFor(world.Calendar);
-        var (near, rain, wind) = Passing(weather, storms, site, day, world.Calendar.HoursPerDay);
-        double share = site.CycloneShare.Count == 12
-            ? Math.Clamp(rules.Interpolate(site.CycloneShare, dayOfYear, world.Calendar.DaysPerMonth, world.Calendar.MonthsPerYear), 0, 1) : 0;
-        return new WeatherGenerator.PlanetDay(WetFactor(near, share), rain, wind);
+        if (world.ClimateRules.Weather is not { Site: not null, Planet.Atmosphere.Storms: not null } rules) return null;
+        return PlanetClimates.Of(world) is { } planet ? DayOf(planet.WeatherFor(world.Calendar), rules, world.Calendar, day, dayOfYear) : null;
     }
 
-    /// <summary>A chance de chuva do mês não muda: o que os dias com ciclone ganham, os dias sem ele perdem.</summary>
-    internal static double WetFactor(bool near, double share)
+    internal static WeatherGenerator.PlanetDay DayOf(PlanetWeather weather, WeatherRules rules, WorldCalendar calendar, long day, double dayOfYear)
     {
-        if (share is <= 0.01 or >= 0.99) return 1;
-        double with = Math.Min(MaxWetFactor, 1 / share), without = (1 - share * with) / (1 - share);
-        return near ? with : without;
+        var (site, storms) = (rules.Site!, rules.Planet!.Atmosphere!.Storms!);
+        var (near, rain, wind) = Passing(weather, storms, site, day, calendar.HoursPerDay);
+        double share = site.CycloneShare.Count == 12
+            ? Math.Clamp(rules.Interpolate(site.CycloneShare, dayOfYear, calendar.DaysPerMonth, calendar.MonthsPerYear), 0, 1) : 0;
+        bool before = Passing(weather, storms, site, day - 1, calendar.HoursPerDay).CycloneNear;
+        return new WeatherGenerator.PlanetDay(near, before, share, rain, wind);
     }
 
     /// <summary>O que passa pela cidade no dia, olhando de 6 em 6 horas.</summary>
@@ -53,14 +48,20 @@ public static class PlanetStorms
         return (near, rain, wind);
     }
 
-    /// <summary>Por mês do ano do calendário, parte dos dias com ciclone das latitudes médias sobre o lugar.</summary>
-    public static double[] CycloneShare(PlanetWeather weather, StormRules rules, PlanetSite site, WorldCalendar calendar)
+    /// <summary>Por mês do ano do calendário: parte dos dias com ciclone das latitudes médias sobre o lugar e a chuva que os furacões trazem
+    /// num dia médio (mm).</summary>
+    public static (double[] CycloneShare, double[] TropicalRainMm) Expected(PlanetWeather weather, StormRules rules, PlanetSite site, WorldCalendar calendar)
     {
-        var days = new double[12];
+        double[] days = new double[12], rain = new double[12];
         int year = calendar.DaysPerMonth * calendar.MonthsPerYear, total = ShareYears * year;
         for (int day = 0; day < total; day++)
-            if (Passing(weather, rules, site, day, calendar.HoursPerDay).CycloneNear) days[(int)(day % year * 12L / year)]++;
-        for (int m = 0; m < 12; m++) days[m] /= total / 12.0;
-        return days;
+        {
+            var (near, mm, _) = Passing(weather, rules, site, day, calendar.HoursPerDay);
+            int m = (int)(day % year * 12L / year);
+            if (near) days[m]++;
+            rain[m] += mm;
+        }
+        for (int m = 0; m < 12; m++) { days[m] /= total / 12.0; rain[m] /= total / 12.0; }
+        return (days, rain);
     }
 }

@@ -13,6 +13,7 @@ public sealed class PlanetWeather
     private const double WaveDays = 3;
 
     private readonly StormTracks? _tracks;
+    private readonly StormRules? _rules;
     private readonly WorldRng _noise;
     private readonly double _hoursPerDay, _daysPerYear;
 
@@ -24,7 +25,8 @@ public sealed class PlanetWeather
     {
         Climate = climate; _hoursPerDay = hoursPerDay; _daysPerYear = daysPerYear;
         _noise = new WorldRng(seed).Derive(NoiseKey);
-        if ((storms ?? climate.Atmosphere.Storms) is { } rules) _tracks = new StormTracks(climate, rules, seed, hoursPerDay, daysPerYear);
+        _rules = storms ?? climate.Atmosphere.Storms;
+        if (_rules is { } rules) _tracks = new StormTracks(climate, rules, seed, hoursPerDay, daysPerYear);
     }
 
     /// <summary>Fração do ano (0–1) da hora do mundo.</summary>
@@ -34,12 +36,21 @@ public sealed class PlanetWeather
         return year - Math.Floor(year);
     }
 
-    /// <summary>Tempestades vivas na hora, com o ponto do caminho.</summary>
-    public IEnumerable<(Storm Storm, StormFix Fix)> StormsAt(double hour)
+    /// <summary>Tempestades vivas na hora, com o ponto do caminho: furacão, tempestade tropical, depressão e ciclone, cada tipo da mais
+    /// forte para a mais fraca (o cliente desenha as primeiras).</summary>
+    public IReadOnlyList<(Storm Storm, StormFix Fix)> StormsAt(double hour)
     {
-        if (_tracks is null) yield break;
+        if (_tracks is null) return [];
+        var alive = new List<(Storm Storm, StormFix Fix)>();
         foreach (var storm in _tracks.Between(hour, hour))
-            if (storm.At(hour) is { } fix) yield return (storm, fix);
+            if (storm.At(hour) is { } fix) alive.Add((storm, fix));
+        alive.Sort((a, b) =>
+        {
+            int kind = b.Storm.KindAt(b.Fix.WindMs, _rules!).CompareTo(a.Storm.KindAt(a.Fix.WindMs, _rules!)); // o enum cresce com o perigo
+            int wind = kind != 0 ? kind : b.Fix.WindMs.CompareTo(a.Fix.WindMs);
+            return wind != 0 ? wind : a.Storm.Id.CompareTo(b.Storm.Id);
+        });
+        return alive;
     }
 
     /// <summary>Tempestades vivas em algum momento do intervalo.</summary>
@@ -55,7 +66,7 @@ public sealed class PlanetWeather
         double[] east = new double[n], north = new double[n], cloud = new double[n];
         var g = Climate.Geography;
         double season = YearFraction(hour), day = hour / _hoursPerDay, radiusKm = g.RadiusM / 1000;
-        var storms = StormsAt(hour).ToArray();
+        var storms = StormsAt(hour);
         for (int row = 0; row < GridHeight; row++)
         {
             double lat = 90 - (row + 0.5) * 180.0 / GridHeight;

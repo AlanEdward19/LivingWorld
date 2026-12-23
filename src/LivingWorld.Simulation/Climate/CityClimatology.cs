@@ -13,6 +13,9 @@ public static class CityClimatology
     /// <summary>Anos do gerador para achar a média e o desvio do índice de safra deste clima.</summary>
     private const int CropYears = 200;
 
+    /// <summary>O furacão explica no máximo esta parte da chuva do mês; o resto sempre chove sem ele.</summary>
+    private const double MaxTropicalShare = 0.9;
+
     /// <param name="authored">O bloco <c>Climate.Weather</c> do cenário, para saber o que foi escrito à mão.</param>
     [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(climate))]
     public static ClimateRules? Apply(ClimateRules? climate, ulong seed, WorldCalendar calendar, JsonObject? authored)
@@ -24,7 +27,7 @@ public static class CityClimatology
         var place = located.Value!;
 
         bool Written(string field) => authored?.Any(p => string.Equals(p.Key, field, StringComparison.OrdinalIgnoreCase)) == true;
-        var c = SiteClimatology.Of(state.Climate, place.LatitudeDeg, place.LongitudeDeg, place.ElevationM);
+        var c = SiteClimatology.Of(state.Climate, place.LatitudeDeg, place.LongitudeDeg, place.ElevationM, calendar);
         IReadOnlyList<double> Pick(string field, IReadOnlyList<double> written, double[] derived) =>
             Written(field) ? written : SiteClimatology.CalendarOrder(derived, weather.LatitudeDeg);
         var site = SiteClimatology.SiteOf(state.Climate, place.LatitudeDeg, place.LongitudeDeg, place.ElevationM, []) with
@@ -32,7 +35,13 @@ public static class CityClimatology
             SeasonsFromPlanet = !Written(nameof(WeatherRules.MeanTempC)),
         };
         if (atmosphere.Storms is { } storms)
-            site = site with { CycloneShare = SiteClimatology.CalendarOrder(PlanetStorms.CycloneShare(state.WeatherFor(calendar), storms, site, calendar), weather.LatitudeDeg) };
+        {
+            var (share, tropical) = PlanetStorms.Expected(state.WeatherFor(calendar), storms, site, calendar);
+            site = site with { CycloneShare = SiteClimatology.CalendarOrder(share, weather.LatitudeDeg) };
+            // o furacão que passa soma a chuva dele à do dia: a comum é a do lugar menos essa, senão a costa dos furacões chove demais
+            for (int m = 0; m < 12; m++)
+                c.RainMmPerMonth[m] -= Math.Min(MaxTropicalShare * c.RainMmPerMonth[m], tropical[m] * 365 / calendar.MonthsPerYear);
+        }
 
         bool ownAir = !Written(nameof(WeatherRules.WindRoseFrom)) && !Written(nameof(WeatherRules.WindAdvectionC)) && !Written(nameof(WeatherRules.WarmWindFromDeg));
         weather = weather with

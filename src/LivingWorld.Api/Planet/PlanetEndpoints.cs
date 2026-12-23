@@ -1,8 +1,15 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.IO.Compression;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using LivingWorld.Domain.Astronomy;
 using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Hosting;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace LivingWorld.Api.Planet;
 
@@ -35,8 +42,8 @@ public static class PlanetEndpoints
 
     public static void MapPlanetEndpoints(this WebApplication app, WorldHost host)
     {
-        app.MapGet("/planet/{bodyId}/surface", (string bodyId) =>
-            StateOf(host, bodyId, out var problem) is { } state ? Results.Ok(SurfaceOf(bodyId, state)) : problem!);
+        app.MapGet("/planet/{bodyId}/surface", (string bodyId, HttpContext http, IOptions<JsonOptions> json) =>
+            StateOf(host, bodyId, out var problem) is { } state ? Send(http, Ready.GetValue(state, _ => new()).GetOrAdd(bodyId, id => Pack(id, state, json.Value))) : problem!);
 
         app.MapGet("/planet/{bodyId}/weather", (string bodyId, long? atMs) =>
         {
@@ -45,6 +52,32 @@ public static class PlanetEndpoints
             if (Math.Abs(at) > MaxAtMs) return Results.BadRequest(new { error = $"atMs: fora de ±{MaxAtMs}" });
             return Results.Ok(WeatherOf(bodyId, at, state.WeatherFor(host.Current.Calendar), TideOf(host, at)));
         });
+    }
+
+    /// <summary>A superfície pronta para mandar: não muda enquanto o planeta for o mesmo, então se monta uma vez por nome do corpo.</summary>
+    private sealed record PackedSurface(byte[] Json, byte[] Gzip, string ETag);
+
+    private static readonly ConditionalWeakTable<PlanetState, ConcurrentDictionary<string, PackedSurface>> Ready = new();
+
+    private static PackedSurface Pack(string bodyId, PlanetState state, JsonOptions json)
+    {
+        var body = SurfaceOf(bodyId, state);
+        byte[] plain = JsonSerializer.SerializeToUtf8Bytes(body, json.SerializerOptions);
+        using var packed = new MemoryStream();
+        using (var gzip = new GZipStream(packed, CompressionLevel.SmallestSize, leaveOpen: true)) gzip.Write(plain);
+        return new PackedSurface(plain, packed.ToArray(), $"W/\"{body.Version}-{bodyId}\""); // fraca: vale para o corpo comprimido e o aberto
+    }
+
+    private static IResult Send(HttpContext http, PackedSurface surface)
+    {
+        http.Response.Headers.ETag = surface.ETag;
+        http.Response.Headers.CacheControl = "no-cache"; // guarda, mas confere: outro mundo tem outro planeta na mesma rota
+        http.Response.Headers.Vary = "Accept-Encoding";
+        if (http.Request.GetTypedHeaders().IfNoneMatch is { Count: > 0 } known
+            && known.Any(k => k.Equals(EntityTagHeaderValue.Any) || k.ToString() == surface.ETag)) return Results.StatusCode(StatusCodes.Status304NotModified);
+        bool gzip = http.Request.GetTypedHeaders().AcceptEncoding.Any(e => e.Value.Equals("gzip", StringComparison.OrdinalIgnoreCase) && e.Quality is null or > 0);
+        if (gzip) http.Response.Headers.ContentEncoding = "gzip";
+        return Results.Bytes(gzip ? surface.Gzip : surface.Json, "application/json; charset=utf-8");
     }
 
     private const long HourMs = 3_600_000;
@@ -75,7 +108,7 @@ public static class PlanetEndpoints
             Math.Round(spring / 2 * PlanetAstronomy.TideLevel(planet, days), 2));
     }
 
-    private static string KindName(StormKind kind) => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
+    private static string KindName(StormKind kind) => JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
 
     private static PlanetState? StateOf(WorldHost host, string bodyId, out IResult? problem)
     {
@@ -92,7 +125,7 @@ public static class PlanetEndpoints
 
     private static PlanetSurfaceResponse SurfaceOf(string bodyId, PlanetState state)
     {
-        var s = state.Surface;
+        var s = PlanetSurface.Of(state.Map, state.Climate);
         return new PlanetSurfaceResponse(bodyId, s.Width, s.Height, s.Version.ToString("x16"), state.Map.RadiusKm,
             Shorts(s.ElevationM, 1), Bytes(s.Biomes, b => (byte)b), Bytes(s.Water, w => (byte)w), Shorts(s.TemperatureC, 10), UShorts(s.RainMm),
             Enum.GetNames<Biome>());

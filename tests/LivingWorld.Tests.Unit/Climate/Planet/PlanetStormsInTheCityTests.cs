@@ -1,5 +1,7 @@
+using LivingWorld.Domain.Astronomy;
 using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Climate;
+using LivingWorld.Domain.Tectonics;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Scenarios;
 
@@ -15,15 +17,43 @@ public sealed class PlanetStormsInTheCityTests
 
     private static PlanetSite Site(double lat, double lon) => SiteClimatology.SiteOf(Climate, lat, lon, 0, []);
 
+    /// <summary>A chuva do mês é a do lugar, com os dias de ciclone mais molhados que os outros, também onde chove quase todo dia: aí o
+    /// ganho do dia com ciclone bate no teto da chance, e a média caía ~17%.</summary>
     [Theory]
-    [InlineData(0.05)]
-    [InlineData(0.4)]
-    [InlineData(0.8)]
-    public void Cyclone_days_are_wetter_and_the_month_keeps_its_mean(double share)
+    [InlineData(9, 0.05)]
+    [InlineData(9, 0.4)]
+    [InlineData(20, 0.4)]
+    [InlineData(26, 0.6)]
+    public void Cyclone_days_are_wetter_and_the_place_keeps_its_rain(double wetDays, double share)
     {
-        double near = PlanetStorms.WetFactor(true, share), clear = PlanetStorms.WetFactor(false, share);
-        Assert.True(near > 1 && clear < 1 && clear >= 0);
-        Assert.Equal(1, share * near + (1 - share) * clear, 10);
+        var rules = WeatherRules.Default with { WetDaysPerMonth = [.. Enumerable.Repeat(wetDays, 12)], RainMmPerMonth = [.. Enumerable.Repeat(10 * wetDays, 12)] };
+        var sky = new LivingWorld.Domain.Shared.WorldRng(11);
+        bool Near(int day) { ulong s = sky.DeriveState(day / 2); return LivingWorld.Domain.Shared.WorldRng.NextDouble(ref s) < share; } // passa em 2 dias
+        const int years = 60;
+        var plain = Run(rules, 360 * years, _ => null);
+        var stormy = Run(rules, 360 * years, d => new WeatherGenerator.PlanetDay(Near(d), Near(d - 1), share, 0, 0));
+        double normal = wetDays / (365 / 12.0);
+        Assert.InRange(plain.Wet.Average(w => w ? 1.0 : 0) / normal, 0.97, 1.03);
+        Assert.InRange(stormy.Wet.Average(w => w ? 1.0 : 0) / normal, 0.97, 1.03);
+        Assert.InRange(stormy.Rain / plain.Rain, 0.95, 1.05);
+        double On(bool near) => Enumerable.Range(0, stormy.Wet.Length).Where(d => Near(d) == near).Average(d => stormy.Wet[d] ? 1.0 : 0);
+        Assert.True(On(true) > On(false) + 0.1, $"com ciclone {On(true):F2}, sem {On(false):F2}");
+    }
+
+    private static (bool[] Wet, double Rain, double Wind) Run(WeatherRules rules, int days, Func<int, WeatherGenerator.PlanetDay?> planet)
+    {
+        var row = new WeatherRegionRow();
+        var rng = new LivingWorld.Domain.Shared.WorldRng(5);
+        var wet = new bool[days];
+        double rain = 0, wind = 0;
+        for (int d = 0; d < days; d++)
+        {
+            ulong shared = rng.DeriveState(d), local = rng.DeriveState(1_000_000 + d), a = rng.DeriveState(2_000_000 + d), b = rng.DeriveState(3_000_000 + d);
+            WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), d % 360 + 0.5, 30, 12, d == 0,
+                WeatherGenerator.ReadWind(ref a), WeatherGenerator.ReadWind(ref b), planet(d));
+            rain += row.PrecipTenths / 10.0; wind += row.WindDecims / 10.0; wet[d] = row.Wet;
+        }
+        return (wet, rain, wind);
     }
 
     [Fact]
@@ -42,34 +72,43 @@ public sealed class PlanetStormsInTheCityTests
     [Fact]
     public void Cyclones_visit_the_mid_latitudes_and_not_the_equator()
     {
-        double[] north = PlanetStorms.CycloneShare(Weather, Rules, Site(52, 0), ScenarioRunner.DefaultCalendar);
-        double[] equator = PlanetStorms.CycloneShare(Weather, Rules, Site(0, -60), ScenarioRunner.DefaultCalendar);
+        double[] north = PlanetStorms.Expected(Weather, Rules, Site(52, 0), ScenarioRunner.DefaultCalendar).CycloneShare;
+        double[] equator = PlanetStorms.Expected(Weather, Rules, Site(0, -60), ScenarioRunner.DefaultCalendar).CycloneShare;
         Assert.InRange(north.Average(), 0.1, 0.9);
         Assert.True(equator.Average() < 0.02);
+    }
+
+    /// <summary>Numa costa em que um terço da chuva é de furacão, a chuva do ano (a comum mais a deles) continua a do lugar no planeta.</summary>
+    [Fact]
+    public void Hurricane_coast_keeps_the_rain_of_the_place()
+    {
+        var calendar = ScenarioRunner.DefaultCalendar;
+        var planet = PlanetRules.Earth with { Tectonics = TectonicsRules.Earth with { SiteLongitudeDeg = 150 }, Atmosphere = new() };
+        var rules = CityClimatology.Apply(ClimateRules.Default with { Weather = WeatherRules.Default with { LatitudeDeg = -21, Planet = planet } }, 9, calendar, null)!.Weather!;
+        var state = PlanetClimates.Of(planet, 9)!;
+        var weather = state.WeatherFor(calendar);
+        double expected = SiteClimatology.Of(state.Climate, rules.Site!.LatitudeDeg, rules.Site.LongitudeDeg, rules.Site.ElevationM, calendar).RainMmPerMonth.Sum();
+        const int years = 24;
+        double tropical = 0;
+        var city = Run(rules, 360 * years, d =>
+        {
+            var today = PlanetStorms.DayOf(weather, rules, calendar, d, d % 360 + 0.5);
+            tropical += today.RainMm;
+            return today;
+        });
+        Assert.True(tropical / years > 0.2 * expected, $"furacão: {tropical / years:F0} mm/ano de {expected:F0}");
+        Assert.InRange(city.Rain / years / expected, 0.88, 1.12);
     }
 
     [Fact]
     public void The_day_with_storm_reaches_the_generator()
     {
         var rules = WeatherRules.Default;
-        (double Wet, double Rain, double Wind) Run(WeatherGenerator.PlanetDay? planet)
-        {
-            var row = new WeatherRegionRow();
-            var rng = new LivingWorld.Domain.Shared.WorldRng(5);
-            double wet = 0, rain = 0, wind = 0;
-            for (int d = 0; d < 720; d++)
-            {
-                ulong shared = rng.DeriveState(d), local = rng.DeriveState(10_000 + d), a = rng.DeriveState(20_000 + d), b = rng.DeriveState(30_000 + d);
-                WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), d % 360 + 0.5, 30, 12, d == 0,
-                    WeatherGenerator.ReadWind(ref a), WeatherGenerator.ReadWind(ref b), planet);
-                rain += row.PrecipTenths / 10.0; wind += row.WindDecims / 10.0; if (row.Wet) wet++;
-            }
-            return (wet, rain, wind);
-        }
-        var plain = Run(null);
-        Assert.Equal(plain, Run(new WeatherGenerator.PlanetDay(1, 0, 0))); // dia sem nada do planeta = o gerador de sempre
-        Assert.True(Run(new WeatherGenerator.PlanetDay(1.6, 0, 0)).Wet > 1.2 * plain.Wet);
-        var hurricane = Run(new WeatherGenerator.PlanetDay(1, 100, 40));
+        var plain = Run(rules, 720, _ => null);
+        var calm = Run(rules, 720, _ => new WeatherGenerator.PlanetDay(false, false, 0, 0, 0));
+        Assert.Equal(plain.Wet, calm.Wet); // dia sem nada do planeta = o gerador de sempre
+        Assert.Equal((plain.Rain, plain.Wind), (calm.Rain, calm.Wind));
+        var hurricane = Run(rules, 720, _ => new WeatherGenerator.PlanetDay(false, false, 0, 100, 40));
         Assert.True(hurricane.Rain > plain.Rain + 60_000 && hurricane.Wind > 2 * plain.Wind);
     }
 }

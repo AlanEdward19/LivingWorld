@@ -90,6 +90,39 @@ public sealed class PlanetStormTests
     }
 
     [Fact]
+    public void Storms_come_from_the_most_dangerous_to_the_least()
+    {
+        var weather = Weather();
+        var kinds = new HashSet<StormKind>();
+        for (int d = 200; d < 300; d++)
+        {
+            var now = weather.StormsAt(d * 24.0).Select(x => (Kind: x.Storm.KindAt(x.Fix.WindMs, Rules), x.Fix.WindMs)).ToArray();
+            for (int i = 1; i < now.Length; i++)
+                Assert.True(now[i - 1].Kind > now[i].Kind || now[i - 1].Kind == now[i].Kind && now[i - 1].WindMs >= now[i].WindMs);
+            kinds.UnionWith(now.Select(x => x.Kind));
+        }
+        Assert.Equal([StormKind.Cyclone, StormKind.TropicalDepression, StormKind.TropicalStorm, StormKind.Hurricane], kinds.Order());
+    }
+
+    /// <summary>O dia do planeta pode ter 6 ou 240 horas: a tempestade vive as mesmas horas e nascem tantas quantas por ano de 365 × 24 h.</summary>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(240)]
+    public void Day_length_changes_neither_the_life_nor_the_number_of_storms(double hoursPerDay)
+    {
+        var weather = new PlanetWeather(Climate, 7, hoursPerDay, 365 * 24 / hoursPerDay);
+        const double from = 24 * 365.0, to = 3 * from;
+        var born = weather.StormsBetween(from, to).Where(s => s.Track[0].Hour >= from && s.Track[0].Hour < to).ToArray();
+        double earth = All.Count(s => s.Track[0].Hour >= from && s.Track[0].Hour < to);
+        Assert.InRange(born.Length / earth, 0.9, 1.1);
+        Assert.Equal(born.Length, born.Select(s => s.Id).Distinct().Count());
+        // quem nasceu há dias ainda está lá: perguntada em qualquer hora da vida, a tempestade aparece
+        var old = born.MaxBy(s => s.Track[^1].Hour - s.Track[0].Hour)!;
+        Assert.True(old.Track[^1].Hour - old.Track[0].Hour > 300);
+        Assert.Contains(old.Id, new PlanetWeather(Climate, 7, hoursPerDay, 365 * 24 / hoursPerDay).StormsAt(old.Track[^1].Hour - 1).Select(s => s.Storm.Id));
+    }
+
+    [Fact]
     public void Grid_turns_around_the_storm_and_clouds_it_over()
     {
         var weather = Weather();

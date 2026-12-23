@@ -70,6 +70,37 @@ public sealed class PlanetEndpointsTests : IClassFixture<LivingWorldApiFactory>
     }
 
     [Fact]
+    public async Task Surface_is_sent_once_and_compressed()
+    {
+        var client = WithWeather(Air);
+        var first = await client.GetAsync("/planet/home/surface");
+        byte[] plain = await first.Content.ReadAsByteArrayAsync();
+        Assert.Empty(first.Content.Headers.ContentEncoding);
+
+        var asked = new HttpRequestMessage(HttpMethod.Get, "/planet/home/surface");
+        asked.Headers.AcceptEncoding.ParseAdd("gzip");
+        var packed = await client.SendAsync(asked);
+        Assert.Equal(["gzip"], packed.Content.Headers.ContentEncoding);
+        byte[] small = await packed.Content.ReadAsByteArrayAsync();
+        Assert.True(small.Length < plain.Length / 2, $"{small.Length} de {plain.Length}");
+        using var open = new MemoryStream();
+        using (var gzip = new System.IO.Compression.GZipStream(new MemoryStream(small), System.IO.Compression.CompressionMode.Decompress)) gzip.CopyTo(open);
+        Assert.Equal(plain, open.ToArray());
+
+        async Task<HttpResponseMessage> Known()
+        {
+            var again = new HttpRequestMessage(HttpMethod.Get, "/planet/home/surface");
+            again.Headers.IfNoneMatch.Add(first.Headers.ETag!);
+            return await client.SendAsync(again);
+        }
+        var same = await Known();
+        Assert.Equal(HttpStatusCode.NotModified, same.StatusCode);
+        Assert.Empty(await same.Content.ReadAsByteArrayAsync());
+        WithWeather(Air.Replace("\"Ocean\": {}", "\"Ocean\": { \"SeaLevelM\": 60 }")); // outro planeta na mesma rota
+        Assert.Equal(HttpStatusCode.OK, (await Known()).StatusCode);
+    }
+
+    [Fact]
     public async Task Weather_answers_any_hour_and_a_storm_moves_between_two_of_them()
     {
         var client = WithWeather(Air);

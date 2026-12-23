@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Astronomy;
+using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Climate;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Domain.Tectonics;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
@@ -53,6 +55,60 @@ public sealed class PlanetClimateWiringTests
         Assert.NotSame(first, second);
         Assert.Same(first, PlanetClimates.Of(a, 9));
         Assert.Same(second, PlanetClimates.Of(b with { }, 9)); // a mesma regra relida do snapshot
+    }
+
+    /// <summary>Cada planeta ocupa megabytes: trocado o mundo, a memória volta.</summary>
+    [Fact]
+    public void Planet_is_forgotten_with_the_world_that_used_it()
+    {
+        var gone = Used();
+        for (int i = 0; i < 10 && gone.IsAlive; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+        Assert.False(gone.IsAlive);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference Used() => new(PlanetClimates.Of(PlanetRules.Earth with { Tectonics = TectonicsRules.Earth, Atmosphere = new() }, 77));
+    }
+
+    /// <summary>O gerador lê a chuva do mês como 365 dias ÷ meses do ano: o planeta de ano curto (3 lunações) chove o mesmo por dia que o de
+    /// 12, e o de dia de 12 horas, metade por dia do mundo.</summary>
+    [Theory]
+    [InlineData(100, 24, 1.0)]
+    [InlineData(365.25, 12, 0.5)]
+    public void Rain_per_day_does_not_depend_on_how_many_months_the_year_has(double yearDays, double dayHours, double expected)
+    {
+        var state = PlanetClimates.Of(PlanetRules.Earth with { Tectonics = TectonicsRules.Earth, Atmosphere = new() }, 9)!;
+        double PerDay(WorldCalendar calendar)
+        {
+            var c = SiteClimatology.Of(state.Climate, 45, 0, 0, calendar);
+            var rules = WeatherRules.Default with { RainMmPerMonth = c.RainMmPerMonth, WetDaysPerMonth = c.WetDaysPerMonth };
+            int year = calendar.DaysPerMonth * calendar.MonthsPerYear, days = 40_000 / year * year;
+            var row = new WeatherRegionRow();
+            var rng = new WorldRng(3);
+            double rain = 0;
+            for (int d = 0; d < days; d++)
+            {
+                ulong shared = rng.DeriveState(d), local = rng.DeriveState(1_000_000 + d);
+                WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), d % year + 0.5,
+                    calendar.DaysPerMonth, calendar.MonthsPerYear, d == 0);
+                rain += row.PrecipTenths / 10.0;
+            }
+            return rain / days;
+        }
+        var other = PlanetAstronomy.Calendar(PlanetRules.Earth with { YearDays = yearDays, DayHours = dayHours });
+        Assert.InRange(PerDay(other) / PerDay(ScenarioRunner.DefaultCalendar), expected * 0.93, expected * 1.07);
+    }
+
+    /// <summary>A planta do Novo mundo não roda o tempo: não paga o clima do planeta, e os locais saem onde a criação os põe.</summary>
+    [Fact]
+    public void Plan_of_the_new_world_skips_the_climate_and_places_the_same_buildings()
+    {
+        string json = Scenario(Air(45));
+        var plan = ScenarioLoaderV2.LoadPlan(json);
+        Assert.True(plan.IsSuccess, plan.Error);
+        Assert.Null(plan.Value!.ClimateRules.Weather!.Site);
+        var made = World(Air(45));
+        Assert.NotNull(made.ClimateRules.Weather!.Site);
+        Assert.Equal(made.Workplaces.Select(w => (w.Id, w.Location)), plan.Value.Workplaces.Select(w => (w.Id, w.Location)));
     }
 
     [Fact]

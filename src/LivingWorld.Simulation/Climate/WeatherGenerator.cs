@@ -113,9 +113,21 @@ public static class WeatherGenerator
         return rounded < 0 ? rounded + 360 : rounded;
     }
 
-    /// <summary>#311: o que as tempestades do planeta fazem com o dia da cidade: quanto a chance de chuva muda (com ciclone por perto ou
-    /// sem), e a chuva (mm) e o vento (m/s) do furacão que passa.</summary>
-    public readonly record struct PlanetDay(double WetFactor, double RainMm, double WindMs);
+    /// <summary>#311: o que as tempestades do planeta fazem com o dia da cidade: ciclone por perto hoje e ontem, a parte dos dias da época
+    /// em que há um, e a chuva (mm) e o vento (m/s) do furacão que passa.</summary>
+    public readonly record struct PlanetDay(bool CycloneNear, bool CycloneNearYesterday, double CycloneShare, double RainMm, double WindMs);
+
+    /// <summary>Quanto o dia com ciclone por perto chove mais do que a média (vezes a chance), no máximo, e a maior chance de um dia.</summary>
+    private const double MaxCycloneWetFactor = 2.0, MaxWetChance = 0.95;
+
+    /// <summary>A chance de chuva do dia com e sem ciclone. A média da época não muda: o que os dias com ele ganham, os sem ele perdem; no
+    /// lugar chuvoso o ganho para antes, onde a chance bate no teto.</summary>
+    internal static double WetChance(double freq, bool near, double share)
+    {
+        if (share is <= 0.01 or >= 0.99) return freq;
+        double with = Math.Max(1, Math.Min(Math.Min(MaxCycloneWetFactor, 1 / share), MaxWetChance / freq)), without = (1 - share * with) / (1 - share);
+        return freq * (near ? with : without);
+    }
 
     /// <summary>Avança a linha um dia. <paramref name="first"/> = o primeiro dia do mundo (chuva média e chão meio molhado).</summary>
     public static void Step(
@@ -151,9 +163,22 @@ public static class WeatherGenerator
 
         // chuva: cadeia de Markov de dois estados; a frequência do mês, mudada pelo regime do ano
         double normalFreq = c.Freq;
-        double freq = Math.Clamp(normalFreq * (1 + z * r.RegimeRainShare) * (planet?.WetFactor ?? 1.0), 0.02, 0.95);
+        double freq = Math.Clamp(normalFreq * (1 + z * r.RegimeRainShare), 0.02, MaxWetChance);
+        double yesterday = freq;
+        if (planet is { } sky)
+        {
+            yesterday = WetChance(freq, sky.CycloneNearYesterday, sky.CycloneShare);
+            freq = WetChance(freq, sky.CycloneNear, sky.CycloneShare);
+        }
         double p11 = Math.Max(Math.Clamp(r.WetAfterWet, 0, 0.99), freq + 0.01);
         double p01 = freq * (1 - p11) / (1 - freq);
+        if (yesterday != freq)
+        {
+            // #311: a chance mudou de ontem para hoje: a transição parte da de ontem, senão a chuva do mês sairia diferente
+            p01 = (freq - yesterday * p11) / (1 - yesterday);
+            if (p01 < 0) (p01, p11) = (0, freq / yesterday);
+            else if (p01 > 1) (p01, p11) = (1, (freq - (1 - yesterday)) / yesterday);
+        }
         double u = shareDraw ? shared.RainU : local.RainU;
         bool wet = u < (row.Wet && !first ? p11 : p01);
         double normalMm = c.NormalMm;

@@ -8,24 +8,30 @@ importa e nada vai ao snapshot.
 ## Nascer, andar, acabar
 | | Furacão (e tempestade tropical) | Ciclone das latitudes médias |
 |---|---|---|
-| Nasce | mar ≥ 26,5 °C, a mais de 5° do equador (sem giro não há), ar úmido, pouco cisalhamento (Gray 1968) | onde a temperatura cai depressa para o polo e o planeta gira (Eady) |
+| Nasce | mar ≥ 26,5 °C num planeta de mar tropical como o da Terra (abaixo), a mais de 5° do equador (sem giro não há), ar úmido, pouco cisalhamento (Gray 1968) | onde a temperatura cai depressa para o polo e o planeta gira (Eady) |
 | Quantos | Poisson por dia: `TropicalSeedsPerDay` × área × condição | `CycloneSeedsPerDay` × área × contraste |
 | Anda | com o vento do lugar + deriva beta para o polo + variação de ~2 dias | para leste e para o polo, ~11 m/s |
 | Cresce | rumo ao vento potencial da temperatura do mar, A + B·e^(C(T − 30)) (DeMaria e Kaplan 1994) | meia vida crescendo, meia enchendo |
 | Acaba | em terra o vento decai 0,095/h (Kaplan e DeMaria 1995); em mar frio, em 1–2 dias | ao fim da vida (~4,5 dias) |
 
-O sorteio é um fluxo por dia derivado da semente do mundo; o caminho inteiro (de 6 em 6 h) sai do nascimento.
+O limiar do furacão é **relativo**: 26,5 °C valem com o mar dos trópicos a 27 °C em média (`ReferenceTropicalSeaC`; 20° N a 20° S). Noutro
+planeta, limiar e vento potencial andam com essa média (Vecchi e Soden 2007: conta o mar estar mais quente que o resto dos trópicos), e o
+limiar nunca desce de 20 °C (`TropicalFloorSeaC`): num planeta frio não há furacão.
+
+O sorteio é um fluxo por dia derivado da semente do mundo; o caminho inteiro (de 6 em 6 h) sai do nascimento. Taxas e vida são em
+horas: o dia do planeta pode ter 6 ou 240 h.
 
 ## Na cidade (`PlanetStorms`, `WeatherGenerator.PlanetDay`)
-- **Ciclone por perto**: a chance de chover sobe naquele dia (até 2 vezes) e cai nos outros, de modo que a média do mês não muda
-  (`CycloneShare`, medido ao carregar): chove quando o mapa do planeta mostra o ciclone em cima.
+- **Ciclone por perto**: a chance de chover sobe naquele dia (até 2 vezes, ou até o teto de 95%) e cai nos outros, de modo que a média do mês não
+  muda (`CycloneShare`, medido ao carregar): chove quando o mapa do planeta mostra o ciclone em cima.
 - **Furacão**: soma chuva (~130 mm no dia, no centro; Lonfat et al. 2004) e vento (r^−0,6 a partir do anel do olho; Holland 1980) ao
-  tempo do dia → safra, conforto, obra, trabalho ao ar livre, que já liam o tempo.
+  tempo do dia; a chuva comum do mês desconta a que eles trazem em média, para a do lugar continuar a mesma → safra, conforto, obra, trabalho ao ar livre, que já liam o tempo.
 - Estragos (casa, árvore, enchente) são dos desastres (#317).
 
 ## Rota `GET /planet/{bodyId}/weather?atMs=`
 `bodyId` = `home` (o planeta da cidade). `atMs` = hora do mundo em ms (ausente = agora). Resposta: `w` 72, `h` 36 (linha 0 no norte,
-coluna 0 em −180°), `windEast` e `windNorth` (int16 little-endian, cm/s) e `cloud` (uint8, 0–255) em base64; `storms[]` com `id`
+coluna 0 em −180°), `windEast` e `windNorth` (int16 little-endian, cm/s) e `cloud` (uint8, 0–255) em base64; `storms[]`, da mais
+perigosa à menos (furacão, tempestade tropical, depressão, ciclone; em cada tipo, a mais forte primeiro), com `id`
 (estável do nascimento ao fim), `kind` (`cyclone`, `tropicalDepression`, `tropicalStorm`, `hurricane`), `lat`, `lon`, `radiusKm`,
 `intensity` (vento ÷ 70 m/s, 0–1), `headingDeg` (do norte, horário) e `windMs`; `tide` ([planet-ocean.md](planet-ocean.md)).
 
