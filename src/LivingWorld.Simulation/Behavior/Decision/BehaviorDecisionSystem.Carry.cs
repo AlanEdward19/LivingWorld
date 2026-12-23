@@ -73,8 +73,8 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>#201: a saída de casa pergunta por quem ficaria só; quem vai junto entra na carga antes de ela ser arrumada.</summary>
     internal static void TakeSmallChildren(WorldState world, TickContext ctx, Npc npc, MarketIndex marketIndex, long now)
     {
-        if (LivingWorld.Simulation.Population.Family.ChildCare.RulesOf(world) is null || npc.Household is not { } h || world.FindHousehold(h) is not { } home
-            || npc.CurrentLocation != home.Location || home.Members.Count < 2 || TravelDestinationOf(world, npc, marketIndex) is not { } to || to == npc.CurrentLocation) return;
+        if (!LivingWorld.Simulation.Population.Family.ChildCare.WouldBeAlone(world, npc)
+            || TravelDestinationOf(world, npc, marketIndex) is not { } to || to == npc.CurrentLocation) return;
         long stay = npc.TravelPurpose is { } purpose ? Objects.ObjectUse.DurationHours(world, npc, purpose, world.ActionCatalog) : 0;
         LivingWorld.Simulation.Population.Family.ChildCare.OnDeparture(world, ctx, npc, to, stay, now);
     }

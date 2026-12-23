@@ -30,9 +30,29 @@ public static class ChildCare
     /// <summary>Alguém da casa que fica: com idade, de pé, em casa e sem estar de saída.</summary>
     private static bool MinderStays(WorldState world, SmallChildRules rules, Household home, Npc leaving)
     {
-        foreach (var id in home.Members)
-            if (id != leaving.Id && world.FindNpc(id) is { IsAlive: true } m && m.CurrentLocation == home.Location && m.CurrentAction != ActionType.Travel
+        for (int i = 0; i < home.Members.Count; i++)
+            if (home.Members[i] is var id && id != leaving.Id && world.FindNpc(id) is { IsAlive: true } m && m.CurrentLocation == home.Location && m.CurrentAction != ActionType.Travel
                 && m.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears && !SickBehavior.IsBedridden(world, m.Id)) return true;
+        return false;
+    }
+
+    private static bool StaysBehind(WorldState world, SmallChildRules rules, Household home, Npc leaving, NpcId id, out Npc child)
+    {
+        child = null!;
+        if (id == leaving.Id || world.FindNpc(id) is not { IsAlive: true, CarriedBy: null, ControllerId: null } found || !IsSmall(world, rules, found)
+            || found.CurrentLocation != home.Location || found.CurrentAction == ActionType.Travel) return false;
+        child = found;
+        return true;
+    }
+
+    /// <summary>Há pequena em casa que ficaria sem ninguém se <paramref name="npc"/> saísse agora? Sem alocar: é a pergunta de toda saída.</summary>
+    internal static bool WouldBeAlone(WorldState world, Npc npc)
+    {
+        if (RulesOf(world) is not { } rules || npc.ControllerId is not null || npc.ExtraNeeds is not null || npc.CarriedBy is not null
+            || HomeOf(world, npc) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location || home.PendingRelocationCity is not null
+            || home.Members.Count < 2 || npc.AgeYears(world.CurrentDate) < rules.MinderFromAgeYears) return false;
+        for (int i = 0; i < home.Members.Count; i++)
+            if (StaysBehind(world, rules, home, npc, home.Members[i], out _)) return !MinderStays(world, rules, home, npc);
         return false;
     }
 
@@ -40,13 +60,10 @@ public static class ChildCare
     /// <paramref name="stayHours"/> é o que se vai fazer lá.</summary>
     internal static void OnDeparture(WorldState world, TickContext ctx, Npc npc, CellCoord destination, long stayHours, long now)
     {
-        if (RulesOf(world) is not { } rules || npc.ControllerId is not null || npc.ExtraNeeds is not null || npc.CarriedBy is not null
-            || HomeOf(world, npc) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location || home.PendingRelocationCity is not null) return;
-        List<Npc>? small = null;
-        foreach (var id in home.Members)
-            if (id != npc.Id && world.FindNpc(id) is { IsAlive: true, CarriedBy: null, ControllerId: null } child && IsSmall(world, rules, child)
-                && child.CurrentLocation == home.Location && child.CurrentAction != ActionType.Travel) (small ??= []).Add(child);
-        if (small is null || npc.AgeYears(world.CurrentDate) < rules.MinderFromAgeYears || MinderStays(world, rules, home, npc)) return;
+        if (!WouldBeAlone(world, npc) || RulesOf(world) is not { } rules || HomeOf(world, npc) is not { } home) return;
+        var small = new List<Npc>(home.Members.Count);
+        for (int i = 0; i < home.Members.Count; i++)
+            if (StaysBehind(world, rules, home, npc, home.Members[i], out var child)) small.Add(child);
 
         double walk = Mobility.TravelMs(world, npc, home.Location, destination, BodyMechanic.MovementCostMultiplier(world, npc)) / (double)WorldMillis.PerHour;
         double away = 2 * walk + stayHours;
@@ -193,8 +210,8 @@ public static class ChildCare
 
     private static bool MinderHere(WorldState world, SmallChildRules rules, Household home, Npc child)
     {
-        foreach (var id in home.Members)
-            if (id != child.Id && world.FindNpc(id) is { IsAlive: true } m && m.CurrentLocation == child.CurrentLocation
+        for (int i = 0; i < home.Members.Count; i++)
+            if (home.Members[i] is var id && id != child.Id && world.FindNpc(id) is { IsAlive: true } m && m.CurrentLocation == child.CurrentLocation
                 && m.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears) return true;
         return false;
     }
