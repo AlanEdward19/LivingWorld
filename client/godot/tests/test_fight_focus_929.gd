@@ -105,6 +105,27 @@ func test_a_critical_need_shows_up_in_the_middle_of_the_fight() -> void:
 	made[0].free()
 
 
+## A fila esvazia no meio da luta, e uma necessidade fica crítica enquanto o cartão reabre: nada volta transparente.
+func test_nothing_comes_back_transparent() -> void:
+	var made := await _screen()
+	var frame: PlayerFrame = made[1]
+	frame.set_queue([{"label": "Comer"}])
+	frame.focus.note()
+	await _settled(frame)
+	frame.set_queue([])
+	await wait_until(func() -> bool: return not frame.focus.on)
+	var thirsty := WELL.duplicate(true)
+	thirsty.thirst = 8
+	frame.set_body("Marina", "Parado", thirsty) # o cartão ainda reabre
+	check(frame.focus._tween.is_running(), "no meio da volta")
+	await _settled(frame)
+	frame.set_queue([{"label": "Dormir"}])
+	eq(_rows(frame).size(), 5, "todas as barras: %s" % [_rows(frame)])
+	for part: Control in frame.life_parts(true):
+		check(part.is_visible_in_tree() and part.modulate.a == 1.0, "%s inteiro" % part)
+	made[0].free()
+
+
 func test_the_key_brings_everything_back_until_the_fight_ends() -> void:
 	var made := await _screen()
 	var frame: PlayerFrame = made[1]

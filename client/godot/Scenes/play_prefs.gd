@@ -21,7 +21,7 @@ const ACTIONS: Array[Array] = [
 	["mind", "Entrar na mente de quem possui", KEY_M], # #207
 	["show_all", "Mostrar tudo durante a luta", KEY_F2], # #929
 ]
-const LATER: Array[String] = ["power", "charge", "forms", "descend"] ## ações que chegaram depois de haver teclas guardadas: cedem a delas
+const LATER: Array[String] = ["power", "charge", "forms", "descend", "show_all"] ## ações que chegaram depois de haver teclas guardadas: cedem a delas
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.
 const RESERVED := {
 	KEY_ESCAPE: "o menu", KEY_F1: "a ajuda", KEY_F10: "o menu", KEY_TAB: "a mochila", KEY_ENTER: "a confirmação",

@@ -125,17 +125,17 @@ func _resize(folded: bool) -> void:
 	_place(folded)
 	var to: float = card.get_child(0).get_combined_minimum_size().y + _padding(card)
 	if not folded:
-		_show_life(false)
+		for part: Control in frame.life_parts():
+			part.visible = false
 	card.custom_minimum_size.y = from
 	var tween := _start()
 	tween.tween_property(card, "custom_minimum_size:y", to, fade_s)
-	if folded:
-		tween.chain().tween_callback(func(): card.custom_minimum_size.y = 0.0)
-		return
 	tween.chain().tween_callback(func():
-		_show_life(true)
+		_place(folded) # o que mudou durante a animação (a fila, uma necessidade crítica) entra aqui
 		card.custom_minimum_size.y = 0.0)
-	for part: Control in frame.life_parts():
+	if folded:
+		return
+	for part: Control in frame.life_parts(true): # tudo, não só o que saiu: a fila pode ter esvaziado no meio da luta
 		tween.tween_property(part, "modulate:a", 1.0, fade_s)
 	_sides(tween, 1.0)
 
@@ -150,19 +150,15 @@ func _sides(tween: Tween, to: float) -> void:
 		tween.tween_property(side[0], side[1], to, fade_s)
 
 
-func _show_life(shown: bool) -> void:
-	for part: Control in frame.life_parts():
-		part.visible = shown
-
-
 ## O estado final, sem animação.
 func _settle() -> void:
 	if _tween != null:
 		_tween.kill()
 	frame.card.custom_minimum_size.y = 0.0
 	_place(on)
-	for part: Control in frame.life_parts():
-		part.modulate.a = 0.0 if on else 1.0
+	if not on:
+		for part: Control in frame.life_parts(true):
+			part.modulate.a = 1.0
 	for side: Array in frame.fight_sides():
 		side[0].set_indexed(side[1], 0.0 if on else 1.0)
 

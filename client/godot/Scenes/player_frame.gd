@@ -749,12 +749,13 @@ func _process(delta: float) -> void:
 
 
 ## #929: do cartão, o que a luta recolhe: o bloco da vida, a fila e as barras que não são a saúde nem estão na linha vermelha.
-func life_parts() -> Array[Control]:
+## `every` traz também o que agora está vazio ou crítico: na volta nada pode ficar transparente.
+func life_parts(every := false) -> Array[Control]:
 	var parts: Array[Control] = [life]
-	if _queue_size > 0:
+	if every or _queue_size > 0:
 		parts.append(queue_label)
 	for id in _rows:
-		if id != "health" and not _rows[id].critical:
+		if id != "health" and (every or not _rows[id].critical):
 			parts.append(_rows[id].row)
 	return parts
 
@@ -773,8 +774,11 @@ func place_fight(folded: bool) -> void:
 	for id in _rows:
 		var kept: bool = id == "health" or _rows[id].critical
 		_rows[id].row.visible = kept or not folded
-		if kept:
-			_rows[id].row.modulate.a = 1.0
+		if kept or folded:
+			_rows[id].row.modulate.a = 1.0 if kept else 0.0
+	if folded:
+		life.modulate.a = 0.0
+		queue_label.modulate.a = 0.0
 
 
 var floor_label: Label = null ## #595: o "Andar 1 de 2" da casa (é da cena da casa; o HUD só o põe na pilha, acima da faixa de teclas)
