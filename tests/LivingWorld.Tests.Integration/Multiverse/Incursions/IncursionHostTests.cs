@@ -102,6 +102,27 @@ public class IncursionHostTests
         Assert.Equal(["incursion.started", "incursion.stage", "incursion.stage"], host.Service.Timeline(null, 50)!.Events.Select(e => e.Kind).Where(k => k.StartsWith("incursion", StringComparison.Ordinal)));
     }
 
+    /// <summary>Mandada às 10h, a colisão vem na virada do dia, e é essa a hora que o contrato promete: a tela acende a luz por ela. Nada diz antes que ela já veio.</summary>
+    [Fact]
+    public void One_ordered_in_the_middle_of_the_day_comes_at_the_hour_it_promised()
+    {
+        using var host = new MultiverseHost(rules: With(Short));
+        host.Live(3);
+        Sibling(host);
+        host.LiveWaiting(0, hours: 10);
+        var ordered = Ordered(host);
+        Assert.Equal((3 * DayMs + 10 * (long)WorldMillis.PerHour, 13 * DayMs, false), (ordered.StartMs, ordered.DeadlineMs, ordered.Waiting));
+
+        host.LiveWaiting(9, hours: 13); // os nove dias das etapas acabaram às 10h; falta uma hora para a virada
+        var eve = Only(host);
+        Assert.Equal((ordered.DeadlineMs, (long?)null, 1L, false), (eve.DeadlineMs, eve.EndedMs, eve.DaysLeft, eve.Waiting));
+        Assert.True(eve.Progress < 1, $"{eve.Progress}");
+
+        host.LiveWaiting(0, hours: 1);
+        var end = Only(host);
+        Assert.Equal((ordered.DeadlineMs, ordered.DeadlineMs), (end.DeadlineMs, end.EndedMs));
+    }
+
     [Fact]
     public void Too_many_crossings_wear_the_boundary_until_it_yields_alone()
     {

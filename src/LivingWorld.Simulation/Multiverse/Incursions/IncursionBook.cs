@@ -141,6 +141,10 @@ public sealed class IncursionBook
         WornToEvent = registry.NextEvent - 1;
     }
 
+    /// <summary>A primeira virada de dia a partir de <paramref name="elapsedMs"/> num universo com este deslocamento: é só nela que o hospedeiro decide, então é ela a hora da colisão,
+    /// mesmo quando a incursão começou no meio do dia.</summary>
+    public static long TurnFrom(long elapsedMs, long offsetMs, long dayMs) => elapsedMs + (dayMs - (elapsedMs + offsetMs) % dayMs) % dayMs;
+
     public static double PressureOf(UniverseRecord a, UniverseRecord b) => (a.Strain + b.Strain) / 2;
 
     /// <summary>Quantos dias o universo parado vive hoje, em partes iguais, para chegar ao prazo devendo no máximo <see cref="IncursionDebt.WaitDays"/> (até <paramref name="most"/>); 0 = nada.

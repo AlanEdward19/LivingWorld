@@ -62,7 +62,7 @@ Quem tinha alguém na região de contato tem duas chances. As famílias que esca
 | `POST incursions/{id}/mend` | admin tira força; jogador remenda com poder ou remédio |
 | `POST incursions/{id}/end` | admin encerra já com o desfecho pedido |
 
-As datas são as do universo aberto. `universes[].ended` traz a ficha de um universo que acabou.
+As datas são as do universo aberto. A colisão só é decidida na virada do dia dele: o prazo que a rota mostra já é essa virada. `universes[].ended` traz a ficha de um universo que acabou.
 
 ## No cenário
 

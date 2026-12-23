@@ -8,7 +8,7 @@ namespace LivingWorld.Tests.Unit.Multiverse.Incursions;
 /// <summary>#691: o bloco <c>Multiverse.Incursions</c>, o desfecho por regra e o livro das incursões, sem mundo nenhum.</summary>
 public class IncursionRulesTests
 {
-    private const long DayMs = 86_400_000, YearMs = 360 * DayMs;
+    private const long DayMs = 86_400_000, HourMs = DayMs / 24, YearMs = 360 * DayMs;
 
     [Fact]
     public void Multiverse_block_turns_incursions_on_and_enabled_false_turns_them_off()
@@ -174,6 +174,15 @@ public class IncursionRulesTests
     [InlineData(10, -1, "MaxDays")]
     public void Debt_out_of_range_is_refused_by_name(int wait, int max, string field) =>
         Assert.Contains($"Debt.{field}", (IncursionRules.Default with { Debt = new() { WaitDays = wait, MaxDays = max } }).Validate(), StringComparison.Ordinal);
+
+    /// <summary>O hospedeiro só decide na virada do dia do universo aberto: a hora da colisão é a primeira virada a partir do prazo, na data de lá.</summary>
+    [Theory]
+    [InlineData(24, 0, 24)] // o prazo já cai numa virada
+    [InlineData(34, 0, 48)]
+    [InlineData(34, 14, 34)] // 34h daqui é meia-noite num universo 14h adiantado
+    [InlineData(34, -5, 53)] // e às 5h num atrasado, que vira o dia 19h depois
+    public void The_collision_comes_at_the_first_day_turn_from_the_deadline(int deadlineHour, int offsetHours, int expectedHour) =>
+        Assert.Equal(expectedHour * HourMs, IncursionBook.TurnFrom(deadlineHour * HourMs, offsetHours * HourMs, 24 * HourMs));
 
     /// <summary>Uma ordem de cada vez: o que o alívio tira nunca passa do que havia, e a causa que some leva a força dela.</summary>
     [Fact]

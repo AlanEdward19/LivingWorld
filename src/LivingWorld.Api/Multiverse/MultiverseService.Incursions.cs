@@ -696,6 +696,9 @@ public sealed partial class MultiverseService
     {
         var rules = RulesHere();
         long dayMs = DayMs(_host.Current), at = record.EndedElapsedMs ?? registry.ElapsedMs, viewer = registry.Find(registry.ActiveId)?.OffsetMs ?? 0;
+        bool waiting = !record.Over && (record.OutcomeId is not null || record.DeadlineElapsedMs > record.StartElapsedMs + IncursionTimes.LengthMs(record.Stages, dayMs));
+        long turn = IncursionBook.TurnFrom(record.DeadlineElapsedMs, viewer, dayMs); // a hora em que ela vem mesmo, não a que o relógio só atravessa; a encerrada por ordem acaba na hora da ordem
+        record = record with { DeadlineElapsedMs = record.OutcomeId is not null && record.DeadlineElapsedMs <= at ? Math.Min(turn, at) : turn };
         int stage = Math.Max(0, record.StageAt(at, dayMs));
         var now = record.Stages[stage];
         var cause = rules.CauseOf(record.CauseId);
@@ -717,7 +720,7 @@ public sealed partial class MultiverseService
                 cause?.Goal, cause?.Means, cause?.Weakness, cause?.Clues ?? []),
             stages, Math.Round(record.Grip, 4), Math.Round(record.Mended + record.Studied, 4), record.Over ? 0 : now.Sky, now.Name,
             record.OutcomeId, record.Outcome is { } kind ? Camel(kind.ToString()) : null, record.EndedElapsedMs + viewer, record.Lost,
-            Waiting: !record.Over && (record.OutcomeId is not null || record.DeadlineElapsedMs > record.StartElapsedMs + IncursionTimes.LengthMs(record.Stages, dayMs)),
+            Waiting: waiting,
             DaysLeft: IncursionBook.DaysLeft(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs)),
             Owing: IncursionBook.Owing(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs), id => _sliceTo.GetValueOrDefault(id)));
     }
