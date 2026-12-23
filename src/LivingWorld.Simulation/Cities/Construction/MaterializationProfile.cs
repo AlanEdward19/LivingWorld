@@ -2,6 +2,7 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Pool;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Cities.Construction;
@@ -11,7 +12,11 @@ namespace LivingWorld.Simulation.Cities.Construction;
 /// sorteios de chave fixa por id (<c>OneShot</c>: não mexe em stream guardado) e do que a cidade de origem é agora.</summary>
 public sealed record MaterializationProfile(
     NpcId Id, CityId City, Sex Sex, int AgeYears, long BirthdayOffsetHours, Personality Personality, ProfessionType Profession,
-    CultureId Culture, long Wealth, int Health, CellCoord BirthLocation, CityId? BornIn);
+    CultureId Culture, long Wealth, int Health, CellCoord BirthLocation, CityId? BornIn)
+{
+    /// <summary>#212: o lugar dela na casa do agregado; nulo para quem mora só ou sem a regra das famílias.</summary>
+    public PoolTie? Tie { get; init; }
+}
 
 /// <summary>O que o agregado de uma cidade diz de quem está nele (amostragem condicionada, <c>docs/domain/simulation-lod.md</c>):
 /// riqueza e saúde por cabeça do pool, a pirâmide de idades, a distribuição de ofícios e a cultura predominante dos adultos detalhados da cidade (a parte
@@ -29,6 +34,7 @@ public sealed class MaterializationPrior
     private readonly CultureId _culture;
     private readonly int _cityAgeYears;
     private readonly City? _parent;
+    private readonly PoolHouseholds? _homes;
 
     private MaterializationPrior(WorldState world, City city)
     {
@@ -59,6 +65,7 @@ public sealed class MaterializationPrior
             : world.PopulationCatalog.CultureIds.Count > 0 ? new CultureId(world.PopulationCatalog.CultureIds.Order().First()) : default;
         _cityAgeYears = (int)(Math.Max(0, world.CurrentDate.TotalHours - city.FoundedAtTick) / world.Calendar.HoursPerYear);
         _parent = city.FoundedFromCityId is { } parent ? world.FindCity(parent) : null;
+        _homes = world.PoolLife?.Families is { } families ? new PoolHouseholds(world, families, city) : null;
     }
 
     /// <summary>Idade mínima de quem sai do agregado (a materialização de sempre: adultos).</summary>
@@ -81,6 +88,8 @@ public sealed class MaterializationPrior
         string key = salt ?? id.Value.ToString();
         var sex = rng.OneShot($"materialize-sex-{key}").NextDouble() < 0.5 ? Sex.Female : Sex.Male;
         int ageYears = RollAge(rng.OneShot($"materialize-age-{key}").NextDouble());
+        var tie = salt is null ? _homes?.Of(id) : null; // #212: quem tem parentes no agregado tem a idade e o sexo que a família pede
+        if (tie is not null) (sex, ageYears) = _homes!.Fit(this, tie, id, sex, ageYears);
         long birthday = (long)(rng.OneShot($"materialize-birthday-{key}").NextDouble() * _world.Calendar.HoursPerYear);
         var personality = Personality.RollFrom(rng.OneShot($"materialize-personality-{key}"));
         var profession = RollProfession(rng.OneShot($"materialize-profession-{key}"));
@@ -89,8 +98,15 @@ public sealed class MaterializationPrior
         bool olderThanCity = ageYears > _cityAgeYears;
         var bornIn = olderThanCity && _parent is not null ? _parent : _city;
         return new MaterializationProfile(id, _city.Id, sex, ageYears, birthday, personality, profession, _culture,
-            _wealthPerHead, _healthPerHead, bornIn.Location, olderThanCity && _parent is not null ? _parent.Id : _city.Id);
+            tie is null ? _wealthPerHead : _homes!.WealthOf(this, tie, ageYears, _wealthPerHead), _healthPerHead, bornIn.Location,
+            olderThanCity && _parent is not null ? _parent.Id : _city.Id)
+        { Tie = tie };
     }
+
+    /// <summary>O sorteio de sexo e de idade de quem encabeça uma casa do agregado, sem os laços (a casa se ajusta a ele).</summary>
+    internal (Sex Sex, int AgeYears) Drawn(NpcId id) =>
+        (_world.Rng.OneShot($"materialize-sex-{id.Value}").NextDouble() < 0.5 ? Sex.Female : Sex.Male,
+            RollAge(_world.Rng.OneShot($"materialize-age-{id.Value}").NextDouble()));
 
     /// <summary>A idade sai da pirâmide dos adultos detalhados da cidade (a parte vista da mesma população: a idade de um deles,
     /// sorteado); cidade sem adulto detalhado cai no sorteio uniforme de antes, de 18 à longevidade máxima.</summary>
@@ -116,15 +132,37 @@ public sealed class MaterializationPrior
         return new ProfessionType(_professions[^1].Profession);
     }
 
+    /// <summary>#212: a casa inteira de <paramref name="profile"/> no agregado (só ela, se mora só), com pais, cônjuge e nomes de família, sem
+    /// entrar no mundo. A ordem é a dos ids: quem encabeça a casa vem primeiro.</summary>
+    public IReadOnlyList<(MaterializationProfile Profile, Npc Npc)> BuildHome(MaterializationProfile profile, long materializedAtTick)
+    {
+        if (profile.Tie is not { } tie) return [(profile, BuildRow(profile, materializedAtTick, null, null))];
+        var profiles = tie.Members.Select(id => id == profile.Id ? profile : Profile(id)).ToList();
+        Sex head = profiles[0].Sex;
+        NpcId? mother = head == Sex.Female ? tie.Head : tie.Spouse, father = head == Sex.Male ? tie.Head : tie.Spouse;
+        var home = profiles.Select(p => p.Tie!.Role == PoolRole.Child
+            ? BuildRow(p, materializedAtTick, mother, father) : BuildRow(p, materializedAtTick, null, null)).ToList();
+        if (tie.Spouse is { } spouse)
+        {
+            home[0].Marry(spouse);
+            home[1].Marry(tie.Head);
+        }
+        LivingWorld.Simulation.Population.Naming.PersonNaming.NameFounders(_world, _culture, [home]);
+        return profiles.Zip(home).ToList();
+    }
+
     /// <summary>A linha de <see cref="Npc"/> do perfil, sem entrar no mundo (a prévia usa para medir a vontade; a materialização a
     /// adiciona).</summary>
-    public Npc Build(MaterializationProfile profile, long materializedAtTick)
+    public Npc Build(MaterializationProfile profile, long materializedAtTick) =>
+        BuildHome(profile, materializedAtTick).First(m => m.Npc.Id == profile.Id).Npc;
+
+    private Npc BuildRow(MaterializationProfile profile, long materializedAtTick, NpcId? motherId, NpcId? fatherId)
     {
         var birthDate = _world.CurrentDate.AddYears(-profile.AgeYears).AddHours(-profile.BirthdayOffsetHours);
         return new Npc(
             profile.Id, LivingWorld.Simulation.Population.Naming.PersonNaming.NameStranger(_world, profile.Culture, profile.Sex, profile.Id),
             profile.Sex, birthDate, profile.Culture, profile.BirthLocation,
-            motherId: null, fatherId: null, household: null, health: profile.Health,
+            motherId: motherId, fatherId: fatherId, household: null, health: profile.Health,
             personality: profile.Personality, profession: profile.Profession, currentLocation: _city.Location,
             wallet: new Money(profile.Wealth), city: _city.Id, materializedAtTick: materializedAtTick);
     }

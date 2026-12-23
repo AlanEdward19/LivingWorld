@@ -27,7 +27,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure; // AD-157b: a saída acabou de calcular destino e ida (mesma pessoa, mesmo tick)
-        bool known = departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
+        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return null;
@@ -48,7 +48,7 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>#353: as horas que a ida ocupa no passo em curso: de hora em hora, as cheias mais perto do caminho real com a sobra das
     /// idas de antes (<see cref="Mobility.HourlyTicks(WorldState, Npc, CellCoord, CellCoord, double)"/>: a ida de segundos ocupa 0 h e
-    /// chega no mesmo tick); no passo fino, a hora de cima (a rotina conta em horas; a viagem anda em ms).</summary>
+    /// chega no mesmo tick); no passo fino, a hora de cima (a viagem anda em ms; a antecipação da rotina também, #409: <see cref="CommuteLeadMs"/>).</summary>
     internal static long LegTicks(WorldState world, Npc npc, CellCoord from, CellCoord to) => world.FineTime
         ? Mobility.TravelTicks(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc))
         : Mobility.HourlyTicks(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
@@ -63,7 +63,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure;
-        bool known = departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
+        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.Tick == now && departed.From == npc.CurrentLocation && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
         return (destination, npc.ActionStartedAtMs
@@ -401,7 +401,7 @@ public sealed partial class BehaviorDecisionSystem
     /// começa — senão cada trajeto empurra o dia para a frente e o ciclo deixa de ser de 24 h.</summary>
     private static ActionType RoutineWithCommuteLead(WorldState world, Npc npc, ActionCatalog catalog, LifeStage stage)
     {
-        if (MinuteRoutine(world, npc, catalog)) return RoutineWithCommuteLeadMs(world, npc, catalog, stage);
+        if (world.FineTime) return RoutineWithCommuteLeadMs(world, npc, catalog, stage);
         var profession = NoneIfSentinel(npc.Profession);
         var date = world.CurrentDate;
         long hour = date.TotalHours;
@@ -413,7 +413,6 @@ public sealed partial class BehaviorDecisionSystem
                 && LeadHoursTo(world, npc, workplace) is > 0 and var workLead
                 && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + workLead) == ActionType.Work)
                 return ActionType.Work;
-            if (WaitsAtPost(world, npc, catalog, profession, stage, hour, workplace)) return ActionType.Work;
         }
 
         if (routine != ActionType.Sleep && routine != ActionType.Work
@@ -426,14 +425,11 @@ public sealed partial class BehaviorDecisionSystem
         return routine;
     }
 
-    /// <summary>#594 (AD-403): a rotina tem minutos (o ritmo pessoal no passo fino, sem cargo no local).</summary>
-    internal static bool MinuteRoutine(WorldState world, Npc npc, ActionCatalog catalog) =>
-        world.FineTime && catalog.Rhythm is not null && LivingWorld.Simulation.Careers.CareerWork.OnSiteOf(world, npc) is null;
-
     /// <summary>#594 (AD-403): <see cref="RoutineWithCommuteLead"/> no passo fino, em ms: quem tem de estar no posto às 7h23 sai de casa o
     /// tempo do caminho antes (o caminho real em ms, <see cref="Mobility.TravelMs"/>) e chega na hora, em vez de sair na hora cheia de
     /// antes (a ida contava em horas inteiras: saía uma hora antes e esperava no posto, ou saía na virada e chegava atrasado). O mesmo
-    /// para a cama noutro lugar.</summary>
+    /// para a cama noutro lugar. #409: vale para toda rotina no passo fino, também a da tabela e a do cargo no local (o turno começa na hora
+    /// cheia, a ida é a do caminho): no sandbox a ida de segundos saía uma hora antes e a pessoa esperava essa hora no posto.</summary>
     private static ActionType RoutineWithCommuteLeadMs(WorldState world, Npc npc, ActionCatalog catalog, LifeStage stage)
     {
         var profession = NoneIfSentinel(npc.Profession);
@@ -479,8 +475,9 @@ public sealed partial class BehaviorDecisionSystem
         return long.MaxValue;
     }
 
-    /// <summary>#594: <see cref="WaitsAtPost"/> em ms: no posto antes do turno, espera lá quando o turno começa dentro de uma hora ou antes
-    /// do que a volta para casa e a nova ida custariam (as horas da ida de casa, a mesma conta de antes).</summary>
+    /// <summary>#302, #594: no posto antes do turno (chegou adiantado, ou o turno dela é cortado por outra faixa), espera lá quando o turno começa
+    /// dentro de uma hora ou antes do que a volta para casa e a nova ida custariam (as horas da ida de casa). Sem isto a rotina da hora (ócio,
+    /// sono) a mandava de volta e a hora de sair a punha a caminho de novo. Só no passo fino: de hora em hora a viagem dura as horas da ida.</summary>
     private static bool WaitsAtPostMs(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long nowMs, CellCoord workplace)
     {
         if (workplace != npc.CurrentLocation || !(npc.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work)) return false;
@@ -503,20 +500,6 @@ public sealed partial class BehaviorDecisionSystem
         };
         return to is { } cell && cell != npc.CurrentLocation
             ? Mobility.TravelMs(world, npc, npc.CurrentLocation, cell, BodyMechanic.MovementCostMultiplier(world, npc)) : 0;
-    }
-
-    /// <summary>#302: quem saiu cedo para o turno (a ida conta em horas inteiras: o trajeto de minutos sai uma hora antes, duas na chuva) e já está no posto espera o turno lá. Sem isto a rotina da hora
-    /// (ócio, sono) o mandava de volta e a hora de sair o punha a caminho de novo, num vaivém de até duas horas por dia. Espera quando o turno começa antes de quanto a volta e a nova ida custariam:
-    /// as horas da ida de casa (a mesma conta que o fez sair). Só olha a ida quando o próximo trecho da rotina é trabalho. Só no passo fino: no de hora cheia a viagem dura as horas da ida (chega na hora do turno)
-    /// e o mundo segue byte a byte.</summary>
-    private static bool WaitsAtPost(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long hour, CellCoord workplace)
-    {
-        if (!world.FineTime || workplace != npc.CurrentLocation || !(npc.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work)) return false;
-        int until = LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(world, npc, catalog, profession, stage, hour);
-        if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + until) != ActionType.Work) return false;
-        if (until <= 1) return true;
-        var home = RestPlaceResolver.Resolve(world, npc).Location;
-        return home != workplace && until <= Mobility.TravelTicks(world, npc, home, workplace, BodyMechanic.MovementCostMultiplier(world, npc));
     }
 
     /// <summary>AD-287 (#245): a ida até <paramref name="destination"/> pode cair na hora em que a rotina é <paramref name="target"/>? Falso

@@ -144,7 +144,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
 
         var rulesBySpecies = IndexRules(world);
         long tick = ctx.CurrentTick;
-        int month = world.CurrentDate.Month;
+        int month = world.SeasonDate().Month; // a cria nasce na primavera do lugar
         long hoursPerDay = world.Calendar.HoursPerDay;
         var alive = AliveById(world);
         var used = new HashSet<long>();
