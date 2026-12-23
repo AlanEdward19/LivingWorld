@@ -172,7 +172,7 @@ func _clear(box: Control) -> void:
 func _fill_instant() -> void:
 	var at := ruler.at_ms()
 	_clear(instant_box)
-	Kit.text(_upper(Words.date(at, calendar)), instant_box, 21, Color.WHITE)
+	Kit.text(Words.upper(Words.date(at, calendar)), instant_box, 21, Color.WHITE)
 	Kit.text("Há %s" % Words.span(ruler.now_ms - at, calendar), instant_box, 15)
 	if preview.is_empty():
 		Kit.text("Olhando para aquele dia…", instant_box, 15)
@@ -186,10 +186,6 @@ func _fill_instant() -> void:
 		Kit.text(Words.people(preview.notBorn, int(preview.notBornCount)), instant_box, 16, Color.WHITE)
 	if int(preview.goneCount) == 0 and int(preview.notBornCount) == 0:
 		Kit.text("As mesmas pessoas de hoje.", instant_box, 15)
-
-
-static func _upper(text: String) -> String:
-	return text[0].to_upper() + text.substr(1)
 
 
 ## O corpo tem com que atravessar e nada o impede?
@@ -322,8 +318,11 @@ func _ask_mend(by_order: bool) -> void:
 func _collide() -> void:
 	confirm_yes.disabled = true
 	var kind := String(_trip.kind)
-	var why: String = await (data.start_incursion(String(_trip.get("universeId", "")), player_id) if kind in ["collide", "tear"]
-		else data.mend_incursion(String(data.collision().get("id", "")), player_id if kind == "mend" else ""))
+	var why := ""
+	if kind in ["collide", "tear"]:
+		why = await data.start_incursion(String(_trip.get("universeId", "")), player_id)
+	else:
+		why = await data.mend_incursion(String(data.collision().get("id", "")), player_id if kind == "mend" else "")
 	if not is_inside_tree():
 		return
 	await data.load_incursions()

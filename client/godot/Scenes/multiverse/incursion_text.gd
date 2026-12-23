@@ -11,11 +11,11 @@ const ENDED := {"averted": "%s passou perto e se afastou", "scarred": "%s se sol
 
 static func deadline(incursion: Dictionary, calendar: Dictionary) -> String:
 	if bool(incursion.get("waiting", false)):
-		return "O prazo passou. O choque espera o outro mundo viver o tempo que deve: %s." % _days(int(incursion.daysLeft))
-	return "%s. O choque é no %s: %s." % [incursion.stageName, Span.date(int(incursion.deadlineMs), calendar), _days(int(incursion.daysLeft))]
+		return "O prazo passou. O choque espera o outro mundo viver o tempo que deve: %s." % days(int(incursion.daysLeft))
+	return "%s. O choque é no %s: %s." % [incursion.stageName, Span.date(int(incursion.deadlineMs), calendar), days(int(incursion.daysLeft))]
 
 
-static func _days(count: int) -> String:
+static func days(count: int) -> String:
 	return "é hoje" if count <= 0 else ("falta 1 dia" if count == 1 else "faltam %d dias" % count)
 
 
@@ -44,6 +44,16 @@ static func likely(incursion: Dictionary, other: String) -> String:
 	return "ninguém sabe como termina com %s." % other
 
 
+## O nome do outro lado.
+static func other(incursion: Dictionary, here: String, universes: Array) -> String:
+	for id in incursion.universes:
+		if String(id) != here:
+			for universe in universes:
+				if universe.id == id:
+					return String(universe.name)
+	return "Outro universo"
+
+
 static func strength(incursion: Dictionary) -> String:
 	var left := float(incursion.grip)
 	var all := left + float(incursion.relief)
@@ -57,7 +67,7 @@ static func strength(incursion: Dictionary) -> String:
 static func ways(incursion: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	var weakness: Variant = incursion.cause.get("weakness")
-	if weakness != null and not bool(incursion.cause.get("gone", false)):
+	if weakness != null and String(incursion.cause.kind) != "order" and not bool(incursion.cause.get("gone", false)):
 		lines.append(_ended("• " + String(weakness)))
 	lines.append("• Remendar a fenda, com um poder ou um remédio que sirva para isso.")
 	lines.append("• Estudar o que aparece no céu também tira um pouco da força.")

@@ -104,3 +104,45 @@ func test_endings_speak_plainly() -> void:
 	eq(Said.ended(_incursion({"outcomeKind": "averted"}), "A outra", "a"), "A outra passou perto e se afastou.")
 	eq(Said.deadline(_incursion({"waiting": true, "daysLeft": 1}), CALENDAR), "O prazo passou. O choque espera o outro mundo viver o tempo que deve: falta 1 dia.")
 	eq(Said.strength(_incursion({"relief": 0.0})), "A força que junta os dois está inteira.")
+
+
+func test_play_hears_each_stage_once_and_the_bar_counts_the_days() -> void:
+	var list: Array = []
+	var opened := await _with(list)
+	var gate = opened[0].multiverse
+	gate.close()
+	await gate.offer()
+	eq(gate._watch.wait_time, gate.CALM_S, "sem nada vindo, pergunta pouco")
+	list.append(_incursion())
+	await gate.look_out()
+	await gate.look_out()
+	var said: Array = opened[0].toasts.history.filter(func(t): return "A outra vem na direção deste mundo. Contato." in t)
+	eq(said.size(), 1, str(opened[0].toasts.history))
+	eq(gate.button.text, "Tempo ⟲ · choque: faltam 20 dias")
+	eq(gate._watch.wait_time, gate.NEAR_S)
+	list[0] = _incursion({"endedMs": 95 * DAY, "outcomeKind": "averted"})
+	await gate.look_out()
+	check("A outra passou perto e se afastou." in opened[0].toasts.history, str(opened[0].toasts.history))
+	eq(gate.button.text, "Tempo ⟲")
+	opened[0].queue_free()
+
+
+func test_when_the_world_ends_the_player_wakes_in_the_refuge() -> void:
+	var list := [_incursion()]
+	var opened := await _with(list)
+	var app = opened[0]
+	app.multiverse.close()
+	var arrivals: Array = []
+	app.crossed.connect(func(a): arrivals.append(a))
+	list[0] = _incursion({"endedMs": 95 * DAY, "outcomeKind": "annihilated"})
+	_universes = _universes.duplicate(true)
+	_universes[1].isCurrent = false
+	_universes[0].isCurrent = true
+	app.multiverse.look_out()
+	check(await wait_until(func(): return app.multiverse.passage != null), "a passagem cobre a troca")
+	app.multiverse.passage.undone = 0.999
+	check(await wait_until(func(): return arrivals.size() == 1, 600), "e o jogo troca de mundo")
+	if not arrivals.is_empty():
+		check("Você está em Vila" in arrivals[0].text and "Este mundo e A outra acabaram." in arrivals[0].text, arrivals[0].text)
+		arrivals[0].passage.queue_free()
+	app.queue_free()

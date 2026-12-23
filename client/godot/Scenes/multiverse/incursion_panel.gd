@@ -84,15 +84,17 @@ func _show_calm(here: String) -> void:
 	if data.universes.size() < 2:
 		Kit.text("Este ainda é o único universo: não há com quem colidir. Voltar no tempo abre outro.", story, 16, Kit.GOLD)
 	Kit.text("O que já houve", fate, 21, Color.WHITE)
-	var past: Array = data.incursions.filter(func(i): return i.get("endedMs") != null and here in i.universes)
+	var past: Array = data.incursions.filter(func(i): return i.get("endedMs") != null)
 	if past.is_empty():
 		Kit.text("Nenhuma colisão até hoje.", fate, 16)
 	for incursion in past.slice(0, 5):
-		Kit.text("%s: %s" % [Words.Span.short_date(int(incursion.endedMs), calendar), Words.ended(incursion, _name_of_other(incursion, here), here)], fate, 16)
+		var side := here if here in incursion.universes else String(incursion.universes[0]) # a de outra linha se conta do lado de lá
+		var whose := "" if side == here else " (em %s)" % data.universe(side).get("name", "outra linha")
+		Kit.text("%s%s: %s" % [Words.Span.short_date(int(incursion.endedMs), calendar), whose, Words.ended(incursion, Words.other(incursion, side, data.universes), side)], fate, 16)
 
 
 func _show_collision(now: Dictionary, here: String) -> void:
-	var other := _name_of_other(now, here)
+	var other := Words.other(now, here, data.universes)
 	track.show_stages(now, calendar)
 	Kit.text("%s vem na direção deste mundo" % other, story, 21, Color.WHITE)
 	Kit.text(Words.deadline(now, calendar), story, 16, Kit.GOLD)
@@ -104,9 +106,3 @@ func _show_collision(now: Dictionary, here: String) -> void:
 	for line in Words.ways(now):
 		Kit.text(line, fate, 16, Color.WHITE)
 
-
-func _name_of_other(incursion: Dictionary, here: String) -> String:
-	for id in incursion.universes:
-		if String(id) != here:
-			return String(data.universe(String(id)).get("name", "Outro universo"))
-	return "Outro universo"

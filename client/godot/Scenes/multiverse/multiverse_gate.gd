@@ -7,6 +7,9 @@ const TimeScreen := preload("res://Scenes/multiverse/time_screen.gd")
 const Passage := preload("res://Scenes/multiverse/passage.gd")
 const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
+const Collision := preload("res://Scenes/multiverse/incursion_text.gd")
+const CALM_S := 10.0 ## de quanto em quanto se pergunta se outro universo vem vindo
+const NEAR_S := 2.0 ## com um a caminho
 
 var app
 var data: Data
@@ -17,6 +20,9 @@ var door: PortalDoor = null ## a passagem aberta na rua, à espera de quem ande 
 var _opening := false
 var _paused := false ## o relógio corria e esta tela o parou
 var _cancelled := false
+var _watch: Timer = null ## só existe se o servidor conhece colisões (#691)
+var _seen := {} ## a colisão como foi dita da última vez
+var _looking := false
 
 
 func _init(p_app) -> void:
@@ -35,6 +41,66 @@ func offer() -> void:
 	app.world_button.add_sibling(button)
 	if app.pause_menu != null:
 		app.pause_menu.offer_time_travel()
+	await data.load_incursions()
+	if data.collides and is_instance_valid(app) and (await data.look()).ok and is_instance_valid(app):
+		_watch = Timer.new()
+		_watch.wait_time = CALM_S
+		_watch.timeout.connect(look_out)
+		app.add_child(_watch)
+		_watch.start()
+		_tell_collision(data.collision())
+
+
+## Outro universo vem vindo, mudou de etapa, ou o mundo aberto já é outro? O fim de um universo troca o mundo no servidor sem pedido daqui.
+func look_out() -> void:
+	if _looking or _opening or active() or passage != null:
+		return
+	_looking = true
+	var before: Dictionary = data.current()
+	await data.load_incursions()
+	var heard: bool = (await data.look()).ok
+	_looking = false
+	if not heard or not is_instance_valid(app) or active() or passage != null:
+		return
+	if not before.is_empty() and String(data.current().get("id", "")) != String(before.id):
+		await _swept(before)
+	else:
+		_tell_collision(data.collision())
+
+
+## Diz cada etapa uma vez, e a barra conta os dias.
+func _tell_collision(now: Dictionary) -> void:
+	var here := String(data.current().get("id", ""))
+	if not now.is_empty() and String(now.stage) != String(_seen.get("stage", "")):
+		app.toasts.push("%s vem na direção deste mundo. %s" % [_other(now, here), Collision.deadline(now, calendar())])
+	elif now.is_empty() and not _seen.is_empty():
+		for incursion in data.incursions:
+			if incursion.id == _seen.id:
+				app.toasts.push(Words.upper(Collision.ended(incursion, _other(incursion, here), here)))
+	_seen = now
+	button.text = "Tempo ⟲" if now.is_empty() else "Tempo ⟲ · choque: %s" % Collision.days(int(now.daysLeft))
+	_watch.wait_time = CALM_S if now.is_empty() else NEAR_S
+
+
+func _other(incursion: Dictionary, here: String) -> String:
+	return Collision.other(incursion, here, data.universes)
+
+
+## O mundo em que se estava acabou ou foi trocado por outra pessoa: a passagem cobre a troca, e quem joga segue no corpo que o servidor lhe deu.
+func _swept(before: Dictionary) -> void:
+	var why := "O mundo aberto agora é outro."
+	for incursion in data.incursions:
+		if incursion.get("endedMs") != null and String(before.id) in incursion.universes:
+			why = Words.upper(Collision.ended(incursion, _other(incursion, String(before.id)), String(before.id)))
+			break
+	shut_door()
+	var player: String = app.player_hud.player_id if app.player_hud.is_active else ""
+	passage = Passage.new()
+	passage.sound.muted = app.ambience.muted
+	app.get_parent().add_child(passage)
+	await passage.undo("Este mundo se desfaz", false)
+	var here: Dictionary = data.current()
+	_arrive({"universe": here, "atMs": here.nowMs, "npcId": await data.body_of(player), "detail": why}, {})
 
 
 func active() -> bool:

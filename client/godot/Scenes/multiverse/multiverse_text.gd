@@ -7,6 +7,10 @@ const OUTCOMES := [["success", "Chega certo", Color("9fe0a8")], ["partial", "Che
 	["failure", "Não abre", Color("e89a6a")], ["critical", "Dá muito errado", Color("ff6f61")]]
 
 
+static func upper(text: String) -> String:
+	return text[0].to_upper() + text.substr(1) if text != "" else text
+
+
 static func plural(count: int, one: String, many: String) -> String:
 	return "%d %s" % [count, one if count == 1 else many]
 

@@ -68,7 +68,11 @@ func _incursion(path: String, body: Dictionary, player_id: String) -> String:
 		body["playerId"] = player_id
 		body["asPlayer"] = true
 	var response: Dictionary = await api.transport.request("POST", path, body, api._player_headers() if player_id != "" else {})
-	return "" if response.status in [200, 202] else refusal(response)
+	if response.status in [200, 202]:
+		return ""
+	if response.body is Dictionary and String(response.body.get("error", "")).begins_with("Multiverse.Incursions:"):
+		return "Neste mundo os universos não colidem. Dá para ligar isso ao criar um mundo novo."
+	return refusal(response)
 
 
 ## Só os universos: qual deles está aberto agora.

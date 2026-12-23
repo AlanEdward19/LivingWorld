@@ -7,7 +7,8 @@ extends RefCounted
 ## mvtab:0|1 (régua | as linhas) · mvline:N (escolhe a linha) · mvpin (Fixar para comparar) · mventer (Ir para esta linha) · mvdelete
 ## (Apagar esta linha) · mvyes (confirma apagar) · mvwalk[:rótulo] (Abrir à minha frente, anda até lá e mede como mvgo) ·
 ## mvdoor (só abre a passagem na rua) · mvcollide[:N] (aba Colisão, Fazer colidir com o N-ésimo; sem N, Rasgar a fronteira) · mvmend[:tudo]
-## (Remendar a fenda; "tudo" = Fechar a fenda de vez).
+## (Remendar a fenda; "tudo" = Fechar a fenda de vez) ·
+## mvswept[:rótulo] (espera, com a tela fechada, o mundo acabar e o refúgio abrir; mede como mvgo).
 
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -25,6 +26,14 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 	if name == "mvopen":
 		print("mvopen: ", await gate.open())
 		return false
+	if name == "mvswept":
+		var until := Time.get_ticks_msec() + 90000
+		while gate.passage == null and Time.get_ticks_msec() < until:
+			await app.get_tree().process_frame
+		if gate.passage == null:
+			print("mvswept: FALHOU, o mundo não mudou em 90 s")
+			return false
+		return await _measure(app, arg, rest)
 	var screen = gate.screen
 	if screen == null:
 		print("%s: FALHOU, a tela não está aberta" % name)
