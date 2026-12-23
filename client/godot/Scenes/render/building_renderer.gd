@@ -109,6 +109,9 @@ func _needs_drawing(store, id: Variant) -> bool:
 		and String(dressed.get(id, "")) == signature(state, work_of.call(int(id))))
 
 
+signal all_drawn() ## #695: a fila esvaziou: a placa de quem nasceu por fatia já pode entrar
+
+
 ## Desenha da fila até `budget_ms`; o resto fica para os próximos quadros.
 func step(budget_ms: float = SLICE_MS) -> void:
 	if (_pending.is_empty() and _unplotted.is_empty()) or _store == null:
@@ -127,6 +130,8 @@ func step(budget_ms: float = SLICE_MS) -> void:
 			upsert(_store.buildings[id], _store.building_states.get(id, {}))
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			break
+	if _pending.is_empty():
+		all_drawn.emit()
 
 
 func _process(_delta: float) -> void:
@@ -166,7 +171,19 @@ static func signature(state: Dictionary, work: Dictionary = {}) -> String:
 func rework(info: Dictionary, state: Dictionary) -> void:
 	var work: Dictionary = work_of.call(int(info.id))
 	if String(dressed.get(int(info.id), "")) != signature(state, work):
+		redraw(info, state)
+
+
+## #695: a casa que um delta mudou se faz numa das próximas fatias (a que está de pé segue como está até lá): duas ou três dentro do delta
+## custavam 50 a 80 ms num quadro.
+func redraw(info: Dictionary, state: Dictionary) -> void:
+	if _store == null or Cost.unbounded_slices:
 		upsert(info, state)
+		return
+	if not _pending.has(info.id):
+		_pending.append(info.id)
+	if not _unplotted.has(info.id): # #845: a planta entra antes, para o vizinho saber dela
+		_unplotted.append(info.id)
 
 
 ## Estado novo do prédio (função, placa, fechado) só redesenha quando a aparência muda (dono e estoque não mudam a forma);
@@ -176,7 +193,7 @@ func restyle(info: Dictionary, state: Dictionary) -> void:
 		return # canteiro: o estado de prédio (função, luz) não muda a obra
 	_hurt(int(info.id), info)
 	if String(dressed.get(int(info.id), "")) != signature(state):
-		upsert(info, state)
+		redraw(info, state)
 	else:
 		set_lit(int(info.id), bool(state.get("lit", false)))
 
