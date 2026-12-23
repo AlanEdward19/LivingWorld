@@ -178,10 +178,32 @@ func test_who_walks_a_route_is_in_its_place_when_the_skip_is_paused() -> void:
 ## O mundo sem jogador corre a 1 h por segundo, e a máquina carregada anda menos do que declara: os dois são pulo.
 func test_the_idle_pace_and_a_slow_machine_are_a_skip_too() -> void:
 	var clock = preload("res://Scenes/route_clock.gd").new()
+	check(SkipVeil.tail(clock, 0.0, FRAME) == 0.0, "sem o motor dizer o ritmo, não há pulo")
+	clock.told = true
 	for pace: Array in [[1.0, 1.0, true], [0.1, SKIP, true], [300.0 / 3600.0, 300.0 / 3600.0, false]]:
 		clock.rate = pace[0]
 		clock.nominal = pace[1]
 		eq(SkipVeil.tail(clock, 0.0, FRAME) > 0.0, pace[2], "medido %s, declarado %s" % [pace[0], pace[1]])
+
+
+## Sem jogador (1 h por segundo), o passo de uma célula cabe no segundo e se vê; a rota inteira, não.
+func test_in_the_idle_world_a_step_is_seen_and_a_route_is_not() -> void:
+	var made := await _village()
+	var app = made[0]
+	var npcs = app.world_view.npcs
+	npcs.clock.set_status(8.0, 1.0, false, 1.0)
+	_send(app, 8 * H, [_leg(41, 0, 40, 3, 8 * H)])
+	npcs.nodes[43].move_to(Vector2i(6, 8), 1.0)
+	var worst := 0.0
+	for i in 20:
+		worst = maxf(worst, _frame(app, made[1]))
+		check(npcs.nodes[43].visible and npcs.nodes[43].veil == null, "o passo se vê")
+	check(npcs.nodes[43].position.x > Grid.to_world(Vector2i(5, 8)).x + 0.2, "e anda")
+	check(not npcs.nodes[41].visible and worst < 0.5, "quem tem 60 m pela frente some em vez de saltar (%d cm)" % roundi(worst * 100.0))
+	for i in 60:
+		worst = maxf(worst, _frame(app, made[1]))
+	check(npcs.nodes[41].visible and npcs.nodes[41].veil == null and worst < 0.5, "e chegando volta à vista, com o mundo ainda correndo")
+	app.queue_free()
 
 
 ## Dentro de casa: quem conversa, quem trabalha e quem caiu voltam no lugar que a casa lhes deu, não no de antes.

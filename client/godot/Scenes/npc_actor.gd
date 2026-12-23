@@ -1323,11 +1323,14 @@ func show_if(on: bool) -> void:
 	visible = on and (veil == null or veil.phase != SkipVeil.GONE)
 
 
-## #782: o que falta andar (unidades): a rota inteira que resta ou o passo até a célula.
+## #782: o que falta andar (unidades) e não cabe no passo de gente: a rota inteira que resta ou o passo corrido até a célula. O passo que
+## dá tempo de se ver (uma célula por segundo no mundo sem jogador) não conta.
 func trip_left() -> float:
 	if walk != null:
 		return 0.0 if walk.done else walk.total * (1.0 - walk.fraction(world_tick))
-	return position.distance_to(_to) if _t < 1.0 else 0.0
+	if _t >= 1.0 or _from.distance_to(_to) <= Grid.units(SkipVeil.RUN_MPS) * _duration:
+		return 0.0
+	return position.distance_to(_to)
 
 
 ## #782: fora do desenho: vai direto para onde o motor diz, sem o atraso de quem andou até a rota nem o passo a dar.

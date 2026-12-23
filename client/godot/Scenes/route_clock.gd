@@ -21,6 +21,7 @@ const MEASURE_MAX := 3.0 ## o ritmo medido não passa de tantas vezes o declarad
 var tick := 0.0
 var rate := 1.0 ## ticks por segundo com que o relógio anda: o do motor medido, ou o declarado até medir
 var nominal := 1.0 ## ticks por segundo que o motor declara (`app.hours_per_second`)
+var told := false ## #782: o motor já disse o ritmo; antes disso `rate` é só um padrão, e não um pulo
 var paused := false
 var server_tick := -1
 var server_at := -1.0 ## o instante do motor (horas, com a fração) na última leitura do status; -1 sem leitura
@@ -43,6 +44,7 @@ func observe(server: int) -> void:
 
 ## O status do motor: `server` é o instante em horas (com a fração; < 0 = não veio), `step_hours` o Δ do tick em vigor.
 func set_status(server: float, ticks_per_second: float, is_paused: bool, step_hours: float = 0.0) -> void:
+	told = true
 	var declared := maxf(ticks_per_second, 0.0)
 	var same_pace := absf(declared - nominal) <= declared * 0.01 and not paused and not is_paused
 	if same_pace and server >= server_at and server_at >= 0.0 and _since >= MEASURE_S:
