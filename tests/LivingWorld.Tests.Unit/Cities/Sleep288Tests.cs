@@ -59,7 +59,7 @@ public class Sleep288Tests
     public void Who_lies_down_tired_at_night_takes_a_whole_night_to_be_rested_not_six_hours()
     {
         var (hours, missing) = HoursToRested(null);
-        var (linear, _) = HoursToRested(root => root.Remove("SleepNightHours")); // o controle: a taxa linear de 9/h
+        var (linear, _) = HoursToRested(root => SandboxFixtures.Need(root, "sleep").Remove("nightHours")); // o controle: a taxa linear de 9/h
 
         Assert.InRange(missing, 45, 65);
         Assert.InRange(hours, 7.5, 8.75); // a curva: ~8 h para ~60 pontos (a cama de sempre)
@@ -87,10 +87,10 @@ public class Sleep288Tests
     public void A_malformed_night_curve_is_refused_by_the_loader(string curve)
     {
         var root = SandboxFixtures.Parse();
-        root["SleepNightHours"] = JsonNode.Parse(curve);
+        SandboxFixtures.Need(root, "sleep")["nightHours"] = JsonNode.Parse(curve);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.False(loaded.IsSuccess);
-        Assert.Contains("SleepNightHours", loaded.Error);
+        Assert.Contains("Needs[2].nightHours", loaded.Error); // #258: o caminho que o cenário escreveu
     }
 
     // --- #318: o "deitar juntos" na hora de dormir termina em sono, não em casal de pé até as 23 h ---
