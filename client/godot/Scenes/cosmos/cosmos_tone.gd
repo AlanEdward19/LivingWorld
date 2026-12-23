@@ -25,3 +25,22 @@ static func carried(linear: Color, from: Environment) -> Color:
 		var shown := curve(linear[i] * BIAS * from.tonemap_exposure) / curve(BIAS * from.tonemap_white)
 		out[i] = inverse(minf(shown, 0.98) * curve(BIAS * WHITE)) / (BIAS * EXPOSURE)
 	return out
+
+
+## Ambiente do cosmos: fundo preto, revelação de filme e brilho só no que passa de 1 (estrelas, sol no mar, luzes).
+static func environment() -> Environment:
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color.BLACK
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = EXPOSURE
+	e.tonemap_white = WHITE
+	e.glow_enabled = true
+	e.glow_intensity = 0.55
+	e.glow_bloom = 0.0
+	e.glow_hdr_threshold = 1.0
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	for i in 7:
+		e.set_glow_level(i, [0.0, 0.6, 0.8, 0.7, 0.5, 0.35, 0.2][i])
+	return e

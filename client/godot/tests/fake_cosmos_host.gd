@@ -11,6 +11,8 @@ var allowed := true
 var scale := 1.0
 var from_height := 300.0 ## o quanto do mapa se vê ao abrir
 var detail := 2
+var window := Vector2(1600.0, 900.0) ## a janela de verdade
+var card_ms := 0.0 ## o que a placa diz que gastou
 var held: Array = [] ## [nível, altura, coberto] de cada quadro
 var released := 0
 var towns: Array = [
@@ -29,6 +31,8 @@ func muted() -> bool: return silent
 func ui_theme() -> Theme: return preload("res://Scenes/ui_theme.gd").build()
 func world_name() -> String: return "Mundo"
 func render_scale() -> float: return scale
+func pixels() -> Vector2: return window
+func gpu_ms(_port: RID) -> float: return card_ms
 func map_height() -> float: return 300.0
 func view_height() -> float: return from_height
 func quality() -> int: return detail

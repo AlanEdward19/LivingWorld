@@ -1,7 +1,8 @@
 extends RefCounted
 ## #689: passos de captura e medida do cosmos (`--steps "cosmos:planeta;shot:..."`). Sem as rotas no servidor, usam o exemplo do contrato.
 ## `cosmos:<lugar>[,chave=valor…]`; lugares: regiao, planeta, noite, sistema, cinturao, estrela, buraco, aneis, estrelas, galaxia, multiverso,
-## cometa, gigante, casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora.
+## cometa, gigante, casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora, nitidez (1 = prende a
+## resolução da janela, 0 = deixa a placa decidir).
 
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const PLACES := {
@@ -39,7 +40,7 @@ static func run(app, arg: String) -> void:
 		push_error("cosmos: lugar desconhecido '%s'" % place)
 		return
 	await go(app, view, PLACES[place].merged(extra, true))
-	print("cosmos: %s nivel=%.2f altura=%s geometrias=%d draw_calls=%d textura=%.1f MiB erros=%d" % [place, view.camera.level, view.hud._measure.text, view.draw_count(), view.draw_calls(), view.texture_bytes() / 1048576.0, gate.data.errors.size()])
+	print("cosmos: %s nivel=%.2f altura=%s geometrias=%d draw_calls=%d textura=%.1f MiB erros=%d imagem=%dx%d placa_ms=%.2f" % [place, view.camera.level, view.hud._measure.text, view.draw_count(), view.draw_calls(), view.texture_bytes() / 1048576.0, gate.data.errors.size(), view.port_size().x, view.port_size().y, view.host.gpu_ms(view.port_rid())])
 
 
 ## Leva a câmera direto ao lugar (sem esperar a viagem: a captura é da chegada) e deixa assentar.
@@ -70,6 +71,7 @@ static func go(app, view, look: Dictionary) -> void:
 	view.camera.user_yaw = deg_to_rad(look.get("yaw", 0.0))
 	view.camera.user_pitch = deg_to_rad(look.get("pitch", 0.0))
 	view.host.set_hour = look.get("hora", NAN)
+	view.sharpness.pinned = look.get("nitidez", view.sharpness.pinned)
 	view.camera.rest()
 	view.camera.place(view.now_ms, view.host.hour())
 	view.camera.yaw_goal = view.camera.user_yaw

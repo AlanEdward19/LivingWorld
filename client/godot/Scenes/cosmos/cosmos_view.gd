@@ -18,7 +18,9 @@ const Multiverse := preload("res://Scenes/cosmos/cosmos_multiverse.gd")
 const Lights := preload("res://Scenes/cosmos/cosmos_lights.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
+const Sharpness := preload("res://Scenes/cosmos/cosmos_sharpness.gd")
 const Ground := preload("res://Scenes/cosmos/cosmos_ground.gd")
+const Warm := preload("res://Scenes/cosmos/cosmos_warm.gd")
 const Hud := preload("res://Scenes/cosmos/cosmos_hud.gd")
 const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
 
@@ -39,6 +41,7 @@ var orbits
 var heavens
 var multiverse
 var lights
+var sharpness := Sharpness.new()
 var ground ## CosmosGround: a costura com o mapa
 var hud
 var sound
@@ -61,6 +64,8 @@ var _quality := -1
 var _noise_task := -1
 var _noise_box: Array = [null]
 var ready_to_show := false
+var _todo: Array[Callable] = [] ## a montagem, um passo por quadro
+var _booth: SubViewport = null ## onde os shaders que faltam são aquecidos
 
 
 func setup(p_data, p_host) -> void:
@@ -93,6 +98,7 @@ func _ready() -> void:
 	_port.positional_shadow_atlas_size = 0
 	_port.msaa_3d = Viewport.MSAA_DISABLED
 	add_child(_port)
+	RenderingServer.viewport_set_measure_render_time(_port.get_viewport_rid(), true)
 	_screen = TextureRect.new()
 	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -111,61 +117,58 @@ func _ready() -> void:
 	_eye.far = 200000.0
 	_port.add_child(_eye)
 	var world := WorldEnvironment.new()
-	world.environment = environment()
+	world.environment = Tone.environment()
 	_port.add_child(world)
 
 
-## Ambiente do cosmos: fundo preto, revelação de filme e brilho só no que passa de 1 (estrelas, sol no mar, luzes).
-static func environment() -> Environment:
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color.BLACK
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = Tone.EXPOSURE
-	e.tonemap_white = Tone.WHITE
-	e.glow_enabled = true
-	e.glow_intensity = 0.55
-	e.glow_bloom = 0.0
-	e.glow_hdr_threshold = 1.0
-	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	for i in 7:
-		e.set_glow_level(i, [0.0, 0.6, 0.8, 0.7, 0.5, 0.35, 0.2][i])
-	return e
-
-
-## O ruído fica pronto fora do quadro; só então as camadas nascem (escondidas, para os shaders compilarem antes de aparecer).
-func _raise() -> void:
+## O ruído fica pronto fora do quadro; só então as camadas nascem (escondidas), uma por quadro, depois dos shaders que o aquecimento da
+## tela de entrada ainda deva.
+func _plan() -> void:
 	WorkerThreadPool.wait_for_task_completion(_noise_task)
 	_noise_task = -1
-	var noise := Textures.noise_texture(_noise_box[0])
-	_noise_box[0] = null
-	heavens = Heavens.new()
-	bodies = Bodies.new()
-	orbits = Orbits.new()
-	multiverse = Multiverse.new()
-	lights = Lights.new()
-	for layer in [heavens, bodies, orbits, multiverse, lights]:
-		layer.noise = noise
-		_port.add_child(layer)
-	heavens.build(data)
-	bodies.data = data
-	bodies.sky = heavens.sky_view.get_texture()
-	bodies.warm(model)
-	multiverse.build(data, heavens.disk_view.get_texture())
-	lights.build()
-	ground = Ground.new()
-	add_child(ground)
-	ground.setup(host.stage(), _port.get_texture())
-	host.paint_ground(func(ground: Dictionary) -> void:
-		if bodies != null:
-			ground["rect"] = Vector4(-ground.size.x * 0.5, -ground.size.y * 0.5, ground.size.x, ground.size.y) / model.body(data.universe.body).radius
-			bodies.ground.merge(ground, true))
-	ready_to_show = true
-	data.changed.connect(_on_data)
-	data.home_site = model.site()
-	data.load_rest(host.now_ms())
-	_on_data("universes") # reabrindo, o que foi lido da outra vez já está aqui
+	if not Warm.missing().is_empty():
+		_booth = Warm.stage()
+		add_child(_booth)
+		for shader in Warm.missing():
+			_todo.append(func() -> void: Warm.show(_booth, shader))
+		_todo.append(func() -> void: _booth.queue_free())
+	_todo.append(func() -> void:
+		var noise := Textures.noise_texture(_noise_box[0])
+		_noise_box[0] = null
+		heavens = Heavens.new()
+		bodies = Bodies.new()
+		orbits = Orbits.new()
+		multiverse = Multiverse.new()
+		lights = Lights.new()
+		for layer in [heavens, bodies, orbits, multiverse, lights]:
+			layer.noise = noise
+			_port.add_child(layer))
+	_todo.append(func() -> void: heavens.build(data))
+	_todo.append(func() -> void:
+		bodies.data = data
+		bodies.sky = heavens.sky_view.get_texture()
+		bodies.warm(model))
+	_todo.append(func() -> void:
+		multiverse.build(data, heavens.disk_view.get_texture())
+		lights.build())
+	_todo.append(func() -> void:
+		ground = Ground.new()
+		add_child(ground)
+		ground.setup(host.stage(), _port.get_texture()))
+	_todo.append(func() -> void: host.paint_ground(_on_ground))
+	_todo.append(func() -> void:
+		ready_to_show = true
+		data.changed.connect(_on_data)
+		data.home_site = model.site()
+		data.load_rest(host.now_ms())
+		_on_data("universes")) # reabrindo, o que foi lido da outra vez já está aqui
+
+
+func _on_ground(painted: Dictionary) -> void:
+	if bodies == null:
+		return
+	painted["rect"] = Vector4(-painted.size.x * 0.5, -painted.size.y * 0.5, painted.size.x, painted.size.y) / model.body(data.universe.body).radius
+	bodies.ground.merge(painted, true)
 
 
 func _on_data(what: String) -> void:
@@ -193,7 +196,9 @@ var _fetching := ""
 func _process(delta: float) -> void:
 	if not ready_to_show:
 		if _noise_task >= 0 and WorkerThreadPool.is_task_completed(_noise_task):
-			_raise()
+			_plan()
+		if not _todo.is_empty():
+			_todo.pop_front().call()
 		return
 	step(delta)
 
@@ -226,9 +231,12 @@ func step(delta: float) -> void:
 		_quality = host.quality()
 		heavens.set_quality(Quality.level(_quality))
 		bodies.set_quality(Quality.level(_quality))
-	var size := Vector2i((window * maxf(host.render_scale() * Quality.level(_quality).scale, 0.25)).max(Vector2(16, 16)))
+	if ready_to_show and _drawn > WARM_FRAMES: # a montagem não diz nada do custo de sempre
+		sharpness.feel(host.gpu_ms(_port.get_viewport_rid()), delta, cover < 1.0)
+	var size := sharpness.size(host.pixels(), window, host.render_scale() * Quality.level(_quality).scale)
 	if _port.size != size:
 		_port.size = size
+	bodies.fine = maxf(size.y / window.y, 0.1)
 	_drawn += 1
 	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if risen > 0.97 or _drawn <= WARM_FRAMES else SubViewport.UPDATE_DISABLED # sobre o mapa ainda aproximado não há o que ver daqui
 	draw(window, delta)
@@ -429,6 +437,14 @@ func texture_bytes() -> int:
 	if ground != null:
 		sum += ground.texture_bytes()
 	return sum
+
+
+func port_size() -> Vector2i:
+	return _port.size
+
+
+func port_rid() -> RID:
+	return _port.get_viewport_rid()
 
 
 ## Desenhos do quadro: cada geometria visível é um.

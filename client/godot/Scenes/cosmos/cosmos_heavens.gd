@@ -3,6 +3,7 @@ extends "res://Scenes/cosmos/cosmos_layer.gd"
 ## além. Os desenhos caros (o céu, o disco e as nebulosas) são assados UMA vez em textura e soltos com a visão.
 
 const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
+const Bake := preload("res://Scenes/cosmos/cosmos_bake.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
@@ -21,12 +22,11 @@ const LOOSE_STARS := 26000
 const NEBULAE := 16
 
 var data
-var sky_view: SubViewport
-var disk_view: SubViewport
-var soft_view: SubViewport ## o disco borrado, para o gás longe do plano
-var cloud_view: SubViewport ## as nebulosas
+var sky_view: Bake
+var disk_view: Bake
+var soft_view: Bake ## o disco borrado, para o gás longe do plano
+var cloud_view: Bake ## as nebulosas
 var _quality := Quality.level(Quality.HIGH)
-var _soften := 0 ## quadros até borrar o disco recém-assado
 var seen := {} ## estrela -> {at, px, depth, show}
 var _sky: GeometryInstance3D
 var _deep: GeometryInstance3D
@@ -49,11 +49,11 @@ var _presence := 0.0
 
 func build(p_data) -> void:
 	data = p_data
-	sky_view = _bake(SKY_BAKE, Textures.SKY_SIZE)
-	disk_view = _bake(GALAXY_BAKE, Textures.DISK_SIZE)
-	soft_view = _bake(GALAXY_SOFT, Textures.SOFT_SIZE)
-	cloud_view = _bake(NEBULA_BAKE, Vector2i.ONE * int(_quality.atlas))
-	soft_view.get_child(0).material.set_shader_parameter("disk_tex", disk_view.get_texture())
+	sky_view = _bake(SKY_BAKE, Textures.SKY_SIZE, 8)
+	disk_view = _bake(GALAXY_BAKE, Textures.DISK_SIZE, 4)
+	soft_view = _bake(GALAXY_SOFT, Textures.SOFT_SIZE, 1)
+	cloud_view = _bake(NEBULA_BAKE, Vector2i.ONE * int(_quality.atlas), 16)
+	soft_view.material.set_shader_parameter("disk_tex", disk_view.get_texture())
 	_sky = part(quad(), SKY, -100)
 	_deep = part(quad(), DEEP, -99)
 	_galaxy = part(quad(), GALAXY, -90)
@@ -70,27 +70,24 @@ func set_quality(level: Dictionary) -> void:
 		_nebulae.multimesh.visible_instance_count = mini(level.nebulae, NEBULAE)
 	var side := Vector2i.ONE * int(level.atlas)
 	if cloud_view.size != side:
-		cloud_view.size = side
-		cloud_view.get_child(0).size = side
+		cloud_view.resize(side)
 		if _nebulae != null:
-			cloud_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+			cloud_view.start()
 
 
-func _bake(shader: Shader, side: Vector2i) -> SubViewport:
-	var view := SubViewport.new()
-	view.size = side
-	view.disable_3d = true
-	view.transparent_bg = true
-	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	var rect := ColorRect.new()
-	rect.size = side
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	material.set_shader_parameter("noise_tex", noise)
-	rect.material = material
-	view.add_child(rect)
+func _bake(shader: Shader, side: Vector2i, strips: int) -> Bake:
+	var view := Bake.new()
+	view.setup(shader, side, noise, strips)
 	add_child(view)
 	return view
+
+
+## Uma faixa por quadro, na ordem em que se vai precisar: o céu, o disco e o borrão dele (que lê o disco pronto), as nebulosas.
+func _bake_on() -> void:
+	for view in [sky_view, disk_view, soft_view, cloud_view]:
+		if view.busy():
+			view.step()
+			return
 
 
 ## A galáxia do universo em foco: a de casa, e a dos ramos com o mesmo céu, pelos dados do motor; a dos outros, pelo céu deles.
@@ -109,18 +106,18 @@ func _bake_for(model) -> void:
 	if _baked_for == model.universe_id:
 		return
 	var look := galaxy_look(model)
-	var disk: ShaderMaterial = disk_view.get_child(0).material
+	var disk: ShaderMaterial = disk_view.material
 	for key in look:
 		disk.set_shader_parameter(key, look[key])
 		_loose.material_override.set_shader_parameter(key, look[key])
-	disk_view.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_soften = 2
+	disk_view.start()
+	soft_view.start()
 	if _baked_for == "":
 		var home := M.to3(data.universe.galaxy.home, 1.0e-20)
-		var bake: ShaderMaterial = sky_view.get_child(0).material
+		var bake: ShaderMaterial = sky_view.material
 		bake.set_shader_parameter("seed", M.seed01(int(data.universe.seed)) * 9.0)
 		bake.set_shader_parameter("core_dir", (-home).normalized() if home.length() > 0.0 else Vector3.RIGHT)
-		sky_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		sky_view.start()
 	_baked_for = model.universe_id
 
 
@@ -161,17 +158,14 @@ func _build_stars(model) -> void:
 		clouds.set_instance_custom_data(i, Color(0.0, lerpf(16.0, 58.0, pow(M.seed01(key, 4), 1.6)), 0.0, 0.0))
 	_nebulae = part(clouds, NEBULA, -75)
 	put(_nebulae, {"cloud_tex": cloud_view.get_texture()})
-	cloud_view.get_child(0).material.set_shader_parameter("clouds", gas)
-	cloud_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	cloud_view.material.set_shader_parameter("clouds", gas)
+	cloud_view.start()
 	set_quality(_quality)
 
 
 func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void:
 	_bake_for(model)
-	if _soften > 0:
-		_soften -= 1
-		if _soften == 0:
-			soft_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_bake_on()
 	if _star_count != data.neighbours.size():
 		_build_stars(model)
 	seen.clear()

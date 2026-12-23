@@ -92,6 +92,16 @@ func render_scale() -> float:
 	return clampf(app.get_viewport().scaling_3d_scale, 0.25, 1.0)
 
 
+## A janela de verdade, em pixels (a interface usa um tamanho lógico).
+func pixels() -> Vector2:
+	return Vector2(app.get_window().size)
+
+
+## O que a placa gastou com a vista no último quadro medido (ms; 0 = não mede).
+func gpu_ms(port: RID) -> float:
+	return RenderingServer.viewport_get_measured_render_time_gpu(port)
+
+
 ## A altura visível do mapa inteiro (m) e a de agora: a subida começa na de agora.
 func map_height() -> float:
 	return app.rig.max_size * Grid.cell_meters

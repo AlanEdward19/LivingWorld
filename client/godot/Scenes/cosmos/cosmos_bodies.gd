@@ -209,7 +209,7 @@ func update(model, camera, screen: Vector2, delta: float) -> void:
 			nodes[id].queue_free()
 			nodes.erase(id)
 	var view: Basis = camera.basis
-	var pixel := deg_to_rad(camera.fov) / screen.y
+	var pixel := deg_to_rad(camera.fov) / (screen.y * fine)
 	var star: Dictionary = model.body(model.system.star)
 	var sun := M.star_tint(star.temp_k) if star.temp_k > 0.0 else Color(1.0, 0.8, 0.6)
 	var sun_light := _v(Color.WHITE.lerp(sun, 0.35))
@@ -328,6 +328,7 @@ func _shade(m: ShaderMaterial, model, b: Dictionary, inward: Basis, star: Dictio
 		m.set_shader_parameter("occluder_b", Vector4.ZERO)
 
 
+var fine := 1.0 ## pixels da vista por pixel da interface: o detalhe do chão segue a imagem de verdade
 var ground := {"texture": null, "rect": Vector4.ZERO, "color": Vector3(0.2, 0.25, 0.1), "light": 1.0, "lit": Vector3.ONE, "haze": Color.BLACK, "reach_m": 1.0, "haze_left": 0.0,
 	"snow": 0.0, "crown": Vector3(0.25, 0.42, 0.22), "photo": {}} ## o mapa pintado e a névoa em volta dele, para a passagem
 
