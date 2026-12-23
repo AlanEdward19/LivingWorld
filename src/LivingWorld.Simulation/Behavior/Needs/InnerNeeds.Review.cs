@@ -15,6 +15,7 @@ public static partial class InnerNeeds
 {
     private const double PantryDaysFull = 4;
     private const int FriendsFull = 3;
+    private const int MoodDays = 2 * ReviewDays;
     private const int RespectSample = 8;
 
     private static void Review(WorldState world, NeedTables tables, Npc npc, NeedLevels state, long tick)
@@ -31,17 +32,18 @@ public static partial class InnerNeeds
             }
             state.Values[tables.Count + i] = NeedTables.Milli(perHour);
         }
-        if (state.Low != 0) FeelTheLack(world, tables, npc, state, tick);
+        if (state.Low != 0 && (state.ReviewedDay / ReviewDays & 1) == 0) FeelTheLack(world, tables, npc, state, tick);
     }
 
-    /// <summary>A necessidade que segue baixa pesa no humor (AD-138), pelas emoções que já existem: um acréscimo por revisão, somado num só.</summary>
+    /// <summary>A necessidade que segue baixa pesa no humor (AD-138), pelas emoções que já existem: um acréscimo a cada
+    /// <see cref="MoodDays"/> dias, somado num só (cada escrita recria a vida interior inteira da pessoa).</summary>
     private static void FeelTheLack(WorldState world, NeedTables tables, Npc npc, NeedLevels state, long tick)
     {
         double fear = 0, anger = 0, shame = 0, grief = 0, lonely = 0;
         for (int i = 0; i < tables.Count; i++)
         {
             if ((state.Low & 1 << i) == 0 || tables.Inner[i].Mood is not { } mood) continue;
-            double amount = ReviewDays * mood.PerDay * Lack(tables, state, i);
+            double amount = MoodDays * mood.PerDay * Lack(tables, state, i);
             switch (mood.Emotion)
             {
                 case Emotion.Fear: fear += amount; break;

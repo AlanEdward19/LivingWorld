@@ -42,7 +42,7 @@ O sci-fi de teste declara outras (`open-space`, `crew`), com um local do cenári
 - O nível é de cada pessoa (`Npc.InnerNeeds`), em milésimos, e é acertado quando ela já ia despertar: o tempo que passou × a taxa da ação e do lugar em que estava.
   Nenhum passo por tick, nenhum despertar novo, nenhuma alocação por acerto.
 - Os estados são lidos a cada 4 dias de cada pessoa, num despertar que ela já teria, ou no despertar seguinte ao que ela viveu (um furto, uma perda). A emoção de quem
-  segue em falta entra aí.
+  segue em falta entra aí, a cada duas leituras (a soma dos 8 dias num acréscimo só).
 - A decisão lê primeiro um bit por necessidade baixa: com tudo em dia, é uma comparação.
 - Na decisão urgente o puxão é um termo da utilidade (`InnerNeed`, visível no rastro) abaixo do teto de `CriticalBodyOverridesLeisure`: lazer não mata de fome.
 - Luto e vergonha que recolhem a pessoa vêm antes: recolhida, ela não sai por lazer.
