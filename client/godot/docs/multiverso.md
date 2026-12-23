@@ -45,4 +45,4 @@ bash scripts/godot-dev.sh --path client/godot -- --steps "menu;new;period:vila-p
 
 **O que segura o quadro**: o mundo antigo sai em fatias (`dismantle.gd`); gente e prédios que chegam no primeiro delta entram pelas filas
 que já existiam (`npc_renderer._be_born`, `building_renderer.redraw`), não dentro do delta. Fio principal, sem placa (`--headless`), vila
-com 40 pessoas, pior quadro de cada travessia: antes 141 a 173 ms; depois 46 a 55 ms (média 7 ms). Com placa: a medir com `mvgo`.
+com 40 pessoas, pior quadro de cada travessia: antes até 173 ms; depois 46 a 80 ms (média 7 ms). Com placa: a medir com `mvgo`.

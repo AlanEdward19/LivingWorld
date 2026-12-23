@@ -1,9 +1,7 @@
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 

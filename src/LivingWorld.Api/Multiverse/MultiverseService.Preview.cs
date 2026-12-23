@@ -1,7 +1,7 @@
-using LivingWorld.Infrastructure;
-using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure;
+using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Multiverse;
