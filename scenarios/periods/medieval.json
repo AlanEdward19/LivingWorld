@@ -1,4 +1,5 @@
 {
+  "Players": { "Possession": { "Knowledge": {} } },
   "Width": 10,
   "Height": 10,
   "_cityLayoutComment": "#214: mapa autorado de 10x10 (15 m) na planta e na rua de antes; o mundo gerado usa os metros reais",

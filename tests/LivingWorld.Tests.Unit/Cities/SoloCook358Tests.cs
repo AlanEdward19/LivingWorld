@@ -202,6 +202,25 @@ public class SoloCook358Tests
         Assert.Equal(("snack", 1L, without.Raw0 - 1), (without.Use, without.Leftover, without.Raw)); // o controle: sem o campo, a crua, e a sobra fica para estragar
     }
 
+    /// <summary>#341: a ceia: na hora de deitar o uso curto vem antes da refeição inteira (<c>bedtime.topUp</c>), e o lanche leva a sobra pronta, não a crua (a Dona Lúcia da semente 15, às 22:30). Jogador e NPC, a
+    /// mesma regra. O controle é o mesmo dado sem <c>nightServes</c>: come a crua e a sobra fica para estragar.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_bedtime_snack_takes_the_leftover_not_the_raw_food(bool data)
+    {
+        var run = Couple(false, 20, 275, data ? null : root => { ReadyMeal295Tests.Without()(root); root["Spoilage"]!.AsObject().Remove("nightServes"); });
+        var (joaquim, household, _, now) = LeftoverAndPassingRaw(run);
+        Assert.True(Rhythm.WantsBed(run.World, joaquim, now), "a hora de deitar dele");
+        joaquim.SetBuiltinNeedAtMs("hunger", 67, now); // a fome da Dona Lúcia: o lanche já enche o que falta (abaixo de 60 nenhum uso curto enche, e a refeição segue)
+        long raw0 = household.Stock.GetValueOrDefault(new ResourceType(Food));
+
+        Assert.NotNull(ObjectUsage.TryCritical(run.World, Ctx(run), joaquim, "hunger", topUp: true));
+
+        Assert.Equal("snack", joaquim.BodyTask?.Use);
+        Assert.Equal(data ? (0L, raw0) : (1L, raw0 - 1), (household.Stock.GetValueOrDefault(new ResourceType(Meal)), household.Stock.GetValueOrDefault(new ResourceType(Food))));
+    }
+
     [Trait("Speed", "Slow")]
     [Theory]
     [InlineData(33UL)]
