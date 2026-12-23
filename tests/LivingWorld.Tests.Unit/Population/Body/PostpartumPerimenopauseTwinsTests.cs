@@ -9,7 +9,6 @@ using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Population.Body;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Population.Body;
 
@@ -203,8 +202,13 @@ public class PostpartumPerimenopauseTwinsTests(Xunit.Abstractions.ITestOutputHel
     {
         var rules = ReproductionRules.Default with
         {
-            FemaleMonthlyFecundability = AgeCurve.Of((0, 1.0)), FemaleSterileFraction = AgeCurve.Of((0, 0.0)), MaleFertility = AgeCurve.Of((0, 1.0)),
-            MiscarriageRiskByAge = AgeCurve.Of((0, 0.0)), PretermBands = [], TwinRate = 1, IdenticalTwinsShareGenome = share,
+            FemaleMonthlyFecundability = AgeCurve.Of((0, 1.0)),
+            FemaleSterileFraction = AgeCurve.Of((0, 0.0)),
+            MaleFertility = AgeCurve.Of((0, 1.0)),
+            MiscarriageRiskByAge = AgeCurve.Of((0, 0.0)),
+            PretermBands = [],
+            TwinRate = 1,
+            IdenticalTwinsShareGenome = share,
         };
         var power = new PowerDescriptor("power-a", "genetica", ["npc.health:1"], "Active", [], "Guaranteed", [], [], [], []);
         var world = HormonesTests.World(rules, extraordinary: new ExtraordinaryScenarioData(true, [power],
