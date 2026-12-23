@@ -29,6 +29,12 @@ public static class SignificanceCalculator
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
+            [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
+            [WorldEventKind.EstateReclaimed] = 0.45,
+            [WorldEventKind.GhostNoticed] = 0.5,
+            [WorldEventKind.HouseAbandoned] = 0.6,
+            [WorldEventKind.GhostDeparted] = 0.5,
+            [WorldEventKind.PastLifeRecalled] = 0.6,
             [WorldEventKind.DeathNewsHeard] = 0.2, // #144: a morte já é o fato
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,

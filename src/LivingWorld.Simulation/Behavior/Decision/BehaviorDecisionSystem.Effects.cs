@@ -83,6 +83,7 @@ public sealed partial class BehaviorDecisionSystem
             Origin: ExtraordinaryInvocationOrigin.Authored);
 
         ExtraordinaryInvocationEngine.Invoke(world, ctx, invocation, causeEventId: powerInvokedId);
+        LivingWorld.Simulation.Extraordinary.Afterlife.Resurrection.AfterAttempt(world, ctx, targetId); // #217
         _ = tick;
     }
 

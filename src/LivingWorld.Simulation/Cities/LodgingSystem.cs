@@ -108,6 +108,7 @@ public sealed class LodgingSystem : ISimulationSystem
             foreach (var building in lodgings)
             {
                 if (building.City != household.City || building.Position is null) continue;
+                if (LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, building.Id)) continue; // #217
                 long rent = rentOf(building);
                 int occupied = tenants.TryGetValue(building.Id, out var residents) ? residents.Count : 0;
                 if (occupied >= DwellingCapacity.Of(world, building) || rent > head.Wallet.Amount || rent >= bestRent) continue;
@@ -117,7 +118,7 @@ public sealed class LodgingSystem : ISimulationSystem
 
             if (best is null) continue;
 
-            household.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+            world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
             if (!tenants.TryGetValue(best.Id, out var list))
                 tenants[best.Id] = list = [];
             list.Add(household);

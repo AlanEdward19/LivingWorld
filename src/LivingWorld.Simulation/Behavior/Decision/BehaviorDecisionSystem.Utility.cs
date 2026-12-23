@@ -103,6 +103,7 @@ public sealed partial class BehaviorDecisionSystem
         {
             if (!eligibility.Allows(ActionType.UsePower))
                 break;
+            if (opp.Pull <= 0) continue; // #217: ninguém o quer agora; só quem conduz o corpo escolhe
 
             // Spec edge: mechanic/candidate scoring failure is isolated — exclude this
             // opportunity from comparison; other candidates and fixed ActionTypes continue.
@@ -270,6 +271,7 @@ public sealed partial class BehaviorDecisionSystem
     /// para teleport/movimento quando memória de ameaça ou necessidade de deslocamento.</summary>
     internal static double PowerUrgencyOf(DecisionContext ctx, PowerOpportunity opp, KnowledgeRules knowledge)
     {
+        if (opp.Pull is { } pull) return pull; // #217: o motivo é alguém, não o corpo
         double urgency = Math.Max(
             Math.Max(Deficit(ctx.Needs.Hunger), Deficit(ctx.Needs.Thirst)),
             Math.Max(Deficit(ctx.Needs.Sleep), Deficit(ctx.Needs.Social)));
