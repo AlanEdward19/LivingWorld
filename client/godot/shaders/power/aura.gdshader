@@ -42,17 +42,19 @@ void fragment() {
 	float s = misc.z * 9.0 + p0.z * 3.3;
 	float rough = 0.35 + 0.65 * misc.y;
 	// línguas: a altura da chama muda ao longo da largura (várias pontas, nunca uma só) e sobe com o tempo; a camada fina rasga a borda
-	float big = noise4(vec2(p.x * 0.55 + s, p.y * 0.20 - t * 0.52)).r;
-	float small = noise4(vec2(p.x * 1.50 + s * 1.7, p.y * 0.55 - t * 1.20)).r;
-	float spike = noise4(vec2(p.x * 1.10 + s, p.y * 0.12 - t * 0.70)).g;
+	float sway = (textureLod(noise_tex, vec2(p.x * 0.20 + s * 1.3, p.y * 0.34 - t * 0.55), 4.0).r - 0.5) * 1.1 * y; // a língua se curva ao subir
+	vec2 q = vec2(p.x + sway, p.y);
+	float big = clamp((textureLod(noise_tex, vec2(q.x * 0.30 + s, q.y * 0.16 - t * 0.52), 3.5).r - 0.5) * 1.5 + 0.5, 0.0, 1.0);
+	float small = textureLod(noise_tex, vec2(q.x * 0.62 + s * 1.7, q.y * 0.42 - t * 1.10), 2.5).r;
+	float spike = textureLod(noise_tex, vec2(q.x * 0.42 + s, q.y * 0.10 - t * 0.70), 3.0).g;
 	float side = abs(p.x) / (0.74 + 0.06 * p0.w + (small - 0.5) * 0.30 * rough);
 	float dome = pow(max(1.0 - pow(side, 2.6), 0.0), 0.60);
 	float top = dome * (0.66 + 0.06 * sin(t * 6.0 + s) + ((big - 0.5) * 1.05 + (spike - 0.45) * 0.55 + (small - 0.5) * 0.45) * rough);
 	float e = top - y; // >0 dentro da chama
-	float inside = smoothstep(0.0, 0.12, e);
+	float inside = smoothstep(0.0, 0.16, e);
 	float rim = smoothstep(0.0, 0.05, e) * smoothstep(0.34, 0.06, e);
-	float streak = smoothstep(0.42, 0.90, noise4(vec2(p.x * 2.4 + s * 2.0, p.y * 0.18 - t * 1.4)).g);
-	float foot = smoothstep(-0.04, 0.15, y + (small - 0.5) * 0.20); // nasce rasgada do chão, sem barra reta
+	float streak = smoothstep(0.42, 0.90, textureLod(noise_tex, vec2(q.x * 0.9 + s * 2.0, q.y * 0.22 - t * 1.3), 1.5).g);
+	float foot = smoothstep(-0.05, 0.24, y + (small - 0.5) * 0.30); // nasce rasgada do chão, sem barra reta
 	float root = smoothstep(0.62, 0.0, y); // mais quente embaixo
 	float open = p0.z > 0.5 ? smoothstep(0.10, 0.60, abs(p.x)) : 1.0; // na frente do corpo a chama fica só dos lados: ele aparece
 	float body = inside * (0.34 + 0.50 * streak + 0.22 * root);

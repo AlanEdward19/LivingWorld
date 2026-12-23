@@ -129,6 +129,7 @@ func input(event: InputEvent) -> bool:
 		view.held = event.pressed
 		view.queue_redraw()
 		if event.pressed:
+			_dirty = true # um segundo poder ganho não muda o que o corpo mostra: a lista é relida ao abrir
 			_used_number = false
 			view.set_process(true)
 		elif was_held and not _used_number:

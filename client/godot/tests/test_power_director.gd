@@ -371,7 +371,9 @@ func test_the_camera_keeps_whoever_flies_in_the_picture() -> void:
 		rig.blockers = func() -> Array: return [[5, AABB(Vector3(-2, 0, -2), Vector3(5, 2.9, 5)), AABB(Vector3(-2.2, 0, -2.2), Vector3(5.4, 2.9, 5.4))]] if over_house else []
 		rig.set_mode(CameraRig.THIRD)
 		rig.follow(actor)
-		director.woke = func(on: bool) -> void: rig.fx_lifts = on
+		director.woke = func(on: bool) -> void:
+			if is_instance_valid(rig):
+				rig.fx_lifts = on
 		for metres in [6.0, 12.0, 20.0]:
 			director.observe(1, actor, _power({"air": {"kind": "flight", "height": metres}}), 0.0)
 			for i in 200:

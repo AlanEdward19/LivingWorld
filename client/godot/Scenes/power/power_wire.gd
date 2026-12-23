@@ -32,6 +32,8 @@ static func load_into(app, mine: int) -> void:
 static func attach(app, catalog) -> void:
 	detach(app)
 	app.player_hud.powers_changed = func(has: bool) -> void: _player_panel(app, has)
+	var asking := {"on": false}
+	app.world_view.npcs.powers_heard = func(id: int) -> void: _heard(app, id, asking)
 	if catalog.is_empty(): # nada nasce até alguém sair do chão por poder
 		app.world_view.npcs.powers_wanted = func() -> void: _build(app, catalog)
 		return
@@ -73,6 +75,7 @@ static func _build(app, catalog) -> void:
 
 static func detach(app) -> void:
 	if app.world_view.npcs != null:
+		app.world_view.npcs.powers_heard = Callable()
 		app.world_view.npcs.powers_wanted = Callable()
 	if app.world_view.npcs != null and app.world_view.npcs.powers != null:
 		app.world_view.npcs.powers.clear()
@@ -102,7 +105,6 @@ static func _player_panel(app, has: bool) -> void:
 		hud.power_play.queue_free()
 		app.player_frame.power_panel = null
 	hud.power_play = null
-	app.world_view.npcs.powers_heard = Callable()
 	if not has:
 		return
 	var play := PowerPlay.new()
@@ -112,9 +114,25 @@ static func _player_panel(app, has: bool) -> void:
 	play.setup(hud, app.player_frame)
 	hud.power_play = play
 	hud.add_child(play)
-	app.world_view.npcs.powers_heard = func(id: int) -> void:
-		if (id == hud.npc_id or id < 0) and is_instance_valid(play):
-			play.wake()
+
+
+## O observável do corpo conduzido chegou: acorda o painel. Quem ganha (ou perde) poder no meio do jogo não passa pela entrada no corpo, que
+## é onde a ficha é lida: aqui ela é lida de novo, uma vez por mudança, e o painel nasce ou some.
+static func _heard(app, id: int, asking: Dictionary) -> void:
+	var hud = app.player_hud
+	if hud == null or not hud.is_active or (id != hud.npc_id and id >= 0) or app.store == null or not app.store.npcs.has(hud.npc_id):
+		return
+	var has: bool = app.store.npcs[hud.npc_id].has("power")
+	var play = hud.power_play if hud.power_play != null and is_instance_valid(hud.power_play) else null
+	if play != null:
+		play.wake()
+		if has:
+			play.set_meta("seen", true) # motor antigo não manda `power`: a falta dele só quer dizer algo depois de ter vindo
+	if asking.on or (has if play != null else not has) or (play != null and not play.has_meta("seen")):
+		return
+	asking.on = true
+	await app._load_powers(hud.npc_id)
+	asking.on = false
 
 
 ## O que o poder mira agora: a pessoa ou o chão sob a mira, sempre dentro do alcance que o motor diz (`power.range_m`).

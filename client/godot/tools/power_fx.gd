@@ -192,6 +192,7 @@ func _forms() -> void:
 
 
 func _poses() -> void:
+	layer.clear() # a aura da última forma
 	for name in Poses.NAMES:
 		if args.only != "" and not name in args.only.split(","):
 			continue
@@ -204,12 +205,12 @@ func _poses() -> void:
 		if layer.catalog.forms.has(args.poses):
 			caster.power.wear(layer.catalog.forms[args.poses], true)
 		caster.power.strike_pose(name)
-		caster.power.power = 0.8
 		caster.power.lift = 0.5 if name in Poses.AIRBORNE else 0.0
 		var now := 0.0
-		for mark in ([0.06, 0.35] if name in ["fire", "cast", "land"] else [0.5, 0.95]):
+		for mark in ({"charge": [0.25, 0.7, 1.2], "dash": [0.5, 0.61]}.get(name, [0.06, 0.35] if name in ["fire", "cast", "land"] else [0.5, 0.95])):
 			while now < mark:
 				now += 1.0 / 60.0
+				caster.power.power = clampf(now / 1.0, 0.0, 1.0) if name == "charge" else 0.8 # a carga cresce: encolhido, depois de peito aberto
 				caster.power.step(1.0 / 60.0)
 				caster.animate(1.0 / 60.0)
 			await _shot("pose-%s-%d" % [name, int(mark * 1000)])

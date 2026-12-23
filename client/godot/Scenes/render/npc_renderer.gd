@@ -827,7 +827,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	NpcActor.world_tick = clock.tick
 	if not _finishing.is_empty():
 		_settle_finished()
-	if powers_on:
+	if powers_on and powers != null:
 		powers.step(delta, clock.tick * 3600000.0)
 	var any_far := false
 	var detail_radius := 6.0

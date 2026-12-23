@@ -11,7 +11,7 @@ const KINDLE := preload("res://shaders/power/kindle.gdshader")
 
 const GROW_S := 0.55 ## a troca de tamanho e o cabelo que sobe passam um pouco do ponto e assentam
 const FLASH_S := 0.6
-const FLASH_TOP := 1.7 ## acima de 1 o corpo clareia: o bastante para esconder a troca, não para apagar a forma nova
+const FLASH_TOP := 0.8 ## acima de 1 o corpo clareia: o bastante para esconder a troca, não para apagar a forma nova
 const CALM_BURN := 0.3 ## com "Reduzir clarões" a energia no corpo não passa deste brilho (acima de 1 seria o branco)
 const EXIT_S := 0.24 ## da pose de poder de volta à de sempre
 const SKIN_MIX := 0.65 ## quanto o `tint` cobre a pele
@@ -158,6 +158,8 @@ func remove() -> void:
 	heat = 0.0
 	_swap = 1.0
 	_uncover()
+	if _actor._hair_mesh != null:
+		_actor._hair_mesh.rotation = Vector3.ZERO
 	_undress()
 	_actor.scale = Vector3.ONE * _base_scale()
 
@@ -328,6 +330,8 @@ func apply(dt: float) -> void:
 		if glow > 0.0:
 			a._shirt.emission = _glow_color() * glow * (0.30 + 0.06 * sin(_pulse * 5.0))
 	_clock += dt
+	var blown := 1.0 if pose == "charge" else (0.45 if not form.is_empty() else 0.0) # a energia sobe pelo cabelo
+	a._hair_mesh.rotation = Vector3(sin(_pulse * 23.0) * 0.045 - 0.03, 0, sin(_pulse * 17.0 + 1.0) * 0.05) * blown
 	if pose == "land" and _clock >= Poses.LAND_S:
 		strike_pose("")
 	if pose != "" or not _now.is_empty():

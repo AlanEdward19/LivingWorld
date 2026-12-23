@@ -312,7 +312,7 @@ func test_nothing_is_cut_by_the_ground() -> void:
 		_run(layer, 0.4)
 		check(absf((_param(blast.parts[4], "p0") as Vector4).z - spot[1]) < 0.01, "a onda da explosão a %.1f u" % spot[0].y)
 		eq(blast.parts[6].visible, spot[1] > 0.5, "o chão só fica queimado por estouro perto dele")
-		eq(blast.parts[6].position.y, 0.02, "e a marca é no chão")
+		check(is_equal_approx(blast.parts[6].position.y, 0.02), "e a marca é no chão")
 		layer.clear()
 	body.free()
 	layer.free()
@@ -328,7 +328,7 @@ func test_the_web_lies_on_what_the_thread_hit() -> void:
 		check(fx.parts[1].basis.z.normalized().dot(normal) > 0.999, "no plano da parede (%s)" % normal)
 		var off: Vector3 = fx.parts[1].position - fx.to
 		check(off.dot(normal) > 0.0 and off.length() < 0.05, "rente por fora")
-		eq((_param(fx.parts[1], "p0") as Vector4).x, 0.2, "com a beira da parede de limite")
+		check(is_equal_approx((_param(fx.parts[1], "p0") as Vector4).x, 0.2), "com a beira da parede de limite")
 		layer.clear()
 	var loose = layer.find(layer.play("fio-seda", {"from": Vector3.ZERO, "to": Vector3(2, 3, 0)}))
 	_run(layer, 0.5)

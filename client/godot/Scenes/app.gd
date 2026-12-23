@@ -1351,7 +1351,7 @@ func _take_body(id: int) -> void:
 
 func _load_powers(id: int) -> void:
 	var detail: Dictionary = await api.npc_detail(id) # AD-196: os poderes que o NPC porta viram botões do HUD
-	if detail.ok and detail.body is Dictionary:
+	if detail.ok and detail.body is Dictionary and (not player_hud.is_active or player_hud.npc_id == id): # trocou de corpo enquanto a ficha vinha
 		player_hud.set_powers(detail.body.get("powerIds", []))
 
 

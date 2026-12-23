@@ -20,17 +20,18 @@ static func step(fx, _dt: float) -> void:
 	var after: float = clampf((k - SWAP) / (1.0 - SWAP), 0.0, 1.0)
 	var chest: Vector3 = fx.feet + Vector3(0, fx.tall * 0.6, 0)
 	var burst: bool = k >= SWAP
-	var bright: float = fx.layer.burst_scale()
+	var sun: float = fx.layer.daylight_now() # de dia a cena já é clara: o mesmo brilho apagaria a silhueta
+	var bright: float = fx.layer.burst_scale() * (1.0 - 0.55 * sun)
 	if burst and not fx.landed:
 		fx.landed = true
 		fx.layer.impact(fx, chest)
 	var tremble: float = 1.0 + 0.10 * sin(fx.age * 43.0) * gather
 	fx.put(0, fx.feet)
-	fx.p0(0, Vector4(1.5 * s, (1.4 + 2.8 * gather + 2.4 * after) * s, (0.30 + 0.35 * gather if not burst else 0.95 * pow(1.0 - after, 1.2)) * tremble, 0.0))
-	fx.clock(0, k, smoothstep(0.10, 0.80, gather) if not burst else 1.0 - smoothstep(0.05, 0.40, after), 0.8 if not burst else 1.0)
+	fx.p0(0, Vector4(1.5 * s, (1.4 + 2.8 * gather + 2.4 * after) * s, (0.62 + 0.16 * gather if not burst else 0.95 + 1.3 * after) * tremble, 0.0))
+	fx.clock(0, k, smoothstep(0.10, 0.80, gather) if not burst else pow(1.0 - smoothstep(0.0, 0.30, after), 1.6), (0.6 if not burst else 0.85) * (1.0 - 0.42 * sun))
 	fx.put(1, chest)
 	fx.p0(1, Vector4(1.0, (0.7 + 0.5 * gather if not burst else 2.3 + 1.6 * after) * s, 0.5 if not burst else 0.9, 0.0))
-	fx.clock(1, 0.1 if not burst else after, (gather * 0.6 if not burst else exp(-after * 13.0)) * bright, 0.9 if not burst else 1.1)
+	fx.clock(1, 0.1 if not burst else after, (gather * 0.6 if not burst else exp(-after * 15.0)) * bright, 0.9 if not burst else 0.8)
 	fx.put(2, fx.feet + Vector3(0, 0.03, 0))
 	fx.p0(2, Vector4(3.0, 1.35 * s, 0.0, 0.0))
 	fx.clock(2, minf(gather * 1.3, 1.0), 1.0 if not burst else 1.0 - smoothstep(0.3, 0.9, after), 0.8 + 0.6 * gather)
@@ -54,4 +55,4 @@ static func step(fx, _dt: float) -> void:
 	fx.put(6, fx.feet + Vector3(0, 0.05, 0))
 	fx.p0(6, Vector4(1.0, 3.8 * s, 0.0, 0.0))
 	fx.clock(6, 1.0 - pow(1.0 - ring, 2.4), 1.0 if burst else 0.0)
-	fx.show_light(chest, (0.3 + 1.2 * gather) * tremble if not burst else 3.6 * exp(-after * 6.0) + 0.6 * (1.0 - after), 5.0 + 4.0 * s)
+	fx.show_light(chest, (0.3 + 1.2 * gather) * tremble if not burst else (3.6 - 1.8 * sun) * exp(-after * 6.0) + 0.6 * (1.0 - after), 5.0 + 4.0 * s)

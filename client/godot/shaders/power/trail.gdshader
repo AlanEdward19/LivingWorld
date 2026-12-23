@@ -41,9 +41,9 @@ void fragment() {
 	float lines = noise4(vec2(u * 0.16 + t * 0.35, y * 0.55 + s)).g;
 	float n = noise4(vec2(u * 0.5 + t * 0.9, y * 0.3 + s)).r;
 	float tail = pow(1.0 - u, 1.4);
-	float fray = smoothstep(1.0, 0.45, abs(y) + (n - 0.5) * 0.8 * (0.3 + u));
+	float fray = smoothstep(1.0, 0.62, abs(y) + (n - 0.5) * 0.7 * (0.2 + u));
 	float line = smoothstep(0.42, 0.85, lines) * fray;
-	float core = exp(-y * y * 9.0) * tail;
+	float core = exp(-y * y * 5.0) * tail;
 	float h = clamp(line * 0.55 * tail + core * 0.75, 0.0, 1.0);
 	vec3 col = heat(h) * (fray * 0.30 + line * 1.0 + core * 0.55);
 	float on = tail * fx.z * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.0, 1.0, gone)); // cada trecho se apaga pela idade dele

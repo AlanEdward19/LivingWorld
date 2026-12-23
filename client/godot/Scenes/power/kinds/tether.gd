@@ -6,7 +6,7 @@ const SOCKET := "hands"
 const HITS_AT_START := false
 const BOUNDS := 2.0
 const SPEED := 34.0
-const THREAD_MIN := 0.022 ## u de meia largura: mais fino que isto o fio some a meia distância
+const THREAD_MIN := 0.028 ## u de meia largura: mais fino que isto o fio some a meia distância
 const WEB_OUT := 0.02 ## u: a teia fica isto por fora da superfície
 
 
@@ -37,6 +37,6 @@ static func step(fx, _dt: float) -> void:
 		fx.parts[1].basis = Basis(side, away.cross(side).normalized() * -1.0, away)
 		fx.put(1, fx.to + away * WEB_OUT)
 		fx.p0(1, Vector4(fx.room.x, fx.room.y, fx.room.z, 1.0))
-		fx.p1(1, Vector4(0.0, (0.46 + fx.width() * 2.4) * fx.size(), fx.room.w, 0.0))
+		fx.p1(1, Vector4(0.0, (0.62 + fx.width() * 3.0) * fx.size(), fx.room.w, 0.0))
 		fx.clock(1, 1.0 - pow(1.0 - clampf(since / 0.14, 0.0, 1.0), 3.0), on if k >= 1.0 and held else 0.0)
 	fx.show_light(fx.to, on * k * 0.4, 1.5)

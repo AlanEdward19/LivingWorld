@@ -31,6 +31,7 @@ float seam(vec2 p) {
 	vec2 cell = floor(p);
 	vec2 f = fract(p);
 	vec2 best = vec2(0.0);
+	vec2 home = vec2(0.0);
 	float near = 8.0;
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
@@ -40,13 +41,14 @@ float seam(vec2 p) {
 			if (d < near) {
 				near = d;
 				best = r;
+				home = o;
 			}
 		}
 	}
 	float edge = 8.0;
-	for (int y = -2; y <= 2; y++) {
+	for (int y = -2; y <= 2; y++) { // em volta do caco achado, não do ponto: senão a trinca salta de uma célula para a outra
 		for (int x = -2; x <= 2; x++) {
-			vec2 o = vec2(float(x), float(y));
+			vec2 o = home + vec2(float(x), float(y));
 			vec2 r = o + hash2(cell + o) - f;
 			vec2 across = r - best;
 			if (dot(across, across) > 0.0001) {
@@ -101,7 +103,7 @@ void fragment() {
 	// trincas: poucas e longas, com lascas finas só junto do pior; quebram em zigue-zague e afinam até sumir
 	vec2 bent = p + (vec2(noise(p * 9.0), noise(p * 9.0 + 31.0)) - 0.5) * 0.10;
 	float wide = mix(0.003, 0.011, hurt) * reach;
-	float some = step(0.38, noise(floor(bent * 1.1) + 7.0)); // nem toda junta abriu
+	float some = smoothstep(0.34, 0.50, noise(bent * 1.1 + 7.0)); // nem toda junta abriu
 	float line = (1.0 - smoothstep(wide, wide + 0.003 + px * 1.1, seam(bent * 1.15) / 1.15)) * smoothstep(0.05, 0.45, reach);
 	float chip = (1.0 - smoothstep(wide * 0.5, wide * 0.5 + 0.002 + px * 1.1, seam(bent * 3.7 + 3.0) / 3.7)) * smoothstep(0.55, 1.0, reach) * some;
 	float crack = max(line, chip * 0.7) * min(1.0, 0.012 / max(px, 0.001) + 0.35);

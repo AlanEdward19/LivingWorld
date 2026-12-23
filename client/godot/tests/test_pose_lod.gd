@@ -168,6 +168,7 @@ func test_a_flying_body_is_seen_where_it_is_drawn() -> void:
 	_camera.position = Vector3(0, 12, 0)
 	var renderer := _crowd([Vector3(0, 0, -5), Vector3(1, 0, -5)])
 	var flyer = renderer.nodes[1]
+	renderer.powers_on = true # como o diretor avisa
 	flyer.power = preload("res://Scenes/power/power_body.gd").new(flyer)
 	flyer.power.strike_pose("hover", true)
 	flyer.power.lift = 11.5 / flyer.scale.y

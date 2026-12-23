@@ -8,6 +8,7 @@ const App := preload("res://Scenes/app.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Fx := preload("res://tests/fixtures.gd")
 const SAMPLE := "res://tests/fixtures/power_presentation.json"
 
 
@@ -109,6 +110,61 @@ func test_with_the_block_the_projection_reaches_the_body_and_the_options_apply()
 	check(text.begins_with("50 efeitos"), text)
 	PowerWire.detach(app)
 	eq(app.world_view.npcs.powers, null, "desliga inteiro")
+	app.free()
+
+
+## Uma pessoa conduzível: na loja e com a ficha que o servidor responde.
+func _person(app: Node, transport: Object, id: int, powers: Array) -> void:
+	var sheet: Dictionary = Fx.npc_inspect([]).duplicate(true)
+	sheet.body["powerIds"] = powers
+	transport.on("GET /npcs/%d" % id, sheet)
+	if not app.store.npcs.has(id):
+		app.store.npcs[id] = {"id": id, "obs": {}, "cell": Vector2i(1, 1), "action": 5, "city": "", "look": {}, "target": {}}
+
+
+func _seen(app: Node, id: int, has: bool) -> void: # o observável do motor, com ou sem `power`
+	var visual := {"id": id}
+	if has:
+		visual["power"] = {"manifested": true, "charge": 0, "energy": 5, "energyMax": 10, "casts": []}
+	app.store._observe(app.store.npcs[id], visual, app.store.npcs[id].duplicate(true))
+	app.world_view.npcs.apply_observable(id)
+	await tree.process_frame
+	await tree.process_frame
+
+
+## #698: o painel segue o poder do corpo conduzido, não só o da entrada: ganha no meio da partida (relógio, exposição), perde, e troca (G).
+func test_the_panel_follows_the_powers_of_the_driven_body() -> void:
+	var app := await _app(JSON.parse_string(FileAccess.get_file_as_string(SAMPLE)))
+	var hud = app.player_hud
+	var transport = app.api.transport
+	_person(app, transport, 7, [])
+	_person(app, transport, 8, [])
+	hud.npc_id = 7
+	hud.is_active = true
+	await _seen(app, 7, false)
+	eq(hud.power_play, null, "sem poder, sem painel")
+	eq(transport.count_calls("GET /npcs/7"), 0, "nem pedido")
+	_person(app, transport, 8, ["p-feixe"])
+	await _seen(app, 8, true)
+	eq(hud.power_play, null, "o poder de outra pessoa não é o meu")
+	_person(app, transport, 7, ["p-feixe"])
+	await _seen(app, 7, true)
+	check(hud.power_play != null, "ganhou no meio da partida: o painel nasce")
+	var asked: int = transport.count_calls("GET /npcs/7")
+	await _seen(app, 7, true)
+	eq(transport.count_calls("GET /npcs/7"), asked, "o mesmo poder não relê a ficha")
+	_person(app, transport, 7, [])
+	await _seen(app, 7, false)
+	eq(hud.power_play, null, "perdeu o poder: o painel some")
+	hud.npc_id = 8 # a tecla G: o app conduz a outra pessoa e lê a ficha dela
+	await app._load_powers(8)
+	check(hud.power_play != null, "trocou para quem tem")
+	hud.npc_id = 7
+	await app._load_powers(8)
+	check(hud.power_play != null, "a ficha atrasada do corpo largado não manda no de agora")
+	await app._load_powers(7)
+	eq(hud.power_play, null, "voltou para quem não tem")
+	hud.is_active = false
 	app.free()
 
 

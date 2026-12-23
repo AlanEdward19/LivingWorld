@@ -87,6 +87,11 @@ func burst_scale() -> float:
 	return 0.25 if calm else 1.0
 
 
+## A claridade do céu agora, 0..1.
+func daylight_now() -> float:
+	return daylight.call() if daylight.is_valid() else 1.0
+
+
 ## Relida a cada quadro de quem está à vista: a opção vale também para o que já está aceso.
 func read_calm() -> bool:
 	if calm_of.is_valid():
@@ -201,7 +206,7 @@ static func _life_ms(data: Dictionary, asked: float) -> float:
 
 
 func _match_sky() -> void:
-	var day: float = daylight.call() if daylight.is_valid() else 1.0
+	var day := daylight_now()
 	if absf(day - _day) > 0.03:
 		_day = day
 		Kit.material("puff").set_shader_parameter("day", day)

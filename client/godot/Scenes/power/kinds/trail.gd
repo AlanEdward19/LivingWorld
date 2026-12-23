@@ -38,8 +38,9 @@ static func step(fx, dt: float) -> void:
 		points.pop_back()
 	var sent := PackedVector4Array()
 	sent.append(Vector4(center.x, center.y, center.z, clampf(points[0][1] / lasts, 0.0, 1.0)))
-	for point in points:
-		sent.append(Vector4(point[0].x, point[0].y, point[0].z, clampf(point[1] / lasts, 0.0, 1.0)))
+	for i in points.size(): # some pela idade e pela distância: a ponta de trás nunca acaba num corte
+		var point: Array = points[i]
+		sent.append(Vector4(point[0].x, point[0].y, point[0].z, maxf(clampf(point[1] / lasts, 0.0, 1.0), pow(float(i + 1) / points.size(), 1.6))))
 	while sent.size() < POINTS:
 		sent.append(sent[sent.size() - 1])
 	fx.memory.material.set_shader_parameter("points", sent)
