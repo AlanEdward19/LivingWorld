@@ -74,10 +74,8 @@ public enum LifeEventKind : byte
     /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
     SawPower = 41,
 
-    /// <summary>#148: alcançou o que queria da vida (orgulho).</summary>
-    AspirationAchieved = 42,
-    /// <summary>#148: desistiu do que queria da vida (frustração).</summary>
-    AspirationAbandoned = 43,
+    /// <summary>#176: viu uma peça inventada em uso ou exposta; <c>Other</c> é o design com o sinal trocado (nunca uma pessoa).</summary>
+    SawDesign = 43,
 
     /// <summary>#217: alguém que tinha morrido está vivo outra vez (impacto em <c>AfterlifeRules</c>).</summary>
     DeadReturned = 44,
@@ -87,6 +85,11 @@ public enum LifeEventKind : byte
 
     /// <summary>#217: foi reconhecido por uma criança que diz tê-lo conhecido noutra vida, ou reconheceu alguém assim.</summary>
     PastLifeMet = 46,
+
+    /// <summary>#148: alcançou o que queria da vida (orgulho). 47 e 48 são da #718.</summary>
+    AspirationAchieved = 49,
+    /// <summary>#148: desistiu do que queria da vida (frustração).</summary>
+    AspirationAbandoned = 50,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

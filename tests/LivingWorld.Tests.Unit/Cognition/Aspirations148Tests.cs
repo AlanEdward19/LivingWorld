@@ -115,13 +115,16 @@ public class Aspirations148Tests
     {
         double Hours(Action<JsonObject> edit)
         {
-            var (world, clock) = MenuWorlds.Load(Village, 5, edit);
-            clock.Run(world, 35 * world.Calendar.HoursPerDay);
-            int worked = 0;
-            for (int h = 0; h < 14 * world.Calendar.HoursPerDay; h++)
+            int worked = 0; // quatro vilas somadas: numa só, o acaso das semanas medidas pesa tanto quanto a meta
+            for (ulong seed = 3; seed <= 6; seed++)
             {
-                clock.Run(world, 1);
-                worked += world.AliveNpcIndex.Alive.Count(n => n.CurrentAction == ActionType.Work);
+                var (world, clock) = MenuWorlds.Load(Village, seed, edit);
+                clock.Run(world, 35 * world.Calendar.HoursPerDay);
+                for (int h = 0; h < 14 * world.Calendar.HoursPerDay; h++)
+                {
+                    clock.Run(world, 1);
+                    worked += world.AliveNpcIndex.Alive.Count(n => n.CurrentAction == ActionType.Work);
+                }
             }
             return worked;
         }

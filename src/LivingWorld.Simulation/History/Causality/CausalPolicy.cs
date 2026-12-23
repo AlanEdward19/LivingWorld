@@ -71,11 +71,13 @@ public static class CausalPolicy
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
         WorldEventKind.AspirationEnded, // #148: vem de quando ela passou a querer
+        WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
     ];
 
     private static readonly WorldEventKind[] Roots =
     [
-        WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, // #688: vem do céu
+        WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, WorldEventKind.DistantWorldEnded, // #688: vem do céu
+        WorldEventKind.StrangerFell, // #697: vem do fim de um mundo, que quem partiu no primeiro aviso ainda não viu
         WorldEventKind.WindStorm, // #317: vem do tempo
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
@@ -90,6 +92,7 @@ public static class CausalPolicy
         WorldEventKind.PrototypeStarted, // #196: a decisão de quem inventa
         WorldEventKind.ExtraordinaryUseAttempted, WorldEventKind.ExtraordinaryAcquired,
         WorldEventKind.ExtraordinaryAcquisitionFailed, WorldEventKind.ExtraordinaryRevoked,
+        WorldEventKind.RelicFell, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, // #697: a pedra vem do céu; o esforço, o que já emanava aqui e o objeto que começou no mundo não têm evento de antes
         WorldEventKind.CombatEncounterStarted,
         // Autoria e jogador: comando externo ao mundo
         WorldEventKind.AuthoringCommandApplied, WorldEventKind.AuthoringCommandRejected,

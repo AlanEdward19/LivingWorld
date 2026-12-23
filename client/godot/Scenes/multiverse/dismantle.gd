@@ -6,18 +6,18 @@ const SLICE_MS := 6 ## por quadro
 
 ## Tira o mundo antigo aos poucos: soltar milhares de nós num quadro só travava a passagem. Primeiro as figuras 3D sem script, das
 ## folhas para a raiz, SLICE_MS por quadro; o resto, já pequeno, de uma vez (as janelas inteiras: fechar uma ainda chama o App).
-static func run(old: Node) -> void:
+static func run(old: Node, slice_ms := SLICE_MS) -> void:
 	var tree := old.get_tree()
 	old.process_mode = Node.PROCESS_MODE_DISABLED
 	var nodes: Array[Node] = [old]
 	var i := 0
-	var until := Time.get_ticks_msec() + SLICE_MS
+	var until := Time.get_ticks_msec() + slice_ms
 	while i < nodes.size():
 		nodes.append_array(nodes[i].get_children())
 		i += 1
 		if Time.get_ticks_msec() >= until:
 			await tree.process_frame
-			until = Time.get_ticks_msec() + SLICE_MS
+			until = Time.get_ticks_msec() + slice_ms
 			while i < nodes.size() and not is_instance_valid(nodes[i]):
 				i += 1
 	for n in range(nodes.size() - 1, 0, -1):
@@ -25,6 +25,6 @@ static func run(old: Node) -> void:
 			nodes[n].free()
 		if Time.get_ticks_msec() >= until:
 			await tree.process_frame
-			until = Time.get_ticks_msec() + SLICE_MS
+			until = Time.get_ticks_msec() + slice_ms
 	old.queue_free()
 	await tree.process_frame
