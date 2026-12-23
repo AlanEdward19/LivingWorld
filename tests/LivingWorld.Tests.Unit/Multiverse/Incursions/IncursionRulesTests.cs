@@ -47,7 +47,7 @@ public class IncursionRulesTests
     [InlineData("""{"Treshold":0.5}""", "Treshold")]
     public void Bad_block_is_refused_with_the_field_name(string incursions, string field)
     {
-        var read = MultiverseScenarioBlock.Read($$"""{"Multiverse":{"Incursions":{{incursions}}}}""");
+        var read = MultiverseScenarioBlock.Read("""{"Multiverse":{"Incursions":""" + incursions + "}}");
         Assert.False(read.IsSuccess);
         Assert.Contains(field, read.Error);
     }

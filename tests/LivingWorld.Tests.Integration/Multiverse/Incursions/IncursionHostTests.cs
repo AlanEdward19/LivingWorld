@@ -83,7 +83,8 @@ public class IncursionHostTests
         Assert.Equal(404, host.Service.StartIncursion(new StartIncursionRequest(CauseId: "nada")).Status);
         Assert.Equal(400, host.Service.StartIncursion(new StartIncursionRequest(Force: 9)).Status);
         var view = Ordered(host);
-        Assert.Equal(([host.Library.CurrentId, line], "ordem", "order"), (view.Universes.ToArray(), view.CauseId, view.Cause.Kind));
+        Assert.Equal([host.Library.CurrentId, line], view.Universes);
+        Assert.Equal(("ordem", "order"), (view.CauseId, view.Cause.Kind));
         Assert.Equal((3 * DayMs, 12 * DayMs, "approach", 0.0), (view.StartMs, view.DeadlineMs, view.Stage, view.Progress));
         Assert.Equal("fusao", view.Outcomes.Single(o => o.Likely).Id);
         Assert.Contains(host.View(line).AnchorKinds, a => a == "incursion"); // a coleta não apaga quem colide
@@ -91,7 +92,7 @@ public class IncursionHostTests
         host.LiveWaiting(4);
         view = Only(host);
         Assert.Equal(("contact", 16), (view.Stage, view.Contact.Single(c => c.UniverseId == host.Library.CurrentId).Radius));
-        Assert.Equal(["incursion.started", "incursion.stage", "incursion.stage"], host.Service.Timeline().Crossings.Select(c => c.Kind).Where(k => k.StartsWith("incursion", StringComparison.Ordinal)));
+        Assert.Equal(["incursion.started", "incursion.stage", "incursion.stage"], host.Service.Timeline(null, 50)!.Events.Select(e => e.Kind).Where(k => k.StartsWith("incursion", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -143,7 +144,7 @@ public class IncursionHostTests
         var families = host.World.Npcs.Where(n => n.IsAlive).Select(n => n.Household).Distinct().Count() + there.Npcs.Where(n => n.IsAlive).Select(n => n.Household).Distinct().Count();
 
         Assert.True(host.Service.EndIncursion(view.Id, "fusao").Ok);
-        host.Service.Following.GetAwaiter().GetResult();
+        host.WaitCollision();
 
         view = Only(host);
         Assert.Equal(("ended", "merged"), (view.Stage, view.OutcomeKind));
@@ -183,7 +184,7 @@ public class IncursionHostTests
         var (people, money) = (Living(host.World) + Living(there), Supply(host.World) + Supply(there));
 
         Assert.True(host.Service.EndIncursion(view.Id, "destruicao").Ok);
-        host.Service.Following.GetAwaiter().GetResult();
+        host.WaitCollision();
 
         Assert.Equal((home, line), (Only(host).LostUniverseId!.Value, host.Library.CurrentId));
         var mine = Body(host);
@@ -218,7 +219,7 @@ public class IncursionHostTests
         var view = Ordered(host, force: 2);
         Assert.Equal("aniquilacao", view.Outcomes.Single(o => o.Likely).Id);
         Assert.True(host.Service.EndIncursion(view.Id, "aniquilacao").Ok);
-        host.Service.Following.GetAwaiter().GetResult();
+        host.WaitCollision();
 
         Assert.NotNull(host.View(home).Ended);
         Assert.NotNull(host.View(line).Ended);
@@ -226,7 +227,7 @@ public class IncursionHostTests
         Assert.True(refuge.Ended is null && refuge.ParentId == home, refuge.ToString());
         Assert.Equal(name, Body(host).Name);
         host.LiveWaiting(2);
-        Assert.Contains(host.Service.Timeline().Universes, u => u.Id == home); // o que houve continua legível
+        Assert.Contains(host.Service.Timeline(home, 50)!.Events, e => e.Kind == "incursion.ended"); // o que houve continua legível
     }
 
     /// <summary>Sem ninguém agir, o mundo parado vive o que deve e o prazo decide sozinho, com as etapas sentidas dos dois lados.</summary>
@@ -247,7 +248,7 @@ public class IncursionHostTests
         Assert.True(host.World.Multiverse!.Incursions!.Single() is { Over: true, ScarUntilMs: not null, Told: 3 });
         host.Enter(line);
         Assert.True(host.World.Multiverse!.Incursions!.Single() is { Over: true, ScarUntilMs: not null, Told: 3 });
-        Assert.Equal(host.World.CanonicalMemories.Count(m => m.Content.Contains("cicatriz", StringComparison.Ordinal)) > 0, true);
+        Assert.Contains(host.World.CanonicalMemories, m => m.Content.Contains("cicatriz", StringComparison.Ordinal));
     }
 
     /// <summary>Aceite da #691: tirar a causa a tempo evita a colisão, 10 de 10 sementes, contra o par em que ninguém age.</summary>

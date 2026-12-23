@@ -36,8 +36,8 @@ public sealed record IncursionRules
     public IReadOnlyList<IncursionStage> Stages { get; init; } =
     [
         new() { Id = "approach", Name = "Aproximação", Days = 10, Sky = 0.3, Dread = 0.35 },
-        new() { Id = "contact", Name = "Contato", Days = 10, Sky = 0.7, Dread = 0.7, Radius = 16, Fall = 0.01, CrossPerDay = 0.02 },
-        new() { Id = "overlap", Name = "Sobreposição", Days = 10, Sky = 1, Dread = 1, Radius = 40, Fall = 0.03, Burn = 0.01, CrossPerDay = 0.05 },
+        new() { Id = "contact", Name = "Contato", Days = 10, Sky = 0.7, Dread = 0.7, Radius = 16, Fall = 0.01, CrossPerDay = 0.25 },
+        new() { Id = "overlap", Name = "Sobreposição", Days = 10, Sky = 1, Dread = 1, Radius = 40, Fall = 0.03, Burn = 0.01, CrossPerDay = 0.5 },
     ];
 
     public IncursionRelief Relief { get; init; } = new();
@@ -182,7 +182,7 @@ public sealed record IncursionStage
     /// <summary>Chance por dia de cada casa da região cair, ou queimar.</summary>
     public double Fall { get; init; }
     public double Burn { get; init; }
-    /// <summary>Chance por dia de quem está na região acabar do outro lado.</summary>
+    /// <summary>Chance por dia de a fenda levar alguém da região para o outro lado (uma pessoa).</summary>
     public double CrossPerDay { get; init; }
 
     internal string? Validate(string at)

@@ -69,7 +69,7 @@ internal sealed class MultiverseHost : IDisposable
         for (int h = 0; h < days * Day; h++)
         {
             Host.Clock.Tick(World);
-            Service.Following.GetAwaiter().GetResult();
+            WaitCollision();
             if (World.CurrentDate.TotalHours % Day != 0) continue;
             Library.Save(World);
             eachDay?.Invoke();
@@ -86,6 +86,8 @@ internal sealed class MultiverseHost : IDisposable
         Assert.False(job.Failed, job.Error);
         return job;
     }
+
+    public void WaitCollision() => Service.Following.GetAwaiter().GetResult();
 
     public void Wait() => Service.Running.GetAwaiter().GetResult();
 

@@ -46,7 +46,11 @@ public static partial class Crossing
             foreach (var bond in capsule.Bonds)
                 if (moved.TryGetValue(bond.To, out var to) && to != body.Id) world.ImportRelationship(new RelationshipKey(body.Id, to), Moved(bond.Feeling, world, capsule));
             if (body.Spouse is null && capsule.Body[nameof(Npc.Spouse)]?["Value"] is { } wed && moved.TryGetValue(new NpcId(wed.GetValue<long>()), out var spouse)
-                && spouse != body.Id && (world.FindNpc(spouse)!.Spouse is not { } taken || taken == body.Id)) body.Marry(spouse);
+                && spouse != body.Id && world.FindNpc(spouse) is { } other && (other.Spouse is not { } taken || taken == body.Id))
+            {
+                body.Marry(spouse);
+                other.Marry(body.Id); // quem partiu por último já não constava como casado na própria cápsula
+            }
         }
         return bodies;
     }

@@ -179,9 +179,10 @@ public sealed class IncursionSystem : ISimulationSystem
             if (IncursionReaction.Investigates(world, rules, npc, ctx.CurrentTick) && curious++ == 0) // um por dia guarda o que viu; todos contam para o estudo
                 world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, $"Fui ver de perto onde o outro mundo encosta no nosso ({incursion.CauseName}).", 60, ctx.CurrentTick, [], npc.CurrentLocation,
                     LlmRules.Default.CanonicalMemoryImportanceThreshold);
-            if (stage.CrossPerDay > 0 && Drifts(world, npc) && ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"multiverse-drift-{npc.Id.Value}-{ctx.CurrentTick}")).NextDouble() < stage.CrossPerDay)
-                world.TouchMultiverse().Request(new CrossingRequest(npc.Id, ctx.CurrentMs, incursion.Id, ToSeed: incursion.OtherSeed));
         }
+        var drift = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"multiverse-drift-{incursion.Id}-{ctx.CurrentTick}"));
+        if (drift.NextDouble() < stage.CrossPerDay && here.Where(n => n.IsAlive && Drifts(world, n)).ToList() is { Count: > 0 } near)
+            world.TouchMultiverse().Request(new CrossingRequest(near[(int)(drift.NextDouble() * near.Count)].Id, ctx.CurrentMs, incursion.Id, ToSeed: incursion.OtherSeed));
         if (curious > 0 && rules.Relief.StudyPerPersonDay > 0) IncursionActs.Record(world, IncursionDeedKind.Study, curious * rules.Relief.StudyPerPersonDay, incursion: incursion.Id);
     }
 
