@@ -19,7 +19,7 @@ void vertex() {
 
 void fragment() {
 	vec3 d = view_to_sky * normalize(v_ray);
-	vec3 c = sky_color(d, 0.0) * gain + sky_stars(d, 0.85) * star_gain;
+	vec3 c = sky_color(d, 0.0) * gain + sky_stars(d, 0.85, pixel) * star_gain;
 	if (nova.w > 0.0) {
 		vec3 side = d - nova.xyz;
 		float r = length(side) / pixel; // em pixels: um ponto com halo, que cresce com o brilho

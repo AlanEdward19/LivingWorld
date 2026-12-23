@@ -47,9 +47,9 @@ void fragment() {
 	col *= mix(vec3(1.0), vec3(0.16, 0.10, 0.07), clamp(lanes * 1.05 + wisps * 0.42, 0.0, 0.96));
 	// regiões de hidrogênio e reflexos azuis
 	float hii = pow(max(noise1(s * 5.5 + 9.0) * 1.6, 0.0), 3.0) * band;
-	col += vec3(0.95, 0.20, 0.32) * hii * 0.22 * (0.6 + 0.6 * clumps);
+	col += vec3(0.90, 0.40, 0.46) * hii * 0.055 * clamp(0.35 + 1.5 * clumps + 0.8 * ridged(s * 7.0) - 0.55, 0.0, 1.6);
 	float blue = pow(max(noise1(s * 3.7 + 21.0) * 1.5, 0.0), 3.0) * exp(-pow(height / 0.30, 2.0));
-	col += vec3(0.20, 0.38, 0.95) * blue * 0.045 * clouds;
+	col += vec3(0.20, 0.38, 0.95) * blue * 0.022 * clouds;
 	// fundo: nunca preto chapado
 	col += vec3(0.0022, 0.0030, 0.0058) * (1.0 + 0.9 * fbm3(d * 2.3 + seed + 30.0));
 	COLOR = vec4(sqrt(max(col, vec3(0.0))) + dither(FRAGCOORD.xy) / 255.0, 1.0);

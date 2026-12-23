@@ -19,6 +19,7 @@ const MAX_ORBIT_E := 0.9995
 const MAX_BODIES := 96 ## corpos de um sistema que o cliente desenha (o resto vira cinturão no motor)
 const MAX_SYSTEMS := 4096
 const MAX_UNIVERSES := 128
+const RARE := 64 ## tipo de estrela com até tantas na lista não é cortado
 const MAX_GRID := 4096 * 2048
 
 var errors: Array[String] = [] ## as primeiras; `failed` conta todas
@@ -132,7 +133,7 @@ func universe(body: Variant) -> Dictionary:
 		"has_site": home.get("lat") != null and home.get("lon") != null, # opcional: servidor antigo não diz onde o mapa fica no planeta
 		"lat": angle(home, "lat", where + ".home", -90.0, 90.0, 0.0), "lon": angle(home, "lon", where + ".home", -360.0, 360.0, 0.0),
 		"home_ly": at, "sector_ly": num(galaxy, "sectorLy", where + ".galaxy", 0.01, 1e6), "max_r": int(num(galaxy, "maxQueryRadius", where + ".galaxy", 0, 1000)),
-		"galaxy": {"name": text(galaxy, "name", where, false), "radius": radius_ly * M.LIGHT_YEAR, "arms": int(num(galaxy, "arms", where + ".galaxy", 0, 24)),
+		"galaxy": {"name": text(galaxy, "name", where, false), "core": text(galaxy, "coreId", where + ".galaxy", false), "radius": radius_ly * M.LIGHT_YEAR, "arms": int(num(galaxy, "arms", where + ".galaxy", 0, 24)),
 			"pitch": angle(galaxy, "armPitchDeg", where + ".galaxy", 1.0, 89.0, 13.0), "bulge": num(galaxy, "bulgeRadiusLy", where + ".galaxy", 0.0, 1e7, 0.0) / maxf(radius_ly, 1.0)}}
 	if failed > before:
 		return {}
@@ -140,10 +141,26 @@ func universe(body: Variant) -> Dictionary:
 	return out
 
 
+## As que cabem. Se é preciso cortar, sai do fim, mas nunca um tipo raro (o único buraco negro da vizinhança estava depois do corte).
+static func _fitting(all: Array) -> Array:
+	if all.size() <= MAX_SYSTEMS:
+		return all
+	var of_kind := {}
+	for raw in all:
+		var kind := _kind_of(raw)
+		of_kind[kind] = of_kind.get(kind, 0) + 1
+	var rare := all.slice(MAX_SYSTEMS).filter(func(raw: Variant) -> bool: return of_kind[_kind_of(raw)] <= RARE)
+	return all.slice(0, MAX_SYSTEMS - rare.size()) + rare.slice(0, MAX_SYSTEMS)
+
+
+static func _kind_of(raw: Variant) -> String:
+	return str(raw.get("kind", "")) if raw is Dictionary else ""
+
+
 ## Estrelas em volta. `pos` em metros a partir da casa (`home_ly`), nos eixos da galáxia com Y para o norte dela.
 func systems(body: Variant, home_ly: PackedFloat64Array) -> Array:
 	var out: Array = []
-	for raw in _list(body, "systems").slice(0, MAX_SYSTEMS):
+	for raw in _fitting(_list(body, "systems")):
 		var s := _star(_dict(raw), "/cosmos/systems[%d]" % out.size(), home_ly)
 		if not s.is_empty():
 			out.append(s)

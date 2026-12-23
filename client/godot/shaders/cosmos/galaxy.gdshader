@@ -52,6 +52,9 @@ void fragment() {
 			float thin = 0.010 + 0.012 * r;
 			float h = abs(p.y);
 			vec4 d = mix(textureLod(disk_tex, p.xz * 0.5 + 0.5, 0.0), textureLod(soft_tex, p.xz * 0.5 + 0.5, 0.0), smoothstep(0.1, 1.3, h / thin)); // longe do plano o gás é difuso: nada de riscos em pé
+			float near = smoothstep(0.16, 0.02, a + dt * float(i)); // de dentro do disco: nuvens de estrelas e de gás, não um véu liso
+			if (near > 0.01)
+				d.rgb *= 1.0 + near * clamp(noise1(p * 52.0) * 1.5 + noise1(p * 131.0) * 0.9, -0.85, 1.6);
 			float glow = exp(-h / thin) / thin + 0.10 * exp(-h / (thin * 4.0)) / thin;
 			float dust = d.a * exp(-pow(h / (thin * 0.55), 2.0)) / thin;
 			vec3 light = d.rgb * d.rgb * glow * 0.62;

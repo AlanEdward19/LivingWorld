@@ -73,13 +73,16 @@ float occlusion(vec3 p, vec4 o) {
 	return 1.0 - cover * (1.0 - smoothstep(abs(size - sun_size), size + sun_size, apart));
 }
 
-float ring_density(float r) {
+// `w` = largura de um pixel ali (raios): o que é mais fino que ele vira média em vez de serrilha
+float ring_density(float r, float w) {
 	if (ring_inner_outer.z <= 0.0 || r < ring_inner_outer.x || r > ring_inner_outer.y)
 		return 0.0;
 	float x = (r - ring_inner_outer.x) / (ring_inner_outer.y - ring_inner_outer.x);
-	float d = 0.55 + 0.45 * noise1(vec3(x * 17.0, body_seed, 0.5)) + 0.35 * noise1(vec3(x * 63.0, body_seed + 3.0, 1.5)) + 0.18 * noise1(vec3(x * 190.0, body_seed, 6.5));
-	d *= smoothstep(0.0, 0.05, x) * smoothstep(1.0, 0.965, x);
-	d *= 1.0 - 0.93 * smoothstep(0.025, 0.012, abs(x - 0.66)); // a divisão larga
+	float f = w / (ring_inner_outer.y - ring_inner_outer.x);
+	vec3 keep = 1.0 - smoothstep(vec3(0.25), vec3(0.75), f * vec3(17.0, 63.0, 190.0));
+	float d = 0.55 + 0.45 * keep.x * noise1(vec3(x * 17.0, body_seed, 0.5)) + 0.35 * keep.y * noise1(vec3(x * 63.0, body_seed + 3.0, 1.5)) + 0.18 * keep.z * noise1(vec3(x * 190.0, body_seed, 6.5));
+	d *= smoothstep(0.0, max(0.05, f), x) * smoothstep(1.0, 1.0 - max(0.035, f), x);
+	d *= 1.0 - 0.93 * min(1.0, 0.0185 / max(f, 1e-5)) * smoothstep(0.0185 + max(0.0065, f * 0.5), 0.0185 - 0.0065, abs(x - 0.66)); // a divisão larga
 	d *= mix(0.30, 1.0, smoothstep(0.16, 0.30, x)); // o anel de dentro é ralo
 	return clamp(d, 0.0, 1.0) * ring_inner_outer.z;
 }
@@ -91,7 +94,7 @@ float ring_shadow(vec3 p) {
 	float t = -p.y / sun_dir.y;
 	if (t <= 0.0)
 		return 1.0;
-	return 1.0 - 0.8 * ring_density(length((p + sun_dir * t).xz));
+	return 1.0 - 0.8 * ring_density(length((p + sun_dir * t).xz), pixel * cam_alt * 2.0);
 }
 
 // anel visto pela câmera: rgb já multiplicado, a = opacidade; `t` = distância
@@ -105,7 +108,7 @@ vec4 shade_ring(vec3 rd, float limit, out float t) {
 		return vec4(0.0);
 	vec3 p = ro + rd * t;
 	float r = length(p.xz);
-	float d = ring_density(r);
+	float d = ring_density(r, t * pixel * mix(1.0, 1.0 / max(abs(rd.y), 0.02), abs(dot(p.xz, rd.xz)) / max(r * length(rd.xz), 1e-5)));
 	if (d <= 0.0)
 		return vec4(0.0);
 	// sombra do planeta no anel
@@ -117,7 +120,7 @@ vec4 shade_ring(vec3 rd, float limit, out float t) {
 	float x = (r - ring_inner_outer.x) / (ring_inner_outer.y - ring_inner_outer.x);
 	vec3 tint = ring_color * (0.82 + 0.25 * noise1(vec3(x * 9.0, body_seed + 7.0, 2.0)));
 	float a = d * clamp(0.35 + 0.65 * (abs(rd.y) + 0.25), 0.0, 1.0);
-	return vec4(tint * sun_color * (0.03 + shade * (0.75 * through + forward)) * a, a);
+	return vec4(tint * sun_color * (0.03 + shade * (1.45 * through + forward)) * a, a);
 }
 
 float chapman_up(float x, float mu) {

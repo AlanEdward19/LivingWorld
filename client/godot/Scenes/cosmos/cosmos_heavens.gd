@@ -2,7 +2,9 @@ extends "res://Scenes/cosmos/cosmos_layer.gd"
 ## #689: o fundo e as escalas grandes: o céu visto de dentro da galáxia, as estrelas vizinhas, nebulosas, a galáxia em volume e o que há
 ## além. Os desenhos caros (o céu, o disco e as nebulosas) são assados UMA vez em textura e soltos com a visão.
 
+const Bodies := preload("res://Scenes/cosmos/cosmos_bodies.gd")
 const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
+const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Bake := preload("res://Scenes/cosmos/cosmos_bake.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
@@ -175,13 +177,13 @@ func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void
 	var px := 2.0 * tan(deg_to_rad(camera.fov) * 0.5) / screen.y
 	_novae(now_ms)
 	var burst_dir: Vector3 = (inward * M.to3(M.add(burst_at, model.home_offset, -1.0), 1.0 / M.LIGHT_YEAR)).normalized()
-	if appear(_sky, smoothstep(0.22, 0.5, u) * (1.0 - smoothstep(2.58, 2.90, u)) if home else 0.0):
-		put(_sky, {"view_to_sky": inward * camera.basis, "gain": lerpf(0.55, 1.0, smoothstep(1.2, 2.2, u)), "nova": Vector4(burst_dir.x, burst_dir.y, burst_dir.z, burst), "pixel": px})
+	if appear(_sky, smoothstep(0.22, 0.5, u) * (1.0 - smoothstep(2.67, 2.84, u)) if home else 0.0):
+		put(_sky, {"view_to_sky": inward * camera.basis, "gain": lerpf(0.55, 1.5, smoothstep(1.2, 1.6, u)) if model.system_id != data.universe.galaxy.core else Bodies.CORE_SKY, "nova": Vector4(burst_dir.x, burst_dir.y, burst_dir.z, burst), "pixel": px})
 	if appear(_deep, smoothstep(2.62, 2.92, u)):
 		put(_deep, {"view_to_sky": inward * camera.basis, "foam": smoothstep(3.22, 3.80, u), "clock": clock})
 	var ly: float = M.LIGHT_YEAR * camera.unit
 	var origin: Vector3 = camera.seen(M.mul(model.home_offset, -1.0)) if home else Vector3.ZERO
-	var near := smoothstep(2.02, 2.36, u) * (1.0 - smoothstep(2.70, 2.93, u)) if home else 0.0
+	var near := smoothstep(2.02, 2.36, u) * (1.0 - smoothstep(2.57, 2.70, u)) if home else 0.0
 	if appear(_nebulae, near * smoothstep(2.15, 2.45, u)):
 		put(_nebulae, {"origin_at": origin, "unit": ly, "clock": clock})
 	if appear(_stars, near):
@@ -192,12 +194,12 @@ func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void
 		_zoom = 1.0 / px
 		_presence = near
 		_mark_stars(near)
-	var whole := smoothstep(2.60, 2.90, u) * (1.0 - smoothstep(3.52, 3.82, u))
+	var whole := Scale.whole_galaxy(u)
 	var radius: float = data.universe.galaxy.radius
 	if appear(_galaxy, whole):
 		var eye := M.add(camera.eye, model.galaxy_center(), -1.0)
 		put(_galaxy, {"view_to_galaxy": inward * camera.basis, "eye_at": inward * M.to3(eye, 1.0 / radius)})
-	if appear(_loose, whole * smoothstep(2.70, 2.96, u)):
+	if appear(_loose, smoothstep(2.52, 2.70, u) * (1.0 - smoothstep(3.30, 3.52, u))):
 		put(_loose, {"centre_at": camera.seen(model.galaxy_center()), "galaxy_axes": model.galaxy_basis, "unit": radius * camera.unit, "unit_px": px})
 
 

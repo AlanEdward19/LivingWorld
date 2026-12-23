@@ -4,6 +4,7 @@ extends RefCounted
 ## As órbitas são desenhadas COMPRIMIDAS na escala do sistema (r^0,45): na proporção real, os planetas de dentro seriam um ponto só.
 
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
+const Names := preload("res://Scenes/cosmos/cosmos_names.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 
 const SQUEEZE := 0.45
@@ -26,6 +27,7 @@ var bases := {} ## corpo -> Basis (eixos do corpo na eclíptica)
 var spins := {} ## corpo -> giro (rad) em volta do próprio eixo
 var universe_at := {} ## universo -> PackedFloat64Array (m, do centro do conjunto)
 var spread := BUBBLE * 1.4
+var world_name := "Mundo" ## o nome do mundo salvo
 var mix := 1.0 ## 0..1: do arranjo de antes ao de agora
 var _was := {} ## {at, spread} de antes
 var _will := {} ## e o de agora
@@ -120,8 +122,7 @@ func body(id: String) -> Dictionary:
 
 
 func body_name(id: String) -> String:
-	var b := body(id)
-	return b.name if b.name != "" else id.get_slice("_", id.get_slice_count("_") - 1).to_upper()
+	return Names.body(body(id), system, data.universe, world_name)
 
 
 ## Distância de referência: o corpo em foco não sai do lugar quando as órbitas se comprimem.

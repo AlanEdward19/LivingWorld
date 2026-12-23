@@ -5,10 +5,11 @@ extends RefCounted
 ## resolução da janela, 0 = deixa a placa decidir).
 
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
+## `core`: sem nenhum na vizinhança, vale o do centro da galáxia.
 const PLACES := {
 	"regiao": {"level": 0.28}, "planeta": {"level": 1.0, "hora": 10.0}, "sistema": {"level": 1.95, "yaw": 25.0}, "estrelas": {"level": 2.55, "yaw": -50.0}, "galaxia": {"level": 3.0}, "multiverso": {"level": 4.0},
 	"noite": {"level": 0.64, "hora": 20.5}, "estrela": {"level": 1.05, "find": "star"}, "aneis": {"level": 1.05, "find": "rings", "yaw": 35.0, "pitch": 34.0},
-	"gigante": {"level": 1.0, "find": "gasGiant", "pitch": 40.0}, "buraco": {"level": 1.0, "system": "blackHole", "pitch": 38.0}, "cinturao": {"level": 1.87, "pitch": 6.0, "yaw": 150.0}, "cometa": {"level": 1.5, "find": "comet"}}
+	"gigante": {"level": 1.0, "find": "gasGiant", "pitch": 40.0}, "buraco": {"level": 1.0, "system": "blackHole", "core": true, "pitch": 38.0}, "cinturao": {"belt": true, "level": 1.87, "pitch": 6.0, "yaw": 150.0}, "cometa": {"level": 1.3, "find": "comet"}}
 const SETTLE_LIMIT_S := 40.0
 
 
@@ -39,21 +40,26 @@ static func run(app, arg: String) -> void:
 	if not PLACES.has(place):
 		push_error("cosmos: lugar desconhecido '%s'" % place)
 		return
-	await go(app, view, PLACES[place].merged(extra, true))
+	if not await go(app, view, PLACES[place].merged(extra, true)):
+		return
 	print("cosmos: %s nivel=%.2f altura=%s geometrias=%d draw_calls=%d textura=%.1f MiB erros=%d imagem=%dx%d placa_ms=%.2f" % [place, view.camera.level, view.hud._measure.text, view.draw_count(), view.draw_calls(), view.texture_bytes() / 1048576.0, gate.data.errors.size(), view.port_size().x, view.port_size().y, view.host.gpu_ms(view.port_rid())])
 
 
-## Leva a câmera direto ao lugar (sem esperar a viagem: a captura é da chegada) e deixa assentar.
-static func go(app, view, look: Dictionary) -> void:
+## Leva a câmera direto ao lugar (sem esperar a viagem: a captura é da chegada) e deixa assentar. Falso, com erro, se o lugar não existe
+## neste mundo: a câmera não sai de onde está, para ninguém tomar uma captura por outra.
+static func go(app, view, look: Dictionary) -> bool:
 	var home: Dictionary = view.data.universe
 	var system: String = home.system
 	var body: String = home.body
 	if look.has("system"):
-		for s in view.data.neighbours:
-			if s.kind == look.system:
-				system = s.id
-				break
-		await view.data.system(system)
+		var found: Array = view.data.neighbours.filter(func(s: Dictionary) -> bool: return s.kind == look.system)
+		system = found[0].id if not found.is_empty() else (home.galaxy.core if look.get("core", false) else "")
+		if system == "":
+			push_error("cosmos: nenhuma estrela do tipo '%s' na vizinhança" % look.system)
+			return false
+		if (await view.data.system(system)).is_empty():
+			push_error("cosmos: o sistema '%s' não veio" % system)
+			return false
 		body = ""
 	elif look.has("find"):
 		var near := INF
@@ -64,6 +70,12 @@ static func go(app, view, look: Dictionary) -> void:
 				if body == home.body or (look.find == "comet" and far < near): # o cometa que interessa é o que está perto da estrela, com cauda
 					body = id
 					near = far
+		if body == home.body:
+			push_error("cosmos: nada como '%s' no sistema da casa" % look.find)
+			return false
+	if look.get("belt", false) and view.data.systems[home.system].belts.is_empty():
+		push_error("cosmos: o sistema da casa não tem cinturão")
+		return false
 	view.model.anchor(home.id, system, body)
 	view.camera.route = {}
 	view.camera.level = look.get("nivel", look.level)
@@ -78,6 +90,7 @@ static func go(app, view, look: Dictionary) -> void:
 	view.camera.pitch_goal = view.camera.user_pitch
 	for _i in 12:
 		await app.get_tree().process_frame
+	return true
 
 
 ## Sobe da casa ao multiverso e volta, com a roda, e imprime o maior salto do quadro e os tempos.

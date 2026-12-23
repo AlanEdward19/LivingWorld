@@ -98,12 +98,13 @@ void fragment() {
 	vec3 bent = normalize(v);
 	if (!swallowed) {
 		vec3 d = body_to_sky * bent;
-		color += (sky_color(d, 0.0) * sky_gain + sky_stars(d, 1.0) * star_gain) * left * edge;
+		float squash = length(fwidth(d)); // junto à sombra o céu inteiro cabe em poucos pixels: ali vira luz lisa, não pontos picados
+		color += (sky_color(d, 0.0) * sky_gain + sky_stars(d, 1.0, clamp(squash * 0.7, pixel, 0.006)) * star_gain * (1.0 - smoothstep(0.008, 0.028, squash))) * left * edge;
 	}
 	color += disk_tint * glow * disk * left;
 	// anel de fótons: a luz que deu a volta
 	float ring = exp(-pow((impact - 2.63) / 0.055, 2.0)) * (swallowed ? 0.35 : 1.0);
-	color += mix(disk_tint, vec3(1.0), 0.6) * ring * 0.85 * left * (0.35 + 0.65 * disk);
+	color += mix(disk_tint, vec3(1.0), 0.6) * ring * 0.85 * left * smoothstep(0.6, 1.0, left) * (0.35 + 0.65 * disk);
 	float a = swallowed ? 1.0 : max(1.0 - left, edge);
 	ALBEDO = max(color, vec3(0.0)) * presence;
 	ALPHA = a * presence;

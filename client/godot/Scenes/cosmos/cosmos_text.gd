@@ -2,6 +2,7 @@ extends RefCounted
 ## #689: as palavras da visão do cosmos: medidas que cabem na cabeça e a ficha de cada coisa, só com o que o servidor disse.
 
 const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
+const Names := preload("res://Scenes/cosmos/cosmos_names.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 
 const KINDS := {"star": "Estrela", "whiteDwarf": "Anã branca", "neutron": "Estrela de nêutrons", "blackHole": "Buraco negro", "rocky": "Planeta rochoso",
@@ -130,12 +131,12 @@ static func star(s: Dictionary, events: Array = [], now_ms := 0.0) -> Array:
 	return lines
 
 
-static func universe(u: Dictionary, all: Array, incursions: Array) -> Array:
+static func universe(u: Dictionary, all: Array, incursions: Array, home_id := "") -> Array:
 	var lines := []
 	var parent := ""
 	for other in all:
 		if other.id == u.parent:
-			parent = other.name if other.name != "" else other.id
+			parent = Names.universe(other, home_id)
 	if u.kind == "branch":
 		lines.append(["Linha do tempo", "ramo de " + parent if parent != "" else "ramo"])
 		lines.append(["Separou-se no ano", number(floorf(u.diverge_ms / YEAR_MS) + 1.0)])

@@ -9,6 +9,10 @@ const SYSTEM := 2.0
 const STARS := 2.5
 const GALAXY := 3.0
 const MULTIVERSE := 4.0
+const INNER_DISK := 0.74 ## raio do disco da galáxia dentro da bolha (raios de bolha)
+
+## [botão, nível de destino, até que nível vale, título]
+const RUNGS := [["Casa", MAP, 0.35, "Região"], ["Planeta", PLANET, 1.35, "Planeta"], ["Sistema", SYSTEM, 2.25, "Sistema"], ["Estrelas", STARS, 2.7, "Estrelas vizinhas"], ["Galáxia", GALAXY, 3.45, "Galáxia"], ["Multiverso", MULTIVERSE, INF, "Multiverso"]]
 
 ## Inclinação de cada estação da viagem (rad): [nível, inclinação]. O jogador gira a partir daqui.
 const PITCH := [[0.0, -0.61547], [0.35, -0.62], [1.0, -1.02], [2.0, -0.56], [2.5, -0.40], [3.0, -0.72], [4.0, -0.58]]
@@ -119,21 +123,35 @@ static func fov_at(u: float) -> float:
 	return track(FOV, u)
 
 
+## Quanto a galáxia em foco ainda é a de volume (1) e não o disco dentro da bolha do universo dela (0): a soma dos dois é sempre uma só.
+static func whole_galaxy(u: float) -> float:
+	return smoothstep(2.66, 2.84, u) * (1.0 - smoothstep(3.30, 3.52, u))
+
+
+## Raio do disco dentro da bolha em foco (raios de bolha): nasce do tamanho da galáxia de verdade, no lugar dela, e daí cresce com o zoom
+## até o das outras.
+static func disk_in_bubble(u: float, real: float) -> float:
+	return lerpf(real, INNER_DISK, settled(u))
+
+
+## 0 = a galáxia da bolha em foco como na vista da galáxia; 1 = no jeito próprio de cada bolha (giro e inclinação).
+static func settled(u: float) -> float:
+	return smoothstep(3.46, 3.95, u)
+
+
 ## Presença 0..1 de uma camada que entra entre `a`..`b` e sai entre `c`..`d`.
 static func window(u: float, a: float, b: float, c: float, d: float) -> float:
 	return smoothstep(a, b, u) * (1.0 - smoothstep(c, d, u))
 
 
+## O degrau da escada em que a vista está (índice em RUNGS): o título e o botão aceso saem daqui, nunca discordam.
+static func rung(u: float) -> int:
+	var i := 0
+	while i < RUNGS.size() - 1 and u >= RUNGS[i][2]:
+		i += 1
+	return i
+
+
 ## O nome da escala na tela.
 static func title(u: float) -> String:
-	if u < 0.35:
-		return "Região"
-	if u < 1.35:
-		return "Planeta"
-	if u < 2.25:
-		return "Sistema"
-	if u < 2.7:
-		return "Estrelas vizinhas"
-	if u < 3.45:
-		return "Galáxia"
-	return "Multiverso"
+	return RUNGS[rung(u)][3]

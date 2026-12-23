@@ -75,9 +75,11 @@ func test_the_view_is_built_step_by_step() -> void:
 			last = v._todo.size()
 		frames += 1
 	check(v.ready_to_show, "e fica pronta")
-	for i in 40:
-		await tree.process_frame
-	for bake in [v.heavens.sky_view, v.heavens.disk_view, v.heavens.soft_view, v.heavens.cloud_view]:
+	var bakes: Array = [v.heavens.sky_view, v.heavens.disk_view, v.heavens.soft_view, v.heavens.cloud_view]
+	for i in 200: # 29 faixas; numa máquina lenta a qualidade baixa no meio e as 16 das nebulosas recomeçam, menores
+		if bakes.any(func(b) -> bool: return b.busy()):
+			await tree.process_frame
+	for bake in bakes:
 		check(not bake.busy(), "textura assada")
 	v.queue_free()
 	await tree.process_frame

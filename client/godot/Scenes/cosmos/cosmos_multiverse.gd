@@ -2,6 +2,7 @@ extends "res://Scenes/cosmos/cosmos_layer.gd"
 ## #689: os universos como bolhas, no lugar que o servidor diz, com as linhas de parentesco e a incursão em curso.
 
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
+const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
 const BUBBLE := preload("res://shaders/cosmos/bubble.gdshader")
 const LINK := preload("res://shaders/cosmos/link.gdshader")
@@ -91,7 +92,8 @@ func update(model, camera, screen: Vector2, clock: float) -> void:
 	var centre: Vector3 = camera.seen(model.multiverse_center())
 	var unit: float = Model.BUBBLE * camera.unit
 	if appear(_bubbles, here):
-		put(_bubbles, {"centre_at": centre, "unit": unit, "clock": clock, "view_axes": camera.basis})
+		put(_bubbles, {"centre_at": centre, "unit": unit, "clock": clock, "view_axes": camera.basis, "home_axes": model.galaxy_basis, "settled": Scale.settled(u),
+			"home_disk": Scale.disk_in_bubble(u, data.universe.galaxy.radius / Model.BUBBLE), "home_inner": 1.0 - Scale.whole_galaxy(u) if u < 3.6 else 1.0})
 		var ids: Array = model.universe_at.keys()
 		for i in ids.size():
 			var steady := 1.0
@@ -102,7 +104,7 @@ func update(model, camera, screen: Vector2, clock: float) -> void:
 			for item in data.incursions:
 				if item.a == ids[i] or item.b == ids[i]:
 					fight = maxf(fight, 0.35 + 0.65 * item.progress)
-			var mark := 2.0 if ids[i] == chosen else (1.0 if ids[i] == data.universe.id else 0.0)
+			var mark := (2.0 if ids[i] == chosen else (1.0 if ids[i] == data.universe.id else 0.0)) + (4.0 if ids[i] == data.universe.id else 0.0)
 			_bubbles.multimesh.set_instance_custom_data(i, Color(M.seed01(ids[i], 7), steady, mark, fight))
 			var spot: Vector3 = centre + M.to3(model.universe_at[ids[i]], camera.unit)
 			var local: Vector3 = spot * camera.basis

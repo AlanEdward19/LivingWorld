@@ -28,7 +28,7 @@ void vertex() {
 	vec3 at = centre_at + galaxy_axes * vec3(cos(theta) * r, up, sin(theta) * r) * unit;
 	float far = length(at);
 	float mag = pow(rand01(s), 14.0);
-	float px = 1.5 + mag * 5.0;
+	float px = 2.5 + mag * 5.0; // redonda: o ponto de menos de um pixel vira quadradinho
 	vec4 c = VIEW_MATRIX * vec4(at, 1.0);
 	c.xy += VERTEX.xy * px * unit_px * far;
 	POSITION = PROJECTION_MATRIX * c;
@@ -36,7 +36,7 @@ void vertex() {
 	float hue = rand01(s);
 	vec3 young = mix(vec3(0.55, 0.72, 1.0), vec3(0.95, 0.96, 1.0), hue);
 	vec3 old = mix(vec3(1.0, 0.62, 0.34), vec3(1.0, 0.86, 0.66), hue);
-	v_color = mix(old, young, step(kind, 0.72) * smoothstep(0.12, 0.4, r)) * (0.12 + 1.5 * mag) * exp(-r * 0.7);
+	v_color = mix(old, young, step(kind, 0.72) * smoothstep(0.12, 0.4, r)) * (0.075 + 1.5 * mag) * exp(-r * 0.7);
 }
 
 void fragment() {

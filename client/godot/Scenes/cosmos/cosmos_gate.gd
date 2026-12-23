@@ -53,6 +53,7 @@ func allowed() -> bool:
 func raise(clicks: float) -> bool:
 	var host := Host.new(app)
 	host.start_clock(data.universe.time_ms, data.read_tick)
+	host.learn_name()
 	view = View.new()
 	view.name = "Cosmos"
 	view.setup(data, host)

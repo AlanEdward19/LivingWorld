@@ -17,6 +17,7 @@ const CROWN := Color(0.325, 0.55, 0.2475) ## a copa de verão (a média do sorte
 var app
 var base_ms := NAN ## hora do universo quando ele foi lido, e o tique do jogo naquele momento
 var base_tick := 0.0
+var _title := "Mundo"
 var set_hour := NAN ## só os passos de captura: segura a hora do mapa
 var _held := false
 var _zoom := 0.0 ## o zoom do mapa na hora em que a visão abriu: é para ele que se volta
@@ -85,7 +86,18 @@ func ui_theme() -> Theme:
 
 
 func world_name() -> String:
-	return "Mundo"
+	return _title
+
+
+## O nome com que o mundo foi salvo (sem a data que o servidor põe quando ele nasce sem nome).
+func learn_name() -> void:
+	var list: Dictionary = await app.api.saved_worlds() if app.api != null else {}
+	if not list.get("ok", false) or not list.body is Array:
+		return
+	for world in list.body:
+		if world is Dictionary and world.get("isCurrent") == true:
+			var name := str(world.get("name", "")).get_slice(" · ", 0).strip_edges()
+			_title = name if name != "" else _title
 
 
 func render_scale() -> float:

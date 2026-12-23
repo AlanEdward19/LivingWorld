@@ -2,9 +2,9 @@ extends Control
 ## #689: o que se lê sobre o cosmos: nomes no lugar certo (sem um em cima do outro), a escada de escalas à direita e a ficha do clique.
 
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
+const Names := preload("res://Scenes/cosmos/cosmos_names.gd")
 const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
 const Card := preload("res://Scenes/cosmos/cosmos_card.gd")
-const RUNGS := [["Multiverso", 4.0], ["Galáxia", 3.0], ["Estrelas", 2.5], ["Sistema", 2.0], ["Planeta", 1.0], ["Casa", 0.0]]
 const HINT := "Roda: aproximar e afastar  ·  Arrastar: girar  ·  Clique: dados e viagem  ·  Esc: voltar para casa"
 const MAX_LABELS := 26
 
@@ -32,7 +32,8 @@ func _ready() -> void:
 	_ladder = VBoxContainer.new()
 	_ladder.add_theme_constant_override("separation", 4)
 	add_child(_ladder)
-	for rung in RUNGS:
+	for i in range(Scale.RUNGS.size() - 1, -1, -1): # do mais longe, em cima, à casa
+		var rung: Array = Scale.RUNGS[i]
 		var button := Button.new()
 		button.text = rung[0]
 		button.focus_mode = Control.FOCUS_NONE
@@ -80,12 +81,8 @@ func follow(delta: float) -> void:
 	_hint.modulate.a = 1.0 if _saying > 0.0 else 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
 	_ladder.position = Vector2(size.x - 132.0, (size.y - _ladder.size.y) * 0.5)
 	card.position = Vector2(24.0, top + 74.0)
-	var nearest := 0
-	for i in RUNGS.size():
-		if absf(RUNGS[i][1] - u) < absf(RUNGS[nearest][1] - u):
-			nearest = i
 	for i in _rungs.size():
-		_rungs[i].set_pressed_no_signal(i == nearest)
+		_rungs[i].set_pressed_no_signal(Scale.RUNGS.size() - 1 - i == Scale.rung(u))
 	_collect(u)
 	queue_redraw()
 
@@ -108,7 +105,7 @@ func _collect(u: float) -> void:
 	for id in view.heavens.seen:
 		var hot: bool = hovered.get("id", "") == id
 		var label: String = view.name_of({"kind": "star", "id": id})
-		if hot or label != id:
+		if hot or Names.given(view.data.neighbour(id).get("name", ""), id) or id == view.data.universe.system:
 			var s: Dictionary = view.heavens.seen[id]
 			wanted.append([200.0 if hot else (90.0 if id == view.data.universe.system else 50.0), label, s.at, 9.0, s.show, hot])
 	for id in view.multiverse.seen:

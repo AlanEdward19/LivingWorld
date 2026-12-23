@@ -18,7 +18,7 @@ void vertex() {
 	float far = length(at);
 	float mag = INSTANCE_CUSTOM.x;
 	float nova = abs(float(INSTANCE_ID) - burst_of) < 0.5 ? burst : 0.0;
-	float px = 3.2 + 17.0 * mag + (nova > 0.0 ? 22.0 + nova * 90.0 : 0.0) + (INSTANCE_CUSTOM.y > 0.5 ? 7.0 : 0.0);
+	float px = 4.8 + 17.0 * mag + (nova > 0.0 ? 22.0 + nova * 90.0 : 0.0) + (INSTANCE_CUSTOM.y > 0.5 ? 7.0 : 0.0);
 	vec4 c = VIEW_MATRIX * vec4(at, 1.0);
 	c.xy += VERTEX.xy * px * unit_px * far;
 	POSITION = PROJECTION_MATRIX * c;
@@ -30,7 +30,7 @@ void vertex() {
 
 void fragment() {
 	float r = length(v_at);
-	float core = exp(-r * r * 34.0) * (0.8 + v_info.x * 3.0);
+	float core = exp(-r * r * mix(19.0, 34.0, smoothstep(0.0, 0.3, v_info.x))) * (0.8 + v_info.x * 3.0);
 	float halo = exp(-r * 4.6) * (0.10 + v_info.x * 0.30);
 	vec2 a = abs(v_at);
 	float cross = (exp(-a.x * 60.0) * exp(-a.y * 4.5) + exp(-a.y * 60.0) * exp(-a.x * 4.5)) * smoothstep(0.30, 0.75, v_info.x) * 0.55;

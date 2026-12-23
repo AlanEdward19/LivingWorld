@@ -207,13 +207,15 @@ vec3 night_glow(vec3 n, float up) { // raios dentro das tempestades tropicais; u
 	return sum * 1.6;
 }
 
-vec3 aurora_light(vec3 rd, float t_ground) {
+// a cortina em camadas finas; o começo delas é sorteado por pixel, então o alto some em degradê e não em degraus
+vec3 aurora_light(vec3 rd, float t_ground, float start) {
 	if (aurora <= 0.0 || air <= 0.0)
 		return vec3(0.0);
 	vec3 sum = vec3(0.0);
 	vec3 pole = normalize(vec3(0.16, 1.0, 0.10));
-	for (int i = 0; i < 4; i++) {
-		float h = 0.017 + float(i) * 0.0075;
+	for (int i = 0; i < 7; i++) {
+		float up = (float(i) + start) / 7.0;
+		float h = 0.015 + up * 0.034;
 		float miss;
 		vec2 t = hit_shell(rd, h, miss);
 		for (int side = 0; side < 2; side++) {
@@ -229,8 +231,8 @@ vec3 aurora_light(vec3 rd, float t_ground) {
 			float wob = noise1(n * 5.0 + vec3(clock * 0.020, 0.0, 0.0)) * 0.018 + noise1(n * 13.0 - vec3(0.0, clock * 0.03, 0.0)) * 0.007;
 			float band = exp(-pow((m - 0.925 + wob) / 0.0105, 2.0)) + 0.45 * exp(-pow((m - 0.900 + wob * 1.6) / 0.007, 2.0));
 			float rays = 0.45 + 0.75 * max(0.0, noise1(vec3(n.x, 0.0, n.z) * 34.0 + vec3(0.0, clock * 0.12, 0.0)));
-			vec3 tint = mix(aurora_color, vec3(0.75, 0.10, 0.55), smoothstep(0.018, 0.040, h));
-			sum += tint * band * rays * dark * (1.0 - float(i) * 0.19) / max(abs(dot(rd, n)), 0.22);
+			vec3 tint = mix(aurora_color, vec3(0.75, 0.10, 0.55), smoothstep(0.018, 0.042, h));
+			sum += tint * band * rays * dark * smoothstep(0.0, 0.10, up) * exp(-up * 2.6) * 0.95 / max(abs(dot(rd, n)), 0.22);
 		}
 	}
 	return sum * aurora * 0.42;
@@ -446,7 +448,7 @@ void fragment() {
 		float lambert = max(dot(nn, sun_dir), 0.0) * smoothstep(-0.03, 0.06, mu);
 		vec3 light = sun_color * through * lambert * sun_vis * 2.0;
 		vec3 sky_fill = (air_color * 0.6 + 0.12) * smoothstep(-0.18, 0.45, mu) * 0.085 * (0.35 + air * 0.65);
-		vec3 night = vec3(0.35, 0.50, 1.0) * mix(0.115, 0.75, smoothstep(0.30, 0.004, cam_alt)); // de perto o olho se acostuma: luar
+		vec3 night = vec3(0.35, 0.50, 1.0) * mix(0.21, 0.75, smoothstep(0.30, 0.004, cam_alt)); // de perto o olho se acostuma: luar
 		light += sky_fill * sun_color * mix(sun_vis, 1.0, 0.25) ;
 
 		// sombra das nuvens
@@ -456,7 +458,7 @@ void fragment() {
 			light *= 1.0 - 0.62 * cloud_field(lifted, max(foot, soft_foot)) * cloud_far;
 		}
 		light *= mix(1.7, 1.0, smoothstep(0.01, 0.35, cam_alt)); // de perto o olho se abre: a terra não escurece no meio da subida
-		vec3 lit = albedo * light + mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 0.3) * night; // à noite o olho quase não vê cor
+		vec3 lit = albedo * light + max(mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 0.3), vec3(0.055)) * night; // à noite o olho quase não vê cor
 		// brilho do sol no mar: largo pela ondulação, com o miolo intenso
 		if (is_land < 0.99 && mu > -0.02) {
 			vec3 wave = noise4(q * 900.0 + vec3(clock * 0.05)).yzw * 0.018 * smoothstep(0.004, 0.0002, foot);
@@ -507,7 +509,7 @@ void fragment() {
 			float sun_vis = occlusion(n, occluder_a) * occlusion(n, occluder_b) * ring_shadow(n);
 			vec3 through = exp(-(air_color * 0.24 + 0.02) * air * min(air_mass(1.0 / SCALE_H, mu + 0.035), 30.0) * 0.62);
 			vec3 white = cloud_tint * sun_color * through * smoothstep(-0.07, 0.40, mu) * self_shadow * 0.98 * sun_vis;
-			white += cloud_tint * (air_color * 0.5 + 0.25) * smoothstep(-0.12, 0.5, mu) * 0.13 + vec3(0.30, 0.42, 0.85) * 0.026;
+			white += cloud_tint * (air_color * 0.5 + 0.25) * smoothstep(-0.12, 0.5, mu) * 0.13 + vec3(0.30, 0.42, 0.85) * 0.060; // luar
 			if (mu < 0.25)
 				white += night_glow(n, d) * smoothstep(0.02, 0.5, d) * smoothstep(0.25, -0.05, mu);
 			float a = (1.0 - exp(-d * d * 4.2 - d * 0.9)) * 1.0 * cloud_far * clamp((1.0 + CLOUD_H - m2) / max(edge, 1e-6), 0.0, 1.0);
@@ -526,17 +528,21 @@ void fragment() {
 			float b = on_ground ? mix(shell.y, ground.x, cover) : shell.y;
 			vec3 tr;
 			vec3 glow = air_light(rd, a, b, strength, tr);
+			// luz do próprio ar: um fio verde na borda da noite
+			float glow_up = (m3 - 1.0 - 0.0145) / 0.0032;
+			glow += on_ground ? vec3(0.0) : vec3(0.16, 0.42, 0.20) * exp(-glow_up * glow_up) * 0.13 * strength * smoothstep(0.20, -0.20, dot(normalize(cam_dir * (1.0 + cam_alt) - rd * dot(cam_dir, rd) * (1.0 + cam_alt)), sun_dir)) * step(dot(cam_dir, rd), 0.0);
 			color = color * tr + glow;
 			float veil = 1.0 - dot(tr, vec3(0.3333));
 			alpha = alpha + (1.0 - alpha) * clamp(max(veil, dot(glow, vec3(0.4))), 0.0, 1.0);
 		}
-		color += aurora_light(rd, on_ground ? ground.x : -1.0) * strength;
+		color += aurora_light(rd, on_ground ? ground.x : -1.0, dither(FRAGCOORD.xy) + 0.5) * strength;
 		if (meteors > 0.0 && on_ground) { // riscos no lado da noite
 			vec3 n = normalize(anchor_dir + cam_from_anchor + rd * ground.x);
-			vec3 cell = floor(n * 9.0);
+			vec2 in_cell;
+			vec3 cell = cube_cell(n, 13.0, in_cell);
 			float beat = floor(clock * 0.8 + hash33(cell).x * 9.0);
 			vec3 h = hash33(cell + beat);
-			vec3 at = normalize((cell + 0.2 + h * 0.6) / 9.0);
+			vec3 at = cube_dir(cell, 13.0, 0.3 + h.xy * 0.4);
 			vec3 dir = dot(meteor_from, meteor_from) > 0.5 ? normalize(at * dot(meteor_from, at) - meteor_from + 1e-4) : normalize(cross(at, vec3(0.3, 1.0, 0.2)));
 			float open_sky = dot(meteor_from, meteor_from) > 0.5 ? smoothstep(-0.05, 0.30, dot(n, meteor_from)) : 1.0; // só cai no lado virado para o radiante
 			float s = dot(n - at, dir);

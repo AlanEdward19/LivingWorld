@@ -109,20 +109,22 @@ void fragment() {
 		float limb = mix(0.42, 1.0, pow(facing, 0.42));
 		color = albedo * (sun_color * dusk * lit * limb * sun_vis * 1.75 + vec3(0.30, 0.42, 0.80) * 0.010);
 		// raios no lado da noite
-		vec3 cell = floor(n * 7.0);
+		vec2 in_cell;
+		vec3 cell = cube_cell(n, 9.0, in_cell);
 		float beat = floor(clock * 0.6 + hash33(cell).y * 5.0);
 		vec3 h = hash33(cell + beat);
-		float d = length(n - normalize((cell + 0.25 + 0.5 * h) / 7.0));
-		color += vec3(0.6, 0.7, 1.0) * step(0.90, h.x) * exp(-d * d * 1400.0) * exp(-fract(clock * 0.6 + hash33(cell).y * 5.0) * 9.0) * smoothstep(0.05, -0.1, mu) * 0.8;
+		float d = length(n - cube_dir(cell, 9.0, 0.35 + 0.3 * h.xy));
+		d *= 1.0 + 0.5 * noise1(n * 40.0 + beat); // o clarão dentro da nuvem, não um círculo
+		color += vec3(0.6, 0.7, 1.0) * step(0.90, h.z) * exp(-d * d * 2600.0) * exp(-fract(clock * 0.6 + hash33(cell).y * 5.0) * 9.0) * smoothstep(0.05, -0.1, mu) * 0.8;
 		color *= cover;
 		alpha = cover;
 	}
 	// névoa da borda
 	float h = max(miss - 1.0, 0.0);
 	vec3 up = normalize(cam_dir * (1.0 + cam_alt) + rd * max(-dot(cam_dir, rd) * (1.0 + cam_alt), 0.0));
-	float haze = on ? 0.0 : exp(-h / 0.006) * smoothstep(-0.2, 0.3, dot(up, sun_dir)) * step(dot(cam_dir, rd), 0.0);
-	color += mix(color_a, vec3(0.6, 0.75, 1.0), 0.4) * haze * 0.55 * sun_color;
-	alpha += (1.0 - alpha) * haze * 0.6;
+	float haze = on ? 0.0 : exp(-h / 0.006) * min(1.0, 0.012 / max(edge, 1e-6)) * smoothstep(-0.2, 0.3, dot(up, sun_dir)) * step(dot(cam_dir, rd), 0.0);
+	color += mix(color_a, vec3(0.6, 0.75, 1.0), 0.25) * haze * 0.30 * sun_color;
+	alpha += (1.0 - alpha) * haze * 0.3;
 	float t_ring;
 	vec4 ring = shade_ring(rd, on ? g.x : 1e9, t_ring);
 	color = color * (1.0 - ring.a) + ring.rgb;

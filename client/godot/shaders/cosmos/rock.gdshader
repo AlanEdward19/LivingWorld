@@ -31,10 +31,14 @@ vec4 crater_layer(vec3 p, float seed) {
 		float r = length(d) / size;
 		if (r > 1.6)
 			continue;
-		float bowl = r < 1.0 ? -(1.0 - r * r) * 0.9 : 0.0;
-		float rim = exp(-pow((r - 1.0) * 5.5, 2.0)) * 0.42;
-		float slope = r < 1.0 ? 1.8 * r : 0.0;
-		slope += -2.0 * 5.5 * 5.5 * (r - 1.0) * rim;
+		r *= 1.0 + 0.16 * noise1(d / max(length(d), 1e-4) * 1.7 + h * 9.0); // borda que não é de compasso
+		float age = mix(0.22, 1.0, pow(fract(h.x * 7.3 + h.y * 3.1), 1.6)); // as velhas quase sumiram
+		// fundo chato, parede íngreme, crista e um manto que desce devagar por fora
+		float wall = smoothstep(0.42, 0.80, r);
+		float out_side = smoothstep(0.93, 1.07, r);
+		float bowl = -(1.0 - smoothstep(0.45, 1.0, r)) * 0.8 * age;
+		float rim = exp(-abs(r - 1.0) * 4.0) * 0.26 * age;
+		float slope = mix(2.1 * wall, -1.15 * exp(-(r - 1.0) * 3.6), out_side) * age;
 		float keep = smoothstep(1.6, 1.25, r);
 		sum.x += (bowl + rim) * size * keep;
 		sum.yzw += d / max(length(d), 1e-4) * slope * keep;

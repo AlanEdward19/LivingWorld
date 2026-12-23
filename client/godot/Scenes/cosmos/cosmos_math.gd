@@ -118,11 +118,11 @@ static func star_color(kelvin: float) -> Color:
 	return Color(r, g, b).srgb_to_linear()
 
 
-## A mesma cor como a tela a mostra: a temperatura desce um terço, porque o branco quase puro de uma estrela amarela não diz nada ao olho.
+## A mesma cor como a tela a mostra: um pouco mais quente que a real, porque o branco quase puro de uma estrela como o sol não diz nada ao olho.
 static func star_tint(kelvin: float) -> Color:
-	var c := star_color(kelvin * 0.72)
+	var c := star_color(kelvin * 0.86)
 	var warm := clampf((7500.0 - kelvin) / 2500.0, 0.0, 1.0)
-	return Color(c.r, c.g, c.b * lerpf(1.0, 0.45, warm))
+	return Color(c.r, c.g, c.b * lerpf(1.0, 0.80, warm))
 
 
 ## Número 0..1 determinístico de um texto (id do servidor) e um sal: nada do desenho é sorteado sem semente.

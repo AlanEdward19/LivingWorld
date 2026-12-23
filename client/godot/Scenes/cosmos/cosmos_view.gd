@@ -21,6 +21,7 @@ const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const Sharpness := preload("res://Scenes/cosmos/cosmos_sharpness.gd")
 const Ground := preload("res://Scenes/cosmos/cosmos_ground.gd")
 const Warm := preload("res://Scenes/cosmos/cosmos_warm.gd")
+const Names := preload("res://Scenes/cosmos/cosmos_names.gd")
 const Hud := preload("res://Scenes/cosmos/cosmos_hud.gd")
 const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
 
@@ -212,6 +213,7 @@ func step(delta: float) -> void:
 		return
 	now_ms = host.now_ms()
 	hour = host.hour()
+	model.world_name = host.world_name()
 	_since_read += delta
 	if _since_read >= REFRESH_EVERY_S:
 		_since_read = 0.0
@@ -485,11 +487,12 @@ func name_of(what: Dictionary) -> String:
 			return model.body_name(id) if model.system.bodies.has(id) else id
 		"star":
 			var star: Dictionary = data.neighbour(id)
-			return star.name if star.get("name", "") != "" else id
+			return Names.star(id, star.get("name", ""), data.universe)
 		"universe":
 			for u in data.universes:
 				if u.id == id:
-					return u.name if u.name != "" else id
+					return Names.universe(u, data.universe.id)
+			return Names.universe({"id": id, "name": "", "seed": data.universe.seed}, data.universe.id)
 		"city":
 			for c in host.cities():
 				if c.id == id:
@@ -500,7 +503,7 @@ func name_of(what: Dictionary) -> String:
 ## O nome da escala; diante de um corpo, o que ele é.
 func scale_name() -> String:
 	var u: float = camera.level
-	if u >= 0.35 and u < 1.35 and model.at_home() and not model.on_home_body():
+	if Scale.rung(u) == 1 and model.at_home() and not model.on_home_body():
 		return Hud.Text.KINDS.get(model.body(model.body_id).kind, "Planeta")
 	return Scale.title(u)
 
@@ -508,14 +511,14 @@ func scale_name() -> String:
 ## O título: onde a câmera está agora.
 func place_name() -> String:
 	var u: float = camera.level
-	if u >= 3.45:
+	if u >= Scale.RUNGS[4][2]:
 		return "Multiverso"
 	if not model.at_home():
 		return name_of({"kind": "universe", "id": model.universe_id})
-	if u >= 2.7:
+	if u >= Scale.RUNGS[3][2]:
 		return data.universe.galaxy.name if data.universe.galaxy.name != "" else "Galáxia"
 	if u >= 1.5:
-		return model.system.name if model.system.name != "" else model.system_id
-	if u < 0.35 and model.on_home_body():
+		return Names.system(model.system.name, model.system_id, data.universe)
+	if u < Scale.RUNGS[0][2] and model.on_home_body():
 		return host.world_name()
 	return model.body_name(model.body_id)

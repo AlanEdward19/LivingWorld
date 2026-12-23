@@ -10,7 +10,10 @@ uniform float clock = 0.0;
 uniform vec3 gas = vec3(0.35, 0.62, 1.0);
 uniform vec3 dust = vec3(1.0, 0.80, 0.52);
 uniform float least = 0.01; // meia largura mínima
+uniform vec3 star_at = vec3(0.0); // a estrela não fica atrás da cauda
+uniform float star_r = 0.0;
 varying vec2 v_uv;
+varying vec3 v_at;
 
 void vertex() {
 	vec3 origin = NODE_POSITION_WORLD;
@@ -18,9 +21,10 @@ void vertex() {
 	vec3 along = normalize(away - to_eye * dot(away, to_eye) + 1e-5);
 	vec3 side = normalize(cross(along, to_eye));
 	float t = VERTEX.y * 0.5 + 0.5; // 0 na cabeça
-	vec3 p = origin + away * (t * 1.12 - 0.12) * span + side * VERTEX.x * max(span * 0.46, least * 6.0);
-	v_uv = vec2(VERTEX.x, t * 1.12 - 0.12);
+	vec3 p = origin + away * (t * 1.40 - 0.40) * span + side * VERTEX.x * max(span * 0.46, least * 6.0);
+	v_uv = vec2(VERTEX.x, t * 1.40 - 0.40);
 	// a poeira curva: a folha inteira acompanha
+	v_at = p;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(p, 1.0);
 }
 
@@ -37,6 +41,8 @@ void fragment() {
 	float coma = 0.0011 / (head * head + 0.0004) * exp(-head * 14.0);
 	float start = smoothstep(-0.03, 0.02, v_uv.y);
 	vec3 c = gas * ion * 0.85 * start + dust * powder * 0.55 * start + mix(gas, vec3(1.0), 0.6) * coma;
-	float rim = smoothstep(1.0, 0.75, abs(v_uv.x)) * smoothstep(1.0, 0.8, v_uv.y);
-	ALBEDO = c * strength * rim;
+	float rim = smoothstep(1.0, 0.75, abs(v_uv.x)) * smoothstep(1.0, 0.8, v_uv.y) * smoothstep(-0.40, -0.18, v_uv.y);
+	vec3 ray = normalize(v_at);
+	float by = length(star_at - ray * max(dot(star_at, ray), 0.0)) / max(star_r, 1e-9);
+	ALBEDO = c * strength * rim * smoothstep(0.95, 1.9, by);
 }

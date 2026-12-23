@@ -8,6 +8,7 @@ const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
 
 const FAR := 40000.0 ## unidades: quem está além é trazido para cá com o mesmo tamanho aparente
 const QUIET_AURORA := 0.925 ## seno da latitude do anel de aurora em dia calmo
+const CORE_SKY := 3.2 ## no centro da galáxia o céu é muito mais claro
 const IMPACT_SHOW_S := 60.0
 const FULL_ALT := 1.6 ## altura (raios) abaixo da qual o corpo é desenhado na tela inteira
 const SHADERS := {
@@ -130,11 +131,14 @@ func _dress(node: MeshInstance3D, b: Dictionary) -> void:
 			set_to.call("veil", smoothstep(1.2, 20.0, pressure))
 			set_to.call("air_color", _pick(air_color, 0, Color(0.45, 0.6, 1.0)))
 			set_to.call("caps", 0.6 if pressure > 0.001 and pressure < 5.0 else 0.0)
-			set_to.call("craters", 1.0 - smoothstep(0.001, 0.8, pressure))
-			set_to.call("cracks", 1.0 if ice else 0.0)
+			set_to.call("craters", (1.0 - smoothstep(0.001, 0.8, pressure)) * (0.35 if b.radius < 3.0e5 else 1.0))
+			set_to.call("cracks", 1.0 if ice and b.kind != "comet" else 0.0)
 			set_to.call("lumpy", 1.0 if b.radius < 3.0e5 else 0.0)
 			if b.radius < 3.0e5:
 				extent = 1.4
+			if b.kind == "comet": # o núcleo é gelo sob uma crosta quase preta
+				set_to.call("color_a", Vector3(0.20, 0.185, 0.17))
+				set_to.call("color_b", Vector3(0.09, 0.085, 0.08))
 		"gas":
 			extent = 1.03
 			var icy: bool = b.kind == "iceGiant"
@@ -155,6 +159,7 @@ func _dress(node: MeshInstance3D, b: Dictionary) -> void:
 		"hole":
 			extent = 26.0
 			set_to.call("sky_tex", sky)
+			set_to.call("sky_gain", CORE_SKY if b.id == data.universe.galaxy.core else 1.0)
 			set_to.call("disk", 1.0 if not b.disk.is_empty() else 0.0)
 			if not b.disk.is_empty():
 				set_to.call("disk_in", b.disk.inner)
@@ -174,12 +179,21 @@ static func least_px(b: Dictionary) -> float:
 	return clampf(2.4 + 3.0 * log(maxf(b.radius, 1.0) / 1.0e6) / log(10.0), 1.8, 8.5)
 
 
+## Entre o planeta e o sistema quase tudo é vazio: a família em foco fica maior que na escala do sistema, para a viagem ter o que seguir.
+static func swollen(b: Dictionary, model, u: float) -> float:
+	var focus: Dictionary = model.body(model.body_id)
+	if b.is_star:
+		return least_px(b)
+	var near := 17.0 if b.id == focus.id else (6.0 if b.parent != model.system.star and (b.parent == focus.id or b.parent == focus.parent or b.id == focus.parent) else 0.0)
+	return lerpf(maxf(near, least_px(b)), least_px(b), smoothstep(1.52, 1.92, u))
+
+
 ## Raio desenhado (m) com `height` metros na tela de `screen_h` pixels.
-static func drawn_radius(b: Dictionary, u: float, height: float, screen_h: float) -> float:
-	var grow := smoothstep(1.28, 1.9, u)
+static func drawn_radius(b: Dictionary, model, u: float, height: float, screen_h: float) -> float:
+	var grow := smoothstep(1.24, 1.42, u)
 	if b.is_star:
 		grow *= 1.0 - smoothstep(2.12, 2.42, u)
-	var least := least_px(b) * height / screen_h * grow
+	var least := swollen(b, model, u) * height / screen_h * grow
 	return sqrt(b.radius * b.radius + least * least)
 
 
@@ -223,9 +237,11 @@ func update(model, camera, screen: Vector2, delta: float) -> void:
 		var parent: String = b.parent
 		if parent != "" and parent != model.system.star:
 			var boss: Dictionary = model.body(parent)
-			var swell: float = drawn_radius(boss, u, camera.height, screen.y) / boss.radius
-			at = M.add(model.positions[parent], M.add(at, model.positions[parent], -1.0), swell)
-		var radius := drawn_radius(b, u, camera.height, screen.y)
+			var big: float = drawn_radius(boss, model, u, camera.height, screen.y)
+			var off := M.add(at, model.positions[parent], -1.0)
+			var gap := maxf(M.length(off), 1.0)
+			at = M.add(model.positions[parent], off, sqrt(1.0 + 9.0 * (big * big - boss.radius * boss.radius) / (gap * gap))) # nunca dentro do planeta inchado
+		var radius := drawn_radius(b, model, u, camera.height, screen.y)
 		var to_eye := M.add(camera.eye, at, -1.0)
 		var far := M.length(to_eye)
 		var node := _node_of(b)

@@ -253,7 +253,7 @@ func test_every_capture_step_lands_where_it_says() -> void:
 	var v = await Kit.view(tree)
 	for place in Steps.PLACES:
 		var look: Dictionary = Steps.PLACES[place]
-		await Steps.go(v, v, look)
+		check(await Steps.go(v, v, look), "%s: existe" % place)
 		v.step(Kit.DT)
 		check(absf(v.camera.level - look.level) < 1e-4, "%s: na altura dela (%.4f)" % [place, v.camera.level])
 		check(v.draw_count() > 0 and v.draw_count() < 150, "%s: %d geometrias" % [place, v.draw_count()])

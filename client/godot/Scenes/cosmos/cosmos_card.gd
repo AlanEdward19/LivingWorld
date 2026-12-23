@@ -68,7 +68,7 @@ func show_for(what: Dictionary) -> void:
 			kind = "Universo"
 			for u in view.data.universes:
 				if u.id == what.id:
-					lines = Text.universe(u, view.data.universes, view.data.incursions)
+					lines = Text.universe(u, view.data.universes, view.data.incursions, view.data.universe.id)
 		"city":
 			kind = "Cidade"
 			for c in view.host.cities():

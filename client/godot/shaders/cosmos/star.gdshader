@@ -31,9 +31,9 @@ void fragment() {
 	float size_px = 1.0 / max(edge, 1e-6); // raio na tela
 	vec3 color = vec3(0.0);
 	vec3 ro = cam_dir * (1.0 + cam_alt);
-	vec3 rich = pow(tint, vec3(1.6)); // a cor da temperatura, mais saturada: na tela o branco puro não conta nada
+	vec3 rich = pow(tint, vec3(1.25)); // a cor da temperatura, mais saturada: na tela o branco puro não conta nada
 	vec3 hot = mix(rich, vec3(1.0, 0.95, 0.85), 0.32) * 1.35;
-	vec3 deep = rich * vec3(0.80, 0.42, 0.14);
+	vec3 deep = rich * vec3(1.0, 0.50, 0.16);
 	if (on) {
 		vec3 n = normalize(ro + rd * g.x);
 		float facing = max(dot(n, -rd), 0.0);
@@ -48,12 +48,14 @@ void fragment() {
 		float spot = smoothstep(0.30, 0.52, noise1(n * 7.0 + body_seed)) * active * spots;
 		float net = pow(1.0 - min(abs(noise1(p * 0.8 + flow.x)) * 3.0, 1.0), 3.0) * active; // filamentos claros em volta das manchas
 		float limb = 0.30 + 0.70 * pow(facing, 0.55);
-		vec3 base = mix(deep, rich, clamp(limb * 0.75 + gran * 0.35, 0.0, 1.0));
+		vec3 base = mix(deep, rich, clamp(limb * 0.80 + gran * 0.25 - 0.10, 0.0, 1.0));
 		base = mix(base, hot, clamp(gran - 0.55, 0.0, 1.0) * 0.7 + net * 0.6);
-		base *= (0.42 + gran * 0.52) * limb * (1.0 - spot * 0.80) + net * 0.45;
+		base *= (0.95 + gran * 0.75) * limb * (1.0 - spot * 0.80) + net * 0.45;
 		float f = max(dot(n, flare_dir), 0.0);
 		base += hot * flare * (pow(f, 90.0) * 5.0 + pow(f, 14.0) * 0.7 * abs(noise1(n * 30.0 + t * 3.0)));
-		color = base * cover * mix(1.0, 1.35, smoothstep(40.0, 6.0, size_px));
+		float afar = smoothstep(70.0, 12.0, size_px); // pequena na tela, é luz e não bolinha pintada
+		base = mix(base, hot * (1.05 + 0.55 * facing), afar * 0.75);
+		color = base * cover;
 	}
 	// coroa: tudo no plano da tela, em função do ângulo e da distância à borda
 	float h = max(miss - 1.0, 0.0);
@@ -66,6 +68,7 @@ void fragment() {
 		float wide = 0.17 / (1.0 + h * h * 9.0) * exp(-h * 0.55 / crown);
 		float fade = smoothstep(extent - 1.0, (extent - 1.0) * 0.35, h);
 		float out_side = on ? 1.0 - cover : 1.0;
+		wide *= 1.0 + 2.6 * (1.0 - smoothstep(12.0, 70.0, size_px)); // de longe, o clarão é o que diz que é uma estrela
 		vec3 glow = (mix(rich, hot, exp(-h * 9.0)) * near_glow + rich * wide * 1.1) * stream * out_side;
 		// proeminências: arcos de plasma na borda
 		float arc = 0.0;

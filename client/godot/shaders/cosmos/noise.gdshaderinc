@@ -65,3 +65,33 @@ float rand01(inout uint state) {
 float dither(vec2 frag) {
 	return fract(52.9829189 * fract(dot(frag, vec2(0.06711056, 0.00583715)))) - 0.5;
 }
+
+// a direção `d` numa face de cubo repartida em n × n células: (coluna, linha, face) e o ponto dentro da célula
+vec3 cube_cell(vec3 d, float n, out vec2 in_cell) {
+	vec3 a = abs(d);
+	float face;
+	vec2 uv;
+	if (a.x >= a.y && a.x >= a.z) {
+		face = d.x > 0.0 ? 0.0 : 1.0;
+		uv = d.yz / a.x;
+	} else if (a.y >= a.z) {
+		face = d.y > 0.0 ? 2.0 : 3.0;
+		uv = d.zx / a.y;
+	} else {
+		face = d.z > 0.0 ? 4.0 : 5.0;
+		uv = d.xy / a.z;
+	}
+	vec2 p = (uv * 0.5 + 0.5) * n;
+	vec2 cell = min(floor(p), n - 1.0);
+	in_cell = p - cell;
+	return vec3(cell, face * 211.0);
+}
+
+// o contrário: a direção do ponto `at` (0..1) da célula
+vec3 cube_dir(vec3 cell, float n, vec2 at) {
+	vec2 uv = (cell.xy + at) / n * 2.0 - 1.0;
+	float face = floor(cell.z / 211.0 + 0.5);
+	float side = mod(face, 2.0) < 0.5 ? 1.0 : -1.0;
+	vec3 v = face < 1.5 ? vec3(side, uv) : (face < 3.5 ? vec3(uv.y, side, uv.x) : vec3(uv, side));
+	return normalize(v);
+}
