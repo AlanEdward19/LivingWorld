@@ -73,6 +73,10 @@ public sealed partial class MultiverseService
         _ => null,
     };
 
+    /// <summary>O que dizer a quem chegou: como a passagem saiu e o que não passou por ela.</summary>
+    private static string? Detail(string? passage, List<LeftBehind> lost) =>
+        LeftBehind.Tell(lost) is { } left ? passage is null ? left : $"{passage} {left}" : passage;
+
     private static TickContext ContextOf(WorldState world, BufferingWorldEventSink sink) => new(world, world.Rng, world.Scheduler, sink);
 
     /// <summary>Um universo com o que é preciso para mexer nele: aberto ou parado, a conta é a mesma.</summary>
@@ -95,12 +99,13 @@ public sealed partial class MultiverseService
     }
 
     /// <summary>Quem estava a caminho chega. Repetir não duplica: quem já está, está.</summary>
-    private static NpcId Receive(WorldState world, TickContext ctx, TravelerCapsule capsule) => Crossing.Here(world, capsule) ?? Crossing.Arrive(world, ctx, capsule).Id;
+    private static NpcId Receive(WorldState world, TickContext ctx, TravelerCapsule capsule, List<LeftBehind>? lost = null) =>
+        Crossing.Here(world, capsule) ?? Crossing.Arrive(world, ctx, capsule, lost).Id;
 
     /// <summary>Troca o universo aberto, com <paramref name="voyager"/> se alguém atravessa. Quem conduz outro corpo aqui o solta pela
     /// regra da saída (o corpo segue a vida dele); a velocidade e a pausa continuam como estavam. Devolve o corpo de quem chegou.
     /// O portão é preso duas vezes, cada uma pelo tempo de uma gravação: na partida e na troca.</summary>
-    private NpcId? Arrive(MultiverseRegistry registry, WorldState origin, Guid id, WorldState world, Voyager? voyager)
+    private NpcId? Arrive(MultiverseRegistry registry, WorldState origin, Guid id, WorldState world, Voyager? voyager, List<LeftBehind>? lost = null)
     {
         Guid from;
         OpenCrossing? crossing = null;
@@ -123,7 +128,7 @@ public sealed partial class MultiverseService
         if (crossing?.Waiting is { } capsule)
         {
             var sink = new BufferingWorldEventSink();
-            body = Receive(world, ContextOf(world, sink), capsule);
+            body = Receive(world, ContextOf(world, sink), capsule, lost);
             _library.SaveDormant(id, world, sink); // o que aconteceu ao chegar é da história de lá
         }
         lock (_library.Gate)
