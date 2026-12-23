@@ -182,6 +182,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["body.native"] = ("PowerBody: o corpo de outra gravidade ou estrela", typeof(PowerOriginsTests)),
         ["combat.danger-sense"] = ("PowerCombat: esquiva do que vem", typeof(PowerCombatTests)),
         ["combat.resist"] = ("PowerCombat: a parte do dano que não entra", typeof(PowerCombatTests)),
+        ["perception.see-through"] = ("PowerWitness: quem enxerga o poder e o crime por trás da parede", typeof(PowerSightTests)),
         ["fauna.dominate:"] = ("FaunaPowerSystem: o animal que segue", typeof(FaunaMechanicTests)),
         ["fauna.infect-vector:"] = ("FaunaPowerSystem: o animal que leva a doença", typeof(FaunaMechanicTests)),
         ["flora.growth-rate:"] = ("FloraLifecycleSystem: o quanto a planta cresce", typeof(FloraMechanicTests)),

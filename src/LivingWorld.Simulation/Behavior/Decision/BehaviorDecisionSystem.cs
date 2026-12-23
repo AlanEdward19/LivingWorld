@@ -297,7 +297,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         && (100 - npc.HungerAt(now) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit || candidate == ActionType.Travel
                             || LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstFirst(world, npc, now))) // a caminho da água: segue, salvo fome à beira da morte (com a sede também, segue)
                         candidate = ActionType.Travel;
-                    else if (ThirstGoesToSource(world, npc, now, marketIndex, candidate))
+                    else if (ThirstGoesToSource(world, npc, now, marketIndex, candidate, catalog, justBought: justCompleted && npc.CurrentAction == ActionType.Buy))
                         candidate = ActionType.Travel;
                     else if (100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit
                              && LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, now, urgentOnly: true))

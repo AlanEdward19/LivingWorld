@@ -249,18 +249,105 @@ public class SimulationControlEndpointsTests : IClassFixture<LivingWorldApiFacto
     }
 
     [Fact]
-    public async Task Pause_from_the_client_route_has_the_default_cap_and_is_audited()
+    public async Task Pause_from_the_client_route_ends_only_for_a_silent_client_and_is_audited()
     {
         var client = _factory.CreateAdminClient();
         var host = _factory.Services.GetRequiredService<SimulationHost>();
 
         await client.PostAsync("/simulation/pause", null);
 
-        long hoursPerDay = _factory.Services.GetRequiredService<WorldHost>().Current.Calendar.HoursPerDay;
-        Assert.Equal(hoursPerDay * SimulationHost.DefaultAdminPauseDays, host.AdminPause!.MaxTicks);
+        Assert.Equal((SimulationHost.SilentClientHours, true), (host.AdminPause!.MaxTicks, host.AdminPause.WhileSignalled)); // #1033
         var audit = await client.GetFromJsonAsync<List<LivingWorld.Infrastructure.Records.AdminAuditRecord>>("/admin/audit");
         Assert.Contains(audit!, a => a.Action == "world.pause");
         await client.PostAsync("/simulation/resume", null);
+    }
+
+    /// <summary>#1033: quem observa pausa e o mundo fica parado enquanto o jogo dele estiver aberto, em qualquer velocidade do laço: as 168 voltas de
+    /// antes passavam em 2 min 48 s (8 s a 20 por segundo). Quem solta é ele.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(60)]
+    public async Task The_pause_of_who_watches_lasts_until_they_resume_at_any_loop_speed(int ticksPerSecond)
+    {
+        using var factory = new LivingWorldApiFactory();
+        var (client, host, loop, time) = Paused(factory);
+        await client.PostAsJsonAsync("/simulation/speed", new SetSpeedRequest(ticksPerSecond));
+        await client.PostAsync("/simulation/pause", null);
+        long at = factory.Services.GetRequiredService<WorldHost>().Current.CurrentDate.TotalMilliseconds;
+
+        for (int minute = 0; minute < 180; minute++) // três horas reais, com o cliente lendo o status
+        {
+            RunFor(loop, time, TimeSpan.FromSeconds(1.0 / ticksPerSecond), 60 * ticksPerSecond);
+            var status = await client.GetFromJsonAsync<SimulationStatusResponse>("/simulation/status");
+            Assert.True(status!.IsPaused, $"minuto {minute} a {ticksPerSecond} voltas por segundo");
+        }
+        Assert.Equal(at, factory.Services.GetRequiredService<WorldHost>().Current.CurrentDate.TotalMilliseconds);
+
+        await client.PostAsync("/simulation/resume", null);
+        Assert.False(host.IsPaused);
+        loop.RunOneCycle();
+        Assert.True(factory.Services.GetRequiredService<WorldHost>().Current.CurrentDate.TotalMilliseconds > at, "retomado, o mundo anda");
+    }
+
+    /// <summary>#1033: o cliente que caiu não prende o mundo dos outros: uma hora real sem sinal de quem tem o relógio solta a pausa, com o mesmo
+    /// prazo a 1, 20 ou 60 voltas por segundo. Quem só olha, sem o relógio, não segura a pausa de ninguém.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(60)]
+    public async Task A_client_that_vanished_frees_the_world_after_one_real_hour_of_silence(int ticksPerSecond)
+    {
+        using var factory = new LivingWorldApiFactory();
+        var (client, host, loop, time) = Paused(factory);
+        await client.PostAsJsonAsync("/simulation/speed", new SetSpeedRequest(ticksPerSecond));
+        await client.PostAsync("/simulation/pause", null);
+        var step = TimeSpan.FromSeconds(1.0 / ticksPerSecond);
+        RunFor(loop, time, step, 50 * 60 * ticksPerSecond);
+        await client.GetAsync("/simulation/status"); // o último sinal
+        RunFor(loop, time, step, 1);
+        var silent = time.Elapsed;
+
+        RunFor(loop, time, step, 59 * 60 * ticksPerSecond);
+        Assert.True((await factory.CreateClient().GetFromJsonAsync<SimulationStatusResponse>("/simulation/status"))!.IsPaused); // sem token: não é sinal
+        while (host.IsPaused && time.Elapsed - silent < TimeSpan.FromHours(2)) RunFor(loop, time, step, 1);
+
+        Assert.InRange((time.Elapsed - silent).TotalSeconds, 3599, 3602);
+        var audit = await client.GetFromJsonAsync<List<LivingWorld.Infrastructure.Records.AdminAuditRecord>>("/admin/audit");
+        Assert.Contains(audit!, a => a.Action == "world.pause-expired");
+    }
+
+    /// <summary>#1033: a máquina dormiu a noite toda com o jogo pausado: ao acordar, o cliente ainda não leu o status e a pausa segue.</summary>
+    [Fact]
+    public async Task A_night_asleep_does_not_end_the_pause()
+    {
+        using var factory = new LivingWorldApiFactory();
+        var (client, host, loop, time) = Paused(factory);
+        await client.PostAsync("/simulation/pause", null);
+        RunFor(loop, time, TimeSpan.FromSeconds(1), 10);
+
+        time.Advance(TimeSpan.FromHours(9));
+        RunFor(loop, time, TimeSpan.FromSeconds(1), 30);
+
+        Assert.True(host.IsPaused);
+    }
+
+    private static (HttpClient Client, SimulationHost Host, TickLoopService Loop, ManualTimeProvider Time) Paused(LivingWorldApiFactory factory)
+    {
+        var client = factory.CreateAdminClient();
+        var time = new ManualTimeProvider();
+        var loop = factory.Services.GetRequiredService<TickLoopService>();
+        loop.Clock = time;
+        return (client, factory.Services.GetRequiredService<SimulationHost>(), loop, time);
+    }
+
+    private static void RunFor(TickLoopService loop, ManualTimeProvider time, TimeSpan step, int cycles)
+    {
+        for (int i = 0; i < cycles; i++)
+        {
+            time.Advance(step);
+            loop.RunOneCycle();
+        }
     }
 
     /// <summary>#535 (AD-391): o observador anda na mesma régua do jogador: o status diz as velocidades do mundo, o degrau em vigor e as horas

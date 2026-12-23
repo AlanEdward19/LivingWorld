@@ -32,9 +32,14 @@ public sealed class TickLoopService(
     private readonly Dictionary<string, IReadOnlyList<InteriorOccupant>> _lastInteriors = new();
     private readonly Dictionary<string, string> _lastLights = new(); // #258: as luzes ligadas de cada casa assinada (chave = índices), para só publicar quando mudam
     private readonly Dictionary<string, string> _lastInUse = new(); // #306: as peças em uso de cada casa assinada, para só publicar quando mudam
+    private const double MaxPausedStepMs = 60_000; // #1033: a máquina que dormiu com o jogo pausado não vence o prazo ao acordar, antes de o cliente dar sinal
+    private long? _pausedSeen;
     private CancellationTokenSource? _cts;
     private long _cycles;
     private Task? _loopTask;
+
+    /// <summary>#1033: o relógio real que conta a pausa (um manual nos testes).</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -89,9 +94,12 @@ public sealed class TickLoopService(
         library.FinishDailySave(); // #156: o save diário já codificado entra no banco aqui, também com o mundo em pausa
         if (simulationHost.IsPaused)
         {
-            simulationHost.CountPausedCycle();
+            long seen = Clock.GetTimestamp();
+            simulationHost.CountPausedTime(_pausedSeen is { } last ? Math.Min(Clock.GetElapsedTime(last, seen).TotalMilliseconds, MaxPausedStepMs) : 0);
+            _pausedSeen = seen;
             return;
         }
+        _pausedSeen = null;
 
         // #271: sessão morta (sem canal nem sinal pelo prazo do cenário) solta o corpo; o comando entra no registro como os demais
         playerGateway.ReleaseDeadSessions();

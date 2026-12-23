@@ -74,7 +74,7 @@ internal static class StructureDamage
         }
         bool knows = owner is not null && owner.CurrentAction != ActionType.Sleep
             && (PlayerGround.InsideBuilding(world, owner) == building.Id.Value || PowerWitness.Sees(world, owner, author));
-        var outcome = Justice.OnCrime(world, ctx, CrimeKind.Damage, author, owner, owner?.Id.Value ?? -1, where, value, "predio", "poder", caught: false,
+        var outcome = Justice.OnCrime(world, ctx, CrimeKind.Damage, author, owner, owner?.Id.Value ?? -1, where, value, "predio", PowerCombat.Motive, caught: false,
             ctx.OneShot($"power-damage-{author.Id.Value}-{building.Id.Value}-{world.CurrentDate.TotalMilliseconds}"), knows);
         if (owner is not null && outcome.Accused >= 0 && outcome.Accused != owner.Id.Value)
             Violence.AddGrudge(world, owner.Id.Value, outcome.Accused, "dano", world.CrimeRules.Violence.AssaultGrudge / 2, now);
