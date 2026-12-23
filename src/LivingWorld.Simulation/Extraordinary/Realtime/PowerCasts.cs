@@ -27,12 +27,13 @@ public static class PowerCasts
     }
 
     /// <summary>#825: usar é que ensina, e estar ligado não: o uso que gasta a reserva (no custo, ou no ar por este poder) treina quem a tem, seja de
-    /// que poder for; o passivo, que age sozinho, nunca.</summary>
+    /// que poder for; o passivo, que age sozinho, nunca. Quanto ensina, diz o próprio poder; se ele não diz, a reserva que ele gasta.</summary>
     private static double Practiced(WorldState world, PowerDescriptor power, ExtraordinaryCarrierState carrier, bool paid)
     {
         if (power.Mode == "Passive" || !paid && carrier.Runtime?.Air is not { EnergyPerSecond: > 0 }) return 0;
         bool flies = carrier.Runtime?.Air is { EnergyPerSecond: > 0 } air && air.PowerId == power.Id && air.StartMs == world.CurrentDate.TotalMilliseconds;
-        return paid || flies ? PowerEnergy.DescriptorOf(world, carrier)?.MasteryPerUse ?? 0 : 0;
+        if (!paid && !flies) return 0;
+        return power.Energy is { MasteryPerUse: > 0 and var own } ? own : PowerEnergy.DescriptorOf(world, carrier)?.MasteryPerUse ?? 0;
     }
 
     /// <summary>O uso saiu: conta para o domínio se gastou a reserva (<paramref name="paid"/>: no custo), entra em recarga e aparece em

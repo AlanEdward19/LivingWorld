@@ -53,6 +53,16 @@ public class PowerEnergyAndFormTests
     }
 
     [Fact]
+    public void What_the_used_power_says_it_teaches_counts_even_when_the_larger_reserve_teaches_nothing()
+    {
+        var a = Of(3, Power("corpo", mode: "Passive", extra: "\"Energy\": { \"Max\": 200 }") + ","
+            + Power("golpe", "\"npc.hunger:1\"", costs: "\"energy.spend:20\"", extra: "\"Energy\": { \"Max\": 100, \"MasteryPerUse\": 3 }"), "corpo");
+        Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "golpe").IsSuccess);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, "golpe", null, null).Value!.Applied);
+        Assert.Equal(3000, a.State.Runtime!.MasteryMilli);
+    }
+
+    [Fact]
     public void A_passive_power_teaches_nothing_by_being_on_not_even_when_it_spends()
     {
         var a = Of(3, Power("aura", "\"npc.hunger:1\"", mode: "Passive", costs: "\"energy.spend:1\"", extra: "\"Energy\": { \"Max\": 100, \"Start\": 0.5, \"Regen\": [\"base:5\"], \"MasteryPerUse\": 1 }"), "aura", player: false);
