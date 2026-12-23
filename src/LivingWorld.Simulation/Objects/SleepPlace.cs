@@ -84,32 +84,43 @@ public static class SleepPlace
     {
         if (npc.Interior is not { } inside || inside.Building != building.Id) return null;
         for (int i = 0; i < pieces.Count; i++)
-            if (pieces[i].Spot is { } at && at.Floor == inside.Floor.Value && Covers(catalog, pieces[i], inside.LocalCell) && SpotOf(catalog, pieces, i) is { } spot)
+            if (pieces[i].Spot is { } at && at.Floor == inside.Floor.Value && Covers(catalog, pieces, i, inside.LocalCell) && SpotOf(catalog, pieces, i) is { } spot)
                 return spot;
         return null;
     }
 
-    private static bool Covers(ObjectCatalog catalog, HomePiece piece, CellCoord cell)
+    private static bool Covers(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, CellCoord cell)
     {
-        var at = piece.Spot!.Value;
-        foreach (var c in FurnitureBody.Of(catalog.Find(piece.Id), at.Cell, at.Facing).Cells)
-            if (c == cell) return true;
-        return false;
+        var known = Bodies.GetValue(pieces, static all => new CellCoord[]?[all.Count]);
+        if (known[piece] is not { } cells)
+        {
+            var at = pieces[piece].Spot!.Value;
+            known[piece] = cells = [.. FurnitureBody.Of(catalog.Find(pieces[piece].Id), at.Cell, at.Facing).Cells];
+        }
+
+        return Array.IndexOf(cells, cell) >= 0;
     }
+
+    /// <summary>As células de cada peça, por mobília já planejada (a lista muda quando a casa muda): a pergunta corre a cada um que se deita. Derivado, fora do hash.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, CellCoord[]?[]> Bodies = [];
 
     /// <summary>Quantos da casa (de todas as famílias dela), fora <paramref name="self"/>, já dormem na peça (ou vão até ela pelo uso, o corpo conduzido).</summary>
     internal static int Taken(WorldState world, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, Npc self)
     {
         int count = 0;
         var at = pieces[piece].Spot!.Value;
-        foreach (var family in world.HouseholdsIn(home.Id))
-            foreach (var id in family.Members)
+        var families = world.HouseholdsIn(home.Id);
+        for (int f = 0; f < families.Count; f++) // por índice: a conta corre a cada um que se deita, sem alocar
+        {
+            var members = families[f].Members;
+            for (int i = 0; i < members.Count; i++)
             {
-                if (id == self.Id || world.FindNpc(id) is not { IsAlive: true } other) continue;
+                if (members[i] == self.Id || world.FindNpc(members[i]) is not { IsAlive: true } other) continue;
                 if (other.BodyTask is { Action: ObjectUsage.Action } task && task.Building == home.Id.Value && task.Piece == piece) count++;
                 else if (other.CurrentAction == ActionType.Sleep && other.Interior is { } inside && inside.Building == home.Id && inside.Floor.Value == at.Floor
-                         && Covers(catalog, pieces[piece], inside.LocalCell)) count++;
+                         && Covers(catalog, pieces, piece, inside.LocalCell)) count++;
             }
+        }
 
         return count;
     }
