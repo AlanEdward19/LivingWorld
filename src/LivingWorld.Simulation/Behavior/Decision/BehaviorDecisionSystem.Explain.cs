@@ -20,7 +20,7 @@ public sealed partial class BehaviorDecisionSystem
         var index = MarketIndex.BuildForTick(world);
         bool urgent = HasUrgentNeedForDecision(npc, rules, now);
         var routine = RoutineWithCommuteLead(world, npc, world.ActionCatalog, stage);
-        bool restock = NeedsRestocking(world, npc, index);
+        bool restock = NeedsRestocking(world, npc, index, ask: true);
         var eligibility = EligibilityOf(world, npc);
         string elig = string.Join(",", new[] { ActionType.Buy, ActionType.Work, ActionType.Eat, ActionType.Travel, ActionType.Socialize }
             .Select(a => $"{a}:{(ConstrainByDevelopment(world, npc, a) == a ? 1 : 0)}"));

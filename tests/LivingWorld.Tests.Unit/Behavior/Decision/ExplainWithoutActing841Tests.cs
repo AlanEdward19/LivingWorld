@@ -19,9 +19,9 @@ public sealed class ExplainWithoutActing841Tests
     private static ResourceType Water(WorldState world) => new(world.EconomyRules.WaterResourceId);
     private static List<Npc> Alive(WorldState world) => [.. world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value)];
 
-    /// <summary>Todo o save mais os contadores do mundo, que ficam fora dele.</summary>
+    /// <summary>Todo o save mais os contadores do diagnóstico (compra e invenção), que ficam fora dele.</summary>
     private static string Everything(WorldState world) => WorldSnapshot.Serialize(world)
-        + System.Text.Json.JsonSerializer.Serialize(world.InventionTally, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+        + System.Text.Json.JsonSerializer.Serialize(new object[] { world.InventionTally, world.PurchaseTally }, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
 
     private static void DryHomes(WorldState world, int oneIn)
     {

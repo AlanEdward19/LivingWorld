@@ -93,8 +93,9 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Quem tem dinheiro (pelo menos o preço de uma unidade) e vê a despensa da casa abaixo de metade da meta de
     /// dias (que cresce com a distância até o mercado) vai repor já, sem esperar a sede apertar: com o mercado a dias de
     /// caminho, esperar a sede urgente para só então partir era morrer na estrada. Rejeita barato quando a despensa está
-    /// cheia. Sem estado: só lê o mundo, então reabrir o mundo no meio do dia decide igual à execução contínua.</summary>
-    internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false)
+    /// cheia. Sem estado: só lê o mundo, então reabrir o mundo no meio do dia decide igual à execução contínua. Com <paramref name="ask"/> (#841)
+    /// nem os contadores do diagnóstico mudam: a pergunta não é uma ida pulada.</summary>
+    internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false, bool ask = false)
     {
         var economy = world.EconomyRules;
         if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
@@ -110,7 +111,7 @@ public sealed partial class BehaviorDecisionSystem
         double hoard = -1;
         // AD-157b (backlog 08b item 77): a compra passada ficou pela metade na banca (a carga cortou): volta pelo resto
         bool owed = world.InventionOn && world.Invention!.IsLeftAtMarket(household.Id.Value);
-        if (owed && WorthReturningFor(world, household)) return ReturnForWhatWasLeft(world, npc, household, marketIndex, duringWork);
+        if (owed && WorthReturningFor(world, household, ask)) return ReturnForWhatWasLeft(world, npc, household, marketIndex, duringWork);
         if (scarcest >= (long)members * MaxProvisionDays) // despensa cheia mesmo para o mercado mais longe
         {
             if (npc.Psyche is null) return false;
@@ -138,19 +139,19 @@ public sealed partial class BehaviorDecisionSystem
         // AD-148: no turno a compra espera o fim dele, a menos que a despensa não dure até lá; e uma pessoa da casa vai por todos
         if (duringWork && provisioning.RestockDuringWorkBelowDays >= 0 && (double)scarcest / members >= provisioning.RestockDuringWorkBelowDays)
         {
-            world.PurchaseTally.SkippedDuringWork++;
+            if (!ask) world.PurchaseTally.SkippedDuringWork++;
             return false;
         }
         // AD-180: com tempestade, nevasca ou chuva forte, a ida que pode esperar espera (a despensa dura mais um dia de viagem)
         if (world.WeatherOn && (double)scarcest / members >= OutingPostponeDays
             && LivingWorld.Simulation.Climate.WeatherNow.OutingDiscomfort(world, household.Location) >= 0.7)
         {
-            world.PurchaseTally.SkippedWeather++;
+            if (!ask) world.PurchaseTally.SkippedWeather++;
             return false;
         }
         if (provisioning.OneShopperPerHousehold && HouseholdShopperOut(world, npc, household))
         {
-            world.PurchaseTally.SkippedHouseholdCovered++;
+            if (!ask) world.PurchaseTally.SkippedHouseholdCovered++;
             return false;
         }
         if (world.FamilyRules.Pressure?.TopUpPurchases != true && !provisioning.TopUp) return true;
@@ -163,7 +164,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>AD-182 (08c item 147): o resto deixado na banca vale a volta antecipada se soma ao menos
     /// <see cref="LivingWorld.Domain.Invention.MarketTripRules.ReturnMinDays"/> de consumo da casa num recurso; com menos, a casa
     /// espera a despensa pedir a compra de sempre (a marca sem unidades, do poço ou de snapshot antigo, também). Regra desligada: volta.</summary>
-    private static bool WorthReturningFor(WorldState world, LivingWorld.Domain.Population.Family.Household household)
+    private static bool WorthReturningFor(WorldState world, LivingWorld.Domain.Population.Family.Household household, bool ask)
     {
         var trip = world.InventionRules!.MarketTrip;
         if (!trip.ReturnByLeftUnits) return true;
@@ -172,6 +173,7 @@ public sealed partial class BehaviorDecisionSystem
         long water = ledger.LeftUnitsAtMarket(household.Id.Value, world.EconomyRules.WaterResourceId);
         long day = (long)Math.Max(1, household.Members.Count) * Math.Max(1, trip.ReturnMinDays);
         bool worth = food >= day || water >= day;
+        if (ask) return worth;
         if (worth) world.InventionTally.ReturnsForLeft++; else world.InventionTally.ReturnsForLeftSkipped++;
         return worth;
     }
@@ -226,7 +228,7 @@ public sealed partial class BehaviorDecisionSystem
             // AD-185: no tempo livre, com a água da casa baixa, alguém vai buscá-la a pé (antes da compra: a água da fonte é de graça)
             : routineAction != ActionType.Work && FetchesWater(world, npc, ask)
                 ? ActionType.Travel
-            : NeedsRestocking(world, npc, marketIndex, duringWork: routineAction == ActionType.Work) ? ActionType.Buy
+            : NeedsRestocking(world, npc, marketIndex, duringWork: routineAction == ActionType.Work, ask) ? ActionType.Buy
             // AD-168: fora do turno, alguém da casa vai buscar o que um morto da casa deixou longe
             : routineAction != ActionType.Work && FetchesLeaving(world, npc, ask)
                 ? ActionType.Travel
