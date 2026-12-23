@@ -22,8 +22,11 @@ internal static class RawMaterials
 
     internal static bool On(WorldState world) => world.InventionRules?.Cargo is { Materials.Count: > 0 };
 
-    /// <summary>O que a junta de um dia trouxe: os minutos gastos colhendo, as moedas pagas e se a receita inteira já está na mão.</summary>
-    internal readonly record struct Gathered(bool Complete, long Minutes, long Coins);
+    /// <summary>O que a junta de um dia trouxe: os minutos gastos colhendo, as moedas pagas, se a receita inteira já está na mão e o que veio
+    /// da natureza, por material (o que a bancada do protótipo cobra onde ele nasce, #196).</summary>
+    internal readonly record struct Gathered(bool Complete, long Minutes, long Coins, IReadOnlyList<Harvest>? Picked = null);
+
+    internal readonly record struct Harvest(int Material, long Grams, long Minutes);
 
     /// <summary>Junta o que falta para a receita; com tudo na mão, gasta. O que veio e não basta fica guardado em casa.</summary>
     internal static Gathered Collect(WorldState world, Npc npc, IReadOnlyList<DesignPart> parts)
@@ -36,6 +39,7 @@ internal static class RawMaterials
         var gather = PhysicsEvaluator.GatherMinutes(parts, rules);
         long minutes = 0, coins = 0;
         bool complete = true;
+        List<Harvest>? harvest = null;
         foreach (var (material, grams) in recipe)
         {
             long missing = grams - ledger.StoredGrams(h.Value, material);
@@ -54,7 +58,11 @@ internal static class RawMaterials
             got += picked;
             minutes += (long)Math.Ceiling(picked * perUnit * Transport.CartingWork(world, h.Value, home.Location, home.Location)); // #179: trazer é parte de colher
             tally.MaterialGramsGathered += picked * source.UnitGrams;
-            if (picked > 0) world.RecordResourceProduced(resource, picked);
+            if (picked > 0)
+            {
+                world.RecordResourceProduced(resource, picked);
+                (harvest ??= []).Add(new Harvest(material, picked * source.UnitGrams, picked * perUnit));
+            }
             if (!buyFirst && seller is not null) got += Buy(world, npc, home, seller, resource, units - got, ref coins);
             if (got > 0)
             {
@@ -64,14 +72,14 @@ internal static class RawMaterials
             }
             if (got < units) complete = false;
         }
-        if (!complete) return new Gathered(false, minutes, coins);
+        if (!complete) return new Gathered(false, minutes, coins, harvest);
         foreach (var (material, grams) in recipe)
         {
             if (rules.Cargo!.MaterialOf(material) is null) continue;
             ledger.Store(h.Value, material, -grams);
             tally.MaterialGramsUsed += grams;
         }
-        return new Gathered(true, minutes, coins);
+        return new Gathered(true, minutes, coins, harvest);
     }
 
     /// <summary>A pessoa tem por onde conseguir o material agora: guardado, na despensa, à venda ou na natureza.</summary>

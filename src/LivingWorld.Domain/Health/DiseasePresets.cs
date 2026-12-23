@@ -2,7 +2,7 @@ using LivingWorld.Domain.Population.Body;
 
 namespace LivingWorld.Domain.Health;
 
-/// <summary>Doenças de época como dado (AD-137). O motor não conhece nenhuma delas: são perfis do cenário. Meses 0–2 inverno,
+/// <summary>Doenças de época como dado (AD-137). O motor não conhece nenhuma delas: são perfis do cenário. Meses da estação do lugar (<c>WorldState.SeasonDate()</c>): 0–2 inverno,
 /// 6–8 verão. Letalidade = 1 × curva por idade (a curva é a letalidade do caso). Todos os números são aproximados, no meio das
 /// faixas lembradas para populações pré-industriais, e precisam de conferência.</summary>
 public static class DiseasePresets

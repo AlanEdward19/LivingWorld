@@ -162,6 +162,11 @@ public static class ScenarioLoaderV2
         }
 
         world.UseCosmos(cosmos.Value);
+        var poolLife = LivingWorld.Simulation.Cities.Pool.PoolLifeScenarioBlock.Read(json);
+        if (!poolLife.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(poolLife.Error!);
+        if (LivingWorld.Simulation.Cities.Pool.PoolLifeScenarioBlock.NeverRecorded(poolLife.Value, world.HistoryRules) is { } unseen)
+            return Result<(WorldState, WorldClock)>.Fail(unseen);
+        world.UsePoolLife(poolLife.Value); // #212: bloco opcional PoolLife
         // alvo de fim de mundo e porto de viagem só se conferem com o universo montado
         if (world.Cosmos is { } universe && LivingWorld.Domain.Cosmos.WorldEnds.Error(universe) is { } cosmosError)
             return Result<(WorldState, WorldClock)>.Fail($"Cosmos.{cosmosError}");
@@ -293,9 +298,11 @@ public static class ScenarioLoaderV2
         var authoredResult = AuthoredHouseholdsLoader.Load(
             System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject(), population.Catalog,
             population.LifeTable.MaxLongevityYears, definition.Map.Settlements.Select(s => s.Name).ToList(),
-            appearanceEnabled: definition.Appearance is not null, tradeMinAgeYears: population.Rules.TradeAge); // #532 (AD-375)
+            appearanceEnabled: definition.Appearance is not null, tradeMinAgeYears: population.Rules.TradeAge, // #532 (AD-375)
+            powerIds: definition.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
+        var gifted = new List<(NpcId Id, IReadOnlyList<string> Powers)>(); // #825
         foreach (var family in authoredResult.Value!)
         {
             var home = family.Settlement is null
@@ -306,6 +313,8 @@ public static class ScenarioLoaderV2
                     $"AuthoredHouseholds: o assentamento '{family.Settlement ?? "inicial"}' não tem cidade no cenário");
             long firstId = world.NextNpcId;
             PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home);
+            for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
+                if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
             foreach (var member in family.Members.Where(m => m.Workplace is not null))
             {
@@ -334,6 +343,10 @@ public static class ScenarioLoaderV2
 
         ExtraordinaryPrevalenceSeeder.Seed(world);
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
+        if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão
+            foreach (var (id, powers) in gifted)
+                LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.Hold(world, world.FindNpc(id)!, powers, world.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         LivingWorld.Simulation.Cities.Streets.StreetPavement.Seed(world); // #258: e a rua e a calçada que o cenário declara
 
