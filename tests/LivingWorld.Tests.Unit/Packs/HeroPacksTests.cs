@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
