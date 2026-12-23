@@ -10,7 +10,7 @@ const HIGH := 2
 const LEVELS: Array[Dictionary] = [
 	{"scale": 0.6, "octaves": 5, "air_steps": 5, "soft_foot": 0.005, "hole_steps": 44, "nebulae": 7, "loose": 9000, "atlas": 1024},
 	{"scale": 0.8, "octaves": 6, "air_steps": 7, "soft_foot": 0.005, "hole_steps": 64, "nebulae": 11, "loose": 16000, "atlas": 1024},
-	{"scale": 1.0, "octaves": 8, "air_steps": 9, "soft_foot": 0.0012, "hole_steps": 96, "nebulae": 16, "loose": 26000, "atlas": 1856}]
+	{"scale": 1.0, "octaves": 8, "air_steps": 9, "soft_foot": 0.0012, "hole_steps": 96, "nebulae": 16, "loose": 26000, "atlas": 1824}]
 
 
 static func level(index: int) -> Dictionary:
