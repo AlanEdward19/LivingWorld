@@ -250,7 +250,7 @@ public sealed class WaterErrandTests
         Assert.Empty(world.Encounters!.For(home.Id.Value));
     }
 
-    private static void PutToBed(WorldState world, Npc npc) => 
+    private static void PutToBed(WorldState world, Npc npc) =>
         world.AddInfection(new LivingWorld.Domain.Health.Infection(npc.Id, 1, Now(world) + 500) { Symptomatic = true, Bedridden = true });
 
     [Fact]
