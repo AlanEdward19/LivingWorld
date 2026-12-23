@@ -1227,6 +1227,7 @@ public static class CareerWork
     /// <summary>#274: o mesmo para a casa (a conta é da casa, não de quem usa): a luz automática do cômodo de um visitante depende da conta do dono.</summary>
     public static string? BlockedUse(WorldState world, long household, ObjectUseDef use)
     {
+        if (world.GridDown(use.Id) || use.Toggle is { } wired && world.GridDown(wired)) return "sem luz: a tempestade solar derrubou a rede"; // #688
         if (world.Careers is not { Bills.Count: > 0 } ledger || CatalogOf(world) is not { } catalog) return null;
         foreach (var state in ledger.Bills)
         {
@@ -1240,6 +1241,7 @@ public static class CareerWork
     /// <summary>#322: o serviço <paramref name="useOrToggle"/> (o <c>light:on</c> da geladeira) está cortado na casa por conta atrasada?</summary>
     public static bool ServiceCut(WorldState world, long household, string useOrToggle)
     {
+        if (world.GridDown(useOrToggle)) return true; // #688
         if (world.Careers is not { Bills.Count: > 0 } ledger || CatalogOf(world) is not { } catalog) return false;
         foreach (var state in ledger.Bills)
             if (state.Household == household && state.Cut && catalog.FindBill(state.Bill) is { } bill && bill.Blocks.Contains(useOrToggle)) return true;
