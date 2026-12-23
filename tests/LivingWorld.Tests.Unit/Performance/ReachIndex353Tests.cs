@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -73,6 +74,31 @@ public class ReachIndex353Tests
             Assert.Equal(cells.Count, cells.Distinct().Count());
             Assert.True(world.Npcs.Where(n => n.IsAlive).Select(n => n.CurrentLocation).ToHashSet().SetEquals(cells));
         }
+    }
+
+    /// <summary>#525 (custo): o teto da ida guardado por pessoa nunca fica abaixo da ida de verdade, com a pessoa mudando de lugar (responde
+    /// pelo par perguntado, não pelo anterior) e com as rotas refeitas no meio.</summary>
+    [Fact]
+    public void Kept_commute_ceiling_is_never_below_the_real_trip()
+    {
+        var (world, clock) = ScaleScenarioFixture.CreateWorld(42, 200);
+        int asked = 0;
+        for (int h = 0; h < 72; h++)
+        {
+            clock.Tick(world);
+            foreach (var npc in world.AliveNpcIndex.Alive)
+            {
+                if (npc.Employer is not { } job || world.FindWorkplace(job) is not { } place || place.Location == npc.CurrentLocation) continue;
+                for (int turn = 0; turn < 2; turn++) // a segunda pergunta vem do guardado
+                    if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, place.Location, 1, toWork: true) is { } ceiling)
+                    {
+                        asked++;
+                        Assert.True(Mobility.TravelTicks(world, npc, npc.CurrentLocation, place.Location, 1) <= ceiling);
+                    }
+            }
+            if (h == 48) LivingWorld.Simulation.Cities.Streets.StreetRoutes.StateOf(world).RouteVersion++;
+        }
+        Assert.True(asked > 1000);
     }
 
     /// <summary>#525 (custo): as lembranças de saída guardadas por pessoa saem no gravado na ordem de sempre (pessoa, célula), e o livro que se esvazia volta a nulo.</summary>
