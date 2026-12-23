@@ -60,7 +60,9 @@ func raise(clicks: float) -> bool:
 	view.name = "Cosmos"
 	view.setup(data, host)
 	view.closed.connect(close)
-	view.arrived_city.connect(func(id: String) -> void: app.enter_scope("City", id))
+	view.arrived_city.connect(func(id: String) -> void:
+		if not app._city_drawn(id): # #1087: a descida já a trouxe montada
+			app.enter_scope("City", id))
 	view.universe_chosen.connect(universe_chosen.emit)
 	app.add_child(view)
 	view.camera.zoom(clicks)

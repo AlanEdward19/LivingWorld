@@ -43,6 +43,7 @@ const MenuSteps := preload("res://Scenes/menu/menu_steps.gd")
 const CityReading := preload("res://Scenes/city_reading.gd")
 const RoadSync := preload("res://Scenes/road_sync.gd")
 const RoadBook := preload("res://Store/road_book.gd")
+const DeltaPrep := preload("res://Store/delta_prep.gd")
 const CosmosGate := preload("res://Scenes/cosmos/cosmos_gate.gd")
 
 var transport
@@ -213,6 +214,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	director = FollowDirector.new(self)
 	stream = CursorStream.new(transport, get_tree())
 	stream.validate_shapes = validate_shapes
+	stream.prepare_delta = DeltaPrep.prepare # #1092
 	stream.prepare = store.prepare_snapshot # #536: o retrato do mundo/cidade é lido fora do quadro
 	stream.delta_check_every = 30 if validate_shapes else 1 # AD-189: no jogo, amostra (os testes conferem tudo)
 	if sleeper.is_valid():
