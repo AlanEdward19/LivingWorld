@@ -272,9 +272,14 @@ public sealed class GroundLedger
 
     internal void SetSurface(int index, GroundSurface surface) { EnsureArrays(); _surface[index] = (byte)surface; }
 
+    /// <summary>#771: muda a cada célula calçada, descalçada ou de outro calçamento. Volátil.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal long PavingStamp { get; private set; }
+
     internal void SetPaving(int index, GroundSurface paving, int condition)
     {
         EnsureArrays();
+        if (_paving[index] != (byte)paving) PavingStamp++;
         _paving[index] = (byte)paving;
         _condition[index] = (short)Math.Clamp(condition, 0, 1000);
     }

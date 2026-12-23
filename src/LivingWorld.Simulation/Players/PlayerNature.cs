@@ -26,7 +26,11 @@ internal static class PlayerNature
 
     private sealed class Cache
     {
-        public long Hour = -1;
+        public long AtMs = -1; // #771: o instante da última conferência das cidades
+        public (long Alive, long Moves) People = (-1, -1);
+        public (LivingWorld.Simulation.Cities.Streets.GroundLedger? Ground, long Stamp) Paving;
+        public int CityCount = -1;
+        public List<(LivingWorld.Domain.Shared.CityId Id, CellCoord Location, long Pool)> Towns = [];
         public List<CityBounds> Cities = [];
         public List<ClearZone> Clear = [];
         public List<ClearZone> Boxes = []; // #639: a caixa da planta de cada prédio (sem margem)
@@ -232,25 +236,49 @@ internal static class PlayerNature
         return best;
     }
 
+    /// <summary>#771: a conta vale enquanto nada do que ela lê muda (prédios, plantas, vivos e a cidade deles, calçamento, cidades), não até a hora
+    /// virar: no passo fino o mundo reaberto a refaria no meio da hora e veria outra mata.</summary>
     private static Cache Known(WorldState world)
     {
         var cache = Caches.GetOrCreateValue(world);
-        long hour = world.CurrentDate.TotalHours;
-        if (cache.Hour == hour) return cache;
-        cache.Hour = hour;
+        long now = world.CurrentDate.TotalMilliseconds;
+        long stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
+        var people = (world.AliveNpcIndex.Version, world.AliveNpcIndex.CityMoves);
+        var paving = (world.Ground, world.Ground?.PavingStamp ?? 0);
+        bool sameBuildings = cache.BoxStamp == stamp && cache.BoxLayout == layout && ReferenceEquals(cache.BoxList, world.Buildings);
+        if (sameBuildings && cache.People == people && ReferenceEquals(cache.Paving.Ground, paving.Ground) && cache.Paving.Stamp == paving.Item2
+            && cache.CityCount == world.Cities.Count && (cache.AtMs == now || SameTowns(world, cache)))
+        {
+            cache.AtMs = now;
+            return cache;
+        }
+
+        (cache.AtMs, cache.People, cache.Paving, cache.CityCount) = (now, people, paving, world.Cities.Count);
         cache.Cities = [];
+        cache.Towns = [];
         foreach (var city in world.ActiveCities())
+        {
+            cache.Towns.Add((city.Id, city.Location, city.AggregatePool.Count));
             cache.Cities.Add(LivingWorld.Simulation.Cities.CityOccupancy
                 .ResolveGrownBounds(world, city, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds);
+        }
         cache.Clear = ComputeClear(world);
-        long stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
-        if (cache.BoxStamp != stamp || cache.BoxLayout != layout || !ReferenceEquals(cache.BoxList, world.Buildings))
+        if (!sameBuildings)
         {
             ComputeBoxes(world, cache);
             (cache.BoxStamp, cache.BoxLayout, cache.BoxList) = (stamp, layout, world.Buildings);
         }
         cache.Crowded = null;
         return cache;
+    }
+
+    /// <summary>As cidades ativas são as da conta, no mesmo lugar e com a mesma gente fora de cena (a fusão e a gente agregada não têm marca).</summary>
+    private static bool SameTowns(WorldState world, Cache cache)
+    {
+        int i = 0;
+        foreach (var city in world.ActiveCities())
+            if (i >= cache.Towns.Count || cache.Towns[i++] != (city.Id, city.Location, city.AggregatePool.Count)) return false;
+        return i == cache.Towns.Count;
     }
 
     /// <summary>#639: a caixa da planta de cada prédio posto e, por pedaço do mapa, as caixas que a copa mais larga da tabela alcança dali

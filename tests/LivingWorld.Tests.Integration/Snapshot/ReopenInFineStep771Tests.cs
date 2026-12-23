@@ -309,6 +309,7 @@ public class ReopenInFineStep771Tests
         Assert.True(saved.Remove("InFineStep"));
         saved.Remove("OpenTradeContacts");
         saved.Remove("LaborOfDay");
+        saved.Remove("PotsOfDay");
         saved.Remove("ChosenPowers");
         saved.Remove("ForesightOfHour");
 

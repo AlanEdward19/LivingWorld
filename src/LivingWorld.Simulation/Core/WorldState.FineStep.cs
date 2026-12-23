@@ -4,6 +4,9 @@ using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Core;
 
+/// <summary>#771: duas casas (ids) que dividem o pote de água.</summary>
+public sealed record PotPair(long A, long B);
+
 /// <summary>#771: o poder que a pessoa escolheu e ainda não usou.</summary>
 public sealed record ChosenPower(NpcId NpcId, LivingWorld.Domain.Extraordinary.PendingPowerInvocation Power);
 
@@ -36,6 +39,11 @@ public sealed partial class WorldState
     /// consulta do dia; fora do hash.</summary>
     [Volatile, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Simulation.Economy.Labor.LaborOfDay? LaborOfDay => LivingWorld.Simulation.Economy.Labor.LaborValueIndex.OfToday(this);
+
+    /// <summary>Quem divide o pote de água com quem, na conta de hoje (de favor e quem acolhe): quem foi morar de favor depois dela só entra na de
+    /// amanhã. Nulo se ninguém a pediu ainda; fora do hash.</summary>
+    [Volatile, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PotPair>? PotsOfDay => LivingWorld.Simulation.Economy.Supply.WaterFetch.PotsOfToday(this);
 
     /// <summary>Os poderes já escolhidos e ainda não usados: entre a escolha e o uso o mundo pode ser salvo, e sem isto quem ia usar o poder
     /// reabria sem saber qual. Nulo quando ninguém está nesse intervalo; fora do hash, como a escolha sempre foi.</summary>

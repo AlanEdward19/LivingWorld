@@ -5,7 +5,7 @@ namespace LivingWorld.Simulation.Population.Naming;
 
 /// <summary>O que a cidade sabe das linhagens no tick (AD-183): por cidade e nome de família, o mais honrado (vivo ou morto,
 /// enquanto lembrado) e o de pior fama (vivo), os dois primeiros de cada para excluir a própria pessoa. Montado na primeira
-/// leitura do tick e reaproveitado até o fim dele: o feito do dia corre a cidade no dia seguinte. Derivado, fora do snapshot
+/// leitura do tick e reaproveitado até o fim dele: o feito do dia corre a cidade no dia seguinte. #771: o tick é o instante, não a hora. Derivado, fora do snapshot
 /// e do hash; o mundo reaberto o remonta no mesmo ponto do tick.</summary>
 internal sealed class LineageFame
 {
@@ -23,16 +23,16 @@ internal sealed class LineageFame
         public double Except(long npc) => FirstNpc == npc ? Second : First;
     }
 
-    private readonly long _tick;
+    private readonly long _tick, _atMs;
     private readonly Dictionary<Guid, Dictionary<string, Top>> _honor = new();
     private readonly Dictionary<Guid, Dictionary<string, Top>> _infamy = new();
 
-    private LineageFame(long tick) => _tick = tick;
+    private LineageFame(long tick, long atMs) => (_tick, _atMs) = (tick, atMs);
 
     public static LineageFame Of(WorldState world, long now)
     {
-        if (world.LineageFameMemo is { } memo && memo._tick == now) return memo;
-        var fame = new LineageFame(now);
+        if (world.LineageFameMemo is { } memo && memo._tick == now && memo._atMs == world.CurrentDate.TotalMilliseconds) return memo;
+        var fame = new LineageFame(now, world.CurrentDate.TotalMilliseconds);
         if (world.Honor is { } honor)
             foreach (var record in honor.Records)
                 if (record.Family.Length > 0)
