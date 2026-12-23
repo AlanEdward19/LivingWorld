@@ -6,6 +6,7 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ public class SavedWithMisplacedPeople1077Tests
     [Fact]
     public void A_world_saved_with_people_off_the_map_opens_with_everyone_in_place_and_goes_on()
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", 2);
+        // o turno de 8 h (#149): com o curto do inverno, todos já se mexeram quando o preço do dia lê onde cada um está, e o mundo quebrado não para
+        var (world, clock) = MenuWorlds.Load("vila-pequena", 2, RoutineProbe.WithoutSeason);
         clock.Run(world, (2 * world.Calendar.HoursPerDay) + 2); // de madrugada: quase todos na cama
         var right = world.Npcs.Where(n => n.IsAlive && n.Interior is not null).ToDictionary(n => n.Id, n => n.CurrentLocation);
         Assert.True(right.Count > 10, $"só {right.Count} dentro de prédio");
