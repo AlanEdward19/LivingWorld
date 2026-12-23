@@ -1,0 +1,209 @@
+extends "res://tests/test_base.gd"
+## #953: quem escala fica encostado na parede sem entrar nela, contorna o beiral por fora, anda nas águas do telhado e volta, sem salto. O que o motor
+## mandaria (contrato do #951) passa pelo caminho do jogo (retrato, diretor, pose) e a conferência é da malha desenhada, contra a casa desenhada.
+
+const ClimbScene := preload("res://Scenes/dev/climb_scene.gd")
+const Skin := preload("res://Scenes/power/climb_skin.gd")
+const ClipProbe := preload("res://Scenes/clip_probe.gd")
+const CameraRig := preload("res://Scenes/camera_rig.gd")
+const PowerDirector := preload("res://Scenes/power/power_director.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const Parse := preload("res://Store/observable_parse.gd")
+const Grid := preload("res://Scenes/grid.gd")
+
+const CLIP_U := 0.02 ## u: a folga de contato do resto do projeto (2 a 3 cm)
+const HOP_U := 0.12 ## u por quadro: mais que isto é salto (o motor passa a beira de uma vez: mais de 0,6)
+const HOUSES := [["gable", 1], ["gable", 2], ["shed", 1], ["shed", 2], ["cottage", 2], ["flat", 1], ["hipped", 2]]
+const SIZE := Vector2i(6, 4)
+
+
+## As quatro paredes: [ponto, para fora, até onde anda no telhado].
+func _walls() -> Array:
+	return [[Vector2(12.6, 14), Vector2(0, 1), Vector2(12.6, 11)], [Vector2(12.6, 10), Vector2(0, -1), Vector2(12.6, 13)],
+		[Vector2(16, 12.3), Vector2(1, 0), Vector2(13, 12.3)], [Vector2(10, 11.7), Vector2(-1, 0), Vector2(13, 11.7)]]
+
+
+## O quanto o ponto está dentro da casa desenhada (u): dentro da planta, abaixo do telhado; fora dela, na espessura do beiral.
+func _inside(skin: Dictionary, p: Vector3) -> float:
+	var top := Skin.surface(skin, p.x, p.z)
+	if skin.cells.has(Vector2i(floori(p.x), floori(p.z))):
+		var side := minf(minf(p.x - 10.0, 10.0 + SIZE.x - p.x), minf(p.z - 10.0, 10.0 + SIZE.y - p.z))
+		return minf(side, (skin.top if is_nan(top) else top) - p.y)
+	if is_nan(top):
+		return 0.0
+	for tile in skin.tiles:
+		var box: AABB = tile.box
+		if box.has_point(p):
+			var under: float = Skin._low(tile.downs, p.x, p.z) if not tile.downs.is_empty() else box.position.y
+			var side := minf(minf(p.x - box.position.x, box.end.x - p.x), minf(p.z - box.position.z, box.end.z - p.z))
+			return minf(side, minf(top - p.y, p.y - under))
+	return 0.0
+
+
+func _deepest(actor, skin: Dictionary) -> Array:
+	var worst := [0.0, ""]
+	for part in ClipProbe.body_meshes(actor):
+		var xf: Transform3D = part.global_transform
+		for p in ClipProbe.mesh_points(part.mesh):
+			var deep := _inside(skin, xf * p)
+			if deep > worst[0]:
+				worst = [deep, ClipProbe.part_label(actor, part)]
+	return worst
+
+
+## O telhado em que se pisa é o desenhado: cada vértice de cima da malha está na altura que a casca diz.
+func test_the_skin_is_the_roof_on_screen() -> void:
+	for kind in HOUSES:
+		var scene := ClimbScene.new()
+		scene.build(tree, kind[0], kind[1], SIZE)
+		var skin := Skin.of(scene.house)
+		check(not skin.is_empty() and not skin.tiles.is_empty(), "%s: há telhado" % [kind])
+		for tile in scene.house.get_meta("roof").tiles:
+			for face in preload("res://Scenes/power/power_room.gd").slopes(tile[0], tile[1]):
+				var middle: Vector3 = (face.points[0] + face.points[1] + face.points[2]) / 3.0
+				check(absf(Skin.surface(skin, middle.x, middle.z) - middle.y) < 0.02, "%s: a água em %s (%.2f)" % [kind, middle, Skin.surface(skin, middle.x, middle.z)])
+		scene.free_all()
+
+
+## A subida e a descida inteiras, em cada casa e parede: nada entra na casa, nada salta, a mão encosta, o pé pisa.
+func test_the_whole_climb_never_enters_the_house_nor_jumps() -> void:
+	NpcActor.frozen = false
+	for kind in HOUSES:
+		for wall in _walls():
+			var scene := ClimbScene.new()
+			scene.build(tree, kind[0], kind[1], SIZE)
+			var skin := Skin.of(scene.house)
+			var worst := [0.0, "", "", 0]
+			var hop := [0.0, "", 0]
+			var last := {"at": Vector3.INF}
+			var off_wall := [0.0, 0]
+			var gap := [0.0, "", 0]
+			var poses := {}
+			scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
+				var actor = scene.actor
+				if actor.power == null:
+					last.at = Vector3.INF
+					return false
+				poses[actor.power.pose] = true
+				var at: Vector3 = actor.power.drawn_at()
+				if last.at != Vector3.INF and at.distance_to(last.at) > hop[0]:
+					hop = [at.distance_to(last.at), "%s %d" % [name, k], i]
+				last.at = at
+				if i % 2 == 0:
+					var deep := _deepest(actor, skin)
+					if deep[0] > worst[0]:
+						worst = [deep[0], deep[1], "%s %d" % [name, k], i]
+				if name == "agarrado" and i > 30: # parado a meia altura: as mãos e os pés na parede
+					for node in actor._rig._hands + actor._rig._ankles:
+						var out: float = (Vector2(node.global_position.x, node.global_position.z) - (wall[0] as Vector2)).dot(wall[1])
+						if out > off_wall[0]:
+							off_wall = [out, i]
+				if name == "em pé" and i > 25: # no telhado: a sola na água
+					for node in actor._rig._ankles:
+						var p: Vector3 = node.global_position
+						var from := absf(p.y - Skin.surface(skin, p.x, p.z) - 0.02 * actor.scale.y)
+						if from > gap[0]:
+							gap = [from, name, i]
+				return false)
+			var where := "%s de %d andar(es), parede %s" % [kind[0], kind[1], wall[1]]
+			check(poses.has("climb"), "%s: tem a pose de escalar (%s)" % [where, poses.keys()])
+			check(not poses.has("hover") and not poses.has("fly") and not poses.has("glide"), "%s: não paira nem voa (%s)" % [where, poses.keys()])
+			check(worst[0] <= CLIP_U, "%s: %.3f u dentro da casa (%s, %s, quadro %d)" % [where, worst[0], worst[1], worst[2], worst[3]])
+			check(hop[0] <= HOP_U, "%s: saltou %.2f u num quadro (%s, quadro %d)" % [where, hop[0], hop[1], hop[2]])
+			check(off_wall[0] > 0.0 and off_wall[0] <= 0.12, "%s: agarrado, a mão ou o pé fica a %.2f u da parede" % [where, off_wall[0]])
+			check(gap[0] <= 0.035, "%s: em pé no telhado, a sola a %.3f u da água" % [where, gap[0]])
+			check(scene.actor.power == null or scene.actor.power.climb == null, "%s: de volta ao chão nada sobra" % where)
+			scene.free_all()
+
+
+## As mãos trocam de lugar com o que o corpo sobe; parado, ficam onde estão, e o corpo está de frente para a parede.
+func test_hands_alternate_with_the_climb_and_hold_when_still() -> void:
+	NpcActor.frozen = false
+	var scene := ClimbScene.new()
+	scene.build(tree, "gable", 2, SIZE)
+	var above := {"side": 0, "swaps": 0}
+	var still := {"from": [], "moved": 0.0}
+	scene.play(Vector2(12.6, 14), Vector2(0, 1), Vector2(12.6, 11), func(name: String, i: int, k: int) -> bool:
+		var hands: Array = scene.actor._rig._hands.map(func(h: Node3D) -> Vector3: return h.global_position)
+		if name == "subindo" and (k == 3 or i > 15):
+			var side := 1 if hands[0].y > hands[1].y else -1
+			if side != above.side:
+				above.side = side
+				above.swaps += 1
+		if name == "agarrado" and i == 30:
+			still.from = hands
+			check(absf(angle_difference(scene.actor.rotation.y, PI)) < 0.05, "de frente para a parede (%.2f)" % scene.actor.rotation.y)
+		elif name == "agarrado" and i > 30:
+			for h in 2:
+				still.moved = maxf(still.moved, hands[h].distance_to(still.from[h]))
+		return k > 3)
+	check(above.swaps >= 6, "as mãos alternam (%d trocas)" % above.swaps)
+	check(still.moved < 0.015, "parado, a mão não sai do lugar (%.3f u)" % still.moved)
+	scene.free_all()
+
+
+## O salto que pousa no telhado: `toHeight` chega ao desenho, o corpo não passa pela água e a aterrissagem é a de sempre.
+func test_a_leap_lands_on_the_roof() -> void:
+	NpcActor.frozen = false
+	eq(PowerDirector.height_m(Parse._air({"kind": "leap", "startMs": 0, "endMs": 1000, "fromHeight": 1.0, "toHeight": 6.0, "apex": 2.0}), 1000.0), 6.0, "o arco acaba na altura em que o motor pousa")
+	var scene := ClimbScene.new()
+	scene.build(tree, "gable", 1, SIZE)
+	var skin := Skin.of(scene.house)
+	var from := Vector2(12.6, 17.0)
+	var to := Vector2(12.6, 13.0)
+	var air := {"kind": "leap", "startMs": 100, "endMs": 1300, "apex": 2.5, "toHeight": scene.top_m(), "toCell": {"x": 12, "y": 12}}
+	var poses := {}
+	var low := 0.0
+	var last := Vector3.INF
+	var hop := 0.0
+	for i in 160:
+		scene.here = from.lerp(to, clampf((scene.clock - 100.0) / 1200.0, 0.0, 1.0))
+		scene.frame(air if scene.clock < 1300.0 else scene.on_roof(), i % 6 == 0)
+		var at: Vector3 = scene.actor.power.drawn_at()
+		poses[scene.actor.power.pose] = true
+		if skin.cells.has(Vector2i(floori(at.x), floori(at.z))):
+			low = maxf(low, Skin.surface(skin, at.x, at.z) - at.y)
+		if last != Vector3.INF:
+			hop = maxf(hop, at.distance_to(last))
+		last = at
+	check(poses.has("land"), "aterrissa (%s)" % [poses.keys()])
+	check(low < 0.03, "não passa pelo telhado (%.3f u)" % low)
+	check(hop < 0.25, "sem salto (%.2f u num quadro)" % hop)
+	check(absf(last.y - Skin.surface(skin, last.x, last.z)) < 0.01, "e fica de pé na água")
+	scene.free_all()
+
+
+## O corpo no telhado e na parede está fora do prédio para a câmera: ela não o abre nem entra nele.
+func test_the_camera_stays_out_of_the_house() -> void:
+	NpcActor.frozen = false
+	for kind in HOUSES:
+		var scene := ClimbScene.new()
+		scene.build(tree, kind[0], kind[1], SIZE)
+		var skin := Skin.of(scene.house)
+		var boxes: Array = Skin.slabs(skin).map(func(slab: AABB) -> Array: return [ClimbScene.ID, slab, slab, []])
+		for wall in _walls():
+			scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, _k: int) -> bool:
+				if i % 15 != 0 or name == "chão" or scene.actor.power == null:
+					return false
+				var eye: Vector3 = scene.actor.power.drawn_at() + Vector3(0, 1.15, 0)
+				check(CameraRig.containing(eye, boxes).is_empty(), "%s, %s: o olho não está dentro da casa" % [kind, name])
+				for yaw in [0.0, 1.5, 3.0, 4.6]:
+					var plan := CameraRig.plan_third(eye, yaw, -0.25, 4.0, boxes)
+					var back := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.25) * Vector3(0, 0, 1)
+					var spot: Vector3 = eye + Vector3(0, plan.lift, 0) + Basis(Vector3.UP, yaw) * Vector3.RIGHT * float(plan.shoulder) + back * float(plan.arm)
+					check(_inside(skin, spot) <= 0.0, "%s, %s, rumo %.1f: a câmera entra na casa (%s)" % [kind, name, yaw, spot])
+				return false)
+		scene.free_all()
+
+
+## Sem ninguém escalando nada nasce: nem no corpo que voa, nem no prédio.
+func test_nobody_climbing_costs_nothing() -> void:
+	NpcActor.frozen = false
+	var scene := ClimbScene.new()
+	scene.build(tree, "gable", 1, SIZE)
+	scene.here = Vector2(12.6, 15.0)
+	for i in 30:
+		scene.frame({"kind": "flight", "height": 3.0}, i % 6 == 0)
+		check(scene.actor.power.climb == null, "quem voa não tem escalada")
+	check(not scene.house.has_meta("climb_skin"), "a casa só é medida quando alguém sobe nela")
+	scene.free_all()

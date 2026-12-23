@@ -1963,6 +1963,8 @@ func _reconcile_placement() -> void:
 
 
 const BodyScope := preload("res://Scenes/body_scope.gd")
+const PowerClimb := preload("res://Scenes/power/power_climb.gd")
+const ClimbSkin := preload("res://Scenes/power/climb_skin.gd")
 var body_scope := BodyScope.new() ## #237: ponto de apoio da câmera e o escopo que a posição do corpo pede
 var _last_body_height := 0.0
 var _last_body_scale := Vector3.ONE
@@ -2098,7 +2100,7 @@ func _player_view_effects() -> void:
 			own.rotation.y = rig.yaw + PI
 		own.running = player_hud.running and own.is_moving()
 	if own != null and not inside and rig.mode == rig.THIRD and rig.camera.is_inside_tree(): # #227: a translucidez só no que fica entre a câmera e o corpo
-		world_view.buildings.set_cover_segment(rig.camera.global_position, own.position + Vector3(0, rig.eye_height() * 0.55, 0))
+		world_view.buildings.set_cover_segment(rig.camera.global_position, (own.position if own.power == null else own.power.drawn_at()) + Vector3(0, rig.eye_height() * 0.55, 0))
 	else:
 		world_view.buildings.clear_cover_segment()
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo
@@ -2121,6 +2123,7 @@ func camera_blockers() -> Array:
 	if world_view == null or world_view.buildings == null:
 		return out
 	var near: Vector3 = rig.target
+	var climbed: int = PowerClimb.building_of(rig.following) if rig.fx_lifts else -1 # #953
 	for id in world_view.buildings.nodes:
 		if stage != null and stage.active and id == stage.covered_building:
 			continue # a casa em foco substitui este prédio
@@ -2131,6 +2134,10 @@ func camera_blockers() -> Array:
 		var center := box.get_center()
 		var reach: float = rig.third_distance() + box.size.length() * 0.5 + 1.0
 		if absf(center.x - near.x) > reach or absf(center.z - near.z) > reach:
+			continue
+		if id == climbed: # quem está agarrado nele ou no telhado está fora dele: contam a parede e as águas, não a caixa até a cumeeira
+			for slab in ClimbSkin.slabs(ClimbSkin.of(node)):
+				out.append([id, slab, slab, []])
 			continue
 		out.append([id, box, node.get_meta("shell", box.grow(Grid.units(0.3))), node.get_meta("walls", [])]) # AD-197s: [id, caixa (onde o corpo está), casca (o que a câmera não toca), paredes (AD-197s2)]
 	return out

@@ -43,6 +43,9 @@ var lift := 0.0 ## u acima do chão (voo, salto): só o desenho sobe
 var high := 0.0 ## u acima do chão que já vêm na posição do corpo (a viagem voando de um NPC)
 var heat := 0.0 ## 0..1: a energia que o corpo junta antes da troca (o efeito `transform` manda)
 
+var climb = null ## #953: `PowerClimb` de quem escala uma parede ou está num telhado; nulo em todos os outros
+var carry := Vector3.ZERO ## #953: o quanto o desenho está ao lado do lugar do motor (encostado na parede, por fora do beiral), no mundo
+
 var solids: Array = [] ## o que está de pé por perto (`power_room.gd`), no mundo; vazio em campo aberto
 
 var _shift := Vector3.ZERO ## o quanto o desenho saiu do lugar do motor para não entrar em nada (mundo)
@@ -71,7 +74,11 @@ func _init(actor) -> void:
 
 ## Nada mais a mostrar: o dono pode soltar.
 func idle() -> bool:
-	return form.is_empty() and pose == "" and _now.is_empty() and heat == 0.0 and _flash <= 0.0 and _swap >= 1.0 and lift == 0.0
+	return form.is_empty() and pose == "" and _now.is_empty() and heat == 0.0 and _flash <= 0.0 and _swap >= 1.0 and lift == 0.0 and climb == null
+
+
+func on_wall() -> bool:
+	return climb != null and climb.mode == climb.WALL
 
 
 ## ---- forma --------------------------------------------------------------------------------------------------------------
@@ -162,6 +169,9 @@ func remove() -> void:
 	pose = ""
 	_now = {}
 	lift = 0.0
+	climb = null
+	carry = Vector3.ZERO
+	_open_palms()
 	_shift = Vector3.ZERO
 	_flash = 0.0
 	heat = 0.0
@@ -343,25 +353,49 @@ func apply(dt: float) -> void:
 	a._hair_mesh.rotation = Vector3(sin(_pulse * 23.0) * 0.045 - 0.03, 0, sin(_pulse * 17.0 + 1.0) * 0.05) * blown
 	if pose == "land" and _clock >= Poses.LAND_S:
 		strike_pose("")
+	if climb != null and climb.mode in [climb.WALL, climb.BACK]: # #953: de frente para a parede, vá para onde for
+		a.rotation.y = climb.yaw
 	if pose != "" or not _now.is_empty():
 		_pose(dt)
-	elif lift > 0.0:
+	elif lift > 0.0 or carry != Vector3.ZERO:
 		_raise(lift)
+	if climb != null and climb.treading() and not pose in Poses.AIRBORNE:
+		_tilt_soles(climb.tilt())
 	if not _parts.is_empty():
 		_hang(dt)
 
 
 ## Onde o corpo é desenhado: a posição do motor com a altura do voo.
 func drawn_at() -> Vector3:
-	return _actor.position + Vector3(0, lift * _actor.scale.y, 0)
+	return _actor.position + carry + Vector3(0, lift * _actor.scale.y, 0)
 
 
 func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
-	_actor._body.position.y += by
+	var off: Vector3 = Vector3(0, by, 0) + _actor.basis.inverse() * carry
+	_actor._body.position += off
 	for leg in _actor._legs:
-		leg.position.y += by
+		leg.position += off
 	if _rigged():
-		_actor._rig._pelvis.position.y += by
+		_actor._rig._pelvis.position += off
+
+
+## #953: no telhado inclinado a sola acompanha a água.
+func _tilt_soles(to: Basis) -> void:
+	if not _rigged():
+		return
+	for i in 2:
+		var shin: Basis = _actor._legs[i].basis * _actor._rig._knees[i].basis
+		_actor._rig._ankles[i].basis = shin.inverse() * to * shin * _actor._rig._ankles[i].basis
+
+
+var _palm := 0.0 ## #953: 0..1: o quanto a mão se espalma na parede
+
+
+func _open_palms() -> void:
+	if _palm > 0.0 and _actor._rig != null:
+		for hand in _actor._rig._hands:
+			hand.basis = Basis()
+	_palm = 0.0
 
 
 func _pose(dt: float) -> void:
@@ -379,7 +413,8 @@ func _pose(dt: float) -> void:
 		if _out >= EXIT_S:
 			_now = {}
 			_shift = Vector3.ZERO
-			if lift > 0.0:
+			_open_palms()
+			if lift > 0.0 or carry != Vector3.ZERO:
 				_raise(lift)
 			return
 		_mix(base, clampf(dt / maxf(EXIT_S - _out + dt, dt), 0.0, 1.0))
@@ -387,6 +422,8 @@ func _pose(dt: float) -> void:
 
 
 func _goal(name: String, t: float, turning: float) -> Dictionary:
+	if name == "climb" and climb != null:
+		return climb.goal(t)
 	var goal := Poses.target(name, t, power, turning)
 	if other_hand and name in SIDED:
 		goal = Poses.mirror(goal)
@@ -394,6 +431,11 @@ func _goal(name: String, t: float, turning: float) -> Dictionary:
 		var to: Vector3 = (aim - _actor.position) * Vector3(1, 0, 1)
 		if to.length() > AIM_MIN_U:
 			goal = Poses.face(goal, angle_difference(_actor.rotation.y, atan2(to.x, to.z)))
+	if climb != null and climb.treading() and not name in Poses.AIRBORNE: # #953: o quadril desce até o pé mais baixo na água do telhado (cada pé acha a dele em `_draw`)
+		goal.hip.y += minf(0.0, minf(climb.rise(goal.feet[0]), climb.rise(goal.feet[1])))
+		for i in 2:
+			if goal.hands[i].y < 0.2: # o punho do pouso
+				goal.hands[i].y += climb.rise(goal.hands[i])
 	return goal
 
 
@@ -415,6 +457,8 @@ func _read() -> Dictionary:
 			out.hands.append(arm * Vector3(0, -0.31, 0))
 			out.feet.append(leg * Vector3(0, -0.34, 0))
 			out.soles.append(Quaternion.IDENTITY)
+		if a.probe_now and _rigged(): # o chão sob cada pé entra em `_draw`: aqui ele sai, para não contar duas vezes na volta à pose de sempre
+			out.feet[i].y -= a.foot_ground(out.feet[i].z, out.feet[i].x)
 	return out
 
 
@@ -422,6 +466,8 @@ func _read() -> Dictionary:
 func _grip(goal: Dictionary) -> void:
 	goal.body = Quaternion.from_euler(goal.body)
 	goal.head = Quaternion.from_euler(goal.head)
+	if goal.has("soles"):
+		return
 	goal.soles = []
 	for i in 2:
 		var sole := Quaternion.from_euler(Vector3(goal.toes[i], goal.get("yaw", 0.0), 0))
@@ -439,7 +485,7 @@ func _mix(goal: Dictionary, w: float) -> void:
 
 ## O ponto do boneco (o alvo da pose) no mundo, já com a altura do voo.
 func _world(p: Vector3, off: Vector3 = Vector3.ZERO) -> Vector3:
-	return _actor.position + _actor.basis * (p + Vector3(0, lift, 0)) + off
+	return _actor.position + carry + _actor.basis * (p + Vector3(0, lift, 0)) + off
 
 
 ## O tronco (do quadril ao alto da cabeça) e as pernas daquela pose, em trechos no mundo.
@@ -542,7 +588,13 @@ func _settle_joints(a, rig, hip: Vector3) -> Vector3:
 func _draw(a, dt: float) -> void:
 	var rig = a._rig if _rigged() else null
 	var hands := _fit(dt)
-	var off: Vector3 = Vector3(0, lift, 0) + a.basis.inverse() * _shift
+	var walled := on_wall()
+	var roofed: bool = climb != null and climb.treading()
+	if _palm > 0.0 and climb == null: # largou a parede: a mão volta ao de sempre
+		_open_palms()
+	elif climb != null:
+		_palm = move_toward(_palm, 1.0 if walled else 0.0, dt * 6.0)
+	var off: Vector3 = Vector3(0, lift, 0) + a.basis.inverse() * (_shift + carry)
 	var turned := Basis(_now.body as Quaternion)
 	var hip: Vector3 = _now.hip + off
 	var leg_x: float = rig._leg_x if rig != null else a.LEG_X
@@ -552,11 +604,13 @@ func _draw(a, dt: float) -> void:
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var arm: Node3D = a._arms[i]
-		var hand: Vector3 = a._body.transform.affine_inverse() * (hands[i] + off) - arm.position
+		var hand: Vector3 = a._body.transform.affine_inverse() * ((climb.keep_out(hands[i], climb.HAND.z) if walled else hands[i]) + off) - arm.position
 		var root: Vector3 = hip + turned * Vector3(side * leg_x, 0, 0)
-		var foot: Vector3 = _now.feet[i] + off
-		foot.y = maxf(foot.y, _sole_need(Basis(_now.soles[i] as Quaternion)))
-		if rig != null and a.probe_now: # #611: na margem cada pé da pose acha o chão dele
+		var foot: Vector3 = (climb.keep_out(_now.feet[i], climb.FOOT.z) if walled else _now.feet[i]) + off
+		foot.y = maxf(foot.y, (lift if roofed else 0.0) + _sole_need(Basis(_now.soles[i] as Quaternion)))
+		if roofed: # #953: e no telhado, a água dele
+			foot.y += climb.rise(_now.feet[i])
+		elif rig != null and a.probe_now: # #611: na margem cada pé da pose acha o chão dele
 			foot.y += a.foot_ground(foot.z, foot.x)
 		var leg: Node3D = a._legs[i]
 		leg.position = root
@@ -567,6 +621,9 @@ func _draw(a, dt: float) -> void:
 		var sol := _elbow(i, arm.position, hand)
 		arm.basis = sol.basis
 		rig._elbows[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
+		if climb != null:
+			var bare: Basis = (turned * (sol.basis as Basis) * rig._elbows[i].basis).orthonormalized()
+			rig._hands[i].basis = Basis(Quaternion.IDENTITY.slerp((bare.inverse() * climb.palm(i)).get_rotation_quaternion(), _palm))
 		sol = Pose.solve_limb(foot - root, Pose.THIGH, Pose.SHIN, turned * (_now.knees[i] as Vector3) if pose in Poses.AIRBORNE else _now.knees[i])
 		leg.basis = sol.basis
 		var knee := Basis(Vector3.RIGHT, float(sol.flex))

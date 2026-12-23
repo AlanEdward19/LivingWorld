@@ -8,6 +8,7 @@ const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const PowerSound := preload("res://Scenes/power/power_sound.gd")
 const PowerPlay := preload("res://Scenes/power/power_play.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
+const ClimbSkin := preload("res://Scenes/power/climb_skin.gd")
 const FxKit := preload("res://Scenes/power/fx_kit.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
@@ -65,6 +66,8 @@ static func _build(app, catalog) -> void:
 	director.node_of = func(id: int) -> Variant: return app.world_view.npc_nodes.get(id)
 	director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread(app.world_view.building_nodes, id, path, wish)
 	director.solids_of = func(at: Vector3, reach: float) -> Array: return Room.around(at, reach, app.world_view.building_nodes, app.world_view.npcs.room)
+	director.building_at = func(id: int) -> Variant: return app.world_view.building_nodes.get(id)
+	director.roof_at = func(at: Vector3) -> float: return ClimbSkin.roof_under(app.world_view.building_nodes, at)
 	app.world_view.npcs.powers = director
 	director.woke = func(on: bool) -> void:
 		app.world_view.npcs.powers_on = on

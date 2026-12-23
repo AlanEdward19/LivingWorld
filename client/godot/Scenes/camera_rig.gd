@@ -583,7 +583,7 @@ func _process(delta: float) -> void:
 		# no modo do jogador a câmera cola no corpo (o corpo já anda suave pela previsão); na isométrica, segue devagar
 		var aim: Vector3 = following.position
 		if fx_lifts and following.get("power") != null: # #692: quem voa leva a câmera junto
-			aim.y += following.power.lift * following.scale.y
+			aim = following.power.drawn_at()
 		if scene_framing and framing_with != null and is_instance_valid(framing_with) and framing_with != following:
 			aim = aim.lerp(framing_with.position, 0.5) # #246: os dois corpos da interação no quadro
 		target = aim if mode != ISO else target.lerp(aim, clampf(delta * 6.0, 0.0, 1.0))
