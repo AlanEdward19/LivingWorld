@@ -692,18 +692,19 @@ func test_walking_in_through_the_door_neither_sticks_nor_jumps_nor_cuts_the_lint
 			walls.append({"a": {"x": -1, "y": y}, "b": {"x": 0, "y": y}, "material": 1})
 	var plan := {"building": 1, "floors": 1, "occupants": [],
 		"layout": [{"level": 0, "cells": cells, "walls": walls, "doors": [{"a": {"x": -1, "y": 2}, "b": {"x": 0, "y": 2}}]}]}
-	for side in [0, 30, 120, 150, 180, 330]:
-		for gap in [0.0, 3.0]: # o vizinho da frente, a estes metros das costas do corpo (0: nenhum)
-			for focus_at in [0, 4, 12]:
-				var got := _walk_in(plan, side, gap, focus_at)
-				var what := "câmera a %d° da porta, vizinho a %s m, foco no quadro %d" % [side, gap, focus_at]
-				eq(got.touched, "", "%s: fora da verga e das paredes" % what)
-				check(got.closest > 0.6, "%s: a câmera não cola na cabeça (%.2f m)" % [what, got.closest])
-				check(got.jump < 1.0, "%s: sem salto (%.2f m num quadro)" % [what, got.jump])
+	for pitch in [-35, -15, 0]:
+		for side in range(0, 360, 30):
+			for gap in [0.0, 3.0]: # o vizinho da frente, a estes metros das costas do corpo (0: nenhum)
+				for focus_at in [0, 4, 12]:
+					var got := _walk_in(plan, pitch, side, gap, focus_at)
+					var what := "olhar a %d°, câmera a %d° da porta, vizinho a %s m, foco no quadro %d" % [pitch, side, gap, focus_at]
+					eq(got.touched, "", "%s: fora da verga e das paredes" % what)
+					check(got.closest > 0.6, "%s: a câmera não cola na cabeça (%.2f m)" % [what, got.closest])
+					check(got.jump < 1.5, "%s: sem salto (%.2f m num quadro)" % [what, got.jump])
 	Grid.floor_meters = kept
 
 
-func _walk_in(plan: Dictionary, side: int, gap: float, focus_at: int) -> Dictionary:
+func _walk_in(plan: Dictionary, pitch: int, side: int, gap: float, focus_at: int) -> Dictionary:
 	var view := InteriorView.new()
 	tree.root.add_child(view)
 	view.show_interior(plan, Vector2i.ZERO, ActionLabels.new())
@@ -724,13 +725,14 @@ func _walk_in(plan: Dictionary, side: int, gap: float, focus_at: int) -> Diction
 	rig.blockers = func() -> Array: return seen.boxes
 	rig.set_mode(rig.THIRD)
 	rig.yaw = deg_to_rad(-90.0 + side)
+	rig.pitch = deg_to_rad(pitch)
 	rig.follow(body)
 	for frame in 120:
 		rig._process(1.0 / 30.0)
 	var out := {"touched": "", "closest": INF, "jump": 0.0}
 	var last := _camera_world(rig).origin
 	for frame in 75:
-		body.position.x = lerpf(-0.5, 0.5, minf((frame + 1) / 12.0, 1.0)) # uma célula em 0,4 s
+		body.position.x = lerpf(-0.5, 0.5, minf((frame + 1) / 10.5, 1.0)) # uma célula em 0,35 s
 		if frame == focus_at:
 			seen.boxes = near + [[-1, floor_box, floor_box, view.wall_boxes(), true, view.room_boxes()]]
 			view.immersive = true
@@ -741,15 +743,21 @@ func _walk_in(plan: Dictionary, side: int, gap: float, focus_at: int) -> Diction
 		out.jump = maxf(out.jump, at.distance_to(last) * Grid.cell_meters)
 		out.closest = minf(out.closest, at.distance_to(rig.target + Vector3(0, rig.eye_height(), 0)) * Grid.cell_meters)
 		last = at
-		if frame >= focus_at and out.touched == "":
+		var solids: Array = []
+		if frame >= focus_at:
 			view.update_near(at)
-			var solids: Array = []
 			for wall in view._walls:
 				var node: MeshInstance3D = wall.node
 				if node.visible:
 					var size: Vector3 = (wall.mesh as BoxMesh).size
 					solids.append(["verga" if wall.get("lintel", false) else "parede", AABB(node.position - size * 0.5, size)])
-			out.touched = _touch(rig, solids)
+		elif house.has_point(rig.target): # já dentro, com a casa ainda fechada por fora
+			for wall: AABB in view.wall_boxes():
+				solids.append(["parede", wall])
+		else:
+			solids.append(["prédio", house])
+		if out.touched == "" and _touch(rig, solids) != "":
+			out.touched = "%s no quadro %d (câmera em %s)" % [_touch(rig, solids), frame, at]
 	view.release_guided()
 	view.free()
 	body.free()

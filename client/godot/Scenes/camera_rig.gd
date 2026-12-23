@@ -778,6 +778,8 @@ func _spring_arm(delta: float) -> void:
 	var ahead := boxes.filter(func(entry): return not (entry[1] as AABB).has_point(eye)) if not within.is_empty() or _indoor else boxes
 	_reach = _next_reach(ahead, 0.0 if was_snap else delta)
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
+	if (_entering > 0.0 or _trans > 0.0) and not was_snap:
+		_reach = _past_walls(head, third_offset() + _slide, _reach, body_center, boxes)
 	var seen := covering(head + (third_offset() + _slide) * _reach, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
 	if seen != _see_through:
 		_see_through = seen
@@ -932,6 +934,25 @@ static func slide(from: Vector3, path: Vector3, boxes: Array, pad: float) -> Vec
 		if not moved:
 			break
 	return to - from
+
+
+## #655: entrando em casa, a câmera cruza a espessura da parede de uma vez: parada dentro dela, só para do lado de dentro. O resto do caminho é suave.
+func _past_walls(head: Vector3, path: Vector3, part: float, body: Vector3, boxes: Array) -> float:
+	var pad := Grid.units(REACH_PAD_M)
+	for entry in boxes:
+		if entry.size() < 4 or not (entry[1] as AABB).grow(pad).has_point(body):
+			continue
+		for again in 2: # a segunda volta pega a parede que faz quina com a primeira
+			for wall: AABB in entry[3]:
+				var thick := wall.grow(pad)
+				if thick.has_point(head) or not thick.has_point(head + path * part):
+					continue
+				var face = thick.intersects_segment(head, head + path * part)
+				if face != null:
+					part = head.distance_to(face) / path.length() * 0.999
+	if part < _reach:
+		_reach_d = part * path.length()
+	return part
 
 
 ## #641: o caminho da cabeça à câmera da 3ª pessoa no mundo (giro, inclinação, ombro, subida e braço de agora, sem o encurtar).
