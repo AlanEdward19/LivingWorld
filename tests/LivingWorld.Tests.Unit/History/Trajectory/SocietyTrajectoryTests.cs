@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Founding;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.History.Books;
 using LivingWorld.Simulation.History.Causality;
 using LivingWorld.Simulation.History.Queries;
@@ -312,6 +313,40 @@ public class SocietyTrajectoryTests
         var told = new Story();
         Tell(told, told.Daughter, WorldEventKind.Homicide);
         Assert.Equal(nameof(WorldEventKind.Homicide), Assert.Single(SocietyTaleQuery.Of(told.World, told.Daughter.Id).Value!).Kind);
+    }
+
+    /// <summary>O registro lê o primeiro número do evento como o de uma pessoa (#856, #969, #970). O par de mutação: a linha de gente entra.</summary>
+    [Theory]
+    [InlineData(WorldEventKind.OutbreakStarted, "0|1|x", false)] // a doença 0 não é a pessoa 0
+    [InlineData(WorldEventKind.OutbreakEnded, "0|x|5", false)]
+    [InlineData(WorldEventKind.Evicted, "0|3", false)] // nem a casa 0
+    [InlineData(WorldEventKind.Birth, "9|0|1", false)] // ninhada
+    [InlineData(WorldEventKind.Birth, "9|0", false)] // muda
+    [InlineData(WorldEventKind.Starvation, "0", false)] // o bicho 0 morreu; a pessoa 0 está viva
+    [InlineData(WorldEventKind.Death, "0", false)]
+    [InlineData(WorldEventKind.OutbreakStarted, "7|0|x", true)] // gravado com o primeiro doente
+    [InlineData(WorldEventKind.OutbreakStarted, "0|0|x", true)] // a doença e o doente têm o mesmo número
+    [InlineData(WorldEventKind.Evicted, "7|3", true)]
+    [InlineData(WorldEventKind.Birth, "9|0|1|2", true)]
+    [InlineData(WorldEventKind.Starvation, "0|fome|x", true)]
+    public void The_tales_leave_out_what_the_record_pins_on_the_wrong_person(WorldEventKind kind, string payload, bool told)
+    {
+        var s = new Story();
+        var fact = new Fact(s.World.NextFactIdAndAdvance(), 5, kind, [s.Founder.Id], s.Daughter.Id, 0.9, payload);
+        s.World.AddFact(fact);
+        CanonSlotManager.Admit(s.Daughter, new ReportState(s.World.NextReportIdAndAdvance(), fact.Id, s.Daughter.Id, TransmissionMediumType.OralTradition, 0, 0.9, 5, 5), s.World.HistoryRules, 5);
+        Assert.Equal(told, SocietyTaleQuery.Of(s.World, s.Daughter.Id).Value!.Count == 1);
+    }
+
+    [Fact]
+    public void A_real_death_written_with_only_the_number_is_still_told()
+    {
+        var s = new Story();
+        s.Founder.Die(s.World.CurrentDate);
+        var fact = SignificanceCalculator.TryRecord(new WorldEvent(s.World.CurrentDate.TotalHours, WorldEventKind.Death, $"{s.Founder.Id.Value}"), s.World,
+            HistoryRules.Default with { SkeletonSignificanceThreshold = 0 }).Value!;
+        Assert.True(FactPeople.AreRight(fact, s.World));
+        Assert.False(FactPeople.AreRight(fact with { Tick = fact.Tick + 1 }, s.World));
     }
 
     [Fact]

@@ -9,7 +9,8 @@ namespace LivingWorld.Simulation.History.Trajectory;
 public sealed record SocietyTale(long ReportId, string Kind, long ToldTick, double ToldMagnitude);
 
 /// <summary>A trajetória de uma cidade como os moradores a contam (issue #125): o cânone vivo dela, por <see cref="HistoryBeliefQuery"/>,
-/// na ordem em que eles dizem que aconteceu. Fato que ninguém dali conhece não tem relato no cânone e não aparece. A versão verdadeira
+/// na ordem em que eles dizem que aconteceu. Fato que ninguém dali conhece não tem relato no cânone e não aparece; nem o que a memória atribui à pessoa ou à cidade errada
+/// (<see cref="FactPeople"/>). A versão verdadeira
 /// é outra consulta (<see cref="SocietyTrajectoryQuery"/>), com escopo de motor; as duas nunca se misturam.</summary>
 public static class SocietyTaleQuery
 {
@@ -20,7 +21,7 @@ public static class SocietyTaleQuery
         foreach (var slot in home.CanonSlots)
         {
             var belief = HistoryBeliefQuery.BeliefOf(world, city, slot.OriginFactId);
-            if (!belief.IsSuccess || world.FindFact(slot.OriginFactId) is not { } origin) continue;
+            if (!belief.IsSuccess || world.FindFact(slot.OriginFactId) is not { } origin || !FactPeople.AreRight(origin, world)) continue;
             var told = belief.Value!;
             tales.Add(new SocietyTale(told.ReportId.Value, origin.Kind.ToString(), told.DistortedTick, told.DistortedMagnitude));
         }
