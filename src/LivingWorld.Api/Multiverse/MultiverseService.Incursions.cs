@@ -653,7 +653,7 @@ public sealed partial class MultiverseService
             record.OutcomeId, record.Outcome is { } kind ? Camel(kind.ToString()) : null, record.EndedElapsedMs + viewer, record.Lost,
             Waiting: !record.Over && (record.OutcomeId is not null || record.DeadlineElapsedMs > record.StartElapsedMs + IncursionTimes.LengthMs(record.Stages, dayMs)),
             DaysLeft: IncursionBook.DaysLeft(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs)),
-            Owing: IncursionBook.Owing(registry, record, rules, dayMs));
+            Owing: IncursionBook.Owing(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs)));
     }
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];

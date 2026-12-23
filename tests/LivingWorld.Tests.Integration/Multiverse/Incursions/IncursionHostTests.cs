@@ -462,7 +462,7 @@ public class IncursionHostTests
         var line = Forgotten(host, 60);
         var ordered = Ordered(host, with: line);
         long deadline = ordered.DeadlineMs;
-        Assert.True(ordered.Owing);
+        Assert.False(ordered.Owing); // deve 60 dias, mas a 30 por dia chega a tempo
         host.Service.Remove(Guid.NewGuid()); // um pedido qualquer espera a fatia do dia
         long before = Owes(host, line), most = 0;
         host.LiveWaiting(8, () =>
@@ -474,7 +474,7 @@ public class IncursionHostTests
         Assert.True(most is > 0 and <= 30, $"{most} dias numa fatia");
         Assert.True(Owes(host, line) <= 3, $"{Owes(host, line)} dias devidos na véspera");
         var eve = Only(host);
-        Assert.Equal(((long?)null, 1L, false), (eve.EndedMs, eve.DaysLeft, eve.Owing)); // o último dia ainda conta como um, mas nada mais segura a colisão
+        Assert.Equal(((long?)null, 1L, false), (eve.EndedMs, eve.DaysLeft, eve.Owing)); // o último dia ainda conta como um, mas nada segura a colisão
         host.LiveWaiting(1);
         Assert.Equal(deadline, Only(host).EndedMs);
     }
@@ -488,6 +488,7 @@ public class IncursionHostTests
         var line = Forgotten(host, 60);
         var ordered = Ordered(host, with: line);
         long deadline = ordered.DeadlineMs;
+        Assert.True(ordered.Owing);
         Assert.Equal(20, ordered.DaysLeft); // 60 devidos, 2 podem esperar: 4 por dia contra 1 do relógio
         Assert.False(host.Library.Waits!()); // o mundo aberto segue enquanto o outro vive
         host.LiveWaiting(10);
@@ -495,7 +496,12 @@ public class IncursionHostTests
         Assert.Equal(("overlap", (long?)null), (view.Stage, view.EndedMs));
         Assert.True(view.Waiting && view.Owing && view.DeadlineMs > deadline, $"{view.DeadlineMs} {deadline} {view.Owing}");
         if (host.Service.CurrentJob is { Done: false, Stage: "catchingUp" } slice) Assert.True(host.Service.Cancel(slice.JobId, Player).Ok);
-        for (int day = 0; day < 40 && Only(host).EndedMs is null; day++) host.LiveWaiting(1);
+        for (int day = 0; day < 40 && Only(host) is { EndedMs: null }; day++)
+        {
+            view = Only(host);
+            host.LiveWaiting(1);
+        }
+        Assert.Equal((false, 1L), (view.Owing, view.DaysLeft)); // no dia em que ela vem, a tela já sabe que vem
         view = Only(host);
         Assert.Equal("merged", view.OutcomeKind);
         Assert.True(view.EndedMs > deadline);

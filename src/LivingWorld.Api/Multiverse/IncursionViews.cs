@@ -4,7 +4,7 @@ namespace LivingWorld.Api.Multiverse;
 /// as do universo aberto. <c>Stage</c>: o id da etapa, ou <c>ended</c>; <c>Progress</c>: do começo ao prazo; <c>Grip</c>: a força que ainda junta os dois (zero os
 /// solta); <c>Relief</c>: o que já foi tirado dela; <c>Sky</c>: quanto o outro mundo aparece no céu agora (0 a 1); <c>LostUniverseId</c>: o universo que acabou;
 /// <c>Waiting</c>: o prazo passou e a colisão espera o outro universo viver o tempo que deve (o andamento está em <c>jobs/current</c>); <c>DaysLeft</c>: quantos dias
-/// faltam para a colisão, contando esse tempo (o dia que corre conta inteiro); <c>Owing</c>: o outro lado ainda deve dias demais, e no prazo a colisão esperaria.</summary>
+/// faltam para a colisão, contando esse tempo (o dia que corre conta inteiro); <c>Owing</c>: nem com o que vive por dia o outro lado chega ao prazo, e a colisão esperaria.</summary>
 public sealed record IncursionView(
     string Id, IReadOnlyList<Guid> Universes, string CauseId, string Stage, double Progress, IReadOnlyList<IncursionContactView> Contact, long StartMs, long DeadlineMs,
     IReadOnlyList<IncursionOutcomeView> Outcomes, IncursionCauseView Cause, IReadOnlyList<IncursionStageView> Stages, double Grip, double Relief, double Sky, string StageName,
