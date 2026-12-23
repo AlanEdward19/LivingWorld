@@ -1,0 +1,318 @@
+extends Node3D
+## #692 (ADR-0075): a camada de poderes: recebe "este efeito, deste corpo até ali" e desenha pelo dado (`Presentation`). Não decide nada do
+## mundo: o que existe e quando vem da projeção `power {...}` do motor.
+## Orçamento declarado: no máximo MAX_EFFECTS vivos, MAX_DRAWS desenhos e MAX_LIGHTS luzes. As peças são nós emprestados de uma reserva só
+## (qualquer peça serve a qualquer efeito); passou do orçamento, o efeito novo perde as peças menos importantes e o mais velho de um golpe
+## só dá a vez. Sem efeito vivo não há processo por quadro nem nó criado.
+
+const Fx := preload("res://Scenes/power/power_fx.gd")
+const Kit := preload("res://Scenes/power/fx_kit.gd")
+const Presentation := preload("res://Scenes/power/presentation.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
+## Um interpretador por `kind`. Efeito novo é só dado; `kind` novo é um arquivo a mais aqui.
+const KINDS := {"aura": preload("res://Scenes/power/kinds/aura.gd"), "beam": preload("res://Scenes/power/kinds/beam.gd"),
+	"projectile": preload("res://Scenes/power/kinds/projectile.gd"), "burst": preload("res://Scenes/power/kinds/burst.gd"),
+	"trail": preload("res://Scenes/power/kinds/trail.gd"), "tether": preload("res://Scenes/power/kinds/tether.gd"),
+	"transform": preload("res://Scenes/power/kinds/transform.gd"), "shield": preload("res://Scenes/power/kinds/shield.gd"),
+	"eyes": preload("res://Scenes/power/kinds/eyes.gd"), "ground": preload("res://Scenes/power/kinds/ground.gd"),
+	"sky": preload("res://Scenes/power/kinds/sky.gd"), "portal": preload("res://Scenes/power/kinds/portal.gd")}
+
+const MAX_EFFECTS := 64
+const MAX_DRAWS := 200
+const MAX_LIGHTS := 8
+const MIN_PARTS := 1 ## com o orçamento apertado cada efeito ainda desenha o essencial
+const FAR_U := 34.0 ## além disso (u da câmera) o efeito nasce só com as peças principais
+const SHAKE_FULL_U := 8.0 ## até aqui o tremor chega inteiro; some em SHAKE_GONE_U
+const SHAKE_GONE_U := 40.0
+const FOV_BACK := 5.0 ## por segundo: a volta do campo de visão
+
+signal sounded(effect: Dictionary, stage: String, at: Vector3) ## o som liga aqui: stage = charge, fire, impact, loop
+
+var catalog = Presentation.new()
+var ground_at := Callable() ## (Vector3) -> altura do chão ou NAN
+var eye := Callable() ## () -> Vector3: onde está a câmera (tremor, som e detalhe pela distância)
+var shake_cb := Callable()
+var fov_cb := Callable() ## (graus)
+var calm := false ## Opções: "Reduzir clarões": brilho mais baixo, sem clarão branco, sem tremor nem golpe de campo de visão
+var hold := 0.0 ## s que faltam da pausa de impacto (só o desenho espera; o motor segue)
+
+var _live: Array = [] ## Fx vivos, do mais velho ao mais novo
+var _free: Array[MeshInstance3D] = []
+var _made := 0
+var _lights: Array[OmniLight3D] = []
+var _free_lights: Array[OmniLight3D] = []
+var _next := 1
+var _fov := 0.0
+var _used := 0 ## peças emprestadas agora
+
+
+func _init() -> void:
+	name = "PowerLayer"
+
+
+func _ready() -> void: # ao entrar na cena o Godot liga o processo de quem tem `_process`
+	set_process(not _live.is_empty())
+
+
+func active() -> int:
+	return _live.size()
+
+
+func draws() -> int:
+	return _used
+
+
+## Nós já criados (peças e luzes): crescem até o pico e param; nunca por efeito.
+func nodes_made() -> int:
+	return _made + _lights.size()
+
+
+func flash_scale() -> float:
+	return 0.6 if calm else 1.0
+
+
+## Toca um efeito do catálogo. `spec`: actor, target (nós), from, to (Vector3), ms (duração; 0 = a do dado), loop (dura até `stop`), charge.
+## Devolve o número do efeito, ou 0 se o catálogo não o tem (o motor pode mandar um id que o cenário não descreve).
+func play(effect_id: String, spec: Dictionary = {}) -> int:
+	var data: Variant = catalog.effects.get(effect_id)
+	return play_data(data, spec) if data is Dictionary else 0
+
+
+func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
+	if _live.size() >= MAX_EFFECTS:
+		_drop(_oldest())
+	var fx := Fx.new()
+	fx.id = _next
+	_next += 1
+	fx.data = data
+	fx.kind = KINDS[data.kind]
+	fx.layer = self
+	fx.actor = spec.get("actor")
+	fx.target = spec.get("target")
+	fx.had_actor = fx.actor != null
+	fx.had_target = fx.target != null
+	fx.seed_value = fposmod(fx.id * 0.61803, 1.0)
+	fx.charge = float(spec.get("charge", 0.0))
+	fx.from = spec.get("from", Vector3.ZERO)
+	fx.to = spec.get("to", fx.from + Vector3(0, 0, 4))
+	fx.memory.fixed_to = spec.has("to")
+	fx.life = INF if spec.get("loop", false) else maxf(float(spec.get("ms", 0.0)) if float(spec.get("ms", 0.0)) > 0.0 else float(data.durationMs), 60.0) / 1000.0
+	_anchor(fx)
+	_borrow(fx)
+	_live.append(fx)
+	fx.kind.step(fx, 0.0)
+	set_process(true)
+	_announce(fx, "loop" if fx.life == INF else String(fx.kind.STAGE), fx.from)
+	if fx.kind.HITS_AT_START:
+		impact(fx, fx.from)
+	return fx.id
+
+
+func stop(id: int) -> void:
+	for fx in _live:
+		if fx.id == id and fx.leaving < 0.0:
+			fx.leaving = 0.0
+
+
+func clear() -> void:
+	while not _live.is_empty():
+		_drop(_live[0])
+	_rest()
+
+
+func find(id: int):
+	for fx in _live:
+		if fx.id == id:
+			return fx
+	return null
+
+
+## O escudo de quem levou o golpe ondula de onde ele veio.
+func note_hit(actor: Node3D, from: Vector3) -> void:
+	for fx in _live:
+		if fx.actor == actor and fx.data.kind == "shield":
+			fx.hit_from = from - fx.from
+			fx.hit_age = 0.0
+
+
+## O instante em que bate: som, tremor, campo de visão, pausa e, se o alvo tem escudo, a ondulação.
+func impact(fx, at: Vector3) -> void:
+	_announce(fx, "impact", at)
+	if fx.target != null and is_instance_valid(fx.target):
+		note_hit(fx.target, fx.from)
+	if calm:
+		return
+	var camera: Dictionary = fx.data.camera
+	var near := 1.0 if not eye.is_valid() else 1.0 - smoothstep(SHAKE_FULL_U, SHAKE_GONE_U, (eye.call() as Vector3).distance_to(at))
+	if float(camera.shake) * near > 0.01 and shake_cb.is_valid():
+		shake_cb.call(float(camera.shake) * near)
+	if absf(float(camera.fov) * near) > 0.05:
+		_fov = float(camera.fov) * near
+		_send_fov()
+	hold = maxf(hold, float(camera.hitStopMs) / 1000.0 * (1.0 if near > 0.4 else 0.0))
+
+
+func _announce(fx, stage: String, at: Vector3) -> void:
+	sounded.emit(fx.data, stage, at)
+
+
+func _process(delta: float) -> void:
+	var started := Time.get_ticks_usec()
+	advance(delta)
+	FrameCost.add("power_fx", started)
+
+
+## Um quadro. Na pausa de impacto o desenho espera (o tremor e o campo de visão seguem).
+func advance(delta: float) -> void:
+	if _fov != 0.0:
+		_fov = lerpf(_fov, 0.0, 1.0 - exp(-FOV_BACK * delta))
+		if absf(_fov) < 0.02:
+			_fov = 0.0
+		_send_fov()
+	var dt := delta
+	if hold > 0.0:
+		dt = maxf(0.0, delta - hold)
+		hold = maxf(0.0, hold - delta)
+	for i in range(_live.size() - 1, -1, -1):
+		var fx = _live[i]
+		fx.age += dt
+		if fx.leaving >= 0.0:
+			fx.leaving += dt
+		if fx.hit_age >= 0.0:
+			fx.hit_age += dt
+		if fx.had_actor and not is_instance_valid(fx.actor) and fx.life == INF and fx.leaving < 0.0:
+			fx.leaving = 0.0 # quem fazia saiu da cena
+		if not fx.alive():
+			_drop(fx)
+			continue
+		_anchor(fx)
+		fx.kind.step(fx, dt)
+	if _live.is_empty() and _fov == 0.0 and hold == 0.0:
+		_rest()
+
+
+func _rest() -> void:
+	hold = 0.0
+	if _fov != 0.0:
+		_fov = 0.0
+		_send_fov()
+	set_process(false)
+
+
+func _send_fov() -> void:
+	if fov_cb.is_valid():
+		fov_cb.call(_fov)
+
+
+## Onde o efeito nasce e aonde vai, pelos corpos (que andam) ou pelos pontos ditos.
+func _anchor(fx) -> void:
+	if fx.actor != null and is_instance_valid(fx.actor):
+		var body: Node3D = fx.actor
+		var unit := body.scale.y
+		fx.tall = 1.15 * unit
+		fx.feet = body.position
+		fx.from = body.position + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else body.position
+	elif fx.age == 0.0:
+		fx.feet = Vector3(fx.from.x, height_under(fx.from), fx.from.z)
+	if fx.target != null and is_instance_valid(fx.target):
+		fx.to = fx.target.position + Vector3(0, 0.68 * fx.target.scale.y, 0)
+	elif fx.age == 0.0 and not fx.memory.fixed_to and fx.actor != null and is_instance_valid(fx.actor):
+		fx.to = fx.from + Vector3(sin(fx.actor.rotation.y), 0, cos(fx.actor.rotation.y)) * 4.0
+
+
+## Ponto do corpo no mundo, relativo aos pés: o próprio ator diz onde está a mão ou o olho (a pose mexe), senão as proporções de sempre.
+static func _socket(body: Node3D, socket: String) -> Vector3:
+	if body.has_method("power_socket"):
+		return body.power_socket(socket)
+	var at: Vector3 = {"hands": Vector3(0, 0.80, 0.42), "chest": Vector3(0, 0.68, 0), "eyes": Vector3(0, 1.0, 0.13)}.get(socket, Vector3.ZERO)
+	return body.basis * at
+
+
+func height_under(at: Vector3) -> float:
+	if ground_at.is_valid():
+		var y: Variant = ground_at.call(at)
+		if y is float and not is_nan(y):
+			return y
+	return 0.0
+
+
+func _borrow(fx) -> void:
+	var wanted: Array = fx.kind.parts(fx)
+	var far := eye.is_valid() and (eye.call() as Vector3).distance_to(fx.from) > FAR_U
+	var share := int(ceil(float(MAX_DRAWS) / MAX_EFFECTS)) # o que cabe a cada um com a casa cheia
+	var room := MAX_DRAWS - _used
+	var count := wanted.size()
+	if far:
+		count = mini(count, 2)
+	if room < MAX_DRAWS / 3: # enchendo: só o essencial de cada um
+		count = mini(count, share)
+	count = clampi(count, MIN_PARTS, maxi(room, 0))
+	var box: float = fx.kind.BOUNDS * fx.size() + fx.from.distance_to(fx.to) + 2.0 # o programa move os vértices: a caixa é dita aqui
+	for i in count:
+		var spec: Array = wanted[i] # [programa, malha, material próprio?]
+		var node: MeshInstance3D = _free.pop_back() if not _free.is_empty() else _make()
+		node.mesh = Kit.mesh(spec[1])
+		node.material_override = spec[2] if spec.size() > 2 else Kit.material(spec[0])
+		node.basis = Basis()
+		node.position = fx.from
+		node.custom_aabb = AABB(Vector3.ONE * -box, Vector3.ONE * box * 2.0)
+		node.visible = true
+		var hue := _paint(fx)
+		node.set_instance_shader_parameter("c0", hue[0])
+		node.set_instance_shader_parameter("c1", hue[1])
+		node.set_instance_shader_parameter("c2", hue[2])
+		node.set_instance_shader_parameter("misc", Vector4(fx.width(), float(fx.data.noise), fx.seed_value, fx.size()))
+		node.set_instance_shader_parameter("p1", Vector4.ZERO)
+		fx.parts.append(node)
+	_used += count
+	if float(fx.data.light) > 0.0 and (not _free_lights.is_empty() or _lights.size() < MAX_LIGHTS):
+		fx.light = _free_lights.pop_back() if not _free_lights.is_empty() else _make_light()
+		fx.light.light_color = fx.color(0).lerp(Color.WHITE, 0.15)
+		fx.light.light_energy = 0.0
+		fx.light.visible = true
+
+
+static func _paint(fx) -> Array:
+	return [fx.data.colors[0], fx.data.colors[1], fx.data.colors[2]]
+
+
+func _make() -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(node)
+	_made += 1
+	return node
+
+
+func _make_light() -> OmniLight3D:
+	var lamp := OmniLight3D.new()
+	lamp.shadow_enabled = false
+	lamp.omni_attenuation = 1.3
+	lamp.light_specular = 0.4
+	add_child(lamp)
+	_lights.append(lamp)
+	return lamp
+
+
+func _drop(fx) -> void:
+	_live.erase(fx)
+	for node in fx.parts:
+		node.visible = false
+		_free.append(node)
+	_used -= fx.parts.size()
+	fx.parts.clear()
+	if fx.light != null:
+		fx.light.visible = false
+		_free_lights.append(fx.light)
+		fx.light = null
+	if fx.kind.has_method("done"):
+		fx.kind.done(fx)
+
+
+## Quem dá a vez quando lota: o golpe mais velho; só depois um que dura (aura, escudo).
+func _oldest():
+	for fx in _live:
+		if fx.life < INF:
+			return fx
+	return _live[0]

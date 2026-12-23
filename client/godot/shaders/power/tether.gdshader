@@ -1,0 +1,72 @@
+// #692: a teia. p0.w = estilo: 0 o fio (corda de fios trançados que voa até o alvo, treme e pende), 1 a teia aberta onde prendeu.
+// Fio: p0.xyz = até o alvo (u); p1.x = quanto já chegou 0..1; p1.y = folga (u). Teia: p1.y = meio tamanho (u); a base do nó dá o plano.
+shader_type spatial;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
+#include "common.gdshaderinc"
+varying float along;
+varying float len;
+
+void vertex() {
+	vec3 base = MODEL_MATRIX[3].xyz;
+	vec3 world;
+	if (p0.w < 0.5) {
+		len = max(length(p0.xyz), 0.01);
+		vec3 axis = p0.xyz / len;
+		float k = UV.x * p1.x;
+		along = k * len;
+		vec3 view = to_camera(INV_VIEW_MATRIX, PROJECTION_MATRIX, base + p0.xyz * 0.5);
+		vec3 side = ribbon_side(axis, view);
+		world = base + p0.xyz * k;
+		world.y -= 4.0 * p1.y * k * (1.0 - k);
+		float shiver = exp(-fx.x * 3.2) * 0.35 + (1.0 - step(0.999, p1.x)) * 0.25; // chicoteia ao sair e assenta
+		world += side * sin(k * len * 2.6 - fx.x * 34.0) * shiver * misc.x * 5.0 * k * (1.0 - k) * 4.0;
+		world += side * (UV.y * 2.0 - 1.0) * misc.x * (1.0 + 0.8 * smoothstep(0.88, 1.0, k) + 0.5 * smoothstep(0.08, 0.0, k));
+	} else {
+		along = 0.0;
+		len = 1.0;
+		world = base + (normalize(MODEL_MATRIX[0].xyz) * (UV.x * 2.0 - 1.0) + normalize(MODEL_MATRIX[1].xyz) * (1.0 - UV.y * 2.0)) * p1.y;
+	}
+	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
+}
+
+void fragment() {
+	float shade;
+	float cover;
+	float shine = 0.0;
+	if (p0.w < 0.5) {
+		float y = UV.y * 2.0 - 1.0;
+		float a = along * 9.0 / max(misc.x * 8.0, 0.3);
+		shade = 0.0;
+		cover = 0.0;
+		for (int i = 0; i < 3; i++) { // três fios trançados, cada um com luz de lado
+			float ph = a + float(i) * 2.0944;
+			float c = sin(ph) * 0.52;
+			float d = (y - c) / 0.36;
+			float in_ = smoothstep(1.0, 0.7, abs(d));
+			float front = 0.62 + 0.38 * cos(ph);
+			shade = mix(shade, front * (0.70 + 0.30 * -d), in_ * step(0.0, front - shade * 0.5));
+			cover = max(cover, in_);
+		}
+		shine = exp(-pow(fract(along * 0.12 - fx.x * 1.2) - 0.5, 2.0) * 90.0) * cover * 0.5;
+	} else {
+		vec2 p = UV * 2.0 - 1.0;
+		float r = length(p) / max(fx.y, 0.05);
+		float ang = atan(p.y, p.x);
+		float arms = 9.0;
+		float sector = fract(ang / 6.28318 * arms + misc.z) - 0.5;
+		float px = fwidth(length(p)) * 1.2;
+		float reach = 0.72 + 0.28 * hash1(floor(ang / 6.28318 * arms + misc.z) + 3.0);
+		float spoke = smoothstep(0.018 + px, 0.0, abs(sector) * r * 6.28318 / arms) * step(r, reach);
+		float sag = r + 0.16 * r * (0.25 - sector * sector) * 1.6; // os aros cedem entre os raios
+		float ring = 0.0;
+		for (int i = 1; i <= 5; i++) { ring = max(ring, smoothstep(0.013 + px, 0.0, abs(sag - float(i) * 0.165))); }
+		ring *= step(r, reach * 0.95);
+		float blob = smoothstep(0.13, 0.08, r);
+		cover = clamp(max(max(spoke, ring * 0.85), blob), 0.0, 1.0);
+		shade = 0.92;
+	}
+	vec3 col = mix(c1.rgb, c0.rgb, shade) * (0.55 + 0.45 * shade) + c2.rgb * shine;
+	float on = fx.z;
+	ALBEDO = col * cover * on * min(fx.w, 1.4);
+	ALPHA = cover * on;
+}

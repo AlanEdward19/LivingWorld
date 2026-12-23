@@ -1,0 +1,96 @@
+extends RefCounted
+## #692: um efeito vivo: o dado dele, de quem sai, até onde vai e as peças que tomou emprestadas da camada (`PowerLayer`). Quem sabe
+## desenhar é o interpretador do `kind` (`kinds/<kind>.gd`): `parts(fx)` diz as peças, por ordem de importância; `step(fx)` as move.
+
+const Grid := preload("res://Scenes/grid.gd")
+
+const FADE_IN := 0.14
+const FADE_OUT := 0.32
+
+var id := 0
+var data: Dictionary
+var kind: GDScript
+var layer: Node3D
+var actor: Node3D = null ## o corpo de quem sai (pode sumir a qualquer hora)
+var had_actor := false
+var target: Node3D = null
+var had_target := false ## apontava para um corpo
+var from := Vector3.ZERO ## a boca do efeito (a mão, o peito, a cabeça)
+var feet := Vector3.ZERO ## o chão sob quem faz
+var to := Vector3.ZERO
+var tall := 1.15 ## altura do corpo (u)
+var age := 0.0
+var life := 1.0 ## s; INF = dura até `stop`
+var leaving := -1.0 ## s desde que começou a sumir (−1 = ainda não)
+var seed_value := 0.0
+var charge := 0.0 ## 0..1, do `power.charge` do motor
+var parts: Array[MeshInstance3D] = []
+var light: OmniLight3D = null
+var landed := false ## já bateu (projétil, feixe)
+var hit_from := Vector3.ZERO ## escudo: de onde veio o último golpe
+var hit_age := -1.0
+var memory: Dictionary = {} ## o que o interpretador guarda entre quadros
+
+
+func size() -> float:
+	return float(data.scale)
+
+
+func width() -> float:
+	return Grid.units(float(data.width))
+
+
+func progress() -> float:
+	return clampf(age / life, 0.0, 1.0) if life < INF else 0.0
+
+
+## 0..1: aparece rápido, some devagar.
+func presence() -> float:
+	var on := smoothstep(0.0, FADE_IN, age)
+	if leaving >= 0.0:
+		return on * (1.0 - smoothstep(0.0, FADE_OUT, leaving))
+	return on * (smoothstep(0.0, minf(FADE_OUT, life * 0.4), life - age) if life < INF else 1.0)
+
+
+func alive() -> bool:
+	return leaving < FADE_OUT and age < life
+
+
+func color(i: int) -> Color:
+	return data.colors[i]
+
+
+func put(i: int, at: Vector3) -> void:
+	if i < parts.size():
+		parts[i].position = at
+
+
+func p0(i: int, value: Vector4) -> void:
+	if i < parts.size():
+		parts[i].set_instance_shader_parameter("p0", value)
+
+
+func p1(i: int, value: Vector4) -> void:
+	if i < parts.size():
+		parts[i].set_instance_shader_parameter("p1", value)
+
+
+## Largura própria da peça (u); `turn` gira os sorteios (outra leva de fagulhas).
+func wide(i: int, value: float, turn: float = 0.0) -> void:
+	if i < parts.size():
+		parts[i].set_instance_shader_parameter("misc", Vector4(value, float(data.noise), fposmod(seed_value + turn, 1.0), size()))
+
+
+## O relógio da peça: progresso próprio (`k`) e presença, no brilho do efeito.
+func clock(i: int, k: float, on: float, bright: float = 1.0) -> void:
+	if i < parts.size():
+		parts[i].visible = on > 0.004
+		parts[i].set_instance_shader_parameter("fx", Vector4(age, k, on, bright * float(data.intensity) * layer.flash_scale()))
+
+
+func show_light(at: Vector3, energy: float, reach: float) -> void:
+	if light == null:
+		return
+	light.position = at
+	light.light_energy = energy * float(data.light) * layer.flash_scale()
+	light.omni_range = reach
