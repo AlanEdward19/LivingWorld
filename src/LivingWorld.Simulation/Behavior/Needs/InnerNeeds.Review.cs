@@ -72,7 +72,7 @@ public static partial class InnerNeeds
             case NeedState.Homeless: return HomeOf(world, npc) is null ? 1 : 0;
             case NeedState.Family: return HomeOf(world, npc) is { Members.Count: > 1 } ? 1 : 0;
             case NeedState.Friends: return FriendsOf(world, npc);
-            case NeedState.Skill: return BestSkill(npc) / Math.Max(1, LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules.Cap);
+            case NeedState.Skill: return npc.Skills.Best() / Math.Max(1, LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules.Cap);
             case NeedState.Owner: return npc.Employer is { } employer && world.FindWorkplace(employer)?.Owner == npc.Id ? 1 : 0;
             case NeedState.Respect: return RespectFor(world, npc);
             case NeedState.Employed: return npc.Employer is null ? 0 : 1;
@@ -99,18 +99,6 @@ public static partial class InnerNeeds
         for (int i = 0; i < owned.Count && friends < FriendsFull; i++)
             if (owned[i].Affection > 0) friends++;
         return friends / (double)FriendsFull;
-    }
-
-    private static double BestSkill(Npc npc)
-    {
-        double best = 0;
-        if (npc.Skills.Values is Dictionary<int, double> values) // o enumerador da struct não aloca
-        {
-            foreach (var pair in values) best = Math.Max(best, pair.Value);
-            return best;
-        }
-        foreach (var pair in npc.Skills.Values) best = Math.Max(best, pair.Value);
-        return best;
     }
 
     /// <summary>O respeito médio de quem a conhece (0..1): até <see cref="RespectSample"/> das pessoas que ela também conhece, espalhadas pela

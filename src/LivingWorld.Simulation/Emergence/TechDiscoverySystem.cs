@@ -43,9 +43,7 @@ public sealed class TechDiscoverySystem : ISimulationSystem
             if (pressure.Affected < rules.MinAffectedHouseholds) continue;
 
             double bestSkill = 0;
-            foreach (var npc in people)
-                foreach (var value in npc.Skills.Values.Values)
-                    if (value > bestSkill) bestSkill = value;
+            foreach (var npc in people) bestSkill = Math.Max(bestSkill, npc.Skills.Best());
             if (bestSkill < rules.MinSkill) continue;
 
             var resource = new ResourceType(rules.PrototypeResourceId);
@@ -105,8 +103,7 @@ public sealed class TechDiscoverySystem : ISimulationSystem
         {
             if (npc.Household is null || npc.AgeYears(world.CurrentDate) < world.InventionRules!.MinInventorAgeYears
                 || LivingWorld.Simulation.Invention.PrototypeBench.Busy(world, npc.Id.Value)) continue;
-            double skill = 0;
-            foreach (var value in npc.Skills.Values.Values) if (value > skill) skill = value;
+            double skill = npc.Skills.Best();
             double free = world.InventionRules!.FreeHoursIdle;
             if (npc.Employer is { } job && world.FindWorkplace(job) is { } work && world.FindHousehold(npc.Household.Value) is { } home)
                 free = world.InventionRules.FreeHoursEmployed - 2.0 * LivingWorld.Simulation.Economy.Market.TravelTicksCache.Between(world.Map, home.Location, work.Location);

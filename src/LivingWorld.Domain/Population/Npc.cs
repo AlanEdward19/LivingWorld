@@ -1560,9 +1560,20 @@ public sealed class Npc
     public void EnterBuilding(BuildingId building, FloorLevel floor, CellCoord localCell)
     {
         var before = Interior?.Building;
-        Interior = new InteriorOccupancy(building, floor, localCell);
+        Interior = Inside(building, floor, localCell);
         InteriorObserver?.Invoke(this, before); // #496: no mesmo prédio, o anterior é ele (mudou de célula)
         TouchCanonical();
+    }
+
+    // #147 (custo): os dois últimos lugares de dentro (quase sempre a cama e o posto). O registro é imutável: quem volta ao mesmo lugar usa o mesmo, em vez de criar outro igual a cada entrada.
+    private InteriorOccupancy? _lastInside, _insideBefore;
+
+    private InteriorOccupancy Inside(BuildingId building, FloorLevel floor, CellCoord cell)
+    {
+        if (_lastInside is { } last && last.Building == building && last.Floor == floor && last.LocalCell == cell) return last;
+        var found = _insideBefore is { } before && before.Building == building && before.Floor == floor && before.LocalCell == cell ? before : new InteriorOccupancy(building, floor, cell);
+        (_insideBefore, _lastInside) = (_lastInside, found);
+        return found;
     }
 
     /// <summary>Move dentro do mesmo prédio, mesmo andar — exige estar dentro
@@ -1571,7 +1582,7 @@ public sealed class Npc
     {
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
-        Interior = current with { LocalCell = localCell };
+        Interior = Inside(current.Building, current.Floor, localCell);
         InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outra célula
         TouchCanonical();
     }
@@ -1583,7 +1594,7 @@ public sealed class Npc
     {
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
-        Interior = current with { Floor = floor, LocalCell = localCell };
+        Interior = Inside(current.Building, floor, localCell);
         InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outro andar
         TouchCanonical();
     }
