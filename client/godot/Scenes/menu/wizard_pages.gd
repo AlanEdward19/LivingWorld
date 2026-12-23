@@ -10,6 +10,7 @@ extends RefCounted
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
+const PackPicker := preload("res://Scenes/menu/pack_picker.gd")
 const LAND_COLOR := Color("5f7d4e")
 const EDGE_COLOR := Color("2c3a2a")
 const SETTLEMENT_COLOR := Color("ffd84a")
@@ -38,9 +39,17 @@ static func period(w) -> Control:
 	w.period_hint = page.get_node("hint")
 	w.period_cards = HBoxContainer.new()
 	w.period_cards.add_theme_constant_override("separation", 14)
-	page.add_child(w.period_cards)
+	w.period_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var shelf := ScrollContainer.new() # #812: período novo entra só com o arquivo: com mais do que cabe, a fileira rola (até quatro, igual a antes)
+	shelf.name = "period_shelf"
+	shelf.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shelf.follow_focus = true
+	shelf.add_child(w.period_cards)
+	page.add_child(shelf)
 	w.period_info = Kit.text("", page, 15)
 	w.period_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	w.pack_picker = PackPicker.new() # #106: só aparece quando o servidor tem pacotes
+	page.add_child(w.pack_picker)
 	return page
 
 
@@ -48,6 +57,7 @@ static func period(w) -> Control:
 ## Se todos são da mesma época, a frase do passo diz isso em vez de prometer épocas que não existem.
 static func fill_periods(w, periods: Array) -> void:
 	for child in w.period_cards.get_children():
+		w.period_cards.remove_child(child) # já: a escolha acha o cartão pela posição na fileira
 		child.queue_free()
 	var era := PeriodArt.shared_era(periods)
 	w.period_hint.text = PERIOD_HINT if era == "" or periods.size() < 2 else \

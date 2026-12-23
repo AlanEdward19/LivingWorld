@@ -232,6 +232,10 @@ public class Coat359Tests
         Assert.Equal(GarmentPlace.Hamper, AfterFullLoad(root => { Mild(root); ColdKind((JsonObject)root["Clothes"]!).Remove("outer"); })); // controle: a ordem do cesto, ele fica
     }
 
+    /// <summary>#341: a casa sem abrigo (<c>indoorC</c> 0) nas duas pontas: a medida da #359 conta como frio a hora em casa com frio lá fora; com o abrigo na roupa de dentro (a casa amena não pede o agasalho)
+    /// sobrava só a rua (vestido em 14% das horas de frio, contra 38%, e lavado de 2 a 6 vezes em 14 dias em vez de 10 a 13, por sujar menos: sujeira média até 0,34 nas duas).</summary>
+    private static void NoShelter(JsonObject root) => root["Clothes"]!["moments"]!["indoorC"] = 0;
+
     internal sealed record Reach(int Samples, int OutOfReach, int Rained, int CoatWorn, double MeanDirt, int Dirty, int Washes);
 
     /// <summary>14 dias do sandbox, a cada 10 min: das pessoas acordadas abaixo da linha do frio, com um agasalho só, quantas vezes ele está fora de alcance (secando no varal, ou no cesto quando o cesto
@@ -277,8 +281,8 @@ public class Coat359Tests
         foreach (var seed in seeds)
         {
             // #389: no mundo atual (com a #387); a lavagem da peça que vai faltar lava o único agasalho da Dona Lúcia (a 275 dava sujeira média 0,84 nela sem a #389)
-            var flag = Measure(seed, Layers361Tests.NoLayers); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
-            var control = Measure(seed, NoOuter);
+            var flag = Measure(seed, r => { Layers361Tests.NoLayers(r); NoShelter(r); }); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
+            var control = Measure(seed, r => { NoOuter(r); NoShelter(r); });
             double share = flag.OutOfReach / (double)flag.Samples, before = control.OutOfReach / (double)control.Samples;
             if (seed is 275 or 11 or 280) { dirty += flag.Dirty; coatWorn += flag.CoatWorn; } // só estas três na conta da sujeira: as outras, limpas, folgariam o limite
 
