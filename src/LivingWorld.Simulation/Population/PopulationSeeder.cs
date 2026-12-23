@@ -39,7 +39,8 @@ public static class PopulationSeeder
                 composition = groups;
                 Naming.PersonNaming.NameFounders(world, culture, groups); // AD-178: nome próprio e de família por casa
             },
-            tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375): a criança fundadora não tem ofício
+            tradeMinAgeYears: world.PopulationRules.TradeAge,
+            personalitySpread: world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread); // #532 (AD-375): a criança fundadora não tem ofício
 
         Register(world, generated, houseIds);
         WakeAtOpening(world, generated.Npcs);
@@ -71,7 +72,8 @@ public static class PopulationSeeder
             householdLocationsFactory: householdCount => PlaceHouseholdBuildings(
                 world, city, household.Members.Count, householdCount, houseIds, composition),
             bodyRules: world.BodyRules, appearanceRules: world.AppearanceRules,
-            householdsComposed: groups => composition = groups, tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375)
+            householdsComposed: groups => composition = groups, tradeMinAgeYears: world.PopulationRules.TradeAge,
+            personalitySpread: world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread); // #532 (AD-375)
         Register(world, generated, houseIds);
         if (houseIds.Count > 0 && world.FindBuilding(houseIds[0]) is { } home)
             HouseholdStart.Spread(world, generated.Npcs.Where(n => n.Household == generated.Households[0].Id).ToList(), home); // #260
@@ -84,6 +86,7 @@ public static class PopulationSeeder
             npc.ConfigureNeedDecay(world.NeedsRules, world.CurrentDate.TotalHours);
             LivingWorld.Simulation.Objects.HomeLife.Seed(world, npc); // #255: necessidades do catálogo do cenário
             LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeFounder(world, npc); // corpo da idade (AD-134)
+            LivingWorld.Simulation.Cognition.PersonalityMechanic.Settle(world, npc); // #150: o fundador já amadureceu até a idade que tem
             world.AddNpc(npc);
             LivingWorld.Simulation.Ontogeny.OntogenyMechanic.Initialize(world, npc);
             SeedPracticedSkill(world, npc);

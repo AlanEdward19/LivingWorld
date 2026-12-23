@@ -73,7 +73,8 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
             || job.PayrollFailed || job.LocationType.Id != trade.LocationTypeId;
         double opportunity = Math.Min(1.0, plan.Margin * (needsWork && !VenturePlan.HasPaidVacancy(world, trade, npc.City) ? 2 : 1));
         var p = npc.Personality;
-        return rules.MonthlyChance * opportunity * (p.Ambition / 100.0) * (1 - p.RiskAversion / 100.0);
+        return rules.MonthlyChance * opportunity * (p.Ambition / 100.0) * (1 - p.RiskAversion / 100.0)
+            * LivingWorld.Simulation.Cognition.BiasMechanic.DareOf(world, npc) * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc); // #163: abrir é arriscar hoje pelo lucro de depois
     }
 
     /// <summary>Adultos vivos com a idade de mestre, em ordem de id (a ordem decide quem abre primeiro no mês).</summary>

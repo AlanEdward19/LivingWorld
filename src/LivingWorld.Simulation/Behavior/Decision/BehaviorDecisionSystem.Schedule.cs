@@ -119,7 +119,7 @@ public sealed partial class BehaviorDecisionSystem
             if (scarcest >= members * MaxProvisionDays * hoard) return false;
         }
 
-        var market = NearestProvisionMarket(world, household, marketIndex);
+        var market = NearestProvisionMarket(world, npc, household, marketIndex);
         if (market is null || npc.Wallet.Amount < CheapestEssentialPrice(economy, market)) return false;
         // AD-185: com a fonte a pé não mais longe que o mercado, a água vem de lá (de graça): o mercado é só pela comida
         bool waterFetched = WaterFromSource(world, household, market);
@@ -131,7 +131,7 @@ public sealed partial class BehaviorDecisionSystem
 
         // AD-138: quem passou fome quer a despensa mais cheia
         if (hoard < 0) hoard = PsycheMechanic.HoardFactor(world, npc, world.CurrentDate.TotalHours);
-        double target = ProvisionTargetAt(world, household, market) * hoard;
+        double target = Math.Min(MaxProvisionDays, ProvisionTargetAt(world, household, market) * BiasMechanic.PatienceOf(world, npc)) * hoard; // #163: quem desconta o futuro guarda menos
         // AD-185: sem a água para puxar a ida, a comida sozinha esperava cair à metade da meta (fome crítica ×1,4): a casa que
         // busca a água na fonte repõe a comida abaixo da meta
         double shortfall = waterFetched ? 1.0 : RestockShortfall;
@@ -188,7 +188,7 @@ public sealed partial class BehaviorDecisionSystem
     {
         var economy = world.EconomyRules;
         var provisioning = world.NeedsRules.Provisioning;
-        var market = NearestProvisionMarket(world, household, marketIndex);
+        var market = NearestProvisionMarket(world, npc, household, marketIndex);
         if (market is null || npc.Wallet.Amount < CheapestEssentialPrice(economy, market)) return false;
         if (duringWork && provisioning.RestockDuringWorkBelowDays >= 0)
         {
@@ -286,16 +286,17 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>O que a decisão por urgência precisa saber da compra (AD-148): meta de dias da casa, preço de uma unidade de comida
     /// no mercado mais perto (0 com a regra desligada) e se alguém da casa já foi comprar.</summary>
-    internal static (double TargetDays, long FoodPrice, bool ShopperOut, bool FoodStallEmpty) ProvisionViewFor(WorldState world, Npc npc, MarketIndex marketIndex)
+    internal static (double TargetDays, long FoodPrice, bool ShopperOut, bool FoodStallEmpty, double Danger) ProvisionViewFor(WorldState world, Npc npc, MarketIndex marketIndex)
     {
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household)
-            return (ProvisionTargetDays, 0, false, false);
+            return (ProvisionTargetDays, 0, false, false, 0);
         var provisioning = world.NeedsRules.Provisioning;
-        var market = NearestProvisionMarket(world, household, marketIndex);
+        var market = NearestProvisionMarket(world, npc, household, marketIndex);
         long price = provisioning.OnlyIfCanPay && market is not null
             && market.Prices.TryGetValue(new ResourceType(world.EconomyRules.FoodResourceId), out var p) ? p : 0;
         bool shopperOut = provisioning.OneShopperPerHousehold && HouseholdShopperOut(world, npc, household);
-        return (ProvisionTargetAt(world, household, market), price, shopperOut, FoodStallKnownEmpty(world, household, marketIndex));
+        return (ProvisionTargetAt(world, household, market), price, shopperOut, FoodStallKnownEmpty(world, household, marketIndex),
+            market is null ? 0 : KnowledgeMechanic.DangerAt(world, npc, market.Location, world.CurrentDate.TotalHours)); // #163: o perigo que ela atribui à banca
     }
 
     /// <summary>A casa achou a banca de comida vazia há pouco e ainda espera para voltar (AD-148).</summary>
@@ -374,12 +375,12 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Meta de dias de despensa do domicílio do NPC (a padrão sem domicílio ou sem mercado).</summary>
     internal static double ProvisionTargetFor(WorldState world, Npc npc, MarketIndex marketIndex) =>
         npc.Household is { } householdId && world.FindHousehold(householdId) is { } household
-            ? ProvisionTargetAt(world, household, NearestProvisionMarket(world, household, marketIndex))
+            ? ProvisionTargetAt(world, household, NearestProvisionMarket(world, npc, household, marketIndex))
             : ProvisionTargetDays;
 
     private static Workplace? NearestProvisionMarket(
-        WorldState world, LivingWorld.Domain.Population.Family.Household household, MarketIndex marketIndex) =>
-        EssentialsMarket(world, household, household.Location, marketIndex); // AD-191: com a comida curta, a banca que tem comida
+        WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household household, MarketIndex marketIndex) =>
+        KnownMarket(world, npc, household, household.Location, marketIndex); // AD-191: com a comida curta, a banca que tem comida
 
     private static double ProvisionTargetAt(
         WorldState world, LivingWorld.Domain.Population.Family.Household household, Workplace? market)

@@ -93,7 +93,9 @@ public sealed class EmigrationSystem : ISimulationSystem
         if (relations is not null)
             foreach (var relation in relations)
                 ties = Math.Max(ties, relation.Affection / 100.0);
-        return push * (1 - rules.TiesHold * Math.Clamp(ties, 0, 1));
+        return push * (1 - rules.TiesHold * Math.Clamp(ties, 0, 1))
+            * LivingWorld.Simulation.Cognition.BiasMechanic.DareOf(world, npc)
+            * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, npc, static other => other.Emigrated); // #163: quem viu os seus partirem parte mais
     }
 
     /// <summary>A cidade ativa de menor id, que não seja a dele, onde uma oficina do ofício dele o contrataria; só com cidades ligadas.</summary>

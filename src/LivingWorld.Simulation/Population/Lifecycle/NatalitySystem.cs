@@ -203,7 +203,16 @@ public sealed class NatalitySystem : ISimulationSystem
             best = Math.Max(best, Math.Clamp(axes / Math.Max(1, world.EmergenceRules.AxisMax), 0, 1) * rules.MaxEfficacy);
         }
         if (best <= 0) return 0;
-        return world.Rng.DrawFor("contraception-user", woman.Id.Value) < rules.UseShare ? best : 0;
+        return world.Rng.DrawFor("contraception-user", woman.Id.Value) < UseShareOf(world, woman, rules) ? best : 0;
+    }
+
+    /// <summary>#163: a norma, puxada pelo que as mulheres próximas fazem (a disposição de cada uma, sem recursão). O puxão é na razão entre usar e não usar:
+    /// onde todas usam, ou nenhuma, ver as outras não muda nada.</summary>
+    private static double UseShareOf(WorldState world, Npc woman, LivingWorld.Domain.Population.Body.ContraceptionRules rules)
+    {
+        double pull = LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, woman,
+            other => other.Sex == Sex.Female && other.IsAlive && world.Rng.DrawFor("contraception-user", other.Id.Value) < rules.UseShare);
+        return rules.UseShare * pull / (1 - rules.UseShare + rules.UseShare * pull);
     }
 
     /// <summary>Sorteio fixo da mulher contra a fração estéril por idade: a mesma em toda chamada (inclui a menopausa).</summary>
@@ -435,8 +444,8 @@ public sealed class NatalitySystem : ISimulationSystem
 
         // a personalidade mistura a dos pais com sorteio próprio, no peso do cenário (personality-heredity)
         var personality = Personality.Inherit(
-            mother.Personality, father?.Personality ?? mother.Personality, ctx.StreamFor("personality", babyId.Value),
-            familyRules.PersonalityHeritability);
+            mother.Nature, father?.Nature ?? mother.Nature, ctx.StreamFor("personality", babyId.Value), // #150: herda-se o nascimento, não a vida
+            familyRules.PersonalityHeritability, world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread);
         // aparência herdada dos pais; só com AppearanceRules (sem ele o stream nem é aberto: hash igual ao de antes)
         var appearance = world.AppearanceRules is { } appearanceRules && mother.Appearance is { } motherLook
             ? Appearance.Inherit(motherLook, father?.Appearance ?? motherLook, ctx.StreamFor("appearance", babyId.Value),

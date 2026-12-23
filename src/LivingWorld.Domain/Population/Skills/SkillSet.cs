@@ -8,7 +8,7 @@ namespace LivingWorld.Domain.Population.Skills;
 /// em <c>[0, cap]</c>, habilidade nunca gerada vale 0 (nunca lança exceção, nunca precisa de lista
 /// prévia de ids). Imutável: todo ganho passa por <see cref="WithGain"/>, que devolve uma nova
 /// instância.</summary>
-public sealed class SkillSet
+public class SkillSet
 {
     /// <summary>Público — permite ao <c>System.Text.Json</c> reidratar via construtor único
     /// (mesmo padrão de round-trip usado por <see cref="Npc"/>/<see cref="Personality"/>): o
@@ -18,14 +18,15 @@ public sealed class SkillSet
 
     public SkillSet(IReadOnlyDictionary<int, double> values) => Values = values;
 
-    private SkillSet(Table values) => Values = values;
+    /// <summary>Só para <see cref="Table"/>, que é as próprias habilidades.</summary>
+    private SkillSet() => Values = (IReadOnlyDictionary<int, double>)this;
 
     /// <summary>Nenhuma habilidade ainda ganhada — <see cref="Get"/> devolve 0 pra qualquer id.
     /// Substitui o antigo <c>SkillSet.Initial(0)</c>: sem catálogo fechado, não há
     /// lista de ids pra pré-popular.</summary>
     public static readonly SkillSet Empty = new(new Dictionary<int, double>());
 
-    public double Get(SkillType type) => Values is Table table ? table.Get(type.Id) : Values.GetValueOrDefault(type.Id, 0.0);
+    public double Get(SkillType type) => Values is Table table ? table.Of(type.Id) : Values.GetValueOrDefault(type.Id, 0.0);
 
     /// <summary>Aplica <paramref name="delta"/> à habilidade <paramref name="type"/>, clampado em
     /// <c>[0, cap]</c> — ganho no teto é absorvido sem exceção e sem efeito colateral em outra
@@ -35,7 +36,7 @@ public sealed class SkillSet
     {
         var copy = Table.CopyOf(Values);
         copy.Gain(type.Id, delta, cap);
-        return new SkillSet(copy);
+        return copy;
     }
 
     /// <summary>Vários ganhos de uma vez, uma única cópia (cada um clampado em <c>[0, cap]</c>, aplicados na ordem dada).
@@ -50,13 +51,14 @@ public sealed class SkillSet
             copy.Gain(type.Id, delta, cap);
         }
 
-        return new SkillSet(copy);
+        return copy;
     }
 
     /// <summary>#153: as habilidades em dois vetores, na ordem em que apareceram (a mesma do dicionário e do JSON gravado). O ganho de todo
     /// dia é numa habilidade que a pessoa já tem: copia só os valores e reaproveita os ids. O dicionário novo por ganho era um terço
-    /// dos bytes alocados por tick. Uma pessoa tem poucas habilidades: a busca linear ganha da tabela de dispersão.</summary>
-    private sealed class Table : IReadOnlyDictionary<int, double>
+    /// dos bytes alocados por tick. Uma pessoa tem poucas habilidades: a busca linear ganha da tabela de dispersão. #150: a tabela é o próprio
+    /// <see cref="SkillSet"/>, e o ganho cria um objeto a menos.</summary>
+    private sealed class Table : SkillSet, IReadOnlyDictionary<int, double>
     {
         private int[] _ids;
         private double[] _values;
@@ -87,11 +89,11 @@ public sealed class SkillSet
             _values = [.. _values, Math.Clamp(0.0 + delta, 0.0, cap)];
         }
 
-        public double Get(int id) => Array.IndexOf(_ids, id) is >= 0 and var at ? _values[at] : 0.0;
+        public double Of(int id) => Array.IndexOf(_ids, id) is >= 0 and var at ? _values[at] : 0.0;
 
         public int Count => _ids.Length;
         public IEnumerable<int> Keys => _ids.AsEnumerable();
-        public IEnumerable<double> Values => _values.AsEnumerable();
+        IEnumerable<double> IReadOnlyDictionary<int, double>.Values => _values.AsEnumerable();
         public double this[int key] => TryGetValue(key, out double value) ? value : throw new KeyNotFoundException($"habilidade {key}");
         public bool ContainsKey(int key) => Array.IndexOf(_ids, key) >= 0;
 

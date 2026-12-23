@@ -12,6 +12,10 @@ public sealed class PurchaseTally
 
     // comida: o que impediu ou cortou a compra
     public long FoodNoMoney, FoodTargetMet, FoodWalletCapped, FoodCargoCut, FoodStockShort, FoodBought, FoodUnits, FoodWantedUnits;
+    /// <summary>#163: moeda que os impacientes gastaram no dia do pagamento.</summary>
+    public long PaydaySplurge;
+    /// <summary>#150: lições do próprio ofício que a gente pagou.</summary>
+    public long Training;
     public long FoodPantryUnitsBefore, FoodPantryMembers, MarketFoodAtShort;
 
     // água

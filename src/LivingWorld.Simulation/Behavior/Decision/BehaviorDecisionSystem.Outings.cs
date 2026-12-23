@@ -142,7 +142,7 @@ public sealed partial class BehaviorDecisionSystem
 
         long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
-            options[count++] = (LeisureKind.Stroll, stroll, 6 * outside * KnowledgeMechanic.PlaceAppeal(world, npc, stroll, now)); // #145: onde passou perigo, vai menos
+            options[count++] = (LeisureKind.Stroll, stroll, 6 * PersonalityRules.Lean(world.NeedsRules.Psyche.PersonalityOrDefault.OpenStrolls, npc.Personality.Openness) /* #150 */ * outside * KnowledgeMechanic.PlaceAppeal(world, npc, stroll, now)); // #145: onde passou perigo, vai menos
 
         if (count == 0) return null;
         // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:

@@ -214,13 +214,17 @@ public sealed class RelationshipSystem : ISimulationSystem
     {
         long lossThresholdHours = (long)rules.ContactLossThresholdDays * world.CurrentDate.Calendar.HoursPerDay;
         _forgotten.Clear();
+        double loyal = world.NeedsRules.Psyche.PersonalityOrDefault.LoyalBonds;
         // Cada par só lê e escreve a si mesmo: a ordem de iteração não chega ao estado. As remoções saem ordenadas.
         foreach (var (key, relationship) in world.Relationships)
         {
             if (now - relationship.LastContactTick <= lossThresholdHours) continue;
 
-            bool kin = IsKin(world.FindNpc(key.From), world.FindNpc(key.To));
-            relationship.Fade(rules, bonds.FadeEveryDays, kin ? bonds.KinBondFloor : 0.0);
+            var from = world.FindNpc(key.From);
+            bool kin = IsKin(from, world.FindNpc(key.To));
+            int days = loyal == 0 || from is null ? bonds.FadeEveryDays // #150: o leal guarda por mais tempo quem não vê
+                : (int)Math.Round(bonds.FadeEveryDays * PersonalityRules.Lean(-loyal, from.Personality.Loyalty), MidpointRounding.AwayFromZero);
+            relationship.Fade(rules, days, kin ? bonds.KinBondFloor : 0.0);
             if (!kin && relationship.IsFaded(rules.NeutralAxisValue)) _forgotten.Add(key);
         }
 

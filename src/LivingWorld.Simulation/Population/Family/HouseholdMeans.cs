@@ -19,7 +19,7 @@ public static class HouseholdMeans
         double care = (npc.Personality.Conscientiousness + Endocrine.EffectiveRiskAversion(rules, npc.Personality, drive)) / 200.0;
         double restraint = 1.5 - Endocrine.EffectiveImpulsivity(rules, npc.Personality, drive) / 100.0;
         double foresight = 1 - drive * rules.ForesightDiscount;
-        double famine = LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, npc, tick);
+        double famine = LivingWorld.Simulation.Cognition.PsycheMechanic.FamineFactor(world, npc, tick);
         return Math.Clamp(care * restraint * foresight * famine, 0, 1);
     }
 
