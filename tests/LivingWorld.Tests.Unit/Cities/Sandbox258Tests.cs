@@ -135,9 +135,9 @@ public class Sandbox258Tests
         Assert.False(turned.IsSuccess);
         Assert.Contains("Workplaces[].Orientation", turned.Error);
 
-        var missing = ScenarioLoaderV2.LoadWorld(Edited(r => r["AuthoredHouseholds"]![1]!["Members"]![0]!["Workplace"] = 7));
+        var missing = ScenarioLoaderV2.LoadWorld(Edited(r => r["AuthoredHouseholds"]![1]!["Members"]![0]!["Workplace"] = 70));
         Assert.False(missing.IsSuccess);
-        Assert.Contains("Workplace 7", missing.Error);
+        Assert.Contains("Workplace 70", missing.Error);
     }
 
     private static string Edited(Action<JsonObject> edit)

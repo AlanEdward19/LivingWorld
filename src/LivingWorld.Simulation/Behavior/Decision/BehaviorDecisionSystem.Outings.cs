@@ -60,6 +60,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.SocialAt(now) > SocialCriticalNeed) return ActionType.Travel;
         var here = npc.CurrentLocation;
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != here
+            || LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here
             || RelocationDestinationOf(world, npc) is { } relocation && relocation != here
             || LivingWorld.Simulation.Invention.Leavings.ErrandDestination(world, npc) is { } errand && errand != here)
             return ActionType.Travel;

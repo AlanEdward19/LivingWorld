@@ -141,6 +141,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.WorldEnded] = "O mundo acabou",
             [WorldEventKind.CustomCalled] = "Família e vizinhos foram chamados",
             [WorldEventKind.GridFailure] = "Uma tempestade solar derrubou a rede elétrica",
+            [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
+            [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
+            [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
         };
 
     public static string Describe(WorldEventKind kind) =>
