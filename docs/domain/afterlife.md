@@ -1,6 +1,6 @@
 # Além da morte — não envelhecer, voltar, renascer, assombrar
 
-Como um poder alcança a morte e como o mundo reage (#217, [ADR-0076](../adr/ADR-0076-alem-da-morte.md)). Tudo é
+Como um poder alcança a morte e como o mundo reage (#217, [ADR-0079](../adr/ADR-0079-alem-da-morte.md)). Tudo é
 composição de tokens em `Extraordinary.Descriptors[].Effects`, com o modo, o custo e a confiabilidade de qualquer poder
 ([powers.md](powers.md)). Nenhuma regra lê o nome do poder.
 
@@ -32,11 +32,12 @@ Exemplo de corpo que não envelhece depois dos 25, pago em fome uma vez por dia:
 - **Volta da morte**: vai para a casa do cônjuge que ainda é seu, senão para a própria, senão para a do parente mais próximo da cidade,
   senão fica por conta própria, e conta na cidade dessa casa. A criança só volta para onde há um adulto. Com teto, o pai ou a mãe leva de
   volta os filhos que outros acolheram. Perdeu a vaga. Se o cônjuge casou de novo, fica com o novo. O herdeiro que o ama devolve a parte e a
-  oficina que ainda tem; o que não ama fica com tudo e ganha a mágoa de quem voltou. Quem o ama se alegra e quem não ama tem
+  oficina que ainda tem (a despensa que levou, não); o que não ama fica com tudo e ganha a mágoa de quem voltou. Quem o ama se alegra e quem não ama tem
   medo e confia menos, mas só quem o vê ou ouve de quem viu.
 - **Renasce**: entre `RecallFromAge` e `RecallToAge`, a criança reconhece o lugar onde morreu e os pais, irmãos e filhos que amava, ao
   vê-los. O primeiro reconhecimento traz o que `RecallTraces` permite. É uma lista fechada, própria para criança: violência, traição,
-  casamento, namoro, gravidez, o par do morto e o texto das lembranças dele nunca passam. Quem amava o morto acolhe a criança; os outros a estranham.
+  casamento, namoro, gravidez, o par do morto, quem lhe fez mal ou o matou e o texto das lembranças
+  dele nunca passam. Quem amava o morto acolhe a criança; os outros a estranham.
 - **Assombra**: vê o fantasma quem o amava ou porta `soul.see-spirits`; os outros só ouvem. Tira o sono, deixa saudade ou medo. O medo
   junta na casa até a família ir embora, e ninguém se muda para lá. Conversar com ele (`mind.commune`) conta quem ele viu e acalma.
 - **Quem decide**: a pessoa que porta o poder e ama o morto (ou teme o fantasma) sai da rotina para usá-lo, se nada mais urgente a

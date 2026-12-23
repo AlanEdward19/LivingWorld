@@ -3,7 +3,7 @@ using LivingWorld.Domain.Extraordinary;
 
 namespace LivingWorld.Simulation.Extraordinary.Afterlife;
 
-/// <summary>Livro do além (#217, ADR-0076): os mortos que ainda podem voltar (com o que cada herdeiro levou), as assombrações e as
+/// <summary>Livro do além (#217, ADR-0079): os mortos que ainda podem voltar (com o que cada herdeiro levou), as assombrações e as
 /// vidas passadas que uma criança ainda pode reconhecer. Só existe no mundo em que um poder declara um desses efeitos; nulo e fora do
 /// save e do hash em todos os outros.</summary>
 public sealed class AfterlifeLedger
@@ -49,6 +49,9 @@ public sealed class HauntingEntry
 
     /// <summary>Quem tentou fazê-lo partir e não conseguiu só torna a querer a partir desta hora (0 = ninguém tentou).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long RetryTick { get; set; }
+
+    /// <summary>O evento da próxima aparição. O de outra assombração do mesmo morto (voltou e morreu de novo) não vale para esta.</summary>
+    public long NextEvent { get; set; }
 
     /// <summary>Quem já o percebeu, por id.</summary>
     public List<long> Witnesses { get; set; } = [];

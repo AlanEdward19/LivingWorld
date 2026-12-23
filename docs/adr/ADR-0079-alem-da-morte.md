@@ -1,4 +1,4 @@
-# ADR-0076: Além da morte como composição de tokens (não envelhecer, voltar, renascer, assombrar)
+# ADR-0079: Além da morte como composição de tokens (não envelhecer, voltar, renascer, assombrar)
 
 - **Status**: aceito
 - **Data**: 2026-12-23
@@ -23,7 +23,7 @@ primitivas (Fase 16) já tinha a longevidade, o `npc.reincarnate` (traços e hab
   poder do mundo alcança a morte. O prazo da volta é obrigatório, então o livro não cresce sem fim.
 - **A outra vida passa por lista permitida** (`PastLifeTrace`), porque quem a recebe é uma criança. O motor escreve a frase a partir do
   estado e nunca copia o texto do morto. O vínculo só passa com parente de sangue: o motor esquece namoros já acabados, então de um
-  amigo não dá para garantir que nunca foi par.
+  amigo não dá para garantir que nunca foi par. Quem fez mal ao morto (lembrança, crença, mágoa) ou o matou também não passa, nem como mãe.
 - **Só eventos agendados**: uma aparição, uma checagem da criança, o fim de um prazo. Nada roda por tick.
 - **A reação das pessoas é regra do cenário** (`Extraordinary.Afterlife`), a mesma para qualquer poder; o que o poder faz fica no poder.
 
@@ -36,5 +36,6 @@ primitivas (Fase 16) já tinha a longevidade, o `npc.reincarnate` (traços e hab
 ## Consequências
 - **Positivas**: poder novo desse tipo é dado; o mundo sem ele não paga nada e guarda o mesmo hash.
 - **Negativas / trade-offs**: quem morreu antes de o mundo ter um poder de volta não está no livro e não volta; o que foi para o caixa da
-  cidade por falta de herdeiro não é devolvido; o fantasma ainda não tem desenho no cliente.
+  cidade por falta de herdeiro não é devolvido, nem a despensa herdada (a comida já se misturou à da casa: só a moeda e a oficina voltam);
+  o fantasma ainda não tem desenho no cliente.
 - **Follow-ups**: desenhar o fantasma para quem o vê (issue própria).

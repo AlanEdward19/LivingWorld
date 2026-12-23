@@ -12,7 +12,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Afterlife;
 
-/// <summary>O fantasma preso a um lugar (#217, ADR-0076), pelo token <c>soul.haunt</c>: aparece onde morava (ou onde morreu, sem casa)
+/// <summary>O fantasma preso a um lugar (#217, ADR-0079), pelo token <c>soul.haunt</c>: aparece onde morava (ou onde morreu, sem casa)
 /// de tempos em tempos. Vê-o quem tem <c>soul.see-spirits</c> ou o amava; os outros só ouvem. Tira o sono, deixa saudade em quem o
 /// amava e medo em quem não, e o medo junta na casa até a família ir embora; ninguém se muda para casa de que se tem pavor. Parte no
 /// prazo do poder ou quando alguém o faz partir (<c>soul.release</c>). Um evento por aparição: sem fantasma, nada roda.</summary>
@@ -39,8 +39,8 @@ internal static class Haunting
     }
 
     private static void Schedule(TickContext ctx, HauntingEntry haunting) =>
-        ctx.ScheduleEvent(Math.Min(ctx.CurrentTick + haunting.EveryHours, haunting.DepartsAtTick ?? long.MaxValue),
-            AfterlifeSystem.SystemName, AfterlifeSystem.Payload(AfterlifeSystem.Haunt, haunting.Ghost));
+        haunting.NextEvent = ctx.ScheduleEvent(Math.Min(ctx.CurrentTick + haunting.EveryHours, haunting.DepartsAtTick ?? long.MaxValue),
+            AfterlifeSystem.SystemName, AfterlifeSystem.Payload(AfterlifeSystem.Haunt, haunting.Ghost)).Id;
 
     internal static void Appear(WorldState world, TickContext ctx, long id)
     {
@@ -162,7 +162,7 @@ internal static class Haunting
         Resurrection.Rethink(world);
     }
 
-    private static void End(WorldState world, HauntingEntry haunting)
+    internal static void End(WorldState world, HauntingEntry haunting)
     {
         world.AfterlifeBook().Hauntings.Remove(haunting);
         world.TrimAfterlife();

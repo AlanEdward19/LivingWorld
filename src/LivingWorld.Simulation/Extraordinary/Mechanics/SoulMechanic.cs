@@ -9,7 +9,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
 /// <summary>
-/// O corpo que não envelhece, a volta da morte, o que passa a outra vida e o fantasma (#217, ADR-0076), sempre como composição de
+/// O corpo que não envelhece, a volta da morte, o que passa a outra vida e o fantasma (#217, ADR-0079), sempre como composição de
 /// tokens do descritor: nenhuma regra lê o nome do poder. Sem o poder (ou com Extraordinary desligado) a morte permanece terminal.
 /// <c>soul.persist-as-ghost</c> marca o portador <see cref="Npc.IsGhost"/> quando ele morre; <c>soul.haunt</c> o prende ao lugar.
 /// </summary>
