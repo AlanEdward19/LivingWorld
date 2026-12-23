@@ -523,7 +523,7 @@ public sealed partial class BehaviorDecisionSystem
     /// quem mais combina. É assim que gente de oficinas e casas diferentes passa a se conhecer. Ninguém por perto: nada.</summary>
     private static bool? SocializeWithSomeoneNearby(WorldState world, Npc npc, long tick, TickContext ctx)
     {
-        if (world.FamilyRules.Bonds is not { } bonds) return null;
+        if (world.FamilyRules.Bonds is not { TalkWithoutPartner: false } bonds) return null;
 
         ulong salt = (ulong)(ctx.DrawFor("socialize", unchecked(npc.Id.Value * 1_000_003L + tick)) * (1UL << 53));
         int radius = bonds.SocializeRadius;
@@ -581,13 +581,23 @@ public sealed partial class BehaviorDecisionSystem
         Npc? best = null;
         double bestAppeal = double.NegativeInfinity;
         var leaning = LivingWorld.Simulation.Cognition.SocialLeaning.Of(world, npc, tick);
-        void Consider(Npc other, double affection)
+        // #144: o extrovertido se interessa por quem não conhece e puxa conversa; o introvertido fica com os seus
+        double outgoing = (npc.Personality.Extroversion - 50) / 50.0;
+        Npc? newFace = null;
+        double newFaceAppeal = double.NegativeInfinity;
+        void Consider(Npc other, double affection, bool stranger = false)
         {
             double chance = (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(other.Id.Value ^ (long)salt) >> 11) * (1.0 / (1UL << 53));
             double appeal = affection
                 + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality)
                 + 20.0 * chance
-                + leaning.AppealToward(world, npc, other, affection, tick);
+                + leaning.AppealToward(world, npc, other, affection, tick)
+                + (stranger ? bonds.StrangerPull * outgoing : 0.0);
+            if (stranger && (appeal > newFaceAppeal || (appeal == newFaceAppeal && newFace is not null && other.Id.Value < newFace.Id.Value)))
+            {
+                newFaceAppeal = appeal;
+                newFace = other;
+            }
             if (appeal > bestAppeal || (appeal == bestAppeal && best is not null && other.Id.Value < best.Id.Value))
             {
                 bestAppeal = appeal;
@@ -598,7 +608,7 @@ public sealed partial class BehaviorDecisionSystem
         for (int k = 0; k < sampled; k++)
             if (world.FindNpc(new NpcId(sampleIds[k])) is { } stranger)
                 Consider(stranger, world.Relationships.TryGetValue(
-                    new LivingWorld.Domain.Population.Family.RelationshipKey(npc.Id, stranger.Id), out var known) ? known.Affection : 0.0);
+                    new LivingWorld.Domain.Population.Family.RelationshipKey(npc.Id, stranger.Id), out var known) ? known.Affection : 0.0, stranger: known is null);
 
         // Conhecidos que estão por perto entram sempre: quem tem amigo ao lado conversa com o amigo.
         var targets = world.RelationshipTargetsOf(npc.Id);
@@ -629,6 +639,16 @@ public sealed partial class BehaviorDecisionSystem
             LivingWorld.Simulation.Objects.HomeLife.WeighBond(world, npc, best, nowMs);
             LivingWorld.Simulation.Objects.HomeLife.WeighBond(world, best, npc, nowMs);
         }
+        if (outgoing > 0 && newFace is not null && newFace.Id != best.Id
+            && (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(npc.Id.Value ^ (long)(salt >> 1)) >> 11) * (1.0 / (1UL << 53)) < outgoing * bonds.GreetChance)
+        {
+            LivingWorld.Simulation.Population.Family.RelationshipSystem.Bond(world, world.FamilyRules, bonds, tick, npc, newFace, sameHousehold: false, type);
+            LivingWorld.Simulation.Population.Family.RelationshipSystem.Bond(world, world.FamilyRules, bonds, tick, newFace, npc, sameHousehold: false, type);
+        }
+        npc.LastTalk = (best.Id, tick); // #144: só apresentação
+        best.LastTalk = (npc.Id, tick);
+        world.CognitionLog.NoteTalk(npc.Id, tick, best.Id);
+        LivingWorld.Simulation.Cognition.Gossip.Converse(world, npc, best, tick, ctx); // #144: a conversa pode levar uma notícia
         return true;
     }
 

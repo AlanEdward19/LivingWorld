@@ -20,6 +20,7 @@ public static class LlmContextAssembler
         LlmRules? llmRules = null, int recallCount = 5, long? tick = null, IReadOnlyList<DialogueLine>? transcript = null)
     {
         var beliefFacts = NpcBeliefQuery.BeliefsOf(world, npc.Id);
+        if (HeardFactText.Of(world, npc) is { Count: > 0 } heard) beliefFacts = [.. beliefFacts, .. heard]; // #144: a versão dele
         string summary = $"{npc.Name}, {npc.Profession}, {npc.City}";
 
         var rules = llmRules ?? LlmRules.Default;

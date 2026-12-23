@@ -181,11 +181,14 @@ public static class NpcInspectionQuery
         world.CarrierOf(id)?.PowerIds
         ?? [];
 
+    /// <summary>#144: com quem a pessoa está conversando, nesta ação; sem conversa anotada (mundo recém-carregado), o cônjuge, como antes.</summary>
+    internal static NpcId? TalkPartnerOf(Npc npc) => npc.LastTalk is { } talk && talk.Tick >= npc.ActionStartedAtTick ? talk.With : npc.Spouse;
+
     internal static NpcActionTargetDto? TargetOf(Npc npc) => npc.CurrentAction switch
     {
         ActionType.Work when npc.Employer is { } workplace => new("workplace", workplace.Value.ToString()),
         ActionType.Sleep when npc.Household is { } household => new("household", household.Value.ToString()),
-        ActionType.Socialize when npc.Spouse is { } spouse => new("npc", spouse.Value.ToString()),
+        ActionType.Socialize when TalkPartnerOf(npc) is { } partner => new("npc", partner.Value.ToString()),
         _ => null,
     };
 }

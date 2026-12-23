@@ -75,6 +75,11 @@ public static class KnowledgeMechanic
                 for (int i = 0; i < beliefs.Count; i++)
                     if (beliefs[i].Place is { } place && Nearness(rules, place, cell) is > 0 and var near)
                         worst = Math.Max(worst, near * StrengthOf(psycheRules, beliefs[i], tick, hpd));
+            if (psyche.Heard is { } heard) // #144: o lugar de que lhe falaram
+                for (int i = 0; i < heard.Count; i++)
+                    if (heard[i].Place is { } place && Nearness(rules, place, cell) is > 0 and var near)
+                        worst = Math.Max(worst, near * PsycheMechanic.StrengthOf(psycheRules,
+                            new EpisodicMemory(LifeEventKind.None, 0, heard[i].Tick, heard[i].Magnitude, heard[i].Tick), tick, hpd));
         }
         for (int i = 0; i < registered.Count; i++)
             if (registered[i].Kind == KnowledgeKind.Danger && Nearness(rules, registered[i].Location, cell) is > 0 and var near)

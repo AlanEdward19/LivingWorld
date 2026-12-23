@@ -33,8 +33,23 @@ public sealed record SocialBondRules(
         CommunitySize: 150,
         IntroductionAffection: 40);
 
+    /// <summary>#144: conversar volta a ser sem alvo (atende a necessidade, não faz vínculo nem leva notícia). Só para medir o que a conversa
+    /// com alguém de verdade faz pelo mundo; desligado, não vai ao JSON.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TalkWithoutPartner { get; init; }
+
+    /// <summary>#144: quanto um desconhecido atrai a mais (o mais extrovertido) ou a menos (o menos) numa conversa, em pontos de afeto;
+    /// quem está no meio da escala não muda.</summary>
+    public double StrangerPull { get; init; } = 30;
+
+    /// <summary>#144: chance de o mais extrovertido puxar conversa também com um desconhecido que está por perto; cai a zero no meio da
+    /// escala.</summary>
+    public double GreetChance { get; init; } = 0.5;
+
     public string? Validate()
     {
+        if (!InScale(StrangerPull)) return "Bonds.StrangerPull: fora de [0,100]";
+        if (GreetChance is not (>= 0 and <= 1)) return "Bonds.GreetChance: fora de [0,1]";
         if (WorkContactsPerDay < 0) return "Bonds.WorkContactsPerDay: deve ser >= 0";
         if (WorkEncountersPerDay < WorkContactsPerDay) return "Bonds.WorkEncountersPerDay: deve ser >= WorkContactsPerDay";
         if (WorkCrewSize < WorkEncountersPerDay) return "Bonds.WorkCrewSize: deve ser >= WorkEncountersPerDay";
