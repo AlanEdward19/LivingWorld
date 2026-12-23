@@ -36,7 +36,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 - O prédio ferido perde milésimos; o conserto entra nas obras de sempre, com hora, material e salário pagos. É crime de dano contra o dono, no
   valor do reparo, que a condenação devolve.
 - Dormir ou ser preso durante `WindupMs` perde o golpe; depois de solto, ele chega mesmo que o autor morra.
-- **Defesa é por par**: quem ataca primeiro (vale a saída do disparo) começou, e por 60 s devolver nele não abre caso, mesmo com vários
+- **Defesa é por par**: quem ataca primeiro (vale a saída do disparo; o ladrão pego no ato também) começou, e por 60 s devolver nele não abre caso, mesmo com vários
   atacando. Quem começou não se defende de quem devolveu, e ninguém o acode.
 - Preso, ferido ou tomado pelo jogador no alto de uma viagem voando, o corpo cai dali até a rua, nunca para dentro da casa de baixo.
 
@@ -60,7 +60,8 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 ## Jogador e cliente
 
 Sair do jogo no meio de um poder para tudo do personagem próprio: energia, forma, recarga, salto e dose seguem de onde estavam na volta
-(`PowerAbsence`). A carga acaba, o golpe em preparo se perde, e quem voltaria dentro de algo erguido nesse meio-tempo cai até a rua.
+(`PowerAbsence`). A carga acaba, o golpe em preparo se perde, e quem voltaria dentro de algo erguido nesse meio-tempo cai até a rua. O objeto que
+dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro nem envelhece, até a volta ou até ele ser dado por morto.
 
 `GET /players/{id}/powers` (cada poder traz `aim`, `rangeM` e `needsTarget`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
