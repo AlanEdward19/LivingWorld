@@ -133,9 +133,9 @@ func sync() -> void:
 	building_types.sync()
 	_sync_buildings(values)
 	var powers: int = WorldEditor.read_powers(wizard.draft).size()
-	var from_packs: String = wizard.pack_picker.names_with("Extraordinary")
-	power_label.text = "Este mundo nasce sem poderes." if powers == 0 and from_packs == "" else \
-		" ".join([NumText.count(powers, "poder criado por você.", "poderes criados por você.") if powers > 0 else "", "Já vêm os poderes de %s." % from_packs if from_packs != "" else ""]).strip_edges()
+	var others: String = WorldEditor.powers_from(wizard.draft, wizard.pack_picker.names_with("Extraordinary"))
+	power_label.text = "Este mundo nasce sem poderes." if powers == 0 and others == "" else \
+		" ".join([NumText.count(powers, "poder criado por você.", "poderes criados por você.") if powers > 0 else "", "Já vêm os poderes de %s." % others if others != "" else ""]).strip_edges()
 	var family_count: int = WorldEditor.read_households(wizard.draft).size()
 	family_label.text = "%s por você; as sorteadas continuam (zere as pessoas do começo para ficar só com as suas)." % NumText.count(family_count, "família criada", "famílias criadas") if family_count > 0 else ""
 	touchup_check.set_pressed_no_signal(wizard.touchup_after)

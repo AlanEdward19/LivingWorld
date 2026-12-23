@@ -30,7 +30,8 @@ var index := 0
 var primitives: Array = []
 var genetics: Array = []
 var error := ""
-var from_packs := "" ## os pacotes escolhidos que já trazem poderes (o rascunho não os tem: o servidor os soma ao criar)
+var others := "" ## de onde mais vêm poderes neste mundo: os de fábrica e os dos pacotes escolhidos (`WorldEditor.powers_from`)
+var taken: Array = [] ## os nomes dos poderes de fábrica, que não se mexem aqui
 
 var list: ItemList
 var form: VBoxContainer
@@ -120,7 +121,7 @@ func add_power() -> void:
 func _free_name(base: String) -> String:
 	var names: Array = powers.map(func(p): return String(p.Id))
 	var number := 1
-	while "%s %d" % [base, number] in names:
+	while "%s %d" % [base, number] in names + taken:
 		number += 1
 	return "%s %d" % [base, number]
 
@@ -136,7 +137,7 @@ func use_template(block: String) -> void:
 	var power = JSON.parse_string(block)
 	if not (power is Dictionary):
 		return
-	if powers.any(func(p): return String(p.Id) == String(power.get("Id", ""))):
+	if String(power.get("Id", "")) in taken or powers.any(func(p): return String(p.Id) == String(power.get("Id", ""))):
 		_say("Este mundo já tem um poder chamado “%s”." % String(power.Id), Kit.ERROR)
 		return
 	powers.append(power)
@@ -394,6 +395,9 @@ func check() -> void:
 		if names.has(String(power.Id)):
 			why = "Dois poderes com o nome “%s”." % String(power.Id)
 			break
+		if String(power.Id) in taken:
+			why = "Este mundo já tem um poder chamado “%s”." % String(power.Id)
+			break
 		names[String(power.Id)] = true
 		var response: Dictionary = await api.check_creator_block("power", WorldEditor.emit(power))
 		if mine != _generation or not is_instance_valid(status):
@@ -422,7 +426,7 @@ func _say(text: String, color: Color) -> void:
 
 
 func _none_text() -> String:
-	return "Este mundo nasce sem poderes." if from_packs == "" else "Nenhum poder seu; os de %s continuam." % from_packs
+	return "Este mundo nasce sem poderes." if others == "" else "Nenhum poder seu; os de %s continuam." % others
 
 
 ## Esc fecha como "Cancelar".

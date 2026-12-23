@@ -187,10 +187,41 @@ func test_a_world_whose_powers_come_from_a_pack_is_left_alone() -> void:
 	picker.free()
 	var editor := PowerEditor.new()
 	tree.root.add_child(editor)
-	editor.from_packs = "Vigia do Farol"
+	editor.others = "Vigia do Farol"
 	await editor.setup(_api({"error": null}), [])
 	editor.remove_power()
 	check("Nenhum poder seu; os de Vigia do Farol continuam." in _texts(editor.form), "a tela não diz que o mundo nasce sem poderes")
+	editor.free()
+
+
+## Um mundo cujas origens citam poderes: eles não aparecem para mexer, e nada que a pessoa faz tira um deles do cenário.
+func test_the_powers_the_world_itself_uses_are_not_for_editing() -> void:
+	var origins := '{"Exposures":[{"Type":"rocha","Threshold":500,"Powers":["sentido"]}], "Artifacts":[{"Id":"aro","Powers":["pele"],"Arrival":{"PerKm2Year":6e-6}}],"Training":[{"Power":"mestre","Skill":0}]}'
+	var factory := ["sentido", "pele", "mestre"].map(func(id): return {"Id": id, "Source": "do mundo", "Effects": ["attribute.strength:1.1"], "Mode": "Passive"})
+	var world := '{"Seed":1,"Extraordinary":{"Enabled":true,"Descriptors":%s,"Origins":%s}}' % [WorldEditor.emit(factory), origins]
+	eq(WorldEditor.read_powers(world), [], "nenhum deles é da pessoa")
+	eq(WorldEditor.powers_from(world, "Vigia"), "fábrica, Vigia", "a tela diz de onde vêm")
+	eq(WorldEditor.powers_from(SCENARIO, ""), "", "sem poder nenhum, nada a dizer")
+	eq(WorldEditor.with_powers(world, []), world, "sem mudança, o texto é o mesmo")
+	var one := [{"Id": "Mão", "Source": "dom", "Effects": ["npc.health:+5"], "Mode": "Active"}]
+	var with_one: String = WorldEditor.with_powers(world, one)
+	eq(JSON.parse_string(with_one).Extraordinary.Descriptors.map(func(p): return p.Id), ["sentido", "pele", "mestre", "Mão"], "o da pessoa se soma")
+	eq(WorldEditor.read_powers(with_one), one, "e só ele volta para mexer")
+	check(origins in with_one, "as origens ficam no texto em que vieram")
+	eq(WorldEditor.with_powers(with_one, []), world, "tirar o da pessoa volta ao cenário de antes, byte a byte")
+
+	var editor := PowerEditor.new()
+	tree.root.add_child(editor)
+	editor.taken = ["sentido"]
+	editor.others = "fábrica"
+	await editor.setup(_api({"error": null}), one)
+	editor.powers[0].Id = "sentido"
+	await editor.check()
+	eq(editor.error, "Este mundo já tem um poder chamado “sentido”.", "nome de fábrica não se repete")
+	editor.use_template('{"Id":"sentido"}')
+	eq(editor.powers.size(), 1, "nem por um modelo")
+	editor.remove_power()
+	check("Nenhum poder seu; os de fábrica continuam." in _texts(editor.form), "e a tela diz que os de fábrica ficam")
 	editor.free()
 
 

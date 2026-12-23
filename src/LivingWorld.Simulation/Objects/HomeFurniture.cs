@@ -21,6 +21,12 @@ public static class HomeFurniture
 
     private static readonly ConditionalWeakTable<Building, Plan> Cache = new();
 
+    /// <summary>#894: o plano da casa (o lugar de cada peça, e o de todas as camas da gente dela) não depende de quantas camas já foram postas nem do que o morador mudou: guardado à parte, pôr uma cama a
+    /// mais não refaz a conta.</summary>
+    private sealed record Layout(ObjectCatalog Catalog, CachedBuildingLayout Origin, IReadOnlyList<HomePiece> Pieces, int FamilyStart, int FamilyMax);
+
+    private static readonly ConditionalWeakTable<Building, Layout> Layouts = new();
+
     /// <summary>Mobília do prédio com <paramref name="lodgingBeds"/> camas de hospedagem (0 = só a do catálogo; esse caso fica em cache).</summary>
     public static IReadOnlyList<HomePiece> Of(Building building, ObjectCatalog catalog, int lodgingBeds = 0)
     {
@@ -29,12 +35,36 @@ public static class HomeFurniture
         int version = building.Edit?.Version ?? -1;
         if (Cache.TryGetValue(building, out var cached) && ReferenceEquals(cached.Catalog, catalog) && ReferenceEquals(cached.Origin, origin) && cached.Version == version
             && cached.FamilyBeds == building.FamilyBeds) return cached.Pieces;
-        var pieces = Compute(building, catalog, 0);
+        if (!Layouts.TryGetValue(building, out var plan) || !ReferenceEquals(plan.Catalog, catalog) || !ReferenceEquals(plan.Origin, origin))
+        {
+            var (all, familyStart, familyMax, _) = Planned(building, catalog, 0);
+            Layouts.AddOrUpdate(building, plan = new Layout(catalog, origin, all, familyStart, familyMax));
+        }
+
+        var pieces = Finished(building, catalog, plan.Pieces, plan.FamilyStart, plan.FamilyMax);
         Cache.AddOrUpdate(building, new Plan(catalog, origin, version, building.FamilyBeds, pieces));
         return pieces;
     }
 
     private static IReadOnlyList<HomePiece> Compute(Building building, ObjectCatalog catalog, int lodgingBeds)
+    {
+        var (planned, familyStart, familyMax, lodging) = Planned(building, catalog, lodgingBeds);
+        var result = Finished(building, catalog, planned, familyStart, familyMax);
+        result.AddRange(lodging);
+        return result;
+    }
+
+    /// <summary>O plano com as camas que já foram postas e o que o morador mudou.</summary>
+    private static List<HomePiece> Finished(Building building, ObjectCatalog catalog, IReadOnlyList<HomePiece> planned, int familyStart, int familyMax)
+    {
+        var result = new List<HomePiece>(planned);
+        for (int i = building.FamilyBeds; i < familyMax; i++) result[familyStart + i] = result[familyStart + i] with { Spot = null };
+        ApplyEdit(building, result);
+        if (building.Edit is not null) YieldToEdits(building, catalog, result, familyStart, familyMax);
+        return result;
+    }
+
+    private static (List<HomePiece> Pieces, int FamilyStart, int FamilyMax, List<HomePiece> Lodging) Planned(Building building, ObjectCatalog catalog, int lodgingBeds)
     {
         // #264: o planejador trabalha na planta e nos cômodos de ORIGEM (a obra do morador não reembaralha a mobília do catálogo); a compra, a venda e a mudança entram por cima
         var layout = BuildingLayoutCache.BaseOf(building).Layout;
@@ -50,8 +80,7 @@ public static class HomeFurniture
             var spots = drawn.SpotsAt(building.Orientation ?? BuildingFootprintGenerator.DerivedOrientation(building.Id, building.BuildingTypeId));
             for (int slot = 0; slot < furnishing.Count; slot++)
                 result.Add(new HomePiece(furnishing[slot], ObjectVariation.Index(catalog.Find(furnishing[slot])?.VariationSeed ?? 0, slot), spots[slot]));
-            ApplyEdit(building, result);
-            return result;
+            return (result, result.Count, 0, []); // o que o morador mudou entra depois (`Finished`)
         }
 
         // as camas de hospedagem tomam os primeiros lugares do térreo; a mobília do catálogo fica com o que sobra, e as camas da gente da casa com o fim.
@@ -84,13 +113,12 @@ public static class HomeFurniture
 
         for (int i = 0; i < upper.Count; i++) result.Add(Piece(upper[i], furnishing.Count + i, upperSpots[i]));
         int familyStart = result.Count;
-        for (int i = 0; i < familyMax; i++) result.Add(Piece(family!.Object, familyStart + i, i < building.FamilyBeds && i < familySpots.Count ? familySpots[i] : null));
-        ApplyEdit(building, result);
-        if (building.Edit is not null) YieldToEdits(building, catalog, result, familyStart, familyMax);
+        for (int i = 0; i < familyMax; i++) result.Add(Piece(family!.Object, familyStart + i, i < familySpots.Count ? familySpots[i] : null));
+        var lodging = new List<HomePiece>();
         for (int i = 0; i < lodgingBeds; i++)
-            if (ground[i] is { } spot) result.Add(new HomePiece("bed", 0, spot));
-        foreach (var spot in lodgingUp) result.Add(new HomePiece("bed", 0, spot));
-        return result;
+            if (ground[i] is { } spot) lodging.Add(new HomePiece("bed", 0, spot));
+        foreach (var spot in lodgingUp) lodging.Add(new HomePiece("bed", 0, spot));
+        return (result, familyStart, familyMax, lodging);
 
         HomePiece Piece(string id, int slot, FurnitureSpot? spot) => new(id, ObjectVariation.Index(catalog.Find(id)?.VariationSeed ?? 0, slot), spot);
 

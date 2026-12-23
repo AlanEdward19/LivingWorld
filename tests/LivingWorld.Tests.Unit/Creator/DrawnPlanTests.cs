@@ -131,6 +131,15 @@ public class DrawnPlanTests
         home.FamilyBeds = 4;
         Assert.Equal(["table", "bench", "bed", "bed", "bed"], HomeFurniture.Of(home, catalog).Select(p => p.Id));
         Assert.Equal(5, HomeFurniture.BaseCount(home, catalog));
+
+        // #894: cada morador na sua vez entre as camas desenhadas, e não no chão por falta de uma cama do tipo
+        var family = world.Households.Single(h => h.Dwelling == home.Id);
+        Assert.Equal(Enumerable.Range(0, family.Members.Count).Select(i => (int?)i),
+            family.Members.OrderBy(m => m.Value).Select(m => BuildingOccupancySystem.SleeperRank(world, world.FindNpc(m)!, home, groundOnly: false)));
+        // e a segunda família que se muda para lá não entra na conta de camas do tipo
+        var guests = world.Households.First(h => h.Dwelling is not null && h.Dwelling != home.Id && !h.IsEmpty);
+        world.MoveHousehold(guests, home.Id, home.Position!.Value);
+        Assert.Null(guests.JoinedHomeAtTick);
     }
 
     [Theory]

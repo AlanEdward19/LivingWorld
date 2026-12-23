@@ -36,7 +36,8 @@ Um item de `Extraordinary.Descriptors` ([powers.md](powers.md)). O editor não t
 (efeitos, custos, formato do token e os campos da genética, [powers-genetics.md](powers-genetics.md)) e monta o token pelo formato. Token que
 nenhuma mecânica aceita é recusado no servidor. Modos: `Active` (a pessoa usa) e `Passive` (age de hora em hora, com `ManifestationCondition`
 opcional: à noite, dormindo…); `Triggered` é recusado, porque nada no mundo o dispara. Sem poder nenhum o bloco não é escrito: `Enabled: false`
-brigaria com um pacote que traz poderes.
+brigaria com um pacote que traz poderes. Poder citado em `Extraordinary.Origins` é do próprio mundo: a tela diz que ele existe e não deixa mexer,
+porque sem ele a origem apontaria para o vazio e o mundo não abriria.
 
 ## Modelos
 

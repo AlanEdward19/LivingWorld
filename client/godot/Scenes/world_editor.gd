@@ -289,27 +289,65 @@ static func family_from_block(block: String) -> Dictionary:
 
 # --- poderes próprios (#46): `Extraordinary.Descriptors` do cenário -----------------
 
+## Os poderes que a pessoa pode mexer: os de fábrica (`factory_powers`) ficam de fora.
 static func read_powers(text: String) -> Array:
+	return _powers(text).own
+
+
+## Os poderes que o próprio mundo usa: as origens (`Extraordinary.Origins`: corpo, exposição, objeto, treino) os citam pelo nome. Tirar ou renomear um
+## deixaria a origem apontando para o vazio, e o mundo não abriria.
+static func factory_powers(text: String) -> Array:
+	return _powers(text).factory
+
+
+static func _powers(text: String) -> Dictionary:
 	var block = _parse(text, "Extraordinary")
-	return block.get("Descriptors", []) if block is Dictionary else []
+	var out := {"factory": [], "own": []}
+	if block is Dictionary:
+		var cited := {}
+		_cited(block.get("Origins"), cited)
+		for power in block.get("Descriptors", []):
+			out["factory" if cited.has(String(power.Id)) else "own"].append(power)
+	return out
 
 
-## Troca os poderes; o resto do bloco (respostas da cultura, genética padrão) fica como estava. O bloco nasce ligado com o primeiro poder e sai com o
-## último: `Enabled: false` escrito aqui brigaria com um pacote que traz poderes. Sem mudança, o texto volta igual.
+## Todo nome sob "Power" ou "Powers", em qualquer profundidade.
+static func _cited(node: Variant, into: Dictionary) -> void:
+	if node is Array:
+		for item in node:
+			_cited(item, into)
+	elif node is Dictionary:
+		for key in node:
+			if key == "Power":
+				into[String(node[key])] = true
+			elif key == "Powers":
+				for id in node[key]:
+					into[String(id)] = true
+			else:
+				_cited(node[key], into)
+
+
+## Troca os poderes da pessoa; os de fábrica e o resto do bloco ficam como estavam, no texto em que vieram. O bloco nasce ligado com o primeiro poder
+## e sai com o último: `Enabled: false` escrito aqui brigaria com um pacote que traz poderes. Sem mudança, o texto volta igual.
 static func with_powers(text: String, powers: Array) -> String:
-	if emit(powers) == emit(read_powers(text)):
+	var now := _powers(text)
+	if emit(powers) == emit(now.own):
 		return text
-	var block = _parse(text, "Extraordinary")
-	if not (block is Dictionary):
-		block = {}
-	if powers.is_empty():
-		block.erase("Descriptors")
-		if block.keys().all(func(key): return key == "Enabled"):
-			return JsonRaw.remove_member(text, "Extraordinary")
-	else:
-		block["Enabled"] = true
-	block["Descriptors"] = powers
-	return JsonRaw.set_member(text, "Extraordinary", emit(block))
+	var all: Array = now.factory + powers
+	var raw := JsonRaw.member(text, "Extraordinary")
+	if raw == "":
+		return JsonRaw.set_member(text, "Extraordinary", emit({"Enabled": true, "Descriptors": all}))
+	if all.is_empty() and _parse(text, "Extraordinary").keys().all(func(key): return key in ["Enabled", "Descriptors"]):
+		return JsonRaw.remove_member(text, "Extraordinary")
+	raw = JsonRaw.set_member(raw, "Descriptors", emit(all))
+	if not all.is_empty():
+		raw = JsonRaw.set_member(raw, "Enabled", "true")
+	return JsonRaw.replace_member(text, "Extraordinary", raw)
+
+
+## De onde vêm os poderes que não são da pessoa, para a tela: "fábrica", os pacotes escolhidos, ou vazio.
+static func powers_from(text: String, packs: String) -> String:
+	return ", ".join(PackedStringArray((["fábrica"] if not factory_powers(text).is_empty() else []) + ([packs] if packs != "" else [])))
 
 
 # --- tipos de prédio próprios (#46) -------------------------------------------------
