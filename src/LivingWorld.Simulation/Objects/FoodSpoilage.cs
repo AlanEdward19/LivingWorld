@@ -356,8 +356,10 @@ public static class FoodSpoilage
         {
             if (item.Serves != resource) continue;
             long stock = household.Stock.GetValueOrDefault(new ResourceType(item.Resource));
+            var house = world.Food?.Of(household.Id.Value);
+            if (house?.Held is not null) stock -= MealsOut.HeldForOthers(world, house, npc, item.Resource, ms); // #349: a refeição guardada para outro da casa não vai no prato desta pessoa
             if (stock < quantity) continue;
-            if (world.Food?.Of(household.Id.Value) is { } house && stock - Refused(world, rules, npc, house, household, item.Resource, ms) < quantity) continue;
+            if (house is not null && stock - Refused(world, rules, npc, house, household, item.Resource, ms) < quantity) continue;
             if (item.Share <= 0 && Usable(world, npc, household, resource, ms) >= quantity) continue; // #360: o básico seco (arroz, feijão) só vai no prato sem a comida da lista em casa: o fresco vai antes de passar
             return item.Resource;
         }
@@ -370,6 +372,12 @@ public static class FoodSpoilage
     private static bool Serves(WorldState world, SpoilageRules rules, Npc npc, ObjectUseDef use, long ms) =>
         rules.Serving() && use.Produces is not { Count: > 0 } && (use.UntilFull is not null
             || rules.NightServes && RestedWake.NightLine(world, "hunger") is { } night && use.DurationMin <= night.MaxMin && RestedWake.NightWake(world, npc, ms)); // #386: na madrugada, sem a refeição (só o uso curto), o lanche leva a sobra pronta em vez da crua
+
+    /// <summary>#341: a ceia: em casa, na hora de deitar, o uso curto vem antes da refeição inteira (<c>bedtime.topUp</c>) e leva a sobra pronta, como na madrugada: sem isto, quem ia deitar comia a crua com a
+    /// sobra na geladeira. Só muda o prato (<see cref="Served"/>): o peso (<see cref="Priority"/>) segue preferindo a mesa a quem ainda pode sentar.</summary>
+    private static bool Supper(WorldState world, SpoilageRules rules, Npc npc, ObjectUseDef use, long ms) =>
+        rules.NightServes && rules.Serving() && use.Produces is not { Count: > 0 } && RestedWake.NightLine(world, "hunger") is { } night && use.DurationMin <= night.MaxMin
+        && CriticalNeeds.RulesOf(world)?.Bedtime?.TopUp == true && CriticalNeeds.AtHomeNow(world, npc) && Rhythm.WantsBed(world, npc, ms);
 
     /// <summary>#358 (AD-303): o fogão cozinha para quantos comem. O uso que produz um alimento com <c>perEater</c> no dado (a refeição) faz <c>perEater</c> porções por morador vivo da casa
     /// (arredondado para cima, ao menos uma), até o que o catálogo rende; o que ele gasta cai na mesma proporção (arredondado para o mais perto, ao menos uma unidade: o fogão profissional do casal
@@ -406,7 +414,7 @@ public static class FoodSpoilage
     public static ObjectUseDef Served(WorldState world, Npc npc, ObjectUseDef use, long ms)
     {
         use = Portioned(world, npc, use); // #358: o fogão cozinha para quantos comem
-        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || !Serves(world, rules, npc, use, ms) || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return use;
+        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || !Serves(world, rules, npc, use, ms) && !Supper(world, rules, npc, use, ms) || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return use;
         UseConsume[]? plate = null;
         for (int k = 0; k < consumes.Count; k++)
         {
@@ -478,6 +486,10 @@ public static class FoodSpoilage
             if (WearAt(rules, house, lot, ms) >= rules.SpoiledAt) stock -= units;
         return stock;
     }
+
+    /// <summary>#349: o mesmo para esta pessoa, sem a refeição que a casa guarda para outro: com só ela em casa, quem tem fome cozinha a sua. Só lê o mundo.</summary>
+    public static long UsableStock(WorldState world, Npc npc, Household household, int resource, long ms) =>
+        UsableStock(world, household, resource, ms) - (world.Food?.Of(household.Id.Value) is { Held: not null } house ? MealsOut.HeldForOthers(world, house, npc, resource, ms) : 0);
 
     /// <summary>A pessoa chegou para comer ou cozinhar: olha e cheira o que vai gastar e joga fora o que viu estragado (a não ser que vá comer mesmo assim). Antes de conferir a despensa.</summary>
     public static void Inspect(WorldState world, Npc npc, ObjectUseDef use, long nowMs)

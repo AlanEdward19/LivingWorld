@@ -219,7 +219,7 @@ public static class Groceries
         if (FairDue(world, g, npc, household, house, nowMs) is not var (store, run) || BodySymptoms.WantsRest(world, npc, nowMs) || RainWaits(world, g, npc, household, nowMs)
             || (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < g.LeaveHungerAbove) return false;
         long price = store.Prices.GetValueOrDefault(new ResourceType(g.Resource)), list = ListOf(world, g, run, household, house, nowMs);
-        if (list <= 0 || Spendable(world, g, npc, household, nowMs) < price * Math.Max(1, list / 2)
+        if (list <= 0 || Spendable(world, g, npc, household, nowMs) < price * Math.Max(1, list / 2) || WaitsForIncome(world, g, npc, household, store, list, price, nowMs)
             || ShopTrip.Plan(world, npc, WalkMs(world, g, npc, store), run.StayMin, g.SlackMin, nowMs, store.LocationType.Id, woke: woke) is not { } plan) return false;
         Begin(world, ctx, npc, house, store, big: false, freshOnly: true, 0, plan, delivery: false, nowMs, fair: true);
         return true;
@@ -500,8 +500,8 @@ public static class Groceries
             long list = units > 0 ? units : ListOf(world, g, run, household, house, nowMs), walk = rule.Fair is null ? GoMs(world, g, npc, store, list, run.StayMin, nowMs) : WalkMs(world, g, npc, store);
             if (ShopTrip.Plan(world, npc, walk, run.StayMin, g.SlackMin, nowMs, rule.LocationType, ordered: true) is not { } plan)
                 return CareerWork.CatalogOf(world) is { } careers && !CareerWork.PlaceIsOpen(world, careers, rule.LocationType, nowMs + walk) ? "está fechado na chegada" : "não dá tempo antes do turno";
-            if (list <= 0) return "a despensa está cheia";
-            Begin(world, ctx, npc, house, store, big: rule.Fair is null, freshOnly: rule.Fair is not null, units, plan, delivery: false, nowMs, fair: rule.Fair is not null);
+            if (list <= 0) return "a despensa está cheia"; // a lista de quem escolheu a loja vale como pedido dele: até onde a carteira der
+            Begin(world, ctx, npc, house, store, big: rule.Fair is null, freshOnly: rule.Fair is not null, list, plan, delivery: false, nowMs, fair: rule.Fair is not null);
             return null;
         }
 

@@ -52,7 +52,7 @@ public static class Shortfall
         if (RulesOf(world) is not { } sf || want <= 0) return null;
         long bp = BasicPrice(sf, store);
         bool noBasic = bp <= 0 || bp >= price; // #349: a loja só com o fresco (o supermercado, a feira): a mesma conta, sem ter para onde descer
-        if (noBasic && sf.UntilIncome is null) return null;
+        if (noBasic && (sf.UntilIncome is null || !listed)) return null; // a quantidade que o jogador pediu, onde só há o fresco: leva o que a carteira paga
         if (noBasic) bp = price;
         money = Math.Max(0, money);
         long stock = store.Stock.GetValueOrDefault(new ResourceType(sf.Basic));
