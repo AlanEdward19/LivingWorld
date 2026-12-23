@@ -157,6 +157,9 @@ public static class ScaleScenarioFixture
             needsRules: needsRules ?? (Environment.GetEnvironmentVariable("LW_MEASURE_NEEDS") == "1"
                 ? LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules) : null),
             extraordinary: extraordinary,
+            // #606: LW_MEASURE_LIGHT=1 mede com a cama seguindo o sol, como nos mundos do menu
+            actionCatalog: Environment.GetEnvironmentVariable("LW_MEASURE_LIGHT") == "1"
+                ? ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.DefaultLivingRhythm with { Light = ScenarioRunner.DefaultLight } } : null,
             climateRules: climateRules,
             naturalWaterRules: Ad185Off ? LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off } : null);
 

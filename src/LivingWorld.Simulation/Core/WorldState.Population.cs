@@ -295,6 +295,7 @@ public sealed partial class WorldState
         // quem o conhece não segue apontando para a linha que saiu (a relação pode ficar: a pessoa desmaterializada volta com o mesmo id)
         foreach (var owned in _relationshipsByFrom.Values)
             if (FirstTarget(owned.Targets, id) is var slot && slot < owned.Targets.Count && owned.Targets[slot] == id) owned.Relations[slot].Other = null;
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 

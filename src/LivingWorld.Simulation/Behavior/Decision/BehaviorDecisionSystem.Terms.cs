@@ -284,7 +284,7 @@ public sealed partial class BehaviorDecisionSystem
     {
         bool hungerLeads = SurvivalDeficit(ctx.Needs.Hunger) >= SurvivalDeficit(ctx.Needs.Thirst);
         if (!economy.Enabled || ctx.Household is not { } household) return hungerLeads ? UtilityTerm.Hunger : UtilityTerm.Thirst;
-        bool hasFood = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)) >= 1;
+        bool hasFood = economy.FoodIn(household.Stock) >= 1;
         bool hasWater = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)) >= 1;
         if (!hasFood && !hasWater) return UtilityTerm.EmptyPantry;
         double hunger = hasFood ? SurvivalDeficit(ctx.Needs.Hunger) : 0, thirst = hasWater ? SurvivalDeficit(ctx.Needs.Thirst) : 0;
@@ -294,7 +294,7 @@ public sealed partial class BehaviorDecisionSystem
     private static UtilityTerm BuyTermOf(DecisionContext ctx, EconomyRules economy)
     {
         if (!economy.Enabled || ctx.Household is not { } household) return UtilityTerm.Baseline;
-        long food = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId));
+        long food = economy.FoodIn(household.Stock);
         long water = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId));
         double provision = ProvisionPressureOf(ctx, household, Math.Min(food, water));
         bool needsFood = food < 1, needsWater = water < 1;
@@ -393,7 +393,7 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (!economy.Enabled || ctx.Household is not { } household || ctx.ProvisionTargetDays <= 0) return 0;
         long scarcest = Math.Min(
-            household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)),
+            economy.FoodIn(household.Stock),
             household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)));
         double days = (double)scarcest / Math.Max(1, household.Members.Count);
         return Math.Clamp(1.0 - days / ctx.ProvisionTargetDays, 0, 1);
