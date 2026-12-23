@@ -14,7 +14,7 @@ técnica escrita no código.
 **A necessidade de uma casa tem de chegar a quem mora longe.** Um recado tem origem, destino, meio, saída e chegada. Só ajuda quem soube.
 
 - **Bloco opcional `Invention.Signals`, desligado por padrão.** Ausente, o mundo é o de antes, byte a byte.
-- **Contato**: até `ContactM` as casas se sabem, como antes. Além disso, só por recado: comida, água, moeda e a ajuda do vizinho.
+- **Contato**: até `ContactM` as casas se sabem, como antes. Além disso, só por recado: comida, água, moeda e a ajuda do vizinho distante, que é avisado como o parente.
 - **Presença**: bate o toque ou leva o recado quem está em casa e pode; ouve quem está em casa. O ausente (viagem, cativeiro) é avisado na volta
   por quem ficou. Sem ninguém lá, o recado se perde e a casa manda outro.
 - **Meio é física, não lista**: qualquer oco percutido que se ouve além da voz serve. O alcance sai da cavidade, da massa da parede e do ar.
@@ -28,7 +28,7 @@ técnica escrita no código.
 |---|---|
 | Ligar nos mundos novos já | muda o socorro de todo mundo regional antes de o dono decidir; as constantes ainda estão "a conferir" |
 | Um item "tambor" no catálogo | é a técnica escrita à mão que a issue proíbe |
-| Mensageiro andando no mapa | custo por passo e disputa com a rotina; hoje conta como adulto ocupado na ida e na volta |
+| Mensageiro andando no mapa | custo por passo e disputa com a rotina; hoje conta como pessoa ocupada na ida e na volta |
 | Raio de socorro menor, sem recado | corta a ajuda distante em vez de atrasá-la; nada nasce da espera |
 
 ## Consequências

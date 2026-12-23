@@ -34,7 +34,7 @@ public class SignalWorldTests(ITestOutputHelper output)
 
     private sealed class Deaths : IWorldEventSink
     {
-        public int Births, All, Hunger;
+        public int Births, All, Hunger, Thirst;
         public void Record(WorldEvent evt)
         {
             if (evt.Kind == WorldEventKind.Birth && evt.SourceSystem == YearEventTally.BirthSource) Births++;
@@ -42,6 +42,7 @@ public class SignalWorldTests(ITestOutputHelper output)
             if (evt.Kind is WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Disease
                 or WorldEventKind.MaternalDeath or WorldEventKind.Accident or WorldEventKind.OldAge or WorldEventKind.Homicide or WorldEventKind.Executed) All++;
             if (evt.Kind == WorldEventKind.Starvation) Hunger++;
+            if (evt.Kind == WorldEventKind.Dehydration) Thirst++;
         }
     }
 
@@ -68,7 +69,7 @@ public class SignalWorldTests(ITestOutputHelper output)
                 }
                 long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
                 string line = string.Create(CultureInfo.InvariantCulture, $"medida seed={seed} sinais={(signals is null ? 0 : 1)} pa={personYears:F1} pop={world.AliveNpcIndex.Alive.Count} "
-                    + $"nasc={deaths.Births} mortes={deaths.All} fome={deaths.Hunger} bytes_pessoa_hora={bytes / (personYears * world.Calendar.HoursPerYear):F2} | {Show(world)}\n");
+                    + $"nasc={deaths.Births} mortes={deaths.All} fome={deaths.Hunger} sede={deaths.Thirst} bytes_pessoa_hora={bytes / (personYears * world.Calendar.HoursPerYear):F2} | {Show(world)}\n");
                 output.WriteLine(line);
                 if (Environment.GetEnvironmentVariable("LW_187_OUT") is { Length: > 0 } path) File.AppendAllText(path, line);
             }

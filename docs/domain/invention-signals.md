@@ -6,12 +6,12 @@
 ## O que muda quando está ligado
 
 Hoje a mãe que mora em outra cidade socorre a filha no dia em que falta comida, sem que ninguém a avise. Com o bloco, a necessidade de uma
-casa tem de **chegar** a quem mora além do contato do dia a dia (`ContactM`).
+casa tem de **chegar** a quem mora além do contato do dia a dia (`ContactM`): parente, amigo ou, sem mais ninguém, o vizinho mais perto. O grito de sede não passa desse contato.
 
 | Peça | Regra |
 |---|---|
 | Recado | origem (casa), destino (pessoa), conteúdo (pedido de socorro), meio, saída e chegada em ms do mundo |
-| A pé | o tempo da rota de verdade; um adulto por recado, ocupado na ida e na volta |
+| A pé | o tempo da rota de verdade; uma pessoa por recado, ocupada na ida e na volta |
 | Toque | qualquer oco percutido que se ouve até lá, com o significado já combinado; viaja a 343 m/s, mais o tempo dos sinais |
 | Código | duas casas combinam o toque quando um recado chega a pé e uma delas já tem com que tocar |
 | Rede | a casa que ouve, tem a sua peça e combinou com a próxima repete o toque (até `MaxRelays`) |
@@ -39,7 +39,7 @@ alcança parte dela para fazer outra que se ouça mais longe. A cadeia recipient
 
 ## O que fica de fora
 
-- O mensageiro não anda no mapa: conta como adulto ocupado, sem ocupar o corpo dele.
+- O mensageiro não anda no mapa: conta como pessoa ocupada, sem ocupar o corpo dela.
 - A comida e a moeda do socorro continuam indo na hora; só a notícia viaja. A esmola da cidade segue sem recado.
 - Preço, notícia, fama e ordem ainda não correm por recado; escrita, fio, onda, obra de infraestrutura e abandono de ofício também não.
 
