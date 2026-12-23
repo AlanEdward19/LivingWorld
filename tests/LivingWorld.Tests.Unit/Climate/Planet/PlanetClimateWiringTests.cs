@@ -46,6 +46,16 @@ public sealed class PlanetClimateWiringTests
     }
 
     [Fact]
+    public void Worlds_taking_turns_do_not_generate_their_planet_again()
+    {
+        PlanetRules a = PlanetRules.Earth with { Tectonics = TectonicsRules.Earth, Atmosphere = new() }, b = a with { Ocean = new() };
+        PlanetState? first = PlanetClimates.Of(a, 9), second = PlanetClimates.Of(b, 9);
+        Assert.NotSame(first, second);
+        Assert.Same(first, PlanetClimates.Of(a, 9));
+        Assert.Same(second, PlanetClimates.Of(b with { }, 9)); // a mesma regra relida do snapshot
+    }
+
+    [Fact]
     public void City_gets_the_climate_of_its_latitude_and_the_planet_changes_with_it()
     {
         WeatherRules tropics = World(Air(4)).ClimateRules.Weather!, north = World(Air(58)).ClimateRules.Weather!;

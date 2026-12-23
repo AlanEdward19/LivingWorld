@@ -57,6 +57,10 @@ norte da China, leste dos EUA e Pampa secos demais; Europa do noroeste fria no v
 fria no inverno (falta a deriva funda do Atlântico Norte); Ártico −28 contra −17 °C. A grade de 2° põe cidade de costa em serra
 (Vancouver, Santiago, Antofagasta, que perde o Atacama): vale a altitude da célula.
 
+**Custo** (`PlanetClimateCostTests`, mediana de 3, 4 núcleos): gerar o planeta 0,41 s; carregar o mundo com ele, 0,92 s a mais (clima da
+cidade, ciclones e safra normal), uma vez por mundo. No tick (1.000 NPCs, mediana de 3): sem o bloco 1,028 × de tempo e 1,000 × de
+alocação contra a `main`; com as tempestades 1,003 × e 1,008 × (o tempo oscila ±20% entre rodadas nesta máquina).
+
 ## Ver também
 [climate.md](climate.md) · [planet-storms.md](planet-storms.md) · [planet-ocean.md](planet-ocean.md) ·
 [ADR-0071](../adr/ADR-0071-atmosfera-e-oceano-do-planeta.md)

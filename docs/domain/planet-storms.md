@@ -35,10 +35,10 @@ coluna 0 em −180°), `windEast` e `windNorth` (int16 little-endian, cm/s) e `c
 | Tempestades nomeadas; furacões; maiores (≥ 50 m/s) | 86; 47; 15 | ~85; ~45; ~22 |
 | Vida média; latitude em que nasce | 8,2 d; 12° | 6–9 d; ~10–15° |
 | Pico no norte; no sul | setembro; março | setembro; fevereiro–março |
-| Ciclones das latitudes médias por dia | 5,3 | ~5 (Ulbrich et al. 2009) |
-| Nuvem média | 0,71 | ~0,67 (ISCCP) |
+| Ciclones das latitudes médias por dia | 5,4 | ~5 (Ulbrich et al. 2009) |
+| Nuvem média | 0,70 | ~0,67 (ISCCP) |
 
-**Onde erra**: 44% dos furacões nascem no norte (observado 69%): o Pacífico sul rende demais (32 contra 10) e o Atlântico norte de
+**Onde erra**: 44% das tempestades nomeadas nascem no norte (observado 69%): o Pacífico sul rende demais (32 contra 10) e o Atlântico norte de
 menos (4 contra 14), e o Atlântico sul tem ~6 por ano (observado ~0). A grade da rota sai em ~4 ms.
 
 ## Ver também
