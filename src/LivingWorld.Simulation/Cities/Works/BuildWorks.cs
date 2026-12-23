@@ -206,7 +206,7 @@ public static class BuildWorks
         {
             if (b.City != city.Id || b.UnderWork is not null || b.Position is not { } at || (world.CityRules.Enabled && !bounds.Contains(at))
                 || !IsHouseType(world, b.BuildingTypeId)) continue;
-            if (tenants.GetValueOrDefault(b.Id) > 0) continue;
+            if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id)) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
             double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b) + WorkPlaces.NuisanceYearly(world, b.Position.Value); // #195
@@ -216,7 +216,7 @@ public static class BuildWorks
         }
         if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
         if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
-        household.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+        world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
         Founding.FounderHouse.MovedIn(world, household, best.Id); // #195
         tenants[best.Id] = 1;
         return true;
@@ -628,7 +628,7 @@ public static class BuildWorks
         {
             if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
             {
-                home.MoveIn(building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
+                world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
                 Founding.FounderHouse.MovedIn(world, home, building.Id); // #195
             }
         }
