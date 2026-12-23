@@ -102,7 +102,7 @@ public sealed class OpenHouseSystem : ISimulationSystem
             }
             if (guest.RecordUnpaidRent() <= rules.GraceMonths) continue;
             // sem pagar, volta para a casa dos pais, de favor; sem pais na cidade, fica sem teto
-            if (ParentsHome(world, guest) is { } parents) guest.MoveIn(parents.Dwelling!.Value, parents.Location);
+            if (ParentsHome(world, guest) is { } parents) world.MoveHousehold(guest, parents.Dwelling!.Value, parents.Location);
             else guest.Evict(ctx.CurrentTick);
             Leave(world, ctx, building, house, id, "atraso");
         }
@@ -179,7 +179,7 @@ public sealed class OpenHouseSystem : ISimulationSystem
             world.AddHousehold(home);
             npc.JoinHousehold(home.Id);
         }
-        home.MoveIn(building.Id, host.Location);
+        world.MoveHousehold(home, building.Id, host.Location);
         house.Guests.Add(home.Id.Value);
         if (!world.Ground!.Lodgers.Contains(home.Id.Value)) world.Ground.Lodgers.Add(home.Id.Value);
         ctx.LogEvent(WorldEventKind.BedTaken, $"{npc.Id.Value}|{building.Id.Value}|{home.Id.Value}|{house.BedRent}|{why}",
