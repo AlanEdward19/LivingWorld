@@ -239,6 +239,38 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#311: o mesmo para o planeta com clima, no preset que já tinha o universo; o editado e o que escolheu outro céu ficam.</summary>
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("InitialPopulation", 1)]
+    [InlineData("Cosmos", 1)]
+    [InlineData("Climate", 2)]
+    public void SeedIfEmpty_gives_the_living_planet_only_to_an_untouched_preset(string? edited, int version)
+    {
+        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)!["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]));
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        old["Climate"]!["Weather"]!.AsObject().Remove("Planet");
+        if (edited == "Cosmos") old["Cosmos"] = new JsonObject { ["Enabled"] = false };
+        else if (edited == "Climate") { old.Remove("Climate"); old["InitialPopulation"] = 77; } // editado e de antes do clima: ganha o tempo, não o planeta
+        else if (edited is not null) old[edited] = 77;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(version, latest.Version);
+        Assert.Equal(edited is null, JsonNode.Parse(latest.PayloadJson)!["Climate"]!["Weather"]!.AsObject().ContainsKey("Planet"));
+    }
+
     /// <summary>#688: o preset antigo e nunca editado (região de 5 células, sem ritmo, clima nem hora de começo de hoje) também ganha o universo, e a
     /// região dele fica como estava.</summary>
     [Fact]
@@ -265,6 +297,7 @@ public class DefaultPeriodSeederTests
         Assert.Equal(2, latest.Version);
         var upgraded = JsonNode.Parse(latest.PayloadJson)!;
         Assert.NotNull(upgraded["Cosmos"]);
+        Assert.NotNull(upgraded["Climate"]!["Weather"]!["Planet"]);
         Assert.NotNull(upgraded["Players"]);
         Assert.Equal(5, (int)upgraded["RegionSize"]!);
     }
