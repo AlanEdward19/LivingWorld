@@ -23,7 +23,7 @@ const ACTIONS: Array[Array] = [
 const LATER: Array[String] = ["power", "charge", "forms", "descend"] ## ações que chegaram depois de haver teclas guardadas: cedem a delas
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.
 const RESERVED := {
-	KEY_ESCAPE: "o menu", KEY_F1: "a ajuda", KEY_F10: "o menu", KEY_TAB: "a mochila", KEY_ENTER: "a confirmação",
+	KEY_ESCAPE: "o menu", KEY_F1: "a ajuda", KEY_F6: "a viagem no tempo", KEY_F10: "o menu", KEY_TAB: "a mochila", KEY_ENTER: "a confirmação",
 	KEY_KP_ENTER: "a confirmação", KEY_BACKSPACE: "o voltar da ficha", KEY_UP: "o andar pelas setas", KEY_DOWN: "o andar pelas setas",
 	KEY_LEFT: "o andar pelas setas", KEY_RIGHT: "o andar pelas setas", KEY_EQUAL: "o zoom", KEY_PLUS: "o zoom", KEY_MINUS: "o zoom",
 	KEY_KP_ADD: "o zoom", KEY_KP_SUBTRACT: "o zoom", KEY_CTRL: "a esquiva", KEY_ALT: "a esquiva", KEY_META: "o sistema",
