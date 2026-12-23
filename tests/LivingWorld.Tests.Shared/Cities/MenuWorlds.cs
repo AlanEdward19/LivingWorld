@@ -8,7 +8,7 @@ namespace LivingWorld.Tests.Shared.Cities;
 /// (<c>padrao</c>), pelo mesmo caminho do jogo (<see cref="ScenarioLoaderV2"/>).</summary>
 public static class MenuWorlds
 {
-    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed,
+    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed, Action<System.Text.Json.Nodes.JsonObject>? edit = null,
         Func<LivingWorld.Domain.Cities.StreetRules, LivingWorld.Domain.Cities.StreetRules>? streets = null)
     {
         // AD-184: LW_AD184=off mede a obra como na AD-179 (antes × depois pareado)
@@ -48,6 +48,7 @@ public static class MenuWorlds
         if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null), presenceRules: presence);
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
+        edit?.Invoke(root.AsObject());
         if (presence is not null) root["Presence"] = System.Text.Json.JsonSerializer.SerializeToNode(presence);
         off = Patched(root["CityLayout"] is { } declared
             ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(declared) : null);

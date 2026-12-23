@@ -31,7 +31,7 @@ public class WorksLabourPairTests
     private static (int Days, BuildWork? Work) House(ulong seed, Func<StreetRules, StreetRules>? streets = null, Action<WorldState>? everyDay = null,
         Action<WorldState, LivingWorld.Domain.Population.Family.Household>? before = null)
     {
-        var (world, clock) = MenuWorlds.Load("padrao", seed, streets);
+        var (world, clock) = MenuWorlds.Load("padrao", seed, streets: streets);
         clock.Run(world, 24);
         var singles = world.Npcs.Where(n => n.IsAlive && n.Spouse is null && Adult(world, n) && n.Household is { } h
             && world.FindHousehold(h) is { Dwelling: not null } home && home.Members.Count > 1).OrderBy(n => n.Id.Value).ToList();
@@ -95,7 +95,7 @@ public class WorksLabourPairTests
     {
         int Paved(Func<StreetRules, StreetRules>? streets)
         {
-            var (world, clock) = MenuWorlds.Load("cidade-media", 2, streets);
+            var (world, clock) = MenuWorlds.Load("cidade-media", 2, streets: streets);
             var sink = new Sink();
             new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink).Run(world, 4 * 360 * 24);
             return sink.Events.Count(e => e.Kind == WorldEventKind.StreetWorkDone);

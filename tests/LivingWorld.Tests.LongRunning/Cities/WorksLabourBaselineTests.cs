@@ -47,7 +47,7 @@ public class WorksLabourBaselineTests
 
     private static Tally Run(ulong seed, string? mode)
     {
-        var (world, menu) = MenuWorlds.Load("vila-pequena", seed, r => mode switch { null => r, "sem-obra" => r.With205Mode("off").WithoutAd184(), _ => r.With205Mode(mode) });
+        var (world, menu) = MenuWorlds.Load("vila-pequena", seed, streets: r => mode switch { null => r, "sem-obra" => r.With205Mode("off").WithoutAd184(), _ => r.With205Mode(mode) });
         var tally = new Tally();
         int day = world.Calendar.HoursPerDay;
         var clock = new WorldClock(menu.Systems, menu.MaxIterationsPerTick, new Works(tally, day));

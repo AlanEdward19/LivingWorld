@@ -29,7 +29,7 @@ public class WorksLabourTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) Village(ulong seed = 1, Func<StreetRules, StreetRules>? streets = null, string period = "vila-pequena")
     {
-        var (world, clock) = MenuWorlds.Load(period, seed, streets);
+        var (world, clock) = MenuWorlds.Load(period, seed, streets: streets);
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -320,7 +320,7 @@ public class WorksLabourTests
         var rules = reopened.StreetRules;
         Assert.True(rules is { Felling: null, Queue: null, Favors: null, PavingNeed: null, WorkSkillId: null, WorkSkillPerHour: null, WorkSkillGain: null });
         // com as regras desligadas nada novo entra no estado: um ano depois o retrato ainda é o de antes
-        var (off, clock) = MenuWorlds.Load("vila-pequena", 1, r => r.With205Mode("off"));
+        var (off, clock) = MenuWorlds.Load("vila-pequena", 1, streets: r => r.With205Mode("off"));
         clock.Run(off, off.Calendar.HoursPerYear);
         var (extra, unchanged, _) = SavedBefore.Reopen(off, "ToolWear", "MudPm", "Favors", "EarlyMinutes", "ToolHome", "ToolShop", "ToolX", "ToolY",
             "ToolBuy", "ToolShort", "CutBegun", "WorthPm", "Current", "SinceMeal");

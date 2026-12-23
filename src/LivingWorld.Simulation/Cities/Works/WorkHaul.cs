@@ -167,7 +167,7 @@ internal static class WorkHaul
             }
             else if (trip.Stage == 1 && npc.CurrentLocation == site)
             {
-                var (res, units) = npc.TakeCarried();
+                var (res, units) = LivingWorld.Simulation.Invention.Hands.Take(world, npc);
                 work.Hauls.RemoveAt(i);
                 if (res != work.MaterialResource || units <= 0) continue;
                 work.MaterialOnSite += units;
@@ -198,7 +198,7 @@ internal static class WorkHaul
         foreach (var list in (ReadOnlySpan<List<long>>)[work.Crew, work.Helpers])
         {
             foreach (long id in list)
-                if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true, IsCarrying: false } npc && npc.City.Value == work.City)
+                if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && !LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && npc.City.Value == work.City)
                 { who = npc; break; }
             if (who is not null) break;
         }
@@ -328,7 +328,7 @@ internal static class WorkHaul
                 work.Spent += cost;
                 break;
         }
-        if (!npc.PickUp(resource, units, Math.Max(units, npc.CarryCapacity)).IsSuccess) return 0;
+        if (!LivingWorld.Simulation.Invention.Hands.PickUp(world, npc, resource, units, Math.Max(units, npc.CarryCapacity), LivingWorld.Simulation.Invention.Hands.Work).IsSuccess) return 0;
         if (trip.Source == "natureza")
         {
             // AD-195: o material cortado na mata entra na economia ao ser pego e vai direto para a obra
@@ -357,7 +357,9 @@ internal static class WorkHaul
         double grams = world.InventionRules?.UnitGramsOf(resource.Id) is { } g && g > 0
             ? g
             : rules.SiteLoadKg * 1000.0 / Math.Max(1, rules.BuildUnitsPerLoad);
-        long byWeight = (long)Math.Floor(rules.CarryMaxKg * 1000.0 / Math.Max(1, grams));
+        // #176: o que já vai no recipiente pesa no mesmo corpo
+        double pack = world.InventionRules is { Cargo: not null } inv && world.Invention is { } ledger ? ledger.PackGrams(npc.Id.Value, inv) : 0;
+        long byWeight = (long)Math.Floor(Math.Max(0, rules.CarryMaxKg * 1000.0 - pack) / Math.Max(1, grams));
         long byHands = npc.CarryCapacity > 0 ? npc.CarryCapacity : Npc.DefaultCarryCapacity;
         return Math.Max(1, Math.Min(byHands, byWeight));
     }
@@ -423,9 +425,9 @@ internal static class WorkHaul
     /// <summary>Quem sai da obra com a carga a leva para a despensa de casa (ou a segura, sem casa).</summary>
     private static void KeepLoad(WorldState world, Npc npc, ResourceType resource)
     {
-        if (npc.CarriedResourceId != resource.Id || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
-        long units = npc.CarriedQuantity;
-        npc.GiveCarriedTo(home);
+        var (held, units) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
+        if (held != resource.Id || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
+        LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home);
         world.RecordResourceProduced(resource, units); // AD-195: o que era da obra volta à despensa
     }
 
