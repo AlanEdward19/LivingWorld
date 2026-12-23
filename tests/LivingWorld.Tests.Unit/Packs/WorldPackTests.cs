@@ -451,7 +451,11 @@ public class WorldPackTests
             Assert.True(pack.IsSuccess, pack.Error);
             Assert.Equal(Path.GetFileName(folder), pack.Value!.Id);
             foreach (var file in Directory.GetFiles(Path.Combine(root, "periods"), "*.json").Append(Path.Combine(root, "default.json")))
-                PackFixtures.World(File.ReadAllText(file), pack.Value);
+            {
+                var period = PeriodPacks.Split(File.ReadAllText(file)); // o período que já liga um pacote (#822): aqui entra só o que se testa
+                Assert.True(period.IsSuccess, $"{Path.GetFileName(file)}: {period.Error}");
+                PackFixtures.World(period.Value.Json, pack.Value);
+            }
         }
     }
 }
