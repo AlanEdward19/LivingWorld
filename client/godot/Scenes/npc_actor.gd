@@ -1178,6 +1178,7 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 
 
 var avoid := Vector3.ZERO ## AD-197r: desvio (só desenho) de quem anda ao redor de quem está parado; some nas pontas do trecho
+var aloft := false ## #653: no ar por poder (`power.air`): sem faixa da rua, sem desvio, sem fila, e ninguém desvia dele
 var avoid_goal := Vector3.ZERO
 var _arrive_at := Vector3.ZERO ## #653: `spread` seguido sem salto enquanto a caminhada termina
 

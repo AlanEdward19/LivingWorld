@@ -11,6 +11,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
+const RouteWalk := preload("res://Scenes/route_walk.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
@@ -174,6 +175,8 @@ func _separate() -> void:
 		_ids = nodes.keys()
 		for id in _ids:
 			var actor = nodes[id]
+			if actor.aloft: # quem está no ar não é estorvo de quem anda
+				continue
 			if actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
 				_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
 			elif actor.walk != null:
@@ -190,7 +193,9 @@ func _separate() -> void:
 		i += STEER_EVERY
 		if actor == null:
 			continue
-		if actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
+		if actor.aloft and actor.walk != null:
+			actor.walk.give = 0.0
+		if actor.aloft or actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
 			if actor.avoid_goal != Vector3.ZERO:
 				actor.avoid_goal = Vector3.ZERO
 			continue
@@ -816,6 +821,9 @@ static func ground_meters(from: Vector3, to: Vector3) -> float:
 ## rota chegou. Células de `routeOver` vão na altura do prédio por cima do qual se passa.
 ## #597: `hold` (o boneco já desenhado): a perna nova anda de onde ele está a partir de agora, sem saltar o que o relógio já passou.
 func _apply_route(actor, info: Dictionary, hold := false) -> bool:
+	actor.aloft = bool(info.get("aloft", false))
+	if actor.walk != null:
+		actor.walk.lane = 0.0 if actor.aloft else RouteWalk.LANE
 	var cells: Array = info.get("route", [])
 	var arrival := float(info.get("arrival", -1.0)) # #597: hora do mundo com a fração (o ms da perna do motor)
 	if cells.size() < 2 or arrival < 0.0:
@@ -833,9 +841,11 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	_finishing.erase(int(info.id))
 	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", []))):
 		return false
+	actor.walk.lane = 0.0 if actor.aloft else RouteWalk.LANE
 	if hold:
 		actor.walk.hold(clock.tick)
-	note_leaving(actor, start)
+	if not actor.aloft:
+		note_leaving(actor, start)
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
 

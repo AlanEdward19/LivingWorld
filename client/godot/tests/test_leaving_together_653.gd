@@ -333,3 +333,45 @@ func test_the_walls_follow_the_buildings_of_the_city() -> void:
 	app.store.building_removed.emit(id)
 	check(not npcs.walls.has(info.cell + info.footprint[0].cell), "e, demolido, deixa de marcar")
 	app.queue_free()
+
+
+## Quem voa, salta ou balança (`power.air` do motor, ADR-0073) segue a rota dele: sem a faixa da rua, sem desviar, sem fila na porta e sem
+## ceder; e ninguém na rua desvia dele. Ao pousar, volta às regras de quem anda. Controle: a mesma pessoa sem `power.air`.
+func test_someone_in_the_air_neither_uses_the_street_lane_nor_dodges_pedestrians() -> void:
+	for flying in [true, false]:
+		var app = await S.city_app(tree)
+		var npcs = app.world_view.npcs
+		npcs.clock.tick = 11.0
+		var flyer := _leg(71, _line(20, 13), 11 * H, 11 * H + 20000)
+		var power := {"manifested": true, "charge": 0.0, "energy": 5, "energyMax": 5, "casts": []}
+		if flying:
+			power["air"] = {"kind": "flight", "height": 6.0}
+		flyer["power"] = power # quem porta poder e está no chão traz `power` sem `air`
+		app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [flyer, _leg(72, _line(20, 13), 11 * H, 11 * H + 26000), # sai da mesma porta, mais devagar
+			_leg(73, _line(20, 13).slice(3), 11 * H, 11 * H + 26000), # à frente, na mesma rua
+			{"id": {"value": 74}, "location": {"x": 12, "y": 13}, "currentAction": 5, "city": {"value": "city-a"}, "actionStartedAtMs": 10 * H}]})) # parado no caminho
+		var axis := Grid.to_world(Vector2i(0, 13)).z
+		var off := 0.0
+		var give := 0.0
+		var dodged := 0.0 # quanto 73 sai do lado por causa de quem vem voando, antes de chegar ao parado
+		for f in int(14.0 / FRAME):
+			_walk(npcs, [71, 72, 73], FRAME)
+			var walk = npcs.nodes[71].walk
+			if npcs.nodes[71].position.x > 1.5:
+				off = maxf(off, absf(npcs.nodes[71].position.z - axis))
+				give = maxf(give, walk.give)
+			if npcs.nodes[73].position.x < 8.0:
+				dodged = maxf(dodged, npcs.nodes[73].avoid_goal.length() + npcs.nodes[73].walk.give)
+		if flying:
+			check(off < 0.01, "voando, vai pelo meio da rota dele: saiu %.2f célula" % off)
+			eq([give, npcs.nodes[71].walk.from_tick], [0.0, 11.0], "não cede nem espera a vez na porta")
+			eq(npcs.nodes[72].walk.from_tick, 11.0, "e quem sai a pé da mesma porta não espera por ele")
+			eq(dodged, 0.0, "quem anda não sai da frente dele")
+			power.erase("air") # pousou no meio da ida
+			app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [flyer]}))
+			check(not npcs.nodes[71].aloft, "o pouso chega ao boneco")
+			_walk(npcs, [71], 0.5)
+			check(absf(npcs.nodes[71].position.z - axis) > 0.05, "no chão, volta à faixa da rua")
+		else:
+			check(off > 0.1, "controle: a pé, a mesma pessoa usa a faixa e desvia: %.2f célula" % off)
+		app.queue_free()

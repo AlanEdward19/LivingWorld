@@ -35,6 +35,7 @@ var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas ponta
 var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
 const YIELD := 0.75 ## #653: quem dá passagem anda a um quarto do passo (nunca para trás)
+var lane := LANE ## #653: a faixa de quem anda na rua; 0 para quem vai pelo ar
 var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
 var _last_tick := INF
 var waiting := false ## #653: ainda não saiu: espera a vez atrás de quem sai junto (`leave_after`), de pé onde está
@@ -119,7 +120,7 @@ func step(tick: float) -> void:
 	position = a.lerp(b, f)
 	taper = clampf(minf(d, total - d) / 0.5, 0.0, 1.0) if total > 0.0 else 0.0
 	if total > 0.0 and heading.length_squared() > 0.0001:
-		position += lane_side(cursor, d) * LANE * taper
+		position += lane_side(cursor, d) * lane * taper
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
 	arriving = clampf(1.0 - (total - d) / ARRIVE, 0.0, 1.0)

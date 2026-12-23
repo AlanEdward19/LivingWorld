@@ -45,15 +45,21 @@ public static class TravelPose
         long startMs = npc.ActionStartedAtMs;
         if (to == npc.CurrentLocation || atMs <= startMs || endMs <= startMs) return npc.CurrentLocation;
         if (atMs >= endMs) return to;
-        var path = PathOf(world, npc.CurrentLocation, to, HourlyLeg(npc));
+        var path = TripPath(world, npc, to);
         if (path.Count == 0) return npc.CurrentLocation;
         long index = (path.Count - 1) * (atMs - startMs) / (endMs - startMs);
         return path[(int)Math.Clamp(index, 0, path.Count - 1)];
     }
 
+    /// <summary>As células da viagem em curso: a gravada de hora em hora (<see cref="HourlyLeg"/>) segue a pé pela escada de antes, mesmo que um
+    /// poder apareça no meio dela (#660); as outras, as do voo ou as do chão (ADR-0073: quem voa vai por cima).</summary>
+    private static IReadOnlyList<CellCoord> TripPath(WorldState world, Npc npc, CellCoord to) => HourlyLeg(npc)
+        ? PathOf(world, npc.CurrentLocation, to, stairs: true)
+        : LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to);
+
     /// <summary>A rota real entre dois lugares, guardada por par (depende só do mapa e da rede de ruas, que o carimbo de rotas
     /// acompanha): o viajante não refaz o caminho a cada tick fino.</summary>
-    private static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord from, CellCoord to, bool stairs)
+    internal static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord from, CellCoord to, bool stairs = false)
     {
         var stamp = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Stamp(world);
         var cache = world.PosePaths;
@@ -89,7 +95,7 @@ public static class TravelPose
             // onde o passo fino a deixou até a chegada
             if (index.TrackingTravellers)
                 foreach (var npc in index.Travellers())
-                    if (npc.TravelLegTo is not null) index.NoteHourlyLeg(npc);
+                    if (npc.TravelLegTo is not null && !LivingWorld.Simulation.Extraordinary.Mechanics.ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) index.NoteHourlyLeg(npc); // quem anda por poder avança passo a passo de hora em hora
             index.StopTrackingTravellers();
             var legs = index.HourlyLegs;
             for (int i = legs.Count - 1; i >= 0; i--)
@@ -142,7 +148,7 @@ public static class TravelPose
         if (to == npc.CurrentLocation || endMs <= startMs) return (npc.CurrentLocation, long.MaxValue);
         if (atMs <= startMs) return (npc.CurrentLocation, startMs + 1);
         if (atMs >= endMs) return (to, long.MaxValue);
-        var path = PathOf(world, npc.CurrentLocation, to, HourlyLeg(npc));
+        var path = TripPath(world, npc, to);
         if (path.Count < 2) return (path.Count == 0 ? npc.CurrentLocation : path[0], endMs);
         long span = endMs - startMs, segments = path.Count - 1;
         long index = Math.Clamp(segments * (atMs - startMs) / span, 0, segments);

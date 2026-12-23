@@ -345,6 +345,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 		npc.intent = int(visual.intent) if visual.get("intent") != null else -1
 		npc.intent_target = String(visual.intentTarget) if visual.get("intentTarget") != null else ""
 		npc.started = WorldTime.hours_of(visual, "actionStartedAtMs", -1)
+	npc.aloft = visual.get("power") is Dictionary and visual.power.get("air") is Dictionary # #653: voa, salta ou balança (ADR-0073): fora das regras de quem anda na rua
 	npc.route = Parse.route(visual.get("route")) # AD-176: rota de quem viaja (ausente = não viaja)
 	# #597 (AD-406): chegada e saída com a fração da hora (o motor manda o ms da perna): no piso da hora, a ida de um minuto era
 	# desenhada numa hora inteira e o boneco cruzava o resto da rota correndo na chegada de verdade
@@ -355,7 +356,6 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
 	return npc.obs != before or npc.target != before_target
-
 
 func _load_interior(payload: Dictionary) -> void:
 	var layout: Dictionary = payload.layout
