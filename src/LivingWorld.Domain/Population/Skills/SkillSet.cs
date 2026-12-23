@@ -1,3 +1,6 @@
+using System.Collections;
+using System.Diagnostics.CodeAnalysis;
+
 namespace LivingWorld.Domain.Population.Skills;
 
 /// <summary>Habilidades de um <c>Npc</c> — catálogo aberto por id
@@ -15,12 +18,14 @@ public sealed class SkillSet
 
     public SkillSet(IReadOnlyDictionary<int, double> values) => Values = values;
 
+    private SkillSet(Table values) => Values = values;
+
     /// <summary>Nenhuma habilidade ainda ganhada — <see cref="Get"/> devolve 0 pra qualquer id.
     /// Substitui o antigo <c>SkillSet.Initial(0)</c>: sem catálogo fechado, não há
     /// lista de ids pra pré-popular.</summary>
     public static readonly SkillSet Empty = new(new Dictionary<int, double>());
 
-    public double Get(SkillType type) => Values.GetValueOrDefault(type.Id, 0.0);
+    public double Get(SkillType type) => Values is Table table ? table.Get(type.Id) : Values.GetValueOrDefault(type.Id, 0.0);
 
     /// <summary>Aplica <paramref name="delta"/> à habilidade <paramref name="type"/>, clampado em
     /// <c>[0, cap]</c> — ganho no teto é absorvido sem exceção e sem efeito colateral em outra
@@ -28,8 +33,8 @@ public sealed class SkillSet
     /// preservadas.</summary>
     public SkillSet WithGain(SkillType type, double delta, double cap)
     {
-        double newValue = Math.Clamp(Get(type) + delta, 0.0, cap);
-        var copy = new Dictionary<int, double>(Values) { [type.Id] = newValue };
+        var copy = Table.CopyOf(Values);
+        copy.Gain(type.Id, delta, cap);
         return new SkillSet(copy);
     }
 
@@ -38,13 +43,70 @@ public sealed class SkillSet
     /// fonte.</summary>
     public SkillSet WithGains(IReadOnlyList<(SkillType Type, double Delta)> deltas, double cap)
     {
-        var copy = new Dictionary<int, double>(Values);
+        var copy = Table.CopyOf(Values);
         for (int i = 0; i < deltas.Count; i++) // #413: por índice; o foreach pela interface encaixotava o enumerador da lista a cada aprendiz
         {
             var (type, delta) = deltas[i];
-            copy[type.Id] = Math.Clamp(copy.GetValueOrDefault(type.Id, 0.0) + delta, 0.0, cap);
+            copy.Gain(type.Id, delta, cap);
         }
 
         return new SkillSet(copy);
+    }
+
+    /// <summary>#153: as habilidades em dois vetores, na ordem em que apareceram (a mesma do dicionário e do JSON gravado). O ganho de todo
+    /// dia é numa habilidade que a pessoa já tem: copia só os valores e reaproveita os ids. O dicionário novo por ganho era um terço
+    /// dos bytes alocados por tick. Uma pessoa tem poucas habilidades: a busca linear ganha da tabela de dispersão.</summary>
+    private sealed class Table : IReadOnlyDictionary<int, double>
+    {
+        private int[] _ids;
+        private double[] _values;
+
+        private Table(int[] ids, double[] values) => (_ids, _values) = (ids, values);
+
+        public static Table CopyOf(IReadOnlyDictionary<int, double> source)
+        {
+            if (source is Table table) return new Table(table._ids, (double[])table._values.Clone());
+            var ids = new int[source.Count];
+            var values = new double[source.Count];
+            int i = 0;
+            foreach (var (id, value) in source) (ids[i], values[i++]) = (id, value);
+            return new Table(ids, values);
+        }
+
+        /// <summary>Só na cópia ainda não entregue a ninguém.</summary>
+        public void Gain(int id, double delta, double cap)
+        {
+            int at = Array.IndexOf(_ids, id);
+            if (at >= 0)
+            {
+                _values[at] = Math.Clamp(_values[at] + delta, 0.0, cap);
+                return;
+            }
+
+            _ids = [.. _ids, id];
+            _values = [.. _values, Math.Clamp(0.0 + delta, 0.0, cap)];
+        }
+
+        public double Get(int id) => Array.IndexOf(_ids, id) is >= 0 and var at ? _values[at] : 0.0;
+
+        public int Count => _ids.Length;
+        public IEnumerable<int> Keys => _ids.AsEnumerable();
+        public IEnumerable<double> Values => _values.AsEnumerable();
+        public double this[int key] => TryGetValue(key, out double value) ? value : throw new KeyNotFoundException($"habilidade {key}");
+        public bool ContainsKey(int key) => Array.IndexOf(_ids, key) >= 0;
+
+        public bool TryGetValue(int key, [MaybeNullWhen(false)] out double value)
+        {
+            int at = Array.IndexOf(_ids, key);
+            value = at >= 0 ? _values[at] : 0.0;
+            return at >= 0;
+        }
+
+        public IEnumerator<KeyValuePair<int, double>> GetEnumerator()
+        {
+            for (int i = 0; i < _ids.Length; i++) yield return new KeyValuePair<int, double>(_ids[i], _values[i]);
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }
