@@ -61,7 +61,7 @@ public static class ScenarioPackBlocks
         .. Group(json => MarriageScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Marriage"),
         .. Group(json => KinScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Kin"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
-        .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut Rooms Needs[] NeedStartJitter "
+        .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
         .. Names("Invention Crime Brain NaturalWater CropYear").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),

@@ -93,7 +93,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             }
 
             Release(world, npc, crowd);
-            var (building, floor, cell) = Place(npc.Id, target.Value.Building, target.Value.GroundOnly, world.ObjectCatalog, SleeperRank(world, npc, target.Value.GroundOnly));
+            var (building, floor, cell) = !target.Value.GroundOnly && FamilyBeds.SpotOf(world, npc, target.Value.Building) is { } own
+                ? (target.Value.Building.Id, new FloorLevel(own.Floor), own.Cell) // #516: a cama de cada um
+                : Place(npc.Id, target.Value.Building, target.Value.GroundOnly, world.ObjectCatalog, SleeperRank(world, npc, target.Value.Building, target.Value.GroundOnly));
             if (InteriorEntry.TryEnter(world, npc, building, floor, cell).IsSuccess && floor.Value == 0 && crowd is not null
                 && building.Value == target.Value.Building.Id.Value && target.Value.Building.Position is { } origin)
             {
@@ -201,9 +203,11 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     }
 
     /// <summary>#242: a posição do NPC entre os moradores da casa (por id), a base de um lugar para cada um; nulo fora de casa ou no trabalho.</summary>
-    private static int? SleeperRank(WorldState world, Npc npc, bool groundOnly)
+    internal static int? SleeperRank(WorldState world, Npc npc, Building building, bool groundOnly)
     {
         if (groundOnly || npc.Household is not { } id || world.FindHousehold(id) is not { } household) return null;
+        // #516: com a cama de cada um, quem não tem a sua dorme no piso, não na cama de outro
+        if (world.ObjectCatalog is { } catalog && FamilyBeds.FloorTurnOf(world, npc, household, building) is { } turn) return HomeFurniture.BedSpots(building, catalog).Count + turn;
         int rank = 0;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)
@@ -224,9 +228,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     private static List<FurnitureSpot> OverflowSpots(Building building, LivingWorld.Domain.Objects.ObjectCatalog? catalog)
     {
         var cached = BuildingLayoutCache.Of(building);
-        if (OverflowCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog)) return known.Spots;
+        if (OverflowCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog) && known.FamilyBeds == building.FamilyBeds) return known.Spots;
         var spots = ComputeOverflowSpots(building, catalog);
-        OverflowCache.AddOrUpdate(building, new RestPlan(cached, catalog, spots));
+        OverflowCache.AddOrUpdate(building, new RestPlan(cached, catalog, building.FamilyBeds, spots));
         return spots;
     }
 
@@ -261,14 +265,14 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         // #242: com a viagem em metros todo dorminhoco e todo trabalhador entra no prédio na hora em que chega, e a lista dos lugares
         // (puro do prédio, do catálogo e da planta) era refeita a cada entrada: fica guardada enquanto a planta e o catálogo forem os mesmos
         var cached = BuildingLayoutCache.Of(building);
-        if (RestCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog))
+        if (RestCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog) && known.FamilyBeds == building.FamilyBeds)
             return known.Spots;
         var spots = ComputeRestingSpots(building, catalog);
-        RestCache.AddOrUpdate(building, new RestPlan(cached, catalog, spots));
+        RestCache.AddOrUpdate(building, new RestPlan(cached, catalog, building.FamilyBeds, spots));
         return spots;
     }
 
-    private sealed record RestPlan(object Layout, LivingWorld.Domain.Objects.ObjectCatalog? Catalog, List<FurnitureSpot> Spots);
+    private sealed record RestPlan(object Layout, LivingWorld.Domain.Objects.ObjectCatalog? Catalog, int FamilyBeds, List<FurnitureSpot> Spots);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, RestPlan> RestCache = new();
 
