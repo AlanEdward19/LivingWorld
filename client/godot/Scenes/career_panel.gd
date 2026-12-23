@@ -136,13 +136,30 @@ static func health_lines(view: Variant) -> Array[String]:
 
 
 ## #298: onde o corpo está numa ida fora do mapa (o `kind` de `career.errand`; o posto com o nome do dado).
-const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
+const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
+
+
+## #349: a comida de fora na conta da casa: as refeições e os almoços comprados (com o que custaram), as marmitas levadas e as idas à feira. Vazia se nada disso houve.
+static func outside_line(account: Dictionary) -> String:
+	var num := preload("res://Scenes/num_text.gd")
+	var parts: Array[String] = []
+	var meals := int(account.get("mealsOut", 0)) + int(account.get("lunchesBought", 0))
+	if meals > 0:
+		parts.append("%s por %d moedas" % [num.count(meals, "refeição", "refeições"), int(account.get("mealsOutCoins", 0))])
+	if int(account.get("lunchboxes", 0)) > 0:
+		parts.append(num.count(int(account.lunchboxes), "marmita", "marmitas"))
+	if int(account.get("fairRuns", 0)) > 0:
+		parts.append(num.count(int(account.fairRuns), "ida à feira", "idas à feira"))
+	return "" if parts.is_empty() else "Fora de casa: " + " · ".join(parts)
 
 
 static func errand_place(errand: Dictionary) -> String:
 	if String(errand.get("kind", "")) == "doctor" and errand.get("place") != null and String(errand.place) != "":
 		return "No " + String(errand.place).to_lower()
-	return String(ERRAND_AT.get(String(errand.get("kind", "")), "Fora de casa"))
+	var at := String(ERRAND_AT.get(String(errand.get("kind", "")), "Fora de casa"))
+	if String(errand.get("kind", "")) in ["store", "meal"] and errand.get("place") != null and String(errand.place) != "": # #349
+		at += " (%s)" % String(errand.place).to_lower()
+	return at
 
 
 ## #298: os avisos da casa no texto do motor, do mais novo ao mais velho: as compras (`plan`: a ida da semana, a rápida, o que guardou, a entrega pedida e a que chegou,
@@ -206,6 +223,9 @@ static func pantry_lines(view: Variant) -> Array[String]:
 	var tops := int(account.get("topUps", 0))
 	if runs + tops > 0 or int(account.get("bought", 0)) > 0:
 		lines.append("Compras: %d da semana, %s · %d un. por %d moedas" % [runs, preload("res://Scenes/num_text.gd").count(tops, "rápida", "rápidas"), int(account.get("bought", 0)), int(account.get("boughtCoins", 0))])
+	var outside := outside_line(account)
+	if outside != "":
+		lines.append(outside)
 	var diet: Variant = food.get("diet") # #505: a dieta de quem joga (o motor diz a qualidade e se está pobre: menos energia, a saúde desce devagar)
 	if diet is Dictionary:
 		var quality := int(diet.get("quality", 0))

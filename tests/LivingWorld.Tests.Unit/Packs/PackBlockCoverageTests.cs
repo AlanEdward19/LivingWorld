@@ -19,6 +19,7 @@ public class PackBlockCoverageTests
         ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
+        ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
         ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CultureIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["LocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),

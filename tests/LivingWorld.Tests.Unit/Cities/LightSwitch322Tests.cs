@@ -162,7 +162,8 @@ public class LightSwitch322Tests
         var rule = Across(SmallRealisms289Tests.Before);
         Assert.All(rule, r => Assert.True(r.Busy, "no mundo de antes de #289 a regra também a faz seguir"));
 
-        foreach (var control in new[] { Across(root => WithoutGoOn(root)), Across(root => { WithoutGoOn(root); EatBeforeCare443Tests.Pre443(root); }) })
+        // #349: os dois controles de antes da comida de fora (com ela, na 275, a Marina decide outra coisa no mesmo passo); no de hoje o controle é o por construção, acima
+        foreach (var control in new[] { Across(root => { SandboxFixtures.WithoutMealsOut349(root); WithoutGoOn(root); }), Across(root => { SandboxFixtures.WithoutMealsOut349(root); WithoutGoOn(root); EatBeforeCare443Tests.Pre443(root); }) })
         {
             Assert.All(control, r => Assert.True(r.LightOn, "o controle também acende a luz"));
             Assert.All(control, r => Assert.False(r.Busy, "sem o dado, o gesto gasta o despertar: de pé até o próximo checkMin (10 min)")); // é o dado que a faz seguir
