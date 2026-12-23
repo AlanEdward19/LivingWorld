@@ -54,6 +54,8 @@ static func apron(data: Dictionary, hills: PackedFloat32Array) -> ArrayMesh:
 			if gx > rings and gx < rings + nx - 1 and gy > rings and gy < rings + ny - 1:
 				continue # o miolo é dos blocos; a borda entra repetida aqui
 			var out := Vector2(_beyond(gx - rings, nx), _beyond(gy - rings, ny))
+			if out.x != 0.0 and out.y != 0.0:
+				out = out.normalized() * maxf(absf(out.x), absf(out.y)) # canto redondo: acaba à mesma distância da borda em que o horizonte assume
 			var edge := y * nx + x
 			var far := out.length()
 			index[gy * wide + gx] = made

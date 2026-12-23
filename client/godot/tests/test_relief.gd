@@ -6,6 +6,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const SkyLife := preload("res://Scenes/sky_life.gd")
 const Strata := preload("res://Scenes/render/strata.gd")
 const CaveMesh := preload("res://Scenes/render/cave_mesh.gd")
 const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
@@ -107,13 +108,27 @@ func test_the_land_beyond_the_edge_comes_down_to_the_horizon() -> void:
 		if off == 0.0:
 			edge += 1
 			check(absf(v.y - Grid.lift_at(v.x, v.z)) < 0.01, "a borda %s emenda na malha do mapa" % v)
-		elif off >= HillMesh.APRON[-1]:
+		elif off >= HillMesh.APRON[-1] - 0.01:
 			rim += 1
 			check(absf(v.y) < 0.001, "o fim %s está na altura do horizonte" % v)
+		check(off <= HillMesh.APRON[-1] + 0.01, "a malha acaba onde a névoa e a mata do horizonte começam, nos cantos também: %s" % v)
 		check(normals[i].y > 0.0, "a face olha para cima em %s" % v)
 		i += 1
 	check(edge >= 72 and rim > 72, "a volta inteira (%d na borda, %d no fim)" % [edge, rim])
 	Grid.clear_hills()
+
+
+func test_the_cloud_shadows_pass_over_the_mountain() -> void:
+	_hills(20, 16, func(x, _y): return x * 3.0) # até 40 unidades
+	var sky := SkyLife.new()
+	sky.build(Vector2(20, 16))
+	sky.advance(0.0)
+	for cloud in sky.clouds:
+		check(cloud.position.y >= Grid.hill_top + SkyLife.HEIGHT, "nuvem a %.1f com serra de %.1f" % [cloud.position.y, Grid.hill_top])
+	Grid.clear_hills()
+	sky.advance(0.0)
+	check(sky.clouds[0].position.y < SkyLife.HEIGHT + 3.0, "no mundo plano voltam à altura de sempre")
+	sky.free()
 
 
 ## A luz do lampião (#540) fica no chão da encosta, não enterrada na altura 0.

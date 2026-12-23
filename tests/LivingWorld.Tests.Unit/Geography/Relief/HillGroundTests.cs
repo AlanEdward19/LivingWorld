@@ -100,6 +100,47 @@ public class HillGroundTests
     }
 
     [Fact]
+    public void The_mine_never_takes_the_entrance_nor_the_inside_of_a_cave()
+    {
+        var (world, _) = Dug();
+        var g = world.Map.Geology!;
+        Assert.NotEmpty(g.Caves);
+        foreach (var cave in g.Caves)
+        {
+            var entrance = new[] { cave.Mouth, new CellCoord((cave.Mouth.X + cave.Front.X) / 2, (cave.Mouth.Y + cave.Front.Y) / 2), cave.Front };
+            foreach (var cell in entrance)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        Assert.False(MineSpoil.FreeAround(world, null, new CellCoord(cell.X + dx, cell.Y + dy), []), $"mina encostada na entrada {cell}");
+            foreach (var cell in cave.Beds.Concat(cave.Ways.SelectMany(way => way)))
+                Assert.False(MineSpoil.FreeAround(world, null, cell, []), $"mina sobre a galeria, em {cell}");
+        }
+        foreach (var cell in world.Mines!.Kept) Assert.Null(g.CaveAt(cell));
+    }
+
+    [Fact]
+    public void Whoever_goes_to_a_place_closed_in_by_mines_stops_at_the_edge()
+    {
+        var (world, _) = MountainVillage.Load();
+        var middle = world.Map.Cells.Select(c => c.Coord).First(c => Enumerable.Range(-10, 21).All(dy => Enumerable.Range(-10, 21).All(dx =>
+            world.Map.TryGetCell(new CellCoord(c.X + dx, c.Y + dy), out var ground) && !ground.HasWater && !BuildingGroundIndex.Covered(world, ground.Coord) && !HillGround.Takes(world, ground.Coord))));
+        var ledger = world.MineBook();
+        var mine = ledger.Open(MountainVillage.MineOf(world).Id.Value);
+        for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+                if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == 2) ledger.Add(mine, new MineCut { X = middle.X + dx, Y = middle.Y + dy, Shaft = true });
+        var away = new CellCoord(middle.X + 9, middle.Y + 1);
+        foreach (var (from, to, edge) in new[] { (away, middle, 3), (away, new CellCoord(middle.X + 2, middle.Y), 3), (middle, away, 1) })
+        {
+            var path = StreetRoutes.PathOf(world, from, to);
+            Assert.Equal(from, path[0]);
+            Assert.DoesNotContain(path, ledger.Keeps);
+            Assert.Equal(edge, Apart(path[^1], middle)); // a última célula livre antes do anel, de um lado ou do outro
+            for (int i = 1; i < path.Count; i++) Assert.Equal(1, Apart(path[i], path[i - 1]));
+        }
+    }
+
+    [Fact]
     public void The_driven_body_does_not_step_into_the_mine_but_whoever_is_there_can_leave()
     {
         var (world, shaft) = Dug();

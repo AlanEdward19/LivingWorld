@@ -53,10 +53,15 @@ internal static class MineSpoil
         return true;
     }
 
-    /// <summary>A célula e as oito em volta são chão que se pisa: sem prédio, água, gruta nem outra mina. A mina só toma chão assim, e ninguém constrói
-    /// encostado nela (<see cref="MineLedger.KeepsClear"/>): por isso sempre há por onde dar a volta.</summary>
+    /// <summary>A célula e as oito em volta são chão que se pisa: sem prédio, água, entrada de gruta nem outra mina, e sem galeria de gruta embaixo da
+    /// célula. A mina só toma chão assim, e ninguém constrói encostado nela (<see cref="MineLedger.KeepsClear"/>): por isso sempre há por onde dar a volta.</summary>
     internal static bool FreeAround(WorldState world, MineLedger? ledger, CellCoord at, HashSet<CellCoord> built)
     {
+        if (world.Map.Geology is { } g)
+        {
+            if (g.CaveAt(at) is not null) return false; // a galeria e os lugares de dormir dela
+            foreach (var cave in g.Caves) if (Beside(at, cave.Mouth) || Beside(at, cave.Front)) return false; // e a passagem entre a boca e a frente
+        }
         for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
             {
@@ -66,6 +71,8 @@ internal static class MineSpoil
             }
         return true;
     }
+
+    private static bool Beside(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= 1;
 
     /// <summary>O chão das cidades em que há prédio sem lote gravado: a posição dele é achada a cada vez, e a mina não pode tomá-la.</summary>
     internal static HashSet<CellCoord> Unlotted(WorldState world)

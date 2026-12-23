@@ -65,7 +65,8 @@ internal static class HillPath
         Add(path, b);
     }
 
-    /// <summary>Troca cada trecho sobre chão de mina pela volta mais curta em volta dele. As pontas ficam: quem já está ali sai andando.</summary>
+    /// <summary>Troca cada trecho sobre chão de mina pela volta mais curta em volta dele. Quem já está ali sai andando; destino tomado pela mina, ou
+    /// cercado por ela, não se alcança: o caminho acaba na última célula livre, e ninguém atravessa.</summary>
     private static IReadOnlyList<CellCoord> AroundMines(WorldState world, IReadOnlyList<CellCoord> path)
     {
         if (world.Mines is not { } mines) return path;
@@ -78,18 +79,14 @@ internal static class HillPath
             if (!mines.Keeps(path[i]) || i == 0) { Add(result, path[i]); continue; }
             int last = i;
             while (last < path.Count && mines.Keeps(path[last])) last++;
-            if (last == path.Count || mines.Keeps(path[i - 1])) // a ponta é na mina: quem já está ali sai andando
+            if (mines.Keeps(path[i - 1])) // a origem é na mina
             {
                 for (; i < last; i++) Add(result, path[i]);
                 i--;
                 continue;
             }
-            // sempre há volta (MineSpoil.FreeAround, MineLedger.KeepsClear); se um dia não houver, o corpo para à beira e ninguém atravessa
-            if (Around(world, mines, path, i - 1, last) is not { } around)
-            {
-                Add(result, path[^1]);
-                return result;
-            }
+            // a mina só toma chão com volta livre (MineSpoil.FreeAround, MineLedger.KeepsClear); a ponta cercada é a rede de segurança
+            if (last == path.Count || Around(world, mines, path, i - 1, last) is not { } around) return result;
             foreach (var cell in around.Way) Add(result, cell);
             i = around.End;
         }

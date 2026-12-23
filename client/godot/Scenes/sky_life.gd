@@ -4,6 +4,7 @@ extends Node3D
 
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
+const Grid := preload("res://Scenes/grid.gd")
 signal lightning(level: float) ## #540: o clarão de agora (0..1), a cada quadro enquanto dura
 signal struck(far: float) ## #540: caiu um raio, a `far` (0 perto, 1 longe): o trovão vem depois
 
@@ -24,6 +25,7 @@ var backdrop: Backdrop
 var wind := Vector2(0.35, 0.0) ## para onde as nuvens do céu vão (vento do motor; sem direção dele, a brisa de sempre)
 var storm := false
 var _drift := Vector2.ZERO
+var _above := 0.0 ## #308: quanto as nuvens subiram para passar por cima da serra
 var _next_flash := 4.0
 var _flash_age := -1.0 ## segundos desde o raio (-1 = nenhum)
 var _flash_power := 1.0
@@ -48,6 +50,7 @@ func build(p_map_size: Vector2) -> void:
 	for cloud in clouds:
 		cloud.free()
 	clouds.clear()
+	_above = 0.0
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(1, 1, 1, 0.92)
 	material.roughness = 1.0
@@ -71,6 +74,10 @@ func build(p_map_size: Vector2) -> void:
 
 func advance(delta: float) -> void:
 	_step_flash(delta) # o clarão já aceso se apaga mesmo com o jogo pausado
+	if _above != Grid.hill_top: # #308: dentro do morro a nuvem não faria sombra na encosta
+		for cloud in clouds:
+			cloud.position.y += Grid.hill_top - _above
+		_above = Grid.hill_top
 	if paused:
 		return
 	_step_storm(delta)

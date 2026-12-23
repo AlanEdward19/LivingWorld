@@ -35,11 +35,11 @@ public class MountainValleyReport
         }
         output.WriteLine(string.Create(inv, $"média; {timeSum / seeds.Length:F3}; ; ; {allocSum / seeds.Length:F3}"));
         if (years == 0) return;
-        output.WriteLine($"{years} anos: semente; relevo; população no começo e no fim; pessoas-ano; mortes (por mil pessoas-ano); de fome (por mil); de sede; fome média (100 = saciado); parte do tempo com fome");
+        output.WriteLine($"{years} anos: semente; relevo; população no começo e no fim; pessoas-ano; mortes (por mil pessoas-ano); de fome (por mil); de sede; fome média (100 = saciado); parte do tempo com fome; minas");
         var runs = seeds.SelectMany(seed => new[] { (seed, relief: true), (seed, relief: false) }).AsParallel().AsOrdered().WithDegreeOfParallelism(4)
             .Select(r => (r.seed, r.relief, o: MountainValley.Live(r.seed, r.relief, years))).ToList();
         foreach (var (seed, relief, o) in runs)
-            output.WriteLine(string.Create(inv, $"{seed}; {(relief ? "com" : "sem")}; {o.Start} -> {o.End}; {o.PersonYears:F0}; {o.Deaths} ({o.DeathsPerThousand:F1}); {o.Starved} ({o.StarvedPerThousand:F2}); {o.Dehydrated}; {o.MeanHunger:F1}; {o.HungryShare:P2}"));
+            output.WriteLine(string.Create(inv, $"{seed}; {(relief ? "com" : "sem")}; {o.Start} -> {o.End}; {o.PersonYears:F0}; {o.Deaths} ({o.DeathsPerThousand:F1}); {o.Starved} ({o.StarvedPerThousand:F2}); {o.Dehydrated}; {o.MeanHunger:F1}; {o.HungryShare:P2}; {o.Mines}"));
     }
 
     /// <summary>O melhor tempo de três rodadas do mesmo mundo; a alocação é a mesma em todas.</summary>

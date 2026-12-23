@@ -164,6 +164,7 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		var made_material := Surface.material()
 		var ground := MeshInstance3D.new()
 		ground.name = "Ground"
+		var reach := Surface.SKIRT # onde a malha acaba e o horizonte (névoa, mata ao longe) começa
 		if not hills.is_empty() and hills.size() == int(data.nx) * int(data.ny) and data.lo == Vector2i.ZERO: # #308: blocos com níveis de detalhe
 			for block in HillMesh.build(data, hills):
 				var piece := MeshInstance3D.new()
@@ -175,6 +176,7 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 			apron.mesh = HillMesh.apron(data, hills)
 			apron.material_override = made_material
 			ground.add_child(apron)
+			reach = HillMesh.APRON[-1]
 		else:
 			ground.mesh = Surface.mesh_of(data)
 		ground.material_override = made_material
@@ -189,8 +191,9 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		made_scenery.trees_state = trees
 		made_scenery.clear_zones = zones
 		made_scenery.build(cells, rivers, rects, no_trees, hill_width if not no_trees.is_empty() else 0)
-		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery,
-			"land": Backdrop.land_of(data.colors, data.nx, data.ny) if not data.is_empty() else {}} # #540: a borda do horizonte, fora do fio principal
+		var land := Backdrop.land_of(data.colors, data.nx, data.ny) if not data.is_empty() else {} # #540: a borda do horizonte, fora do fio principal
+		land["skirt"] = reach
+		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery, "land": land}
 
 
 func _drop_root() -> void:

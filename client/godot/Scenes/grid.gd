@@ -51,6 +51,7 @@ static func flat(cell: Vector2i, height: float = 0.0) -> Vector3:
 static var hills := PackedFloat32Array()
 static var hill_nx := 0
 static var hill_ny := 0
+static var hill_top := 0.0 ## #308: o ponto mais alto do relevo (unidades); 0 no mundo plano
 
 
 static func hilly() -> bool:
@@ -61,6 +62,7 @@ static func clear_hills() -> void:
 	hills = PackedFloat32Array()
 	hill_nx = 0
 	hill_ny = 0
+	hill_top = 0.0
 
 
 ## `corners`: metros por canto (Float32 little-endian, linha a linha; `width` × `height` células), como o motor manda.
@@ -69,8 +71,10 @@ static func use_hills(corners: PackedByteArray, width: int, height: int) -> void
 	if made.size() != (width + 1) * (height + 1) or width <= 0:
 		clear_hills()
 		return
+	hill_top = 0.0
 	for i in made.size():
 		made[i] /= cell_meters
+		hill_top = maxf(hill_top, made[i])
 	hills = made
 	hill_nx = width + 1
 	hill_ny = height + 1
