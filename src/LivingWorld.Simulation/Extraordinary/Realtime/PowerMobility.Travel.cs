@@ -33,8 +33,9 @@ public static partial class PowerMobility
         return running && SprintOf(world, npc) is { } sprint ? Math.Max(paced, sprint.Mps) : paced;
     }
 
-    /// <summary>A velocidade de quem voa: a de referência do corpo (sem chão, sem lama) vezes a do poder; correndo, a da corrida.</summary>
-    internal static double FlyingMps(WorldState world, Npc npc, bool running) =>
+    /// <summary>A velocidade de quem voa: a de referência do corpo (sem chão, sem lama) vezes a do poder; correndo, a da corrida. Grudado na
+    /// parede, a de escalar.</summary>
+    internal static double FlyingMps(WorldState world, Npc npc, bool running) => AirOf(world, npc) is { Kind: PowerAir.Climb } air && !OnRoof(world, npc, air) ? air.ClimbMps :
         PacedMps(world, npc, world.Players.WalkMps * (running ? world.Players.RunFactor : 1), running);
 
     /// <summary>Cobra a corrida longa pelo tempo corrido; zerou, a forma que gasta também acerta o fim.</summary>
