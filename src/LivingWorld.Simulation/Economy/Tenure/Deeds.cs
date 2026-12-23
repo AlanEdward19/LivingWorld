@@ -40,9 +40,11 @@ internal static class Deeds
         book.Homes.RemoveAll(t => world.FindBuilding(new BuildingId(t.Building)) is null);
     }
 
+    /// <summary>A família mais antiga de cada prédio, no dicionário de rascunho do livro (vale até a próxima chamada).</summary>
     public static Dictionary<BuildingId, Household> FirstHouseholds(WorldState world)
     {
-        var first = new Dictionary<BuildingId, Household>();
+        var first = world.TitleBook.Scratch;
+        first.Clear();
         foreach (var h in world.Households)
             if (!h.IsEmpty && h.Dwelling is { } d && (!first.TryGetValue(d, out var other) || h.Id.Value < other.Id.Value)) first[d] = h;
         return first;

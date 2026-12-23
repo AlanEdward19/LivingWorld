@@ -1,4 +1,6 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Domain.Population.Family;
 
 namespace LivingWorld.Simulation.Economy.Tenure;
 
@@ -40,6 +42,9 @@ public sealed class TitleLedger
 
     /// <summary>Volátil: o que o registro já viu (prédios e chão); recomeça ao carregar.</summary>
     [JsonIgnore] internal (long Buildings, long Works, long Layout) Seen { get; set; } = (-1, -1, -1);
+
+    /// <summary>Volátil: rascunho da passada diária (não aloca um dicionário por dia).</summary>
+    [JsonIgnore] internal Dictionary<BuildingId, Household> Scratch { get; } = [];
 
     public HomeTitle? HomeOf(long building)
     {

@@ -27,13 +27,11 @@ public sealed class TenureSystem : ISimulationSystem
         var ground = world.Ground;
         var now = (world.BuildingsStamp, (ground?.BuildsDone ?? 0L) + (ground?.WorksDone ?? 0), (long)(ground?.SurfaceVersion ?? 0));
         bool day = ctx.CurrentTick % world.Calendar.HoursPerDay == 0;
-        if (now != book.Seen || day)
-        {
-            if (now != book.Seen) Deeds.Register(world, ctx);
-            if (day) Fields.Survey(world);
-            Fields.Mark(world);
-            book.Seen = now;
-        }
+        bool changed = now != book.Seen;
+        if (changed) Deeds.Register(world, ctx);
+        if (day) changed |= Fields.Survey(world);
+        if (changed) Fields.Mark(world);
+        book.Seen = now;
         if (!day) return;
         Deeds.Daily(world, ctx);
         long month = ctx.CurrentTick / world.Calendar.HoursPerDay / world.Calendar.DaysPerMonth;
