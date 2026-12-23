@@ -189,7 +189,7 @@ func _apply() -> void:
 		position = target
 		rotation = Vector3(0, yaw, 0)
 		_pivot.rotation = Vector3(iso_pitch, 0, 0)
-		camera.size = zoom_size
+		frame_iso(zoom_size)
 		return
 	position = view_target
 	rotation = Vector3(0, view_yaw + (_swing if mode == THIRD else 0.0), 0)
@@ -479,6 +479,22 @@ func pan(screen_delta: Vector2) -> void:
 func orbit(delta_yaw: float) -> void:
 	yaw = wrapf(yaw + delta_yaw, -PI, PI)
 	_apply()
+
+
+const ISO_BACK := 80.0 ## distância da câmera isométrica ao foco (unidades)
+const ISO_FAR := 400.0
+
+
+## #689: a vista de cima mostra `size` unidades de altura. Inclinada, o chão do pé da tela fica mais perto da câmera que o foco: com um mapa
+## grande ele passava para trás dela e sumia num corte reto. Ela recua o que for preciso (na ortogonal isso não muda o enquadramento).
+func frame_iso(size: float) -> void:
+	camera.size = size
+	camera.position.z = iso_back(size, iso_pitch)
+	camera.far = maxf(ISO_FAR, camera.position.z * 2.0 + ISO_BACK)
+
+
+static func iso_back(size: float, pitch: float = ISO_PITCH) -> float:
+	return maxf(ISO_BACK, size * 0.5 / maxf(tan(-pitch), 0.2) + 30.0)
 
 
 ## Alcance do zoom acompanha o tamanho do mapa: tudo visível no máximo; a bolha começa em 60% dele.

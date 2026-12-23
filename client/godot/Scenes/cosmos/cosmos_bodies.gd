@@ -4,6 +4,7 @@ extends Node3D
 
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
+const Land := preload("res://Scenes/cosmos/cosmos_land.gd")
 const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
 
 const FAR := 40000.0 ## unidades: quem está além é trazido para cá com o mesmo tamanho aparente
@@ -346,7 +347,10 @@ func _shade(m: ShaderMaterial, model, b: Dictionary, inward: Basis, star: Dictio
 
 var fine := 1.0 ## pixels da vista por pixel da interface: o detalhe do chão segue a imagem de verdade
 var ground := {"texture": null, "rect": Vector4.ZERO, "color": Vector3(0.2, 0.25, 0.1), "light": 1.0, "lit": Vector3.ONE, "haze": Color.BLACK, "reach_m": 1.0, "haze_left": 0.0,
-	"snow": 0.0, "crown": Vector3(0.25, 0.42, 0.22), "photo": {}} ## o mapa pintado e a névoa em volta dele, para a passagem
+	"snow": 0.0, "crown": Vector3(0.25, 0.42, 0.22), "photo": {}, "scene_light": Vector3.ONE, "water": Vector3(0.16, 0.30, 0.42), "land": {}} ## o mapa pintado e a névoa em volta dele, para a passagem
+
+
+const LAND := ["edge_colors", "average", "tint_scale", "tint_offset", "cell_m", "tree_tall", "tree_wide", "tree_trunk", "river_half", "farm_m", "fringe_m"] ## `host.land()` -> `country.gdshaderinc`
 
 
 func _planet(m: ShaderMaterial, model, camera, b: Dictionary, inward: Basis, towards: Vector3, alt: float) -> void:
@@ -370,7 +374,19 @@ func _planet(m: ShaderMaterial, model, camera, b: Dictionary, inward: Basis, tow
 		m.set_shader_parameter("body_m", b.radius)
 		m.set_shader_parameter("site_snow", ground.snow)
 		m.set_shader_parameter("crown", ground.crown)
-		m.set_shader_parameter("map_ground", ground.color)
+		var land: Dictionary = ground.land
+		m.set_shader_parameter("map_ground", Land.edge_color(land) if land.has("average") else ground.color)
+		for name_of in LAND:
+			if land.has(name_of):
+				m.set_shader_parameter(name_of, land[name_of])
+		if not land.has("average"):
+			m.set_shader_parameter("average", ground.color)
+		var mouths: Array[Vector4] = []
+		mouths.assign(land.get("river_out", []))
+		m.set_shader_parameter("river_count", mouths.size())
+		mouths.resize(Land.MOUTHS)
+		m.set_shader_parameter("river_out", mouths)
+		m.set_shader_parameter("river_color", ground.water)
 		m.set_shader_parameter("map_haze", Vector4(ground.haze.r, ground.haze.g, ground.haze.b, ground.haze_left))
 		m.set_shader_parameter("haze_reach", ground.reach_m / b.radius)
 		m.set_shader_parameter("map_rect", ground.rect if ground.texture != null else Vector4.ZERO)

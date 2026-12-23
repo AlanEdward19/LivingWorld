@@ -8,10 +8,12 @@ const WorldView := preload("res://Scenes/world_view.gd")
 const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
+const Land := preload("res://Scenes/cosmos/cosmos_land.gd")
 const HOUR_MS := 3.6e6
 const GROUND := 0.5 ## refletância de um chão comum: onde a luz do mapa é medida
 const QUIET_AT := 0.08 ## nível em que a cidade já não se ouve (o mapa sai da tela junto)
 const WATER := 4 ## a cor da água em TERRAIN_COLORS
+const SHADOW := 120.0 ## alcance da sombra do sol no jogo (`app_ui.gd`)
 const CROWN := Color(0.325, 0.55, 0.2475) ## a copa de verão (a média do sorteio de `scenery.gd`)
 
 var app
@@ -69,12 +71,27 @@ func surroundings() -> Dictionary:
 	var climate: Dictionary = app.store.climate
 	var leaf := Season.crown(CROWN, climate, 0.5)
 	return {"haze": Tone.carried(around.background_color.srgb_to_linear(), around), "reach_m": (float(reach) if reach is float else 0.0) * Grid.cell_meters,
-		"lit": Vector3(lit.r, lit.g, lit.b) / GROUND, "snow": Season.snow_cover(climate), "crown": Vector3(leaf.r, leaf.g, leaf.b)}
+		"lit": Vector3(lit.r, lit.g, lit.b) / GROUND, "scene_light": Vector3(light.r, light.g, light.b), "snow": Season.snow_cover(climate), "crown": Vector3(leaf.r, leaf.g, leaf.b)}
+
+
+## O chão do jogo além da borda, para o planeta continuar nele: os mesmos uniformes do terreno (cor da borda, média, estação), o tamanho das árvores,
+## por onde os rios saem e até onde vai a lavoura. As cores vêm do horizonte do #540; sem ele, vale a média pintada (`paint_ground`).
+func land() -> Dictionary:
+	var out := {"cell_m": Grid.cell_meters, "farm_m": Land.farm_reach(app.store.cities)}
+	out.merge(Land.trees())
+	out.merge(Land.river_mouths(app.store.rivers, app.store.map_size, Grid.cell_meters))
+	var sky: ShaderMaterial = app.sky_life.backdrop.material if app.sky_life != null else null
+	if sky != null:
+		for name_of in ["edge_colors", "average", "tint_scale", "tint_offset"]:
+			var value: Variant = sky.get_shader_parameter(name_of)
+			if value != null:
+				out[name_of] = value
+	return out
 
 
 ## O que a costura entre o mapa e o planeta precisa da cena 3D do jogo.
 func stage() -> Dictionary:
-	return {"environment": app._environment, "camera": app.rig.camera, "size": app.store.map_size, "cell_m": Grid.cell_meters, "labels": app.world_view}
+	return {"environment": app._environment, "camera": app.rig.camera, "size": app.store.map_size, "cell_m": Grid.cell_meters, "labels": app.world_view, "climate": app.store.climate, "rivers": app.store.rivers, "sky": app.sky_life.backdrop if app.sky_life != null else null}
 
 
 func muted() -> bool:
@@ -159,7 +176,8 @@ func hold_map(u: float, height_m: float, covered: bool) -> void:
 			_help = app.help_label.visible
 			app.help_label.visible = false
 	if not covered:
-		app.rig.camera.size = maxf(height_m / Grid.cell_meters, 0.01)
+		app.rig.frame_iso(maxf(height_m / Grid.cell_meters, 0.01))
+		app._sun.directional_shadow_max_distance = SHADOW + app.rig.camera.position.z - app.rig.ISO_BACK # a sombra acompanha a câmera que recuou
 		app.rig.zoom_size = clampf(app.rig.camera.size, app.rig.min_size, app.rig.max_size) # o detalhe do mapa segue a altura, como na roda
 	_fade_city(0.0 if covered else 1.0 - smoothstep(0.0, QUIET_AT, u))
 	if covered != _covered:
@@ -187,7 +205,8 @@ func release_map() -> void:
 	if app.help_label != null:
 		app.help_label.visible = _help
 	app.rig.zoom_size = _zoom
-	app.rig.camera.size = _zoom
+	app.rig.frame_iso(_zoom)
+	app._sun.directional_shadow_max_distance = SHADOW
 
 
 ## Vento, bichos, chuva e música da cidade somem na subida e voltam na descida: no espaço só se ouve o som da escala.
@@ -223,19 +242,21 @@ func paint_ground(done: Callable) -> void:
 	var climate: Dictionary = app.store.climate.duplicate(true)
 	if size.x <= 0 or size.y <= 0 or terrain.is_empty():
 		return
-	var box: Array = [null, null]
+	var box: Array = [null, null, null]
 	var task := WorkerThreadPool.add_task(func() -> void:
 		var painted := paint(size, terrain, rivers, climate)
 		box[0] = painted[0]
-		box[1] = painted[1])
+		box[1] = painted[1]
+		box[2] = painted[2])
 	while not WorkerThreadPool.is_task_completed(task):
 		await Engine.get_main_loop().process_frame
 	WorkerThreadPool.wait_for_task_completion(task)
 	var color: Color = box[1]
-	done.call({"texture": ImageTexture.create_from_image(box[0]), "size": Vector2(size) * Grid.cell_meters, "color": Vector3(color.r, color.g, color.b)})
+	var water: Color = box[2]
+	done.call({"texture": ImageTexture.create_from_image(box[0]), "size": Vector2(size) * Grid.cell_meters, "color": Vector3(color.r, color.g, color.b), "water": Vector3(water.r, water.g, water.b)})
 
 
-## [imagem com mipmaps, cor média], nos números da paleta: o terreno do jogo os usa como refletância, sem converter.
+## [imagem com mipmaps, cor média, cor da água], nos números da paleta: o terreno do jogo os usa como refletância, sem converter.
 static func paint(size: Vector2i, terrain: Dictionary, rivers: Dictionary, climate := {}) -> Array:
 	var colors: Array[Color] = []
 	for c in WorldView.TERRAIN_COLORS:
@@ -255,4 +276,4 @@ static func paint(size: Vector2i, terrain: Dictionary, rivers: Dictionary, clima
 	image.resize(side.x, side.y, Image.INTERPOLATE_CUBIC)
 	image.convert(Image.FORMAT_RGBA8)
 	image.generate_mipmaps()
-	return [image, tiny.get_pixel(0, 0)]
+	return [image, tiny.get_pixel(0, 0), colors[WATER]]

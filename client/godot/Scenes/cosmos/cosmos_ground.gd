@@ -1,10 +1,13 @@
 extends Node3D
 ## #689: a costura entre o mapa do jogo e o planeta. Vive na cena 3D do MAPA só enquanto os dois se veem juntos: (1) o chão do planeta
-## entra como fundo do mapa, atrás das casas e das árvores, e uma faixa rente ao chão desfaz o corte reto da borda; (2) uma foto do mapa,
-## tirada do ângulo em que ele está, segue pintada no planeta: na troca do 3D pela foto cada telhado fica onde estava.
+## entra como fundo do mapa, atrás das casas e das árvores; em volta da borda uma faixa de chão recebe a sombra das árvores que continuam para
+## fora (`cosmos_fringe.gd`); (2) uma foto do mapa e da faixa, tirada do ângulo em que ele está, segue pintada no planeta: na troca do 3D pela
+## foto cada telhado e cada copa fica onde estava.
 
 const BACKDROP := preload("res://shaders/cosmos/backdrop.gdshader")
-const PHOTO := Vector2(1024.0, 640.0) ## a foto cabe aqui (pixels), na proporção do mapa visto de onde está
+const SEAM := preload("res://shaders/cosmos/seam.gdshader")
+const Fringe := preload("res://Scenes/cosmos/cosmos_fringe.gd")
+const PHOTO := Vector2(1536.0, 1024.0) ## a foto cabe aqui (pixels), na proporção do mapa e da faixa vistos de onde estão
 const TALL := 16.0 ## até onde sobem copas e telhados na foto (unidades)
 const UNSEEN := 1 << 17 ## camada do fundo e das placas de nome: a câmera do mapa vê, a da foto não
 const STALE := 1.3 ## a luz do mapa mudou mais que isto (vezes) desde a foto: vale outra
@@ -14,7 +17,8 @@ var photo := {} ## {texture, across, up, light}: o que o planeta precisa para p�
 var photos := 0
 var _stage := {}
 var _back: MeshInstance3D
-var _skirt: MeshInstance3D
+var _seam: MeshInstance3D
+var fringe ## CosmosFringe: as árvores do jogo além da borda
 var _studio: SubViewport
 var _light_then := Vector3.ONE
 var _since := 1e9
@@ -22,30 +26,39 @@ var _waiting := 0
 var _next := {} ## a foto que ainda está na placa
 
 
-## `stage`: {environment, camera, size (células), cell_m, labels: raiz onde ficam as placas de nome}; vazio = sem mapa 3D (testes).
+## `stage`: {environment, camera, size (células), cell_m, labels: raiz onde ficam as placas de nome, climate, rivers, sky: o fundo do jogo}; vazio = sem mapa 3D (testes).
 func setup(stage: Dictionary, view_texture: Texture2D) -> void:
 	_stage = stage
 	if stage.is_empty():
 		return
-	_back = _sheet(QuadMesh.new(), view_texture, 0.0)
-	(_back.mesh as QuadMesh).size = Vector2(2.0, 2.0)
+	fringe = Fringe.new()
+	add_child(fringe)
+	fringe.setup(stage)
+	var back := QuadMesh.new()
+	back.size = Vector2(2.0, 2.0)
+	_back = _sheet(back, BACKDROP, view_texture)
 	var strip := PlaneMesh.new()
-	strip.size = Vector2(stage.size)
-	_skirt = _sheet(strip, view_texture, 1.0)
-	_skirt.position = Vector3(stage.size.x * 0.5, 0.03, stage.size.y * 0.5)
+	strip.size = Vector2(stage.size) + Vector2.ONE * around() * 2.0
+	_seam = _sheet(strip, SEAM, view_texture)
+	_seam.position = Vector3(stage.size.x * 0.5, 0.03, stage.size.y * 0.5)
+	_seam.material_override.set_shader_parameter("map_size", Vector2(stage.size))
+	_seam.material_override.set_shader_parameter("wide", around())
 
 
-func _sheet(mesh: Mesh, view_texture: Texture2D, skirt: float) -> MeshInstance3D:
+## Até quantas unidades além da borda vai a faixa.
+func around() -> float:
+	return fringe.wide_m / float(_stage.cell_m) if fringe != null else 0.0
+
+
+func _sheet(mesh: Mesh, shader: Shader, view_texture: Texture2D) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.layers = UNSEEN
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 	var material := ShaderMaterial.new()
-	material.shader = BACKDROP
+	material.shader = shader
 	material.set_shader_parameter("view_tex", view_texture)
-	material.set_shader_parameter("skirt", skirt)
-	material.set_shader_parameter("map_size", Vector2(_stage.size))
 	node.material_override = material
 	node.visible = false
 	add_child(node)
@@ -53,27 +66,30 @@ func _sheet(mesh: Mesh, view_texture: Texture2D, skirt: float) -> MeshInstance3D
 
 
 ## `shown`: 0 = mapa sozinho; 1 = o planeta inteiro por baixo dele. `covered`: o mapa já não é desenhado.
-func follow(shown: float, covered: bool, light: Vector3, delta: float) -> void:
+## `ground_light`: a luz que o chão da cena recebe sem sombra.
+func follow(shown: float, covered: bool, light: Vector3, delta: float, ground_light := Vector3.ONE) -> void:
 	if _stage.is_empty():
 		return
 	_since += delta
 	var env: Environment = _stage.environment
-	for node in [_back, _skirt]:
+	fringe.follow(shown, not covered)
+	for node in [_back, _seam]:
 		node.visible = shown > 0.0 and not covered
 		if node.visible:
 			var m: ShaderMaterial = node.material_override
-			m.set_shader_parameter("show", smoothstep(0.0, 0.5, shown))
+			m.set_shader_parameter("show", smoothstep(0.0, 0.7, shown))
 			m.set_shader_parameter("exposure", env.tonemap_exposure)
 			m.set_shader_parameter("white", env.tonemap_white)
 			m.set_shader_parameter("contrast", env.adjustment_contrast if env.adjustment_enabled else 1.0)
 			m.set_shader_parameter("saturation", env.adjustment_saturation if env.adjustment_enabled else 1.0)
+	_seam.material_override.set_shader_parameter("ground_light", ground_light)
 	if _waiting > 0:
 		_waiting -= 1
 		if _waiting == 0:
 			_develop()
 	elif covered:
 		forget()
-	elif shown > 0.0 and _since > REST_S and (photo.is_empty() or _changed(light)):
+	elif shown >= 1.0 and fringe.ready_now() and _since > REST_S and (photo.is_empty() or _changed(light)):
 		_shoot(light)
 
 
@@ -94,9 +110,11 @@ func _shoot(light: Vector3) -> void:
 	_light_then = light
 	for label in _stage.labels.find_children("*", "Label3D", true, false):
 		label.layers = UNSEEN
+	if _stage.get("sky") != null: # o céu e o horizonte do jogo também não: na foto só o que está no chão
+		_stage.sky.layers = UNSEEN
 	var eye: Camera3D = _stage.camera
 	var axes := eye.global_basis.orthonormalized()
-	var box := framing(Vector2(_stage.size), axes)
+	var box := framing(Vector2(_stage.size), axes, around())
 	var shape: Vector2 = box.half
 	_studio = SubViewport.new()
 	_studio.size = Vector2i(shape * minf(PHOTO.x / shape.x, PHOTO.y / shape.y)).max(Vector2i(16, 16))
@@ -125,15 +143,15 @@ func _shoot(light: Vector3) -> void:
 	_waiting = 2
 
 
-## O enquadramento do mapa inteiro pelos eixos da câmera: {half: meia largura e meia altura (unidades), middle, across, up}. `across` e `up`
+## O enquadramento do mapa inteiro, com `past` unidades em volta, pelos eixos da câmera: {half: meia largura e meia altura (unidades), middle, across, up}. `across` e `up`
 ## levam um ponto do chão (células a leste e ao sul do meio do mapa) à foto (0..1): x e y multiplicam o ponto, z soma.
-static func framing(size: Vector2, axes: Basis) -> Dictionary:
+static func framing(size: Vector2, axes: Basis, past := 0.0) -> Dictionary:
 	var lo := Vector2(INF, INF)
 	var hi := -lo
 	for x in [-0.5, 0.5]:
 		for z in [-0.5, 0.5]:
 			for y in [0.0, TALL]:
-				var p := Vector3(size.x * x, y, size.y * z)
+				var p := Vector3((size.x + past * 2.0) * x, y, (size.y + past * 2.0) * z)
 				var at := Vector2(p.dot(axes.x), p.dot(axes.y))
 				lo = lo.min(at)
 				hi = hi.max(at)
@@ -171,11 +189,11 @@ func photo_now() -> Dictionary:
 	return photo if photo.get("texture") != null else {}
 
 
-## Até onde (m) se vê o chão além da borda do mapa: nada com o mapa inteiro na tela, tudo três alturas depois. O mundo se abre a partir do
-## mapa, em vez de clarear por igual.
+## Até onde (m) se vê o chão além da borda do mapa: com o mapa inteiro na tela, tanto quanto o jogo mostra; daí a névoa recua depressa.
 static func haze_reach(risen: float, map_m: float) -> float:
-	return map_m * 0.5 * maxf(0.0002, 2.2 * pow(maxf(risen - 1.0, 0.0), 1.5))
+	return map_m * 0.5 * maxf(0.0002, 6.0 * pow(maxf(risen - 1.0, 0.0), 1.2))
 
 
+## Quanto resta da névoa do jogo: some logo no começo da subida. Mais acima ela punha um anel azul em volta do mapa.
 static func haze_left(risen: float) -> float:
-	return 1.0 - smoothstep(1.8, 4.5, risen)
+	return 1.0 - smoothstep(1.0, 1.7, risen)

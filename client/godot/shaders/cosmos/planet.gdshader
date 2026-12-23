@@ -290,38 +290,7 @@ vec3 biome(vec3 root, float soft) {
 	return max(mix(vec3(dot(land, vec3(0.3, 0.6, 0.1))), land, soft), vec3(0.002)) * 0.74;
 }
 
-// Árvores uma a uma, enquanto se distinguem: a floresta do jogo não acaba na borda do mapa. `g` = metros, `away` = para onde a câmera olha
-// no chão, `lift` = metros de chão que um metro de altura tapa. xyz = cor (vezes a da copa), w = quanto cobre.
-vec4 forest_at(vec2 g, vec2 away, float lift, float density, vec2 sun_way, float foot_m) {
-	const float CELL = 5.0;
-	vec4 best = vec4(0.0);
-	float nearest = 1e9;
-	vec2 side = vec2(-away.y, away.x);
-	vec2 mid = floor((g - away * lift * 3.6) / CELL);
-	for (int y = -1; y <= 1; y++) {
-		for (int x = -1; x <= 1; x++) {
-			vec2 cell = mid + vec2(float(x), float(y));
-			vec3 dice = hash33(vec3(cell, 3.0) + 200.0);
-			if (dice.z > density)
-				continue;
-			vec2 foot_at = (cell + 0.15 + dice.xy * 0.7) * CELL;
-			float tall = 5.0 + 5.0 * fract(dice.x * 7.0 + dice.y * 3.0);
-			vec2 d = g - foot_at;
-			float along = dot(d, away) / (tall * lift); // 0 = pé, 1 = ponta
-			float across = dot(d, side);
-			float half_wide = tall * 0.30 * clamp((1.0 - along) / 0.78, 0.0, 1.0);
-			float hit = smoothstep(half_wide + foot_m * 0.5, half_wide - foot_m * 0.5, abs(across)) * smoothstep(0.17, 0.23, along);
-			float rank = dot(foot_at, away);
-			if (hit > 0.3 && rank < nearest) {
-				nearest = rank;
-				float turn = clamp(across / max(half_wide, 0.1), -1.0, 1.0);
-				vec2 out_way = side * turn - away * sqrt(max(1.0 - turn * turn, 0.0));
-				best = vec4(vec3(0.40 + 0.50 * max(dot(out_way, sun_way), 0.0) + 0.14 * dice.x) * mix(vec3(1.0), vec3(1.12, 1.0, 0.8), dice.y * 0.5), hit);
-			}
-		}
-	}
-	return best;
-}
+#include "country.gdshaderinc"
 
 void vertex() {
 	vec4 site = textureLod(land_tex, globe_uv(anchor_dir), 0.0);
@@ -421,38 +390,66 @@ void fragment() {
 			vec2 half_map = map_rect.zw * body_m * 0.5;
 			vec2 past = max(abs(g) - half_map, vec2(0.0));
 			float beyond = length(past) / max(half_map.x, 1.0); // meias larguras de mapa além da borda
-			float close_by = smoothstep(70.0, 8.0, foot_m);
+			float close_by = smoothstep(260.0, 60.0, foot_m);
 			if (close_by > 0.0 && map_rect.z > 0.0) {
-				float clump = noise1(vec3(g / 1300.0, 8.0)) * 0.7 + noise1(vec3(g / 170.0, 1.0)) * 0.9 * smoothstep(60.0, 20.0, foot_m) + noise1(vec3(g / 47.0, 5.0)) * 0.6 * smoothstep(16.0, 6.0, foot_m);
-				float density = clamp(0.30 + clump * 0.9 + woods * 0.5 + 0.40 * exp(-beyond * 1.6), 0.0, 0.88) * (1.0 - 0.5 * snow);
-				float meadow = noise1(vec3(g / 23.0, 9.0)) * 0.10 * smoothstep(9.0, 3.0, foot_m) + noise1(vec3(g / 6.0, 2.0)) * 0.06 * smoothstep(2.4, 0.8, foot_m);
-				vec3 open_ground = hue * dot(map_ground, vec3(0.3, 0.6, 0.1)) / v_expose * (1.0 + meadow + det.x * 0.4);
-				vec3 leaf = crown / v_expose;
-				vec2 way = vec2(dot(rd, anchor_east), dot(rd, anchor_south));
-				float flat_way = max(length(way), 1e-4);
+				float apart_m = length(past);
 				vec2 sun_way = normalize(vec2(dot(sun_dir, anchor_east), dot(sun_dir, anchor_south)) + 1e-4);
-				vec3 average = mix(open_ground, leaf * 0.66, density * 0.72);
-				vec3 seen = average;
-				float each = smoothstep(2.4, 0.9, foot_m);
+				// colinas: a luz rasante as mostra; junto do mapa o chão é plano como o dele
+				vec4 hill = noise4(vec3(g / 1700.0, 2.0));
+				vec4 knoll = noise4(vec3(g / 520.0, 8.5));
+				float wide_view = smoothstep(18.0, 60.0, foot_m); // de alto as manchas pequenas se juntam nas serras
+				float rolling = smoothstep(80.0, 900.0, apart_m);
+				float slope = dot(hill.yz * 0.26 + knoll.yz * 0.15 * smoothstep(70.0, 25.0, foot_m), sun_way) * rolling * (1.0 - 0.75 * wide_view);
+				float water = min(to_mouths(g), to_region_river(g, apart_m));
+				float road = to_road(g, half_map);
+				vec3 wide = wild_wide(g, woods, hill, knoll, foot_m);
+				float wild = wildness(g, wide.x, apart_m, half_map.x, water, foot_m);
+				vec4 farm = fields(g, apart_m, foot_m);
+				float block = farm.a;
+				farm.a *= tilled(g, apart_m, half_map.x, water, wild) * (1.0 - snow * 0.7);
+				float density = tree_cover(wild, farm.a, water, road, foot_m) * (1.0 - 0.3 * snow);
+				vec3 open_ground = game_ground(g, half_map, foot_m) / v_expose;
+				float ground_lum = dot(open_ground, vec3(0.3, 0.6, 0.1));
+				open_ground *= mix(vec3(1.0), mix(vec3(0.86, 1.02, 0.84), vec3(1.16, 1.02, 0.78), clamp(0.5 + hill.x * 0.9 + det.x * 0.3, 0.0, 1.0)), rolling * (0.8 - 0.55 * wide_view));
+				open_ground = mix(open_ground, vec3(ground_lum) * farm.rgb * vec3(1.02, 1.0, 0.72), farm.a * 0.85);
+				open_ground = mix(open_ground, vec3(ground_lum) * vec3(1.42, 1.22, 0.95), clamp((2.6 + foot_m * 0.5 - road) / foot_m, 0.0, 1.0) * min(5.2 / foot_m, 1.0) * (1.0 - snow * 0.6));
+				open_ground = mix(open_ground, vec3(0.74, 0.79, 0.86) / v_expose, snow * 0.85);
+				vec3 leaf = mix(crown, vec3(0.72, 0.77, 0.84), snow * 0.45) / v_expose;
+				float grain_far = noise1(vec3(g / 21.0, 9.0)) * smoothstep(9.0, 4.0, foot_m) * 0.30;
+				vec3 average_ground = mix(open_ground, leaf * (0.62 + grain_far), density * 0.86);
+				vec3 seen = average_ground;
+				float each = smoothstep(5.0, 2.2, foot_m);
 				if (each > 0.0) {
-					vec4 tree = forest_at(g, way / flat_way, clamp(flat_way / facing, 0.2, 3.0), density, sun_way, foot_m);
-					seen = mix(average, mix(open_ground * (1.0 - 0.28 * density), leaf * tree.rgb, tree.a), each);
+					// na faixa junto do mapa as árvores são as 3D do jogo (e, mais alto, a foto delas): aqui entram à medida que aquelas rareiam
+					float own = beyond_fringe(g, apart_m);
+					vec4 tree = vec4(0.0);
+					if (own > 0.0) {
+						vec2 way = vec2(dot(rd, anchor_east), dot(rd, anchor_south));
+						float flat_way = max(length(way), 1e-4);
+						tree = forest_at(g, way / flat_way, clamp(flat_way / facing, 0.2, 1.8), half_map, wide, block, water, road, wild < -0.28 ? 0.05 : 0.95, sun_way, foot_m);
+					}
+					seen = mix(average_ground, mix(open_ground * (1.0 - 0.45 * density * own), leaf * tree.rgb, tree.a), each);
 				}
+				float wet = clamp(0.5 - water / max(foot_m, 0.7), 0.0, 1.0) * smoothstep(0.0, 1.5, apart_m);
+				seen *= 1.0 + clamp(slope, -0.42, 0.42) * (1.0 - photo);
+				seen = mix(seen, mix(river_color * 0.72, vec3(0.70, 0.76, 0.82), snow * 0.5) / v_expose, wet);
+				float moonlit = smoothstep(0.10, -0.12, dot(anchor_dir, sun_dir)); // à noite o olho quase não separa as cores
+				seen = mix(seen, vec3(dot(seen, vec3(0.3, 0.6, 0.1))) * mix(vec3(1.0), hue, 0.5), moonlit * 0.40) * (1.0 - 0.14 * moonlit);
 				albedo = mix(albedo, seen, close_by * map_blend * is_land);
 			}
 			if (map_rect.z > 0.0) {
 				vec2 m = g / (half_map * 2.0) + 0.5;
 				vec2 rim = 0.5 - abs(m - 0.5);
 				float torn = max(noise1(vec3(m * 6.0, 0.7)) * 0.05 + noise1(vec3(m * 19.0, 4.1)) * 0.03, 0.0);
-				float inside = smoothstep(0.0, 0.05, min(rim.x, rim.y) - torn);
+				float inside = smoothstep(0.0, 0.04, min(rim.x, rim.y) - torn);
 				float tiny = shot_on * smoothstep(half_map.x * 0.30, half_map.x * 0.12, foot_m); // a foto só enquanto tem o que mostrar
 				if (inside > 0.0)
 					albedo = mix(albedo, texture(map_tex, m).rgb / v_expose, inside * map_blend * (1.0 - tiny));
 				if (tiny > 0.0) {
 					vec2 at = vec2(dot(shot_across.xy, g) + shot_across.z, dot(shot_up.xy, g) + shot_up.z);
 					if (all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)))) {
-						vec4 shot = texture(shot_tex, at);
-						photo = shot.a * tiny * smoothstep(-0.02, 0.06, min(rim.x, rim.y) - torn + 0.10 * step(shot.r + shot.b, shot.g)); // a copa verde na borda fica
+						vec4 shot = texture(shot_tex, at); // o mapa inteiro e as árvores da faixa em volta dele, cada uma pelo próprio contorno
+						photo = shot.a * tiny;
 						albedo = mix(albedo, shot.rgb / max(shot.a, 0.02) / max(shot_light, vec3(0.004)) / v_expose, photo);
 					}
 				}

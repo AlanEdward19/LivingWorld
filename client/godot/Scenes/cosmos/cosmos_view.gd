@@ -242,7 +242,7 @@ func step(delta: float) -> void:
 	_drawn += 1
 	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if risen > 0.97 or _drawn <= WARM_FRAMES else SubViewport.UPDATE_DISABLED # sobre o mapa ainda aproximado não há o que ver daqui
 	draw(window, delta)
-	ground.follow(shown, cover >= 1.0, bodies.ground.lit, delta)
+	ground.follow(shown, cover >= 1.0, bodies.ground.lit, delta, bodies.ground.scene_light)
 	sound.follow(u, model, host.muted(), delta)
 
 
@@ -256,6 +256,8 @@ func draw(window: Vector2, delta: float) -> void:
 	around.reach_m += Ground.haze_reach(risen, host.map_height())
 	around["haze_left"] = Ground.haze_left(risen)
 	bodies.ground.merge(around, true)
+	bodies.ground.land = host.land()
+	bodies.ground.land["fringe_m"] = ground.fringe.wide_m if ground.fringe != null else 0.0
 	bodies.ground.photo = ground.photo_now()
 	lights.cities = host.cities()
 	heavens.update(model, camera, window, now_ms, clock)
