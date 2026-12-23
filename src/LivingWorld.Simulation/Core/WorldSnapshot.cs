@@ -161,7 +161,7 @@ public static class WorldSnapshot
             ? canonicalMemoriesNode.Deserialize<List<NpcMemory>>(JsonOptions)!
             : [];
         var volatileMemories = node.TryGetPropertyValue("VolatileMemories", out var volatileMemoriesNode) && volatileMemoriesNode is not null
-            ? LegacyMemoryKinds.Upgrade(volatileMemoriesNode).Deserialize<List<NpcMemory>>(JsonOptions)!
+            ? volatileMemoriesNode.Deserialize<List<NpcMemory>>(JsonOptions)!
             : [];
         var nextMemoryId = node.TryGetPropertyValue("NextMemoryId", out var nextMemoryIdNode) && nextMemoryIdNode is not null
             ? nextMemoryIdNode.Deserialize<long>()

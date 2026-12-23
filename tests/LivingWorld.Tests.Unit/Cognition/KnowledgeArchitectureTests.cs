@@ -15,7 +15,7 @@ public class KnowledgeArchitectureTests
     /// (apresentação) e a leitura do snapshot antigo.</summary>
     private static readonly string[] MayReadText =
     [
-        "Llm/MemoryRecall.cs", "Llm/MemoryCompactionJob.cs", "Llm/LlmContextAssembler.cs", "Core/LegacyMemoryKinds.cs",
+        "Llm/MemoryRecall.cs", "Llm/MemoryCompactionJob.cs", "Llm/LlmContextAssembler.cs",
         "History/Queries/NpcBeliefQuery.cs", "History/Distortion/HistoryDistortionDigest.cs", "Narrative/BeliefAssimilationService.cs", "Cities/Queries/NpcInspectionQuery.cs",
     ];
 

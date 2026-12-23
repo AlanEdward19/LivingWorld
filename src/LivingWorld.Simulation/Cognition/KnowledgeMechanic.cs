@@ -78,17 +78,17 @@ public static class KnowledgeMechanic
         }
         for (int i = 0; i < registered.Count; i++)
             if (registered[i].Kind == KnowledgeKind.Danger && Nearness(rules, registered[i].Location, cell) is > 0 and var near)
-                worst = Math.Max(worst, near * FearOf(psycheRules, AsLived(registered[i]), tick, hpd));
+                worst = Math.Max(worst, near * FearOf(psycheRules, AsLived(registered[i]) with { MarkedTick = registered[i].Importance >= psycheRules.ImprintSalience ? registered[i].OriginTick : null }, tick, hpd));
         return worst / 100.0;
     }
 
     /// <summary>O medo (0–100) que uma lembrança ainda põe do lugar. Apaga em meses, muito antes da lembrança: quem levou um susto volta a
-    /// passar ali. O que se repetiu, ou devastou (<see cref="PsycheRules.ImprintSalience"/>), dura mais.</summary>
+    /// passar ali. O que se repetiu, ou devastou (<see cref="PsycheRules.ImprintSalience"/>), dura mais; rever quem
+    /// fez, por outro motivo, reaviva a lembrança mas não o medo.</summary>
     private static double FearOf(PsycheRules psyche, in EpisodicMemory m, long tick, int hoursPerDay)
     {
         var rules = psyche.KnowledgeOrDefault;
-        bool lasting = m.RehearsedTick > m.Tick || m.Salience >= psyche.ImprintSalience;
-        return Faded(m.Salience, tick - m.RehearsedTick, rules.PlaceFearHalfLifeDays * (lasting ? rules.LastingFearFactor : 1) * hoursPerDay);
+        return Faded(m.Salience, tick - (m.MarkedTick ?? m.Tick), rules.PlaceFearHalfLifeDays * (m.MarkedTick is null ? 1 : rules.LastingFearFactor) * hoursPerDay);
     }
 
     /// <summary>A vontade (0–1) de sair de perto que uma ameaça ou traição registrada ainda dá: dias, não a vida toda. Zero abaixo de
