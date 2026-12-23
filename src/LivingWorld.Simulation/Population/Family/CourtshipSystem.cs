@@ -102,10 +102,22 @@ public sealed class CourtshipSystem : ISimulationSystem
             return;
         }
 
-        // #923: o namoro já vinha quando um jogador assumiu um dos dois: o casamento espera, mês a mês, até ele soltar o corpo
+        // #923: o namoro já vinha quando um jogador assumiu um dos dois: o casamento espera, mês a mês, até ele soltar o corpo; quem ninguém conduz
+        // desiste depois de alguns meses. Os meses de espera vão no próprio evento (o terceiro campo), sem estado novo na pessoa
         if (a.ControllerId is not null || b.ControllerId is not null)
         {
-            ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerMonth, Name, evt.Payload!);
+            int waited = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
+            var waiting = a.ControllerId is null ? a : b.ControllerId is null ? b : null;
+            if (waiting is null || waited < world.FamilyRules.Unions.EngagementWaitMonths)
+            {
+                ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerMonth, Name, FormattableString.Invariant($"{parts[0]}|{parts[1]}|{waited + 1}"));
+                return;
+            }
+            var absent = waiting == a ? b : a;
+            ctx.LogEvent(WorldEventKind.CourtshipRejected,
+                $"{CourtshipRejectionReason.SemResposta}|{waiting.Id.Value}|{absent.Id.Value}", sourceSystem: "CourtshipSystem");
+            a.EndCourtship();
+            b.EndCourtship();
             return;
         }
 

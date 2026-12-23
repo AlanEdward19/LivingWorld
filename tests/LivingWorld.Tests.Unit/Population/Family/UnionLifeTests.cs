@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -371,7 +372,7 @@ public class UnionLifeTests
         new CourtshipSystem().HandleEvent(world, ctx, due);
 
         Assert.Equal(((NpcId?)null, (NpcId?)groom.Id), (bride.Spouse, bride.CourtingWith));
-        var again = Assert.Single(world.Scheduler.Snapshot(), e => e.Id != due.Id && e.Payload == due.Payload);
+        var again = Assert.Single(world.Scheduler.Snapshot(), e => e.Id != due.Id && e.Payload!.StartsWith(due.Payload!, StringComparison.Ordinal));
         groom.ReleaseController();
         new CourtshipSystem().HandleEvent(world, ctx, again);
         Assert.Equal(((NpcId?)groom.Id, (NpcId?)bride.Id), (bride.Spouse, groom.Spouse));
@@ -468,7 +469,7 @@ public class UnionLifeTests
         ctx.ScheduleEvent(ctx.CurrentTick + 240, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
         var clock = new WorldClock([new CourtshipSystem()]);
 
-        clock.Run(world, 6 * Calendar.HoursPerMonth);
+        clock.Run(world, 5 * Calendar.HoursPerMonth);
 
         Assert.Null(bride.Spouse);
         var pending = Assert.Single(world.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName);
@@ -478,5 +479,36 @@ public class UnionLifeTests
         clock.Run(world, Calendar.HoursPerMonth);
         Assert.Equal((NpcId?)groom.Id, bride.Spouse);
         Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName);
+    }
+
+    /// <summary>#923: o noivo de quem um jogador conduz não fica preso para sempre: passados os meses do dado depois da data, desiste, triste, e volta a poder namorar.
+    /// Com os dois conduzidos ninguém desiste por eles.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_fiance_of_a_conducted_person_waits_some_months_and_then_gives_up_in_sorrow(bool both)
+    {
+        var world = World(UnionRules.Medieval with { EngagementWaitMonthsValue = 3 });
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        Assert.True(groom.Incarnate("alan").IsSuccess);
+        if (both) Assert.True(bride.Incarnate("bia").IsSuccess);
+        var ctx = Ctx(world);
+        ctx.ScheduleEvent(ctx.CurrentTick + 24, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+        var sink = new Sink();
+        var clock = new WorldClock([new CourtshipSystem()], sink: sink);
+
+        clock.Run(world, 2 * Calendar.HoursPerMonth);
+        Assert.Equal((NpcId?)groom.Id, bride.CourtingWith); // ainda espera
+
+        clock.Run(world, 2 * Calendar.HoursPerMonth);
+
+        Assert.Equal(both ? ((NpcId?)groom.Id, (NpcId?)bride.Id) : (null, null), (bride.CourtingWith, groom.CourtingWith));
+        Assert.Equal(both ? 0 : 1, sink.Events.Count(e => e.Kind == WorldEventKind.CourtshipRejected && e.Payload == $"SemResposta|{bride.Id.Value}|{groom.Id.Value}"));
+        Assert.Equal(!both, bride.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.Separated && m.Other == groom.Id.Value) == true);
     }
 }
