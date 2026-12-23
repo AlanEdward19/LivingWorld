@@ -97,7 +97,9 @@ func test_turning_against_a_wall_never_loses_the_body_655() -> void:
 		var rig = made[0]
 		rig.set_mode(rig.THIRD)
 		rig.follow(made[1])
-		for pitch_deg in [-40.0, -15.0, 10.0]:
+		for turn in [[-40.0, 480], [-15.0, 480], [10.0, 480], [-40.0, 160], [-15.0, 160], [10.0, 160]]: # uma volta em 8 s e em 2,7 s (o mouse de quem joga)
+			var pitch_deg: float = turn[0]
+			var frames: int = turn[1]
 			rig.pitch = deg_to_rad(pitch_deg)
 			rig.yaw = PI
 			for frame in 60:
@@ -108,8 +110,8 @@ func test_turning_against_a_wall_never_loses_the_body_655() -> void:
 			var lost := 0
 			var worst := 0.0
 			var inside := 0
-			for frame in 480: # uma volta em 8 s
-				rig.yaw = wrapf(PI + frame * TAU / 480.0, -PI, PI)
+			for frame in frames:
+				rig.yaw = wrapf(PI + frame * TAU / frames, -PI, PI)
 				rig._process(1.0 / 60.0)
 				lost += 1 if _off_center(rig, Vector3.ZERO) > 1.0 else 0
 				inside += 1 if _touch(rig, _solids(boxes)) != "" else 0
@@ -118,12 +120,42 @@ func test_turning_against_a_wall_never_loses_the_body_655() -> void:
 				last = spot
 				whip = maxf(whip, _view_turn(facing, _camera_world(rig).basis.z))
 				facing = _camera_world(rig).basis.z
-			var what := "parede a %.2f m, inclinação %d°" % [gap, pitch_deg]
+			var what := "parede a %.2f m, inclinação %d°, volta em %.1f s" % [gap, pitch_deg, frames / 60.0]
 			eq(lost, 0, "%s: cabeça e peito em todos os quadros" % what)
 			eq(inside, 0, "%s: fora do prédio" % what)
 			check(worst < Grid.units(0.7), "%s: sem salto (maior passo %.2f m)" % [what, worst / Grid.units(1.0)])
-			check(whip < 8.0, "%s: a vista não chicoteia na troca de lado (%.1f graus num quadro)" % [what, whip]) # espremida contra a parede girava 33
+			check(whip < (8.0 if frames == 480 else 11.0), "%s: a vista não chicoteia na troca de lado (%.1f graus num quadro)" % [what, whip]) # espremida contra a parede girava até 86
 		rig.free()
+
+
+## #655: parado depois de um giro rápido, a câmera assenta: no beco, onde os dois lados apertam, ela não pode ficar indo e voltando.
+func test_after_a_quick_turn_the_camera_settles_655() -> void:
+	var half := Grid.units(0.75)
+	var alley: Array = []
+	for row in [[21, -half - Grid.units(6.0)], [22, half]]:
+		alley.append(_building(row[0], AABB(Vector3(row[1], 0, -20.0), Vector3(Grid.units(6.0), Grid.units(4.0), 40.0))))
+	for scene in [["beco", alley], ["parede", _wall_behind(0.18)]]:
+		var restless := 0
+		var lost := 0
+		for k in 12:
+			for flick in [-2.5, 1.2]:
+				var made := _rig(scene[1], Vector3.ZERO)
+				var rig = made[0]
+				rig.set_mode(rig.THIRD)
+				rig.follow(made[1])
+				rig.pitch = deg_to_rad(-20.0)
+				for frame in 220: # gira em 20 quadros e para
+					rig.yaw = wrapf(k * TAU / 12.0 + flick * maxf(0.0, 1.0 - frame / 20.0), -PI, PI)
+					rig._process(1.0 / 60.0)
+				var rest := _camera_world(rig).origin
+				var moved := 0.0
+				for frame in 90:
+					rig._process(1.0 / 60.0)
+					moved = maxf(moved, _camera_world(rig).origin.distance_to(rest))
+				restless += 1 if moved > Grid.units(0.2) else 0
+				lost += 1 if _off_center(rig, Vector3.ZERO) > 1.0 else 0
+				rig.free()
+		eq([restless, lost], [0, 0], "%s: parada e com o corpo no quadro nos 24 giros" % scene[0])
 
 
 ## Olhando para cima o braço desce: a câmera para antes do chão (descia 2,6 m a partir de 2,1 m: ficava sob a rua).
@@ -309,7 +341,7 @@ func test_in_a_tight_alley_the_camera_turns_along_it_instead_of_entering_the_wal
 	eq(bad, 0, "nenhum de %d quadros com a câmera numa casa do beco (%s)" % [frames, first])
 	eq(lost, 0, "cabeça e peito do corpo em todos os %d quadros" % frames)
 	check(along > rig.third_distance() * 0.6, "ao longo do beco volta à distância (%.2f de %.2f)" % [along, rig.third_distance()])
-	check(whip < 16.0, "a troca de lado no beco não chicoteia a vista (%.1f graus num quadro)" % whip)
+	check(whip < 8.0, "a troca de lado no beco não chicoteia a vista (%.1f graus num quadro)" % whip)
 	eq(shakes, 0, "sem tremor: a distância da câmera nunca vai e volta entre quadros seguidos")
 	check(worst_step < Grid.units(1.0), "sem salto: encurtar rente à parede é rápido, mas contínuo (maior passo %.3f unidades)" % worst_step)
 	rig.free()

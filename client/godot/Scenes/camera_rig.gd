@@ -254,7 +254,7 @@ func _aim_from_the_slide(k: float) -> void:
 		camera.position += tilt.inverse() * (to - from) * k
 		var flat_from := Vector2(from.x, from.z)
 		var flat_to := Vector2(to.x, to.z)
-		_slide_yaw = flat_to.angle_to(flat_from) * clampf(minf(flat_from.length(), flat_to.length()) / Grid.units(0.5), 0.0, 1.0)
+		_slide_yaw = flat_to.angle_to(flat_from) * clampf(minf(flat_from.length(), flat_to.length()) / Grid.units(0.1), 0.0, 1.0)
 		turned = atan2(from.y, flat_from.length()) - atan2(to.y, flat_to.length())
 	var spot := _pivot.position + tilt * camera.position
 	var close := 1.0 - smoothstep(Grid.units(CLOSE_NEAR_M), Grid.units(CLOSE_FAR_M), spot.distance_to(Vector3(0, eye_height() + shoulder_height(), 0)))
@@ -721,7 +721,9 @@ func _spring_arm(delta: float) -> void:
 		_swing_goal = _side_goal(eye, cap, boxes, plan, swing_was)
 		if _swing_goal != 0.0:
 			plan = full
-	if street and _swing_goal != swing_was and not was_snap:
+	_way_wait -= delta
+	if street and not was_snap and absf(_swing - _swing_goal) > SIDE_STEP and (_swing_goal != swing_was or _way_wait <= 0.0):
+		_way_wait = SIDE_EVERY_S
 		_swing = _open_way(eye, cap, boxes, _swing, _swing_goal)
 	var free: float = plan.arm
 	var body_center := target + Vector3(0, eye_height() * 0.55, 0)
@@ -756,9 +758,12 @@ func _spring_arm(delta: float) -> void:
 		var r := spring(_ots, _v_ots, _ots_goal(eye, boxes, cap, not within.is_empty()), OTS_OMEGA, delta)
 		_ots = r[0]
 		_v_ots = r[1]
+		if street and not clear: # #655: quem gira o olhar contra a parede não leva a câmera para dentro do aperto: ela segura o rumo no mundo
+			_swing -= wrapf(view_yaw - _yaw_was, -PI, PI)
 		var rs := spring(_swing, _v_swing, _swing_goal, SWING_OMEGA if _indoor else STREET_SWING_OMEGA, delta) # #453: o braço gira para o lado aberto pela mola (sem salto)
-		_swing = rs[0] if _indoor or _in_room else _steady_swing(_swing, rs[0], boxes, delta)
+		_swing = rs[0]
 		_v_swing = rs[1]
+	_yaw_was = view_yaw
 	_reach = _next_reach(boxes, 0.0 if was_snap else delta)
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var seen := covering(head + (third_offset() + _slide) * _reach, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
@@ -826,36 +831,38 @@ const SIDE_STEP := deg_to_rad(20.0)
 const SIDE_STEPS := 6
 const SIDE_EVERY_S := 0.1
 var _side_wait := 0.0
+var _way_wait := 0.0
 
 
 func _side_goal(eye: Vector3, cap: float, boxes: Array, plan: Dictionary, was: float) -> float:
-	var need := minf(Grid.units(STREET_VIEW_M) * body_scale(), cap * 0.6)
-	if _arm_room(eye, 0.0, plan, boxes) >= need * (1.0 if was == 0.0 else 1.15):
+	if _arm_room(eye, 0.0, plan, boxes) >= cap * (0.55 if was == 0.0 else 0.65):
 		return 0.0
 	if was == 0.0 and _side_wait > 0.0: # nenhum lado servia há pouco
 		return 0.0
 	_side_wait = SIDE_EVERY_S
 	var side := signf(was) if was != 0.0 else ots_side
 	var stick := SIDE_STEP * (2.0 if was != 0.0 else 0.5)
-	var best := 0.0
 	var full := {"arm": cap, "lift": 0.0, "shoulder": 0.0}
-	for sign in [side, -side]:
-		for i in SIDE_STEPS:
-			var turn: float = sign * SIDE_STEP * (i + 1)
-			if best != 0.0 and absf(turn) > absf(best) - stick:
-				break # o outro lado só vale se pedir bem menos giro
-			if _arm_room(eye, turn, full, boxes) >= need:
-				best = turn
-				break
-	return best
+	for need in [cap * SLIDE_COMFORT, minf(Grid.units(STREET_VIEW_M) * body_scale(), cap * 0.6)]: # com folga; senão, o mínimo para ver o corpo
+		var best := 0.0
+		for sign in [side, -side]:
+			for i in SIDE_STEPS:
+				var turn: float = sign * SIDE_STEP * (i + 1)
+				if best != 0.0 and absf(turn) > absf(best) - stick:
+					break # o outro lado só vale se pedir bem menos giro
+				if _arm_room(eye, turn, full, boxes) >= need:
+					best = turn
+					break
+		if best != 0.0:
+			return best
+	return 0.0
 
 
 ## A troca de lado vai por onde há espaço: pela frente do corpo se o caminho curto a espreme entre ele e a parede (o giro volta com uma
 ## volta a mais ou a menos e a mola faz o resto).
 func _open_way(eye: Vector3, cap: float, boxes: Array, from: float, to: float) -> float:
-	from = wrapf(from, -PI, PI)
-	if absf(to - from) < SIDE_STEP * 0.5:
-		return from
+	while absf(to - from) > TAU:
+		from += TAU * signf(to - from)
 	var full := {"arm": cap, "lift": 0.0, "shoulder": 0.0}
 	var other := from + TAU * signf(to - from)
 	var short := INF
@@ -864,24 +871,8 @@ func _open_way(eye: Vector3, cap: float, boxes: Array, from: float, to: float) -
 		var t := (i + 1) / 6.0
 		short = minf(short, _arm_room(eye, lerpf(from, to, t), full, boxes))
 		long = minf(long, _arm_room(eye, lerpf(other, to, t), full, boxes))
-	return other if short < Grid.units(STREET_VIEW_M) * 0.5 and long > short * 1.3 else from
-
-
-## No beco a troca de lado passa espremida dos dois jeitos: a câmera vai devagar para a vista não chicotear (a parede faz um giro pequeno
-## do braço virar meia volta da vista).
-const VIEW_TURN_MAX := 5.0 ## rad/s
-
-
-func _steady_swing(from: float, to: float, boxes: Array, delta: float) -> float:
-	if absf(to - from) < 0.0005:
-		return to
-	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
-	var ways: Array[Vector2] = []
-	for turn in [from, to]:
-		var path := slide(head, Basis(Vector3.UP, turn - _swing) * third_offset(), boxes, arm_margin())
-		ways.append(Vector2(path.x, path.z))
-	var turned := absf(ways[0].angle_to(ways[1]))
-	return to if turned <= VIEW_TURN_MAX * delta else lerpf(from, to, VIEW_TURN_MAX * delta / turned)
+	var open := Grid.units(STREET_VIEW_M)
+	return other if short < open * 0.5 and long > open * 0.8 else from # só por um caminho aberto de verdade: no beco os dois apertam, e trocar a cada conferência fazia a câmera ir e voltar
 
 
 ## A distância da cabeça à câmera que o plano dá de fato com o braço girado de `turn`: deslizando nos prédios, até o primeiro que o corta.
@@ -949,6 +940,9 @@ func _next_reach(boxes: Array, delta: float) -> float:
 		_slide = Vector3.ZERO
 	elif not _indoor and not _in_room: # enquanto o deslize suave não chega, o que passa da folga estreita desliza na hora
 		_slide = slide(head, offset + _slide, boxes, Grid.units(REACH_PAD_M)) - offset
+	if delta > 0.0 and not _indoor and not _in_room:
+		_slide = _steady_way(offset, offset + _slide, delta) - offset
+	_way = atan2(offset.x + _slide.x, offset.z + _slide.z)
 	var goal := head + offset + glide # aonde o deslize chega: a folga larga conta ali, não no meio do caminho
 	offset += _slide
 	var length := offset.length()
@@ -975,6 +969,24 @@ func _next_reach(boxes: Array, delta: float) -> float:
 	d = minf(d, minf(hard, 1.0) * length)
 	_reach_d = d
 	return d / length
+
+
+## A câmera não dá a volta na cabeça mais rápido que VIEW_TURN_MAX, fora o que o próprio olhar girou: espremida contra a parede (ou no
+## beco) a troca de lado virava meia volta da vista em poucos quadros. Só muda o rumo do caminho; o `reach` o encurta se ele tocar em algo.
+const VIEW_TURN_MAX := 6.0 ## rad/s: meia volta em ~0,5 s
+var _way := 0.0
+var _yaw_was := 0.0
+var _aim_was := 0.0
+
+
+func _steady_way(asked: Vector3, path: Vector3, delta: float) -> Vector3:
+	var aim := absf(wrapf(view_yaw - _aim_was, -PI, PI))
+	_aim_was = view_yaw
+	if asked == path and absf(_swing - _swing_goal) < 0.01:
+		return path
+	var turned := wrapf(atan2(path.x, path.z) - _way, -PI, PI)
+	var most := VIEW_TURN_MAX * delta + aim
+	return path if absf(turned) <= most else path.rotated(Vector3.UP, signf(turned) * most - turned)
 
 
 ## #641/#655: a fração (0..1) do segmento `from` → `to` antes do primeiro sólido de prédio do mundo (a caixa e o volume do telhado, com o
