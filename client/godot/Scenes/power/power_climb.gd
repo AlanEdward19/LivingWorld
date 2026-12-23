@@ -440,14 +440,15 @@ func _reach(i: int, late: float, side: float, rest: Vector3) -> Vector3:
 	var y := at.y + p.y * _size
 	var body := _depth()
 	var legs := _legs()
-	if rest.y > 0.5 and y < _lip.under and _lip.reach > FACE and _s > legs.x + legs.y * 0.4: # a caminho de fora do beiral a parede fica longe: a mão segura a beira
-		y = (_lip.under + _lip.top) * 0.5
+	var eave: bool = _lip.reach > FACE
+	if rest.y > 0.5 and y < _lip.under + 0.04 and eave: # sob o beiral a mão fica na parede; a caminho de fora a parede fica longe e ela segura a beira
+		y = minf(y, _lip.under - 0.1 * _size) if _s <= legs.x + legs.y * 0.4 else (_lip.under + _lip.top) * 0.5
 		p.y = (y - at.y) / _size
 	if y > _lip.top - 0.02: # por cima da beira: apoia no telhado
 		var inside: float = _lip.reach - ON_TOP
 		var on := Hull.surface(skin, _foot.x + _out.x * inside, _foot.y + _out.y * inside)
 		return Vector3(p.x, ((_lip.top if is_nan(on) else on) - at.y) / _size + rest.z + path.y, (body - inside) / _size)
-	var face: float = _lip.reach * smoothstep(_lip.under - 0.14, _lip.under, y) if _lip.reach > FACE else 0.0
+	var face: float = _lip.reach if eave and y >= _lip.under else 0.0
 	var spot := at + _basis * Vector3(p.x, 0, 0) * _size
 	face = maxf(face, _front(Vector2(spot.x, spot.z), y))
 	p.z = (body - face - FACE) / _size - rest.z - path.y
