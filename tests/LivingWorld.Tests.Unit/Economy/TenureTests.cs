@@ -158,6 +158,10 @@ public sealed class TenureTests
         world.FindNpc(buyer.Head)!.CreditWallet(new Money(5_000));
         var offer = HouseMarket.OfferFor(world, buyer, house, 1)!.Value;
         Assert.Equal("venda", offer.Kind);
+        var head = world.FindNpc(buyer.Head)!;
+        Assert.True(head.Incarnate("jogador").IsSuccess);
+        Assert.NotEqual("venda", HouseMarket.OfferFor(world, buyer, house, 1)?.Kind); // conduzida por um jogador, a casa não compra sem ordem
+        head.ReleaseController();
         HouseMarket.Take(world, ctx, buyer, house, offer);
         Assert.Equal(buyer.Head.Value, title.Owner);
         Assert.Equal(before + offer.Price, owner.Wallet.Amount);
@@ -196,8 +200,10 @@ public sealed class TenureTests
         Assert.NotEqual(from, home.Dwelling?.Value);
     }
 
-    [Fact]
-    public void A_family_in_a_tight_house_moves_to_a_bigger_empty_one_and_keeps_the_old_deed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_family_in_a_tight_house_moves_to_a_bigger_empty_one_and_keeps_the_old_deed(bool conducted)
     {
         var (world, _, _) = Village(people: 60);
         var sink = new Sink();
@@ -213,7 +219,13 @@ public sealed class TenureTests
         var small = Add(3);
         home.MoveIn(small.Id, home.Location); // mora no casebre, e a casa grande dela está vazia
         Deeds.Daily(world, Ctx(world, sink));
+        if (conducted) Assert.True(owner.Incarnate("jogador").IsSuccess);
         for (int m = 0; m < 12; m++) HouseMarket.Swap(world, Ctx(world, sink), m);
+        if (conducted) // a casa de quem um jogador conduz não se muda sem ordem
+        {
+            Assert.Equal(small.Id, home.Dwelling);
+            return;
+        }
         Assert.Equal(big.Id, home.Dwelling);
         Assert.Equal(owner.Id.Value, world.Titles!.HomeOf(small.Id.Value)!.Owner);
         Assert.Equal(owner.Id.Value, title.Owner);
@@ -241,6 +253,14 @@ public sealed class TenureTests
         Assert.True(forge.TryDebitTreasury(new Money(wealth)).IsSuccess);
         buyer.CreditWallet(new Money(wealth));
         long coin = Coin(world), city = world.Cities.First().Treasury.Amount;
+        Assert.True(buyer.Incarnate("jogador").IsSuccess);
+        HouseMarket.SellLand(world, Ctx(world, sink));
+        Assert.NotEqual(buyer.Id.Value, parcel.Owner); // quem um jogador conduz não compra terra sem ordem
+        Assert.Equal(coin, Coin(world));
+        if (parcel.Owner != HomeTitle.Commune) parcel = world.Titles.Parcels.First(p => p.Owner == HomeTitle.Commune);
+        city = world.Cities.First().Treasury.Amount;
+        rent = HousePricing.YearRent(world, parcel);
+        buyer.ReleaseController();
         HouseMarket.SellLand(world, Ctx(world, sink));
         Assert.Equal(buyer.Id.Value, parcel.Owner);
         Assert.Equal(HousePricing.OfLand(world, parcel), world.Cities.First().Treasury.Amount - city);
