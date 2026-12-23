@@ -103,6 +103,23 @@ func test_going_to_another_line_asks_first_and_names_it() -> void:
 	opened[0].queue_free()
 
 
+func test_a_line_that_ended_cannot_be_visited() -> void:
+	var opened := await _open()
+	var screen = opened[1]
+	_universes[2]["ended"] = {"atMs": 100 * DAY, "population": 30, "refugees": 4}
+	await screen.data.load_all()
+	screen.lines.refresh()
+	screen.show_tab(1)
+	screen.lines.tree.select(0)
+	check(not screen.lines.enter_button.disabled, "às outras se vai")
+	screen.lines.tree.select(3)
+	check(screen.lines.enter_button.disabled and "acabou" in screen.lines.enter_button.tooltip_text, "não se vai a um mundo que acabou, e o botão diz por quê")
+	screen._ask_enter(screen.lines.tree.current())
+	check(await wait_until(func(): return "acabou" in Kit.all_text(screen.confirm_panel)), "nem por outro botão: %s" % Kit.all_text(screen.confirm_panel))
+	eq(opened[2].count_calls("POST /multiverse/enter"), 0)
+	opened[0].queue_free()
+
+
 func test_a_full_multiverse_is_said_before_the_confirmation() -> void:
 	var opened := await _open({"full": "Multiverse.MaxUniverses: já há 16 universos guardados, o teto deste mundo. Apague um para abrir outro."})
 	var screen = opened[1]

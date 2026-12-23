@@ -272,6 +272,9 @@ func _ask_jump() -> void:
 
 ## Ir para uma linha que já existe: a de casa, ou a escolhida na árvore.
 func _ask_enter(goal: Dictionary) -> void:
+	if goal.get("ended") != null:
+		_tell("A passagem não se abre", "%s acabou: não há para onde ir." % String(goal.name))
+		return
 	var id := String(goal.id)
 	var response: Dictionary = await data.preview_universe(id, player_id)
 	if not is_inside_tree():
