@@ -197,6 +197,29 @@ public class OptimizationEquivalenceTests
             Assert.NotNull(world.FindNpc(key.To));
         });
         AssertRelationshipIndexMatchesDictionary(world);
+        Assert.InRange(world.RelationshipOwnerCount, 1, world.Npcs.Count); // #525: quem foi arquivado não deixa dono vazio no índice
+    }
+
+    /// <summary>#690 com o índice de #525: o vínculo que o viajante traz entra na lista do dono, como o que nasce aqui; o que já existe fica.</summary>
+    [Fact]
+    public void An_imported_relationship_is_found_and_watched_like_one_born_here()
+    {
+        var (world, clock) = ScenarioRunner.Create(3);
+        clock.Run(world, 24);
+        var from = world.NextNpcIdAndAdvance();
+        var to = world.Npcs[0].Id;
+        var key = new RelationshipKey(from, to);
+        var brought = Relationship.Initial(world.CurrentDate.TotalHours);
+
+        world.ImportRelationship(key, brought);
+        world.ImportRelationship(key, Relationship.Initial(0));
+
+        Assert.Same(brought, world.Relationships[key]);
+        Assert.Same(brought, world.FindRelationship(from, to));
+        AssertRelationshipIndexMatchesDictionary(world);
+        long version = world.RelationshipAxesVersionOf(from);
+        brought.Shift(RelationshipAxis.Trust, 10);
+        Assert.NotEqual(version, world.RelationshipAxesVersionOf(from));
     }
 
     [Fact]
@@ -209,7 +232,9 @@ public class OptimizationEquivalenceTests
         int others = world.Relationships.Count - expected;
         Assert.True(expected > 2);
 
+        int owners = world.RelationshipOwnerCount;
         Assert.Equal(expected, world.RemoveRelationshipsOf(gone));
+        Assert.Equal(owners - 1, world.RelationshipOwnerCount);
 
         Assert.Equal(others, world.Relationships.Count);
         Assert.DoesNotContain(world.Relationships.Keys, k => k.From == gone || k.To == gone);
@@ -233,7 +258,13 @@ public class OptimizationEquivalenceTests
             var owned = world.RelationshipsFrom(npc.Id);
             Assert.Equal(expected.Count, owned?.Count ?? 0);
             for (int i = 0; i < expected.Count; i++)
+            {
                 Assert.Same(world.Relationships[new RelationshipKey(npc.Id, new NpcId(expected[i]))], owned![i]);
+                Assert.Same(owned[i], world.FindRelationship(npc.Id, new NpcId(expected[i])));
+            }
+            // #525: a busca pela lista do dono acha o mesmo que o dicionário, com e sem relação
+            foreach (var other in world.Npcs)
+                Assert.Equal(world.Relationships.ContainsKey(new RelationshipKey(npc.Id, other.Id)), world.FindRelationship(npc.Id, other.Id) is not null);
         }
     }
 

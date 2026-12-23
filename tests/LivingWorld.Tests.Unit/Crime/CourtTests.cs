@@ -23,9 +23,10 @@ public class CourtTests
 
     private static readonly int Hpd = Calendar.HoursPerDay;
 
-    internal static (WorldState World, City City) Town(CourtRules? court = null, JusticeRules? justice = null, long treasury = 0, ulong seed = 1, TheftRules? theft = null)
+    internal static (WorldState World, City City) Town(CourtRules? court = null, JusticeRules? justice = null, long treasury = 0, ulong seed = 1, TheftRules? theft = null,
+        LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null)
     {
-        var world = New(theft, CrimeRules.Default with { Court = court ?? new CourtRules(), Justice = justice ?? new JusticeRules() }, seed);
+        var world = New(theft, CrimeRules.Default with { Court = court ?? new CourtRules(), Justice = justice ?? new JusticeRules() }, seed, ontogeny: ontogeny);
         var city = new City(world.NextCityId(), Here, 0, null, AggregatePopulationPool.Empty);
         if (treasury > 0) city.CreditTreasury(new Money(treasury));
         world.AddCity(city);

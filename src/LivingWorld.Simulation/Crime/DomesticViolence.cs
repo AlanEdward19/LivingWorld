@@ -101,7 +101,7 @@ internal static class DomesticViolence
                 world.Crime!.AddMark(child.Id.Value, child.Id == victim.Id ? after.VictimMark : after.WitnessMark);
         if (lethal)
         {
-            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
             foreach (var kin in Violence.KinOf(world, victim))
             {
                 if (kin.Id == aggressor.Id) continue;

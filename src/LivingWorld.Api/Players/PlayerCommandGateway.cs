@@ -43,7 +43,8 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int Seq = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long AtMs = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.QueueView>? Queue = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null);
 
 /// <summary>A resposta de um comando: status HTTP (200, 400, 404, 409) e o corpo (sucesso) ou o erro.</summary>
 public sealed record PlayerReply(int Status, object? Body, string? Error)
@@ -398,7 +399,8 @@ public sealed partial class PlayerCommandGateway(
             npc.Fine?.Seq ?? 0, // #248: o último número de comando de andar que o motor aplicou; o cliente reaplica os seguintes
             world.CurrentDate.TotalMilliseconds, // #248: o instante de mundo (ms) desta pose
             LivingWorld.Simulation.Objects.ObjectUsage.QueueOf(world, npc), // #255: a fila de ações do corpo
-            LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs)); // #259: o último fato social do corpo, para o aviso curto
+            LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs), // #259: o último fato social do corpo, para o aviso curto
+            LivingWorld.Simulation.Players.PlayerCustody.View(world, npc)); // #165: preso, por quê e quanto falta
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>
@@ -488,7 +490,7 @@ public sealed partial class PlayerCommandGateway(
                 floor,
                 buildingId = PlayerGround.InsideBuilding(world, npc),
                 crowdLimit = world.Players.CellCrowd,
-                mask = PlayerGround.Mask(world, floor, npc.Interior?.Building, at, radius),
+                mask = PlayerGround.Mask(world, floor, npc.Interior?.Building, at, radius, npc),
             };
         }
     }

@@ -168,6 +168,10 @@ public sealed class CrimeCase
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int SilentKnowers { get; set; }
 
+    /// <summary>#165: o acusado que o jogador conduz avisou que apela. Nulo = ninguém pediu (a chance de sempre).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Appeal { get; set; }
+
     public List<CaseKnower> Knowers { get; set; } = [];
 }
 

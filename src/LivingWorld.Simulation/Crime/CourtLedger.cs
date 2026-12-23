@@ -83,6 +83,14 @@ public sealed class Outlaw
     public int Returns { get; set; }
 }
 
+/// <summary>Uma criança que ficou sem adulto em casa porque quem cuidava dela foi preso: com quem está até ele sair.</summary>
+public sealed class Ward
+{
+    public long Child { get; set; }
+    public long Held { get; set; }
+    public long Home { get; set; }
+}
+
 /// <summary>O estado da corte (#165), canônico: cidades em ordem de id, as listas em ordem de chegada.</summary>
 public sealed class CourtLedger
 {
@@ -91,6 +99,13 @@ public sealed class CourtLedger
     public List<BailBond> Bonds { get; init; } = [];
     public List<PenalDebt> Debts { get; init; } = [];
     public List<Outlaw> Outlaws { get; init; } = [];
+
+    /// <summary>As crianças acolhidas enquanto dura a prisão de quem cuida delas; nulo = nenhuma até hoje.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Ward>? Wards { get; set; }
+
+    /// <summary>Preso ou em asilo: não está em casa para cuidar de ninguém (o banido escondido está).</summary>
+    public bool AwayFromHome(long npc) => Custody.Count > 0 && CustodyOf(npc) is { Kind: not CustodyKind.Hidden };
 
     public Custody? CustodyOf(long npc)
     {
