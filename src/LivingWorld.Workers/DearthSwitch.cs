@@ -17,8 +17,12 @@ public static class DearthSwitch
             parts.FirstOrDefault(p => p.StartsWith(key + "=", StringComparison.Ordinal)) is { } p
                 ? double.Parse(p[(key.Length + 1)..], CultureInfo.InvariantCulture) : fallback;
         var kitchen = new DearthKitchenRules();
-        kitchen = kitchen with { ShareOfRation = Number("share", kitchen.ShareOfRation), MealsPerMouth = Number("meals", kitchen.MealsPerMouth),
-            MealsForHousebound = (int)Number("home", kitchen.MealsForHousebound) };
+        kitchen = kitchen with
+        {
+            ShareOfRation = Number("share", kitchen.ShareOfRation),
+            MealsPerMouth = Number("meals", kitchen.MealsPerMouth),
+            MealsForHousebound = (int)Number("home", kitchen.MealsForHousebound)
+        };
         var theft = new DearthTheftRules();
         theft = theft with { WorthDays = Number("worth", theft.WorthDays) };
         return parts[0] switch
