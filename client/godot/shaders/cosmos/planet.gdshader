@@ -14,13 +14,20 @@ uniform vec3 anchor_east = vec3(0.0, 0.0, -1.0);
 uniform vec3 anchor_south = vec3(0.0, -1.0, 0.0);
 uniform float close_up = 0.0; // 1 = no chão do mapa: luz do mapa e sem ar na frente; 0 = espaço
 uniform vec3 map_light = vec3(1.0); // a luz que o chão do mapa recebe agora (linear)
+uniform float body_m = 6371000.0; // raio em metros: de perto o chão se mede neles
+uniform sampler2D shot_tex : source_color, repeat_disable, filter_linear_mipmap; // a foto do mapa, do ângulo em que ele estava (rgb já vezes a)
+uniform float shot_on = 0.0;
+uniform vec3 shot_across = vec3(0.0); // do chão (metros a leste e ao sul do meio do mapa) à foto: x e y multiplicam, z soma
+uniform vec3 shot_up = vec3(0.0);
+uniform vec3 shot_light = vec3(1.0); // a luz que o chão do mapa tinha na hora da foto
+uniform vec3 crown = vec3(0.25, 0.42, 0.22); // cor da copa das árvores na estação
+uniform float site_snow = 0.0; // 0..1: neve no chão do mapa agora
 uniform sampler2D map_tex : repeat_disable, filter_linear_mipmap; // sem conversão, como o terreno do jogo usa a paleta
 uniform vec4 map_rect = vec4(0.0); // xy = canto (raios, leste/sul a partir da âncora), zw = tamanho; 0 = sem mapa
 uniform vec3 map_ground = vec3(0.2, 0.25, 0.1); // cor média do mapa: o campo em volta dele
 uniform float map_blend = 0.0;
 uniform vec4 map_haze = vec4(0.0); // rgb = a névoa que cerca o mapa do jogo (linear), a = quanto dela resta nesta altura
 uniform float haze_reach = 1.0; // raios além da borda em que ela toma ~63% do chão
-uniform float map_fade = 0.0; // 0 = a cor exata do mapa; 1 = assentada na do terreno em volta (subindo, o mapa não brilha no meio do campo)
 
 uniform vec3 air_color = vec3(0.10, 0.33, 1.0);
 uniform float air = 1.0; // 0 = sem ar; 1 = Terra
@@ -74,20 +81,23 @@ vec2 globe_uv(vec3 n) {
 	return vec2(atan(-n.z, n.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) / 3.1415927);
 }
 
-// Relevo sem fim: soma só as oitavas que a tela enxerga (da resolução da grade à do pixel), então há detalhe em toda altura.
+vec4 relief_octave(vec3 q, float k, float w) {
+	vec4 n = noise4(q * exp2(k) + vec3(k * 1.37 + body_seed, k * 2.11, k * 0.73));
+	return vec4(n.x * pow(0.52, k - 3.4) * w, n.yzw * w * pow(0.94, k - 3.4));
+}
+
+// Relevo sem fim: soma só as oitavas que a tela enxerga (da resolução da grade à do pixel), então há detalhe em toda altura. As três mais
+// largas (serras e bacias) ficam sempre: sem elas o chão mudava de cor e de altura conforme a câmera descia, com um corte em círculo.
 vec4 terrain_detail(vec3 q, float foot) {
 	float finest = -log2(max(foot * 5.0, 1e-9));
-	float coarse = max(3.4, finest - 6.0);
+	float coarse = max(5.8, finest - 6.0);
 	finest -= float(8 - octaves); // menos detalhe tira o grão fino; a forma da terra é a mesma
-	vec4 sum = vec4(0.0);
-	for (int i = 0; i < octaves; i++) {
-		float k = floor(coarse) + float(i);
-		float w = smoothstep(finest + 0.6, finest - 0.9, k) * (coarse > 3.41 ? smoothstep(coarse - 0.2, coarse + 1.0, k) : 1.0);
-		if (w <= 0.0)
-			continue;
-		float amp = pow(0.52, k - 3.4) * w;
-		vec4 n = noise4(q * exp2(k) + vec3(k * 1.37 + body_seed, k * 2.11, k * 0.73));
-		sum += vec4(n.x * amp, n.yzw * w * pow(0.94, k - 3.4));
+	vec4 sum = relief_octave(q, 3.0, 1.0) + relief_octave(q, 4.0, 1.0) + relief_octave(q, 5.0, 1.0);
+	for (int i = 0; i < octaves - 1; i++) {
+		float k = floor(coarse) + 1.0 + float(i);
+		float w = smoothstep(finest + 0.6, finest - 0.9, k) * smoothstep(coarse - 0.2, coarse + 1.0, k);
+		if (w > 0.0)
+			sum += relief_octave(q, k, w);
 	}
 	return sum;
 }
@@ -161,10 +171,14 @@ float cloud_field(vec3 n, float foot) {
 	float big = noise1(w1) * 0.62 + noise1(TURN * w1 * 2.1 + warp.x) * 0.30;
 	vec4 mid = noise4(TURN * w1 * 4.3 + warp.wyz * 0.35);
 	float fine = mid.x * 0.20;
-	if (foot < 0.004)
-		fine += noise1(TURN * w1 * 9.7 + mid.yzw * 0.24) * 0.15 + noise1(TURN * (TURN * w1) * 23.0 + mid.zwy * 0.30) * 0.095;
-	if (foot < 0.0009)
-		fine += (noise1(w1 * 71.0) * 0.05 + noise1(w1 * 173.0) * 0.03);
+	// cada detalhe entra pelo peso do tamanho dele na tela: um corte seco desenharia um círculo em volta do meio do disco
+	float some = smoothstep(0.0062, 0.0030, foot);
+	vec3 plain = vec3(n.x, n.y * 1.7, n.z) * 5.2; // o detalhe fino não segue a torção: ela é reta por trechos, e o grão mostraria as quinas
+	if (some > 0.0)
+		fine += (noise1(TURN * w1 * 9.7 + mid.yzw * 0.24) * 0.15 + noise1(TURN * (TURN * plain) * 23.0 + mid.zwy * 0.30) * 0.095) * some;
+	float more = smoothstep(0.0015, 0.0006, foot);
+	if (more > 0.0)
+		fine += (noise1(plain * 71.0) * 0.05 + noise1(plain * 173.0) * 0.03) * more;
 	float d = big + fine + (cover - calm - 0.5) * 1.75 - 0.02;
 	d = max(d, storm * 0.95 + fine * 0.8 - 0.1);
 	float x = max((d + 0.12) / 1.05, 0.0);
@@ -254,7 +268,52 @@ vec3 air_light(vec3 rd, float a, float b, float strength, out vec3 out_t) {
 	return sum * sun_color * 1.45;
 }
 
+varying flat float v_site_temp; // °C da grade no lugar do mapa
+varying flat float v_expose; // quantas vezes o chão do mapa é mais claro que o da grade no mesmo lugar
+
+vec3 biome(vec3 root, float soft) {
+	vec3 land = root * root;
+	return max(mix(vec3(dot(land, vec3(0.3, 0.6, 0.1))), land, soft), vec3(0.002)) * 0.74;
+}
+
+// Árvores uma a uma, enquanto se distinguem: a floresta do jogo não acaba na borda do mapa. `g` = metros, `away` = para onde a câmera olha
+// no chão, `lift` = metros de chão que um metro de altura tapa. xyz = cor (vezes a da copa), w = quanto cobre.
+vec4 forest_at(vec2 g, vec2 away, float lift, float density, vec2 sun_way, float foot_m) {
+	const float CELL = 5.0;
+	vec4 best = vec4(0.0);
+	float nearest = 1e9;
+	vec2 side = vec2(-away.y, away.x);
+	vec2 mid = floor((g - away * lift * 3.6) / CELL);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 cell = mid + vec2(float(x), float(y));
+			vec3 dice = hash33(vec3(cell, 3.0) + 200.0);
+			if (dice.z > density)
+				continue;
+			vec2 foot_at = (cell + 0.15 + dice.xy * 0.7) * CELL;
+			float tall = 5.0 + 5.0 * fract(dice.x * 7.0 + dice.y * 3.0);
+			vec2 d = g - foot_at;
+			float along = dot(d, away) / (tall * lift); // 0 = pé, 1 = ponta
+			float across = dot(d, side);
+			float half_wide = tall * 0.30 * clamp((1.0 - along) / 0.78, 0.0, 1.0);
+			float hit = smoothstep(half_wide + foot_m * 0.5, half_wide - foot_m * 0.5, abs(across)) * smoothstep(0.17, 0.23, along);
+			float rank = dot(foot_at, away);
+			if (hit > 0.3 && rank < nearest) {
+				nearest = rank;
+				float turn = clamp(across / max(half_wide, 0.1), -1.0, 1.0);
+				vec2 out_way = side * turn - away * sqrt(max(1.0 - turn * turn, 0.0));
+				best = vec4(vec3(0.40 + 0.50 * max(dot(out_way, sun_way), 0.0) + 0.14 * dice.x) * mix(vec3(1.0), vec3(1.12, 1.0, 0.8), dice.y * 0.5), hit);
+			}
+		}
+	}
+	return best;
+}
+
 void vertex() {
+	vec4 site = textureLod(land_tex, globe_uv(anchor_dir), 0.0);
+	v_site_temp = textureLod(relief_tex, globe_uv(anchor_dir), 0.0).g;
+	float site_lum = mix(dot(biome(site.rgb, 1.0), vec3(0.3, 0.6, 0.1)), 0.71, site_snow);
+	v_expose = max(dot(map_ground, vec3(0.3, 0.6, 0.1)) / max(site_lum, 0.004), 0.2);
 	vec4 clip;
 	vec3 ray;
 	body_vertex(VERTEX.xy, VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, NODE_POSITION_WORLD, clip, ray);
@@ -273,7 +332,7 @@ void fragment() {
 	float cover = on_ground ? clamp((1.0 - miss) / max(edge, 1e-6) + 0.5, 0.0, 1.0) : 0.0;
 	vec3 color = vec3(0.0);
 	float alpha = 0.0;
-	float strength = air * mix(1.0, 0.0, close_up);
+	float strength = air * (1.0 - close_up) * mix(0.35, 1.0, smoothstep(0.02, 0.40, cam_alt)); // perto do chão o ar não lava a cor da terra
 
 	if (on_ground) {
 		vec3 q = cam_from_anchor + rd * ground.x;
@@ -285,7 +344,6 @@ void fragment() {
 		vec4 relief = smooth_tex(relief_tex, uv, surface_size, lod);
 		vec4 det = terrain_detail(q, foot);
 		vec4 land = smooth_tex(land_tex, uv + det.yz * 0.0050, surface_size, lod);
-		land.rgb *= land.rgb;
 		vec3 east = normalize(vec3(n.z, 0.0, -n.x) * -1.0 + vec3(1e-6, 0.0, 0.0));
 		vec3 north = cross(n, east);
 		float here = map_blend * smoothstep(0.012, 0.002, length(q));
@@ -294,21 +352,26 @@ void fragment() {
 		float shore = max(fwidth(height), 0.02);
 		float is_land = smoothstep(-shore, shore, height);
 		float dry = 1.0 - land.a;
-		vec3 ground_col = max(mix(vec3(dot(land.rgb, vec3(0.3, 0.6, 0.1))), land.rgb, mix(1.28, 0.72, close_up)), vec3(0.002)) * 0.74 * (1.0 + det.x * 1.1);
+		float grain = 1.0 + 0.62 * tanh(det.x * 1.6); // o ruído largo passa de -1: sem teto ele abria buracos pretos no deserto
+		vec3 ground_col = biome(land.rgb, mix(1.28, 1.0, close_up)) * grain;
 		ground_col = mix(ground_col, ground_col * vec3(1.18, 1.02, 0.80), clamp(dry * 0.6 - 0.2 + det.y * 0.25, 0.0, 1.0));
-		ground_col = mix(ground_col, vec3(0.235, 0.205, 0.175) * (1.0 + det.x), smoothstep(1.6, 3.6, height) * 0.85); // rocha no alto
+		ground_col = mix(ground_col, vec3(0.235, 0.205, 0.175) * grain, smoothstep(1.6, 3.6, height) * 0.85); // rocha no alto
 		float beach = smoothstep(0.16, 0.0, height) * is_land * (1.0 - smoothstep(4.0, -4.0, relief.g));
 		ground_col = mix(ground_col, vec3(0.42, 0.36, 0.24), beach * 0.22);
-		float freeze = relief.g - (height - relief.r) * 5.5 + det.x * 9.0; // a grade já traz o frio da altitude; aqui só o detalhe
-		float snow = smoothstep(-2.0, -9.0, freeze) * is_land;
+		float freeze = relief.g - (height - relief.r) * 5.5 + tanh(det.x) * 7.0; // a grade já traz o frio da altitude; aqui só o detalhe
+		float apart = length(q); // raios até o lugar do mapa
+		float snow = smoothstep(-2.0, -9.0, freeze);
+		if (site_snow > 0.0) // nevou no mapa: em volta neva onde é tão frio quanto lá, no mesmo canto do planeta
+			snow = max(snow, site_snow * smoothstep(v_site_temp + 3.0, v_site_temp - 1.0, mix(freeze, v_site_temp - 2.0, smoothstep(0.03, 0.001, apart))) * smoothstep(0.55, 0.12, apart + det.x * 0.2));
+		snow *= is_land;
 		ground_col = mix(ground_col, vec3(0.66, 0.72, 0.80), snow);
-		float ice = smoothstep(-6.0, -13.0, relief.g + det.x * 10.0) * (1.0 - is_land);
+		float ice = smoothstep(-6.0, -13.0, relief.g + tanh(det.x) * 5.0) * (1.0 - is_land);
 		// mar: fundo claro na costa
 		float depth_km = max(-height, 0.0);
 		vec3 sea = mix(vec3(0.010, 0.075, 0.098), vec3(0.0035, 0.018, 0.060), smoothstep(0.0, 0.9, depth_km));
 		sea = mix(sea, vec3(0.0030, 0.0125, 0.045), smoothstep(1.0, 5.0, depth_km));
-		sea *= 0.72 + det.x * 0.25;
-		sea = mix(sea, vec3(0.62, 0.72, 0.80) * (0.9 + det.x * 0.8), ice);
+		sea *= 0.72 + (grain - 1.0) * 0.35;
+		sea = mix(sea, vec3(0.62, 0.72, 0.80) * (0.9 + (grain - 1.0) * 0.8), ice);
 		vec3 albedo = mix(sea, ground_col, is_land);
 		float woods = 0.0;
 		float rough_amp = is_land * mix(0.75, 0.35, close_up) * (1.0 - snow * 0.35);
@@ -327,21 +390,53 @@ void fragment() {
 		bump += (east * relief.b + north * relief.a) * 0.9;
 		vec3 nn = normalize(n - bump * rough_amp);
 
-		if (map_blend > 0.0) {
-			float wide = smoothstep(0.0010, 0.00004, length(q) * (1.0 + det.x * 2.0) + 0.0002 * noise1(q * 3100.0)) * map_blend;
-			vec3 around = map_ground * dot(albedo, vec3(0.3, 0.6, 0.1)) / max(dot(map_ground, vec3(0.3, 0.6, 0.1)), 0.01);
-			albedo = mix(albedo, mix(map_ground, around, map_fade) * mix(vec3(1.0), vec3(0.42, 0.55, 0.42), woods) * (1.0 + det.x * 0.7), wide * 0.92);
+		float photo = 0.0;
+		if (map_blend > 0.0 && apart < 0.12) {
+			// a cor do chão do mapa é a do lugar: vale inteira ali e se perde aos poucos até centenas de km, igual em toda altura de vista
+			float ours = map_blend * is_land * (1.0 - smoothstep(-11.6, -3.6, log2(max(apart, 1e-7)) + det.x * 2.5)) * smoothstep(0.12, 0.06, apart);
+			vec3 hue = map_ground / max(dot(map_ground, vec3(0.3, 0.6, 0.1)), 0.01);
+			vec3 leafy = mix(hue, crown / max(dot(crown, vec3(0.3, 0.6, 0.1)), 0.01), woods * 0.85); // a mata é verde como a do mapa em toda altura
+			albedo = mix(albedo, leafy * dot(albedo, vec3(0.3, 0.6, 0.1)), ours);
+			vec2 g = vec2(dot(q, anchor_east), dot(q, anchor_south)) * body_m;
+			float foot_m = foot * body_m;
+			vec2 half_map = map_rect.zw * body_m * 0.5;
+			vec2 past = max(abs(g) - half_map, vec2(0.0));
+			float beyond = length(past) / max(half_map.x, 1.0); // meias larguras de mapa além da borda
+			float close_by = smoothstep(70.0, 8.0, foot_m);
+			if (close_by > 0.0 && map_rect.z > 0.0) {
+				float clump = noise1(vec3(g / 1300.0, 8.0)) * 0.7 + noise1(vec3(g / 170.0, 1.0)) * 0.9 * smoothstep(60.0, 20.0, foot_m) + noise1(vec3(g / 47.0, 5.0)) * 0.6 * smoothstep(16.0, 6.0, foot_m);
+				float density = clamp(0.30 + clump * 0.9 + woods * 0.5 + 0.40 * exp(-beyond * 1.6), 0.0, 0.88) * (1.0 - 0.5 * snow);
+				float meadow = noise1(vec3(g / 23.0, 9.0)) * 0.10 * smoothstep(9.0, 3.0, foot_m) + noise1(vec3(g / 6.0, 2.0)) * 0.06 * smoothstep(2.4, 0.8, foot_m);
+				vec3 open_ground = hue * dot(map_ground, vec3(0.3, 0.6, 0.1)) / v_expose * (1.0 + meadow + det.x * 0.4);
+				vec3 leaf = crown / v_expose;
+				vec2 way = vec2(dot(rd, anchor_east), dot(rd, anchor_south));
+				float flat_way = max(length(way), 1e-4);
+				vec2 sun_way = normalize(vec2(dot(sun_dir, anchor_east), dot(sun_dir, anchor_south)) + 1e-4);
+				vec3 average = mix(open_ground, leaf * 0.66, density * 0.72);
+				vec3 seen = average;
+				float each = smoothstep(2.4, 0.9, foot_m);
+				if (each > 0.0) {
+					vec4 tree = forest_at(g, way / flat_way, clamp(flat_way / facing, 0.2, 3.0), density, sun_way, foot_m);
+					seen = mix(average, mix(open_ground * (1.0 - 0.28 * density), leaf * tree.rgb, tree.a), each);
+				}
+				albedo = mix(albedo, seen, close_by * map_blend * is_land);
+			}
 			if (map_rect.z > 0.0) {
-				vec2 m = (vec2(dot(q, anchor_east), dot(q, anchor_south)) - map_rect.xy) / map_rect.zw;
-				// o mapa tem um cinturão de mata em volta e acaba nele: por fora a mata segue e rareia, e a borda é rasgada, não um losango
-				vec2 past = max(abs(m - 0.5) - 0.5, vec2(0.0));
-				float torn = noise1(vec3(m * 5.0, 0.7)) * 0.9 + noise1(vec3(m * 17.0, 4.1)) * 0.5;
-				float belt = smoothstep(0.95, 0.10, length(past) + torn * 0.45) * smoothstep(0.0, 0.05, max(past.x, past.y) + 0.02);
-				albedo = mix(albedo, map_ground * vec3(0.60, 0.67, 0.58) * (0.85 + 0.6 * noise1(vec3(m * 60.0, 2.0))), belt * 0.85 * map_blend * (1.0 - 0.6 * map_fade));
-				vec2 edge = 0.5 - abs(m - 0.5);
-				float inside = smoothstep(0.0, 0.05 + 0.16 * map_fade, min(edge.x, edge.y) + torn * (0.05 + 0.12 * map_fade) - 0.02 - 0.06 * map_fade);
+				vec2 m = g / (half_map * 2.0) + 0.5;
+				vec2 rim = 0.5 - abs(m - 0.5);
+				float torn = max(noise1(vec3(m * 6.0, 0.7)) * 0.05 + noise1(vec3(m * 19.0, 4.1)) * 0.03, 0.0);
+				float inside = smoothstep(0.0, 0.05, min(rim.x, rim.y) - torn);
+				float tiny = shot_on * smoothstep(half_map.x * 0.30, half_map.x * 0.12, foot_m); // a foto só enquanto tem o que mostrar
 				if (inside > 0.0)
-					albedo = mix(albedo, texture(map_tex, m).rgb * mix(1.0, 0.55, map_fade) * (1.0 + det.x * 0.25), inside * map_blend);
+					albedo = mix(albedo, texture(map_tex, m).rgb / v_expose, inside * map_blend * (1.0 - tiny));
+				if (tiny > 0.0) {
+					vec2 at = vec2(dot(shot_across.xy, g) + shot_across.z, dot(shot_up.xy, g) + shot_up.z);
+					if (all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)))) {
+						vec4 shot = texture(shot_tex, at);
+						photo = shot.a * tiny * smoothstep(-0.02, 0.06, min(rim.x, rim.y) - torn + 0.10 * step(shot.r + shot.b, shot.g)); // a copa verde na borda fica
+						albedo = mix(albedo, shot.rgb / max(shot.a, 0.02) / max(shot_light, vec3(0.004)) / v_expose, photo);
+					}
+				}
 			}
 		}
 
@@ -351,7 +446,7 @@ void fragment() {
 		float lambert = max(dot(nn, sun_dir), 0.0) * smoothstep(-0.03, 0.06, mu);
 		vec3 light = sun_color * through * lambert * sun_vis * 2.0;
 		vec3 sky_fill = (air_color * 0.6 + 0.12) * smoothstep(-0.18, 0.45, mu) * 0.085 * (0.35 + air * 0.65);
-		vec3 night = vec3(0.35, 0.50, 1.0) * mix(0.060, 0.75, smoothstep(0.30, 0.004, cam_alt)); // de perto o olho se acostuma: luar
+		vec3 night = vec3(0.35, 0.50, 1.0) * mix(0.115, 0.75, smoothstep(0.30, 0.004, cam_alt)); // de perto o olho se acostuma: luar
 		light += sky_fill * sun_color * mix(sun_vis, 1.0, 0.25) ;
 
 		// sombra das nuvens
@@ -360,6 +455,7 @@ void fragment() {
 			vec3 lifted = normalize(n + (sun_dir - n * mu) * CLOUD_H * 1.4 / max(mu, 0.22));
 			light *= 1.0 - 0.62 * cloud_field(lifted, max(foot, soft_foot)) * cloud_far;
 		}
+		light *= mix(1.7, 1.0, smoothstep(0.01, 0.35, cam_alt)); // de perto o olho se abre: a terra não escurece no meio da subida
 		vec3 lit = albedo * light + mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 0.3) * night; // à noite o olho quase não vê cor
 		// brilho do sol no mar: largo pela ondulação, com o miolo intenso
 		if (is_land < 0.99 && mu > -0.02) {
@@ -373,7 +469,7 @@ void fragment() {
 			lit += (1.0 - is_land) * (1.0 - ice) * air_color * pow(1.0 - facing, 4.0) * 0.10 * smoothstep(-0.05, 0.4, mu);
 		}
 		// no chão do mapa vale a luz do mapa (o céu do jogo), não a física: a passagem não muda de cor de repente
-		vec3 flat_light = albedo * map_light * (0.9 + 0.35 * dot(nn - n, sun_dir));
+		vec3 flat_light = albedo * v_expose * map_light * (1.0 + 0.35 * dot(nn - n, sun_dir) * (1.0 - photo));
 		lit = mix(lit, flat_light, close_up);
 		if (map_haze.a > 0.0) { // a vista nasce da mesma névoa em que o mapa termina e a deixa para trás subindo
 			vec2 off = max(abs(vec2(dot(q, anchor_east), dot(q, anchor_south)) - map_rect.xy - map_rect.zw * 0.5) - map_rect.zw * 0.5, vec2(0.0));

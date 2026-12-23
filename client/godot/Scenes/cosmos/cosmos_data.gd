@@ -336,7 +336,7 @@ func _load_weather(body: String, now_ms: float) -> void:
 	if grid.is_empty():
 		return
 	var sky: bool = not grid.cloud.is_empty()
-	weathers[body] = {"texture": ImageTexture.create_from_image(Textures.weather_image(grid)) if sky else null, "storms": grid.storms, "bytes": int(grid.w) * int(grid.h) * 4 if sky else 0}
+	weathers[body] = {"texture": ImageTexture.create_from_image(Textures.weather_image(grid)) if sky else null, "storms": grid.storms, "bytes": int(grid.w) * int(grid.h) * 8 if sky else 0}
 	changed.emit("weather")
 
 

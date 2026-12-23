@@ -6,6 +6,7 @@ var set_hour := NAN ## os passos de captura prendem a hora; aqui só é guardada
 var at_hour := 12.0
 var light := 1.0
 var silent := false
+var snow := 0.0
 var allowed := true
 var scale := 1.0
 var from_height := 300.0 ## o quanto do mapa se vê ao abrir
@@ -22,7 +23,8 @@ var towns: Array = [
 func now_ms() -> float: return time_ms
 func hour() -> float: return at_hour
 func daylight() -> float: return light
-func surroundings() -> Dictionary: return {"haze": Color(0.45, 0.55, 0.55), "reach_m": 90.0, "lit": Vector3.ONE * lerpf(0.25, 1.0, light)}
+func surroundings() -> Dictionary: return {"haze": Color(0.45, 0.55, 0.55), "reach_m": 90.0, "lit": Vector3.ONE * lerpf(0.25, 1.0, light), "snow": snow, "crown": Vector3(0.25, 0.42, 0.22)}
+func stage() -> Dictionary: return {}
 func muted() -> bool: return silent
 func ui_theme() -> Theme: return preload("res://Scenes/ui_theme.gd").build()
 func world_name() -> String: return "Mundo"

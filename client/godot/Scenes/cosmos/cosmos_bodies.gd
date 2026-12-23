@@ -328,7 +328,8 @@ func _shade(m: ShaderMaterial, model, b: Dictionary, inward: Basis, star: Dictio
 		m.set_shader_parameter("occluder_b", Vector4.ZERO)
 
 
-var ground := {"texture": null, "rect": Vector4.ZERO, "color": Vector3(0.2, 0.25, 0.1), "light": 1.0, "lit": Vector3.ONE, "haze": Color.BLACK, "reach_m": 1.0} ## o mapa pintado e a névoa em volta dele, para a passagem
+var ground := {"texture": null, "rect": Vector4.ZERO, "color": Vector3(0.2, 0.25, 0.1), "light": 1.0, "lit": Vector3.ONE, "haze": Color.BLACK, "reach_m": 1.0, "haze_left": 0.0,
+	"snow": 0.0, "crown": Vector3(0.25, 0.42, 0.22), "photo": {}} ## o mapa pintado e a névoa em volta dele, para a passagem
 
 
 func _planet(m: ShaderMaterial, model, camera, b: Dictionary, inward: Basis, towards: Vector3, alt: float) -> void:
@@ -347,17 +348,24 @@ func _planet(m: ShaderMaterial, model, camera, b: Dictionary, inward: Basis, tow
 		m.set_shader_parameter("cam_from_anchor", inward * M.to3(M.add(camera.eye, spot, -1.0), 1.0 / b.radius))
 		var near: float = 1.0 - smoothstep(0.10, 0.42, camera.level)
 		m.set_shader_parameter("close_up", near)
-		m.set_shader_parameter("map_blend", 1.0 - smoothstep(0.42, 0.62, camera.level))
-		var rise := smoothstep(0.08, 0.24, camera.level)
-		var open_sky: Vector3 = Vector3(0.20, 0.25, 0.42).lerp(Vector3(1.0, 0.98, 0.93), ground.light) * lerpf(0.55, 1.0, ground.light)
-		m.set_shader_parameter("map_light", ground.lit.lerp(open_sky, rise)) # perto, a luz do mapa; subindo, a do céu aberto
-		m.set_shader_parameter("map_fade", rise)
+		m.set_shader_parameter("map_blend", 1.0)
+		m.set_shader_parameter("map_light", ground.lit) # perto, a luz do mapa; subindo, uma vez só, a do sol e do ar (`close_up`)
+		m.set_shader_parameter("body_m", b.radius)
+		m.set_shader_parameter("site_snow", ground.snow)
+		m.set_shader_parameter("crown", ground.crown)
 		m.set_shader_parameter("map_ground", ground.color)
-		m.set_shader_parameter("map_haze", Vector4(ground.haze.r, ground.haze.g, ground.haze.b, 1.0 - smoothstep(0.045, 0.13, camera.level)))
+		m.set_shader_parameter("map_haze", Vector4(ground.haze.r, ground.haze.g, ground.haze.b, ground.haze_left))
 		m.set_shader_parameter("haze_reach", ground.reach_m / b.radius)
 		m.set_shader_parameter("map_rect", ground.rect if ground.texture != null else Vector4.ZERO)
 		if ground.texture != null:
 			m.set_shader_parameter("map_tex", ground.texture)
+		var photo: Dictionary = ground.photo
+		m.set_shader_parameter("shot_on", 1.0 if photo.get("texture") != null else 0.0)
+		if photo.get("texture") != null:
+			m.set_shader_parameter("shot_tex", photo.texture)
+			m.set_shader_parameter("shot_across", photo.across)
+			m.set_shader_parameter("shot_up", photo.up)
+			m.set_shader_parameter("shot_light", photo.light)
 	else:
 		m.set_shader_parameter("anchor_dir", inward * towards)
 		m.set_shader_parameter("cam_from_anchor", inward * towards * alt)

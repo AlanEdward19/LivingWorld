@@ -12,6 +12,7 @@ const HOUR_MS := 3.6e6
 const GROUND := 0.5 ## refletância de um chão comum: onde a luz do mapa é medida
 const QUIET_AT := 0.08 ## nível em que a cidade já não se ouve (o mapa sai da tela junto)
 const WATER := 4 ## a cor da água em TERRAIN_COLORS
+const CROWN := Color(0.325, 0.55, 0.2475) ## a copa de verão (a média do sorteio de `scenery.gd`)
 
 var app
 var base_ms := NAN ## hora do universo quando ele foi lido, e o tique do jogo naquele momento
@@ -64,8 +65,15 @@ func surroundings() -> Dictionary:
 	var falls: Color = sun.light_color.srgb_to_linear() * sun.light_energy * maxf(sun.basis.z.normalized().y, 0.0) if sun.visible else Color.BLACK
 	var light: Color = falls + around.ambient_light_color.srgb_to_linear() * around.ambient_light_energy
 	var lit := Tone.carried(light * GROUND, around)
-	return {"haze": Tone.carried(around.background_color.srgb_to_linear(), around), "reach_m": (float(reach) if reach is float else 2.0) * Grid.cell_meters,
-		"lit": Vector3(lit.r, lit.g, lit.b) / GROUND}
+	var climate: Dictionary = app.store.climate
+	var leaf := Season.crown(CROWN, climate, 0.5)
+	return {"haze": Tone.carried(around.background_color.srgb_to_linear(), around), "reach_m": (float(reach) if reach is float else 0.0) * Grid.cell_meters,
+		"lit": Vector3(lit.r, lit.g, lit.b) / GROUND, "snow": Season.snow_cover(climate), "crown": Vector3(leaf.r, leaf.g, leaf.b)}
+
+
+## O que a costura entre o mapa e o planeta precisa da cena 3D do jogo.
+func stage() -> Dictionary:
+	return {"environment": app._environment, "camera": app.rig.camera, "size": app.store.map_size, "cell_m": Grid.cell_meters, "labels": app.world_view}
 
 
 func muted() -> bool:

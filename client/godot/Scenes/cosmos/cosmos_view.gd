@@ -18,10 +18,12 @@ const Multiverse := preload("res://Scenes/cosmos/cosmos_multiverse.gd")
 const Lights := preload("res://Scenes/cosmos/cosmos_lights.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
+const Ground := preload("res://Scenes/cosmos/cosmos_ground.gd")
 const Hud := preload("res://Scenes/cosmos/cosmos_hud.gd")
 const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
 
-const HANDOVER := 0.10 ## nível em que o mapa já saiu da tela
+const HANDOVER := 0.14 ## nível em que o 3D do mapa já deu lugar à foto dele no chão do planeta
+const HANDOVER_FROM := 0.07 ## e em que a troca começa; antes disso o planeta é o fundo do mapa
 const REFRESH_EVERY_S := 30.0 ## o servidor é relido com a vista aberta
 const WARM_FRAMES := 3 ## quadros desenhados por baixo do mapa, para a placa compilar os shaders antes da passagem
 const PICK_PX := 26.0
@@ -37,6 +39,7 @@ var orbits
 var heavens
 var multiverse
 var lights
+var ground ## CosmosGround: a costura com o mapa
 var hud
 var sound
 var clock := 0.0
@@ -151,6 +154,9 @@ func _raise() -> void:
 	bodies.warm(model)
 	multiverse.build(data, heavens.disk_view.get_texture())
 	lights.build()
+	ground = Ground.new()
+	add_child(ground)
+	ground.setup(host.stage(), _port.get_texture())
 	host.paint_ground(func(ground: Dictionary) -> void:
 		if bodies != null:
 			ground["rect"] = Vector4(-ground.size.x * 0.5, -ground.size.y * 0.5, ground.size.x, ground.size.y) / model.body(data.universe.body).radius
@@ -210,7 +216,9 @@ func step(delta: float) -> void:
 		_land()
 		return
 	var u: float = camera.level
-	cover = smoothstep(0.0, HANDOVER * 0.8, u)
+	cover = smoothstep(HANDOVER_FROM, HANDOVER, u)
+	var risen: float = camera.height / host.map_height() # quantas vezes mais alto que o mapa inteiro na tela
+	var shown := clampf((risen - 1.0) / 0.3, 0.0, 1.0) if _drawn >= WARM_FRAMES else 0.0
 	host.hold_map(u, camera.height, cover >= 1.0)
 	_screen.modulate.a = cover
 	var window := _screen.get_viewport_rect().size
@@ -222,8 +230,9 @@ func step(delta: float) -> void:
 	if _port.size != size:
 		_port.size = size
 	_drawn += 1
-	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if cover > 0.0 or _drawn <= WARM_FRAMES else SubViewport.UPDATE_DISABLED # sobre o mapa ainda aproximado não há o que ver daqui
+	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if risen > 0.97 or _drawn <= WARM_FRAMES else SubViewport.UPDATE_DISABLED # sobre o mapa ainda aproximado não há o que ver daqui
 	draw(window, delta)
+	ground.follow(shown, cover >= 1.0, bodies.ground.lit, delta)
 	sound.follow(u, model, host.muted(), delta)
 
 
@@ -232,7 +241,12 @@ func draw(window: Vector2, delta: float) -> void:
 	_eye.transform = Transform3D(camera.basis, Vector3.ZERO)
 	bodies.now_ms = now_ms
 	bodies.ground.light = host.daylight()
-	bodies.ground.merge(host.surroundings(), true)
+	var around: Dictionary = host.surroundings()
+	var risen: float = camera.height / host.map_height()
+	around.reach_m += Ground.haze_reach(risen, host.map_height())
+	around["haze_left"] = Ground.haze_left(risen)
+	bodies.ground.merge(around, true)
+	bodies.ground.photo = ground.photo_now()
 	lights.cities = host.cities()
 	heavens.update(model, camera, window, now_ms, clock)
 	bodies.update(model, camera, window, delta)
@@ -412,6 +426,8 @@ func texture_bytes() -> int:
 		sum += Textures.SKY_SIZE.x * Textures.SKY_SIZE.y * 4 + Textures.DISK_SIZE.x * Textures.DISK_SIZE.y * 4 + Textures.SOFT_SIZE.x * Textures.SOFT_SIZE.y * 4 + heavens.cloud_view.size.x * heavens.cloud_view.size.y * 4 + int(pow(Textures.NOISE_SIDE, 3)) * 4
 	if bodies != null and bodies.ground.texture != null:
 		sum += Textures.bytes_of(bodies.ground.texture)
+	if ground != null:
+		sum += ground.texture_bytes()
 	return sum
 
 

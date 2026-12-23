@@ -86,13 +86,13 @@ func test_the_view_is_born_with_the_light_and_the_haze_of_the_map() -> void:
 	view.set_process(false)
 	var id: String = view.data.universe.body
 	var look := {}
-	for u in [0.04, 0.30]:
+	for u in [0.005, 0.30]:
 		Kit.put(view, u)
 		var m: ShaderMaterial = view.bodies.nodes[id].material_override
 		look[u] = {"haze": m.get_shader_parameter("map_haze"), "light": m.get_shader_parameter("map_light")}
 	var around: Dictionary = view.host.surroundings()
-	eq(look[0.04].haze, Vector4(around.haze.r, around.haze.g, around.haze.b, 1.0), "a névoa é a do mapa, inteira")
-	check(look[0.04].light.distance_to(around.lit) < 1e-4, "e a luz do chão é a do mapa")
+	eq(look[0.005].haze, Vector4(around.haze.r, around.haze.g, around.haze.b, 1.0), "a névoa é a do mapa, inteira")
+	check(look[0.005].light.distance_to(around.lit) < 1e-4, "e a luz do chão é a do mapa")
 	eq(look[0.30].haze.w, 0.0, "lá em cima não sobra névoa")
 	var noon: Vector3 = around.lit
 	app._sun.light_energy *= 0.2

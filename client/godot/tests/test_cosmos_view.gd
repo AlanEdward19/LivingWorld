@@ -6,6 +6,8 @@ const Kit := preload("res://tests/cosmos_kit.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
+const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
+const Ground := preload("res://Scenes/cosmos/cosmos_ground.gd")
 const Terrain := preload("res://Scenes/cosmos/cosmos_terrain.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Steps := preload("res://Scenes/cosmos/cosmos_steps.gd")
@@ -300,7 +302,10 @@ func test_textures_stay_under_the_ceiling_and_die_with_the_view() -> void:
 
 ## O teto vale para o pior caso que o leitor deixa passar, não só para o exemplo pequeno.
 func test_the_ceiling_covers_the_worst_case_the_reader_accepts() -> void:
-	check(Textures.worst_case_bytes() <= Textures.CEILING, "%.1f MiB no pior caso" % (Textures.worst_case_bytes() / 1048576.0))
+	var worst: int = Textures.worst_case_bytes() + Ground.worst_case_bytes()
+	for level in Quality.LEVELS:
+		check(level.atlas <= Textures.CLOUD_SIDE, "as nebulosas de nenhum nível passam do que o teto conta")
+	check(worst <= Textures.CEILING, "%.1f MiB no pior caso" % (worst / 1048576.0))
 
 
 func test_each_scale_has_its_own_sound_and_mute_silences_all() -> void:
