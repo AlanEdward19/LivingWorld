@@ -199,7 +199,8 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#167: o relento e a estação no corpo, a mata com caça e a decisão do celeiro ligados nos mundos do menu, com os números do padrão.</summary>
     private static readonly (string Key, double Value)[] BodyInWinter =
-        [(nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion), 3), (nameof(LivingWorld.Domain.Climate.WeatherRules.SeasonDeathPerC), 0.0215)];
+        [(nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion), 3), (nameof(LivingWorld.Domain.Climate.WeatherRules.SeasonDeathPerC), 0.0215),
+         (nameof(LivingWorld.Domain.Climate.WeatherRules.IndoorContagionPerC), 0.043)];
     private static readonly int Meat = new LivingWorld.Domain.Ecology.HuntingRules().MeatResourceId;
     private static JsonObject On() => new() { ["Enabled"] = true };
     private static JsonObject MeatName() => new() { ["Id"] = Meat, ["Name"] = "Carne" };

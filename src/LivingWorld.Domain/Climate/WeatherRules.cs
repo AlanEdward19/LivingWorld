@@ -170,6 +170,11 @@ public sealed record WeatherRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? SeasonDeathPerC { get; init; }
 
+    /// <summary>#167: no frio a gente vive junta dentro de casa: a doença que o frio favorece passa tanto mais por °C que o mês fica abaixo da média
+    /// do ano. Nulo = só a estação declarada no perfil da doença, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? IndoorContagionPerC { get; init; }
+
     /// <summary>#167: em dia de geada, quem dorme ao relento pega as doenças que o frio favorece tantas vezes mais. Nulo = o relento não muda o contágio, como antes.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? RoughSleepContagion { get; init; }

@@ -34,6 +34,17 @@ public sealed class WinterBodyTests
         Assert.Equal(1, WeatherNow.SeasonHazard(World(null, null), 0));
     }
 
+    [Fact]
+    public void People_crowd_indoors_only_in_the_cold_months()
+    {
+        var world = ScenarioRunner.Create(3, initialPopulation: 40,
+            climateRules: ClimateRules.Default with { Weather = ClimateRules.Default.Weather! with { IndoorContagionPerC = 0.043 } }).World;
+        long month = world.Calendar.HoursPerMonth;
+        Assert.InRange(WeatherNow.IndoorContagion(world, 0), 1.1, 1.5);
+        Assert.Equal(1, WeatherNow.IndoorContagion(world, 6 * month));
+        Assert.Equal(1, WeatherNow.IndoorContagion(World(null, null), 0));
+    }
+
     private static int Caught(double? rough, bool roof)
     {
         var world = World(null, rough);
@@ -65,6 +76,8 @@ public sealed class WinterBodyTests
     [InlineData("RoughSleepContagion", 21)]
     [InlineData("SeasonDeathPerC", -0.1)]
     [InlineData("SeasonDeathPerC", 0.5)]
+    [InlineData("IndoorContagionPerC", -0.1)]
+    [InlineData("IndoorContagionPerC", 0.6)]
     public void A_value_out_of_range_is_refused_with_the_name_of_the_field(string field, double value)
     {
         var payload = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(DefaultPeriodSeeder.PresetIds[0]))!.AsObject();
@@ -79,6 +92,7 @@ public sealed class WinterBodyTests
     {
         string json = WorldSnapshot.Serialize(World(null, null));
         Assert.DoesNotContain("SeasonDeathPerC", json);
+        Assert.DoesNotContain("IndoorContagionPerC", json);
         Assert.DoesNotContain("RoughSleepContagion", json);
     }
 }

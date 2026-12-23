@@ -28,7 +28,7 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        int[]? DeathsByMonth = null, int Starved = 0); // #167: mortes por mês do ano e mortes de fome, nos cem anos
+        int[]? DeathsByMonth = null, int Starved = 0, int[]? SickByMonth = null); // #167: por mês do ano, nos cem anos: mortes, doentes no fim do mês; e mortes de fome
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -157,20 +157,19 @@ public static class DefaultVillageCentury
         var moves = new int[CenturyYears + 1];
         alive[0] = real.Npcs.Count(n => n.IsAlive);
         cv[0] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
+        var sick = new int[12];
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
         for (int year = 1; year <= CenturyYears; year++)
         {
-            if (tally is not null && year <= FamilyLifeScenarioTests.Years)
+            bool watching = tally is not null && year <= FamilyLifeScenarioTests.Years;
+            for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
             {
-                for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
-                {
-                    clock.Run(real, real.Calendar.HoursPerMonth);
-                    tally.SampleMonth();
-                }
-                if (year == FamilyLifeScenarioTests.Years) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink!);
+                clock.Run(real, real.Calendar.HoursPerMonth);
+                sick[m] += real.Infections.Where(i => i.Symptomatic).Select(i => i.Npc).Distinct().Count();
+                if (watching) tally!.SampleMonth();
             }
-            else clock.Run(real, real.Calendar.HoursPerYear);
+            if (watching && year == FamilyLifeScenarioTests.Years) familyLife = FamilyLifeScenarioTests.Collect(real, tally!, familySink!);
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
@@ -195,7 +194,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, counter.DeathsByMonth, counter.Starved);
+            skill, children60, employed60, counter.DeathsByMonth, counter.Starved, sick);
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>

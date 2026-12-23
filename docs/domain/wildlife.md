@@ -24,7 +24,9 @@ Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: f
 - Novo: `Climate.Weather.RoughSleepContagion`. Em dia de geada, quem não tem casa pega tantas vezes mais as doenças que o frio
   favorece. Ausente = sem efeito.
 - Novo: `Climate.Weather.SeasonDeathPerC` (0,0215). A morte sem doença nomeada pesa mais nos meses frios e menos nos quentes,
-  com média 1 no ano, então a esperança de vida não muda.
+  com média 1 no ano: muda quando se morre, não quanto.
+- Novo: `Climate.Weather.IndoorContagionPerC` (0,043). Nos meses mais frios que a média do ano a gente vive junta dentro de casa e
+  a doença que o frio favorece passa mais. O desvio do dia já pesava no perfil da doença.
 
 ## De onde vêm os números
 | Dado | Valor | Origem |
@@ -34,6 +36,7 @@ Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: f
 | Ninhada | 5 | médias de 4 a 6 (mesma busca, várias fontes) |
 | Lobo come | 1,7–2,8 kg/dia | lobo de 35 kg ([IOP Kraków](https://www.iop.krakow.pl/pobierz-publikacje,1391)) |
 | Morte por °C de frio | 2,15% | de 0,27% (Finlândia) a 2,15% (Atenas, casa pouco aquecida), [Eurowinter 1997](https://doi.org/10.1016/S0140-6736(96)12338-2); estudo moderno |
+| Infecção respiratória por °C a menos | 4,3% | recrutas na Finlândia, [Mäkinen 2009](https://pubmed.ncbi.nlm.nih.gov/18977127/) |
 | Caça só de quem tem terra | norma `Lord` | qualificação de 40 xelins, 1389 ([Game law](https://en.wikipedia.org/wiki/Game_law)); [free warren](https://en.wikipedia.org/wiki/Free_warren) |
 
 Os números com link vêm do resumo da busca; o texto completo não foi lido.

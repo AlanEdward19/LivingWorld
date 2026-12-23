@@ -25,6 +25,7 @@ public sealed class OutbreakSystem : ISimulationSystem
     private readonly List<Infection> _caught = [];
     private readonly List<Infection> _ended = [];
     [ThreadStatic] private static double _anomaly;
+    [ThreadStatic] private static double _indoors; // #167
 
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
@@ -37,6 +38,7 @@ public sealed class OutbreakSystem : ISimulationSystem
         long now = ctx.CurrentTick;
         long day = now / world.Calendar.HoursPerDay;
         int month = world.CurrentDate.Month;
+        _indoors = Climate.WeatherNow.IndoorContagion(world, world.CurrentDate.TotalHours);
         // AD-180: o desvio do tempo do dia na vila (mais frio ou mais quente que o normal) pesa sobre o calendário da doença
         _anomaly = world.WeatherOn && world.ActiveCities().FirstOrDefault() is { } village
             ? LivingWorld.Simulation.Climate.WeatherNow.AnomalyC(world, village.Location) : 0;
@@ -215,7 +217,7 @@ public sealed class OutbreakSystem : ISimulationSystem
         {
             var profile = rules.Find(source.Disease)!;
             if (world.FindNpc(source.Npc) is not { IsAlive: true } sick) continue;
-            double season = profile.Season(month, _anomaly);
+            double season = profile.Season(month, _anomaly) * Indoors(profile);
             bool inBed = source.Symptomatic && source.Bedridden;
             var rng = ctx.StreamFor("disease-spread", unchecked((source.Npc.Value * 1_000_003L + day) * 64 + source.Disease));
 
@@ -321,6 +323,9 @@ public sealed class OutbreakSystem : ISimulationSystem
         _caught.Add(NewInfection(world, rules, profile, target, now, rng, source.OutbreakTick, source.OutbreakCity));
     }
 
+    /// <summary>#167: a gente junta dentro de casa nos meses frios, para a doença que o frio favorece.</summary>
+    private static double Indoors(DiseaseProfile profile) => profile.ColdSensitivityPerC > 0 ? _indoors : 1;
+
     /// <summary>#167: quantas vezes mais quem dorme na geada pega a doença que o frio favorece; 1 = nada (regra desligada ou doença que o frio não ajuda).</summary>
     private static double RoughFactor(WorldState world, DiseaseProfile profile) =>
         profile.ColdSensitivityPerC > 0 && world.WeatherOn ? world.ClimateRules.Weather!.RoughSleepContagion ?? 1 : 1;
@@ -367,7 +372,7 @@ public sealed class OutbreakSystem : ISimulationSystem
             double scale = hygiene ? Math.Max(1, world.StreetRules.HygieneMax) : 1;
             double rough = AnyFrost(world) ? RoughFactor(world, profile) : 1; // #167: o relento de geada também pega o que vem do ar e do corpo gelado
             scale *= rough;
-            int cases = Poisson(alive.Count * max * profile.Season(month, _anomaly) / daysPerYear * scale, rng);
+            int cases = Poisson(alive.Count * max * profile.Season(month, _anomaly) * Indoors(profile) / daysPerYear * scale, rng);
             for (int i = 0; i < cases; i++)
             {
                 var npc = alive[Math.Min(alive.Count - 1, (int)(rng.NextDouble() * alive.Count))];

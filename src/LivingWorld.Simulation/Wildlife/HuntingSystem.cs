@@ -120,7 +120,7 @@ public sealed class HuntingSystem : ISimulationSystem
             }
             var prey = game[at];
             var body = bodies[prey.Species];
-            units = CropSystemRound(AnimalBody.Grams(world, body, prey, tick) * body.DressedShare / hunting.MeatUnitGrams, rng);
+            units = RoundByChance(AnimalBody.Grams(world, body, prey, tick) * body.DressedShare / hunting.MeatUnitGrams, rng);
             game.RemoveAt(at);
             FaunaLifecycleSystem.Kill(world, ctx, world.FindAnimal(prey.Id) ?? prey, WorldEventKind.AnimalHunted, $"{prey.Id.Value}|{hunter.Id.Value}|{prey.Species}|{units}");
             ledger.Kills++;
@@ -144,7 +144,7 @@ public sealed class HuntingSystem : ISimulationSystem
         return young * (1 - rules.Hunting.FlightShare * alert);
     }
 
-    private static long CropSystemRound(double value, Domain.Shared.WorldRng rng) => (long)value + (rng.NextDouble() < value - Math.Floor(value) ? 1 : 0);
+    private static long RoundByChance(double value, Domain.Shared.WorldRng rng) => (long)value + (rng.NextDouble() < value - Math.Floor(value) ? 1 : 0);
 
     /// <summary>O mato fere: queda, machado, corda, e o bicho que ataca se há um perto.</summary>
     private static void Danger(WorldState world, TickContext ctx, WildlifeRules rules, WildLedger ledger, Household household, Npc hunter, Domain.Shared.WorldRng rng)

@@ -325,7 +325,7 @@ public static partial class ScenarioRunner
 
     /// <summary>#167: o clima padrão com o relento de geada pesando no contágio e a estação na morte.</summary>
     private static readonly LivingWorld.Domain.Climate.ClimateRules RoughWinters = LivingWorld.Domain.Climate.ClimateRules.Default with
-        { Weather = LivingWorld.Domain.Climate.ClimateRules.Default.Weather! with { RoughSleepContagion = 3, SeasonDeathPerC = 0.0215 } };
+        { Weather = LivingWorld.Domain.Climate.ClimateRules.Default.Weather! with { RoughSleepContagion = 3, SeasonDeathPerC = 0.0215, IndoorContagionPerC = 0.043 } };
 
     /// <summary>#167: as mesmas espécies quando o mundo tem <see cref="LivingWorld.Domain.Ecology.WildlifeRules"/>: a colônia de coelho cruza e pasta em volta
     /// das tocas, ninhadas do tamanho das de verdade, e o lobo caça no território, come menos vezes e não vive só de coelho.
