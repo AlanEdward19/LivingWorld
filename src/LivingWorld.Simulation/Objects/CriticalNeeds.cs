@@ -429,15 +429,16 @@ public static class CriticalNeeds
 
     /// <summary>#958: parado numa luta ou numa forma, o corpo atende só o que o está matando (<see cref="PlayerStance.Deadly"/>): o uso da casa, ou a volta para ela se ela atende. #908: a fome que mata sem
     /// o que comer em casa leva à compra, antes da cama, como em quem está livre (a luta, que dura segundos, não). Nada de turno, da compra da semana nem de lazer.</summary>
-    private static bool CareForDeadly(WorldState world, TickContext ctx, Npc npc, NeedCritical rules, CareerLedger? ledger, CareerCatalog? catalog, long nowMs)
+    /// <param name="woke">Dormia e levanta se achar como se atender (<see cref="RisesForDeadly"/>).</param>
+    private static bool CareForDeadly(WorldState world, TickContext ctx, Npc npc, NeedCritical rules, CareerLedger? ledger, CareerCatalog? catalog, long nowMs, bool woke = false)
     {
-        if (npc.CurrentAction == ActionType.Sleep) return false;
+        if (npc.CurrentAction == ActionType.Sleep && !woke) return false;
         var deadly = PlayerStance.Deadly(world, npc);
         bool shops = deadly.Contains("hunger") && !PlayerStance.Fighting(world, npc);
         foreach (string id in deadly.Where(id => id != "sleep"))
             if (Use(id)) return true;
         if (shops && npc.UseQueue is { Count: > 0 }) return ObjectUsage.DrainQueue(world, ctx, npc); // a fila que sobrou prende a ida, como no corpo livre
-        if (shops && Groceries.Shop(world, ctx, npc, nowMs, starving: true) && CareerWork.IsAway(world, npc))
+        if (shops && Groceries.Shop(world, ctx, npc, nowMs, woke, starving: true) && CareerWork.IsAway(world, npc))
         {
             PowerCommands.StopCharge(world, ctx, npc);
             world.CareersChanged();
@@ -459,6 +460,20 @@ public static class CriticalNeeds
             world.CareersChanged();
             return true;
         }
+    }
+
+    /// <summary>#908: parado numa forma e dormindo, já fora do sono crítico, com o vital da lista do dado (a sede, a fome, a bexiga) no que mata: levanta, como o corpo livre (<c>WakeForCritical</c>), mas só se achar
+    /// agora como se atender; com o mercado fechado e a despensa vazia segue dormindo. Sem isto a noite de quem deitou exausto passava inteira com a fome a zero.</summary>
+    private static bool RisesForDeadly(WorldState world, TickContext ctx, Npc npc, NeedCritical rules, CareerLedger? ledger, CareerCatalog? catalog, long nowMs)
+    {
+        if (!rules.WakeForCritical || npc.CurrentAction != ActionType.Sleep || PlayerStance.Fighting(world, npc)
+            || (HomeLife.Value(world, npc, "sleep", nowMs) ?? 0) <= rules.Below.GetValueOrDefault("sleep", 0)
+            || !PlayerStance.Deadly(world, npc).Any(id => id != "sleep" && rules.SleepFirst?.Contains(id) != false)) return false;
+        var order = npc.ControlledAction;
+        npc.SetControlledAction(ActionType.Idle);
+        if (CareForDeadly(world, ctx, npc, rules, ledger, catalog, nowMs, woke: true)) return true;
+        npc.SetControlledAction(order);
+        return false;
     }
 
     private static string TextOf(WorldState world, NeedCritical rules, string id)
@@ -506,6 +521,8 @@ public static class CriticalNeeds
         if (rules.WakeForCritical && FreeWill(world, npc) && npc.CurrentAction == ActionType.Sleep && npc.ControlledAction is null or ActionType.Sleep
             && critical.Any(c => c.Id != "sleep" && (rules.Seek is null || rules.Seek.ContainsKey(c.Id)) && (rules.SleepFirst is null || rules.SleepFirst.Contains(c.Id))) && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 0) > rules.Below.GetValueOrDefault("sleep", 0)) // #275: só acorda pelo que o corpo procura (o dado de seek: bexiga, fome, sede, higiene); diversão e companhia a noite espera (acordava às 01:30 para o telefone)
         { if (npc.ControllerId is null) { ObjectUsage.Stop(world, ctx, npc); npc.SetCurrentActionAtMs(ActionType.Idle, nowMs); } else npc.SetControlledAction(ActionType.Idle); woke = true; }
+        if (!off && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && PlayerTasks.Of(world, npc) is null && PlayerStance.Holds(world, npc)
+            && RisesForDeadly(world, ctx, npc, rules, ledger, catalog, nowMs)) return true;
         if (off || npc.ControlledAction is { } order && order != ActionType.Idle || PlayerTasks.Of(world, npc) is not null) return false;
         if (PlayerStance.Holds(world, npc)) return CareForDeadly(world, ctx, npc, rules, ledger, catalog, nowMs); // #958
         // #274: a conta da casa vencida, se há com que pagar (dado `payBills`): sem isso a água e a luz cortadas fechavam o vaso e o banho do corpo livre

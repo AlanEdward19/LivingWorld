@@ -12,13 +12,14 @@ using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Cities;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
+using Xunit.Abstractions;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
 namespace LivingWorld.Tests.Unit.Players;
 
 /// <summary>#908 com #958: o corpo sem ordem que se cuida sozinho (<see cref="BodyCare"/>) fica onde está numa luta ou numa forma que acaba, com ou sem o catálogo de necessidades, e só sai para o que o
 /// está matando.</summary>
-public class BodyCareWhileHeldTests
+public class BodyCareWhileHeldTests(ITestOutputHelper output)
 {
     private const string Shape = "longa";
 
@@ -222,6 +223,7 @@ public class BodyCareWhileHeldTests
             before = hunger;
             zero = hunger == 0 ? zero + 1 : 0;
             worst = Math.Max(worst, zero);
+            output.WriteLine($"{world.CurrentDate.Hour}h {npc.CurrentAction}/{npc.BodyTask?.Use} fora={CareerWork.IsAway(world, npc)} fome {hunger} sono {npc.SleepAt(world.CurrentDate.TotalHours)}");
         }
 
         string seen = $"saiu com a fome em {leftAt}, {meals} horas em que a fome subiu, {worst} h seguidas a zero";
@@ -229,6 +231,31 @@ public class BodyCareWhileHeldTests
         Assert.True(leftAt <= 100 - world.Players.Time.CriticalNeedDeficit + 1, seen); // a linha que mata, com a folga de um passo de cinco minutos
         Assert.True(meals > 0, seen);
         Assert.True(worst <= 12, seen);
+        Assert.Equal(Shape, world.CarrierOf(npc.Id)!.Runtime!.FormId);
+    }
+
+    /// <summary>Dormindo na forma, já descansada o bastante, com a sede no que mata: levanta e bebe em casa, em vez de dormir até o fim. Exausta, segue dormindo.</summary>
+    [Theory]
+    [InlineData(60, true)]
+    [InlineData(5, false)]
+    [Trait("Speed", "Slow")]
+    public void Asleep_in_a_form_the_body_rises_for_the_thirst_that_kills_unless_exhausted(int sleep, bool rises)
+    {
+        var (world, clock, ctx, npc) = Sandbox();
+        Assert.True(PowerForms.Switch(world, ctx, npc, Shape).IsSuccess);
+        long now = world.CurrentDate.TotalHours;
+        npc.SetHunger(90, now);
+        npc.SetControlledAction(ActionType.Sleep);
+        npc.SetCurrentActionAtMs(ActionType.Sleep, Ms(world));
+        npc.SetSleep(sleep, now);
+        npc.SetThirst(5, now);
+
+        CriticalNeeds.OnWake(world, ctx, npc, Ms(world));
+
+        bool drinks = npc.BodyTask is { Action: ObjectUsage.Action, Use: { } use } task
+            && ObjectUsage.Resolve(world, task.Building, task.Piece, use).Value!.Use.Effects.Any(e => e.Need == "thirst" && e.PerHour > 0);
+        Assert.Equal(rises, drinks);
+        Assert.Equal(rises ? ActionType.Idle : ActionType.Sleep, npc.ControlledAction);
         Assert.Equal(Shape, world.CarrierOf(npc.Id)!.Runtime!.FormId);
     }
 
