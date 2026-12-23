@@ -74,8 +74,10 @@ public static class PrototypeBench
 
     // ---------------------------------------------------------------- abrir
 
-    /// <summary>Abre o protótipo de um design: <paramref name="buildMinutes"/> é o trabalho inteiro (coleta e montagem).</summary>
-    internal static void Open(WorldState world, TickContext ctx, Npc npc, string payload, IReadOnlyList<DesignPart> parts, long buildMinutes, bool floats)
+    /// <summary>Abre o protótipo de um design: <paramref name="buildMinutes"/> é o trabalho inteiro (coleta e montagem).
+    /// Com o material físico (#176) ele já foi juntado: só o que veio da natureza (<paramref name="picked"/>) pede as horas de colher no lugar.</summary>
+    internal static void Open(WorldState world, TickContext ctx, Npc npc, string payload, IReadOnlyList<DesignPart> parts, long buildMinutes, bool floats,
+        IReadOnlyList<RawMaterials.Harvest>? picked = null)
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
@@ -88,12 +90,14 @@ public static class PrototypeBench
         {
             gather += minutes;
             long need = grams.GetValueOrDefault(material), have = 0;
-            if (npc.Household is { } h && need > 0)
+            bool gathered = RawMaterials.On(world) && rules.Cargo!.MaterialOf(material) is not null;
+            var harvest = gathered ? picked?.FirstOrDefault(p => p.Material == material) ?? default : default;
+            if (!gathered && npc.Household is { } h && need > 0)
             {
                 have = Math.Min(need, ledger.StoredGrams(h.Value, material));
                 if (have > 0) { ledger.Store(h.Value, material, -have); world.InventionTally.StockGramsUsed += have; }
             }
-            long missing = need - have;
+            long missing = gathered ? harvest.Grams : need - have;
             if (missing <= 0 || rules.Material(material) is not { } spec) continue;
             var source = spec.NeedsWaterNearby
                 ? Shore(world, at) ?? at
@@ -101,7 +105,7 @@ public static class PrototypeBench
             // a primeira carga vem com a pessoa quando ela volta à bancada; as outras são idas e voltas a mais
             long loads = Math.Max(1, (missing + rules.FootCarryKg * 1000L - 1) / Math.Max(1, rules.FootCarryKg * 1000L));
             long trips = (long)Math.Ceiling((loads - 1) * 2 * 60 * Hours(world, source, at));
-            Add(steps, new PrototypeStep("colher", source.X, source.Y, false, Math.Max(1, minutes * missing / Math.Max(1, need)) + trips));
+            Add(steps, new PrototypeStep("colher", source.X, source.Y, false, Math.Max(1, gathered ? harvest.Minutes : minutes * missing / Math.Max(1, need)) + trips));
         }
         Add(steps, new PrototypeStep("montar", bench.X, bench.Y, bench.Indoors, Math.Max(60, buildMinutes - gather)));
         Start(world, ctx, npc, payload, steps);

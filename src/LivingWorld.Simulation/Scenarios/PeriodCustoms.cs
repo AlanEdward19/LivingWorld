@@ -22,14 +22,14 @@ internal sealed record PeriodCustoms(FamilyRules Family, CrimeRules? Crime, Inve
         var crime = RuleBlock.Over(root, "Crime", CrimeRules.Default);
         if (!crime.IsSuccess) return Result<PeriodCustoms>.Fail(crime.Error!);
         if (crime.Value!.Inheritance.SpouseShare is < 0 or > 1) return Result<PeriodCustoms>.Fail("Crime.Inheritance.SpouseShare: fora de [0,1]");
-        var invention = RuleBlock.Over(root, "Invention", ScenarioRunner.DefaultInventionRules);
+        var invention = InventionScenarioReader.Read(root["Invention"], Epochs.Declared(root));
         if (!invention.IsSuccess) return Result<PeriodCustoms>.Fail(invention.Error!);
         var agriculture = RuleBlock.Over(root, "CropYear", AgricultureRules.Default);
         if (!agriculture.IsSuccess) return Result<PeriodCustoms>.Fail(agriculture.Error!);
         return Result<PeriodCustoms>.Ok(new PeriodCustoms(
             family.Value! with { Unions = unions.Value! },
             crime.Value!.Enabled ? crime.Value : null,
-            invention.Value!.Enabled ? invention.Value : null,
+            invention.Value,
             agriculture.Value!.Enabled ? agriculture.Value : AgricultureRules.Disabled));
     }
 

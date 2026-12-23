@@ -15,7 +15,7 @@ internal static class PowerRealtimeLoader
     private const long MaxMs = 86_400_000;
 
     /// <summary>Efeitos que algum sistema lê enquanto a forma está ativa. O resto só age ao ser usado e numa forma não faria nada.</summary>
-    private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate", ResistMechanic.Key, DangerSenseMechanic.Key];
+    private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate", ResistMechanic.Key, DangerSenseMechanic.Key, SeeThroughMechanic.Key];
 
     /// <summary>O que só sai quando o poder é usado: nem poder que age sozinho nem forma os declara.</summary>
     private static readonly string[] Willed =
