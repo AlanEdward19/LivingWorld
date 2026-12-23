@@ -297,7 +297,8 @@ func test_groups_meeting_on_a_slanted_road_pass_beside_each_other_at_any_frame_r
 		app.queue_free()
 
 
-## A 10×, a 30 e a 60 quadros: anda-se dez vezes mais entre duas olhadas.
+## A 10×, a 30 e a 60 quadros: anda-se dez vezes mais entre duas olhadas. Dois, em 16 fases: o alcance passa de 12 trechos da rota, e o
+## encontro contado pela metade e guardado os deixava a 0,07 m.
 func test_at_10x_two_people_and_two_groups_still_pass_beside_each_other() -> void:
 	for fps: int in [30, 60]:
 		var app = await S.city_app(tree)
@@ -306,6 +307,9 @@ func test_at_10x_two_people_and_two_groups_still_pass_beside_each_other() -> voi
 			var seen := _groups(app, many, many, [1000, 1500, 2500, 3000][k], 2000 + k * 40, 1.0 / fps, k * 3, 10.0)
 			check(seen.gap >= CLOSE_M, "10×, %d qps, %d contra %d: passam a %.2f m" % [fps, many, many, seen.gap])
 			eq(seen.arrived, many * 2, "10×: todos chegam")
+		for phase in 16:
+			var seen := _groups(app, 1, 1, 1000 + phase * 125, 2200 + phase * 10, 1.0 / fps, 1, 10.0)
+			check(seen.gap >= CLOSE_M, "10×, %d qps, fase %d: os dois passam a %.2f m" % [fps, phase, seen.gap])
 		app.queue_free()
 
 

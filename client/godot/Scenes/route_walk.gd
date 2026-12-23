@@ -44,7 +44,7 @@ var halt := 0.0 ## #653: horas de mundo que ainda fica de pé, à espera de quem
 var meet := 0.0 ## #653: o desvio (células, + = direita) que escolheu na última olhada para quem vem de frente (`npc_renderer._meeting`)
 var meet_right := Vector3.ZERO ## ... e para que lado é a direita dele no ponto do encontro
 var meeting := false ## ... e se vinha alguém
-const MEET_LEGS := 12 ## trechos, dos dois juntos, que `closest` olha no máximo
+const MEET_LEGS := 24 ## trechos, dos dois juntos, que `closest` olha no máximo
 const FACING := -0.3 ## cosseno entre os rumos: abaixo disto, um vem de frente para o outro
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
 var _last_tick := INF
@@ -211,7 +211,8 @@ func left() -> float:
 
 
 ## #653: onde e quando esta pessoa e a de `its` ficam mais perto, nas próximas `hours` horas de mundo, se cada uma seguir a sua rota no seu
-## passo e na sua faixa, sem desvio: x = (de cá para lá no chão, daqui a quantas horas), y = o rumo desta ali, z = o da outra. INF nas horas
+## passo e na sua faixa, sem desvio: x = (de cá para lá no chão, daqui a quantas horas), y = o rumo desta ali (e 1 se parou nos MEET_LEGS
+## trechos antes do fim das horas: mais adiante pode haver outro ponto mais perto), z = o da outra. INF nas horas
 ## se ali não vêm de frente. Quem espera de pé (`halt`) conta parado. Só posição e passo: o ritmo dos quadros não entra.
 func closest(its: RefCounted, hours: float) -> Basis:
 	var none := Basis(Vector3(0.0, 0.0, INF), Vector3.ZERO, Vector3.ZERO)
@@ -228,6 +229,7 @@ func closest(its: RefCounted, hours: float) -> Basis:
 	var when := 0.0
 	var u_best := Vector2.ZERO
 	var v_best := Vector2.ZERO
+	var cut := 1.0
 	for _n in MEET_LEGS:
 		while i < points.size() - 2 and along[i + 1] - mine < 0.0001:
 			i += 1
@@ -236,6 +238,7 @@ func closest(its: RefCounted, hours: float) -> Basis:
 		var length := along[i + 1] - along[i]
 		var its_length: float = its.along[j + 1] - its.along[j]
 		if length <= 0.0 or its_length <= 0.0:
+			cut = 0.0
 			break
 		var u := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z) / length
 		var v := Vector2(its.points[j + 1].x - its.points[j].x, its.points[j + 1].z - its.points[j].z) / its_length
@@ -260,10 +263,11 @@ func closest(its: RefCounted, hours: float) -> Basis:
 		mine += span * pace
 		theirs += span * its_pace
 		if left_hours <= 0.0 or mine >= total or theirs >= its.total:
+			cut = 0.0
 			break
 	if best == INF or u_best.dot(v_best) > FACING:
 		return none
-	return Basis(Vector3(at.x, at.y, when), Vector3(u_best.x, u_best.y, 0.0), Vector3(v_best.x, v_best.y, 0.0))
+	return Basis(Vector3(at.x, at.y, when), Vector3(u_best.x, u_best.y, cut), Vector3(v_best.x, v_best.y, 0.0))
 
 
 ## #653: o caminho daqui até `reach` células adiante, no eixo da rota: o ponto de agora e as esquinas. Para numa virada de mais de 60°: dali

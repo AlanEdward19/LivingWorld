@@ -565,12 +565,13 @@ func _best_side(actor, but: float) -> float:
 			side = ((at.x if k % 4 < 2 else at.y) + (wide if k % 2 == 0 else -wide)) / maxf(right.dot(_coming_n[k / 4]), 0.5)
 		if absf(side) > avoid_max() or side * but > 0.0:
 			continue
+		var cost := absf(side) + absf(side - walk.meet) * 0.25 + (0.02 if side < 0.0 else 0.0) # sem trocar à toa; no empate, pela direita
+		if cost >= best_cost: # já há um melhor que passa: a conta com todos os que vêm é a parte cara
+			continue
 		var gap := _gap_with(actor, side)
 		if gap >= clear:
-			var cost := absf(side) + absf(side - walk.meet) * 0.25 + (0.02 if side < 0.0 else 0.0) # sem trocar à toa; no empate, pela direita
-			if cost < best_cost:
-				best_cost = cost
-				best = side
+			best_cost = cost
+			best = side
 		elif best_cost == INF and gap > most:
 			most = gap
 			best = side
@@ -660,7 +661,7 @@ func _closest(actor, other, hours: float) -> Basis:
 		at.x.z -= clock.tick - kept[5]
 	else:
 		at = a.closest(b, hours)
-		if at.x.z < hours * 0.95 and at.x.z > 0.0: # no fim do alcance, o ponto mais perto ainda pode estar adiante
+		if at.x.z < hours * 0.95 and at.x.z > 0.0 and at.y.z == 0.0: # no fim do alcance, ou cortado, o ponto mais perto ainda pode estar adiante
 			_pairs[key] = [a, b, a.from_tick, b.from_tick, a.lane + b.lane, clock.tick, at]
 		else:
 			_pairs.erase(key)
