@@ -41,14 +41,21 @@ public sealed partial class MultiverseService
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
         library.Settling = Quiet;
-        library.Opened = LeaveEnded;
+        library.Closing = Finish;
+        library.Opened = Reopened;
         library.Held = HeldBy;
         library.Deleted = OnDeleted;
         host.OnDayTurned(DayTurned);
         players.LostAbroad = LostAbroad;
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
+        Reopened();
+    }
+
+    private void Reopened()
+    {
         LeaveEnded();
+        Resume();
     }
 
     /// <summary>Até ser solto, o mundo aberto não é trocado e, com <paramref name="waits"/>, também não anda.</summary>

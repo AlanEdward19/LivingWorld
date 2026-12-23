@@ -553,16 +553,18 @@ public class IncursionHostTests
         Assert.Equal(line, host.Library.CurrentId);
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(WorldMillis.HourTick, 9)]
+    [InlineData(300_000, 4)] // o passo fino de quem joga
     [Trait("Speed", "Slow")]
-    public void Slices_beside_the_open_world_tell_the_same_story_every_time()
+    public void Slices_beside_the_open_world_tell_the_same_story_every_time(int deltaMs, int days)
     {
-        static string Tell(bool paced)
+        string Tell(bool paced)
         {
             using var host = new MultiverseHost(rules: Owing(perDay: 30));
             var line = Forgotten(host, 40);
             Ordered(host, with: line);
-            host.LiveWaiting(9, () => host.Service.Universes(), paced); // olhar o registro no meio não muda nada
+            host.LiveWaiting(days, () => host.Service.Universes(), paced, deltaMs); // olhar o registro no meio não muda nada
             var view = Only(host);
             return $"{view.OutcomeKind} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)} {string.Join(',', host.Service.Universes().Select(u => $"{u.Seed}:{u.SimulatedToMs}:{u.Ended?.Dead}"))}";
         }
@@ -604,6 +606,63 @@ public class IncursionHostTests
             }
             host.Host.Clock.Tick(host.World);
         }
+    }
+
+    /// <summary>Fechar, cair no meio da fatia do dia, ou cair entre gravar o universo e gravar o registro: a colisão vem no mesmo dia, com o mesmo mundo.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Closing_or_crashing_during_a_slice_ends_the_same_as_never_closing()
+    {
+        static string Tell(string how)
+        {
+            string directory = Directory.CreateTempSubdirectory("lw-fatia-").FullName;
+            var rules = Owing(perDay: 4);
+            var host = new MultiverseHost(directory, rules);
+            try
+            {
+                var line = Forgotten(host, 40);
+                Ordered(host, with: line);
+                host.LiveWaiting(2);
+                if (how == "aberto") host.LiveWaiting(1);
+                else
+                {
+                    for (int hour = 0; hour < MultiverseHost.Day - 1; hour++) Hour(host);
+                    while (host.Library.Waits!()) Thread.Sleep(1);
+                    string before;
+                    string file = Assert.Single(Directory.GetFiles(directory, "*.multiverse.json"));
+                    lock (host.Library.Gate) // com o portão preso, a fatia do dia fica em curso
+                    {
+                        host.Host.Clock.Tick(host.World);
+                        host.Library.Save(host.World);
+                        before = File.ReadAllText(file);
+                        Assert.Contains("\"Slices\"", before, StringComparison.Ordinal);
+                        if (how == "queda") host.Library.Dispose();
+                    }
+                    host.Library.Closing!();
+                    if (how != "queda")
+                    {
+                        Assert.DoesNotContain("\"Slices\"", File.ReadAllText(file), StringComparison.Ordinal);
+                        host.Library.Close(host.World, error => throw error);
+                    }
+                    if (how == "registro") File.WriteAllText(file, before);
+                    host = new MultiverseHost(directory, rules);
+                }
+                for (int day = 0; day < 40 && Only(host) is { EndedMs: null }; day++) host.LiveWaiting(1);
+                var view = Only(host);
+                Assert.NotNull(view.EndedMs);
+                return $"{view.OutcomeKind} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)} {string.Join(',', host.Service.Universes().Select(u => $"{u.Seed}:{u.SimulatedToMs}:{u.Ended?.Dead}"))}";
+            }
+            finally { host.Dispose(); Directory.Delete(directory, true); }
+        }
+
+        static void Hour(MultiverseHost host)
+        {
+            while (host.Library.Waits!()) Thread.Sleep(1);
+            host.Host.Clock.Tick(host.World);
+        }
+
+        string open = Tell("aberto");
+        foreach (string how in new[] { "fechado", "queda", "registro" }) Assert.Equal($"{how}: {open}", $"{how}: {Tell(how)}");
     }
 
     // --- salvar no meio e determinismo ---

@@ -156,7 +156,7 @@ public sealed partial class MultiverseService
     /// espera mais um dia.</summary>
     private void Press(MultiverseRegistry registry, IncursionBook book, IncursionRules rules, long dayMs)
     {
-        var slices = new List<(Guid Universe, long ToMs)>();
+        var slices = new List<UniverseSlice>();
         var slice = SliceOf(registry, book, rules, dayMs);
         foreach (var record in book.Records.Where(r => !r.Over).ToArray())
         {
@@ -165,13 +165,12 @@ public sealed partial class MultiverseService
                 if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && IncursionBook.DaysToLive(registry, record, side, rules, dayMs, slice(side)) is > 0 and var days)
                 {
                     late = true;
-                    slices.Add((side, parked.SimulatedToMs + days * dayMs));
+                    slices.Add(new UniverseSlice(side, parked.SimulatedToMs + days * dayMs));
                 }
             if (due && late) Postpone(registry, book, record, dayMs);
             else if (due) CallCollision(record.Id);
         }
         if (slices.Count == 0 || Slicing) return;
-        (_sliceLived, _sliceDays) = (0, slices.Sum(s => (s.ToMs - registry.Find(s.Universe)!.SimulatedToMs) / dayMs));
         CallSlices(registry, slices);
     }
 
@@ -224,12 +223,35 @@ public sealed partial class MultiverseService
     private double _sliceTookMs = 2500; // quanto levou a última fatia; a primeira, sem medida, conta como longa
     private long _sliceBegan, _openedAt, _hourOpen;
 
+    /// <summary>O processo caiu no meio de uma fatia: ela é vivida até onde ia, antes da próxima virada, como se nada tivesse acontecido.</summary>
+    private void Resume()
+    {
+        lock (_library.Gate)
+        {
+            if (Slicing || Registry() is not { Slices: { } slices } registry) return;
+            var left = slices.Where(s => s.Universe != registry.ActiveId && registry.Find(s.Universe) is { Ended: null }).ToArray();
+            if (left.Length > 0) CallSlices(registry, left);
+        }
+    }
+
+    /// <summary>O processo vai fechar: a fatia e a colisão em curso acabam antes. Chame sem o portão.</summary>
+    private void Finish()
+    {
+        Quiet();
+        if (_colliding is not null) Following.Wait();
+        Quiet();
+    }
+
     private static bool LastHour(WorldState world) => world.CurrentDate.TotalHours % world.Calendar.HoursPerDay == world.Calendar.HoursPerDay - 1;
 
     /// <summary>A fatia de hoje, em segundo plano e com prioridade baixa. O mundo aberto segue; ele só espera quando passa à frente dela (<see cref="SavedWorldLibrary.Waits"/>). Quem
     /// cancela para a de hoje: a de amanhã retoma de onde parou, e a colisão espera o que faltar.</summary>
-    private void CallSlices(MultiverseRegistry registry, IReadOnlyList<(Guid Universe, long ToMs)> slices)
+    private void CallSlices(MultiverseRegistry registry, IReadOnlyList<UniverseSlice> slices)
     {
+        long dayMs = DayMs(_host.Current);
+        (_sliceLived, _sliceDays) = (0, slices.Sum(s => Math.Max(0, s.ToMs - registry.Find(s.Universe)!.SimulatedToMs) / dayMs));
+        registry.Slicing(slices);
+        Persist(registry);
         _sliceStop = false;
         _slice = null;
         _sliceTo.Clear();
@@ -245,6 +267,11 @@ public sealed partial class MultiverseService
                 {
                     if (!PayDebt(registry, universe, to, aside: true)) break;
                     lived++;
+                }
+                lock (_library.Gate) // vivida ou cancelada: nada fica por refazer. Se falhou, ela continua gravada
+                {
+                    registry.Slicing(null);
+                    Persist(registry);
                 }
             }
             catch (Exception e) // nada se perdeu: a virada de amanhã tenta de novo, de onde parou
@@ -360,7 +387,12 @@ public sealed partial class MultiverseService
                 _library.AdoptDormant(id, restored);
                 if (Recover(registry, world, ContextOf(world, sink))) _library.SaveDormant(id, world, sink);
                 long from = world.CurrentDate.TotalMilliseconds, to = toMs / WorldMillis.PerHour * WorldMillis.PerHour;
-                if (to <= from) return true;
+                if (to <= from) // já vivido, e uma queda impediu o registro de saber
+                {
+                    registry.Simulated(id, from);
+                    Persist(registry);
+                    return true;
+                }
                 job = new MultiverseJobView(Guid.NewGuid(), id, aside ? "catchingUp" : "colliding", from, from, to, 0, false, false, false, false, "");
                 if (aside) _slice = job;
                 else (_job, _jobPlayer, _cancel) = (job, null, false);
