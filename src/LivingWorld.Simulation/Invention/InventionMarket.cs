@@ -37,7 +37,7 @@ public static class InventionMarket
         // AD-147: o recipiente da casa: preso ao corpo soma ao que os braços levam; na mão, leva o que ele aguenta
         var carrier = buyer is null
             ? world.Invention!.BestCarrier(household.Id.Value, rules)
-            : world.Invention!.CarrierFor(buyer.Id.Value, household.Id.Value, rules, out _);
+            : Gear.CarrierOf(world, buyer, household.Id.Value, out _);
         if (carrier.Exists)
         {
             foot = carrier.Worn ? foot + carrier.CapacityG : Math.Max(foot, carrier.CapacityG);

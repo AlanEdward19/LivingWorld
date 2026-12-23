@@ -87,6 +87,30 @@ internal static class RawMaterials
             : Left(world, home.City, source) >= source.UnitGrams;
     }
 
+    /// <summary>Somando o que a casa guarda, a despensa, tudo o que a cidade tem à venda e a natureza em volta, a receita inteira existe.
+    /// Da árvore basta haver uma viva perto: o que ela dá só se sabe ao cortar.</summary>
+    internal static bool Enough(WorldState world, Npc npc, IReadOnlyList<DesignPart> parts)
+    {
+        if (!On(world)) return true;
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
+        var rules = world.InventionRules!;
+        foreach (var (material, grams) in PhysicsEvaluator.Recipe(parts, rules))
+        {
+            long missing = grams - world.Invention!.StoredGrams(h.Value, material);
+            if (missing <= 0 || rules.Cargo!.MaterialOf(material) is not { } source) continue;
+            var resource = new ResourceType(source.Resource);
+            long units = CeilDiv(missing, source.UnitGrams) - home.Stock.GetValueOrDefault(resource);
+            if (units <= 0) continue;
+            if (source.Source == MaterialSource.Tree && PlayerNature.NearestLive(world, home.Location, rules.Cargo.TreeRadiusCells) is not null) continue;
+            if (source.Source != MaterialSource.Tree) units -= Left(world, home.City, source) / source.UnitGrams;
+            if (units > 0 && world.EconomyRules.Enabled)
+                foreach (var w in world.Workplaces)
+                    if (w.City == npc.City && !w.Closed && w.Prices.GetValueOrDefault(resource) > 0) units -= Math.Max(0, w.Stock.GetValueOrDefault(resource));
+            if (units > 0) return false;
+        }
+        return true;
+    }
+
     /// <summary>Quem da cidade vende o recurso mais barato, com estoque; empate no menor id.</summary>
     private static Workplace? SellerOf(WorldState world, CityId city, ResourceType resource)
     {
