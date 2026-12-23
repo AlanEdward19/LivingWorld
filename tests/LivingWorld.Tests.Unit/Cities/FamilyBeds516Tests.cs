@@ -570,6 +570,8 @@ public class FamilyBeds516Tests
     [InlineData("""{"-1":{"object":"nada","max":4}}""", "FamilyBeds.-1.object")]
     [InlineData("""{"-1":{"object":"table","max":4}}""", "FamilyBeds.-1.object")]
     [InlineData("""{"-1":{"object":"straw-bed","max":0}}""", "FamilyBeds.-1.max")]
+    [InlineData("""{"-1":{"object":"straw-bed","max":4,"floorRest":1.2}}""", "FamilyBeds.-1.floorRest")]
+    [InlineData("""{"-1":{"object":"straw-bed","max":4,"floorRest":"meio"}}""", "FamilyBeds.-1.floorRest")]
     [InlineData("""{"casa":{"object":"straw-bed","max":4}}""", "FamilyBeds.casa")]
     public void A_wrong_rule_is_refused_with_the_name_of_the_field(string block, string field)
     {

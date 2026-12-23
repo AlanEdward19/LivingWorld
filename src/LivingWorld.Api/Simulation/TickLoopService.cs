@@ -32,7 +32,7 @@ public sealed class TickLoopService(
     private readonly Dictionary<string, IReadOnlyList<InteriorOccupant>> _lastInteriors = new();
     private readonly Dictionary<string, string> _lastLights = new(); // #258: as luzes ligadas de cada casa assinada (chave = índices), para só publicar quando mudam
     private readonly Dictionary<string, string> _lastInUse = new(); // #306: as peças em uso de cada casa assinada, para só publicar quando mudam
-    private const double MaxPausedStepMs = 60_000; // #1033: a máquina que dormiu com o jogo pausado não vence o prazo ao acordar, antes de o cliente dar sinal
+    private const double MaxPausedStepMs = 60_000; // #1033: a máquina que dormiu com o jogo pausado não vence o prazo ao acordar, antes de o cliente dar sinal (num laço de menos de 2 voltas por minuto, o limite é o de duas voltas: o prazo não estica)
     private long? _pausedSeen;
     private CancellationTokenSource? _cts;
     private long _cycles;
@@ -95,7 +95,7 @@ public sealed class TickLoopService(
         if (simulationHost.IsPaused)
         {
             long seen = Clock.GetTimestamp();
-            simulationHost.CountPausedTime(_pausedSeen is { } last ? Math.Min(Clock.GetElapsedTime(last, seen).TotalMilliseconds, MaxPausedStepMs) : 0);
+            simulationHost.CountPausedTime(_pausedSeen is { } last ? Math.Min(Clock.GetElapsedTime(last, seen).TotalMilliseconds, Math.Max(MaxPausedStepMs, 2000 / simulationHost.TicksPerSecond)) : 0);
             _pausedSeen = seen;
             return;
         }
