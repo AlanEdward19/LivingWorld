@@ -206,9 +206,10 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             if (Catalog[i].Prefix == "skill.copy:") target.GainSkill(new SkillType(1), 100, 100); // só agora: quem copia já foi alvo antes
             target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
             target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
+            target.SetHunger(80, tick); // quem já está no teto da fome não mostra que ela subiu
             if (token == "mind.commune") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
-            var field = OpenField(world);
+            var field = OpenField(world, wall: Catalog[i].Prefix == ClimbMechanic.Key); // escalar pede uma parede ao lado
             carrier.ExitBuilding();
             TeleportMechanic.Move(carrier, field, tick);
             TeleportMechanic.Move(target, new CellCoord(field.X + 1, field.Y), tick);
@@ -273,10 +274,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
 
     /// <summary>O chão livre mais longe de todo mundo: quem não é da dupla não está perto por acaso.</summary>
     /// <remarks>E com a linha livre: o raio atinge todos nela até uma parede.</remarks>
-    private static CellCoord OpenField(WorldState world) =>
+    private static CellCoord OpenField(WorldState world, bool wall = false) =>
         (from x in Enumerable.Range(1, world.Map.Width - 3) from y in Enumerable.Range(1, world.Map.Height - 2) select new CellCoord(x, y))
         .OrderByDescending(c => world.Npcs.Min(n => Math.Max(Math.Abs(n.CurrentLocation.X - c.X), Math.Abs(n.CurrentLocation.Y - c.Y))))
-        .First(c => world.Npcs.All(n => Math.Abs(n.CurrentLocation.Y - c.Y) > 1) && Enumerable.Range(0, 2).All(d => TeleportMechanic.DestinationError(world, new CellCoord(c.X + d, c.Y), world.Npcs[0]) is null));
+        .First(c => world.Npcs.All(n => Math.Abs(n.CurrentLocation.Y - c.Y) > 1) && Enumerable.Range(0, 2).All(d => TeleportMechanic.DestinationError(world, new CellCoord(c.X + d, c.Y), world.Npcs[0]) is null)
+            && (!wall || CellsAround(c).Skip(1).Take(8).Any(n => (n.X == c.X || n.Y == c.Y) && LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, n) is not null)));
 
     private static IEnumerable<CellCoord> CellsAround(CellCoord at) =>
         from r in Enumerable.Range(0, 5)
