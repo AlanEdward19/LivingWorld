@@ -1,14 +1,20 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Economy.Trade;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Naming;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Snapshot;
@@ -167,6 +173,110 @@ public class ReopenInFineStep771Tests
         Assert.Equal(
             LaborValueIndex.BuildForTick(world).In(shop.City).Select(w => w.Id),
             LaborValueIndex.BuildForTick(reopened).In(shop.City).Select(w => w.Id));
+    }
+
+    /// <summary>A cidade fundada (ou fundida na mãe) depois da conta do dia: quem procura emprego segue vendo as oficinas pela cidade do começo do dia, e o reaberto
+    /// também. Antes ele as agrupava pela cidade de agora.</summary>
+    [Theory]
+    [InlineData(false)] // fundada hoje
+    [InlineData(true)] // fundada antes, fundida hoje
+    public void The_labor_of_the_day_a_city_is_founded_or_merged_survives_the_reopening(bool merged)
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 7);
+        clock.Run(world, 24);
+        var mother = world.ActiveCities().First();
+        var moving = world.Workplaces.Where(w => w.City == mother.Id).OrderBy(w => w.Id.Value).Where((_, i) => i % 2 == 0).ToList();
+        var daughter = new City(world.NextCityId(), mother.Location, world.CurrentDate.TotalHours, mother.Id, AggregatePopulationPool.Empty, name: "Filha");
+        void Found()
+        {
+            world.AddCity(daughter);
+            foreach (var workplace in moving) workplace.JoinCity(daughter.Id);
+        }
+
+        if (merged) Found();
+        while (world.LaborOfDay is not null) clock.Run(world, 1); // a conta de ontem não serve
+        while (world.LaborOfDay is null) clock.Run(world, 1);
+        Assert.DoesNotContain("\"City\"", JsonNode.Parse(WorldSnapshot.Serialize(world))!["LaborOfDay"]!.ToJsonString()); // sem mudança, o save é o de antes
+        long[] Seen(WorldState w, CityId city) => [.. LaborValueIndex.BuildForTick(w).In(city).Select(x => x.Id.Value)];
+        var (ofMother, ofDaughter) = (Seen(world, mother.Id), Seen(world, daughter.Id));
+        if (merged) world.MergeCityInto(daughter, mother);
+        else Found();
+        Assert.Equal(merged ? moving.Count : 0, ofDaughter.Length);
+
+        string saved = WorldSnapshot.Serialize(world);
+        var reopened = WorldSnapshot.Deserialize(saved);
+        var positional = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)); // o formato dos saves de hoje
+        foreach (var other in new[] { reopened, positional })
+        {
+            Assert.Equal(ofMother, Seen(other, mother.Id));
+            Assert.Equal(ofDaughter, Seen(other, daughter.Id));
+            Assert.Equal(saved, WorldSnapshot.Serialize(other)); // e salvo de novo leva a mesma conta
+        }
+
+        var reopenedClock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick);
+        for (int hour = 1; hour <= 24; hour++)
+        {
+            clock.Run(world, 1);
+            reopenedClock.Run(reopened, 1);
+            AssertSame(world, reopened, hour);
+        }
+    }
+
+    /// <summary>A honra ganha no meio da hora: no tick seguinte a linhagem já é vista com ela, no mundo que não fechou e no reaberto. Antes o original seguia com a
+    /// fama da linhagem do primeiro tick da hora até a hora virar.</summary>
+    [Fact]
+    public void Honor_earned_within_the_hour_reaches_the_lineage_the_same_in_the_reopened_world()
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 7);
+        clock.Run(world, 24 + 9);
+        clock.Run(world, 3, StepMs);
+        var family = world.Npcs.Where(n => n.IsAlive && Honor.FamilyOf(n.Name).Length > 0).GroupBy(n => (n.City, Honor.FamilyOf(n.Name))).First(g => g.Count() > 1).ToList();
+        var (hero, cousin) = (family[0], family[1]);
+        long hour = world.CurrentDate.TotalHours;
+        Honor.Credit(world, hero.Id.Value, 5, hour);
+        double before = Honor.StandingOf(world, cousin, hour); // a cidade já falou da linhagem nesta hora
+        Honor.Credit(world, hero.Id.Value, 60, hour);
+
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        clock.Run(world, 1, StepMs);
+        new WorldClock(clock.Systems, clock.MaxIterationsPerTick).Run(reopened, 1, StepMs);
+
+        Assert.Equal(hour, world.CurrentDate.TotalHours);
+        double after = Honor.StandingOf(reopened, reopened.FindNpc(cousin.Id)!, hour);
+        Assert.True(after > before, $"a linhagem não ganhou nada ({before} e {after}): o teste não mediu o que diz");
+        Assert.Equal(after, Honor.StandingOf(world, cousin, hour));
+        Assert.All(world.Npcs.Where(n => n.IsAlive), n => Assert.Equal(
+            Honor.RegardOf(reopened, reopened.FindNpc(n.Id)!, hour), Honor.RegardOf(world, n, hour)));
+    }
+
+    /// <summary>A casa posta e a calçada feita no meio da hora tiram as árvores dali já no tick seguinte, no mundo que não fechou e no reaberto. Antes o
+    /// original ainda deixava cortar a árvore até a hora virar.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Trees_gone_within_the_hour_are_gone_the_same_in_the_reopened_world(bool paved)
+    {
+        var (world, clock) = Load("sandbox-casal", 3);
+        clock.Run(world, 9);
+        clock.Run(world, 3, StepMs);
+        List<CellCoord> Trees(WorldState w) => [.. Enumerable.Range(0, w.Map.Height).SelectMany(y => Enumerable.Range(0, w.Map.Width).Select(x => new CellCoord(x, y)))
+            .Where(c => PlayerNature.TreeAt(w, c) is not null)];
+        long hour = world.CurrentDate.TotalHours;
+        var before = Trees(world);
+        var tree = before[before.Count / 2];
+        var model = world.Buildings.First(b => b.Position is not null);
+        if (paved) world.Ground!.SetPaving(world.Ground.IndexOf(tree), GroundSurface.Stone, 1000);
+        else world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), model.City, model.BuildingTypeId, hour, new CellCoord(tree.X + 1, tree.Y), model.Orientation, shape: model.Shape));
+
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        clock.Run(world, 1, StepMs);
+        new WorldClock(clock.Systems, clock.MaxIterationsPerTick).Run(reopened, 1, StepMs);
+
+        Assert.Equal(hour, world.CurrentDate.TotalHours);
+        var after = Trees(reopened);
+        Assert.DoesNotContain(tree, after);
+        Assert.Equal(after, Trees(world));
+        Assert.Equal(PlayerNature.Clear(reopened), PlayerNature.Clear(world)); // o que o cliente deixa de desenhar
     }
 
     /// <summary>Entre escolher o poder e usá-lo, e na hora em que a precognição vale: quem reabre sabe qual poder era e o que foi visto. Nada

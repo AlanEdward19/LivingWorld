@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
@@ -9,7 +10,10 @@ namespace LivingWorld.Simulation.Economy.Labor;
 /// <summary>#771: <see cref="LaborValueIndex"/> de um dia como o snapshot o guarda (uma linha por oficina que existia na conta).</summary>
 public sealed record LaborOfDay(long Day, IReadOnlyList<LaborOfWorkplace> Workplaces);
 
-public sealed record LaborOfWorkplace(long Workplace, double Value, FieldHandValue? Field, IReadOnlyList<ToolHandValue>? Tools);
+/// <param name="City">A cidade da oficina na conta, só quando já não é a de agora (fundação ou fusão no mesmo dia): quem procura emprego segue vendo a do
+/// começo do dia. Nula, omitida (o save de antes fica igual): a cidade de agora.</param>
+public sealed record LaborOfWorkplace(long Workplace, double Value, FieldHandValue? Field, IReadOnlyList<ToolHandValue>? Tools,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CityId? City = null);
 
 public sealed record FieldHandValue(double Stay, double Join);
 
@@ -119,11 +123,16 @@ public sealed class LaborValueIndex
         if (!Memos.TryGetValue(world, out var memo) || memo.Index?._valueByWorkplace is not { } values) return null;
         if (memo.Day != world.CurrentDate.TotalHours / world.CurrentDate.Calendar.HoursPerDay) return null;
         var index = memo.Index;
+        Dictionary<WorkplaceId, CityId>? moved = null; // a oficina que mudou de cidade depois da conta
+        foreach (var (city, workplaces) in index._byCity!)
+            foreach (var workplace in workplaces)
+                if (workplace.City != city) (moved ??= [])[workplace.Id] = city;
         return new LaborOfDay(memo.Day, [.. values.OrderBy(v => v.Key.Value).Select(v => new LaborOfWorkplace(
             v.Key.Value, v.Value,
             index._fieldValue is { } fields && fields.TryGetValue(v.Key, out var field) ? new FieldHandValue(field.Stay, field.Join) : null,
             index._toolOutputs is { } outputs && outputs.TryGetValue(v.Key, out var tools)
-                ? [.. tools.Select(t => new ToolHandValue(t.ResourceId, t.PerWorker, t.Price))] : null))]);
+                ? [.. tools.Select(t => new ToolHandValue(t.ResourceId, t.PerWorker, t.Price))] : null,
+            moved is not null && moved.TryGetValue(v.Key, out var city) ? city : null))]);
     }
 
     /// <summary>#771: o mundo reaberto segue com a conta que já valia hoje.</summary>
@@ -138,7 +147,8 @@ public sealed class LaborValueIndex
             if (entry.Field is { } field) (index._fieldValue ??= [])[id] = (field.Stay, field.Join);
             if (entry.Tools is { } tools) (index._toolOutputs ??= [])[id] = [.. tools.Select(t => (t.Resource, t.PerWorker, t.Price))];
             if (world.FindWorkplace(id) is not { } workplace) continue;
-            if (!byCity.TryGetValue(workplace.City, out var list)) byCity[workplace.City] = list = [];
+            var city = entry.City ?? workplace.City;
+            if (!byCity.TryGetValue(city, out var list)) byCity[city] = list = [];
             list.Add(workplace);
         }
 
