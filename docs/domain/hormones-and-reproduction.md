@@ -55,3 +55,7 @@ Não existe por padrão. Com a química do cenário ligada (`Invention.Chemistry
 inventou e que **ela** usa: efeito medido × fidelidade de quem fez, e a falha é o resto
 ([invention-chemistry](invention-chemistry.md)). Sem química, vale o gancho do AD-139: uma tecnologia da categoria
 `fertility-control` adotada pela cidade (nenhuma emerge hoje).
+
+## Números
+Fontes, conferência e medidas em `docs/decisions-log.md` (AD-139). Medida de 20 seeds:
+`bash scripts/demography-report.sh` (linhas `reproducao`, `menarca`, `genetica_fim`).

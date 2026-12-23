@@ -1,11 +1,9 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Health;
@@ -13,7 +11,6 @@ using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
-using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Unit.Population.Body;
 using Xunit.Abstractions;
 
@@ -34,7 +31,10 @@ public class ChemistryTests(ITestOutputHelper output)
     {
         var family = ScenarioRunner.DefaultFamilyRules with
         {
-            ConceptionRelationshipFloor = 0, ConceptionResourceFloor = new Dictionary<int, long>(), MaternalDeathRisk = 0, InfantDeathRisk = 0,
+            ConceptionRelationshipFloor = 0,
+            ConceptionResourceFloor = new Dictionary<int, long>(),
+            MaternalDeathRisk = 0,
+            InfantDeathRisk = 0,
         };
         var world = new WorldState(Calendar, seed, ScenarioRunner.DefaultMap(seed), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules with { Reproduction = reproduction ?? HormonesTests.Certain },
