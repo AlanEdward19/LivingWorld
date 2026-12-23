@@ -37,10 +37,10 @@ public sealed record DiffSide(
     IReadOnlyList<DiffPerson> OnlyHere, DiffFact? FirstDivergence);
 
 /// <summary><c>Elsewhere</c>: o que houve com a mesma pessoa do outro lado: dead, away (está em outra linha, ou veio de uma)
-/// ou neverBorn.</summary>
-public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere);
+/// ou neverBorn. <c>Known</c>: quem joga conhece (falso sem <c>playerId</c>); os conhecidos vêm primeiro.</summary>
+public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere, bool Known);
 
-public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants);
+public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants, bool Known);
 
 /// <summary>Resposta de <c>GET /multiverse/preview</c>: o que se acha ao voltar a <c>AtMs</c> (o instante gravado que vale para o pedido) e o que a
 /// passagem custa. <c>Gone</c>: quem vivia lá e já não vive aqui (primeiro quem o viajante conhece); <c>NotBorn</c>: quem vive aqui e lá ainda não

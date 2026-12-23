@@ -47,6 +47,8 @@ public sealed class LineDigest
     public long NowMs => _now.TotalMilliseconds;
     public int Alive => _people.Values.Count(p => p.Alive);
 
+    public string? NameOf(long id) => _people.GetValueOrDefault(id)?.Name;
+
     public static long? SharedUntilMs(LineDigest a, LineDigest b) =>
         UniverseLineage.SharedUntilMs(a._seed, a._lineage, b._seed, b._lineage) is { } until
             ? Math.Min(until, Math.Min(a.NowMs, b.NowMs)) : null; // a mesma linha em dois instantes: até o mais antigo deles a história é uma só

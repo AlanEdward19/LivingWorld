@@ -37,7 +37,7 @@ func _diff() -> Dictionary:
 		"inB": _side("A outra", {"deaths": 1, "firstDivergence": {"atMs": 82 * DAY, "kind": "Death", "label": "Um habitante faleceu", "participants": [5]}})}
 
 
-func _open(preview: Dictionary = {}, player: bool = false) -> Array:
+func _open(preview: Dictionary = {}, player: bool = false, creator: bool = true) -> Array:
 	_universes = _family()
 	var world := Fx.snapshot(0, {"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
 		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")
@@ -57,7 +57,7 @@ func _open(preview: Dictionary = {}, player: bool = false) -> Array:
 	var app := App.new()
 	tree.root.add_child(app)
 	await app.start(transport, false)
-	app.clock_panel.can_control = true
+	app.clock_panel.can_control = creator
 	if player:
 		app.player_hud.is_active = true
 		app.player_hud.player_id = "eu"

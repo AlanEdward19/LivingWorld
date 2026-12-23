@@ -140,11 +140,12 @@ static func alike(a: Dictionary, b: Dictionary) -> bool:
 
 
 ## O que é só deste lado, em frases: quem não morreu, quem só nasceu aqui, quem está aqui vindo de fora, e os números que diferem.
-static func differences(here: Dictionary, there: Dictionary) -> Array[String]:
+## Sem `everyone`, só gente conhecida, e nada de quantos morreram nem de quem é mais rico: isso é da vida de estranhos.
+static func differences(here: Dictionary, there: Dictionary, everyone: bool = true) -> Array[String]:
 	var lines: Array[String] = []
 	var groups := {"dead": [], "neverBorn": [], "away": []}
 	for person in here.onlyHere:
-		if groups.has(person.elsewhere):
+		if groups.has(person.elsewhere) and (everyone or bool(person.get("known", false))):
 			groups[person.elsewhere].append(String(person.name))
 	if not groups.dead.is_empty():
 		lines.append("Aqui %s não %s." % [names(groups.dead), "morreu" if groups.dead.size() == 1 else "morreram"])
@@ -152,12 +153,12 @@ static func differences(here: Dictionary, there: Dictionary) -> Array[String]:
 		lines.append("Só aqui %s %s." % ["nasceu" if groups.neverBorn.size() == 1 else "nasceram", names(groups.neverBorn)])
 	if not groups.away.is_empty():
 		lines.append("%s %s aqui, e não na outra." % [names(groups.away), "está" if groups.away.size() == 1 else "estão"])
-	if int(here.deaths) != int(there.deaths):
+	if everyone and int(here.deaths) != int(there.deaths):
 		lines.append("Desde a separação %s." % ("ninguém morreu" if int(here.deaths) == 0 else plural(int(here.deaths), "pessoa morreu", "pessoas morreram")))
 	for figure in [["cities", "Há %s.", "cidade", "cidades"], ["technologies", "Conhecem %s.", "técnica", "técnicas"]]:
 		if int(here[figure[0]]) != int(there[figure[0]]):
 			lines.append(figure[1] % plural(int(here[figure[0]]), figure[2], figure[3]))
-	if int(here.wealth) != int(there.wealth):
+	if everyone and int(here.wealth) != int(there.wealth):
 		lines.append("São mais ricos aqui." if int(here.wealth) > int(there.wealth) else "São mais pobres aqui.")
 	return lines
 
