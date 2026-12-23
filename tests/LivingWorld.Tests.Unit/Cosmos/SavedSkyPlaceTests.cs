@@ -1,5 +1,4 @@
 using System.Globalization;
-using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
