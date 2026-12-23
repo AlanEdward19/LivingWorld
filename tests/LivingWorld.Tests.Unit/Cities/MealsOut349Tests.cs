@@ -460,7 +460,8 @@ public class MealsOut349Tests
         {
             var (run, home, _) = House(hour: 8, body: true);
             var (world, marina) = (run.World, run.Marina);
-            while (saturday && world.CurrentDate.TotalMilliseconds < (5 * 24 + 8) * (long)WorldMillis.PerHour) run.Host.Cycle(run.Service);
+            // a dica é de quem está em casa: o corpo livre pode ter saído na manhã de sábado (na feira ela é "comprar aqui")
+            if (saturday) RunUntil(run, () => world.CurrentDate.TotalMilliseconds >= (5 * 24 + 8) * (long)WorldMillis.PerHour && CriticalNeeds.AtHomeNow(world, marina) && !CareerWork.IsAway(world, marina), hours: 200);
             EmptyPantry(world, home);
             if (marina.Wallet.Amount < 50) marina.CreditWallet(new Money(50));
             SetHunger(world, marina, 10);
