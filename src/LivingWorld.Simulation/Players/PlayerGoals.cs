@@ -83,7 +83,7 @@ public static partial class PlayerGoals
             if (Math.Max(hunger, thirst) > worst) (hungriest, worst, what) = (member, Math.Max(hunger, thirst), thirst > hunger ? "sede" : "fome");
         }
         if (hungriest is not null && worst >= MinNeedDeficit)
-            goals.Add(new PlayerGoal("family.child-hungry", $"{hungriest.Name}, que depende de você, está com {what}",
+            goals.Add(new PlayerGoal("family.child-hungry", $"{PossessorLore.NameFor(world, npc, hungriest)}, que depende de você, está com {what}",
                 Math.Min(100, worst + 5), what == "fome" ? FoodStep(c) : WaterStep(c)));
 
         Npc? sick = null;
@@ -95,7 +95,7 @@ public static partial class PlayerGoals
         }
         if (sick is not null)
             goals.Add(new PlayerGoal(spouse ? "family.spouse-sick" : "family.member-sick",
-                $"{sick.Name}, {(spouse ? "seu cônjuge" : "da sua casa")}, está doente (saúde {sick.Health})",
+                $"{PossessorLore.NameFor(world, npc, sick)}, {(spouse ? "seu cônjuge" : "da sua casa")}, está doente (saúde {sick.Health})",
                 Math.Min(100, 100 - sick.Health + (spouse || PlayerOrders.DependentChild(world, npc, sick) ? 10 : 0)), TalkStep(c, sick)));
     }
 

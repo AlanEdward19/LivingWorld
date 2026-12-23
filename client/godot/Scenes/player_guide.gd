@@ -181,6 +181,8 @@ static func _who(start: Dictionary, home: Variant, name: String, fine: Vector2, 
 		for member in members.slice(0, 4):
 			names.append("%s (%s)" % [member.get("name", ""), _relation(String(member.get("relation", "")), member.get("sex"))])
 		return "%s Você mora com %s. %s" % [who, ", ".join(names), place]
+	if start.get("homeUnknown") == true: # #209: quem possui não sabe onde a pessoa mora: as portas das casas perguntam
+		return "%s Você não sabe onde essa pessoa mora, nem o nome de quem ela conhece. Errar faz quem convive com ela estranhar." % who
 	if bool(start.get("homeless", false)):
 		return "%s Você está sem teto: não há casa nem despensa para você. Arrume trabalho e dinheiro, e durma onde der." % who
 	return who

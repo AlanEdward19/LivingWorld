@@ -31,12 +31,17 @@ public sealed partial class PlayerService
         var victims = PowerCommands.Victims(world, npc, powerId, aimed, cell);
         string? unwilling = null;
         for (int i = 0; i < victims.Count && unwilling is null; i++) unwilling = PlayerCommands.HarmRefusal(world, npc, victims[i], ctx.CurrentTick);
+        bool home = PossessorLore.SeesHome(world, npc); // #209: o salto ou o voo pode tirá-lo de casa
         var result = unwilling is null ? PowerCommands.Use(world, ctx, npc, powerId, aimed, cell, heightM) : Result<PowerUseResult>.Fail(unwilling);
         if (result is { IsSuccess: true, Value.Applied: true })
             foreach (var hurt in victims) PossessionWitness.OnStrike(world, ctx, npc, hurt); // AD-197f: quem convive estranha, como no golpe
         if (result.IsSuccess || unwilling is not null)
         {
-            if (result.IsSuccess) EndSkipOnCommand(world, playerId);
+            if (result.IsSuccess)
+            {
+                EndSkipOnCommand(world, playerId);
+                PossessorLore.RememberHome(world, npc, home);
+            }
             Record(world, playerId, PlayerCommandKind.UsePower, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.UsePower,
                 PowerId: powerId, TargetId: target, Dx: x, Dy: y, HeightM: heightM, Refused: unwilling is not null, Reason: unwilling));
         }
