@@ -57,5 +57,11 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
         return null;
     }
 
-    internal static void Move(Npc npc, CellCoord destination, long tick) => npc.MoveTo(destination, tick);
+    /// <summary>O destino é sempre chão aberto (<see cref="DestinationError"/>): quem estava num prédio sai dele. #722: sem isso o corpo continuava no cômodo de
+    /// onde partiu para o alcance, a linha do disparo e o desenho.</summary>
+    internal static void Move(Npc npc, CellCoord destination, long tick)
+    {
+        if (npc.Interior is not null) npc.ExitBuilding();
+        npc.MoveTo(destination, tick);
+    }
 }

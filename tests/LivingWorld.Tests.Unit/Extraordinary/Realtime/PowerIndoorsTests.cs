@@ -165,6 +165,19 @@ public class PowerIndoorsTests
         Assert.True(PowerShots.Clear(a.World, Over(one), Over(other)));
     }
 
+    [Fact]
+    public void Who_is_teleported_out_of_a_house_is_no_longer_in_the_room()
+    {
+        var a = Arena("projétil");
+        var street = PlayerGround.PoseOf(a.World, a.Other);
+        var (house, rooms) = House(a, _ => true);
+        Put(a.Other, house, rooms.Floors[0].Rooms[0].Cells[0]);
+        LivingWorld.Simulation.Extraordinary.Mechanics.TeleportMechanic.Move(a.Other, street, a.World.CurrentDate.TotalHours);
+        Assert.Null(a.Other.Interior);
+        Assert.Equal((street.X + 0.5, street.Y + 0.5), PlayerCombat.Where(a.World, a.Other));
+        Assert.True(Harm(a) > 0); // quem ficou na rua, ao lado, o alcança
+    }
+
     private static PowerArena Fists() => Of(3, Bolt, "tiro", objects: ObjectCatalogTests.SampleCatalog());
 
     private static void SetDoor(PowerArena a, Building house, WallEdge door, bool shut)
