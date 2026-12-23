@@ -12,17 +12,18 @@ public class PackLimitsTests
     /// <summary>Cada campo numérico dos blocos em que um número vira laço ou lista, com valores absurdos: ou o cenário é recusado, ou o mundo nasce e roda um dia em pouco tempo.
     /// A varredura de todos os blocos (mais de 1400 campos) achou os casos daqui; os outros são recusados ou só entram em conta.</summary>
     [Theory]
-    [InlineData("CityLayout")]
-    [InlineData("Careers")]
-    [InlineData("Home")]
-    [InlineData("Cosmos")]
+    [InlineData("CityLayout", 100)]
+    [InlineData("Careers", 100)]
+    [InlineData("Home", 100)]
+    [InlineData("Cosmos", 100)]
+    [InlineData("Invention", 70)] // #176: bloco menor, 18 campos da carga e os dos materiais
     [Trait("Speed", "Slow")]
-    public async Task An_absurd_number_is_refused_or_harmless(string block)
+    public async Task An_absurd_number_is_refused_or_harmless(string block, int moreThan)
     {
         Assert.All(ExtremeFields.Bases(), b => Assert.Null(ExtremeFields.Run(b)));
         var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
         var cases = ExtremeFields.All().Where(f => (string)f.Keys[0] == block).SelectMany(f => new[] { "2147483647", "1000000", "-2147483648", "1e300" }.Select(v => (f, v))).ToList();
-        Assert.True(cases.Count > 100);
+        Assert.True(cases.Count > moreThan, $"{cases.Count} casos");
         await Parallel.ForEachAsync(cases, new ParallelOptions { MaxDegreeOfParallelism = 4 }, async (c, _) =>
         {
             var run = Task.Factory.StartNew(() => ExtremeFields.Run(ExtremeFields.With(c.f, JsonNode.Parse(c.v)!)), TaskCreationOptions.LongRunning);

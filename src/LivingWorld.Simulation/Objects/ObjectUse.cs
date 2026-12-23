@@ -81,6 +81,7 @@ public static class ObjectUse
     /// Agendador e conclusão usam esta mesma função, então concordam sobre quando a ação termina.</summary>
     public static int DurationHours(WorldState world, Npc npc, ActionType action, ActionCatalog catalog)
     {
+        if (action == ActionType.Work && LivingWorld.Simulation.Invention.FishingOuting.HoursFor(world, npc) is { } fishing) return (int)fishing; // #176: a pescaria dura as horas livres
         int baseHours = catalog.DurationOf(action);
         if (world.ObjectCatalog is null) return baseHours;
         if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return baseHours; // playtest 7: o sono recupera dormindo (a cama boa sobe mais, não encurta a noite); termina descansado (Rested) ou na hora da rotina
@@ -92,6 +93,8 @@ public static class ObjectUse
     /// minutos, não em horas inteiras). Sem objeto, a hora do catálogo.</summary>
     public static long DurationMs(WorldState world, Npc npc, ActionType action, ActionCatalog catalog)
     {
+        if (action == ActionType.Work && LivingWorld.Simulation.Invention.FishingOuting.HoursFor(world, npc) is { } fishing) // #176
+            return fishing * LivingWorld.Domain.Shared.WorldMillis.PerHour;
         long baseMs = (long)catalog.DurationOf(action) * LivingWorld.Domain.Shared.WorldMillis.PerHour;
         if (world.ObjectCatalog is null) return baseMs;
         if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return baseMs;

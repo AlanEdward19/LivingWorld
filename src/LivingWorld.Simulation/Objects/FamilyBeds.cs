@@ -70,6 +70,92 @@ public static class FamilyBeds
     /// <summary>Onde o corpo se deita em cada peça, por mobília já planejada (a lista muda quando a casa muda): a conta do ponto de uso não se refaz a cada noite de cada pessoa. Derivado, fora do hash.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, FurnitureSpot?[]> Lying = [];
 
+    /// <summary>#182: o descanso (0 a 1) de quem dorme no chão de casa: quem não tem leito nela, porque todas as camas que cabem já têm dono, e quem tem o seu, mas o achou ocupado e se deitou no chão esta
+    /// noite (<see cref="VacantBedOf"/>). Só lê; nulo para os outros, sem <c>floorRest</c> no dado e enquanto a casa ainda pode ganhar uma cama (a dele entra quando ele se deita).</summary>
+    public static double? FloorRestOf(WorldState world, Npc npc, Household household)
+    {
+        if (household.Dwelling is not { } dwelling) return null;
+        if (FullHouse(world, dwelling) is not { } full) return null; // enquanto cabe mais uma cama ninguém fica sem
+        foreach (var id in full.OnFloor)
+            if (id == npc.Id) return full.FloorRest;
+        if (npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep || npc.Interior is not { } inside || inside.Building != dwelling) return null;
+        foreach (var bed in full.Beds)
+            if (bed.Cell == inside.LocalCell && bed.Floor == inside.Floor.Value) return null; // o caso de quase toda noite, sem procurar o móvel sob o corpo
+        return world.FindBuilding(dwelling) is { } home && SleepPlace.Of(world, home, npc) is null ? full.FloorRest : null;
+    }
+
+    /// <summary>#182: a parte dos moradores do prédio que dorme no chão (0 a 1): a casa sem leito para todos é uma casa apinhada (<c>Quarter.HomeSqualor</c>).</summary>
+    public static double FloorShare(WorldState world, Building house) =>
+        FullHouse(world, house.Id) is { People: > 0 } full ? full.OnFloor.Length / (double)full.People : 0;
+
+    /// <summary>A casa que já não ganha cama nenhuma (chegou ao máximo do dado): o descanso do chão dela, quantos moram ali e quem não tem leito. Guardado por casa, porque a pergunta corre várias vezes por
+    /// pessoa a cada hora; refeito quando muda a casa, a mobília ou a gente dela (<see cref="Stamp"/>). Derivado, fora do hash.</summary>
+    private sealed class Sleepers
+    {
+        public Stamp At;
+        public double FloorRest;
+        public int People;
+        public NpcId[] OnFloor = [];
+        public FurnitureSpot[] Beds = [];
+        public IReadOnlyList<HomePiece>? Furniture;
+    }
+
+    /// <summary>De quando é a conta: o mundo, o catálogo, a casa (camas postas e obra) e os contadores do processo que andam quando muda uma planta, uma moradia ou quem mora com quem.</summary>
+    private readonly struct Stamp(WorldState world, ObjectCatalog catalog, Building home)
+    {
+        private readonly WorldState _world = world;
+        private readonly ObjectCatalog _catalog = catalog;
+        private readonly (int Beds, int Edit) _home = (home.FamilyBeds, home.Edit?.Version ?? -1);
+        private readonly (long Layouts, long Homes, long Residents) _process = (Building.LayoutVersion, Household.LocationVersion, Household.ResidentsVersion);
+
+        public bool Same(in Stamp other) => ReferenceEquals(_world, other._world) && ReferenceEquals(_catalog, other._catalog)
+            && _home.Beds == other._home.Beds && _home.Edit == other._home.Edit
+            && _process.Residents == other._process.Residents && _process.Homes == other._process.Homes && _process.Layouts == other._process.Layouts;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, Sleepers> SleepersByHome = [];
+
+    /// <summary>Quem dorme no chão da casa cheia; nulo nas outras: a pergunta de toda noite sai aqui, sem olhar a mobília.</summary>
+    private static Sleepers? FullHouse(WorldState world, BuildingId id)
+    {
+        if (world.ObjectCatalog is not { FamilyBeds: not null } catalog || world.FindBuilding(id) is not { FamilyBeds: > 0 } home) return null;
+        // lido antes de contar: a mudança no meio da conta a refaz na próxima pergunta
+        var now = new Stamp(world, catalog, home);
+        if (SleepersByHome.TryGetValue(home, out var known) && known.At.Same(now)) return known;
+        if (catalog.FamilyBedsFor(home.BuildingTypeId) is not { FloorRest: { } rest } rule || home.FamilyBeds < rule.Max) return null;
+
+        int people = 0, floor = 0, all = 0;
+        var families = world.HouseholdsIn(home.Id);
+        for (int f = 0; f < families.Count; f++) all += families[f].Members.Count;
+        Span<NpcId> onFloor = all <= 64 ? stackalloc NpcId[64] : new NpcId[all];
+        for (int f = 0; f < families.Count; f++)
+        {
+            var members = families[f].Members;
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (world.FindNpc(members[i]) is not { IsAlive: true } npc) continue;
+                people++;
+                if (PieceOf(world, npc, families[f], home) is null) onFloor[floor++] = npc.Id;
+            }
+        }
+
+        known ??= SleepersByHome.GetOrCreateValue(home);
+        if (!onFloor[..floor].SequenceEqual(known.OnFloor)) known.OnFloor = onFloor[..floor].ToArray(); // quase sempre os mesmos: a mudança foi noutra casa
+        var pieces = HomeFurniture.Of(home, catalog);
+        if (!ReferenceEquals(known.Furniture, pieces)) (known.Furniture, known.Beds) = (pieces, BedsOf(world, home, catalog, pieces));
+        (known.At, known.FloorRest, known.People) = (now, rest, people);
+        return known;
+    }
+
+    /// <summary>Onde o corpo se deita em cada cama da casa.</summary>
+    private static FurnitureSpot[] BedsOf(WorldState world, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces)
+    {
+        var beds = new List<FurnitureSpot>();
+        foreach (var spot in SleepPlace.SpotsOf(catalog, pieces))
+            if (spot is { IsBed: true } bed && home.Position is { } origin && LyingOn(world, home, catalog, origin, bed) is { } at) beds.Add(at);
+        return [.. beds];
+    }
+
     /// <summary>A cama do morador; se todas têm dono e ainda cabe, põe mais uma na casa. Nulo sem a regra ou sem lugar para mais uma.</summary>
     private static SleepPlace.Spot? PieceOf(WorldState world, Npc npc, Household household, Building home) => PlaceOf(world, npc, household, home).Bed;
 

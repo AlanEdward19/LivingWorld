@@ -16,6 +16,7 @@ extends RefCounted
 const DEV_STEPS := "res://Scenes/dev_steps.gd"
 const CREATOR_STEPS := "res://Scenes/dev/creator_steps.gd" ## #46: family, plan, powers e os cliques dos editores
 const REEL_STEPS := "res://Scenes/dev/reel_steps.gd" ## #591: rec, cut, snap e createplay da gravação de gameplay
+static var reel: Callable = func(): return load(REEL_STEPS) ## os testes trocam
 
 
 ## #536: a medida começada no menu vai para o app (o passo `meter:rótulo` do jogo procura nele).
@@ -60,6 +61,8 @@ static func run(boot: Node, steps: Array) -> void:
 		var arg: String = step.substr(name.length() + 1) if ":" in step else "" # #539: tudo depois do 1º ":" (shot:C:/… no Windows)
 		var menu = boot.menu
 		match name:
+			"menu": # #1032: só marca o roteiro; no caso geral lia o `reel_steps.gd` (e os poderes), e a abertura medida dobrava
+				pass
 			"wait":
 				await boot.get_tree().create_timer(float(arg)).timeout
 			"meter": # #536: a medida nasce no menu (Continuar → mundo inteiro); passa ao app quando ele existe (o `meter:` do jogo a acha)
@@ -91,7 +94,7 @@ static func run(boot: Node, steps: Array) -> void:
 			"surprise":
 				await menu.wizard.surprise()
 			"period": # #529: `period:grande-metropole` escolhe o preset do Novo mundo pelo id (vila-pequena, cidade-media, grande-metropole)
-				if not await load(REEL_STEPS).choose_period(boot, arg):
+				if not await reel.call().choose_period(boot, arg):
 					return
 			"pack":
 				menu.wizard.pack_picker.toggle(arg, true)
@@ -172,7 +175,7 @@ static func run(boot: Node, steps: Array) -> void:
 			_: # #591: os passos da gravação; `createplay` abre o jogo e o resto do roteiro segue nele
 				if name.begins_with("creator-"):
 					await load(CREATOR_STEPS).run(boot, name.trim_prefix("creator-"), arg)
-				elif await load(REEL_STEPS).run_menu_step(boot, name, arg):
+				elif await reel.call().run_menu_step(boot, name, arg):
 					_hand_meter(boot)
 					await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
 					return
