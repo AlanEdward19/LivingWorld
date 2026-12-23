@@ -96,7 +96,7 @@ internal static class Justice
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return new CrimeOutcome(-1, 0, -1);
         var rules = world.CrimeRules.Justice;
         long now = ctx.CurrentTick;
-        var present = world.AliveNpcIndex.At(where).Where(n => n.Id != offender.Id).OrderBy(n => n.Id.Value).ToList();
+        var present = LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Of(world, offender, where, motive); // #825: o golpe de poder se vê de longe
         var named = new SortedDictionary<long, int>();
         var knowers = new List<CaseKnower>();
         int seers = 0;
