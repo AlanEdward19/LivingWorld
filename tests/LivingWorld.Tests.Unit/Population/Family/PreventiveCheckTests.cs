@@ -296,7 +296,7 @@ public class PreventiveCheckTests
         var events = RunMonths(world, 120);
 
         var gone = Assert.Single(events, e => e.Kind == WorldEventKind.Emigrated);
-        Assert.Equal($"{youth.Id.Value}|fora", gone.Payload);
+        Assert.Equal($"{youth.Id.Value}|fora|{youth.City.Value}", gone.Payload);
         Assert.True(youth.Emigrated);
         Assert.False(youth.IsAlive);
         Assert.DoesNotContain(youth.Id, world.FindHousehold(mother.Household!.Value)!.Members);
@@ -377,7 +377,7 @@ public class PreventiveCheckTests
         var gone = RunMonths(world, 120).First(e => e.Kind == WorldEventKind.Emigrated);
 
         var newHome = world.FindHousehold(youth.Household!.Value)!;
-        Assert.Equal($"{youth.Id.Value}|{other.Id.Value}", gone.Payload);
+        Assert.Equal($"{youth.Id.Value}|{other.Id.Value}|{home.Id.Value}", gone.Payload);
         Assert.True(youth.IsAlive && !youth.Emigrated);
         Assert.Equal((other.Id, 1, 37L), (newHome.PendingRelocationCity!.Value, newHome.Members.Count, youth.Wallet.Amount));
         Assert.DoesNotContain(youth.Id, house.Members);

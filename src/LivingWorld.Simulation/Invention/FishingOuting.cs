@@ -116,12 +116,14 @@ public static class FishingOuting
         var craft = Gear.CraftOf(world, npc, f.HouseholdId);
         if (craft.SpeedMmS <= 0) return; // sem a peça à mão, a tarde passou e nada veio
         int unitG = rules.UnitGramsOf(Fish(world).Id);
-        double grams = Math.Min(Fishing.GramsPerHour(world, npc.City, craft) * hours * (0.75 + 0.5 * ctx.DrawFor("fishing-luck", unchecked(npc.Id.Value * 1_000_003L + now))),
+        double skilled = Population.Trades.TradeWork.Output(world, npc, Domain.Population.Trades.TradeActivity.Fishing); // #96: quem sabe tira mais
+        double grams = Math.Min(Fishing.GramsPerHour(world, npc.City, craft) * skilled * hours * (0.75 + 0.5 * ctx.DrawFor("fishing-luck", unchecked(npc.Id.Value * 1_000_003L + now))),
             Math.Max(0, craft.PayloadG - ledger.CarriedGrams(npc.Id.Value, rules)));
         long units = CropSystem.RoundStochastic(grams / unitG, ctx, "fishing-catch", npc.Id.Value, now);
         units = Math.Min(units, Fishing.Take(world, npc.City, units * unitG) / unitG);
         if (units <= 0) return;
         ledger.Carry(npc.Id.Value, Fish(world).Id, (int)units);
+        Population.Trades.TradeWork.Note(world, npc, Domain.Population.Trades.TradeActivity.Fishing, hours); // #96: a pescaria que deu peixe é prática
         world.RecordResourceProduced(Fish(world), units);
         world.InventionTally.FishGrams += units * unitG;
         world.InventionTally.FishFoodUnits += units;

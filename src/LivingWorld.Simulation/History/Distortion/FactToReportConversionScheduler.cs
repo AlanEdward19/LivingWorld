@@ -37,9 +37,9 @@ public sealed class FactToReportConversionScheduler : ISimulationSystem
     {
         if (!world.HistoryRules.Enabled) return;
 
-        foreach (var fact in world.Facts.OrderBy(f => f.Id.Value))
+        foreach (var factId in world.HistoryIndex.ByEntity(witnessId))
         {
-            if (!fact.Participants.Contains(witnessId)) continue;
+            if (world.FindFact(factId) is not { } fact) continue;
             if (LivingMemoryWindow.HasLivingWitness(fact, world)) continue;
 
             foreach (var communityId in ResolveCommunities(fact, world))

@@ -62,6 +62,30 @@ public class FishingOutingTests
         Assert.Equal(with.Produced, with.InWorld + with.Eaten);
     }
 
+    /// <summary>#96: com ofícios emergentes ligados, as horas da pescaria que deu peixe são a prática de quem pesca.</summary>
+    [Fact]
+    public void The_hours_at_the_water_are_the_practice_a_trade_is_born_from()
+    {
+        long Hours(bool craft)
+        {
+            var (world, clock, ctx) = NewWorld();
+            world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+            var home = ByTheWater(world);
+            var npc = Fishing.Freest(world, home, world.InventionRules!)!;
+            home.Withdraw(new ResourceType(1), home.Stock.GetValueOrDefault(new ResourceType(1)) - (3L * home.Members.Count));
+            if (craft) InventionWorldTests.GiveCraft(world, npc);
+            Fishing.Month(world, ctx);
+            clock.Run(world, 10 * world.Calendar.HoursPerDay);
+            int i = world.Invention!.FisherIndex(npc.Id.Value);
+            long noted = world.TradeBook?.FindPractice(npc.Id.Value, "activity:Fishing")?.Hours ?? 0;
+            if (i >= 0) Assert.InRange(noted, 1, world.Invention.Fishers![i].HoursEver);
+            return noted;
+        }
+
+        Assert.True(Hours(craft: true) > 0);
+        Assert.Equal(0, Hours(craft: false));
+    }
+
     [Fact]
     public void Fish_spoils_day_by_day_at_its_own_rate_while_the_grain_stays()
     {
