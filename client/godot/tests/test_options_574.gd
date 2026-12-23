@@ -199,7 +199,7 @@ func test_the_space_detail_is_saved_and_clamped() -> void:
 
 ## #692 (revisão do #698): quem já usava X, H, N ou Y fica com a tecla; a ação nova vai para uma livre, sem repetir nem tomar outra.
 func test_the_keys_of_new_actions_give_way_to_what_the_player_had_chosen() -> void:
-	for old in [{"interact": KEY_X}, {"interact": KEY_H, "strike": KEY_N}, {"run": KEY_Y}, {"interact": KEY_X, "strike": KEY_H, "chat": KEY_N, "goals": KEY_Y}]:
+	for old in [{"interact": KEY_X}, {"interact": KEY_H, "strike": KEY_N}, {"run": KEY_Y}, {"interact": KEY_X, "strike": KEY_H, "chat": KEY_N, "goals": KEY_Y}, {"strike": KEY_F2}, {"interact": KEY_X, "camera": KEY_F2}]:
 		var kept := PlayPrefs.sanitize(old)
 		for id in old:
 			eq(kept.get(id), old[id], "%s: a escolha do jogador fica" % [old])
