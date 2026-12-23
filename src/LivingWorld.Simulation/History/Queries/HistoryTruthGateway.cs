@@ -21,15 +21,9 @@ public static class HistoryTruthGateway
         if (scope is null)
             return Result<IReadOnlyList<TruthFactView>>.Fail(ForbiddenError);
 
-        var facts = new List<TruthFactView>();
-        foreach (var fact in world.Facts.OrderBy(f => f.Id.Value))
-        {
-            if (fact.Tick < fromTick) continue;
-            var found = HistoryTruthQuery.GetFact(world, fact.Id);
-            if (!found.IsSuccess) continue;
-            facts.Add(ViewOf(found.Value!));
-        }
-        return Result<IReadOnlyList<TruthFactView>>.Ok(facts);
+        // Uma passada: buscar cada fato pelo id outra vez custava o quadrado da história, com o tick parado à espera.
+        return Result<IReadOnlyList<TruthFactView>>.Ok(world.Facts
+            .Where(f => f.Tick >= fromTick).OrderBy(f => f.Id.Value).Select(ViewOf).ToList());
     }
 
     internal static TruthFactView ViewOf(Domain.History.Fact f) => new(

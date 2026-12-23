@@ -45,7 +45,9 @@ O tempo entra e sai em `…Ms`, como em toda a API v2 (a issue dizia `fromTick`)
 
 ## Dado guardado e desempenho
 
-Nenhum campo novo no mundo salvo e nada no tick. As consultas são lineares no que leem.
+Nenhum campo novo no mundo salvo e nada no tick. Melhor de 5, com 500 pessoas, 20 mil fatos e 10 mil relatos: entidades 0,09 ms,
+marcantes 0,43 ms, um evento 0,17 ms, a Verdade inteira 2,5 ms. `/history/truth` levava 298 ms nesse mundo, porque procurava cada fato
+na lista inteira; passou a ler numa passada só, junto com a rota nova.
 
 ## Fora de escopo
 
