@@ -24,6 +24,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.AnimalHunted] = "Alguém voltou da mata com caça",
             [WorldEventKind.HuntingAccident] = "Alguém se feriu caçando",
             [WorldEventKind.GranarySale] = "O dono do celeiro vendeu a sobra da safra",
+            [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
+            [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
+            [WorldEventKind.CrossingWentWrong] = "Uma travessia entre universos deu errado",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",
@@ -64,6 +67,10 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.VocationChosen] = "Um jovem escolheu o seu ofício",
             [WorldEventKind.DesignPrototyped] = "Alguém fez funcionar uma coisa nova",
             [WorldEventKind.PrototypeFailed] = "Uma tentativa de construir algo falhou",
+            [WorldEventKind.PrototypeStarted] = "Alguém começou a fazer uma coisa nova com as próprias mãos",
+            [WorldEventKind.PrototypeStalled] = "Uma peça nova ficou parada, sem ninguém na bancada",
+            [WorldEventKind.PrototypeResumed] = "Quem fazia uma peça nova voltou à bancada",
+            [WorldEventKind.PrototypeEnded] = "O trabalho numa peça nova acabou",
             [WorldEventKind.DesignLearned] = "Alguém aprendeu a fazer o que outro sabia",
             [WorldEventKind.UnwedPregnancy] = "Uma moça solteira apareceu grávida",
             [WorldEventKind.DesignSold] = "Alguém comprou uma coisa que outro fez",
@@ -146,6 +153,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
+            [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
         };
 
     public static string Describe(WorldEventKind kind) =>

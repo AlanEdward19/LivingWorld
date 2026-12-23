@@ -420,15 +420,6 @@ public enum WorldEventKind
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
 
-    /// <summary>#167: um animal foi caçado por gente — payload: <c>animalId|caçadorId|espécie|unidadesDeCarne</c>.</summary>
-    AnimalHunted,
-
-    /// <summary>#167: quem caçava voltou ferido — payload: <c>caçadorId|saúdePerdida</c>.</summary>
-    HuntingAccident,
-
-    /// <summary>#167: o dono do celeiro vendeu o que não valia guardar — payload: <c>fazendaId|anosGuardadosMilli|celeiro|àsCasas|raçãoECerveja</c>.</summary>
-    GranarySale,
-
     /// <summary>#688: quem vive no mundo viu um sinal no céu — payload: <c>eventoId|tipo (SolarEclipse, LunarEclipse, Comet, SolarStorm,
     /// Supernova, Impact = o corpo vindo)|força em milésimos</c>.</summary>
     SkySign,
@@ -452,6 +443,43 @@ public enum WorldEventKind
     /// <summary>ADR-0073: o portador aprendeu uma forma nova — payload: <c>npcId|poderId|formaId|regra</c> (a regra do dado que valeu).</summary>
     PowerFormLearned,
 
-    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId|x|y</c>.</summary>
+    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId (0 = ninguém, o vento)|x|y</c>.</summary>
     StructureDamaged,
+
+    /// <summary>#196: alguém começou um protótipo na bancada — payload: <c>npcId|cidadeId|etapa|x|y|minutos</c> (o lugar da montagem).</summary>
+    PrototypeStarted,
+
+    /// <summary>#196: o protótipo está há dias sem ninguém na bancada — payload: <c>npcId|cidadeId|etapa|x|y|motivo</c> (doenca, fome, sede,
+    /// tempo, obra, sem-tempo).</summary>
+    PrototypeStalled,
+
+    /// <summary>#196: a pessoa voltou à bancada parada — payload: <c>npcId|cidadeId|etapa|x|y|diasParado</c>.</summary>
+    PrototypeResumed,
+
+    /// <summary>#196: o protótipo acabou — payload: <c>npcId|cidadeId|etapa|x|y|como|designId|dias</c> (como: funcionou, falhou, morte, mudou,
+    /// largou; designId 0 = nenhum).</summary>
+    PrototypeEnded,
+
+    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
+    TravelerDeparted,
+
+    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
+    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
+    TravelerArrived,
+
+    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
+    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
+    CrossingWentWrong,
+
+    /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
+    WindStorm,
+
+    /// <summary>#167: um animal foi caçado por gente — payload: <c>animalId|caçadorId|espécie|unidadesDeCarne</c>.</summary>
+    AnimalHunted,
+
+    /// <summary>#167: quem caçava voltou ferido — payload: <c>caçadorId|saúdePerdida</c>.</summary>
+    HuntingAccident,
+
+    /// <summary>#167: o dono do celeiro vendeu o que não valia guardar — payload: <c>fazendaId|anosGuardadosMilli|celeiro|àsCasas|raçãoECerveja</c>.</summary>
+    GranarySale,
 }

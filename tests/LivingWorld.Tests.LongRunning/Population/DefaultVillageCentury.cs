@@ -5,6 +5,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Performance;
 using LivingWorld.Tests.Shared.Population;
 
 namespace LivingWorld.Tests.LongRunning.Population;
@@ -28,7 +29,11 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        int[]? DeathsByMonth = null, int Starved = 0, int[]? SickByMonth = null); // #167: por mês do ano, nos cem anos: mortes, doentes no fim do mês; e mortes de fome
+        int[]? DeathsByMonth = null, int Starved = 0, int[]? SickByMonth = null) // #167: por mês do ano, nos cem anos: mortes, doentes no fim do mês; e mortes de fome
+    {
+        /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
+        public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
+    }
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -158,6 +163,7 @@ public static class DefaultVillageCentury
         alive[0] = real.Npcs.Count(n => n.IsAlive);
         cv[0] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
         var sick = new int[12];
+        var snapshot = new List<SnapshotPlateau.Sample>();
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
         for (int year = 1; year <= CenturyYears; year++)
@@ -174,6 +180,7 @@ public static class DefaultVillageCentury
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;
+            if (year % SnapshotPlateau.SampleYears == 0) snapshot.Add(SnapshotPlateau.Observe(real, year));
             if (year == SkillByAgeScenarioTests.Years && seed <= SkillByAgeScenarioTests.Seeds)
                 skill = SkillByAgeScenarioTests.CurveOf(real, start);
             if (year == DefaultVillageSeed42.GenerationsYears)
@@ -194,7 +201,8 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, counter.DeathsByMonth, counter.Starved, sick);
+            skill, children60, employed60, counter.DeathsByMonth, counter.Starved, sick)
+        { Snapshot = snapshot.ToArray() };
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>
