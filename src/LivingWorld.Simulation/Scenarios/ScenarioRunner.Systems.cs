@@ -51,14 +51,13 @@ public static partial class ScenarioRunner
     /// cref="CourtshipSystem"/> entra antes de <see cref="NatalitySystem"/> (casal formado no
     /// cortejo é quem a natalidade consome via <c>Npc.Spouse</c>).</summary>
     public static IReadOnlyList<ISimulationSystem> DefaultSystems(
-        IReadOnlyList<PeriodTransformationRule>? periodTransformationRules = null,
         ConversationSessionStore? conversationSessions = null,
         ChronicleGenerationSystem? chronicles = null,
         ExtraordinaryScenarioData? extraordinary = null)
     {
         var systems = new List<ISimulationSystem>
         {
-        new PeriodEvolutionSystem(periodTransformationRules ?? []),
+        new PeriodEvolutionSystem(),
         new ClimateYearSystem(),
         new LivingWorld.Simulation.Cosmos.CosmosSystem(), // #688: agenda o que vem do céu (sem o bloco Cosmos, sai na primeira linha)
         new WeatherSystem(), // AD-180: o tempo do dia antes de quem o lê

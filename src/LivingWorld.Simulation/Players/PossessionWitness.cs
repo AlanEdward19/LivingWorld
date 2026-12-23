@@ -140,11 +140,8 @@ public static class PossessionWitness
         else if (world.CrimeOn
                  && LivingWorld.Simulation.Crime.Violence.Propensity(world, world.CrimeRules!.Violence, observer, now) >= rules.ViolentPropensity)
         {
-            how = "ataque";
-            if (observer.CurrentLocation == body.CurrentLocation || (observer.Household is { } oh && oh == body.Household))
-                LivingWorld.Simulation.Crime.Violence.Fight(world, ctx, observer, body, "possessao",
-                    ctx.OneShot($"possession-strike-{observer.Id.Value}-{body.Id.Value}-{now}"));
-            else s.Vigil = true; // longe: fica de olho até achar o corpo
+            PossessionPursuit.React(world, ctx, s, observer, body); // #954: ao alcance bate; longe, vai até ele; perdendo-o de vista, vigia
+            return;
         }
         else
         {

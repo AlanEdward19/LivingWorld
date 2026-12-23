@@ -118,7 +118,7 @@ public sealed class LodgingSystem : ISimulationSystem
 
             if (best is null) continue;
 
-            household.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+            world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
             if (!tenants.TryGetValue(best.Id, out var list))
                 tenants[best.Id] = list = [];
             list.Add(household);

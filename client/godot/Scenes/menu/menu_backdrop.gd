@@ -330,7 +330,7 @@ func _place() -> void:
 	if not stage.land.is_empty():
 		sky.set_land(stage.land[0], stage.land[1])
 	if not stage.season.is_empty():
-		sky.set_season(stage.season)
+		sky.set_season(stage.season[0], stage.season[1])
 	day.hold(village.dusk(climate))
 	_sunset()
 	var env := day.environment
