@@ -1,10 +1,10 @@
 {
   "items": [
     {
-      "bornAtMs": "number",
+      "bornAtMs?": "number",
       "id": "string",
       "kind": "string",
-      "label": "string"
+      "label?": "string"
     }
   ],
   "total": "number"

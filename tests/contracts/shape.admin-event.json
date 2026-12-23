@@ -3,26 +3,26 @@
   "documents": [
     {
       "atMs": "number",
-      "community": "string",
+      "community?": "string",
       "id": "number",
       "inCanon": "boolean",
       "lost": "boolean",
-      "medium": "string",
+      "medium?": "string",
       "text": "string",
-      "toldAtMs": "number",
-      "toldMagnitude": "number",
+      "toldAtMs?": "number",
+      "toldMagnitude?": "number",
       "toldParticipants": [
         "number"
       ],
       "type": "string",
-      "version": "number"
+      "version?": "number"
     }
   ],
   "fact": {
     "atMs": "number",
     "id": "number",
     "kind": "string",
-    "location": "null",
+    "location?": "string",
     "participants": [
       "number"
     ],
