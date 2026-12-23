@@ -33,7 +33,7 @@ public static class SocialOuting
     internal static bool IsGatheringPlace(WorldState world, Npc npc, CellCoord cell, MarketIndex marketIndex)
     {
         if (world.FindCity(npc.City) is { } city && city.Location == cell) return true;
-        if (marketIndex.NearestTo(cell) is { } market && market.Location == cell) return true;
+        if (marketIndex.IsMarketAt(cell)) return true;
         return !LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.DoorbellVisits(world) && KnownHome(world, npc, cell);
     }
 
