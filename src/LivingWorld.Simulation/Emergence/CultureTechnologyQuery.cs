@@ -17,7 +17,7 @@ public static class CultureTechnologyQuery
         if (!known) return Result<IReadOnlyList<TechnologyView>>.Fail(UnknownCulture);
 
         IReadOnlyList<TechnologyView> views = world.Technologies
-            .Where(t => t.Culture == culture && t.DiscoveredAtTick >= fromTick)
+            .Where(t => LivingWorld.Simulation.Cultures.CultureMechanic.Knows(world, t, culture) && t.DiscoveredAtTick >= fromTick)
             .Select(t => new TechnologyView(
                 t.Category, t.Vector.Axes.ToArray(), t.Vector.Key, t.DiscoveredAtTick, t.IsVariation, t.VariationOfKey, t.AdoptedBy.Count))
             .ToList();

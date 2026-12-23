@@ -59,7 +59,7 @@ public sealed class TechDiscoverySystem : ISimulationSystem
             }
 
             var vector = Compose(rules, pressure.MeanTicks, bestSkill, stock, ctx.OneShot($"emergence-{city.Id.Value}-{year}"));
-            var culture = people[0].Culture;
+            var culture = LivingWorld.Simulation.Cultures.CultureMechanic.DominantOf(world, city.Id, people[0].Culture);
             ctx.ScheduleEvent(
                 ctx.CurrentTick + rules.PrototypeTicks, SystemName,
                 $"{city.Id.Value}|{culture.Id.ToString(CultureInfo.InvariantCulture)}|{vector.Key}");
@@ -91,7 +91,7 @@ public sealed class TechDiscoverySystem : ISimulationSystem
         int nearest = int.MaxValue;
         foreach (var known in world.Technologies)
         {
-            if (known.Culture != culture || known.Category != EmergenceRules.MobilityCategory) continue;
+            if (!LivingWorld.Simulation.Cultures.CultureMechanic.Knows(world, known, culture) || known.Category != EmergenceRules.MobilityCategory) continue;
             int distance = known.Vector.DistanceTo(vector);
             if (distance < nearest) { nearest = distance; variationOf = known.Vector.Key; }
         }
@@ -198,7 +198,8 @@ public sealed class TechDiscoverySystem : ISimulationSystem
             foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
             {
                 if (adopters.Contains(city.Id) || !residents.TryGetValue(city.Id, out var people)) continue;
-                if (people[0].Culture != tech.Culture) continue;
+                if (!LivingWorld.Simulation.Cultures.CultureMechanic.Knows(world, tech,
+                    LivingWorld.Simulation.Cultures.CultureMechanic.DominantOf(world, city.Id, people[0].Culture))) continue;
                 if (HasTieTo(world, people, adopters, rules.SpreadAffinity)) newcomers.Add(city.Id);
             }
             if (newcomers.Count == 0) continue;

@@ -102,11 +102,12 @@ public sealed record VocationRules
     public static double FitMultiplier(double effectPerSd, double aptitude) => 1.0 + effectPerSd * Math.Clamp(aptitude, -2, 2);
 
     /// <summary>Força com que a casa empurra o filho para o próprio ofício, em [0,1]: a norma, o quanto quem cria é tradicional
-    /// (pouca abertura), cumpridor e autoritário (pouca amabilidade), e o negócio próprio.</summary>
-    public double PressureOf(Personality rearer, bool ownsBusiness)
+    /// (pouca abertura), cumpridor e autoritário (pouca amabilidade), e o negócio próprio. <paramref name="norm"/> (#115): o quanto a
+    /// cidade cobra que o filho siga a casa, sobre a norma da época (1 = a do cenário).</summary>
+    public double PressureOf(Personality rearer, bool ownsBusiness, double norm = 1)
     {
         double authority = ((TraitMid - rearer.Openness) + (rearer.Conscientiousness - TraitMid) + (TraitMid - rearer.Agreeableness)) / 150.0;
-        double force = ParentalPressure * (1 + authority) * (ownsBusiness ? OwnerPressureBoost : 1.0);
+        double force = ParentalPressure * norm * (1 + authority) * (ownsBusiness ? OwnerPressureBoost : 1.0);
         return Math.Clamp(force, 0, 1);
     }
 
