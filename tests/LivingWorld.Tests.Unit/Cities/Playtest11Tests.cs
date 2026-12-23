@@ -195,6 +195,25 @@ public class Playtest11Tests
         Assert.Equal(lit, LitIn(world, marina, "sala").Length > 0);
     }
 
+    /// <summary>#540: a janela vista da rua é a luz da casa no motor: acesa com gente acordada na sala, e escura com a mesma gente acordada quando nenhuma lâmpada está ligada.</summary>
+    [Fact]
+    public void The_window_seen_from_the_street_is_the_lamp_of_the_house()
+    {
+        var (world, clock, _, marina, rafael) = Playing(startHour: 21);
+        CriticalNeeds.SetFreeWill(world, marina, false);
+        Stand(world, rafael, "quarto");
+        Stand(world, marina, "sala");
+        RunMin(world, clock, 10);
+        var home = HomeLife.HomeOf(world, marina)!;
+        bool Window() => LivingWorld.Api.Visual.Scope.LivingScopeProjector.Build(world, new LivingWorld.Api.Visual.Scope.VisualScope(LivingWorld.Api.Visual.Scope.VisualScopeKind.City, world.ActiveCities().First().Id.ToString()))
+            .BuildingStates.Single(b => b.BuildingId == home.Id.Value).Lit;
+
+        Assert.NotEmpty(LitIn(world, marina, "sala"));
+        Assert.True(Window());
+        foreach (var light in world.Lights!.On.ToList()) world.SetLight(light.Building, light.Piece, false);
+        Assert.False(Window());
+    }
+
     // --- 3. o dinheiro do dia 1 ---
 
     [Fact]

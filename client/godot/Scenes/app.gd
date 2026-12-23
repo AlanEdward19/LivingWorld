@@ -616,6 +616,7 @@ func _process(delta: float) -> void:
 		var iso_city: bool = store.kind == "City" and rig.mode == rig.ISO and not rig.build_view and not stage.active
 		world_view.terrain.cut_view(rig.target if iso_city else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
 		world_view.weather.shelter(_open_house_box()) # #540: não chove dentro da casa aberta
+		world_view.weather.set_daylight(day_cycle.daylight())
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
