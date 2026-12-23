@@ -2,7 +2,8 @@
 
 Mede se as pessoas do mundo parecem vivas: nem todas iguais e paradas, nem agindo ao acaso. É a seção
 "indivíduos" do `civ-report` ([observatório](civilization-observatory.md)). **Só lê**: o hash do mundo é o mesmo com e sem
-ela, e a conta acontece entre um tick e outro. Se alguém acha o mundo divertido de assistir continua sendo julgamento humano.
+ela. Horas, laços e casa são lidos entre um tick e outro; motivos e eventos de vida são anotados quando acontecem, só com o observador
+ligado. Se alguém acha o mundo divertido de assistir continua sendo julgamento humano.
 
 ## Como rodar
 
@@ -10,7 +11,8 @@ ela, e a conta acontece entre um tick e outro. Se alguém acha o mundo divertido
 bash scripts/civ-report.sh scenarios/default.json 1 20 10
 ```
 
-A tela mostra mediana e faixa de cada métrica, a mediana gravada e as linhas `DESVIO`. O JSON traz `individuals` por
+A tela mostra mediana e faixa de cada métrica, a mediana gravada e as linhas `DESVIO`. Só há comparação com as mesmas sementes e anos da
+régua; com outros, a tela diz por quê. O JSON traz `individuals` por
 semente e `summary.individuals` (`median`, `min`, `max`).
 
 ## Amostra
@@ -38,7 +40,8 @@ semente e `summary.individuals` (`median`, `min`, `max`).
 | `life_diversity` | fração de anos × estados (ofício, emprego, união, filhos, oficina) em que duas vidas diferem | 0 | acaso |
 
 O motivo sai do rastro real da decisão: na urgente, cada termo da ação vencedora pesa pelo tamanho que teve na soma; na calma, vale a
-rotina ou o que a trocou (despensa, humor, cérebro). Termo novo em `UtilityTerm` sem motivo reprova em teste.
+rotina ou o que a trocou: despensa (plano), luto e vergonha (emoção), cólica, adolescência e cérebro (jeito de ser). A ceia antes de
+dormir é rotina. O que o corpo ou a percepção muda depois da escolha (náusea, refeição servida) não entra. Termo novo em `UtilityTerm` sem motivo reprova em teste.
 
 ## Régua: `tests/baselines/npc-liveliness.json`
 
@@ -47,12 +50,15 @@ Mediana, mínimo e máximo de 20 sementes: vila padrão (10 anos) e cenário de 
 1. A issue que mexe em pessoas declara **qual métrica move e em que direção**, e mostra a tabela antes e depois.
 2. As chaves `guard_*` vão junto: população, emprego, dias de despensa, mortes de fome e despertares por pessoa-dia (o custo).
    Mais variedade com a vila pior é `DESVIO`.
-3. A faixa tem teto: um mundo sintético ocioso cai abaixo dela e um ao acaso passa acima, em cada métrica
-   (`LivelinessMutationTests`).
-4. Mudança de propósito regrava com `bash scripts/refresh-world-hashes.sh`, e o PR explica por quê.
+3. `DESVIO` sai de três grupos de `LivelinessVerdict`: dez métricas com os dois lados (um mundo sintético ocioso cai abaixo da faixa e um
+   ao acaso passa acima, em `LivelinessMutationTests`); `bonds_outside`, `isolated` e `idle_unexplained`, só pelo lado morto; e as
+   `guard_*`. As outras métricas ajudam a achar a causa e não dão alarme.
+4. O alarme é largo: a mediana da corrida contra o mínimo e o máximo das sementes. Mudança menor aparece na tabela antes e depois.
+5. Mudança de propósito regrava com `bash scripts/refresh-world-hashes.sh`, e o PR explica por quê.
 
 ## Retrato de partida (2026-12-23)
 
-- Vila padrão: 19% dos despertares mantêm a ação (eram 42 a 45% no AD-126); 67% das decisões são rotina e 6% têm emoção no motivo.
-- **Cenário de referência**: 60% do tempo na estrada e, em algumas sementes, a vila morre em 2 anos. É o defeito da #141; com a
-  correção do PR 773 a estrada cai para 2%. Enquanto alguma semente se extingue, a faixa dele não serve de régua.
+- Vila padrão: 19% dos despertares mantêm a ação (eram 42 a 45% no AD-126); 71% das decisões são rotina e 2% têm
+  emoção no motivo.
+- **Cenário de referência**: 59% do tempo na estrada e, em algumas sementes, a vila morre no primeiro ano. É o defeito da #141, que o
+  PR 773 corrige. Enquanto alguma semente se extingue, a faixa dele não serve de régua, e o `civ-report` diz isso em vez de comparar.

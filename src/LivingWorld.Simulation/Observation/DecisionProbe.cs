@@ -33,10 +33,10 @@ internal sealed class DecisionProbe(LivelinessTally tally)
             if (_weights[i] > 0) tally.AddMotive((DecisionMotive)i, _weights[i] / total);
     }
 
-    /// <summary>Decisão sem urgência: a rotina, salvo se a despensa baixa, o humor ou o jeito da pessoa (o cérebro) trocou a ação.
-    /// Vale a última troca, a que ficou.</summary>
-    public void Calm(ActionType routine, ActionType afterMood, ActionType final) => tally.AddMotive(
-        final != afterMood ? DecisionMotive.Self
+    /// <summary>Decisão sem urgência: a rotina, salvo se a despensa baixa, o humor, o corpo ou o cérebro trocou a ação. Vale a última troca,
+    /// a que ficou. Cólica e adolescência são o jeito de ser, como em <see cref="MotiveOf"/>; a ceia antes de dormir é rotina.</summary>
+    public void Calm(ActionType routine, ActionType afterMood, bool byBody, bool byBrain) => tally.AddMotive(
+        byBrain || byBody ? DecisionMotive.Self
         : afterMood != routine ? DecisionMotive.Emotion
         : routine == ActionType.Buy ? DecisionMotive.Planning
         : DecisionMotive.Routine, 1);

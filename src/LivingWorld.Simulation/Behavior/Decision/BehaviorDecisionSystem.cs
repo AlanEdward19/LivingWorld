@@ -326,12 +326,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         candidate = ActionType.Idle;
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
-                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
+                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now, out bool byBody); // AD-138: luto e vergonha recolhem
+                    var afterMood = candidate; // #143: a ceia, logo abaixo, é costume da casa, não emoção
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
-                    var afterMood = candidate;
+                    var beforeBrain = candidate;
                     if (brainOn) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
-                    if (world.DecisionProbe is { Listening: true } probe) probe.Calm(beforeMood, afterMood, candidate); // #143
+                    if (world.DecisionProbe is { Listening: true } probe) probe.Calm(beforeMood, afterMood, byBody, byBrain: candidate != beforeBrain); // #143
                 }
 
                 if (MealTimeAtHome(world, npc, candidate, now)) candidate = ActionType.Eat; // AD-157b

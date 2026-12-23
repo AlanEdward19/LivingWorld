@@ -129,6 +129,68 @@ public class LivelinessMutationTests
         Assert.Equal("a vila piorou", finding.Meaning);
     }
 
+    [Theory]
+    [MemberData(nameof(Sentinels))]
+    public void Each_side_of_the_band_is_a_deviation_with_its_own_meaning(string metric)
+    {
+        var bands = LivelinessRuler.Bands(LivelinessRuler.Village);
+        Assert.Equal((metric, "abaixo da faixa: vida de menos"), Named(LivelinessVerdict.Compare(bands, Recorded(metric, b => b.Min - 0.001))));
+        Assert.Equal((metric, "acima da faixa: ruído"), Named(LivelinessVerdict.Compare(bands, Recorded(metric, b => b.Max + 0.001))));
+        Assert.Empty(LivelinessVerdict.Compare(bands, Recorded(metric, b => b.Max)));
+    }
+
+    private static (string, string) Named(IReadOnlyList<LivelinessFinding> findings) => (Assert.Single(findings).Metric, findings[0].Meaning);
+
+    [Fact]
+    public void People_who_only_know_family_and_work_and_stand_idle_for_no_reason_are_reported()
+    {
+        var bands = LivelinessRuler.Bands(LivelinessRuler.Village);
+        var medians = bands.ToDictionary(kv => kv.Key, kv => kv.Value.Median);
+        (medians["bonds_outside"], medians["isolated"], medians["idle_unexplained"]) = (0, 1, 1);
+        Assert.Equal(["bonds_outside", "isolated", "idle_unexplained"], LivelinessVerdict.Compare(bands, medians).Select(f => f.Metric));
+    }
+
+    [Theory]
+    [InlineData(1, 20, 10, null)]
+    [InlineData(2, 20, 10, "20 sementes a partir da 1")]
+    [InlineData(1, 2, 10, "20 sementes a partir da 1")]
+    [InlineData(1, 20, 2, "com 10 ano(s)")]
+    public void Another_run_is_never_compared_with_the_recorded_band(int firstSeed, int seeds, int years, string? reason)
+    {
+        string? why = LivelinessBaseline.WhyNotComparable(LivelinessRuler.Json, LivelinessRuler.Village, (ulong)firstSeed, seeds, years);
+        if (reason is null) { Assert.Null(why); return; }
+        Assert.Contains(reason, why);
+        var worse = new SortedDictionary<string, LivelinessBand>(StringComparer.Ordinal) { ["guard_population"] = new(0, 0, 0) };
+        var lines = LivelinessBaseline.Describe(worse, LivelinessRuler.Bands(LivelinessRuler.Village), why).ToList();
+        Assert.DoesNotContain(lines, l => l.StartsWith("DESVIO", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("sem comparação", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_band_recorded_with_an_extinct_seed_is_no_ruler()
+    {
+        var root = LivelinessRuler.Root;
+        root["Scenarios"]![LivelinessRuler.Village]!["Metrics"]!["guard_population"]!["Min"] = 0.0;
+        Assert.Contains("se extingue", LivelinessBaseline.WhyNotComparable(root.ToJsonString(), LivelinessRuler.Village, 1, 20, 10));
+    }
+
+    [Fact]
+    public void The_command_prints_the_section_of_the_individuals()
+    {
+        string file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            string output = WorkersProcess.RunDigest($"civ-report \"{CivilizationReportTests.ScenarioPath()}\" 1 1 1 \"{file}\"");
+            Assert.Contains("indivíduos: mediana", output);
+            Assert.Matches(@"(?m)^  day_entropy +\d", output);
+            Assert.Contains("sem comparação", output); // uma semente de um ano não é a corrida gravada
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     [Fact]
     public void The_command_line_section_names_each_metric_and_the_deviations()
     {

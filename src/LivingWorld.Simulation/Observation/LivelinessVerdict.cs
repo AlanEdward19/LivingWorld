@@ -14,6 +14,9 @@ public static class LivelinessVerdict
         "life_events", "life_diversity",
     ];
 
+    /// <summary>Sinais de mundo morto que só têm um lado ruim: cair (o primeiro) ou subir (os outros).</summary>
+    private static readonly string[] AliveMustNotFall = ["bonds_outside"], AliveMustNotRise = ["isolated", "idle_unexplained"];
+
     private static readonly string[] MustNotFall = ["guard_population", "guard_employment", "guard_pantry_days"];
     private static readonly string[] MustNotRise = ["guard_hunger_deaths", "guard_wakes_per_day"];
 
@@ -28,11 +31,23 @@ public static class LivelinessVerdict
                 else if (value > band.Max) findings.Add(new(name, value, band, "acima da faixa: ruído"));
             }
 
-        foreach (string name in MustNotFall)
-            if (Read(name) is var (value, band) && value < band.Min) findings.Add(new(name, value, band, "a vila piorou"));
-        foreach (string name in MustNotRise)
-            if (Read(name) is var (value, band) && value > band.Max) findings.Add(new(name, value, band, "a vila piorou"));
+        Falls(AliveMustNotFall, "abaixo da faixa: vida de menos");
+        Rises(AliveMustNotRise, "acima da faixa: vida de menos");
+        Falls(MustNotFall, "a vila piorou");
+        Rises(MustNotRise, "a vila piorou");
         return findings;
+
+        void Falls(string[] names, string meaning)
+        {
+            foreach (string name in names)
+                if (Read(name) is var (value, band) && value < band.Min) findings.Add(new(name, value, band, meaning));
+        }
+
+        void Rises(string[] names, string meaning)
+        {
+            foreach (string name in names)
+                if (Read(name) is var (value, band) && value > band.Max) findings.Add(new(name, value, band, meaning));
+        }
 
         (double, LivelinessBand)? Read(string name) =>
             baseline.TryGetValue(name, out var band) && medians.TryGetValue(name, out double value) ? (value, band) : null;

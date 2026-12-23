@@ -15,11 +15,11 @@ public static class CivilizationReportCommand
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
         File.WriteAllText(outputPath, json);
         Console.WriteLine($"civ-report: {seeds} seeds x {years} anos -> {outputPath}");
-        // #143: a faixa gravada vale para as sementes e os anos do arquivo; com outros, leia os desvios como indício.
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        var recorded = File.Exists(LivelinessBaseline.RelativePath)
-            ? LivelinessBaseline.Read(File.ReadAllText(LivelinessBaseline.RelativePath), Path.GetFileName(scenarioPath)) : null;
-        foreach (string line in LivelinessBaseline.Describe(LivelinessBand.Of(runs), recorded)) Console.WriteLine(line);
+        string scenario = Path.GetFileName(scenarioPath), baseline = File.Exists(LivelinessBaseline.RelativePath) ? File.ReadAllText(LivelinessBaseline.RelativePath) : "{}";
+        foreach (string line in LivelinessBaseline.Describe(LivelinessBand.Of(runs), LivelinessBaseline.Read(baseline, scenario),
+                     LivelinessBaseline.WhyNotComparable(baseline, scenario, firstSeed, seeds, years)))
+            Console.WriteLine(line);
         return 0;
     }
 
