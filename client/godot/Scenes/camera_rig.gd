@@ -97,6 +97,9 @@ const SLIDE_LEAD_M := 0.6 ## o deslize começa a esta folga do prédio: a câmer
 const SLIDE_OMEGA := 9.0 ## por segundo: o deslize entra e sai suave (o `reach` segura enquanto isso)
 const SLIDE_COMFORT := 0.75 ## o braço cheio que só desliza rente ao prédio e guarda isto da distância dispensa subir ou passar a ombro
 var _slide := Vector3.ZERO ## #655: o quanto o fim do caminho sai do pedido para correr rente ao prédio (mundo)
+const ENTER_S := 0.6
+const ENTER_ARM_SPEED := 10.0 ## unidades/s
+var _entering := 0.0 ## s restantes da entrada num prédio
 var _street_k := 1.0 ## #655: 1 na rua, 0 dentro de casa (suave): entrar em casa não corta de uma vez o deslize nem a mira de rente à parede
 var _slide_yaw := 0.0 ## e o giro da vista que isso dá: a câmera continua mirando o corpo
 const GROUND_CLEAR_M := 0.25 ## a câmera da 3ª pessoa nunca desce a menos disto do chão
@@ -753,7 +756,11 @@ func _spring_arm(delta: float) -> void:
 			arm = move_toward(arm, lerpf(arm, free, 1.0 - exp(-INDOOR_ARM_OMEGA * delta)), INDOOR_ARM_SPEED * delta) # #268: e nunca mais rápido que isto (cômodo grande ↔ pequeno)
 			_arm_hold = 0.0
 		else:
+			var was := arm
+			_entering = 0.0 if within.is_empty() else (ENTER_S if _opened.is_empty() else maxf(0.0, _entering - delta))
 			arm = _next_arm(free, cap, delta) if within else _street_arm(free, cap, delta)
+			if _entering > 0.0: # #655: acabou de entrar num prédio (a casa ainda não está em foco): o braço vem do tamanho da rua ao do cômodo sem salto
+				arm = maxf(arm, was - ENTER_ARM_SPEED * delta)
 		var blend := 1.0 - exp(-(4.0 if _trans > 0.0 else 8.0) * delta)
 		lift = lerpf(lift, plan.lift, blend)
 		shoulder = lerpf(shoulder, plan.shoulder, blend)
@@ -938,17 +945,17 @@ func third_offset() -> Vector3:
 func _next_reach(boxes: Array, delta: float) -> float:
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var offset := third_offset()
-	var glide := Vector3.ZERO if _indoor or _in_room else slide(head, offset, boxes, Grid.units(SLIDE_LEAD_M)) - offset
 	var home := _indoor or _in_room
+	var glide := slide(head, offset, boxes, Grid.units(REACH_PAD_M if home else SLIDE_LEAD_M)) - offset # em casa só o vizinho conta, e só se o plano o tocar
 	var street_goal := 0.0 if home else 1.0
 	_street_k = street_goal if delta <= 0.0 else move_toward(_street_k, street_goal, delta / INDOOR_TRANSITION_S)
 	_slide = glide if delta <= 0.0 else _slide.lerp(glide, 1.0 - exp(-(INDOOR_ARM_OMEGA if home else SLIDE_OMEGA) * delta))
 	var sliding := glide != Vector3.ZERO or _slide.length_squared() > 0.0000001
 	if not sliding:
 		_slide = Vector3.ZERO
-	elif not _indoor and not _in_room: # enquanto o deslize suave não chega, o que passa da folga estreita desliza na hora
+	else: # enquanto o deslize suave não chega, o que passa da folga estreita desliza na hora
 		_slide = slide(head, offset + _slide, boxes, Grid.units(REACH_PAD_M)) - offset
-	if delta > 0.0 and not _indoor and not _in_room:
+	if delta > 0.0 and not home:
 		_slide = _steady_way(offset, offset + _slide, delta) - offset
 	_way = atan2(offset.x + _slide.x, offset.z + _slide.z)
 	var goal := head + offset + glide # aonde o deslize chega: a folga larga conta ali, não no meio do caminho
@@ -967,7 +974,7 @@ func _next_reach(boxes: Array, delta: float) -> float:
 	var want := soft * length
 	var d := want
 	if _indoor or _in_room: # #655: dentro de casa o braço já tem a mola dele: o que a rua encurtou volta no mesmo ritmo, sem parar no vão da porta
-		d = minf(want, _reach_d + maxf((want - _reach_d) * (1.0 - exp(-INDOOR_ARM_OMEGA * 2.0 * delta)), length - _reach_len)) if want > _reach_d else want
+		d = minf(want, _reach_d + maxf((want - _reach_d) * (1.0 - exp(-INDOOR_ARM_OMEGA * 2.0 * delta)), length - _reach_len)) if want > _reach_d else want + (_reach_d - want) * exp(-REACH_SHORTEN * delta)
 	elif soft < 1.0 and want < _reach_d:
 		d = want + (_reach_d - want) * exp(-REACH_SHORTEN * delta)
 		_reach_hold = REACH_HOLD_S
