@@ -48,6 +48,7 @@ public class ItemPlacesTests
 
     private static long Stocked(WorldState world, ResourceType resource) =>
         world.Workplaces.Sum(w => w.Stock.GetValueOrDefault(resource)) + world.Households.Sum(h => h.Stock.GetValueOrDefault(resource))
+        + world.Cities.Sum(c => c.Stock.GetValueOrDefault(resource))
         + world.CropBatches.Where(c => c.CropResourceId == resource.Id).Sum(c => c.Barn + c.SeedReserve)
         + world.Invention!.CarriedTotal(resource.Id) + world.Invention.GroundTotal(resource.Id);
 
@@ -58,10 +59,10 @@ public class ItemPlacesTests
     public void Cargo_ten_years_every_item_has_one_owner_and_one_place_and_resources_balance_at_every_tick(ulong seed)
     {
         var losses = new Losses();
-        var rules = ScenarioRunner.DefaultInventionRules with { Cargo = new CargoRules() };
+        var rules = new CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules);
         var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: ScenarioRunner.RegionalCostWeights);
         clock = new WorldClock(ScenarioRunner.DefaultSystems(), clock.MaxIterationsPerTick, losses);
-        var resources = new[] { new ResourceType(1), new ResourceType(2), new ResourceType(4) };
+        var resources = new[] { 1, 2, 4, rules.Cargo!.GravelResourceId }.Concat(rules.Cargo.Materials.Select(m => m.Resource)).Select(id => new ResourceType(id)).ToArray();
         var initial = resources.ToDictionary(r => r, r => Stocked(world, r));
         long ticks = 10L * world.Calendar.HoursPerYear;
         int mostItems = 0, mostHeld = 0;
@@ -71,6 +72,10 @@ public class ItemPlacesTests
             if (Misplaced(world) is { } error) Assert.Fail($"seed {seed} tick {tick}: {error}");
             mostItems = Math.Max(mostItems, world.Invention!.Items.Count);
             mostHeld = Math.Max(mostHeld, world.Invention.Held?.Count ?? 0);
+            var tally = world.InventionTally;
+            long stored = world.Invention.Stored.Sum(s => s.Grams);
+            Assert.True(tally.MaterialGramsIn + tally.SalvagedGrams == tally.MaterialGramsUsed + tally.MaterialGramsLost + stored,
+                $"seed {seed} tick {tick} material: {tally.MaterialGramsIn} + {tally.SalvagedGrams} != {tally.MaterialGramsUsed} + {tally.MaterialGramsLost} + {stored}");
             foreach (var r in resources)
             {
                 long left = initial[r] + world.ResourceProduced.GetValueOrDefault(r);
@@ -78,6 +83,7 @@ public class ItemPlacesTests
                 Assert.True(left == right, $"seed {seed} tick {tick} recurso {r.Id}: {left} != {right}");
             }
         }
+        Assert.True(world.InventionTally.MaterialGramsUsed > 0, "nenhuma peça gastou material");
         Assert.True(mostItems > 0 && mostHeld > 0, $"o mundo precisa ter peças ({mostItems}) e gente com elas ({mostHeld}) para o teste dizer algo");
     }
 }

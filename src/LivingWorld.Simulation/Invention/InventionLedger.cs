@@ -36,6 +36,10 @@ public sealed class InventionLedger
     public List<DesignDemand> Demand { get; init; } = [];
     public List<FishStock> Fish { get; init; } = [];
 
+    /// <summary>#176: o que a natureza em volta de cada cidade ainda tem de cada material; nulo até a primeira colheita.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<MaterialStock>? Nature { get; set; }
+
     /// <summary>O que cada pessoa leva consigo (por pessoa e recurso) e as mentes ocupadas com o problema de carregar: frustração
     /// de quem teve a compra cortada pelo que cabe nos braços ou ficou com sede ou fome longe de casa (AD-147, por pessoa).</summary>
     public List<CarriedLoad> Carried { get; init; } = [];
@@ -698,6 +702,20 @@ public sealed class InventionLedger
         Version++;
     }
 
+    /// <summary>#176: o material guardado de uma casa que acabou passa para <paramref name="to"/>; sem ninguém (0), perde-se. Devolve
+    /// os gramas perdidos.</summary>
+    internal long MoveStored(long from, long to)
+    {
+        long lost = 0;
+        foreach (var row in Stored.Where(r => r.HouseholdId == from).ToList())
+        {
+            Store(from, row.MaterialId, -row.Grams);
+            if (to > 0) Store(to, row.MaterialId, row.Grams);
+            else lost += row.Grams;
+        }
+        return lost;
+    }
+
     private int StoredIndex(long householdId, int materialId)
     {
         int lo = 0, hi = Stored.Count - 1;
@@ -959,7 +977,7 @@ public sealed class InventionTally
     public long HomeForMealFromWork, HomeForMealFromOtherPlace, HomeForMealThirsty, HomeForMealFromOtherHome, HomeForMealSocial, HomeForMealIdle, HomeForMealTravel; // AD-157b: só diagnóstico
     public long HomeForMeal, CarrierCargoTrips, CarrierCargoGrams, CargoFrustrations, AwayFrustrations, StarvedAway, DehydratedAway;
     // AD-153: levar por terra
-    public long SpilledUnits, SpoiledSavedUnits, LunchesCut, LandCargoCapped, LandCargoGramsCut, HaulAttempts, HaulInventions, HaulPrototypeFailures, HaulTaught, HaulBuilt, HaulSales;
+    public long SpilledUnits, SpoiledSavedUnits, LunchesCut, MaterialGramsGathered, MaterialGramsIn, MaterialGramsUsed, MaterialGramsLost, MaterialShort, OrdersDropped, LandCargoCapped, LandCargoGramsCut, HaulAttempts, HaulInventions, HaulPrototypeFailures, HaulTaught, HaulBuilt, HaulSales;
     public long HaulTrips, HaulGramsBeyondBody, HaulDrag, HaulSkid, HaulRoll;
     public long HaulerRouteBlocked; // AD-176: compras em que a rota tinha terreno sem caminho demais para o veículo de terra
     // AD-168: o espólio de quem morre longe (deixados, mortos em casa com carga, idas para buscar, recolhidos pela casa, achados sem

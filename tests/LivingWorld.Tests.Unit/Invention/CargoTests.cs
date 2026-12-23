@@ -218,6 +218,82 @@ public class CargoTests
         Assert.True(held || world.FindHousehold(new(piece.HouseholdId)) is not null);
     }
 
+    /// <summary>O mesmo mundo e a mesma encomenda, com o material em casa, só na natureza ou em lugar nenhum: os minutos de trabalho que ela
+    /// pede e se em um ano fica pronta.</summary>
+    private static (long Minutes, bool Done) Build(string material)
+    {
+        const int wood = 1;
+        var cargo = new CargoRules { Materials = [new CargoMaterial(wood, 3, 12_500, MaterialSource.Land, material == "natureza" ? 100_000 : 1, 0)] };
+        var (world, ctx, _) = NewWorld(cargo.ApplyTo(ScenarioRunner.DefaultInventionRules with { ManufacturingNoisePm = 0 }));
+        var npc = Adults(world).First(n => n.Employer is null);
+        var home = HomeOf(world, npc);
+        foreach (var w in world.Workplaces) w.Withdraw(new ResourceType(3), w.Stock.GetValueOrDefault(new ResourceType(3)));
+        home.Withdraw(new ResourceType(3), home.Stock.GetValueOrDefault(new ResourceType(3)));
+        Assert.Equal(material == "natureza", RawMaterials.Left(world, npc.City, cargo.Materials[0]) >= 12_500);
+
+        var spec = world.InventionRules!.Material(wood)!;
+        var design = Design.Create([CarryInvention.NeedSized(spec, 20_000)!.Value], npc.Id.Value, 1, 0, 0, DesignOrigin.Invented);
+        Assert.True(PhysicsEvaluator.Contain(design.Parts, world.InventionRules).Works);
+        world.Invention!.AddDesign(design);
+        world.Invention.MarkCarryDesign(design.Id);
+        if (material == "casa")
+        {
+            home.Deposit(new ResourceType(3), 100);
+            world.RecordResourceProduced(new ResourceType(3), 100);
+        }
+        world.Invention.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, DesignOrigin.Invented, 0));
+        long minutes = DesignWorkshop.Open(world, npc, design, 1000, null, world.CurrentDate.TotalHours);
+        for (int day = 1; day <= 365; day++)
+        {
+            world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerDay);
+            DesignWorkshop.Advance(world, new TickContext(world, world.Rng, world.Scheduler, new Sink()));
+            if (world.Invention.Items.Any(i => i.DesignId == design.Id)) return (minutes, true);
+        }
+        return (minutes, false);
+    }
+
+    [Fact]
+    public void Material_gathering_takes_time_and_without_it_the_piece_is_never_made()
+    {
+        var atHome = Build("casa");
+        var gathered = Build("natureza");
+        Assert.True(atHome.Done && gathered.Done);
+        Assert.True(gathered.Minutes > atHome.Minutes, $"colhendo {gathered.Minutes} min, com o material em casa {atHome.Minutes}");
+        Assert.False(Build("nenhum").Done);
+    }
+
+    [Fact]
+    public void Material_nature_is_finite_and_grows_back_by_its_own_rate()
+    {
+        var reed = new CargoMaterial(2, 21, 5000, MaterialSource.Land, 100, 200);
+        var (world, _, _) = NewWorld(new CargoRules { Materials = [reed] }.ApplyTo(ScenarioRunner.DefaultInventionRules));
+        var npc = Adults(world)[0];
+        var bundle = new List<DesignPart> { DesignSearch.NaturalPiece(world.InventionRules!.Material(2)!) };
+        long full = RawMaterials.Left(world, npc.City, reed);
+        int pieces = 0;
+        while (pieces < 100_000 && RawMaterials.Collect(world, npc, bundle).Complete) pieces++;
+        long left = RawMaterials.Left(world, npc.City, reed);
+        Assert.True(pieces > 0 && left < reed.UnitGrams && full > left, $"{pieces} peças, {full} g → {left} g");
+        RawMaterials.Regrow(world);
+        Assert.True(RawMaterials.Left(world, npc.City, reed) > left);
+        Assert.Equal(world.ResourceConsumed[new ResourceType(21)], world.ResourceProduced[new ResourceType(21)]);
+    }
+
+    [Fact]
+    public void Material_wood_comes_out_of_the_trees_of_the_map()
+    {
+        var (world, _, _) = NewWorld();
+        var npc = Adults(world)[0];
+        var wood = new ResourceType(3);
+        foreach (var w in world.Workplaces) w.Withdraw(wood, w.Stock.GetValueOrDefault(wood));
+        HomeOf(world, npc).Withdraw(wood, HomeOf(world, npc).Stock.GetValueOrDefault(wood));
+        var log = new List<DesignPart> { CarryInvention.NeedSized(On.Material(1)!, 20_000)!.Value };
+        for (int day = 0; day < 3; day++) RawMaterials.Collect(world, npc, log); // o que a mata em volta tiver
+        var cut = LivingWorld.Simulation.Players.PlayerNature.Touched(world);
+        Assert.NotEmpty(cut);
+        Assert.Equal(world.ResourceProduced[wood], cut.Sum(t => t.Capacity - t.Left));
+    }
+
     private static string DefaultJson(Action<JsonObject> change)
     {
         string dir = AppContext.BaseDirectory;
@@ -230,6 +306,7 @@ public class CargoTests
     [Theory]
     [InlineData("OpenSpillPmPerKm", -1)]
     [InlineData("LidCoverPm", 0)]
+    [InlineData("MaterialWaitDays", 0)]
     [InlineData("CampoQueNaoExiste", 1)]
     public void Scenario_block_with_a_bad_field_is_refused_naming_the_field(string field, int value)
     {

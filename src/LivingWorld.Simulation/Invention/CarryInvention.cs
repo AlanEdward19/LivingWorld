@@ -125,7 +125,7 @@ internal static class CarryInvention
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         bool nearWater = InventionSystem.NearWater(world, npc);
-        var usable = rules.Materials.Where(m => (nearWater || !m.NeedsWaterNearby) && m.Id != mind.DistrustedMaterial).ToList();
+        var usable = rules.Materials.Where(m => (nearWater || !m.NeedsWaterNearby) && m.Id != mind.DistrustedMaterial && RawMaterials.Within(world, npc, m)).ToList();
         var known = ledger.KnownBy(npc.Id.Value).Where(k => IsCarryFamily(ledger.FunctionOf(k.DesignId)))
             .Select(k => ledger.FindDesign(k.DesignId)?.Parts).OfType<IReadOnlyList<DesignPart>>().ToList();
         var seeds = new List<IReadOnlyList<DesignPart>>();
@@ -196,8 +196,10 @@ internal static class CarryInvention
     {
         var perf = PhysicsEvaluator.Contain(parts, world.InventionRules!);
         long hours = Math.Max(1, perf.BuildMinutes / 60);
+        bool ready = InventionSystem.PrototypeMaterial(world, npc, parts, ref hours);
         long until = now + InventionSystem.DurationTicks(world, npc, hours);
         world.Invention!.PutCarryMind(mind with { BusyUntilTick = until });
+        if (!ready) return;
         world.InventionTally.CarryAttempts++;
         ctx.ScheduleEvent(until, InventionSystem.SystemName, $"C|{npc.Id.Value}|{(int)origin}|{parent}|0|0|{Design.Encode(parts)}");
     }
@@ -219,6 +221,7 @@ internal static class CarryInvention
         if (!judged.Works)
         {
             if (haul) world.InventionTally.HaulPrototypeFailures++;
+            if (RawMaterials.On(world)) DesignWorkshop.Salvage(world, npc, intended);
             Fail(world, ctx, npc, mind, judged.Failure, built);
             return;
         }

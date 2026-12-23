@@ -115,8 +115,9 @@ public readonly record struct HouseholdMaterial(long HouseholdId, int MaterialId
 
 /// <summary>Encomenda em andamento na oficina de quem sabe (AD-143): faltam <see cref="MinutesLeft"/> de trabalho; <see cref="MarketId"/>
 /// não nulo = para vender lá, nulo = para a própria casa. A fidelidade de quem faz vira erro de fabricação na conclusão; <see cref="Coins"/>
-/// é o que se pagou no mercado pelo material (entra no preço pedido).</summary>
-public readonly record struct DesignOrder(long NpcId, int DesignId, long MinutesLeft, long? MarketId, short FidelityPm, long StartTick, long Coins = 0);
+/// é o que se pagou no mercado pelo material (entra no preço pedido). <see cref="Waiting"/>: falta material (#176), nada anda.</summary>
+public readonly record struct DesignOrder(long NpcId, int DesignId, long MinutesLeft, long? MarketId, short FidelityPm, long StartTick, long Coins = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Waiting = false);
 
 /// <summary>Casa que foi ao mercado precisando atravessar água sem ter com quê, no mês corrente (AD-143); <see cref="Bought"/> = levou.
 /// <see cref="Function"/>: o que ela queria resolver (0 = atravessar água, 1 = carregar, AD-147).</summary>
@@ -149,3 +150,6 @@ public readonly record struct LeftLoad(long LeavingId, int ResourceId, int Quant
 
 /// <summary>Peixe na água perto de uma cidade (g): cresce sozinho até a capacidade da água e cai com o que se pesca (AD-143).</summary>
 public readonly record struct FishStock(CityId City, long Grams);
+
+/// <summary>Material que a natureza em volta de uma cidade ainda tem (g, #176): cresce até a capacidade e cai com o que se colhe.</summary>
+public readonly record struct MaterialStock(CityId City, int MaterialId, long Grams);

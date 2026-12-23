@@ -40,6 +40,7 @@ public sealed class InventionSystem : ISimulationSystem
         Knowers(world, ctx, now);
         CarryInvention.Month(world, ctx, now); // AD-147: o problema de carregar
         Fishing.Month(world, ctx);
+        RawMaterials.Regrow(world);
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -118,7 +119,7 @@ public sealed class InventionSystem : ISimulationSystem
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         bool nearWater = NearWater(world, npc);
-        var usable = rules.Materials.Where(m => (nearWater || !m.NeedsWaterNearby) && m.Id != mind.DistrustedMaterial).ToList();
+        var usable = rules.Materials.Where(m => (nearWater || !m.NeedsWaterNearby) && m.Id != mind.DistrustedMaterial && RawMaterials.Within(world, npc, m)).ToList();
         var known = ledger.KnownBy(npc.Id.Value).Select(k => ledger.FindDesign(k.DesignId)?.Parts).OfType<IReadOnlyList<DesignPart>>().ToList();
         var seeds = new List<IReadOnlyList<DesignPart>>();
         if (mind.LastTried is { } tried && Design.Decode(tried) is { } failed) seeds.Add(failed);
@@ -182,10 +183,24 @@ public sealed class InventionSystem : ISimulationSystem
         var rules = world.InventionRules!;
         var perf = PhysicsEvaluator.Evaluate(parts, rules, RiderKg(npc, rules));
         long hours = Math.Max(1, perf.BuildMinutes / 60);
+        bool ready = PrototypeMaterial(world, npc, parts, ref hours);
         long until = now + DurationTicks(world, npc, hours);
         world.Invention!.PutMind(mind with { BusyUntilTick = until });
+        if (!ready) return;
         world.InventionTally.Attempts++;
         ctx.ScheduleEvent(until, SystemName, $"P|{npc.Id.Value}|{(int)origin}|{parent}|{secondParent}|0|{Design.Encode(parts)}");
+    }
+
+    /// <summary>#176: o protótipo gasta material de verdade. Sem todo ele, a ideia fica para depois: a pessoa gastou só o tempo de
+    /// procurar, e o que juntou fica em casa. Sem a regra, sempre pronto.</summary>
+    internal static bool PrototypeMaterial(WorldState world, Npc npc, IReadOnlyList<DesignPart> parts, ref long hours)
+    {
+        if (!RawMaterials.On(world)) return true;
+        long gather = PhysicsEvaluator.GatherMinutes(parts, world.InventionRules!).Sum(g => g.Minutes);
+        var got = RawMaterials.Collect(world, npc, parts);
+        if (!got.Complete) world.InventionTally.MaterialShort++;
+        hours = Math.Max(1, (got.Complete ? hours - gather / 60 : 0) + got.Minutes / 60);
+        return got.Complete;
     }
 
     private static void CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended,
@@ -200,7 +215,12 @@ public sealed class InventionSystem : ISimulationSystem
         var perf = PhysicsEvaluator.Evaluate(built, rules, RiderKg(npc, rules));
         int index = ledger.MindIndex(npc.Id.Value);
         var mind = index >= 0 ? ledger.Minds[index] : new InventionMind(npc.Id.Value, 0, 0, 0, 0, FailureMode.None, null, 0);
-        if (!perf.Works) { Fail(world, ctx, npc, mind, perf.Failure, built, now, build: false); return; }
+        if (!perf.Works)
+        {
+            if (RawMaterials.On(world)) DesignWorkshop.Salvage(world, npc, intended);
+            Fail(world, ctx, npc, mind, perf.Failure, built, now, build: false);
+            return;
+        }
 
         var design = Design.Create(built, npc.Id.Value, now, parent, secondParent, origin);
         bool isNew = ledger.FindDesign(design.Id) is null;

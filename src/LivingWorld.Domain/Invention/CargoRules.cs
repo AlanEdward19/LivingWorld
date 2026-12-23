@@ -23,18 +23,70 @@ public sealed record CargoRules
     /// <summary>Quanto da abertura (‰) a tampa precisa cobrir para fechar.</summary>
     public int LidCoverPm { get; init; } = 900;
 
-    /// <summary>As regras da invenção com esta carga ligada.</summary>
-    public InventionRules ApplyTo(InventionRules rules) => rules with { Cargo = this };
+    /// <summary>Os materiais da invenção como recursos que se colhem, se compram e se gastam. Vazio = a natureza dá sem fim e sem conta,
+    /// como sem a regra.</summary>
+    public IReadOnlyList<CargoMaterial> Materials { get; init; } =
+    [
+        new(1, 3, 12_500, MaterialSource.Tree), // madeira: a unidade é a da obra de rua (25 kg por carga, 2 unidades)
+        new(2, 21, 5000, MaterialSource.Water, GramsPerCell: 3000, RegrowthPm: 200), // junco: um feixe
+        new(3, 22, 4000, MaterialSource.Land, GramsPerCell: 2, RegrowthPm: 20), // couro: uma pele curtida
+        new(4, 23, 1000, MaterialSource.Land, GramsPerCell: 50, RegrowthPm: 80), // resina das árvores
+        new(5, 5, 12_500, MaterialSource.Rock, GramsPerCell: 500_000), // pedra: não volta
+    ];
+
+    /// <summary>Até onde (células em volta da cidade) se colhe junco, pele, resina e pedra, e até onde (células em volta da casa) se
+    /// procura árvore.</summary>
+    public int GatherRadiusCells { get; init; } = 100;
+    public int TreeRadiusCells { get; init; } = 40;
+
+    /// <summary>Dias que a encomenda espera por material antes de ser largada.</summary>
+    public int MaterialWaitDays { get; init; } = 60;
+
+    /// <summary>O recurso que é o cascalho da obra de rua: comprado de quem vende, senão tirado do leito, sempre na conta do mundo.
+    /// 0 = fora da economia, como sem a regra.</summary>
+    public int GravelResourceId { get; init; } = 24;
+
+    /// <summary>As regras da invenção com esta carga ligada: cada material ganha o recurso dele, com o peso da unidade.</summary>
+    public InventionRules ApplyTo(InventionRules rules)
+    {
+        if (Materials.Count == 0) return rules with { Cargo = this };
+        var grams = new SortedDictionary<int, int>(rules.UnitGrams.ToDictionary(g => g.Key, g => g.Value));
+        foreach (var m in Materials) grams[m.Resource] = m.UnitGrams;
+        return rules with
+        {
+            Cargo = this,
+            UnitGrams = grams,
+            Materials = rules.Materials.Select(m => Materials.FirstOrDefault(c => c.Material == m.Id) is { } c ? m with { ResourceId = c.Resource } : m).ToList(),
+        };
+    }
+
+    public CargoMaterial? MaterialOf(int material)
+    {
+        foreach (var m in Materials) if (m.Material == material) return m;
+        return null;
+    }
 
     /// <summary>Erro do dado (com o nome do campo) ou nulo.</summary>
     public string? Validate(InventionRules rules)
     {
-        _ = rules;
         if (OpenSpillPmPerKm is < 0 or > 1000) return "Cargo.OpenSpillPmPerKm: de 0 a 1000";
         if (SoftGroundSpillPm is < 0 or > 10_000) return "Cargo.SoftGroundSpillPm: de 0 a 10000";
         if (ClosedSpillPm is < 0 or > 1000) return "Cargo.ClosedSpillPm: de 0 a 1000";
         if (ClosedSpoilagePm is < 0 or > 1000) return "Cargo.ClosedSpoilagePm: de 0 a 1000";
         if (LidCoverPm is < 1 or > 1000) return "Cargo.LidCoverPm: de 1 a 1000";
+        for (int i = 0; i < Materials.Count; i++)
+        {
+            if (Materials[i].Validate(i, rules) is { } error) return error;
+            for (int j = 0; j < i; j++)
+            {
+                if (Materials[j].Material == Materials[i].Material) return $"Cargo.Materials[{i}].Material: {Materials[i].Material} repetido";
+                if (Materials[j].Resource == Materials[i].Resource) return $"Cargo.Materials[{i}].Resource: {Materials[i].Resource} repetido";
+            }
+        }
+        if (GatherRadiusCells is < 1 or > 1000) return "Cargo.GatherRadiusCells: de 1 a 1000";
+        if (TreeRadiusCells is < 1 or > 200) return "Cargo.TreeRadiusCells: de 1 a 200";
+        if (MaterialWaitDays < 1) return "Cargo.MaterialWaitDays: deve ser > 0";
+        if (GravelResourceId < 0) return "Cargo.GravelResourceId: deve ser >= 0";
         return null;
     }
 }

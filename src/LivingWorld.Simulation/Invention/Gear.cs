@@ -79,9 +79,15 @@ internal static class Gear
         var ledger = world.Invention!;
         List<CraftedItem>? items = null;
         foreach (var item in ledger.Items) if (item.HouseholdId == household.Id.Value) (items ??= []).Add(item);
-        if (items is null) return;
+        bool stored = false;
+        foreach (var row in ledger.Stored) stored |= row.HouseholdId == household.Id.Value;
+        if (items is null && !stored) return;
         var last = world.FindNpc(household.Head);
         var heir = last is null ? null : Population.Lifecycle.EstateSystem.HeirsOf(world, last).Find(n => n.Household is { } h && h != household.Id)?.Household;
+        long keeper = last is { IsAlive: true, Household: { } now } && now != household.Id ? now.Value
+            : heir is { } kin && world.FindHousehold(kin) is not null ? kin.Value : 0;
+        if (stored) world.InventionTally.MaterialGramsLost += ledger.MoveStored(household.Id.Value, keeper);
+        if (items is null) return;
         bool gone = false;
         foreach (var item in items)
         {

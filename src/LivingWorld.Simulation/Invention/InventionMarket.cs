@@ -20,6 +20,9 @@ public static class InventionMarket
 {
     public const string SourceSystem = "invention-market";
 
+    /// <summary>Dias de comida da casa que quem compra peça ou material não gasta.</summary>
+    internal const long FoodReserveDays = 10;
+
     /// <summary>Carga (g) que a casa leva numa ida ao mercado; <see cref="long.MaxValue"/> quando nada corta: sem água no caminho e
     /// com <see cref="InventionRules.LandCargo"/> desligado, ou com o mercado na porta de casa. AD-153: por terra também se leva só o
     /// que cabe nos braços, no recipiente ou no veículo de terra da casa (puxado por quem foi; ele vadeia como quem anda).</summary>
@@ -165,7 +168,7 @@ public static class InventionMarket
         double hoursPerMonth = frustration * (1000 - rules.FrustrationKeepPm) / 1000.0 / 60.0;
         double monthsLeft = Math.Max(0, listing.ExpiresTick - now) / (double)world.Calendar.HoursPerMonth;
         double worth = hoursPerMonth * HourlyWage(world, buyer) * monthsLeft;
-        long foodReserve = household.Members.Count * 10L
+        long foodReserve = household.Members.Count * FoodReserveDays
             * Math.Max(1, market.Prices.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)));
         bool affordable = buyer.Wallet.Amount - listing.Price >= foodReserve;
         if (worth < listing.Price || !affordable) { ledger.Want(household.Id.Value, household.City, false, function); return; }
