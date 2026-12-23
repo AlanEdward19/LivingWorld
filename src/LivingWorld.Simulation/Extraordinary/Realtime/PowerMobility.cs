@@ -97,10 +97,14 @@ public static partial class PowerMobility
     internal static Result<PowerLaunch> PlanTether(WorldState world, Npc npc, string powerId, PowerTether tether, CellCoord? target)
     {
         if (AimRefusal(world, npc, target, 2 * tether.RangeM) is { } refused) return Result<PowerLaunch>.Fail(refused);
-        if (Anchor(world, npc, tether, target!.Value) is not { } anchor)
-            return Result<PowerLaunch>.Fail(string.Create(CultureInfo.InvariantCulture,
-                $"movement: nenhum prédio de ao menos {tether.MinHeightM} m ao alcance do fio"));
-        return Arc(world, npc, powerId, PowerAir.Tether, target.Value, anchor.HeightM / 2, meters => meters / tether.Mps, anchor);
+        Result<PowerLaunch>? tried = null;
+        foreach (var anchor in Anchors(world, npc, tether, target!.Value))
+        {
+            tried = Arc(world, npc, powerId, PowerAir.Tether, target.Value, anchor.HeightM / 2, meters => meters / tether.Mps, anchor);
+            if (tried.Value.IsSuccess) return tried.Value;
+        }
+        return tried ?? Result<PowerLaunch>.Fail(string.Create(CultureInfo.InvariantCulture,
+            $"movement: nenhum prédio de ao menos {tether.MinHeightM} m ao alcance do fio"));
     }
 
     private const double StandardGravity = 9.81;
@@ -134,7 +138,8 @@ public static partial class PowerMobility
             if (landing == start) break;
             if (landing == tried) continue;
             tried = landing;
-            if (!OpenGround(world, landing) || !Swept(world, npc, from, (landing.X + 0.5, landing.Y + 0.5), 0, apexM)) continue;
+            if (!OpenGround(world, landing) || !Swept(world, npc, from, (landing.X + 0.5, landing.Y + 0.5), 0, apexM)
+                || hold is { } held && !ThreadClears(world, held, from, (landing.X + 0.5, landing.Y + 0.5), apexM)) continue;
             double lx = landing.X + 0.5 - from.X, ly = landing.Y + 0.5 - from.Y;
             long ms = (long)Math.Round(seconds(Math.Sqrt(lx * lx + ly * ly) * world.Players.CellM) * 1000);
             var air = ArcAir(powerId, kind, world.CurrentDate.TotalMilliseconds, ms, from, landing, 0, apexM);

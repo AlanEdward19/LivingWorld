@@ -13,6 +13,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 - `Learn`: `contact:<forma>`, `training:<domínio>`, `emotion:<emoção>:<1-100>`; vazio = já sabe.
 - `Loss`: `<atributo>:<abaixo de>`, `asleep`, `emotion:<emoção>:<1-100>`, `weakness`.
+- A troca de forma guarda a quantidade de energia, não a fração. `rest`, `sun` e `food` rendem só no trecho em que valem.
 - Custo de energia: `energy.spend:<n>`; efeito que devolve: `energy.restore:<n>`.
 
 ## Movimento e combate
@@ -29,7 +30,12 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `combat.resist:<tipo ou all>:<%>` | segura parte do dano (o soco é `impact`) |
 | `combat.danger-sense:<m>` | acordado, sente o ataque e já se esquiva |
 
-O tiro que acerta parede tira milésimos do prédio; o conserto entra nas obras de sempre, com hora, material e salário pagos.
+- O projétil para no primeiro corpo ou parede do caminho. A parede também abriga da área e do dano direto.
+- `combat.strike`, `npc.health:-n` e `transfer.*:from-target` pedem o alcance do braço (2,2 m por padrão) e linha de visão.
+- Todo dano dá guarda a quem é atingido, mágoa, caso com testemunha e, se matar, homicídio.
+- O prédio ferido perde milésimos; o conserto entra nas obras de sempre, com hora, material e salário pagos. É crime de dano contra o dono, no
+  valor do reparo, que a condenação devolve.
+- Dormir ou ser preso durante `WindupMs` perde o golpe; depois de solto, ele chega mesmo que o autor morra.
 
 ## O NPC e a cidade
 
@@ -50,5 +56,5 @@ O tiro que acerta parede tira milésimos do prédio; o conserto entra nas obras 
 
 ## Jogador e cliente
 
-`GET /players/{id}/powers`; `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
+`GET /players/{id}/powers` (cada poder traz `aim`, `rangeM` e `needsTarget`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.

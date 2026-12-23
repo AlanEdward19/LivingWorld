@@ -41,6 +41,25 @@ public class PowerLedgerTests
         Assert.Equal(10, a.Energy, 1); // nem dormir rende pelo que se passou acordado
     }
 
+    [Fact]
+    public void The_sun_yields_from_dawn_to_dusk_however_often_it_is_checked()
+    {
+        double Day(bool often)
+        {
+            var a = Of(3, Power("brasa", extra: Reserve("\"sun:4\"")), "brasa", player: false);
+            for (int hour = 0; hour <= 24; hour++) // a primeira abre a conta
+            {
+                a.World.CurrentDate = LivingWorld.Domain.Shared.WorldDate.FromHours(a.World.Calendar, a.World.CurrentDate.TotalHours + 1);
+                if (often) PowerEnergy.Refresh(a.World, a.Ctx, a.Hero);
+                new PowerRealtimeSystem().Tick(a.World, a.Ctx);
+            }
+            return a.Energy;
+        }
+
+        Assert.Equal(48, Day(often: true), 0); // doze horas de sol
+        Assert.Equal(48, Day(often: false), 0);
+    }
+
     [Theory]
     [InlineData(ActionType.Sleep)]
     [InlineData(ActionType.Travel)]

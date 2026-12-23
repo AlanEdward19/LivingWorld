@@ -27,7 +27,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         foreach (var (state, npc) in world.LivingCarriers())
         {
             if (!npc.IsAlive || !Uses(world, state)) continue;
-            PowerEnergy.Refresh(world, ctx, npc);
+            if (PowerEnergy.VariesNow(world, state)) PowerEnergy.Refresh(world, ctx, npc);
             PowerForms.CheckLoss(world, ctx, npc);
             PowerMobility.CheckHold(world, ctx, npc, hourly: true);
             PowerForms.LearnDue(world, ctx, npc);

@@ -28,7 +28,7 @@ public static class PowerCasts
 
     /// <summary>O uso saiu: conta para o domínio, entra em recarga e aparece em <c>casts[]</c> enquanto dura. Poder sem
     /// <see cref="PowerDescriptor.Cast"/> nem energia não muda o estado (os bytes de antes).</summary>
-    internal static void Record(WorldState world, PowerDescriptor power, NpcId carrierId, NpcId targetId, CellCoord? cell, long castId, long travelMs)
+    internal static void Record(WorldState world, PowerDescriptor power, NpcId carrierId, NpcId targetId, CellCoord? cell, long castId, PowerStrike? strike)
     {
         if (world.CarrierOf(carrierId) is not { } carrier || world.FindNpc(carrierId) is not { } npc || power.Cast is null && power.Energy is not { MasteryPerUse: > 0 }) return;
         long now = world.CurrentDate.TotalMilliseconds;
@@ -38,12 +38,30 @@ public static class PowerCasts
         if (power.Cast is { } cast)
         {
             runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + cast.CooldownMs, now);
-            long lasts = cast.WindupMs + Math.Max(cast.DurationMs, travelMs);
+            long lasts = cast.WindupMs + Math.Max(cast.DurationMs, strike is null ? 0 : strike.HitMs - strike.ReleaseMs);
             var casts = (runtime.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now).ToList();
             if (cast.EffectId is { } effect && lasts > 0)
-                casts.Add(new PowerCast(castId, power.Id, effect, now, lasts, targetId == carrierId ? null : targetId.Value, cell?.X, cell?.Y));
+                casts.Add(new PowerCast(castId, power.Id, effect, now, lasts, targetId == carrierId ? null : targetId.Value, cell?.X, cell?.Y, strike));
             runtime = runtime with { Casts = casts.Count == 0 ? null : casts };
         }
         PowerEnergy.Commit(world, npc, carrier with { Runtime = runtime });
+    }
+
+    /// <summary>O disparo saiu, ou seguiu adiante de quem deixou o caminho: o uso visível passa a dizer quando e onde ele bate. Nulo = perdeu-se no
+    /// preparo e deixa de aparecer.</summary>
+    internal static void Aimed(WorldState world, NpcId carrierId, ShotUse use, (long HitMs, ShotPoint At)? hit)
+    {
+        if (world.CarrierOf(carrierId) is not { Runtime: { Casts: { } casts } runtime } carrier) return;
+        var now = casts.ToList();
+        int at = now.FindIndex(c => c.Strike is not null && c.StartMs == use.StartMs && c.PowerId == use.PowerId);
+        if (at < 0) return;
+        if (hit is not { } there) now.RemoveAt(at);
+        else
+        {
+            var strike = PowerShots.StrikeOf(now[at].Strike!.ReleaseMs, there.HitMs, there.At);
+            if (strike == now[at].Strike) return;
+            now[at] = now[at] with { Strike = strike, DurationMs = Math.Max(now[at].DurationMs, there.HitMs - now[at].StartMs) };
+        }
+        world.UpsertExtraordinaryCarrier(carrier with { Runtime = runtime with { Casts = now.Count == 0 ? null : now } });
     }
 }

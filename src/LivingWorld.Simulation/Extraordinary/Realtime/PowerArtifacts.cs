@@ -52,12 +52,10 @@ public static class PowerArtifacts
     }
 
     /// <summary>Onde estão os objetos deste id: com quem os porta, no chão ou na casa dona.</summary>
-    internal static List<CellCoord> Places(WorldState world, string artifactId)
+    internal static void Places(WorldState world, string artifactId, List<CellCoord> places)
     {
-        var places = new List<CellCoord>();
         foreach (var state in world.PowerOrigins?.Artifacts ?? [])
             if (state.ArtifactId == artifactId && PlaceOf(world, state) is { } at) places.Add(at);
-        return places;
     }
 
     private static CellCoord? PlaceOf(WorldState world, PowerArtifactState state)

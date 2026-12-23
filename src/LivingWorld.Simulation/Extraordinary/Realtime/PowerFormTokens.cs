@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -25,9 +26,22 @@ public readonly record struct PowerLossRule(PowerLossKind Kind, string Key, int 
 /// <summary>ADR-0073: o parser único (carga do cenário e motor) dos tokens de energia e de forma. O erro cita o token.</summary>
 public static partial class PowerFormTokens
 {
+    /// <summary>O token aceito é lido uma vez: quem pergunta por hora não o reparte de novo. O recusado não fica guardado.</summary>
+    private static Result<T> Read<T>(ConcurrentDictionary<string, Result<T>> read, string token, Func<string, Result<T>> parse)
+    {
+        if (read.TryGetValue(token, out var had)) return had;
+        var parsed = parse(token);
+        if (parsed.IsSuccess) read[token] = parsed;
+        return parsed;
+    }
+
     private static readonly string[] Emotions = ["fear", "anger", "joy", "grief", "shame"];
 
-    public static Result<(PowerEnergySource Source, double PerHour)> Regen(string token)
+    public static Result<(PowerEnergySource Source, double PerHour)> Regen(string token) => Read(RegenRead, token, ParseRegen);
+
+    private static readonly ConcurrentDictionary<string, Result<(PowerEnergySource Source, double PerHour)>> RegenRead = new(StringComparer.Ordinal);
+
+    private static Result<(PowerEnergySource Source, double PerHour)> ParseRegen(string token)
     {
         int cut = token.IndexOf(':');
         PowerEnergySource? source = (cut > 0 ? token[..cut] : token) switch
@@ -47,7 +61,11 @@ public static partial class PowerFormTokens
     }
 
     /// <summary><c>contact:&lt;forma&gt;</c>, <c>training:&lt;domínio 1-100&gt;</c> ou <c>emotion:&lt;emoção&gt;:&lt;1-100&gt;</c>.</summary>
-    public static Result<PowerLearnRule> Learn(string token)
+    public static Result<PowerLearnRule> Learn(string token) => Read(LearnRead, token, ParseLearn);
+
+    private static readonly ConcurrentDictionary<string, Result<PowerLearnRule>> LearnRead = new(StringComparer.Ordinal);
+
+    private static Result<PowerLearnRule> ParseLearn(string token)
     {
         var parts = token.Split(':');
         if (parts is ["contact", { Length: > 0 } form]) return Result<PowerLearnRule>.Ok(new(PowerLearnKind.Contact, form, 0));
@@ -58,7 +76,11 @@ public static partial class PowerFormTokens
     }
 
     /// <summary><c>&lt;atributo&gt;:&lt;abaixo de&gt;</c> (qualquer um de <see cref="NpcStatAccessors"/>), <c>asleep</c>, <c>emotion:&lt;emoção&gt;:&lt;1-100&gt;</c> ou <c>weakness</c>.</summary>
-    public static Result<PowerLossRule> Loss(string token)
+    public static Result<PowerLossRule> Loss(string token) => Read(LossRead, token, ParseLoss);
+
+    private static readonly ConcurrentDictionary<string, Result<PowerLossRule>> LossRead = new(StringComparer.Ordinal);
+
+    private static Result<PowerLossRule> ParseLoss(string token)
     {
         var parts = token.Split(':');
         if (parts is ["asleep"]) return Result<PowerLossRule>.Ok(new(PowerLossKind.Sleep, "", 0));
@@ -71,7 +93,11 @@ public static partial class PowerFormTokens
     }
 
     /// <summary><c>fear</c>, <c>awe</c> ou <c>hostility</c>, com a força: <c>fear:60</c>.</summary>
-    public static Result<PowerReaction> Reaction(string token)
+    public static Result<PowerReaction> Reaction(string token) => Read(ReactionRead, token, ParseReaction);
+
+    private static readonly ConcurrentDictionary<string, Result<PowerReaction>> ReactionRead = new(StringComparer.Ordinal);
+
+    private static Result<PowerReaction> ParseReaction(string token)
     {
         if (token.Split(':') is [var kind, var level] && Level(level, out int strength))
         {

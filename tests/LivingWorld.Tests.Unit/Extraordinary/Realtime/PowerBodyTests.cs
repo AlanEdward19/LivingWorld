@@ -198,6 +198,45 @@ public class PowerBodyTests
         Assert.Equal(new CellCoord(before.X + 3, before.Y), clear.Hero.CurrentLocation);
     }
 
+    [Theory]
+    [InlineData(5, -1, 10, 4, true)] // entra pela frente e sai pelo lado em que prende
+    [InlineData(5, -1, 5, 0, false)] // só toca a borda
+    [InlineData(5, -1, 10, 0, false)] // só toca a quina
+    [InlineData(12, -1, 10, 4, false)]
+    [InlineData(5, -1, 5, 10, true)] // pela divisa de duas células da planta
+    [InlineData(5, 0, 10, 0, false)] // rente à parede
+    public void The_thread_only_touches_the_building_that_holds_it_at_the_anchor(double x, double y, double holdX, double holdY, bool pierces)
+    {
+        var plan = Enumerable.Range(0, 100).Select(i => new CellCoord(i % 10, i / 10)).ToHashSet();
+        Assert.Equal(pierces, PowerMobility.Pierces(plan, (x, y), (holdX, holdY)));
+    }
+
+    [Fact]
+    public void No_swing_drags_the_thread_through_the_building_that_holds_it()
+    {
+        var a = Of(3, Thread, "fio");
+        int swings = 0;
+        foreach (var building in a.World.Buildings.Where(b => b.Position is not null).ToList())
+        {
+            var door = PlayerGround.DoorOf(building)!.Value.Doorstep;
+            foreach (var (fx, fy, tx, ty) in new[] { (-6, -3, 6, -3), (6, 3, -6, 3), (-4, 6, 7, -6), (8, -7, 8, 7), (-9, 0, 9, 1), (0, -8, 9, 6) })
+            {
+                CellCoord from = new(door.X + fx, door.Y + fy), to = new(door.X + tx, door.Y + ty);
+                if (!a.World.Map.TryGetCell(from, out _) || !a.World.Map.TryGetCell(to, out _) || PowerMobility.ObstacleM(a.World, from) > 0) continue;
+                Place(a.World, a.Hero, from);
+                if (PowerMobility.PlanTether(a.World, a.Hero, "fio", new(40, 3, 15), to) is not { IsSuccess: true, Value.Air: var air }) continue;
+                swings++;
+                var held = a.World.FindBuilding(new LivingWorld.Domain.Shared.BuildingId(air.AnchorBuilding!.Value))!;
+                var plan = LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(held).GroundCells;
+                double ox = held.Position!.Value.X, oy = held.Position.Value.Y;
+                for (int k = 0; k <= 20; k++)
+                    Assert.False(PowerMobility.Pierces(plan, ((air.FromX + (air.ToX - air.FromX) * k / 20.0) / 1000 - ox, (air.FromY + (air.ToY - air.FromY) * k / 20.0) / 1000 - oy),
+                        (air.AnchorX / 1000.0 - ox, air.AnchorY / 1000.0 - oy)), $"prédio {held.Id.Value}, de {from} a {to}, em {k}/20");
+            }
+        }
+        Assert.True(swings >= 10, $"{swings}");
+    }
+
     [Fact]
     public void An_npc_trip_in_the_air_leaves_and_arrives_on_foot_and_passes_above_every_roof()
     {

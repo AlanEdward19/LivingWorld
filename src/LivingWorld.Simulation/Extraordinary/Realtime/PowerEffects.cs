@@ -50,12 +50,17 @@ public static class PowerEffects
         var form = ActiveForm(world, carrier);
         var catalog = world.Extraordinary.Descriptors;
         if (Sheets.TryGetValue(carrier.PowerIds, out var had) && ReferenceEquals(had.Catalog, catalog) && ReferenceEquals(had.Form, form)) return had;
-        var powers = catalog.Where(d => Lists(carrier.PowerIds, d.Id) || Lists(form?.Powers, d.Id)).OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
+        return Build(catalog, carrier.PowerIds, form); // à parte: a captura dos lambdas alocaria também na leitura
+    }
+
+    private static Sheet Build(IReadOnlyList<PowerDescriptor> catalog, IReadOnlyList<string> ids, PowerFormDescriptor? form)
+    {
+        var powers = catalog.Where(d => Lists(ids, d.Id) || Lists(form?.Powers, d.Id)).OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
         var sheet = new Sheet(catalog, form, powers, [.. powers.SelectMany(p => p.Effects), .. form?.Effects ?? []],
             powers.SelectMany(p => p.IntrinsicVulnerabilities)
                 .Select(v => ExtraordinaryMechanicSupport.TryParseVulnerability(v, out string type, out _) ? type : v)
                 .Distinct(StringComparer.Ordinal).ToArray());
-        Sheets.AddOrUpdate(carrier.PowerIds, sheet);
+        Sheets.AddOrUpdate(ids, sheet);
         return sheet;
     }
 

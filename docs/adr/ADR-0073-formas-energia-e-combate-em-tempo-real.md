@@ -10,14 +10,20 @@ de quem é atingido. O tempo fino (ADR-0050) já existe para andar e lutar. O jo
 mundo sem poderes não pode mudar de hash nem de custo, e nenhuma regra pode citar pacote, poder ou personagem.
 
 ## Decisão
-1. **Uma entrada só.** Jogador, NPC e replay usam, carregam e trocam de forma por `PowerCommands`; a recusa cita o campo e não muda o mundo.
+1. **Uma entrada só.** Jogador, NPC e replay usam, carregam e trocam de forma por `PowerCommands`; a recusa cita o campo e não muda o mundo
+   (nenhum estado, custo ou sorteio). A vontade de quem é conduzido pesa todos os que o uso machucaria, mire em alguém ou no chão.
 2. **Preguiçoso e por evento.** Energia, altura e recarga são contas sobre o último acerto; fim de forma, pouso e impacto são eventos em ms.
-   De hora em hora, só para portador vivo, confere perda, aprendizado, recarga e origens. Nada roda por passo fino.
-3. **Forma é estado do portador** (`PowerRuntime`, omitido quando vazio): muda tamanho, efeitos contínuos, poderes e reserva. A troca guarda a
-   fração cheia da reserva; perder é o mesmo caminho de sair, com o motivo no evento.
-4. **O golpe tem viagem.** Projétil, feixe e área miram na saída e resolvem na chegada: sair do caminho é esquiva; parede para o tiro.
+   De hora em hora, só para portador vivo, confere perda, aprendizado, recarga e origens. Nada roda por passo fino. O rendimento da energia fica
+   guardado com o saldo e só é regravado quando a pessoa muda de ação ou de lugar: cada trecho rende pelo que ela fez nele.
+3. **Forma é estado do portador** (`PowerRuntime`, omitido quando vazio): muda tamanho, efeitos contínuos, poderes e reserva. A troca guarda
+   a quantidade de energia (o que não cabe se perde; nada é criado); perder é o mesmo caminho de sair, com o motivo no evento.
+4. **O golpe tem viagem.** Projétil, feixe e área miram na saída e resolvem na chegada: sair do caminho é esquiva; parede e corpo no meio param o
+   tiro; o disparo já solto chega mesmo que o autor morra; dormir ou ser preso durante o preparo o perde.
+   **Todo dano passa por um caminho** (`PowerCombat`): alcance, linha de visão, guarda, resistência, mágoa, testemunha, caso e morte por
+   `Violence`, também para os efeitos antigos de dano direto (`combat.strike`, `npc.health:-n`, `transfer.*:from-target`).
 5. **Prédio ferido entra na obra que já existe**: dano em milésimos, reparo com horas, material e salário, pago por dono ou cidade. O dinheiro
-   só muda de mão. Desabar e despejar ficam para depois.
+   só muda de mão. Quem danifica responde por `CrimeKind.Damage`, no valor do reparo, contra o dono (ou a cidade); a casa própria não abre caso.
+   Desabar, interditar e despejar ficam para depois (#754).
 6. **Conduta sai de traços, cultura e fama.** O NPC usa (revide), protege (vai contra quem feriu alguém de quem gosta), foge pelo ar ou esconde.
    Esconder só existe onde alguma regra cultural tem `Reaction`; quem vê reage uma vez por dia, e a justiça, as brigas e os vínculos já leem isso.
 7. **Origem é dado** (`Extraordinary.Origins`, opcional): objeto que dá poder é um `CraftedItem` comum (casa dona, desgaste, queda, achado, furto);
@@ -34,5 +40,6 @@ mundo sem poderes não pode mudar de hash nem de custo, e nenhuma regra pode cit
 ## Consequências
 - **Positivas**: capacidade nova é dado; cada bloco ausente mantém hash e custo; o cliente recebe `power {...}` pronto para animar.
 - **Negativas / trade-offs**: a fraqueza e a dose têm resolução de uma hora (e do instante do uso); o objeto no chão exige a invenção ligada; o
-  poder que mira alguém não aparece mais no ócio do NPC, só na briga.
-- **Follow-ups**: ligar `EnvironmentOf` ao cosmo (#688); cadeia completa de chegada e descoberta (#697); prédio que desaba e despeja.
+  poder que mira alguém não aparece mais no ócio do NPC, só na briga; o dano direto antigo, que atingia de qualquer distância e sem culpa, agora
+  pede o alcance do braço e responde como golpe.
+- **Follow-ups**: ligar `EnvironmentOf` ao cosmo (#688); cadeia completa de chegada e descoberta (#697); prédio que desaba e despeja (#754).

@@ -41,10 +41,14 @@ public sealed record PowerArtifactState(
     [JsonIgnore] public bool Bonded => Granted is not null;
 }
 
-/// <summary>A dose acumulada de um tipo numa pessoa, em milésimos, no último acerto.</summary>
-public sealed record PowerDose(long NpcId, string Type, long Milli, long Tick);
+/// <summary>A dose acumulada de um tipo numa pessoa, em milésimos, no último acerto. Quem fica perto a soma de hora em hora, no lugar.</summary>
+public sealed record PowerDose(long NpcId, string Type, long Milli, long Tick)
+{
+    public long Milli { get; set; } = Milli;
+    public long Tick { get; set; } = Tick;
+}
 
-/// <summary>O que as origens guardam no mundo: os objetos já postos e as doses (por pessoa e tipo).</summary>
+/// <summary>O que as origens guardam no mundo: os objetos já postos e as doses (em ordem de pessoa e tipo).</summary>
 public sealed record PowerOriginState(IReadOnlyList<PowerArtifactState> Artifacts, IReadOnlyList<PowerDose> Doses)
 {
     /// <summary>Os objetos do cenário já foram postos no mundo (uma vez só: o que gastou não volta).</summary>

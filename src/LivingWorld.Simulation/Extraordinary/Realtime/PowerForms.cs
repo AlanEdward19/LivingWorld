@@ -176,24 +176,26 @@ public static class PowerForms
     {
         if (world.CarrierOf(npc.Id) is not { } carrier) return;
         if (!Unlearned(world, carrier)) return;
-        foreach (var (power, form) in All(world, carrier).ToList())
+        for (int p = 0; p < carrier.PowerIds.Count; p++)
         {
-            if (Knows(carrier, form)) continue;
-            string? how = null;
-            foreach (string token in form.Learn)
-            {
-                var rule = PowerFormTokens.Learn(token);
-                if (!rule.IsSuccess || !Taught(world, ctx, npc, carrier, rule.Value)) continue;
-                how = token;
-                break;
-            }
-            if (how is null) continue;
-            var runtime = carrier.Runtime ?? new PowerRuntime();
-            var learned = (runtime.LearnedForms ?? []).Append(form.Id).OrderBy(id => id, StringComparer.Ordinal).ToList();
-            carrier = carrier with { Runtime = runtime with { LearnedForms = learned } };
-            world.UpsertExtraordinaryCarrier(carrier);
-            ctx.LogEvent(WorldEventKind.PowerFormLearned, $"{npc.Id.Value}|{power.Id}|{form.Id}|{how}", PowerRealtimeSystem.SystemName);
+            if (PowerEffects.Find(world, carrier.PowerIds[p]) is { Forms: { } forms } power)
+                for (int f = 0; f < forms.Count; f++) carrier = Learned(world, ctx, npc, carrier, power, forms[f]);
         }
+    }
+
+    private static ExtraordinaryCarrierState Learned(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, PowerDescriptor power, PowerFormDescriptor form)
+    {
+        if (Knows(carrier, form)) return carrier;
+        string? how = null;
+        for (int i = 0; how is null && i < form.Learn.Count; i++)
+            if (PowerFormTokens.Learn(form.Learn[i]) is { IsSuccess: true, Value: var rule } && Taught(world, ctx, npc, carrier, rule)) how = form.Learn[i];
+        if (how is null) return carrier;
+        var runtime = carrier.Runtime ?? new PowerRuntime();
+        var learned = (runtime.LearnedForms ?? []).Append(form.Id).OrderBy(id => id, StringComparer.Ordinal).ToList();
+        carrier = carrier with { Runtime = runtime with { LearnedForms = learned } };
+        world.UpsertExtraordinaryCarrier(carrier);
+        ctx.LogEvent(WorldEventKind.PowerFormLearned, $"{npc.Id.Value}|{power.Id}|{form.Id}|{how}", PowerRealtimeSystem.SystemName);
+        return carrier;
     }
 
     private static bool Unlearned(WorldState world, ExtraordinaryCarrierState carrier)

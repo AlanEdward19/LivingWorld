@@ -147,30 +147,34 @@ public static partial class PowerMobility
 
     private const int FootprintReach = 64; // nenhuma planta se afasta mais que isto da porta, em células
 
-    /// <summary>Onde o fio prende: na borda do prédio, ao alcance do corpo e do alvo, com a linha livre até lá; o ponto mais alto, e o prédio de
-    /// menor id no empate. O alcance é o do fio esticado, do chão ao ponto.</summary>
-    private static ThreadHold? Anchor(WorldState world, Npc npc, Mechanics.PowerTether tether, CellCoord target)
+    /// <summary>Onde o fio pode prender, do melhor ao pior: na borda de cada prédio ao alcance do corpo e do alvo, o ponto mais alto primeiro e, no
+    /// empate, o prédio de menor id. De cada prédio, o ponto mais perto do meio do balanço e o mais perto do corpo. O alcance é o do fio
+    /// esticado, do chão ao ponto. Se a linha passa livre, quem confere é <see cref="ThreadClears"/>.</summary>
+    private static List<ThreadHold> Anchors(WorldState world, Npc npc, Mechanics.PowerTether tether, CellCoord target)
     {
         var (x, y) = PlayerCombat.Where(world, npc);
         double tx = target.X + 0.5, ty = target.Y + 0.5, range = tether.RangeM / world.Players.CellM;
         long hour = world.CurrentDate.TotalHours;
-        ThreadHold? best = null;
+        var holds = new List<ThreadHold>();
         foreach (var building in world.Buildings)
         {
             if (building.Position is not { } at || building.CompletedAtTick > hour) continue;
             var door = PlayerGround.DoorOf(building)!.Value.Door;
-            if (Squared(door.X, door.Y, x, y) > (range + FootprintReach) * (range + FootprintReach)) continue;
-            double wall = HeightM(building);
-            if (wall < tether.MinHeightM || best is { } found && wall < found.HeightM) continue;
-            var edge = Edge(building, at, (x + tx) / 2, (y + ty) / 2) ?? Edge(building, at, x, y);
-            if (edge is not { } hold) continue;
-            double far = Math.Max(Squared(hold.X, hold.Y, x, y), Squared(hold.X, hold.Y, tx, ty));
-            if (far >= range * range) continue;
-            double height = Math.Min(wall, Math.Sqrt(range * range - far) * world.Players.CellM);
-            if (height < tether.MinHeightM || best is { } other && (height < other.HeightM || height == other.HeightM && other.Building.Id.Value < building.Id.Value)) continue;
-            if (ThreadClears(world, building, x, y, hold, height)) best = new ThreadHold(building, hold.X, hold.Y, height);
+            if (Squared(door.X, door.Y, x, y) > (range + FootprintReach) * (range + FootprintReach) || HeightM(building) < tether.MinHeightM) continue;
+            var middle = Edge(building, at, (x + tx) / 2, (y + ty) / 2);
+            Add(building, middle);
+            if (Edge(building, at, x, y) is { } near && near != middle) Add(building, near);
         }
-        return best;
+        return holds.OrderByDescending(h => h.HeightM).ThenBy(h => h.Building.Id.Value).ToList(); // estável: o ponto do meio antes
+
+        void Add(Building building, (double X, double Y)? edge)
+        {
+            if (edge is not { } hold) return;
+            double far = Math.Max(Squared(hold.X, hold.Y, x, y), Squared(hold.X, hold.Y, tx, ty));
+            if (far >= range * range) return;
+            double height = Math.Min(HeightM(building), Math.Sqrt(range * range - far) * world.Players.CellM);
+            if (height >= tether.MinHeightM) holds.Add(new ThreadHold(building, hold.X, hold.Y, height));
+        }
     }
 
     private static double Squared(double ax, double ay, double bx, double by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
@@ -190,16 +194,50 @@ public static partial class PowerMobility
         return edge;
     }
 
-    /// <summary>Nenhum outro prédio corta o fio entre o corpo e o ponto.</summary>
-    private static bool ThreadClears(WorldState world, Building building, double x, double y, (double X, double Y) hold, double heightM)
+    /// <summary>Do começo ao fim do balanço, nada corta o fio esticado do corpo ao ponto: nem outro prédio, nem o que o prende, que ele só toca na
+    /// borda do ponto.</summary>
+    private static bool ThreadClears(WorldState world, ThreadHold hold, (double X, double Y) from, (double X, double Y) to, double apexM)
     {
-        int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(Squared(hold.X, hold.Y, x, y)) * 4));
-        for (int i = 1; i < steps; i++)
+        int moments = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(Squared(from.X, from.Y, to.X, to.Y)) * 2));
+        var origin = hold.Building.Position!.Value;
+        var plan = BuildingLayoutCache.Of(hold.Building).GroundCells;
+        for (int m = 0; m <= moments; m++)
         {
-            double t = i / (double)steps;
-            var cell = new CellCoord((int)Math.Floor(x + (hold.X - x) * t), (int)Math.Floor(y + (hold.Y - y) * t));
-            if (BuildingGroundIndex.Covering(world, cell) is { } other && other.Id != building.Id && HeightM(other) >= heightM * t) return false;
+            double k = m / (double)moments, x = from.X + (to.X - from.X) * k, y = from.Y + (to.Y - from.Y) * k, body = ArcM(0, 0, apexM, k);
+            if (Pierces(plan, (x - origin.X, y - origin.Y), (hold.X - origin.X, hold.Y - origin.Y))) return false;
+            int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(Squared(hold.X, hold.Y, x, y)) * 4));
+            for (int i = 1; i < steps; i++)
+            {
+                double t = i / (double)steps;
+                var cell = new CellCoord((int)Math.Floor(x + (hold.X - x) * t), (int)Math.Floor(y + (hold.Y - y) * t));
+                if (BuildingGroundIndex.Covering(world, cell) is { } other && other.Id != hold.Building.Id && HeightM(other) >= body + (hold.HeightM - body) * t) return false;
+            }
         }
         return true;
+    }
+
+    /// <summary>A linha do corpo ao ponto entra na planta do prédio que prende o fio (tocar a borda não é entrar). O fio está sempre abaixo do topo
+    /// dele: onde a linha entra, atravessa a parede. Tudo em células, na mesma origem.</summary>
+    internal static bool Pierces(HashSet<CellCoord> plan, (double X, double Y) body, (double X, double Y) hold)
+    {
+        const double skin = 1e-6; // o que ainda é borda
+        foreach (var cell in plan)
+        {
+            // a borda comum a duas células da planta é parede de dentro: conta como planta
+            double x0 = cell.X + skin, x1 = cell.X + 1 + (plan.Contains(new CellCoord(cell.X + 1, cell.Y)) ? skin : -skin);
+            double y0 = cell.Y + skin, y1 = cell.Y + 1 + (plan.Contains(new CellCoord(cell.X, cell.Y + 1)) ? skin : -skin);
+            double enter = 0, leave = 1;
+            if (Clip(body.X, hold.X - body.X, x0, x1, ref enter, ref leave) && Clip(body.Y, hold.Y - body.Y, y0, y1, ref enter, ref leave)) return true;
+        }
+        return false;
+    }
+
+    private static bool Clip(double from, double delta, double low, double high, ref double enter, ref double leave)
+    {
+        if (delta == 0) return from > low && from < high;
+        double a = (low - from) / delta, b = (high - from) / delta;
+        enter = Math.Max(enter, Math.Min(a, b));
+        leave = Math.Min(leave, Math.Max(a, b));
+        return enter < leave;
     }
 }

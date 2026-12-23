@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -30,20 +31,25 @@ public static class PowerWitness
     }
 
     /// <summary>Quem vê o portador agora: acordado, perto, no mesmo lugar (rua ou o mesmo prédio) e de outra casa.</summary>
-    internal static bool Sees(WorldState world, Npc observer, Npc npc)
+    internal static bool Sees(WorldState world, Npc observer, Npc npc) =>
+        Sees(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc));
+
+    /// <summary>O mesmo, com o lugar do portador já lido (quem varre os vivos o lê uma vez).</summary>
+    private static bool Sees(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside)
     {
         if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep
-            || observer.Household is { } home && npc.Household == home) return false;
-        var a = PlayerGround.PoseOf(world, observer);
-        var b = PlayerGround.PoseOf(world, npc);
-        return Math.Abs(a.X - b.X) <= SightCells && Math.Abs(a.Y - b.Y) <= SightCells
-            && PlayerGround.InsideBuilding(world, observer) == PlayerGround.InsideBuilding(world, npc);
+            || observer.Household is { } home && npc.Household == home
+            || inside is { } building && observer.Interior is { } within && within.Building.Value != building) return false;
+        var from = PlayerGround.PoseOf(world, observer);
+        return Math.Abs(from.X - here.X) <= SightCells && Math.Abs(from.Y - here.Y) <= SightCells && PlayerGround.InsideBuilding(world, observer) == inside;
     }
 
     internal static bool AnyoneSees(WorldState world, Npc npc, NpcId? besides = null)
     {
+        var here = PlayerGround.PoseOf(world, npc);
+        long? inside = PlayerGround.InsideBuilding(world, npc);
         foreach (var other in world.AliveNpcIndex.Alive)
-            if (other.Id != besides && Sees(world, other, npc)) return true;
+            if (other.Id != besides && Sees(world, other, npc, here, inside)) return true;
         return false;
     }
 
@@ -53,24 +59,37 @@ public static class PowerWitness
         if (power.Manifestations.Count == 0 || !Reacts(world) || world.CarrierOf(npc.Id) is not { } carrier) return;
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
         var runtime = carrier.Runtime ?? new PowerRuntime();
-        var seen = runtime.WitnessDay == day ? (runtime.Witnesses ?? []).ToList() : [];
-        var fresh = world.AliveNpcIndex.Alive.Where(o => !seen.Contains(o.Id.Value) && Sees(world, o, npc)).OrderBy(o => o.Id.Value).ToList();
-        if (fresh.Count == 0) return;
+        var before = runtime.WitnessDay == day ? runtime.Witnesses : null; // em ordem de id, como os vivos
+        var here = PlayerGround.PoseOf(world, npc);
+        long? inside = PlayerGround.InsideBuilding(world, npc);
+        List<(Npc Observer, ExtraordinaryCulturalResponseRule Rule, PowerReaction Reaction)>? fresh = null;
+        int next = 0;
+        int? culture = null;
+        (ExtraordinaryCulturalResponseRule Rule, PowerReaction Reaction)? found = null; // a regra da última cultura vista: a vila costuma ter uma só
+        foreach (var observer in world.AliveNpcIndex.Alive)
+        {
+            while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
+            if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
+            if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
+            if (found is not { } rule || !Sees(world, observer, npc, here, inside)) continue;
+            (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
+        }
+        if (fresh is null) return;
 
+        var seen = before?.ToList() ?? new List<long>(fresh.Count);
         var told = new SortedSet<(int Culture, string Manifestation, string Response)>();
         int hostile = 0;
-        foreach (var observer in fresh)
+        foreach (var (observer, rule, reaction) in fresh)
         {
-            if (RuleFor(world, observer.Culture.Id, power) is not { } found) continue;
             seen.Add(observer.Id.Value);
-            told.Add((found.Rule.CultureId, found.Rule.Manifestation, found.Rule.Response));
-            if (Feel(world, ctx, observer, npc, found.Reaction) == PowerReactionKind.Hostility) hostile++;
+            told.Add((rule.CultureId, rule.Manifestation, rule.Response));
+            if (Feel(world, ctx, observer, npc, reaction) == PowerReactionKind.Hostility) hostile++;
         }
         seen.Sort();
-        if (seen.Count > 0) world.UpsertExtraordinaryCarrier(carrier with { Runtime = runtime with { WitnessDay = day, Witnesses = seen } });
+        world.UpsertExtraordinaryCarrier(carrier with { Runtime = runtime with { WitnessDay = day, Witnesses = seen } });
         if (hostile > 0 && world.CrimeOn) Justice.AddInfamy(world, npc.Id.Value, Math.Min(5, hostile), violent: false, ctx.CurrentTick);
-        foreach (var (culture, manifestation, response) in told)
-            ctx.LogEvent(WorldEventKind.ExtraordinaryCulturalReaction, $"{npc.Id.Value}|{culture}|{manifestation}|{response}", PowerRealtimeSystem.SystemName);
+        foreach (var (people, manifestation, response) in told)
+            ctx.LogEvent(WorldEventKind.ExtraordinaryCulturalReaction, $"{npc.Id.Value}|{people}|{manifestation}|{response}", PowerRealtimeSystem.SystemName);
     }
 
     /// <summary>A regra mais forte da cultura para o que o poder mostra (a primeira do dado no empate).</summary>

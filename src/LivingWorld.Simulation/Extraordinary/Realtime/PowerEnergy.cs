@@ -105,8 +105,20 @@ public static class PowerEnergy
         return Rated(world, npc, after with { Runtime = runtime with { EnergyMilli = Math.Min(runtime.EnergyMilli ?? 0, MaxMilli(world, after)) } });
     }
 
+    /// <summary>O saldo pode ter mudado só pela passagem da hora? A fome muda sempre, o sol nasce e se põe; o resto (dormir, andar, entrar, carregar,
+    /// trocar de forma) avisa no instante em que muda.</summary>
+    internal static bool VariesNow(WorldState world, ExtraordinaryCarrierState carrier)
+    {
+        if (carrier.Runtime is not { EnergyMilli: not null, ChargeFromMs: null }) return true;
+        if (DescriptorOf(world, carrier) is not { } energy) return false;
+        for (int i = 0; i < energy.Regen.Count; i++)
+            if (PowerFormTokens.Regen(energy.Regen[i]) is { IsSuccess: true, Value.Source: var source }
+                && (source == PowerEnergySource.Food || source == PowerEnergySource.Sun && world.CurrentDate.Hour is (6 or 18))) return true;
+        return false;
+    }
+
     /// <summary>Acerta se o saldo mudou desde o último acerto. A energia parada (cheia, ou sem saldo) não reescreve o estado.</summary>
-    internal static void Refresh(WorldState world, TickContext ctx, Npc npc)
+    internal static void Refresh(WorldState world, TickContext? ctx, Npc npc)
     {
         if (world.CarrierOf(npc.Id) is not { } carrier || DescriptorOf(world, carrier) is not { } energy) return;
         var runtime = carrier.Runtime;
@@ -114,9 +126,19 @@ public static class PowerEnergy
         bool interrupted = runtime?.ChargeFromMs is not null && !CanCharge(npc);
         double rate = RatePerHour(world, npc, carrier, energy);
         if (!interrupted && runtime?.EnergyMilli is not null && rate == runtime.EnergyPerHour) return; // a conta de sempre segue valendo
-        var settled = Settled(world, carrier);
-        Commit(world, npc, carrier with { Runtime = interrupted ? settled with { ChargeFromMs = null } : settled });
-        PowerForms.Reschedule(world, ctx, npc);
+        if (runtime is { EnergyMilli: not null, ChargeFromMs: null })
+        {
+            // o mesmo saldo, acertado agora: no lugar, sem refazer o portador
+            runtime.EnergyMilli = NowMilli(world, carrier);
+            runtime.EnergyAtMs = world.CurrentDate.TotalMilliseconds;
+            runtime.EnergyPerHour = rate;
+        }
+        else
+        {
+            var settled = Settled(world, carrier);
+            Commit(world, npc, carrier with { Runtime = interrupted ? settled with { ChargeFromMs = null } : settled });
+        }
+        if (runtime is { FormId: not null } or { Air: not null }) PowerForms.Reschedule(world, ctx ?? new TickContext(world, world.Rng, world.Scheduler), npc);
     }
 
     /// <summary>A pessoa mudou de ação ou de lugar neste instante (<see cref="AliveNpcIndex.ConditionObserver"/>): o que a enfraquece pode tê-la
@@ -126,9 +148,8 @@ public static class PowerEnergy
         if (world.CarrierOf(npc.Id) is not { } carrier) return;
         bool emitters = world.Extraordinary.Origins is { Emitters.Count: > 0 };
         if (!emitters && carrier.Runtime?.EnergyMilli is null) return;
-        var ctx = new TickContext(world, world.Rng, world.Scheduler);
-        if (emitters) PowerEmissions.Refresh(world, ctx, npc);
-        if (world.CarrierOf(npc.Id) is { Runtime.EnergyMilli: not null }) Refresh(world, ctx, npc);
+        if (emitters) PowerEmissions.Refresh(world, null, npc);
+        if (world.CarrierOf(npc.Id) is { Runtime.EnergyMilli: not null }) Refresh(world, null, npc);
     }
 
     internal static int Practice(int masteryMilli, double points) =>

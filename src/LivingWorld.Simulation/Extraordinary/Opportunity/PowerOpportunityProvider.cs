@@ -41,7 +41,7 @@ public static class PowerOpportunityProvider
         var results = new List<PowerOpportunity>();
         var seenTokens = new HashSet<string>(StringComparer.Ordinal);
 
-        bool concealed = PowerConduct.Hides(world, npc) && PowerWitness.AnyoneSees(world, npc);
+        bool? concealed = null; // quem está olhando custa uma varredura: só se há o que oferecer
         foreach (string powerId in Ids(world, carrier))
         {
             if (PowerEffects.Find(world, powerId) is not { } descriptor) continue;
@@ -50,8 +50,9 @@ public static class PowerOpportunityProvider
                     descriptor.Mode, DecisionOrigin, carrier.IsManifested))
                 continue;
             // ADR-0073: em recarga não se oferece; quem esconde não mostra diante dos outros; o que mira alguém sai na briga, não no ócio
-            if (PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId)) > 0 || concealed && descriptor.Manifestations.Count > 0
-                || descriptor.Effects.Any(PowerRealtimeLoader.IsWilled)) continue;
+            if (PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId)) > 0
+                || descriptor.Effects.Any(PowerRealtimeLoader.IsWilled)
+                || descriptor.Manifestations.Count > 0 && (concealed ??= PowerConduct.Hides(world, npc) && PowerWitness.AnyoneSees(world, npc))) continue;
 
             IReadOnlyList<string> effects;
             try

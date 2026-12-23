@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -70,6 +71,76 @@ public class PowerCombatTests
         Assert.Equal(100, a.Other.Health);
         a.Fast(200);
         Assert.True(a.Other.Health < 100);
+    }
+
+    private static PowerCast Shown(PowerArena a) => Assert.Single(a.State.Runtime!.Casts!);
+
+    private const string Drawn = "\"Cast\": { \"EffectId\": \"risco\", \"WindupMs\": 500 }";
+
+    [Fact]
+    public void The_cast_says_when_and_where_it_hits_and_the_wound_and_the_case_happen_then_and_there()
+    {
+        var a = Of(3, Power("dardo", "\"combat.projectile:fogo:24:40:20\"", extra: Drawn), "dardo", apart: 8);
+        Fire(a, "dardo", a.Other);
+        long start = a.World.CurrentDate.TotalMilliseconds;
+        var strike = Shown(a).Strike!;
+        Assert.Equal((start + 500, start + 1000), (strike.ReleaseMs, strike.HitMs)); // 12 m a 24 m/s
+        var there = PlayerGround.PoseOf(a.World, a.Other);
+        Assert.Equal((there.X * 1000L + 500, there.Y * 1000L + 500, 1200L), (strike.X, strike.Y, strike.H));
+        // o que o cliente lê: os mesmos instantes e o mesmo ponto, em células e metros
+        var shown = System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Api.Visual.Catalogs.PowerVisual.Of(a.World, a.Hero.Id)!,
+            System.Text.Json.JsonSerializerOptions.Web)!["casts"]![0]!;
+        Assert.Equal((strike.ReleaseMs, strike.HitMs), ((long)shown["releaseMs"]!, (long)shown["hitMs"]!));
+        Assert.Equal((there.X + 0.5, there.Y + 0.5, 1.2), ((double)shown["hitAt"]!["x"]!, (double)shown["hitAt"]!["y"]!, (double)shown["hitAt"]!["h"]!));
+
+        Place(a.World, a.Other, new CellCoord(there.X + 4, there.Y)); // andou no preparo: a mira é a da saída
+        a.Fast(500);
+        strike = Shown(a).Strike!;
+        Assert.Equal((start + 500, start + 1250, there.X * 1000L + 4500), (strike.ReleaseMs, strike.HitMs, strike.X));
+        a.Fast(700);
+        Assert.Equal(100, a.Other.Health);
+        Assert.Empty(a.World.Crime!.Cases);
+        a.Fast(50);
+        Assert.Equal(strike.HitMs, a.World.CurrentDate.TotalMilliseconds);
+        Assert.True(a.Other.Health < 100);
+        Assert.Single(a.World.Crime.Cases);
+    }
+
+    [Fact]
+    public void The_shown_hit_stops_at_the_wall_and_the_beam_arrives_as_it_leaves()
+    {
+        var a = Of(3, Power("raio", "\"combat.beam:luz:90:60\"", extra: "\"Cast\": { \"EffectId\": \"risco\", \"DurationMs\": 300 }"), "raio");
+        var (building, before, after, _) = PowerMobilityTests.Crossing(a);
+        Place(a.World, a.Hero, before);
+        Place(a.World, a.Other, after);
+        Fire(a, "raio", a.Other);
+        var strike = Shown(a).Strike!;
+        Assert.Equal((a.World.CurrentDate.TotalMilliseconds, a.World.CurrentDate.TotalMilliseconds), (strike.ReleaseMs, strike.HitMs));
+        Assert.InRange(strike.X, before.X * 1000L + 1000, before.X * 1000L + 2000); // a parede começa duas células adiante
+        Assert.True(building.DamagePm > 0);
+    }
+
+    [Fact]
+    public void Who_leaves_the_path_moves_the_shown_hit_on_and_a_lost_windup_shows_nothing()
+    {
+        var a = Of(3, Power("dardo", "\"combat.projectile:fogo:24:40:20\"", extra: Drawn), "dardo", apart: 10, player: false);
+        var start = PlayerGround.PoseOf(a.World, a.Hero);
+        var between = a.World.Npcs.First(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.AgeYears(a.World.CurrentDate) >= 18);
+        Place(a.World, between, new CellCoord(start.X + 5, start.Y));
+        a.Fast(0);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, "dardo", a.Other.Id, null).Value!.Applied);
+        Assert.InRange(Shown(a).Strike!.X, start.X * 1000L + 5000, start.X * 1000L + 6000);
+        a.Fast(550);
+        Place(a.World, between, new CellCoord(start.X + 5, start.Y + 4));
+        a.Fast(300);
+        Assert.InRange(Shown(a).Strike!.X, start.X * 1000L + 10_000, start.X * 1000L + 11_000);
+
+        var asleep = Of(3, Power("dardo", "\"combat.projectile:fogo:24:40:20\"", extra: Drawn), "dardo", apart: 10, player: false);
+        asleep.Fast(0);
+        Assert.True(PowerCommands.Use(asleep.World, asleep.Ctx, asleep.Hero, "dardo", asleep.Other.Id, null).Value!.Applied);
+        asleep.Hero.SetCurrentActionAtMs(ActionType.Sleep, asleep.World.CurrentDate.TotalMilliseconds);
+        asleep.Fast(500);
+        Assert.Null(asleep.State.Runtime!.Casts);
     }
 
     [Fact]

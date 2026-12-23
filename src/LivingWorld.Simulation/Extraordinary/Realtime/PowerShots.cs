@@ -16,6 +16,9 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// <summary>Um ponto do mundo: células (fracionárias) no plano e metros de altura.</summary>
 internal readonly record struct ShotPoint(double X, double Y, double H);
 
+/// <summary>O uso de que o disparo saiu: o poder e o instante (ms de mundo).</summary>
+internal readonly record struct ShotUse(string PowerId, long StartMs);
+
 /// <summary>ADR-0073: projétil, feixe e explosão no tempo do mundo. Usado o poder, o preparo (<c>Cast.WindupMs</c>) corre, o disparo mira onde o
 /// alvo está quando sai, e o impacto acontece quando chega: quem saiu do caminho não é atingido. Prédio mais alto que a linha barra e
 /// sofre o dano. O que falta acontecer é evento em ms; sem passo fino (mundo por hora) resolve na hora.</summary>
@@ -45,15 +48,34 @@ public static class PowerShots
             : string.Create(CultureInfo.InvariantCulture, $"npcId, x, y: longe demais (a {meters:0.0} m; alcança {shot.RangeM:0.0} m)");
     }
 
-    /// <summary>Quanto o disparo mais lento do poder leva até o alvo (ms), para o efeito visível durar até o impacto.</summary>
-    internal static long TravelMs(WorldState world, PowerDescriptor power, NpcId carrier, NpcId target, CellCoord? cell)
+    /// <summary>Quando e onde o disparo mais lento do poder bate se nada mudar, para o uso visível; nulo se ele não dispara nada.</summary>
+    internal static PowerStrike? Expected(WorldState world, PowerDescriptor power, NpcId carrier, NpcId target, CellCoord? cell)
     {
-        long longest = 0;
+        PowerStrike? last = null;
+        if (world.FindNpc(carrier) is not { } npc || world.FindNpc(target) is not { } other) return null;
+        long release = world.CurrentDate.TotalMilliseconds + (world.FineTime ? power.Cast?.WindupMs ?? 0 : 0);
         foreach (string effect in power.Effects)
-            if (TryRead(effect, out var shot) && shot.Mps > 0 && world.FindNpc(carrier) is { } npc && world.FindNpc(target) is { } other
-                && Aim(world, npc, other, cell) is { } aim)
-                longest = Math.Max(longest, FlightMs(world, shot, Muzzle(world, npc), aim));
-        return longest;
+        {
+            if (!TryRead(effect, out var shot)) continue;
+            var from = Muzzle(world, npc);
+            var aim = Aim(world, npc, other, cell);
+            if (aim is null && shot.Kind != PowerShotKind.Burst) continue;
+            var at = FirstStop(world, npc, shot, from, Reach(world, from, aim ?? from, shot));
+            long hit = release + (world.FineTime ? FlightMs(world, shot, from, at) : 0);
+            if (last is null || hit > last.HitMs) last = StrikeOf(release, hit, at);
+        }
+        return last;
+    }
+
+    internal static PowerStrike StrikeOf(long releaseMs, long hitMs, ShotPoint at) => new(releaseMs, hitMs, Milli(at.X), Milli(at.Y), Milli(at.H));
+
+    private static long Milli(double value) => (long)Math.Round(value * 1000);
+
+    /// <summary>Até onde a linha vai agora: a parede, o fim dela ou, no projétil, o primeiro corpo.</summary>
+    private static ShotPoint FirstStop(WorldState world, Npc npc, PowerShot shot, ShotPoint from, ShotPoint to)
+    {
+        var stop = Trace(world, from, to).Stop;
+        return shot.Kind == PowerShotKind.Projectile ? InTheWay(world, npc, from, stop)?.At ?? stop : stop;
     }
 
     /// <summary>O poder foi usado: sai já ou depois do preparo.</summary>
@@ -62,63 +84,71 @@ public static class PowerShots
         if (shot.Damage <= 0) return; // a tentativa falhou: pagou e não saiu nada
         shot = shot with { Damage = (int)Math.Round(shot.Damage * Inheritance.PowerGeneticsMechanic.Intensity(world, npc, use.PowerId)) };
         long windup = PowerEffects.Find(world, use.PowerId)?.Cast?.WindupMs ?? 0;
+        long now = world.CurrentDate.TotalMilliseconds, due = now + windup;
         if (windup <= 0 || !world.FineTime)
         {
-            Release(world, ctx, npc, target.Id.Value, use.TargetCell, token, shot);
+            Release(world, ctx, npc, target.Id.Value, use.TargetCell, token, shot, new ShotUse(use.PowerId, now));
             return;
         }
-        long due = world.CurrentDate.TotalMilliseconds + windup;
         ctx.ScheduleEventAtMs(due, PowerRealtimeSystem.SystemName, string.Create(CultureInfo.InvariantCulture,
-            $"aim|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{target.Id.Value}|{use.TargetCell?.X}|{use.TargetCell?.Y}"));
+            $"aim|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{target.Id.Value}|{use.TargetCell?.X}|{use.TargetCell?.Y}|{use.PowerId}|{now}"));
     }
 
     /// <summary>Acabou o preparo: quem dormiu no meio, ou foi preso com o braço que arremessa, perdeu o disparo.</summary>
     internal static void OnAim(WorldState world, TickContext ctx, Npc npc, string[] parts)
     {
-        if (parts.Length != 8 || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
-        if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep || shot.Kind == PowerShotKind.Projectile && PowerCombat.IsHeld(world, npc)) return;
+        if (parts.Length != 10 || !long.TryParse(parts[9], out long began) || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
+        var use = new ShotUse(parts[8], began);
+        if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep || shot.Kind == PowerShotKind.Projectile && PowerCombat.IsHeld(world, npc))
+        {
+            PowerCasts.Aimed(world, npc.Id, use, null);
+            return;
+        }
         CellCoord? cell = int.TryParse(parts[6], out int x) && int.TryParse(parts[7], out int y) ? new CellCoord(x, y) : null;
-        Release(world, ctx, npc, target, cell, parts[3], shot with { Damage = damage });
+        Release(world, ctx, npc, target, cell, parts[3], shot with { Damage = damage }, use);
     }
 
     /// <summary>Sai agora: mira onde o alvo está.</summary>
-    private static void Release(WorldState world, TickContext ctx, Npc npc, long targetId, CellCoord? cell, string token, PowerShot shot)
+    private static void Release(WorldState world, TickContext ctx, Npc npc, long targetId, CellCoord? cell, string token, PowerShot shot, ShotUse use)
     {
         var from = Muzzle(world, npc);
         var target = world.FindNpc(new NpcId(targetId));
         if (target is not { IsAlive: true })
         {
-            if (cell is null) return; // o alvo morreu no preparo: o disparo se perde
+            if (cell is null) // o alvo morreu no preparo: o disparo se perde
+            {
+                PowerCasts.Aimed(world, npc.Id, use, null);
+                return;
+            }
             target = npc;
         }
         var aim = Aim(world, npc, target, cell);
         if (aim is null && shot.Kind != PowerShotKind.Burst) return;
-        Fly(world, ctx, npc, targetId, token, shot, from, Reach(world, from, aim ?? from, shot));
+        Fly(world, ctx, npc, targetId, token, shot, from, Reach(world, from, aim ?? from, shot), use);
     }
 
     /// <summary>Segue até onde pode bater: o fim da linha ou, no projétil, o primeiro corpo que está nela agora. Avisa quem sente o perigo e marca a
     /// chegada.</summary>
-    private static void Fly(WorldState world, TickContext ctx, Npc npc, long targetId, string token, PowerShot shot, ShotPoint from, ShotPoint to)
+    private static void Fly(WorldState world, TickContext ctx, Npc npc, long targetId, string token, PowerShot shot, ShotPoint from, ShotPoint to, ShotUse use)
     {
-        var stop = Trace(world, from, to).Stop;
-        var check = shot.Kind == PowerShotKind.Projectile ? InTheWay(world, npc, from, stop)?.At ?? stop : stop;
+        var check = FirstStop(world, npc, shot, from, to);
         long now = world.CurrentDate.TotalMilliseconds, flight = world.FineTime ? FlightMs(world, shot, from, check) : 0;
         foreach (var body in Exposed(world, npc, shot, from, check)) PowerCombat.Alert(world, body, npc, now + flight);
+        PowerCasts.Aimed(world, npc.Id, use, (now + flight, check));
         if (flight <= 0)
         {
-            Arrive(world, ctx, npc, targetId, token, shot, from, check, to);
+            Arrive(world, ctx, npc, targetId, token, shot, from, check, to, use);
             return;
         }
         long due = now + flight;
-        static string Milli(ShotPoint p) => string.Create(CultureInfo.InvariantCulture,
-            $"{(long)Math.Round(p.X * 1000)}|{(long)Math.Round(p.Y * 1000)}|{(long)Math.Round(p.H * 1000)}");
+        static string Point(ShotPoint p) => string.Create(CultureInfo.InvariantCulture, $"{Milli(p.X)}|{Milli(p.Y)}|{Milli(p.H)}");
         ctx.ScheduleEventAtMs(due, PowerRealtimeSystem.SystemName, string.Create(CultureInfo.InvariantCulture,
-            $"hit|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{targetId}|{Milli(from)}|{Milli(check)}|{Milli(to)}"));
+            $"hit|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{targetId}|{Point(from)}|{Point(check)}|{Point(to)}|{use.PowerId}|{use.StartMs}"));
     }
 
     internal static void OnHit(WorldState world, TickContext ctx, Npc npc, string[] parts)
     {
-        if (parts.Length != 15 || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
+        if (parts.Length != 17 || !long.TryParse(parts[16], out long began) || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
         var at = new double[9];
         for (int i = 0; i < at.Length; i++)
         {
@@ -126,17 +156,18 @@ public static class PowerShots
             at[i] = milli / 1000.0;
         }
         Arrive(world, ctx, npc, target, parts[3], shot with { Damage = damage }, new ShotPoint(at[0], at[1], at[2]), new ShotPoint(at[3], at[4], at[5]),
-            new ShotPoint(at[6], at[7], at[8]));
+            new ShotPoint(at[6], at[7], at[8]), new ShotUse(parts[15], began));
     }
 
     /// <summary>Chegou aonde alguém estava: se há alguém ali, o projétil para nele; se saiu do caminho, segue. No fim da linha, o prédio que a barra
     /// sofre, ou quem está ali agora.</summary>
-    private static void Arrive(WorldState world, TickContext ctx, Npc npc, long targetId, string token, PowerShot shot, ShotPoint from, ShotPoint check, ShotPoint to)
+    private static void Arrive(WorldState world, TickContext ctx, Npc npc, long targetId, string token, PowerShot shot, ShotPoint from, ShotPoint check, ShotPoint to,
+        ShotUse use)
     {
         var (stop, wall) = Trace(world, from, to);
         if (shot.Kind == PowerShotKind.Projectile && Meters(world, check, stop) > SamePointM)
         {
-            if (Exposed(world, npc, shot, from, check).Count == 0) Fly(world, ctx, npc, targetId, token, shot, check, to);
+            if (Exposed(world, npc, shot, from, check).Count == 0) Fly(world, ctx, npc, targetId, token, shot, check, to, use);
             else Impact(world, ctx, npc, targetId, shot, from, check, null);
         }
         else Impact(world, ctx, npc, targetId, shot, from, stop, wall);
@@ -167,8 +198,7 @@ public static class PowerShots
         var from = Muzzle(world, npc);
         var aim = Aim(world, npc, target, cell);
         if (aim is null && shot.Kind != PowerShotKind.Burst) return [];
-        var stop = Trace(world, from, Reach(world, from, aim ?? from, shot)).Stop;
-        return Struck(world, npc, target.Id.Value, shot, from, shot.Kind == PowerShotKind.Projectile ? InTheWay(world, npc, from, stop)?.At ?? stop : stop);
+        return Struck(world, npc, target.Id.Value, shot, from, FirstStop(world, npc, shot, from, Reach(world, from, aim ?? from, shot)));
     }
 
     /// <summary>Nenhum prédio entre os dois.</summary>

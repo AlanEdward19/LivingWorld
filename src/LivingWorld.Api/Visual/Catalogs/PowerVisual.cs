@@ -8,11 +8,18 @@ using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Api.Visual.Catalogs;
 
-/// <summary>Um uso de poder em curso: o efeito (id do bloco <c>Presentation</c>), quando começou (ms de mundo), quanto dura e o alvo.</summary>
+/// <summary>O ponto do mundo em que o golpe bate: células (fracionárias) e metros de altura.</summary>
+public sealed record PowerHitVisual(double X, double Y, double H);
+
+/// <summary>Um uso de poder em curso: o efeito (id do bloco <c>Presentation</c>), quando começou (ms de mundo), quanto dura e o alvo. No que dispara,
+/// quando o golpe sai do corpo, e quando e onde ele bate (a parede, o corpo ou o chão): o instante e o ponto em que o dano acontece.</summary>
 public sealed record PowerCastVisual(
     string EffectId, long StartMs, long DurationMs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? TargetNpcId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? TargetCell);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? TargetCell,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ReleaseMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? HitMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerHitVisual? HitAt = null);
 
 /// <summary>O ponto em que o fio prende: células (fracionárias) e metros de altura.</summary>
 public sealed record PowerAnchorVisual(double X, double Y, double Height);
@@ -49,7 +56,8 @@ public sealed record PowerVisual(
         double energy = PowerEnergy.NowMilli(world, carrier) / 1000.0, max = PowerEnergy.MaxMilli(world, carrier) / 1000.0;
         var casts = (carrier.Runtime?.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now)
             .Select(c => new PowerCastVisual(c.EffectId, c.StartMs, c.DurationMs, c.TargetNpcId,
-                c.TargetX is { } x && c.TargetY is { } y ? new CellCoord(x, y) : null)).ToList();
+                c.TargetX is { } x && c.TargetY is { } y ? new CellCoord(x, y) : null, c.Strike?.ReleaseMs, c.Strike?.HitMs,
+                c.Strike is { } hit ? new PowerHitVisual(hit.X / 1000.0, hit.Y / 1000.0, hit.H / 1000.0) : null)).ToList();
         return new PowerVisual(carrier.IsManifested, carrier.Runtime?.FormId,
             max > 0 && carrier.Runtime?.ChargeFromMs is not null ? Math.Round(energy / max, 2) : 0,
             (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc));
