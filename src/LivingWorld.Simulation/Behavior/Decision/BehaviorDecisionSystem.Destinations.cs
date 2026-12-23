@@ -3,6 +3,7 @@ using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Behavior.Resolvers;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
 
@@ -71,6 +72,8 @@ public sealed partial class BehaviorDecisionSystem
         // AD-185: a ida à fonte (e a volta com a água) vem antes de tudo, até da mudança de cidade: quem tem sede bebe primeiro
         LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != npc.CurrentLocation
             ? water
+        : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
+            ? meeting // #68: a ida ao encontro
         : RelocationDestinationOf(world, npc) is { } relocationDest
             ? relocationDest
             // AD-186: quem saiu atrás de companhia e a achou no caminho (ou perdeu o rumo) fica onde está, não segue à cama nem à banca
@@ -97,6 +100,9 @@ public sealed partial class BehaviorDecisionSystem
         var here = npc.CurrentLocation;
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != here)
             return HomeOf(world, npc) is { } home && home.Location == water ? Key("household", home.Id.Value) : CellKey("water", water);
+        if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
+            return LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
+                ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);
         if (RelocationDestinationOf(world, npc) is not null)
             return world.FindHousehold(npc.Household!.Value)?.PendingRelocationCity is { } city ? "city:" + city.Value.ToString() : null;
         if (IsOutingPurpose(world, npc.TravelPurpose) && !OffShiftFarFromPantry(world, npc))
@@ -277,12 +283,13 @@ public sealed partial class BehaviorDecisionSystem
             var cell = friendHome.Location;
             // perto de casa pela medida barata (células, sem rota): a rota de cada amigo enchia a memória do alcance da despensa
             if (cell == here || Math.Max(Math.Abs(cell.X - home.Location.X), Math.Abs(cell.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells) continue;
+            if (KnowledgeMechanic.Shuns(world, npc, cell, world.CurrentDate.TotalHours)) continue; // #145: não vai onde lembra de perigo
             (best, bestAffection, bestId) = (cell, affection, friend.Id.Value);
         }
         if (best is not null) return best;
         // #426: longe de casa, sem conhecido nem largo com gente, volta para casa se mora com alguém (a família está lá): antes conversava sozinho no posto
         CellCoord? homeward = here != home.Location && home.Members.Count > 1 && !home.IsHomeless ? home.Location : null;
-        if (world.FindCity(npc.City) is not { } city || city.Location == here
+        if (world.FindCity(npc.City) is not { } city || city.Location == here || KnowledgeMechanic.Shuns(world, npc, city.Location, world.CurrentDate.TotalHours) // #145
             || Math.Max(Math.Abs(city.Location.X - home.Location.X), Math.Abs(city.Location.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells
             || (!byBelief
                 ? !SomeoneWithin(world, npc, city.Location, bonds.SocializeRadius) // ao largo só se há gente lá: ninguém sai para a praça vazia
