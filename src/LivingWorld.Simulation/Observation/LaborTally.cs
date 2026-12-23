@@ -41,6 +41,8 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.CurrentAction != ActionType.Work) continue;
+            // sem emprego nem trato, "trabalhar" é ficar parado: não conta
+            if (npc.Employer is null && LivingWorld.Simulation.Cities.Streets.SiteWork.WorkOf(world, npc) is null) continue;
             _hoursThisYear[npc.Id.Value] = _hoursThisYear.GetValueOrDefault(npc.Id.Value) + 1;
             _hoursEver[npc.Id.Value] = _hoursEver.GetValueOrDefault(npc.Id.Value) + 1;
         }
