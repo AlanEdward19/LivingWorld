@@ -9,7 +9,7 @@ que a linha em que ele aconteceu não mude nem um byte.
 
 1. `POST /admin/events/{factId}/rewrite` (`name`, `enter`, ambos opcionais) acha o fato no universo aberto.
 2. `MultiverseService.Rewrite` abre uma linha (#690) no último instante gravado **antes** do fato, com sorte própria.
-3. A ficha da linha no registro do multiverso guarda `FactRewrite`: quem mandou, a data na mãe, o fato, o tipo e a hora dele.
+3. A ficha da linha no registro do multiverso guarda `FactRewrite`: quem mandou, a data do mundo aberto, o fato, o tipo e a hora dele.
 4. `GET /admin/rewrites` lista essas linhas. As duas rotas são auditadas.
 
 ## Decisões
