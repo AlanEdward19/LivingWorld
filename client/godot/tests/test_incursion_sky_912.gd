@@ -161,6 +161,36 @@ func test_the_server_is_asked_and_silence_is_respected() -> void:
 	none.queue_free()
 
 
+func test_only_the_incursion_of_the_open_universe_breaks_this_sky() -> void:
+	var fake = S.transport()
+	var list := RiftStep.body(0.7, 0.4)
+	list[0].universes = ["a", "b"]
+	var here := func(open: String) -> void:
+		fake.on("GET /multiverse/universes", {"status": 200, "body": ["a", "b", "c"].map(func(id): return {"id": id, "isCurrent": id == open, "kind": "foreign"})})
+	fake.on("GET /multiverse/incursions", {"status": 200, "body": list})
+	here.call("c")
+	var app = await S.T.make_app(tree, fake)
+	var node = app.incursion_sky
+	check(await wait_until(func(): return node._universe == "c"), "o céu sabe onde está")
+	check(node.seen.is_empty() and not node.is_processing(), "A e B colidem: o céu de C fica inteiro")
+	here.call("a") # o motor trocou o universo aberto, sem mundo novo no menu
+	await node.ask()
+	eq(node.seen.get("other"), "b", "em A, vem B")
+	here.call("b")
+	await node.ask()
+	eq(node.seen.get("other"), "a", "quem passou para B vê A")
+	here.call("c")
+	await node.ask()
+	eq([node.seen, node.ending], [{}, ""], "de volta a C, some sem fim nenhum")
+	here.call("a")
+	await node.ask()
+	here.call("c") # fugiu do fim: ele aparece no céu de onde se chegou
+	list[0].merge({"endedMs": 5, "outcomeKind": "Destroyed"}, true)
+	await node.ask()
+	eq(node.ending, "shatter", "quem fugiu vê o fim do universo que deixou")
+	app.queue_free()
+
+
 func test_every_shader_of_the_incursion_compiles() -> void:
 	for code in [Rift.SHADER, City.SHADER, preload("res://Scenes/render/rift_debris.gd").SHADER]:
 		var shader := Shader.new()
@@ -195,6 +225,52 @@ func test_idle_people_look_at_the_broken_sky_and_only_then() -> void:
 	check(up.call() > -0.1, "céu de sempre: ninguém olha para cima")
 	RiftStep.NpcActor.sky_omen = Vector4(0.0, 0.53, 0.85, 1.0)
 	check(up.call() < -0.4, "com o céu aberto, levanta os olhos")
+	# quem tem para onde se virar, briga, gesticula ou é o próprio jogador não é puxado para o céu
+	var busy := {
+		"conversa": [func(): actor.face_point = Vector3(20, 0, 3), func(): actor.face_point = Vector3.INF],
+		"lugar do uso": [func(): actor.rest_yaw = 2.0, func(): actor.rest_yaw = NAN],
+		"trabalho junto da parede": [func(): actor.set_action(2, null); actor.work_yaw = 2.0, func(): actor.set_action(5, null); actor.work_yaw = NAN],
+		"socializar": [func(): actor.set_action(3, null), func(): actor.set_action(5, null)],
+		"guarda": [func(): actor.guarding = true, func(): actor.guarding = false],
+		"reação de briga": [func(): actor.combat_reaction = "recoil", func(): actor.combat_reaction = ""],
+		"golpe": [func(): actor._strike_until = actor._clock + 99.0, func(): actor._strike_until = -1.0],
+		"defesa": [func(): actor.play_defense("block"), func(): actor._defense_from = -1.0],
+		"gesto": [func(): actor._gesture = "reach"; actor._gesture_len = 99.0; actor._gesture_from = actor._clock, func(): actor.stop_gesture()],
+		"corpo do jogador": [func(): actor.is_self = true, func(): actor.is_self = false],
+		"corpo dirigido": [func(): actor.driven = true, func(): actor.driven = false],
+	}
+	for what in busy:
+		actor.rotation.y = 2.0
+		busy[what][0].call()
+		actor._clock = 10.0 / 0.9 # a vez desta pessoa de olhar
+		if what == "golpe":
+			actor._strike_until = actor._clock + 99.0
+		if what == "defesa":
+			actor.play_defense("block")
+		if what == "gesto":
+			actor._gesture_from = actor._clock
+		var yaw: float = actor.rotation.y
+		actor._watch_sky("idle", 0.1)
+		eq(actor.rotation.y, yaw, "%s: o corpo não se vira para o céu" % what)
+		busy[what][1].call()
+	# o trabalho começa: o corpo chega à parede e o golpe não espera pelo céu
+	actor.set_action(2, null)
+	actor.work_yaw = 2.0
+	actor.rotation.y = 0.0
+	for i in 12:
+		actor.animate(0.1)
+	check(absf(angle_difference(actor.rotation.y, 2.0)) < 0.06, "quem trabalha junto da parede vira para ela em pouco mais de um segundo")
+	actor.set_action(5, null)
+	actor.work_yaw = NAN
+	# o giro é por tempo: 1 s em 5 ou em 50 passos dá no mesmo
+	var turned := []
+	for steps: int in [5, 50]:
+		actor.rotation.y = 2.0
+		for i in steps:
+			actor._clock = 10.0 / 0.9
+			actor._watch_sky("idle", 1.0 / steps)
+		turned.append(actor.rotation.y)
+	check(turned[0] < 1.9 and absf(turned[0] - turned[1]) < 0.02, "o giro não depende dos quadros: %s" % [turned])
 	app.incursion_sky._finish()
 	eq(RiftStep.NpcActor.sky_omen, Vector4.ZERO, "acabou: ninguém mais olha")
 	actor.queue_free()

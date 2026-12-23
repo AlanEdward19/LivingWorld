@@ -1383,10 +1383,14 @@ func _apply_posture(effective: String) -> void:
 			_body.position.y += absf(sin(_clock * 4.0)) * 0.025
 
 
-## #912: quem não está ocupado levanta os olhos para a rachadura, de tempos em tempos e cada um na sua hora (mais, quanto mais aberta);
+## #912: só apresentação. Quem está à toa ou andando, sem nada a que se virar, levanta os olhos para a rachadura, de tempos em tempos e cada um na sua hora (mais, quanto mais aberta);
 ## parado, vira-se para ela, e um em cada quatro aponta.
-func _watch_sky(effective: String) -> void:
-	if sky_omen.w < 0.02 or not effective in ["idle", "walk", "socialize"]:
+func _watch_sky(effective: String, dt: float) -> void:
+	if sky_omen.w < 0.02 or not effective in ["idle", "walk"] or not base_pose() in ["idle", "walk"] or is_self or driven:
+		return
+	if face_point != Vector3.INF or not is_nan(rest_yaw) or not is_nan(work_yaw): # o corpo já tem para onde se virar
+		return
+	if guarding or combat_reaction != "" or _clock < _strike_until or gesture_playing() != "" or defense_playing() != "":
 		return
 	var turn_of_mine := fposmod(_clock * 0.09 + float(npc_id % 17) / 17.0, 1.0)
 	var share := lerpf(0.3, 0.85, sky_omen.w)
@@ -1394,9 +1398,9 @@ func _watch_sky(effective: String) -> void:
 	if k <= 0.0:
 		return
 	var there := atan2(sky_omen.x, sky_omen.z)
-	var standing := effective == "idle" and not is_moving() and not driven
+	var standing := effective == "idle" and not is_moving()
 	if standing:
-		rotation.y = lerp_angle(rotation.y, there, 0.08 * k)
+		rotation.y = lerp_angle(rotation.y, there, k * (1.0 - exp(-3.0 * maxf(dt, 0.0))))
 	var turn := angle_difference(rotation.y, there)
 	if absf(turn) > 2.0: # às costas: quem anda segue o caminho
 		return
@@ -1812,7 +1816,7 @@ func _animate(dt: float) -> void:
 		_rig.step_x = 0.0
 	if not UseMotion.lying(effective):
 		_apply_posture(effective)
-		_watch_sky(effective)
+		_watch_sky(effective, dt)
 	var breath := sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração
 	if rig_on:

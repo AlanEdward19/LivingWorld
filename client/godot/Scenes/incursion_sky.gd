@@ -80,7 +80,8 @@ func ask() -> void:
 	_asking = true
 	var source = api
 	var reply: Dictionary = await source.incursions()
-	if reply.ok and reply.body is Array and not reply.body.is_empty() and _kinds.is_empty():
+	if reply.ok and reply.body is Array and (not seen.is_empty() or reply.body.any(func(raw) -> bool: return not read(raw, "").get("ended", true))):
+		# o motor troca o universo aberto sozinho (uma travessia, a fuga de um fim): com incursão à vista, pergunta-se sempre onde se está
 		_note_universes(await source.universes())
 	_asking = false
 	if not is_inside_tree():
@@ -98,6 +99,8 @@ func _note_universes(reply: Dictionary) -> void:
 	var list: Variant = reply.body.get("universes") if reply.body is Dictionary else reply.body
 	if not reply.ok or not list is Array:
 		return
+	_kinds = {}
+	_universe = ""
 	for u in list:
 		if u is Dictionary:
 			_kinds[str(u.get("id"))] = str(u.get("kind", ""))
@@ -105,7 +108,8 @@ func _note_universes(reply: Dictionary) -> void:
 				_universe = str(u.get("id"))
 
 
-## A lista do motor: a incursão aberta que mais aparece é a do céu; a que se via e acabou passa pelo seu fim.
+## A lista do motor: a incursão aberta deste universo que mais aparece é a do céu; a que se via e acabou passa pelo seu fim, mesmo visto de
+## onde se chegou fugindo. A de dois outros universos não é deste céu, e a que ficou para trás numa viagem some sem fim nenhum.
 func take(list: Variant) -> void:
 	if not list is Array:
 		return
@@ -117,14 +121,16 @@ func take(list: Variant) -> void:
 			continue
 		if one.id == seen.get("id", ""):
 			mine = one
-		if not one.ended and (best.is_empty() or one.sky > best.sky):
+		if not one.ended and one.here and (best.is_empty() or one.sky > best.sky):
 			best = one
 	if best.is_empty():
-		if not seen.is_empty() and ending == "":
+		if not mine.is_empty() and not mine.ended:
+			_finish()
+		elif not seen.is_empty() and ending == "":
 			_begin_end(ending_of(mine.get("outcome", "")))
 		return
 	ending = ""
-	if best.id != seen.get("id", ""):
+	if best.id != seen.get("id", "") or best.other != seen.other: # quem passou para o outro lado vê, dali, o mundo de onde veio
 		_open(best)
 	elif best.stage != seen.stage:
 		_quake(1.0)
@@ -147,7 +153,7 @@ static func read(raw: Variant, universe: String) -> Dictionary:
 		if c is Dictionary and (contacts.size() == 1 or str(c.get("universeId")) == universe):
 			zone = Vector3(_num(c.get("x")) + 0.5, _num(c.get("y")) + 0.5, _num(c.get("radius")))
 	return {"id": str(raw.id), "stage": str(raw.get("stage", "")), "sky": clampf(_num(raw.get("sky")), 0.0, 1.0), "progress": clampf(_num(raw.get("progress")), 0.0, 1.0),
-		"zone": zone, "other": other, "ended": raw.get("endedMs") != null, "outcome": str(raw.get("outcomeKind")) if raw.get("outcomeKind") != null else ""}
+		"zone": zone, "other": other, "here": universe == "" or pair.any(func(id) -> bool: return str(id) == universe), "ended": raw.get("endedMs") != null, "outcome": str(raw.get("outcomeKind")) if raw.get("outcomeKind") != null else ""}
 
 
 static func _num(value: Variant) -> float:
