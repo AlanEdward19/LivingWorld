@@ -34,7 +34,7 @@ relativa, propensão a briga e cuidado pelo agressor (`PossessionWill.CareFor`);
 Com o livre-arbítrio ligado, "sem ordem" não tira o corpo conduzido do lugar (`PlayerStance.Holds`) em dois casos:
 - **Na luta**: até 60 s (`PowerCombat.DefenseMs`) sem golpe dado nem recebido, com ou sem poder (`CombatState.FightUntilMs`,
   só no corpo do jogador). Acabada a luta ele desperta e cuida do que esperou.
-- **Com uma forma que acaba** (gasta energia ou tem prazo: o motor já marcou o fim, `FormUntilMs`). Carregar a reserva também segura (`ChargeFromMs`). A que fica ligada como uma roupa, não.
+- **Com uma forma que acaba** (gasta energia ou tem prazo: o motor já marcou o fim, `FormUntilMs`). Carregar a reserva também segura (`ChargeFromMs`), até ela encher; assumir um corpo encerra a carga que ele já fazia. A que fica ligada como uma roupa, não.
 
 O corpo ainda reage sozinho ao golpe (esquiva, revide, recuo): isso lê só o botão (`CriticalNeeds.FreeWillOn`).
 Vence os dois casos o que o está matando (`PlayerStance.Deadly`): a sede ou a fome na linha de perigo (`TimeRules.CriticalNeedDeficit`);

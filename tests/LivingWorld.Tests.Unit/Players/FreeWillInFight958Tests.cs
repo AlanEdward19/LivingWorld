@@ -36,7 +36,7 @@ public class FreeWillInFight958Tests
         root["StartHour"] = 14;
         root["Extraordinary"] = JsonNode.Parse($$"""
             { "Enabled": true, "Descriptors": [ { "Id": "brasa", "Source": "teste", "Mode": "Active", "Reliability": "Guaranteed", "Effects": ["attribute.strength:1"], "Costs": [],
-              "Energy": { "Max": 100, "Start": 0.5, "ChargePerSecond": 10 },
+              "Energy": { "Max": 100, "Start": 0.5, "ChargePerSecond": 1 },
               "Forms": [ { "Id": "{{Shape}}", "Effects": ["attribute.strength:2"], "Powers": [], "DurationMs": 86400000 },
                          { "Id": "{{Outfit}}", "Effects": ["attribute.strength:2"], "Powers": [] },
                          { "Id": "{{Burning}}", "Effects": ["attribute.strength:2"], "Powers": [], "DrainPerSecond": 0.01 } ] } ] }
@@ -167,6 +167,48 @@ public class FreeWillInFight958Tests
         Set(world, who, "sleep", 5);
         Assert.True(Wakes(world, who));
         Assert.Null(Runtime().ChargeFromMs);
+    }
+
+    /// <summary>Com a reserva cheia a carga acaba na hora, sem o jogador soltar a tecla e sem outro despertar por perto, e a necessidade crítica leva o corpo. Pedir a carga de novo, cheia, não a religa.</summary>
+    [Fact]
+    public void A_full_reserve_ends_the_charge_and_frees_the_body()
+    {
+        var (world, clock, who, _) = Load();
+        ExtraordinaryCarrierState State() => world.CarrierOf(who.Id)!;
+        Set(world, who, "bladder", 13);
+        world.ReplaceNpcWakeAtMs(who.Id.Value, Ms(world) + 5 * WorldMillis.PerHour);
+        Assert.True(PowerCommands.Charge(world, Ctx(world), who, true).IsSuccess);
+        long full = PowerCommands.FullAtMs(world, who)!.Value;
+        Assert.Equal(50_000, full - Ms(world), 1000.0);
+
+        while (Ms(world) + 1000 < full)
+        {
+            clock.Tick(world, 1000);
+            Assert.False(ObjectUsage.Active(who), $"largou a carga para {who.BodyTask?.Use}");
+        }
+        for (int i = 0; i < 5 && !ObjectUsage.Active(who); i++) clock.Tick(world, 1000);
+
+        Assert.Null(State().Runtime!.ChargeFromMs);
+        Assert.Equal(PowerEnergy.MaxMilli(world, State()), PowerEnergy.NowMilli(world, State()));
+        Assert.True(Serves(world, who, "bladder"), $"cheia a reserva, fez {who.BodyTask?.Use ?? "nada"}");
+        string hash = WorldSnapshot.CanonicalHash(world);
+        for (int i = 0; i < 3; i++) Assert.False(PowerCommands.Charge(world, Ctx(world), who, true).IsSuccess);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+    }
+
+    /// <summary>Quem já carregava por conta própria e é assumido para: o jogador não pediu a carga.</summary>
+    [Fact]
+    public void Taking_a_body_that_was_charging_on_its_own_ends_the_charge()
+    {
+        var (world, _, who, _) = Load(player: false);
+        Assert.True(PowerCommands.Charge(world, Ctx(world), who, true).IsSuccess);
+        Assert.True(PlayerCommands.Incarnate(world, Ctx(world), who.Id, "alan").IsSuccess);
+
+        Assert.Null(world.CarrierOf(who.Id)!.Runtime!.ChargeFromMs);
+        Assert.False(PlayerStance.Holds(world, who));
+        Set(world, who, "bladder", 13);
+        Assert.True(Wakes(world, who));
+        Assert.True(Serves(world, who, "bladder"));
     }
 
     /// <summary>O sono crítico vence qualquer forma.</summary>

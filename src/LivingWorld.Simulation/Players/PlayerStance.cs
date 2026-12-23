@@ -17,8 +17,14 @@ public static class PlayerStance
         long until = atMs + PowerCombat.DefenseMs;
         if (npc.Combat is { } c && c.FightUntilMs >= until) return;
         npc.SetCombat((npc.Combat ?? new CombatState()) with { FightUntilMs = until });
-        if (world.FineTime && !(world.PendingWakeMsOf(npc.Id.Value) <= until)) world.ReplaceNpcWakeAtMs(npc.Id.Value, until); // quem só golpeia não tem outro despertar perto: olha ao fim da luta
+        LookBy(world, npc, until); // quem só golpeia não tem outro despertar perto: olha ao fim da luta
         Stay(world, npc);
+    }
+
+    /// <summary>O corpo olha para si no mais tardar em <paramref name="ms"/>: adianta o despertar marcado para depois.</summary>
+    internal static void LookBy(WorldState world, Npc npc, long ms)
+    {
+        if (world.FineTime && !(world.PendingWakeMsOf(npc.Id.Value) <= ms)) world.ReplaceNpcWakeAtMs(npc.Id.Value, Math.Max(ms, world.CurrentDate.TotalMilliseconds + 1));
     }
 
     /// <summary>Quem ia para casa por conta própria para no lugar, se nada o está matando; a andada que o jogador mandou segue.</summary>
@@ -36,7 +42,7 @@ public static class PlayerStance
 
     private static bool Fighting(WorldState world, Npc npc) => npc.Combat is { } c && world.CurrentDate.TotalMilliseconds < c.FightUntilMs;
 
-    /// <summary>Uma forma que acaba o segura (o motor já marcou o fim dela, pelo prazo ou pela energia), ou ele está carregando a reserva: a carga adia o fim da forma, e largá-la é do jogador.</summary>
+    /// <summary>Uma forma que acaba o segura (o motor já marcou o fim dela, pelo prazo ou pela energia), ou ele está carregando a reserva: a carga adia o fim da forma, e largá-la é do jogador (cheia, acaba sozinha: <see cref="PowerCommands.StopFullCharge"/>).</summary>
     internal static bool HeldByPower(WorldState world, Npc npc) =>
         npc.ControllerId is not null && world.CarrierOf(npc.Id) is { IsManifested: true, Runtime: { ChargeFromMs: not null } or { FormId: not null, FormUntilMs: > 0 } };
 

@@ -98,6 +98,7 @@ public static class CriticalNeeds
 
         if (Rhythm.NextBedCheckMs(world, npc, nowMs, (int)(RetryMs(rules) / 60_000L)) is var bedAt && bedAt < next) next = bedAt; // #281: a cama acorda quando o sono cruza a linha possível, não numa hora do relógio
         if (npc.ControllerId is not null && npc.Combat is { } fight && fight.FightUntilMs > nowMs && fight.FightUntilMs < next) next = fight.FightUntilMs; // #958: acabada a luta, olha o que esperou
+        if (npc.ControllerId is not null && PowerCommands.FullAtMs(world, npc) is { } full) next = Math.Min(next, Math.Max(full, nowMs + 1)); // #958: cheia a reserva, a carga acaba
 
         return next;
     }
@@ -444,6 +445,7 @@ public static class CriticalNeeds
     public static bool OnWake(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules) return false;
+        PowerCommands.StopFullCharge(world, ctx, npc); // #958
         if (npc.WarnedNeeds is not null)
             foreach (var (id, _) in rules.Below) Rose(world, npc, id, HomeLife.Value(world, npc, id, nowMs) ?? 0); // #958: o que subiu por outro caminho (o sono, a refeição do motor)
         if (CareerWork.IsAway(world, npc)) return false; // fora do mapa (no trabalho): nada a atender em casa
