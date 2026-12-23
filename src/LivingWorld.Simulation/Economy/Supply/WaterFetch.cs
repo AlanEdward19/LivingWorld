@@ -336,7 +336,7 @@ public static class WaterFetch
         return true;
     }
 
-    private static (CellCoord Cell, long Ticks)? ThirstSource(WorldState world, Npc npc)
+    internal static (CellCoord Cell, long Ticks)? ThirstSource(WorldState world, Npc npc)
     {
         var rules = world.NaturalWaterRules.Fetch;
         if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && NearHome(world, npc, home)

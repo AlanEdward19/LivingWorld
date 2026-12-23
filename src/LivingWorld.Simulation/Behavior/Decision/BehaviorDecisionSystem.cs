@@ -164,6 +164,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            // #697: quem caiu do céu espera onde caiu, ou vai nos braços de quem o achou, até ter uma casa
+            if (LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc))
+            {
+                LivingWorld.Simulation.Cosmos.Landings.Ride(world, ctx, npc);
+                continue;
+            }
             // #263: quem está no turno de trabalho (fora do mapa) fica fora da rotina até voltar
             if (world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc))
             {
@@ -284,7 +290,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         && (100 - npc.HungerAt(now) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit || candidate == ActionType.Travel
                             || LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstFirst(world, npc, now))) // a caminho da água: segue, salvo fome à beira da morte (com a sede também, segue)
                         candidate = ActionType.Travel;
-                    else if (ThirstGoesToSource(world, npc, now, marketIndex, candidate))
+                    else if (ThirstGoesToSource(world, npc, now, marketIndex, candidate, catalog, justBought: justCompleted && npc.CurrentAction == ActionType.Buy))
                         candidate = ActionType.Travel;
                     else if (100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit
                              && LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, now, urgentOnly: true))
@@ -493,6 +499,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
                 if (justCompleted || chosen != npc.CurrentAction)
                 {
+                    if (!justCompleted && npc.CurrentAction == ActionType.Sleep && catalog.Rhythm?.Light is not null) RestForHoursSlept(world, npc, catalog, now, nowMs); // #606
                     if (npc.CurrentAction == ActionType.Work && npc.ExtraNeeds is not null) LivingWorld.Simulation.Careers.CareerWork.ClosePlain(world, npc, nowMs); // #279: o fim do turno fora da hora cheia paga o pedaço final
                     departing = chosen == ActionType.Travel;
                     if (departing && candidate == ActionType.Eat) FeltHomeForMeal(world, npc); // AD-147: longe da despensa

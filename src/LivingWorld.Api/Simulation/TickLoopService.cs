@@ -126,6 +126,7 @@ public sealed class TickLoopService(
     private void PublishDeltas(WorldState world)
     {
         long tick = world.CurrentDate.TotalHours;
+        playerGateway.Ghosts.Tell(world, names); // #783: só a quem percebe; sem assombração não lê nada
 
         var subscribed = gateway.SubscribedScopeKeys;
         if (subscribed.Count == 0) // sem assinante, nenhuma projeção (AD-170: custo por NPC-tick igual)
