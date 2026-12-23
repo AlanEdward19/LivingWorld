@@ -7,6 +7,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Wildlife;
 
 namespace LivingWorld.Simulation.Ecology;
 
@@ -32,6 +33,35 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
         Graze(world, ctx);
         TryReproduce(world, ctx);
         TryPredate(world, ctx);
+        Arrive(world, ctx);
+    }
+
+    /// <summary>#167: o mapa não é uma ilha: de tempos em tempos um bando novo da espécie entra pela borda, adulto e com fome comum. É o que traz
+    /// de volta o predador (ou a presa) que se acabou aqui.</summary>
+    private static void Arrive(WorldState world, TickContext ctx)
+    {
+        if (world.WildlifeRules is not { } wild || world.Map.Width <= 0 || world.Map.Height <= 0) return;
+        double daysPerYear = world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear;
+        long tick = ctx.CurrentTick;
+        var life = IndexRules(world);
+        for (int s = 0; s < wild.Species.Count; s++)
+        {
+            var body = wild.Species[s];
+            if (body.ArrivalsPerYear <= 0 || !life.TryGetValue(body.Species, out var rules)) continue;
+            if (ctx.DrawFor("fauna-arrival", unchecked(s * 1_000_003L + tick)) >= body.ArrivalsPerYear / daysPerYear) continue;
+            var rng = ctx.OneShot($"fauna-arrival-{s}-{tick}");
+            int along = (int)(rng.NextDouble() * 2 * (world.Map.Width + world.Map.Height));
+            var edge = along < world.Map.Width ? new CellCoord(along, 0)
+                : along < 2 * world.Map.Width ? new CellCoord(along - world.Map.Width, world.Map.Height - 1)
+                : along < 2 * world.Map.Width + world.Map.Height ? new CellCoord(0, along - 2 * world.Map.Width)
+                : new CellCoord(world.Map.Width - 1, along - 2 * world.Map.Width - world.Map.Height);
+            for (int i = 0; i < body.ArrivalGroup && CountAlive(world) < MaxAliveFauna; i++)
+                world.AddAnimal(new Animal(world.NextAnimalIdAndAdvance(), body.Species, edge, true, null, LazyNeed.Initial(80, tick, rules.HungerDecayPerTick))
+                {
+                    BornTick = tick - (long)(body.BreedAgeDays * (1 + rng.NextDouble())) * world.Calendar.HoursPerDay,
+                    AdultGrams = AnimalBody.DrawAdultGrams(body, rng.NextDouble()),
+                });
+        }
     }
 
     /// <summary>Morte por idade, doença ou acidente: chance diária = mortalidade anual da espécie / dias do ano.</summary>
@@ -42,6 +72,11 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
         long tick = ctx.CurrentTick;
         foreach (var animal in AliveById(world))
         {
+            if (AnimalBody.BodyOf(world, animal.Species) is { } body && AnimalBody.AgeDays(world, animal, tick) >= body.LifespanDays) // #167: velhice
+            {
+                Kill(world, ctx, animal, WorldEventKind.Death);
+                continue;
+            }
             if (!rulesBySpecies.TryGetValue(animal.Species, out var rules) || rules.AnnualMortality <= 0) continue;
             if (ctx.DrawFor("fauna-mortality", unchecked(animal.Id.Value * 1_000_003L + tick)) < rules.AnnualMortality / daysPerYear)
                 Kill(world, ctx, animal, WorldEventKind.Death);
@@ -154,7 +189,8 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
         for (int m = 0; m < alive.Count; m++)
             mate[m] = rulesBySpecies.TryGetValue(alive[m].Species, out var own)
                 && alive[m].Energy.ValueAt(tick) >= own.ReproduceEnergyThreshold
-                && !(alive[m].LastBirthTick is { } last && tick - last < own.GestationDays * hoursPerDay);
+                && !(alive[m].LastBirthTick is { } last && tick - last < own.GestationDays * hoursPerDay)
+                && OldEnoughToBreed(world, alive[m], tick);
 
         for (int i = 0; i < alive.Count; i++)
         {
@@ -164,6 +200,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
             if (rules.ReproduceProbability <= 0 || !rules.BreedsInMonth(month)) continue;
             if (a.Energy.ValueAt(tick) < rules.ReproduceEnergyThreshold) continue;
             if (a.LastBirthTick is { } lastA && tick - lastA < rules.GestationDays * hoursPerDay) continue;
+            if (!OldEnoughToBreed(world, a, tick)) continue;
 
             for (int j = i + 1; j < alive.Count; j++)
             {
@@ -198,6 +235,8 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                         LazyNeed.Initial(100, tick, rules.HungerDecayPerTick),
                         // a cria só cruza depois de um intervalo de gestação: período juvenil grosseiro, sem idade no animal
                         LastBirthTick: rules.GestationDays > 0 ? tick : null);
+                    if (AnimalBody.BodyOf(world, a.Species) is { } body) // #167: nasce com idade e com o peso que terá adulto
+                        child = child with { BornTick = tick, AdultGrams = AnimalBody.DrawAdultGrams(body, ctx.DrawFor("fauna-size", childId.Value)) };
                     world.AddAnimal(child);
                     ctx.LogEvent(
                         WorldEventKind.Birth,
@@ -209,6 +248,9 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
             }
         }
     }
+
+    private static bool OldEnoughToBreed(WorldState world, Animal animal, long tick) =>
+        AnimalBody.BodyOf(world, animal.Species) is not { } body || AnimalBody.AgeDays(world, animal, tick) >= body.BreedAgeDays;
 
     private static CellCoord BirthPosition(
         WorldState world, TickContext ctx, CellCoord a, CellCoord b, long idA, long idB, long tick)
@@ -266,10 +308,18 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                 preyInRange = true;
 
                 double roll = ctx.DrawFor("fauna-predate", PairStreamId(predator.Id.Value, prey.Id.Value, tick));
-                if (roll >= rules.PredationProbability) continue;
+                double share = 1; // #167: o porte decide quem o predador pega e quanto sustenta
+                double chance = rules.PredationProbability;
+                if (AnimalBody.BodyOf(world, prey.Species) is { } preyBody)
+                {
+                    share = AnimalBody.SizeShare(world, preyBody, prey, tick);
+                    chance *= 1 + (world.WildlifeRules!.YoungCatchFactor - 1) * (1 - share);
+                    if (AnimalBody.BodyOf(world, predator.Species) is { } own) chance *= AnimalBody.SizeShare(world, own, predator, tick);
+                }
+                if (roll >= chance) continue;
 
                 var currentPredator = world.FindAnimal(predator.Id) ?? predator;
-                double gained = currentPredator.Energy.ValueAt(tick) + PredationEnergyGain;
+                double gained = currentPredator.Energy.ValueAt(tick) + PredationEnergyGain * share;
                 world.ReplaceAnimal(currentPredator with
                 {
                     Energy = currentPredator.Energy.WithValue(gained, tick),
@@ -302,11 +352,11 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
         world.ReplaceAnimal(animal with { Position = options[Math.Min(pick, count - 1)] });
     }
 
-    internal static void Kill(WorldState world, TickContext ctx, Animal animal, WorldEventKind kind)
+    internal static void Kill(WorldState world, TickContext ctx, Animal animal, WorldEventKind kind, string? payload = null)
     {
         if (!animal.IsAlive) return;
         world.ReplaceAnimal(animal with { IsAlive = false, DeathTick = ctx.CurrentTick });
-        ctx.LogEvent(kind, animal.Id.Value.ToString(), sourceSystem: SystemName);
+        ctx.LogEvent(kind, payload ?? animal.Id.Value.ToString(), sourceSystem: SystemName);
     }
 
     // As regras de espécie são imutáveis por mundo: indexa uma vez por instância da lista, não por tick.

@@ -8,6 +8,9 @@ public enum CrimeKind : byte
     DomesticAssault = 4,
     Kidnapping = 5,
     SexualAssault = 6,
+
+    /// <summary>#167: caçar onde a caça é do senhor. Sem vítima; vai à corte como o furto pequeno, e a multa é da cidade.</summary>
+    Poaching = 7,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador

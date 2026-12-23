@@ -305,7 +305,7 @@ public static class EntityInspectionQuery
             string? predatorOf = world.AnimalSpeciesRules.FirstOrDefault(r => r.Species == animal.Species)?.PredatorOf;
             int? region = world.Map.TryGetCell(animal.Position, out _) ? world.Map.RegionOf(animal.Position).Value : null;
             return new EntityInspection("animal", id.ToString(), animal.Species,
-                new AnimalEntityState(ObservableProjector.Animal(animal, ctx.Tick, predatorOf), animal.IsAlive, animal.LastBirthTick, region),
+                new AnimalEntityState(ObservableProjector.Animal(world, animal, ctx.Tick, predatorOf), animal.IsAlive, animal.LastBirthTick, region),
                 [], []);
         }
 

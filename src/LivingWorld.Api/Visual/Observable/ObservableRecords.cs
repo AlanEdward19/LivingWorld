@@ -88,8 +88,10 @@ public sealed record CropVisual(
     long Id, CellCoord Plot, int ResourceId, string Status, string Stage, double Fraction, bool Thirsty,
     double SownHectares, double ArableHectares, long Standing, string? ResourceName, long? FarmId, long? OwnerId, long ExpectedHarvest);
 
-/// <summary>Animal no escopo Cidade: espécie, célula, energia em dezenas, se carrega doença e de quem é predador.</summary>
-public sealed record AnimalVisual(long Id, string Species, CellCoord Position, int Energy, bool CarriesDisease, string? PredatorOf);
+/// <summary>Animal no escopo Cidade: espécie, célula, energia em dezenas, se carrega doença e de quem é predador. #167: com a vida selvagem
+/// ligada, também o porte (décimos do adulto da espécie), se é filhote e o que faz agora (Rest, Sleep, Graze, Hunt, Flee); nulos sem ela.</summary>
+public sealed record AnimalVisual(
+    long Id, string Species, CellCoord Position, int Energy, bool CarriesDisease, string? PredatorOf, double? Size = null, bool? Young = null, string? Activity = null);
 
 /// <summary>Fauna agregada no escopo Mundo: espécie por região, quantos e o centro do bando.</summary>
 public sealed record FaunaGroupVisual(string Species, int RegionId, int Count, CellCoord Center);
