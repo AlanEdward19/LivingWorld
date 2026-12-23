@@ -22,18 +22,19 @@ public static class CivilizationRunner
 
         var (world, baseClock) = loaded.Value;
         var tally = new YearEventTally(world, ageBandYears);
-        var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, tally);
+        var people = new LivelinessObserver(world, tally, years);
+        var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, people);
         var observer = new CivilizationObserver(world, tally);
         onStart?.Invoke(world);
         var samples = new List<WorldYearSample>(years);
         for (int year = 1; year <= years; year++)
         {
-            clock.Run(world, world.Calendar.HoursPerYear);
+            people.RunYear(clock);
             var sample = observer.Sample(world);
             samples.Add(sample);
             afterYear?.Invoke(world, sample);
         }
 
-        return new SeedRun(seed, samples);
+        return new SeedRun(seed, samples, people.Compute());
     }
 }

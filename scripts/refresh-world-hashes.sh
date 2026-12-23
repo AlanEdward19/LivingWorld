@@ -33,10 +33,26 @@ with tempfile.TemporaryDirectory() as tmp:
     out = Path(tmp) / 'civ.json'
     subprocess.check_call(['dotnet', str(worker), 'civ-report', 'scenarios/' + base['Scenario'], str(base['FirstSeed']),
                            str(base['Seeds']), str(base['GateYears']), str(out)])
-    new = json.loads(out.read_text(encoding='utf-8'))['summary']['diversity']
+    summary = json.loads(out.read_text(encoding='utf-8'))['summary']
+new = summary['diversity']
 print(f"diversidade: {base['Gate']['Index']} -> {new['index']}")
 base['Gate'] = {'Index': new['index'], 'ByMetric': {k: new['byMetric'][k] for k in base['Gate']['ByMetric']}}
 with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(base, indent=2) + '\n')
+
+# #143: a vivacidade das pessoas. A vila padrão sai da mesma corrida da diversidade; a de referência roda à parte.
+p = Path('tests/baselines/npc-liveliness.json')
+live = json.loads(p.read_text(encoding='utf-8'))
+for name, entry in live['Scenarios'].items():
+    if name == base['Scenario'] and (entry['Years'], live['Seeds'], live['FirstSeed']) == (base['GateYears'], base['Seeds'], base['FirstSeed']):
+        people = summary['individuals']
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'civ.json'
+            subprocess.check_call(['dotnet', str(worker), 'civ-report', 'scenarios/' + name, str(live['FirstSeed']),
+                                   str(live['Seeds']), str(entry['Years']), str(out)], stdout=subprocess.DEVNULL)
+            people = json.loads(out.read_text(encoding='utf-8'))['summary']['individuals']
+    entry['Metrics'] = {k: {'Median': v['median'], 'Min': v['min'], 'Max': v['max']} for k, v in people.items()}
+with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(live, indent=2) + '\n')
 PY
 # As trocas de ação por dia (20 sementes) são gravadas pelo próprio teste.
 LW_RECORD_ACTION_SWITCHES=1 bash scripts/test.sh --project longrunning --no-build --filter "FullyQualifiedName~Record_action_switches_baseline"

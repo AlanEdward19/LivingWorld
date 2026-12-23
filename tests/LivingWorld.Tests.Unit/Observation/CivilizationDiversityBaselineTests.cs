@@ -13,7 +13,8 @@ public class CivilizationDiversityBaselineTests
     private static readonly JsonNode Baseline = JsonNode.Parse(File.ReadAllText(
         Path.Combine(ObservatoryFixture.RepoRoot(), "tests", "baselines", "civilization-diversity.json")))!;
 
-    private static readonly Lazy<string> ReportJson = new(() => CivilizationReportCommand.BuildJson(
+    // #143: a mesma corrida serve o índice de vivacidade (LivelinessBaselineTests).
+    internal static readonly Lazy<string> ReportJson = new(() => CivilizationReportCommand.BuildJson(
         CivilizationReportTests.ScenarioPath(),
         Baseline["FirstSeed"]!.GetValue<ulong>(), Baseline["Seeds"]!.GetValue<int>(), Baseline["GateYears"]!.GetValue<int>()));
 

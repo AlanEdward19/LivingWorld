@@ -41,6 +41,7 @@ public static class CivilizationReport
                 }
 
                 w.WriteEndArray();
+                WriteMetrics(w, "individuals", run.Individuals ?? new Dictionary<string, double>());
                 w.WriteEndObject();
             }
 
@@ -81,6 +82,18 @@ public static class CivilizationReport
         WriteNumber(w, "index", diversity.Index);
         w.WriteNumber("seeds", diversity.Seeds);
         w.WriteNumber("years", diversity.Years);
+        w.WriteEndObject();
+
+        w.WriteStartObject("individuals");
+        foreach (var (name, band) in LivelinessBand.Of(runs))
+        {
+            w.WriteStartObject(name);
+            WriteNumber(w, "median", band.Median);
+            WriteNumber(w, "min", band.Min);
+            WriteNumber(w, "max", band.Max);
+            w.WriteEndObject();
+        }
+
         w.WriteEndObject();
         w.WriteEndObject();
     }

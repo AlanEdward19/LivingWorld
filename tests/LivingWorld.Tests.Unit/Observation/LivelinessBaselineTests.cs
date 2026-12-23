@@ -1,0 +1,141 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Simulation.Observation;
+using LivingWorld.Tests.Shared;
+using LivingWorld.Workers;
+
+namespace LivingWorld.Tests.Unit.Observation;
+
+/// <summary>Issue #143: a régua gravada em <c>tests/baselines/npc-liveliness.json</c> (20 seeds por cenário). Regravar é commit explícito:
+/// <c>bash scripts/refresh-world-hashes.sh</c>.</summary>
+internal static class LivelinessRuler
+{
+    public const string Village = "default.json", Reference = "test-civilization.json";
+
+    public static readonly string Json = File.ReadAllText(Path.Combine(ObservatoryFixture.RepoRoot(), LivelinessBaseline.RelativePath));
+    public static JsonNode Root => JsonNode.Parse(Json)!;
+    public static int Years(string scenario) => Root["Scenarios"]![scenario]!["Years"]!.GetValue<int>();
+    public static SortedDictionary<string, LivelinessBand> Bands(string scenario) => LivelinessBaseline.Read(Json, scenario)!;
+
+    public static void AssertMatches(string scenario, string reportJson)
+    {
+        var actual = JsonNode.Parse(reportJson)!["summary"]!["individuals"]!.AsObject();
+        var expected = Bands(scenario);
+        Assert.Equal(expected.Keys, actual.Select(kv => kv.Key));
+        foreach (var (name, band) in expected)
+        {
+            Assert.Equal(band.Median, actual[name]!["median"]!.GetValue<double>(), 9);
+            Assert.Equal(band.Min, actual[name]!["min"]!.GetValue<double>(), 9);
+            Assert.Equal(band.Max, actual[name]!["max"]!.GetValue<double>(), 9);
+        }
+    }
+}
+
+[Trait("Category", "Scenario")]
+[Trait("Baseline", "World")]
+public class LivelinessVillageBaselineTests
+{
+    [Fact]
+    public void Twenty_seeds_of_the_default_village_match_the_recorded_liveliness()
+    {
+        var run = JsonNode.Parse(CivilizationDiversityBaselineTests.ReportJson.Value)!["summary"]!;
+        Assert.Equal(LivelinessRuler.Root["Seeds"]!.GetValue<int>(), run["seeds"]!.GetValue<int>());
+        Assert.Equal(LivelinessRuler.Years(LivelinessRuler.Village), run["years"]!.GetValue<int>());
+        LivelinessRuler.AssertMatches(LivelinessRuler.Village, CivilizationDiversityBaselineTests.ReportJson.Value);
+    }
+}
+
+[Trait("Category", "Scenario")]
+[Trait("Baseline", "World")]
+public class LivelinessReferenceBaselineTests
+{
+    [Fact]
+    public void Twenty_seeds_of_the_reference_scenario_match_the_recorded_liveliness() =>
+        LivelinessRuler.AssertMatches(LivelinessRuler.Reference, CivilizationReportCommand.BuildJson(
+            Path.Combine(ObservatoryFixture.RepoRoot(), "scenarios", LivelinessRuler.Reference),
+            LivelinessRuler.Root["FirstSeed"]!.GetValue<ulong>(), LivelinessRuler.Root["Seeds"]!.GetValue<int>(),
+            LivelinessRuler.Years(LivelinessRuler.Reference)));
+}
+
+[Trait("Category", "Scenario")]
+public class LivelinessProcessTests
+{
+    [Fact]
+    public void The_same_seed_gives_the_same_numbers_in_two_processes()
+    {
+        string dir = Directory.CreateTempSubdirectory("liveliness").FullName;
+        try
+        {
+            string scenario = CivilizationReportTests.ScenarioPath();
+            string Report(string name)
+            {
+                string path = Path.Combine(dir, name);
+                WorkersProcess.RunDigest($"civ-report \"{scenario}\" 1 1 1 \"{path}\"");
+                return JsonNode.Parse(File.ReadAllText(path))!["seeds"]![0]!["individuals"]!.ToJsonString();
+            }
+
+            string first = Report("a.json");
+            Assert.Contains("day_entropy", first);
+            Assert.Equal(first, Report("b.json"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}
+
+/// <summary>Os pares de mutação da régua: rápidos (sem simular), rodam no gate.</summary>
+public class LivelinessMutationTests
+{
+    public static TheoryData<string> Sentinels => new(LivelinessVerdict.Sentinels);
+
+    [Theory]
+    [MemberData(nameof(Sentinels))]
+    public void An_idle_world_falls_below_the_band_and_a_random_world_rises_above_it(string metric)
+    {
+        double idle = SyntheticVillages.Idle()[metric], noise = SyntheticVillages.Noise()[metric];
+        var village = LivelinessRuler.Bands(LivelinessRuler.Village)[metric];
+        Assert.True(idle < village.Min, $"{metric}: o mundo ocioso ({idle}) cabe na faixa [{village.Min} a {village.Max}]");
+        Assert.True(noise > village.Max, $"{metric}: o mundo de ruído ({noise}) cabe na faixa [{village.Min} a {village.Max}]");
+        // O cenário de referência só serve de régua quando nenhuma semente perde a vila inteira (#141): mundo extinto é o próprio "mundo morto".
+        if (LivelinessRuler.Bands(LivelinessRuler.Reference)["guard_population"].Min <= 0) return;
+        var reference = LivelinessRuler.Bands(LivelinessRuler.Reference)[metric];
+        Assert.True(idle < reference.Min && noise > reference.Max, $"{metric}: a faixa da referência [{reference.Min} a {reference.Max}] deixa passar {idle} ou {noise}");
+    }
+
+    private static Dictionary<string, double> Recorded(string metric, Func<LivelinessBand, double> value)
+    {
+        var bands = LivelinessRuler.Bands(LivelinessRuler.Village);
+        var medians = bands.ToDictionary(kv => kv.Key, kv => kv.Value.Median);
+        medians[metric] = value(bands[metric]);
+        return medians;
+    }
+
+    [Fact]
+    public void The_recorded_village_has_no_deviation_from_itself() => Assert.Empty(LivelinessVerdict.Compare(
+        LivelinessRuler.Bands(LivelinessRuler.Village), LivelinessRuler.Bands(LivelinessRuler.Village).ToDictionary(kv => kv.Key, kv => kv.Value.Median)));
+
+    [Theory]
+    [InlineData("guard_population", -1)]
+    [InlineData("guard_employment", -1)]
+    [InlineData("guard_pantry_days", -1)]
+    [InlineData("guard_hunger_deaths", 1)]
+    [InlineData("guard_wakes_per_day", 1)]
+    public void A_livelier_world_with_a_worse_village_is_reported(string guard, int side)
+    {
+        var finding = Assert.Single(LivelinessVerdict.Compare(
+            LivelinessRuler.Bands(LivelinessRuler.Village), Recorded(guard, b => side < 0 ? b.Min - 1 : b.Max + 1)));
+        Assert.Equal(guard, finding.Metric);
+        Assert.Equal("a vila piorou", finding.Meaning);
+    }
+
+    [Fact]
+    public void The_command_line_section_names_each_metric_and_the_deviations()
+    {
+        var recorded = LivelinessRuler.Bands(LivelinessRuler.Village);
+        var now = new SortedDictionary<string, LivelinessBand>(recorded, StringComparer.Ordinal) { ["day_entropy"] = new(0, 0, 0) };
+        var lines = LivelinessBaseline.Describe(now, recorded).ToList();
+        Assert.All(recorded.Keys, name => Assert.Contains(lines, l => l.TrimStart().StartsWith(name + " ", StringComparison.Ordinal)));
+        Assert.StartsWith("DESVIO day_entropy", Assert.Single(lines, l => l.StartsWith("DESVIO", StringComparison.Ordinal)));
+    }
+}

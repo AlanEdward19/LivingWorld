@@ -25,8 +25,11 @@ calendário padrão de 12 meses × 30 dias × 24 horas).
         "cities": [ { "id": "<guid>", "metrics": { metric: número } } ] } ] } ],
   "summary": { "seeds": 20, "years": 10,
                "final": { metric: { "min", "mean", "max" } },
-               "diversity": { "index", "seeds", "years", "byMetric": { nome: número } } } }
+               "diversity": { "index", "seeds", "years", "byMetric": { nome: número } },
+               "individuals": { metric: { "median", "min", "max" } } } }
 ```
+
+`individuals` (também por semente) é o [índice de vivacidade das pessoas](npc-liveliness.md) (#143).
 
 Contrato congelado em `tests/contracts/shape.civ-report.json`. `final` resume o último ano do mundo entre as seeds.
 
