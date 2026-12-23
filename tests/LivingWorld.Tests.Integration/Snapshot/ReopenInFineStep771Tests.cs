@@ -1,11 +1,15 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Integration.Snapshot;
@@ -77,6 +81,41 @@ public class ReopenInFineStep771Tests
         }
     }
 
+    /// <summary>De hora em hora também: o mundo que nunca entrou no passo fino, salvo em cada hora de um dia, segue igual até meio-dia depois. Ao
+    /// reabrir e no fim a comparação é do save inteiro, com o que fica fora do hash (o valor do trabalho de hoje, que a cidade tem em algumas dessas horas).</summary>
+    [Theory]
+    [InlineData("cidade-media", 7UL)]
+    [InlineData("sandbox-casal", 3UL)]
+    public void A_world_saved_at_any_hour_goes_on_the_same_hour_by_hour(string period, ulong seed)
+    {
+        var (world, clock) = Load(period, seed);
+        clock.Run(world, 66); // o dia seguinte tem, na cidade, as horas com o valor do trabalho
+        var reopened = new List<(WorldState World, WorldClock Clock)>();
+        bool laborOfDay = false;
+        for (int hour = 0; hour < 36; hour++)
+        {
+            if (hour < 24)
+            {
+                laborOfDay |= world.LaborOfDay is not null;
+                string saved = WorldSnapshot.Serialize(world);
+                reopened.Add((WorldSnapshot.Deserialize(saved), new WorldClock(clock.Systems, clock.MaxIterationsPerTick)));
+                Assert.Equal(saved, WorldSnapshot.Serialize(reopened[^1].World));
+            }
+
+            clock.Run(world, 1);
+            foreach (var other in reopened)
+            {
+                other.Clock.Run(other.World, 1);
+                AssertSame(world, other.World, hour);
+            }
+        }
+
+        string last = WorldSnapshot.Serialize(world);
+        Assert.All(reopened, other => Assert.Equal(last, WorldSnapshot.Serialize(other.World)));
+        Assert.Null(world.InFineStep);
+        Assert.Equal(period == "cidade-media", laborOfDay);
+    }
+
     /// <summary>O valor do trabalho vale o dia inteiro: o mundo reaberto à tarde segue com o da manhã, não com os preços da tarde.</summary>
     [Fact]
     public void The_labor_value_of_the_day_survives_the_reopening()
@@ -124,11 +163,64 @@ public class ReopenInFineStep771Tests
         Assert.Null(world.ChosenPowers);
     }
 
-    private static (WorldState World, WorldClock Clock) Load(string period, ulong seed)
+    /// <summary>Um poder de cada jeito: a precognição que vale a hora; energia, forma e golpe com recarga; e uma pedra que dá poder a quem fica perto.</summary>
+    private const string Powers = """
+        { "Enabled": true,
+          "Descriptors": [
+            { "Id": "previsao", "Source": "dom", "Mode": "Active", "Reliability": "Guaranteed", "Effects": ["foresight.preview:Work"], "Costs": [] },
+            { "Id": "chama", "Source": "dom", "Mode": "Active", "Reliability": "Guaranteed", "Effects": ["attribute.strength:2", "npc.thirst:-1"], "Costs": [],
+              "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1 },
+              "Forms": [{ "Id": "alta", "Effects": ["attribute.strength:3"], "Scale": 1.5, "DrainPerSecond": 0.01, "Loss": ["asleep", "weakness"], "Learn": ["training:5"] }],
+              "Cast": { "DurationMs": 500, "CooldownMs": 2000 } }],
+          "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 3000, "DosePerHour": 1 }],
+            "Exposures": [{ "Type": "brasa", "Threshold": 1000, "Powers": ["chama"], "DecayPerDay": 10 }] } }
+        """;
+
+    /// <summary>Com poderes em jogo: um em cada três pode tudo isso, o mundo é salvo com poder escolhido, em uso, em recarga e com a visão da hora valendo, e cada
+    /// reaberto anda ao lado do original.</summary>
+    [Theory]
+    [InlineData("sandbox-casal", 3UL, false)] // ninguém manda: usa quem precisa
+    [InlineData("cidade-media", 7UL, true)] // na cidade a necessidade não chega à urgência nesse dia: quatro usam por comando, como o jogador
+    public void A_world_with_powers_reopens_and_goes_on_the_same(string period, ulong seed, bool commanded)
     {
-        if (period != "sandbox-casal") return MenuWorlds.Load(period, seed);
-        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!;
+        var (world, clock) = Load(period, seed, Powers);
+        clock.Run(world, 24);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        foreach (var npc in world.Npcs.Where((n, i) => n.IsAlive && i % 3 == 0).ToList())
+            foreach (string power in new[] { "previsao", "chama" })
+                Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, power).IsSuccess);
+
+        foreach (var (npc, i) in world.Npcs.Where(n => n.IsAlive && world.CarrierOf(n.Id) is not null && n.AgeYears(world.CurrentDate) >= 18)
+                     .Take(commanded ? 4 : 0).Select((n, i) => (n, i)).ToList())
+        {
+            Assert.True(npc.Incarnate($"quem manda {i}").IsSuccess);
+            npc.SetControlledAction(ActionType.UsePower, i % 2 == 0 ? "previsao" : "chama");
+        }
+
+        int chosen = 0, foreseen = 0;
+        for (int point = 0; point < 40; point++)
+        {
+            clock.Run(world, 700 + point % 5, StepMs);
+            if (world.ChosenPowers is not null) chosen++;
+            if (world.ForesightOfHour is not null) foreseen++;
+            var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+            var reopenedClock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick);
+            clock.Run(world, 300, StepMs);
+            reopenedClock.Run(reopened, 300, StepMs);
+            AssertSame(world, reopened, 300);
+        }
+
+        int uses = world.Npcs.Sum(n => world.CarrierOf(n.Id)?.UseCount ?? 0);
+        Assert.True(chosen > 0 && foreseen > 0 && uses > 0, $"poder escolhido em {chosen} pontos, visão em {foreseen}, {uses} usos: o teste não mediu o que diz");
+    }
+
+    private static (WorldState World, WorldClock Clock) Load(string period, ulong seed, string? powers = null)
+    {
+        if (period != "sandbox-casal" && powers is null) return MenuWorlds.Load(period, seed);
+        var root = JsonNode.Parse(period != "sandbox-casal" ? DefaultPeriodSeeder.PayloadFor(period)
+            : File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!;
         root["Seed"] = seed;
+        if (powers is not null) root["Extraordinary"] = JsonNode.Parse(powers);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         return loaded.IsSuccess ? loaded.Value : throw new InvalidOperationException(loaded.Error);
     }
@@ -161,23 +253,30 @@ public class ReopenInFineStep771Tests
         return [$"{at}: {a?.ToJsonString() ?? "nulo"} x {b?.ToJsonString() ?? "nulo"}"];
     }
 
+    /// <summary>O bloco que a versão de antes gravava: a mesma árvore no codec posicional, atrás do cabeçalho de bloco completo sem compressão.</summary>
+    private static byte[] PositionalBlockOf(JsonObject tree) => [.. "LWSNAP2\0"u8, 0, .. PositionalTreeCodec.Encode(tree)];
+
     /// <summary>Mundo gravado antes deste campo: abre com o mesmo hash gravado, e o de hora em hora nem tem o campo.</summary>
-    [Fact]
-    public void A_world_saved_before_the_field_opens_with_the_hash_it_was_saved_with()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // o formato dos saves de hoje
+    public void A_world_saved_before_the_field_opens_with_the_hash_it_was_saved_with(bool positional)
     {
         var (world, clock) = MenuWorlds.Load("vila-pequena", 7);
         clock.Run(world, 9);
         Assert.False(JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject().ContainsKey("InFineStep"));
         clock.Run(world, 7, StepMs);
-        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        var saved = (positional ? PositionalTreeCodec.Decode(PositionalSnapshot.Body(PositionalSnapshot.EncodeFull(world, out _)))
+            : JsonNode.Parse(WorldSnapshot.Serialize(world)))!.AsObject();
         Assert.True(saved.Remove("InFineStep"));
         saved.Remove("OpenTradeContacts");
         saved.Remove("LaborOfDay");
         saved.Remove("ChosenPowers");
         saved.Remove("ForesightOfHour");
 
-        var opened = WorldSnapshot.Deserialize(saved.ToJsonString());
-        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(opened))));
+        var opened = positional ? PositionalSnapshot.DecodeFull(PositionalBlockOf(saved)) : WorldSnapshot.Deserialize(saved.ToJsonString());
+        if (positional) Assert.Equal(PositionalTreeCodec.Encode(saved), PositionalSnapshot.Body(PositionalSnapshot.EncodeFull(opened, out _))); // gravado de novo, byte a byte
+        else Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(opened))));
         world.NoteStep(false); // o mundo de antes, que não guardava o campo
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(opened));
 
