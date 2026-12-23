@@ -522,6 +522,24 @@ public class ConductTests
         Assert.True(more >= Enough, $"mais brigas com taverna em {more} de {Seeds}");
     }
 
+    /// <summary>O mundo gravado antes dos blocos da #164 reabre igual, segue sem eles e o hash é o de quem nunca os teve.</summary>
+    [Fact]
+    public void A_world_saved_before_the_conduct_blocks_reopens_with_the_same_hash_and_stays_without_them()
+    {
+        var (world, clock) = ScenarioRunner.Create(1);
+        clock.Run(world, 10 * Calendar.HoursPerDay);
+        var (before, old) = ScenarioRunner.Create(1, crimeRules: CrimeRules.Default with { Journey = null, Aftermath = null, RansomTalks = null, Danger = null });
+        old.Run(before, 10 * Calendar.HoursPerDay);
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        Assert.True(CourtTests.Strip(saved["CrimeRules"], "Journey", "Aftermath", "RansomTalks", "Danger") >= 4); // o mundo novo grava os blocos
+
+        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
+
+        var rules = reopened.CrimeRules!;
+        Assert.True(rules is { Journey: null, Aftermath: null, RansomTalks: null, Danger: null });
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(reopened));
+    }
+
     // --- o perigo é quem agrediu; o cenário valida ---
 
     [Fact]
