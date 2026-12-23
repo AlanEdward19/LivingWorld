@@ -38,4 +38,4 @@ A taxa de quedas (`PerKm2Year` 6e-6) é escolha de ficção: dá 0,4 por século
 ## Limites
 - O objeto de origem não tem dono de direito: é da casa que o achou, e o furto comum o leva como a qualquer coisa de valor.
 - A taxa é a do círculo de `SeenKm`, mas a pedra cai sempre dentro do mapa: além dele não há chão onde andar.
-- Viagem entre universos depende da issue #690.
+- A viagem entre universos (`timelines.md`) ainda não é origem aqui: nenhum mundo do menu a liga. Falta na issue #697.
