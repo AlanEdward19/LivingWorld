@@ -14,8 +14,8 @@
 4. **Gente**: a fumaça acorda quem dorme no prédio, quem está dentro foge, quem vê grita e quem ouve levanta. Adultos saudáveis fazem a
    fila do balde do poço, da água encanada ou do estoque; sem água, abafam. Quem fica dentro do fogo forte se fere e pode morrer.
    `Brigade` chama os bombeiros.
-5. **Perdas**: estoque, despensa e lavoura na proporção do queimado. A partir de `RuinPm` a casa vira obra de novo e a família fica sem
-   teto; a oficina produz menos conforme o estrago, até o conserto. Quem perdeu a casa leva luto e medo; o criminoso visto responde à
+5. **Perdas**: estoque, despensa e lavoura na proporção do queimado. A partir de `RuinPm` a casa vira obra de novo e a família vai para a
+   de um parente; a oficina produz menos conforme o estrago, até o conserto. Quem perdeu a casa leva luto e medo; o criminoso visto responde à
    justiça e ganha a mágoa da vítima.
 
 ## Tempo e custo
