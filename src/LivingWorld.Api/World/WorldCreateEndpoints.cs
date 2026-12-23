@@ -1,4 +1,5 @@
 using LivingWorld.Api.Packs;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Hosting;
 
@@ -21,14 +22,14 @@ public static class WorldCreateEndpoints
     public static void MapWorldCreateEndpoints(this WebApplication app, WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PackLibrary packs)
     {
         app.MapPost("/worlds/create", (CreateWorldRequest request, bool? startRunning, HttpContext http, IConfiguration config,
-            AdminAuditStore audit) =>
+            AdminAuditStore audit, PresentationNameResolver names) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 return Results.BadRequest("Name é obrigatório.");
             if (!WorldCreation.MayStart(startRunning, http, config, out var access))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var (status, error, response) = WorldCreation.Run(request, host, library, simulation, packs, cancel: http.RequestAborted);
+            var (status, error, response) = WorldCreation.Run(request, host, library, simulation, packs, names, cancel: http.RequestAborted);
             if (status == 400) return Results.BadRequest(error);
             if (status == 409) return Results.Conflict(error);
             if (access is not null) WorldCreation.Start(access, simulation, host, audit);
@@ -37,7 +38,7 @@ public static class WorldCreateEndpoints
 
         var jobs = new WorldCreationJobs();
         app.MapPost("/worlds/create/async", (CreateWorldRequest request, bool? startRunning, HttpContext http, IConfiguration config,
-            IServiceScopeFactory scopes) =>
+            IServiceScopeFactory scopes, PresentationNameResolver names) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 return Results.BadRequest("Name é obrigatório.");
@@ -49,7 +50,7 @@ public static class WorldCreateEndpoints
             {
                 try
                 {
-                    var (status, error, response) = WorldCreation.Run(request, host, library, simulation, packs, stage => jobs.Advance(job.JobId, stage));
+                    var (status, error, response) = WorldCreation.Run(request, host, library, simulation, packs, names, stage => jobs.Advance(job.JobId, stage));
                     bool running = false;
                     if (status == 200 && access is not null)
                     {

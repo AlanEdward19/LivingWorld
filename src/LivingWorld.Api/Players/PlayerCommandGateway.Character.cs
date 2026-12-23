@@ -47,7 +47,7 @@ public sealed partial class PlayerCommandGateway
             var world = host.Current;
             if (world.FindActiveCity(new CityId(cityId)) is not { } city)
                 return new PlayerReply(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} cidade ausente");
-            var names = Names?.For(world.PeriodId);
+            var names = Names?.For(world);
             var growth = world.BodyRules.Growth;
             object Height(Sex sex) => growth.Enabled
                 ? new
@@ -115,7 +115,7 @@ public sealed partial class PlayerCommandGateway
     internal object CharacterView(WorldState world, Npc npc, CharacterRole role, long money, Npc? relative, Ancestors? ancestors = null,
         CharacterNurse? nurse = null)
     {
-        var names = Names?.For(world.PeriodId);
+        var names = Names?.For(world);
         var look = npc.Appearance;
         int age = npc.AgeYears(world.CurrentDate);
         string given = npc.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";

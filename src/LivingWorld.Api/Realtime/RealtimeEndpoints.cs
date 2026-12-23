@@ -27,7 +27,7 @@ public static class RealtimeEndpoints
             var result = gateway.Snapshot(new VisualScope(scope, refId ?? ""), mode);
             if (!result.IsSuccess) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var projected = WithProjectedPayload(result.Value!, world, playerNpcId, names.For(world.PeriodId));
+            var projected = WithProjectedPayload(result.Value!, world, playerNpcId, names.For(world));
             // #237: escopo que não resolve (cidade/prédio inexistente ou refId inválido) não é um snapshot: 404, nunca payload nulo
             if (projected.Payload is null) return Results.NotFound();
             // #548: o mesmo JSON de Results.Ok, mas inteiro com Content-Length. Escrito aos poucos ele saía em pedaços de ~4 KB
@@ -55,7 +55,7 @@ public static class RealtimeEndpoints
                 return;
             }
 
-            var projected = WithProjectedPayload(snapshot.Value!, world, playerNpcId, names.For(world.PeriodId));
+            var projected = WithProjectedPayload(snapshot.Value!, world, playerNpcId, names.For(world));
             if (projected.Payload is null)
             {
                 http.Response.StatusCode = StatusCodes.Status404NotFound; // #237: escopo que não resolve não é snapshot
@@ -97,7 +97,7 @@ public static class RealtimeEndpoints
                 return;
             }
 
-            var projected = WithProjectedPayload(snapshot.Value!, world, playerNpcId, names.For(world.PeriodId));
+            var projected = WithProjectedPayload(snapshot.Value!, world, playerNpcId, names.For(world));
             if (projected.Payload is null)
             {
                 http.Response.StatusCode = StatusCodes.Status404NotFound; // #237: escopo que não resolve não é snapshot

@@ -54,6 +54,7 @@ var next_button: Button
 var period_cards: HBoxContainer
 var period_info: Label
 var period_hint: Label
+var _names_asked := 0 ## #732: só a última resposta de nomes vale
 var pack_picker: VBoxContainer ## #106: os pacotes de dado escolhidos para este mundo
 var name_edit: LineEdit
 var name_error: Label
@@ -323,9 +324,22 @@ func select_period(id: String) -> void:
 		return
 	draft = scenario
 	pack_picker.open_with(_packs_of(draft))
-	var catalog: Dictionary = await api.period_catalog(id)
+	var picked: Array[String] = pack_picker.ids()
+	await _load_names(id, null if picked == pack_picker.asked else picked) # #732: o pacote marcado à mão fica ao trocar de lugar
 	if selected_period != id:
 		return # escolheu outro período enquanto este carregava
+	if draft != "":
+		_sync_size()
+		custom.sync()
+
+
+## Os nomes de ofício, habilidade e tipo de local do lugar escolhido. #732: com `pack_ids`, os do lugar com estes pacotes.
+func _load_names(id: String, pack_ids: Variant) -> void:
+	_names_asked += 1
+	var mine := _names_asked
+	var catalog: Dictionary = await api.period_catalog(id, pack_ids)
+	if selected_period != id or mine != _names_asked:
+		return # a escolha mudou enquanto a resposta vinha
 	if catalog.ok:
 		professions.clear()
 		for profession_id in catalog.body.professionIds:
@@ -338,14 +352,17 @@ func select_period(id: String) -> void:
 		for item in descriptors.get("locationType", []) if descriptors is Dictionary else []:
 			location_names[int(item.get("id", 0))] = String(item.get("name", ""))
 		period_info.text = "Ofícios deste lugar: %s" % ", ".join(professions.values())
-	else:
+	elif pack_ids == null:
 		period_info.text = ""
 	var card: Dictionary = _card(id)
-	if String(card.get("startingTechnology", "")) != "":
+	if (catalog.ok or pack_ids == null) and String(card.get("startingTechnology", "")) != "":
 		period_info.text += ("\n" if period_info.text != "" else "") + "Começa com: " + String(card.startingTechnology)
-	if draft != "":
-		_sync_size()
-		custom.sync()
+
+
+## #732: marcou ou soltou um pacote: os nomes que ele soma entram (ou saem) das telas do assistente. Recusado, ficam os de antes; a prévia diz por quê.
+func _on_packs_changed() -> void:
+	if selected_period != "":
+		await _load_names(selected_period, pack_picker.ids())
 
 
 ## #225: o nome de um tipo de local de trabalho para o jogador: o que o período declara; sem isso, o ofício que trabalha lá

@@ -1,0 +1,71 @@
+extends "res://tests/test_base.gd"
+## #732: os nomes que o cenário deste mundo soma (ofício, habilidade, tipo de local, recurso) valem sobre os do período nas telas, e o Novo mundo
+## mostra os do pacote marcado.
+
+const App := preload("res://Scenes/app.gd")
+const FakeTransport := preload("res://tests/fake_transport.gd")
+const PacksTest := preload("res://tests/test_menu_packs_106.gd")
+const EconomyTest := preload("res://tests/test_economy.gd")
+
+const CATALOG := {"professionIds": [1], "professionNames": {"1": "Lavrador"}, "skillIds": [0], "skillNames": {"0": "Agricultura"},
+	"descriptors": {"resource": [{"id": 1, "name": "Trigo"}], "locationType": [{"id": 1, "name": "Lavoura"}]}}
+const NAMES := {"professions": {"91": "Faroleiro"}, "professionsFemale": {"91": "Faroleira"}, "skills": {"41": "Guarda do lume", "0": "Lavoura de sal"},
+	"locationTypes": {"77": "Casa do farol"}, "resources": {"78": "Azeite"}, "buildingTypes": {"9": "Farol"}}
+
+
+func _app(period: String, names: Variant) -> Node:
+	var helper = EconomyTest.new()
+	var transport = helper._app_transport()
+	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "periodId": period, "technologyAxes": [], "names": names}})
+	transport.on("GET /periods/vila-pequena/catalog", {"status": 200, "body": CATALOG})
+	var app := App.new()
+	app.player_id = "p-1"
+	tree.root.add_child(app)
+	await app.start(transport, false)
+	return app
+
+
+func test_the_names_of_this_world_go_over_the_period_ones() -> void:
+	var app = await _app("vila-pequena", NAMES)
+	eq(app.professions, {1: "Lavrador", 91: "Faroleiro"}, "o ofício do período continua e o do mundo entra")
+	eq(app.npc_panel.skill_name_of.call(41), "Guarda do lume", "a habilidade na ficha")
+	eq(app.npc_panel.skill_name_of.call(0), "Lavoura de sal", "a que o mundo renomeou vale o nome do mundo")
+	eq(app.registry.location_types, {1: "Lavoura", 77: "Casa do farol"})
+	eq(app.economy.resource_name_of.call(78), "Azeite")
+	var event := {"label": "Obra pronta", "involved": {"workId": 3, "outcome": "predio-9"}}
+	eq(app.registry.event_title(event), "Obra pronta — farol", "a linha do tempo diz o prédio pelo nome")
+	app.queue_free()
+
+	var alone = await _app("", NAMES)
+	eq(alone.professions, {91: "Faroleiro"}, "mundo sem período também tem os nomes dele")
+	alone.queue_free()
+
+
+func test_without_names_the_screens_are_the_ones_of_the_period() -> void:
+	var app = await _app("vila-pequena", null)
+	eq(app.professions, {1: "Lavrador"})
+	eq(app.registry.skills, {0: "Agricultura"})
+	app.queue_free()
+
+
+func test_the_new_world_names_follow_the_chosen_packs() -> void:
+	var helper = PacksTest.new()
+	helper.tree = tree
+	var wizard: Control = await helper._wizard({"status": 200, "body": [helper._pack("farol")]})
+	var transport = wizard.api.transport
+	check(not transport.calls.any(func(c: String) -> bool: return "catalog?packs" in c), "sem pacote marcado, o pedido é o de sempre")
+	transport.on("GET /periods/medieval/catalog?packs=farol", {"status": 200, "body": {"professionIds": [1, 91], "skillIds": [41],
+		"professionNames": {"1": "Fazendeiro", "91": "Faroleiro"}, "skillNames": {"41": "Guarda do lume"},
+		"descriptors": {"locationType": [{"id": 77, "name": "Casa do farol"}]}}})
+
+	wizard.pack_picker.boxes["farol"].button_pressed = true
+	await tree.process_frame
+	eq(wizard.professions, {1: "Fazendeiro", 91: "Faroleiro"}, "o ofício do pacote entra na escolha das famílias")
+	eq(wizard.skills, {41: "Guarda do lume"})
+	eq(wizard.workplace_name(77), "Casa do farol")
+	check("Faroleiro" in wizard.period_info.text, "e no texto do lugar")
+
+	wizard.pack_picker.boxes["farol"].button_pressed = false
+	await tree.process_frame
+	eq(wizard.professions, {1: "Fazendeiro"}, "soltou o pacote: some")
+	wizard.free()

@@ -145,11 +145,12 @@ func world_identity(on_named: Callable = Callable()) -> Dictionary:
 	out.scale = info.body.get("scale", {}) if info.body.get("scale") is Dictionary else {} # ADR-0052
 	if on_named.is_valid():
 		on_named.call(out)
-	if out.period_id == "":
-		return out
-	var catalog: Dictionary = await period_catalog(out.period_id)
-	if catalog.ok and catalog.body is Dictionary:
-		out.catalog = catalog.body
-		if registry != null:
-			registry.load_catalog(catalog.body)
+	if out.period_id != "":
+		var catalog: Dictionary = await period_catalog(out.period_id)
+		if catalog.ok and catalog.body is Dictionary:
+			out.catalog = catalog.body
+			if registry != null:
+				registry.load_catalog(catalog.body)
+	if registry != null and info.body.get("names") is Dictionary:
+		registry.add_names(info.body.names)
 	return out

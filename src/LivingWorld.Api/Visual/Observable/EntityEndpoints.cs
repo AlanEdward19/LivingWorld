@@ -17,7 +17,7 @@ public static class EntityEndpoints
             lock (library.Gate)
             {
                 var world = host.Current;
-                var result = EntityInspectionQuery.Inspect(world, kind, id, names.For(world.PeriodId), sink);
+                var result = EntityInspectionQuery.Inspect(world, kind, id, names.For(world), sink);
                 return result is null ? Results.NotFound() : Results.Ok(result);
             }
         });

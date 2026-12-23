@@ -1,0 +1,174 @@
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
+using LivingWorld.Tests.Shared;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LivingWorld.Tests.Integration.World;
+
+/// <summary>#732: o nome que um pacote ou um cenário editado dá a um ofício, uma habilidade, um tipo de local ou um recurso chega às telas do mundo
+/// aberto, e o mundo que não difere do período fica como era.</summary>
+public sealed class DeclaredNamesTests : IDisposable
+{
+    private const string Period = "vila-pequena";
+    private const string Blocks = """
+        {"ProfessionIds":[91],"LocationTypeByProfession":{"91":77},"WageByProfession":{"91":50},
+         "Dynamics":{"ProfessionBiases":[{"ProfessionId":91,"Weight":300,"Name":"Faroleiro","NameFemale":"Zeladora do farol"}],
+                     "SkillBiases":[{"SkillId":41,"Weight":1.0,"Name":"Guarda do lume"}]},
+         "Descriptors":{"LocationType":[{"Id":77,"Name":"Casa do farol"}],"Resource":[{"Id":78,"Name":"Azeite de lume"}]}}
+        """;
+
+    private readonly string _packs = Directory.CreateTempSubdirectory("lw-names-").FullName;
+    private readonly LivingWorldApiFactory _factory = new();
+
+    public DeclaredNamesTests()
+    {
+        Directory.CreateDirectory(Path.Combine(_packs, "farol-732"));
+        File.WriteAllText(Path.Combine(_packs, "farol-732", "pack.json"),
+            $$"""{"format":1,"id":"farol-732","version":1,"name":"Farol","blocks":{{Blocks}}}""");
+    }
+
+    public void Dispose()
+    {
+        _factory.Dispose();
+        Directory.Delete(_packs, recursive: true);
+    }
+
+    private WebApplicationFactory<Program> Server() => _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", _packs));
+
+    private static async Task<JsonObject> Definition(HttpClient client, ulong seed)
+    {
+        var scenario = JsonNode.Parse(await client.GetStringAsync($"/periods/{Period}"))!["periodDefinition"]!.DeepClone().AsObject();
+        scenario["Seed"] = seed;
+        return scenario;
+    }
+
+    private static async Task<WorldState> Create(WebApplicationFactory<Program> server, HttpClient client, JsonObject scenario, string? period, string[]? packs)
+    {
+        var created = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Farol", periodId = period, packIds = packs });
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        return server.Services.GetRequiredService<WorldHost>().Current;
+    }
+
+    /// <summary>O mesmo que o pacote traz, escrito à mão no cenário.</summary>
+    private static void Write(JsonObject scenario)
+    {
+        var blocks = JsonNode.Parse(Blocks)!.AsObject();
+        scenario["ProfessionIds"]!.AsArray().Add(91);
+        foreach (var map in new[] { "LocationTypeByProfession", "WageByProfession" }) scenario[map]!["91"] = blocks[map]!["91"]!.DeepClone();
+        foreach (var list in new[] { "ProfessionBiases", "SkillBiases" })
+            scenario["Dynamics"]![list]!.AsArray().Add(blocks["Dynamics"]![list]![0]!.DeepClone());
+        if (scenario["Descriptors"] is null) scenario["Descriptors"] = new JsonObject();
+        foreach (var list in new[] { "LocationType", "Resource" })
+        {
+            if (scenario["Descriptors"]![list] is null) scenario["Descriptors"]![list] = new JsonArray();
+            scenario["Descriptors"]![list]!.AsArray().Add(blocks["Descriptors"]![list]![0]!.DeepClone());
+        }
+    }
+
+    [Theory]
+    [InlineData(true, Period)]
+    [InlineData(false, Period)]
+    [InlineData(false, null)]
+    public async Task A_trade_a_skill_a_place_and_a_resource_of_this_world_reach_the_screens_by_name(bool byPack, string? period)
+    {
+        using var server = Server();
+        var client = server.CreateClient();
+        var scenario = await Definition(client, 73201);
+        var place = scenario["Workplaces"]!.AsArray()[0]!.DeepClone();
+        place["LocationTypeId"] = 77;
+        scenario["Workplaces"]!.AsArray().Add(place);
+        if (!byPack) Write(scenario);
+        var world = await Create(server, client, scenario, period, byPack ? ["farol-732"] : null);
+
+        async Task<JsonNode> Get(string route) => JsonNode.Parse(await client.GetStringAsync(route))!;
+        foreach (var sex in new[] { Sex.Male, Sex.Female })
+        {
+            var npc = world.Npcs.First(n => n.IsAlive && n.Profession.Id == 91 && n.Sex == sex);
+            string expected = sex == Sex.Male ? "Faroleiro" : "Zeladora do farol";
+            Assert.Equal(expected, (string?)(await Get($"/npcs/{npc.Id.Value}"))["professionName"]);
+            Assert.Contains(expected, (await Get($"/entities/npc/{npc.Id.Value}")).ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        }
+
+        var farol = world.Workplaces.First(w => w.LocationType.Id == 77);
+        Assert.Equal("Casa do farol", (string?)(await Get($"/entities/workplace/{farol.Id.Value}"))["name"]);
+
+        var city = world.ActiveCities().First();
+        var trade = (await Get($"/players/origins/{city.Id.Value}"))["professions"]!.AsArray().Single(p => (int)p!["id"]! == 91)!;
+        Assert.Equal(("Faroleiro", "Zeladora do farol"), ((string)trade["name"]!, (string)trade["nameFemale"]!));
+
+        var names = (await Get("/world/info"))["names"]!;
+        Assert.Equal("Faroleiro", (string?)names["professions"]!["91"]);
+        Assert.Equal("Guarda do lume", (string?)names["skills"]!["41"]);
+        Assert.Equal("Casa do farol", (string?)names["locationTypes"]!["77"]);
+        Assert.Equal("Azeite de lume", (string?)names["resources"]!["78"]);
+        if (period is null) Assert.Equal("Lavrador", (string?)names["professions"]!["1"]); // sem período, tudo o que o cenário diz é dele
+        else Assert.Single(names["professions"]!.AsObject()); // com período, só o que ele não tem
+
+        // o mundo salvo não depende do pacote nem do período: aberto de novo, os nomes seguem nele
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        var resolved = server.Services.GetRequiredService<PresentationNameResolver>().For(reopened);
+        Assert.Equal(("Faroleiro", "Guarda do lume", "Casa do farol", "Lavrador"),
+            (resolved.Profession(91), resolved.Skill(41), resolved.LocationType(77), resolved.Profession(1)));
+    }
+
+    [Fact]
+    public async Task A_world_that_says_what_its_period_says_keeps_the_snapshot_it_had()
+    {
+        using var server = Server();
+        var client = server.CreateClient();
+        var world = await Create(server, client, await Definition(client, 73202), Period, null);
+
+        Assert.Null(world.DeclaredNames);
+        Assert.DoesNotContain(nameof(WorldState.DeclaredNames), WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+        Assert.Null(JsonNode.Parse(await client.GetStringAsync("/world/info"))!["names"]);
+        var resolver = server.Services.GetRequiredService<PresentationNameResolver>();
+        Assert.Same(resolver.For(Period), resolver.For(world));
+    }
+
+    [Fact]
+    public async Task A_renamed_trade_wins_over_the_period_and_never_enters_the_hash()
+    {
+        using var plain = Server();
+        var plainClient = plain.CreateClient();
+        string hash = WorldSnapshot.CanonicalHash(await Create(plain, plainClient, await Definition(plainClient, 73203), Period, null));
+
+        using var server = Server();
+        var client = server.CreateClient();
+        var scenario = await Definition(client, 73203);
+        var bias = scenario["Dynamics"]!["ProfessionBiases"]![0]!.AsObject();
+        bias["Name"] = "Hortelão";
+        bias.Remove("NameFemale");
+        var world = await Create(server, client, scenario, Period, null);
+
+        var names = server.Services.GetRequiredService<PresentationNameResolver>().For(world);
+        Assert.Equal("Hortelão", names.Profession(1));
+        Assert.Equal("Hortelã", names.Profession(1, Sex.Female)); // nunca "Lavradora", o feminino do nome antigo
+        Assert.Equal("Artesão", names.Profession(2));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+    }
+
+    [Fact]
+    public async Task The_period_catalog_shows_what_the_chosen_packs_add()
+    {
+        using var server = Server();
+        var client = server.CreateClient();
+        async Task<JsonNode> Catalog(string query) => JsonNode.Parse(await client.GetStringAsync($"/periods/{Period}/catalog{query}"))!;
+
+        var with = await Catalog("?packs=farol-732");
+        Assert.Contains(91, with["professionIds"]!.AsArray().Select(i => (int)i!));
+        Assert.Equal("Faroleiro", (string?)with["professionNames"]!["91"]);
+        Assert.Equal("Casa do farol", with["descriptors"]!["locationType"]!.AsArray().Where(d => (int)d!["id"]! == 77).Select(d => (string?)d!["name"]).Single());
+
+        string today = (await Catalog("")).ToJsonString();
+        Assert.DoesNotContain("Faroleiro", today);
+        Assert.Equal(today, (await Catalog("?packs=")).ToJsonString()); // tirou todos: o período puro
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.GetAsync($"/periods/{Period}/catalog?packs=sumido")).StatusCode);
+    }
+}

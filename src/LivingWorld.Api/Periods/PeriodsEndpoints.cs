@@ -108,7 +108,7 @@ public static class PeriodsEndpoints
                 PeriodCards.From(template.PeriodId, template.Source, template.PayloadJson, packs)));
         });
 
-        app.MapGet("/periods/{id}/catalog", (string id, IPeriodTemplateRepository repository) =>
+        app.MapGet("/periods/{id}/catalog", (string id, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "packs")] string? with, IPeriodTemplateRepository repository) =>
         {
             var template = repository.FindLatestVersion(id);
             if (template is null) return Results.NotFound();
@@ -116,9 +116,10 @@ public static class PeriodsEndpoints
             // Validate reconstrói o PeriodDefinition do payload persistido. Um template salvo antes de
             // uma regra nova (ex.: token de poder que nenhuma mecânica aceita) deixa de validar:
             // mesmo erro do POST em vez de exceção.
-            var opened = packs.Open(template.PayloadJson);
+            // #732: `packs` (ids separados por vírgula) = com os pacotes que o jogador marcou no lugar dos do período, como a criação faz
+            var opened = packs.Apply(template.PayloadJson, with?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
             if (!opened.IsSuccess) return Results.BadRequest(opened.Error);
-            var validation = PeriodDefinitionValidator.Validate(opened.Value!);
+            var validation = PeriodDefinitionValidator.Validate(opened.Value!.Json);
             if (!validation.IsSuccess) return Results.BadRequest(validation.Error);
             var catalog = PeriodCatalog.From(validation.Value!);
 
