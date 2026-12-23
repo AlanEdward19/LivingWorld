@@ -18,12 +18,13 @@ public sealed class PlanetEndpointsTests : IClassFixture<LivingWorldApiFactory>
 
     public PlanetEndpointsTests(LivingWorldApiFactory factory) => _factory = factory;
 
-    private HttpClient WithWeather(string? weather)
+    private HttpClient WithWeather(string? weather, string? cosmos = null)
     {
         var client = _factory.CreateClient();
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(FindRepoRoot(), "scenarios", "test-living-village.json")))!.AsObject();
         root["Climate"] = new JsonObject { ["Enabled"] = true };
         if (weather is not null) root["Climate"]!["Weather"] = JsonNode.Parse(weather);
+        if (cosmos is not null) root["Cosmos"] = JsonNode.Parse(cosmos);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         _factory.Services.GetRequiredService<WorldHost>().Replace(loaded.Value.World, loaded.Value.Clock);
@@ -131,6 +132,40 @@ public sealed class PlanetEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(a.ToJsonString(), (await At(1000 * hour)).ToJsonString());
         long now = _factory.Services.GetRequiredService<WorldHost>().Current.CurrentDate.TotalHours * hour;
         Assert.Equal(now, (await client.GetFromJsonAsync<JsonObject>("/planet/home/weather"))!["atMs"]!.GetValue<long>());
+    }
+
+    /// <summary>O id que o universo dá ao planeta do mundo abre as mesmas rotas, e <c>home.lat/lon</c> cai em terra no mapa da superfície.</summary>
+    [Fact]
+    public async Task Universe_names_the_planet_and_places_the_world_on_its_land()
+    {
+        var client = WithWeather(Air.Replace("\"Tectonics\": {}", "\"Tectonics\": { \"SiteLongitudeDeg\": 120 }"), "{}");
+        var home = (await client.GetFromJsonAsync<JsonObject>("/cosmos/universe"))!["home"]!;
+        string id = home["bodyId"]!.GetValue<string>();
+        var surface = (await client.GetFromJsonAsync<JsonObject>($"/planet/{id}/surface"))!;
+        Assert.Equal(id, surface["bodyId"]!.GetValue<string>());
+        Assert.Equal((await client.GetFromJsonAsync<JsonObject>("/planet/home/surface"))!["version"]!.GetValue<string>(), surface["version"]!.GetValue<string>());
+        Assert.Equal(id, (await client.GetFromJsonAsync<JsonObject>($"/planet/{id}/weather?atMs=0"))!["bodyId"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/planet/{id}_moon/surface")).StatusCode);
+
+        int w = surface["w"]!.GetValue<int>(), h = surface["h"]!.GetValue<int>();
+        double lat = home["lat"]!.GetValue<double>(), lon = home["lon"]!.GetValue<double>();
+        Assert.Equal(45, lat);
+        int cell = (int)((90 - lat) / 180 * h) * w + (int)((lon + 180) / 360 * w);
+        Assert.Equal(0, Bytes(surface, "water")[cell]);
+    }
+
+    /// <summary>Contrato dos dois lados: a resposta gravada do motor (<c>tests/contracts/sample.planet-*.json</c>) é a que o cliente lê nos testes
+    /// dele. Planeta de grade pequena para o arquivo caber no repositório. Regravar: <c>LW_RECORD_CONTRACTS=1</c>.</summary>
+    [Fact]
+    public async Task Recorded_answers_are_what_the_engine_still_sends()
+    {
+        var client = WithWeather(Air.Replace("\"Tectonics\": {}", "\"Tectonics\": { \"GridLongitudeCells\": 36, \"GridLatitudeCells\": 18 }"), "{}");
+        foreach (var (file, url) in new[] { ("sample.planet-surface.json", "/planet/home_world/surface"), ("sample.planet-weather.json", "/planet/home_world/weather?atMs=21600000000") })
+        {
+            string path = Path.Combine(FindRepoRoot(), "tests", "contracts", file), now = await client.GetStringAsync(url);
+            if (Environment.GetEnvironmentVariable("LW_RECORD_CONTRACTS") == "1") File.WriteAllText(path, now + "\n");
+            Assert.Equal(File.ReadAllText(path).TrimEnd(), now);
+        }
     }
 
     [Fact]

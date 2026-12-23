@@ -92,8 +92,16 @@ public static class ScenarioLoaderV2
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
         // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário. A planta (LoadPlan)
         // não roda o tempo: não paga por ela
-        var climateRules = stopAfterWorkplaces ? definition.Climate : LivingWorld.Simulation.Climate.CityClimatology.Apply(definition.Climate, definition.Map.Seed, calendar,
-            System.Text.Json.Nodes.JsonNode.Parse(json)?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject);
+        var writtenWeather = System.Text.Json.Nodes.JsonNode.Parse(json)?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject;
+        // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado. A estrela e o corpo dele dão a luz e o ar do clima (#311)
+        var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
+        if (!cosmos.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cosmos.Error!);
+        var litClimate = LivingWorld.Simulation.Cosmos.CosmosClimate.Apply(definition.Climate, cosmos.Value, definition.Map.Seed, calendar,
+            writtenWeather?["Planet"]?["Atmosphere"] as System.Text.Json.Nodes.JsonObject);
+        if (!litClimate.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(litClimate.Error!);
+        var climateRules = stopAfterWorkplaces ? litClimate.Value
+            : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
+        if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
@@ -138,6 +146,11 @@ public static class ScenarioLoaderV2
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
             world.UsePlayers(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson));
+
+        world.UseCosmos(cosmos.Value);
+        // alvo de fim de mundo e porto de viagem só se conferem com o universo montado
+        if (world.Cosmos is { } universe && LivingWorld.Domain.Cosmos.WorldEnds.Error(universe) is { } cosmosError)
+            return Result<(WorldState, WorldClock)>.Fail($"Cosmos.{cosmosError}");
 
         // #255: hora do dia em que o mundo começa (0 até horas do dia − 1); ausente = meia-noite, como sempre. Vale antes de semear gente (as necessidades nascem na hora certa).
         // #225 (AD-333): "Sunrise" = a primeira hora cheia com o sol de pé há meia hora no primeiro dia, pelo nascer que o motor calcula (estação e latitude):

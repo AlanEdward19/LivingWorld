@@ -37,7 +37,7 @@ public sealed record PlanetStormResponse(long Id, string Kind, double Lat, doubl
 /// <summary>Rotas do planeta vivo (#311, #312; contrato do épico #687).</summary>
 public static class PlanetEndpoints
 {
-    /// <summary>O planeta da cidade: aceito em toda rota no lugar do id do corpo.</summary>
+    /// <summary>O planeta da cidade: aceito em toda rota no lugar do id que o universo dá a ele (<c>home_world</c>).</summary>
     public const string Home = "home";
 
     public static void MapPlanetEndpoints(this WebApplication app, WorldHost host)
@@ -113,7 +113,7 @@ public static class PlanetEndpoints
     private static PlanetState? StateOf(WorldHost host, string bodyId, out IResult? problem)
     {
         problem = null;
-        if (bodyId != Home)
+        if (bodyId != Home && bodyId != host.Current.Cosmos?.WorldBodyId)
         {
             problem = Results.NotFound(new { error = $"corpo desconhecido: {bodyId}" });
             return null;

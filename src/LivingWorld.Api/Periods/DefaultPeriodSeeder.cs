@@ -124,7 +124,12 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
-            if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #688 e #311: o preset gravado sem o universo ou sem o planeta com clima ganha o padrão (versão nova), só se for o do código sem uma
+            // vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
+            var completed = WithUniverse(stored);
+            bool skyless = !JsonNode.DeepEquals(completed, stored) && JsonNode.DeepEquals(completed, JsonNode.Parse(BuildPayload(preset)));
+            if (skyless) stored = completed;
+            if (!skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -133,6 +138,26 @@ public static class DefaultPeriodSeeder
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
+
+    private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
+
+    /// <summary>A cópia com o universo e o planeta padrão nos lugares em que faltam; o que já está escrito não muda.</summary>
+    private static JsonObject WithUniverse(JsonObject stored)
+    {
+        var full = stored.DeepClone().AsObject();
+        if (!full.ContainsKey(CosmosKey)) full[CosmosKey] = new JsonObject();
+        if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
+        return full;
+    }
+
+    /// <summary>#311 e #312: o planeta do mundo do menu: placas, atmosfera e mar da Terra com a geografia da semente, e a vila na terra
+    /// temperada mais próxima da latitude do tempo.</summary>
+    private static JsonObject PlanetOf() => new()
+    {
+        ["Tectonics"] = new JsonObject(),
+        ["Atmosphere"] = new JsonObject { ["Settlement"] = new JsonObject() },
+        ["Ocean"] = new JsonObject(),
+    };
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
     private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;
@@ -167,7 +192,7 @@ public static class DefaultPeriodSeeder
             ["StdDevMilli"] = d.StdDevMilli,
             ["Persistence"] = d.Persistence,
             ["SharedShare"] = d.SharedShare,
-            ["Weather"] = new JsonObject { ["Enabled"] = true },
+            ["Weather"] = new JsonObject { ["Enabled"] = true, ["Planet"] = PlanetOf() },
         };
     }
 
@@ -280,6 +305,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            [CosmosKey] = new JsonObject(), // #688: o universo padrão, com a taxa real de cada evento do céu
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),

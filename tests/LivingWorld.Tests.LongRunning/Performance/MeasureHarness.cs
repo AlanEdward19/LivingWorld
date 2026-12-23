@@ -53,6 +53,8 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
     }
 
     /// <summary>LW_MEASURE_PLANET=1 (#311): o mesmo clima da cidade, com as tempestades do planeta passando por ela: o custo no tick da

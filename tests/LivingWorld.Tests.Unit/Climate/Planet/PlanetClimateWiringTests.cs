@@ -111,6 +111,95 @@ public sealed class PlanetClimateWiringTests
         Assert.Equal(made.Workplaces.Select(w => (w.Id, w.Location)), plan.Value.Workplaces.Select(w => (w.Id, w.Location)));
     }
 
+    /// <summary>Com <c>Cosmos</c>, a luz, a gravidade e o ar do clima são os da estrela e do planeta dele: outra estrela, outro clima.</summary>
+    [Fact]
+    public void Star_and_planet_of_the_universe_drive_the_climate()
+    {
+        AtmosphereRules Lit(string cosmos, out WeatherRules weather)
+        {
+            var loaded = ScenarioLoaderV2.LoadWorld(Scenario(Air(45), root => root["Cosmos"] = JsonNode.Parse(cosmos)));
+            Assert.True(loaded.IsSuccess, loaded.Error);
+            weather = loaded.Value.World.ClimateRules.Weather!;
+            return weather.Planet!.Atmosphere!;
+        }
+        var sun = Lit("{}", out var temperate);
+        Assert.InRange(sun.SolarConstantWm2, 1330, 1390);
+        Assert.InRange(sun.GravityMs2, 9.6, 10.0);
+        Assert.Equal(1013.25, sun.SurfacePressureHPa, 6);
+        // estrela 8% menos luminosa: 2% mais fria no mesmo raio
+        var dim = Lit("""{ "Home": { "Star": { "TempK": 5650, "RadiusSolar": 1 }, "World": { "PressureKPa": 80 } } }""", out var cold);
+        Assert.InRange(dim.SolarConstantWm2 / sun.SolarConstantWm2, 0.85, 0.96);
+        Assert.Equal(800, dim.SurfacePressureHPa, 6);
+        Assert.True(cold.MeanTempC.Average() < temperate.MeanTempC.Average() - 3, $"{cold.MeanTempC.Average():F1} × {temperate.MeanTempC.Average():F1}");
+    }
+
+    [Theory]
+    [InlineData(""" "SolarConstantWm2": 1200 """, "{}", "Climate.Weather.Planet.Atmosphere.SolarConstantWm2")]
+    [InlineData(""" "Settlement": { "MinMeanC": 20, "MaxMeanC": 10 } """, "{}", "Settlement.MinMeanC/MaxMeanC")]
+    [InlineData("", """{ "Home": { "World": { "PressureKPa": 0 } } }""", "Cosmos.Home")]
+    public void Climate_that_disagrees_with_the_universe_fails_naming_the_field(string air, string cosmos, string field)
+    {
+        var loaded = ScenarioLoaderV2.LoadWorld(Scenario($$"""{ "LatitudeDeg": 45, "Planet": { "Tectonics": {}, "Atmosphere": { {{air}} } } }""",
+            root => root["Cosmos"] = JsonNode.Parse(cosmos)));
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains(field, loaded.Error);
+    }
+
+    /// <summary>A longitude pedida que cai no mar vira a da terra escolhida, e o clima, o sol e os eventos do céu usam o mesmo lugar.</summary>
+    [Theory]
+    [InlineData("\"Atmosphere\": {}, \"Ocean\": {}")]
+    [InlineData("\"Ocean\": null")]
+    public void World_has_one_place_on_the_planet_and_it_is_land(string rest)
+    {
+        WorldState At(double lon)
+        {
+            var loaded = ScenarioLoaderV2.LoadWorld(Scenario(
+                $$"""{ "LatitudeDeg": 45, "Planet": { "Tectonics": { "SiteLongitudeDeg": {{lon}} }, {{rest}} } }""", root => root["Cosmos"] = new JsonObject()));
+            Assert.True(loaded.IsSuccess, loaded.Error);
+            return loaded.Value.World;
+        }
+        var first = At(0);
+        var map = PlanetTectonics.Generate(TectonicsRules.Earth, 6371, first.Map.Seed);
+        double Column(bool land) => Enumerable.Range(-90, 180).Select(i => i * 2.0 + 0.5).First(lon => map.IsLand(map.RowOf(45) * map.Width + map.ColumnOf(lon)) == land);
+        double dry = Column(true), wet = Column(false);
+        Assert.Equal((45, dry), (At(dry).Place.LatitudeDeg, At(dry).Place.LongitudeDeg));
+        var moved = At(wet);
+        Assert.NotEqual(wet, moved.Place.LongitudeDeg);
+        Assert.True(map.IsLand(map.RowOf(45) * map.Width + map.ColumnOf(moved.Place.LongitudeDeg)));
+        Assert.Equal((moved.Place.LatitudeDeg, moved.Place.LongitudeDeg), LivingWorld.Simulation.Cosmos.SkyDamage.Site(moved));
+        if (moved.ClimateRules.Weather!.Site is { } site) Assert.Equal((site.LatitudeDeg, site.LongitudeDeg), (moved.Place.LatitudeDeg, moved.Place.LongitudeDeg));
+        // meia-noite do lugar no instante 0: o sol está do outro lado do planeta
+        var sky = moved.Cosmos!;
+        var (_, noon) = LivingWorld.Domain.Cosmos.HomePlanet.SurfacePoint(sky.World.Spin, sky.Home.PositionKm(sky.World, 0) * -1, 0);
+        Assert.InRange(Math.Abs((noon - moved.Place.LongitudeDeg + 720) % 360 - 180), 0, 5); // a equação do tempo
+    }
+
+    /// <summary>Com <c>Settlement</c> a vila fica onde gente viveria, em qualquer semente (sem ele, a célula pedida na semente 2 é um pico a
+    /// 3.700 m e −15 °C, e em 71 de 2.000 sementes a latitude inteira é mar), e o relevo do mapa, o sol e o clima são os de lá.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(25)]
+    [InlineData(57)]
+    public void People_settle_the_nearest_temperate_land(ulong seed)
+    {
+        WeatherRules Settled(string atmosphere, out WorldState world)
+        {
+            var loaded = ScenarioLoaderV2.LoadWorld(Scenario($$"""{ "Planet": { "Tectonics": {}, "Atmosphere": {{atmosphere}}, "Ocean": {} } }""", root => root["Seed"] = seed));
+            Assert.True(loaded.IsSuccess, loaded.Error);
+            world = loaded.Value.World;
+            return world.ClimateRules.Weather!;
+        }
+        var asked = Settled("{}", out _);
+        Assert.False(asked.MeanTempC.Average() is > 5 and < 19 && asked.RainMmPerMonth.Sum() is > 400 and < 1700);
+        var home = Settled("""{ "Settlement": {} }""", out var world);
+        Assert.InRange(home.MeanTempC.Average(), 5, 19);
+        Assert.InRange(home.RainMmPerMonth.Sum(), 400, 1700);
+        Assert.InRange(home.Site!.ElevationM, 0, 500);
+        Assert.Equal(home.LatitudeDeg, home.Site.LatitudeDeg);
+        var land = PlanetTectonics.Site(PlanetClimates.Of(world)!.Map, TectonicsRules.Earth, home.LatitudeDeg, home.Site.LongitudeDeg).Value!;
+        Assert.InRange(world.Map.Cells.Min(c => c.Altitude), land.Relief.BaseAltitude, land.Relief.BaseAltitude + 9);
+    }
+
     [Fact]
     public void City_gets_the_climate_of_its_latitude_and_the_planet_changes_with_it()
     {

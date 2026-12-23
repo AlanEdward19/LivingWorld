@@ -50,7 +50,7 @@ public sealed class PlanetStormsInTheCityTests
         {
             ulong shared = rng.DeriveState(d), local = rng.DeriveState(1_000_000 + d), a = rng.DeriveState(2_000_000 + d), b = rng.DeriveState(3_000_000 + d);
             WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), d % 360 + 0.5, 30, 12, d == 0,
-                WeatherGenerator.ReadWind(ref a), WeatherGenerator.ReadWind(ref b), planet(d));
+                WeatherGenerator.ReadWind(ref a), WeatherGenerator.ReadWind(ref b), planet: planet(d));
             rain += row.PrecipTenths / 10.0; wind += row.WindDecims / 10.0; wet[d] = row.Wet;
         }
         return (wet, rain, wind);

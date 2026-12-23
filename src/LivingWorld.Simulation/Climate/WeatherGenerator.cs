@@ -132,7 +132,7 @@ public static class WeatherGenerator
     /// <summary>Avança a linha um dia. <paramref name="first"/> = o primeiro dia do mundo (chuva média e chão meio molhado).</summary>
     public static void Step(
         WeatherRules r, WeatherRegionRow row, Draws shared, Draws local, double dayOfYear, int daysPerMonth, int monthsPerYear,
-        bool first, WindDraws? sharedWind = null, WindDraws? localWind = null, PlanetDay? planet = null)
+        bool first, WindDraws? sharedWind = null, WindDraws? localWind = null, double dustCoolingC = 0, PlanetDay? planet = null)
     {
         var c = DayClimate(r, dayOfYear, daysPerMonth, monthsPerYear);
         double w = Math.Clamp(r.SharedShare, 0, 1);
@@ -159,7 +159,7 @@ public static class WeatherGenerator
         double shock = Math.Sqrt(w) * shared.TempNormal + Math.Sqrt(1 - w) * local.TempNormal;
         double anomaly = (first ? 0 : rho * row.AnomalyCenti / 100.0) + sd * Math.Sqrt(1 - rho * rho) * shock;
         double clim = c.Clim;
-        double mean = clim + anomaly + advection + z * r.RegimeTempC;
+        double mean = clim + anomaly + advection + z * r.RegimeTempC - dustCoolingC; // #688: a poeira de um impacto tapa o sol
 
         // chuva: cadeia de Markov de dois estados; a frequência do mês, mudada pelo regime do ano
         double normalFreq = c.Freq;

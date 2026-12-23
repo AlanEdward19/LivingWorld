@@ -22,9 +22,9 @@ public static class CityClimatology
     {
         if (climate?.Weather is not { Planet: { Tectonics: { } tectonics, Atmosphere: { } atmosphere } planet } weather) return climate;
         if (PlanetClimates.Of(planet, seed) is not { } state) return climate;
-        var located = PlanetTectonics.Site(state.Map, tectonics, weather.LatitudeDeg, tectonics.SiteLongitudeDeg);
-        if (!located.IsSuccess) return climate; // o carregador do mapa já recusou este cenário
-        var place = located.Value!;
+        if (WorldPlace.In(state, weather) is not { } at) return climate; // o carregador do mapa já recusou este cenário
+        var place = PlanetTectonics.Site(state.Map, tectonics, at.LatitudeDeg, at.LongitudeDeg).Value! with { LatitudeDeg = at.LatitudeDeg, LongitudeDeg = at.LongitudeDeg };
+        weather = weather with { LatitudeDeg = at.LatitudeDeg }; // o sol e a estação são os do lugar
 
         bool Written(string field) => authored?.Any(p => string.Equals(p.Key, field, StringComparison.OrdinalIgnoreCase)) == true;
         var c = SiteClimatology.Of(state.Climate, place.LatitudeDeg, place.LongitudeDeg, place.ElevationM, calendar);

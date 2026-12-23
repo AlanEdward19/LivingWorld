@@ -26,6 +26,14 @@ célula de Hadley, cinturões, atrito, água. Os sem medida direta (transporte, 
 as observações da Terra, com o relevo real em grade de 2° (`EarthGeography`, só nos testes). Valor fora do limite físico: o cenário
 falha citando `Climate.Weather.Planet.Atmosphere.<Campo>`.
 
+**Uma fonte só**: com o bloco `Cosmos` ([cosmos.md](cosmos.md)), a luz (luminosidade ÷ distância²), a pressão e a gravidade vêm da estrela e do
+planeta dele (`CosmosClimate`); escrever esses três campos aqui também recusa o cenário. O CO₂ e a massa molar seguem os de `Atmosphere`.
+
+**Onde fica a vila** (`WorldPlace`: clima, tempestade, sol, céu e mapa leem o mesmo lugar): na latitude do tempo e na longitude da
+tectônica, ou na terra mais próxima da mesma latitude. Com `"Settlement": {}` (`SettlementRules`), na terra **temperada** mais próxima: média
+de 6 a 18 °C, mês mais frio ≥ −5 °C, 450 a 1.600 mm, até 500 m. Os mundos do menu usam isto: sem ele, 71 de 2.000 sementes não criavam o mundo
+(latitude toda no mar) e outras punham a vila num pico a −30 °C ou num deserto; com ele, as 120 sementes conferidas deram lugar habitável.
+
 ## Quem lê
 | Saída | Consumidor |
 |---|---|
@@ -38,9 +46,10 @@ Lista escrita no cenário ganha da derivada. O índice de safra é recalibrado n
 continuar 1000. Hemisfério sul: a lista entra na ordem do calendário do gerador (que desloca seis meses).
 
 ## Rota `GET /planet/{bodyId}/surface`
-`bodyId` = `home`. `w` 180, `h` 90 (linha 0 no norte, coluna 0 em −180°, linha por linha), `radiusKm`, `version` (muda se a superfície
+`bodyId` = `home` ou o id do planeta do mundo no universo (`home_world`). `w` 180, `h` 90 (linha 0 no norte, coluna 0 em −180°, linha por linha), `radiusKm`, `version` (muda se a superfície
 muda), `biomes[]` (nomes, pelo índice) e camadas em base64, little-endian: `height` int16 (m; negativo = fundo), `biome` uint8,
-`water` uint8 (0 terra, 1 mar, 2 mar gelado), `temperature` int16 (média do ano, décimos de °C), `rain` uint16 (mm por ano).
+`water` uint8 (0 terra, 1 mar, 2 mar gelado), `temperature` int16 (média do ano, décimos de °C), `rain` uint16 (mm por ano). Vai com `ETag` (304 se não mudou) e gzip; a resposta
+fica pronta. Respostas gravadas do motor, para o teste dos dois lados: `tests/contracts/sample.planet-*.json`.
 
 ## Medido (Terra com o relevo real; `PlanetClimateEarthTests`)
 | | Modelo | Observado |

@@ -29,7 +29,7 @@ horas: o dia do planeta pode ter 6 ou 240 h.
 - Estragos (casa, árvore, enchente) são dos desastres (#317).
 
 ## Rota `GET /planet/{bodyId}/weather?atMs=`
-`bodyId` = `home` (o planeta da cidade). `atMs` = hora do mundo em ms (ausente = agora). Resposta: `w` 72, `h` 36 (linha 0 no norte,
+`bodyId` = `home` ou `home_world` (o planeta da cidade). `atMs` = hora do mundo em ms (ausente = agora). Resposta: `w` 72, `h` 36 (linha 0 no norte,
 coluna 0 em −180°), `windEast` e `windNorth` (int16 little-endian, cm/s) e `cloud` (uint8, 0–255) em base64; `storms[]`, da mais
 perigosa à menos (furacão, tempestade tropical, depressão, ciclone; em cada tipo, a mais forte primeiro), com `id`
 (estável do nascimento ao fim), `kind` (`cyclone`, `tropicalDepression`, `tropicalStorm`, `hurricane`), `lat`, `lon`, `radiusKm`,

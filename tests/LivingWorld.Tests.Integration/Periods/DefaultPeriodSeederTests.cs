@@ -212,6 +212,81 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#688: todo mundo do menu tem o universo padrão; o preset gravado antes dele ganha uma versão nova, com o resto intacto.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_every_preset_the_universe_and_upgrades_a_stored_one_without_it()
+    {
+        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)!["Cosmos"]));
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        old.Remove("Cosmos");
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        Assert.True(upgraded.Remove("Cosmos"));
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    /// <summary>#311: o mesmo para o planeta com clima, no preset que já tinha o universo; o editado e o que escolheu outro céu ficam.</summary>
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("InitialPopulation", 1)]
+    [InlineData("Cosmos", 1)]
+    public void SeedIfEmpty_gives_the_living_planet_only_to_an_untouched_preset(string? edited, int version)
+    {
+        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)!["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]));
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        old["Climate"]!["Weather"]!.AsObject().Remove("Planet");
+        if (edited == "Cosmos") old["Cosmos"] = new JsonObject { ["Enabled"] = false };
+        else if (edited is not null) old[edited] = 77;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(), Version = 1, PayloadJson = old.ToJsonString(), CreatedAtUtc = DateTime.UnixEpoch, Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(version, latest.Version);
+        Assert.Equal(version == 2, JsonNode.Parse(latest.PayloadJson)!["Climate"]!["Weather"]!.AsObject().ContainsKey("Planet"));
+    }
+
+    /// <summary>#688: o preset que alguém editou, mesmo guardado com o nome do preset, não é regravado para ganhar o universo.</summary>
+    [Fact]
+    public void SeedIfEmpty_does_not_give_the_universe_to_a_preset_someone_edited()
+    {
+        var (repository, _) = EmptyRepository();
+        var edited = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        edited.Remove("Cosmos");
+        edited["InitialPopulation"] = 77;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = edited.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+
+        Assert.Equal(1, repository.FindLatestVersion(FirstPresetId())!.Version);
+    }
+
     [Fact]
     public void SeedIfEmpty_names_every_workplace_type_of_every_builtin_preset_and_upgrades_a_stored_one_without_names()
     {

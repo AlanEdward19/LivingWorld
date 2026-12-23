@@ -91,6 +91,10 @@ public sealed record AtmosphereRules
     /// <summary>As tempestades de grande escala; nulo = sem elas (só climatologia).</summary>
     public StormRules? Storms { get; init; } = new();
 
+    /// <summary>Onde gente funda a vila; nulo = na célula da latitude e longitude pedidas.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SettlementRules? Settlement { get; init; }
+
     /// <summary>A Terra (os padrões).</summary>
     public static AtmosphereRules Earth { get; } = new();
 
@@ -116,6 +120,7 @@ public sealed record AtmosphereRules
             ("EddyMoistureKm2PerS", r.EddyMoistureKm2PerS, 0, 20),
         })
             if (!(v >= lo && v <= hi)) return $"{name}: fora de [{lo}, {hi}]";
+        if (r.Settlement is { } settlement && SettlementRules.Validate(settlement) is { } place) return $"Settlement.{place}";
         return r.Storms is { } storms && StormRules.Validate(storms) is { } error ? $"Storms.{error}" : null;
     }
 }
