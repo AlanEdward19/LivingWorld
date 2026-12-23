@@ -358,6 +358,7 @@ public class SocietyTrajectoryTests
             WorldEventKind.PresumedDead, WorldEventKind.PlayerDisappeared, WorldEventKind.DisappearedFound, WorldEventKind.Returned, WorldEventKind.Banished,
             WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.Marriage, WorldEventKind.CourtshipSucceeded, WorldEventKind.ChildAbandoned,
             WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded, WorldEventKind.SexualAssault, WorldEventKind.PossessionExpelled, WorldEventKind.PossessionConcluded,
+            WorldEventKind.DeadReturned,
             WorldEventKind.CompensatingCorrection, // gravada pela operação, já com as pessoas do fato corrigido
         ];
         var heavy = Enum.GetValues<WorldEventKind>().Where(k => SignificanceCalculator.CanMeetThreshold(k, HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }));
@@ -373,6 +374,21 @@ public class SocietyTrajectoryTests
             HistoryRules.Default with { SkeletonSignificanceThreshold = 0 }).Value!;
         Assert.True(FactPeople.AreRight(fact, s.World));
         Assert.False(FactPeople.AreRight(fact with { Tick = fact.Tick + 1 }, s.World));
+    }
+
+    /// <summary>#217: quem voltou dos mortos vive, mas a morte de antes foi dela. A do bicho de mesmo número, noutro dia, não.</summary>
+    [Fact]
+    public void The_death_of_who_came_back_is_still_theirs()
+    {
+        var s = new Story();
+        long id = s.Founder.Id.Value, now = s.World.CurrentDate.TotalHours, day = s.World.Calendar.HoursPerDay;
+        Fact Record(long tick, WorldEventKind kind, string payload) => SignificanceCalculator.TryRecord(
+            new WorldEvent(tick, kind, payload), s.World, HistoryRules.Default with { SkeletonSignificanceThreshold = 0 }).Value!;
+        var own = Record(now, WorldEventKind.Starvation, $"{id}");
+        var animal = Record(now + 3 * day, WorldEventKind.Starvation, $"{id}");
+        Assert.False(FactPeople.AreRight(own, s.World)); // ainda ninguém voltou: ela vive, e a morte não é a dela
+        Record(now + 5 * day + 2, WorldEventKind.DeadReturned, $"{id}|1|5|0");
+        Assert.Equal((true, false), (FactPeople.AreRight(own, s.World), FactPeople.AreRight(animal, s.World)));
     }
 
     /// <summary>A pessoa morreu e foi para o arquivo frio; dois anos depois morreu a planta de mesmo número. Só a primeira morte é dela. No mundo reaberto sem

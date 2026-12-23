@@ -41,7 +41,7 @@ que, e o que ficou quando acabou. Esta entrega é o motor (leitura). Rota e tela
 9. Morte e cria de bicho, que usam os mesmos números de id, não entram na fome da cidade nem na linhagem.
 10. Cidade absorvida guarda o que o mundo viveu enquanto ela existia, e nada de antes ou depois.
 11. Toda cidade-filha tem o marco de fundação, com ou sem o evento no log, uma vez só, nela e na mãe.
-12. Relato que o registro prende à pessoa ou à cidade errada (surto, despejo, bicho, asteroide) não entra no que os moradores contam nem na biografia dela.
+12. Relato que o registro prende à pessoa ou à cidade errada (surto, despejo, bicho, asteroide) não entra no que os moradores contam nem na biografia dela. A morte de quem já foi arquivado, ou de quem voltou à vida (#217), continua sendo dela.
 13. Crônica e biografia dizem uma frase com data e nome; nunca o registro do motor.
 
 ## Dado guardado e desempenho

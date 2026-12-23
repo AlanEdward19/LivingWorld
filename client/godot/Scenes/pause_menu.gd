@@ -25,6 +25,7 @@ var last_saved_iso := "" ## última gravação conhecida (da lista de mundos ou 
 var options: Control
 var switch_button: Button ## #252: "Trocar para Rafael" (o outro da casa; só com alguém encarnado e outro na casa)
 var mind_button: Button ## #207: a mente da pessoa possuída (só com posse plena)
+var time_button: Button ## #695: "Viajar no tempo" (só em mundo com linhas do tempo)
 var leave_button: Button ## #222: "Sair do personagem" (só com alguém encarnado)
 var _box: VBoxContainer
 var _column_root: Control
@@ -57,12 +58,21 @@ func _ready() -> void:
 		await close()
 		if app != null and app.player_hud != null:
 			await app.player_hud.logout())
+	time_button = Kit.big_button("Viajar no tempo", _box, func(): # #695
+		await close()
+		app.multiverse.open())
+	time_button.visible = false
 	save_button = Kit.big_button("Salvar agora", _box, save_now, 48)
 	Kit.big_button("Opções", _box, show_options, 48)
 	Kit.big_button("Ajuda e atalhos", _box, func(): close(); help_pressed.emit(), 48)
 	Kit.spacer(_box, 8) # #260: sair fica separado do resto e menor (não pesa como Continuar)
 	Kit.big_button("Voltar ao menu", _box, func(): await _restore_clock(); visible = false; _hide_hud_notices(false); menu_pressed.emit(), 44)
 	Kit.big_button("Sair do jogo", _box, func(): visible = false; _hide_hud_notices(false); quit_pressed.emit(), 44)
+
+
+## #695: este mundo tem linhas do tempo.
+func offer_time_travel() -> void:
+	time_button.visible = true
 
 
 func is_open() -> bool:

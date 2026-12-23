@@ -23,6 +23,7 @@ public static class FactPeople
                 return fact.Payload.Count(c => c == '|') is not (1 or 2);
             case WorldEventKind.Death or WorldEventKind.Starvation
                 when long.TryParse(fact.Payload, NumberStyles.None, CultureInfo.InvariantCulture, out long id):
+                if (CameBackFrom(fact, new NpcId(id), world)) return true;
                 if (world.FindNpc(new NpcId(id)) is { } npc) return npc.DeathDate?.TotalHours == fact.Tick;
                 if (world.ColdArchive.Lookup(id) is { DeathDate: { } died }) return died.TotalHours == fact.Tick;
                 // Mundo reaberto sem o arquivo frio, que não vai no snapshot: quem morreu pesa menos que quem vivia, e o peso do fato guarda qual dos dois era.
@@ -33,12 +34,17 @@ public static class FactPeople
         }
     }
 
+    /// <summary>A pessoa morreu nesta hora e depois voltou à vida (#217): a morte foi dela, e a data que ela guarda já não é essa. A volta diz há quantos dias.</summary>
+    private static bool CameBackFrom(Fact death, NpcId id, WorldState world) =>
+        world.HistoryIndex.ByEntity(id).Select(world.FindFact).Any(f => f is { Kind: WorldEventKind.DeadReturned } back && back.Tick >= death.Tick
+            && back.Payload.Split('|') is [var who, _, var days, ..] && who == death.Payload && days == $"{(back.Tick - death.Tick) / world.Calendar.HoursPerDay}");
+
     /// <summary>Os tipos cujo registro começa por um número que não é de pessoa: doença, casa, oficina, dinheiro, empréstimo, espólio, obra, prédio,
     /// planta, luta, livro, relato, uso de poder, vento ou acontecimento do céu. Tipo novo que comece assim entra aqui.</summary>
     internal static bool StartsWithAnotherNumber(WorldEventKind kind) => kind is
         WorldEventKind.OutbreakStarted or WorldEventKind.OutbreakEnded
         or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.WindStorm
-        or WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.AuthoredImmigration
+        or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.RentUnpaid or WorldEventKind.AuthoredImmigration
         or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt or WorldEventKind.AuthoredWorkplaceFounded
         or WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed
         or WorldEventKind.LoanGranted or WorldEventKind.LoanRepaid or WorldEventKind.LoanDefaulted
@@ -48,7 +54,5 @@ public static class FactPeople
         or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkMaterialShort or WorldEventKind.WorkWeatherLost
         or WorldEventKind.StructureDamaged or WorldEventKind.PlantMatured
         or WorldEventKind.CombatEncounterStarted or WorldEventKind.CombatRound
-        or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered
-        or WorldEventKind.ExtraordinaryUseAttempted or WorldEventKind.ExtraordinaryUseFailed or WorldEventKind.ExtraordinaryFailureApplied
-        or WorldEventKind.ExtraordinaryConstructCreated or WorldEventKind.ExtraordinaryConstructDamaged or WorldEventKind.ExtraordinaryConstructRemoved;
+        or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered;
 }

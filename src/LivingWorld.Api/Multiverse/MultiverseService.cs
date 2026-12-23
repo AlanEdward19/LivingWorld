@@ -1,6 +1,7 @@
 using LivingWorld.Api.Packs;
 using LivingWorld.Api.Players;
 using LivingWorld.Api.Visual.Catalogs;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
@@ -25,14 +26,16 @@ public sealed partial class MultiverseService
     private readonly SimulationHost _simulation;
     private readonly PlayerCommandGateway _players;
     private readonly PackLibrary _packs;
+    private readonly PresentationNameResolver _names;
     private readonly Func<WorldState, WorldClock> _clockFor;
     private readonly MultiverseStore _store;
     private readonly object _doors = new(); // uma travessia por vez; sempre antes do Gate, nunca com ele preso
     private int _moving, _waiting;
 
-    public MultiverseService(WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PlayerCommandGateway players, PackLibrary packs, Func<WorldState, WorldClock> clockFor)
+    public MultiverseService(WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PlayerCommandGateway players, PackLibrary packs,
+        PresentationNameResolver names, Func<WorldState, WorldClock> clockFor)
     {
-        (_host, _library, _simulation, _players, _packs, _clockFor) = (host, library, simulation, players, packs, clockFor);
+        (_host, _library, _simulation, _players, _packs, _names, _clockFor) = (host, library, simulation, players, packs, names, clockFor);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
         library.Moving = () => Busy || _moving > 0 ? BusyError : null;
@@ -249,6 +252,7 @@ public sealed partial class MultiverseService
         TimelineView view;
         SnapshotBlocks? blocks = null;
         IReadOnlyList<Fact> facts = [];
+        Dictionary<long, string> names = [];
         lock (_library.Gate)
         {
             var world = _host.Current;
@@ -258,7 +262,12 @@ public sealed partial class MultiverseService
             bool open = id == _library.CurrentId;
             if (record is null && !open) return null;
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
-            if (open) facts = [.. world.Facts.Where(f => world.HistoryIndex.Reads(f.Id))];
+            if (open)
+            {
+                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id)), limit)];
+                foreach (var who in facts.SelectMany(f => f.Participants))
+                    if (world.FindNpc(who) is { } npc) names[who.Value] = npc.Name;
+            }
             else blocks = _library.ReadBlocks(id);
             var instants = _library.Instants(id);
             _library.CloseIdleFiles();
@@ -274,11 +283,12 @@ public sealed partial class MultiverseService
         {
             Facts = [.. Notable(facts, limit).Select(f => new TimelineFact(f.Id.Value, f.Tick * WorldMillis.PerHour, f.Kind.ToString(),
                 LivingEventPresentationCatalog.Describe(f.Kind), Math.Round(f.Significance, 4), [.. f.Participants.Select(p => p.Value)],
-                view.ParentId is not null && f.Tick * WorldMillis.PerHour <= view.DivergeMs))],
+                view.ParentId is not null && f.Tick * WorldMillis.PerHour <= view.DivergeMs,
+                [.. f.Participants.Where(p => names.ContainsKey(p.Value)).Select(p => names[p.Value])]))],
         };
     }
 
-    private static IEnumerable<Fact> Notable(IReadOnlyList<Fact> facts, int limit) =>
+    private static IEnumerable<Fact> Notable(IEnumerable<Fact> facts, int limit) =>
         facts.OrderByDescending(f => f.Significance).ThenByDescending(f => f.Tick).ThenBy(f => f.Id.Value).Take(limit).OrderBy(f => f.Tick).ThenBy(f => f.Id.Value);
 
     public Outcome<UniverseView> Pin(Guid id, bool pinned)
@@ -298,7 +308,8 @@ public sealed partial class MultiverseService
     {
         var packed = _packs.Apply(request.ScenarioJson ?? "", request.PackIds); // #106: sem pacote, o texto do pedido sem tocar
         if (!packed.IsSuccess) return Outcome<UniverseView>.Refuse(400, packed.Error!);
-        var loaded = _packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json));
+        string periodId = request.PeriodId?.Trim() ?? "";
+        var loaded = _packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, names: _names.OwnOf(periodId)));
         if (!loaded.IsSuccess) return Outcome<UniverseView>.Refuse(400, loaded.Error!);
         var world = loaded.Value.World;
         lock (_library.Gate)
@@ -308,7 +319,7 @@ public sealed partial class MultiverseService
             if (_library.Contains(world.Seed)) return Outcome<UniverseView>.Refuse(409, "Já existe um universo com esta seed.");
             if (Full(registry, _host.Current.Multiverse!.Rules) is { } full) return Outcome<UniverseView>.Refuse(409, full);
             world.Rename(UniqueName(string.IsNullOrWhiteSpace(request.Name) ? $"Universo {registry.Universes.Count + 1}" : request.Name.Trim()));
-            world.AssignPeriod(request.PeriodId?.Trim() ?? "");
+            world.AssignPeriod(periodId);
             world.AssignPacks(packed.Value!.Packs);
             _library.AddDormant(world);
             _library.CloseIdleFiles();
