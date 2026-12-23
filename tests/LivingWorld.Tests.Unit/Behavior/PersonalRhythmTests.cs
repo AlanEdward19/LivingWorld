@@ -268,4 +268,51 @@ public class PersonalRhythmTests
 
         Assert.Equal(WorldSnapshot.CanonicalHash(fresh), WorldSnapshot.CanonicalHash(kept));
     }
+
+    /// <summary>#525 (custo): os planos em páginas por id respondem o mesmo que o plano refeito a cada pergunta, com gente bastante para muitas páginas, visitada fora de ordem, perguntando por hoje e
+    /// pelos dias vizinhos (os dois lugares de cada um), com ids além da primeira tabela de páginas e com outro mundo no meio (as páginas voltam ao estoque e servem de novo).</summary>
+    [Fact]
+    public void Plans_in_pages_answer_like_plans_made_anew()
+    {
+        var (world, clock) = LivingWorld.Tests.Shared.Performance.ScaleScenarioFixture.CreateWorld(42, 1_100);
+        var (other, _) = LivingWorld.Tests.Shared.Performance.ScaleScenarioFixture.CreateWorld(43, 60);
+        var rules = world.ActionCatalog.Rhythm!;
+        var changes = new HashSet<ActionType>();
+        for (int step = 0; step < 4; step++)
+        {
+            clock.Run(world, 7);
+            long now = world.CurrentDate.TotalHours;
+            var kept = new List<(Npc Npc, long At, (long, ActionType Next, int, long) Answer)>();
+            for (int k = 0; k < world.Npcs.Count; k++)
+            {
+                var npc = world.Npcs[(k * 7 + step) % world.Npcs.Count];
+                if (!npc.IsAlive) continue;
+                foreach (long at in new[] { now, now + 24, now + 5, now }) kept.Add((npc, at, Ask(world, npc, at, false)));
+            }
+
+            for (int i = step; i < kept.Count; i += 5)
+            {
+                Ask(other, other.Npcs[0], other.CurrentDate.TotalHours, false); // o outro mundo esvazia: a resposta seguinte não vem de plano nenhum
+                Assert.Equal(Ask(world, kept[i].Npc, kept[i].At, true), kept[i].Answer);
+                changes.Add(kept[i].Answer.Next);
+            }
+        }
+        Assert.True(world.Npcs.Max(n => n.Id.Value) > 1_024, "os ids não passaram da primeira tabela de páginas");
+        Assert.True(changes.Count >= 3, "a rotina quase não mudou: o teste não mediu nada");
+
+        (long AtMs, ActionType Next, int Until, long ToBed) Ask(WorldState w, Npc npc, long hour, bool anew)
+        {
+            var stage = w.LifeStageRules.LifeStageOf(npc.AgeYears(w.CurrentDate));
+            var job = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+            long ms = hour * WorldMillis.PerHour;
+            LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.MemoOff = anew;
+            try
+            {
+                var (atMs, next) = LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.NextChangeMs(w, npc, rules, job, stage, ms);
+                return (atMs, next, LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursUntilChange(w, npc, rules, job, stage, hour),
+                    LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursToBed(w, npc, rules, stage, hour));
+            }
+            finally { LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.MemoOff = false; }
+        }
+    }
 }
