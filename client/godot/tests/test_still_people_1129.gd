@@ -103,3 +103,32 @@ func test_a_route_done_in_one_frame_while_coming_back_is_a_leap() -> void:
 	_run(actor, 1)
 	check(actor.veil != null and actor.veil.phase == SkipVeil.OUT and actor.position.is_equal_approx(stood), "some de onde estava em vez de saltar")
 	_done(actor)
+
+
+## No jogo há a sonda do chão: parado no plano não a consulta nem refaz conta; o que muda nele, ou no terreno, vale no quadro seguinte.
+func test_who_is_settled_wakes_up_when_anything_changes() -> void:
+	var actor := _body()
+	NpcActor.world_skips = false # também fora do pulo
+	NpcActor.world_leaps = false
+	var zone := {Vector2i(9, 9): true}
+	actor.ground_zone = zone
+	actor.ground_probe = func(_at: Vector3) -> float: return -0.2
+	_run(actor, 3)
+	check(actor._calm and actor.position.y == 0.0, "parado no plano: assentado")
+	actor.writes = 0
+	_run(actor, 30)
+	eq(actor.writes, 0, "e nada a escrever")
+	zone[Vector2i(2, 2)] = true # o terreno entrou e a célula dele é a margem
+	actor._frozen_at = Vector3.INF
+	_run(actor, 1)
+	check(actor.position.y < -0.1 and not actor._calm, "desce para o chão medido (%.2f)" % actor.position.y)
+	zone.erase(Vector2i(2, 2))
+	_run(actor, 3)
+	check(actor.position.y == 0.0 and actor._calm, "e volta ao plano")
+	actor.rotation.y = 1.0
+	_run(actor, 2)
+	check(actor._calm and actor._calm_at == actor.transform, "virou: assenta de novo como ficou")
+	actor.move_to(Vector2i(3, 2), 0.1)
+	_run(actor, 8)
+	check(actor.position.x > 2.6, "e sai do lugar quando há passo a dar")
+	_done(actor)

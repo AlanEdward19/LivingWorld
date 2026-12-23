@@ -916,6 +916,7 @@ func _sync_rig() -> void:
 	var on: bool = _rig != null and _rig.active
 	if want == on:
 		return
+	_calm = false # #1129: com o rig o pé alcança a célula vizinha: olha o chão de novo
 	if want:
 		if _rig == null:
 			_rig = Rig.new()
@@ -1290,6 +1291,11 @@ func set_hovered(hovered: bool) -> void:
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float, plain := false) -> void:
 	_drawn = true
+	# #1129: parado, assentado e sem nada mudado desde o último quadro: não há conta a refazer (com véu, só quando é ele quem pede)
+	if _calm and (plain or veil == null) and avoid == avoid_goal and (_t >= 1.0 if walk == null else (walk.done and world_tick >= walk.done_at)) \
+			and transform == _calm_at and _frozen_at == _calm_at.origin and aloft == _calm_aloft:
+		return
+	_calm = false
 	# #782: `plain` é o próprio véu pedindo o movimento de sempre. #1129: quem está parado e à vista não tem o que saltar: não passa pela conta
 	if not plain and (veil != null or (world_leaps and not at_rest())):
 		SkipVeil.step(self, dt)
@@ -1300,15 +1306,21 @@ func advance_motion(dt: float, plain := false) -> void:
 		return
 	if avoid != avoid_goal:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
+		if avoid.is_equal_approx(avoid_goal):
+			avoid = avoid_goal
 	if walk != null:
+		var turning := false
 		walk.step(world_tick)
 		_go(walk.position + avoid * walk.taper)
 		if not far_lod and walk.heading.length_squared() > 0.0001:
 			var to_yaw := atan2(walk.heading.x, walk.heading.z)
 			if absf(angle_difference(rotation.y, to_yaw)) > 0.0005: # #1129: já virado, não reescreve
+				turning = true
 				rotation.y = lerp_angle(rotation.y, to_yaw, minf(1.0, dt * 10.0))
 		if _has_probe:
 			_on_ground(dt)
+			if walk.done and not turning:
+				_calm_down()
 		return
 	if _t < 1.0:
 		_t = minf(1.0, _t + dt / _duration)
@@ -1320,6 +1332,21 @@ func advance_motion(dt: float, plain := false) -> void:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
 	if _has_probe:
 		_on_ground(dt)
+		if _t >= 1.0:
+			_calm_down()
+
+
+## #1129: guarda como ficou quem está parado no plano: enquanto nada disto mudar, `advance_motion` não refaz nada. Na margem do rio
+## (`_in_relief`) o chão é medido todo quadro, como antes. `_frozen_at` cai quando a ação ou o terreno mudam (#611).
+var _calm := false
+var _calm_at := Transform3D.IDENTITY
+var _calm_aloft := false
+func _calm_down() -> void:
+	if ground_zone == null or _in_relief or avoid != avoid_goal or _footing != (0.0 if in_air() else 1.0) or not at_rest():
+		return
+	_calm = true
+	_calm_at = transform
+	_calm_aloft = aloft
 
 
 ## #1129: parado no lugar dele: sem passo a dar e com a rota (se há) já andada até o fim. Enquanto for assim, nada nele salta.
