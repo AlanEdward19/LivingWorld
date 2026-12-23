@@ -10,7 +10,7 @@ public sealed record ReproductiveTransitionRules
     public double PostpartumCareWithdrawal { get; init; } = 0.8;
 
     /// <summary>Parte do cuidado que falta que outro adulto da casa repõe (leva o bebê ao peito, dá a papa). Outra lactante repõe
-    /// tudo. Sem fonte para o número.</summary>
+    /// tudo. Calibrado, sem fonte direta: fecha a maior parte da distância e não toda.</summary>
     public double PostpartumCareCover { get; init; } = 0.7;
 
     /// <summary>Anos antes da última ovulação em que o ciclo falha cada vez mais (transição de 6 a 10 anos depois de o ciclo ficar

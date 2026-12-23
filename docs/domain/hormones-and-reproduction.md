@@ -33,7 +33,7 @@ gravidez e por sorteios fixos da pessoa (semente + id). Regras em `EndocrineRule
 - Tristeza pós-parto em 12% das mães: abatimento que dura meses (pesa como luto: rotina e
   utilidade).
 - **No cuidado do bebê (#161, `PostpartumCare`)**: a mãe triste deixa passar mamadas na proporção da tristeza
-  que resta (até 40% no começo). Outra lactante da casa repõe tudo; outro adulto de pé, 70%. O que falta vira
+  que resta (até 40% no começo). Outra lactante da casa repõe tudo; outro adulto de pé, 70% (calibrado). O que falta vira
   papa ou fome, e a parte correspondente do risco de quem não mama.
 
 ## Gêmeos

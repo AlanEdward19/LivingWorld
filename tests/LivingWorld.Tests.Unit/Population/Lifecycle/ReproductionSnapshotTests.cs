@@ -74,6 +74,26 @@ public class ReproductionSnapshotTests
         Assert.Same(ReproductionRules.PreIndustrial, ScenarioRunner.DefaultPopulationRules.Fertility);
     }
 
+    /// <summary>#161: os campos novos (transições, o par de gêmeos, a gravidez de um óvulo só) dão a volta também no formato posicional.</summary>
+    [Fact]
+    public void The_new_fields_survive_the_positional_round_trip()
+    {
+        var custom = ReproductiveTransitionRules.PreIndustrial with { LateCycleYears = 4 };
+        var (world, clock) = ScenarioRunner.Create(seed: 7, populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = custom });
+        var pair = world.Npcs.Where(n => n.IsAlive).Take(2).ToList();
+        pair[0].SetIdenticalTwin(pair[1].Id);
+        pair[1].SetIdenticalTwin(pair[0].Id);
+
+        var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _));
+
+        Assert.Equal(custom, reopened.PopulationRules.Transitions);
+        Assert.Equal(pair[1].Id.Value, reopened.FindNpc(pair[0].Id)!.IdenticalTwin);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        clock.Run(world, 24 * 20);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(reopened, 24 * 20);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+    }
+
     /// <summary>#161: o mundo de hoje sem os campos novos no JSON é, ao reabrir, o mesmo que a versão anterior gravava.</summary>
     [Fact]
     public void Stripping_the_new_fields_from_a_saved_world_gives_the_hash_of_the_world_before_them()

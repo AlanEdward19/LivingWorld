@@ -200,7 +200,7 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary><paramref name="justBought"/>: quem acabou de comprar come do que comprou, mesmo longe de casa (AD-147).</summary>
-    private static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
+    internal static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
     {
         bool fed = TryApplyEatCore(world, npc, tick, justBought);
         if (fed && npc.ExtraNeeds is not null)
