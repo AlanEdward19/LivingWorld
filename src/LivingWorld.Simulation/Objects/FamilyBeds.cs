@@ -27,9 +27,16 @@ public static class FamilyBeds
         if (world.ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is null || home.Position is not { } origin) return null;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household || household.Dwelling != home.Id) return null;
         if (PieceOf(world, npc, household, home) is not { } bed) return null;
+        var known = Lying.GetValue(HomeFurniture.Of(home, world.ObjectCatalog), static pieces => new FurnitureSpot?[pieces.Count]);
+        if (known[bed.Piece] is { } same) return same;
         if (ObjectUsage.Resolve(world, home.Id.Value, bed.Piece, bed.Use.Id) is not { IsSuccess: true, Value: { } target }) return null;
-        return new FurnitureSpot(target.Floor, new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y), 0);
+        var spot = new FurnitureSpot(target.Floor, new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y), 0);
+        known[bed.Piece] = spot;
+        return spot;
     }
+
+    /// <summary>Onde o corpo se deita em cada peça, por mobília já planejada (a lista muda quando a casa muda): a conta do ponto de uso não se refaz a cada noite de cada pessoa. Derivado, fora do hash.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, FurnitureSpot?[]> Lying = [];
 
     /// <summary>A cama do morador; se todas têm dono e ainda cabe, põe mais uma na casa. Nulo sem a regra ou sem lugar para mais uma.</summary>
     private static SleepPlace.Spot? PieceOf(WorldState world, Npc npc, Household household, Building home)
