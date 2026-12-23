@@ -37,6 +37,7 @@ as constantes do cenário, só as faz variar por povo.
 | `norm.vocation-pressure` | cidade | quanto a casa cobra que o filho siga o ofício |
 | `norm.separation` | cidade | chance de quem deixou de amar sair |
 | `norm.spouse-share` | cidade | parte da viúva na herança |
+| `belief.possession` | pessoa | o quanto crê que alguém possa ser possuído: concluir, procurar ritual e fazê-lo (#208) |
 
 A migração lê a **dissonância** (distância da casa ao perfil da cidade): passa a procurar outra cidade quando ela supera a tolerância
 e desconta na nota de cada candidata.

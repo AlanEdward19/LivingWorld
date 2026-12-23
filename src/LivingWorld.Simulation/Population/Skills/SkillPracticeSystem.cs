@@ -36,6 +36,7 @@ public sealed class SkillPracticeSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         if (!_rules.Enabled) return; // flag de teste desliga o sistema
+        var rules = world.TradesOf(_rules); // #208
 
         foreach (var npc in world.AliveNpcIndex.Alive) // vivos em ordem de id, sem lista nova por dia
         {
@@ -44,9 +45,9 @@ public sealed class SkillPracticeSystem : ISimulationSystem
             if (npc.CurrentAction != ActionType.Work) continue;
             if (world.FindWorkplace(employerId) is not { } workplace) continue;
             if (npc.CurrentLocation != workplace.Location) continue;
-            if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
+            if (!rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
 
-            double gain = PracticeGain(world, _rules, npc, skillType);
+            double gain = PracticeGain(world, rules, npc, skillType);
             npc.GainSkill(skillType, gain, _rules.Cap);
         }
     }

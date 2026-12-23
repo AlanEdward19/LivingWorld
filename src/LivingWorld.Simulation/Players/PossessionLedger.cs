@@ -25,11 +25,58 @@ public sealed class Suspicion
     public bool Vigil { get; set; }
 }
 
+public enum RiteStage : byte { Waiting, Going, Holding }
+
+/// <summary>O tratamento de um corpo tido por possuído (#208): quem chamou, quem trata, em que pé está e quando anda de novo
+/// (<see cref="AtMs"/>), e quanto o último ritual que deu certo ainda tira da força do controle.</summary>
+public sealed class RiteCase
+{
+    /// <summary>Em <see cref="Healer"/>: procurou e a cidade não tem quem saiba.</summary>
+    public const long Nobody = -1;
+
+    public long Body { get; set; }
+    public long Seeker { get; set; }
+    public long Healer { get; set; }
+    public RiteStage Stage { get; set; }
+    public long AtMs { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double Cut { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CutUntilMs { get; set; }
+}
+
 /// <summary>Livro do estranhamento (AD-197f), ordenado por (observador, corpo). Nulo no mundo enquanto ninguém estranhou ninguém:
 /// o mundo sem jogador fica com o hash de antes.</summary>
 public sealed class PossessionLedger
 {
     public List<Suspicion> Suspicions { get; set; } = [];
+
+    /// <summary>#208: os tratamentos em aberto, um por corpo, em ordem do corpo. Nulo (fora do save e do hash) sem nenhum.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<RiteCase>? Rites { get; set; }
+
+    internal RiteCase? CaseOf(long body)
+    {
+        if (Rites is not { } rites) return null;
+        foreach (var rite in rites)
+            if (rite.Body == body) return rite;
+        return null;
+    }
+
+    internal void Open(RiteCase rite)
+    {
+        Rites ??= [];
+        int at = Rites.FindIndex(r => r.Body > rite.Body);
+        Rites.Insert(at < 0 ? Rites.Count : at, rite);
+    }
+
+    internal void Close(RiteCase rite)
+    {
+        Rites?.Remove(rite);
+        if (Rites is { Count: 0 }) Rites = null;
+    }
 
     internal Suspicion Of(long observer, long body)
     {

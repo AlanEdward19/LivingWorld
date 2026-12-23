@@ -34,15 +34,26 @@ possessão dentro do jogo, inclusive de um personagem de jogador. ADR-0049.
 - **Quem repara**: quem mora com ela (peso 1) e quem tem vínculo próximo e está na mesma célula (peso do vínculo); quem vigia
   repara sempre.
 - **Boato**: a 40, o observador comenta (`PossessionSuspected`) e quem mora com ele ouve pela metade.
-- **Conclusão** (crença, não verdade): a 100 / crença do lugar (1 onde o extraordinário existe, 0,5 onde não; o cenário declara
-  `Belief`). Lembrança "não é mais ele" (`PossessionConcluded`).
+- **Conclusão** (crença, não verdade): a 100 / crença de quem estranha (1 onde o extraordinário existe, 0,5 onde não, vezes o fator dos
+  valores dele no alvo `belief.possession` da cultura; crença 0 nunca conclui). Lembrança "não é mais ele" (`PossessionConcluded`).
 - **Reação** (`PossessionConfronted`): quem se importa (cuidado ≥ 50) apoia — a resistência da pessoa sobe e ela pode expulsar;
   quem não se importa e tem propensão à violência ≥ 1,5 ataca o corpo (`Violence.Fight`: ferimento, justiça, mágoa); o resto
   vigia. Violência contra família só como registro abstrato.
 
+## Tratamento (#208) — `PossessionTreatment`
+Bloco opcional `Players.Possession.Rite` (`PossessionRite`), que só age onde há `CultureValues`:
+`{"Players": {"Possession": {"Rite": {"Profession": 3, "Skill": 9, "Material": 4, "MaterialUnits": 2, "Fee": 10}}}}`
+- **Ofício**: `Profession` e a habilidade `Skill` entram nas regras de habilidade do mundo (`WorldState.TradesOf`): escolhido na
+  juventude, aprendido em casa e com mestre, praticado na oficina e a cada ritual, esquecido sem uso.
+- **Procura**: o adulto que concluiu, se importa e crê ao menos `SeekBelief` vai a quem mais saiba na cidade (habilidade ≥
+  `MinSkill`, que também creia e esteja livre): `RiteSought`. Sem ninguém que saiba, volta a procurar a cada `EveryHours`.
+- **Ritual**: os dois andam até o corpo e ficam com ele `Hours` (nesse tempo não trabalham); gasta a paga e o material. A chance é
+  `SuccessBase` + `SuccessPerSkill` × habilidade. Certo: resistência +30 e controle −40% por 48 h, na medida da habilidade; quem
+  expulsa segue sendo a pessoa. Errado: −12 de saúde (nunca mata) e −10 de resistência. `RiteHeld` diz como acabou.
+- **Quem possui** pode levar o corpo embora antes do fim (`escapou`). A posse plena não tem disputa: o ritual não a alcança.
+- Medido (20 seeds, 5 possuídos de vontade fraca cada, 7 dias): 57% expulsam com quem trate, 0% sem.
+
 ## Fora desta fatia (issues)
-- **Ritual**: o mundo não tem religião nem ofício de quem trata possessão. Precisa de crença por cultura (quem acredita em
-  quê), ofício de curandeiro/sacerdote e uma ação de tratar que, como o apoio, mexa na resistência e no controle; nada fixo.
 - **Conhecimento que o possuidor não tem**: estranhar o que a pessoa saberia (nomes, ofício, caminho de casa) pede que o
   jogador declare o que sabe (memória acessível) e que a conversa e a ação revelem lacunas; depende da conversa (Fase 11).
 - **Mente presa: conversa e pensamento no chat** (#207).

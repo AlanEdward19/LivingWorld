@@ -28,6 +28,9 @@ public static class ScenarioLoaderV2
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
+    private static System.Text.Json.Nodes.JsonNode? Named(System.Text.Json.Nodes.JsonNode? node, string key) => // o bloco Players não distingue maiúsculas
+        (node as System.Text.Json.Nodes.JsonObject)?.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
+
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
@@ -137,7 +140,15 @@ public static class ScenarioLoaderV2
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
-            world.UsePlayers(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson));
+        {
+            var players = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson);
+            // #208: a crença saiu daqui para a cultura; o número antigo não some calado
+            if (Named(Named(playersNode, "Possession"), "Belief") is not null)
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Possession.Belief: não existe mais; declare a crença em CultureValues (alvo {LivingWorld.Domain.Cultures.CultureTargets.PossessionBelief})");
+            if (players?.Possession.Rite?.Validate(id => world.PopulationCatalog.IsValidProfession(new LivingWorld.Domain.Population.ProfessionType(id)), id => world.Map.Catalog.IsValidResource(new LivingWorld.Domain.Geography.ResourceType(id)), ScenarioRunner.DefaultSkillsRules.Cap) is { } badRite)
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Possession.Rite.{badRite}");
+            world.UsePlayers(players);
+        }
 
         // #255: hora do dia em que o mundo começa (0 até horas do dia − 1); ausente = meia-noite, como sempre. Vale antes de semear gente (as necessidades nascem na hora certa).
         // #225 (AD-333): "Sunrise" = a primeira hora cheia com o sol de pé há meia hora no primeiro dia, pelo nascer que o motor calcula (estação e latitude):

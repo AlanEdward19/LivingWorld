@@ -422,4 +422,12 @@ public enum WorldEventKind
     /// <summary>#115: a cidade ficou anos seguidos longe demais da referência da própria cultura e quem vive nela passou a se
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
     CultureEmerged,
+
+    /// <summary>#208: quem concluiu possessão foi atrás de quem saiba tratar — payload: <c>quemProcuraId|corpoId|quemTrataId (-1 = a
+    /// cidade não tem ninguém que saiba)</c>.</summary>
+    RiteSought,
+
+    /// <summary>#208: um ritual sobre quem se crê possuído acabou — payload: <c>quemTrataId|corpoId|quemChamouId|como</c> (como: fortaleceu,
+    /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha).</summary>
+    RiteHeld,
 }
