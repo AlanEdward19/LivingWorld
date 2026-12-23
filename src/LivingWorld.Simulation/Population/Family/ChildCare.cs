@@ -39,7 +39,7 @@ public static class ChildCare
     private static bool StaysBehind(WorldState world, SmallChildRules rules, Household home, Npc leaving, NpcId id, out Npc child)
     {
         child = null!;
-        if (id == leaving.Id || world.FindNpc(id) is not { IsAlive: true, CarriedBy: null, ControllerId: null } found || !IsSmall(world, rules, found)
+        if (id == leaving.Id || world.FindNpc(id) is not { IsAlive: true, CarriedBy: null, ControlledAction: null } found || !IsSmall(world, rules, found)
             || found.CurrentLocation != home.Location || found.CurrentAction == ActionType.Travel) return false;
         child = found;
         return true;
@@ -48,7 +48,7 @@ public static class ChildCare
     /// <summary>Há pequena em casa que ficaria sem ninguém se <paramref name="npc"/> saísse agora? Sem alocar: é a pergunta de toda saída.</summary>
     internal static bool WouldBeAlone(WorldState world, Npc npc)
     {
-        if (RulesOf(world) is not { } rules || npc.ControllerId is not null || npc.ExtraNeeds is not null || npc.CarriedBy is not null
+        if (RulesOf(world) is not { } rules || npc.ControlledAction is not null || npc.ExtraNeeds is not null || npc.CarriedBy is not null
             || HomeOf(world, npc) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location || home.PendingRelocationCity is not null
             || home.Members.Count < 2 || npc.AgeYears(world.CurrentDate) < rules.MinderFromAgeYears) return false;
         for (int i = 0; i < home.Members.Count; i++)
@@ -143,9 +143,25 @@ public static class ChildCare
                 child.MoveTo(cell, tick);
                 occupancy?.Add(cell);
             }
-            if (home || child.Household != npc.Household) child.SetCarriedBy(null);
+            if (!home && child.Household == npc.Household) continue;
+            child.SetCarriedBy(null);
+            if (home && child.CurrentAction == ActionType.Sleep) PutToBed(world, child, tick);
         }
         if (home) npc.SetArms(null);
+    }
+
+    /// <summary>Chegou dormindo: o sono do colo conta. Se já passou do que a cama de casa pede, acaba aqui; senão segue nela até lá.</summary>
+    private static void PutToBed(WorldState world, Npc child, long tick)
+    {
+        long rested = child.ActionStartedAtTick + ObjectUse.DurationHours(world, child, ActionType.Sleep, world.ActionCatalog);
+        if (tick < rested)
+        {
+            world.ReplaceNpcWake(child.Id.Value, rested); // o despertar marcado no caminho era o do sono fora da cama
+            return;
+        }
+        LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.ApplySleep(world, child, tick);
+        child.SetCurrentAction(ActionType.Idle, tick);
+        world.ReplaceNpcWake(child.Id.Value, tick + 1);
     }
 
     /// <summary>O que as pequenas levadas vão beber e comer até a volta, para quem arruma a carga.</summary>

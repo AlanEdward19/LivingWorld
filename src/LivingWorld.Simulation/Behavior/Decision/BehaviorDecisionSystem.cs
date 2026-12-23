@@ -201,6 +201,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             {
                 var held = LivingWorld.Simulation.Population.Family.ChildCare.Held(world, npc, carrier, now);
                 if (justCompleted || held != npc.CurrentAction) StartAction(world, ctx, npc, held, now, nowMs, fine);
+                world.WakeCounters.RecordWake(withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
                 if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;

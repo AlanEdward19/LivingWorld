@@ -101,7 +101,7 @@ public sealed partial class BehaviorDecisionSystem
         return npc.CurrentLocation;
     }
 
-    private static void ApplySleep(WorldState world, Npc npc, long tick)
+    internal static void ApplySleep(WorldState world, Npc npc, long tick)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
         if (rest.Location != npc.CurrentLocation) return;

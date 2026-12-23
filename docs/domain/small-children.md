@@ -29,4 +29,4 @@ legistas ingleses ligam as mortes por acidente no campo a crianças deixadas sem
 anos nas meninas e 5–7 nos meninos (Hanawalt 1977 e trabalhos seguintes); não dão a razão entre só e acompanhada.
 
 ## Fora do escopo
-O corpo do sandbox (com o catálogo de necessidades) e o corpo que o jogador conduz não levam ninguém por esta regra.
+O corpo do sandbox (com o catálogo de necessidades) e o corpo com uma ordem do jogador não levam ninguém por esta regra.
