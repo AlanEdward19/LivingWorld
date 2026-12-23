@@ -1,0 +1,496 @@
+{
+  "format": 1,
+  "id": "brasa-interior",
+  "version": 1,
+  "name": "Brasa Interior",
+  "description": "Quem carrega a brasa junta energia no próprio peito, voa, dispara calor e muda de corpo quando treina ou quando a raiva passa do limite. Outra linhagem, a da cinza, guarda o mesmo fogo e não gosta de dividi-lo.",
+  "blocks": {
+    "Invention": {"Enabled": true},
+    "Crime": {"Enabled": true},
+    "Extraordinary": {
+      "Enabled": true,
+      "Descriptors": [
+        {
+          "Id": "corpo-de-brasa",
+          "Source": "brasa ancestral",
+          "Effects": ["attribute.strength:1.6", "attribute.reaction-speed:1.3", "combat.resist:impact:25", "movement.sprint:9:1"],
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "Manifestations": ["brasa à flor da pele"],
+          "Energy": {
+            "Max": 100,
+            "Start": 0.7,
+            "Regen": ["base:40", "rest:80", "food:30", "training:60"],
+            "ChargePerSecond": 5,
+            "MasteryPerChargeSecond": 0.25,
+            "MasteryScale": 2
+          },
+          "Forms": [
+            {
+              "Id": "brasa-acesa",
+              "EffectId": "brasa-sobe",
+              "Effects": ["attribute.strength:1.5", "combat.resist:all:15"],
+              "Costs": ["energy.spend:10"],
+              "Loss": ["asleep", "health:15"],
+              "Scale": 1.04,
+              "DrainPerSecond": 0.4,
+              "CooldownMs": 3000,
+              "EnergyFactor": 1.5
+            },
+            {
+              "Id": "brasa-rubra",
+              "EffectId": "brasa-sobe-rubra",
+              "Effects": ["attribute.strength:2.2", "attribute.reaction-speed:1.4", "combat.resist:all:30"],
+              "Powers": ["chuva-de-fagulhas"],
+              "Costs": ["energy.spend:20"],
+              "Learn": ["training:15", "emotion:anger:55"],
+              "Loss": ["asleep", "health:12"],
+              "Scale": 1.1,
+              "DrainPerSecond": 0.8,
+              "CooldownMs": 8000,
+              "EnergyFactor": 2.5
+            },
+            {
+              "Id": "brasa-violeta",
+              "EffectId": "brasa-sobe-violeta",
+              "Effects": ["attribute.strength:3.2", "attribute.reaction-speed:1.8", "combat.resist:all:45"],
+              "Powers": ["chuva-de-fagulhas"],
+              "Costs": ["energy.spend:30"],
+              "Learn": ["training:45", "contact:cinza-viva", "emotion:grief:70"],
+              "Loss": ["asleep", "health:10"],
+              "Scale": 1.16,
+              "DrainPerSecond": 1.4,
+              "CooldownMs": 15000,
+              "EnergyFactor": 4
+            },
+            {
+              "Id": "brasa-branca",
+              "EffectId": "brasa-sobe-branca",
+              "Effects": ["attribute.strength:4.5", "attribute.reaction-speed:2.4", "combat.resist:all:60", "combat.danger-sense:15"],
+              "Powers": ["chuva-de-fagulhas"],
+              "Costs": ["energy.spend:40"],
+              "Learn": ["training:80"],
+              "Loss": ["asleep", "health:8"],
+              "Scale": 1.08,
+              "DrainPerSecond": 2.5,
+              "CooldownMs": 30000,
+              "EnergyFactor": 7
+            }
+          ]
+        },
+        {
+          "Id": "disparo-de-brasa",
+          "Source": "brasa ancestral",
+          "Effects": ["combat.projectile:calor:30:40:12"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:6"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["brasa à flor da pele"],
+          "Cast": {"EffectId": "brasa-disparo", "WindupMs": 220, "DurationMs": 500, "CooldownMs": 700},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
+        },
+        {
+          "Id": "feixe-da-aurora",
+          "Source": "brasa ancestral",
+          "Effects": ["combat.beam:calor:60:42"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:40"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["brasa à flor da pele"],
+          "Cast": {"EffectId": "aurora-feixe", "WindupMs": 1400, "DurationMs": 1800, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
+        },
+        {
+          "Id": "onda-de-calor",
+          "Source": "brasa ancestral",
+          "Effects": ["combat.burst:calor:6:6:20"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:25"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["brasa à flor da pele"],
+          "Cast": {"EffectId": "brasa-onda", "WindupMs": 600, "DurationMs": 900, "CooldownMs": 4000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
+        },
+        {
+          "Id": "salto-em-brasa",
+          "Source": "brasa ancestral",
+          "Effects": ["movement.leap:20:7"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:5"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["brasa à flor da pele"],
+          "Cast": {"EffectId": "brasa-chao", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 1500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
+        },
+        {
+          "Id": "voo-de-brasa",
+          "Source": "brasa ancestral",
+          "Effects": ["movement.ascend:45:9:0.5"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:5"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["brasa à flor da pele"],
+          "Cast": {"EffectId": "brasa-rastro", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
+        },
+        {
+          "Id": "chuva-de-fagulhas",
+          "Source": "formas da brasa",
+          "Effects": ["combat.burst:calor:9:45:34"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:45"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["brasa à flor da pele"],
+          "Cast": {"EffectId": "fagulhas-caem", "WindupMs": 1200, "DurationMs": 1400, "CooldownMs": 9000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
+        },
+        {
+          "Id": "jato-de-cinza",
+          "Source": "linhagem da cinza",
+          "Effects": ["combat.projectile:frio:26:35:13"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:8"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["cinza que respira"],
+          "Cast": {"EffectId": "cinza-jato", "WindupMs": 300, "DurationMs": 500, "CooldownMs": 1200},
+          "Energy": {"Max": 80, "Regen": ["base:40", "rest:60"], "ChargePerSecond": 3, "MasteryPerUse": 1},
+          "Forms": [
+            {
+              "Id": "cinza-viva",
+              "EffectId": "cinza-sobe",
+              "Effects": ["attribute.strength:2", "combat.resist:calor:35"],
+              "Costs": ["energy.spend:15"],
+              "Loss": ["asleep", "health:15"],
+              "Scale": 1.12,
+              "DrainPerSecond": 0.6,
+              "CooldownMs": 20000,
+              "EnergyFactor": 1.5
+            }
+          ],
+          "Genetics": {"Mode": "Dominant", "AlleleFrequency": 0.05, "Penetrance": 0.9, "OnsetAgeMeanYears": 15, "OnsetAgeStdDevYears": 2}
+        }
+      ],
+      "CulturalResponses": [
+        {"CultureId": 1, "Manifestation": "brasa à flor da pele", "Response": "a vila para e aplaude quem acende a brasa", "Reaction": "awe:45"},
+        {"CultureId": 1, "Manifestation": "cinza que respira", "Response": "fecham as portas à linhagem da cinza", "Reaction": "fear:50"}
+      ],
+      "Origins": {
+        "Artifacts": [
+          {
+            "Id": "pedra-da-primeira-brasa",
+            "Parts": [
+              {"Shape": "Sphere", "LengthMm": 60, "WidthMm": 60, "HeightMm": 60, "WallMm": 0, "Material": 5},
+              {"Shape": "Cylinder", "LengthMm": 90, "WidthMm": 20, "HeightMm": 20, "WallMm": 0, "Material": 3, "XMm": 0, "YMm": 0, "ZMm": 40}
+            ],
+            "Powers": ["corpo-de-brasa", "disparo-de-brasa", "feixe-da-aurora", "onda-de-calor", "salto-em-brasa", "voo-de-brasa"],
+            "Bond": "touch",
+            "Keeps": true,
+            "LifeHours": 8760000,
+            "Value": 900
+          }
+        ]
+      }
+    },
+    "Presentation": {
+      "effects": [
+        {
+          "id": "brasa-aura",
+          "kind": "aura",
+          "colors": ["ff9a3c", "ff4b1f", "fff0c2"],
+          "width": 0.7,
+          "scale": 1.1,
+          "intensity": 1.6,
+          "noise": 0.35,
+          "light": 3,
+          "durationMs": 0,
+          "sound": {"wave": "triangle", "baseHz": 92, "sweep": 0.2, "noise": 0.2, "gain": 0.3}
+        },
+        {
+          "id": "rubra-aura",
+          "kind": "aura",
+          "colors": ["ff3b2f", "8a0f1c", "ffc2a0"],
+          "width": 0.9,
+          "scale": 1.25,
+          "intensity": 2,
+          "noise": 0.6,
+          "light": 4,
+          "durationMs": 0,
+          "sound": {"wave": "saw", "baseHz": 78, "sweep": 0.3, "noise": 0.3, "gain": 0.35}
+        },
+        {
+          "id": "violeta-aura",
+          "kind": "aura",
+          "colors": ["b06bff", "4a1fb8", "f0dcff"],
+          "width": 1,
+          "scale": 1.4,
+          "intensity": 2.3,
+          "noise": 0.8,
+          "light": 5,
+          "durationMs": 0,
+          "sound": {"wave": "saw", "baseHz": 66, "sweep": 0.4, "noise": 0.35, "gain": 0.4}
+        },
+        {
+          "id": "branca-aura",
+          "kind": "aura",
+          "colors": ["e8f6ff", "5fb7ff", "ffffff"],
+          "width": 0.8,
+          "scale": 1.5,
+          "intensity": 2.6,
+          "noise": 0.2,
+          "light": 6,
+          "durationMs": 0,
+          "sound": {"wave": "sine", "baseHz": 220, "sweep": 0.1, "noise": 0.1, "gain": 0.4}
+        },
+        {
+          "id": "cinza-aura",
+          "kind": "aura",
+          "colors": ["9aa3ad", "3b4048", "d8e0e8"],
+          "width": 0.8,
+          "scale": 1.2,
+          "intensity": 1.3,
+          "noise": 0.7,
+          "light": 1.5,
+          "durationMs": 0,
+          "sound": {"wave": "noise", "baseHz": 60, "sweep": 0, "noise": 0.6, "gain": 0.25}
+        },
+        {
+          "id": "brasa-sobe",
+          "kind": "transform",
+          "colors": ["ff9a3c", "ff4b1f", "fff0c2"],
+          "scale": 1.3,
+          "intensity": 2,
+          "noise": 0.5,
+          "light": 5,
+          "durationMs": 1200,
+          "sound": {"wave": "triangle", "baseHz": 140, "sweep": 1.2, "noise": 0.3, "gain": 0.7},
+          "camera": {"shake": 0.2, "fov": 6, "hitStopMs": 30}
+        },
+        {
+          "id": "brasa-sobe-rubra",
+          "kind": "transform",
+          "colors": ["ff3b2f", "8a0f1c", "ffc2a0"],
+          "scale": 1.8,
+          "intensity": 2.6,
+          "noise": 0.7,
+          "light": 7,
+          "durationMs": 1600,
+          "sound": {"wave": "saw", "baseHz": 90, "sweep": 1.8, "noise": 0.4, "gain": 0.9},
+          "camera": {"shake": 0.4, "fov": 10, "hitStopMs": 60}
+        },
+        {
+          "id": "brasa-sobe-violeta",
+          "kind": "transform",
+          "colors": ["b06bff", "4a1fb8", "f0dcff"],
+          "scale": 2.2,
+          "intensity": 3,
+          "noise": 0.9,
+          "light": 8,
+          "durationMs": 2000,
+          "sound": {"wave": "saw", "baseHz": 70, "sweep": 2.2, "noise": 0.5, "gain": 1},
+          "camera": {"shake": 0.55, "fov": 12, "hitStopMs": 80}
+        },
+        {
+          "id": "brasa-sobe-branca",
+          "kind": "transform",
+          "colors": ["e8f6ff", "5fb7ff", "ffffff"],
+          "scale": 2.6,
+          "intensity": 3.4,
+          "noise": 0.3,
+          "light": 8,
+          "durationMs": 2600,
+          "sound": {"wave": "sine", "baseHz": 160, "sweep": 2.6, "noise": 0.2, "gain": 1.1},
+          "camera": {"shake": 0.7, "fov": 16, "hitStopMs": 120}
+        },
+        {
+          "id": "cinza-sobe",
+          "kind": "transform",
+          "colors": ["9aa3ad", "3b4048", "d8e0e8"],
+          "scale": 1.6,
+          "intensity": 1.8,
+          "noise": 0.9,
+          "light": 3,
+          "durationMs": 1400,
+          "sound": {"wave": "noise", "baseHz": 80, "sweep": 0.8, "noise": 0.8, "gain": 0.7},
+          "camera": {"shake": 0.3, "fov": 6, "hitStopMs": 40}
+        },
+        {
+          "id": "brasa-disparo",
+          "kind": "projectile",
+          "colors": ["ff9a3c", "ff4b1f", "fff0c2"],
+          "width": 0.35,
+          "scale": 1,
+          "intensity": 2.2,
+          "noise": 0.3,
+          "light": 4,
+          "durationMs": 600,
+          "sound": {"wave": "saw", "baseHz": 420, "sweep": -1.2, "noise": 0.25, "gain": 0.6},
+          "camera": {"shake": 0.12, "fov": 2, "hitStopMs": 30}
+        },
+        {
+          "id": "aurora-feixe",
+          "kind": "beam",
+          "colors": ["ffd08a", "ff5a2a", "ffffff"],
+          "width": 1.2,
+          "scale": 1.6,
+          "intensity": 3.2,
+          "noise": 0.35,
+          "light": 8,
+          "durationMs": 1800,
+          "sound": {"wave": "saw", "baseHz": 110, "sweep": 1.6, "noise": 0.3, "gain": 1.1},
+          "camera": {"shake": 0.6, "fov": 12, "hitStopMs": 90}
+        },
+        {
+          "id": "brasa-onda",
+          "kind": "burst",
+          "colors": ["ff9a3c", "ff4b1f", "fff0c2"],
+          "scale": 3,
+          "intensity": 2.6,
+          "noise": 0.4,
+          "light": 7,
+          "durationMs": 900,
+          "sound": {"wave": "sine", "baseHz": 70, "sweep": -0.8, "noise": 0.4, "gain": 0.9},
+          "camera": {"shake": 0.45, "fov": 8, "hitStopMs": 70}
+        },
+        {
+          "id": "brasa-chao",
+          "kind": "ground",
+          "colors": ["ff9a3c", "ff4b1f", "fff0c2"],
+          "scale": 1.6,
+          "intensity": 1.8,
+          "noise": 0.5,
+          "light": 3,
+          "durationMs": 900,
+          "sound": {"wave": "noise", "baseHz": 90, "sweep": -0.5, "noise": 0.6, "gain": 0.5},
+          "camera": {"shake": 0.2, "fov": 3, "hitStopMs": 20}
+        },
+        {
+          "id": "brasa-rastro",
+          "kind": "trail",
+          "colors": ["ff9a3c", "ff4b1f", "fff0c2"],
+          "width": 0.5,
+          "scale": 1.2,
+          "intensity": 1.8,
+          "noise": 0.3,
+          "light": 3,
+          "durationMs": 0,
+          "sound": {"wave": "noise", "baseHz": 180, "sweep": 0.3, "noise": 0.6, "gain": 0.35}
+        },
+        {
+          "id": "fagulhas-caem",
+          "kind": "sky",
+          "colors": ["ff3b2f", "8a0f1c", "ffc2a0"],
+          "width": 0.4,
+          "scale": 4,
+          "intensity": 3,
+          "noise": 0.5,
+          "light": 8,
+          "durationMs": 1600,
+          "sound": {"wave": "noise", "baseHz": 120, "sweep": -1.4, "noise": 0.6, "gain": 1.1},
+          "camera": {"shake": 0.6, "fov": 10, "hitStopMs": 80}
+        },
+        {
+          "id": "cinza-jato",
+          "kind": "projectile",
+          "colors": ["9aa3ad", "3b4048", "d8e0e8"],
+          "width": 0.4,
+          "scale": 1.1,
+          "intensity": 1.6,
+          "noise": 0.8,
+          "light": 1.5,
+          "durationMs": 600,
+          "sound": {"wave": "noise", "baseHz": 260, "sweep": -0.8, "noise": 0.7, "gain": 0.5},
+          "camera": {"shake": 0.1, "fov": 1, "hitStopMs": 20}
+        }
+      ],
+      "forms": [
+        {
+          "id": "brasa-acesa",
+          "name": "Brasa acesa",
+          "scale": 1.04,
+          "hair": {"color": "ff8a3a", "style": "flame", "lift": 0.3, "glow": 0.8},
+          "eyes": "ffb257",
+          "glow": {"color": "ff9a3c", "strength": 0.4},
+          "auraId": "brasa-aura",
+          "parts": [{"shape": "ring", "anchor": "torso", "size": [0.13, 0.04, 0.13], "at": [0, 0.07, 0.1], "rot": [90, 0, 0], "color": "ff9a3c", "glow": 1.6}]
+        },
+        {
+          "id": "brasa-rubra",
+          "name": "Brasa rubra",
+          "scale": 1.1,
+          "hair": {"color": "d9281c", "style": "mane", "lift": 0.55, "glow": 1.2},
+          "eyes": "ff5a3c",
+          "glow": {"color": "ff3b2f", "strength": 0.7},
+          "outfit": {"color": "3a1216", "glow": 0.2},
+          "auraId": "rubra-aura",
+          "parts": [
+            {"shape": "ring", "anchor": "torso", "size": [0.15, 0.04, 0.15], "at": [0, 0.07, 0.1], "rot": [90, 0, 0], "color": "ff3b2f", "glow": 2},
+            {"shape": "blade", "anchor": "handR", "size": [0.05, 0.16, 0.02], "at": [0, 0.05, 0], "color": "ff6a3c", "glow": 1.2, "mirror": true}
+          ]
+        },
+        {
+          "id": "brasa-violeta",
+          "name": "Brasa violeta",
+          "scale": 1.16,
+          "tint": "cdb8e0",
+          "hair": {"color": "8a3cff", "style": "crest", "lift": 0.8, "glow": 1.6},
+          "eyes": "e0b8ff",
+          "glow": {"color": "b06bff", "strength": 1},
+          "outfit": {"color": "20143a", "glow": 0.4},
+          "auraId": "violeta-aura",
+          "parts": [
+            {"shape": "ring", "anchor": "back", "size": [0.34, 0.04, 0.34], "at": [0, 0.12, -0.12], "rot": [90, 0, 0], "color": "b06bff", "glow": 2.2},
+            {
+              "shape": "cone",
+              "anchor": "head",
+              "size": [0.05, 0.14, 0.05],
+              "at": [0.09, 0.1, 0],
+              "rot": [0, 0, -30],
+              "color": "4a1fb8",
+              "glow": 0.8,
+              "mirror": true
+            }
+          ]
+        },
+        {
+          "id": "brasa-branca",
+          "name": "Brasa branca",
+          "scale": 1.08,
+          "tint": "e6eef5",
+          "hair": {"color": "f4fbff", "style": "flame", "lift": 0.6, "glow": 2.4},
+          "eyes": "bfe6ff",
+          "glow": {"color": "cfeaff", "strength": 1.6},
+          "outfit": {"color": "dfe9f2", "glow": 0.7},
+          "auraId": "branca-aura",
+          "parts": [
+            {"shape": "ring", "anchor": "back", "size": [0.42, 0.03, 0.42], "at": [0, 0.16, -0.14], "rot": [90, 0, 0], "color": "ffffff", "glow": 3},
+            {"shape": "ring", "anchor": "back", "size": [0.3, 0.03, 0.3], "at": [0, 0.16, -0.17], "rot": [90, 0, 0], "color": "5fb7ff", "glow": 2.4},
+            {"shape": "sphere", "anchor": "torso", "size": [0.07, 0.07, 0.05], "at": [0, 0.08, 0.12], "color": "ffffff", "glow": 3}
+          ]
+        },
+        {
+          "id": "cinza-viva",
+          "name": "Cinza viva",
+          "scale": 1.12,
+          "tint": "8d949c",
+          "hair": {"color": "c7ced6", "style": "spikes", "lift": 0.4},
+          "eyes": "dfe8f0",
+          "glow": {"color": "9aa3ad", "strength": 0.3},
+          "outfit": "2a2e35",
+          "auraId": "cinza-aura",
+          "parts": [
+            {"shape": "box", "anchor": "torso", "size": [0.2, 0.06, 0.05], "at": [0, 0.1, 0.1], "rot": [0, 0, 20], "color": "3b4048"},
+            {
+              "shape": "cone",
+              "anchor": "back",
+              "size": [0.06, 0.2, 0.06],
+              "at": [0.09, 0.1, -0.08],
+              "rot": [-40, 0, 0],
+              "color": "5a626c",
+              "mirror": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
