@@ -7,7 +7,6 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
@@ -266,23 +265,19 @@ public static class ObservableProjector
 
     /// <summary>Função, dono, moradores, trabalhadores e estoque resumido dos prédios visíveis de uma cidade. AD-172: uma passada pelas
     /// casas e oficinas, sem LINQ por prédio; com o registro do tick anterior (<paramref name="previousOf"/>), o prédio que não mudou
-    /// devolve o mesmo registro e as listas iguais são reaproveitadas.</summary>
+    /// devolve o mesmo registro e as listas iguais são reaproveitadas. #921: quem só quer o nome do prédio não pergunta da janela
+    /// (<paramref name="windows"/> falso: <c>Lit</c> sai falso).</summary>
     public static IReadOnlyList<BuildingStateVisual> BuildingStates(
-        ObservableContext ctx, IReadOnlyList<Building> visible, Func<long, BuildingStateVisual?>? previousOf = null)
+        ObservableContext ctx, IReadOnlyList<Building> visible, Func<long, BuildingStateVisual?>? previousOf = null, bool windows = true)
     {
         if (visible.Count == 0) return [];
         var world = ctx.World;
-        var homesOf = new Dictionary<BuildingId, List<Household>>(visible.Count);
         var workplaceOf = new Dictionary<BuildingId, Workplace?>(visible.Count);
         foreach (var building in visible)
         {
-            homesOf.TryAdd(building.Id, null!);
             workplaceOf.TryAdd(building.Id, null);
         }
 
-        foreach (var household in world.Households)
-            if (household.Dwelling is { } dwelling && homesOf.TryGetValue(dwelling, out var list))
-                (list ?? (homesOf[dwelling] = new List<Household>(2))).Add(household);
         foreach (var workplace in world.Workplaces)
             if (workplace.Building is { } at && workplaceOf.TryGetValue(at, out var current)
                 && (current is null || workplace.Id.Value < current.Id.Value))
@@ -290,7 +285,7 @@ public static class ObservableProjector
 
         var recipes = world.CityCatalog.BuildingRecipes;
         var result = new BuildingStateVisual[visible.Count];
-        var awakeIn = IsNight(world) ? AwakeInside(world) : null; // de dia nenhuma janela acende: não olha ninguém
+        bool night = windows && IsNight(world); // de dia nenhuma janela acende: não olha ninguém
         var householdIds = new List<long>();
         var residents = new List<long>();
         var workers = new List<long>();
@@ -299,9 +294,8 @@ public static class ObservableProjector
         {
             var building = visible[index];
             var previous = previousOf?.Invoke(building.Id.Value);
-            var homes = homesOf[building.Id];
-            if (homes is { Count: > 1 }) homes.Sort((x, y) => x.Id.Value.CompareTo(y.Id.Value));
-            int homeCount = homes?.Count ?? 0;
+            var homes = world.HouseholdsIn(building.Id); // #921: pelo índice do motor (a família da casa antes do hóspede, #931), não uma passada pelas casas do mundo a cada ficha
+            int homeCount = homes.Count;
             var workplace = workplaceOf[building.Id];
             recipes.TryGetValue(building.BuildingTypeId, out var recipe);
             string? living = recipe?.Lodging is not null ? "lodging"
@@ -322,7 +316,7 @@ public static class ObservableProjector
             long pantry = 0;
             for (int i = 0; i < homeCount; i++)
             {
-                householdIds.Add(homes![i].Id.Value);
+                householdIds.Add(homes[i].Id.Value);
                 foreach (var member in homes[i].Members) residents.Add(member.Value);
                 foreach (var units in homes[i].Stock.Values) pantry += units;
             }
@@ -340,7 +334,7 @@ public static class ObservableProjector
             string? typeName = ctx.Names.BuildingType(building.BuildingTypeId);
             string? locationName = workplace is null ? null : ctx.Names.LocationType(workplace.LocationType.Id);
             bool closed = workplace?.Closed ?? false;
-            bool lit = awakeIn is not null && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? awakeIn.Contains(building.Id.Value));
+            bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building));
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
                 && ReferenceEquals(previous.Stock, lines) && previous.BuildingId == building.Id.Value
@@ -362,16 +356,6 @@ public static class ObservableProjector
     /// nascer do sol do dia; sem o tempo, nunca. #540: pela hora cheia, a rua ficava até 59 min no escuro com todas as janelas pretas.</summary>
     public static bool IsNight(WorldState world) =>
         LivingWorld.Simulation.Objects.RoomLighting.IsDarkIndoors(world, (world.ObjectCatalog?.Needs?.AutoLight ?? new LivingWorld.Domain.Objects.AutoLightRules()).DarkMarginMin);
-
-    /// <summary>AD-189: os prédios com gente acordada debaixo do teto (morador, visita, trabalhador, jogador); quem dorme, está a caminho ou no quintal não conta.</summary>
-    private static HashSet<long> AwakeInside(WorldState world)
-    {
-        var inside = new HashSet<long>();
-        foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel) && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) is { } id)
-                inside.Add(id);
-        return inside;
-    }
 
     /// <summary>A lista anterior quando tem o mesmo conteúdo; senão uma nova (vazia compartilhada).</summary>
     private static IReadOnlyList<long> Reuse(IReadOnlyList<long>? previous, List<long> current)
