@@ -233,6 +233,7 @@ public static class DefaultPeriodSeeder
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
     private const string PresenceKey = "Presence";
+    private const string PoolLifeKey = "PoolLife";
 
     private const int OldRegionCells = 5;
 
@@ -242,7 +243,9 @@ public static class DefaultPeriodSeeder
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null or JsonObject { Count: 0 }) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
+        if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
+        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
         return full;
     }
 
@@ -256,15 +259,20 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
     private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
+    /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
+    private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
 
     /// <summary>#311 e #312: o planeta do mundo do menu: placas, atmosfera e mar da Terra com a geografia da semente, e a vila na terra
     /// temperada mais próxima da latitude do tempo.</summary>
     private static JsonObject PlanetOf() => new()
     {
         ["Tectonics"] = new JsonObject(),
-        ["Atmosphere"] = new JsonObject { ["Settlement"] = new JsonObject() },
+        ["Atmosphere"] = new JsonObject { ["Settlement"] = new JsonObject(), ["Storms"] = StormsOf() },
         ["Ocean"] = new JsonObject(),
     };
+
+    /// <summary>#317: as tempestades da Terra, com o vento forte ferindo os prédios.</summary>
+    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject() };
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
     private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;
@@ -425,6 +433,7 @@ public static class DefaultPeriodSeeder
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
+            [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),

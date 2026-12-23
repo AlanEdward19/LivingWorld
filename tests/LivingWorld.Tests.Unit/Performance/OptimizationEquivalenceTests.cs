@@ -47,9 +47,9 @@ public class OptimizationEquivalenceTests
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte
     // #164: canônico regravado de propósito: os blocos `Journey`, `Aftermath`, `RansomTalks` e `Danger` de `CrimeRules` vêm ligados no padrão e entram no mundo salvo (em 90 dias o volátil é o mesmo);
     // sem eles (`LW_CRIME_OFF=journey,aftermath,ransom,danger`, comando `hash`) os hashes das sementes 1 e 2 são os do #165, byte a byte
-    [InlineData(1UL, "06b4ab7f412fcacdc0217154782c834f80dc01dd7a94d9bebf161ed36ded560d", "d3bb7909025ca87ad79aee4d77071c5eaf95a9d4d5f64cd09403b927a6bd1b0e")]
+    [InlineData(1UL, "27fda79b49b915efe5674af37e2cc0aac22fc9083fab009d00d77fe05bc27694", "2b40959e3796cb1a9cdd504caa936c840eec06d519a64a16d12ff9471d9a7ccc")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "821bf60924ebdc2d17361915c26da0f844a3739926618ca2021e163b0c314be9", "404e9cfff19d4d16d6998aad2f124131bc29fba71418b8b66b7b227405833e2a")]
+    [InlineData(2UL, "c4af1bffa06b64498aa425320ab8b36982e764050fbd47e81d7b0a3d67296680", "6576e82153ea43fa4f5a4845924bb118fc89648de9c386ea60a680868b4ba578")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -939,10 +939,13 @@ public class OptimizationEquivalenceTests
         var shape = footprint.Select(c => c.Cell).ToList();
         var (door, facing) = LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(footprint);
         var doorstep = new CellCoord(door.X + facing.X, door.Y + facing.Y);
+        // #659 (AD-421): no degrau com folga, a frente e o fundo (o vão entre fileiras) também
+        var rows = LivingWorld.Simulation.Cities.Layout.LotGeometry.RowStrips([.. shape], [.. shape], facing, rules.EffectiveRowGap());
         for (int loose = 0; loose < 3; loose++)
         {
             // a mesma guarda do motor: a soleira no mapa (#214: com prédios em metros a busca chega à borda do mapa)
-            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, map.Width, map.Height)
+            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, map.Width, map.Height,
+                    clearance: loose == 0 ? ground.Clearance : null, rows: loose == 0 ? rows : null)
                 : network.Count > 0 && world.StreetsOn ? GroundGuard.DoorOnMap(doorstep, map.Width, map.Height) : null;
             var found = ReferenceScan(ground.Occupied, bounds, shape, map, loose, guard)
                 ?? OverflowPlacer.ResolveOverflowPositionGiven(

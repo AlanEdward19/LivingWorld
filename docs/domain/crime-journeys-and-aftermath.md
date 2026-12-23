@@ -49,7 +49,8 @@ são nulas quando vazias e a decisão as pula com uma checagem.
 ## Homicídio contra a história
 Referência: Eisner (2003), tabelas 1 e 2, homicídios por 100 mil pessoas-ano. A média da Europa é 32 nos séculos XIII–XIV, 41 no XV,
 19 no XVI e 11 no XVII. Por região, de 23 (Inglaterra) a 47 (Países Baixos) nos séculos XIII–XIV. Entre lugares da mesma época a conta
-varia umas dez vezes. Medido aqui em 20 sementes × 100 anos: @@HOMICIDIO@@.
+varia umas dez vezes. Medido aqui em 20 sementes × 100 anos: 39,4 (129 em 327 mil pessoas-ano), 0 extinções
+(menor população 87, final média 184).
 
 Fonte: M. Eisner, *Long-Term Historical Trends in Violent Crime*, Crime and Justice 30, p. 99 —
 https://www.vrc.crim.cam.ac.uk/system/files/documents/manuel-eisner-historical-trends-in-violence.pdf (confiança alta na ordem de grandeza).
