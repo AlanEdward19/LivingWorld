@@ -5,7 +5,6 @@ using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Scenarios;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
