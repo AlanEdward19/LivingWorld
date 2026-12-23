@@ -59,7 +59,7 @@ func test_the_truth_shows_milestones_numbers_and_opens_the_chain_on_click() -> v
 	eq(window.rows.map(func(r): return r.title), ["dia 1: Fundação", "dia 20 a dia 40: Partidas"])
 	eq(window.rows[0].why_box, null, "sem causa registrada não há botão")
 	eq(window.rows[1].detail, "3 pessoas · Mãe · habitantes: 40 antes, 31 depois")
-	eq(window.rows[1].why, ["dia 15: A fome causou uma morte", "O que veio antes disso não está mais registrado."])
+	eq(window.rows[1].why, ["dia 15: A fome causou uma morte", "O que veio antes disso não está registrado."])
 	eq(window.rows[1].why_box.visible, false)
 	window.rows[1].why_box.get_parent().get_children().filter(func(c): return c is Button)[0].pressed.emit()
 	eq(window.rows[1].why_box.visible, true, "o clique abre a cadeia")

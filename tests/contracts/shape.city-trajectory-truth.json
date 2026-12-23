@@ -15,7 +15,7 @@
       ],
       "chainComplete": "boolean",
       "count": "number",
-      "eventId": "number",
+      "eventId?": "number",
       "firstAtMs": "number",
       "kind": "string",
       "lastAtMs": "number",

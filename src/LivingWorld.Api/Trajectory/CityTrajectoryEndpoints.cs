@@ -15,7 +15,7 @@ public sealed record CityTale(long ReportId, string Kind, string Text, long Told
 public sealed record CityMilestoneCause(long EventId, long Tick, string Kind, string Text, string SourceSystem);
 
 public sealed record CityMilestone(
-    string Kind, long FirstTick, long LastTick, int Count, long EventId, Guid? OtherCity, IReadOnlyList<CityMilestoneCause> Causes,
+    string Kind, long FirstTick, long LastTick, int Count, long? EventId, Guid? OtherCity, IReadOnlyList<CityMilestoneCause> Causes,
     IReadOnlyList<string> Systems, bool ChainComplete, IReadOnlyDictionary<string, double>? Before, IReadOnlyDictionary<string, double>? After);
 
 /// <summary>O que os moradores contam (<c>view=belief</c>).</summary>

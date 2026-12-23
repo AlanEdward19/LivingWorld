@@ -153,7 +153,7 @@ func _render_milestones(milestones: Array) -> void:
 				parts.append("%s: %s antes, %s depois" % [INDICATORS[key], NumText.decimal(float(m.before[key]), 0), NumText.decimal(float(m.after[key]), 0)])
 		var why: Array = m.causes.map(func(c): return "%s: %s" % [date_of.call(WorldTime.hours_of(c, "atMs")), String(c.text)])
 		if not m.chainComplete:
-			why.append("O que veio antes disso não está mais registrado.")
+			why.append("O que veio antes disso não está registrado.")
 		_row(title, " · ".join(parts), why)
 
 

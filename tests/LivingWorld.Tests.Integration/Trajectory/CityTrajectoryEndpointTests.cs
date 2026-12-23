@@ -65,18 +65,21 @@ public class CityTrajectoryEndpointTests
 
         Assert.Equal(["Death"], belief["tales"]!.AsArray().Select(t => t!["kind"]!.GetValue<string>()));
         Assert.Null(belief["milestones"]);
-        Assert.Equal(["famine", "emigration"], truth["milestones"]!.AsArray().Select(m => m!["kind"]!.GetValue<string>()));
-        Assert.Equal([900_002L, 900_001L], truth["milestones"]![1]!["causes"]!.AsArray().Select(c => c!["eventId"]!.GetValue<long>()));
+        Assert.Equal(["founded", "famine", "emigration"], truth["milestones"]!.AsArray().Select(m => m!["kind"]!.GetValue<string>()));
+        Assert.Equal([900_002L, 900_001L], truth["milestones"]![2]!["causes"]!.AsArray().Select(c => c!["eventId"]!.GetValue<long>()));
+        Assert.Null(truth["milestones"]![0]!["eventId"]); // a cidade diz que foi fundada; nenhum evento contou
         Assert.Null(truth["tales"]);
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
 
         ApiContractTests.AssertMatchesContract("shape.city-trajectory-belief.json", ApiContractTests.ShapeOf(belief));
+        truth["milestones"]!.AsArray().RemoveAt(0); // a forma é a do marco que tem causas
         var shape = ApiContractTests.ShapeOf(truth)!;
         var emptyCity = JsonNode.Parse("""{"heir?":"string","endedAtMs?":"number","daughters":[{"city":"string","foundedAtMs":"number","livesOnIn?":"string"}],"technologies":[{"category":"string","cultureId":"number","fromHere":"boolean","key":"string","passedToHeir":"boolean","usedBy":["string"]}],"founderDescendants?":"number"}""")!;
         shape.AsObject().Remove("legacy");
         shape["legacy?"] = emptyCity; // cidade viva não tem legado
         foreach (string key in new[] { "before", "after" }) ApiContractTests.Optional(shape["milestones"]![0]!, key, "null"); // indicador → número: os nomes vêm do observatório
         ApiContractTests.Optional(shape["milestones"]![0]!, "otherCity", "string");
+        ApiContractTests.Optional(shape["milestones"]![0]!, "eventId", "number"); // nulo na fundação sem evento
         ApiContractTests.AssertMatchesContract("shape.city-trajectory-truth.json", shape);
     }
 
