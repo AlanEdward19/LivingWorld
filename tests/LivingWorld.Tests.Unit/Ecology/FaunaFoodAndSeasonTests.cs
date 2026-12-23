@@ -20,7 +20,7 @@ public sealed class FaunaFoodAndSeasonTests
 
     private static readonly PlantSpeciesRules Forage = new("grass", -50, 80, 100000, 1, 0, 0, 0);
 
-    private static WorldState World(AnimalSpeciesRules rules, IReadOnlyList<Plant> plants, int month = 0)
+    private static WorldState World(AnimalSpeciesRules rules, IReadOnlyList<Plant> plants, int month = 0, double latitude = 52)
     {
         var energy = LazyNeed.Initial(100, 0, rules.HungerDecayPerTick);
         var a = new Animal(new AnimalId(1), rules.Species, new CellCoord(1, 1), true, null, energy);
@@ -32,7 +32,8 @@ public sealed class FaunaFoodAndSeasonTests
             ScenarioRunner.DefaultLifeStageRules,
             extraordinary: new ExtraordinaryScenarioData(false, []),
             fauna: [a, b], animalSpeciesRules: [rules], nextAnimalId: 3,
-            flora: plants, plantSpeciesRules: [Forage], nextPlantId: 100);
+            flora: plants, plantSpeciesRules: [Forage], nextPlantId: 100,
+            climateRules: LivingWorld.Domain.Climate.ClimateRules.Default with { Weather = LivingWorld.Domain.Climate.WeatherRules.Default with { LatitudeDeg = latitude } });
         world.CurrentDate = world.CurrentDate.AddHours((long)month * 30 * 24);
         return world;
     }
@@ -73,6 +74,13 @@ public sealed class FaunaFoodAndSeasonTests
 
         Assert.Equal(2, winter.Fauna.Count);
         Assert.True(spring.Fauna.Count > 2);
+
+        // ao sul do equador abril é outono e outubro é primavera
+        WorldState april = World(breeder, [], month: 3, latitude: -45), october = World(breeder, [], month: 9, latitude: -45);
+        new WorldClock([new FaunaLifecycleSystem()]).Run(april, 24);
+        new WorldClock([new FaunaLifecycleSystem()]).Run(october, 24);
+        Assert.Equal(2, april.Fauna.Count);
+        Assert.True(october.Fauna.Count > 2);
     }
 
     [Fact]
