@@ -36,7 +36,7 @@ var clock := 0.0 ## ms
 ## A casa na forma pedida (o id é o que a sorteia); `size` em células.
 func build(tree: SceneTree, form: String, floors: int, size: Vector2i, legacy_state: Dictionary = {}) -> void:
 	var era := NpcLook.era
-	NpcLook.era = "modern" if form in ["shed", "flat", "gable"] else "medieval"
+	NpcLook.era = "modern" if form in ["shed", "flat", "gable", "hipped"] else "medieval"
 	var id := 0
 	while Forms.pick(id, "", true, size.x * size.y, floors, NpcLook.era) != form and id < 4000:
 		id += 1

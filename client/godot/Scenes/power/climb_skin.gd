@@ -25,6 +25,7 @@ static func of(node) -> Dictionary:
 			strips.append(Rect2(strip))
 		out = {"cells": roof.cells, "strips": strips, "base": float(roof.base), "top": float(roof.get("top", roof.base)), "fronts": roof.get("fronts", []),
 			"tiles": roof.tiles.map(func(tile: Array) -> Dictionary: return _tile(tile[0], tile[1]))}
+		out["stepped"] = out.tiles.any(func(tile: Dictionary) -> bool: return tile.rim > 0.0)
 		out["stacks"] = roof.get("stacks", []).filter(func(box: AABB) -> bool: # a trave da empena fica por baixo das águas: não estorva
 			var under := surface(out, box.get_center().x, box.get_center().z)
 			return not is_nan(under) and box.end.y > under + 0.1)

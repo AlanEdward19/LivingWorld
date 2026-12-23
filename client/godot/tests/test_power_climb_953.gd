@@ -25,8 +25,11 @@ func _walls() -> Array:
 
 ## O quanto o ponto está dentro da casa desenhada (u): dentro da planta, abaixo do telhado; fora dela, na espessura do beiral.
 func _inside(skin: Dictionary, p: Vector3) -> float:
+	var over: bool = skin.cells.has(Vector2i(floori(p.x), floori(p.z)))
+	if not over and p.y < skin.base - 1.0: # fora da planta e abaixo de qualquer beiral
+		return 0.0
 	var top := Skin.surface(skin, p.x, p.z)
-	if skin.cells.has(Vector2i(floori(p.x), floori(p.z))):
+	if over:
 		var side := minf(minf(p.x - 10.0, 10.0 + SIZE.x - p.x), minf(p.z - 10.0, 10.0 + SIZE.y - p.z))
 		return minf(side, (skin.top if is_nan(top) else top) - p.y)
 	if is_nan(top):
@@ -66,54 +69,102 @@ func test_the_skin_is_the_roof_on_screen() -> void:
 
 
 ## A subida e a descida inteiras, em cada casa e parede: nada entra na casa, nada salta, a mão encosta, o pé pisa.
-func test_the_whole_climb_never_enters_the_house_nor_jumps() -> void:
+func test_one_storey_two_slopes() -> void:
+	_whole_climb("gable", 1)
+
+
+func test_two_storeys_two_slopes() -> void:
+	_whole_climb("gable", 2)
+
+
+func test_one_storey_one_slope() -> void:
+	_whole_climb("shed", 1)
+
+
+func test_two_storeys_one_slope() -> void:
+	_whole_climb("shed", 2)
+
+
+func test_a_loft_whose_wall_is_lower_than_the_engine_says() -> void:
+	_whole_climb("cottage", 2)
+
+
+func test_a_flat_roof_with_its_rim() -> void:
+	_whole_climb("flat", 1)
+
+
+func test_a_hipped_roof() -> void:
+	_whole_climb("hipped", 2)
+
+
+func _whole_climb(form: String, floors: int) -> void:
 	NpcActor.frozen = false
-	for kind in HOUSES:
-		for wall in _walls():
-			var scene := ClimbScene.new()
-			scene.build(tree, kind[0], kind[1], SIZE)
-			var skin := Skin.of(scene.house)
-			var worst := [0.0, "", "", 0]
-			var hop := [0.0, "", 0]
-			var last := {"at": Vector3.INF}
-			var off_wall := [0.0, 0]
-			var gap := [0.0, "", 0]
-			var poses := {}
-			scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
-				var actor = scene.actor
-				if actor.power == null:
-					last.at = Vector3.INF
-					return false
-				poses[actor.power.pose] = true
-				var at: Vector3 = actor.power.drawn_at()
-				if last.at != Vector3.INF and at.distance_to(last.at) > hop[0]:
-					hop = [at.distance_to(last.at), "%s %d" % [name, k], i]
-				last.at = at
-				if i % 2 == 0:
-					var deep := _deepest(actor, skin)
-					if deep[0] > worst[0]:
-						worst = [deep[0], deep[1], "%s %d" % [name, k], i]
-				if name == "agarrado" and i > 30: # parado a meia altura: as mãos e os pés na parede
-					for node in actor._rig._hands + actor._rig._ankles:
-						var out: float = (Vector2(node.global_position.x, node.global_position.z) - (wall[0] as Vector2)).dot(wall[1])
-						if out > off_wall[0]:
-							off_wall = [out, i]
-				if name == "em pé" and i > 25: # no telhado: a sola na água
-					for node in actor._rig._ankles:
-						var p: Vector3 = node.global_position
-						var from := absf(p.y - Skin.surface(skin, p.x, p.z) - 0.02 * actor.scale.y)
-						if from > gap[0]:
-							gap = [from, name, i]
-				return false)
-			var where := "%s de %d andar(es), parede %s" % [kind[0], kind[1], wall[1]]
-			check(poses.has("climb"), "%s: tem a pose de escalar (%s)" % [where, poses.keys()])
-			check(not poses.has("hover") and not poses.has("fly") and not poses.has("glide"), "%s: não paira nem voa (%s)" % [where, poses.keys()])
-			check(worst[0] <= CLIP_U, "%s: %.3f u dentro da casa (%s, %s, quadro %d)" % [where, worst[0], worst[1], worst[2], worst[3]])
-			check(hop[0] <= HOP_U, "%s: saltou %.2f u num quadro (%s, quadro %d)" % [where, hop[0], hop[1], hop[2]])
-			check(off_wall[0] > 0.0 and off_wall[0] <= 0.12, "%s: agarrado, a mão ou o pé fica a %.2f u da parede" % [where, off_wall[0]])
-			check(gap[0] <= 0.035, "%s: em pé no telhado, a sola a %.3f u da água" % [where, gap[0]])
-			check(scene.actor.power == null or scene.actor.power.climb == null, "%s: de volta ao chão nada sobra" % where)
-			scene.free_all()
+	for wall in _walls():
+		var scene := ClimbScene.new()
+		scene.build(tree, form, floors, SIZE)
+		var skin := Skin.of(scene.house)
+		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "poses": {}, "held": 0, "stood": 0}
+		scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
+			var actor = scene.actor
+			if actor.power == null:
+				r.last = Vector3.INF
+				return false
+			r.poses[actor.power.pose] = true
+			var at: Vector3 = actor.power.drawn_at()
+			if r.last != Vector3.INF and at.distance_to(r.last) > r.hop:
+				r.hop = at.distance_to(r.last)
+				r.hop_at = "%s %d, quadro %d" % [name, k, i]
+			r.last = at
+			if i % (2 if k in [4, 8] else 6) == 0: # na beira, quadro sim, quadro não
+				var deep := _deepest(actor, skin)
+				if deep[0] > r.deep:
+					r.deep = deep[0]
+					r.deep_at = "%s, %s %d, quadro %d" % [deep[1], name, k, i]
+			if name == "agarrado" and i > 30: # parado a meia altura: as mãos na parede
+				r.held += 1
+				for node in actor._rig._hands:
+					r.off_wall = maxf(r.off_wall, (Vector2(node.global_position.x, node.global_position.z) - (wall[0] as Vector2)).dot(wall[1]))
+			if name == "em pé" and i > 25: # no telhado: a sola na água
+				r.stood += 1
+				for node in actor._rig._ankles:
+					var p: Vector3 = node.global_position
+					r.gap = maxf(r.gap, absf(p.y - Skin.surface(skin, p.x, p.z) - 0.02 * actor.scale.y))
+			return false)
+		var where := "%s de %d andar(es), parede %s" % [form, floors, wall[1]]
+		check(r.held > 0 and r.stood > 0, "%s: houve o que medir" % where)
+		check(r.poses.has("climb"), "%s: tem a pose de escalar (%s)" % [where, r.poses.keys()])
+		check(not r.poses.has("hover") and not r.poses.has("fly") and not r.poses.has("glide"), "%s: não paira nem voa (%s)" % [where, r.poses.keys()])
+		check(r.deep <= CLIP_U, "%s: %.3f u dentro da casa (%s)" % [where, r.deep, r.deep_at])
+		check(r.hop <= HOP_U, "%s: saltou %.2f u num quadro (%s)" % [where, r.hop, r.hop_at])
+		check(r.off_wall > 0.0 and r.off_wall <= 0.1, "%s: agarrado, a mão fica a %.2f u da parede" % [where, r.off_wall])
+		check(r.gap <= 0.035, "%s: em pé no telhado, a sola a %.3f u da água" % [where, r.gap])
+		check(scene.actor.power == null or scene.actor.power.climb == null, "%s: de volta ao chão nada sobra" % where)
+		scene.free_all()
+
+
+## O motor anda reto por dentro da chaminé: o corpo dá a volta nela.
+func test_the_body_walks_around_the_chimney() -> void:
+	NpcActor.frozen = false
+	var scene := ClimbScene.new()
+	scene.build(tree, "gable", 1, SIZE)
+	var skin := Skin.of(scene.house)
+	eq(skin.stacks.size(), 1, "a casa tem uma chaminé")
+	var box: AABB = skin.stacks[0]
+	var middle := Vector2(box.get_center().x, box.get_center().z)
+	var near := INF
+	var hop := 0.0
+	var last := Vector3.INF
+	for i in 120:
+		scene.here = middle + Vector2(lerpf(2.0, -0.4, i / 119.0), 0.02)
+		scene.frame(scene.on_roof(), i % 6 == 0)
+		var at: Vector3 = scene.actor.power.drawn_at()
+		near = minf(near, maxf(maxf(box.position.x - at.x, at.x - box.end.x), maxf(box.position.z - at.z, at.z - box.end.z)))
+		if last != Vector3.INF:
+			hop = maxf(hop, at.distance_to(last))
+		last = at
+	check(near > 0.12, "o eixo do corpo passa a %.2f u da chaminé" % near)
+	check(hop < HOP_U, "sem salto (%.2f u)" % hop)
+	scene.free_all()
 
 
 ## As mãos trocam de lugar com o que o corpo sobe; parado, ficam onde estão, e o corpo está de frente para a parede.

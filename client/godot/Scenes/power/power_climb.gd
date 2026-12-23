@@ -35,6 +35,7 @@ const EASE := 9.0 ## 1/s: a diferença entre o ponto desenhado e o do motor some
 const EASE_MIN := 0.6 ## u/s
 const TURN := 10.0 ## rad/s
 const FACING := 0.7 ## rad: já de frente para a parede o bastante para descer por ela
+const RAMP := 1.3 ## inclinação com que se vence o degrau da platibanda
 const ROUND := 0.07 ## u: o canto do caminho é arredondado neste tanto
 
 var skin: Dictionary = {}
@@ -246,7 +247,15 @@ func _roof(actor, here: Vector3, dt: float) -> void:
 
 func _tread(p: Vector3, otherwise: float) -> float:
 	var y := Skin.surface(skin, p.x, p.z)
-	return otherwise if is_nan(y) else y
+	if is_nan(y):
+		return otherwise
+	if skin.stepped: # a platibanda é um degrau: o corpo sobe e desce dela em rampa, e os pés acham cada um o seu
+		for dir in Skin.DIRS:
+			for k in [0.07, 0.14, 0.21]:
+				var beside := Skin.surface(skin, p.x + dir.x * k, p.z + dir.y * k)
+				if not is_nan(beside):
+					y = maxf(y, beside - k * RAMP)
+	return y
 
 
 ## O motor anda reto por dentro da chaminé: o desenho dá a volta nela.

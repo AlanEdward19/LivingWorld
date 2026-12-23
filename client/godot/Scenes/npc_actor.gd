@@ -952,7 +952,7 @@ func probing() -> bool:
 
 
 func foot_ground(ahead: float, across: float = 0.0) -> float:
-	if power != null and power.climb != null: # #953
+	if power != null and power.climb != null and power.climb.mode != "": # #953
 		return power.climb.rise(Vector3(across, 0.0, ahead))
 	var raw := 0.0
 	var route: bool = walk != null and not walk.done
@@ -1814,7 +1814,7 @@ func _animate(dt: float) -> void:
 	if rig_on:
 		probe_now = probing()
 		flat_now = not probe_now and _route_flat()
-		if power != null and power.climb != null: # #953: agarrado na parede ou no telhado (`aloft`): no lugar da sonda, a água em que pisa
+		if power != null and power.climb != null and power.climb.mode != "": # #953: agarrado na parede ou no telhado (`aloft`): no lugar da sonda, a água em que pisa
 			probe_now = power.climb.treading()
 			flat_now = not probe_now
 	var phase := _clock * 7.0 + float(npc_id)
