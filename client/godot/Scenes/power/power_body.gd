@@ -1,0 +1,681 @@
+extends RefCounted
+## #692 (ADR-0075): o corpo de quem tem poder à vista: a forma (`Presentation.forms`: escala, pele, cabelo, olhos, roupa, brilho, peças) e a
+## pose (carregar, disparar, voar...). Só existe para quem está em forma ou em pose; o resto do mundo tem `actor.power == null` e não paga
+## nada. Nada aqui conhece um poder: a forma chega pronta do dado e a pose, do que o motor projeta.
+
+const Pose := preload("res://Scenes/body_pose.gd")
+const Poses := preload("res://Scenes/power/power_poses.gd")
+const Room := preload("res://Scenes/power/power_room.gd")
+const FormMesh := preload("res://Scenes/power/form_mesh.gd")
+const KINDLE := preload("res://shaders/power/kindle.gdshader")
+
+const GROW_S := 0.55 ## a troca de tamanho e o cabelo que sobe passam um pouco do ponto e assentam
+const FLASH_S := 0.6
+const FLASH_TOP := 0.8 ## 1 seria o branco: o bastante para esconder a troca, sem apagar a silhueta (de dia o fundo já é claro)
+const CALM_BURN := 0.3 ## com "Reduzir clarões" a energia no corpo não passa deste brilho (acima de 1 seria o branco)
+const SIDED: Array[String] = ["fire", "cast", "swing"] ## poses com lado: a mão que lança (ou segura o fio)
+const AIMED: Array[String] = ["charge", "fire", "cast"] ## poses que se viram para `aim`
+const AIM_MIN_U := 0.3 ## alvo mais perto que isto não tem rumo
+const EXIT_S := 0.24 ## da pose de poder de volta à de sempre
+const SKIN_MIX := 0.65 ## quanto o `tint` cobre a pele
+const HEAD_RIM := 0.06
+const CAPE_CLEAR := 0.045 ## a barra da capa nunca chega mais perto do chão que isto
+## Onde cada âncora fica: [parte, ponto]. Mão e pé trocam de nó com o detalhe do corpo (`_holder`).
+const ANCHOR_AT := {"head": Vector3.ZERO, "torso": Vector3(0, 0.62, 0), "back": Vector3(0, 0.815, -0.10), "waist": Vector3(0, 0.42, 0)}
+
+const SOLE_POINTS: Array[Vector3] = [Vector3(0, -0.005, -0.034), Vector3(0, -0.022, -0.012), Vector3(0, -0.022, 0.09), Vector3(0, -0.005, 0.128)]
+
+## A grossura do corpo em volta de cada trecho (u), para o que está em volta (`power_room.gd`): só com `solids` por perto.
+const TRUNK_R := 0.125
+const LEG_R := 0.07
+const HAND_R := 0.05
+const SLEEVE_R := 0.07 ## o braço de cima com a manga
+const ROOM_BACK := 7.0 ## 1/s: longe da parede o desenho volta ao lugar do motor
+const CRAMPED_U := 0.14 ## a pose larga que precisaria sair do lugar mais que isto não cabe aqui
+
+static var _glowing: Dictionary = {} ## cor|brilho -> material compartilhado
+
+var form: Dictionary = {} ## a forma vestida ({} = a de sempre)
+var pose := ""
+var power := 0.0 ## 0..1: a carga (ou a velocidade), para as poses
+var turn := 0.0 ## rad/s: a curva inclina quem voa
+var lift := 0.0 ## u acima do chão (voo, salto): só o desenho sobe
+var high := 0.0 ## u acima do chão que já vêm na posição do corpo (a viagem voando de um NPC)
+var heat := 0.0 ## 0..1: a energia que o corpo junta antes da troca (o efeito `transform` manda)
+
+var solids: Array = [] ## o que está de pé por perto (`power_room.gd`), no mundo; vazio em campo aberto
+
+var _shift := Vector3.ZERO ## o quanto o desenho saiu do lugar do motor para não entrar em nada (mundo)
+var _actor
+var _clock := 0.0 ## s na pose de agora
+var _out := -1.0 ## s desde que a pose acabou (-1 = em pose)
+var _now: Dictionary = {} ## os alvos desenhados no último quadro
+var _parts: Array = [] ## [nó, peça, espelhada?]
+var _on_rig := false
+var _swap := 1.0 ## 0..1 da troca de tamanho
+var _from_scale := 1.0
+var _flash := 0.0
+var _overlay: ShaderMaterial = null
+var _covered: Array = [] ## malhas com a camada de energia
+var _base_eye: Variant = null
+var _pulse := 0.0
+var _last_at := Vector3.INF
+var _speed := 0.0
+var calm := false ## "Reduzir clarões": a troca de forma acende só o contorno (o diretor a acerta a cada quadro)
+
+
+func _init(actor) -> void:
+	_actor = actor
+	_base_eye = actor._eye_color
+
+
+## Nada mais a mostrar: o dono pode soltar.
+func idle() -> bool:
+	return form.is_empty() and pose == "" and _now.is_empty() and heat == 0.0 and _flash <= 0.0 and _swap >= 1.0 and lift == 0.0
+
+
+## ---- forma --------------------------------------------------------------------------------------------------------------
+
+## Veste a forma (`{}` = volta à de sempre). `now` = já estava assim quando a pessoa entrou na cena: sem clarão nem crescimento.
+func wear(next: Dictionary, now: bool = false) -> void:
+	if next.get("id", "") == form.get("id", ""):
+		return
+	_from_scale = _scale_now()
+	form = next
+	_swap = 1.0 if now else 0.0
+	_flash = 0.0 if now else 1.0
+	heat = 0.0
+	_undress()
+	dress()
+	_grow()
+
+
+## Refaz a forma por cima do corpo: o motor mudou a roupa, o chapéu ou a idade (o ator chama depois de se vestir).
+func dress() -> void:
+	if form.is_empty():
+		return
+	var a = _actor
+	var glow: Color = _glow_color()
+	var strength: float = float(form.glow.strength)
+	if form.outfit.color != null:
+		a._shirt.albedo_color = form.outfit.color
+		if a._coat != null:
+			a._coat.albedo_color = form.outfit.color
+	var skin: Color = a._skin_color
+	if form.tint != null:
+		skin = skin.lerp(form.tint, SKIN_MIX)
+	a._skin_mesh.material_override = material(skin, glow, strength * 0.22, HEAD_RIM)
+	if form.eyes != null:
+		a._eye_color = form.eyes
+	var hair: Dictionary = form.hair
+	if hair.style != "":
+		a._hair_mesh.mesh = FormMesh.hair(hair.style, hair.lift)
+		a._hair_mesh.scale = Vector3.ONE
+		if a._hat != null: # o cabelo que se ergue não cabe no chapéu
+			a._hat.visible = false
+		a._shade_head()
+	elif hair.lift > 0.0:
+		a._fit_hair() # da medida de sempre: vestir de novo (perto e longe, roupa nova) não soma
+		a._hair_mesh.scale.y *= 1.0 + 0.35 * hair.lift
+	if hair.color != null:
+		a._hair_mesh.material_override = material(hair.color, hair.color, hair.glow * 0.4, HEAD_RIM)
+	if a._rig != null:
+		a._rig.refit(a)
+	_build_parts()
+	a._face_expression = "-"
+	a._refresh_face()
+	_grow()
+
+
+## Devolve o corpo ao que o motor diz (roupa, pele, cabelo, olhos, tamanho), sem resíduo da forma.
+func _undress() -> void:
+	var a = _actor
+	for entry in _parts:
+		if is_instance_valid(entry[0]):
+			entry[0].free()
+	_parts.clear()
+	a._eye_color = _base_eye
+	a._skin_mesh.material_override = a._shared_mat(a._skin_color * a.Look.SICK_SKIN if bool(a.spec.get("ill", false)) else a._skin_color)
+	a._paint_shirt()
+	if a._coat != null:
+		a._sync_coat()
+	if a._hat != null:
+		a._hat.visible = String(a.worn.get("kind", "")) != "sleep"
+	a._fit_hair()
+	a._paint_hair()
+	a._shirt.emission = Color.BLACK
+	if a._rig != null:
+		a._rig.refit(a)
+	a._face_expression = "-"
+	a._refresh_face()
+
+
+var aim: Variant = null ## o ponto do mundo a que o uso de agora vai (nulo = para onde o corpo já olha)
+var other_hand := false ## lança com a mão de x negativo (a do lado aberto da câmera, em quem o jogador conduz)
+
+
+## Solta tudo (a pessoa saiu de cena ou o mundo trocou de catálogo): o corpo de sempre, no mesmo quadro.
+func remove() -> void:
+	other_hand = false
+	aim = null
+	form = {}
+	pose = ""
+	_now = {}
+	lift = 0.0
+	_shift = Vector3.ZERO
+	_flash = 0.0
+	heat = 0.0
+	_swap = 1.0
+	_uncover()
+	if _actor._hair_mesh != null:
+		_actor._hair_mesh.rotation = Vector3.ZERO
+	_undress()
+	_actor.scale = Vector3.ONE * _base_scale()
+
+
+func _base_scale() -> float:
+	return float(_actor.spec.get("scale", 1.0))
+
+
+func _scale_now() -> float:
+	return _actor.scale.y / maxf(_base_scale(), 0.01)
+
+
+func _glow_color() -> Color:
+	if form.glow.color != null:
+		return form.glow.color
+	for other in [form.hair.color, form.tint]:
+		if other != null:
+			return other
+	return Color.WHITE
+
+
+## O tamanho da troca: passa um pouco do alvo e volta (o corpo "estoura" na forma nova); o cabelo sobe junto.
+func _grow() -> void:
+	var k := _swap
+	var over := 1.0 - pow(1.0 - k, 3.0) * cos(k * 9.0)
+	var goal: float = float(form.get("scale", 1.0))
+	_actor.scale = Vector3.ONE * _base_scale() * lerpf(_from_scale, goal, over)
+
+
+## Material de peça acesa, um por cor e brilho para o mundo todo.
+## `rim` = a borda clara que recorta o corpo; na cabeça ela é fraca: forte, pele e cabelo escuros viram um capacete de vidro.
+static func material(color: Color, glow: Color, strength: float, rim: float = 0.28) -> StandardMaterial3D:
+	var level := snappedf(strength, 0.05)
+	var key := "%s|%s|%.2f|%.2f" % [color.to_html(), glow.to_html() if level > 0.0 else "", level, rim]
+	if not _glowing.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.75
+		m.rim_enabled = true
+		m.rim = rim * (1.0 + minf(level, 1.0) * 1.8)
+		m.rim_tint = 0.45 if rim >= 0.2 else 0.85
+		if level > 0.0:
+			m.emission_enabled = true
+			m.emission = glow
+			m.emission_energy_multiplier = level
+		_glowing[key] = m
+	return _glowing[key]
+
+
+func _build_parts() -> void:
+	for entry in _parts:
+		if is_instance_valid(entry[0]):
+			entry[0].free()
+	_parts.clear()
+	_on_rig = _rigged()
+	for data in form.get("parts", []):
+		_add_part(data, false)
+		if data.mirror:
+			_add_part(data, true)
+	if _actor._first_person:
+		_actor._own_head_layers()
+
+
+func _add_part(data: Dictionary, mirrored: bool) -> void:
+	var anchor: String = data.anchor
+	if mirrored and anchor.right(1) in ["L", "R"]:
+		anchor = anchor.left(-1) + ("R" if anchor.right(1) == "L" else "L")
+	var holder := _holder(anchor)
+	var side := -1.0 if mirrored else 1.0
+	var node := MeshInstance3D.new()
+	node.mesh = FormMesh.part(data.shape, data.size)
+	var color: Color = data.color if data.color != null else _glow_color()
+	node.material_override = material(color, color, data.glow)
+	if data.shape in ["cape", "ring"]: # o avesso do pano e da faixa aparece
+		node.material_override = _two_sided(color, data.glow)
+	node.position = holder[1] + Vector3(data.at.x * side, data.at.y, data.at.z)
+	var turned: Vector3 = data.rot * (PI / 180.0)
+	node.rotation = Vector3(turned.x, turned.y * side, turned.z * side)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if data.shape == "cape" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(holder[0] as Node3D).add_child(node)
+	_parts.append([node, data, mirrored])
+
+
+static func _two_sided(color: Color, strength: float) -> StandardMaterial3D:
+	var key := "two|%s|%.2f" % [color.to_html(), strength]
+	if not _glowing.has(key):
+		var m: StandardMaterial3D = material(color, color, strength).duplicate()
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_glowing[key] = m
+	return _glowing[key]
+
+
+func _rigged() -> bool:
+	return _actor._rig != null and _actor._rig.active
+
+
+## [nó, ponto] da âncora: com o corpo articulado a mão e o pé são os de verdade; longe, a ponta do braço e da perna.
+func _holder(anchor: String) -> Array:
+	var a = _actor
+	if ANCHOR_AT.has(anchor):
+		return [a._head if anchor == "head" else a._body, ANCHOR_AT[anchor]]
+	var i := 0 if anchor.ends_with("L") else 1
+	if anchor.begins_with("hand"):
+		return [a._rig._hands[i], Vector3(0, 0.02, 0)] if _rigged() else [a._arms[i], Vector3(0, -0.29, 0)]
+	return [a._rig._ankles[i], Vector3(0, 0.03, 0)] if _rigged() else [a._legs[i], Vector3(0, -0.31, 0)]
+
+
+## ---- por quadro (só de quem está nisto) -------------------------------------------------------------------------------------
+
+## O que muda com o tempo e não depende da pose: a troca de tamanho, o clarão no corpo e o brilho.
+func step(dt: float) -> void:
+	_pulse += dt
+	if _swap < 1.0:
+		_swap = minf(1.0, _swap + dt / GROW_S)
+		_grow()
+		if form.get("hair", {}).get("style", "") != "":
+			var up := 1.0 - pow(1.0 - _swap, 3.0) * cos(_swap * 11.0)
+			_actor._hair_mesh.scale = Vector3(1.0, lerpf(0.45, 1.0, up), 1.0)
+	_flash = maxf(0.0, _flash - dt / FLASH_S)
+	var burn := maxf(heat, 0.0) if _flash <= 0.0 else FLASH_TOP * _flash * _flash
+	if calm:
+		burn = minf(burn, CALM_BURN) # só o contorno, sem o branco
+	if burn > 0.004:
+		_cover(burn)
+	elif not _covered.is_empty():
+		_uncover()
+
+
+func _cover(burn: float) -> void:
+	if _overlay == null:
+		_overlay = ShaderMaterial.new()
+		_overlay.shader = KINDLE
+	_overlay.set_shader_parameter("heat", burn)
+	_overlay.set_shader_parameter("tint", _glow_color() if not form.is_empty() else Color("ffd9a0"))
+	if _covered.is_empty():
+		for found in _actor._body.find_children("*", "MeshInstance3D", true, false) + _actor._legs[0].find_children("*", "MeshInstance3D", true, false) \
+				+ _actor._legs[1].find_children("*", "MeshInstance3D", true, false):
+			(found as MeshInstance3D).material_overlay = _overlay
+			_covered.append(found)
+
+
+func _uncover() -> void:
+	for node in _covered:
+		if is_instance_valid(node):
+			node.material_overlay = null
+	_covered.clear()
+
+
+## Começa ou termina uma pose. A mesma de novo só recomeça se for golpe (`restart`).
+func strike_pose(name: String, restart: bool = false) -> void:
+	if name == pose and not restart:
+		return
+	if name == "" and pose != "":
+		_out = 0.0
+	elif name != "":
+		_out = -1.0
+	pose = name
+	_clock = 0.0
+
+
+## Depois de a pose de sempre estar pronta (o ator chama no fim do `_animate`): leva o corpo aos alvos da pose de poder por IK.
+func apply(dt: float) -> void:
+	var a = _actor
+	if not form.is_empty():
+		if _on_rig != _rigged():
+			dress() # o corpo ganhou ou perdeu as juntas: as peças da mão e do pé mudam de nó
+		var glow: float = float(form.glow.strength)
+		if glow > 0.0:
+			a._shirt.emission = _glow_color() * glow * (0.30 + 0.06 * sin(_pulse * 5.0))
+	_clock += dt
+	var blown := 1.0 if pose == "charge" else (0.45 if not form.is_empty() else 0.0) # a energia sobe pelo cabelo
+	a._hair_mesh.rotation = Vector3(sin(_pulse * 23.0) * 0.045 - 0.03, 0, sin(_pulse * 17.0 + 1.0) * 0.05) * blown
+	if pose == "land" and _clock >= Poses.LAND_S:
+		strike_pose("")
+	if pose != "" or not _now.is_empty():
+		_pose(dt)
+	elif lift > 0.0:
+		_raise(lift)
+	if not _parts.is_empty():
+		_hang(dt)
+
+
+## Onde o corpo é desenhado: a posição do motor com a altura do voo.
+func drawn_at() -> Vector3:
+	return _actor.position + Vector3(0, lift * _actor.scale.y, 0)
+
+
+func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
+	_actor._body.position.y += by
+	for leg in _actor._legs:
+		leg.position.y += by
+	if _rigged():
+		_actor._rig._pelvis.position.y += by
+
+
+func _pose(dt: float) -> void:
+	var a = _actor
+	var base := _read()
+	if _now.is_empty():
+		_now = base
+	if pose != "":
+		var goal := _goal(pose, _clock, turn)
+		_grip(goal)
+		var w := 1.0 - exp(-float(Poses.RATE[pose]) * dt)
+		_mix(goal, w)
+	else:
+		_out += dt
+		if _out >= EXIT_S:
+			_now = {}
+			_shift = Vector3.ZERO
+			if lift > 0.0:
+				_raise(lift)
+			return
+		_mix(base, clampf(dt / maxf(EXIT_S - _out + dt, dt), 0.0, 1.0))
+	_draw(a, dt)
+
+
+func _goal(name: String, t: float, turning: float) -> Dictionary:
+	var goal := Poses.target(name, t, power, turning)
+	if other_hand and name in SIDED:
+		goal = Poses.mirror(goal)
+	if aim != null and name in AIMED:
+		var to: Vector3 = (aim - _actor.position) * Vector3(1, 0, 1)
+		if to.length() > AIM_MIN_U:
+			goal = Poses.face(goal, angle_difference(_actor.rotation.y, atan2(to.x, to.z)))
+	return goal
+
+
+## O que o corpo desenha agora, em alvos (para sair dele e voltar a ele sem estalo).
+func _read() -> Dictionary:
+	var a = _actor
+	var body: Transform3D = a._body.transform
+	var out := {"body": body.basis.orthonormalized().get_rotation_quaternion(), "head": a._head.quaternion, "hands": [], "feet": [], "soles": [], "knees": [Vector3(-0.15, 0, 1), Vector3(0.15, 0, 1)]}
+	out.hip = body * Vector3(0, Pose.HIP_Y, 0)
+	for i in 2:
+		var arm: Transform3D = body * a._arms[i].transform
+		var leg: Transform3D = a._legs[i].transform
+		if _rigged():
+			out.hands.append(arm * (Vector3(0, -Pose.UPPER_ARM, 0) + a._rig._elbows[i].basis * Vector3(0, -Pose.FOREARM, 0)))
+			var shin: Basis = leg.basis * a._rig._knees[i].basis
+			out.feet.append(leg * Vector3(0, -Pose.THIGH, 0) + shin * Vector3(0, -Pose.SHIN, 0))
+			out.soles.append((shin * a._rig._ankles[i].basis).orthonormalized().get_rotation_quaternion())
+		else:
+			out.hands.append(arm * Vector3(0, -0.31, 0))
+			out.feet.append(leg * Vector3(0, -0.34, 0))
+			out.soles.append(Quaternion.IDENTITY)
+	return out
+
+
+## Os ângulos do alvo viram o mesmo formato do lido; no ar a sola acompanha o tronco.
+func _grip(goal: Dictionary) -> void:
+	goal.body = Quaternion.from_euler(goal.body)
+	goal.head = Quaternion.from_euler(goal.head)
+	goal.soles = []
+	for i in 2:
+		var sole := Quaternion.from_euler(Vector3(goal.toes[i], goal.get("yaw", 0.0), 0))
+		goal.soles.append(goal.body * sole if pose in Poses.AIRBORNE else sole)
+
+
+func _mix(goal: Dictionary, w: float) -> void:
+	_now.hip = (_now.hip as Vector3).lerp(goal.hip, w)
+	_now.body = (_now.body as Quaternion).slerp(goal.body, w)
+	_now.head = (_now.head as Quaternion).slerp(goal.head, w)
+	for key in ["hands", "feet", "knees"]:
+		_now[key] = [(_now[key][0] as Vector3).lerp(goal[key][0], w), (_now[key][1] as Vector3).lerp(goal[key][1], w)]
+	_now.soles = [(_now.soles[0] as Quaternion).slerp(goal.soles[0], w), (_now.soles[1] as Quaternion).slerp(goal.soles[1], w)]
+
+
+## O ponto do boneco (o alvo da pose) no mundo, já com a altura do voo.
+func _world(p: Vector3, off: Vector3 = Vector3.ZERO) -> Vector3:
+	return _actor.position + _actor.basis * (p + Vector3(0, lift, 0)) + off
+
+
+## O tronco (do quadril ao alto da cabeça) e as pernas daquela pose, em trechos no mundo.
+func _bones(at: Dictionary) -> Array:
+	var size: float = _actor.scale.y
+	var turned := Basis(at.body as Quaternion)
+	var hip := _world(at.hip)
+	var neck := _world(at.hip + turned * (Vector3(0, 0.86, 0) - Vector3(0, Pose.HIP_Y, 0)))
+	var crown := _world(at.hip + turned * (Vector3(0, 0.90, 0) - Vector3(0, Pose.HIP_Y, 0) + Basis(at.head as Quaternion) * Vector3(0, 0.13, 0.02)))
+	return [[hip, neck, TRUNK_R * size], [neck, crown, TRUNK_R * size], [hip, _world(at.feet[0]), LEG_R * size], [hip, _world(at.feet[1]), LEG_R * size]]
+
+
+## A pose cabe aqui sem tirar o corpo do lugar? (quem voa deitado junto da fachada endireita)
+func cramped(name: String) -> bool:
+	if solids.is_empty():
+		return false
+	var goal := _goal(name, _clock if name == pose else 0.0, 0.0)
+	goal.body = Quaternion.from_euler(goal.body)
+	goal.head = Quaternion.from_euler(goal.head)
+	return Room.push(_world(Vector3.ZERO), _bones(goal), solids).length() > CRAMPED_U * _actor.scale.y
+
+
+## O corpo inteiro sai da parede de uma vez e volta aos poucos; depois cada mão que ainda entraria dobra o braço.
+func _fit(dt: float) -> Array:
+	var hands: Array = [_now.hands[0], _now.hands[1]]
+	if solids.is_empty() and _shift == Vector3.ZERO:
+		return hands
+	var home := _world(Vector3.ZERO)
+	_shift *= exp(-ROOM_BACK * dt)
+	if _shift.length() < 0.002:
+		_shift = Vector3.ZERO
+	var bones := _bones(_now).map(func(bone: Array) -> Array: return [bone[0] + _shift, bone[1] + _shift, bone[2]])
+	_shift += Room.push(home, bones, solids)
+	var inverse: Basis = _actor.basis.inverse()
+	for i in 2:
+		var shoulder: Vector3 = _now.hip + Basis(_now.body as Quaternion) * (_actor._arms[i].position - Vector3(0, Pose.HIP_Y, 0))
+		for _turn in (1 if _rigged() else 3): # o braço inteiro (corpo simples) não encolhe: gira até a ponta caber
+			if not _rigged():
+				hands[i] = shoulder + (hands[i] - shoulder).normalized() * 0.36
+			hands[i] += inverse * Room.push(home, [[_world(shoulder, _shift), _world(hands[i], _shift), HAND_R * _actor.scale.y]], solids)
+	return hands
+
+
+## O lado para onde o cotovelo aponta: o de sempre, ou o primeiro que não entra em nada.
+func _elbow(i: int, arm: Vector3, hand: Vector3) -> Dictionary:
+	var side := -1.0 if i == 0 else 1.0
+	var first := {}
+	for pole in [Vector3(side * 0.6, -0.55, -0.55), Vector3(side * 0.1, -0.7, -0.7), Vector3(-side * 0.3, -0.9, 0.3), Vector3(0, 0.2, -1), Vector3(0, 0.8, 0.6)]:
+		var sol := Pose.solve_limb(hand, Pose.UPPER_ARM, Pose.FOREARM + 0.01, pole)
+		if first.is_empty():
+			first = sol
+		if solids.is_empty():
+			return sol
+		var joint: Vector3 = _actor._body.transform * (arm + sol.basis * Vector3(0, -Pose.UPPER_ARM, 0))
+		var at: Vector3 = _actor.position + _actor.basis * joint
+		if Room.push(_world(Vector3.ZERO), [[at, at, HAND_R * _actor.scale.y]], solids) == Vector3.ZERO:
+			return sol
+	return first
+
+
+## Com os membros no lugar, o que ainda entraria (cotovelo, joelho, ombro, ponta do pé, barra do casaco) leva o corpo junto para fora.
+func _settle_joints(a, rig, hip: Vector3) -> Vector3:
+	var size: float = a.scale.y
+	var at := func(p: Vector3) -> Vector3: return a.position + a.basis * p
+	var body: Transform3D = a._body.transform
+	var wide := 0.13
+	var skirt: Vector3 = hip + body.basis * Vector3(0, -0.10, 0)
+	if rig != null and rig._hem.visible: # a barra do casaco abre com a passada (`_fold_hem`)
+		wide = rig._hem_r * maxf(rig._hem.scale.x, 1.15)
+		skirt = hip + body.basis * Vector3(0, 0.07 - rig._hem_len, 0)
+	var bones: Array = [[at.call(body * a._arms[0].position), at.call(body * a._arms[1].position), 0.075 * size], [at.call(hip), at.call(skirt), wide * size]]
+	for i in 2:
+		var arm: Transform3D = body * a._arms[i].transform
+		var leg: Transform3D = a._legs[i].transform
+		if rig == null:
+			bones.append([at.call(arm.origin), at.call(arm * Vector3(0, -0.36, 0)), HAND_R * size])
+			bones.append([at.call(leg.origin), at.call(leg * Vector3(0, -0.36, 0)), LEG_R * size])
+			continue
+		var elbow: Vector3 = arm * Vector3(0, -Pose.UPPER_ARM, 0)
+		var knee: Vector3 = leg * Vector3(0, -Pose.THIGH, 0)
+		var shin: Basis = leg.basis * rig._knees[i].basis
+		var ankle: Vector3 = knee + shin * Vector3(0, -Pose.SHIN, 0)
+		var sole: Basis = shin * rig._ankles[i].basis
+		bones.append([at.call(arm.origin), at.call(elbow), SLEEVE_R * size])
+		bones.append([at.call(elbow), at.call(elbow + arm.basis * rig._elbows[i].basis * Vector3(0, -Pose.FOREARM - 0.05, 0)), HAND_R * size])
+		bones.append([at.call(leg.origin), at.call(knee), LEG_R * size])
+		bones.append([at.call(knee), at.call(ankle), LEG_R * size])
+		bones.append([at.call(ankle + sole * Vector3(0, 0, -0.03)), at.call(ankle + sole * Vector3(0, 0, 0.12)), 0.045 * size])
+	var out := Room.push(_world(Vector3.ZERO), bones, solids)
+	if out == Vector3.ZERO:
+		return out
+	_shift += out
+	var by: Vector3 = a.basis.inverse() * out
+	a._body.position += by
+	for leg in a._legs:
+		leg.position += by
+	return by
+
+
+func _draw(a, dt: float) -> void:
+	var rig = a._rig if _rigged() else null
+	var hands := _fit(dt)
+	var off: Vector3 = Vector3(0, lift, 0) + a.basis.inverse() * _shift
+	var turned := Basis(_now.body as Quaternion)
+	var hip: Vector3 = _now.hip + off
+	var leg_x: float = rig._leg_x if rig != null else a.LEG_X
+	a._body.rotation = turned.get_euler()
+	a._body.position = hip - turned * Vector3(0, Pose.HIP_Y, 0)
+	a._head.rotation = Basis(_now.head as Quaternion).get_euler()
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		var arm: Node3D = a._arms[i]
+		var hand: Vector3 = a._body.transform.affine_inverse() * (hands[i] + off) - arm.position
+		var root: Vector3 = hip + turned * Vector3(side * leg_x, 0, 0)
+		var foot: Vector3 = _now.feet[i] + off
+		foot.y = maxf(foot.y, _sole_need(Basis(_now.soles[i] as Quaternion)))
+		var leg: Node3D = a._legs[i]
+		leg.position = root
+		if rig == null:
+			arm.basis = _point(hand)
+			leg.basis = _point(_clear_of_ground(foot - root, root.y))
+			continue
+		var sol := _elbow(i, arm.position, hand)
+		arm.basis = sol.basis
+		rig._elbows[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
+		sol = Pose.solve_limb(foot - root, Pose.THIGH, Pose.SHIN, turned * (_now.knees[i] as Vector3) if pose in Poses.AIRBORNE else _now.knees[i])
+		leg.basis = sol.basis
+		var knee := Basis(Vector3.RIGHT, float(sol.flex))
+		rig._knees[i].basis = knee
+		rig._ankles[i].basis = ((sol.basis as Basis) * knee).inverse() * Basis(_now.soles[i] as Quaternion)
+	if not solids.is_empty():
+		hip += _settle_joints(a, rig, hip)
+	if rig != null:
+		rig._pelvis.rotation = a._body.rotation
+		rig._pelvis.position = hip
+		if rig._hem.visible:
+			rig._drape_hem(a, false, not a.probe_now)
+			_fold_hem(rig)
+
+
+## A altura que o tornozelo precisa para a sola, girada assim, não passar do chão (o contorno de `NpcMesh.shoe`: calcanhar, planta e ponta).
+static func _sole_need(sole: Basis) -> float:
+	var need := Pose.ANKLE_H
+	for p in SOLE_POINTS:
+		need = maxf(need, -(sole * (p as Vector3)).y)
+	return need
+
+
+## A saia é um cone que não se dobra sozinho: a roda abre com a passada larga e a barra sobe acima do joelho que se ergue, em vez de a coxa
+## sair por dentro do pano.
+func _fold_hem(rig) -> void:
+	const THIGH_R := 0.07
+	const TOP := 0.07 ## o cós fica isto acima do quadril
+	const DEEP := 0.8 ## a roda é achatada na frente e atrás
+	const WIDEST := 1.4
+	var slope: float = (rig._hem_r - rig._hem_waist) / rig._hem_len
+	var inverse: Basis = _actor._body.basis.inverse()
+	var wide := 1.0
+	var length: float = rig._hem_len
+	for step_down in range(1, 9):
+		var v: float = (rig._hem_len - TOP) * step_down / 8.0
+		var need := 0.0
+		for i in 2:
+			var down: Vector3 = (inverse * _actor._legs[i].basis * Vector3.DOWN).normalized() # a coxa vista do tronco
+			var reach: float = minf(v / maxf(-down.y, 0.05), Pose.THIGH)
+			var x: float = (-1.0 if i == 0 else 1.0) * rig._leg_x + down.x * reach
+			need = maxf(need, sqrt(x * x + pow(down.z * reach / DEEP, 2.0)) + THIGH_R)
+		var ratio: float = need / (rig._hem_waist + slope * (v + TOP))
+		if ratio > WIDEST:
+			length = v + TOP - (rig._hem_len - TOP) / 8.0
+			break
+		wide = maxf(wide, ratio)
+	var free: Vector3 = _actor._torso_base
+	rig._hem.scale = Vector3(free.x * wide, minf(rig._hem.scale.y, clampf(length / rig._hem_len, 0.35, 1.0)), free.z * wide)
+	rig._hem_free = Vector3.ZERO # a pose de sempre refaz a dela
+
+
+## Membro inteiro (corpo simples): aponta a ponta para o alvo.
+static func _point(to: Vector3) -> Basis:
+	return Basis(Quaternion(Vector3.DOWN, to.normalized())) if to.length_squared() > 0.0001 else Basis()
+
+
+## A perna inteira não dobra: abre o que for preciso para a ponta não passar do chão.
+static func _clear_of_ground(to: Vector3, height: float) -> Vector3:
+	var dir := to.normalized()
+	var most := clampf((height - 0.055) / 0.36, 0.0, 1.0)
+	if -dir.y <= most:
+		return dir
+	var flat := Vector2(dir.x, dir.z)
+	flat = (flat if flat.length() > 0.01 else Vector2(0, 1)).normalized() * sqrt(1.0 - most * most)
+	return Vector3(flat.x, -most, flat.y)
+
+
+## A capa pende do ombro no mundo, não no tronco: abre para trás com a velocidade e nunca encosta no chão.
+func _hang(dt: float) -> void:
+	var a = _actor
+	if dt > 0.0:
+		var v := 0.0 if _last_at == Vector3.INF else minf(a.position.distance_to(_last_at) / dt, 12.0)
+		_speed = Pose.approach(_speed, v, 5.0, dt)
+	_last_at = a.position
+	for entry in _parts:
+		if entry[1].shape != "cape" or not is_instance_valid(entry[0]):
+			continue
+		var node: MeshInstance3D = entry[0]
+		var at: Vector3 = a._body.transform * node.position
+		var length: float = entry[1].size.y
+		var open: float = 0.10 + 0.05 * sin(_pulse * 2.1) + clampf(_speed * 0.16, 0.0, 1.15)
+		var room: float = at.y - CAPE_CLEAR - 0.03
+		if room < length: # agachado ou no chão: a barra arrasta para trás, por cima dele
+			open = maxf(open, acos(clampf(room / length, -1.0, 1.0)))
+		var body: Basis = a._body.basis.orthonormalized()
+		var lean := body.get_euler().x
+		if a._body.basis.y.y < 0.75: # deitado no voo: o pano segue as costas
+			open = maxf(open, lean + 0.10 + 0.06 * sin(_pulse * 7.0))
+		node.basis = body.inverse() * Basis(Vector3.UP, 0.0) * Basis(Vector3.RIGHT, open)
+
+
+## ---- onde os efeitos nascem -----------------------------------------------------------------------------------------------
+
+## Ponto do corpo no mundo, relativo a `actor.position` (`PowerLayer._socket`).
+static func socket(a, name: String) -> Vector3:
+	var at := Vector3.ZERO
+	match name:
+		"chest":
+			at = a._body.transform * Vector3(0, 0.68, 0.02)
+		"eyes":
+			at = a._body.transform * (a._head.transform * Vector3(0, 0.026, 0.12))
+		"hands":
+			var ends: Array = []
+			for i in 2:
+				var arm: Transform3D = a._body.transform * a._arms[i].transform
+				var end := Vector3(0, -0.36, 0)
+				if a._rig != null and a._rig.active:
+					end = Vector3(0, -Pose.UPPER_ARM, 0) + a._rig._elbows[i].basis * Vector3(0, -Pose.FOREARM - 0.05, 0)
+				ends.append(arm * end)
+			# só a pose de disparo junta as duas mãos; em qualquer outra o meio delas é a barriga: sai da mão que lança
+			at = (ends[0] + ends[1]) * 0.5 if a.power != null and a.power.pose == "fire" else ends[0 if a.power != null and a.power.other_hand else 1]
+			at += Basis(Vector3.UP, a._body.rotation.y) * Vector3(0, 0, 0.05)
+	return a.basis * at
