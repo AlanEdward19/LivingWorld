@@ -1,0 +1,80 @@
+using LivingWorld.Tests.Shared.Performance;
+using static LivingWorld.Tests.Shared.Performance.SystemCostRatchet;
+
+namespace LivingWorld.Tests.Unit.Performance;
+
+/// <summary>#158: a catraca de custo por sistema. No gate, a regra e a alocação (não dependem do relógio); o tempo e o par de mutação ficam na fase
+/// quieta (<c>SystemCostTests</c>, LongRunning).</summary>
+public class SystemCostRatchetTests
+{
+    private static Dictionary<string, Cost> Costs(double decision = 7, double crime = 0.2, double bytes = 1000) => new()
+    {
+        ["decision"] = new(decision, bytes),
+        ["crime"] = new(crime, 200),
+        [Outside] = new(0.1, 0),
+        [Total] = new(decision + crime + 0.1, bytes + 200),
+    };
+
+    private static string[] Names(IEnumerable<string> failures) => failures.Select(f => f[..f.IndexOf(':')]).ToArray();
+
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void Each_system_stays_on_its_recorded_allocation_at_one_thousand()
+    {
+        var sample = Measure(ScaleScenarioFixture.PopulationSmall, rounds: 1);
+        var failures = BytesFailures(sample.Systems, Recorded(ScaleScenarioFixture.PopulationSmall));
+        Assert.True(failures.Count == 0, Message(failures));
+    }
+
+    [Fact]
+    public void The_same_cost_and_the_noise_inside_the_slack_pass()
+    {
+        Assert.Empty(TimeFailures(Costs(), Costs()));
+        Assert.Empty(TimeFailures(Costs(7 * 1.2, 0.2 * 1.6), Costs())); // o pequeno oscila mais: o piso (1% do tick) o cobre
+        Assert.Empty(BytesFailures(Costs(bytes: 1030), Costs()));
+    }
+
+    [Fact]
+    public void The_system_that_got_slower_is_named_and_the_others_are_not()
+    {
+        Assert.Equal(["crime"], Names(TimeFailures(Costs(crime: 0.6), Costs())));
+        Assert.Equal(["decision", Total], Names(TimeFailures(Costs(decision: 10), Costs())));
+        Assert.Contains(Total, Names(BytesFailures(Costs(bytes: 1100), Costs())));
+    }
+
+    [Fact]
+    public void One_system_getting_faster_fails_nobody_and_says_the_ceiling_can_come_down()
+    {
+        Assert.Empty(TimeFailures(Costs(decision: 3), Costs()));
+        Assert.Contains("decision", TimeGains(Costs(decision: 3), Costs()));
+    }
+
+    [Fact]
+    public void Allocating_less_beyond_the_slack_asks_to_lower_the_ceiling()
+    {
+        var failures = BytesFailures(Costs(bytes: 700), Costs());
+        Assert.Contains("decision", Names(failures));
+        Assert.All(failures, f => Assert.Contains(RecordVariable + "=bytes", f));
+    }
+
+    [Fact]
+    public void A_new_system_with_real_cost_fails_until_it_enters_the_baseline()
+    {
+        var actual = Costs();
+        actual["novo"] = new(0.5, 0);
+        Assert.Equal(["novo"], Names(TimeFailures(actual, Costs())));
+    }
+
+    [Fact]
+    public void Recording_only_lowers_a_ceiling_adds_the_new_and_drops_the_gone()
+    {
+        var actual = Costs(decision: 9, crime: 0.1);
+        actual["novo"] = new(0.5, 10);
+        var recorded = Costs();
+        recorded["foi embora"] = new(1, 1);
+
+        var kept = Tighten(actual, recorded);
+
+        Assert.Equal((7.0, 0.1, 0.5, false), (kept["decision"].Time, kept["crime"].Time, kept["novo"].Time, kept.ContainsKey("foi embora")));
+    }
+}

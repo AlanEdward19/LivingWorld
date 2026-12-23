@@ -3,9 +3,12 @@
 # Uso: bash scripts/profile.sh [--pop N] [--ticks N] [--village ANOS]   (padrão: 1000 NPCs, 720 ticks, fixture de escala, seed 42)
 # --village ANOS: a vila padrão (ScenarioRunner.Create(42)) depois de ANOS anos, o mundo dos testes de cenário (AD-167).
 # LW_PROFILE_POWERS=1 liga os poderes do cenário de referência (AD-156).
-# Não é gate. Para comparar antes/depois com mediana use scripts/compare-simulation-cost.sh.
+# As parcelas fecham com o total; o que o relógio gasta sem sistema aparece como "fora dos sistemas". Não é gate: o teto por sistema é o
+# SystemCostTests (docs/domain/system-costs.md). Para comparar antes/depois com mediana use scripts/compare-simulation-cost.sh.
+# Mede em regime (JIT sem atraso de contagem, #158) e imprime o modo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export DOTNET_TC_CallCountingDelayMs="${DOTNET_TC_CallCountingDelayMs-0}"
 POP=1000; TICKS=720; VILLAGE=0
 while [ $# -gt 0 ]; do case "$1" in
   --pop) POP="${2:?--pop exige um número}"; shift;;

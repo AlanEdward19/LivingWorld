@@ -50,6 +50,7 @@ public sealed class SystemProfiler
         public double MicrosPerAliveNpcTick => TotalMilliseconds * 1000.0 / Math.Max(1, AliveNpcTicks);
         public double BytesPerAliveNpcTick => (double)TotalAllocatedBytes / Math.Max(1, AliveNpcTicks);
         public double OutsideSystemsMilliseconds => TotalMilliseconds - Systems.Sum(s => s.Milliseconds);
+        public long OutsideSystemsBytes => TotalAllocatedBytes - Systems.Sum(s => s.AllocatedBytes);
 
         public string Format(int top = 12)
         {
@@ -62,9 +63,14 @@ public sealed class SystemProfiler
                 sb.Append("  ").Append(group.Key.ToString().PadRight(18)).AppendLine(string.Join(" ", group
                     .OrderByDescending(k => k.Value)
                     .Select(k => string.Create(inv, $"{k.Key.During?.ToString() ?? "-"}={k.Value}"))));
-            foreach (var s in Systems.OrderByDescending(s => s.Milliseconds).Take(top))
-                sb.AppendLine(inv, $"  {s.Name,-34} {s.Frequency,-8} {s.Milliseconds,9:F1} ms {100 * s.Milliseconds / TotalMilliseconds,5:F1}%  {s.AllocatedBytes / 1024,9} KB {100.0 * s.AllocatedBytes / Math.Max(1, TotalAllocatedBytes),5:F1}%  chamadas={s.Calls}");
-            sb.AppendLine(inv, $"  {"(fora dos sistemas)",-34} {"",-8} {OutsideSystemsMilliseconds,9:F1} ms {100 * OutsideSystemsMilliseconds / TotalMilliseconds,5:F1}%");
+            // as parcelas fecham com o total: os primeiros um a um, a soma dos demais, e o que o relógio gasta fora deles
+            var ranked = Systems.OrderByDescending(s => s.Milliseconds).ToList();
+            foreach (var s in ranked.Take(top)) Line(s.Name, s.Frequency.ToString(), s.Milliseconds, s.AllocatedBytes, $"  chamadas={s.Calls}");
+            if (ranked.Count > top) Line($"(outros {ranked.Count - top} sistemas)", "", ranked.Skip(top).Sum(s => s.Milliseconds), ranked.Skip(top).Sum(s => s.AllocatedBytes));
+            Line("(fora dos sistemas)", "", OutsideSystemsMilliseconds, OutsideSystemsBytes);
+            Line("(total)", "", TotalMilliseconds, TotalAllocatedBytes);
+            void Line(string name, string frequency, double ms, long bytes, string tail = "") =>
+                sb.AppendLine(inv, $"  {name,-34} {frequency,-8} {ms,9:F1} ms {100 * ms / TotalMilliseconds,5:F1}%  {bytes / 1024,9} KB {100.0 * bytes / Math.Max(1, TotalAllocatedBytes),5:F1}%{tail}");
             return sb.ToString();
         }
     }
@@ -73,30 +79,32 @@ public sealed class SystemProfiler
     public static WorldClock Wrap(WorldClock clock) =>
         new(clock.Systems.Select(s => (ISimulationSystem)new Timed(s)).ToList(), clock.MaxIterationsPerTick);
 
-    /// <summary>Aquece, zera os contadores e mede <paramref name="ticks"/> ticks.</summary>
-    public static Report Measure(WorldState world, WorldClock clock, int warmupTicks, int ticks)
+    /// <summary>Aquece, zera os contadores e mede <paramref name="ticks"/> ticks. <paramref name="beforeTick"/> roda fora da conta (a referência
+    /// da máquina, medida entre os ticks: <see cref="SystemCostRatchet"/>).</summary>
+    public static Report Measure(WorldState world, WorldClock clock, int warmupTicks, int ticks, Action<int>? beforeTick = null)
     {
         var profiled = Wrap(clock);
         profiled.Run(world, warmupTicks);
         foreach (Timed t in profiled.Systems.Cast<Timed>()) { t.Ticks = 0; t.AllocatedBytes = 0; t.Calls = 0; }
         world.WakeCounters.Reset();
 
-        long alive = 0, bytes = GC.GetAllocatedBytesForCurrentThread();
-        var sw = Stopwatch.StartNew();
+        long alive = 0, allocated = 0, elapsed = 0;
         for (int i = 0; i < ticks; i++)
         {
+            beforeTick?.Invoke(i);
             alive += world.AliveNpcIndex.Alive.Count();
+            long bytes = GC.GetAllocatedBytesForCurrentThread(), started = Stopwatch.GetTimestamp();
             profiled.Tick(world);
+            elapsed += Stopwatch.GetTimestamp() - started;
+            allocated += GC.GetAllocatedBytesForCurrentThread() - bytes;
         }
-        sw.Stop();
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
 
         var systems = profiled.Systems.Cast<Timed>()
             .Select(t => new SystemCost(t.Name, t.Frequency, t.Ticks * 1000.0 / Stopwatch.Frequency, t.AllocatedBytes, t.Calls))
             .ToList();
         var counters = world.WakeCounters;
         return new Report(
-            ticks, alive, sw.Elapsed.TotalMilliseconds, allocated, systems, counters.Wakes, counters.WakesWithoutEffect,
+            ticks, alive, elapsed * 1000.0 / Stopwatch.Frequency, allocated, systems, counters.Wakes, counters.WakesWithoutEffect,
             Enum.GetValues<WakeCause>().ToDictionary(c => c, counters.ScheduledBy),
             world.Relationships.Count, world.AliveNpcIndex.Alive.Count(),
             (from cause in Enum.GetValues<WakeCause>()
