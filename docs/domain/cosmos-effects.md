@@ -3,6 +3,7 @@
 `CosmosSystem` (diário) calcula a janela seguinte uma vez por ano e anota só o que se vê ou se sente do lugar do mundo. No dia, `SkyDamage`
 aplica pelos sistemas que já existem; antes dele, um evento marcado não muda nada na vida de ninguém. Mundo sem o bloco `Cosmos` sai na primeira linha; com o bloco e o céu calmo, o resto do mundo fica
 idêntico byte a byte. O lugar do mundo é `Climate.Weather.LatitudeDeg` e `Planet.Tectonics.SiteLongitudeDeg`.
+Longitude pedida no mar: ao criar o mundo, a da terra mais próxima fica gravada no lugar dela; ao abrir, nada se refaz (#876).
 
 | No céu | No mundo |
 |---|---|
