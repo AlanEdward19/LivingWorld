@@ -321,7 +321,7 @@ func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 ## #782: o pulo é deste mundo: fora dele (o menu, outro mundo) ninguém some.
 func _exit_tree() -> void:
 	NpcActor.world_skips = false
-	NpcActor.world_jumped = false
+	NpcActor.world_leaps = false
 
 
 func _init() -> void:
@@ -808,7 +808,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	NpcActor.world_tick = clock.tick
 	_skip_left = SkipVeil.tail(clock.rate, clock.paused, _skip_left, delta) # #782
 	NpcActor.world_skips = _skip_left > 0.0
-	NpcActor.world_jumped = clock.leapt
+	NpcActor.world_leaps = NpcActor.world_skips or clock.leapt
 	clock.leapt = false
 	if not _finishing.is_empty():
 		_settle_finished()

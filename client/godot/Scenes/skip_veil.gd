@@ -25,19 +25,19 @@ var _gone := 0.0
 var _parts: Array = []
 
 
-## Um quadro do boneco com o pulo em curso (ou ainda sumindo/voltando). `actor.move_frame` é o movimento de sempre.
+## Um quadro do boneco com o pulo em curso (ou ainda sumindo/voltando). `advance_motion(dt, true)` é o movimento de sempre.
 static func step(actor, dt: float) -> void:
 	var veil = actor.veil
 	if veil == null:
 		var was: Vector3 = actor.position
 		var turned: float = actor.rotation.y
 		var far: bool = actor.world_skips and actor.trip_left() > Grid.units(LIMIT_M)
-		actor.move_frame(dt)
+		actor.advance_motion(dt, true)
 		if far or actor.position.distance_to(was) > Grid.units(LIMIT_M):
 			start(actor, was, turned)
 		return
 	if actor.driven: # quem manda na posição é a mão do jogador e o motor: aqui só aparece aos poucos
-		actor.move_frame(dt)
+		actor.advance_motion(dt, true)
 		if veil.phase == GONE and veil._gone < GONE_S:
 			veil._gone += dt
 			return
@@ -63,7 +63,7 @@ static func step(actor, dt: float) -> void:
 		IN:
 			var was: Vector3 = actor.position
 			var turned: float = actor.rotation.y
-			actor.move_frame(dt)
+			actor.advance_motion(dt, true)
 			if actor.position.distance_to(was) > Grid.units(LIMIT_M) or (actor.world_skips and actor.trip_left() > Grid.units(LIMIT_M)):
 				veil.phase = OUT # o pulo recomeçou com ele voltando
 				veil.at = was
