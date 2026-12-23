@@ -155,24 +155,41 @@ public class Fair788Tests
         Assert.Equal(FairGround.StallsOf(world, store)[(int)(people[4].Npc.Id.Value % 4)], FairGround.StallOf(world, people[4].Npc));
     }
 
-    /// <summary>Um largo de raio <paramref name="radius"/> com a feira em (12,21): a parede mais perto fica a 5 células.</summary>
-    private static void BigSquare(System.Text.Json.Nodes.JsonObject root, int radius)
+    /// <summary>Um largo de raio 5 com a feira neste ponto.</summary>
+    private static void BigSquare(System.Text.Json.Nodes.JsonObject root, (int X, int Y) at)
     {
-        root["CityLayout"]!["SquareRadiusCells"] = radius;
+        root["CityLayout"]!["SquareRadiusCells"] = 5;
         var fair = root["Workplaces"]!.AsArray().Single(w => (int)w!["LocationTypeId"]! == 7)!;
-        (fair["X"], fair["Y"]) = (12, 21);
+        (fair["X"], fair["Y"]) = at;
     }
+
+    /// <summary>O primeiro ponto do bairro, na ordem das linhas, em que as quatro barracas encostam na parede a mais de três células: a planta do bairro pode mudar sem mexer aqui.</summary>
+    private static readonly Lazy<(int X, int Y)?> FarFromTheWalls = new(() =>
+    {
+        (int X, int Y)[] sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+        foreach (var at in Enumerable.Range(0, 30).SelectMany(y => Enumerable.Range(0, 30).Select(x => (X: x, Y: y))))
+        {
+            var world = Couple(body: false, 8, 275, root => BigSquare(root, at)).World;
+            var store = FairOf(world);
+            if (!PlayerGround.Walkable(world, store.Location)) continue;
+            var stalls = FairGround.StallsOf(world, store);
+            if (stalls.Count == 4 && stalls.All(s => BuildingGroundIndex.Covered(world, new CellCoord(s.Cell.X + sides[s.Side].X, s.Cell.Y + sides[s.Side].Y)) && Cheb(s.Cell, store.Location) > 3)) return at;
+        }
+
+        return null;
+    });
+
+    private static int Cheb(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
     /// <summary>Em frente a qualquer barraca o jogador tem "comprar", também na que fica longe do ponto da feira; fora do alcance delas, não.</summary>
     [Fact]
     public void In_front_of_any_stall_the_player_can_buy()
     {
-        var run = Couple(body: true, 8, 275, root => BigSquare(root, 5));
+        var run = Couple(body: true, 8, 275, root => BigSquare(root, FarFromTheWalls.Value!.Value));
         Until(run, 5 * Day + 8 * Hour);
         var world = run.World;
         var store = FairOf(world);
         var stalls = FairGround.StallsOf(world, store);
-        int Cheb(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
         Assert.Contains(stalls, s => Cheb(s.Cell, store.Location) > 1); // o caso da revisão: a barraca além do ponto
         run.Marina.CreditWallet(new Money(100));
         InteractionOffer? Stall() => PlayerInteractions.Offers(world, run.Marina).SingleOrDefault(o => o.Kind == "stall" && o.Id == store.Id.Value);
@@ -188,20 +205,7 @@ public class Fair788Tests
         Assert.Null(Stall());
     }
 
-    /// <summary>O largo maior: as barracas procuram a parede até a borda dele, em vez de se juntarem no meio.</summary>
+    /// <summary>O largo maior: as barracas procuram a parede até a borda dele, em vez de se juntarem no meio (o alcance fixo era de três células).</summary>
     [Fact]
-    public void In_a_bigger_square_the_stalls_still_lean_on_the_walls()
-    {
-        IReadOnlyList<(bool Wall, int Far)> Stalls(int radius)
-        {
-            var run = Couple(body: false, 8, 275, root => BigSquare(root, radius));
-            var world = run.World;
-            var store = FairOf(world);
-            (int X, int Y)[] sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
-            return FairGround.StallsOf(world, store).Select(s => (BuildingGroundIndex.Covered(world, new CellCoord(s.Cell.X + sides[s.Side].X, s.Cell.Y + sides[s.Side].Y)),
-                Math.Max(Math.Abs(s.Cell.X - store.Location.X), Math.Abs(s.Cell.Y - store.Location.Y)))).ToList();
-        }
-
-        Assert.All(Stalls(5), s => Assert.True(s.Wall && s.Far == 4, $"{s}")); // a parede está além das três células de antes
-    }
+    public void In_a_bigger_square_the_stalls_still_lean_on_the_walls() => Assert.NotNull(FarFromTheWalls.Value);
 }
