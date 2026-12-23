@@ -38,6 +38,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (!MayLeave(world, rules, npc, now)) continue;
+            if (LivingWorld.Simulation.Population.Trades.TradeWork.Sustains(world, npc)) continue; // #96: vive da obra ou da pesca daqui
             vacancies ??= VacancyIndex.BuildForTick(world);
             // AD-149: só conta a vaga que o contrataria (ofício dele, folha paga, a encomenda ou a terra pedem a mão); antes
             // qualquer vaga aberta segurava, e a forja de 40 vagas que só contrata pela encomenda segurava todo mundo

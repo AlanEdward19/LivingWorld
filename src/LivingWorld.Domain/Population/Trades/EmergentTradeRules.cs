@@ -34,7 +34,7 @@ public sealed record EmergentTradeRules
     /// <summary>Meses sem ninguém vivo que exerça o ofício até ele ser esquecido (volta se a prática voltar).</summary>
     public int ForgetAfterMonths { get; init; } = 60;
 
-    /// <summary>Máximo de ofícios nascidos no mundo.</summary>
+    /// <summary>Máximo de ofícios nascidos vivos ao mesmo tempo (os esquecidos não contam).</summary>
     public int MaxTrades { get; init; } = 12;
 
     /// <summary>O primeiro campo fora do limite (nulo = válido).</summary>

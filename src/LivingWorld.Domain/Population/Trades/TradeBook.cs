@@ -21,6 +21,9 @@ public sealed class TradePractice
     public string Key { get; set; } = "";
     public int Months { get; set; }
     public int Hours { get; set; }
+
+    /// <summary>Meses seguidos sem as horas do mínimo: 0 = no último mês contado a pessoa viveu disso.</summary>
+    public int Idle { get; set; }
 }
 
 /// <summary>Um ofício que nasceu neste mundo. Só ids e números: o nome é apresentação (rótulo volátil).</summary>
@@ -34,6 +37,10 @@ public sealed class EmergentTrade
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? LocationTypeId { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Activity { get; set; }
+
+    /// <summary>O salário do mês no lugar; nulo no trabalho sem lugar, que se paga na hora (a obra, por hora que rende) ou em peixe. Guardado
+    /// aqui porque o ofício esquecido sai da tabela de salários e volta com o mesmo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Wage { get; set; }
 
     /// <summary>O ofício do lugar de que este saiu; nulo sem lugar.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FromProfessionId { get; set; }
@@ -69,8 +76,24 @@ public sealed class TradeBook
     public EmergentTrade? Find(int professionId) => Trades.Find(t => t.ProfessionId == professionId);
     public EmergentTrade? FindKey(string key) => Trades.Find(t => t.Key == key);
 
+    /// <summary>Quantos ofícios nascidos existem hoje (os esquecidos não contam).</summary>
+    [JsonIgnore] public int Living => Trades.Count(t => !t.Forgotten);
+
     /// <summary>A prática da pessoa nesta chave, criada na primeira vez.</summary>
     public TradePractice Practice(long npc, string key)
+    {
+        int at = IndexOf(npc, key);
+        if (at >= 0) return Practices[at];
+        var practice = new TradePractice { Npc = npc, Key = key };
+        Practices.Insert(~at, practice);
+        return practice;
+    }
+
+    /// <summary>A prática da pessoa nesta chave (nula se não há).</summary>
+    public TradePractice? FindPractice(long npc, string key) => IndexOf(npc, key) is >= 0 and var at ? Practices[at] : null;
+
+    /// <summary>A posição, ou o complemento de onde ela entraria.</summary>
+    private int IndexOf(long npc, string key)
     {
         int low = 0, high = Practices.Count;
         while (low < high)
@@ -78,11 +101,9 @@ public sealed class TradeBook
             int middle = (low + high) / 2;
             var at = Practices[middle];
             int order = at.Npc != npc ? at.Npc.CompareTo(npc) : string.CompareOrdinal(at.Key, key);
-            if (order == 0) return at;
+            if (order == 0) return middle;
             if (order < 0) low = middle + 1; else high = middle;
         }
-        var practice = new TradePractice { Npc = npc, Key = key };
-        Practices.Insert(low, practice);
-        return practice;
+        return ~low;
     }
 }

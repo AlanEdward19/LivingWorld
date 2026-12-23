@@ -49,6 +49,10 @@ public sealed class SkillPracticeSystem : ISimulationSystem
 
             double gain = PracticeGain(world, rules, npc, skillType);
             npc.GainSkill(skillType, gain, rules.Cap);
+            // #96: quem exerce a junção segue fazendo o trabalho do lugar: a habilidade de origem cresce junto (a peça, o negócio próprio e a obra leem ela)
+            if (rules.PartsBySkill?.ContainsKey(skillType.Id) == true && world.TradeBook?.Find(npc.Profession.Id)?.FromProfessionId is { } from
+                && rules.SkillByProfession.TryGetValue(from, out var source) && source != skillType)
+                npc.GainSkill(source, PracticeGain(world, rules, npc, source), rules.Cap);
         }
     }
 
