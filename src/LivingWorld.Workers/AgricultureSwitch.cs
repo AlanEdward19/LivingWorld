@@ -53,6 +53,14 @@ public static class AgricultureSwitch
         // AD-155: só para medir: E20 desligado (o dono larga a oficina como no AD-152) e o crédito todo desligado
         if (keys.Contains("noownerkeeps")) { econ = econ with { Venture = econ.Venture! with { OwnerKeepsShop = false } }; changed = true; }
         if (keys.Contains("nocredit")) { econ = econ with { Credit = null }; changed = true; }
+        // #168: circ liga o destino da moeda (nocirc desliga); nowares, noore, nocommonfarm e nopurse tiram uma peça; coin reparte a moeda inicial
+        if (keys.Contains("circ")) { econ = econ with { Circulation = CirculationRules.Default }; changed = true; }
+        if (keys.Contains("nocirc")) { econ = econ with { Circulation = null }; changed = true; }
+        if (keys.Contains("nowares")) { econ = econ with { Circulation = econ.Circulation! with { HomeWares = null } }; changed = true; }
+        if (keys.Contains("noore")) { econ = econ with { Circulation = econ.Circulation! with { Ore = null } }; changed = true; }
+        if (keys.Contains("nocommonfarm")) { econ = econ with { Circulation = econ.Circulation! with { CommonFarm = null } }; changed = true; }
+        if (keys.Contains("nopurse")) { econ = econ with { Circulation = econ.Circulation! with { CityPurse = null } }; changed = true; }
+        if (keys.Contains("coin")) { econ = econ with { InitialCoin = new InitialCoinRules() }; changed = true; }
         return changed ? econ : null;
     }
 }

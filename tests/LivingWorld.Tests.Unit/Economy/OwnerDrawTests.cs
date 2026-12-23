@@ -29,7 +29,7 @@ public sealed class OwnerDrawTests
         var forge = world.Workplaces.First(w => w.LocationType.Id == 2);
         long owner = forge.Owner is { } id ? world.FindNpc(id)!.Wallet.Amount : 0;
         long cities = world.Cities.Sum(c => c.Treasury.Amount);
-        long total = world.Workplaces.Sum(w => w.Treasury.Amount) + cities + world.Npcs.Sum(n => n.Wallet.Amount);
+        long total = world.Workplaces.Sum(w => w.Treasury.Amount) + cities + world.Npcs.Sum(n => n.Wallet.Amount) + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // #168: e o jornal guardado na obra da cidade
         return new Observed(farm.Treasury.Amount, LivingWorld.Simulation.Economy.Labor.Payroll.WorkingReserve(world, farm), forge.Treasury.Amount,
             cities, owner, total, sink.Draws);
     }
@@ -99,7 +99,7 @@ public sealed class OwnerDrawTests
     public void Money_is_conserved_every_day_across_the_monthly_draw()
     {
         var (world, clock) = ScenarioRunner.Create(seed: 9, initialPopulation: 30);
-        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
+        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount) + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // #168: e o jornal guardado na obra da cidade
         long initial = Total();
         for (int day = 0; day < 62; day++)
         {
@@ -108,11 +108,13 @@ public sealed class OwnerDrawTests
         }
     }
 
-    /// <summary>A fazenda sem dono é da cidade também no prejuízo: abaixo da reserva, o tesouro a recompõe no fim do mês.</summary>
+    /// <summary>A fazenda sem dono é da cidade também no prejuízo: abaixo da reserva, o tesouro a recompõe no fim do mês. Vale sem a regra
+    /// da fazenda comum (#168), que fecha a conta sozinha: ali a cidade só cobre a emergência (CirculationTests).</summary>
     [Fact]
     public void The_city_tops_up_its_ownerless_farm_to_the_reserve()
     {
-        var (world, clock) = ScenarioRunner.Create(seed: 9, initialPopulation: 30);
+        var rules = ScenarioRunner.DefaultEconomyRules with { Circulation = ScenarioRunner.DefaultEconomyRules.Circulation! with { CommonFarm = null } };
+        var (world, clock) = ScenarioRunner.Create(seed: 9, initialPopulation: 30, economyRules: rules);
         var farm = world.Workplaces.First(w => w.LocationType.Id == 1);
         var city = world.Cities.First(c => c.Id == farm.City);
         long moved = farm.Treasury.Amount;

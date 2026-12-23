@@ -34,13 +34,20 @@ public sealed class OwnerDrawSystem : ISimulationSystem
             long excess = workplace.Treasury.Amount - Payroll.WorkingReserve(world, workplace);
             if (excess < 0 && workplace.Owner is null)
             {
+                // #168: a fazenda comum fecha a conta sozinha; a cidade só a socorre quando não paga EmergencyMonths meses de folha
+                var farmRules = Circulation.CommonFarm.RulesFor(world, workplace);
+                long lacking = farmRules is null ? -excess
+                    : (long)Math.Ceiling(Circulation.CommonFarm.MonthPayroll(world, workplace) * farmRules.EmergencyMonths) - workplace.Treasury.Amount;
+                if (lacking <= 0) continue;
                 // a oficina sem dono é da cidade: o senhorio que leva o lucro também cobre a falta, até a reserva (AD-144)
                 if (world.FindCity(workplace.City) is { } lord && lord.Treasury.Amount > 0)
                 {
-                    long cover = Math.Min(-excess, lord.Treasury.Amount);
+                    long cover = Math.Min(lacking, lord.Treasury.Amount);
                     if (lord.TryDebitTreasury(new Money(cover)).IsSuccess)
                     {
                         workplace.CreditTreasury(new Money(cover));
+                        world.PurchaseTally.FarmTopUps++;
+                        world.PurchaseTally.FarmTopUpCoin += cover;
                         world.RecordTreasury(lord.Id, ctx.CurrentTick, revenue: 0, spending: cover);
                     }
                 }

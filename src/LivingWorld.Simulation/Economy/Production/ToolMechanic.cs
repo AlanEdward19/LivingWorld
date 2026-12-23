@@ -49,7 +49,7 @@ internal static class ToolMechanic
                 + (long)Math.Ceiling(workers * tool.WearPerWorkerYear / world.CurrentDate.Calendar.MonthsPerYear);
         }
 
-        return book;
+        return book + LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.OrdersOf(world, city, resourceId); // #168: as casas também encomendam
     }
 
     /// <summary>O artesão por encomenda só toma mais uma mão se a encomenda do dia passa do que a lotação atual faz (AD-144). O

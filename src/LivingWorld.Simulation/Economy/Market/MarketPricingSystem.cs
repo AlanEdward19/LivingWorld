@@ -50,6 +50,10 @@ public sealed class MarketPricingSystem : ISimulationSystem
                 if (resource.Id == rules.FoodResourceId && BarnScarcityPrice(world, workplace, floor) is { } barnPrice)
                     newPrice = Math.Clamp(Math.Max(newPrice, barnPrice), floor, ceiling);
 
+                // #168: a fazenda comum não vende abaixo do que paga a folha
+                if (resource.Id == rules.FoodResourceId && Circulation.CommonFarm.CostPrice(world, workplace) is { } cost)
+                    newPrice = Math.Clamp(Math.Max(newPrice, cost), floor, ceiling);
+
                 workplace.SetPrice(resource, newPrice);
             }
         }

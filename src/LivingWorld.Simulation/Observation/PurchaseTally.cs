@@ -34,6 +34,9 @@ public sealed class PurchaseTally
     // AD-182 (08c item 148): compras de comida cortadas à ração da carestia
     public long FoodDearthCapped;
 
+    // #168: a circulação da moeda — ferro vendido às casas, minério cavado, grão pago como salário, a cidade cobrindo a fazenda e a partilha
+    public long HomeWaresUnits, HomeWaresCoin, OreDug, WageKindUnits, FarmTopUps, FarmTopUpCoin, CommonsSharedCoin, GranariesRenewed;
+
     // Diagnóstico da hora de trabalho (só a sonda liga): o empregado na hora da rotina de trabalho, o que a decisão fez dela
     public static bool Diagnose;
     public long[] UrgentAtWork = new long[16];

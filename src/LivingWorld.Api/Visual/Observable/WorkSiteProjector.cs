@@ -95,7 +95,7 @@ public static class WorkSiteProjector
             TypeName = typeId is { } t ? names.BuildingType(t) : null,
             Stalled = work.Stalled,
             Halt = HaltOf(world, site, work.Stalled, materialShort: work.MaterialShort),
-            Payer = work.Kind == BuildKind.House ? "casa" : "fundador",
+            Payer = work.Kind switch { BuildKind.House => "casa", BuildKind.Granary => "cidade", _ => "fundador" },
             OwnerId = work.Owner,
             HouseholdId = work.Household,
             Crew = ValueList<long>.Of(work.Crew),

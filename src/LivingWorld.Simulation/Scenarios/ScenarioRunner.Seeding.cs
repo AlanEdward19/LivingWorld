@@ -117,6 +117,7 @@ public static partial class ScenarioRunner
 
         foreach (var npc in world.Npcs)
             npc.CreditWallet(new Money(world.EconomyRules.InitialWalletPerNpc ?? 50L)); // #274: dado do cenário (50 se ausente)
+        LivingWorld.Simulation.Economy.Circulation.InitialCoin.Spread(world); // #168: só com EconomyRules.InitialCoin
         CropSystem.SeedFirstAgriculturalYear(world); // AD-135: trigo semeado no outono anterior e celeiro até a safra
     }
 }

@@ -64,6 +64,8 @@ public static class EventInvolvementReader
             WorldEventKind.OutbreakStarted => new(SubjectId: L(1), CityId: S(2)),
             WorldEventKind.ProfitDrawn or WorldEventKind.WorkplaceBankrupt => new(WorkplaceId: L(0), SubjectId: L(1), Amount: L(2)),
             WorldEventKind.VentureFounded => new(WorkplaceId: L(0), SubjectId: L(1)),
+            WorldEventKind.HomeWaresBought => new(HouseholdId: L(0), WorkplaceId: L(1), Amount: L(4)), // #168
+            WorldEventKind.CommonsShared => new(CityId: S(0), Amount: L(1)),
             // AD-184: eventos de obra com o id da obra, a cidade e o que ela levanta (a célula vai na posição do evento)
             WorldEventKind.BuildWorkStarted or WorldEventKind.WorkStalled or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialShort
                 => new(WorkId: L(0), CityId: S(1), Outcome: S(2)),

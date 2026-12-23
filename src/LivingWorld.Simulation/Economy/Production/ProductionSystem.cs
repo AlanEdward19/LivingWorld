@@ -62,19 +62,21 @@ public sealed class ProductionSystem : ISimulationSystem
         if (rules.SpoilagePerDayByResource.Count > 0 && world.CurrentDate.Day == 0)
         {
             foreach (var household in world.Households.OrderBy(h => h.Id.Value))
-                SpoilHousehold(household, rules, ctx, world.CurrentDate.Calendar.DaysPerMonth);
+                SpoilHousehold(world, household, rules, ctx, world.CurrentDate.Calendar.DaysPerMonth);
             LivingWorld.Simulation.Invention.Leavings.Spoil(world, ctx, rules, world.CurrentDate.Calendar.DaysPerMonth); // AD-168: no chão também
         }
     }
 
-    private void SpoilHousehold(LivingWorld.Domain.Population.Family.Household household, EconomyRules rules, TickContext ctx, int days)
+    private void SpoilHousehold(WorldState world, LivingWorld.Domain.Population.Family.Household household, EconomyRules rules, TickContext ctx, int days)
     {
         _stockBuffer.Clear();
         _stockBuffer.AddRange(household.Stock);
+        double bare = Circulation.HomeWaresSystem.SpoilageFactor(world, household); // #168: sem panela nem faca perde mais (1 sem a regra)
         foreach (var (resource, amount) in _stockBuffer)
         {
             if (!rules.SpoilagePerDayByResource.TryGetValue(resource.Id, out var rate) || rate <= 0 || amount <= 0) continue;
             double monthly = 1 - DeterministicMath.Exp(days * DeterministicMath.Log(1 - Math.Min(rate, 0.999999)));
+            monthly = Math.Min(1, monthly * bare);
             long spoiled = Math.Min(amount, CropSystem.RoundStochastic(amount * monthly, ctx, "household-spoilage", household.Id.Value * 64 + resource.Id, ctx.CurrentTick));
             if (spoiled <= 0 || !household.Withdraw(resource, spoiled).IsSuccess) continue;
             ctx.LogEvent(WorldEventKind.ResourceLost, $"{household.Id.Value}|{resource.Id}|{spoiled}", sourceSystem: "ProductionSystem");
@@ -131,10 +133,12 @@ public sealed class ProductionSystem : ISimulationSystem
                 ? world.ClimateFactorAt(workplace.Location, ctx.CurrentTick) / 1000.0
                 : 1.0;
             long produced = (long)(perWorker * scale * skillMultiplier * strengthMultiplier * workCapacityMultiplier * climate * toolFactor);
+            long forgeDay = produced;
             // ferramenta se faz por encomenda (AD-144): a oficina não enche o depósito além do que os clientes usam
             if (world.EconomyCatalog.IsTool(resourceId))
             {
                 produced = Math.Min(produced, Math.Max(0, ToolMechanic.OrderBook(world, workplace.City, resourceId) - workplace.Stock.GetValueOrDefault(resource)));
+                produced = Circulation.OreMechanic.Smelt(world, workplace, produced, forgeDay, effectiveWorkers, ctx.CurrentTick); // #168: o ferro vem do minério
                 if (produced <= 0) continue;
             }
             world.RecordResourceProduced(resource, produced); // conta o bruto, antes do clamp de capacidade

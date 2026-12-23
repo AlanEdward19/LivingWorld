@@ -1,7 +1,8 @@
 namespace LivingWorld.Simulation.Cities.Works;
 
-/// <summary>O que a obra levanta (AD-184): a casa de uma família ou a oficina de quem empreende.</summary>
-public enum BuildKind : byte { House = 0, Workshop = 1 }
+/// <summary>O que a obra levanta (AD-184): a casa de uma família, a oficina de quem empreende ou, #168, a reforma do celeiro da fazenda
+/// comum que a cidade paga (o prédio já existe).</summary>
+public enum BuildKind : byte { House = 0, Workshop = 1, Granary = 2 }
 
 /// <summary>AD-195: uma viagem de material de alguém da obra: vai à fonte (a despensa da casa, a banca de quem vende ou a mata), pega
 /// a carga nas mãos e volta ao lote. <see cref="Stage"/> 0 = indo à fonte, 1 = voltando com a carga.</summary>

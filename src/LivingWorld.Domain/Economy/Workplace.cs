@@ -92,6 +92,14 @@ public sealed class Workplace
 
     public void SetRationedSale(bool rationed) => RationedSale = rationed;
 
+    /// <summary>#168: quando o celeiro daqui foi reformado pela obra da cidade (guarda melhor o grão até se gastar); 0 = nunca, fora do
+    /// snapshot.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long GranaryTick { get; private set; }
+
+    public void RenewGranary(long tick) => GranaryTick = Math.Max(1, tick);
+
     public void SetClosed(bool closed)
     {
         Closed = closed;

@@ -66,6 +66,14 @@ public sealed record EconomyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CreditRules? Credit { get; init; }
 
+    /// <summary>#168: o destino da moeda (<see cref="CirculationRules"/>). Nulo: como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CirculationRules? Circulation { get; init; }
+
+    /// <summary>#168: a moeda inicial repartida (<see cref="InitialCoinRules"/>). Nulo: fica nos caixas declarados.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public InitialCoinRules? InitialCoin { get; init; }
+
     public static Result<EconomyRules> Create(
         bool enabled, int foodResourceId, int waterResourceId,
         IReadOnlyDictionary<(int ResourceId, int LocationTypeId), long> capacityByResourceLocation,

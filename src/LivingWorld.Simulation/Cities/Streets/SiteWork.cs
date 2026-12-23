@@ -305,7 +305,7 @@ public static class SiteWork
     {
         if (site.Build is { } build)
         {
-            if (build.Kind == BuildKind.Workshop) return Math.Max(0, build.Escrow - build.Reserve);
+            if (build.Kind != BuildKind.House) return Math.Max(0, build.Escrow - build.Reserve);
             // a casa guarda a reserva de cada morador e põe na obra metade do que passa dela (o resto é a vida que segue)
             int members = world.FindHousehold(new HouseholdId(build.Household))?.Members.Count ?? 1;
             long reserve = PavingDecision.DayWage(world) * world.StreetRules.SiteReserveDays * Math.Max(1, members);
@@ -501,7 +501,7 @@ public static class SiteWork
     /// fundador guardou (oficina). Falso sem mexer em nada se não tem.</summary>
     private static bool Pay(WorldState world, TickContext ctx, City city, WorkSite site, long due)
     {
-        if (site.Build is { Kind: BuildKind.Workshop } shop)
+        if (site.Build is { Kind: not BuildKind.House } shop) // #168: a obra da cidade também guarda o jornal
         {
             if (shop.Escrow < due) return false;
             shop.Escrow -= due;

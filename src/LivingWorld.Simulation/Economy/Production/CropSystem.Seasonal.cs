@@ -77,7 +77,7 @@ public sealed partial class CropSystem
 
             StockShop(world, econ, ag, farm, field, farms, residents, food);
             if (monthStart)
-                SpoilStores(ctx, ag, farm, field, food);
+                SpoilStores(world, ctx, ag, farm, field, food);
         }
     }
 
@@ -346,11 +346,12 @@ public sealed partial class CropSystem
     }
 
     /// <summary>Ratos, mofo e caruncho: perda mensal do celeiro e da semente equivalente à perda anual da regra.</summary>
-    private static void SpoilStores(TickContext ctx, AgricultureRules ag, Workplace farm, CropBatch field, ResourceType food)
+    private static void SpoilStores(WorldState world, TickContext ctx, AgricultureRules ag, Workplace farm, CropBatch field, ResourceType food)
     {
         if (ag.BarnLossPerYear <= 0) return;
         double monthly = MonthlyRate(ag.BarnLossPerYear);
         long tick = ctx.CurrentTick;
+        monthly *= Circulation.CityPurseSystem.GranaryLossFactor(world, farm, tick); // #168: o celeiro reformado guarda melhor
         LogLost(ctx, farm, food, field.TakeBarn(RoundStochastic(field.Barn * monthly, ctx, "barn-loss", farm.Id.Value, tick)));
         LogLost(ctx, farm, food, field.TakeSeed(RoundStochastic(field.SeedReserve * monthly, ctx, "seed-loss", farm.Id.Value, tick)));
     }
