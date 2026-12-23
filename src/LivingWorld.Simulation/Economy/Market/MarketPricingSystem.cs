@@ -34,6 +34,7 @@ public sealed class MarketPricingSystem : ISimulationSystem
 
             foreach (var (resource, currentPrice) in workplace.Prices.ToList())
             {
+                if (CraftPricing.PriceOf(world, workplace, resource, currentPrice) is { } craft) { workplace.SetPrice(resource, craft); continue; } // #170
                 if (!rules.DemandBaselinePerNpc.TryGetValue(resource.Id, out var demandBaseline)) continue;
 
                 long supplyOffered = workplace.Stock.GetValueOrDefault(resource);
@@ -51,6 +52,7 @@ public sealed class MarketPricingSystem : ISimulationSystem
                     newPrice = Math.Clamp(Math.Max(newPrice, barnPrice), floor, ceiling);
 
                 workplace.SetPrice(resource, newPrice);
+                if (resource.Id == rules.FoodResourceId) CraftPricing.RememberFoodPrice(world, workplace, newPrice);
             }
         }
     }

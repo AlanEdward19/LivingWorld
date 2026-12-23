@@ -30,6 +30,7 @@ internal static class Payroll
             if (world.Careers is { Jobs.Count: > 0 } careers && careers.JobOf(npc.Id.Value) is not null) continue; // #285: quem tem cargo recebe pelo turno (o livro de carreiras), não a folha do mês do ofício
             if (!rules.WageByProfession.TryGetValue(npc.Profession.Id, out var wageAmount)) continue;
 
+            if (world.EconomyRules.Reactive?.Wage is not null) wageAmount = (long)Math.Round(wageAmount * (workplace.WagePm / 1000.0) * workplace.WageShareOf(npc.Id)); // #170
             double adjustedAmount = world.FamilyRules.ApplyUpbringingWeight(wageAmount, npc.Upbringing);
             due.Add((npc, new Money((long)Math.Round(adjustedAmount))));
         }
@@ -61,7 +62,7 @@ internal static class Payroll
         long tradeWage = 0;
         foreach (var (profession, type) in world.EconomyCatalog.LocationTypeByProfession)
             if (type == workplace.LocationType.Id && rules.WageByProfession.TryGetValue(profession, out var wage))
-                tradeWage = Math.Max(tradeWage, wage);
+                tradeWage = Math.Max(tradeWage, wage * WageMarket.PmOf(world, workplace) / 1000);
 
         long staff = 0;
         if (tradeWage > 0)

@@ -53,6 +53,13 @@ public static class AgricultureSwitch
         // AD-155: só para medir: E20 desligado (o dono larga a oficina como no AD-152) e o crédito todo desligado
         if (keys.Contains("noownerkeeps")) { econ = econ with { Venture = econ.Venture! with { OwnerKeepsShop = false } }; changed = true; }
         if (keys.Contains("nocredit")) { econ = econ with { Credit = null }; changed = true; }
+        // #170: react liga salário, preço e quadro que reagem (noreact desliga); nowage, nocraft, nodemand e nolayoff tiram uma peça
+        if (keys.Contains("react")) { econ = econ with { Reactive = ReactiveRules.Default }; changed = true; }
+        if (keys.Contains("noreact")) { econ = econ with { Reactive = null }; changed = true; }
+        if (keys.Contains("nowage")) { econ = econ with { Reactive = econ.Reactive! with { Wage = null } }; changed = true; }
+        if (keys.Contains("nocraft")) { econ = econ with { Reactive = econ.Reactive! with { CraftPrice = null } }; changed = true; }
+        if (keys.Contains("nodemand")) { econ = econ with { Reactive = econ.Reactive! with { FoodDemand = null } }; changed = true; }
+        if (keys.Contains("nolayoff")) { econ = econ with { Reactive = econ.Reactive! with { Layoff = null } }; changed = true; }
         return changed ? econ : null;
     }
 }

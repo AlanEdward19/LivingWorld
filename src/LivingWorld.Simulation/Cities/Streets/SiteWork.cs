@@ -243,8 +243,7 @@ public static class SiteWork
     internal static double WageDayOf(WorldState world, Npc npc)
     {
         if (npc.Employer is not { } id || world.FindWorkplace(id) is not { } place || place.PayrollFailed) return 0;
-        return world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out long wage)
-            ? wage / (double)Math.Max(1, world.Calendar.DaysPerMonth) : 0;
+        return LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc) / (double)Math.Max(1, world.Calendar.DaysPerMonth); // #170: o que a oficina dele paga
     }
 
     /// <summary>A oferta da obra em que o NPC trabalha, ou a melhor das que contratam na cidade dele, para o contexto da decisão.</summary>

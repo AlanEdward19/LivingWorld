@@ -67,6 +67,7 @@ public static class SignificanceCalculator
             [WorldEventKind.SupportPaid] = 0.20, // AD-165: sustento mensal de rotina
             [WorldEventKind.Hired] = 0.35,
             [WorldEventKind.Fired] = 0.40,
+            [WorldEventKind.WageChanged] = 0.20, // #170
             [WorldEventKind.Emigrated] = 0.55,
             [WorldEventKind.WageUnpaid] = 0.45,
             [WorldEventKind.ProfitDrawn] = 0.10, // retirada mensal de rotina (AD-144)

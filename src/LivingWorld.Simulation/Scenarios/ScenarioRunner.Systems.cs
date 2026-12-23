@@ -94,6 +94,7 @@ public static partial class ScenarioRunner
         new TemperatureSeasonSystem(),
         new CropSystem(DefaultSkillsRules),
         new MarketPricingSystem(),
+        new ShopManagementSystem(DefaultSkillsRules), // #170: demissão por encomenda em queda e o salário do mês, antes do giro
         new LivingWorld.Simulation.Economy.Credit.WorkingCapitalSystem(DefaultSkillsRules), // AD-155: giro antes da folha
         new WagePaymentSystem(),
         new LivingWorld.Simulation.Careers.CareerSystem(), // #263: o turno, o salário do empregador e as contas da casa (só com o bloco Careers e gente no livro)

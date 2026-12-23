@@ -70,6 +70,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.RentUnpaid] = "Um aluguel ficou em atraso",
             [WorldEventKind.Evicted] = "Uma família perdeu a moradia por falta de pagamento",
             [WorldEventKind.Hired] = "Um habitante começou um novo trabalho",
+            [WorldEventKind.WageChanged] = "Uma oficina mudou o salário que paga",
             [WorldEventKind.Fired] = "Um vínculo de trabalho terminou",
             [WorldEventKind.WageUnpaid] = "Um pagamento de salário ficou pendente",
             [WorldEventKind.ProfitDrawn] = "O lucro de uma oficina saiu do caixa para o dono ou para a cidade",

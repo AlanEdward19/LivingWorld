@@ -96,7 +96,8 @@ internal static class BrainMechanic
     {
         var rules = world.BrainRules!;
         if (rules.WageHoursPerMonth <= 0 || npc.Employer is null) return 0;
-        if (!world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out long wage) || wage <= 0) return 0;
+        long wage = LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc); // #170
+        if (wage <= 0) return 0;
         int members = npc.Household is { } id && world.FindHousehold(id) is { } home ? Math.Max(1, home.Members.Count) : 1;
         double days = wage * hours / rules.WageHoursPerMonth / (FoodReferencePrice(world) * members);
         return rules.MoneyDayValue * days; // fluxo, não estoque: sem o teto do horizonte

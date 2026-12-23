@@ -27,7 +27,7 @@ public static class CausalPolicy
         WorldEventKind.Exhaustion, WorldEventKind.Disease, WorldEventKind.MaternalDeath,
         WorldEventKind.Accident, WorldEventKind.OldAge, WorldEventKind.PresumedDead, // AD-196: a declaração vem do sumiço
         // Trabalho, renda e moradia
-        WorldEventKind.Hired, WorldEventKind.Fired, WorldEventKind.WageUnpaid,
+        WorldEventKind.Hired, WorldEventKind.Fired, WorldEventKind.WageUnpaid, WorldEventKind.WageChanged,
         WorldEventKind.RentUnpaid, WorldEventKind.Evicted, WorldEventKind.EstateSettled, WorldEventKind.Emigrated,
         WorldEventKind.AidGiven, WorldEventKind.TheftDiscovered,
         // Crédito (AD-155): a quitação, o calote e a falência vêm de um empréstimo ou de uma folha que não fechou

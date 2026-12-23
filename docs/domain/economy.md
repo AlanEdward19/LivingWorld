@@ -87,7 +87,7 @@ depois da família de origem (AD-145, [population-pressure.md](population-pressu
 **Ferramenta.** A receita pode declarar `Tool`: cada trabalhador precisa de um jogo (3 kg de ferro no lavrador), cada dia
 trabalhado gasta (2 kg/ano) e sem ferramenta o trabalho rende 60% (lavrar, ceifar, tirar água). A fazenda compra o jogo
 da ferraria; a ferraria trabalha por encomenda (não faz além do que falta aos clientes mais um mês de desgaste), vende a
-preço de encomenda fixo (20; preço que reage fica para a fatia 8). Mais uma mão ali vale só a encomenda que a lotação
+preço que segue o custo e a fila (#170, [wages-and-prices.md](wages-and-prices.md)). Mais uma mão ali vale só a encomenda que a lotação
 atual não cobre (produto marginal): o mestre não toma quem não precisa, e o ferreiro ocioso vai à lavoura.
 
 ## Ver também
