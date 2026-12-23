@@ -152,7 +152,7 @@ func describe(hit: Dictionary) -> String:
 			var action := -1 if npc == null else int(npc.action)
 			if npc == null and app.stage.active and app.stage.interior_view.occupant_nodes.has(int(id)):
 				action = int(app.stage.interior_view.occupant_nodes[int(id)].action)
-			var name: String = store.names.get(int(id), "NPC %d" % int(id))
+			var name: String = Registry.unnamed.get(int(id), store.names.get(int(id), "NPC %d" % int(id)))
 			var label: String = app.labels.label_for(action) if action >= 0 else ""
 			if label != "" and npc != null and npc.get("target", {}).get("kind", "") == "npc":
 				label += " com %s" % app.registry.person_name(int(npc.target.id))
