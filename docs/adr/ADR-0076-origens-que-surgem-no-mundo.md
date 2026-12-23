@@ -11,10 +11,12 @@ ligação, sem roteiro, sem nome de personagem e sem custo para quem não a vive
 
 ## Decisão
 1. **Cadeia de elos, cada um regra que lê o anterior**: causa, transporte, chegada, descoberta, vínculo, consequência. Nenhum elo é
-   garantido: sem fim de mundo não há fuga, sem gente perto não há achado, e o achado pode chegar tarde.
+   garantido: sem fim de mundo não há fuga, sem quem vá não há achado, e o achado pode chegar tarde.
 2. **Causa e transporte são função pura** da semente (`Exodus`, `CosmosEvents.Castaways`): só foge quem já viaja entre estrelas, depois do aviso
    e antes do fim, e chega no tempo que a distância e a relatividade pedem. O fim pode ser de séculos antes do mundo começar.
-3. **Queda, busca e achado** são do dia (`Strangers`): caem perto da maior povoação, quem vê se assusta, o adulto mais perto vai até lá.
+3. **A queda tem lugar e achar é uma decisão** (`Landings`, o mesmo para quem foge e para a pedra): mira gente, cai em chão livre, e quem viu ou
+   repara decide pela vontade, pelo medo e pelo que está fazendo. Vai a pé, é a mesma pessoa até o fim, e quem caiu espera ali com fome e frio.
+   O jogador vai se quiser. O casco fica no mundo.
 4. **Vínculo é o acolhimento que já existe**: quem achou ganha afeto com a criança, e isso pesa na escolha de `OrphanCareSystem`, sem a decidir.
 5. **O corpo guarda de onde veio** (`Stranger`: gravidade e luz de lá). Músculo e estatura herdados saem da gravidade; filho de dois mundos fica
    no meio. Este registro é o ponto em que os poderes (#701) leem o ambiente nativo.
@@ -30,6 +32,6 @@ ligação, sem roteiro, sem nome de personagem e sem custo para quem não a vive
 ## Consequências
 - **Positivas**: mundo sem `Cosmos` idêntico; com ele, uma conta por ano; jogador e NPC no mesmo caminho (a pessoa é um NPC comum).
 - **Negativas / trade-offs**: a biologia é a humana com o corpo ajustado; a frequência é escolha de ficção; a conta dos séculos
-  anteriores aloca de 3 a 6 MB uma vez, no primeiro dia de cada mundo aberto; depois dele, nada.
+  anteriores leva de 10 a 37 ms e aloca até 0,5 MB, uma vez por mundo aberto; depois disso, nada.
 - **Follow-ups**: viagem entre universos (#690). Detalhe: [cosmos-strangers.md](../domain/cosmos-strangers.md) e
   [power-arrivals.md](../domain/power-arrivals.md).

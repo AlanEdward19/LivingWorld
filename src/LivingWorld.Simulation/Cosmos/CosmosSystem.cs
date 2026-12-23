@@ -30,7 +30,7 @@ public sealed class CosmosSystem : ISimulationSystem
     {
         if (world.Cosmos is not { } cosmos) return;
         long now = ctx.CurrentMs, day = cosmos.DayMs;
-        if (world.Sky is not { } known || known.ScannedToMs <= now + day)
+        if (world.Sky is not { } known || known.ScannedToMs <= now + day * (cosmos.Rules.Events.Exodus is null ? 1 : Landings.AheadDays)) // #697: o lugar da queda se sabe antes também na virada
         {
             bool first = world.Sky is null;
             // a primeira conta pega também o dia em que o mundo nasceu

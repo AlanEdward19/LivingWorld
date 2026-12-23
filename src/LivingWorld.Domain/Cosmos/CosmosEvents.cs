@@ -453,6 +453,8 @@ public sealed class CosmosEvents
             ? new Voyage(v.Id, v.From, to, Exodus.At(origin.System, origin.Body, depart), Exodus.At(destination.System, destination.Body, depart), depart, v.AccelerationG, v.MaxVelocityC) : null;
     }
 
+    public static string ArrivalId(string voyageId) => $"arrival-{voyageId}";
+
     /// <summary>A chegada de uma viagem como evento, com o lugar da queda (o pedido, ou o da semente para esta viagem).</summary>
     public CosmosEvent Arrival(Voyage voyage, string? name = null, double? lat = null, double? lon = null)
     {
@@ -461,7 +463,7 @@ public sealed class CosmosEvents
         var (anyLat, anyLon) = Anywhere(ref rng);
         var from = Target(voyage.FromId);
         var (azimuth, altitude) = Entry(voyage.Id);
-        return new CosmosEvent($"arrival-{voyage.Id}", CosmosEventKind.Arrival, voyage.ToId, voyage.ArriveMs, voyage.ArriveMs, lat ?? anyLat, lon ?? anyLon, voyage.DistanceLy,
+        return new CosmosEvent(ArrivalId(voyage.Id), CosmosEventKind.Arrival, voyage.ToId, voyage.ArriveMs, voyage.ArriveMs, lat ?? anyLat, lon ?? anyLon, voyage.DistanceLy,
             new CosmosEventData
             {
                 PeakMs = voyage.ArriveMs,

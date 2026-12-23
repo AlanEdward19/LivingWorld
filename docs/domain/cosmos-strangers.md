@@ -7,13 +7,23 @@ Dado: `Cosmos.Events.Exodus` (`ExodusRules`).
 |---|---|---|---|
 | Causa | `Events.Ends`: impacto gigante, supernova, estrela que incha, maré | `DistantWorldEnded` | `CosmosEvents` |
 | Transporte | civilização no nível `Life.InterstellarStage`; `PerEnd` em média; parte entre o aviso e o fim; tempo e envelhecimento pela relatividade | (em `StrangerFell`) | `Exodus` |
-| Chegada | cai perto da maior povoação, com desvio `SpreadKm`; quem está a até `SeenKm` se assusta | `StrangerFell` | `Strangers.Fall` |
-| Descoberta | o adulto mais perto anda a `SearchKmPerHour`; quem caiu aguenta `SurvivalHours` | `StrangerFound` ou `StrangerLost` | `Strangers.Found` |
-| Vínculo | `OrphanCareSystem`: laço × meios × generosidade; o achado dá `RescueBond` de afeto a quem achou | `OrphanTakenIn`, `StrangerRaised` | `OrphanCareSystem` |
+| Chegada | mira a maior povoação, com erro `AimErrorKm`, e cai na célula livre mais perto; quem está acordado se assusta | `StrangerFell` | `Strangers.Fall` |
+| Descoberta | alguém decide ir, anda até lá e acha; se ninguém vai, quem caiu morre de sede, fome ou frio | `StrangerFound` ou `StrangerLost` | `Landings` |
+| Vínculo | `OrphanCareSystem`: laço × meios × generosidade; o achado dá `RescueBond` de afeto a quem achou, que leva a criança a pé até a casa | `OrphanTakenIn`, `StrangerRaised` | `Strangers.Deliver` |
 | Consequência | corpo de outra gravidade, linhagem, memória de quem viu e de quem foi acolhido | os de sempre | `BodyGrowth`, `NatalitySystem` |
 
-O fim entra no registro no dia da chegada: antes disso ninguém aqui é tocado por ele. `GET /cosmos/events?kinds=arrival` lista quem vem, com `lat` e
-`lon` nulos: onde cai depende de onde houver gente no dia.
+O fim entra no registro **uma vez**, no dia da primeira chegada, e é a causa de todas as quedas dos que fugiram dele. Quem partiu no primeiro aviso
+pode chegar antes: a queda fica sem causa e o fim é gravado no dia em que acontece.
+
+## Onde cai e quem vai (`Cosmos.Events.Falls`, `FallRules`)
+- O lugar é escolhido de 1 a 2 dias antes: dentro do mapa, sem água, prédio nem gente. Se alguém entrar nele, a queda vai para o livre mais perto.
+- No instante, decide quem está acordado a até `SeenKm`; depois, de hora em hora, quem está a até `NoticeKm`. Chance = `GoChance` + `WillWeight` ×
+  (média de abertura e altruísmo − média de aversão a risco e nervosismo), menor com a distância e, por `BusyShare`, em quem está ocupado.
+- Não vai: criança, quem dorme, está de cama, com fome ou sede urgente, sequestrado, preso, viajando ou no turno, e o corpo que o jogador conduz.
+- Vai um só, o de mais vontade; se morre, some ou não chega em 12 h, outro pode ir. A criança fica onde caiu com as necessidades correndo.
+- **Jogador**: a até uma célula aparece "Levar nos braços" (`fallen`/`carry`). Ela anda com ele e fica na casa dele, se tem uma.
+- **O casco** (`Exodus.Capsule`, peças de um projeto) vira objeto no chão, sem dono, que ninguém carrega. O adulto que chega sai andando sozinho.
+- Quem olha o céu lê tudo antes: [cosmos-events.md](cosmos-events.md).
 
 ## O corpo e a herança
 `WorldState.Sky.Strangers` guarda, por pessoa, o corpo celeste, a espécie, a gravidade (em g) e a luz (1 = a que a Terra recebe).
@@ -33,4 +43,4 @@ quem chega, e as outras origens, estão em [power-arrivals.md](power-arrivals.md
 
 ## Limites
 - A espécie é gente com outro corpo: sem doença, dieta ou língua próprias.
-- O veículo não vira objeto no mundo; cair no mar não é diferente de cair em terra.
+- A queda não fere nem estraga: o ponto é sempre livre. A pedra que cai com dano é o `impact`.

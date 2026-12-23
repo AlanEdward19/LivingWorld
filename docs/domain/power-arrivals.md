@@ -7,7 +7,7 @@ Nada aqui conhece um poder: tudo é dado de `Extraordinary.Origins`. Bloco ausen
 |---|---|---|---|
 | Corpo de outro planeta | `Biology[] {Powers, GravityRatio, LightRatio, FromAgeYears}` | gravidade de lá ÷ daqui, ou luz daqui ÷ de lá, na razão ou acima; quem é daqui tem razão 1 | `PowerAwakened` ← `StrangerFound` |
 | Objeto que veio junto | `Artifacts[].Arrival {From: "stranger", Share}` | quem fugiu de outro mundo foi achado ([cosmos-strangers.md](cosmos-strangers.md)) | `RelicFound` ← `StrangerFound` |
-| Pedra do céu | `Arrival {From: "fall", PerKm2Year, SeenKm, SearchKmPerHour}` | a taxa de impactos deste céu; alguém tem de ver, ir e achar | `RelicFell` → `RelicFound` |
+| Pedra do céu | `Arrival {From: "fall", PerKm2Year, SeenKm}` | a taxa de impactos deste céu; alguém decide ir, anda até lá e a leva, ou passa e a recolhe | `RelicFell` → `RelicFound` |
 | Contato | `Exposures[]` com emissor `artifact:<id>` | morar perto do objeto e ter a genética | `PowerAwakened` ← `RelicFound` |
 | Objeto feito | `Arrival {From: "made:<id>", Skill, Level, Hours}` | o objeto de origem está na casa há esse tempo e a cidade tem quem saiba; ele se gasta | `RelicMade` ← `RelicFound` |
 | Esforço | `Training[] {Power, Skill, Level}` | a habilidade chegou lá e a genética deixa | `PowerAwakened` |
@@ -29,5 +29,5 @@ A taxa de quedas (`PerKm2Year` 6e-6) é escolha de ficção: dá 0,4 por século
 
 ## Limites
 - O objeto de origem não tem dono de direito: é da casa que o achou, e o furto comum o leva como a qualquer coisa de valor.
-- O mapa da vila tem poucas centenas de metros: a pedra costuma cair fora dele, e a busca só conta o tempo de ida.
+- A taxa é a do círculo de `SeenKm`, mas a pedra cai sempre dentro do mapa: além dele não há chão onde andar.
 - Viagem entre universos depende da issue #690.

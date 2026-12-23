@@ -17,7 +17,12 @@ O `id` é estável. `data.peakMs` vem sempre; `data.warningMs` diz desde quando 
 | `solarStorm` | nT (módulo do Dst) | — | `auroraLatDeg` (até onde a aurora desce) |
 | `supernova` | magnitude aparente no auge | — | `pos`, `distanceLy` |
 | `worldEnd` | população | — | `type` (a causa), `sourceId` (sistema), `civilization`, `pos`, `distanceLy` |
+| `fall` | 0 | onde cai | rocha pequena que chega ao chão ([power-arrivals.md](power-arrivals.md)): só os campos da queda |
 | `arrival` | anos-luz andados | onde pousa; nulo para quem foge | `departMs`, `shipYears`, `sourceId`, `civilization`; `type` = a causa de que fugiu |
+
+**Os campos da queda** (`impact`, `fall`, `arrival`), todos opcionais: `diameterM`; `entryAzimuthDeg`, de onde vem, em graus a partir do norte (a
+linha de cima do mapa) no sentido do relógio; `entryAltitudeDeg` sobre o horizonte; `cell` `[x, y]`, a célula no mapa, conhecida ao menos um dia
+antes (ausente até lá e quando cai fora dele; se alguém entrar nela, a final é a vizinha livre); `leavingId`, o objeto no chão depois da queda.
 
 ## De onde vêm os números
 - **Eclipses**: geometria dos cones de sombra. A lua anda na órbita média, sem evecção nem variação: o instante erra **até 6 h** (tolerância

@@ -5,6 +5,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cosmos;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
@@ -91,6 +92,30 @@ public sealed class PowerArrivalTests
         Assert.Equal(world.PowerOrigins!.Artifacts.Select(a => a.Event), copy.PowerOrigins!.Artifacts.Select(a => a.Event));
         var binary = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _));
         Assert.Equal(world.PowerOrigins.Artifacts.Select(a => a.Event), binary.PowerOrigins!.Artifacts.Select(a => a.Event));
+    }
+
+    /// <summary>#904: quem olha o céu lê a queda pelo menos um dia antes, com o lugar certo, e depois o objeto no chão até alguém o levar.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_fall_is_known_a_day_before_and_leaves_the_object_on_the_ground()
+    {
+        var (world, clock, sink) = Village(Rock(perKm2Year: 0.05), Hail);
+        CosmosEvent? Next(long? at = null) => Landings.Window(world, at ?? world.CurrentDate.TotalMilliseconds, long.MaxValue / 4, k => k == CosmosEventKind.Fall).FirstOrDefault();
+        for (int h = 0; h < 24 * 60 && Next() is null; h++) clock.Tick(world);
+        var coming = Next()!;
+        Assert.True(coming.StartMs - world.CurrentDate.TotalMilliseconds >= 23 * WorldMillis.PerHour);
+        Assert.Null(coming.Data.LeavingId);
+        Assert.InRange(coming.Data.DiameterM!.Value, 0.089, 0.091);
+        Assert.InRange(coming.Data.EntryAzimuthDeg!.Value, 0, 360);
+        Assert.InRange(coming.Data.EntryAltitudeDeg!.Value, 0, 90);
+
+        for (int h = 0; h < 72 && Of(sink, WorldEventKind.RelicFell).Count == 0; h++) clock.Tick(world);
+        var fell = Of(sink, WorldEventKind.RelicFell)[0].Payload.Split('|');
+        var fall = world.Sky!.Falls!.Single(f => f.Id == coming.Id);
+        Assert.Equal([fell[2], fell[3]], new[] { fall.X, fall.Y }.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(coming.StartMs, Next(coming.StartMs)!.StartMs);
+        Assert.Equal(coming.Data.EntryAzimuthDeg, Next(coming.StartMs)!.Data.EntryAzimuthDeg);
+        if (fall.Stage != SkyFallStage.Done) Assert.Contains(world.Invention!.Leavings!, l => l.Id == Next(coming.StartMs)!.Data.LeavingId);
     }
 
     [Theory]

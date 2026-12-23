@@ -6,7 +6,6 @@ using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Invention;
@@ -296,8 +295,8 @@ public static class Landings
         for (int i = 0; i < events.Count; i++)
         {
             var e = events[i];
-            if (e.Kind == CosmosEventKind.Arrival && Find(world, e.Id) is { } came) events[i] = e with { Data = e.Data with { Cell = [came.X, came.Y], LeavingId = came.Leaving } };
-            else if (e is { Kind: CosmosEventKind.Impact, Lat: { } lat, Lon: { } lon } && SkyDamage.CellOf(world, cosmos.World.RadiusKm, lat, lon) is { } hit)
+            if (e.Kind == CosmosEventKind.Arrival && (world.Sky?.Falls ?? []).Find(f => CosmosEvents.ArrivalId(f.Id) == e.Id) is { } came) events[i] = e with { Data = e.Data with { Cell = [came.X, came.Y], LeavingId = came.Leaving } };
+            else if (e is { Kind: CosmosEventKind.Impact or CosmosEventKind.Arrival, Lat: { } lat, Lon: { } lon } && SkyDamage.CellOf(world, cosmos.World.RadiusKm, lat, lon) is { } hit)
                 events[i] = e with { Data = e.Data with { Cell = [hit.X, hit.Y] } };
         }
         if (wanted is not null && !wanted(CosmosEventKind.Fall)) return events;

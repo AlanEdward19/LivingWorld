@@ -1,15 +1,15 @@
-using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Invention;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Domain.Astronomy;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cosmos;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cosmos;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using Xunit.Abstractions;
 using static LivingWorld.Tests.Unit.Cosmos.CosmosFixtures;
 
@@ -164,8 +164,15 @@ public sealed class StrangerTests(ITestOutputHelper output)
     {
         var rules = Doomed();
         var v = Village(rules, SeedWithOne(rules));
+        CosmosEvent InTheSky() => Assert.Single(Landings.Window(v.World, 0, 40 * Day, k => k == CosmosEventKind.Arrival));
+        for (int h = 0; h < 40 * 24 && InTheSky().Data.Cell is null; h++) v.Clock.Tick(v.World);
+        Assert.True(InTheSky().StartMs - v.World.CurrentDate.TotalMilliseconds >= Day, $"#904: o lugar é conhecido um dia antes: {InTheSky().StartMs / 3.6e6:0.0} h, agora {v.World.CurrentDate.TotalHours}");
+        Assert.Null(InTheSky().Data.LeavingId);
+        Assert.InRange(InTheSky().Data.DiameterM!.Value, 2, 2.2);
         TickUntil(v, WorldEventKind.StrangerFell);
         SkyFall Fall() => v.World.Sky!.Falls![0];
+        Assert.Equal([Fall().X, Fall().Y], InTheSky().Data.Cell!);
+        Assert.Equal(Fall().Leaving, InTheSky().Data.LeavingId);
         for (int h = 0; h < 48 && Fall().Seeker is null; h++) v.Clock.Tick(v.World);
         var seeker = v.World.FindNpc(new NpcId(Fall().Seeker!.Value))!;
         var place = new CellCoord(Fall().X, Fall().Y);
@@ -189,6 +196,32 @@ public sealed class StrangerTests(ITestOutputHelper output)
         Assert.Equal(v.World.Sky!.Falls, copy.Sky!.Falls);
         Assert.Equal(v.World.Sky.Ended, copy.Sky.Ended);
         Assert.Equal(WorldSnapshot.CanonicalHash(v.World), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(v.World))));
+    }
+
+    /// <summary>No tempo de quem joga: a ida é vista passo a passo, e a criança volta nos braços, célula a célula, com quem a achou.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_the_time_of_who_plays_the_walk_there_and_back_is_seen()
+    {
+        var rules = Doomed(falls: new FallRules { GoChance = 1, NoticeKm = 5 });
+        var v = Village(rules, SeedWithOne(rules));
+        TickUntil(v, WorldEventKind.StrangerFell);
+        SkyFall Fall() => v.World.Sky!.Falls![0];
+        long start = v.World.CurrentDate.TotalMilliseconds;
+        CellCoord At(Npc n) => LivingWorld.Simulation.Behavior.Decision.TravelPose.CellAt(v.World, n, v.World.CurrentDate.TotalMilliseconds);
+        var (there, together) = (new HashSet<CellCoord>(), new HashSet<CellCoord>());
+        for (int m = 0; m < 24 * 3600 && Fall().Stage != SkyFallStage.Done; m++)
+        {
+            v.Clock.Tick(v.World, 1000);
+            if (Fall().Seeker is not { } id) continue;
+            var (seeker, child) = (v.World.FindNpc(new NpcId(id))!, v.World.FindNpc(new NpcId(Fall().Npc!.Value))!);
+            if (Fall().Stage == SkyFallStage.Waiting) there.Add(At(seeker));
+            else if (At(seeker) == At(child)) together.Add(At(child));
+        }
+        Assert.Equal(SkyFallStage.Done, Fall().Stage);
+        Assert.True(v.Log.Any(WorldEventKind.StrangerRaised));
+        Assert.True(there.Count > 1, $"ida: {there.Count} células");
+        Assert.True(together.Count > 1, $"volta: {together.Count} células; levou {(v.World.CurrentDate.TotalMilliseconds - start) / 60_000} min");
     }
 
     /// <summary>Dois fogem do mesmo mundo: ele acaba uma vez no registro, e é a causa das duas quedas.</summary>
