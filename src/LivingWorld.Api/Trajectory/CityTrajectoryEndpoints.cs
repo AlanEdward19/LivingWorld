@@ -1,6 +1,7 @@
 using LivingWorld.Api.Narrative;
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.World;
+using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.History.Queries;
@@ -21,8 +22,11 @@ public sealed record CityMilestone(
 /// <summary>O que os moradores contam (<c>view=belief</c>).</summary>
 public sealed record CityTalesResponse(Guid CityId, string View, IReadOnlyList<CityTale> Tales);
 
-/// <summary>O que aconteceu (<c>view=truth</c>). <see cref="Legacy"/> só existe em cidade extinta.</summary>
-public sealed record CityMilestonesResponse(Guid CityId, string View, IReadOnlyList<CityMilestone> Milestones, SocietyLegacy? Legacy);
+public sealed record NamedCity(Guid Id, string Name);
+
+/// <summary>O que aconteceu (<c>view=truth</c>). <see cref="Legacy"/> só existe em cidade extinta. <see cref="Cities"/>: o nome das outras
+/// cidades citadas, que a tela pode não ter (a que já foi absorvida some da lista de cidades).</summary>
+public sealed record CityMilestonesResponse(Guid CityId, string View, IReadOnlyList<CityMilestone> Milestones, SocietyLegacy? Legacy, IReadOnlyList<NamedCity> Cities);
 
 /// <summary><c>GET /cities/{id}/trajectory?view=belief|truth</c> (issue #125 fatia B). Sem <c>view</c>, responde o que os moradores contam.
 /// A verdade exige o mesmo cabeçalho de motor de <c>/history/truth</c> e sai em outro formato: as duas visões nunca vêm juntas.</summary>
@@ -53,8 +57,10 @@ public static class CityTrajectoryEndpoints
                         if (host.Current.FindCity(city) is null) return Results.NotFound("City: não existe");
                         var events = library.EventsWithCauses(SocietyMilestones.EventKinds);
                         var milestones = SocietyTrajectoryQuery.Of(host.Current, city, events, scope).Value!;
-                        return Results.Ok(new CityMilestonesResponse(id, Truth, milestones.Select(ToDto).ToList(),
-                            SocietyLegacyQuery.Of(host.Current, city, events, scope).Value));
+                        var legacy = SocietyLegacyQuery.Of(host.Current, city, events, scope).Value;
+                        var cited = milestones.Select(m => m.OtherCity).Append(legacy?.Heir).Concat((legacy?.Daughters ?? []).Select(d => (Guid?)d.City));
+                        return Results.Ok(new CityMilestonesResponse(id, Truth, milestones.Select(ToDto).ToList(), legacy,
+                            cited.OfType<Guid>().Distinct().Order().Select(c => host.Current.FindCity(new CityId(c))).OfType<City>().Select(c => new NamedCity(c.Id.Value, c.Name)).ToList()));
                     }
 
                 default:

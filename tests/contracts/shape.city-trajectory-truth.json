@@ -26,6 +26,12 @@
     }
   ],
   "view": "string",
+  "cities": [
+    {
+      "id": "string",
+      "name": "string"
+    }
+  ],
   "legacy?": {
     "heir?": "string",
     "endedAtMs?": "number",

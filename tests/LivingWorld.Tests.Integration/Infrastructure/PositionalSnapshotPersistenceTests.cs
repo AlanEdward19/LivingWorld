@@ -185,8 +185,8 @@ public class PositionalSnapshotPersistenceTests
 
         public IReadOnlyList<LivingWorld.Infrastructure.Records.EventLogRecord> LoadEvents(BranchId branch) => inner.LoadEvents(branch);
 
-        public IReadOnlyList<LivingWorld.Infrastructure.Records.EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth) =>
-            inner.LoadEventsWithCauses(branch, kinds, maxDepth);
+        public IReadOnlyList<LivingWorld.Infrastructure.Records.EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth, IReadOnlyCollection<long>? alsoCauses = null) =>
+            inner.LoadEventsWithCauses(branch, kinds, maxDepth, alsoCauses);
     }
 
     [Fact]

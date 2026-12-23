@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Narrative;
+using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
@@ -31,9 +32,9 @@ public class CityTrajectoryEndpointTests
     private static WebApplicationFactory<Program> NewFactory() => new LivingWorldApiFactory().WithWebHostBuilder(b => b.ConfigureAppConfiguration(
         (_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["HISTORY_ENGINE_SCOPE_TOKEN"] = Token })));
 
-    private static City NewCity(WorldState world, CityId? mother = null)
+    private static City NewCity(WorldState world, CityId? mother = null, string name = "")
     {
-        var city = new City(world.NextCityId(), new CellCoord(2, 2), 0, mother, AggregatePopulationPool.Empty);
+        var city = new City(world.NextCityId(), new CellCoord(2, 2), 0, mother, AggregatePopulationPool.Empty, name: name);
         world.AddCity(city);
         return city;
     }
@@ -74,6 +75,8 @@ public class CityTrajectoryEndpointTests
         ApiContractTests.AssertMatchesContract("shape.city-trajectory-belief.json", ApiContractTests.ShapeOf(belief));
         truth["milestones"]!.AsArray().RemoveAt(0); // a forma é a do marco que tem causas
         var shape = ApiContractTests.ShapeOf(truth)!;
+        shape.AsObject().Remove("cities"); // provada com o legado, no teste da cidade absorvida
+        shape["cities"] = JsonNode.Parse("""[{"id":"string","name":"string"}]""");
         var emptyCity = JsonNode.Parse("""{"heir?":"string","endedAtMs?":"number","daughters":[{"city":"string","foundedAtMs":"number","livesOnIn?":"string"}],"technologies":[{"category":"string","cultureId":"number","fromHere":"boolean","key":"string","passedToHeir":"boolean","usedBy":["string"]}],"founderDescendants?":"number"}""")!;
         shape.AsObject().Remove("legacy");
         shape["legacy?"] = emptyCity; // cidade viva não tem legado
@@ -81,6 +84,57 @@ public class CityTrajectoryEndpointTests
         ApiContractTests.Optional(shape["milestones"]![0]!, "otherCity", "string");
         ApiContractTests.Optional(shape["milestones"]![0]!, "eventId", "number"); // nulo na fundação sem evento
         ApiContractTests.AssertMatchesContract("shape.city-trajectory-truth.json", shape);
+    }
+
+    /// <summary>A causa já foi gravada, não é marco, e só o que ainda espera na memória aponta para ela, passando por outro que também espera.</summary>
+    [Fact]
+    public async Task What_still_waits_in_memory_keeps_its_saved_causes_and_saving_changes_nothing()
+    {
+        using var factory = NewFactory();
+        var world = factory.Services.GetRequiredService<WorldHost>().Current;
+        var library = factory.Services.GetRequiredService<SavedWorldLibrary>();
+        var sink = factory.Services.GetRequiredService<BufferingWorldEventSink>();
+        var city = NewCity(world);
+        sink.Record(new WorldEvent(7, WorldEventKind.WorkplaceBankrupt, "1|7|0", 900_001, null, "BankruptcySystem"));
+        sink.Record(new WorldEvent(8, WorldEventKind.Fired, "7|1", 900_002, 900_001, "EmploymentSystem"));
+        library.SaveNow(world);
+        sink.Record(new WorldEvent(9, WorldEventKind.RentUnpaid, "1|1|5", 900_003, 900_002, "careers"));
+        sink.Record(new WorldEvent(9, WorldEventKind.Starvation, $"7|fome|{city.Id.Value}", 900_004, 900_003, "NpcDeath"));
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
+        async Task<JsonNode> Famine() => JsonNode.Parse(await client.GetStringAsync($"/cities/{city.Id.Value}/trajectory?view=truth"))!["milestones"]!.AsArray()
+            .Single(m => (string?)m!["kind"] == "famine")!;
+
+        var waiting = await Famine();
+        Assert.Equal([900_003L, 900_002L, 900_001L], waiting["causes"]!.AsArray().Select(c => (long)c!["eventId"]!));
+        Assert.True((bool)waiting["chainComplete"]!);
+        Assert.Equal(LivingEventPresentationCatalog.Describe(WorldEventKind.RentUnpaid), (string?)waiting["causes"]![0]!["text"]); // frase de quem joga, não o nome interno
+        library.SaveNow(world);
+        Assert.Equal(waiting.ToJsonString(), (await Famine()).ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_city_absorbed_by_another_still_answers_with_its_real_legacy_and_the_names_of_the_others()
+    {
+        using var factory = NewFactory();
+        var world = factory.Services.GetRequiredService<WorldHost>().Current;
+        var heir = NewCity(world, name: "Herdeira");
+        world.Npcs[0].JoinCity(heir.Id);
+        var city = NewCity(world, heir.Id);
+        var daughter = NewCity(world, city.Id, "Filha");
+        world.AddTechnology(new Domain.Emergence.Technology(world.Npcs[0].Culture, "mobility", new Domain.Emergence.TechnologyVector([4, 2]), 5, city.Id, null, [city.Id, heir.Id]));
+        world.MergeCityInto(city, heir);
+        factory.Services.GetRequiredService<BufferingWorldEventSink>().Record(new WorldEvent(9, WorldEventKind.CityMerged, $"{city.Id.Value}|{heir.Id.Value}", 900_001, null, "x"));
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
+
+        var truth = JsonNode.Parse(await client.GetStringAsync($"/cities/{city.Id.Value}/trajectory?view=truth"))!;
+
+        Assert.Equal((heir.Id.Value, daughter.Id.Value), ((Guid)truth["legacy"]!["heir"]!, (Guid)truth["legacy"]!["daughters"]![0]!["city"]!));
+        Assert.Equal([heir.Id.Value], truth["legacy"]!["technologies"]![0]!["usedBy"]!.AsArray().Select(c => (Guid)c!));
+        Assert.Equal(new[] { heir, daughter }.OrderBy(c => c.Id.Value).Select(c => (c.Id.Value, c.Name)), truth["cities"]!.AsArray().Select(c => ((Guid)c!["id"]!, (string)c["name"]!)));
+        Assert.Null(JsonNode.Parse(await client.GetStringAsync($"/cities/{heir.Id.Value}/trajectory?view=truth"))!["legacy"]);
+        Assert.Equal(["daughters", "endedAtMs", "founderDescendants", "heir", "technologies"], truth["legacy"]!.AsObject().Select(k => k.Key).Order()); // os campos do contrato
     }
 
     [Fact]
@@ -109,14 +163,15 @@ public class CityTrajectoryEndpointTests
         [
             Event(1, WorldEventKind.Birth, null), Event(2, WorldEventKind.Birth, 1), Event(3, WorldEventKind.Fired, 2),
             Event(4, WorldEventKind.Starvation, 3), Event(5, WorldEventKind.Starvation, null), Event(6, WorldEventKind.Fired, 1),
+            Event(7, WorldEventKind.Starvation, 5), // a causa também é do tipo pedido: vem uma vez só
         ]);
 
         IEnumerable<(long?, string)> Read(int depth) =>
             repository.LoadEventsWithCauses(BranchId.Root, [nameof(WorldEventKind.Starvation)], depth).Select(e => (e.EventId, e.Kind));
 
-        Assert.Equal([(4, "Starvation"), (5, "Starvation")], Read(0));
-        Assert.Equal([(3, "Fired"), (4, "Starvation"), (5, "Starvation")], Read(1));
-        Assert.Equal([(1, "Birth"), (2, "Birth"), (3, "Fired"), (4, "Starvation"), (5, "Starvation")], Read(9));
+        Assert.Equal([(4, "Starvation"), (5, "Starvation"), (7, "Starvation")], Read(0));
+        Assert.Equal([(3, "Fired"), (4, "Starvation"), (5, "Starvation"), (7, "Starvation")], Read(1));
+        Assert.Equal([(1, "Birth"), (2, "Birth"), (3, "Fired"), (4, "Starvation"), (5, "Starvation"), (7, "Starvation")], Read(9));
         Assert.Empty(repository.LoadEventsWithCauses(new BranchId(7), [nameof(WorldEventKind.Starvation)], 9));
     }
 }

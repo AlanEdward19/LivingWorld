@@ -24,7 +24,7 @@ O motor já sabe contar a história de uma cidade (fatias A e D), mas nada a mos
 
 ## Critérios
 
-1. A verdade junta o log gravado e o que está em memória, com a causa ligando os dois lados.
+1. A verdade junta o log gravado e o que está em memória, com a causa ligando os dois lados, em qualquer dos dois sentidos.
 2. A visão dos moradores não traz fato que a cidade não conta, nem marco.
 3. `truth` sem credencial responde 403; visão desconhecida, 400; cidade desconhecida, 404.
 4. A leitura do log traz os tipos pedidos e as causas até a profundidade, nada mais, e só do ramo pedido.
@@ -32,10 +32,13 @@ O motor já sabe contar a história de uma cidade (fatias A e D), mas nada a mos
 6. A janela abre nos relatos, não pede a verdade sozinha e esconde a escolha de quem não tem credencial.
 7. O clique abre a cadeia de causas; cadeia incompleta é avisada; cidade extinta abre com o legado.
 8. Vazio, recusa e erro têm texto próprio.
+9. A cidade absorvida, que não tem retrato ao vivo, abre o próprio painel e a própria história; as outras citadas aparecem pelo nome.
 
 ## Dado guardado e desempenho
 
-Nenhum campo novo no mundo salvo e nada no tick. A janela só pede dados ao abrir ou trocar de visão.
+Nenhum campo novo no mundo salvo e nada no tick. A janela só pede dados ao abrir ou trocar de visão, mas a leitura do log segura o mundo.
+Medido com mil pessoas: 73 dias simulados e repetidos até 100 anos dão 1.038.751 eventos (85 MB). Mundo calmo: 0,4 s para carregar e 1 ms
+para consultar. Mundo de fome (158 mil eventos lidos, causas incluídas): 1,6 s e 0,1 s; eram 20 s com uma varredura a cada 500 causas.
 
 ## Espera o dono
 

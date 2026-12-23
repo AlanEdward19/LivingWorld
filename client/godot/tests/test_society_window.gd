@@ -5,10 +5,13 @@ const SocietyWindow := preload("res://Scenes/society_window.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 
+const Inspector := preload("res://tests/test_inspector.gd")
+const Registry := preload("res://Store/entity_registry.gd")
+
 const H := 3600000
 const TALES := {"cityId": "a", "view": "belief", "tales": [
 	{"reportId": 1, "kind": "Starvation", "text": "A fome causou uma morte", "toldAtMs": 12 * H, "toldMagnitude": 0.8}]}
-const MILESTONES := {"cityId": "a", "view": "truth", "legacy": null, "milestones": [
+const MILESTONES := {"cityId": "a", "view": "truth", "legacy": null, "cities": [{"id": "m", "name": "Mãe Velha"}], "milestones": [
 	{"kind": "founded", "firstAtMs": 1 * H, "lastAtMs": 1 * H, "count": 1, "eventId": 1, "otherCity": "m", "causes": [], "systems": ["fundacao"],
 		"chainComplete": true, "before": null, "after": null},
 	{"kind": "emigration", "firstAtMs": 20 * H, "lastAtMs": 40 * H, "count": 3, "eventId": 9, "otherCity": "m", "causes": [
@@ -17,6 +20,15 @@ const MILESTONES := {"cityId": "a", "view": "truth", "legacy": null, "milestones
 const LEGACY := {"heir": "m", "endedAtMs": 50 * H, "daughters": [{"city": "f", "foundedAtMs": 9 * H, "livesOnIn": "f"}],
 	"technologies": [{"key": "4.2", "category": "ferramenta", "cultureId": 1, "fromHere": true, "passedToHeir": true, "usedBy": ["m"]}],
 	"founderDescendants": 2}
+
+
+class LateTruth extends "res://tests/fake_transport.gd":
+	signal arrived
+
+	func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
+		if "view=truth" in path:
+			await arrived
+		return super(method, path, body, extra_headers)
 
 
 func _window(transport, truth := true, validate := false) -> Object:
@@ -58,7 +70,7 @@ func test_the_truth_shows_milestones_numbers_and_opens_the_chain_on_click() -> v
 
 	eq(window.rows.map(func(r): return r.title), ["dia 1: Fundação", "dia 20 a dia 40: Partidas"])
 	eq(window.rows[0].why_box, null, "sem causa registrada não há botão")
-	eq(window.rows[1].detail, "3 pessoas · Mãe · habitantes: 40 antes, 31 depois")
+	eq(window.rows[1].detail, "3 pessoas · Mãe Velha · habitantes: 40 antes, 31 depois")
 	eq(window.rows[1].why, ["dia 15: A fome causou uma morte", "O que veio antes disso não está registrado."])
 	eq(window.rows[1].why_box.visible, false)
 	window.rows[1].why_box.get_parent().get_children().filter(func(c): return c is Button)[0].pressed.emit()
@@ -74,7 +86,7 @@ func test_an_ended_city_opens_with_its_legacy() -> void:
 	var window := _window(transport, true, true)
 	await window.show_city("a", "Alfa")
 	await window.set_view("truth")
-	eq(window.legacy_lines, ["Esta cidade continua em Mãe.", "Fundou: Filha.", "Técnicas dela ainda em uso: 1.", "Descendentes vivos de quem a fundou: 2."])
+	eq(window.legacy_lines, ["Esta cidade continua em Mãe Velha.", "Fundou: Filha.", "Técnicas dela ainda em uso: 1.", "Descendentes vivos de quem a fundou: 2."])
 	window.free()
 
 
@@ -98,3 +110,74 @@ func test_empty_forbidden_and_error_states() -> void:
 	window.close()
 	eq(window.visible, false)
 	window.free()
+
+
+func test_reopening_goes_back_to_what_the_residents_tell_and_a_late_answer_is_dropped() -> void:
+	var transport := _transport()
+	var window := _window(transport)
+	await window.show_city("a", "Alfa")
+	window.truth_check.button_pressed = true
+	eq(window.rows.size(), 2, "a escolha marcada mostra a verdade")
+	await window.show_city("a", "Alfa")
+	eq([window.view, window.truth_check.button_pressed, window.rows.size()], ["belief", false, 1])
+
+	var late := LateTruth.new()
+	late.routes = transport.routes
+	window.api = ApiClient.new(late)
+	window.api.validate_shapes = false
+	window.set_view("truth") # sem esperar: o jogador volta aos relatos antes de a resposta chegar
+	await window.set_view("belief")
+	late.arrived.emit()
+	await tree.process_frame
+	eq(window.rows.map(func(r): return r.title), ["dia 12: A fome causou uma morte"], "a resposta velha não é desenhada")
+	window.free()
+
+
+func test_an_ended_city_without_heir_and_a_truth_without_milestones_have_their_own_text() -> void:
+	var transport := _transport()
+	transport.on("GET /cities/a/trajectory?view=truth", {"status": 200, "body": {"cityId": "a", "view": "truth", "cities": [], "milestones": [],
+		"legacy": {"heir": null, "endedAtMs": null, "daughters": [], "technologies": [], "founderDescendants": null}}})
+	var window := _window(transport)
+	await window.show_city("a", "Alfa")
+	await window.set_view("truth")
+	eq(window.legacy_lines, ["Esta cidade acabou."])
+	check("Nenhum acontecimento marcou" in window.empty_text, window.empty_text)
+	check(window._list.get_children().any(func(c): return c is Label and c.text == "Esta cidade acabou."), "o legado é desenhado")
+	window.free()
+
+
+func test_the_credential_goes_only_with_the_truth() -> void:
+	OS.set_environment("LW_ENGINE_SCOPE_TOKEN", "chave-de-teste")
+	var transport := _transport()
+	var window := _window(transport)
+	await window.show_city("a", "Alfa")
+	await window.set_view("truth")
+	OS.unset_environment("LW_ENGINE_SCOPE_TOKEN")
+	eq(transport.headers_of.get("GET /cities/a/trajectory?view=truth"), [{"X-Engine-Scope": "chave-de-teste"}])
+	check(not transport.headers_of.has("GET /cities/a/trajectory?view=belief"), "os relatos não pedem credencial")
+	window.free()
+
+
+## A absorvida não tem retrato ao vivo (404): o painel é dela, e o botão abre a história dela, não a da cidade que estava aberta antes.
+func test_the_button_of_an_absorbed_city_opens_its_own_history() -> void:
+	var fake := Inspector.transport()
+	fake.on("GET /cities/", {"status": 200, "body": {"cityId": "city-b", "view": "belief", "tales": []}})
+	var app = await Inspector.make_app(tree, fake)
+	fake.routes.erase("GET /visual/subscribe?scope=City")
+	fake.on("GET /visual/subscribe?scope=City&refId=city-a", {"status": 200, "body": Inspector.city()})
+	fake.on("GET /visual/subscribe?scope=City&refId=city-b", {"status": 404, "body": null})
+	fake.on("GET /entities/city/city-b", {"status": 200, "body": {"kind": "city", "id": "city-b", "name": "Beta",
+		"state": {"id": "city-b", "name": "Beta", "mergedIntoCityId": "city-a"}, "links": [], "events": []}})
+	await app.inspector.inspect(Registry.ref(Registry.CITY, "city-a"))
+	await app.inspector.inspect(Registry.ref(Registry.CITY, "city-b"))
+	eq([app.city_panel.city_id, app.city_panel.city_name, app.city_panel.treasury_button.visible], ["city-b", "Beta", false])
+	check("não existe mais" in app.city_panel.text, app.city_panel.text)
+
+	app.city_panel.find_children("*", "Button", true, false).filter(func(b): return b.text == "História da cidade")[0].pressed.emit()
+	await tree.process_frame
+	eq(app.society._title.text, "História de Beta")
+	eq(fake.calls.filter(func(c): return "/trajectory" in c), ["GET /cities/city-b/trajectory?view=belief"] as Array[String])
+
+	await app.inspector.inspect(Registry.ref(Registry.CITY, "city-a"))
+	eq(app.city_panel.treasury_button.visible, true, "a cidade viva tem tesouro de novo")
+	app.queue_free()

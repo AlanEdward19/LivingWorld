@@ -112,8 +112,11 @@ public sealed partial class SavedWorldLibrary : IDisposable
         lock (Gate)
         {
             int depth = LivingWorld.Domain.History.CausalRules.Default.MaxCauseChainDepth;
-            var saved = Repository.LoadEventsWithCauses(BranchId.Root, kinds.Select(k => k.ToString()).ToList(), depth).Select(ToEvent).ToList();
-            saved.AddRange(_sink.Pending());
+            var pending = _sink.Pending();
+            var waiting = pending.Select(e => e.EventId).ToHashSet();
+            var before = pending.Where(e => e.CauseEventId is { } cause && !waiting.Contains(cause)).Select(e => e.CauseEventId!.Value).ToHashSet(); // a causa já gravada do que ainda espera
+            var saved = Repository.LoadEventsWithCauses(BranchId.Root, kinds.Select(k => k.ToString()).ToList(), depth, before).Select(ToEvent).ToList();
+            saved.AddRange(pending);
             return saved;
         }
     }

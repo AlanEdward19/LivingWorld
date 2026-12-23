@@ -152,7 +152,7 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         return decoded;
     }
 
-    public IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth)
+    public IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth, IReadOnlyCollection<long>? alsoCauses = null)
     {
         var log = context.EventLog.AsNoTracking().Where(l => l.BranchId == branch.Value);
         // O índice de cada tipo é a ordem da primeira vez que ele aparece por extenso: basta ler essas linhas para saber todos.
@@ -163,7 +163,7 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
 
         var found = log.Where(l => stored.Contains(l.Kind)).ToList();
         var known = found.Where(l => l.EventId is not null).Select(l => l.EventId!.Value).ToHashSet();
-        var wanted = found.Where(l => l.CauseEventId is not null).Select(l => l.CauseEventId!.Value).Where(known.Add).ToList();
+        var wanted = found.Where(l => l.CauseEventId is not null).Select(l => l.CauseEventId!.Value).Concat(alsoCauses ?? []).Where(known.Add).ToList();
         for (int depth = 0; depth < maxDepth && wanted.Count > 0; depth++)
         {
             var next = new List<long>();

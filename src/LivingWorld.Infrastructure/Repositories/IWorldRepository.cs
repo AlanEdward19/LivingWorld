@@ -25,5 +25,5 @@ public interface IWorldRepository
 
     /// <summary>Só os eventos dos tipos pedidos e as causas deles, até <paramref name="maxDepth"/> elos acima, na ordem do log (#125): a
     /// leitura não traz para a memória o log inteiro de um mundo antigo.</summary>
-    IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth);
+    IReadOnlyList<EventLogRecord> LoadEventsWithCauses(BranchId branch, IReadOnlyCollection<string> kinds, int maxDepth, IReadOnlyCollection<long>? alsoCauses = null);
 }

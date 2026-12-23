@@ -33,6 +33,7 @@ var _title: Label
 var _empty: Label
 var _list: VBoxContainer
 var _request := 0
+var _names := {} ## id → nome das cidades que a resposta cita: a já absorvida não está na lista do cliente
 
 
 func _init() -> void:
@@ -125,6 +126,9 @@ func _render(response: Dictionary) -> void:
 	if view == "belief":
 		_render_tales(response.body.tales)
 	else:
+		_names = {}
+		for city in response.body.cities:
+			_names[String(city.id)] = String(city.name)
 		_render_legacy(response.body.get("legacy"))
 		_render_milestones(response.body.milestones)
 
@@ -147,7 +151,7 @@ func _render_milestones(milestones: Array) -> void:
 		if EPISODES.has(m.kind):
 			parts.append("%d %s" % [int(m.count), EPISODES[m.kind][0 if int(m.count) == 1 else 1]])
 		if m.otherCity != null:
-			parts.append(city_name_of.call(String(m.otherCity)))
+			parts.append(_name_of(String(m.otherCity)))
 		for key in INDICATORS:
 			if m.before != null and m.after != null and m.before.has(key) and m.after.has(key):
 				parts.append("%s: %s antes, %s depois" % [INDICATORS[key], NumText.decimal(float(m.before[key]), 0), NumText.decimal(float(m.after[key]), 0)])
@@ -160,9 +164,9 @@ func _render_milestones(milestones: Array) -> void:
 func _render_legacy(legacy: Variant) -> void:
 	if legacy == null:
 		return
-	legacy_lines.append("Esta cidade acabou." if legacy.heir == null else "Esta cidade continua em %s." % city_name_of.call(String(legacy.heir)))
+	legacy_lines.append("Esta cidade acabou." if legacy.heir == null else "Esta cidade continua em %s." % _name_of(String(legacy.heir)))
 	if not legacy.daughters.is_empty():
-		legacy_lines.append("Fundou: %s." % ", ".join(legacy.daughters.map(func(d): return city_name_of.call(String(d.city)))))
+		legacy_lines.append("Fundou: %s." % ", ".join(legacy.daughters.map(func(d): return _name_of(String(d.city)))))
 	var alive: int = legacy.technologies.filter(func(t): return not t.usedBy.is_empty()).size()
 	if alive > 0:
 		legacy_lines.append("Técnicas dela ainda em uso: %d." % alive)
@@ -170,6 +174,10 @@ func _render_legacy(legacy: Variant) -> void:
 		legacy_lines.append("Descendentes vivos de quem a fundou: %d." % int(legacy.founderDescendants))
 	for line in legacy_lines:
 		_list.add_child(_label(line, 0.95))
+
+
+func _name_of(id: String) -> String:
+	return _names[id] if _names.get(id, "") != "" else String(city_name_of.call(id))
 
 
 func _row(title: String, detail: String, why: Array) -> void:
