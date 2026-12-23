@@ -38,7 +38,9 @@ public static class Leavings
         if (!atHome && world.PowerOrigins is not null) // ADR-0073: o objeto que dava poder a ele cai ali também
             LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Fall(world, ctx, dead, home?.Id.Value ?? -1, HeirHousehold(world, dead, home), cause);
         long held = ledger.HeldBy(deadId);
-        bool carries = ledger.CarriesAnything(deadId);
+        var others = ledger.HeldItemsOf(deadId); // #176: o recipiente, o veículo e a embarcação, cada um no seu espólio
+        others.Remove(held);
+        bool carries = ledger.CarriesAnything(deadId) || ledger.HandsIndex(deadId) >= 0;
         if (!carries && held == 0) { Reground(world, ctx, dead, atHome); return false; }
         if (atHome)
         {
@@ -59,21 +61,26 @@ public static class Leavings
             var load = ledger.Carried[i];
             ledger.Leave(id, load.ResourceId, load.Quantity);
             units += load.Quantity;
-            ledger.Carry(deadId, load.ResourceId, -load.Quantity);
+            if (load.Owner == Hands.Work) world.RecordResourceProduced(new ResourceType(load.ResourceId), load.Quantity); // o material da obra volta à conta: está no chão
+            ledger.Carry(deadId, load.ResourceId, -load.Quantity, load.Owner);
         }
+        foreach (long other in others)
+            ledger.PutLeaving(new Leaving(++ledger.LastLeavingId, at.X, at.Y, home?.Id.Value ?? -1, heir, deadId, ctx.CurrentTick, other));
         Reground(world, ctx, dead, atHome);
         world.InventionTally.LeavingsLeft++;
         world.InventionTally.LeftUnits += units;
         ctx.LogEvent(WorldEventKind.LeavingsLeft,
             $"{id}|{deadId}|{home?.Id.Value ?? -1}|{heir}|{at.X}|{at.Y}|{units}|{held}", Source, cause);
         // quem estava junto e é da casa recolhe na hora (o primeiro por id que pode)
+        long last = ledger.LastLeavingId;
         foreach (var other in world.AliveNpcIndex.At(at).OrderBy(n => n.Id.Value))
-        {
-            if (ledger.LeavingIndex(id) < 0) break;
-            if (other.CurrentAction != ActionType.Sleep && ClaimKind(world, ledger.Leavings![ledger.LeavingIndex(id)], other) is { } how
-                && how != "achado" && Grown(world, other))
-                Collect(world, ctx, other, id, how);
-        }
+            for (long pile = id; pile <= last; pile++)
+            {
+                if (ledger.LeavingIndex(pile) < 0) continue;
+                if (other.CurrentAction != ActionType.Sleep && ClaimKind(world, ledger.Leavings![ledger.LeavingIndex(pile)], other) is { } how
+                    && how != "achado" && Grown(world, other))
+                    Collect(world, ctx, other, pile, how);
+            }
         return true;
     }
 
@@ -222,13 +229,19 @@ public static class Leavings
             dry -= ml;
             if (rules.IsLiquid(c.ResourceId)) wet -= ml;
         }
+        // #176: quem foi com o veículo da casa põe nele o que o corpo não leva (o que escorre ainda pede o recipiente)
+        if (rules.Cargo is not null && ledger.HaulerHeldBy(npc.Id.Value, rules) is { Exists: true } hauler)
+        {
+            weight += hauler.CapacityG;
+            dry += hauler.CapacityG * 1000L / Math.Max(1, rules.WaterDensityKgM3);
+        }
         return (Math.Max(0, weight), Math.Max(0, dry), Math.Max(0, Math.Min(wet, dry)));
     }
 
     private static bool CanTakeSomething(WorldState world, Npc npc, in Leaving l)
     {
-        if (l.ItemId != 0) return true;
         var rules = world.InventionRules!;
+        if (l.ItemId != 0 && (rules.Cargo is null || Lifts(world, npc, l.ItemId))) return true;
         var (weight, dry, wet) = FreeRoom(world, npc);
         foreach (var load in world.Invention!.LeftLoads ?? [])
         {
@@ -237,6 +250,17 @@ public static class Leavings
             if (volume >= rules.UnitMlOf(load.ResourceId) && weight >= rules.UnitGramsOf(load.ResourceId)) return true;
         }
         return false;
+    }
+
+    /// <summary>#176: a pessoa aguenta levar mais esta peça: o peso dela cabe no que ainda sobra do corpo (ou do veículo que puxa). O
+    /// veículo e a embarcação vão rodando, arrastados ou remados: não pesam nos braços.</summary>
+    private static bool Lifts(WorldState world, Npc npc, long itemId)
+    {
+        var ledger = world.Invention!;
+        foreach (var item in ledger.Items)
+            if (item.Id == itemId && ledger.FindDesign(item.DesignId) is { } design)
+                return ledger.FunctionOf(design.Id) != 1 || ledger.ContainmentOf(design, world.InventionRules!).MassG <= FreeRoom(world, npc).WeightG;
+        return true; // gastou no chão: nada a levantar
     }
 
     /// <summary>Leva do espólio o recipiente (segura-o se não leva outro; se já leva, carrega-o para casa sem usar) e o que couber,
@@ -252,6 +276,17 @@ public static class Leavings
         if (l.ItemId != 0)
         {
             if (!ledger.Items.Any(x => x.Id == l.ItemId)) ledger.PutLeaving(l = l with { ItemId = 0 }); // gastou no chão
+            else if (rules.Cargo is not null)
+            {
+                if (Lifts(world, npc, l.ItemId)) // #176: mais de um recipiente vai com a mesma pessoa, no peso que ela aguenta
+                {
+                    item = true;
+                    long itemId = l.ItemId;
+                    if (npc.Household is { } hh) ledger.GiveItem(itemId, hh.Value, npc.City);
+                    ledger.PutLeaving(l = l with { ItemId = 0 });
+                    ledger.HoldAlso(npc.Id.Value, itemId);
+                }
+            }
             else
             {
                 item = true;

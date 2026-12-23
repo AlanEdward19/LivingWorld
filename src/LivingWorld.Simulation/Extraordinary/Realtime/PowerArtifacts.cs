@@ -255,7 +255,7 @@ public static class PowerArtifacts
         {
             // quem o tem na mão; senão o primeiro adulto da casa que o objeto aceitaria
             if (home is null) return;
-            bearer = home.Members.OrderBy(m => world.Invention!.HeldBy(m.Value) == item.Id ? 0 : 1).ThenBy(m => m.Value)
+            bearer = home.Members.OrderBy(m => world.Invention!.Holds(m.Value, item.Id) ? 0 : 1).ThenBy(m => m.Value)
                 .Select(world.FindNpc).FirstOrDefault(n => n is { IsAlive: true } && n.AgeYears(world.CurrentDate) >= world.InventionRules!.Leavings.MinFetcherAgeYears
                     && (bond.Kind != PowerBondKind.Genotype || rule.Powers.All(p => HasGenotype(world, n, p))));
             if (bearer is null) return;

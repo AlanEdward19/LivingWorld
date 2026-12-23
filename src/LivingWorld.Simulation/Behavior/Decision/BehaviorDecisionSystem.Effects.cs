@@ -387,7 +387,7 @@ public sealed partial class BehaviorDecisionSystem
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
             long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays);
             var provisioning = world.NeedsRules.Provisioning;
-            if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
+            if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= (isFood ? econ.FreshIn(household.Stock) : 0) + LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
             if (quantity <= 0) { if (isFood) tally.FoodTargetMet++; continue; }
             if (isFood) tally.FoodWantedUnits += quantity;
             // AD-182 (08c item 148): na carestia o vendedor reparte: cada compra leva no máximo a ração de poucos dias da casa
@@ -456,7 +456,7 @@ public sealed partial class BehaviorDecisionSystem
                 world.Invention.SetLeftUnitsAtMarket(household.Id.Value, econ.WaterResourceId, leftWater);
             }
             // o veículo de terra (AD-153) chama mais a atenção que o recipiente
-            if (world.Invention!.CarryMinds.Count > 0
+            if ((world.Invention!.CarryMinds.Count > 0 || world.InventionRules!.Cargo is not null)
                 && (world.Invention.BestHauler(household.Id.Value, world.InventionRules!) is { Exists: true } hauler ? hauler.DesignId
                     : world.Invention.BestCarrier(household.Id.Value, world.InventionRules!) is { Exists: true } carrier ? carrier.DesignId : 0) is > 0 and var seen)
                 LivingWorld.Simulation.Invention.InventionIntake.SightedCarrier(world, npc, market.Location, seen);

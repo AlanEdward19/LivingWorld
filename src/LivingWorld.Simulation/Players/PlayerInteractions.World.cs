@@ -180,7 +180,9 @@ public static partial class PlayerInteractions
     /// <summary>AD-197n: levar a peça inventada (sai com ela, como quem arruma a ida) ou devolvê-la à casa.</summary>
     private static Result<InteractionResult> Carry(WorldState world, Npc npc, InteractionOffer offer, string verb)
     {
-        world.Invention!.Hold(npc.Id.Value, verb == "take" ? offer.Id : 0);
+        if (world.InventionRules!.Cargo is null) world.Invention!.Hold(npc.Id.Value, verb == "take" ? offer.Id : 0);
+        else if (verb == "take") world.Invention!.HoldAlso(npc.Id.Value, offer.Id); // #176: o recipiente e o veículo, cada um no seu lugar
+        else world.Invention!.LetGo(npc.Id.Value, offer.Id);
         return Done(offer, verb, 1, 0);
     }
 
@@ -280,7 +282,7 @@ public static partial class PlayerInteractions
 
     /// <summary>Leva carga pessoal (a água da fonte, o espólio, a comida da viagem) além do que vai nas mãos.</summary>
     private static bool Laden(WorldState world, Npc npc) =>
-        world.InventionOn && world.Invention is { } ledger && ledger.CarriedGrams(npc.Id.Value, world.InventionRules!) > 0;
+        world.InventionOn && world.Invention is { } ledger && ledger.PackGrams(npc.Id.Value, world.InventionRules!) > 0;
 
     /// <summary>O furto vale neste mundo e para este corpo (a idade mínima do cenário).</summary>
     private static bool CanSteal(WorldState world, Npc npc) =>
