@@ -128,6 +128,7 @@ public static partial class ScenarioRunner
             systems.Add(new ExtraordinaryPowerStageSystem());
             systems.Add(new ExtraordinaryPassiveTickSystem());
             systems.Add(new LivingWorld.Simulation.Extraordinary.Realtime.PowerRealtimeSystem()); // ADR-0073: energia, formas e combate de poder
+            systems.Add(new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeSystem()); // #217: só eventos agendados
             systems.Add(new DimensionPortalSystem());
             systems.Add(new FaunaDominateSystem());
             systems.Add(new FloraGrowthSystem());
