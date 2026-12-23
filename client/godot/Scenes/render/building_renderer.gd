@@ -20,6 +20,7 @@ const MATERIAL_DOOR := 2
 const PLACEHOLDER_FOOTPRINT := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 
 var nodes: Dictionary = {} ## id -> Node3D
+var revision := 0 ## #641: muda a cada prédio desenhado, redesenhado ou removido (quem guarda a lista dos prédios perto sabe quando refazê-la)
 var dressed: Dictionary = {} ## id -> assinatura do estado desenhado (estilo, placa, fechado): só redesenha se mudar
 var work_of: Callable = func(_id: int) -> Dictionary: return {} ## AD-193: obra do canteiro (o world_view liga à store)
 var posts := LampPosts.new() ## #636: os postes de lampião desenhados, por célula (o corpo do jogador e o dos moradores não os atravessam)
@@ -54,6 +55,8 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			elif is_instance_valid(node):
 				node.free()
 		nodes.clear()
+		_piece_cache.clear()
+		revision += 1
 		_info_signature.clear()
 		batches.clear()
 		return
@@ -183,6 +186,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 		var site := Site.make(info, work, Grid.floor_height())
 		add_child(site)
 		nodes[int(info.id)] = site
+		revision += 1
 		posts.put(int(info.id), PackedVector2Array(), site.get_meta("props", []), site.get_meta("door_out", Vector3(0, 0, 1))) # #669
 		return site
 	var drawn := info
@@ -199,6 +203,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	Cost.add("building_merge", started)
 	add_child(node)
 	nodes[int(info.id)] = node
+	revision += 1
 	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()), node.get_meta("props", []), node.get_meta("door_out", Vector3(0, 0, 1)))
 	if not parts.is_empty():
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
@@ -264,8 +269,9 @@ const FADE := 0.72 ## `GeometryInstance3D.transparency` por instância: sem mate
 const XRAY := 0.88 ## raio-x (AD-177): paredes de todos os prédios translúcidas
 const XRAY_ROOF := 0.96 ## e o telhado quase some
 const ROOF_EAVE_M := 0.3 ## beiral do telhado de cada lado (metros)
-const ROOF_OPEN := 0.97 ## AD-197s: o telhado do prédio em que o jogador está (3ª pessoa de cima) quase some
+const ROOF_OPEN := 1.0 ## AD-197s: o telhado do prédio em que o corpo seguido está (3ª pessoa de cima) some; #641: de todo (nenhum véu entre a câmera e o corpo)
 var faded: Dictionary = {} ## id -> true (translúcidos agora)
+var _piece_cache: Dictionary = {} ## #641: id -> {pieces, boxes, roles, hosts, held, sign} (`_pieces_of`, `_plan_cut`)
 var opened: Dictionary = {} ## AD-197s: id -> true (o corpo do jogador está dentro: telhado aberto)
 var xray := false
 var _bulk := false ## #527: troca em massa (raio-x): os lotes se refazem uma vez no fim
@@ -331,17 +337,31 @@ func set_faded(ids: Dictionary) -> void:
 
 ## #227: com a câmera da 3ª pessoa e o corpo conhecidos, só as peças que cortam a linha entre eles ficam translúcidas (e mais, para
 ## quem olha através); o resto do prédio fica opaco, em vez de lajes pálidas inteiras. Sem segmento, o prédio inteiro (iso e raio-x).
-const COVER_FADE := 0.9
+## #641: a peça que tapa é recortada (some de todo: nenhum véu azul entre a câmera e o corpo), e a janela e a porta presas a ela vão junto
+## (antes a janela acesa ficava no ar, um quadro bege solto por cima do corpo).
+const COVER_FADE := 1.0
+const MOUNT_GROW := 0.03 ## a janela fica 5 mm à frente da face da parede: esta folga a prende à parede em que está
 const COVER_GROW := 0.12
+const COVER_KEEP := 0.24
 var _cover: Array = [] ## [de, até] ou vazio
 
 
 func set_cover_segment(from: Vector3, to: Vector3) -> void:
 	if not _cover.is_empty() and (_cover[0] as Vector3).distance_to(from) < 0.02 and (_cover[1] as Vector3).distance_to(to) < 0.02:
 		return
+	var again := not _cover.is_empty() and not xray
 	_cover = [from, to]
 	for id in faded:
-		_fade(id, FADE)
+		if not again or not _same_cut(id):
+			_fade(id, FADE)
+
+
+## #641: a linha andou e o recorte do prédio segue o mesmo? Quase todo quadro é assim: nada a repintar.
+func _same_cut(id: int) -> bool:
+	var known: Dictionary = _piece_cache.get(id, {})
+	if not nodes.has(id) or known.is_empty() or (known.cut as PackedByteArray).is_empty() or known.sign != _sign_of(nodes[id]):
+		return false
+	return _cut_of(nodes[id], known) == known.cut
 
 
 func clear_cover_segment() -> void:
@@ -352,33 +372,185 @@ func clear_cover_segment() -> void:
 		_fade(id, FADE)
 
 
-## A peça cobre a linha da câmera ao corpo (caixa dela, com folga, cruzada pelo segmento).
-func covers(child: GeometryInstance3D) -> bool:
-	if _cover.is_empty():
-		return true
-	var box: AABB = child.global_transform * child.get_aabb()
-	return box.grow(COVER_GROW).intersects_segment(_cover[0], _cover[1]) != null or box.grow(COVER_GROW).has_point(_cover[0])
-
-
 func _fade(id: int, amount: float) -> void:
 	if not nodes.has(id):
 		return
 	var node: Node3D = nodes[id]
 	if node.has_meta("drawn"): # #527: no lote só opaco; peça a peça só quando cada peça tem a sua translucidez
 		_present(id, node, xray or amount > 0.0 or opened.has(id), amount > 0.0 and not _cover.is_empty() and not xray)
-	for child in node.find_children("*", "GeometryInstance3D", true, false):
+	var known := _pieces_of(id, node)
+	var pieces: Array = known.pieces
+	var cutting := amount > 0.0 and not _cover.is_empty()
+	var cut := _cut_of(node, known) if cutting else PackedByteArray()
+	known.cut = cut if not xray else PackedByteArray()
+	if not cutting:
+		known.held = PackedByteArray()
+	for i in pieces.size():
+		var child: GeometryInstance3D = pieces[i]
 		var value := amount
-		if amount > 0.0 and not _cover.is_empty():
-			value = COVER_FADE if covers(child) else 0.0
+		if cutting:
+			value = COVER_FADE if cut[i] == 1 else 0.0
 		if xray:
 			value = maxf(amount, XRAY_ROOF if child.name.begins_with("Roof") else XRAY)
 		if opened.has(id) and child.name.begins_with("Roof"):
 			value = maxf(value, ROOF_OPEN)
-		if is_equal_approx((child as GeometryInstance3D).transparency, value):
+		if is_equal_approx(child.transparency, value):
 			continue
-		(child as GeometryInstance3D).transparency = value
-		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value > 0.0 or not child.get_meta("casts", true) \
+		child.transparency = value
+		child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value > 0.0 or not child.get_meta("casts", true) \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON # aberto não faz sombra sobre a rua; #527: janela e lâmpada nunca fazem
+
+
+## #641: as peças do prédio, guardadas: o recorte refaz a translucidez a cada quadro em que a câmera ou o corpo andam, e procurar as
+## peças na árvore a cada vez custava quadro. Refeitas quando o prédio é redesenhado ou ganha ou perde nós (o desenho peça a peça, os
+## grupos mesclados). `held` = o que está recortado agora (histerese do `_cut_of`).
+func _pieces_of(id: int, node: Node3D) -> Dictionary:
+	var sign := _sign_of(node)
+	var known: Dictionary = _piece_cache.get(id, {})
+	if known.is_empty() or known.sign != sign:
+		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray(), "cut": PackedByteArray()}
+		_piece_cache[id] = known
+	return known
+
+
+func _sign_of(node: Node3D) -> Vector3i:
+	var detail := node.get_node_or_null(DETAIL)
+	return Vector3i(node.get_instance_id() & 0x7fffffff, node.get_child_count(), detail.get_child_count() if detail != null else -1)
+
+
+# O papel da peça no recorte (`_plan_cut`).
+const PART_WALL := 0 ## parede, verga, ombreira, telhado, degrau: some quando tapa a linha
+const PART_MOUNT := 1 ## presa a uma delas (`mounted`): some quando tapa ou quando a peça em que está some
+const PART_POST := 2 ## poste de lampião (#636): é da rua, não do prédio; fica quando a parede atrás dele some
+const PART_OTHER := 3 ## os grupos mesclados (escondidos no desenho peça a peça) e a fumaça: não contam
+
+
+## #641: as caixas das peças no mundo, o papel de cada uma e em quais peças cada presa está (`hosts`). Uma vez por desenho do prédio.
+func _plan_cut(node: Node3D, known: Dictionary) -> void:
+	var root: Node3D = node.get_node_or_null(DETAIL)
+	if root == null:
+		root = node
+	var pieces: Array = known.pieces
+	var boxes: Array[AABB] = []
+	var roles := PackedByteArray()
+	var walls := PackedInt32Array()
+	var mounts := PackedInt32Array()
+	var board := -1
+	var label := -1
+	for i in pieces.size():
+		var piece: GeometryInstance3D = pieces[i]
+		var part := part_name(piece)
+		boxes.append(piece.global_transform * piece.get_aabb())
+		if part == "SignText": # o nome fica fora do desenho peça a peça; anda com a tábua da placa
+			roles.append(PART_MOUNT)
+			label = i
+		elif not root.is_ancestor_of(piece) or not (piece is MeshInstance3D):
+			roles.append(PART_OTHER)
+		elif part.begins_with("Lamp"):
+			roles.append(PART_POST)
+		elif mounted(piece):
+			roles.append(PART_MOUNT)
+			mounts.append(i)
+			if part == "Sign":
+				board = i
+		else:
+			roles.append(PART_WALL)
+			walls.append(i)
+	var hosts: Array[PackedInt32Array] = []
+	hosts.resize(pieces.size())
+	for i in mounts:
+		hosts[i] = _hosts_of(boxes[i], walls, boxes)
+	for i in mounts: # pregada noutra peça presa (as tábuas de fechado na porta): some com o que segura aquela
+		if hosts[i].is_empty():
+			for other in mounts:
+				if other != i and boxes[other].grow(MOUNT_GROW).intersects(boxes[i]):
+					hosts[i].append_array(hosts[other])
+	if label >= 0 and board >= 0:
+		boxes[label] = boxes[board]
+		hosts[label] = hosts[board]
+	var tested := PackedInt32Array()
+	var carried := PackedInt32Array()
+	for i in roles.size():
+		if roles[i] == PART_OTHER:
+			continue
+		if roles[i] == PART_MOUNT:
+			carried.append(i)
+			if part_name(pieces[i]) == "Trim" and not hosts[i].is_empty():
+				continue # colado na parede dele: ela tapa antes
+		tested.append(i)
+	known.tested = tested ## as peças que se testam contra a linha
+	known.carried = carried ## as presas, que vão com as de `hosts`
+	known.boxes = boxes
+	known.roles = roles
+	known.hosts = hosts
+
+
+## Em que peças `box` está presa: a que contém o centro dela (a janela, o rodapé e o friso na sua parede, não na do canto); se nenhuma,
+## as que ela toca (a folha da porta no vão, a placa na verga).
+static func _hosts_of(box: AABB, walls: PackedInt32Array, boxes: Array[AABB]) -> PackedInt32Array:
+	var around := PackedInt32Array()
+	var touching := PackedInt32Array()
+	var center := box.get_center()
+	for w in walls:
+		var grown := boxes[w].grow(MOUNT_GROW)
+		if grown.has_point(center):
+			around.append(w)
+		elif grown.intersects(box):
+			touching.append(w)
+	return touching if around.is_empty() else around
+
+
+## #641: que peças do prédio somem agora (1) para o corpo aparecer. A peça recortada só volta quando a linha se afasta dela COVER_KEEP
+## (mais que os COVER_GROW que a tiram): na beira dela, a câmera que respira não faz a parede piscar.
+func _cut_of(node: Node3D, known: Dictionary) -> PackedByteArray:
+	if (known.roles as PackedByteArray).is_empty():
+		_plan_cut(node, known)
+	var boxes: Array[AABB] = known.boxes
+	var roles: PackedByteArray = known.roles
+	var hosts: Array[PackedInt32Array] = known.hosts
+	var held: PackedByteArray = known.held
+	var tested: PackedInt32Array = known.tested
+	var cut := PackedByteArray()
+	cut.resize(roles.size())
+	var on_post := false
+	var from: Vector3 = _cover[0]
+	var to: Vector3 = _cover[1]
+	var span := AABB(from, Vector3.ZERO).expand(to).grow(COVER_KEEP) # quase nenhuma peça está perto da linha: uma conta barata tira o resto
+	var before := not held.is_empty()
+	for i in tested:
+		if not span.intersects(boxes[i]):
+			continue
+		if roles[i] == PART_POST:
+			on_post = on_post or boxes[i].grow(COVER_GROW).has_point(from)
+			continue
+		var grown := boxes[i].grow(COVER_KEEP if before and held[i] == 1 else COVER_GROW)
+		if grown.has_point(from) or grown.intersects_segment(from, to) != null:
+			cut[i] = 1
+	known.held = cut.duplicate()
+	for i: int in known.carried:
+		if cut[i] == 0:
+			for w in hosts[i]:
+				if cut[w] == 1:
+					cut[i] = 1
+					break
+	if on_post: # a câmera em cima do poste: ele encheria a tela
+		for i in roles.size():
+			if roles[i] == PART_POST:
+				cut[i] = 1
+	return cut
+
+
+## #641: a peça presa à parede ou ao telhado (anda com ela no recorte): janela acesa ou apagada, folha da porta, rodapé, friso, chaminé e
+## os enfeites da fachada (`Dress`: placa, toldo, tábuas de fechado).
+static func mounted(piece: Node) -> bool:
+	var part := part_name(piece)
+	return part.begins_with("Window") or part.begins_with("Door") or part == "Trim" or part == "Chimney" \
+		or (piece.get_parent() != null and piece.get_parent().name == "Dress")
+
+
+## O que a peça é: o que o desenho anotou (`part`: peças que se repetem) ou o nome dela.
+static func part_name(piece: Node) -> String:
+	return String(piece.get_meta("part", piece.name))
 
 
 ## Translúcido agora: coberto pelo foco, empurrado pela alternância (Tab) ou raio-x ligado.
@@ -396,10 +568,12 @@ func remove(id: int) -> void:
 	dressed.erase(id)
 	_info_signature.erase(id)
 	faded.erase(id)
+	_piece_cache.erase(id)
 	posts.drop(id)
 	if nodes.has(id):
 		_dispose(nodes[id])
 		nodes.erase(id)
+		revision += 1
 
 
 ## #249: o prédio que sai some do desenho na hora, mas o nó só é liberado aos poucos (uma cidade inteira de uma vez custava um quadro).
@@ -517,9 +691,9 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			MATERIAL_WALL_STONE, MATERIAL_WALL_WOOD:
 				walls.append(AABB(Vector3(cell.x, 0, cell.y), Vector3(1, height, 1)))
 				_box(root, Vector3(1.0, height, 1.0), Grid.to_world(cell, height / 2.0), wall_materials[material])
-				_box(root, Vector3(1.04, 0.12, 1.04), Grid.to_world(cell, 0.06), trim) # rodapé
+				_box(root, Vector3(1.04, 0.12, 1.04), Grid.to_world(cell, 0.06), trim, "Trim") # rodapé
 				for level in range(1, floors):
-					_box(root, Vector3(1.03, 0.07, 1.03), Grid.to_world(cell, level * Grid.floor_height()), trim) # friso entre andares
+					_box(root, Vector3(1.03, 0.07, 1.03), Grid.to_world(cell, level * Grid.floor_height()), trim, "Trim") # friso entre andares
 				for dir in DIRS:
 					if cells.has(cell + dir):
 						continue
@@ -598,7 +772,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			root.add_child(node)
 	if info.type == -1:
 		var chimney_cell: Vector2i = min_cell
-		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.to_world(chimney_cell, height + Dress.u(0.55)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")))
+		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.to_world(chimney_cell, height + Dress.u(0.55)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")), "Chimney")
 		var chimney_top := Grid.to_world(chimney_cell, height + Dress.u(0.95)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
 		root.set_meta("chimneys", PackedVector3Array([chimney_top])) # #527: mesclado, a fumaça é a do lote do quadrado
 		if not merged:
@@ -653,9 +827,9 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		walls.append(AABB(Vector3(rect.position.x * Grid.CELL, 0, rect.position.y * Grid.CELL), size))
 		solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
 		_box(root, size, center + Vector3(0, height / 2.0, 0), wall_materials.get(material, wall_materials[0]))
-		_box(root, Vector3(size.x + 0.04, 0.12, size.z + 0.04), center + Vector3(0, 0.06, 0), trim) # rodapé
+		_box(root, Vector3(size.x + 0.04, 0.12, size.z + 0.04), center + Vector3(0, 0.06, 0), trim, "Trim") # rodapé
 		for level in range(1, floors):
-			_box(root, Vector3(size.x + 0.03, 0.07, size.z + 0.03), center + Vector3(0, level * Grid.floor_height(), 0), trim) # friso entre andares
+			_box(root, Vector3(size.x + 0.03, 0.07, size.z + 0.03), center + Vector3(0, level * Grid.floor_height(), 0), trim, "Trim") # friso entre andares
 		if outward == Vector2i.ZERO:
 			continue
 		var face := Vector3(outward.x, 0, outward.y)
@@ -725,6 +899,7 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	post.material_override = _post_material
 	post.position = at + Vector3(0, 0.425, 0)
 	post.name = "LampPost"
+	post.set_meta("part", "LampPost")
 	parent.add_child(post)
 	var spots: PackedVector2Array = parent.get_meta("lamp_posts", PackedVector2Array())
 	spots.append(Vector2(at.x, at.z))
@@ -734,11 +909,14 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	bulb.material_override = lamp_material
 	bulb.position = at + Vector3(0, 0.9, 0)
 	bulb.name = "Lamp"
+	bulb.set_meta("part", "Lamp")
 	parent.add_child(bulb)
 
 
-func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
+func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material, part := "") -> MeshInstance3D:
 	var node := MeshInstance3D.new()
+	if part != "":
+		node.set_meta("part", part) # #641: o nome repetido o Godot troca por "@MeshInstance3D@7"
 	node.mesh = _box_mesh(size)
 	node.material_override = material
 	node.position = at

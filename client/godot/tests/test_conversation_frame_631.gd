@@ -41,6 +41,12 @@ func _player_app(fake = null) -> Node:
 func _settle(app: Node) -> void:
 	for i in 45:
 		await tree.process_frame
+	for i in 600: # o giro da conversa tem teto de velocidade (#665): espera ele acabar
+		if app.rig._talk_step < 0 and is_nan(app.rig._turn_goal):
+			break
+		await tree.process_frame
+	for i in 20:
+		await tree.process_frame
 	app._player_view_effects()
 
 
@@ -76,13 +82,13 @@ func test_first_person_turns_the_eye_to_whoever_talks() -> void:
 func test_the_side_view_turns_the_least_and_never_puts_one_body_behind_the_other() -> void:
 	var own := Vector2(0, 0)
 	var other := Vector2(0, 1) # o outro em +z: olhar reto para ele é o rumo PI
-	eq(App.talk_yaw(own, other, 0.0, true), App.yaw_toward(other - own), "1ª pessoa: o olhar em quem fala")
+	eq(CameraRig.talk_yaw(own, other, 0.0, true), App.yaw_toward(other - own), "1ª pessoa: o olhar em quem fala")
 	for current in [0.0, 1.0, -2.0, 3.0]:
-		var yaw: float = App.talk_yaw(own, other, current, false)
+		var yaw: float = CameraRig.talk_yaw(own, other, current, false)
 		var forward := Vector2(-sin(yaw), -cos(yaw))
 		var off := rad_to_deg(acos(clampf(forward.dot((other - own).normalized()), -1.0, 1.0)))
 		check(absf(off - 50.0) < 0.5, "o par visto a 50° do eixo entre os dois (de %.1f: %.1f°)" % [current, off])
-		var flipped: float = App.talk_yaw(own, other, yaw + PI, false)
+		var flipped: float = CameraRig.talk_yaw(own, other, yaw + PI, false)
 		check(absf(wrapf(yaw - current, -PI, PI)) <= absf(wrapf(flipped - current, -PI, PI)) + 0.001, "gira para o lado mais perto do olhar de agora")
 
 
@@ -167,6 +173,24 @@ func test_an_action_that_starts_during_the_talk_keeps_the_pair_in_the_frame() ->
 	await app.conversation.end_conversation()
 	await tree.process_frame
 	check(app.rig.framing_with == null, "fechada a conversa, o par sai do quadro")
+	app.queue_free()
+
+
+## #665: C no meio da conversa: a conta era a do modo de antes (na 1ª pessoa o olhar ficava de lado, sem ninguém no quadro).
+func test_switching_person_during_the_talk_frames_the_pair_again() -> void:
+	var app = await _player_app()
+	app.player_hud.conversation_opened.emit(8, "Beto", 4)
+	await _settle(app)
+	app.rig.toggle_person()
+	await _settle(app)
+	var m: Dictionary = TalkProbe.measure(app)
+	check(m.head_in_view and m.head_gap >= MARGIN, "C para a 1ª pessoa: o olhar vai a quem fala: %s" % TalkProbe.line(m))
+	app.rig.look(Vector2(300, 0)) # o jogador olha para outro lado e volta à 3ª pessoa
+	app.rig.toggle_person()
+	await _settle(app)
+	m = TalkProbe.measure(app)
+	check(m.partner_in_view and not m.body_hits_panel, "C de volta à 3ª: os dois no quadro: %s" % TalkProbe.line(m))
+	await app.conversation.end_conversation()
 	app.queue_free()
 
 
