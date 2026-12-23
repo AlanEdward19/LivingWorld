@@ -14,7 +14,7 @@ public static class PlayerStance
     internal static void Fought(WorldState world, Npc npc, long atMs)
     {
         if (npc.ControllerId is null || !npc.IsAlive || !world.Players.CombatOn) return;
-        long until = atMs + PowerCombat.DefenseMs;
+        long until = atMs + PowerCombat.DefenseMs(world);
         if (npc.Combat is { } c && c.FightUntilMs >= until) return;
         npc.SetCombat((npc.Combat ?? new CombatState()) with { FightUntilMs = until });
         LookBy(world, npc, until); // quem só golpeia não tem outro despertar perto: olha ao fim da luta
