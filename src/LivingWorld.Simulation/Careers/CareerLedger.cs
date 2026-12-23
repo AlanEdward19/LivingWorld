@@ -378,7 +378,7 @@ public sealed class CareerLedger
 
     /// <summary>#378: o que cada pessoa viu nos lugares de ver gente (em ordem de pessoa e célula). Nulo até o primeiro.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public List<OutingSeen>? OutingsSeen
+    public IReadOnlyList<OutingSeen>? OutingsSeen
     {
         get
         {
