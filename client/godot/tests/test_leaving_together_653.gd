@@ -245,6 +245,7 @@ func _groups(app, outs: int, backs: int, delay_ms: int, first: int, frame: float
 	npcs.clock.set_status(float(t0) / H, speed / 3600.0, false)
 	npcs.clock.tick = float(t0) / H
 	npcs.clock.jumped = 0.0
+	npcs.clock.leapt = false # a hora de um caso para o outro não é pulo do mundo: o véu (#782) segurava os dois na saída
 	npcs._files.clear()
 	npcs._frame += phase
 	var legs: Array = []
@@ -330,6 +331,7 @@ func test_back_from_60x_to_1x_in_the_middle_of_a_crossing_nobody_jumps_sideways(
 			npcs.clock.set_status(engine, 60.0 / 3600.0, false)
 			npcs.clock.tick = engine
 			npcs.clock.jumped = 0.0
+			npcs.clock.leapt = false # como em `_groups`
 			app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(id, S.xy(SLANT), t0, t0 + SLANT.size() * 1150), _leg(id + 1, S.xy(SLANT_BACK), t0, t0 + SLANT.size() * 1150)]}))
 			var speed := 60.0
 			var world := 0.0

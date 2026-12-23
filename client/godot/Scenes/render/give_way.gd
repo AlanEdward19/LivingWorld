@@ -21,12 +21,15 @@ static func off(way: PackedVector3Array, lane: float, at: Vector2) -> float:
 
 
 ## O ponto livre mais perto de `home` a `need` ou mais do caminho e de cada um de `others`, com o passo até lá livre para um corpo de meia
-## largura `half`; Vector2.INF se não há. `water`: células em que não se pisa.
-static func spot(home: Vector2, way: PackedVector3Array, lane: float, need: float, others: PackedVector2Array, half: float, room, water: Dictionary) -> Vector2:
+## largura `half` e sem passar por dentro de ninguém, nem de quem chega (`comer`); Vector2.INF se não há. `water`: células em que não se pisa.
+static func spot(home: Vector2, way: PackedVector3Array, lane: float, need: float, others: PackedVector2Array, half: float, room, water: Dictionary, comer := Vector2.INF) -> Vector2:
 	var rects := _around(home, NEAREST + 0.1 * STEPS + half, room)
 	var ahead := Vector2(way[way.size() - 1].x - way[0].x, way[way.size() - 1].z - way[0].z)
 	var first := Vector2(-ahead.y, ahead.x).angle() # de lado para o caminho primeiro
 	var here := Vector2i(home.floor())
+	var people := others.duplicate()
+	if comer != Vector2.INF:
+		people.append(comer)
 	for step in STEPS:
 		for k in TURNS:
 			var at := home + Vector2.from_angle(first + TAU * k / TURNS) * (NEAREST + 0.1 * step)
@@ -35,9 +38,17 @@ static func spot(home: Vector2, way: PackedVector3Array, lane: float, need: floa
 			var cell := Vector2i(at.floor())
 			if cell != here and water.has(cell):
 				continue
-			if not _blocked(home, at, rects, half):
+			if not _through(home, at, people, half * 2.0) and not _blocked(home, at, rects, half):
 				return at
 	return Vector2.INF
+
+
+## O passo de `from` a `to` chega a menos de um corpo de alguém? (Já encostado: pode afastar-se, não chegar mais perto.)
+static func _through(from: Vector2, to: Vector2, people: PackedVector2Array, body: float) -> bool:
+	for at in people:
+		if at.distance_to(Geometry2D.get_closest_point_to_segment(at, from, to)) < minf(body, at.distance_to(from)) - 0.001:
+			return true
+	return false
 
 
 static func _crowded(at: Vector2, others: PackedVector2Array, need: float) -> bool:
@@ -64,12 +75,20 @@ static func _around(home: Vector2, reach: float, room) -> Array[Rect2]:
 static func _blocked(from: Vector2, to: Vector2, rects: Array[Rect2], half: float) -> bool:
 	for rect in rects:
 		var wide := rect.grow(half)
-		if wide.has_point(from): # já encostado: pode afastar-se, não ficar nem passar para o outro lado
-			if wide.has_point(to) or cuts(rect, from, to):
+		if wide.has_point(from): # já encostado: pode afastar-se, não ficar, nem roçar mais a quina, nem passar para o outro lado
+			if wide.has_point(to) or cuts(rect, from, to) or _nearest(rect, from, to) < _nearest(rect, from, from) - 0.001:
 				return true
 		elif cuts(wide, from, to):
 			return true
 	return false
+
+
+## A menor distância do segmento ao retângulo, se não se cruzam: de uma ponta dele ou de uma quina.
+static func _nearest(rect: Rect2, from: Vector2, to: Vector2) -> float:
+	var near := minf(from.distance_to(from.clamp(rect.position, rect.end)), to.distance_to(to.clamp(rect.position, rect.end)))
+	for corner: Vector2 in [rect.position, rect.end, Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y)]:
+		near = minf(near, corner.distance_to(Geometry2D.get_closest_point_to_segment(corner, from, to)))
+	return near
 
 
 ## O segmento toca o retângulo (também o sem espessura: a face da parede)?

@@ -329,6 +329,9 @@ func _fit(actor, goal: Vector3, lead: float, react: float) -> Vector3:
 		way = PackedVector3Array([base, base + ahead * minf(span, (actor._to - base).length())])
 	var half := Grid.units(BODY_M) * 0.5
 	var limit := SideRoom.limits(way, shift, half, avoid_max(), room)
+	if walk != null and walk.taper < 1.0 and walk.left() > 0.5 and shift != walk.lane: # à saída a faixa ainda está a abrir: cabe também com ela inteira
+		var whole := SideRoom.limits(way, walk.lane, half, avoid_max(), room)
+		limit = Vector2(maxf(limit.x, whole.x), minf(limit.y, whole.y))
 	var kept := clampf(best, limit.x, limit.y)
 	if kept == best or _blocker == INF:
 		return right * kept
@@ -394,7 +397,7 @@ func _give_way(standing, walker) -> bool:
 				if int(other.w) != id and int(other.w) != walker.npc_id:
 					others.append(Vector2(other.x, other.z))
 	var spot := GiveWay.spot(home, walker.walk.ahead(far, true), walker.walk.lane, Grid.units(ASIDE_M), others, Grid.units(BODY_M) * 0.5, room,
-		store.rivers if store != null else {})
+		store.rivers if store != null else {}, Vector2(walker.position.x, walker.position.z))
 	if spot == Vector2.INF:
 		_no_aside[id] = _frame + ASIDE_AGAIN
 		return false
@@ -420,6 +423,8 @@ func _wanted(home: Vector2, but) -> bool:
 			for other in _walkers.get(Vector2i(bx, bz), []):
 				if other == but or other.aside_goal != Vector3.ZERO or (other.walk.waiting and other.walk.halt <= 0.0):
 					continue
+				if other.walk.halt > 0.0 and but.walk != null and not but.walk.done and other.walk.heading.dot(but.walk.heading) > 0.0:
+					continue # vai no mesmo rumo e está de pé atrás dele: um esperava pelo outro para sempre
 				if GiveWay.off(other.walk.ahead(ASIDE_NEAR, true), other.walk.lane, home) < Grid.units(ASIDE_M):
 					return true
 	return false
@@ -496,8 +501,10 @@ var _buckets: Array = []
 func _meeting(actor, lead: float, react: float) -> float:
 	_coming.clear()
 	var walk = actor.walk
-	if walk == null or walk.waiting or walk.pace <= 0.0 or walk.heading.length_squared() < 0.0001:
-		return walk.meet if walk != null and walk.halt > 0.0 else 0.0 # de pé à espera: fica no lado em que está
+	if walk == null or (walk.waiting and walk.halt <= 0.0) or walk.pace <= 0.0 or walk.heading.length_squared() < 0.0001:
+		return 0.0
+	if walk.halt > _stand_hours() * LOOK_S * 1.3 / STAND_S: # de pé à espera: fica no lado em que está
+		return walk.meet # se a espera acaba antes da olhada seguinte, decide já: andava até lá para cima de quem ainda passava
 	if not walk.meeting and (_frame / _every + actor.npc_id) % 2 == 0:
 		return 0.0
 	_coming_n.clear()
@@ -655,6 +662,8 @@ func _near_way(walk, base: Vector3, far: float) -> void:
 ## o perguntava de novo a cada olhada. O que foi contado por um lado serve ao outro, virado.
 var _pairs: Dictionary = {} ## (id menor, id maior) -> [caminhada do menor, do maior, atraso e faixa de cada um, tick, `closest` do menor]
 func _closest(actor, other, hours: float) -> Basis:
+	if actor.walk.halt > 0.0: # de pé, a decidir se segue: conta como se já andasse (visto pelo outro, está parado)
+		return actor.walk.closest(other.walk, hours)
 	var first = actor if actor.npc_id < other.npc_id else other
 	var second = other if first == actor else actor
 	var key := Vector2i(first.npc_id, second.npc_id)
