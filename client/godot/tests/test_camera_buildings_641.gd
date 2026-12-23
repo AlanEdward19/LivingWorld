@@ -629,6 +629,31 @@ func test_at_night_no_lit_window_floats_in_front_of_the_followed_body_641() -> v
 	app.queue_free()
 
 
+## #641 com a #540: a casa em que o corpo está fica sem telhado e sem empena: a janela do sótão, a chaminé e o tirante saem com eles (as
+## janelas acesas da empena ficavam no ar, por cima da parede).
+func test_the_open_house_keeps_no_attic_window_in_the_air_641() -> void:
+	var attic := 0
+	for id in range(1, 25):
+		var renderer := _lit_house(true, {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}, id)
+		var box: AABB = renderer.nodes[id].get_meta("box")
+		var body := Vector3(box.get_center().x, 0.3, box.get_center().z)
+		renderer.set_faded({id: true})
+		renderer.set_opened({id: true})
+		renderer.set_cover_segment(body + Vector3(0.8, 0.6, 0.8), body) # câmera e corpo dentro da casa: a linha não corta parede nenhuma
+		var pieces: Array = renderer.pieces(id).find_children("*", "MeshInstance3D", true, false)
+		var standing := pieces.filter(func(p): return p.transparency < 0.999 and not BuildingRenderer.mounted(p) and not BuildingRenderer.part_name(p).begins_with("Lamp")).map(_at)
+		for piece: MeshInstance3D in pieces.filter(func(p): return BuildingRenderer.mounted(p) and p.get_parent().name != "Dress"):
+			var held: bool = standing.any(func(w): return w.grow(BuildingRenderer.MOUNT_GROW).intersects(_at(piece)))
+			if piece.transparency < 0.999:
+				check(held, "casa %d: %s no ar em %s" % [id, BuildingRenderer.part_name(piece), _at(piece).get_center()])
+			elif BuildingRenderer.part_name(piece).begins_with("Window"):
+				attic += 1
+		renderer.set_opened({})
+		check(not pieces.any(func(p): return p.transparency > 0.999), "casa %d: fechada, volta inteira" % id)
+		renderer.queue_free()
+	check(attic > 0, "alguma das 24 casas tem janela no sótão (%d)" % attic)
+
+
 ## #641: no prédio que fica translúcido inteiro (vista de cima, raio-x), o vidro e o globo do lampião pesam um quarto da parede: acesos, com
 ## a mesma translucidez dela, sobravam como placas amarelas. Sem material novo: é a translucidez de cada peça.
 func test_in_a_see_through_house_the_lit_glass_fades_more_than_the_wall_641() -> void:

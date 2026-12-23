@@ -438,6 +438,7 @@ func _fade(id: int, amount: float) -> void:
 	var known := _pieces_of(id, node)
 	var pieces: Array = known.pieces
 	var cutting := amount > 0.0 and not _cover.is_empty()
+	known.open = opened.has(id)
 	var cut := _cut_of(node, known) if cutting else PackedByteArray()
 	known.cut = cut if not xray else PackedByteArray()
 	if not cutting:
@@ -474,7 +475,7 @@ func _pieces_of(id: int, node: Node3D) -> Dictionary:
 	var sign := _sign_of(node)
 	var known: Dictionary = _piece_cache.get(id, {})
 	if known.is_empty() or known.sign != sign:
-		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray(), "until": PackedFloat32Array(), "cut": PackedByteArray()}
+		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray(), "until": PackedFloat32Array(), "cut": PackedByteArray(), "open": false}
 		_piece_cache[id] = known
 	return known
 
@@ -554,6 +555,7 @@ func _plan_cut(node: Node3D, known: Dictionary) -> void:
 			if part_name(pieces[i]) == "Trim" and not hosts[i].is_empty():
 				continue # colado na parede dele: ela tapa antes
 		tested.append(i)
+	known.roofs = PackedInt32Array(Array(walls).filter(func(w): return part_name(pieces[w]).begins_with("Roof")))
 	known.tested = tested ## as peças que se testam contra a linha
 	known.carried = carried ## as presas, que vão com as de `hosts`
 	known.boxes = boxes
@@ -615,6 +617,9 @@ func _cut_of(node: Node3D, known: Dictionary) -> PackedByteArray:
 		elif until[i] > _cover_s:
 			cut[i] = 1
 			_cut_due = minf(_cut_due, until[i])
+	if known.open: # a casa aberta não tem telhado nem empena: a janela do sótão, a chaminé e o tirante vão junto (ficavam acesos no ar)
+		for i: int in known.roofs:
+			cut[i] = 1
 	known.held = now
 	known.until = until
 	for i: int in known.carried:
