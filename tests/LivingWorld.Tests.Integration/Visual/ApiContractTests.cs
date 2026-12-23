@@ -85,7 +85,7 @@ public class ApiContractTests
             new(City, "B", Cell, 0, new LivingWorld.Api.Visual.Projection.CellBounds(0, 0, 1, 1))
             { Density = new(0, 0, [new(null, 1)], 0) };
         private static readonly LivingWorld.Api.Visual.Scope.BuildingVisual Building =
-            new(new LivingWorld.Domain.Shared.BuildingId(8), City, -1, Cell);
+            new(new LivingWorld.Domain.Shared.BuildingId(8), City, -1, Cell) { HouseOfFounderId = 2 };
 
         // AD-173: lote sem rua à frente, sem quintal e sem caminho (prédio de degrau sem rua): a rua é opcional na forma.
         private static readonly LivingWorld.Api.Visual.Scope.BuildingVisual BuildingWithoutStreet =

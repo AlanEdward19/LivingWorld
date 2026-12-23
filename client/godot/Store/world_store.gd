@@ -409,6 +409,7 @@ func _building_of(id: int, marker: Dictionary, footprint: Array) -> Dictionary:
 		"footprint": footprint, "value": Parse._i(marker, "value", 0), "lodging": marker.get("lodging"),
 		"walls": segments(marker.get("groundWalls")), "doors": segments(marker.get("groundDoors")), ## #226: paredes de fora nas arestas e a abertura da porta
 		"lot": Ground.lot(marker.get("lot")), ## AD-173: quintal, caminho da porta e rua da frente; {} = sem lote
+		"founder": Parse._i(marker, "houseOfFounderId", -1), ## #195: a casa de quem fundou a cidade (id da pessoa); -1 = outra
 		"work": _work_view(marker.get("work")), ## AD-184/193: canteiro (obra em curso no lote); {} = prédio pronto
 	}
 
