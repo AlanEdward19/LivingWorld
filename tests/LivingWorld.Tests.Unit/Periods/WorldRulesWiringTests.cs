@@ -31,7 +31,9 @@ public class WorldRulesWiringTests
     [Fact]
     public void Json_world_gets_the_same_default_rules_as_ScenarioRunner_Create_rule_by_rule()
     {
-        var json = Load(Default());
+        var root = Default();
+        Assert.True(root.Remove("Invention")); // o cenário padrão declara Invention.Cargo (#176); sem o bloco, a regra é a do código
+        var json = Load(root);
         var created = ScenarioRunner.Create(1).World;
 
         var rules = typeof(WorldState).GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -43,6 +45,13 @@ public class WorldRulesWiringTests
 
         foreach (var property in rules)
             Assert.True(RuleEquals(property.GetValue(json), property.GetValue(created)), $"{property.Name} difere entre LoadWorld e Create");
+    }
+
+    [Fact]
+    public void Default_scenario_turns_on_only_the_cargo_of_the_invention_rules()
+    {
+        var expected = new LivingWorld.Domain.Invention.CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(expected), System.Text.Json.JsonSerializer.Serialize(Load(Default()).InventionRules));
     }
 
     private static bool RuleEquals(object? a, object? b)

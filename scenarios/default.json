@@ -163,6 +163,7 @@
     }
   },
   "Emergence": { "Enabled": true },
+  "Invention": { "Cargo": {} },
   "Cities": [
     {
       "Name": "vila",
