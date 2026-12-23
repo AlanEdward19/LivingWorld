@@ -194,6 +194,10 @@ func refresh_choices() -> void:
 	var response: Dictionary = await api.player_dialogue(player_id, npc_id)
 	if not is_open or session_id != asked:
 		return
+	var known := String(response.body.get("name", "")) if response.ok and response.body is Dictionary and response.body.get("name") is String else ""
+	if known != "" and known != npc_name: # #209: quem possui não sabia o nome (ou acaba de aprender): o título segue o que o motor diz que se sabe
+		npc_name = known
+		_title.text = "Conversando com %s" % known
 	choices = (response.body.get("choices", []) as Array).slice(0, MAX_KEYS) if response.ok and response.body is Dictionary and response.body.get("choices") is Array else []
 	_show_choices()
 
