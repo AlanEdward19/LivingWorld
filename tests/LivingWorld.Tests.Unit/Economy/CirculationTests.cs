@@ -328,14 +328,30 @@ public sealed class CirculationTests
         var (world, clock, _) = Create(CirculationRules.Default);
         clock.Run(world, 2 * Month); // salário no bolso
         var tally = new LivingWorld.Simulation.Observation.EconomyTally(world);
+        // alguém sem emprego e a quem nenhum vivo aponta, com moeda no bolso
+        var leaver = world.Npcs.First(n => n.IsAlive && n.Employer is null && !world.Npcs.Any(o => o.Id != n.Id
+            && (o.MotherId == n.Id || o.FatherId == n.Id || o.Spouse == n.Id || o.Mentor == n.Id || o.CourtingWith == n.Id)));
+        var giver = world.Npcs.First(n => n.IsAlive && n.Id != leaver.Id && n.Wallet.Amount > 0);
+        var coin = new Money(giver.Wallet.Amount);
+        Assert.True(giver.TryDebitWallet(coin).IsSuccess);
+        leaver.CreditWallet(coin);
         tally.SampleYear(0);
-        var banished = world.Npcs.First(n => n.IsAlive && n.Wallet.Amount > 0);
-        banished.LeaveWorld(world.CurrentDate); // vai com a moeda dele
-        world.AliveNpcIndex.OnDied(banished);
+
+        leaver.LeaveWorld(world.CurrentDate); // banido ou emigrado: vai com a moeda dele
+        world.AliveNpcIndex.OnDied(leaver);
+        world.FindHousehold(leaver.Household!.Value)!.RemoveMember(leaver.Id);
         tally.SampleYear(10);
+
+        // anos depois a ficha é arquivada e a moeda sai com registro
+        new WorldClock([new LivingWorld.Simulation.Population.Archive.ColdArchiveSystem()]).Run(world, (world.PerfRules.ColdArchiveAfterYears + 1L) * world.Calendar.HoursPerYear);
+        Assert.Null(world.FindNpc(leaver.Id));
+        tally.SampleYear(20);
+
         static long Total(LivingWorld.Simulation.Observation.EconomyTally.Sample s) => s.Wallets + s.Farm + s.Forge + s.Other + s.Cities;
         Assert.True(tally.Samples[1].Wallets < tally.Samples[0].Wallets);
         Assert.Equal(Total(tally.Samples[0]), Total(tally.Samples[1]));
+        Assert.Equal(coin.Amount, tally.Samples[2].WrittenOff - tally.Samples[0].WrittenOff);
+        Assert.Equal(Total(tally.Samples[0]), Total(tally.Samples[2]) + coin.Amount);
     }
 
     [Fact]

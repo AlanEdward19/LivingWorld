@@ -45,7 +45,8 @@ public class CoinDistributionTests
     {
         foreach (var run in DefaultVillageCentury.Runs)
         {
-            Assert.True(run.Coin.Select(Total).Distinct().Count() == 1, $"seed {run.Seed}: {string.Join(" ", run.Coin.Select(Total))}");
+            var all = run.Coin.Select(s => Total(s) + s.WrittenOff).ToList(); // o que saiu do mundo com registro conta
+            Assert.True(all.Distinct().Count() == 1, $"seed {run.Seed}: {string.Join(" ", all)}");
             Assert.True(run.Alive[^1] > 0, $"seed {run.Seed} extinta");
         }
         Assert.True(DefaultVillageCentury.Runs.Count(r => r.HomeWaresUnits > 0) >= Needed);
