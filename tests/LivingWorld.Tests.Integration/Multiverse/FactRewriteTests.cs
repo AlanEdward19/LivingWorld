@@ -58,6 +58,17 @@ public class FactRewriteTests
     }
 
     [Fact]
+    public void A_fact_at_the_very_hour_of_a_recorded_instant_opens_the_line_one_instant_earlier()
+    {
+        using var host = new MultiverseHost();
+        host.Live(3, wait: true);
+        var fact = Remember(host.World);
+        host.Live(1, wait: true);
+        Assert.Contains(host.Library.Instants(host.Library.CurrentId), i => i.Tick == fact.Tick);
+        Assert.Equal(2 * DayMs, host.Service.Rewrite(fact.Id, "ana", null, enter: false).Value!.AtMs);
+    }
+
+    [Fact]
     public void The_new_line_keeps_who_ordered_it_when_and_which_fact_even_after_reopening()
     {
         string directory = Directory.CreateTempSubdirectory("lw-rewrite").FullName;
