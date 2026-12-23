@@ -70,7 +70,7 @@ public sealed partial class TradeNamingService(
         {
             if (!ReferenceEquals(host.Current, world)) return false; // trocaram de mundo enquanto a LLM pensava
             var shown = names.For(world);
-            string? text = ProposedNameRules.Accept(NameIn(answer.Dialogue), names.For(world.PeriodId).Professions.Values,
+            string? text = ProposedNameRules.Accept(NameIn(answer.Dialogue), shown.Professions.Values,
                 [.. shown.Professions.Values, .. shown.ProfessionsFemale?.Values ?? [], .. world.NameLabels?.Values.Select(l => l.Text) ?? []], out string error);
             if (text is null)
             {

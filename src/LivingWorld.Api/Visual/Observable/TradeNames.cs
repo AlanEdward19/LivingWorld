@@ -29,7 +29,7 @@ public static class TradeNames
             else if (IdIn(key, NameLabel.AuthoredKey("skill:")) is { } skill) skills[skill] = label.Text;
         }
 
-        var authored = new PresentationNames(trades, period.BuildingTypes, period.LocationTypes, period.Resources, skills, female);
+        var authored = new PresentationNames(trades, period.BuildingTypes, period.LocationTypes, period.Resources, skills, female, period.Cultures);
         EmergentTrade[] born = [.. world.TradeBook?.Trades ?? []]; // cópia: há rota que lê fora da trava do laço
         foreach (var trade in born)
         {
