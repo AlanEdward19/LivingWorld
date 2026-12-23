@@ -25,7 +25,7 @@ namespace LivingWorld.Simulation.Multiverse;
 /// <summary>A travessia de uma pessoa (ADR-0068): sair de um universo com o corpo, a memória e o que carrega, e chegar em outro. Quem sai
 /// some para os que ficam pelo mesmo caminho do personagem do jogador que sai do jogo (<see cref="PlayerAway"/>); quem volta retoma o
 /// próprio corpo. Pessoa e moeda se conservam: o que sai de um lado é o que entra no outro, e no meio está na cápsula.</summary>
-public static class Crossing
+public static partial class Crossing
 {
     public const string SourceSystem = "Multiverse";
 

@@ -58,6 +58,9 @@ public sealed record ScopeTickDelta(
     // #788: a feira de rua que abriu ou mudou (estoque); a que fechou sai
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> FairUpserts { get; init; } = [];
     public IReadOnlyList<long> FairRemoved { get; init; } = [];
+    // #210: foco aceso, só o que mudou; o que apagou sai
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FireVisual> FireUpserts { get; init; } = [];
+    public IReadOnlyList<long> FireRemoved { get; init; } = [];
 
     public static ScopeTickDelta Empty(long tick) => new(tick, [], [], [], [], [], [], [], [], [], []);
 }

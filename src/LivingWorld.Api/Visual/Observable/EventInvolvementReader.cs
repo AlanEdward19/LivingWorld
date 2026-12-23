@@ -81,6 +81,10 @@ public static class EventInvolvementReader
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
+            // #210: o foco não é pessoa; o prédio (quando é um) e a causa
+            WorldEventKind.FireStarted or WorldEventKind.FireSpread => new(BuildingId: S(3) == "building" ? L(4) : null, Motive: S(5)),
+            WorldEventKind.FireOut => new(BuildingId: S(3) == "building" ? L(4) : null, Motive: S(5), Outcome: S(10)),
+            WorldEventKind.BuildingBurned => new(BuildingId: L(0), HouseholdId: L(4) is >= 0 and var home ? home : null, WorkId: L(5) is >= 0 and var site ? site : null, Motive: S(6)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
     }
@@ -105,6 +109,7 @@ public static class EventInvolvementReader
                 or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
                 or WorldEventKind.WorkMaterialShort or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled
                 or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded => (3, 4),
+            WorldEventKind.FireStarted or WorldEventKind.FireSpread or WorldEventKind.FireOut or WorldEventKind.BuildingBurned => (1, 2), // #210
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
             WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu

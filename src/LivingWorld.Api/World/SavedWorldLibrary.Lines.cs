@@ -26,6 +26,15 @@ public sealed partial class SavedWorldLibrary
     /// <summary>#690: um mundo acabou de ser apagado.</summary>
     public Action<Guid>? Deleted { get; set; }
 
+    /// <summary>#691: antes de trocar ou apagar um mundo, espera o trabalho curto que segura o arquivo dele (chamado sem o <see cref="Gate"/>).</summary>
+    public Action? Settling { get; set; }
+
+    /// <summary>#691: antes do save final, o trabalho em curso acaba: fechar nunca muda a história (chamado sem o <see cref="Gate"/>).</summary>
+    public Action? Closing { get; set; }
+
+    /// <summary>#691: um mundo salvo acabou de ser aberto pelo menu (chamado sem o <see cref="Gate"/>).</summary>
+    public Action? Opened { get; set; }
+
     private void RefuseIfMoving()
     {
         if (Moving?.Invoke() is { } why) throw new WorldBusyException(why);

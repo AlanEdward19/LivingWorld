@@ -17,6 +17,10 @@ public static class TravelPose
     /// <summary>Célula do NPC no instante <paramref name="atMs"/>: a do lugar onde está, fora de viagem; a da rota, em viagem.</summary>
     public static CellCoord CellAt(WorldState world, Npc npc, long atMs) => CellAt(world, npc, atMs, MarketIndex.BuildForTick(world));
 
+    /// <summary>#210: onde está quem viaja com perna gravada, também no mundo que anda de hora em hora (sem procurar o destino).</summary>
+    internal static CellCoord OnLeg(WorldState world, Npc npc, long atMs) =>
+        npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } to ? Along(world, npc, to, npc.TravelLegEndMs, atMs) : npc.CurrentLocation;
+
     private static CellCoord CellAt(WorldState world, Npc npc, long atMs, MarketIndex markets)
     {
         if (npc.CurrentAction != ActionType.Travel) return npc.CurrentLocation;
@@ -38,7 +42,8 @@ public static class TravelPose
         long startMs = npc.ActionStartedAtMs;
         if (to == npc.CurrentLocation || atMs <= startMs || endMs <= startMs) return npc.CurrentLocation;
         if (atMs >= endMs) return to;
-        var path = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to); // ADR-0073: quem voa vai por cima
+        var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)
+            ?? LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to); // ADR-0073: quem voa vai por cima
         if (path.Count == 0) return npc.CurrentLocation;
         long index = (path.Count - 1) * (atMs - startMs) / (endMs - startMs);
         return path[(int)Math.Clamp(index, 0, path.Count - 1)];
@@ -130,7 +135,8 @@ public static class TravelPose
         if (to == npc.CurrentLocation || endMs <= startMs) return (npc.CurrentLocation, long.MaxValue);
         if (atMs <= startMs) return (npc.CurrentLocation, startMs + 1);
         if (atMs >= endMs) return (to, long.MaxValue);
-        var path = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to); // ADR-0073: quem voa vai por cima
+        var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)
+            ?? LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.CurrentLocation, to); // ADR-0073: quem voa vai por cima
         if (path.Count < 2) return (path.Count == 0 ? npc.CurrentLocation : path[0], endMs);
         long span = endMs - startMs, segments = path.Count - 1;
         long index = Math.Clamp(segments * (atMs - startMs) / span, 0, segments);

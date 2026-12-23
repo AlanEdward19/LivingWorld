@@ -187,7 +187,9 @@ public static class PowerShots
         if (targetId != npc.Id.Value && bodies.TrueForAll(b => b.Id.Value != targetId) && world.FindNpc(new NpcId(targetId)) is { IsAlive: true } missed)
             PlayerCombat.NoteIncoming(missed, CombatOutcome.Missed, 0, npc.Id.Value, now);
         if (shot.Kind == PowerShotKind.Burst) StructureDamage.Blast(world, ctx, npc, stop, shot);
-        else if (wall is not null && (shot.Kind == PowerShotKind.Beam || bodies.Count == 0)) StructureDamage.Strike(world, ctx, npc, wall, shot.Damage);
+        else if (wall is not null && (shot.Kind == PowerShotKind.Beam || bodies.Count == 0)) StructureDamage.Strike(world, ctx, npc, wall, shot.Damage, shot.Type);
+        else if (wall is null && bodies.Count == 0 && stop.H <= StructureDamage.GroundM)
+            LivingWorld.Simulation.Fire.Fires.Spark(world, ctx, npc, shot.Type, shot.Damage, new CellCoord((int)Math.Floor(stop.X), (int)Math.Floor(stop.Y)), null); // #210
     }
 
     /// <summary>Quem o impacto ali atinge: o projétil para num corpo só (o mirado, se está ali; senão o mais perto).</summary>

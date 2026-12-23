@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Multiverse.Incursions;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -15,10 +16,13 @@ public sealed class MultiverseState
     private readonly List<CrossingRequest> _requests;
     private readonly List<Recollection> _recollections;
     private readonly List<WaitingKnowledge> _waiting;
+    private List<WorldIncursion>? _incursions;
+    private List<IncursionDeed>? _deeds;
 
     public MultiverseState(MultiverseRules rules, UniverseLineage? lineage = null, IReadOnlyList<TravelerLink>? travelers = null,
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
-        IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null)
+        IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
+        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -28,6 +32,8 @@ public sealed class MultiverseState
         _recollections = [.. recollections ?? []];
         _waiting = [.. waiting ?? []];
         NextCrossing = nextCrossing;
+        _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
+        _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
     }
 
     public MultiverseRules Rules { get; }
@@ -54,6 +60,14 @@ public sealed class MultiverseState
 
     /// <summary>Número da próxima travessia que sai daqui (parte do id dela).</summary>
     public long NextCrossing { get; private set; }
+
+    /// <summary>As colisões que este mundo sente ou sentiu (#691), como se veem daqui. Nulo sem nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorldIncursion>? Incursions => _incursions;
+
+    /// <summary>O que se fez aqui com a fronteira e o hospedeiro ainda não levou ao registro (na próxima virada de dia).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IncursionDeed>? Deeds => _deeds;
 
     /// <summary>De onde é o corpo <paramref name="body"/>, se veio de fora.</summary>
     public TravelerLink? LinkOf(NpcId body) => _travelers.Find(t => t.Body == body);
@@ -92,6 +106,19 @@ public sealed class MultiverseState
         if (at >= 0) _requests[at] = _requests[at] with { Costs = costs };
     }
     internal void Answered(CrossingRequest request) => _requests.Remove(request);
+    internal void Deed(IncursionDeed deed) => (_deeds ??= []).Add(deed);
+    internal IReadOnlyList<IncursionDeed> TakeDeeds()
+    {
+        var taken = _deeds ?? [];
+        _deeds = null;
+        return taken;
+    }
+    internal void Reflect(WorldIncursion incursion)
+    {
+        int at = (_incursions ??= []).FindIndex(i => i.Id == incursion.Id);
+        if (at >= 0) _incursions[at] = incursion;
+        else _incursions.Add(incursion);
+    }
 }
 
 /// <summary>Um viajante: o corpo daqui (<paramref name="Body"/>, identidade nova), de onde ele é (seed, linhagem e pessoa) e, se a mesma
@@ -120,7 +147,8 @@ public sealed record Recollection(long Memory, ulong FromSeed, long FromId);
 
 /// <summary>Travessia pedida dentro do mundo (efeito de poder). <paramref name="ToMs"/> = volta no tempo; nulo = a outro universo, que
 /// o hospedeiro escolhe (a casa de quem está fora; senão o mais próximo). <paramref name="Costs"/>: o que o poder já cobrou, para
-/// devolver se o hospedeiro recusar.</summary>
+/// devolver se o hospedeiro recusar. <paramref name="ToSeed"/> = a fenda de uma incursão o levou para esse universo, sem meio nem rolagem.</summary>
 public sealed record CrossingRequest(
     NpcId Npc, long AtMs, string Source, long? ToMs = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? ToSeed = null);

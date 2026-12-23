@@ -11,6 +11,9 @@ public enum CrimeKind : byte
 
     /// <summary>ADR-0073: dano ao prédio de outra casa ou da cidade.</summary>
     Damage = 7,
+
+    /// <summary>#210: fogo posto na casa de alguém.</summary>
+    Arson = 8,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador
@@ -66,6 +69,10 @@ public sealed class CrimeCase
     /// suspeita). Nulo = testemunha ou a própria fama; fora do snapshot quando nulo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Why { get; set; }
+
+    /// <summary>#210: os mortos do incêndio criminoso (o caso passa a ser de homicídio); nulo e fora do snapshot nos outros.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Dead { get; set; }
 
     public long Accused { get; set; } = -1;
     public int Witnesses { get; set; }

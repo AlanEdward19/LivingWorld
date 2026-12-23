@@ -336,14 +336,18 @@ public static class PlayerCommands
                 ReleaseBody(world, other);
             }
             else if (other is { IsAway: true, DeathDate: null } && world.Multiverse?.IsAbsent(other.Id) != true)
-            {
-                PlayerAway.Return(world, ctx, other);
-                LateReturn.Apply(world, ctx, other, LateReturn.ByPlayer);
-                other.Reappear();
-                LivingWorld.Simulation.Population.Lifecycle.MortalitySystem.CoverUntilNextSweep(world, ctx, other);
-                LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, other.Id.Value, ctx.CurrentTick + 1);
-            }
+                Rejoin(world, ctx, other);
         }
+    }
+
+    /// <summary>#690, #691: quem esperava fora do mundo pelo jogador volta a ele e retoma a própria vida.</summary>
+    internal static void Rejoin(WorldState world, TickContext ctx, Npc npc)
+    {
+        PlayerAway.Return(world, ctx, npc);
+        LateReturn.Apply(world, ctx, npc, LateReturn.ByPlayer);
+        npc.Reappear();
+        LivingWorld.Simulation.Population.Lifecycle.MortalitySystem.CoverUntilNextSweep(world, ctx, npc);
+        LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npc.Id.Value, ctx.CurrentTick + 1);
     }
 
     /// <summary>#273: o corpo solto volta ao motor. Quem dormia segue dormindo (soltá-lo no meio da noite o acordava e ele ficava com sono 14); o resto recomeça a escolha do zero. O motor o acorda já.</summary>

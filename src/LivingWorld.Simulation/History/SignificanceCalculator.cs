@@ -24,6 +24,12 @@ public static class SignificanceCalculator
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
             [WorldEventKind.CrossingWentWrong] = 0.6,
+            [WorldEventKind.IncursionStage] = 0.95, // #691: ninguém esquece
+            [WorldEventKind.IncursionEnded] = 1.0,
+            [WorldEventKind.FireStarted] = 0.55, // #210
+            [WorldEventKind.FireSpread] = 0.5,
+            [WorldEventKind.FireOut] = 0.4,
+            [WorldEventKind.BuildingBurned] = 0.8,
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,

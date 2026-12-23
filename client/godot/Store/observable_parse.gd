@@ -157,6 +157,17 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"residents": _ids(raw.get("residentIds")), "workers": _ids(raw.get("workerIds")), "stock": stock,
 		"pantry": _i(raw, "pantryUnits", 0), "closed": _b(raw, "closed", false),
 		"lit": _b(raw, "lit", false), # AD-189: gente acordada dentro depois do pôr do sol (o motor diz)
+		"burnt": _i(raw, "burntPm", 0) if raw.get("burntPm") != null else 0, # #210: milésimos que o fogo levou e ninguém consertou
+	}
+
+
+## #210: foco de incêndio: o que queima (building, crop, woods), o retângulo no mapa, a força e o já queimado (milésimos) e quem apaga.
+static func fire(raw: Dictionary) -> Dictionary:
+	return {
+		"id": int(raw.id), "kind": _s(raw, "kind", "building"),
+		"rect": Rect2i(cell_of(raw.get("location")), Vector2i(maxi(1, _i(raw, "width", 1)), maxi(1, _i(raw, "height", 1)))),
+		"heat": clampi(_i(raw, "heatPm", 0), 0, 1000), "burnt": clampi(_i(raw, "burntPm", 0), 0, 1000),
+		"cause": _s(raw, "cause", ""), "crew": _i(raw, "crew", 0), "building_id": _int_or(raw.get("buildingId")),
 	}
 
 

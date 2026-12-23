@@ -201,6 +201,7 @@
         {
           "buildingId": "number",
           "buildingTypeId": "number",
+          "burntPm?": "number",
           "closed": "boolean",
           "function": "string",
           "householdIds": [
@@ -453,6 +454,23 @@
           "count": "number",
           "regionId": "number",
           "species": "string"
+        }
+      ],
+      "fires?": [
+        {
+          "buildingId?": "number",
+          "burntPm": "number",
+          "cause": "string",
+          "crew": "number",
+          "heatPm": "number",
+          "height": "number",
+          "id": "number",
+          "kind": "string",
+          "location": {
+            "x": "number",
+            "y": "number"
+          },
+          "width": "number"
         }
       ],
       "indicators": "[]",

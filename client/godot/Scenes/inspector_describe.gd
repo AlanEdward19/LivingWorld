@@ -33,6 +33,11 @@ static func building_state(store, registry, id: int) -> Dictionary:
 		(" (%s)" % state.location_type_name) if String(state.location_type_name) != "" else ""]]
 	if bool(state.closed):
 		lines.append("Fechado")
+	for fire in store.fires.values(): # #210
+		if int(fire.building_id) == id:
+			lines.append("Pegando fogo%s" % ((": %d apagando" % int(fire.crew)) if int(fire.crew) > 0 else ""))
+	if int(state.get("burnt", 0)) > 0:
+		lines.append("Queimado: %d%%, à espera de conserto" % maxi(1, roundi(int(state.burnt) / 10.0)))
 	var links: Array = []
 	if int(state.owner_id) >= 0:
 		links.append(_person("Dono(a)", int(state.owner_id)))

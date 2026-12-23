@@ -300,7 +300,7 @@ public enum WorldEventKind
     Kidnapped,
 
     /// <summary>Fim do cativeiro (AD-154) — payload: <c>vitimaId|autorId|desfecho|dias|valorPago|casoId</c> (desfecho: resgate, soltura,
-    /// fuga, achada, morte, autor_saiu).</summary>
+    /// fuga, achada, morte, autor_saiu, incendio).</summary>
     KidnappingEnded,
 
     /// <summary>Violência sexual (AD-154), evento abstrato do motor, sem detalhe do ato — payload:
@@ -527,4 +527,24 @@ public enum WorldEventKind
 
     /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
     GaleInjury,
+
+    /// <summary>#691 (ADR-0069): outro universo se aproxima deste, e a incursão entrou numa etapa — payload:
+    /// <c>testemunhaId (ou x)|incursão|etapa|causa|o outro universo</c>.</summary>
+    IncursionStage,
+
+    /// <summary>#691 (ADR-0069): a incursão acabou — payload: <c>testemunhaId (ou x)|incursão|tipo do desfecho|desfecho</c>.</summary>
+    IncursionEnded,
+
+    /// <summary>#210: começou um incêndio — payload: <c>focoId|x|y|o quê (building, crop, woods)|alvoId|causa|0</c>.</summary>
+    FireStarted,
+
+    /// <summary>#210: o fogo pulou para outro lugar — payload: <c>focoId|x|y|o quê|alvoId|causa|foco de onde veio</c>.</summary>
+    FireSpread,
+
+    /// <summary>#210: um foco acabou — payload: <c>focoId|x|y|o quê|alvoId|causa|queimado (milésimos)|minutos|quantos apagaram|mortos|como
+    /// (agua, chuva, fim)</c>.</summary>
+    FireOut,
+
+    /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
+    BuildingBurned,
 }

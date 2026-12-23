@@ -5,6 +5,7 @@
   "collectable": "boolean",
   "cosmosId": "null",
   "divergeMs": "number",
+  "ended": "null",
   "id": "string",
   "isCurrent": "boolean",
   "kind": "string",

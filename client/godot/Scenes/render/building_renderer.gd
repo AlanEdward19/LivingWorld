@@ -814,11 +814,10 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var door := _shared_flat(Color("3b2a20"))
 	var step := _shared_flat(Color("8d8579"))
 	var wall_materials := {}
-	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma e de cor; o resto, a cor da função
+	var home := _is_home(info, form) # #540: casa varia de forma e de cor; o resto, a cor da função
 	var made := {} # #540: a forma do telhado e das paredes (vazio = planta recortada: uma pirâmide por célula)
 	if rectangular:
-		var shape_name := Forms.pick(int(info.id), String(form.style), info.type == -1, cells.size(), floors, NpcLook.era)
-		made = Forms.shape(shape_name, span, floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id))
+		made = made_of(info, form, span)
 		made.flush = PartyWalls.flush(made, min_cell, span, beside, info.get("walls", []).is_empty())
 		if home:
 			roof_color = Forms.toned(made.roof, int(info.id), 1)
@@ -1080,6 +1079,17 @@ static func _main_wall(info: Dictionary, cells: Dictionary) -> int:
 		for cell in cells:
 			count[cells[cell]] = int(count.get(cells[cell], 0)) + 1
 	return MATERIAL_WALL_WOOD if int(count.get(MATERIAL_WALL_WOOD, 0)) > int(count.get(MATERIAL_WALL_STONE, 0)) else MATERIAL_WALL_STONE
+
+
+static func _is_home(info: Dictionary, form: Dictionary) -> bool:
+	return form.style == "dwelling" or (form.style == "" and info.type == -1)
+
+
+## #540: as medidas da forma de um prédio de planta retangular. O fogo e a fuligem (#210) pousam no mesmo telhado.
+static func made_of(info: Dictionary, form: Dictionary, span: Vector2i) -> Dictionary:
+	var floors: int = info.floors
+	var shape_name := Forms.pick(int(info.id), String(form.style), info.type == -1, span.x * span.y, floors, NpcLook.era)
+	return Forms.shape(shape_name, span, floors, Grid.floor_height(), 0.0 if _is_home(info, form) else float(form.pitch), Grid.units(1.0), int(info.id))
 
 
 ## #540: o telhado (nó `Roof`) e a empena (`RoofGable`: cor da parede, mas abre e fica translúcida junto com o telhado).

@@ -1,10 +1,12 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
@@ -148,6 +150,58 @@ public class HeroPacksTests
         Assert.Equal(market, (string)Assert.Single(descriptors["LocationType"]!.AsArray(), n => ((string)n!["Name"]!).Contains(market, StringComparison.OrdinalIgnoreCase))!["Name"]!);
         Assert.Equal(5, (int)Assert.Single(descriptors["LocationType"]!.AsArray(), n => (string)n!["Name"]! == market)!["Id"]!);
         Assert.Contains(world.Npcs, n => n.AgeYears(world.CurrentDate) < 16);
+    }
+
+    /// <summary>#210: o dado do mundo diz que dano de calor acende. O feixe de um herói na parede de uma casa de madeira a põe em chamas, com o autor
+    /// anotado; o golpe de impacto do mesmo mundo na mesma parede só a danifica. Nenhum poder é citado pelo nome no motor.</summary>
+    [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Heat_sets_a_wooden_house_on_fire_and_a_blow_does_not(string period, string id)
+    {
+        var seen = new HashSet<bool>();
+        foreach (bool hot in new[] { true, false })
+        {
+            var scene = new Scene(Read(id), hours: 2, scenario: Period(period));
+            var world = scene.World;
+            var shots = world.Extraordinary.Descriptors.Where(d => d.Mode == "Active" && d.Effects.Any(e => e.Split(':') is ["combat.beam" or "combat.projectile" or "combat.burst", var type, ..]
+                && type == "calor" == hot)).ToList();
+            if (shots.Count == 0) continue;
+            Building? house = null;
+            var why = new List<string>();
+            foreach (var home in world.Buildings.Where(b => b.Position is not null && b.BuildingTypeId % 2 != 0 && PlayerGround.DoorOf(b) is not null
+                && world.Households.Any(h => h.Dwelling == b.Id && h.Id != scene.Hero.Household)).ToList())
+            {
+                var (door, step) = PlayerGround.DoorOf(home)!.Value;
+                scene.Reset(3);
+                Place(world, scene.Hero, new CellCoord(step.X + (step.X - door.X), step.Y + (step.Y - door.Y)));
+                // um pedaço de parede ao lado da porta, na mesma face
+                var wall = ((int[])[1, -1, 2, -2]).Select(k => new CellCoord(door.X + k * (step.Y - door.Y), door.Y + k * (step.X - door.X))).First(c => BuildingGroundIndex.Covering(world, c) == home);
+                foreach (var shot in shots)
+                    foreach (string? form in (string?[])[null, .. PowerForms.All(world, scene.State).Select(f => f.Form.Id)])
+                    {
+                        if (home.DamagePm > 0 || form is not null && !PowerCommands.Form(world, scene.Ctx, scene.Hero, form).IsSuccess) continue;
+                        var used = PowerCommands.Use(world, scene.Ctx, scene.Hero, shot.Id, null, wall);
+                        why.Add($"{shot.Id} em {form}: {used.Error ?? used.Value!.Reason}");
+                        if (used is { IsSuccess: true, Value.Applied: true }) scene.Fast((int)(shot.Cast!.WindupMs + 1500));
+                    }
+                if (home.DamagePm == 0) continue; // havia alguém na frente
+                house = home;
+                break;
+            }
+
+            Assert.True(house is not null || !hot, $"nada pegou na parede: {string.Join("; ", why)}");
+            if (house is null) continue; // o golpe é de outro objeto do mundo, que ele não carrega
+            seen.Add(hot);
+            Assert.Equal(hot, world.Fire!.Burning);
+            if (!hot) continue;
+            var fire = Assert.Single(world.Fire!.Active, f => f.Kind == LivingWorld.Simulation.Fire.FireTarget.Building);
+            Assert.Equal(house.Id.Value, fire.Target);
+            Assert.Equal("poder", fire.Cause);
+            Assert.Equal(scene.Hero.Id.Value, fire.Author);
+            Assert.True(fire.HeatPm > 100, $"{fire.HeatPm}");
+        }
+
+        Assert.NotEmpty(seen);
     }
 
     /// <summary>O bairro dos sobrados serve ao fio: da rua, o balanço sai em mais de um lugar, sem parede que se escale.</summary>

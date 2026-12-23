@@ -35,6 +35,7 @@ const CameraRig := preload("res://Scenes/camera_rig.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
+const IncursionSky := preload("res://Scenes/incursion_sky.gd")
 const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
 const MultiverseGate := preload("res://Scenes/multiverse/multiverse_gate.gd")
@@ -828,6 +829,9 @@ static func build_scene(app) -> void:
 	app.sky_life.lightning.connect(app.day_cycle.set_flash)
 	app.sky_life.struck.connect(app.ambience.thunder)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
+	app.incursion_sky = IncursionSky.new() # #912: outro universo no céu, quando houver
+	app.incursion_sky.setup(app)
+	app.add_child(app.incursion_sky)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)
 

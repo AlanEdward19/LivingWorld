@@ -116,6 +116,7 @@ internal static class ExtremeFields
         root["Reproduction"] = JsonSerializer.SerializeToNode(ReproductionRules.Default);
         root["Invention"] = new JsonObject { ["Cargo"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Invention.CargoRules()) };
         root["Players"] = JsonSerializer.SerializeToNode(new PlayerRules(), ScenarioPackBlocks.PlayersStrict);
+        root["Fire"] = JsonNode.Parse("""{"Causes":[{"Id":"cozinha","Kind":"hearth","Rate":0.01,"HeatPm":80}],"Fuels":{"WoodsPm":300},"PipedLitresPerMinute":15,"Brigade":{"ArrivesMinutes":10,"LitresPerMinute":1000}}""");
         root["Cosmos"] = JsonNode.Parse(PackFixtures.Read("cosmos", "solar.json"))!["Cosmos"]!.DeepClone();
         root["Climate"]!["Weather"] = JsonSerializer.SerializeToNode(WeatherRules.Default with { Planet = PlanetRules.Default with { Tectonics = new TectonicsRules() } });
         root["Extraordinary"]!["Genetics"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Extraordinary.PowerGenetics(), new JsonSerializerOptions
