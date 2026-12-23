@@ -267,7 +267,9 @@ func test_pause_menu_says_when_the_time_ran_again_by_itself() -> void:
 	stopped["isPaused"] = true
 	fake.on("GET /simulation/status", {"status": 200, "body": stopped})
 	await app.pause_menu.open()
-	await app.clock_panel.refresh()
+	for _i in 200: # sem corpo e além das 168 voltas de antes: o menu segura a pausa
+		await app.clock_panel.refresh()
+	eq(app.toasts.history.any(func(t: String) -> bool: return "voltou a andar" in t), false, "parado: nenhum aviso")
 	check("O tempo está parado" in app.pause_menu.save_line.text, app.pause_menu.save_line.text)
 	fake.on("GET /simulation/status", {"status": 200, "body": running})
 	await app.clock_panel.refresh()
