@@ -591,6 +591,25 @@ public class ChemistryTests(ITestOutputHelper output)
 
     // --- difusão e perda ---
 
+    /// <summary>#156: quem emigrou e foi para o arquivo frio leva o que sabia, o que tomava e o que pensava; o livro não cresce com quem saiu.</summary>
+    [Fact]
+    public void Who_left_for_the_archive_takes_what_they_knew_out_of_the_book()
+    {
+        var world = World(new ChemistryRules());
+        var (leaves, stays) = (Person(world), Person(world));
+        var shared = Give(world, 0, Clay, leaves, stays);
+        var alone = Give(world, Flux, Root, leaves);
+        var ledger = world.Invention!.Chemistry!;
+        ledger.PutUser(new PreparationUse(leaves.Id.Value, shared.Id, 0, 1000));
+
+        world.ForgetBooksOf(leaves.Id);
+
+        Assert.All(ledger.Known, k => Assert.Equal(stays.Id.Value, k.NpcId));
+        Assert.Empty(ledger.Users);
+        Assert.NotNull(ledger.Find(shared.Id));
+        Assert.Null(ledger.Find(alone.Id)); // saiu com quem era o único a saber
+    }
+
     [Fact]
     public void Knowledge_spreads_by_ties_and_dies_with_the_last_who_knew()
     {
