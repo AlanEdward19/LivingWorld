@@ -9,6 +9,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Scenarios;
@@ -39,11 +40,12 @@ public class IncursionWorldTests
         Relief = new() { Remedies = [new(Seal, 0.35)] },
     };
 
-    private static (WorldState World, WorldClock Clock, Log Log) Village(IncursionRules? rules, int people = 40, ulong seed = 7, string? effect = null, bool multiverse = true)
+    private static (WorldState World, WorldClock Clock, Log Log) Village(IncursionRules? rules, int people = 40, ulong seed = 7, string? effect = null, bool multiverse = true, bool cargo = false)
     {
         var log = new Log();
         var powers = effect is null ? null : new ExtraordinaryScenarioData(true, [new PowerDescriptor(Power, "test", [effect], "Active", [], "Guaranteed", [], [], [], [])]);
-        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: people, historyRules: HistoryRules.Default, extraordinary: powers);
+        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: people, historyRules: HistoryRules.Default, extraordinary: powers,
+            inventionRules: cargo ? new LivingWorld.Domain.Invention.CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules) : null);
         if (multiverse) world.UseMultiverse(new MultiverseRules { Incursions = rules });
         return (world, new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: powers), sink: log), log);
     }
@@ -103,29 +105,35 @@ public class IncursionWorldTests
         Assert.Equal((0.25, "incursion-1"), (Deeds(healer, IncursionDeedKind.Mend).Single().Amount, Deeds(healer, IncursionDeedKind.Mend).Single().IncursionId));
     }
 
-    [Fact]
-    public void Artifact_wears_the_boundary_while_carried_and_the_remedy_is_spent_on_it()
+    /// <summary>O que está nas mãos vale igual com a carga no corpo (<paramref name="cargo"/> desligado) e com ela no inventário (#176).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Artifact_wears_the_boundary_while_carried_and_the_remedy_is_spent_on_it(bool cargo)
     {
-        var (world, clock, _) = Village(Rules());
+        var (world, _, _) = Village(Rules(), cargo: cargo);
         var bearer = Adult(world);
-        Assert.True(bearer.PickUp(new ResourceType(Key), 1, 1).IsSuccess);
+        Hands.Take(world, bearer);
+        Assert.True(Hands.PickUp(world, bearer, new ResourceType(Key), 1, 1).IsSuccess);
+        Assert.Equal(!cargo, bearer.IsCarrying);
         new IncursionSystem().Tick(world, Context(world));
         Assert.Equal((0.002, "chave"), (Deeds(world, IncursionDeedKind.Wear).Single().Amount, Deeds(world, IncursionDeedKind.Wear).Single().CauseId));
         Assert.True(IncursionActs.Tear(world, Context(world), bearer).Value);
-        Assert.True(bearer.IsCarrying); // a chave continua na mão: é ela que sustenta a fenda
+        Assert.Equal((Key, 1L), Hands.Of(world, bearer)); // a chave continua na mão: é ela que sustenta a fenda
 
         var rift = Collide(world, Rules(), "chave", bearer);
         new IncursionSystem().Tick(world, Context(world));
         Assert.Empty(Deeds(world, IncursionDeedKind.CauseGone));
-        bearer.TakeCarried(); // largou a chave
+        Hands.Take(world, bearer); // largou a chave
         new IncursionSystem().Tick(world, Context(world));
         Assert.Equal(rift.Id, Deeds(world, IncursionDeedKind.CauseGone).Single().IncursionId);
 
         var healer = Adult(world, 1);
-        Assert.True(healer.PickUp(new ResourceType(Seal), 2, 2).IsSuccess);
+        Hands.Take(world, healer);
+        Assert.True(Hands.PickUp(world, healer, new ResourceType(Seal), 2, 2).IsSuccess);
         long consumed = world.ResourceConsumed.GetValueOrDefault(new ResourceType(Seal));
         Assert.True(IncursionActs.Mend(world, Context(world), healer).IsSuccess);
-        Assert.Equal((1L, consumed + 1), (healer.CarriedQuantity, world.ResourceConsumed.GetValueOrDefault(new ResourceType(Seal))));
+        Assert.Equal((1L, consumed + 1), (Hands.Of(world, healer).Quantity, world.ResourceConsumed.GetValueOrDefault(new ResourceType(Seal))));
         Assert.Equal(0.35, Deeds(world, IncursionDeedKind.Mend).Single().Amount);
     }
 

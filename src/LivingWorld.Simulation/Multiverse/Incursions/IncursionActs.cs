@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Multiverse.Incursions;
@@ -40,10 +41,10 @@ public static class IncursionActs
         return null;
     }
 
-    internal static bool CanTear(WorldState world, Npc npc) => RulesOf(world) is { } rules && (PowerFor(world, npc, MultiverseMechanic.Tear) is not null || Artifact(rules, npc) is not null);
+    internal static bool CanTear(WorldState world, Npc npc) => RulesOf(world) is { } rules && (PowerFor(world, npc, MultiverseMechanic.Tear) is not null || Artifact(world, rules, npc) is not null);
 
-    private static IncursionCause? Artifact(IncursionRules rules, Npc npc) =>
-        npc.IsCarrying ? rules.Causes.FirstOrDefault(c => c.Kind == IncursionCauseKind.Artifact && c.Force > 0 && c.ResourceId == npc.CarriedResourceId) : null;
+    private static IncursionCause? Artifact(WorldState world, IncursionRules rules, Npc npc) => Hands.Of(world, npc) is { Quantity: > 0 } held
+        ? rules.Causes.FirstOrDefault(c => c.Kind == IncursionCauseKind.Artifact && c.Force > 0 && c.ResourceId == held.ResourceId) : null;
 
     /// <summary>Rasga a fronteira com o que <paramref name="npc"/> tem. O poder cobra o que cobra; o artefato continua na mão: enquanto existir, sustenta a fenda.</summary>
     public static Result<bool> Tear(WorldState world, TickContext ctx, Npc npc)
@@ -51,24 +52,25 @@ public static class IncursionActs
         if (RulesOf(world) is not { } rules) return Result<bool>.Fail("Multiverse.Incursions: este mundo não liga o bloco no cenário");
         if (Ongoing(world) is not null) return Result<bool>.Fail("Este universo já está em rota de colisão.");
         if (PowerFor(world, npc, MultiverseMechanic.Tear) is { } power) return Invoke(world, ctx, npc, power);
-        if (Artifact(rules, npc) is not { } cause) return Result<bool>.Fail("Rasgar a fronteira pede um poder ou um artefato que a rasgue.");
+        if (Artifact(world, rules, npc) is not { } cause) return Result<bool>.Fail("Rasgar a fronteira pede um poder ou um artefato que a rasgue.");
         Record(world, IncursionDeedKind.Tear, cause.Force, cause.Id, npc: npc.Id);
         return Result<bool>.Ok(true);
     }
 
-    internal static bool CanMend(WorldState world, IncursionRules rules, Npc npc) => Remedy(rules, npc) is not null || PowerFor(world, npc, MultiverseMechanic.Mend) is not null;
+    internal static bool CanMend(WorldState world, IncursionRules rules, Npc npc) => Remedy(world, rules, npc) is not null || PowerFor(world, npc, MultiverseMechanic.Mend) is not null;
 
-    private static IncursionRemedy? Remedy(IncursionRules rules, Npc npc) => npc.IsCarrying ? rules.Relief.Remedies.FirstOrDefault(r => r.ResourceId == npc.CarriedResourceId) : null;
+    private static IncursionRemedy? Remedy(WorldState world, IncursionRules rules, Npc npc) => Hands.Of(world, npc) is { Quantity: > 0 } held ? rules.Relief.Remedies.FirstOrDefault(r => r.ResourceId == held.ResourceId) : null;
 
     /// <summary>Tira força da incursão em curso: o poder pelo motor de poderes; o remédio, gastando uma unidade.</summary>
     public static Result<bool> Mend(WorldState world, TickContext ctx, Npc npc)
     {
         if (RulesOf(world) is not { } rules || Ongoing(world) is not { } incursion) return Result<bool>.Fail("Não há fenda a fechar neste universo.");
         if (PowerFor(world, npc, MultiverseMechanic.Mend) is { } power) return Invoke(world, ctx, npc, power);
-        if (Remedy(rules, npc) is not { } remedy) return Result<bool>.Fail("Fechar a fenda pede um poder ou um remédio que a feche.");
-        var (resource, quantity) = npc.TakeCarried();
-        world.RecordResourceConsumed(new ResourceType(resource), 1);
-        if (quantity > 1) npc.PickUp(new ResourceType(resource), quantity - 1, quantity);
+        if (Remedy(world, rules, npc) is not { } remedy) return Result<bool>.Fail("Fechar a fenda pede um poder ou um remédio que a feche.");
+        byte owner = Hands.OwnerOf(world, npc);
+        var (resource, quantity) = Hands.Take(world, npc);
+        if (owner != Hands.Work) world.RecordResourceConsumed(new ResourceType(resource), 1); // o material de obra já saiu da conta ao ser pego
+        if (quantity > 1) Hands.PickUp(world, npc, new ResourceType(resource), quantity - 1, quantity, owner);
         Record(world, IncursionDeedKind.Mend, remedy.Power, incursion: incursion.Id, npc: npc.Id);
         return Result<bool>.Ok(true);
     }
@@ -93,7 +95,7 @@ public static class IncursionActs
             case IncursionCauseKind.Artifact:
                 if (incursion.CauseNpc is { } owner && world.FindNpc(owner) is { IsAway: true }) return true;
                 foreach (var npc in world.AliveNpcIndex.Alive)
-                    if (npc.IsCarrying && npc.CarriedResourceId == cause.ResourceId) return true;
+                    if (Hands.Of(world, npc) is { Quantity: > 0 } held && held.ResourceId == cause.ResourceId) return true;
                 return false;
             case IncursionCauseKind.Machine:
                 return Machines(world, cause) > 0;

@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cosmos;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -80,7 +81,7 @@ public sealed class IncursionSystem : ISimulationSystem
                 case IncursionCauseKind.Artifact:
                     foreach (var npc in world.AliveNpcIndex.Alive)
                     {
-                        if (!npc.IsCarrying || npc.CarriedResourceId != cause.ResourceId) continue;
+                        if (Hands.Of(world, npc) is not { Quantity: > 0 } held || held.ResourceId != cause.ResourceId) continue;
                         if (cause.WearPerDay > 0) IncursionActs.Record(world, IncursionDeedKind.Wear, cause.WearPerDay, cause.Id, npc: npc.Id);
                         if (!open && npc.ControllerId is null && Uses(ctx, cause, year, Drive(npc), $"artifact-{npc.Id.Value}")) IncursionActs.Record(world, IncursionDeedKind.Tear, cause.Force, cause.Id, npc: npc.Id);
                     }
