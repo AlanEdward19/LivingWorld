@@ -192,7 +192,7 @@ public static class DefaultPeriodSeeder
             // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
             bool allKnowing = !stored.ContainsKey("Players");
             if (allKnowing) stored["Players"] = PlayersOf();
-            // #688 e #311: o preset gravado sem o universo ou sem o planeta com clima ganha o padrão (versão nova), só se for o do código sem uma
+            // #688 e #311: o preset gravado sem o universo (ou com o primeiro que ele teve, vazio) ou sem o planeta com clima ganha o de hoje (versão nova), só se for o do código sem uma
             // vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
@@ -204,13 +204,16 @@ public static class DefaultPeriodSeeder
 
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
+    private const string PresenceKey = "Presence";
+
     private const int OldRegionCells = 5;
 
-    /// <summary>A cópia com o universo e o planeta padrão nos lugares em que faltam; o que já está escrito não muda.</summary>
+    /// <summary>A cópia com o universo, o planeta e os blocos que vieram depois nos lugares em que faltam ou estão vazios; o que já está escrito não muda.</summary>
     private static JsonObject WithUniverse(JsonObject stored)
     {
         var full = stored.DeepClone().AsObject();
-        if (!full.ContainsKey(CosmosKey)) full[CosmosKey] = new JsonObject();
+        if (full[CosmosKey] is null or JsonObject { Count: 0 }) full[CosmosKey] = CosmosOf();
+        if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         return full;
     }
@@ -222,6 +225,9 @@ public static class DefaultPeriodSeeder
         if (completed["RegionSize"] is JsonValue region && region.TryGetValue<int>(out int cells) && cells == OldRegionCells) code["RegionSize"] = OldRegionCells;
         return JsonNode.DeepEquals(code, completed);
     }
+
+    /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
+    private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
 
     /// <summary>#311 e #312: o planeta do mundo do menu: placas, atmosfera e mar da Terra com a geografia da semente, e a vila na terra
     /// temperada mais próxima da latitude do tempo.</summary>
@@ -368,6 +374,14 @@ public static class DefaultPeriodSeeder
         return list;
     }
 
+    /// <summary>#688: o universo padrão, com a taxa real de cada evento do céu; o sistema de casa (cinturão de asteroides, gigante com anéis,
+    /// cinturão de gelo) e um buraco negro com disco a 39 anos-luz são dado (<c>scenarios/cosmos/menu.json</c>, embutido).</summary>
+    private static JsonNode CosmosOf()
+    {
+        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream("cosmos.menu.json")!;
+        return JsonNode.Parse(stream)![CosmosKey]!.DeepClone();
+    }
+
     private static string BuildPayload(Preset preset) => BuildPayloadNode(preset).ToJsonString();
 
     /// <summary>#209: quem possui não sabe o nome, a casa nem o ofício da pessoa; pesos e textos são os padrões da regra.</summary>
@@ -382,7 +396,8 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
-            [CosmosKey] = new JsonObject(), // #688: o universo padrão, com a taxa real de cada evento do céu
+            [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
+            [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),
