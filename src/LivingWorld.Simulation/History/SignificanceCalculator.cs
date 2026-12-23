@@ -21,6 +21,11 @@ public static class SignificanceCalculator
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.CultureEmerged] = 0.95, // #115: um povo novo
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
+            [WorldEventKind.AsteroidImpact] = 1.0,
+            [WorldEventKind.HouseDestroyed] = 0.6,
+            [WorldEventKind.GridFailure] = 0.8,
+            [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,

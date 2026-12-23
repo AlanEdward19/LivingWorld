@@ -16,6 +16,7 @@ const ACTIONS: Array[Array] = [
 	["camera", "Câmera 1ª/3ª pessoa", KEY_C], ["shoulder", "Trocar o ombro", KEY_Q],
 	["cursor", "Prender/soltar o cursor", KEY_Z], ["switch_body", "Conduzir outra pessoa da casa", KEY_G],
 	["free_will", "Livre-arbítrio", KEY_U], ["chat", "Conversar depois do papo", KEY_T],
+	["mind", "Entrar na mente de quem possui", KEY_M], # #207
 ]
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.
 const RESERVED := {
