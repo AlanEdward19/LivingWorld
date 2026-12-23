@@ -1,13 +1,11 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
-using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Realtime;
 

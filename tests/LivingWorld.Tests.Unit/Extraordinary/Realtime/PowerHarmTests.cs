@@ -271,8 +271,18 @@ public class PowerHarmTests
             if (world.Crime.Cases.Count == 0)
                 world.Crime.Cases.Add(new CrimeCase
                 {
-                    Id = world.Crime.NextCaseId++, Kind = CrimeKind.Damage, Offender = a.Hero.Id.Value, Accused = a.Hero.Id.Value, Victim = owner.Id.Value,
-                    City = house.City.Value, Tick = world.CurrentDate.TotalHours, Value = 40, Good = "predio", Motive = "poder", Witnesses = 9, ReportedBy = owner.Id.Value,
+                    Id = world.Crime.NextCaseId++,
+                    Kind = CrimeKind.Damage,
+                    Offender = a.Hero.Id.Value,
+                    Accused = a.Hero.Id.Value,
+                    Victim = owner.Id.Value,
+                    City = house.City.Value,
+                    Tick = world.CurrentDate.TotalHours,
+                    Value = 40,
+                    Good = "predio",
+                    Motive = "poder",
+                    Witnesses = 9,
+                    ReportedBy = owner.Id.Value,
                 });
             Justice.Daily(world, a.Ctx, day);
         }
