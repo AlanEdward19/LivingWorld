@@ -134,6 +134,9 @@ public sealed record LivingScopeState(
     /// está no lote agora, o que falta e por que parou. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> Works { get; init; } = [];
 
+    /// <summary>#210: os incêndios acesos no escopo (Cidade: os da área dela; Mundo: todos).</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FireVisual> Fires { get; init; } = [];
+
     /// <summary>AD-172: tick desta foto (fora do JSON e da igualdade). O delta e o redutor avançam os processos lineares pela
     /// diferença entre o tick do delta e este.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -155,6 +158,7 @@ public sealed record LivingScopeState(
         && Objects.SequenceEqual(other.Objects)
         && Roads.SequenceEqual(other.Roads)
         && Works.SequenceEqual(other.Works)
+        && Fires.SequenceEqual(other.Fires)
         && Equals(Climate, other.Climate);
 
     public override int GetHashCode()
@@ -174,6 +178,7 @@ public sealed record LivingScopeState(
         AddRange(ref hash, Objects);
         AddRange(ref hash, Roads);
         AddRange(ref hash, Works);
+        AddRange(ref hash, Fires);
         hash.Add(Climate);
         return hash.ToHashCode();
     }

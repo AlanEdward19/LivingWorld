@@ -145,6 +145,7 @@ public static class LivingScopeProjector
             Climate = ObservableProjector.Climate(world, climateCell),
             Roads = RoadsOf(world, focusedCity, isWorld),
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
+            Fires = FireProjector.InScope(world, InScope),
             Tick = frame.Tick,
         };
     }

@@ -511,8 +511,23 @@ func _apply_body(actor, body: Variant) -> void:
 		return
 	var other = nodes.get(int(body.with)) if body.get("with") != null else null
 	var away: Vector3 = other.position - actor.position if other != null and is_instance_valid(other) else Vector3.ZERO
+	if pose == "douse" or pose == "watch":
+		away = _to_fire(actor.position, away) # #210: de frente para o fogo
 	actor.rest_yaw = atan2(away.x, away.z) if Vector2(away.x, away.z).length() > 0.01 else actor.rotation.y
 	actor.set_thought(String(body.get("label", "")) if body.get("label") != null else "", actor.mood_text, actor.mood_color)
+
+
+## Do ponto até a borda do foco mais perto (`other` se nada queima).
+func _to_fire(from: Vector3, other: Vector3) -> Vector3:
+	var best := INF
+	var way := other
+	for fire in store.fires.values():
+		var rect: Rect2i = fire.rect
+		var to := Vector3(clampf(from.x, rect.position.x, rect.end.x), from.y, clampf(from.z, rect.position.y, rect.end.y)) - from
+		if to.length_squared() < best:
+			best = to.length_squared()
+			way = to
+	return way
 
 
 ## Para onde o boneco olha e, no lote de uma obra (alvo `work`, AD-193), o martelo na mão em vez da ferramenta do ofício.

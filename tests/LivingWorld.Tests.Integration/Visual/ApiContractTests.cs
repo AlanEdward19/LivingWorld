@@ -30,7 +30,8 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.EventInvolved Involved = new(
             1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true);
         public static readonly LivingWorld.Api.Visual.Observable.BuildingStateVisual BuildingState = new(
-            7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false);
+            7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false) { BurntPm = 300 };
+        public static readonly LivingWorld.Api.Visual.Observable.FireVisual Fire = new(13, "building", Cell, 4, 3, 450, 100, "cozinha", 6) { BuildingId = 7 };
         public static readonly LivingWorld.Api.Visual.Observable.CropVisual Crop = new(
             3, Cell, 1, "Growing", "growing", 0.4, false, 1.2, 2.5, 0, "trigo", 1, 2, 300);
         public static readonly LivingWorld.Api.Visual.Observable.AnimalVisual Animal = new(5, "wolf", Cell, 80, false, "deer");
@@ -108,6 +109,9 @@ public class ApiContractTests
         private static readonly LivingWorld.Api.Visual.Observable.WorkSiteVisual Work = new(12, "predio-1", "22222222-2222-2222-2222-222222222222", Cell, 0)
         { Materials = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.WorkMaterialVisual>.Of([new(9, null, 1, 0)]) };
 
+        // #210: mata em chamas, sem prédio
+        private static readonly LivingWorld.Api.Visual.Observable.FireVisual Fire = new(14, "woods", Cell, 8, 8, 50, 0, "raio", 0);
+
         public static LivingWorld.Api.Visual.Scope.LivingScopeState State => LivingWorld.Api.Visual.Scope.LivingScopeState.Empty with
         {
             Npcs = [Npc],
@@ -122,6 +126,7 @@ public class ApiContractTests
             Objects = [Object],
             Roads = [Road],
             Works = [Work],
+            Fires = [Fire],
         };
 
         public static LivingWorld.Api.Visual.Scope.ScopeTickDelta Delta(long tick) =>
@@ -135,6 +140,7 @@ public class ApiContractTests
                 LeavingUpserts = [Leaving],
                 ObjectUpserts = [Object],
                 WorkUpserts = [Work],
+                FireUpserts = [Fire],
             };
     }
 
@@ -170,6 +176,7 @@ public class ApiContractTests
             Leavings = [ObservableSample.Leaving],
             Objects = [ObservableSample.Object],
             Climate = ObservableSample.Climate,
+            Fires = [ObservableSample.Fire],
             // AD-173: um lote completo (quintal, caminho e rua), para a forma conhecer o elemento das listas em todo escopo
             Buildings = [new LivingWorld.Api.Visual.Scope.BuildingVisual(new LivingWorld.Domain.Shared.BuildingId(3), city, -1, cell)
                 { Lot = new([cell], [cell], cell) { Access = "street" },
@@ -462,6 +469,8 @@ public class ApiContractTests
             Climate = ObservableSample.Climate,
             WorkUpserts = [ObservableSample.Work],
             WorkRemoved = [11L],
+            FireUpserts = [ObservableSample.Fire],
+            FireRemoved = [13L],
         };
         var occupant = new LivingWorld.Api.Visual.Projection.InteriorOccupant(npc, new LivingWorld.Domain.Geography.Spatial.FloorLevel(1), cell, null);
         var world = new LivingWorld.Api.Visual.Scope.VisualDeltaEnvelope<object?>(scope, from, to, delta);

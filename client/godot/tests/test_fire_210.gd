@@ -1,0 +1,105 @@
+extends "res://tests/test_base.gd"
+## #210: o cliente desenha o incêndio só do que o motor diz: `livingState.fires` no retrato, `fireUpserts`/`fireRemoved` no delta (forma em
+## tests/contracts), a fuligem pelo `burntPm` do estado do prédio e quem apaga pelo `body` do observável. Sem fogo não existe nó nem conta.
+
+const T := preload("res://tests/test_inspector.gd")
+const O := preload("res://tests/observable_fixtures.gd")
+const Validator := preload("res://Contract/shape_validator.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
+const FireRenderer := preload("res://Scenes/render/fire_renderer.gd")
+
+const HOUSE := 4
+
+
+static func fire(id: int, heat: int, extra := {}) -> Dictionary:
+	var body := {"id": id, "kind": "building", "location": {"x": 2, "y": 2}, "width": 4, "height": 3, "heatPm": heat, "burntPm": 100,
+		"cause": "cozinha", "crew": 2, "buildingId": HOUSE}
+	body.merge(extra, true)
+	return body
+
+
+static func city_app(tree: SceneTree, fires: Array) -> Node:
+	var env := O.city()
+	env.payload.livingState["fires"] = fires
+	var fake = O.transport()
+	fake.on("GET /visual/subscribe?scope=City", {"status": 200, "body": env})
+	var app = await T.make_app(tree, fake)
+	await app.enter_scope("City", "city-a")
+	return app
+
+
+static func state_of(app, burnt: Variant) -> Dictionary:
+	var raw: Dictionary = O.city().payload.livingState.buildingStates[0]
+	if burnt != null:
+		raw["burntPm"] = burnt
+	return raw
+
+
+func test_fixtures_follow_the_contract_shapes() -> void:
+	var city: Dictionary = Validator.load_shape("city-subscribe").payload.livingState
+	var delta: Dictionary = Validator.load_shape("visual-delta").payload
+	var woods := fire(2, 50, {"kind": "woods"})
+	woods.erase("buildingId")
+	eq(Validator.validate([fire(1, 500), woods], city["fires?"] if city.has("fires?") else city.fires), [], "focos do retrato")
+	eq(Validator.validate([fire(1, 500)], delta["fireUpserts?"] if delta.has("fireUpserts?") else delta.fireUpserts), [], "fireUpserts")
+
+
+func test_without_fire_there_is_no_node_no_light_and_no_script_per_frame() -> void:
+	var app = await city_app(tree, [])
+	var fires = app.world_view.fires
+	eq(fires.get_child_count(), 0, "nenhum nó sem fogo")
+	check(not fires.is_processing(), "nenhuma conta por quadro sem fogo")
+
+
+func test_the_fire_of_the_engine_burns_on_the_house_and_goes_out_with_it() -> void:
+	var app = await city_app(tree, [fire(1, 200)])
+	var fires = app.world_view.fires
+	var weak: int = fires.flames.multimesh.instance_count
+	check(weak > 0 and fires.flames.visible and fires.smoke.visible, "chamas e fumaça no foco")
+	eq(fires.lights.size(), 1, "uma luz por foco")
+	app.stream.delta_applied.emit(O.delta({"fireUpserts": [fire(1, 900)]}))
+	check(fires.flames.multimesh.instance_count > weak, "mais forte, mais chamas: %d > %d" % [fires.flames.multimesh.instance_count, weak])
+	app.stream.delta_applied.emit(O.delta({"fireRemoved": [1]}))
+	eq(fires.flames.multimesh.instance_count, 0, "apagou: nenhuma chama")
+	check(not fires.flames.visible and fires.lights.is_empty() and not fires.is_processing(), "nada mais roda depois do fogo")
+
+
+func test_a_city_on_fire_stays_inside_the_fixed_ceiling() -> void:
+	var many: Array = []
+	for i in 120:
+		many.append(fire(i + 1, 1000, {"location": {"x": i, "y": 0}}))
+	var app = await city_app(tree, many)
+	var fires = app.world_view.fires
+	check(fires.flames.multimesh.instance_count <= FireRenderer.MAX_FLAMES, "teto de chamas")
+	check(fires.smoke.multimesh.instance_count <= FireRenderer.MAX_SMOKE, "teto de fumaça")
+	eq(fires.lights.size(), FireRenderer.MAX_LIGHTS, "teto de luzes")
+	eq(fires.get_child_count(), 3 + FireRenderer.MAX_LIGHTS, "chamas, fumaça, fuligem e as luzes: o número de nós não cresce com o fogo")
+
+
+func test_the_mark_of_the_fire_stays_until_the_engine_says_it_was_repaired() -> void:
+	var app = await city_app(tree, [])
+	var fires = app.world_view.fires
+	app.stream.delta_applied.emit(O.delta({"buildingStateUpserts": [state_of(app, 200)]}))
+	var few: int = fires.soot.multimesh.instance_count if fires.soot != null else 0
+	check(few > 0, "fuligem no prédio queimado")
+	app.stream.delta_applied.emit(O.delta({"buildingStateUpserts": [state_of(app, 700)]}))
+	check(fires.soot.multimesh.instance_count > few, "mais estrago, mais fuligem")
+	app.stream.delta_applied.emit(O.delta({"buildingStateUpserts": [state_of(app, null)]}))
+	eq(fires.soot.multimesh.instance_count, 0, "consertado: parede limpa")
+
+
+func test_who_fights_the_fire_throws_water_facing_it() -> void:
+	var env := O.city()
+	env.payload.livingState["fires"] = [fire(1, 600)]
+	env.payload.livingState.npcs[0].observable["body"] = {"state": "firefighting", "label": "Apagando o incêndio", "pose": "douse", "with": null}
+	var fake = O.transport()
+	fake.on("GET /visual/subscribe?scope=City", {"status": 200, "body": env})
+	var app = await T.make_app(tree, fake)
+	await app.enter_scope("City", "city-a")
+	var actor = app.world_view.npcs.nodes[7]
+	check(UseMotion.drawn_here("douse"), "a pose tem desenho próprio")
+	eq(String(actor.get_meta("body_pose", "")), "douse", "a pose que o motor mandou")
+	var rect := Rect2(2, 2, 4, 3)
+	var to := Vector2(clampf(actor.position.x, rect.position.x, rect.end.x), clampf(actor.position.z, rect.position.y, rect.end.y)) - Vector2(actor.position.x, actor.position.z)
+	if to.length() > 0.01:
+		check(absf(angle_difference(actor.rest_yaw, atan2(to.x, to.y))) < 0.01, "virado para o fogo")
