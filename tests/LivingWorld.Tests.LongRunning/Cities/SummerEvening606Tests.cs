@@ -1,5 +1,4 @@
 using LivingWorld.Simulation.Behavior.Needs;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.LongRunning.Cities;
