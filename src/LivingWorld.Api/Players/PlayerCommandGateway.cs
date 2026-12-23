@@ -116,6 +116,7 @@ public sealed partial class PlayerCommandGateway(
             {
                 released++;
                 Presence.Forget(id);
+                Mind.Forget(id); // #207
             }
         foreach (var record in players.Log.Since(recorded)) log.Append(record);
         return released;
@@ -163,6 +164,7 @@ public sealed partial class PlayerCommandGateway(
             var world = host.Current;
             log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
             var before = players.Log.Last;
+            var captive = BeforeOrder(world, playerId, command.Kind); // #207
             // #63 (AD-366): o personagem próprio que volta ao mundo recebe o relatório do que mudou enquanto esteve fora
             var away = command.Kind == PlayerCommandKind.Incarnate && world.FindNpc(new NpcId(command.NpcId ?? -1)) is
             { IsAway: true, AwaySinceMs: { } since, DisappearedAtTick: { } gone } back && back.PlayerCharacterOf == playerId
@@ -232,6 +234,8 @@ public sealed partial class PlayerCommandGateway(
                 _ => new PlayerReply(StatusCodes.Status400BadRequest, null, "comando: não é de jogador"),
             };
             if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);
+            if (reply.Ok && command.Kind is (PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Logout)) Mind.Forget(playerId);
+            if (captive is { } held && reply.Ok) AfterOrder(world, playerId, command, held); // #207: a pessoa presa pensa sobre a ordem
             return reply;
         }
     }
