@@ -201,12 +201,14 @@ public static class DefaultPeriodSeeder
             // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
             bool allKnowing = !stored.ContainsKey("Players");
             if (allKnowing) stored["Players"] = PlayersOf();
+            bool fireless = !stored.ContainsKey("Fire"); // #210: o preset gravado antes não pegava fogo (versão nova)
+            if (fireless) stored["Fire"] = FireOf();
             // #688 e #311: o preset gravado sem o universo (ou com um que ele já teve) ou sem o planeta com clima ganha o de hoje (versão nova), só se for o do código sem uma
             // vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !softFloor && !incomplete) continue;
+            if (!allKnowing && !fireless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -328,6 +330,10 @@ public static class DefaultPeriodSeeder
             ["Weather"] = planet ? new JsonObject { ["Enabled"] = true, ["Planet"] = PlanetOf() } : new JsonObject { ["Enabled"] = true },
         };
     }
+
+    /// <summary>#210: a aldeia de lareira e oficina, sem água encanada nem bombeiro: as causas e os números são os padrões de
+    /// <see cref="LivingWorld.Domain.Fire.FireRules"/> (docs/domain/fire.md).</summary>
+    private static JsonObject FireOf() => new() { ["Enabled"] = true };
 
     /// <summary>#222: os nomes dos recursos que a vila produz (comida e água da lavoura, ferramentas da oficina), para a banca, a
     /// despensa e o jogador dizerem "Comprar comida" e não "recurso 1". Só descritivo: o motor nunca decide por eles.</summary>
@@ -461,6 +467,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            ["Fire"] = FireOf(),
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu

@@ -95,6 +95,7 @@ public static class SimulationControlEndpoints
             LivingWorld.Api.Players.PlayerCommandGateway gateway) =>
         {
             if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            library.Settling?.Invoke(); // #691: o que um universo parado vive hoje acaba antes
             lock (library.Gate)
             {
                 if (!host.IsPaused)
@@ -115,6 +116,7 @@ public static class SimulationControlEndpoints
             LivingWorld.Api.Players.PlayerCommandGateway gateway) =>
         {
             if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            library.Settling?.Invoke(); // #691: o que um universo parado vive hoje acaba antes
             lock (library.Gate)
             {
                 if (!host.IsPaused)

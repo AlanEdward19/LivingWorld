@@ -34,6 +34,12 @@ public sealed class PlayerPresence(TimeProvider clock)
         }
     }
 
+    /// <summary>#691: este processo já teve sinal do jogador (depois de uma queda, ninguém está do outro lado até reconectar).</summary>
+    public bool Knows(string playerId)
+    {
+        lock (_gate) return _sockets.GetValueOrDefault(playerId) > 0 || _seen.ContainsKey(playerId);
+    }
+
     /// <summary>Os de <paramref name="controllers"/> sem canal e sem sinal há mais que <paramref name="after"/>.</summary>
     public List<string> Dead(IEnumerable<string> controllers, TimeSpan after)
     {

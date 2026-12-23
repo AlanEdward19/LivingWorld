@@ -1,0 +1,330 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Multiverse.Incursions;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Multiverse.Incursions;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Snapshot;
+
+namespace LivingWorld.Tests.Unit.Multiverse.Incursions;
+
+/// <summary>#691: a incursão vista de um mundo só: quem a causa, o que o povo sente e faz, o que cai, e o que não muda sem ela.</summary>
+public class IncursionWorldTests
+{
+    private const long DayMs = 24L * WorldMillis.PerHour;
+    private const string Power = "power.fronteira";
+    private const int Key = 90, Seal = 91, Beacon = 90;
+
+    private sealed class Log : IWorldEventSink
+    {
+        public List<WorldEvent> Events { get; } = [];
+        public void Record(WorldEvent evt) => Events.Add(evt);
+    }
+
+    /// <summary>As causas do exemplo do repositório, com quem as tem usando-as no primeiro dia, ou nunca.</summary>
+    private static IncursionRules Rules(bool eager = false) => IncursionRules.Default with
+    {
+        Causes = [.. IncursionRules.Default.Causes.Select(c => c.Kind == IncursionCauseKind.Being ? c with { UsePerYear = eager ? 360 : 0 } : c),
+            new() { Id = "chave", Name = "A chave", Kind = IncursionCauseKind.Artifact, ResourceId = Key, Force = 0.5, WearPerDay = 0.002, UsePerYear = eager ? 360 : 0 },
+            new() { Id = "farol", Name = "O farol", Kind = IncursionCauseKind.Machine, BuildingTypeId = Beacon, Force = 0.8, WearPerDay = 0.004, UsePerYear = eager ? 360 : 0 }],
+        Relief = new() { Remedies = [new(Seal, 0.35)] },
+    };
+
+    private static (WorldState World, WorldClock Clock, Log Log) Village(IncursionRules? rules, int people = 40, ulong seed = 7, string? effect = null, bool multiverse = true)
+    {
+        var log = new Log();
+        var powers = effect is null ? null : new ExtraordinaryScenarioData(true, [new PowerDescriptor(Power, "test", [effect], "Active", [], "Guaranteed", [], [], [], [])]);
+        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: people, historyRules: HistoryRules.Default, extraordinary: powers);
+        if (multiverse) world.UseMultiverse(new MultiverseRules { Incursions = rules });
+        return (world, new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: powers), sink: log), log);
+    }
+
+    private static void Days(WorldState world, WorldClock clock, int days)
+    {
+        for (int h = 0; h < days * 24; h++) clock.Tick(world);
+    }
+
+    private static TickContext Context(WorldState world, IWorldEventSink? sink = null) => new(world, world.Rng, world.Scheduler, sink);
+
+    private static Npc Adult(WorldState world, int skip = 0) => world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is > 20 and < 60).Skip(skip).First();
+
+    private static void Give(WorldState world, Npc npc) =>
+        world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(npc.Id, [Power], true, "active", new ExtraordinaryAppearanceState(1, "", ""), null, 1));
+
+    /// <summary>O que o hospedeiro faz quando a incursão começa.</summary>
+    private static WorldIncursion Collide(WorldState world, IncursionRules rules, string cause = "ordem", Npc? by = null)
+    {
+        var rift = new WorldIncursion("incursion-1", cause, rules.CauseOf(cause)!.Name, 4242, "O outro mundo", world.CurrentDate.TotalMilliseconds,
+            IncursionReaction.SpotFor(world, "incursion-1"), rules.Stages, CauseHere: by is not null, CauseNpc: by?.Id);
+        world.TouchMultiverse().Reflect(rift);
+        return rift;
+    }
+
+    private static List<IncursionDeed> Deeds(WorldState world, IncursionDeedKind kind) => [.. (world.Multiverse!.Deeds ?? []).Where(d => d.Kind == kind)];
+
+    // --- causas e gatilhos ---
+
+    [Fact]
+    public void Being_with_the_power_tears_the_boundary_on_their_own_and_the_deed_names_them()
+    {
+        var (world, clock, _) = Village(Rules(eager: true), effect: "multiverse.tear:60");
+        var being = Adult(world);
+        Give(world, being);
+        Days(world, clock, 8);
+        var deed = Deeds(world, IncursionDeedKind.Tear).First();
+        Assert.Equal((being.Id, "rasgador", 0.6), (deed.Npc!.Value, deed.CauseId, deed.Amount));
+    }
+
+    [Fact]
+    public void Power_used_by_order_or_by_the_player_tears_and_closes_the_boundary()
+    {
+        var (world, _, _) = Village(Rules(), effect: "multiverse.tear:60");
+        var npc = Adult(world);
+        Assert.False(IncursionActs.Tear(world, Context(world), npc).IsSuccess); // sem poder nem artefato
+        Give(world, npc);
+        Assert.True(IncursionActs.Tear(world, Context(world), npc).Value);
+        Assert.Equal((0.6, "rasgador"), (Deeds(world, IncursionDeedKind.Tear).Single().Amount, Deeds(world, IncursionDeedKind.Tear).Single().CauseId));
+
+        var (healer, _, _) = Village(Rules(), effect: "multiverse.mend:25");
+        var hand = Adult(healer);
+        Give(healer, hand);
+        Assert.False(ExtraordinaryInvocationEngine.InvokeAuthored(healer, Context(healer), hand.Id, Power, hand.Id).IsSuccess); // sem fenda, nada a fechar
+        Collide(healer, Rules());
+        Assert.True(IncursionActs.Mend(healer, Context(healer), hand).IsSuccess);
+        Assert.Equal((0.25, "incursion-1"), (Deeds(healer, IncursionDeedKind.Mend).Single().Amount, Deeds(healer, IncursionDeedKind.Mend).Single().IncursionId));
+    }
+
+    [Fact]
+    public void Artifact_wears_the_boundary_while_carried_and_the_remedy_is_spent_on_it()
+    {
+        var (world, clock, _) = Village(Rules());
+        var bearer = Adult(world);
+        Assert.True(bearer.PickUp(new ResourceType(Key), 1, 1).IsSuccess);
+        new IncursionSystem().Tick(world, Context(world));
+        Assert.Equal((0.002, "chave"), (Deeds(world, IncursionDeedKind.Wear).Single().Amount, Deeds(world, IncursionDeedKind.Wear).Single().CauseId));
+        Assert.True(IncursionActs.Tear(world, Context(world), bearer).Value);
+        Assert.True(bearer.IsCarrying); // a chave continua na mão: é ela que sustenta a fenda
+
+        var rift = Collide(world, Rules(), "chave", bearer);
+        new IncursionSystem().Tick(world, Context(world));
+        Assert.Empty(Deeds(world, IncursionDeedKind.CauseGone));
+        bearer.TakeCarried(); // largou a chave
+        new IncursionSystem().Tick(world, Context(world));
+        Assert.Equal(rift.Id, Deeds(world, IncursionDeedKind.CauseGone).Single().IncursionId);
+
+        var healer = Adult(world, 1);
+        Assert.True(healer.PickUp(new ResourceType(Seal), 2, 2).IsSuccess);
+        long consumed = world.ResourceConsumed.GetValueOrDefault(new ResourceType(Seal));
+        Assert.True(IncursionActs.Mend(world, Context(world), healer).IsSuccess);
+        Assert.Equal((1L, consumed + 1), (healer.CarriedQuantity, world.ResourceConsumed.GetValueOrDefault(new ResourceType(Seal))));
+        Assert.Equal(0.35, Deeds(world, IncursionDeedKind.Mend).Single().Amount);
+    }
+
+    [Fact]
+    public void Machine_wears_the_boundary_and_its_ruin_removes_the_cause()
+    {
+        var (world, _, _) = Village(Rules(eager: true));
+        var beacon = new LivingWorld.Domain.Cities.Buildings.Building(new BuildingId(900_001), world.Cities[0].Id, buildingTypeId: Beacon, completedAtTick: 0);
+        world.AddBuilding(beacon);
+        for (int day = 0; day < 8 && Deeds(world, IncursionDeedKind.Tear).Count == 0; day++)
+        {
+            new IncursionSystem().Tick(world, Context(world));
+            world.CurrentDate = world.CurrentDate.AddMilliseconds(DayMs);
+        }
+        Assert.Equal("farol", Deeds(world, IncursionDeedKind.Tear)[0].CauseId);
+        Assert.All(Deeds(world, IncursionDeedKind.Wear), d => Assert.Equal((0.004, "farol"), (d.Amount, d.CauseId)));
+
+        world.TouchMultiverse().Reflect(Collide(world, Rules(), "farol") with { CauseHere = true });
+        world.RemoveBuilding(beacon);
+        new IncursionSystem().Tick(world, Context(world));
+        Assert.Single(Deeds(world, IncursionDeedKind.CauseGone));
+    }
+
+    [Fact]
+    public void Traveler_beside_their_other_self_wears_the_boundary_and_their_death_breaks_the_link()
+    {
+        var (world, _, _) = Village(Rules());
+        var (body, same) = (Adult(world), Adult(world, 1));
+        world.TouchMultiverse().Arrived(new TravelerLink(body.Id, "c-1", 4242, same.Id, 0, same.Id));
+        new IncursionSystem().Tick(world, Context(world));
+        Assert.Equal((0.0005, "travessias"), (Deeds(world, IncursionDeedKind.Wear).Single().Amount, Deeds(world, IncursionDeedKind.Wear).Single().CauseId));
+
+        LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Context(world), body, WorldEventKind.Death, "teste");
+        new IncursionSystem().Tick(world, Context(world));
+        var broken = Deeds(world, IncursionDeedKind.Wear)[^1];
+        Assert.Equal((0.25, "elo-partido", 4242UL), (broken.Amount, broken.CauseId, broken.AlsoSeed!.Value));
+    }
+
+    [Fact]
+    public void Death_of_who_opened_it_removes_the_cause()
+    {
+        var (world, _, _) = Village(Rules(), effect: "multiverse.tear:60");
+        var being = Adult(world);
+        Give(world, being);
+        Collide(world, Rules(), "rasgador", being);
+        new IncursionSystem().Tick(world, Context(world));
+        Assert.Empty(Deeds(world, IncursionDeedKind.CauseGone));
+        LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Context(world), being, WorldEventKind.Death, "teste");
+        new IncursionSystem().Tick(world, Context(world));
+        Assert.Single(Deeds(world, IncursionDeedKind.CauseGone));
+        new IncursionSystem().Tick(world, Context(world));
+        Assert.Single(Deeds(world, IncursionDeedKind.CauseGone)); // dito uma vez
+    }
+
+    // --- etapas e efeitos ---
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Stages_turn_on_their_dates_people_fear_remember_and_the_ground_breaks()
+    {
+        var rules = Rules();
+        var (world, clock, log) = Village(rules, people: 60);
+        Days(world, clock, 3);
+        var rift = Collide(world, rules);
+        long start = world.CurrentDate.TotalHours;
+        Days(world, clock, 2);
+        var grown = Adult(world);
+        Assert.True(LivingWorld.Simulation.Cognition.PsycheMechanic.EmotionOf(world, grown, Emotion.Fear, world.CurrentDate.TotalHours) > 0);
+        Assert.Contains(world.CanonicalMemories, m => m.Content.Contains("Outro mundo", StringComparison.Ordinal));
+        Assert.DoesNotContain(log.Events, e => e.Kind == WorldEventKind.HouseDestroyed && e.Payload.Contains("incursion", StringComparison.Ordinal)); // só o céu mudou
+
+        Days(world, clock, 28);
+        var told = log.Events.Where(e => e.Kind == WorldEventKind.IncursionStage).ToList();
+        Assert.Equal(rules.Stages.Select(s => s.Id), told.Select(e => e.Payload.Split('|')[2]));
+        Assert.Equal([1, 10, 20], told.Select(e => (e.Tick - start) / 24)); // o povo vê o céu mudar na primeira virada de dia
+        Assert.All(told, e => Assert.Equal((rift.Id, "ordem"), (e.Payload.Split('|')[1], e.Payload.Split('|')[3])));
+        Assert.Contains(log.Events, e => e.Kind == WorldEventKind.HouseDestroyed && e.SourceSystem == IncursionSystem.SystemName && e.CauseEventId is not null);
+        Assert.NotEmpty(world.Multiverse!.Requests); // alguém foi levado pela fenda, com destino
+        Assert.All(world.Multiverse.Requests, r => Assert.Equal((4242UL, rift.Id), (r.ToSeed!.Value, r.Source)));
+    }
+
+    /// <summary>A colisão que espera o outro universo não derruba, queima nem leva mais do que a que acaba no prazo: só o céu e o raio ficam.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Waiting_past_the_deadline_ruins_nothing_more()
+    {
+        var rules = Rules() with { Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Days = 2 })] };
+        rules = rules with { Stages = [.. rules.Stages.SkipLast(1), rules.Stages[^1] with { Fall = 0.1, Burn = 0.05, CrossPerDay = 1 }] };
+        var (world, clock, log) = Village(rules, people: 60);
+        var rift = Collide(world, rules);
+        Days(world, clock, 6);
+        (int Houses, int Taken) Harm() => (log.Events.Count(e => e.Kind == WorldEventKind.HouseDestroyed && e.SourceSystem == IncursionSystem.SystemName), world.Multiverse!.Requests.Count);
+        var onTime = Harm();
+        Assert.True(onTime.Houses > 0 && onTime.Taken > 0, $"{onTime}");
+        Days(world, clock, 30);
+        Assert.Equal(onTime, Harm());
+        Assert.Equal(rules.Stages[^1].Radius, IncursionActs.Ongoing(world)!.RadiusAt(world.CurrentDate.TotalMilliseconds, DayMs));
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Fearful_people_leave_the_region_and_curious_ones_go_to_look()
+    {
+        var rules = Rules() with { Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Fall = 0, Burn = 0, CrossPerDay = 0, Radius = 16 })] };
+        (int Inside, int Studied) Tell(bool collide)
+        {
+            var (world, clock, _) = Village(rules, people: 60);
+            Days(world, clock, 3);
+            var rift = Collide(world, rules);
+            if (!collide) world.TouchMultiverse().Reflect(rift with { EndMs = 0 });
+            int inside = 0;
+            for (int h = 0; h < 20 * 24; h++)
+            {
+                clock.Tick(world);
+                if (world.CurrentDate.Hour is >= 18 and <= 21)
+                    inside += world.Npcs.Count(n => n.IsAlive && rift.Covers(n.CurrentLocation, 16) && IncursionReaction.Courage(world, n, world.CurrentDate.TotalHours) < rules.Harm.FleeBelow);
+            }
+            return (inside, world.CanonicalMemories.Count(m => m.Content.StartsWith("Fui ver de perto", StringComparison.Ordinal)));
+        }
+        var (with, without) = (Tell(true), Tell(false));
+        Assert.True(with.Studied > 0 && without.Studied == 0, $"foram ver: {with.Studied} contra {without.Studied}");
+        Assert.True(with.Inside < without.Inside, $"medrosos na região: {with.Inside} contra {without.Inside}");
+    }
+
+    [Theory]
+    [InlineData(IncursionOutcomeKind.Averted, false)]
+    [InlineData(IncursionOutcomeKind.Scarred, true)]
+    public void End_is_a_fact_the_people_feel_and_only_a_scar_stays(IncursionOutcomeKind kind, bool scar)
+    {
+        var rules = Rules();
+        var (world, clock, log) = Village(rules, people: 20);
+        Collide(world, rules);
+        Days(world, clock, 2);
+        IncursionSystem.Finish(world, Context(world, log), rules, IncursionActs.Ongoing(world)!, rules.Outcomes.First(o => o.Kind == kind));
+        Assert.Null(IncursionActs.Ongoing(world));
+        Assert.Equal(scar, world.Multiverse!.Incursions![0].RadiusAt(world.CurrentDate.TotalMilliseconds, DayMs) > 0);
+        Assert.Contains(log.Events, e => e.Kind == WorldEventKind.IncursionEnded && e.Payload.Contains(kind.ToString(), StringComparison.Ordinal));
+        Days(world, clock, 1); // o mundo segue
+    }
+
+    // --- o que não muda ---
+
+    /// <summary>Um save da <c>main</c> não tem os campos novos: aberto agora, é o mesmo mundo, e vive igual. Um mundo com o bloco desligado custa e pesa o de antes.</summary>
+    [Fact]
+    public void World_saved_before_the_incursions_reopens_with_the_same_hash_and_lives_the_same()
+    {
+        var (old, oldClock, _) = Village(null);
+        Days(old, oldClock, 5);
+        string saved = WorldSnapshot.Serialize(old);
+        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds), nameof(CrossingRequest.ToSeed), nameof(UniverseRecord.Ended) })
+            Assert.DoesNotContain($"\"{field}\"", JsonNode.Parse(saved)!["Multiverse"]!.ToJsonString(), StringComparison.Ordinal);
+        string hash = WorldSnapshot.CanonicalHash(old);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
+        // o mesmo no formato em que os saves são gravados: o bloco inteiro e o diff do dia seguinte
+        byte[] full = PositionalSnapshot.EncodeFull(old, out var day);
+        var reopened = PositionalSnapshot.DecodeFull(full);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
+        Days(old, oldClock, 1);
+        byte[] delta = PositionalSnapshot.EncodeDelta(old, day);
+        Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(PositionalSnapshot.DecodeDelta(delta, full)));
+        foreach (string field in new[] { nameof(MultiverseRules.Incursions), nameof(MultiverseState.Deeds) })
+            Assert.DoesNotContain(field, PositionalSnapshot.ReadProperty(full, null, _ => null, nameof(WorldState.Multiverse))!.ToJsonString(), StringComparison.Ordinal);
+        Days(reopened, new WorldClock(ScenarioRunner.DefaultSystems()), 1); // reaberto, vive igual
+        Assert.Equal(WorldSnapshot.CanonicalHash(old), WorldSnapshot.CanonicalHash(reopened));
+
+        var (bare, bareClock, _) = Village(null, multiverse: false);
+        var (on, onClock, _) = Village(Rules());
+        Days(bare, bareClock, 10);
+        Days(on, onClock, 10);
+        Assert.Null(on.Multiverse!.Incursions);
+        Assert.Null(on.Multiverse.Deeds);
+        Assert.Equal(People(bare), People(on)); // ligado e sem incursão: ninguém vive outra vida
+    }
+
+    private static string People(WorldState world) => string.Join('\n', world.Npcs.Select(n => $"{n.Id.Value} {n.IsAlive} {n.Health} {n.Wallet.Amount} {n.CurrentLocation} {n.CurrentAction}"));
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void World_saved_in_the_middle_of_an_incursion_continues_the_same()
+    {
+        var rules = Rules();
+        var (world, clock, _) = Village(rules, people: 40);
+        Collide(world, rules);
+        Days(world, clock, 13); // no contato, com casa caída e gente a caminho
+        var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(again));
+        Days(world, clock, 9);
+        Days(again, new WorldClock(ScenarioRunner.DefaultSystems()), 9);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(again));
+    }
+
+    [Fact]
+    public void Line_opened_during_an_incursion_does_not_inherit_the_collision_of_the_mother()
+    {
+        var rules = Rules();
+        var (world, _, _) = Village(rules, people: 12);
+        Collide(world, rules);
+        var tree = JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        WorldFork.Rewrite(tree, new BranchId(1), "teste");
+        Assert.Null(IncursionActs.Ongoing(WorldSnapshot.Deserialize(tree.ToJsonString())));
+    }
+}

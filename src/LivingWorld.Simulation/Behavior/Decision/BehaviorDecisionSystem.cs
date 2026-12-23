@@ -151,6 +151,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            // #210: quem apaga ou foge de um incêndio fica fora da rotina até ele acabar (o fim do fogo o solta)
+            if (LivingWorld.Simulation.Fire.Fires.Holds(npc))
+            {
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             // #272: quem está numa visita de vizinho (a caminho, à porta, dentro da casa de outro, voltando) fica fora da rotina até ela acabar (o evento da visita o solta)
             // #422: também quem foi buscar o móvel na loja (a pé ou de carro): o corpo anda no mapa e a volta o solta
             if (LivingWorld.Simulation.Objects.Visits.Holds(world, npc) || LivingWorld.Simulation.Objects.HomeHaulTrip.Holds(world, npc)) // #503: e quem foi junto no carro erguer a peça

@@ -72,15 +72,16 @@ public class EventPeopleTests
     }
 
     [Theory]
-    [InlineData(WorldEventKind.Evicted)]
-    [InlineData(WorldEventKind.HouseAbandoned)]
-    public void What_happens_to_a_house_is_recorded_for_its_people_and_not_for_the_person_with_its_number(WorldEventKind kind)
+    [InlineData(WorldEventKind.Evicted, "")]
+    [InlineData(WorldEventKind.HouseAbandoned, "")]
+    [InlineData(WorldEventKind.BuildingBurned, "1|1|2|1|")] // #210: a casa vem depois do prédio, do lugar e do foco
+    public void What_happens_to_a_house_is_recorded_for_its_people_and_not_for_the_person_with_its_number(WorldEventKind kind, string before)
     {
         var world = World();
         var home = world.Households.First(h => h.Members.Count > 0
             && world.FindNpc(new NpcId(h.Id.Value)) is { IsAlive: true } && !h.Members.Contains(new NpcId(h.Id.Value)));
 
-        Ctx(world).LogEvent(kind, $"{home.Id.Value}|1|2", sourceSystem: "teste");
+        Ctx(world).LogEvent(kind, $"{before}{home.Id.Value}|1|2", sourceSystem: "teste");
 
         var fact = Assert.Single(world.Facts); // o limiar é o do carregador de cenários
         Assert.Equal(home.Members, fact.Participants);
@@ -177,13 +178,13 @@ public class EventPeopleTests
         "npcId", "npcIds", "npcAId", "spouseAId", "pretendenteId", "candidatoId", "fundadorId", "attackerId", "defenderId", "childId", "hostId", "ajudanteId",
         "compradorId", "mortoId", "pacienteZeroId", "ladraoId", "criancaId", "quemSaiuId", "infielId", "traidoId", "aprendizId", "maeId", "donoId",
         "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId",
-        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "spouseBId", "npcBId",
+        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "spouseBId", "npcBId", "testemunhaId",
     ];
 
     private static readonly HashSet<string> Things =
     [
         "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
-        "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo",
+        "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "focoId",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

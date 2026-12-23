@@ -158,6 +158,58 @@ internal static class Justice
         return new CrimeOutcome(crime.Id, seers, accused);
     }
 
+    /// <summary>#210: o caso de dano aberto hoje contra <paramref name="offender"/> nesta cidade (o prédio que o poder dele atingiu), ou nulo.</summary>
+    internal static long? OpenCaseOf(WorldState world, Npc offender, CityId city, long now)
+    {
+        if (!world.CrimeOn) return null;
+        for (int i = world.Crime!.Cases.Count - 1; i >= 0; i--)
+            if (world.Crime.Cases[i] is { Closed: false, Kind: CrimeKind.Damage } c && c.Offender == offender.Id.Value && c.City == city.Value
+                && c.Tick / world.Calendar.HoursPerDay == now / world.Calendar.HoursPerDay) return c.Id;
+        return null;
+    }
+
+    /// <summary>#210: alguém morreu do fogo que <paramref name="offender"/> pôs. O caso do incêndio vira de homicídio e guarda os mortos; o de dano (o poder que
+    /// acendeu a casa) segue e o homicídio abre com o que já se sabe dele; sem caso nenhum, a família do morto desconfia como em qualquer morte. Devolve o
+    /// caso, e os parentes guardam mágoa de quem é apontado.</summary>
+    internal static long? Killed(WorldState world, TickContext ctx, long? caseId, long offender, Npc dead, CellCoord where, WorldRng rng)
+    {
+        if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled || world.FindNpc(new NpcId(offender)) is not { } author || author.Id == dead.Id) return caseId;
+        long now = ctx.CurrentTick;
+        var known = caseId is { } id ? world.Crime!.Cases.Find(c => c.Id == id && !c.Closed) : null;
+        if (known is { Kind: CrimeKind.Damage })
+        {
+            var told = known;
+            world.Crime!.Cases.Add(known = new CrimeCase
+            {
+                Id = world.Crime.NextCaseId++,
+                Kind = CrimeKind.Homicide,
+                Offender = offender,
+                Victim = dead.Id.Value,
+                Tick = now,
+                City = told.City,
+                Good = "corpo",
+                Motive = "incendio",
+                Accused = told.Accused,
+                Witnesses = told.Witnesses,
+                Caught = told.Caught,
+                Knowers = told.Knowers.ConvertAll(k => new CaseKnower { Npc = k.Npc, Accused = k.Accused }),
+            });
+        }
+        else if (known is null)
+        {
+            var opened = OnCrime(world, ctx, CrimeKind.Homicide, author, dead, dead.Id.Value, where, 0, "corpo", "incendio", caught: false, rng);
+            known = opened.CaseId < 0 ? null : world.Crime!.Cases.Find(c => c.Id == opened.CaseId);
+            if (known is null) return null; // ninguém sabe quem foi
+        }
+
+        known.Kind = CrimeKind.Homicide;
+        (known.Dead ??= []).Add(dead.Id.Value);
+        if (known.Accused >= 0)
+            foreach (var kin in Violence.KinOf(world, dead))
+                if (kin.Id.Value != known.Accused) Violence.AddGrudge(world, kin.Id.Value, known.Accused, "vinganca", world.CrimeRules.Violence.KinKilledGrudge, now);
+        return known.Id;
+    }
+
     /// <summary>Quem a memória troca pelo culpado: o de pior fama entre os conhecidos de quem viu, senão outro presente.</summary>
     private static long WrongPerson(WorldState world, Npc witness, Npc offender, List<Npc> present, long now)
     {
@@ -346,6 +398,8 @@ internal static class Justice
             return (rng.NextDouble() < rules.ExecutionShare ? "forca" : "banimento", 0);
         if (crime.Kind == CrimeKind.Kidnapping)
             return (rng.NextDouble() < world.CrimeRules.Kidnapping!.ExecutionShare ? "forca" : "banimento", 0);
+        if (crime.Kind == CrimeKind.Arson)
+            return (rng.NextDouble() < (world.FireRules?.ArsonExecutionShare ?? 0) ? "forca" : "banimento", 0); // #210
         if (crime.Kind == CrimeKind.SexualAssault)
         {
             var sexual = world.CrimeRules.SexualViolence!;
@@ -424,6 +478,7 @@ internal static class Justice
         CrimeKind.Kidnapping => "sequestro",
         CrimeKind.SexualAssault => "violencia_sexual",
         CrimeKind.Damage => "dano",
+        CrimeKind.Arson => "incendio",
         _ => "homicidio",
     };
 

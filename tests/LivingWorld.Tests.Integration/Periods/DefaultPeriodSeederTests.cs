@@ -362,7 +362,7 @@ public class DefaultPeriodSeederTests
     {
         var (repository, _) = EmptyRepository();
         var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
-        foreach (var key in new[] { "Cosmos", "Players", "StartHour", "Climate", "Rhythm" }) old.Remove(key);
+        foreach (var key in new[] { "Cosmos", "Fire", "Players", "StartHour", "Climate", "Rhythm" }) old.Remove(key);
         old["RoutineSlots"] = new JsonArray();
         old["RegionSize"] = 5;
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
@@ -386,14 +386,14 @@ public class DefaultPeriodSeederTests
         Assert.Equal(5, (int)upgraded["RegionSize"]!);
     }
 
-    /// <summary>#209 e #688: o preset gravado antes dos dois blocos ganha os dois numa partida só, numa versão nova.</summary>
+    /// <summary>#209, #210 e #688: o preset gravado antes dos três blocos ganha os três numa partida só, numa versão nova.</summary>
     [Fact]
-    public void SeedIfEmpty_gives_a_stored_preset_without_the_player_block_and_the_universe_both_at_once()
+    public void SeedIfEmpty_gives_a_stored_preset_without_the_player_block_the_fire_and_the_universe_all_at_once()
     {
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
-        Assert.True(old.Remove("Players") && old.Remove("Cosmos"), "o preset de hoje traz os dois blocos");
+        Assert.True(old.Remove("Players") && old.Remove("Fire") && old.Remove("Cosmos"), "o preset de hoje traz os três blocos");
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),
@@ -407,7 +407,7 @@ public class DefaultPeriodSeederTests
 
         var first = repository.FindLatestVersion(FirstPresetId())!;
         Assert.Equal(2, first.Version);
-        Assert.True(JsonNode.DeepEquals(today, JsonNode.Parse(first.PayloadJson)), "os dois blocos entram na primeira partida");
+        Assert.True(JsonNode.DeepEquals(today, JsonNode.Parse(first.PayloadJson)), "os três blocos entram na primeira partida");
         DefaultPeriodSeeder.SeedIfEmpty(repository);
         Assert.Equal(2, repository.FindLatestVersion(FirstPresetId())!.Version);
     }

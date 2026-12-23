@@ -1,0 +1,143 @@
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Streets;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
+
+namespace LivingWorld.Simulation.Fire;
+
+/// <summary>#210: o caminho de quem corre do fogo ou para ele: de dentro de casa, cômodo a cômodo até a porta e a soleira, e só então pela rua.
+/// Ninguém atravessa parede. A mesma rota dá o tempo da corrida, a pose no motor e o desenho no cliente.</summary>
+internal static class FireExit
+{
+    /// <summary>A rota de quem está numa cena de incêndio (nulo para todos os outros: a rota de sempre).</summary>
+    public static IReadOnlyList<CellCoord>? RouteOf(WorldState world, Npc npc, CellCoord to) => Fires.Holds(npc) ? Path(world, npc, npc.CurrentLocation, to) : null;
+
+    internal static IReadOnlyList<CellCoord> Path(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    {
+        var stamp = (StreetRoutes.Stamp(world), Domain.Cities.Buildings.Building.LayoutVersion);
+        var cache = world.PosePaths;
+        if (cache.ExitStamp != stamp || cache.Exits.Count > 4096)
+        {
+            cache.Exits.Clear();
+            cache.Passable = [];
+            cache.ExitStamp = stamp;
+        }
+
+        // a parede, a porta e o móvel de dentro mudam só a obra daquele prédio (HomeEdit.Version), não a rua: a rota guardada vale para a obra em que foi achada
+        int works = (BuildingGroundIndex.Covering(world, from) ?? BuildingGroundIndex.Covering(world, to))?.Edit?.Version ?? -1;
+        if (!cache.Exits.TryGetValue((from, to), out var known) || known.Works != works) cache.Exits[(from, to)] = known = (works, Find(world, npc, from, to));
+        return known.Path;
+    }
+
+    private static IReadOnlyList<CellCoord> Find(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    {
+        var goal = BuildingGroundIndex.Covering(world, to);
+        if (BuildingGroundIndex.Covering(world, from) is not { } inside) // de fora para dentro (quem busca alguém): a saída de lá, ao contrário
+            return goal is null || PlayerGround.DoorOf(goal) is null ? Outdoors(world, from, to) : [.. Find(world, npc, to, from).Reverse()];
+        if (PlayerGround.DoorOf(inside) is not { } door) return Outdoors(world, from, to);
+        if (goal == inside) return Within(world, npc, from, to, door.Door);
+        var spots = new Dictionary<CellCoord, PlayerGround.Spot?>();
+        PlayerGround.Spot? At(CellCoord cell) => spots.TryGetValue(cell, out var spot) ? spot : spots[cell] = PlayerGround.At(world, cell);
+        var path = new List<CellCoord> { from };
+        if (PlayerWalk.Route(world, npc, 0, from, door.Doorstep, At) is { } indoors) path.AddRange(indoors);
+        else path.AddRange(from == door.Door ? [door.Doorstep] : [door.Door, door.Doorstep]); // cômodo sem passagem na planta: ainda assim pela porta
+        if (door.Doorstep != to) path.AddRange(Outdoors(world, door.Doorstep, to).Skip(1));
+        return path;
+    }
+
+    /// <summary>De um cômodo a outro da mesma casa, pelas portas de dentro; se a cama ou o móvel fecha a chegada, pelo caminho que cada um tem até a porta da rua.</summary>
+    private static IReadOnlyList<CellCoord> Within(WorldState world, Npc npc, CellCoord from, CellCoord to, CellCoord door)
+    {
+        if (from == to) return [from];
+        PlayerGround.Spot? At(CellCoord cell) => PlayerGround.At(world, cell);
+        if (PlayerWalk.Route(world, npc, 0, from, to, At) is { } straight) return [from, .. straight];
+        if (PlayerWalk.Route(world, npc, 0, to, from, At) is { } back) return [.. back.AsEnumerable().Reverse(), to];
+        List<CellCoord> Leg(CellCoord start) => start == door ? [door] : PlayerWalk.Route(world, npc, 0, start, door, At) is { } route ? [start, .. route] : [start, door];
+        return [.. Leg(from), .. Leg(to).AsEnumerable().Reverse().Skip(1)];
+    }
+
+    /// <summary>Quanto o contorno pode se afastar do retângulo entre a saída e a chegada, em células.</summary>
+    private const int Margin = 48;
+
+    /// <summary>Pela rua: a rota de sempre; se ela passa por cima de algum prédio (casa colada, ou o outro lado da própria casa), o contorno.</summary>
+    private static IReadOnlyList<CellCoord> Outdoors(WorldState world, CellCoord from, CellCoord to)
+    {
+        var usual = StreetRoutes.PathOf(world, from, to);
+        for (int i = 1; i < usual.Count; i++)
+            if (!Free(world, usual[i].X, usual[i].Y) && BuildingGroundIndex.Covering(world, usual[i]) is not null) return Around(world, from, to) ?? usual;
+        return usual;
+    }
+
+    /// <summary>O menor caminho por células sem prédio nem água, sem cortar canto (A* numa janela; empate pela ordem de descoberta). Nulo se não há.</summary>
+    private static List<CellCoord>? Around(WorldState world, CellCoord from, CellCoord to)
+    {
+        int x0 = Math.Max(0, Math.Min(from.X, to.X) - Margin), y0 = Math.Max(0, Math.Min(from.Y, to.Y) - Margin);
+        int width = Math.Min(world.Map.Width - 1, Math.Max(from.X, to.X) + Margin) - x0 + 1, height = Math.Min(world.Map.Height - 1, Math.Max(from.Y, to.Y) + Margin) - y0 + 1;
+        int start = (from.Y - y0) * width + from.X - x0, end = (to.Y - y0) * width + to.X - x0;
+        if (width <= 0 || height <= 0 || !Free(world, to.X, to.Y)) return null;
+
+        var cost = new float[width * height]; // 0 = nunca vista; negativa = fechada
+        var before = new int[width * height];
+        var open = new PriorityQueue<int, (float, int)>();
+        int order = 0;
+        float Left(int x, int y)
+        {
+            int dx = Math.Abs(x - to.X), dy = Math.Abs(y - to.Y);
+            return Math.Max(dx, dy) + (MathF.Sqrt(2) - 1) * Math.Min(dx, dy);
+        }
+
+        cost[start] = 1;
+        open.Enqueue(start, (Left(from.X, from.Y), order++));
+        while (open.TryDequeue(out int cell, out _))
+        {
+            float here = cost[cell];
+            if (here < 0) continue;
+            cost[cell] = -here;
+            if (cell == end)
+            {
+                var path = new List<CellCoord>();
+                for (int at = end; ; at = before[at])
+                {
+                    path.Add(new CellCoord(at % width + x0, at / width + y0));
+                    if (at == start) break;
+                }
+
+                path.Reverse();
+                return path;
+            }
+
+            int cx = cell % width, cy = cell / width;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = cx + dx, ny = cy + dy;
+                    if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+                    int next = ny * width + nx;
+                    bool slant = dx != 0 && dy != 0;
+                    float total = here + (slant ? MathF.Sqrt(2) : 1);
+                    if (cost[next] != 0 && cost[next] <= total || !Free(world, nx + x0, ny + y0)) continue;
+                    if (slant && (!Free(world, nx + x0, cy + y0) || !Free(world, cx + x0, ny + y0))) continue;
+                    cost[next] = total;
+                    before[next] = cell;
+                    open.Enqueue(next, (total + Left(nx + x0, ny + y0), order++));
+                }
+        }
+
+        return null;
+    }
+
+    /// <summary>A célula dá passagem na rua (sem prédio nem água); a resposta vale enquanto a planta da cidade não muda.</summary>
+    private static bool Free(WorldState world, int x, int y)
+    {
+        var known = world.PosePaths.Passable;
+        int at = y * world.Map.Width + x;
+        if (known.Length <= at) world.PosePaths.Passable = known = new byte[world.Map.Width * world.Map.Height];
+        if (known[at] != 0) return known[at] == 1;
+        var cell = new CellCoord(x, y);
+        bool free = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && BuildingGroundIndex.Covering(world, cell) is null;
+        known[at] = free ? (byte)1 : (byte)2;
+        return free;
+    }
+}

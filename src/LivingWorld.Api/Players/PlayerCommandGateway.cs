@@ -131,6 +131,17 @@ public sealed partial class PlayerCommandGateway(
         lock (library.Gate) PlayerCommands.Supersede(host.Current, library.ContextOf(host.Current), playerId, arrived, own);
     }
 
+    /// <summary>#691: o personagem próprio de quem não está no jogo chegou a este mundo: sai dele já, como o de quem sai do jogo (#63), e volta onde estava com o dono.</summary>
+    public void StepOut(string playerId, NpcId npcId)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            if (world.FindNpc(npcId) is not { IsAlive: true } npc || !PlayerAway.IsOwnCharacter(world, npc, playerId)) return;
+            PlayerAway.Leave(world, library.ContextOf(world), npc);
+        }
+    }
+
     private int Release(LivingWorld.Simulation.Core.WorldState world, List<string> dead)
     {
         if (dead.Count == 0) return 0;

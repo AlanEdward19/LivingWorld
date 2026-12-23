@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Multiverse.Incursions;
 
 namespace LivingWorld.Domain.Multiverse;
 
@@ -30,6 +31,10 @@ public sealed record MultiverseRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CatalogWords? Words { get; init; }
 
+    /// <summary>Universos que colidem (#691). Nulo = não acontece; é o que diz todo mundo salvo antes dela.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IncursionRules? Incursions { get; init; }
+
     public string? Validate()
     {
         if (MaxUniverses is < 1 or > 256) return "Multiverse.MaxUniverses: de 1 a 256";
@@ -49,7 +54,7 @@ public sealed record MultiverseRules
             if (Artifacts.Take(i).Any(other => other.ResourceId == artifact.ResourceId))
                 return $"Multiverse.Artifacts[{i}].ResourceId: repetido";
         }
-        return Words?.Validate();
+        return Words?.Validate() ?? Incursions?.Validate();
     }
 }
 

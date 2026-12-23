@@ -148,6 +148,7 @@ public static class LivingScopeProjector
             Roads = RoadsOf(world, focusedCity, isWorld),
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
             Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
+            Fires = FireProjector.InScope(world, InScope),
             Tick = frame.Tick,
         };
     }
@@ -204,7 +205,7 @@ public static class LivingScopeProjector
             || to == npc.CurrentLocation)
             return (null, null, null, null);
         string? intentTarget = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelIntentTargetFor(world, npc, frame.Markets);
-        var cells = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.CurrentLocation, to);
+        var cells = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to) ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.CurrentLocation, to); // #210: quem foge do fogo sai pela porta
         long? arrival = leg?.Item2 ?? (world.FineTime
             ? LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalMs(world, npc, frame.Markets)
             : LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalTick(world, npc, frame.Markets) is { } hour

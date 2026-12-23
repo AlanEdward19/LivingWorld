@@ -64,6 +64,7 @@ var day_cycle
 var minimap
 var toasts
 var sky_life
+var incursion_sky ## #912
 var ambience
 var _soundscape_clock := 0.0
 var catalog = AssetCatalog.load_default()
@@ -281,6 +282,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	loading.set_stage(AppUi.LoadingScreen.RECEIVING) # #536: a barra anda com o trabalho de verdade
 	await stream.subscribe("World")
 	mark_entry("mundo")
+	incursion_sky.start(api)
 
 
 ## #563: roda as tarefas (corrotinas) ao mesmo tempo e espera todas.

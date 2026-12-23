@@ -22,25 +22,35 @@ internal static class StructureDamage
     /// <summary>Dano que derruba uma célula de um andar.</summary>
     private const int PointsPerCell = 10;
 
-    internal static void Strike(WorldState world, TickContext ctx, Npc author, Building building, double damage)
+    /// <summary>Até esta altura (m) o disparo que não achou parede alcança a lavoura e a mata do chão.</summary>
+    internal const double GroundM = 2;
+
+    internal static void Strike(WorldState world, TickContext ctx, Npc author, Building building, double damage, string? type = null)
+    {
+        long? hit = Break(world, ctx, author, building, damage);
+        if (type is not null) LivingWorld.Simulation.Fire.Fires.Spark(world, ctx, author, type, damage, building.Position ?? default, building, hit); // #210: o tipo de dano que o dado diz que acende
+    }
+
+    private static long? Break(WorldState world, TickContext ctx, Npc author, Building building, double damage)
     {
         var layout = BuildingLayoutCache.Of(building);
         int points = Math.Max(1, layout.GroundCells.Count * layout.Layout.Floors * PointsPerCell);
         int pm = (int)Math.Round(damage * 1000 / points);
-        if (pm <= 0 || building.DamagePm >= 1000) return;
-        Hurt(world, ctx, building, pm, author.Id.Value, PowerRealtimeSystem.SystemName);
+        if (pm <= 0 || building.DamagePm >= 1000) return null;
+        long hit = Hurt(world, ctx, building, pm, author.Id.Value, PowerRealtimeSystem.SystemName);
         Blame(world, ctx, author, building, pm);
+        return hit;
     }
 
     /// <summary>O dano que ninguém fez (#317: o vento).</summary>
     internal const long NoAuthor = 0;
 
-    /// <summary>O dano no prédio e o registro dele, seja qual for a causa.</summary>
-    internal static void Hurt(WorldState world, TickContext ctx, Building building, int pm, long author, string source, long? cause = null)
+    /// <summary>O dano no prédio e o registro dele, seja qual for a causa. Devolve o evento.</summary>
+    internal static long Hurt(WorldState world, TickContext ctx, Building building, int pm, long author, string source, long? cause = null)
     {
         building.TakeDamage(pm);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
-        ctx.LogEvent(WorldEventKind.StructureDamaged,
+        return ctx.LogEvent(WorldEventKind.StructureDamaged,
             $"{building.Id.Value}|{building.City.Value}|{building.DamagePm}|{author}|{building.Position?.X}|{building.Position?.Y}", source, cause);
     }
 
@@ -77,6 +87,7 @@ internal static class StructureDamage
         int reach = (int)Math.Ceiling(shot.RadiusM / cellM) + 1;
         int cx = (int)Math.Floor(center.X), cy = (int)Math.Floor(center.Y);
         var hit = new SortedDictionary<long, (Building Building, double Meters)>();
+        var scorched = new Dictionary<CellCoord, (CellCoord Cell, double Meters)>(); // #210: uma vez por lavoura e por quadro de mata
         for (int y = cy - reach; y <= cy + reach; y++)
             for (int x = cx - reach; x <= cx + reach; x++)
             {
@@ -90,10 +101,15 @@ internal static class StructureDamage
                 if (building is not null && hit.TryGetValue(building.Id.Value, out var had) && meters >= had.Meters) continue;
                 // o que está entre o centro e ali barra a explosão: só sofre quem está de frente para ela
                 if (PowerShots.Trace(world, center, new ShotPoint(x + 0.5, y + 0.5, center.H)).Wall is { } wall && wall.Id != building?.Id) continue;
-                if (building is null) Crack(world, cell, shot.Damage * Falloff(meters, shot.RadiusM));
+                if (building is null)
+                {
+                    Crack(world, cell, shot.Damage * Falloff(meters, shot.RadiusM));
+                    if (center.H <= GroundM && world.FireRules is not null) scorched.TryAdd(world.FindCropAt(cell) is null ? LivingWorld.Simulation.Fire.Fires.BlockOf(cell) : cell, (cell, meters));
+                }
                 else hit[building.Id.Value] = (building, meters);
             }
-        foreach (var (building, meters) in hit.Values) Strike(world, ctx, author, building, shot.Damage * Falloff(meters, shot.RadiusM));
+        foreach (var (building, meters) in hit.Values) Strike(world, ctx, author, building, shot.Damage * Falloff(meters, shot.RadiusM), shot.Type);
+        foreach (var (cell, meters) in scorched.Values) LivingWorld.Simulation.Fire.Fires.Spark(world, ctx, author, shot.Type, shot.Damage * Falloff(meters, shot.RadiusM), cell, null);
     }
 
     private static double Falloff(double meters, double radius) => 1 - 0.5 * Math.Clamp(meters / radius, 0, 1);

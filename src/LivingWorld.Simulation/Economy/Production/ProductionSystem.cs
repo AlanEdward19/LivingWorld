@@ -102,8 +102,11 @@ public sealed class ProductionSystem : ISimulationSystem
             && !world.Map.CellAt(workplace.Location).Resources.Any(r => r.Id == requiredResource))
             return;
 
+        double intact = LivingWorld.Simulation.Fire.Fires.OutputFactor(world, workplace); // #210: o prédio queimado rende menos; em chamas ou em ruína, nada
+        if (intact <= 0) return;
+
         int effectiveWorkers = Math.Min(presentWorkers.Count, recipe.MaxWorkersPerCycle);
-        double toolFactor = ToolMechanic.OutputFactor(workplace, recipe, effectiveWorkers);
+        double toolFactor = ToolMechanic.OutputFactor(workplace, recipe, effectiveWorkers) * intact;
         ToolMechanic.Wear(world, ctx, workplace, recipe, effectiveWorkers);
 
         // Escala pra baixo pelo insumo mais escasso — nunca debita além do que o próprio

@@ -34,6 +34,7 @@ public static class SavedWorldEndpoints
             }
             catch (WorldBusyException busy) { return Results.Conflict(new { error = busy.Message }); } // #690
             if (fromDisk) players.ReleaseBodiesOnOpen(); // #542 (AD-382): o corpo conduzido que o save trouxe sai pela regra da saída
+            if (fromDisk) library.Opened?.Invoke(); // #691: o universo que já acabou não se joga, joga-se onde a gente dele foi
             if (access is not null) WorldCreation.Start(access, simulation, host, audit);
             return Results.Ok();
         });

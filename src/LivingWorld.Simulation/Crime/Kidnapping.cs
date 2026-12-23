@@ -182,6 +182,14 @@ internal static class Kidnapping
         return true;
     }
 
+    /// <summary>#210: a casa do cativeiro pegou fogo e a vítima saiu com os outros: o cativeiro acaba ali mesmo, na rua.</summary>
+    internal static void FreedByFire(WorldState world, TickContext ctx, Npc victim)
+    {
+        if (world.Crime?.CaptivityOf(victim.Id.Value) is not { } held) return;
+        End(world, ctx, held, victim, world.FindNpc(new NpcId(held.Offender)), "incendio", 0, null, (int)((ctx.CurrentTick - held.StartTick) / world.Calendar.HoursPerDay),
+            ctx.OneShot($"kidnap-fire-{held.Victim}-{ctx.CurrentTick}"));
+    }
+
     /// <summary>Um dia de cada cativeiro, em ordem de vítima: morte (de fome ou sede, ou do sequestrador), sequestrador fora do
     /// mundo, fuga, busca da família, resgate pago e o prazo (soltura ou morte).</summary>
     public static void Daily(WorldState world, TickContext ctx, long day)
@@ -268,7 +276,7 @@ internal static class Kidnapping
                     paid, category, held.Motive, caught: finder is not null, rng, victimKnows: true).CaseId;
             Violence.AddGrudge(world, victim.Id.Value, offender.Id.Value, "sequestro", rules.Violence.AssaultGrudge, now);
             if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Kidnapped, offender.Id.Value, now, place: heldAt);
-            if (victim.Household is { } h && world.FindHousehold(h) is { } home) victim.MoveTo(home.Location, now);
+            if (outcome != "incendio" && victim.Household is { } h && world.FindHousehold(h) is { } home) victim.MoveTo(home.Location, now);
             victim.SetCurrentAction(ActionType.Idle, now);
         }
 
