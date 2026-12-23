@@ -10,7 +10,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities;
 
-/// <summary>O abrigo improvisado (#831), <c>Daily</c>: a família que perdeu a casa, por qualquer causa, levanta em algumas horas um abrigo
+/// <summary>Quem perdeu a casa (#831), <c>Daily</c>, por qualquer causa: vai morar de favor com quem a queira (<see cref="Hosting"/>); sem ninguém, levanta em algumas horas um abrigo
 /// no próprio lote (galho, pano, o que sobrou), ou se recolhe num prédio de trabalho da cidade se o lote não é mais dela. Enquanto não tem
 /// casa, é para lá que volta: dorme, guarda a água e come ali. Protege do frio só em parte (<c>WeatherRules.ShelterWarmthC</c>) e acaba
 /// quando ela volta a morar (<see cref="Household.MoveIn"/>) ou muda de cidade.</summary>
@@ -29,6 +29,7 @@ public sealed class ShelterSystem : ISimulationSystem
     {
         foreach (var household in world.Households)
         {
+            if (household is { LostHome: true, IsEmpty: false, PendingRelocationCity: null } && Hosting.TryHost(world, ctx, household)) continue; // quem gosta dela a recebe
             if (!household.IsHomeless || household.IsEmpty || household.PendingRelocationCity is not null
                 || ctx.CurrentTick - household.EvictedAtTick < BuildHours || !SomeoneCanBuild(world, household)) continue;
             if (PlaceFor(world, household) is { } place) household.TakeShelter(place, ctx.CurrentTick);

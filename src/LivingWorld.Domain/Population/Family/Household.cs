@@ -64,6 +64,11 @@ public sealed class Household
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? ShelterSinceTick { get; private set; }
 
+    /// <summary>#831: tick em que a família que perdeu a casa foi acolhida na de outra; <c>null</c> fora disso (e fora do snapshot). Enquanto vale, ela procura
+    /// ou ergue a própria casa.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? HostedSinceTick { get; private set; }
+
     /// <summary>Perdeu a casa e ainda não tem outra, com ou sem abrigo.</summary>
     [JsonIgnore]
     public bool LostHome => EvictedAtTick is not null && Dwelling is null;
@@ -77,7 +82,7 @@ public sealed class Household
         HouseholdId id, CellCoord location, NpcId head, IReadOnlyList<NpcId> members,
         IReadOnlyDictionary<ResourceType, long>? stock = null, CityId city = default, CityId? pendingRelocationCity = null,
         BuildingId? dwelling = null, int rentArrearsMonths = 0, long? evictedAtTick = null,
-        long foodStallRetryTick = 0, int foodStallEmptyVisits = 0, long? shelterSinceTick = null)
+        long foodStallRetryTick = 0, int foodStallEmptyVisits = 0, long? shelterSinceTick = null, long? hostedSinceTick = null)
     {
         if (!members.Contains(head))
             throw new ArgumentException("Head precisa estar entre os Members", nameof(head));
@@ -93,6 +98,7 @@ public sealed class Household
         RentArrearsMonths = rentArrearsMonths;
         EvictedAtTick = evictedAtTick;
         ShelterSinceTick = shelterSinceTick;
+        HostedSinceTick = hostedSinceTick;
         FoodStallRetryTick = foodStallRetryTick;
         FoodStallEmptyVisits = foodStallEmptyVisits;
     }
@@ -140,6 +146,7 @@ public sealed class Household
         RentArrearsMonths = 0;
         EvictedAtTick = tick;
         ShelterSinceTick = null;
+        HostedSinceTick = null;
     }
 
     /// <summary>#831: sem casa, passa a viver no abrigo levantado em <paramref name="place"/>.</summary>
@@ -161,6 +168,14 @@ public sealed class Household
         RentArrearsMonths = 0;
         EvictedAtTick = null;
         ShelterSinceTick = null;
+        HostedSinceTick = null;
+    }
+
+    /// <summary>#831: sem casa, passa a morar de favor na casa de quem a acolheu.</summary>
+    public void MoveInAsGuest(BuildingId building, CellCoord interior, long tick)
+    {
+        MoveIn(building, interior);
+        HostedSinceTick = tick;
     }
 
     /// <summary>Sem capacidade declarada nesta fase — devolve sempre 0 de perda

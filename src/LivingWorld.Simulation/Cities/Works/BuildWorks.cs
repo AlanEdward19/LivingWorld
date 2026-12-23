@@ -148,7 +148,7 @@ public static class BuildWorks
                 tenants = DwellingCapacity.TenantsByBuilding(world);
                 host = [];
                 foreach (var h in world.Households)
-                    if (h.Dwelling is { } d && !h.IsEmpty && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
+                    if (h.Dwelling is { } d && h is { IsEmpty: false, HostedSinceTick: null } && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
                 building = [];
                 foreach (var w in world.Ground!.Builds) if (w.Kind == BuildKind.House) building.Add(w.Household);
             }
@@ -174,6 +174,7 @@ public static class BuildWorks
     {
         if (household.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } house) return true;
         if (host.GetValueOrDefault(dwelling, household.Id.Value) == household.Id.Value) return false;
+        if (household.HostedSinceTick is not null) return true; // #831: acolhida porque perdeu a casa: quer a dela de volta (e nunca é a dona de onde está)
         int count = tenants.GetValueOrDefault(dwelling);
         if (count > DwellingCapacity.Of(world, house)) return true;
         // o casal que foi morar de favor com a família de onde saiu (não quem já morava no seu andar de uma casa de vários)
@@ -302,7 +303,7 @@ public static class BuildWorks
         var tenants = DwellingCapacity.TenantsByBuilding(world);
         var host = new Dictionary<BuildingId, long>();
         foreach (var h in world.Households)
-            if (h.Dwelling is { } d && !h.IsEmpty && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
+            if (h.Dwelling is { } d && h is { IsEmpty: false, HostedSinceTick: null } && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
         if (!NeedsHouse(world, household, tenants, host)) return "nao-precisa";
         if (world.FindActiveCity(household.City) is not { } city) return "sem-cidade";
         var members = household.Members.Select(world.FindNpc).Where(n => n is { IsAlive: true }).Cast<Npc>().ToList();

@@ -228,6 +228,14 @@ public sealed partial record StreetRules(
     /// cozinha). Desligado: cada casa come só do seu.</summary>
     public bool LodgersShareTable { get; init; } = true;
 
+    /// <summary>#831: vontade mínima para acolher quem perdeu a casa (parentesco, afeto e altruísmo de quem acolhe, ver <c>Hosting</c>). Nulo =
+    /// <see cref="DefaultHostWill"/>, fora do snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? HostWill { get; init; }
+
+    /// <summary>O parente de altruísmo médio acolhe; quem não é parente só por afeto (escolhido).</summary>
+    public const int DefaultHostWill = 60;
+
     /// <summary>AD-184: o casal mora sozinho (casa própria) e não com os pais: costume do noroeste europeu (neolocal).</summary>
     public bool NeolocalCouples { get; init; } = true;
 

@@ -191,11 +191,85 @@ public sealed class Shelter831Tests
         Assert.True(bought > 0, "12 horas na venda, com dinheiro e comida à venda, e não comprou");
     }
 
+    /// <summary>A família sem casa e outra casa com comida; ninguém tem laço com ela além do que o teste põe.</summary>
+    private static (WorldState World, WorldClock Clock, Household Home, Household Other) GuestAndNeighbour()
+    {
+        var (world, clock, home) = OneFamilyWithoutHome();
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        foreach (var (from, to) in world.Relationships.Keys.Select(k => (k.From, k.To)).ToList())
+            if (home.Members.Contains(from) || home.Members.Contains(to)) world.RemoveRelationship(new RelationshipKey(from, to));
+        var kin = home.Members.SelectMany(m => LivingWorld.Simulation.Crime.Violence.KinOf(world, world.FindNpc(m)!)).Select(k => k.Household).ToHashSet();
+        var other = world.Households.Last(h => h != home && !h.IsEmpty && h.Dwelling is not null && !kin.Contains(h.Id) && h.Stock.GetValueOrDefault(food) > 0
+            && world.FindNpc(h.Head)!.AgeYears(world.CurrentDate) >= 20);
+        return (world, clock, home, other);
+    }
+
+    private static void Befriend(WorldState world, Household from, Household to, double affection) =>
+        world.GetOrCreateRelationship(new RelationshipKey(from.Head, to.Head), world.CurrentDate.TotalHours).Shift(RelationshipAxis.Affection, affection);
+
+    [Fact]
+    public void Whoever_likes_the_family_takes_it_in_and_shares_table_and_water_until_it_has_a_home()
+    {
+        var (world, _, home, friend) = GuestAndNeighbour();
+        Befriend(world, friend, home, 90);
+
+        new ShelterSystem().Tick(world, Ctx(world));
+
+        Assert.Equal(friend.Dwelling, home.Dwelling);
+        Assert.False(home.LostHome);
+        Assert.Contains(home.Id.Value, world.Ground!.Lodgers);
+        Assert.Equal(home.HostedSinceTick, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).FindHousehold(home.Id)!.HostedSinceTick);
+        Assert.Equal(friend, WaterFetch.RoofPartner(world, home));
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        long before = friend.Stock.GetValueOrDefault(food);
+        Assert.NotNull(WaterFetch.DrawMealFromTable(world, home));
+        Assert.Equal(before - 1, friend.Stock.GetValueOrDefault(food)); // acolher custa: o prato sai da despensa de quem acolheu
+        Assert.True(world.Relationships[new RelationshipKey(home.Head, friend.Head)].Affection > 0); // gratidão
+    }
+
+    [Fact]
+    public void The_family_taken_in_moves_out_when_its_own_house_is_ready()
+    {
+        var (world, clock, home, friend) = GuestAndNeighbour();
+        Befriend(world, friend, home, 90);
+        new ShelterSystem().Tick(world, Ctx(world));
+        Assert.Contains(home.Id.Value, world.Ground!.Lodgers);
+
+        for (int day = 0; day < 360 && world.Ground.Lodgers.Contains(home.Id.Value); day++) clock.Run(world, 24);
+
+        Assert.DoesNotContain(home.Id.Value, world.Ground.Lodgers);
+        Assert.True(home.IsEmpty || (home.Dwelling is not null && home.Dwelling != friend.Dwelling), "saiu do favor sem casa própria");
+    }
+
+    [Theory]
+    [InlineData("sem afeto")]
+    [InlineData("sem comida")]
+    [InlineData("já acolhe outra")]
+    public void Nobody_is_forced_to_take_a_family_in(string why)
+    {
+        var (world, _, home, friend) = GuestAndNeighbour();
+        if (why != "sem afeto") Befriend(world, friend, home, 90);
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        if (why == "sem comida") friend.Withdraw(food, friend.Stock.GetValueOrDefault(food));
+        if (why == "já acolhe outra")
+        {
+            var lodger = world.Households.First(h => h != home && h != friend && !h.IsEmpty && h.Dwelling is not null);
+            lodger.MoveIn(friend.Dwelling!.Value, friend.Location);
+            world.Ground!.Lodgers.Add(lodger.Id.Value);
+        }
+
+        BuildShelter(world, home);
+
+        Assert.True(home.LostHome); // ficou no abrigo
+        Assert.NotNull(home.ShelterSinceTick);
+    }
+
     [Fact]
     public void The_shelter_survives_saving_and_a_world_without_one_does_not_write_it()
     {
         var (world, _, home) = OneFamilyWithoutHome();
         Assert.DoesNotContain("ShelterSinceTick", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+        Assert.DoesNotContain("HostedSinceTick", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
 
         BuildShelter(world, home);
 
