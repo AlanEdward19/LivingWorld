@@ -1424,19 +1424,24 @@ public static class StreetRoutes
         return Movement(state, o, Snap(state, o, out _)) + Movement(state, Snap(state, d, out _), d); // as soleiras da rota (Compute)
     }
 
-    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination)
+    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false)
     {
         var cells = new List<int>();
         if (!world.StreetsOn || origin == destination)
-            return origin == destination ? [origin] : LinePath(world.Map.Width, world.Map.Height, origin, destination);
+            return origin == destination ? [origin] : LinePath(world.Map.Width, origin, destination, stairs);
         var state = StateOf(world);
         var route = Get(world, origin, destination);
         int o = Index(state, origin), d = Index(state, destination);
         if (o < 0 || d < 0) return [origin, destination];
-        if (route.Internal) return LinePath(state.W, state.H, origin, destination);
+        if (route.Internal) return LinePath(state.W, origin, destination, stairs);
         var all = new List<int> { o };
         void Add(int c) { if (all[^1] != c) all.Add(c); }
-        void Line(int a, int b) { var tmp = new List<int>(); StepCells(state.W, a, b, tmp); foreach (int c in tmp) Add(c); }
+        void Line(int a, int b)
+        {
+            var tmp = new List<int>();
+            if (stairs) LineCells(state, a, b, tmp, all: true); else StepCells(state.W, a, b, tmp);
+            foreach (int c in tmp) Add(c);
+        }
         Line(o, route.A); // de dentro do prédio até a soleira
         if (route.E < 0) Line(route.A, route.B);
         else
@@ -1450,17 +1455,34 @@ public static class StreetRoutes
         return [.. all.Select(c => new CellCoord(c % state.W, c / state.W))];
     }
 
-    private static List<CellCoord> LinePath(int w, int h, CellCoord a, CellCoord b)
+    private static List<CellCoord> LinePath(int w, CellCoord a, CellCoord b, bool stairs)
     {
-        var cells = new List<int>();
-        StepCells(w, a.Y * w + a.X, b.Y * w + b.X, cells);
-        return [.. cells.Select(c => new CellCoord(c % w, c / w))];
+        if (!stairs)
+        {
+            var cells = new List<int>();
+            StepCells(w, a.Y * w + a.X, b.Y * w + b.X, cells);
+            return [.. cells.Select(c => new CellCoord(c % w, c / w))];
+        }
+        var result = new List<CellCoord> { a };
+        int dx = Math.Abs(b.X - a.X), dy = Math.Abs(b.Y - a.Y);
+        int sx = b.X > a.X ? 1 : -1, sy = b.Y > a.Y ? 1 : -1;
+        int x = a.X, y = a.Y, steps = dx + dy, error = dx - dy;
+        dx *= 2; dy *= 2;
+        for (int i = 1; i < steps; i++)
+        {
+            if (error > 0) { x += sx; error -= dy; }
+            else { y += sy; error += dx; }
+            result.Add(new CellCoord(x, y));
+        }
+        result.Add(b);
+        return result;
     }
 
     /// <summary>#660 (AD-418): as células por onde a pessoa ANDA a reta de <paramref name="a"/> a <paramref name="b"/>, com o passo em
     /// diagonal (8 vizinhos, Bresenham). O custo da reta é a distância de verdade (<see cref="Movement"/>, a hipotenusa); a escada de
     /// 4 vizinhos (<see cref="LineCells"/>, o chão que a reta pisa) tem dx + dy passos retos: até √2 mais longa. A pose do viajante e a
-    /// rota desenhada iam por ela no tempo da hipotenusa: 1,6–2,5 m/s na tela e uma esquina a cada célula.</summary>
+    /// rota desenhada iam por ela no tempo da hipotenusa: 1,6–2,5 m/s na tela e uma esquina a cada célula. A ida de horas do
+    /// passo de hora cheia segue pela escada (<c>stairs</c>, <see cref="LivingWorld.Simulation.Behavior.Decision.TravelPose.HourlyLeg"/>).</summary>
     private static void StepCells(int w, int a, int b, List<int> into)
     {
         int x = a % w, y = a / w, bx = b % w, by = b / w;

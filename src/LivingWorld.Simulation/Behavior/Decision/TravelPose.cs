@@ -14,6 +14,13 @@ namespace LivingWorld.Simulation.Behavior.Decision;
 /// percepção, testemunha e encontro (<see cref="AliveNpcIndex.At"/>) o veem na célula do caminho.</summary>
 public static class TravelPose
 {
+    /// <summary>#660: a perna gravada de hora em hora (<c>SetHourlyLeg</c>: mais de uma hora, chegada em hora cheia). A célula das horas do
+    /// meio decide quem se encontra (#353), então ela segue pela escada de sempre; a perna do passo fino vai em diagonal. A forma é da
+    /// perna, não do passo do mundo: quem está no meio do caminho quando o passo troca segue do ponto onde está, e o mundo reaberto
+    /// chega à mesma célula.</summary>
+    public static bool HourlyLeg(Npc npc) => npc.TravelLegTo is not null && npc.TravelLegEndMs % WorldMillis.PerHour == 0
+        && npc.TravelLegEndMs - npc.ActionStartedAtMs > WorldMillis.PerHour;
+
     /// <summary>Célula do NPC no instante <paramref name="atMs"/>: a do lugar onde está, fora de viagem; a da rota, em viagem.</summary>
     public static CellCoord CellAt(WorldState world, Npc npc, long atMs) => CellAt(world, npc, atMs, MarketIndex.BuildForTick(world));
 
@@ -38,7 +45,7 @@ public static class TravelPose
         long startMs = npc.ActionStartedAtMs;
         if (to == npc.CurrentLocation || atMs <= startMs || endMs <= startMs) return npc.CurrentLocation;
         if (atMs >= endMs) return to;
-        var path = PathOf(world, npc.CurrentLocation, to);
+        var path = PathOf(world, npc.CurrentLocation, to, HourlyLeg(npc));
         if (path.Count == 0) return npc.CurrentLocation;
         long index = (path.Count - 1) * (atMs - startMs) / (endMs - startMs);
         return path[(int)Math.Clamp(index, 0, path.Count - 1)];
@@ -46,7 +53,7 @@ public static class TravelPose
 
     /// <summary>A rota real entre dois lugares, guardada por par (depende só do mapa e da rede de ruas, que o carimbo de rotas
     /// acompanha): o viajante não refaz o caminho a cada tick fino.</summary>
-    private static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord from, CellCoord to)
+    private static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord from, CellCoord to, bool stairs)
     {
         var stamp = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Stamp(world);
         var cache = world.PosePaths;
@@ -55,8 +62,8 @@ public static class TravelPose
             cache.Paths.Clear();
             cache.Stamp = stamp;
         }
-        if (!cache.Paths.TryGetValue((from, to), out var path))
-            cache.Paths[(from, to)] = path = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, from, to);
+        if (!cache.Paths.TryGetValue((from, to, stairs), out var path))
+            cache.Paths[(from, to, stairs)] = path = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, from, to, stairs);
         return path;
     }
 
@@ -78,6 +85,11 @@ public static class TravelPose
         if (!fine)
         {
             // #353: de hora em hora, só a ida de horas (a perna gravada na saída); quem chegou ou mudou de ação sai da lista
+            // #660: quem saiu no passo fino e segue no caminho também anda de hora em hora (como no mundo reaberto); antes a pose parava
+            // onde o passo fino a deixou até a chegada
+            if (index.TrackingTravellers)
+                foreach (var npc in index.Travellers())
+                    if (npc.TravelLegTo is not null) index.NoteHourlyLeg(npc);
             index.StopTrackingTravellers();
             var legs = index.HourlyLegs;
             for (int i = legs.Count - 1; i >= 0; i--)
@@ -127,7 +139,7 @@ public static class TravelPose
         if (to == npc.CurrentLocation || endMs <= startMs) return (npc.CurrentLocation, long.MaxValue);
         if (atMs <= startMs) return (npc.CurrentLocation, startMs + 1);
         if (atMs >= endMs) return (to, long.MaxValue);
-        var path = PathOf(world, npc.CurrentLocation, to);
+        var path = PathOf(world, npc.CurrentLocation, to, HourlyLeg(npc));
         if (path.Count < 2) return (path.Count == 0 ? npc.CurrentLocation : path[0], endMs);
         long span = endMs - startMs, segments = path.Count - 1;
         long index = Math.Clamp(segments * (atMs - startMs) / span, 0, segments);
