@@ -1,0 +1,170 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Fire;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Works;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Fire;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Unit.Cities;
+
+namespace LivingWorld.Tests.Unit.Fire;
+
+/// <summary>#210 (segunda revisão): a parede levantada entre dois fogos, a casa que acolheu e sumiu, o prédio que não é casa e quem põe fogo indo até lá.</summary>
+public class FireRevisitTests
+{
+    private const int Step = 300_000;
+
+    [Fact]
+    public void A_wall_raised_between_two_fires_changes_the_way_out_and_the_reopened_world_is_the_same()
+    {
+        var root = SandboxFixtures.Parse();
+        root["Seed"] = 263;
+        WorldState Open(out WorldClock clock)
+        {
+            (var world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+            world.UseFire(FireWorlds.Quiet with { SpreadPerStep = 0, RuinPm = 1000, BurnPmPerStep = 1, Brigade = new FireBrigade(10, 2000) }); // a família continua na casa
+            clock.Run(world, 24 * 2);
+            return world;
+        }
+
+        var a = Open(out var clockA);
+        var b = Open(out var clockB);
+        TickContext Ctx(WorldState w) => new(w, w.Rng, w.Scheduler, new FireWorlds.Sink());
+        var owner = a.Npcs.Single(n => n.Name == "Rafael");
+        var house = a.FindBuilding(a.FindHousehold(owner.Household!.Value)!.Dwelling!.Value)!;
+        var at = house.Position!.Value;
+        var rooms = BuildingLayoutCache.Of(house).WalkableByFloor[0].Select(c => new CellCoord(at.X + c.Cell.X, at.Y + c.Cell.Y)).ToList();
+        var street = PlayerGround.DoorOf(house)!.Value.Doorstep;
+
+        foreach (var (w, clock) in new[] { (a, clockA), (b, clockB) }) // o primeiro fogo guarda as rotas de fuga
+        {
+            Assert.NotNull(Fires.IgniteBuilding(w, Ctx(w), "cozinha", w.FindBuilding(house.Id)!, 60));
+            foreach (var cell in rooms) FireExit.Path(w, owner, cell, street);
+            for (int i = 0; i < 12 * 6 && w.Fire!.Burning; i++) clock.Tick(w, Step);
+            Assert.False(w.Fire!.Burning);
+        }
+
+        // a primeira parede que o dono pode levantar e que muda o caminho de alguma célula
+        var refusals = new HashSet<string>();
+        string? wall = null;
+        CellCoord behind = default;
+        foreach (var cell in rooms)
+            foreach (var (dx, dy) in new[] { (1, 0), (0, 1) })
+            {
+                if (wall is not null || !rooms.Contains(new CellCoord(cell.X + dx, cell.Y + dy))) continue;
+                int x = cell.X - at.X, y = cell.Y - at.Y;
+                var old = rooms.ToDictionary(c => c, c => FireExit.Path(a, owner, c, street));
+                var done = HomeCommands.Apply(a, null!, owner, house.Id.Value, $"wall:0:{x}:{y}:{x + dx}:{y + dy}");
+                if (!done.IsSuccess) { refusals.Add(done.Error!); continue; }
+                Assert.True(HomeCommands.Apply(b, null!, b.FindNpc(owner.Id)!, house.Id.Value, $"wall:0:{x}:{y}:{x + dx}:{y + dy}").IsSuccess);
+                foreach (var c in rooms)
+                    if (Crosses(old[c], cell, new CellCoord(cell.X + dx, cell.Y + dy))) (wall, behind) = ($"{x},{y}", c);
+            }
+
+        Assert.True(wall is not null, $"nenhuma parede muda a saída: {string.Join("; ", refusals)}");
+        foreach (var cell in rooms.Append(behind))
+        {
+            var path = FireExit.Path(a, owner, cell, street);
+            for (int i = 1; i < path.Count; i++)
+                Assert.Null(PlayerGround.TerrainRefusal(a, 0, null, path[i - 1], path[i], c => PlayerGround.At(a, c)));
+        }
+
+        b = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(b));
+        Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(b));
+        foreach (var w in new[] { a, b }) Assert.NotNull(Fires.IgniteBuilding(w, Ctx(w), "cozinha", w.FindBuilding(house.Id)!, 300));
+        for (int i = 0; i < 12 * 3; i++)
+        {
+            clockA.Tick(a, Step);
+            clockB.Tick(b, Step);
+            Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(b));
+        }
+    }
+
+    private static bool Crosses(IReadOnlyList<CellCoord> path, CellCoord one, CellCoord other) =>
+        path.Zip(path.Skip(1)).Any(p => p.First == one && p.Second == other || p.First == other && p.Second == one);
+
+    [Fact]
+    public void A_tenant_goes_back_with_the_rent_even_when_the_family_that_took_them_in_is_gone()
+    {
+        var root = SandboxFixtures.Parse();
+        root["Seed"] = 263;
+        var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        world.UseFire(FireWorlds.Quiet with { MaxCrew = 0, SpreadPerStep = 0 });
+        clock.Run(world, 24 * 3);
+        var tenant = world.FindHousehold(world.Npcs.Single(n => n.Name == "Helena").Household!.Value)!;
+        long id = tenant.Id.Value;
+        var house = world.FindBuilding(tenant.Dwelling!.Value)!;
+        long landlord = world.Careers!.TenancyOf(id)!.Landlord;
+        var bills = world.Careers.Bills.Where(b => b.Household == id).Select(b => b.Bill).Order().ToList();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, new FireWorlds.Sink());
+
+        FireHomes.Unhouse(world, ctx, tenant, house);
+        Assert.Contains(id, world.Ground!.Lodgers);
+        Assert.Null(world.Careers.TenancyOf(id));
+        world.Ground.Lodgers.Remove(id); // o que o livro da cidade faz no dia em que quem acolhia deixa a casa
+        FireHomes.Rehouse(world, ctx, house);
+
+        Assert.Equal(house.Id, tenant.Dwelling);
+        Assert.Equal(landlord, world.Careers.TenancyOf(id)?.Landlord);
+        Assert.Equal(bills, world.Careers.Bills.Where(b => b.Household == id).Select(b => b.Bill).Order());
+        Assert.Empty(world.Fire!.Displaced);
+    }
+
+    [Fact]
+    public void An_empty_ruin_that_is_not_a_house_stays_on_the_map_and_is_repaired_while_an_empty_house_goes()
+    {
+        var v = new FireWorlds(rules: FireWorlds.Quiet with { MaxCrew = 0, SpreadPerStep = 0, RepairHours = 100 });
+        int temple = v.World.CityCatalog.BuildingRecipes.Keys.Append(900).First(id => !BuildWorks.IsHouseType(v.World, id));
+        var like = v.World.Buildings.First(b => b.Position is not null && b.UnderWork is null && !v.World.Workplaces.Any(w => w.Building == b.Id));
+        foreach (var home in v.World.Households.Where(h => h.Dwelling == like.Id).ToList()) home.Evict(v.World.CurrentDate.TotalHours);
+        foreach (var (type, stays) in new[] { (temple, true), (like.BuildingTypeId, false) })
+        {
+            var building = new Building(v.World.NextBuildingIdAndAdvance(), like.City, type, v.World.CurrentDate.TotalHours, like.Position);
+            v.World.AddBuilding(building);
+            var fire = new ActiveFire { Id = 900 + type, Kind = FireTarget.Building, Target = building.Id.Value, BurntPm = 1000, Cause = "raio" };
+            FireLosses.Settle(v.World, v.Ctx, fire, 0, v.World.CurrentDate.TotalMilliseconds);
+            Assert.Equal(stays, v.World.FindBuilding(building.Id) is not null);
+            if (!stays) continue;
+            Assert.True(Fires.Uninhabitable(v.World, building.Id.Value));
+            for (int day = 0; day < 60 && v.World.Fire!.Damage.Count > 0; day++) FireLosses.Repair(v.World, v.Ctx, v.World.FireRules!);
+            Assert.Equal(0, v.World.Fire!.DamageOf(building.Id.Value));
+            v.World.RemoveBuilding(building);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_sets_the_fire_walks_to_the_door_first_and_who_does_not_get_there_sets_nothing(bool stopped)
+    {
+        var v = new FireWorlds(4);
+        var victim = v.World.AliveNpcIndex.Alive.First(n => n.Household is { } h && v.World.FindHousehold(h)!.Dwelling is not null);
+        var home = v.World.FindBuilding(v.World.FindHousehold(victim.Household!.Value)!.Dwelling!.Value)!;
+        var author = v.World.AliveNpcIndex.Alive.First(n => n.AgeYears(v.World.CurrentDate) > 20 && !FireCrew.Bound(v.World, n)
+            && v.World.FindHousehold(n.Household!.Value)!.Dwelling is { } own && own != home.Id && n.City == home.City);
+        Arson.Set(v.World, v.Ctx, v.World.FireRules!, "criminoso", author.Id.Value, victim.Id.Value, 200);
+        Assert.False(v.World.Fire!.Burning);
+        Assert.True(Fires.Holds(author));
+        if (stopped) author.SetBodyTask(null);
+        for (int i = 0; i < 12 * 60 * 2 && v.World.Fire.Total == 0; i++) v.Clock.Tick(v.World, 5_000);
+
+        Assert.Equal(stopped ? 0 : 1, v.World.Fire.Total);
+        if (stopped) return;
+        var door = PlayerGround.DoorOf(home)!.Value.Doorstep;
+        var body = TravelPose.OnLeg(v.World, author, v.World.CurrentDate.TotalMilliseconds);
+        Assert.True(Math.Max(Math.Abs(body.X - door.X), Math.Abs(body.Y - door.Y)) <= 20, "quem pôs fogo não estava lá");
+        for (int i = 0; i < 12 && v.World.Fire.Burning; i++)
+        {
+            v.Clock.Tick(v.World, Step);
+            Assert.DoesNotContain(v.World.Fire.Active, f => f.Crew.Exists(h => h.Npc == author.Id.Value));
+        }
+    }
+}

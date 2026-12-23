@@ -33,8 +33,6 @@ public sealed class ActiveFire
     public long NoticedMs { get; set; }
     public int Dead { get; set; }
     public List<FireHand> Crew { get; set; } = [];
-    /// <summary>Quem já apagou este foco até a exaustão: não é chamado de novo.</summary>
-    public List<long> Spent { get; set; } = [];
 }
 
 /// <summary>#210: onde um foco já acabou enquanto outros ainda ardem: queimado ou encharcado e vigiado, não reacende por fagulha. O livro se
@@ -62,6 +60,8 @@ public sealed class FireDisplaced
     public long Building { get; set; }
     public long Landlord { get; set; }
     public long SinceMs { get; set; }
+    /// <summary>A casa que a acolheu (0 = nenhuma): se quem acolheu se foi, ela ainda está ali de passagem e volta quando a dela subir.</summary>
+    public long Refuge { get; set; }
     public List<LivingWorld.Simulation.Careers.BillState> Bills { get; set; } = [];
 }
 
@@ -72,6 +72,8 @@ public sealed class FireLedger
     public long NextId { get; set; } = 1;
     public List<ActiveFire> Active { get; set; } = [];
     public List<FireScar> Scars { get; set; } = [];
+    /// <summary>Quem já apagou fogo até a exaustão: não é chamado a nenhum outro enquanto houver foco aceso.</summary>
+    public List<long> Spent { get; set; } = [];
     public List<FireDamage> Damage { get; set; } = [];
     public List<FireDisplaced> Displaced { get; set; } = [];
 

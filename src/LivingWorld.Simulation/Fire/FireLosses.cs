@@ -79,9 +79,9 @@ internal static class FireLosses
 
         world.Fire.Ruined++;
         long work = -1;
-        bool shop = world.Workplaces.Any(w => w.Building == building.Id);
+        bool house = BuildWorks.IsHouseType(world, building.BuildingTypeId) && !world.Workplaces.Any(w => w.Building == building.Id);
         foreach (var home in homes) FireHomes.Unhouse(world, ctx, home, building); // ninguém mora na ruína, seja casa, oficina ou hospedaria
-        if (!shop && world.Ground is not null && world.FindActiveCity(building.City) is { } city) // sem obra (oficina, ou o mundo sem o chão de verdade), quem é do prédio conserta o que sobrou
+        if (house && world.Ground is not null && world.FindActiveCity(building.City) is { } city) // o que não é casa (oficina, igreja, hospedaria) fica em ruína e é consertado aos poucos, como no mundo sem o chão de verdade
         {
             if (homes.Count > 0) work = BuildWorks.Rebuild(world, ctx, city, building, FireHomes.Owner(world, homes[0]), fire.BurntPm, outEvent).Id;
             else world.RemoveBuilding(building);

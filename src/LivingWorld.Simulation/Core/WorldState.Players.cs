@@ -43,7 +43,7 @@ public sealed partial class WorldState
 
         /// <summary>#210: as rotas de quem está num incêndio (de dentro de casa pela porta), à parte: a rota comum entre as mesmas células é outra.</summary>
         public ((long Obstacles, int Surfaces, bool Ford) Streets, long Layout) ExitStamp;
-        public Dictionary<(LivingWorld.Domain.Geography.CellCoord, LivingWorld.Domain.Geography.CellCoord), IReadOnlyList<LivingWorld.Domain.Geography.CellCoord>> Exits { get; } = new();
+        public Dictionary<(LivingWorld.Domain.Geography.CellCoord, LivingWorld.Domain.Geography.CellCoord), (int Works, IReadOnlyList<LivingWorld.Domain.Geography.CellCoord> Path)> Exits { get; } = new();
         public byte[] Passable = [];
     }
 

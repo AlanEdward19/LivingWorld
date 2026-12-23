@@ -288,6 +288,8 @@ public class FireTests
     [InlineData("""{"Causes": [{"Id": "a", "Kind": "hearth", "Rate": -1}]}""", "Fire.Causes[a].Rate")]
     [InlineData("""{"Fuels": {"WoodsPm": 2000}}""", "Fire.Fuels.WoodsPm")]
     [InlineData("""{"WetFactor": 2}""", "Fire.WetFactor")]
+    [InlineData("""{"HelpWill": 2}""", "Fire.HelpWill")]
+    [InlineData("""{"ImpactHeatPm": 0}""", "Fire.ImpactHeatPm")]
     [InlineData("""{"Faisca": 2}""", "Faisca")]
     [InlineData("""{"Brigade": {"ArrivesMinutes": -1, "LitresPerMinute": 5}}""", "Fire.Brigade")]
     public void Bad_data_fails_at_the_border_naming_the_field(string block, string field)

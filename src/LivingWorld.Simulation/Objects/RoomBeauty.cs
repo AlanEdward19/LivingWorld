@@ -15,7 +15,7 @@ public sealed record RoomBeautyView(int Floor, int Index, string? Kind, int Cell
 
 public static class RoomBeauty
 {
-    private sealed record Entry(ObjectCatalog Catalog, int Version, IReadOnlyList<RoomBeautyView> Rooms, Dictionary<(int Floor, CellCoord Cell), double> ByCell, Dictionary<(int Floor, CellCoord Cell), double> Relative);
+    private sealed record Entry(ObjectCatalog Catalog, CachedBuildingLayout Layout, IReadOnlyList<RoomBeautyView> Rooms, Dictionary<(int Floor, CellCoord Cell), double> ByCell, Dictionary<(int Floor, CellCoord Cell), double> Relative);
 
     private static readonly ConditionalWeakTable<Building, Entry> Cache = new();
 
@@ -53,18 +53,18 @@ public static class RoomBeauty
 
     private static Entry EntryOf(Building building, ObjectCatalog catalog)
     {
-        int version = building.Edit?.Version ?? -1;
-        if (Cache.TryGetValue(building, out var known) && ReferenceEquals(known.Catalog, catalog) && known.Version == version) return known;
-        var computed = Compute(building, catalog, version);
+        var plan = BuildingLayoutCache.Of(building); // outra a cada versão da obra e quando o prédio ganha lote e vira de lado (#154)
+        if (Cache.TryGetValue(building, out var known) && ReferenceEquals(known.Catalog, catalog) && ReferenceEquals(known.Layout, plan)) return known;
+        var computed = Compute(building, catalog, plan);
         Cache.AddOrUpdate(building, computed);
         return computed;
     }
 
-    private static Entry Compute(Building building, ObjectCatalog catalog, int version)
+    private static Entry Compute(Building building, ObjectCatalog catalog, CachedBuildingLayout plan)
     {
         var home = catalog.Home!;
         var rooms = BuildingRooms.Of(building, catalog);
-        var layout = BuildingLayoutCache.Of(building).Layout;
+        var layout = plan.Layout;
         var pieces = HomeFurniture.Of(building, catalog);
         var floorPaint = new Dictionary<(int, CellCoord), string>();
         var wallPaint = new Dictionary<(int, WallEdge), string>();
@@ -118,6 +118,6 @@ public static class RoomBeauty
             }
         }
 
-        return new Entry(catalog, version, views, byCell, relative);
+        return new Entry(catalog, plan, views, byCell, relative);
     }
 }

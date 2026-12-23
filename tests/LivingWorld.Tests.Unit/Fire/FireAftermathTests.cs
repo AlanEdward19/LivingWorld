@@ -196,12 +196,9 @@ public class FireAftermathTests
         for (int i = 0; i < 24 && v.World.Fire!.Burning; i++)
         {
             v.Clock.Tick(v.World, Step);
-            foreach (var fire in v.World.Fire.Active)
-            {
-                spent.UnionWith(fire.Spent);
-                Assert.DoesNotContain(fire.Crew, h => spent.Contains(h.Npc));
-                Assert.Equal(fire.Spent.Count, fire.Spent.Distinct().Count());
-            }
+            spent.UnionWith(v.World.Fire.Spent);
+            Assert.Equal(v.World.Fire.Spent.Count, v.World.Fire.Spent.Distinct().Count());
+            foreach (var fire in v.World.Fire.Active) Assert.DoesNotContain(fire.Crew, h => spent.Contains(h.Npc));
         }
 
         Assert.NotEmpty(spent);

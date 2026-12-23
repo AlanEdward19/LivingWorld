@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Fire;
@@ -36,11 +37,20 @@ internal static class Arson
         && (holder.Household is not { } own || world.FindHousehold(own)?.Dwelling != dwelling) && holder.City == world.FindBuilding(dwelling)?.City
             ? world.FindBuilding(dwelling) : null;
 
-    internal static void Commit(WorldState world, TickContext ctx, string cause, long by, long whom, int heatPm)
+    /// <summary>Chegou a hora: ele sai de onde está e vai até a casa do odiado. Só acende quem chega lá (<see cref="Commit"/>).</summary>
+    internal static void Set(WorldState world, TickContext ctx, FireRules rules, string cause, long by, long whom, int heatPm)
     {
         if (world.FindNpc(new NpcId(by)) is not { IsAlive: true } author || FireCrew.Bound(world, author) || TargetHome(world, author, whom) is not { } building
-            || world.FindNpc(new NpcId(whom)) is not { } victim) return;
+            || PlayerGround.DoorOf(building) is not { } door) return;
+        FireCrew.Sneak(world, ctx, rules, author, building.Id.Value, door.Doorstep, $"{FireSystem.TorchPayload}|{cause}|{by}|{whom}|{heatPm}");
+    }
+
+    internal static void Commit(WorldState world, TickContext ctx, string cause, long by, long whom, int heatPm)
+    {
+        if (world.FindNpc(new NpcId(by)) is not { IsAlive: true } author || author.BodyTask is not { } task || !FireCrew.Arrived(world, ctx, author, task.Building)
+            || TargetHome(world, author, whom) is not { } building || building.Id.Value != task.Building || world.FindNpc(new NpcId(whom)) is not { } victim) return;
         if (Fires.IgniteBuilding(world, ctx, cause, building, heatPm) is not { } fire) return;
+        world.Fire!.Spent.Add(by); // quem pôs não é chamado para apagar
         var rng = ctx.OneShot($"arson:{fire.Id}");
         var where = victim.Household is { } home && world.FindHousehold(home) is { } house ? house.Location : victim.CurrentLocation;
         Justice.OnCrime(world, ctx, CrimeKind.Arson, author, victim, victim.Id.Value, where, 0, "casa", "vinganca", caught: false, rng);

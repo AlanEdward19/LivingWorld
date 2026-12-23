@@ -16,7 +16,7 @@ namespace LivingWorld.Simulation.Fire;
 public sealed class FireSystem : ISimulationSystem
 {
     public const string SystemName = "fire";
-    internal const string StepPayload = "step", LandPayload = "land";
+    internal const string StepPayload = "step", LandPayload = "land", TorchPayload = "torch";
 
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
@@ -48,13 +48,19 @@ public sealed class FireSystem : ISimulationSystem
             return;
         }
 
+        if (p[0] == TorchPayload && p.Length == 5)
+        {
+            Arson.Commit(world, ctx, p[1], long.Parse(p[2]), long.Parse(p[3]), int.Parse(p[4]));
+            return;
+        }
+
         // o tamanho com que o fogo é percebido varia: quase sempre um susto perto do valor da causa, às vezes já várias vezes maior
         double u = ctx.OneShot($"fire-lit:{evt.Id}").NextDouble();
         int heat = Math.Clamp((int)((rules.Cause(p[1])?.HeatPm ?? 80) * (0.5 + 4.5 * u * u * u)), 1, 1000);
         if (p.Length == 4 && p[0] == "lit" && int.TryParse(p[2], out int x) && int.TryParse(p[3], out int y)) Fires.Ignite(world, ctx, p[1], new CellCoord(x, y), heat);
         else if (p.Length == 3 && p[0] == "home" && long.TryParse(p[2], out long id) && world.FindBuilding(new BuildingId(id)) is { } building)
             Fires.IgniteBuilding(world, ctx, p[1], building, heat);
-        else if (p.Length == 4 && p[0] == "arson" && long.TryParse(p[2], out long by) && long.TryParse(p[3], out long whom)) Arson.Commit(world, ctx, p[1], by, whom, heat);
+        else if (p.Length == 4 && p[0] == "arson" && long.TryParse(p[2], out long by) && long.TryParse(p[3], out long whom)) Arson.Set(world, ctx, rules, p[1], by, whom, heat);
     }
 
     /// <summary>O sorteio do dia de uma causa. A conta barata vem antes: só no dia em que ela pode pegar (o teto com todos os prédios) é que

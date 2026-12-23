@@ -66,6 +66,7 @@ internal static class FireSpread
         if (!world.Fire.Burning)
         {
             world.Fire.Scars.Clear();
+            world.Fire.Spent.Clear();
             FireCrew.ReleaseAll(world);
         }
 

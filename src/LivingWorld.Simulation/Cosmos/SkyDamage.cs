@@ -101,7 +101,7 @@ internal static class SkyDamage
             var rng = ctx.OneShot($"{id}-house-{building.Id.Value}");
             bool blast = rng.NextDouble() < ImpactPhysics.Curve(effects.HousesByPressure, pressure), fire = rng.NextDouble() < ImpactPhysics.Curve(effects.FiresByHeat, heat);
             if (!blast && !fire) continue;
-            if (!blast && LivingWorld.Simulation.Fire.Fires.IgniteBuilding(world, ctx, "impacto", building, 700, cause) is not null) continue; // #210: com o incêndio ligado ela queima de verdade, e dá para fugir e apagar
+            if (!blast && LivingWorld.Simulation.Fire.Fires.IgniteBuilding(world, ctx, "impacto", building, world.FireRules?.ImpactHeatPm, cause) is not null) continue; // #210: com o incêndio ligado ela queima de verdade, e dá para fugir e apagar
             foreach (var household in homes[building.Id])
             {
                 foreach (var (resource, amount) in household.Stock.OrderBy(s => s.Key.Id).ToList())

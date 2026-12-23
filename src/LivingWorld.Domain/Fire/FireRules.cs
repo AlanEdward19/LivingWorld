@@ -119,6 +119,13 @@ public sealed record FireRules
     public LifeEventImpact HomeLost { get; init; } = new(90, Grief: 0.7, Fear: 0.5, Anger: 0.2);
     public LifeEventImpact Escaped { get; init; } = new(60, Fear: 0.7);
 
+    // -------------------------------------------------- vontade e impacto
+    /// <summary>Chance de um vizinho acudir: a de qualquer um, mais a parte que vem do altruísmo (0–100) de cada um.</summary>
+    public double HelpWill { get; init; } = 0.3;
+    public double HelpWillAltruism { get; init; } = 0.7;
+    /// <summary>Calor com que começa a casa que o calor de um impacto do céu alcança (#688).</summary>
+    public int ImpactHeatPm { get; init; } = 700;
+
     /// <summary>A causa declarada com este id, ou nula.</summary>
     public FireCause? Cause(string id)
     {
@@ -149,8 +156,9 @@ public sealed record FireRules
             if (value is < 0 or > 1000) return $"Fire.{name}: fora de [0,1000]";
         if (BurnPmPerStep is < 1 or > 1000) return "Fire.BurnPmPerStep: fora de [1,1000]";
         if (OutBelowPm is < 1 or > 500) return "Fire.OutBelowPm: fora de [1,500]";
+        if (ImpactHeatPm is < 1 or > 1000) return "Fire.ImpactHeatPm: fora de [1,1000]";
         if (RuinPm is < 1 or > 1000) return "Fire.RuinPm: fora de [1,1000]";
-        foreach (var (name, value) in new[] { ("SpreadPerStep", SpreadPerStep), ("WakePerStep", WakePerStep), ("HearPerStep", HearPerStep), ("ArsonExecutionShare", ArsonExecutionShare) })
+        foreach (var (name, value) in new[] { ("SpreadPerStep", SpreadPerStep), ("WakePerStep", WakePerStep), ("HearPerStep", HearPerStep), ("ArsonExecutionShare", ArsonExecutionShare), ("HelpWill", HelpWill), ("HelpWillAltruism", HelpWillAltruism) })
             if (value is not (>= 0 and <= 1)) return $"Fire.{name}: fora de [0,1]";
         foreach (var (name, value) in new[] { ("GrowthPerStep", GrowthPerStep), ("DryFactor", DryFactor), ("WetFactor", WetFactor), ("SoakingRainMm", SoakingRainMm),
             ("BucketLitres", BucketLitres), ("RunMps", RunMps), ("LitresPerStockUnit", LitresPerStockUnit), ("CropBurnsFaster", CropBurnsFaster) })

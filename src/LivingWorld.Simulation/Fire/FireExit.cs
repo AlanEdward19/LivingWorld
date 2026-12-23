@@ -25,8 +25,10 @@ internal static class FireExit
             cache.ExitStamp = stamp;
         }
 
-        if (!cache.Exits.TryGetValue((from, to), out var path)) cache.Exits[(from, to)] = path = Find(world, npc, from, to);
-        return path;
+        // a parede, a porta e o móvel de dentro mudam só a obra daquele prédio (HomeEdit.Version), não a rua: a rota guardada vale para a obra em que foi achada
+        int works = BuildingGroundIndex.Covering(world, from)?.Edit?.Version ?? -1;
+        if (!cache.Exits.TryGetValue((from, to), out var known) || known.Works != works) cache.Exits[(from, to)] = known = (works, Find(world, npc, from, to));
+        return known.Path;
     }
 
     private static IReadOnlyList<CellCoord> Find(WorldState world, Npc npc, CellCoord from, CellCoord to)
