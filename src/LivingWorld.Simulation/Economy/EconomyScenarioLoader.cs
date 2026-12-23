@@ -37,6 +37,10 @@ public sealed record InitialWorkplace(
 
     /// <summary>#349: o lugar não tem prédio no mapa (a feira na rua, a loja fora do recorte do bairro); X e Y são o ponto do mapa por onde se vai a ele.</summary>
     public bool NoBuilding { get; init; }
+
+    /// <summary>#46: o prédio que o autor desenhou, na célula pedida (ali ou recusado); nulo = o do tipo. Com ele, <see cref="MaxVacancies"/> 0 (o campo ausente)
+    /// quer dizer "os postos de trabalho da planta".</summary>
+    public LivingWorld.Domain.Cities.Buildings.DrawnPlan? Plan { get; init; }
 }
 
 /// <summary>Carrega <see cref="EconomyRules"/>/<see cref="EconomyCatalog"/>/<see
@@ -244,7 +248,9 @@ public static class EconomyScenarioLoader
             return Result<InitialWorkplace>.Fail("Workplaces[].X: campo obrigatório ausente ou inválido");
         if (!TryGetInt(wp, "Y", out var y))
             return Result<InitialWorkplace>.Fail("Workplaces[].Y: campo obrigatório ausente ou inválido");
-        if (!TryGetInt(wp, "MaxVacancies", out var maxVacancies))
+        var plan = LivingWorld.Simulation.Cities.DrawnPlanRules.Read(wp["Plan"], "Workplaces[].Plan");
+        if (!plan.IsSuccess) return Result<InitialWorkplace>.Fail(plan.Error!);
+        if (!TryGetInt(wp, "MaxVacancies", out var maxVacancies) && (plan.Value is null || wp["MaxVacancies"] is not null))
             return Result<InitialWorkplace>.Fail("Workplaces[].MaxVacancies: campo obrigatório ausente ou inválido");
         if (!TryGetLong(wp, "Treasury", out var treasury))
             return Result<InitialWorkplace>.Fail("Workplaces[].Treasury: campo obrigatório ausente ou inválido");
@@ -272,10 +278,12 @@ public static class EconomyScenarioLoader
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: verdadeiro ou falso");
         if (noBuilding && maxVacancies != 0)
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: exige MaxVacancies 0 (sem prédio não há posto onde trabalhar)");
+        if (noBuilding && plan.Value is not null)
+            return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: um lugar com planta desenhada tem prédio");
 
         return Result<InitialWorkplace>.Ok(new InitialWorkplace(
             new LocationType(locationTypeId), new CellCoord(x, y), maxVacancies, stock, new Money(treasury), prices)
-        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding });
+        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding, Plan = plan.Value });
     }
 
     private static Result<IReadOnlyList<InitialWorkplace>> ParseWorkplaces(JsonObject root)

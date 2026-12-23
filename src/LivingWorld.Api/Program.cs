@@ -276,7 +276,7 @@ app.MapGet("/world/calendar", () =>
 app.MapGet("/npcs/{id:long}", (long id, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
 {
     var result = NpcInspectionQuery.Inspect(worldHost.Current, new NpcId(id));
-    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current))) : Results.NotFound();
 });
 
 // Comando explícito e nomeado — o GET acima nunca materializa; quem precisa do detalhe
@@ -284,7 +284,7 @@ app.MapGet("/npcs/{id:long}", (long id, LivingWorld.Api.Visual.Observable.Presen
 app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
 {
     var result = NpcInspectionQuery.MaterializeAndInspect(worldHost.Current, new NpcId(id));
-    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current))) : Results.NotFound();
 });
 
 // LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
@@ -312,6 +312,7 @@ app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, restored => n
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
+LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory)); // #46
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapDesignEndpoints(worldHost);
 LivingWorld.Api.Planet.PlanetEndpoints.MapPlanetEndpoints(app, worldHost); // #311, #312: o planeta vivo (contrato do #687)

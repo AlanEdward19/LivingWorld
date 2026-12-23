@@ -127,6 +127,7 @@ public static class BuildingSizing
             BuildingUse.Barn or BuildingUse.Hall => (rules.BarnSpanMeters, rules.BarnLengthMeters),
             _ => (rules.TimberSpanMeters, rules.TimberSpanMeters),
         };
+        if (shape.Plan is not null) return null; // #46: a planta desenhada não encolhe
         int width = Math.Clamp(Cells(span), 3, BuildingShape.MaxSide);
         int depth = Math.Clamp(Math.Max(width, Cells(length)), 3, BuildingShape.MaxSide);
         return shape.Width <= width && shape.Depth <= depth ? null : new BuildingShape(width, depth, shape.Floors);

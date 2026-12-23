@@ -125,7 +125,7 @@ public static class InteriorProjector
             return resolved.Value!.Descriptor.Id;
         if (LivingWorld.Simulation.Objects.SleepPlace.Of(world, building, npc) is { } bed) return bed.Descriptor.Id; // #314: quem dorme aparece na peça em que o motor o deitou (a cama comprada, o sofá), não na primeira cama do tipo de prédio
         return world.ObjectCatalog is { } catalog && npc.CurrentAction is { } action
-            ? LivingWorld.Simulation.Objects.ObjectUse.Serving(catalog, building.BuildingTypeId, action, npc)?.Id
+            ? LivingWorld.Simulation.Objects.ObjectUse.Serving(catalog, building, action, npc)?.Id
             : null;
     }
 

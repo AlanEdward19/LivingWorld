@@ -126,6 +126,10 @@ public sealed record ObjectCatalog(
             : Array.Empty<string>();
     }
 
+    /// <summary>A mobília de partida do prédio: a da planta desenhada (#46), senão a do tipo.</summary>
+    public IReadOnlyList<string> FurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building) =>
+        building.Shape?.Plan?.FurnitureIds ?? FurnishingFor(building.BuildingTypeId);
+
     // Índices derivados fora do record (a igualdade de record compararia campos privados): o motor consulta o catálogo a cada
     // decisão de dormir/comer, então busca por id e por tipo de prédio não pode alocar nem varrer texto.
     private sealed record Index(

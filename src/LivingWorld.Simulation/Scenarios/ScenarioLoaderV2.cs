@@ -159,6 +159,11 @@ public static class ScenarioLoaderV2
             world.UsePlayers(players);
         }
 
+        // #46: os nomes dos tipos de prédio que o autor criou; bloco opcional BuildingTypes
+        var buildingTypes = BuildingTypesLoader.Load(System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject());
+        if (!buildingTypes.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(buildingTypes.Error!);
+        world.UseBuildingTypes(buildingTypes.Value);
+
         world.UseCosmos(cosmos.Value);
         // alvo de fim de mundo e porto de viagem só se conferem com o universo montado
         if (world.Cosmos is { } universe && LivingWorld.Domain.Cosmos.WorldEnds.Error(universe) is { } cosmosError)
@@ -242,9 +247,16 @@ public static class ScenarioLoaderV2
 
         // As oficinas autoradas ocupam o terreno ANTES das casas semeadas: com a população já assentada o mapa pequeno
         // (presets 10x10 e 20x20) não tinha mais célula livre e o cenário falhava com "nenhuma célula livre".
+        var raised = new Dictionary<InitialWorkplace, Building>(ReferenceEqualityComparer.Instance);
+        foreach (var workplace in definition.Economy.Workplaces.Where(w => w.Plan is not null)) // #46: o desenho tem o lugar dele antes de os outros procurarem o seu
+        {
+            var building = WorkplacePlacer.RaiseDrawn(world, workplace);
+            if (!building.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(building.Error!);
+            raised[workplace] = building.Value!;
+        }
         foreach (var workplace in definition.Economy.Workplaces)
         {
-            var placed = WorkplacePlacer.Place(world, workplace);
+            var placed = WorkplacePlacer.Place(world, workplace, raised.GetValueOrDefault(workplace));
             if (!placed.IsSuccess)
                 return Result<(WorldState, WorldClock)>.Fail(placed.Error!);
         }
@@ -294,6 +306,7 @@ public static class ScenarioLoaderV2
             appearanceEnabled: definition.Appearance is not null, tradeMinAgeYears: population.Rules.TradeAge); // #532 (AD-375)
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
+        int authoredIndex = 0;
         foreach (var family in authoredResult.Value!)
         {
             var home = family.Settlement is null
@@ -302,8 +315,10 @@ public static class ScenarioLoaderV2
             if (home is null)
                 return Result<(WorldState, WorldClock)>.Fail(
                     $"AuthoredHouseholds: o assentamento '{family.Settlement ?? "inicial"}' não tem cidade no cenário");
+            var drawnLot = DrawnPlanRules.HomeLot(world, home, family, $"AuthoredHouseholds[{authoredIndex++}]"); // #46
+            if (!drawnLot.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(drawnLot.Error!);
             long firstId = world.NextNpcId;
-            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home);
+            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value);
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
             foreach (var member in family.Members.Where(m => m.Workplace is not null))
             {

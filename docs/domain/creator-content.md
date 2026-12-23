@@ -1,0 +1,57 @@
+# Conteúdo do criador: planta desenhada, poder próprio, tipo de prédio e modelos (#46)
+
+O que o jogador monta no Novo mundo é **dado de cenário**: o cliente só escreve o texto, o servidor valida e o motor abre o mundo. Sem os
+blocos abaixo, o mundo (e o hash) é o de sempre. Criação ao vivo de família e local: [live-world-creation.md](live-world-creation.md).
+
+## Planta desenhada (`Plan`)
+
+Em `Workplaces[]` e em `AuthoredHouseholds[]` (cenário e rotas ao vivo), opcional:
+
+```json
+{"Floors":[{"Rows":["aaabbb","aaabbb","aaabbb"],"Rooms":{"a":"sala","b":"quarto"},"Walls":[[0,1,0,2]],"Doors":[[2,1,3,1]]}],
+ "Door":[1,2],"Stair":[5,0],"Furniture":[{"Id":"bed","Floor":0,"X":5,"Y":1,"Facing":90}]}
+```
+
+- Células de 1,5 m, de 3 a 16 de lado, até 3 andares; `.` é fora do prédio e o contorno é o mesmo em todos os andares. Letra = cômodo; entre
+  letras diferentes há parede; `Walls`/`Doors` são arestas entre duas células vizinhas. `Rooms` usa os tipos de `Rooms.kinds` do lugar.
+- `Door` é a célula da entrada (borda do térreo); `Stair` só com mais de um andar. `Furniture` usa o catálogo de objetos do mundo.
+- O desenho gira inteiro com o lote e vira o prédio de verdade: paredes, cômodos, leitos, postos de trabalho e pontos de uso saem dele
+  (`DrawnPlanRules.CountsOf`). `MaxVacancies` fica opcional: vale o número de postos; pedir mais que isso é recusado.
+- Prédio desenhado sobe antes dos outros: um local sem planta não toma o lugar do desenho.
+
+**Recusas, com o campo e o motivo**: colide com o prédio N · há água em (x, y) · sai do mapa · a porta não dá para fora / não alcança a rua ·
+escada solta, faltando ou em cima da porta · cômodo sem porta que leve à rua ou à escada · móvel fora do catálogo, fora do piso, sobre outro
+ou bloqueando a passagem · tipo de cômodo que o lugar não tem.
+
+## Tipo de prédio próprio
+
+Um tipo novo é um número (em `LocationTypeIds`, se a lista não for vazia: vazia quer dizer "qualquer tipo") com o que o cenário já sabia dizer:
+`Furnishings["100"]` (móveis), `Rooms.plans["100"]` (cômodos), `Recipes["100"]` (o que produz) e `LocationTypeByProfession` (quem trabalha ali).
+Sem produzir nada o lugar não dá renda, e as pessoas escolhem outro emprego. O bloco novo `BuildingTypes: [{"Id":100,"Name":"Casa de chá"}]` dá só o **nome**, que aparece
+na ficha do prédio e nos textos; fica no mundo salvo e não entra no hash (é apresentação).
+
+## Poder próprio
+
+Um item de `Extraordinary.Descriptors` ([powers.md](powers.md)). O editor não tem lista de mecânicas: lê `GET /authoring/extraordinary/primitives`
+(efeitos, custos, formato do token e os campos da genética, [powers-genetics.md](powers-genetics.md)) e monta o token pelo formato. Token que
+nenhuma mecânica aceita é recusado no servidor.
+
+## Modelos
+
+| Rota | O que faz |
+|---|---|
+| `GET /creator/templates[?kind=]` | os modelos: `{id, kind, name, block, savedAtUtc}`; `kind` é `family`, `plan`, `power` ou `building` |
+| `POST /creator/templates` | `{kind, name, block}`: guarda; **400** com o motivo, **409** se o nome já existe naquele tipo |
+| `DELETE /creator/templates/{id}` | apaga; **404** se já não existe |
+| `POST /creator/check` | `{kind, block, scenarioJson?}`: `{error, beds, workPosts, usePoints}`, sem guardar nada |
+
+- `block` é o **texto** do bloco, guardado e devolvido sem mudar um byte: usar o modelo dá o mesmo mundo de montar à mão.
+- Um arquivo por modelo em `<pasta dos mundos>/templates`; até 64 KB cada, 500 no total. Arquivo estragado não derruba a API.
+- Modelo não é estado de mundo: o mundo guarda a cópia que recebeu ao nascer; apagar o modelo não muda mundo nenhum.
+- Sem token, como criar ou renomear um mundo salvo: nenhuma dessas rotas muda um mundo.
+
+## Cliente
+
+"Personalizar" do Novo mundo: **Planta…** em cada local de trabalho, **Seus tipos de prédio**, **Criar poderes…**; em "Criar famílias",
+**Desenhar a casa…**. Cada editor confere no servidor quando a mão para e só conclui o que serve. Telas em `client/godot/Scenes/creator/`,
+lidas só ao abrir. Passos de captura: `creator-*` (`Scenes/dev/creator_steps.gd`).

@@ -400,6 +400,9 @@ public static class WorldSnapshot
         rehydrated.UseWeather( // AD-180: ausente = mundo antigo ou tempo desligado (o tempo nasce no próximo dia)
             node.TryGetPropertyValue("Weather", out var weatherNode) && weatherNode is not null
                 ? weatherNode.Deserialize<LivingWorld.Simulation.Climate.WeatherLedger>(JsonOptions) : null);
+        rehydrated.UseBuildingTypes( // #46: ausente = nenhum tipo de prédio próprio
+            node.TryGetPropertyValue("BuildingTypes", out var buildingTypesNode) && buildingTypesNode is not null
+                ? buildingTypesNode.Deserialize<List<LivingWorld.Domain.Cities.Buildings.BuildingTypeLabel>>(JsonOptions) : null);
         rehydrated.UseCosmos( // #688: ausente = mundo sem cosmos
             node.TryGetPropertyValue("CosmosRules", out var cosmosNode) && cosmosNode is not null
                 ? cosmosNode.Deserialize<LivingWorld.Domain.Cosmos.CosmosRules>(JsonOptions) : null);

@@ -9,5 +9,5 @@ public sealed record AuthoredPerson(
     int? Spouse = null, int? Mother = null, int? Father = null,
     Appearance? Appearance = null, IReadOnlyDictionary<int, int>? Skills = null, int? Workplace = null);
 
-/// <summary><c>Settlement</c> nomeia o assentamento onde a família mora; nulo = vila inicial.</summary>
-public sealed record AuthoredHousehold(string? Settlement, IReadOnlyList<AuthoredPerson> Members);
+/// <summary><c>Settlement</c> nomeia o assentamento onde a família mora; nulo = vila inicial. <c>Plan</c> (#46) é a casa que o autor desenhou; nulo = a do tipo.</summary>
+public sealed record AuthoredHousehold(string? Settlement, IReadOnlyList<AuthoredPerson> Members, Cities.Buildings.DrawnPlan? Plan = null);

@@ -48,6 +48,23 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
     private readonly object _gate = new();
     private string? _periodId;
     private PresentationNames _names = PresentationNames.None;
+    private (PresentationNames Period, object Types, PresentationNames Names)? _authored;
+
+    /// <summary>#46: os nomes do período mais os dos tipos de prédio que o autor deste mundo criou. Sem nenhum, os do período, a mesma instância.</summary>
+    public PresentationNames For(LivingWorld.Simulation.Core.WorldState world)
+    {
+        var period = For(world.PeriodId);
+        if (world.BuildingTypes is not { } own) return period;
+        lock (_gate)
+        {
+            if (_authored is { } known && ReferenceEquals(known.Period, period) && ReferenceEquals(known.Types, own)) return known.Names;
+            var types = new Dictionary<int, string>(period.LocationTypes);
+            foreach (var type in own) types[type.Id] = type.Name;
+            var names = period with { LocationTypes = types };
+            _authored = (period, own, names);
+            return names;
+        }
+    }
 
     public PresentationNames For(string periodId)
     {
