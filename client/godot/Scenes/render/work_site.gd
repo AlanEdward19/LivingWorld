@@ -53,19 +53,19 @@ static func make(info: Dictionary, work: Dictionary, floor_height: float) -> Nod
 	var door_at := Vector3.INF
 	var door_out := Vector3(0, 0, 1)
 	for cell in cells:
-		_box(root, Vector3(1.0, 0.08, 1.0), Grid.to_world(cell, 0.04), stone).name = "Foundation"
+		_box(root, Vector3(1.0, 0.08, 1.0), Grid.flat(cell, 0.04), stone).name = "Foundation"
 		for dir in DIRS:
 			if cells.has(cell + dir):
 				continue
 			var outward := Vector3(dir.x, 0, dir.y)
 			if int(cells[cell]) == MATERIAL_DOOR:
 				if door_at == Vector3.INF:
-					door_at = Grid.to_world(cell) + outward * 0.5
+					door_at = Grid.flat(cell) + outward * 0.5
 					door_out = outward
 				continue # o vão da porta fica aberto
 			if wall_h > 0.0:
 				var size := Vector3(1.0 if dir.x == 0 else WALL, wall_h, 1.0 if dir.y == 0 else WALL)
-				_box(root, size, Grid.to_world(cell, 0.08 + wall_h / 2.0) + outward * (0.5 - WALL / 2.0), raw_wall).name = "Wall"
+				_box(root, size, Grid.flat(cell, 0.08 + wall_h / 2.0) + outward * (0.5 - WALL / 2.0), raw_wall).name = "Wall"
 	if door_at == Vector3.INF:
 		door_at = Vector3(min_cell.x + span.x / 2.0, 0, max_cell.y + 1.0)
 	var top: float = 0.08 + wall_h

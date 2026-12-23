@@ -245,9 +245,11 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	_world_named = false
 	if resume_body:
 		_resume_early() # #563: o corpo lembrado volta enquanto o mundo baixa (sem esperar): começa assim que o nome do mundo chega
-	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine)])
+	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), _load_relief.bind(mine)])
 	if mine != _starts:
 		return
+	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
+	store.buildings_changed.connect(func(_ids: Array) -> void: refresh_relief())
 	mark_entry("info")
 	await _hold_world_for_body()
 	if mine != _starts:
@@ -299,6 +301,35 @@ func _load_world_info(mine: int) -> void:
 	_on_world_named(identity, mine)
 	if identity.period_id != "" or not identity.axes.is_empty():
 		technology.axis_names = identity.axes
+
+
+## #308: o relevo do motor antes do primeiro desenho (mundo plano, ou servidor sem a rota: o chão de sempre).
+func _load_relief(mine: int) -> void:
+	var response: Dictionary = await api.world_relief()
+	if mine != _starts:
+		return
+	relief_view = response.body if response.ok and response.body is Dictionary else {}
+
+
+var relief_view: Dictionary = {} ## #308: a última resposta de `GET /world/relief`
+var _relief_pending := false
+
+
+## #308: um prédio novo nivela o lote dele na encosta: as alturas mudam e o chão é refeito em segundo plano. Só em mundo com relevo.
+func refresh_relief() -> void:
+	if _relief_pending or not Grid.hilly():
+		return
+	_relief_pending = true
+	var mine := _starts
+	var response: Dictionary = await api.world_relief()
+	while mine == _starts and is_inside_tree() and world_view != null and world_view.terrain.building():
+		await get_tree().process_frame # o outro fio ainda lê as alturas de antes
+	_relief_pending = false
+	if mine != _starts or not response.ok or not is_inside_tree():
+		return
+	relief_view = response.body
+	if world_view.terrain.use_relief(relief_view):
+		world_view.relief_changed()
 
 
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.

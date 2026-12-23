@@ -58,7 +58,7 @@
   "StartHour": "Sunrise",
   "Width": 180,
   "Height": 180,
-  "Seed": 308,
+  "Seed": 9,
   "RegionSize": 8,
   "TerrainIds": [
     1,
@@ -79,7 +79,7 @@
     "AltitudeWeight": 0.0002976190476190476,
     "TerrainWeight": {
       "1": 1.0,
-      "2": 1.2,
+      "2": 1.1,
       "3": 1.5,
       "4": 1.6,
       "6": 2.0
@@ -504,7 +504,7 @@
     "default-objects"
   ],
   "Relief": {
-    "ReliefM": 46,
+    "ReliefM": 64,
     "RangeSpacingM": 210,
     "SettlementRadiusM": 50,
     "ValleyGradient": 0.012,
@@ -515,30 +515,33 @@
       {
         "Terrain": 4,
         "Biome": 1,
-        "MinSlope": 0.8
+        "MinSlope": 0.85,
+        "Trees": 0.03
+      },
+      {
+        "Terrain": 2,
+        "Biome": 1,
+        "MinHeightM": 30,
+        "Trees": 0.03
       },
       {
         "Terrain": 6,
         "Biome": 1,
         "MaxWaterTableM": 0.35,
-        "MinMoisture": 0.6
+        "MinMoisture": 0.6,
+        "Trees": 0.2
       },
       {
         "Terrain": 3,
         "Biome": 1,
-        "MinHeightM": 6,
-        "MaxHeightM": 34,
-        "MinMoisture": 0.42
-      },
-      {
-        "Terrain": 2,
-        "Biome": 1,
-        "MaxMoisture": 0.36,
-        "MinHeightM": 10
+        "MinHeightM": 4,
+        "MinMoisture": 0.42,
+        "Trees": 0.85
       },
       {
         "Terrain": 1,
-        "Biome": 1
+        "Biome": 1,
+        "Trees": 0.12
       }
     ],
     "Subsoil": {

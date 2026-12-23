@@ -1193,7 +1193,7 @@ var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fi
 
 ## AD-197k: a posição fina (células, absoluta) do corpo do jogador; vira para onde anda.
 func set_fine(at: Vector2) -> void:
-	var to := Vector3(at.x * Grid.CELL, position.y, at.y * Grid.CELL)
+	var to := _carried(position, Vector3(at.x * Grid.CELL, position.y, at.y * Grid.CELL))
 	var heading := to - position
 	walk = null # #222: o corpo do jogador anda pela posição fina, nunca pela rota do motor desenhada
 	if heading.length() > 0.001:
@@ -1264,6 +1264,24 @@ func set_hovered(hovered: bool) -> void:
 	_refresh_label()
 
 
+var on_hills := true ## #308: falso dentro da casa em foco (as peças dela são montadas no plano)
+
+
+## #308: o ponto `to` com a mesma altura ACIMA do chão que `from` tem (o corpo que anda de lado na encosta sobe e desce com ela).
+func _carried(from: Vector3, to: Vector3) -> Vector3:
+	if not on_hills or not Grid.hilly():
+		return to
+	return Vector3(to.x, from.y + Grid.lift_at(to.x, to.z) - Grid.lift_at(from.x, from.z), to.z)
+
+
+## #308: o ponto do passo entre `_from` e `_to` na altura do chão (com a altura a mais de cada ponta: escada, laje).
+func _on_slope(at: Vector3) -> Vector3:
+	if not on_hills or not Grid.hilly():
+		return at
+	var above := lerpf(_from.y - Grid.lift_at(_from.x, _from.z), _to.y - Grid.lift_at(_to.x, _to.z), _t)
+	return Grid.on_ground(at, above)
+
+
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float) -> void:
 	if frozen:
@@ -1272,7 +1290,7 @@ func advance_motion(dt: float) -> void:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
 	if walk != null:
 		walk.step(world_tick)
-		position = walk.position + avoid * walk.taper
+		position = _carried(walk.position, walk.position + avoid * walk.taper)
 		if not far_lod and walk.heading.length_squared() > 0.0001:
 			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
 		if _has_probe:
@@ -1284,6 +1302,7 @@ func advance_motion(dt: float) -> void:
 		position = _from.lerp(_to, _t) + avoid * sin(PI * _t)
 		if heading.length() > 0.5: # passo de verdade: desvia para a direita no meio e volta ao lugar no fim
 			position += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
+		position = _on_slope(position)
 		if heading.length() > 0.01 and not far_lod:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
 	if _has_probe:

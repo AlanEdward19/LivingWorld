@@ -31,6 +31,7 @@ const NEAR_FIRST_M := 0.05 ## #538: a própria cabeça não se desenha para a 1�
 const OWN_HEAD_LAYER := 1 << 19 ## #538: a camada da própria cabeça na 1ª pessoa (npc_actor.gd): a câmera da 1ª pessoa não a vê
 const ALL_LAYERS := (1 << 20) - 1
 const HEAD_FRONT_M := 0.1 ## #538: o olho fica na frente da cabeça (do centro dela à face), não no meio: olhar para baixo vê o peito
+const HILL_CLEAR_M := 0.4 ## #308: a câmera fica ao menos isto acima do chão da encosta
 const EYE_CLEAR_M := 0.18 ## e o olho não chega mais perto que isto de uma parede por fora
 const AWAIT_LIFT_M := 12.0 ## sem corpo para seguir (a pessoa nova chega no próximo delta) a 3ª pessoa fica no alto, nunca dentro de um prédio
 const ROOM_ARM_M := 1.0 ## AD-197s2: dentro de casa a câmera fica no cômodo se couber isto atrás do corpo; senão sobe acima do telhado. #222: 1 m (de ombro, como em RPG); com 2 m quase nenhum cômodo cabia e a câmera ia a prumo
@@ -202,6 +203,9 @@ func _apply() -> void:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
 		camera.rotation = Vector3.ZERO
+	if Grid.hilly(): # #308: a câmera do jogador nunca entra na encosta atrás dele
+		var at := _world_xf().origin
+		position.y += maxf(0.0, Grid.lift_at(at.x, at.z) + Grid.units(HILL_CLEAR_M) - at.y)
 	camera.fov = BASE_FOV + _run_fov + _indoor_fov
 	_last_xf = _world_xf()
 	_has_xf = true
@@ -472,6 +476,7 @@ func pan(screen_delta: Vector2) -> void:
 	following = null
 	_goal_active = false
 	target += (right * -screen_delta.x + forward * screen_delta.y) * scale
+	target.y = Grid.lift_at(target.x, target.z) # #308: a vista sobe a serra e desce o vale (0 no mundo plano)
 	_apply()
 
 
@@ -521,7 +526,7 @@ func set_scope(kind: String) -> void:
 
 
 func focus(point: Vector3) -> void:
-	_goal = point
+	_goal = Grid.on_ground(point) if point.y == 0.0 else point # #308: quem só sabe o lugar mira o chão dali
 	_goal_active = true
 
 

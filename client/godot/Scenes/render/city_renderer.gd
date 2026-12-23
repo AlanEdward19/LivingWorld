@@ -92,7 +92,7 @@ func rebuild(store) -> void:
 		plane.position = Vector3(bounds.position.x + bounds.size.x / 2.0, 0.03, bounds.position.y + bounds.size.y / 2.0)
 		root.add_child(plane)
 		root.add_child(_outline(bounds))
-		root.add_child(_mark(Vector3(info.location.x + 0.5, 0.0, info.location.y + 0.5)))
+		root.add_child(_mark(Vector3(info.location.x + 0.5, Grid.lift_of(info.location), info.location.y + 0.5)))
 		var label := Label3D.new()
 		label.name = "CityLabel"
 		label.text = label_text(info)

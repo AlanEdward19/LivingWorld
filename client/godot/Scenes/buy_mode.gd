@@ -925,7 +925,8 @@ func floor_point(mouse: Vector2) -> Vector3:
 	var direction := camera.project_ray_normal(mouse)
 	if absf(direction.y) < 0.0001:
 		return Vector3.INF
-	var t := (float(floor_level) * Grid.floor_height() - from.y) / direction.y
+	var pad := Grid.lift_of(stage.interior_view.origin) if Grid.hilly() else 0.0 # #308: a casa fica no patamar do lote
+	var t := (pad + float(floor_level) * Grid.floor_height() - from.y) / direction.y
 	return from + direction * t if t > 0.0 else Vector3.INF
 
 

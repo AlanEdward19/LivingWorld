@@ -84,6 +84,7 @@ public sealed record ReliefRules
             var c = r.Covers[i];
             if (!catalog.IsValidTerrain(new TerrainType(c.Terrain))) return $"Covers[{i}].Terrain: id {c.Terrain} fora de TerrainIds";
             if (!catalog.IsValidBiome(new BiomeType(c.Biome))) return $"Covers[{i}].Biome: id {c.Biome} fora de BiomeIds";
+            if (c.Trees is { } trees && !(trees >= 0 && trees <= 1)) return $"Covers[{i}].Trees: de 0 a 1";
             foreach (int resource in c.ResourceIds ?? [])
                 if (!catalog.IsValidResource(new ResourceType(resource))) return $"Covers[{i}].ResourceIds: id {resource} fora de ResourceIds";
         }
@@ -120,6 +121,10 @@ public sealed record CoverRule
     /// <summary>O que se colhe na superfície desta cobertura (lenha na mata, argila no brejo); o minério e a pedra vêm do subsolo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? ResourceIds { get; init; }
+
+    /// <summary>Quanto do arvoredo de sempre esta cobertura sustenta, de 0 (rocha nua, campo de altitude) a 1 (mata). Ausente = 1.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Trees { get; init; }
 
     [JsonIgnore]
     public bool AcceptsAll => MinSlope is null && MaxSlope is null && MinHeightM is null && MaxHeightM is null && MinMoisture is null

@@ -118,7 +118,7 @@ func _instances() -> Array:
 			continue
 		var look := look_of(String(animal.species))
 		var jitter := Vector3(fmod(float(id) * 0.37, 1.0) - 0.5, 0, fmod(float(id) * 0.61, 1.0) - 0.5) * 0.5
-		var at := Grid.to_world(animal.cell) + jitter
+		var at := Grid.on_ground(Grid.flat(animal.cell) + jitter)
 		var lean: float = 0.85 if int(animal.energy) < 30 else 1.0
 		var yaw: float = _yaw.get(int(id), float(id % 8) * PI / 4.0)
 		var from: Vector3 = drawn.get(int(id), at)
@@ -140,6 +140,7 @@ func _instances() -> Array:
 		for n in mini(int(group.count), GROUP_SHOWN):
 			var angle := float(n) * TAU / GROUP_SHOWN + float(absi(hash(key)) % 10)
 			var at := center + Vector3(cos(angle), 0, sin(angle)) * (0.0 if n == 0 else 0.55)
+			at = Grid.on_ground(at)
 			out.append({"form": look[0], "transform": Transform3D(Basis(Vector3.UP, angle).scaled(Vector3.ONE * float(look[2]) * 1.4), at),
 				"color": look[1]})
 		group_positions[key] = center + Vector3(0, 0.5, 0)
@@ -201,6 +202,7 @@ func step(delta: float) -> void:
 		var glide: Dictionary = moving[id]
 		glide.t = minf(1.0, float(glide.t) + delta / GLIDE)
 		var at: Vector3 = Vector3(glide.from).lerp(glide.to, smoothstep(0.0, 1.0, float(glide.t)))
+		at = Grid.on_ground(at)
 		drawn[id] = at
 		positions[id] = at + Vector3(0, 0.3, 0)
 		var slot = _slots.get(id)

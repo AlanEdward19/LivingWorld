@@ -263,6 +263,16 @@ func _on_reloaded(kind: String) -> void:
 	staging = false
 
 
+## #308: as alturas do chão mudaram com o mundo aberto: o terreno monta de novo em segundo plano e o que pousa nele é reassentado.
+func relief_changed() -> void:
+	terrain.rebuild(store)
+	buildings.settle(store)
+	_rebuild_crops()
+	_rebuild_fauna()
+	_rebuild_items()
+	_mark_ground()
+
+
 var _drawn_scope := ""
 var _reload_generation := 0
 var staging := false ## #536: ainda desenhando as camadas de uma troca de escopo, quadro a quadro (testável)
@@ -430,7 +440,7 @@ func building_center(id: int) -> Vector3:
 		hi = Vector2i(maxi(hi.x, cell.x), maxi(hi.y, cell.y))
 	if info.footprint.is_empty():
 		return Grid.to_world(info.cell) + Vector3(0.5, 0, 0.5)
-	return Vector3((lo.x + hi.x + 1) / 2.0, 0, (lo.y + hi.y + 1) / 2.0)
+	return Vector3((lo.x + hi.x + 1) / 2.0, Grid.lift_of(lo), (lo.y + hi.y + 1) / 2.0)
 
 
 ## Nível de LOD pelo escopo e pelo zoom: mundo, cidade ou perto.

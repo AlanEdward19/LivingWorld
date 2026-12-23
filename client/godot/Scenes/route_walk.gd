@@ -19,6 +19,7 @@ const NEAR := 0.2 ## #597: até tanto (células) do começo, o BLEND cobre; alé
 
 var cells: Array = [] ## Vector2i da rota, como veio
 var points := PackedVector3Array()
+var ground := PackedFloat32Array() ## #308: a altura do chão em cada ponto; vazio no mundo plano
 var along := PackedFloat32Array() ## distância acumulada até cada ponto
 var total := 0.0
 var start_tick := 0.0
@@ -48,11 +49,15 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	points.resize(route_cells.size() + first)
 	along.resize(route_cells.size() + first)
 	if first == 1:
-		points[0] = Vector3(from.x, 0.0, from.z)
+		points[0] = Grid.on_ground(from)
 	for i in route_cells.size():
 		points[i + first] = Grid.to_world(route_cells[i], float(heights.get(i, 0.0)))
 	for i in points.size():
 		along[i] = 0.0 if i == 0 else along[i - 1] + points[i].distance_to(points[i - 1])
+	ground = PackedFloat32Array()
+	if Grid.hilly():
+		for point in points:
+			ground.append(Grid.lift_at(point.x, point.z))
 	total = along[points.size() - 1]
 	lead = along[1] if first == 1 else 0.0
 	pace = (total - lead) / (arrival - start)
@@ -100,6 +105,8 @@ func step(tick: float) -> void:
 		position += Vector3(-heading.z, 0, heading.x).normalized() * LANE * taper
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
+	if not ground.is_empty(): # #308: entre duas células o corpo pisa a encosta, não a corda reta entre elas
+		position.y += Grid.lift_at(position.x, position.z) - lerpf(ground[cursor], ground[cursor + 1], f)
 	done = d >= total
 
 

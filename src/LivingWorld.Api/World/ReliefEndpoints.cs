@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Relief;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Api.World;
 
@@ -37,9 +38,9 @@ public static class ReliefEndpoints
 
     /// <summary><see cref="Corners"/>: a altura do chão em cada canto de célula, em metros sobre o terraço da primeira vila, já com o chão
     /// dos prédios nivelado (Float32 little-endian, <c>Width + 1</c> por linha, base64); o canto que toca a água fica no nível dela.
-    /// <see cref="Rock"/>: a rocha à mostra (0 = coberta de solo; senão <c>RockKind</c>). <see cref="CaveFloors"/>: o piso da gruta em cm, −32768 onde não há (vazio sem gruta no mapa).</summary>
+    /// <see cref="Rock"/>: a rocha à mostra (0 = coberta de solo; senão <c>RockKind</c>). <see cref="Treeless"/>: 1 onde a cobertura não sustenta árvore. <see cref="CaveFloors"/>: o piso da gruta em cm, −32768 onde não há (vazio sem gruta no mapa).</summary>
     public sealed record ReliefView(
-        string Version, int Width, int Height, double CellMeters, string Corners, string Rock, string CaveFloors, double CaveHeightMeters,
+        string Version, int Width, int Height, double CellMeters, string Corners, string Rock, string Treeless, string CaveFloors, double CaveHeightMeters,
         IReadOnlyList<ReliefSpot> CaveMouths);
 
     public sealed record ReliefSpot(int X, int Y);
@@ -63,7 +64,7 @@ public static class ReliefEndpoints
 
     private sealed class Cached { public int Buildings = -1; public ReliefView? View; }
     private static readonly ConditionalWeakTable<MapGeology, Cached> Cache = new();
-    private static readonly ReliefView Flat = new("", 0, 0, WorldScale.CellMeters, "", "", "", 0, []);
+    private static readonly ReliefView Flat = new("", 0, 0, WorldScale.CellMeters, "", "", "", "", 0, []);
 
     internal static ReliefView Of(WorldState world)
     {
@@ -75,6 +76,7 @@ public static class ReliefEndpoints
         int n = g.Width * g.Height;
         var packed = new byte[corners.Length * 4];
         var rock = new byte[n];
+        var treeless = new byte[n];
         var caves = new byte[n * 2];
         bool anyCave = false;
         ulong hash = 14695981039346656037UL;
@@ -87,12 +89,13 @@ public static class ReliefEndpoints
         {
             var cell = new CellCoord(i % g.Width, i / g.Width);
             rock[i] = g.HasBareRock(cell) ? (byte)g.RockAt(cell, MapGeology.BareSoilM) : (byte)0;
+            treeless[i] = PlayerNature.Wooded(g, cell) ? (byte)0 : (byte)1;
             var cave = g.CaveAt(cell);
             anyCave |= cave is not null;
             BinaryPrimitives.WriteInt16LittleEndian(caves.AsSpan(i * 2), cave is { } c ? Cm(c.FloorM) : NoCave);
         }
         return cached.View = new ReliefView(hash.ToString("x16"), g.Width, g.Height, WorldScale.CellMeters, Convert.ToBase64String(packed),
-            Convert.ToBase64String(rock), anyCave ? Convert.ToBase64String(caves) : "", anyCave ? MapGeology.CaveHeightM : 0,
+            Convert.ToBase64String(rock), Convert.ToBase64String(treeless), anyCave ? Convert.ToBase64String(caves) : "", anyCave ? MapGeology.CaveHeightM : 0,
             g.CaveMouths.Select(m => new ReliefSpot(m.X, m.Y)).ToList());
     }
 
