@@ -119,6 +119,7 @@ public sealed partial class MultiverseService
                     if (_library.AddFork(built) is not { } info) continue;
                     long at = built.World.CurrentDate.TotalMilliseconds;
                     registry.Add(info.WorldId, plan.Owner, UniverseKind.Branch, info.Name, built.World.Seed, built.World.OriginSeed(), at, at);
+                    registry.InCosmos(info.WorldId, built.World.Cosmos?.UniverseId);
                     registry.Append("branched", [plan.Owner, info.WorldId], info.Name, [at, at]);
                     Persist(registry);
                     return new Branch(info.WorldId, built.World, at);

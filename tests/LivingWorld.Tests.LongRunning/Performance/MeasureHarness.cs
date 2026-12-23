@@ -55,6 +55,8 @@ public class MeasureHarness
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
         // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
     }
 
     /// <summary>LW_MEASURE_POP muda a população da medida de escala (padrão 1000); LW_MEASURE_SCALE_ONLY=1 pula vila e mundo ao vivo.</summary>

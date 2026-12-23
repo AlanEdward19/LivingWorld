@@ -76,6 +76,7 @@ public sealed partial class MultiverseService
         var registry = _store.Of(id) ?? Rebuild(id, world);
         registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
+        registry.InCosmos(id, world.Cosmos?.UniverseId);
         foreach (var gone in registry.Universes.Where(u => _library.Info(u.Id) is null && u.Id != id).ToArray()) registry.Remove(gone.Id); // apagado pelo menu
         return registry;
     }
@@ -91,6 +92,7 @@ public sealed partial class MultiverseService
         foreach (var info in _library.List().Where(w => w.WorldId == rootId || w.Line?.FileId == rootId).OrderBy(w => w.Line?.Branch ?? 0))
             registry.Add(info.WorldId, info.Line?.ParentId, info.Line is null ? UniverseKind.Foreign : UniverseKind.Branch, info.Name, info.Seed, origin,
                 (info.Line?.DivergeTick ?? 0) * WorldMillis.PerHour, info.CurrentDate * WorldMillis.PerHour);
+        foreach (var line in registry.Universes) registry.InCosmos(line.Id, world.Cosmos?.UniverseId); // todas da mesma origem: o mesmo céu
         if (registry.Find(id) is null)
             registry.Add(id, null, UniverseKind.Foreign, world.Name, world.Seed, origin, 0, world.CurrentDate.TotalMilliseconds);
         return registry;
@@ -174,7 +176,7 @@ public sealed partial class MultiverseService
             if (Registry() is not { } registry)
             {
                 long now = world.CurrentDate.TotalMilliseconds;
-                return [new UniverseView(_library.CurrentId, null, "foreign", world.Name, 0, now, now, Text(world.Seed), [], 1, 1, [0, 0, 0], true, ["root", "active"], 0, false)];
+                return [new UniverseView(_library.CurrentId, null, "foreign", world.Name, 0, now, now, Text(world.Seed), [], 1, 1, [0, 0, 0], true, ["root", "active"], 0, false, world.Cosmos?.UniverseId)];
             }
             return [.. registry.Universes.OrderBy(u => u.Id != registry.RootId).ThenBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => View(registry, u))];
         }
@@ -186,7 +188,7 @@ public sealed partial class MultiverseService
         return new UniverseView(u.Id, u.ParentId, MultiverseStore.KindOf(u), u.Name, u.DivergeMs, registry.NowMs(u), u.SimulatedToMs, Text(u.Seed), u.PackIds,
             anchors.Count, Math.Round(registry.Stability(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), 4), registry.PositionOf(u),
             u.Id == registry.ActiveId, [.. anchors.Select(Name)], _library.BytesOf(u.Id),
-            registry.IsLoose(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)));
+            registry.IsLoose(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), u.CosmosId);
     }
 
     /// <summary>A seed em texto: 64 bits não cabem no número de um cliente JSON.</summary>
@@ -261,6 +263,7 @@ public sealed partial class MultiverseService
             _library.CloseIdleFiles();
             var id = WorldIdentity.WorldIdFor(world.Seed);
             registry.Add(id, null, UniverseKind.Foreign, world.Name, world.Seed, world.Seed, 0, world.CurrentDate.TotalMilliseconds, request.PackIds);
+            registry.InCosmos(id, world.Cosmos?.UniverseId);
             registry.Append("created", [id], world.Name);
             Persist(registry);
             return View(registry, registry.Find(id)!);

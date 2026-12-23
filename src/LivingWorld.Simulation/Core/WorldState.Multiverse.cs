@@ -28,6 +28,7 @@ public sealed partial class WorldState
     internal void RestoreMultiverse(MultiverseState? state)
     {
         Multiverse = state;
+        _cosmos = null; // o céu sai da seed de origem, que a linhagem acabou de dizer
         if (state?.Lineage is { } lineage) _rng = new WorldRngRegistry(lineage.OriginSeed, Seed, _rng.Snapshot());
         CanonicalHashCache.MarkPropertyDirty(nameof(Multiverse));
     }

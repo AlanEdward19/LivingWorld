@@ -16,7 +16,7 @@ O bloco `Multiverse` do cenário liga tudo; ausente, mundo, hash e custo são os
 vivido sob demanda só grava a virada de mês. Nunca se poda um instante de que outra linha depende. A filha nasce do snapshot da mãe com ramo, linhagem e seed
 `H(seed da mãe, instante, intervenção)`; a intervenção leva um número do registro, então repetir abre outra linha.
 - **Sorteio com duas raízes**: a *sorte* (morrer, conceber, adoecer, brigar, o tempo de amanhã) sai da seed da
-  linha; o que é da *pessoa* (nome, genoma, estatura, hábito) sai da seed de origem. Sem isso, ou as linhas
+  linha; o que é da *pessoa* (nome, genoma, estatura, hábito) e o céu (#688) saem da seed de origem. Sem isso, ou as linhas
   seriam iguais, ou as pessoas trocariam de corpo. A lista é `BranchFortune`; finalidade esquecida fica na origem.
 - **Disco**: a filha mora no arquivo da raiz, sob o ramo dela, e os primeiros diffs têm por base o bloco da mãe.
   Quando o diff passa da metade da base, ela grava base própria. Se a mãe regrava o instante exato da

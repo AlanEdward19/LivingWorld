@@ -336,6 +336,29 @@ public class MultiverseServiceTests
         Assert.True(host.Enter(motherId).Entered);
     }
 
+    /// <summary>As linhas da mesma origem dividem o céu; o universo de outra seed tem o dele; sem o bloco, nenhum.</summary>
+    [Fact]
+    public void Lines_of_the_same_origin_share_the_cosmos_and_a_foreign_one_does_not()
+    {
+        using var host = new MultiverseHost();
+        host.World.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
+        host.Live(2);
+        var line = host.Service.Jump(DayMs, enter: true, null, "admin").Value!.Universe!;
+        var scenario = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "default.json")))!;
+        var bare = host.Service.CreateForeign(new(scenario.ToJsonString(), "Sem céu")).Value!;
+        (scenario["Seed"], scenario["Cosmos"]) = (991, new System.Text.Json.Nodes.JsonObject());
+        var foreign = host.Service.CreateForeign(new(scenario.ToJsonString(), "Longe"));
+        Assert.True(foreign.Ok, foreign.Error);
+
+        var root = host.Service.Universes()[0];
+        Assert.Equal(host.World.Cosmos!.UniverseId, root.CosmosId);
+        Assert.StartsWith("u-", root.CosmosId, StringComparison.Ordinal);
+        Assert.Equal(root.CosmosId, host.View(line.Id).CosmosId);
+        Assert.Null(bare.CosmosId);
+        Assert.StartsWith("u-", foreign.Value!.CosmosId, StringComparison.Ordinal);
+        Assert.NotEqual(root.CosmosId, foreign.Value.CosmosId);
+    }
+
     [Fact]
     public void Everything_survives_a_restart_from_disk()
     {

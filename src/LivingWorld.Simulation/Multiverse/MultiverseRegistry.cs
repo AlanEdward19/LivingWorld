@@ -83,6 +83,7 @@ public sealed class MultiverseRegistry
     public void Simulated(Guid id, long worldMs) => Change(id, r => r with { SimulatedToMs = Math.Max(r.SimulatedToMs, worldMs) });
 
     public void Rename(Guid id, string name) => Change(id, r => r with { Name = name });
+    public void InCosmos(Guid id, string? cosmosId) => Change(id, r => r with { CosmosId = cosmosId });
     public void Pin(Guid id, bool pinned) => Change(id, r => r with { Pinned = pinned });
 
     /// <summary>Ponto da #691: a incursão desgasta (ou alivia) a linha; 1 = no limite.</summary>

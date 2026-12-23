@@ -1,3 +1,5 @@
+using System.Text.Json;
+using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
@@ -292,5 +294,45 @@ public sealed class BranchLineTests : IDisposable
             }
             return [.. gone.Select(n => n.Id.Value).Order()];
         }
+    }
+
+    /// <summary>O céu é o do lugar, não o da história: a filha tem as mesmas estrelas, a mesma agenda, a poeira e o apagão que a mãe tinha, e a
+    /// pedra marcada para depois da separação cai nas duas no mesmo instante.</summary>
+    [Fact]
+    public void Child_line_has_the_same_sky_as_the_mother_and_the_same_impact_ahead()
+    {
+        var mother = NewWorld();
+        mother.UseCosmos(new CosmosRules
+        {
+            Events = new CosmosEventRules { Impacts = new ImpactRules { Declared = [new() { Id = "rock", AtDay = 30, Lat = 60, Lon = 90, DiameterM = 400, VelocityKmS = 20, WarningDays = 5 }] } },
+        });
+        _mother.Snapshot(mother, new BufferingWorldEventSink());
+        Run(_mother, mother, 9);
+        mother.SkyBook().Dust = [new LivingWorld.Simulation.Cosmos.DustVeil { Id = "velha", StartMs = 0, PeakCenti = 120 }];
+        mother.SkyBook().BlackoutUntilMs = 12 * Day * WorldMillis.PerHour;
+        Run(_mother, mother, 1);
+        string sky = JsonSerializer.Serialize(mother.Sky);
+        Assert.NotEmpty(mother.Sky!.Agenda!);
+
+        var (_, runner, child) = Fork(_root, mother, 1, 10 * Day, "admin-1");
+        var again = runner.LoadLatest()!;
+        foreach (var line in new[] { child, again })
+        {
+            Assert.NotEqual(mother.Seed, line.Seed);
+            Assert.Equal((mother.Cosmos!.UniverseId, mother.Cosmos.Seed), (line.Cosmos!.UniverseId, line.Cosmos.Seed));
+            Assert.Equal(sky, JsonSerializer.Serialize(line.Sky));
+            Assert.Equal(mother.Cosmos.Home.Bodies.Select(b => b.Orbit), line.Cosmos.Home.Bodies.Select(b => b.Orbit));
+            const long century = 100L * 360 * Day * WorldMillis.PerHour;
+            Assert.Equal(mother.Cosmos.Events.Window(0, century, _ => true).Select(e => (e.Id, e.StartMs, e.Magnitude)),
+                line.Cosmos.Events.Window(0, century, _ => true).Select(e => (e.Id, e.StartMs, e.Magnitude)));
+        }
+
+        Run(_mother, mother, 25);
+        Run(runner, again, 25);
+        var fell = Assert.Single(Falls(BranchId.Root));
+        Assert.Equal(fell, Assert.Single(Falls(new BranchId(1))));
+
+        IEnumerable<(long, string)> Falls(BranchId branch) =>
+            _repository.LoadEvents(branch).Where(e => e.Kind == nameof(WorldEventKind.AsteroidImpact)).Select(e => (e.Tick, e.Payload));
     }
 }
