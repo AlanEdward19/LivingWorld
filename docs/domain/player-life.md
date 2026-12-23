@@ -85,8 +85,9 @@ tira saúde; aí se alivia na rua e se lava no rio a pé ou com a água que sobr
 (Trabalhar, Comer) não é "sem ordem". Na luta e na forma que acaba ele fica, salvo pelo que mata (`player-combat.md`, #958). Nada novo é gravado.
 Quem não tem domicílio (chegou de fora, é cópia de alguém), conduzido ou não, ganha na primeira necessidade
 urgente um só dele, sem teto (`SoloHousehold`), que some quando casa. Se um jogador o conduz, o motor não o muda
-de cidade, não lhe ergue nem compra casa, e não o devolve ao agregado; a pensão do mês o acolhe se puder pagar. A família dele sem teto aceita casa vazia ou pensão; obra, só com outro adulto não conduzido (`BuildWorks`)
-(`lodging` em `GET /players/{id}/time`: o cliente diz onde mora e quanto paga).
+de cidade, não lhe ergue nem compra casa, e não o devolve ao agregado; a pensão do mês o acolhe se puder pagar
+(`lodging` em `GET /players/{id}/time`: o cliente diz onde mora e quanto paga). A família dele sem teto aceita casa
+vazia ou pensão; a obra, só com outro adulto não conduzido (`BuildWorks`).
 `GET /players/{id}/time`: `danger` (sede e fome na linha que acorda quem dorme; noite ao relento abaixo de
 zero) e `loss` (de quem, a causa e a frase: "morreu de sede"). O cliente só mostra. Testes: `BodyCare908Tests`.
 
