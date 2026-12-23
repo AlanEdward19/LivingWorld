@@ -136,6 +136,7 @@ public class WorldSnapshotTests
         world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default, new LivingWorld.Simulation.Population.Presence.EncounterLedger { NextId = 4, Items = [new() { Id = 3, Actor = 1, House = 2, Units = 5, DueTick = 90 }] }); // #68: sem a regra ou sem ida marcada some do snapshot
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
         world.SetTownYear([new(world.Npcs[0].City, "famine", WorldEventKind.Starvation, 2, 5, 9)]); // #827: ano sem série some do snapshot
+        world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
         world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3 }] }); // AD-197f: livro vazio some do snapshot
