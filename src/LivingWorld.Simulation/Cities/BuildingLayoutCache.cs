@@ -54,7 +54,7 @@ internal sealed class CachedBuildingLayout
 /// confere a dela a cada leitura (#154: antes a planta de antes do lote ficava até o mundo ser reaberto). A tabela fraca solta a planta junto com o prédio.
 /// #264: a obra do morador (<see cref="Building.Edit"/>) acrescenta células por cima; a planta de agora é refeita quando a versão da edição muda, e a de origem
 /// (<see cref="BaseOf"/>) não muda com a obra (o planejador de cômodos e de móveis trabalha nela). Gerar a planta a cada entrada de NPC era ~10% do tempo de
-/// tick (#154). Campo novo que a planta leia: some aqui e em <c>BuildingLayoutCacheTests</c>.
+/// tick (#154). Campo novo que a planta leia: some aqui; <c>BuildingLayoutCacheTests</c> o acha no código do gerador e reprova.
 /// <para>A leitura não tranca: o que se guarda é publicado inteiro e nunca muda depois. O alcance da conversa e o passo leem a planta milhares de
 /// vezes por hora de mundo, e a trava era metade do custo da leitura. Só gerar tranca.</para></summary>
 internal static class BuildingLayoutCache
@@ -81,6 +81,15 @@ internal static class BuildingLayoutCache
 
     private static readonly ConditionalWeakTable<Building, Holder> Cache = new();
 
+    /// <summary>#854: os defeitos que o cache cura, religados só por teste e só na thread dele, para provar que as réguas os pegam. A leitura
+    /// que acha a planta guardada não passa por aqui.</summary>
+    internal enum Defect { None, KeepsTheOldSide, ForgetsEveryRead }
+
+    [ThreadStatic] internal static Defect DefectForTests;
+
+    /// <summary>O que está guardado para o prédio (planta, porta e o que as segura), para a régua de peso. Nulo: nada ainda.</summary>
+    internal static object? StoredFor(Building building) => Cache.TryGetValue(building, out var holder) ? holder : null;
+
     /// <summary>A planta de agora, com a obra do morador.</summary>
     public static CachedBuildingLayout Of(Building building) => EntryOf(building).Layout;
 
@@ -94,6 +103,7 @@ internal static class BuildingLayoutCache
         var holder = Cache.GetOrCreateValue(building);
         int? orientation = building.Orientation;
         if (holder.Door is { } known && known.Orientation == orientation) return known.Value;
+        if (DefectForTests == Defect.KeepsTheOldSide && holder.Door is { } old) return old.Value;
         var (door, facing) = Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(building));
         holder.Door = new DoorEntry(orientation, door, facing);
         return (door, facing);
@@ -115,9 +125,12 @@ internal static class BuildingLayoutCache
         {
             var known = holder.Plan;
             if (known is not null && known.Orientation == orientation && known.Version == version) return known;
+            if (DefectForTests == Defect.KeepsTheOldSide && known is not null) return known;
             var origin = known is not null && known.Orientation == orientation ? known.Origin : new CachedBuildingLayout(BuildingLayoutGenerator.GenerateBase(building));
             var layout = building.Edit is null ? origin : new CachedBuildingLayout(BuildingLayoutGenerator.Generate(building));
-            return holder.Plan = new Entry(orientation, version, origin, layout);
+            var entry = new Entry(orientation, version, origin, layout);
+            if (DefectForTests != Defect.ForgetsEveryRead) holder.Plan = entry;
+            return entry;
         }
     }
 }
