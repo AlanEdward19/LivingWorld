@@ -3,48 +3,48 @@
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 3650,
-    "CanonicalHash": "6b8d70f1511bd33f78ca256ab2ac197c606f883411d5f20d922be100f10e26cb"
+    "CanonicalHash": "98143433e58c4583d4618258b38592f1bbeefc34c7d131c58655bd6610f54a4d"
   },
   {
     "Scenario": "default",
     "Seed": 43,
     "Ticks": 3650,
-    "CanonicalHash": "a2fe2aefa96ed1d6037db0d4bdc100c7c58295de83f9c30f96d9f31d3f93ad5a"
+    "CanonicalHash": "c2ed8b43306e0d5f66b9e6e7aa12bed18a3808d2e5d1ed4af1d83596ca40684b"
   },
   {
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 100,
-    "CanonicalHash": "4c64fc9b5fab3183a5a18ddf6ad892ac2714466604a5946f16f20941ee047dc2"
+    "CanonicalHash": "3fdc5bf1906799c0063fb19a047e79f49634239a8b99062831b5c006b9cef681"
   },
   {
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 17280,
+    "CanonicalHash": "6d732833da91d4dea213fef02dbe1dfca79c7f088f434130b8ea51316cf424aa"
+  },
+  {
+    "Scenario": "disease-evolution-off",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "9f32dc6bbb9cb49445fdaea703c694fac0f0ce011d34f5ad65aebcefcf1d7c4b"
+  },
+  {
+    "Scenario": "disease-evolution-off",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "44ba938afcea83b1e5524ec88266d125a168bd606830796e9182cd3a6ea1beb1"
+  },
+  {
+    "Scenario": "household-care-off",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "6b8d70f1511bd33f78ca256ab2ac197c606f883411d5f20d922be100f10e26cb"
+  },
+  {
+    "Scenario": "household-care-off",
+    "Seed": 42,
+    "Ticks": 17280,
     "CanonicalHash": "97832bcd206221c0eaa21ad93a35e898be247a9f499a4503c4e5a371893005a6"
-  },
-  {
-    "Scenario": "disease-evolution-off",
-    "Seed": 42,
-    "Ticks": 3650,
-    "CanonicalHash": "4e2ff772ff20aae224ac74f793d39f4d56e9581a618790767612eeb42eab8f0a"
-  },
-  {
-    "Scenario": "disease-evolution-off",
-    "Seed": 42,
-    "Ticks": 17280,
-    "CanonicalHash": "176ce860bb3fe3f93a09eb141e49ddefab26d316ca9582231c9e4bee548934b4"
-  },
-  {
-    "Scenario": "household-care-off",
-    "Seed": 42,
-    "Ticks": 3650,
-    "CanonicalHash": ""
-  },
-  {
-    "Scenario": "household-care-off",
-    "Seed": 42,
-    "Ticks": 17280,
-    "CanonicalHash": ""
   }
 ]
