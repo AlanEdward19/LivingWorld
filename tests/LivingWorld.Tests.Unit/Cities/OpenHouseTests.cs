@@ -27,7 +27,7 @@ public class OpenHouseTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) World(ulong seed = 4, Func<OpenHouseRules, OpenHouseRules?>? rules = null)
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", seed, r => r with { OpenHouses = (rules ?? (x => x))(r.OpenHouses!) });
+        var (world, clock) = MenuWorlds.Load("vila-pequena", seed, streets: r => r with { OpenHouses = (rules ?? (x => x))(r.OpenHouses!) });
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
