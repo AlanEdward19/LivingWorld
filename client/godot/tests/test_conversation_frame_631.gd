@@ -113,13 +113,14 @@ func test_t_the_engine_accepts_opens_with_whoever_answers_by_name() -> void:
 	app.queue_free()
 
 
-func test_inside_a_house_the_room_camera_keeps_its_heading() -> void:
+## #665: dentro de casa a câmera de cômodo também vê o par de lado (as medidas na casa do menu estão em `test_talk_inside_665.gd`).
+func test_inside_a_house_the_room_camera_sees_the_pair_from_the_side() -> void:
 	var app = await _player_app()
 	app.stage.active = true
 	app.rig.yaw = 0.3
-	app.frame_conversation(8)
-	eq(app.rig.yaw, 0.3, "dentro de casa a câmera de cômodo já põe os dois de cima: girar a diagonalizaria e a afastaria")
-	check(app.rig.scene_framing, "mas mira o meio do par")
+	app.frame_conversation(8) # o Beto está em +z da Ana: de lado é olhar para +x ou -x
+	check(absf(cos(app.rig.yaw)) < 0.001, "o par visto de lado: %.2f" % app.rig.yaw)
+	check(app.rig.scene_framing, "a câmera mira o meio do par")
 	app._unframe_conversation()
 	app.stage.active = false
 	app.queue_free()

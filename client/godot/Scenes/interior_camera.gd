@@ -54,14 +54,15 @@ static func default_pitch(entry: Array, eye: Vector3 = Vector3.INF) -> float:
 
 ## Distância até a câmera (unidades): a que enquadra a planta (FILL do campo de visão) e passa por cima do topo das paredes com folga.
 ## `zoom` multiplica (rodinha: 0,4 a 1,8); `third_arm` é o braço de rua, que dá o teto.
-static func arm_for(eye: Vector3, pitch: float, entry: Array, zoom: float, third_arm: float, back: Vector3 = Vector3.ZERO) -> float:
+## `limit` (#665): o braço que a conversa aceita antes do zoom (`talk_limit`); por cima das paredes ele passa sempre.
+static func arm_for(eye: Vector3, pitch: float, entry: Array, zoom: float, third_arm: float, back: Vector3 = Vector3.ZERO, limit: float = INF) -> float:
 	var box: AABB = entry[1]
 	var down := maxf(sin(-pitch), MIN_SIN)
 	var fit := span(entry, eye) * FILL * 0.5 / tan(deg_to_rad(FOV_DEG) * 0.5)
 	if back != Vector3.ZERO and eye != Vector3.INF:
 		fit = fit_arm(eye, back, focus(eye, entry))
-	var over := (box.end.y + Grid.units(CLEARANCE_M) - eye.y) / down
-	return minf(maxf(fit, over), third_arm * CAP_RATIO) * zoom # #268: o teto vale antes do zoom (a rodinha sempre aproxima)
+	var over := (box.end.y + Grid.units(CLEARANCE_M if is_inf(limit) else TALK_CLEARANCE_M) - eye.y) / down
+	return minf(maxf(minf(fit, limit), over), third_arm * CAP_RATIO) * zoom # #268: o teto vale antes do zoom (a rodinha sempre aproxima)
 
 
 ## #268: o braço que põe os quatro cantos do chão do cômodo (com a folga `ROOM_PAD_M`) dentro do campo de visão (vertical `FOV_DEG`, tela `ASPECT`, com a sobra
@@ -87,8 +88,8 @@ static func fit_arm(eye: Vector3, back: Vector3, room: AABB) -> float:
 ## `others` são as outras entradas (prédios vizinhos): a câmera não entra na casca deles. #453: se o braço teria de encurtar (vizinho colado,
 ## borda da casa), o braço gira para o lado aberto (`swing`, radianos somados ao giro da câmera) antes de encurtar; `swing_was` é o giro de antes
 ## (fica do mesmo lado enquanto servir: nada de vaivém).
-static func plan(eye: Vector3, back: Vector3, pitch: float, entry: Array, zoom: float, third_arm: float, others: Array, min_arm: float, swing_was: float = 0.0) -> Dictionary:
-	var arm := arm_for(eye, pitch, entry, zoom, third_arm, back)
+static func plan(eye: Vector3, back: Vector3, pitch: float, entry: Array, zoom: float, third_arm: float, others: Array, min_arm: float, swing_was: float = 0.0, limit: float = INF) -> Dictionary:
+	var arm := arm_for(eye, pitch, entry, zoom, third_arm, back, limit)
 	var best := _free_arm(eye, back, arm, entry, others, min_arm)
 	var swing := 0.0
 	if best < arm * SWING_KEEP:
@@ -97,7 +98,7 @@ static func plan(eye: Vector3, back: Vector3, pitch: float, entry: Array, zoom: 
 			var found := false
 			for side in ([1.0, -1.0] if swing_was >= 0.0 else [-1.0, 1.0]):
 				var turned := Basis(Vector3.UP, deg_to_rad(step) * side) * back
-				var want := arm_for(eye, pitch, entry, zoom, third_arm, turned)
+				var want := arm_for(eye, pitch, entry, zoom, third_arm, turned, limit)
 				var free := _free_arm(eye, turned, want, entry, others, min_arm)
 				if free / maxf(want, 0.001) > ratio + 0.05:
 					ratio = free / maxf(want, 0.001)
@@ -109,6 +110,17 @@ static func plan(eye: Vector3, back: Vector3, pitch: float, entry: Array, zoom: 
 			if found:
 				break
 	return {"arm": maxf(best, min_arm), "lift": 0.0, "shoulder": 0.0, "room": true, "indoor": true, "pitch": default_pitch(entry, eye), "swing": swing}
+
+
+const TALK_ARM := 3.0 ## #665: unidades: até aqui um adulto tem uns 170 px dos 900 da tela com a vista da cena; quem é menor pede mais perto, na proporção
+const TALK_CLEARANCE_M := 0.8 ## a câmera da conversa passa mais rente ao topo das paredes: com a criança ela chega mais perto
+const TALK_GROW := 1.05 ## o braço de antes do giro da conversa só cresce até isto (o aceite pede 10%)
+
+
+## #665: o braço máximo (antes do zoom) com o par da conversa visto de lado: girar a câmera de cômodo a afastaria para caber o cômodo inteiro na
+## diagonal; na conversa quem manda é o par. `before` é o braço livre no rumo de antes do giro; `scale`, a do menor dos dois corpos.
+static func talk_limit(before: float, scale: float) -> float:
+	return minf(before * TALK_GROW, TALK_ARM * scale)
 
 
 const SWING_KEEP := 0.85 ## #453: o braço livre abaixo desta fração do enquadramento faz o braço girar para o lado aberto

@@ -130,6 +130,8 @@ var _indoor_k := 1.0 ## 1 = ombro de rua; INDOOR_SHOULDER dentro de casa (suave)
 var _indoor_fov := 0.0
 const SCENE_PITCH := deg_to_rad(-58.0) ## #246: durante um uso ou interação em casa a vista fica mais a prumo: parede e móvel da frente não cobrem os corpos
 var scene_framing := false ## #246: o corpo está num uso/interação (o app liga); só vale dentro de casa
+var _talk_from := NAN ## #665: o rumo antes de a conversa girar a câmera de cômodo (NAN = a cena não girou)
+var _talk_limit := INF ## o braço que a conversa aceita (`InteriorCamera.talk_limit`), medido uma vez no rumo de antes
 var framing_with: Node3D = null ## #246: o parceiro da interação: a câmera enquadra o ponto médio dos dois
 var _indoor_pitch := deg_to_rad(-45.0) ## #250: o olhar de dentro de casa (o mouse o ajusta); o de rua, `pitch`, fica guardado para a saída
 var _int_k := 0.0 ## 0 = olhar de rua; 1 = olhar de dentro de casa (suave)
@@ -307,7 +309,11 @@ func _advance_view(delta: float) -> void:
 
 ## Escala do corpo seguido (a que a altura do motor deu ao boneco); sem corpo, o adulto mediano.
 func body_scale() -> float:
-	return following.scale.y if following != null and is_instance_valid(following) and following.scale.y > 0.0 else 1.0
+	return scale_of(following)
+
+
+static func scale_of(body: Node3D) -> float:
+	return body.scale.y if body != null and is_instance_valid(body) and body.scale.y > 0.0 else 1.0
 
 
 ## #538: do centro da cabeça aos olhos, em unidades da grade, pelo corpo.
@@ -337,6 +343,17 @@ func scene_pitch() -> float:
 func set_scene_framing(on: bool, partner: Node3D = null) -> void:
 	scene_framing = on
 	framing_with = partner if on else null
+	if framing_with == null:
+		_talk_from = NAN
+		_talk_limit = INF
+
+
+## #665: a conversa dentro de casa: a câmera gira para `side_yaw` (o par de lado) sem se afastar mais do que estava.
+func frame_talk(partner: Node3D, side_yaw: float) -> void:
+	set_scene_framing(true, partner)
+	if is_nan(_talk_from): # o motor pode reabrir a mesma conversa: o rumo de antes é o da primeira vez
+		_talk_from = yaw
+	yaw = side_yaw
 
 
 ## Menor inclinação do olhar de rua (rad). Dentro de casa o mouse ajusta `_indoor_pitch` (faixa de InteriorCamera), não este.
@@ -625,11 +642,14 @@ func _spring_arm(delta: float) -> void:
 	var boxes: Array = blockers.call()
 	var eye := target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var cap := third_distance() * third_scale
-	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal)
+	if _indoor and not is_nan(_talk_from) and is_inf(_talk_limit): # #665: o braço que havia no rumo de antes, uma conta só por conversa
+		var before := plan_third(eye, _talk_from, scene_pitch(), third_distance(), boxes, body_scale(), _in_room, _swing_goal)
+		_talk_limit = InteriorCamera.talk_limit(float(before.arm), minf(body_scale(), scale_of(framing_with)))
+	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal, _talk_limit)
 	var now_indoor := bool(plan.get("indoor", false))
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele
 		_indoor_pitch = float(plan.pitch)
-		plan = plan_third(eye, view_yaw, scene_pitch(), cap, boxes, body_scale(), _in_room, _swing_goal)
+		plan = plan_third(eye, view_yaw, scene_pitch(), cap, boxes, body_scale(), _in_room, _swing_goal, _talk_limit)
 	if now_indoor != _indoor:
 		_trans = INDOOR_TRANSITION_S
 	_in_room = bool(plan.get("room", false))
@@ -731,12 +751,12 @@ static func third_options(scale: float) -> Array:
 ## qualquer caixa; senão o de maior caminho (empate: o menos deslocado), com a subida mínima de quem ficou colado ao corpo.
 ## Cada entrada de `boxes` é [id, caixa] ou [id, caixa, casca]: a caixa diz onde o corpo está; a casca (caixa + beiral e cumeeira do
 ## telhado) é o que a câmera não pode tocar. Corpo dentro de um prédio: câmera acima da casca (AD-197s), nunca dentro das paredes.
-static func plan_third(eye: Vector3, yaw: float, pitch: float, length: float, boxes: Array, scale: float = 1.0, was_room: bool = false, swing_was: float = 0.0) -> Dictionary:
+static func plan_third(eye: Vector3, yaw: float, pitch: float, length: float, boxes: Array, scale: float = 1.0, was_room: bool = false, swing_was: float = 0.0, limit: float = INF) -> Dictionary:
 	var back := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3(0, 0, 1)
 	var inner := interior_entry(eye, boxes) # #227: a casa em foco (sem casca de prédio)
 	if not inner.is_empty(): # #250: de dentro, a câmera sobe e olha o cômodo em diagonal (parede e móvel no caminho ficam translúcidos)
 		var others: Array = boxes.filter(func(entry): return not (entry.size() > 4 and bool(entry[4])))
-		return InteriorCamera.plan(eye, back, pitch, inner, length / third_distance(), third_distance(), others, min_arm(), swing_was)
+		return InteriorCamera.plan(eye, back, pitch, inner, length / third_distance(), third_distance(), others, min_arm(), swing_was, limit)
 	var room := roof_lift(eye, boxes)
 	if room > 0.0:
 		# histerese (AD-197s3): quem já está no cômodo só sai com 15% a menos de espaço; quem está em cima só entra com 15% a mais

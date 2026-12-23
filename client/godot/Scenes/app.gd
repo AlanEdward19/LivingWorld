@@ -2148,6 +2148,7 @@ func talk_to(id: int) -> void:
 
 
 const TALK_TURN := deg_to_rad(50.0) ## #631: a 3ª pessoa olha o par de lado (50° do eixo entre os dois): os dois corpos inteiros, nenhum atrás do outro
+const TALK_TURN_INSIDE := deg_to_rad(90.0) ## #665: dentro de casa a vista é de cima (o par se separa na tela só pelo lado): de lado por inteiro
 var _talk_framed := false
 
 
@@ -2161,16 +2162,16 @@ func talk_actor(id: int) -> Node3D:
 
 
 ## #631: o rumo da câmera para a conversa: na 1ª pessoa, o olhar em quem fala; na 3ª, o par visto de lado (TALK_TURN do eixo do corpo ao
-## outro, para o lado mais perto do olhar de agora; só na rua). `own` e `other` em x/z do mundo.
-static func talk_yaw(own: Vector2, other: Vector2, current: float, first: bool) -> float:
+## outro, para o lado mais perto do olhar de agora; `turn` é TALK_TURN_INSIDE na câmera de cômodo). `own` e `other` em x/z do mundo.
+static func talk_yaw(own: Vector2, other: Vector2, current: float, first: bool, turn: float = TALK_TURN) -> float:
 	var toward := other - own
 	if toward.length() < 0.001:
 		return current
 	var straight := yaw_toward(toward)
 	if first:
 		return straight
-	var left := straight + TALK_TURN
-	var right := straight - TALK_TURN
+	var left := straight + turn
+	var right := straight - turn
 	return left if absf(wrapf(left - current, -PI, PI)) <= absf(wrapf(right - current, -PI, PI)) else right
 
 
@@ -2180,9 +2181,13 @@ func frame_conversation(id: int) -> void:
 	var other := talk_actor(id)
 	if own == null or other == null or own == other or rig == null or rig.mode == rig.ISO:
 		return
-	rig.set_scene_framing(true, other)
-	if rig.mode == rig.FIRST or stage == null or not stage.active: # dentro da casa a câmera de cômodo (#268) já põe os dois de cima: girar a diagonaliza e a afasta
-		rig.yaw = talk_yaw(Vector2(own.position.x, own.position.z), Vector2(other.position.x, other.position.z), rig.yaw, rig.mode == rig.FIRST)
+	var own_at := Vector2(own.position.x, own.position.z)
+	var other_at := Vector2(other.position.x, other.position.z)
+	if rig.mode == rig.THIRD and stage != null and stage.active: # #665: a câmera de cômodo vê o par de lado e fica à distância em que estava
+		rig.frame_talk(other, talk_yaw(own_at, other_at, rig.yaw, false, TALK_TURN_INSIDE))
+	else:
+		rig.set_scene_framing(true, other)
+		rig.yaw = talk_yaw(own_at, other_at, rig.yaw, rig.mode == rig.FIRST)
 	_talk_framed = true
 
 
