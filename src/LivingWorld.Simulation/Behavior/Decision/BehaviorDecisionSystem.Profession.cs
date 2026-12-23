@@ -34,6 +34,8 @@ public sealed partial class BehaviorDecisionSystem
         if (stage != LifeStage.Adult || !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return; // #532 (AD-375): nem antes da idade de ofício
         if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox) o emprego é o da carreira (jornal, candidatura): a vaga do prédio não é tomada pela troca de ofício
 
+        if (npc.ControllerId is not null && npc.Employer is not null) return; // #923: largar o emprego é de quem conduz
+
         long now = ctx.CurrentTick;
         long cooldown = (long)JobChangeCooldownDays * world.CurrentDate.Calendar.HoursPerDay;
         if (npc.LastJobChangeTick is { } lastChange && now - lastChange < cooldown) return;

@@ -373,6 +373,7 @@ public static class SiteWork
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
                 if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
+                if (npc.ControllerId is not null && npc.Employer is not null) continue; // #923: largar o emprego pela obra é de quem conduz
                 if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
                 double value = OfferValue(world, npc, site);
                 if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));

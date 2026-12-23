@@ -60,6 +60,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     /// casa que dependa dele (filho dele na casa, ou casa sem outro adulto com criança).</summary>
     private static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now)
     {
+        if (npc.ControllerId is not null) return false; // #923: ir embora é de quem conduz
         if (npc.Employer is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;

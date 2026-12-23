@@ -102,6 +102,13 @@ public sealed class CourtshipSystem : ISimulationSystem
             return;
         }
 
+        // #923: o namoro já vinha quando um jogador assumiu um dos dois: o casamento espera, mês a mês, até ele soltar o corpo
+        if (a.ControllerId is not null || b.ControllerId is not null)
+        {
+            ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerMonth, Name, evt.Payload!);
+            return;
+        }
+
         // AD-158: no fim do namoro a posse vaga pode ter ido a outro casal; sem do que viver, não casam
         if (!Holdings.HasLivelihood(world, a, b))
         {
@@ -446,12 +453,14 @@ public sealed class CourtshipSystem : ISimulationSystem
 
     private static bool IsSeekerEligible(Npc npc, WorldState world, LifeStageRules lifeStageRules, WorldDate now) =>
         npc.IsAlive
+        && npc.ControllerId is null // #923: cortejar e aceitar corte são de quem conduz
         && IsAdult(npc, lifeStageRules, now)
         && IsSingle(npc, world)
         && npc.CourtingWith is null;
 
     private static bool IsCandidateEligible(Npc npc, WorldState world, LifeStageRules lifeStageRules, WorldDate now) =>
         npc.IsAlive
+        && npc.ControllerId is null // #923: cortejar e aceitar corte são de quem conduz
         && IsAdult(npc, lifeStageRules, now)
         && IsSingle(npc, world)
         && npc.CourtingWith is null;

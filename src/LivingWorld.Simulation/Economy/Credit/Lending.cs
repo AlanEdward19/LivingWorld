@@ -54,6 +54,7 @@ internal static class Lending
 
         LoanOffer? From(Npc lender, bool kin, string kind)
         {
+            if (lender.ControllerId is not null) return null; // #923: emprestar o próprio dinheiro é de quem conduz
             if (badDebtor && !(kin && book?.DefaultedSince(borrower.Id.Value, memory, exceptAgainst: lender.Id.Value) == false)) { why?.Reach(LendRefusal.Infamy); return null; }
             if (infamous && !kin) { why?.Reach(LendRefusal.Infamy); return null; }
             long free = lender.Wallet.Amount - VentureCapital.ReserveOf(world, venture, lender);

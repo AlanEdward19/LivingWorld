@@ -145,6 +145,7 @@ public sealed class UnionSystem : ISimulationSystem
             return false;
         }
 
+        if (self.ControllerId is not null) return false; // #923: começar um caso é de quem conduz
         double lovelessness = Math.Clamp(2 * (1 - Love(world, self, spouse) / Scale), 0, 2);
         double chance = rules.AffairPerYear / world.Calendar.MonthsPerYear * Propensity(self.Personality) * lovelessness;
         if (rng.NextDouble() >= chance) return false;
@@ -171,7 +172,7 @@ public sealed class UnionSystem : ISimulationSystem
         {
             if (relations[i].Affection < bestAffection) continue;
             if (world.FindNpc(targets[i]) is not { IsAlive: true } other || other.Id == spouse.Id || other.Sex == self.Sex) continue;
-            if (InAffair(world, other) || other.City != self.City) continue;
+            if (InAffair(world, other) || other.City != self.City || other.ControllerId is not null) continue; // #923: aceitar também
             if (!world.PopulationRules.IsMarriageableAge(other.Sex, other.AgeYears(now))) continue;
             if (!world.Relationships.TryGetValue(new RelationshipKey(other.Id, self.Id), out var back) || back.Affection < rules.AffairAffectionMin) continue;
             if (Kinship.IsTaboo(world, self, other)) continue;
@@ -234,13 +235,14 @@ public sealed class UnionSystem : ISimulationSystem
         var b = betrayed.Personality;
         double temper = (b.Impulsivity / 50.0) * ((Scale - b.Agreeableness) / 50.0) * (0.5 + (Scale - b.EmotionalStability) / Scale)
             * LivingWorld.Simulation.Population.Body.Endocrine.AggressionFactor(world, betrayed, now); // AD-139: testosterona
-        bool violence = rng.NextDouble() < Math.Clamp(rules.ViolenceChance * temper, 0, 1);
+        bool own = betrayed.ControllerId is null; // #923: bater e separar-se são de quem conduz; a mágoa fica
+        bool violence = rng.NextDouble() < Math.Clamp(rules.ViolenceChance * temper, 0, 1) && own;
         if (violence) unfaithful.SetHealth(Math.Max(1, unfaithful.Health - rules.ViolenceHarm));
 
         var u = unfaithful.Personality;
         double leave = rules.AdulterySeparation * (1.5 - b.Agreeableness / Scale) * (1.5 - b.Loyalty / Scale)
             * (1.5 - u.Agreeableness / Scale);
-        bool separate = rng.NextDouble() < Math.Clamp(leave, 0, 1);
+        bool separate = rng.NextDouble() < Math.Clamp(leave, 0, 1) && own;
         string outcome = (violence, separate) switch
         {
             (true, true) => "violencia_separacao",
@@ -261,6 +263,7 @@ public sealed class UnionSystem : ISimulationSystem
     /// (impulsivo, pouco leal, que arrisca) e pelas amarras (filho pequeno, não ter como se manter).</summary>
     private static bool TryLeave(WorldState world, TickContext ctx, UnionRules rules, Npc self, Npc spouse, long month)
     {
+        if (self.ControllerId is not null) return false; // #923: deixar o casamento é de quem conduz (o outro ainda pode deixá-lo)
         double love = Love(world, self, spouse);
         if (love >= rules.LoveLostBelow) return false;
 
