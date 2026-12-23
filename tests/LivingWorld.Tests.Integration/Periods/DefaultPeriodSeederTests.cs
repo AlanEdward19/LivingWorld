@@ -292,6 +292,62 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#688: o preset antigo e nunca editado (região de 5 células, sem ritmo, clima nem hora de começo de hoje) também ganha o universo, e a
+    /// região dele fica como estava.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_the_universe_to_an_old_preset_nobody_edited()
+    {
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        foreach (var key in new[] { "Cosmos", "Players", "StartHour", "Climate", "Rhythm" }) old.Remove(key);
+        old["RoutineSlots"] = new JsonArray();
+        old["RegionSize"] = 5;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!;
+        Assert.NotNull(upgraded["Cosmos"]);
+        Assert.NotNull(upgraded["Players"]);
+        Assert.Equal(5, (int)upgraded["RegionSize"]!);
+    }
+
+    /// <summary>#209 e #688: o preset gravado antes dos dois blocos ganha os dois numa partida só, numa versão nova.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_a_stored_preset_without_the_player_block_and_the_universe_both_at_once()
+    {
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        var old = today.DeepClone().AsObject();
+        Assert.True(old.Remove("Players") && old.Remove("Cosmos"), "o preset de hoje traz os dois blocos");
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+
+        var first = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(2, first.Version);
+        Assert.True(JsonNode.DeepEquals(today, JsonNode.Parse(first.PayloadJson)), "os dois blocos entram na primeira partida");
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        Assert.Equal(2, repository.FindLatestVersion(FirstPresetId())!.Version);
+    }
+
     /// <summary>#688: o preset que alguém editou, mesmo guardado com o nome do preset, não é regravado para ganhar o universo.</summary>
     [Fact]
     public void SeedIfEmpty_does_not_give_the_universe_to_a_preset_someone_edited()
@@ -425,6 +481,33 @@ public class DefaultPeriodSeederTests
         Assert.True(upgraded["Rhythm"]?["Shifts"] is JsonArray { Count: > 0 });
         upgraded.Remove("Rhythm");
         old.Remove("RoutineSlots");
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    [Fact]
+    public void SeedIfEmpty_gives_a_stored_preset_without_the_player_block_what_the_possessor_does_not_know_as_a_new_version()
+    {
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        Assert.True(old.Remove("Players"), "o preset de hoje traz o bloco");
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        Assert.NotNull(upgraded["Players"]?["Possession"]?["Knowledge"]);
+        upgraded.Remove("Players");
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
