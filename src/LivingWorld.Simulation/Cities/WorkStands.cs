@@ -13,7 +13,9 @@ namespace LivingWorld.Simulation.Cities;
 /// #253: na lavoura cada lavrador tem um canteiro (<see cref="LivingWorld.Domain.Population.PlayerRules.FieldPlotCells"/> de lado, um por canteiro),
 /// num reticulado alinhado à planta e até <see cref="MaxFieldRing"/> anéis: a turma fica espalhada pelo campo, a metros uma da outra, não num bloco.
 /// AD-291: a lavoura grande é vários campos (<see cref="LivingWorld.Domain.Population.PlayerRules.FieldCrew"/> lavradores cada), com uma faixa da
-/// mesma largura entre dois campos (pousio, sebe, caminho); um campo enche antes do próximo, e a turma de cada campo trabalha junta.</summary>
+/// mesma largura entre dois campos (pousio, sebe, caminho); um campo enche antes do próximo, e a turma de cada campo trabalha junta.
+/// #674 (AD-428): o quintal cercado e o caminho da porta das casas não são campo nem chão de ofício, e só é campo o chão a que se chega da porta
+/// da lavoura sem pular cerca nem atravessar casa.</summary>
 internal static class WorkStands
 {
     /// <summary>Até onde, em células a partir da planta, o campo e o chão em volta alcançam.</summary>
@@ -35,7 +37,7 @@ internal static class WorkStands
     {
         public long Version { get; } = version;
         public int Buildings { get; } = buildings;
-        public HashSet<CellCoord>? Blocked { get; set; }
+        public Taken? Blocked { get; set; }
         public Dictionary<(long Building, int Wanted), CellCoord[]> Stands { get; } = [];
     }
 
@@ -61,23 +63,51 @@ internal static class WorkStands
         return derived.Stands[(building.Id.Value, wanted)] = Of(world, building, workplace, derived.Blocked, wanted);
     }
 
-    /// <summary>Células (mundo) cobertas por planta de prédio: ali não é campo.</summary>
-    internal static HashSet<CellCoord> BlockedCells(WorldState world)
+    /// <summary>O chão que já tem dono: o que não se atravessa (planta de prédio, quintal cercado) e o caminho de porta, por onde se passa
+    /// mas onde ninguém fica trabalhando.</summary>
+    internal sealed record Taken(HashSet<CellCoord> Closed, HashSet<CellCoord> Paths)
     {
-        var blocked = new HashSet<CellCoord>();
+        public bool Contains(CellCoord cell) => Closed.Contains(cell) || Paths.Contains(cell);
+    }
+
+    /// <summary>Células (mundo) cobertas por planta de prédio, quintal cercado (#674) ou caminho de porta: ali não é campo.</summary>
+    internal static Taken BlockedCells(WorldState world)
+    {
+        var closed = new HashSet<CellCoord>();
         foreach (var building in world.Buildings)
         {
             if (building.Position is not { } origin) continue;
             foreach (var cell in BuildingFootprintGenerator.Generate(building))
-                blocked.Add(new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y));
+                closed.Add(new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y));
         }
 
-        return blocked;
+        var yards = Layout.YardMap.Of(world, long.MaxValue);
+        closed.UnionWith(yards.Fenced.Keys);
+        return new Taken(closed, yards.Paths);
+    }
+
+    /// <summary>#674: as células a que se chega a pé da soleira da lavoura sem pular cerca nem atravessar casa, até <paramref name="reach"/>
+    /// células da caixa da planta (e uma folga para dar a volta); nulo se a soleira está fechada (aí vale o campo inteiro).</summary>
+    private static HashSet<CellCoord>? Walkable(WorldState world, Building building, CellCoord origin, Taken blocked, int minX, int minY, int maxX, int maxY, int reach)
+    {
+        const int Slack = 8;
+        int x0 = minX - reach - Slack, y0 = minY - reach - Slack, x1 = maxX + reach + Slack, y1 = maxY + reach + Slack;
+        var (door, facing) = BuildingLayoutCache.DoorOf(building);
+        var start = new CellCoord(origin.X + door.X + facing.X, origin.Y + door.Y + facing.Y);
+        if (blocked.Closed.Contains(start) || !world.Map.TryGetCell(start, out _)) return null;
+        var seen = new HashSet<CellCoord> { start };
+        var queue = new Queue<CellCoord>([start]);
+        while (queue.TryDequeue(out var at))
+            foreach (var next in (ReadOnlySpan<CellCoord>)[new(at.X, at.Y + 1), new(at.X + 1, at.Y), new(at.X, at.Y - 1), new(at.X - 1, at.Y)])
+                if (next.X >= x0 && next.X <= x1 && next.Y >= y0 && next.Y <= y1 && !blocked.Closed.Contains(next)
+                    && world.Map.TryGetCell(next, out _) && seen.Add(next))
+                    queue.Enqueue(next);
+        return seen;
     }
 
     /// <summary>Postos do prédio em coordenadas do mundo, do mais perto ao mais longe: o campo (lavoura) ou o piso do térreo e depois
     /// o chão em volta. Há células até caber <paramref name="wanted"/> pessoas na lotação, ou até <see cref="MaxRing"/>.</summary>
-    internal static CellCoord[] Of(WorldState world, Building building, Workplace workplace, HashSet<CellCoord> blocked, int wanted)
+    internal static CellCoord[] Of(WorldState world, Building building, Workplace workplace, Taken blocked, int wanted)
     {
         if (building.Position is not { } origin) return [];
         int crowd = LimitOf(world, workplace);
@@ -98,6 +128,7 @@ internal static class WorkStands
         }
 
         var streets = StreetCellsNear(world, building);
+        var walkable = plot > 1 && !world.StreetRules.OpenYards ? Walkable(world, building, origin, blocked, minX, minY, maxX, maxY, maxRing) : null;
         var onStreet = new List<CellCoord>();
         var layout = FieldLayoutOf(world, workplace);
         // AD-291: os canteiros de cada campo, na ordem em que o campo aparece (o mais perto primeiro), até a turma do campo
@@ -120,7 +151,7 @@ internal static class WorkStands
                         if (fields.TryGetValue(key, out inField) && inField.Count >= layout.Crew) continue; // o campo já tem a turma inteira
                     }
                     var cell = new CellCoord(x, y);
-                    if (blocked.Contains(cell) || !world.Map.TryGetCell(cell, out var terrain) || terrain.HasWater) continue;
+                    if (blocked.Contains(cell) || (walkable is not null && !walkable.Contains(cell)) || !world.Map.TryGetCell(cell, out var terrain) || terrain.HasWater) continue;
                     if (streets is not null && streets.Contains(cell)) { onStreet.Add(cell); continue; }
                     plots++;
                     if (fields is null) { result.Add(cell); continue; }

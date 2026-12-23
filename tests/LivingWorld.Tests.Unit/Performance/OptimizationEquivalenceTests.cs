@@ -43,9 +43,9 @@ public class OptimizationEquivalenceTests
     // #441 (AD-350): regravados de propósito: na vila de código quem chega ao fim do passeio curto sem ninguém ao alcance desiste e volta (o destino da saída, como no sandbox)
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
-    [InlineData(1UL, "c28e3374d1a05d9e2b2ea3e225607750a5a6a2ab914f2c1d6ebf3b9e65d8c7d1", "c7160bc1a010caf90c13578b2ac3cb171b2246c9c1758c692b235457ac6ee8cf")]
+    [InlineData(1UL, "aa8bf981f0379e58d77a7ec35fe1904caa3ec42372b6d73404919a93a0d5ba83", "7ec63d4615a521c0d69ae86ae2ba8b3d916665a404d1b77fec264318df6aa886")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "98d91b8247a5b44f927e30e53667aa1839c191dd7db765fefc1bf307cd0f187d", "f20d24aefeaeafd28f47c3c11302602c1b7ddb80938200757753a2f5e08c6f52")]
+    [InlineData(2UL, "0b47dec08e1faca6c7d5cf7f6efc08199b82f04c68ee463679a595f60b6e0be9", "98caae9d1efea9aebc847d0f712120c32b2c6fceb73f53fc33804af4a0450d6c")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -923,10 +923,13 @@ public class OptimizationEquivalenceTests
         var shape = footprint.Select(c => c.Cell).ToList();
         var (door, facing) = LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(footprint);
         var doorstep = new CellCoord(door.X + facing.X, door.Y + facing.Y);
+        // #659 (AD-421): no degrau com folga, a frente e o fundo (o vão entre fileiras) também
+        var rows = LivingWorld.Simulation.Cities.Layout.LotGeometry.RowStrips([.. shape], [.. shape], facing, rules.RowGapCells);
         for (int loose = 0; loose < 3; loose++)
         {
             // a mesma guarda do motor: a soleira no mapa (#214: com prédios em metros a busca chega à borda do mapa)
-            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, map.Width, map.Height)
+            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, map.Width, map.Height,
+                    clearance: loose == 0 ? ground.Clearance : null, rows: loose == 0 ? rows : null)
                 : network.Count > 0 && world.StreetsOn ? GroundGuard.DoorOnMap(doorstep, map.Width, map.Height) : null;
             var found = ReferenceScan(ground.Occupied, bounds, shape, map, loose, guard)
                 ?? OverflowPlacer.ResolveOverflowPositionGiven(

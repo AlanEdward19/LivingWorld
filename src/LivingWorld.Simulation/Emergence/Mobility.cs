@@ -98,6 +98,8 @@ public static class Mobility
             route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, origin, destination);
             cost = route.Cost;
             water = route.Water;
+            // #660 (AD-418): no passo fino, o chão de dentro do lote nas pontas (o que a ida desenha); de hora em hora a ida já é o resumo da hora
+            if (world.FineTime) cost += LivingWorld.Simulation.Cities.Streets.StreetRoutes.InsideCost(world, origin, destination);
         }
         else
         {
@@ -148,6 +150,7 @@ public static class Mobility
     {
         if (!world.StreetsOn || origin == destination
             || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination) is not { } ceiling) return null;
+        if (world.FineTime) ceiling += LivingWorld.Simulation.Cities.Streets.StreetRoutes.InsideCost(world, origin, destination); // #660: a mesma parcela de TravelHours
         double hours = Math.Max(0, ceiling) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
         if (LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
             hours *= Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),

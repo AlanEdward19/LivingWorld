@@ -36,12 +36,7 @@ public sealed class StreetGroundSystem : ISimulationSystem
         // os prédios concluídos até aqui viram obstáculo da rota; o chão debaixo deles some (construíram em cima do caminho)
         ground.ObstacleTick = ctx.CurrentTick;
         var state = StreetRoutes.StateOf(world);
-        for (int i = 0; i < ground.Count; i++)
-        {
-            if (state.Owner[i] == 0) continue;
-            if (ground.WearAt(i) != 0) ground.SetWear(i, 0);
-            if (ground.PavingAt(i) != GroundSurface.None) ground.SetPaving(i, GroundSurface.None, 0);
-        }
+        ClearTaken(ground, state);
 
         Weather(ground, rules);
         ground.Months++;
@@ -61,13 +56,26 @@ public sealed class StreetGroundSystem : ISimulationSystem
         ground.ObstacleTick = now;
         if (world.RouteState is { } cached) cached.ObstacleTick = long.MinValue; // refaz mesmo no mesmo tick (o prédio já existia)
         var state = StreetRoutes.StateOf(world);
+        ClearTaken(ground, state);
+        world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
+    }
+
+    /// <summary>O chão que deixou de ser de passagem perde o pisoteio e o calçamento: debaixo de prédio e, #674, dentro da cerca de um quintal (ali a
+    /// trilha some já, à vista: a horta não tem caminho dos outros).</summary>
+    private static void ClearTaken(GroundLedger ground, StreetRouteState state)
+    {
+        bool trails = false;
         for (int i = 0; i < ground.Count; i++)
         {
-            if (state.Owner[i] == 0) continue;
+            bool yard = state.Kind[i] == StreetRoutes.Fenced;
+            if (state.Owner[i] == 0 && !yard) continue;
             if (ground.WearAt(i) != 0) ground.SetWear(i, 0);
             if (ground.PavingAt(i) != GroundSurface.None) ground.SetPaving(i, GroundSurface.None, 0);
+            if (!yard || ground.SurfaceAt(i) == GroundSurface.None) continue;
+            ground.SetSurface(i, GroundSurface.None);
+            trails = true;
         }
-        world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
+        if (trails) ground.SurfaceVersion++;
     }
 
     /// <summary>AD-192 (08d 170): o prédio sem posição gravada (snapshot antigo, obra que não achou lote) nem era obstáculo nem tinha
@@ -117,6 +125,9 @@ public sealed class StreetGroundSystem : ISimulationSystem
         if (!world.StreetsOn) return;
         var ground = world.Ground!;
         var rules = world.StreetRules;
+        // #674: o chão nasce com o mundo, antes da hora em que ele começa (o mundo do menu começa às 9 h); as casas da vila semeada estão de pé desde essa
+        // hora e já são obstáculo. Sem isto o primeiro mês, e a trilha com que a vila nasce, passava por dentro de quase toda casa e de todo quintal
+        ground.ObstacleTick = Math.Max(ground.ObstacleTick, world.CurrentDate.TotalHours);
         if (rules.HistoryRounds <= 0 || rules.WearRetainPm >= 1000) return;
         var marketTypes = world.EconomyCatalog.MarketLocationTypeIds;
         var markets = world.Workplaces.Where(w => !w.Closed && marketTypes.Contains(w.LocationType.Id)).OrderBy(w => w.Id.Value).ToList();

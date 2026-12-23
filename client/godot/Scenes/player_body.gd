@@ -16,6 +16,8 @@ const SNAP_DISTANCE := 2.0 ## células: erro maior que isto vira salto (teleport
 const LEAD_ALLOWANCE := 0.35 ## s de dianteira sobre o motor que são latência normal, não erro
 const CONVERGE_RATE := 10.0 ## 1/s: quão rápido o erro fora da tolerância é absorvido
 const CHUNK := 0.25 ## #248: células por trecho do passo (o mesmo do motor: PlayerWalk.Advance)
+const CORRECT_SHARE := 0.25 ## #660: fração do passo do quadro que a correção pode somar enquanto o corpo anda
+const CORRECT_FAR := 0.35 ## #660: células de erro a partir das quais a correção não espera (o corpo longe do motor importa mais que o passo parelho)
 const DEADBAND := 0.01 ## #248: células de erro que não vale corrigir
 
 var pos := Vector2.INF
@@ -27,6 +29,12 @@ var people: Array[Vector2] = [] ## quem está ao redor (posição fina), sem o p
 var furniture: Array[Rect2] = [] ## #538: a planta dos móveis ao redor (células, absolutas): o rumo não entra neles (`steer`)
 const FURNITURE_RADIUS := 0.16 ## #538: células (0,24 m) do centro do corpo à borda do móvel: meia largura dos ombros com o braço
 var _correction := Vector2.ZERO ## erro pendente a absorver aos poucos
+const CARRY_S := 0.15 ## #660: o intervalo entre poses do motor antes de haver um medido (e o teto CARRY_MAX_S quando elas rareiam)
+const CARRY_MAX_S := 0.5
+const CARRY_SLACK := 1.25 ## folga: a pose que atrasa um quadro não faz o corpo parar à espera
+var _carry_left := 0.0 ## #660: segundos em que o resto do trecho até a pose do motor é andado no passo dele (0 = correção exponencial)
+var _carry_gap := CARRY_S
+var _carry_age := INF ## #660: segundos de tela desde a última pose que levou o corpo
 ## #248: com a máscara do motor (`GroundGrid`) o passo segue as MESMAS regras do motor (parede, porta, canto, borda e célula cheia de gente),
 ## sem aceleração própria nem paredes finas: o corpo anda onde o motor anda e a reconciliação é só latência. Sem máscara, o controle antigo.
 var ground = null
@@ -73,6 +81,7 @@ func place(at: Vector2) -> void:
 	pos = at
 	velocity = Vector2.ZERO
 	_correction = Vector2.ZERO
+	_carry_left = 0.0
 
 
 ## Ainda se move (freando ou absorvendo um erro do motor)?
@@ -96,14 +105,28 @@ func advance(direction: Vector2, speed: float, delta: float) -> Vector2:
 	else:
 		rate = maxf(speed, 0.5) / ACCEL_TIME
 	velocity = velocity.move_toward(direction * speed, rate * delta)
-	var nudge := _correction * (1.0 - exp(-CONVERGE_RATE * delta))
-	_correction -= nudge
+	var nudge := _absorb(delta, speed if direction != Vector2.ZERO else 0.0)
 	var move := velocity * delta * _crowd_factor() + nudge
 	var pieces := maxi(1, ceili(move.length() / (radius * 0.5)))
 	for i in pieces:
 		pos += move / float(pieces)
 		_resolve()
 	return pos
+
+
+## O pedaço da correção deste quadro: exponencial, ou parelho enquanto o motor leva o corpo (`carry_to`).
+## #660: andando, a correção pequena nunca soma mais que CORRECT_SHARE do passo do quadro: a pose que chegava com 0,2 m de erro dava um quadro a 3,6 m/s.
+func _absorb(delta: float, speed := 0.0) -> Vector2:
+	_carry_age += delta
+	var share := 1.0 - exp(-CONVERGE_RATE * delta)
+	if _carry_left > 0.0:
+		share = minf(1.0, delta / _carry_left)
+		_carry_left = maxf(0.0, _carry_left - delta)
+	var nudge := _correction * share
+	if speed > 0.0 and _carry_left <= 0.0 and share < 1.0 and _correction.length() < CORRECT_FAR:
+		nudge = nudge.limit_length(speed * delta * CORRECT_SHARE)
+	_correction -= nudge
+	return nudge
 
 
 func _resolve() -> void:
@@ -180,8 +203,7 @@ func reconcile(server: Vector2) -> void:
 
 ## #248: um quadro pelas regras do motor: velocidade cheia no rumo (o motor não acelera), passo por trechos, a máscara decide cada troca de célula.
 func _advance_on_ground(direction: Vector2, speed: float, delta: float) -> Vector2:
-	var nudge := _correction * (1.0 - exp(-CONVERGE_RATE * delta))
-	_correction -= nudge
+	var nudge := _absorb(delta, speed if direction != Vector2.ZERO else 0.0)
 	var start := pos
 	if direction != Vector2.ZERO and speed > 0.0:
 		pos = walk_through(pos, direction, speed * delta)
@@ -246,3 +268,15 @@ func reconcile_to(target: Vector2) -> void:
 		return
 	var error := target - pos
 	_correction = error if error.length() > DEADBAND else Vector2.ZERO
+	_carry_left = 0.0
+
+
+## #660: o motor leva o corpo pela rota (clique para ir) e manda uma pose a cada poucos quadros: o trecho até ela é andado parelho no tempo
+## entre duas poses. Pela correção exponencial cada pose dava um arranco de até 4 m/s num quadro e o corpo quase parava até a seguinte.
+func carry_to(target: Vector2) -> void:
+	var gap := CARRY_S if _carry_age > CARRY_MAX_S else _carry_age
+	_carry_age = 0.0
+	reconcile_to(target)
+	if _correction != Vector2.ZERO:
+		_carry_left = maxf(gap, _carry_gap) * CARRY_SLACK # o maior dos dois últimos intervalos: a cadência oscila
+	_carry_gap = gap

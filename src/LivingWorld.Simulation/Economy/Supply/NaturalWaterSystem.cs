@@ -82,9 +82,22 @@ public sealed class NaturalWaterSystem : ISimulationSystem
         // AD-185: a água que se conhece é a mais perto em linha reta (o rio que se vê); a rota até ela dá as horas. Uma rota por casa
         // em vez de uma por célula d'água do raio (a busca pela rota mais curta entre todas custava metade do roteamento do mundo).
         (CellCoord Cell, long Ticks) best = (home, long.MaxValue);
-        if (candidates.Count > 0) best = (candidates[0].Cell, LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, home, candidates[0].Cell));
+        if (candidates.Count > 0)
+        {
+            var source = OpenSource(world, home, candidates);
+            best = (source, LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, home, source));
+        }
         memo.ByHome[(home, radius)] = best;
         return best.Ticks == long.MaxValue ? null : best;
+    }
+
+    /// <summary>#674 (AD-428): a poça dentro do quintal cercado de outra casa não é fonte de ninguém de fora: vale a primeira que não é; se todas são, a mais perto.</summary>
+    private static CellCoord OpenSource(WorldState world, CellCoord home, List<(int D2, CellCoord Cell)> candidates)
+    {
+        foreach (var (_, cell) in candidates)
+            if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.YardOwnerAt(world, cell) is not { } owner
+                || LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, home) == owner) return cell;
+        return candidates[0].Cell;
     }
 
     /// <summary>Horas de caminhada da célula até a água mais próxima no raio; <see cref="long.MaxValue"/> se não houver.</summary>

@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
 
@@ -72,9 +73,17 @@ public static partial class PlayerWalk
     }
 
     /// <summary>Busca em largura de <paramref name="from"/> a <paramref name="to"/> pela regra do chão; devolve as células depois de <paramref name="from"/> até
-    /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo).</summary>
+    /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo). #674: contorna o quintal cercado dos outros; só passa por um
+    /// se parte dele, se vai a ele ou se não há outro caminho.</summary>
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at)
     {
+        bool met = false;
+        return Route(world, npc, floor, from, to, at, skirt: true, ref met) ?? (met ? Route(world, npc, floor, from, to, at, skirt: false, ref met) : null);
+    }
+
+    private static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, bool skirt, ref bool met)
+    {
+        long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
         var own = npc.Interior?.Building;
         var previous = new Dictionary<CellCoord, CellCoord> { [from] = from };
         var queue = new Queue<CellCoord>();
@@ -89,6 +98,11 @@ public static partial class PlayerWalk
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
                     if (previous.ContainsKey(next) || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
+                    if (skirt && floor == 0 && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
+                    {
+                        met = true;
+                        continue;
+                    }
                     previous[next] = cell;
                     queue.Enqueue(next);
                 }
