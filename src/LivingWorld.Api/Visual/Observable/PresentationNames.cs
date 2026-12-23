@@ -1,4 +1,6 @@
+using LivingWorld.Domain.Naming;
 using LivingWorld.Infrastructure.Repositories;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Periods;
 
 namespace LivingWorld.Api.Visual.Observable;
@@ -11,18 +13,23 @@ public sealed record PresentationNames(
     IReadOnlyDictionary<int, string> LocationTypes,
     IReadOnlyDictionary<int, string> Resources,
     IReadOnlyDictionary<int, string>? Skills = null,
-    IReadOnlyDictionary<int, string>? ProfessionsFemale = null)
+    IReadOnlyDictionary<int, string>? ProfessionsFemale = null,
+    IReadOnlyDictionary<int, string>? Cultures = null)
 {
     public static PresentationNames None { get; } = new(
         new Dictionary<int, string>(), new Dictionary<int, string>(), new Dictionary<int, string>(), new Dictionary<int, string>());
 
     public static PresentationNames From(PeriodCatalog catalog) => new(
         catalog.ProfessionNames,
-        catalog.Descriptors.BuildingType.ToDictionary(d => d.Id, d => d.Name),
-        catalog.Descriptors.LocationType.ToDictionary(d => d.Id, d => d.Name),
-        catalog.Descriptors.Resource.ToDictionary(d => d.Id, d => d.Name),
+        ById(catalog.Descriptors.BuildingType),
+        ById(catalog.Descriptors.LocationType),
+        ById(catalog.Descriptors.Resource),
         catalog.SkillNames,
-        catalog.ProfessionNamesFemale);
+        catalog.ProfessionNamesFemale,
+        ById(catalog.Descriptors.Culture));
+
+    private static Dictionary<int, string> ById(IEnumerable<CatalogDescriptor> descriptors) =>
+        descriptors.DistinctBy(d => d.Id).ToDictionary(d => d.Id, d => d.Name);
 
     public string? Profession(int id) => Professions.GetValueOrDefault(id);
 
@@ -48,6 +55,25 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
     private readonly object _gate = new();
     private string? _periodId;
     private PresentationNames _names = PresentationNames.None;
+
+    private (PresentationNames Period, WorldNames Own, PresentationNames Names)? _own;
+
+    /// <summary>#732: os nomes do período com os que o cenário deste mundo declara por cima. Sem nenhum, os do período, a mesma instância.</summary>
+    public PresentationNames For(WorldState world)
+    {
+        var period = For(world.PeriodId);
+        if (world.DeclaredNames is not { } own) return period;
+        lock (_gate)
+        {
+            if (_own is { } kept && ReferenceEquals(kept.Period, period) && ReferenceEquals(kept.Own, own)) return kept.Names;
+            var names = DeclaredNames.Over(period, own);
+            _own = (period, own, names);
+            return names;
+        }
+    }
+
+    /// <summary>#732: o que o mundo novo guarda: os nomes que o cenário dele declara e este período não. Toda carga que cria um mundo do jogo passa isto.</summary>
+    public Func<PeriodCatalog, WorldNames?> OwnOf(string periodId) => own => DeclaredNames.Of(PresentationNames.From(own), For(periodId));
 
     public PresentationNames For(string periodId)
     {

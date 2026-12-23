@@ -81,7 +81,7 @@ public static class NarrativeEndpoints
     private static string? TradeOf(LivingWorld.Simulation.Core.WorldState world, NpcId id, LivingWorld.Api.Visual.Observable.PresentationNameResolver resolver)
     {
         if (world.FindNpc(id) is not { } npc || LivingWorld.Simulation.Cities.Queries.NpcTradeHistoryDto.Of(world, npc) is not { } trade) return null;
-        var names = resolver.For(world.PeriodId);
+        var names = resolver.For(world);
         return LivingWorld.Api.Visual.Observable.TradeText.Summary(
             npc.Sex, names.Profession(trade.PreviousProfessionId, npc.Sex), names.Profession(npc.Profession.Id, npc.Sex), npc.Profession.Id, trade);
     }
