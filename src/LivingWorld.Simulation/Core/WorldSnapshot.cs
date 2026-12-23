@@ -365,6 +365,11 @@ public static class WorldSnapshot
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);
+        rehydrated.UsePresence( // #68: ausente = nenhuma mecânica exige encontro
+            node.TryGetPropertyValue("PresenceRules", out var presenceNode) && presenceNode is not null
+                ? presenceNode.Deserialize<LivingWorld.Domain.Population.Presence.PresenceRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Encounters", out var encountersNode) && encountersNode is not null
+                ? encountersNode.Deserialize<LivingWorld.Simulation.Population.Presence.EncounterLedger>(JsonOptions) : null);
         rehydrated.RestoreCredit( // AD-155: ausente = nunca houve crédito
             node.TryGetPropertyValue("Credit", out var creditNode) && creditNode is not null
                 ? creditNode.Deserialize<LivingWorld.Simulation.Economy.Credit.CreditLedger>(JsonOptions) : null);
@@ -407,6 +412,9 @@ public static class WorldSnapshot
         rehydrated.UseWeather( // AD-180: ausente = mundo antigo ou tempo desligado (o tempo nasce no próximo dia)
             node.TryGetPropertyValue("Weather", out var weatherNode) && weatherNode is not null
                 ? weatherNode.Deserialize<LivingWorld.Simulation.Climate.WeatherLedger>(JsonOptions) : null);
+        rehydrated.UsePoolLife( // #212: ausente = quem sai do agregado chega sozinho
+            node.TryGetPropertyValue("PoolLife", out var poolLifeNode) && poolLifeNode is not null
+                ? poolLifeNode.Deserialize<LivingWorld.Domain.Cities.PoolLifeRules>(JsonOptions) : null);
         rehydrated.UseCosmos( // #688: ausente = mundo sem cosmos
             node.TryGetPropertyValue("CosmosRules", out var cosmosNode) && cosmosNode is not null
                 ? cosmosNode.Deserialize<LivingWorld.Domain.Cosmos.CosmosRules>(JsonOptions) : null);

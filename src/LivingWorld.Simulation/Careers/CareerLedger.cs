@@ -46,6 +46,10 @@ public sealed class CareerJob
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long CommuteDay { get; set; }
 
+    /// <summary>#349: a marmita deste turno: a fração da fome da pausa que ela mata (0: não levou, ou já comeu).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double Lunchbox { get; set; }
+
     /// <summary>#285: do turno no local (cargo <c>OnSite</c>) em curso: o tempo já contado no posto (paga, treina e mede o desempenho no fim) e se o corpo estava no posto na última passada horária
     /// (a hora que começa no posto conta inteira; quem sai no meio deixa de contar da próxima). 0/falso fora do turno no local.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
