@@ -37,38 +37,37 @@ void fragment() {
 		float corona = smoothstep(1.0, 0.36, r + (lick - 0.45) * 0.75 * (0.4 + misc.y)) * (1.0 - ball * 0.6);
 		float rimlight = pow(clamp(q, 0.0, 1.0), 4.0) * ball;
 		float h = clamp(core * 0.85 + cell * 0.45 * ball + smoothstep(0.55, 0.9, vein) * 0.5 * ball, 0.0, 1.0);
-		col = heat(h) * ball * (0.9 + core * 2.4 + rimlight) + mix(c1.rgb, c0.rgb, corona) * corona * 0.95 + c1.rgb * exp(-r * 3.4) * 0.5;
+		col = heat(h) * ball * (0.9 + core * 1.3 + rimlight) + mix(c1.rgb, c0.rgb, corona) * corona * 0.95 + c1.rgb * exp(-r * 3.4) * 0.5;
 		cover = max(ball * 0.95, corona * 0.45);
 	} else if (p0.x < 1.5) { // clarão: disco branco que abre, raios desiguais e anel fino
 		float k = fx.y;
 		float ray = noise4(vec2(a * 1.0 + s, 0.13 + s)).a * 0.6 + noise4(vec2(a * 3.0 - s, 0.57)).a * 0.6;
 		ray = smoothstep(0.52, 0.95, ray);
 		float rays = ray * exp(-r * 2.4) * smoothstep(1.0, 0.55, r) * 2.2;
-		float disc = exp(-pow(r / (0.16 + 0.32 * k), 2.0) * 1.6);
+		float disc = exp(-pow(r / (0.10 + 0.24 * k), 2.0) * 1.6);
 		float glow = exp(-r * 4.2) * 0.8;
-		col = mix(c0.rgb, vec3(1.0), 0.75) * disc * 3.2 + mix(c0.rgb, c2.rgb, 0.4) * rays * 1.6 + c1.rgb * glow * 1.2;
-		cover = clamp(disc + rays * 0.35, 0.0, 0.9);
+		col = mix(c0.rgb, vec3(1.0), 0.55) * disc * 1.6 + mix(c0.rgb, c2.rgb, 0.4) * rays * 1.6 + c1.rgb * glow * 1.2;
+		cover = clamp(disc * 0.7 + rays * 0.35, 0.0, 0.75);
 	} else if (p0.x < 2.5) { // boca e impacto: estrela de quatro pontas viva, com labareda em volta
 		float lick = noise4(vec2(a * 3.0 + s + t * 0.4, r * 0.4 - t * 2.2)).r;
 		float flame = smoothstep(0.80, 0.10, r + (lick - 0.5) * 0.9);
 		vec2 q = abs(p);
 		float star = 0.018 / (q.y + 0.02) * exp(-q.x * 3.6) + 0.018 / (q.x + 0.02) * exp(-q.y * 4.6);
 		float core = exp(-r * r * 26.0);
-		col = heat(clamp(flame * 0.62 + core, 0.0, 1.0)) * (flame * 0.95 + core * 2.4) + mix(c0.rgb, vec3(1.0), 0.6) * star * 0.8;
+		col = heat(clamp(flame * 0.62 + core, 0.0, 1.0)) * (flame * 0.95 + core * 1.2) + mix(c0.rgb, vec3(1.0), 0.6) * star * 0.8;
 		cover = clamp(flame * 0.55 + core, 0.0, 1.0);
 	} else { // olhos: ponto quente com risco horizontal e uma ponta de chama que sobe
-		float core = exp(-dot(p * vec2(3.4, 6.5), p * vec2(3.4, 6.5)) * 1.6);
+		float core = exp(-dot(p * vec2(5.2, 9.0), p * vec2(5.2, 9.0)) * 1.6);
 		float streak = exp(-abs(p.y) * 26.0) * exp(-abs(p.x) * 2.6);
 		float up = max(-p.y, 0.0);
 		float wisp = noise4(vec2(p.x * 0.7 + s, p.y * 0.35 + t * 1.1)).r;
 		wisp = smoothstep(0.42, 0.8, wisp) * exp(-abs(p.x) * 5.0) * smoothstep(0.0, 0.12, up) * smoothstep(0.95, 0.2, up);
-		col = mix(c0.rgb, vec3(1.0), 0.65) * core * 3.0 + c0.rgb * streak * 1.3 + mix(c1.rgb, c0.rgb, 0.5) * wisp * 1.2 + c1.rgb * exp(-r * 5.0) * 0.5;
+		col = mix(c0.rgb, vec3(1.0), 0.45) * core * 1.5 + c0.rgb * streak * 1.3 + mix(c1.rgb, c0.rgb, 0.5) * wisp * 1.2 + c1.rgb * exp(-r * 6.0) * 0.35;
 		cover = clamp(core + streak * 0.3 + wisp * 0.4, 0.0, 1.0);
 	}
 	float on = fx.z * smoothstep(1.0, 0.8, r);
 	if (p0.x > 0.5 && p0.x < 2.5) { // o clarão grande encosta macio no chão e na parede, sem linha de corte
-		vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
-		on *= smoothstep(0.0, p0.y * 0.45, VERTEX.z - back.z / back.w);
+		on *= soft_touch(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, p0.y * 0.45);
 	}
 	ALBEDO = col * fx.w * on;
 	ALPHA = clamp(cover * on, 0.0, 1.0);

@@ -1,7 +1,8 @@
 extends Node
 ## #692: o jogador usando os poderes do corpo que conduz. Lê a lista do motor (`GET /players/{id}/powers`), manda usar, carregar e trocar de
 ## forma (ADR-0073) e põe o painel (`power_hud.gd`) na moldura. O motor decide tudo; aqui só há tecla, pedido e a resposta na tela.
-## Só existe enquanto o corpo porta poder: quem não porta não tem nó, tecla nem pedido.
+## Só existe enquanto o corpo porta poder: quem não porta não tem nó, tecla nem pedido. Só processa com algo a fazer (tecla segurada, recarga
+## correndo, lista por reler): o observável do corpo que chega o acorda (`wake`), e parado ele não custa quadro.
 
 const PowerHud := preload("res://Scenes/power/power_hud.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
@@ -18,6 +19,7 @@ var _last_live: Dictionary = {}
 var _busy := false
 var _dirty := true
 var _since := REREAD_S
+var _slept_ms := -1 ## quando parou de processar (relógio da máquina); -1 = acordado
 var _charging := false ## a tecla da carga está segurada e o motor foi avisado
 var _steering := 0 ## no voo: +1 subindo, -1 descendo, 0 na altura em que está
 var _used_number := false ## um número foi apertado com a tecla segurada: soltar não dispara de novo
@@ -68,6 +70,15 @@ func _held() -> bool:
 	return view.held or view.wheel_open or _charging or _steering != 0
 
 
+## Há o que fazer: volta a processar. `reread` = a lista do motor mudou.
+func wake(reread: bool = false) -> void:
+	_dirty = _dirty or reread
+	if _slept_ms >= 0:
+		_since += (Time.get_ticks_msec() - _slept_ms) / 1000.0
+		_slept_ms = -1
+	set_process(true)
+
+
 func _process(delta: float) -> void:
 	_since += delta
 	if _held() and (not hud.is_active or hud.popup_open() or hud.typing()):
@@ -85,6 +96,9 @@ func _process(delta: float) -> void:
 	view.rate = hud.world_rate if hud.world_rate > 0.0 else 1.0
 	if _dirty and _since >= REREAD_S and hud.is_active and not _busy:
 		refresh()
+	if not _dirty and not _busy and not _held() and not view.is_processing():
+		_slept_ms = Time.get_ticks_msec()
+		set_process(false)
 
 
 func refresh() -> void:
@@ -100,6 +114,8 @@ func refresh() -> void:
 func input(event: InputEvent) -> bool:
 	if not view.visible:
 		return false
+	if event is InputEventKey:
+		wake()
 	if view.wheel_open:
 		return _wheel_input(event)
 	if not event is InputEventKey or event.echo:
@@ -164,17 +180,25 @@ func _wheel_input(event: InputEvent) -> bool:
 	return false
 
 
-func use(id: String) -> void:
+## Usa o poder. "" = o motor aplicou; senão, por que não.
+func use(id: String) -> String:
+	wake()
 	view.select(id)
 	var at: Dictionary = aim.call(view.find(id))
 	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell")))
 	if response.is_empty() or not response.ok:
-		return
+		return _why_not(response)
 	var use_result: Dictionary = response.body.get("use", {}) if response.body.get("use") is Dictionary else {}
 	if use_result.get("applied", true):
 		view.note_used(id, float(use_result.get("readyInMs", 0)))
-	else:
-		view.say(PowerHud.reason(use_result.get("reason")) if use_result.get("reason") is String else "O poder não pegou.")
+		return ""
+	var refused: String = PowerHud.reason(use_result.get("reason")) if use_result.get("reason") is String else "O poder não pegou."
+	view.say(refused)
+	return refused
+
+
+func _why_not(response: Dictionary) -> String:
+	return "outro pedido no ar, ou o corpo foi largado" if response.is_empty() else "%s (erro %d)" % [view.hint, int(response.get("status", 0))]
 
 
 ## No voo: sobe (+1), desce (-1) ou fica na altura de agora (0). O motor leva o corpo na velocidade do poder.
@@ -217,8 +241,11 @@ func charge(on: bool) -> void:
 	await _ask(func(): return await api.player_power_charge(hud.player_id, on), not on)
 
 
-func change_form(id: String) -> void:
-	await _ask(func(): return await api.player_power_form(hud.player_id, id))
+## Troca de forma ("" = o corpo de sempre). "" = o motor aceitou; senão, por que não.
+func change_form(id: String) -> String:
+	wake()
+	var response: Dictionary = await _ask(func(): return await api.player_power_form(hud.player_id, id))
+	return _why_not(response) if response.is_empty() or not response.ok else ""
 
 
 ## A tecla segurada espera a vez dela: o pedido no ar volta antes, e a ordem de apertar e soltar é a mesma no motor.

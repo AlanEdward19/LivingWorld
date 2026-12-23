@@ -371,6 +371,7 @@ func test_the_camera_keeps_whoever_flies_in_the_picture() -> void:
 		rig.blockers = func() -> Array: return [[5, AABB(Vector3(-2, 0, -2), Vector3(5, 2.9, 5)), AABB(Vector3(-2.2, 0, -2.2), Vector3(5.4, 2.9, 5.4))]] if over_house else []
 		rig.set_mode(CameraRig.THIRD)
 		rig.follow(actor)
+		director.woke = func(on: bool) -> void: rig.fx_lifts = on
 		for metres in [6.0, 12.0, 20.0]:
 			director.observe(1, actor, _power({"air": {"kind": "flight", "height": metres}}), 0.0)
 			for i in 200:
@@ -398,4 +399,58 @@ func test_without_the_block_whoever_flies_is_still_drawn_in_the_air() -> void:
 	director.observe(1, actor, _power(), 0.0)
 	_run(4.0)
 	eq(actor.power, null, "pousou: nada fica")
+	_end()
+
+
+## #698, acabamento: sem ninguém com poder à vista o quadro não pergunta nada aos poderes (contado), e o aviso só vem quando isso muda.
+func test_with_nobody_in_power_the_frame_asks_nothing() -> void:
+	_setup()
+	var renderer = preload("res://Scenes/render/npc_renderer.gd").new()
+	var counter := Counter.new()
+	renderer.powers = counter
+	renderer.store = preload("res://Store/world_store.gd").new()
+	tree.root.add_child(renderer)
+	for _i in 30:
+		renderer.advance(1.0 / 60.0, Vector3.ZERO, 50.0, false, false)
+	eq(counter.asked, 0, "30 quadros, nenhuma pergunta ao diretor")
+	renderer.powers_on = true
+	renderer.advance(1.0 / 60.0, Vector3.ZERO, 50.0, false, false)
+	eq(counter.asked, 1, "com alguém à vista, um passo por quadro")
+	renderer.powers = null
+	renderer.free()
+	var told: Array = []
+	director.woke = func(on: bool) -> void: told.append(on)
+	director.observe(1, actor, _power({"form": "solar"}), 0.0)
+	_run(0.5)
+	eq(told, [true], "avisa ao acordar, uma vez")
+	director.forget(1)
+	eq(told, [true, false], "e ao dormir")
+	check(not layer.is_processing() or layer.active() > 0, "sem efeito vivo a camada não processa")
+	_end()
+
+
+class Counter extends RefCounted:
+	var asked := 0
+	func busy() -> bool:
+		asked += 1
+		return false
+	func step(_delta: float, _now: float) -> void:
+		asked += 1
+	func forget(_id: int) -> void:
+		pass
+
+
+## #698, acabamento: o fio e o feixe saem da mão, no gesto do disparo, e nunca da barriga (o meio das duas mãos paradas).
+func test_the_thread_leaves_the_hand_in_the_gesture_of_the_throw() -> void:
+	_setup()
+	director.observe(1, actor, _power({"casts": [_cast("fio-seda", 0, 1500, {"cell": {"x": 0, "y": 5}})]}), 0.0)
+	eq(actor.power.pose, "cast", "lança com uma mão")
+	director.forget(1)
+	director.gesture(actor, "beam", 0.3)
+	eq(actor.power.pose, "fire", "o passo de desenvolvimento faz o mesmo gesto")
+	_run(1.6)
+	eq(actor.power, null, "e o corpo volta ao de sempre")
+	check(not director.busy(), "sem deixar nada por quadro")
+	_run(0.3)
+	check(absf((actor.power_socket("hands") as Vector3).x) > 0.12, "parado, a mão é a do lado do corpo, não o meio da barriga")
 	_end()

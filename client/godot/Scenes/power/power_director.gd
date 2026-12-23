@@ -11,13 +11,14 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const HELD: Array[String] = ["aura", "beam", "tether", "shield", "eyes", "sky", "portal", "trail"] ## acabam quando o motor tira o uso
 const TWO_HANDS: Array[String] = ["beam", "burst"] ## a pose de disparo pelo tipo do efeito
-const ONE_HAND: Array[String] = ["projectile", "portal", "ground"]
+const ONE_HAND: Array[String] = ["projectile", "portal", "ground", "tether"]
 const DASH_U := 4.5 ## u/s desenhadas: daqui para cima quem está com o poder à vista corre na pose de alta velocidade
 const FLY_U := 0.8 ## u/s: no ar, mais devagar que isto é pairar
 const AIR_M := 0.35 ## m: abaixo disto está no chão
 const CLIMB := 6.0 ## 1/s: a altura desenhada segue a do motor
 const FALL_MIN_U := 3.0 ## u/s: a descida ao pouso não amacia no fim: bate
 const FIRE_HOLD_S := 0.55 ## a pose do disparo dura ao menos isto
+const THROW_S := 0.30 ## e a de quem lança o fio, só isto: em seguida o corpo pende dele
 const LEAD_MS := 150.0 ## a pose do disparo começa antes de ele sair: o braço já está à frente nesse instante
 const CUT_MS := 400.0 ## o motor tirou o uso a menos disto do golpe: ele aconteceu (o relógio daqui é que vinha atrás); antes, foi interrompido
 const STRIKE_MS := 250.0 ## sem a hora do motor: do disparo ao golpe
@@ -29,7 +30,10 @@ const UPRIGHT_S := 0.35 ## sem lugar para voar deitado, fica em pé ao menos ist
 const THREAD_LOOKS := 7 ## pontos do balanço de que se confere o fio
 const TETHER_UP_M := 6.0 ## a ponta da teia quando o motor só diz a célula
 
+const DEV_ID := -2 ## quem os passos de desenvolvimento mexem, sem uso no motor
+
 var layer
+var woke := Callable() ## (há alguém com poder à vista): avisado só quando muda; o resto do jogo não pergunta a cada quadro
 var _people: Dictionary = {} ## id -> estado de quem tem poder à vista
 
 
@@ -39,6 +43,11 @@ func _init(power_layer) -> void:
 
 func busy() -> bool:
 	return not _people.is_empty()
+
+
+func _tell() -> void:
+	if woke.is_valid():
+		woke.call(busy())
 
 
 ## O observável de uma pessoa chegou ou mudou. `now_ms` = o relógio do mundo (o uso que já acabou não toca quando ela entra na cena).
@@ -61,6 +70,7 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0}
 		actor.power = state.body
 		_people[id] = state
+		_tell()
 	state.power = power
 	state.leaving = false
 	_casts(state, first, now_ms)
@@ -75,6 +85,7 @@ func forget(id: int) -> void:
 	if state == null:
 		return
 	_people.erase(id)
+	_tell()
 	_silence(state)
 	if is_instance_valid(state.actor):
 		state.body.remove()
@@ -164,11 +175,28 @@ func _due(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 	if not entry.posed and now_ms >= release - LEAD_MS:
 		entry.posed = true
 		if data.kind in TWO_HANDS or data.kind in ONE_HAND:
-			state.fire = "fire" if data.kind in TWO_HANDS else "cast"
-			state.fire_left = maxf(FIRE_HOLD_S, entry.cast.duration / 1000.0 if data.kind == "beam" else 0.0)
-			state.body.strike_pose(state.fire, true)
+			_strike(state, data.kind, entry.cast.duration / 1000.0 if data.kind == "beam" else 0.0)
 	if now_ms >= entry.when:
 		_launch(state, entry, now_ms)
+
+
+func _strike(state: Dictionary, kind: String, seconds: float) -> void:
+	state.fire = "fire" if kind in TWO_HANDS else "cast"
+	state.fire_left = maxf(THROW_S if kind == "tether" else FIRE_HOLD_S, seconds)
+	state.body.strike_pose(state.fire, true)
+
+
+## O gesto do disparo sem uso do motor (os passos de desenvolvimento): o corpo volta ao de sempre depois dele.
+func gesture(actor, kind: String, seconds: float) -> void:
+	if not (kind in TWO_HANDS or kind in ONE_HAND):
+		return
+	var mine: Array = _people.values().filter(func(state: Dictionary) -> bool: return state.actor == actor)
+	if mine.is_empty():
+		observe(DEV_ID, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": {}}, 0.0)
+		mine = [_people[DEV_ID]]
+		mine[0].power.manifested = false
+		mine[0].leaving = true
+	_strike(mine[0], kind, seconds)
 
 
 func _launch(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
@@ -208,7 +236,8 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	var wish: Variant = null
 	if air.get("hold") != null:
 		var held := Vector3(air.hold.x * Grid.CELL, Grid.units(air.hold.y) - Room.HOOK_DOWN, air.hold.z * Grid.CELL)
-		wish = held + (actor.position - held).slide(Vector3.UP).normalized() * (Room.TRIM + Room.HOOK_OUT)
+		spec.normal = (actor.position - held).slide(Vector3.UP).normalized()
+		wish = held + spec.normal * (Room.TRIM + Room.HOOK_OUT)
 	if air.get("anchor", -1) < 0 or not thread_of.is_valid():
 		return wish
 	var path: Array = []
@@ -221,6 +250,9 @@ func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	if found.is_empty():
 		return wish
 	spec.solids = found.solids # se o balanço o levar para dentro de uma parede, a camada o solta
+	for key in ["normal", "room"]:
+		if found.has(key):
+			spec[key] = found[key] # a teia se abre na parede (ou na borda do beiral) em que o fio bateu
 	return found.at
 
 
@@ -248,7 +280,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 
 
 var node_of := Callable() ## (id) -> o boneco daquela pessoa
-var thread_of := Callable() ## (id, caminho, ponto do motor) -> {at, solids}: onde o fio prende na borda do prédio (`power_room.thread`)
+var thread_of := Callable() ## (id, caminho, ponto do motor) -> {at, solids, normal, room}: onde o fio prende na borda do prédio (`power_room.thread`)
 var solids_of := Callable() ## (Vector3, alcance) -> o que está de pé em volta (`power_room.gd`)
 
 
@@ -284,6 +316,7 @@ func step(delta: float, now_ms: float = 0.0) -> void:
 		if not is_instance_valid(state.actor):
 			_silence(state)
 			_people.erase(id)
+			_tell()
 			continue
 		_advance(state, delta, now_ms)
 		if (state.leaving or not _shows(state.power)) and state.change == 0 and state.body.idle():

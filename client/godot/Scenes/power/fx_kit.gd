@@ -70,8 +70,8 @@ static func mesh(name: String) -> Mesh:
 			var ball := SphereMesh.new()
 			ball.radius = 1.0
 			ball.height = 2.0
-			ball.radial_segments = 56
-			ball.rings = 28
+			ball.radial_segments = 96 # a silhueta da onda e do escudo não mostra quina
+			ball.rings = 48
 			_meshes[name] = ball
 		elif name == "ribbon":
 			_meshes[name] = _sheet(40, 2)

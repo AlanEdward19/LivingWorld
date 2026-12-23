@@ -229,7 +229,7 @@ static func blocked(a: Vector3, b: Vector3, solids: Array) -> bool:
 	return solids.any(func(solid: Array) -> bool: return crosses(solid, a, b))
 
 
-## O fio de quem vai por `path` (os pontos de onde ele sai, do lançamento ao pouso) até o prédio `id`: {at, solids}. `wish` = o ponto que o motor
+## O fio de quem vai por `path` (os pontos de onde ele sai, do lançamento ao pouso) até o prédio `id`: {at, solids, normal, room}. `wish` = o ponto que o motor
 ## escolheu, rente por fora; vale se o fio inteiro fica livre dele até o fim do caminho. Senão, o ponto da borda mais perto dele que se vê
 ## de todo o caminho (ou do maior pedaço). Vazio se o prédio não está na cena.
 static func thread(buildings: Dictionary, id: int, path: Array, wish: Variant = null) -> Dictionary:
@@ -257,7 +257,30 @@ static func thread(buildings: Dictionary, id: int, path: Array, wish: Variant = 
 			best = at
 			if hidden == 0:
 				break
-	return {"at": best, "solids": solids}
+	var out := face_at(node, best) if best != null else {}
+	out.merge({"at": best, "solids": solids})
+	return out
+
+
+## A superfície do prédio em que `at` encosta: {normal, room}. `room` = quanto dela há à esquerda, à direita, acima e abaixo do ponto, vista de fora
+## (a teia se abre só nela): a parede mais perto ou, na ponta do beiral, a borda fina dele.
+static func face_at(node: Node, at: Vector3) -> Dictionary:
+	var out := {}
+	var best := INF
+	for solid in solids_of(node):
+		var box: AABB = solid[2] if solid[1] == SQUARE else solid[0]
+		for dir: Vector2i in SwingRoom.DIRS:
+			var normal := Vector3(dir.x, 0, dir.y)
+			var side := normal.cross(Vector3.UP)
+			var gap := at - (box.get_center() + normal * absf(normal.dot(box.size)) * 0.5)
+			var half := absf(side.dot(box.size)) * 0.5
+			var over := maxf(absf(side.dot(gap)) - half, 0.0)
+			var away := absf(normal.dot(gap)) + over
+			if away < best - 0.001:
+				best = away
+				var tall := Vector2(maxf(box.end.y - at.y, 0.0), at.y) if solid[1] == SQUARE else Vector2(0.03, 0.06)
+				out = {"normal": normal, "room": Vector4(maxf(half + side.dot(gap), 0.0), maxf(half - side.dot(gap), 0.0), tall.x, tall.y)}
+	return out
 
 
 ## Onde um fio pode prender no prédio, por fora: no alto da parede, sob o beiral, e na ponta do beiral.

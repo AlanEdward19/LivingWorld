@@ -64,6 +64,31 @@ vec2 brick(vec2 p) {
 	return floor(g);
 }
 
+// O tijolo em `p` caiu?
+float gone_at(vec2 p, float amount) {
+	vec2 at = brick(p);
+	vec2 mid = (at + 0.5) * vec2(0.17, 0.085);
+	mid.x -= 0.085 * mod(at.y, 2.0);
+	return step(mix(1.02, 0.625, smoothstep(0.3, 1.0, amount)), cloud(mid * 0.95) + (hash(at) - 0.5) * 0.07);
+}
+
+// Pelo rombo se vê a espessura da parede (o corte dos tijolos) e, atrás, a parede de dentro na sombra, com os esteios: o olhar desloca o fundo.
+vec3 room(vec3 wall, vec2 p, float amount, vec3 n, vec3 view, vec3 px, vec3 py, vec2 ux, vec2 uy) {
+	float det = ux.x * uy.y - ux.y * uy.x;
+	vec3 along = (px * uy.y - py * ux.y) / (abs(det) < 1e-9 ? 1e-9 : det); // quanto o mundo anda por unidade de UV
+	vec3 rise = (py * ux.x - px * uy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
+	vec2 lean = -vec2(dot(view, along), dot(view, rise)) / max(dot(view, n), 0.25);
+	for (int i = 1; i <= 3; i++) { // a espessura: o raio bate no corte de um tijolo que ficou
+		float deep = 0.035 * float(i);
+		if (gone_at(p + lean * deep, amount) < 0.5) { return wall * mix(0.30, 0.17, float(i) / 3.0); }
+	}
+	vec2 q = p + lean * 0.42;
+	float stud = smoothstep(0.055, 0.045, abs(fract(q.x / 0.62) - 0.5) * 0.62) + smoothstep(0.035, 0.025, abs(fract(q.y / 0.95) - 0.5) * 0.95);
+	float light = 0.55 * gone_at(q + vec2(0.05, 0.16), amount) + 0.45 * gone_at(q + vec2(-0.04, 0.30), amount); // a luz entra pelo próprio rombo e cai
+	vec3 back = wall * mix(0.13, 0.34, light) * (0.80 + 0.35 * noise(q * 9.0));
+	return mix(back, back * vec3(0.62, 0.48, 0.36), clamp(stud, 0.0, 1.0) * 0.85);
+}
+
 void vertex() {
 	hurt = UV2.x;
 }
@@ -82,25 +107,26 @@ void fragment() {
 	float crack = max(line, chip * 0.7) * min(1.0, 0.012 / max(px, 0.001) + 0.35);
 	// reboco caído (o tijolo aparece) e, no miolo dele, o rombo escuro, os dois recortados por tijolo
 	vec2 at = brick(p);
-	vec2 mid = (at + 0.5) * vec2(0.17, 0.085);
-	mid.x -= 0.085 * mod(at.y, 2.0);
-	float worst = cloud(mid * 0.95) + (hash(at) - 0.5) * 0.07;
 	float bare_at = mix(0.86, 0.555, smoothstep(0.15, 1.0, hurt));
 	float bare = step(bare_at, where + (noise(p * 13.0) - 0.5) * 0.09);
-	float hole = step(mix(1.02, 0.625, smoothstep(0.3, 1.0, hurt)), worst);
+	float hole = gone_at(p, hurt);
 	vec2 g = p / vec2(0.17, 0.085);
 	g.x += 0.5 * mod(floor(g.y), 2.0);
 	vec2 joint = min(fract(g), 1.0 - fract(g)) * vec2(0.17, 0.085);
 	float mortar = 1.0 - smoothstep(0.004, 0.006 + px, min(joint.x, joint.y));
 	vec3 clay = COLOR.rgb * mix(vec3(0.34, 0.27, 0.22), vec3(0.58, 0.47, 0.38), hash(at + 3.0)) * (0.75 + 0.4 * noise(p * 23.0));
-	vec3 inside = mix(clay, COLOR.rgb * 0.13, mortar);
+	vec3 inside = mix(clay, COLOR.rgb * 0.24, mortar);
 	float soot = smoothstep(0.0, 0.40, where - mix(0.62, 0.34, hurt)) * mix(0.10, 0.42, hurt) * (0.55 + 0.45 * cloud(p * 3.0));
 	vec3 tone = vec3(0.05, 0.042, 0.036);
 	float cover = max(crack * 0.92, soot);
 	tone = mix(tone, inside * (1.0 - soot * 0.8), bare);
 	cover = mix(cover, 1.0, bare);
 	tone = mix(tone, tone * 0.25, bare * crack);
-	tone = mix(tone, vec3(0.012, 0.010, 0.009) + 0.02 * UV.y * 0.3, hole);
+	vec3 dx = dFdx(VERTEX);
+	vec3 dy = dFdy(VERTEX);
+	vec2 ux = dFdx(UV);
+	vec2 uy = dFdy(UV);
+	if (hole > 0.5) { tone = room(COLOR.rgb, p, hurt, NORMAL, VIEW, dx, dy, ux, uy); }
 	ALBEDO = tone;
 	ROUGHNESS = 1.0;
 	ALPHA = clamp(max(cover, hole), 0.0, 1.0);

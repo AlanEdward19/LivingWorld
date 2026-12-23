@@ -6,6 +6,7 @@ const SOCKET := ""
 const HITS_AT_START := false
 const BOUNDS := 4.0
 const AHEAD := 1.5
+const RISE := 0.95 ## do meio ao chão, em raios do quadro: a borda acesa (0,7) e as labaredas dela cabem acima do chão
 
 
 static func parts(_fx) -> Array:
@@ -25,7 +26,7 @@ static func step(fx, _dt: float) -> void:
 		fx.memory.at = Vector3(spot.x, fx.layer.height_under(spot) if fx.layer.ground_at.is_valid() else fx.feet.y, spot.z)
 		fx.memory.ahead = ahead
 	var ahead: Vector3 = fx.memory.ahead
-	var at: Vector3 = fx.memory.at + Vector3(0, r * 0.76, 0)
+	var at: Vector3 = fx.memory.at + Vector3(0, r * RISE, 0)
 	var k: float = clampf(fx.age / 0.5, 0.0, 1.0)
 	var open: float = 1.0 + 2.2 * pow(k - 1.0, 3.0) + 1.2 * pow(k - 1.0, 2.0) # passa um pouco e volta
 	var left: float = (fx.life - fx.age) if fx.life < INF else 9.0

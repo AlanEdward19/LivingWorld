@@ -28,6 +28,6 @@ void fragment() {
 	float top = smoothstep(1.0, 0.35, y);
 	float h = clamp(body * 0.5 + core * 0.6 + curtain * 0.3, 0.0, 1.0);
 	float edge = smoothstep(1.0, 0.75, abs(x));
-	ALBEDO = heat(h) * (body * 0.7 + core * 1.7 + curtain * 0.7) * top * fx.w * fx.z * edge;
+	ALBEDO = heat(h) * (body * 0.7 + core * 0.95 + curtain * 0.7) * top * fx.w * fx.z * edge;
 	ALPHA = clamp((body * 0.35 + core * 0.45) * top * fx.z * edge, 0.0, 0.8);
 }

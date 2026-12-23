@@ -19,6 +19,8 @@ var had_target := false ## apontava para um corpo
 var from := Vector3.ZERO ## a boca do efeito (a mão, o peito, a cabeça)
 var feet := Vector3.ZERO ## o chão sob quem faz
 var to := Vector3.ZERO
+var normal := Vector3.ZERO ## para onde olha a superfície em que bate (a teia deita nela); zero = não dita
+var room := Vector4(9, 9, 9, 9) ## u de superfície à esquerda, à direita, acima e abaixo de `to`
 var tall := 1.15 ## altura do corpo (u)
 var age := 0.0
 var life := 1.0 ## s; INF = dura até `stop`

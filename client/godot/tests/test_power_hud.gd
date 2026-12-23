@@ -315,3 +315,50 @@ func test_keys_pressed_while_a_request_is_out_are_not_lost() -> void:
 		await tree.process_frame
 	check(not hud.api.sent.has(["height", "p-orbe", 30.0]), "a subida que já foi solta não chega atrasada (%s)" % [hud.api.sent])
 	hud.free()
+
+
+## #698, acabamento: o nome é o do motor (`name`, opcional) para poder e forma; sem ele, o do bloco `Presentation`; e só então o id.
+func test_the_name_of_the_engine_comes_first() -> void:
+	var made: Array = await _play()
+	var view: Dictionary = VIEW.duplicate(true)
+	eq(made[1].view.powers[0].name, "P feixe", "sem nome: o id escrito como gente")
+	eq(made[1].view.forms[1].name, "Forma solar", "forma sem nome do motor: a do dado")
+	view.powers[0].name = "Lança de aurora"
+	view.forms[0].name = "Coroa do meio-dia"
+	view.forms[1].name = null
+	made[1].view.set_view(view)
+	eq(made[1].view.powers[0].name, "Lança de aurora", "o poder")
+	eq(made[1].view.forms[1].name, "Coroa do meio-dia", "a forma")
+	eq(made[1].view.forms[2].name, "Forma abissal", "nulo vale como falta")
+	made[0].free()
+
+
+## #698, acabamento: com poder no corpo e nada acontecendo, o painel não processa; o observável que chega o acorda e ele torna a dormir.
+func test_the_panel_sleeps_until_something_happens() -> void:
+	var made: Array = await _play()
+	var play = made[1]
+	play.process_mode = Node.PROCESS_MODE_INHERIT
+	check(await wait_until(func() -> bool: return not play.is_processing(), 900), "sem nada a fazer, para")
+	var asked := [0]
+	play.live = func() -> Dictionary:
+		asked[0] += 1
+		return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 100.0, "casts": [], "air": {}}
+	for _i in 20:
+		await tree.process_frame
+	eq(asked[0], 0, "20 quadros, nenhuma consulta ao corpo")
+	play.wake()
+	await tree.process_frame
+	await tree.process_frame
+	eq(play.view.energy, 9.0, "o que chegou vai para a tela")
+	check(await wait_until(func() -> bool: return not play.is_processing(), 900), "e volta a dormir")
+	made[0].free()
+
+
+func test_a_use_says_whether_it_happened() -> void:
+	var made: Array = await _play()
+	eq(await made[1].use("p-feixe"), "", "o motor aplicou")
+	made[0].api.answer = {"ok": true, "status": 200, "body": {"powers": VIEW, "use": {"applied": false, "reason": "conflict: energy: a reserva não chega"}}}
+	eq(await made[1].use("p-feixe"), "A reserva não chega", "recusado: o porquê")
+	made[0].api.answer = {"ok": false, "status": 409, "body": {"error": "conflict: formId: ainda não aprendeu esta forma"}}
+	check("aprendeu" in await made[1].change_form("abissal"), "a forma também")
+	made[0].free()

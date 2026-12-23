@@ -2,6 +2,7 @@ extends Node3D
 ## #692: galeria dos efeitos de poder (só captura; nada vai para o jogo): cada efeito do dado de exemplo num pedaço de rua, com dois corpos,
 ## em alguns instantes da vida dele. Uso (sem API): godot --path client/godot res://tools/power_fx.tscn -- out=<pasta> [only=<id,id>]
 ## [light=day|dusk|night] [at=0.1,0.4] [cam=near|iso|low|back] [data=<arquivo json>] [stress=50] [forms=1] [poses=1] [damage=1]
+## Os três últimos somam: juntos, saem as formas, as poses e o dano. `poses=<id de forma>` posa o corpo já naquela forma.
 
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const PowerLayer := preload("res://Scenes/power/power_layer.gd")
@@ -140,14 +141,18 @@ func _spec(kind: String) -> Dictionary:
 		"beam", "projectile", "eyes":
 			return {"actor": caster, "target": foe}
 		"tether":
-			return {"actor": caster, "to": Vector3(1.6, 2.35, -3.3)}
+			return {"actor": caster, "to": WALL_AT, "normal": Vector3.BACK, "room": Vector4(0.8, 2.2, 0.42, 1.95)} # a fachada da casa do meio
 		"burst", "ground":
 			return {"actor": caster, "to": Vector3(0.7, 0.45 if kind == "burst" else 0.0, 0.2)}
 	return {"actor": caster}
 
 
-const TIMES := {"aura": [0.12, 1.3], "beam": [0.08, 0.7], "projectile": [0.3, 0.6], "burst": [0.05, 0.16, 0.45, 1.0], "trail": [0.7], "tether": [0.09, 0.8],
-	"transform": [0.7, 1.12, 1.35, 1.9], "shield": [0.2, 1.4], "eyes": [0.6], "ground": [0.1, 1.2, 4.0], "sky": [2.6], "portal": [0.25, 1.6]}
+const WALL_AT := Vector3(0.6, 1.95, -3.4)
+const GESTURE := {"beam": "fire", "burst": "fire", "projectile": "cast", "portal": "cast", "ground": "cast", "tether": "cast"} ## como o diretor (`ONE_HAND`, `TWO_HANDS`)
+const LEAD_S := 0.18 ## o braço já está à frente quando o efeito sai
+
+const TIMES := {"aura": [0.12, 1.3], "beam": [0.08, 0.7], "projectile": [0.3, 0.6], "burst": [0.05, 0.16, 0.45, 1.0], "trail": [0.7, 1.0], "tether": [0.09, 0.8],
+	"transform": [0.7, 1.12, 1.25, 1.5, 1.9], "shield": [0.2, 1.4], "eyes": [0.6], "ground": [0.1, 1.2, 4.0], "sky": [2.6], "portal": [0.25, 1.6]}
 
 
 ## A troca de forma inteira: a energia junta, estoura e o corpo sai outro (com a aura da forma).
@@ -196,8 +201,8 @@ func _poses() -> void:
 		cam.look_at(caster.position + Vector3(0.0, 0.62, 0))
 		cam.fov = 42.0
 		caster.power = PowerBody.new(caster)
-		if args.forms != "":
-			caster.power.wear(layer.catalog.forms[args.forms], true)
+		if layer.catalog.forms.has(args.poses):
+			caster.power.wear(layer.catalog.forms[args.poses], true)
 		caster.power.strike_pose(name)
 		caster.power.power = 0.8
 		caster.power.lift = 0.5 if name in Poses.AIRBORNE else 0.0
@@ -211,17 +216,16 @@ func _poses() -> void:
 
 
 func _run() -> void:
-	if args.damage != "":
-		await _damaged()
-		return
 	if int(args.stress) > 0:
 		await _stress(int(args.stress))
 		return
-	if args.poses != "":
-		await _poses()
-		return
 	if args.forms != "":
 		await _forms()
+	if args.poses != "":
+		await _poses()
+	if args.damage != "": # por último: troca as casas da rua pelas feridas
+		await _damaged()
+	if args.forms + args.poses + args.damage != "":
 		return
 	for id in layer.catalog.effects:
 		if args.only != "" and not id in args.only.split(","):
@@ -232,6 +236,14 @@ func _run() -> void:
 		if effect.kind == "portal":
 			caster.rotation.y = 0.35 * PI
 		layer.clear()
+		if effect.kind == "tether":
+			caster.rotation.y = atan2(WALL_AT.x - caster.position.x, WALL_AT.z - caster.position.z)
+		if GESTURE.has(effect.kind):
+			caster.power = PowerBody.new(caster)
+			caster.power.strike_pose(GESTURE[effect.kind], true)
+			for _i in int(LEAD_S * 60.0):
+				caster.power.step(1.0 / 60.0)
+				caster.animate(1.0 / 60.0)
 		var spec := _spec(effect.kind)
 		layer.play(id, spec)
 		var marks: Array = TIMES[effect.kind]
@@ -242,9 +254,13 @@ func _run() -> void:
 			while now < float(mark):
 				var dt := 1.0 / 60.0
 				now += dt
+				if caster.power != null:
+					caster.power.step(dt)
+					if now > 0.55 and effect.kind != "beam":
+						caster.power.strike_pose("")
 				for body in [caster, foe]:
 					body.animate(dt)
-				if effect.kind == "trail":
+				if effect.kind == "trail" and now < 0.7: # depois para: o rastro se apaga aos poucos
 					caster.position += Vector3(dt * 5.5, 0, 0)
 				if effect.kind == "shield" and absf(now - 1.2) < 0.009:
 					layer.note_hit(caster, caster.position + Vector3(2, 0.9, 1.5))

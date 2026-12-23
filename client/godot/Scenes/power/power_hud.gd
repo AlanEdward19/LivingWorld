@@ -83,7 +83,7 @@ func set_view(view: Dictionary) -> void:
 			"ready_ms": 0.0, "why": "", "note": ""})
 	for raw in listed:
 		var look: Dictionary = catalog.forms.get(String(raw.id), {}) if catalog != null else {}
-		forms.append({"id": String(raw.id), "name": label_of(raw) if look.is_empty() or look.name == "" else look.name, "color": form_color(look), "known": bool(raw.get("known", true)),
+		forms.append({"id": String(raw.id), "name": label_of(raw, String(look.get("name", ""))), "color": form_color(look), "known": bool(raw.get("known", true)),
 			"active": bool(raw.get("active", false)), "usable": bool(raw.get("usable", true)), "ready_ms": float(raw.get("readyInMs", 0)), "why": reason(raw.get("refusal")),
 			"note": _form_note(raw)})
 	energy_max = float(view.get("energyMax", 0.0))
@@ -197,10 +197,13 @@ static func ceiling(effects: Variant) -> float:
 	return top
 
 
-## O nome dito pelo dado, ou o id escrito como gente ("feixe-aurora" -> "Feixe aurora").
-static func label_of(raw: Dictionary) -> String:
+## O nome que o motor diz (`name`, campo opcional), o do bloco `Presentation` (`known`) ou, na falta dos dois, o id escrito como gente
+## ("feixe-aurora" -> "Feixe aurora").
+static func label_of(raw: Dictionary, known: String = "") -> String:
 	if raw.get("name") is String and raw.name != "":
 		return raw.name
+	if known != "":
+		return known
 	var text := String(raw.get("id", "")).replace("-", " ").replace("_", " ").replace(".", " ").strip_edges()
 	return text.left(1).to_upper() + text.substr(1)
 

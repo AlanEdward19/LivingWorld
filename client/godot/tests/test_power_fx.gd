@@ -288,3 +288,74 @@ func test_calm_turned_on_midway_reaches_what_is_already_lit_and_the_landing() ->
 			peak = maxf(peak, lamp.light_energy if lamp.visible else 0.0)
 	check(peak < 1.0, "a explosão não acende a rua num clarão (%.2f)" % peak)
 	layer.free()
+
+
+## #698, acabamento: nenhum efeito é cortado pelo chão. O portal inteiro (a borda acesa, 0,7 do quadro) fica acima dele, a onda da
+## transformação nasce nos pés como cúpula, a da explosão no chão também, e no alto ela segue esfera.
+func test_nothing_is_cut_by_the_ground() -> void:
+	var layer = _layer()
+	var portal = layer.find(layer.play("fenda", {"from": Vector3(2, 0, 2)}))
+	_run(layer, 0.8)
+	var half: float = (_param(portal.parts[0], "p0") as Vector4).x
+	check(portal.parts[0].position.y - half * 0.7 > half * 0.2, "a borda do portal fica acima do chão (%.2f de %.2f)" % [portal.parts[0].position.y, half])
+	layer.clear()
+	var body := Node3D.new()
+	tree.root.add_child(body)
+	body.position = Vector3(3, 0, 1)
+	var change = layer.find(layer.play("despertar", {"actor": body}))
+	_run(layer, 1.3)
+	eq(change.parts[4].position, body.position, "a onda da transformação nasce nos pés")
+	eq((_param(change.parts[4], "p0") as Vector4).z, 1.0, "e é cúpula")
+	layer.clear()
+	for spot in [[Vector3(0, 0.3, 0), 1.0], [Vector3(0, 9, 0), 0.0]]:
+		var blast = layer.find(layer.play("estouro-solar", {"from": Vector3(0, 0.3, 0), "to": spot[0]}))
+		_run(layer, 0.4)
+		check(absf((_param(blast.parts[4], "p0") as Vector4).z - spot[1]) < 0.01, "a onda da explosão a %.1f u" % spot[0].y)
+		eq(blast.parts[6].visible, spot[1] > 0.5, "o chão só fica queimado por estouro perto dele")
+		eq(blast.parts[6].position.y, 0.02, "e a marca é no chão")
+		layer.clear()
+	body.free()
+	layer.free()
+
+
+## #698, acabamento: a teia deita na superfície que o fio atingiu, e só até a beira dela; no ar, sem parede nem corpo, não se abre.
+func test_the_web_lies_on_what_the_thread_hit() -> void:
+	var layer = _layer()
+	for normal in [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]:
+		var fx = layer.find(layer.play("fio-seda", {"from": Vector3(1, 0.5, 4), "to": Vector3(2, 3, 0), "normal": normal, "room": Vector4(0.2, 1, 0.1, 3)}))
+		_run(layer, 0.5)
+		check(fx.parts[1].visible, "a teia abriu")
+		check(fx.parts[1].basis.z.normalized().dot(normal) > 0.999, "no plano da parede (%s)" % normal)
+		var off: Vector3 = fx.parts[1].position - fx.to
+		check(off.dot(normal) > 0.0 and off.length() < 0.05, "rente por fora")
+		eq((_param(fx.parts[1], "p0") as Vector4).x, 0.2, "com a beira da parede de limite")
+		layer.clear()
+	var loose = layer.find(layer.play("fio-seda", {"from": Vector3.ZERO, "to": Vector3(2, 3, 0)}))
+	_run(layer, 0.5)
+	check(not loose.parts[1].visible, "sem superfície não há teia no ar")
+	layer.free()
+
+
+## #698, acabamento: o rastro cobre o corpo do pé à cabeça sem tocar o chão, e quando o corpo para se apaga aos poucos, sem sumir de repente.
+func test_the_trail_covers_the_body_and_fades_out_when_it_stops() -> void:
+	var layer = _layer()
+	var body := Node3D.new()
+	tree.root.add_child(body)
+	var fx = layer.find(layer.play("rastro-ciano", {"actor": body, "loop": true}))
+	for _i in 40:
+		body.position.x += 0.09
+		layer.advance(1.0 / 60.0)
+	var half: float = (_param(fx.parts[0], "misc") as Vector4).x
+	check(half * 2.0 > fx.tall * 0.8, "do pé à cabeça (%.2f de %.2f)" % [half * 2.0, fx.tall])
+	check(fx.parts[0].position.y - half > 0.02, "sem tocar o chão")
+	var last := 0.0
+	var steps := 0
+	while fx.parts[0].visible and steps < 120: # parado: o trecho mais novo envelhece quadro a quadro até apagar
+		layer.advance(1.0 / 60.0)
+		steps += 1
+		var head: float = fx.memory.material.get_shader_parameter("points")[0].w
+		check(head >= last and head - last < 0.06, "apaga sem salto (%.2f depois de %.2f)" % [head, last])
+		last = head
+	check(steps > 25 and steps < 90, "em cerca de %d quadros" % steps)
+	body.free()
+	layer.free()

@@ -11,9 +11,11 @@ const KINDLE := preload("res://shaders/power/kindle.gdshader")
 
 const GROW_S := 0.55 ## a troca de tamanho e o cabelo que sobe passam um pouco do ponto e assentam
 const FLASH_S := 0.6
+const FLASH_TOP := 1.7 ## acima de 1 o corpo clareia: o bastante para esconder a troca, não para apagar a forma nova
 const CALM_BURN := 0.3 ## com "Reduzir clarões" a energia no corpo não passa deste brilho (acima de 1 seria o branco)
 const EXIT_S := 0.24 ## da pose de poder de volta à de sempre
 const SKIN_MIX := 0.65 ## quanto o `tint` cobre a pele
+const HEAD_RIM := 0.06
 const CAPE_CLEAR := 0.045 ## a barra da capa nunca chega mais perto do chão que isto
 ## Onde cada âncora fica: [parte, ponto]. Mão e pé trocam de nó com o detalhe do corpo (`_holder`).
 const ANCHOR_AT := {"head": Vector3.ZERO, "torso": Vector3(0, 0.62, 0), "back": Vector3(0, 0.815, -0.10), "waist": Vector3(0, 0.42, 0)}
@@ -99,7 +101,7 @@ func dress() -> void:
 	var skin: Color = a._skin_color
 	if form.tint != null:
 		skin = skin.lerp(form.tint, SKIN_MIX)
-	a._skin_mesh.material_override = material(skin, glow, strength * 0.22)
+	a._skin_mesh.material_override = material(skin, glow, strength * 0.22, HEAD_RIM)
 	if form.eyes != null:
 		a._eye_color = form.eyes
 	var hair: Dictionary = form.hair
@@ -113,7 +115,7 @@ func dress() -> void:
 		a._fit_hair() # da medida de sempre: vestir de novo (perto e longe, roupa nova) não soma
 		a._hair_mesh.scale.y *= 1.0 + 0.35 * hair.lift
 	if hair.color != null:
-		a._hair_mesh.material_override = material(hair.color, hair.color, hair.glow * 0.4)
+		a._hair_mesh.material_override = material(hair.color, hair.color, hair.glow * 0.4, HEAD_RIM)
 	if a._rig != null:
 		a._rig.refit(a)
 	_build_parts()
@@ -186,16 +188,17 @@ func _grow() -> void:
 
 
 ## Material de peça acesa, um por cor e brilho para o mundo todo.
-static func material(color: Color, glow: Color, strength: float) -> StandardMaterial3D:
+## `rim` = a borda clara que recorta o corpo; na cabeça ela é fraca: forte, pele e cabelo escuros viram um capacete de vidro.
+static func material(color: Color, glow: Color, strength: float, rim: float = 0.28) -> StandardMaterial3D:
 	var level := snappedf(strength, 0.05)
-	var key := "%s|%s|%.2f" % [color.to_html(), glow.to_html() if level > 0.0 else "", level]
+	var key := "%s|%s|%.2f|%.2f" % [color.to_html(), glow.to_html() if level > 0.0 else "", level, rim]
 	if not _glowing.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
 		m.roughness = 0.75
 		m.rim_enabled = true
-		m.rim = 0.28 + minf(level, 1.0) * 0.5
-		m.rim_tint = 0.45
+		m.rim = rim * (1.0 + minf(level, 1.0) * 1.8)
+		m.rim_tint = 0.45 if rim >= 0.2 else 0.85
 		if level > 0.0:
 			m.emission_enabled = true
 			m.emission = glow
@@ -274,7 +277,7 @@ func step(dt: float) -> void:
 			var up := 1.0 - pow(1.0 - _swap, 3.0) * cos(_swap * 11.0)
 			_actor._hair_mesh.scale = Vector3(1.0, lerpf(0.45, 1.0, up), 1.0)
 	_flash = maxf(0.0, _flash - dt / FLASH_S)
-	var burn := maxf(heat, 0.0) if _flash <= 0.0 else 2.0 * _flash * _flash
+	var burn := maxf(heat, 0.0) if _flash <= 0.0 else FLASH_TOP * _flash * _flash
 	if calm:
 		burn = minf(burn, CALM_BURN) # só o contorno, sem o branco
 	if burn > 0.004:
@@ -648,7 +651,7 @@ static func socket(a, name: String) -> Vector3:
 				if a._rig != null and a._rig.active:
 					end = Vector3(0, -Pose.UPPER_ARM, 0) + a._rig._elbows[i].basis * Vector3(0, -Pose.FOREARM - 0.05, 0)
 				ends.append(arm * end)
-			var one: bool = a.power != null and a.power.pose == "cast"
-			at = ends[1] if one else (ends[0] + ends[1]) * 0.5
+			# só a pose de disparo junta as duas mãos; em qualquer outra o meio delas é a barriga: sai da mão direita
+			at = (ends[0] + ends[1]) * 0.5 if a.power != null and a.power.pose == "fire" else ends[1]
 			at += Vector3(0, 0, 0.05)
 	return a.basis * at

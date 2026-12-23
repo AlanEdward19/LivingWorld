@@ -27,5 +27,11 @@ vec3 ribbon_side(vec3 axis, vec3 view) {
 // Do frio ao quente: borda, principal, quase branco. Acima de 1 o brilho da cena faz o halo.
 vec3 heat(float h) {
 	vec3 col = mix(c1.rgb, c0.rgb, smoothstep(0.0, 0.55, h));
-	return mix(col, mix(c0.rgb, vec3(1.0), 0.78), smoothstep(0.68, 1.0, h));
+	return mix(col, mix(c0.rgb, vec3(1.0), 0.62), smoothstep(0.72, 1.0, h));
+}
+
+// 0..1: some macio onde a peça chega perto do que já está desenhado (chão, parede, corpo), em vez de ser cortada por ele numa linha.
+float soft_touch(float raw, vec2 screen, mat4 inv_proj, float z, float reach) {
+	vec4 back = inv_proj * vec4(screen * 2.0 - 1.0, raw, 1.0);
+	return smoothstep(0.0, reach, z - back.z / back.w);
 }

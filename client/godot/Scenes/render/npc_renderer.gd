@@ -341,6 +341,8 @@ func rebuild() -> void:
 	_hovered = -1
 	for id in store.npcs:
 		spawn(store.npcs[id])
+	if powers_heard.is_valid():
+		powers_heard.call(ALL)
 
 
 ## #249: snapshot novo com o escopo já desenhado (reenvio do canal, volta de outra cidade): aplica a DIFERENÇA em vez de refazer todos
@@ -372,6 +374,8 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 		if store.names.has(id):
 			actor.set_display_name(store.names[id])
 		actor.visible = not interior_hidden.has(id)
+	if powers_heard.is_valid():
+		powers_heard.call(ALL)
 	if center != Vector3.INF:
 		_spawn_queue = Grid.nearest_first(_spawn_queue, store.npcs, Vector2(center.x, center.z))
 	if FrameCost.unbounded_slices:
@@ -418,6 +422,9 @@ const REAP_PER_FRAME := 5
 var _dying: Array = []
 var powers_wanted := Callable() ## #692: cenário sem `Presentation`: cria o diretor na primeira vez que alguém voa
 var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
+var powers_on := false ## #692: há alguém com poder à vista (o diretor avisa quando muda): sem ninguém, o quadro não pergunta nada a ele
+const ALL := -1
+var powers_heard := Callable() ## #692: (id, ou ALL num retrato novo) o observável chegou: acorda o painel do corpo do jogador
 
 
 func _dispose(node: Node) -> void:
@@ -475,6 +482,8 @@ func figure_context() -> Dictionary:
 
 ## Sinais visíveis chegaram (snapshot ou `npc_observed`): corpo, roupa, carga, doença, emoção e alvo da ação.
 func apply_observable(id: int) -> void:
+	if powers_heard.is_valid(): # também de quem não está desenhado na rua (o corpo dentro de casa)
+		powers_heard.call(id)
 	var actor = nodes.get(id)
 	var npc = store.npcs.get(id)
 	if actor == null or npc == null:
@@ -818,7 +827,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	NpcActor.world_tick = clock.tick
 	if not _finishing.is_empty():
 		_settle_finished()
-	if powers != null and powers.busy():
+	if powers_on:
 		powers.step(delta, clock.tick * 3600000.0)
 	var any_far := false
 	var detail_radius := 6.0
@@ -828,7 +837,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	full_posed = 0
 	for id in nodes:
 		var actor = nodes[id]
-		var at: Vector3 = actor.position if actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
+		var at: Vector3 = actor.position if not powers_on or actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
 		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
 		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(at, actor.scale.y)
 		var far_now := far_iso

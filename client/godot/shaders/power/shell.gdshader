@@ -1,4 +1,4 @@
-// #692: cascas esféricas. p0.x = estilo: 0 onda de choque (só o contorno, que dobra a luz e some), 1 escudo (favos, borda acesa, ondulação
+// #692: cascas esféricas. p0.x = estilo: 0 onda de choque (só o contorno, que dobra a luz e some; p0.z = 1: cúpula que corre rente ao chão), 1 escudo (favos, borda acesa, ondulação
 // do golpe e linha onde encosta na cena). p0.y = raio (u). p1 = de onde veio o golpe (direção) e há quanto tempo (s).
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
@@ -37,6 +37,10 @@ void fragment() {
 		float skin = pow(fres, 3.0) * 0.20 * torn;
 		col = mix(c0.rgb, vec3(1.0), 0.6) * line * 2.0 + c0.rgb * skin;
 		cover = line * 0.5 + skin * 0.4;
+		// no chão a onda é uma cúpula: viva embaixo, rala no alto, e some macia onde encosta em casa ou gente em vez de cortá-las
+		float seen = mix(1.0, smoothstep(0.78, 0.06, dir.y), p0.z) * soft_touch(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, p0.y * 0.30);
+		col *= seen;
+		cover *= seen;
 	} else {
 		// favos nas seis faces do cubo, sem o aperto dos polos
 		vec3 q = abs(dir);

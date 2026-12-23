@@ -1,5 +1,6 @@
 // #692: a teia. p0.w = estilo: 0 o fio (corda de fios trançados que voa até o alvo, treme e pende), 1 a teia aberta onde prendeu.
-// Fio: p0.xyz = até o alvo (u); p1.x = quanto já chegou 0..1; p1.y = folga (u). Teia: p1.y = meio tamanho (u); a base do nó dá o plano.
+// Fio: p0.xyz = até o alvo (u); p1.x = quanto já chegou 0..1; p1.y = folga (u). Teia: p1.y = meio tamanho (u); a base do nó dá o plano;
+// p0.xyz e p1.z = quanto de superfície há à esquerda, à direita, acima e abaixo do ponto (u): a teia se estica só até a beira dela.
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
 #include "common.gdshaderinc"
@@ -33,6 +34,7 @@ void fragment() {
 	float shade;
 	float cover;
 	float shine = 0.0;
+	float dark = 0.0;
 	if (p0.w < 0.5) {
 		float y = UV.y * 2.0 - 1.0;
 		float a = along * 9.0 / max(misc.x * 8.0, 0.3);
@@ -50,23 +52,29 @@ void fragment() {
 		shine = exp(-pow(fract(along * 0.12 - fx.x * 1.2) - 0.5, 2.0) * 90.0) * cover * 0.5;
 	} else {
 		vec2 p = UV * 2.0 - 1.0;
-		float r = length(p) / max(fx.y, 0.05);
+		vec2 way = p / max(length(p), 0.0001);
+		float wall = min((way.x < 0.0 ? p0.x : p0.y) / max(abs(way.x), 0.001), (way.y < 0.0 ? p0.z : p1.z) / max(abs(way.y), 0.001));
+		float r = length(p) / max(fx.y, 0.05) / clamp(wall / p1.y, 0.10, 1.0);
 		float ang = atan(p.y, p.x);
 		float arms = 9.0;
 		float sector = fract(ang / 6.28318 * arms + misc.z) - 0.5;
 		float px = fwidth(length(p)) * 1.2;
 		float reach = 0.72 + 0.28 * hash1(floor(ang / 6.28318 * arms + misc.z) + 3.0);
-		float spoke = smoothstep(0.018 + px, 0.0, abs(sector) * r * 6.28318 / arms) * step(r, reach);
+		float spoke = smoothstep(0.024 + px, 0.0, abs(sector) * r * 6.28318 / arms) * step(r, reach);
 		float sag = r + 0.16 * r * (0.25 - sector * sector) * 1.6; // os aros cedem entre os raios
 		float ring = 0.0;
-		for (int i = 1; i <= 5; i++) { ring = max(ring, smoothstep(0.013 + px, 0.0, abs(sag - float(i) * 0.165))); }
+		for (int i = 1; i <= 5; i++) { ring = max(ring, smoothstep(0.018 + px, 0.0, abs(sag - float(i) * 0.165))); }
 		ring *= step(r, reach * 0.95);
 		float blob = smoothstep(0.13, 0.08, r);
 		cover = clamp(max(max(spoke, ring * 0.85), blob), 0.0, 1.0);
 		shade = 0.92;
+		// sombra fina em volta dos fios: a teia clara se lê também na parede clara
+		float near = min(abs(sector) * r * 6.28318 / arms, 1.0);
+		for (int i = 1; i <= 5; i++) { near = min(near, abs(sag - float(i) * 0.165)); }
+		dark = smoothstep(0.065, 0.015, near) * step(r, reach) * (1.0 - cover) * 0.42;
 	}
 	vec3 col = mix(c1.rgb, c0.rgb, shade) * (0.55 + 0.45 * shade) + c2.rgb * shine;
 	float on = fx.z;
 	ALBEDO = col * cover * on * min(fx.w, 1.4);
-	ALPHA = cover * on;
+	ALPHA = max(cover, dark) * on;
 }

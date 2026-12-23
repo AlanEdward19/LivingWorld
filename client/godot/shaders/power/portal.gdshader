@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "common.gdshaderinc"
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 varying vec2 lean;
 
 void vertex() {
@@ -41,10 +42,11 @@ void fragment() {
 	}
 	vec2 sq = (p - lean * -0.35) * 9.0;
 	float star = step(0.93, hash1(dot(floor(sq), vec2(7.1, 113.7)))) * smoothstep(0.22, 0.0, length(fract(sq) - 0.5));
-	deep += vec3(1.0) * star * 0.9 + c1.rgb * 0.03 + mix(c0.rgb, vec3(1.0), 0.6) * exp(-dot(p, p) / max(open * open * 0.03, 0.0004)) * 1.4;
+	deep += vec3(1.0) * star * 0.9 + c1.rgb * 0.03 + mix(c0.rgb, vec3(1.0), 0.25) * exp(-dot(p, p) / max(open * open * 0.022, 0.0004)) * 0.55; // a saída, longe
 	float h = clamp(rim * 0.85 + fine * 0.3 * rim, 0.0, 1.0);
-	vec3 col = deep * inside * fx.w + heat(h) * rim * (1.4 + fine) * fx.w + mix(c1.rgb, c0.rgb, lick) * flame * 1.1 * fx.w;
+	vec3 col = deep * inside * fx.w + heat(h) * rim * (1.05 + fine * 0.8) * fx.w + mix(c1.rgb, c0.rgb, lick) * flame * 1.1 * fx.w;
 	float edge = smoothstep(1.0, 0.9, r);
+	edge *= soft_touch(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, p0.x * 0.22);
 	ALBEDO = col * fx.z * edge;
 	ALPHA = clamp((inside * 0.96 + rim + flame * 0.4) * fx.z * edge, 0.0, 1.0);
 }

@@ -1,4 +1,4 @@
-// #692: a aura: labaredas que sobem em volta do corpo, com fio quente na borda, miolo quase vazio (o corpo aparece) e raios soltos.
+// #692: a aura: labaredas que sobem em volta do corpo, com várias pontas, raiz quente, o corpo à vista no meio e raios soltos.
 // Um cartão em pé virado para a câmera. p0 = meia largura, altura, camada (0 atrás, 1 na frente), carga 0..1.
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
@@ -41,35 +41,35 @@ void fragment() {
 	vec2 p = vec2(UV.x * 2.0 - 1.0, y);
 	float s = misc.z * 9.0 + p0.z * 3.3;
 	float rough = 0.35 + 0.65 * misc.y;
-	// línguas: ruído esticado na vertical que sobe; uma segunda camada mais fina e rápida quebra a borda
-	float big = noise4(vec2(p.x * 0.42 + s, p.y * 0.30 - t * 0.62)).r;
-	float small = noise4(vec2(p.x * 1.15 + s * 1.7, p.y * 0.62 - t * 1.25)).r;
-	float spike = noise4(vec2(p.x * 1.9 + s, p.y * 0.22 - t * 0.85)).g;
-	float turb = (big - 0.5) * 0.75 + (small - 0.5) * 0.45 + (spike - 0.45) * 0.35;
-	float yy = clamp(y - turb * rough * (0.25 + y * 0.85), 0.0, 1.0);
-	float w = 0.60 * pow(1.0 - yy, 0.62) * smoothstep(-0.12, 0.10, y) + 0.02;
-	w *= 1.0 + 0.05 * sin(t * 9.0 + s) + 0.12 * p0.w;
-	float d = (abs(p.x) - w) / max(w, 0.12); // <0 dentro
-	d += (small - 0.5) * 0.5 * rough;
-	float inside = smoothstep(0.10, -0.18, d);
-	float rim = exp(-pow(max(abs(d + 0.13), 0.0) * 5.5, 1.35));
-	float streak = smoothstep(0.50, 0.92, noise4(vec2(p.x * 2.6 + s * 2.0, p.y * 0.20 - t * 1.5)).g);
-	float fade_top = smoothstep(1.04, 0.55, y);
-	float foot = smoothstep(-0.04, 0.17, y + (small - 0.5) * 0.22); // nasce rasgada do chão, sem barra reta
-	float body = inside * (0.16 + 0.42 * streak) * (0.55 + 0.45 * (1.0 - y)) * smoothstep(0.02, 0.35, abs(p.x) + y * 0.3); // o miolo fica aberto: o corpo aparece
-	float h = rim * 0.95 + body * 0.75;
-	float halo = exp(-max(d, 0.0) * 3.2) * 0.16;
-	float light = (h * fade_top + halo * fade_top) * foot;
-	float edge = smoothstep(1.0, 0.82, abs(p.x)) * smoothstep(1.06, 0.92, y);
-	vec3 col = heat(clamp(h * 0.80, 0.0, 1.0)) * light * 1.45;
+	// línguas: a altura da chama muda ao longo da largura (várias pontas, nunca uma só) e sobe com o tempo; a camada fina rasga a borda
+	float big = noise4(vec2(p.x * 0.55 + s, p.y * 0.20 - t * 0.52)).r;
+	float small = noise4(vec2(p.x * 1.50 + s * 1.7, p.y * 0.55 - t * 1.20)).r;
+	float spike = noise4(vec2(p.x * 1.10 + s, p.y * 0.12 - t * 0.70)).g;
+	float side = abs(p.x) / (0.74 + 0.06 * p0.w + (small - 0.5) * 0.30 * rough);
+	float dome = pow(max(1.0 - pow(side, 2.6), 0.0), 0.60);
+	float top = dome * (0.66 + 0.06 * sin(t * 6.0 + s) + ((big - 0.5) * 1.05 + (spike - 0.45) * 0.55 + (small - 0.5) * 0.45) * rough);
+	float e = top - y; // >0 dentro da chama
+	float inside = smoothstep(0.0, 0.12, e);
+	float rim = smoothstep(0.0, 0.05, e) * smoothstep(0.34, 0.06, e);
+	float streak = smoothstep(0.42, 0.90, noise4(vec2(p.x * 2.4 + s * 2.0, p.y * 0.18 - t * 1.4)).g);
+	float foot = smoothstep(-0.04, 0.15, y + (small - 0.5) * 0.20); // nasce rasgada do chão, sem barra reta
+	float root = smoothstep(0.62, 0.0, y); // mais quente embaixo
+	float open = p0.z > 0.5 ? smoothstep(0.10, 0.60, abs(p.x)) : 1.0; // na frente do corpo a chama fica só dos lados: ele aparece
+	float body = inside * (0.34 + 0.50 * streak + 0.22 * root);
+	float h = clamp(rim * 0.42 + body * 0.72, 0.0, 1.0);
+	float halo = exp(-max(-e, 0.0) * 9.0) * 0.16 * dome;
+	float light = (max(rim * 0.55, body) + rim * 0.25 + halo) * foot * open;
+	float edge = smoothstep(1.0, 0.86, abs(p.x)) * smoothstep(1.06, 0.92, y);
+	vec3 col = heat(h) * light * 1.25;
+	float cover = clamp((inside * (0.52 + 0.30 * streak) + rim * 0.22 + halo * 0.5) * foot * open, 0.0, 0.92); // cobre o céu claro: de dia a cor não lava
 	float bolts = 0.0;
 	if (misc.y > 0.3) {
 		for (int i = 0; i < 4; i++) { bolts += arc(p, float(i), t); }
 		bolts *= smoothstep(0.3, 0.8, misc.y) * foot;
 	}
 	col += mix(c2.rgb, vec3(1.0), 0.35) * bolts * 1.6;
-	float layer = p0.z > 0.5 ? 0.32 : 1.0;
+	float layer = p0.z > 0.5 ? 0.55 : 1.0;
 	float on = fx.z * edge * layer;
 	ALBEDO = col * fx.w * on;
-	ALPHA = clamp((light * 0.75 + bolts * 0.5) * on, 0.0, 0.85);
+	ALPHA = clamp((cover + bolts * 0.5) * on, 0.0, 0.92);
 }

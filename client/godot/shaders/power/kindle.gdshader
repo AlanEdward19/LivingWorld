@@ -15,5 +15,5 @@ void fragment() {
 	float bands = 0.5 + 0.5 * sin(up * 26.0 - TIME * 19.0);
 	float glow = clamp(heat, 0.0, 1.0);
 	float white = clamp(heat - 1.0, 0.0, 1.0);
-	ALBEDO = tint * (rim * 1.7 + bands * 0.22) * glow + mix(tint, vec3(1.0), 0.75) * white * 1.5;
+	ALBEDO = tint * (rim * 1.7 + bands * 0.22) * glow + mix(tint, vec3(1.0), 0.75) * white * 0.8;
 }

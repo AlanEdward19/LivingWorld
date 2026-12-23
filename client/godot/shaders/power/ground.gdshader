@@ -53,22 +53,22 @@ void fragment() {
 	} else {
 		float px = fwidth(r) * 1.5;
 		float turn = a + t * 0.05;
-		float back = a - t * 0.08;
 		float outer = smoothstep(0.012 + px, 0.0, abs(r - 0.90)) + smoothstep(0.006 + px, 0.0, abs(r - 0.84));
 		float inner = smoothstep(0.010 + px, 0.0, abs(r - 0.56));
-		float ticks = step(0.5, fract(turn * 48.0)) * step(0.86, r) * step(r, 0.885);
+		float ticks = smoothstep(0.42, 0.58, abs(fract(turn * 48.0) * 2.0 - 1.0)) * step(0.86, r) * step(r, 0.885);
 		float spoke = 0.0;
-		for (int i = 0; i < 3; i++) { // dois triângulos que giram ao contrário
+		for (int i = 0; i < 3; i++) { // dois triângulos com o mesmo giro: a estrela de seis pontas fica inteira
 			float k = float(i) / 3.0;
-			float a1 = (back + k) * 6.28318;
-			float a2 = (turn + k + 0.1667) * 6.28318;
-			spoke += smoothstep(0.010 + px, 0.0, abs(r * cos(a1) - 0.415)) * step(r, 0.83);
-			spoke += smoothstep(0.010 + px, 0.0, abs(r * cos(a2) - 0.415)) * step(r, 0.83);
+			for (int up = 0; up < 2; up++) {
+				float w = (k + float(up) * 0.16667 - t * 0.05) * 6.28318;
+				float away = dot(p, vec2(cos(w), sin(w))) - 0.415; // distância à reta do lado, na medida do chão: o traço tem a mesma grossura inteiro
+				spoke += smoothstep(0.010 + fwidth(away) * 1.5, 0.0, abs(away)) * step(r, 0.83);
+			}
 		}
 		float seen = smoothstep(0.0, 0.08, fx.y * 1.25 - fract(a + 0.5)) ; // o traço se desenha em volta
 		float line = clamp(outer + inner + ticks + spoke, 0.0, 1.0) * seen;
 		float pool = exp(-r * r * 3.0) * 0.28;
-		col = (mix(c0.rgb, vec3(1.0), 0.35) * line * 1.7 + c1.rgb * pool) * fx.w;
+		col = (mix(c0.rgb, vec3(1.0), 0.22) * line * 1.35 + c1.rgb * pool) * fx.w;
 		cover = clamp(line * 0.7 + pool * 0.2, 0.0, 1.0);
 	}
 	float on = fx.z * smoothstep(1.0, 0.93, r);

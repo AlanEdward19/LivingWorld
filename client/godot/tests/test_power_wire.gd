@@ -94,7 +94,14 @@ func test_with_the_block_the_projection_reaches_the_body_and_the_options_apply()
 	check(after and not npc.has("power"), "sem `power` no delta, a pessoa não tem mais poder à vista")
 	app.settings = GameSettings.new()
 	app.settings.reduce_flash = true
-	check("há:" not in PowerWire.dev_play(app, "estouro-solar"), "o passo fx: toca pelo id")
+	node.visible = false
+	check("nenhum corpo à vista" in PowerWire.dev_play(app, "estouro-solar"), "ninguém à vista: o passo diz que não tocou")
+	node.visible = true
+	app.rig.camera.global_position = node.global_position + Vector3(0, 2, 6)
+	app.rig.camera.look_at(node.global_position)
+	var live: int = app.power_layer.active()
+	check(PowerWire.dev_play(app, "estouro-solar").begins_with("estouro-solar em"), "o passo fx: toca pelo id")
+	eq(app.power_layer.active(), live + 1, "e o efeito está lá")
 	check(app.power_layer.calm, "a opção vale no efeito seguinte")
 	check("não existe" in PowerWire.dev_play(app, "nada-disso"), "id errado diz o que há")
 	PowerWire.dev_play(app, "solar")
@@ -103,3 +110,38 @@ func test_with_the_block_the_projection_reaches_the_body_and_the_options_apply()
 	PowerWire.detach(app)
 	eq(app.world_view.npcs.powers, null, "desliga inteiro")
 	app.free()
+
+
+## #698, acabamento: `power:<id>` e `form:<id>` usam e trocam pelo jogo, e dizem que não aconteceu quando não aconteceu (sem poder no
+## corpo, id que ele não tem, recusa do motor, forma que não chegou), para o roteiro não gravar uma cena vazia.
+func test_the_game_steps_use_and_change_through_the_engine_or_say_why_not() -> void:
+	const HudTests := preload("res://tests/test_power_hud.gd")
+	var app := await _app(JSON.parse_string(FileAccess.get_file_as_string(SAMPLE)))
+	PowerWire.wait_s = 0.2
+	check("não porta poder" in await PowerWire.game_use(app, "p-feixe"), "corpo sem poder")
+	check("não porta poder" in await PowerWire.game_form(app, "solar"), "nem forma")
+	var made: Array = await _helper(HudTests)
+	var play = made[1]
+	app.player_hud.power_play = play
+	var sent: Array = made[0].api.sent
+	sent.clear()
+	check("ERRO" not in await PowerWire.game_use(app, "p-feixe"), "usa")
+	eq(sent, [["use", "p-feixe", -1, null]], "pelo pedido do jogo")
+	check("há: p-feixe, p-orbe" in await PowerWire.game_use(app, "nada"), "id errado diz o que há")
+	var now := [""]
+	play.live = func() -> Dictionary: return {"manifested": true, "form": now[0], "charge": 0.0, "energy": 9.0, "energy_max": 100.0, "casts": [], "air": {}}
+	check("não chegou ao corpo" in await PowerWire.game_form(app, "solar"), "aceita, mas o corpo não mudou")
+	now[0] = "solar"
+	eq(await PowerWire.game_form(app, "solar"), "forma solar", "chegou")
+	made[0].api.answer = {"ok": false, "status": 409, "body": {"error": "conflict: formId: ainda não aprendeu esta forma"}}
+	check("aprendeu" in await PowerWire.game_form(app, "abissal"), "recusada: o porquê")
+	PowerWire.wait_s = PowerWire.READY_S
+	app.player_hud.power_play = null
+	made[0].free()
+	app.free()
+
+
+func _helper(script: GDScript) -> Array:
+	var other = script.new()
+	other.tree = tree
+	return await other._play()

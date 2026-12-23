@@ -36,6 +36,6 @@ void fragment() {
 	cloud += mix(c0.rgb, vec3(1.0), 0.5) * (flash * 0.9 + vein * 3.0) * fx.w;
 	float cover = dens * ring * 0.94;
 	float on = fx.z * mix(1.0, 0.16, above);
-	ALBEDO = (cloud * cover + mix(c0.rgb, vec3(1.0), 0.55) * eye * 2.2 * fx.w) * on;
+	ALBEDO = (cloud * cover + mix(c0.rgb, vec3(1.0), 0.30) * eye * (0.55 + 0.75 * n2) * fx.w) * on;
 	ALPHA = clamp((cover + eye * 0.6) * on, 0.0, 1.0);
 }

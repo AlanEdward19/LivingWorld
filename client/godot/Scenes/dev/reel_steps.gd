@@ -22,6 +22,8 @@ extends RefCounted
 ##   skin:<foto>         #642: mede a pele dos rostos à vista no quadro de agora (luminância; máscara em <foto>-pele.png)
 ##   fx:<id>[,s]         #692: toca o efeito (ou veste a forma) do bloco `Presentation` no corpo conduzido, ou em quem está mais perto do
 ##                       alvo da câmera; sem o bloco no servidor, o catálogo de exemplo · fxstress:<n>  n efeitos vivos à vista (0 limpa)
+##   power:<id>[,s] · form:<id>[,s]  #692: o corpo conduzido usa o poder ou troca de forma (vazio = o de sempre) pelo jogo, como a tecla, e
+##                       espera s segundos (2,5). Estes e o `fx:` dão erro (push_error) quando nada acontece
 ##   createplay          (menu) cria o mundo do assistente; os passos seguintes são do jogo
 
 const FRAME_US := 33333 ## um quadro do vídeo (30 qps fixos)
@@ -46,7 +48,7 @@ static var gap: Node ## #598: entre as cenas (entrar, sair, carregar) o jogo seg
 
 
 ## Os nomes dos passos daqui (o test-gameplay-reel.sh confere o roteiro contra eles e os do dev_steps/menu_steps).
-const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside", "skin", "fx", "fxstress"]
+const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside", "skin", "fx", "fxstress", "power", "form"]
 const MENU_STEPS := ["rec", "cut", "snap", "worldseed", "createplay"]
 
 
@@ -140,6 +142,10 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			app.inspector.close()
 		"fx": # #692: `fx:<id>[,s]` toca o efeito (ou veste a forma) e espera s segundos (2,5)
 			print("fx: %s" % PowerWire.dev_play(app, arg.get_slice(",", 0)))
+			await app.get_tree().create_timer(float(arg.get_slice(",", 1)) if "," in arg else 2.5).timeout
+		"power", "form": # #692: usa o poder ou troca de forma pelo caminho do jogo; o que o motor recusa é erro
+			var id: String = arg.get_slice(",", 0)
+			print("%s: %s" % [name, await PowerWire.game_use(app, id) if name == "power" else await PowerWire.game_form(app, id)])
 			await app.get_tree().create_timer(float(arg.get_slice(",", 1)) if "," in arg else 2.5).timeout
 		"fxstress": # #692: `fxstress:50` mantém 50 efeitos vivos à vista (para o `perf:` seguinte); `fxstress:0` limpa
 			print("fxstress: %s" % PowerWire.dev_stress(app, int(arg)))

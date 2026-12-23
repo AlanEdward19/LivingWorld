@@ -95,7 +95,7 @@ func read_calm() -> bool:
 
 
 ## Toca um efeito do catálogo. `spec`: actor, target (nós), from, to (Vector3), ms (duração; 0 = a do dado), loop (dura até `stop`), charge.
-## `solids`: paredes que a linha dele não pode cruzar. `plan` {start, hit} (ms de mundo): o disparo sai e bate nesses instantes do motor. Devolve o número do efeito, ou 0 se o catálogo não o
+## `solids`: paredes que a linha dele não pode cruzar; `normal`: para onde olha a superfície em `to`; `room`: quanto dela há em volta do ponto. `plan` {start, hit} (ms de mundo): o disparo sai e bate nesses instantes do motor. Devolve o número do efeito, ou 0 se o catálogo não o
 ## tem (o motor pode mandar um id que o cenário não descreve) ou se a casa está cheia e ele seria o mais longe.
 func play(effect_id: String, spec: Dictionary = {}) -> int:
 	var data: Variant = catalog.effects.get(effect_id)
@@ -121,6 +121,8 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	fx.to = spec.get("to", fx.from + Vector3(0, 0, 4))
 	fx.memory.fixed_to = spec.has("to")
 	fx.solids = spec.get("solids", [])
+	fx.normal = spec.get("normal", Vector3.ZERO)
+	fx.room = spec.get("room", fx.room)
 	fx.mine = bool(fx.actor.get("driven")) if is_instance_valid(fx.actor) and fx.actor.get("driven") != null else false
 	fx.life = INF if spec.get("loop", false) else _life_ms(data, float(spec.get("ms", 0.0))) / 1000.0 + float(fx.kind.get_script_constant_map().get("AFTER_S", 0.0))
 	if spec.has("plan") and clock_ms.is_valid() and float(spec.plan.hit) > float(spec.plan.start):

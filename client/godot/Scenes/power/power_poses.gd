@@ -54,14 +54,16 @@ static func _legs(out: Dictionary, left: Vector3, right: Vector3) -> void: # no 
 	out.feet = [on_body(out, hip + left), on_body(out, hip + right)]
 
 
-## Carregar: base larga, punhos ao lado do corpo, tudo treme mais quanto mais carga; no fim o peito abre e a cabeça sobe.
+## Carregar: base larga e funda, punhos cerrados à altura da cintura, longe do corpo; começa encolhido sobre a carga e termina de peito aberto e
+## queixo erguido, com os braços para trás. Tudo treme mais quanto mais carga.
 static func _charge(t: float, k: float) -> Dictionary:
 	var shake := 0.004 + 0.007 * k
 	var rattle := Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), 0) * shake
-	var out := _make(Vector3(0, 0.285, 0) + rattle * 0.5, Vector3(lerpf(0.20, -0.06, k), 0, sin(t * 47.0) * shake), Vector3(lerpf(0.08, -0.26, k), 0, 0))
-	_arms(out, Vector3(-0.31 - 0.03 * k, 0.56, 0.08) + rattle, Vector3(0.31 + 0.03 * k, 0.56, 0.08) - rattle)
-	out.feet = [Vector3(-0.19, SOLE, 0.05), Vector3(0.19, SOLE, -0.03)]
-	out.knees = [Vector3(-0.55, 0, 1), Vector3(0.55, 0, 1)]
+	var out := _make(Vector3(0, lerpf(0.235, 0.255, k), -0.02) + rattle * 0.5, Vector3(lerpf(0.46, -0.16, k), 0, sin(t * 47.0) * shake), Vector3(lerpf(0.10, -0.34, k), 0, 0))
+	var fist := Vector3(lerpf(0.21, 0.35, k), lerpf(0.60, 0.545, k), lerpf(0.25, -0.05, k))
+	_arms(out, Vector3(-fist.x, fist.y, fist.z) + rattle, fist - rattle)
+	out.feet = [Vector3(-0.21, SOLE, 0.07), Vector3(0.21, SOLE, -0.06)]
+	out.knees = [Vector3(-0.75, 0, 1), Vector3(0.75, 0, 1)]
 	return out
 
 

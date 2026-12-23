@@ -36,7 +36,7 @@ void fragment() {
 	float tip = (along - reach) / misc.x; // ponta redonda
 	if (tip > 0.0) { r = length(vec2(r, tip * 1.25)); }
 	if (along < 0.0) { r = length(vec2(r, along / (misc.x * 0.6) * 1.1)); }
-	float core = smoothstep(0.38, 0.10, r);
+	float core = smoothstep(0.34, 0.06, r);
 	float body = smoothstep(1.02, 0.35, r);
 	float strands = smoothstep(0.55, 0.95, n2) * body;
 	float helix = 0.0;
@@ -47,7 +47,7 @@ void fragment() {
 	float halo = exp(-max(r - 0.55, 0.0) * 2.3) * 0.42;
 	float fade = smoothstep(2.18, 1.5, abs(UV.y * 2.0 - 1.0) * 2.2);
 	float h = clamp(body * 0.55 + strands * 0.35 + core, 0.0, 1.0);
-	vec3 col = heat(h) * (body * 0.95 + core * 1.9 + strands * 0.6) + c1.rgb * halo * 0.9 + c2.rgb * helix * 0.75 * (0.4 + whip);
+	vec3 col = heat(h) * (body * 0.95 + core * 0.95 + strands * 0.6) + c1.rgb * halo * 0.9 + c2.rgb * helix * 0.75 * (0.4 + whip);
 	float on = fx.z * fade * mix(1.0, left, p1.x);
 	ALBEDO = col * fx.w * on;
 	ALPHA = clamp((body * 0.85 + core + helix * 0.4 + halo * 0.2) * on, 0.0, 1.0);
