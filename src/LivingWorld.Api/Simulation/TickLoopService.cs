@@ -151,7 +151,7 @@ public sealed class TickLoopService(
                 continue;
 
             var scope = ParseScope(scopeKey);
-            frame ??= new ScopeProjectionFrame(world, names.For(world.PeriodId), _lastFrame);
+            frame ??= new ScopeProjectionFrame(world, names.For(world), _lastFrame);
             var state = LivingScopeProjector.Build(frame, scope, sink.EventsAt(tick));
             var before = _lastStates.TryGetValue(scopeKey, out var previous)
                 ? previous

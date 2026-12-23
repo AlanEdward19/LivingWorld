@@ -50,6 +50,7 @@ static func period(w) -> Control:
 	w.period_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	w.pack_picker = PackPicker.new() # #106: só aparece quando o servidor tem pacotes
 	page.add_child(w.pack_picker)
+	w.pack_picker.changed.connect(w._on_packs_changed) # #732
 	return page
 
 
