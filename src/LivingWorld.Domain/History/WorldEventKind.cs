@@ -427,4 +427,7 @@ public enum WorldEventKind
 
     /// <summary>#179: uma casa vendeu um animal de tração a outra — payload: <c>animalId|espécie|casaVendedoraId|casaCompradoraId|preço</c>.</summary>
     DraftAnimalSold,
+
+    /// <summary>#178: alguém caiu de uma peça que o levava pelo ar — payload: <c>npcId|designId|altura em mm|dano|morto ou ferido</c>.</summary>
+    FlightFell,
 }

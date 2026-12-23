@@ -47,7 +47,7 @@ public static class CausalPolicy
         WorldEventKind.StreetWorkDone, // AD-176: causa = a obra aberta
         WorldEventKind.BuildWorkDone, WorldEventKind.WorkStalled, WorldEventKind.WorkResumed, WorldEventKind.WorkAbandoned, // AD-184: causa = a obra aberta
         WorldEventKind.WorkMaterialArrived, WorldEventKind.WorkWeatherLost, WorldEventKind.WorkMaterialShort, // AD-194: idem
-        WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
+        WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned, WorldEventKind.FlightFell,
         // AD-168: o espólio no chão vem da morte de quem o levava
         WorldEventKind.LeavingsLeft,
         // Extraordinário e combate (cadeia pela invocação)

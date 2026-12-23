@@ -1,0 +1,91 @@
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Invention;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Climate;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Simulation.Invention;
+
+/// <summary>Atravessar a água pelo ar (#178), pelo mesmo caminho da embarcação: a peça que ergue a pessoa a leva com o vento, se ele sopra para o
+/// lado certo e não é forte demais; a que só ergue a linha a põe na outra margem, e o vau guiado por ela custa menos. Vale o vento do dia.</summary>
+internal static class AirCrossing
+{
+    /// <summary>Como esta travessia sai pelo ar: o custo extra do trajeto (a unidade de <see cref="WaterCrossing.ExtraCost"/>), se a pessoa vai a
+    /// bordo e com que peça.</summary>
+    internal readonly record struct Passage(double ExtraCost, bool Aboard, int DesignId, long ItemId, short QualityPm);
+
+    internal static int Metres(WorldState world, int waterCells) =>
+        (int)Math.Min(int.MaxValue, Math.Ceiling(waterCells * world.Map.Cost.Base * 3600 * world.InventionRules!.WalkPaceMmS / 1000.0));
+
+    /// <summary>O custo extra da água com a melhor saída: a de sempre (<paramref name="extra"/>, a pé ou na embarcação) ou pelo ar.</summary>
+    internal static double Cheaper(WorldState world, Npc? npc, long householdId, int water, CellCoord from, CellCoord to, double extra) =>
+        Of(world, npc, householdId, water, from, to) is { } air && air.ExtraCost < extra ? air.ExtraCost : extra;
+
+    /// <summary>A travessia pelo ar mais barata com as peças que a pessoa tem agora; nulo se nenhuma serve hoje.</summary>
+    internal static Passage? Of(WorldState world, Npc? npc, long householdId, int water, CellCoord from, CellCoord to)
+    {
+        var rules = world.InventionRules!;
+        if (water <= 0 || rules.Air is not { } air || world.Invention!.AirDesigns is null) return null;
+        var row = WeatherNow.RowAt(world, from);
+        int wind = row is null ? air.WindMmS : row.WindDecims * 100;
+        double cell = world.Map.Cost.Base;
+        long metres = Metres(world, water);
+        long riderG = (npc is null ? rules.ReferenceRiderKg : InventionSystem.RiderKg(npc, rules)) * 1000L;
+        bool atHome = npc is not null && (rules.Cargo is null || world.FindHousehold(new HouseholdId(householdId)) is { } home && Gear.IsHome(world, npc, home));
+        Passage? best = null;
+        foreach (var (item, design) in world.Invention.FlyersOf(rules.Cargo is null ? null : npc?.Id.Value, householdId, atHome))
+        {
+            var f = world.Invention.FlightOf(design, rules);
+            if (Aboard(rules, f, metres, riderG, wind, row, from, to, item.QualityPm) is { } speed)
+                Consider(cell * Math.Max(0, water * ((double)rules.WalkPaceMmS / speed - 1)) + air.LaunchMinutes / 60.0, true, item);
+            if (f.LineG(air, wind) * item.QualityPm / 1000 >= metres * air.LineGramsPerM)
+                Consider(WaterCrossing.ExtraCost(world.Map, rules, water, 0) * air.LinePm / 1000 + air.LineMinutes / 60.0, false, item);
+        }
+        return best;
+
+        void Consider(double cost, bool aboard, CraftedItem item)
+        {
+            if (best is not { } b || cost < b.ExtraCost) best = new Passage(cost, aboard, item.DesignId, item.Id, item.QualityPm);
+        }
+    }
+
+    /// <summary>A velocidade (mm/s) com que a peça leva esta pessoa hoje; nulo se não a ergue, se o vento é forte demais ou sopra para outro lado.</summary>
+    private static int? Aboard(InventionRules rules, in Flight f, long metres, long riderG, int wind, WeatherRegionRow? row, CellCoord from, CellCoord to, short qualityPm)
+    {
+        var air = rules.Air!;
+        if (wind > air.SafeWindMmS) return null;
+        long seconds = AirInvention.SecondsOver(metres, wind);
+        bool own = f.ByOwnForce(air, seconds);
+        if (f.FreeG(air, seconds) * qualityPm / 1000 < riderG) return null;
+        if (own) return f.OwnSpeedMmS > 0 ? f.OwnSpeedMmS : null;
+        return wind > 0 && BlowsTowards(row, from, to) ? wind : null;
+    }
+
+    /// <summary>O vento sopra para onde se vai, até 45° para cada lado (norte = −y; <c>WindFromDeg</c> é de onde ele vem).</summary>
+    internal static bool BlowsTowards(WeatherRegionRow? row, CellCoord from, CellCoord to)
+    {
+        if (row is null) return true;
+        double turns = row.WindFromDeg / 360.0;
+        double x = -DeterministicMath.SinTurns(turns), y = DeterministicMath.CosTurns(turns);
+        double dx = to.X - from.X, dy = to.Y - from.Y, along = x * dx + y * dy;
+        return along > 0 && 2 * along * along >= dx * dx + dy * dy;
+    }
+
+    /// <summary>A chegada de quem foi pelo ar: conta a viagem, mostra a peça a quem está perto e, a bordo, arrisca a queda (agendada para a hora
+    /// seguinte: ninguém morre no meio da decisão dos outros).</summary>
+    internal static void OnArrived(WorldState world, Scheduling.TickContext? ctx, Npc npc, CellCoord destination, in Passage passage, double usualExtra)
+    {
+        var tally = world.InventionTally;
+        if (passage.Aboard) tally.AirAboardTrips++; else tally.AirLineTrips++;
+        tally.HoursSavedX10 += (long)Math.Round(10 * (usualExtra - passage.ExtraCost));
+        InventionIntake.Sighted(world, npc, destination, passage.DesignId);
+        if (!passage.Aboard || ctx is null) return;
+        var air = world.InventionRules!.Air!;
+        var rng = ctx.OneShot($"flight-{npc.Id.Value}-{ctx.CurrentTick}");
+        if (rng.NextDouble() * 1000 >= air.MishapPm * 1000.0 / Math.Max(1, (int)passage.QualityPm)) return;
+        int height = 1 + (int)(rng.NextDouble() * air.FlightHeightMm);
+        ctx.ScheduleEvent(ctx.CurrentTick + 1, InventionSystem.SystemName, $"F|{npc.Id.Value}|{passage.DesignId}|{height}");
+    }
+}

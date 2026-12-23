@@ -109,7 +109,10 @@ public static class Mobility
         if (water > 0 && world.InventionOn)
         {
             int craft = npc.Household is { } h ? LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS : 0;
-            cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
+            double extra = LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
+            if (!sheltered && world.Invention!.AirDesigns is not null && npc.Household is { } house) // #178: ou pelo ar, com o vento do dia
+                extra = LivingWorld.Simulation.Invention.AirCrossing.Cheaper(world, npc, house.Value, water, origin, destination, extra);
+            cost += extra;
         }
         double hours = Math.Max(0, cost) * body;
         // #255: o passo debaixo de teto (o piso da casa, a porta) não pega neve nem lama: só o corpo que anda de verdade pede isto

@@ -622,7 +622,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (walkMs >= 0) Mobility.SettleHourlyTrip(npc, walkMs, nowMs - npc.ActionStartedAtMs); // #353: o cobrado a mais ou a menos fica para a próxima ida
 
             // AD-141: quem atravessou água a pé sente o tempo perdido; quem foi na embarcação da casa, não
-            if (world.InventionOn) LivingWorld.Simulation.Invention.InventionIntake.OnTravelArrived(world, npc, npc.CurrentLocation, destination, now);
+            if (world.InventionOn) LivingWorld.Simulation.Invention.InventionIntake.OnTravelArrived(world, npc, npc.CurrentLocation, destination, now, ctx);
             if (world.InventionOn && world.InventionRules!.Cargo is not null) // #176: o que derramou no caminho e o que se vê ao chegar
             {
                 LivingWorld.Simulation.Invention.Spill.OnArrived(world, ctx, npc, npc.CurrentLocation, destination);

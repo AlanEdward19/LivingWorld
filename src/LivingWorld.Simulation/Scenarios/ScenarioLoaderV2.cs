@@ -128,9 +128,11 @@ public static class ScenarioLoaderV2
         if (!cargo.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cargo.Error!);
         var haul = HaulRulesReader.Read(inventionNode?["Haul"], cargo.Value is not null); // #179: piso, tração animal, frete e desgaste
         if (!haul.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(haul.Error!);
+        var air = AirRulesReader.Read(inventionNode?["Air"], ScenarioRunner.DefaultInventionRules); // #178: ir pelo ar
+        if (!air.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(air.Error!);
         world.UseInvention(inventionNode?["Enabled"]?.GetValue<bool>() == false
-            ? null : cargo.Value is { } cargoRules ? cargoRules.ApplyTo(ScenarioRunner.DefaultInventionRules) with { Haul = haul.Value }
-            : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
+            ? null : cargo.Value is { } cargoRules ? cargoRules.ApplyTo(ScenarioRunner.DefaultInventionRules) with { Haul = haul.Value, Air = air.Value }
+            : air.Value is null ? ScenarioRunner.DefaultInventionRules : ScenarioRunner.DefaultInventionRules with { Air = air.Value }); // AD-149: mesma invenção do cenário de código
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Crime.CrimeRules.Default);

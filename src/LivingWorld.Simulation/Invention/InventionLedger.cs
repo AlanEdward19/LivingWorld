@@ -417,6 +417,7 @@ public sealed partial class InventionLedger
     internal byte FunctionOf(int designId)
     {
         if (HaulDesigns is { Count: > 0 } haul && haul.BinarySearch(designId) >= 0) return 2;
+        if (IsAir(designId)) return 3; // #178
         return CarryDesigns.Count > 0 && CarryDesigns.BinarySearch(designId) >= 0 ? (byte)1 : (byte)0;
     }
 
@@ -1053,4 +1054,7 @@ public sealed class InventionTally
     public long HandcartTrips, PackAnimalTrips, TeamTrips, MeansKmGrams;
     public long FreightOrdered, FreightTrips, FreightUnits, FreightNoCarrier, FreightDropped;
     public long AnimalsBorn, AnimalsDied, AnimalsStarved, AnimalsSold, VehicleRepairs;
+    // #178: ideias de ir pelo ar, protótipos e como falharam, designs que voam (e os que levam gente), travessias e quedas
+    public long AirIdeas, AirIdeasDiscarded, AirAttempts, AirPrototypeFailures, AirBroke, AirTooHeavy, AirTooSmall, AirInventions, AirAboardDesigns;
+    public long AirLineTrips, AirAboardTrips, AirFalls, AirDeaths;
 }

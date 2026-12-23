@@ -13,7 +13,8 @@ public static class InventionIntake
 {
     private const string DeathSource = "NpcDeath";
 
-    public static void OnTravelArrived(WorldState world, Npc npc, CellCoord origin, CellCoord destination, long tick)
+    public static void OnTravelArrived(WorldState world, Npc npc, CellCoord origin, CellCoord destination, long tick,
+        Scheduling.TickContext? ctx = null)
     {
         int water = LivingWorld.Simulation.Cities.Streets.StreetRoutes.WaterCells(world, origin, destination); // AD-176: a da rota real
         if (water == 0) return;
@@ -22,6 +23,12 @@ public static class InventionIntake
         var best = npc.Household is { } h ? Gear.CraftOf(world, npc, h.Value) : default; // #176: a que está com a pessoa
         int craft = best.SpeedMmS;
         var (foot, byCraft) = WaterCrossing.Hours(world, water, craft);
+        if (rules.Air is not null && npc.Household is { } house && AirCrossing.Of(world, npc, house.Value, water, origin, destination) is { } aloft
+            && aloft.ExtraCost < Math.Min(foot, byCraft)) // #178
+        {
+            AirCrossing.OnArrived(world, ctx, npc, destination, aloft, Math.Min(foot, byCraft));
+            return;
+        }
         if (craft > 0 && byCraft < foot)
         {
             world.InventionTally.CraftWaterTrips++;
@@ -35,6 +42,7 @@ public static class InventionIntake
         // #214: minutos inteiros de vau; o vau de menos de um minuto (as poças da vila em metros, ~1,5 m cada) não pesa — arredondar fazia 30 s valerem um minuto
         int minutes = (int)Math.Floor(foot * 60);
         if (minutes <= 0) return;
+        if (rules.Air is not null) AirInvention.Crossed(world, npc, water); // #178: a água que ela quer vencer
         int index = ledger.MindIndex(npc.Id.Value);
         var mind = index >= 0 ? ledger.Minds[index] : new InventionMind(npc.Id.Value, 0, 0, 0, 0, Domain.Invention.FailureMode.None, null, 0);
         ledger.PutMind(mind with { FrustrationMinutes = (int)Math.Min(int.MaxValue / 2, (long)mind.FrustrationMinutes + minutes) });
@@ -123,6 +131,7 @@ public static class InventionIntake
         var ledger = world.Invention!;
         int mind = ledger.MindIndex(npcId);
         if (mind >= 0) ledger.Minds.RemoveAt(mind);
+        ledger.ForgetAir(npcId); // #178
         var forgotten = new List<int>();
         for (int i = ledger.Known.Count - 1; i >= 0; i--)
             if (ledger.Known[i].NpcId == npcId) { forgotten.Add(ledger.Known[i].DesignId); ledger.Known.RemoveAt(i); }

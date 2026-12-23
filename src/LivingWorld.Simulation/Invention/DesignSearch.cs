@@ -9,11 +9,13 @@ namespace LivingWorld.Simulation.Invention;
 /// anterior puxa os operadores que a corrigiriam. Nenhum design pronto: toda parte nasce de um material ou de outra parte.</summary>
 internal static class DesignSearch
 {
-    private enum Op { Scale, Duplicate, Hollow, Seal, SwapMaterial, AddFlat, Recombine, Remove, Joint, Reshape, Support }
+    private enum Op { Scale, Duplicate, Hollow, Seal, SwapMaterial, AddFlat, Recombine, Remove, Joint, Reshape, Support, Brace }
 
     // AD-153: "pôr algo por baixo" só entra na busca de quem precisa levar por terra; a travessia e o recipiente sem isso seguem iguais
-    private static readonly Op[] All = Enum.GetValues<Op>().Where(o => o != Op.Support).ToArray();
-    private static readonly Op[] Ground = Enum.GetValues<Op>();
+    private static readonly Op[] All = Enum.GetValues<Op>().Where(o => o is not (Op.Support or Op.Brace)).ToArray();
+    private static readonly Op[] Ground = Enum.GetValues<Op>().Where(o => o != Op.Brace).ToArray();
+    // #178: "atravessar uma vara" só entra na busca de quem quer erguer algo no ar
+    private static readonly Op[] Aloft = Enum.GetValues<Op>().Where(o => o != Op.Support).ToArray();
 
     /// <summary>Peça natural de um material: o tronco, o feixe, a lâmina, o bloco, do tamanho que a natureza dá.</summary>
     internal static DesignPart NaturalPiece(MaterialSpec m)
@@ -29,14 +31,15 @@ internal static class DesignSearch
 
     /// <summary>Uma variante: a semente com 1 a 3 operadores sorteados (pesados pela última falha).</summary>
     /// <paramref name="ground"/> (AD-153): a busca também põe peças por baixo (apoio, patim, rolo, roda) para levar por terra.
+    /// <paramref name="air"/> (#178): a busca também atravessa varas finas numa lâmina, para ela não dobrar no vento.
     internal static List<DesignPart> Variant(
         IReadOnlyList<DesignPart> seed, IReadOnlyList<IReadOnlyList<DesignPart>> known, IReadOnlyList<MaterialSpec> usable,
-        FailureMode lastFailure, WorldRng rng, bool ground = false, bool cover = false)
+        FailureMode lastFailure, WorldRng rng, bool ground = false, bool cover = false, bool air = false)
     {
         var parts = seed.ToList();
         if (cover && rng.NextDouble() < 0.5) Cover(parts, usable, rng); // #176: quem perdeu o que derrama ou estraga pensa em fechar a boca
         int ops = 1 + (int)(rng.NextDouble() * 3);
-        for (int k = 0; k < ops; k++) Apply(parts, Pick(lastFailure, rng, ground), known, usable, rng);
+        for (int k = 0; k < ops; k++) Apply(parts, Pick(lastFailure, rng, ground, air), known, usable, rng);
         return parts;
     }
 
@@ -54,10 +57,17 @@ internal static class DesignSearch
         return built;
     }
 
-    private static Op Pick(FailureMode failure, WorldRng rng, bool ground = false)
+    private static Op Pick(FailureMode failure, WorldRng rng, bool ground = false, bool air = false)
     {
-        var all = ground ? Ground : All;
-        Op[] favored = ground && failure is FailureMode.TooHeavy or FailureMode.TooSmall or FailureMode.None
+        var all = air ? Aloft : ground ? Ground : All;
+        Op[] favored = air
+            ? failure switch
+            {
+                FailureMode.TooHeavy => [Op.Scale, Op.SwapMaterial, Op.Remove, Op.Brace],
+                FailureMode.TooSmall => [Op.Scale, Op.Duplicate, Op.Brace],
+                _ => [Op.Brace, Op.Brace, Op.Scale, Op.Joint],
+            }
+            : ground && failure is FailureMode.TooHeavy or FailureMode.TooSmall or FailureMode.None
             ? [Op.Support, Op.Scale, Op.Joint, Op.Reshape, Op.Duplicate] // AD-153: puxar pesa demais ou não cabe: por baixo, maior, eixo
             : failure switch
             {
@@ -171,6 +181,9 @@ internal static class DesignSearch
             case Op.Support when parts.Count < Design.MaxParts:
                 Support(parts, i, usable, rng);
                 break;
+            case Op.Brace when parts.Count < Design.MaxParts:
+                Brace(parts, i, usable, rng);
+                break;
             case Op.Reshape:
                 {
                     var shape = (PartShape)(int)(rng.NextDouble() * 4);
@@ -218,6 +231,28 @@ internal static class DesignSearch
         parts.Add(under.Shape == PartShape.Box
             ? under with { OffsetYMm = Clamp16(2 * p.OffsetYMm - under.OffsetYMm) }
             : under with { OffsetXMm = Clamp16(2 * p.OffsetXMm - under.OffsetXMm) });
+    }
+
+    /// <summary>#178: atravessa na parte uma vara fina de um material que não dobra, ao comprido ou de lado, ou as duas em cruz.</summary>
+    private static void Brace(List<DesignPart> parts, int i, IReadOnlyList<MaterialSpec> usable, WorldRng rng)
+    {
+        var p = parts[i];
+        var stiff = usable.Where(s => !s.CoatingOnly && !s.Formable).ToList();
+        if (stiff.Count == 0) return;
+        var mat = stiff[(int)(rng.NextDouble() * stiff.Count)];
+        double slender = 0.004 + 0.026 * rng.NextDouble();
+        bool cross = rng.NextDouble() < 0.6 && parts.Count + 2 <= Design.MaxParts, side = rng.NextDouble() < 0.5;
+        var joint = rng.NextDouble() < 0.6 ? JointKind.Fixed : JointKind.Flexible;
+        if (cross || !side) Add(p.LengthMm, alongY: false);
+        if (cross || side) Add(p.SpanY, alongY: true);
+
+        void Add(int span, bool alongY)
+        {
+            short length = (short)Math.Min(span, mat.MaxPieceMm);
+            short thick = (short)Within((int)(length * slender), 5, mat.MaxThicknessMm);
+            parts.Add(new DesignPart(PartShape.Box, alongY ? thick : length, alongY ? length : thick, thick, 0, (short)mat.Id, 0, joint, (sbyte)i,
+                p.OffsetXMm, p.OffsetYMm, Clamp16(p.Top)));
+        }
     }
 
     /// <summary>#176: põe uma peça chata de um material conhecido na boca de uma parte oca aberta em cima, presa por junção que abre.</summary>

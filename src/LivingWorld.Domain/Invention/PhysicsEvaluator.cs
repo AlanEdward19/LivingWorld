@@ -194,7 +194,7 @@ public static partial class PhysicsEvaluator
         foreach (var p in parts)
         {
             if (rules.Material(p.Material) is not { } m) continue;
-            long outer = OuterVolume(p);
+            long outer = OuterVolume(p) - (rules.Air?.IsSheet(m.Id) == true && p.IsHollow ? CavityVolume(p) : 0); // #178: a lâmina leve não se escava
             grams[m.Id] = grams.GetValueOrDefault(m.Id) + outer * m.DensityKgM3 / Million; // a cavidade sai do tronco inteiro
             if (p.Coating > 0 && rules.Material(p.Coating) is { } c)
                 grams[c.Id] = grams.GetValueOrDefault(c.Id) + Surface(p) * rules.CoatingMm * c.DensityKgM3 / Million;
