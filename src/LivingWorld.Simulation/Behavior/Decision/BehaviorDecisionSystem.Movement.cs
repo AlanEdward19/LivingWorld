@@ -12,7 +12,7 @@ namespace LivingWorld.Simulation.Behavior.Decision;
 // Parte de BehaviorDecisionSystem — passos reais e passeio ambiente.
 public sealed partial class BehaviorDecisionSystem
 {
-    private static void MoveTracked(Npc npc, CellCoord destination, long tick, HashSet<CellCoord> occupancy)
+    private static void MoveTracked(Npc npc, CellCoord destination, long tick, GroundOccupancy occupancy)
     {
         occupancy.Remove(npc.CurrentLocation);
         npc.MoveTo(destination, tick);
@@ -46,7 +46,7 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     private static void MoveOneAmbientStep(
-        WorldState world, Npc npc, TickContext ctx, long tick, ActionType action, HashSet<CellCoord> occupancy,
+        WorldState world, Npc npc, TickContext ctx, long tick, ActionType action, GroundOccupancy occupancy,
         Dictionary<CityId, long> cityPopulationCache, Dictionary<CityId, CityBounds> cityBoundsCache, int stepIndex = 0)
     {
         // #371: quem está dentro de um prédio não dá o passo à toa da rua: o passo levava a célula para fora da casa com o corpo ainda lá dentro (no sofá, de pijama), e a passada horária

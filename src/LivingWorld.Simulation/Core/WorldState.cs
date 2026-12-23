@@ -40,7 +40,7 @@ namespace LivingWorld.Simulation.Core;
 /// (ver <see cref="SimulationHost"/>).</summary>
 public sealed partial class WorldState
 {
-    private readonly WorldRngRegistry _rng;
+    private WorldRngRegistry _rng; // só RestoreMultiverse o troca (linha derivada, ADR-0068), antes do primeiro tick
     private readonly EventScheduler _scheduler;
     private long _nextEventId;
     private long _nextHistoryEventId;
@@ -331,6 +331,9 @@ public sealed partial class WorldState
     /// Interno e sem classificação de propósito: não é estado do mundo, não entra em snapshot nem em hash algum.</summary>
     internal NpcWakeCounters WakeCounters { get; } = new();
 
+    /// <summary>#412: os usos de peça que acabaram neste tick (vazio fora dele). Interno e sem classificação de propósito, como <see cref="WakeCounters"/>.</summary>
+    internal LivingWorld.Simulation.Objects.HourUses HourUses { get; } = new();
+
     [Volatile] public ColdTierArchive ColdArchive { get; private set; }
 
     /// <summary>Rastro de decisão por NPC — side-store não-canônico.</summary>
@@ -538,6 +541,8 @@ public sealed partial class WorldState
         FamilyRules = (familyRules ?? FamilyRules.Disabled).WithAppearanceAttraction(appearanceRules?.AttractionWeight ?? 0);
         BodyRules = bodyRules ?? BodyRules.Default;
         CityRules = cityRules ?? CityRules.Disabled;
+        // #860: a planta com que o mundo nasce fica gravada nele; o padrão do código pode mudar depois
+        if (CityRules.Layout is null) CityRules = CityRules with { Layout = LivingWorld.Domain.Cities.CityLayoutRules.Default };
         // AD-176: o chão das cidades nasce vazio (sem trilha) com o mundo; o snapshot restaura o guardado em UseGround
         Ground = CityRules.EffectiveLayout().Streets.Enabled ? new LivingWorld.Simulation.Cities.Streets.GroundLedger(map.Width, map.Height, CurrentDate.TotalHours) : null;
         CityCatalog = cityCatalog ?? CityCatalog.Empty;
