@@ -1,0 +1,132 @@
+extends RefCounted
+## #695: passos de `--steps` da viagem no tempo, para fotos e medidas (só pelo que o jogador aperta):
+## mvopen · mvpick:N (instante; negativo conta do fim) · mvfact:N (antes do N-ésimo fato à vista) · mvask (Voltar para este dia) · mvhome
+## (Voltar para casa) · mvback (Ainda não) · mvclose · mvgo[:rótulo] (Abrir a passagem; mede os quadros até chegar e segue o roteiro lá) ·
+## mvphoto:pasta (a próxima travessia grava uma foto por etapa ali; estraga a medida) ·
+## mvcancel (a próxima travessia desiste assim que der) · mvinfo (o que a tela diz).
+
+const FrameClock := preload("res://Scenes/dev/frame_clock.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
+const Kit := preload("res://Scenes/menu/menu_kit.gd")
+const ARRIVE_S := 240.0
+const PHOTO_AT := [0.25, 0.5, 0.75, 1.0]
+
+static var _cancel := false
+static var _photos := ""
+
+
+## Devolve se o resto do roteiro já foi cumprido no App de chegada.
+static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
+	var gate = app.multiverse
+	if name == "mvopen":
+		print("mvopen: ", await gate.open())
+		return false
+	var screen = gate.screen
+	if screen == null:
+		print("%s: FALHOU, a tela não está aberta" % name)
+		return false
+	match name:
+		"mvcancel": # a próxima travessia desiste assim que der
+			_cancel = true
+		"mvphoto":
+			_photos = arg
+		"mvpick":
+			var at := int(arg)
+			screen.ruler.select(at if at >= 0 else screen.ruler.instants.size() + at)
+			await _settle(app, screen)
+		"mvfact":
+			screen.ruler.select_fact(screen.ruler.facts[clampi(int(arg), 0, screen.ruler.facts.size() - 1)])
+			await _settle(app, screen)
+		"mvask":
+			screen.go_button.pressed.emit()
+			await app.get_tree().create_timer(0.4).timeout
+		"mvhome":
+			await _settle(app, screen)
+			if not screen.home_button.visible:
+				print("mvhome: FALHOU, quem está aqui já está em casa")
+				return false
+			screen.home_button.pressed.emit()
+			await app.get_tree().create_timer(1.0).timeout
+		"mvback":
+			screen.close_confirm()
+		"mvclose":
+			gate.close()
+		"mvinfo":
+			print("mvinfo: ", screen.heading.text.get_slice("\n", 0), " | instantes=", screen.ruler.instants.size(), " fatos=", screen.ruler.facts.size(), " ramos=", screen.ruler.branches.size(),
+				" | ", Kit.all_text(screen.instant_box).replace("\n", " / "), " | ", Kit.all_text(screen.passage_box).replace("\n", " / "), " | casa=", screen.home_button.text if screen.home_button.visible else "-")
+		"mvgo":
+			return await _go(app, screen, arg, rest)
+	return false
+
+
+static func _settle(app: Node, screen) -> void:
+	for _i in 200:
+		if not screen.preview.is_empty():
+			return
+		await app.get_tree().create_timer(0.05).timeout
+	print("prévia: FALHOU, não chegou em 10 s")
+
+
+static func _go(app: Node, screen, label: String, rest: Array) -> bool:
+	var boot := app.get_parent()
+	var tree := boot.get_tree()
+	if screen.confirm_yes == null or not screen.confirm_panel.visible:
+		print("mvgo: FALHOU, nada a confirmar")
+		return false
+	screen.confirm_yes.pressed.emit()
+	var clock: FrameClock = await FrameClock.from_next_frame(tree)
+	var until := Time.get_ticks_msec() + int(ARRIVE_S * 1000.0)
+	var times: Array[float] = []
+	var slow: Array = [] ## os mais lentos, com o que a passagem fazia
+	var passage = boot.get_node_or_null("Passage")
+	var taken := {}
+	var before := FrameCost.usec.duplicate()
+	while is_instance_valid(passage) and passage.cover.visible and Time.get_ticks_msec() < until:
+		await tree.process_frame
+		var took := clock.tick()
+		times.append(took)
+		if _cancel and is_instance_valid(passage) and passage.cancel_button.visible and not passage.cancel_button.disabled:
+			passage.cancel_button.pressed.emit()
+		if _photos != "" and is_instance_valid(passage):
+			await _photograph(boot, passage, label, taken)
+		if is_instance_valid(passage):
+			slow.append([took, "%.0f ms aos %.1f s (%s%s)" % [took * 1000.0, times.reduce(func(a, b): return a + b, 0.0), passage.stage, _spent(before) if took > 0.05 else ""]])
+		before = FrameCost.usec.duplicate()
+	var sum: float = times.reduce(func(a, b): return a + b, 0.0)
+	_photos = ""
+	_cancel = false
+	slow.sort_custom(func(a, b): return a[0] > b[0])
+	print("mvgo[%s]: %.1f s, %d quadros, média %.1f ms, acima de 100 ms: %d; os piores: %s" % [label, sum, times.size(), sum / maxi(times.size(), 1) * 1000.0,
+		times.filter(func(t): return t > 0.1).size(), ", ".join(slow.slice(0, 8).map(func(s): return s[1]))])
+	print("mvgo[%s]: memória %.0f MB, %d objetos, %d nós, %d soltos" % [label, Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+		int(Performance.get_monitor(Performance.OBJECT_COUNT)), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))])
+	if is_instance_valid(app) and boot.get("app") == app:
+		print("mvgo: ficou no mesmo mundo: ", app.toasts.history.back() if not app.toasts.history.is_empty() else "")
+		return false
+	await load("res://Scenes/dev_steps.gd").run(boot.app, rest)
+	return true
+
+
+static func _photograph(boot: Node, passage, label: String, taken: Dictionary) -> void:
+	if passage.stage == "travessia" and passage._progress > 0.3 and not taken.has("andamento"):
+		taken["andamento"] = true
+		await RenderingServer.frame_post_draw
+		boot.get_viewport().get_texture().get_image().save_png(_photos.path_join("%s_andamento.png" % label))
+	for share in PHOTO_AT:
+		var key := "%s_%s_%d" % [label, "refazer" if passage.stage == "refazer" else "desfazer", int(share * 100.0)]
+		var passed: bool = passage.undone <= share if passage.stage == "refazer" else passage.undone >= share
+		if passed and not taken.has(key):
+			taken[key] = true
+			await RenderingServer.frame_post_draw
+			boot.get_viewport().get_texture().get_image().save_png(_photos.path_join(key + ".png"))
+			return
+
+
+## O que as etapas medidas (`FrameCost`) gastaram no quadro.
+static func _spent(before: Dictionary) -> String:
+	var parts := ""
+	for key in FrameCost.usec:
+		var ms := (int(FrameCost.usec[key]) - int(before.get(key, 0))) / 1000.0
+		if ms >= 3.0:
+			parts += " %s=%.0f" % [key, ms]
+	return parts

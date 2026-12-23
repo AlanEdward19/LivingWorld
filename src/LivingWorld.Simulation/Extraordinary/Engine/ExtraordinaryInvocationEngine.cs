@@ -190,7 +190,9 @@ public static class ExtraordinaryInvocationEngine
         }
 
         var target = world.FindNpc(targetId);
-        if (target is null || (!target.IsAlive && !target.IsGhost))
+        // #217: só o poder que declara trazer de volta alcança quem morreu (nunca quem emigrou nem quem está fora do mundo)
+        bool reached = target is { DeathDate: not null, Emigrated: false } && SoulMechanic.ReachesDead(descriptor.Effects);
+        if (target is null || (!target.IsAlive && !target.IsGhost && !reached))
             return Result<IReadOnlyList<Npc>>.Fail("TargetId: NPC ausente ou morto");
         if (contact && PowerCombat.ReachRefusal(world, carrier, target) is { } far) return Result<IReadOnlyList<Npc>>.Fail(far);
         return Result<IReadOnlyList<Npc>>.Ok([target]);
