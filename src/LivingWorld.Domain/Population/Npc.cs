@@ -54,6 +54,11 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, int>? HealthObserver { get; set; }
 
+    /// <summary>#144 (só apresentação, fora do snapshot e do hash): com quem foi a última conversa e em que hora, para os dois aparecerem
+    /// voltados um para o outro e o rastro dizer com quem.</summary>
+    [JsonIgnore]
+    public (NpcId With, long Tick)? LastTalk { get; set; }
+
     public NpcId Id { get; }
 
     /// <summary>Nome completo "próprio família" (AD-178). Mundo antigo pode trazer o rótulo legado <c>npc-…</c>, sem espaço.</summary>
