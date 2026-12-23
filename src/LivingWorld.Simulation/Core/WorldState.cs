@@ -331,6 +331,9 @@ public sealed partial class WorldState
     /// Interno e sem classificação de propósito: não é estado do mundo, não entra em snapshot nem em hash algum.</summary>
     internal NpcWakeCounters WakeCounters { get; } = new();
 
+    /// <summary>#412: os usos de peça que acabaram neste tick (vazio fora dele). Interno e sem classificação de propósito, como <see cref="WakeCounters"/>.</summary>
+    internal LivingWorld.Simulation.Objects.HourUses HourUses { get; } = new();
+
     [Volatile] public ColdTierArchive ColdArchive { get; private set; }
 
     /// <summary>Rastro de decisão por NPC — side-store não-canônico.</summary>
