@@ -1,4 +1,5 @@
 using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.LongRunning.Cities;
@@ -9,7 +10,15 @@ namespace LivingWorld.Tests.LongRunning.Cities;
 [Trait("Speed", "Slow")]
 public class SummerEvening606Tests
 {
-    private static (int Windows, int Empty, string Where) Evening(ulong seed, bool light)
+    /// <summary>Janelas de 30 s entre as 19 h e o pôr do sol de hoje pela latitude da vila, que muda com a semente (#311: de 14 min a 37° a 1 h 43 a 57°).</summary>
+    private static double ExpectedWindows(WorldState world)
+    {
+        var cal = world.Calendar;
+        double day = world.CurrentDate.Month * cal.DaysPerMonth + world.CurrentDate.Day + 0.5;
+        return (12 + world.ClimateRules.Weather!.DaylightHours(day, cal.DaysPerMonth * cal.MonthsPerYear) / 2 - 19) * 120;
+    }
+
+    private static (int Windows, int Empty, double Expected, string Where) Evening(ulong seed, bool light)
     {
         var (world, clock) = MenuWorlds.Load("cidade-media", seed, root => { if (!light) root["Rhythm"]!.AsObject().Remove("Light"); });
         clock.Run(world, 24 * 181);
@@ -30,18 +39,20 @@ public class SummerEvening606Tests
             empty++;
             where.Add($"{world.CurrentDate.TotalMilliseconds / 60000 % 1440 / 60.0:F2} h ({string.Join(", ", world.AliveNpcIndex.Alive.GroupBy(n => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) + " " + n.CurrentAction).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))})");
         }
-        return (windows, empty, string.Join("; ", where));
+        return (windows, empty, ExpectedWindows(world), string.Join("; ", where));
     }
 
     [Theory]
     [InlineData(4242)]
     [InlineData(7)]
     [InlineData(2)]
+    [InlineData(5)]  // 51° N: o sol se põe às 20:07
+    [InlineData(13)] // 57° N: 20:43
     public void Someone_walks_in_every_half_minute_until_the_sun_sets(ulong seed)
     {
-        var (windows, empty, where) = Evening(seed, light: true);
-        var (_, blind, _) = Evening(seed, light: false);
-        Assert.True(windows > 60, $"{windows} janelas de dia depois das 19 h");
+        var (windows, empty, expected, where) = Evening(seed, light: true);
+        var (_, blind, _, _) = Evening(seed, light: false);
+        Assert.True(windows > 20 && Math.Abs(windows - expected) <= 2, $"{windows} janelas de dia depois das 19 h; pela latitude, {expected:F0}");
         Assert.True(empty == 0 && blind > 0, $"vazias {empty} de {windows}; sem a luz {blind}; {where}");
     }
 }

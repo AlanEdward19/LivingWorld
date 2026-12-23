@@ -53,8 +53,9 @@ dois terços das crianças ainda dormindo (#606: com `Rhythm.Light` levantam com
 ## A noite clara (#606)
 `Rhythm.Light` ([large-world-rhythm.md](large-world-rhythm.md)) segura a cama até depois do pôr do sol, e das `EveningFromHour` (18 h) em
 diante o que resta do tempo em casa encurta para `EveningHomeFactor` (criança 0,3; adulto e idoso 0,5): a criança brinca, o vizinho sai à
-porta. Vila cidade-media no dia 181, 1×, das 19 h ao pôr do sol (140 janelas de 30 s), sem ninguém andando, antes → depois: semente
-4242 82 → 0; 7 e 2 72 → 0; em mais 12 sementes, 0 em todas.
+porta. Vila cidade-media no dia 181, 1×, das 19 h ao pôr do sol: janelas de 30 s sem ninguém andando, sem o bloco → com ele, da menor à
+maior latitude (a vila muda de lugar com a semente, #311): semente 2 (37° N) 1 de 29 → 0; 7 (41°) 7 de 53 → 0; 5 (51°) 49 de 132 → 0;
+4242 (53°) 80 de 153 → 0; 13 (57°) 184 de 206 → 0.
 
 ## Testes
 `StreetThroughHour594Tests` (unit: troca no minuto e hora cheia de hora em hora, o bloco só do dado e do passo fino, recusas do
