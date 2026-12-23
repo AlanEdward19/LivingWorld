@@ -197,6 +197,42 @@ public partial class TravelerTests
         Assert.Empty(host.Service.Registry()!.Crossings);
     }
 
+    /// <summary>#217: quem morreu antes de a linha nascer morreu nas duas. Trazido de volta na filha, vive nela, com o livro dos mortos que ela
+    /// herdou; na mãe segue morto, e a mãe não muda.</summary>
+    [Fact]
+    public void Who_is_brought_back_in_a_line_lives_only_in_that_line()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: Powers("soul.restore:40", "soul.restore-within:720"));
+        host.Live(3);
+        Embodied(host);
+        var dead = host.World.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(host.World.CurrentDate) > 20);
+        NpcDeath.Apply(host.World, Context(host.World), dead, WorldEventKind.Death, "teste");
+        host.Live(2);
+        var home = host.Library.CurrentId;
+        Assert.True(host.Service.Jump(4 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)! with { ByOrder = true }).Ok);
+        var line = host.Library.CurrentId;
+        Assert.NotEqual(home, line);
+        Assert.True(host.Enter(home).Entered);
+        string mother = WorldSnapshot.Serialize(host.World);
+        Assert.True(host.Enter(line).Entered);
+
+        var there = host.World.FindNpc(dead.Id)!;
+        Assert.False(there.IsAlive);
+        Assert.NotNull(host.World.Afterlife!.FallenOf(dead.Id.Value));
+        var healer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20);
+        Give(host.World, healer);
+        var cast = ExtraordinaryInvocationEngine.Invoke(host.World, Context(host.World), new ExtraordinaryInvocation(host.World.NextEventId, healer.Id, JumpPower, dead.Id));
+        Assert.True(cast.IsSuccess, cast.Error);
+        host.Library.Save(host.World); // sem viver outro dia: a mãe alcançaria o relógio comum, e a comparação abaixo é dela
+        Assert.Null(host.World.FindNpc(dead.Id)!.DeathDate);
+        Assert.Null(host.World.Afterlife?.FallenOf(dead.Id.Value));
+
+        Assert.True(host.Enter(home).Entered);
+        Assert.Equal(mother, WorldSnapshot.Serialize(host.World));
+        Assert.NotNull(host.World.FindNpc(dead.Id)!.DeathDate);
+        Assert.Empty(host.Service.Registry()!.Lost);
+    }
+
     private static Npc Wearer(MultiverseHost host)
     {
         host.Live(3);
