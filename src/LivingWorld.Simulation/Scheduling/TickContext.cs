@@ -33,7 +33,8 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         {
             var recorded = SignificanceCalculator.TryRecord(
                 new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem), world, world.HistoryRules);
-            if (recorded.IsSuccess) LivingWorld.Simulation.Cognition.Gossip.OnFact(world, recorded.Value!); // #144: quem viu passa a saber
+            if (recorded.IsSuccess && sourceSystem is not (LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName or LivingWorld.Simulation.Ecology.FloraLifecycleSystem.SystemName))
+                LivingWorld.Simulation.Cognition.Gossip.OnFact(world, recorded.Value!); // #144: quem viu passa a saber (bicho e planta não: o número deles não é o de uma pessoa, #856)
         }
         sink?.Record(new WorldEvent(CurrentTick, kind, payload, eventId, causeEventId, sourceSystem));
         // AD-138: quem viveu o evento lembra e sente (consumidor do log, no mesmo instante; eventos sem vivência saem cedo)
