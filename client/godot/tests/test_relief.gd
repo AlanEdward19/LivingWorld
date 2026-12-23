@@ -4,6 +4,8 @@ extends "res://tests/test_base.gd"
 
 const Grid := preload("res://Scenes/grid.gd")
 const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
+const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
+const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const Strata := preload("res://Scenes/render/strata.gd")
 const CaveMesh := preload("res://Scenes/render/cave_mesh.gd")
 const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
@@ -84,6 +86,47 @@ func test_the_hill_mesh_has_levels_of_detail_and_keeps_the_heights() -> void:
 	check(coarse.size() * 7 < full.size(), "o nível de longe custa menos de um sétimo: %d contra %d" % [coarse.size(), full.size()])
 	for i in coarse:
 		check(i < vertices.size(), "índice dentro da lista")
+	Grid.clear_hills()
+
+
+## O horizonte (#540) continua o chão na altura 0: a encosta da borda desce até ele, sem degrau nem buraco.
+func test_the_land_beyond_the_edge_comes_down_to_the_horizon() -> void:
+	_hills(20, 16, func(x, y): return 9.0 + x * 0.5 + y * 0.3)
+	var flat := PackedFloat32Array()
+	flat.resize(21 * 17)
+	var colors := PackedColorArray()
+	colors.resize(21 * 17)
+	colors.fill(Color(0.4, 0.5, 0.3, 1.0))
+	var arrays := HillMesh.apron({"nx": 21, "ny": 17, "heights": flat, "colors": colors}, Grid.hills).surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var edge := 0
+	var rim := 0
+	var i := 0
+	for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		var off := Vector2(v.x - clampf(v.x, 0.0, 20.0), v.z - clampf(v.z, 0.0, 16.0)).length()
+		if off == 0.0:
+			edge += 1
+			check(absf(v.y - Grid.lift_at(v.x, v.z)) < 0.01, "a borda %s emenda na malha do mapa" % v)
+		elif off >= HillMesh.APRON[-1]:
+			rim += 1
+			check(absf(v.y) < 0.001, "o fim %s está na altura do horizonte" % v)
+		check(normals[i].y > 0.0, "a face olha para cima em %s" % v)
+		i += 1
+	check(edge >= 72 and rim > 72, "a volta inteira (%d na borda, %d no fim)" % [edge, rim])
+	Grid.clear_hills()
+
+
+## A luz do lampião (#540) fica no chão da encosta, não enterrada na altura 0.
+func test_the_lamp_light_lies_on_the_slope() -> void:
+	_hills(30, 30, func(x, _y): return x * 1.5)
+	var glow := LampGlow.new()
+	glow.posts = LampPosts.new()
+	glow.posts._lamps[1] = PackedVector2Array([Vector2(10.5, 4.5)])
+	var spots: Array[Transform3D] = glow.places()
+	eq(spots.size(), 1, "uma mancha")
+	check(absf(spots[0].origin.y - Grid.lift_at(10.5, 4.5)) < 0.001 and spots[0].origin.y > 1.0, "na altura do chão (%.2f)" % spots[0].origin.y)
+	check(absf((spots[0].basis * Vector3(1, 0, 0)).y - Grid.tilt_at(10.5, 4.5).x) < 0.001, "deitada na encosta")
+	glow.free()
 	Grid.clear_hills()
 
 

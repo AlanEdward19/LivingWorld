@@ -6,6 +6,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
+const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -17,6 +18,9 @@ const TERRAIN_COLORS: Array[Color] = [
 const ROCK_COLORS: Array[Color] = [
 	Color("b9b3a1"), Color("bd9b72"), Color("77797c"), Color("9d9896"), Color("5b5d63"), Color("8d8a8c"), Color("66707a"),
 ]
+
+signal land_drawn(land: Dictionary, rect: Rect2) ## #540: chão novo na cena (o horizonte continua a borda dele)
+signal season_drawn(tint: Array) ## #540: a estação do chão mudou
 
 var store
 var terrain_root: Node3D
@@ -166,6 +170,11 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 				piece.mesh = block.mesh
 				piece.material_override = made_material
 				ground.add_child(piece)
+			var apron := MeshInstance3D.new() # a encosta segue além da borda e desce até o horizonte
+			apron.name = "Apron"
+			apron.mesh = HillMesh.apron(data, hills)
+			apron.material_override = made_material
+			ground.add_child(apron)
 		else:
 			ground.mesh = Surface.mesh_of(data)
 		ground.material_override = made_material
@@ -180,7 +189,8 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		made_scenery.trees_state = trees
 		made_scenery.clear_zones = zones
 		made_scenery.build(cells, rivers, rects, no_trees, hill_width if not no_trees.is_empty() else 0)
-		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery}
+		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery,
+			"land": Backdrop.land_of(data.colors, data.nx, data.ny) if not data.is_empty() else {}} # #540: a borda do horizonte, fora do fio principal
 
 
 func _drop_root() -> void:
@@ -233,6 +243,8 @@ func _attach(made: Dictionary) -> void:
 		scenery.apply_trees(trees_state)
 	_season_key = "-"
 	_cut_signature = ""
+	if not _surface.is_empty():
+		land_drawn.emit(made.land, Rect2(Vector2(_surface.lo) * Grid.CELL, Vector2(_surface.nx - 1, _surface.ny - 1) * Grid.CELL))
 	apply_season(store.climate)
 
 
@@ -314,6 +326,7 @@ func apply_season(climate: Dictionary) -> void:
 	tint = Surface.season_tint(climate)
 	ground_material.set_shader_parameter("tint_scale", tint[0])
 	ground_material.set_shader_parameter("tint_offset", tint[1])
+	season_drawn.emit(tint)
 	if water != null:
 		water.apply_climate(climate)
 	if scenery != null:

@@ -271,6 +271,7 @@ func _on_reloaded(kind: String) -> void:
 func relief_changed() -> void:
 	terrain.rebuild(store)
 	buildings.settle(store)
+	buildings.posts.lamps_moved = true # a luz do lampião acompanha o chão
 	_rebuild_crops()
 	_rebuild_fauna()
 	_rebuild_items()

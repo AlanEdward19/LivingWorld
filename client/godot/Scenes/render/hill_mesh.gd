@@ -6,6 +6,7 @@ extends RefCounted
 ## relevo: o mundo plano segue com a malha única de `terrain_surface.gd`.
 
 const Grid := preload("res://Scenes/grid.gd")
+const Surface := preload("res://Scenes/render/terrain_surface.gd")
 
 const CHUNK := 32
 const STEPS: Array[int] = [2, 4, 8, 16]
@@ -26,6 +27,57 @@ static func build(data: Dictionary, hills: PackedFloat32Array) -> Array:
 		for cx in range(0, nx - 1, CHUNK):
 			out.append(_chunk(total, data.colors, nx, ny, cx, cy, mini(CHUNK, nx - 1 - cx), mini(CHUNK, ny - 1 - cy)))
 	return out
+
+
+## Quanto a encosta segue além da borda do mapa (unidades) até a altura 0, onde o horizonte (`sky_backdrop.gd`) continua o chão.
+const APRON: Array[float] = [3.0, 7.0, 12.0, 18.0, 24.0]
+
+
+## O chão de fora da borda: sai da altura da borda e desce (ou sobe) macio até 0, na cor que vai da borda para a média dela, como a saia do
+## mundo plano. Só desenho: não há célula do motor ali, e o clique não pega.
+static func apron(data: Dictionary, hills: PackedFloat32Array) -> ArrayMesh:
+	var nx: int = data.nx
+	var ny: int = data.ny
+	var rings := APRON.size()
+	var wide := nx + rings * 2
+	var tall := ny + rings * 2
+	var average := Surface.edge_average(data.colors, nx, ny)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var index := PackedInt32Array()
+	index.resize(wide * tall)
+	var made := 0
+	for gy in tall:
+		for gx in wide:
+			var x := clampi(gx - rings, 0, nx - 1)
+			var y := clampi(gy - rings, 0, ny - 1)
+			if gx > rings and gx < rings + nx - 1 and gy > rings and gy < rings + ny - 1:
+				continue # o miolo é dos blocos; a borda entra repetida aqui
+			var out := Vector2(_beyond(gx - rings, nx), _beyond(gy - rings, ny))
+			var edge := y * nx + x
+			var far := out.length()
+			index[gy * wide + gx] = made
+			made += 1
+			tool.set_color(Color(data.colors[edge]).lerp(Color(average, 1.0), smoothstep(0.0, Surface.BLEND, far)))
+			tool.add_vertex(Vector3(x * Grid.CELL + out.x, (hills[edge] + float(data.heights[edge])) * (1.0 - smoothstep(0.0, APRON[-1], far)), y * Grid.CELL + out.y))
+	for gy in tall - 1:
+		for gx in wide - 1:
+			if gx >= rings and gx < rings + nx - 1 and gy >= rings and gy < rings + ny - 1:
+				continue
+			var a := index[gy * wide + gx]
+			var b := index[gy * wide + gx + 1]
+			var c := index[(gy + 1) * wide + gx]
+			var d := index[(gy + 1) * wide + gx + 1]
+			for i: int in [a, b, c, b, d, c]:
+				tool.add_index(i)
+	tool.generate_normals()
+	return tool.commit()
+
+
+static func _beyond(at: int, count: int) -> float:
+	if at < 0:
+		return -APRON[-at - 1]
+	return APRON[at - count] if at >= count else 0.0
 
 
 static func _chunk(total: PackedFloat32Array, colors: PackedColorArray, nx: int, ny: int, x0: int, y0: int, w: int, h: int) -> Dictionary:
