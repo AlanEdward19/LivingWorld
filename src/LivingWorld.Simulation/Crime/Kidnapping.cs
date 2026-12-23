@@ -158,9 +158,7 @@ internal static class Kidnapping
     public static bool Hold(WorldState world, Npc npc, long now)
     {
         if (world.Crime?.CaptivityOf(npc.Id.Value) is not { } held) return false;
-        var cell = new CellCoord(held.HoldX, held.HoldY);
-        if (npc.CurrentLocation != cell) npc.MoveTo(cell, now);
-        if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentAction(ActionType.Sleep, now);
+        CourtCustody.StayPut(world, npc, new CellCoord(held.HoldX, held.HoldY), now);
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
         bool hungry = npc.HungerAt(now) <= urgent, thirsty = npc.ThirstAt(now) <= urgent;

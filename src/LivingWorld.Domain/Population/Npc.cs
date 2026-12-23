@@ -1010,6 +1010,7 @@ public sealed class Npc
     public bool ReturnFromExile(CellCoord at, int needs, long tick)
     {
         if (DeathDate is null || !Emigrated) return false;
+        ReleaseController(); // um mundo gravado antes de o banimento soltar quem conduzia
         DeathDate = null;
         Emigrated = false;
         Employer = null;

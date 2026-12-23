@@ -20,9 +20,7 @@ internal static class CourtCustody
     public static bool Hold(WorldState world, Npc npc, long now)
     {
         if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is not { } held) return false;
-        var cell = new CellCoord(held.X, held.Y);
-        if (npc.CurrentLocation != cell) npc.MoveTo(cell, now);
-        if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentAction(ActionType.Sleep, now);
+        StayPut(world, npc, new CellCoord(held.X, held.Y), now);
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
         var economy = world.EconomyRules;
@@ -33,6 +31,17 @@ internal static class CourtCustody
         if (thirsty && Feed(world, npc, held, new ResourceType(economy.WaterResourceId), now) is { } water)
             npc.SetThirst(Math.Max(npc.ThirstAt(now), LivingWorld.Simulation.Objects.ObjectUse.ConsumeLevel(world, water, LivingWorld.Domain.Objects.ObjectEffectTargets.Thirst)), now);
         return true;
+    }
+
+    /// <summary>Fica na célula, deitado; quem o jogador conduz anda pela cela (<see cref="LivingWorld.Simulation.Players.PlayerCustody"/>) e só
+    /// deita se pediu.</summary>
+    internal static void StayPut(WorldState world, Npc npc, CellCoord cell, long now)
+    {
+        bool led = npc.ControllerId is not null;
+        if (npc.CurrentLocation != cell && !(led && LivingWorld.Simulation.Players.PlayerCustody.KeepsIn(world, npc, npc.CurrentLocation))) npc.MoveTo(cell, now);
+        if (led && npc.BodyTask is not null) return;
+        var rest = led && npc.ControlledAction != ActionType.Sleep ? ActionType.Idle : ActionType.Sleep;
+        if (npc.CurrentAction != rest) npc.SetCurrentAction(rest, now);
     }
 
     /// <summary>Uma porção de quem paga: a despensa da casa do preso, a dos parentes na cidade, senão a cidade compra numa banca. Nulo
@@ -119,10 +128,23 @@ internal static class CourtCustody
     public static bool TryBail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        if (crime.Kind == CrimeKind.Homicide || world.FindActiveCity(new CityId(crime.City)) is not { } city) return false;
-        long bail = Math.Max(rules.BailMinCoin, (long)(rules.BailMultiple * CourtSession.Owed(world, crime)));
+        if (crime.Kind == CrimeKind.Homicide || world.FindActiveCity(new CityId(crime.City)) is null) return false;
+        long bail = BailOf(world, crime);
         if (rng.NextDouble() >= rules.BailPayChance || PayerOf(world, npc, bail) is not { } payer) return false;
-        if (!payer.TryDebitWallet(new Money(bail)).IsSuccess) return false;
+        return PayBail(world, ctx, npc, crime, payer, bail);
+    }
+
+    internal static long BailOf(WorldState world, CrimeCase crime) =>
+        Math.Max(world.CrimeRules!.CourtOn!.BailMinCoin, (long)(world.CrimeRules.CourtOn.BailMultiple * CourtSession.Owed(world, crime)));
+
+    /// <summary>Algum parente pode e quer pagar a fiança (a mesma chance de quando ele foi preso)?</summary>
+    internal static bool FamilyWouldPay(WorldState world, Npc npc, long bail, WorldRng rng) =>
+        rng.NextDouble() < world.CrimeRules!.CourtOn!.BailPayChance && PayerOf(world, npc, bail) is not null;
+
+    /// <summary>A fiança sai de <paramref name="payer"/> para o caixa da cidade e o preso é solto até o julgamento.</summary>
+    internal static bool PayBail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, Npc payer, long bail)
+    {
+        if (world.FindActiveCity(new CityId(crime.City)) is not { } city || !payer.TryDebitWallet(new Money(bail)).IsSuccess) return false;
         city.CreditTreasury(new Money(bail));
         world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: bail, spending: 0);
         var court = world.Crime!.Court!;
@@ -211,6 +233,41 @@ internal static class CourtCustody
             debt.Coin -= day;
             if (world.StreetsOn && world.StreetRules.BuildNeedsCrew && city.ConstructionQueue is { Count: > 0 } queue)
                 queue[0].HoursBanked += Math.Max(0, Math.Min(world.StreetRules.CrewHoursPerDay, queue[0].TicksRemaining + queue[0].HaulHoursLeft - queue[0].HoursBanked));
+        }
+    }
+
+    /// <summary>A criança deixa <paramref name="old"/> porque os adultos de lá estão presos: fica anotado por quem ela espera e com quem está.</summary>
+    internal static void Entrust(WorldState world, Npc child, Household old, HouseholdId host)
+    {
+        var court = world.Crime!.Court!;
+        if (court.Wards?.Find(w => w.Child == child.Id.Value) is { } had && court.AwayFromHome(had.Held)) { had.Home = host.Value; return; } // quem a acolhia também foi preso
+        foreach (var member in old.Members)
+            if (member != child.Id && court.AwayFromHome(member.Value))
+            {
+                court.Wards ??= [];
+                court.Wards.RemoveAll(w => w.Child == child.Id.Value);
+                court.Wards.Add(new Ward { Child = child.Id.Value, Held = member.Value, Home = host.Value });
+                return;
+            }
+    }
+
+    /// <summary>Quem cuidava da criança já não está preso: ela volta para casa, se ainda está com quem a acolheu. Morto ou banido quem cuidava, ou
+    /// crescida a criança, ela fica onde está.</summary>
+    internal static void SendHome(WorldState world, CourtLedger court)
+    {
+        for (int i = 0; i < court.Wards!.Count; i++)
+        {
+            var ward = court.Wards[i];
+            var held = world.FindNpc(new NpcId(ward.Held));
+            if (held is { IsAlive: true } && court.AwayFromHome(ward.Held)) continue;
+            court.Wards.RemoveAt(i--);
+            if (held is not { IsAlive: true, Household: { } homeId } || world.FindHousehold(homeId) is not { } home
+                || world.FindNpc(new NpcId(ward.Child)) is not { IsAlive: true, Household: { } hostId } child || hostId.Value != ward.Home
+                || world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) != LifeStage.Child || hostId == homeId) continue;
+            world.FindHousehold(hostId)?.RemoveMember(child.Id);
+            child.LeaveHousehold(world.CurrentDate);
+            home.AddMember(child.Id);
+            child.JoinHousehold(homeId);
         }
     }
 

@@ -67,7 +67,7 @@ public static partial class PowerMobility
     private static string? Grounded(WorldState world, Npc npc)
     {
         if (Aloft(world, npc)) return $"movement: {npc.Name} já está no ar";
-        if (PowerCombat.IsHeld(world, npc)) return $"movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}";
+        if (PowerCombat.IsHeld(world, npc) || world.Crime?.Holds(npc.Id.Value) == true) return $"movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}";
         if (npc.Interior is not null || PlayerGround.InsideBuilding(world, npc) is not null) return "movement: precisa de céu aberto";
         return null;
     }

@@ -41,10 +41,18 @@ briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho
 - Denunciado por crime grave ou reincidente: preso se foi pego no ato, pela guarda (60% por densidade) ou pelos vizinhos (30%,
   com duas testemunhas). Quem furtou por fome espera solto.
 - O preso come da própria casa; se falta, da casa de um parente; se falta, a cidade compra na banca. Sem ninguém, sai sob palavra.
+- A casa de todo preso: se quem ficou não tem um dia de comida nem salário, a cidade compra 14 dias (até onde o caixa dá). Criança
+  sem outro adulto em casa vai para quem a acolha (`OrphanCareSystem`) e volta quando quem cuida dela sai (`CourtLedger.Wards`).
 - Fiança: o dobro do que pode vir a dever, paga pela casa ou por parente ao caixa e devolvida no julgamento; 5% fogem e a perdem.
 - Asilo: só onde o cenário diz qual local acolhe (`AsylumLocationTypeId`). Aos 40 dias, entrega-se ou jura não voltar.
 - **Fora da lei**: o banido com família na cidade pode voltar escondido (15% ao ano, uma vez), vive da comida da casa, pode ser
   reconhecido, e a corte o perdoa ou bane de novo.
+
+## O jogador diante da corte (`PlayerCustody`)
+Preso, a ordem que o tiraria dali é recusada com o motivo e o prazo, sem mudar o mundo; ele anda pela cela (3 × 3 células; no asilo e no
+esconderijo, pelo prédio). A pose e a ficha levam `custody` (texto, quanto falta, quanto já cumpriu). Pela roda do E ele paga a fiança
+(a própria moeda, ou a família, que responde uma vez por dia), avisa que vai apelar, pede perdão se é banido escondido (uma resposta
+por corte) ou se entrega. O perdão de açoite para cima corre sozinho no julgamento, como para todos. Banido, perde o corpo e escolhe outro.
 
 ## Denúncia tardia
 A vítima de crime contra a pessoa que calou volta a pensar uma vez por mês, por três anos: 0,4% por vez, mais se o medo caiu,
