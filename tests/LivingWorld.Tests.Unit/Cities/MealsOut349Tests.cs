@@ -562,6 +562,7 @@ public class MealsOut349Tests
     [InlineData("groceries.stores[0].walkMin", -1)]
     [InlineData("groceries.stores[0].locationType", 5)]
     [InlineData("groceries.stores[1].fair.targetDays", 1)]
+    [InlineData("groceries.stores[1].fair.stalls", -1)]
     [InlineData("groceries.minuteCost", -1)]
     [InlineData("mealsOut.resource", 999)]
     [InlineData("mealsOut.choresWait", 3)]
