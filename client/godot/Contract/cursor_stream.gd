@@ -253,9 +253,12 @@ func _read_off_frame(envelope: Dictionary, big: bool, early: Variant = null) -> 
 
 
 ## Roda `work` numa tarefa em segundo plano e espera, sem prender o quadro; a tarefa entra no recolhedor (abaixo), como toda leitura.
+## #798: espera ao menos um quadro. Com a máquina ocupada, a tarefa às vezes acabava antes da primeira pergunta, e o retrato entrava (e era
+## desenhado) no próprio quadro da resposta: quem chama conta com ele num quadro depois.
 func _joined_off_frame(work: Callable) -> void:
 	var task := WorkerThreadPool.add_task(work)
 	_track(_tree, task)
+	await _tree.process_frame
 	while _reads.has(task) and not WorkerThreadPool.is_task_completed(task):
 		await _tree.process_frame
 	if _reads.has(task): # senão já foi unida (o recolhedor ou a saída do transporte)

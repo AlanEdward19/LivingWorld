@@ -150,6 +150,144 @@ public class FamilyBeds516Tests
         Assert.Equal(after, HomeFurniture.Of(reopened.FindBuilding(home.Id)!, reopened.ObjectCatalog!));
     }
 
+    /// <summary>Os recém-casados que vão morar com os pais (<c>MarriageSystem</c>, de favor) ganhavam a mesma cama de casal dos donos, e os filhos das duas famílias a mesma enxerga: a conta é do prédio.</summary>
+    [Theory]
+    [InlineData("vila-pequena")]
+    [InlineData("cidade-media")]
+    public void Two_families_in_the_same_house_never_get_the_same_bed(string period)
+    {
+        int crowded = 0;
+        foreach (ulong seed in Seeds)
+        {
+            var (world, _) = MenuWorlds.Load(period, seed);
+            var homes = Homes(world).Where(h => HasCouple(world, h.Household)).ToList();
+            for (int i = 0; i + 1 < homes.Count && i < 20; i += 2)
+            {
+                var ((host, home), (guest, _)) = (homes[i], homes[i + 1]);
+                var hostBeds = host.Members.ToDictionary(m => m, m => FamilyBeds.SpotOf(world, world.FindNpc(m)!, home));
+                guest.MoveIn(home.Id, host.Location);
+                FamilyBeds.Furnish(world, guest);
+
+                var people = host.Members.Concat(guest.Members).ToList();
+                AssertOwnPlaces(world, people, home, $"{period} {seed}");
+                Assert.All(host.Members, m => Assert.Equal(hostBeds[m], FamilyBeds.SpotOf(world, world.FindNpc(m)!, home))); // quem já morava ali não troca de cama
+                if (people.Count > 4) crowded++;
+            }
+        }
+
+        Assert.True(crowded > 0, "nenhuma casa com duas famílias e mais de quatro pessoas");
+    }
+
+    /// <summary>Casa cheia, com mais gente que cama: cada um que sobra tem um pedaço de chão só dele, fora de qualquer cama, também entre as duas famílias.</summary>
+    [Fact]
+    public void With_more_people_than_beds_each_one_left_over_has_a_floor_place_of_their_own()
+    {
+        var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
+        root["FamilyBeds"]!["-1"]!["max"] = 1;
+        foreach (ulong seed in Seeds)
+        {
+            root["Seed"] = seed;
+            var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
+            var homes = Homes(world).Where(h => HasCouple(world, h.Household)).ToList();
+            var ((host, home), (guest, _)) = (homes[0], homes[1]);
+            guest.MoveIn(home.Id, host.Location);
+            FamilyBeds.Furnish(world, guest);
+            var people = host.Members.Concat(guest.Members).ToList();
+            var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+            var covered = pieces.SelectMany((p, i) => p.Spot is { } at && SleepPlace.SpotOf(world.ObjectCatalog!, pieces, i) is not null
+                ? FurnitureBody.Of(world.ObjectCatalog!.Find(p.Id), at.Cell, at.Facing).Cells.Select(c => (at.Floor, c)) : []).ToHashSet();
+            var onFloor = new HashSet<(int, LivingWorld.Domain.Geography.CellCoord)>();
+            foreach (var npc in people.Select(id => world.FindNpc(id)!).Where(n => FamilyBeds.SpotOf(world, n, home) is null))
+            {
+                var (_, floor, cell) = LivingWorld.Simulation.Cities.BuildingOccupancySystem.Place(npc.Id, home, false, world.ObjectCatalog,
+                    LivingWorld.Simulation.Cities.BuildingOccupancySystem.SleeperRank(world, npc, home, false));
+                Assert.True(onFloor.Add((floor.Value, cell)), $"semente {seed}: {npc.Id.Value} no mesmo lugar de outro");
+                Assert.DoesNotContain((floor.Value, cell), covered);
+            }
+
+            Assert.Equal(people.Count - 3, onFloor.Count); // a cama de casal e uma enxerga
+        }
+    }
+
+    /// <summary>Num mundo com necessidades (<c>Needs</c>) quem se deitava pegava a primeira cama com lugar; agora vai para a sua, e quem não tem cama vai para o sofá ou para o chão, nunca para a cama vazia de
+    /// outro. O cliente recebe a peça em que o corpo está, ou nenhuma.</summary>
+    [Fact]
+    public void In_a_world_with_needs_each_one_settles_in_their_own_bed()
+    {
+        var root = SandboxFixtures.Parse();
+        root["FamilyBeds"] = JsonNode.Parse("""{"-1":{"object":"bed","max":1}}""");
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var world = loaded.Value.World;
+        LivingWorld.Domain.Population.Npc Named(string name) => world.Npcs.Single(n => n.Name.StartsWith(name, StringComparison.Ordinal));
+        var (father, son, guest) = (Named("Seu Joaquim"), Named("Paulo"), Named("Seu Tomás"));
+        var family = world.Households.Single(h => h.Members.Contains(father.Id));
+        var home = world.FindBuilding(family.Dwelling!.Value)!;
+
+        Assert.True(Lie(son)); // o filho se deita primeiro: a cama do pai está vazia, e ele não a toma
+        Assert.NotEqual(FamilyBeds.SpotOf(world, father, home)!.Value.Cell, son.Interior!.LocalCell);
+        Assert.Equal(FamilyBeds.SpotOf(world, son, home)!.Value.Cell, son.Interior.LocalCell);
+
+        world.Households.Single(h => h.Members.Contains(guest.Id)).MoveIn(home.Id, family.Location);
+        Assert.True(Lie(guest)); // o hóspede é chefe sozinho: a segunda cama de casal é dele
+        Assert.Null(FamilyBeds.SpotOf(world, son, home));
+        Assert.True(Lie(son));
+        Assert.False(SleepPlace.Of(world, home, son)!.Value.IsBed); // o sofá
+        Assert.True(Lie(father));
+
+        var stranger = Named("Dona Lúcia");
+        world.Households.Single(h => h.Members.Contains(stranger.Id)).MoveIn(home.Id, family.Location);
+        Assert.False(Lie(stranger)); // sem cama e com o sofá ocupado: o chão dela
+        Assert.Null(SleepPlace.Of(world, home, stranger));
+        var seen = LivingWorld.Api.Visual.Projection.InteriorProjector.BuildOccupants(world, home.Id)!;
+        Assert.Null(seen.Single(o => o.Npc == stranger.Id).UsingObject);
+        Assert.NotNull(seen.Single(o => o.Npc == father.Id).UsingObject);
+
+        bool Lie(LivingWorld.Domain.Population.Npc npc)
+        {
+            npc.MoveTo(family.Location, world.CurrentDate.TotalHours);
+            npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+            return SleepPlace.Settle(world, npc);
+        }
+    }
+
+    /// <summary>O mundo gravado antes das camas da família (sem <c>FamilyBeds</c> no catálogo nem no prédio) reabre com o hash que tinha, pelo JSON e pela forma posicional, e nenhum campo novo aparece nele.</summary>
+    [Fact]
+    public void A_world_saved_before_the_family_beds_reopens_with_the_same_hash()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 7);
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        Assert.True(Strip(saved) > 1); // a regra do catálogo e as camas dos prédios
+        var old = WorldSnapshot.Deserialize(saved.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(old))));
+
+        string hash = WorldSnapshot.CanonicalHash(old);
+        Assert.NotEqual(WorldSnapshot.CanonicalHash(world), hash); // o campo conta no estado de quem o tem
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(old))));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(old, out _))));
+        Assert.All(old.Buildings, b => Assert.Equal(0, b.FamilyBeds));
+
+        var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _)); // e o mundo novo volta com as camas
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Equal(world.Buildings.Sum(b => b.FamilyBeds), reopened.Buildings.Sum(b => b.FamilyBeds));
+    }
+
+    private static int Strip(JsonNode? node)
+    {
+        int removed = 0;
+        if (node is JsonObject o)
+        {
+            if (o.Remove("FamilyBeds")) removed++;
+            foreach (var (_, child) in o.ToList()) removed += Strip(child);
+        }
+        else if (node is JsonArray a)
+            foreach (var child in a) removed += Strip(child);
+        return removed;
+    }
+
+    private static bool HasCouple(WorldState world, Household household) =>
+        household.Members.Any(m => world.FindNpc(m)!.Spouse is { } spouse && household.Members.Contains(spouse));
+
     [Theory]
     [InlineData("""{"-1":{"object":"nada","max":4}}""", "FamilyBeds.-1.object")]
     [InlineData("""{"-1":{"object":"table","max":4}}""", "FamilyBeds.-1.object")]
@@ -169,19 +307,22 @@ public class FamilyBeds516Tests
     private static List<(Household Household, Building Home)> Homes(WorldState world) =>
         world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).OrderBy(h => h.Id.Value).Select(h => (h, world.FindBuilding(h.Dwelling!.Value)!)).ToList();
 
-    private static void AssertEveryoneHasABed(WorldState world, Household household, Building home, string where)
+    private static void AssertEveryoneHasABed(WorldState world, Household household, Building home, string where) => AssertOwnPlaces(world, household.Members, home, where);
+
+    private static void AssertOwnPlaces(WorldState world, IReadOnlyList<NpcId> people, Building home, string where)
     {
         var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
-        var used = new Dictionary<int, int>();
-        foreach (var id in household.Members)
+        var used = new Dictionary<int, List<NpcId>>();
+        foreach (var id in people)
         {
             var at = FamilyBeds.SpotOf(world, world.FindNpc(id)!, home);
-            Assert.True(at is not null, $"{where}, casa {home.Id.Value} ({household.Members.Count} moradores): {id.Value} sem cama");
+            Assert.True(at is not null, $"{where}, casa {home.Id.Value} ({people.Count} moradores): {id.Value} sem cama");
             int piece = Enumerable.Range(0, pieces.Count).Single(i => pieces[i].Spot is { } s && s.Floor == at.Value.Floor
                 && FurnitureBody.Of(world.ObjectCatalog!.Find(pieces[i].Id), s.Cell, s.Facing).Cells.Contains(at.Value.Cell));
-            used[piece] = used.GetValueOrDefault(piece) + 1;
+            (used.TryGetValue(piece, out var lying) ? lying : used[piece] = []).Add(id);
         }
 
-        Assert.All(used, u => Assert.True(u.Value <= SleepPlace.SpotOf(world.ObjectCatalog!, pieces, u.Key)!.Value.Use.SleepPlaces, $"{where}: cama {u.Key} com {u.Value}"));
+        Assert.All(used, u => Assert.True(u.Value.Count <= SleepPlace.SpotOf(world.ObjectCatalog!, pieces, u.Key)!.Value.Use.SleepPlaces, $"{where}: cama {u.Key} com {u.Value.Count}"));
+        Assert.All(used.Values.Where(u => u.Count > 1), u => Assert.Equal(u[1], world.FindNpc(u[0])!.Spouse)); // só o casal divide
     }
 }

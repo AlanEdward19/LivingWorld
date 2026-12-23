@@ -17,7 +17,7 @@ public sealed record HomePiece(string Id, int Variation, FurnitureSpot? Spot);
 /// primeiro, o que não couber vai para cima) e a que ainda não foi posta fica sem lugar, então pôr mais uma não muda o índice nem o lugar de nenhuma outra.</summary>
 public static class HomeFurniture
 {
-    private sealed record Plan(ObjectCatalog Catalog, int Version, int FamilyBeds, IReadOnlyList<HomePiece> Pieces);
+    private sealed record Plan(ObjectCatalog Catalog, CachedBuildingLayout Origin, int Version, int FamilyBeds, IReadOnlyList<HomePiece> Pieces);
 
     private static readonly ConditionalWeakTable<Building, Plan> Cache = new();
 
@@ -25,10 +25,12 @@ public static class HomeFurniture
     public static IReadOnlyList<HomePiece> Of(Building building, ObjectCatalog catalog, int lodgingBeds = 0)
     {
         if (lodgingBeds != 0) return Compute(building, catalog, lodgingBeds);
+        var origin = BuildingLayoutCache.BaseOf(building); // #154: o prédio que ganha lote pode virar de lado, e a mobília vira com ele
         int version = building.Edit?.Version ?? -1;
-        if (Cache.TryGetValue(building, out var cached) && ReferenceEquals(cached.Catalog, catalog) && cached.Version == version && cached.FamilyBeds == building.FamilyBeds) return cached.Pieces;
+        if (Cache.TryGetValue(building, out var cached) && ReferenceEquals(cached.Catalog, catalog) && ReferenceEquals(cached.Origin, origin) && cached.Version == version
+            && cached.FamilyBeds == building.FamilyBeds) return cached.Pieces;
         var pieces = Compute(building, catalog, 0);
-        Cache.AddOrUpdate(building, new Plan(catalog, version, building.FamilyBeds, pieces));
+        Cache.AddOrUpdate(building, new Plan(catalog, origin, version, building.FamilyBeds, pieces));
         return pieces;
     }
 
