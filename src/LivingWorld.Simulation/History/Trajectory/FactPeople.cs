@@ -48,7 +48,5 @@ public static class FactPeople
         or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkMaterialShort or WorldEventKind.WorkWeatherLost
         or WorldEventKind.StructureDamaged or WorldEventKind.PlantMatured
         or WorldEventKind.CombatEncounterStarted or WorldEventKind.CombatRound
-        or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered
-        or WorldEventKind.ExtraordinaryUseAttempted or WorldEventKind.ExtraordinaryUseFailed or WorldEventKind.ExtraordinaryFailureApplied
-        or WorldEventKind.ExtraordinaryConstructCreated or WorldEventKind.ExtraordinaryConstructDamaged or WorldEventKind.ExtraordinaryConstructRemoved;
+        or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered;
 }
