@@ -54,6 +54,19 @@ public class EventInvolvementTests
         Assert.False(Read(WorldEventKind.Assault, $"3|{adult}|ofensa|10|ferido|0|9").RecordOnly);
     }
 
+    [Theory]
+    [InlineData(LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, WorldEventKind.Starvation, "3")]
+    [InlineData(LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, WorldEventKind.Birth, "3|4|5")]
+    [InlineData(LivingWorld.Simulation.Ecology.FloraLifecycleSystem.SystemName, WorldEventKind.Death, "3")]
+    public void An_animal_or_a_plant_is_not_the_person_with_its_number(string source, WorldEventKind kind, string payload)
+    {
+        var evt = new WorldEvent(10, kind, payload, SourceSystem: source);
+        var involved = EventInvolvementReader.Read(World, evt);
+
+        Assert.Empty(EventInvolvementReader.People(involved)); // #898
+        Assert.Null(EventInvolvementReader.LocationOf(World, evt, involved));
+    }
+
     [Fact]
     public void Birth_names_baby_parents_and_household()
     {

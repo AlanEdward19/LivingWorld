@@ -57,7 +57,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 ## Origem (`Extraordinary.Origins`)
 
-- `Environment {GravityG, Star}` e o token herdável `body.native:<g>:<estrela>`: a diferença dá ou tira força, rapidez e energia do sol.
+- `Environment {GravityG, Star}` (omitido = o planeta do cosmo) e o token herdável `body.native:<g>:<estrela>`: a diferença dá ou tira força, rapidez e energia do sol.
 - `Emitters[] {Id, Type, Source, RadiusM, DosePerHour}`, com `Source` = `resource:<id>`, `place:<x>:<y>`, `near:town:<n>`, `animal:<espécie>`
   ou `artifact:<id>`. `near:town:<n>` é a `n` células do centro da cidade, em qualquer mapa; o rumo sai do `Id`.
   Perto do tipo que está em `IntrinsicVulnerabilities`, nenhum poder do portador age e a forma com `weakness` cai.
@@ -65,6 +65,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 - `Artifacts[] {Id, Parts[], Powers[], Bond, Keeps, LifeHours, WearHoursPerUse, Value, At}`: peça comum, com casa dona, desgaste, queda com o
   morto, achado e furto. `Bond` = `touch`, `hours:<n>` ou `genotype`. `At` é `{X, Y}` ou `near:town:<n>` (chão aberto);
   sem ele, começa na casa mais antiga. Vai com quem o porta quando muda de casa; dois que dão o mesmo poder o mantêm até o último sair.
+- O que não começa no mundo, e chega por uma cadeia de causas (`Arrival`, `Biology`, `Training`): [power-arrivals.md](power-arrivals.md).
 - **Na criação do mundo** (#825) o objeto já está no lugar e com quem o porta, e `AuthoredHouseholds[].Members[].Powers: ["<id>"]` dá à pessoa os
   poderes que ela já tinha: somam-se aos dos genes e não passam aos filhos por si (só a genética do poder passa).
 
@@ -73,6 +74,8 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 Sair do jogo no meio de um poder para tudo do personagem próprio: energia, forma, recarga, salto e dose seguem de onde estavam na volta
 (`PowerAbsence`). A carga acaba, o golpe em preparo se perde, e quem voltaria dentro de algo erguido nesse meio-tempo cai até a rua. O objeto que
 dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro nem envelhece, até a volta ou até ele ser dado por morto.
+Quem parte para outro universo desce antes até a rua (`PowerMobility.StepDown`): do telhado, do ar ou do meio de uma viagem voando. Na volta (#984) ele
+está na rua que deixou, ou na célula aberta mais perto se algo se ergueu ali; quem saiu de dentro de casa volta para dentro dela.
 
 `GET /players/{id}/powers` (cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.

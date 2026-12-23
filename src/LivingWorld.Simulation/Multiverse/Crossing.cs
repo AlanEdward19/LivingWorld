@@ -33,6 +33,8 @@ public static class Crossing
     public static TravelerCapsule Leave(WorldState world, TickContext ctx, Npc npc, ulong toSeed)
     {
         if (!npc.IsAlive) throw new InvalidOperationException("Multiverse: só quem está vivo e presente atravessa");
+        PowerMobility.StepDown(world, ctx, npc); // #984: a volta é para a célula de onde saiu: que ela não seja um telhado
+        bool inAddedRoom = PowerMobility.InAddedRoom(world, npc); // antes de ir: sair larga a planta em que o motor o pôs
         var state = world.TouchMultiverse();
         string crossing = string.Create(CultureInfo.InvariantCulture, $"{world.Seed:x}-{state.TakeCrossingNumber()}");
         var link = state.LinkOf(npc.Id);
@@ -56,7 +58,7 @@ public static class Crossing
 
         PlayerAway.Leave(world, ctx, npc);
         state.CameBack(npc.Id); // uma ausência antiga da mesma pessoa já não diz nada
-        state.Left(new AbsentPerson(npc.Id, crossing, toSeed, capsule.LeftAtMs, capsule.Coin, capsule));
+        state.Left(new AbsentPerson(npc.Id, crossing, toSeed, capsule.LeftAtMs, capsule.Coin, capsule, inAddedRoom));
         ctx.LogEvent(WorldEventKind.TravelerDeparted, $"{npc.Id.Value}|{crossing}", sourceSystem: SourceSystem);
         return capsule;
     }
@@ -115,7 +117,9 @@ public static class Crossing
         var samePerson = SamePerson(world, capsule);
         var body = TravelerBody.Rebuild(world, capsule, own.Id, own, samePerson, lost, out var waiting);
         if (own.Wallet.Amount > 0) body.CreditWallet(own.Wallet); // o que lhe coube enquanto esteve fora
+        bool outdoors = PowerMobility.LeftOutdoors(world, own, state.Absent.Any(a => a.Home == own.Id && a.InAddedRoom));
         world.ReplaceAwayNpc(body);
+        if (outdoors) PowerMobility.ToTheStreet(world, ctx, body);
         Remember(world, capsule, body, samePerson);
         Settled(world, ctx, body, capsule, own, lost);
         state.CameBack(own.Id);
