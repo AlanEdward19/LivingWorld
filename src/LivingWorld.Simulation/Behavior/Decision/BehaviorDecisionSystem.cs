@@ -171,6 +171,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            // #164: a caminho de um furto, na busca de quem foi levado ou na taverna: o evento da chegada o devolve à rotina
+            if (world.Crime?.Errands is not null && LivingWorld.Simulation.Crime.Errands.Holds(world, npc))
+            {
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             // #263: quem está no turno de trabalho (fora do mapa) fica fora da rotina até voltar
             if (world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc))
             {
@@ -191,6 +198,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             bool justCompleted = TryCompleteAction(
                 world, npc, rules, catalog, now, nowMs, marketIndex, ctx, occupancy,
                 cityPopulationCache, cityBoundsCache);
+            if (justCompleted && actionBefore == ActionType.Steal && world.Crime?.Errands is not null && LivingWorld.Simulation.Crime.Errands.Holds(world, npc))
+            {
+                // #164: decidiu furtar e saiu a caminho do alvo
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             if (npc.ExtraNeeds is not null)
             {
                 LivingWorld.Simulation.Objects.Rhythm.Sync(world, ctx, npc, nowMs); // #281: deitou/acordou de fato: o livro da pessoa aprende o ritmo e o cônjuge de sono leve acorda

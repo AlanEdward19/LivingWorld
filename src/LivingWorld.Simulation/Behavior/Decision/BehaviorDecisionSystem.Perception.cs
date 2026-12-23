@@ -21,7 +21,11 @@ public sealed partial class BehaviorDecisionSystem
         var index = world.AliveNpcIndex;
         // Sem ninguém em perigo no mundo não há ameaça a achar; com raio ≤ 1 a mera presença de outros
         // também não muda nada (só raio > 1 aproxima socialmente): o resultado é o candidato.
-        bool anyEndangered = index.EndangeredCount > 0;
+        // #164: com a regra, perigo é quem acabou de agredir (fora ele mesmo e os da casa dele); o ferido, o açoitado e o faminto não espantam ninguém
+        bool fromAggressor = world.CrimeOn && world.CrimeRules!.Danger is { Enabled: true };
+        var aggressors = fromAggressor ? world.Crime!.Aggressors : null;
+        long tick = world.CurrentDate.TotalHours;
+        bool anyEndangered = fromAggressor ? aggressors is not null : index.EndangeredCount > 0;
         if (!anyEndangered && radius <= 1) return candidate;
 
         bool threat = false;
@@ -52,7 +56,10 @@ public sealed partial class BehaviorDecisionSystem
             if (other.Id == npc.Id) return false;
             if (Chebyshev(origin, other.CurrentLocation) > radius) return false;
             otherNpc = true;
-            if (other.Health <= AliveNpcIndex.EndangeredHealth && !SameRoom(other))
+            if (fromAggressor
+                ? aggressors is not null && LivingWorld.Simulation.Crime.CrimeLedger.Active(aggressors, other.Id.Value, tick)
+                    && !LivingWorld.Simulation.Crime.Violence.Domestic(npc, other)
+                : other.Health <= AliveNpcIndex.EndangeredHealth && !SameRoom(other))
                 threat = true;
             return threat || (!anyEndangered && radius > 1);
         }

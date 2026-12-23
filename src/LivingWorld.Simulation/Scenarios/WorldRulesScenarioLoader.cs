@@ -133,24 +133,38 @@ public static class WorldRulesScenarioLoader
         if (block is null) return Result<CrimeRules?>.Ok(rules);
         if (block["Enabled"] is not null && !Bool(block, "Enabled", out _)) return Result<CrimeRules?>.Fail("Crime.Enabled: campo inválido");
         if (Bool(block, "Enabled", out bool enabled) && !enabled) return Result<CrimeRules?>.Ok(null);
-        if (block["Court"] is not { } node) return Result<CrimeRules?>.Ok(rules);
-        if (node is not JsonObject court) return Result<CrimeRules?>.Fail("Crime.Court: objeto inválido");
-        var fields = typeof(CourtRules).GetProperties().Where(p => p.CanWrite).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var (name, _) in court)
-            if (!fields.Contains(name)) return Result<CrimeRules?>.Fail($"Crime.Court.{name}: campo desconhecido");
-        CourtRules parsed;
+        var wrong = Part<CourtRules>(block, "Court", r => r.Invalid(), c => rules = rules with { Court = c })
+            ?? Part<JourneyRules>(block, "Journey", r => r.Invalid(), c => rules = rules with { Journey = c })
+            ?? Part<AftermathRules>(block, "Aftermath", r => r.Invalid(), c => rules = rules with { Aftermath = c })
+            ?? Part<RansomTalksRules>(block, "RansomTalks", r => r.Invalid(), c => rules = rules with { RansomTalks = c })
+            ?? Part<DangerRules>(block, "Danger", r => r.Invalid(), c => rules = rules with { Danger = c })
+            ?? Part<DrinkRules>(block, "Drink", r => r.Invalid(), c => rules = rules with { Drink = c });
+        return wrong is null ? Result<CrimeRules?>.Ok(rules) : Result<CrimeRules?>.Fail(wrong);
+    }
+
+    /// <summary>Um bloco de <c>Crime</c>: ausente, fica o padrão; campo desconhecido, valor inválido ou fora do limite volta com o nome do campo.</summary>
+    private static string? Part<T>(JsonObject crime, string name, Func<T, string?> invalid, Action<T> use) where T : class
+    {
+        if (crime[name] is not { } node) return null;
+        if (node is not JsonObject block) return $"Crime.{name}: objeto inválido";
+        var fields = typeof(T).GetProperties().Where(p => p.CanWrite).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var (field, _) in block)
+            if (!fields.Contains(field)) return $"Crime.{name}.{field}: campo desconhecido";
+        T parsed;
         try
         {
-            parsed = System.Text.Json.JsonSerializer.Deserialize<CourtRules>(court, CourtJson)!;
+            parsed = System.Text.Json.JsonSerializer.Deserialize<T>(block, CrimeJson)!;
         }
         catch (System.Text.Json.JsonException ex)
         {
-            return Result<CrimeRules?>.Fail($"Crime.Court.{ex.Path?.TrimStart('$', '.')}: valor inválido");
+            return $"Crime.{name}.{ex.Path?.TrimStart('$', '.')}: valor inválido";
         }
-        return parsed.Invalid() is { } wrong ? Result<CrimeRules?>.Fail($"Crime.Court.{wrong}") : Result<CrimeRules?>.Ok(rules with { Court = parsed });
+        if (invalid(parsed) is { } wrong) return $"Crime.{name}.{wrong}";
+        use(parsed);
+        return null;
     }
 
-    private static readonly System.Text.Json.JsonSerializerOptions CourtJson = new()
+    private static readonly System.Text.Json.JsonSerializerOptions CrimeJson = new()
     {
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };

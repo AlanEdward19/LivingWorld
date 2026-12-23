@@ -18,6 +18,30 @@ public sealed record CrimeRules(bool Enabled, ViolenceRules Violence, JusticeRul
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CourtRules? Court { get; init; }
 
+    /// <summary>#164: o deslocamento do ladrão e da busca, o que a violência faz depois, o resgate negociado, de quem se foge e a bebida.
+    /// Cada bloco nulo = o mundo de antes naquele ponto, com o mesmo hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public JourneyRules? Journey { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AftermathRules? Aftermath { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RansomTalksRules? RansomTalks { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DangerRules? Danger { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DrinkRules? Drink { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public JourneyRules? JourneyOn => Enabled && Journey is { Enabled: true } j ? j : null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AftermathRules? AftermathOn => Enabled && Aftermath is { Enabled: true } a ? a : null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DrinkRules? DrinkOn => Enabled && Violence.Enabled && Drink is { Enabled: true } d ? d : null;
+
     /// <summary>As regras da corte quando ligadas (e com a justiça ligada); nulo = a justiça de antes.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public CourtRules? CourtOn => Justice.Enabled && Court is { Enabled: true } court ? court : null;
@@ -35,6 +59,10 @@ public sealed record CrimeRules(bool Enabled, ViolenceRules Violence, JusticeRul
         Kidnapping = new KidnappingRules(),
         SexualViolence = new SexualViolenceRules(),
         Court = new CourtRules(),
+        Journey = new JourneyRules(),
+        Aftermath = new AftermathRules(),
+        RansomTalks = new RansomTalksRules(),
+        Danger = new DangerRules(),
     };
 
     public static CrimeRules Disabled { get; } = new(false, new ViolenceRules { Enabled = false },
@@ -45,7 +73,7 @@ public sealed record CrimeRules(bool Enabled, ViolenceRules Violence, JusticeRul
 /// cônjuge), traição descoberta (quem furtou de quem confiava), herança disputada, denúncia e vingança de parente. A
 /// propensão é a agressividade do corpo (testosterona por idade e sexo, AD-139) elevada a <see cref="SexAgeExponent"/>,
 /// vezes impulsividade e instabilidade emocional. Desfecho: ferimento (saúde dinâmica), às vezes morte, mágoa duradoura e
-/// vingança dos parentes. Bebida e dívida em dinheiro ficam fora: o mundo não tem nenhuma das duas.</summary>
+/// vingança dos parentes. A bebida é bloco à parte (<see cref="DrinkRules"/>, #164).</summary>
 public sealed record ViolenceRules
 {
     public bool Enabled { get; init; } = true;

@@ -30,6 +30,6 @@ internal static class TheftResolver
     {
         int missing = Theft.MissingAtHome(world, thief, tick);
         if (!world.TheftRules.Enabled || Theft.FindTarget(world, thief, TheftMotive.Hunger, resourceId: missing) is not { } target) return;
-        Theft.Commit(world, ctx, thief, TheftMotive.Hunger, target, ctx.OneShot($"theft-{thief.Id.Value}-{tick}"));
+        TheftTrip.Go(world, ctx, thief, TheftMotive.Hunger, target, ctx.OneShot($"theft-{thief.Id.Value}-{tick}"));
     }
 }

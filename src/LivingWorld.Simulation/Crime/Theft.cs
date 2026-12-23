@@ -27,18 +27,21 @@ internal enum TheftTargetKind : byte
 
     /// <summary>Espólio no chão de quem morreu longe de casa (AD-168).</summary>
     Ground = 5,
+
+    /// <summary>Peça inventada de outra casa (#164).</summary>
+    Item = 6,
 }
 
 /// <summary>O que um furto pode levar: de quem (pessoa, casa, banca ou caixa de oficina, espólio no chão), o quê e quanto, e onde
-/// acontece. <see cref="LeavingId"/>: o espólio (AD-168; 0 = outro alvo).</summary>
+/// acontece. <see cref="LeavingId"/>: o espólio (AD-168; 0 = outro alvo); <see cref="ItemId"/>: a peça (#164).</summary>
 internal readonly record struct TheftTarget(
     TheftTargetKind Kind, Npc? Person, Household? House, Workplace? Shop, int ResourceId, long Units, long Coin, long Value,
-    CellCoord Where, long LeavingId = 0)
+    CellCoord Where, long LeavingId = 0, long ItemId = 0)
 {
     public long VictimId => Kind switch
     {
         TheftTargetKind.Person => Person!.Id.Value,
-        TheftTargetKind.House => Person?.Id.Value ?? House!.Head.Value,
+        TheftTargetKind.House or TheftTargetKind.Item => Person?.Id.Value ?? House!.Head.Value,
         TheftTargetKind.Ground => Person?.Id.Value ?? House?.Head.Value ?? -1,
         _ => Shop!.Owner?.Value ?? -1,
     };
@@ -123,17 +126,18 @@ internal static class Theft
         if (motive == TheftMotive.Hunger)
         {
             int needed = resourceId >= 0 ? resourceId : world.EconomyRules.FoodResourceId;
+            if (KnownLeavings.Target(world, thief, needed) is { } known) return known; // #164: o que ficou no chão e ninguém guarda
             if (thief.Household is not null && (Food(world, thief, needed) is { } food)) return food;
             // a moeda de quem está ao lado só serve se há onde comprar o que falta (na fome sem nada à venda, não)
             return foodOnly || !OnSale(world, thief.City, needed) ? null : pocket;
         }
 
         if (motive == TheftMotive.Poverty)
-            return pocket ?? Purse(world, thief) ?? (thief.Household is not null ? Food(world, thief, world.EconomyRules.FoodResourceId) : null);
+            return pocket ?? KnownLeavings.Target(world, thief) ?? Purse(world, thief) ?? (thief.Household is not null ? Food(world, thief, world.EconomyRules.FoodResourceId) : null);
 
         // oportunidade: o que estiver à mão e valer a pena, na chance do valor descontada a distância (sem sorteio, o maior)
-        Span<double> scores = stackalloc double[4];
-        var candidates = new[] { pocket, Purse(world, thief), Till(world, thief), Goods(world, thief) };
+        Span<double> scores = stackalloc double[6];
+        var candidates = new[] { pocket, Purse(world, thief), Till(world, thief), Goods(world, thief), KnownLeavings.Target(world, thief), Item(world, thief) };
         double total = 0;
         for (int i = 0; i < candidates.Length; i++)
         {
@@ -286,6 +290,60 @@ internal static class Theft
         return best;
     }
 
+    /// <summary>#164: a peça inventada de maior valor numa casa da cidade (fora a que está à venda, a que alguém leva consigo e a do espólio).</summary>
+    private static TheftTarget? Item(WorldState world, Npc thief)
+    {
+        if (world.CrimeRules?.JourneyOn is not { CraftedItems: true } rules || world.Invention is not { Items.Count: > 0 } ledger || thief.Household is not { } own) return null;
+        TheftTarget? best = null;
+        foreach (var item in ledger.Items)
+        {
+            if (item.ForSale || item.HouseholdId == own.Value || item.City != thief.City || ledger.IsOut(item.Id)) continue;
+            long value = item.Price > 0 ? item.Price : Math.Max(1, rules.CraftedItemValue * item.QualityPm / 1000);
+            if (best is { } b && (value < b.Value || (value == b.Value && item.Id > b.ItemId))) continue;
+            if (world.FindHousehold(new HouseholdId(item.HouseholdId)) is not { IsEmpty: false } house) continue;
+            best = new TheftTarget(TheftTargetKind.Item, world.FindNpc(house.Head), house, null, 0, 1, 0, value, house.Location, ItemId: item.Id);
+        }
+        return best;
+    }
+
+    /// <summary>#164: o que há agora do alvo que o ladrão saiu para buscar; nulo = não há mais nada ali.</summary>
+    internal static TheftTarget? Planned(WorldState world, Npc thief, Errand errand)
+    {
+        var where = new CellCoord(errand.ToX, errand.ToY);
+        switch ((TheftTargetKind)errand.TargetKind)
+        {
+            case TheftTargetKind.House when world.FindHousehold(new HouseholdId(errand.TargetId)) is { IsEmpty: false } house && house.Location == where:
+                if (errand.ResourceId != 0) return Goods(world, thief, house, null, errand.ResourceId, where);
+                Npc? keeper = null;
+                foreach (var id in house.Members)
+                    if (world.FindNpc(id) is { IsAlive: true } m && m.Wallet.Amount >= 1
+                        && (keeper is null || m.Wallet.Amount > keeper.Wallet.Amount || (m.Wallet.Amount == keeper.Wallet.Amount && m.Id.Value < keeper.Id.Value)))
+                        keeper = m;
+                if (keeper is null) return null;
+                long purse = CoinTaken(world.TheftRules, keeper.Wallet.Amount);
+                return new TheftTarget(TheftTargetKind.House, keeper, house, null, 0, 0, purse, purse, where);
+            case TheftTargetKind.Till when world.FindWorkplace(new WorkplaceId(errand.TargetId)) is { Treasury.Amount: >= 1 } shop:
+                long coin = CoinTaken(world.TheftRules, shop.Treasury.Amount);
+                return new TheftTarget(TheftTargetKind.Till, null, null, shop, 0, 0, coin, coin, where);
+            case TheftTargetKind.Stall when world.FindWorkplace(new WorkplaceId(errand.TargetId)) is { } stall:
+                return Goods(world, thief, null, stall, errand.ResourceId, where);
+            case TheftTargetKind.Ground:
+                return KnownLeavings.At(world, thief, errand.TargetId, errand.ResourceId);
+            case TheftTargetKind.Item when world.Invention is { } ledger && !ledger.IsOut(errand.TargetId):
+                foreach (var item in ledger.Items)
+                    if (item.Id == errand.TargetId && !item.ForSale && world.FindHousehold(new HouseholdId(item.HouseholdId)) is { IsEmpty: false } owner
+                        && owner.Location == where && owner.Id != thief.Household)
+                        return new TheftTarget(TheftTargetKind.Item, world.FindNpc(owner.Head), owner, null, 0, 1, 0,
+                            item.Price > 0 ? item.Price : Math.Max(1, world.CrimeRules!.Journey!.CraftedItemValue * item.QualityPm / 1000), where, ItemId: item.Id);
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    private static TheftTarget? Goods(WorldState world, Npc thief, Household? house, Workplace? shop, int resourceId, CellCoord where) =>
+        Chosen(world, thief, house, shop, resourceId, where) is { Units: > 0 } target ? target : null;
+
     /// <summary>AD-197j: o alvo que quem furta escolheu (o jogador, ao lado dele): a despensa de uma casa, o estoque de uma oficina ou um
     /// espólio no chão, levando o que um furto leva (a comida de alguns dias da casa de quem furta, ou poucas unidades do resto).</summary>
     internal static TheftTarget Chosen(WorldState world, Npc thief, Household? house, Workplace? shop, int resourceId, CellCoord where)
@@ -308,7 +366,8 @@ internal static class Theft
         npc.Household is { } id && world.FindHousehold(id) is { } h ? h.Location : npc.CurrentLocation;
 
     /// <summary>Executa o furto: sucesso (reduzido pela guarda), testemunhas, o que muda de mão, o evento e o caso.</summary>
-    public static void Commit(WorldState world, TickContext ctx, Npc thief, TheftMotive motive, TheftTarget target, WorldRng rng)
+    public static void Commit(WorldState world, TickContext ctx, Npc thief, TheftMotive motive, TheftTarget target, WorldRng rng,
+        IReadOnlyList<long>? seenOnTheWay = null, long walkedMs = 0)
     {
         var rules = world.TheftRules;
         long tick = ctx.CurrentTick;
@@ -320,7 +379,7 @@ internal static class Theft
         if (qty <= 0) took = false;
         if (!took) value = target.Value;
 
-        var victim = target.Kind is TheftTargetKind.Person or TheftTargetKind.House or TheftTargetKind.Ground ? target.Person : null;
+        var victim = target.Kind is TheftTargetKind.Person or TheftTargetKind.House or TheftTargetKind.Ground or TheftTargetKind.Item ? target.Person : null;
         string good = GoodName(world, target);
         long caseId = -1;
         int seers = 0;
@@ -334,10 +393,10 @@ internal static class Theft
             int convictions = world.Crime?.RecordOf(thief.Id.Value)?.Convictions ?? 0;
             if (world.CrimeRules.Justice.CustomaryValue && convictions < world.CrimeRules.Justice.CustomaryMercyConvictions
                 && (target.ResourceId == economy.FoodResourceId || target.ResourceId == economy.WaterResourceId)
-                && target.Kind != TheftTargetKind.Person && target.Coin == 0)
+                && target.Kind is not (TheftTargetKind.Person or TheftTargetKind.Item) && target.Coin == 0)
                 judged = Math.Min(value, (took ? qty : target.Units) * Math.Max(1, economy.PriceFloor.GetValueOrDefault(target.ResourceId, 1)));
             var outcome = Justice.OnCrime(world, ctx, CrimeKind.Theft, thief, victim, target.VictimId, target.Where, judged, good,
-                MotiveName(motive), caught: !took, rng);
+                MotiveName(motive), caught: !took, rng, sightings: seenOnTheWay);
             caseId = outcome.CaseId; seers = outcome.Seers; accused = outcome.Accused;
         }
         else if (!took || rng.NextDouble() < rules.DiscoveryChance)
@@ -346,8 +405,8 @@ internal static class Theft
         }
 
         ctx.LogEvent(WorldEventKind.TheftCommitted,
-            $"{thief.Id.Value}|{target.VictimId}|{KindName(target.Kind)}|{MotiveName(motive)}|{good}|{(took ? qty : 0)}|{value}|{(took ? "levou" : "falhou")}|{seers}|{caseId}",
-            SourceName);
+            $"{thief.Id.Value}|{target.VictimId}|{KindName(target.Kind)}|{MotiveName(motive)}|{good}|{(took ? qty : 0)}|{value}|{(took ? "levou" : "falhou")}|{seers}|{caseId}"
+            + (world.CrimeRules?.JourneyOn is null ? "" : $"|{walkedMs}|{seenOnTheWay?.Count ?? 0}"), SourceName); // #164: o caminho e quem o viu nele
         if (victim is not null && accused >= 0)
             Discovered(world, ctx, world.FindNpc(new NpcId(accused)), victim, took ? target.Coin : 0, took);
 
@@ -378,12 +437,14 @@ internal static class Theft
         TheftTargetKind.House => "casa",
         TheftTargetKind.Stall => "banca",
         TheftTargetKind.Ground => "espolio",
+        TheftTargetKind.Item => "peca",
         _ => "caixa",
     };
 
     private static string GoodName(WorldState world, in TheftTarget target)
     {
         if (target.Kind == TheftTargetKind.Ground && target.ResourceId == 0) return "recipiente"; // AD-168: só a peça no chão
+        if (target.Kind == TheftTargetKind.Item) return "peca"; // #164
         if (target.ResourceId == 0) return "moeda";
         var economy = world.EconomyRules;
         if (target.ResourceId == economy.FoodResourceId) return "comida";
@@ -399,6 +460,12 @@ internal static class Theft
     {
         // AD-168: do espólio no chão leva o que couber na carga (vai para casa com ele), não direto para a despensa
         if (target.Kind == TheftTargetKind.Ground) return LivingWorld.Simulation.Invention.Leavings.Loot(world, thief, target.LeavingId);
+        if (target.Kind == TheftTargetKind.Item) // #164: a peça muda de dono (o uso e o desgaste seguem com a casa do ladrão)
+        {
+            if (thief.Household is not { } owner) return (0, 0);
+            world.Invention!.GiveItem(target.ItemId, owner.Value, thief.City);
+            return (1, target.Value);
+        }
         if (target.ResourceId == 0)
         {
             long coin = target.Coin;

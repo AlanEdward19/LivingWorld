@@ -85,7 +85,7 @@ internal static class Justice
     /// sem ninguém, a vítima suspeita de quem tem má fama; sem acusado, impunidade. Com acusado, o caso abre, o boato começa
     /// com quem viu e a má fama do apontado sobe.</summary>
     public static CrimeOutcome OnCrime(WorldState world, TickContext ctx, CrimeKind kind, Npc offender, Npc? victim, long victimId,
-        CellCoord where, long value, string good, string motive, bool caught, WorldRng rng, bool victimKnows = false)
+        CellCoord where, long value, string good, string motive, bool caught, WorldRng rng, bool victimKnows = false, IReadOnlyList<long>? sightings = null)
     {
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return new CrimeOutcome(-1, 0, -1);
         var rules = world.CrimeRules.Justice;
@@ -126,9 +126,18 @@ internal static class Justice
             if (count > confirm || (count == confirm && id == offender.Id.Value)) { accused = id; confirm = count; }
         if (victimNames) (accused, confirm) = (offender.Id.Value, named.GetValueOrDefault(offender.Id.Value)); // a vítima sabe quem foi
 
+        string? why = null;
+        // #164: sem quem visse o ato, quem viu o ladrão no caminho pode ligar uma coisa à outra: aponta, mas não confirma como testemunha
+        if (accused < 0 && sightings is not null && world.CrimeRules.JourneyOn is { } journey)
+            foreach (long seer in sightings)
+            {
+                if (world.FindNpc(new NpcId(seer)) is not { IsAlive: true } || rng.NextDouble() >= journey.SightingSuspicion) continue;
+                (accused, why) = (offender.Id.Value, "visto-no-caminho");
+                if (!knowers.Exists(k => k.Npc == seer)) knowers.Add(new CaseKnower { Npc = seer, Accused = accused, Value = value });
+            }
+
         // sem testemunha: a vítima (ou, na morte, a família) desconfia de quem tem má fama
         var suspector = victim is { IsAlive: true } ? victim : kind == CrimeKind.Homicide && victim is not null ? Violence.KinOf(world, victim).FirstOrDefault() : null;
-        string? why = null;
         if (accused < 0 && suspector is not null && Suspect(world, suspector, offender, now) is { } suspect
             && rng.NextDouble() < rules.SuspicionPerInfamy * ReputationOf(world, suspect, now))
         {

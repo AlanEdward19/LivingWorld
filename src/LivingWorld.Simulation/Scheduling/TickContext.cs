@@ -42,6 +42,9 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         if (world.FamilyRules.Names.HonorOn) LivingWorld.Simulation.Population.Naming.Honor.OnEvent(world, kind, payload, CurrentTick);
         // AD-150: o traído guarda ciúme do amante (mágoa que pode virar briga)
         if (kind == WorldEventKind.AffairDiscovered && world.CrimeOn) LivingWorld.Simulation.Crime.CrimeSystem.OnEvent(world, kind, payload, CurrentTick);
+        // #164: a criança que veio de violência nasceu: a mãe decide sobre ela dias depois (sem nenhuma gravidez assim, nada a ler)
+        if (kind == WorldEventKind.Birth && world.Crime?.Unwanted is not null && sourceSystem == "NatalitySystem")
+            LivingWorld.Simulation.Crime.UnwantedPregnancies.OnBirth(world, this, payload);
         return eventId;
     }
 

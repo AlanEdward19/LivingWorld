@@ -437,4 +437,13 @@ public enum WorldEventKind
 
     /// <summary>#165: um acusado que fugia entrou no asilo do lugar que o cenário declara — payload: <c>npcId|casoId|crime</c>.</summary>
     AsylumTaken,
+
+    /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
+    FledHome,
+
+    /// <summary>#164: apareceu a gravidez que veio de violência, e a casa e a vila reagiram — payload: <c>maeId|autorId|reacao (marido-aceita, marido-rejeita, sozinha, casamento)</c>.</summary>
+    UnwantedPregnancy,
+
+    /// <summary>#164: a mãe decidiu sobre a criança que veio de violência — payload: <c>criancaId|maeId|decisao (aceita, entregue, sem-quem-acolha)|casaId</c>.</summary>
+    UnwantedChild,
 }
