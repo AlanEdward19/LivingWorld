@@ -375,10 +375,23 @@ public static class Making
         piece.NeedMs = (long)(piece.NeedMs * rules.CopyHoursFactor);
     }
 
+    /// <summary>A primeira cópia de quem morreu ou deixou a oficina passa a <paramref name="worker"/>, de onde parou: quem já sabe a termina no tempo comum, quem não sabe aprende com ela. O protótipo não passa a ninguém (a ideia era de quem o fazia).</summary>
+    internal static bool TakeOver(WorldState world, CareerLedger careers, CraftOrder piece, long worker)
+    {
+        if (piece.Maker is not { } maker || world.FindNpc(new NpcId(maker)) is { IsAlive: true } && careers.JobOf(maker)?.Employer == piece.Employer) return false;
+        if (world.Makings is { } ledger)
+            foreach (var w in ledger.Works) if (w.Seq == piece.Seq) return false;
+        piece.Maker = null;
+        if (world.ObjectCatalog?.Home?.Item(piece.Object)?.Craft is { } craft) piece.NeedMs = Math.Max(1, craft.Hours) * (long)WorldMillis.PerHour;
+        FirstCopy(world, piece, worker);
+        piece.NeedMs = Math.Max(piece.NeedMs, piece.DoneMs); // o que já foi feito não se perde
+        return true;
+    }
+
     /// <summary>A bancada terminou uma peça de <see cref="CraftOrder.Maker"/>. Falso = era a primeira cópia (segue para a prateleira, e quem a fez agora sabe); verdadeiro = era um protótipo, resolvido aqui.</summary>
     internal static bool Finished(WorldState world, TickContext? ctx, CraftOrder order, long nowMs)
     {
-        if (Rules(world) is not { } rules || world.Makings is not { } ledger || world.FindNpc(new NpcId(order.Maker)) is not { } npc) return order.Object.Length == 0;
+        if (Rules(world) is not { } rules || world.Makings is not { } ledger || order.Maker is not { } maker || world.FindNpc(new NpcId(maker)) is not { } npc) return order.Object.Length == 0;
         if (rules.Skills.Count > 0) npc.GainSkill(new SkillType(rules.Skills[0]), rules.PracticePerHour * order.NeedMs / WorldMillis.PerHour, 100); // fazer o que nunca se fez ensina
         int at = ledger.Works.FindIndex(w => w.Seq == order.Seq);
         if (at < 0)

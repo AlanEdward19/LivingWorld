@@ -97,7 +97,7 @@ public static class Workshop
         if (ledger.Crafts is { } list)
         {
             foreach (var c in list)
-                if (c.Employer == shop.Id.Value && c.Started && (c.Maker == 0 || c.Maker == worker)) return c; // #304: o protótipo é de quem o imaginou
+                if (c.Employer == shop.Id.Value && c.Started && (c.Maker is null || c.Maker == worker || LivingWorld.Simulation.Objects.Making.TakeOver(world, ledger, c, worker))) return c; // #304: o protótipo é de quem o imaginou
             foreach (var c in list)
                 if (c.Employer == shop.Id.Value && !c.Started && home.Item(c.Object)?.Craft is { } craft && Take(shop, craft))
                 {
@@ -143,7 +143,7 @@ public static class Workshop
     {
         ledger.Crafts!.Remove(piece);
         if (ledger.Crafts.Count == 0) ledger.Crafts = null; // o livro vazio não grava a lista
-        if (piece.Maker != 0 && LivingWorld.Simulation.Objects.Making.Finished(world, ctx, piece, nowMs)) return; // #304: o protótipo não vai à prateleira
+        if (piece.Maker is not null && LivingWorld.Simulation.Objects.Making.Finished(world, ctx, piece, nowMs)) return; // #304: o protótipo não vai à prateleira
         var resource = new ResourceType(piece.Resource);
         if (piece.Price <= 0)
         {

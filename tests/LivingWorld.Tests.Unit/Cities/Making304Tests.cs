@@ -6,9 +6,9 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared.Snapshot;
 using Xunit.Abstractions;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
-using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
@@ -229,7 +229,45 @@ public class Making304Tests(ITestOutputHelper output)
 
         var second = new LivingWorld.Simulation.Careers.CraftOrder { Object = kind.Id, NeedMs = first.NeedMs };
         Making.FirstCopy(world, second, other);
-        Assert.Equal((0L, first.NeedMs), (second.Maker, second.NeedMs)); // já sabe
+        Assert.Equal(((long?)null, first.NeedMs), (second.Maker, second.NeedMs)); // já sabe
+    }
+
+    /// <summary>Quem começou a primeira cópia deixou a oficina ou morreu: a peça e a madeira dela não ficam presas na bancada. Quem está na oficina a termina: quem já sabe, no tempo comum; quem não sabe, aprende.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void A_first_copy_whose_maker_is_gone_is_finished_by_who_is_at_the_bench(bool knows, bool died)
+    {
+        var run = Cramped("plant", everyHome: true);
+        var world = run.World;
+        Live(run, 5);
+        var kind = world.Makings!.Kinds[0];
+        var item = world.ObjectCatalog!.Home!.Item(kind.Id)!;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var careers = world.Careers!;
+        var job = careers.Jobs.First(j => LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world)!.Find(j.Career)?.Workshop is not null);
+        var workshop = LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world)!.Find(job.Career)!.Workshop!;
+        var gone = world.Npcs.First(n => n.IsAlive && n.Id.Value != job.Npc && !kind.Makers.Contains(n.Id.Value));
+        careers.RemoveJob(gone.Id.Value);
+        if (died) gone.Die(world.CurrentDate);
+        kind.Makers.Remove(job.Npc);
+        if (knows) kind.Makers.Add(job.Npc);
+        careers.Crafts = null;
+        world.Makings.Works.Clear();
+        long hour = WorldMillis.PerHour, common = item.Craft!.Hours * hour, first = (long)(common * world.ObjectCatalog.Making!.CopyHoursFactor);
+        var order = new LivingWorld.Simulation.Careers.CraftOrder { Seq = ++careers.NextCraft, Employer = job.Employer, Object = kind.Id, Resource = item.Resource, NeedMs = first, DoneMs = hour, Started = true, Maker = gone.Id.Value };
+        careers.Crafts = [order];
+        var shop = world.FindWorkplace(new WorkplaceId(job.Employer))!;
+        var resource = new ResourceType(item.Resource);
+        long before = shop.Stock.GetValueOrDefault(resource);
+
+        LivingWorld.Simulation.Careers.Workshop.Work(world, null, job, workshop, (knows ? common : first) - hour, now);
+
+        Assert.DoesNotContain(careers.Crafts ?? [], c => c.Seq == order.Seq);
+        Assert.Equal(before + 1, shop.Stock.GetValueOrDefault(resource));
+        Assert.Contains(job.Npc, kind.Makers);
+        Assert.DoesNotContain(gone.Id.Value, kind.Makers);
     }
 
     // ---------------- o veículo ----------------
