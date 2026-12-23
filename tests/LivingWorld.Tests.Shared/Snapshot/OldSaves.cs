@@ -13,11 +13,14 @@ public static class OldSaves
     /// <summary>O sandbox do casal, semente 11, dia 20.</summary>
     public const string Sandbox = "sandbox-day-20", SandboxHash = "5ab69c5c79f3bca33e10f07300bf7cd3d4e488c5f2a83899fd130a45c959fddb";
 
-    public static WorldState Open(string name)
+    public static WorldState Open(string name) => WorldSnapshot.Deserialize(Text(name));
+
+    /// <summary>O arquivo como foi gravado.</summary>
+    public static string Text(string name)
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln"))) dir = Directory.GetParent(dir)?.FullName;
         using var gz = new GZipStream(File.OpenRead(Path.Combine(dir!, "tests", "fixtures", "saves", name + ".json.gz")), CompressionMode.Decompress);
-        return WorldSnapshot.Deserialize(new StreamReader(gz).ReadToEnd());
+        return new StreamReader(gz).ReadToEnd();
     }
 }
