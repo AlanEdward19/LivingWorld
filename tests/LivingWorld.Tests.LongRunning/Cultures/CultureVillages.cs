@@ -1,17 +1,13 @@
-using System.Text.Json;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Population;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.LongRunning.Cultures;
 

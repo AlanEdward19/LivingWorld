@@ -1,5 +1,4 @@
 using System.Globalization;
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cultures;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cultures;
