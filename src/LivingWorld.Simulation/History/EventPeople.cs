@@ -6,7 +6,7 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.History;
 
 /// <summary>De quem um evento fala (#969): em que campos do payload (formato em <see cref="WorldEventKind"/>) há número de pessoa. Casa, oficina, obra,
-/// doença, cidade, quantia e evento do céu numeram cada um na sua conta, a partir de 1: lidos como pessoa, davam o fato a quem tivesse o mesmo
+/// doença, cidade, quantia e evento do céu numeram cada um na sua conta: lidos como pessoa, davam o fato a quem tivesse o mesmo
 /// número. Todo tipo é declarado aqui; tipo novo sem linha reprova em <c>EventPeopleTests</c>.</summary>
 public static class EventPeople
 {
@@ -32,7 +32,7 @@ public static class EventPeople
         // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
         WorldEventKind.RentUnpaid or WorldEventKind.Evicted => None,
 
-        // ninguém: o número é de casa, oficina, obra, planta, livro, fato, relato, doença, cidade, encontro, quantia ou evento do céu
+        // ninguém: o número é de casa, oficina, obra, planta, livro, fato, relato, doença, cidade, encontro, quantia, vento ou evento do céu
         WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed or WorldEventKind.FactRecorded
             or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered
             or WorldEventKind.CompensatingCorrection or WorldEventKind.CityMerged or WorldEventKind.CombatRound
@@ -41,7 +41,7 @@ public static class EventPeople
             or WorldEventKind.StreetWorkDone or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled
             or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
             or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
-            or WorldEventKind.WorldEnded or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
+            or WorldEventKind.WorldEnded or WorldEventKind.WindStorm or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected => None,
 
         // o primeiro número é a pessoa de quem o evento fala
         WorldEventKind.Death or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Disease
@@ -110,11 +110,12 @@ public static class EventPeople
 
         var parts = evt.Payload.Split('|');
         var people = new List<NpcId>(fields.Length);
+        int firstPerson = evt.Kind == WorldEventKind.StructureDamaged ? 1 : 0; // -1 = ninguém; no dano a prédio, 0 também (o vento). Nos outros, 0 é a primeira pessoa do mundo
         foreach (int field in fields)
         {
             if (field >= parts.Length) continue;
             foreach (string part in parts[field].Split(','))
-                if (long.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) && id >= 0) people.Add(new NpcId(id)); // -1 = ninguém
+                if (long.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) && id >= firstPerson) people.Add(new NpcId(id));
         }
         return people;
     }

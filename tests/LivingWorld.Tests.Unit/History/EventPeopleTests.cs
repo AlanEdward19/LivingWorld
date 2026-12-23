@@ -27,7 +27,7 @@ public class EventPeopleTests
         foreach (var (kind, fields) in DocumentedPayloads())
         {
             read++;
-            var people = EventPeople.FieldsOf(kind)!;
+            if (EventPeople.FieldsOf(kind) is not { } people) continue; // o teste de cima já reprova
             if (!People.Contains(fields[0]) && !Things.Contains(fields[0])) wrong.Add($"{kind}: '{fields[0]}' é de gente ou de coisa?");
             if (People.Contains(fields[0]) && !people.Contains(0)) wrong.Add($"{kind}: começa por '{fields[0]}' e não a declara");
             wrong.AddRange(people.Where(i => i >= fields.Length || !People.Contains(fields[i])).Select(i => $"{kind}: o campo {i} não é de gente"));
@@ -45,7 +45,7 @@ public class EventPeopleTests
         var ids = world.Npcs.Where(n => n.IsAlive).Select(n => n.Id).Order(Comparer<NpcId>.Create((a, b) => a.Value.CompareTo(b.Value))).Take(2).ToList();
         var (stranger, person) = (ids[0], ids[1]);
         var wrong = new List<WorldEventKind>();
-        foreach (var kind in Enum.GetValues<WorldEventKind>().Where(k => !EventPeople.OfHouse(k)))
+        foreach (var kind in Enum.GetValues<WorldEventKind>().Where(k => !EventPeople.OfHouse(k) && EventPeople.FieldsOf(k) is not null))
         {
             var fields = EventPeople.FieldsOf(kind)!;
             string payload = string.Join('|', Enumerable.Range(0, 12).Select(i => fields.Contains(i) ? person.Value : stranger.Value));
@@ -101,6 +101,8 @@ public class EventPeopleTests
     [InlineData(WorldEventKind.SkySign, "1|Comet|500")]
     [InlineData(WorldEventKind.SettlementFounded, "1|2|-1|novo")] // -1 = ninguém fundou
     [InlineData(WorldEventKind.ProfitDrawn, "1|city-2|3")]
+    [InlineData(WorldEventKind.WindStorm, "1|2")]
+    [InlineData(WorldEventKind.StructureDamaged, "1|cidade|100|0|2|3")] // 0 = ninguém, foi o vento
     public void What_is_not_about_people_names_nobody(WorldEventKind kind, string payload)
     {
         var world = World(threshold: 0);
@@ -174,7 +176,7 @@ public class EventPeopleTests
     private static readonly HashSet<string> Things =
     [
         "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
-        "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId",
+        "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()
