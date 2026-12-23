@@ -14,8 +14,11 @@ public sealed record WildlifeScenario(WildlifeRules Rules, IReadOnlyList<AnimalS
 /// motor. Campo desconhecido, tipo errado, faixa e espécie sem ciclo são erro com o nome do campo.</summary>
 public static class WildlifeScenarioLoader
 {
-    private static readonly JsonSerializerOptions Strict = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+    private static readonly JsonSerializerOptions Strict = new()
+    {
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+    };
 
     public static Result<WildlifeScenario?> Load(string json, EconomyScenarioData economy)
     {

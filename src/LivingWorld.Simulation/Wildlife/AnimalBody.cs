@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Fauna;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;

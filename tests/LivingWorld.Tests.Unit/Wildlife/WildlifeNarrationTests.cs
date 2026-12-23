@@ -1,6 +1,6 @@
 using LivingWorld.Api.Visual.Catalogs;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Domain.History;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Wildlife;
