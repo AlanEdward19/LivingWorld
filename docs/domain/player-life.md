@@ -87,7 +87,7 @@ Quem não tem domicílio (chegou de fora, é cópia de alguém), conduzido ou n�
 urgente um só dele, sem teto (`SoloHousehold`), que some quando casa. Se um jogador o conduz, o motor não o muda
 de cidade, não lhe ergue nem compra casa, e não o devolve ao agregado; a pensão do mês o acolhe se puder pagar
 (`lodging` em `GET /players/{id}/time`: o cliente diz onde mora e quanto paga). A família dele sem teto aceita casa
-vazia ou pensão; a obra, só com outro adulto não conduzido (`BuildWorks`).
+vazia ou pensão; a obra, só se outro adulto a encomenda e paga sem a carteira dele (`BuildWorks`, #1065).
 `GET /players/{id}/time`: `danger` (sede e fome na linha que acorda quem dorme; noite ao relento abaixo de
 zero) e `loss` (de quem, a causa e a frase: "morreu de sede"). O cliente só mostra. Testes: `BodyCare908Tests`.
 

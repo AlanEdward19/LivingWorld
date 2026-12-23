@@ -137,7 +137,7 @@ public static class BuildWorks
 
     /// <summary>Casas que precisam de moradia, em ordem de id, uma vez por semana cada (pelo id e pelo dia): muda para uma casa vazia
     /// da cidade se houver; senão abre a obra. #923: a casa onde mora um adulto conduzido por um jogador não troca de teto nem encomenda casa sozinha;
-    /// a família que está sem teto procura um como qualquer outra (#908), e ele vai junto. A obra, que gasta o dinheiro da casa, só com outro adulto ali para decidir.</summary>
+    /// a família que está sem teto procura um como qualquer outra (#908), e ele vai junto. A obra só abre se outro adulto a encomenda e paga (<see cref="OrdererOf"/>).</summary>
     private static void StartHouses(WorldState world, TickContext ctx)
     {
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
@@ -159,17 +159,16 @@ public static class BuildWorks
             if (building!.Contains(household.Id.Value) || !NeedsHouse(world, household, tenants, host!) || SoloHousehold.IsConductedAlone(world, household)) continue;
             if (world.FindActiveCity(household.City) is not { } city) continue;
             var members = new List<Npc>();
-            bool adult = false, decides = false;
+            bool adult = false;
             foreach (var id in household.Members.OrderBy(m => m.Value))
                 if (world.FindNpc(id) is { IsAlive: true } npc)
                 {
                     members.Add(npc);
                     adult |= IsAdult(world, npc);
-                    decides |= npc.ControllerId is null && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is not LifeStage.Child;
                 }
             if (!adult || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) continue;
             if (TakeVacant(world, city, household, tenants, members)) continue;
-            if (decides && StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
+            if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
         }
     }
 
@@ -236,11 +235,29 @@ public static class BuildWorks
         return LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId;
     }
 
+    /// <summary>Quem encomenda a casa: o chefe. #923: na família de um adulto conduzido por um jogador, um adulto que ninguém conduz (o chefe, ou o de menor id); nulo se não há, e a obra espera o jogador.</summary>
+    private static long? OrdererOf(WorldState world, Household household, List<Npc> members)
+    {
+        if (!LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) return household.Head.Value;
+        return members.Where(n => n.ControllerId is null && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) is not LifeStage.Child)
+            .OrderBy(n => n.Id != household.Head).ThenBy(n => n.Id.Value).FirstOrDefault()?.Id.Value;
+    }
+
+    /// <summary>#923: o preço de uma casa na cidade: as horas dela na diária de hoje e o material de quem vende mais barato (sem quem venda, busca-se na natureza).</summary>
+    private static long PriceOf(WorldState world, City city)
+    {
+        var resource = new ResourceType(world.StreetRules.HouseMaterialResourceId);
+        long unit = !world.StreetRules.MaterialOnSite ? 0 : world.Workplaces.Where(w => w.City == city.Id && !w.Closed && w.Stock.GetValueOrDefault(resource) > 0)
+            .Select(w => w.Prices.GetValueOrDefault(resource)).Where(p => p > 0).DefaultIfEmpty(0).Min();
+        return RepairWorks.CostOf(world, 1000) + unit * world.StreetRules.HouseMaterialUnits;
+    }
+
     /// <summary>Abre a obra da casa: o lote pelo perfil da família (ofício, tamanho, meios), o quintal só se ela pode pagar o foro da
     /// terra dele (senão o lote sem quintal), o material comprado se alguém vende e ela pode pagar (senão buscado na natureza) e as
     /// horas = casa + quintal + material. O canteiro ocupa o lote desde já.</summary>
     internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members)
     {
+        if (OrdererOf(world, household, members) is not { } orderer) return false;
         var rules = world.StreetRules;
         long now = ctx.CurrentTick;
         int typeId = HouseTypeOf(world);
@@ -250,7 +267,15 @@ public static class BuildWorks
         var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, typeId, now, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         long dayWage = PavingDecision.DayWage(world);
-        long budget = Math.Max(0, PavingDecision.MeansOf(world, household.Id.Value) - dayWage * rules.SiteReserveDays);
+        long means = PavingDecision.MeansOf(world, household.Id.Value, orderer);
+        long budget = Math.Max(0, means - dayWage * rules.SiteReserveDays);
+        if (LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household))
+        {
+            // #923: sem o dinheiro de quem é conduzido, os outros precisam cobrir a casa inteira; o que sobra do preço é o que o quintal pode custar
+            long left = means - PriceOf(world, city);
+            if (left < 0) return false;
+            budget = Math.Min(budget, left);
+        }
         // a família escolhe o lote entre os possíveis pelo que ele custa a ela: as idas de cada dia (água, mercado, o trabalho de
         // cada um) pelo valor da hora nos anos da casa, mais o foro do quintal; o quintal que ela não pode pagar fica de fora
         var places = HomePlaces.Of(world, city.Id, members);
@@ -284,7 +309,7 @@ public static class BuildWorks
         }
         if (chosen is null) return false; // sem lote de rua que a casa possa ter: segue apertada
         if (!WorthMoving(world, household, places, (best - fee) / Math.Max(1, rules.PaybackYears), quarter)) return false; // longe demais: vale mais seguir apertada onde está
-        if (fee > 0 && PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], fee))
+        if (fee > 0 && PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], fee, orderer))
         {
             city.CreditTreasury(new Money(fee));
             world.RecordTreasury(city.Id, now, revenue: fee, spending: 0);
@@ -292,10 +317,10 @@ public static class BuildWorks
         else fee = 0;
         var site = chosen.Value;
         // AD-194: com o material no canteiro, ele chega carga por carga pelas horas da obra; sem a regra, vira horas na abertura
-        var (materialHours, spent) = rules.MaterialOnSite ? (0L, 0L) : Material(world, ctx, city, household, site.Position, budget - fee);
+        var (materialHours, spent) = rules.MaterialOnSite ? (0L, 0L) : Material(world, ctx, city, household, site.Position, budget - fee, orderer);
         long hours = rules.HouseHours + (long)croftArea * rules.CroftHoursPerCell + materialHours;
         Open(world, ctx, city, BuildKind.House, typeId, site.Position, site.Orientation, site.Croft, household.Id.Value,
-            household.Head.Value, hours, spent + fee, $"{household.Id.Value}|{hours}|{croftArea}|{spent + fee}", shape);
+            orderer, hours, spent + fee, $"{household.Id.Value}|{hours}|{croftArea}|{spent + fee}", shape);
         return true;
     }
 
@@ -390,7 +415,7 @@ public static class BuildWorks
 
     /// <summary>Material da casa: comprado de quem vende na cidade (o mais barato, desempate por id) se a casa pode pagar tudo, e então
     /// só as viagens de carregar até o lote; senão as horas de buscar na natureza.</summary>
-    private static (long Hours, long Spent) Material(WorldState world, TickContext ctx, City city, Household household, CellCoord site, long budget)
+    private static (long Hours, long Spent) Material(WorldState world, TickContext ctx, City city, Household household, CellCoord site, long budget, long orderer)
     {
         var rules = world.StreetRules;
         var resource = new ResourceType(rules.HouseMaterialResourceId);
@@ -403,7 +428,7 @@ public static class BuildWorks
             if (seller is null || p < price || (p == price && w.Id.Value < seller.Id.Value)) { seller = w; price = p; }
         }
         if (seller is null || units <= 0 || units * price > budget
-            || !PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], units * price)) return (rules.HouseGatherHours, 0);
+            || !PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], units * price, orderer)) return (rules.HouseGatherHours, 0);
         seller.Withdraw(resource, units);
         seller.CreditTreasury(new Money(units * price));
         world.RecordResourceConsumed(resource, units);

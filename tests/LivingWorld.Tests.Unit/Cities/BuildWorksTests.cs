@@ -466,7 +466,7 @@ public class BuildWorksTests
         Assert.Equal(roof, couple.Dwelling);
     }
 
-    /// <summary>#923, #908: despejada e sem casa vazia na cidade, a família de quem é conduzido abre a obra como a de qualquer um, se há outro adulto nela para decidir.</summary>
+    /// <summary>#923, #908: despejada e sem casa vazia na cidade, a família de quem é conduzido abre a obra se há outro adulto nela que a encomende e pague; a carteira de quem é conduzido fica de fora.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -479,11 +479,44 @@ public class BuildWorksTests
         couple.Evict(world.CurrentDate.TotalHours);
         Assert.True(couple.IsHomeless);
         if (conducted) Assert.True(b.Incarnate("alan").IsSuccess);
+        foreach (var spouse in new[] { a, b }) spouse.CreditWallet(new Money(1_000_000));
 
         for (int h = 0; h < 24 * 10 && !HasWork(world, couple); h++) HourFed(world, clock, couple, closeVacant: true);
 
         Assert.True(a.IsAlive && b.IsAlive);
-        Assert.True(HasWork(world, couple));
+        var work = Assert.Single(world.Ground!.Builds, w => w.Household == couple.Id.Value);
+        var city = world.FindActiveCity(couple.City)!;
+        long paidByB = b.Wallet.Amount;
+        Assert.Equal(a.Wallet.Amount + (conducted ? 0 : paidByB), WorkMaterial.MeansOf(world, work));
+        Assert.True(WorkMaterial.Pay(world, Ctx(world, sink), city, work, WorkMaterial.MeansOf(world, work)));
+        Assert.Equal(0, a.Wallet.Amount);
+        Assert.Equal(conducted ? paidByB : 0, b.Wallet.Amount);
+        if (!conducted) return;
+        Assert.Equal(a.Id.Value, work.Owner);
+        Assert.False(WorkMaterial.Pay(world, Ctx(world, sink), city, work, 1)); // só sobrou o dinheiro dele: a obra espera
+        Assert.Equal(paidByB, b.Wallet.Amount);
+    }
+
+    /// <summary>#923: com dinheiro só na carteira de quem é conduzido, a obra não abre; solto o corpo, vale a regra de todos.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Money_only_in_the_wallet_of_the_conducted_adult_does_not_open_the_house_work(bool conducted)
+    {
+        var (world, _, sink) = World();
+        var (a, b) = Singles(world);
+        MarriageSystem.Marry(world, Ctx(world, sink), a, b);
+        var couple = world.FindHousehold(a.Household!.Value)!;
+        couple.Evict(world.CurrentDate.TotalHours);
+        a.TryDebitWallet(a.Wallet);
+        b.CreditWallet(new Money(1_000_000));
+        if (conducted) Assert.True(b.Incarnate("alan").IsSuccess);
+        long before = b.Wallet.Amount;
+
+        Assert.Equal(!conducted, BuildWorks.StartHouse(world, Ctx(world, sink), world.FindActiveCity(couple.City)!, couple, [a, b]));
+
+        Assert.Equal(!conducted, HasWork(world, couple));
+        if (conducted) Assert.Equal(before, b.Wallet.Amount);
     }
 
     /// <summary>#923, #908: se todo adulto da família é conduzido, a obra (o dinheiro da casa) espera a escolha dele; uma casa vazia a acolhe sozinha, e ninguém fica na rua.</summary>
@@ -495,7 +528,11 @@ public class BuildWorksTests
         var family = world.Households.OrderBy(h => h.Id.Value).First(h => h.Dwelling is { } d && world.Households.Count(o => !o.IsEmpty && o.Dwelling == d) == 1
             && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Child(n)) && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Adult(world, n)));
         var people = family.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive).ToList();
-        foreach (var grown in people.Where(n => !Child(n))) Assert.True(grown.Incarnate($"p{grown.Id.Value}").IsSuccess);
+        foreach (var grown in people.Where(n => !Child(n)))
+        {
+            Assert.True(grown.Incarnate($"p{grown.Id.Value}").IsSuccess);
+            grown.CreditWallet(new Money(1_000_000)); // têm com que pagar: o que falta é a escolha
+        }
         var old = world.FindBuilding(family.Dwelling!.Value)!;
         family.Evict(world.CurrentDate.TotalHours);
 
