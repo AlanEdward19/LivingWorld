@@ -209,31 +209,43 @@ public sealed partial class BehaviorDecisionSystem
         && market.Prices.TryGetValue(new ResourceType(resourceId), out var price) && price > 0 && npc.Wallet.Amount >= price;
 
     /// <summary>Ação de quem não tem necessidade urgente: a da rotina, ou comprar quando a despensa baixa para a distância do mercado
-    /// (à noite dorme) ou quando o choro de uma criança da casa não pode esperar (aí levanta mesmo de madrugada).</summary>
+    /// (à noite dorme) ou quando o choro de uma criança da casa não pode esperar (aí levanta mesmo de madrugada). Escolher a ida já a começa; com <paramref name="ask"/> (#841) a resposta é a mesma e nada é escrito.</summary>
     internal static ActionType NonUrgentCandidate(
-        WorldState world, Npc npc, ActionType routineAction, LifeStage stage, MarketIndex marketIndex) =>
+        WorldState world, Npc npc, ActionType routineAction, LifeStage stage, MarketIndex marketIndex, bool ask = false) =>
         // AD-185: quem encheu o cântaro na fonte volta para casa com a água antes de tudo que não é urgente
         LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc) || LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
             ? ActionType.Travel
         // #68: o encontro marcado vai no tempo livre; o que não pode esperar (ou já começou) passa à frente do turno e do sono
-        : LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, world.CurrentDate.TotalHours, urgentOnly: routineAction is ActionType.Work or ActionType.Sleep)
+        : GoesToEncounter(world, npc, routineAction is ActionType.Work or ActionType.Sleep, ask)
             ? ActionType.Travel
         : routineAction == ActionType.Sleep
             ? CaregiverHearsCry(world, npc, stage) // só aqui o choro muda algo: fora do sono a despensa vazia já manda comprar
                                                    // AD-185: sem água em casa e com a fonte ao alcance, levanta e vai buscá-la; senão, ao mercado
-                ? LivingWorld.Simulation.Economy.Supply.WaterFetch.WantsToFetch(world, npc, world.CurrentDate.TotalHours) ? ActionType.Travel : ActionType.Buy
+                ? FetchesWater(world, npc, ask) ? ActionType.Travel : ActionType.Buy
                 : routineAction
             // AD-185: no tempo livre, com a água da casa baixa, alguém vai buscá-la a pé (antes da compra: a água da fonte é de graça)
-            : routineAction != ActionType.Work && LivingWorld.Simulation.Economy.Supply.WaterFetch.WantsToFetch(world, npc, world.CurrentDate.TotalHours)
+            : routineAction != ActionType.Work && FetchesWater(world, npc, ask)
                 ? ActionType.Travel
             : NeedsRestocking(world, npc, marketIndex, duringWork: routineAction == ActionType.Work) ? ActionType.Buy
             // AD-168: fora do turno, alguém da casa vai buscar o que um morto da casa deixou longe
-            : routineAction != ActionType.Work && LivingWorld.Simulation.Invention.Leavings.WantsToFetch(world, npc, world.CurrentDate.TotalHours)
+            : routineAction != ActionType.Work && FetchesLeaving(world, npc, ask)
                 ? ActionType.Travel
             // AD-184: na hora livre de dia, quem ajuda na obra da casa (ou do parente, do vizinho) vai trabalhar nela
             : routineAction is ActionType.Idle or ActionType.Socialize && LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
                 ? ActionType.Work
                 : routineAction;
+
+    private static bool FetchesWater(WorldState world, Npc npc, bool ask) => ask
+        ? LivingWorld.Simulation.Economy.Supply.WaterFetch.WouldFetch(world, npc)
+        : LivingWorld.Simulation.Economy.Supply.WaterFetch.WantsToFetch(world, npc, world.CurrentDate.TotalHours);
+
+    private static bool GoesToEncounter(WorldState world, Npc npc, bool urgentOnly, bool ask) => ask
+        ? LivingWorld.Simulation.Population.Presence.Encounters.WouldGo(world, npc, world.CurrentDate.TotalHours, urgentOnly)
+        : LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, world.CurrentDate.TotalHours, urgentOnly);
+
+    private static bool FetchesLeaving(WorldState world, Npc npc, bool ask) => ask
+        ? LivingWorld.Simulation.Invention.Leavings.WouldFetch(world, npc)
+        : LivingWorld.Simulation.Invention.Leavings.WantsToFetch(world, npc, world.CurrentDate.TotalHours);
 
     /// <summary>AD-184: crescido que pode pagar uma unidade de comida, a casa sem comida e uma criança dela com fome urgente em casa,
     /// sem ninguém já indo comprar: a compra passa à frente do trabalho, do ócio e da conversa. Só leitura.</summary>
