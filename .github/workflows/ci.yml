@@ -32,6 +32,12 @@ jobs:
           dotnet-version: 10.0.x
       - run: bash scripts/build.sh
       - run: bash scripts/test.sh --project integration --no-build
+      # TEMPORÁRIO (#158): mede a referência noutra máquina; sai antes de o PR deixar o rascunho.
+      - run: |
+          rm tests/baselines/system-costs.json
+          LW_RECORD_SYSTEM_COSTS=1 bash scripts/test.sh --project longrunning --no-build --filter "Record_system_costs"
+          cat tests/baselines/system-costs.json
+          nproc; grep -m1 "model name" /proc/cpuinfo
 
   client:
     # Cliente Godot (ADR-0022): fora do gate .NET; roda os testes headless do GDScript.
