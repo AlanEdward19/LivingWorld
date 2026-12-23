@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Multiverse;
@@ -34,8 +35,8 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
             }
             else if (!jump && MultiverseMechanic.Cross.Accepts(opportunity.MechanicToken)) best ??= new CrossingMeans(opportunity.PowerId, null, null);
         }
-        if (best is not null || !npc.IsCarrying) return best;
-        return state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == npc.CarriedResourceId && (jump ? a.Jump : a.Cross)) is { } artifact
+        if (best is not null || Hands.Of(world, npc) is not { Quantity: > 0 } held) return best;
+        return state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == held.ResourceId && (jump ? a.Jump : a.Cross)) is { } artifact
             ? new CrossingMeans(null, artifact, null) : null;
     }
 
@@ -62,9 +63,10 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
         var attempt = CrossingRoll.Attempt(world, ctx, npc, toMs);
         if (Artifact is { } artifact && (artifact.Consumed || attempt.Result == ResolutionResult.CriticalFailure))
         {
-            var (resource, quantity) = npc.TakeCarried();
-            world.RecordResourceConsumed(new ResourceType(resource), 1);
-            if (quantity > 1) npc.PickUp(new ResourceType(resource), quantity - 1, quantity);
+            byte owner = Hands.OwnerOf(world, npc);
+            var (resource, quantity) = Hands.Take(world, npc);
+            if (owner != Hands.Work) world.RecordResourceConsumed(new ResourceType(resource), 1);
+            if (quantity > 1) Hands.PickUp(world, npc, new ResourceType(resource), quantity - 1, quantity, owner);
             paid = new CrossingPrice([], new ResourceType(resource));
         }
         return Result<CrossingAttempt>.Ok(attempt);
