@@ -21,9 +21,16 @@ pessoa. Vista de dentro (1ª e 3ª pessoa), a vila parecia de brinquedo. Agora o
   e abre lote novo (`BuildWorks`), sem morar no andar de outra. 0 ou ausente = um domicílio por andar (o de antes, a vila de código).
 
 ## Rua, lote e alcance da cidade (`CityLayoutRules`, `StreetNetwork`, `CityOccupancy`)
-- Principal e travessas com `StreetWidthCells` = 3 (4,5 m; o eixo mais as faixas dos lados, em terra seca livre); a viela segue com
-  1 célula (1,5 m). Largo de raio 3 (9 m de lado a lado), principal até 60 células, travessas a cada 22, quintal de lavrador 3 e de
-  artesão 2 células.
+- Todo mundo novo grava a planta com que nasceu, mesmo sem `CityLayout` no cenário (#860). Salvo sem ela: `CityLayoutRules.Unsaved`, a de antes
+  da #659, congelada: ao mudar um padrão, escreva nela o valor de antes.
+- Principal e travessas com `StreetWidthCells` = 3 (4,5 m; o eixo mais as faixas dos lados, em terra seca livre); a viela de segunda
+  ordem com `LaneWidthCells` = 2 (3 m: carroça ou duas pessoas lado a lado; nunca mais larga que a rua). Largo de raio 5 (16,5 m de lado
+  a lado), principal até 60 células, travessas a cada 22, quintal de lavrador 3 e de artesão 2 células (#659, AD-421).
+- Vão entre fileiras (#659, AD-421): `RowGapCells` = 2 células na frente e no fundo de todo prédio, na largura dele, sem outro prédio
+  (calçada e rua na frente, quintal ou horta no fundo); o vizinho de lado na mesma fileira segue com o recuo (1) ou parede-meia. Só
+  no degrau 2 (falta terra: parede-meia) e nos degraus sem rua com encosto o fundo pode encostar. O largo ocupa até um quarto do lado do mapa (`SquareMapShare`) e não recebe prédio, nem o
+  autorado (a forja do menu, marcada no ponto de fundação, vai ao lote de rua de sempre). Sem as poças (#637), era a água que
+  espalhava a vila: a planta adensava em fileiras com becos de 1,5 m.
 - O alcance da cidade cresceu com os lotes: a folga em volta do limite (absorção, lote novo, cidade-filha) é ao menos
   `CityRingCells` = 8 (rua + quintais) e a cadeia a partir do miolo é ao menos `ChainCellsPerSqrtPerson` × √população (2,5).
 - O mapa gerado dá ~70 células (157 m²) por pessoa (antes 30, da casa 3×3): casa, quintal, rua e a parte do celeiro e da oficina;
@@ -49,6 +56,7 @@ pessoa. Vista de dentro (1ª e 3ª pessoa), a vila parecia de brinquedo. Agora o
 - Casas camponesas da Inglaterra medieval (vilas abandonadas, como Wharram Percy): longhouses e casas de 4–6 m de vão por 8–15 m de
   comprimento, vão por par de esteios ("bay") de ~3–5 m — média; o vão de 6 m da madeira sem pilar no meio — média.
 - Ruas de vila medievais de 4–6 m de largura e vielas de ~1,5–2 m — média; quintais ("tofts" e "crofts") atrás das casas — alta.
+  A viela de 3 m entre fileiras (#659) é escolha pela carroça de um eixo (~1,5–2 m de bitola com a carga) — média.
 - Altura de árvores da mata temperada da Europa ocidental (manuais de silvicultura): carvalho, faia e freixo 20–30 m, bétula e
   amieiro 12–25 m, bordo-campestre 8–15 m — alta na ordem de grandeza; idades adultas e fração de tronco escolhidas — baixa.
 - Ombros: ANSUR II (2012), bideltoide médio ~0,49 m (homem) e ~0,43 m (mulher) — alta; a fração da altura é escolhida.

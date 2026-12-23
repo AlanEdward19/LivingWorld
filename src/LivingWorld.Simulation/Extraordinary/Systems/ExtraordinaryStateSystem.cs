@@ -139,6 +139,14 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     internal static void AcquireGenetic(WorldState world, TickContext ctx, Npc npc, string powerId, long? causeEventId) =>
         Acquire(world, ctx, npc, powerId, "genetic:onset", causeEventId);
 
+    /// <summary>Quem já tinha estes poderes quando o mundo começou: é estado, não aquisição, e não entra no registro.</summary>
+    internal static void Hold(WorldState world, Npc npc, IReadOnlyList<string> powers, long tick)
+    {
+        var ids = (world.CarrierOf(npc.Id)?.PowerIds ?? []).Concat(powers).Distinct(StringComparer.Ordinal).ToList();
+        world.UpsertExtraordinaryCarrier(Resolve(world, npc, ids));
+        PowerGeneticsMechanic.RefreshMetabolism(world, npc, tick);
+    }
+
     internal static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId)
     {
         var existing = world.CarrierOf(npc.Id);

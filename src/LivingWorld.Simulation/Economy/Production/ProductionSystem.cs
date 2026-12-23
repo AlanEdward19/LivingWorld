@@ -57,6 +57,7 @@ public sealed class ProductionSystem : ISimulationSystem
 
         // AD-143: quem sabe um design trabalha na encomenda (a receita gerada do design) com as horas livres do dia
         LivingWorld.Simulation.Invention.DesignWorkshop.Advance(world, ctx);
+        LivingWorld.Simulation.Invention.PrototypeBench.Daily(world, ctx); // #196: a bancada largada ou parada
 
         // a despensa da casa também estraga (AD-135), na mesma taxa do recurso, cobrada uma vez por mês (30 dias de perda)
         if (rules.SpoilagePerDayByResource.Count > 0 && world.CurrentDate.Day == 0)
