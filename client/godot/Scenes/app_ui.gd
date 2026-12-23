@@ -789,6 +789,7 @@ static func build_scene(app) -> void:
 	app.add_child(app.ambience)
 	app.day_cycle = DayCycle.new()
 	app.add_child(app.day_cycle)
+	app.day_cycle.lamp_glow = app.world_view.buildings.glow
 	app.day_cycle.backdrop = app.sky_life.backdrop # #540: céu e horizonte pela mesma hora, estação e tempo da luz
 	app.world_view.terrain.land_drawn.connect(app.sky_life.backdrop.set_land)
 	app.world_view.terrain.season_drawn.connect(app.sky_life.backdrop.set_season)

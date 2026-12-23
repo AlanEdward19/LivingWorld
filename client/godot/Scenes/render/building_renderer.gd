@@ -14,6 +14,7 @@ const Merge := preload("res://Scenes/render/building_mesh.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 
@@ -34,6 +35,7 @@ var posts := LampPosts.new() ## #636: os postes de lampião desenhados, por cél
 const SLICE_MS := 8.0
 var _pending: Array = []
 var _store
+var glow := LampGlow.new() ## #540: a luz dos lampiões na rua
 var batches: Node3D ## #527: os prédios opacos desenhados por quadrado (building_batches.gd)
 
 
@@ -45,11 +47,14 @@ func _init() -> void:
 	batches.lamp_material = lamp_material
 	batches.smoke_factory = _smoke_at
 	add_child(batches)
+	glow.posts = posts
+	add_child(glow)
 
 
 func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_store = store
 	_pending.clear()
+	glow.in_city = store.kind == "City"
 	if store.kind != "City":
 		for node in nodes.values(): # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
 			if is_instance_valid(node) and node.is_inside_tree():

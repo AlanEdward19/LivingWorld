@@ -338,3 +338,46 @@ func test_the_horizon_edge_is_made_with_the_terrain_off_the_main_thread() -> voi
 	eq((made.land.image as Image).get_size(), Vector2i(made.data.nx, made.data.ny), "a tarefa do terreno já traz a borda pronta")
 	made.root.free()
 	app.queue_free()
+
+
+## Às 18h a parede de madeira virada para a câmera (só a luz do céu, a lua vem de trás) saía quase preta e só as janelas apareciam.
+func test_at_night_the_walls_turned_away_from_the_moon_can_be_read() -> void:
+	var app = await S.city_app(tree)
+	var wood: Color = BuildingRenderer.WALL_COLORS[1].srgb_to_linear()
+	var seen := {}
+	for hour: float in [18.5, 21.0, 0.0, 12.0]:
+		app.day_cycle.hold(hour)
+		var sky_light: Color = app._environment.ambient_light_color.srgb_to_linear() * app._environment.ambient_light_energy * app._environment.tonemap_exposure
+		seen[hour] = Color(wood.r * sky_light.r, wood.g * sky_light.g, wood.b * sky_light.b).linear_to_srgb().get_luminance()
+	for hour: float in [18.5, 21.0, 0.0]:
+		check(seen[hour] > 0.21, "às %.1f h a parede na sombra da lua tem %.3f de luminância (antes, 0,16 a 0,19)" % [hour, seen[hour]])
+	check(seen[21.0] < seen[12.0], "a sombra da noite é mais escura que a do meio-dia: %s" % [seen])
+	app.queue_free()
+
+
+func test_the_lamps_light_the_street_at_night_in_one_draw() -> void:
+	var renderer := BuildingRenderer.new()
+	tree.root.add_child(renderer)
+	var glow = renderer.glow
+	glow.in_city = true
+	for id in range(1, 9):
+		renderer.upsert(house(id, 4, 6), HOME)
+	var lamps: PackedVector2Array = renderer.posts.all()
+	check(lamps.size() >= 8, "cada casa tem o seu lampião (%d)" % lamps.size())
+	glow.set_level(0.0)
+	eq(glow.visible, false, "de dia não se desenha nada")
+	glow.set_level(1.0)
+	glow._process(0.0)
+	eq([glow.visible, glow.multimesh.instance_count], [true, lamps.size() * 2], "à noite, uma mancha no chão e outra na parede por lampião, num só draw")
+	var spots: Array[Transform3D] = glow.places()
+	for i in lamps.size():
+		var ground: Vector3 = spots[i * 2].origin
+		var wall: Vector3 = spots[i * 2 + 1].origin
+		check(Vector2(wall.x, wall.z).distance_to(lamps[i]) < 0.2, "a da parede fica atrás do poste")
+		check(Vector2(ground.x, ground.z).distance_to(lamps[i]) < 1.0 and ground.y > 0.0, "a do chão, em volta dele")
+	renderer.remove(1)
+	glow._process(0.0)
+	eq(glow.multimesh.instance_count, renderer.posts.all().size() * 2, "a casa que saiu leva a luz dela")
+	glow.in_city = false
+	eq(glow.visible, false, "no mapa-múndi não há lampião")
+	renderer.free()
