@@ -127,6 +127,7 @@ public static partial class ScenarioRunner
             systems.Add(new ExtraordinaryStateSystem());
             systems.Add(new ExtraordinaryPowerStageSystem());
             systems.Add(new ExtraordinaryPassiveTickSystem());
+            systems.Add(new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeSystem()); // #217: só eventos agendados
             systems.Add(new DimensionPortalSystem());
             systems.Add(new FaunaDominateSystem());
             systems.Add(new FloraGrowthSystem());

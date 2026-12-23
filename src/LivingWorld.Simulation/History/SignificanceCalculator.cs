@@ -20,6 +20,12 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
+            [WorldEventKind.EstateReclaimed] = 0.45,
+            [WorldEventKind.GhostNoticed] = 0.5,
+            [WorldEventKind.HouseAbandoned] = 0.6,
+            [WorldEventKind.GhostDeparted] = 0.5,
+            [WorldEventKind.PastLifeRecalled] = 0.6,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,

@@ -62,8 +62,16 @@ public static class ExtraordinaryScenarioLoader
         if (!genetics.IsSuccess)
             return Result<ExtraordinaryScenarioData>.Fail(genetics.Error!);
 
+        AfterlifeRules? afterlife = null; // #217: opcional
+        if (block.ContainsKey("Afterlife"))
+        {
+            var parsed = AfterlifeRulesLoader.Load(block["Afterlife"]);
+            if (!parsed.IsSuccess) return Result<ExtraordinaryScenarioData>.Fail(parsed.Error!);
+            afterlife = parsed.Value;
+        }
+
         return Result<ExtraordinaryScenarioData>.Ok(
-            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value));
+            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Afterlife = afterlife });
     }
 
     private static Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>> ParseCulturalResponses(JsonObject block)
@@ -103,6 +111,8 @@ public static class ExtraordinaryScenarioLoader
         if (effects.Value!.Any(effect => !IsDeclarableToken(effect)))
             return Result<PowerDescriptor>.Fail(
                 "Extraordinary.Descriptors[].Effects: token vazio ou inválido");
+        if (SoulMechanic.CompositionError(effects.Value!) is { } composition)
+            return Result<PowerDescriptor>.Fail($"Extraordinary.Descriptors[{id.Value}].Effects: {composition}");
         var mode = RequiredText(item, "Mode");
         if (!mode.IsSuccess) return Result<PowerDescriptor>.Fail(mode.Error!);
         if (mode.Value is not ("Passive" or "Active" or "Triggered" or "Conditional"))

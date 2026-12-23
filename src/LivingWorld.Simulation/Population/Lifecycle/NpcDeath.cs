@@ -25,7 +25,7 @@ public static class NpcDeath
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc);
         npc.Die(world.CurrentDate);
         EstateSystem.Settle(world, ctx, npc);
-        SoulMechanic.OnCarrierDeath(world, npc);
+        SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);
         string id = npc.Id.Value.ToString();
         ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");

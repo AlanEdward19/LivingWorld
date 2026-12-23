@@ -13,6 +13,10 @@ public sealed class ReturnNewsEntry
     /// <summary>Dias que ficou sumido (o peso do reencontro cresce com eles).</summary>
     public int Days { get; set; }
 
+    /// <summary>#217: voltou da morte, não de um sumiço: quem o ama o recebe, quem não o ama o teme.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Dead { get; set; }
+
     public List<NewsWaiter> Unaware { get; set; } = [];
     public List<long> Knowers { get; set; } = [];
 }

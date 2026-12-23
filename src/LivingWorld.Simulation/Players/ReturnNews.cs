@@ -28,10 +28,10 @@ public static class ReturnNews
 
     /// <summary>Abre a notícia da volta de <paramref name="npc"/>: quem tem vínculo com ele (reage ao saber) e os conhecidos (só
     /// passam a saber e contam). <paramref name="finder"/>, se houver, o achou e sabe já. Devolve quantos vínculos ainda não sabem.</summary>
-    internal static int Begin(WorldState world, TickContext ctx, Npc npc, int days, Npc? finder = null)
+    internal static int Begin(WorldState world, TickContext ctx, Npc npc, int days, Npc? finder = null, bool dead = false)
     {
         var rules = world.Players;
-        var entry = new ReturnNewsEntry { Npc = npc.Id.Value, BackTick = ctx.CurrentTick, Days = days };
+        var entry = new ReturnNewsEntry { Npc = npc.Id.Value, BackTick = ctx.CurrentTick, Days = days, Dead = dead };
         var seen = new HashSet<long>();
         foreach (var (id, strength) in Disappearance.CloseBonds(world, npc, rules))
             if (seen.Add(id.Value)) entry.Unaware.Add(new NewsWaiter { Id = id.Value, Strength = strength });
@@ -131,6 +131,12 @@ public static class ReturnNews
     {
         entry.Unaware.Remove(waiter);
         if (entry.Knowers.Count < MaxKnowers && !entry.Knowers.Contains(waiter.Id)) entry.Knowers.Add(waiter.Id);
+        if (entry.Dead)
+        {
+            if (world.FindNpc(new NpcId(waiter.Id)) is { } witness)
+                LivingWorld.Simulation.Extraordinary.Afterlife.Resurrection.Learned(world, ctx, npc, witness, waiter.Strength, how, entry.Days, from);
+            return;
+        }
         if (waiter.Strength <= 0 || world.FindNpc(new NpcId(waiter.Id)) is not { } other) return;
 
         var rules = world.Players;
