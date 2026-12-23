@@ -133,10 +133,15 @@ public class HeroPacksTests
         Assert.Null(scene.State.Runtime?.WeakenedBy);
         var families = world.Households.Where(h => !h.IsEmpty).ToList();
         int homes = world.Buildings.Count(b => b.BuildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);
-        Assert.Equal(families.Count, homes); // ninguém divide a casa por falta de lote
+        Assert.True(families.Count == homes, $"{homes} casas para {families.Count} famílias: " // ninguém divide a casa por falta de lote
+            + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         Assert.Equal(4, world.Workplaces.Count);
         Assert.All(world.Workplaces, w => Assert.NotNull(w.Building));
-        Assert.Equal(homes + 1, world.Workplaces[0].Building!.Value.Value); // o mercado: `gobuilding` dos passos de cena (scripts/hero-packs-steps.sh)
+        string steps = File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scripts", "hero-packs-steps.sh")); // a cena acha o mercado pelo nome dele, não pelo número
+        string market = System.Text.RegularExpressions.Regex.Match(steps, $"{period}\\) market=\"([^\"]+)\"").Groups[1].Value;
+        var descriptors = System.Text.Json.Nodes.JsonNode.Parse(text)!["Descriptors"]!;
+        Assert.Equal(market, (string)Assert.Single(descriptors["LocationType"]!.AsArray(), n => ((string)n!["Name"]!).Contains(market, StringComparison.OrdinalIgnoreCase))!["Name"]!);
+        Assert.Equal(5, (int)Assert.Single(descriptors["LocationType"]!.AsArray(), n => (string)n!["Name"]! == market)!["Id"]!);
         Assert.Contains(world.Npcs, n => n.AgeYears(world.CurrentDate) < 16);
     }
 
@@ -361,7 +366,7 @@ public class HeroPacksTests
     {
         var world = s.World;
         string key = effect[..effect.IndexOf(':')];
-        s.Reset(3, form);
+        s.Reset(key is "combat.burst" ? 2 : 3, form); // a onda sai do corpo: o golpe curto (4 m) pede chegar perto
         var hero = s.Hero;
         void Go(NpcId? target, CellCoord? cell, double? height = null)
         {
@@ -384,7 +389,8 @@ public class HeroPacksTests
                 Go(null, null, 20);
                 s.Fast(4000);
                 Assert.Equal(20, PowerMobility.HeightM(world, hero), 1);
-                Assert.True(PowerCommands.Use(world, s.Ctx, hero, power.Id, null, null, 0).IsSuccess);
+                var down = PowerCommands.Use(world, s.Ctx, hero, power.Id, null, null, 0);
+                Assert.True(down.IsSuccess, $"{power.Id}: {down.Error} (saiu de {s.Start}, está em {PlayerGround.PoseOf(world, hero)}, fazendo {hero.CurrentAction})");
                 s.Fast(4000);
                 Assert.Null(PowerMobility.AirOf(world, hero));
                 break;

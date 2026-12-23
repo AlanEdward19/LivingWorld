@@ -69,7 +69,7 @@
   "Width": 36,
   "Height": 36,
   "Seed": 6943,
-  "RegionSize": 5,
+  "RegionSize": 36,
   "BiomeIds": [1],
   "ResourceIds": [],
   "CostWeights": {"Base": 0.0002976190476190476, "AltitudeWeight": 0.0002976190476190476, "TerrainWeight": {"1": 1, "2": 1.5, "3": 3}},
