@@ -170,7 +170,7 @@ public sealed class RelationshipSystem : ISimulationSystem
             for (int k = 0; k < count; k++)
             {
                 var other = present[met[k]];
-                double affection = world.Relationships.TryGetValue(new RelationshipKey(self.Id, other.Id), out var known) ? known.Affection : 0.0;
+                double affection = world.FindRelationship(self.Id, other.Id)?.Affection ?? 0.0;
                 appeal[k] = affection + 50.0 * SocialBondRules.Likability(self.Personality, other.Personality) + 20.0 * rng.NextDouble();
                 if (!leaning.IsInert) appeal[k] = Math.Max(0, appeal[k] + leaning.AppealToward(world, self, other, affection, now));
             }
