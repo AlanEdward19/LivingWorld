@@ -155,7 +155,7 @@ public sealed partial class BehaviorDecisionSystem
         lens.Credit(UtilityGroup.Personality, score - comforted);
         Note(sink, action, UtilityTerm.Personality, score - comforted, ref lens, UtilityGroup.Personality);
 
-        var (contextTerm, contextBonus) = ContextFactorBonus(ctx, action, economy);
+        var (contextTerm, contextBonus) = ContextFactorBonus(ctx, action, economy, rules.Psyche.KnowledgeOrDefault);
         if (contextBonus != 0 && knockout != contextTerm)
         {
             score += contextBonus;
