@@ -173,10 +173,11 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         // Mecânicas que só leem a magnitude e não conferem a chave.
         "npc.teleportx:5", "construct.create :1x1:10:5:stone", "combat.strike:8:1",
         "combat.engage:8:1", "npc.force-actionx:1",
+        "energy.restore:-5",
     ];
 
     private static readonly string[] ValidCosts =
-        ["carrier.hunger:2", "carrier.health:1", "carrier.sleep:sunlight:3", "household.resource.9:2"];
+        ["carrier.hunger:2", "carrier.health:1", "carrier.sleep:sunlight:3", "household.resource.9:2", "energy.spend:3"];
 
     [Fact]
     public void A_valid_token_of_every_mechanic_is_accepted_by_the_load_validation()
@@ -230,6 +231,8 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["fauna.infect-vector:"] = ("fauna.infect-vector:plague", "fauna.infect-vector:"),
         ["flora.growth-rate:"] = ("flora.growth-rate:5", "flora.growth-rate:-1"),
         ["combat.strike:"] = ("combat.strike:8", "combat.strike:abc"),
+        ["energy.spend"] = ("energy.spend:5", "energy.spend:0"),
+        ["energy.restore"] = ("energy.restore:-5", "energy.restore:abc"),
         ["combat.engage:"] = ("combat.engage:3", "combat.engage:abc"),
         ["npc.clone"] = ("npc.clone:1", "npc.clone:abc"),
         ["npc.split-on-death"] = ("npc.split-on-death:2", "npc.split-on-death:abc"),

@@ -1,0 +1,75 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+
+namespace LivingWorld.Simulation.Players;
+
+/// <summary>ADR-0073: o jogador usa os poderes do corpo pela mesma entrada do NPC (<see cref="PowerCommands"/>): aqui só ficam quem conduz,
+/// a vontade da pessoa possuída e o registro para o replay.</summary>
+public sealed partial class PlayerService
+{
+    internal const string ChargeOn = "on", ChargeOff = "off";
+
+    /// <summary>Lista os poderes, as formas e a energia do corpo do jogador; nulo se ele não conduz ninguém. Só lê.</summary>
+    public PowersView? Powers(WorldState world, string playerId) =>
+        PlayerCommands.ControlledBy(world, playerId) is { } npc ? PowersView.Of(world, Context(world), npc) : null;
+
+    /// <summary>Usa um poder em si, numa pessoa ou numa célula. A recusa da vontade (posse comum) entra no registro como a do golpe.</summary>
+    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y)
+    {
+        var body = BodyFor(world, playerId, ActionType.UsePower);
+        if (!body.IsSuccess) return Result<PowerUseResult>.Fail(body.Error!);
+        var npc = body.Value!;
+        var ctx = Context(world);
+        NpcId? aimed = target is { } id ? new NpcId(id) : null;
+        CellCoord? cell = x is { } cx && y is { } cy ? new CellCoord(cx, cy) : null;
+        string? unwilling = aimed is { } who && who != npc.Id && world.FindNpc(who) is { IsAlive: true } other && PowerCommands.Harms(world, powerId)
+            && PowerCommands.UseRefusal(world, ctx, npc, powerId) is null ? PlayerCommands.HarmRefusal(world, npc, other, ctx.CurrentTick) : null;
+        var result = unwilling is null ? PowerCommands.Use(world, ctx, npc, powerId, aimed, cell) : Result<PowerUseResult>.Fail(unwilling);
+        if (result.IsSuccess || unwilling is not null)
+        {
+            if (result.IsSuccess) EndSkipOnCommand(world, playerId);
+            Record(world, playerId, PlayerCommandKind.UsePower, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.UsePower,
+                PowerId: powerId, TargetId: target, Dx: x, Dy: y, Refused: unwilling is not null, Reason: unwilling));
+        }
+        return result;
+    }
+
+    /// <summary>Começa ou para de carregar a energia.</summary>
+    public Result<Unit> Charge(WorldState world, string playerId, bool on)
+    {
+        var body = BodyFor(world, playerId, ActionType.UsePower);
+        if (!body.IsSuccess) return Result<Unit>.Fail(body.Error!);
+        var result = PowerCommands.Charge(world, Context(world), body.Value!, on);
+        if (result.IsSuccess)
+            Record(world, playerId, PlayerCommandKind.Charge, body.Value!.Id.Value,
+                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Charge, Verb: on ? ChargeOn : ChargeOff));
+        return result;
+    }
+
+    /// <summary>Assume uma forma, ou volta ao corpo de sempre com <paramref name="formId"/> nulo.</summary>
+    public Result<Unit> Form(WorldState world, string playerId, string? formId)
+    {
+        var body = BodyFor(world, playerId, ActionType.UsePower);
+        if (!body.IsSuccess) return Result<Unit>.Fail(body.Error!);
+        var result = PowerCommands.Form(world, Context(world), body.Value!, formId);
+        if (result.IsSuccess)
+        {
+            EndSkipOnCommand(world, playerId);
+            Record(world, playerId, PlayerCommandKind.Form, body.Value!.Id.Value,
+                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Form, Interaction: formId));
+        }
+        return result;
+    }
+
+    private static Result<Npc> BodyFor(WorldState world, string playerId, ActionType action)
+    {
+        if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
+            return Result<Npc>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
+        if (PlayerCommands.PossessedByPower(world, npc) is { } taken) return Result<Npc>.Fail(taken.Error!);
+        return AwayRefusal(world, npc, action) is { } away ? Result<Npc>.Fail(away) : Result<Npc>.Ok(npc);
+    }
+}

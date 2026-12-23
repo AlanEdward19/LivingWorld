@@ -50,6 +50,8 @@ public static class ExtraordinaryScenarioLoader
                 return Fail($"Extraordinary.Descriptors[].Id: duplicado '{parsed.Value.Id}'");
             descriptors.Add(parsed.Value);
         }
+        var linked = PowerRealtimeLoader.CheckLinks(descriptors);
+        if (!linked.IsSuccess) return Fail(linked.Error!);
         if (prevalence > 0 && descriptors.Count == 0)
             return Result<ExtraordinaryScenarioData>.Fail(
                 "Extraordinary.Prevalence: exige ao menos um descritor");
@@ -148,10 +150,15 @@ public static class ExtraordinaryScenarioLoader
         var knownCosts = ValidateTokens(id.Value!, "Costs", costs.Value!, ExtraordinaryMechanicKind.Cost);
         if (!knownCosts.IsSuccess) return Result<PowerDescriptor>.Fail(knownCosts.Error!);
 
+        var realtime = PowerRealtimeLoader.Load(item, id.Value!); // ADR-0073: Energy, Forms e Cast, opcionais
+        if (!realtime.IsSuccess) return Result<PowerDescriptor>.Fail(realtime.Error!);
+        var (energy, forms, cast) = realtime.Value;
+
         return Result<PowerDescriptor>.Ok(new PowerDescriptor(
             id.Value!, source.Value!, effects.Value!, mode.Value!, costs.Value!, reliability.Value!,
             failures.Value, vulnerabilities.Value!, manifestations.Value!, acquisitions.Value!,
-            appearance.Value, need.Value, senescence, manifestationCondition));
+            appearance.Value, need.Value, senescence, manifestationCondition,
+            Energy: energy, Forms: forms, Cast: cast));
     }
 
     private static Result<ExtraordinaryAppearanceDescriptor?> ParseAppearance(JsonObject item)

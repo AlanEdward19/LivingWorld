@@ -6,6 +6,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Scheduling;
 
@@ -94,6 +95,8 @@ public static class ExtraordinaryInvocationEngine
                 WorldEventKind.ExtraordinaryEffectApplied, $"{prefix}{effect.Token}", source, priorId);
         }
         PowerUseCounter.RecordSuccessfulUse(world, invocation.CarrierId);
+        if (PowerEffects.Find(world, invocation.PowerId) is { } used)
+            PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId, 0);
         if (plan.Resolution == ResolutionResult.PartialSuccess)
             ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
 
@@ -109,7 +112,7 @@ public static class ExtraordinaryInvocationEngine
             return Result<InvocationPlan>.Fail("Extraordinary.Enabled: false");
 
         var carrierState = world.CarrierOf(invocation.CarrierId);
-        if (carrierState is null || !carrierState.PowerIds.Contains(invocation.PowerId, StringComparer.Ordinal))
+        if (carrierState is null || !PowerEffects.Has(world, carrierState, invocation.PowerId))
             return Result<InvocationPlan>.Fail("Carrier.PowerIds: poder não adquirido");
 
         var descriptor = world.Extraordinary.Descriptors.FirstOrDefault(
@@ -121,6 +124,9 @@ public static class ExtraordinaryInvocationEngine
         if (!IsAvailable(descriptor.Mode, invocation.Origin, carrierState.IsManifested))
             return Result<InvocationPlan>.Fail(
                 $"Mode: '{descriptor.Mode}' indisponível para origem {invocation.Origin}");
+
+        if (descriptor.Cast is not null && PowerCasts.ReadyInMs(world, carrierState, PowerCasts.TimerKey(descriptor.Id)) is > 0 and var wait)
+            return Result<InvocationPlan>.Fail(FormattableString.Invariant($"Cast.CooldownMs: o poder ainda se recupera (faltam {wait} ms)"));
 
         var carrier = world.FindNpc(invocation.CarrierId);
         if (carrier is null || !carrier.IsAlive)
@@ -271,13 +277,31 @@ public static class ExtraordinaryInvocationEngine
         var carrier = world.CarrierOf(subject.Id);
         if (carrier is null)
             return 1;
-        var tags = carrier.PowerIds
-            .Select(id => world.Extraordinary.Descriptors.FirstOrDefault(
-                power => string.Equals(power.Id, id, StringComparison.Ordinal)))
-            .Where(power => power is not null)
-            .SelectMany(power => power!.IntrinsicVulnerabilities);
+        var tags = PowerEffects.Powers(world, carrier).SelectMany(power => power.IntrinsicVulnerabilities);
         return ExtraordinaryMechanicSupport.VulnerabilityFactor(tags, type);
     }
+
+    /// <summary>Por que o portador não paga estes custos agora (o campo e o motivo), ou nulo. Só lê (ADR-0073: troca de forma).</summary>
+    internal static string? CostRefusal(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs) =>
+        costs.Count == 0 ? null : PrepareCosts(ExtraordinaryMechanicRegistry.Default, CostContext(world, ctx, carrier, powerId, 0), costs).Error;
+
+    /// <summary>Paga os custos fora de uma invocação, com o mesmo registro; o que não couber é o erro, sem pagar nada.</summary>
+    internal static Result<Unit> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs)
+    {
+        if (costs.Count == 0) return Result<Unit>.Ok(Unit.Value);
+        var context = CostContext(world, ctx, carrier, powerId, world.NextEventIdAndAdvance());
+        var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
+        if (!prepared.IsSuccess) return Result<Unit>.Fail(prepared.Error!);
+        foreach (var cost in prepared.Value!)
+        {
+            cost.Apply(ResolutionResult.Success);
+            ctx.LogEvent(WorldEventKind.ExtraordinaryCostPaid, Prefix(context.Invocation) + cost.Token, "ExtraordinaryInvocationEngine");
+        }
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    private static ExtraordinaryMechanicContext CostContext(WorldState world, TickContext ctx, Npc carrier, string powerId, long id) =>
+        new(world, ctx, new ExtraordinaryInvocation(id, carrier.Id, powerId, carrier.Id), carrier, carrier, ExtraordinaryMechanicKind.Cost);
 
     private static Result<IReadOnlyList<PreparedMutation>> PrepareCosts(
         IExtraordinaryMechanicRegistry registry,

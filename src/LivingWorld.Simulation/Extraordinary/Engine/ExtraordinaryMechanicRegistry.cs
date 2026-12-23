@@ -68,6 +68,8 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new FaunaMechanic(),
         new FloraMechanic(),
         new CombatMechanic(),
+        new EnergyCostMechanic(),
+        new EnergyRestoreMechanic(),
         new NpcCloneMechanic(),
         new NpcSplitOnDeathMechanic(),
         new NpcReincarnateMechanic(),

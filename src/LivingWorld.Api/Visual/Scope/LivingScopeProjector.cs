@@ -155,10 +155,11 @@ public static class LivingScopeProjector
         var observable = ObservableProjector.Npc(frame.Observable, npc, previous?.Observable);
         var target = TargetOf(frame.World, npc, previous);
         var extraordinary = ExtraordinaryNpcVisualProjector.Build(frame.World, npc.Id);
+        var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
             && previous.Location == stand && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
-            && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary)
+            && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
             && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget)
             return previous; // AD-172: nada visível mudou desde o tick anterior
@@ -171,6 +172,7 @@ public static class LivingScopeProjector
             RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
             Observable = observable,
+            Power = power,
             ActionStartedAtTick = npc.ActionStartedAtTick,
             ActionTarget = target,
             Intent = npc.CurrentIntent,

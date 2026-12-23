@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -23,7 +24,10 @@ public sealed record PowerDescriptor(
     NeedSubstitutionDescriptor? NeedSubstitution = null,
     double SenescenceRateMultiplier = 1,
     string? ManifestationCondition = null,
-    IReadOnlyList<PowerEvolutionStage>? Stages = null);
+    IReadOnlyList<PowerEvolutionStage>? Stages = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerEnergyDescriptor? Energy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerFormDescriptor>? Forms = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerCastDescriptor? Cast = null);
 
 /// <summary>Indícios visuais genéricos; strings são tokens autorados, nunca arquétipos.</summary>
 public sealed record ExtraordinaryAppearanceDescriptor(
@@ -68,7 +72,8 @@ public sealed record ExtraordinaryCarrierState(
     NpcId? BodySwapPartner = null,
     NpcId? ImpersonatingId = null,
     int UseCount = 0,
-    int CurrentStageIndex = 0);
+    int CurrentStageIndex = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerRuntime? Runtime = null);
 
 /// <summary>Fração de skills/traços a aplicar no próximo nascimento natural.</summary>
 public sealed record PendingReincarnationPayload(

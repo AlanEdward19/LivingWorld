@@ -144,7 +144,7 @@ public static class PlayerCommands
 
     /// <summary>AD-197g: o personagem do jogador possuído por poder não obedece a ele enquanto a outra vontade conduz o corpo; ele
     /// resiste pela mesma regra de qualquer pessoa (<see cref="PossessionContest"/>).</summary>
-    private static Result<Unit>? PossessedByPower(WorldState world, Npc npc) =>
+    internal static Result<Unit>? PossessedByPower(WorldState world, Npc npc) =>
         LivingWorld.Simulation.Extraordinary.Mechanics.ControlMechanic.IsPossessed(world, npc)
             ? Result<Unit>.Fail($"{Refused} outra vontade conduz o corpo de {npc.Name}")
             : null;
@@ -245,20 +245,27 @@ public static class PlayerCommands
         if (!world.CrimeOn) return Result<StrikeResult>.Fail("strike: violência desligada no cenário");
         if (PlayerCombat.StrikeRefusal(world, npc, target) is { } tooFar) return Result<StrikeResult>.Fail(tooFar); // #234: metros e recarga
 
-        // o quanto ferir vai contra a pessoa: vínculo (AD-197e) e, com a disputa de vontade, também os valores (AD-197f)
-        double care = PossessionContest.On(world) ? PossessionContest.HarmWeight(world, npc, target) : PossessionWill.CareFor(world, npc, target);
-        bool against = world.Players.Enabled && care >= world.Players.RefuseHarmCare; // LW_AD196=off: sem vontade na posse
-        // AD-197f: na posse comum é uma disputa de vontade (valores, vínculos, cansaço, controle)
-        if (npc.ControlMode != PossessionMode.Full && PossessionContest.Refuses(world, npc, target, ctx.CurrentTick))
-            return Result<StrikeResult>.Fail(string.Create(CultureInfo.InvariantCulture,
-                $"{Refused} {npc.Name} não fere {target.Name} (peso {PossessionContest.HarmWeight(world, npc, target):0})"));
-        if (npc.ControlMode == PossessionMode.Full)
-            npc.RecordCaptiveObjection(target.Id.Value, against ? (int)Math.Round(care) : 0, ctx.CurrentTick);
+        if (HarmRefusal(world, npc, target, ctx.CurrentTick) is { } unwilling) return Result<StrikeResult>.Fail(unwilling);
 
         var result = PlayerCombat.Strike(world, ctx, npc, target); // fere pelo caminho da briga e o alvo decide a reação (#234)
         PossessionWitness.OnStrike(world, ctx, npc, target); // AD-197f: quem convive estranha
         if (!world.Players.CombatOn || result.Reaction == CombatReaction.None) WakeNow(world, target); // AD-197c: quem apanha reage já
         return Result<StrikeResult>.Ok(result);
+    }
+
+    /// <summary>O quanto ferir vai contra a pessoa conduzida: vínculo (AD-197e) e, com a disputa de vontade, também os valores (AD-197f). Na posse
+    /// comum ela pode recusar (o motivo); na plena não recusa, mas a objeção fica gravada. Vale para o golpe e para o poder que fere.</summary>
+    internal static string? HarmRefusal(WorldState world, Npc npc, Npc target, long tick)
+    {
+        double care = PossessionContest.On(world) ? PossessionContest.HarmWeight(world, npc, target) : PossessionWill.CareFor(world, npc, target);
+        bool against = world.Players.Enabled && care >= world.Players.RefuseHarmCare; // LW_AD196=off: sem vontade na posse
+        // AD-197f: na posse comum é uma disputa de vontade (valores, vínculos, cansaço, controle)
+        if (npc.ControlMode != PossessionMode.Full && PossessionContest.Refuses(world, npc, target, tick))
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{Refused} {npc.Name} não fere {target.Name} (peso {PossessionContest.HarmWeight(world, npc, target):0})");
+        if (npc.ControlMode == PossessionMode.Full)
+            npc.RecordCaptiveObjection(target.Id.Value, against ? (int)Math.Round(care) : 0, tick);
+        return null;
     }
 
     /// <summary>#234: o corpo levanta a guarda (esquiva ou bloqueio) por uma janela curta. Recusa não muda o mundo.</summary>

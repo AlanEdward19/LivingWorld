@@ -135,6 +135,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.IdentityChanged] = "A identidade observável de um habitante mudou",
             [WorldEventKind.PowerInherited] = "Um nascido herdou capacidade extraordinária",
             [WorldEventKind.PowerInvoked] = "Um habitante invocou uma capacidade extraordinária",
+            [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
+            [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
         };
 
     public static string Describe(WorldEventKind kind) =>

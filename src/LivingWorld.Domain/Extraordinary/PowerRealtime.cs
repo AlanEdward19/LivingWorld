@@ -1,0 +1,79 @@
+using System.Text.Json.Serialization;
+
+namespace LivingWorld.Domain.Extraordinary;
+
+/// <summary>ADR-0073: a reserva de energia que um poder dá ao portador. <see cref="Regen"/> são tokens <c>fonte:n</c> (energia por
+/// hora: <c>base</c>, <c>rest</c>, <c>sun</c>, <c>food</c>, <c>training</c>). O domínio (0–100) cresce com o uso
+/// (<see cref="MasteryPerUse"/>) e com a carga (<see cref="MasteryPerChargeSecond"/>) e aumenta a reserva até
+/// <c>1 + </c><see cref="MasteryScale"/>.</summary>
+public sealed record PowerEnergyDescriptor(
+    double Max,
+    IReadOnlyList<string> Regen,
+    double Start = 1,
+    double ChargePerSecond = 0,
+    double MasteryPerUse = 0,
+    double MasteryPerChargeSecond = 0,
+    double MasteryScale = 0);
+
+/// <summary>ADR-0073: uma forma do portador. Enquanto ativa soma <see cref="Effects"/> aos do poder, dá os poderes de
+/// <see cref="Powers"/>, muda o tamanho (<see cref="Scale"/>) e a reserva (<see cref="EnergyFactor"/>). A troca paga
+/// <see cref="Costs"/>, gasta <see cref="DrainPerSecond"/>, dura <see cref="DurationMs"/> (0 = sem prazo) e recarrega em
+/// <see cref="CooldownMs"/>. <see cref="Learn"/> (vazio = já sabe) e <see cref="Loss"/> são tokens de <c>PowerFormTokens</c>.
+/// <see cref="EffectId"/> só aponta o efeito do bloco <c>Presentation</c>, que é de outro contrato.</summary>
+public sealed record PowerFormDescriptor(
+    string Id,
+    IReadOnlyList<string> Effects,
+    IReadOnlyList<string> Powers,
+    IReadOnlyList<string> Costs,
+    IReadOnlyList<string> Learn,
+    IReadOnlyList<string> Loss,
+    double DrainPerSecond = 0,
+    long DurationMs = 0,
+    long CooldownMs = 0,
+    double Scale = 1,
+    double EnergyFactor = 1,
+    string? EffectId = null);
+
+/// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha.</summary>
+public sealed record PowerCastDescriptor(string? EffectId, long WindupMs = 0, long DurationMs = 0, long CooldownMs = 0);
+
+/// <summary>ADR-0073: instante (ms de mundo) em que <see cref="Key"/> (<c>power:id</c> ou <c>form:id</c>) volta a valer.</summary>
+public sealed record PowerTimer(string Key, long ReadyAtMs);
+
+/// <summary>ADR-0073: um uso visível em curso (o <c>casts[]</c> do contrato).</summary>
+public sealed record PowerCast(
+    long Id, string PowerId, string EffectId, long StartMs, long DurationMs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? TargetNpcId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TargetX = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TargetY = null);
+
+/// <summary>ADR-0073: o estado em tempo real do portador, canônico e omitido do JSON enquanto nulo (poder sem energia, forma nem
+/// tempo tem os bytes de antes). A energia é guardada em milésimos no instante <see cref="EnergyAtMs"/> e lida por conta até
+/// agora: nada roda por tick.</summary>
+public sealed record PowerRuntime
+{
+    /// <summary>Nulo = nunca acertada: vale a reserva inicial do dado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? EnergyMilli { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long EnergyAtMs { get; init; }
+
+    /// <summary>Domínio em milésimos de ponto (0 a 100 000).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MasteryMilli { get; init; }
+
+    /// <summary>Instante em que começou a carregar energia parado; nulo = não carrega.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ChargeFromMs { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FormId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FormSinceMs { get; init; }
+
+    /// <summary>Fim marcado da forma (prazo ou fim da energia); 0 = sem fim.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FormUntilMs { get; init; }
+
+    /// <summary>Formas aprendidas (além das que já se sabe), em ordem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? LearnedForms { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerTimer>? Timers { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerCast>? Casts { get; init; }
+}

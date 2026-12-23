@@ -58,6 +58,7 @@ public static class CausalPolicy
         WorldEventKind.ExtraordinaryConstructDamaged, WorldEventKind.ExtraordinaryConstructRemoved,
         WorldEventKind.CombatRound, WorldEventKind.CombatResolved, WorldEventKind.NpcInstantiated,
         WorldEventKind.IdentityChanged, WorldEventKind.PossessionResisted, WorldEventKind.PowerInvoked,
+        WorldEventKind.PowerFormChanged, WorldEventKind.PowerFormLearned, // ADR-0073: troca, perda e aprendizado de forma
         // Jogador e histórico (derivados de um evento anterior)
         WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.FactRecorded,
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)

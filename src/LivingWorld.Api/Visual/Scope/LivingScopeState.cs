@@ -26,6 +26,10 @@ public sealed record NpcVisual(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public NpcObservable? Observable { get; init; }
 
+    /// <summary>ADR-0073: o uso de poder visível (forma, energia, carga e disparos em curso); omitido em quem não porta poder.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PowerVisual? Power { get; init; }
+
     /// <summary>AD-170: tick em que a ação atual começou, o alvo dela e a intenção (o que foi fazer e onde). AD-172: a projeção
     /// sempre preenche; no delta de um NPC já conhecido vem omitido (com alvo e intenção) quando os quatro não mudaram.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -542,6 +542,25 @@
             "professionName?": "string",
             "sex": "string"
           },
+          "power?": {
+            "casts": [
+              {
+                "durationMs": "number",
+                "effectId": "string",
+                "startMs": "number",
+                "targetCell?": {
+                  "x": "number",
+                  "y": "number"
+                },
+                "targetNpcId?": "number"
+              }
+            ],
+            "charge": "number",
+            "energy": "number",
+            "energyMax": "number",
+            "formId?": "string",
+            "manifested": "boolean"
+          },
           "relocationDestination?": {
             "x": "number",
             "y": "number"

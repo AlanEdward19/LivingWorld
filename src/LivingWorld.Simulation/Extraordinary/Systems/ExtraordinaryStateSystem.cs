@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Systems;
@@ -178,15 +179,16 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         var need = active.Select(descriptor => descriptor.NeedSubstitution).FirstOrDefault(value => value is not null);
         double senescence = active.Count == 0 ? 1 : active.Min(descriptor => descriptor.SenescenceRateMultiplier);
         var existing = world.CarrierOf(npc.Id);
+        double form = existing is null ? 1 : PowerEffects.ActiveForm(world, existing)?.Scale ?? 1; // ADR-0073: a forma muda o tamanho
         return new ExtraordinaryCarrierState(
             npc.Id,
             powerIds.OrderBy(id => id, StringComparer.Ordinal).ToList(),
             active.Count > 0,
             active.Count > 0 ? "manifested" : "dormant",
             appearance is null
-                ? new ExtraordinaryAppearanceState(1, "", "")
+                ? new ExtraordinaryAppearanceState(form, "", "")
                 : new ExtraordinaryAppearanceState(
-                    appearance.ScaleMultiplier, appearance.SkinTint, appearance.MovementTrail),
+                    appearance.ScaleMultiplier * form, appearance.SkinTint, appearance.MovementTrail),
             need,
             senescence,
             existing?.PreAlterationTraits,
@@ -203,7 +205,8 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             existing?.BodySwapPartner,
             existing?.ImpersonatingId,
             existing?.UseCount ?? 0,
-            existing?.CurrentStageIndex ?? 0);
+            existing?.CurrentStageIndex ?? 0,
+            existing?.Runtime);
     }
 
     private static bool MatchesTrigger(string rule, string trigger) =>

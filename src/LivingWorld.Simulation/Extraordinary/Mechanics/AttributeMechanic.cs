@@ -3,6 +3,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -97,10 +98,7 @@ public sealed class AttributeMechanic : ExtraordinaryMechanic
     {
         int radius = 1;
         bool found = false;
-        foreach (var effect in world.Extraordinary.Descriptors
-                     .Where(descriptor => carrier.PowerIds.Contains(descriptor.Id, StringComparer.Ordinal))
-                     .OrderBy(descriptor => descriptor.Id, StringComparer.Ordinal)
-                     .SelectMany(descriptor => descriptor.Effects))
+        foreach (var effect in PowerEffects.Of(world, carrier))
         {
             if (!Perception.TryParse(effect, out int declared))
                 continue;
@@ -128,10 +126,7 @@ public sealed class AttributeMechanic : ExtraordinaryMechanic
     {
         double product = 1;
         bool found = false;
-        foreach (var effect in world.Extraordinary.Descriptors
-                     .Where(descriptor => carrier.PowerIds.Contains(descriptor.Id, StringComparer.Ordinal))
-                     .OrderBy(descriptor => descriptor.Id, StringComparer.Ordinal)
-                     .SelectMany(descriptor => descriptor.Effects))
+        foreach (var effect in PowerEffects.Of(world, carrier))
         {
             if (!primitive.TryParse(effect, out double multiplier))
                 continue;
