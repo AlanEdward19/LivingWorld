@@ -224,8 +224,7 @@ public sealed partial class HearthSystem
             int need = ExpectedNeedMilli(world, rules, household, world.CurrentDate.TotalHours / world.Calendar.HoursPerDay); // o tempo do 1º dia ainda não existe: vale o de costume
             int left = (int)Math.Round(need * (1 - hour / (double)world.Calendar.HoursPerDay));
             long open = (left + 999) / 1000;
-            if (left <= 0 || !household.Withdraw(fuel, open).IsSuccess) continue;
-            world.RecordResourceConsumed(fuel, open);
+            if (left <= 0 || !household.Withdraw(fuel, open).IsSuccess) continue; // sai da lenha com que a casa nasce: não é consumo do mundo, que ainda não andou
             house.NeedMilli = need;
             house.BurnedMilli = left;
             house.EmberMilli = (int)(open * 1000) - left;
