@@ -26,12 +26,13 @@ public sealed record CityRules(
     long MaterializationIdleTicksBeforeEligible,
     int AbsorptionRingCells = 3)
 {
-    /// <summary>AD-173: ruas, lotes e recuo. Nulo = <see cref="CityLayoutRules.Default"/> (ligado), inclusive em snapshot antigo.</summary>
+    /// <summary>AD-173: ruas, lotes e recuo. O mundo novo sempre grava a sua (o padrão, se o cenário não a traz);
+    /// nulo num mundo reaberto = salvo antes disso, com a <see cref="CityLayoutRules.Unsaved"/> (#860).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CityLayoutRules? Layout { get; init; }
 
-    /// <summary>O traçado em vigor: o do cenário, senão o padrão.</summary>
-    public CityLayoutRules EffectiveLayout() => Layout ?? CityLayoutRules.Default;
+    /// <summary>O traçado em vigor: o gravado no mundo, senão o de quando ele não era gravado.</summary>
+    public CityLayoutRules EffectiveLayout() => Layout ?? CityLayoutRules.Unsaved;
 
     public static Result<CityRules> Create(
         bool enabled,
