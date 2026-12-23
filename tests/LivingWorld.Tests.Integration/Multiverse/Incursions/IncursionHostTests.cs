@@ -401,12 +401,14 @@ public class IncursionHostTests
     private static MultiverseRules Owing(int perDay, int waitDays = 2) =>
         With(Short with { Debt = new() { WaitDays = waitDays } }) with { CatchUpMaxDays = perDay };
 
-    /// <summary>Uma linha aberta no segundo dia e nunca mais visitada: em <paramref name="days"/> dias ela deve quase todos.</summary>
+    /// <summary>Uma linha aberta no segundo dia e nunca mais visitada: nasce sem dever nada (o "agora" dela é o instante em que divergiu) e passa a dever um dia por dia vivido aqui.</summary>
     private static Guid Forgotten(MultiverseHost host, int days)
     {
         host.Live(2);
         var line = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!.Id;
+        Assert.Equal(0, Owes(host, line));
         host.Live(days);
+        Assert.Equal(days, Owes(host, line));
         return line;
     }
 
@@ -418,7 +420,6 @@ public class IncursionHostTests
     {
         using var host = new MultiverseHost(rules: Owing(perDay: 30));
         var line = Forgotten(host, 60);
-        Assert.Equal(60, Owes(host, line));
         long deadline = Ordered(host, with: line).DeadlineMs;
         host.Service.Remove(Guid.NewGuid()); // um pedido qualquer espera a fatia do dia
         long before = Owes(host, line), most = 0;
