@@ -38,7 +38,7 @@ public class WellGroundTests
     [MemberData(nameof(Plans))]
     public void No_well_is_dug_on_a_street_a_square_a_doorstep_a_building_the_water_or_someone_elses_yard(string period, ulong seed)
     {
-        var (world, _) = MenuWorlds.Load(period, seed, r => r with { PaybackYears = 5000 }); // tudo compensa: o que decide é o lugar
+        var (world, _) = MenuWorlds.Load(period, seed, streets: r => r with { PaybackYears = 5000 }); // tudo compensa: o que decide é o lugar
         var wrong = new List<string>();
         int dug = 0;
         foreach (var city in world.ActiveCities().ToList())

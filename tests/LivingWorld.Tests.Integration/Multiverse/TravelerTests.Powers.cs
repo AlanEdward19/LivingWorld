@@ -79,6 +79,60 @@ public partial class TravelerTests
         Assert.Equal((0, null), (Clockwork(host.World, me.Id).Ready, host.World.CarrierOf(me.Id)!.Runtime!.FormId));
     }
 
+    /// <summary>#984: quem abre a passagem de cima do telhado volta à rua, ao lado da casa, com o mundo gravado e reaberto no meio.</summary>
+    [Fact]
+    public void Who_left_from_a_roof_comes_back_to_the_street_beside_the_house()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: new(true, [Timed]));
+        host.Live(4);
+        var me = Embodied(host);
+        Give(host.World, me);
+        var home = host.Library.CurrentId;
+        var house = host.World.Buildings.First(b => b.Position is not null && b.UnderWork is null);
+        var roof = PlayerGround.DoorOf(house)!.Value.Door;
+        long now = host.World.CurrentDate.TotalMilliseconds;
+        int cm = (int)(PowerMobility.ObstacleM(host.World, roof) * 100);
+        me.MoveTo(roof, host.World.CurrentDate.TotalHours);
+        var carrier = host.World.CarrierOf(me.Id)!;
+        host.World.UpsertExtraordinaryCarrier(carrier with { Runtime = (carrier.Runtime ?? new()) with { Air = new PowerAir(JumpPower, PowerAir.Climb, now, now, cm, cm) { ClimbMps = 1, AnchorBuilding = house.Id.Value } } });
+        Assert.Null(PlayerGround.InsideBuilding(host.World, me));
+
+        var jump = host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)! with { ByOrder = true }).Value!;
+        var waiting = host.Library.LoadDormant(home);
+        Assert.True(waiting.FindNpc(me.Id)!.IsAway);
+        Assert.Equal(0, PowerMobility.ObstacleM(waiting, waiting.FindNpc(me.Id)!.CurrentLocation));
+        Assert.Equal(me.Id.Value, Send(host, host.Library.CurrentId, new NpcId(jump.NpcId!.Value), home));
+        var back = host.World.FindNpc(me.Id)!;
+        Assert.True(back.IsAlive);
+        Assert.Null(PowerMobility.AirOf(host.World, back));
+        Assert.Null(PlayerGround.InsideBuilding(host.World, back));
+    }
+
+    /// <summary>#825: o que a pessoa aprendeu vai com ela mesmo sem poder nenhum, e volta com o que aprendeu lá.</summary>
+    [Fact]
+    public void What_was_learned_crosses_with_who_has_no_power_left()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: new(true, [Timed]));
+        host.Live(4);
+        var me = Embodied(host);
+        var home = host.Library.CurrentId;
+        void Learn(NpcId id, int mastery)
+        {
+            Assert.True(ExtraordinaryStateSystem.GrantAuthored(host.World, Context(host.World), id, JumpPower).IsSuccess);
+            var carrier = host.World.CarrierOf(id)!;
+            Assert.Equal(mastery - 10_000, carrier.Runtime?.MasteryMilli ?? 0); // o que já trazia
+            host.World.UpsertExtraordinaryCarrier(carrier with { Runtime = (carrier.Runtime ?? new()) with { MasteryMilli = mastery } });
+            Assert.True(ExtraordinaryStateSystem.RevokeAuthored(host.World, Context(host.World), id, JumpPower).IsSuccess);
+        }
+        Learn(me.Id, 10_000);
+        var jump = host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)! with { ByOrder = true }).Value!;
+        var abroad = new NpcId(jump.NpcId!.Value);
+        Learn(abroad, 20_000);
+        host.Library.Save(host.World);
+        Assert.Equal(me.Id.Value, Send(host, host.Library.CurrentId, abroad, home));
+        Learn(me.Id, 30_000);
+    }
+
     /// <summary>Quem ganhou corpo novo em casa (o de antes foi retomado sem ele) é, dali em diante, esse corpo: sai e volta como qualquer um.</summary>
     [Fact]
     public void New_body_at_home_goes_out_again_and_comes_back_with_coin_and_cargo()

@@ -297,7 +297,7 @@ public static class SiteWork
     {
         var economy = world.EconomyRules;
         if (!economy.Enabled || home.Members.Count == 0) return 0;
-        long scarcest = Math.Min(home.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)),
+        long scarcest = Math.Min(economy.FoodIn(home.Stock),
             home.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)));
         double days = (double)scarcest / home.Members.Count;
         return Math.Clamp(1.0 - days / Math.Max(1, world.StreetRules.SiteReserveDays / 3.0), 0, 1);

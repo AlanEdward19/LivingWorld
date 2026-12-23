@@ -26,7 +26,7 @@ public class WellTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) Village(ulong seed = 2, Func<StreetRules, StreetRules>? streets = null)
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", seed, streets);
+        var (world, clock) = MenuWorlds.Load("vila-pequena", seed, streets: streets);
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }

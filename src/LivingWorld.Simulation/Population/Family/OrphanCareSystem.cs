@@ -51,7 +51,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
             if (!npc.IsAlive || rules.LifeStageOf(npc.AgeYears(now)) != LifeStage.Child) continue;
             bool covered = npc.Household is { } id && world.FindHousehold(id) is { } home
                 && HouseholdRedistribution.HasLivingAdultOrElder(world, home, rules, now);
-            if (!covered) (orphans ??= []).Add(npc);
+            if (!covered && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)) (orphans ??= []).Add(npc); // #697: quem caiu espera ser achado
         }
         if (orphans is null) return;
         orphans.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value)); // ordena só quem precisa, não o mundo todo
@@ -94,8 +94,10 @@ public sealed class OrphanCareSystem : ISimulationSystem
         }
         target.AddMember(child.Id);
         child.JoinHousehold(target.Id);
-        ctx.LogEvent(
-            WorldEventKind.OrphanTakenIn, $"{child.Id.Value}|{caregiver.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName);
+        long taken = ctx.LogEvent(
+            WorldEventKind.OrphanTakenIn, $"{child.Id.Value}|{caregiver.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName,
+            causeEventId: LivingWorld.Simulation.Cosmos.Strangers.CauseOf(world, child));
+        LivingWorld.Simulation.Cosmos.Strangers.OnTakenIn(world, ctx, child, caregiver, bond, taken); // #697
     }
 
     /// <summary>AD-186: quem acolhe <paramref name="group"/> (irmãos da mesma casa), por decisão de quem acolhe: laço × meios × generosidade
@@ -157,17 +159,22 @@ public sealed class OrphanCareSystem : ISimulationSystem
     /// Sem ninguém disponível devolve falso e a criança fica como está.</summary>
     internal static bool TryTakeIn(WorldState world, TickContext ctx, Npc child, List<Npc>? adults = null, bool detach = true)
     {
-        if (!world.OntogenyRules.OrphanCare) return false;
+        if (CaregiverFor(world, child, adults) is not var (caregiver, bond)) return false;
+        Move(world, ctx, child, caregiver, bond, detach);
+        return true;
+    }
+
+    /// <summary>Quem acolheria <paramref name="child"/> hoje, e por que laço; nulo = ninguém.</summary>
+    internal static (Npc Caregiver, string Bond)? CaregiverFor(WorldState world, Npc child, List<Npc>? adults = null)
+    {
+        if (!world.OntogenyRules.OrphanCare) return null;
         var rules = world.LifeStageRules;
         var now = world.CurrentDate;
         adults ??= world.Npcs
             .Where(n => n.IsAlive && n.Household is not null && rules.LifeStageOf(n.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder)
             .OrderBy(n => n.Id.Value)
             .ToList();
-        var found = world.OntogenyRules.OrphanCareLegacy ? FindCaregiver(world, child, adults, rules, now) : Choose(world, [child], adults, rules, now);
-        if (found is not var (caregiver, bond)) return false;
-        Move(world, ctx, child, caregiver, bond, detach);
-        return true;
+        return world.OntogenyRules.OrphanCareLegacy ? FindCaregiver(world, child, adults, rules, now) : Choose(world, [child], adults, rules, now);
     }
 
     private static (Npc Caregiver, string Bond)? FindCaregiver(
