@@ -171,6 +171,17 @@ public class PackBlockCoverageTests
 
     /// <summary>O bloco opcional da invenção chega ao mundo por pacote, sem ter de escrever <c>Enabled</c>, e o campo errado dentro dele é recusado com o caminho.</summary>
     [Fact]
+    public void A_pack_brings_the_optional_chemistry_of_invention()
+    {
+        var world = PackFixtures.World(PackFixtures.Village, PackFixtures.Pack("amostra", """{"Invention":{"Chemistry":{}}}""")).World;
+        Assert.NotNull(world.InventionRules!.Chemistry);
+        var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Chemistry":{"campoErrado":1}}}"""));
+        Assert.StartsWith("pacote 'errado': ", error);
+        Assert.Contains("Invention.Chemistry", error);
+        Assert.Contains("campoErrado", error);
+    }
+
+    [Fact]
     public void A_pack_brings_the_optional_signals_of_invention()
     {
         var world = PackFixtures.World(PackFixtures.Village, PackFixtures.Pack("amostra", """{"Invention":{"Signals":{}}}""")).World;

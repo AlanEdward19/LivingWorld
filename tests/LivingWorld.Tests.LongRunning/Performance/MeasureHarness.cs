@@ -53,6 +53,9 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_CHEMISTRY=1 liga o bloco opcional Invention.Chemistry (#177): mede o custo dele ligado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_CHEMISTRY") == "1")
+            world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Chemistry = new LivingWorld.Domain.Invention.ChemistryRules() });
         // LW_MEASURE_SIGNALS=1 liga o bloco opcional Invention.Signals (#187): mede o custo dele ligado
         if (Environment.GetEnvironmentVariable("LW_MEASURE_SIGNALS") == "1")
             world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Signals = LivingWorld.Domain.Invention.SignalRules.Default });

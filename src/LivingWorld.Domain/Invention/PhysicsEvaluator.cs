@@ -4,7 +4,7 @@ namespace LivingWorld.Domain.Invention;
 /// pesado demais para levar ou oco pequeno demais para guardar uma unidade de nada (conter e carregar, AD-147).</summary>
 public enum FailureMode : byte
 {
-    None = 0, Invalid = 1, Sinks = 2, Capsizes = 3, Breaks = 4, TooSlow = 5, TooHeavy = 6, TooSmall = 7,
+    None = 0, Invalid = 1, Sinks = 2, Capsizes = 3, Breaks = 4, TooSlow = 5, TooHeavy = 6, TooSmall = 7, NoEffect = 8, Poisons = 9,
     /// <summary>#187: não se ouve além da voz.</summary>
     Faint = 10
 }

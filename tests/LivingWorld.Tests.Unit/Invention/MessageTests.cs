@@ -661,16 +661,17 @@ public class MessageTests
         Assert.Equal(5, SignalScenarioBlock.Read("""{"Invention":{"Signals":{"newsDays":5}}}""").Value!.NewsDays);
     }
 
-    /// <summary>Do arquivo do cenário até o mundo, com a carga (#176) ao lado: um bloco não apaga o outro, e o erro chega a quem abre o cenário.</summary>
+    /// <summary>Do arquivo do cenário até o mundo, com a carga (#176) e a química (#177) ao lado: um bloco não apaga o outro, e o erro chega a quem abre o cenário.</summary>
     [Fact]
-    public void The_scenario_file_turns_signals_on_beside_cargo()
+    public void The_scenario_file_turns_signals_on_beside_cargo_and_chemistry()
     {
         var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(Observation.ObservatoryFixture.RepoRoot(), "scenarios", "test-living-village.json")))!.AsObject();
         Assert.Null(ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World.InventionRules!.Signals);
 
-        root["Invention"] = System.Text.Json.Nodes.JsonNode.Parse("""{"Cargo": {}, "Signals": {"NewsDays": 5}}""");
+        root["Invention"] = System.Text.Json.Nodes.JsonNode.Parse("""{"Cargo": {}, "Chemistry": {}, "Signals": {"NewsDays": 5}}""");
         var rules = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World.InventionRules!;
         Assert.NotNull(rules.Cargo);
+        Assert.NotNull(rules.Chemistry);
         Assert.Equal(5, rules.Signals!.NewsDays);
 
         root["Invention"] = System.Text.Json.Nodes.JsonNode.Parse("""{"Signals": {"NewsDays": -1}}""");
