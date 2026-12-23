@@ -8,9 +8,10 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Naming;
 
-/// <summary>#61: uma vez por mês, com o bloco <c>EmergentNames</c>, cada cultura dá nome ao que nasceu no mundo e ela já conhece: a que descobriu
-/// primeiro, as outras quando alguém delas aprende ou quando uma cidade delas adota. O fato é canônico e não muda depois; culturas diferentes
-/// chamam a mesma coisa por nomes diferentes. Coisa de tipo novo (cultura, organização, doença) entra com uma linha em <see cref="Sources"/>.</summary>
+/// <summary>#61: com o bloco <c>EmergentNames</c>, a coisa ganha nome na hora em que nasce ou em que um povo a aprende
+/// (<see cref="Denominating.AtBirth(WorldState, TickContext, string, int, long?)"/>). Esta passada mensal só acha quem a conheceu de outro jeito: quem
+/// casou ou nasceu numa linhagem, e o mundo salvo de antes do bloco. O fato é canônico e não muda depois; culturas diferentes chamam a mesma
+/// coisa por nomes diferentes. Coisa de tipo novo (cultura, organização, doença) entra com uma linha em <see cref="Sources"/>.</summary>
 [LivingCapability("EMERGENT_NAMES", Events = [WorldEventKind.ThingNamed], Consumers = ["invention.teaching", "timeline.names", "inspector.item"])]
 [RunsAfter(typeof(InventionSystem))]
 [RunsAfter(typeof(TechDiscoverySystem))]
@@ -32,8 +33,7 @@ public sealed class EmergentNamingSystem : ISimulationSystem
         if (world.EmergentNameRules is null) return;
         foreach (var source in Sources)
             foreach (var (entity, culture, by) in source(world).ToList())
-                if (Denominating.Give(world, ctx, entity, culture, by) is { } given)
-                    ctx.LogEvent(WorldEventKind.ThingNamed, FormattableString.Invariant($"{by ?? -1}|{given.Culture}|{given.Entity}|{given.Token}"), SystemName);
+                Denominating.AtBirth(world, ctx, entity, culture, by);
     }
 
     /// <summary>Quem sabe fazer, do que sabe há mais tempo ao que aprendeu por último: o nome é de quem descobriu.</summary>

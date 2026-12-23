@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population.Lineages;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -85,6 +86,7 @@ public sealed class LineageSystem : ISimulationSystem
         book.Lineages.Add(new PeopleLineage(id, parent, group.Place.City, ctx.CurrentTick, group.Here.Count, distance, here, elsewhere));
         foreach (var npc in group.Here) npc.SetLineage(npc.LineageGenome, id);
         ctx.LogEvent(WorldEventKind.LineageSplit, FormattableString.Invariant($"{id}|{parent}|{group.Place.City.Value}|{group.Here.Count}|{distance}"), SystemName);
+        foreach (var npc in group.Here) Denominating.AtBirth(world, ctx, Denominating.OfLineage(id), npc.Culture.Id, npc.Id.Value);
         return true;
     }
 

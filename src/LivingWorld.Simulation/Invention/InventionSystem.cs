@@ -234,6 +234,7 @@ public sealed class InventionSystem : ISimulationSystem
         if (origin == DesignOrigin.ReverseEngineered) world.InventionTally.ReverseEngineered++;
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|{secondParent}"), SystemName);
+        Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), npc.Culture.Id, npc.Id.Value);
         return design.Id;
     }
 
@@ -344,6 +345,7 @@ public sealed class InventionSystem : ISimulationSystem
             world.InventionTally.Taught++;
             ctx.LogEvent(WorldEventKind.DesignLearned,
                 string.Create(CultureInfo.InvariantCulture, $"{learnerId}|{teacherId}|{learnedId}|{(int)DesignOrigin.Taught}|{fidelity}"), SystemName);
+            Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, learnedId), learner.Culture.Id, learnerId);
         }
 
         foreach (var (npc, known, market) in builders)

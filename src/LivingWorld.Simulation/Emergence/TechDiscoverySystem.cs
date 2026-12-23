@@ -139,11 +139,12 @@ public sealed class TechDiscoverySystem : ISimulationSystem
         // Protótipo de uma cidade fundida depois de agendado: a origem segue sendo ela (história), mas quem adota é a
         // cidade ativa que a absorveu, nunca a lápide (#114).
         var adopter = world.FindActiveCity(cityId)?.Id ?? cityId;
-        world.AddTechnology(new Technology(
-            culture, EmergenceRules.MobilityCategory, vector, ctx.CurrentTick, cityId, variationOf, [adopter]));
+        var born = new Technology(culture, EmergenceRules.MobilityCategory, vector, ctx.CurrentTick, cityId, variationOf, [adopter]);
+        world.AddTechnology(born);
         ctx.LogEvent(
             WorldEventKind.TechnologyDiscovered, $"{cityId.Value}|{culture.Id}|{vector.Key}|{variationOf ?? ""}",
             sourceSystem: SystemName);
+        LivingWorld.Simulation.Naming.Denominating.AtBirth(world, ctx, born);
     }
 
     private static TechnologyVector Compose(EmergenceRules rules, double meanTicks, double bestSkill, long stock, WorldRng rng)

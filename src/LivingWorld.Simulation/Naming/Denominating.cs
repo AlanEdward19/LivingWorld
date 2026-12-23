@@ -1,3 +1,5 @@
+using LivingWorld.Domain.Emergence;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Naming;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
@@ -27,6 +29,18 @@ public static class Denominating
         names.Add(given);
         return given;
     }
+
+    /// <summary>A coisa nasceu, ou alguém de um povo acaba de a aprender: o povo dele lhe dá nome na hora, se ainda não tinha. Só com o bloco
+    /// <c>EmergentNames</c>.</summary>
+    internal static void AtBirth(WorldState world, TickContext ctx, string entity, int culture, long? by)
+    {
+        if (world.EmergentNameRules is null || Give(world, ctx, entity, culture, by) is not { } given) return;
+        ctx.LogEvent(WorldEventKind.ThingNamed, FormattableString.Invariant($"{by ?? -1}|{given.Culture}|{given.Entity}|{given.Token}"),
+            EmergentNamingSystem.SystemName);
+    }
+
+    internal static void AtBirth(WorldState world, TickContext ctx, Technology born) =>
+        AtBirth(world, ctx, OfTechnology(born.Category, born.VariationOfKey ?? born.Vector.Key), born.Culture.Id, null);
 
     /// <summary>Quanto da fidelidade fica (‰) quando <paramref name="teacher"/> ensina o design a <paramref name="learner"/>: tudo se o povo de
     /// quem aprende o chama pelo mesmo nome ou se ele já sabe uma variação; menos com outro nome; menos ainda sem palavra nenhuma.</summary>

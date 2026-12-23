@@ -124,6 +124,15 @@ public class LineageTests(ITestOutputHelper output)
         Assert.StartsWith("o povo que se separou", EmergentNames.Describe(world, PresentationNames.None, name.Entity));
     }
 
+    [Fact]
+    public void A_lineage_is_named_in_the_hour_it_splits()
+    {
+        // limiar e prazo no mínimo: a separação sai em poucos anos; a sonda não tem a passada mensal de nomes
+        var world = LineageProbe.Run(1, 4, routeOpen: false, new() { MinDistancePm = 1, IsolationYears = 1, MinMembers = 2 }, new());
+        var split = world.LineageBook!.Lineages[0];
+        Assert.Equal(split.SplitTick, world.Denominations!.First($"lineage:{split.Id}")?.Tick);
+    }
+
     [Theory]
     [InlineData("""{"Lineages":{"MinMembers":1}}""", "Lineages.MinMembers")]
     [InlineData("""{"Lineages":{"HotC":-5}}""", "Lineages.HotC")]

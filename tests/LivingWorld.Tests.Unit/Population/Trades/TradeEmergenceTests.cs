@@ -85,7 +85,7 @@ public class TradeEmergenceTests
         Assert.Contains(events, e => e.Kind == WorldEventKind.TradeEmerged);
         Assert.Equal(new SkillType(trade.SkillId), world.SkillsFor(ScenarioRunner.DefaultSkillsRules).SkillByProfession[trade.ProfessionId]);
         var name = Assert.Single(world.Denominations!.Items);
-        Assert.Equal(($"trade:{trade.ProfessionId}", smiths[0].Culture.Id), (name.Entity, name.Culture));
+        Assert.Equal(($"trade:{trade.ProfessionId}", smiths[0].Culture.Id, trade.FoundedTick), (name.Entity, name.Culture, name.Tick)); // já nasce com nome
     }
 
     [Theory]

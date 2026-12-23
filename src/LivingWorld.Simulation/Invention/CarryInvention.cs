@@ -235,6 +235,7 @@ internal static class CarryInvention
         }
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|0"), InventionSystem.SystemName);
+        Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), npc.Culture.Id, npc.Id.Value);
         return design.Id;
     }
 
@@ -345,6 +346,7 @@ internal static class CarryInvention
             else world.InventionTally.CarryTaught++;
             ctx.LogEvent(WorldEventKind.DesignLearned,
                 string.Create(CultureInfo.InvariantCulture, $"{learnerId}|{teacherId}|{design.Id}|{(int)DesignOrigin.Taught}|{fidelity}"), InventionSystem.SystemName);
+            Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), learner.Culture.Id, learnerId);
         }
 
         foreach (var (npc, known, market) in builders)

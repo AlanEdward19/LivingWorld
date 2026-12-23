@@ -5,7 +5,8 @@
 > sem eles o mundo é byte a byte o de antes. Um pacote ([packs](packs.md)) também os traz.
 
 ## Nome (`EmergentNames`)
-Uma vez por mês, cada cultura dá nome ao que nasceu no mundo e ela já conhece: quem descobriu primeiro, as outras quando alguém delas aprende.
+A coisa ganha nome **na hora em que nasce**, dado pelo povo de quem a fez; cada outro povo dá o seu na hora em que alguém dele a aprende
+(`Denominating.AtBirth`). Uma passada mensal só acha quem a conheceu de outro jeito: quem casou ou nasceu numa linhagem, e o mundo salvo antes do bloco.
 
 | Coisa | Id estrutural | Quem dá nome |
 |---|---|---|
@@ -14,7 +15,7 @@ Uma vez por mês, cada cultura dá nome ao que nasceu no mundo e ela já conhece
 | Ofício nascido ([emergent-trades](emergent-trades.md)) | `trade:{id}` | cultura de quem o exerce (com ou sem este bloco) |
 | Linhagem | `lineage:{id}` | cultura de quem é dela |
 
-Tipo novo de coisa entra com uma linha em `EmergentNamingSystem.Sources`. O **fato** (cultura, coisa, token, quando, quem) é canônico
+Tipo novo de coisa entra com `AtBirth` onde ele nasce e uma linha em `EmergentNamingSystem.Sources`. O **fato** (cultura, coisa, token, quando, quem) é canônico
 (`Denominations`). O **texto** não: é uma palavra feita das sílabas da cultura e do token, sempre a mesma; a LLM pode propor outra, que só troca o
 rótulo ([regras de aceite](emergent-trades.md#nome)). Nada nasce por ter nome, e nada espera nome para existir.
 
@@ -25,7 +26,7 @@ rótulo ([regras de aceite](emergent-trades.md#nome)). Nada nasce por ter nome, 
 | `NoWordLossPm` | 200 | o povo não tem palavra para a coisa |
 | `OtherWordLossPm` | 60 | tem, mas é outra |
 
-Mesma palavra, ou quem já sabe uma variação: sem perda. A primeira pessoa de um povo a aprender paga a perda maior; no mês seguinte o povo tem nome.
+Mesma palavra, ou quem já sabe uma variação: sem perda. A primeira pessoa de um povo a aprender paga a perda maior e já lhe dá nome para os próximos.
 
 ## Novidade (`Novelty`)
 Um design que nasce é comparado com as invenções vivas da **mesma função**. Abaixo do limiar é variação da mais parecida: guarda de qual é, usa o nome

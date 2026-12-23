@@ -35,9 +35,11 @@ public class EmergentNamingTests
     }
 
     /// <summary>A vila de código com metade das pessoas de outra cultura (a dela é uma só).</summary>
-    private static WorldState TwoCultures()
+    private static WorldState TwoCultures() => HalfOfAnotherCulture(ScenarioRunner.Create(3, initialPopulation: 60).World);
+
+    private static WorldState HalfOfAnotherCulture(WorldState world)
     {
-        var node = JsonNode.Parse(WorldSnapshot.Serialize(ScenarioRunner.Create(3, initialPopulation: 60).World))!;
+        var node = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
         foreach (var npc in node["Npcs"]!.AsArray())
             if (npc!["Id"]!["Value"]!.GetValue<long>() % 2 == 0) npc["Culture"]!["Id"] = 2;
         return WorldSnapshot.Deserialize(node.ToJsonString());
@@ -76,6 +78,37 @@ public class EmergentNamingTests
 
         Month(world); // um nome dado não se dá de novo
         Assert.Equal(2, world.Denominations.Items.Count);
+    }
+
+    /// <summary>A vila que inventa muito, com duas culturas: quem faz ou aprende a coisa já sai com o nome dela, e não só na virada do mês.</summary>
+    [Fact]
+    public void A_thing_is_named_in_the_hour_it_is_born_and_in_the_hour_another_people_learns_it()
+    {
+        var log = new Log();
+        var (single, usual) = ScenarioRunner.Create(1, initialPopulation: 60, costWeights: ScenarioRunner.RegionalCostWeights,
+            inventionRules: InventionRules.Default with { BaseAttemptChancePm = 1000, FrustrationThresholdMinutes = 30 },
+            emergenceRules: EmergenceRules.Mobility with { PressureTravelTicks = 2 });
+        single.ActiveCities().First().DepositStock(new(4), 5000);
+        var world = HalfOfAnotherCulture(single);
+        world.UseEmergentNames(new(), new());
+        new WorldClock(usual.Systems, usual.MaxIterationsPerTick, log).Run(world, world.Calendar.HoursPerYear * 2);
+
+        var expected = new Dictionary<(string Entity, int Culture), long>();
+        foreach (var e in log.Events)
+        {
+            string[] part = e.Payload.Split('|');
+            if (e.Kind == WorldEventKind.DesignPrototyped) Knows(Denominating.OfDesign(world, int.Parse(part[1])), CultureOf(part[0]), e.Tick);
+            else if (e.Kind == WorldEventKind.DesignLearned) Knows(Denominating.OfDesign(world, int.Parse(part[2])), CultureOf(part[0]), e.Tick);
+            else if (e.Kind == WorldEventKind.TechnologyDiscovered) Knows($"technology:mobility:{(part[3] == "" ? part[2] : part[3])}", int.Parse(part[1]), e.Tick);
+        }
+        Assert.Contains(expected.Keys, k => k.Entity.StartsWith("design:", StringComparison.Ordinal));
+        Assert.Contains(expected.Keys, k => k.Entity.StartsWith("technology:", StringComparison.Ordinal));
+        Assert.Contains(expected.Keys.GroupBy(k => k.Entity), g => g.Count() == 2); // as duas culturas chegaram à mesma coisa
+        Assert.All(expected, known => Assert.Equal(known.Value, world.Denominations!.Find(known.Key.Entity, known.Key.Culture)?.Tick));
+        Assert.Equal(world.Denominations!.Items.Count(d => !d.Entity.StartsWith("trade:", StringComparison.Ordinal)), log.Events.Count(e => e.Kind == WorldEventKind.ThingNamed));
+
+        void Knows(string entity, int culture, long tick) => expected.TryAdd((entity, culture), tick);
+        int CultureOf(string npc) => world.Npcs.First(n => n.Id.Value == long.Parse(npc)).Culture.Id;
     }
 
     [Fact]

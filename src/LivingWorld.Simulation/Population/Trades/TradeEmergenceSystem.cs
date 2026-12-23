@@ -157,6 +157,7 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
         world.AddTrade(trade, new TradeLink(trade.ProfessionId, trade.SkillId, profile),
             new TradeSkill(trade.SkillId, LearnRate: rules.LearnRatePm / 1000.0, Parts: trade.Skills.Count > 0 ? trade.Skills : null));
         Log(ctx, WorldEventKind.TradeEmerged, trade, city, founder);
+        Denominating.Give(world, ctx, EntityOf(trade), founder.Culture.Id, founder.Id.Value); // nasce com o nome que o povo do fundador lhe deu
     }
 
     /// <summary>Quem já pratica o que virou ofício passa a exercê-lo, se está no lugar dele (ou sem emprego, no trabalho sem lugar).</summary>

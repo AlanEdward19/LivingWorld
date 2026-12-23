@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Naming;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Lineages;
 using LivingWorld.Domain.Shared;
@@ -18,12 +19,13 @@ internal static class LineageProbe
 {
     public static readonly LineageRules Fast = new() { MinDistancePm = 110, IsolationYears = 40, MinMembers = 12 };
 
-    public static WorldState Run(ulong seed, int years, bool routeOpen, LineageRules? rules)
+    public static WorldState Run(ulong seed, int years, bool routeOpen, LineageRules? rules, EmergentNameRules? names = null)
     {
         var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 200,
             populationRules: ScenarioRunner.DefaultPopulationRules with { MaxAliveNpcs = 1000 },
             familyRules: ScenarioRunner.DefaultFamilyRules with { ConceptionRelationshipFloor = 0, ConceptionResourceFloor = new Dictionary<int, long>() });
         world.UseLineages(rules);
+        world.UseEmergentNames(names, null);
         var first = world.Cities[0];
         var second = new City(world.NextCityId(), first.Location, 0, null, AggregatePopulationPool.Empty);
         world.AddCity(second);
