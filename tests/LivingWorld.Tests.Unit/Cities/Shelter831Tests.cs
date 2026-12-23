@@ -1,7 +1,9 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Climate;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
@@ -159,6 +161,35 @@ public sealed class Shelter831Tests
         }
 
         Assert.True(longest <= 6, $"{longest} horas seguidas em viagem para lugar nenhum"); // quem acabou de chegar decide no próximo despertar (medido: 4 h; antes do conserto, 17)
+    }
+
+    [Fact]
+    public void A_hungry_family_in_a_shelter_buys_food_next_to_a_dying_person_instead_of_running_home()
+    {
+        // antes: chegava à venda, via alguém fraco, "fugia" para o abrigo sem comprar e voltava na hora seguinte, dia e noite
+        var (world, clock) = ScenarioRunner.Create(seed: 7, initialPopulation: 40);
+        clock.Run(world, 24 + 10);
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        var shop = world.Workplaces.First(w => w.Building is not null && w.Stock.GetValueOrDefault(food) > 50);
+        var home = world.Households.First(h => h.Members.Any(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) is >= 20 and < 50));
+        Raze(world, h => h == home);
+        BuildShelter(world, home);
+        Assert.True(home.LostHome);
+        long now = world.CurrentDate.TotalHours;
+        var buyer = home.Members.Select(m => world.FindNpc(m)!).First(n => n.AgeYears(world.CurrentDate) is >= 20 and < 50);
+        var sick = world.AliveNpcIndex.Alive.First(n => n.Household != home.Id);
+        buyer.CreditWallet(new Money(1000));
+        buyer.SetHunger(5, now);
+        int bought = 0;
+        for (int h = 0; h < 12; h++)
+        {
+            foreach (var n in new[] { buyer, sick }) n.MoveTo(shop.Location, world.CurrentDate.TotalHours);
+            sick.SetHealth(1);
+            clock.Run(world, 1);
+            if (buyer.CurrentAction == ActionType.Buy || home.Stock.GetValueOrDefault(food) > 0) bought++;
+        }
+
+        Assert.True(bought > 0, "12 horas na venda, com dinheiro e comida à venda, e não comprou");
     }
 
     [Fact]

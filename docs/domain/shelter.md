@@ -15,9 +15,10 @@ ainda não tem casa (`Household.LostHome`).
 A casa nova sai pelo caminho de sempre: vaga na cidade ou obra (`BuildWorks`, `LodgingSystem`). A família no abrigo continua
 "sem casa" para quem decide moradia, mudança de cidade, bairro e metas do jogador (`LostHome`).
 
-**Quem perdeu a casa e não tem para onde fugir não foge.** Perto de alguém à beira da morte, a pessoa larga o que faz e vai embora.
-Sem casa, a "viagem" não tinha destino e se refazia a cada despertar, até ela morrer de sede com água consigo; a fraqueza dela
-prendia a seguinte. Agora ela segue com o que tinha escolhido (`BehaviorDecisionSystem`).
+**Quem perdeu a casa não foge de quem está fraco ao lado.** Perto de alguém à beira da morte, a pessoa larga o que faz e vai embora.
+Numa vila arrasada há sempre alguém assim: a "viagem" se refazia a cada despertar, sem destino (morria de sede com água consigo)
+ou entre a venda e o abrigo, dia e noite, sem comprar a comida que havia; a fraqueza dela assustava a seguinte. Agora ela segue
+com o que tinha escolhido (`BehaviorDecisionSystem`).
 
 ## Medido
 Vila de cerca de 100 pessoas, todas as casas derrubadas de uma vez, vivos um ano depois, 11 sementes (1 a 10 e 13):
