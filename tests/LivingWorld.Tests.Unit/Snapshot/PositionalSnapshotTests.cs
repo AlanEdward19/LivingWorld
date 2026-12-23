@@ -79,6 +79,7 @@ public class PositionalSnapshotTests
             new() { Practices = [new() { Npc = 1, Key = "k", Months = 2, Hours = 3 }], Trades = [new() { ProfessionId = 9, SkillId = 21, Key = "k", LocationTypeId = 2, Activity = "SiteWork", FromProfessionId = 1, Skills = [0, 7], Founder = 1, City = world.Cities[0].Id, Culture = 1, FoundedTick = 5, IdleMonths = 1 }] },
             new() { Items = [new("trade:9", 1, 77, 5, 1)] }, new() { ["1|trade:9"] = new("Oleiro", "t") });
         world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default, new LivingWorld.Simulation.Population.Presence.EncounterLedger { NextId = 4, Items = [new() { Id = 3, Actor = 1, House = 2, Units = 5, DueTick = 90 }] }); // #68: sem a regra ou sem ida marcada some do snapshot
+        world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules()); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
         world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3 }] }); // AD-197f: livro vazio some do snapshot
