@@ -40,6 +40,18 @@ possessão dentro do jogo, inclusive de um personagem de jogador. ADR-0049.
   quem não se importa e tem propensão à violência ≥ 1,5 ataca o corpo (`Violence.Fight`: ferimento, justiça, mágoa); o resto
   vigia. Violência contra família só como registro abstrato.
 
+## A mente presa fala (#207) — `MindState`, `MindSpeech`, `MindHub`
+- **Quem lê**: só quem possui: o jogador na posse plena ou o que conduz o corpo que possui por poder (o possuído pode ser personagem
+  de outro jogador). Só pelo canal `/players/ws` (`mind`, `mindSay`, e o que ela diz empurrado como `push: "mind"`); outra sessão: 403.
+- **O que ela diz**: fatos do estado (sofrimento, a última objeção, necessidades, sentimentos, resistência, tempo presa, a casa), com
+  frases do motor. A cada ordem cumprida, um pensamento: contra os valores (a objeção que a posse contou), o que precisava, o que
+  faria por si, ou nada disso. Andar não é ordem: é contínuo.
+- **LLM**: opcional, reescreve. Vocabulário fechado: palavra que não está num fato, no assunto de um fato nem no vocabulário simples
+  recusa a fala inteira e vale a frase do motor; negar um fato também. Com a janela fechada os pensamentos não chamam a LLM.
+- **Dado**: `Players.Possession.Mind` (limiares, frases, palavras; validado na borda). A conversa vive em memória, fora do mundo e do
+  save, e some ao soltar ou trocar de corpo: o hash é o mesmo com e sem conversa.
+- **Com o saber da pessoa (#209)**, ela diz que tem família, mas só diz o nome que quem a possui já aprendeu.
+
 ## Saber da pessoa (#209) — `PossessorLore`, dado `Players.Possession.Knowledge`
 - **Sem o bloco**, nada muda (hash e ofertas iguais). Com ele, quem possui (jogador ou outra vontade) não sabe os **nomes** de
   quem o corpo conhece, a **casa** nem o **ofício**; o personagem do próprio jogador sabe tudo. O que falta não se lê: a oferta
@@ -54,7 +66,6 @@ possessão dentro do jogo, inclusive de um personagem de jogador. ADR-0049.
 ## Fora desta fatia (issues)
 - **Ritual**: o mundo não tem religião nem ofício de quem trata possessão. Precisa de crença por cultura (quem acredita em
   quê), ofício de curandeiro/sacerdote e uma ação de tratar que, como o apoio, mexa na resistência e no controle; nada fixo.
-- **Mente presa: conversa e pensamento no chat** (#207).
 - ~~Outras ordens contra a vontade~~: feito na AD-197d (`OrderHarm`, `PossessionContest.OrderWeight`/`RefusesOrder`, `PlayerOrders`):
   o peso sai do que a ordem faz (quem fere e quanto, se tira a casa), sem lista por ação; vender a casa e abandonar o filho
   dependente recusam pela mesma disputa (ADR-0051).
