@@ -8,7 +8,7 @@ namespace LivingWorld.Tests.Shared.Cities;
 /// (<c>padrao</c>), pelo mesmo caminho do jogo (<see cref="ScenarioLoaderV2"/>).</summary>
 public static class MenuWorlds
 {
-    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed, bool marriageCustom = true)
+    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
         // AD-184: LW_AD184=off mede a obra como na AD-179 (antes × depois pareado)
         var off = Environment.GetEnvironmentVariable("LW_AD184") == "off"
@@ -37,7 +37,7 @@ public static class MenuWorlds
         if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: off, presenceRules: presence);
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
-        if (!marriageCustom) root["Marriage"] = new System.Text.Json.Nodes.JsonObject { ["Enabled"] = false }; // #192: casa-se assim que se quer, como antes
+        edit?.Invoke(root.AsObject());
         if (presence is not null) root["Presence"] = System.Text.Json.JsonSerializer.SerializeToNode(presence);
         if (off is not null) root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(off);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());

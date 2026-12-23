@@ -168,7 +168,7 @@ public class ChildCareTests
             long now = world.CurrentDate.TotalHours;
             child.SetHunger(35, now);
             if (withChild) Leave(world, mother, far, stay: 9);
-            PersonalCarry.PackForTrip(world, mother, home, 10, 10, now);
+            PersonalCarry.PackForTrip(world, mother, home, 10, now);
             return world.Invention!.CarriedQuantity(mother.Id.Value, world.EconomyRules.FoodResourceId);
         }
         Assert.Equal(0, Packed(false));

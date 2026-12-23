@@ -12,7 +12,10 @@ Com `world.FineTime` o plano do dia é em ms (`PersonalRhythm.Span`: o minuto do
 o arredondamento de antes, byte a byte (`plan.Fine` entra na chave da memória). `CareerRoutine.AtMs`/`NextChangeMs` dão a ação no
 instante e a próxima troca; `RoutineWithCommuteLeadMs` sai para o turno ou a cama quando faltam os ms do caminho (`Mobility.TravelMs`)
 e o despertar da rotina é esse instante (`NpcWakeScheduler.RoutineBoundaryWakeMs`), nunca um por tick. O cargo no local
-(`CareerWork.OnSiteOf`) segue o horário dele. Luz com minutos: `PersonalRhythm.IsDarkMs`/`LightFromMs`.
+(`CareerWork.OnSiteOf`) e a tabela (`RoutineSlots`, o mundo sem ritmo pessoal) seguem na hora cheia, mas a **saída** conta o mesmo
+caminho em ms (#409): no sandbox a ida de segundos saía uma hora antes e a pessoa esperava essa hora no posto; o turno comum que o
+plano da casa antecipa (`CareerWork.NextPlainShift`) também. A ida de horas do mapa de região sai essas horas antes
+(`CommuteLead409Tests`). Luz com minutos: `PersonalRhythm.IsDarkMs`/`LightFromMs`.
 
 ## 2. A rua perto de casa (`Rhythm.Outdoors`, dado por fase da vida)
 `RhythmOutdoors(Stage, MinAgeYears, RadiusCells, PauseMin/MaxSeconds, HomeMin/MaxMinutes, HomeShare, HomeBeforeBedHours, LeisureShare)`.
@@ -47,8 +50,15 @@ Janelas de 30 s de dia sem ninguém andando, 6–21 h (a noite antes no passo fi
 96,8% → 1,0%; 2: 97,9% → 0,3%; 7: 96,7% → 0,1%; grande-metropole 4242: 95,4% → 0,0%. Entrando no tempo real às 9 h (9–14 h): a
 primeira hora parada (119 de 120 vazias) → 0 vazias nas quatro. Média andando por minuto da hora (Vila 4242): antes 7,1 no minuto
 0, 0,5 no 1 e 0 no resto; depois 1,5–3,4 em todos os 60. O que sobra cai nos primeiros 25 min depois do nascer do sol de inverno, com
-dois terços das crianças ainda dormindo; no verão a vila deita com sol (o ritmo não segue a estação: #606). Custo: de hora em hora
+dois terços das crianças ainda dormindo (#606: com `Rhythm.Light` levantam com a luz). Custo: de hora em hora
 2,172 → 2,007 µs/NPC-tick (ruído); em 1× (120 min, Δ 50 ms) Vila 0,006 → 0,010, Cidade 0,000 → 0,006 µs/NPC-tick (antes, parada).
+
+## A noite clara (#606)
+`Rhythm.Light` ([large-world-rhythm.md](large-world-rhythm.md)) segura a cama até depois do pôr do sol, e das `EveningFromHour` (18 h) em
+diante o que resta do tempo em casa encurta para `EveningHomeFactor` (criança 0,3; adulto e idoso 0,5): a criança brinca, o vizinho sai à
+porta. Vila cidade-media no dia 181, 1×, das 19 h ao pôr do sol: janelas de 30 s sem ninguém andando, sem o bloco → com ele, da menor à
+maior latitude (a vila muda de lugar com a semente, #311): semente 2 (37° N) 1 de 29 → 0; 7 (41°) 7 de 53 → 0; 5 (51°) 49 de 132 → 0;
+4242 (53°) 80 de 153 → 0; 13 (57°) 184 de 206 → 0.
 
 ## Testes
 `StreetThroughHour594Tests` (unit: troca no minuto e hora cheia de hora em hora, o bloco só do dado e do passo fino, recusas do

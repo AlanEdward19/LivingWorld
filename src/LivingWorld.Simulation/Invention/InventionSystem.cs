@@ -20,7 +20,8 @@ namespace LivingWorld.Simulation.Invention;
 /// <c>ProductionSystem</c>), o preço das peças expostas anda com oferta e procura, a cópia nasce de ter visto a peça em uso e a casa
 /// que tem a peça pesca.</summary>
 [LivingCapability("INVENTION", Events = [WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
-        WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected],
+        WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected, WorldEventKind.PrototypeStarted, WorldEventKind.PrototypeStalled,
+        WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded],
     Consumers = ["behavior.travel", "economy.purchase", "economy.production", "cognition.memory", "needs.food"])]
 public sealed class InventionSystem : ISimulationSystem
 {
@@ -34,11 +35,13 @@ public sealed class InventionSystem : ISimulationSystem
         if (!world.InventionOn) return;
         long now = ctx.CurrentTick;
         ExpireItems(world, now);
+        Gear.DropWorn(world);
         InventionMarket.CloseMonth(world);
         Minds(world, ctx, now);
         Knowers(world, ctx, now);
         CarryInvention.Month(world, ctx, now); // AD-147: o problema de carregar
         Fishing.Month(world, ctx);
+        RawMaterials.Regrow(world);
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -46,12 +49,23 @@ public sealed class InventionSystem : ISimulationSystem
         if (!world.InventionOn || evt.Payload is not { } payload) return;
         var f = payload.Split('|');
         if (f.Length < 2 || world.FindNpc(new NpcId(Long(f[1]))) is not { IsAlive: true } npc) return;
+        Conclude(world, ctx, npc, payload);
+    }
+
+    /// <summary>O trabalho acabou (o prazo do evento ou, com #196, as horas na bancada): a peça vai ao avaliador. Devolve o design que passou
+    /// nele; 0 = falhou, ou não era o protótipo de um design.</summary>
+    internal static int Conclude(WorldState world, TickContext ctx, Npc npc, string payload)
+    {
+        var f = payload.Split('|');
         if (f[0] == "P" && f.Length == 7 && Design.Decode(f[6]) is { } intended)
-            CompletePrototype(world, ctx, npc, intended, (DesignOrigin)Int(f[2]), Int(f[3]), Int(f[4]));
-        else if (f[0] == "C" && f.Length == 7 && Design.Decode(f[6]) is { } container)
-            CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
-        else if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
+            return CompletePrototype(world, ctx, npc, intended, (DesignOrigin)Int(f[2]), Int(f[3]), Int(f[4]));
+        if (f[0] == "C" && f.Length == 7 && Design.Decode(f[6]) is { } container)
+            return CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
+        if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
+        else if (f[0] == "M" && f.Length == 5)
+            LivingWorld.Simulation.Emergence.TechDiscoverySystem.Discover(world, ctx, $"{f[2]}|{f[3]}|{f[4]}");
+        return 0;
     }
 
     private static void ExpireItems(WorldState world, long now)
@@ -86,7 +100,8 @@ public sealed class InventionSystem : ISimulationSystem
                 ledger.Minds.RemoveAt(ledger.MindIndex(mind.NpcId)); // passou: quem nunca tentou não guarda nada
                 continue;
             }
-            if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0) continue;
+            if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
+                || PrototypeBench.Busy(world, mind.NpcId)) continue;
             if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
             if (ledger.BestCraftSpeed(home.Value, rules) > 0) continue;
 
@@ -103,7 +118,7 @@ public sealed class InventionSystem : ISimulationSystem
 
             if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0) is { DesignId: > 0 } known)
                 StartBuild(world, npc, known, current, now);
-            else if (current.SeenDesignId > 0 && ledger.FindDesign(current.SeenDesignId) is { } seen
+            else if (DesignSights.InMind(world, npc, current.SeenDesignId, carry: false) is { } seen
                      && rng.NextDouble() < rules.CopyPreferencePm / 1000.0)
                 StartCopy(world, ctx, npc, seen, current, skill, rng, now);
             else
@@ -117,7 +132,7 @@ public sealed class InventionSystem : ISimulationSystem
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         bool nearWater = NearWater(world, npc);
-        var usable = rules.Materials.Where(m => (nearWater || !m.NeedsWaterNearby) && m.Id != mind.DistrustedMaterial).ToList();
+        var usable = rules.Materials.Where(m => (nearWater || !m.NeedsWaterNearby) && m.Id != mind.DistrustedMaterial && RawMaterials.Within(world, npc, m)).ToList();
         var known = ledger.KnownBy(npc.Id.Value).Select(k => ledger.FindDesign(k.DesignId)?.Parts).OfType<IReadOnlyList<DesignPart>>().ToList();
         var seeds = new List<IReadOnlyList<DesignPart>>();
         if (mind.LastTried is { } tried && Design.Decode(tried) is { } failed) seeds.Add(failed);
@@ -169,10 +184,27 @@ public sealed class InventionSystem : ISimulationSystem
         bool onCarryMind = false)
     {
         if (world.Invention!.FindDesign(known.DesignId) is not { } design) return;
+        if (!RawMaterials.Enough(world, npc, design.Parts)) // #176: não há de onde tirar: nem começa, e só torna a pensar nisso daqui a uns meses
+        {
+            world.InventionTally.OrdersRefused++;
+            Dishearten(world, npc, world.Invention.FunctionOf(design.Id), now);
+            return;
+        }
         long minutes = DesignWorkshop.Open(world, npc, design, known.FidelityPm, marketId, now);
         long until = now + DurationTicks(world, npc, Math.Max(1, minutes / 60));
         if (onCarryMind) world.Invention.PutCarryMind(mind with { BusyUntilTick = until });
         else world.Invention.PutMind(mind with { BusyUntilTick = until });
+    }
+
+    /// <summary>#176: sem o material, a pessoa larga a ideia por uns meses, como quem viu a peça falhar.</summary>
+    internal static void Dishearten(WorldState world, Npc npc, byte function, long now)
+    {
+        var ledger = world.Invention!;
+        bool carry = CarryInvention.IsCarryFamily(function);
+        int i = carry ? ledger.CarryMindIndex(npc.Id.Value) : ledger.MindIndex(npc.Id.Value);
+        var mind = i >= 0 ? (carry ? ledger.CarryMinds[i] : ledger.Minds[i]) : new InventionMind(npc.Id.Value, 0, 0, 0, 0, FailureMode.None, null, 0);
+        mind = mind with { BusyUntilTick = now + world.InventionRules!.RetryAfterFailureMonths * world.Calendar.HoursPerMonth };
+        if (carry) ledger.PutCarryMind(mind); else ledger.PutMind(mind);
     }
 
     private static void Schedule(WorldState world, TickContext ctx, Npc npc, InventionMind mind, IReadOnlyList<DesignPart> parts,
@@ -181,13 +213,36 @@ public sealed class InventionSystem : ISimulationSystem
         var rules = world.InventionRules!;
         var perf = PhysicsEvaluator.Evaluate(parts, rules, RiderKg(npc, rules));
         long hours = Math.Max(1, perf.BuildMinutes / 60);
+        bool ready = PrototypeMaterial(world, npc, parts, ref hours, out var got);
         long until = now + DurationTicks(world, npc, hours);
-        world.Invention!.PutMind(mind with { BusyUntilTick = until });
+        if (!ready) { world.Invention!.PutMind(mind with { BusyUntilTick = until }); return; }
         world.InventionTally.Attempts++;
-        ctx.ScheduleEvent(until, SystemName, $"P|{npc.Id.Value}|{(int)origin}|{parent}|{secondParent}|0|{Design.Encode(parts)}");
+        string payload = $"P|{npc.Id.Value}|{(int)origin}|{parent}|{secondParent}|0|{Design.Encode(parts)}";
+        if (PrototypeBench.On(world)) // #196: anda pelas horas de quem está na bancada
+        {
+            world.Invention!.PutMind(mind);
+            PrototypeBench.Open(world, ctx, npc, payload, parts, perf.BuildMinutes, floats: true, got.Picked);
+            return;
+        }
+        world.Invention!.PutMind(mind with { BusyUntilTick = until });
+        ctx.ScheduleEvent(until, SystemName, payload);
     }
 
-    private static void CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended,
+    /// <summary>#176: o protótipo gasta material de verdade. Sem todo ele, a ideia fica para depois: a pessoa gastou só o tempo de
+    /// procurar, e o que juntou fica em casa. Sem a regra, sempre pronto.</summary>
+    internal static bool PrototypeMaterial(WorldState world, Npc npc, IReadOnlyList<DesignPart> parts, ref long hours,
+        out RawMaterials.Gathered got)
+    {
+        got = default;
+        if (!RawMaterials.On(world)) return true;
+        long gather = PhysicsEvaluator.GatherMinutes(parts, world.InventionRules!).Sum(g => g.Minutes);
+        got = RawMaterials.Collect(world, npc, parts);
+        if (!got.Complete) world.InventionTally.MaterialShort++;
+        hours = Math.Max(1, (got.Complete ? hours - gather / 60 : 0) + got.Minutes / 60);
+        return got.Complete;
+    }
+
+    private static int CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended,
         DesignOrigin origin, int parent, int secondParent)
     {
         var rules = world.InventionRules!;
@@ -199,7 +254,12 @@ public sealed class InventionSystem : ISimulationSystem
         var perf = PhysicsEvaluator.Evaluate(built, rules, RiderKg(npc, rules));
         int index = ledger.MindIndex(npc.Id.Value);
         var mind = index >= 0 ? ledger.Minds[index] : new InventionMind(npc.Id.Value, 0, 0, 0, 0, FailureMode.None, null, 0);
-        if (!perf.Works) { Fail(world, ctx, npc, mind, perf.Failure, built, now, build: false); return; }
+        if (!perf.Works)
+        {
+            if (RawMaterials.On(world)) DesignWorkshop.Salvage(world, npc, intended);
+            Fail(world, ctx, npc, mind, perf.Failure, built, now, build: false);
+            return 0;
+        }
 
         var design = Design.Create(built, npc.Id.Value, now, parent, secondParent, origin);
         bool isNew = ledger.FindDesign(design.Id) is null;
@@ -212,6 +272,7 @@ public sealed class InventionSystem : ISimulationSystem
         if (origin == DesignOrigin.ReverseEngineered) world.InventionTally.ReverseEngineered++;
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|{secondParent}"), SystemName);
+        return design.Id;
     }
 
     /// <summary>Construção agendada pela fatia 1 (evento "B" de snapshot antigo): conclui como antes.</summary>
@@ -297,7 +358,7 @@ public sealed class InventionSystem : ISimulationSystem
             if (rng.NextDouble() < rules.TeachChancePm / 1000.0 && PickLearner(world, teacher, known.DesignId, rng) is { } learner)
                 lessons.Add((learner.Id.Value, teacher.Id.Value, known));
             int mindIndex = ledger.MindIndex(teacher.Id.Value);
-            bool busy = (mindIndex >= 0 && ledger.Minds[mindIndex].BusyUntilTick > now) || ledger.OrderIndex(teacher.Id.Value) >= 0;
+            bool busy = (mindIndex >= 0 && ledger.Minds[mindIndex].BusyUntilTick > now) || ledger.OrderIndex(teacher.Id.Value) >= 0 || PrototypeBench.Busy(world, teacher.Id.Value);
             bool needs = mindIndex >= 0 && ledger.Minds[mindIndex].FrustrationMinutes > 0;
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
             if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0)

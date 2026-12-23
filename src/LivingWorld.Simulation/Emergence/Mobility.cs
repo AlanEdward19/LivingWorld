@@ -106,7 +106,7 @@ public static class Mobility
         }
         if (water > 0 && world.InventionOn)
         {
-            int craft = npc.Household is { } h ? world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) : 0;
+            int craft = npc.Household is { } h ? LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS : 0;
             cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
         }
         double hours = Math.Max(0, cost) * body;
@@ -128,7 +128,7 @@ public static class Mobility
     {
         if (world.StreetsOn && origin != destination
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostFloor(world, origin, destination) is { } floor
-            && !(world.InventionOn && npc.Household is { } h && world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) > 0))
+            && !(world.InventionOn && npc.Household is { } h && LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS > 0))
         {
             double least = Math.Max(0, floor) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
             if (WholeHours(Paced(least, BonusPct(world, npc.City))) > threshold) return true;
@@ -143,11 +143,13 @@ public static class Mobility
     /// <see cref="HourlyTicks"/> (com o tempo do dia) sem buscar a rota: o teto do custo (<c>StreetRoutes.CostCeiling</c>, que já cobre a
     /// água) pela mesma conta, com o chão do dia no pior caso (a rota toda sem calçamento ou toda calçada, o que alongar mais). Cada passo
     /// da conta só cresce com o custo, então o tempo real nunca passa do teto (#353: e a hora mais perto, com a sobra de até meia hora, não
-    /// passa da hora de cima). Nulo sem a rua de verdade, no mesmo lugar ou quando não há teto barato.</summary>
-    public static long? TravelTicksCeiling(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier)
+    /// passa da hora de cima). Nulo sem a rua de verdade, no mesmo lugar ou quando não há teto barato. <paramref name="toWork"/>: a ida da pessoa
+    /// ao posto (verdadeiro) ou à cama, que a hora pergunta de novo (#525): o teto do caminho fica guardado por pessoa.</summary>
+    public static long? TravelTicksCeiling(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool? toWork = null)
     {
         if (!world.StreetsOn || origin == destination
-            || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination) is not { } ceiling) return null;
+            || (toWork is { } work ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination, npc.Id.Value, work)
+                : LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination)) is not { } ceiling) return null;
         double hours = Math.Max(0, ceiling) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
         if (LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
             hours *= Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),

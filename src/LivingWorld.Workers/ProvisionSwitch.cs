@@ -20,12 +20,16 @@ public static class ProvisionSwitch
         else if (raw.Contains("+carry", StringComparison.Ordinal)) { rules = rules with { PantryNeedsPresence = true }; changed = true; }
         if (raw.Contains("-landcargo", StringComparison.Ordinal)) { rules = rules with { LandCargo = false }; changed = true; }
         if (raw.Contains("-haul", StringComparison.Ordinal)) { rules = rules with { LandVehicles = false }; changed = true; }
+        // #176: +cargo liga a carga como coisa física (peça num lugar só, tampa, material, peixe)
+        if (raw.Contains("+cargo", StringComparison.Ordinal)) { rules = new LivingWorld.Domain.Invention.CargoRules().ApplyTo(rules); changed = true; }
         // AD-165 (correções #13): LW_PULL=N troca a força humana sustentada puxando
         if (int.TryParse(Environment.GetEnvironmentVariable("LW_PULL"), System.Globalization.CultureInfo.InvariantCulture, out int pull))
         { rules = rules with { HumanPullN = pull }; changed = true; }
         // AD-166 (correções #6): LW_FOOT_KG=N troca a carga a pé
         if (int.TryParse(Environment.GetEnvironmentVariable("LW_FOOT_KG"), System.Globalization.CultureInfo.InvariantCulture, out int foot))
         { rules = rules with { FootCarryKg = foot }; changed = true; }
+        // #196: LW_BENCH=off devolve o protótipo ao prazo (sem ninguém na bancada), para o pareado
+        if (Environment.GetEnvironmentVariable("LW_BENCH") == "off") { rules = rules with { PrototypeNeedsPresence = false }; changed = true; }
         // AD-168: LW_LEAVINGS=off devolve a carga de quem morre longe à despensa na hora (o de antes), para o pareado
         if (Environment.GetEnvironmentVariable("LW_LEAVINGS") == "off")
         { rules = rules with { LeavingsOverride = LivingWorld.Domain.Invention.LeavingsRules.Disabled }; changed = true; }

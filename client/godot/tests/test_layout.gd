@@ -73,6 +73,35 @@ func test_a_building_covering_the_selected_person_turns_translucent_and_back() -
 	app.queue_free()
 
 
+## #641: com o mouse parado sobre alguém (ou um prédio) atrás de outro, o da frente abre só por 2 s depois do último movimento, e volta a abrir
+## quando o mouse se mexe. A dica continua; mouse que nunca se mexeu não abre nada; a pessoa selecionada não depende do mouse.
+func test_a_resting_mouse_stops_opening_the_building_in_front_641() -> void:
+	var app = await T.make_app(tree, O.transport())
+	await app.enter_scope("City", "city-a")
+	app.set_process(false) # só as leituras do mouse deste teste
+	var buildings = app.world_view.buildings
+	var view_dir: Vector3 = -app.rig.camera.global_transform.basis.z
+	var ana: Node3D = app.world_view.npc_nodes[7]
+	ana.position = app.world_view.building_center(4) + view_dir * 2.0
+	var at: Vector2 = app.rig.camera.unproject_position(ana.global_position + Vector3(0, 0.6, 0))
+	eq(app.selection.hit_at(at), Registry.ref(Registry.PERSON, 7), "o mouse está sobre a pessoa atrás do prédio")
+	app.selection.hover_at(at, 0.07)
+	check(not buildings.is_faded(4), "o mouse que nunca se mexeu não abre o prédio")
+	app.selection.hover_at(at + Vector2(1, 0), 0.07)
+	check(buildings.is_faded(4), "o mouse se mexeu: o prédio da frente abre")
+	app.selection.hover_at(at + Vector2(1, 0), 1.9)
+	check(buildings.is_faded(4), "parado há 1,9 s: continua aberto")
+	app.selection.hover_at(at + Vector2(1, 0), 0.2)
+	check(not buildings.is_faded(4), "parado há mais de 2 s: o prédio volta")
+	check(app.hover_text != "", "a dica do que está sob o mouse continua")
+	app.selection.hover_at(at, 0.07)
+	check(buildings.is_faded(4), "o mouse voltou a se mexer: abre de novo")
+	await app.select_npc(7)
+	app.selection.hover_at(at, 5.0)
+	check(buildings.is_faded(4), "a pessoa selecionada continua à vista com o mouse parado")
+	app.queue_free()
+
+
 ## AD-197s: encarnado, a translucidez é a do braço de mola; a conta ortográfica do espectador (que ignora o prédio em que o corpo está)
 ## rodava a cada quadro e apagava a dela: o prédio do corpo ficava opaco na cara da câmera.
 func test_embodied_person_inside_a_building_keeps_it_open_every_frame() -> void:

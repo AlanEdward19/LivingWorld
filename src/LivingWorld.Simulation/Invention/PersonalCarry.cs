@@ -38,7 +38,7 @@ public static class PersonalCarry
         var rules = world.InventionRules!;
         long body = Math.Max(0, rules.FootCarryKg * 1000L - (npc.Arms?.Grams ?? 0)); // #201: a criança ocupa a carga
         long itemId = 0;
-        var carrier = npc.Household is { } h ? world.Invention!.CarrierFor(npc.Id.Value, h.Value, rules, out itemId) : default;
+        var carrier = npc.Household is { } h ? Gear.CarrierOf(world, npc, h.Value, out itemId) : default;
         if (!carrier.Exists) return new Room(body, rules.HandsVolumeMl, 0);
         long hands = carrier.Worn ? rules.HandsVolumeMl : 0; // segurar o recipiente ocupa as mãos
         long weight = Math.Min(body - carrier.MassG, carrier.CapacityG + hands * rules.WaterDensityKgM3 / 1000);
@@ -63,11 +63,12 @@ public static class PersonalCarry
         var memo = world.Invention!.ReachMemo;
         long touches = world.Invention.Touches;
         int bonus = Mobility.BonusPct(world, npc.City);
+        int craft = world.InventionRules!.Cargo is null ? 0 : Gear.CraftOf(world, npc, home.Id.Value).SpeedMmS; // #176: a resposta muda com quem tem a embarcação
         long id = home.Id.Value;
         bool keyed = id is >= 0 and < (1L << 29);
         long key = ((outbound ? 1L : 0L) << 61) | (id << 32) | ((long)(ushort)cell.X << 16) | (ushort)cell.Y;
         if (keyed && memo.TryGetValue(key, out var known) && known.Home == home.Location && known.City == npc.City
-            && known.Touches == touches && known.Bonus == bonus)
+            && known.Touches == touches && known.Bonus == bonus && known.Craft == craft)
             return known.Out;
         // AD-180: "longe" é distância, não o chão do dia; AD-187: sem buscar a rota quando o piso dela já passa de uma hora
         bool far = outbound
@@ -75,7 +76,7 @@ public static class PersonalCarry
             : Mobility.FartherThan(world, npc, cell, home.Location, 1.0, 1);
         if (!keyed) return far;
         if (memo.Count >= 8192) memo.Clear();
-        memo[key] = new ReachKnown(home.Location, npc.City, touches, bonus, far);
+        memo[key] = new ReachKnown(home.Location, npc.City, touches, bonus, far, craft);
         return far;
     }
 
@@ -126,13 +127,13 @@ public static class PersonalCarry
 
     /// <summary>Ao sair de casa: leva a água e a comida que a sede e a fome vão pedir até voltar (<paramref name="hoursAway"/>).</summary>
     public static void PackForTrip(WorldState world, Npc npc, Household home, long hoursAway, long now) =>
-        PackForTrip(world, npc, home, hoursAway, hoursAway, now);
+        PackForTrip(world, npc, home, hoursAway, hoursAway, now, 0);
 
     /// <summary>Ao sair de casa: leva a água para <paramref name="waterHours"/> e a comida para <paramref name="foodHours"/> (AD-157: quem
     /// tem a refeição no trabalho leva só para o caminho), no que couber (água só no volume estanque, primeiro, porque mata antes).
     /// Quem fica come primeiro: a casa guarda, de cada outro morador, o que ele vai comer e beber enquanto a pessoa está fora (pelo
     /// menos uma unidade por dia). Levando algo, o recipiente sai com a pessoa e fica dela até voltar (backlog 05 item 12c).</summary>
-    public static void PackForTrip(WorldState world, Npc npc, Household home, long waterHours, long foodHours, long now)
+    public static void PackForTrip(WorldState world, Npc npc, Household home, long waterHours, long foodHours, long now, long roundTripTicks)
     {
         long hoursAway = Math.Max(waterHours, foodHours);
         if (hoursAway <= 0 || home.IsHomeless) return;
@@ -190,6 +191,10 @@ public static class PersonalCarry
         }
         if (wantWater <= 0 && wantFood <= 0) return;
         long weight = room.WeightG, dry = room.DryMl, wet = room.WetMl;
+        if (rules.Cargo is not null) // #176: o que já vai com a pessoa ocupa o mesmo corpo
+            weight = Math.Max(0, weight - ledger.CarriedGrams(npc.Id.Value, rules));
+        long cutMl = 0, wantedMl = 0;
+        bool cutLiquid = false;
 
         int Take(ResourceType resource, int want, long volume, long keep)
         {
@@ -197,6 +202,9 @@ public static class PersonalCarry
             long unitMl = rules.UnitMlOf(resource.Id), unitG = rules.UnitGramsOf(resource.Id);
             long spare = home.Stock.GetValueOrDefault(resource) - keep;
             long n = Math.Min(Math.Min(want, spare), Math.Min(volume / unitMl, weight / unitG));
+            long fitting = Math.Max(0, Math.Min(want, spare));
+            wantedMl += fitting * unitMl;
+            if (n < fitting) { cutMl += (fitting - Math.Max(0, n)) * unitMl; cutLiquid |= rules.IsLiquid(resource.Id); }
             if (n <= 0 || !home.Withdraw(resource, n).IsSuccess) return 0;
             ledger.Carry(npc.Id.Value, resource.Id, (int)n);
             weight -= n * unitG;
@@ -207,8 +215,14 @@ public static class PersonalCarry
 
         int took = Take(water, wantWater, rules.IsLiquid(water.Id) ? wet : dry, keepWater);
         took += Take(food, wantFood, rules.IsLiquid(food.Id) ? wet : dry, keepFood);
+        // #176: o que a viagem pedia, a casa tinha e não coube: a ida e a volta que isso custa vira o problema de carregar
+        if (rules.Cargo is not null && cutMl > 0 && roundTripTicks > 0 && npc.AgeYears(world.CurrentDate) >= rules.MinInventorAgeYears)
+        {
+            Frustrate(world, npc, (int)Math.Min(int.MaxValue / 4, roundTripTicks * 60 * cutMl / wantedMl), (int)Math.Min(int.MaxValue / 4, cutMl), cutLiquid);
+            world.InventionTally.LunchesCut++;
+        }
         if (took == 0) return;
-        if (room.ItemId != 0 && ledger.HeldBy(npc.Id.Value) != room.ItemId) ledger.Hold(npc.Id.Value, room.ItemId);
+        if (room.ItemId != 0 && ledger.HeldBy(npc.Id.Value) != room.ItemId) Seize(world, npc, room.ItemId);
         if (room.ItemId != 0) { world.InventionTally.PackTripsWithCarrier++; if (room.Worn) world.InventionTally.PackTripsWorn++; } // AD-182 (113): só medida
         world.InventionTally.PackTrips++;
         world.InventionTally.PackUnits += took;
@@ -222,12 +236,19 @@ public static class PersonalCarry
         var rules = world.InventionRules!;
         if (!rules.MarketTrip.HoldsCarrier || home.IsHomeless) return;
         var ledger = world.Invention!;
-        if (ledger.HeldBy(npc.Id.Value) != 0) return;
-        var carrier = ledger.CarrierFor(npc.Id.Value, home.Id.Value, rules, out long itemId);
-        if (itemId == 0) return;
-        ledger.Hold(npc.Id.Value, itemId);
+        if (rules.Cargo is null && ledger.HeldBy(npc.Id.Value) != 0) return;
+        var carrier = Gear.CarrierOf(world, npc, home.Id.Value, out long itemId);
+        if (itemId == 0 || ledger.Holds(npc.Id.Value, itemId)) return;
+        Seize(world, npc, itemId);
         world.InventionTally.MarketCarrierHeld++;
         if (carrier.Worn) world.InventionTally.PackTripsWorn++;
+    }
+
+    /// <summary>Pega o recipiente: troca o que levava ou, com as peças num lugar só (#176), junta ao veículo que já puxa.</summary>
+    private static void Seize(WorldState world, Npc npc, long itemId)
+    {
+        if (world.InventionRules!.Cargo is null) world.Invention!.Hold(npc.Id.Value, itemId);
+        else world.Invention!.HoldAlso(npc.Id.Value, itemId);
     }
 
     /// <summary>AD-182: quem só leva o recipiente vazio e está a caminho do mercado ou comprando (fora da célula da casa) segura o
@@ -240,6 +261,7 @@ public static class PersonalCarry
     public static void Unpack(WorldState world, Npc npc, Household home)
     {
         var ledger = world.Invention!;
+        Gear.Settle(world, npc, home);
         ledger.Hold(npc.Id.Value, 0);
         Leavings.OnUnpack(world, npc); // AD-168: o recipiente de um espólio que trouxe sem usar
         int i = ledger.CarriedIndex(npc.Id.Value, int.MinValue);
@@ -247,6 +269,7 @@ public static class PersonalCarry
         while (i < ledger.Carried.Count && ledger.Carried[i].NpcId == npc.Id.Value)
         {
             var load = ledger.Carried[i];
+            if (load.Owner != Hands.Pack) { i++; continue; } // #176: o que vai nas mãos (o material da obra) não é da despensa
             home.Deposit(new ResourceType(load.ResourceId), load.Quantity);
             world.InventionTally.PackReturned += load.Quantity;
             ledger.Carry(load.NpcId, load.ResourceId, -load.Quantity);
@@ -269,6 +292,7 @@ public static class PersonalCarry
             any = true;
         }
         var food = new ResourceType(econ.FoodResourceId);
+        if (econ.FreshFoodResourceId > 0 && ledger.CarriedQuantity(npc.Id.Value, econ.FreshFoodResourceId) > 0) food = new ResourceType(econ.FreshFoodResourceId); // #176: o fresco primeiro
         if (100 - npc.HungerAt(tick) > deficit && ledger.CarriedQuantity(npc.Id.Value, food.Id) > 0)
         {
             ledger.Carry(npc.Id.Value, food.Id, -1);
@@ -287,7 +311,8 @@ public static class PersonalCarry
         if (!ledger.CarriesAnything(npc.Id.Value)) return false;
         var econ = world.EconomyRules;
         return (100 - npc.ThirstAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.WaterResourceId) > 0)
-            || (100 - npc.HungerAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0);
+            || (100 - npc.HungerAt(tick) > urgencyThreshold && (ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0
+                || (econ.FreshFoodResourceId > 0 && ledger.CarriedQuantity(npc.Id.Value, econ.FreshFoodResourceId) > 0)));
     }
 
     /// <summary>Sede ou fome urgente longe de casa sem nada no que leva: o tempo de voltar vira frustração do problema de carregar.</summary>
@@ -317,7 +342,7 @@ public static class PersonalCarry
         world.InventionTally.CargoFrustrations++;
     }
 
-    private static void Frustrate(WorldState world, Npc npc, int minutes, int needMl, bool liquid)
+    internal static void Frustrate(WorldState world, Npc npc, int minutes, int needMl, bool liquid, bool closed = false)
     {
         var ledger = world.Invention!;
         int index = ledger.CarryMindIndex(npc.Id.Value);
@@ -327,6 +352,7 @@ public static class PersonalCarry
             FrustrationMinutes = (int)Math.Min(int.MaxValue / 2, (long)mind.FrustrationMinutes + minutes),
             NeedMl = Math.Max(mind.NeedMl, needMl),
             NeedsLiquid = mind.NeedsLiquid || liquid,
+            NeedsClosed = mind.NeedsClosed || closed,
         });
     }
 
@@ -337,11 +363,12 @@ public static class PersonalCarry
         var ledger = world.Invention!;
         LivingWorld.Simulation.Population.Presence.Encounters.Forget(world, npcId);
         LivingWorld.Simulation.Economy.Supply.WaterFetch.Forget(world, npcId); // AD-185: a ida de água acaba com a pessoa
+        ledger.RemoveFisher(npcId); // #176
         int mind = ledger.CarryMindIndex(npcId);
         if (mind >= 0) ledger.RemoveCarryMind(mind);
         if (ctx is not null && Leavings.Drop(world, ctx, npcId, cause)) return;
         ledger.Hold(npcId, 0); // o recipiente fica com a casa
-        if (!ledger.CarriesAnything(npcId)) return;
+        if (!ledger.CarriesOrHolds(npcId)) return;
         var home = world.FindNpc(new LivingWorld.Domain.Shared.NpcId(npcId)) is { Household: { } h } ? world.FindHousehold(h) : null;
         int i = ledger.CarriedIndex(npcId, int.MinValue);
         i = i >= 0 ? i : ~i;
@@ -350,9 +377,13 @@ public static class PersonalCarry
             var load = ledger.Carried[i];
             // AD-157b: sem casa a quem voltar (morreu sozinho, a casa se desfez), a carga se perde com a pessoa: vai ao razão de
             // consumido para nada sumir da conta do mundo
-            if (home is { IsEmpty: false }) home.Deposit(new ResourceType(load.ResourceId), load.Quantity); // casa desfeita não guarda nada
-            else world.RecordResourceConsumed(new ResourceType(load.ResourceId), load.Quantity);
-            ledger.Carry(npcId, load.ResourceId, -load.Quantity);
+            if (home is { IsEmpty: false })
+            {
+                home.Deposit(new ResourceType(load.ResourceId), load.Quantity); // casa desfeita não guarda nada
+                if (load.Owner == Hands.Work) world.RecordResourceProduced(new ResourceType(load.ResourceId), load.Quantity); // volta à conta (AD-195)
+            }
+            else if (load.Owner != Hands.Work) world.RecordResourceConsumed(new ResourceType(load.ResourceId), load.Quantity);
+            ledger.Carry(npcId, load.ResourceId, -load.Quantity, load.Owner);
         }
     }
 }

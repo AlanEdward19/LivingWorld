@@ -53,7 +53,7 @@ public sealed record MarriageCustom
     public int UsualAgeMen { get; init; } = 27;
 
     /// <summary>Quanto casar cedo demais tira da vontade (0 = ninguém repara na idade). Pesa mais no prudente que no impulsivo.</summary>
-    public double AgeNormWeight { get; init; } = 0.85;
+    public double AgeNormWeight { get; init; } = 0.95;
 
     /// <summary>O casal tem de ter casa: a que um dos dois chefia, uma vazia da cidade, ou o que a obra da casa custa em dias de
     /// salário. Falso = mora com os pais (família extensa) e casa sem casa própria.</summary>

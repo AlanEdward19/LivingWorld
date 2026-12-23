@@ -246,7 +246,7 @@ public static class ChildCare
 
     /// <summary>Quem leva andou de <paramref name="from"/> até <paramref name="cell"/>: as pequenas que estavam com ele foram junto; em casa, descem
     /// do colo. A que já não estava ali (sequestrada, separada) fica onde está.</summary>
-    internal static void OnMoved(WorldState world, Npc npc, CellCoord from, CellCoord cell, long tick, HashSet<CellCoord>? occupancy)
+    internal static void OnMoved(WorldState world, Npc npc, CellCoord from, CellCoord cell, long tick, LivingWorld.Simulation.Core.GroundOccupancy? occupancy)
     {
         if (npc.Arms is not { } arms) return;
         bool home = HomeOf(world, npc) is { } h && AtHome(world, npc, h), parted = false;

@@ -37,13 +37,13 @@ public static class HouseholdRedistribution
     }
 
     internal static bool HasLivingAdultOrElder(
-        WorldState world, Household household, LifeStageRules lifeStageRules, WorldDate now) =>
-        household.Members.Any(id =>
-        {
-            var npc = world.FindNpc(id);
-            return npc is { IsAlive: true }
-                && lifeStageRules.LifeStageOf(npc.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder;
-        });
+        WorldState world, Household household, LifeStageRules lifeStageRules, WorldDate now)
+    {
+        for (int i = 0; i < household.Members.Count; i++)
+            if (world.FindNpc(household.Members[i]) is { IsAlive: true } npc
+                && lifeStageRules.LifeStageOf(npc.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder) return true;
+        return false;
+    }
 
     /// <summary>Órfãos se repartem entre os parentes (AD-136): cada criança vai para a casa de parente com menos gente
     /// naquele momento (desempate pela ordem de parentesco), então irmãos podem ir para casas diferentes, como acontecia.</summary>

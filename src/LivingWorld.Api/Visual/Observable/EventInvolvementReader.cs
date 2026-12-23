@@ -12,6 +12,7 @@ public static class EventInvolvementReader
 {
     public static EventInvolved Read(WorldState world, WorldEvent evt)
     {
+        if (LivingWorld.Simulation.History.SignificanceCalculator.IsOfNature(evt.SourceSystem)) return new(); // #898: o número é do bicho ou da planta, não de gente
         var f = evt.Payload.Split('|');
         long? L(int i) => i < f.Length && long.TryParse(f[i], out long v) && v >= 0 ? v : null;
         string? S(int i) => i < f.Length && f[i].Length > 0 ? f[i] : null;
@@ -59,6 +60,11 @@ public static class EventInvolvementReader
             WorldEventKind.Evicted => new(HouseholdId: L(0), BuildingId: L(1)),
             WorldEventKind.Trade => new(SubjectId: L(0), OtherId: L(1), WorkplaceId: L(2), Amount: L(4)),
             WorldEventKind.DesignPrototyped => new(SubjectId: L(0), DesignId: (int?)L(1)),
+            // #196: a bancada (a célula vai na posição do evento)
+            WorldEventKind.PrototypeStarted => new(SubjectId: L(0), CityId: S(1), Outcome: S(2)),
+            WorldEventKind.PrototypeStalled => new(SubjectId: L(0), CityId: S(1), Outcome: S(2), Motive: S(5)),
+            WorldEventKind.PrototypeResumed => new(SubjectId: L(0), CityId: S(1), Outcome: S(2)),
+            WorldEventKind.PrototypeEnded => new(SubjectId: L(0), CityId: S(1), Outcome: S(5), DesignId: (int?)L(6)),
             WorldEventKind.DesignLearned => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2)),
             WorldEventKind.DesignSold => new(SubjectId: L(0), OtherId: L(1), DesignId: (int?)L(2), Amount: L(3)),
             WorldEventKind.LeavingsLeft => new(LeavingId: L(0), SubjectId: L(1), HouseholdId: L(2), Amount: L(6)),
@@ -100,9 +106,12 @@ public static class EventInvolvementReader
         {
             WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
                 or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
-                or WorldEventKind.WorkMaterialShort => (3, 4),
+                or WorldEventKind.WorkMaterialShort or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled
+                or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded => (3, 4),
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
+            WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu
+            WorldEventKind.RelicFell => (2, 3),
             _ => (-1, -1),
         };
         return ix >= 0 && f.Length > iy && int.TryParse(f[ix], out int x) && int.TryParse(f[iy], out int y) ? new CellCoord(x, y) : null;

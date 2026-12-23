@@ -60,11 +60,14 @@ public class HungryEmptyPantry404Tests
         // #495 (AD-355): o mercado na escolha do tempo livre de casa vazia mudou a semana da 263 (o controle dela não chega mais a 0; a 265 chega: 7 h a 0, um desmaio, 9 abaixo do crítico); os dois
         // braços nas quatro sementes, o com o dado sem fome a 0 nem desmaio em nenhuma
         ulong[] seeds = [263UL, 264UL, 265UL, 266UL];
-        var nows = seeds.Select(seed => Measure(Then, seed)).ToList();
+        // #412: os braços abaixo são do mundo de um cuidado por hora; o de hoje (a rotina emendada) tem o mesmo limite nas quatro sementes
+        var todays = seeds.AsParallel().AsOrdered().Select(seed => Measure(null, seed)).ToList();
+        Assert.True(todays.All(w => w.HungerZeroHours == 0 && w.Faints == 0), $"hoje: {string.Join(" / ", todays)}");
+        var nows = seeds.Select(seed => Measure(root => { BedtimeChain412Tests.NoChain(root); Then(root); }, seed)).ToList(); // #412: e um cuidado por hora, como era: com a rotina da noite numa hora só, a fome já não chega ao crítico em nenhum dos braços
         var now = nows[0];
         // #380 (soma de sementes, como Layers361 e #297; #416 também mudou a agenda): com a ida custando o caminho real (#353) e a refeição pelo uso (#410), o dado só muda a semana da semente 263
         // (264 a 266: os dois braços iguais). Nela, sem o dado: 3 h com a fome a 0 e 6 h abaixo do crítico; com ele, nenhuma a 0 e 2 abaixo do crítico (o banho e a troca antes da refeição da 1 h)
-        var before = seeds.Select(seed => Measure(root => { NoHungryBelow(root); Then(root); }, seed)).ToList();
+        var before = seeds.Select(seed => Measure(root => { BedtimeChain412Tests.NoChain(root); NoHungryBelow(root); Then(root); }, seed)).ToList();
         string table = $"com hungryBelow {string.Join(" / ", nows)}; sem {string.Join(" / ", before)}";
         Assert.True(nows.All(w => w.HungerZeroHours == 0 && w.Faints == 0) && nows.Sum(w => w.HungerCriticalHours) < before.Sum(w => w.HungerCriticalHours), table); // quem levanta descansado com o mercado aberto vai
         Assert.True(before.Any(w => w.HungerZeroHours > 0) && before.Sum(w => w.HungerCriticalHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 (e fica horas abaixo do crítico)
