@@ -96,8 +96,6 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
-        var signals = SignalScenarioBlock.Read(json); // #187: bloco opcional Invention.Signals
-        if (!signals.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(signals.Error!);
         // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário. A planta (LoadPlan)
         // não roda o tempo: não paga por ela
         var writtenWeather = System.Text.Json.Nodes.JsonNode.Parse(json)?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject;
@@ -143,9 +141,9 @@ public static class ScenarioLoaderV2
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
-        // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
-        world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : ScenarioRunner.DefaultInventionRules with { Signals = signals.Value }); // AD-149: mesma invenção do cenário de código
+        var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]); // AD-141, #176, #187
+        if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
+        world.UseInvention(invention.Value);
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Crime.CrimeRules.Default);

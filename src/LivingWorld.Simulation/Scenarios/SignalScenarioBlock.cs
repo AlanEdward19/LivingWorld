@@ -14,9 +14,12 @@ public static class SignalScenarioBlock
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
-    public static Result<SignalRules?> Read(string json)
+    /// <summary>Do cenário inteiro, em texto.</summary>
+    public static Result<SignalRules?> Read(string json) => ReadBlock(JsonNode.Parse(json)?["Invention"]?["Signals"]);
+
+    internal static Result<SignalRules?> ReadBlock(JsonNode? node)
     {
-        if (JsonNode.Parse(json)?["Invention"] is not JsonObject invention || invention["Signals"] is not { } node) return Result<SignalRules?>.Ok(null);
+        if (node is null) return Result<SignalRules?>.Ok(null);
         if (node is not JsonObject block) return Result<SignalRules?>.Fail($"{Path}: deve ser um objeto");
         try
         {
