@@ -256,15 +256,23 @@ public sealed class PersistentWorldRunner(
         return world;
     }
 
-    /// <summary>Os fatos de gente de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar). Sem as pessoas, são os
-    /// próprios fatos que dizem de quem era cada morte antiga (#856).</summary>
+    /// <summary>Os fatos de gente de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar). De quem era
+    /// cada morte antiga (#856) dizem as pessoas gravadas ali, lidas só se houver o que perguntar, e, de quem já foi para o arquivo frio, os outros fatos.</summary>
     public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks)
     {
         if (blocks.Record.Binary is not { } block) return [];
         T? Read<T>(string name) => PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, name) is { } node
             ? node.Deserialize<T>(WorldSnapshot.PersistedJson) : default;
         var facts = Read<List<Fact>>(nameof(WorldState.Facts)) ?? [];
-        var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), Read<WorldCalendar>(nameof(WorldState.Calendar))!, _ => default);
+        Dictionary<long, long?>? people = null;
+        PeopleHistory.Life Life(long id)
+        {
+            people ??= (Read<List<StoredPerson>>(nameof(WorldState.Npcs)) ?? []).ToDictionary(p => p.Id.Value, p => p.DeathDate?.TotalHours);
+            return people.TryGetValue(id, out long? end) ? new PeopleHistory.Life(true, end) : default;
+        }
+        var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), Read<WorldCalendar>(nameof(WorldState.Calendar))!, Life);
         return creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))];
     }
+
+    private sealed record StoredPerson(NpcId Id, WorldDate? DeathDate);
 }

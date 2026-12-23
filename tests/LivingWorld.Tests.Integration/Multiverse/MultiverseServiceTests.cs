@@ -4,6 +4,8 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Lifecycle;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 
@@ -109,13 +111,19 @@ public class MultiverseServiceTests
         Old(902, WorldEventKind.Starvation, "1");
         Old(903, WorldEventKind.Starvation, $"{host.World.NextNpcId + 5}");
         Old(904, WorldEventKind.Birth, "1|2|3|0");
-        host.Live(5);
+        var hungry = host.World.Npcs.Last(n => n.IsAlive);
+        Old(905, WorldEventKind.Starvation, $"{hungry.Id.Value}"); // o bicho de mesmo número morreu antes dela, sem ela por perto
+        host.LiveHours(1);
+        NpcDeath.Apply(host.World, new TickContext(host.World, host.World.Rng, host.World.Scheduler), hungry, WorldEventKind.Starvation);
+        Old(906, WorldEventKind.Starvation, $"{hungry.Id.Value}"); // a dela
+        host.LiveHours(4 * 24 + 23);
         var motherId = host.Library.CurrentId;
-        Assert.Equal([904], host.Service.Timeline(null, 500)!.Facts.Select(f => f.Id).Where(f => f > 900));
+        Assert.Equal([904, 906], host.Service.Timeline(null, 500)!.Facts.Select(f => f.Id).Where(f => f is > 900 and < 910));
         Assert.True(host.Service.Jump(8 * DayMs, enter: true, "Outra vila", "admin").Ok);
         Assert.NotEqual(motherId, host.Library.CurrentId);
-        // guardado, sem as pessoas à mão: a morte de quem tem 1 pode ser dela, e as outras não
-        Assert.DoesNotContain(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id is 901 or 903);
+        // guardado, quem diz é o instante gravado, sem montar o mundo
+        Assert.DoesNotContain(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id is 901 or 902 or 903 or 905);
+        Assert.Contains(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id == 906);
         Assert.Contains(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id == 904);
     }
 

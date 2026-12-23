@@ -152,6 +152,8 @@ public class PeopleHistoryTests
         Assert.Equal([1], Refused((20, Hunger, "4", false), (30, Hunger, "50", false), (50, Birth, "5|1|2|0", true))); // 50 ainda não foi de ninguém
         // #217: morreu, voltou cinco dias depois e morreu de novo; o bicho morreu entre as duas mortes
         Assert.Equal([1], Refused((100, Hunger, "5", false), (180, Hunger, "5", false), (221, WorldEventKind.DeadReturned, "5|1|5|0", true), (900, WorldEventKind.OldAge, "5", false)));
+        Assert.Equal([1], Refused((100, Hunger, "5", false), (180, Hunger, "5", false), (221, WorldEventKind.DeadReturned, "5|1|5|0", true), (900, Hunger, "5", false)));
+        Assert.Equal([0, 1], Refused((60, Hunger, "5", false), (100, Hunger, "5", true), (340, Hunger, "5", false))); // ela ainda vivia no segundo: o primeiro não era dela
         Assert.Equal([], Refused((100, WorldEventKind.OldAge, "5", false), (221, WorldEventKind.DeadReturned, "5|1|5|0", true), (900, Hunger, "5", false)));
         Assert.Equal([0, 1], Refused((1, Birth, "5|1|2", false), (2, Birth, "5|1", false), (3, Birth, "5|1|2|0", false)));
     }
