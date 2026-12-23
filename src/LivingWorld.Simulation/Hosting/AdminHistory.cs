@@ -46,8 +46,11 @@ public static class AdminHistory
         if (double.IsNaN(minSignificance)) return Result<AdminFactPage>.Fail("minSignificance: número inválido");
         if (Refusal(world, take, after, MaxTake, out var last) is { } refusal) return Result<AdminFactPage>.Fail(refusal);
         var found = world.Facts.Where(f => f.Significance >= minSignificance && f.Tick >= fromTick).ToList();
-        return Page(world, found.Count, found.Where(f => last is null || Rank(f).CompareTo(Rank(last)) > 0).OrderBy(Rank).Select(HistoryTruthGateway.ViewOf), take ?? DefaultTake);
+        return Page(world, found.Count, MostNotable(found.Where(f => last is null || Rank(f).CompareTo(Rank(last)) > 0)).Select(HistoryTruthGateway.ViewOf), take ?? DefaultTake);
     }
+
+    /// <summary>Os fatos do mais marcante ao menos; no empate, o mais antigo e depois o menor id.</summary>
+    public static IEnumerable<Domain.History.Fact> MostNotable(IEnumerable<Domain.History.Fact> facts) => facts.OrderBy(Rank);
 
     /// <summary>A posição do fato entre os marcantes. Fato não muda, então a página seguinte continua certa com o mundo andando.</summary>
     private static (double, long, long) Rank(Domain.History.Fact f) => (-f.Significance, f.Tick, f.Id.Value);

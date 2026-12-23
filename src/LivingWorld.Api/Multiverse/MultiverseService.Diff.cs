@@ -2,6 +2,8 @@ using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
+using LivingWorld.Simulation.History.Queries;
+using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Multiverse;
 
 namespace LivingWorld.Api.Multiverse;
@@ -14,23 +16,45 @@ public sealed partial class MultiverseService
     /// bytes são lidos.</summary>
     public Outcome<DiffView> Diff(Guid? a, Guid b, long? atMs, int limit)
     {
+        var found = Compare(a, b, atMs);
+        return found.Ok ? View(found.Value!, limit) : Outcome<DiffView>.Refuse(found.Status, found.Error);
+    }
+
+    /// <summary>A comparação do console (#62, fatia E): a mesma do jogo e, de cada lado, os fatos que o outro não viveu, os mais marcantes primeiro. É a
+    /// verdade, com quem e quando: só a rota de admin a devolve.</summary>
+    public Outcome<AdminDiffView> DiffWithFacts(Guid? a, Guid b, long? atMs, int take)
+    {
+        var found = Compare(a, b, atMs);
+        if (!found.Ok) return Outcome<AdminDiffView>.Refuse(found.Status, found.Error);
+        var lines = found.Value!.Lines;
+        return new AdminDiffView(View(found.Value, take), Sample(lines.FactsOnlyInA, take), Sample(lines.FactsOnlyInB, take));
+    }
+
+    private static AdminDiffFacts Sample(IReadOnlyList<Fact> facts, int take) =>
+        new(facts.Count, [.. AdminHistory.MostNotable(facts).Take(take).Select(HistoryTruthGateway.ViewOf)]);
+
+    private sealed record Compared(Guid A, string NameA, Guid B, string NameB, LineComparison Lines);
+
+    private static DiffView View(Compared c, int limit) => new(c.A, c.B, c.Lines.SharedUntilMs, Side(c.NameA, c.Lines.A, c.Lines.OnlyInA, c.Lines.FactsOnlyInA, limit),
+        Side(c.NameB, c.Lines.B, c.Lines.OnlyInB, c.Lines.FactsOnlyInB, limit), c.Lines.SameInBoth);
+
+    private Outcome<Compared> Compare(Guid? a, Guid b, long? atMs)
+    {
         string nameA, nameB;
         Guid idA;
         Func<LineDigest>? one, two;
         lock (_library.Gate)
         {
-            if (Registry() is not { } registry) return Outcome<DiffView>.Refuse(409, OffError);
-            if (registry.Find(a ?? _library.CurrentId) is not { } left) return Outcome<DiffView>.Refuse(404, "a: universo desconhecido");
-            if (registry.Find(b) is not { } right) return Outcome<DiffView>.Refuse(404, "b: universo desconhecido");
+            if (Registry() is not { } registry) return Outcome<Compared>.Refuse(409, OffError);
+            if (registry.Find(a ?? _library.CurrentId) is not { } left) return Outcome<Compared>.Refuse(404, "a: universo desconhecido");
+            if (registry.Find(b) is not { } right) return Outcome<Compared>.Refuse(404, "b: universo desconhecido");
             long at = atMs ?? Math.Min(left.SimulatedToMs, right.SimulatedToMs);
             (idA, nameA, nameB, one, two) = (left.Id, left.Name, right.Name, At(left.Id, at), At(right.Id, at));
             _library.CloseIdleFiles();
         }
-        if (one is null) return Outcome<DiffView>.Refuse(404, "atMs: não há instante gravado tão antigo em a");
-        if (two is null) return Outcome<DiffView>.Refuse(404, "atMs: não há instante gravado tão antigo em b");
-        var diff = LineComparison.Between(one(), two());
-        return new DiffView(idA, b, diff.SharedUntilMs, Side(nameA, diff.A, diff.OnlyInA, diff.FirstOnlyInA, limit),
-            Side(nameB, diff.B, diff.OnlyInB, diff.FirstOnlyInB, limit), diff.SameInBoth);
+        if (one is null) return Outcome<Compared>.Refuse(404, "atMs: não há instante gravado tão antigo em a");
+        if (two is null) return Outcome<Compared>.Refuse(404, "atMs: não há instante gravado tão antigo em b");
+        return new Compared(idA, nameA, b, nameB, LineComparison.Between(one(), two()));
     }
 
     /// <summary>O universo em <paramref name="atMs"/>, já lido; montá-lo fica para quem chama a função, fora do portão. Nulo se não há.</summary>
@@ -44,9 +68,9 @@ public sealed partial class MultiverseService
         return _library.ReadBlocks(id, atMs) is { } blocks ? () => new LineDigest(RestoredWorld.Of(blocks).World) : null;
     }
 
-    private static DiffSide Side(string name, LineFigures figures, IReadOnlyList<OnlyHere> only, Fact? first, int limit) => new(
+    private static DiffSide Side(string name, LineFigures figures, IReadOnlyList<OnlyHere> only, IReadOnlyList<Fact> facts, int limit) => new(
         name, figures.AtMs, figures.Population, figures.Births, figures.Deaths, figures.Wealth, figures.Cities, figures.Technologies, only.Count,
         [.. only.Take(limit).Select(p => new DiffPerson(p.Id.Value, p.Name, p.AgeYears, p.Elsewhere))],
-        first is null ? null : new DiffFact(first.Tick * WorldMillis.PerHour, first.Kind.ToString(), LivingEventPresentationCatalog.Describe(first.Kind),
+        facts is not [var first, ..] ? null : new DiffFact(first.Tick * WorldMillis.PerHour, first.Kind.ToString(), LivingEventPresentationCatalog.Describe(first.Kind),
             [.. first.Participants.Select(p => p.Value)]));
 }

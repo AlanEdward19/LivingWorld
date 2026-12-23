@@ -1,0 +1,61 @@
+{
+  "inA": {
+    "items": [
+      {
+        "atMs": "number",
+        "id": "number",
+        "kind": "string",
+        "location": "null",
+        "participants": [
+          "number"
+        ],
+        "payload": "string",
+        "significance": "number"
+      }
+    ],
+    "total": "number"
+  },
+  "inB": {
+    "items": "[]",
+    "total": "number"
+  },
+  "lines": {
+    "a": "string",
+    "b": "string",
+    "inA": {
+      "atMs": "number",
+      "births": "number",
+      "cities": "number",
+      "deaths": "number",
+      "firstDivergence": {
+        "atMs": "number",
+        "kind": "string",
+        "label": "string",
+        "participants": [
+          "number"
+        ]
+      },
+      "name": "string",
+      "onlyHere": "[]",
+      "onlyHereCount": "number",
+      "population": "number",
+      "technologies": "number",
+      "wealth": "number"
+    },
+    "inB": {
+      "atMs": "number",
+      "births": "number",
+      "cities": "number",
+      "deaths": "number",
+      "firstDivergence": "null",
+      "name": "string",
+      "onlyHere": "[]",
+      "onlyHereCount": "number",
+      "population": "number",
+      "technologies": "number",
+      "wealth": "number"
+    },
+    "sameInBoth": "number",
+    "sharedUntilMs": "number"
+  }
+}
