@@ -1,0 +1,26 @@
+using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Packs.Presentation;
+
+namespace LivingWorld.Api.Packs;
+
+/// <summary>Um pacote na tela de criar mundo. <see cref="Blocks"/>: o que ele mexe; <see cref="Replaces"/>: o que ele troca; <see cref="Error"/>:
+/// por que não pode ser escolhido (nulo quando pode).</summary>
+public sealed record PackResponse(
+    string Id, int Version, string Name, string Description, bool BuiltIn,
+    IReadOnlyList<string> Requires, IReadOnlyList<string> Replaces, IReadOnlyList<string> Blocks, string? Error);
+
+/// <summary>#106 (ADR-0070), só leitura: a lista de pacotes e o catálogo de efeitos do mundo aberto. Escolher é em
+/// <c>packIds</c> de <c>/worlds/create</c>, <c>/worlds/create/async</c> e <c>/worlds/preview</c>.</summary>
+public static class PacksEndpoints
+{
+    public static void MapPacksEndpoints(this WebApplication app, WorldHost host, PackLibrary packs)
+    {
+        app.MapGet("/packs", () => packs.All().Select(Describe).ToList());
+
+        app.MapGet("/extraordinary/presentation", () => host.Current.Presentation ?? WorldPresentation.Empty);
+    }
+
+    private static PackResponse Describe(PackEntry entry) => entry.Pack is { } pack
+        ? new PackResponse(pack.Id, pack.Version, pack.Name, pack.Description, entry.BuiltIn, pack.Requires, pack.Replaces, [.. pack.Blocks.Select(b => b.Key)], null)
+        : new PackResponse(entry.Id, 0, entry.Id[(entry.Id.IndexOf(':') + 1)..], "", entry.BuiltIn, [], [], [], entry.Error);
+}

@@ -35,6 +35,7 @@ public sealed record PeriodDefinition(
     LivingWorld.Domain.Health.DiseaseRules? Disease = null,
     LivingWorld.Domain.Climate.ClimateRules? Climate = null,
     LivingWorld.Domain.Crime.TheftRules? Theft = null,
+    LivingWorld.Simulation.Packs.Presentation.WorldPresentation? Presentation = null,
     LivingWorld.Simulation.Wildlife.WildlifeScenario? Wildlife = null,
     LivingWorld.Domain.Economy.GranaryRules? Granary = null);
 
@@ -116,6 +117,9 @@ public static class PeriodDefinitionValidator
         if (!theftResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(theftResult.Error!);
 
+        var presentationResult = LivingWorld.Simulation.Packs.Presentation.PresentationLoader.Load(System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject()); // #106: efeitos e formas, com ou sem pacote
+        if (!presentationResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(presentationResult.Error!);
         var wildlifeResult = LivingWorld.Simulation.Wildlife.WildlifeScenarioLoader.Load(json, economyResult.Value!); // #167
         if (!wildlifeResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(wildlifeResult.Error!);
@@ -135,7 +139,7 @@ public static class PeriodDefinitionValidator
             mapResult.Value!, population, behaviorResult.Value!, economyResult.Value!, cityResult.Value!, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
             extraordinaryResult.Value!, emergenceResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
-            diseaseResult.Value, climateResult.Value, theftResult.Value, wildlifeResult.Value, granaryResult.Value));
+            diseaseResult.Value, climateResult.Value, theftResult.Value, presentationResult.Value, wildlifeResult.Value, granaryResult.Value));
     }
 
     private static Result<LivingWorld.Domain.Population.AppearanceRules?> ParseAppearance(string json) =>

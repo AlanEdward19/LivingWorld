@@ -50,10 +50,10 @@ func test_the_channel_asks_to_skip_the_snapshot_the_server_repeats_on_open_and_a
 	eq(transport.channels[0].skip_first_snapshot, true, "o canal descarta o snapshot de abertura sem ler")
 	transport.channels[0].push(Fx.delta(2, 3)) # o delta que escapou entre a assinatura e o canal: lacuna
 	await tree.process_frame
-	eq(applied, [1, 2], "o replay traz o que faltou")
+	eq(applied, [1, 2, 3], "o replay traz o que faltou e o delta que mostrou a lacuna entra depois (#679)")
 
 
-func test_gap_triggers_replay_and_discards_delta() -> void:
+func test_gap_triggers_replay_and_the_early_delta_waits_its_turn() -> void:
 	var setup := _online()
 	var transport = setup[0]
 	var stream = setup[1]
@@ -66,8 +66,8 @@ func test_gap_triggers_replay_and_discards_delta() -> void:
 
 	eq(transport.count_calls("GET /visual/replay"), 1, "uma chamada de replay")
 	check(transport.calls.any(func(c): return "sinceSequence=0" in c and "sinceMs=36000000" in c), "replay parte do último cursor aplicado")
-	eq(Fx.sequences(applied), [1, 2], "o delta fora de ordem não foi aplicado diretamente")
-	eq(int(stream.cursor.sequence), 2)
+	eq(Fx.sequences(applied), [1, 2, 3], "o delta fora de ordem não foi aplicado diretamente: esperou o replay (#679)")
+	eq(int(stream.cursor.sequence), 3)
 
 
 func test_channel_drop_reconnects_and_replays() -> void:

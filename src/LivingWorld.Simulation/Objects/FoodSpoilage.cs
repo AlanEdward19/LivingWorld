@@ -368,6 +368,12 @@ public static class FoodSpoilage
         rules.Serving() && use.Produces is not { Count: > 0 } && (use.UntilFull is not null
             || rules.NightServes && RestedWake.NightLine(world, "hunger") is { } night && use.DurationMin <= night.MaxMin && RestedWake.NightWake(world, npc, ms)); // #386: na madrugada, sem a refeição (só o uso curto), o lanche leva a sobra pronta em vez da crua
 
+    /// <summary>#341: a ceia: em casa, na hora de deitar, o uso curto vem antes da refeição inteira (<c>bedtime.topUp</c>) e leva a sobra pronta, como na madrugada: sem isto, quem ia deitar comia a crua com a
+    /// sobra na geladeira. Só muda o prato (<see cref="Served"/>): o peso (<see cref="Priority"/>) segue preferindo a mesa a quem ainda pode sentar.</summary>
+    private static bool Supper(WorldState world, SpoilageRules rules, Npc npc, ObjectUseDef use, long ms) =>
+        rules.NightServes && rules.Serving() && use.Produces is not { Count: > 0 } && RestedWake.NightLine(world, "hunger") is { } night && use.DurationMin <= night.MaxMin
+        && CriticalNeeds.RulesOf(world)?.Bedtime?.TopUp == true && CriticalNeeds.AtHomeNow(world, npc) && Rhythm.WantsBed(world, npc, ms);
+
     /// <summary>#358 (AD-303): o fogão cozinha para quantos comem. O uso que produz um alimento com <c>perEater</c> no dado (a refeição) faz <c>perEater</c> porções por morador vivo da casa
     /// (arredondado para cima, ao menos uma), até o que o catálogo rende; o que ele gasta cai na mesma proporção (arredondado para o mais perto, ao menos uma unidade: o fogão profissional do casal
     /// faz as duas com uma crua, e segue rendendo mais que o simples). Quem mora só não faz três porções e deixa duas envelhecendo na geladeira; o casal segue cozinhando para dois. O mesmo uso se nada muda (sem o dado, a casa grande, o uso que não cozinha). Só lê o mundo.</summary>
@@ -403,7 +409,7 @@ public static class FoodSpoilage
     public static ObjectUseDef Served(WorldState world, Npc npc, ObjectUseDef use, long ms)
     {
         use = Portioned(world, npc, use); // #358: o fogão cozinha para quantos comem
-        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || !Serves(world, rules, npc, use, ms) || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return use;
+        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || !Serves(world, rules, npc, use, ms) && !Supper(world, rules, npc, use, ms) || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return use;
         UseConsume[]? plate = null;
         for (int k = 0; k < consumes.Count; k++)
         {
