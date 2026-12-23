@@ -255,7 +255,7 @@ internal static class CourtSession
         if (guilty)
         {
             degree = Decide(world, crime, priors, gravity, rng);
-            if (degree >= SentenceDegree.Jail && crime.Witnesses <= 1 && !crime.Caught && rng.NextDouble() < rules.AppealChance
+            if (degree >= SentenceDegree.Jail && CanAppeal(crime) && (crime.Appeal == true || rng.NextDouble() < rules.AppealChance)
                 && JudgeFor(world, ctx, city, crime, except: judge?.Id.Value ?? -1) is { } second)
             {
                 via = "apelacao";
@@ -291,6 +291,9 @@ internal static class CourtSession
             case SentenceDegree.Execution: NpcDeath.Apply(world, ctx, accused, WorldEventKind.Executed); return;
         }
     }
+
+    /// <summary>Só a prova fraca se discute de novo: até uma testemunha e sem flagrante.</summary>
+    internal static bool CanAppeal(CrimeCase crime) => crime.Witnesses <= 1 && !crime.Caught;
 
     private static void Jail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, double gravity)
     {
@@ -349,6 +352,16 @@ internal static class CourtSession
         return got;
     }
 
+    /// <summary>A casa de todo preso, dia a dia: se quem ficou não tem um dia de comida nem quem ganhe salário, a cidade compra.</summary>
+    private static void SupportHome(WorldState world, Npc held, long now)
+    {
+        if (held.Household is not { } id || world.FindHousehold(id) is not { Members.Count: > 1 } home || world.FindActiveCity(held.City) is not { } city
+            || home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) >= home.Members.Count) return;
+        foreach (var member in home.Members)
+            if (member != held.Id && world.FindNpc(member) is { IsAlive: true, Employer: not null } && !world.Crime!.Holds(member.Value)) return;
+        Relief(world, held, city, now);
+    }
+
     // --- perdão e fora da lei ---
 
     /// <summary>O pedido de perdão: a chance sobe com o vínculo do juiz (parente vale inteiro), a boa fama e o que a família paga (só se
@@ -376,6 +389,15 @@ internal static class CourtSession
         };
         ctx.LogEvent(WorldEventKind.Pardoned, $"{convict.Id.Value}|{judge.Id.Value}|{caseId}|{Name(degree)}|{Name(less)}|{fee}", Theft.SourceName);
         return less;
+    }
+
+    /// <summary>O pedido de perdão do banido escondido, feito por quem o conduz: a mesma conta do pedido da família. Devolve se foi perdoado.</summary>
+    internal static bool Petition(WorldState world, TickContext ctx, Npc npc, WorldRng rng)
+    {
+        var court = world.Crime!.Court!;
+        if (court.OutlawOf(npc.Id.Value) is not { } outlaw || court.CustodyOf(npc.Id.Value) is not { } held) return false;
+        JudgeOutlaw(world, ctx, court, outlaw, held, rng, petition: true);
+        return court.OutlawOf(npc.Id.Value) is null;
     }
 
     /// <summary>O banido que voltou, diante da corte: perdoado, fica; senão é banido de novo (ou, só no pedido da família, segue escondido).</summary>
@@ -414,6 +436,7 @@ internal static class CourtSession
         long now = ctx.CurrentTick;
         if (court.Bonds.Count > 0) CourtCustody.ReturnBonds(world, court, now);
         CourtCustody.PayDebts(world, court, now);
+        if (court.Wards is { Count: > 0 }) CourtCustody.SendHome(world, court);
         if (court.Custody.Count == 0 && court.Outlaws.Count == 0) return;
         var rng = ctx.OneShot($"court-day-{day}");
         foreach (var held in court.Custody.ToList()) Watch(world, ctx, court, held, courtDay, now, rng);
@@ -431,6 +454,7 @@ internal static class CourtSession
     {
         var rules = world.CrimeRules!.CourtOn!;
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) { court.Custody.Remove(held); return; }
+        if (held.Kind is CustodyKind.Awaiting or CustodyKind.Sentence) SupportHome(world, npc, now);
         var outlaw = court.OutlawOf(held.Npc);
         switch (held.Kind)
         {

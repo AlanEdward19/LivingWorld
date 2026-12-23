@@ -17,6 +17,9 @@ public sealed record PlayerCommandRequest(PlayerCommandKind Kind, long? NpcId = 
     long? Quantity = null, Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
     CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null);
 
+/// <summary>O que a interação fez, com a sessão de conversa aberta e a pose.</summary>
+public sealed record InteractedView(string Kind, long Id, string Verb, long Quantity, long Value, long? SessionId, PlayerPose? Pose, string? Outcome, string? Note);
+
 /// <summary>AD-197c: o tempo visto pelo jogador. <c>Rhythm</c>: Fast, RealTime, Accelerated ou Manual; <c>CanSkip</c>: pode dormir
 /// acelerado ou acelerar (só quem joga sozinho); <c>Skipping</c>/<c>Sleeping</c>/<c>UntilMs</c>: o pulo em curso;
 /// <c>LastWakeReason</c>: o que encerrou o último (golpe, fogo, fome, sede, chamado, hora, descansado, outro jogador, comando).
@@ -40,7 +43,8 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int Seq = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long AtMs = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.QueueView>? Queue = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null);
 
 /// <summary>A resposta de um comando: status HTTP (200, 400, 404, 409) e o corpo (sucesso) ou o erro.</summary>
 public sealed record PlayerReply(int Status, object? Body, string? Error)
@@ -395,7 +399,8 @@ public sealed partial class PlayerCommandGateway(
             npc.Fine?.Seq ?? 0, // #248: o último número de comando de andar que o motor aplicou; o cliente reaplica os seguintes
             world.CurrentDate.TotalMilliseconds, // #248: o instante de mundo (ms) desta pose
             LivingWorld.Simulation.Objects.ObjectUsage.QueueOf(world, npc), // #255: a fila de ações do corpo
-            LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs)); // #259: o último fato social do corpo, para o aviso curto
+            LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs), // #259: o último fato social do corpo, para o aviso curto
+            LivingWorld.Simulation.Players.PlayerCustody.View(world, npc)); // #165: preso, por quê e quanto falta
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>
@@ -444,7 +449,7 @@ public sealed partial class PlayerCommandGateway(
             session = conversations.StartConversation(other, world.NeedsRules, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
                 null, ctx, LivingWorld.Api.Conversation.ConversationEndpoints.ExpireAfterTicks).Session?.SessionId;
         }
-        return new { done.Kind, done.Id, done.Verb, done.Quantity, done.Value, sessionId = session, pose = PoseOf(world, playerId), done.Outcome, done.Note };
+        return new InteractedView(done.Kind, done.Id, done.Verb, done.Quantity, done.Value, session, PoseOf(world, playerId), done.Outcome, done.Note);
     }
 
     /// <summary>#243: as árvores tocadas (cortadas em parte ou até o toco) com a madeira que cada uma tem agora: o que o cliente desenha em
@@ -485,7 +490,7 @@ public sealed partial class PlayerCommandGateway(
                 floor,
                 buildingId = PlayerGround.InsideBuilding(world, npc),
                 crowdLimit = world.Players.CellCrowd,
-                mask = PlayerGround.Mask(world, floor, npc.Interior?.Building, at, radius),
+                mask = PlayerGround.Mask(world, floor, npc.Interior?.Building, at, radius, npc),
             };
         }
     }

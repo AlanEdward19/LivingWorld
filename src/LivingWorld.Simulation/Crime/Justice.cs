@@ -452,6 +452,12 @@ internal static class Justice
         if (!npc.IsAlive) return;
         if (npc.Union?.AffairWith is { } lover && world.FindNpc(new NpcId(lover)) is { Union: { } theirs } other && theirs.AffairWith == npc.Id.Value)
             other.SetUnion(theirs with { AffairWith = null });
+        if (npc.ControllerId is not null) // quem conduzia fica sem corpo e pode tomar outro: o banido que voltar não é mais dele
+        {
+            LivingWorld.Simulation.Players.PossessionWill.Release(world, npc, ctx.CurrentTick);
+            LivingWorld.Simulation.Players.PossessionContest.End(world, npc, ctx.CurrentTick);
+            npc.ReleaseController();
+        }
         npc.LeaveWorld(world.CurrentDate);
         long bundle = world.CrimeRules!.Justice.BanishBundleCoin ?? world.TheftRules.MaxCoinTaken;
         var keeper = Keeper(world, npc);

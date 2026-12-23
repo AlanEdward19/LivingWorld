@@ -158,9 +158,7 @@ internal static class Kidnapping
     public static bool Hold(WorldState world, Npc npc, long now)
     {
         if (world.Crime?.CaptivityOf(npc.Id.Value) is not { } held) return false;
-        var cell = new CellCoord(held.HoldX, held.HoldY);
-        if (npc.CurrentLocation != cell) npc.MoveTo(cell, now);
-        if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentAction(ActionType.Sleep, now);
+        CourtCustody.StayPut(world, npc, new CellCoord(held.HoldX, held.HoldY), now);
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
         bool hungry = npc.HungerAt(now) <= urgent, thirsty = npc.ThirstAt(now) <= urgent;
@@ -256,7 +254,7 @@ internal static class Kidnapping
         long now = ctx.CurrentTick;
         var rules = world.CrimeRules!;
         long caseId = held.CaseId;
-        if (outcome == "morte" && victim is { IsAlive: true }) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+        if (outcome == "morte" && victim is { IsAlive: true }) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: offender?.Id);
         bool alive = victim is { IsAlive: true };
         var heldAt = victim?.CurrentLocation; // #145: o lugar do cativeiro, antes de voltar para casa
 
