@@ -7,7 +7,7 @@ motor**: é o período `scenarios/periods/sandbox-casal.json`. Decisão: AD-218.
 ## O período (dados)
 - `Presentation.QuickStart: true`: o cartão (`GET /periods` → `card.quickStart`) vira o botão **Sandbox: casal** no título, que cria e
   abre o mundo direto (semente nova a cada criação); o assistente de "Novo mundo" não o lista. O arquivo é embutido na API
-  (`DefaultPeriodSeeder.DataPeriodIds`) e uma versão nova entra no repositório de períodos quando o arquivo muda.
+  (todo arquivo de `scenarios/periods` com `Presentation.Name`) e uma versão nova entra no repositório de períodos quando o arquivo muda.
 - `AuthoredHouseholds`: Marina (32) e Rafael (35), casados, uma casa; o comerciante, o filho dele (Paulo, 27, ofício `reparos` na loja, #431), o marceneiro e (#272) três vizinhos. `InitialPopulation` 0: ninguém mais. A cidade (`Cities`) é a
   "Jardim das Acácias", autorada, porque sem população sorteada nenhuma cidade seria criada.
 - `Cells`: o mapa 24×24 é **autorado e plano** (terreno 1, altitude 0, sem água); o gerador espalhava 10% de água e a casa não achava lote.
