@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Llm;
@@ -39,7 +40,7 @@ public static class Crossing
         var powers = PowersOf(world, npc.Id);
         var capsule = new TravelerCapsule(crossing, link?.HomeSeed ?? world.Seed, link?.Home ?? npc.Id, world.Seed, npc.Id, world.PeriodId,
             world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Of(npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
-            link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers);
+            link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, link?.Waiting);
 
         var coin = npc.Wallet;
         if (coin.Amount > 0 && npc.TryDebitWallet(coin).IsSuccess) world.BurnCirculatingMoney(ctx, coin, "multiverse-departure");
@@ -65,20 +66,22 @@ public static class Crossing
 
     /// <summary>A travessia nunca chegou (queda no meio): a pessoa volta a si onde estava.</summary>
     public static Npc Undo(WorldState world, TickContext ctx, AbsentPerson absent) =>
-        Resume(world, ctx, absent.InTransit ?? throw new InvalidOperationException("travessia já registrada"), world.FindNpc(absent.Home)!);
+        Resume(world, ctx, absent.InTransit ?? throw new InvalidOperationException("travessia já registrada"), world.FindNpc(absent.Home)!, []);
 
     /// <summary>Põe a pessoa neste universo. Quem já teve um corpo aqui (é daqui, ou já esteve) o retoma; senão ganha identidade nova, e
     /// se a mesma pessoa vive aqui os dois coexistem, ligados pelo vínculo. A cópia que uma linha fez de um visitante tem a mesma casa que
     /// ele, mas não o corpo: esse espera o original.</summary>
-    public static Npc Arrive(WorldState world, TickContext ctx, TravelerCapsule capsule)
+    /// <param name="lost">Recebe o que ela levava, no corpo ou na cabeça, e não existe aqui.</param>
+    public static Npc Arrive(WorldState world, TickContext ctx, TravelerCapsule capsule, List<LeftBehind>? lost = null)
     {
+        lost ??= [];
         var state = world.TouchMultiverse();
         NpcId? known = capsule.HomeSeed == world.Seed && capsule.SplitAt is null ? capsule.Home
             : state.Travelers.LastOrDefault(t => t.HomeSeed == capsule.HomeSeed && t.Home == capsule.Home && t.SplitAt == capsule.SplitAt && world.FindNpc(t.Body) is { IsAway: true, DeathDate: null })?.Body;
-        if (known is { } id && world.FindNpc(id) is { IsAway: true, DeathDate: null } own) return Resume(world, ctx, capsule, own);
+        if (known is { } id && world.FindNpc(id) is { IsAway: true, DeathDate: null } own) return Resume(world, ctx, capsule, own, lost);
 
         var samePerson = SamePerson(world, capsule);
-        var body = TravelerBody.Rebuild(world, capsule, world.NextNpcIdAndAdvance(), null, samePerson);
+        var body = TravelerBody.Rebuild(world, capsule, world.NextNpcIdAndAdvance(), null, samePerson, lost, out var waiting);
         body.MoveTo(ArrivalSpot.For(world, body).Cell, ctx.CurrentTick);
         world.AddNpc(body);
         foreach (var bond in capsule.Bonds)
@@ -86,13 +89,13 @@ public static class Crossing
                 world.ImportRelationship(new RelationshipKey(body.Id, new NpcId(to)), Moved(bond.Feeling, world, capsule));
         Remember(world, capsule, body, samePerson);
         body.MarkArrived(ctx.CurrentTick);
-        Settled(world, ctx, body, capsule, null);
+        Settled(world, ctx, body, capsule, null, lost);
 
         NpcId? counterpart = Counterpart(world, capsule);
         bool atHome = capsule.HomeSeed == world.Seed && capsule.SplitAt is null;
         if (atHome) state.CameBack(capsule.Home); // o corpo de casa foi retomado sem ele: a ausência acabou aqui, e ele é, daqui em diante, este corpo
-        state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, atHome ? body.Id : capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt));
-        Told(ctx, body, capsule, counterpart);
+        state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, atHome ? body.Id : capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt, waiting));
+        Told(world, ctx, body, capsule, counterpart, lost);
         return body;
     }
 
@@ -105,25 +108,25 @@ public static class Crossing
         return capsule.HomeSeed == world.Seed && capsule.SplitAt is null && !world.Multiverse.IsAbsent(capsule.Home) && world.FindNpc(capsule.Home) is { IsAway: false, DeathDate: null } home ? home.Id : null;
     }
 
-    private static Npc Resume(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc own)
+    private static Npc Resume(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc own, List<LeftBehind> lost)
     {
         var state = world.TouchMultiverse();
         var samePerson = SamePerson(world, capsule);
-        var body = TravelerBody.Rebuild(world, capsule, own.Id, own, samePerson);
+        var body = TravelerBody.Rebuild(world, capsule, own.Id, own, samePerson, lost, out var waiting);
         if (own.Wallet.Amount > 0) body.CreditWallet(own.Wallet); // o que lhe coube enquanto esteve fora
         world.ReplaceAwayNpc(body);
         Remember(world, capsule, body, samePerson);
-        Settled(world, ctx, body, capsule, own);
+        Settled(world, ctx, body, capsule, own, lost);
         state.CameBack(own.Id);
-        if (state.LinkOf(own.Id) is { } link) state.Arrived(link with { CrossingId = capsule.CrossingId, ArrivedAtMs = world.CurrentDate.TotalMilliseconds });
-        Told(ctx, body, capsule, state.LinkOf(own.Id)?.Counterpart);
+        if (state.LinkOf(own.Id) is { } link) state.Arrived(link with { CrossingId = capsule.CrossingId, ArrivedAtMs = world.CurrentDate.TotalMilliseconds, Waiting = waiting });
+        Told(world, ctx, body, capsule, state.LinkOf(own.Id)?.Counterpart, lost);
         LateReturn.Apply(world, ctx, body, LateReturn.ByPlayer);
         body.Reappear();
         return body;
     }
 
     /// <summary>O que vale para qualquer chegada: dinheiro e carga entram nas contas daqui, e o corpo volta a ser simulado.</summary>
-    private static void Settled(WorldState world, TickContext ctx, Npc body, TravelerCapsule capsule, Npc? own)
+    private static void Settled(WorldState world, TickContext ctx, Npc body, TravelerCapsule capsule, Npc? own, List<LeftBehind> lost)
     {
         if (capsule.Coin > 0)
         {
@@ -131,7 +134,7 @@ public static class Crossing
             body.CreditWallet(new Money(capsule.Coin));
         }
         if (body.IsCarrying) world.RecordResourceProduced(new ResourceType(body.CarriedResourceId), body.CarriedQuantity);
-        Powers(world, ctx, capsule, body, own);
+        Powers(world, ctx, capsule, body, own, lost);
         body.ConfigureNeedDecay(world.NeedsRules, ctx.CurrentTick);
         HomeLife.Seed(world, body);
         MortalitySystem.CoverUntilNextSweep(world, ctx, body);
@@ -151,9 +154,13 @@ public static class Crossing
     /// <summary>O poder vai com o corpo, no ponto em que estava, quando as leis daqui o conhecem (o descritor existe no cenário); o que um objeto
     /// dá só vem com o objeto. Os laços sobrenaturais com quem ficou, não. De volta a <paramref name="own"/>, o poder que as leis de lá não
     /// conheciam o esperou aqui.</summary>
-    private static void Powers(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc body, Npc? own)
+    private static void Powers(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc body, Npc? own, List<LeftBehind> lost)
     {
-        if (!world.Extraordinary.Enabled) return;
+        if (!world.Extraordinary.Enabled)
+        {
+            Pocket(world, capsule, false, lost);
+            return;
+        }
         long now = world.CurrentDate.TotalMilliseconds, away = now - capsule.LeftAtMs, waitedMs = own?.AwaySinceMs is { } since ? now - since : 0;
         if (own is not null) PowerAbsence.KeepDoses(world, own, waitedMs);
         PowerAbsence.BringDoses(world, body.Id, capsule.Powers?.Doses, away);
@@ -163,11 +170,12 @@ public static class Crossing
             .Union(waited, StringComparer.Ordinal).Union((home?.PowerIds ?? []).Except(capsule.Powers?.KnownPowers ?? [], StringComparer.Ordinal), StringComparer.Ordinal).ToList();
         if (powers.Count == 0)
         {
+            Pocket(world, capsule, false, lost);
             if (home is not null) world.RemoveExtraordinaryCarrier(body.Id); // perdeu lá o que tinha
             return;
         }
         var carried = capsule.Carrier ?? home!;
-        var pocket = capsule.Carrier is not null && TravelerBody.SameWords(world, capsule) ? carried.DimensionalPocket : null;
+        var pocket = Pocket(world, capsule, true, lost);
         foreach (var kept in pocket ?? []) world.RecordResourceProduced(new ResourceType(kept.ResourceId), kept.Quantity);
         PowerAbsence.Arrive(world, ctx, body, carried with
         {
@@ -185,6 +193,20 @@ public static class Crossing
             LuckCurseUntilTick = 0,
         }, capsule.Carrier is null ? waitedMs : away);
         foreach (string power in left) ExtraordinaryStateSystem.Lose(world, ctx, body, power, "artifact:ficou"); // o objeto não existe aqui
+    }
+
+    /// <summary>O que o viajante guardava fora do mundo, nos recursos daqui; sem poder que o guarde (<paramref name="holds"/>) ou sem par, fica para trás.</summary>
+    private static List<DimensionalPocketEntry>? Pocket(WorldState world, TravelerCapsule capsule, bool holds, List<LeftBehind> lost)
+    {
+        if (capsule.Carrier?.DimensionalPocket is not { } kept) return null;
+        bool sameWords = TravelerBody.SameWords(world, capsule);
+        if (holds && sameWords) return [.. kept];
+        var words = sameWords ? null : WordTranslation.Between(capsule, world.Multiverse?.Rules.Words);
+        var here = new SortedDictionary<int, long>();
+        foreach (var (resource, quantity) in kept)
+            if (!holds || words is null) lost.Add(new LeftBehind(LeftBehind.Resource, resource, words?.NameOfResource(resource), quantity));
+            else if (TravelerBody.ResourceHere(words, world, resource, quantity, lost) is { } id) here[id] = here.GetValueOrDefault(id) + quantity;
+        return here.Count == 0 ? null : [.. here.Select(r => new DimensionalPocketEntry(r.Key, r.Value))];
     }
 
     /// <summary>Uma pessoa só tem uma memória: ficam as que o corpo daqui já tinha e entram as que ele ainda não tem.</summary>
@@ -249,7 +271,8 @@ public static class Crossing
         return world.FindNpc(capsule.Home) is { DeathDate: null } here && here.BirthDate.TotalMilliseconds <= until ? here.Id : null;
     }
 
-    private static void Told(TickContext ctx, Npc body, TravelerCapsule capsule, NpcId? counterpart) =>
+    /// <summary>O fato da chegada; onde os catálogos se correspondem, com o que ficou para trás.</summary>
+    private static void Told(WorldState world, TickContext ctx, Npc body, TravelerCapsule capsule, NpcId? counterpart, List<LeftBehind> lost) =>
         ctx.LogEvent(WorldEventKind.TravelerArrived, string.Create(CultureInfo.InvariantCulture,
-            $"{body.Id.Value}|{capsule.CrossingId}|{counterpart?.Value ?? -1}|{capsule.Coin}"), sourceSystem: SourceSystem);
+            $"{body.Id.Value}|{capsule.CrossingId}|{counterpart?.Value ?? -1}|{capsule.Coin}{(lost.Count > 0 && WordTranslation.Between(capsule, world.Multiverse!.Rules.Words) is not null ? "|" + WordTranslation.Log(lost) : "")}"), sourceSystem: SourceSystem);
 }

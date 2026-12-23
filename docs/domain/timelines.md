@@ -89,10 +89,10 @@ E o passado continua não sendo confiável — dentro de cada linha, a história
 degradando em relato. Um viajante que volta a uma linha 50 anos depois encontra livros que
 contradizem a própria memória, e não tem como provar nada.
 
-Conquistadores que operam entre linhas, artefatos que ramificam ao serem usados e cultos
-que veneram uma linha perdida saem tudo do mesmo mecanismo.
+Conquistadores entre linhas, artefatos que ramificam ao serem usados e cultos de uma linha perdida saem do mesmo mecanismo.
 
 ## Ver também
+- [timelines-words.md](timelines-words.md) — ofício, habilidade e carga de quem vem de outro período
 - [historical-memory.md](historical-memory.md) — inércia histórica e degradação do passado
 - [powers.md](powers.md) — custo, rolagem e falha valem para qualquer potência
 - [time-and-ticks.md](time-and-ticks.md) — relógio, snapshot e agendamento
