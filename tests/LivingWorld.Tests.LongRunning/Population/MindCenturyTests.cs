@@ -14,7 +14,7 @@ public class MindCenturyTests
         public override string ToString() => $"{Mean:F4} [{Low:F4}, {High:F4}]";
     }
 
-    public sealed record Recorded(int Seeds, int Years, Band StarvedPerThousandPersonYears, Band HungryShare, Band WorkHoursPerAdultYear);
+    public sealed record Recorded(int Seeds, int Years, Band StarvedPerThousandPersonYears, Band HungryShare, Band WorkHoursPerAdultYear, Band TraitSpread);
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -32,7 +32,7 @@ public class MindCenturyTests
         string path = Path.Combine(Root(), "tests", "baselines", "mind-century.json");
         if (Environment.GetEnvironmentVariable("LW_RECORD_MIND_CENTURY") == "1")
             File.WriteAllText(path, JsonSerializer.Serialize(new Recorded(DefaultVillageCentury.Seeds, DefaultVillageCentury.CenturyYears, BandOf(StarvedRate), BandOf(r => r.Mind.HungryShare),
-                BandOf(r => r.Mind.WorkHoursPerAdultYear)), Json) + "\n");
+                BandOf(r => r.Mind.WorkHoursPerAdultYear), BandOf(r => r.Mind.TraitSpread[^1])), Json) + "\n");
         return JsonSerializer.Deserialize<Recorded>(File.ReadAllText(path))!;
     });
 
@@ -51,6 +51,16 @@ public class MindCenturyTests
     [Fact, Trait("Category", "Scenario")]
     public void Work_hours_per_adult_year_stay_in_the_recorded_band() =>
         InBand("horas de trabalho por adulto-ano", r => r.Mind.WorkHoursPerAdultYear, Baseline.Value.WorkHoursPerAdultYear);
+
+    /// <summary>#150: a gente não fica toda igual: ao fim de cem anos o desvio dos traços está na faixa registrada e não caiu nem um décimo do
+    /// que era na fundação.</summary>
+    [Fact, Trait("Category", "Scenario")]
+    public void Personalities_stay_as_varied_after_a_century()
+    {
+        InBand("desvio dos traços dos adultos no ano 100", r => r.Mind.TraitSpread[^1], Baseline.Value.TraitSpread);
+        double founded = DefaultVillageCentury.Runs.Average(r => r.Mind.TraitSpread[0]), now = DefaultVillageCentury.Runs.Average(r => r.Mind.TraitSpread[^1]);
+        Assert.True(now >= 0.9 * founded, $"desvio dos traços: {founded:F2} na fundação, {now:F2} em cem anos");
+    }
 
     private static void InBand(string what, Func<DefaultVillageCentury.Run, double> measure, Band recorded)
     {

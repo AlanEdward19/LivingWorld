@@ -141,6 +141,28 @@ public class PersonalityDriftTests
             if (TraitDrift.TraitOf(parent.Personality, i) is > 0 and < 100) Assert.Equal(TraitDrift.TraitOf(born, i), TraitDrift.TraitOf(parent.Nature, i));
     }
 
+    /// <summary>Quem nasce em cinco anos de vinte vilas tem os mesmos traços, em média e em desvio, com a mudança pela vida ligada e desligada.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Newborns_are_drawn_alike_with_the_drift_on_and_off()
+    {
+        var (on, off) = (Newborns(Rules), Newborns(NoDrift));
+        Assert.True(on.Count > 1000 && off.Count > 1000, $"poucos nascidos: {on.Count / 10} e {off.Count / 10}");
+        double Mean(List<int> x) => x.Average();
+        double Spread(List<int> x) => Math.Sqrt(x.Average(v => (v - Mean(x)) * (v - Mean(x))));
+        double error = Rules.BirthSpread * Math.Sqrt(1.0 / on.Count + 1.0 / off.Count);
+        Assert.True(Math.Abs(Mean(on) - Mean(off)) <= 3 * error, $"média {Mean(on):F2} contra {Mean(off):F2} (erro {error:F2})");
+        Assert.True(Math.Abs(Spread(on) - Spread(off)) <= 3 * error, $"desvio {Spread(on):F2} contra {Spread(off):F2} (erro {error:F2})");
+
+        static List<int> Newborns(PersonalityRules rules) => ParallelSeeds.Map(1, 20, seed =>
+        {
+            var (world, clock) = Village(seed, rules);
+            var founders = world.Npcs.Select(n => n.Id).ToHashSet();
+            clock.Run(world, 5 * world.Calendar.HoursPerYear);
+            return world.Npcs.Where(n => n.IsAlive && !founders.Contains(n.Id) && n.AgeYears(world.CurrentDate) < 5).SelectMany(n => Traits(n.Nature)).ToList();
+        }).SelectMany(x => x).ToList();
+    }
+
     [Fact]
     [Trait("Speed", "Slow")]
     public void Turning_each_part_off_changes_the_world()

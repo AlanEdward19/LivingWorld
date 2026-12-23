@@ -31,8 +31,8 @@ public static class DefaultVillageCentury
 
     /// <summary>#163: o que a mente faz com a vila em cem anos: mortes de fome e de sede por pessoa-ano e, no primeiro dia de cada mês,
     /// que parte das horas das pessoas passa em fome crítica (<see cref="NeedDistressTally.Critical"/>) e, #146, quantas horas
-    /// o adulto de 16 a 64 anos trabalha por ano.</summary>
-    public sealed record MindOutcome(int Starved, double PersonYears, double HungryShare, double WorkHoursPerAdultYear);
+    /// o adulto de 16 a 64 anos trabalha por ano; #150, o desvio dos traços dos adultos em cada década (média dos dez traços).</summary>
+    public sealed record MindOutcome(int Starved, double PersonYears, double HungryShare, double WorkHoursPerAdultYear, double[] TraitSpread);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -161,6 +161,7 @@ public static class DefaultVillageCentury
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
         double hours = 0, hungry = 0, adultHours = 0, worked = 0;
+        var spread = new List<double> { TraitSpreadOf(real) };
         for (int year = 1; year <= CenturyYears; year++)
         {
             if (tally is not null && year <= FamilyLifeScenarioTests.Years)
@@ -177,6 +178,7 @@ public static class DefaultVillageCentury
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;
+            if (year % 10 == 0) spread.Add(TraitSpreadOf(real));
             if (year == SkillByAgeScenarioTests.Years && seed <= SkillByAgeScenarioTests.Seeds)
                 skill = SkillByAgeScenarioTests.CurveOf(real, start);
             if (year == DefaultVillageSeed42.GenerationsYears)
@@ -197,7 +199,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, new MindOutcome(counter.Starved, alive.Skip(1).Zip(alive, (a, b) => (a + b) / 2.0).Sum(), hungry / hours, worked / adultHours * real.Calendar.HoursPerYear));
+            skill, children60, employed60, new MindOutcome(counter.Starved, alive.Skip(1).Zip(alive, (a, b) => (a + b) / 2.0).Sum(), hungry / hours, worked / adultHours * real.Calendar.HoursPerYear, [.. spread]));
 
         void RunMonth()
         {
@@ -215,6 +217,16 @@ public static class DefaultVillageCentury
             }
             clock.Run(real, real.Calendar.HoursPerMonth - real.Calendar.HoursPerDay);
         }
+    }
+
+    private static double TraitSpreadOf(WorldState world)
+    {
+        var adults = world.AliveNpcIndex.Alive.Where(n => n.AgeYears(world.CurrentDate) >= 18).Select(n => n.Personality).ToList();
+        return Enumerable.Range(0, 10).Average(trait =>
+        {
+            double mean = adults.Average(p => (double)Domain.Population.TraitDrift.TraitOf(p, trait));
+            return Math.Sqrt(adults.Average(p => Math.Pow(Domain.Population.TraitDrift.TraitOf(p, trait) - mean, 2)));
+        });
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>
