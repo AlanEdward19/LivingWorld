@@ -260,4 +260,19 @@ public sealed class WaterErrandTests
         if (field is not null) Assert.Contains(field, read.Error);
         else Assert.Equal(json.Contains("MaxWalkHours") ? 2 : (int?)null, read.Value?.Water?.MaxWalkHours);
     }
+
+    /// <summary>#202: o mundo gravado antes da regra (sem os campos no JSON) abre igual, sem a regra, e volta a gravar o mesmo JSON.</summary>
+    [Fact]
+    public void A_world_saved_before_the_rule_reopens_without_it_and_writes_the_same_json()
+    {
+        var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 7);
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(LivingWorld.Simulation.Core.WorldSnapshot.Serialize(world))!.AsObject();
+        Assert.True(saved.Remove("PresenceRules"), "o mundo de hoje grava a regra");
+        saved.Remove("Encounters");
+
+        var reopened = LivingWorld.Simulation.Core.WorldSnapshot.Deserialize(saved.ToJsonString());
+
+        Assert.Null(reopened.PresenceRules);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(saved, System.Text.Json.Nodes.JsonNode.Parse(LivingWorld.Simulation.Core.WorldSnapshot.Serialize(reopened))));
+    }
 }
