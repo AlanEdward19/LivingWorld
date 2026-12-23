@@ -1,0 +1,124 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Invention;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Simulation.Behavior.Resolvers;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Tests.Unit.Invention;
+
+/// <summary>#176: a pescaria como ida de verdade na hora livre e o peixe como comida própria: horas registradas, estrago e valor dele.</summary>
+public class FishingOutingTests
+{
+    private static readonly InventionRules On = new CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules);
+    private static readonly ResourceType Fish = new(On.Cargo!.FishResourceId);
+
+    private static (WorldState World, WorldClock Clock, TickContext Ctx) NewWorld(ulong seed = 1)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed, inventionRules: On);
+        return (world, clock, new TickContext(world, world.Rng, world.Scheduler));
+    }
+
+    private static Household ByTheWater(WorldState world) => world.Households.OrderBy(h => h.Id.Value)
+        .First(h => Fishing.WaterCellsNear(world.Map, h.Location, world.InventionRules!.WaterObservationRadius) > 0
+            && Fishing.Freest(world, h, world.InventionRules) is not null);
+
+    private sealed record Days(long AtWater, long Recorded, long FreeElsewhere, long Produced, long InWorld, long Eaten);
+
+    /// <summary>Vinte dias de quem pesca pela casa (ou de quem pescaria, sem a peça): horas à beira d'água, horas registradas e horas à toa.</summary>
+    private static Days Live(bool craft)
+    {
+        var (world, clock, ctx) = NewWorld();
+        var home = ByTheWater(world);
+        var npc = Fishing.Freest(world, home, world.InventionRules!)!;
+        home.Withdraw(new ResourceType(1), home.Stock.GetValueOrDefault(new ResourceType(1)) - (3L * home.Members.Count));
+        if (craft) InventionWorldTests.GiveCraft(world, npc);
+        Fishing.Month(world, ctx);
+        long water = 0, idle = 0;
+        for (int hour = 0; hour < 20 * world.Calendar.HoursPerDay; hour++)
+        {
+            clock.Tick(world);
+            if (FishingOuting.AtShore(world, npc)) water++;
+            else if (npc.CurrentAction is ActionType.Idle or ActionType.Socialize) idle++;
+        }
+        int i = world.Invention!.FisherIndex(npc.Id.Value);
+        long inWorld = world.Households.Sum(h => h.Stock.GetValueOrDefault(Fish)) + world.Invention.CarriedTotal(Fish.Id) + world.Invention.GroundTotal(Fish.Id);
+        return new Days(water, i < 0 ? 0 : world.Invention.Fishers![i].HoursEver, idle, world.ResourceProduced.GetValueOrDefault(Fish),
+            inWorld + world.InventionTally.FishSpoiled, world.ResourceConsumed.GetValueOrDefault(Fish));
+    }
+
+    [Fact]
+    public void Fishing_takes_hours_out_of_the_free_time_and_they_are_recorded_on_the_person()
+    {
+        var with = Live(craft: true);
+        var without = Live(craft: false);
+        Assert.Equal(0, without.Recorded + without.AtWater + without.Produced);
+        Assert.True(with.Recorded > 0 && Math.Abs(with.Recorded - with.AtWater) <= 20, $"registradas {with.Recorded} h, à beira d'água {with.AtWater} h");
+        Assert.True(with.FreeElsewhere < without.FreeElsewhere, $"à toa ou conversando: pescando {with.FreeElsewhere} h, sem pescar {without.FreeElsewhere} h");
+        Assert.True(with.Produced > 0 && with.Eaten > 0, $"{with}");
+        Assert.Equal(with.Produced, with.InWorld + with.Eaten);
+    }
+
+    [Fact]
+    public void Fish_spoils_day_by_day_at_its_own_rate_while_the_grain_stays()
+    {
+        var (world, _, _) = NewWorld();
+        var home = world.Households.OrderBy(h => h.Id.Value).First();
+        foreach (var npc in world.Npcs) npc.TryDebitWallet(npc.Wallet); // ninguém compra: só o estrago
+        home.Deposit(Fish, 1000);
+        long grain = home.Stock.GetValueOrDefault(new ResourceType(1));
+        FishingOuting.Day(world, new TickContext(world, world.Rng, world.Scheduler));
+        double kept = 1 - (On.Cargo!.FishSpoilagePmPerDay / 1000.0);
+        Assert.InRange(home.Stock.GetValueOrDefault(Fish), (1000 * kept) - 1, (1000 * kept) + 1);
+        Assert.Equal(grain, home.Stock.GetValueOrDefault(new ResourceType(1)));
+    }
+
+    [Fact]
+    public void Fish_the_house_does_not_eat_is_sold_to_neighbours_at_its_own_price()
+    {
+        var (world, _, _) = NewWorld();
+        var home = world.Households.OrderBy(h => h.Id.Value).First();
+        long coins = world.Npcs.Sum(n => n.Wallet.Amount), before = home.Members.Sum(m => world.FindNpc(m)!.Wallet.Amount);
+        home.Deposit(Fish, home.Members.Count + 6);
+        long price = FishingOuting.PriceIn(world, home.City);
+        FishingOuting.Day(world, new TickContext(world, world.Rng, world.Scheduler));
+        long sold = world.InventionTally.FishSold;
+        Assert.True(sold > 0);
+        Assert.Equal(before + (sold * price), home.Members.Sum(m => world.FindNpc(m)!.Wallet.Amount));
+        Assert.Equal(coins, world.Npcs.Sum(n => n.Wallet.Amount));
+        Assert.NotEqual(LivingWorld.Simulation.Crime.Theft.PriceOf(world, home.City, Fish.Id), price);
+    }
+
+    [Fact]
+    public void Fish_price_rises_when_the_water_empties()
+    {
+        var (world, _, _) = NewWorld();
+        var home = ByTheWater(world);
+        foreach (var w in world.Workplaces) if (w.Prices.ContainsKey(new ResourceType(1))) w.SetPrice(new ResourceType(1), 10);
+        long full = FishingOuting.PriceIn(world, home.City);
+        world.Invention!.Fish[0] = world.Invention.Fish[0] with { Grams = 0 };
+        Assert.True(FishingOuting.PriceIn(world, home.City) > full);
+    }
+
+    [Fact]
+    public void Fish_is_eaten_before_the_grain()
+    {
+        var (world, _, _) = NewWorld();
+        var home = world.Households.OrderBy(h => h.Id.Value).First();
+        Assert.Equal(1, FoodResolver.ResolveMeal(world, home).Id);
+        home.Deposit(Fish, 1);
+        Assert.Equal(Fish, FoodResolver.ResolveMeal(world, home));
+        Assert.Equal(home.Stock.GetValueOrDefault(new ResourceType(1)) + 1, world.EconomyRules.FoodIn(home.Stock));
+    }
+
+    [Fact]
+    public void World_without_the_rule_has_only_one_food()
+    {
+        var (world, _) = ScenarioRunner.Create(1);
+        Assert.Equal(0, world.EconomyRules.FreshFoodResourceId);
+        Assert.DoesNotContain("FreshFoodResourceId", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+    }
+}
