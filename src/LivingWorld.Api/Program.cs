@@ -87,6 +87,9 @@ if (world is null)
 
 var worldsDirectory = worldDataSource is (":memory:" or "") ? null :
     builder.Configuration["WorldsDirectory"] ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "worlds");
+// #106: os pacotes do jogador, um por subpasta, ao lado do banco
+var packLibrary = new LivingWorld.Api.Packs.PackLibrary(builder.Configuration["PacksDirectory"]
+    ?? (worldDataSource is (":memory:" or "") ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "packs")));
 var savedWorlds = new SavedWorldLibrary(worldsDirectory, worldSink);
 world = savedWorlds.Initialize(world, worldRepository);
 
@@ -218,6 +221,7 @@ app.MapGet("/world/info", () =>
     {
         name = world.Name,
         periodId = world.PeriodId,
+        packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
         technologyAxes = world.EmergenceRules.AxisNames,
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
         scale = new
@@ -300,10 +304,12 @@ app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints();
 app.MapWorldStartEndpoints();
-app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost);
+app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary);
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, restored => new WorldClock(
     ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink));
-app.MapWorldPreviewEndpoints();
+app.MapWorldPreviewEndpoints(packLibrary);
+LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
+LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapDesignEndpoints(worldHost);
 LivingWorld.Api.Visual.Observable.EntityEndpoints.MapEntityEndpoints(app, worldHost); // AD-170: ficha genérica por tipo
