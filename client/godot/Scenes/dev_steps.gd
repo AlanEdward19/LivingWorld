@@ -1440,6 +1440,15 @@ static func run(app: Node, steps: Array) -> void:
 					app.store.roads[cell].snow_cm = fake.snow_cm
 				app.store.climate_changed.emit()
 				app.world_view._mark_ground()
+			"air": # só captura (#926): o ar do tempo de agora: `air:VENTO_MS,DE_GRAUS,MOLHADO_PM` (ex.: `air:0,0,700` névoa parada; `air:8,270,0` vento de oeste)
+				var air := arg.split(",")
+				app.store.climate = app.store.climate.duplicate()
+				app.store.climate.weather = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
+				app.store.climate.weather.merge({"wind": float(air[0]), "wind_from": float(air[1]) if air.size() > 1 else 0.0,
+					"wet_pm": int(air[2]) if air.size() > 2 else 0, "drought": false, "heat_wave": false}, true)
+				app.store.climate_changed.emit()
+				await app.get_tree().process_frame
+				print("air: névoa=", app.world_view.mist.level, " fumaça=", app.world_view.buildings.smoke_push)
 			"near": # câmera bem perto de um morador na rua (LOD "perto": ferramenta, objeto e rosto)
 				var id := _street_npc(app)
 				if id >= 0:
