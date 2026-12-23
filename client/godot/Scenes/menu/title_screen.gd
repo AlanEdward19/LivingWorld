@@ -75,7 +75,7 @@ func set_quick_starts(periods: Array) -> void:
 	for item in periods:
 		var card: Dictionary = item.get("card", {}) if item is Dictionary else {}
 		if bool(card.get("quickStart", false)):
-			offered.append([String(item.periodId), String(card.get("name", item.periodId))])
+			offered.append([String(item.periodId), String(card.get("name", item.periodId)), _packs_note(card)])
 	while quick_rows.size() > maxi(offered.size(), 1):
 		var extra: HBoxContainer = quick_rows.pop_back()
 		quick_ids.pop_back()
@@ -85,8 +85,7 @@ func set_quick_starts(periods: Array) -> void:
 	for i in offered.size():
 		if i >= quick_rows.size():
 			_quick_row(offered[i][0], offered[i][1])
-		else:
-			_fill_quick_row(i, offered[i][0], offered[i][1])
+		_fill_quick_row(i, offered[i][0], offered[i][1], offered[i][2])
 	if offered.is_empty(): # nenhum período de início rápido: a vaga some (só acontece com um servidor sem nenhum)
 		quick_rows[0].visible = false
 	focus_default()
@@ -109,7 +108,15 @@ func _quick_row(id: String, label: String) -> void:
 	_fill_quick_row(quick_rows.size() - 1, id, label)
 
 
-func _fill_quick_row(index: int, id: String, label: String) -> void:
+## #812: os pacotes com que o mundo já vem, e onde mudá-los.
+static func _packs_note(card: Dictionary) -> String:
+	var names: PackedStringArray = []
+	for pack in card.get("packs", []):
+		names.append(String(pack.name))
+	return "" if names.is_empty() else "\nVem com: %s. Para tirar ou pôr pacotes, escolha-o em Novo mundo." % ", ".join(names)
+
+
+func _fill_quick_row(index: int, id: String, label: String, packs_note := "") -> void:
 	var row := quick_rows[index]
 	var main := quick_buttons[index]
 	var fresh := quick_new_buttons[index]
@@ -120,8 +127,8 @@ func _fill_quick_row(index: int, id: String, label: String) -> void:
 	main.text = label
 	main.disabled = id == ""
 	fresh.disabled = id == ""
-	main.tooltip_text = "" if id == "" else "Volta ao seu %s salvo (ou cria um, se ainda não há)." % label
-	fresh.tooltip_text = "" if id == "" else "Começa outro %s do zero; o salvo continua em Meus mundos." % label
+	main.tooltip_text = "" if id == "" else "Volta ao seu %s salvo (ou cria um, se ainda não há)." % label + packs_note
+	fresh.tooltip_text = "" if id == "" else "Começa outro %s do zero; o salvo continua em Meus mundos." % label + packs_note
 	for connection in main.pressed.get_connections():
 		main.pressed.disconnect(connection.callable)
 	for connection in fresh.pressed.get_connections():
