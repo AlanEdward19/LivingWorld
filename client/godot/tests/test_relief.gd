@@ -211,6 +211,7 @@ func test_the_keys_open_the_section_and_the_cave_and_give_the_view_back() -> voi
 	var app = await _hilly_app()
 	check(await wait_until(func(): return Grid.hilly() and app.world_view.mines.caves.size() == 1), "o relevo e a boca da gruta chegaram")
 	var under = app.underground
+	check(not under.is_processing() and not under.is_processing_input(), "fechado desde o começo: nada roda por quadro")
 	_key(app, KEY_U)
 	check(await wait_until(func(): return under._camera.current), "U abre o corte e a vista passa para ele")
 	eq(under.state, Underground.SECTION, "é o corte")

@@ -45,6 +45,9 @@ func _init() -> void:
 	name = "Underground"
 	add_child(_drawn)
 	add_child(_camera)
+
+
+func _ready() -> void: # o motor liga os dois ao entrar na árvore: fechado, nada roda
 	set_process(false)
 	set_process_input(false)
 
