@@ -118,7 +118,8 @@ public static class DistortionEngine
             payload.Tick,
             payload.MoralSeed,
             payload.DistanceFromFact,
-            payload.Kind);
+            payload.Kind,
+            origin.Location); // nenhum operador de distorção muda o lugar: é o que o relato diz
     }
 
     public static double DistanceFromFact(

@@ -50,13 +50,13 @@ public static class BeliefAssimilationService
             importance: (int)Math.Round(confidence * 100),
             originTick: tick,
             participants: belief.Value.AttributedParticipants,
-            location: PlaceOf(world, belief.Value.Kind, originFactId) ?? listener?.CurrentLocation ?? default,
+            location: PlaceOf(world, belief.Value) ?? listener?.CurrentLocation ?? default,
             canonicalImportanceThreshold: canonicalImportanceThreshold,
             kind: belief.Value.Kind);
 
         return new AssimilationOutcome(true, confidence, AssimilatedReason);
     }
     /// <summary>#145: o perigo do relato é onde o relato diz que foi (o centro da cidade), não onde o ouvinte estava ao ouvir.</summary>
-    private static CellCoord? PlaceOf(WorldState world, KnowledgeKind kind, FactId fact) =>
-        kind == KnowledgeKind.Danger && world.FindFact(fact)?.Location is { } city ? world.FindCity(city)?.Location : null;
+    private static CellCoord? PlaceOf(WorldState world, LivingWorld.Domain.History.Distortion.DistortedReport report) =>
+        report is { Kind: KnowledgeKind.Danger, Place: { } city } ? world.FindCity(city)?.Location : null;
 }

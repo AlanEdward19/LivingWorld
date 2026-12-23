@@ -103,7 +103,8 @@ public sealed partial class WorldState
         IReadOnlyList<NpcId> participants, CellCoord location, int canonicalImportanceThreshold,
         LivingWorld.Domain.Cognition.KnowledgeKind kind = LivingWorld.Domain.Cognition.KnowledgeKind.None, NpcId? subject = null)
     {
-        var memory = new NpcMemory(_nextMemoryId++, ownerId, category, content, importance, originTick, participants, location, kind, subject);
+        var memory = new NpcMemory(_nextMemoryId++, ownerId, category, content, importance, originTick, participants, location,
+            kind == LivingWorld.Domain.Cognition.KnowledgeKind.None ? null : kind, subject);
         if (importance >= canonicalImportanceThreshold)
             _canonicalMemories.Add(memory);
         else
@@ -123,7 +124,7 @@ public sealed partial class WorldState
             index = [];
             foreach (var list in new[] { _canonicalMemories, _volatileMemories })
                 foreach (var memory in list)
-                    if (memory.Kind != LivingWorld.Domain.Cognition.KnowledgeKind.None)
+                    if (memory.Kind is not null)
                     {
                         if (!index.TryGetValue(memory.OwnerId.Value, out var owned)) index[memory.OwnerId.Value] = owned = [];
                         owned.Add(memory);

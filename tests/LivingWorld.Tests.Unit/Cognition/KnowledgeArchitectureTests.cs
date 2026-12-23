@@ -64,6 +64,45 @@ public class KnowledgeArchitectureTests
         Assert.NotEmpty(TextReads($"class Mutant {{ {member} }}"));
     }
 
+    // ---------------- ninguém sabe o que não viveu nem ouviu (mutação das fases 10 e 11) ----------------
+
+    private static readonly string[] TruthMembers = ["Facts", "FindFact", "HistoryTruthQuery", "HistoryTruthGateway"];
+
+    /// <summary>Quem grava memória, ou recorda e monta o que a decisão sabe, não lê a verdade do mundo.</summary>
+    [Fact]
+    public void Nothing_that_writes_or_recalls_a_memory_reads_the_truth_of_the_world()
+    {
+        string root = Path.Combine(RepoRoot(), "src", "LivingWorld.Simulation");
+        var writers = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Select(f => (File: Path.GetFileName(f), Text: File.ReadAllText(f)))
+            .Where(f => HandlesMemory(f.Text) && f.File != "WorldState.History.cs") // o dono dos dois livros
+            .ToList();
+
+        Assert.True(writers.Count >= 8, $"achou só {writers.Count} arquivos que lidam com memória");
+        Assert.Empty(writers.SelectMany(w => TruthReads(w.Text).Select(r => $"{w.File}: {r}")));
+    }
+
+    /// <summary>Mutação: copiar o estado global para a memória de alguém reprova no mesmo portão.</summary>
+    [Theory]
+    [InlineData("void F(WorldState w, Npc n) { foreach (var f in w.Facts) w.AddNpcMemory(n.Id, default, f.Payload, 90, f.Tick, [], default, 50); }")]
+    [InlineData("void F(WorldState w, Npc n, FactId id) => w.AddNpcMemory(n.Id, default, w.FindFact(id).Payload, 90, 1, [], default, 50);")]
+    [InlineData("void F(WorldState w, Npc n, FactId id) => w.AddNpcMemory(n.Id, default, HistoryTruthQuery.GetFact(w, id).Value.Payload, 90, 1, [], default, 50);")]
+    public void Copying_the_truth_into_a_memory_fails_the_gate(string member)
+    {
+        string mutant = $"class Mutant {{ {member} }}";
+        Assert.True(HandlesMemory(mutant));
+        Assert.NotEmpty(TruthReads(mutant));
+    }
+
+    private static bool HandlesMemory(string source) =>
+        source.Contains("AddNpcMemory(", StringComparison.Ordinal) || source.Contains("TypedMemoriesOf(", StringComparison.Ordinal)
+        || source.Contains("PsycheMechanic.Remember(", StringComparison.Ordinal);
+
+    private static IEnumerable<string> TruthReads(string source) =>
+        CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>()
+            .Select(n => n.Identifier.Text).Where(TruthMembers.Contains);
+
     private static IEnumerable<string> TextReads(string source)
     {
         foreach (var node in CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes())

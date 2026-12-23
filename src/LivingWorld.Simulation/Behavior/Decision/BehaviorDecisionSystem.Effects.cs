@@ -594,7 +594,7 @@ public sealed partial class BehaviorDecisionSystem
                 + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality)
                 + 20.0 * chance
                 + leaning.AppealToward(world, npc, other, affection, tick)
-                + (stranger ? bonds.StrangerPull * outgoing : 0.0);
+                + (stranger ? bonds.StrangerPullOrDefault * outgoing : 0.0);
             if (stranger && (appeal > newFaceAppeal || (appeal == newFaceAppeal && newFace is not null && other.Id.Value < newFace.Id.Value)))
             {
                 newFaceAppeal = appeal;
@@ -642,7 +642,7 @@ public sealed partial class BehaviorDecisionSystem
             LivingWorld.Simulation.Objects.HomeLife.WeighBond(world, best, npc, nowMs);
         }
         if (outgoing > 0 && newFace is not null && newFace.Id != best.Id
-            && (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(npc.Id.Value ^ (long)(salt >> 1)) >> 11) * (1.0 / (1UL << 53)) < outgoing * bonds.GreetChance)
+            && (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(npc.Id.Value ^ (long)(salt >> 1)) >> 11) * (1.0 / (1UL << 53)) < outgoing * bonds.GreetChanceOrDefault)
         {
             LivingWorld.Simulation.Population.Family.RelationshipSystem.Bond(world, world.FamilyRules, bonds, tick, npc, newFace, sameHousehold: false, type);
             LivingWorld.Simulation.Population.Family.RelationshipSystem.Bond(world, world.FamilyRules, bonds, tick, newFace, npc, sameHousehold: false, type);
