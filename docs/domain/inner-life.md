@@ -42,6 +42,12 @@ estabilidade emocional amplifica e prolonga as negativas; a extroversão amplifi
 solidão. Valência e ativação são derivadas. Grande perda deixa marca: −2 de estabilidade
 emocional para sempre; casar dá +1 (a personalidade muda devagar com a vida).
 
+**Luto pela pessoa, não só pelo parentesco** (#146): na família, o afeto que se tinha por quem morreu multiplica o luto, de 0,4 (nenhum)
+a 1,6 (o maior), com 1 em 70, a média entre parentes da vila (`GriefByAffection`, `GriefReferenceAffection`; 0 desliga). O luto declarado
+dura três meias-vidas (`MourningDays`, 360 dias): dali em diante a pessoa trabalha o que trabalharia sem a morte. Medido em
+`WidowhoodTests`, cada pessoa contra ela mesma sem a morte. Nenhuma regra diz se um humor é bom ou mau, e um dia sem acontecimento não
+escreve emoção em ninguém (`EmotionArchitectureTests`).
+
 ## Onde muda o que o NPC faz (consumidores)
 - **Rotina**: no dia em que o luto ou a vergonha pesam, não vai trabalhar ou não sai para
   conversar (um sorteio por pessoa e dia contra o recolhimento, que cai com o luto).
