@@ -1,0 +1,127 @@
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.History.Distortion;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Books;
+using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Narrative;
+using LivingWorld.Simulation.Scenarios;
+
+namespace LivingWorld.Tests.Unit.Hosting;
+
+/// <summary>#62, fatias B e C: eventos marcantes, os documentos de cada um e a marca de versões que se contradizem.</summary>
+public class AdminHistoryTests
+{
+    private static readonly AdminAccess Admin = AdminAccess.TryGrant("t", "t", "alguém")!;
+
+    private static WorldState World() => ScenarioRunner.Create(3, historyRules: HistoryRules.Default).World;
+
+    private static City NewCity(WorldState world)
+    {
+        var city = new City(world.NextCityId(), ScenarioRunner.DefaultVillageLocation, 0, null, AggregatePopulationPool.Empty);
+        world.AddCity(city);
+        return city;
+    }
+
+    private static Fact NewFact(WorldState world, double significance = 0.9, long tick = 5)
+    {
+        var fact = new Fact(world.NextFactIdAndAdvance(), tick, WorldEventKind.Death, [world.Npcs[0].Id, world.Npcs[1].Id], null, significance, "p");
+        world.AddFact(fact);
+        return fact;
+    }
+
+    private static ReportState Tell(WorldState world, City city, Fact fact, int hops, TransmissionMediumType medium = TransmissionMediumType.OralTradition)
+    {
+        var report = new ReportState(world.NextReportIdAndAdvance(), fact.Id, city.Id, medium, hops, 0.9, 7, 7);
+        world.RegisterReport(report);
+        CanonSlotManager.Admit(city, report, world.HistoryRules, 7);
+        return report;
+    }
+
+    [Fact]
+    public void Two_communities_with_incompatible_versions_bring_both_documents_and_the_divergence_mark()
+    {
+        var world = World();
+        City here = NewCity(world), there = NewCity(world);
+        var fact = NewFact(world);
+        Tell(world, here, fact, hops: 0);
+        Tell(world, there, fact, hops: 40); // boca a boca: 1 em 4 recontos distorce
+        string hash = WorldSnapshot.CanonicalHash(world), aside = WorldSnapshot.VolatileHash(world);
+
+        var detail = AdminHistory.Event(world, Admin, fact.Id).Value!;
+
+        Assert.True(detail.Divergent);
+        Assert.Equal((fact.Tick, fact.Significance), (detail.Fact.Tick, detail.Fact.Significance));
+        Assert.Equal([here.Id.Value, there.Id.Value], detail.Documents.Select(d => d.Community!.Value));
+        Assert.Equal([1, 2], detail.Documents.Select(d => d.Version!.Value));
+        Assert.All(detail.Documents, d => Assert.Equal(("report", nameof(TransmissionMediumType.OralTradition), 7L, true), (d.Type, d.Medium, d.Tick, d.InCanon)));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(aside, WorldSnapshot.VolatileHash(world));
+    }
+
+    [Fact]
+    public void Communities_that_tell_the_same_version_do_not_diverge()
+    {
+        var world = World();
+        var fact = NewFact(world);
+        Tell(world, NewCity(world), fact, hops: 0);
+        Tell(world, NewCity(world), fact, hops: 0);
+
+        var detail = AdminHistory.Event(world, Admin, fact.Id).Value!;
+
+        Assert.False(detail.Divergent);
+        Assert.Equal([1, 1], detail.Documents.Select(d => d.Version!.Value));
+    }
+
+    [Fact]
+    public void Books_chronicles_and_reports_that_left_the_canon_are_attached_with_their_origin()
+    {
+        var world = World();
+        var city = NewCity(world);
+        Fact fact = NewFact(world), other = NewFact(world);
+        var report = Tell(world, city, fact, hops: 0, TransmissionMediumType.Book);
+        Tell(world, city, other, hops: 0);
+        world.AddBook(new Book(world.NextBookIdAndAdvance(), report.Id, null, true, 9, null));
+        city.SetCanonSlots([]);
+        var chronicles = new ChronicleGenerationSystem();
+        chronicles.GenerateChronicle(world, null, 0, 100);
+        chronicles.GenerateChronicle(world, null, 100, 200); // janela sem o fato
+
+        var detail = AdminHistory.Event(world, Admin, fact.Id, chronicles).Value!;
+
+        Assert.Equal(["report", "book", "chronicle"], detail.Documents.Select(d => d.Type));
+        Assert.False(detail.Documents[0].InCanon);
+        Assert.True(detail.Documents[1].Lost);
+        Assert.Equal(city.Id.Value, detail.Documents[1].Community);
+        Assert.Equal(100, detail.Documents[2].Tick);
+        Assert.Null(detail.Documents[2].Version);
+    }
+
+    [Fact]
+    public void Notable_events_come_by_significance_then_tick_then_id()
+    {
+        var world = World();
+        long from = 1_000_000; // só os fatos deste teste
+        var facts = new[] { NewFact(world, 0.6, from + 9), NewFact(world, 0.9, from + 8), NewFact(world, 0.9, from + 7), NewFact(world, 0.9, from + 7), NewFact(world, 0.2, from) };
+
+        IEnumerable<long> Ids(double min, long tick, int? take) => AdminHistory.Notable(world, Admin, min, tick, take).Value!.Select(f => f.Id);
+
+        Assert.Equal(new[] { 2, 3, 1, 0 }.Select(i => facts[i].Id.Value), Ids(0.5, from, null));
+        Assert.Equal(new[] { 1, 0 }.Select(i => facts[i].Id.Value), Ids(0.5, from + 8, null));
+        Assert.Equal([facts[2].Id.Value], Ids(0, from, 1));
+        Assert.False(AdminHistory.Notable(world, Admin, 0, 0, 0).IsSuccess);
+        Assert.False(AdminHistory.Notable(world, Admin, 0, 0, AdminHistory.MaxTake + 1).IsSuccess);
+        Assert.False(AdminHistory.Notable(world, Admin, double.NaN, 0, 1).IsSuccess);
+    }
+
+    [Fact]
+    public void An_unknown_fact_fails_and_the_truth_lists_every_fact()
+    {
+        var world = World();
+        var fact = NewFact(world);
+        Assert.False(AdminHistory.Event(world, Admin, new FactId(999_999)).IsSuccess);
+        Assert.Equal(world.Facts.Count, AdminHistory.Truth(world, Admin, 0).Value!.Count);
+        Assert.Contains(AdminHistory.Truth(world, Admin, 5).Value!, f => f.Id == fact.Id.Value);
+    }
+}

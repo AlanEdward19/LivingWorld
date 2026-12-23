@@ -323,7 +323,7 @@ app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro
 app.MapCosmosEndpoints(worldHost); // #688: o universo do mundo (só com o bloco Cosmos)
 app.MapObservationScopeEndpoints(worldHost);
-app.MapAdminEndpoints(worldHost, simulationHost);
+app.MapAdminEndpoints(worldHost, simulationHost, chronicles);
 simulationHost.OnPauseExpired = pause =>
 {
     using var scope = app.Services.CreateScope();

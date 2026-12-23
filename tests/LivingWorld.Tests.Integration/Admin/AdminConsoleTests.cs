@@ -65,17 +65,29 @@ public class AdminConsoleTests
             .Where(e => e.RoutePattern.RawText!.StartsWith("/admin", StringComparison.Ordinal))
             .SelectMany(e => e.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Select(m => (m, e.RoutePattern.RawText!)))
             .ToList();
-        Assert.True(routes.Count >= 5, "esperava as rotas /admin/*");
+        Assert.True(routes.Count >= 9, "esperava as rotas /admin/*");
 
-        var anonymous = factory.CreateClient();
+        var open = await OpenTo(factory.CreateClient(), routes);
+        Assert.True(open.Count == 0, $"sem token, responderam: {string.Join(", ", open)}");
+
+        // Par de mutação: com a autorização fora do caminho (aqui, o token certo), a mesma varredura acusa todas as rotas.
+        Assert.Equal(routes.Count, (await OpenTo(AdminClient(factory), routes)).Count);
+    }
+
+    /// <summary>As rotas que respondem qualquer coisa que não seja 403 a este cliente.</summary>
+    private static async Task<List<string>> OpenTo(HttpClient client, IEnumerable<(string Method, string Route)> routes)
+    {
+        var open = new List<string>();
         foreach (var (method, route) in routes)
         {
-            var response = await anonymous.SendAsync(new HttpRequestMessage(new HttpMethod(method), route)
+            string path = System.Text.RegularExpressions.Regex.Replace(route, @"\{[^}]+\}", "1");
+            var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path)
             {
                 Content = method == "POST" ? JsonContent.Create(new { reason = "x", ticksPerSecond = 2 }) : null,
             });
-            Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"{method} {route} respondeu {response.StatusCode} sem token");
+            if (response.StatusCode != HttpStatusCode.Forbidden) open.Add($"{method} {route}");
         }
+        return open;
     }
 
     [Fact]

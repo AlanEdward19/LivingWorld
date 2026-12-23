@@ -27,13 +27,13 @@ public static class HistoryTruthGateway
             if (fact.Tick < fromTick) continue;
             var found = HistoryTruthQuery.GetFact(world, fact.Id);
             if (!found.IsSuccess) continue;
-            var f = found.Value!;
-            facts.Add(new TruthFactView(
-                f.Id.Value, f.Tick, f.Kind.ToString(), f.Participants.Select(p => p.Value).ToList(),
-                f.Location?.Value, f.Significance, f.Payload));
+            facts.Add(ViewOf(found.Value!));
         }
         return Result<IReadOnlyList<TruthFactView>>.Ok(facts);
     }
+
+    internal static TruthFactView ViewOf(Domain.History.Fact f) => new(
+        f.Id.Value, f.Tick, f.Kind.ToString(), f.Participants.Select(p => p.Value).ToList(), f.Location?.Value, f.Significance, f.Payload);
 }
 
 /// <summary>Credencial de motor: só existe se o token apresentado bate com o configurado.
@@ -41,6 +41,13 @@ public static class HistoryTruthGateway
 public sealed class EngineScope
 {
     private EngineScope() { }
+
+    /// <summary>O admin lê a verdade pela própria credencial (#62): o token de motor não abre o console, nem o de admin a rota do motor.</summary>
+    internal static EngineScope For(LivingWorld.Simulation.Hosting.AdminAccess access)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        return new EngineScope();
+    }
 
     public static EngineScope? TryGrant(string? presented, string? configured)
     {

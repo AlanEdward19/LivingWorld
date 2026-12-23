@@ -34,6 +34,15 @@ public sealed class ChronicleGenerationSystem : ISimulationSystem
     /// <summary>Crônicas publicadas até agora (uma por chave `(local, periodStart, periodEnd)`).</summary>
     public IReadOnlyCollection<NarrativeDocument> Chronicles => _published.Values;
 
+    public sealed record PublishedChronicle(CityId? Location, long PeriodStart, long PeriodEnd, NarrativeDocument Document);
+
+    /// <summary>Crônicas publicadas que citam o fato, por ordem de publicação (console de admin, #62).</summary>
+    public IReadOnlyList<PublishedChronicle> About(long factId) => _published
+        .Where(p => p.Value.Claims.Any(c => c.EventIds.Contains(factId)))
+        .OrderBy(p => p.Value.Id.Value)
+        .Select(p => new PublishedChronicle(p.Key.Location, p.Key.PeriodStart, p.Key.PeriodEnd, p.Value))
+        .ToList();
+
     private readonly List<ClaimDiscard> _discarded = new();
 
     /// <summary>Registro dos claims descartados por falta de ancoragem (sem `eventIds`), na ordem em
