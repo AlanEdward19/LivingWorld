@@ -175,7 +175,7 @@ public static class PowerCombat
             return;
         }
         if (!measured) ctx.LogEvent(WorldEventKind.CombatResolved, $"{attacker.Id.Value}|{victim.Id.Value}|{LivingWorld.Domain.Shared.ResolutionResult.Success}", PowerRealtimeSystem.SystemName);
-        if (lethal) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+        if (lethal) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: attacker.Id);
         else
         {
             victim.SetHealth(victim.Health - harm);
