@@ -22,3 +22,6 @@ client/godot/**/*.uid
 artifacts/
 *.zip
 *.pck
+
+# Python dos scripts
+__pycache__/
