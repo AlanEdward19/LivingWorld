@@ -533,10 +533,9 @@ public static class ObservableProjector
     {
         var date = world.CurrentDate;
         int monthsPerSeason = Math.Max(1, world.Calendar.MonthsPerYear / 4);
-        int season = date.Month / monthsPerSeason;
-        if (world.ClimateRules.Weather is { LatitudeDeg: < 0 }) season = (season + 2) % 4; // #269: no hemisfério sul janeiro é verão (a luz do dia do motor já segue a latitude)
+        int season = world.SeasonDate().Month / monthsPerSeason; // #269: no hemisfério sul janeiro é verão
         int region = world.Map.TryGetCell(cell, out _) ? world.Map.RegionOf(cell).Value : -1;
-        int factor = world.ClimateYears.LastOrDefault(y => y.Region.Value == region && y.Year == date.Year)?.FactorMilli ?? 1000;
+        int factor = world.ClimateYears.LastOrDefault(y => y.Region.Value == region && y.Year == world.ClimateYearOf(date.TotalHours))?.FactorMilli ?? 1000;
         double temperature = world.Map.TryGetCell(cell, out _)
             ? Half(EnvironmentTemperatureMechanic.EffectiveTemperature(world, cell, date.TotalHours))
             : 0;
@@ -631,7 +630,7 @@ public static class ObservableProjector
     {
         var global = Climate(world, new CellCoord(world.Map.Width / 2, world.Map.Height / 2));
         long tick = world.CurrentDate.TotalHours;
-        long year = world.CurrentDate.Year;
+        long year = world.ClimateYearOf(tick);
         var regions = world.Map.Regions.Where(r => r.Cells.Count > 0).OrderBy(r => r.Id.Value).Select(region =>
         {
             var center = region.Cells.OrderBy(c => c.X).ThenBy(c => c.Y).First();
