@@ -133,7 +133,7 @@ public class FinePoseTests
         }
         Assert.NotEmpty(travelling);
 
-        arm.Clock.Tick(arm.World, 10 * Minute);
+        arm.Clock.Tick(arm.World, 5_000); // #607: a ida leva segundos e quem chega é decidido na chegada; com um primeiro passo de 10 min a pessoa ficava "em viagem" no destino e a pose no caminho era essa espera
 
         var index = arm.World.AliveNpcIndex;
         Assert.Contains(travelling, n => n.CurrentAction == ActionType.Travel && n.TravelLegTo is not null
