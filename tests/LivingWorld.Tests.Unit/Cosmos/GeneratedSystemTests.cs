@@ -82,21 +82,26 @@ public sealed class GeneratedSystemTests
     {
         var planets = new PlanetaryRules
         {
-            GasRingColor = "#112233",
-            IceRingColor = "#112233",
             RingChance = 1,
-            SpinHours = new(20, 20),
-            ToppledChance = 0,
-            TiltDeg = new(10, 10),
-            TidalLockAu = 0,
-            MoonSpacing = new(3, 3),
-            FirstMoonRadii = new(10, 10),
             MeanComets = 12,
-            MaxComets = 2,
-            CometRadiusKm = new(4, 4),
+            Detail = new()
+            {
+                GasRingColor = "#112233",
+                IceRingColor = "#112233",
+                SpinHours = new(20, 20),
+                ToppledChance = 0,
+                TiltDeg = new(10, 10),
+                TidalLockAu = 0,
+                MoonSpacing = new(3, 3),
+                FirstMoonRadii = new(10, 10),
+                MaxComets = 2,
+                CometRadiusKm = new(4, 4),
+            },
         };
         var bodies = Enumerable.Range(0, 30).SelectMany(s => Of(new CosmosRules { Planets = planets }, (ulong)s).Home.Bodies.Skip(1)).ToList();
-        Assert.All(bodies.Where(b => b.Rings is not null), b => Assert.Equal("#112233", b.Rings!.Color));
+        var rings = bodies.Where(b => b.Rings is not null).ToList();
+        Assert.NotEmpty(rings);
+        Assert.All(rings, b => Assert.Equal("#112233", b.Rings!.Color));
         Assert.All(bodies.Where(b => b.ParentId is null && b.Kind is not BodyKind.Comet && b.Id != "home_world"), b => Assert.Equal((10.0, 20 * 3_600_000L), (b.Spin.TiltDeg, b.Spin.RotationMs)));
         var moons = bodies.Where(b => b.ParentId is { } p && p != "home_world").ToList();
         Assert.Contains(moons, m => m.Id.EndsWith("_2", StringComparison.Ordinal));
@@ -118,9 +123,9 @@ public sealed class GeneratedSystemTests
     [InlineData("""{"Systems":[{"Id":"home","PositionLy":[0,0,0]}]}""", "Cosmos.Systems[0].Id")]
     [InlineData("""{"Systems":[{"Id":"x","PositionLy":[0,0]}]}""", "Cosmos.Systems[0].PositionLy")]
     [InlineData("""{"Stars":{"Classes":[]}}""", "Cosmos.Stars.Classes")]
-    [InlineData("""{"Planets":{"MoonSpacing":{"Min":3,"Max":2}}}""", "Cosmos.Planets.MoonSpacing")]
-    [InlineData("""{"Planets":{"SpinHours":{"Min":0,"Max":2}}}""", "Cosmos.Planets.SpinHours.Min")]
-    [InlineData("""{"Planets":{"GasRingColor":"bege"}}""", "Cosmos.Planets.GasRingColor")]
+    [InlineData("""{"Planets":{"Detail":{"MoonSpacing":{"Min":3,"Max":2}}}}""", "Cosmos.Planets.Detail.MoonSpacing")]
+    [InlineData("""{"Planets":{"Detail":{"SpinHours":{"Min":0,"Max":2}}}}""", "Cosmos.Planets.Detail.SpinHours.Min")]
+    [InlineData("""{"Planets":{"Detail":{"GasRingColor":"bege"}}}""", "Cosmos.Planets.Detail.GasRingColor")]
     [InlineData("""{"Planets":{"Atmospheres":[{"Id":"x","Kinds":["Rocky"],"MolarMassG":20,"MinPressureKPa":1,"MaxPressureKPa":1,"Composition":[{"Gas":"N2","Share":1}],"Colors":["azul"]}]}}""", "Cosmos.Planets.Atmospheres[0].Colors[0]")]
     public void Invalid_block_is_refused_naming_the_field(string block, string field)
     {
