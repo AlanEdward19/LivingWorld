@@ -58,7 +58,7 @@ public class BytesPerNpcPerYearSensorTests
     {
         long ceiling = Ceiling(Recorded().Values);
 
-        Assert.Equal(ceiling, ScenarioRunner.DefaultMaxBytesPerNpcPerYear);
+        Assert.Equal(ScenarioRunner.DefaultMaxBytesPerNpcPerYear, ceiling);
         foreach (var file in new[] { "default.json", "test-civilization.json" })
         {
             var scenario = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", file)))!;
@@ -69,7 +69,8 @@ public class BytesPerNpcPerYearSensorTests
     /// <summary>Regrava as 20 seeds (e a 42 do gate): <c>LW_RECORD_BYTES_PER_NPC_YEAR=1 bash scripts/test.sh --project longrunning
     /// --filter Record_bytes_per_npc_year</c>. Depois, o teto novo vai para os cenários e o <c>ScenarioRunner</c>.</summary>
     [Fact]
-    [Trait("Category", "Report")]
+    [Trait("Category", "Scenario")]
+    [Trait("Category", "Measure")]
     public void Record_bytes_per_npc_year_when_explicitly_requested()
     {
         if (Environment.GetEnvironmentVariable(RecordVariable) != "1") return;
