@@ -308,4 +308,22 @@ public class WorksLabourTests
         Assert.True(busy > dry);
         Assert.Equal(busy + 0.2, PavingDecision.MireOf(world, city, 400), 6);
     }
+
+    /// <summary>Épica #687: o mundo gravado antes das regras da obra reabre com o mesmo hash, e nele elas ficam desligadas.</summary>
+    [Fact]
+    public void A_world_saved_before_these_rules_reopens_with_the_same_hash_and_the_rules_off()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 1);
+        var (removed, same, reopened) = SavedBefore.Reopen(world, "Felling", "Queue", "Favors", "PavingNeed", "WorkSkillId", "WorkSkillPerHour", "WorkSkillGain");
+        Assert.Equal(7, removed);
+        Assert.True(same);
+        var rules = reopened.StreetRules;
+        Assert.True(rules is { Felling: null, Queue: null, Favors: null, PavingNeed: null, WorkSkillId: null, WorkSkillPerHour: null, WorkSkillGain: null });
+        // com as regras desligadas nada novo entra no estado: um ano depois o retrato ainda é o de antes
+        var (off, clock) = MenuWorlds.Load("vila-pequena", 1, r => r.With205Mode("off"));
+        clock.Run(off, off.Calendar.HoursPerYear);
+        var (extra, unchanged, _) = SavedBefore.Reopen(off, "ToolWear", "MudPm", "Favors", "EarlyMinutes", "ToolHome", "ToolShop", "ToolX", "ToolY",
+            "ToolBuy", "ToolShort", "CutBegun", "WorthPm", "Current", "SinceMeal");
+        Assert.Equal((0, true), (extra, unchanged));
+    }
 }

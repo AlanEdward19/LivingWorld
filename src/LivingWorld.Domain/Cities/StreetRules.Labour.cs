@@ -104,16 +104,23 @@ public sealed record PavingNeedRules
 public sealed partial record StreetRules
 {
     /// <summary>#205: as regras do trabalho de obra; cada uma nula = como antes (mesmo hash). <c>LW_205=off</c> desliga todas.</summary>
-    public FellingRules? Felling { get; init; } = new();
-    public WorkQueueRules? Queue { get; init; } = new();
-    public WorkFavorRules? Favors { get; init; } = new();
-    public PavingNeedRules? PavingNeed { get; init; } = new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FellingRules? Felling { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WorkQueueRules? Queue { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WorkFavorRules? Favors { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PavingNeedRules? PavingNeed { get; init; }
 
     /// <summary>#205/#169: a prática de obra (derrubar, levantar parede), uma habilidade própria: cresce por hora trabalhada
     /// (<see cref="WorkSkillPerHour"/>, 10 mil horas para o mestre) e rende até <see cref="WorkSkillGain"/> a mais; nula = sem prática.</summary>
-    public int? WorkSkillId { get; init; } = 12;
-    public double? WorkSkillPerHour { get; init; } = 0.01;
-    public double? WorkSkillGain { get; init; } = 0.5;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? WorkSkillId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? WorkSkillPerHour { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? WorkSkillGain { get; init; }
 
     /// <summary>#205 desligada (<c>LW_205=off</c>, ou uma só: <c>nofelling</c>, <c>noqueue</c>, <c>nofavors</c>, <c>nopaving</c>, <c>noskill</c>).</summary>
     public StreetRules With205Mode(string mode) => mode switch

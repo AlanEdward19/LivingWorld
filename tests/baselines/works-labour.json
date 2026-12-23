@@ -1,0 +1,30 @@
+{
+  "With": {
+    "WorkDaysPerAdultYear": 344.56,
+    "IdleShare": 0.01056,
+    "HomelessPerPersonYear": 0.00024,
+    "StarvedPer1000PersonYears": 0,
+    "MeanDaysByWork": {
+      "casa": 50.4,
+      "oficina": 68.9
+    }
+  },
+  "Without205": {
+    "WorkDaysPerAdultYear": 346.59,
+    "IdleShare": 0.00861,
+    "HomelessPerPersonYear": 2E-05,
+    "StarvedPer1000PersonYears": 0,
+    "MeanDaysByWork": {
+      "casa": 32,
+      "oficina": 38.6
+    }
+  },
+  "BeforeWorks": {
+    "WorkDaysPerAdultYear": 349.46,
+    "IdleShare": 0.005,
+    "HomelessPerPersonYear": 0.0006,
+    "StarvedPer1000PersonYears": 0,
+    "MeanDaysByWork": {}
+  },
+  "TolerancePct": 10
+}
