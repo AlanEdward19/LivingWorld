@@ -137,7 +137,8 @@ public sealed class DeclaredNamesTests : IDisposable
     {
         using var plain = Server();
         var plainClient = plain.CreateClient();
-        string hash = WorldSnapshot.CanonicalHash(await Create(plain, plainClient, await Definition(plainClient, 73203), Period, null));
+        var before = await Create(plain, plainClient, await Definition(plainClient, 73203), Period, null);
+        string hash = WorldSnapshot.CanonicalHash(before);
 
         using var server = Server();
         var client = server.CreateClient();
@@ -152,6 +153,24 @@ public sealed class DeclaredNamesTests : IDisposable
         Assert.Equal("Hortelã", names.Profession(1, Sex.Female)); // nunca "Lavradora", o feminino do nome antigo
         Assert.Equal("Artesão", names.Profession(2));
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+
+        // trocar de mundo aberto troca os nomes, nos dois sentidos
+        var resolver = server.Services.GetRequiredService<PresentationNameResolver>();
+        Assert.Equal(("Lavrador", "Hortelão", "Lavrador"),
+            (resolver.For(before).Profession(1), resolver.For(world).Profession(1), resolver.For(before).Profession(1)));
+    }
+
+    /// <summary>Biografia, diretório, criador, metas, mapa ao vivo e tick: nenhuma tela pode voltar a ler só o período e perder os nomes do mundo.</summary>
+    [Fact]
+    public void Every_screen_asks_for_the_names_of_the_world_and_not_of_the_period()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir!.FullName, "AGENTS.md"))) dir = dir.Parent;
+        var files = Directory.GetFiles(Path.Combine(dir.FullName, "src", "LivingWorld.Api"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")).ToDictionary(f => f, File.ReadAllText);
+        var pattern = new System.Text.RegularExpressions.Regex(@"\.For\([^()]*\bPeriodId\b");
+        Assert.Empty(files.Where(f => pattern.IsMatch(f.Value)).Select(f => Path.GetFileName(f.Key)));
+        Assert.True(files.Values.Sum(text => System.Text.RegularExpressions.Regex.Matches(text, @"(names|resolver|Names\?)\.For\(world").Count) >= 10);
     }
 
     [Fact]

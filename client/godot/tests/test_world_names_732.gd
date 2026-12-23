@@ -72,3 +72,27 @@ func test_the_new_world_names_follow_the_chosen_packs() -> void:
 	await tree.process_frame
 	eq(wizard.professions, {1: "Fazendeiro"}, "soltou o pacote: some")
 	wizard.free()
+
+
+## O pacote do jogador pode não servir no lugar novo (o mesmo número de ofício, por exemplo): o assistente mostra o lugar escolhido, não o anterior.
+func test_a_pack_refused_by_the_new_place_leaves_the_names_of_that_place() -> void:
+	var helper = PacksTest.new()
+	helper.tree = tree
+	var wizard: Control = await helper._wizard({"status": 200, "body": [helper._pack("farol")]})
+	var transport = wizard.api.transport
+	transport.on("GET /periods/oleiros/catalog", func(path: String) -> Dictionary:
+		return {"status": 400, "body": "3 já existe"} if "?packs=" in path else {"status": 200, "body": {"professionIds": [3], "professionNames": {"3": "Oleiro"}, "wardrobe": "antiga"}})
+	transport.on("GET /periods/oleiros", {"status": 200, "body": {}, "text": helper.Menu539.village_definition()})
+	var list: Variant = transport.routes["GET /periods"] # o transporte falso usa a primeira rota que casa: a lista vai por último
+	transport.routes.erase("GET /periods")
+	transport.on("GET /periods", list)
+	wizard.pack_picker.boxes["farol"].button_pressed = true
+	await tree.process_frame
+
+	await wizard.select_period("oleiros")
+	eq(wizard.pack_picker.ids(), ["farol"] as Array[String], "o pacote continua marcado")
+	check(transport.calls.any(func(c: String) -> bool: return "oleiros/catalog?packs=farol" in c), "tentou com ele")
+	eq(wizard.professions, {3: "Oleiro"}, "os ofícios são os do lugar escolhido")
+	eq(wizard.wardrobe, "antiga")
+	check("Oleiro" in wizard.period_info.text and not "Carregando" in wizard.period_info.text, "e o texto também: " + wizard.period_info.text)
+	wizard.free()

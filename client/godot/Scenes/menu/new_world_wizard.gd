@@ -326,7 +326,10 @@ func select_period(id: String) -> void:
 	draft = scenario
 	pack_picker.open_with(_packs_of(draft))
 	var picked: Array[String] = pack_picker.ids()
-	await _load_names(id, null if picked == pack_picker.asked else picked) # #732: o pacote marcado à mão fica ao trocar de lugar
+	var by_hand: bool = picked != pack_picker.asked
+	# #732: o pacote marcado à mão fica ao trocar de lugar; se não serve neste, valem os nomes do lugar sem ele, e a prévia diz a recusa
+	if not await _load_names(id, picked if by_hand else null) and by_hand:
+		await _load_names(id, null)
 	if selected_period != id:
 		return # escolheu outro período enquanto este carregava
 	if draft != "":
@@ -335,12 +338,13 @@ func select_period(id: String) -> void:
 
 
 ## Os nomes de ofício, habilidade e tipo de local do lugar escolhido. #732: com `pack_ids`, os do lugar com estes pacotes.
-func _load_names(id: String, pack_ids: Variant) -> void:
+## Falso só quando o servidor recusou.
+func _load_names(id: String, pack_ids: Variant) -> bool:
 	_names_asked += 1
 	var mine := _names_asked
 	var catalog: Dictionary = await api.period_catalog(id, pack_ids)
 	if selected_period != id or mine != _names_asked:
-		return # a escolha mudou enquanto a resposta vinha
+		return true # a escolha mudou enquanto a resposta vinha
 	if catalog.ok or pack_ids == null: # pacote recusado não troca a época do fundo 3D
 		wardrobe = String(catalog.body.get("wardrobe", "")) if catalog.ok and catalog.body is Dictionary else ""
 	if catalog.ok:
@@ -360,6 +364,7 @@ func _load_names(id: String, pack_ids: Variant) -> void:
 	var card: Dictionary = _card(id)
 	if (catalog.ok or pack_ids == null) and String(card.get("startingTechnology", "")) != "":
 		period_info.text += ("\n" if period_info.text != "" else "") + "Começa com: " + String(card.startingTechnology)
+	return catalog.ok
 
 
 ## #732: marcou ou soltou um pacote: os nomes que ele soma entram (ou saem) das telas do assistente. Recusado, ficam os de antes; a prévia diz por quê.
