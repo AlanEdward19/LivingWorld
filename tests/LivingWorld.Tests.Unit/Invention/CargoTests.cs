@@ -164,7 +164,7 @@ public class CargoTests
     [Fact]
     public void Minds_who_lost_what_leaks_come_to_make_a_container_that_closes()
     {
-        var eager = On with { BaseAttemptChancePm = 1000, FrustrationThresholdMinutes = 30, ManufacturingNoisePm = 0 };
+        var eager = On with { PrototypeNeedsPresence = false, BaseAttemptChancePm = 1000, FrustrationThresholdMinutes = 30, ManufacturingNoisePm = 0 };
         var (world, ctx, _) = NewWorld(eager);
         var npc = Adults(world)[0];
         bool closed = false;
