@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Records;
@@ -15,8 +16,9 @@ public sealed record ColdBlock(byte[]? Bytes, long UpToTick);
 /// partir daqui (<see cref="RestoredWorld"/>) custa dezenas de vezes mais e não precisa de banco nem de trava.</summary>
 public sealed record SnapshotBlocks(WorldSnapshotRecord Record, byte[]? Base, bool OnParent, IReadOnlyList<ColdBlock> Cold);
 
-/// <summary>Uma gravação já serializada, à espera do banco.</summary>
-public sealed record PreparedSnapshot(long Tick, SnapshotWrite Write, long? BaseTick, IReadOnlyList<WorldEvent> Events, byte[]? Cold, WorldState World)
+/// <summary>Uma gravação já serializada, à espera do banco. <paramref name="Instants"/>: a regra da poda naquele tick (nula sem o multiverso).</summary>
+public sealed record PreparedSnapshot(long Tick, SnapshotWrite Write, long? BaseTick, IReadOnlyList<WorldEvent> Events, byte[]? Cold,
+    WorldCalendar Calendar, InstantRules? Instants)
 {
     /// <summary>Quanto os eventos desta gravação ocupam (texto e colunas fixas, aproximado).</summary>
     public long EventBytes => Events.Sum(e => 40L + e.Payload.Length + (e.SourceSystem?.Length ?? 0));
