@@ -69,12 +69,16 @@ internal static class AirInvention
         var belief = InventionSystem.Belief(rules, usable, skill, rng, air: true);
         // quem não tem ofício erra também o quanto o vento e o fogo erguem
         double eye = rules.JudgmentNoisePm / 1000.0 * (100 - skill) / 100.0;
+        // a rajada e o peso de lado só se aprendem vendo uma peça voar ou perdendo uma: antes disso ninguém os põe na conta
+        bool green = known.Count == 0 && mind.Failures == 0;
         var judged = rules with
         {
             Air = air with
             {
                 LiftPm = Math.Max(0, (int)(air.LiftPm * (1 + eye * (rng.NextDouble() * 2 - 1)))),
                 FireHeatK = Math.Max(0, (int)(air.FireHeatK * (1 + eye * (rng.NextDouble() * 2 - 1)))),
+                GustPm = green ? 1000 : air.GustPm,
+                TiltPm = green ? 1000 : air.TiltPm,
             },
         };
         long riderG = InventionSystem.RiderKg(npc, rules) * 1000L;
