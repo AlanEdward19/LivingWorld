@@ -9,6 +9,7 @@ const Debris := preload("res://Scenes/render/rift_debris.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
+const WaitLine := preload("res://Scenes/incursion_wait.gd")
 
 const POLL_IDLE := 10.0 ## segundos entre as perguntas sem incursão, e com uma à vista
 const POLL_ACTIVE := 1.5
@@ -40,6 +41,7 @@ var _city: City
 var _debris: Debris
 var _light: DirectionalLight3D
 var _hum: AudioStreamPlayer
+var _wait: WaitLine
 var _tint := Color.WHITE
 var _toward := Vector3(0.0, 0.53, -0.85)
 var _held := false ## só captura (passo `rift`): o céu é o do passo, não o do servidor
@@ -83,6 +85,10 @@ func ask() -> void:
 	if reply.ok and reply.body is Array and (not seen.is_empty() or reply.body.any(func(raw) -> bool: return not read(raw, "").get("ended", true))):
 		# o motor troca o universo aberto sozinho (uma travessia, a fuga de um fim): com incursão à vista, pergunta-se sempre onde se está
 		_note_universes(await source.universes())
+	var job: Variant = null
+	if reply.ok and not seen.is_empty():
+		var current: Dictionary = await source.multiverse_job()
+		job = current.body if int(current.status) == 200 else null
 	_asking = false
 	if not is_inside_tree():
 		return
@@ -91,6 +97,8 @@ func ask() -> void:
 		return
 	if reply.ok:
 		take(reply.body)
+		if _wait != null:
+			_wait.tell(seen, job)
 	if int(reply.status) != 404: # 404: servidor sem multiverso; só outro mundo muda isso
 		_timer.start(POLL_ACTIVE if not seen.is_empty() else POLL_IDLE)
 
@@ -153,7 +161,7 @@ static func read(raw: Variant, universe: String) -> Dictionary:
 		if c is Dictionary and (contacts.size() == 1 or str(c.get("universeId")) == universe):
 			zone = Vector3(_num(c.get("x")) + 0.5, _num(c.get("y")) + 0.5, _num(c.get("radius")))
 	return {"id": str(raw.id), "stage": str(raw.get("stage", "")), "sky": clampf(_num(raw.get("sky")), 0.0, 1.0), "progress": clampf(_num(raw.get("progress")), 0.0, 1.0),
-		"zone": zone, "other": other, "here": universe == "" or pair.any(func(id) -> bool: return str(id) == universe), "ended": raw.get("endedMs") != null, "outcome": str(raw.get("outcomeKind")) if raw.get("outcomeKind") != null else ""}
+		"zone": zone, "other": other, "waiting": raw.get("waiting") == true, "days": int(_num(raw.get("daysLeft"))), "here": universe == "" or pair.any(func(id) -> bool: return str(id) == universe), "ended": raw.get("endedMs") != null, "outcome": str(raw.get("outcomeKind")) if raw.get("outcomeKind") != null else ""}
 
 
 static func _num(value: Variant) -> float:
@@ -229,6 +237,10 @@ func _build(one: Dictionary) -> void:
 	_light.look_at_from_position(Vector3.ZERO, -_toward)
 	_hum = AudioStreamPlayer.new()
 	add_child(_hum)
+	_wait = WaitLine.new()
+	_wait.app = app
+	app._ui.add_child(_wait)
+	app._ui.move_child(_wait, app.pause_menu.get_index()) # abaixo do menu e da cortina
 
 
 static func _feed(node: GeometryInstance3D, values: Dictionary) -> void:
@@ -364,7 +376,7 @@ func _finish() -> void:
 
 
 func _drop() -> void:
-	for node: Node in [_rift, _city, _debris, _light, _hum]:
+	for node: Node in [_rift, _city, _debris, _light, _hum, _wait]:
 		if node != null:
 			node.queue_free()
 	_rift = null
@@ -372,6 +384,7 @@ func _drop() -> void:
 	_debris = null
 	_light = null
 	_hum = null
+	_wait = null
 
 
 ## Só captura e teste: o céu de `list` (a forma da API), sem perguntar ao servidor. `now`: já no ponto, sem o crescendo.

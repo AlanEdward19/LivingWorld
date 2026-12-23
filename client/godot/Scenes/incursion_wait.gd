@@ -1,0 +1,61 @@
+extends PanelContainer
+## #912: a linha discreta que diz por que a colisão espera: o outro universo vive o tempo que deve (`jobs/current`), quanto já viveu e quantos
+## dias faltam (`daysLeft`). Só existe com uma incursão à vista, e só aparece quando há o que dizer.
+
+const WORKING := ["catchingUp", "colliding"] ## as etapas do trabalho que são de uma incursão
+
+var app
+var job_id := ""
+
+var _label: Label
+var _cancel: Button
+
+
+func _init() -> void:
+	name = "IncursionWait"
+	visible = false
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	offset_top = 64.0
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	add_child(row)
+	_label = Label.new()
+	row.add_child(_label)
+	_cancel = Button.new()
+	_cancel.text = "Cancelar"
+	_cancel.tooltip_text = "Para por hoje. O outro universo continua amanhã, e a colisão espera por ele."
+	_cancel.pressed.connect(cancel)
+	row.add_child(_cancel)
+
+
+## `one`: a incursão lida (`IncursionSky.read`); `job`: o corpo de `jobs/current`, ou nulo.
+func tell(one: Dictionary, job: Variant) -> void:
+	var text := text_of(one, job)
+	job_id = str(job.get("jobId", "")) if working(job) else ""
+	_label.text = text
+	_cancel.visible = job_id != "" and app.player_hud != null and app.player_hud.player_id != ""
+	visible = text != ""
+
+
+static func working(job: Variant) -> bool:
+	return job is Dictionary and job.get("done") == false and WORKING.has(job.get("stage"))
+
+
+## Pura.
+static func text_of(one: Dictionary, job: Variant) -> String:
+	var days := int(one.get("days", 0))
+	var left := "" if not one.get("waiting", false) or days <= 0 else "falta 1 dia" if days == 1 else "faltam %d dias" % days
+	if working(job):
+		var done: Variant = job.get("progress")
+		var line := "O outro universo está alcançando o seu tempo: %d%%" % roundi(100.0 * clampf(float(done) if done is float or done is int else 0.0, 0.0, 1.0))
+		return line if left == "" else "%s (%s para a colisão)" % [line, left]
+	return "" if left == "" else "A colisão espera o outro universo alcançar o seu tempo: %s" % left
+
+
+func cancel() -> void:
+	if job_id == "" or app.api == null:
+		return
+	_cancel.disabled = true
+	await app.api.cancel_multiverse_job(job_id, app.player_hud.player_id)
+	_cancel.disabled = false

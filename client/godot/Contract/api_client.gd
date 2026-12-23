@@ -76,6 +76,15 @@ func universes() -> Dictionary:
 	return await _fetch("/multiverse/universes")
 
 
+## #912: a simulação sob demanda em curso (`stage`, `progress`, `done`); 404 = nenhuma. Cancelar só adia: amanhã o motor retoma.
+func multiverse_job() -> Dictionary:
+	return await transport.request("GET", "/multiverse/jobs/current")
+
+
+func cancel_multiverse_job(job_id: String, player_id: String) -> Dictionary:
+	return await transport.request("DELETE", "/multiverse/jobs/%s?playerId=%s" % [job_id.uri_encode(), player_id.uri_encode()])
+
+
 func action_catalog() -> Dictionary:
 	return await _fetch("/visual/catalog/actions", "action-catalog")
 

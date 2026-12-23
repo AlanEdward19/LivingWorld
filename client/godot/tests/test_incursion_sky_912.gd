@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 const S := preload("res://tests/test_street_life.gd")
 const IncursionSky := preload("res://Scenes/incursion_sky.gd")
+const WaitLine := preload("res://Scenes/incursion_wait.gd")
 const RiftStep := preload("res://Scenes/dev/rift_step.gd")
 const City := preload("res://Scenes/render/rift_city.gd")
 const Rift := preload("res://Scenes/render/rift_sky.gd")
@@ -274,4 +275,43 @@ func test_idle_people_look_at_the_broken_sky_and_only_then() -> void:
 	app.incursion_sky._finish()
 	eq(RiftStep.NpcActor.sky_omen, Vector4.ZERO, "acabou: ninguém mais olha")
 	actor.queue_free()
+	app.queue_free()
+
+
+func test_the_wait_line_says_what_the_other_universe_owes_and_can_be_cancelled() -> void:
+	var one := {"waiting": false, "days": 9}
+	var job := {"jobId": "j1", "stage": "catchingUp", "progress": 0.4, "done": false}
+	eq(WaitLine.text_of(one, null), "", "no prazo, nada a dizer")
+	eq(WaitLine.text_of(one, job), "O outro universo está alcançando o seu tempo: 40%")
+	eq(WaitLine.text_of({"waiting": true, "days": 20}, job), "O outro universo está alcançando o seu tempo: 40% (faltam 20 dias para a colisão)")
+	eq(WaitLine.text_of({"waiting": true, "days": 1}, null), "A colisão espera o outro universo alcançar o seu tempo: falta 1 dia")
+	for other in [{"stage": "catchingUp", "done": true}, {"stage": "simulating", "done": false}, {}, null, 3]:
+		eq(WaitLine.text_of(one, other), "", "não é trabalho desta colisão: %s" % [other])
+	var list := RiftStep.body(0.6, 0.9, Vector3(15, 15, 16))
+	list[0].waiting = true
+	list[0].daysLeft = 20
+	var fake = S.transport()
+	fake.on("GET /multiverse/incursions", {"status": 200, "body": list})
+	fake.on("GET /multiverse/universes", {"status": 200, "body": [{"id": "aqui", "isCurrent": true, "kind": "branch"}, {"id": "outro", "kind": "foreign"}]})
+	fake.on("GET /multiverse/jobs/current", {"status": 200, "body": job})
+	fake.on("DELETE /multiverse/jobs/j1?playerId=ana", {"status": 200, "body": job})
+	var app = await S.T.make_app(tree, fake)
+	app.player_hud.player_id = "ana"
+	var node = app.incursion_sky
+	await node.ask()
+	await node.ask()
+	var line = node._wait
+	check(line.visible and line._cancel.visible, "a linha aparece, com o cancelar")
+	check("40%" in line._label.text and "20 dias" in line._label.text, line._label.text)
+	await line.cancel()
+	eq(fake.count_calls("DELETE /multiverse/jobs/j1?playerId=ana"), 1)
+	fake.on("GET /multiverse/jobs/current", {"status": 404, "body": null})
+	list[0].waiting = false
+	await node.ask()
+	check(not line.visible, "sem nada a dizer, some")
+	fake.on("GET /multiverse/incursions", {"status": 200, "body": []})
+	await node.ask()
+	_run(node, 10.0)
+	await tree.process_frame
+	check(node._wait == null and not is_instance_valid(line), "acabou a incursão, acabou a linha")
 	app.queue_free()
