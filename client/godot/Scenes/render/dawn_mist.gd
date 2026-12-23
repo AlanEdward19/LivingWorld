@@ -1,5 +1,5 @@
 extends MeshInstance3D
-## #926: a névoa baixa do amanhecer e do anoitecer: três lençóis finos rente ao chão numa malha só (um desenho), que recebem a sombra
+## #926: a névoa baixa do amanhecer e do anoitecer: dois lençóis finos rente ao chão numa malha só (um desenho), que recebem a sombra
 ## das casas. Com o sol baixo, a luz que passa entre elas acende a névoa em faixas: são os raios, sem luz a mais nem volume calculado.
 ## A força vem do tempo do motor (`strength`); sem névoa o nó nem é desenhado. Não entra na casa aberta e some rente ao olho.
 
@@ -7,12 +7,12 @@ const Look := preload("res://Scenes/render/weather_look.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Weather := preload("res://Scenes/render/weather_renderer.gd")
 
-const LAYERS: Array[float] = [0.14, 0.42, 0.8] ## a altura de cada lençol (unidades): a névoa morre abaixo do beiral
+const LAYERS: Array[float] = [0.18, 0.62] ## a altura de cada lençol (unidades): a névoa morre abaixo do beiral
 const BEFORE_DAWN := 2.0 ## horas antes do nascer do sol em que ela se junta
 const AFTER_DAWN := 1.8 ## e depois dele em que o sol a desfaz
 const DUSK := 0.55 ## a do anoitecer é mais fraca: o chão ainda está morno
 const CALM := Vector2(2.0, 7.0) ## m/s: até o primeiro valor o vento não a mexe; no segundo não há névoa
-const SHEET := 0.19 ## o quanto um lençol cobre, no máximo, visto de cima
+const SHEET := 0.26 ## o quanto um lençol cobre, no máximo, visto de cima
 const REACH := 9.0 ## unidades além da borda do mapa em que ela some
 
 const SHADER := """
@@ -46,6 +46,9 @@ void fragment() {
 	ALBEDO = vec3(0.9, 0.93, 0.97);
 	ROUGHNESS = 1.0;
 	ALPHA = min(sheet * body / max(abs(ray.y), 0.3), 0.3) * seen; // de lado atravessa mais névoa
+	if (ALPHA < 0.012) {
+		discard; // onde não se vê, não paga a luz nem a sombra
+	}
 }
 void light() {
 	// a gota espalha a luz para a frente: contra o sol a névoa acende, na sombra da casa não
