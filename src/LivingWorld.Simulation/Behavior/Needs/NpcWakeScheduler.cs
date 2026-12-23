@@ -64,7 +64,8 @@ public static class NpcWakeScheduler
         // fome à beira da morte: a necessidade já urgente não reacorda de hora em hora (despertar sem efeito); acorda na chegada, no
         // cruzamento que ainda vem e quando a fome chega ao ponto que mudaria a escolha. Quem leva algo acorda como antes (come do que
         // leva, devolve à despensa perto de casa)
-        bool waterBound = current == ActionType.Travel && LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+        bool waterBound = current == ActionType.Travel && (LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+                || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) // #68: a ida ao encontro é igual
             && world.Invention is { } carry && !carry.CarriesOrHolds(npc.Id.Value);
         Consider(ref next, ref cause, NextNeedWake(npc.HungerNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: feeding || waterBound), WakeCause.NeedCrossing);
         if (waterBound)
@@ -112,7 +113,7 @@ public static class NpcWakeScheduler
             next = now + 1;
             cause = cause == WakeCause.NeedCrossing ? WakeCause.NeedAlreadyUrgent : WakeCause.Overdue;
         }
-        world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
+        world.WakeCounters.RecordScheduled(npc.Id.Value, cause, npc.CurrentAction);
 
         double reaction = AttributeMechanic.ReactionSpeedMultiplier(world, npc);
         if (reaction > 1)
@@ -224,7 +225,8 @@ public static class NpcWakeScheduler
         var purpose = current == ActionType.Travel ? npc.TravelPurpose : current;
         bool feeding = purpose is ActionType.Eat or ActionType.Buy;
         bool resting = purpose == ActionType.Sleep;
-        bool waterBound = current == ActionType.Travel && LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+        bool waterBound = current == ActionType.Travel && (LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+                || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) // #68: a ida ao encontro é igual
             && world.Invention is { } carry && !carry.CarriesOrHolds(npc.Id.Value);
         double urgency = needsRules.UrgencyThreshold;
         Consider(ref next, ref cause, NeedWakeMs(npc.HungerNeed, nowMs, urgency, feeding || waterBound), WakeCause.NeedCrossing);
@@ -274,7 +276,7 @@ public static class NpcWakeScheduler
             // depois da saída, e só então dormia, comia ou começava o turno. Quem mudou de motivo no meio do caminho e já andou o bastante para o destino novo chega no próximo tick
             if (travelArrivalMs is { } reach && reach < next && !(npc.TravelLegTo is { } to && world.IsExtraordinaryConstructCell(to))) { next = Math.Max(nowMs + 1, reach); cause = WakeCause.TravelArrival; }
         }
-        world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
+        world.WakeCounters.RecordScheduled(npc.Id.Value, cause, npc.CurrentAction);
 
         double reaction = AttributeMechanic.ReactionSpeedMultiplier(world, npc);
         if (reaction > 1) next = nowMs + Math.Max(1L, (long)Math.Ceiling((next - nowMs) / reaction));
