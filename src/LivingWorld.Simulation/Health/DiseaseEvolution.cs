@@ -27,7 +27,7 @@ internal static class DiseaseEvolution
         int id = world.NextDiseaseId;
         var (root, antigen) = world.DiseaseFamily(parent.Id);
         double step = rng.NextDouble() * evolution.AntigenicStep * (rng.NextDouble() < 0.5 ? -1 : 1);
-        var profile = DiseaseForge.Mutate(parent, id, evolution, rng);
+        var profile = DiseaseForge.Mutate(parent, world.FindDisease(root) ?? parent, id, evolution, rng);
         world.AddStrain(new DiseaseStrain(id, profile, DiseaseOrigin.Mutation, parent.Id, root, now, city)
         { Antigen = Math.Round(antigen + step, 7), LastCaseTick = now });
         return profile;

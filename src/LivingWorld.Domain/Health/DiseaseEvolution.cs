@@ -32,10 +32,14 @@ public sealed record SpilloverRanges
 public sealed record DiseaseEvolutionRules
 {
     /// <summary>Chance de um caso novo já ser de uma linhagem que mudou (contágio ou ambiente).</summary>
-    public double MutationPerCase { get; init; } = 0.004;
+    public double MutationPerCase { get; init; } = 0.001;
 
-    /// <summary>Tamanho da mudança: desvio-padrão do logaritmo de cada parâmetro (0,35 ≈ ±40%).</summary>
-    public double MutationSpread { get; init; } = 0.35;
+    /// <summary>Tamanho da mudança: desvio-padrão do logaritmo de cada parâmetro (0,25 ≈ ±28%).</summary>
+    public double MutationSpread { get; init; } = 0.25;
+
+    /// <summary>Quanto de cada mudança volta para a doença-mãe da família (0 = nada, 1 = tudo): o modo de vida dela limita até onde a filha
+    /// vai. Sem isto o contágio sobe sem teto a cada mudança, porque a que passa mais sempre ganha.</summary>
+    public double FamilyPull { get; init; } = 0.5;
 
     /// <summary>Parte da mudança de contágio, letalidade e prostração que anda junta (a virulência): o que se multiplica mais no
     /// corpo passa mais e mata mais. É o que torna a letalidade um preço, e não um acaso.</summary>
@@ -46,7 +50,7 @@ public sealed record DiseaseEvolutionRules
 
     /// <summary>Quanto a linhagem se afasta da mãe para a imunidade (0 = igual, 1 = ninguém a reconhece): sorteio uniforme até aqui
     /// por mudança. A imunidade a uma parente protege em 1 − distância.</summary>
-    public double AntigenicStep { get; init; } = 0.6;
+    public double AntigenicStep { get; init; } = 0.3;
 
     /// <summary>Saltos de bicho para gente por animal perto de gente por ano.</summary>
     public double SpilloverPerAnimalYear { get; init; } = 0.002;
@@ -108,7 +112,7 @@ public sealed record DiseaseEvolutionRules
     {
         foreach (var (name, value) in new[]
         {
-            (nameof(MutationPerCase), MutationPerCase), (nameof(VirulenceTradeoff), VirulenceTradeoff), (nameof(RouteShiftChance), RouteShiftChance),
+            (nameof(MutationPerCase), MutationPerCase), (nameof(FamilyPull), FamilyPull), (nameof(VirulenceTradeoff), VirulenceTradeoff), (nameof(RouteShiftChance), RouteShiftChance),
             (nameof(AntigenicStep), AntigenicStep), (nameof(ExtinctBelow), ExtinctBelow), (nameof(MaxFear), MaxFear), (nameof(QuarantineFear), QuarantineFear),
             (nameof(SpilloverRanges.CrewShare), Spillover.CrewShare), (nameof(SpilloverRanges.CommunityShare), Spillover.CommunityShare),
         })

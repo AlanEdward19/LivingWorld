@@ -10,9 +10,12 @@ public static class DiseaseForge
     private const double MaxCurveLethality = 0.95;
 
     /// <summary>A filha: cada parâmetro é o da mãe vezes um fator sorteado; contágio, letalidade e prostração dividem um fator comum
-    /// (virulência). Fonte ambiental e chegada de fora não vêm no perfil: a filha disputa o lugar da família (reservatório).</summary>
-    public static DiseaseProfile Mutate(DiseaseProfile parent, int id, DiseaseEvolutionRules rules, WorldRng rng)
+    /// (virulência), e parte do que a mãe já se afastara da raiz da família (<paramref name="root"/>) se desfaz. Fonte ambiental e chegada de fora não vêm no perfil: a filha disputa o lugar da família (reservatório).</summary>
+    public static DiseaseProfile Mutate(DiseaseProfile parent, DiseaseProfile root, int id, DiseaseEvolutionRules rules, WorldRng rng)
     {
+        double From(double mother, double origin) => mother > 0 && origin > 0 && mother != origin
+            ? mother * DeterministicMath.Exp(rules.FamilyPull * DeterministicMath.Log(origin / mother)) : mother;
+        double? FromRate(double? mother, double? origin) => mother is { } m ? From(m, origin ?? 0) : null;
         double virulence = Bell(rng), shared = Math.Clamp(rules.VirulenceTradeoff, 0, 1);
         double Factor(double common) => DeterministicMath.Exp(rules.MutationSpread * (common * virulence + (1 - Math.Abs(common)) * Bell(rng)));
         double contagion = Factor(shared), lethality = Factor(shared), weakness = Factor(shared);
@@ -21,24 +24,25 @@ public static class DiseaseForge
         if (rng.NextDouble() < rules.RouteShiftChance)
             route = (DiseaseRoute)(((int)parent.Route + 1 + (int)(rng.NextDouble() * 3)) % 4);
 
-        double peak = parent.Lethality * (parent.LethalityByAge?.Max() ?? 1);
+        double mortal = From(parent.Lethality, root.Lethality);
+        double peak = mortal * (parent.LethalityByAge?.Max() ?? 1);
         if (peak * lethality > MaxCurveLethality) lethality = MaxCurveLethality / peak;
         return parent with
         {
             Id = id,
             Name = "",
             Route = route,
-            ContagionPerContactDay = Unit(parent.ContagionPerContactDay * contagion),
-            HouseholdContagionPerDay = Scaled(parent.HouseholdContagionPerDay, contagion),
-            CrewContagionPerDay = Scaled(parent.CrewContagionPerDay, contagion),
-            CommunityContagionPerContact = Scaled(parent.CommunityContagionPerContact, contagion),
-            Lethality = Tidy(parent.Lethality * lethality), // pode passar de 1: é a curva por idade que leva a letalidade do caso
-            HealthPenalty = Tidy(Math.Clamp(parent.HealthPenalty * weakness, 5, 90)),
-            BedriddenShare = Tidy(Math.Clamp(parent.BedriddenShare * weakness, 0.05, 1)),
-            IncubationDays = Days(parent.IncubationDays * incubation, 0),
-            DurationDays = Days(parent.DurationDays * duration, 1),
-            ContagiousDays = parent.ContagiousDays is { } days ? Days(days * duration, 1) : null,
-            ImmunityDays = parent.ImmunityDays == 0 ? 0 : Math.Min(36_000, Days(parent.ImmunityDays * immunity, 1)),
+            ContagionPerContactDay = Unit(From(parent.ContagionPerContactDay, root.ContagionPerContactDay) * contagion),
+            HouseholdContagionPerDay = Scaled(FromRate(parent.HouseholdContagionPerDay, root.HouseholdContagionPerDay), contagion),
+            CrewContagionPerDay = Scaled(FromRate(parent.CrewContagionPerDay, root.CrewContagionPerDay), contagion),
+            CommunityContagionPerContact = Scaled(FromRate(parent.CommunityContagionPerContact, root.CommunityContagionPerContact), contagion),
+            Lethality = Tidy(mortal * lethality), // pode passar de 1: é a curva por idade que leva a letalidade do caso
+            HealthPenalty = Tidy(Math.Clamp(From(parent.HealthPenalty, root.HealthPenalty) * weakness, 5, 90)),
+            BedriddenShare = Tidy(Math.Clamp(From(parent.BedriddenShare, root.BedriddenShare) * weakness, 0.05, 1)),
+            IncubationDays = Days(From(parent.IncubationDays, root.IncubationDays) * incubation, 0),
+            DurationDays = Days(From(parent.DurationDays, root.DurationDays) * duration, 1),
+            ContagiousDays = parent.ContagiousDays is { } days ? Days(From(days, root.ContagiousDays ?? 0) * duration, 1) : null,
+            ImmunityDays = parent.ImmunityDays == 0 ? 0 : Math.Min(36_000, Days(From(parent.ImmunityDays, root.ImmunityDays) * immunity, 1)),
             EnvironmentalIncidenceByAge = null,
             ImportAnnualChance = 0,
             FounderImmunityByAge = null,

@@ -118,12 +118,31 @@ public class DiseaseEvolutionTests
     {
         var rules = new DiseaseEvolutionRules();
         var rng = new WorldRng(7);
-        var pairs = Enumerable.Range(0, 400).Select(i => DiseaseForge.Mutate(Cough, 2, rules, rng))
+        var pairs = Enumerable.Range(0, 400).Select(i => DiseaseForge.Mutate(Cough, Cough, 2, rules, rng))
             .Select(p => (C: Math.Log(p.ContagionPerContactDay / 0.2), L: Math.Log(p.Lethality / 0.1))).ToList();
         double mc = pairs.Average(p => p.C), ml = pairs.Average(p => p.L);
         double correlation = pairs.Sum(p => (p.C - mc) * (p.L - ml))
             / Math.Sqrt(pairs.Sum(p => (p.C - mc) * (p.C - mc)) * pairs.Sum(p => (p.L - ml) * (p.L - ml)));
         Assert.InRange(correlation, 0.4, 0.95);
+    }
+
+    /// <summary>A seleção escolhe sempre a filha que mais contagia; o modo de vida da família segura até onde isso vai.</summary>
+    [Fact]
+    public void Contagion_does_not_climb_without_limit_when_the_most_contagious_daughter_always_wins()
+    {
+        double After(double pull)
+        {
+            var rules = new DiseaseEvolutionRules { FamilyPull = pull };
+            var rng = new WorldRng(7);
+            var mother = Cough with { ContagionPerContactDay = 0.01 };
+            var root = mother;
+            for (int step = 0; step < 40; step++)
+                mother = Enumerable.Range(0, 5).Select(_ => DiseaseForge.Mutate(mother, root, 2, rules, rng)).MaxBy(p => p.ContagionPerContactDay)!;
+            return mother.ContagionPerContactDay / root.ContagionPerContactDay;
+        }
+
+        Assert.True(After(0) > 20, $"sem freio {After(0)}");
+        Assert.InRange(After(new DiseaseEvolutionRules().FamilyPull), 1, 4);
     }
 
     [Fact]

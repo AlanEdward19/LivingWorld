@@ -13,6 +13,8 @@ mais e o mundo é o de antes, byte a byte (golden `disease-evolution-off`).
 - **Mutação**: cada caso novo tem a chance `MutationPerCase` de já ser de uma filha. Cada parâmetro é o da mãe vezes um fator
   sorteado (`MutationSpread`). Contágio, letalidade e prostração dividem parte do fator (`VirulenceTradeoff`): o que passa mais
   também mata mais.
+- **Freio da família** (`FamilyPull`): a cada mudança, parte do que a linhagem já se afastara da raiz se desfaz. A que passa mais
+  sempre ganha; sem o freio o contágio subia sem teto e, em cem anos, a vila adoecia seis vezes mais e vivia oito anos menos.
 - **Salto de bicho**: um sorteio por dia, pela quantidade de fauna (`SpilloverPerAnimalYear`), escolhe um animal e alguém a até
   `SpilloverRadiusCells` dele. Os parâmetros saem das faixas `Spillover`. O animal fica marcado (`VectorDisease`) e a mesma
   doença pode saltar de novo.
