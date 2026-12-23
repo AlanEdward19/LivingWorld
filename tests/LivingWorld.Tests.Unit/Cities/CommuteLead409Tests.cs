@@ -90,7 +90,7 @@ public class CommuteLead409Tests
         var world = WorldSnapshot.Deserialize(Saved!);
         var clock = run.Clock;
         var walker = world.FindNpc(early.Id)!;
-        var post = walker.TravelLegTo!.Value;
+        var post = world.FindWorkplace(walker.Employer!.Value)!.Location; // #772: a perna acaba no posto da pessoa, que pode ser fora do prédio
         long arrival = walker.TravelLegEndMs, arrived = 0, worked = 0;
         Assert.Equal((ActionType.Travel, ActionType.Work), (walker.CurrentAction, walker.TravelPurpose));
         while (world.CurrentDate.TotalMilliseconds < start + 30 * Minute && worked == 0)
