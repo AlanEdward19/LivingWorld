@@ -31,6 +31,12 @@ public static class SignificanceCalculator
             [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.AspirationFormed] = 0.1, // #148: querer é da vida de todo dia; o desfecho é da biografia
             [WorldEventKind.AspirationEnded] = 0.7, // uma pessoa só: abaixo disto o fato não passa do limiar do cenário
+            [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
+            [WorldEventKind.EstateReclaimed] = 0.45,
+            [WorldEventKind.GhostNoticed] = 0.5,
+            [WorldEventKind.HouseAbandoned] = 0.6,
+            [WorldEventKind.GhostDeparted] = 0.5,
+            [WorldEventKind.PastLifeRecalled] = 0.6,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,
