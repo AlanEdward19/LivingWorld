@@ -102,6 +102,11 @@ vec4 terrain_detail(vec3 q, float foot) {
 	return sum;
 }
 
+float puff(vec3 p) { // gomo redondo, com vão macio entre um e outro
+	float x = noise1(p);
+	return sqrt(x * x + 0.012) - 0.32;
+}
+
 // cobertura de nuvem 0..1 e o quanto o topo sobe, em `n`
 float cloud_field(vec3 n, float foot) {
 	vec2 uv = globe_uv(n);
@@ -179,6 +184,13 @@ float cloud_field(vec3 n, float foot) {
 	float more = smoothstep(0.0015, 0.0006, foot);
 	if (more > 0.0)
 		fine += (noise1(plain * 71.0) * 0.05 + noise1(plain * 173.0) * 0.03) * more;
+	// de perto o cobertor se desfaz em tufos com vãos: é por eles que a descida enxerga a casa
+	float puffs = smoothstep(0.00042, 0.00012, foot);
+	if (puffs > 0.0) {
+		vec3 heap = plain + mid.yzw * 0.004;
+		fine += puffs * (noise1(TURN * heap * 37.0) * 0.32 + puff(heap * 71.0) * 0.50 + puff(TURN * heap * 173.0) * 0.36 + puff(heap * 431.0) * 0.20 - 0.10);
+		fine += (puff(TURN * heap * 1050.0) * 0.13 + noise1(heap * 2600.0) * 0.05) * smoothstep(0.00006, 0.00002, foot);
+	}
 	float d = big + fine + (cover - calm - 0.5) * 1.75 - 0.02;
 	d = max(d, storm * 0.95 + fine * 0.8 - 0.1);
 	float x = max((d + 0.12) / 1.05, 0.0);
@@ -348,9 +360,14 @@ void fragment() {
 		vec4 land = smooth_tex(land_tex, uv + det.yz * 0.0050, surface_size, lod);
 		vec3 east = normalize(vec3(n.z, 0.0, -n.x) * -1.0 + vec3(1e-6, 0.0, 0.0));
 		vec3 north = cross(n, east);
-		float here = map_blend * smoothstep(0.012, 0.002, length(q));
+		float here = 0.0;
+		float coast = 0.0;
+		if (map_blend > 0.0 && dot(q, q) < 0.0016) { // a costa é recortada: um raio certo desenhava uma ilha redonda
+			coast = noise1(q * 95.0 + body_seed) * 0.9 + noise1(q * 230.0) * 0.6 + noise1(q * 610.0) * 0.32 + noise1(q * 1700.0) * 0.16;
+			here = map_blend * smoothstep(0.017, 0.003, length(q) * exp2(coast * 1.5));
+		}
 		float height = relief.r + det.x * (0.62 + 0.40 * min(abs(relief.r), 3.0));
-		height = mix(height, max(height, 0.30), here); // o mapa é terra firme, seja qual for a grade
+		height = mix(height, max(height, 0.30 + det.x * 0.10), here); // o mapa é terra firme, seja qual for a grade
 		float shore = max(fwidth(height), 0.02);
 		float is_land = smoothstep(-shore, shore, height);
 		float dry = 1.0 - land.a;
@@ -448,14 +465,16 @@ void fragment() {
 		float lambert = max(dot(nn, sun_dir), 0.0) * smoothstep(-0.03, 0.06, mu);
 		vec3 light = sun_color * through * lambert * sun_vis * 2.0;
 		vec3 sky_fill = (air_color * 0.6 + 0.12) * smoothstep(-0.18, 0.45, mu) * 0.085 * (0.35 + air * 0.65);
-		vec3 night = vec3(0.35, 0.50, 1.0) * mix(0.21, 0.75, smoothstep(0.30, 0.004, cam_alt)); // de perto o olho se acostuma: luar
+		vec3 night = vec3(0.35, 0.50, 1.0) * mix(0.24, 1.25, smoothstep(0.30, 0.004, cam_alt)) * mix(1.0, 0.2, smoothstep(-0.10, 0.15, mu)); // de perto o olho se acostuma: luar
+		float low = smoothstep(0.12, 0.004, cam_alt);
+		sky_fill = mix(sky_fill, vec3(0.92, 0.98, 1.06) * smoothstep(-0.14, 0.16, mu) * 0.85, low); // sob as nuvens a luz vem do céu todo
 		light += sky_fill * sun_color * mix(sun_vis, 1.0, 0.25) ;
 
 		// sombra das nuvens
 		float cloud_far = 1.0 - close_up;
 		if (cloud_amount > 0.0 && cloud_far > 0.0 && mu > -0.05) {
 			vec3 lifted = normalize(n + (sun_dir - n * mu) * CLOUD_H * 1.4 / max(mu, 0.22));
-			light *= 1.0 - 0.62 * cloud_field(lifted, max(foot, soft_foot)) * cloud_far;
+			light *= 1.0 - mix(0.62, 0.40, low) * cloud_field(lifted, max(foot, soft_foot)) * cloud_far;
 		}
 		light *= mix(1.7, 1.0, smoothstep(0.01, 0.35, cam_alt)); // de perto o olho se abre: a terra não escurece no meio da subida
 		vec3 lit = albedo * light + max(mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 0.3), vec3(0.055)) * night; // à noite o olho quase não vê cor
@@ -503,8 +522,9 @@ void fragment() {
 			float foot = tc * pixel / sqrt(max(facing, 0.05));
 			float d = cloud_field(n, foot);
 			float mu = dot(n, sun_dir);
-			vec3 slant = normalize(n + (sun_dir - n * mu) * 0.010);
-			float ahead = cloud_field(slant, max(foot, soft_foot + 0.0010));
+			float low = smoothstep(0.10, 0.012, cam_alt); // de longe a sombra é a do sistema inteiro; de perto, a de cada tufo
+			vec3 slant = normalize(n + (sun_dir - n * mu) * mix(0.010, 0.0007, low));
+			float ahead = cloud_field(slant, max(foot, (soft_foot + 0.0010) * (1.0 - low)));
 			float self_shadow = clamp(1.0 - (ahead - d * 0.72) * 1.35, 0.30, 1.25);
 			float sun_vis = occlusion(n, occluder_a) * occlusion(n, occluder_b) * ring_shadow(n);
 			vec3 through = exp(-(air_color * 0.24 + 0.02) * air * min(air_mass(1.0 / SCALE_H, mu + 0.035), 30.0) * 0.62);

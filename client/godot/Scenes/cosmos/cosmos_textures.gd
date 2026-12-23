@@ -18,7 +18,7 @@ const CEILING := 48 * 1024 * 1024
 static func worst_case_bytes() -> int:
 	var texels := MAX_SURFACE.x * MAX_SURFACE.y
 	var planet := int((texels * 4 + texels * 8) * 4.0 / 3.0)
-	return MAX_PLANETS * (planet + 128 * 64 * 8) + SKY_SIZE.x * SKY_SIZE.y * 4 + DISK_SIZE.x * DISK_SIZE.y * 4 + SOFT_SIZE.x * SOFT_SIZE.y * 4 + CLOUD_SIDE * CLOUD_SIDE * 4 + NOISE_SIDE * NOISE_SIDE * NOISE_SIDE * 4 \
+	return MAX_PLANETS * (planet + 128 * 64 * 8) + SKY_SIZE.x * SKY_SIZE.y * 4 + DISK_SIZE.x * DISK_SIZE.y * 4 + SOFT_SIZE.x * SOFT_SIZE.y * 4 + CLOUD_SIDE * CLOUD_SIDE * 4 + NOISE_SIDE * NOISE_SIDE * NOISE_SIDE * 8 \
 		+ int(MAP_SIDE * MAP_SIDE * 4 * 4.0 / 3.0)
 
 
@@ -27,7 +27,8 @@ static func bytes_of(texture: Texture2D) -> int:
 	return texture.get_image().get_data().size() if texture != null and texture.get_image() != null else 0
 
 
-## Fatias do ruído: R = valor, GBA = gradiente (diferença central, periódico). Sempre o mesmo.
+## Fatias do ruído: R = valor, GBA = gradiente (diferença central, periódico). Sempre o mesmo. Em meia precisão: o gradiente entorta a nuvem, e
+## com 8 bits ela andava em degraus de 9 km, que de perto eram retângulos.
 static func noise_slices() -> Array[Image]:
 	var noise := FastNoiseLite.new()
 	noise.seed = 689
@@ -56,13 +57,15 @@ static func noise_slices() -> Array[Image]:
 				bytes[at + 2] = clampi(128 + int((raw[yp + x] - raw[ym + x]) * 1.33), 0, 255)
 				bytes[at + 3] = clampi(128 + int((raw[zp + y * n + x] - raw[zm + y * n + x]) * 1.33), 0, 255)
 				at += 4
-		out.append(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, bytes))
+		var im := Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, bytes)
+		im.convert(Image.FORMAT_RGBAH)
+		out.append(im)
 	return out
 
 
 static func noise_texture(slices: Array[Image]) -> ImageTexture3D:
 	var texture := ImageTexture3D.new()
-	texture.create(Image.FORMAT_RGBA8, NOISE_SIDE, NOISE_SIDE, NOISE_SIDE, false, slices)
+	texture.create(Image.FORMAT_RGBAH, NOISE_SIDE, NOISE_SIDE, NOISE_SIDE, false, slices)
 	return texture
 
 
