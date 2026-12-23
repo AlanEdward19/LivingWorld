@@ -91,7 +91,7 @@ public sealed class ResourceProcessSystem : ISimulationSystem
         {
             if (npc.CurrentLocation != household.Location)
                 return "destination: NPC fora do estoque alvo";
-            if (npc.CarriedResourceId != recipe.OutputResourceId || npc.CarriedQuantity < recipe.OutputQuantity)
+            if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is var held && (held.ResourceId != recipe.OutputResourceId || held.Quantity < recipe.OutputQuantity))
                 return "carry: carga ausente ou insuficiente";
             return null;
         }
@@ -132,7 +132,7 @@ public sealed class ResourceProcessSystem : ISimulationSystem
         {
             case ProcessKind.CollectWater:
                 if (actor is null
-                    || !actor.PickUp(
+                    || !LivingWorld.Simulation.Invention.Hands.PickUp(world, actor,
                         process.Output,
                         process.OutputQuantity,
                         AttributeMechanic.EffectiveCarryCapacity(world, actor)).IsSuccess)
@@ -142,7 +142,7 @@ public sealed class ResourceProcessSystem : ISimulationSystem
                 }
                 break;
             case ProcessKind.DeliverWater:
-                if (actor is null || !actor.GiveCarriedTo(household).IsSuccess)
+                if (actor is null || !LivingWorld.Simulation.Invention.Hands.GiveTo(world, actor, household).IsSuccess)
                 {
                     Cancel(world, process);
                     return;

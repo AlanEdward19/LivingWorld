@@ -22,6 +22,9 @@ public sealed partial class BehaviorDecisionSystem
         if (!ledger.CarriesOrHolds(npc.Id.Value)) return; // AD-167: uma consulta no lugar de duas buscas (o caso comum: nada)
         bool carries = ledger.Carried.Count > 0 && ledger.CarriesAnything(npc.Id.Value);
         if (!carries && ledger.HeldBy(npc.Id.Value) == 0) return; // AD-157: quem só leva o recipiente vazio também o devolve
+        // #176: a peça e a carga estão com a pessoa até ela chegar em casa (perto não basta); com a despensa ao alcance, come-se dela
+        if (world.InventionRules.Cargo is not null && npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } place && !Gear.IsHome(world, npc, place)
+            && !PersonalCarry.PantryOutOfReach(world, npc, place)) return;
         // AD-185: a água da fonte só entra na despensa quando quem a leva chega em casa (perto não basta)
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && !PersonalCarry.PantryOutOfReach(world, npc, home)
             && !LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc))
@@ -83,6 +86,11 @@ public sealed partial class BehaviorDecisionSystem
         long leg = npc.TravelPurpose == ActionType.Buy
             ? Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc)) : -1;
         _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+        if (world.InventionRules.Cargo is not null) // #176: o veículo e a embarcação saem com quem sai (a ida muda com eles)
+        {
+            Gear.TakeAlong(world, npc, home, destination);
+            _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+        }
         if (npc.TravelPurpose == ActionType.Buy) PersonalCarry.TakeCarrierToMarket(world, npc, home); // AD-182 (08c item 111)
         if (!PersonalCarry.LeavesPantryBehind(world, npc, home, destination)) return; // AD-151: perto de casa não arruma nada
         if (leg < 0) leg = Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc));

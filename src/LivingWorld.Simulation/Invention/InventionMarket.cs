@@ -42,14 +42,14 @@ public static class InventionMarket
             world.InventionTally.CarrierCargoGrams += foot - rules.FootCarryKg * 1000L;
         }
         // AD-176: o veículo de terra pede caminho que o comporte; com mais terreno sem caminho na rota, a carga volta aos braços
-        if (rules.LandVehicles && world.Invention.BestHauler(household.Id.Value, rules) is { Exists: true } hauler && hauler.CapacityG > foot)
+        if (rules.LandVehicles && Gear.HaulerOf(world, buyer, household.Id.Value) is { Exists: true } hauler && hauler.CapacityG > foot)
         {
             if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.CartFits(world, household.Location, market)
                 && LivingWorld.Simulation.Climate.WeatherNow.CartPasses(world, household.Location)) foot = hauler.CapacityG; // AD-180: atola na neve funda e no lamaçal
             else world.InventionTally.HaulerRouteBlocked++;
         }
         if (water == 0) return foot;
-        var craft = world.Invention!.BestCraft(household.Id.Value, rules);
+        var craft = Gear.CraftOf(world, buyer, household.Id.Value);
         if (craft.SpeedMmS > 0 && WaterCrossing.ExtraCost(world.Map, rules, water, craft.SpeedMmS) < WaterCrossing.ExtraCost(world.Map, rules, water, 0))
         {
             world.InventionTally.CraftCargoTrips++;

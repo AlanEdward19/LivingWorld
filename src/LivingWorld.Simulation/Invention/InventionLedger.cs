@@ -388,7 +388,7 @@ public sealed class InventionLedger
             _bestHaulerByHousehold = [];
             foreach (var item in Items)
             {
-                if (item.ForSale || FunctionOf(item.DesignId) != 2 || FindDesign(item.DesignId) is not { } design) continue;
+                if (item.ForSale || FunctionOf(item.DesignId) != 2 || FindDesign(item.DesignId) is not { } design || InLeaving(item.Id)) continue;
                 var h = HaulageOf(design, rules);
                 if (!h.Works) continue;
                 long capacity = h.CapacityG * item.QualityPm / 1000;
@@ -453,6 +453,7 @@ public sealed class InventionLedger
         if (_carriersByHousehold is null) BuildCarriers(rules);
         if (!_carriersByHousehold!.TryGetValue(householdId, out var list)) return default;
         long mine = HeldBy(npcId);
+        if (mine != 0 && rules.Cargo is not null && HeldFunction(mine) != 1) mine = 0; // #176: só puxa o veículo: as mãos seguem livres para o recipiente
         if (mine != 0)
         {
             foreach (var (id, c) in list) if (id == mine) { itemId = id; return c; }
@@ -481,24 +482,109 @@ public sealed class InventionLedger
         return found;
     }
 
+    /// <summary>#176: a melhor peça de outra função (2 = veículo de terra, 0 = embarcação) que esta pessoa tem consigo ou, estando em casa
+    /// (<paramref name="atHome"/>), a melhor da casa que ninguém levou. A peça serve a quem a tem, não à casa inteira.</summary>
+    internal (Hauler Hauler, Craft Craft, long ItemId) GearFor(long npcId, long householdId, InventionRules rules, byte function, bool atHome)
+    {
+        (Hauler, Craft, long) best = default;
+        long top = 0;
+        if (Items.Count == 0 || (function == 2 ? !BestHauler(householdId, rules).Exists : BestCraftSpeed(householdId, rules) <= 0)) return best;
+        foreach (var item in Items)
+        {
+            if (item.HouseholdId != householdId || item.ForSale || FindDesign(item.DesignId) is not { } design) continue;
+            if (function == 2 && FunctionOf(design.Id) != 2) continue;
+            if (!Holds(npcId, item.Id) && (!atHome || IsHeld(item.Id) || InLeaving(item.Id))) continue;
+            if (function == 2)
+            {
+                var h = HaulageOf(design, rules);
+                long capacity = h.Works ? h.CapacityG * item.QualityPm / 1000 : 0;
+                if (capacity > top) { top = capacity; best = (new Hauler(capacity, h.Mode, design.Id), default, item.Id); }
+            }
+            else
+            {
+                var perf = PerformanceOf(design, rules);
+                int speed = perf.Works ? (int)((long)perf.SpeedMmS * item.QualityPm / 1000) : 0;
+                if (speed > top) { top = speed; best = (default, new Craft(speed, perf.PayloadG * item.QualityPm / 1000, perf.MetacentricMm, design.Id), item.Id); }
+            }
+        }
+        return best;
+    }
+
     /// <summary>AD-197n: o veículo de terra que a pessoa puxa (o item que ela levou, se é veículo que funciona); padrão = nenhum.</summary>
     internal Hauler HaulerHeldBy(long npcId, InventionRules rules)
     {
-        long id = HeldBy(npcId);
-        if (id == 0) return default;
+        if (HeldBy(npcId) == 0) return default;
         foreach (var item in Items)
-            if (item.Id == id && FunctionOf(item.DesignId) == 2 && FindDesign(item.DesignId) is { } design && HaulageOf(design, rules) is { Works: true } h)
+            if (Holds(npcId, item.Id) && FunctionOf(item.DesignId) == 2 && FindDesign(item.DesignId) is { } design && HaulageOf(design, rules) is { Works: true } h)
                 return new Hauler(h.CapacityG * item.QualityPm / 1000, h.Mode, design.Id);
         return default;
     }
 
-    /// <summary>O item que a pessoa levou; 0 = nenhum.</summary>
+    /// <summary>O item que a pessoa levou; 0 = nenhum. Com mais de um (#176), o recipiente, que é o que ela usa.</summary>
     internal long HeldBy(long npcId)
     {
         if (Held is not { Count: > 0 } held) return 0;
         int i = HeldIndex(held, npcId);
-        return i >= 0 ? held[i].ItemId : 0;
+        if (i < 0) return 0;
+        if (i + 1 < held.Count && held[i + 1].NpcId == npcId)
+            for (int k = i; k < held.Count && held[k].NpcId == npcId; k++)
+                if (HeldFunction(held[k].ItemId) == 1) return held[k].ItemId;
+        return held[i].ItemId;
     }
+
+    private byte HeldFunction(long itemId)
+    {
+        foreach (var item in Items) if (item.Id == itemId) return FunctionOf(item.DesignId);
+        return 0;
+    }
+
+    /// <summary>#176: todos os itens que a pessoa leva (o recipiente, o veículo, a embarcação), por id.</summary>
+    internal List<long> HeldItemsOf(long npcId)
+    {
+        var mine = new List<long>();
+        if (Held is not { Count: > 0 } held) return mine;
+        int i = HeldIndex(held, npcId);
+        for (; i >= 0 && i < held.Count && held[i].NpcId == npcId; i++) mine.Add(held[i].ItemId);
+        return mine;
+    }
+
+    internal bool Holds(long npcId, long itemId)
+    {
+        if (Held is not { Count: > 0 } held) return false;
+        for (int i = HeldIndex(held, npcId); i >= 0 && i < held.Count && held[i].NpcId == npcId; i++)
+            if (held[i].ItemId == itemId) return true;
+        return false;
+    }
+
+    /// <summary>#176: a pessoa leva mais este item além do que já leva.</summary>
+    internal void HoldAlso(long npcId, long itemId)
+    {
+        if (itemId == 0 || Holds(npcId, itemId)) return;
+        _held ??= [];
+        int i = HeldIndex(_held, npcId);
+        for (i = i >= 0 ? i : ~i; i < _held.Count && _held[i].NpcId == npcId && _held[i].ItemId < itemId; i++) { }
+        _held.Insert(i, new HeldItem(npcId, itemId));
+        CountEntry(npcId, 1);
+        Version++;
+    }
+
+    /// <summary>#176: larga um item só (os outros seguem com ela); o de id 0, nada.</summary>
+    internal void LetGo(long npcId, long itemId)
+    {
+        if (_held is not { Count: > 0 }) return;
+        for (int i = HeldIndex(_held, npcId); i >= 0 && i < _held.Count && _held[i].NpcId == npcId; i++)
+            if (_held[i].ItemId == itemId)
+            {
+                _held.RemoveAt(i);
+                CountEntry(npcId, -1);
+                if (_held.Count == 0) _held = null;
+                Version++;
+                return;
+            }
+    }
+
+    /// <summary>#176: a peça não está na casa: alguém a leva, está à venda no mercado ou no chão.</summary>
+    internal bool OutOfHouse(long itemId) => IsHeld(itemId) || InLeaving(itemId);
 
     private bool IsHeld(long itemId)
     {
@@ -513,24 +599,23 @@ public sealed class InventionLedger
         if (itemId == 0 && _held is not { Count: > 0 }) return;
         _held ??= [];
         int i = HeldIndex(_held, npcId);
-        if (itemId == 0) { if (i >= 0) { _held.RemoveAt(i); CountEntry(npcId, -1); } }
+        if (itemId == 0) { for (; i >= 0 && i < _held.Count && _held[i].NpcId == npcId;) { _held.RemoveAt(i); CountEntry(npcId, -1); } }
         else if (i >= 0) _held[i] = new HeldItem(npcId, itemId);
         else { _held.Insert(~i, new HeldItem(npcId, itemId)); CountEntry(npcId, 1); }
         if (_held.Count == 0) _held = null;
         Version++;
     }
 
+    /// <summary>A primeira linha da pessoa, ou o complemento de onde ela entraria.</summary>
     private static int HeldIndex(List<HeldItem> held, long npcId)
     {
-        int lo = 0, hi = held.Count - 1;
-        while (lo <= hi)
+        int lo = 0, hi = held.Count;
+        while (lo < hi)
         {
             int mid = (lo + hi) >> 1;
-            long id = held[mid].NpcId;
-            if (id == npcId) return mid;
-            if (id < npcId) lo = mid + 1; else hi = mid - 1;
+            if (held[mid].NpcId < npcId) lo = mid + 1; else hi = mid;
         }
-        return ~lo;
+        return lo < held.Count && held[lo].NpcId == npcId ? lo : ~lo;
     }
 
     /// <summary>Velocidade (mm/s) da melhor peça que funciona do domicílio; 0 = nenhuma.</summary>
@@ -545,7 +630,7 @@ public sealed class InventionLedger
             _bestCraftByHousehold = [];
             foreach (var item in Items)
             {
-                if (item.ForSale || FindDesign(item.DesignId) is not { } design) continue;
+                if (item.ForSale || FindDesign(item.DesignId) is not { } design || InLeaving(item.Id)) continue;
                 var perf = PerformanceOf(design, rules);
                 if (!perf.Works) continue;
                 int speed = (int)((long)perf.SpeedMmS * item.QualityPm / 1000);
@@ -653,7 +738,7 @@ public sealed class InventionLedger
 
     // --- o que a pessoa leva (AD-147) ---
 
-    internal int CarriedIndex(long npcId, int resourceId)
+    internal int CarriedIndex(long npcId, int resourceId, byte owner = 0)
     {
         var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Carried); // AD-187: sem cópia por passo
         int lo = 0, hi = span.Length - 1;
@@ -661,11 +746,20 @@ public sealed class InventionLedger
         {
             int mid = (lo + hi) >> 1;
             ref readonly var c = ref span[mid];
-            int cmp = c.NpcId != npcId ? c.NpcId.CompareTo(npcId) : c.ResourceId.CompareTo(resourceId);
+            int cmp = c.NpcId != npcId ? c.NpcId.CompareTo(npcId) : c.ResourceId != resourceId ? c.ResourceId.CompareTo(resourceId) : c.Owner.CompareTo(owner);
             if (cmp == 0) return mid;
             if (cmp < 0) lo = mid + 1; else hi = mid - 1;
         }
         return ~lo;
+    }
+
+    /// <summary>#176: a linha do que a pessoa leva nas mãos (uma só por vez); negativo = mãos vazias.</summary>
+    internal int HandsIndex(long npcId)
+    {
+        int i = CarriedIndex(npcId, int.MinValue);
+        for (i = i >= 0 ? i : ~i; i < Carried.Count && Carried[i].NpcId == npcId; i++)
+            if (Carried[i].Owner != Hands.Pack) return i;
+        return -1;
     }
 
     internal int CarriedQuantity(long npcId, int resourceId)
@@ -679,8 +773,9 @@ public sealed class InventionLedger
     {
         if (Carried.Count == 0) return false;
         int i = CarriedIndex(npcId, int.MinValue);
-        i = i >= 0 ? i : ~i;
-        return i < Carried.Count && Carried[i].NpcId == npcId;
+        for (i = i >= 0 ? i : ~i; i < Carried.Count && Carried[i].NpcId == npcId; i++)
+            if (Carried[i].Owner == Hands.Pack) return true;
+        return false;
     }
 
     /// <summary>AD-179 (item 175): peso, em gramas, do que a pessoa leva (comida e água da viagem, o espólio recolhido).</summary>
@@ -696,23 +791,30 @@ public sealed class InventionLedger
         return grams;
     }
 
+    /// <summary>#176: o peso só do que é dela (sem o que leva nas mãos).</summary>
+    internal long PackGrams(long npcId, LivingWorld.Domain.Invention.InventionRules rules)
+    {
+        long grams = CarriedGrams(npcId, rules);
+        return grams > 0 && HandsIndex(npcId) is >= 0 and var i ? grams - (long)Carried[i].Quantity * rules.UnitGramsOf(Carried[i].ResourceId) : grams;
+    }
+
     /// <summary>Tudo o que as pessoas levam de um recurso (AD-157b): é estoque do mundo, na carga de quem saiu, e entra na conservação.</summary>
     public long CarriedTotal(int resourceId)
     {
         long total = 0;
-        foreach (var load in Carried) if (load.ResourceId == resourceId) total += load.Quantity;
+        foreach (var load in Carried) if (load.ResourceId == resourceId && load.Owner != Hands.Work) total += load.Quantity; // o material de obra já saiu da conta ao ser pego
         return total;
     }
 
     /// <summary>Soma (ou tira) unidades do que a pessoa leva; linha vazia sai.</summary>
-    internal void Carry(long npcId, int resourceId, int delta)
+    internal void Carry(long npcId, int resourceId, int delta, byte owner = 0)
     {
         if (delta == 0) return;
-        int i = CarriedIndex(npcId, resourceId);
+        int i = CarriedIndex(npcId, resourceId, owner);
         int now = (i >= 0 ? Carried[i].Quantity : 0) + delta;
         if (now <= 0) { if (i >= 0) { Carried.RemoveAt(i); CountEntry(npcId, -1); } }
         else if (i >= 0) Carried[i] = Carried[i] with { Quantity = now };
-        else { Carried.Insert(~i, new CarriedLoad(npcId, resourceId, now)); CountEntry(npcId, 1); }
+        else { Carried.Insert(~i, new CarriedLoad(npcId, resourceId, now, owner)); CountEntry(npcId, 1); }
         Version++;
     }
 
@@ -805,7 +907,7 @@ public sealed class InventionLedger
 }
 
 /// <summary>Uma resposta guardada do alcance da despensa (AD-157): onde a casa estava, a cidade, as peças e a tecnologia de então.</summary>
-internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, int Bonus, bool Out);
+internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, int Bonus, bool Out, int Craft = 0);
 
 /// <summary>Contagem de medição (volátil e efêmera: só o relatório lê, nenhum sistema decide por ela).</summary>
 public sealed class InventionTally

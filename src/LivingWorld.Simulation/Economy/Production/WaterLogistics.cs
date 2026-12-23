@@ -45,7 +45,7 @@ public static class WaterLogistics
     public static Result<ResourceProcess> Deliver(WorldState world, Npc npc, long now)
     {
         var water = new ResourceType(world.EconomyRules.WaterResourceId);
-        long quantity = Math.Max(1, npc.CarriedQuantity);
+        long quantity = Math.Max(1, LivingWorld.Simulation.Invention.Hands.Of(world, npc).Quantity);
         var recipe = world.ProcessRecipes.FirstOrDefault(item => item.Kind == ProcessKind.DeliverWater)
             ?? ProcessRecipe.Create(ProcessKind.DeliverWater, new Dictionary<int, long>(), water.Id, quantity, null, 1).Value!;
         if (recipe.OutputQuantity != quantity)

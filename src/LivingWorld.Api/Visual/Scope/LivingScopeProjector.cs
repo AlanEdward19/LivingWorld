@@ -61,13 +61,13 @@ public static class LivingScopeProjector
                     Quality: null, snapshot.Status.RemainingHours, npc.CurrentLocation));
             }
 
-            if (npc.IsCarrying && !frame.IsDeliveringWater(npc.Id))
+            if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && !frame.IsDeliveringWater(npc.Id))
             {
-                var snapshot = ResourceProcessPresentation.CarryOf(npc)!;
+                var snapshot = ResourceProcessPresentation.CarryOf(world, npc)!;
                 carry.Add(new ProcessVisual(
                     snapshot.Id, snapshot.Kind, snapshot.TargetId, snapshot.Progress, snapshot.DescriptorKey,
                     Quality: null, snapshot.RemainingHours, snapshot.Location)
-                { ResourceId = npc.CarriedResourceId, ResourceName = observable.Names.Resource(npc.CarriedResourceId) });
+                { ResourceId = hands.ResourceId, ResourceName = observable.Names.Resource(hands.ResourceId) });
             }
         }
 

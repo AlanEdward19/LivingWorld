@@ -126,7 +126,9 @@ public readonly record struct DesignWant(long HouseholdId, CityId City, bool Bou
 public readonly record struct DesignDemand(CityId City, int Households, byte Function = 0);
 
 /// <summary>O que uma pessoa leva consigo (AD-147): quantas unidades de um recurso, tiradas da despensa ao sair; o que sobra volta.</summary>
-public readonly record struct CarriedLoad(long NpcId, int ResourceId, int Quantity);
+/// <see cref="Owner"/> (#176): 0 = o que é dela; 1 = o que vai nas mãos; 2 = o material de obra nas mãos.
+public readonly record struct CarriedLoad(long NpcId, int ResourceId, int Quantity,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] byte Owner = 0);
 
 /// <summary>O que a carga cortou e ficou na banca (AD-182, 08c item 147): unidades de um recurso que a casa queria e não trouxe.</summary>
 public readonly record struct LeftAtMarketUnits(long HouseholdId, int ResourceId, long Units);

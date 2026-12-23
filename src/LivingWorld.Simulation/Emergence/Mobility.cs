@@ -106,7 +106,7 @@ public static class Mobility
         }
         if (water > 0 && world.InventionOn)
         {
-            int craft = npc.Household is { } h ? world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) : 0;
+            int craft = npc.Household is { } h ? LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS : 0;
             cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
         }
         double hours = Math.Max(0, cost) * body;
@@ -128,7 +128,7 @@ public static class Mobility
     {
         if (world.StreetsOn && origin != destination
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostFloor(world, origin, destination) is { } floor
-            && !(world.InventionOn && npc.Household is { } h && world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) > 0))
+            && !(world.InventionOn && npc.Household is { } h && LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS > 0))
         {
             double least = Math.Max(0, floor) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
             if (WholeHours(Paced(least, BonusPct(world, npc.City))) > threshold) return true;

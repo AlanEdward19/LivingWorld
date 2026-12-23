@@ -21,6 +21,7 @@ public static class HouseholdCleanup
             if (amount > 0)
                 ctx.LogEvent(WorldEventKind.ResourceLost, $"{household.Id.Value}|{resource.Id}|{amount}", sourceSystem: "HouseholdCleanup");
 
+        LivingWorld.Simulation.Invention.Gear.HouseEnded(world, household); // #176: as peças seguem com quem saiu ou com o herdeiro
         world.RemoveHousehold(household.Id);
         foreach (var member in world.Npcs)
             if (member.Household == household.Id)
