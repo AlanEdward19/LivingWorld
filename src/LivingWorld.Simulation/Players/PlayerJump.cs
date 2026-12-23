@@ -26,6 +26,7 @@ public static class PlayerJump
     {
         var rules = world.Players;
         long now = world.CurrentDate.TotalMilliseconds;
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc)) return $"{PlayerCommands.Conflict} jump: {npc.Name} já está no ar"; // ADR-0073
         if (now < npc.JumpUntilMs) return $"{PlayerCommands.Conflict} jump: ainda no ar (faltam {npc.JumpUntilMs - now} ms)";
         if (npc.SleepNeed.ValueAtMs(now) < rules.JumpMinSleep) return $"{PlayerCommands.Conflict} jump: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("exausto", "exausta", npc.Sex)}";
         if (npc.Health < rules.ExertionMinHealth) return $"{PlayerCommands.Conflict} jump: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("ferido ou fraco", "ferida ou fraca", npc.Sex)} demais";

@@ -36,7 +36,7 @@ public sealed class OutbreakSystem : ISimulationSystem
 
         long now = ctx.CurrentTick;
         long day = now / world.Calendar.HoursPerDay;
-        int month = world.CurrentDate.Month;
+        int month = world.SeasonDate().Month; // as épocas da doença são da estação do lugar
         // AD-180: o desvio do tempo do dia na vila (mais frio ou mais quente que o normal) pesa sobre o calendário da doença
         _anomaly = world.WeatherOn && world.ActiveCities().FirstOrDefault() is { } village
             ? LivingWorld.Simulation.Climate.WeatherNow.AnomalyC(world, village.Location) : 0;

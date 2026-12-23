@@ -60,7 +60,8 @@ public static class ObjectCatalogScenarioLoader
             if (root["Furnishings"] is not JsonObject table) return Fail("Furnishings: precisa ser um objeto");
             foreach (var (key, value) in table)
             {
-                if (key != "default" && !(int.TryParse(key, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int typeId) && typeId.ToString(System.Globalization.CultureInfo.InvariantCulture) == key)) return Fail($"Furnishings.{key}: a chave é 'default' ou o id do tipo de prédio");
+                if (!IsTypeKey(key.EndsWith(RoomCatalog.UpperSuffix, StringComparison.Ordinal) ? key[..^RoomCatalog.UpperSuffix.Length] : key))
+                    return Fail($"Furnishings.{key}: a chave é 'default' ou o id do tipo de prédio (com '@up' para os andares de cima)");
                 if (value is not JsonArray ids) return Fail($"Furnishings.{key}: precisa ser uma lista de ids");
                 var list = new List<string>();
                 foreach (var node in ids)
@@ -93,6 +94,8 @@ public static class ObjectCatalogScenarioLoader
             }
         }
 
+        var familyBeds = ParseFamilyBeds(root["FamilyBeds"], objects); // #516
+        if (!familyBeds.IsSuccess) return Fail(familyBeds.Error!);
         var rooms = ParseRooms(root["Rooms"]);
         if (!rooms.IsSuccess) return Fail(rooms.Error!);
         var social = SocialLoader.Parse(root["Social"], needs.Value, objects);
@@ -126,7 +129,7 @@ public static class ObjectCatalogScenarioLoader
         if (root["Shopping"] is { } shoppingNode) // #298: as compras de comida da casa, o fornecedor das lojas e a torneira (depois da validade: a compra guarda na geladeira e no freezer)
         {
             if (needCatalog is null) return Fail("Shopping: precisa do bloco Needs (a lista é da casa do sandbox)");
-            var shopping = ShoppingLoader.Parse(shoppingNode, objects, needCatalog.Spoilage);
+            var shopping = ShoppingLoader.Parse(shoppingNode, objects, needCatalog.Spoilage, needCatalog.Needs.Select(n => n.Id).ToList());
             if (!shopping.IsSuccess) return Fail(shopping.Error!);
             needCatalog = needCatalog with { Shopping = shopping.Value };
         }
@@ -171,7 +174,31 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Repair = repair.Value };
         }
 
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut));
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value));
+    }
+
+    private static bool IsTypeKey(string key) =>
+        key == "default" || int.TryParse(key, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int typeId)
+        && typeId.ToString(System.Globalization.CultureInfo.InvariantCulture) == key;
+
+    /// <summary>#516: o bloco opcional <c>FamilyBeds</c> ({"&lt;tipo&gt;": {object, max}}): a cama que cada morador sem lugar nas camas da mobília ganha, e quantas cabem por casa.</summary>
+    private static Result<IReadOnlyDictionary<string, FamilyBedRule>?> ParseFamilyBeds(JsonNode? node, List<ObjectDescriptor> objects)
+    {
+        static Result<IReadOnlyDictionary<string, FamilyBedRule>?> No(string why) => Result<IReadOnlyDictionary<string, FamilyBedRule>?>.Fail(why);
+        if (node is null) return Result<IReadOnlyDictionary<string, FamilyBedRule>?>.Ok(null);
+        if (node is not JsonObject table) return No("FamilyBeds: precisa ser um objeto");
+        var rules = new Dictionary<string, FamilyBedRule>();
+        foreach (var (key, value) in table)
+        {
+            if (key == "default" || !IsTypeKey(key)) return No($"FamilyBeds.{key}: a chave é o id do tipo de prédio");
+            if (value is not JsonObject rule) return No($"FamilyBeds.{key}: precisa ser {{object, max}}");
+            if (!TryString(rule["object"], out var id) || objects.Find(o => o.Id == id) is not { } bed) return No($"FamilyBeds.{key}.object: objeto '{rule["object"]}' não existe em Objects");
+            if (bed.Uses?.Any(u => u.Action == (int)LivingWorld.Domain.Behavior.ActionType.Sleep) != true) return No($"FamilyBeds.{key}.object: '{id}' precisa de um uso de dormir (uses com action 1)");
+            if (rule["max"] is not JsonValue mv || !mv.TryGetValue(out int max) || max is < 1 or > 32) return No($"FamilyBeds.{key}.max: inteiro de 1 a 32");
+            rules[key] = new FamilyBedRule(id, max);
+        }
+
+        return Result<IReadOnlyDictionary<string, FamilyBedRule>?>.Ok(rules);
     }
 
     /// <summary>#226: o bloco opcional <c>Rooms</c> ({kinds:[{id,uses:[ActionType],weight,minCells,minSide}], plans:{"default"|id[@up]:[ids]}}): os tipos de cômodo e o

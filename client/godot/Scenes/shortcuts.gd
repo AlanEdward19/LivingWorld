@@ -20,6 +20,9 @@ static func escape(app) -> void:
 	if app.player_mode and app.conversation.is_open:
 		app.conversation.end_conversation()
 		return
+	if app.mind != null and app.mind.is_open: # #207
+		app.mind.close()
+		return
 	if app.rig != null and app.rig.cursor_captured: # AD-197k: Esc solta o cursor antes de qualquer menu
 		app.rig.set_cursor_captured(false)
 	if app.first_steps != null and app.first_steps.handle_escape():
@@ -56,7 +59,7 @@ static func handle(app, event: InputEvent) -> void:
 	if _guide(app) != null and _guide(app).handle_enter(event): # #618: Enter passa o passo do guia só se nenhuma janela o quis antes
 		return
 	if app.player_mode and event is InputEventKey and event.pressed and PlayPrefs.is_key(event, "strike"):
-		if app.player_hud.is_active and not app.modal.active and not app.conversation.input.has_focus():
+		if app.player_hud.is_active and not app.player_hud.body_keys_off():
 			app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (Shift+clique também)
 		return
 	if app.player_mode and event is InputEventKey and event.pressed and not event.keycode in PLAYER_KEYS:

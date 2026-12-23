@@ -116,6 +116,7 @@ public static partial class PlayerInteractions
         for (int i = 0; i < furnishing.Count; i++)
         {
             if (i >= baseFurnishing.Count && (i >= pieces.Count || pieces[i].Spot is null)) continue; // peça comprada que já foi vendida ou que não coube: sem oferta
+            if (i < pieces.Count && pieces[i].Spot is { } level && level.Floor != PlayerGround.FloorOf(npc)) continue; // #516: a peça de outro andar não é oferta (o uso seria recusado)
             if (catalog.Find(furnishing[i]) is not { } descriptor) continue;
             if (descriptor.Uses is { Count: > 0 } allUses)
             {
@@ -182,6 +183,19 @@ public static partial class PlayerInteractions
     /// <summary>#239: acima disto o corpo está numa tarefa longa (cortar na mata), não no passo de um segundo: não anda até acabar.</summary>
     public const long LongTaskMs = 5 * 60_000;
 
+    /// <summary>#604: a regra única de "o corpo ainda está ocupado" pelo passo em curso (andar, ir até, usar um móvel, cortar): só a tarefa longa
+    /// recusa; o passo curto (o de um segundo, o da porta) acaba e a ação começa em seguida.</summary>
+    internal static bool LongStep(Npc npc, long nowMs) => npc.StepReadyAtMs - nowMs > LongTaskMs;
+
+    /// <summary>#604: o que impede de começar a cortar: qualquer tarefa em curso (conversa, desmaio, outro corte: por cima, o efeito dela se perderia)
+    /// ou o passo longo. O "ir até" e o passatempo por vontade (#279) cedem ao comando.</summary>
+    private static bool HeldFromGather(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }) return false;
+        if (LongStep(npc, nowMs) || LivingWorld.Simulation.Objects.Fainting.Holds(npc)) return true;
+        return PlayerTasks.Of(world, npc) is { } busy && busy.Action != PlayerGo.Action;
+    }
+
     /// <summary>#237: o alcance da água, em milésimos de célula, do corpo (posição fina) à borda mais perto da célula d'água: uma célula
     /// (1,5 m, o braço e uma inclinada). Antes valia a vizinhança 3×3 da célula do corpo, até ~3 m da água e através da parede.</summary>
     public const long WaterReachThousandths = FinePose.PerCell;
@@ -222,7 +236,7 @@ public static partial class PlayerInteractions
     {
         var rules = world.StreetRules;
         if (!world.StreetsOn || rules.HouseGatherHours <= 0 || rules.HouseMaterialUnits <= 0
-            || world.CurrentDate.TotalMilliseconds < npc.StepReadyAtMs) return;
+            || HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return;
         var resource = new ResourceType(rules.HouseMaterialResourceId);
         if (PlayerTasks.Room(world, npc, resource) <= 0) return; // mãos cheias, ou com outra coisa
         if (PlayerNature.NearestWithinReach(world, at, npc.Fine is { } f && f.CellX == at.X && f.CellY == at.Y ? PlayerWalk.Projected(world, npc, f) : npc.Fine) is not { } tree) return;
@@ -244,13 +258,14 @@ public static partial class PlayerInteractions
         var resource = new ResourceType(offer.Resources[0].ResourceId);
         if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
         long now = world.CurrentDate.TotalMilliseconds;
-        if (now < npc.StepReadyAtMs) return Fail($"{PlayerCommands.Conflict} gather: o corpo ainda está ocupado");
+        if (HeldFromGather(world, npc, now)) return Fail($"{PlayerCommands.Conflict} gather: o corpo ainda está ocupado");
         var home = npc.Household is { } h ? world.FindHousehold(h)?.Location : null;
         var wood = new CellCoord(offer.X, offer.Y);
         long left = PlayerNature.Left(world, wood, now);
         if (left <= 0) return Fail($"{PlayerCommands.Conflict} gather: a árvore já não tem madeira");
         if (PlayerTasks.Room(world, npc, resource) <= 0) return Fail($"{PlayerCommands.Conflict} gather: as mãos estão cheias");
         var (units, perUnitMs) = PlayerTasks.CutSession(world, npc, resource, home ?? wood, wood, quantity, left);
+        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, resource, wood, units, perUnitMs);
         return Done(offer, "gather", units, 0);

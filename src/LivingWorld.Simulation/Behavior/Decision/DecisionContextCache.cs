@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -94,6 +95,7 @@ public static class DecisionContextCache
         }
 
         var dirty = entry.Dirty;
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Shifts(world, npc)) dirty |= DecisionContextCategory.Capabilities; // ADR-0073: a recarga e quem olha mudam sem marcar
         if (dirty == DecisionContextCategory.None)
         {
             var foresightOnly = ForesightMechanic.PreviewsFor(world, npc.Id, tick);
@@ -147,14 +149,14 @@ public static class DecisionContextCache
             npc.HungerAt(tick), npc.ThirstAt(tick), npc.SleepAt(tick), npc.SocialAt(tick));
     }
 
-    private static IReadOnlyList<NpcMemory> BuildMemories(
+    private static IReadOnlyList<Knowledge> BuildMemories(
         WorldState world, Npc npc, NeedsSnapshot needs, LlmRules? llmRules)
     {
         MemoryBuildCount++;
         return DecisionContextBuilder.BuildMemorySlice(world, npc, needs, llmRules);
     }
 
-    private static IReadOnlyList<string> BuildBeliefs(WorldState world, Npc npc)
+    private static IReadOnlyList<Knowledge> BuildBeliefs(WorldState world, Npc npc)
     {
         BeliefBuildCount++;
         return DecisionContextBuilder.BuildBeliefSlice(world, npc);

@@ -2,6 +2,7 @@
 # Perfil por sistema do tick (#158): onde vão o tempo e os bytes, e os contadores de despertar.
 # Uso: bash scripts/profile.sh [--pop N] [--ticks N] [--village ANOS]   (padrão: 1000 NPCs, 720 ticks, fixture de escala, seed 42)
 # --village ANOS: a vila padrão (ScenarioRunner.Create(42)) depois de ANOS anos, o mundo dos testes de cenário (AD-167).
+# No fim, as maiores linhas da tabela "ação antes → depois" (#152); LW_PROFILE_TRANSITIONS=N mostra N de cada lado (padrão 8).
 # LW_PROFILE_POWERS=1 liga os poderes do cenário de referência (AD-156).
 # Não é gate. Para comparar antes/depois com mediana use scripts/compare-simulation-cost.sh.
 set -euo pipefail

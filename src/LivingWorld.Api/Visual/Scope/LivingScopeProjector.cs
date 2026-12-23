@@ -145,6 +145,7 @@ public static class LivingScopeProjector
             Climate = ObservableProjector.Climate(world, climateCell),
             Roads = RoadsOf(world, focusedCity, isWorld),
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
+            Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
             Tick = frame.Tick,
         };
     }
@@ -155,10 +156,11 @@ public static class LivingScopeProjector
         var observable = ObservableProjector.Npc(frame.Observable, npc, previous?.Observable);
         var target = TargetOf(frame.World, npc, previous);
         var extraordinary = ExtraordinaryNpcVisualProjector.Build(frame.World, npc.Id);
+        var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
             && previous.Location == stand && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
-            && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary)
+            && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
             && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget)
             return previous; // AD-172: nada visível mudou desde o tick anterior
@@ -171,6 +173,7 @@ public static class LivingScopeProjector
             RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
             Observable = observable,
+            Power = power,
             ActionStartedAtTick = npc.ActionStartedAtTick,
             ActionTarget = target,
             Intent = npc.CurrentIntent,
@@ -235,7 +238,7 @@ public static class LivingScopeProjector
     private static CellCoord StandOf(WorldState world, Npc npc) =>
         npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
             ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
-            : npc.CurrentLocation;
+            : LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc)?.Cell ?? npc.CurrentLocation; // #788: na barraca da feira
 
     private static NpcActionTargetDto? TargetOf(WorldState world, Npc npc, NpcVisual? previous)
     {
@@ -243,7 +246,13 @@ public static class LivingScopeProjector
             return previous?.ActionTarget is { Kind: "work" } same && IsId(same.Id, workId)
                 ? same
                 : new NpcActionTargetDto("work", workId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return previous is not null && previous.ActionTarget is not { Kind: "work" } && SameTarget(previous.ActionTarget, npc)
+        if (LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc) is { } stall) // #788: vira-se para a mesa da barraca (a célula do lado em que ela se encosta)
+        {
+            string table = LivingWorld.Simulation.Objects.FairGround.TableOf(stall);
+            return previous?.ActionTarget is { Kind: "stall" } kept && kept.Id == table ? kept : new NpcActionTargetDto("stall", table);
+        }
+
+        return previous is not null && previous.ActionTarget is not { Kind: "work" or "stall" } && SameTarget(previous.ActionTarget, npc)
             ? previous.ActionTarget
             : NpcInspectionQuery.TargetOf(npc);
     }
@@ -301,6 +310,7 @@ public static class LivingScopeProjector
                 // AD-173: o lote de verdade (quintal, passagem da porta à rua, rua da frente)
                 Lot = LotOf(world, city, building, resolved.Position, resolved.Croft),
                 Work = LivingWorld.Simulation.Cities.Works.WorkView.Of(world, building), // AD-184: canteiro
+                DamagePm = building.DamagePm, // ADR-0073
             });
         }
 

@@ -360,6 +360,85 @@ public class WorldPackTests
         Assert.True(JsonNode.DeepEquals(saved, again));
     }
 
+    /// <summary>#812: um mundo de verdade gravado pela versão anterior aos pacotes (main 921bbd5d, sandbox-casal, 48 horas), não o código de hoje contra ele mesmo.</summary>
+    [Fact]
+    public void A_world_file_written_before_packs_existed_opens_with_the_hash_it_was_saved_with()
+    {
+        using var file = File.OpenRead(Path.Combine(SandboxFixtures.RepoRoot(), "tests", "fixtures", "packs", "mundo-antes-dos-pacotes.json.gz"));
+        using var text = new StreamReader(new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress));
+
+        var world = WorldSnapshot.Deserialize(text.ReadToEnd());
+
+        Assert.Equal("73abe750aee84c4eaeddb15173363fb3e7e6b50b56cf9318ee4b1dfc794c15a7", WorldSnapshot.CanonicalHash(world));
+        Assert.Null(world.Packs);
+        Assert.Null(world.Presentation);
+    }
+
+    // ---- o que não é culpa do pacote (#812) ----
+
+    [Fact]
+    public void What_a_loader_throws_is_reported_with_the_exception_and_running_out_of_memory_is_not_swallowed()
+    {
+        var thrown = new KeyNotFoundException("chave 5");
+        var registry = PackBlockRegistry.Default.With(new Throwing(thrown));
+        var pack = PackFixtures.Pack("a", """{"Multiverse":{"x":1}}""", registry: registry);
+        var reported = new List<(string Doing, Exception Error)>();
+        Assert.False(WorldPackMerger.Apply(PackFixtures.Village, [pack], registry, report: (doing, error) => reported.Add((doing, error))).IsSuccess);
+        Assert.Equal([("bloco Multiverse do pacote a", thrown)], reported);
+
+        registry = PackBlockRegistry.Default.With(new Throwing(new OutOfMemoryException()));
+        Assert.Throws<OutOfMemoryException>(() => WorldPackMerger.Apply(PackFixtures.Village, [pack], registry));
+    }
+
+    [Fact]
+    public void A_block_whose_reader_throws_says_that_its_fields_were_not_checked()
+    {
+        var registry = PackBlockRegistry.Default.With(new UnreadableBlock());
+        var pack = PackFixtures.Pack("a", """{"Multiverse":{"x":1}}""", registry: registry);
+        var reported = new List<string>();
+
+        Assert.True(WorldPackMerger.Apply(PackFixtures.Village, [pack], registry, report: (doing, _) => reported.Add(doing)).IsSuccess);
+
+        Assert.Equal(["campos do bloco Multiverse do pacote a ficaram sem conferir"], reported); // uma vez, não a cada campo
+    }
+
+    /// <summary>#812: faltar memória uma vez não condena o pacote: a resposta guardada seria a própria exceção, para todo pedido seguinte.</summary>
+    [Fact]
+    public void Running_out_of_memory_once_is_not_the_answer_forever()
+    {
+        var pack = PackFixtures.Pack("memoria", """{"Theft":{"Enabled":true}}""");
+        int calls = 0;
+        string? Check(PackProbe.Budget budget) => calls++ == 0 ? throw new OutOfMemoryException() : "a resposta de verdade";
+        string? Ask() => WorldPackMerger.Unread(pack, Check, [], new PackProbe.Budget(100), CancellationToken.None);
+
+        Assert.Throws<OutOfMemoryException>(Ask);
+        Assert.Equal("a resposta de verdade", Ask());
+        Assert.Equal("a resposta de verdade", Ask());
+        Assert.Equal(2, calls); // e a boa, sim, fica guardada
+    }
+
+    private sealed class UnreadableBlock : IPackBlock
+    {
+        public string Id => "Multiverse";
+
+        public Result<Done> Validate(JsonObject scenario) => Result<Done>.Ok(default);
+
+        public object? Read(JsonObject scenario) => throw new InvalidOperationException("defeito nosso");
+    }
+
+    [Fact]
+    public void A_refusal_never_gives_back_a_huge_or_broken_label()
+    {
+        string error = WorldPack.Error("a\n\u2028b" + new string('x', 1_000_000), "não encontrado");
+        Assert.True(error.Length < 200, $"{error.Length}");
+        Assert.StartsWith("pacote 'a  bxxx", error);
+
+        // e o erro do cenário de base também não
+        string scenario = PackFixtures.Edit(PackFixtures.Village, r => r["Theft"] = new string('y', 100_000) + "\n");
+        string refused = PackFixtures.Refusal(scenario, PackFixtures.Pack("a", """{"Presentation":{"effects":[{"id":"b","kind":"aura","colors":["ffcc00"]}]}}"""));
+        Assert.True(refused.Length <= 301 && !refused.Contains('\n'), $"{refused.Length}");
+    }
+
     [Fact]
     public void Every_pack_in_the_repository_loads_on_every_period()
     {
@@ -372,7 +451,11 @@ public class WorldPackTests
             Assert.True(pack.IsSuccess, pack.Error);
             Assert.Equal(Path.GetFileName(folder), pack.Value!.Id);
             foreach (var file in Directory.GetFiles(Path.Combine(root, "periods"), "*.json").Append(Path.Combine(root, "default.json")))
-                PackFixtures.World(File.ReadAllText(file), pack.Value);
+            {
+                var period = PeriodPacks.Split(File.ReadAllText(file)); // o período que já liga um pacote (#822): aqui entra só o que se testa
+                Assert.True(period.IsSuccess, $"{Path.GetFileName(file)}: {period.Error}");
+                PackFixtures.World(period.Value.Json, pack.Value);
+            }
         }
     }
 }

@@ -46,6 +46,9 @@ public class HungryEmptyPantry404Tests
         return new Week(slept, longest, hungerZero, world.Careers!.Notices.Count(n => n.Npc == joaquim.Id.Value && n.Kind.Contains("faint")), critical);
     }
 
+    /// <summary>#349: o mundo de antes da #443 também não tinha onde comer fora: com a lanchonete, quem não tem nada em casa come lá e o controle não passa fome (3 h abaixo do crítico, nenhuma a 0).</summary>
+    private static void Then(JsonObject root) => EatBeforeCare443Tests.Pre443(SandboxFixtures.WithoutMealsOut349(root));
+
     [Fact]
     [Trait("Speed", "Slow")]
     public void With_the_pantry_empty_the_lone_merchant_buys_food_before_what_can_wait_and_does_not_starve_nor_faint()
@@ -57,11 +60,14 @@ public class HungryEmptyPantry404Tests
         // #495 (AD-355): o mercado na escolha do tempo livre de casa vazia mudou a semana da 263 (o controle dela não chega mais a 0; a 265 chega: 7 h a 0, um desmaio, 9 abaixo do crítico); os dois
         // braços nas quatro sementes, o com o dado sem fome a 0 nem desmaio em nenhuma
         ulong[] seeds = [263UL, 264UL, 265UL, 266UL];
-        var nows = seeds.Select(seed => Measure(EatBeforeCare443Tests.Pre443, seed)).ToList();
+        // #412: os braços abaixo são do mundo de um cuidado por hora; o de hoje (a rotina emendada) tem o mesmo limite nas quatro sementes
+        var todays = seeds.AsParallel().AsOrdered().Select(seed => Measure(null, seed)).ToList();
+        Assert.True(todays.All(w => w.HungerZeroHours == 0 && w.Faints == 0), $"hoje: {string.Join(" / ", todays)}");
+        var nows = seeds.Select(seed => Measure(root => { BedtimeChain412Tests.NoChain(root); Then(root); }, seed)).ToList(); // #412: e um cuidado por hora, como era: com a rotina da noite numa hora só, a fome já não chega ao crítico em nenhum dos braços
         var now = nows[0];
         // #380 (soma de sementes, como Layers361 e #297; #416 também mudou a agenda): com a ida custando o caminho real (#353) e a refeição pelo uso (#410), o dado só muda a semana da semente 263
         // (264 a 266: os dois braços iguais). Nela, sem o dado: 3 h com a fome a 0 e 6 h abaixo do crítico; com ele, nenhuma a 0 e 2 abaixo do crítico (o banho e a troca antes da refeição da 1 h)
-        var before = seeds.Select(seed => Measure(root => { NoHungryBelow(root); EatBeforeCare443Tests.Pre443(root); }, seed)).ToList();
+        var before = seeds.Select(seed => Measure(root => { BedtimeChain412Tests.NoChain(root); NoHungryBelow(root); Then(root); }, seed)).ToList();
         string table = $"com hungryBelow {string.Join(" / ", nows)}; sem {string.Join(" / ", before)}";
         Assert.True(nows.All(w => w.HungerZeroHours == 0 && w.Faints == 0) && nows.Sum(w => w.HungerCriticalHours) < before.Sum(w => w.HungerCriticalHours), table); // quem levanta descansado com o mercado aberto vai
         Assert.True(before.Any(w => w.HungerZeroHours > 0) && before.Sum(w => w.HungerCriticalHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 (e fica horas abaixo do crítico)
@@ -70,11 +76,14 @@ public class HungryEmptyPantry404Tests
     /// <summary>O achado por construção, no mundo de hoje: o Seu Joaquim às 19 h, em casa à toa, exausto (o sono a 15: a cama chama), com a fome a 30 e a casa sem nada (nem o arroz e feijão), o mercado
     /// aberto e dinheiro. Com <c>hungryBelow</c> a cama espera e ele sai para o mercado; sem o dado, a cama vence e ninguém vai (nem a entrega: quem quer a cama não "não teve como ir").</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Hungry_and_exhausted_with_nothing_to_eat_the_bed_waits_for_the_market(bool data)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void Hungry_and_exhausted_with_nothing_to_eat_the_bed_waits_for_the_market(bool data, bool today)
     {
-        var run = Couple(body: false, 19, 263, data ? null : NoHungryBelow);
+        // #349: no sandbox entregue (today) a mesma pessoa sai antes da cama do mesmo jeito, para a lanchonete, porque não há o que comer (`empty`). A dupla com e sem o dado mede a ida ao mercado, sem os lugares de comer: com
+        // eles a fome a 30 leva à rua com ou sem hungryBelow
+        var run = Couple(body: false, 19, 263, root => { if (!today) SandboxFixtures.WithoutMealsOut349(root); if (!data) NoHungryBelow(root); });
         while (run.World.Food is null) run.Host.Cycle(run.Service);
         var world = run.World;
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
@@ -94,6 +103,7 @@ public class HungryEmptyPantry404Tests
 
         Assert.Equal(data, Groceries.ShopsFirst(world, ctx, joaquim, now));
         Assert.Equal(data, world.Food!.Of(household.Id.Value)!.Trip is { Delivery: false });
+        Assert.Equal(today ? MealsOut.Empty : null, world.Food.Of(household.Id.Value)!.Trip?.Meal);
     }
 
     [Fact]
@@ -101,7 +111,7 @@ public class HungryEmptyPantry404Tests
     public void Whoever_lies_down_exhausted_sleeps_a_whole_block_instead_of_pieces()
     {
         var now = Measure(null);
-        var before = Measure(SleepFirst396Tests.NoSleepFirst);
+        var before = Measure(root => SleepFirst396Tests.NoSleepFirst(SandboxFixtures.WithoutMealsOut349(root))); // #349: o controle sem a comida de fora (com ela a fome o acorda menos: 25 h em 6 dias, mas um sono de 11)
         string table = $"com sleepFirst {now}; sem {before}";
         Assert.True(now.LongestSleep >= 7 && now.SleepHours >= 36, table); // 38 h em 6 dias e 7 h seguidas (sem sleepFirst: 16 h, 4 seguidas)
         Assert.True(now.SleepHours > before.SleepHours && now.LongestSleep > before.LongestSleep, table);

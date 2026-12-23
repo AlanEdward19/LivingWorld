@@ -363,9 +363,9 @@ public static class CriticalNeeds
     private static string? Said(NeedCritical rules, string key, Npc npc, string use) =>
         rules.Said is { } said && said.TryGetValue(key, out var text) ? text.Replace("{who}", npc.GivenName).Replace("{use}", use) : null;
 
-    private static void AutoNote(WorldState world, CareerLedger ledger, Npc npc, CareerCatalog catalog, long nowMs, string? text)
+    private static void AutoNote(WorldState world, CareerLedger? ledger, Npc npc, CareerCatalog? catalog, long nowMs, string? text)
     {
-        if (text is null) return;
+        if (text is null || ledger is null || catalog is null) return;
         for (int i = ledger.Notices.Count - 1; i >= 0; i--) // #281: o mesmo texto dos últimos 20 min não se repete, mesmo que outro texto tenha vindo no meio (dois avisos que se alternam a cada minuto enchiam o livro e jogavam fora o aviso do pagamento)
         {
             var last = ledger.Notices[i];
@@ -396,14 +396,15 @@ public static class CriticalNeeds
     /// <summary>Na hora de decidir do corpo conduzido: avisa a necessidade crítica (uma vez por <c>RepeatHours</c>) e, com o livre-arbítrio e sem ordem do jogador, o corpo vai atendê-la. Verdadeiro se começou um uso.</summary>
     public static bool OnWake(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
-        if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules || CareerWork.CatalogOf(world) is not { } catalog || CareerWork.IsAway(world, npc)) return false; // fora do mapa (no trabalho): nada a atender em casa
+        if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules || CareerWork.IsAway(world, npc)) return false; // fora do mapa (no trabalho): nada a atender em casa
         if (npc.Wardrobe is not null) Wardrobe.AtHome(world, npc, nowMs); // #361: em casa, o agasalho segue o frio de dentro
         var critical = Now(world, npc, nowMs);
-        var ledger = world.CareersLedger();
+        var catalog = CareerWork.CatalogOf(world); // #372: as carreiras só dão o livro dos avisos e o quanto ele guarda; o mundo de catálogo sem elas se cuida do mesmo jeito, sem avisar
+        var ledger = catalog is null ? null : world.CareersLedger();
         bool? wantsBed = null; // uma conta da cama por despertar: as perguntas abaixo (ceia, volta a dormir, ida à cama) são do mesmo instante e do mesmo estado
         bool WantsBedNow() => wantsBed ??= Rhythm.WantsBed(world, npc, nowMs);
         bool tell = npc.ControllerId is not null; // #275: o livro de avisos e a cama por uso são do corpo do jogador; o parceiro cuida de si pelo mesmo caminho (crítico, o que procura, a conta), sem enchê-lo, e deita pela rotina do motor
-        for (int ci = 0; ci < critical.Count && tell; ci++)
+        for (int ci = 0; ci < critical.Count && tell && ledger is not null; ci++)
         {
             var (id, value, _) = critical[ci];
             string head = TextOf(world, rules, id);
@@ -411,7 +412,7 @@ public static class CriticalNeeds
             foreach (var n in ledger.Notices)
                 if (n.Npc == npc.Id.Value && n.Kind == NoticeKind && n.Text.StartsWith(head, StringComparison.Ordinal) && nowMs - n.Ms < rules.RepeatHours * (long)WorldMillis.PerHour) { recent = true; break; }
             if (recent) continue;
-            ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, NoticeKind, $"{head} ({(int)Math.Round(value)}%)", (long)Math.Round(value), null, catalog.Rules.NoticeKeep);
+            ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, NoticeKind, $"{head} ({(int)Math.Round(value)}%)", (long)Math.Round(value), null, catalog!.Rules.NoticeKeep);
             world.CareersChanged();
         }
 
@@ -565,7 +566,8 @@ public static class CriticalNeeds
             }
 
         // #279 (P1.3): a tarde livre. Sem nada que o corpo peça, em casa e à toa, a pessoa faz o que o dado do plano lista (TV, sofá, jornal de vagas, a louça), sorteado pelo RNG do mundo
-        if (started == 0 && !inBed && npc.CurrentAction == ActionType.Idle && HomePlan.Pastime(world, ctx, npc, nowMs) is { } pastime)
+        // #349: no turno (veio em casa consertar algo, comer, trocar de roupa) não há tarde livre: a rotina a leva de volta ao posto
+        if (started == 0 && !inBed && npc.CurrentAction == ActionType.Idle && !HomeRepair.OnShift(world, npc, nowMs) && HomePlan.Pastime(world, ctx, npc, nowMs) is { } pastime)
         {
             string said = HomePlan.SaidPastime(world, npc, pastime) ?? $"{npc.GivenName} foi fazer algo: {pastime}.";
             if (tell) { AutoNote(world, ledger, npc, catalog, nowMs, said); world.CareersChanged(); } // só o corpo conduzido conta no livro: o passatempo de cada vizinho, todo dia, empurraria os avisos que importam (conta, turno) para fora do livro

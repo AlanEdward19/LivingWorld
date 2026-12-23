@@ -14,6 +14,9 @@ public interface IPackBlock
     /// <summary>Como as listas do bloco se juntam. O padrão serve para listas com <c>id</c> ou <c>Id</c>.</summary>
     PackShape Shape => PackShape.Default;
 
+    /// <summary>Se o bloco lê o mapa autorado (<c>Cells</c>). Os outros recebem o cenário sem ele: é o maior pedaço de um cenário, e a conferência relê tudo a cada tentativa (#812).</summary>
+    bool ReadsMap => false;
+
     /// <summary>Confere o cenário já mesclado. O erro começa pelo caminho do campo (<c>Bloco.campo: motivo</c>).</summary>
     Result<Unit> Validate(JsonObject scenario);
 

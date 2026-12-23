@@ -16,14 +16,15 @@ public sealed class CosmosWorld
     private readonly WorldCalendar _calendar;
     private readonly double _siteLongitudeDeg;
 
-    public CosmosWorld(CosmosRules rules, ulong worldSeed, PlanetRules planet, WorldCalendar calendar)
+    /// <param name="siteLongitudeDeg">Longitude em que o mundo está de verdade (#311); nula = a pedida pela tectônica.</param>
+    public CosmosWorld(CosmosRules rules, ulong worldSeed, PlanetRules planet, WorldCalendar calendar, double? siteLongitudeDeg = null)
     {
         Rules = rules;
         Seed = rules.Seed ?? worldSeed;
         UniverseId = rules.UniverseId ?? $"u-{CosmosMath.Mix(Seed, 0x1D):x16}";
         _planet = planet;
         _calendar = calendar;
-        _siteLongitudeDeg = planet.Tectonics?.SiteLongitudeDeg ?? 0;
+        _siteLongitudeDeg = siteLongitudeDeg ?? planet.Tectonics?.SiteLongitudeDeg ?? 0;
         _masses = new MassLaw(rules.Stars);
         Declare(rules.Home);
         if (rules.Galaxy.CentralBlackHoleSolarMasses > 0)

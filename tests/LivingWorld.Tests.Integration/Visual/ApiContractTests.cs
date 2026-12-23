@@ -64,6 +64,17 @@ public class ApiContractTests
             LastWorkedTick = 4,
             Materials = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.WorkMaterialVisual>.Of([new(3, "madeira", 20, 5) { OnSite = 4 }]),
         };
+        // #788: a feira de rua aberta, com barraca e produto
+        public static readonly LivingWorld.Api.Visual.Observable.FairVisual Fair = new(17, "feira", Cell, 7, 13)
+        {
+            Stalls = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.FairStallVisual>.Of([new(Cell, 1)]),
+            Goods = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.FairGoodVisual>.Of([new(1, "comida", 120, 2)]),
+        };
+        // ADR-0073: uso de poder com forma, carga, um disparo com alvo e ponto em que bate, e o corpo no ar com todo campo cheio
+        public static readonly LivingWorld.Api.Visual.Catalogs.PowerVisual Power = new(
+            true, "forma-1", 0.5, 40, 100, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1000, 400, 9, Cell, 1200, 1400, new(1.5, 2.5, 1.2))]),
+            new("tether", 4.5, 1000, 1800, 9, Cell, 3, 3, new(1.5, 2, 9),
+                LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Domain.Geography.CellCoord>.Of([Cell]), LivingWorld.Api.Visual.Observable.ValueList<double>.Of([4.5])));
         public static readonly LivingWorld.Api.Visual.Catalogs.ExtraordinaryNpcVisual Extraordinary = new(
             ["voo"], true, "manifest", 1.2, "#ffffff", "faisca", new("hunger", 1, 2), 0.5, true, 1.5);
     }
@@ -80,12 +91,12 @@ public class ApiContractTests
         private static readonly LivingWorld.Api.Visual.Scope.NpcVisual Npc =
             new(new LivingWorld.Domain.Shared.NpcId(2), Cell, null, null, null,
                 ObservableSample.Extraordinary with { NeedSubstitution = null }, null)
-            { Observable = Observable };
+            { Observable = Observable, Power = new(false, null, 0, 0, 0, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1, 1, null, null)]), new("flight", 0)) };
         private static readonly LivingWorld.Api.Visual.Scope.CityVisual CityItem =
             new(City, "B", Cell, 0, new LivingWorld.Api.Visual.Projection.CellBounds(0, 0, 1, 1))
             { Density = new(0, 0, [new(null, 1)], 0) };
         private static readonly LivingWorld.Api.Visual.Scope.BuildingVisual Building =
-            new(new LivingWorld.Domain.Shared.BuildingId(8), City, -1, Cell);
+            new(new LivingWorld.Domain.Shared.BuildingId(8), City, -1, Cell) { DamagePm = 1 }; // ADR-0073: omitido quando o prédio está inteiro
 
         // AD-173: lote sem rua à frente, sem quintal e sem caminho (prédio de degrau sem rua): a rua é opcional na forma.
         private static readonly LivingWorld.Api.Visual.Scope.BuildingVisual BuildingWithoutStreet =
@@ -108,6 +119,10 @@ public class ApiContractTests
         private static readonly LivingWorld.Api.Visual.Observable.WorkSiteVisual Work = new(12, "predio-1", "22222222-2222-2222-2222-222222222222", Cell, 0)
         { Materials = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.WorkMaterialVisual>.Of([new(9, null, 1, 0)]) };
 
+        // #788: a feira sem nome nem horário no dado, com um produto sem nome
+        private static readonly LivingWorld.Api.Visual.Observable.FairVisual Fair = new(18, null, Cell, null, null)
+        { Goods = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.FairGoodVisual>.Of([new(9, null, 0, 1)]) };
+
         public static LivingWorld.Api.Visual.Scope.LivingScopeState State => LivingWorld.Api.Visual.Scope.LivingScopeState.Empty with
         {
             Npcs = [Npc],
@@ -122,6 +137,7 @@ public class ApiContractTests
             Objects = [Object],
             Roads = [Road],
             Works = [Work],
+            Fairs = [Fair],
         };
 
         public static LivingWorld.Api.Visual.Scope.ScopeTickDelta Delta(long tick) =>
@@ -135,6 +151,7 @@ public class ApiContractTests
                 LeavingUpserts = [Leaving],
                 ObjectUpserts = [Object],
                 WorkUpserts = [Work],
+                FairUpserts = [Fair],
             };
     }
 
@@ -150,7 +167,7 @@ public class ApiContractTests
             Npcs = [new LivingWorld.Api.Visual.Scope.NpcVisual(new LivingWorld.Domain.Shared.NpcId(1), cell, ActionType.Work, city, cell,
                 ObservableSample.Extraordinary, new LivingWorld.Domain.Population.Appearance(1, 2, 3, 4))
             {
-                Observable = ObservableSample.Npc, ActionStartedAtTick = 3,
+                Observable = ObservableSample.Npc, Power = ObservableSample.Power, ActionStartedAtTick = 3,
                 ActionTarget = new LivingWorld.Simulation.Cities.Queries.NpcActionTargetDto("workplace", "1"), Intent = ActionType.Work,
                 IntentTarget = "workplace:1",
                 Route = [cell, cell], RouteArrivalAtMs = 5 * 3_600_000L, // AD-176: a rota de quem viaja (#597: em ms)
@@ -175,6 +192,7 @@ public class ApiContractTests
                 { Lot = new([cell], [cell], cell) { Access = "street" },
                   Work = new LivingWorld.Simulation.Cities.Works.WorkView(11, "casa", cell, 0.25, false, 1, 1, 1000, 2) }],
             Works = [ObservableSample.Work], // AD-193
+            Fairs = [ObservableSample.Fair], // #788
         };
         var living = ContractShapes.Merge(
             ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(filled))),
@@ -243,6 +261,7 @@ public class ApiContractTests
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
         }
+        if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
         if (name == "packs")
         {
             shape![0]!["requires"] = new JsonArray("string");
@@ -447,7 +466,7 @@ public class ApiContractTests
             [new LivingWorld.Api.Visual.Scope.NpcVisual(npc, cell, ActionType.Work, city, cell, ObservableSample.Extraordinary,
                 new LivingWorld.Domain.Population.Appearance(1, 2, 3, 4))
             {
-                Observable = ObservableSample.Npc, ActionStartedAtTick = 3,
+                Observable = ObservableSample.Npc, Power = ObservableSample.Power, ActionStartedAtTick = 3,
                 ActionTarget = new LivingWorld.Simulation.Cities.Queries.NpcActionTargetDto("workplace", "1"), Intent = ActionType.Work,
                 IntentTarget = "workplace:1",
             }],
@@ -481,6 +500,8 @@ public class ApiContractTests
             Climate = ObservableSample.Climate,
             WorkUpserts = [ObservableSample.Work],
             WorkRemoved = [11L],
+            FairUpserts = [ObservableSample.Fair],
+            FairRemoved = [17L],
         };
         var occupant = new LivingWorld.Api.Visual.Projection.InteriorOccupant(npc, new LivingWorld.Domain.Geography.Spatial.FloorLevel(1), cell, null);
         var world = new LivingWorld.Api.Visual.Scope.VisualDeltaEnvelope<object?>(scope, from, to, delta);

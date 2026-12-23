@@ -9,32 +9,40 @@
 - **Sem efeito** = a ação em curso continuou a mesma, sem ser concluída nem reiniciada (`NpcWakeCounters`, volátil,
   fora do hash). Despertar que conclui a ação e a reescolhe (o ócio de 2 h, abaixo) conta como **com** efeito.
 - Medida no mundo do sensor de escala (seed 42, 1 mês-sim, contadores zerados depois de criar o mundo) e gravada em
-  `tests/baselines/scale-sensor.json` (`WakesWithoutEffectFraction`): **19,97%** a 1.000 NPCs, **22,66%** a 5.000.
+  `tests/baselines/scale-sensor.json` (`WakesWithoutEffectFraction`): **3,80%** a 1.000 NPCs, **3,56%** a 5.000 (era 19,97% e
+  22,66% quando a régua nasceu, 41,7% e 44,9% antes dela).
 - `WakeEffectRatchetTests` (Unit, no gate) prende os 1.000; `WakeEffectRatchetLargeTests` (Heavy, nightly) os 5.000.
   Folga de 0,5 ponto: subir além dela reprova; descer além dela também reprova, pedindo para regravar de propósito
   (`LW_RECORD_WAKE_FRACTION=1 bash scripts/test.sh --project longrunning --filter Record_wake_fraction`). É determinística:
   não é `Category=Timing` e dá o mesmo número em qualquer processo.
 
-## Tabela "antes → depois" (720 ticks; % de todos os despertares, 1.000 | 5.000)
+## Tabela "antes → depois" (2026-12-23; % de todos os despertares, 1.000 | 5.000)
 
-Despertares por tick: 447 (1.000) e 2.335 (5.000). Por causa, a 1.000: fim de ação 33,4%, fronteira de rotina 31,4%,
-necessidade cruzando o limiar 14,2%, chegada 11,3%, necessidade já urgente 9,5%.
+Sai de `bash scripts/profile.sh [--pop 5000 --ticks 240]` (as maiores linhas; `LW_PROFILE_TRANSITIONS=N` mostra mais): os contadores
+guardam causa, ação antes, ação depois e efeito só com o perfil ligado. Despertares por tick: 372 (1.000) e 1.847 (5.000). Por
+causa, a 1.000: fim de ação 52,5%, fronteira de rotina 19,0%, chegada na mesma hora 15,0%, necessidade cruzando o limiar 10,8%,
+necessidade já urgente 2,0%, atenção 0,4%, chegada marcada 0,2%.
 
 | Sem efeito (causa: antes → depois) | 1.000 | 5.000 |
 |---|---|---|
-| fronteira de rotina: dormindo → dormindo | 4,3% | 3,9% |
-| necessidade cruzando: trabalhando → trabalhando | 3,4% | 3,9% |
-| necessidade já urgente: trabalhando → trabalhando | 3,3% | 3,3% |
-| necessidade cruzando: dormindo → dormindo | 1,8% | 2,3% |
-| fronteira de rotina: trabalhando → trabalhando | 1,0% | 1,5% |
-| fronteira de rotina: passeio → ida a conversar (só o motivo muda) | 0,9% | 1,3% |
+| necessidade já urgente: trabalhando → trabalhando | 0,85% | 0,73% |
+| necessidade cruzando: comendo → comendo | 0,56% | 0,60% |
+| fronteira de rotina: dormindo → dormindo | 0,34% | 0,23% |
+| fronteira de rotina: comendo → comendo | 0,33% | 0,27% |
+| fronteira de rotina: trabalhando → trabalhando | 0,29% | 0,23% |
+| necessidade cruzando: ócio → ócio | 0,27% | 0,32% |
 
 | Com efeito, os maiores | 1.000 | 5.000 |
 |---|---|---|
-| fim de ação: ócio → ócio (2 h, reescolhido) | 14,2% | 16,9% |
-| chegada: viagem ao trabalho → trabalho | 4,5% | 3,9% |
-| fronteira de rotina: dormindo → viagem ao trabalho | 4,1% | 3,0% |
-| fim de ação: trabalho → viagem (o turno acabou) | 4,0% | 3,5% |
+| fim de ação: ócio → ócio (2 h, reescolhido) | 17,5% | 19,5% |
+| necessidade cruzando: comendo → dormindo | 8,0% | 8,1% |
+| chegada na mesma hora: viagem → trabalho | 6,6% | 5,9% |
+| fronteira de rotina: ócio → viagem | 6,4% | 5,8% |
+| fim de ação: conversa → conversa | 5,8% | 5,9% |
+| fim de ação: trabalho → viagem (o turno acabou) | 5,7% | 5,6% |
+
+Contra a tabela de novembro: o turno e o sono deixaram de acordar à toa (AD-346) e a ida de segundos chega na mesma hora (#353), em
+vez de marcar um despertar. Nenhuma linha sem efeito passa de 0,9%: não sobra corte grande aqui, só custo por decisão (#153).
 
 ## Item 1b: solidão no turno ou no sono, e a virada para o que já se faz (#469, AD-346)
 
@@ -42,15 +50,16 @@ No passo de hora em hora, a solidão não marca despertar de quem trabalha ou do
 rotina para a ação que a pessoa já faz não acorda: 9 em cada 10 desses não mudavam nada, e o fim da ação em curso acorda e decide.
 A 1.000: despertares 277 222 → 270 695, sem efeito 20 186 → 13 566; a catraca fica em 4,81% (1.000) e 4,54% (5.000).
 
-## Item 2: necessidade urgente que a ação em curso não atende
+## Item 2: necessidade urgente que a ação em curso não atende (fica como está)
 
-9,5% dos despertares; **46–48% mudam a escolha**. Durante a viagem são 1,4% dos despertares e **78–81% mudam a escolha**
-(a maioria coincide com a chegada). O que sobra sem efeito na viagem é ~0,3% dos despertares. Decisão com dados: **fica
-como está**. Cortar atrasaria escolhas reais (o trabalhador com fome que larga o turno para comer) e mudaria o mundo.
+Na árvore de hoje são 2,0% dos despertares (eram 9,5%), e **em viagem são 0,00%**: quem viaja com fome não reavalia mais de hora em
+hora (AD-187) e quase toda ida chega na mesma hora (#353). O caso que abriu o item acabou sem mudar regra nenhuma. O que sobra é o
+trabalhador com fome no turno (1,1% dos despertares) e quem está à toa (0,6%); 20% deles trocam de ação. Em novembro, com 9,5%, 46–48%
+trocavam: cortar atrasaria escolhas reais (largar o turno para comer) para ganhar no máximo 1,2% dos despertares.
 
 ## Item 3: ócio curto reescolhido (#343, AD-300: fica como está)
 
-O ócio dura 2 h e, no fim, é reescolhido em **88–89%** dos casos: 14,2% (1.000) e 16,9% (5.000) de todos os
+O ócio dura 2 h e, no fim, é reescolhido em 76–78% dos casos hoje (88–89% em novembro): 17,5% (1.000) e 19,5% (5.000) de todos os
 despertares. O dono liberou mudar o mundo se ficasse mais realista. Medido em pares (mesma seed, um braço por variante;
 escala 1.000 × 1 mês e vila padrão seeds 1–4 × 1 ano), contra o ritmo de 2 h:
 

@@ -22,6 +22,7 @@ const WeatherLook := preload("res://Scenes/render/weather_look.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Works := preload("res://Store/work_book.gd")
+const FairStalls := preload("res://Scenes/render/fair_stalls.gd")
 
 signal weather_changed(weather: Dictionary) ## tempo sob a câmera mudou (o app atualiza o sol e o indicador)
 
@@ -39,6 +40,7 @@ var events: EventMarkers
 var crops: CropRenderer
 var fauna: FaunaRenderer
 var items: ItemRenderer
+var fairs: FairStalls ## #788
 var ground: GroundRenderer ## ruas e lotes que o motor expõe (AD-177)
 var building_labels: BuildingLabels ## função/nome dos prédios, só de perto
 var route_line: RouteLine ## rota restante de quem está selecionado ou sendo seguido (AD-181)
@@ -136,6 +138,10 @@ func build_next() -> bool:
 			items.name = "ItemRenderer"
 			items.ground_at = ground_at
 			add_child(items)
+			fairs = FairStalls.new() # #788
+			fairs.name = "FairStalls"
+			fairs.posts = buildings.posts
+			add_child(fairs)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
 			add_child(route_line)
@@ -171,6 +177,7 @@ func bind(p_store, p_labels) -> void:
 	store.crops_changed.connect(_rebuild_crops)
 	store.fauna_changed.connect(_rebuild_fauna)
 	store.items_changed.connect(_rebuild_items)
+	store.fairs_changed.connect(_rebuild_fairs)
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
@@ -251,6 +258,8 @@ func _on_reloaded(kind: String) -> void:
 		_rebuild_fauna()
 	if _layer_changed("items", [scope_key, store.leavings, store.objects, bounds], scope_changed):
 		_rebuild_items()
+	if _layer_changed("fairs", [scope_key, store.fairs], scope_changed):
+		_rebuild_fairs()
 	FrameCost.add("reload.layers", started)
 	started = Time.get_ticks_usec()
 	_apply_climate()
@@ -348,6 +357,11 @@ func _rebuild_fauna() -> void:
 func _rebuild_items() -> void:
 	items.bounds_filter = _scope_bounds()
 	items.rebuild()
+
+
+## #788: as barracas da feira que abriu, fechou ou esgotou (só no escopo Cidade).
+func _rebuild_fairs() -> void:
+	fairs.rebuild(store.fairs if store.kind == "City" else {})
 
 
 ## Estado novo de prédio: só redesenha os que mudaram de aparência (função, placa, fechado).

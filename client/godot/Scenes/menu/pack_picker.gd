@@ -1,7 +1,7 @@
 extends VBoxContainer
 ## #106 (ADR-0070): os pacotes de dado que o servidor tem (`GET /packs`), no passo Começo do Novo mundo. Escolher um traz junto os que ele exige;
 ## soltar um solta os que dependem dele. Servidor sem pacotes (ou antigo, sem a rota): a fileira nem aparece. Um pacote com erro fica à vista,
-## desligado, com o motivo que o servidor deu.
+## desligado, com o motivo que o servidor deu. #812: um período pode já vir com pacotes; eles começam marcados e dá para tirar.
 
 signal changed()
 
@@ -10,7 +10,9 @@ const FLOW_HEIGHT := 96.0 ## duas fileiras de pacotes; com mais, rola por dentro
 const NOTE_LINES := 3 ## o texto inteiro está na dica de cada pacote
 const HINT := "Pacotes (opcional): conteúdo a mais para este mundo."
 
-var packs: Array = []
+var available: Array = [] ## o que o servidor tem
+var asked: Array[String] = [] ## #812: os do período escolhido, na ordem que ele deu
+var packs: Array = [] ## os da tela: os do servidor e, no fim, os que o período pede e o servidor não tem
 var chosen: Dictionary = {} ## id -> true
 var boxes: Dictionary = {} ## id -> CheckBox
 var flow: HFlowContainer
@@ -37,6 +39,31 @@ func _init() -> void:
 
 
 func fill(list: Array) -> void:
+	available = list
+	_build(list)
+
+
+## #812: outro período: saem os pacotes do anterior e entram os deste; o que o jogador escolheu à mão fica. Um que o servidor não tem (ou que está com
+## erro) aparece marcado mesmo assim: criar com ele é recusado com o nome dele, e o jogador pode tirá-lo.
+func open_with(period_packs: Array[String]) -> void:
+	for id in asked:
+		_drop(id)
+	asked = period_packs.duplicate()
+	var usable := {}
+	for pack in available:
+		if pack.get("error") == null:
+			usable[String(pack.id)] = true
+	var absent: Array = []
+	for id in asked:
+		if not usable.has(id):
+			absent.append({"id": id, "name": id, "description": "este lugar pede este pacote, e o servidor não o tem pronto."})
+	_build(available + absent)
+	for id in asked:
+		_choose(id)
+	_show()
+
+
+func _build(list: Array) -> void:
 	packs = list
 	boxes.clear()
 	for child in flow.get_children():
@@ -82,9 +109,11 @@ func clear() -> void:
 	_show()
 
 
-## Na ordem em que o servidor aplica: a da lista, com o que um pacote exige sempre antes dele.
+## Na ordem em que o servidor aplica: os do período como ele os deu, depois a da lista, com o que um pacote exige sempre antes dele.
 func ids() -> Array[String]:
 	var out: Array[String] = []
+	for id in asked:
+		_append(id, out)
 	for pack in packs:
 		if chosen.has(String(pack.id)):
 			_append(String(pack.id), out)

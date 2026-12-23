@@ -4,8 +4,10 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#298: uma ida ao mercado (a grande da semana ou a rápida): abaixo de <c>BelowDays</c> dias de comida por morador (ou, na rápida, de <c>FreshBelowDays</c> dias de comida fresca), a casa
 /// vai e compra até <c>TargetDays</c> dias; a grande também vai a cada <c>EveryDays</c> dias desde a última. <c>FreshOnly</c>: a ida rápida traz só o perecível (pão, leite, verdura). <c>StayMin</c>:
-/// o tempo no mercado. <c>MinGapDays</c> (#382): a rápida só pelo fresco não sai antes desses dias desde a volta da última ida (quem tem comida em casa come o que tem até lá; 0 = sem espera).</summary>
-public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin, double EveryDays = 0, double FreshBelowDays = 0, bool FreshOnly = false, double MinGapDays = 0);
+/// o tempo no mercado. <c>MinGapDays</c> (#382): a rápida só pelo fresco não sai antes desses dias desde a volta da última ida (quem tem comida em casa come o que tem até lá; 0 = sem espera). <c>EarlyHours</c> (#349):
+/// na grande, a tantas horas de vencer o ritmo da semana ela vai no lugar da rápida pelo fresco (ninguém volta ao mercado na mesma noite; 0 = só no vencimento).</summary>
+public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin, double EveryDays = 0, double FreshBelowDays = 0, bool FreshOnly = false, double MinGapDays = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double EarlyHours = 0);
 
 /// <summary>#298: as compras de comida da casa em dado (<c>Shopping.groceries</c>). <c>Resource</c>: o alimento da lista (o do mercado); <c>MealResource</c>: a refeição pronta, que conta como
 /// comida da casa; <c>PerMemberPerDay</c>: quanto um morador come por dia (a conta da lista). <c>LocationType</c>: o tipo de lugar que vende (o mercado). <c>Big</c> e <c>TopUp</c>: as duas idas.
@@ -13,14 +15,60 @@ public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin
 /// <c>RetryMin</c>: de quanto em quanto tempo a casa que precisa ir olha de novo. <c>WaitRain</c> (#362): com chuva na porta, a casa que ainda tem comida espera a chuva passar.
 /// <c>HungryBelow</c> (#404): com a casa sem comida e a fome de quem vai abaixo disto, a ida (ou a entrega) não espera a cama: ninguém deita com fome e a despensa vazia com o mercado aberto; 0 desliga.
 /// <c>FirstBelowDays</c> (#475): com a casa abaixo destes dias de comida e uma ida devida, a compra entra na decisão antes do cuidado que pode esperar (o banho, a roupa, a TV), e não só no despertar
-/// sem nada a fazer; 0 desliga (só a casa sem comida, a linha de #404).</summary>
+/// sem nada a fazer; 0 desliga (só a casa sem comida, a linha de #404). <c>Stores</c> (#349): os outros lugares do bairro que vendem o mesmo alimento; <c>MinuteCost</c>: quantas moedas vale um minuto de
+/// caminhada (a casa escolhe a loja pelo preço da lista mais o caminho); <c>ShelfWear</c>: a fração da validade que o fresco do mercado já viveu na prateleira.</summary>
 public sealed record GroceryRules(
     int Resource, int MealResource, double PerMemberPerDay, int LocationType, GroceryRun Big, GroceryRun TopUp,
     int WalkMin = 10, int SlackMin = 30, int MinAgeYears = 16, double LeaveHungerAbove = 40, int RetryMin = 30,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroceryDelivery? Delivery = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroceryRainWait? WaitRain = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double HungryBelow = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double FirstBelowDays = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double FirstBelowDays = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<GroceryStore>? Stores = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double MinuteCost = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double ShelfWear = 0);
+
+/// <summary>#349: outro lugar que vende o alimento da lista (<c>groceries.stores</c>): o supermercado longe e barato, a feira de rua. O horário e os dias são os do tipo de lugar (<c>Careers.places</c>), o preço
+/// e o estoque os do local. <c>WalkMin</c>: a caminhada do canto do mapa até ele, somada à de casa até esse canto. <c>FreshOnly</c>: só vende o fresco (não entra na compra grande). <c>ShelfWear</c>: a fração
+/// da validade que o fresco já viveu ali. <c>Fair</c>: aberto, o lugar é motivo de ida para quem mora perto (a feira da semana); nulo: só concorre nas idas que a casa já faria.</summary>
+public sealed record GroceryStore(
+    int LocationType, int WalkMin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FreshOnly = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double ShelfWear = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FairRun? Fair = null);
+
+/// <summary>#349: a ida à feira: uma por dia de feira, de quem mora a até <c>NearMin</c> minutos dela, com o fresco fora do freezer abaixo de <c>BelowDays</c> dias; leva fresco para <c>TargetDays</c>. <c>Stalls</c> (#788): quantas barracas se veem no largo
+/// enquanto ela está aberta (só desenho: 0 deixa a feira como antes, sem aparecer).</summary>
+public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, int StayMin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Stalls = 0);
+
+/// <summary>#349: a comida de fora (<c>Shopping.mealsOut</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Resource</c>: a refeição que os lugares vendem. Quem está em casa com a fome abaixo de
+/// <c>HungerBelow</c> sai para comer quando a casa está sem comida, quando não há refeição pronta e o compromisso sai antes de dar para cozinhar (<c>CookMin</c>), ou quando está cansado demais para cozinhar
+/// (o sono abaixo de <c>TiredBelow</c>; a casa faz isso no máximo uma vez a cada <c>TiredEveryHours</c>). <c>PointCoins</c>: quantas moedas vale um ponto de necessidade na escolha do lugar. <c>Takeaway</c>: traz
+/// a refeição de quem ficou em casa com fome, até onde vai o dinheiro (a criança e quem tem mais fome primeiro; se não há para todos, a refeição fica guardada para eles por <c>TakeawayHoldMin</c>). <c>Lunch</c>: o almoço do turno (a marmita ou a compra perto do trabalho); nulo: a pausa alimenta de graça, como antes.
+/// <c>ChoresWait</c>: o afazer que fica para depois da refeição (a louça) espera também quem está cozinhando agora, fora do hábito da casa: quem volta do turno sem ter comido cozinha a qualquer hora.</summary>
+public sealed record MealsOutRules(
+    int Resource, IReadOnlyList<MealPlace> Places, double HungerBelow, int CookMin, int SlackMin = 10,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double TiredBelow = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double TiredEveryHours = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PointCoins = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Takeaway = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LunchRules? Lunch = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ChoresWait = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int TakeawayHoldMin = 0);
+
+/// <summary>#349: um lugar de comer (a lanchonete, o restaurante): a caminhada (como em <see cref="GroceryStore"/>), quanto fica, o que a refeição dá na hora e o que ela vale na dieta (0 a 1).</summary>
+public sealed record MealPlace(int LocationType, int WalkMin, int StayMin, IReadOnlyList<NeedGain> Gains, double Diet);
+
+/// <summary>#349: quanto uma necessidade sobe de uma vez.</summary>
+public sealed record NeedGain(string Need, double Amount);
+
+/// <summary>#349: o almoço do turno. <c>Box</c>: o que vai na marmita, na ordem, e quanto da pausa cada um dá; quem saiu de casa com menos de <c>PackMin</c> minutos de pé não teve tempo de preparar. Sem
+/// marmita, na pausa compra a refeição mais barata aberta perto do trabalho; sem isso também, a pausa não mata a fome.</summary>
+public sealed record LunchRules(IReadOnlyList<LunchItem> Box, int PackMin);
+
+/// <summary>#349: um alimento que serve de marmita: o recurso e a fração da fome da pausa que ele mata.</summary>
+public sealed record LunchItem(int Resource, double Share);
 
 /// <summary>#362 (AD-299): a ida ao mercado espera a chuva (<c>groceries.waitRain</c>): chovendo na porta, a casa com ao menos <c>AboveDays</c> dias de comida e <c>FreshAboveDays</c> dias de fresco
 /// fora do freezer não sai (olha de novo a cada <c>retryMin</c>); abaixo disso a comida acabou de verdade e vai mesmo na chuva. Vale para o NPC e para a sugestão do jogador, que ainda pode ir.</summary>
@@ -44,7 +92,8 @@ public sealed record ShoppingRules(
     IReadOnlyList<SupplyRule> Supply,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TapRule? Tap = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShortfallRules? Shortfall = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShortfallRules? Shortfall = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MealsOutRules? MealsOut = null);
 
 /// <summary>#360 (AD-306): o aperto de dinheiro da casa (<c>Shopping.shortfall</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Basic</c>: o alimento barato do mercado (arroz, feijão,
 /// macarrão: o mantimento seco que não estraga) que a casa leva quando o dinheiro da casa não paga a lista do fresco. <c>Tab</c>: o fiado da venda do bairro. <c>Ask</c>: o pedido de ajuda a parente ou a

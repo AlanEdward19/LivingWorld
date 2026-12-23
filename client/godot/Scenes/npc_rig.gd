@@ -344,7 +344,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 		phase = fmod(phase + TAU * float(gait_now.cycles) * maxf(dt, 0.0), TAU * 64.0)
 	else:
 		gait = 0.0
-	if not lying: # #592: deitado as costas do idoso assentam no colchão (o giro nos pés levantava o corpo inteiro, 8 cm no ar)
+	if not lying and not a._lies(a._last_effective): # #592, #611: deitado, as costas ficam retas (a curva do idoso erguia o corpo do colchão e do chão)
 		a._body.rotation.x += float(a.form.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
 		a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
 	if gait <= 0.0:
