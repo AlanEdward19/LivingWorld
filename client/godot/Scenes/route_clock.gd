@@ -13,16 +13,20 @@ const LEAD_S := 2.0 ## segundos reais de mundo, no ritmo, que o relógio pode es
 const SLEW_S := 2.0 ## o erro menor some em ~SLEW_S segundos (o passo fica entre SLEW_MIN e SLEW_MAX do ritmo: nada que pareça salto)
 const SLEW_MIN := 0.8
 const SLEW_MAX := 1.2
+const LEAP_S := 0.3 ## #782: segundos de mundo que o relógio pula sem que se veja (meio metro de caminhada)
+const LEAP_REAL_S := 0.1 ## …ou, no ritmo acelerado, tantos segundos reais de mundo
 const MEASURE_S := 0.5 ## segundos andando entre duas leituras para medir o ritmo do motor
 const MEASURE_MAX := 3.0 ## o ritmo medido não passa de tantas vezes o declarado (leitura fora de ordem não dispara o relógio)
 
 var tick := 0.0
 var rate := 1.0 ## ticks por segundo com que o relógio anda: o do motor medido, ou o declarado até medir
 var nominal := 1.0 ## ticks por segundo que o motor declara (`app.hours_per_second`)
+var told := false ## #782: o motor já disse o ritmo; antes disso `rate` é só um padrão, e não um pulo
 var paused := false
 var server_tick := -1
 var server_at := -1.0 ## o instante do motor (horas, com a fração) na última leitura do status; -1 sem leitura
 var lead := 0.0 ## quanto o relógio pode ficar longe de `server_at` (horas): o maior entre um tick do motor e LEAD_S no ritmo
+var leapt := false ## #782: a hora pulou mais que LEAP_S desde a última vez que o desenho olhou (ele apaga): quem anda não atravessa a rua com ela
 var _since := 0.0 ## segundos andando desde a última leitura do status
 
 
@@ -35,11 +39,12 @@ func observe(server: int) -> void:
 		server_tick = server
 	var behind := float(server_tick) - tick
 	if behind > 0.0 and (server_at < 0.0 or behind > lead):
-		tick = float(server_tick)
+		_leap(float(server_tick))
 
 
 ## O status do motor: `server` é o instante em horas (com a fração; < 0 = não veio), `step_hours` o Δ do tick em vigor.
 func set_status(server: float, ticks_per_second: float, is_paused: bool, step_hours: float = 0.0) -> void:
+	told = true
 	var declared := maxf(ticks_per_second, 0.0)
 	var same_pace := absf(declared - nominal) <= declared * 0.01 and not paused and not is_paused
 	if same_pace and server >= server_at and server_at >= 0.0 and _since >= MEASURE_S:
@@ -57,7 +62,12 @@ func set_status(server: float, ticks_per_second: float, is_paused: bool, step_ho
 	_since = 0.0
 	observe(floori(server))
 	if paused or absf(tick - server) > lead: # parado não converge andando: fica onde o motor está
-		tick = server
+		_leap(server)
+
+
+func _leap(to: float) -> void:
+	leapt = leapt or (tick > 0.0 and absf(to - tick) > maxf(LEAP_S / 3600.0, rate * LEAP_REAL_S)) # a primeira hora lida não é pulo
+	tick = to
 
 
 ## O instante do motor agora, pela última leitura e pelo ritmo (sem leitura, o próprio relógio).
