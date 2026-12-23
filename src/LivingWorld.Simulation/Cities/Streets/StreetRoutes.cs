@@ -177,6 +177,19 @@ internal sealed class StreetRouteState
     public int Stamp;
     /// <summary>AD-185: quantas vezes as rotas guardadas foram jogadas fora (o carimbo dos caches derivados de rota).</summary>
     public long RouteVersion;
+
+    /// <summary>#525 (custo): o último teto de ida de cada pessoa ao posto e à cama (<see cref="StreetRoutes.CostCeiling(WorldState, CellCoord, CellCoord, long, bool)"/>):
+    /// a hora repete a pergunta de sempre, e a resposta vem de um lugar só em vez do cache de pares, dos donos das células e das soleiras.</summary>
+    private (long Pair, long Version, double Cost)[] _commutes = [];
+
+    /// <summary>O lugar guardado da pessoa, ou nulo para id fora da faixa guardada.</summary>
+    internal ref (long Pair, long Version, double Cost) Commute(long npc, bool toWork)
+    {
+        long at = npc * 2 + (toWork ? 1 : 0);
+        if ((ulong)at >= 1 << 21) return ref System.Runtime.CompilerServices.Unsafe.NullRef<(long, long, double)>();
+        if (at >= _commutes.Length) Array.Resize(ref _commutes, (int)Math.Max(at + 1, Math.Min(1 << 21, _commutes.Length * 2L)));
+        return ref _commutes[at];
+    }
     /// <summary>AD-187, diagnóstico: rotas calculadas (não achadas no cache) desde que o estado nasceu.</summary>
     public long Computed;
     /// <summary>AD-185: a fila do A* e do Dijkstra da rede, reaproveitada (esvaziada a cada uso): a busca não aloca.</summary>
@@ -373,6 +386,22 @@ public static class StreetRoutes
         int a = Snap(state, o, out double extraA), b = Snap(state, d, out double extraB);
         var direct = Line(state, a, b);
         return (direct.Cost + direct.Water * state.FordPerCell + extraA + extraB + 1e-9) * (1 + 1e-9);
+    }
+
+    /// <summary>#525 (custo): o teto de <see cref="CostCeiling(WorldState, CellCoord, CellCoord)"/> para a ida da pessoa ao posto ou à cama, guardado
+    /// até as rotas mudarem. Continua um teto quando a rota do par é achada depois (só fica mais folgado).</summary>
+    internal static double? CostCeiling(WorldState world, CellCoord origin, CellCoord destination, long npc, bool toWork)
+    {
+        var state = StateOf(world);
+        int o = Index(state, origin), d = Index(state, destination);
+        if (o < 0 || d < 0 || o == d) return null;
+        ref var kept = ref state.Commute(npc, toWork);
+        if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref kept)) return CostCeiling(world, origin, destination);
+        long pair = ((long)o << 32) | (uint)d;
+        if (kept.Version == state.RouteVersion && kept.Pair == pair) return kept.Cost;
+        if (CostCeiling(world, origin, destination) is not { } cost) return null;
+        kept = (pair, state.RouteVersion, cost);
+        return cost;
     }
 
     /// <summary>AD-192 (08d 177), diagnóstico: o custo que a rota de <paramref name="origin"/> a <paramref name="destination"/> minimiza

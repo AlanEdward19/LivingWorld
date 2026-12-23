@@ -47,18 +47,18 @@ internal static class PositionalTreeCodec
     /// <paramref name="cached"/> não nulo (em paralelo) é codificada uma vez em trecho próprio e depois só emendada.</summary>
     public static void EncodeTo(
         IReadOnlyList<KeyValuePair<string, JsonElement>> rootObject, PooledBufferWriter body,
-        IReadOnlyList<CachedProperty?>? cached = null) =>
-        EncodeTo(body, default, rootObject, cached);
+        IReadOnlyList<CachedProperty?>? cached = null, SnapshotWorkMeter? meter = null) =>
+        EncodeTo(body, default, rootObject, cached, meter);
 
     private static void EncodeTo(
         PooledBufferWriter body, JsonElement root, IReadOnlyList<KeyValuePair<string, JsonElement>>? rootObject,
-        IReadOnlyList<CachedProperty?>? cached)
+        IReadOnlyList<CachedProperty?>? cached, SnapshotWorkMeter? meter = null)
     {
         var encoder = new Encoder();
         try
         {
             if (rootObject is null) encoder.WriteNode(root);
-            else encoder.WriteObject(rootObject, cached);
+            else encoder.WriteObject(rootObject, cached, meter);
             encoder.Finish(body);
         }
         finally
@@ -183,16 +183,19 @@ internal static class PositionalTreeCodec
             }
         }
 
-        public void WriteObject(IReadOnlyList<KeyValuePair<string, JsonElement>> properties, IReadOnlyList<CachedProperty?>? cached)
+        public void WriteObject(
+            IReadOnlyList<KeyValuePair<string, JsonElement>> properties, IReadOnlyList<CachedProperty?>? cached, SnapshotWorkMeter? meter)
         {
             _tree.WriteByte(TagObject);
             WriteVar(_tree, (ulong)properties.Count);
             for (int i = 0; i < properties.Count; i++)
             {
                 var (name, value) = properties[i];
+                int start = _tree.WrittenCount;
                 WriteVar(_tree, (ulong)Intern(name));
-                if (cached?[i] is { } artifacts) Splice(artifacts.Encoded ??= Segment.Of(value));
+                if (cached?[i] is { } artifacts) Splice(artifacts.Encoded);
                 else WriteNode(value);
+                meter?.Add(name, _tree.WrittenCount - start);
             }
         }
 
@@ -255,7 +258,7 @@ internal static class PositionalTreeCodec
                         return;
                     }
                 default:
-                    throw new InvalidDataException($"tag binária desconhecida: {tag}");
+                    throw UnknownTag(tag);
             }
         }
 
@@ -467,7 +470,11 @@ internal static class PositionalTreeCodec
 
                 return table;
             default:
-                throw new InvalidDataException($"tag binária desconhecida: {tag}");
+                throw UnknownTag(tag);
         }
     }
+
+    /// <summary>#522: o save tem uma forma que este programa não conhece. O caso comum é save novo em programa antigo: a mensagem diz o que fazer.</summary>
+    private static InvalidDataException UnknownTag(int tag) => new(
+        $"este mundo foi salvo por uma versão mais nova do Living World (ou o arquivo está corrompido): atualize o programa para abri-lo (tag binária desconhecida: {tag})");
 }

@@ -8,8 +8,10 @@ using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Cities;
+using LivingWorld.Tests.Unit.Packs;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
@@ -29,21 +31,50 @@ public class VillageStreets659Tests
         var worlds = new List<(string Name, WorldState World)>();
         foreach (string file in files)
         {
-            var loaded = ScenarioLoaderV2.LoadWorld(LivingWorld.Simulation.Packs.PeriodPacks.Split(File.ReadAllText(file)).Value.Json); // os pacotes de herói não trazem planta
+            var loaded = ScenarioLoaderV2.LoadWorld(PeriodPacks.Split(File.ReadAllText(file)).Value.Json); // com os pacotes, o teste seguinte
             Assert.True(loaded.IsSuccess, $"{Path.GetFileName(file)}: {loaded.Error}");
             worlds.Add((Path.GetFileName(file), loaded.Value.World));
         }
         worlds.Add(("vila de código", ScenarioRunner.Create(1).World));
-        foreach (var (name, world) in worlds)
+        foreach (var (name, world) in worlds) ReopensWithItsLayout(name, world);
+    }
+
+    /// <summary>#860: o mundo criado com pacotes também: os de herói sobre a vila deles e, num cenário sem <c>CityLayout</c>, um pacote que não fala da planta
+    /// (nasce com a padrão) e um que traz a sua (nasce com a do pacote).</summary>
+    [Fact]
+    public void A_new_world_with_packs_saves_its_layout_too()
+    {
+        int hero = 0;
+        foreach (string file in Directory.GetFiles(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods"), "*.json").Order(StringComparer.Ordinal))
         {
-            Assert.True(world.CityRules.Layout is not null, $"{name}: planta não gravada");
-            if (world.ActiveCities().FirstOrDefault() is { } city && world.Buildings.FirstOrDefault(b => b.City == city.Id) is { } house)
-                for (int i = 0; i < 3; i++) world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), city.Id, house.BuildingTypeId, 0, shape: house.Shape));
-            var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.Write(world, null).Block);
-            Assert.True(WorldSnapshot.CanonicalHash(world) == WorldSnapshot.CanonicalHash(reopened), $"{name}: hash");
-            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(world.CityRules.Layout), System.Text.Json.JsonSerializer.Serialize(reopened.CityRules.Layout));
-            Assert.Equal(StreetLayoutStats.LotLines(world), StreetLayoutStats.LotLines(reopened));
+            var (json, ids) = PeriodPacks.Split(File.ReadAllText(file)).Value;
+            if (ids.Count == 0) continue;
+            var world = PackFixtures.World(json, [.. ids.Select(HeroPacksTests.Read)]).World;
+            Assert.Equal(ids.Count, world.Packs?.Count);
+            ReopensWithItsLayout(Path.GetFileName(file), world);
+            hero++;
         }
+        Assert.True(hero >= 4, $"só {hero} períodos com pacote");
+
+        string modern = PackFixtures.Read("periods", "modern.json");
+        var silent = PackFixtures.World(modern, PackFixtures.Pack("brilho", """{"Presentation":{"effects":[{"id":"brilho","kind":"aura","colors":["ffcc00"]}]}}""")).World;
+        ReopensWithItsLayout("modern com pacote sem planta", silent);
+        Assert.Equal(CityLayoutRules.Default, silent.CityRules.Layout);
+        var own = PackFixtures.World(modern, PackFixtures.Pack("ruas", """{"CityLayout":{"MaxStreetCells":41}}""")).World;
+        ReopensWithItsLayout("modern com a planta do pacote", own);
+        Assert.Equal(41, own.CityRules.Layout!.MaxStreetCells);
+    }
+
+    /// <summary>O mundo gravou a planta e, reaberto, dá o mesmo hash, a mesma planta e cada prédio no lugar, também três casas sem posição gravada.</summary>
+    private static void ReopensWithItsLayout(string name, WorldState world)
+    {
+        Assert.True(world.CityRules.Layout is not null, $"{name}: planta não gravada");
+        if (world.ActiveCities().FirstOrDefault() is { } city && world.Buildings.FirstOrDefault(b => b.City == city.Id) is { } house)
+            for (int i = 0; i < 3; i++) world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), city.Id, house.BuildingTypeId, 0, shape: house.Shape));
+        var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.Write(world, null).Block);
+        Assert.True(WorldSnapshot.CanonicalHash(world) == WorldSnapshot.CanonicalHash(reopened), $"{name}: hash");
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(world.CityRules.Layout), System.Text.Json.JsonSerializer.Serialize(reopened.CityRules.Layout));
+        Assert.Equal(StreetLayoutStats.LotLines(world), StreetLayoutStats.LotLines(reopened));
     }
 
     /// <summary>#860: a planta de quem foi salvo sem ela não acompanha o padrão de hoje. Falhou aqui? Um padrão mudou: escreva o valor de antes em
