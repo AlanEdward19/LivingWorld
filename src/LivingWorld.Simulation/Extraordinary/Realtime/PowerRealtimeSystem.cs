@@ -48,9 +48,9 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
-        if (evt.Payload?.Split('|') is [PowerArrivals.FallKind or PowerArrivals.FoundKind, ..] arrival)
+        if (evt.Payload?.Split('|') is [PowerArrivals.FallKind, var stone])
         {
-            PowerArrivals.HandleEvent(world, ctx, arrival);
+            PowerArrivals.Land(world, ctx, stone);
             return;
         }
         if (evt.Payload?.Split('|') is not [var kind, var who, var at, ..] parts || !long.TryParse(who, out long npcId) || !long.TryParse(at, out long due)) return;

@@ -45,7 +45,7 @@
       "Artifacts": [
         {
           "Id": "rocha-viva", "Parts": [{"Shape": "Sphere", "LengthMm": 90, "WidthMm": 90, "HeightMm": 90, "Material": 5}], "LifeHours": 876600, "Value": 50,
-          "Arrival": {"From": "fall", "PerKm2Year": 6e-6, "SeenKm": 15, "SearchKmPerHour": 1}
+          "Arrival": {"From": "fall", "PerKm2Year": 6e-6, "SeenKm": 15}
         },
         {
           "Id": "aro-da-rocha", "Parts": [{"Shape": "Cylinder", "LengthMm": 8, "WidthMm": 70, "HeightMm": 70, "WallMm": 5, "Material": 5}], "Powers": ["pele-do-aro"],

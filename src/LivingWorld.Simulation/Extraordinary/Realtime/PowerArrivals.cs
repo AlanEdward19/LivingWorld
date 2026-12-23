@@ -18,7 +18,7 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// O contato com o que emana é de <see cref="PowerEmissions"/>. Uma conferência por dia, e só do que o dado declara.</summary>
 internal static class PowerArrivals
 {
-    internal const string FallKind = "fall", FoundKind = "found";
+    internal const string FallKind = "fall";
     private const string Source = PowerRealtimeSystem.SystemName;
 
     /// <summary>A taxa de impactos da Terra: a mesma que o cosmo usa. Céu com o dobro das pedras, o dobro dos achados; sem pedras, nenhum.</summary>
@@ -42,7 +42,8 @@ internal static class PowerArrivals
 
     // ---- o que cai ----
 
-    /// <summary>Cai hoje? A área em que alguém veria, vezes a taxa por km² e ano, na proporção das pedras deste céu.</summary>
+    /// <summary>Cai uma, depois de amanhã? A área em que alguém veria, vezes a taxa por km² e ano, na proporção das pedras deste céu. O sorteio é antes
+    /// da queda para quem olha o céu a ler chegando.</summary>
     private static void Fall(WorldState world, TickContext ctx, PowerArtifact artifact, PowerArrival arrival)
     {
         if (world.CosmosRules is not { } cosmos || PowerArtifacts.Problem(world) is not null) return;
@@ -51,47 +52,44 @@ internal static class PowerArrivals
         if (perDay <= 0) return;
         var rng = ctx.OneShot($"{FallKind}-{artifact.Id}-{ctx.CurrentTick}");
         if (rng.NextDouble() >= perDay) return;
-        // qualquer ponto do círculo em volta do mapa vale igual
-        double km = arrival.SeenKm * Math.Sqrt(rng.NextDouble()), turn = rng.NextDouble(), cells = km * 1000 / WorldScale.CellMeters;
-        long x = (long)Math.Round(world.Map.Width / 2.0 + cells * DeterministicMath.CosTurns(turn)), y = (long)Math.Round(world.Map.Height / 2.0 + cells * DeterministicMath.SinTurns(turn));
-        long hour = ctx.CurrentTick + (long)(rng.NextDouble() * world.Calendar.HoursPerDay);
-        ctx.ScheduleEvent(Math.Max(ctx.CurrentTick + 1, hour), Source, string.Create(CultureInfo.InvariantCulture, $"{FallKind}|{x}|{y}|{artifact.Id}"));
+        // qualquer célula do mapa vale igual: além dele não há chão onde andar
+        long x = (long)(rng.NextDouble() * world.Map.Width), y = (long)(rng.NextDouble() * world.Map.Height);
+        long hour = ctx.CurrentTick + world.Calendar.HoursPerDay + (long)(rng.NextDouble() * world.Calendar.HoursPerDay);
+        string id = string.Create(CultureInfo.InvariantCulture, $"{artifact.Id}-{ctx.CurrentTick}");
+        Landings.Aim(world, id, CosmosEventKind.Fall, WorldMillis.FromHours(hour), x, y, artifact.Id);
+        ctx.ScheduleEvent(hour, Source, $"{FallKind}|{id}");
     }
 
-    internal static void HandleEvent(WorldState world, TickContext ctx, string[] parts)
+    /// <summary>Caiu: a pedra fica no chão, sem dono, e quem viu decide se vai lá.</summary>
+    internal static void Land(WorldState world, TickContext ctx, string id)
     {
-        if (parts is not [var kind, var px, var py, var id, ..] || world.Extraordinary.Origins?.Artifacts.FirstOrDefault(a => a.Id == id) is not { Arrival: { } arrival } artifact) return;
-        long x = long.Parse(px, CultureInfo.InvariantCulture), y = long.Parse(py, CultureInfo.InvariantCulture);
-        var finder = Strangers.Nearest(world, x, y);
-        if (kind == FoundKind)
-        {
-            if (finder?.Household is not { } home || world.FindHousehold(home) is not { } household) return; // sem casa onde guardar, fica lá
-            long item = PowerArtifacts.Bring(world, ctx, artifact, household, -1);
-            Know(world, item, ctx.LogEvent(WorldEventKind.RelicFound, $"{finder.Id.Value}|{artifact.Id}|{item}|{FallKind}", Source, long.Parse(parts[4], CultureInfo.InvariantCulture)));
-            return;
-        }
-        double km = finder is null ? double.MaxValue : Strangers.Km(finder, x, y);
-        long fell = ctx.LogEvent(WorldEventKind.RelicFell, $"{FallKind}|{artifact.Id}|{x}|{y}", Source);
-        if (km > arrival.SeenKm) return; // ninguém viu
-        long hours = Math.Max(1, (long)Math.Ceiling(km / arrival.SearchKmPerHour));
-        ctx.ScheduleEvent(ctx.CurrentTick + hours, Source, string.Create(CultureInfo.InvariantCulture, $"{FoundKind}|{x}|{y}|{artifact.Id}|{fell}"));
+        if (world.Cosmos is null || Landings.Find(world, id) is not { Stage: SkyFallStage.Coming } coming
+            || world.Extraordinary.Origins?.Artifacts.FirstOrDefault(a => a.Id == coming.Artifact) is not { Arrival: { } arrival } artifact || PowerArtifacts.Problem(world) is not null) return;
+        var fall = Landings.Touch(world, coming);
+        long fell = ctx.LogEvent(WorldEventKind.RelicFell, $"{FallKind}|{artifact.Id}|{fall.X}|{fall.Y}", Source);
+        var (item, leaving) = PowerArtifacts.Drop(world, ctx, artifact, new CellCoord(fall.X, fall.Y));
+        PowerArtifacts.Remember(world, item, fell);
+        Landings.Open(world, ctx, Landings.Put(world, fall with { Event = fell, Leaving = leaving, Stage = SkyFallStage.Waiting }), arrival.SeenKm);
     }
 
-    /// <summary>Quem foi achado trouxe alguma coisa? Fica na casa que o acolheu; sem casa ainda, na de quem o achou.</summary>
+    /// <summary>Alguém a recolheu: é da casa dele, e o achado passa a ser a causa do que ela fizer.</summary>
+    internal static void Picked(WorldState world, TickContext ctx, Npc finder, string artifact, long itemId, long? fell) =>
+        PowerArtifacts.Remember(world, itemId, ctx.LogEvent(WorldEventKind.RelicFound, $"{finder.Id.Value}|{artifact}|{itemId}|{FallKind}", Source, fell));
+
+    /// <summary>Quem foi achado trouxe alguma coisa? Fica na casa que o acolheu; sem casa ainda, na de quem o achou; sem nenhuma, no chão ao lado.</summary>
     internal static void OnStranger(WorldState world, TickContext ctx, string voyage, Npc stranger, Npc finder, long foundEvent)
     {
         if (world.Extraordinary is not { Enabled: true, Origins.Artifacts: { Count: > 0 } artifacts } || PowerArtifacts.Problem(world) is not null) return;
-        if ((stranger.Household ?? finder.Household) is not { } id || world.FindHousehold(id) is not { } home) return;
+        var home = (stranger.Household ?? finder.Household) is { } id ? world.FindHousehold(id) : null;
+        if (home is null && !world.InventionRules!.Leavings.Enabled) return;
         foreach (var artifact in artifacts)
         {
             if (artifact.Arrival is not { } arrival || KindOf(arrival) != PowerArrivalKind.Stranger) continue;
             if (ctx.OneShot($"{voyage}-{artifact.Id}").NextDouble() >= arrival.Share) continue;
-            long item = PowerArtifacts.Bring(world, ctx, artifact, home, -1);
-            Know(world, item, ctx.LogEvent(WorldEventKind.RelicFound, $"{finder.Id.Value}|{artifact.Id}|{item}|{arrival.From}", Source, foundEvent));
+            long item = home is not null ? PowerArtifacts.Bring(world, ctx, artifact, home, -1) : PowerArtifacts.Drop(world, ctx, artifact, stranger.CurrentLocation).Item;
+            PowerArtifacts.Remember(world, item, ctx.LogEvent(WorldEventKind.RelicFound, $"{finder.Id.Value}|{artifact.Id}|{item}|{arrival.From}", Source, foundEvent));
         }
     }
-
-    private static void Know(WorldState world, long itemId, long eventId) => PowerArtifacts.Remember(world, itemId, eventId);
 
     // ---- o que se faz ----
 
@@ -111,7 +109,7 @@ internal static class PowerArrivals
             if (maker is null) continue;
             PowerArtifacts.Spend(world, ctx, raw);
             long item = PowerArtifacts.Bring(world, ctx, artifact, home, maker.Id.Value);
-            Know(world, item, ctx.LogEvent(WorldEventKind.RelicMade, $"{maker.Id.Value}|{artifact.Id}|{item}|{of}", Source, raw.Event));
+            PowerArtifacts.Remember(world, item, ctx.LogEvent(WorldEventKind.RelicMade, $"{maker.Id.Value}|{artifact.Id}|{item}|{of}", Source, raw.Event));
         }
     }
 

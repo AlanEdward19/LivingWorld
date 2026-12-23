@@ -66,12 +66,13 @@ public static class CausalPolicy
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
-        WorldEventKind.StrangerFell, WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
+        WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
     ];
 
     private static readonly WorldEventKind[] Roots =
     [
         WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, WorldEventKind.DistantWorldEnded, // #688: vem do céu
+        WorldEventKind.StrangerFell, // #697: vem do fim de um mundo, que quem partiu no primeiro aviso ainda não viu
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,

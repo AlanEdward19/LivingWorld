@@ -227,6 +227,7 @@ public static partial class PlayerWalk
                 npc.MoveWithinBuilding(new CellCoord(to.X - origin.X, to.Y - origin.Y));
             LivingWorld.Simulation.Objects.Doors.Step(world, ctx, npc, from, to); // #325: cruzou uma porta: a abre (ou fecha atrás de si) e os passos soam
         }
+        if (to != from) LivingWorld.Simulation.Cosmos.Landings.WalkedBy(world, ctx, npc); // #697: quem ele leva nos braços vai junto
         x = nx;
         y = ny;
         return true;

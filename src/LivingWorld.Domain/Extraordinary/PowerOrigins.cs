@@ -31,9 +31,9 @@ public sealed record PowerTraining(string Power, int Skill, double Level);
 /// <c>made:&lt;id&gt;</c>: alguém o faz do objeto com esse id, que se gasta nisso.</param>
 /// <param name="Share"><c>stranger</c>: a fração de quem chega que o traz.</param>
 /// <param name="PerKm2Year"><c>fall</c>: quantos caem por km² e por ano, na taxa de impactos da Terra.</param>
-/// <param name="SeenKm"><c>fall</c>: até onde a queda é vista e alguém vai procurar, a <paramref name="SearchKmPerHour"/>.</param>
+/// <param name="SeenKm"><c>fall</c>: até onde a queda é vista, e quem viu decide se vai (o resto da decisão é de <c>Cosmos.Events.Falls</c>).</param>
 /// <param name="Hours"><c>made</c>: quanto tempo a peça de origem está na casa antes de alguém saber o que fazer dela.</param>
-public sealed record PowerArrival(string From, double Share, double PerKm2Year, double SeenKm, double SearchKmPerHour, int Skill, double Level, long Hours);
+public sealed record PowerArrival(string From, double Share, double PerKm2Year, double SeenKm, int Skill, double Level, long Hours);
 
 /// <summary>A gravidade (em g) e a luz da estrela (1 = a de costume) do lugar.</summary>
 public sealed record PowerEnvironment(double GravityG, double Star)

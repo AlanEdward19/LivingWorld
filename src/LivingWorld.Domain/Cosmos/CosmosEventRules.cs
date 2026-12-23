@@ -28,6 +28,13 @@ public sealed record CosmosEventRules
     [JsonIgnore]
     public ExodusRules Flight => Exodus ?? ExodusRules.Off;
 
+    /// <summary>#697: o que cai perto de gente e quem vai olhar. Nulo = o de costume, e fora do JSON.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FallRules? Falls { get; init; }
+
+    [JsonIgnore]
+    public FallRules Falling => Falls ?? FallRules.Default;
+
     /// <summary>Viagens declaradas entre sistemas: a chegada é um evento, com o lugar onde pousam.</summary>
     public IReadOnlyList<VoyageSpec> Voyages { get; init; } = [];
 }

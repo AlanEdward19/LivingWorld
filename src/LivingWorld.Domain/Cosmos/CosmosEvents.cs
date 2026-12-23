@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Cosmos;
@@ -227,6 +228,7 @@ public sealed class CosmosEvents
         // sem aviso declarado: desde que um asteroide escuro desse tamanho fica visível a olho nu (magnitude 6 a 0,0045 UA por km de diâmetro)
         double seenMs = warningDays > 0 ? warningDays * _world.DayMs : 0.00447 * diameterM / 1000 * CosmosMath.AuKm / speed * 1000;
         double cooling = ImpactPhysics.Curve(r.Effects.CoolingByEnergy, energy);
+        var (azimuth, altitude) = Entry(id);
         return new CosmosEvent(id, CosmosEventKind.Impact, _world.WorldBodyId, at, at, lat, lon, energy, new CosmosEventData
         {
             PeakMs = at,
@@ -237,7 +239,18 @@ public sealed class CosmosEvents
             VelocityKmS = speed,
             CraterKm = ground ? ImpactPhysics.CraterKm(diameterM, density, speed, _world.World.GravityMs2) : null,
             CoolingC = cooling > 0 ? cooling : null,
+            EntryAzimuthDeg = azimuth,
+            EntryAltitudeDeg = altitude,
         });
+    }
+
+    /// <summary>De onde vem o que cai, pelo id: qualquer lado do horizonte, e a altura como nos meteoros (45° é o mais comum).</summary>
+    public (double AzimuthDeg, double AltitudeDeg) Entry(string id)
+    {
+        ulong rng = CosmosMath.Mix(_world.Seed, 0xFA11);
+        foreach (char c in id) rng = CosmosMath.Mix(rng, c);
+        double azimuth = 360 * WorldRng.NextDouble(ref rng);
+        return (Math.Round(azimuth, 1), Math.Round(Math.Clamp(CosmosMath.AsinTurns(Math.Sqrt(WorldRng.NextDouble(ref rng))) * 360, 10, 80), 1));
     }
 
     private static (double Lat, double Lon) Anywhere(ref ulong rng)
@@ -402,7 +415,7 @@ public sealed class CosmosEvents
             foreach (var star in _world.StarsIn(SectorCoord.Of(_world.Home.Star.PosLy + step * withinLy, g.SectorLy)))
             {
                 if (star.Address.Declared is not null || star.Kind != StarKind.Star || star.Giant || star.AgeGyr < _world.Rules.Life.MinAgeGyr) continue;
-                if (!SystemGenerator.MayHostLife(_world.Rules.Planets, _world.Rules.Life, star, _world.Rules.Stars.DiskOuterHorizons)) continue;
+                if (!SystemGenerator.HasPeople(_world.Rules.Planets, _world.Rules.Life, star)) continue;
                 var system = _world.FindSystem(star.Address.ToString())!;
                 foreach (var body in system.Bodies) if (body.Civilization is not null) return (system, body);
             }
@@ -418,10 +431,18 @@ public sealed class CosmosEvents
         foreach (var c in Castaways(from, to))
         {
             var e = Arrival(c.Voyage);
-            into.Add(e with { Lat = null, Lon = null, Data = e.Data with { Type = c.End.Data.Type } });
+            into.Add(e with { Lat = null, Lon = null, Data = e.Data with { Type = c.End.Data.Type, DiameterM = SizeM(_rules.Flight.Capsule) } });
         }
         foreach (var v in _rules.Voyages)
             if (Plan(v) is { } voyage) into.Add(Arrival(voyage, v.Name, v.Lat, v.Lon));
+    }
+
+    /// <summary>A maior medida (m) de um objeto; nulo sem ele.</summary>
+    public static double? SizeM(IReadOnlyList<DesignPart>? parts)
+    {
+        double most = 0;
+        foreach (var p in parts ?? []) most = Math.Max(most, Math.Max(p.LengthMm, Math.Max(p.SpanY, p.SpanZ)) / 1000.0);
+        return most > 0 ? most : null;
     }
 
     public Voyage? Plan(VoyageSpec v)
@@ -439,6 +460,7 @@ public sealed class CosmosEvents
         foreach (char c in voyage.Id) rng = CosmosMath.Mix(rng, c);
         var (anyLat, anyLon) = Anywhere(ref rng);
         var from = Target(voyage.FromId);
+        var (azimuth, altitude) = Entry(voyage.Id);
         return new CosmosEvent($"arrival-{voyage.Id}", CosmosEventKind.Arrival, voyage.ToId, voyage.ArriveMs, voyage.ArriveMs, lat ?? anyLat, lon ?? anyLon, voyage.DistanceLy,
             new CosmosEventData
             {
@@ -449,6 +471,8 @@ public sealed class CosmosEvents
                 ShipYears = voyage.ShipYears,
                 DistanceLy = voyage.DistanceLy,
                 Civilization = from?.Body?.Civilization,
+                EntryAzimuthDeg = azimuth,
+                EntryAltitudeDeg = altitude,
             });
     }
 }

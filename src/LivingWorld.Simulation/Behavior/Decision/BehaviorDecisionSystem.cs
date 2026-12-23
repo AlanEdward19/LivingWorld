@@ -170,6 +170,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            // #697: quem caiu do céu espera onde caiu, ou vai nos braços de quem o achou, até ter uma casa
+            if (LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc))
+            {
+                LivingWorld.Simulation.Cosmos.Landings.Ride(world, ctx, npc);
+                continue;
+            }
             // #263: quem está no turno de trabalho (fora do mapa) fica fora da rotina até voltar
             if (world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc))
             {

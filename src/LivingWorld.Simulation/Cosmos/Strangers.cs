@@ -1,4 +1,5 @@
 using System.Globalization;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.Geography;
@@ -21,14 +22,14 @@ namespace LivingWorld.Simulation.Cosmos;
 /// gravidade e para que luz o corpo foi feito (1 g; 1 = a luz que a Terra recebe).</summary>
 public sealed record Stranger(long Npc, string Body, string Species, double GravityG, double Starlight)
 {
-    /// <summary>O registro de quando foi achado: causa do que vier depois. 0 = nasceu aqui, filho de quem veio.</summary>
+    /// <summary>O registro de quando foi achado: causa do que vier depois. 0 = ninguém o achou ainda, ou nasceu aqui, filho de quem veio.</summary>
     public long FoundEvent { get; init; }
 
     /// <summary>Já tem quem o crie.</summary>
     public bool Raised { get; init; }
 }
 
-/// <summary>#697 (ADR-0076): a queda, a busca, o achado e o que vem depois, pelos sistemas que já existem: o susto é o do céu, quem acolhe sai de
+/// <summary>#697 (ADR-0076): a queda, o achado e o que vem depois, pelos sistemas que já existem: o susto é o do céu, a busca é de <see cref="Landings"/>, quem acolhe sai de
 /// <see cref="OrphanCareSystem"/>, o corpo cresce por <see cref="BodyGrowth"/>. Sem bloco <c>Cosmos</c> nada aqui roda.</summary>
 internal static class Strangers
 {
@@ -38,37 +39,68 @@ internal static class Strangers
 
     // ---- a queda ----
 
-    /// <summary>Cai perto da maior povoação, quem está perto vê, e alguém sai a procurar. Devolve quando chega lá; nulo = ninguém vai.</summary>
-    public static (long AtMs, string Payload)? Fall(WorldState world, TickContext ctx, CosmosWorld cosmos, Castaway who)
+    /// <summary>Procura sinal de gente e mira a maior povoação, com um erro pequeno: o lugar fica certo antes de chegar.</summary>
+    public static void Aim(WorldState world, TickContext ctx, CosmosWorld cosmos, string id, long atMs)
+    {
+        var rng = ctx.OneShot($"{id}-fall");
+        double Off() => cosmos.Rules.Events.Flight.AimErrorKm / CellKm * QuantitativeGenetics.Normal(rng);
+        var center = Settlement(world) ?? new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
+        Landings.Aim(world, id, CosmosEventKind.Arrival, atMs, (long)Math.Round(center.X + Off()), (long)Math.Round(center.Y + Off()));
+    }
+
+    private static CellCoord? Settlement(WorldState world)
+    {
+        var living = world.AliveNpcIndex.Alive.GroupBy(n => n.City).ToDictionary(g => g.Key, g => g.Count());
+        return world.ActiveCities().OrderByDescending(c => living.GetValueOrDefault(c.Id)).ThenBy(c => c.Id.Value).FirstOrDefault()?.Location;
+    }
+
+    /// <summary>Cai: quem está perto e acordado vê e se assusta, e quem veio fica ali, no frio e com fome, até alguém decidir ir.</summary>
+    public static void Fall(WorldState world, TickContext ctx, CosmosWorld cosmos, Castaway who)
     {
         var rules = cosmos.Rules.Events.Flight;
+        if (Landings.Find(world, who.Id) is null) Aim(world, ctx, cosmos, who.Id, who.Voyage.ArriveMs);
+        var fall = Landings.Touch(world, Landings.Find(world, who.Id)!);
+        // quem partiu no primeiro aviso pode chegar antes do fim: aí o fim entra no registro no dia dele
+        long? ended = who.End.StartMs <= ctx.CurrentMs ? End(world, ctx, who) : null;
+        if (ended is null) CosmosSystem.Later(world, who.End.StartMs, CosmosSystem.Ended, who);
+        long fell = ctx.LogEvent(WorldEventKind.StrangerFell,
+            $"{who.Id}|{who.From.Id}|{who.Voyage.DepartMs}|{Num(who.Voyage.ShipYears)}|{Num(who.Voyage.DistanceLy)}|{fall.X}|{fall.Y}|{who.End.Id}|{who.End.StartMs}", Source, ended);
+        fall = fall with { Event = fell, Stage = SkyFallStage.Done };
+
+        var (omens, seen) = (cosmos.Rules.Events.Omens, cosmos.Rules.Events.Falling.SeenKm);
+        if (seen > 0)
+            SkyDamage.Feel(world, ctx.CurrentTick, LifeEventKind.SkySign, omens.Sign, omens,
+                npc => npc.CurrentAction == ActionType.Sleep ? 0 : omens.Approaching * Math.Max(0, 1 - Km(npc, fall.X, fall.Y) / seen));
+
+        var near = Nearest(world, fall.X, fall.Y);
+        fall = Landings.Put(world, fall with { Leaving = Landings.Hull(world, ctx, rules, fall, near?.City ?? default) });
+        if (near is null) Lost(ctx, who.Id, "empty", fell); // não há mais ninguém no mundo
+        else if (world.PopulationRules.RemainingAliveSlots(world.AliveNpcIndex.Alive.Count) <= 0) Lost(ctx, who.Id, "full", fell); // o teto de gente do mundo vale para todo nascimento
+        else
+        {
+            var npc = Arrive(world, ctx, who, near, new CellCoord(fall.X, fall.Y));
+            fall = fall with { Npc = npc.Id.Value };
+            if (Stage(world, npc) == LifeStage.Child) Landings.Open(world, ctx, Landings.Put(world, fall with { Stage = SkyFallStage.Waiting }), seen);
+            else
+            {
+                // o adulto sai andando e se instala como qualquer recém-chegado
+                Landings.Put(world, fall);
+                LivingWorld.Simulation.Extraordinary.Realtime.PowerArrivals.OnStranger(world, ctx, who.Id, npc, npc, Meet(world, ctx, npc, npc, who.Id, fell));
+            }
+        }
+    }
+
+    /// <summary>O fim do mundo distante no registro, uma vez só: a causa de todos os que fugiram dele.</summary>
+    public static long End(WorldState world, TickContext ctx, Castaway who)
+    {
+        foreach (var known in world.Sky!.Ended ?? []) if (known.Id == who.End.Id) return known.Event;
         long ended = ctx.LogEvent(WorldEventKind.DistantWorldEnded,
             $"{who.End.Id}|{who.End.Data.Type}|{who.From.Id}|{who.People.Species}|{Num(who.People.Population)}|{who.End.StartMs}|{Num(who.Voyage.DistanceLy)}", Source);
-        var living = world.AliveNpcIndex.Alive.GroupBy(n => n.City).ToDictionary(g => g.Key, g => g.Count());
-        var aim = world.ActiveCities().OrderByDescending(c => living.GetValueOrDefault(c.Id)).ThenBy(c => c.Id.Value).FirstOrDefault();
-        var rng = ctx.OneShot($"{who.Id}-fall");
-        double Off() => rules.SpreadKm / CellKm * QuantitativeGenetics.Normal(rng);
-        var center = aim?.Location ?? new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
-        var (x, y) = ((long)Math.Round(center.X + Off()), (long)Math.Round(center.Y + Off()));
-        long fell = ctx.LogEvent(WorldEventKind.StrangerFell,
-            $"{who.Id}|{who.From.Id}|{who.Voyage.DepartMs}|{Num(who.Voyage.ShipYears)}|{Num(who.Voyage.DistanceLy)}|{x}|{y}", Source, ended);
-
-        var omens = cosmos.Rules.Events.Omens;
-        if (rules.SeenKm > 0)
-            SkyDamage.Feel(world, ctx.CurrentTick, LifeEventKind.SkySign, omens.Sign, omens,
-                npc => omens.Approaching * Math.Max(0, 1 - Km(npc, x, y) / rules.SeenKm));
-
-        if (Nearest(world, x, y) is not { } seeker || Km(seeker, x, y) > rules.SeenKm) return Lost(ctx, who, "unseen", fell);
-        double hours = Km(seeker, x, y) / rules.SearchKmPerHour;
-        return hours > rules.SurvivalHours ? Lost(ctx, who, "late", fell)
-            : (ctx.CurrentMs + (long)(hours * WorldMillis.PerHour), string.Create(CultureInfo.InvariantCulture, $"{x},{y},{fell}"));
+        (world.SkyBook().Ended ??= []).Add(new EndedWorld(who.End.Id, ended));
+        return ended;
     }
 
-    private static (long, string)? Lost(TickContext ctx, Castaway who, string why, long cause)
-    {
-        ctx.LogEvent(WorldEventKind.StrangerLost, $"{who.Id}|{why}", Source, cause);
-        return null;
-    }
+    public static void Lost(TickContext ctx, string id, string why, long? cause) => ctx.LogEvent(WorldEventKind.StrangerLost, $"{id}|{why}", Source, cause);
 
     private static string Num(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
@@ -78,8 +110,8 @@ internal static class Strangers
         return Math.Sqrt(dx * dx + dy * dy) * CellKm;
     }
 
-    /// <summary>O adulto mais perto: é quem procura e quem acha.</summary>
-    internal static Npc? Nearest(WorldState world, long x, long y)
+    /// <summary>O adulto mais perto: a cultura e a cidade em que quem veio vai crescer.</summary>
+    private static Npc? Nearest(WorldState world, long x, long y)
     {
         Npc? best = null;
         double nearest = double.MaxValue;
@@ -90,41 +122,24 @@ internal static class Strangers
 
     private static LifeStage Stage(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
 
-    // ---- o achado ----
-
-    /// <summary>Quem procurava chegou: a pessoa entra no mundo com a idade, o corpo e os genes dela, e a criança vai para quem a acolher.</summary>
-    public static void Found(WorldState world, TickContext ctx, CosmosWorld cosmos, Castaway who, string place)
+    /// <summary>A pessoa entra no mundo onde caiu, com a idade, o corpo e os genes dela.</summary>
+    private static Npc Arrive(WorldState world, TickContext ctx, Castaway who, Npc near, CellCoord at)
     {
-        var at = place.Split(',').Select(v => long.Parse(v, CultureInfo.InvariantCulture)).ToArray();
-        var rules = cosmos.Rules.Events.Flight;
-        if (Nearest(world, at[0], at[1]) is not { } finder)
-        {
-            Lost(ctx, who, "unseen", at[2]);
-            return;
-        }
-        if (world.PopulationRules.RemainingAliveSlots(world.AliveNpcIndex.Alive.Count) <= 0)
-        {
-            Lost(ctx, who, "full", at[2]); // o teto de gente do mundo vale para todo nascimento
-            return;
-        }
-
         var id = world.NextNpcIdAndAdvance();
         var body = world.BodyRules;
         WorldRng Rng(string of) => ctx.StreamFor($"stranger-{of}", id.Value);
         var sex = Rng("sex").NextDouble() < 0.5 ? Sex.Female : Sex.Male;
         var npc = new Npc(
-            id, PersonNaming.NameStranger(world, finder.Culture, sex, id), sex,
-            world.CurrentDate.AddHours(-(long)(who.ArriveAgeYears * world.Calendar.HoursPerYear)), finder.Culture, finder.CurrentLocation,
+            id, PersonNaming.NameStranger(world, near.Culture, sex, id), sex,
+            world.CurrentDate.AddHours(-(long)(who.ArriveAgeYears * world.Calendar.HoursPerYear)), near.Culture, at,
             motherId: null, fatherId: null, household: null, health: 100,
-            personality: Personality.RollFrom(Rng("personality")), profession: ProfessionType.None, currentLocation: finder.CurrentLocation,
+            personality: Personality.RollFrom(Rng("personality")), profession: ProfessionType.None, currentLocation: at,
             rateGene: RateGene.RollInitial(Rng("rategene")), vitality: HeredityService.RollInitialVitality(Rng("vitality")),
-            upbringing: HeredityService.RollInitialUpbringing(Rng("upbringing")), city: finder.City,
+            upbringing: HeredityService.RollInitialUpbringing(Rng("upbringing")), city: near.City,
             height: BodyGeneration.RollHeight(Rng("height"), body), weight: BodyGeneration.RollWeight(Rng("weight"), body),
             muscleMass: BodyGeneration.RollMuscleMass(Rng("musclemass"), body),
             appearance: world.AppearanceRules is null ? null : Appearance.RollFrom(Rng("appearance")));
-        long found = ctx.LogEvent(WorldEventKind.StrangerFound,
-            $"{id.Value}|{finder.Id.Value}|{who.Id}|{Num(who.ArriveAgeYears)}", Source, at[2]);
-        (world.SkyBook().Strangers ??= []).Add(new Stranger(id.Value, who.From.Id, who.People.Species, who.From.GravityMs2 / EarthGravity, who.Insolation) { FoundEvent = found });
+        (world.SkyBook().Strangers ??= []).Add(new Stranger(id.Value, who.From.Id, who.People.Species, who.From.GravityMs2 / EarthGravity, who.Insolation));
 
         BodyGrowth.InitializeFounder(world, npc);
         npc.ConfigureNeedDecay(world.NeedsRules, world.CurrentDate.TotalHours);
@@ -132,14 +147,65 @@ internal static class Strangers
         world.AddNpc(npc);
         LivingWorld.Simulation.Ontogeny.OntogenyMechanic.Initialize(world, npc);
         npc.MarkArrived(ctx.CurrentTick);
-        foreach (var key in new[] { new RelationshipKey(id, finder.Id), new RelationshipKey(finder.Id, id) })
-            world.GetOrCreateRelationship(key, ctx.CurrentTick).Shift(RelationshipAxis.Affection, rules.RescueBond);
-        // o adulto se instala como qualquer recém-chegado; a criança precisa de casa, e quem não a acha hoje segue na conta diária dos órfãos
-        if (Stage(world, npc) == LifeStage.Child) OrphanCareSystem.TryTakeIn(world, ctx, npc);
-        LivingWorld.Simulation.Extraordinary.Realtime.PowerArrivals.OnStranger(world, ctx, who.Id, npc, finder, found);
-        npc.MoveTo(LivingWorld.Simulation.Cities.ArrivalSpot.For(world, npc).Cell, ctx.CurrentTick);
         MortalitySystem.CoverUntilNextSweep(world, ctx, npc);
         NpcWakeScheduler.ScheduleWake(world, ctx, id.Value, world.CurrentDate.TotalHours + 1);
+        return npc;
+    }
+
+    // ---- o achado ----
+
+    /// <summary>Quem foi buscar chegou, ou o jogador o tomou nos braços: o laço nasce ali, e ele leva a criança a pé para quem a acolher. A casa de
+    /// quem o jogador conduz, se há uma, é a que ele escolhe.</summary>
+    public static void Found(WorldState world, TickContext ctx, SkyFall fall, Npc finder)
+    {
+        var child = world.FindNpc(new NpcId(fall.Npc!.Value))!;
+        Meet(world, ctx, child, finder, fall.Id, fall.Event);
+        bool own = finder.ControllerId is not null && finder.Household is { } h && world.FindHousehold(h) is { IsHomeless: false };
+        if ((own ? (finder, "afeto") : OrphanCareSystem.CaregiverFor(world, child)) is var (caregiver, bond))
+        {
+            Landings.Carry(world, ctx, fall, finder, caregiver, bond);
+            return;
+        }
+        // ninguém a acolhe hoje: vai com quem a achou até a povoação e segue na conta diária dos órfãos
+        Landings.Close(world, fall);
+        child.MoveTo(LivingWorld.Simulation.Cities.ArrivalSpot.For(world, child).Cell, ctx.CurrentTick);
+        Settled(world, ctx, fall, child, finder);
+    }
+
+    /// <summary>O primeiro encontro, uma vez: o registro e o laço dos dois.</summary>
+    private static long Meet(WorldState world, TickContext ctx, Npc npc, Npc finder, string voyage, long? fell)
+    {
+        var s = Of(world, npc)!;
+        if (s.FoundEvent > 0) return s.FoundEvent;
+        long found = ctx.LogEvent(WorldEventKind.StrangerFound, $"{npc.Id.Value}|{finder.Id.Value}|{voyage}|{Num(npc.AgeYears(world.CurrentDate))}", Source, fell);
+        var all = world.SkyBook().Strangers!;
+        all[all.IndexOf(s)] = s with { FoundEvent = found };
+        if (finder != npc)
+            foreach (var key in new[] { new RelationshipKey(npc.Id, finder.Id), new RelationshipKey(finder.Id, npc.Id) })
+                world.GetOrCreateRelationship(key, ctx.CurrentTick).Shift(RelationshipAxis.Affection, world.CosmosRules!.Events.Flight.RescueBond);
+        return found;
+    }
+
+    /// <summary>Chegou à casa com ela: entra, e quem ia criá-la a cria. Se quem ia já não pode, escolhe-se outro.</summary>
+    public static void Deliver(WorldState world, TickContext ctx, SkyFall fall, Npc finder)
+    {
+        var child = world.FindNpc(new NpcId(fall.Npc!.Value))!;
+        child.MoveTo(finder.CurrentLocation, ctx.CurrentTick);
+        if (world.FindNpc(new NpcId(fall.Caregiver!.Value)) is not { IsAlive: true, Household: { } home } caregiver || home.Value != fall.House)
+        {
+            Found(world, ctx, fall, finder);
+            return;
+        }
+        Landings.Close(world, fall);
+        OrphanCareSystem.Move(world, ctx, child, caregiver, fall.Bond!, detach: true);
+        Settled(world, ctx, fall, child, finder);
+    }
+
+    private static void Settled(WorldState world, TickContext ctx, SkyFall fall, Npc child, Npc finder)
+    {
+        child.SetCurrentActionAtMs(ActionType.Idle, ctx.CurrentMs);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerArrivals.OnStranger(world, ctx, fall.Id, child, finder, Of(world, child)!.FoundEvent);
+        NpcWakeScheduler.ScheduleWake(world, ctx, child.Id.Value, world.CurrentDate.TotalHours + 1);
     }
 
     // ---- depois ----

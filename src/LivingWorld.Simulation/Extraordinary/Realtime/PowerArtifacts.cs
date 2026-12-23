@@ -150,13 +150,25 @@ public static class PowerArtifacts
     }
 
     /// <summary>#697: o objeto que chegou depois do começo entra na casa que o tem. Devolve o id da peça.</summary>
-    internal static long Bring(WorldState world, TickContext ctx, PowerArtifact artifact, Household home, long makerId)
+    internal static long Bring(WorldState world, TickContext ctx, PowerArtifact artifact, Household home, long makerId) =>
+        Add(world, ctx, artifact, home.Id.Value, home.City, makerId);
+
+    /// <summary>#697: o objeto que chegou depois do começo fica no chão, sem dono, para quem o achar.</summary>
+    internal static (long Item, long Leaving) Drop(WorldState world, TickContext ctx, PowerArtifact artifact, CellCoord at)
+    {
+        long item = Add(world, ctx, artifact, -1, world.Households.OrderBy(h => h.Id.Value).FirstOrDefault()?.City ?? default, -1);
+        var ledger = world.Invention!;
+        ledger.PutLeaving(new Leaving(++ledger.LastLeavingId, at.X, at.Y, -1, -1, -1, ctx.CurrentTick, item));
+        return (item, ledger.LastLeavingId);
+    }
+
+    private static long Add(WorldState world, TickContext ctx, PowerArtifact artifact, long household, CityId city, long makerId)
     {
         var ledger = world.Invention!;
         var design = Design.Create(artifact.Parts, makerId, ctx.CurrentTick, 0, 0, DesignOrigin.Invented);
         ledger.AddDesign(design);
         long id = ledger.NextItemId++;
-        ledger.Items.Add(new CraftedItem(id, design.Id, home.Id.Value, home.City, ctx.CurrentTick, ctx.CurrentTick + artifact.LifeHours, 1000));
+        ledger.Items.Add(new CraftedItem(id, design.Id, household, city, ctx.CurrentTick, ctx.CurrentTick + artifact.LifeHours, 1000));
         ledger.Touch();
         var origins = world.PowerOrigins ?? new PowerOriginState([], []);
         world.SetPowerOrigins(origins with { Artifacts = [.. origins.Artifacts, new PowerArtifactState(id, artifact.Id)] });

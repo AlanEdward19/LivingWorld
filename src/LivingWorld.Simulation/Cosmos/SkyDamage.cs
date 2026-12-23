@@ -24,12 +24,24 @@ internal static class SkyDamage
     public static (double Lat, double Lon) Site(WorldState world) => (world.Place.LatitudeDeg, world.Place.LongitudeDeg);
 
     /// <summary>A lat/lon de uma célula: o meio do mapa é o lugar do mundo, linha para baixo é sul.</summary>
-    private static (double Lat, double Lon) At(WorldState world, (double Lat, double Lon) site, double radiusKm, CellCoord cell)
+    internal static (double Lat, double Lon) At(WorldState world, (double Lat, double Lon) site, double radiusKm, CellCoord cell)
     {
         double degPerCell = WorldScale.CellMeters / 1000 / radiusKm / CosmosMath.TwoPi * 360;
         double lat = site.Lat - (cell.Y - world.Map.Height / 2.0) * degPerCell;
         double shrink = Math.Max(0.01, DeterministicMath.CosTurns(site.Lat / 360));
         return (lat, site.Lon + (cell.X - world.Map.Width / 2.0) * degPerCell / shrink);
+    }
+
+    /// <summary>O inverso de <see cref="At"/>: a célula de um ponto do planeta; nulo = fora do mapa.</summary>
+    internal static CellCoord? CellOf(WorldState world, double radiusKm, double lat, double lon)
+    {
+        var site = Site(world);
+        var origin = At(world, site, radiusKm, default);
+        var step = At(world, site, radiusKm, new CellCoord(1, 1));
+        double east = (lon - origin.Lon) % 360;
+        if (east > 180) east -= 360; else if (east < -180) east += 360;
+        double x = Math.Round(east / (step.Lon - origin.Lon)), y = Math.Round((lat - origin.Lat) / (step.Lat - origin.Lat));
+        return x >= 0 && y >= 0 && x < world.Map.Width && y < world.Map.Height ? new CellCoord((int)x, (int)y) : null;
     }
 
     /// <summary>Todos os vivos com idade de reparar no céu sentem <paramref name="impact"/>, menos quem sabe explicar o que viu.</summary>

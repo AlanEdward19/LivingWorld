@@ -1,3 +1,7 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Invention;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Domain.Astronomy;
 using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.History;
@@ -17,15 +21,16 @@ public sealed class StrangerTests(ITestOutputHelper output)
     private sealed class Log : IWorldEventSink
     {
         public List<WorldEvent> Events { get; } = [];
-        public void Record(WorldEvent evt) => Events.Add(evt);
+        public Action<WorldEvent>? On { get; set; }
+        public void Record(WorldEvent evt) { Events.Add(evt); On?.Invoke(evt); }
         public WorldEvent One(WorldEventKind kind) => Assert.Single(Events, e => e.Kind == kind);
         public bool Any(WorldEventKind kind) => Events.Any(e => e.Kind == kind);
     }
 
     /// <summary>O cenário acelerado: um vizinho do mesmo sol, com gente que viaja, que acaba no dia 12. De lá aqui são dias.</summary>
-    internal static CosmosRules Doomed(int stage = 4, bool ends = true, double massEarths = 2, Func<ExodusRules, ExodusRules>? change = null)
+    internal static CosmosRules Doomed(int stage = 4, bool ends = true, double massEarths = 2, Func<ExodusRules, ExodusRules>? change = null, FallRules? falls = null, double atDay = 12, double warningDays = 8)
     {
-        var exodus = new ExodusRules { PerEnd = 1, SpreadKm = 1 };
+        var exodus = new ExodusRules { PerEnd = 1, Capsule = [new DesignPart(PartShape.Capsule, 2100, 1100, 1100, 12, 5, 0, JointKind.Fixed, -1, 0, 0, 0)] };
         return new CosmosRules
         {
             Home = new HomeSystemRules
@@ -45,9 +50,10 @@ public sealed class StrangerTests(ITestOutputHelper output)
                 Ends = new WorldEndRules
                 {
                     PerCentury = 0,
-                    Declared = ends ? [new WorldEndSpec { Id = "far", Target = "home_neighbour", Cause = WorldEndCause.GiantImpact, AtDay = 12, WarningDays = 8, ImpactorMassKg = 6e23 }] : [],
+                    Declared = ends ? [new WorldEndSpec { Id = "far", Target = "home_neighbour", Cause = WorldEndCause.GiantImpact, AtDay = atDay, WarningDays = warningDays, ImpactorMassKg = 6e23 }] : [],
                 },
                 Exodus = change?.Invoke(exodus) ?? exodus,
+                Falls = falls,
             },
         };
     }
@@ -60,14 +66,24 @@ public sealed class StrangerTests(ITestOutputHelper output)
         return (world, new WorldClock(ScenarioRunner.DefaultSystems(), sink: log), log);
     }
 
+    private static TickContext Ctx(WorldState world) => new(world, world.Rng, new EventScheduler());
+
+    private static void TickUntil((WorldState World, WorldClock Clock, Log Log) v, WorldEventKind kind)
+    {
+        for (int h = 0; h < 60 * 24 && !v.Log.Any(kind); h++) v.Clock.Tick(v.World);
+        Assert.True(v.Log.Any(kind));
+    }
+
     private static void Days((WorldState World, WorldClock Clock, Log Log) v, int days)
     {
         for (int h = 0; h < days * 24; h++) v.Clock.Tick(v.World);
     }
 
     /// <summary>A primeira semente em que exatamente um foge: o sorteio é da semente, não do teste.</summary>
-    internal static ulong SeedWithOne(CosmosRules rules) =>
-        Enumerable.Range(1, 200).Select(s => (ulong)s).First(s => Of(rules, s).Events.Castaways(0, 40 * Day).Count == 1);
+    internal static ulong SeedWithOne(CosmosRules rules) => SeedWhere(rules, all => all.Count == 1 && all[0].Voyage.ArriveMs > all[0].End.StartMs);
+
+    private static ulong SeedWhere(CosmosRules rules, Func<IReadOnlyList<Castaway>, bool> fits) =>
+        Enumerable.Range(1, 200).Select(s => (ulong)s).First(s => fits(Of(rules, s).Events.Castaways(0, 40 * Day)));
 
     [Fact]
     [Trait("Speed", "Slow")]
@@ -119,17 +135,154 @@ public sealed class StrangerTests(ITestOutputHelper output)
         Assert.Null(v.World.Sky!.Strangers);
     }
 
-    [Theory]
+    /// <summary>Ninguém viu, ninguém vai: a criança espera onde caiu, com a fome e a sede dela, e morre ali.</summary>
+    [Fact]
     [Trait("Speed", "Slow")]
-    [InlineData("unseen")]
-    [InlineData("late")]
-    public void Nobody_is_raised_when_nobody_gets_there(string why)
+    public void Nobody_goes_and_the_child_waits_hungry_until_it_dies()
     {
-        var rules = Doomed(change: e => why == "unseen" ? e with { SeenKm = 0 } : e with { SurvivalHours = 0 });
+        var rules = Doomed(falls: new FallRules { SeenKm = 0, NoticeKm = 0 });
         var v = Village(rules, SeedWithOne(rules));
-        Days(v, 40);
-        Assert.EndsWith(why, v.Log.One(WorldEventKind.StrangerLost).Payload);
+        TickUntil(v, WorldEventKind.StrangerFell);
+        var fall = Assert.Single(v.World.Sky!.Falls!);
+        var child = v.World.FindNpc(new NpcId(fall.Npc!.Value))!;
+        var (place, thirst) = (child.CurrentLocation, child.ThirstAt(v.World.CurrentDate.TotalHours));
+        Assert.Equal((new CellCoord(fall.X, fall.Y), SkyFallStage.Waiting), (place, fall.Stage));
+        for (int h = 0; h < 12 && child.IsAlive; h++) v.Clock.Tick(v.World);
+        Assert.Equal((place, null), (child.CurrentLocation, child.Household));
+        Assert.True(child.ThirstAt(v.World.CurrentDate.TotalHours) < thirst);
+        Days(v, 25);
+        Assert.False(child.IsAlive);
+        Assert.Equal(fall.Event, v.Log.One(WorldEventKind.StrangerLost).CauseEventId);
         Assert.False(v.Log.Any(WorldEventKind.StrangerFound));
+        Assert.Equal(SkyFallStage.Done, v.World.Sky!.Falls![0].Stage);
+    }
+
+    /// <summary>Quem decide ir é quem anda até lá, quem acha e quem leva a criança a pé até a casa que a acolhe.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_one_who_decided_to_go_walks_there_finds_and_carries_the_child_home()
+    {
+        var rules = Doomed();
+        var v = Village(rules, SeedWithOne(rules));
+        TickUntil(v, WorldEventKind.StrangerFell);
+        SkyFall Fall() => v.World.Sky!.Falls![0];
+        for (int h = 0; h < 48 && Fall().Seeker is null; h++) v.Clock.Tick(v.World);
+        var seeker = v.World.FindNpc(new NpcId(Fall().Seeker!.Value))!;
+        var place = new CellCoord(Fall().X, Fall().Y);
+        Assert.NotEqual(place, seeker.CurrentLocation);
+        Assert.False(v.Log.Any(WorldEventKind.StrangerFound), "ninguém acha sem ir");
+        var steps = new List<CellCoord>();
+        void Seen(WorldEvent e) { if (e.Kind == WorldEventKind.StrangerFound) steps.Add(seeker.CurrentLocation); }
+        v.Log.On = Seen;
+        for (int h = 0; h < 48 && Fall().Stage != SkyFallStage.Done; h++) v.Clock.Tick(v.World);
+        Assert.Equal([place], steps); // estava lá quando achou
+        var found = v.Log.One(WorldEventKind.StrangerFound).Payload.Split('|');
+        Assert.Equal(seeker.Id.Value.ToString(), found[1]);
+        var child = v.World.FindNpc(new NpcId(long.Parse(found[0])))!;
+        Assert.Equal(v.World.FindHousehold(child.Household!.Value)!.Location, child.CurrentLocation);
+
+        // o casco fica lá, ninguém o leva, e continua depois de salvar e abrir
+        var hull = Assert.Single(v.World.Invention!.Leavings!, l => l.Id == Fall().Leaving);
+        Days(v, 30);
+        var copy = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(v.World, out _));
+        Assert.Contains(hull, copy.Invention!.Leavings!);
+        Assert.Equal(v.World.Sky!.Falls, copy.Sky!.Falls);
+        Assert.Equal(v.World.Sky.Ended, copy.Sky.Ended);
+        Assert.Equal(WorldSnapshot.CanonicalHash(v.World), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(v.World))));
+    }
+
+    /// <summary>Dois fogem do mesmo mundo: ele acaba uma vez no registro, e é a causa das duas quedas.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Two_who_flee_the_same_world_share_one_ending()
+    {
+        var rules = Doomed();
+        var v = Village(rules, SeedWhere(rules, all => all.Count == 2 && all.All(c => c.Voyage.ArriveMs > c.End.StartMs)));
+        Days(v, 40);
+        var ended = v.Log.One(WorldEventKind.DistantWorldEnded);
+        var falls = v.Log.Events.Where(e => e.Kind == WorldEventKind.StrangerFell).ToList();
+        Assert.Equal(2, falls.Count);
+        Assert.All(falls, f => Assert.Equal(ended.EventId, f.CauseEventId));
+        Assert.Equal(2, v.World.Sky!.Falls!.Select(f => (f.X, f.Y)).Distinct().Count());
+    }
+
+    /// <summary>Quem parte no primeiro aviso chega antes do fim: o registro só diz que o mundo acabou no dia em que acaba.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Who_arrives_before_the_end_does_not_announce_it()
+    {
+        var rules = Doomed(atDay: 30, warningDays: 28);
+        ulong seed = SeedWhere(rules, all => all.Count == 1 && all[0].Voyage.ArriveMs < 25 * Day);
+        var v = Village(rules, seed);
+        TickUntil(v, WorldEventKind.StrangerFell);
+        Assert.Null(v.Log.One(WorldEventKind.StrangerFell).CauseEventId);
+        Assert.False(v.Log.Any(WorldEventKind.DistantWorldEnded));
+        Days(v, 35);
+        var ended = v.Log.One(WorldEventKind.DistantWorldEnded);
+        Assert.InRange(ended.Tick, 30 * 24, 30 * 24 + 1);
+    }
+
+    /// <summary>Só vai quem está acordado, livre e é dono do próprio corpo.</summary>
+    [Fact]
+    public void Who_sleeps_and_who_a_player_drives_do_not_go()
+    {
+        var v = Village(Doomed(falls: new FallRules { GoChance = 1, WillWeight = 0, BusyShare = 1 }));
+        var tick = Ctx(v.World);
+        var fall = Landings.Aim(v.World, "teste", CosmosEventKind.Fall, 0, 5, 5, "pedra") with { Stage = SkyFallStage.Waiting };
+        SkyFall Again() { Landings.Open(v.World, tick, Landings.Put(v.World, fall), 15); return v.World.Sky!.Falls![0]; }
+        var grown = v.World.Npcs.Where(n => n.AgeYears(v.World.CurrentDate) >= 18 && n.Household is not null).ToList();
+        foreach (var n in v.World.Npcs) n.SetCurrentAction(ActionType.Sleep, 0);
+        Assert.Null(Again().Seeker);
+        var one = grown[^1];
+        one.SetCurrentAction(ActionType.Idle, 0);
+        Assert.Equal(one.Id.Value, Again().Seeker);
+        Assert.True(new LivingWorld.Simulation.Players.PlayerService(new Log()).Incarnate(v.World, one.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.Null(Again().Seeker);
+    }
+
+    /// <summary>O jogador vai se quiser: chega perto, toma a criança nos braços, ela anda com ele, e em casa passa a ser dele.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_player_can_find_the_child_and_take_it_home()
+    {
+        var rules = Doomed(falls: new FallRules { SeenKm = 0, NoticeKm = 0 });
+        var v = Village(rules, SeedWithOne(rules));
+        TickUntil(v, WorldEventKind.StrangerFell);
+        var fall = v.World.Sky!.Falls![0];
+        var npc = v.World.Npcs.First(n => n.IsAlive && n.AgeYears(v.World.CurrentDate) is >= 20 and < 50 && n.Household is { } h && !v.World.FindHousehold(h)!.IsHomeless);
+        var service = new LivingWorld.Simulation.Players.PlayerService(v.Log);
+        Assert.True(service.Incarnate(v.World, npc.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.DoesNotContain(LivingWorld.Simulation.Players.PlayerService.Reach(v.World, "alan")!, o => o.Kind == "fallen");
+
+        npc.MoveTo(new CellCoord(fall.X, fall.Y), v.World.CurrentDate.TotalHours);
+        var offer = LivingWorld.Simulation.Players.PlayerService.Reach(v.World, "alan")!.Single(o => o.Kind == "fallen");
+        Assert.DoesNotContain(LivingWorld.Simulation.Players.PlayerService.Reach(v.World, "alan")!, o => o.Kind == "leaving" && o.Id == fall.Leaving);
+        Assert.True(service.Interact(v.World, "alan", "fallen", offer.Id, "carry").IsSuccess);
+        var child = v.World.FindNpc(new NpcId(offer.Id))!;
+        Assert.Equal((SkyFallStage.Carried, null), (v.World.Sky.Falls[0].Stage, child.Household));
+
+        npc.MoveTo(v.World.FindHousehold(npc.Household!.Value)!.Location, v.World.CurrentDate.TotalHours);
+        Landings.WalkedBy(v.World, Ctx(v.World), npc);
+        Assert.Equal((npc.Household, npc.CurrentLocation), (child.Household, child.CurrentLocation));
+        Assert.Equal(SkyFallStage.Done, v.World.Sky.Falls[0].Stage);
+    }
+
+    /// <summary>Mira em qualquer lugar e cai em chão livre: fora do mapa, num prédio ou em cima de alguém, a célula livre mais perto.</summary>
+    [Fact]
+    public void It_lands_on_open_ground()
+    {
+        var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 692);
+        var house = world.Buildings.First(b => b.Position is not null).Position!.Value;
+        var someone = world.Npcs[0].CurrentLocation;
+        int n = 0;
+        foreach (var (x, y) in new[] { (-500L, 9_999L), (house.X, house.Y), (someone.X, someone.Y) })
+        {
+            var fall = Landings.Aim(world, $"t{n++}", CosmosEventKind.Fall, 0, x, y, "pedra");
+            var cell = new CellCoord(fall.X, fall.Y);
+            Assert.True(world.Map.TryGetCell(cell, out _));
+            Assert.Null(LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, cell));
+            Assert.Empty(world.AliveNpcIndex.At(cell));
+        }
     }
 
     /// <summary>A mesma pessoa, de um mundo com o dobro da gravidade: mais músculo e menos altura, pelos expoentes do dado, e assim fica depois
@@ -233,7 +386,8 @@ public sealed class StrangerTests(ITestOutputHelper output)
     [Theory]
     [InlineData("{\"PerEnd\":-1}", "Events.Exodus.PerEnd")]
     [InlineData("{\"AgeYears\":{\"Min\":5,\"Max\":2}}", "Events.Exodus.AgeYears")]
-    [InlineData("{\"SearchKmPerHour\":0}", "Events.Exodus.SearchKmPerHour")]
+    [InlineData("{\"AimErrorKm\":-1}", "Events.Exodus.AimErrorKm")]
+    [InlineData("{\"Capsule\":[]}", "Events.Exodus.Capsule")]
     [InlineData("{\"Interfertility\":2}", "Events.Exodus.Interfertility")]
     public void Bad_data_is_refused_with_the_field(string exodus, string field)
     {

@@ -111,22 +111,25 @@ public sealed class GeneratedSystemTests
         Assert.InRange(comets.Count, 50, 60); // o teto de 2 por sistema
     }
 
-    /// <summary>#697: a procura de mundos habitados monta só os sistemas que passam neste filtro; ele não pode perder nenhum, e tem de poupar.</summary>
+    /// <summary>#697: a procura de mundos habitados pergunta sem montar o sistema; a resposta é sempre a do sistema montado, e não aloca.</summary>
     [Fact]
-    public void The_quick_look_never_misses_a_system_with_life()
+    public void The_quick_look_answers_as_the_built_system_without_allocating()
     {
-        var rules = World.Rules;
-        var c = World.Home.Star.Address.Sector;
-        int lived = 0, passed = 0, all = 0;
-        foreach (var star in Enumerable.Range(1, 60).SelectMany(x => World.StarsIn(new SectorCoord(c.X + x, c.Y, c.Z))))
+        var rules = World.Rules with { Life = World.Rules.Life with { CivilizationChance = 0.5 } };
+        var world = Of(rules, 7);
+        var c = world.Home.Star.Address.Sector;
+        var stars = Enumerable.Range(1, 60).SelectMany(x => world.StarsIn(new SectorCoord(c.X + x, c.Y, c.Z))).ToList();
+        int lived = 0;
+        foreach (var star in stars)
         {
-            var system = World.FindSystem(star.Address.ToString())!;
-            bool life = system.Bodies.Any(b => Civilizations.Habitable(rules.Life, system, b));
-            bool may = SystemGenerator.MayHostLife(rules.Planets, rules.Life, star, rules.Stars.DiskOuterHorizons);
-            Assert.True(may || !life, system.Id);
-            (all, passed, lived) = (all + 1, passed + (may ? 1 : 0), lived + (life ? 1 : 0));
+            bool people = world.FindSystem(star.Address.ToString())!.Bodies.Any(b => b.Civilization is not null);
+            Assert.Equal(people, SystemGenerator.HasPeople(rules.Planets, rules.Life, star));
+            if (people) lived++;
         }
-        Assert.True(lived > 5 && passed < all / 4, $"{lived} com vida, {passed} passam, de {all}");
+        Assert.True(lived > 5, $"{lived} de {stars.Count}");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var star in stars) SystemGenerator.HasPeople(rules.Planets, rules.Life, star);
+        Assert.InRange((GC.GetAllocatedBytesForCurrentThread() - before) / stars.Count, 0, 50); // só um anel de gigante de vez em quando
     }
 
     [Theory]

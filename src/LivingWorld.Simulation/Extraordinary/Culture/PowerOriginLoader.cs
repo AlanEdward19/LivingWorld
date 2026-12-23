@@ -90,11 +90,11 @@ internal static class PowerOriginLoader
     private static PowerArrival? Arrival(JsonNode? node, string at)
     {
         if (node is null) return null;
-        var block = Object(node, at, "From", "Share", "PerKm2Year", "SeenKm", "SearchKmPerHour", "Skill", "Level", "Hours");
+        var block = Object(node, at, "From", "Share", "PerKm2Year", "SeenKm", "Skill", "Level", "Hours");
         string from = Required(block, at, "From");
         if (PowerFormTokens.Arrival(from) is { IsSuccess: false, Error: var why }) throw new FieldError($"{at}.From: {why}");
         return new PowerArrival(from, Number(block, at, "Share", 1, 0, 1), Number(block, at, "PerKm2Year", 0, 0, 1000), Number(block, at, "SeenKm", 15, 0, 1000),
-            Number(block, at, "SearchKmPerHour", 1, 0.01, 100), (int)Whole(block, at, "Skill"), Number(block, at, "Level", 0, 0, 100), Whole(block, at, "Hours"));
+            (int)Whole(block, at, "Skill"), Number(block, at, "Level", 0, 0, 100), Whole(block, at, "Hours"));
     }
 
     private static PowerEnvironment? Environment(JsonNode? node)

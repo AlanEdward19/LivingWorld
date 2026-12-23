@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using LivingWorld.Domain.Invention;
+
 namespace LivingWorld.Domain.Cosmos;
 
 /// <summary>#697 (ADR-0076): quem foge de um mundo condenado e vem parar neste, como dado. A causa é sempre um fim de mundo do próprio
@@ -13,13 +16,13 @@ public sealed record ExodusRules
     public Span AgeYears { get; init; } = new(0, 2);
     public double AgingAboard { get; init; } = 0.05;
 
-    /// <summary>Procura sinal de gente e cai perto da maior povoação: o desvio (km) da queda em cada eixo.</summary>
-    public double SpreadKm { get; init; } = 3;
+    /// <summary>Procura sinal de gente em terra habitável e desce perto da maior povoação: o erro (km) da descida em cada eixo.</summary>
+    public double AimErrorKm { get; init; } = 0.03;
 
-    /// <summary>Até onde (km) a queda é vista, a que passo (km/h) quem viu procura e quantas horas quem caiu aguenta sozinho.</summary>
-    public double SeenKm { get; init; } = 15;
-    public double SearchKmPerHour { get; init; } = 1;
-    public double SurvivalHours { get; init; } = 48;
+    /// <summary>O casco em que vem, pelas peças de um projeto (materiais do bloco Invention). Nulo = nada fica no chão.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DesignPart>? Capsule { get; init; }
+    public long CapsuleLifeHours { get; init; } = 876_600;
 
     /// <summary>Afeto (0 a 100) que nasce entre quem achou e quem foi achado: pesa na escolha de quem acolhe, não a decide.</summary>
     public int RescueBond { get; init; } = 60;
@@ -31,6 +34,24 @@ public sealed record ExodusRules
 
     /// <summary>Fração da fertilidade entre espécies diferentes. Na biologia conhecida, zero.</summary>
     public double Interfertility { get; init; }
+}
+
+/// <summary>#697: o que cai perto de gente, seja quem foge, seja uma pedra: até onde se vê e quem vai lá olhar. Ir é uma decisão de cada
+/// um: a vontade (curiosidade e generosidade) menos o medo, cortada pela distância e pelo que a pessoa está fazendo.</summary>
+public sealed record FallRules
+{
+    internal static readonly FallRules Default = new();
+
+    /// <summary>Até onde (km) o clarão e o estrondo chegam a quem está acordado, e até onde, depois, se repara no que ficou no chão.</summary>
+    public double SeenKm { get; init; } = 15;
+    public double NoticeKm { get; init; } = 0.3;
+
+    /// <summary>A chance, por hora, de quem viu ir até lá: a de quem tem vontade e medo iguais, e quanto a diferença entre os dois pesa.</summary>
+    public double GoChance { get; init; } = 0.35;
+    public double WillWeight { get; init; } = 0.7;
+
+    /// <summary>Quanto sobra dessa chance em quem está ocupado (trabalhando, comendo, a caminho de outro lugar).</summary>
+    public double BusyShare { get; init; } = 0.5;
 }
 
 /// <summary>#697: alguém a caminho daqui: de que fim fugiu, quem é o povo dele, de que corpo veio e a viagem.</summary>
