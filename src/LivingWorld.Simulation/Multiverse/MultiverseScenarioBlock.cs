@@ -1,0 +1,41 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Shared;
+
+namespace LivingWorld.Simulation.Multiverse;
+
+/// <summary>Bloco opcional <c>Multiverse</c> do cenário (épico #687). Ausente = desligado: o mundo, o snapshot e o hash ficam byte a
+/// byte os de antes. <c>{"Multiverse": {}}</c> liga com o padrão; <c>"Enabled": false</c> desliga. Campo desconhecido ou fora da
+/// faixa é recusado com o nome dele.</summary>
+public static class MultiverseScenarioBlock
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
+
+    public static Result<MultiverseRules?> Read(string json)
+    {
+        if (JsonNode.Parse(json)?["Multiverse"] is not { } node) return Result<MultiverseRules?>.Ok(null);
+        if (node is not JsonObject block) return Result<MultiverseRules?>.Fail("Multiverse: objeto");
+        var copy = block.DeepClone().AsObject();
+        if (copy["Enabled"] is { } enabled)
+        {
+            if (enabled is not JsonValue flag || !flag.TryGetValue(out bool on)) return Result<MultiverseRules?>.Fail("Multiverse.Enabled: true ou false");
+            if (!on) return Result<MultiverseRules?>.Ok(null);
+            copy.Remove("Enabled");
+        }
+        try
+        {
+            var rules = copy.Deserialize<MultiverseRules>(Options)!;
+            return rules.Validate() is { } error ? Result<MultiverseRules?>.Fail(error) : Result<MultiverseRules?>.Ok(rules);
+        }
+        catch (JsonException e)
+        {
+            return Result<MultiverseRules?>.Fail($"Multiverse{e.Path?.TrimStart('$')}: {e.Message}");
+        }
+    }
+}

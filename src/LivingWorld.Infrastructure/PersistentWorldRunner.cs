@@ -1,8 +1,13 @@
+using System.Text.Json;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
+using LivingWorld.Infrastructure.Multiverse;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Infrastructure;
@@ -10,12 +15,14 @@ namespace LivingWorld.Infrastructure;
 /// <summary>Orquestra tick + persistência: a simulação roda inteiramente em memória e
 /// o repositório só é chamado nas fronteiras de snapshot — nunca dentro do laço de tick.</summary>
 public sealed class PersistentWorldRunner(
-    IWorldRepository repository, BranchId branch, long snapshotIntervalTicks, ColdTierPersistence? coldTier = null)
+    IWorldRepository repository, BranchId branch, long snapshotIntervalTicks, ColdTierPersistence? coldTier = null,
+    BranchLine? line = null)
 {
     private const int DiffsPerBase = 12;
     private readonly object _repositoryGate = new();
     private SnapshotBase? _base;
     private int _diffsSinceBase;
+    private long _inheritedLimit, _lastBlock; // #690: base da mãe vale até o diff passar de metade dela; 0 = base própria
 
     /// <summary>Roda <paramref name="ticks"/> ticks, salvando a cada <c>snapshotIntervalTicks</c>.
     /// <paramref name="clock"/> precisa ter sido construído com <paramref name="sink"/> para os
@@ -41,8 +48,15 @@ public sealed class PersistentWorldRunner(
             var events = EventLogCompactor.Compact(sink.DrainAll(), world.Calendar);
             long tick = world.CurrentDate.TotalHours;
             long? baseTick = null;
-            // base nova: mundo novo ou diferente, tick zero, ou 12 diffs depois da última; senão, diff sobre a base
-            bool full = tick == 0 || _base is null || !_base.Fits(world) || _diffsSinceBase >= DiffsPerBase;
+            if (line?.Repository.LatestTick(branch) is { } latest && tick < latest) // rules/database-entities: nada escreve no passado
+                throw new InvalidOperationException($"escrita retroativa no {branch}: tick {tick} antes do já gravado {latest}");
+            bool inherited = _inheritedLimit > 0;
+            // base nova: mundo novo ou diferente, tick zero, ou 12 diffs depois da última; senão, diff sobre a base. A linha derivada
+            // segue sobre a base da mãe enquanto divergiu pouco (ADR-0068)
+            bool full = _base is null || (inherited
+                ? !_base.FitsBranch(world) || _lastBlock > _inheritedLimit
+                : tick == 0 || !_base.Fits(world) || _diffsSinceBase >= DiffsPerBase);
+            if (full) line?.KeepBaseForForksAt(tick);
 
             try
             {
@@ -51,6 +65,7 @@ public sealed class PersistentWorldRunner(
                 if (full)
                 {
                     _diffsSinceBase = 0;
+                    _inheritedLimit = 0;
                     _base = write.NewBase;
                 }
                 else
@@ -58,6 +73,8 @@ public sealed class PersistentWorldRunner(
                     baseTick = _base!.Tick;
                     _diffsSinceBase++;
                 }
+
+                _lastBlock = write.Block.Length;
 
                 repository.SaveSnapshotWithEvents(
                     branch, tick, string.Empty, write.CanonicalHash, write.VolatileHash, events, write.Block, baseTick);
@@ -108,6 +125,7 @@ public sealed class PersistentWorldRunner(
     private WorldState Rehydrate(WorldSnapshotRecord record)
     {
         _diffsSinceBase = 0;
+        _inheritedLimit = 0;
         if (record.Binary is null)
         {
             _base = null;
@@ -116,14 +134,58 @@ public sealed class PersistentWorldRunner(
 
         var world = PositionalSnapshot.Decode(
             record.Binary, record.Tick, record.BaseTick,
-            baseTick => repository.LoadSnapshotAt(branch, baseTick)?.Binary, out var restoredBase);
+            LoadBase, out var restoredBase);
 
         // o bloco reconstruído tem de dar o hash canônico gravado com ele: base sobrescrita ou corrompida não passa calada
         if (WorldSnapshot.CanonicalHash(world) != record.CanonicalHash)
             throw new InvalidDataException($"snapshot do tick {record.Tick} não reconstrói o hash canônico gravado");
 
         // base nova na próxima gravação quando o mundo veio de um diff: a cadeia não cresce sem fim a cada reabertura
-        _base = record.BaseTick is null ? restoredBase : null;
+        // (na linha derivada, o diff sobre a base da mãe continua sobre ela)
+        bool onParent = record.BaseTick is { } from && from <= line?.DivergeTick && repository.LoadSnapshotAt(branch, from) is not { BaseTick: null };
+        _base = record.BaseTick is null || onParent ? restoredBase : null;
+        if (onParent) InheritBase(record.BaseTick!.Value, record.Binary.Length);
         return world;
+    }
+
+    private byte[]? LoadBase(long tick) => line is null ? repository.LoadSnapshotAt(branch, tick)?.Binary : line.LoadBase(tick);
+
+    private void InheritBase(long tick, long lastBlock)
+    {
+        _inheritedLimit = Math.Max(1, (LoadBase(tick)?.Length ?? 0) / 2);
+        _lastBlock = lastBlock;
+    }
+
+    /// <summary>Abre esta linha a partir do que a mãe tem gravado em <paramref name="tick"/> (ADR-0068) e grava o primeiro instante dela,
+    /// que é só o diff da identidade nova. A mãe não é lida viva nem escrita.</summary>
+    public WorldState OpenFork(ulong seed, UniverseLineage lineage, ColdTierPersistence? parentCold = null)
+    {
+        if (line is not { Parent: { } parent, DivergeTick: { } tick }) throw new InvalidOperationException("só uma linha com mãe se abre de um instante");
+        lock (_repositoryGate)
+        {
+            var record = repository.LoadSnapshotAt(parent.Branch, tick) ?? throw new InvalidDataException($"a linha-mãe não tem snapshot no tick {tick}");
+            if (record.Binary is null) throw new InvalidDataException("snapshot antigo, só JSON: salve o mundo antes de ramificar");
+            var world = PositionalSnapshot.DecodeFork(record.Binary, record.Tick, record.BaseTick, parent.LoadBase,
+                tree => WorldFork.Rewrite(tree, branch, seed, lineage), out _base);
+            _inheritedLimit = Math.Max(1, (parent.LoadBase(record.BaseTick ?? tick)?.Length ?? 0) / 2);
+            _lastBlock = 0;
+            if (parentCold is not null)
+                world.ColdArchive.RestoreNpcSummaries(parentCold.Load(world.Calendar)
+                    .Where(e => world.Npcs.All(n => n.Id.Value != e.Key) && e.Value.DeathDate is { } death && death.TotalHours <= tick)
+                    .ToDictionary());
+            Snapshot(world, new BufferingWorldEventSink());
+            return world;
+        }
+    }
+
+    /// <summary>Os fatos do último instante gravado, sem montar o mundo (um universo dormente é consultado sem acordar).</summary>
+    public IReadOnlyList<Fact> ReadFacts()
+    {
+        lock (_repositoryGate)
+        {
+            if (repository.LoadLatestSnapshot(branch) is not { Binary: { } block } record) return [];
+            return PositionalSnapshot.ReadProperty(block, record.BaseTick, LoadBase, nameof(WorldState.Facts))
+                ?.Deserialize<List<Fact>>(WorldSnapshot.PersistedJson) ?? [];
+        }
     }
 }

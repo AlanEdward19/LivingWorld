@@ -1,0 +1,24 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Simulation.Multiverse;
+
+/// <summary>A identidade de uma linha nova, aplicada à árvore do snapshot da mãe antes de o mundo ser montado: ramo, seed e linhagem.
+/// Tudo o mais (gente, casa, dívida, lembrança, sorteio em curso) é o da mãe naquele instante. A travessia que a mãe tinha pedida ou
+/// em trânsito é ato dela, não da filha.</summary>
+public static class WorldFork
+{
+    public static void Rewrite(JsonObject tree, BranchId branch, ulong seed, UniverseLineage lineage)
+    {
+        if (tree[nameof(WorldState.Multiverse)]?.Deserialize<MultiverseState>(WorldSnapshot.SnapshotJsonOptions) is not { } parent)
+            throw new InvalidOperationException("Multiverse: o cenário deste mundo não liga o bloco");
+        tree[nameof(WorldState.Seed)] = JsonValue.Create(seed);
+        tree[nameof(WorldState.BranchId)] = JsonSerializer.SerializeToNode(branch, WorldSnapshot.SnapshotJsonOptions);
+        var child = new MultiverseState(parent.Rules, lineage, parent.Travelers,
+            parent.Absent.Select(a => a with { InTransit = null }).ToList(), nextCrossing: parent.NextCrossing);
+        tree[nameof(WorldState.Multiverse)] = JsonSerializer.SerializeToNode(child, WorldSnapshot.SnapshotJsonOptions);
+    }
+}

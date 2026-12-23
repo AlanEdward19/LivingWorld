@@ -1,0 +1,75 @@
+using System.Text.Json.Serialization;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Shared;
+
+namespace LivingWorld.Simulation.Multiverse;
+
+/// <summary>O que um universo sabe do multiverso (ADR-0068), parte do estado canônico só quando o cenário liga o bloco
+/// <c>Multiverse</c>: as regras, a linhagem (nula na raiz), quem veio de fora, quem está fora e as travessias pedidas que o
+/// hospedeiro ainda não atendeu. O registro dos outros universos (relógio, âncora, coleta) NÃO mora aqui: a mãe não guarda nada da
+/// filha.</summary>
+public sealed class MultiverseState
+{
+    private readonly List<TravelerLink> _travelers;
+    private readonly List<AbsentPerson> _absent;
+    private readonly List<CrossingRequest> _requests;
+
+    public MultiverseState(MultiverseRules rules, UniverseLineage? lineage = null, IReadOnlyList<TravelerLink>? travelers = null,
+        IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0)
+    {
+        Rules = rules;
+        Lineage = lineage;
+        _travelers = [.. travelers ?? []];
+        _absent = [.. absent ?? []];
+        _requests = [.. requests ?? []];
+        NextCrossing = nextCrossing;
+    }
+
+    public MultiverseRules Rules { get; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UniverseLineage? Lineage { get; }
+
+    /// <summary>Quem está aqui e veio de outro universo, na ordem de chegada.</summary>
+    public IReadOnlyList<TravelerLink> Travelers => _travelers;
+
+    /// <summary>Quem é daqui e está em outro universo.</summary>
+    public IReadOnlyList<AbsentPerson> Absent => _absent;
+
+    /// <summary>Travessias que um poder ou artefato abriu e o hospedeiro ainda não levou adiante.</summary>
+    public IReadOnlyList<CrossingRequest> Requests => _requests;
+
+    /// <summary>Número da próxima travessia que sai daqui (parte do id dela).</summary>
+    public long NextCrossing { get; private set; }
+
+    internal long TakeCrossingNumber() => NextCrossing++;
+    internal void Arrived(TravelerLink link) => _travelers.Add(link);
+    internal void Departed(NpcId body) => _travelers.RemoveAll(t => t.Body == body);
+    internal void Left(AbsentPerson person) => _absent.Add(person);
+    internal void CameBack(NpcId home) => _absent.RemoveAll(a => a.Home == home);
+    internal void Settle(string crossingId)
+    {
+        int at = _absent.FindIndex(a => a.CrossingId == crossingId);
+        if (at >= 0) _absent[at] = _absent[at] with { InTransit = null };
+    }
+    internal void Request(CrossingRequest request) => _requests.Add(request);
+    internal void Answered(CrossingRequest request) => _requests.Remove(request);
+}
+
+/// <summary>Um viajante presente: o corpo daqui (<paramref name="Body"/>, identidade nova), de onde ele é (seed e pessoa) e, se a mesma
+/// pessoa já existia aqui, quem ela é (<paramref name="Counterpart"/>). Os dois coexistem; o vínculo é explícito.</summary>
+public sealed record TravelerLink(
+    NpcId Body, string CrossingId, ulong HomeSeed, NpcId Home, long ArrivedAtMs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NpcId? Counterpart = null);
+
+/// <summary>Quem é daqui e saiu para <paramref name="ToSeed"/>. Enquanto a chegada não é confirmada, <paramref name="InTransit"/> guarda
+/// a pessoa e o que ela leva: é a parcela "em trânsito" da conservação, e é dela que se desfaz uma travessia interrompida.</summary>
+public sealed record AbsentPerson(
+    NpcId Home, string CrossingId, ulong ToSeed, long LeftAtMs, long Coin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null);
+
+/// <summary>Travessia pedida dentro do mundo (efeito de poder). <paramref name="ToMs"/> = volta no tempo; <paramref name="ToSeed"/> =
+/// outro universo; exatamente um dos dois.</summary>
+public sealed record CrossingRequest(
+    NpcId Npc, long AtMs, string Source, long? ToMs = null, ulong? ToSeed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long CauseEventId = 0);
