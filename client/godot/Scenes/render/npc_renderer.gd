@@ -69,6 +69,9 @@ const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos qu
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
 const PASS_M := 0.7 ## #653: quem anda no mesmo rumo a menos disto (m) de outro passa pela esquerda dele (menos que FILE_M: a fila não se abre)
+const BODY_M := 0.45 ## #653: a largura de um corpo com folga: com outro à frente nesta faixa, espera abrir FOLLOW_M antes de seguir
+const FOLLOW_M := 0.8
+const OVERTAKE_M := 1.1 ## #653: quem é mesmo mais rápido (5%) começa a passar antes de FOLLOW_M: senão seguia atrás para sempre
 const PASS_LEFT_M := 0.55 ## ... para o meio da rua: a faixa da direita (LANE) menos isto ainda é dentro da própria célula
 const PASS_RIGHT_M := 0.4 ## ... e pela direita, com a esquerda já tomada por outro que passa
 const PASS_BUCKET := 2.0 ## células: o balde de quem anda (maior que PASS_M: quase sempre só um ou dois a olhar)
@@ -198,10 +201,14 @@ func _passing(id: int, actor) -> float:
 		return 0.0
 	var base: Vector3 = walk.position
 	var near := Grid.units(PASS_M)
+	var reach := Grid.units(FOLLOW_M)
+	var wide := Grid.units(OVERTAKE_M)
+	var body := Grid.units(BODY_M)
+	var room := reach # o espaço livre à frente, na faixa em que está desenhado
 	var ahead := Vector3.ZERO
 	var taken := 0 # as faixas de quem não sai da frente: 1 = a da rota, 2 = a esquerda, 4 = a direita
-	for bx in range(floori((base.x - near) / PASS_BUCKET), floori((base.x + near) / PASS_BUCKET) + 1):
-		for bz in range(floori((base.z - near) / PASS_BUCKET), floori((base.z + near) / PASS_BUCKET) + 1):
+	for bx in range(floori((base.x - wide) / PASS_BUCKET), floori((base.x + wide) / PASS_BUCKET) + 1):
+		for bz in range(floori((base.z - wide) / PASS_BUCKET), floori((base.z + wide) / PASS_BUCKET) + 1):
 			var there = _walkers.get(Vector2i(bx, bz))
 			if there == null:
 				continue
@@ -209,15 +216,23 @@ func _passing(id: int, actor) -> float:
 				if other == actor or not is_instance_valid(other) or other.walk == null:
 					continue
 				var its = other.walk
-				if absf(its.position.x - base.x) >= near or absf(its.position.z - base.z) >= near or its.waiting \
-						or its.pace > walk.pace or (its.pace == walk.pace and other.npc_id > id):
+				if its.waiting or absf(other.position.x - actor.position.x) >= wide or absf(other.position.z - actor.position.z) >= wide:
 					continue
 				if ahead == Vector3.ZERO:
 					ahead = Vector3(walk.heading.x, 0, walk.heading.z).normalized()
-				if ahead.dot(its.heading) <= 0.5 * its.heading.length():
+				var facing: float = ahead.dot(its.heading) / maxf(its.heading.length(), 0.001)
+				if facing > -0.3: # quem vem de frente passa pela outra faixa
+					var rel: Vector3 = other.position - actor.position
+					var along := rel.dot(ahead)
+					if absf(rel.dot(Vector3(-ahead.z, 0, ahead.x))) < body and (along > 0.05 or (along > -0.05 and other.npc_id < id)):
+						room = minf(room, maxf(along, 0.0))
+				var side_by := wide if walk.pace > its.pace * 1.05 else near
+				if facing <= 0.5 or absf(its.position.x - base.x) >= side_by or absf(its.position.z - base.z) >= side_by \
+						or its.pace > walk.pace or (its.pace == walk.pace and other.npc_id > id):
 					continue
 				var side: float = other.avoid_goal.dot(Vector3(-ahead.z, 0, ahead.x))
 				taken |= 1 if absf(side) < 0.05 else (2 if side < 0.0 else 4)
+	walk.give = (reach - room) / walk.pace
 	if taken & 1 == 0:
 		return 0.0
 	return -Grid.units(PASS_LEFT_M) if taken & 2 == 0 else Grid.units(PASS_RIGHT_M)
@@ -727,8 +742,10 @@ func _line_up() -> void:
 	for door in _leaving:
 		var ids: Array = _leaving[door].filter(func(id): return nodes.has(id) and nodes[id].walk != null)
 		ids.sort_custom(func(a, b): return nodes[a].walk.pace > nodes[b].walk.pace if not is_equal_approx(nodes[a].walk.pace, nodes[b].walk.pace) else a < b)
-		for id in ids:
-			var walk = nodes[id].walk
+		for k in ids.size():
+			var walk = nodes[ids[k]].walk
+			if ids.size() > 1 and walk.lead == 0.0 and walk.start_offset.length() < 0.01: # a cidade abriu com eles já de saída: todos no mesmo ponto da porta
+				walk.start_offset = slot_point(ids.size(), k)
 			if _files.has(door) and _files[door] != walk:
 				walk.leave_after(_files[door], Grid.units(FILE_M) / Grid.CELL)
 			_files[door] = walk

@@ -105,7 +105,7 @@ func advance(direction: Vector2, speed: float, delta: float) -> Vector2:
 	else:
 		rate = maxf(speed, 0.5) / ACCEL_TIME
 	velocity = velocity.move_toward(direction * speed, rate * delta)
-	var nudge := _absorb(delta)
+	var nudge := _absorb(delta, speed if direction != Vector2.ZERO else 0.0)
 	var move := velocity * delta * _crowd_factor() + nudge
 	var pieces := maxi(1, ceili(move.length() / (radius * 0.5)))
 	for i in pieces:

@@ -683,7 +683,7 @@ class Watch extends Node:
 				teleports += 1
 				if teleports <= 20: # #637: quem saltou e de onde para onde (célula do motor), para achar a causa no log
 					var g := preload("res://Scenes/grid.gd")
-					print("reel-teleporte: ", scene, " ", key, " ", g.to_cell(_last[key]), " -> ", g.to_cell(now[key]), " ", snappedf(moved, 0.01), " m")
+					print("reel-teleporte: ", scene, " ", key, " ", g.to_cell(_last[key]), " -> ", g.to_cell(now[key]), " ", snappedf(moved, 0.01), " m q=", frames, " ", _state_of(node), " mundo_quadro_s=", snappedf(world_s, 0.01))
 
 	## #638: quem está a menos de CLOSE_M de outro no chão (balde de CLOSE_M: só os 9 vizinhos), o tempo seguido de cada par e o maior
 	## grupo encadeado do quadro. Só a figura desenhada (o que o vídeo mostra), em metros de mundo.
@@ -712,6 +712,8 @@ class Watch extends Node:
 						var pair := "%s|%s" % [id, other]
 						touching[pair] = _close.get(pair, 0.0) + delta
 						if touching[pair] > CLOSE_S:
+							if not stuck.has(pair) and stuck.size() < 20: # #653: quem são e o que cada um fazia, para achar a causa no log
+								print("reel-colados: %s %s q=%d %s | %s" % [scene, pair, frames, _who(str(id)), _who(str(other))])
 							stuck[pair] = true
 						parent[_root(parent, id)] = _root(parent, other)
 		_close = touching
@@ -721,6 +723,20 @@ class Watch extends Node:
 			sizes[r] = sizes.get(r, 0) + 1
 			worst_cluster = maxi(worst_cluster, sizes[r])
 		worst_cluster = maxi(worst_cluster, 1)
+
+	## #653: o boneco de uma chave da medida ("id" na rua, "casa:id" dentro de casa) e o que ele faz: andando pela rota, à espera, num passo ou parado.
+	func _who(key: String) -> String:
+		if key.begins_with("casa:"):
+			return "casa"
+		var node = app.world_view.npc_nodes.get(int(key))
+		return "-" if node == null else "%s em %s pose=%s" % [_state_of(node), preload("res://Scenes/grid.gd").to_cell(node.global_position), node.get("_last_effective")]
+
+	static func _state_of(node: Node3D) -> String:
+		var walk = node.get("walk")
+		if walk != null:
+			return "chegou" if walk.done else ("espera" if walk.get("waiting") == true else "rota")
+		var t = node.get("_t")
+		return "?" if t == null else ("passo %.2f de %.2f s" % [t, node.get("_duration")] if t < 1.0 else "parado")
 
 	static func _root(parent: Dictionary, id) -> Variant:
 		if not parent.has(id):
