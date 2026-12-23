@@ -54,7 +54,8 @@ internal static class CarryInvention
                 ledger.RemoveCarryMind(ledger.CarryMindIndex(mind.NpcId));
                 continue;
             }
-            if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0) continue;
+            if (mind.BusyUntilTick > now || frustration < rules.FrustrationThresholdMinutes || ledger.OrderIndex(mind.NpcId) >= 0
+                || PrototypeBench.Busy(world, mind.NpcId)) continue;
             if (npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || npc.Household is not { } home) continue;
             // AD-149 (backlog 05 item 12b): a casa que já tem recipiente e ainda sente a compra cortada tenta melhorá-lo — antes
             // parava no primeiro oco que servia e nenhuma seed chegava a uma peça presa ao corpo
@@ -183,14 +184,21 @@ internal static class CarryInvention
     {
         var perf = PhysicsEvaluator.Contain(parts, world.InventionRules!);
         long hours = Math.Max(1, perf.BuildMinutes / 60);
+        world.InventionTally.CarryAttempts++;
+        string payload = $"C|{npc.Id.Value}|{(int)origin}|{parent}|0|0|{Design.Encode(parts)}";
+        if (PrototypeBench.On(world)) // #196: anda pelas horas de quem está na bancada
+        {
+            world.Invention!.PutCarryMind(mind);
+            PrototypeBench.Open(world, ctx, npc, payload, parts, perf.BuildMinutes, floats: false);
+            return;
+        }
         long until = now + InventionSystem.DurationTicks(world, npc, hours);
         world.Invention!.PutCarryMind(mind with { BusyUntilTick = until });
-        world.InventionTally.CarryAttempts++;
-        ctx.ScheduleEvent(until, InventionSystem.SystemName, $"C|{npc.Id.Value}|{(int)origin}|{parent}|0|0|{Design.Encode(parts)}");
+        ctx.ScheduleEvent(until, InventionSystem.SystemName, payload);
     }
 
     /// <summary>Conclusão do protótipo: a peça como saiu das mãos passa pela sonda real de conter.</summary>
-    internal static void CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended, DesignOrigin origin, int parent)
+    internal static int CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended, DesignOrigin origin, int parent)
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
@@ -207,7 +215,7 @@ internal static class CarryInvention
         {
             if (haul) world.InventionTally.HaulPrototypeFailures++;
             Fail(world, ctx, npc, mind, judged.Failure, built);
-            return;
+            return 0;
         }
 
         var design = Design.Create(built, npc.Id.Value, now, parent, 0, origin);
@@ -225,6 +233,7 @@ internal static class CarryInvention
         }
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|0"), InventionSystem.SystemName);
+        return design.Id;
     }
 
     /// <summary>Construção de quem sabe que falhou: desanima e só volta a tentar daqui a uns meses.</summary>
@@ -309,7 +318,8 @@ internal static class CarryInvention
             int mindIndex = ledger.CarryMindIndex(teacher.Id.Value);
             int boatMind = ledger.MindIndex(teacher.Id.Value);
             bool busy = (mindIndex >= 0 && ledger.CarryMinds[mindIndex].BusyUntilTick > now)
-                || (boatMind >= 0 && ledger.Minds[boatMind].BusyUntilTick > now) || ledger.OrderIndex(teacher.Id.Value) >= 0;
+                || (boatMind >= 0 && ledger.Minds[boatMind].BusyUntilTick > now) || ledger.OrderIndex(teacher.Id.Value) >= 0
+                || PrototypeBench.Busy(world, teacher.Id.Value);
             bool needs = mindIndex >= 0 && ledger.CarryMinds[mindIndex].FrustrationMinutes > 0;
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
             bool hasOne = function == HaulInvention.Function ? ledger.BestHauler(home.Value, rules).Exists : ledger.BestCarrier(home.Value, rules).Exists;
