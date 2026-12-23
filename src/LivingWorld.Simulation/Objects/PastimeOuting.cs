@@ -50,7 +50,7 @@ public static class PastimeOuting
         return o.Place switch
         {
             Square => SquareOf(world, npc) is not null && Fits(world, npc, (o.StayMaxMin + 2L * o.WalkMin + slackMin) * MinuteMs, nowMs),
-            Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs) is not null,
+            Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs, onFoot: true) is not null,
             _ => ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, o.StayMinMin, slackMin, nowMs, 0) is not null,
         };
     }
@@ -75,7 +75,7 @@ public static class PastimeOuting
 
         Workplace? store = null;
         (long AtMs, long BackMs)? plan = o.Place == Shop
-            ? (store = StoreOf(world, o)) is { } s ? ShopTrip.Plan(world, npc, s, o.WalkMin, stay, slackMin, nowMs) : null
+            ? (store = StoreOf(world, o)) is { } s ? ShopTrip.Plan(world, npc, s, o.WalkMin, stay, slackMin, nowMs, onFoot: true) : null
             : ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, stay, slackMin, nowMs, 0);
         if (plan is not { } p) return false;
         ShopTrip.Leave(world, ctx, npc, p, "oa", "ob", nowMs); // a porta veste a roupa de sair antes de a saída entrar no livro (fora dele a pessoa não está "no turno")

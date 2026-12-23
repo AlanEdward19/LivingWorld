@@ -88,6 +88,7 @@ public static class CausalPolicy
         WorldEventKind.LoanGranted,
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
         WorldEventKind.SiteWorkJoined, WorldEventKind.SiteWorkLeft, // AD-179: a decisão do diarista (entrar ou sair da obra)
+        WorldEventKind.PieceInvented, WorldEventKind.PieceTrialFailed, WorldEventKind.PieceCopied, // #304: a falta que a pessoa sente
         WorldEventKind.BuildWorkStarted, // AD-184: a decisão de quem encomenda (casa, oficina, a cidade)
         WorldEventKind.PrototypeStarted, // #196: a decisão de quem inventa
         WorldEventKind.ExtraordinaryUseAttempted, WorldEventKind.ExtraordinaryAcquired,

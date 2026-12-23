@@ -41,11 +41,13 @@ public static class HomeFit
             by = a.Cell.Y.CompareTo(b.Cell.Y);
             return by != 0 ? by : a.Cell.X.CompareTo(b.Cell.X);
         });
+        var floors = new HomeCommands.PlacementFloor?[layout.FloorLayouts.Count]; // #304: o andar só se monta uma vez por busca, não uma por célula e giro
         foreach (var (_, f, cell) in ranked)
             for (int turn = 0; turn < 4; turn++)
             {
                 int giro = (facing + 90 * turn) % 360;
-                if (HomeCommands.Placement(building, catalog, home, pieces, ignore, item, f, cell, giro) is null) return new HomeFitSpot(f, cell.X, cell.Y, giro);
+                if (giro is not (0 or 90 or 180 or 270)) continue; // pedido fora do quarto de volta: nenhum giro vale
+                if (HomeCommands.PlacementOn(floors[f] ??= HomeCommands.FloorOf(layout, rooms, catalog, pieces, ignore, f), catalog, pieces, ignore, item, f, cell, giro) is null) return new HomeFitSpot(f, cell.X, cell.Y, giro);
             }
 
         return null;
