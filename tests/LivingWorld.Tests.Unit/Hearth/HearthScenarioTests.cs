@@ -35,7 +35,7 @@ public sealed class HearthScenarioTests
     [Fact]
     public void A_world_that_opens_on_a_winter_morning_already_has_the_fires_lit()
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", 7);
+        var (world, clock) = MenuWorlds.Load("vila-pequena", 1); // #311: a seed põe a vila num lugar de janeiro a −1 °C
         Assert.True(world.CurrentDate.TotalHours % 24 > 0); // abre de manhã
         var homes = world.Households.Where(h => !h.IsHomeless && h.Members.Count > 0).ToList();
 
@@ -45,6 +45,14 @@ public sealed class HearthScenarioTests
         Assert.InRange(first.BurnedMilli, 1, first.NeedMilli - 1); // só as horas que faltam
         clock.Run(world, 24);
         Assert.True(HearthNow.Heated(world, homes[0].Id));
+    }
+
+    [Fact]
+    public void Where_the_planet_gives_a_mild_january_nobody_lights_a_fire_but_the_lamp_burns()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 7); // janeiro a 11 °C
+        Assert.All(world.Households.Where(h => !h.IsHomeless && h.Members.Count > 0),
+            h => Assert.True(!HearthNow.Heated(world, h.Id) && HearthNow.HasLight(world, h.Id)));
     }
 
     [Fact]
