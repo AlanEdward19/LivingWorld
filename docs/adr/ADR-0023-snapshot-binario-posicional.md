@@ -15,9 +15,6 @@ O formato v2 (`LWSNAP2\0`, um byte de tipo, corpo) codifica a árvore canônica 
 de mesmas chaves como tabela (chaves uma vez). O arquivo é determinístico e a recodificação não muda um byte. O hash canônico
 continua sendo calculado sobre o mundo, nunca sobre os bytes, então o golden não muda.
 
-Desde a #522 essa tabela é gravada coluna a coluna (tag nova `TagColumns`; coluna de inteiros como diferenças, coluna de objetos de mesmas
-chaves como as colunas deles): 42% menos bytes por NPC por ano a 1.000 NPCs. A tabela por linha (`TagTable`) segue legível, nunca mais escrita.
-
 A persistência grava uma base completa e até 12 diffs sobre ela (`BaseTick` aponta a base). O diff é campo a campo por
 entidade (`Npcs`, `Cities`...), por chave nos dicionários (`Relationships`) e por propriedade no resto, e guarda ids removidos
 e a ordem quando ela muda. A base fica em memória só como impressões digitais de 64 bits (não como árvore: mais de 1 GB com 10.000
