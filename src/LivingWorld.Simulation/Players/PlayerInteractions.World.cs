@@ -116,6 +116,7 @@ public static partial class PlayerInteractions
         for (int i = 0; i < furnishing.Count; i++)
         {
             if (i >= baseFurnishing.Count && (i >= pieces.Count || pieces[i].Spot is null)) continue; // peça comprada que já foi vendida ou que não coube: sem oferta
+            if (i < pieces.Count && pieces[i].Spot is { } level && level.Floor != PlayerGround.FloorOf(npc)) continue; // #516: a peça de outro andar não é oferta (o uso seria recusado)
             if (catalog.Find(furnishing[i]) is not { } descriptor) continue;
             if (descriptor.Uses is { Count: > 0 } allUses)
             {
