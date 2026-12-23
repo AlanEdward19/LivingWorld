@@ -34,7 +34,7 @@ public static partial class Crossing
         var carrier = world.CarrierOf(npc.Id);
         var capsule = new TravelerCapsule(crossing, link?.HomeSeed ?? world.Seed, link?.Home ?? npc.Id, world.Seed, npc.Id, world.PeriodId,
             world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Of(npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), carrier,
-            link is null ? state.Lineage : link.HomeLineage, state.Lineage);
+            link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt);
 
         var coin = npc.Wallet;
         if (coin.Amount > 0 && npc.TryDebitWallet(coin).IsSuccess) world.BurnCirculatingMoney(ctx, coin, "multiverse-departure");
@@ -63,12 +63,13 @@ public static partial class Crossing
         Resume(world, ctx, absent.InTransit ?? throw new InvalidOperationException("travessia já registrada"), world.FindNpc(absent.Home)!);
 
     /// <summary>Põe a pessoa neste universo. Quem já teve um corpo aqui (é daqui, ou já esteve) o retoma; senão ganha identidade nova, e
-    /// se a mesma pessoa vive aqui os dois coexistem, ligados pelo vínculo.</summary>
+    /// se a mesma pessoa vive aqui os dois coexistem, ligados pelo vínculo. A cópia que uma linha fez de um visitante tem a mesma casa que
+    /// ele, mas não o corpo: esse espera o original.</summary>
     public static Npc Arrive(WorldState world, TickContext ctx, TravelerCapsule capsule)
     {
         var state = world.TouchMultiverse();
-        NpcId? known = capsule.HomeSeed == world.Seed ? capsule.Home
-            : state.Travelers.LastOrDefault(t => t.HomeSeed == capsule.HomeSeed && t.Home == capsule.Home && world.FindNpc(t.Body) is { IsAway: true, DeathDate: null })?.Body;
+        NpcId? known = capsule.HomeSeed == world.Seed && capsule.SplitAt is null ? capsule.Home
+            : state.Travelers.LastOrDefault(t => t.HomeSeed == capsule.HomeSeed && t.Home == capsule.Home && t.SplitAt == capsule.SplitAt && world.FindNpc(t.Body) is { IsAway: true, DeathDate: null })?.Body;
         if (known is { } id && world.FindNpc(id) is { IsAway: true, DeathDate: null } own) return Resume(world, ctx, capsule, own);
 
         var samePerson = SamePerson(world, capsule);
@@ -83,16 +84,17 @@ public static partial class Crossing
         Settled(world, ctx, body, capsule);
 
         NpcId? counterpart = Counterpart(world, capsule);
-        state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage));
+        state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt));
         Told(ctx, body, capsule, counterpart);
         return body;
     }
 
-    /// <summary>O corpo de quem já chegou por esta travessia (nulo = ainda não): receber de novo não duplica ninguém.</summary>
+    /// <summary>O corpo de quem já chegou por esta travessia (nulo = ainda não): receber de novo não duplica ninguém. Só o original retoma o
+    /// corpo de casa, e ele é um só: presente ali, já voltou. De qualquer cópia, só o número da travessia diz.</summary>
     public static NpcId? Here(WorldState world, TravelerCapsule capsule)
     {
         if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == capsule.CrossingId) is { } link) return link.Body;
-        return capsule.HomeSeed == world.Seed && world.FindNpc(capsule.Home) is { IsAway: false, DeathDate: null } home ? home.Id : null;
+        return capsule.HomeSeed == world.Seed && capsule.SplitAt is null && world.FindNpc(capsule.Home) is { IsAway: false, DeathDate: null } home ? home.Id : null;
     }
 
     private static Npc Resume(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc own)

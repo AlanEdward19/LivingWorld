@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Multiverse;
@@ -55,6 +56,14 @@ public static class CrossingRoll
     /// falha, e a história registra.</summary>
     public static CrossingAttempt Fizzle(WorldState world, TickContext ctx, Npc npc) =>
         new(ResolutionResult.Failure, null, Hurt(world, ctx, npc, ResolutionResult.Failure));
+
+    /// <summary>O hospedeiro não pôde levar adiante a passagem que um poder abriu (outro jogador entrou, o destino sumiu): nada foi
+    /// tentado, então o que ela custou volta a quem a abriu, e a história registra por que ele ficou.</summary>
+    public static void CallOff(WorldState world, TickContext ctx, Npc npc, CrossingRequest request)
+    {
+        ExtraordinaryInvocationEngine.Refund(world, npc, request.Costs ?? []);
+        ctx.LogEvent(WorldEventKind.CrossingWentWrong, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|Refused|0"), sourceSystem: Crossing.SourceSystem);
+    }
 
     private static int Hurt(WorldState world, TickContext ctx, Npc npc, ResolutionResult result)
     {

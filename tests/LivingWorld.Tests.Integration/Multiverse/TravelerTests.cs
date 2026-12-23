@@ -402,4 +402,204 @@ public class TravelerTests
         elsewhere.Live(10);
         Assert.Equal(WorldSnapshot.CanonicalHash(elsewhere.World), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(elsewhere.World))));
     }
+
+    /// <summary>Um visitante com moeda numa linha, e a cópia dele que nasce quando essa linha se ramifica: os dois têm a mesma casa.</summary>
+    private static (Guid Home, Guid Line, Guid Copy, NpcId Body, NpcId AtHome, long Coin) Twins(MultiverseHost host)
+    {
+        host.Live(4);
+        var home = host.Library.CurrentId;
+        var me = Adult(host.World);
+        me.CreditWallet(new Money(70));
+        host.World.Mint(Context(host.World), new Money(70), "teste");
+        host.Library.Save(host.World);
+        var jump = host.Service.Jump(2 * DayMs, true, null, "admin", new Voyager(me.Id, ByOrder: true)).Value!;
+        var body = new NpcId(jump.NpcId!.Value);
+        long coin = host.World.FindNpc(body)!.Wallet.Amount;
+        var line = host.Library.CurrentId;
+        var copy = host.Service.Jump(host.World.CurrentDate.TotalMilliseconds, false, null, "admin").Value!.Universe!.Id;
+        return (home, line, copy, body, me.Id, coin);
+    }
+
+    private static long Send(MultiverseHost host, Guid from, NpcId body, Guid to)
+    {
+        if (host.Library.CurrentId != from) Assert.True(host.Enter(from).Entered);
+        var sent = host.Service.Enter(to, new Voyager(body, ByOrder: true));
+        Assert.True(sent.Ok, sent.Error);
+        host.Wait();
+        var job = host.Service.Job(sent.Value!.JobId)!;
+        Assert.True(job.Entered, job.Error);
+        return job.NpcId!.Value;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Both_the_visitor_and_the_copy_a_fork_made_of_them_get_home_with_what_they_carry(bool copyFirst)
+    {
+        using var host = new MultiverseHost(rules: Easy);
+        var t = Twins(host);
+        Assert.True(t.Coin >= 70);
+        long before = Supply(host.Library.LoadDormant(t.Home));
+
+        long first = Send(host, copyFirst ? t.Copy : t.Line, t.Body, t.Home);
+        Assert.Equal(!copyFirst, first == t.AtHome.Value); // a casa e o corpo de casa esperam o original
+        Assert.Equal(copyFirst, host.World.FindNpc(t.AtHome)!.IsAway);
+        long second = Send(host, copyFirst ? t.Line : t.Copy, t.Body, t.Home);
+
+        var (original, copy) = copyFirst ? (second, first) : (first, second);
+        Assert.Equal(t.AtHome.Value, original);
+        Assert.NotEqual(original, copy);
+        foreach (long id in new[] { original, copy }) Assert.True(host.World.FindNpc(new NpcId(id))!.IsAlive);
+        Assert.Equal(t.AtHome, host.World.Multiverse!.LinkOf(new NpcId(copy))!.Counterpart);
+        Assert.Empty(host.World.Multiverse.Absent);
+        Assert.Equal(2 * t.Coin, Supply(host.World) - before);
+
+        // quem fica some da linha dele, e volta a ela no mesmo corpo
+        Assert.Equal(t.Body.Value, Send(host, t.Home, new NpcId(copy), t.Copy));
+    }
+
+    /// <summary>O original a caminho de casa só existe na cápsula do registro: a cópia partir para o mesmo lugar não a pode apagar.</summary>
+    [Fact]
+    public void Copy_leaving_does_not_erase_the_original_still_on_the_way()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: Powers("multiverse.cross"));
+        var t = Twins(host);
+        foreach (var line in new[] { t.Line, t.Copy })
+        {
+            if (host.Library.CurrentId != line) Assert.True(host.Enter(line).Entered);
+            host.World.TouchMultiverse().Request(new CrossingRequest(t.Body, host.World.CurrentDate.TotalMilliseconds, JumpPower));
+            host.Live(1);
+            Assert.True(host.World.FindNpc(t.Body)!.IsAway);
+        }
+        Assert.Equal(2, host.Service.Registry()!.Crossings.Count(c => c.To == t.Home && c.Waiting is not null));
+        Assert.True(host.Enter(t.Home).Entered);
+        host.Live(1);
+        Assert.False(host.World.FindNpc(t.AtHome)!.IsAway);
+        Assert.Equal(t.AtHome, Assert.Single(host.World.Multiverse!.Travelers).Home);
+        Assert.Empty(host.Service.Registry()!.Crossings);
+    }
+
+    /// <summary>O jogador volta a um instante em que ele mesmo jogava (ou, com <paramref name="away"/>, em que o personagem dele esperava fora do
+    /// mundo): o outro eu não some quando ele chega, segue a vida dele.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Other_self_the_player_was_driving_then_keeps_living_when_the_player_arrives(bool away)
+    {
+        using var host = new MultiverseHost(rules: Easy);
+        host.Live(1);
+        var me = Embodied(host);
+        LiveFed(1);
+        if (away) Assert.Equal(1, host.Gateway.ReleaseBodiesOnOpen());
+        Assert.Equal(away, me.IsAway);
+        LiveFed(1);
+        if (away) Assert.True(host.Gateway.Embody(Player, me.Id, PossessionMode.Common));
+        LiveFed(1);
+
+        var jump = host.Service.Jump(3 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)! with { ByOrder = true }).Value!;
+        var body = Body(host);
+        var other = host.World.FindNpc(me.Id)!;
+        Assert.Equal((jump.NpcId, Player), (body.Id.Value, body.PlayerCharacterOf));
+        Assert.NotEqual(me.Id, body.Id);
+        Assert.True(other.IsAlive);
+        Assert.Equal((null, null, null), (other.ControllerId, other.PlayerCharacterOf, other.DisappearedAtTick));
+        host.Live(6); // conduzido e parado, morreria de fome
+        Assert.True(host.World.FindNpc(me.Id)!.IsAlive);
+
+        void LiveFed(int days)
+        {
+            foreach (string need in new[] { "hunger", "thirst", "sleep" }) me.SetBuiltinNeedAtMs(need, 100, host.World.CurrentDate.TotalMilliseconds);
+            host.Live(days);
+        }
+    }
+
+    private const int Cost = 7;
+
+    private static ExtraordinaryScenarioData Costly(int cost = Cost) => new(true,
+        [new PowerDescriptor(JumpPower, "test", ["multiverse.cross"], "Active", cost > 0 ? [$"carrier.health:{cost}"] : [], "Guaranteed", [], [], [], [])]);
+
+    /// <summary>Uma linha 30 dias atrás e o jogador que abre, de dentro do mundo, a passagem para ela.</summary>
+    private static (Npc Me, Guid Home, Guid Line) OpenFromInside(MultiverseHost host, Action<Npc>? before = null)
+    {
+        host.Live(1);
+        var line = host.Service.Jump(DayMs, false, null, "admin").Value!.Universe!.Id;
+        host.Live(29);
+        var me = Embodied(host);
+        Give(host.World, me);
+        for (int h = 1; h < 24; h++) host.Host.Clock.Tick(host.World);
+        me.SetHealth(90);
+        Assert.True(LivingWorld.Simulation.Extraordinary.Engine.ExtraordinaryInvocationEngine.InvokeAuthored(host.World, Context(host.World), me.Id, JumpPower, me.Id).IsSuccess);
+        before?.Invoke(me);
+        host.Host.Clock.Tick(host.World);
+        return (me, host.Library.CurrentId, line);
+    }
+
+    [Fact]
+    public async Task Long_crossing_opened_by_a_power_stops_when_the_player_cancels_between_rounds()
+    {
+        using var host = new MultiverseHost(rules: Easy with { CatchUpMaxDays = 1 }, powers: Costly());
+        var (me, home, line) = OpenFromInside(host);
+        for (bool asked = false; !asked;) // a primeira brecha entre duas rodadas: a última terminou e a próxima ainda monta o mundo
+            lock (host.Library.Gate)
+                if (host.Service.CurrentJob is { Done: true } round)
+                {
+                    asked = true;
+                    Assert.Equal(403, host.Service.Cancel(round.JobId, "outro").Status);
+                    Assert.True(host.Service.Cancel(round.JobId, Player).Ok);
+                }
+        await host.Service.Following;
+        var job = host.Service.CurrentJob!;
+        Assert.Equal(("cancelled", true, false, false), (job.Stage, job.Done, job.Entered, job.Failed));
+        Assert.Equal((home, me.Id), (host.Library.CurrentId, Body(host).Id));
+        Assert.True(host.View(line).SimulatedToMs < 10 * DayMs);
+        Assert.Equal(409, host.Service.Cancel(job.JobId, Player).Status);
+        Assert.False(host.Library.Waits!());
+    }
+
+    [Fact]
+    public async Task Refused_crossing_tells_the_player_why_and_gives_back_what_the_power_cost()
+    {
+        int free = await RefusedWith(0);
+        Assert.Equal(free, await RefusedWith(Cost)); // a saúde de quem abriu com custo acaba igual à de quem abriu sem
+
+        async Task<int> RefusedWith(int cost)
+        {
+            using var host = new MultiverseHost(rules: Easy, powers: Costly(cost));
+            var (me, home, _) = OpenFromInside(host, me =>
+            {
+                Assert.Equal(90 - cost, me.Health);
+                var other = host.World.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(host.World.CurrentDate) > 20);
+                Assert.True(host.Gateway.Embody("outro", other.Id, PossessionMode.Common));
+            });
+            await host.Service.Following;
+            var job = host.Service.CurrentJob!;
+            Assert.Equal(("refused", true, true, me.Id.Value), (job.Stage, job.Done, job.Failed, job.NpcId!.Value));
+            Assert.Contains("outro jogador", job.Error, StringComparison.Ordinal);
+            Assert.Equal(home, host.Library.CurrentId);
+            Assert.Contains(host.Library.Repository.LoadEvents(BranchId.Root), e => e.Kind == nameof(WorldEventKind.CrossingWentWrong) && e.Payload == $"{me.Id.Value}|Refused|0");
+            Assert.False(host.Library.Waits!());
+            return me.Health;
+        }
+    }
+
+    /// <summary>O menu de mundos apaga pelos mesmos motivos que a rota do multiverso: nunca com alguém lá dentro ou a caminho.</summary>
+    [Fact]
+    public void World_menu_does_not_delete_a_line_or_a_home_someone_depends_on()
+    {
+        using var host = new MultiverseHost(rules: Easy);
+        var far = host.Service.CreateForeign(new(File.ReadAllText(Path.Combine(MultiverseServiceTests.RepoRoot(), "scenarios", "default.json")), "Longe")).Value!.Id;
+        var t = Twins(host);
+        Assert.True(host.Enter(t.Home).Entered);
+        Assert.Equal((409, 409), (host.Library.Delete(t.Line), host.Service.Remove(t.Line).Status));
+        Assert.Equal(204, host.Library.Delete(t.Copy)); // ali só há quem nasceu com ela
+        Assert.Equal(t.AtHome.Value, Send(host, t.Line, t.Body, t.Home));
+        Assert.Equal(204, host.Library.Delete(t.Line));
+
+        long gone = Send(host, t.Home, t.AtHome, far);
+        Assert.Equal(409, host.Library.Delete(t.Home)); // a raiz é a casa de quem está fora dela
+        Send(host, far, new NpcId(gone), t.Home);
+        Assert.True(host.Enter(far).Entered);
+        Assert.Equal(204, host.Library.Delete(t.Home));
+        Assert.Equal([far], host.Service.Universes().Select(u => u.Id));
+    }
 }

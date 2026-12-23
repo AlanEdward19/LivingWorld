@@ -121,6 +121,13 @@ public sealed partial class PlayerCommandGateway(
         }
     }
 
+    /// <summary>#690: o jogador chega ao universo aberto no corpo <paramref name="arrived"/>: o outro eu dele aqui segue a própria vida
+    /// (<see cref="PlayerCommands.Supersede"/>).</summary>
+    public void Supersede(string playerId, NpcId arrived, bool own)
+    {
+        lock (library.Gate) PlayerCommands.Supersede(host.Current, library.ContextOf(host.Current), playerId, arrived, own);
+    }
+
     private int Release(LivingWorld.Simulation.Core.WorldState world, List<string> dead)
     {
         if (dead.Count == 0) return 0;

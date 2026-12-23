@@ -331,7 +331,7 @@ public sealed partial class MultiverseService
         foreach (var family in families) capsules.Add([.. family.Where(n => n.IsAlive).Select(n => Crossing.Leave(world, ctx, n, seed)).ToList()]);
         save();
         foreach (var capsule in capsules.SelectMany(c => c))
-            registry.Open(new OpenCrossing(capsule.CrossingId, registry.Universes.FirstOrDefault(u => u.Seed == capsule.HomeSeed)?.Id ?? from, capsule.Home, refuge.Id, capsule, arrives));
+            registry.Open(new OpenCrossing(capsule.CrossingId, registry.Universes.FirstOrDefault(u => u.Seed == capsule.HomeSeed)?.Id ?? from, capsule.Home, refuge.Id, capsule, arrives, capsule.SplitAt));
         int people = capsules.Sum(c => c.Count);
         if (people > 0) registry.Append("incursion.refugees", [from, refuge.Id], $"{record.Id}|{people}", [world.CurrentDate.TotalMilliseconds, arrives], record.JournalId);
         Persist(registry);
@@ -353,6 +353,8 @@ public sealed partial class MultiverseService
     {
         _players.ReleaseBodiesOnOpen();
         _library.Switch(refuge.Id, refuge.World, _host, _clockFor(refuge.World));
+        foreach (var player in conductors) // o outro eu dele, conduzido no save, segue a vida
+            if (bodies.TryGetValue(player.Body, out var arrived)) _players.Supersede(player.PlayerId, arrived, player.Own);
         _players.ReleaseBodiesOnOpen(); // o save pode ter vindo com alguém conduzido
         foreach (var player in conductors)
         {

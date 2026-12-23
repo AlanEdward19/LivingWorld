@@ -359,6 +359,36 @@ public class MultiverseServiceTests
         Assert.NotEqual(root.CosmosId, foreign.Value.CosmosId);
     }
 
+    /// <summary>#106: o universo próprio nasce com os pacotes pedidos já aplicados; a linha que sai de um mundo com pacote herda os pacotes e o
+    /// bloco Presentation dele. A ficha diz o que o mundo tem, não o que o pedido escreveu.</summary>
+    [Fact]
+    public void Packs_are_applied_to_a_foreign_universe_and_inherited_by_a_line()
+    {
+        const string pack = "vigia-do-farol";
+        string scenario = File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "default.json"));
+        using var host = new MultiverseHost();
+        host.Live(1);
+        var refused = host.Service.CreateForeign(new(scenario, "Sem pacote", null, ["nao-existe"]));
+        Assert.Equal(400, refused.Status);
+        Assert.Contains("nao-existe", refused.Error, StringComparison.Ordinal);
+        Assert.Single(host.Service.Universes());
+
+        var foreign = host.Service.CreateForeign(new(scenario, "Farol", null, [pack]));
+        Assert.True(foreign.Ok, foreign.Error);
+        Assert.Equal([pack], foreign.Value!.PackIds);
+        Assert.Empty(host.Service.Universes()[0].PackIds);
+        host.Enter(foreign.Value.Id);
+        Assert.Equal([pack], host.World.Packs!.Select(p => p.Id));
+        string look = System.Text.Json.JsonSerializer.Serialize(host.World.Presentation);
+        Assert.Contains("lume-aura", look, StringComparison.Ordinal);
+
+        host.Live(2);
+        var line = host.Service.Jump(host.World.CurrentDate.TotalMilliseconds - DayMs, enter: true, null, "admin").Value!.Universe!;
+        Assert.Equal([pack], host.View(line.Id).PackIds);
+        Assert.Equal([pack], host.World.Packs!.Select(p => p.Id));
+        Assert.Equal(look, System.Text.Json.JsonSerializer.Serialize(host.World.Presentation));
+    }
+
     [Fact]
     public void Everything_survives_a_restart_from_disk()
     {

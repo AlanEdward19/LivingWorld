@@ -21,9 +21,12 @@ public static class WorldFork
         var lineage = UniverseLineage.ChildOf(parent.Lineage, motherSeed, divergeMs, intervention, seed);
         tree[nameof(WorldState.Seed)] = JsonValue.Create(seed);
         tree[nameof(WorldState.BranchId)] = JsonSerializer.SerializeToNode(branch, WorldSnapshot.SnapshotJsonOptions);
-        var child = new MultiverseState(parent.Rules, lineage, parent.Travelers,
+        var child = new MultiverseState(parent.Rules, lineage, parent.Travelers.Select(Split).ToList(),
             parent.Absent.Select(a => a with { InTransit = null }).ToList(), nextCrossing: parent.NextCrossing,
             incursions: parent.Incursions?.Where(i => i.Over).ToList()); // a colisão em curso é da mãe com outro universo; a cicatriz já é do lugar
         tree[nameof(WorldState.Multiverse)] = JsonSerializer.SerializeToNode(child, WorldSnapshot.SnapshotJsonOptions);
+
+        // o visitante presente passa a ser dois, e o daqui é a cópia; do que já partiu fica só o corpo, à espera de quem o deixou
+        TravelerLink Split(TravelerLink link) => parent.Absent.Any(a => a.Home == link.Body) ? link : link with { SplitAt = seed };
     }
 }

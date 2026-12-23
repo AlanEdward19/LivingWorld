@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse.Incursions;
 
 namespace LivingWorld.Simulation.Multiverse;
@@ -10,7 +11,8 @@ namespace LivingWorld.Simulation.Multiverse;
 /// ancoradas até a volta (ou a morte dele). Com <paramref name="Waiting"/>, ele ainda está no caminho: o destino está parado, e ele
 /// chega quando a história de lá passar por <paramref name="ArrivesAtMs"/>.</summary>
 public sealed record OpenCrossing(string Id, Guid Home, NpcId Person, Guid To,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
 /// <summary>O registro de universos de um multiverso (ADR-0068): fichas, relógio comum, âncoras, coleta e o diário do que atravessa.
 /// Lógica pura, sem disco nem relógio de máquina; quem hospeda guarda o JSON. Universo parado é só a ficha: nada aqui percorre
@@ -98,7 +100,9 @@ public sealed class MultiverseRegistry
     public void Simulated(Guid id, long worldMs) => Change(id, r => r with { SimulatedToMs = Math.Max(r.SimulatedToMs, worldMs) });
 
     public void Rename(Guid id, string name) => Change(id, r => r with { Name = name });
-    public void InCosmos(Guid id, string? cosmosId) => Change(id, r => r with { CosmosId = cosmosId });
+    /// <summary>O que a ficha diz do mundo sem abri-lo: o universo físico em volta e os pacotes de que ele nasceu.</summary>
+    public void Describe(Guid id, WorldState world) =>
+        Change(id, r => r with { CosmosId = world.Cosmos?.UniverseId, PackIds = [.. (world.Packs ?? []).Select(p => p.Id)] });
     public void Pin(Guid id, bool pinned) => Change(id, r => r with { Pinned = pinned });
 
     /// <summary>Ponto da #691: a incursão desgasta (ou alivia) a linha; 1 = no limite.</summary>
@@ -122,10 +126,10 @@ public sealed class MultiverseRegistry
         return evt;
     }
 
-    /// <summary>A viagem de uma pessoa é uma só: a nova travessia substitui a anterior.</summary>
+    /// <summary>A viagem de uma pessoa é uma só: a nova travessia substitui a anterior. A cópia dela em outra linha viaja por si.</summary>
     public void Open(OpenCrossing crossing)
     {
-        _crossings.RemoveAll(c => c.Home == crossing.Home && c.Person == crossing.Person);
+        _crossings.RemoveAll(c => c.Home == crossing.Home && c.Person == crossing.Person && c.SplitAt == crossing.SplitAt);
         _crossings.Add(crossing);
     }
 

@@ -1,4 +1,6 @@
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -46,5 +48,10 @@ public sealed class CarrierCostMechanic : ExtraordinaryMechanic
         long tick = ctx.Tick.CurrentTick;
         return Result<PreparedMutation>.Ok(new PreparedMutation(
             declaration, _ => stat.SubtractRaw(carrier, amount, tick)));
+    }
+
+    public override void RefundCost(WorldState world, Npc carrier, string declaration)
+    {
+        if (Cost.Parse(declaration) is { IsSuccess: true, Value: var (stat, amount) }) stat.SubtractRaw(carrier, -amount, world.CurrentDate.TotalHours);
     }
 }

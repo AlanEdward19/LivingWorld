@@ -20,6 +20,12 @@ public sealed partial class SavedWorldLibrary
     /// <summary>Verdadeiro enquanto o mundo aberto espera uma travessia: o relógio dele não anda.</summary>
     public Func<bool>? Waits { get; set; }
 
+    /// <summary>#690: apagar este mundo perderia alguém ou algo que ele segura (nulo: não). Vale para o menu como para a rota do multiverso.</summary>
+    public Func<Guid, string?>? Held { get; set; }
+
+    /// <summary>#690: um mundo acabou de ser apagado.</summary>
+    public Action<Guid>? Deleted { get; set; }
+
     private void RefuseIfMoving()
     {
         if (Moving?.Invoke() is { } why) throw new WorldBusyException(why);
@@ -245,6 +251,7 @@ public sealed partial class SavedWorldLibrary
         if (_info.Values.Any(w => w.Line?.ParentId == id)) return 409; // outra linha saiu desta: a base dela está aqui
         Open(id).Line.Delete();
         Forget(id);
+        Deleted?.Invoke(id);
         return 204;
     }
 
