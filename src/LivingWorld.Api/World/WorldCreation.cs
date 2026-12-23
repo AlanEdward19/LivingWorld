@@ -53,8 +53,12 @@ public static class WorldCreation
         world.AssignPeriod(periodId);
         world.AssignPacks(packed.Value!.Packs);
         progress?.Invoke("saving");
-        if (!library.Create(host, simulation, world, clock))
-            return (409, "Já existe um mundo salvo com esta seed. Carregue o mundo existente.", null);
+        try
+        {
+            if (!library.Create(host, simulation, world, clock))
+                return (409, "Já existe um mundo salvo com esta seed. Carregue o mundo existente.", null);
+        }
+        catch (WorldBusyException busy) { return (409, busy.Message, null); } // #690
 
         var initialScope = new VisualScope(VisualScopeKind.World, "").ScopeKey;
         progress?.Invoke("ready");

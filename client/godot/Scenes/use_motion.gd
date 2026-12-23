@@ -17,10 +17,11 @@ const TUB := "tub"
 const KNEEL := "kneel"
 const SLEEP_ACTION := 1 ## ActionType.Sleep: quem dorme sentado (cochilo do sofá, #314) cochila em vez de recostar acordado
 ## #589: o corpo, não o móvel: a pelve desce 0,075 abaixo da junta do quadril (npc_mesh.pelvis), a canela pende à frente da borda do assento
-## com esta folga, e sem peça medida (`use_boxes` vazio) o assento é o da altura do joelho de quem senta (a canela em pé)
+## com esta folga, e sem peça medida (`use_boxes` vazio) o assento é o que deixa o quadril na altura do joelho, com a canela em pé e a sola no
+## chão (#611: faltava descontar a pelve, e o pé ficava 11 cm no ar em qualquer chão)
 const PELVIS_LOW := 0.075
 const KNEE_CLEAR := 0.07
-const KNEE_SEAT := Pose.ANKLE_H + Pose.SHIN
+const KNEE_SEAT := Pose.ANKLE_H + Pose.SHIN - PELVIS_LOW
 const BLEND_RATE := 7.0 ## 1/s: as mãos entram no alvo do uso em ~0,4 s (sem estalo ao chegar e ao levantar)
 const BODY_TASKS := ["faint", "aid", "retch"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo; #322: vomitando na rua)
 const FALLEN_Y := 0.12 ## altura do eixo do corpo caído no chão (unidades do boneco): as costas encostam no piso, sem colchão
@@ -439,7 +440,8 @@ static func lie(a, own: Array = []) -> void:
 	for i in a._legs.size():
 		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), axis, hip_z)
 		a._legs[i].rotation.x = -PI / 2.0
-	if boxes.is_empty(): # #612: no chão, o corpo e a cabeça de cada um (o porte, o cabelo, o chapéu) pousam nele, não abaixo dele
+	a.bare_floor = boxes.is_empty()
+	if a.bare_floor: # #612: no chão, o corpo e a cabeça de cada um (o porte, o cabelo, o chapéu) pousam nele, não abaixo dele
 		var rest: Array = a.lying_rest()
 		a._head.rotation = rest[0]
 		a._body.position.y += float(rest[1])

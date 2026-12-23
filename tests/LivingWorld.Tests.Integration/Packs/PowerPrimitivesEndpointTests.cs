@@ -71,6 +71,17 @@ public class PowerPrimitivesEndpointTests : IClassFixture<LivingWorldApiFactory>
     }
 
     [Fact]
+    public async Task The_answer_is_the_catalog_of_the_engine_line_by_line()
+    {
+        var primitives = JsonNode.Parse(await _factory.CreateClient().GetStringAsync(Route))!["primitives"]!.AsArray();
+
+        Assert.Equal(
+            ExtraordinaryPrimitiveCatalog.Describe(ExtraordinaryMechanicRegistry.Default).Select(p =>
+                (p.Mechanic, p.Head, p.Format, p.Kind == ExtraordinaryMechanicKind.Cost ? "cost" : "effect", p.SignedMagnitude, p.Target)),
+            primitives.Select(p => ((string)p!["mechanic"]!, (string)p["prefix"]!, (string)p["format"]!, (string)p["kind"]!, (bool)p["signed"]!, (string)p["target"]!)));
+    }
+
+    [Fact]
     public async Task The_heritable_fields_are_the_ones_the_scenario_accepts()
     {
         var fields = JsonNode.Parse(await _factory.CreateClient().GetStringAsync(Route))!["genetics"]!.AsArray();
