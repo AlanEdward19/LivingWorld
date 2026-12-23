@@ -39,6 +39,7 @@ internal static class PersonalRhythm
         public Personality? Personality, MatePersonality;
         public long SleepStart, PullMax;
         public bool Asleep, Fine;
+        public int Extra; // #148: as horas a mais no posto de quem aspira a algo
         public ActionType Default;
         public readonly long[] Wake = new long[Days + 1];
         public readonly long[] Bed = new long[Days];
@@ -198,12 +199,13 @@ internal static class PersonalRhythm
         long sleepStart = asleep ? (fine ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H) : 0;
         long id = npc.Id.Value;
         int job = profession?.Id ?? -1;
+        int extra = npc.Aspiration?.ExtraHours ?? 0; // #148
         // a mesma pessoa na mesma hora (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
         var plan = _last;
         if (plan is not null && ReferenceEquals(_plansWorld, world) && plan.Npc == id && plan.Now == now && plan.BaseDay == baseDay
             && plan.Employer == employer && plan.SpouseRaw == spouseRaw && plan.Profession == job && plan.Stage == stage
-            && plan.Daylight == daylight && plan.Asleep == asleep && plan.SleepStart == sleepStart && plan.Fine == fine && ReferenceEquals(plan.Rules, r)
+            && plan.Daylight == daylight && plan.Asleep == asleep && plan.SleepStart == sleepStart && plan.Fine == fine && plan.Extra == extra && ReferenceEquals(plan.Rules, r)
             && plan.SleepNeed.Equals(npc.SleepNeed)
             && plan.Spouse == (plan.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
             return plan;
@@ -244,10 +246,10 @@ internal static class PersonalRhythm
         plan.Now = now; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef;
         if (!MemoOff && plan.Npc == id && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
-            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Fine == fine)
+            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Fine == fine && plan.Extra == extra)
             return plan;
 
-        plan.Fine = fine;
+        plan.Fine = fine; plan.Extra = extra;
         plan.Npc = id; plan.BaseDay = baseDay; plan.Rules = r; plan.Stage = stage; plan.Shift = shift; plan.Personality = npc.Personality;
         plan.Spouse = spouse; plan.MateStage = mateStage; plan.MatePersonality = mate?.Personality; plan.Tired = tired; plan.Daylight = daylight;
         plan.PullMax = Span(plan, r.TiredPullHours);
@@ -282,7 +284,7 @@ internal static class PersonalRhythm
                 if (i < Days)
                 {
                     plan.WorkStart[i] = At(plan, day * hpd, start);
-                    plan.WorkEnd[i] = plan.WorkStart[i] + shift!.Hours * H;
+                    plan.WorkEnd[i] = plan.WorkStart[i] + (shift!.Hours + plan.Extra) * H;
                 }
             }
             else if (i < Days) plan.WorkStart[i] = plan.WorkEnd[i] = long.MinValue;
@@ -323,6 +325,11 @@ internal static class PersonalRhythm
             for (int i = 0; i < r.Shifts.Count; i++) if (r.Shifts[i].ProfessionId == p.Id) return r.Shifts[i];
         return r.DayLabour;
     }
+
+    /// <summary>#148: quanto o dia de trabalho dela rende a mais que o turno do lugar, por ficar <c>ExtraHours</c> no posto (1 = o turno).</summary>
+    internal static double LongerDay(WorldState world, Npc npc) =>
+        npc.Aspiration is { ExtraHours: > 0 and var extra } && world.ActionCatalog.Rhythm is { } r && ShiftOf(world, npc, r, npc.Profession) is { Hours: > 0 } shift
+            ? 1 + extra / (double)shift.Hours : 1;
 
     private static double ShiftStart(RhythmShift shift, double sunrise, double chrono) =>
         (shift.FromSunrise ? sunrise + shift.StartHour : shift.StartHour) + Math.Clamp(chrono, -shift.FlexHours, shift.FlexHours);

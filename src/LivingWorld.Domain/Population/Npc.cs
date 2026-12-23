@@ -746,8 +746,9 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, LivingWorld.Domain.Cognition.Aspirations.AspirationState? aspiration = null)
     {
+        Aspiration = aspiration;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         Symptoms = symptoms;
@@ -1194,6 +1195,16 @@ public sealed class Npc
     public void SetExtraNeed(string id, LazyNeed need)
     {
         (ExtraNeeds ??= new SortedDictionary<string, LazyNeed>(StringComparer.Ordinal))[id] = need;
+        TouchCanonical();
+    }
+
+    /// <summary>#148: o que ela persegue e quando torna a pesar a vida. Nulo enquanto nunca pesou (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Cognition.Aspirations.AspirationState? Aspiration { get; private set; }
+
+    public void SetAspiration(LivingWorld.Domain.Cognition.Aspirations.AspirationState state)
+    {
+        Aspiration = state;
         TouchCanonical();
     }
 

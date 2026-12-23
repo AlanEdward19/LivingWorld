@@ -124,7 +124,10 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
-            if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #148: o preset gravado sem as aspirações ganha as do dado (versão nova)
+            bool noAspirations = !stored.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block);
+            LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(stored);
+            if (!indoors && !noAspirations && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -427,6 +430,7 @@ public static class DefaultPeriodSeeder
 
         // Mobília como dado de cenário (#47 fatia 1, ADR-0034): o interior sai do catálogo do mundo, não do assets.json do cliente.
         LivingWorld.Simulation.Objects.DefaultObjects.AddTo(root);
+        LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(root); // #148: o que as pessoas podem querer da vida
         return root;
     }
 }

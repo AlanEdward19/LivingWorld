@@ -20,6 +20,8 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.AspirationFormed] = 0.1, // #148: querer é da vida de todo dia; o desfecho é da biografia
+            [WorldEventKind.AspirationEnded] = 0.7, // uma pessoa só: abaixo disto o fato não passa do limiar do cenário
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,

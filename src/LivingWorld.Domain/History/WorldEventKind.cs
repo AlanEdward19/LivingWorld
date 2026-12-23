@@ -419,4 +419,11 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#148: alguém passou a querer algo da vida — payload: <c>npcId|tipo|meta|causa (trait:Nome, home, envy, lived:Tipo, chance)|deQuemId (-1 = ninguém)</c>.</summary>
+    AspirationFormed,
+
+    /// <summary>#148: o desfecho do que alguém queria — payload: <c>npcId|tipo|desfecho (achieved, abandoned, changed)|causa|dias desde que quis</c>.
+    /// A causa do evento é o <see cref="AspirationFormed"/> dela.</summary>
+    AspirationEnded,
 }

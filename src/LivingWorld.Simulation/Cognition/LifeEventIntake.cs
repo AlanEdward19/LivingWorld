@@ -118,6 +118,11 @@ public static class LifeEventIntake
                     if (mother.FatherId is { } gf) Experience(world, gf.Value, LifeEventKind.ChildUnwedPregnancy, motherId, tick, parents);
                     return;
                 }
+            case WorldEventKind.AspirationEnded when world.NeedsRules.Aspirations is not null && Field(payload, 2) is "achieved" or "abandoned":
+                bool achieved = Field(payload, 2) == "achieved";
+                Experience(world, IdAt(payload, 0), achieved ? LifeEventKind.AspirationAchieved : LifeEventKind.AspirationAbandoned, 0, tick, 1.0,
+                    achieved ? world.NeedsRules.Aspirations!.Achieved : world.NeedsRules.Aspirations!.Abandoned);
+                return;
             case WorldEventKind.OrphanTakenIn:
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);
                 return;

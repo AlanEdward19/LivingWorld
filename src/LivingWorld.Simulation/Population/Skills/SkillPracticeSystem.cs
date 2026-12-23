@@ -47,7 +47,7 @@ public sealed class SkillPracticeSystem : ISimulationSystem
             if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
 
             double gain = PracticeGain(world, _rules, npc, skillType);
-            npc.GainSkill(skillType, gain, _rules.Cap);
+            npc.GainSkill(skillType, gain * LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.LongerDay(world, npc), _rules.Cap); // #148: o dia mais longo pratica mais
         }
     }
 

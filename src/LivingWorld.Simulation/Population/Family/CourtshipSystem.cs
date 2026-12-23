@@ -290,7 +290,8 @@ public sealed class CourtshipSystem : ISimulationSystem
     /// (escolha precipitada).</summary>
     internal static double ThresholdOf(WorldState world, Npc npc)
     {
-        double threshold = world.FamilyRules.CourtshipThreshold;
+        double threshold = world.FamilyRules.CourtshipThreshold
+            / LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Family); // #148: quem quer casar pede menos do par
         var rules = Endocrine.Rules(world);
         if (!rules.Enabled || rules.PrecipitousCourtship <= 0) return threshold;
         return threshold * (1 - rules.PrecipitousCourtship * Endocrine.AdolescentDrive(world, npc, world.CurrentDate.TotalHours));

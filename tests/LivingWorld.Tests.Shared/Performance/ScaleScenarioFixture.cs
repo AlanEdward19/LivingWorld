@@ -153,6 +153,9 @@ public static class ScaleScenarioFixture
             plantSpeciesRules: ScalePlantSpeciesRules,
             objectCatalog: objectCatalog,
             extraordinary: extraordinary,
+            // #148: LW_MEASURE_ASPIRATIONS=1 mede com as aspirações dos mundos do menu
+            needsRules: Environment.GetEnvironmentVariable("LW_MEASURE_ASPIRATIONS") == "1"
+                ? LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.ApplyTo(ScenarioRunner.DefaultNeedsRules) : null,
             naturalWaterRules: Ad185Off ? LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off } : null);
 
         // PERF-01 mede custo e estabilidade demográfica, não a capacidade de um único mercado

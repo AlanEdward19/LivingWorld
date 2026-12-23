@@ -30,7 +30,8 @@ internal static class Payroll
             if (world.Careers is { Jobs.Count: > 0 } careers && careers.JobOf(npc.Id.Value) is not null) continue; // #285: quem tem cargo recebe pelo turno (o livro de carreiras), não a folha do mês do ofício
             if (!rules.WageByProfession.TryGetValue(npc.Profession.Id, out var wageAmount)) continue;
 
-            double adjustedAmount = world.FamilyRules.ApplyUpbringingWeight(wageAmount, npc.Upbringing);
+            double adjustedAmount = world.FamilyRules.ApplyUpbringingWeight(wageAmount, npc.Upbringing)
+                * LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.LongerDay(world, npc); // #148: as horas a mais entram na folha
             due.Add((npc, new Money((long)Math.Round(adjustedAmount))));
         }
 
