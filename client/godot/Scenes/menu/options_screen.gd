@@ -33,6 +33,7 @@ var music_slider: HSlider ## #540
 var music_label: Label
 var sfx_label: Label ## #539: o efeito diz a porcentagem como o volume
 var shake_check: CheckButton
+var flash_check: CheckButton ## #692
 var fullscreen_check: CheckButton
 var vsync_check: CheckButton
 var language_pick: OptionButton
@@ -118,6 +119,9 @@ func _build_general(page: VBoxContainer) -> void:
 	_line(page, "Efeitos (passos, golpes)", sfx[2])
 	shake_check = _check(settings.shake, func(on: bool): settings.shake = on; _changed())
 	_line(page, "Tremor da câmera", shake_check)
+	flash_check = _check(settings.reduce_flash, func(on: bool): settings.reduce_flash = on; _changed())
+	flash_check.tooltip_text = "Efeitos de poder sem clarão nem tremor (sensibilidade à luz)"
+	_line(page, "Reduzir clarões", flash_check)
 	language_pick = OptionButton.new()
 	language_pick.add_item("Português (Brasil)")
 	language_pick.disabled = true

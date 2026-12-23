@@ -167,6 +167,10 @@ public sealed record Infection(NpcId Npc, int Disease, long EndTick)
     /// <summary>#166: a casa (id) que se fechou por causa deste doente (medo da doença): ninguém dela trabalha fora nem conversa.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? ClosedHouse { get; init; }
+
+    /// <summary>#166: o prazo da casa fechada; nela a porta se abre mesmo com o doente de cama.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? ClosedUntilTick { get; init; }
 }
 
 /// <summary>Imunidade depois da cura; expira por calendário em <see cref="UntilTick"/>.</summary>

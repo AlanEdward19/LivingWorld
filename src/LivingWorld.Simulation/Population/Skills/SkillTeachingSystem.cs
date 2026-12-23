@@ -47,6 +47,11 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     private readonly HashSet<long> _taughtToday = [];
     private readonly Dictionary<LivingWorld.Domain.Geography.CellCoord, Npc?[]> _workersByCell = [];
 
+    // #153: os vetores e índices do dia, reaproveitados no seguinte (a passada é serial e nada deles sai do sistema)
+    private readonly Stack<Npc?[]> _spareWorkers = [];
+    private readonly Dictionary<(WorkplaceId, int), Npc> _bestPerWorkplace = [];
+    private readonly Dictionary<(CityId, int), Npc> _bestPerCity = [];
+
     public SkillTeachingSystem(SkillsRules rules, LifeStageRules lifeStageRules, RearingRules? rearing = null)
     {
         _rules = rules;
@@ -68,6 +73,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         AssignMentors(world, living);
         AssignApprenticeMasters(world, living);
         _taughtToday.Clear();
+        foreach (var spare in _workersByCell.Values) _spareWorkers.Push(spare);
         _workersByCell.Clear();
 
         var learning = _rules.Learning;
@@ -149,7 +155,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
 
     private Dictionary<(WorkplaceId, int), Npc> BestPerWorkplace(WorldState world, IReadOnlyList<Npc> living)
     {
-        var best = new Dictionary<(WorkplaceId, int), Npc>();
+        var best = _bestPerWorkplace;
+        best.Clear();
         foreach (var npc in living)
         {
             if (!npc.IsAlive || npc.Employer is not { } employer) continue;
@@ -199,7 +206,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
 
     private Dictionary<(CityId, int), Npc> BestPerCity(WorldState world, IReadOnlyList<Npc> living)
     {
-        var best = new Dictionary<(CityId, int), Npc>();
+        var best = _bestPerCity;
+        best.Clear();
         foreach (var npc in living)
         {
             if (!npc.IsAlive || npc.Employer is null || StageOf(world, npc) != LifeStage.Adult) continue;
@@ -248,9 +256,9 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         foreach (var skill in _workSkills)
         {
             double teacher = 0;
-            for (int i = 0; i < home.Members.Count; i++) // por índice: o foreach da lista aloca, e isto roda por ofício, criança e dia
+            for (int m = 0; m < home.Members.Count; m++) // por índice (#153): o foreach pela interface encaixotava um enumerador por ofício e criança
             {
-                var memberId = home.Members[i];
+                var memberId = home.Members[m];
                 if (memberId == child.Id || world.FindNpc(memberId) is not { IsAlive: true } adult) continue;
                 double level = adult.Skills.Get(skill);
                 if (level > teacher && IsCaregiverAge(world, adult)) teacher = level;
@@ -294,7 +302,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     private Npc?[] WorkersAt(WorldState world, LivingWorld.Domain.Geography.CellCoord cell)
     {
         if (_workersByCell.TryGetValue(cell, out var known)) return known;
-        var lowest = new Npc?[3];
+        var lowest = _spareWorkers.Count > 0 ? _spareWorkers.Pop() : new Npc?[3];
+        Array.Clear(lowest);
         foreach (var other in world.AliveNpcIndex.At(cell))
         {
             if (other.CurrentAction != ActionType.Work) continue;

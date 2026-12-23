@@ -58,7 +58,12 @@ public static class MoodMechanic
     /// <summary>Uma ação do motor concluída (dormir, comer): momentos e desejos pelo nome da ação.</summary>
     public static void OnAction(WorldState world, Npc npc, ActionType action, long ms, double bed = 0)
     {
-        if (CatalogOf(world) is not { } catalog) return;
+        if (CatalogOf(world) is { } catalog) OnAction(world, catalog, npc, action, ms, bed);
+    }
+
+    // #153: à parte, para o mundo sem catálogo não criar o objeto da captura a cada ação concluída
+    private static void OnAction(WorldState world, MoodCatalog catalog, Npc npc, ActionType action, long ms, double bed)
+    {
         string name = action.ToString();
         foreach (var def in IndexOf(catalog).Events)
             if (def.Trigger is { Kind: "action" } t && t.Action == name && bed >= (t.MinBed ?? 0)) Add(world, catalog, npc, def, ms, 0);

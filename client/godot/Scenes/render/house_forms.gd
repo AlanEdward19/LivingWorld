@@ -111,7 +111,7 @@ static func top_of(made: Dictionary) -> float:
 
 ## As malhas do telhado e da empena (centro da planta na origem, y = 0 no alto da parede, cumeeira no eixo x): {roof, gable|null}.
 static func meshes(made: Dictionary) -> Dictionary:
-	var key := "%s|%d|%d|%d|%s" % [made.form, roundi(made.along * 1000.0), roundi(made.span * 1000.0), roundi(made.rise * 1000.0), made.profile]
+	var key := "%s|%d|%d|%d|%s|%d" % [made.form, roundi(made.along * 1000.0), roundi(made.span * 1000.0), roundi(made.rise * 1000.0), made.profile, made.get("flush", 0)]
 	if _meshes.has(key):
 		return _meshes[key]
 	var out := {"roof": null, "gable": null}
@@ -158,6 +158,11 @@ static func _mesh(v: PackedVector3Array, n: PackedVector3Array) -> ArrayMesh:
 	return mesh
 
 
+## #845: o beiral `eave` do lado `bit` (`made.flush`, party_walls.gd): nenhum onde a casa está colada a outra.
+static func _out(made: Dictionary, bit: int, eave: float) -> float:
+	return 0.0 if int(made.get("flush", 0)) & bit != 0 else eave
+
+
 ## A folha do telhado: o perfil com espessura, beiral dos dois lados e nas empenas.
 static func _sheet(made: Dictionary) -> ArrayMesh:
 	var v := PackedVector3Array()
@@ -165,21 +170,23 @@ static func _sheet(made: Dictionary) -> ArrayMesh:
 	var under: PackedVector2Array = (made.profile as PackedVector2Array).duplicate()
 	var last := under.size() - 1
 	var eave: float = made.eave
-	under[0] += (under[0] - under[1]).normalized() * eave
-	under[last] += (under[last] - under[last - 1]).normalized() * eave
+	under[0] += (under[0] - under[1]).normalized() * _out(made, 4, eave)
+	under[last] += (under[last] - under[last - 1]).normalized() * _out(made, 8, eave)
 	var over := PackedVector2Array()
 	for p in under:
 		over.append(p + Vector2(0, made.thick))
-	var x: float = made.along / 2.0 + eave * 0.8
+	var x0: float = -made.along / 2.0 - _out(made, 1, eave * 0.8)
+	var x1: float = made.along / 2.0 + _out(made, 2, eave * 0.8)
 	for i in last:
 		var normal := Vector2(-(under[i + 1].y - under[i].y), under[i + 1].x - under[i].x)
 		var up := Vector3(0, normal.y, normal.x)
-		_quad(v, n, _p(-x, over[i]), _p(x, over[i]), _p(x, over[i + 1]), _p(-x, over[i + 1]), up)
-		_quad(v, n, _p(-x, under[i]), _p(x, under[i]), _p(x, under[i + 1]), _p(-x, under[i + 1]), -up)
+		_quad(v, n, _p(x0, over[i]), _p(x1, over[i]), _p(x1, over[i + 1]), _p(x0, over[i + 1]), up)
+		_quad(v, n, _p(x0, under[i]), _p(x1, under[i]), _p(x1, under[i + 1]), _p(x0, under[i + 1]), -up)
 		for side: float in [-1.0, 1.0]:
-			_quad(v, n, _p(x * side, under[i]), _p(x * side, over[i]), _p(x * side, over[i + 1]), _p(x * side, under[i + 1]), Vector3(side, 0, 0))
-	_quad(v, n, _p(-x, under[0]), _p(x, under[0]), _p(x, over[0]), _p(-x, over[0]), Vector3(0, 0, -1))
-	_quad(v, n, _p(-x, under[last]), _p(x, under[last]), _p(x, over[last]), _p(-x, over[last]), Vector3(0, 0, 1))
+			var x := x0 if side < 0.0 else x1
+			_quad(v, n, _p(x, under[i]), _p(x, over[i]), _p(x, over[i + 1]), _p(x, under[i + 1]), Vector3(side, 0, 0))
+	_quad(v, n, _p(x0, under[0]), _p(x1, under[0]), _p(x1, over[0]), _p(x0, over[0]), Vector3(0, 0, -1))
+	_quad(v, n, _p(x0, under[last]), _p(x1, under[last]), _p(x1, over[last]), _p(x0, over[last]), Vector3(0, 0, 1))
 	return _mesh(v, n)
 
 
@@ -209,50 +216,88 @@ static func _gable(made: Dictionary) -> ArrayMesh:
 	return _mesh(v, n)
 
 
-## Quatro águas: a cumeeira encurta metade do vão em cada cabeceira (planta quadrada = pirâmide).
+## Quatro águas: a cumeeira encurta metade do vão em cada cabeceira (planta quadrada = pirâmide). #845: no lado colado a um vizinho
+## (`flush`) a água acaba na parede; as outras seguem no mesmo plano até o beiral delas, por isso a borda dobra no canto da parede.
 static func _hip(made: Dictionary) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
-	var drop: float = made.eave * made.rise / (made.span / 2.0)
-	var x: float = made.along / 2.0 + made.eave
-	var z: float = made.span / 2.0 + made.eave
-	var ridge: float = maxf(0.0, (made.along - made.span) / 2.0)
-	var low := -drop
+	var half: float = made.span / 2.0
+	var along: float = made.along / 2.0
+	var slope: float = made.rise / half
 	var t: float = made.thick
-	var high: float = made.rise + t
-	var c := [Vector3(-x, low + t, -z), Vector3(x, low + t, -z), Vector3(x, low + t, z), Vector3(-x, low + t, z)]
-	var r0 := Vector3(-ridge, high, 0)
-	var r1 := Vector3(ridge, high, 0)
-	_quad(v, n, c[0], c[1], r1, r0, Vector3(0, 1, -1))
-	_quad(v, n, c[2], c[3], r0, r1, Vector3(0, 1, 1))
-	_tri(v, n, c[1], c[2], r1, Vector3(1, 1, 0))
-	_tri(v, n, c[3], c[0], r0, Vector3(-1, 1, 0))
-	var down := Vector3(0, -t, 0)
+	var ridge: float = maxf(0.0, along - half)
+	var r0 := Vector3(-ridge, made.rise + t, 0)
+	var r1 := Vector3(ridge, made.rise + t, 0)
+	var outs := [_out(made, 4, made.eave), _out(made, 2, made.eave), _out(made, 8, made.eave), _out(made, 1, made.eave)] # os lados: -z, +x, +z, -x
+	var low: float = -float(outs.max()) * slope
+	# cada quina entre o lado i - 1 e o i: [a quina da borda, onde as duas águas se encontram]; iguais quando os dois beirais são iguais
+	var corners: Array = []
 	for i in 4:
-		var a: Vector3 = c[i]
-		var b: Vector3 = c[(i + 1) % 4]
-		_quad(v, n, a, b, b + down, a + down, Vector3((a.x + b.x), 0, (a.z + b.z)))
-	_quad(v, n, c[0] + down, c[1] + down, c[2] + down, c[3] + down, Vector3.DOWN)
+		var sx := 1.0 if i in [1, 2] else -1.0
+		var sz := 1.0 if i in [2, 3] else -1.0
+		var ox: float = outs[1 if sx > 0.0 else 3]
+		var oz: float = outs[2 if sz > 0.0 else 0]
+		corners.append([Vector3(sx * (along + ox), t - maxf(ox, oz) * slope, sz * (half + oz)), Vector3(sx * along, t, sz * half)])
+	for i in 4:
+		var a: Array = corners[i]
+		var b: Array = corners[(i + 1) % 4]
+		var out: float = outs[i]
+		var bent_a: bool = outs[(i + 3) % 4] != out
+		var bent_b: bool = outs[(i + 1) % 4] != out
+		var from: Vector3 = a[1] if bent_a and out == 0.0 else a[0]
+		var to: Vector3 = b[1] if bent_b and out == 0.0 else b[0]
+		var face := PackedVector3Array([from, to])
+		if bent_b and out > 0.0:
+			face.append(b[1])
+		for top: Vector3 in [[r1, r0], [r1], [r0, r1], [r0]][i]:
+			face.append(top)
+		if bent_a and out > 0.0:
+			face.append(a[1])
+		var away: Vector3 = [Vector3(0, 1, -1), Vector3(1, 1, 0), Vector3(0, 1, 1), Vector3(-1, 1, 0)][i]
+		for k in range(1, face.size() - 1):
+			_tri(v, n, face[0], face[k], face[k + 1], away)
+		var side := Vector3(away.x, 0, away.z)
+		_edge(v, n, from, to, low if out > 0.0 else 0.0, side)
+		if bent_a and out == 0.0: # o corte do beiral do lado, visto de lá
+			_edge(v, n, a[0], from, low, side)
+		if bent_b and out == 0.0:
+			_edge(v, n, to, b[0], low, side)
+	var x0: float = -along - outs[3]
+	var x1: float = along + outs[1]
+	var z0: float = -half - outs[0]
+	var z1: float = half + outs[2]
+	_quad(v, n, Vector3(x0, low, z0), Vector3(x1, low, z0), Vector3(x1, low, z1), Vector3(x0, low, z1), Vector3.DOWN)
 	return _mesh(v, n)
+
+
+## A testa do telhado entre dois pontos da borda, até a altura `low`.
+static func _edge(v: PackedVector3Array, n: PackedVector3Array, a: Vector3, b: Vector3, low: float, out: Vector3) -> void:
+	_quad(v, n, a, b, Vector3(b.x, low, b.z), Vector3(a.x, low, a.z), out)
 
 
 ## Laje com platibanda.
 static func _flat(made: Dictionary) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
-	var x: float = made.along / 2.0 + 0.04
-	var z: float = made.span / 2.0 + 0.04
+	var x0: float = -made.along / 2.0 - _out(made, 1, 0.04)
+	var x1: float = made.along / 2.0 + _out(made, 2, 0.04)
+	var z0: float = -made.span / 2.0 - _out(made, 4, 0.04)
+	var z1: float = made.span / 2.0 + _out(made, 8, 0.04)
 	var rim: float = made.thick * 2.4
 	var w := 0.18
 	var slab: float = made.thick * 0.5
-	_quad(v, n, Vector3(-x, slab, -z), Vector3(x, slab, -z), Vector3(x, slab, z), Vector3(-x, slab, z), Vector3.UP)
+	_quad(v, n, Vector3(x0, slab, z0), Vector3(x1, slab, z0), Vector3(x1, slab, z1), Vector3(x0, slab, z1), Vector3.UP)
 	for side: float in [-1.0, 1.0]:
-		_quad(v, n, Vector3(-x, 0, z * side), Vector3(x, 0, z * side), Vector3(x, rim, z * side), Vector3(-x, rim, z * side), Vector3(0, 0, side))
-		_quad(v, n, Vector3(-x, 0, (z - w) * side), Vector3(x, 0, (z - w) * side), Vector3(x, rim, (z - w) * side), Vector3(-x, rim, (z - w) * side), Vector3(0, 0, -side))
-		_quad(v, n, Vector3(-x, rim, z * side), Vector3(x, rim, z * side), Vector3(x, rim, (z - w) * side), Vector3(-x, rim, (z - w) * side), Vector3.UP)
-		_quad(v, n, Vector3(x * side, 0, -z), Vector3(x * side, 0, z), Vector3(x * side, rim, z), Vector3(x * side, rim, -z), Vector3(side, 0, 0))
-		_quad(v, n, Vector3((x - w) * side, 0, -z), Vector3((x - w) * side, 0, z), Vector3((x - w) * side, rim, z), Vector3((x - w) * side, rim, -z), Vector3(-side, 0, 0))
-		_quad(v, n, Vector3(x * side, rim, -z), Vector3(x * side, rim, z), Vector3((x - w) * side, rim, z), Vector3((x - w) * side, rim, -z), Vector3.UP)
+		var z := z0 if side < 0.0 else z1
+		var zi := z - w * side
+		var x := x0 if side < 0.0 else x1
+		var xi := x - w * side
+		_quad(v, n, Vector3(x0, 0, z), Vector3(x1, 0, z), Vector3(x1, rim, z), Vector3(x0, rim, z), Vector3(0, 0, side))
+		_quad(v, n, Vector3(x0, 0, zi), Vector3(x1, 0, zi), Vector3(x1, rim, zi), Vector3(x0, rim, zi), Vector3(0, 0, -side))
+		_quad(v, n, Vector3(x0, rim, z), Vector3(x1, rim, z), Vector3(x1, rim, zi), Vector3(x0, rim, zi), Vector3.UP)
+		_quad(v, n, Vector3(x, 0, z0), Vector3(x, 0, z1), Vector3(x, rim, z1), Vector3(x, rim, z0), Vector3(side, 0, 0))
+		_quad(v, n, Vector3(xi, 0, z0), Vector3(xi, 0, z1), Vector3(xi, rim, z1), Vector3(xi, rim, z0), Vector3(-side, 0, 0))
+		_quad(v, n, Vector3(x, rim, z0), Vector3(x, rim, z1), Vector3(xi, rim, z1), Vector3(xi, rim, z0), Vector3.UP)
 	return _mesh(v, n)
 
 

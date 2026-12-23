@@ -33,6 +33,7 @@ public class MoodTests
         var body = world.Npcs.Single(n => n.Name == "Marina");
         var other = world.Npcs.Single(n => n.Name == "Rafael");
         Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, body, false); // #372: parada até a ordem do teste; sem carreiras no catálogo o corpo livre também se cuida sozinho
         var door = PlayerGround.DoorOf(world.Buildings.Single())!.Value;
         body.MoveTo(door.Door, 0);
         body.SetFine(new FinePose(door.Door.X * FinePose.PerCell + 500, door.Door.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));

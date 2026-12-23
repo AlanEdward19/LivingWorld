@@ -50,11 +50,13 @@ public static partial class PowerMobility
         world.Map.TryGetCell(cell, out _) && TopM(world, cell) is var obstacle && (obstacle <= 0 || heightM > obstacle);
 
     /// <summary>O teto do voo do portador (m): o maior <c>movement.ascend</c> dos poderes; 0 = rente ao chão.</summary>
-    internal static double CeilingM(WorldState world, ExtraordinaryCarrierState carrier)
+    internal static double CeilingM(WorldState world, ExtraordinaryCarrierState carrier) => CeilingM(PowerEffects.Of(world, carrier));
+
+    internal static double CeilingM(IReadOnlyList<string> effects)
     {
         double ceiling = 0;
-        foreach (string effect in PowerEffects.Of(world, carrier))
-            if (AscendMechanic.Ascend.TryParse(effect, out var ascend)) ceiling = Math.Max(ceiling, ascend.MaxM);
+        for (int i = 0; i < effects.Count; i++)
+            if (AscendMechanic.Ascend.TryParse(effects[i], out var ascend)) ceiling = Math.Max(ceiling, ascend.MaxM);
         return ceiling;
     }
 

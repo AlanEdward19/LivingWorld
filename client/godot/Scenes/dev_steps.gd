@@ -225,6 +225,23 @@ static func run(app: Node, steps: Array) -> void:
 					print("carview: em ", car_node.position, " rot=", snappedf(rad_to_deg(car_node.rotation.y), 0.1), " tamanho(m)=", car_box.size * Grid.cell_meters)
 				else:
 					print("carview: sem carro")
+			"fairview": # #788: `fairview[:barraca[,distância]]` põe uma câmera (só captura) no largo, de frente para a barraca da feira aberta; imprime as barracas e quem está nelas
+				if arg in ["on", "off"]: # `fairview:off` esconde as barracas, para contar desenhos com e sem elas na mesma câmera
+					app.world_view.fairs.visible = arg == "on"
+				elif app.store.fairs.is_empty():
+					print("fairview: sem feira")
+				else:
+					var stalls: Array = app.store.fairs.values()[0].stalls
+					var pose: Transform3D = app.world_view.fairs.place(stalls[clampi(int(arg.get_slice(",", 0)), 0, stalls.size() - 1)])
+					var away := float(arg.get_slice(",", 1)) if arg.contains(",") else 4.0
+					var eye: Camera3D = app.get_node_or_null("FairEye")
+					if eye == null:
+						eye = Camera3D.new()
+						eye.name = "FairEye"
+						app.add_child(eye)
+					eye.look_at_from_position(pose * Vector3(away * 0.35, 1.9, away), pose * Vector3(0, 1.1, 0.2))
+					eye.current = true
+					print("fairview: ", stalls, " compradores=", app.store.npcs.values().filter(func(n): return n.get("target") is Dictionary and n.target.get("kind") == "stall").map(func(n): return [n.get("name"), n.cell]))
 			"zoom":
 				app.rig.zoom_by(float(arg))
 			"yaw":
@@ -1391,7 +1408,7 @@ static func run(app: Node, steps: Array) -> void:
 					app.rig.focus(app.world_view.npc_nodes[best_id].position)
 					app.rig.set_zoom(float(arg) if arg != "" else 4.0)
 			"praca": # #564: `praca[:raio_m[,iso|zoom]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
-				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0))
+				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0), app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB())))
 				if plaza[0] >= 0:
 					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
 					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position)
@@ -1965,15 +1982,18 @@ static func draw_report(root: Node) -> String:
 ## tempo de quadro p95 de 6 s, depois de 1 s de aquecimento. Uso: `--steps "wait:3;city;wait:3;bench:500;quit"`.
 ## Morador na rua (fora da planta dos prédios), de preferência trabalhando ou conversando; -1 se não há.
 ## #564: [id, quantos] da pessoa desenhada com mais gente desenhada a menos de `radius` (empate: o menor id). [-1, 0] sem ninguém.
-static func plaza_spot(nodes: Dictionary, radius: float) -> Array:
+## #659: a praça é na rua: quem está dentro de um prédio (`houses`, as caixas) conta como vizinho, mas só é seguido se ninguém está fora
+## (sem encarnar a casa não entra em foco, e a câmera dentro dela filmava pelas paredes).
+static func plaza_spot(nodes: Dictionary, radius: float, houses: Array = []) -> Array:
 	var drawn := []
 	for id in nodes:
 		if (nodes[id] as Node3D).is_visible_in_tree():
 			drawn.append(id)
 	drawn.sort()
+	var outside := drawn.filter(func(id): return not houses.any(func(box: AABB): return box.has_point(nodes[id].position + Vector3(0, 0.5, 0))))
 	var best := [-1, 0]
 	var radius_sq := radius * radius
-	for id in drawn:
+	for id in (drawn if outside.is_empty() else outside):
 		var at: Vector3 = nodes[id].position
 		var count := 0
 		for other in drawn:

@@ -31,6 +31,7 @@ public class SocialTogetherTests
         var body = world.Npcs.Single(n => n.Name == "Marina");
         var other = world.Npcs.Single(n => n.Name == "Rafael");
         Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, body, false); // #372: parada até a ordem do teste; sem carreiras no catálogo o corpo livre também se cuida sozinho
         var house = world.Buildings.Single();
         var door = PlayerGround.DoorOf(house)!.Value;
         body.MoveTo(door.Door, 0);
@@ -96,6 +97,7 @@ public class SocialTogetherTests
         var (world, clock, service, body, other, _) = Playing();
         Bond(world, body, other, 90, 90);
         PutAt(world, other, "sofa");
+        foreach (var need in new[] { "hunger", "thirst", "sleep", "bladder", "hygiene", "fun", "social" }) HomeLife.Add(world, other, need, 100, world.CurrentDate.TotalMilliseconds); // #372: sem necessidade a atender: depois do abraço ele fica à toa (com sede, vai à pia sozinho)
         var person = PlayerService.Reach(world, "alan")!.Single(o => o.Kind == "person" && o.Id == other.Id.Value);
         Assert.NotNull(person.Social);
         double far = Gap(world, body, other);

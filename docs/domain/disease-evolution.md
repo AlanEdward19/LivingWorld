@@ -35,19 +35,24 @@ Teto de `MaxLivingStrains` linhagens vivas, para limitar o custo.
 
 ## Nome e história
 
-No terceiro caso (`RecognizedAtCases`) o povo a reconhece. O nome sai dos sinais, que saem dos parâmetros (via, duração,
-prostração), com as palavras de `SignWords`: "tosse brava de Vila", "febre de lobo". A LLM pode renomear, nunca criar.
+No terceiro doente com sintoma numa cidade (`RecognizedAtCases`) o povo a reconhece. O nome sai dos sinais, que saem dos parâmetros
+(via, duração, prostração), só com palavras do cenário (`SignWords`, `FierceWord`, `SpeciesWords`): "tosse mortal de Vila", "febre de
+lobo". A LLM pode renomear, nunca criar. Na história a doença não é gente: o fato fica com a cidade e com quem adoeceu ou decidiu.
 Eventos: `DiseaseEmerged`, `DiseaseBecameEndemic`, `DiseaseExtinct`, `DiseaseIntroduced`, `HouseholdQuarantined`.
 `DiseaseIntroduced` diz a doença, a cidade e as pessoas. Mundo salvo antes desta regra reabre sem ela, com o mesmo hash.
 
 ## O que as pessoas fazem
 
-O medo é a parte dos doentes que o povo viu morrer × `FearPerFatality`, até `MaxFear`; nas doenças do cenário vale `Avoidance`.
-Só conta com o surto conhecido na cidade (dois doentes).
+O medo vem do que se viu **ali** (`Seen`): mortos ÷ doentes com sintoma daquela cidade × `FearPerFatality`, até `MaxFear`. Quem
+incuba e quem morreu noutra cidade não contam. Nas doenças do cenário vale `Avoidance`. Quem perdeu um dos seus para ela teme mais
+(`WitnessFear` × a lembrança do luto). Só conta com o surto conhecido na cidade (dois doentes).
 
 - **Evitar**: os encontros fora de casa caem com o medo.
-- **Fechar a casa**: com medo ≥ `QuarantineFear` e doente de cama, quem manda na casa decide pelo medo e pela aversão a risco.
-  Ninguém dela trabalha fora nem conversa até o doente sarar ou morrer; buscar comida continua. Ordem de autoridade é da #117.
+- **Fechar a casa**: com medo ≥ `QuarantineFear` e doente de cama, quem manda na casa decide pelo medo, menos a fome da casa, e pela
+  aversão a risco. Ninguém dela trabalha fora nem conversa; buscar comida continua. O ar da parede-meia ainda passa. Quem cair de
+  cama depois entra na mesma quarentena. Ordem de autoridade é da #117.
+- **Abrir**: quando todos os de cama saram ou morrem, no prazo (`QuarantineMaxDays`, 40 dias) ou quando a fome alcança o medo (pior
+  desnutrição × `QuarantineHungerWeight`). Na casa de personagem criado ou conduzido por jogador, o motor não fecha.
 - **Fugir**: quem já podia emigrar parte mesmo havendo vaga, com chance × (1 + `FlightPerFear` × medo).
 - **Cuidar**: igual às outras doenças.
 
@@ -58,7 +63,7 @@ Só conta com o surto conhecido na cidade (dois doentes).
 
 - **Console** (token de admin, auditado): `POST /admin/diseases`.
 - **"E se"**: `POST /admin/diseases/what-if`, com `days` (1–360, padrão 60). Corre duas cópias do mundo, sem e com a doença, e
-  devolve vivos, casos e mortes de cada uma. O mundo não muda.
+  devolve vivos, casos e mortes de cada uma (doença nova: zero caso no mundo sem ela). O mundo não muda.
 - **Cenário**: lista `Disease.Introductions`.
 
 ## Bloco `Disease` do cenário
