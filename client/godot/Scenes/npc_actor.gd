@@ -1224,6 +1224,8 @@ func move_to(new_cell: Vector2i, duration: float) -> void:
 
 
 func is_moving() -> bool:
+	if seated:
+		return false
 	return _t < 1.0 or (walk != null and not walk.done)
 
 
@@ -1242,6 +1244,31 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 
 func clear_route() -> void:
 	walk = null
+
+
+var seated := false ## #296: ao volante: quem põe o corpo é o carro (`CarLayer`), não a célula nem a rota
+
+
+## Ao volante: sentado em `at`, virado para `yaw`, até `leave_seat`.
+func sit_in(at: Vector3, yaw: float) -> void:
+	if not seated:
+		seated = true
+		walk = null
+		set_use_motion("sit")
+	position = at
+	rotation.y = yaw
+
+
+## Desceu do carro: em pé na célula onde o motor o tem.
+func leave_seat() -> void:
+	if not seated:
+		return
+	seated = false
+	set_use_motion("")
+	position = Grid.to_world(cell) + spread
+	_from = position
+	_to = position
+	_t = 1.0
 
 
 func set_selected(selected: bool) -> void:
@@ -1268,7 +1295,7 @@ func set_hovered(hovered: bool) -> void:
 
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float) -> void:
-	if frozen:
+	if frozen or seated:
 		return
 	if avoid != avoid_goal:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))

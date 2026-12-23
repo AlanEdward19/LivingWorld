@@ -73,6 +73,7 @@ public static class OutsideCall
 
         job.CallBackMs = 0;
         job.CallLabor = 0;
+        DailyCar.End(world, ctx, npc); // #296: chegou com o carro da casa
         CareerWork.Notify(world, ledger, catalog, nowMs, npc, "call-back", $"Voltou do chamado fora do bairro: +{paid} de mão de obra.", paid, null);
         if (nowMs >= job.WorkEndMs || job.ArriveMs <= 0) // o turno acabou fora: volta à vida dele (no turno, segue no trabalho do posto, com a agenda do turno)
         {

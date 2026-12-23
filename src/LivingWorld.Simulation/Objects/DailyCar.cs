@@ -104,10 +104,13 @@ public static class DailyCar
         Step(world, ctx, home, trip.OutMs);
     }
 
-    /// <summary>Quem dirigia chegou: o carro está na vaga.</summary>
+    /// <summary>Quem dirigia chegou: o carro está na vaga e o corpo, de onde saiu (em casa ou no posto).</summary>
     internal static void End(WorldState world, TickContext ctx, Npc npc)
     {
-        if (TripOf(world, npc) is var (home, _)) Park(world, ctx, home);
+        if (TripOf(world, npc) is not var (home, trip)) return;
+        Park(world, ctx, home);
+        var rest = new CellCoord(trip.RestX, trip.RestY);
+        if (npc.IsAlive && npc.CurrentLocation != rest && trip.Route.Contains(npc.CurrentLocation)) npc.MoveTo(rest, ctx.CurrentTick);
     }
 
     /// <summary>O evento do carro: enquanto ele anda no mapa o corpo de quem dirige vai com ele, uma vez por tick; fora do mapa ou parado no destino, espera a hora de voltar. Quem dirigia não chegou (morreu, mudou
@@ -125,7 +128,7 @@ public static class DailyCar
         }
 
         long next = now >= trip.HomeMs ? trip.HomeMs + MinuteMs
-            : spot is not null ? now + Math.Max(trip.CellMs, world.TickDeltaMs)
+            : spot is not null ? now + (now < trip.OutMs + leg ? trip.CellMs - (now - trip.OutMs) % trip.CellMs : (trip.HomeMs - now - 1) % trip.CellMs + 1) // a virada da célula
             : Math.Max(now + 1, trip.HomeMs - leg);
         ctx.ScheduleEventAtMs(next, BodyTaskSystem.SystemName, $"{home.Id.Value}|{trip.OutMs}|{EventKind}");
     }
@@ -175,11 +178,52 @@ public static class DailyCar
         return nowMs >= trip.HomeMs - leg ? trip.Route[(int)(Math.Max(0, trip.HomeMs - nowMs + trip.CellMs - 1) / trip.CellMs)] : null;
     }
 
+    /// <summary>O ponto do carro que anda no mapa agora (células, com fração) e para onde ele vai (um passo por eixo); nulo com ele parado no destino ou fora do mapa. A conta de <see cref="Spot"/>, contínua.</summary>
+    internal static (double X, double Y, int DirX, int DirY)? PointOf(CarTrip trip, long nowMs)
+    {
+        if (Spot(trip, nowMs) is null || trip.Route.Count < 2) return null;
+        bool going = nowMs < trip.OutMs + LegMs(trip);
+        double at = Math.Clamp((going ? nowMs - trip.OutMs : trip.HomeMs - nowMs) / (double)trip.CellMs, 0, trip.Route.Count - 1);
+        int i = Math.Min((int)at, trip.Route.Count - 2);
+        var (a, b) = (trip.Route[i], trip.Route[i + 1]);
+        int way = going ? 1 : -1;
+        return (a.X + (b.X - a.X) * (at - i) + 0.5, a.Y + (b.Y - a.Y) * (at - i) + 0.5, Math.Sign(b.X - a.X) * way, Math.Sign(b.Y - a.Y) * way);
+    }
+
     /// <summary>A pessoa está ao volante no mapa agora: fora de casa, mas à vista.</summary>
     public static bool OnRoad(WorldState world, Npc npc) => TripOf(world, npc) is var (_, trip) && Spot(trip, world.CurrentDate.TotalMilliseconds) is not null;
 
     /// <summary>A pessoa saiu de carro e ainda não voltou.</summary>
     public static bool Drives(WorldState world, Npc npc) => TripOf(world, npc) is not null;
+
+    /// <summary>O carro de cada casa da cidade, para quem o desenha: a célula e o eixo do comprimento com ele parado, ou a ida em curso. Fica de fora o que alguém dirige na busca de um móvel (#265: ele segue o corpo).
+    /// Vazio sem o bloco no dado. Só lê.</summary>
+    public static IReadOnlyList<(long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip)> InCity(WorldState world, CityId city)
+    {
+        if (RulesOf(world) is null || HomeFreight.HaulOf(world) is not { } haul || HomeFreight.VehicleOf(haul) is null) return [];
+        HashSet<long>? driven = null;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (npc.BodyTask is { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction, Building: { } b }) (driven ??= []).Add(b);
+        var seen = new HashSet<long>();
+        var list = new List<(long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip)>();
+        foreach (var house in world.Households)
+        {
+            if (house.Dwelling is not { } id || !seen.Add(id.Value) || driven?.Contains(id.Value) == true || world.FindBuilding(id) is not { Position: not null } home || home.City != city) continue;
+            if (home.Edit?.Trip is { } trip)
+            {
+                var (from, end) = (trip.Route[Math.Max(0, trip.Route.Count - 2)], trip.Route[^1]);
+                list.Add((id.Value, end, Math.Sign(end.X - from.X), Math.Sign(end.Y - from.Y), trip)); // parado no destino, como chegou
+            }
+            else
+            {
+                var (x, y) = HomeFreight.HeadingAt(home);
+                list.Add((id.Value, HomeFreight.CarCell(world, home), x, y, null));
+            }
+        }
+
+        list.Sort((a, b) => a.Home.CompareTo(b.Home));
+        return list;
+    }
 
     /// <summary>O carro da casa saiu com alguém: ninguém mais o usa até ele voltar (o texto da recusa), ou nulo.</summary>
     internal static string? Out(WorldState world, Building home) =>

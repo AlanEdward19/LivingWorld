@@ -1057,9 +1057,9 @@ public static class Wardrobe
     public static double? Measure(WorldState world, Npc npc, string what, long nowMs)
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is not { WornGarment: { } worn } state) return null;
-        if (what == "chill") // dormindo (a coberta) ou fora do mapa (o turno, a loja: lá dentro) não sente; dentro de casa a casa abriga indoorC graus
+        if (what == "chill") // dormindo (a coberta) ou fora do mapa (o turno, a loja: lá dentro) não sente; dentro de casa a casa abriga indoorC graus; #296: a cabine do carro também
             return npc.CurrentAction == ActionType.Sleep || CareerWork.IsAway(world, npc) ? 0
-                : Apparent(world, npc) is { } feel ? Math.Max(0, rules.Moments.ColdBelowC - feel - (Players.PlayerGround.InsideBuilding(world, npc) is null ? 0 : rules.Moments.IndoorC) - Warmth(rules, state, worn)) : null;
+                : Apparent(world, npc) is { } feel ? Math.Max(0, rules.Moments.ColdBelowC - feel - (Players.PlayerGround.InsideBuilding(world, npc) is null && npc.BodyTask is not { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction } ? 0 : rules.Moments.IndoorC) - Warmth(rules, state, worn)) : null;
         if (state.OverGarment is { } over) // #361: duas camadas: a mais suja e a mais surrada pesam
             return what == "dirt" ? Math.Max(Dirt(rules, state, worn, nowMs), Dirt(rules, state, over, nowMs)) * 100 : Math.Min(worn.Condition, over.Condition);
         return what == "dirt" ? Dirt(rules, state, worn, nowMs) * 100 : worn.Condition;

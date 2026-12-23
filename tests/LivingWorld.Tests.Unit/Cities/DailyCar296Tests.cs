@@ -1,0 +1,363 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Api.Visual.Projection;
+using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Climate;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#296: o carro da casa no dia a dia: sai e volta por decisão do motor, com quem dirige à vista na rota, e quem ficou não usa o carro que não está lá.</summary>
+public class DailyCar296Tests
+{
+    private const long Minute = 60_000, Hour = WorldMillis.PerHour, Day = 24 * Hour;
+
+    private static long Now(WorldState world) => world.CurrentDate.TotalMilliseconds;
+
+    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler);
+
+    private static Building HomeOf(WorldState world, Npc npc) => HomeLife.HomeOf(world, npc)!;
+
+    private static LivingScopeState CityOf(WorldState world) =>
+        LivingScopeProjector.Build(world, new VisualScope(VisualScopeKind.City, world.ActiveCities().Single().Id.ToString()));
+
+    private static void Until(Run run, Func<bool> done, int hours = 30)
+    {
+        long stop = Now(run.World) + hours * Hour;
+        while (!done())
+        {
+            Assert.True(Now(run.World) < stop, "não aconteceu no prazo");
+            run.Host.Cycle(run.Service);
+        }
+    }
+
+    /// <summary>O passeio de carro da pessoa, no primeiro momento livre dela em casa.</summary>
+    private static void Drive(Run run, Npc npc)
+    {
+        var world = run.World;
+        var item = HomePlan.Of(world)!.Pastimes!.Items.Single(i => i.Id == "day-trip");
+        Until(run, () => HomeOf(world, npc).Edit?.Trip is null && npc.CurrentAction != ActionType.Sleep && !CareerWork.IsAway(world, npc) && CriticalNeeds.AtHomeNow(world, npc)
+            && PastimeOuting.Start(world, Ctx(world), npc, item, 0, world.Rng.OneShot("t"), Now(world)));
+        Assert.Equal(npc.Id.Value, HomeOf(world, npc).Edit!.Trip!.Driver);
+    }
+
+    /// <summary>A Marina, à toa em casa às <paramref name="hour"/>, sai para o passeio de carro (40 min a pé).</summary>
+    private static (Run Run, Building Home, CarTrip Trip) Out(int hour = 18)
+    {
+        var run = Couple(body: false, hour, 275);
+        run.Host.Cycle(run.Service);
+        var (world, marina) = (run.World, run.Marina);
+        Drive(run, marina);
+        var home = HomeOf(world, marina);
+        return (run, home, home.Edit!.Trip!);
+    }
+
+    // ------------------------------------------------------------------------------------------------ o aceite
+
+    [Theory]
+    [InlineData(275UL)]
+    [InlineData(11UL)]
+    [InlineData(280UL)]
+    [Trait("Speed", "Slow")]
+    public void In_fourteen_days_the_engine_takes_the_car_out_and_brings_it_back_and_nobody_else_uses_it_meanwhile(ulong seed)
+    {
+        var run = Couple(body: false, 7, seed);
+        var trips = new Dictionary<(long Home, long Out), CarTrip>();
+        var kinds = new HashSet<string>();
+        int couple = 0, walked = 0;
+        long street = 0;
+        Live(run, 14, world =>
+        {
+            long now = Now(world);
+            foreach (var home in world.Buildings)
+            {
+                if (home.Edit?.Trip is not { } trip) continue;
+                Assert.True(now < trip.HomeMs + Minute, "o carro voltou na hora");
+                var driver = world.FindNpc(new NpcId(trip.Driver))!;
+                Assert.True(CareerWork.IsAway(world, driver), $"{driver.Name} dirige e não está fora");
+                if (trips.TryAdd((home.Id.Value, trip.OutMs), trip))
+                {
+                    kinds.Add(CareerWork.ErrandOf(world, driver)?.Kind ?? "shift");
+                    if (home.Id == HomeOf(world, run.Marina).Id) couple++;
+                }
+
+                Assert.Null(HomeFreight.DriverOf(world, home)); // ninguém busca móvel com ele
+                foreach (var id in world.FindHousehold(driver.Household!.Value)!.Members)
+                {
+                    if (id == driver.Id || world.FindNpc(id) is not { IsAlive: true } other) continue;
+                    Assert.False(DailyCar.Drives(world, other));
+                    Assert.Null(DailyCar.GoMs(world, other, 2 * Hour, 100, 30, now)); // nem o motor o oferece
+                    if (CareerWork.IsAway(world, other)) walked++;
+                }
+
+                if (!DailyCar.OnRoad(world, driver)) continue;
+                street++;
+                var at = DailyCar.Spot(trip, now)!.Value;
+                Assert.Equal(at, driver.CurrentLocation);
+                Assert.Contains(at, trip.Route);
+            }
+        });
+        Assert.True(couple >= 3, $"o casal saiu de carro {couple} vezes");
+        Assert.True(trips.Count >= 15 && street >= trips.Count, $"{trips.Count} idas, {street} amostras na rua");
+        Assert.Superset(new HashSet<string> { "store", "trip", "call" }, kinds); // a compra grande, o passeio, o chamado longe
+        Assert.True(walked > 0, "ninguém saiu a pé com o carro fora: o aceite não foi exercitado");
+        Assert.All(trips.Values, t => Assert.True(t.HomeMs > t.OutMs));
+        Until(run, () => run.World.Buildings.All(b => b.Edit?.Trip is null)); // e nenhum ficou perdido
+    }
+
+    [Fact]
+    public void Who_leaves_by_car_is_seen_driving_the_whole_route_out_and_back_and_the_car_with_them()
+    {
+        var (run, home, trip) = Out();
+        var (world, marina) = (run.World, run.Marina);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(250); // o passo de quem olha de perto
+        var cells = new HashSet<CellCoord>();
+        LivingScopeState? before = null;
+        int gone = 0;
+        while (Now(world) < trip.HomeMs - 1)
+        {
+            var state = CityOf(world);
+            if (before is not null) Assert.Equal(state, LivingDeltaReducer.Apply(before, ScopeDeltaBuilder.Diff(state.Tick, before, state)));
+            before = state;
+            var car = state.Cars.Single(c => c.Id == home.Id.Value);
+            Assert.Equal((trip.Driver, trip.OutMs, trip.HomeMs, trip.CellMs, trip.Off), (car.Trip!.Driver, car.Trip.OutMs, car.Trip.HomeMs, car.Trip.CellMs, car.Trip.Off));
+            Assert.Equal(trip.Route, car.Trip.Route);
+            var drawn = state.Npcs.SingleOrDefault(n => n.Id == marina.Id);
+            var resident = CityProjector.Build(world, marina.City).Value!.Residents.SingleOrDefault(r => r.Id == marina.Id);
+            var spot = DailyCar.Spot(trip, Now(world));
+            Assert.Equal(spot, drawn?.Location);
+            Assert.Equal(spot, resident?.Location);
+            if (spot is { } at) cells.Add(at);
+            else
+            {
+                gone++;
+                run.Host.SetManualDelta(null); // fora do mapa: pula até perto da volta
+                run.Host.SetAccelerated(true);
+                Until(run, () => Now(world) >= trip.HomeMs - (trip.Route.Count + 2) * trip.CellMs - 10 * Minute);
+                run.Host.SetAccelerated(false);
+                run.Host.SetManualDelta(250);
+                while (DailyCar.Spot(trip, Now(world)) is null) run.Host.Cycle(run.Service);
+                before = null;
+                continue;
+            }
+
+            run.Host.Cycle(run.Service);
+        }
+
+        Assert.True(gone > 0);
+        Assert.True(cells.Count >= trip.Route.Count - 1, $"{cells.Count} de {trip.Route.Count} células à vista");
+        Until(run, () => home.Edit?.Trip is null, 1);
+        Assert.False(CareerWork.IsAway(world, marina));
+        var back = CityOf(world).Cars.Single(c => c.Id == home.Id.Value);
+        Assert.Equal((trip.Route[0], (CarTripVisual?)null), (back.Location, back.Trip)); // na vaga de casa
+    }
+
+    [Fact]
+    public void The_drawn_point_is_the_engines_clock_over_the_route_both_ways()
+    {
+        var trip = new CarTrip(1, 1000, 100_000, 400, 0, 0, [new(5, 5), new(6, 5), new(7, 5), new(7, 6)], true);
+        Assert.Equal((5.5, 5.5, 1, 0), DailyCar.PointOf(trip, 1000));
+        Assert.Equal((6.0, 5.5, 1, 0), DailyCar.PointOf(trip, 1200));
+        Assert.Equal((7.5, 6.0, 0, 1), DailyCar.PointOf(trip, 2000));
+        Assert.Null(DailyCar.PointOf(trip, 2200)); // saiu do mapa
+        Assert.Equal((7.5, 6.0, 0, -1), DailyCar.PointOf(trip, 99_000));
+        Assert.Equal((5.5, 5.5, -1, 0), DailyCar.PointOf(trip, 100_000));
+    }
+
+    // ------------------------------------------------------------------------------------------------ a escolha
+
+    [Fact]
+    public void Far_or_loaded_or_in_the_rain_goes_by_car_and_near_goes_on_foot()
+    {
+        var run = Couple(body: false, 18, 275);
+        run.Host.Cycle(run.Service);
+        var (world, who) = (run.World, run.Marina);
+        void Rain(bool on) { foreach (var row in world.Weather!.Regions) (row.Kind, row.Wet, row.PrecipTenths) = on ? (Precipitation.Rain, true, 120) : (Precipitation.None, false, 0); }
+        Rain(false);
+        long? Go(double walkMin, long units) => DailyCar.GoMs(world, who, (long)(walkMin * Minute), units, 20, Now(world));
+        Assert.InRange(Go(40, 0)!.Value, 2 * Minute, 20 * Minute); // longe, e mais depressa
+        Assert.NotNull(Go(13, 0));
+        Assert.Null(Go(11, 0)); // dá para ir a pé
+        Assert.NotNull(Go(11, 10)); // com compra grande, não
+        Assert.Null(Go(11, 9));
+        Assert.Null(Go(5, 100)); // ao lado, nem com ela
+        Rain(true);
+        Assert.NotNull(Go(11, 0)); // na chuva também
+        Assert.Null(Go(5, 0));
+    }
+
+    [Fact]
+    public void The_worker_with_a_far_job_drives_and_leaves_home_later_and_the_other_keeps_the_car_free_for_them()
+    {
+        long Leaves(bool car)
+        {
+            var run = Couple(body: false, 3, 275, car ? null : root => SandboxFixtures.WithoutDailyCar(root));
+            var (world, rafael) = (run.World, run.Rafael);
+            var job = world.Careers!.JobOf(rafael.Id.Value)!;
+            job.Employer = world.Workplaces.Single(w => w.LocationType.Id == 6).Id.Value; // um empregador fora do bairro: vale a distância do dado (40 min a pé)
+            CareerWork.RefreshCommute(world, rafael, job, CareerWork.CatalogOf(world)!.Find(job.Career)!);
+            if (car) // a Marina não leva o carro numa ida que não volta antes de ele sair para o turno
+            {
+                var next = CareerWork.NextShift(world, CareerWork.CatalogOf(world)!, job, Now(world))!.Value;
+                Assert.Null(DailyCar.GoMs(world, run.Marina, 40 * Minute, 0, (int)((next.Leave - Now(world)) / Minute), Now(world)));
+                Assert.NotNull(DailyCar.GoMs(world, run.Marina, 40 * Minute, 0, 20, Now(world)));
+            }
+
+            Until(run, () => job.DepartMs > 0);
+            var trip = HomeOf(world, rafael).Edit?.Trip;
+            Assert.Equal(car, trip?.Driver == rafael.Id.Value);
+            if (car)
+            {
+                Assert.Equal((job.DepartMs, job.ReturnMs), (trip!.OutMs, trip.HomeMs));
+                Assert.Null(DailyCar.GoMs(world, run.Marina, 40 * Minute, 0, 20, Now(world))); // o outro fica a pé
+                Until(run, () => HomeOf(world, rafael).Edit?.Trip is null);
+                Assert.InRange(Now(world), trip.HomeMs, trip.HomeMs + 6 * Minute);
+            }
+
+            return job.DepartMs == 0 ? trip!.OutMs : job.DepartMs;
+        }
+
+        Assert.InRange(Leaves(car: true) - Leaves(car: false), 20 * Minute, 40 * Minute); // a ida encurta: sai mais tarde
+    }
+
+    [Fact]
+    public void The_player_of_the_house_is_told_who_took_the_car_and_reads_when_a_trip_is_by_car()
+    {
+        var run = Couple(body: true, 18, 275);
+        run.Host.Cycle(run.Service);
+        var world = run.World;
+        string offers = string.Join('\n', PlayerInteractions.Offers(world, run.Marina).SelectMany(o => o.Uses ?? []).Select(u => u.Name));
+        Assert.Contains("min de carro", offers);
+        var home = HomeOf(world, run.Rafael);
+        Drive(run, run.Rafael);
+        string after = string.Join('\n', PlayerInteractions.Offers(world, run.Marina).SelectMany(o => o.Uses ?? []).Select(u => u.Name));
+        Assert.DoesNotContain("min de carro", after);
+        Assert.Contains("o carro saiu com Rafael", HomeCommands.Check(world, run.Marina, home.Id.Value, "drive:shop").Error);
+        var view = HomeView.Of(world, run.Marina)!.Haul!.Car!;
+        Assert.Equal(("Rafael", true), (view.With, view.BackText is { Length: > 0 }));
+    }
+
+    // ------------------------------------------------------------------------------------------------ o que pode dar errado
+
+    [Fact]
+    public void The_car_comes_home_even_if_the_driver_does_not()
+    {
+        var (run, home, trip) = Out();
+        run.Marina.Die(run.World.CurrentDate);
+        Until(run, () => home.Edit?.Trip is null, 4);
+        Assert.InRange(Now(run.World), trip.HomeMs, trip.HomeMs + 10 * Minute);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public void A_world_saved_with_the_car_out_goes_on_exactly_the_same(int minutes)
+    {
+        var (run, home, _) = Out();
+        long at = Now(run.World) + minutes * Minute;
+        Until(run, () => Now(run.World) >= at);
+        Assert.NotNull(home.Edit!.Trip);
+        var copy = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(run.World));
+        copy.UsePlayers(null);
+        var host = new SimulationHost(new WorldHost(copy, new WorldClock(run.Clock.Systems, run.Clock.MaxIterationsPerTick)));
+        host.SetAccelerated(true);
+        var service = new PlayerService(new AllEvents());
+        for (long stop = Now(copy) + 4 * Hour; Now(copy) < stop;)
+        {
+            run.Host.Cycle(run.Service);
+            host.Cycle(service);
+        }
+
+        Assert.Null(copy.FindBuilding(home.Id)!.Edit?.Trip);
+        Assert.Equal(WorldSnapshot.CanonicalHash(run.World), WorldSnapshot.CanonicalHash(copy));
+    }
+
+    [Fact]
+    public void The_same_seed_gives_the_same_trips_and_looking_never_changes_the_world()
+    {
+        string Three(bool look)
+        {
+            var run = Couple(body: false, 7, 11);
+            Live(run, 3, world => { if (look) Assert.NotEmpty(CityOf(world).Cars); });
+            return WorldSnapshot.CanonicalHash(run.World);
+        }
+
+        Assert.Equal(Three(look: false), Three(look: true));
+    }
+
+    // ------------------------------------------------------------------------------------------------ o dado
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Without_the_block_the_car_stays_home_and_nothing_is_drawn()
+    {
+        var run = Couple(body: false, 7, 275, root => SandboxFixtures.WithoutDailyCar(root));
+        Live(run, 7, world =>
+        {
+            Assert.All(world.Buildings, b => Assert.Null(b.Edit?.Trip));
+            Assert.Null(DailyCar.GoMs(world, run.Marina, 2 * Hour, 100, 10, Now(world)));
+            Assert.All(world.Npcs, n => Assert.NotEqual("trip", CareerWork.ErrandOf(world, n)?.Kind));
+        });
+        Assert.Empty(CityOf(run.World).Cars);
+    }
+
+    /// <summary>O mundo gravado antes da #296 (sem os campos dela no JSON) reabre e se grava igual, byte por byte.</summary>
+    [Fact]
+    public void A_world_saved_before_the_issue_reopens_to_the_same_canonical_hash()
+    {
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(Couple(body: false, 7, 275).World))!;
+        Assert.Equal(1, Strip(saved)); // só o bloco do dado: sem carro na rua a ida não se grava
+        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(reopened))));
+        Assert.Null(DailyCar.RulesOf(reopened));
+
+        static int Strip(JsonNode? node) => node switch
+        {
+            JsonObject o => (o["Daily"] is JsonObject d && d.ContainsKey("MinWalkMin") && o.Remove("Daily") ? 1 : 0) + (o["Trip"] is JsonObject t && t.ContainsKey("Route") && o.Remove("Trip") ? 1 : 0)
+                + o.ToList().Sum(p => Strip(p.Value)),
+            JsonArray a => a.Sum(Strip),
+            _ => 0,
+        };
+    }
+
+    [Theory]
+    [InlineData("minWalkMin", 241)]
+    [InlineData("shortWalkMin", 13)] // mais que minWalkMin
+    [InlineData("loadUnits", 0)]
+    [InlineData("parkMin", -1)]
+    [InlineData("streetMps", 0)]
+    [InlineData("callWalkMin", 300)]
+    [InlineData("slackMin", -1)]
+    [InlineData("minAgeYears", 200)]
+    public void A_wrong_value_is_refused_with_the_path_of_the_field(string field, int value)
+    {
+        var root = SandboxFixtures.Parse();
+        SandboxFixtures.Daily296(root)[field] = value;
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains("Home.haul.daily." + field, loaded.Error);
+    }
+
+    [Fact]
+    public void The_daily_car_needs_a_car()
+    {
+        var root = SandboxFixtures.Parse();
+        SandboxFixtures.Daily296(root);
+        root["Home"]!["haul"]!["fleet"] = new JsonArray();
+        Assert.Contains("Home.haul.daily", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+    }
+}

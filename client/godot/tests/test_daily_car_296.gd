@@ -1,0 +1,90 @@
+extends "res://tests/test_base.gd"
+## #296: o carro de cada casa (`livingState.cars`, `carUpserts`/`carRemoved`): parado na vaga, na rua com quem dirige sentado ao volante, e fora do mapa.
+
+const Sites := preload("res://tests/test_work_sites.gd")
+const Validator := preload("res://Contract/shape_validator.gd")
+const CarBook := preload("res://Store/car_book.gd")
+const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
+const FreightLayer := preload("res://Scenes/home_freight_layer.gd")
+
+const HOUR := 3600000
+const HOUSE := 4
+const DRIVER := 7
+
+
+static func car(trip := false, off := true) -> Dictionary:
+	var body := {"id": HOUSE, "location": {"x": 6, "y": 2} if trip else {"x": 2, "y": 2}, "headX": 1, "headY": 0, "color": "5b7fa6", "sizeM": [4.2, 1.8, 1.5], "style": {"glass": "34495c"}, "trip": null}
+	if trip: # sai às 10 h, uma célula a cada 6 min (exagerado: o teste anda de hora em hora), volta às 13 h
+		body.trip = {"driver": DRIVER, "outMs": 10 * HOUR, "homeMs": 13 * HOUR, "cellMs": HOUR / 10, "off": off,
+			"route": [{"x": 2, "y": 2}, {"x": 3, "y": 2}, {"x": 4, "y": 2}, {"x": 5, "y": 2}, {"x": 6, "y": 2}]}
+	return body
+
+
+func test_fixtures_follow_the_contract_shapes() -> void:
+	eq(Validator.validate([car(), car(true)], Validator.load_shape("city-subscribe").payload.livingState["cars?"]), [], "carros do retrato")
+	var shape: Dictionary = Validator.load_shape("visual-delta").payload
+	eq(Validator.validate([car(true)], shape["carUpserts?"]), [], "carUpserts")
+	eq(Validator.validate([HOUSE], shape["carRemoved?"]), [], "carRemoved")
+
+
+func test_the_position_is_the_engines_clock_over_the_route() -> void:
+	var trip := CarBook.parse(car(true))
+	var at := func(hour: float) -> Dictionary: return CarBook.at(trip, hour)
+	eq(at.call(10.0).at, Vector2(2.5, 2.5), "sai da vaga")
+	check(at.call(10.15).at.is_equal_approx(Vector2(4.0, 2.5)), "célula e meia adiante")
+	eq(at.call(10.15).head, Vector2(1, 0), "de frente na ida")
+	eq(at.call(11.5).away, true, "fora do mapa")
+	check(at.call(12.8).at.is_equal_approx(Vector2(4.5, 2.5)), "voltando")
+	eq(at.call(12.8).head, Vector2(-1, 0), "virado para casa")
+	eq(at.call(13.0).at, Vector2(2.5, 2.5), "de volta à vaga")
+	eq(at.call(13.0).moving, false, "e parado")
+	var parked := CarBook.at(CarBook.parse(car(true, false)), 11.5)
+	eq([parked.away, parked.moving, parked.at], [false, false, Vector2(6.5, 2.5)], "destino no mapa: fica parado lá, vazio")
+
+
+func test_the_driver_sits_in_the_car_on_the_route_and_gets_out_when_it_leaves_the_map() -> void:
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	app.stream.delta_applied.emit(Sites.delta(9, {"carUpserts": [car()]}))
+	eq(layer.get_child_count(), 1, "um nó por carro")
+	var node := layer.get_child(0) as MeshInstance3D
+	eq(node.mesh.get_surface_count(), 2, "dois desenhos: lataria e vidros")
+	check(node.visible, "parado na vaga")
+	var actor = app.world_view.npc_nodes[DRIVER]
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [car(true)]}))
+	layer.step(app.store.cars, 10.2, 0.1)
+	check(actor.seated and actor.use_motion == "sit", "ao volante, sentado")
+	check(Vector2(actor.position.x, actor.position.z).distance_to(Vector2(node.position.x, node.position.z)) < 0.6, "dentro do carro")
+	actor.move_to(Vector2i(0, 0), 1.0)
+	actor.advance_motion(0.5)
+	check(Vector2(actor.position.x, actor.position.z).distance_to(Vector2(node.position.x, node.position.z)) < 0.6, "o passo da grade não o tira do banco")
+	layer.step(app.store.cars, 11.5, 0.1)
+	check(not node.visible and not actor.seated, "saiu do mapa: nem carro nem ninguém sentado no ar")
+	layer.step(app.store.cars, 12.9, 0.1)
+	check(node.visible and actor.seated, "volta dirigindo")
+	app.stream.delta_applied.emit(Sites.delta(13, {"carUpserts": [car()]}))
+	check(node.visible and not actor.seated and actor.use_motion == "", "chegou: desceu")
+	app.stream.delta_applied.emit(Sites.delta(14, {"carRemoved": [HOUSE]}))
+	await tree.process_frame
+	eq(layer.get_child_count(), 0, "alguém o dirige na busca do móvel: quem desenha é o transporte")
+
+
+func test_equal_cars_share_one_mesh() -> void:
+	check(VehicleModels.merged(car()) == VehicleModels.merged(car(true)), "a mesma malha para o mesmo desenho")
+
+
+func test_the_home_car_is_not_drawn_twice() -> void:
+	var layer := FreightLayer.new()
+	tree.root.add_child(layer)
+	layer.in_street = func(home: int) -> bool: return home == HOUSE
+	var data := {"id": "car", "name": "Carro", "color": "5b7fa6", "x": 2.5, "y": 2.5, "driving": false, "driver": 0, "away": false}
+	layer.apply({"building": HOUSE, "haul": {"car": data, "couriers": []}})
+	layer._step_car()
+	check(not layer.car.visible, "a rua já o desenha")
+	layer.apply({"building": HOUSE + 1, "haul": {"car": data, "couriers": []}})
+	layer._step_car()
+	check(layer.car.visible, "sem o carro na rua, o transporte o desenha")
+	layer.apply({"building": HOUSE + 1, "haul": {"car": data.merged({"away": true}, true), "couriers": []}})
+	layer._step_car()
+	check(not layer.car.visible, "fora do bairro: não se desenha")
+	layer.queue_free()

@@ -61,7 +61,7 @@ public sealed record HomeBuild(int Contractor, long Wall = 0, long Door = 0, lon
 /// <c>ReachM</c> a distância (m) da porta da loja ou da casa em que se pega e se deixa a carga. Sem o bloco, comprar põe o móvel na casa de uma vez (o mundo de antes).</summary>
 public sealed record HomeHaul(
     HomeHands Hands, HomeDelivery Delivery, IReadOnlyList<HomeVehicle> Vehicles, IReadOnlyList<string> Fleet, IReadOnlyDictionary<string, HomeHeft> Heft, double ReachM = 4.5, int ParkSearchCells = 4, double ParkMinOverlap = 0.25,
-    HomeHaulChoice? Choice = null, HomeDaily? Daily = null)
+    HomeHaulChoice? Choice = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeDaily? Daily = null)
 {
     public HomeHeft? HeftOf(string objectId) => Heft.GetValueOrDefault(objectId);
     public HomeVehicle? Vehicle(string id) => Vehicles.FirstOrDefault(v => v.Id == id);
