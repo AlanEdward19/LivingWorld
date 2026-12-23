@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Population.Body;
 using Xunit.Abstractions;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Invention;
 
@@ -435,5 +436,17 @@ public class ChemistryTests(ITestOutputHelper output)
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(dir!.FullName, "LivingWorld.sln")) && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent!;
         return dir.FullName;
+    }
+
+    /// <summary>Um mundo gravado pela <c>main</c> de antes da #177 reabre com o mesmo hash e segue sem química: ninguém passa a inventar preparado nele.</summary>
+    [Fact]
+    public void A_world_saved_before_chemistry_reopens_with_the_same_hash_and_goes_on_without_it()
+    {
+        var world = OldSaves.Open(OldSaves.Village);
+
+        Assert.Equal(OldSaves.VillageHash, WorldSnapshot.CanonicalHash(world));
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 24 * 5);
+        Assert.Null(world.InventionRules!.Chemistry);
+        Assert.Null(world.Invention!.Chemistry);
     }
 }
