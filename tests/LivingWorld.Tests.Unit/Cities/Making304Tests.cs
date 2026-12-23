@@ -270,6 +270,62 @@ public class Making304Tests(ITestOutputHelper output)
         Assert.DoesNotContain(gone.Id.Value, kind.Makers);
     }
 
+    /// <summary>O mesmo pelo caminho de verdade: a marceneira começa a primeira cópia na bancada, morre ou é demitida pelas faltas, e quem a oficina contrata no lugar termina a peça com as horas
+    /// já feitas, sem gastar madeira de novo.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_new_hire_finishes_the_first_copy_of_who_died_or_was_fired(bool died)
+    {
+        var run = Cramped("plant", everyHome: true);
+        var world = run.World;
+        Live(run, 5);
+        var kind = world.Makings!.Kinds[0];
+        var home = world.ObjectCatalog!.Home!;
+        var item = home.Item(kind.Id)!;
+        long now = world.CurrentDate.TotalMilliseconds, hour = WorldMillis.PerHour;
+        var careers = world.Careers!;
+        var catalog = LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world)!;
+        var job = careers.Jobs.First(j => catalog.Find(j.Career)?.Workshop is not null);
+        var workshop = catalog.Find(job.Career)!.Workshop!;
+        var gone = world.FindNpc(new NpcId(job.Npc))!;
+        var shop = world.FindWorkplace(new WorkplaceId(job.Employer))!;
+        careers.Crafts = null;
+        world.Makings.Works.Clear();
+        kind.Makers.Remove(gone.Id.Value);
+        foreach (var other in home.Items) // a prateleira só pede esta peça
+            if (other is { Craft: not null, Price: > 0 }) shop.Deposit(new ResourceType(other.Resource), workshop.Keep, world.EconomyRules);
+        var resource = new ResourceType(item.Resource);
+        shop.Withdraw(resource, shop.Stock.GetValueOrDefault(resource));
+        foreach (var (key, need) in item.Craft!.Materials) shop.Deposit(new ResourceType(int.Parse(key, System.Globalization.CultureInfo.InvariantCulture)), need, world.EconomyRules);
+
+        LivingWorld.Simulation.Careers.Workshop.Work(world, null, job, workshop, hour, now);
+        var copy = Assert.Single(careers.Crafts!);
+        Assert.Equal((kind.Id, (long?)gone.Id.Value, hour), (copy.Object, copy.Maker, copy.DoneMs));
+        var materials = item.Craft.Materials.Keys.Select(k => shop.Stock.GetValueOrDefault(new ResourceType(int.Parse(k, System.Globalization.CultureInfo.InvariantCulture)))).ToList();
+
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
+        if (died) LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, ctx, gone, LivingWorld.Domain.History.WorldEventKind.OldAge);
+        else
+        {
+            job.Absences = catalog.Rules.AbsencesToFire - 1;
+            LivingWorld.Simulation.Careers.CareerWork.Absent(world, ctx, gone, now);
+            Assert.Null(careers.JobOf(gone.Id.Value));
+        }
+
+        var fresh = world.Npcs.First(n => n.IsAlive && n.Id != gone.Id && !kind.Makers.Contains(n.Id.Value));
+        careers.RemoveJob(fresh.Id.Value);
+        var hired = LivingWorld.Simulation.Careers.CareerWork.Hire(world, fresh, job.Career, 0, shop, now);
+        Assert.True(hired.IsSuccess, hired.Error);
+        LivingWorld.Simulation.Careers.Workshop.Work(world, null, hired.Value!, workshop, copy.NeedMs - hour, now);
+
+        Assert.DoesNotContain(careers.Crafts ?? [], c => c.Seq == copy.Seq);
+        Assert.Equal(1, shop.Stock.GetValueOrDefault(resource));
+        Assert.Equal(materials, item.Craft.Materials.Keys.Select(k => shop.Stock.GetValueOrDefault(new ResourceType(int.Parse(k, System.Globalization.CultureInfo.InvariantCulture)))).ToList());
+        Assert.Contains(fresh.Id.Value, kind.Makers);
+        Assert.DoesNotContain(gone.Id.Value, kind.Makers);
+    }
+
     // ---------------- o veículo ----------------
 
     private static MakingRide Nature(Action<JsonObject>? change = null)
