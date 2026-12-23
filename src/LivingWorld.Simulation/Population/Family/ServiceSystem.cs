@@ -51,7 +51,7 @@ public sealed class ServiceSystem : ISimulationSystem
     {
         if (CustomOf(world, npc) is not { Leaning: > 0 } custom) return false;
         int age = npc.AgeYears(world.CurrentDate);
-        if (age < custom.FromAge || age > custom.ToAge || !Free(world, npc) || npc.CourtingWith is not null) return false;
+        if (age < FromAge(world, custom) || age > custom.ToAge || !Free(world, npc) || npc.CourtingWith is not null) return false;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { PendingRelocationCity: null } home) return false;
         int kids = 0, grown = 0;
         foreach (var memberId in home.Members)
@@ -62,9 +62,14 @@ public sealed class ServiceSystem : ISimulationSystem
         if (grown == 0 && kids > 0) return false; // a casa depende dele
         double crowd = Math.Min(1, (kids + grown) / 6.0);
         double push = grown == 0 ? 1 : 0.2 + 0.4 * crowd + (npc.Employer is null ? 0.4 : 0);
+        if (world.FamilyRules.Kin is not null) push += 0.4 * Want(world, home); // #173: a casa que tem pouco que comer manda os filhos servir
         double temper = 0.5 + (npc.Personality.Openness + npc.Personality.Ambition) / 200.0;
         return ctx.DrawFor("service-leave", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) < custom.Leaning * push * temper;
     }
+
+    /// <summary>Idade de ir servir: a do costume, ou a menor que a criação fora de casa permite (#173).</summary>
+    private static int FromAge(WorldState world, ServiceCustom custom) =>
+        world.FamilyRules.Kin is { } kin ? Math.Min(custom.FromAge, kin.ServeFromAge) : custom.FromAge;
 
     /// <summary>Solteiro, sem gravidez e sem filho a criar.</summary>
     private static bool Free(WorldState world, Npc npc)
@@ -80,6 +85,27 @@ public sealed class ServiceSystem : ISimulationSystem
             if (world.FindNpc(memberId) is { IsAlive: true } m && (m.MotherId == npc.Id || m.FatherId == npc.Id)) return true;
         return false;
     }
+
+    /// <summary>Quanto falta (0..1) à despensa da casa para um mês de comida de todos.</summary>
+    private static double Want(WorldState world, Household home)
+    {
+        double month = home.Members.Count * (double)world.Calendar.DaysPerMonth;
+        double food = home.Stock.GetValueOrDefault(new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId));
+        return month <= 0 ? 0 : Math.Clamp(1 - food / month, 0, 1);
+    }
+
+    /// <summary>O laço de quem procura com quem manda na casa: o dele, ou (#173) o dos pais, que arranjam a casa para o filho.</summary>
+    private static double Liking(WorldState world, Npc npc, Npc head)
+    {
+        double liking = Tie(world, npc.Id, head.Id);
+        if (world.FamilyRules.Kin is null) return liking;
+        if (npc.MotherId is { } mother) liking = Math.Max(liking, 0.8 * Tie(world, mother, head.Id));
+        if (Fatherhood.Role(world, npc) is { } father) liking = Math.Max(liking, 0.8 * Tie(world, father, head.Id));
+        return liking;
+    }
+
+    private static double Tie(WorldState world, NpcId from, NpcId to) =>
+        world.Relationships.TryGetValue(new RelationshipKey(from, to), out var tie) ? tie.Affection / 100.0 : 0;
 
     private sealed class Host(Household home, Npc head, double need, int room)
     {
@@ -100,8 +126,7 @@ public sealed class ServiceSystem : ISimulationSystem
             foreach (var host in hosts)
             {
                 if (host.Room <= 0 || host.Home.City != npc.City || host.Home.Id == npc.Household) continue;
-                double liking = world.Relationships.TryGetValue(new RelationshipKey(npc.Id, host.Head.Id), out var tie) ? tie.Affection / 100.0 : 0;
-                double score = host.Need * (0.5 + liking);
+                double score = host.Need * (0.5 + Liking(world, npc, host.Head));
                 if (score > bestScore) (best, bestScore) = (host, score);
             }
             if (best is null) continue;
@@ -136,6 +161,7 @@ public sealed class ServiceSystem : ISimulationSystem
                 else if (m.Id != head.Id && m.Id != head.Spouse) hands++;
             }
             double need = 0.3 * Math.Min(3, kids) + 0.4 * Math.Min(2, frail) + (hands == 0 ? 0.4 : 0) - 0.4 * serving;
+            if (world.FamilyRules.Kin is not null && hands == 0 && OwnsShop(world, head)) need += 0.4; // #173: mestre sem aprendiz
             if (need < 0.5) continue;
             double year = months * (board + Wage(world, custom));
             double spare = purse - HostReserveMonths * board * living - serving * year;
@@ -144,6 +170,13 @@ public sealed class ServiceSystem : ISimulationSystem
         }
         hosts.Sort((a, b) => a.Home.Id.Value.CompareTo(b.Home.Id.Value));
         return hosts;
+    }
+
+    private static bool OwnsShop(WorldState world, Npc head)
+    {
+        foreach (var workplace in world.Workplaces)
+            if (workplace.Owner == head.Id) return true;
+        return false;
     }
 
     private static double Wage(WorldState world, ServiceCustom custom)
@@ -160,6 +193,7 @@ public sealed class ServiceSystem : ISimulationSystem
         var origin = npc.Household is { } id ? world.FindHousehold(id) : null;
         npc.SetService(new ServiceState(origin?.Id.Value ?? 0, ctx.CurrentTick, ctx.CurrentTick + world.Calendar.HoursPerYear, ctx.CurrentTick));
         MoveHome(world, ctx, npc, origin, host);
+        if (world.FamilyRules.Kin is { ServiceTeaches: true } && head.Profession != ProfessionType.None) npc.AssignMentor(head.Id); // #173
         ctx.LogEvent(WorldEventKind.ServiceBegan, $"{npc.Id.Value}|{head.Id.Value}|{host.Id.Value}|{origin?.Id.Value ?? 0}", sourceSystem: SystemName);
     }
 
@@ -263,6 +297,7 @@ public sealed class ServiceSystem : ISimulationSystem
         if (npc.Service is not { } state) return;
         PayWage(world, ctx, npc);
         npc.SetService(null);
+        if (world.FamilyRules.Kin is { ServiceTeaches: true } && npc.Mentor is { } master && world.FindNpc(master)?.Household == npc.Household) npc.ClearMentor();
         double years = (ctx.CurrentTick - state.SinceTick) / (double)world.Calendar.HoursPerYear;
         ctx.LogEvent(WorldEventKind.ServiceEnded,
             string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{npc.Id.Value}|{npc.Household?.Value ?? 0}|{years:F1}|{why}"), sourceSystem: SystemName);

@@ -44,6 +44,8 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
                     continue; // já agendado (mesmo cluster ou um que o sobrepõe), não reagenda
                 if (!FoundingConcentration.ClearsThreshold(cluster.Population, rules))
                     continue; // prédios sem (ou com poucos) residentes reais nunca fundam nada
+                if (world.FamilyRules.Kin is { } kin && !FoundingParty.Sustains(world, FoundingParty.Settled(world, city.Id, cluster.Bounds), kin))
+                    continue; // #173: gente solta não funda; o aglomerado espera juntar famílias
                 if (!FarByRoad(world, city, cluster))
                     continue; // AD-176: perto pelo caminho do trabalho e do mercado, o aglomerado continua parte da mãe
 
@@ -89,6 +91,15 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         if (!FoundingConcentration.ClearsThreshold(population, world.CityRules))
             return; // cluster esvaziou durante a espera — dropado silenciosamente, nunca força uma cidade injustificada
 
+        // #173: cada casa decide se vai; se as que vão não se sustentam, a cidade não nasce
+        HashSet<long>? going = null;
+        if (world.FamilyRules.Kin is { } rules)
+        {
+            var willing = FoundingParty.Willing(world, ctx, motherCityId, clusterBounds);
+            if (!FoundingParty.Sustains(world, willing, rules)) return;
+            going = willing.Select(h => h.Id.Value).ToHashSet();
+        }
+
         // Post-ship fix (Fix 2, 2026-08-23): a distância de absorção só era checada no AGENDAMENTO
         // (Tick, via OverflowClusterFinder), nunca reverificada aqui no disparo -- se outra cidade
         // cresceu (absorveu mais overflow) durante a espera de OrganizationTicks e passou a ficar
@@ -129,7 +140,8 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
             newCity.CreditTreasury(dotation);
 
         foreach (var building in buildings)
-            building.JoinCity(newCity.Id);
+            if (going is null || !world.Households.Any(h => h.Dwelling == building.Id && !going.Contains(h.Id.Value))) // a casa de quem fica segue da mãe
+                building.JoinCity(newCity.Id);
 
         // Locais de trabalho fisicamente contidos no cluster passam a pertencer ao novo
         // assentamento junto com seus prédios. Sem isto, fundadores continuavam empregados na
@@ -159,7 +171,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         // (the cluster's real origin) may be reassigned.
         foreach (var household in world.Households.OrderBy(household => household.Id.Value))
         {
-            if (household.City != motherCityId) continue;
+            if (household.City != motherCityId || (going is not null && !going.Contains(household.Id.Value))) continue;
             if (world.FindNpc(household.Head) is not { IsAlive: true } head) continue;
             if (!clusterBounds.Contains(head.CurrentLocation)) continue;
 

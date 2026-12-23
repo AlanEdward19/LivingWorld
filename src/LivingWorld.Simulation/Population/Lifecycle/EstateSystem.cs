@@ -44,7 +44,7 @@ public static class EstateSystem
         }
 
         long movedStock = stockUnits > 0 && heirs.Count > 0 ? MoveStock(world, household!, heirs) : 0;
-        var son = norm is { WorkplaceToEldestSon: true } && owned.Count > 0 ? EldestSon(dead, heirs) : null;
+        var son = norm is { WorkplaceToEldestSon: true } && owned.Count > 0 ? EldestSon(world, dead, heirs) : null;
         int transferred = TransferWorkplaces(world, owned, son is null ? heirs : [son]);
         foreach (var heir in heirs)
         {
@@ -68,15 +68,15 @@ public static class EstateSystem
         var heirs = new List<Npc>();
         if (dead.Spouse is { } spouseId && world.FindNpc(spouseId) is { IsAlive: true } spouse) heirs.Add(spouse);
         foreach (var child in world.AliveNpcIndex.Alive)
-            if (child.MotherId == dead.Id || child.FatherId == dead.Id) heirs.Add(child);
+            if (Family.Fatherhood.Inherits(world, child, dead.Id)) heirs.Add(child);
         return heirs.Count > 0 ? heirs : HeirsOf(world, dead);
     }
 
-    private static Npc? EldestSon(Npc dead, List<Npc> heirs)
+    private static Npc? EldestSon(WorldState world, Npc dead, List<Npc> heirs)
     {
         Npc? eldest = null;
         foreach (var heir in heirs)
-            if ((heir.MotherId == dead.Id || heir.FatherId == dead.Id) && heir.Sex == Sex.Male
+            if (Family.Fatherhood.Inherits(world, heir, dead.Id) && heir.Sex == Sex.Male
                 && (eldest is null || heir.BirthDate.TotalHours < eldest.BirthDate.TotalHours))
                 eldest = heir;
         return eldest;
@@ -117,11 +117,11 @@ public static class EstateSystem
         if (dead.Spouse is { } spouseId && world.FindNpc(spouseId) is { IsAlive: true } spouse)
             return [spouse];
 
-        var children = world.Npcs.Where(n => n.IsAlive && (n.MotherId == dead.Id || n.FatherId == dead.Id)).OrderBy(n => n.Id.Value).ToList();
+        var children = world.Npcs.Where(n => n.IsAlive && Family.Fatherhood.Inherits(world, n, dead.Id)).OrderBy(n => n.Id.Value).ToList();
         if (children.Count > 0) return children;
 
         var parents = new List<Npc>();
-        foreach (var parentId in new[] { dead.MotherId, dead.FatherId })
+        foreach (var parentId in new[] { dead.MotherId, Family.Fatherhood.Lawful(world, dead) })
             if (parentId is { } id && world.FindNpc(id) is { IsAlive: true } parent) parents.Add(parent);
         if (parents.Count > 0) return parents.OrderBy(n => n.Id.Value).ToList();
 

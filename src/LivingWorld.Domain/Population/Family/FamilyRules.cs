@@ -64,6 +64,11 @@ public sealed record FamilyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public MarriageCustomRules? Marriage { get; init; }
 
+    /// <summary>Criação fora de casa, pai social, endogamia, abandono e fundação (#173). Nulo = desligado (omitido do snapshot e do
+    /// hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public KinRules? Kin { get; init; }
+
     public static Result<FamilyRules> Create(
         IReadOnlyDictionary<(RelationshipEventType Type, RelationshipAxis Axis), double> relationshipDeltas,
         double decayPerDay,

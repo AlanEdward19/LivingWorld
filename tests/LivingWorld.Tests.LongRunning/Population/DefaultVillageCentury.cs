@@ -28,7 +28,7 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        NuptialityTally? Nuptiality = null);
+        NuptialityTally? Nuptiality = null, KinTally? Kin = null);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -137,15 +137,15 @@ public static class DefaultVillageCentury
     {
         var (real, _) = ScenarioRunner.Create(seed);
         var counter = new LaborMoveCounter();
-        // Seeds 1..4: a observação de FamilyLifeScenarioTests (sink de famílias e amostra mensal) nos 60 primeiros anos.
-        bool family = seed <= FamilyLifeScenarioTests.Seeds;
-        var tally = family ? new FamilyLifeTally(real) : null;
-        var familySink = tally is null ? null : new FamilyLifeScenarioTests.Sink(real, tally);
+        // Todas as seeds: a observação de famílias (amostra mensal), lida no ano 60 por FamilyLifeScenarioTests (seeds 1..4) e no ano 100 pela #173.
+        var tally = new FamilyLifeTally(real);
+        var familySink = new FamilyLifeScenarioTests.Sink(real, tally);
+        var founded = new FoundedCitySink(real);
         FamilyLifeScenarioTests.Observed? familyLife = null;
         var nuptiality = new NuptialityTally(); // #192: natalidade, casamento e celibato do século
         var marriages = new NuptialitySink(real, nuptiality);
         IWorldEventSink counted = new BothSinks(counter, marriages);
-        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: familySink is null ? counted : new BothSinks(counted, familySink));
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BothSinks(new BothSinks(counted, familySink), founded));
         var control = NeutralDriftScenarioHarness.Create(seed, true);
         long start = real.CurrentDate.TotalHours;
         SkillByAgeScenarioTests.Curve? skill = null;
@@ -159,16 +159,12 @@ public static class DefaultVillageCentury
         string gateHash = "";
         for (int year = 1; year <= CenturyYears; year++)
         {
-            if (tally is not null && year <= FamilyLifeScenarioTests.Years)
+            for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
             {
-                for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
-                {
-                    clock.Run(real, real.Calendar.HoursPerMonth);
-                    tally.SampleMonth();
-                }
-                if (year == FamilyLifeScenarioTests.Years) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink!);
+                clock.Run(real, real.Calendar.HoursPerMonth);
+                tally.SampleMonth();
             }
-            else clock.Run(real, real.Calendar.HoursPerYear);
+            if (year == FamilyLifeScenarioTests.Years && seed <= FamilyLifeScenarioTests.Seeds) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink);
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
@@ -194,7 +190,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, nuptiality);
+            skill, children60, employed60, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart, [.. founded.Sizes]));
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>

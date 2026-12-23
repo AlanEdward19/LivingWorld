@@ -98,6 +98,10 @@ public static class UnionDissolution
             foreach (var kin in KinHomes(world, leaver))
                 if (kin.Id != home?.Id && kin.City == leaver.City) return kin;
 
+        // #173: sem outro povoado, quem abandona procura teto na mesma vila: um parente, senão quem mais gosta dele e tem casa
+        if (mode == UnionEndMode.Abandonment && alone && world.FamilyRules.Kin is { AbandonmentFindsShelter: true }
+            && !world.ActiveCities().Any(c => c.Id != leaver.City) && Shelter(world, leaver, home) is { } shelter) return shelter;
+
         var household = new Household(world.NextHouseholdIdAndAdvance(), home?.Location ?? leaver.CurrentLocation, leaver.Id,
             [leaver.Id], city: leaver.City);
         world.AddHousehold(household);
@@ -121,9 +125,30 @@ public static class UnionDissolution
         return household;
     }
 
+    /// <summary>Afeto (0–100) a partir do qual alguém abre a casa a quem fugiu da família. Escolha do modelo.</summary>
+    private const double ShelterAffection = 50;
+
+    /// <summary>Quem recebe na vila quem abandonou a família: parente, senão a casa de quem mais gosta dele (nunca a que ele deixou).</summary>
+    private static Household? Shelter(WorldState world, Npc leaver, Household? left)
+    {
+        foreach (var kin in KinHomes(world, leaver))
+            if (kin.Id != left?.Id && kin.City == leaver.City && kin is { IsHomeless: false, PendingRelocationCity: null }) return kin;
+        Household? best = null;
+        double bestAffection = 0;
+        foreach (var friend in world.AliveNpcIndex.Alive)
+        {
+            if (friend.Id == leaver.Id || friend.City != leaver.City || friend.Service is not null || friend.Household is not { } hid || hid == left?.Id) continue;
+            if (!world.Relationships.TryGetValue(new RelationshipKey(friend.Id, leaver.Id), out var tie)) continue;
+            if (tie.Affection < ShelterAffection || tie.Affection <= bestAffection) continue;
+            if (world.LifeStageRules.LifeStageOf(friend.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
+            if (world.FindHousehold(hid) is { IsHomeless: false, PendingRelocationCity: null } home) (best, bestAffection) = (home, tie.Affection);
+        }
+        return best;
+    }
+
     internal static IEnumerable<Household> KinHomes(WorldState world, Npc npc)
     {
-        foreach (var parentId in new[] { npc.MotherId, npc.FatherId })
+        foreach (var parentId in new[] { npc.MotherId, Fatherhood.Role(world, npc) })
             if (parentId is { } pid && world.FindNpc(pid) is { IsAlive: true, Household: { } h } && world.FindHousehold(h) is { } home)
                 yield return home;
         foreach (var sibling in world.AliveNpcIndex.Alive)
