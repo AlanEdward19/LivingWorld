@@ -60,6 +60,9 @@ var slice_full: Callable = _slice_full ## (deltas nesta fatia, começo em µs, m
 var next_frame: Callable = _next_frame ## a espera entre fatias, injetável como o `sleeper`
 var _drain_from := -1 ## ms em que esta recuperação passou da primeira fatia; -1 = ainda não precisou da segunda
 var _drained := 0 ## deltas que esta recuperação já aplicou
+var _sliced := 0 ## deltas na fatia deste quadro: o fim do replay e o começo da espera dividem a mesma
+var _slice_from := 0
+var _slice_ms := SLICE_MS
 var _tree: SceneTree
 
 
@@ -444,6 +447,7 @@ func _recover(generation: int, dropped: bool) -> void:
 			return
 	var fell_before := dropped or _fell # caiu durante a espera: o replay ainda não saiu, vale a regra da queda
 	_fell = false
+	_sliced = 0
 	var whole: bool = await _replay(generation, fell_before)
 	if generation != _generation:
 		return
@@ -455,6 +459,7 @@ func _recover(generation: int, dropped: bool) -> void:
 		await _connect(generation)
 		if generation != _generation:
 			return
+		_sliced = 0
 		if state == "denied" or state == "gone":
 			_close_channel()
 			_recovering = false
@@ -490,28 +495,29 @@ func _drain(queue: Array, generation: int, may_give_up: bool) -> bool:
 		await next_frame.call()
 		if generation != _generation or (may_give_up and _fell):
 			return false
+		_sliced = 0
 	return true
 
 
 ## Uma fatia: ao menos um delta, até `slice_full` (4 ms, ou o que as outras etapas deixaram do quadro). Falso se um não emenda.
 func _apply_slice(queue: Array, generation: int) -> bool:
-	var started := Time.get_ticks_usec()
-	var slice_ms := Cost.slice_ms(SLICE_MS)
-	var applied := 0
+	if _sliced == 0:
+		_slice_from = Time.get_ticks_usec()
+		_slice_ms = Cost.slice_ms(SLICE_MS)
 	var whole := true
 	burst.emit(true)
-	while not queue.is_empty() and generation == _generation and not (applied > 0 and slice_full.call(applied, started, slice_ms)):
+	while not queue.is_empty() and generation == _generation and not (_sliced > 0 and slice_full.call(_sliced, _slice_from, _slice_ms)):
 		var envelope: Dictionary = queue[0]
 		if int(envelope.toCursor.sequence) > _last_sequence():
 			if not _follows(envelope):
 				whole = false
 				break
 			queue.pop_front()
+			_sliced += 1
+			_drained += 1
 			_apply(envelope)
-			applied += 1
 		else:
 			queue.pop_front()
-	_drained += applied
 	burst.emit(false)
 	return whole
 

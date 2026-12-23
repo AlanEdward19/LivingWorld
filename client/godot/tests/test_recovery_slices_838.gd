@@ -144,7 +144,7 @@ func _story() -> Array:
 	for i in 12:
 		deltas.append(S.delta(10 + i / 6, {
 			"npcUpserts": [_person(41, i % 6, i % 3, {"observable": O.observable("Rui", {"ageYears": 30 + i})}), _person(42, 5 - i % 6, 2)],
-			"npcRemoved": [{"value": 42}] if i == 7 else [],
+			"npcRemoved": [{"value": 42}] if i == 7 else [], # recomeço: no mesmo delta em que vem inteira, não é saída
 			"cropUpserts": [O.crop(70, "growing", 5, 5, {"fraction": i / 12.0})],
 			"indicators": [{"key": "food", "value": float(i)}],
 		}))
@@ -181,7 +181,7 @@ func test_a_slice_leaves_the_same_world_and_warns_once_per_person_and_layer() ->
 	for part in ["npcs", "crops", "city", "names", "last_tick", "buildings", "building_states"]:
 		eq(sliced.get(part), one_by_one.get(part), "%s igual" % part)
 	eq(live.npc_changed, 24, "em dia, um aviso por mudança")
-	eq(told, {"npc_changed": 1, "npc_observed": 1, "npc_removed": 2, "crops_changed": 1}, "na fatia, um por pessoa e por camada; quem saiu não volta")
+	eq(told, {"npc_changed": 1, "npc_observed": 1, "npc_removed": 1, "crops_changed": 1}, "na fatia, um por pessoa e por camada; quem saiu não volta")
 	sliced.apply_delta(S.delta(12, {"npcUpserts": [_person(41, 2, 1)]}))
 	eq(told.npc_changed, 2, "depois da fatia o aviso volta a sair na hora")
 
