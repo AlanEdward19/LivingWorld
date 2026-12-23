@@ -9,6 +9,15 @@ const Grid := preload("res://Scenes/grid.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 
 
+## As medidas que o motor diz (`WorldScale`): com as de antes dele, ou com as que outro teste deixou, a janela do andar de cima não cabe na
+## parede e só existiria na empena. Devolve as de agora, para `Grid.use_scale` no fim.
+static func _engine_scale() -> Dictionary:
+	var before := {"cellMeters": Grid.cell_meters, "floorMeters": Grid.floor_meters, "windowSillMeters": Grid.window_sill_meters,
+		"windowMeters": Grid.window_meters, "doorMeters": Grid.door_meters, "doorWidthMeters": Grid.door_width_meters}
+	Grid.use_scale({"cellMeters": 1.5, "floorMeters": 3.0, "windowSillMeters": 1.0, "windowMeters": 1.0, "doorMeters": 2.0, "doorWidthMeters": 0.9})
+	return before
+
+
 ## Uma casa 8x5 de dois andares que, sozinha, tem janela nos dois no lado de baixo (0, 1), onde a vizinha vai encostar: a primeira que o
 ## desenho diz que serve (a forma do telhado e o sorteio das janelas mudam com o id e com o lugar).
 func _home() -> Dictionary:
@@ -71,6 +80,7 @@ func _inside() -> RefCounted:
 
 
 func test_the_upper_window_stays_above_a_lower_neighbour_outside_and_inside() -> void:
+	var scale := _engine_scale()
 	NpcLook.set_era("medieval")
 	var mine := _home()
 	var lot: Vector2i = mine.cell
@@ -94,11 +104,13 @@ func test_the_upper_window_stays_above_a_lower_neighbour_outside_and_inside() ->
 			eq(_on(_facade(renderer, mine), other), _on(free, other), "os outros lados não mudam, %s:" % label)
 		stage.free()
 		renderer.free()
+	Grid.use_scale(scale)
 
 
 ## Vilas inteiras, dos dois períodos (todas as formas de telhado, empena para a divisa, plantas em L): nenhuma janela coberta fica e
 ## nenhuma livre some. Por fora e por dentro dão o mesmo, menos no sótão, onde a fachada já seguia a empena da própria casa.
 func test_only_the_windows_the_neighbour_covers_go_in_whole_towns() -> void:
+	var scale := _engine_scale()
 	var walls := _inside()
 	for era: String in ["medieval", "modern"]:
 		NpcLook.set_era(era)
@@ -140,10 +152,12 @@ func test_only_the_windows_the_neighbour_covers_go_in_whole_towns() -> void:
 		for node: Node in [drawn, pieces, alone, beside]:
 			node.free()
 	NpcLook.set_era("medieval")
+	Grid.use_scale(scale)
 
 
 ## A vizinha ganha andares na mesma planta: só quem perde a janela se refaz; volta ao que era, a janela também.
 func test_a_neighbour_that_grows_takes_the_window_and_only_that_house_is_redrawn() -> void:
+	var scale := _engine_scale()
 	NpcLook.set_era("medieval")
 	var mine := _home()
 	var lot: Vector2i = mine.cell
@@ -167,10 +181,12 @@ func test_a_neighbour_that_grows_takes_the_window_and_only_that_house_is_redrawn
 	renderer.step()
 	eq(_facade(renderer, mine), before, "a vizinha voltou a ser baixa: as janelas voltam")
 	renderer.free()
+	Grid.use_scale(scale)
 
 
 ## O custo que a #965 pede, sem limite de tempo aqui (a máquina do CI varia): a cidade de 608 prédios desenhada do zero.
 func test_a_whole_city_is_drawn_and_its_cost_is_printed() -> void:
+	var scale := _engine_scale()
 	NpcLook.set_era("medieval")
 	var store := Towns._town(913, 38, 8, true)
 	var spent: Array[float] = []
@@ -186,3 +202,4 @@ func test_a_whole_city_is_drawn_and_its_cost_is_printed() -> void:
 		renderer.free()
 	spent.sort()
 	print("#965: %d prédios desenhados em %.0f ms (mediana de 5; de %.0f a %.0f), %.2f ms por prédio" % [store.buildings.size(), spent[2], spent[0], spent[4], spent[2] / store.buildings.size()])
+	Grid.use_scale(scale)
