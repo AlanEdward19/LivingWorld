@@ -56,6 +56,15 @@ func _cover_building() -> void:
 	var node = world.buildings.nodes.get(covered_building)
 	if node != null and node.visible:
 		node.visible = false
+	_dim_lamps(covered_building, node)
+
+
+## #540: a luz do lampião da rua não entra na casa aberta.
+func _dim_lamps(id: int, node) -> void:
+	if not ("glow" in world.buildings):
+		return
+	var box: AABB = node.get_meta("box", AABB()) if node != null else AABB()
+	world.buildings.glow.cover(id, Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 
 
 func _uncover_building() -> void:
@@ -63,6 +72,7 @@ func _uncover_building() -> void:
 		var node = world.buildings.nodes.get(covered_building)
 		if node != null:
 			node.visible = true
+		_dim_lamps(-1, null)
 	covered_building = -1
 	if world != null and is_instance_valid(world) and "npcs" in world:
 		world.npcs.set_interior_hidden({})

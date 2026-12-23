@@ -1071,20 +1071,20 @@ public static class HomePlan
 
     private sealed class RoomMemory
     {
-        public int Version = int.MinValue;
+        public Cities.CachedBuildingLayout? Layout;
         public readonly Dictionary<string, bool> Fits = [];
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, RoomMemory> RoomCache = new();
 
     /// <summary>A casa tem onde pôr a peça do desejo (<c>HomeFit.Nearest</c> não nulo)? A que substitui outra (<c>replaces</c>) conta com a velha fora (#299: antes comprava sem medir, e o fogão novo que não
-    /// cabia ficava no depósito com o dinheiro gasto). Conta pura da planta e das peças: a resposta só muda quando a casa muda (<c>HomeEdit.Version</c>), então vale por casa, peça, cômodo e peça trocada até lá
+    /// cabia ficava no depósito com o dinheiro gasto). Conta pura da planta e das peças: a resposta só muda quando a planta de agora muda (obra nova, ou o lote que vira a casa: #154), então vale por casa, peça, cômodo e peça trocada até lá
     /// (#281: o olhar das compras agora vale por horas e a busca varre a casa inteira). Não entra no snapshot nem no hash.</summary>
-    private static bool HasRoom(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, PlanGoal goal)
+    internal static bool HasRoom(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, PlanGoal goal)
     {
         var memory = RoomCache.GetOrCreateValue(home);
-        int version = home.Edit?.Version ?? -1;
-        if (memory.Version != version) { memory.Fits.Clear(); memory.Version = version; }
+        var layout = Cities.BuildingLayoutCache.Of(home);
+        if (!ReferenceEquals(memory.Layout, layout)) { memory.Fits.Clear(); memory.Layout = layout; }
         string key = goal.Buy + "|" + goal.Room + "|" + goal.Replaces;
         if (memory.Fits.TryGetValue(key, out bool fits)) return fits;
         int old = goal.Replaces is { } replaced ? OldPiece(home, catalog, homeCatalog, replaced) : -1;

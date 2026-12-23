@@ -21,7 +21,7 @@ internal static class WorkMaterial
         var rules = world.StreetRules;
         if (!rules.MaterialOnSite || rules.HouseMaterialUnits <= 0) return;
         work.MaterialResource = rules.HouseMaterialResourceId;
-        work.MaterialNeeded = rules.HouseMaterialUnits;
+        work.MaterialNeeded = work.Kind == BuildKind.Repair ? CeilDiv((long)rules.HouseMaterialUnits * work.RepairPm, 1000) : rules.HouseMaterialUnits;
     }
 
     /// <summary>Horas de obra de alguém no lote: as que a parede pode usar com o material que há (devolvidas, já postas), o resto vai a
@@ -130,7 +130,15 @@ internal static class WorkMaterial
     }
 
     internal static bool CanPay(WorldState world, BuildWork work, long cost) =>
-        work.Kind == BuildKind.Workshop ? work.Escrow >= cost : PavingDecision.MeansOf(world, work.Household) >= cost;
+        MeansOf(world, work) >= cost;
+
+    /// <summary>O que quem encomenda tem para a obra: o guardado do fundador, as carteiras da casa ou, no reparo do que é da cidade, o tesouro.</summary>
+    internal static long MeansOf(WorldState world, BuildWork work) => work.Kind == BuildKind.Workshop ? work.Escrow
+        : work.Household != BuildWork.CityPays ? PavingDecision.MeansOf(world, work.Household)
+        : world.FindActiveCity(new CityId(work.City)) is { } city ? city.Treasury.Amount : 0;
+
+    /// <summary>As casas que pagam (vazio = o tesouro da cidade).</summary>
+    internal static List<long> PayersOf(BuildWork work) => work.Household != BuildWork.CityPays ? [work.Household] : [];
 
     internal static bool Pay(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, BuildWork work, long cost)
     {
@@ -140,7 +148,7 @@ internal static class WorkMaterial
             work.Escrow -= cost;
             return true;
         }
-        return PavingDecision.PayFrom(world, ctx, city, [work.Household], cost);
+        return PavingDecision.PayFrom(world, ctx, city, PayersOf(work), cost);
     }
 
     /// <summary>O material que ficou no lote (obra pronta ou abandonada) volta à despensa da casa que encomendou, ou à do fundador.</summary>

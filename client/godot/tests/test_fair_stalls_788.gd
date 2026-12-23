@@ -66,3 +66,16 @@ func test_who_walks_through_the_square_does_not_touch_a_table() -> void:
 func test_who_is_at_a_stall_looks_at_its_table() -> void:
 	var app = await Sites.city_app(tree)
 	eq(app.world_view.npcs.target_point({"target": {"kind": "stall", "id": "2,1"}}), Grid.to_world(Vector2i(2, 1)), "o alvo é a célula da mesa")
+
+
+func test_a_burst_of_deltas_tells_the_fair_once() -> void: # #838
+	var app = await Sites.city_app(tree)
+	var told := [0]
+	app.store.fairs_changed.connect(func(): told[0] += 1)
+	app.store.burst.hold(app.store, true)
+	app.stream.delta_applied.emit(Sites.delta(11, {"fairUpserts": [fair()]}))
+	app.stream.delta_applied.emit(Sites.delta(12, {"fairUpserts": [fair(80)]}))
+	eq(told[0], 0, "dentro da fatia, nenhum aviso")
+	app.store.burst.hold(app.store, false)
+	eq(told[0], 1, "um aviso no fim dela")
+	eq(app.world_view.fairs.get_child_count(), 1, "a feira está montada")
