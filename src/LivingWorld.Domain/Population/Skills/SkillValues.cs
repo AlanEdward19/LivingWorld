@@ -16,7 +16,7 @@ internal sealed class SkillValues : IReadOnlyDictionary<int, double>
     /// <summary>Uma cópia para o ganho da vez (<see cref="Set"/>); o original não muda.</summary>
     internal static SkillValues CopyOf(IReadOnlyDictionary<int, double> from)
     {
-        if (from is SkillValues known) return new SkillValues(known._ids, (double[])known._values.Clone());
+        if (from is SkillValues known) return new SkillValues(known._ids, known._values.AsSpan().ToArray());
         var ids = new int[from.Count];
         var values = new double[from.Count];
         int i = 0;
