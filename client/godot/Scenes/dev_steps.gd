@@ -256,6 +256,13 @@ static func run(app: Node, steps: Array) -> void:
 							await app.api.transport.request("POST", "/simulation/accelerate", {"on": false})
 							await app.get_tree().create_timer(0.2).timeout
 						print("streetcar: ", app.player_frame.clock_label.text, " voltas em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - clock.tick) * 60.0, 0.1)))
+						await app.player_hud.set_speed(60)
+						for i in 3000:
+							var left: Array = app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return c.trip.home - clock.tick)
+							if left.is_empty() or left.min() < 0.025: # um minuto e meio antes da volta
+								break
+							await app.get_tree().create_timer(0.05).timeout
+						await app.player_hud.set_speed(1)
 						for i in 3000:
 							if app.store.cars.values().any(func(c): return layer.CarBook.at(c, clock.tick).moving):
 								break

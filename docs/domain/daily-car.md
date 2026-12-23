@@ -1,0 +1,50 @@
+# O carro no dia a dia (#296)
+
+> Para humanos. Código: `DailyCar` (a decisão e a ida), `CarProjector` (o retrato), `car_layer.gd` e `car_book.gd` (o desenho).
+> Dado: `Home.haul.daily` em `scenarios/catalog/home-build.json` e o passatempo `day-trip` em `home-life.json`.
+> O carro que busca móvel é outro assunto: [buy-and-build](buy-and-build.md).
+
+## O que é
+Cada casa do sandbox tem um carro na vaga, e ele só saía para buscar móvel. Agora ele entra na rotina: o motor escolhe entre
+ir a pé e ir de carro ao trabalho, às compras, a um chamado de fora e a um passeio. O carro sai com quem dirige, some do bairro
+e volta. Enquanto está fora, o outro morador anda a pé. Sem o bloco `daily` o mundo é o de antes, com o mesmo hash.
+
+## Quando vai de carro
+Vale a mesma conta para o NPC e para o corpo do jogador. A caminhada é a do lugar (`walkMin`) e o carro leva
+`parkMin` + a mesma distância à velocidade do veículo.
+
+| ida | vai de carro quando |
+|---|---|
+| até `shortWalkMin` (5) min a pé | nunca |
+| entre `shortWalkMin` e `minWalkMin` (12) | chove ou neva, ou a compra tem `loadUnits` (10) unidades ou mais |
+| acima de `minWalkMin` | sempre que o carro está livre |
+
+E só se: o carro está na vaga, vazio; a pessoa tem `minAgeYears` (18); ir de carro é mais rápido; e ninguém da casa sai com ele
+para o turno antes da volta, com `slackMin` (10) de folga.
+
+- **Turno fora do bairro**: o carro é de quem tem a caminhada mais longa até o emprego. Ele sai de casa mais tarde, porque
+  chega mais depressa. No sandbox de hoje todo emprego fica a 1 min, e todos vão a pé.
+- **Compras** (supermercado, roupa): a lista grande longe vai de carro. A feira e o mercado ao lado seguem a pé.
+- **Chamado de fora** (o marceneiro): fica a `callWalkMin` (25) min. Sem o carro a ida e a volta a pé somam no tempo do
+  chamado; se não cabe no turno, ele recusa.
+- **Passear de carro** (`day-trip`): um passatempo de quem gosta de novidade, longe, de 40 a 90 min. Só existe com o carro.
+
+## A ida
+`HomeEdit.Trip` (`CarTrip`) guarda quem dirige, a hora de sair e de voltar, a rota pelas ruas e o tempo por célula
+(`streetMps`, 4 m/s). A posição é conta do relógio sobre a rota, então olhar não muda o mundo e um mundo salvo com o carro na
+rua continua igual. Quem dirige vai na mesma célula do carro. Destino sem ponto no mapa: o carro deixa o bairro em linha.
+Se quem dirigia não volta (morreu, mudou de casa), o carro está na vaga um minuto depois da hora marcada.
+
+- Quem dirige chega seco na chuva; a cabine abriga do frio como um prédio, também na busca do móvel.
+- O jogador lê na roda se a ida é "min de carro" ou "min a pé" e, na casa dele, quem levou o carro e quando volta.
+
+## No cliente
+O retrato do lugar traz `cars` (e `carUpserts` / `carRemoved` no delta): a vaga, a cor e o tamanho de cada carro e a ida em
+curso. `car_layer.gd` desenha um nó por carro com duas superfícies e senta o motorista no banco. O cliente só interpola entre
+as células que o motor deu; nada decide. O carro que busca móvel segue em `home_freight_layer.gd`.
+
+Para ver: passo `streetcar` em `--steps` (`streetcar:wait` espera um carro andar; `streetcar:4,4` segue o da casa 4 a 4 m).
+
+## Limites
+- Um carro por casa e uma pessoa por ida: não há carona nem congestionamento.
+- O jogador não escolhe ir a pé quando o carro está livre: a regra é a mesma do NPC.

@@ -253,6 +253,23 @@ public class DailyCar296Tests
 
     // ------------------------------------------------------------------------------------------------ o que pode dar errado
 
+    /// <summary>#835: a cabine abriga do frio como um prédio (quem busca o móvel ao volante ou de carona anda na rua do mapa); a pé, sente o tempo da rua.</summary>
+    [Theory]
+    [InlineData(HomeFreight.DriveAction, true)]
+    [InlineData(HomeHaulTrip.RideAction, true)]
+    [InlineData(HomeHaulTrip.WalkAction, false)]
+    public void The_cabin_shelters_from_the_cold(string action, bool sheltered)
+    {
+        var run = Couple(body: false, 7, 275);
+        var (world, marina) = (run.World, run.Marina);
+        var home = HomeOf(world, marina);
+        marina.MoveTo(HomeFreight.FrontOf(world, home)!.Value.Park, Ctx(world).CurrentTick);
+        marina.ExitBuilding();
+        double street = Wardrobe.FeltC(world, marina)!.Value;
+        marina.SetBodyTask(new BodyTask(action, Now(world), Now(world) + 10 * Minute) { Building = home.Id.Value });
+        Assert.Equal(sheltered ? Wardrobe.Rules(world)!.Moments.IndoorC : 0, Wardrobe.FeltC(world, marina)!.Value - street, 6);
+    }
+
     [Fact]
     public void The_car_comes_home_even_if_the_driver_does_not()
     {
