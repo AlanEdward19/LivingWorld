@@ -451,7 +451,7 @@ public class UnionLifeTests
         new UnionSystem().Tick(world, Ctx(world, sink));
 
         Assert.EndsWith(outcome, Assert.Single(sink.Events, e => e.Kind == WorldEventKind.AffairDiscovered).Payload);
-        Assert.Equal((conducted, conducted, true), (wife.Spouse == husband.Id, husband.Health == 100, wife.Union!.Grievance > 0));
+        Assert.Equal((conducted, conducted, conducted), (wife.Spouse == husband.Id, husband.Health == 100, wife.Union!.Grievance > 0)); // a separação zera a mágoa: só quem continua casada a guarda
     }
 
     /// <summary>#923: meses conduzido não empilham casamentos vencidos: há sempre um só marcado, à frente, e solto o corpo ele acontece dentro de um mês.</summary>
