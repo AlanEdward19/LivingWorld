@@ -445,4 +445,21 @@ public enum WorldEventKind
 
     /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId|x|y</c>.</summary>
     StructureDamaged,
+
+    /// <summary>#166: o povo reconheceu uma doença que não existia (terceiro caso) — payload:
+    /// <c>doencaId|nome|origem|maeId (vazio = nenhuma)|especie (vazio = nenhuma)|cidadeId</c> (origem: Mutation, Animal).</summary>
+    DiseaseEmerged,
+
+    /// <summary>#166: a doença nova circula há anos: é da terra — payload: <c>doencaId|nome|casos|mortes</c>.</summary>
+    DiseaseBecameEndemic,
+
+    /// <summary>#166: uma doença que o mundo criou deixou de existir — payload: <c>doencaId|nome|casos|mortes|diasQueDurou</c>.</summary>
+    DiseaseExtinct,
+
+    /// <summary>#166: alguém de fora do mundo (console, cenário) soltou uma doença nele — payload:
+    /// <c>doencaId|nome|cidadeId|npcId,npcId…</c>.</summary>
+    DiseaseIntroduced,
+
+    /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doencaId</c>.</summary>
+    HouseholdQuarantined,
 }

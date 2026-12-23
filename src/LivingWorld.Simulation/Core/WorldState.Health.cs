@@ -10,6 +10,7 @@ public sealed partial class WorldState
 {
     // Derivado (fora do hash): quem está cuidando de um doente, ordenado por id, refeito quando as infecções mudam.
     private long[] _caregivers = [];
+    private long[] _closedHouses = []; // #166: casas fechadas por medo da doença
     private int _caregiversVersion = -1;
     private int _infectionsVersion;
 
@@ -60,6 +61,13 @@ public sealed partial class WorldState
     {
         int index = LowerBound(_infections, npc.Value, int.MinValue, static i => (i.Npc.Value, i.Disease));
         return index < _infections.Count && _infections[index].Npc == npc ? index : -1;
+    }
+
+    /// <summary>Primeira posição em <see cref="Immunities"/> do NPC; −1 se não tem.</summary>
+    public int FirstImmunityIndex(NpcId npc)
+    {
+        int index = LowerBound(_immunities, npc.Value, int.MinValue, static i => (i.Npc.Value, i.Disease));
+        return index < _immunities.Count && _immunities[index].Npc == npc ? index : -1;
     }
 
     /// <summary>Primeira posição com chave ≥ (npc, doença) numa lista ordenada, sem alocar (consulta por NPC por dia).</summary>
@@ -116,17 +124,25 @@ public sealed partial class WorldState
     public bool IsCaregiver(NpcId npc)
     {
         if (_infections.Count == 0) return false;
-        if (_caregiversVersion != _infectionsVersion)
+        RefreshSickIndex();
+        return _caregivers.Length > 0 && Array.BinarySearch(_caregivers, npc.Value) >= 0;
+    }
+
+    private void RefreshSickIndex()
+    {
+        if (_caregiversVersion == _infectionsVersion) return;
+        List<long>? ids = null, houses = null;
+        foreach (var infection in _infections)
         {
-            var ids = new List<long>();
-            foreach (var infection in _infections)
-                if (infection is { Symptomatic: true, Bedridden: true, Caregiver: { } who }) ids.Add(who.Value);
-            ids.Sort();
-            _caregivers = ids.ToArray();
-            _caregiversVersion = _infectionsVersion;
+            if (infection is { Symptomatic: true, Bedridden: true, Caregiver: { } who }) (ids ??= []).Add(who.Value);
+            if (infection.ClosedHouse is { } home) (houses ??= []).Add(home);
         }
 
-        return _caregivers.Length > 0 && Array.BinarySearch(_caregivers, npc.Value) >= 0;
+        ids?.Sort();
+        houses?.Sort();
+        _caregivers = ids?.ToArray() ?? [];
+        _closedHouses = houses?.ToArray() ?? [];
+        _caregiversVersion = _infectionsVersion;
     }
 
     private void TouchInfections()

@@ -40,6 +40,11 @@ public static class SignificanceCalculator
             [WorldEventKind.Disease] = 0.8,
             [WorldEventKind.OutbreakStarted] = 0.7,
             [WorldEventKind.OutbreakEnded] = 0.6,
+            [WorldEventKind.DiseaseEmerged] = 0.75, // #166
+            [WorldEventKind.DiseaseBecameEndemic] = 0.6,
+            [WorldEventKind.DiseaseExtinct] = 0.5,
+            [WorldEventKind.DiseaseIntroduced] = 0.75,
+            [WorldEventKind.HouseholdQuarantined] = 0.35,
             [WorldEventKind.Accident] = 0.8,
             [WorldEventKind.OldAge] = 0.85,
             [WorldEventKind.TheftDiscovered] = 0.4,

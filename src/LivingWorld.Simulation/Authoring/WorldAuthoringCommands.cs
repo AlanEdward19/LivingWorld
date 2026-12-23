@@ -184,6 +184,10 @@ public sealed class WorldAuthoringService(IWorldEventSink sink)
     public Result<AuthoredWorkplaceCreated> CreateWorkplace(WorldState world, JsonObject body) =>
         WorldAuthoringCommands.CreateWorkplace(world, Context(world, sink), body);
 
+    /// <summary>#166: solta uma doença (conhecida ou nova) numa pessoa, cidade ou região. Recusa não escreve nada.</summary>
+    public Result<Health.DiseaseIntroduced> IntroduceDisease(WorldState world, LivingWorld.Domain.Health.DiseaseIntroduction request) =>
+        Health.DiseaseIntroductions.Apply(world, Context(world, sink), request);
+
     public Result<Unit> ForceAction(WorldState world, NpcId npcId, ActionType action) =>
         Run(world, "action", ctx => WorldAuthoringCommands.ForceAction(world, ctx, npcId, action));
 }

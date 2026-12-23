@@ -31,6 +31,9 @@ public class GoldenHashesTests
             new("default", 43, 3650, ScenarioRunner.RunAndHash(43, 3650).Item1),
             new("default", 42, 100, ScenarioRunner.RunAndHash(42, 100).Item1),
             new("default", 42, 17280, ScenarioRunner.RunAndHash(42, 17280).Item1), // 2 anos
+            // #166: sem doença nova o mundo é o de antes: gravado com o hash que a main tinha no default
+            new(ScenarioRunner.DiseaseEvolutionOff, 42, 3650, ScenarioRunner.RunAndHash(42, 3650, ScenarioRunner.DiseaseEvolutionOff).Item1),
+            new(ScenarioRunner.DiseaseEvolutionOff, 42, 17280, ScenarioRunner.RunAndHash(42, 17280, ScenarioRunner.DiseaseEvolutionOff).Item1),
             // #161: com as regras dela desligadas o mundo é o de antes: gravado com o hash que a main tinha no default
             new(ScenarioRunner.ReproductionExtrasOff, 42, 3650, ScenarioRunner.RunAndHash(42, 3650, ScenarioRunner.ReproductionExtrasOff).Item1),
             new(ScenarioRunner.ReproductionExtrasOff, 42, 17280, ScenarioRunner.RunAndHash(42, 17280, ScenarioRunner.ReproductionExtrasOff).Item1),

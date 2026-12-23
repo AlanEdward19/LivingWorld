@@ -62,6 +62,11 @@ public static class EventInvolvementReader
             WorldEventKind.LeavingsCollected => new(LeavingId: L(0), SubjectId: L(1), OtherId: L(2), Amount: L(3), Outcome: S(5)),
             WorldEventKind.Hired or WorldEventKind.Fired => new(SubjectId: L(0), WorkplaceId: L(1)),
             WorldEventKind.OutbreakStarted => new(SubjectId: L(1), CityId: S(2)),
+            // #166: a doença não é gente: o nome vai no desfecho e quem adoeceu ou decidiu, como pessoa
+            WorldEventKind.DiseaseEmerged => new(Outcome: S(1), Motive: S(2), CityId: S(5)),
+            WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => new(Outcome: S(1), Amount: L(2)),
+            WorldEventKind.DiseaseIntroduced => new(Outcome: S(1), CityId: S(2)),
+            WorldEventKind.HouseholdQuarantined => new(HouseholdId: L(0), SubjectId: L(1), OtherId: L(2)),
             WorldEventKind.ProfitDrawn or WorldEventKind.WorkplaceBankrupt => new(WorkplaceId: L(0), SubjectId: L(1), Amount: L(2)),
             WorldEventKind.VentureFounded => new(WorkplaceId: L(0), SubjectId: L(1)),
             // AD-184: eventos de obra com o id da obra, a cidade e o que ela levanta (a célula vai na posição do evento)

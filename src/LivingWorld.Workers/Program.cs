@@ -113,6 +113,16 @@ if (args.Length is 3 or 4 && args[0] == "hash")
     return 0;
 }
 
+// #166: as doenças que nasceram no mundo (mutação e salto de bicho), em ordem, com todos os parâmetros. O teste de dois processos
+// exige o mesmo texto. `dotnet <dll> disease-ledger <seed> <ticks>`.
+if (args.Length == 3 && args[0] == "disease-ledger")
+{
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]));
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(world.Diseases));
+    return 0;
+}
+
 // SHA-256 do bloco binário posicional (formato v2) do mundo depois de <ticks>: o teste de dois processos exige bytes
 // idênticos. `dotnet <dll> snapshot-bytes <seed> <ticks>`.
 if (args.Length == 3 && args[0] == "snapshot-bytes")
