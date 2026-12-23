@@ -42,6 +42,9 @@ public sealed record RingSystem(double InnerKm, double OuterKm, double Opacity, 
 /// <summary>Cinturão: faixa, contagem e semente; o cliente semeia as pedras, a rota nunca as lista.</summary>
 public sealed record AsteroidBelt(string Id, string Kind, double InnerKm, double OuterKm, double InclinationDeg, int Count, uint Seed);
 
+/// <summary>Uma faixa de sorteio do dado.</summary>
+public readonly record struct Span(double Min, double Max);
+
 /// <summary>#688 (ADR-0067): como nasce um sistema em volta de uma estrela. Números e fontes em <c>docs/domain/cosmos-physics.md</c>.</summary>
 public sealed record PlanetaryRules
 {
@@ -80,6 +83,8 @@ public sealed record PlanetaryRules
     public double RockyRadiusExponent { get; init; } = 0.27;
     public double GasRadiusEarths { get; init; } = 11;
     public double IceRadiusEarths { get; init; } = 3.9;
+    public Span GasRadiusSpread { get; init; } = new(0.85, 1.15);
+    public Span IceRadiusSpread { get; init; } = new(0.9, 1.1);
 
     /// <summary>Densidade (kg/m³) dos corpos pequenos de gelo e rocha (anões, luas).</summary>
     public double IcyDensity { get; init; } = 1900;
@@ -88,19 +93,60 @@ public sealed record PlanetaryRules
     public double MaxInclinationDeg { get; init; } = 4;
     public double Albedo { get; init; } = 0.3;
 
+    /// <summary>O anão tem a órbita mais solta: tantas vezes a excentricidade e a inclinação dos outros.</summary>
+    public double DwarfOrbitLooseness { get; init; } = 2;
+
+    /// <summary>Rotação (horas); o rochoso mais perto que <see cref="TidalLockAu"/> × massa da estrela tem um lado só virado para ela.</summary>
+    public Span SpinHours { get; init; } = new(8, 60);
+    public double TidalLockAu { get; init; } = 0.25;
+
+    /// <summary>Inclinação do eixo (graus), e a dos poucos que uma colisão tombou.</summary>
+    public Span TiltDeg { get; init; } = new(0, 35);
+    public double ToppledChance { get; init; } = 0.1;
+    public Span ToppledTiltDeg { get; init; } = new(45, 178);
+
     /// <summary>Luas maiores: média do rochoso e do gigante, teto, e massa em relação ao planeta.</summary>
     public double RockyMeanMoons { get; init; } = 0.4;
     public double GiantMeanMoons { get; init; } = 5;
     public int MaxMoons { get; init; } = 10;
     public double MoonMassRatioMin { get; init; } = 1e-7;
     public double MoonMassRatioMax { get; init; } = 2e-4;
+    public double RockyMoonMassRatioMax { get; init; } = 0.02;
+
+    /// <summary>Primeira lua (raios do planeta), a razão entre luas vizinhas e a maior excentricidade.</summary>
+    public Span FirstMoonRadii { get; init; } = new(4, 9);
+    public Span MoonSpacing { get; init; } = new(1.45, 2.1);
+    public double MoonMaxEccentricity { get; init; } = 0.03;
 
     /// <summary>Lua mais longe que esta fração do raio de Hill escapa.</summary>
     public double HillShare { get; init; } = 0.4;
     public double RingChance { get; init; } = 0.5;
+
+    /// <summary>Borda de dentro e de fora do anel (raios do planeta; o limite de Roche fica perto de 2,4), opacidade e cor.</summary>
+    public Span RingInnerRadii { get; init; } = new(1.2, 1.5);
+    public Span RingOuterRadii { get; init; } = new(1.8, 2.4);
+    public Span RingOpacity { get; init; } = new(0.1, 0.9);
+    public string GasRingColor { get; init; } = "#d8c7a3";
+    public string IceRingColor { get; init; } = "#9aa7b0";
     public double BeltChance { get; init; } = 0.6;
     public int BeltMaxCount { get; init; } = 4000;
+
+    /// <summary>O cinturão de asteroides vai de tantas vezes a órbita de dentro a tantas vezes a do gigante; o de gelo, em vezes a última órbita.</summary>
+    public Span AsteroidBeltShare { get; init; } = new(1.1, 0.65);
+    public Span IceBeltShare { get; init; } = new(1.2, 2);
+    public Span BeltInclinationDeg { get; init; } = new(3, 15);
+
+    /// <summary>Cometas: média e teto, periélio e semieixo (UA × √massa da estrela), raio, densidade, inclinação, rotação e a magnitude absoluta de
+    /// um núcleo de 1 km (o de Halley, 5,5 km, dá ~5,3).</summary>
     public double MeanComets { get; init; } = 3;
+    public int MaxComets { get; init; } = 12;
+    public Span CometPeriapsisAu { get; init; } = new(0.2, 3);
+    public Span CometAxisAu { get; init; } = new(3, 60);
+    public Span CometRadiusKm { get; init; } = new(0.5, 12);
+    public double CometDensity { get; init; } = 600;
+    public double CometMaxInclinationDeg { get; init; } = 175;
+    public Span CometSpinHours { get; init; } = new(5, 60);
+    public double CometAbsoluteMagnitude { get; init; } = 9;
 
     /// <summary>A gravidade segura um gás se a velocidade de escape é esta vez a velocidade térmica dele.</summary>
     public double RetentionFactor { get; init; } = 9;

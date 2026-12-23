@@ -239,6 +239,35 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#688: o preset antigo e nunca editado (região de 5 células, sem ritmo, clima nem hora de começo de hoje) também ganha o universo, e a
+    /// região dele fica como estava.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_the_universe_to_an_old_preset_nobody_edited()
+    {
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        foreach (var key in new[] { "Cosmos", "StartHour", "Climate", "Rhythm" }) old.Remove(key);
+        old["RoutineSlots"] = new JsonArray();
+        old["RegionSize"] = 5;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!;
+        Assert.NotNull(upgraded["Cosmos"]);
+        Assert.Equal(5, (int)upgraded["RegionSize"]!);
+    }
+
     /// <summary>#688: o preset que alguém editou, mesmo guardado com o nome do preset, não é regravado para ganhar o universo.</summary>
     [Fact]
     public void SeedIfEmpty_does_not_give_the_universe_to_a_preset_someone_edited()

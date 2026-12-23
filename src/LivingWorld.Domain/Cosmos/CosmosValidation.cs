@@ -90,7 +90,7 @@ public static partial class CosmosValidation
             ?? In("Planets.MoonMassRatioMin", p.MoonMassRatioMin, 1e-12, 0.02) ?? In("Planets.MoonMassRatioMax", p.MoonMassRatioMax, p.MoonMassRatioMin, 0.1)
             ?? In("Planets.HillShare", p.HillShare, 0, 0.5) ?? In("Planets.RingChance", p.RingChance, 0, 1) ?? In("Planets.BeltChance", p.BeltChance, 0, 1)
             ?? In("Planets.BeltMaxCount", p.BeltMaxCount, 10, 100_000) ?? In("Planets.MeanComets", p.MeanComets, 0, 12)
-            ?? In("Planets.RetentionFactor", p.RetentionFactor, 0.1, 1000)) is { } error) return error;
+            ?? In("Planets.RetentionFactor", p.RetentionFactor, 0.1, 1000) ?? Spans(p)) is { } error) return error;
         if (p.Layers.Count == 0) return "Planets.Layers: vazio";
         for (int i = 0; i < p.Layers.Count; i++)
             if (!(p.Layers[i].UpToScaleHeights > (i == 0 ? 0 : p.Layers[i - 1].UpToScaleHeights))) return $"Planets.Layers[{i}].UpToScaleHeights: precisa crescer";
@@ -104,6 +104,25 @@ public static partial class CosmosValidation
         }
         return null;
     }
+
+    private static string? Spans(PlanetaryRules p) =>
+        In("Planets.GasRadiusSpread", p.GasRadiusSpread, 0.1, 10) ?? In("Planets.IceRadiusSpread", p.IceRadiusSpread, 0.1, 10)
+        ?? In("Planets.DwarfOrbitLooseness", p.DwarfOrbitLooseness, 0, 2) ?? In("Planets.SpinHours", p.SpinHours, 0.5, 1e5)
+        ?? In("Planets.TidalLockAu", p.TidalLockAu, 0, 100) ?? In("Planets.TiltDeg", p.TiltDeg, 0, 180) ?? In("Planets.ToppledChance", p.ToppledChance, 0, 1)
+        ?? In("Planets.ToppledTiltDeg", p.ToppledTiltDeg, 0, 180) ?? In("Planets.RockyMoonMassRatioMax", p.RockyMoonMassRatioMax, p.MoonMassRatioMin, 0.1)
+        ?? In("Planets.FirstMoonRadii", p.FirstMoonRadii, 2.5, 1000) ?? In("Planets.MoonSpacing", p.MoonSpacing, 1.1, 10)
+        ?? In("Planets.MoonMaxEccentricity", p.MoonMaxEccentricity, 0, 0.45) ?? In("Planets.RingInnerRadii", p.RingInnerRadii, 1, 100)
+        ?? In("Planets.RingOuterRadii", p.RingOuterRadii, p.RingInnerRadii.Max, 100) ?? In("Planets.RingOpacity", p.RingOpacity, 0, 1)
+        ?? (Color(p.GasRingColor) is { } gas ? $"Planets.GasRingColor: {gas}" : Color(p.IceRingColor) is { } ice ? $"Planets.IceRingColor: {ice}" : null)
+        ?? In("Planets.AsteroidBeltShare.Min", p.AsteroidBeltShare.Min, 1, 10) ?? In("Planets.AsteroidBeltShare.Max", p.AsteroidBeltShare.Max, 0.01, 1)
+        ?? In("Planets.IceBeltShare", p.IceBeltShare, 1, 1000) ?? In("Planets.BeltInclinationDeg", p.BeltInclinationDeg, 0, 90)
+        ?? In("Planets.MaxComets", p.MaxComets, 0, 100) ?? In("Planets.CometPeriapsisAu", p.CometPeriapsisAu, 1e-3, 1000)
+        ?? In("Planets.CometAxisAu", p.CometAxisAu, 1e-3, 1e5) ?? In("Planets.CometRadiusKm", p.CometRadiusKm, 0.01, 1000)
+        ?? In("Planets.CometDensity", p.CometDensity, 10, 20_000) ?? In("Planets.CometMaxInclinationDeg", p.CometMaxInclinationDeg, 0, 180)
+        ?? In("Planets.CometSpinHours", p.CometSpinHours, 0.1, 1e5) ?? In("Planets.CometAbsoluteMagnitude", p.CometAbsoluteMagnitude, -10, 30);
+
+    private static string? In(string field, Span s, double min, double max) =>
+        In($"{field}.Min", s.Min, min, max) ?? In($"{field}.Max", s.Max, min, max) ?? Order(field, s.Min, s.Max);
 
     private static string? Air(string at, IReadOnlyList<GasShare> gases, IReadOnlyList<string> colors)
     {
