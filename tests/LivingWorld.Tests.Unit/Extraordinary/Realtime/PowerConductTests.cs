@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
@@ -183,6 +184,32 @@ public class PowerConductTests
         if (reaction.StartsWith("awe", StringComparison.Ordinal)) Assert.True(after.Joy > before.Joy);
         if (reaction.StartsWith("hostility", StringComparison.Ordinal)) Assert.True(after.Anger > before.Anger && grudge is not null && infamy > 0);
         else Assert.Null(grudge);
+    }
+
+    /// <summary>Fase 16: a mesma semente, o mesmo poder e as mesmas pessoas; só o costume muda, e o sentimento por quem porta o poder vai para lados contrários.</summary>
+    [Fact]
+    public void The_same_power_in_the_same_world_pulls_opposite_cultures_in_opposite_directions()
+    {
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            double admired = Affection(seed, "awe:80"), hated = Affection(seed, "hostility:80");
+            Assert.True(admired > 0 && hated < 0, $"semente {seed}: quem admira {admired:0.###}, quem odeia {hated:0.###}");
+        }
+
+        static double Affection(ulong seed, string reaction)
+        {
+            var a = Of(seed, Power("lume", "\"energy.restore:5\"", extra: "\"Energy\": { \"Max\": 50, \"Start\": 0.5 }, " + Seen), "lume", apart: 6, block: City(reaction));
+            var at = PlayerGround.PoseOf(a.World, a.Hero);
+            var witness = a.World.Npcs.First(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.Household != a.Hero.Household);
+            Place(a.World, witness, new CellCoord(at.X + 1, at.Y));
+            witness.SetCurrentActionAtMs(ActionType.Idle, a.World.CurrentDate.TotalMilliseconds);
+            var key = new RelationshipKey(witness.Id, a.Hero.Id);
+            var known = a.World.GetOrCreateRelationship(key, 0);
+            for (int i = 0; i < 10; i++) known.ApplyEvent(RelationshipEventType.Help, a.World.FamilyRules); // conhecidos de antes: há o que ganhar e o que perder
+            double before = known.Affection;
+            Assert.True(a.Service.UsePower(a.World, "alan", "lume", null, null, null).Value!.Applied);
+            return a.World.Relationships[key].Affection - before;
+        }
     }
 
     [Fact]
