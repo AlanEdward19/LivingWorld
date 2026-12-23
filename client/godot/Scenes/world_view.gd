@@ -193,6 +193,11 @@ func bind(p_store, p_labels) -> void:
 			_rebuild_cities())
 	store.buildings_changed.connect(_on_buildings_changed)
 	store.building_removed.connect(buildings.remove)
+	buildings.all_drawn.connect(func(): # #695
+		if building_labels.labels.size() != buildings.nodes.size():
+			_relabel()
+		else:
+			building_labels.settle(buildings.nodes))
 	store.works_changed.connect(_on_works_changed)
 	buildings.work_of = func(id: int) -> Dictionary: return Works.of_building(store, id)
 	store.processes_changed.connect(_rebuild_processes)
@@ -431,7 +436,7 @@ func _on_buildings_changed(ids: Array) -> void:
 		return
 	for id in ids:
 		if store.buildings.has(id):
-			buildings.upsert(store.buildings[id], store.building_states.get(id, {}))
+			buildings.redraw(store.buildings[id], store.building_states.get(id, {}))
 	_mark_ground()
 	_relabel()
 

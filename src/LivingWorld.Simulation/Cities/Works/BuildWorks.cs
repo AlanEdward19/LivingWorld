@@ -206,7 +206,8 @@ public static class BuildWorks
         {
             if (b.City != city.Id || b.UnderWork is not null || b.Position is not { } at || (world.CityRules.Enabled && !bounds.Contains(at))
                 || !IsHouseType(world, b.BuildingTypeId)) continue;
-            if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)) continue;
+            if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)
+                || LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id)) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
             double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b);
