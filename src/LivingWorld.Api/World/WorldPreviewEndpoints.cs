@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using LivingWorld.Api.Packs;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Shared;
@@ -11,7 +12,7 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Api.World;
 
-public sealed record PreviewWorldRequest(string ScenarioJson);
+public sealed record PreviewWorldRequest(string ScenarioJson, IReadOnlyList<string>? PackIds = null);
 
 public sealed record PreviewCell(int X, int Y, int Terrain, int Biome, int Altitude, bool HasWater, IReadOnlyList<int> Resources);
 
@@ -35,11 +36,14 @@ public sealed record PreviewWorldResponse(
 /// (#539: os locais de trabalho saem de um <see cref="WorldState"/> descartável, montado só até eles).</summary>
 public static class WorldPreviewEndpoints
 {
-    public static void MapWorldPreviewEndpoints(this WebApplication app)
+    public static void MapWorldPreviewEndpoints(this WebApplication app, PackLibrary packs)
     {
         app.MapPost("/worlds/preview", (PreviewWorldRequest request) =>
         {
-            var result = MapScenarioLoader.Load(request.ScenarioJson);
+            var packed = packs.Apply(request.ScenarioJson, request.PackIds); // #106: a recusa do pacote já aparece na prévia
+            if (!packed.IsSuccess) return Results.BadRequest(packed.Error);
+            string scenario = packed.Value!.Json;
+            var result = MapScenarioLoader.Load(scenario);
             if (!result.IsSuccess) return Results.BadRequest(result.Error);
 
             var map = result.Value!;
@@ -53,7 +57,7 @@ public static class WorldPreviewEndpoints
                 .ToArray();
 
             return Results.Ok(new PreviewWorldResponse(map.Width, map.Height, cells, settlements, MapSpatialHash.Compute(map),
-                PlacedWorkplaces(request.ScenarioJson)));
+                PlacedWorkplaces(scenario)));
         });
     }
 

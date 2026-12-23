@@ -1,7 +1,7 @@
 extends RefCounted
 ## Roteiro de capturas do MENU (o `--steps` comum pula o menu e vai ao mundo). Começa com `menu`:
 ##   godot --path client/godot -- --steps "menu;wait:2;shot:/tmp/titulo.png;new;wait:2;step:3;wait:2;shot:/tmp/mapa.png;quit"
-## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) ·
+## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) ·
 ##         custom (Personalizar) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
 ##         play (entra no mundo; os passos seguintes são do jogo, ver dev_steps.gd) · quit.
 ## AD-175 (teste de verdade pelo play.sh): create (cria o mundo do assistente sem esperar, para fotografar o carregamento) ·
@@ -56,6 +56,8 @@ static func run(boot: Node, steps: Array) -> void:
 			"period": # #529: `period:grande-metropole` escolhe o preset do Novo mundo pelo id (vila-pequena, cidade-media, grande-metropole)
 				if not await ReelSteps.choose_period(boot, arg):
 					return
+			"pack":
+				menu.wizard.pack_picker.toggle(arg, true)
 			"custom":
 				await menu.wizard.go_to(menu.wizard.CUSTOM_STEP)
 			"worlds":

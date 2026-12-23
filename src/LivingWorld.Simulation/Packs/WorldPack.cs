@@ -53,7 +53,7 @@ public sealed record WorldPack(
 
         foreach (var (key, value) in blocks)
         {
-            if (registry.Find(key) is null) return Fail(label, $"blocks.{key}: bloco não suportado (use {string.Join(", ", registry.Blocks.Select(b => b.Id))})");
+            if (registry.Find(key) is null) return Fail(label, $"blocks.{key}: bloco não suportado ({ScenarioPackBlocks.NotForPacks.GetValueOrDefault(key, "a lista está em docs/domain/packs.md")})");
             if (value is null) return Fail(label, $"blocks.{key}: vazio");
         }
 

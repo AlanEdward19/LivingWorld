@@ -1,0 +1,140 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LivingWorld.Api.Packs;
+using LivingWorld.Api.World;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
+using LivingWorld.Tests.Integration.World;
+using LivingWorld.Tests.Shared;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LivingWorld.Tests.Integration.Packs;
+
+/// <summary>#106: escolher pacotes ao criar o mundo, pela API.</summary>
+public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
+{
+    private const string Example = "vigia-do-farol";
+    private readonly LivingWorldApiFactory _factory;
+
+    public PackEndpointsTests(LivingWorldApiFactory factory) => _factory = factory;
+
+    private WorldState Current => _factory.Services.GetRequiredService<WorldHost>().Current;
+
+    [Fact]
+    public async Task The_list_says_what_each_pack_is_and_what_it_touches()
+    {
+        var packs = JsonNode.Parse(await _factory.CreateClient().GetStringAsync("/packs"))!.AsArray();
+
+        var pack = packs.Single(p => (string)p!["id"]! == Example)!;
+        Assert.True((bool)pack["builtIn"]!);
+        Assert.Null(pack["error"]);
+        Assert.Equal(["Extraordinary", "Presentation"], pack["blocks"]!.AsArray().Select(b => (string)b!));
+        Assert.NotEmpty((string)pack["description"]!);
+    }
+
+    [Fact]
+    public async Task A_world_created_with_a_pack_carries_its_content_and_says_so()
+    {
+        var client = _factory.CreateClient();
+        var scenario = WorldCreateEndpointsTests.FullValidScenario(seed: 10601).ToJsonString();
+
+        var created = await client.PostAsJsonAsync("/worlds/create", new CreateWorldRequest(scenario, "Farol", PackIds: [Example]));
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+
+        Assert.Contains(Current.Extraordinary.Descriptors, d => d.Id == "lume-do-farol");
+        var info = JsonNode.Parse(await client.GetStringAsync("/world/info"))!;
+        Assert.Equal("""[{"id":"vigia-do-farol","version":1,"name":"Vigia do Farol"}]""", System.Text.RegularExpressions.Regex.Unescape(info["packs"]!.ToJsonString()));
+        var catalog = JsonNode.Parse(await client.GetStringAsync("/extraordinary/presentation"))!;
+        Assert.Equal(["lume-aura", "lume-pulso"], catalog["effects"]!.AsArray().Select(e => (string)e!["id"]!));
+        Assert.Equal("lume-aura", (string)catalog["forms"]![0]!["auraId"]!);
+
+        // e o mundo comum continua sem nada disso
+        await client.PostAsJsonAsync("/worlds/create", new CreateWorldRequest(WorldCreateEndpointsTests.FullValidScenario(seed: 10602).ToJsonString(), "Comum"));
+        Assert.Null(Current.Packs);
+        Assert.Equal("""{"effects":[],"forms":[]}""", await client.GetStringAsync("/extraordinary/presentation"));
+        Assert.Equal("[]", JsonNode.Parse(await client.GetStringAsync("/world/info"))!["packs"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_refused_pack_creates_nothing_and_the_open_world_stays()
+    {
+        var client = _factory.CreateClient();
+        var scenario = WorldCreateEndpointsTests.FullValidScenario(seed: 10603);
+        scenario["Extraordinary"] = JsonNode.Parse("""
+            {"Enabled":true,"Descriptors":[{"Id":"lume-do-farol","Source":"x","Effects":["npc.health:+1"],"Mode":"Active","Reliability":"Guaranteed"}]}
+            """);
+        var before = Current;
+
+        foreach (var (ids, expected) in new[]
+        {
+            (new[] { Example }, "pacote 'vigia-do-farol': blocks.Extraordinary.Descriptors[0].Id: 'lume-do-farol' já existe"),
+            (["nao-existe"], "pacote 'nao-existe': não encontrado"),
+            (["../../etc"], "pacote '../../etc': não encontrado"),
+        })
+        {
+            foreach (var route in new[] { "/worlds/create", "/worlds/preview" })
+            {
+                var refused = await client.PostAsJsonAsync(route, new { scenarioJson = scenario.ToJsonString(), name = "Não", packIds = ids });
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Contains(expected, System.Text.RegularExpressions.Regex.Unescape(await refused.Content.ReadAsStringAsync()));
+            }
+        }
+
+        Assert.Same(before, Current);
+        Assert.DoesNotContain("Não", await client.GetStringAsync("/worlds"));
+    }
+
+    [Fact]
+    public async Task The_background_creation_takes_the_same_packs()
+    {
+        var client = _factory.CreateClient();
+        var scenario = WorldCreateEndpointsTests.FullValidScenario(seed: 10604).ToJsonString();
+
+        var accepted = await client.PostAsJsonAsync("/worlds/create/async", new CreateWorldRequest(scenario, "Farol 2", PackIds: [Example]));
+        string url = (string)JsonNode.Parse(await accepted.Content.ReadAsStringAsync())!["statusUrl"]!;
+        JsonNode job;
+        do
+        {
+            await Task.Delay(50);
+            job = JsonNode.Parse(await client.GetStringAsync(url))!;
+        } while (!(bool)job["done"]!);
+
+        Assert.False((bool)job["failed"]!, job.ToJsonString());
+        Assert.Equal(Example, Assert.Single(Current.Packs!).Id);
+    }
+
+    [Fact]
+    public void The_player_folder_is_read_on_each_request_and_a_bad_file_only_marks_itself()
+    {
+        string root = Directory.CreateTempSubdirectory("lw-packs-").FullName;
+        try
+        {
+            var library = new PackLibrary(root);
+            int builtIn = library.All().Count;
+            void Write(string folder, string json)
+            {
+                Directory.CreateDirectory(Path.Combine(root, folder));
+                File.WriteAllText(Path.Combine(root, folder, "pack.json"), json);
+            }
+            string Theft(string id) => $$"""{"format":1,"id":"{{id}}","version":3,"name":"Meu","blocks":{"Theft":{"Enabled":false} } }""";
+
+            Write("meu", Theft("meu"));
+            Write("quebrado", "{");
+            Write("clone", Theft(Example)); // o id de um pacote do jogo não pode ser tomado
+            Directory.CreateDirectory(Path.Combine(root, "vazia"));
+
+            var mine = library.All().Skip(builtIn).ToList();
+            Assert.Equal(["clone", "meu", "quebrado"], mine.Select(e => e.Id));
+            Assert.Equal(3, mine[1].Pack!.Version);
+            Assert.Contains("já é de outro pacote", mine[0].Error);
+            Assert.StartsWith("pacote 'quebrado': JSON inválido", mine[2].Error);
+            Assert.True(library.Resolve(["meu"]).IsSuccess);
+            Assert.Equal(mine[2].Error, library.Resolve(["meu", "quebrado"]).Error);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}

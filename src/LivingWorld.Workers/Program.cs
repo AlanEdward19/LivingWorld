@@ -75,6 +75,10 @@ if (args.Length == 3 && args[0] == "famine-trace")
 if (args.Length is 3 or 4 && args[0] == "food-trace")
     return FoodTraceCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), args.Length == 4 ? args[3] : null);
 
+// #106 (ADR-0070): o mundo com pacotes, também para quem escreve um: `dotnet <dll> pack-hash <cenario.json> <horas> <pack.json>...`.
+if (args.Length >= 4 && args[0] == "pack-hash")
+    return PackHashCommand.Run(args[1], long.Parse(args[2]), args[3..]);
+
 // Sensor da issue #91: usa o mesmo carregador dos mundos criados pelo menu.
 if (args.Length == 3 && args[0] == "catalog-history-hash")
 {

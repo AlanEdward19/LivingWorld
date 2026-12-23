@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
-using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Unit.Cities;
 
 namespace LivingWorld.Tests.Unit.Packs;

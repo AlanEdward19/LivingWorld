@@ -443,7 +443,7 @@ public static class ObjectCatalogScenarioLoader
         return Result<IReadOnlyList<ObjectEffect>?>.Ok(list);
     }
 
-    internal static Result<ObjectPart> ParsePart(JsonNode? node, string at)
+    private static Result<ObjectPart> ParsePart(JsonNode? node, string at)
     {
         if (node is not JsonObject o) return Result<ObjectPart>.Fail($"{at}: objeto inválido");
         if (!TryString(o["shape"], out var kind) || Array.IndexOf(Shapes, kind) < 0)

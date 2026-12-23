@@ -25,15 +25,15 @@ public class PresentationLoaderTests
     [Fact]
     public void What_is_not_written_gets_a_default()
     {
-        var loaded = PresentationLoader.Load(Root("""[{"id":"x","kind":"burst","colors":["FFFFFF"],"sound":{"id":"s"},"camera":{}}]""", """[{"id":"f"}]""")).Value!;
+        var loaded = PresentationLoader.Load(Root("""[{"id":"x","kind":"burst","colors":["FFFFFF"],"sound":{},"camera":{}}]""", """[{"id":"f"}]""")).Value!;
 
         var effect = Assert.Single(loaded.Effects);
-        Assert.Equal((1.0, 1.0, 1.0, 0.0, 0.0, 0), (effect.Width, effect.Scale, effect.Intensity, effect.Noise, effect.Light, effect.DurationMs));
+        Assert.Equal((0.5, 1.0, 1.0, 0.4, 1.0, 900), (effect.Width, effect.Scale, effect.Intensity, effect.Noise, effect.Light, effect.DurationMs));
         Assert.Equal(["ffffff"], effect.Colors);
-        Assert.Equal(new EffectSound("s", "sine", 220, 0, 0, 0.5), effect.Sound);
+        Assert.Equal(new EffectSound("x", "sine", 160, 0, 0.3, 0.6), effect.Sound);
         Assert.Equal(new EffectCamera(0, 0, 0), effect.Camera);
         var form = Assert.Single(loaded.Forms);
-        Assert.Equal(1.0, form.Scale);
+        Assert.Equal(("f", 1.0), (form.Name, form.Scale));
         Assert.Null(form.AuraId);
         Assert.Empty(form.Parts);
     }
@@ -50,8 +50,8 @@ public class PresentationLoaderTests
     [InlineData("""{"id":"X y","kind":"aura","colors":["ffffff"]}""", "effects[0].id")]
     [InlineData("""{"id":"x","kind":"fogo","colors":["ffffff"]}""", "effects[0].kind")]
     [InlineData("""{"id":"x","kind":"aura","colors":[]}""", "effects[0].colors")]
-    [InlineData("""{"id":"x","kind":"aura","colors":["ffffff","#ff0000"]}""", "effects[0].colors[1]")]
-    [InlineData("""{"id":"x","kind":"aura","colors":["ffffff"],"width":0}""", "effects[0].width: número de 0.01 a 200")]
+    [InlineData("""{"id":"x","kind":"aura","colors":["ffffff","#ff00"]}""", "effects[0].colors[1]")]
+    [InlineData("""{"id":"x","kind":"aura","colors":["ffffff"],"width":0}""", "effects[0].width: número de 0.02 a 12")]
     [InlineData("""{"id":"x","kind":"aura","colors":["ffffff"],"noise":1.5}""", "effects[0].noise")]
     [InlineData("""{"id":"x","kind":"aura","colors":["ffffff"],"durationMs":1.5}""", "effects[0].durationMs")]
     [InlineData("""{"id":"x","kind":"aura","colors":["ffffff"],"brilho":1}""", "effects[0].brilho: campo desconhecido")]
@@ -69,12 +69,36 @@ public class PresentationLoaderTests
     [InlineData("""{"id":"f","auraId":"feixe"}""", "forms[0].auraId: 'feixe' não é um efeito de tipo aura")]
     [InlineData("""{"id":"f","scale":0}""", "forms[0].scale")]
     [InlineData("""{"id":"f","tint":"azul"}""", "forms[0].tint")]
-    [InlineData("""{"id":"f","outfit":{"style":99}}""", "forms[0].outfit.style")]
-    [InlineData("""{"id":"f","parts":[{"shape":"cone","size":[1],"color":"ffffff"}]}""", "forms[0].parts[0].shape")]
-    [InlineData("""{"id":"f","parts":[{"shape":"sphere","size":[1],"color":"ffffff","anchor":"asa"}]}""", "forms[0].parts[0].anchor")]
-    [InlineData("""{"id":"f","parts":[{"shape":"sphere","size":[1],"color":"ffffff","mesh":"x.glb"}]}""", "forms[0].parts[0].mesh: campo desconhecido")]
+    [InlineData("""{"id":"f","hair":{"lift":2}}""", "forms[0].hair.lift")]
+    [InlineData("""{"id":"f","glow":9}""", "forms[0].glow: número de 0 a 4")]
+    [InlineData("""{"id":"f","outfit":{"cor":"ffffff"}}""", "forms[0].outfit.cor: campo desconhecido")]
+    [InlineData("""{"id":"f","parts":[{"shape":"pirâmide"}]}""", "forms[0].parts[0].shape")]
+    [InlineData("""{"id":"f","parts":[{"shape":"sphere","size":[1]}]}""", "forms[0].parts[0].size: [x, y, z]")]
+    [InlineData("""{"id":"f","parts":[{"shape":"sphere","anchor":"asa"}]}""", "forms[0].parts[0].anchor")]
+    [InlineData("""{"id":"f","parts":[{"shape":"sphere","mirror":"sim"}]}""", "forms[0].parts[0].mirror")]
+    [InlineData("""{"id":"f","parts":[{"shape":"sphere","mesh":"x.glb"}]}""", "forms[0].parts[0].mesh: campo desconhecido")]
     public void A_broken_form_is_refused_with_the_path(string forms, string expected) =>
         Assert.Contains($"Presentation.{expected}", PresentationLoader.Load(Root("""[{"id":"feixe","kind":"beam","colors":["ffffff"]}]""", $"[{forms}]")).Error);
+
+    [Fact]
+    public void A_form_takes_the_short_and_the_full_writing()
+    {
+        // a escrita do interpretador do cliente (#692): "#" na cor, cabelo e brilho por objeto ou só pela cor, peças com giro e espelho
+        var forms = PresentationLoader.Load(Root("""[{"id":"brasa","kind":"aura","colors":["#ffc83d"]}]""", """
+            [{"id":"cheia","name":"Forma solar","scale":1.08,"tint":"#FFE2B0","hair":{"color":"#ffd54a","style":"spikes","lift":0.8,"glow":0.9},"eyes":"#35e0c8",
+              "glow":{"color":"#ffb52e","strength":0.35},"outfit":{"color":"#d8571c"},"auraId":"brasa",
+              "parts":[{"shape":"blade","anchor":"head","at":[0.09,0.15,0.02],"rot":[-12,0,-28],"size":[0.05,0.24,0.05],"color":"#e8dcc8","mirror":true}]},
+             {"id":"curta","hair":"2a1430","glow":2,"outfit":"2a2438"}]
+            """)).Value!.Forms;
+
+        Assert.Equal("ffe2b0", forms[0].Tint);
+        Assert.Equal(new FormHair("ffd54a", "spikes", 0.8, 0.9), forms[0].Hair);
+        Assert.Equal(new FormGlow("ffb52e", 0.35), forms[0].Glow);
+        var blade = Assert.Single(forms[0].Parts);
+        Assert.Equal(("blade", "head", true), (blade.Shape, blade.Anchor, blade.Mirror));
+        Assert.Equal([-12, 0, -28], blade.Rot);
+        Assert.Equal((new FormHair("2a1430", null, 0, 0), new FormGlow(null, 2), new FormOutfit("2a2438", 0)), (forms[1].Hair, forms[1].Glow, forms[1].Outfit));
+    }
 
     [Fact]
     public void An_invalid_block_stops_the_scenario()

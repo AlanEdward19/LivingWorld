@@ -1,27 +1,26 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Objects;
 
 namespace LivingWorld.Simulation.Packs.Presentation;
 
 /// <summary>Lê <c>Presentation.effects</c> e <c>Presentation.forms</c> do cenário (com ou sem pacote). Os outros campos do bloco são do menu
 /// (<c>Name</c>, <c>Era</c>, <c>Wardrobe</c>…) e não passam por aqui. Sem os dois, nulo: o mundo fica idêntico ao de antes.
-/// Campo desconhecido ou fora da faixa é recusado com o caminho dele.</summary>
+/// Campo desconhecido ou fora da faixa é recusado com o caminho dele. Faixas e padrões são os do interpretador do cliente (#692): o que passa aqui é desenhado como escrito.</summary>
 public static class PresentationLoader
 {
     public const string Block = "Presentation";
-    public const int MaxEffects = 500, MaxForms = 200, MaxParts = 64, MaxColors = 8;
+    public const int MaxEffects = 500, MaxForms = 200, MaxParts = 12, MaxColors = 3;
 
     public static readonly IReadOnlyList<string> Kinds =
         ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"];
     public static readonly IReadOnlyList<string> Waves = ["sine", "square", "saw", "triangle", "noise"];
     public static readonly IReadOnlyList<string> Anchors =
-        ["body", "head", "torso", "back", "hips", "leftHand", "rightHand", "leftFoot", "rightFoot"];
+        ["head", "torso", "back", "waist", "handL", "handR", "footL", "footR"];
+    public static readonly IReadOnlyList<string> Shapes = ["box", "cylinder", "sphere", "capsule", "cone", "blade", "ring", "cape"];
 
-    private static readonly Regex Color = new("^[0-9a-fA-F]{6}$", RegexOptions.Compiled);
+    private static readonly Regex Color = new(@"^#?[0-9a-fA-F]{6}\z", RegexOptions.Compiled);
 
     public static Result<WorldPresentation?> Load(JsonObject root)
     {
@@ -53,46 +52,79 @@ public static class PresentationLoader
         if (o["colors"] is not JsonArray { Count: >= 1 and <= MaxColors } list) throw new Invalid($"{at}.colors: lista de 1 a {MaxColors} cores");
         var colors = list.Select((node, i) => ColorOf(node, $"{at}.colors[{i}]")).ToList();
         return new PresentationEffect(id, kind, colors,
-            Number(o, "width", at, 0.01, 200, 1), Number(o, "scale", at, 0.01, 200, 1), Number(o, "intensity", at, 0, 20, 1),
-            Number(o, "noise", at, 0, 1, 0), Number(o, "light", at, 0, 50, 0), Whole(o, "durationMs", at, 0, 600_000, 0),
-            Child(o, "sound", at, Sound), Child(o, "camera", at, Camera));
+            Number(o, "width", at, 0.02, 12, 0.5), Number(o, "scale", at, 0.1, 12, 1), Number(o, "intensity", at, 0, 4, 1),
+            Number(o, "noise", at, 0, 1, 0.4), Number(o, "light", at, 0, 8, 1), Whole(o, "durationMs", at, 0, 600_000, 900),
+            Child(o, "sound", at, (sound, path) => Sound(sound, path, id)), Child(o, "camera", at, Camera));
     }
 
-    private static EffectSound Sound(JsonObject o, string at)
+    private static EffectSound Sound(JsonObject o, string at, string effectId)
     {
         Only(o, at, "id", "wave", "baseHz", "sweep", "noise", "gain");
-        return new EffectSound(Id(o, at), OneOf(o, "wave", at, Waves, "sine"), Number(o, "baseHz", at, 20, 20_000, 220),
-            Number(o, "sweep", at, -8, 8, 0), Number(o, "noise", at, 0, 1, 0), Number(o, "gain", at, 0, 1, 0.5));
+        return new EffectSound(o["id"] is null ? effectId : Id(o, at), OneOf(o, "wave", at, Waves, "sine"), Number(o, "baseHz", at, 20, 4000, 160),
+            Number(o, "sweep", at, -4, 4, 0), Number(o, "noise", at, 0, 1, 0.3), Number(o, "gain", at, 0, 1.5, 0.6));
     }
 
     private static EffectCamera Camera(JsonObject o, string at)
     {
         Only(o, at, "shake", "fov", "hitStopMs");
-        return new EffectCamera(Number(o, "shake", at, 0, 1, 0), Number(o, "fov", at, -40, 40, 0), Whole(o, "hitStopMs", at, 0, 500, 0));
+        return new EffectCamera(Number(o, "shake", at, 0, 1, 0), Number(o, "fov", at, -30, 30, 0), Whole(o, "hitStopMs", at, 0, 200, 0));
     }
 
     private static PresentationForm Form(JsonObject o, string at)
     {
-        Only(o, at, "id", "scale", "tint", "hair", "eyes", "glow", "outfit", "parts", "auraId");
-        return new PresentationForm(Id(o, at), Number(o, "scale", at, 0.1, 20, 1),
-            OptionalColor(o, "tint", at), OptionalColor(o, "hair", at), OptionalColor(o, "eyes", at), OptionalColor(o, "glow", at),
-            Child(o, "outfit", at, Outfit), List(o["parts"], $"{at}.parts", MaxParts, Part), o["auraId"] is null ? null : Id(o, at, "auraId"));
+        Only(o, at, "id", "name", "scale", "tint", "hair", "eyes", "glow", "outfit", "parts", "auraId");
+        string id = Id(o, at);
+        string name = o["name"] is null ? id : Text(o["name"]) is { Length: > 0 and <= 80 } text ? text : throw new Invalid($"{at}.name: texto de 1 a 80 letras");
+        return new PresentationForm(id, name, Number(o, "scale", at, 0.2, 4, 1), OptionalColor(o, "tint", at), Hair(o["hair"], $"{at}.hair"),
+            OptionalColor(o, "eyes", at), Glow(o["glow"], $"{at}.glow"), Outfit(o["outfit"], $"{at}.outfit"),
+            List(o["parts"], $"{at}.parts", MaxParts, Part), o["auraId"] is null ? null : Id(o, at, "auraId"));
     }
 
-    private static FormOutfit Outfit(JsonObject o, string at)
+    /// <summary>Só a cor, ou <c>{color, style, lift, glow}</c>.</summary>
+    private static FormHair? Hair(JsonNode? node, string at)
     {
-        Only(o, at, "style", "primary", "secondary");
-        int? style = o["style"] is null ? null : Whole(o, "style", at, 0, Appearance.OutfitCount - 1, 0);
-        return new FormOutfit(style, OptionalColor(o, "primary", at), OptionalColor(o, "secondary", at));
+        if (node is null) return null;
+        if (node is not JsonObject o) return new FormHair(ColorOf(node, at), null, 0, 0);
+        Only(o, at, "color", "style", "lift", "glow");
+        return new FormHair(OptionalColor(o, "color", at), o["style"] is null ? null : Id(o, at, "style"), Number(o, "lift", at, 0, 1, 0), Number(o, "glow", at, 0, 4, 0));
+    }
+
+    /// <summary>Só a força (acende a cor da forma), só a cor, ou <c>{color, strength}</c>.</summary>
+    private static FormGlow? Glow(JsonNode? node, string at)
+    {
+        if (node is null) return null;
+        if (node is JsonValue v && v.GetValueKind() == JsonValueKind.Number)
+            return v.TryGetValue(out double strength) && strength is >= 0 and <= 4 ? new FormGlow(null, strength) : throw new Invalid($"{at}: número de 0 a 4");
+        if (node is not JsonObject o) return new FormGlow(ColorOf(node, at), 1);
+        Only(o, at, "color", "strength");
+        return new FormGlow(OptionalColor(o, "color", at), Number(o, "strength", at, 0, 4, 1));
+    }
+
+    /// <summary>Só a cor, ou <c>{color, glow}</c>.</summary>
+    private static FormOutfit? Outfit(JsonNode? node, string at)
+    {
+        if (node is null) return null;
+        if (node is not JsonObject o) return new FormOutfit(ColorOf(node, at), 0);
+        Only(o, at, "color", "glow");
+        return new FormOutfit(OptionalColor(o, "color", at), Number(o, "glow", at, 0, 4, 0));
     }
 
     private static FormPart Part(JsonObject o, string at)
     {
-        Only(o, at, "shape", "size", "offset", "color", "symmetry", "anchor");
-        var part = ObjectCatalogScenarioLoader.ParsePart(o, at);
-        if (!part.IsSuccess) throw new Invalid(part.Error!);
-        var p = part.Value!;
-        return new FormPart(p.Shape, p.Size, p.Offset, p.Color, p.Symmetry, OneOf(o, "anchor", at, Anchors, "body"));
+        Only(o, at, "shape", "anchor", "size", "at", "rot", "color", "glow", "mirror");
+        bool mirror = false;
+        if (o["mirror"] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out mirror))) throw new Invalid($"{at}.mirror: use true ou false");
+        return new FormPart(OneOf(o, "shape", at, Shapes, "box"), OneOf(o, "anchor", at, Anchors, "torso"),
+            Vector(o, "size", at, 0.005, 2, 0.1), Vector(o, "at", at, -2, 2, 0), Vector(o, "rot", at, -360, 360, 0),
+            OptionalColor(o, "color", at), Number(o, "glow", at, 0, 4, 0), mirror);
+    }
+
+    private static IReadOnlyList<double> Vector(JsonObject o, string key, string at, double min, double max, double fallback)
+    {
+        if (o[key] is null) return [fallback, fallback, fallback];
+        if (o[key] is JsonArray { Count: 3 } list && list.All(n => n is JsonValue v && v.TryGetValue(out double d) && d >= min && d <= max))
+            return list.Select(n => n!.GetValue<double>()).ToList();
+        throw new Invalid(FormattableString.Invariant($"{at}.{key}: [x, y, z], cada um de {min} a {max}"));
     }
 
     private sealed class Invalid(string message) : Exception(message);
@@ -142,7 +174,7 @@ public static class PresentationLoader
     }
 
     private static string ColorOf(JsonNode? node, string at) =>
-        Text(node) is { } text && Color.IsMatch(text) ? text.ToLowerInvariant() : throw new Invalid($"{at}: use 6 dígitos hexadecimais (ex.: 8a6a43)");
+        Text(node) is { } text && Color.IsMatch(text) ? text.TrimStart('#').ToLowerInvariant() : throw new Invalid($"{at}: use 6 dígitos hexadecimais (ex.: 8a6a43)");
 
     private static string? OptionalColor(JsonObject o, string key, string at) => o[key] is null ? null : ColorOf(o[key], $"{at}.{key}");
 

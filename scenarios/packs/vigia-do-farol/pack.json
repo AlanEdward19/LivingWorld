@@ -41,10 +41,13 @@
       "forms": [
         {
           "id": "farol-aceso",
-          "scale": 1.05, "eyes": "ffd27a", "glow": "ffb648", "auraId": "lume-aura",
-          "outfit": { "primary": "2f3a4a", "secondary": "d9a441" },
+          "name": "Farol aceso",
+          "scale": 1.05, "eyes": "ffd27a", "glow": { "color": "ffb648", "strength": 0.4 }, "auraId": "lume-aura",
+          "outfit": "2f3a4a",
           "parts": [
-            { "shape": "sphere", "size": [0.09], "offset": [0, 0.1, 0.12], "color": "ffd27a", "anchor": "torso" }
+            { "shape": "sphere", "anchor": "torso", "size": [0.09, 0.09, 0.05], "at": [0, 0.08, 0.13], "color": "ffd27a", "glow": 1.5 },
+            { "shape": "ring", "anchor": "handL", "size": [0.1, 0.05, 0.1], "color": "d9a441" },
+            { "shape": "ring", "anchor": "handR", "size": [0.1, 0.05, 0.1], "color": "d9a441" }
           ]
         }
       ]
