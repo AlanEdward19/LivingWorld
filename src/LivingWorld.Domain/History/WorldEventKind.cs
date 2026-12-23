@@ -528,6 +528,15 @@ public enum WorldEventKind
     /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
     GaleInjury,
 
+    /// <summary>#304: alguém fez uma peça que não existia e ela entrou no catálogo do mundo — payload: <c>npcId|objetoId|nome|motivo|peçaA|peçaB|preço|horas</c>.</summary>
+    PieceInvented,
+
+    /// <summary>#304: o protótipo não deu certo (a madeira e as horas se foram) — payload: <c>npcId|nome|motivo|porquê</c> (porquê: quebrou, lento, encaixe).</summary>
+    PieceTrialFailed,
+
+    /// <summary>#304: outra pessoa aprendeu a fazer a peça, fazendo — payload: <c>npcId|inventorId|objetoId|nome</c>.</summary>
+    PieceCopied,
+
     /// <summary>#115: a cidade ficou anos seguidos longe demais da referência da própria cultura e quem vive nela passou a se
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
     CultureEmerged,

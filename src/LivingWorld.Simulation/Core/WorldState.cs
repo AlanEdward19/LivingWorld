@@ -229,7 +229,7 @@ public sealed partial class WorldState
     /// <summary>Catálogo de objetos (#47 fatia 1, ADR-0034): forma e mobília como dado. Nulo = cenário sem <c>Objects</c>: omitido do
     /// snapshot e do hash canônico, idênticos aos de antes. Só apresentação nesta fatia (consumidor causal: fatia 3).</summary>
     [Canonical, System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public LivingWorld.Domain.Objects.ObjectCatalog? ObjectCatalog { get; }
+    public LivingWorld.Domain.Objects.ObjectCatalog? ObjectCatalog { get; private set; }
 
     /// <summary>Tecnologias por cultura, na ordem de descoberta; identificadas só pelo vetor (ADR-0013).</summary>
     [Canonical] public IReadOnlyList<Technology> Technologies => _technologies;

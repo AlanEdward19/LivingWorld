@@ -215,3 +215,31 @@ func test_the_house_draws_the_two_cell_bed_centered_on_its_footprint_and_the_sle
 	var point: Dictionary = view.object_points[0]
 	check(absf(point.position.x - 12.0) < 0.01, "o ponto de clique também fica no meio da pegada")
 	view.free()
+
+
+# ---------- #304: a peça que alguém do mundo inventou ----------
+
+func test_an_invented_piece_is_drawn_with_the_other_one_on_top_and_the_ride_has_its_wheels() -> void:
+	var by_id := {}
+	for descriptor in _catalog():
+		by_id[String(descriptor.id)] = descriptor
+	var plain: Dictionary = by_id.armchair.duplicate(true)
+	var joined: Dictionary = plain.duplicate(true)
+	joined["id"] = "made-1"
+	joined.model["with"] = [by_id.plant.model]
+	var before: Node3D = FurnitureModels.build(plain)
+	var after: Node3D = FurnitureModels.build(joined)
+	var a := FurnitureModels.node_bounds(before)
+	var b := FurnitureModels.node_bounds(after)
+	check(b.end.y > a.end.y + 0.1, "a planta fica em cima da poltrona: %s depois %s" % [a.end.y, b.end.y])
+	check(after.find_children("*", "MeshInstance3D", true, false).size() > before.find_children("*", "MeshInstance3D", true, false).size(), "com as partes das duas")
+	before.free()
+	after.free()
+
+	var ride := {"id": "made-2", "model": {"kind": "ride", "sizeM": [0.7, 1.7, 0.8], "style": {"wood": "8a6239", "wheels": "4", "diameter": "0.6"}, "align": "center"}}
+	check(FurnitureModels.supports(ride), "o cliente sabe desenhar o veículo inventado")
+	var node: Node3D = FurnitureModels.build(ride)
+	var box := FurnitureModels.node_bounds(node)
+	eq(node.find_children("*", "MeshInstance3D", true, false).size(), 7, "quatro rodas, a trave, o assento e o guia")
+	check(absf(box.position.y) < 0.01 and box.end.y <= Grid.units(0.85), "as rodas pousam no chão: %s" % str(box))
+	node.free()
