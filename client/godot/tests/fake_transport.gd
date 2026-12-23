@@ -39,6 +39,11 @@ var calls: Array[String] = [] ## "GET /caminho?query"
 var headers_of: Dictionary = {} ## "POST /caminho" -> lista dos cabeçalhos extras enviados
 var bodies: Dictionary = {} ## "POST /caminho" -> lista dos corpos enviados
 var channels: Array = []
+var cancelled: Array = [] ## #106: caminhos de que o cliente desistiu
+
+
+func cancel(path: String) -> void:
+	cancelled.append(path)
 
 
 func on(key: String, response: Variant) -> void:

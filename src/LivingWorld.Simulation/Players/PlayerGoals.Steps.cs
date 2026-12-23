@@ -27,6 +27,9 @@ public static partial class PlayerGoals
         public Npc Npc { get; }
         public CellCoord Pose { get; }
         public Household? Household { get; }
+
+        /// <summary>A casa para onde mandar o jogador ir: nula enquanto quem possui não sabe onde o corpo mora (#209).</summary>
+        public Household? KnownHome => PossessorLore.HomeUnknown(World, Npc) ? null : Household;
         public Workplace? Workplace { get; }
         private IReadOnlyList<InteractionOffer>? _offers;
         public IReadOnlyList<InteractionOffer> Offers => _offers ??= PlayerInteractions.Offers(World, Npc);
@@ -57,13 +60,13 @@ public static partial class PlayerGoals
         bool CanBuy(InteractionOffer o) => o.Resources.Any(r => r.ResourceId == food && r.Quantity > 0 && r.Price <= wallet);
         if (Offered(c, "stall", "buy", CanBuy) is { } stall) return Use(c, stall, "buy", "Comprar comida na banca", food);
 
-        if (c.Household is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
+        if (c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
             return Go(c, "Despensa de casa", home.Location);
         var seller = world.Workplaces.Where(p => p.City == npc.City && !p.Closed && p.Prices.GetValueOrDefault(new ResourceType(food)) is > 0 and var price
                 && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0 && LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, p)) // #349: a feira fechada e o supermercado fora do mapa não têm banca
             .OrderBy(p => Distance(c.Pose, p.Location)).ThenBy(p => p.Id.Value).FirstOrDefault();
         if (seller is not null) return Go(c, "Banca com comida", seller.Location);
-        return c.Household is { } h ? Go(c, "Casa", h.Location) : Act(c, ActionType.Eat, "Comer");
+        return c.KnownHome is { } h ? Go(c, "Casa", h.Location) : Act(c, ActionType.Eat, "Comer");
     }
 
     /// <summary>Radius (células) em que a consulta procura água ao redor do corpo.</summary>
@@ -83,13 +86,13 @@ public static partial class PlayerGoals
                 (best, bestDistance) = (cell, d);
             }
         if (best is { } found) return Go(c, "Fonte de água", found);
-        return c.Household is { } home ? Go(c, "Casa", home.Location) : Act(c, ActionType.Eat, "Beber e comer");
+        return c.KnownHome is { } home ? Go(c, "Casa", home.Location) : Act(c, ActionType.Eat, "Beber e comer");
     }
 
     private static GoalStep? SleepStep(Scene c)
     {
         if (Offered(c, "bed", "sleep") is { } bed) return Use(c, bed, "sleep", "Dormir na sua cama");
-        if (c.Household is { IsHomeless: false } home)
+        if (c.KnownHome is { IsHomeless: false } home)
             return Go(c, "Sua cama", c.World.BedOf(home.Id)?.Location ?? home.Location);
         return Act(c, ActionType.Sleep, "Dormir onde der");
     }
@@ -103,7 +106,7 @@ public static partial class PlayerGoals
             return Use(c, near, "talk", who is null ? $"Conversar com {near.Label}" : $"Ficar com {near.Label}");
         var target = who ?? FamilyOf(c).Concat(world.AliveNpcIndex.Alive.Where(o => o.City == npc.City && o.Id != npc.Id))
             .OrderBy(o => Distance(c.Pose, PlayerGround.PoseOf(world, o))).ThenBy(o => o.Id.Value).FirstOrDefault();
-        return target is null ? null : Go(c, target.Name, PlayerGround.PoseOf(world, target));
+        return target is null ? null : Go(c, PossessorLore.NameFor(world, npc, target), PlayerGround.PoseOf(world, target));
     }
 
     private static GoalStep? WorkStep(Scene c)
@@ -117,7 +120,7 @@ public static partial class PlayerGoals
         }
         var work = c.Offers.FirstOrDefault(o => o.Id == w.Id.Value && o.Kind is "workshop" or "field" && o.Verbs.Contains("work"));
         if (work is not null) return Use(c, work, "work", "Trabalhar");
-        if (npc.CurrentLocation == w.Location) return Act(c, ActionType.Work, "Trabalhar");
+        if (npc.CurrentLocation == w.Location && !PossessorLore.CraftUnknown(world, npc)) return Act(c, ActionType.Work, "Trabalhar");
         return Go(c, "Seu posto de trabalho", w.Location);
     }
 }

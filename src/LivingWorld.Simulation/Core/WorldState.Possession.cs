@@ -22,7 +22,7 @@ public sealed partial class WorldState
     /// <summary>Restaura do snapshot.</summary>
     internal void RestorePossession(PossessionLedger? ledger)
     {
-        Possession = ledger is { Suspicions.Count: > 0 } ? ledger : null;
+        Possession = ledger is { Suspicions.Count: > 0 } or { Lore.Count: > 0 } ? ledger : null;
         CanonicalHashCache.MarkPropertyDirty(nameof(Possession));
     }
 }
