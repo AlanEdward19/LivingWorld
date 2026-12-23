@@ -15,7 +15,7 @@ using static LivingWorld.Tests.Unit.Cultures.CultureWorlds;
 namespace LivingWorld.Tests.Unit.Cultures;
 
 /// <summary>#115: os consumidores da cultura, em pares da mesma seed contra o braço de controle.</summary>
-public class CultureConsumerTests
+public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const int Seeds = 20;
     private const int Pass = 18;
@@ -38,9 +38,21 @@ public class CultureConsumerTests
         Assert.True(pairs.Count(p => p.High > p.Preset) >= Pass, string.Join(" ", pairs.Select(p => $"{p.Preset:F2}->{p.High:F2}")));
     }
 
-    /// <summary>Casas que resolvem mudar em um ano: 30 de um adulto na cidade de origem e 30 na outra, com a mesma mesa. Em
-    /// <paramref name="dissonant"/>, a origem vive o contrário do que os moradores dela acreditam.</summary>
-    private static int Movers(ulong seed, bool dissonant)
+    /// <summary>O preset, com pessoas de verdade (sem virar perfil do avesso): vizinhos de um povo 15 pontos distante saem mais do que
+    /// quem vive entre os seus, e quem vive entre os seus quase não sai.</summary>
+    [Fact]
+    public void Among_another_people_houses_leave_with_the_preset_and_among_their_own_they_stay()
+    {
+        static int[] Shifted(int[] v, int by) => [.. v.Select((x, i) => Math.Clamp(x + (i % 2 == 0 ? by : -by), 0, CultureModel.Scale))];
+        var runs = ParallelSeeds.Map(1, Seeds, seed => (Own: Movers(seed, v => v), Other: Movers(seed, v => Shifted(v, 1500))));
+        output.WriteLine(string.Join(" ", runs.Select(r => $"{r.Own}->{r.Other}")));
+        Assert.True(runs.Count(r => r.Other > r.Own) >= Pass, string.Join(" ", runs));
+        Assert.True(runs.Sum(r => r.Own) <= Seeds, string.Join(" ", runs)); // menos de 1 casa em 30 por ano
+    }
+
+    /// <summary>Casas que resolvem mudar em um ano: 30 de um adulto na cidade de origem e 30 na outra, com a mesma mesa. <paramref name="turn"/>
+    /// diz como a origem passa a viver, a partir do que os moradores dela acreditam.</summary>
+    private static int Movers(ulong seed, Func<int[], int[]> turn)
     {
         var cities = CityRules.Create(
             enabled: true, foodShortageThreshold: 20, housingShortageThreshold: 20, securityShortageThreshold: 20,
@@ -54,10 +66,9 @@ public class CultureConsumerTests
         foreach (var city in new[] { origin, other })
             for (int i = 0; i < 30; i++)
                 AddHome(world, city, AddPerson(world, city, 25 + random.Next(30), 1, RandomPersonality(random)))
-                    .Deposit(new ResourceType(1), 200);
+                    .Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 200); // com a mesa farta, só a dissonância faz pensar em sair
         Years(world, 1);
-        if (dissonant)
-            origin.SetCulture(origin.Culture with { Values = [.. origin.Culture.Values!.Select(v => v > CultureModel.Scale / 2 ? 0 : CultureModel.Scale)] });
+        origin.SetCulture(origin.Culture with { Values = turn(origin.Culture.Values!) });
 
         var clock = new WorldClock([new MigrationSystem()]);
         clock.Run(world, world.Calendar.HoursPerYear);
@@ -67,7 +78,8 @@ public class CultureConsumerTests
     [Fact]
     public void Houses_leave_a_city_where_they_do_not_recognise_themselves()
     {
-        var pairs = ParallelSeeds.Map(1, Seeds, seed => (At: Movers(seed, false), Out: Movers(seed, true)));
+        var pairs = ParallelSeeds.Map(1, Seeds, seed => (
+            At: Movers(seed, v => v), Out: Movers(seed, v => [.. v.Select(x => x > CultureModel.Scale / 2 ? 0 : CultureModel.Scale)])));
         Assert.True(pairs.Count(p => p.Out > p.At) >= Pass, string.Join(" ", pairs.Select(p => $"{p.At}->{p.Out}")));
     }
 
@@ -107,8 +119,9 @@ public class CultureConsumerTests
         {
             var (world, _) = ScenarioRunner.Create(7, initialPopulation: 100, cultureRules: Rules with { DriftPerYear = drift });
             new WorldClock(ScenarioRunner.DefaultSystems(), 1000).Run(world, 10L * world.Calendar.HoursPerYear);
-            // as regras diferem por construção: compara o que as pessoas viveram, não a regra
-            return System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!["Npcs"]!.ToJsonString();
+            // os valores diferem por construção: compara o que as pessoas viveram (vida, bolsa, emprego e casa), não o que pensam
+            return string.Join(";", world.Npcs.Select(n =>
+                $"{n.Id.Value}:{n.IsAlive}:{n.Wallet.Amount}:{n.Employer?.Value}:{n.Household?.Value}:{n.City.Value}"));
         }
         var arms = ParallelSeeds.Map([0, 1], arm => PeopleAfter(arm == 0 ? 0 : Rules.DriftPerYear));
         Assert.NotEqual(arms[0], arms[1]);

@@ -22,6 +22,11 @@ public sealed record CityCulture
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int[]? Values { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Dominant { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int YearsApart { get; init; }
+
+    /// <summary>O que mais marcou a cidade desde que ela tem este povo: o id do evento e quanto ele empurrou (unidades de
+    /// <see cref="Cultures.CultureModel"/>). É a causa da cisão, quando ela vem. Nulo = nada a marcou.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? MarkEvent { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MarkPush { get; init; }
 }
 
 /// <summary>Tecnologia da cidade: mesmo stub de <see cref="CityGovernment"/>.</summary>

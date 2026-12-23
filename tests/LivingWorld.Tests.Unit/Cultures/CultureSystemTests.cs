@@ -229,6 +229,9 @@ public class CultureSystemTests
         Assert.Equal((born.Id.ToString(), born.City!.Value.ToString(), born.Parent!.Value.ToString()), (fields[0], fields[1], fields[2]));
         Assert.True(double.Parse(fields[3], System.Globalization.CultureInfo.InvariantCulture) > Harsh.SplitDistance);
         Assert.Contains(born.Id, world.PopulationCatalog.CultureIds);
+        // a cisão aponta o que mais marcou a cidade, e o evento apontado existe e veio antes
+        var split = sink.Events.First(e => e.Kind == WorldEventKind.CultureEmerged);
+        Assert.Contains(sink.Events, e => e.EventId == split.CauseEventId && e.Tick <= split.Tick && world.CultureModel!.ShockOf(e.Kind) is not null);
 
         var people = world.Npcs.Where(n => n.Culture.Id == born.Id).ToList();
         Assert.Equal(int.Parse(fields[4]), people.Count);
@@ -244,6 +247,35 @@ public class CultureSystemTests
             CultureMechanic.Knows(world, Tech(before, born.FoundedAtTick!.Value + 1), mine),
             CultureMechanic.Knows(world, Tech(mine, born.FoundedAtTick!.Value + 1), mine),
             CultureMechanic.Knows(world, Tech(mine, born.FoundedAtTick!.Value + 1), before)));
+    }
+
+    /// <summary>O catálogo que o cenário entrega é um só no processo: nem dois mundos seguidos nem dois ao mesmo tempo o mudam.</summary>
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void One_world_does_not_change_the_catalog_of_another()
+    {
+        string Fresh() => string.Join(",", ScenarioRunner.Create(3, initialPopulation: 5).World.PopulationCatalog.CultureIds.Order());
+        string before = Fresh();
+        var worlds = Enumerable.Range(1, 2).Select(s => ScenarioRunner.Create((ulong)s, initialPopulation: 5).World).ToList();
+        worlds[0].PopulationCatalog.CultureIds.Add(901);
+        worlds[0].PopulationCatalog.ProfessionIds.Add(902);
+        Assert.DoesNotContain(901, worlds[1].PopulationCatalog.CultureIds);
+        Assert.DoesNotContain(902, worlds[1].PopulationCatalog.ProfessionIds);
+        Assert.Equal(before, Fresh());
+
+        string Run(ulong seed)
+        {
+            var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 12, cultureRules: Harsh with { SplitDistance = 0, SplitYears = 1, SplitMinResidents = 1 });
+            new WorldClock(ScenarioRunner.DefaultSystems(), 1000).Run(world, 2L * world.Calendar.HoursPerYear);
+            Assert.True(world.Cultures!.Cultures.Count(c => c.Parent is not null) > 0, "ninguém se separou: o teste não mediu nada");
+            return WorldSnapshot.CanonicalHash(world);
+        }
+        string first = Run(11);
+        Assert.Equal(before, Fresh());
+        var parallel = new string[2];
+        Parallel.For(0, 2, i => parallel[i] = Run(11));
+        Assert.Equal([first, first], parallel);
+        Assert.Equal(before, Fresh());
     }
 
     private static (WorldState World, Sink Sink) FirstSplit()

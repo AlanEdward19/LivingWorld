@@ -185,7 +185,7 @@ public sealed class MigrationSystem : ISimulationSystem
     /// <summary>#115: o quanto a casa se reconhece na cidade (1 = de todo, ou sem o bloco de cultura). Fator, não parcela: a nota segue
     /// positiva e a margem de histerese segue proporcional.</summary>
     private static double Belonging(WorldState world, Household household, CityId cityId) => world.CultureRules is { } cultures
-        ? 1 - cultures.DissonanceWeight * LivingWorld.Simulation.Cultures.CultureMechanic.Dissonance(world, household, cityId) : 1;
+        ? 1 / (1 + cultures.DissonanceWeight * LivingWorld.Simulation.Cultures.CultureMechanic.Dissonance(world, household, cityId)) : 1;
 
     /// <summary>Por tick: limite crescido e parte suja (casas de sujeira ≥ <c>DenseSqualor</c>) de cada cidade, calculados uma vez.</summary>
     internal sealed class SafetyCache
