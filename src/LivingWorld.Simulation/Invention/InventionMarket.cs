@@ -45,7 +45,8 @@ public static class InventionMarket
             world.InventionTally.CarrierCargoGrams += foot - rules.FootCarryKg * 1000L;
         }
         // AD-176: o veículo de terra pede caminho que o comporte; com mais terreno sem caminho na rota, a carga volta aos braços
-        if (rules.LandVehicles && Gear.HaulerOf(world, buyer, household.Id.Value) is { Exists: true } hauler && hauler.CapacityG > foot)
+        if (rules.Haul is not null && buyer is not null) foot = Transport.CapacityG(world, buyer, market, household.Location, foot) + Transport.CompanionsG(world, household, buyer, market); // #179
+        else if (rules.LandVehicles && Gear.HaulerOf(world, buyer, household.Id.Value) is { Exists: true } hauler && hauler.CapacityG > foot)
         {
             if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.CartFits(world, household.Location, market)
                 && LivingWorld.Simulation.Climate.WeatherNow.CartPasses(world, household.Location)) foot = hauler.CapacityG; // AD-180: atola na neve funda e no lamaçal

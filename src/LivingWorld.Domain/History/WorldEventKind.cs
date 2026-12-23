@@ -418,4 +418,13 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#179: nasceu um animal de tração numa casa — payload: <c>animalId|espécie|casaId|cidadeId</c>.</summary>
+    DraftAnimalBorn,
+
+    /// <summary>#179: morreu um animal de tração — payload: <c>animalId|espécie|casaId|cidadeId|causa (fome, velhice, doenca, solto)</c>.</summary>
+    DraftAnimalDied,
+
+    /// <summary>#179: uma casa vendeu um animal de tração a outra — payload: <c>animalId|espécie|casaVendedoraId|casaCompradoraId|preço</c>.</summary>
+    DraftAnimalSold,
 }

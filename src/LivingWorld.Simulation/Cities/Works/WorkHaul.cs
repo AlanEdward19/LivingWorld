@@ -171,7 +171,7 @@ internal static class WorkHaul
             if (who is not null) break;
         }
         if (who is null) return;
-        long units = Math.Min(missing, CapacityUnits(world, who, resource));
+        long units = Math.Min(missing, CapacityUnits(world, who, resource, new CellCoord(work.X, work.Y)));
         var trip = Plan(world, city, work, who, resource, units);
         if (trip is null)
         {
@@ -268,7 +268,7 @@ internal static class WorkHaul
     /// <summary>Pega a carga na fonte: tira da despensa, compra da banca (paga quem encomenda) ou corta na mata; devolve o que pegou.</summary>
     private static long Take(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, BuildWork work, HaulTrip trip, Npc npc, ResourceType resource)
     {
-        long units = Math.Min(trip.Units, CapacityUnits(world, npc, resource));
+        long units = Math.Min(trip.Units, CapacityUnits(world, npc, resource, new CellCoord(work.X, work.Y)));
         switch (trip.Source)
         {
             case "casa":
@@ -311,7 +311,7 @@ internal static class WorkHaul
 
     /// <summary>Quanto do material a pessoa aguenta numa viagem: o teto de carga dela e o peso que ainda deixa andar
     /// (<c>CarryMaxKg</c>); ao menos uma unidade.</summary>
-    internal static long CapacityUnits(WorldState world, Npc npc, ResourceType resource)
+    internal static long CapacityUnits(WorldState world, Npc npc, ResourceType resource, CellCoord? to = null)
     {
         var rules = world.StreetRules;
         double grams = world.InventionRules?.UnitGramsOf(resource.Id) is { } g && g > 0
@@ -320,6 +320,9 @@ internal static class WorkHaul
         // #176: o que já vai no recipiente pesa no mesmo corpo
         double pack = world.InventionRules is { Cargo: not null } inv && world.Invention is { } ledger ? ledger.PackGrams(npc.Id.Value, inv) : 0;
         long byWeight = (long)Math.Floor(Math.Max(0, rules.CarryMaxKg * 1000.0 - pack) / Math.Max(1, grams));
+        // #179: com o veículo ou o animal que trouxe de casa, o que ele leva; quem ainda está em casa conta com o que pode levar
+        if (LivingWorld.Simulation.Invention.Transport.WorkCapacityG(world, npc, to) is > 0 and var means)
+            return Math.Max(1, Math.Max(byWeight, (long)(means / Math.Max(1, grams))));
         long byHands = npc.CarryCapacity > 0 ? npc.CarryCapacity : Npc.DefaultCarryCapacity;
         return Math.Max(1, Math.Min(byHands, byWeight));
     }

@@ -126,8 +126,10 @@ public static class ScenarioLoaderV2
         var inventionNode = System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"];
         var cargo = CargoRulesReader.Read(inventionNode?["Cargo"]);
         if (!cargo.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cargo.Error!);
+        var haul = HaulRulesReader.Read(inventionNode?["Haul"], cargo.Value is not null); // #179: piso, tração animal, frete e desgaste
+        if (!haul.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(haul.Error!);
         world.UseInvention(inventionNode?["Enabled"]?.GetValue<bool>() == false
-            ? null : cargo.Value is { } cargoRules ? cargoRules.ApplyTo(ScenarioRunner.DefaultInventionRules)
+            ? null : cargo.Value is { } cargoRules ? cargoRules.ApplyTo(ScenarioRunner.DefaultInventionRules) with { Haul = haul.Value }
             : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false

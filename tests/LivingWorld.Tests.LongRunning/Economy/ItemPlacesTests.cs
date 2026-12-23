@@ -54,12 +54,15 @@ public class ItemPlacesTests
 
     [Trait("Category", "Scenario")]
     [Theory]
-    [InlineData(42UL)]
-    [InlineData(7UL)]
-    public void Cargo_ten_years_every_item_has_one_owner_and_one_place_and_resources_balance_at_every_tick(ulong seed)
+    [InlineData(42UL, false)]
+    [InlineData(7UL, false)]
+    [InlineData(42UL, true)] // #179: com a tração, o frete entre oficinas anda nas mãos do portador e a conta fecha igual
+    [InlineData(7UL, true)]
+    public void Cargo_ten_years_every_item_has_one_owner_and_one_place_and_resources_balance_at_every_tick(ulong seed, bool haul)
     {
         var losses = new Losses();
         var rules = new CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules);
+        if (haul) rules = rules with { Haul = new HaulRules() };
         var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: ScenarioRunner.RegionalCostWeights);
         clock = new WorldClock(ScenarioRunner.DefaultSystems(), clock.MaxIterationsPerTick, losses);
         var resources = new[] { 1, 2, 4, rules.Cargo!.GravelResourceId, rules.Cargo.FishResourceId }.Concat(rules.Cargo.Materials.Select(m => m.Resource)).Select(id => new ResourceType(id)).ToArray();

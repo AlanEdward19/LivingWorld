@@ -19,9 +19,10 @@ public sealed partial class BehaviorDecisionSystem
         if (!world.InventionOn) return;
         var ledger = world.Invention!;
         if (world.InventionRules!.PantryNeedsPresence && npc.CurrentAction == ActionType.Work) WorkBreakMeal(world, npc, now);
-        if (!ledger.CarriesOrHolds(npc.Id.Value)) return; // AD-167: uma consulta no lugar de duas buscas (o caso comum: nada)
+        bool leads = ledger.Leads(npc.Id.Value); // #179: conduz um animal ou traz o peso da compra
+        if (!leads && !ledger.CarriesOrHolds(npc.Id.Value)) return; // AD-167: uma consulta no lugar de duas buscas (o caso comum: nada)
         bool carries = ledger.Carried.Count > 0 && ledger.CarriesAnything(npc.Id.Value);
-        if (!carries && ledger.HeldBy(npc.Id.Value) == 0) return; // AD-157: quem só leva o recipiente vazio também o devolve
+        if (!leads && !carries && ledger.HeldBy(npc.Id.Value) == 0) return; // AD-157: quem só leva o recipiente vazio também o devolve
         // #176: a peça e a carga estão com a pessoa até ela chegar em casa (perto não basta); com a despensa ao alcance, come-se dela
         if (world.InventionRules.Cargo is not null && npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } place && !Gear.IsHome(world, npc, place)
             && !PersonalCarry.PantryOutOfReach(world, npc, place)) return;

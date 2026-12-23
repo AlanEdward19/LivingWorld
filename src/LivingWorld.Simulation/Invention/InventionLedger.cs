@@ -19,7 +19,7 @@ public readonly record struct InventionMind(
 /// <summary>Tudo o que a invenção guarda no mundo (canônico, ADR-0014): designs vivos em ordem de nascimento, lápides, quem sabe o
 /// quê (ordenado por pessoa e design), instâncias e as mentes ocupadas com o problema (ordenadas por pessoa). Sem nada no tick 0:
 /// o cenário não tem bloco de designs. Os índices são derivados e reconstruídos ao mudar.</summary>
-public sealed class InventionLedger
+public sealed partial class InventionLedger
 {
     public List<Design> Designs { get; init; } = [];
     public List<DesignTombstone> Tombstones { get; init; } = [];
@@ -1049,4 +1049,8 @@ public sealed class InventionTally
     // idas de quem tem emprego, socorro de água a casa sem quem busque e unidades dele)
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
+    // #179: saídas de casa por meio (carro à mão, animal de carga, carro com animal), g × km levados com um meio, frete, rebanho e conserto
+    public long HandcartTrips, PackAnimalTrips, TeamTrips, MeansKmGrams;
+    public long FreightOrdered, FreightTrips, FreightUnits, FreightNoCarrier, FreightDropped;
+    public long AnimalsBorn, AnimalsDied, AnimalsStarved, AnimalsSold, VehicleRepairs;
 }
