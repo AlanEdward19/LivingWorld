@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const Sandbox := preload("res://tests/test_menu_wizard_539.gd")
+const WarmReader := preload("res://Scenes/menu/warm_reader.gd")
 const BOOT := "res://Scenes/boot.gd"
 const LATE := ["res://Scenes/app.gd", "res://Scenes/world_view.gd", "res://Scenes/dev_steps.gd", "res://Scenes/dev/reel_steps.gd",
 	"res://Scenes/menu/menu_steps.gd", "res://Scenes/render/building_renderer.gd", "res://Scenes/render/terrain_renderer.gd",
@@ -37,7 +38,7 @@ func test_the_game_is_read_after_the_title_and_opens_the_world() -> void:
 	var boot = load(BOOT).new()
 	boot.quit_fn = func(): pass
 	tree.root.add_child(boot)
-	check(await wait_until(func() -> bool: return ResourceLoader.load_threaded_get_status(boot.APP) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE, 60),
+	check(await wait_until(func() -> bool: return WarmReader.pending(boot.APP) or WarmReader._kept.has(boot.APP), 60),
 		"com o título na tela, a leitura do jogo começa sozinha")
 	check(boot.menu != null and boot.menu.title.visible, "com o jogador ainda no título")
 	var script: GDScript = boot._app_script() # clicou antes de acabar: espera só o que falta
@@ -132,3 +133,47 @@ func test_the_menu_step_does_not_read_the_recording_script() -> void:
 	eq(reel.asked, ["cut"], "o passo da gravação ainda chega a ele")
 	steps.reel = kept
 	boot.free()
+
+
+## #1093: a leitura de mentira: cada parte leva `ms` e deixa o nome em `read`.
+func _slow_reader(read: Array, ms: int) -> Callable:
+	var kept: Callable = WarmReader.read
+	WarmReader.read = func(path: String) -> Resource:
+		read.append(path)
+		OS.delay_msec(ms)
+		return null
+	return kept
+
+
+func test_the_parts_of_the_background_read_exist_and_end_in_the_whole_game() -> void:
+	for path in WarmReader.STAGE + WarmReader.GAME:
+		check(ResourceLoader.exists(path), "%s não existe mais: tirar ou renomear em warm_reader.gd" % path)
+	check(WarmReader.GAME.has("res://Scenes/app.gd"), "o jogo")
+	eq(WarmReader.STAGE.back(), "res://Scenes/menu/menu_stage.gd", "o fundo do título")
+
+
+## Fechar no meio da leitura: a parte em curso acaba, as outras não começam, e só então o jogo sai.
+func test_closing_during_the_background_read_waits_only_for_the_part_in_course() -> void:
+	WarmReader.finish()
+	var read: Array = []
+	var kept := _slow_reader(read, 120)
+	var boot = load(BOOT).new()
+	var quits: Array = []
+	boot.quit_fn = func(): quits.append(WarmReader.busy())
+	tree.root.add_child(boot)
+	WarmReader.want(["a", "b", "c"])
+	await wait_until(func() -> bool: return not read.is_empty(), 60)
+	var started := Time.get_ticks_msec()
+	await boot.quit_gracefully()
+	eq(quits, [false], "sai uma vez, sem leitura em curso")
+	check(Time.get_ticks_msec() - started < 1000, "em menos de 1 s: %d ms" % (Time.get_ticks_msec() - started))
+	eq(read.size(), 1, "as partes que faltavam não são lidas: %s" % [read])
+	check(WarmReader.pending("c") and not WarmReader.busy(), "quem esperava uma delas não a lê na hora de sair")
+	boot.free()
+	WarmReader.want(["c"]) # um menu novo na mesma sessão retoma
+	check(await wait_until(func() -> bool: return not WarmReader.pending("c"), 60), "pedida de novo, é lida")
+	WarmReader.finish()
+	WarmReader.read = kept
+	WarmReader._dropped.clear()
+	for name in ["a", "b", "c"]:
+		WarmReader._kept.erase(name)
