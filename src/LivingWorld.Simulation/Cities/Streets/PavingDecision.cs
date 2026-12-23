@@ -44,6 +44,7 @@ internal static class PavingDecision
         for (int i = 0; i < ground.Count && cells.Count < rules.MaxCellsPerWork; i++)
         {
             if (ground.PavingAt(i) == GroundSurface.None || ground.ConditionAt(i) >= rules.RepairBelowPm) continue;
+            if (rules.Crossing is not null && BridgeDecision.OnWater(StreetRoutes.StateOf(world), ground, i)) continue; // #184: a ponte tem o conserto dela
             if (!bounds.Contains(ground.CellOf(i))) continue;
             cells.Add(i);
         }
@@ -164,7 +165,12 @@ internal static class PavingDecision
         var stone = new ResourceType(rules.StoneResourceId);
         bool economyHasStone = world.Workplaces.Any(w => w.Prices.ContainsKey(stone));
         if (!economyHasStone) return new Material(null, 0, 0);
-        long units = (long)cells * rules.StoneUnitsPerCell;
+        return Seller(world, city, stone, (long)cells * rules.StoneUnitsPerCell);
+    }
+
+    /// <summary>A banca mais perto, pela rota, que vende <paramref name="units"/> do recurso; nulo sem nenhuma.</summary>
+    internal static Material? Seller(WorldState world, City city, ResourceType stone, long units)
+    {
         LivingWorld.Domain.Economy.Workplace? best = null;
         double bestCost = double.MaxValue;
         foreach (var market in world.Workplaces.OrderBy(w => w.Id.Value))
@@ -213,8 +219,8 @@ internal static class PavingDecision
     }
 
     /// <summary>Abre a obra: as casas de frente pagam se todas podem a parte delas; senão o tesouro, se pode; senão não abre.</summary>
-    private static void Open(WorldState world, TickContext ctx, City city, GroundSurface surface, List<int> cells, long hours, bool repair,
-        Material material)
+    internal static bool Open(WorldState world, TickContext ctx, City city, GroundSurface surface, List<int> cells, long hours, bool repair,
+        Material material, int? materialResource = null, bool bridge = false)
     {
         var rules = world.StreetRules;
         long stoneMoney = material.Units * material.Price;
@@ -222,12 +228,12 @@ internal static class PavingDecision
         var frontage = FrontageHouseholds(world, cells);
         List<long> payers = [];
         if (frontage.Count > 0 && frontage.All(h => MeansOf(world, h) >= cost / frontage.Count + 1)) payers = frontage;
-        else if (city.Treasury.Amount < cost) return;
+        else if (city.Treasury.Amount < cost) return false;
         if (material.Source is { } quarry && material.Units > 0)
         {
             // a pedra é comprada já: sai do estoque do mercado (consumida) e o dinheiro vai ao caixa dele
-            if (!PayFrom(world, ctx, city, payers, stoneMoney)) return;
-            var stone = new ResourceType(rules.StoneResourceId);
+            if (!PayFrom(world, ctx, city, payers, stoneMoney)) return false;
+            var stone = new ResourceType(materialResource ?? rules.StoneResourceId);
             quarry.Withdraw(stone, material.Units);
             world.RecordResourceConsumed(stone, material.Units);
             quarry.CreditTreasury(new Money(stoneMoney));
@@ -246,11 +252,13 @@ internal static class PavingDecision
             LastProgressTick = ctx.CurrentTick,
             Payers = payers,
             Paid = stoneMoney,
+            Bridge = bridge ? true : null,
         };
         ground.Works.Add(work);
         work.StartEventId = ctx.LogEvent(WorldEventKind.StreetWorkStarted,
-            $"{work.Id}|{city.Id.Value}|{surface}|{(repair ? 1 : 0)}|{cells.Count}|{hours}|{(payers.Count == 0 ? "tesouro" : "frente")}|{ground.CellOf(cells[0]).X}|{ground.CellOf(cells[0]).Y}",
+            $"{work.Id}|{city.Id.Value}|{surface}|{(repair ? 1 : 0)}|{cells.Count}|{hours}|{(payers.Count == 0 ? "tesouro" : "frente")}|{ground.CellOf(cells[0]).X}|{ground.CellOf(cells[0]).Y}{(bridge ? "|ponte" : "")}",
             sourceSystem: StreetGroundSystem.SystemName);
+        return true;
     }
 
     /// <summary>Debita <paramref name="amount"/> de quem paga a obra (tesouro ou casas de frente em partes iguais); falso sem mexer em

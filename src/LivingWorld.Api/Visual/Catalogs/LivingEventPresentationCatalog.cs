@@ -145,6 +145,14 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
         };
 
+    /// <summary>#184: a obra de rua que é ponte tem rótulo próprio; o resto segue pelo kind.</summary>
+    public static string Describe(WorldEvent evt) => evt.Kind switch
+    {
+        WorldEventKind.StreetWorkStarted when evt.Payload.EndsWith("|ponte", StringComparison.Ordinal) => "Começou a obra de uma ponte",
+        WorldEventKind.StreetWorkDone when evt.Payload.EndsWith("|ponte", StringComparison.Ordinal) => "Uma ponte ficou pronta",
+        _ => Describe(evt.Kind),
+    };
+
     public static string Describe(WorldEventKind kind) =>
         Labels.GetValueOrDefault(kind, "Um acontecimento foi registrado");
 

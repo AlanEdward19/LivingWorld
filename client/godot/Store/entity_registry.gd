@@ -338,7 +338,7 @@ func work_kind_text(kind: String) -> String:
 	if kind.begins_with("predio-"):
 		var name := building_type_name(kind.trim_prefix("predio-").to_int())
 		return name.to_lower() if name != "" else "prédio da cidade"
-	return {"casa": "casa", "oficina": "oficina", "calcamento": "calçamento", "desfeita": "obra desfeita",
+	return {"casa": "casa", "oficina": "oficina", "calcamento": "calçamento", "ponte": "ponte", "desfeita": "obra desfeita",
 		"sem-pagamento": "sem pagamento", "emprego": "voltou ao emprego"}.get(kind, kind.replace("-", " "))
 
 

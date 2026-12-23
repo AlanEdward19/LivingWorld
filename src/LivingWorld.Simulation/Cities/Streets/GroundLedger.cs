@@ -64,6 +64,14 @@ public sealed class PavingWork
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Prototype { get; set; }
 
+    /// <summary>#184: a obra é uma ponte (as células são as cabeceiras e a água entre elas); nulo, calçamento.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Bridge { get; set; }
+
+    /// <summary>O que a obra é, nos eventos dela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string Label => Bridge == true ? "ponte" : "calcamento";
+
     /// <summary>AD-184: parada (sem hora de turma há <c>StallDays</c>) até a turma voltar.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Stalled { get; set; }

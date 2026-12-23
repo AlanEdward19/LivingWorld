@@ -338,7 +338,7 @@ internal static class WorkHaul
                     var tree = new CellCoord(site.X + dx, site.Y + dy);
                     if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0 || HillGround.Takes(world, tree)) continue;
                     tried++;
-                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, tree)) return tree;
+                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, tree)) return tree;
                 }
         tried = 0;
         // a célula mais perto do lote onde o mapa tem o material (a mata de verdade), alcançável a pé
@@ -350,7 +350,7 @@ internal static class WorkHaul
                     var cell = new CellCoord(site.X + dx, site.Y + dy);
                     if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource) || HillGround.Takes(world, cell)) continue;
                     tried++;
-                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, cell)) return cell;
+                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, cell)) return cell;
                     if (tried >= 6) break;
                 }
         return EdgeWoods(world, city, site);
@@ -373,7 +373,7 @@ internal static class WorkHaul
             var cell = new CellCoord(Math.Clamp(raw.X, 0, world.Map.Width - 1), Math.Clamp(raw.Y, 0, world.Map.Height - 1));
             if (HillGround.Takes(world, cell)) continue;
             first ??= cell;
-            if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world.Map, site, cell)) return cell;
+            if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, cell)) return cell;
         }
         return first ?? site;
     }

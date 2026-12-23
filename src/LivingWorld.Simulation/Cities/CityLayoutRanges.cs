@@ -43,6 +43,7 @@ internal static class CityLayoutRanges
             return Result<CityLayoutRules?>.Fail($"CityLayout: valor inválido em {e.Path}");
         }
 
+        if (layout?.Streets?.Crossing?.Problem() is { } problem) return Result<CityLayoutRules?>.Fail($"CityLayout.Streets.Crossing.{problem}");
         return layout?.Sizes is { } sizes && sizes.HouseMaxLengthMeters < sizes.HouseBaseLengthMeters
             ? Result<CityLayoutRules?>.Fail("CityLayout.Sizes.HouseMaxLengthMeters: não pode ser menor que HouseBaseLengthMeters")
             : Result<CityLayoutRules?>.Ok(layout);

@@ -27,7 +27,7 @@ public sealed partial class BehaviorDecisionSystem
         if (rest.Location == npc.CurrentLocation) return null;
         if (npc.Interior is not null && npc.Household is { } h && world.FindHousehold(h) is { Dwelling: { } dwelling } household && rest.Location == household.Location
             && LivingWorld.Simulation.Cities.BuildingOccupancySystem.InOwnHome(world, npc, household, dwelling)) return null; // #284: o corpo que anda pela casa (outra célula do prédio) já está em casa: "ir para casa dormir" o tirava da cama e o deixava dormindo fora do prédio, sem ouvir barulho
-        return RestPlaceResolver.IsReachable(world.Map, npc.CurrentLocation, rest.Location) ? rest.Location : null;
+        return RestPlaceResolver.IsReachable(world, npc.CurrentLocation, rest.Location) ? rest.Location : null;
     }
 
     /// <summary>#258: fora de casa, com uma necessidade do catálogo (bexiga, higiene) abaixo do limite e a casa por perto (a cama dela é o destino de sempre): a

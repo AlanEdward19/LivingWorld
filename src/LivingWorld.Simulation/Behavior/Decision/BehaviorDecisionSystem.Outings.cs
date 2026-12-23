@@ -226,7 +226,7 @@ public sealed partial class BehaviorDecisionSystem
             // #496 (custo): na rua, a célula de prédio sai antes do resto (a casa dos outros, OthersDwelling, é célula de prédio: não precisa da segunda pergunta)
             if (street ? LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) : OthersDwelling(world, npc, cell)) continue;
             if (LivingWorld.Simulation.Cities.HillGround.Takes(world, cell)) continue;
-            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
+            if (!RestPlaceResolver.IsReachable(world, anchor, cell)) continue;
             return cell;
         }
         return null;

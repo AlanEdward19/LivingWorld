@@ -506,7 +506,10 @@ public static class CityOccupancy
             reach = new CityBounds(new CellCoord(x0, y0), Math.Max(0, x1 - x0), Math.Max(0, y1 - y0));
         }
         var mines = world.Mines; // #308: o poço e o monte de rejeito
-        return trodden is null && boxes is null && reach is null && mines is null ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach, mines));
+        Func<CellCoord, bool>? across = world.StreetsOn && rules.Crossing is not null // #184: ninguém ergue casa aonde não se chega a pé
+            ? cell => !Streets.StreetRoutes.Reachable(world, city.Location, cell) : null;
+        return trodden is null && boxes is null && reach is null && mines is null && across is null
+            ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach, mines, across));
     }
 
     private static bool NearBounds(CityBounds bounds, CellCoord cell, int ring) =>

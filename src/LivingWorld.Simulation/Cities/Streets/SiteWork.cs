@@ -475,7 +475,7 @@ public static class SiteWork
             {
                 work.Stalled = null;
                 var at = SiteOf(world, work);
-                WorkEvents.Log(ctx, WorldEventKind.WorkResumed, work.Id, work.City, "calcamento", at.X, at.Y,
+                WorkEvents.Log(ctx, WorldEventKind.WorkResumed, work.Id, work.City, work.Label, at.X, at.Y,
                     ((now - work.LastProgressTick) / world.Calendar.HoursPerDay).ToString(System.Globalization.CultureInfo.InvariantCulture),
                     PavingWorksSystem.SystemName, work.StartEventId);
             }

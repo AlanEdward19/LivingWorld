@@ -171,7 +171,7 @@ public static class EntityInspectionQuery
         {
             var involved = EventInvolvementReader.Read(world, evt);
             return new EntityEventView(evt.Tick, evt.EventId, evt.Kind,
-                CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt.Kind),
+                CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt),
                 EventInvolvementReader.LocationOf(world, evt, involved), involved);
         }
 

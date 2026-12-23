@@ -73,7 +73,7 @@ public static class EventInvolvementReader
             // AD-194: carga chegou: quem a trouxe é o sujeito
             WorldEventKind.WorkMaterialArrived => new(WorkId: L(0), CityId: S(1), Outcome: S(2), SubjectId: L(7), Amount: L(6)),
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
-            WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
+            WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: evt.Payload.EndsWith("|ponte", StringComparison.Ordinal) ? "ponte" : "calcamento"),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
             _ => new(SubjectId: L(0)),
         };

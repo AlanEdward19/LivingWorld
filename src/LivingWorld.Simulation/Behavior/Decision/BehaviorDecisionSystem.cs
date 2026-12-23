@@ -619,7 +619,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     {
         if (npc.CurrentAction is not { } action) return false;
 
-        if (action == ActionType.Travel && TravelDestinationOf(world, npc, marketIndex) is { } destination && destination != npc.CurrentLocation)
+        if (action == ActionType.Travel && TravelDestinationOf(world, npc, marketIndex) is { } destination && destination != npc.CurrentLocation
+            && LivingWorld.Simulation.Cities.Streets.StreetRoutes.Reachable(world, npc.CurrentLocation, destination)) // #184: sem ponte não se atravessa: a ida acaba onde está
         {
             var extraordinary = ExtraordinaryLocomotion.Resolve(world, npc);
             if (extraordinary.HasModifier && !world.FineTime) // ADR-0073: no passo fino a viagem por poder é em ms, como a de todos

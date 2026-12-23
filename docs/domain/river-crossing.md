@@ -1,0 +1,50 @@
+# Água funda, vau e ponte (#184)
+
+O rio deixa de ser só chão mais lento. Onde o cenário pede, a água funda não se cruza a pé: a pessoa vai pelo vau, dá a volta ou não
+chega. Quando a volta custa caro a muita gente, a cidade ergue uma ponte, e ela é obra como o calçamento. Tudo é opcional: sem o bloco
+`CityLayout.Streets.Crossing`, o mundo é o de antes, byte a byte.
+
+## Água funda e vau (`Streets/DeepWater`)
+- A profundidade **não é campo do mapa**: sai da distância à margem. Água a mais de `DeepFromShoreCells` passos da margem é funda; a
+  outra é vau. O mapa salvo não muda de formato.
+- Nenhuma rota pisa em água funda sem ponte: nem a reta, nem a trilha do morro, nem a chegada à rede de caminhos. A volta é a mais
+  barata célula a célula (`DeepWater.Around`).
+- Sem volta possível, o lugar **não se alcança** (`StreetRoutes.Reachable`): trabalho, descanso, passeio, compra e lote do outro lado
+  deixam de ser opção.
+- O vau custa `FordExtraCellsPm` a mais por célula; no mundo com invenção vale o vau dela, para não cobrar duas vezes.
+
+## Ponte (`Streets/BridgeDecision`)
+- **Decisão** (mensal): soma as viagens do mês que deram a volta, acha o melhor lugar para a mais andada e abre a obra se o tempo
+  poupado em `PaybackYears` paga a mão de obra e a madeira. É a mesma conta do calçamento.
+- **Técnica**: quem não sabe precisa de alguém hábil e gasta `FirstTrialPm` das horas. Pronta, nasce a tecnologia `bridge`, que se
+  espalha por vínculo entre cidades.
+- **Material**: madeira da banca que a vende, ou cortada na mata (`GatherHoursPerCell`).
+- **Quem paga e quem faz**: as casas de frente ou o tesouro; diaristas presentes na cabeceira. A moeda só muda de mão.
+- **Manutenção**: o tabuleiro gasta como o cascalho. Abaixo de `RepairBelowPm` pede conserto; a zero, cai e o rio volta a barrar.
+- **Mundo no meio da história**: a vila que já nasce com lavoura do outro lado de um rio sem vau começa com a ponte de quem a ergueu.
+
+## Uma régua de custo (`Streets.LineByCell`)
+A reta fora do caminho pesava o terreno só pelas duas pontas; a rede, célula a célula. Com `LineByCell`, as duas somam terreno ×
+superfície das células que tocam, mais a subida: sobre as mesmas células, o mesmo tempo. O peso de cada célula é tabelado quando a rede
+muda, não a cada viagem.
+
+## Números
+| Campo | Padrão | Faixa plausível | Origem | Confiança |
+|---|---|---|---|---|
+| `DeepFromShoreCells` | 1 (1,5 m) | 1–3 | até o joelho se cruza a pé; na coxa é o limite [1][2]; o perfil da margem é escolha | média |
+| `FordExtraCellsPm` | 1000 | 500–2000 | escolha de modelo: a água dobra o passo da célula | baixa |
+| `BridgeHoursPerCell` | 40 | 13–120 | ponte de trilha de tábua serrada: ~32 h-pessoa em 3,7 m, uns 13 h por célula [3]; falquejar à mão e fincar cavaletes triplica (escolha) | baixa |
+| `MaterialUnitsPerCell` | 6 | 3–12 | escolha de modelo | baixa |
+| `GatherHoursPerCell` | 24 | 8–48 | escolha de modelo | baixa |
+| `MaxCells` | 20 (30 m) | 10–60 | escolha: ponte de cavaletes de vila | baixa |
+| `FirstTrialPm` | 1500 | 1200–2000 | escolha: aprender fazendo | baixa |
+
+[1] National Park Service, *Safe River Crossings*: https://home.nps.gov/articles/safe-river-crossings.htm
+[2] Department of Conservation (NZ): https://blog.doc.govt.nz/2025/10/23/if-in-doubt-stay-out-lessons-from-a-river-safety-course/
+[3] US Forest Service, pontes de trilha: resumo lido em busca, não o documento inteiro; conferir antes de usar como calibragem.
+
+## Medido
+@@MEDIDO@@
+
+## Aceite
+`RiverCrossing184Tests` (vau, ponte, obra, conserto, régua, mundo salvo, recusa do carregador) e `LotWidths184Tests`.
