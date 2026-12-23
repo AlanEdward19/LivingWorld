@@ -77,6 +77,10 @@ public sealed record MarriageCustom
     /// <summary>Quanto quem não gosta de companhia (pouco extrovertido e pouco agradável) quer menos se casar; 0 = todos querem.</summary>
     public double SingleLifeWeight { get; init; } = 0.7;
 
+    /// <summary>Quanto o celeiro comum curto (abaixo do que se come até a colheita mais a reserva) tira da vontade de casar: em ano
+    /// ruim o casamento espera a colheita. 0 = ninguém olha o celeiro.</summary>
+    public double LeanYearWeight { get; init; }
+
     /// <summary>Meses que o casal prometido espera pela casa e pela renda antes de desistir.</summary>
     public int BetrothalMonths { get; init; } = 24;
 
@@ -93,6 +97,7 @@ public sealed record MarriageCustom
         if (!(DowryShare >= 0 && DowryShare <= 1)) return $"{field}.DowryShare: fora de [0,1]";
         if (!(DowryReserveMonths >= 0 && DowryReserveMonths <= 1200)) return $"{field}.DowryReserveMonths: fora de [0,1200]";
         if (!(SingleLifeWeight >= 0 && SingleLifeWeight <= 1)) return $"{field}.SingleLifeWeight: fora de [0,1]";
+        if (!(LeanYearWeight >= 0 && LeanYearWeight <= 1)) return $"{field}.LeanYearWeight: fora de [0,1]";
         if (BetrothalMonths is < 0 or > 240) return $"{field}.BetrothalMonths: fora de [0,240]";
         return Service?.Validate($"{field}.Service");
     }

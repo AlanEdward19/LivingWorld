@@ -17,6 +17,7 @@ public sealed class MarriageRound
 {
     internal Dictionary<CityId, int> Land { get; } = [];
     internal Dictionary<CityId, bool> VacantHouse { get; } = [];
+    internal Dictionary<CityId, double> Barn { get; } = [];
     internal Dictionary<long, long> Dowry { get; } = [];
     internal Dictionary<long, double> Willingness { get; } = [];
 
@@ -24,6 +25,7 @@ public sealed class MarriageRound
     {
         Land.Clear();
         VacantHouse.Clear();
+        Barn.Clear();
         Dowry.Clear();
         Willingness.Clear();
     }
@@ -53,9 +55,25 @@ public static class MarriageMeans
             : Math.Max(0, 1 - custom.AgeNormWeight * (1 - ripe) * (0.5 + HouseholdMeans.Prudence(world, npc, now.TotalHours)));
         double sociable = (npc.Personality.Extroversion + npc.Personality.Agreeableness) / 200.0;
         double company = 1 - custom.SingleLifeWeight * Math.Max(0, 1 - 2 * sociable);
-        double value = early * company;
+        double lean = custom.LeanYearWeight <= 0 ? 1 : 1 - custom.LeanYearWeight * (1 - Barn(world, npc.City, round));
+        double value = early * company * lean;
         if (round is not null) round.Willingness[npc.Id.Value] = value;
         return value;
+    }
+
+    /// <summary>O celeiro comum da cidade contra o que ela come até a colheita mais a reserva (0..1); 1 sem fazenda ou sem a regra.</summary>
+    private static double Barn(WorldState world, CityId city, MarriageRound? round)
+    {
+        if (round is not null && round.Barn.TryGetValue(city, out double known)) return known;
+        double cover = 1;
+        foreach (var workplace in world.Workplaces)
+            if (workplace.City == city && LivingWorld.Simulation.Economy.Market.MarketPricingSystem.BarnCover(world, workplace) is { } c)
+            {
+                cover = Math.Clamp(c, 0, 1);
+                break;
+            }
+        if (round is not null) round.Barn[city] = cover;
+        return cover;
     }
 
     /// <summary>O casal tem com que montar casa: renda, casa (dele, vaga na cidade, ou o custo da obra) e enxoval, contando o dote.</summary>
