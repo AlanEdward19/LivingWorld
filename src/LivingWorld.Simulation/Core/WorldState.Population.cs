@@ -162,6 +162,7 @@ public sealed partial class WorldState
         npc.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
         _npcs.Add(npc);
         _npcById[npc.Id] = npc;
+        Household.TouchResidents();
         AliveNpcIndex.OnBorn(npc);
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
@@ -174,6 +175,7 @@ public sealed partial class WorldState
         returned.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
         _npcs[at] = returned;
         _npcById[returned.Id] = returned;
+        Household.TouchResidents(); // #182: o corpo que voltou pode não ter leito
         AliveNpcIndex.OnBorn(returned);
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
@@ -218,28 +220,55 @@ public sealed partial class WorldState
         return _homeGrids[city] = new HomeGrid(version, homes);
     }
 
-    private HomesByBuilding? _homesByBuilding;
+    private readonly Dictionary<BuildingId, Household[]> _homesByBuilding = [];
+    private long _homesVersion = -1;
+    [ThreadStatic] private static List<Household>? t_homesInOrder;
 
     /// <summary>#516: os domicílios que moram em <paramref name="building"/>, na ordem em que chegaram a ele (a família da casa antes de quem veio morar de favor, pela data da mudança). Índice refeito quando uma casa nasce ou
     /// muda (<see cref="Household.LocationVersion"/>). Volátil: sai do estado canônico.</summary>
     internal IReadOnlyList<Household> HouseholdsIn(BuildingId building)
     {
         long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
-        var index = _homesByBuilding;
-        if (index is null || index.Version != version)
+        if (_homesVersion != version)
         {
-            var homes = new Dictionary<BuildingId, List<Household>>(_households.Count);
-            foreach (var household in _households.OrderBy(h => h.JoinedHomeAtTick ?? long.MinValue).ThenBy(h => h.Id.Value))
-                if (household.Dwelling is { } dwelling)
-                {
-                    if (!homes.TryGetValue(dwelling, out var list)) homes[dwelling] = list = new List<Household>(1);
-                    list.Add(household);
-                }
-            _homesByBuilding = index = new HomesByBuilding(version, homes);
+            IndexHomes();
+            _homesVersion = version;
         }
 
-        return index.Homes.TryGetValue(building, out var found) ? found : [];
+        return _homesByBuilding.TryGetValue(building, out var found) ? found : [];
     }
+
+    /// <summary>#182: uma mudança de casa toca um ou dois prédios: só a lista deles se refaz. Lista pronta nunca muda (quem já a tem na mão segue com a de antes); o que se atualiza é o índice.</summary>
+    private void IndexHomes()
+    {
+        var order = t_homesInOrder ??= []; // rascunho por fio: só vive dentro desta conta
+        order.Clear();
+        for (int i = 0; i < _households.Count; i++)
+            if (_households[i].Dwelling is not null) order.Add(_households[i]);
+        order.Sort(ByHomeThenArrival);
+
+        var homes = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(order);
+        int lived = 0;
+        for (int start = 0, end; start < homes.Length; start = end, lived++)
+        {
+            var dwelling = homes[start].Dwelling!.Value;
+            for (end = start + 1; end < homes.Length && homes[end].Dwelling == dwelling;) end++;
+            if (!_homesByBuilding.TryGetValue(dwelling, out var known) || !homes[start..end].SequenceEqual(known)) _homesByBuilding[dwelling] = homes[start..end].ToArray();
+        }
+
+        if (lived != _homesByBuilding.Count) // alguém deixou a última família: a casa vazia sai
+            foreach (var dwelling in _homesByBuilding.Keys)
+                if (!order.Exists(h => h.Dwelling == dwelling)) _homesByBuilding.Remove(dwelling);
+        order.Clear();
+    }
+
+    private static readonly Comparison<Household> ByHomeThenArrival = static (a, b) =>
+    {
+        int home = a.Dwelling!.Value.Value.CompareTo(b.Dwelling!.Value.Value);
+        if (home != 0) return home;
+        int arrival = (a.JoinedHomeAtTick ?? long.MinValue).CompareTo(b.JoinedHomeAtTick ?? long.MinValue);
+        return arrival != 0 ? arrival : a.Id.Value.CompareTo(b.Id.Value);
+    };
 
     /// <summary>#894: a família vai morar em <paramref name="building"/>. Se já mora outra lá e o dado dá a cada um a sua cama, fica gravado desde quando: quem chegou depois fica com o que sobra.</summary>
     internal void MoveHousehold(Household household, BuildingId building, LivingWorld.Domain.Geography.CellCoord interior)
@@ -251,8 +280,6 @@ public sealed partial class WorldState
         household.JoinedHomeAtTick = CurrentDate.TotalHours;
         Household.TouchLocationVersion();
     }
-
-    private sealed record HomesByBuilding(long Version, Dictionary<BuildingId, List<Household>> Homes);
 
     /// <summary>Household sem membros é dissolvido — sai da lista canônica.</summary>
     internal void RemoveHousehold(HouseholdId id)
@@ -272,6 +299,7 @@ public sealed partial class WorldState
             AliveNpcIndex.OnDied(npc);
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
+        Household.TouchResidents();
         LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
@@ -317,6 +345,7 @@ public sealed partial class WorldState
     internal void ForgetBooksOf(NpcId id)
     {
         Invention?.ForgetArchived(id.Value);
+        if (Invention is not null) LivingWorld.Simulation.Invention.ChemistryInvention.Forget(this, id.Value, CurrentDate.TotalHours); // #177: o que o emigrado sabia preparar e tomava
         if (Crime?.RecordOf(id.Value) is { } record)
         {
             Crime.Records.Remove(record);
