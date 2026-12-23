@@ -249,6 +249,7 @@ internal static class PlayerNature
             cache.Cities.Add(LivingWorld.Simulation.Cities.CityOccupancy
                 .ResolveGrownBounds(world, city, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds);
         cache.Clear = ComputeClear(world);
+        LivingWorld.Simulation.Cities.HillGround.AddClearings(world, cache.Clear);
         long stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
         if (cache.BoxStamp != stamp || cache.BoxLayout != layout || !ReferenceEquals(cache.BoxList, world.Buildings))
         {

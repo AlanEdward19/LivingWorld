@@ -70,7 +70,7 @@ public static class MapGenerator
         if (width <= 0 || height <= 0) return Result<WorldMap>.Fail($"Width/Height: dimensões devem ser positivas ({width}x{height})");
         if ((long)width * height > MaxReliefCells) return Result<WorldMap>.Fail($"Width/Height: o relevo aceita até {MaxReliefCells} células ({width}x{height})");
         var anchors = settlements.Select(s => s.Cell).Concat(dryAnchors ?? []).Distinct().ToList();
-        var geology = new MapGeology(new ReliefSpec(rules, site, seed, width, height, anchors));
+        var geology = new MapGeology(new ReliefSpec(rules, site, seed, width, height, anchors, ReliefSpec.CurrentGenerator));
 
         var gathered = rules.Covers.Select(c => (c.ResourceIds ?? []).Select(id => new ResourceType(id)).ToArray()).ToArray();
         int? stone = rules.Subsoil?.StoneResourceId;

@@ -27,10 +27,10 @@ public static class RestPlaceResolver
             return new RestPlaceRef(RestPlaceKind.Dwelling, householdId.Value, household.Location, catalog.DwellingEfficiency);
         }
 
-        // #308: sem casa, a gruta ao alcance abriga melhor que o relento
+        // #308: sem casa, o lugar vago na gruta ao alcance abriga melhor que o relento
         if (world.Map.Geology is { HasSubsoil: true } geology && geology.Spec.Rules.Subsoil is { CaveShelter: > 0 } subsoil
-            && geology.NearestCave(npc.CurrentLocation, subsoil.CaveShelterReachM) is { } mouth)
-            return new RestPlaceRef(RestPlaceKind.Cave, 0, mouth,
+            && CaveLodging.BedFor(world, npc, geology, subsoil.CaveShelterReachM) is { } bed)
+            return new RestPlaceRef(RestPlaceKind.Cave, 0, bed,
                 catalog.GroundEfficiency + (catalog.DwellingEfficiency - catalog.GroundEfficiency) * subsoil.CaveShelter);
 
         return new RestPlaceRef(RestPlaceKind.Ground, 0, npc.CurrentLocation, catalog.GroundEfficiency);

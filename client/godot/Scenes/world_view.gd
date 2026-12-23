@@ -275,6 +275,8 @@ func relief_changed() -> void:
 	_rebuild_fauna()
 	_rebuild_items()
 	mines.redraw()
+	npcs.reseat()
+	cities.relift(store)
 	_mark_ground()
 
 

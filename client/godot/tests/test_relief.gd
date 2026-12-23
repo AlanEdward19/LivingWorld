@@ -11,6 +11,14 @@ const Underground := preload("res://Scenes/underground.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const AppTest := preload("res://tests/test_app.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
+const CavePlaces := preload("res://Scenes/cave_places.gd")
+const CityRenderer := preload("res://Scenes/render/city_renderer.gd")
+const NpcRenderer := preload("res://Scenes/render/npc_renderer.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const RouteWalk := preload("res://Scenes/route_walk.gd")
+const BuyModeTest := preload("res://tests/test_buy_mode.gd")
+const InteriorTest := preload("res://tests/test_interior_view.gd")
+const WorldStore := preload("res://Store/world_store.gd")
 
 const M := 1.5 ## metros por célula
 
@@ -188,17 +196,23 @@ func _key(app: Node, code: int) -> void:
 		app._unhandled_input(key)
 
 
-func _hilly_app() -> Node:
+## A resposta de `/world/relief` de um mapa 10 × 10 que sobe 1 m por célula para leste, com a gruta em L e dois lugares nela.
+func _relief_view() -> Dictionary:
 	var corners := PackedFloat32Array()
 	for y in 11:
 		for x in 11:
 			corners.append(x * 1.0)
 	var none := PackedByteArray()
 	none.resize(100)
-	var transport = AppTest.new()._transport()
-	transport.on("GET /world/relief", {"status": 200, "body": {"version": "v1", "width": 10, "height": 10, "cellMeters": M,
+	return {"version": "v1", "width": 10, "height": 10, "cellMeters": M,
 		"corners": Marshalls.raw_to_base64(corners.to_byte_array()), "rock": Marshalls.raw_to_base64(none), "treeless": Marshalls.raw_to_base64(none),
-		"caveFloors": Marshalls.raw_to_base64(_floors()), "caveHeightMeters": 2.6, "caveMouths": [{"x": 2, "y": 2}]}})
+		"caveFloors": Marshalls.raw_to_base64(_floors()), "caveHeightMeters": 2.6, "caveMouths": [{"x": 2, "y": 2}],
+		"caveBeds": [[{"x": 4, "y": 2}, {"x": 4, "y": 4}]]}
+
+
+func _hilly_app() -> Node:
+	var transport = AppTest.new()._transport()
+	transport.on("GET /world/relief", {"status": 200, "body": _relief_view()})
 	transport.on("GET /world/mines", {"status": 200, "body": {"mines": []}})
 	transport.on("GET /world/section", {"status": 200, "body": _section(10)})
 	var app := AppTest.App.new()
@@ -247,3 +261,199 @@ func test_a_flat_world_has_neither_section_nor_cave() -> void:
 	check(not app.underground.is_open() and app.rig.camera.current, "o mundo plano só avisa")
 	check(not transport.calls.any(func(c): return c.begins_with("GET /world/section") or c.begins_with("GET /world/mines")), "e não pede nada do subsolo")
 	app.queue_free()
+
+
+## Da serra ao menu e à cidade plana: as alturas são estáticas e não podem ficar do mundo anterior.
+func test_leaving_the_hills_for_a_flat_world_flattens_everything() -> void:
+	for answer in [{"status": 200, "body": {"version": "", "width": 0, "height": 0, "corners": "", "caveMouths": [], "caveBeds": []}}, {"status": 500, "body": {}}]:
+		var hilly = await _hilly_app()
+		check(Grid.hilly() and Grid.lift_at(8.0, 5.0) > 1.0, "a serra está de pé")
+		eq(CavePlaces.beds.size(), 2, "com os lugares da gruta")
+		hilly.queue_free()
+		var transport = AppTest.new()._transport()
+		transport.on("GET /world/relief", answer)
+		var flat = AppTest.App.new()
+		tree.root.add_child(flat)
+		await flat.start(transport, false)
+		check(not Grid.hilly(), "resposta %s: nenhum morro sobra" % answer.status)
+		eq(Grid.to_world(Vector2i(8, 5)), Vector3(8.5, 0, 5.5), "gente, casa, câmera e clique no plano")
+		eq(CavePlaces.beds, {}, "nem lugar de gruta")
+		eq(flat.world_view.mines.caves.size(), 0, "nem boca")
+		flat.queue_free()
+		await tree.process_frame
+
+
+func test_the_spoil_heap_is_drawn_where_the_engine_reserved_it() -> void:
+	_hills(40, 40, func(x, _y): return x * 0.5)
+	var cut := {"x": 10, "y": 10, "depthMeters": 4.5, "dug": 1000, "left": 5, "resourceId": 6, "resourceName": "Ferro", "shaft": true, "heap": null}
+	var renderer := MineRenderer.new()
+	var mine := {"workplaceId": 7, "spent": true, "mouth": {"x": 10, "y": 10}, "cuts": [cut]}
+	renderer.show_mines([mine])
+	var bare: AABB = renderer._mesh.mesh.get_aabb()
+	check(bare.end.x < 13.0, "sem monte do motor, só o poço: %s" % bare)
+	cut.heap = {"x": 20, "y": 10, "radiusMeters": 3.0, "heightMeters": 2.1}
+	mine.spent = false
+	renderer.show_mines([mine])
+	var box: AABB = renderer._mesh.mesh.get_aabb()
+	check(box.end.x > 22.0 and box.end.x < 22.8, "o monte vai até o raio do motor em volta de (20, 10): %s" % box)
+	var above := 0.0
+	var vertices: PackedVector3Array = renderer._mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for v in vertices:
+		if v.x > 17.9:
+			var far := Vector2(v.x - 20.5, v.z - 10.5).length()
+			check(far < 2.2, "nada fora do chão marcado: %s" % v)
+			above = maxf(above, v.y - Grid.lift_at(v.x, v.z))
+	check(absf(above - Grid.units(2.1)) < 0.1, "com a altura do motor: %.2f" % above)
+	renderer.free()
+	Grid.clear_hills()
+
+
+## Quem dorme na gruta fica no piso dela, cada um no seu lugar, e não em cima do morro nem dentro da boca.
+func test_who_sleeps_in_the_cave_lies_on_its_floor() -> void:
+	var view := _relief_view()
+	Grid.cell_meters = M
+	Grid.use_hills(Marshalls.base64_to_raw(view.corners), 10, 10)
+	CavePlaces.use(view)
+	var bed := Vector2i(4, 4)
+	var renderer := NpcRenderer.new()
+	tree.root.add_child(renderer)
+	var sleeper := NpcActor.new()
+	var outside := NpcActor.new()
+	renderer.add_child(sleeper)
+	renderer.add_child(outside)
+	sleeper.setup(1, bed, 1, null)
+	outside.setup(2, Vector2i(6, 6), 1, null)
+	renderer.nodes = {1: sleeper, 2: outside}
+	renderer._join(1, bed)
+	renderer._join(2, Vector2i(6, 6))
+	for _i in 200:
+		sleeper.advance_motion(0.05)
+		outside.advance_motion(0.05)
+	var floor_y := Grid.units(-2.0)
+	check(absf(sleeper.position.y - floor_y - Grid.units(CavePlaces.MAT_M)) < 0.02, "na cama, no piso da gruta: %.2f" % sleeper.position.y)
+	check(absf(outside.position.y - Grid.lift_at(outside.position.x, outside.position.z)) < 0.02, "quem está fora, na encosta")
+	var npcs := {1: {"cell": bed, "route": []}, 2: {"cell": Vector2i(6, 6), "route": []}, 3: {"cell": Vector2i(4, 2), "route": [Vector2i(4, 2), Vector2i(3, 2)]}}
+	eq(CavePlaces.sleepers(0, npcs), [1], "só quem está parado num lugar dela")
+	var mines := MineRenderer.new()
+	eq(mines.shelter_text(0, npcs, {1: "Lia"}), "1 de 2 lugares tomados: Lia", "a dica diz quem e quantos")
+	eq(mines.shelter_text(0, {}, {}), "2 lugares para dormir, todos vagos", "e quando não há ninguém")
+	mines.free()
+	renderer.queue_free()
+	CavePlaces.use({})
+	Grid.clear_hills()
+
+
+## Quem entra anda na encosta até a boca, desce por ela e segue a galeria: nunca atravessa o morro.
+func test_the_way_into_the_cave_goes_down_at_the_mouth() -> void:
+	var view := _relief_view()
+	Grid.cell_meters = M
+	Grid.use_hills(Marshalls.base64_to_raw(view.corners), 10, 10)
+	CavePlaces.use(view)
+	var cells := [Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2)]
+	var placed := CavePlaces.route(cells, {})
+	eq(placed[0].count(Vector2i(2, 2)), 2, "a boca é ponto da encosta e do piso")
+	for i in placed[0].size():
+		var y: float = Grid.lift_of(placed[0][i]) + float(placed[1].get(i, 0.0))
+		if i <= 2:
+			check(absf(y - Grid.lift_of(placed[0][i])) < 0.001, "ponto %d na encosta" % i)
+		else:
+			check(y < Grid.units(-1.8), "ponto %d no piso da gruta: %.2f" % [i, y])
+	var back: Array = cells.duplicate()
+	back.reverse()
+	var out := CavePlaces.route(back, {})
+	check(float(out[1].get(0, 0.0)) < -1.0 and not out[1].has(out[0].size() - 1), "a volta sai do piso e acaba na encosta")
+	eq(CavePlaces.route([Vector2i(7, 7), Vector2i(8, 7)], {1: 0.5}), [[Vector2i(7, 7), Vector2i(8, 7)], {1: 0.5}], "as outras rotas ficam como vieram")
+	CavePlaces.use({})
+	Grid.clear_hills()
+
+
+func test_the_open_cave_shows_who_sleeps_in_it() -> void:
+	var app = await _hilly_app()
+	app.store.npcs[77] = {"id": 77, "cell": Vector2i(4, 4), "action": 1, "route": []}
+	app.store.names[77] = "Lia"
+	_key(app, KEY_G)
+	var under = app.underground
+	eq(under.state, Underground.CAVE, "a gruta abriu")
+	check(under.figures.has(77), "a pessoa está na cena da gruta")
+	if under.figures.has(77):
+		check(absf(under.figures[77].position.y - Grid.units(-2.0 + CavePlaces.MAT_M)) < 0.01, "deitada na cama dela")
+	check("Lia" in under._title.text, "e o título diz quem: %s" % under._title.text)
+	app.store.npcs.erase(77)
+	under._show_people()
+	check(not under.figures.has(77), "quem saiu some")
+	_key(app, KEY_G)
+	app.queue_free()
+	CavePlaces.use({})
+	Grid.clear_hills()
+
+
+## A casa fica no patamar do lote: o modo de compra e o forro medem a partir dele.
+func test_the_house_on_the_slope_is_edited_and_seen_from_its_own_level() -> void:
+	_hills(30, 30, func(_x, _y): return 24.0) # 16 unidades
+	var suite = BuyModeTest.new()
+	suite.tree = tree
+	var made = await suite._mode()
+	var mode = made[0]
+	var view = made[3]
+	check(absf(view.position.y - 16.0) < 0.001, "a casa está no patamar: %s" % view.position)
+	check(absf(mode._floor_y() - 16.0) < 0.001, "o piso em obra também: %s" % mode._floor_y())
+	var camera: Camera3D = made[4].camera
+	camera.position = Vector3(12.0, 30.0, 12.0)
+	camera.rotation = Vector3(-PI / 2.0 + 0.01, 0, 0)
+	var hit: Vector3 = mode.floor_point(Vector2(50, 50))
+	check(absf(hit.y - 16.0) < 0.01, "o clique cai no piso da casa: %s" % hit)
+	suite._free(made)
+	var inside = InteriorTest.new()
+	var room = InteriorTest.InteriorView.new()
+	room.show_interior(inside._info(), Vector2i(10, 10), InteriorTest.ActionLabels.new())
+	room.immersive = true
+	room.update_ceiling(room.position.y + 1.0)
+	check(room.position.y > 15.0 and room.ceiling.visible, "de dentro da casa alta, o forro aparece")
+	room.update_ceiling(room.position.y + room.ceiling.position.y + 3.0)
+	check(not room.ceiling.visible, "e de cima some")
+	room.free()
+	Grid.clear_hills()
+
+
+## Um lote nivelado muda o chão: quem está parado e quem anda voltam a pisar nele.
+func test_people_follow_the_ground_when_it_is_levelled() -> void:
+	_hills(20, 20, func(x, _y): return x * 1.0)
+	var renderer := NpcRenderer.new()
+	tree.root.add_child(renderer)
+	var still := NpcActor.new()
+	renderer.add_child(still)
+	still.setup(1, Vector2i(8, 8), 5, null)
+	renderer.nodes = {1: still}
+	check(absf(still.position.y - Grid.lift_at(still.position.x, still.position.z)) < 0.01, "de pé na encosta")
+	renderer.keep_heights()
+	_hills(20, 20, func(_x, _y): return 12.0)
+	renderer.reseat()
+	check(absf(still.position.y - 8.0) < 0.01, "parado, volta ao chão novo: %s" % still.position)
+	renderer.queue_free()
+	Grid.clear_hills()
+
+
+func test_the_city_sign_and_outline_stand_on_the_slope() -> void:
+	_hills(30, 30, func(x, _y): return x * 3.0)
+	var cities := CityRenderer.new()
+	tree.root.add_child(cities)
+	var store := WorldStore.new()
+	store.kind = "World"
+	store.cities = {"c": {"id": "c", "name": "Alto", "population": 4, "location": Vector2i(10, 10), "bounds": Rect2i(5, 5, 10, 8),
+		"density": {"inside": 4, "outdoors": 0, "pooled": 0, "temperature": 3.0, "actions": []}}}
+	cities.rebuild(store)
+	var root: Node3D = cities.nodes["c"]
+	var label: Label3D = root.get_node("CityLabel")
+	cities.set_zoom(22.0)
+	check(label.position.y > Grid.lift_of(Vector2i(10, 10)) + 1.0, "a placa fica acima do chão: %s" % label.position.y)
+	check(not root.get_node("CityPlane").visible, "a chapa plana não corta a encosta")
+	var bars := root.get_node("CityOutline").get_children()
+	eq(bars.size(), 4, "os quatro lados")
+	for bar: MeshInstance3D in bars:
+		var points: PackedVector3Array = bar.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for v in points:
+			var at := bar.transform * v
+			var ground := Grid.lift_at(bar.position.x + (v.x if absf(v.x) > 0.5 else 0.0), bar.position.z + (v.z if absf(v.z) > 0.5 else 0.0))
+			check(at.y > ground - 0.01 and at.y < ground + 1.0, "o contorno segue o chão: %s sobre %.2f" % [at, ground])
+	cities.queue_free()
+	Grid.clear_hills()

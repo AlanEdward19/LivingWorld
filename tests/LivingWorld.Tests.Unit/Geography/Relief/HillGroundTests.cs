@@ -1,0 +1,220 @@
+using LivingWorld.Api.World;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Relief;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Resolvers;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Layout;
+using LivingWorld.Simulation.Cities.Streets;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Mining;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Tests.Unit.Economy.Mining;
+
+namespace LivingWorld.Tests.Unit.Geography.Relief;
+
+/// <summary>#308: ninguém passa pelo poço, pelo monte de rejeito nem pelo morro em cima da gruta; cada um dorme no seu lugar; o chão dos
+/// prédios da encosta não abre vão nem enterra parede.</summary>
+public class HillGroundTests
+{
+    /// <summary>A vila com a mina aberta e o monte já grande.</summary>
+    private static (WorldState World, MineCut Shaft) Dug()
+    {
+        var (world, _) = MountainVillage.Load();
+        for (int turn = 0; turn < 40; turn++) MountainVillage.Shift(world, 6);
+        var shaft = world.Mines!.Of(MountainVillage.MineOf(world).Id.Value)!.OpenShaft!;
+        Assert.True(shaft.SpoilCells > 0, "a mina marcou o chão do monte");
+        Assert.True(MineSpoil.RadiusM(shaft) > 1, $"o monte tem {MineSpoil.RadiusM(shaft):F2} m de raio");
+        return (world, shaft);
+    }
+
+    [Fact]
+    public void Nobody_works_inside_the_spoil_heap_nor_walks_through_it_to_the_face()
+    {
+        var (world, shaft) = Dug();
+        var mine = MountainVillage.MineOf(world);
+        var building = world.FindBuilding(mine.Building!.Value)!;
+        var stands = WorkStands.StandsOf(world, building, mine);
+        Assert.NotEmpty(stands);
+        var heap = new CellCoord(shaft.SpoilX, shaft.SpoilY);
+        double clear = MineSpoil.RadiusM(shaft) / WorldScale.CellMeters + 0.25;
+        var (_, door) = PlayerGround.DoorOf(building)!.Value;
+        foreach (var stand in stands)
+        {
+            Assert.False(world.Mines!.Keeps(stand), $"posto {stand} no chão da mina");
+            Assert.True(MineSpoil.Distance(heap, stand, stand) >= clear, $"posto {stand} dentro do monte em {heap}");
+            Assert.True(MineSpoil.Distance(heap, door, stand) >= clear, $"da soleira {door} ao posto {stand} atravessa o monte em {heap}");
+            Assert.True(MineSpoil.Distance(shaft.Cell, door, stand) > 0.7, $"da soleira {door} ao posto {stand} passa por cima do poço {shaft.Cell}");
+        }
+    }
+
+    [Fact]
+    public void The_route_goes_around_the_heap_and_the_pit()
+    {
+        var (world, shaft) = Dug();
+        int reach = shaft.SpoilCells + 4, compared = 0;
+        foreach (var centre in new[] { shaft.Cell, new CellCoord(shaft.SpoilX, shaft.SpoilY) })
+            foreach (var (dx, dy) in new[] { (1, 0), (0, 1), (1, 1), (1, -1) })
+            {
+                var a = new CellCoord(centre.X - dx * reach, centre.Y - dy * reach);
+                var b = new CellCoord(centre.X + dx * reach, centre.Y + dy * reach);
+                if (world.Map.Geology!.IndexOf(a) < 0 || world.Map.Geology.IndexOf(b) < 0 || HillGround.Takes(world, a) || HillGround.Takes(world, b)) continue;
+                var path = StreetRoutes.PathOf(world, a, b);
+                Assert.Equal((a, b), (path[0], path[^1]));
+                Assert.DoesNotContain(path, world.Mines!.Keeps);
+                for (int i = 1; i < path.Count; i++)
+                    Assert.True(Math.Max(Math.Abs(path[i].X - path[i - 1].X), Math.Abs(path[i].Y - path[i - 1].Y)) <= 1, $"salto de {path[i - 1]} a {path[i]}");
+                compared++;
+            }
+        Assert.True(compared >= 4);
+    }
+
+    [Fact]
+    public void The_driven_body_does_not_step_into_the_mine_but_whoever_is_there_can_leave()
+    {
+        var (world, shaft) = Dug();
+        var npc = world.Npcs.First(n => n.IsAlive);
+        var heap = new CellCoord(shaft.SpoilX, shaft.SpoilY);
+        foreach (var taken in new[] { shaft.Cell, heap })
+        {
+            Assert.True(MineSpoil.Blocks(world, taken));
+            var outside = taken;
+            while (MineSpoil.Blocks(world, outside)) outside = new CellCoord(outside.X + 1, outside.Y);
+            var edge = new CellCoord(outside.X - 1, outside.Y);
+            Assert.Contains("mina", PlayerGround.StepRefusal(world, npc, outside, edge));
+            Assert.Null(PlayerGround.StepRefusal(world, npc, edge, outside));
+        }
+    }
+
+    [Fact]
+    public void Nothing_is_built_and_no_tree_grows_on_the_mine_ground()
+    {
+        var (world, shaft) = Dug();
+        var heap = new CellCoord(shaft.SpoilX, shaft.SpoilY);
+        Assert.True(new LotBar(null, [], null, world.Mines).Covers(heap));
+        Assert.False(new LotBar(null, []).Covers(heap));
+        foreach (var cell in world.Mines!.Kept)
+        {
+            Assert.False(BuildingGroundIndex.Covered(world, cell));
+            Assert.Null(PlayerNature.TreeAt(world, cell));
+            Assert.True(HillGround.Takes(world, cell));
+        }
+    }
+
+    [Fact]
+    public void Each_cave_bed_is_one_body_away_from_the_next_and_reached_from_the_mouth()
+    {
+        foreach (var g in new[] { MountainVillage.Load().World.Map.Geology!, ReliefMapTests.MapOf(0).Geology!, ReliefMapTests.MapOf(1).Geology! })
+            foreach (var cave in g.Caves)
+            {
+                for (int i = 0; i < cave.Beds.Length; i++)
+                {
+                    var way = cave.Ways[i];
+                    Assert.Equal((cave.Mouth, cave.Beds[i]), (way[0], way[^1]));
+                    Assert.All(way, cell => Assert.NotNull(g.CaveAt(cell)));
+                    for (int k = 1; k < way.Length; k++) Assert.Equal(1, Math.Abs(way[k].X - way[k - 1].X) + Math.Abs(way[k].Y - way[k - 1].Y));
+                    Assert.True(Apart(cave.Beds[i], cave.Mouth) >= 1, "ninguém dorme na boca");
+                    for (int j = 0; j < i; j++) Assert.True(Apart(cave.Beds[i], cave.Beds[j]) >= 2, $"{cave.Beds[i]} e {cave.Beds[j]}");
+                }
+                Assert.False(g.IsWater(cave.Front));
+            }
+    }
+
+    [Fact]
+    public void The_homeless_sleep_one_per_place_until_the_caves_are_full()
+    {
+        var (world, _) = MountainVillage.Load();
+        var g = world.Map.Geology!;
+        var cave = g.Caves.First(c => c.Beds.Length > 0);
+        var near = g.Caves.Where(c => Between(c.Mouth, cave.Front) * WorldScale.CellMeters <= g.Spec.Rules.Subsoil!.CaveShelterReachM).Sum(c => c.Beds.Length);
+        var people = world.Npcs.Where(n => n.IsAlive).ToList();
+        foreach (var npc in people)
+        {
+            if (world.FindHousehold(npc.Household!.Value) is { IsHomeless: false } home) home.Evict(0);
+            npc.MoveTo(cave.Front, 0);
+        }
+        var taken = new HashSet<CellCoord>();
+        int outside = 0;
+        foreach (var npc in people)
+        {
+            var rest = RestPlaceResolver.Resolve(world, npc);
+            if (rest.Kind != RestPlaceKind.Cave) { outside++; continue; }
+            Assert.NotNull(g.BedAt(rest.Location));
+            Assert.True(taken.Add(rest.Location), $"dois em {rest.Location}");
+            npc.MoveTo(rest.Location, 0);
+            Assert.Equal(rest.Location, RestPlaceResolver.Resolve(world, npc).Location); // chegou: fica
+        }
+        Assert.NotEmpty(taken);
+        Assert.True(taken.Count <= near);
+        if (people.Count > near) Assert.True(outside > 0, "gruta cheia: o resto fica ao relento");
+    }
+
+    [Fact]
+    public void Who_goes_to_the_cave_enters_by_the_mouth_and_leaves_by_it()
+    {
+        var (world, _) = MountainVillage.Load();
+        var g = world.Map.Geology!;
+        var cave = g.Caves.First(c => c.Beds.Length > 1);
+        var village = MountainVillage.MineOf(world).Location;
+        var inside = cave.Ways[1];
+        var into = StreetRoutes.PathOf(world, village, cave.Beds[1]);
+        Assert.Equal(inside, into.TakeLast(inside.Length)); // da boca em diante, só pela galeria
+        Assert.Contains(cave.Front, into);
+        Assert.DoesNotContain(cave.Mouth, into.SkipLast(inside.Length)); // entra uma vez só
+        var back = StreetRoutes.PathOf(world, cave.Beds[1], village);
+        Assert.Equal(inside.Reverse(), back.Take(inside.Length));
+        var across = StreetRoutes.PathOf(world, cave.Beds[0], cave.Beds[1]);
+        Assert.All(across, cell => Assert.NotNull(g.CaveAt(cell))); // de um lugar a outro, sem sair
+    }
+
+    [Theory]
+    [InlineData(0, 0), InlineData(1, 0), InlineData(0, 1)] // encostados; com uma célula entre eles a leste; e ao sul
+    public void Neighbouring_buildings_on_the_slope_leave_no_gap_and_are_not_buried(int gapX, int gapY)
+    {
+        var (world, _) = MountainVillage.Load();
+        var g = world.Map.Geology!;
+        var slope = world.Map.Cells.Select(c => c.Coord).First(c => c.X > 20 && c.Y > 20 && c.X < g.Width - 40 && c.Y < g.Height - 40
+            && Enumerable.Range(-6, 30).All(dy => Enumerable.Range(-6, 30).All(dx => !g.IsWater(new(c.X + dx, c.Y + dy)) && !g.IsTerrace(new(c.X + dx, c.Y + dy))))
+            && Math.Abs(g.HeightM(new(c.X + 12, c.Y)) - g.HeightM(c)) > 1.5);
+        var city = world.Cities.First();
+        var first = new Building(new BuildingId(90_001), city.Id, 1, 0, slope, 0);
+        var plan = BuildingFootprintGenerator.Generate(first);
+        int width = plan.Max(c => c.Cell.X) + 1, depth = plan.Max(c => c.Cell.Y) + 1;
+        var beside = gapY > 0 ? new CellCoord(slope.X, slope.Y + depth + gapY) : new CellCoord(slope.X + width + gapX, slope.Y);
+        var second = new Building(new BuildingId(90_002), city.Id, 1, 0, beside, 0);
+        world.AddBuilding(first);
+        world.AddBuilding(second);
+
+        var corners = ReliefEndpoints.Corners(world, g);
+        foreach (var building in new[] { first, second })
+        {
+            var cells = BuildingFootprintGenerator.Generate(building).Select(c => new CellCoord(building.Position!.Value.X + c.Cell.X, building.Position.Value.Y + c.Cell.Y)).ToList();
+            var heights = cells.SelectMany(c => new[] { At(c.X, c.Y), At(c.X + 1, c.Y), At(c.X, c.Y + 1), At(c.X + 1, c.Y + 1) }).ToList();
+            Assert.Equal(heights.Min(), heights.Max(), 3); // todo canto da planta no mesmo patamar: sem vão nem parede enterrada
+            Assert.InRange(heights[0], cells.Min(g.HeightM) - 2, cells.Max(g.HeightM) + 2); // e perto do chão de antes
+        }
+
+        float At(int x, int y) => corners[y * (g.Width + 1) + x];
+    }
+
+    [Fact]
+    public void The_relief_is_levelled_again_when_a_plant_grows_without_a_new_building()
+    {
+        var (world, _) = MountainVillage.Load();
+        var house = world.Buildings.First(b => b.Position is not null);
+        string before = ReliefEndpoints.Of(world).Corners;
+        Assert.Same(ReliefEndpoints.Of(world), ReliefEndpoints.Of(world));
+        int count = world.Buildings.Count;
+        var g = world.Map.Geology!;
+        var slope = world.Map.Cells.Select(c => c.Coord).First(c => c.X > 20 && c.Y > 20 && c.X < g.Width - 40 && c.Y < g.Height - 40 && !g.IsWater(c) && !g.IsTerrace(c)
+            && Math.Abs(g.HeightM(new(c.X + 10, c.Y)) - g.HeightM(c)) > 2);
+        house.RecordLot(slope, house.Orientation ?? 0, house.CroftCells ?? 0); // o prédio mudou de lote: mesma contagem
+        Assert.Equal(count, world.Buildings.Count);
+        Assert.NotEqual(before, ReliefEndpoints.Of(world).Corners);
+    }
+
+    private static int Apart(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+    private static double Between(CellCoord a, CellCoord b) => MineSpoil.Distance(a, b, b);
+}

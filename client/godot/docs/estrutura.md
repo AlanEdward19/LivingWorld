@@ -15,7 +15,7 @@
 | `Scenes/npc_look.gd`, `npc_props.gd` | Corpo pelo estado (função pura, testável) e as peças geradas por código |
 | `Scenes/inspector_describe.gd`, `event_timeline.gd` | Texto e links de cada tipo de ficha; linha do tempo com Próximo e Assistir |
 | `Scenes/grid.gd`, `render/hill_mesh.gd` | #308: a altura do chão que o motor diz (tudo pousa por `Grid.to_world`/`lift_at`) e a malha em blocos com níveis de detalhe |
-| `Scenes/underground.gd`, `render/{strata,cave_mesh,mine_renderer}.gd` | #308: corte do chão, gruta por dentro e bocas de mina; capturas com `underground:section,75`, `underground:cave,2`, `underground:walk,4` e `hills` |
+| `Scenes/cave_places.gd`, `Scenes/underground.gd`, `render/{strata,cave_mesh,mine_renderer}.gd` | #308: corte do chão, gruta por dentro e bocas de mina; capturas com `underground:section,75`, `underground:cave,2`, `underground:walk,4` e `hills` |
 | `tests/` | Testes headless (`bash scripts/client-test.sh [--filter arquivo::teste]`), com transporte falso |
 
 Capturas e demos automáticas: `bash scripts/godot-dev.sh --path client/godot -- --steps "wait:2;city;wait:1;shot:/tmp/a.png;quit"` (ver `Scenes/dev_steps.gd`); do menu, `--steps "menu;new;step:3;shot:…"` (`Scenes/menu/menu_steps.gd`); `menu;resume;…` (#246) Continua o mundo que a API já tem, sem recriar, e segue com passos do jogo (dois dias no mesmo mundo; termine com `unplayer`).

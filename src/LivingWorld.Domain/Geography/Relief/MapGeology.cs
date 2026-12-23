@@ -28,6 +28,8 @@ public sealed class MapGeology
 
     public MapGeology(ReliefSpec spec)
     {
+        if (spec.Generator != ReliefSpec.CurrentGenerator)
+            throw new NotSupportedException($"Relief: o chão deste mundo foi feito pelo gerador {spec.Generator}, e este motor só tem o {ReliefSpec.CurrentGenerator}");
         Spec = spec;
         var f = ReliefGenerator.Generate(spec);
         _fields = f;
@@ -86,6 +88,7 @@ public sealed class MapGeology
     public double YieldFactor(CellCoord c, int radiusCells)
     {
         if (_subsoil is not { } sub) return 1;
+        if (_yields.TryGetValue((c, radiusCells), out double known)) return known;
         double sum = 0;
         int count = 0;
         for (int y = Math.Max(0, c.Y - radiusCells); y <= Math.Min(Height - 1, c.Y + radiusCells); y++)
@@ -96,23 +99,7 @@ public sealed class MapGeology
                 sum += sub.Fertility[i];
                 count++;
             }
-        return count == 0 ? 0 : sum / count / Spec.Rules.Subsoil!.ReferenceFertility;
-    }
-
-    /// <summary>A boca de gruta mais perto, até <paramref name="reachM"/> metros; nula sem gruta ao alcance.</summary>
-    public CellCoord? NearestCave(CellCoord from, double reachM)
-    {
-        double reach = reachM / WorldScale.CellMeters;
-        long best = (long)(reach * reach);
-        CellCoord? found = null;
-        foreach (var mouth in CaveMouths)
-        {
-            long dx = mouth.X - from.X, dy = mouth.Y - from.Y, d = dx * dx + dy * dy;
-            if (d > best || (d == best && found is not null)) continue;
-            best = d;
-            found = mouth;
-        }
-        return found;
+        return _yields[(c, radiusCells)] = count == 0 ? 0 : sum / count / Spec.Rules.Subsoil!.ReferenceFertility;
     }
 
     /// <summary>A rocha a <paramref name="depthM"/> metros de profundidade (nenhuma dentro do solo ou sem subsolo).</summary>
@@ -155,14 +142,34 @@ public sealed class MapGeology
         return (floor, floor + SubsoilGenerator.CaveHeightM);
     }
 
-    private IReadOnlyList<CellCoord>? _mouths;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(CellCoord, int), double> _yields = new(); // por lavoura: a terra não muda
+    private Cave[]? _caves;
+    private CellCoord[]? _mouths;
+    private Dictionary<CellCoord, (Cave Cave, int Bed)>? _beds;
 
     /// <summary>A altura do vão da gruta (m).</summary>
     public const double CaveHeightM = SubsoilGenerator.CaveHeightM;
 
     /// <summary>As bocas de gruta, uma por galeria ligada: a célula da gruta com o teto mais fino (onde a encosta a corta), por linha e
     /// coluna. Galeria de menos de quatro células não tem boca que se note.</summary>
-    public IReadOnlyList<CellCoord> CaveMouths => _mouths ??= FindMouths();
+    public IReadOnlyList<CellCoord> CaveMouths => _mouths ??= [.. FindMouths()];
+
+    /// <summary>As grutas com boca, na ordem de <see cref="CaveMouths"/>, com os lugares de dormir de cada uma.</summary>
+    public Cave[] Caves => _caves ??= CaveMouths.Select(m => Cave.Of(this, m)).ToArray();
+
+    /// <summary>A gruta de que a célula é lugar de dormir, e qual; nulo se não é.</summary>
+    public (Cave Cave, int Bed)? BedAt(CellCoord c)
+    {
+        if (_subsoil is null) return null;
+        if (_beds is null)
+        {
+            var beds = new Dictionary<CellCoord, (Cave, int)>();
+            foreach (var cave in Caves)
+                for (int i = 0; i < cave.Beds.Length; i++) beds[cave.Beds[i]] = (cave, i);
+            _beds = beds;
+        }
+        return _beds.TryGetValue(c, out var found) ? found : null;
+    }
 
     private List<CellCoord> FindMouths()
     {

@@ -154,7 +154,7 @@ func describe(hit: Dictionary) -> String:
 	var id = entity.id
 	match String(entity.kind):
 		"cave":
-			return "Boca de gruta\nclique: andar por dentro"
+			return "Boca de gruta · %s\nclique: andar por dentro" % app.world_view.mines.shelter_text(int(id), store.npcs, store.names)
 		"mine":
 			return app.world_view.mines.describe(int(id)) + "\nclique: ver o corte do chão"
 		Registry.PERSON:

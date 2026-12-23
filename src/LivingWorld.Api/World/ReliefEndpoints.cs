@@ -4,7 +4,9 @@ using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Relief;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Mining;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Players;
 
@@ -39,15 +41,20 @@ public static class ReliefEndpoints
 
     /// <summary><see cref="Corners"/>: a altura do chão em cada canto de célula, em metros sobre o terraço da primeira vila, já com o chão
     /// dos prédios nivelado (Float32 little-endian, <c>Width + 1</c> por linha, base64); o canto que toca a água fica no nível dela.
-    /// <see cref="Rock"/>: a rocha à mostra (0 = coberta de solo; senão <c>RockKind</c>). <see cref="Treeless"/>: 1 onde a cobertura não sustenta árvore. <see cref="CaveFloors"/>: o piso da gruta em cm, −32768 onde não há (vazio sem gruta no mapa).</summary>
+    /// <see cref="Rock"/>: a rocha à mostra (0 = coberta de solo; senão <c>RockKind</c>). <see cref="Treeless"/>: 1 onde a cobertura não sustenta árvore. <see cref="CaveFloors"/>: o piso da gruta em cm, −32768 onde não há (vazio sem gruta no mapa).
+    /// <see cref="CaveBeds"/>: os lugares de dormir de cada gruta (sem os que ficam sob um prédio), na ordem de <see cref="CaveMouths"/>.</summary>
     public sealed record ReliefView(
         string Version, int Width, int Height, double CellMeters, string Corners, string Rock, string Treeless, string CaveFloors, double CaveHeightMeters,
-        IReadOnlyList<ReliefSpot> CaveMouths);
+        IReadOnlyList<ReliefSpot> CaveMouths, IReadOnlyList<IReadOnlyList<ReliefSpot>> CaveBeds);
 
     public sealed record ReliefSpot(int X, int Y);
 
-    /// <summary>Uma célula aberta pela mina: <see cref="Dug"/> 0–1000 do trabalho até o veio, <see cref="Left"/> unidades por tirar.</summary>
-    public sealed record MineCutView(int X, int Y, double DepthMeters, int Dug, int ResourceId, string? ResourceName, long Left, bool Shaft);
+    /// <summary>Uma célula aberta pela mina: <see cref="Dug"/> 0–1000 do trabalho até o veio, <see cref="Left"/> unidades por tirar;
+    /// <see cref="Heap"/>: o monte de rejeito do poço, como está hoje.</summary>
+    public sealed record MineCutView(int X, int Y, double DepthMeters, int Dug, int ResourceId, string? ResourceName, long Left, bool Shaft, SpoilHeapView? Heap);
+
+    /// <summary>O cone de rejeito: a célula do centro, o raio e a altura.</summary>
+    public sealed record SpoilHeapView(int X, int Y, double RadiusMeters, double HeightMeters);
 
     public sealed record MineView(long WorkplaceId, bool Spent, ReliefSpot? Mouth, IReadOnlyList<MineCutView> Cuts);
 
@@ -63,17 +70,18 @@ public static class ReliefEndpoints
 
     public sealed record SectionColumn(double HeightMeters, double WaterTableMeters, bool Water, IReadOnlyList<GroundLayerView> Layers);
 
-    private sealed class Cached { public int Buildings = -1; public ReliefView? View; }
+    private sealed class Cached { public ulong Plants; public ReliefView? View; }
     private static readonly ConditionalWeakTable<MapGeology, Cached> Cache = new();
-    private static readonly ReliefView Flat = new("", 0, 0, WorldScale.CellMeters, "", "", "", "", 0, []);
+    private static readonly ReliefView Flat = new("", 0, 0, WorldScale.CellMeters, "", "", "", "", 0, [], []);
 
     internal static ReliefView Of(WorldState world)
     {
         if (world.Map.Geology is not { } g) return Flat;
         var cached = Cache.GetOrCreateValue(g);
-        if (cached.View is { } ready && cached.Buildings == world.Buildings.Count) return ready;
-        cached.Buildings = world.Buildings.Count;
-        var corners = Corners(Levelled(world, g), g);
+        ulong plants = PlantsOf(world);
+        if (cached.View is { } ready && cached.Plants == plants) return ready;
+        cached.Plants = plants;
+        var corners = Corners(world, g);
         int n = g.Width * g.Height;
         var packed = new byte[corners.Length * 4];
         var rock = new byte[n];
@@ -97,11 +105,39 @@ public static class ReliefEndpoints
         }
         return cached.View = new ReliefView(hash.ToString("x16"), g.Width, g.Height, WorldScale.CellMeters, Convert.ToBase64String(packed),
             Convert.ToBase64String(rock), Convert.ToBase64String(treeless), anyCave ? Convert.ToBase64String(caves) : "", anyCave ? MapGeology.CaveHeightM : 0,
-            g.CaveMouths.Select(m => new ReliefSpot(m.X, m.Y)).ToList());
+            g.CaveMouths.Select(m => new ReliefSpot(m.X, m.Y)).ToList(),
+            g.Caves.Select(c => (IReadOnlyList<ReliefSpot>)c.Beds.Where(b => !BuildingGroundIndex.Covered(world, b)).Select(b => new ReliefSpot(b.X, b.Y)).ToList()).ToList());
+    }
+
+    /// <summary>O que o nivelamento lê dos prédios: quem está onde, virado para onde e com que planta (a obra do morador a muda sem mudar a contagem).</summary>
+    private static ulong PlantsOf(WorldState world)
+    {
+        ulong hash = 14695981039346656037UL;
+        void Mix(long v) => hash = (hash ^ (ulong)v) * 1099511628211UL;
+        foreach (var building in world.Buildings)
+        {
+            if (building.Position is not { } at) continue;
+            Mix(building.Id.Value);
+            Mix(((long)at.X << 32) ^ (uint)at.Y);
+            Mix(((long)(building.Edit?.Version ?? -1) << 8) ^ (building.Orientation ?? -1));
+        }
+        return hash;
+    }
+
+    /// <summary>A altura do chão em cada canto de célula, com os lotes nivelados: todo canto da planta de um prédio fica no patamar dele, sem vão
+    /// nem parede enterrada, também entre vizinhos de patamares diferentes.</summary>
+    internal static float[] Corners(WorldState world, MapGeology g)
+    {
+        var lots = LotsOf(world, g);
+        var corners = Averages(Levelled(lots, g), g);
+        foreach (var (cells, level) in lots)
+            foreach (var cell in cells)
+                for (int k = 0; k < 4; k++) corners[(cell.Y + k / 2) * (g.Width + 1) + cell.X + k % 2] = level;
+        return corners;
     }
 
     /// <summary>A altura em cada canto: a média das células em volta (só as com água, se alguma a tem: o rio fica nivelado de margem a margem).</summary>
-    private static float[] Corners(float[] heights, MapGeology g)
+    private static float[] Averages(float[] heights, MapGeology g)
     {
         int nx = g.Width + 1, ny = g.Height + 1;
         var corners = new float[nx * ny];
@@ -128,21 +164,50 @@ public static class ReliefEndpoints
 
     private static short Cm(double meters) => (short)Math.Clamp(Math.Round(meters * 100, MidpointRounding.AwayFromZero), short.MinValue + 1, short.MaxValue);
 
-    /// <summary>As alturas com cada prédio assente num patamar (a altura média da planta), que volta à encosta em poucas células. Quem
-    /// construiu cortou e aterrou o lote: sem isso a casa na encosta flutuaria de um lado e afundaria do outro.</summary>
-    internal static float[] Levelled(WorldState world, MapGeology g)
+    /// <summary>As plantas postas, com o patamar de cada uma: a altura média dela. As que se tocam dividem cantos do chão e por isso dividem o
+    /// patamar (o da média de todas).</summary>
+    private static List<(List<CellCoord> Cells, float Level)> LotsOf(WorldState world, MapGeology g)
     {
-        var heights = new float[g.Width * g.Height];
-        for (int i = 0; i < heights.Length; i++) heights[i] = g.HeightAt(i);
-        var nearest = new Dictionary<int, (int Ring, float Level)>();
+        var plants = new List<List<CellCoord>>();
+        var owner = new Dictionary<CellCoord, int>();
+        var group = new List<int>();
+        int Root(int i) { while (group[i] != i) i = group[i]; return i; }
         foreach (var building in world.Buildings.OrderBy(b => b.Id.Value))
         {
             if (building.Position is not { } origin) continue;
             var cells = BuildingFootprintGenerator.Generate(building).Select(c => new CellCoord(origin.X + c.Cell.X, origin.Y + c.Cell.Y))
                 .Where(c => g.IndexOf(c) >= 0).Distinct().ToList();
-            if (cells.Count == 0 || cells.All(g.IsTerrace)) continue;
-            float level = (float)cells.Average(g.HeightM);
-            int reach = PadMargin + PadBlend;
+            if (cells.Count == 0) continue;
+            int me = plants.Count;
+            plants.Add(cells);
+            group.Add(me);
+            foreach (var cell in cells)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (owner.TryGetValue(new CellCoord(cell.X + dx, cell.Y + dy), out int other) && Root(other) is var root && root != Root(me))
+                            group[Math.Max(root, Root(me))] = Math.Min(root, Root(me));
+            foreach (var cell in cells) owner.TryAdd(cell, me);
+        }
+        var sums = new Dictionary<int, (double Height, int Count)>();
+        for (int i = 0; i < plants.Count; i++)
+        {
+            var (height, count) = sums.GetValueOrDefault(Root(i));
+            sums[Root(i)] = (height + plants[i].Sum(g.HeightM), count + plants[i].Count);
+        }
+        return plants.Select((cells, i) => (cells, (float)(sums[Root(i)].Height / sums[Root(i)].Count))).ToList();
+    }
+
+    /// <summary>As alturas com cada prédio assente no patamar dele, que volta à encosta em poucas células. Quem construiu cortou e aterrou o
+    /// lote: sem isso a casa na encosta flutuaria de um lado e afundaria do outro.</summary>
+    private static float[] Levelled(List<(List<CellCoord> Cells, float Level)> lots, MapGeology g)
+    {
+        var heights = new float[g.Width * g.Height];
+        for (int i = 0; i < heights.Length; i++) heights[i] = g.HeightAt(i);
+        var nearest = new Dictionary<int, (int Ring, float Level)>();
+        const int reach = PadMargin + PadBlend;
+        foreach (var (cells, level) in lots)
+        {
+            if (cells.All(g.IsTerrace)) continue;
             foreach (var cell in cells)
                 for (int dy = -reach; dy <= reach; dy++)
                     for (int dx = -reach; dx <= reach; dx++)
@@ -163,8 +228,11 @@ public static class ReliefEndpoints
 
     private static List<MineView> MinesOf(WorldState world, PresentationNames names) => world.Mines is not { } book ? [] : book.Mines.Select(m => new MineView(
         m.Workplace, m.Spent, m.Mouth is { } at ? new ReliefSpot(at.X, at.Y) : null,
-        m.Cuts.Select(c => new MineCutView(c.X, c.Y, c.DepthCm / 100.0, c.Work <= 0 ? 1000 : (int)(1000 - 1000 * c.WorkLeft / c.Work), c.Ore, names.Resource(c.Ore), c.Left, c.Shaft)).ToList()))
+        m.Cuts.Select(c => new MineCutView(c.X, c.Y, c.DepthCm / 100.0, c.Work <= 0 ? 1000 : (int)(1000 - 1000 * c.WorkLeft / c.Work), c.Ore, names.Resource(c.Ore), c.Left, c.Shaft, HeapOf(c))).ToList()))
         .ToList();
+
+    private static SpoilHeapView? HeapOf(MineCut cut) => MineSpoil.RadiusM(cut) is > 0 and var radius
+        ? new SpoilHeapView(cut.SpoilX, cut.SpoilY, Math.Round(radius, 2), Math.Round(radius * MineSpoil.HeightPerRadius, 2)) : null;
 
     private static GroundCoreView? CoreOf(WorldState world, CellCoord cell, PresentationNames names)
     {

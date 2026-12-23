@@ -40,6 +40,7 @@ internal static class MineWorks
             {
                 face = NextFace(world, geology, ledger, mine, workplace, recipe, rules);
                 if (face is null) { mine.Spent = true; budget = 0; break; }
+                if (face.Shaft) MineSpoil.Reserve(world, ledger, face, workplace, stone is not null);
                 ledger.Add(mine, face);
             }
             if (face.WorkLeft > 0)
@@ -47,6 +48,13 @@ internal static class MineWorks
                 long spent = Math.Min(budget, face.WorkLeft);
                 if (stone is not null && face.Work > 0)
                     mine.CarryStone += (long)(RockVolumeM3(geology, face) * rules.StoneUnitsPerM3 * Milli * spent / face.Work);
+                if (mine.OpenShaft is { SpoilCells: > 0 } shaft)
+                {
+                    double litres = 1000 * (face.Shaft ? SectionM2 * face.DepthCm / 100.0 : RockVolumeM3(geology, face));
+                    if (stone is not null) litres -= 1000 * RockVolumeM3(geology, face);
+                    long before = face.Work - face.WorkLeft;
+                    shaft.SpoilLitres += (long)(litres * (before + spent) / face.Work) - (long)(litres * before / face.Work);
+                }
                 face.WorkLeft -= spent;
                 budget -= spent;
                 continue;
@@ -131,7 +139,7 @@ internal static class MineWorks
             {
                 var cell = new CellCoord(x, y);
                 if (g.VeinAt(cell) is not { } vein || vein.DepthM > limit || !recipe.Outputs.TryGetValue(vein.Ore.ResourceId, out long perDay) || perDay <= 0) continue;
-                if (g.IsWater(cell) || g.IsTerrace(cell) || !InReach(cell, from, rules) || ledger?.CutAt(cell) is not null) continue;
+                if (g.IsWater(cell) || g.IsTerrace(cell) || !InReach(cell, from, rules) || ledger?.CutAt(cell) is not null || ledger?.Keeps(cell) == true) continue;
                 if (LivingWorld.Simulation.Cities.WorkStands.IsUnderBuilding(world, cell)) continue;
                 long dx = x - from.X, dy = y - from.Y;
                 var score = ((int)(vein.DepthM / MapGeology.OutcropDepthM), dx * dx + dy * dy);

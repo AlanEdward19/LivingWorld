@@ -39,6 +39,7 @@ public sealed partial class WorldState
         public AliveNpcIndex? Index;
 
         public (long Obstacles, int Surfaces, bool Ford) Stamp;
+        public int Shafts; // #308: o poço novo muda por onde se passa
         public Dictionary<(LivingWorld.Domain.Geography.CellCoord, LivingWorld.Domain.Geography.CellCoord), IReadOnlyList<LivingWorld.Domain.Geography.CellCoord>> Paths { get; } = new();
     }
 

@@ -36,15 +36,29 @@ calcário, no nível da água, com teto e boca na encosta.
 | Rota (`MovementCost`, `HillTrail`) | paga os metros subidos; contorna o morro quando compensa |
 | Obra e rua (`WorldMap.IsBuildable`) | só em declive de até `MaxBuildSlope` |
 | Lavoura (`CropSystem`) | rende pela fertilidade do solo, contra `ReferenceFertility` |
-| Abrigo (`RestPlaceResolver`) | quem não tem casa dorme na gruta mais perto, até `CaveShelterReachM` |
+| Abrigo (`RestPlaceResolver`, `CaveLodging`) | quem não tem casa dorme num lugar vago da gruta mais perto, até `CaveShelterReachM` |
+| Chão tomado (`HillGround`, `HillPath`) | poço, rejeito e boca de gruta: ninguém trabalha, passeia nem constrói ali; a rota dá a volta |
 | Trabalho (`LaborValueIndex`) | mina esgotada não toma gente |
 
 O bloco `Mine` da receita: `DigM3PerWorkerDay`, `ReachM`, `MaxDepthM`, `ProspectDepthM`, `FloodedExtraWork`, `StoneUnitsPerM3`. O livro das
 minas (`WorldState.Mines`) entra no snapshot e no hash só depois que alguém cava. Num mapa sem subsolo a receita vale como antes.
 
+## O monte de rejeito e os lugares da gruta
+Ao abrir o poço, a mina marca o disco do monte (`MineSpoil`): fora de prédio, água e rua, encosta abaixo, longe do caminho da casa à boca.
+Ele cresce com a terra e a pedra que ninguém leva, e o tamanho de hoje vai na leitura das minas (`heap`). Posto, rota e lote desviam do
+disco inteiro; o jogador, do monte de hoje.
+
+Cada gruta tem lugares de dormir (`Cave.Beds`) a pelo menos 3 m um do outro. Um lugar é de uma pessoa; gruta cheia manda para a seguinte
+ao alcance, ou para o relento. Entra-se pela frente e pela boca, e segue-se a galeria (`Cave.Ways`).
+
+## O save
+Vai a receita, não a grade, com a versão da conta (`Generator`). **Mudou o resultado do gerador? Suba `ReliefSpec.CurrentGenerator`, guarde
+a conta antiga para os mundos dela e acrescente o hash novo em `ReliefGoldenTests`.** Trocar o hash de uma versão publicada muda o chão de
+quem já joga.
+
 ## Leituras
-- `GET /world/relief`: alturas por canto, rocha à mostra, onde não há árvore, piso e bocas de gruta. `width` 0 = mundo plano.
-- `GET /world/mines`: células abertas, profundidade, quanto se cavou e quanto resta.
+- `GET /world/relief`: alturas por canto, rocha à mostra, onde não há árvore, piso, bocas e lugares de dormir (`caveBeds`) de gruta. `width` 0 = mundo plano.
+- `GET /world/mines`: células abertas, profundidade, quanto se cavou, quanto resta e o monte de rejeito.
 - `GET /world/ground?x=&y=`: a coluna de uma célula.
 - `GET /world/section?y=`: o corte de oeste a leste, todas as colunas até a mesma base.
 
@@ -54,5 +68,4 @@ movem a linha, a rodinha aproxima, o mouse diz a camada). **G**, ou o clique na 
 linha da frente de lavra. Passos de captura: `underground:section,75`, `underground:cave,2`, `underground:walk,4`, `hills`.
 
 ## Limites conhecidos
-O relevo não muda durante o jogo. O corpo do jogador e os NPCs não andam dentro da gruta nem da galeria: a gruta é abrigo na regra e
-passeio na vista de quem assiste.
+O relevo não muda durante o jogo. Quem dorme na gruta aparece no lugar dele; o corpo do jogador ainda não entra nela nem na galeria (#741).

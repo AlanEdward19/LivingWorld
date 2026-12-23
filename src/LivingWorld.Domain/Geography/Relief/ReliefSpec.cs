@@ -15,5 +15,10 @@ public sealed record GeologySite(double ElevationM, double Ruggedness, RockType 
 }
 
 /// <summary>#308: tudo de que o relevo e o subsolo dependem. É o que o snapshot guarda: os campos por célula são função pura disto e
-/// renascem iguais ao carregar (centenas de KB a menos por save).</summary>
-public sealed record ReliefSpec(ReliefRules Rules, GeologySite Site, ulong Seed, int Width, int Height, IReadOnlyList<CellCoord> Anchors);
+/// renascem iguais ao carregar (centenas de KB a menos por save). <see cref="Generator"/> é a versão da conta que os faz: mudar a conta pede
+/// outro número e a conta antiga guardada ao lado, senão o mundo salvo mudaria de chão calado. Ausente no save = a primeira.</summary>
+public sealed record ReliefSpec(ReliefRules Rules, GeologySite Site, ulong Seed, int Width, int Height, IReadOnlyList<CellCoord> Anchors, int Generator = 1)
+{
+    /// <summary>A versão que os mundos novos usam. <c>ReliefGoldenTests</c> trava o resultado de cada versão.</summary>
+    public const int CurrentGenerator = 1;
+}

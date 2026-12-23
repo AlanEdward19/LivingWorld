@@ -81,15 +81,17 @@ var treeless := PackedByteArray() ## #308: 1 na célula em que a encosta não su
 ## #308: o relevo que o motor diz (`GET /world/relief`); mundo plano (`width` 0) volta ao chão de sempre. Verdadeiro se mudou: quem chama
 ## redesenha o que pousa no chão. Nunca no meio de uma montagem (o outro fio lê as alturas): quem chama espera `building()`.
 func use_relief(view: Dictionary) -> bool:
-	var version := String(view.get("version", ""))
-	if version == relief_version:
-		return false
-	relief_version = version
-	if int(view.get("width", 0)) <= 0:
+	if int(view.get("width", 0)) <= 0: # antes da versão: as alturas são estáticas e podem ter ficado do mundo anterior, com outro desenho
+		var had := Grid.hilly() or relief_version != ""
 		Grid.clear_hills()
+		relief_version = ""
 		bare_rock = PackedByteArray()
 		treeless = PackedByteArray()
-		return true
+		return had
+	var version := String(view.get("version", ""))
+	if version == relief_version and Grid.hilly():
+		return false
+	relief_version = version
 	Grid.use_hills(Marshalls.base64_to_raw(String(view.corners)), int(view.width), int(view.height))
 	bare_rock = Marshalls.base64_to_raw(String(view.rock))
 	treeless = Marshalls.base64_to_raw(String(view.treeless))

@@ -20,6 +20,13 @@ public sealed class MineCut
     /// <summary>Poço aberto da superfície (a boca); falso = galeria que segue o veio a partir da célula vizinha.</summary>
     public bool Shaft { get; set; }
 
+    /// <summary>O chão marcado para o monte de rejeito deste poço (<see cref="MineSpoil"/>): o centro, o raio em células (0 = sem monte) e
+    /// quantos litros já se jogaram nele.</summary>
+    public int SpoilX { get; set; }
+    public int SpoilY { get; set; }
+    public int SpoilCells { get; set; }
+    public long SpoilLitres { get; set; }
+
     [JsonIgnore] public CellCoord Cell => new(X, Y);
 }
 
@@ -35,11 +42,15 @@ public sealed class Mine
 
     /// <summary>A boca em uso: o último poço aberto (é por ele que se entra); nula antes do primeiro.</summary>
     [JsonIgnore]
-    public CellCoord? Mouth
+    public CellCoord? Mouth => OpenShaft?.Cell;
+
+    /// <summary>O último poço aberto; nulo antes do primeiro.</summary>
+    [JsonIgnore]
+    public MineCut? OpenShaft
     {
         get
         {
-            for (int i = Cuts.Count - 1; i >= 0; i--) if (Cuts[i].Shaft) return Cuts[i].Cell;
+            for (int i = Cuts.Count - 1; i >= 0; i--) if (Cuts[i].Shaft) return Cuts[i];
             return null;
         }
     }
@@ -54,6 +65,36 @@ public sealed class MineLedger
     public List<Mine> Mines { get; set; } = [];
 
     private Dictionary<CellCoord, MineCut>? _cuts;
+    private HashSet<CellCoord>? _kept;
+
+    /// <summary>Quantos poços há: o carimbo do que depende do chão tomado pelas minas (só cresce).</summary>
+    [JsonIgnore] public int Shafts { get { _ = Kept; return _shafts; } }
+    private int _shafts;
+
+    /// <summary>As células de poço e as marcadas para os montes de rejeito.</summary>
+    [JsonIgnore]
+    public IReadOnlyCollection<CellCoord> Kept
+    {
+        get
+        {
+            if (_kept is not null) return _kept;
+            var kept = new HashSet<CellCoord>();
+            _shafts = 0;
+            foreach (var mine in Mines) foreach (var cut in mine.Cuts) Keep(kept, cut);
+            return _kept = kept;
+        }
+    }
+
+    /// <summary>A célula é de um poço ou do chão de um monte: não se constrói, não se passa.</summary>
+    public bool Keeps(CellCoord cell) => ((HashSet<CellCoord>)Kept).Contains(cell);
+
+    private void Keep(HashSet<CellCoord> kept, MineCut cut)
+    {
+        if (!cut.Shaft) return;
+        _shafts++;
+        kept.Add(cut.Cell);
+        if (cut.SpoilCells > 0) kept.UnionWith(MineSpoil.Disc(new CellCoord(cut.SpoilX, cut.SpoilY), cut.SpoilCells));
+    }
 
     /// <summary>A lavra que já abriu a célula, de qualquer mina; nulo no veio intocado.</summary>
     public MineCut? CutAt(CellCoord cell)
@@ -84,6 +125,7 @@ public sealed class MineLedger
     internal void Add(Mine mine, MineCut cut)
     {
         _ = CutAt(cut.Cell);
+        Keep((HashSet<CellCoord>)Kept, cut);
         mine.Cuts.Add(cut);
         _cuts![cut.Cell] = cut;
     }

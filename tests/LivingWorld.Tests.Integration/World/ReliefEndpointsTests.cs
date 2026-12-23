@@ -43,6 +43,8 @@ public class ReliefEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.True(drawn > 20, $"o pico chega ao cliente com {drawn:F1} m");
         Assert.Equal(g.CaveMouths.Count, relief.CaveMouths.Count);
         Assert.NotEmpty(relief.CaveMouths);
+        Assert.Equal(relief.CaveMouths.Count, relief.CaveBeds.Count); // os lugares de dormir, um grupo por boca
+        Assert.Contains(relief.CaveBeds, beds => beds.Count > 0);
         var floors = Convert.FromBase64String(relief.CaveFloors);
         var mouth = relief.CaveMouths[0];
         Assert.NotEqual(short.MinValue, BinaryPrimitives.ReadInt16LittleEndian(floors.AsSpan((mouth.Y * g.Width + mouth.X) * 2)));
@@ -66,11 +68,13 @@ public class ReliefEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var mine = world.Workplaces.Single(w => w.LocationType.Id == 3);
         world.RestoreMines(new LivingWorld.Simulation.Economy.Mining.MineLedger
         {
-            Mines = [new() { Workplace = mine.Id.Value, Cuts = [new() { X = vein.X, Y = vein.Y, DepthCm = 400, Ore = 6, Left = 50, Work = 1000, WorkLeft = 250, Shaft = true }] }],
+            Mines = [new() { Workplace = mine.Id.Value, Cuts = [new() { X = vein.X, Y = vein.Y, DepthCm = 400, Ore = 6, Left = 50, Work = 1000, WorkLeft = 250, Shaft = true, SpoilX = vein.X + 5, SpoilY = vein.Y, SpoilCells = 3, SpoilLitres = 6000 }] }],
         });
         var open = (await client.GetFromJsonAsync<JsonObject>("/world/mines", Web))!["mines"]!.AsArray().Single()!;
         Assert.Equal(vein.X, (int)open["mouth"]!["x"]!);
         Assert.Equal(750, (int)open["cuts"]![0]!["dug"]!);
+        Assert.Equal(vein.X + 5, (int)open["cuts"]![0]!["heap"]!["x"]!); // o monte onde o motor o pôs, do tamanho do que saiu
+        Assert.InRange((double)open["cuts"]![0]!["heap"]!["radiusMeters"]!, 2.0, 2.5);
 
         // a forma que o cliente confere, tirada deste mundo (num mundo plano as listas vêm vazias)
         foreach (var (name, url) in new[] { ("world-relief", "/world/relief"), ("world-mines", "/world/mines"), ("world-section", $"/world/section?y={vein.Y}"), ("world-ground", $"/world/ground?x={vein.X}&y={vein.Y}") })

@@ -505,7 +505,8 @@ public static class CityOccupancy
             int y1 = Math.Min(grown.Origin.Y + grown.Height + ring, core.Origin.Y + core.Height + chain);
             reach = new CityBounds(new CellCoord(x0, y0), Math.Max(0, x1 - x0), Math.Max(0, y1 - y0));
         }
-        return trodden is null && boxes is null && reach is null ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach));
+        var mines = world.Mines; // #308: o poço e o monte de rejeito
+        return trodden is null && boxes is null && reach is null && mines is null ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach, mines));
     }
 
     private static bool NearBounds(CityBounds bounds, CellCoord cell, int ring) =>

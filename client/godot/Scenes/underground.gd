@@ -8,6 +8,8 @@ const Grid := preload("res://Scenes/grid.gd")
 const NumText := preload("res://Scenes/num_text.gd")
 const Strata := preload("res://Scenes/render/strata.gd")
 const CaveMesh := preload("res://Scenes/render/cave_mesh.gd")
+const CavePlaces := preload("res://Scenes/cave_places.gd")
+const NpcFigure := preload("res://Scenes/npc_figure.gd")
 
 enum {CLOSED, SECTION, CAVE}
 
@@ -17,6 +19,7 @@ const EYE_M := 1.6
 const WALK_MPS := 1.4
 const RUN_MPS := 3.2
 const LOOK := 0.0032 ## rad por pixel
+const LOOK_AGAIN := 1.0 ## s entre uma conferida e outra de quem dorme na gruta aberta
 const STEP_WAIT := 0.12 ## s parado antes de pedir o corte da linha nova
 
 var app
@@ -39,6 +42,9 @@ var _asked := 0
 var _lamp: OmniLight3D
 var _bob := 0.0
 var _black: Environment
+var mouth_index := -1 ## a gruta aberta
+var figures: Dictionary = {} ## id -> boneco de quem está na gruta aberta (na camada dela)
+var _look_in := 0.0
 
 
 func _init() -> void:
@@ -96,6 +102,8 @@ func _clear() -> void:
 	for child in _drawn.get_children():
 		child.queue_free()
 	_lamp = null
+	figures.clear()
+	mouth_index = -1
 
 
 # --- o corte ----------------------------------------------------------------------------------------------------------------------------------
@@ -293,10 +301,12 @@ func explore(index := -1) -> bool:
 	_camera.near = 0.03
 	_camera.far = 200.0
 	_camera.fov = 75.0
+	mouth_index = index
+	_lay_mats()
+	_show_people()
 	at = Vector2(mouth) + Vector2(0.5, 0.5)
 	yaw = _toward_the_deep(mouth)
 	pitch = -0.05
-	_title.text = "Gruta · galeria de %d m²" % roundi(cells.size() * Grid.cell_meters * Grid.cell_meters)
 	for child in _legend.get_children():
 		child.queue_free()
 	_under.text = "W A S D anda (Shift corre), o mouse com o botão direito olha · G ou Esc sai"
@@ -306,6 +316,58 @@ func explore(index := -1) -> bool:
 	_stand()
 	_camera.make_current()
 	return true
+
+
+## As camas de palha: um lugar por pessoa, onde o motor diz que se dorme.
+func _lay_mats() -> void:
+	var straw := StandardMaterial3D.new()
+	straw.albedo_color = Color("b59a5a")
+	straw.roughness = 1.0
+	for cell: Vector2i in CavePlaces.beds:
+		if CavePlaces.beds[cell] != mouth_index:
+			continue
+		var mat := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(Grid.units(0.9), Grid.units(CavePlaces.MAT_M), Grid.units(1.95))
+		mat.mesh = box
+		mat.material_override = straw
+		mat.layers = LAYER
+		mat.position = Grid.flat(cell, cells[cell] + Grid.units(CavePlaces.MAT_M) * 0.5)
+		mat.rotation.y = CavePlaces.yaw_of(cell)
+		_drawn.add_child(mat)
+
+
+## Quem está na gruta agora, no seu lugar: um boneco por pessoa na camada da gruta (o do mundo fica sob o morro, fora desta vista).
+func _show_people() -> void:
+	var npcs: Dictionary = app.store.npcs
+	var here := CavePlaces.sleepers(mouth_index, npcs)
+	for id in figures.keys():
+		if not here.has(id):
+			figures[id].queue_free()
+			figures.erase(id)
+	for id in here:
+		var info: Dictionary = npcs[id]
+		if not figures.has(id):
+			var actor = NpcFigure.create(_drawn, int(id), info.cell, int(info.action), app.labels, info.get("look", {}), app.world_view.npcs.figure_context())
+			actor.on_hills = false
+			actor.set_detail(true)
+			figures[id] = actor
+		var figure = figures[id]
+		if figure.action != int(info.action):
+			figure.set_action(int(info.action), app.labels)
+		figure.position = Grid.flat(info.cell, cells[info.cell] + Grid.units(CavePlaces.MAT_M))
+		figure.rest_yaw = CavePlaces.yaw_of(info.cell)
+		figure.rotation.y = figure.rest_yaw
+		_only_here(figure)
+	_title.text = "Gruta · galeria de %d m² · %s" % [roundi(cells.size() * Grid.cell_meters * Grid.cell_meters), app.world_view.mines.shelter_text(mouth_index, npcs, app.store.names)]
+
+
+## Todas as peças do boneco na camada da gruta (as que nascem com a pose, na conferida seguinte).
+func _only_here(node: Node) -> void:
+	if node is VisualInstance3D:
+		node.layers = LAYER
+	for child in node.get_children():
+		_only_here(child)
 
 
 ## O rumo da boca para o meio da galeria.
@@ -341,6 +403,12 @@ func _process(delta: float) -> void:
 	if state == CAVE:
 		walk(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") if not _wasd() else _wasd_vector(), delta, Input.is_key_pressed(KEY_SHIFT))
 		_stand()
+		for figure in figures.values():
+			figure.advance(delta)
+		_look_in += delta
+		if _look_in >= LOOK_AGAIN:
+			_look_in = 0.0
+			_show_people()
 		return
 	if _wait >= 0.0:
 		_wait -= delta

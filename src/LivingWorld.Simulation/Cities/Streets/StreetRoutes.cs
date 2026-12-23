@@ -1462,7 +1462,11 @@ public static class StreetRoutes
         return route.SoftPm = total == 0 ? 1000 : soft * 1000 / total;
     }
 
-    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination)
+    /// <summary>As células da ida, da origem ao destino. #308: com relevo, a que se anda de verdade (<see cref="HillPath"/>): em volta da mina e pela boca da gruta.</summary>
+    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination) =>
+        world.Map.Geology is { } geology && origin != destination ? HillPath.Of(world, geology, origin, destination) : GroundPathOf(world, origin, destination);
+
+    internal static IReadOnlyList<CellCoord> GroundPathOf(WorldState world, CellCoord origin, CellCoord destination)
     {
         var cells = new List<int>();
         if (!world.StreetsOn || origin == destination)

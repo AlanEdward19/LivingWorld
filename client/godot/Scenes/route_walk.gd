@@ -49,7 +49,7 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	points.resize(route_cells.size() + first)
 	along.resize(route_cells.size() + first)
 	if first == 1:
-		points[0] = Grid.on_ground(from)
+		points[0] = Grid.on_ground(from, minf(float(heights.get(0, 0.0)), 0.0)) # #308: quem sai de um lugar de gruta parte do piso dela
 	for i in route_cells.size():
 		points[i + first] = Grid.to_world(route_cells[i], float(heights.get(i, 0.0)))
 	for i in points.size():
@@ -66,6 +66,14 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	start_offset = offset if first == 0 else Vector3.ZERO
 	position = from
 	return true
+
+
+## #308: o relevo mudou no meio da caminhada (um lote nivelado): cada ponto fica à mesma altura do chão de agora.
+func relift() -> void:
+	for i in ground.size():
+		var now := Grid.lift_at(points[i].x, points[i].z)
+		points[i].y += now - ground[i]
+		ground[i] = now
 
 
 ## #597: o passo da perna em m/s de mundo (o que o boneco anda; o mesmo com o trecho de chegada até a rota).

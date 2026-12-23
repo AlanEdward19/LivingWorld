@@ -336,7 +336,7 @@ internal static class WorkHaul
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                     var tree = new CellCoord(site.X + dx, site.Y + dy);
-                    if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0) continue;
+                    if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0 || HillGround.Takes(world, tree)) continue;
                     tried++;
                     if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, tree)) return tree;
                 }
@@ -348,7 +348,7 @@ internal static class WorkHaul
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                     var cell = new CellCoord(site.X + dx, site.Y + dy);
-                    if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource)) continue;
+                    if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource) || HillGround.Takes(world, cell)) continue;
                     tried++;
                     if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, cell)) return cell;
                     if (tried >= 6) break;
@@ -371,10 +371,11 @@ internal static class WorkHaul
         foreach (var (_, raw) in options.OrderBy(o => o.Distance).ThenBy(o => o.Cell.X).ThenBy(o => o.Cell.Y))
         {
             var cell = new CellCoord(Math.Clamp(raw.X, 0, world.Map.Width - 1), Math.Clamp(raw.Y, 0, world.Map.Height - 1));
+            if (HillGround.Takes(world, cell)) continue;
             first ??= cell;
             if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world.Map, site, cell)) return cell;
         }
-        return first!.Value;
+        return first ?? site;
     }
 
     private static long HomeOf(WorldState world, BuildWork work) =>

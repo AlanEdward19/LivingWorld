@@ -6,13 +6,17 @@ extends Node3D
 const Grid := preload("res://Scenes/grid.gd")
 const NumText := preload("res://Scenes/num_text.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
+const CavePlaces := preload("res://Scenes/cave_places.gd")
 
 const HOLE := Color("08080a")
 const STONE := Color("7d776c")
 const SPOIL := Color("86725c")
 const TIMBER := Color("7a5634")
 const ROPE := Color("cdb98a")
-const BULK := 1.4 ## a terra solta ocupa mais que a do lugar
+const HEAP_RINGS := 4
+const HEAP_SIDES := 16
+const HOLE_HALF_M := 1.1
+const HOLE_TALL_M := 2.2 ## quem entra some no escuro antes de descer
 
 var caves: Dictionary = {} ## índice da boca -> ponto (para o mouse e para entrar)
 var mines: Dictionary = {} ## id do local de trabalho -> ponto da boca em uso
@@ -59,14 +63,13 @@ func redraw() -> void:
 		_cave(mouths[i])
 		caves[i] = Grid.to_world(mouths[i], 0.5)
 	for mine in mine_list:
-		var dug := 0.0 # m³ tirados: área da célula × profundidade × fração cavada
-		for cut in mine.cuts:
-			dug += Grid.cell_meters * Grid.cell_meters * float(cut.depthMeters) * float(cut.dug) / 1000.0
 		for cut in mine.cuts:
 			if bool(cut.shaft):
 				var at := Vector2i(int(cut.x), int(cut.y))
-				_shaft(at, mine.mouth != null and at == Vector2i(int(mine.mouth.x), int(mine.mouth.y)) and not bool(mine.spent), dug)
-				dug = 0.0 # um monte só, no primeiro poço
+				_shaft(at, mine.mouth != null and at == Vector2i(int(mine.mouth.x), int(mine.mouth.y)) and not bool(mine.spent))
+				var heap = cut.get("heap")
+				if heap != null:
+					_heap(Vector2i(int(heap.x), int(heap.y)), Grid.units(float(heap.radiusMeters)), Grid.units(float(heap.heightMeters)))
 		if mine.mouth != null:
 			mines[int(mine.workplaceId)] = Grid.to_world(Vector2i(int(mine.mouth.x), int(mine.mouth.y)), 0.8)
 	_mesh.mesh = _st.commit()
@@ -84,6 +87,18 @@ func _mine(id: int) -> Dictionary:
 func line_of(id: int) -> int:
 	var mine := _mine(id)
 	return -1 if mine.is_empty() or mine.cuts.is_empty() else int(mine.cuts[mine.cuts.size() - 1].y)
+
+
+## Quem dorme na gruta `index` e quantos lugares há nela.
+func shelter_text(index: int, npcs: Dictionary, names: Dictionary) -> String:
+	var places: int = CavePlaces.beds.values().count(index)
+	var here := CavePlaces.sleepers(index, npcs)
+	if places == 0:
+		return "sem lugar para dormir"
+	if here.is_empty():
+		return "%d lugares para dormir, todos vagos" % places if places > 1 else "1 lugar para dormir, vago"
+	var who: Array = here.slice(0, 4).map(func(id) -> String: return String(names.get(id, "NPC %d" % int(id))))
+	return "%d de %d lugares tomados: %s%s" % [here.size(), places, ", ".join(who), "…" if here.size() > 4 else ""]
 
 
 ## A mina em palavras: o que tira, a que fundura está a frente e quanto resta nela.
@@ -108,18 +123,19 @@ func _cave(cell: Vector2i) -> void:
 	var down := Vector2(-tilt.x, -tilt.z)
 	down = down.normalized() if down.length() > 0.02 else Vector2(0, 1)
 	var facing := Basis.looking_at(Vector3(-down.x, 0, -down.y), Vector3.UP) # +z local aponta para baixo da encosta
-	var half := Grid.units(1.1)
-	_add("hole", Transform3D(facing * Basis.from_scale(Vector3(half, half * 1.15, half * 0.75)), at + facing * Vector3(0, 0, half * 0.1)), HOLE)
-	for i in 7: # as pedras do arco
-		var angle := PI * float(i) / 6.0
+	var half := Grid.units(HOLE_HALF_M)
+	var tall := Grid.units(HOLE_TALL_M)
+	_add("hole", Transform3D(facing * Basis.from_scale(Vector3(half, tall, half * 0.75)), at + facing * Vector3(0, 0, half * 0.1)), HOLE)
+	for i in 9: # as pedras do arco
+		var angle := PI * float(i) / 8.0
 		var size := Grid.units(0.42 + 0.3 * Scenery.cell_hash(cell, 31 + i))
-		var spot := Vector3(cos(angle) * half * 1.12, sin(angle) * half * 1.2, half * 0.35)
+		var spot := Vector3(cos(angle) * half * 1.12, sin(angle) * tall * 1.03, half * 0.35)
 		_add("rock", Transform3D(facing * Basis(Vector3(1, 1, 0).normalized(), float(i)) * Basis.from_scale(Vector3.ONE * size), Grid.on_ground(at + facing * Vector3(spot.x, 0, spot.z), spot.y * 0.95)),
 			STONE.lightened(0.12 * Scenery.cell_hash(cell, 40 + i)))
 
 
-## O poço: o buraco, a armação (só na boca em uso) e o rejeito ao lado, encosta abaixo.
-func _shaft(cell: Vector2i, working: bool, dug: float) -> void:
+## O poço: o buraco e a armação (só na boca em uso).
+func _shaft(cell: Vector2i, working: bool) -> void:
 	var at := Grid.to_world(cell)
 	var half := Grid.units(0.6)
 	_add("box", Transform3D(Basis.from_scale(Vector3(half * 2.0, 0.05, half * 2.0)), at + Vector3(0, 0.05, 0)), HOLE)
@@ -135,14 +151,40 @@ func _shaft(cell: Vector2i, working: bool, dug: float) -> void:
 				_beam(at + foot, at + head, 0.09, TIMBER)
 		_beam(at + Vector3(-half * 1.35, tall, 0), at + Vector3(half * 1.35, tall, 0), 0.13, TIMBER.lightened(0.1)) # o sarilho
 		_beam(at + Vector3(0, tall, 0), at + Vector3(0, 0.1, 0), 0.03, ROPE)
-	if dug > 0.0:
-		var volume := dug * BULK / pow(Grid.cell_meters, 3.0) # em unidades³; cone de encosta 35°: h = 0,7 r
-		var radius := pow(3.0 * volume / (PI * 0.7), 1.0 / 3.0)
-		var tilt := Grid.tilt_at(at.x, at.z)
-		var down := Vector2(-tilt.x, -tilt.z)
-		down = down.normalized() if down.length() > 0.02 else Vector2(0, 1)
-		var heap := Grid.on_ground(at + Vector3(down.x, 0, down.y) * (half * 1.6 + radius))
-		_add("cone", Transform3D(Basis.from_scale(Vector3(radius, radius * 0.7, radius)), heap + Vector3(0, radius * 0.25, 0)), SPOIL)
+
+## O monte de rejeito, onde e do tamanho que o motor diz: um cone de terra solta deitado na encosta, com a borda no chão em toda a volta.
+func _heap(cell: Vector2i, radius: float, height: float) -> void:
+	var middle := Grid.to_world(cell)
+	var rings: Array = []
+	for r in HEAP_RINGS + 1:
+		var share := float(r) / HEAP_RINGS
+		var ring: Array[Vector3] = []
+		for k in HEAP_SIDES:
+			var angle := TAU * k / HEAP_SIDES
+			var bump := (Scenery.cell_hash(cell + Vector2i(r, k), 51) - 0.5) * 0.14 * share * (1.0 - share) * 4.0
+			var spot := middle + Vector3(cos(angle), 0, sin(angle)) * radius * (share + bump * 0.5)
+			ring.append(Grid.on_ground(spot, height * (1.0 - share) * (1.0 + bump) if r < HEAP_RINGS else -0.03))
+		rings.append(ring)
+	for r in HEAP_RINGS:
+		for k in HEAP_SIDES:
+			var next := (k + 1) % HEAP_SIDES
+			var tone := SPOIL.lightened(0.14 * Scenery.cell_hash(cell + Vector2i(k, r), 52)).darkened(0.1 * float(r) / HEAP_RINGS)
+			_face([rings[r][k], rings[r][next], rings[r + 1][next]], tone)
+			_face([rings[r][k], rings[r + 1][next], rings[r + 1][k]], tone)
+
+
+## Um triângulo virado para cima, com a cor nos vértices.
+func _face(points: Array, color: Color) -> void:
+	var normal: Vector3 = (points[2] - points[0]).cross(points[1] - points[0])
+	if normal.length_squared() < 0.0000001:
+		return
+	if normal.y < 0.0:
+		normal = -normal
+		points = [points[0], points[2], points[1]]
+	for point: Vector3 in points:
+		_st.set_color(color)
+		_st.set_normal(normal.normalized())
+		_st.add_vertex(point)
 
 
 func _beam(a: Vector3, b: Vector3, thick: float, color: Color) -> void:
@@ -159,13 +201,6 @@ func _add(kind: String, xf: Transform3D, color: Color) -> void:
 			"box":
 				mesh = BoxMesh.new()
 				mesh.size = Vector3.ONE
-			"cone":
-				mesh = CylinderMesh.new()
-				mesh.top_radius = 0.0
-				mesh.bottom_radius = 1.0
-				mesh.height = 1.0
-				mesh.radial_segments = 14
-				mesh.rings = 1
 			_:
 				mesh = SphereMesh.new()
 				mesh.radius = 1.0

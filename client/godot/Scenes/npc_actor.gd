@@ -1274,6 +1274,21 @@ func _carried(from: Vector3, to: Vector3) -> Vector3:
 	return Vector3(to.x, from.y + Grid.lift_at(to.x, to.z) - Grid.lift_at(from.x, from.z), to.z)
 
 
+## #308: a altura acima do chão do corpo e das duas pontas do passo em curso (para voltar a elas quando o relevo muda).
+func heights_above() -> Vector3:
+	return Vector3(position.y - Grid.lift_at(position.x, position.z), _from.y - Grid.lift_at(_from.x, _from.z), _to.y - Grid.lift_at(_to.x, _to.z))
+
+
+func stand_above(above: Vector3) -> void:
+	if not on_hills:
+		return
+	position.y = Grid.lift_at(position.x, position.z) + above.x
+	_from.y = Grid.lift_at(_from.x, _from.z) + above.y
+	_to.y = Grid.lift_at(_to.x, _to.z) + above.z
+	if walk != null:
+		walk.relift()
+
+
 ## #308: o ponto do passo entre `_from` e `_to` na altura do chão (com a altura a mais de cada ponta: escada, laje).
 func _on_slope(at: Vector3) -> Vector3:
 	if not on_hills or not Grid.hilly():

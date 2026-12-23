@@ -21,7 +21,7 @@ public class ReliefConsumersTests
         var steep = world.Map.Cells.Where(c => !world.Map.IsBuildable(c)).Select(c => c.Coord).ToHashSet();
         Assert.NotEmpty(steep);
         Assert.NotEmpty(world.Buildings);
-        Assert.False(WorkStands.BlockedCells(world).Overlaps(steep)); // nenhuma planta sobre encosta, água ou brejo
+        Assert.DoesNotContain(steep, c => BuildingGroundIndex.Covered(world, c)); // nenhuma planta sobre encosta, água ou brejo
     }
 
     [Fact]

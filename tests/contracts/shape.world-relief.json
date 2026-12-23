@@ -1,4 +1,12 @@
 {
+  "caveBeds": [
+    [
+      {
+        "x": "number",
+        "y": "number"
+      }
+    ]
+  ],
   "caveFloors": "string",
   "caveHeightMeters": "number",
   "caveMouths": [

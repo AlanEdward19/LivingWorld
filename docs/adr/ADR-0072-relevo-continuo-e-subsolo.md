@@ -14,11 +14,14 @@ célula em que a vila vive, e o que há embaixo dele.
    solo, minérios, grutas). Validado na borda, com o campo no erro. Sem o bloco, e no mapa autorado, tudo segue byte a byte igual.
 2. **Função pura da semente.** `ReliefGenerator` soma serras dobradas, colinas e planaltos, entalha com a água (drenagem por
    prioridade, erosão, talude) e nivela o terraço da vila. `SubsoilGenerator` põe rocha dobrada, falha, granito, veio, gruta e lençol.
-   O snapshot guarda só a receita (`MapGeology` por conversor próprio); a grade é refeita ao abrir.
+   O snapshot guarda só a receita (`MapGeology` por conversor próprio) com a versão da conta (`Generator`); a grade é refeita ao abrir.
+   Mudar a conta pede versão nova com a antiga ao lado; `ReliefGoldenTests` trava o hash de cada versão, e versão desconhecida é recusada.
 3. **Coberturas por lugar.** Terreno, bioma, recursos e arvoredo saem de declive, altura, umidade, temperatura e lençol, na ordem que o
    cenário declara. Nenhum nome de terreno no motor.
 4. **Consumidores.** Mina (poço até o veio, galeria, esgotamento), rota (subida e trilha que contorna), obra e rua (declive máximo),
    lavoura (solo), abrigo (gruta), ferramenta e valor do trabalho (mina esgotada não toma gente).
+   O corpo respeita o que a serra tem: poço, monte de rejeito e boca de gruta são chão tomado para posto, rota, passeio, obra e jogador;
+   a gruta tem um lugar por pessoa e lotação, e se entra nela pela boca.
 5. **Leituras aditivas.** `GET /world/relief`, `/world/mines`, `/world/ground` e `/world/section`.
 6. **Cliente.** Alturas num campo estático (`Grid`): zero conta no mundo plano. Chão em blocos de 32 × 32 com níveis de detalhe da
    própria placa e saia nas bordas. O prédio é montado no plano e sobe inteiro ao patamar. Corte e gruta têm câmera própria.

@@ -7,6 +7,7 @@ const NpcLook := preload("res://Scenes/npc_look.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const CavePlaces := preload("res://Scenes/cave_places.gd") ## #308: quem dorme na gruta fica dentro dela
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #298: os avisos da pessoa e os da casa (o lixo de quem jogou comida fora)
 
 signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
@@ -249,7 +250,10 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	if mine != _starts:
 		return
 	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
+	CavePlaces.use(relief_view)
 	world_view.mines.show_caves(relief_view.get("caveMouths", []))
+	if not Grid.hilly():
+		world_view.mines.show_mines([]) # a mina do mundo de antes não fica no plano
 	refresh_mines()
 	store.buildings_changed.connect(func(_ids: Array) -> void: refresh_relief())
 	mark_entry("info")
@@ -343,7 +347,9 @@ func refresh_relief() -> void:
 	if mine != _starts or not response.ok or not is_inside_tree():
 		return
 	relief_view = response.body
+	world_view.npcs.keep_heights()
 	if world_view.terrain.use_relief(relief_view):
+		CavePlaces.use(relief_view)
 		world_view.relief_changed()
 
 
