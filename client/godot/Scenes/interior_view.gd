@@ -1091,7 +1091,7 @@ func update_near(camera_pos: Vector3) -> void:
 	for wall in _walls:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):
-			node.visible = not wall_is_low(at, chest, wall) # a verga some onde a parede foi cortada (#260)
+			node.visible = not wall_is_low(at, chest, wall) and not _lintel_at_lens(at, node, wall) # a verga some onde a parede foi cortada (#260) e rente à lente (#655)
 			continue
 		var low := wall_is_low(at, chest, wall, bool(wall.get("low", false))) # #268: a parede comprida conta pelo ponto mais perto do corpo, não pelo centro
 		_set_wall_low(wall, low)
@@ -1113,6 +1113,16 @@ func update_near(camera_pos: Vector3) -> void:
 			var node := lid as MeshInstance3D
 			var flat := Vector2(node.position.x - at.x, node.position.z - at.z).length()
 			node.transparency = 1.0 - smoothstep(FADE_LID_NEAR, FADE_LID_FAR, flat)
+
+
+const LINTEL_NEAR := 0.3 ## #655: unidades: a verga mais perto que isto da câmera some (quem entra em casa passa a câmera pelo vão da porta)
+
+
+## A câmera toca a verga? A que já sumiu só volta com um terço a mais de distância (não pisca no limite).
+static func _lintel_at_lens(at: Vector3, node: MeshInstance3D, wall: Dictionary) -> bool:
+	var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
+	var near := LINTEL_NEAR if node.visible else LINTEL_NEAR * 1.33
+	return AABB(node.position - half, half * 2.0).grow(near).has_point(at)
 
 
 const CUT_COS_FAR := -0.2 ## #250: parede do lado da câmera (cosseno do ângulo corpo→parede × corpo→câmera): a partir daqui começa a recortar
@@ -1240,7 +1250,7 @@ func guide_body(id: int, from_actor: Node3D, level: int) -> Node3D:
 	_adopted = from_actor
 	from_actor.driven = true
 	from_actor.set_self(true)
-	from_actor.visible = true
+	from_actor.show_if(true)
 	place_guided(level)
 	return from_actor
 
@@ -1323,7 +1333,7 @@ func set_occupants(occupants: Array) -> void:
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
 				actor.glide_to(use.position, pace_seconds.call(id, actor.position, use.position))
 			elif not on_the_way:
-				actor.position = use.position if use.active else Grid.to_world(cell, level * Grid.floor_height())
+				actor.place(use.position if use.active else Grid.to_world(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
 			_fit_work(actor, cell, level, use.active)
@@ -1346,7 +1356,7 @@ func _fit_work(actor, cell: Vector2i, level: int, at_piece: bool) -> void:
 	actor.work_arc = SwingRoom.FULL
 	if actor.base_pose() != "work" or actor._tool_kind == "":
 		return
-	var here := Vector2(actor.position.x, actor.position.z)
+	var here := Vector2(actor.spot().x, actor.spot().z)
 	if at_piece:
 		here = Vector2(actor._to.x, actor._to.z) if actor.is_moving() else here
 	var near := Rect2(here - Vector2(1.5, 1.5), Vector2(3, 3))
@@ -1364,7 +1374,7 @@ func _fit_work(actor, cell: Vector2i, level: int, at_piece: bool) -> void:
 	var stance := SwingRoom.stance(actor.swing(), here, wrapf(actor.npc_id * 2.4, -PI, PI), actor.scale.x, rects, SwingRoom.steps_of(cell))
 	actor.work_yaw = stance.yaw
 	actor.work_arc = stance.arc
-	actor.position = Vector3(stance.spot.x, actor.position.y, stance.spot.y)
+	actor.place(Vector3(stance.spot.x, actor.spot().y, stance.spot.y))
 
 
 ## #589: as peças perto do lugar do uso `at` (local da casa, no chão do andar) medidas no referencial dele (giro `yaw`, +z à frente de quem
@@ -1570,10 +1580,10 @@ func _apply_social(actor: Node3D, social: Variant) -> void:
 	if other == null and int(social.with) == guided_id:
 		other = _adopted
 	if other != null and is_instance_valid(other):
-		var away: Vector3 = other.position - actor.position
-		if bool(social.get("initiator", false)) and Vector2(away.x, away.z).length() < SOCIAL_SIDE * 0.5:
-			actor.position = other.position + Vector3(SOCIAL_SIDE, 0, 0) # na mesma célula: ao lado, não em cima
-			away = other.position - actor.position
+		var away: Vector3 = other.spot() - actor.spot()
+		if bool(social.get("initiator", false)) and Vector2(away.x, away.z).length() < SOCIAL_SIDE * 0.5 and not actor.is_moving():
+			actor.place(other.spot() + Vector3(SOCIAL_SIDE, 0, 0)) # na mesma célula: ao lado, não em cima
+			away = other.spot() - actor.spot()
 		if Vector2(away.x, away.z).length() > 0.01:
 			actor.rotation.y = atan2(away.x, away.z)
 	var key := "%s:%s" % [String(social.get("id", "")), String(social.get("phase", ""))]
@@ -1671,10 +1681,10 @@ func _body_of(occupant: Dictionary) -> Dictionary:
 ## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
 func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
 	if body.pose != "kneel":
-		if fresh or Vector2(actor.position.x - spot.x, actor.position.z - spot.z).length() > 0.75:
-			actor.position = spot
+		if fresh or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
+			actor.place(spot)
 		if entering or fresh:
-			actor.glide_to(actor.position, 0.05) # para onde está (a passada em curso não continua)
+			actor.glide_to(actor.spot(), 0.05) # para onde está (a passada em curso não continua)
 			actor.rest_yaw = actor.rotation.y
 		return
 	var other: Node3D = occupant_nodes.get(int(body.with))
@@ -1682,21 +1692,21 @@ func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, en
 		other = _adopted
 	if other == null or not is_instance_valid(other) or absf(other.position.y - spot.y) > 0.5:
 		if fresh:
-			actor.position = spot
+			actor.place(spot)
 		actor.rest_yaw = actor.rotation.y if is_nan(actor.rest_yaw) else actor.rest_yaw
 		return
-	var chest: Vector3 = other.transform * UseMotion.FALLEN_CHEST
+	var chest: Vector3 = Transform3D(other.transform.basis, other.spot()) * UseMotion.FALLEN_CHEST
 	var across: Vector3 = other.transform.basis.x.normalized()
-	var side := 1.0 if (actor.position - chest).dot(across) >= 0.0 else -1.0
+	var side := 1.0 if (actor.spot() - chest).dot(across) >= 0.0 else -1.0
 	var at: Vector3 = chest + across * side * UseMotion.KNEEL_REACH * actor.scale.y
 	at.y = spot.y
 	actor.rest_yaw = atan2(chest.x - at.x, chest.z - at.z)
-	if actor.position.distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
+	if actor.spot().distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
 		return
-	if not fresh and actor.position.distance_to(at) < 2.5:
+	if not fresh and actor.veil == null and actor.position.distance_to(at) < 2.5:
 		actor.glide_to(at, pace_seconds.call(actor.npc_id, actor.position, at)) # vai acudir no passo dele
 	else:
-		actor.position = at
+		actor.place(at)
 		actor.rotation.y = actor.rest_yaw
 
 
@@ -1748,7 +1758,7 @@ func _use_point(object_id: String, action: int) -> Dictionary:
 
 func _apply_occupant_visibility() -> void:
 	for actor in occupant_nodes.values():
-		actor.visible = int(actor.get_meta("floor", 0)) == current_floor
+		actor.show_if(int(actor.get_meta("floor", 0)) == current_floor)
 
 
 func visible_occupant_ids() -> Array:

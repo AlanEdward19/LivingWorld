@@ -75,4 +75,29 @@ public class SkillSetTests
 
         Assert.Equal(7.0, afterGain.Get(new SkillType(id)));
     }
+
+    /// <summary>#525 (custo): os valores em vetores seguem o dicionário de antes: a ordem em que cada habilidade entrou (a do gravado), e o ganho de um não toca o de outro.</summary>
+    [Fact]
+    public void Gains_keep_the_order_of_a_dictionary_and_never_touch_the_original()
+    {
+        var expected = new Dictionary<int, double>();
+        var skills = SkillSet.Empty;
+        foreach (var (id, delta) in new[] { (7, 3.0), (2, 1.5), (7, 2.0), (5, 120.0), (2, -9.0), (9, 0.0) })
+        {
+            var before = skills;
+            var frozen = before.Values.ToList();
+            skills = skills.WithGain(new SkillType(id), delta, 100);
+            expected[id] = Math.Clamp(expected.GetValueOrDefault(id) + delta, 0, 100);
+            Assert.Equal(expected.ToList(), skills.Values.ToList());
+            Assert.Equal(frozen, before.Values.ToList());
+        }
+
+        string recorded = System.Text.Json.JsonSerializer.Serialize(expected);
+        Assert.Equal(recorded, System.Text.Json.JsonSerializer.Serialize(skills.Values));
+        var reopened = new SkillSet(System.Text.Json.JsonSerializer.Deserialize<Dictionary<int, double>>(recorded)!);
+        Assert.Equal(skills.WithGains([(new SkillType(2), 4), (new SkillType(1), 1)], 100).Values.ToList(),
+            reopened.WithGains([(new SkillType(2), 4), (new SkillType(1), 1)], 100).Values.ToList());
+        Assert.False(skills.Values.ContainsKey(1));
+        Assert.Throws<KeyNotFoundException>(() => skills.Values[1]);
+    }
 }

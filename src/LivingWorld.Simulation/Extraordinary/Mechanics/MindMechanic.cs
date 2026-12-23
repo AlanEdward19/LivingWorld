@@ -72,7 +72,13 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         {
             if (!ctx.Target.IsGhost)
                 return Result<PreparedMutation?>.Fail("Effects: mind.commune exige alvo com IsGhost=true");
-            return PrepareReadMemory(ctx, declaration);
+            var read = PrepareReadMemory(ctx, declaration);
+            if (!read.IsSuccess || read.Value is not { } told || ctx.World.Afterlife?.HauntingOf(ctx.Target.Id.Value) is null) return read;
+            return Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, resolution => // #217: quem assombra conta o que viu
+            {
+                told.Apply(resolution);
+                LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Talk(ctx.World, ctx.Tick, ctx.Carrier, ctx.Target);
+            }));
         }
         if (declaration.StartsWith(ErasePrefix, StringComparison.Ordinal))
             return PrepareEraseMemory(ctx, declaration);
