@@ -10,9 +10,9 @@ const ActionLabels := preload("res://Store/action_labels.gd")
 const IDLE := 5
 ## Uma forma que não existe no repositório.
 const COPPER := {"id": "cobre-do-teste", "scale": 1.4, "tint": "#40c080", "hair": {"color": "#ff00aa", "style": "crest", "lift": 0.6, "glow": 1.0}, "eyes": "#00ffee",
-	"glow": {"color": "#11ddaa", "strength": 0.5}, "outfit": {"color": "#224466"}, "parts": [
-		{"shape": "horn", "anchor": "head", "at": [0.1, 0.12, 0.0], "size": [0.05, 0.2, 0.05], "color": "#ffffff", "mirror": true},
-		{"shape": "ring", "anchor": "handL", "size": [0.1, 0.06, 0.1], "mirror": true}, {"shape": "cape", "anchor": "back", "size": [0.4, 0.6, 0.1]}]}
+	"glow": {"color": "#11ddaa", "strength": 0.5}, "outfit": {"primary": "#224466", "secondary": "#102030"}, "parts": [
+		{"shape": "horn", "anchor": "head", "offset": [0.1, 0.12, 0.0], "size": [0.05, 0.2, 0.05], "color": "#ffffff", "symmetry": "x"},
+		{"shape": "ring", "anchor": "leftHand", "size": [0.1, 0.06, 0.1], "symmetry": "x"}, {"shape": "cape", "anchor": "back", "size": [0.4, 0.6, 0.1]}]}
 
 
 func _actor(detail: bool, id: int = 3) -> Node3D:
@@ -41,7 +41,7 @@ func _tick(actor: Node3D, frames: int) -> void:
 ## O que se vê do corpo: tamanho, materiais, malhas do cabelo e quantas malhas há.
 func _look(actor: Node3D) -> Dictionary:
 	return {"scale": actor.scale, "skin": actor._skin_mesh.material_override.albedo_color, "shirt": actor._shirt.albedo_color, "glow": actor._shirt.emission,
-		"hair": actor._hair_mesh.mesh, "hair_scale": actor._hair_mesh.scale, "hair_color": actor._hair_mesh.material_override.albedo_color, "eye": actor._eye_color,
+		"hair": actor._hair_mesh.mesh, "hair_scale": actor._hair_mesh.scale, "hair_color": actor._hair_mesh.material_override.albedo_color, "eye": actor._eye_color, "pants": actor._legs[0].get_child(0).material_override.albedo_color,
 		"hat": actor._hat != null and actor._hat.visible, "nodes": actor.find_children("*", "MeshInstance3D", true, false).size()}
 
 
@@ -56,6 +56,7 @@ func test_a_form_that_only_exists_in_data_changes_the_whole_body() -> void:
 		var after := _look(actor)
 		check(absf(after.scale.y / before.scale.y - 1.4) < 0.01, "rig=%s: cresceu 1,4× (%.2f)" % [detail, after.scale.y / before.scale.y])
 		eq(after.shirt, Color("#224466"), "a roupa é a do dado")
+		eq(after.pants, Color("#102030"), "e a calça também")
 		eq(after.hair_color, Color("#ff00aa"), "o cabelo é o do dado")
 		eq(after.eye, Color("#00ffee"), "o olho é o do dado")
 		check(after.hair != before.hair, "o corte de cabelo mudou")
@@ -127,12 +128,36 @@ func test_forms_share_meshes_and_materials_between_people() -> void:
 
 
 func test_bad_form_data_names_the_field_and_never_breaks() -> void:
-	var catalog = Presentation.parse({"forms": [{"id": "x", "hair": {"style": "inexistente"}, "scale": 90, "auraId": "sumiu", "parts": [{"shape": "roda"}, {"anchor": "asa"}]}]})
+	var catalog = Presentation.parse({"forms": [{"id": "x", "hair": {"style": "inexistente"}, "scale": 90, "auraId": "sumiu", "outfit": {"style": 99}, "parts": [{"shape": "roda"}, {"anchor": "asa"}]}]})
 	var text := "\n".join(catalog.errors)
-	for field in ["forms[0].hair.style", "forms[0].scale", "forms.x.auraId", "forms[0].parts[0].shape", "forms[0].parts[1].anchor"]:
+	for field in ["forms[0].hair.style", "forms[0].scale", "forms[0].outfit.style", "forms.x.auraId", "forms[0].parts[0].shape", "forms[0].parts[1].anchor"]:
 		check(field in text, "o erro cita %s em: %s" % [field, text])
 	var actor := _actor(true)
 	_wear(actor, catalog.forms.x, true)
 	_tick(actor, 3)
 	check(actor.scale.y > 0.0, "o que sobrou veste")
 	actor.free()
+
+
+## Só o que o validador do motor aceita hoje (#106): cor de cabelo e de brilho como texto, roupa por estilo, peças como as de `Objects[].shape`.
+func test_the_plain_contract_of_the_engine_dresses_the_body() -> void:
+	var catalog = Presentation.parse({"effects": [{"id": "lume", "kind": "aura", "colors": ["ffb648"], "light": 50, "durationMs": 0}], "forms": [
+		{"id": "simples", "scale": 1.05, "hair": "ffe0a0", "eyes": "ffd27a", "glow": "ffb648", "auraId": "lume", "outfit": {"style": 3, "secondary": "d9a441"}, "parts": [
+			{"shape": "sphere", "size": [0.09], "offset": [0, 0.1, 0.12], "color": "ffd27a", "anchor": "torso"},
+			{"shape": "cylinder", "size": [0.02, 0.3], "offset": [0.2, 0, 0.1], "color": "ffffff", "symmetry": "xz", "anchor": "hips"},
+			{"shape": "capsule", "size": [0.02, 0.1], "color": "ffffff", "symmetry": "x", "anchor": "rightHand"},
+			{"shape": "box", "size": [0.3, 0.02, 0.3], "color": "ffffff"}]}]})
+	eq(catalog.errors, [] as Array[String], "nada a reclamar do formato do motor")
+	var form: Dictionary = catalog.forms.simples
+	eq([form.parts[0].size, form.parts[1].size], [Vector3.ONE * 0.18, Vector3(0.04, 0.3, 0.04)], "raio e altura viram medidas")
+	check(form.hair.lift > 0.0 and form.hair.glow > 0.0, "numa forma que brilha o cabelo se ergue e acende")
+	check(catalog.effects.lume.light <= 4.0, "luz forte demais satura (%.1f), sem erro" % catalog.effects.lume.light)
+	for detail in [true, false]:
+		var actor := _actor(detail)
+		var body = _wear(actor, form)
+		_tick(actor, 60)
+		eq(actor._shirt.albedo_color, NpcActor.OUTFIT_COLORS[3], "a cor do traje da forma")
+		eq(body._parts.size(), 8, "1 + 4 (xz) + 2 (mãos) + 1")
+		var hands: Array = body._parts.filter(func(p: Array) -> bool: return p[1].anchor == "rightHand").map(func(p: Array) -> Node: return p[0].get_parent())
+		check(hands.size() == 2 and hands[0] != hands[1], "a peça espelhada vai na outra mão")
+		actor.free()

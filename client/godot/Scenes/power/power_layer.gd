@@ -10,6 +10,8 @@ const Kit := preload("res://Scenes/power/fx_kit.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 ## Um interpretador por `kind`. Efeito novo é só dado; `kind` novo é um arquivo a mais aqui.
+const NATURAL_MS := {"aura": 4000.0, "beam": 1600.0, "projectile": 900.0, "burst": 1600.0, "trail": 2000.0, "tether": 1500.0,
+	"transform": 2200.0, "shield": 4000.0, "eyes": 4000.0, "ground": 6000.0, "sky": 8000.0, "portal": 4000.0}
 const KINDS := {"aura": preload("res://Scenes/power/kinds/aura.gd"), "beam": preload("res://Scenes/power/kinds/beam.gd"),
 	"projectile": preload("res://Scenes/power/kinds/projectile.gd"), "burst": preload("res://Scenes/power/kinds/burst.gd"),
 	"trail": preload("res://Scenes/power/kinds/trail.gd"), "tether": preload("res://Scenes/power/kinds/tether.gd"),
@@ -103,7 +105,7 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	fx.from = spec.get("from", Vector3.ZERO)
 	fx.to = spec.get("to", fx.from + Vector3(0, 0, 4))
 	fx.memory.fixed_to = spec.has("to")
-	fx.life = INF if spec.get("loop", false) else maxf(float(spec.get("ms", 0.0)) if float(spec.get("ms", 0.0)) > 0.0 else float(data.durationMs), 60.0) / 1000.0
+	fx.life = INF if spec.get("loop", false) else _life_ms(data, float(spec.get("ms", 0.0))) / 1000.0
 	_anchor(fx)
 	_borrow(fx)
 	_live.append(fx)
@@ -157,6 +159,14 @@ func impact(fx, at: Vector3) -> void:
 		_fov = float(camera.fov) * near
 		_send_fov()
 	hold = maxf(hold, float(camera.hitStopMs) / 1000.0 * (1.0 if near > 0.4 else 0.0))
+
+
+## A vida do efeito: a do uso no motor, a do dado ou, sem nenhuma, a natural do tipo.
+static func _life_ms(data: Dictionary, asked: float) -> float:
+	for ms in [asked, float(data.durationMs)]:
+		if ms > 0.0:
+			return maxf(ms, 60.0)
+	return NATURAL_MS[data.kind]
 
 
 func _match_sky() -> void:

@@ -207,7 +207,7 @@ static func seconds(ms: float) -> String:
 static func form_color(look: Dictionary) -> Color:
 	if look.is_empty():
 		return REST
-	for candidate in [look.glow.color, look.hair.color, look.outfit.color, look.eyes, look.tint]:
+	for candidate in [look.glow.color, look.hair.color, look.outfit.primary, look.eyes, look.tint]:
 		if candidate is Color:
 			return candidate
 	return REST

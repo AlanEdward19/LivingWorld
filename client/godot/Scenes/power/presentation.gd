@@ -7,15 +7,19 @@ const FormMesh := preload("res://Scenes/power/form_mesh.gd")
 const KINDS: Array[String] = ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"]
 const WAVES: Array[String] = ["sine", "triangle", "saw", "square", "noise"]
 const DEFAULT_COLORS: Array[Color] = [Color("8fd0ff"), Color("3a6bff"), Color("ffffff")]
-## Campo numérico -> [padrão, mínimo, máximo]. `width` em metros; `scale` multiplica o tamanho; `intensity` o brilho; `noise` 0..1 a
-## turbulência (raios na aura, chicote no feixe); `light` a energia da luz lançada na rua (0 = nenhuma).
-const NUMBERS := {"width": [0.5, 0.02, 12.0], "scale": [1.0, 0.1, 12.0], "intensity": [1.0, 0.0, 4.0], "noise": [0.4, 0.0, 1.0],
-	"light": [1.0, 0.0, 8.0], "durationMs": [900.0, 0.0, 600000.0]}
-const SOUND := {"baseHz": [160.0, 20.0, 4000.0], "sweep": [0.0, -4.0, 4.0], "noise": [0.3, 0.0, 1.0], "gain": [0.6, 0.0, 1.5]}
-const CAMERA := {"shake": [0.0, 0.0, 1.0], "fov": [0.0, -30.0, 30.0], "hitStopMs": [0.0, 0.0, 200.0]}
-const FORM_SCALE := [1.0, 0.2, 4.0]
+## Campo numérico -> [padrão, mínimo, máximo aceitos pelo motor (#106), e o teto do desenho quando é menor: acima dele a tela estoura].
+## `width` em metros; `scale` multiplica o tamanho; `intensity` o brilho; `noise` 0..1 a turbulência (raios na aura, chicote no feixe);
+## `light` a energia da luz lançada na rua (0 = nenhuma); `durationMs` 0 = enquanto o motor disser.
+const NUMBERS := {"width": [1.0, 0.01, 200.0, 12.0], "scale": [1.0, 0.01, 200.0, 12.0], "intensity": [1.0, 0.0, 20.0],
+	"noise": [0.0, 0.0, 1.0], "light": [0.0, 0.0, 50.0], "durationMs": [0.0, 0.0, 600000.0]}
+const SOFT := {"intensity": [1.2, 1.6], "light": [2.0, 4.0]} ## [joelho, teto]: além do joelho o brilho cresce cada vez menos; dado forte não lava a tela de branco
+const SOUND := {"baseHz": [220.0, 20.0, 20000.0, 4000.0], "sweep": [0.0, -8.0, 8.0, 4.0], "noise": [0.0, 0.0, 1.0], "gain": [0.5, 0.0, 1.0]}
+const CAMERA := {"shake": [0.0, 0.0, 1.0], "fov": [0.0, -40.0, 40.0, 30.0], "hitStopMs": [0.0, 0.0, 500.0, 200.0]}
+const FORM_SCALE := [1.0, 0.1, 20.0]
+const OUTFITS := 6 ## `Appearance.OutfitCount` do motor
 const SHAPES: Array[String] = ["box", "cylinder", "sphere", "capsule", "cone", "blade", "ring", "cape", "horn"]
-const ANCHORS: Array[String] = ["head", "torso", "back", "waist", "handL", "handR", "footL", "footR"]
+const DIMS := {"sphere": 1, "cylinder": 2, "capsule": 2} ## medidas do contrato: raio, e raio + altura; as outras formas levam [x, y, z]
+const ANCHORS: Array[String] = ["body", "head", "torso", "back", "hips", "leftHand", "rightHand", "leftFoot", "rightFoot"]
 const PARTS_MAX := 12 ## peças por forma (cada uma é um desenho)
 
 var effects: Dictionary = {} ## id -> efeito pronto para desenhar
@@ -41,8 +45,8 @@ static func parse(raw: Variant):
 		out._form(list[i], "forms[%d]" % i)
 	for id in out.forms:
 		var aura: String = out.forms[id].aura
-		if aura != "" and not out.effects.has(aura):
-			out.errors.append("forms.%s.auraId: efeito desconhecido '%s'" % [id, aura])
+		if aura != "" and out.effects.get(aura, {}).get("kind") != "aura":
+			out.errors.append("forms.%s.auraId: '%s' não é um efeito de tipo aura" % [id, aura])
 			out.forms[id].aura = ""
 	return out
 
@@ -57,6 +61,8 @@ func _effect(raw: Variant, path: String) -> void:
 		return
 	var effect := {"id": id, "kind": kind, "colors": _colors(raw.get("colors"), path + ".colors")}
 	_numbers(effect, raw, NUMBERS, path)
+	for key in SOFT:
+		effect[key] = _soft(effect[key], SOFT[key][0], SOFT[key][1])
 	var sound: Variant = raw.get("sound")
 	effect.sound = {}
 	if sound is Dictionary:
@@ -87,7 +93,7 @@ func _form(raw: Variant, path: String) -> void:
 	if form.hair.style != "" and not form.hair.style in FormMesh.SPIKED + FormMesh.PLAIN:
 		errors.append("%s.hair.style: desconhecido '%s'" % [path, form.hair.style])
 		form.hair.style = ""
-	form.outfit = _piece(raw.get("outfit"), path + ".outfit") # cor, ou {color, glow}
+	form.outfit = _outfit(raw.get("outfit"), path + ".outfit")
 	var glow: Variant = raw.get("glow") # número (acende a cor da forma), cor, ou {color, strength}
 	form.glow = {"color": null, "strength": 0.0}
 	if glow is float or glow is int:
@@ -96,6 +102,9 @@ func _form(raw: Variant, path: String) -> void:
 		form.glow = {"color": _color(glow.get("color"), path + ".glow.color"), "strength": _number(glow, "strength", [1.0, 0.0, 4.0], path + ".glow")}
 	elif glow != null:
 		form.glow = {"color": _color(glow, path + ".glow"), "strength": 1.0}
+	if raw.get("hair") is String and form.glow.strength > 0.0 and form.hair.color != null: # só a cor, numa forma que brilha: o cabelo se ergue e acende
+		form.hair.lift = 0.5
+		form.hair.glow = 0.7
 	form.parts = []
 	var list: Variant = raw.get("parts", [])
 	if list != null and not list is Array:
@@ -135,6 +144,18 @@ func _piece(raw: Variant, path: String) -> Dictionary:
 	return out
 
 
+func _outfit(raw: Variant, path: String) -> Dictionary:
+	var out := {"style": -1, "primary": null, "secondary": null}
+	if raw is Dictionary:
+		if raw.get("style") != null:
+			out.style = int(_number(raw, "style", [-1.0, 0.0, OUTFITS - 1.0], path))
+		out.primary = _color(raw.get("primary"), path + ".primary")
+		out.secondary = _color(raw.get("secondary"), path + ".secondary")
+	elif raw != null:
+		errors.append("%s: esperado objeto" % path)
+	return out
+
+
 func _part(raw: Variant, path: String) -> Dictionary:
 	if not raw is Dictionary:
 		errors.append("%s: esperado objeto" % path)
@@ -143,19 +164,36 @@ func _part(raw: Variant, path: String) -> Dictionary:
 	if not shape in SHAPES:
 		errors.append("%s.shape: desconhecida '%s'" % [path, shape])
 		return {}
-	var anchor: Variant = raw.get("anchor", "torso")
+	var anchor: Variant = raw.get("anchor", "body")
 	if not anchor in ANCHORS:
 		errors.append("%s.anchor: desconhecida '%s'" % [path, anchor])
 		return {}
 	var color: Variant = _color(raw.get("color"), path + ".color")
-	return {"shape": shape, "anchor": anchor, "color": color, "size": _vector(raw.get("size"), Vector3.ONE * 0.1, path + ".size", 0.005, 2.0),
-		"at": _vector(raw.get("at"), Vector3.ZERO, path + ".at", -2.0, 2.0), "rot": _vector(raw.get("rot"), Vector3.ZERO, path + ".rot", -360.0, 360.0),
-		"glow": _number(raw, "glow", [0.0, 0.0, 4.0], path), "mirror": raw.get("mirror") == true}
+	var symmetry: Variant = raw.get("symmetry", "none")
+	if not symmetry in ["none", "x", "z", "xz"]:
+		errors.append("%s.symmetry: desconhecida '%s'" % [path, symmetry])
+		symmetry = "none"
+	return {"shape": shape, "anchor": anchor, "color": color, "size": _size(raw.get("size"), shape, path + ".size"),
+		"at": _vector(raw.get("offset"), Vector3.ZERO, path + ".offset", -2.0, 2.0), "rot": _vector(raw.get("rot"), Vector3.ZERO, path + ".rot", -360.0, 360.0),
+		"glow": _number(raw, "glow", [0.0, 0.0, 4.0], path), "symmetry": symmetry}
+
+
+## `size` como nas peças de `Objects[].shape`: esfera [raio], cilindro e cápsula [raio, altura], as outras [x, y, z]; três medidas valem em todas.
+func _size(raw: Variant, shape: String, path: String) -> Vector3:
+	var dims: int = DIMS.get(shape, 3)
+	if raw is Array and raw.size() == dims and dims < 3 and raw.all(func(v): return v is float or v is int):
+		var wide: float = float(raw[0]) * 2.0
+		return Vector3(wide, wide if dims == 1 else float(raw[1]), wide).clamp(Vector3.ONE * 0.005, Vector3.ONE * 2.0)
+	return _vector(raw, Vector3.ONE * 0.1, path, 0.005, 2.0)
 
 
 func _numbers(into: Dictionary, raw: Dictionary, table: Dictionary, path: String) -> void:
 	for key in table:
 		into[key] = _number(raw, key, table[key], path)
+
+
+static func _soft(value: float, knee: float, top: float) -> float:
+	return value if value <= knee else knee + (top - knee) * (1.0 - exp((knee - value) / (top - knee)))
 
 
 func _number(raw: Dictionary, key: String, bounds: Array, path: String) -> float:
@@ -167,7 +205,8 @@ func _number(raw: Dictionary, key: String, bounds: Array, path: String) -> float
 		return bounds[0]
 	if float(value) < bounds[1] or float(value) > bounds[2]:
 		errors.append("%s.%s: fora de %s a %s" % [path, key, bounds[1], bounds[2]])
-	return clampf(float(value), bounds[1], bounds[2])
+	var top: float = bounds[3] if bounds.size() > 3 else bounds[2]
+	return clampf(float(value), maxf(bounds[1], -top), top)
 
 
 func _vector(raw: Variant, fallback: Vector3, path: String, low: float, high: float) -> Vector3:
