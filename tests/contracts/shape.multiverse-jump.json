@@ -1,0 +1,24 @@
+{
+  "atMs": "number",
+  "detail": "null",
+  "job": "null",
+  "outcome": "string",
+  "universe": {
+    "anchorKinds": "[]",
+    "anchors": "number",
+    "divergeMs": "number",
+    "id": "string",
+    "isCurrent": "boolean",
+    "kind": "string",
+    "name": "string",
+    "nowMs": "number",
+    "packIds": "[]",
+    "parentId": "string",
+    "position": [
+      "number"
+    ],
+    "seed": "number",
+    "simulatedToMs": "number",
+    "stability": "number"
+  }
+}

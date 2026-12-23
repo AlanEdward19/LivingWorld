@@ -90,6 +90,7 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
 
         // Uma chamada a SaveChanges = uma transação (rules/database-entities.md).
         context.SaveChanges();
+        context.ChangeTracker.Clear(); // #690: o contexto vive o processo inteiro; rastreado, cada bloco gravado ficava em memória
     }
 
     public IReadOnlyList<long> SnapshotTicks(BranchId branch) =>
@@ -110,10 +111,10 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
     }
 
     public WorldSnapshotRecord? LoadLatestSnapshot(BranchId branch) =>
-        VersionedQuery.Latest(context.Snapshots, s => s.BranchId == branch.Value, s => s.Tick);
+        VersionedQuery.Latest(context.Snapshots.AsNoTracking(), s => s.BranchId == branch.Value, s => s.Tick);
 
     public WorldSnapshotRecord? LoadSnapshotAt(BranchId branch, long tick) =>
-        VersionedQuery.Exact(context.Snapshots, s => s.BranchId == branch.Value && s.Tick == tick);
+        VersionedQuery.Exact(context.Snapshots.AsNoTracking(), s => s.BranchId == branch.Value && s.Tick == tick);
 
     public IReadOnlyList<EventLogRecord> LoadEvents(BranchId branch)
     {

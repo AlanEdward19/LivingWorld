@@ -1,6 +1,7 @@
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.Authoring;
 using LivingWorld.Api.Conversation;
+using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.Narrative;
 using LivingWorld.Api.NpcDirectory;
 using LivingWorld.Api.Observation;
@@ -300,8 +301,11 @@ app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints();
 app.MapWorldStartEndpoints();
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost);
-app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, restored => new WorldClock(
-    ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink));
+WorldClock ClockFor(WorldState restored) => new(
+    ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink);
+app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
+// #690: linhas do tempo e universos (desligado sem o bloco `Multiverse` no cenário)
+app.MapMultiverseEndpoints(new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, ClockFor), worldHost);
 app.MapWorldPreviewEndpoints();
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapDesignEndpoints(worldHost);

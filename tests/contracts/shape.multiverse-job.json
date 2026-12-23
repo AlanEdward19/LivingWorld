@@ -1,0 +1,15 @@
+{
+  "atMs": "number",
+  "done": "boolean",
+  "entered": "boolean",
+  "error": "string",
+  "failed": "boolean",
+  "fromMs": "number",
+  "jobId": "string",
+  "npcId": "null",
+  "partial": "boolean",
+  "progress": "number",
+  "stage": "string",
+  "toMs": "number",
+  "universeId": "string"
+}

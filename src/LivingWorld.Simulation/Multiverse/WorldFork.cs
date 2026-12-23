@@ -11,10 +11,14 @@ namespace LivingWorld.Simulation.Multiverse;
 /// em trânsito é ato dela, não da filha.</summary>
 public static class WorldFork
 {
-    public static void Rewrite(JsonObject tree, BranchId branch, ulong seed, UniverseLineage lineage)
+    public static void Rewrite(JsonObject tree, BranchId branch, string intervention)
     {
         if (tree[nameof(WorldState.Multiverse)]?.Deserialize<MultiverseState>(WorldSnapshot.SnapshotJsonOptions) is not { } parent)
             throw new InvalidOperationException("Multiverse: o cenário deste mundo não liga o bloco");
+        ulong motherSeed = tree[nameof(WorldState.Seed)].Deserialize<ulong>();
+        long divergeMs = tree[nameof(WorldState.CurrentDate)].Deserialize<WorldDate>(WorldSnapshot.SnapshotJsonOptions).TotalMilliseconds;
+        ulong seed = UniverseSeed.Branch(motherSeed, divergeMs, intervention);
+        var lineage = UniverseLineage.ChildOf(parent.Lineage, motherSeed, divergeMs, intervention, seed);
         tree[nameof(WorldState.Seed)] = JsonValue.Create(seed);
         tree[nameof(WorldState.BranchId)] = JsonSerializer.SerializeToNode(branch, WorldSnapshot.SnapshotJsonOptions);
         var child = new MultiverseState(parent.Rules, lineage, parent.Travelers,

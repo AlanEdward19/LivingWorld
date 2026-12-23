@@ -55,11 +55,10 @@ public sealed class BranchLineTests : IDisposable
 
     private (BranchLine Line, PersistentWorldRunner Runner, WorldState World) Fork(BranchLine parent, WorldState motherWorld, int branch, long tick, string intervention)
     {
-        long ms = tick * WorldMillis.PerHour;
-        ulong seed = UniverseSeed.Branch(motherWorld.Seed, ms, intervention);
         var line = parent.Child(new BranchId(branch), tick);
         var runner = new PersistentWorldRunner(_repository, line.Branch, Day, line: line);
-        var world = runner.OpenFork(seed, UniverseLineage.ChildOf(motherWorld.Multiverse!.Lineage, motherWorld.Seed, ms, intervention, seed));
+        var world = runner.OpenFork(intervention);
+        Assert.Equal(UniverseSeed.Branch(motherWorld.Seed, tick * WorldMillis.PerHour, intervention), world.Seed);
         return (line, runner, world);
     }
 

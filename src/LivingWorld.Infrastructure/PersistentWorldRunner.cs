@@ -1,6 +1,5 @@
 using System.Text.Json;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Multiverse;
@@ -158,7 +157,7 @@ public sealed class PersistentWorldRunner(
 
     /// <summary>Abre esta linha a partir do que a mãe tem gravado em <paramref name="tick"/> (ADR-0068) e grava o primeiro instante dela,
     /// que é só o diff da identidade nova. A mãe não é lida viva nem escrita.</summary>
-    public WorldState OpenFork(ulong seed, UniverseLineage lineage, ColdTierPersistence? parentCold = null)
+    public WorldState OpenFork(string intervention, ColdTierPersistence? parentCold = null)
     {
         if (line is not { Parent: { } parent, DivergeTick: { } tick }) throw new InvalidOperationException("só uma linha com mãe se abre de um instante");
         lock (_repositoryGate)
@@ -166,7 +165,7 @@ public sealed class PersistentWorldRunner(
             var record = repository.LoadSnapshotAt(parent.Branch, tick) ?? throw new InvalidDataException($"a linha-mãe não tem snapshot no tick {tick}");
             if (record.Binary is null) throw new InvalidDataException("snapshot antigo, só JSON: salve o mundo antes de ramificar");
             var world = PositionalSnapshot.DecodeFork(record.Binary, record.Tick, record.BaseTick, parent.LoadBase,
-                tree => WorldFork.Rewrite(tree, branch, seed, lineage), out _base);
+                tree => WorldFork.Rewrite(tree, branch, intervention), out _base);
             _inheritedLimit = Math.Max(1, (parent.LoadBase(record.BaseTick ?? tick)?.Length ?? 0) / 2);
             _lastBlock = 0;
             if (parentCold is not null)

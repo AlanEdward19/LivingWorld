@@ -1,0 +1,156 @@
+using LivingWorld.Domain.Cities.Spatial;
+using LivingWorld.Domain.Multiverse;
+
+namespace LivingWorld.Simulation.Multiverse;
+
+/// <summary>Viagem em aberto, vista de fora: quem saiu de <paramref name="From"/> está em <paramref name="To"/>. As duas pontas
+/// ficam ancoradas até a volta.</summary>
+public sealed record OpenCrossing(string Id, Guid From, Guid To);
+
+/// <summary>O registro de universos de um multiverso (ADR-0068): fichas, relógio comum, âncoras, coleta e o diário do que atravessa.
+/// Lógica pura, sem disco nem relógio de máquina; quem hospeda guarda o JSON. Universo parado é só a ficha: nada aqui percorre
+/// mundo.</summary>
+public sealed class MultiverseRegistry
+{
+    /// <summary>Entradas guardadas no diário; as mais antigas saem primeiro.</summary>
+    public const int JournalCap = 2000;
+
+    private readonly SortedDictionary<Guid, UniverseRecord> _universes = [];
+    private readonly List<MultiversalEvent> _journal;
+    private readonly List<OpenCrossing> _crossings;
+
+    public MultiverseRegistry(Guid rootId, Guid activeId, long elapsedMs = 0, long nextFork = 1, long nextEvent = 1,
+        IReadOnlyList<UniverseRecord>? universes = null, IReadOnlyList<MultiversalEvent>? journal = null, IReadOnlyList<OpenCrossing>? crossings = null)
+    {
+        RootId = rootId;
+        ActiveId = activeId;
+        ElapsedMs = elapsedMs;
+        NextFork = nextFork;
+        NextEvent = nextEvent;
+        foreach (var record in universes ?? []) _universes[record.Id] = record;
+        _journal = [.. journal ?? []];
+        _crossings = [.. crossings ?? []];
+    }
+
+    public Guid RootId { get; }
+    public Guid ActiveId { get; private set; }
+    /// <summary>Tempo decorrido do multiverso (ms): anda junto com o universo aberto, qualquer que ele seja.</summary>
+    public long ElapsedMs { get; private set; }
+    public long NextFork { get; private set; }
+    public long NextEvent { get; private set; }
+    public IReadOnlyList<UniverseRecord> Universes => [.. _universes.Values];
+    public IReadOnlyList<MultiversalEvent> Journal => _journal;
+    public IReadOnlyList<OpenCrossing> Crossings => _crossings;
+
+    public UniverseRecord? Find(Guid id) => _universes.GetValueOrDefault(id);
+
+    /// <summary>Que data é agora no universo (vivida ou não).</summary>
+    public long NowMs(UniverseRecord universe) => ElapsedMs + universe.OffsetMs;
+
+    /// <summary>O que falta viver até agora.</summary>
+    public long DebtMs(UniverseRecord universe) => Math.Max(0, NowMs(universe) - universe.SimulatedToMs);
+
+    public UniverseRecord Add(Guid id, Guid? parentId, UniverseKind kind, string name, ulong seed, ulong originSeed, long divergeMs, long simulatedToMs,
+        IReadOnlyList<string>? packIds = null)
+    {
+        var record = new UniverseRecord(id, parentId, kind, name, seed, originSeed, divergeMs, simulatedToMs - ElapsedMs, simulatedToMs, ElapsedMs, packIds ?? []);
+        return _universes[id] = record;
+    }
+
+    public long TakeForkNumber() => NextFork++;
+
+    /// <summary>O universo aberto está em <paramref name="worldMs"/>: o tempo comum anda com ele. Se ele aparece antes do que o relógio
+    /// dizia (um save aberto direto, sem viver a dívida), é a data dele que se reacerta; o tempo comum nunca volta.</summary>
+    public void Sync(Guid active, long worldMs)
+    {
+        if (!_universes.TryGetValue(active, out var record)) return;
+        ActiveId = active;
+        long elapsed = worldMs - record.OffsetMs;
+        if (elapsed >= ElapsedMs) ElapsedMs = elapsed;
+        else record = record with { OffsetMs = worldMs - ElapsedMs };
+        _universes[active] = record with { SimulatedToMs = worldMs, LastVisitMs = ElapsedMs };
+    }
+
+    /// <summary>Um universo parado viveu até <paramref name="worldMs"/> (simulação sob demanda).</summary>
+    public void Simulated(Guid id, long worldMs) => Change(id, r => r with { SimulatedToMs = Math.Max(r.SimulatedToMs, worldMs) });
+
+    public void Rename(Guid id, string name) => Change(id, r => r with { Name = name });
+    public void Pin(Guid id, bool pinned) => Change(id, r => r with { Pinned = pinned });
+
+    /// <summary>Ponto da #691: a incursão desgasta (ou alivia) a linha; 1 = no limite.</summary>
+    public void Strain(Guid id, double strain) => Change(id, r => r with { Strain = Math.Clamp(strain, 0, 1) });
+
+    private void Change(Guid id, Func<UniverseRecord, UniverseRecord> change)
+    {
+        if (_universes.TryGetValue(id, out var record)) _universes[id] = change(record);
+    }
+
+    /// <summary>O ponto único por onde um acontecimento entra na história de dois (ou mais) universos: aparece na linha do tempo de cada
+    /// um, com a data local. A data omitida é a de agora em cada lado.</summary>
+    public MultiversalEvent Append(string kind, IReadOnlyList<Guid> universes, string payload, IReadOnlyList<long>? atMs = null, long? causeId = null)
+    {
+        if (universes.Count == 0) throw new ArgumentException("evento multiversal sem universo", nameof(universes));
+        if (atMs is not null && atMs.Count != universes.Count) throw new ArgumentException("uma data por universo", nameof(atMs));
+        var evt = new MultiversalEvent(NextEvent++, kind, [.. universes],
+            atMs is not null ? [.. atMs] : [.. universes.Select(id => Find(id) is { } u ? NowMs(u) : 0)], payload, causeId);
+        _journal.Add(evt);
+        if (_journal.Count > JournalCap) _journal.RemoveRange(0, _journal.Count - JournalCap);
+        return evt;
+    }
+
+    public void Open(OpenCrossing crossing) => _crossings.Add(crossing);
+    public void Close(string crossingId) => _crossings.RemoveAll(c => c.Id == crossingId);
+
+    public IReadOnlyList<UniverseAnchor> AnchorsOf(UniverseRecord universe)
+    {
+        var anchors = new List<UniverseAnchor>();
+        if (universe.ParentId is null) anchors.Add(UniverseAnchor.Root); // a raiz e o universo próprio: só saem por ordem
+        if (universe.Id == ActiveId) anchors.Add(UniverseAnchor.Active);
+        if (_crossings.Any(c => c.To == universe.Id)) anchors.Add(UniverseAnchor.Traveler);
+        if (_crossings.Any(c => c.From == universe.Id)) anchors.Add(UniverseAnchor.HomeOfTraveler);
+        if (_universes.Values.Any(u => u.ParentId == universe.Id)) anchors.Add(UniverseAnchor.LivingBranch);
+        if (universe.Pinned) anchors.Add(UniverseAnchor.Pinned);
+        return anchors;
+    }
+
+    /// <summary>1 = firme; ancorado, só o desgaste o baixa. Sem âncora, cai com o tempo até o prazo de abandono.</summary>
+    public double Stability(UniverseRecord universe, MultiverseRules rules, long dayMs)
+    {
+        double held = 1 - universe.Strain;
+        if (AnchorsOf(universe).Count > 0) return held;
+        double grace = (double)rules.AbandonDays * dayMs;
+        return grace <= 0 ? 0 : held * Math.Clamp(1 - (ElapsedMs - universe.LastVisitMs) / grace, 0, 1);
+    }
+
+    /// <summary>Quem já pode ser coletado, do esquecido há mais tempo ao mais recente (empate pelo id).</summary>
+    public IReadOnlyList<UniverseRecord> Collectable(MultiverseRules rules, long dayMs) =>
+        [.. Unanchored().Where(u => ElapsedMs - u.LastVisitMs >= rules.AbandonDays * dayMs)];
+
+    /// <summary>Quem dá lugar quando o teto está cheio; nulo = todos ancorados.</summary>
+    public UniverseRecord? OldestUnanchored() => Unanchored().FirstOrDefault();
+
+    private IEnumerable<UniverseRecord> Unanchored() =>
+        _universes.Values.Where(u => AnchorsOf(u).Count == 0).OrderBy(u => u.LastVisitMs).ThenBy(u => u.Id);
+
+    public void Remove(Guid id)
+    {
+        if (id == ActiveId) throw new InvalidOperationException("o universo aberto não se fecha");
+        _universes.Remove(id);
+        _crossings.RemoveAll(c => c.From == id || c.To == id);
+    }
+
+    /// <summary>Lugar da esfera no multiverso (unidade abstrata): a raiz no centro, a filha perto da mãe, o universo próprio longe. Sai só
+    /// da seed e da linhagem: o mesmo em toda leitura.</summary>
+    public double[] PositionOf(UniverseRecord universe)
+    {
+        if (universe.Id == RootId) return [0, 0, 0];
+        double[] from = universe.ParentId is { } parent && Find(parent) is { } mother ? PositionOf(mother) : [0, 0, 0];
+        double reach = universe.Kind == UniverseKind.Branch ? 10 : 60;
+        ulong hash = StableHash.Mix(unchecked((long)universe.Seed));
+        double x = Unit(hash), y = Unit(hash >> 21) * 0.5, z = Unit(hash >> 42);
+        double length = Math.Max(0.05, Math.Sqrt(x * x + y * y + z * z));
+        return [.. new[] { x, y, z }.Select((axis, i) => Math.Round(from[i] + axis / length * reach, 3))];
+    }
+
+    private static double Unit(ulong bits) => (bits & 0x1FFFFF) / (double)0x1FFFFF * 2 - 1;
+}

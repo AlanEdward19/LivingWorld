@@ -1,0 +1,75 @@
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Multiverse;
+
+namespace LivingWorld.Tests.Unit.Multiverse;
+
+/// <summary>#690, ADR-0068: seed por linhagem, sorteio com duas raízes e o bloco <c>Multiverse</c> do cenário.</summary>
+public class MultiverseDomainTests
+{
+    [Fact]
+    public void Seed_changes_with_parent_instant_and_intervention_and_never_with_the_process()
+    {
+        ulong seed = UniverseSeed.Branch(1, 3_600_000, "admin-1");
+        Assert.Equal(13325879849887815159UL, seed);
+        Assert.NotEqual(seed, UniverseSeed.Branch(2, 3_600_000, "admin-1"));
+        Assert.NotEqual(seed, UniverseSeed.Branch(1, 7_200_000, "admin-1"));
+        Assert.NotEqual(seed, UniverseSeed.Branch(1, 3_600_000, "admin-2"));
+    }
+
+    [Fact]
+    public void Lines_share_history_until_the_first_fork_that_separates_them()
+    {
+        var a = UniverseLineage.ChildOf(null, 1, 100, "a", 10);
+        var b = UniverseLineage.ChildOf(null, 1, 300, "b", 20);
+        var aa = UniverseLineage.ChildOf(a, 10, 250, "aa", 11);
+        Assert.Equal(100, UniverseLineage.SharedUntilMs(1, null, 10, a));
+        Assert.Equal(100, UniverseLineage.SharedUntilMs(10, a, 20, b));
+        Assert.Equal(250, UniverseLineage.SharedUntilMs(10, a, 11, aa));
+        Assert.Equal(100, UniverseLineage.SharedUntilMs(1, null, 11, aa));
+        Assert.Equal(long.MaxValue, UniverseLineage.SharedUntilMs(10, a, 10, a));
+        Assert.Null(UniverseLineage.SharedUntilMs(2, null, 10, a));
+    }
+
+    [Theory]
+    [InlineData("mortality", true)]
+    [InlineData("conception", true)]
+    [InlineData("weather-hour", true)]
+    [InlineData("weather-regime", false)]
+    [InlineData("disease-founder-immunity", false)]
+    [InlineData("genome", false)]
+    [InlineData("name", false)]
+    public void Luck_is_drawn_again_on_a_branch_and_the_person_is_not(string purpose, bool drawnAgain)
+    {
+        var origin = new WorldRngRegistry(7);
+        var branch = new WorldRngRegistry(7, 99, origin.Snapshot());
+        Assert.Equal(drawnAgain, origin.OneShot(purpose + (purpose.Contains('-') ? "" : "-1")).NextDouble() != branch.OneShot(purpose + (purpose.Contains('-') ? "" : "-1")).NextDouble());
+        Assert.Equal(drawnAgain, origin.StreamFor(purpose, 5).NextDouble() != branch.StreamFor(purpose, 5).NextDouble());
+    }
+
+    [Fact]
+    public void Block_absent_or_disabled_is_off_and_empty_block_uses_defaults()
+    {
+        Assert.Null(MultiverseScenarioBlock.Read("{}").Value);
+        Assert.Null(MultiverseScenarioBlock.Read("""{"Multiverse":{"Enabled":false,"MaxUniverses":3}}""").Value);
+        Assert.Equal(new MultiverseRules().MaxUniverses, MultiverseScenarioBlock.Read("""{"Multiverse":{}}""").Value!.MaxUniverses);
+        var read = MultiverseScenarioBlock.Read("""{"Multiverse":{"MaxUniverses":3,"Travel":{"Injury":5},"Artifacts":[{"ResourceId":4,"Consumed":true}]}}""").Value!;
+        Assert.Equal((3, 5, true), (read.MaxUniverses, read.Travel.Injury, read.Artifacts[0].Consumed));
+    }
+
+    [Theory]
+    [InlineData("""{"Multiverse":[]}""", "Multiverse: objeto")]
+    [InlineData("""{"Multiverse":{"Enabled":1}}""", "Multiverse.Enabled")]
+    [InlineData("""{"Multiverse":{"MaxUniverses":0}}""", "Multiverse.MaxUniverses")]
+    [InlineData("""{"Multiverse":{"CatchUpMaxDays":0}}""", "Multiverse.CatchUpMaxDays")]
+    [InlineData("""{"Multiverse":{"Travel":{"Injury":101}}}""", "Multiverse.Travel.Injury")]
+    [InlineData("""{"Multiverse":{"Artifacts":[{"ResourceId":0}]}}""", "Multiverse.Artifacts[0].ResourceId")]
+    [InlineData("""{"Multiverse":{"Artifacts":[{"ResourceId":1,"Jump":false,"Cross":false}]}}""", "Multiverse.Artifacts[0]")]
+    [InlineData("""{"Multiverse":{"MaxUniverse":2}}""", "MaxUniverse")]
+    public void Bad_block_is_refused_with_the_field_name(string json, string field)
+    {
+        var read = MultiverseScenarioBlock.Read(json);
+        Assert.False(read.IsSuccess);
+        Assert.Contains(field, read.Error);
+    }
+}
