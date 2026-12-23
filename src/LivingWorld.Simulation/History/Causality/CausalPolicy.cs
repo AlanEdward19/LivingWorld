@@ -64,6 +64,9 @@ public static class CausalPolicy
         WorldEventKind.StructureDamaged, // ADR-0073: o prédio atingido abre a obra de reparo
         // Jogador e histórico (derivados de um evento anterior)
         WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.FactRecorded,
+        // #217: vêm do poder invocado, da morte de quem assombra ou de quem renasceu
+        WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.HouseAbandoned,
+        WorldEventKind.GhostDeparted, WorldEventKind.PastLifeRecalled,
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
@@ -73,6 +76,7 @@ public static class CausalPolicy
     private static readonly WorldEventKind[] Roots =
     [
         WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, // #688: vem do céu
+        WorldEventKind.WindStorm, // #317: vem do tempo
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.DiseaseEmerged, WorldEventKind.DiseaseIntroduced, // #166: a mudança sorteada e a mão de quem solta

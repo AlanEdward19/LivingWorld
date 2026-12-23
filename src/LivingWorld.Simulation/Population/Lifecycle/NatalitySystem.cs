@@ -266,6 +266,13 @@ public sealed class NatalitySystem : ISimulationSystem
     private static char RollSex(WorldRng rng, ReproductionRules fertility) =>
         rng.NextDouble() < fertility.MaleBirthShare ? 'M' : 'F';
 
+    /// <summary>#217: o parto, ou a barriga que aparece, de <paramref name="id"/>; a gravidez não volta com quem voltou da morte.</summary>
+    internal static bool IsPregnancyOf(ScheduledEvent evt, NpcId id)
+    {
+        if (evt.SystemName != SystemName || evt.Payload is not { } payload) return false;
+        return payload.Split('|')[payload.StartsWith(ShowsPrefix, StringComparison.Ordinal) ? 1 : 0] == id.Value.ToString();
+    }
+
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
         if (evt.Payload!.StartsWith(ShowsPrefix, StringComparison.Ordinal))

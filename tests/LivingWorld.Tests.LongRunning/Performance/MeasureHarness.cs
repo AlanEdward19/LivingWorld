@@ -90,11 +90,14 @@ public class MeasureHarness
         return loaded.Value;
     }
 
+    /// <summary>LW_MEASURE_CARRIERS=n dá o poder às n primeiras pessoas, em vez de a 1 em 20 (#825).</summary>
+    private static int? Carriers => int.TryParse(Environment.GetEnvironmentVariable("LW_MEASURE_CARRIERS"), out int count) && count > 0 ? count : null;
+
     private static void GrantPowers(WorldState world)
     {
         if (Powers is null || Powers.EndsWith("-none", StringComparison.Ordinal)) return;
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
-        foreach (var npc in world.Npcs.Where((_, i) => i % 20 == 0).ToList())
+        foreach (var npc in (Carriers is { } count ? world.Npcs.Take(count) : world.Npcs.Where((_, i) => i % 20 == 0)).ToList())
             Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "medido").IsSuccess);
     }
 

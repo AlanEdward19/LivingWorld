@@ -62,21 +62,23 @@ public sealed class LineDigest
     }
 
     /// <summary>Quem vive aqui e não lá. A mesma pessoa é a de mesmo id nascida antes da separação; id igual de quem nasceu depois é
-    /// coincidência de contagem.</summary>
-    public List<OnlyHere> PeopleNotIn(LineDigest there, long since)
+    /// coincidência de contagem. <paramref name="oneLine"/>: a mesma linha em dois instantes, o id basta: quem viajou e voltou envelheceu fora e traz outra data de
+    /// nascimento, e quem chegou já nascido estava em outro lugar.</summary>
+    public List<OnlyHere> PeopleNotIn(LineDigest there, long since, bool oneLine = false)
     {
         var only = new List<OnlyHere>();
         foreach (var (id, person) in _people.Where(p => p.Value.Alive))
         {
-            bool common = person.Birth.TotalMilliseconds <= since;
+            bool common = oneLine || person.Birth.TotalMilliseconds <= since;
             var other = common ? there._people.GetValueOrDefault(id) : null;
-            if (other is not null && other.Birth != person.Birth) other = null; // o viajante traz a idade de lá num id daqui
+            if (!oneLine && other is not null && other.Birth != person.Birth) other = null; // o viajante traz a idade de lá num id daqui
             if (other is { Alive: true }) continue;
             string elsewhere = other switch
             {
                 { Dead: false } => "away",
                 { } => "dead",
-                null => common && there._archived.TryGetValue(id, out var born) && born == person.Birth ? "dead" : "neverBorn",
+                null => common && there._archived.TryGetValue(id, out var born) && (oneLine || born == person.Birth) ? "dead"
+                    : oneLine && person.Birth.TotalMilliseconds <= there.NowMs ? "away" : "neverBorn",
             };
             only.Add(new OnlyHere(new NpcId(id), person.Name, (int)((_now.TotalHours - person.Birth.TotalHours) / _now.Calendar.HoursPerYear), elsewhere));
         }
@@ -89,11 +91,12 @@ public sealed record LineComparison(
     long? SharedUntilMs, LineFigures A, LineFigures B, Fact? FirstOnlyInA, Fact? FirstOnlyInB,
     IReadOnlyList<OnlyHere> OnlyInA, IReadOnlyList<OnlyHere> OnlyInB, int SameInBoth)
 {
-    public static LineComparison Between(LineDigest a, LineDigest b)
+    /// <param name="oneLine">Os dois são a mesma linha em dois instantes, mesmo que o mais antigo tenha sido gravado pela mãe dela.</param>
+    public static LineComparison Between(LineDigest a, LineDigest b, bool oneLine = false)
     {
         if (LineDigest.SharedUntilMs(a, b) is not { } since) return new LineComparison(null, a.Figures(0), b.Figures(0), null, null, [], [], 0);
-        var onlyA = a.PeopleNotIn(b, since);
+        var onlyA = a.PeopleNotIn(b, since, oneLine);
         return new LineComparison(since, a.Figures(since), b.Figures(since), a.FirstFactNotIn(b, since), b.FirstFactNotIn(a, since),
-            onlyA, b.PeopleNotIn(a, since), a.Alive - onlyA.Count);
+            onlyA, b.PeopleNotIn(a, since, oneLine), a.Alive - onlyA.Count);
     }
 }
