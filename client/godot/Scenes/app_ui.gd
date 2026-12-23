@@ -398,6 +398,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.stage.slot_sources.append(app.player_frame)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
+	app.player_frame.focus.wanted = func() -> bool: return app.settings == null or app.settings.fight_focus # #929
 	app.player_frame.chosen.connect(func(entry: Dictionary): app.player_hud.interact(entry))
 	app.player_frame.speed_chosen.connect(func(speed: int): app.player_hud.set_speed(speed)) # #260: pausa/1×/2×/3× no HUD
 	app.player_frame.go_now_requested.connect(func(): app.player_hud.go_now()) # #267: o turno sem armadilha
