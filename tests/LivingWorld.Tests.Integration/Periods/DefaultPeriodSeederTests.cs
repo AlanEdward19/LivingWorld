@@ -411,6 +411,34 @@ public class DefaultPeriodSeederTests
         Assert.Equal(2, repository.FindLatestVersion(FirstPresetId())!.Version);
     }
 
+    /// <summary>#317: o preset gravado com o planeta de antes do dano do vento ganha a regra numa versão nova, só se ninguém o editou.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeedIfEmpty_gives_the_wind_damage_to_a_stored_planet_only_if_nobody_edited_it(bool edited)
+    {
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        var old = today.DeepClone().AsObject();
+        Assert.True(old["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]!.AsObject().Remove("Storms"), "o preset de hoje liga a regra");
+        if (edited) old["Climate"]!["Weather"]!["LatitudeDeg"] = 25;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(edited ? 1 : 2, latest.Version);
+        Assert.True(JsonNode.DeepEquals(edited ? old : today, JsonNode.Parse(latest.PayloadJson)));
+    }
+
     /// <summary>#202 e seguintes: o preset gravado antes do universo, do planeta e dos blocos que vieram depois ganha todos numa partida só.</summary>
     [Fact]
     public void SeedIfEmpty_gives_a_stored_preset_every_missing_block_at_once()
