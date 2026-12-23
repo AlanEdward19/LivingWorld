@@ -62,6 +62,11 @@ public sealed record JusticeRules
     public long GraveTheftValue { get; init; } = 100;
     public int BanishAfterConvictions { get; init; } = 4;
 
+    /// <summary>#677: a moeda que cabe na trouxa de quem é banido sem família; o resto vai ao caixa da cidade. Nulo = o que uma pessoa
+    /// leva à mão, o mesmo teto do furto (<see cref="TheftRules.MaxCoinTaken"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? BanishBundleCoin { get; init; }
+
     /// <summary>AD-191: o pão e a água furtados são julgados (e restituídos) pelo preço de costume (o piso), não pelo da carestia.
     /// Com o preço a 20 na fome, oito rações viravam "furto grave" e o faminto reincidente era banido: a cidade média baniu 35 de
     /// 150 num ano. A pena segue o que foi levado, não a alta do preço (a avaliação pelo justo preço; precisa de conferência).
