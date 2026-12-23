@@ -1944,6 +1944,8 @@ static func run(app: Node, steps: Array) -> void:
 					await boot.get_tree().create_timer(0.1).timeout
 				await boot.MenuSteps.run(boot, rest)
 				return
+			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
+				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
 			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo": # #695: a viagem no tempo
 				if await MultiverseSteps.run_step(app, name, arg, steps.slice(steps.find(step) + 1)):
 					return
