@@ -51,7 +51,7 @@ public sealed class CombatEncounterProcessRoundTests
         Assert.Equal(CombatRoundOutcome.Resolved, outcome);
         Assert.Equal(CombatEncounterStatus.Resolved, world.FindCombatEncounter(id)!.Status);
         Assert.True(!attacker.IsAlive || !defender.IsAlive);
-        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.Death);
+        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.Homicide);
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.CombatResolved);
     }
 
