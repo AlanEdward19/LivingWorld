@@ -474,12 +474,16 @@ public sealed class WaterFetchTests
     }
 
     /// <summary>#1014: com fome e sede urgentes, diante da banca sem água e com comida: compra e come primeiro, e só então vai à fonte. Se a sede
-    /// mata antes de a compra acabar, vai à fonte direto; sem com que pagar a comida, também.</summary>
+    /// mata antes de a compra acabar, vai à fonte direto; sem com que pagar a comida ou com a banca vazia, também. O preço da água, que a banca
+    /// não tem, não conta.</summary>
     [Theory]
-    [InlineData(0, 50, true)]
-    [InlineData(0, 5, false)] // paga a água, não a comida
-    [InlineData(-1, 50, false)] // a sede já no fim
-    public void Hungry_and_thirsty_at_a_stall_with_food_only_buys_first_and_then_goes_to_the_source(int thirst, long purse, bool buysFirst)
+    [InlineData(500, 1, 50, false, true)]
+    [InlineData(500, 15, 12, false, true)] // paga a comida, não a água
+    [InlineData(500, 1, 5, false, false)] // paga a água, não a comida
+    [InlineData(0, 1, 50, false, false)] // banca vazia
+    [InlineData(500, 1, 50, true, false)] // a sede já no fim
+    public void Hungry_and_thirsty_at_a_stall_with_food_only_buys_first_and_then_goes_to_the_source(
+        long foodStock, long waterPrice, long purse, bool dying, bool buysFirst)
     {
         var (world, clock) = ScenarioRunner.Create(17);
         long now = Now(world);
@@ -488,10 +492,11 @@ public sealed class WaterFetchTests
         var stall = world.Workplaces.First(w => w.City == home.City && w.Prices.ContainsKey(food));
         foreach (var w in world.Workplaces.Where(w => w.Prices.ContainsKey(food)))
         {
-            w.SetPrice(Water(world), 1);
+            w.SetPrice(Water(world), waterPrice);
             w.SetPrice(food, 10);
+            w.Withdraw(food, w.Stock.GetValueOrDefault(food));
             w.Withdraw(Water(world), w.Stock.GetValueOrDefault(Water(world)));
-            w.Deposit(food, 500, world.EconomyRules);
+            if (foodStock > 0) w.Deposit(food, foodStock, world.EconomyRules);
         }
         Drain(world, home);
         home.Withdraw(food, home.Stock.GetValueOrDefault(food));
@@ -500,7 +505,7 @@ public sealed class WaterFetchTests
         free.MoveTo(stall.Location, now);
         free.SetHunger(3, now);
         long survival = (long)Math.Ceiling(100.0 / world.NeedsRules.ThirstDecayPerHour);
-        free.SetThirst(thirst == 0 ? 5 : 0, thirst == 0 ? now : now - survival + 2);
+        free.SetThirst(dying ? 0 : 5, dying ? now - survival + 2 : now);
 
         clock.Run(world, 1);
         bool OnTheWay() => world.Invention!.WaterTripIndex(free.Id.Value) >= 0;
@@ -510,6 +515,46 @@ public sealed class WaterFetchTests
 
         Assert.True(OnTheWay(), "comprou e ficou na banca seca");
         Assert.True(free.HungerAt(Now(world)) > 50, $"saiu com a fome em {free.HungerAt(Now(world))}: não levou a comida");
+    }
+
+    /// <summary>#1014: "a sede mata antes?" usa a ida que o corpo faz: com as mesmas horas de vida, quem anda no passo comum compra e chega, e
+    /// quem anda devagar chegaria morto, então vai direto.</summary>
+    [Fact]
+    public void Who_walks_slowly_leaves_for_the_source_with_the_hours_that_let_another_buy_first()
+    {
+        var (world, _) = ScenarioRunner.Create(17);
+        long now = Now(world);
+        var (home, free, _, _) = Scene(world);
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        var stall = world.Workplaces.First(w => w.City == home.City && w.Prices.ContainsKey(food));
+        stall.SetPrice(food, 1);
+        stall.Deposit(food, 500, world.EconomyRules);
+        free.CreditWallet(new Money(50));
+        free.SetHunger(3, now);
+        (double height, double weight, double muscle) = (free.Height, free.Weight, free.MuscleMass);
+        long Walk(double heavier)
+        {
+            free.SetBody(height, weight * heavier, muscle);
+            return LivingWorld.Simulation.Emergence.Mobility.TravelTicks(world, free, free.CurrentLocation, WaterFetch.ThirstSource(world, free)!.Value.Cell,
+                LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, free));
+        }
+        bool BuysFirst() => BehaviorDecisionSystem.BuysFoodFirst(world, free, stall, now, world.ActionCatalog, justBought: false);
+
+        // o lugar mais perto de casa de onde o passo muda a ida em horas cheias
+        foreach (int away in Enumerable.Range(1, 50).Select(k => k * 100))
+        {
+            free.MoveTo(new CellCoord(home.Location.X + away, home.Location.Y), now);
+            if (WaterFetch.ThirstSource(world, free) is not null && Walk(12) > Walk(1)) break;
+        }
+        long common = Walk(1), slow = Walk(12);
+        Assert.True(slow > common, $"{slow} contra {common} h");
+        long buying = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, free, ActionType.Buy, world.ActionCatalog);
+        long survival = (long)Math.Ceiling(100.0 / world.NeedsRules.ThirstDecayPerHour);
+        free.SetThirst(0, now - survival + buying + slow); // as horas que restam: a compra e a ida devagar, sem folga
+        Assert.False(BuysFirst());
+
+        Walk(1);
+        Assert.True(BuysFirst());
     }
 
     /// <summary>#414 (achado na vila de 100 anos, seed 35): o marido abandonado e só fica sem teto (o abandono despeja quem fica sozinho), com a

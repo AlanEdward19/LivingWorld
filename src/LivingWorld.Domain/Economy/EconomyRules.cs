@@ -21,10 +21,6 @@ public sealed record EconomyRules(
     IReadOnlyDictionary<int, double> DemandBaselinePerNpc,
     double WageTaxRate = 0.0)
 {
-    /// <summary>As rações de um estoque.</summary>
-    public long FoodIn(IReadOnlyDictionary<ResourceType, long> stock) =>
-        stock.GetValueOrDefault(new ResourceType(FoodResourceId));
-
     /// <summary>Fração mensal do caixa do empregador acima da reserva de giro que sai como lucro (AD-144, absorve o dízimo
     /// provisório da AD-140): vai à carteira do dono vivo (<see cref="Workplace.Owner"/>) ou, na oficina sem dono (terra comum,
     /// obra da cidade, espólio sem herdeiro), ao tesouro da cidade, que paga a esmola. 0 = o caixa só acumula (o modelo de

@@ -225,11 +225,13 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool BuysFoodFirst(WorldState world, Npc npc, LivingWorld.Domain.Economy.Workplace stall, long now, LivingWorld.Domain.Behavior.ActionCatalog catalog, bool justBought)
     {
         var food = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId);
-        if (justBought || 100 - npc.HungerAt(now) <= world.NeedsRules.UrgencyThreshold || world.EconomyRules.FoodIn(stall.Stock) < 1
+        if (justBought || 100 - npc.HungerAt(now) <= world.NeedsRules.UrgencyThreshold || stall.Stock.GetValueOrDefault(food) < 1
             || !stall.Prices.TryGetValue(food, out var price) || price <= 0 || npc.Wallet.Amount < price) return false;
         long buying = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Buy, catalog);
         if (npc.CurrentAction == ActionType.Buy) buying = Math.Max(0, buying - (now - npc.ActionStartedAtTick));
-        long toWater = LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSource(world, npc)?.Ticks ?? 0;
+        // a ida como a viagem a cobra: o corpo, a carga, a lama e a neve contam
+        long toWater = LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSource(world, npc) is { } source
+            ? Mobility.TravelTicks(world, npc, npc.CurrentLocation, source.Cell, BodyMechanic.MovementCostMultiplier(world, npc)) : 0;
         return buying + toWater < LivingWorld.Simulation.Behavior.Needs.NeedsDecaySystem.HoursUntilThirstKills(world, npc, now);
     }
 
@@ -244,9 +246,10 @@ public sealed partial class BehaviorDecisionSystem
         long marketTicks = market is null ? long.MaxValue
             : Mobility.TravelTicks(world, npc, npc.CurrentLocation, market.Location, BodyMechanic.MovementCostMultiplier(world, npc));
         var water = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId);
-        bool canPay = market is not null && market.Prices.TryGetValue(water, out var price)
-            && price > 0 && npc.Wallet.Amount >= price && candidate == ActionType.Buy
-            && (!SeesDry(npc, market, water) || BuysFoodFirst(world, npc, market, now, catalog, justBought));
-        return LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSendsToSource(world, npc, now, marketTicks, canPay);
+        // #1014: diante da banca seca o preço da água não conta (não há o que pagar): só a comida segura a pessoa ali
+        bool buys = market is not null && candidate == ActionType.Buy && (SeesDry(npc, market, water)
+            ? BuysFoodFirst(world, npc, market, now, catalog, justBought)
+            : market.Prices.TryGetValue(water, out var price) && price > 0 && npc.Wallet.Amount >= price);
+        return LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSendsToSource(world, npc, now, marketTicks, canPay: buys);
     }
 }
