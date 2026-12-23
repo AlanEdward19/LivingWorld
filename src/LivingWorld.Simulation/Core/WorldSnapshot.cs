@@ -131,14 +131,19 @@ public static class WorldSnapshot
         var cities = node["Cities"].Deserialize<List<City>>(JsonOptions)!;
         var buildings = node["Buildings"].Deserialize<List<Building>>(JsonOptions)!;
         var nextBuildingId = node["NextBuildingId"]!.Deserialize<long>();
-        // #659 (AD-421): a planta gravada antes destes campos é a de antes (viela de 1 célula, sem vão, largo sem limite): com o padrão de hoje a casa sem posição gravada mudaria de lugar
-        if (node["CityRules"]?["Layout"] is JsonObject savedLayout)
-        {
-            savedLayout.TryAdd(nameof(LivingWorld.Domain.Cities.CityLayoutRules.LaneWidthCells), 1);
-            savedLayout.TryAdd(nameof(LivingWorld.Domain.Cities.CityLayoutRules.RowGapCells), 0);
-            savedLayout.TryAdd(nameof(LivingWorld.Domain.Cities.CityLayoutRules.SquareMapShare), 0.0);
-        }
         var cityRules = node["CityRules"].Deserialize<CityRules>(JsonOptions)!;
+        // #659 (AD-421): na planta gravada antes destes campos eles ficam nulos, e não no padrão de hoje: a casa sem posição gravada segue no
+        // mesmo lugar e o mundo reaberto dá o mesmo hash canônico (o campo nulo não é escrito)
+        if (cityRules.Layout is { } layout && node["CityRules"]!["Layout"] is JsonObject saved)
+            cityRules = cityRules with
+            {
+                Layout = layout with
+                {
+                    LaneWidthCells = saved.ContainsKey(nameof(layout.LaneWidthCells)) ? layout.LaneWidthCells : null,
+                    RowGapCells = saved.ContainsKey(nameof(layout.RowGapCells)) ? layout.RowGapCells : null,
+                    SquareMapShare = saved.ContainsKey(nameof(layout.SquareMapShare)) ? layout.SquareMapShare : null,
+                },
+            };
         var cityCatalog = node["CityCatalog"].Deserialize<CityCatalog>(JsonOptions)!;
         var perfRules = node.TryGetPropertyValue("PerfRules", out var perfNode) && perfNode is not null
             ? perfNode.Deserialize<PerfRules>(JsonOptions)!

@@ -59,20 +59,45 @@ public class VillageStreets659Tests
         Assert.True(plan.RowGaps > 0 && plan.NarrowFronts > 0, plan.Line("sem o vão"));
     }
 
-    /// <summary>Um mundo salvo pelo código de antes da AD-421 (arquivo gravado por ele, 5 dias de vila-pequena e 12 casas sem posição gravada, as
-    /// derivadas de quando falta terra) abre com cada prédio no mesmo lugar, com a mesma porta e o mesmo quintal que aquele código dava.</summary>
+    /// <summary>O mundo gravado antes destes campos volta igual: eles seguem fora do JSON, senão a reabertura não reconstrói o hash canônico
+    /// gravado e o jogo salvo não abre (o mundo salvo de verdade pelo código de antes está em <c>SavedBeforeStreets659Tests</c>).</summary>
     [Fact]
-    public void A_world_saved_before_these_rules_reopens_with_the_same_lots_and_doors()
+    public void A_world_saved_before_these_fields_reloads_to_the_same_canonical_json()
     {
-        string file = Path.Combine(SandboxFixtures.RepoRoot(), "tests", "fixtures", "saves", "vila-pequena-antes-da-ad421");
-        using var reader = new StreamReader(new System.IO.Compression.GZipStream(File.OpenRead(file + ".json.gz"), System.IO.Compression.CompressionMode.Decompress));
-        string saved = reader.ReadToEnd();
-        Assert.DoesNotContain("RowGapCells", saved, StringComparison.Ordinal); // é mesmo o formato antigo
-        var world = WorldSnapshot.Deserialize(saved);
-        Assert.Equal(12, world.Buildings.Count(b => b.Position is null));
+        var (world, _) = MenuWorlds.Load("vila-pequena", 1);
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        var layout = saved["CityRules"]!["Layout"]!.AsObject();
+        foreach (string field in new[] { "LaneWidthCells", "RowGapCells", "SquareMapShare" }) Assert.True(layout.Remove(field), field);
 
-        Assert.Equal(File.ReadAllLines(file + ".lotes.txt"), Lots(world));
-        Assert.Equal(0, StreetLayoutStats.Measure(world).Unreachable);
+        var old = WorldSnapshot.Deserialize(saved.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(old))));
+        var rules = old.CityRules.EffectiveLayout();
+        Assert.Equal((1, 0, 5), (rules.EffectiveLaneWidth(), rules.EffectiveRowGap(), rules.SquareRadiusOn(20, 20)));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)))); // o novo também
+    }
+
+    /// <summary>#787: o mundo novo com valores fora do padrão grava e reabre os mesmos valores, com o mesmo hash. O zero é um valor: está no JSON e volta
+    /// zero, e não nulo (mundo de antes) nem o padrão.</summary>
+    [Theory]
+    [InlineData(1, 3, 0.1)]
+    [InlineData(3, 0, 0.0)]
+    public void A_new_world_keeps_its_own_street_values_when_it_reopens(int lane, int rowGap, double squareShare)
+    {
+        var root = JsonNode.Parse(LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
+        var fields = root["CityLayout"]!.AsObject();
+        fields["LaneWidthCells"] = lane;
+        fields["RowGapCells"] = rowGap;
+        fields["SquareMapShare"] = squareShare;
+        var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+
+        var written = JsonNode.Parse(WorldSnapshot.Serialize(world))!["CityRules"]!["Layout"]!;
+        Assert.Equal((lane, rowGap, squareShare), ((int)written["LaneWidthCells"]!, (int)written["RowGapCells"]!, (double)written["SquareMapShare"]!));
+
+        var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.Write(world, null).Block);
+        var rules = reopened.CityRules.EffectiveLayout();
+        Assert.Equal<(int?, int?, double?)>((lane, rowGap, squareShare), (rules.LaneWidthCells, rules.RowGapCells, rules.SquareMapShare));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Equal(StreetLayoutStats.LotLines(world), StreetLayoutStats.LotLines(reopened));
     }
 
     /// <summary>A vila que cresce depois da semeadura segue a mesma regra: a casa nova da fila de obra deixa rua e quintal.</summary>
@@ -93,7 +118,7 @@ public class VillageStreets659Tests
         var root = SandboxFixtures.Parse();
         root["Seed"] = 275UL;
         var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
-        Assert.Equal((24, 24, 2), (world.Map.Width, world.Map.Height, world.CityRules.EffectiveLayout().RowGapCells));
+        Assert.Equal((24, 24, 2), (world.Map.Width, world.Map.Height, world.CityRules.EffectiveLayout().EffectiveRowGap()));
         var before = StreetLayoutStats.Measure(world);
         Assert.True(AddHouse(world), before.Line("sandbox sem lote"));
         var plan = StreetLayoutStats.Measure(world);
@@ -133,7 +158,7 @@ public class VillageStreets659Tests
             root["Seed"] = seed;
             if (share is { } s) root["CityLayout"]!["SquareMapShare"] = s;
             var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
-            return (Lots(world), [.. world.ActiveCities().SelectMany(c => CityStreets.Of(world, c).Cells)]);
+            return (StreetLayoutStats.LotLines(world), [.. world.ActiveCities().SelectMany(c => CityStreets.Of(world, c).Cells)]);
         }
         var with = Plan(null);
         var without = Plan(0);
@@ -161,11 +186,4 @@ public class VillageStreets659Tests
             return streets.Contains(at) || (world.Map.TryGetCell(at, out var cell) && cell.HasWater);
         });
     }
-
-    private static string[] Lots(WorldState world) =>
-        [.. world.ActiveCities().SelectMany(city => CityStreets.Placed(world, city)).Select(p =>
-        {
-            var door = LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(p.Building)).Door;
-            return $"{p.Building.Id.Value} {p.Origin.X},{p.Origin.Y} porta {door.X},{door.Y} quintal {p.Croft}";
-        })];
 }

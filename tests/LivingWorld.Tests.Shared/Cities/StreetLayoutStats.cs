@@ -107,4 +107,12 @@ public sealed record StreetLayoutStats(int Buildings, int RowGaps, int NarrowFro
 
     public string Line(string label) => string.Create(CultureInfo.InvariantCulture,
         $"{label} predios={Buildings} vaoFileira<2={RowGaps} portaEmViela={NarrowFronts} casas={Dwellings} comQuintal={WithYard} largo={SquareOpen}/{SquareCells} semCaminho={Unreachable} piores={Worst}");
+
+    /// <summary>Onde cada prédio está, com a porta e o quintal: uma linha por prédio, para comparar duas plantas.</summary>
+    public static string[] LotLines(WorldState world) =>
+        [.. world.ActiveCities().SelectMany(city => CityStreets.Placed(world, city)).Select(p =>
+        {
+            var door = LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(p.Building)).Door;
+            return $"{p.Building.Id.Value} {p.Origin.X},{p.Origin.Y} porta {door.X},{door.Y} quintal {p.Croft}";
+        })];
 }

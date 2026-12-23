@@ -161,7 +161,7 @@ internal sealed class StreetNetwork
             }
             int end = _cells.Count; // #659: as vielas de segunda ordem ganham a largura delas (a de antes, 1, era o beco entre fileiras)
             Widen(0, lanes, Math.Max(1, rules.StreetWidthCells));
-            Widen(lanes, end, Math.Clamp(rules.LaneWidthCells, 1, Math.Max(1, rules.StreetWidthCells))); // a viela nunca mais larga que a rua
+            Widen(lanes, end, Math.Clamp(rules.EffectiveLaneWidth(), 1, Math.Max(1, rules.StreetWidthCells))); // a viela nunca mais larga que a rua
 
             var order = Enumerable.Range(0, _cells.Count).OrderBy(i => _depth[i]).ThenBy(i => i).ToArray();
             var newIndex = new int[order.Length];

@@ -59,17 +59,21 @@ public sealed record CityLayoutRules(
     public int StreetWidthCells { get; init; } = 3;
 
     /// <summary>#659 (AD-421): largura das vielas de segunda ordem, em células. 2 (3 m) é a rua de carroça ou de duas pessoas lado a lado
-    /// entre as fileiras de casas; 1 = o beco de 1,5 m de antes.</summary>
-    public int LaneWidthCells { get; init; } = 2;
+    /// entre as fileiras de casas; 1 = o beco de 1,5 m de antes. Nulo (como nos dois campos abaixo) = o mundo salvo antes do campo: vale a regra de antes e nada se escreve,
+    /// para a reabertura reconstruir o hash gravado.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? LaneWidthCells { get; init; } = 2;
 
     /// <summary>#659 (AD-421): vão livre mínimo, em células, na frente e no fundo de todo prédio (a faixa da largura dele): nenhum outro prédio
     /// cai ali. A frente é a calçada e a rua; o fundo é o quintal ou a horta. Os vizinhos de lado na mesma fileira seguem com o recuo
     /// (<see cref="SideSetbackCells"/>, ou parede-meia). 0 = como antes (o fundo de uma fileira podia encostar a 1 célula da frente da outra).</summary>
-    public int RowGapCells { get; init; } = 2;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? RowGapCells { get; init; } = 2;
 
     /// <summary>#659 (AD-421): a maior parte do lado do mapa que o largo ocupa. Num mapa apertado o largo encolhe abaixo de <see cref="SquareRadiusCells"/>
     /// antes de tirar a terra das casas: um quarto do lado deixa o largo padrão inteiro nos mundos do menu. 0 = sem limite, como antes.</summary>
-    public double SquareMapShare { get; init; } = 0.25;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SquareMapShare { get; init; } = 0.25;
 
     /// <summary>AD-176: rua de verdade (pisoteio, superfície, rota, calçamento). O traçado acima vira só a reserva de espaço.</summary>
     public StreetRules Streets { get; init; } = StreetRules.Default;
@@ -81,8 +85,15 @@ public sealed record CityLayoutRules(
 
     /// <summary>O raio do largo neste mapa: o pedido, até <see cref="SquareMapShare"/> do menor lado.</summary>
     public int SquareRadiusOn(int mapWidth, int mapHeight) =>
-        SquareMapShare <= 0 ? Math.Max(0, SquareRadiusCells)
-            : Math.Clamp((int)(Math.Min(mapWidth, mapHeight) * SquareMapShare / 2), 0, Math.Max(0, SquareRadiusCells));
+        SquareMapShare is { } share && share > 0
+            ? Math.Clamp((int)(Math.Min(mapWidth, mapHeight) * share / 2), 0, Math.Max(0, SquareRadiusCells))
+            : Math.Max(0, SquareRadiusCells);
+
+    /// <summary>A largura das vielas em vigor (nulo = 1, a de antes).</summary>
+    public int EffectiveLaneWidth() => LaneWidthCells ?? 1;
+
+    /// <summary>O vão entre fileiras em vigor (nulo = 0, como antes).</summary>
+    public int EffectiveRowGap() => RowGapCells ?? 0;
 
     /// <summary>Maior quintal da frente possível (alcance da porta até a rua).</summary>
     public int MaxFrontYardCells() => Math.Max(0, FrontYardCells);
