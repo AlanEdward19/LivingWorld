@@ -275,6 +275,10 @@ public class PoolLifeTests
             world.AddAnimal(new LivingWorld.Domain.Fauna.Animal(new LivingWorld.Domain.Fauna.AnimalId(id), "rabbit", city.Location, true, null,
                 LazyNeed.Initial(0, world.CurrentDate.TotalHours, 0.35)));
         LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.ApplyHunger(world, Ctx(world));
+        Assert.All(world.Fauna, a => Assert.False(a.IsAlive));
+        Assert.Empty(world.Facts); // #856: bicho não entra mais na história; num mundo salvo antes, entrou assim:
+        for (long id = firstId; id < firstId + 5; id++)
+            Assert.True(LivingWorld.Simulation.History.SignificanceCalculator.TryRecord(new WorldEvent(world.CurrentDate.TotalHours, WorldEventKind.Starvation, $"{id}"), world, world.HistoryRules).IsSuccess);
         Assert.Equal(5, world.Facts.Count(f => f.Kind == WorldEventKind.Starvation && f.Location == (firstId == 1 ? city.Id : (CityId?)null)));
         Advance(world, 24);
         if (peopleDieLater)

@@ -162,7 +162,7 @@ public static class EntityInspectionQuery
                 foreach (var evt in sink.NewestMatching(evt => match(EventInvolvementReader.Read(world, evt)), RecentTake, ScanLimit))
                     views.Add(View(evt));
             if (factParticipant is { } person)
-                foreach (var fact in world.Facts.Reverse().Where(f => f.Participants.Contains(new NpcId(person))).Take(RecentTake))
+                foreach (var fact in world.HistoryIndex.ByEntity(new NpcId(person)).Reverse().Select(world.FindFact).OfType<Fact>().Take(RecentTake))
                     views.Add(View(new WorldEvent(fact.Tick, fact.Kind, fact.Payload)));
             return views.DistinctBy(v => (v.Tick, v.Kind, v.Label)).OrderByDescending(v => v.Tick).ThenBy(v => v.Kind).Take(RecentTake).ToList();
         }

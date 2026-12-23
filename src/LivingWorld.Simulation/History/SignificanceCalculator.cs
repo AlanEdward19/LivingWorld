@@ -135,6 +135,8 @@ public static class SignificanceCalculator
     {
         if (!rules.Enabled)
             return Result<Fact>.Fail("history_disabled");
+        if (PeopleHistory.IsOfCreature(evt.SourceSystem))
+            return Result<Fact>.Fail("not_people");
 
         var significance = Compute(evt, world, rules);
         if (significance < rules.SkeletonSignificanceThreshold)
@@ -164,9 +166,9 @@ public static class SignificanceCalculator
         {
             WorldEventKind.Birth when parts.Length >= 3 =>
             [
-                new NpcId(long.Parse(parts[2])),
-                new NpcId(long.Parse(parts[0])),
-                new NpcId(long.Parse(parts[1])),
+                new NpcId(long.Parse(parts[0])), // filho
+                new NpcId(long.Parse(parts[1])), // mãe
+                new NpcId(long.Parse(parts[2])), // pai
             ],
             WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded
                 or WorldEventKind.StillBirth when parts.Length >= 2 =>
