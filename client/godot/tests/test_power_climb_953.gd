@@ -143,7 +143,7 @@ func _whole_climb(form: String, floors: int) -> void:
 				r.stood += 1
 				for node in actor._rig._ankles:
 					var p: Vector3 = node.global_position
-					r.gap = maxf(r.gap, absf(p.y - Hull.surface(skin, p.x, p.z) - 0.02 * actor.scale.y))
+					r.gap = maxf(r.gap, absf((p.y - Hull.surface(skin, p.x, p.z)) / sqrt(1.0 + Hull.slope(skin, p.x, p.z).length_squared()) - 0.02 * actor.scale.y)) # em pé na água: a distância a ela, não a altura
 			return false)
 		var where := "%s de %d andar(es), parede %s" % [form, floors, wall[1]]
 		check(r.held > 0 and r.stood > 0, "%s: houve o que medir" % where)
@@ -186,7 +186,7 @@ func test_the_body_walks_around_the_chimney() -> void:
 func test_hands_alternate_with_the_climb_and_hold_when_still() -> void:
 	NpcActor.frozen = false
 	var scene := ClimbScene.new()
-	scene.build(tree, "gable", 2, SIZE)
+	scene.build(tree, "gable", 3, SIZE)
 	var above := {"side": 0, "swaps": 0}
 	var still := {"from": [], "moved": 0.0}
 	scene.play(Vector2(12.6, 14), Vector2(0, 1), Vector2(12.6, 11), func(name: String, i: int, k: int) -> bool:

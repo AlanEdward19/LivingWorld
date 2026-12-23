@@ -359,9 +359,10 @@ func apply(dt: float) -> void:
 		_pose(dt)
 	elif lift > 0.0 or carry != Vector3.ZERO:
 		_raise(lift)
-	if climb != null and climb.treading() and not pose in Poses.AIRBORNE:
-		_clear_shins()
-		_tilt_soles(climb.tilt())
+	if climb != null and climb.mode != "" and not pose in Poses.AIRBORNE:
+		if climb.treading():
+			_tilt_soles(climb.tilt())
+		_clear_house()
 	if not _parts.is_empty():
 		_hang(dt)
 
@@ -380,31 +381,81 @@ func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
 		_actor._rig._pelvis.position += off
 
 
-## #953: a canela não passa por dentro da água (nem da platibanda): o pé sobe até ela caber.
-func _clear_shins() -> void:
+const SHOE: Array[Vector3] = [Vector3(0, 0, 0.126), Vector3(0, 0, -0.034), Vector3(-0.04, -0.012, 0.0), Vector3(0.04, -0.012, 0.0), Vector3(-0.034, -0.012, 0.09), Vector3(0.034, -0.012, 0.09)]
+
+
+## #953: com a pose posta, o que ainda entraria na casa sai dela: a ponta do membro anda o que falta e a junta dobra de novo; a barra da saia sobe.
+func _clear_house() -> void:
 	if not _rigged():
 		return
 	var rig = _actor._rig
 	var off: Vector3 = Vector3(0, lift, 0) + _actor.basis.inverse() * (_shift + carry)
 	for i in 2:
 		var leg: Node3D = _actor._legs[i]
-		var root := leg.position
 		var sole: Basis = leg.basis * rig._knees[i].basis * rig._ankles[i].basis
-		for _n in 3:
-			var knee: Vector3 = root + leg.basis * Vector3(0, -Pose.THIGH, 0)
+		for _n in 4:
+			var knee: Vector3 = leg.position + leg.basis * Vector3(0, -Pose.THIGH, 0)
 			var foot: Vector3 = knee + leg.basis * rig._knees[i].basis * Vector3(0, -Pose.SHIN, 0)
-			var need := 0.0
-			for k in [0.0, 0.35, 0.65]:
-				need = maxf(need, climb.sink(knee.lerp(foot, k) - off, SHIN_R))
-			if need < 0.003:
+			var points: Array = [[knee, 0.055], [knee.lerp(foot, 0.35), 0.05], [knee.lerp(foot, 0.65), 0.045]]
+			for p in SHOE:
+				points.append([foot + sole * p, 0.01])
+			var need := _worst(points, off)
+			if need.length() < 0.003:
 				break
-			var sol := Pose.solve_limb(foot + Vector3(0, need, 0) - root, Pose.THIGH, Pose.SHIN, Vector3(-0.15 if i == 0 else 0.15, 0, 1))
+			var sol := Pose.solve_limb(foot + need - leg.position, Pose.THIGH, Pose.SHIN, (knee - leg.position.lerp(foot, 0.5)).normalized() + need)
 			leg.basis = sol.basis
 			rig._knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
 		rig._ankles[i].basis = (leg.basis * rig._knees[i].basis).inverse() * sole
+	if pose == "climb":
+		_clear_arms(rig, off)
+	if rig._hem.visible:
+		_clear_hem(rig, off)
 
 
-const SHIN_R := 0.05
+## O maior dos deslocamentos de que os pontos ([ponto, grossura]) precisam.
+func _worst(points: Array, off: Vector3) -> Vector3:
+	var worst := Vector3.ZERO
+	for point in points:
+		var need: Vector3 = climb.push(point[0] - off, point[1])
+		if need.length_squared() > worst.length_squared():
+			worst = need
+	return worst
+
+
+func _clear_arms(rig, off: Vector3) -> void:
+	const LOWER := Pose.FOREARM
+	var body: Transform3D = _actor._body.transform
+	var inverse: Basis = body.basis.inverse()
+	for i in 2:
+		var arm: Node3D = _actor._arms[i]
+		var palm: Basis = body.basis * arm.basis * rig._elbows[i].basis * rig._hands[i].basis
+		for _n in 4:
+			var elbow: Vector3 = arm.position + arm.basis * Vector3(0, -Pose.UPPER_ARM, 0)
+			var wrist: Vector3 = elbow + arm.basis * rig._elbows[i].basis * Vector3(0, -LOWER, 0)
+			var tip: Vector3 = body * wrist
+			var need := _worst([[body * elbow, 0.05], [body * elbow.lerp(wrist, 0.5), 0.045], [tip, 0.035], [tip + palm * Vector3(0, -0.04, 0), 0.024], [tip + palm * Vector3(0, -0.085, 0), 0.01]], off)
+			if need.length() < 0.003:
+				break
+			var sol := Pose.solve_limb(wrist + inverse * need - arm.position, Pose.UPPER_ARM, LOWER, (elbow - arm.position.lerp(wrist, 0.5)).normalized() * 0.3 + inverse * need * 4.0)
+			arm.basis = sol.basis
+			rig._elbows[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
+		rig._hands[i].basis = (body.basis * arm.basis * rig._elbows[i].basis).inverse() * palm
+
+
+func _clear_hem(rig, off: Vector3) -> void:
+	var body: Transform3D = _actor._body.transform
+	var full: Vector3 = rig._hem.scale
+	for part in [1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.1]:
+		var fold: float = lerpf(rig._hem_waist / rig._hem_r, 1.0, part)
+		rig._hem.scale = Vector3(full.x * fold, full.y * part, full.z * fold)
+		var points: Array = []
+		for k in 8:
+			var around := Vector2.from_angle(TAU * k / 8.0) * rig._hem_r
+			points.append([body * (rig._hem.transform * Vector3(around.x, -rig._hem_len, around.y * 0.8)), 0.01])
+		if _worst(points, off).length() < 0.012:
+			break
+	rig._hem_free = Vector3.ZERO # a pose de sempre refaz a dela
+
 
 ## #953: no telhado inclinado a sola acompanha a água.
 func _tilt_soles(to: Basis) -> void:
@@ -631,9 +682,9 @@ func _draw(a, dt: float) -> void:
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var arm: Node3D = a._arms[i]
-		var hand: Vector3 = a._body.transform.affine_inverse() * ((climb.keep_out(hands[i], lerpf(HAND_R, climb.HAND.z, _palm)) if walled else hands[i]) + off) - arm.position
+		var hand: Vector3 = a._body.transform.affine_inverse() * (hands[i] + off) - arm.position
 		var root: Vector3 = hip + turned * Vector3(side * leg_x, 0, 0)
-		var foot: Vector3 = (climb.keep_out(_now.feet[i], climb.FOOT.z) if walled else _now.feet[i]) + off
+		var foot: Vector3 = _now.feet[i] + off
 		foot.y = maxf(foot.y, (lift if roofed else 0.0) + _sole_need(Basis(_now.soles[i] as Quaternion)))
 		if roofed: # #953: e no telhado, a água dele
 			foot.y += climb.rise(_now.feet[i])

@@ -8,6 +8,7 @@ const Room := preload("res://Scenes/power/power_room.gd")
 const DIRS: Array[Vector2] = [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]
 const LEVELS := 6 ## fatias do telhado para a câmera (`slabs`)
 const FLAT := 0.999
+const DEEP := 0.35 ## u: até onde um membro entra na parede e ainda sai por fora
 
 
 ## {cells, strips, base (alto da parede desenhada), top (alto da parede no motor), tiles, stacks (o que sai do telhado: chaminé, torre), fronts (o
@@ -120,6 +121,38 @@ static func slope(skin: Dictionary, x: float, z: float) -> Vector2:
 	var c := surface(skin, x, z - STEP)
 	var d := surface(skin, x, z + STEP)
 	return Vector2(0.0 if is_nan(a) or is_nan(b) else (b - a) / (STEP * 2.0), 0.0 if is_nan(c) or is_nan(d) else (d - c) / (STEP * 2.0))
+
+
+## Quanto um ponto de grossura `r` tem de andar para sair da casa: para fora da parede em `foot` (rumo `out`) ou para cima do telhado, o que for menos.
+static func push(skin: Dictionary, q: Vector3, r: float, foot: Vector2, out: Vector2) -> Vector3:
+	var d := (Vector2(q.x, q.z) - foot).dot(out) if out != Vector2.ZERO else -INF
+	var up := 0.0
+	var side := 0.0
+	for tile: Dictionary in skin.tiles:
+		var box: AABB = tile.box
+		var x := clampf(q.x, box.position.x, box.end.x)
+		var z := clampf(q.z, box.position.z, box.end.z)
+		if Vector2(q.x - x, q.z - z).length() >= r:
+			continue
+		var top := surface(skin, x, z)
+		var under := _low(tile.downs, x, z) if not tile.downs.is_empty() else box.position.y
+		var thick := r * sqrt(1.0 + slope(skin, x, z).length_squared())
+		if q.y >= top + thick or q.y <= under - r:
+			continue
+		up = maxf(up, top + thick - q.y)
+		var edge := (Vector2(box.end.x if out.x > 0.0 else box.position.x, box.end.z if out.y > 0.0 else box.position.z) - foot) * out.abs()
+		side = maxf(side, edge.length() + r - d)
+	if d < r and d > -DEEP: # mais para dentro que isto já é o telhado quem responde
+		var top := surface(skin, foot.x - out.x * 0.03 if absf(out.x) > 0.5 else q.x, foot.y - out.y * 0.03 if absf(out.y) > 0.5 else q.z)
+		if is_nan(top):
+			top = skin.base
+		if q.y < top:
+			side = maxf(side, r - d)
+			if up == 0.0:
+				up = top + r - q.y
+	if up <= 0.0 and side <= 0.0:
+		return Vector3.ZERO
+	return Vector3(out.x, 0, out.y) * side if side < up else Vector3(0, up, 0)
 
 
 ## A ponta do beiral por fora do ponto `at` da parede, no rumo `out`: {reach (quanto passa da parede), top, under}. Sem telhado por cima, o alto da parede.
