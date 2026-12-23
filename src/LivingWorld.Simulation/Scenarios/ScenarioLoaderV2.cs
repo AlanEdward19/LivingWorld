@@ -30,9 +30,11 @@ public static class ScenarioLoaderV2
 
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
+    /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
-        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null) =>
-        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false);
+        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null,
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null) =>
+        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names);
 
     /// <summary>#539 (AD-390): a planta do Novo mundo: o mapa, as cidades e os locais de trabalho autorados postos pelo MESMO
     /// <see cref="WorkplacePlacer"/> e na mesma ordem da criação (antes das casas), sem famílias, economia nem relógio. O ponto
@@ -45,7 +47,8 @@ public static class ScenarioLoaderV2
     }
 
     private static Result<(WorldState World, WorldClock Clock)> Load(
-        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces)
+        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces,
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
@@ -141,6 +144,7 @@ public static class ScenarioLoaderV2
         world.UseInvention(customs.Value!.Invention); // AD-141: ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
         world.UseCrime(customs.Value!.Crime); // AD-150: violência, justiça e herança ligadas por padrão; {"Crime": {"Enabled": false}} desliga
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
+        if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
         // AD-160b: cérebro ligado por padrão, como o cenário de código (ScenarioRunner.Create); {"Brain": {"Enabled": false}} desliga
         world.UseBrain(System.Text.Json.Nodes.JsonNode.Parse(json)?["Brain"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Cognition.BrainRules.Default);

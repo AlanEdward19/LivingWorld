@@ -600,8 +600,9 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
-func period_catalog(period_id: String) -> Dictionary:
-	return await _fetch("/periods/%s/catalog" % period_id.uri_encode())
+## `pack_ids` (#732): o catálogo com estes pacotes no lugar dos que o período traz; nulo = o do período como ele é.
+func period_catalog(period_id: String, pack_ids: Variant = null) -> Dictionary:
+	return await _fetch("/periods/%s/catalog" % period_id.uri_encode() + ("" if pack_ids == null else "?packs=" + ",".join(pack_ids).uri_encode()))
 
 
 ## Cenário do período como TEXTO cru (ver JsonRaw), com a seed trocada; "" se o período não carregou.
