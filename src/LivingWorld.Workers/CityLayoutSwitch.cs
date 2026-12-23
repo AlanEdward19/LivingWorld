@@ -7,7 +7,8 @@ namespace LivingWorld.Workers;
 /// calçamento; <c>LW_AD179=off</c> tira o que a AD-179 mudou na vila de código (o chão da história e a carga que pesa no passo);
 /// <c>LW_AD184=off</c> volta a obra da AD-179 (casa e oficina sem obra, fila sem turma, sem oferta que sobe);
 /// <c>LW_AD185=off</c> tira o que a AD-185 mudou (a ida de verdade à água, em <see cref="NaturalWaterRules"/>, e o emprego mais perto
-/// de casa); <c>LW_AD192</c> ver <see cref="StreetRules.WithAd192Mode"/>; vazio = padrão (ligado).</summary>
+/// de casa); <c>LW_AD192</c> ver <see cref="StreetRules.WithAd192Mode"/>; <c>LW_RIVER=on</c> liga a água funda, a ponte e a régua por célula
+/// (#184, desligadas no padrão); vazio = padrão (ligado).</summary>
 public static class CityLayoutSwitch
 {
     public static CityLayoutRules? Rules()
@@ -21,9 +22,11 @@ public static class CityLayoutSwitch
         bool ad194Off = Environment.GetEnvironmentVariable("LW_AD194") == "off"; // AD-194: material em horas, sem eventos de dia perdido
         string? ad192 = Environment.GetEnvironmentVariable("LW_AD192");
         string? ad195 = Environment.GetEnvironmentVariable("LW_AD195"); // AD-195: off|nowalk|nohome
-        if (!layoutOff && !streetsOff && !ad179Off && !Ad185Off && !ad184Off && !ad184Part && ad192 is null && !ad194Off && ad195 is null) return null;
+        bool river = Environment.GetEnvironmentVariable("LW_RIVER") == "on"; // #184
+        if (!river && !layoutOff && !streetsOff && !ad179Off && !Ad185Off && !ad184Off && !ad184Part && ad192 is null && !ad194Off && ad195 is null) return null;
         var rules = layoutOff ? CityLayoutRules.Off : CityLayoutRules.Default;
         if (streetsOff) return rules with { Streets = StreetRules.Off };
+        if (river) rules = rules with { Streets = rules.Streets with { Crossing = new RiverCrossingRules(), LineByCell = true } };
         if (Ad185Off) rules = rules with { Streets = rules.Streets with { NearestJob = false } };
         if (ad184Off) rules = rules with { Streets = rules.Streets.WithoutAd184() }; // AD-184: obra como na AD-179
         if (ad194Off) rules = rules with { Streets = rules.Streets.WithoutAd194() };

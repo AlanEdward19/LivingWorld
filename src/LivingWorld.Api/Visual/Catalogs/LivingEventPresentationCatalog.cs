@@ -1,4 +1,5 @@
 using LivingWorld.Domain.History;
+using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Api.Visual.Catalogs;
 

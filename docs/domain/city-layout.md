@@ -97,4 +97,4 @@ ofício mais perto de casa (`NearestJob`). Contrato: `routeDepartedTick`, `route
 `accessState`. `LW_AD185=off` desliga. **Busca na rede (AD-187, só custo)**: A* no índice compacto da rede, campos dos polos (AD-345: também
 as entradas das células em volta de cada oficina), até 32 marcos (6 por busca; todos no piso que poupa a busca que perderia), empate da estimativa a 1e-10 h pelo mais fundo (muda só o desempate
 entre caminhos de custo igual); a volta é a ida ao contrário; pedaços sem ligação nem buscam; "é longe de casa?" pelo piso do custo.
-**Medir**: `... --filter CityLayoutReport` (`LW_CITY_LAYOUT_OUT=arq`); `LW_STREETS=off` desliga a rua de verdade.
+**Medir**: `... --filter CityLayoutReport` (`LW_CITY_LAYOUT_OUT=arq`); `LW_STREETS=off` desliga a rua de verdade. Vau e ponte: [river-crossing](river-crossing.md). Fonte dos números: [city-layout-sources](city-layout-sources.md).

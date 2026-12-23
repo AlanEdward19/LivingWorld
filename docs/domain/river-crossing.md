@@ -44,7 +44,9 @@ muda, não a cada viagem.
 [3] US Forest Service, pontes de trilha: resumo lido em busca, não o documento inteiro; conferir antes de usar como calibragem.
 
 ## Medido
-@@MEDIDO@@
+- **Tempo de viagem** (vila de teste cortada por um rio, 20 sementes, par com e sem a regra): 1,26–1,31 min antes; com a ponte pronta,
+  0,49–0,72 min; sem ela, 1,26–1,30 min. Cai nas **20 de 20**, com 6 células de tabuleiro.
+- **Moeda**: 1.303.000 antes e depois da obra; o tesouro paga 220 aos diaristas e o total não muda.
 
 ## Aceite
 `RiverCrossing184Tests` (vau, ponte, obra, conserto, régua, mundo salvo, recusa do carregador) e `LotWidths184Tests`.

@@ -28,8 +28,8 @@ O laudo de Wharram Percy [1] mede os lotes de casa ("tofts") ao longo da rua:
 - **Fileira oeste, lado sul:** cerca de 20 m de largura (p. 55).
 - **Fileira oeste, lado norte:** 18,5 m em média, com um de meia largura, uns 9 m (p. 57).
 
-Faixa usada no teste: de meio lote (9 m) a lote inteiro (20 m). No jogo, a frente da casa mais os dois recuos dá @@LOTES@@
-(`LotWidths184Tests`). Fica no lado estreito da faixa: aqui a vila é menor que a real, por desempenho.
+Faixa usada no teste: de meio lote (9 m) a lote inteiro (20 m). No jogo, a frente da casa mais os dois recuos dá **9,0 m** em média nos dois mundos medidos (47 lotes na vila pequena, 149 na cidade média)
+(`LotWidths184Tests`): no limite de baixo da faixa. É o lado estreito da faixa: aqui a vila é menor que a real, por desempenho.
 
 ## Fonte
 [1] A. Oswald, *Wharram Percy Deserted Medieval Village: Archaeological Investigation and Survey*, English Heritage AI/19/2004, parte 3:
