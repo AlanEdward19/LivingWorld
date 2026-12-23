@@ -44,7 +44,7 @@ fica escura para o cliente, mesmo com gente acordada.
 
 ## Cliente
 `buildingStates[]` ganha `heated`, `firewoodUnits` e `lampUnits`, ausentes no prédio sem família e no mundo sem a regra. A chaminé só
-fuma com `heated`; trocar refaz a fumaça do quadrado, nenhuma malha. `pantryUnits` não conta lenha, fibra nem sebo.
+fuma com `heated`; trocar refaz a fumaça do quadrado, nenhuma malha. O mundo que abre de manhã já nasce com o fogo aceso. `pantryUnits` não conta lenha, fibra nem sebo.
 
 ## Fontes e confiança
 - Risco do bebê ~5% por °C: Dalla-Zuanna & Rosina 2011 (Vêneto, séc. XIX), citado em doi 10.1007/s11111-022-00405-0; média. É por °C da

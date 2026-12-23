@@ -208,6 +208,30 @@ public sealed partial class HearthSystem
             ctx.LogEvent(WorldEventKind.HouseWentCold, $"{household.Id.Value}|{house.ChillCenti}", sourceSystem: SystemName);
     }
 
+    /// <summary>O mundo que começa no meio do dia (<c>StartHour</c>) só vê o passe da casa à meia-noite: as casas abrem com o fogo e a candeia
+    /// acesos, e queimam a lenha das horas que faltam para o dia acabar.</summary>
+    internal static void OpenDuringTheDay(WorldState world, HearthRules rules, HearthLedger ledger)
+    {
+        long hour = world.CurrentDate.TotalHours % world.Calendar.HoursPerDay;
+        if (hour == 0) return;
+        var fuel = new ResourceType(rules.FuelResourceId);
+        int lampPerNight = LampMilliPerNight(world, rules);
+        foreach (var household in world.Households)
+        {
+            if (household.IsHomeless || household.Members.Count == 0) continue;
+            var house = ledger.HouseOrNew(household.Id.Value);
+            house.LampOn = lampPerNight <= 0 || household.Stock.GetValueOrDefault(new ResourceType(rules.LampResourceId)) * 1000 >= lampPerNight;
+            int need = ExpectedNeedMilli(world, rules, household, world.CurrentDate.TotalHours / world.Calendar.HoursPerDay); // o tempo do 1º dia ainda não existe: vale o de costume
+            int left = (int)Math.Round(need * (1 - hour / (double)world.Calendar.HoursPerDay));
+            long open = (left + 999) / 1000;
+            if (left <= 0 || !household.Withdraw(fuel, open).IsSuccess) continue;
+            world.RecordResourceConsumed(fuel, open);
+            house.NeedMilli = need;
+            house.BurnedMilli = left;
+            house.EmberMilli = (int)(open * 1000) - left;
+        }
+    }
+
     /// <summary>A encomenda da cidade é o que falta às casas menos o que já está pronto para vender.</summary>
     private static void CloseOrders(WorldState world, HearthRules rules, HearthLedger ledger, Dictionary<Guid, CityShops> shops)
     {

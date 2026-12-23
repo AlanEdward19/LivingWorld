@@ -3,7 +3,9 @@ using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Hearth;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hearth;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Hearth;
 
@@ -28,6 +30,21 @@ public sealed class HearthScenarioTests
         Assert.Contains(world.Households, h => h.Stock.GetValueOrDefault(new ResourceType(HearthRules.Default.FuelResourceId)) > 0);
         Assert.Contains("Lenha", Menu()["Descriptors"]!["Resource"]!.ToJsonString());
         Assert.Contains("Lenheiro", Menu()["Descriptors"]!["LocationType"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void A_world_that_opens_on_a_winter_morning_already_has_the_fires_lit()
+    {
+        var (world, clock) = MenuWorlds.Load("vila-pequena", 7);
+        Assert.True(world.CurrentDate.TotalHours % 24 > 0); // abre de manhã
+        var homes = world.Households.Where(h => !h.IsHomeless && h.Members.Count > 0).ToList();
+
+        Assert.All(homes, h => Assert.True(HearthNow.Heated(world, h.Id) && HearthNow.HasLight(world, h.Id),
+            $"casa {h.Id.Value}: {System.Text.Json.JsonSerializer.Serialize(world.Hearth!.House(h.Id.Value))} lenha {HearthNow.StockOf(world, h)}"));
+        var first = world.Hearth!.House(homes[0].Id.Value)!;
+        Assert.InRange(first.BurnedMilli, 1, first.NeedMilli - 1); // só as horas que faltam
+        clock.Run(world, 24);
+        Assert.True(HearthNow.Heated(world, homes[0].Id));
     }
 
     [Fact]

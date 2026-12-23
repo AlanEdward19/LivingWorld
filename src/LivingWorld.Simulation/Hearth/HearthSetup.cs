@@ -68,6 +68,7 @@ public static class HearthSetup
             long lamp = (long)Math.Ceiling(HearthSystem.LampMilliPerNight(world, rules) * rules.LampStoreDays / 1000.0);
             if (lamp > 0 && rules.Lamp.UnitsPerWorkerDay > 0) household.Deposit(new ResourceType(rules.LampResourceId), lamp);
         }
+        HearthSystem.OpenDuringTheDay(world, rules, ledger); // quem abre o jogo de manhã no inverno já vê a chaminé fumando
         if (rules.Fibre.UnitsPerWorkerDay <= 0) return; // mundo sem fibra: ninguém nunca teve com que fazer a roupa
         foreach (var npc in world.Npcs.OrderBy(n => n.Id.Value))
         {
