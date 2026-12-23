@@ -10,6 +10,7 @@ extends RefCounted
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
+const PackPicker := preload("res://Scenes/menu/pack_picker.gd")
 const LAND_COLOR := Color("5f7d4e")
 const EDGE_COLOR := Color("2c3a2a")
 const SETTLEMENT_COLOR := Color("ffd84a")
@@ -41,6 +42,8 @@ static func period(w) -> Control:
 	page.add_child(w.period_cards)
 	w.period_info = Kit.text("", page, 15)
 	w.period_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	w.pack_picker = PackPicker.new() # #106: só aparece quando o servidor tem pacotes
+	page.add_child(w.pack_picker)
 	return page
 
 
