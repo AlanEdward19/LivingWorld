@@ -91,11 +91,13 @@ var _boxes: Array = [] ## #641: os `blockers` deste quadro (o `_settle` os pede 
 var _reach := 1.0
 var _reach_hold := 0.0
 var _reach_d := 0.0 ## #641: a distância desenhada da cabeça à câmera no quadro passado
+var _reach_len := 0.0 ## e o tamanho do caminho pedido nele
 const REACH_PAD_M := 0.15
 const SLIDE_LEAD_M := 0.6 ## o deslize começa a esta folga do prédio: a câmera já vem descendo quando o beiral chega
 const SLIDE_OMEGA := 9.0 ## por segundo: o deslize entra e sai suave (o `reach` segura enquanto isso)
 const SLIDE_COMFORT := 0.75 ## o braço cheio que só desliza rente ao prédio e guarda isto da distância dispensa subir ou passar a ombro
 var _slide := Vector3.ZERO ## #655: o quanto o fim do caminho sai do pedido para correr rente ao prédio (mundo)
+var _street_k := 1.0 ## #655: 1 na rua, 0 dentro de casa (suave): entrar em casa não corta de uma vez o deslize nem a mira de rente à parede
 var _slide_yaw := 0.0 ## e o giro da vista que isso dá: a câmera continua mirando o corpo
 const GROUND_CLEAR_M := 0.25 ## a câmera da 3ª pessoa nunca desce a menos disto do chão
 const REACH_SHORTEN := 25.0 ## por segundo (mola exponencial)
@@ -244,7 +246,7 @@ const CHEST_EDGE := deg_to_rad(27.0) ## a cabeça e o peito do corpo não passam
 
 func _aim_from_the_slide(k: float) -> void:
 	_slide_yaw = 0.0
-	if _indoor or _in_room:
+	if _street_k <= 0.0 and _slide == Vector3.ZERO:
 		return
 	var tilt := Basis(Vector3.RIGHT, view_pitch)
 	var turned := 0.0
@@ -265,7 +267,7 @@ func _aim_from_the_slide(k: float) -> void:
 	var up := atan2(eye_height() * 1.05 - spot.y, maxf(Vector2(spot.x, spot.z).length(), 0.01)) # o alto da cabeça
 	goal = lerpf(goal, minf(down, goal), close)
 	goal = (up + down) * 0.5 if up - down > CHEST_EDGE * 2.0 else clampf(goal, up - CHEST_EDGE, down + CHEST_EDGE)
-	goal = maxf(goal, MAX_DOWN)
+	goal = lerpf(pitch_now + turned, maxf(goal, MAX_DOWN), _street_k)
 	if _slide_yaw == 0.0 and absf(goal - pitch_now) < 0.0001:
 		return
 	camera.basis = tilt.inverse() * look * Basis(Vector3.RIGHT, goal - pitch_now)
@@ -676,7 +678,7 @@ func opened_ids() -> Dictionary:
 
 ## Enquadramento do modo do jogador a cada quadro: 3ª pessoa (braço de mola) ou 1ª (olho afastado da parede). `delta` 0 = ir direto.
 func _settle(delta: float = 0.0) -> void:
-	_boxes = blockers.call() if blockers.is_valid() else []
+	_boxes = blockers.call() if mode != ISO and blockers.is_valid() else []
 	if mode == THIRD:
 		_spring_arm(delta)
 	elif mode == FIRST and blockers.is_valid():
@@ -764,7 +766,10 @@ func _spring_arm(delta: float) -> void:
 		_swing = rs[0]
 		_v_swing = rs[1]
 	_yaw_was = view_yaw
-	_reach = _next_reach(boxes, 0.0 if was_snap else delta)
+	# #655: o prédio em que o corpo já entrou não é obstáculo: a cabeça que a mola segue ainda está do lado de fora por alguns quadros, e a
+	# própria casa colava a câmera nela (e a volta devagar passava pela verga da porta)
+	var ahead := boxes.filter(func(entry): return not (entry[1] as AABB).has_point(eye)) if not within.is_empty() or _indoor else boxes
+	_reach = _next_reach(ahead, 0.0 if was_snap else delta)
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var seen := covering(head + (third_offset() + _slide) * _reach, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
 	if seen != _see_through:
@@ -934,7 +939,10 @@ func _next_reach(boxes: Array, delta: float) -> float:
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var offset := third_offset()
 	var glide := Vector3.ZERO if _indoor or _in_room else slide(head, offset, boxes, Grid.units(SLIDE_LEAD_M)) - offset
-	_slide = glide if delta <= 0.0 else _slide.lerp(glide, 1.0 - exp(-SLIDE_OMEGA * delta))
+	var home := _indoor or _in_room
+	var street_goal := 0.0 if home else 1.0
+	_street_k = street_goal if delta <= 0.0 else move_toward(_street_k, street_goal, delta / INDOOR_TRANSITION_S)
+	_slide = glide if delta <= 0.0 else _slide.lerp(glide, 1.0 - exp(-(INDOOR_ARM_OMEGA if home else SLIDE_OMEGA) * delta))
 	var sliding := glide != Vector3.ZERO or _slide.length_squared() > 0.0000001
 	if not sliding:
 		_slide = Vector3.ZERO
@@ -954,10 +962,13 @@ func _next_reach(boxes: Array, delta: float) -> float:
 	if delta <= 0.0 or length < 0.0001:
 		_reach_hold = 0.0
 		_reach_d = soft * length
+		_reach_len = length
 		return soft
 	var want := soft * length
 	var d := want
-	if soft < 1.0 and want < _reach_d:
+	if _indoor or _in_room: # #655: dentro de casa o braço já tem a mola dele: o que a rua encurtou volta no mesmo ritmo, sem parar no vão da porta
+		d = minf(want, _reach_d + maxf((want - _reach_d) * (1.0 - exp(-INDOOR_ARM_OMEGA * 2.0 * delta)), length - _reach_len)) if want > _reach_d else want
+	elif soft < 1.0 and want < _reach_d:
 		d = want + (_reach_d - want) * exp(-REACH_SHORTEN * delta)
 		_reach_hold = REACH_HOLD_S
 	elif _reach_hold > 0.0 and soft < 1.0:
@@ -968,6 +979,7 @@ func _next_reach(boxes: Array, delta: float) -> float:
 		d = minf(want, _reach_d + REACH_RETURN * length * delta)
 	d = minf(d, minf(hard, 1.0) * length)
 	_reach_d = d
+	_reach_len = length
 	return d / length
 
 
