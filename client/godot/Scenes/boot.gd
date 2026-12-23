@@ -111,15 +111,16 @@ func _wait_app() -> void:
 func _play() -> void:
 	if _entering:
 		return
+	# antes da espera: o menu apaga estas marcas assim que o pedido de entrar volta
+	var continued: bool = menu != null and menu.is_continue() # #273: Continuar devolve o corpo da última sessão
+	var quick: bool = menu != null and menu.is_quick_start() # #256: o início rápido já entra no corpo de uma pessoa da casa
+	var fresh: bool = menu != null and menu.is_fresh_world() and not quick and not continued # #537: Criar mundo abre na vila
 	if menu != null and app_reading.call():
 		_entering = true
 		await _wait_app()
 		_entering = false
 		if _quitting or menu == null:
 			return
-	var continued: bool = menu != null and menu.is_continue() # #273: Continuar devolve o corpo da última sessão
-	var quick: bool = menu != null and menu.is_quick_start() # #256: o início rápido já entra no corpo de uma pessoa da casa
-	var fresh: bool = menu != null and menu.is_fresh_world() and not quick and not continued # #537: Criar mundo abre na vila
 	if menu != null:
 		menu.queue_free()
 		menu = null
