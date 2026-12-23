@@ -108,7 +108,7 @@ public class PowerEnergyAndFormTests
         Assert.Equal(2, ExtraordinaryLocomotion.Resolve(a.World, a.Hero).SpeedMultiplier, 3);
         Assert.Equal(1.5, a.State.Appearance.ScaleMultiplier, 3);
         Assert.Equal(might * 4.5, BodyMechanic.CombatOffenseMultiplier(a.World, a.Hero), 6);
-        Assert.Equal((50 - 10) * 2, a.Energy, 0); // paga 10 e a fração acompanha a reserva dobrada
+        Assert.Equal(50 - 10, a.Energy, 0); // paga 10; a reserva dobra, a energia é a que havia
         Assert.True(a.Service.UsePower(a.World, "alan", "sopro", null, null, null).IsSuccess);
 
         a.Fast(5000);
@@ -126,8 +126,8 @@ public class PowerEnergyAndFormTests
     public void A_form_that_drains_ends_when_the_energy_does()
     {
         var a = Of(3, Shaped(energy: "\"Energy\": { \"Max\": 12, \"Regen\": [] }").Replace("\"DurationMs\": 5000", "\"DurationMs\": 0"), "brasa");
-        Assert.True(a.Service.Form(a.World, "alan", "maior").IsSuccess); // sobram 2 de 12, em dobro: 4, a 1 por segundo
-        a.Fast(3500);
+        Assert.True(a.Service.Form(a.World, "alan", "maior").IsSuccess); // sobram 2, a 1 por segundo
+        a.Fast(1500);
         Assert.Equal("maior", a.State.Runtime!.FormId);
         a.Fast(600);
         Assert.Null(a.State.Runtime!.FormId);

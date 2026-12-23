@@ -10,7 +10,7 @@ public readonly record struct PowerAim(string? Kind, double? RangeM, bool Requir
 {
     public const string Npc = "npc", Cell = "cell", Any = "any";
 
-    public static PowerAim Of(PowerDescriptor power)
+    public static PowerAim Of(PowerDescriptor power, double strikeReachM)
     {
         string? kind = null;
         double? range = null;
@@ -27,6 +27,7 @@ public readonly record struct PowerAim(string? Kind, double? RangeM, bool Requir
             else if (GrabMechanic.Grab.TryParse(effect, out var grab)) Add(Npc, grab.RangeM, true);
             else if (LeapMechanic.Leap.TryParse(effect, out var leap)) Add(Cell, leap.RangeM, true);
             else if (TetherMechanic.Tether.TryParse(effect, out var tether)) Add(Cell, 2 * tether.RangeM, true); // o fio alcança dos dois lados do prédio
-        return kind is null && PowerCommands.Harms(power) ? new PowerAim(Npc, null, true) : new PowerAim(kind, range, required);
+        if (!AreaTargetResolver.HasSelector(power.Effects) && power.Effects.Any(PowerCombat.IsContact)) Add(Npc, strikeReachM, true); // de perto: o alcance do braço
+        return new PowerAim(kind, range, required);
     }
 }

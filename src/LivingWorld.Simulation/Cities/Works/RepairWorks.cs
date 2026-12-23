@@ -16,10 +16,8 @@ internal static class RepairWorks
         {
             if (world.Ground!.Builds.Exists(w => w.Building == building.Id.Value) || world.FindActiveCity(building.City) is not { } city) continue;
             var (household, owner) = OwnerOf(world, building);
-            var rules = world.StreetRules;
             int pm = building.DamagePm;
-            long whole = rules.HouseHours + (rules.MaterialOnSite ? 0 : rules.HouseGatherHours);
-            long hours = Math.Max(1, (whole * pm + 999) / 1000);
+            long hours = HoursOf(world, pm);
             BuildWorks.Register(world, ctx, new BuildWork
             {
                 Id = world.Ground.NextWorkId++,
@@ -46,8 +44,23 @@ internal static class RepairWorks
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
     }
 
+    /// <summary>As horas de obra que este dano pede.</summary>
+    private static long HoursOf(WorldState world, int damagePm)
+    {
+        var rules = world.StreetRules;
+        long whole = rules.HouseHours + (rules.MaterialOnSite ? 0 : rules.HouseGatherHours);
+        return Math.Max(1, (whole * damagePm + 999) / 1000);
+    }
+
+    /// <summary>Quanto custa repor este dano na diária de hoje: o que vale o prejuízo (ADR-0073).</summary>
+    internal static long CostOf(WorldState world, int damagePm)
+    {
+        int day = Math.Max(1, world.StreetRules.CrewHoursPerDay);
+        return Math.Max(1, (HoursOf(world, damagePm) * Streets.PavingDecision.DayWage(world) + day - 1) / day);
+    }
+
     /// <summary>A casa e a pessoa donas: a família moradora mais antiga; senão o dono da oficina; senão a cidade.</summary>
-    private static (long Household, long Owner) OwnerOf(WorldState world, Building building)
+    internal static (long Household, long Owner) OwnerOf(WorldState world, Building building)
     {
         foreach (var household in world.Households)
             if (household.Dwelling == building.Id && !household.IsEmpty) return (household.Id.Value, household.Head.Value);

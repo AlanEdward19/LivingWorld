@@ -52,8 +52,8 @@ public static partial class PlayerWalk
     /// <summary>AD-197u: o corpo aguenta esforço (correr, pular): descansado (sono não abaixo de <see cref="PlayerRules.Tired"/>) e com
     /// saúde (não abaixo de <see cref="PlayerRules.ExertionMinHealth"/>).</summary>
     public static bool CanExert(WorldState world, Npc npc) =>
-        PowerMobility.SprintOf(world, npc) is not null || // ADR-0073: quem corre por poder não cansa
-        npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) >= world.Players.Tired && npc.Health >= world.Players.ExertionMinHealth;
+        npc.Health >= world.Players.ExertionMinHealth
+        && (npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) >= world.Players.Tired || PowerMobility.SprintOf(world, npc) is not null); // ADR-0073: quem corre por poder não cansa
 
     /// <summary>#630: a posição fina de onde o próximo passo parte: a gravada, se está na célula em que o corpo está; senão o centro dessa
     /// célula (começou solto, ou a grade o moveu: a porta pela roda do E é um passo de célula). A pose que a API responde usa a mesma.</summary>

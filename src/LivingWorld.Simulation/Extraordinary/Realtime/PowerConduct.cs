@@ -86,7 +86,7 @@ public static class PowerConduct
     }
 
     private static bool Fights(PowerDescriptor power) =>
-        power.Mode is "Active" or "Conditional" && power.Effects.Any(e => PowerShots.TryRead(e, out _) || GrabMechanic.Grab.TryParse(e, out _));
+        power.Mode is "Active" or "Conditional" && PowerCommands.Harms(power);
 
     /// <summary>A hora do revide (ou de acudir): assume a forma que ajuda e usa o melhor poder que alcança. Falso = luta como qualquer um
     /// (não tem, não alcança, está em recarga ou prefere não mostrar).</summary>
@@ -127,7 +127,10 @@ public static class PowerConduct
                     worth = PowerCombat.GrabRefusal(world, npc, target, grab) is null && !PowerCombat.IsHeld(world, target) ? Math.Max(worth, gentle ? 1000 : 1) : -1;
                 else if (PowerShots.TryRead(effect, out var shot))
                     worth = PowerShots.Refusal(world, npc, target, null, shot) is null && !(shot.Kind == PowerShotKind.Burst && Bystanders(world, npc, target, shot.RadiusM))
+                        && PowerShots.WouldStrike(world, npc, target, null, shot) is [var only] && only.Id == target.Id // a parede ou outra pessoa no caminho: não atira
                         ? Math.Max(worth, shot.Damage) : -1;
+                else if (PowerCombat.ContactDamage(effect) is > 0 and var damage)
+                    worth = PowerCombat.ReachRefusal(world, npc, target) is null ? Math.Max(worth, damage) : -1;
                 if (worth < 0) break;
             }
             if (worth > most && (worth >= 1000 || target.Health > MercyHealth)) (most, best) = (worth, power.Id);
@@ -193,7 +196,7 @@ public static class PowerConduct
     {
         if (npc.ControllerId is not null || npc.CurrentAction != ActionType.Idle || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier
             || PowerEnergy.DescriptorOf(world, carrier) is not { ChargePerSecond: > 0 }
-            || 2 * PowerEnergy.NowMilli(world, npc, carrier) >= PowerEnergy.MaxMilli(world, carrier)
+            || 2 * PowerEnergy.NowMilli(world, carrier) >= PowerEnergy.MaxMilli(world, carrier)
             || Hides(world, npc) && PowerWitness.AnyoneSees(world, npc)) return;
         PowerCommands.Charge(world, ctx, npc, on: true);
     }

@@ -78,8 +78,11 @@ public static class PowerArtifacts
     internal static void Hourly(WorldState world, TickContext ctx, PowerOriginRules rules)
     {
         if (rules.Artifacts.Count == 0 || Problem(world) is not null) return;
-        if (world.PowerOrigins is null && world.Households.All(h => h.IsEmpty)) return; // sem casa nenhuma ainda não há quem o tenha
-        if (world.PowerOrigins is null) world.SetPowerOrigins(new PowerOriginState(rules.Artifacts.Select(a => Place(world, ctx, a)).ToList(), []));
+        if (world.PowerOrigins is not { Placed: true }) // a dose de quem está exposto pode ter aberto o livro antes: a marca é dos objetos
+        {
+            if (world.Households.All(h => h.IsEmpty)) return; // sem casa nenhuma ainda não há quem o tenha
+            world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = rules.Artifacts.Select(a => Place(world, ctx, a)).ToList(), Placed = true });
+        }
         foreach (var state in world.PowerOrigins!.Artifacts.ToList())
         {
             if (ItemOf(world, state.ItemId) is not { } item || item.ExpiresTick <= ctx.CurrentTick)

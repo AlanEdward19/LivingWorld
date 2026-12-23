@@ -259,8 +259,8 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         // #618 (AD-407): rumo zero é parar ou só perguntar a pose (o cliente pede a cada 1,5 s perto de prédio e ao fim de uma ação);
         // no pulo o corpo já está parado, então só o passo de verdade é o jogador agindo e encerra o pulo
         if (dx != 0 || dy != 0) EndSkipOnCommand(world, playerId);
-        if (dx != 0 || dy != 0) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, Context(world), npc); // ADR-0073: só carrega parado
         var result = PlayerWalk.Walk(world, Context(world), npc, dx, dy, run, seq);
+        if (result.IsSuccess && (dx != 0 || dy != 0)) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, Context(world), npc); // ADR-0073: só carrega parado
         if (result.IsSuccess)
             Record(world, playerId, PlayerCommandKind.Walk, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Walk, Dx: dx, Dy: dy, Run: run ? true : null, Seq: seq > 0 ? seq : null));
         return result;

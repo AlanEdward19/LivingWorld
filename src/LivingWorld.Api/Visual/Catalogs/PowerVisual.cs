@@ -46,12 +46,12 @@ public sealed record PowerVisual(
     {
         if (world.CarrierOf(npcId) is not { PowerIds.Count: > 0 } carrier || world.FindNpc(npcId) is not { } npc) return null;
         long now = world.CurrentDate.TotalMilliseconds;
-        double energy = PowerEnergy.NowMilli(world, npc, carrier) / 1000.0, max = PowerEnergy.MaxMilli(world, carrier) / 1000.0;
+        double energy = PowerEnergy.NowMilli(world, carrier) / 1000.0, max = PowerEnergy.MaxMilli(world, carrier) / 1000.0;
         var casts = (carrier.Runtime?.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now)
             .Select(c => new PowerCastVisual(c.EffectId, c.StartMs, c.DurationMs, c.TargetNpcId,
                 c.TargetX is { } x && c.TargetY is { } y ? new CellCoord(x, y) : null)).ToList();
         return new PowerVisual(carrier.IsManifested, carrier.Runtime?.FormId,
-            max > 0 && PowerEnergy.IsCharging(npc, carrier) ? Math.Round(energy / max, 2) : 0,
+            max > 0 && carrier.Runtime?.ChargeFromMs is not null ? Math.Round(energy / max, 2) : 0,
             (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc));
     }
 

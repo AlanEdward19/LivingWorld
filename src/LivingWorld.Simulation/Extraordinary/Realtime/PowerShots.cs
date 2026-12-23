@@ -23,6 +23,8 @@ public static class PowerShots
 {
     private const double MuzzleM = 1.2; // a altura do peito, de quem dispara e de quem é mirado
     private const double BodyM = 0.9; // a que distância do ponto de impacto um corpo é atingido
+    private const double PathM = 0.5; // a que distância da linha um corpo está no caminho do projétil
+    private const double SamePointM = 0.1; // até aqui dois pontos da linha são o mesmo (o evento guarda milésimos de célula)
     private static readonly ShotMechanic[] Kinds = [new ProjectileMechanic(), new BeamMechanic(), new BurstMechanic()];
 
     internal static bool TryRead(string token, out PowerShot shot)
@@ -70,14 +72,16 @@ public static class PowerShots
             $"aim|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{target.Id.Value}|{use.TargetCell?.X}|{use.TargetCell?.Y}"));
     }
 
+    /// <summary>Acabou o preparo: quem dormiu no meio, ou foi preso com o braço que arremessa, perdeu o disparo.</summary>
     internal static void OnAim(WorldState world, TickContext ctx, Npc npc, string[] parts)
     {
         if (parts.Length != 8 || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
+        if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep || shot.Kind == PowerShotKind.Projectile && PowerCombat.IsHeld(world, npc)) return;
         CellCoord? cell = int.TryParse(parts[6], out int x) && int.TryParse(parts[7], out int y) ? new CellCoord(x, y) : null;
         Release(world, ctx, npc, target, cell, parts[3], shot with { Damage = damage });
     }
 
-    /// <summary>Sai agora: mira onde o alvo está, avisa quem sente o perigo e marca o impacto.</summary>
+    /// <summary>Sai agora: mira onde o alvo está.</summary>
     private static void Release(WorldState world, TickContext ctx, Npc npc, long targetId, CellCoord? cell, string token, PowerShot shot)
     {
         var from = Muzzle(world, npc);
@@ -89,40 +93,59 @@ public static class PowerShots
         }
         var aim = Aim(world, npc, target, cell);
         if (aim is null && shot.Kind != PowerShotKind.Burst) return;
-        var to = Reach(world, from, aim ?? from, shot);
-        long now = world.CurrentDate.TotalMilliseconds, flight = world.FineTime ? FlightMs(world, shot, from, to) : 0;
-        foreach (var body in Exposed(world, npc, shot, from, Trace(world, from, to).Stop)) PowerCombat.Alert(world, body, npc, now + flight);
+        Fly(world, ctx, npc, targetId, token, shot, from, Reach(world, from, aim ?? from, shot));
+    }
+
+    /// <summary>Segue até onde pode bater: o fim da linha ou, no projétil, o primeiro corpo que está nela agora. Avisa quem sente o perigo e marca a
+    /// chegada.</summary>
+    private static void Fly(WorldState world, TickContext ctx, Npc npc, long targetId, string token, PowerShot shot, ShotPoint from, ShotPoint to)
+    {
+        var stop = Trace(world, from, to).Stop;
+        var check = shot.Kind == PowerShotKind.Projectile ? InTheWay(world, npc, from, stop)?.At ?? stop : stop;
+        long now = world.CurrentDate.TotalMilliseconds, flight = world.FineTime ? FlightMs(world, shot, from, check) : 0;
+        foreach (var body in Exposed(world, npc, shot, from, check)) PowerCombat.Alert(world, body, npc, now + flight);
         if (flight <= 0)
         {
-            Impact(world, ctx, npc, targetId, shot, from, to);
+            Arrive(world, ctx, npc, targetId, token, shot, from, check, to);
             return;
         }
         long due = now + flight;
-        static long Milli(double value) => (long)Math.Round(value * 1000);
+        static string Milli(ShotPoint p) => string.Create(CultureInfo.InvariantCulture,
+            $"{(long)Math.Round(p.X * 1000)}|{(long)Math.Round(p.Y * 1000)}|{(long)Math.Round(p.H * 1000)}");
         ctx.ScheduleEventAtMs(due, PowerRealtimeSystem.SystemName, string.Create(CultureInfo.InvariantCulture,
-            $"hit|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{targetId}|{Milli(from.X)}|{Milli(from.Y)}|{Milli(from.H)}|{Milli(to.X)}|{Milli(to.Y)}|{Milli(to.H)}"));
+            $"hit|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{targetId}|{Milli(from)}|{Milli(check)}|{Milli(to)}"));
     }
 
     internal static void OnHit(WorldState world, TickContext ctx, Npc npc, string[] parts)
     {
-        if (parts.Length != 12 || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
-        var at = new double[6];
+        if (parts.Length != 15 || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
+        var at = new double[9];
         for (int i = 0; i < at.Length; i++)
         {
             if (!long.TryParse(parts[6 + i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long milli)) return;
             at[i] = milli / 1000.0;
         }
-        Impact(world, ctx, npc, target, shot with { Damage = damage }, new ShotPoint(at[0], at[1], at[2]), new ShotPoint(at[3], at[4], at[5]));
+        Arrive(world, ctx, npc, target, parts[3], shot with { Damage = damage }, new ShotPoint(at[0], at[1], at[2]), new ShotPoint(at[3], at[4], at[5]),
+            new ShotPoint(at[6], at[7], at[8]));
     }
 
-    /// <summary>Chegou: o prédio no caminho para o disparo e sofre; senão, quem está ali agora.</summary>
-    private static void Impact(WorldState world, TickContext ctx, Npc npc, long targetId, PowerShot shot, ShotPoint from, ShotPoint to)
+    /// <summary>Chegou aonde alguém estava: se há alguém ali, o projétil para nele; se saiu do caminho, segue. No fim da linha, o prédio que a barra
+    /// sofre, ou quem está ali agora.</summary>
+    private static void Arrive(WorldState world, TickContext ctx, Npc npc, long targetId, string token, PowerShot shot, ShotPoint from, ShotPoint check, ShotPoint to)
+    {
+        var (stop, wall) = Trace(world, from, to);
+        if (shot.Kind == PowerShotKind.Projectile && Meters(world, check, stop) > SamePointM)
+        {
+            if (Exposed(world, npc, shot, from, check).Count == 0) Fly(world, ctx, npc, targetId, token, shot, check, to);
+            else Impact(world, ctx, npc, targetId, shot, from, check, null);
+        }
+        else Impact(world, ctx, npc, targetId, shot, from, stop, wall);
+    }
+
+    private static void Impact(WorldState world, TickContext ctx, Npc npc, long targetId, PowerShot shot, ShotPoint from, ShotPoint stop, Building? wall)
     {
         long now = world.CurrentDate.TotalMilliseconds;
-        var (stop, wall) = Trace(world, from, to);
-        var bodies = Exposed(world, npc, shot, from, stop);
-        if (shot.Kind == PowerShotKind.Projectile && bodies.Count > 1)
-            bodies = [bodies.FirstOrDefault(b => b.Id.Value == targetId) ?? bodies[0]]; // o projétil para no primeiro corpo
+        var bodies = Struck(world, npc, targetId, shot, from, stop);
         foreach (var body in bodies)
             PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now);
         if (targetId != npc.Id.Value && bodies.TrueForAll(b => b.Id.Value != targetId) && world.FindNpc(new NpcId(targetId)) is { IsAlive: true } missed)
@@ -130,6 +153,28 @@ public static class PowerShots
         if (shot.Kind == PowerShotKind.Burst) StructureDamage.Blast(world, ctx, npc, stop, shot);
         else if (wall is not null && (shot.Kind == PowerShotKind.Beam || bodies.Count == 0)) StructureDamage.Strike(world, ctx, npc, wall, shot.Damage);
     }
+
+    /// <summary>Quem o impacto ali atinge: o projétil para num corpo só (o mirado, se está ali; senão o mais perto).</summary>
+    private static List<Npc> Struck(WorldState world, Npc npc, long targetId, PowerShot shot, ShotPoint from, ShotPoint stop)
+    {
+        var bodies = Exposed(world, npc, shot, from, stop);
+        return shot.Kind == PowerShotKind.Projectile && bodies.Count > 1 ? [bodies.Find(b => b.Id.Value == targetId) ?? bodies[0]] : bodies;
+    }
+
+    /// <summary>Em quem o disparo pegaria se saísse e chegasse agora. Só lê: a vontade de quem é conduzido e a escolha do NPC olham isto.</summary>
+    internal static List<Npc> WouldStrike(WorldState world, Npc npc, Npc target, CellCoord? cell, PowerShot shot)
+    {
+        var from = Muzzle(world, npc);
+        var aim = Aim(world, npc, target, cell);
+        if (aim is null && shot.Kind != PowerShotKind.Burst) return [];
+        var stop = Trace(world, from, Reach(world, from, aim ?? from, shot)).Stop;
+        return Struck(world, npc, target.Id.Value, shot, from, shot.Kind == PowerShotKind.Projectile ? InTheWay(world, npc, from, stop)?.At ?? stop : stop);
+    }
+
+    /// <summary>Nenhum prédio entre os dois.</summary>
+    internal static bool InSight(WorldState world, Npc a, Npc b) => Clear(world, Muzzle(world, a), Muzzle(world, b));
+
+    private static bool Clear(WorldState world, ShotPoint from, ShotPoint to) => Trace(world, from, to).Wall is null;
 
     // --- geometria ---
 
@@ -202,9 +247,27 @@ public static class PowerShots
             if (body.Id == shooter.Id) continue;
             var at = Muzzle(world, body);
             var near = shot.Kind == PowerShotKind.Beam ? Closest(world, from, to, at) : to;
-            if (Meters(world, near, at) <= radius) found.Add((Meters(world, from, at), body));
+            if (Meters(world, near, at) > radius || shot.Kind == PowerShotKind.Burst && !Clear(world, to, at)) continue; // a parede abriga da explosão
+            found.Add((Meters(world, from, at), body));
         }
         return found.OrderBy(f => f.Meters).ThenBy(f => f.Npc.Id.Value).Select(f => f.Npc).ToList();
+    }
+
+    /// <summary>O primeiro corpo na linha do projétil, da saída (sem contar quem está colado nela) até o fim, e o ponto da linha em que ele está.</summary>
+    private static (Npc Npc, ShotPoint At)? InTheWay(WorldState world, Npc shooter, ShotPoint from, ShotPoint to)
+    {
+        (Npc, ShotPoint)? first = null;
+        double nearest = Meters(world, from, to) - SamePointM;
+        foreach (var body in world.AliveNpcIndex.Alive)
+        {
+            if (body.Id == shooter.Id) continue;
+            var at = Muzzle(world, body);
+            var on = Closest(world, from, to, at);
+            double along = Meters(world, from, on);
+            if (along < BodyM || along >= nearest || Meters(world, on, at) > PathM) continue;
+            (first, nearest) = ((body, on), along);
+        }
+        return first;
     }
 
     private static ShotPoint Closest(WorldState world, ShotPoint a, ShotPoint b, ShotPoint p)

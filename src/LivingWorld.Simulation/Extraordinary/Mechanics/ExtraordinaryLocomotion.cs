@@ -117,7 +117,7 @@ public static class ExtraordinaryLocomotion
         {
             long required = group.Sum(item => (long)item.Amount);
             var first = group.First();
-            long available = first.Energy ? PowerEnergy.NowMilli(world, npc, carrier) / 1000 : first.Stat is { } stat
+            long available = first.Energy ? PowerEnergy.NowMilli(world, carrier) / 1000 : first.Stat is { } stat
                 ? stat.Read(npc, tick)
                 : household is not null
                     ? household.Stock.GetValueOrDefault(first.Resource)

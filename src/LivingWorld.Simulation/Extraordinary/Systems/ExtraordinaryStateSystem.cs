@@ -221,7 +221,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         double senescence = active.Count == 0 ? 1 : active.Min(descriptor => descriptor.SenescenceRateMultiplier);
         var existing = world.CarrierOf(npc.Id);
         double form = existing is null ? 1 : PowerEffects.ActiveForm(world, existing)?.Scale ?? 1; // ADR-0073: a forma muda o tamanho
-        return new ExtraordinaryCarrierState(
+        var resolved = new ExtraordinaryCarrierState(
             npc.Id,
             powerIds.OrderBy(id => id, StringComparer.Ordinal).ToList(),
             active.Count > 0,
@@ -248,6 +248,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             existing?.UseCount ?? 0,
             existing?.CurrentStageIndex ?? 0,
             existing?.Runtime);
+        return existing is null ? resolved : PowerEnergy.Carried(world, npc, existing, resolved);
     }
 
     private static bool MatchesTrigger(string rule, string trigger) =>

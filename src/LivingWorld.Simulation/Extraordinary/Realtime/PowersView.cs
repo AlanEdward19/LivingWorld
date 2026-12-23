@@ -36,17 +36,17 @@ public sealed record PowersView(
         var energy = PowerEnergy.DescriptorOf(world, carrier);
         return new PowersView(
             carrier.IsManifested,
-            Math.Round(PowerEnergy.NowMilli(world, npc, carrier) / 1000.0, 1),
+            Math.Round(PowerEnergy.NowMilli(world, carrier) / 1000.0, 1),
             Math.Round(PowerEnergy.MaxMilli(world, carrier) / 1000.0, 1),
             energy is null ? 0 : Math.Round(PowerEnergy.RatePerHour(world, npc, carrier, energy) / 3600, 4),
-            PowerEnergy.IsCharging(npc, carrier),
+            carrier.Runtime?.ChargeFromMs is not null,
             Math.Round((carrier.Runtime?.MasteryMilli ?? 0) / 1000.0, 1),
             carrier.Runtime?.FormId,
             carrier.Runtime is { FormUntilMs: > 0 } runtime ? Math.Max(0, runtime.FormUntilMs - now) : null,
             PowerEffects.Powers(world, carrier).Select(power =>
             {
                 string? refusal = PowerCommands.UseRefusal(world, ctx, npc, power.Id);
-                var aim = PowerAim.Of(power);
+                var aim = PowerAim.Of(power, world.Players.StrikeReachM);
                 return new PowerView(power.Id, power.Mode, power.Effects, power.Costs, !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required);
             }).ToList(),

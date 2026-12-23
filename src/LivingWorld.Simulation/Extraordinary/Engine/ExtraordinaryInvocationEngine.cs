@@ -138,7 +138,7 @@ public static class ExtraordinaryInvocationEngine
 
         var effectDeclarations = ExtraordinaryPowerStageSystem.EffectiveEffects(
             descriptor, carrier.AgeYears(world.CurrentDate), carrierState.UseCount);
-        var effectTargets = ResolveEffectTargets(world, invocation, descriptor, carrier);
+        var effectTargets = ResolveEffectTargets(world, invocation.TargetId, descriptor, carrier, effectDeclarations);
         if (!effectTargets.IsSuccess) return Result<InvocationPlan>.Fail(effectTargets.Error!);
 
         var primaryTarget = world.FindNpc(invocation.TargetId) ?? carrier;
@@ -158,9 +158,13 @@ public static class ExtraordinaryInvocationEngine
             costs.Value!, effects.Value!, failureModes.Value!, resolution.Value));
     }
 
-    private static Result<IReadOnlyList<Npc>> ResolveEffectTargets(
-        WorldState world, ExtraordinaryInvocation invocation, PowerDescriptor descriptor, Npc carrier)
+    /// <summary>Quem o uso alcança. O efeito que fere de perto só vale ao alcance do braço e à vista (ADR-0073): com alvo, a recusa sai antes de
+    /// cobrar; em área, quem está atrás de parede fica de fora.</summary>
+    internal static Result<IReadOnlyList<Npc>> ResolveEffectTargets(
+        WorldState world, NpcId targetId, PowerDescriptor descriptor, Npc carrier, IReadOnlyList<string> effects)
     {
+        bool contact = false;
+        for (int i = 0; i < effects.Count && !contact; i++) contact = PowerCombat.IsContact(effects[i]);
         if (AreaTargetResolver.HasSelector(descriptor.Effects))
         {
             var ids = AreaTargetResolver.Resolve(world, carrier, descriptor.Effects);
@@ -169,13 +173,15 @@ public static class ExtraordinaryInvocationEngine
                 .Select(world.FindNpc)
                 .Where(npc => npc is { IsAlive: true })
                 .Cast<Npc>()
+                .Where(npc => !contact || npc.Id == carrier.Id || PowerShots.InSight(world, carrier, npc))
                 .ToList();
             return Result<IReadOnlyList<Npc>>.Ok(npcs);
         }
 
-        var target = world.FindNpc(invocation.TargetId);
+        var target = world.FindNpc(targetId);
         if (target is null || (!target.IsAlive && !target.IsGhost))
             return Result<IReadOnlyList<Npc>>.Fail("TargetId: NPC ausente ou morto");
+        if (contact && PowerCombat.ReachRefusal(world, carrier, target) is { } far) return Result<IReadOnlyList<Npc>>.Fail(far);
         return Result<IReadOnlyList<Npc>>.Ok([target]);
     }
 
@@ -238,7 +244,10 @@ public static class ExtraordinaryInvocationEngine
         var scaled = ScaleTypedMagnitude(ctx, registry, declaration, vulnerabilitySubject, isCost);
         if (!scaled.IsSuccess)
             return Result<PreparedMutation?>.Fail(scaled.Error!);
-        return mechanic.PrepareEffect(ctx, scaled.Value.Declaration);
+        bool typed = scaled.Value.Declaration != declaration && ExtraordinaryMechanicSupport.TrySplitTypedMagnitude(declaration, out _, out _);
+        if (!typed) return mechanic.PrepareEffect(ctx, scaled.Value.Declaration);
+        ExtraordinaryMechanicSupport.TrySplitTypedMagnitude(declaration, out _, out string type);
+        return mechanic.PrepareEffect(ctx with { DamageType = type }, scaled.Value.Declaration);
     }
 
     private static Result<(string Declaration, string Key, int Amount)> ScaleTypedMagnitude(
@@ -293,9 +302,10 @@ public static class ExtraordinaryInvocationEngine
     internal static Result<Unit> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs)
     {
         if (costs.Count == 0) return Result<Unit>.Ok(Unit.Value);
-        var context = CostContext(world, ctx, carrier, powerId, world.NextEventIdAndAdvance());
+        var context = CostContext(world, ctx, carrier, powerId, world.NextEventId);
         var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
         if (!prepared.IsSuccess) return Result<Unit>.Fail(prepared.Error!);
+        world.NextEventIdAndAdvance(); // só quem paga gasta o número
         foreach (var cost in prepared.Value!)
         {
             cost.Apply(ResolutionResult.Success);

@@ -17,7 +17,7 @@ public sealed partial class PlayerService
     public PowersView? Powers(WorldState world, string playerId) =>
         PlayerCommands.ControlledBy(world, playerId) is { } npc ? PowersView.Of(world, Context(world), npc) : null;
 
-    /// <summary>Usa um poder em si, numa pessoa ou numa célula. A recusa da vontade (posse comum) entra no registro como a do golpe.</summary>
+    /// <summary>Usa um poder em si, numa pessoa ou numa célula. A recusa por outro motivo não muda o mundo e não entra no registro. A recusa da vontade (posse comum) entra no registro como a do golpe.</summary>
     public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null)
     {
         var body = BodyFor(world, playerId, ActionType.UsePower);
@@ -26,9 +26,14 @@ public sealed partial class PlayerService
         var ctx = Context(world);
         NpcId? aimed = target is { } id ? new NpcId(id) : null;
         CellCoord? cell = x is { } cx && y is { } cy ? new CellCoord(cx, cy) : null;
-        string? unwilling = aimed is { } who && who != npc.Id && world.FindNpc(who) is { IsAlive: true } other && PowerCommands.Harms(world, powerId)
-            && PowerCommands.UseRefusal(world, ctx, npc, powerId) is null ? PlayerCommands.HarmRefusal(world, npc, other, ctx.CurrentTick) : null;
+        if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        // a vontade pesa todos os que o uso machucaria, mire o jogador na pessoa ou no chão ao lado dela
+        var victims = PowerCommands.Victims(world, npc, powerId, aimed, cell);
+        string? unwilling = null;
+        for (int i = 0; i < victims.Count && unwilling is null; i++) unwilling = PlayerCommands.HarmRefusal(world, npc, victims[i], ctx.CurrentTick);
         var result = unwilling is null ? PowerCommands.Use(world, ctx, npc, powerId, aimed, cell, heightM) : Result<PowerUseResult>.Fail(unwilling);
+        if (result is { IsSuccess: true, Value.Applied: true })
+            foreach (var hurt in victims) PossessionWitness.OnStrike(world, ctx, npc, hurt); // AD-197f: quem convive estranha, como no golpe
         if (result.IsSuccess || unwilling is not null)
         {
             if (result.IsSuccess) EndSkipOnCommand(world, playerId);

@@ -246,7 +246,7 @@ public class PowerBodyTests
     [InlineData("movement.leap:60:30", "cell", 60.0, true)]
     [InlineData("movement.tether:40:3:15", "cell", 80.0, true)]
     [InlineData("movement.ascend:30:10:5", null, null, false)]
-    [InlineData("npc.health:-10", "npc", null, true)]
+    [InlineData("npc.health:-10", "npc", 2.2, true)]
     [InlineData("attribute.strength:1", null, null, false)]
     public void The_aim_is_told_before_the_use(string effect, string? kind, double? range, bool needed)
     {
@@ -255,7 +255,7 @@ public class PowerBodyTests
         Assert.Equal((kind, range, needed), (view.Aim, view.RangeM, view.NeedsTarget));
         if (range is null) return;
         // é o mesmo número da recusa: sem mira e longe demais
-        var bare = a.Service.UsePower(a.World, "alan", "x", null, null, null).Value!;
-        Assert.Equal(needed, !bare.Applied);
+        var bare = a.Service.UsePower(a.World, "alan", "x", null, null, null);
+        Assert.Equal(needed, !(bare is { IsSuccess: true, Value.Applied: true }));
     }
 }

@@ -22,7 +22,7 @@ public static partial class PowerMobility
         PowerSprint? best = null;
         foreach (string effect in PowerEffects.Of(world, carrier))
             if (SprintMechanic.Sprint.TryParse(effect, out var sprint) && (best is null || sprint.Mps > best.Value.Mps)) best = sprint;
-        return best is { EnergyPerSecond: > 0 } && PowerEnergy.NowMilli(world, npc, carrier) <= 0 ? null : best;
+        return best is { EnergyPerSecond: > 0 } && PowerEnergy.NowMilli(world, carrier) <= 0 ? null : best;
     }
 
     /// <summary>A velocidade (m/s) do passo solto com o que os poderes mudam: <paramref name="mps"/> é a do corpo sem eles.</summary>
@@ -42,7 +42,7 @@ public static partial class PowerMobility
     {
         if (SprintOf(world, npc) is not { EnergyPerSecond: > 0 } sprint) return;
         PowerEnergy.Add(world, null, npc, -sprint.EnergyPerSecond * elapsedMs / 1000.0);
-        if (PowerEnergy.NowMilli(world, npc, world.CarrierOf(npc.Id)!) <= 0) PowerForms.Reschedule(world, ctx, npc);
+        if (PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) <= 0) PowerForms.Reschedule(world, ctx, npc);
     }
 
     /// <summary>Quem voa entra na célula: dentro do mapa e acima do que está de pé ali.</summary>
@@ -119,7 +119,7 @@ public static partial class PowerMobility
         if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(TravelPose.PathOf(world, from, to).Count - 1);
         double factor = Math.Max(0.1, ExtraordinaryLocomotion.Resolve(world, npc).SpeedMultiplier);
         if (SprintOf(world, npc) is { } sprint && sprint.Mps / world.Players.WalkMps is var fast && fast > factor
-            && (sprint.EnergyPerSecond <= 0 || PowerEnergy.NowMilli(world, npc, carrier) >= sprint.EnergyPerSecond * ms / fast)) // ms de corrida × energia/s = milésimos
+            && (sprint.EnergyPerSecond <= 0 || PowerEnergy.NowMilli(world, carrier) >= sprint.EnergyPerSecond * ms / fast)) // ms de corrida × energia/s = milésimos
             factor = fast;
         return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(ms / factor));
     }

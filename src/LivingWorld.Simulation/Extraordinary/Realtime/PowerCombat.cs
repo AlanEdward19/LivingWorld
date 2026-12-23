@@ -58,14 +58,66 @@ public static class PowerCombat
         });
     }
 
-    /// <summary>O impacto num corpo: a guarda dele, a resistência, a fraqueza e o porte decidem o que fere. Devolve o dano dado.</summary>
-    internal static int Hit(WorldState world, TickContext ctx, Npc attacker, Npc victim, string type, double damage, long atMs)
+    // --- dano de perto: golpe, toque que fere, tirar de alguém ---
+
+    private static readonly string HealthEffect = $"npc.{NpcStatAccessors.Health.Key}:";
+
+    /// <summary>O efeito fere (ou tira) direto do alvo: vale só ao alcance do braço e à vista.</summary>
+    internal static bool IsContact(string effect) => ContactDamage(effect) > 0;
+
+    /// <summary>O tamanho do dano direto do efeito, ou zero.</summary>
+    internal static int ContactDamage(string effect)
     {
-        if (!victim.IsAlive || !attacker.IsAlive || attacker.Id == victim.Id) return 0;
+        bool takes = effect.StartsWith(TransferMechanic.KeyPrefix, StringComparison.Ordinal) && effect.EndsWith(TransferMechanic.FromTargetSuffix, StringComparison.Ordinal);
+        bool hurts = effect.StartsWith(HealthEffect, StringComparison.Ordinal);
+        if (!takes && !hurts && !effect.StartsWith(CombatMechanic.StrikePrefix, StringComparison.Ordinal)
+            && !effect.StartsWith(CombatMechanic.EngagePrefix, StringComparison.Ordinal)) return 0;
+        var parsed = ExtraordinaryMechanicSupport.ParseAmount(takes ? effect[..^TransferMechanic.FromTargetSuffix.Length] : effect, "Effects", allowSigned: true);
+        return !parsed.IsSuccess || hurts && parsed.Value.Amount > 0 ? 0 : Math.Abs(parsed.Value.Amount);
+    }
+
+    /// <summary>Por que o efeito de perto não alcança o alvo, ou nulo. Só lê.</summary>
+    internal static string? ReachRefusal(WorldState world, Npc npc, Npc target)
+    {
+        if (target.Id == npc.Id || !target.IsAlive) return null;
+        double meters = PlayerCombat.MetersBetween(world, npc, target);
+        return meters > world.Players.StrikeReachM
+            ? string.Create(CultureInfo.InvariantCulture, $"npcId: longe demais (a {meters:0.0} m; alcança {world.Players.StrikeReachM:0.0} m)")
+            : PowerShots.InSight(world, npc, target) ? null : "npcId: há uma parede no caminho";
+    }
+
+    /// <summary>Todo dano direto de um poder em outra pessoa passa por aqui: o mesmo impacto do disparo (guarda, resistência, mágoa, caso, revide e
+    /// morte). O número já vem com a fraqueza e o porte. Em si mesmo é só o custo do corpo. Devolve o que saiu do alvo.</summary>
+    internal static int Wounds(WorldState world, TickContext ctx, Npc attacker, Npc target, string type, int amount)
+    {
+        if (amount <= 0) return 0;
+        int before = target.Health;
+        if (attacker.Id == target.Id || !target.IsAlive)
+        {
+            target.SetHealth(ExtraordinaryMechanicSupport.ClampNeed((long)before - amount));
+            return before - target.Health;
+        }
+        long now = world.CurrentDate.TotalMilliseconds;
+        Alert(world, target, attacker, now);
+        return Math.Min(before, Hit(world, ctx, attacker, target, type, amount, now, measured: true));
+    }
+
+    /// <summary>Tirou de alguém o que não é a saúde (vigor, anos): quem está acordado sabe quem foi e guarda mágoa.</summary>
+    internal static void Drained(WorldState world, TickContext ctx, Npc taker, Npc donor)
+    {
+        if (world.CrimeOn && taker.Id != donor.Id && donor.IsAlive && donor.CurrentAction != ActionType.Sleep)
+            Violence.AddGrudge(world, donor.Id.Value, taker.Id.Value, "agressao", world.CrimeRules!.Violence.AssaultGrudge / 2, ctx.CurrentTick);
+    }
+
+    /// <summary>O impacto num corpo: a guarda dele, a resistência, a fraqueza e o porte decidem o que fere (<paramref name="measured"/>: a fraqueza e
+    /// o porte já pesaram). Devolve o dano dado. Quem disparou pode já estar morto: o disparo chega do mesmo jeito.</summary>
+    internal static int Hit(WorldState world, TickContext ctx, Npc attacker, Npc victim, string type, double damage, long atMs, bool measured = false)
+    {
+        if (!victim.IsAlive || attacker.Id == victim.Id) return 0;
         var (outcome, guard) = PlayerCombat.Defend(world, ctx, attacker, victim, atMs);
         double dealt = outcome == CombatOutcome.Dodged ? 0
-            : damage * guard * Passes(world, victim, type) * ExtraordinaryInvocationEngine.ResolveVulnerabilityFactor(world, victim, type);
-        int harm = CombatMechanic.ApplyBodyToDamage(world, victim, (int)Math.Round(dealt));
+            : damage * guard * Passes(world, victim, type) * (measured ? 1 : ExtraordinaryInvocationEngine.ResolveVulnerabilityFactor(world, victim, type));
+        int harm = measured ? (int)Math.Round(dealt) : CombatMechanic.ApplyBodyToDamage(world, victim, (int)Math.Round(dealt));
         if (harm <= 0)
         {
             PlayerCombat.NoteIncoming(victim, outcome == CombatOutcome.Dodged ? outcome : CombatOutcome.Blocked, 0, attacker.Id.Value, atMs);
@@ -73,15 +125,15 @@ public static class PowerCombat
         }
         bool defending = attacker.Combat is { } c && (c.LastIncomingBy == victim.Id.Value && c.LastIncomingAtMs > 0 && atMs - c.LastIncomingAtMs <= SelfDefenseMs
             || c.AnswersTo == victim.Id.Value && atMs <= c.AnswersUntilMs);
-        Wound(world, ctx, attacker, victim, harm, defending, atMs);
+        Wound(world, ctx, attacker, victim, harm, defending, atMs, measured);
         if (!victim.IsAlive) return harm;
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
-        if (world.Players.CombatOn && world.CrimeOn && !IsHeld(world, victim) && (victim.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, victim)))
+        if (attacker.IsAlive && world.Players.CombatOn && world.CrimeOn && !IsHeld(world, victim) && (victim.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, victim)))
             PlayerCombat.React(world, ctx, victim, attacker, atMs);
         return harm;
     }
 
-    private static void Wound(WorldState world, TickContext ctx, Npc attacker, Npc victim, int harm, bool defending, long atMs)
+    private static void Wound(WorldState world, TickContext ctx, Npc attacker, Npc victim, int harm, bool defending, long atMs, bool measured)
     {
         bool lethal = victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
         if (world.CrimeOn)
@@ -90,7 +142,7 @@ public static class PowerCombat
                 ctx.OneShot($"power-wound-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), defending, victimKnows: true);
             return;
         }
-        ctx.LogEvent(WorldEventKind.CombatResolved, $"{attacker.Id.Value}|{victim.Id.Value}|{LivingWorld.Domain.Shared.ResolutionResult.Success}", PowerRealtimeSystem.SystemName);
+        if (!measured) ctx.LogEvent(WorldEventKind.CombatResolved, $"{attacker.Id.Value}|{victim.Id.Value}|{LivingWorld.Domain.Shared.ResolutionResult.Success}", PowerRealtimeSystem.SystemName);
         if (lethal) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
         else
         {
@@ -117,7 +169,7 @@ public static class PowerCombat
     {
         if (target.Id == npc.Id) return "npcId: diga quem prender";
         double meters = PlayerCombat.MetersBetween(world, npc, target);
-        return meters <= grab.RangeM ? null
+        return meters <= grab.RangeM ? PowerShots.InSight(world, npc, target) ? null : "npcId: há uma parede no caminho"
             : string.Create(CultureInfo.InvariantCulture, $"npcId: longe demais (a {meters:0.0} m; alcança {grab.RangeM:0.0} m)");
     }
 

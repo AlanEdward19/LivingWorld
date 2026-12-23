@@ -89,8 +89,8 @@ public static partial class PowerMobility
     internal static Result<PowerLaunch> PlanLeap(WorldState world, Npc npc, string powerId, PowerLeap leap, CellCoord? target)
     {
         if (AimRefusal(world, npc, target, leap.RangeM) is { } refused) return Result<PowerLaunch>.Fail(refused);
-        // o tempo no ar é o da queda livre do ápice, subida e descida: 2·√(2h/g)
-        double seconds = 2 * Math.Sqrt(2 * leap.ApexM / StandardGravity);
+        // o tempo no ar é o da queda livre do ápice, subida e descida, na gravidade daqui: 2·√(2h/g)
+        double seconds = 2 * Math.Sqrt(2 * leap.ApexM / (StandardGravity * PowerBody.EnvironmentOf(world).GravityG));
         return Arc(world, npc, powerId, PowerAir.Leap, target!.Value, leap.ApexM, _ => seconds, null);
     }
 
@@ -154,7 +154,7 @@ public static partial class PowerMobility
     {
         if (world.CarrierOf(npc.Id) is not { } carrier) return;
         long now = world.CurrentDate.TotalMilliseconds;
-        world.UpsertExtraordinaryCarrier(carrier with { Runtime = PowerEnergy.Settled(world, npc, carrier) with { Air = launch.Air } });
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = launch.Air } });
         if (launch.Landing is not null)
         {
             if (npc.CurrentAction == ActionType.Travel && npc.ControllerId is null) npc.SetCurrentActionAtMs(ActionType.Idle, now);
@@ -167,16 +167,18 @@ public static partial class PowerMobility
     // --- no ar ---
 
     /// <summary>Muda a altura do voo, ou desce até o chão com zero. Sobre prédio não se desce abaixo dele.</summary>
-    internal static Result<Unit> ChangeHeight(WorldState world, TickContext ctx, Npc npc, PowerAscend ascend, double heightM)
+    internal static void ChangeHeight(WorldState world, TickContext ctx, Npc npc, double heightM)
     {
-        if (AirOf(world, npc) is not { Kind: PowerAir.Flight } air) return Result<Unit>.Fail($"{PlayerCommands.Conflict} z: {npc.Name} não está voando");
-        if (heightM < 0 || heightM > ascend.MaxM)
-            return Result<Unit>.Fail(string.Create(CultureInfo.InvariantCulture, $"z: a altura vai de 0 a {ascend.MaxM} m"));
+        if (AirOf(world, npc) is { Kind: PowerAir.Flight } air) Turn(world, ctx, npc, air, heightM, air.EnergyPerSecond);
+    }
+
+    /// <summary>Por que quem voa não vai a esta altura, ou nulo. Só lê.</summary>
+    internal static string? HeightRefusal(WorldState world, Npc npc, PowerAscend ascend, double heightM)
+    {
+        if (heightM < 0 || heightM > ascend.MaxM) return string.Create(CultureInfo.InvariantCulture, $"z: a altura vai de 0 a {ascend.MaxM} m");
         double under = TopM(world, PlayerGround.PoseOf(world, npc));
-        if (under > 0 && heightM <= under)
-            return Result<Unit>.Fail(string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} z: há um prédio de {under} m embaixo"));
-        Turn(world, ctx, npc, air, heightM, air.EnergyPerSecond);
-        return Result<Unit>.Ok(Unit.Value);
+        return under > 0 && heightM <= under
+            ? string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} z: há um prédio de {under} m embaixo") : null;
     }
 
     private static void Turn(WorldState world, TickContext ctx, Npc npc, PowerAir air, double heightM, double energyPerSecond)
@@ -185,9 +187,9 @@ public static partial class PowerMobility
         double from = HeightM(air, now);
         if (heightM < from) Ease(world, npc, heightM);
         var carrier = world.CarrierOf(npc.Id)!;
-        world.UpsertExtraordinaryCarrier(carrier with
+        PowerEnergy.Commit(world, npc, carrier with
         {
-            Runtime = PowerEnergy.Settled(world, npc, carrier) with
+            Runtime = PowerEnergy.Settled(world, carrier) with
             {
                 Air = air with
                 {
@@ -238,7 +240,7 @@ public static partial class PowerMobility
         else if (air.EnergyPerSecond > 0)
             due = PowerEnergy.DescriptorOf(world, carrier) is not { } energy ? now + 1
                 : PowerEnergy.RatePerHour(world, npc, carrier, energy) is < 0 and var rate
-                    ? now + Math.Max(1, (long)Math.Ceiling(PowerEnergy.NowMilli(world, npc, carrier) / 1000.0 / -rate * WorldMillis.PerHour)) : 0;
+                    ? now + Math.Max(1, (long)Math.Ceiling(PowerEnergy.NowMilli(world, carrier) / 1000.0 / -rate * WorldMillis.PerHour)) : 0;
         if (due == air.DueMs) return;
         world.UpsertExtraordinaryCarrier(carrier with { Runtime = runtime with { Air = air with { DueMs = due } } });
         if (due > 0) ctx.ScheduleEventAtMs(due, PowerRealtimeSystem.SystemName, $"air|{npc.Id.Value}|{due}");
@@ -251,13 +253,13 @@ public static partial class PowerMobility
         {
             var here = air.Kind == PowerAir.Flight ? PlayerGround.PoseOf(world, npc)
                 : new CellCoord((int)Math.Floor(air.ToX / (double)FinePose.PerCell), (int)Math.Floor(air.ToY / (double)FinePose.PerCell));
-            world.UpsertExtraordinaryCarrier(carrier with { Runtime = PowerEnergy.Settled(world, npc, carrier) with { Air = null } });
+            PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = null } });
             bool open = OpenGround(world, here);
             if (air.Kind != PowerAir.Flight || !open) Place(world, ctx, npc, open ? here : NearestOpen(world, here), air.Kind == PowerAir.Flight || !open ? null : (air.ToX, air.ToY));
             PowerForms.Reschedule(world, ctx, npc);
             if (npc.ControllerId is null) PlayerCommands.WakeNow(world, npc); // pousou: decide dali
         }
-        else if (PowerEnergy.NowMilli(world, npc, carrier) <= 0) ForceDown(world, ctx, npc);
+        else if (PowerEnergy.NowMilli(world, carrier) <= 0) ForceDown(world, ctx, npc);
         else Reschedule(world, ctx, npc);
     }
 

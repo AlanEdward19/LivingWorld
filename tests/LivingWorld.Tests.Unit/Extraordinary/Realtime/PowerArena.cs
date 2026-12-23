@@ -29,7 +29,7 @@ internal sealed class PowerArena
 
     public ExtraordinaryCarrierState State => World.CarrierOf(Hero.Id)!;
 
-    public double Energy => PowerEnergy.NowMilli(World, Hero, State) / 1000.0;
+    public double Energy => PowerEnergy.NowMilli(World, State) / 1000.0;
 
     public static ExtraordinaryScenarioData Load(string descriptors, string block = "")
     {

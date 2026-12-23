@@ -53,25 +53,28 @@ internal static class PowerEmissions
 
     // --- fraqueza ---
 
-    /// <summary>O tipo a que o portador é vulnerável e que o alcança agora, ou nulo.</summary>
+    /// <summary>O tipo a que o portador é vulnerável e que o alcança agora, ou nulo. Só lê: a recusa confere por aqui, sem gravar.</summary>
+    internal static string? WeaknessOf(WorldState world, Npc npc, ExtraordinaryCarrierState carrier) => Weakening(world, npc, carrier, null);
+
     private static string? Weakening(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, List<(PowerEmitter Emitter, List<CellCoord> At)>? hour)
     {
         if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return null;
-        var types = PowerEffects.Powers(world, carrier).SelectMany(p => p.IntrinsicVulnerabilities)
-            .Select(v => ExtraordinaryMechanicSupport.TryParseVulnerability(v, out string type, out _) ? type : v).ToHashSet(StringComparer.Ordinal);
-        if (types.Count == 0) return null;
+        string[] types = PowerEffects.Weaknesses(world, carrier);
+        if (types.Length == 0) return null;
         var cell = PlayerGround.PoseOf(world, npc);
         foreach (var source in hour ?? Sources(world, rules, e => types.Contains(e.Type)))
             if (types.Contains(source.Emitter.Type) && Reaches(world, source, cell)) return source.Emitter.Type;
         return null;
     }
 
-    /// <summary>A conferência da hora: as fontes são achadas uma vez só para todos os portadores.</summary>
+    /// <summary>A conferência da hora: as fontes são achadas uma vez só para todos os portadores, e só se algum tem fraqueza.</summary>
     internal static void RefreshAll(WorldState world, TickContext ctx, PowerOriginRules rules)
     {
         if (rules.Emitters.Count == 0) return;
         List<(PowerEmitter, List<CellCoord>)>? sources = null;
-        foreach (var (_, npc) in world.LivingCarriers()) Refresh(world, ctx, npc, sources ??= Sources(world, rules, _ => true));
+        foreach (var (state, npc) in world.LivingCarriers())
+            if (state.Runtime?.WeakenedBy is not null || PowerEffects.Weaknesses(world, state).Length > 0)
+                Refresh(world, ctx, npc, sources ??= Sources(world, rules, static _ => true));
     }
 
     /// <summary>Grava se o portador está enfraquecido agora; a forma e o voo que não se sustentam caem.</summary>
@@ -80,7 +83,7 @@ internal static class PowerEmissions
         if (world.Extraordinary.Origins is null || world.CarrierOf(npc.Id) is not { } carrier) return;
         string? type = Weakening(world, npc, carrier, hour);
         if (type == carrier.Runtime?.WeakenedBy) return;
-        world.UpsertExtraordinaryCarrier(carrier with { Runtime = PowerEnergy.Settled(world, npc, carrier) with { WeakenedBy = type } });
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { WeakenedBy = type } });
         PowerForms.CheckLoss(world, ctx, npc);
         if (type is not null) PowerMobility.ForceDown(world, ctx, npc);
         PowerForms.Reschedule(world, ctx, npc);

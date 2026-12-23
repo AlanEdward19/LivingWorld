@@ -85,6 +85,10 @@ public sealed record PowerRuntime
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long EnergyAtMs { get; init; }
 
+    /// <summary>O saldo por hora que vale desde <see cref="EnergyAtMs"/>. Mudou a condição (dormiu, saiu ao sol, trocou de forma), a conta é
+    /// acertada com este e o novo vale dali em diante.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double EnergyPerHour { get; init; }
+
     /// <summary>Domínio em milésimos de ponto (0 a 100 000).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MasteryMilli { get; init; }
 

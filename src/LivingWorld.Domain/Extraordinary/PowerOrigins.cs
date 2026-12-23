@@ -45,4 +45,8 @@ public sealed record PowerArtifactState(
 public sealed record PowerDose(long NpcId, string Type, long Milli, long Tick);
 
 /// <summary>O que as origens guardam no mundo: os objetos já postos e as doses (por pessoa e tipo).</summary>
-public sealed record PowerOriginState(IReadOnlyList<PowerArtifactState> Artifacts, IReadOnlyList<PowerDose> Doses);
+public sealed record PowerOriginState(IReadOnlyList<PowerArtifactState> Artifacts, IReadOnlyList<PowerDose> Doses)
+{
+    /// <summary>Os objetos do cenário já foram postos no mundo (uma vez só: o que gastou não volta).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Placed { get; init; }
+}

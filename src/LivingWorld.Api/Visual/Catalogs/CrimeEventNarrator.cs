@@ -123,6 +123,7 @@ public static class CrimeEventNarrator
         "vinganca" => "por vingança",
         "flagrante" => g(1, "pego em flagrante", "pega em flagrante"),
         "agressao" => "por ter apanhado antes",
+        "dano" => "pelo estrago no que é seu",
         "furto" => g(0, "por ter sido furtado", "por ter sido furtada"),
         _ => motive,
     };

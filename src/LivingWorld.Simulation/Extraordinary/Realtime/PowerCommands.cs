@@ -1,10 +1,13 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -26,35 +29,57 @@ public static class PowerCommands
             return $"{PlayerCommands.NotFound} powerId: {npc.Name} não porta o poder '{powerId}'";
         if (!ExtraordinaryInvocationEngine.IsAvailable(power.Mode, ExtraordinaryInvocationOrigin.Authored, carrier.IsManifested))
             return $"{PlayerCommands.Conflict} powerId: o poder age sozinho ou não está manifestado";
-        if (carrier.Runtime?.WeakenedBy is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
+        if (PowerEmissions.WeaknessOf(world, npc, carrier) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
         long wait = PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} powerId: o poder ainda se recupera (faltam {wait} ms)");
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, powerId, power.Costs) is { } cost ? $"{PlayerCommands.Conflict} {cost}" : null;
     }
 
-    private static readonly string HealthEffect = $"npc.{Mechanics.NpcStatAccessors.Health.Key}:";
-
-    /// <summary>O poder fere quem é alvo dele (dano direto ou golpe)?</summary>
-    public static bool Harms(WorldState world, string powerId) => PowerEffects.Find(world, powerId) is { } power && Harms(power);
-
-    internal static bool Harms(LivingWorld.Domain.Extraordinary.PowerDescriptor power)
+    /// <summary>O poder fere quem é alvo dele: de perto, com um disparo ou prendendo?</summary>
+    internal static bool Harms(PowerDescriptor power)
     {
         foreach (string effect in power.Effects)
-            if (effect.StartsWith("combat.", StringComparison.Ordinal) && !effect.StartsWith(Mechanics.ResistMechanic.Key, StringComparison.Ordinal)
-                    && !effect.StartsWith(Mechanics.DangerSenseMechanic.Key, StringComparison.Ordinal)
-                || effect.StartsWith(HealthEffect, StringComparison.Ordinal) && effect.Contains(":-", StringComparison.Ordinal)) return true;
+            if (PowerCombat.IsContact(effect) || PowerShots.TryRead(effect, out _) || GrabMechanic.Grab.TryParse(effect, out _)) return true;
         return false;
+    }
+
+    /// <summary>Quem o uso machucaria se saísse agora, seja qual for a mira (pessoa, chão ou nenhuma), em ordem de id. Só lê.</summary>
+    internal static IReadOnlyList<Npc> Victims(WorldState world, Npc npc, string powerId, NpcId? target, CellCoord? cell)
+    {
+        if (PowerEffects.Find(world, powerId) is not { } power || world.CarrierOf(npc.Id) is not { } carrier) return [];
+        var effects = ExtraordinaryPowerStageSystem.EffectiveEffects(power, npc.AgeYears(world.CurrentDate), carrier.UseCount);
+        var reached = ExtraordinaryInvocationEngine.ResolveEffectTargets(world, target ?? npc.Id, power, npc, effects);
+        if (!reached.IsSuccess) return [];
+        var hurt = new SortedDictionary<long, Npc>();
+        foreach (var who in reached.Value!)
+            foreach (string effect in effects)
+                if (PowerShots.TryRead(effect, out var shot))
+                    foreach (var body in PowerShots.WouldStrike(world, npc, who, cell, shot)) hurt[body.Id.Value] = body;
+                else if (who.Id != npc.Id && (PowerCombat.IsContact(effect) || GrabMechanic.Grab.TryParse(effect, out _))) hurt[who.Id.Value] = who;
+        return [.. hurt.Values];
+    }
+
+    /// <summary>Por que este pedido de uso não vale, ou nulo. Só lê: a recusa nunca muda o mundo.</summary>
+    internal static string? Refusal(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? heightM)
+    {
+        if (Steering(world, npc, powerId) is { } ascend) return PowerMobility.HeightRefusal(world, npc, ascend, heightM ?? 0);
+        if (UseRefusal(world, ctx, npc, powerId) is { } refused) return refused;
+        if (target is { } wanted && world.FindNpc(wanted) is not { IsAlive: true }) return $"{PlayerCommands.NotFound} npcId: alvo ausente ou morto";
+        if (cell is { } at && !world.Map.TryGetCell(at, out _)) return "x, y: fora do mapa";
+        return target is null && PowerEffects.Find(world, powerId) is { } power && !AreaTargetResolver.HasSelector(power.Effects)
+            && power.Effects.Any(PowerCombat.IsContact) ? "npcId: diga em quem" : null; // sem alvo o dano cairia em quem usa
     }
 
     /// <summary>Usa o poder. Passada a recusa, a tentativa aconteceu (custo e registro): o resultado diz se pegou e, se não, por quê.</summary>
     public static Result<PowerUseResult> Use(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? heightM = null)
     {
+        if (Refusal(world, ctx, npc, powerId, target, cell, heightM) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        if (Steering(world, npc, powerId) is not null) // já voa por este poder: só muda de altura (sem altura, desce), sem pagar nem recarregar de novo
+        {
+            PowerMobility.ChangeHeight(world, ctx, npc, heightM ?? 0);
+            return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0));
+        }
         PowerEmissions.Refresh(world, ctx, npc);
-        if (Steer(world, ctx, npc, powerId, heightM) is { } steered) return steered;
-        if (UseRefusal(world, ctx, npc, powerId) is { } refused) return Result<PowerUseResult>.Fail(refused);
-        if (target is { } wanted && world.FindNpc(wanted) is not { IsAlive: true })
-            return Result<PowerUseResult>.Fail($"{PlayerCommands.NotFound} npcId: alvo ausente ou morto");
-        if (cell is { } at && !world.Map.TryGetCell(at, out _)) return Result<PowerUseResult>.Fail("x, y: fora do mapa");
         StopCharge(world, ctx, npc);
         var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
         if (done.IsSuccess) PowerArtifacts.Wear(world, ctx, npc);
@@ -62,17 +87,12 @@ public static class PowerCommands
         return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, done.IsSuccess, done.Error, ready));
     }
 
-    /// <summary>Quem já voa por este poder só muda de altura (sem altura, desce): não paga nem recarrega de novo. Nulo se não é o caso.</summary>
-    private static Result<PowerUseResult>? Steer(WorldState world, TickContext ctx, Npc npc, string powerId, double? heightM)
+    /// <summary>O voo que este poder já sustenta, ou nulo.</summary>
+    private static PowerAscend? Steering(WorldState world, Npc npc, string powerId)
     {
-        if (PowerMobility.AirOf(world, npc) is not { Kind: LivingWorld.Domain.Extraordinary.PowerAir.Flight } air || air.PowerId != powerId
-            || PowerEffects.Find(world, powerId) is not { } power) return null;
+        if (PowerMobility.AirOf(world, npc) is not { Kind: PowerAir.Flight } air || air.PowerId != powerId || PowerEffects.Find(world, powerId) is not { } power) return null;
         foreach (string effect in power.Effects)
-            if (Mechanics.AscendMechanic.Ascend.TryParse(effect, out var ascend))
-            {
-                var turned = PowerMobility.ChangeHeight(world, ctx, npc, ascend, heightM ?? 0);
-                return turned.IsSuccess ? Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0)) : Result<PowerUseResult>.Fail(turned.Error!);
-            }
+            if (AscendMechanic.Ascend.TryParse(effect, out var ascend)) return ascend;
         return null;
     }
 
@@ -88,11 +108,11 @@ public static class PowerCommands
         }
         if (energy.ChargePerSecond <= 0) return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: esta reserva não carrega por vontade");
         if (carrier.Runtime?.ChargeFromMs is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: já está carregando");
-        if (npc.CurrentAction is LivingWorld.Domain.Behavior.ActionType.Travel or LivingWorld.Domain.Behavior.ActionType.Sleep || npc.Fine is { HeadingX: not 0 } or { HeadingY: not 0 })
+        if (!PowerEnergy.CanCharge(npc) || npc.Fine is { HeadingX: not 0 } or { HeadingY: not 0 })
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: só carrega parado e acordado");
-        if (PowerEnergy.NowMilli(world, npc, carrier) >= PowerEnergy.MaxMilli(world, carrier))
+        if (PowerEnergy.NowMilli(world, carrier) >= PowerEnergy.MaxMilli(world, carrier))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: a reserva está cheia");
-        world.UpsertExtraordinaryCarrier(carrier with { Runtime = PowerEnergy.Settled(world, npc, carrier) with { ChargeFromMs = world.CurrentDate.TotalMilliseconds } });
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = world.CurrentDate.TotalMilliseconds } });
         PowerForms.Reschedule(world, ctx, npc);
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -101,7 +121,7 @@ public static class PowerCommands
     internal static void StopCharge(WorldState world, TickContext ctx, Npc npc)
     {
         if (world.CarrierOf(npc.Id) is not { Runtime.ChargeFromMs: not null } carrier) return;
-        world.UpsertExtraordinaryCarrier(carrier with { Runtime = PowerEnergy.Settled(world, npc, carrier) with { ChargeFromMs = null } });
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = null } });
         PowerForms.Reschedule(world, ctx, npc);
     }
 

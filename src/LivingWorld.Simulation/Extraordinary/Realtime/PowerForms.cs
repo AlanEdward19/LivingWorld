@@ -50,9 +50,9 @@ public static class PowerForms
         if (!carrier.IsManifested) return $"{PlayerCommands.Conflict} formId: o poder não está manifestado";
         long wait = PowerCasts.ReadyInMs(world, carrier, TimerKey(formId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} formId: a forma ainda se recupera (faltam {wait} ms)");
-        if (carrier.Runtime?.WeakenedBy is { } type) return $"{PlayerCommands.Conflict} formId: '{type}' enfraquece {npc.Name}";
+        if (PowerEmissions.WeaknessOf(world, npc, carrier) is { } type) return $"{PlayerCommands.Conflict} formId: '{type}' enfraquece {npc.Name}";
         if (LossOf(world, ctx, npc, carrier, found.Form) is { } loss) return $"{PlayerCommands.Conflict} formId: {npc.Name} não sustenta a forma agora ({loss})";
-        if (found.Form.DrainPerSecond > 0 && PowerEnergy.NowMilli(world, npc, carrier) <= 0) return $"{PlayerCommands.Conflict} formId: sem energia";
+        if (found.Form.DrainPerSecond > 0 && PowerEnergy.NowMilli(world, carrier) <= 0) return $"{PlayerCommands.Conflict} formId: sem energia";
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, found.Power.Id, found.Form.Costs) is { } cost
             ? $"{PlayerCommands.Conflict} {cost}" : null;
     }
@@ -60,20 +60,19 @@ public static class PowerForms
     /// <summary>Assume a forma: paga, sai da anterior (que entra em recarga) e marca o fim.</summary>
     internal static Result<Unit> Switch(WorldState world, TickContext ctx, Npc npc, string formId)
     {
-        PowerEmissions.Refresh(world, ctx, npc);
         if (Refusal(world, ctx, npc, formId) is { } refused) return Result<Unit>.Fail(refused);
         var (power, form) = Find(world, world.CarrierOf(npc.Id)!, formId)!.Value;
+        // paga na mesma conta em que foi conferido, antes de sair da forma de agora: se não couber, nada mudou
+        var paid = ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, form.Costs);
+        if (!paid.IsSuccess) return Result<Unit>.Fail($"{PlayerCommands.Conflict} {paid.Error}");
+        PowerEmissions.Refresh(world, ctx, npc);
         if (world.CarrierOf(npc.Id)!.Runtime?.FormId is not null) Leave(world, ctx, npc, "troca");
-        ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, form.Costs);
         var carrier = world.CarrierOf(npc.Id)!;
         long now = world.CurrentDate.TotalMilliseconds;
-        double fraction = PowerEnergy.MaxMilli(world, carrier) is > 0 and var before ? PowerEnergy.NowMilli(world, npc, carrier) / (double)before : 0;
-        var runtime = PowerEnergy.Settled(world, npc, carrier) with { FormId = formId, FormSinceMs = now, FormUntilMs = 0, ChargeFromMs = null };
-        carrier = carrier with { Runtime = runtime };
-        // a reserva cresce (ou encolhe) com a forma: a fração cheia é a mesma, sem criar nem perder proporção
-        if (runtime.EnergyMilli is not null)
-            carrier = carrier with { Runtime = runtime with { EnergyMilli = (long)Math.Round(fraction * PowerEnergy.MaxMilli(world, carrier)) } };
-        world.UpsertExtraordinaryCarrier(carrier);
+        Wear(world, npc, carrier with
+        {
+            Runtime = PowerEnergy.Settled(world, carrier) with { FormId = formId, FormSinceMs = now, FormUntilMs = 0, ChargeFromMs = null },
+        });
         Refresh(world, npc);
         Reschedule(world, ctx, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{power.Id}|{formId}|assumiu", PowerRealtimeSystem.SystemName);
@@ -82,19 +81,24 @@ public static class PowerForms
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    /// <summary>Sai da forma ativa (por querer ou não): ela entra em recarga e a energia volta à escala do corpo.</summary>
+    /// <summary>Grava a troca. A reserva cresce ou encolhe com a forma, mas a energia é a que havia: trocar não cria nenhuma, e o que não cabe na
+    /// reserva menor se perde.</summary>
+    private static void Wear(WorldState world, Npc npc, ExtraordinaryCarrierState carrier)
+    {
+        if (carrier.Runtime is { EnergyMilli: { } had } runtime)
+            carrier = carrier with { Runtime = runtime with { EnergyMilli = Math.Min(had, PowerEnergy.MaxMilli(world, carrier)) } };
+        PowerEnergy.Commit(world, npc, carrier);
+    }
+
+    /// <summary>Sai da forma ativa (por querer ou não): ela entra em recarga.</summary>
     internal static void Leave(WorldState world, TickContext ctx, Npc npc, string reason)
     {
         if (world.CarrierOf(npc.Id) is not { Runtime.FormId: { } formId } carrier) return;
         var found = Find(world, carrier, formId);
         long now = world.CurrentDate.TotalMilliseconds;
-        double fraction = PowerEnergy.MaxMilli(world, carrier) is > 0 and var before ? PowerEnergy.NowMilli(world, npc, carrier) / (double)before : 0;
-        var runtime = PowerEnergy.Settled(world, npc, carrier) with { FormId = null, FormSinceMs = 0, FormUntilMs = 0 };
+        var runtime = PowerEnergy.Settled(world, carrier) with { FormId = null, FormSinceMs = 0, FormUntilMs = 0 };
         runtime = PowerCasts.WithTimer(runtime, TimerKey(formId), now + (found?.Form.CooldownMs ?? 0), now);
-        carrier = carrier with { Runtime = runtime };
-        if (runtime.EnergyMilli is not null)
-            carrier = carrier with { Runtime = runtime with { EnergyMilli = (long)Math.Round(fraction * PowerEnergy.MaxMilli(world, carrier)) } };
-        world.UpsertExtraordinaryCarrier(carrier);
+        Wear(world, npc, carrier with { Runtime = runtime });
         Refresh(world, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{found?.Power.Id}|{formId}|{reason}", PowerRealtimeSystem.SystemName);
         PowerMobility.CheckHold(world, ctx, npc, hourly: false); // o voo que a forma dava acaba com ela
@@ -110,7 +114,7 @@ public static class PowerForms
         long until = form.DurationMs > 0 ? runtime.FormSinceMs + form.DurationMs : long.MaxValue;
         if (form.DrainPerSecond > 0 && PowerEnergy.DescriptorOf(world, carrier) is { } energy
             && PowerEnergy.RatePerHour(world, npc, carrier, energy) is < 0 and var rate)
-            until = Math.Min(until, now + (long)Math.Ceiling(PowerEnergy.NowMilli(world, npc, carrier) / 1000.0 / -rate * WorldMillis.PerHour));
+            until = Math.Min(until, now + (long)Math.Ceiling(PowerEnergy.NowMilli(world, carrier) / 1000.0 / -rate * WorldMillis.PerHour));
         if (until == long.MaxValue) until = 0;
         else until = Math.Max(until, now + 1);
         if (until == runtime.FormUntilMs) return;
@@ -124,7 +128,7 @@ public static class PowerForms
         if (world.CarrierOf(npc.Id) is not { Runtime: { FormId: not null } runtime } carrier || runtime.FormUntilMs != until) return;
         var form = PowerEffects.ActiveForm(world, carrier);
         bool expired = form is null || form.DurationMs > 0 && world.CurrentDate.TotalMilliseconds >= runtime.FormSinceMs + form.DurationMs;
-        if (expired || PowerEnergy.NowMilli(world, npc, carrier) <= 0) Leave(world, ctx, npc, expired ? "prazo" : "energia");
+        if (expired || PowerEnergy.NowMilli(world, carrier) <= 0) Leave(world, ctx, npc, expired ? "prazo" : "energia");
         else Reschedule(world, ctx, npc);
     }
 
@@ -171,6 +175,7 @@ public static class PowerForms
     internal static void LearnDue(WorldState world, TickContext ctx, Npc npc)
     {
         if (world.CarrierOf(npc.Id) is not { } carrier) return;
+        if (!Unlearned(world, carrier)) return;
         foreach (var (power, form) in All(world, carrier).ToList())
         {
             if (Knows(carrier, form)) continue;
@@ -189,6 +194,15 @@ public static class PowerForms
             world.UpsertExtraordinaryCarrier(carrier);
             ctx.LogEvent(WorldEventKind.PowerFormLearned, $"{npc.Id.Value}|{power.Id}|{form.Id}|{how}", PowerRealtimeSystem.SystemName);
         }
+    }
+
+    private static bool Unlearned(WorldState world, ExtraordinaryCarrierState carrier)
+    {
+        for (int i = 0; i < carrier.PowerIds.Count; i++)
+            if (PowerEffects.Find(world, carrier.PowerIds[i]) is { Forms: { } forms })
+                for (int f = 0; f < forms.Count; f++)
+                    if (!Knows(carrier, forms[f])) return true;
+        return false;
     }
 
     private static bool Taught(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, PowerLearnRule rule) => rule.Kind switch

@@ -30,10 +30,11 @@ public static class PowerCasts
     /// <see cref="PowerDescriptor.Cast"/> nem energia não muda o estado (os bytes de antes).</summary>
     internal static void Record(WorldState world, PowerDescriptor power, NpcId carrierId, NpcId targetId, CellCoord? cell, long castId, long travelMs)
     {
-        if (world.CarrierOf(carrierId) is not { } carrier || power.Cast is null && power.Energy is not { MasteryPerUse: > 0 }) return;
+        if (world.CarrierOf(carrierId) is not { } carrier || world.FindNpc(carrierId) is not { } npc || power.Cast is null && power.Energy is not { MasteryPerUse: > 0 }) return;
         long now = world.CurrentDate.TotalMilliseconds;
         var runtime = carrier.Runtime ?? new PowerRuntime();
-        if (power.Energy is { } energy) runtime = runtime with { MasteryMilli = PowerEnergy.Practice(runtime.MasteryMilli, energy.MasteryPerUse) };
+        // a reserva cresce com o domínio: acerta antes, para o tempo que passou não render na reserva nova
+        if (power.Energy is { MasteryPerUse: > 0 } energy) runtime = PowerEnergy.Settled(world, carrier) with { MasteryMilli = PowerEnergy.Practice(runtime.MasteryMilli, energy.MasteryPerUse) };
         if (power.Cast is { } cast)
         {
             runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + cast.CooldownMs, now);
@@ -43,6 +44,6 @@ public static class PowerCasts
                 casts.Add(new PowerCast(castId, power.Id, effect, now, lasts, targetId == carrierId ? null : targetId.Value, cell?.X, cell?.Y));
             runtime = runtime with { Casts = casts.Count == 0 ? null : casts };
         }
-        world.UpsertExtraordinaryCarrier(carrier with { Runtime = runtime });
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = runtime });
     }
 }

@@ -18,7 +18,7 @@ public sealed class EnergyCostMechanic : ExtraordinaryMechanic
 
     public override Result<long> CostAvailable(ExtraordinaryMechanicContext ctx, string key) =>
         key == Key && ctx.World.CarrierOf(ctx.Carrier.Id) is { } carrier && PowerEnergy.DescriptorOf(ctx.World, carrier) is not null
-            ? Result<long>.Ok(PowerEnergy.NowMilli(ctx.World, ctx.Carrier, carrier) / 1000)
+            ? Result<long>.Ok(PowerEnergy.NowMilli(ctx.World, carrier) / 1000)
             : Result<long>.Fail($"Costs: '{key}' exige um poder com o bloco Energy");
 
     public override Result<PreparedMutation> PrepareCost(ExtraordinaryMechanicContext ctx, string declaration, int amount) =>

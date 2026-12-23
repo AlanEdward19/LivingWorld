@@ -27,13 +27,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         foreach (var (state, npc) in world.LivingCarriers())
         {
             if (!npc.IsAlive || !Uses(world, state)) continue;
-            if (state.Runtime is { EnergyMilli: not null } or { ChargeFromMs: not null })
-            {
-                var settled = PowerEnergy.Settled(world, npc, state);
-                if (settled.ChargeFromMs is not null && !PowerEnergy.IsCharging(npc, state)) settled = settled with { ChargeFromMs = null };
-                world.UpsertExtraordinaryCarrier(state with { Runtime = settled });
-                PowerForms.Reschedule(world, ctx, npc);
-            }
+            PowerEnergy.Refresh(world, ctx, npc);
             PowerForms.CheckLoss(world, ctx, npc);
             PowerMobility.CheckHold(world, ctx, npc, hourly: true);
             PowerForms.LearnDue(world, ctx, npc);
@@ -46,17 +40,18 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
     {
         if (state.Runtime is not null) return true;
         for (int i = 0; i < state.PowerIds.Count; i++)
-            if (PowerEffects.Find(world, state.PowerIds[i]) is { Forms.Count: > 0 }) return true;
+            if (PowerEffects.Find(world, state.PowerIds[i]) is { Forms.Count: > 0 } or { Energy.Start: < 1 }) return true;
         return false;
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
         if (evt.Payload?.Split('|') is not [var kind, var who, var at, ..] parts || !long.TryParse(who, out long npcId) || !long.TryParse(at, out long due)) return;
-        if (world.FindNpc(new NpcId(npcId)) is not { IsAlive: true } npc) return;
+        if (world.FindNpc(new NpcId(npcId)) is not { } npc) return;
+        if (kind == "hit") PowerShots.OnHit(world, ctx, npc, parts); // o que já saiu da mão chega, mesmo que quem disparou tenha morrido
+        if (!npc.IsAlive) return;
         if (kind == "form") PowerForms.OnDue(world, ctx, npc, due);
         else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
         else if (kind == "aim") PowerShots.OnAim(world, ctx, npc, parts);
-        else if (kind == "hit") PowerShots.OnHit(world, ctx, npc, parts);
     }
 }

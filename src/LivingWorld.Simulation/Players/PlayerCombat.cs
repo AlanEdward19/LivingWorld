@@ -54,9 +54,10 @@ public static class PlayerCombat
     {
         var (ax, ay) = Where(world, a);
         var (bx, by) = Where(world, b);
-        double dx = (ax - bx) * world.Players.CellM, dy = (ay - by) * world.Players.CellM;
-        double dz = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, a) - LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, b); // ADR-0073: quem voa está longe do chão
-        return Math.Sqrt(dx * dx + dy * dy + dz * dz); // a raiz é exata (IEEE): vale na regra de determinismo
+        double dx = ax - bx, dy = ay - by;
+        double flat = Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM; // a raiz é exata (IEEE): vale na regra de determinismo
+        double dz = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, a) - LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, b);
+        return dz == 0 ? flat : Math.Sqrt(flat * flat + dz * dz); // ADR-0073: quem voa está longe do chão; no chão a conta é a de sempre
     }
 
     private static bool InReach(WorldState world, Npc a, Npc b) => MetersBetween(world, a, b) <= world.Players.StrikeReachM;
