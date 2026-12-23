@@ -15,9 +15,9 @@ ainda não tem casa (`Household.LostHome`).
 A casa nova sai pelo caminho de sempre: vaga na cidade ou obra (`BuildWorks`, `LodgingSystem`). A família no abrigo continua
 "sem casa" para quem decide moradia, mudança de cidade, bairro e metas do jogador (`LostHome`).
 
-**Quem não tem para onde fugir não foge.** Perto de alguém à beira da morte, a pessoa larga o que faz e vai embora. Sem casa, já no
-posto ou na banca, a "viagem" não tinha destino e se refazia a cada despertar, até ela morrer de sede com água consigo; a fraqueza
-dela prendia a seguinte. Agora ela segue com o que tinha escolhido (`BehaviorDecisionSystem`).
+**Quem perdeu a casa e não tem para onde fugir não foge.** Perto de alguém à beira da morte, a pessoa larga o que faz e vai embora.
+Sem casa, a "viagem" não tinha destino e se refazia a cada despertar, até ela morrer de sede com água consigo; a fraqueza dela
+prendia a seguinte. Agora ela segue com o que tinha escolhido (`BehaviorDecisionSystem`).
 
 ## Medido
 Vila de cerca de 100 pessoas, todas as casas derrubadas de uma vez, vivos um ano depois, 11 sementes (1 a 10 e 13):
@@ -35,7 +35,5 @@ Um ano depois ninguém está sem casa em nenhuma das sementes. Sem perda de casa
   galhos, que deixa passar ar, e 6 h de trabalho.
 
 ## Não entregue
-- Acolhida por parente ou vizinho: vem com o incêndio (PR #718, `FireHomes`) e deve valer para qualquer causa.
-- A família partir quando não há como reconstruir: só muda se existe outra cidade (`MigrationSystem`).
-- Quem perde também toda a comida da vila morre, com ou sem casa.
-- O abrigo não aparece no cliente nem no registro de eventos.
+- #891: acolhida por parente ou vizinho (hoje só no incêndio, PR #718), partida quando não há como reconstruir e abrigo à vista no jogo.
+- #892: quem perde também toda a comida da vila morre, com ou sem casa.
