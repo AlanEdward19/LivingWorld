@@ -38,12 +38,22 @@ public static class Encounters
     internal static bool WantsToGo(WorldState world, Npc npc, long now, bool urgentOnly)
     {
         if (Cosmos.Landings.Heading(world, npc) is { } fallen && npc.ControlledAction is null) return fallen != npc.CurrentLocation; // #697: quem já decidiu ir ver o que caiu
-        if (Current(world, npc.Id.Value) is not { } e || npc.ControlledAction is not null) return false;
-        if (e.Stage == EncounterStage.Waiting && (e.NotBeforeTick > now || (urgentOnly && !e.Urgent))) return false;
+        if (Due(world, npc, now, urgentOnly) is not { } e) return false;
         if (PlaceOf(world, e) is null || !WaterErrand.StillNeeded(world, e)) { world.EncounterBook.Remove(e); return false; }
         if (e.Stage != EncounterStage.Carrying && !WaterErrand.TakeLoad(world, npc, e, now)) return false;
         return Heading(world, npc, e) is { } to && to != npc.CurrentLocation;
     }
+
+    /// <summary>#841: a resposta que <see cref="WantsToGo"/> daria agora, sem pegar a água, começar a ida nem encerrar a que perdeu o motivo.</summary>
+    internal static bool WouldGo(WorldState world, Npc npc, long now, bool urgentOnly) =>
+        Cosmos.Landings.Heading(world, npc) is { } fallen && npc.ControlledAction is null ? fallen != npc.CurrentLocation : // #697
+        Due(world, npc, now, urgentOnly) is { } e && PlaceOf(world, e) is { } place && WaterErrand.StillNeeded(world, e)
+        && (e.Stage == EncounterStage.Carrying ? place : WaterErrand.WouldHeadTo(world, npc, e)) is { } to && to != npc.CurrentLocation;
+
+    /// <summary>A ida cuja hora é esta; nulo = nenhuma. Só leitura.</summary>
+    private static Encounter? Due(WorldState world, Npc npc, long now, bool urgentOnly) =>
+        Current(world, npc.Id.Value) is { } e && npc.ControlledAction is null
+        && !(e.Stage == EncounterStage.Waiting && (e.NotBeforeTick > now || (urgentOnly && !e.Urgent))) ? e : null;
 
     private static CellCoord? Heading(WorldState world, Npc npc, Encounter e) =>
         e.Stage == EncounterStage.Fetching ? new CellCoord(e.SourceX, e.SourceY)

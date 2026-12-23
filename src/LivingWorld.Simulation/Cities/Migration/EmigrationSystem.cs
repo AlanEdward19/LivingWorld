@@ -115,7 +115,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         npc.JoinHousehold(household.Id);
         household.BeginRelocation(destination);
         npc.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
-        ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|{destination.Value}", sourceSystem: SystemName);
+        ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|{destination.Value}|{npc.City.Value}", sourceSystem: SystemName);
     }
 
     /// <summary>Sai do mundo simulado: o dinheiro fica com quem ele deixa (um adulto da casa, senão os herdeiros); o caso
@@ -131,7 +131,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         npc.LeaveWorld(world.CurrentDate);
         world.AliveNpcIndex.OnDied(npc);
         world.ForgetHealthOf(npc.Id);
-        ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|fora", sourceSystem: SystemName);
+        ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|fora|{npc.City.Value}", sourceSystem: SystemName);
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
             home.RemoveMember(npc.Id);
