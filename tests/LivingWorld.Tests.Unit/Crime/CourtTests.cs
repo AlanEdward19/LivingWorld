@@ -432,6 +432,55 @@ public class CourtTests
     }
 
     [Fact]
+    [Trait("Speed", "Slow")]
+    public void An_outlaw_back_in_hiding_eats_and_drinks_with_the_family_as_the_days_go_by()
+    {
+        var rules = CrimeRules.Default with { Court = new CourtRules { OutlawSpottedPerDay = 0, OutlawPardonChance = 0, OutlawReturnPerYear = 0 } };
+        var (world, clock) = ScenarioRunner.Create(3, crimeRules: rules);
+        clock.Run(world, 5 * Hpd);
+        var gone = world.AliveNpcIndex.Alive.First(n => n.Spouse is { } s && n.Household is { } h && world.FindNpc(s) is { IsAlive: true } other && other.Household == h);
+        var home = world.FindHousehold(gone.Household!.Value)!;
+        var sink = new Sink();
+        Justice.Banish(world, Ctx(world, sink), gone, new CrimeCase { Id = 7, Kind = CrimeKind.Theft }, "sentenca");
+        clock.Run(world, 20 * Hpd);
+        Assert.True(CourtCustody.ReturnHidden(world, Ctx(world, sink), world.Crime!.Court!.OutlawOf(gone.Id.Value)!));
+        home.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 200);
+        home.Deposit(new ResourceType(world.EconomyRules.WaterResourceId), 200);
+
+        clock.Run(world, 10 * Hpd); // quem não bebe morre em cerca de dois dias
+
+        long now = world.CurrentDate.TotalHours;
+        Assert.True(gone.IsAlive, "o banido escondido morreu com a despensa cheia");
+        Assert.Equal(CustodyKind.Hidden, world.Crime.Court.CustodyOf(gone.Id.Value)!.Kind);
+        Assert.True(gone.ThirstAt(now) > 0 && gone.HungerAt(now) > 0);
+    }
+
+    [Fact]
+    public void Missing_food_is_not_forgotten_because_there_was_water_and_nobody_is_left_to_starve_in_custody()
+    {
+        var (world, city) = Town(new CourtRules { OutlawSpottedPerDay = 0, OutlawPardonChance = 0, PardonBond = 0, PardonRegard = 0, PardonPaid = 0 });
+        Resident(world, city, age: 70);
+        var father = Resident(world, city, age: 60);
+        var thief = Resident(world, city, father: father.Id);
+        var home = House(world, city, new CellCoord(3, 3), father, thief);
+        home.Deposit(new ResourceType(world.EconomyRules.WaterResourceId), 10); // água há, comida não
+        var sink = new Sink();
+        Justice.Banish(world, Ctx(world, sink), thief, new CrimeCase { Id = 7, Kind = CrimeKind.Theft }, "sentenca");
+        Assert.True(CourtCustody.ReturnHidden(world, Ctx(world, sink), world.Crime!.Court!.OutlawOf(thief.Id.Value)!));
+        thief.SetHunger(5, 0);
+        thief.SetThirst(5, 0);
+        CourtCustody.Hold(world, thief, 0);
+        Assert.True(world.Crime.Court.CustodyOf(thief.Id.Value)!.Unfed);
+
+        CourtSession.Daily(world, Ctx(world, sink), 1, courtDay: false); // a fome o tira do esconderijo
+        Assert.EndsWith("|reconhecido", Assert.Single(sink.Of(WorldEventKind.Arrested)).Payload);
+        CourtCustody.Hold(world, thief, 0);
+        CourtSession.Daily(world, Ctx(world, sink), 2, courtDay: false); // ninguém o sustenta na cadeia: a corte não espera o dia dela
+        Assert.EndsWith("|reincidente", sink.Of(WorldEventKind.Banished).Last().Payload);
+        Assert.Null(world.Crime.Court.CustodyOf(thief.Id.Value));
+    }
+
+    [Fact]
     public void Someone_who_really_died_never_returns_as_an_outlaw()
     {
         var (world, city) = Town();

@@ -434,7 +434,7 @@ internal static class CourtSession
         switch (held.Kind)
         {
             case CustodyKind.Awaiting when outlaw is not null:
-                if (courtDay) JudgeOutlaw(world, ctx, court, outlaw, held, rng, petition: false);
+                if (courtDay || held.Unfed) JudgeOutlaw(world, ctx, court, outlaw, held, rng, petition: false); // sem quem o sustente, não espera a corte
                 return;
             case CustodyKind.Awaiting when !world.Crime!.Cases.Exists(c => c.Id == held.CaseId && !c.Closed):
                 CourtCustody.Release(world, ctx, held, "sem_caso");
@@ -459,7 +459,7 @@ internal static class CourtSession
                 court.Custody.Remove(held);
                 return;
             case CustodyKind.Hidden:
-                if (rng.NextDouble() < rules.OutlawSpottedPerDay * (1 + CityWatch.Density(world, npc.City)))
+                if (rng.NextDouble() < rules.OutlawSpottedPerDay * (1 + CityWatch.Density(world, npc.City)) || held.Unfed) // a fome o tira do esconderijo
                     CourtCustody.Arrest(world, ctx, npc, held.CaseId, Justice.KindName(outlaw.Kind), "reconhecido");
                 else if (courtDay && rng.NextDouble() < 0.05) JudgeOutlaw(world, ctx, court, outlaw, held, rng, petition: true); // a família pede
                 return;

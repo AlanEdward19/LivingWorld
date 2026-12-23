@@ -26,9 +26,11 @@ internal static class CourtCustody
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
         var economy = world.EconomyRules;
-        if (npc.HungerAt(now) <= urgent && Feed(world, npc, held, new ResourceType(economy.FoodResourceId), now) is { } food)
+        bool hungry = npc.HungerAt(now) <= urgent, thirsty = npc.ThirstAt(now) <= urgent;
+        if (hungry || thirsty) held.Unfed = false; // basta faltar uma das duas coisas: a água de hoje não apaga a falta de comida
+        if (hungry && Feed(world, npc, held, new ResourceType(economy.FoodResourceId), now) is { } food)
             npc.SetHunger(Math.Max(npc.HungerAt(now), LivingWorld.Simulation.Objects.ObjectUse.ConsumeLevel(world, food, LivingWorld.Domain.Objects.ObjectEffectTargets.Hunger)), now);
-        if (npc.ThirstAt(now) <= urgent && Feed(world, npc, held, new ResourceType(economy.WaterResourceId), now) is { } water)
+        if (thirsty && Feed(world, npc, held, new ResourceType(economy.WaterResourceId), now) is { } water)
             npc.SetThirst(Math.Max(npc.ThirstAt(now), LivingWorld.Simulation.Objects.ObjectUse.ConsumeLevel(world, water, LivingWorld.Domain.Objects.ObjectEffectTargets.Thirst)), now);
         return true;
     }
@@ -44,8 +46,7 @@ internal static class CourtCustody
                 if (kin.City == npc.City && Take(kin.Household)) { fed = true; break; }
         if (!fed && held.Kind != CustodyKind.Hidden && world.FindActiveCity(new CityId(held.City)) is { } city)
             fed = BuyFromStall(world, city, resource, 1, now) == 1;
-        held.Unfed = !fed;
-        if (!fed) return null;
+        if (!fed) { held.Unfed = true; return null; }
         world.RecordResourceConsumed(resource, 1);
         return resource;
     }
@@ -240,6 +241,7 @@ internal static class CourtCustody
         world.AliveNpcIndex.OnBorn(npc);
         outlaw.Returns++;
         Put(world, npc, CustodyKind.Hidden, outlaw.CaseId, home.Location, null, now);
+        LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npc.Id.Value, now + 1); // sem despertar agendado ele não come nem bebe
         ctx.LogEvent(WorldEventKind.OutlawReturned,
             $"{npc.Id.Value}|{outlaw.CaseId}|{home.Id.Value}|{(now - outlaw.SinceTick) / world.Calendar.HoursPerDay}", Theft.SourceName);
         return true;
