@@ -566,7 +566,8 @@ public static class CriticalNeeds
             }
 
         // #279 (P1.3): a tarde livre. Sem nada que o corpo peça, em casa e à toa, a pessoa faz o que o dado do plano lista (TV, sofá, jornal de vagas, a louça), sorteado pelo RNG do mundo
-        if (started == 0 && !inBed && npc.CurrentAction == ActionType.Idle && HomePlan.Pastime(world, ctx, npc, nowMs) is { } pastime)
+        // #349: no turno (veio em casa consertar algo, comer, trocar de roupa) não há tarde livre: a rotina a leva de volta ao posto
+        if (started == 0 && !inBed && npc.CurrentAction == ActionType.Idle && !HomeRepair.OnShift(world, npc, nowMs) && HomePlan.Pastime(world, ctx, npc, nowMs) is { } pastime)
         {
             string said = HomePlan.SaidPastime(world, npc, pastime) ?? $"{npc.GivenName} foi fazer algo: {pastime}.";
             if (tell) { AutoNote(world, ledger, npc, catalog, nowMs, said); world.CareersChanged(); } // só o corpo conduzido conta no livro: o passatempo de cada vizinho, todo dia, empurraria os avisos que importam (conta, turno) para fora do livro

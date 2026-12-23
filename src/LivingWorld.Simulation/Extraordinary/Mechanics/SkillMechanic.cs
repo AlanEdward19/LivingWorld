@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Population.Skills;
 using LivingWorld.Simulation.Scenarios;
 
@@ -57,10 +58,7 @@ public sealed class SkillMechanic : ExtraordinaryMechanic
         if (carrier is not { IsManifested: true }) return 1;
 
         double rate = 1;
-        foreach (var effect in world.Extraordinary.Descriptors
-                     .Where(descriptor => carrier.PowerIds.Contains(descriptor.Id, StringComparer.Ordinal))
-                     .OrderBy(descriptor => descriptor.Id, StringComparer.Ordinal)
-                     .SelectMany(descriptor => descriptor.Effects))
+        foreach (var effect in PowerEffects.Of(world, carrier))
         {
             if (!LearnRate.TryParse(effect, out double multiplier)) continue;
             // Satura a cada passo: fatores finitos não podem estourar em infinito, e 0 × infinito gravaria NaN na habilidade.
