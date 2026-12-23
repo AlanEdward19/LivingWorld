@@ -71,6 +71,9 @@ média, p1/p5 (FPS no percentil 99/95 do tempo de quadro), pior quadro, travadas
 mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`; não no `stress`, cujo p1 sintético é só informativo) **e** mais da metade dos
 pares abaixo disso; queda vista é confirmada com mais N pares e o veredito sai dos 2N (exit 1; 4 com menos de 3 pares válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
 média ≥ 55 e p1 ≥ 50; praça média ≥ 60 e p1 ≥ 45; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
+**Motor diferente da ref (#683)**: se `src/`, `scenarios/` ou o build mudaram (também sem commit), a API da ref é compilada do worktree e cada
+braço roda na sua (a da ref na porta seguinte, ou `LW_STRESS_BASE_PORT`), com o mesmo período, a mesma semente e a mesma hora; na praça só anda
+o mundo do braço medido. Motor igual: uma API só. A linha `API:` e a linha do resultado dizem qual foi o caso.
 `--only city,village` escolhe cenários, `--no-house` pula a casa; limite por rodada `LW_GODOT_LIMIT_S` (180 s). Veredito, piso e leitura
 da linha testados em `scripts/test-client-stress.sh`.
 
