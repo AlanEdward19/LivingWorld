@@ -27,7 +27,8 @@ public static class DefaultVillageCentury
     public sealed record Run(
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
-        FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60);
+        FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
+        EconomyTally.Sample[]? Coin = null, long HomeWaresUnits = 0); // #168: onde está a moeda por década e o ferro vendido às casas
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -144,6 +145,8 @@ public static class DefaultVillageCentury
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: familySink is null ? counter : new BothSinks(counter, familySink));
         var control = NeutralDriftScenarioHarness.Create(seed, true);
         long start = real.CurrentDate.TotalHours;
+        var coin = new EconomyTally(real);
+        coin.SampleYear(0);
         SkillByAgeScenarioTests.Curve? skill = null;
         int children60 = 0, employed60 = 0;
         var alive = new int[CenturyYears + 1];
@@ -166,6 +169,7 @@ public static class DefaultVillageCentury
             }
             else clock.Run(real, real.Calendar.HoursPerYear);
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
+            coin.SampleYear(year);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;
@@ -189,7 +193,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60);
+            skill, children60, employed60, coin.Samples.ToArray(), real.PurchaseTally.HomeWaresUnits);
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>

@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Economy.Circulation;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Unit.Economy;
 
@@ -63,6 +64,23 @@ public sealed class CirculationTests
         Assert.NotEmpty(bought);
         Assert.All(bought, e => Assert.True(long.Parse(e.Payload.Split('|')[4]) >= long.Parse(e.Payload.Split('|')[3])));
         Assert.DoesNotContain(off.Sink.Events, e => e.Kind == WorldEventKind.HomeWaresBought);
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_twenty_seeds_the_forge_sells_to_houses_and_the_control_never_does()
+    {
+        const int Seeds = 20, Needed = 18, Months = 3;
+        var arms = ParallelSeeds.Map(1, Seeds, seed =>
+        {
+            var on = Create(ScenarioRunner.DefaultEconomyRules.Circulation, seed);
+            var off = Create(null, seed);
+            on.Clock.Run(on.World, Months * Month);
+            off.Clock.Run(off.World, Months * Month);
+            return (On: on.World.PurchaseTally.HomeWaresUnits, Off: off.World.PurchaseTally.HomeWaresUnits);
+        });
+        Assert.True(arms.Count(a => a.On > 0) >= Needed, string.Join(",", arms.Select(a => a.On)));
+        Assert.All(arms, a => Assert.Equal(0, a.Off));
     }
 
     [Fact]
