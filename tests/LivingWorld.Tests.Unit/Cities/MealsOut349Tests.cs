@@ -10,7 +10,6 @@ using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
-using LivingWorld.Simulation.Snapshot;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
