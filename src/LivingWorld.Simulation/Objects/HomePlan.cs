@@ -276,12 +276,13 @@ public static class HomePlan
     }
 
     /// <summary>As necessidades que o plano pressiona agora (o hábito cuja janela está aberta e ainda não foi cumprida hoje; a antecipação do turno que vem), com o nível abaixo do qual elas pesam. É o único caminho do plano para a
-    /// decisão: a utilidade do mundo e o <c>OnWake</c> do sandbox consomem a mesma lista (quem chama a guarda e usa índice: a lista não deve ser percorrida com foreach). Vazia sem plano ou sem catálogo de necessidades.</summary>
-    public static IReadOnlyList<Pressure> Pressures(WorldState world, Npc npc, long nowMs)
+    /// decisão: a utilidade do mundo e o <c>OnWake</c> do sandbox consomem a mesma lista (quem chama a guarda e usa índice: a lista não deve ser percorrida com foreach). Vazia sem plano ou sem catálogo de necessidades.
+    /// <paramref name="awake"/> (#961): conta os hábitos também de quem ainda está na cama: é a pergunta de quem vai se levantar e sair.</summary>
+    public static IReadOnlyList<Pressure> Pressures(WorldState world, Npc npc, long nowMs, bool awake = false)
     {
         if (npc.ExtraNeeds is null || Of(world) is not { } plan) return NoPressure;
         List<Pressure>? list = null;
-        if (plan.Habits.Count > 0 && npc.CurrentAction != ActionType.Sleep && !RestedWake.NightWake(world, npc, nowMs)) // #361: de pé na madrugada, antes da hora dela, o dia não começou: o hábito (o café da manhã) espera
+        if (plan.Habits.Count > 0 && (awake || npc.CurrentAction != ActionType.Sleep) && !RestedWake.NightWake(world, npc, nowMs)) // #361: de pé na madrugada, antes da hora dela, o dia não começou: o hábito (o café da manhã) espera
         {
             var windows = Windows(world, npc, plan, nowMs);
             for (int hi = 0; hi < plan.Habits.Count; hi++)
@@ -416,9 +417,9 @@ public static class HomePlan
     }
 
     /// <summary>A hora do hábito ou a janela de antes do turno chegou e alguma necessidade pressionada está abaixo da linha: quem está fora de casa (passeio, largo) volta para ela, como quem olha o relógio e vai jantar.</summary>
-    public static bool CallsHome(WorldState world, Npc npc, long nowMs)
+    public static bool CallsHome(WorldState world, Npc npc, long nowMs, bool awake = false)
     {
-        var list = Pressures(world, npc, nowMs);
+        var list = Pressures(world, npc, nowMs, awake);
         for (int i = 0; i < list.Count; i++)
             if ((HomeLife.Value(world, npc, list[i].Need, nowMs) ?? 100) < list[i].Line && !HomeLife.HomeCannotServe(world, npc, list[i].Need)) return true; // #495: só o que a casa atende agora
         return false;

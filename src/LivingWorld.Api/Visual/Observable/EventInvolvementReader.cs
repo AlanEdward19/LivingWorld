@@ -7,7 +7,7 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Api.Visual.Observable;
 
 /// <summary>Lê os envolvidos de um evento do payload que o motor já grava (formato documentado em <see cref="WorldEventKind"/>).
-/// Só leitura; evento sem formato conhecido cai no primeiro campo numérico como sujeito (o mesmo critério da posição).</summary>
+/// Só leitura; evento sem leitura própria aqui traz a primeira pessoa que o motor vê nele (<c>EventPeople</c>), ou ninguém.</summary>
 public static class EventInvolvementReader
 {
     public static EventInvolved Read(WorldState world, WorldEvent evt)
@@ -82,7 +82,7 @@ public static class EventInvolvementReader
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
-            _ => new(SubjectId: L(0)),
+            _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
     }
 
