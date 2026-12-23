@@ -71,7 +71,7 @@ func _owners(store: RefCounted, except_id: int) -> Dictionary:
 
 
 func test_no_window_on_a_wall_shared_with_another_building_and_the_others_stay() -> void:
-	var store := Towns._town(913, 2, 6, false)
+	var store := Towns._town(913, 2, 6, true)
 	var renderer := BuildingRenderer.new()
 	tree.root.add_child(renderer)
 	renderer.rebuild(store)
@@ -80,6 +80,8 @@ func test_no_window_on_a_wall_shared_with_another_building_and_the_others_stay()
 	var blind := 0
 	var kept := 0
 	for id in store.buildings:
+		if not store.buildings[id].has("walls"):
+			continue # servidor antigo, a parede é a célula: de dentro não há janela
 		var all := _windows(alone, store.buildings[id])
 		var expected := _open_side(all, _owners(store, id))
 		var got := _windows(beside, store.buildings[id])
