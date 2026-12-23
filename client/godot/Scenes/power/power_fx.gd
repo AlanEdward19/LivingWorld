@@ -6,6 +6,7 @@ const Grid := preload("res://Scenes/grid.gd")
 
 const FADE_IN := 0.14
 const FADE_OUT := 0.32
+const CALM_LIGHT := 0.95 ## com "Reduzir clarões" a luz na rua não passa do que uma aura acende
 
 var id := 0
 var data: Dictionary
@@ -101,5 +102,6 @@ func show_light(at: Vector3, energy: float, reach: float) -> void:
 	if light == null:
 		return
 	light.position = at
-	light.light_energy = energy * float(data.light) * layer.flash_scale()
+	var lit: float = energy * float(data.light) * layer.flash_scale()
+	light.light_energy = minf(lit, CALM_LIGHT) if layer.calm else lit
 	light.omni_range = reach

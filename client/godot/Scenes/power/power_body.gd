@@ -11,6 +11,7 @@ const KINDLE := preload("res://shaders/power/kindle.gdshader")
 
 const GROW_S := 0.55 ## a troca de tamanho e o cabelo que sobe passam um pouco do ponto e assentam
 const FLASH_S := 0.6
+const CALM_BURN := 0.3 ## com "Reduzir clarões" a energia no corpo não passa deste brilho (acima de 1 seria o branco)
 const EXIT_S := 0.24 ## da pose de poder de volta à de sempre
 const SKIN_MIX := 0.65 ## quanto o `tint` cobre a pele
 const CAPE_CLEAR := 0.045 ## a barra da capa nunca chega mais perto do chão que isto
@@ -55,6 +56,7 @@ var _base_eye: Variant = null
 var _pulse := 0.0
 var _last_at := Vector3.INF
 var _speed := 0.0
+var calm := false ## "Reduzir clarões": a troca de forma acende só o contorno (o diretor a acerta a cada quadro)
 
 
 func _init(actor) -> void:
@@ -273,6 +275,8 @@ func step(dt: float) -> void:
 			_actor._hair_mesh.scale = Vector3(1.0, lerpf(0.45, 1.0, up), 1.0)
 	_flash = maxf(0.0, _flash - dt / FLASH_S)
 	var burn := maxf(heat, 0.0) if _flash <= 0.0 else 2.0 * _flash * _flash
+	if calm:
+		burn = minf(burn, CALM_BURN) # só o contorno, sem o branco
 	if burn > 0.004:
 		_cover(burn)
 	elif not _covered.is_empty():

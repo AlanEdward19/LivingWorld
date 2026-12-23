@@ -256,3 +256,31 @@ func test_a_full_house_drops_the_farthest_and_never_the_player() -> void:
 		check(fx.parts.size() >= 1, "ninguém fica sem desenho")
 	body.free()
 	layer.free()
+
+
+## Revisão do #698, D2: ligar "Reduzir clarões" vale para o que já está aceso e para o baque do pouso, sem tocar outro efeito.
+func test_calm_turned_on_midway_reaches_what_is_already_lit_and_the_landing() -> void:
+	var layer = _layer()
+	var on := [false]
+	layer.calm_of = func() -> bool: return on[0]
+	var shakes: Array = []
+	layer.shake_cb = func(amount: float) -> void: shakes.append(amount)
+	layer.thump(Vector3.ZERO, 0.4)
+	eq(shakes.size(), 1, "o pouso treme")
+	var aura = layer.find(layer.play("aura-brasa", {"from": Vector3.ZERO, "loop": true}))
+	_run(layer, 1.0)
+	var bright: float = (_param(aura.parts[0], "fx") as Vector4).w
+	on[0] = true
+	layer.advance(1.0 / 60.0)
+	check((_param(aura.parts[0], "fx") as Vector4).w < bright * 0.8, "a aura acesa baixa no quadro seguinte (%.2f, era %.2f)" % [(_param(aura.parts[0], "fx") as Vector4).w, bright])
+	layer.clear()
+	layer.thump(Vector3.ZERO, 0.4)
+	eq(shakes.size(), 1, "e o pouso não treme mais, mesmo sem efeito nenhum na tela")
+	var peak := 0.0
+	layer.play("estouro-solar", {"from": Vector3.ZERO})
+	for i in 20:
+		layer.advance(1.0 / 60.0)
+		for lamp in layer._lights:
+			peak = maxf(peak, lamp.light_energy if lamp.visible else 0.0)
+	check(peak < 1.0, "a explosão não acende a rua num clarão (%.2f)" % peak)
+	layer.free()

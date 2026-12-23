@@ -184,3 +184,34 @@ func test_dressing_again_never_makes_the_hair_grow() -> void:
 	actor.power.wear({}, true)
 	check(is_equal_approx(actor._hair_mesh.scale.y, plain), "e a forma sai sem deixar resto")
 	actor.free()
+
+
+## Revisão do #698, D1: com "Reduzir clarões" a troca de forma acende só o contorno, sem chegar ao branco, e a opção vale no meio da troca.
+func test_calm_keeps_the_change_of_form_from_flashing_white() -> void:
+	const Director := preload("res://Scenes/power/power_director.gd")
+	const Layer := preload("res://Scenes/power/power_layer.gd")
+	for midway in [false, true]:
+		var layer := Layer.new()
+		layer.catalog = Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/power_presentation.json")))
+		var on := [not midway]
+		layer.calm_of = func() -> bool: return on[0]
+		tree.root.add_child(layer)
+		layer.process_mode = Node.PROCESS_MODE_DISABLED
+		var director := Director.new(layer)
+		var actor := _actor(true)
+		director.observe(1, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 1.0, "energy_max": 1.0, "casts": [], "air": {}}, 0.0)
+		director.observe(1, actor, {"manifested": true, "form": "solar", "charge": 0.0, "energy": 1.0, "energy_max": 1.0, "casts": [], "air": {}}, 0.0)
+		var peak := 0.0
+		for i in 60:
+			director.step(1.0 / 60.0)
+			actor.advance(1.0 / 60.0)
+			var heat: float = actor.power._overlay.get_shader_parameter("heat") if actor.power._overlay != null and not actor.power._covered.is_empty() else 0.0
+			if i == 2 and midway:
+				check(heat > 1.0, "sem a opção, a troca chega ao branco (%.2f)" % heat)
+				on[0] = true
+			elif i > 2 or not midway:
+				peak = maxf(peak, heat)
+		check(peak > 0.0 and peak <= 0.35, "%s: só o contorno (%.2f)" % ["ligada no meio" if midway else "ligada antes", peak])
+		director.clear()
+		actor.free()
+		layer.free()

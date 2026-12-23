@@ -20,7 +20,7 @@ static func step(fx, _dt: float) -> void:
 	var after: float = clampf((k - SWAP) / (1.0 - SWAP), 0.0, 1.0)
 	var chest: Vector3 = fx.feet + Vector3(0, fx.tall * 0.6, 0)
 	var burst: bool = k >= SWAP
-	var bright: float = 0.35 if fx.layer.calm else 1.0
+	var bright: float = fx.layer.burst_scale()
 	if burst and not fx.landed:
 		fx.landed = true
 		fx.layer.impact(fx, chest)

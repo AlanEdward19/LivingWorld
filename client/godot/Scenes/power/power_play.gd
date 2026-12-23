@@ -74,6 +74,8 @@ func _process(delta: float) -> void:
 		release()
 	var now: Dictionary = live.call()
 	view.flying = _flies(now) and _flight() != ""
+	if not _flies(now):
+		_steering = 0 # pousou com a tecla segurada: o próximo voo começa solto
 	if not now.is_empty() and now != _last_live:
 		# a forma ou um uso novo mudam a lista (recarga, poder da forma); a energia que corre não pede releitura
 		if now.form != _last_live.get("form", "") or now.casts.size() != (_last_live.get("casts", []) as Array).size():
@@ -180,7 +182,10 @@ func steer(way: int) -> void:
 	if way == _steering:
 		return
 	_steering = way
+	await _turn()
 	var id := _flight()
+	if _steering != way or id == "":
+		return # a tecla já mudou (ou o voo acabou) enquanto o outro pedido voltava
 	var goal: float = _height() if way == 0 else (float(view.find(id).max_height_m) if way > 0 else 0.0)
 	await _ask(func(): return await api.player_power_use(hud.player_id, id, -1, null, goal), way == 0)
 
@@ -206,11 +211,20 @@ func _flight() -> String:
 
 func charge(on: bool) -> void:
 	_charging = on
+	await _turn()
+	if _charging != on:
+		return
 	await _ask(func(): return await api.player_power_charge(hud.player_id, on), not on)
 
 
 func change_form(id: String) -> void:
 	await _ask(func(): return await api.player_power_form(hud.player_id, id))
+
+
+## A tecla segurada espera a vez dela: o pedido no ar volta antes, e a ordem de apertar e soltar é a mesma no motor.
+func _turn() -> void:
+	while _busy and is_inside_tree():
+		await get_tree().process_frame
 
 
 ## Um pedido por vez (soltar a carga nunca é descartado). A resposta traz a lista nova; a recusa aparece no painel.

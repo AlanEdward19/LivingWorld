@@ -416,6 +416,7 @@ func set_interior_hidden(ids: Dictionary) -> void:
 ## #249: quem sai do escopo some do desenho na hora, mas o boneco (articulado, com muitas peças) só é liberado aos poucos.
 const REAP_PER_FRAME := 5
 var _dying: Array = []
+var powers_wanted := Callable() ## #692: cenário sem `Presentation`: cria o diretor na primeira vez que alguém voa
 var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
 
 
@@ -490,6 +491,9 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
+		powers_wanted.call() # reaplica quem está na cena, este corpo também
+		return
 	if powers != null: # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
 		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
 		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():

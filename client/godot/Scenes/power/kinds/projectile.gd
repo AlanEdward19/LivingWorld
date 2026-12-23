@@ -40,7 +40,7 @@ static func step(fx, _dt: float) -> void:
 		fx.clock(0, k, born)
 	else: # o orbe vira o clarão
 		fx.p0(0, Vector4(1.0, r * (4.0 + 4.5 * after), 0.4, 0.0))
-		fx.clock(0, after, 1.0 - smoothstep(0.35, 1.0, after))
+		fx.clock(0, after, (1.0 - smoothstep(0.35, 1.0, after)) * fx.layer.burst_scale())
 	var tail: float = minf(line.length() * k, r * 11.0 + 0.4) # a cauda é um feixe curto que afina para trás
 	var back: Vector3 = -line.normalized() * tail
 	fx.put(1, at)

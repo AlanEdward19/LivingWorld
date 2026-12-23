@@ -32,8 +32,15 @@ static func load_into(app, mine: int) -> void:
 static func attach(app, catalog) -> void:
 	detach(app)
 	app.player_hud.powers_changed = func(has: bool) -> void: _player_panel(app, has)
-	if catalog.is_empty():
+	if catalog.is_empty(): # nada nasce até alguém sair do chão por poder
+		app.world_view.npcs.powers_wanted = func() -> void: _build(app, catalog)
 		return
+	_build(app, catalog)
+	if not FrameCost.unbounded_slices:
+		_warm(app)
+
+
+static func _build(app, catalog) -> void:
 	var layer := PowerLayer.new()
 	layer.catalog = catalog
 	layer.ground_at = app.world_view.ground_at
@@ -46,23 +53,24 @@ static func attach(app, catalog) -> void:
 	layer.calm_of = func() -> bool: return app.settings != null and app.settings.reduce_flash
 	layer.daylight = func() -> float: return app.day_cycle.daylight()
 	app.world_view.add_child(layer)
-	var sound := PowerSound.new()
-	sound.name = "PowerSound"
-	sound.setup(layer)
-	layer.add_child(sound)
+	if not catalog.is_empty():
+		var sound := PowerSound.new()
+		sound.name = "PowerSound"
+		sound.setup(layer)
+		layer.add_child(sound)
 	var director := PowerDirector.new(layer)
 	director.node_of = func(id: int) -> Variant: return app.world_view.npc_nodes.get(id)
-	director.roof_of = func(id: int, from: Vector3, to: Vector3) -> Variant: return Room.hook(app.world_view.building_nodes.get(id), from, to)
+	director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread(app.world_view.building_nodes, id, path, wish)
 	director.solids_of = func(at: Vector3, reach: float) -> Array: return Room.around(at, reach, app.world_view.building_nodes, app.world_view.npcs.room)
 	app.world_view.npcs.powers = director
 	app.power_layer = layer
 	for id in app.world_view.npc_nodes: # quem já estava na cena
 		app.world_view.npcs.apply_observable(id)
-	if not FrameCost.unbounded_slices:
-		_warm(app)
 
 
 static func detach(app) -> void:
+	if app.world_view.npcs != null:
+		app.world_view.npcs.powers_wanted = Callable()
 	if app.world_view.npcs != null and app.world_view.npcs.powers != null:
 		app.world_view.npcs.powers.clear()
 		app.world_view.npcs.powers = null

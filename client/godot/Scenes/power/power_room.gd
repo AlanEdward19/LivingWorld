@@ -2,13 +2,13 @@ extends RefCounted
 ## #692: o espaço em volta de quem está em pose de poder. As poses são largas (punho adiante no voo, braços abertos ao planar) e o motor só
 ## guarda o centro do corpo: aqui o desenho é empurrado para o lado de onde o corpo está, para nada entrar em parede, telhado, cerca ou
 ## poste, e o fio acha a borda do prédio em que prende. Só desenho, funções puras; quem não está em pose de poder não passa por aqui.
-## Um sólido é [AABB, feitio, miolo]: SQUARE = bloco reto; ALONG_X e ALONG_Z = telhado de duas águas com a cumeeira nesse eixo; FLAT = telhado
-## sem elas. Miolo é a parte de que se decide o lado de fora: o corpo debaixo do beiral está fora da casa.
+## Um sólido é [AABB, feitio, miolo, águas]: SQUARE = bloco reto; ROOF = telhado, com as águas tiradas da malha desenhada (qualquer feitio sem
+## reentrância). Miolo é a parte de que se decide o lado de fora: o corpo debaixo do beiral está fora da casa.
 
 const Grid := preload("res://Scenes/grid.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 
-enum {SQUARE, ALONG_X, ALONG_Z, FLAT}
+enum {SQUARE, ROOF}
 
 const PASSES := 4 ## canto: empurrado de uma parede pode cair na outra
 const SKIN := 0.012 ## u de folga até a superfície
@@ -18,23 +18,54 @@ const TRIM := 0.03 ## u: rodapé, friso e peitoril saem isto da parede
 const HOOK_OUT := 0.03 ## u: o fio prende rente, por fora
 const HOOK_DOWN := 0.05 ## u abaixo do beiral
 const HOOK_STEP := 0.5
+const GRAZE := 0.02 ## u: o fio que só raspa a quina não a atravessa
 
 
-## Os sólidos de um prédio desenhado (guardados no nó): as paredes por faixa de células e o telhado.
+## Os sólidos de um prédio desenhado (guardados no nó): as paredes por faixa de células e cada peça do telhado que está na tela.
 static func solids_of(node: Node) -> Array:
 	if node.has_meta("power_solids"):
 		return node.get_meta("power_solids")
 	var out: Array = []
 	var roof: Dictionary = node.get_meta("roof", {})
 	if not roof.is_empty():
-		var top: float = roof.base
+		var walls: Array[AABB] = []
 		for strip: Rect2i in strips(roof.cells):
-			var wall := AABB(Vector3(strip.position.x, 0, strip.position.y), Vector3(strip.size.x, top, strip.size.y))
-			out.append([wall.grow(TRIM), SQUARE, wall])
-			var eave: float = roof.eave
-			out.append([AABB(Vector3(strip.position.x - eave, top, strip.position.y - eave), Vector3(strip.size.x + eave * 2.0, roof.pitch, strip.size.y + eave * 2.0)),
-				(ALONG_X if strip.size.x < strip.size.y else ALONG_Z) if roof.gable else FLAT, wall]) # o `PrismMesh` do jogo: cumeeira ao longo do lado curto
+			var wall := AABB(Vector3(strip.position.x, 0, strip.position.y), Vector3(strip.size.x, roof.base, strip.size.y))
+			walls.append(wall)
+			out.append([wall.grow(TRIM), SQUARE, wall, []])
+		for tile in roof.tiles:
+			out.append(_roof(tile[0], tile[1], walls))
 	node.set_meta("power_solids", out)
+	return out
+
+
+static func _roof(mesh: Mesh, at: Transform3D, walls: Array[AABB]) -> Array:
+	var box: AABB = at * mesh.get_aabb()
+	var core := box
+	var middle := box.get_center()
+	for wall in walls:
+		if wall.has_point(Vector3(middle.x, 0.01, middle.z)):
+			core = AABB(Vector3(maxf(wall.position.x, box.position.x), 0, maxf(wall.position.z, box.position.z)), Vector3.ZERO)
+			core.size = Vector3(minf(wall.end.x, box.end.x) - core.position.x, wall.end.y, minf(wall.end.z, box.end.z) - core.position.z)
+	var planes: Array[Plane] = []
+	for face in slopes(mesh, at):
+		if face.normal.y > 0.999: # laje: vale o ponto mais alto dela (a platibanda)
+			return [box, ROOF, core, []]
+		if not planes.any(func(known: Plane) -> bool: return known.is_equal_approx(face.plane)):
+			planes.append(face.plane)
+	return [box, ROOF, core, planes]
+
+
+## As faces de cima de um telhado desenhado: [{plane, normal, points}], no espaço do prédio.
+static func slopes(mesh: Mesh, at: Transform3D) -> Array:
+	var out: Array = []
+	var v := mesh.get_faces()
+	for i in range(0, v.size(), 3):
+		var points := [at * v[i], at * v[i + 1], at * v[i + 2]]
+		var normal: Vector3 = (points[2] - points[0]).cross(points[1] - points[0]) # no Godot a frente é horária
+		if normal.length_squared() > 1e-10 and normal.normalized().y > 0.05:
+			normal = normal.normalized()
+			out.append({"plane": Plane(normal, normal.dot(points[0])), "normal": normal, "points": points})
 	return out
 
 
@@ -66,7 +97,10 @@ static func around(at: Vector3, reach: float, buildings: Dictionary, room = null
 	for node: Node in buildings.values():
 		var shell: AABB = node.get_meta("shell", AABB())
 		if shell.size.y > 0.0 and at.x > shell.position.x - reach and at.x < shell.end.x + reach and at.z > shell.position.z - reach and at.z < shell.end.z + reach:
-			out.append_array(solids_of(node))
+			for solid in solids_of(node):
+				var box: AABB = solid[0]
+				if at.x > box.position.x - reach and at.x < box.end.x + reach and at.z > box.position.z - reach and at.z < box.end.z + reach:
+					out.append(solid)
 	if room == null:
 		return out
 	var cell := Grid.to_cell(at)
@@ -87,7 +121,7 @@ static func around(at: Vector3, reach: float, buildings: Dictionary, room = null
 
 static func _standing(rect: Rect2, height: float) -> Array:
 	var box := AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y))
-	return [box, SQUARE, box]
+	return [box, SQUARE, box, []]
 
 
 ## O quanto deslocar os trechos `bones` ([a, b, raio] no mundo) para nenhum entrar num sólido, voltando para o lado de `home` (onde o motor tem o
@@ -142,51 +176,108 @@ static func _out_of(home: Vector3, bones: Array, moved: Vector3, solid: Array) -
 	return {"-x": Vector3(-by, 0, 0), "+x": Vector3(by, 0, 0), "-z": Vector3(0, 0, -by), "+z": Vector3(0, 0, by), "up": Vector3(0, by, 0)}[best]
 
 
-## A altura do sólido sob o trecho: o bloco, ou a água do telhado no ponto mais alto dele.
+## A altura do sólido sob o trecho: o bloco, ou o ponto mais alto das águas do telhado ao longo dele.
 static func _top(solid: Array, a: Vector3, b: Vector3) -> float:
 	var box: AABB = solid[0]
-	if solid[1] == SQUARE or solid[1] == FLAT:
+	var planes: Array = solid[3]
+	if planes.is_empty():
 		return box.end.y
-	var center := box.get_center()
-	var half: float = (box.size.z if solid[1] == ALONG_X else box.size.x) * 0.5
-	var from: float = (a.z - center.z) if solid[1] == ALONG_X else (a.x - center.x)
-	var to: float = (b.z - center.z) if solid[1] == ALONG_X else (b.x - center.x)
-	var near := 0.0 if from * to < 0.0 else minf(absf(from), absf(to))
-	return box.position.y + box.size.y * clampf(1.0 - near / half, 0.0, 1.0)
+	var best := maxf(_under(planes, a), _under(planes, b))
+	if a.x != b.x or a.z != b.z:
+		for i in planes.size(): # a mais alta de um telhado sem reentrância está numa ponta do trecho ou onde duas águas se encontram
+			for j in i:
+				var from := _height(planes[i], a) - _height(planes[j], a)
+				var to := _height(planes[i], b) - _height(planes[j], b)
+				if from * to < 0.0:
+					best = maxf(best, _under(planes, a.lerp(b, from / (from - to))))
+	return clampf(best, box.position.y, box.end.y)
 
 
-## Onde o fio prende no prédio: na borda do beiral, por fora, no ponto que melhor serve ao caminho de `from` a `to` e que se vê de `from`
-## sem atravessar o próprio prédio. Nulo se o nó não é um prédio desenhado.
-static func hook(node, from: Vector3, to: Vector3) -> Variant:
-	if node == null or (node.get_meta("roof", {}) as Dictionary).is_empty():
-		return null
-	var roof: Dictionary = node.get_meta("roof")
-	var y: float = roof.base - HOOK_DOWN
-	var middle := from.lerp(to, 0.5)
-	var best: Variant = null
-	var cost := INF
-	var rects := strips(roof.cells)
-	for rect: Rect2i in rects:
-		for i in 4:
-			var out: Vector2i = SwingRoom.DIRS[i]
-			var corner := Vector2(rect.position) + Vector2(rect.size) * 0.5 + Vector2(rect.size) * 0.5 * Vector2(out)
-			var along := Vector2(absf(out.y), absf(out.x))
-			var length: float = (Vector2(rect.size) * along).length()
-			var steps := maxi(1, roundi(length / HOOK_STEP))
-			for k in steps + 1:
-				var p := corner + along * length * (float(k) / steps - 0.5)
-				if roof.cells.has(Vector2i((p + Vector2(out) * 0.1).floor())):
-					continue # face interna de um prédio em L
-				var at := Vector3(p.x + out.x * (TRIM + HOOK_OUT), y, p.y + out.y * (TRIM + HOOK_OUT))
-				var c := at.distance_to(middle) + (0.0 if _sees(from, at, rects, y) else 1000.0)
-				if c < cost:
-					cost = c
-					best = at
-	return best
+static func _height(plane: Plane, at: Vector3) -> float:
+	return (plane.d - plane.normal.x * at.x - plane.normal.z * at.z) / plane.normal.y
 
 
-static func _sees(from: Vector3, at: Vector3, rects: Array[Rect2i], top: float) -> bool:
-	for rect in rects:
-		if AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, top + HOOK_DOWN, rect.size.y)).intersects_segment(from, at) != null:
+static func _under(planes: Array, at: Vector3) -> float:
+	var low := INF
+	for plane: Plane in planes:
+		low = minf(low, _height(plane, at))
+	return low
+
+
+## O trecho de `a` a `b` passa por dentro do sólido (mais que um triz)?
+static func crosses(solid: Array, a: Vector3, b: Vector3) -> bool:
+	var box: AABB = solid[0]
+	if not box.has_point(a) and box.intersects_segment(a, b) == null:
+		return false
+	var sides: Array = [Plane(Vector3.RIGHT, box.end.x), Plane(Vector3.LEFT, -box.position.x), Plane(Vector3.UP, box.end.y), Plane(Vector3.DOWN, -box.position.y),
+		Plane(Vector3.BACK, box.end.z), Plane(Vector3.FORWARD, -box.position.z)]
+	var from := 0.0
+	var to := 1.0
+	for side: Plane in sides + solid[3]:
+		var one := side.distance_to(a)
+		var two := side.distance_to(b)
+		if one > 0.0 and two > 0.0:
 			return false
-	return true
+		if one > 0.0:
+			from = maxf(from, one / (one - two))
+		elif two > 0.0:
+			to = minf(to, one / (one - two))
+	return (to - from) * a.distance_to(b) > GRAZE
+
+
+static func blocked(a: Vector3, b: Vector3, solids: Array) -> bool:
+	return solids.any(func(solid: Array) -> bool: return crosses(solid, a, b))
+
+
+## O fio de quem vai por `path` (os pontos de onde ele sai, do lançamento ao pouso) até o prédio `id`: {at, solids}. `wish` = o ponto que o motor
+## escolheu, rente por fora; vale se o fio inteiro fica livre dele até o fim do caminho. Senão, o ponto da borda mais perto dele que se vê
+## de todo o caminho (ou do maior pedaço). Vazio se o prédio não está na cena.
+static func thread(buildings: Dictionary, id: int, path: Array, wish: Variant = null) -> Dictionary:
+	var node: Node = buildings.get(id)
+	if node == null or (node.get_meta("roof", {}) as Dictionary).is_empty():
+		return {}
+	var room: AABB = node.get_meta("shell", AABB())
+	for p: Vector3 in path:
+		room = room.expand(p)
+	var solids: Array = []
+	for other: Node in buildings.values():
+		if room.intersects(other.get_meta("shell", AABB())):
+			solids.append_array(solids_of(other))
+	var goal: Vector3 = wish if wish != null else (path[0] as Vector3).lerp(path[-1], 0.5)
+	var spots := _edges(node, wish)
+	if wish != null:
+		spots.append(wish)
+	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(goal) < b.distance_squared_to(goal))
+	var best: Variant = null
+	var fewest := path.size() + 1
+	for at: Vector3 in spots:
+		var hidden := path.filter(func(p: Vector3) -> bool: return blocked(p, at, solids)).size()
+		if hidden < fewest:
+			fewest = hidden
+			best = at
+			if hidden == 0:
+				break
+	return {"at": best, "solids": solids}
+
+
+## Onde um fio pode prender no prédio, por fora: no alto da parede, sob o beiral, e na ponta do beiral.
+static func _edges(node: Node, wish: Variant) -> Array:
+	var roof: Dictionary = node.get_meta("roof")
+	var out: Array = []
+	var high: float = roof.base - HOOK_DOWN
+	if wish != null:
+		high = minf(high, wish.y)
+	for solid in solids_of(node):
+		var box: AABB = solid[2] if solid[1] == SQUARE else solid[0]
+		var y: float = high if solid[1] == SQUARE else box.position.y + 0.02
+		var gap: float = TRIM + HOOK_OUT if solid[1] == SQUARE else HOOK_OUT
+		var center := Vector2(box.get_center().x, box.get_center().z)
+		for dir: Vector2i in SwingRoom.DIRS:
+			var half := Vector2(box.size.x, box.size.z) * 0.5
+			var along := Vector2(absf(dir.y), absf(dir.x)) * half
+			var steps := maxi(1, roundi(along.length() * 2.0 / HOOK_STEP))
+			for k in steps + 1:
+				var p := center + Vector2(dir) * (half + Vector2.ONE * gap) + along * (2.0 * k / steps - 1.0)
+				if not roof.cells.has(Vector2i(p.floor())): # face interna de um prédio em L
+					out.append(Vector3(p.x, y, p.y))
+	return out

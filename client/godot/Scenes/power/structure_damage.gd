@@ -1,9 +1,9 @@
 extends RefCounted
 ## #692 (ADR-0075): o prédio ferido por poder. O motor diz quanto da estrutura está destruído (`damagePm`, milésimos); aqui viram trincas,
-## fuligem e buracos na parede e no telhado e entulho rente ao pé dela. Só o prédio ferido ganha malhas (parede, telhado, entulho), refeitas
-## quando o degrau muda; nada roda por quadro. O mesmo prédio tem sempre as mesmas feridas (semente = id).
+## fuligem e buracos na parede e no telhado e entulho rente ao pé dela. Só o prédio ferido ganha peças (parede, telhado, entulho); quando o
+## degrau muda trocam só as malhas (quem guarda as peças do prédio segue com as mesmas); nada roda por quadro. O mesmo prédio tem sempre as mesmas feridas (semente = id).
 
-const Grid := preload("res://Scenes/grid.gd")
+const Room := preload("res://Scenes/power/power_room.gd")
 const WOUND := preload("res://shaders/power/structure_wound.gdshader")
 const NODE := "Damage"
 const STEPS := 8 ## degraus de desenho entre inteiro e destruído
@@ -21,29 +21,34 @@ static func level(state: Dictionary) -> int:
 	return clampi(ceili(float(state.get("damage_pm", 0)) * STEPS / 1000.0), 0, STEPS)
 
 
-## Veste (ou despe) o prédio já desenhado; de graça quando o degrau é o mesmo.
-static func dress(node: Node3D, state: Dictionary, colors: Dictionary = {}) -> void:
+## Veste (ou despe) o prédio já desenhado; de graça quando o degrau é o mesmo. Verdadeiro = nasceram peças (quem o vê translúcido as acerta).
+static func dress(node: Node3D, state: Dictionary, colors: Dictionary = {}) -> bool:
 	var now := level(state)
 	if node == null or int(node.get_meta("damage", 0)) == now:
-		return
+		return false
 	node.set_meta("damage", now)
-	var old := node.get_node_or_null(NODE)
-	if old != null:
-		node.remove_child(old)
-		old.queue_free()
+	var root := node.get_node_or_null(NODE) as Node3D
 	if now == 0 or not node.has_meta("roof"):
-		return
-	var root := Node3D.new()
-	root.name = NODE
+		if root != null:
+			node.remove_child(root)
+			root.queue_free()
+		return false
+	var born := root == null
+	if born:
+		root = Node3D.new()
+		root.name = NODE
+		for part in [["Wall", _skin_material()], ["Roof", _skin_material()], ["Rubble", _stone_material()]]:
+			root.add_child(_part(part[0], part[1]))
 	var roof: Dictionary = node.get_meta("roof")
 	var id: int = node.get_meta("building_id", 0)
 	var hurt := float(now) / STEPS
 	var edges := _edges(roof.cells, node.get_meta("door_at", Vector3.INF))
-	_add(root, "Wall", _walls(edges, roof, hurt, id, colors), _skin_material())
-	_add(root, "Roof", _roof(roof, hurt, id), _skin_material())
-	if now >= RUBBLE_FROM:
-		_add(root, "Rubble", _rubble(edges, roof.cells, hurt, id, colors), _stone_material())
-	node.add_child(root)
+	root.get_node("Wall").mesh = _walls(edges, roof, hurt, id, colors)
+	root.get_node("Roof").mesh = _roof(roof, hurt, id)
+	root.get_node("Rubble").mesh = _rubble(edges, roof.cells, hurt, id, colors) if now >= RUBBLE_FROM else null
+	if born:
+		node.add_child(root)
+	return born
 
 
 ## As faces de rua: [célula, lado]; a da porta fica livre.
@@ -73,39 +78,17 @@ static func _walls(edges: Array, roof: Dictionary, hurt: float, id: int, colors:
 	return tool.commit()
 
 
-## O telhado: as duas águas da casa retangular ou a pirâmide de cada célula.
+## O telhado, água por água, da malha que está na tela (qualquer feitio).
 static func _roof(roof: Dictionary, hurt: float, id: int) -> ArrayMesh:
 	var tool := _begin()
 	tool.set_color(PLAIN.srgb_to_linear())
-	var box := Rect2i()
-	for cell: Vector2i in roof.cells:
-		box = Rect2i(cell, Vector2i.ONE) if box.size == Vector2i.ZERO else box.expand(cell).expand(cell + Vector2i.ONE)
-	if roof.gable:
-		var along_x := box.size.x < box.size.y # o prisma do jogo tem a cumeeira ao longo do lado curto (no empate, z)
-		var way := Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1)
-		var across := Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0)
-		var center := Vector3(box.position.x + box.size.x / 2.0, roof.base, box.position.y + box.size.y / 2.0)
-		var long: float = (box.size.x if along_x else box.size.y) / 2.0 + roof.eave
-		var half: float = (box.size.y if along_x else box.size.x) / 2.0 + roof.eave
-		for s: float in [-1.0, 1.0]:
-			var normal: Vector3 = (across * s * roof.pitch + Vector3.UP * half).normalized()
-			var lift: Vector3 = center + normal * OUT
-			var slope := Vector2(half, roof.pitch).length()
-			var low: Vector3 = lift + across * s * half
-			var top: Vector3 = lift + Vector3.UP * roof.pitch
-			_quad(tool, [low - way * long, top - way * long, top + way * long, low + way * long],
-				[Vector2(0, 0), Vector2(0, slope), Vector2(long * 2.0, slope), Vector2(long * 2.0, 0)], normal, Vector2(hurt, _seed(id, 5 + int(s))))
-		return tool.commit()
-	const HALF := 0.5515 ## a pirâmide de `building_renderer.make_building`
-	for cell: Vector2i in roof.cells:
-		var top := Vector3(cell.x + 0.5, roof.base + roof.pitch, cell.y + 0.5)
-		for dir in DIRS:
-			var out := Vector3(dir.x, 0, dir.y)
-			var side := Vector3(-dir.y, 0, dir.x)
-			var normal: Vector3 = (out * roof.pitch + Vector3.UP * HALF).normalized()
-			var low: Vector3 = top - Vector3.UP * roof.pitch + out * HALF
-			var points := [low - side * HALF, top, low + side * HALF]
-			_triangle(tool, points.map(func(p: Vector3) -> Vector3: return p + normal * OUT), points.map(func(p: Vector3) -> Vector2: return Vector2(p.x, p.z)), normal, Vector2(hurt, _seed(id, 9)))
+	for tile in roof.tiles:
+		for face in Room.slopes(tile[0], tile[1]):
+			var normal: Vector3 = face.normal
+			var side := Vector3.UP.cross(normal).normalized() if normal.y < 0.999 else Vector3.RIGHT # ao longo da água
+			var up := normal.cross(side)
+			_triangle(tool, face.points.map(func(p: Vector3) -> Vector3: return p + normal * OUT), face.points.map(func(p: Vector3) -> Vector2: return Vector2(side.dot(p), up.dot(p))),
+				normal, Vector2(hurt, _seed(id, 5 + roundi(normal.x * 2.0) + roundi(normal.z * 2.0) * 7)))
 	return tool.commit()
 
 
@@ -158,16 +141,13 @@ static func _triangle(tool: SurfaceTool, p: Array, uv: Array, normal: Vector3, w
 		tool.add_vertex(p[i])
 
 
-static func _add(root: Node3D, name: String, mesh: ArrayMesh, material: Material) -> void:
-	if mesh.get_surface_count() == 0:
-		return
+static func _part(name: String, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = name
-	node.mesh = mesh
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.set_meta("casts", false)
-	root.add_child(node)
+	return node
 
 
 static func _seed(id: int, face: int) -> float:

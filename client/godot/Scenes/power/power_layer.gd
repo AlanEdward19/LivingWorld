@@ -81,6 +81,18 @@ func flash_scale() -> float:
 	return 0.6 if calm else 1.0
 
 
+## O quanto um clarão que estoura (e não dura) aparece.
+func burst_scale() -> float:
+	return 0.25 if calm else 1.0
+
+
+## Relida a cada quadro de quem está à vista: a opção vale também para o que já está aceso.
+func read_calm() -> bool:
+	if calm_of.is_valid():
+		calm = calm_of.call()
+	return calm
+
+
 ## Toca um efeito do catálogo. `spec`: actor, target (nós), from, to (Vector3), ms (duração; 0 = a do dado), loop (dura até `stop`), charge.
 ## `plan` {start, hit} (ms de mundo): o disparo sai e bate nesses instantes do motor. Devolve o número do efeito, ou 0 se o catálogo não o
 ## tem (o motor pode mandar um id que o cenário não descreve) ou se a casa está cheia e ele seria o mais longe.
@@ -90,8 +102,7 @@ func play(effect_id: String, spec: Dictionary = {}) -> int:
 
 
 func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
-	if calm_of.is_valid():
-		calm = calm_of.call()
+	read_calm()
 	_match_sky()
 	var fx := Fx.new()
 	fx.id = _next
@@ -195,6 +206,7 @@ func _match_sky() -> void:
 ## O baque de quem pousa: o chão treme conforme a queda e a distância.
 func thump(at: Vector3, strength: float) -> void:
 	landed.emit(at, strength)
+	read_calm()
 	var near := 1.0 if not eye.is_valid() else 1.0 - smoothstep(SHAKE_FULL_U, SHAKE_GONE_U, (eye.call() as Vector3).distance_to(at))
 	if not calm and shake_cb.is_valid() and strength * near > 0.02:
 		shake_cb.call(strength * near)
@@ -212,6 +224,7 @@ func _process(delta: float) -> void:
 
 ## Um quadro. Na pausa de impacto o desenho espera (o tremor e o campo de visão seguem).
 func advance(delta: float) -> void:
+	read_calm()
 	if _fov != 0.0:
 		_fov = lerpf(_fov, 0.0, 1.0 - exp(-FOV_BACK * delta))
 		if absf(_fov) < 0.02:

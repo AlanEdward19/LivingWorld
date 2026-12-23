@@ -23,7 +23,6 @@ static func step(fx, _dt: float) -> void:
 	var k: float = fx.progress()
 	var reach: float = 1.35 * s
 	var close: float = 1.0 - smoothstep(0.6, 3.0, (at.y - under.y) / maxf(s, 0.2)) # estouro no alto não levanta poeira
-	var calm: bool = fx.layer.calm
 	fx.put(0, at)
 	fx.p0(0, Vector4(reach * 0.85, reach * 0.95, 0.0, reach * 0.46))
 	fx.p1(0, Vector4(1.0, 0.55, 0.0, 0.0))
@@ -32,7 +31,7 @@ static func step(fx, _dt: float) -> void:
 	var flash: float = clampf(fx.age / 0.22, 0.0, 1.0)
 	fx.put(1, at)
 	fx.p0(1, Vector4(1.0, reach * (2.2 + 1.6 * flash) * wide, 0.8 * s, 0.0))
-	fx.clock(1, flash, pow(1.0 - flash, 1.6) * (0.25 if calm else 1.0), 1.25 * wide)
+	fx.clock(1, flash, pow(1.0 - flash, 1.6) * fx.layer.burst_scale(), 1.25 * wide)
 	var ring: float = clampf(fx.age / minf(0.55 + 0.12 * s, fx.life), 0.0, 1.0)
 	var ease_: float = 1.0 - pow(1.0 - ring, 2.6)
 	fx.put(2, under + Vector3(0, 0.05, 0))

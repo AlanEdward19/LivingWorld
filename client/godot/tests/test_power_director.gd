@@ -51,25 +51,31 @@ func _cast(effect: String, start: int, ms: int = 800, extra: Dictionary = {}) ->
 	return out
 
 
+var clock := 0.0 ## ms de mundo, para os testes que o usam
+
+
 func _run(seconds: float) -> void:
 	for _i in int(seconds * 60.0):
-		director.step(1.0 / 60.0)
+		clock += 1000.0 / 60.0
+		director.step(1.0 / 60.0, clock)
 		actor.advance(1.0 / 60.0)
 		layer.advance(1.0 / 60.0)
 
 
 func test_a_cast_plays_once_with_its_pose_and_ends() -> void:
 	_setup()
+	clock = 1000.0
 	director.observe(1, actor, _power(), 0.0)
 	eq(layer.active(), 0, "manifestado sem uso não toca nada")
-	var casting := _power({"casts": [_cast("estouro-solar", 1000)]})
+	var casting := _power({"casts": [_cast("estouro-solar", 1000, 100)]})
 	director.observe(1, actor, casting, 1000.0)
+	_run(0.12)
 	eq(layer.active(), 1, "o uso toca")
-	director.observe(1, actor, casting, 1100.0)
+	director.observe(1, actor, casting, clock)
 	eq(layer.active(), 1, "a mesma projeção não repete")
-	_run(0.1)
 	eq(actor.power.pose, "fire", "o corpo dispara")
-	director.observe(1, actor, _power({"casts": [_cast("estouro-solar", 1000), _cast("estouro-solar", 1500)]}), 1500.0)
+	director.observe(1, actor, _power({"casts": [_cast("estouro-solar", 1000, 100), _cast("estouro-solar", 1120, 60)]}), clock)
+	_run(0.1)
 	eq(layer.active(), 2, "outro uso do mesmo poder toca de novo")
 	director.observe(1, actor, _power(), 2500.0)
 	_run(2.5)
@@ -158,7 +164,7 @@ func test_height_and_speed_choose_the_flight_the_run_and_the_landing() -> void:
 func test_leap_and_tether_follow_the_arc_of_the_engine_by_the_world_clock() -> void:
 	for kind in ["leap", "tether"]:
 		_setup()
-		director.roof_of = func(id: int, _from: Vector3, _to: Vector3) -> Variant: return Vector3(4, 6, 1) if id == 77 else null
+		director.thread_of = func(id: int, _path: Array, _wish: Variant) -> Dictionary: return {"at": Vector3(4, 6, 1), "solids": []} if id == 77 else {}
 		var air := {"kind": kind, "height": 0.0, "startMs": 1000, "endMs": 3000, "apex": 6.0, "toCell": {"x": 8, "y": 0}}
 		if kind == "tether":
 			air.anchorBuildingId = 77
@@ -263,6 +269,36 @@ func test_without_the_instant_of_the_engine_the_projectile_arrives_at_the_end_of
 	_end()
 
 
+## Revisão do #698, D4: sem a hora do motor, tudo o que bate (projétil, explosão, marca no chão, feixe) bate no fim do uso, uma vez, e segue visível.
+func test_without_the_instant_of_the_engine_every_blow_lands_at_the_end_of_the_use() -> void:
+	for effect in ["orbe-brasa", "estouro-solar", "cratera", "feixe-aurora"]:
+		for pace in [1000.0, 300.0]:
+			_setup()
+			check(layer.catalog.effects.has(effect), "o exemplo tem %s" % effect)
+			var now := [500.0]
+			layer.clock_ms = func() -> float: return now[0]
+			var hits: Array = []
+			layer.sounded.connect(func(_fx, stage: String, _at: Vector3) -> void: if stage == "impact": hits.append(now[0]))
+			var cast := _power({"casts": [_cast(effect, 500, 900, {"targetCell": {"x": 6, "y": 0}})]})
+			director.observe(1, actor, cast, 500.0)
+			var alive_after := 0
+			var wound_up := false
+			for i in 400:
+				now[0] += pace / 60.0
+				if now[0] >= 1400.0:
+					director.observe(1, actor, _power(), now[0]) # o motor tira o uso no fim dele
+				director.step(1.0 / 60.0, now[0])
+				actor.advance(1.0 / 60.0)
+				layer.advance(1.0 / 60.0)
+				wound_up = wound_up or actor.power != null and actor.power.pose in ["charge", "cast", "fire"] and now[0] < 1300.0
+				if hits.size() > 0 and layer.active() > 0:
+					alive_after += 1
+			check(hits.size() == 1 and absf(hits[0] - 1400.0) < pace / 60.0 * 2.0 + 1.0, "%s: bate em início + duração (%s)" % [effect, hits])
+			check(wound_up, "%s: antes disso o corpo se prepara" % effect)
+			check(alive_after > 8, "%s: e o golpe se vê (%d quadros)" % [effect, alive_after])
+			_end()
+
+
 ## A explosão no alvo estoura quando o golpe chega; interrompida antes de sair, não acontece.
 func test_a_blast_waits_for_the_blow_and_an_interrupted_one_never_comes() -> void:
 	_setup()
@@ -347,3 +383,19 @@ func test_the_camera_keeps_whoever_flies_in_the_picture() -> void:
 			check(seen.z < -0.4 and absf(seen.y / seen.z) < 0.45, "%s, %d m: no quadro (%s)" % ["sobre a casa" if over_house else "na rua", metres, seen])
 		rig.free()
 		_end()
+
+
+## Revisão do #698, D8: num mundo com voo e sem `Presentation` o corpo é desenhado na altura do motor, sem efeito nem pose de forma.
+func test_without_the_block_whoever_flies_is_still_drawn_in_the_air() -> void:
+	_setup()
+	layer.catalog = Presentation.parse(null)
+	director.observe(1, actor, _power({"formId": "solar", "casts": [_cast("egide", 0, 60000)]}), 0.0)
+	eq(actor.power, null, "no chão, nada")
+	director.observe(1, actor, _power({"casts": [_cast("egide", 0, 60000)], "air": {"kind": "flight", "height": 9.0}}), 0.0)
+	_run(1.5)
+	check(actor.power != null and absf(actor.power.lift * actor.scale.y - 6.0) < 0.2, "no ar, na altura do motor")
+	eq(layer.active(), 0, "sem efeito")
+	director.observe(1, actor, _power(), 0.0)
+	_run(4.0)
+	eq(actor.power, null, "pousou: nada fica")
+	_end()

@@ -20,11 +20,13 @@ const FALL_MIN_U := 3.0 ## u/s: a descida ao pouso não amacia no fim: bate
 const FIRE_HOLD_S := 0.55 ## a pose do disparo dura ao menos isto
 const LEAD_MS := 150.0 ## a pose do disparo começa antes de ele sair: o braço já está à frente nesse instante
 const CUT_MS := 400.0 ## o motor tirou o uso a menos disto do golpe: ele aconteceu (o relógio daqui é que vinha atrás); antes, foi interrompido
+const STRIKE_MS := 250.0 ## sem a hora do motor: do disparo ao golpe
 const SHORT_MS := 300.0 ## o que sobra do uso depois do golpe é curto demais para um estouro: vale a duração do dado
 const AT_HIT: Array[String] = ["burst", "ground"] ## estouram onde e quando o golpe chega
 const REACH_U := 2.2 ## em volta do corpo: o que a pose mais larga alcança, com folga para um quadro de voo
 const RELOOK_U := 0.5 ## andou isto: olha de novo o que está em volta
 const UPRIGHT_S := 0.35 ## sem lugar para voar deitado, fica em pé ao menos isto (não pisca entre as duas)
+const THREAD_LOOKS := 7 ## pontos do balanço de que se confere o fio
 const TETHER_UP_M := 6.0 ## a ponta da teia quando o motor só diz a célula
 
 var layer
@@ -45,7 +47,9 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 	if state != null and state.actor != actor:
 		forget(id)
 		state = null
-	if power.is_empty() or layer.catalog.is_empty() or actor == null:
+	if layer.catalog.is_empty() and not power.is_empty(): # cenário sem `Presentation`: só o corpo fora do chão, que é do motor
+		power = {"manifested": false, "form": "", "charge": 0.0, "energy": 0.0, "energy_max": 0.0, "casts": [], "air": power.air}
+	if power.is_empty() or actor == null:
 		if state != null:
 			_settle(state)
 		return
@@ -113,6 +117,7 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 		if data == null:
 			continue
 		var key := "%s@%d" % [cast.effect, cast.start]
+		cast = _timed(cast, data.kind)
 		seen[key] = true
 		if state.casts.has(key):
 			if state.casts[key].when > 0.0:
@@ -122,7 +127,7 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 		if first and cast.duration > 0.0 and cast.start + cast.duration < now_ms:
 			state.casts[key] = {"fx": 0, "held": false, "when": 0.0} # já tinha acabado quando a pessoa apareceu
 			continue
-		state.casts[key] = {"fx": 0, "held": data.kind in HELD, "when": _when(cast, data.kind), "cast": cast, "posed": false}
+		state.casts[key] = {"fx": 0, "held": data.kind in HELD and not cast.guessed, "when": _when(cast, data.kind), "cast": cast, "posed": false}
 		_due(state, state.casts[key], now_ms)
 	for key in state.casts.keys():
 		if not seen.has(key):
@@ -132,6 +137,16 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 			if entry.held:
 				layer.stop(entry.fx)
 			state.casts.erase(key)
+
+
+## Sem a hora do motor, o que bate (explosão, marca no chão, feixe) bate no fim do uso: quem usa se prepara e dispara a tempo disso.
+static func _timed(cast: Dictionary, kind: String) -> Dictionary:
+	var out := cast.duplicate()
+	out.guessed = cast.duration > 0.0 and cast.get("hit", 0.0) <= 0.0 and (kind in AT_HIT or kind == "beam")
+	if out.guessed:
+		out.hit = cast.start + cast.duration
+		out.release = maxf(maxf(cast.get("release", 0.0), cast.start), out.hit - STRIKE_MS)
+	return out
 
 
 ## O instante do mundo em que o efeito aparece; 0 = já (o motor não marcou hora).
@@ -161,7 +176,7 @@ func _launch(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 	var data: Dictionary = layer.catalog.effects[cast.effect]
 	var end: float = cast.start + cast.duration
 	var left: float = cast.duration if entry.when <= 0.0 else maxf(end - entry.when, 0.0)
-	if data.kind in AT_HIT and entry.when > 0.0 and left < SHORT_MS:
+	if cast.guessed or data.kind in AT_HIT and entry.when > 0.0 and left < SHORT_MS:
 		left = 0.0
 	var spec := {"actor": state.actor, "ms": left, "loop": cast.duration <= 0.0 and data.kind in HELD, "charge": state.power.charge}
 	var out: float = maxf(cast.get("release", 0.0), cast.start)
@@ -173,7 +188,9 @@ func _launch(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 		if data.kind == "projectile":
 			spec.ms = maxf(hit - maxf(now_ms, out), 60.0)
 	entry.when = 0.0
-	var to: Variant = _aim(cast, data.kind, spec, state.power.air)
+	var to: Variant = _thread(state, entry, now_ms) if data.kind == "tether" else null
+	if to == null:
+		to = _aim(cast, data.kind, spec)
 	if to != null:
 		spec.to = to
 		if not state.actor.driven:
@@ -183,16 +200,40 @@ func _launch(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 		state.change = entry.fx
 
 
-## Aonde vai: o ponto em que o motor parou o golpe, a pessoa (o efeito a segue) ou a célula; nada dito = para a frente.
-func _aim(cast: Dictionary, kind: String, spec: Dictionary, air: Dictionary = {}) -> Variant:
-	if kind == "tether" and air.get("hold") != null: # o ponto da borda em que o motor prendeu o fio, rente por fora
+## Onde o fio prende: no ponto da borda que o motor escolheu, rente por fora, se dele o fio fica livre do prédio em todo o balanço; senão no
+## mais perto dele que fique (`power_room.thread`). Nulo = não é uma amarra do motor.
+func _thread(state: Dictionary, entry: Dictionary, now_ms: float) -> Variant:
+	var air: Dictionary = state.power.air
+	var actor = state.actor
+	var wish: Variant = null
+	if air.get("hold") != null:
 		var held := Vector3(air.hold.x * Grid.CELL, Grid.units(air.hold.y) - Room.HOOK_DOWN, air.hold.z * Grid.CELL)
-		return held + (spec.actor.position - held).slide(Vector3.UP).normalized() * (Room.TRIM + Room.HOOK_OUT)
-	if kind == "tether" and air.get("anchor", -1) >= 0 and roof_of.is_valid(): # o fio prende na borda do prédio que o motor escolheu
-		var from: Vector3 = spec.actor.position + Vector3(0, spec.actor.scale.y, 0)
-		var roof: Variant = roof_of.call(air.anchor, from, Grid.to_world(air.to) if air.get("to") != null else from)
-		if roof != null:
-			return roof
+		wish = held + (actor.position - held).slide(Vector3.UP).normalized() * (Room.TRIM + Room.HOOK_OUT)
+	if air.get("anchor", -1) < 0 or not thread_of.is_valid():
+		return wish
+	var path: Array = []
+	var land: Vector3 = Grid.to_world(air.to) if air.get("to") != null else actor.position
+	for i in THREAD_LOOKS:
+		var t := float(i) / (THREAD_LOOKS - 1)
+		var at: Vector3 = (actor.position as Vector3).lerp(land, t)
+		path.append(Vector3(at.x, Grid.units(height_m(air, lerpf(maxf(now_ms, air.start), air.end, t))) + 0.8 * actor.scale.y, at.z))
+	var found: Dictionary = thread_of.call(air.anchor, path, wish)
+	if found.is_empty():
+		return wish
+	entry.solids = found.solids
+	return found.at
+
+
+## O fio que o balanço levaria para dentro de uma parede se solta antes.
+func _mind_thread(entry: Dictionary) -> void:
+	var fx = layer.find(entry.fx)
+	if fx == null or Room.blocked(fx.from, fx.to, entry.solids):
+		layer.stop(entry.fx)
+		entry.solids = []
+
+
+## Aonde vai: o ponto em que o motor parou o golpe, a pessoa (o efeito a segue) ou a célula; nada dito = para a frente.
+func _aim(cast: Dictionary, kind: String, spec: Dictionary) -> Variant:
 	var stop: Variant = cast.get("hit_at")
 	if stop != null:
 		if cast.target >= 0 and node_of.is_valid():
@@ -215,7 +256,7 @@ func _aim(cast: Dictionary, kind: String, spec: Dictionary, air: Dictionary = {}
 
 
 var node_of := Callable() ## (id) -> o boneco daquela pessoa
-var roof_of := Callable() ## (id, de, até) -> Vector3: onde o fio prende na borda do prédio; null se não está na cena
+var thread_of := Callable() ## (id, caminho, ponto do motor) -> {at, solids}: onde o fio prende na borda do prédio (`power_room.thread`)
 var solids_of := Callable() ## (Vector3, alcance) -> o que está de pé em volta (`power_room.gd`)
 
 
@@ -244,8 +285,10 @@ func _aura(state: Dictionary) -> void:
 ## Uma vez por quadro, antes de o corpo posar.
 func step(delta: float, now_ms: float = 0.0) -> void:
 	var started := Time.get_ticks_usec()
+	var calm: bool = layer.read_calm()
 	for id in _people.keys():
 		var state: Dictionary = _people[id]
+		state.body.calm = calm
 		if not is_instance_valid(state.actor):
 			_silence(state)
 			_people.erase(id)
@@ -277,6 +320,8 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 			if now_ms < release - LEAD_MS:
 				state.wind = clampf((now_ms - entry.cast.start) / maxf(release - entry.cast.start, 1.0), 0.05, 1.0)
 			_due(state, entry, now_ms)
+		if not entry.get("solids", []).is_empty():
+			_mind_thread(entry)
 	_climb(state, delta, now_ms)
 	_look_around(state, delta)
 	if body.pose == "land":

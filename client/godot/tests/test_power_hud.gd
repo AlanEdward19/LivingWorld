@@ -247,3 +247,71 @@ func test_the_wheel_sectors_and_the_keys_are_unique() -> void:
 		check(not used.has(action[2]), "tecla repetida em %s" % action[0])
 		used[action[2]] = true
 	eq(PowerHud.label_of({"id": "raio-de_luz"}), "Raio de luz", "id escrito como gente")
+
+
+## Revisão do #698, D5: quem pousa com a tecla de descer segurada volta a voar com a tecla valendo na primeira vez.
+func test_landing_with_the_key_held_does_not_eat_the_next_press() -> void:
+	var made: Array = await _play()
+	var hud = made[0]
+	var play = made[1]
+	var view: Dictionary = VIEW.duplicate(true)
+	view.powers[1].effects = ["movement.ascend:30:6:1"]
+	play.view.set_view(view)
+	hud.api.answer = {"ok": true, "status": 200, "body": {"powers": view}}
+	var air := [{"kind": "flight", "height": 5.0}]
+	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": air[0]}
+	play.input(_key(KEY_Y))
+	air[0] = {}
+	play._process(0.016) # pousou
+	play.input(_key(KEY_Y, false)) # soltou no chão
+	air[0] = {"kind": "flight", "height": 8.0}
+	hud.api.sent.clear()
+	play._process(0.016)
+	play.input(_key(KEY_Y))
+	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] == "height"), [["height", "p-orbe", 0.0]], "desce já na primeira")
+	hud.free()
+
+
+## Revisão do #698, D8: carga e subida apertadas com outro pedido no ar esperam a vez, na ordem; o que já foi solto não chega atrasado.
+func test_keys_pressed_while_a_request_is_out_are_not_lost() -> void:
+	var made: Array = await _play()
+	var hud = made[0]
+	var play = made[1]
+	hud.api.sent.clear()
+	play._busy = true
+	play.input(_key(KEY_H))
+	eq(hud.api.sent, [], "um pedido por vez")
+	play._busy = false
+	await tree.process_frame
+	await tree.process_frame
+	eq(hud.api.sent, [["charge", true]], "a carga sai quando o outro volta")
+	play._busy = true
+	play.input(_key(KEY_H, false))
+	play.input(_key(KEY_H))
+	play.input(_key(KEY_H, false))
+	play._busy = false
+	for _i in 4:
+		await tree.process_frame
+	eq(hud.api.sent[-1], ["charge", false], "e termina solta, como a tecla")
+	hud.api.sent.clear()
+	var view: Dictionary = VIEW.duplicate(true)
+	view.powers[1].effects = ["movement.ascend:30:6:1"]
+	play.view.set_view(view)
+	hud.api.answer = {"ok": true, "status": 200, "body": {"powers": view}}
+	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": {"kind": "flight", "height": 5.0}}
+	play._busy = true
+	play.input(_key(KEY_SPACE))
+	play._busy = false
+	await tree.process_frame
+	await tree.process_frame
+	eq(hud.api.sent, [["height", "p-orbe", 30.0]], "a subida também")
+	play._busy = true
+	play.input(_key(KEY_SPACE, false))
+	play.input(_key(KEY_SPACE))
+	play.release() # o painel abriu
+	play._busy = false
+	hud.api.sent.clear()
+	for _i in 4:
+		await tree.process_frame
+	check(not hud.api.sent.has(["height", "p-orbe", 30.0]), "a subida que já foi solta não chega atrasada (%s)" % [hud.api.sent])
+	hud.free()

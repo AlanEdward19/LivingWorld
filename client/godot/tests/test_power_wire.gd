@@ -53,6 +53,23 @@ func test_without_the_block_nothing_is_born() -> void:
 	eq(app.player_hud.power_play, null, "nenhum painel")
 	app.player_hud.set_powers([])
 	eq(app.player_hud.power_play, null, "quem não porta poder segue sem painel")
+	var id := 7
+	var node := NpcActor.new()
+	app.world_view.add_child(node)
+	node.setup(id, Vector2i(1, 1), 5, app.labels)
+	app.world_view.npc_nodes[id] = node
+	var npc := {"id": id, "obs": {}, "cell": Vector2i(1, 1), "action": 5, "city": "", "look": {}, "target": {}}
+	app.store.npcs[id] = npc
+	for air in [null, {"kind": "flight", "height": 6.0}]:
+		var power := {"manifested": true, "charge": 0, "energy": 5, "energyMax": 10, "casts": []}
+		if air != null:
+			power.air = air
+		app.store._observe(npc, {"id": id, "power": power}, npc.duplicate(true))
+		app.world_view.npcs.apply_observable(id)
+		eq(app.power_layer != null, air != null, "o desenho do voo só nasce quando alguém sai do chão")
+	check(node.power != null, "e o corpo dele sobe (D8)")
+	PowerWire.detach(app)
+	eq(app.power_layer, null, "sai com o mundo")
 	app.free()
 
 

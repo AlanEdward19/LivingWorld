@@ -62,7 +62,7 @@ func test_the_solid_roof_is_the_one_on_screen() -> void:
 		var plan: Array = _block(size).map(func(c: Vector2i) -> Dictionary: return {"cell": c, "material": 1})
 		var house: Node3D = made.make_building({"id": 5, "cell": Vector2i(10, 10), "floors": 1, "type": 0, "footprint": plan, "walls": [], "doors": []}, {})
 		made.add_child(house)
-		var solid: Array = Room.solids_of(house).filter(func(one: Array) -> bool: return one[1] != Room.SQUARE)[0]
+		var solid: Array = Room.solids_of(house).filter(func(one: Array) -> bool: return one[1] == Room.ROOF)[0]
 		var ridge: MeshInstance3D = house.get_node("Roof")
 		for v in (ridge.mesh as Mesh).get_faces():
 			var p: Vector3 = ridge.global_transform * v
@@ -184,11 +184,55 @@ func test_the_thread_holds_the_edge_of_the_building_and_not_its_middle() -> void
 	var house := _house(_block(Vector2i(6, 4)), 3)
 	var top: float = house.get_meta("roof").base
 	for path in [[Vector3(7, 1, 12), Vector3(18, 0, 7)], [Vector3(13, 1, 8), Vector3(13, 0, 6)], [Vector3(18, 1, 16), Vector3(8, 0, 16)]]:
-		var at: Variant = Room.hook(house, path[0], path[1])
-		check(at != null, "acha onde prender")
+		var at: Vector3 = Room.thread({5: house}, 5, path).at
 		var box := AABB(Vector3(10, 0, 10), Vector3(6, top, 4))
-		check(not box.has_point(at) and box.grow(0.12).has_point(at), "na borda, por fora (%s)" % at)
-		check(at.y > top - 0.1, "no alto da parede, sob o beiral")
-		check(box.grow(-0.01).intersects_segment(path[0], at) == null, "sem o fio atravessar o prédio")
-	eq(Room.hook(null, Vector3.ZERO, Vector3.ZERO), null, "prédio fora da cena")
+		check(not box.has_point(at) and box.grow(0.25).has_point(at), "na borda, por fora (%s)" % at)
+		check(at.y > top - 0.1, "no alto da parede")
+		for from in path:
+			check(box.intersects_segment(from, at) == null, "sem o fio atravessar o prédio (de %s a %s)" % [from, at])
+	eq(Room.thread({}, 5, [Vector3.ZERO]), {}, "prédio fora da cena")
 	house.get_parent().free()
+
+
+## Revisão do #698, D3: o ponto que o motor escolheu pode ficar do outro lado da quina: o fio inteiro, em todo o balanço, fica por fora do prédio
+## (o próprio e o vizinho), pelo caminho do jogo (diretor, corpo, efeito).
+func test_the_whole_thread_stays_out_of_the_building_during_the_swing() -> void:
+	NpcActor.frozen = false
+	var tall := _house(_block(Vector2i(10, 10)), 3)
+	var top: float = tall.get_meta("roof").base
+	var metres: float = top * Grid.cell_meters
+	for swing in [[Vector2(15.0, 9.0), Vector2i(22, 7), Vector2(20.0, 14.0)], [Vector2(15.0, 9.0), Vector2i(9, 7), Vector2(10.0, 14.0)],
+			[Vector2(9.0, 15.0), Vector2i(7, 22), Vector2(14.0, 20.0)], [Vector2(12.0, 8.5), Vector2i(18, 8), Vector2(15.0, 10.0)]]:
+		var layer := PowerLayer.new()
+		layer.catalog = Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/power_presentation.json")))
+		tree.root.add_child(layer)
+		layer.process_mode = Node.PROCESS_MODE_DISABLED
+		var director := PowerDirector.new(layer)
+		director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread({5: tall}, id, path, wish)
+		var actor := _actor()
+		actor.position = Vector3(swing[0].x, 0, swing[0].y)
+		var land := Grid.to_world(swing[1])
+		var air := {"kind": "tether", "height": 0.0, "start": 1000.0, "end": 2500.0, "apex": metres / 2.0, "anchor": 5, "from_height": 0.0,
+			"hold": {"x": swing[2].x, "z": swing[2].y, "y": metres}, "to": swing[1], "route": []}
+		director.observe(1, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 1.0, "energy_max": 1.0, "air": air, "casts": [
+			{"effect": "fio-seda", "start": 1000, "duration": 1500.0, "release": 0.0, "hit": 0.0, "hit_at": null, "target": -1, "cell": swing[1], "has_cell": true}]}, 1000.0)
+		var box := AABB(Vector3(10, 0, 10), Vector3(10, top, 10))
+		var seen := 0
+		for i in 88:
+			var t := i / 90.0
+			actor.position = Vector3(swing[0].x, 0, swing[0].y).lerp(land, t)
+			director.step(1.0 / 60.0, 1000.0 + i * 1000.0 / 60.0)
+			actor.advance(1.0 / 60.0)
+			layer.advance(1.0 / 60.0)
+			if layer.active() == 0:
+				continue
+			seen += 1
+			var fx = layer._live[0]
+			check(box.intersects_segment(fx.from, fx.to) == null, "%s, quadro %d: o fio atravessa o prédio (%s a %s)" % [swing, i, fx.from, fx.to])
+			if i == 0:
+				check(box.grow(0.25).has_point(fx.to), "%s: preso no prédio (%s)" % [swing, fx.to])
+		check(seen > 80, "%s: e fica à vista até o pouso (%d quadros)" % [swing, seen])
+		director.clear()
+		actor.free()
+		layer.free()
+	tall.get_parent().free()
