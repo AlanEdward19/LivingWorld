@@ -9,18 +9,19 @@ namespace LivingWorld.Simulation.Packs;
 
 /// <summary>Acha o campo do pacote que o motor não lê (um nome errado, por exemplo), que os loaders do cenário ignoram calados. Não há lista de campos: cada valor
 /// do pacote é trocado por outros, e se nada do que o motor leu muda, nem ele reclama, o campo não existe para ele. Campo novo num loader já vale aqui.</summary>
-internal sealed class PackProbe(Func<JsonNode, string?> read, PackProbe.Budget budget)
+internal sealed class PackProbe(Func<JsonNode, string?> read, long cost, PackProbe.Budget budget)
 {
-    /// <summary>O teto da conta de um pacote: cada tentativa refaz a mescla, então ela custa tentativas × tamanho do pacote. Conta trabalho, não relógio: o mesmo
-    /// pacote tem sempre a mesma resposta. O maior cenário do jogo, inteiro num pacote só, gasta dois terços.</summary>
-    internal sealed class Budget(int packLength)
+    /// <summary>O teto da conta de um pedido, somando todos os pacotes dele: cada leitura custa o tamanho do cenário já somado que ela lê. Conta trabalho, não
+    /// relógio: o mesmo pedido tem sempre a mesma resposta. O maior cenário do jogo, inteiro num pacote só, cabe.</summary>
+    internal sealed class Budget(long work)
     {
         public const int MaxFields = 2000;
-        public const long MaxWork = 256L * 1024 * 1024;
+        public const long MaxWork = 32L * 1024 * 1024;
+        public const string Over = "os pacotes escolhidos são grandes demais para conferir; escolha menos, ou pacotes menores";
 
-        private long _work;
+        public long Left { get; private set; } = work;
 
-        public bool Spend() => (_work += packLength) <= MaxWork;
+        public bool Spend(long length) => (Left -= length) >= 0;
     }
 
     /// <summary>Campos sem efeito à espera de outro item em que valham. Os cenários do jogo não passam de poucos; um pacote com mais do que isto está errado.</summary>
@@ -33,13 +34,14 @@ internal sealed class PackProbe(Func<JsonNode, string?> read, PackProbe.Budget b
     private readonly HashSet<string> _known = new(StringComparer.Ordinal);
     private JsonNode _value = null!;
     private string? _before, _error;
+    private bool _refused; // o motor não aceita o bloco nem como veio (ou o validador dele já confere campo a campo): não há o que comparar
 
     /// <summary>O erro do primeiro campo de <paramref name="value"/> que não muda nada (<c>caminho: motivo</c>), ou nulo. <c>read</c> devolve o retrato do que o motor lê com
-    /// aquele valor no lugar, ou nulo se ele recusa.</summary>
-    public string? FirstUnread(JsonNode value, string path)
+    /// aquele valor no lugar, ou nulo se ele recusa; cada leitura gasta <c>cost</c>. O campo que <paramref name="known"/> (o bloco no cenário, já aceito) escreve não precisa de prova.</summary>
+    public string? FirstUnread(JsonNode value, string path, JsonNode? known)
     {
+        Fields(known, path);
         _value = value.DeepClone();
-        _before = read(_value);
         Walk(_value, path, path);
         return _error ?? (Pending().FirstOrDefault() is { } first ? Unknown(first) : null);
     }
@@ -61,11 +63,31 @@ internal sealed class PackProbe(Func<JsonNode, string?> read, PackProbe.Budget b
         return !Fits(blocks, "");
     }
 
+    private static string Named(string field, string key) => $"{field}.{(int.TryParse(key, out _) ? "#" : key)}";
+
+    /// <summary>Guarda como conhecido cada campo de <paramref name="node"/>, com o mesmo nome que <see cref="Walk"/> dá.</summary>
+    private void Fields(JsonNode? node, string field)
+    {
+        if (node is JsonObject { Count: > 0 } o)
+            foreach (var (key, value) in o) Fields(value, Named(field, key));
+        else if (node is JsonArray list && list.Any(i => i is JsonObject or JsonArray))
+            foreach (var item in list) Fields(item, $"{field}[]");
+        else _known.Add(field);
+    }
+
+    /// <summary>A leitura do pacote como veio, só quando o primeiro campo novo aparece.</summary>
+    private bool Start()
+    {
+        if (!budget.Spend(cost)) _error = Budget.Over;
+        else _refused = (_before = read(_value)) is null;
+        return _before is not null;
+    }
+
     private void Walk(JsonNode? node, string path, string field)
     {
         if (node is JsonObject { Count: > 0 } o)
             foreach (var key in o.Select(p => p.Key).Where(k => !k.StartsWith('_')).ToList())
-                Visit(() => o[key], v => o[key] = v, $"{path}.{key}", $"{field}.{(int.TryParse(key, out _) ? "#" : key)}");
+                Visit(() => o[key], v => o[key] = v, $"{path}.{key}", Named(field, key));
         else if (node is JsonArray list && list.Any(i => i is JsonObject or JsonArray))
             for (int i = 0; i < list.Count; i++)
             {
@@ -84,13 +106,14 @@ internal sealed class PackProbe(Func<JsonNode, string?> read, PackProbe.Budget b
             return;
         }
 
-        if (_known.Contains(field)) return;
+        if (_known.Contains(field) || _refused) return;
+        if (_before is null && !Start()) return;
         var (tries, first) = _unread.GetValueOrDefault(field, (0, path));
         foreach (var other in Others(node))
         {
-            if (!budget.Spend())
+            if (!budget.Spend(cost))
             {
-                _error = $"{path}: o pacote é grande demais para conferir campo a campo; divida em pacotes menores";
+                _error = Budget.Over;
                 break;
             }
 
@@ -109,6 +132,8 @@ internal sealed class PackProbe(Func<JsonNode, string?> read, PackProbe.Budget b
 
     private static IEnumerable<JsonNode?> Others(JsonNode? node)
     {
+        // primeiro o tipo errado: quem lê o campo costuma recusar na hora, e a conferência acaba aí
+        yield return new JsonArray(new JsonArray(new JsonObject()));
         switch (node)
         {
             case null: yield return 1; yield return "x"; yield return true; break;
@@ -125,9 +150,6 @@ internal sealed class PackProbe(Func<JsonNode, string?> read, PackProbe.Budget b
                     if (other != number) yield return decimal.IsInteger(other) ? JsonValue.Create((long)Math.Clamp(other, long.MinValue, long.MaxValue)) : JsonValue.Create(other);
                 break;
         }
-
-        // o tipo errado: quem lê o campo costuma recusar
-        yield return new JsonArray(new JsonArray(new JsonObject()));
     }
 
     /// <summary>Tudo o que há dentro de <paramref name="value"/>, em texto: dois objetos com o mesmo dado dão o mesmo texto.</summary>

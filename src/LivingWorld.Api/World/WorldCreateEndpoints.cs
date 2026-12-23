@@ -28,7 +28,7 @@ public static class WorldCreateEndpoints
             if (!WorldCreation.MayStart(startRunning, http, config, out var access))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var (status, error, response) = WorldCreation.Run(request, host, library, simulation, packs);
+            var (status, error, response) = WorldCreation.Run(request, host, library, simulation, packs, cancel: http.RequestAborted);
             if (status == 400) return Results.BadRequest(error);
             if (status == 409) return Results.Conflict(error);
             if (access is not null) WorldCreation.Start(access, simulation, host, audit);

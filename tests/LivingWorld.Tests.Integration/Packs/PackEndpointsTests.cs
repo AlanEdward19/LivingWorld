@@ -122,21 +122,63 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
 
             Write("meu", Theft("meu"));
             Write("quebrado", "{");
+            Write(Example, "{"); // nem o nome da pasta, com o arquivo quebrado
             Write("clone", Theft(Example)); // o id de um pacote do jogo não pode ser tomado
             Directory.CreateDirectory(Path.Combine(root, "vazia"));
 
             var mine = library.All().Skip(builtIn).ToList();
-            Assert.Equal(["clone", "meu", "quebrado"], mine.Select(e => e.Id));
+            Assert.Equal(["pasta:clone", "meu", "pasta:quebrado", "pasta:" + Example], mine.Select(e => e.Id));
             Assert.Equal(3, mine[1].Pack!.Version);
             Assert.Contains("já é de outro pacote", mine[0].Error);
             Assert.StartsWith("pacote 'quebrado': JSON inválido", mine[2].Error);
             Assert.True(library.Resolve(["meu"]).IsSuccess);
-            Assert.Equal(mine[2].Error, library.Resolve(["meu", "quebrado"]).Error);
+            Assert.Equal(mine[2].Error, library.Resolve(["meu", "pasta:quebrado"]).Error);
+
+            // a cópia do exemplo na pasta do jogador, com o nome dela: o do jogo segue valendo e a lista não repete id
+            Write(Example, Theft(Example));
+            Assert.Contains("troque o id da sua cópia", library.All().Single(e => e.Id == "pasta:" + Example).Error);
+            Assert.Equal(library.All().Count, library.All().DistinctBy(e => e.Id).Count());
+            Assert.Contains("Presentation", Assert.Single(library.Resolve([Example]).Value!).Blocks.Select(b => b.Key));
         }
         finally
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    /// <summary>Dado ruim num pacote é recusa do pedido (400 com o nome do pacote), nunca erro do servidor.</summary>
+    [Fact]
+    public async Task Bad_data_in_a_pack_is_a_refusal_that_names_it()
+    {
+        string root = Directory.CreateTempSubdirectory("lw-packs-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "dobro"));
+            File.WriteAllText(Path.Combine(root, "dobro", "pack.json"), """
+                {"format":1,"id":"dobro","version":1,"name":"Dobro","replaces":["Dynamics"],
+                 "blocks":{"Dynamics":{"ProfessionBiases":[{"ProfessionId":1,"Weight":2},{"ProfessionId":1,"Weight":3}]}}}
+                """);
+            using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", root));
+            var client = factory.CreateClient();
+            var scenario = WorldCreateEndpointsTests.FullValidScenario(seed: 10606);
+            scenario["Dynamics"] = new JsonObject();
+            foreach (var route in new[] { "/worlds/create", "/worlds/preview" })
+            {
+                var refused = await client.PostAsJsonAsync(route, new { scenarioJson = scenario.ToJsonString(), name = "Não", packIds = new[] { "dobro" } });
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Contains("pacote 'dobro': blocks.Dynamics.ProfessionBiases[].ProfessionId: 1 aparece duas vezes", System.Text.RegularExpressions.Regex.Unescape(await refused.Content.ReadAsStringAsync()));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        // e o que nenhum validador previu: o motor lança com o pacote no meio
+        var packed = new PackedScenario("{}", [new AppliedPack("azar", 1, "Azar")]);
+        Assert.Equal("pacote 'azar': o mundo não abre com ele: conta impossível", PackLibrary.Guard<int>(packed, () => throw new ArgumentException("conta impossível")).Error);
+        Assert.Throws<ArgumentException>(() => PackLibrary.Guard<int>(packed with { Packs = [] }, () => throw new ArgumentException("sem pacote, como sempre")));
+        Assert.Throws<OperationCanceledException>(() => PackLibrary.Guard<int>(packed, () => throw new OperationCanceledException()));
     }
 
     [Fact]
@@ -166,12 +208,12 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
             var listed = JsonNode.Parse(await client.GetStringAsync("/packs"))!.AsArray().Where(p => !(bool)p!["builtIn"]!).ToDictionary(p => (string)p!["id"]!, p => (string?)p!["error"]);
 
             Assert.DoesNotContain("segredo", listed.Keys);
-            Assert.Contains("é um link", listed["a-pasta-link"]);
-            Assert.Contains("é um link", listed["b-arquivo-link"]);
-            Assert.Contains("acima do limite", listed["c-grande"]);
-            Assert.Contains("JSON inválido", listed["d-fundo"]);
-            Assert.NotNull(listed["e-lixo"]);
-            Assert.Contains("Unicode incompleto", listed["f-unicode"]);
+            Assert.Contains("é um link", listed["pasta:a-pasta-link"]);
+            Assert.Contains("é um link", listed["pasta:b-arquivo-link"]);
+            Assert.Contains("acima do limite", listed["pasta:c-grande"]);
+            Assert.Contains("JSON inválido", listed["pasta:d-fundo"]);
+            Assert.NotNull(listed["pasta:e-lixo"]);
+            Assert.Contains("Unicode incompleto", listed["pasta:f-unicode"]);
             Assert.Null(listed["bom"]);
             var created = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = WorldCreateEndpointsTests.FullValidScenario(seed: 10605).ToJsonString(), name = "Com vizinho ruim", packIds = new[] { "bom" } });
             Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());

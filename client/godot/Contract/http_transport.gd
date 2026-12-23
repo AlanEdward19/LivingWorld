@@ -121,6 +121,15 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 const THREAD_PARSE_BYTES := 120000 ## #249: corpo maior que isto (snapshot de cidade ou mundo) é lido fora do quadro
 
 
+## #106: desiste dos pedidos em andamento de `path` (a tela que os queria saiu): a conexão fecha, o servidor para a conta, e quem esperava recebe status 0.
+func cancel(path: String) -> void:
+	for watch in _downloads.duplicate():
+		if watch[1] == path:
+			var http: HTTPRequest = watch[0]
+			http.cancel_request()
+			http.request_completed.emit(HTTPRequest.RESULT_REQUEST_FAILED, 0, PackedStringArray(), PackedByteArray())
+
+
 ## [texto, JSON] da resposta. Os grandes (snapshots: ~170 ms o mundo da cidade média no fio principal) são decodificados e lidos numa
 ## tarefa em segundo plano e o quadro segue (#548: o texto de 4 MB também saiu do quadro); o resultado é o mesmo de `JSON.parse_string`.
 func _read(bytes: PackedByteArray) -> Array:

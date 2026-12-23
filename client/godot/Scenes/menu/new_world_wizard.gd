@@ -168,6 +168,8 @@ func go_to(index: int) -> void:
 			custom.sync()
 			fit_custom()
 		await refresh_preview()
+	else:
+		cancel_preview() # saiu da tela do mapa
 	if index == SUMMARY_STEP:
 		_fill_summary()
 	if is_inside_tree():
@@ -455,10 +457,17 @@ func surprise() -> void:
 	await go_to(SUMMARY_STEP)
 
 
+## A prévia em andamento perde a vez: o servidor também para de fazê-la.
+func cancel_preview() -> void:
+	_preview_generation += 1
+	if api != null:
+		api.cancel_world_preview()
+
+
 func refresh_preview() -> void:
 	if selected_period == "" or draft == "":
 		return
-	_preview_generation += 1
+	cancel_preview()
 	var generation := _preview_generation
 	preview_note.text = "Desenhando o mapa…"
 	var response: Dictionary = await api.world_preview(draft, pack_picker.ids())

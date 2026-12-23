@@ -105,3 +105,45 @@ func test_quick_start_never_takes_the_packs_of_the_wizard() -> void:
 	await wizard.quick_create("medieval", "Rápido")
 	check(not _sent(wizard, "/worlds/create/async").has("packIds"), "o início rápido é o período como ele é")
 	wizard.free()
+
+
+## A cópia do exemplo na pasta do jogador (ou um servidor que repete o id): o aviso aparece e o pacote do jogo segue valendo.
+func test_a_broken_entry_with_the_same_id_does_not_take_the_place_of_the_good_pack() -> void:
+	var wizard: Control = await _wizard({"status": 200, "body": [_pack("farol"), _pack("farol", [], "pacote 'farol': id: 'farol' já é de outro pacote")]})
+	var picker = wizard.pack_picker
+	check(not picker.boxes["farol"].disabled, "o do jogo continua escolhível")
+	picker.boxes["farol"].button_pressed = true
+	eq(picker.ids(), ["farol"] as Array[String], "e entra no pedido")
+	check("já é de outro pacote" in picker.note.text, "o motivo da cópia fica à vista")
+	wizard.free()
+
+
+func test_leaving_the_map_step_gives_up_on_the_preview() -> void:
+	var wizard: Control = await _wizard({"status": 200, "body": [_pack("farol")]})
+	var transport = wizard.api.transport
+	await wizard.go_to(wizard.MAP_STEP)
+	transport.cancelled.clear()
+	await wizard.go_to(1)
+	eq(transport.cancelled, ["/worlds/preview"], "saiu da tela: ninguém espera mais a prévia")
+	wizard.free()
+
+
+## O transporte de verdade: quem esperava é solto (status 0) e o pedido some da lista.
+func test_the_real_transport_releases_whoever_waited_for_a_cancelled_request() -> void:
+	var server := TCPServer.new()
+	eq(server.listen(0, "127.0.0.1"), OK, "porta livre")
+	var transport: Node = preload("res://Contract/http_transport.gd").new()
+	transport.base_url = "http://127.0.0.1:%d" % server.get_local_port()
+	tree.root.add_child(transport)
+	var got: Array = []
+	var ask := func(): got.append(await transport.request("POST", "/worlds/preview", {}))
+	ask.call()
+	await tree.process_frame
+	transport.cancel("/periods")
+	eq(got.size(), 0, "outro caminho não mexe neste")
+	transport.cancel("/worlds/preview")
+	eq(got.size(), 1, "quem esperava foi solto")
+	eq(got[0].status, 0, "como uma conexão que caiu")
+	eq(transport._downloads.size(), 0, "nada ficou em andamento")
+	transport.free()
+	server.stop()

@@ -187,7 +187,8 @@ public class PackBlockCoverageTests
         {
             bool replaceable = PackBlockRegistry.Default.Find(id)!.Shape.Replaceable;
             var bare = PackFixtures.Edit(root.ToJsonString(), r => { if (!replaceable) { r.Remove(id); r.Remove("FurnishingsLeftOut"); } }); // sem os móveis, o que ficou de fora deles não vale
-            var merged = WorldPackMerger.Apply(bare, [PackFixtures.Pack("igual", $$"""{"{{id}}":{{root[id]!.ToJsonString()}}}""", replaceable ? $"\"{id}\"" : "")]);
+            var merged = WorldPackMerger.Apply(bare, [PackFixtures.Pack("igual", $$"""{"{{id}}":{{root[id]!.ToJsonString()}}}""", replaceable ? $"\"{id}\"" : "")],
+                null, trustScenario: false, CancellationToken.None); // cada campo provado, mesmo o que o cenário já escreve
             if (!merged.IsSuccess) refused.Add(merged.Error!);
         });
         Assert.Empty(refused);
@@ -209,7 +210,7 @@ public class PackBlockCoverageTests
         if (comment > 0) blocks["Social"]!["_nota"] = new string('n', comment);
         var pack = PackFixtures.Pack("tudo", blocks.ToJsonString(), string.Join(",", blocks.Select(b => $"\"{b.Key}\"")));
 
-        if (comment > 0) Assert.Contains("o pacote é grande demais para conferir campo a campo", PackFixtures.Refusal(root.ToJsonString(), pack));
+        if (comment > 0) Assert.Contains("são grandes demais para conferir", PackFixtures.Refusal(root.ToJsonString(), pack));
         else Assert.True(JsonNode.DeepEquals(root, PackFixtures.Merged(root.ToJsonString(), pack)));
     }
 

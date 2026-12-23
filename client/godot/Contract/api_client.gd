@@ -584,6 +584,12 @@ func world_preview(scenario_json: String, pack_ids: Array[String] = []) -> Dicti
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 
+## A prévia que ninguém mais espera (saiu da tela, ou já pediu outra).
+func cancel_world_preview() -> void:
+	if transport.has_method("cancel"):
+		transport.cancel("/worlds/preview")
+
+
 ## `start_running` (AD-175) pede o mundo já rodando; o servidor exige o token de admin da sessão (403 sem ele).
 func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
 	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))

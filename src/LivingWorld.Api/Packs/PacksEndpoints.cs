@@ -22,5 +22,5 @@ public static class PacksEndpoints
 
     private static PackResponse Describe(PackEntry entry) => entry.Pack is { } pack
         ? new PackResponse(pack.Id, pack.Version, pack.Name, pack.Description, entry.BuiltIn, pack.Requires, pack.Replaces, [.. pack.Blocks.Select(b => b.Key)], null)
-        : new PackResponse(entry.Id, 0, entry.Id, "", entry.BuiltIn, [], [], [], entry.Error);
+        : new PackResponse(entry.Id, 0, entry.Id[(entry.Id.IndexOf(':') + 1)..], "", entry.BuiltIn, [], [], [], entry.Error);
 }

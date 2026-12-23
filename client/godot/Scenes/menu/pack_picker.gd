@@ -57,7 +57,8 @@ func fill(list: Array) -> void:
 			box.tooltip_text = String(pack.error)
 		box.toggled.connect(func(on: bool): toggle(id, on))
 		flow.add_child(box)
-		boxes[id] = box
+		if not boxes.has(id) or boxes[id].disabled: # um aviso de erro com o id de outro pacote não toma o lugar dele
+			boxes[id] = box
 	for id in chosen.keys():
 		if not boxes.has(id) or boxes[id].disabled:
 			chosen.erase(id)
@@ -130,7 +131,7 @@ func _drop(id: String) -> void:
 
 func _pack(id: String) -> Dictionary:
 	for pack in packs:
-		if String(pack.id) == id:
+		if String(pack.id) == id and pack.get("error") == null:
 			return pack
 	return {}
 

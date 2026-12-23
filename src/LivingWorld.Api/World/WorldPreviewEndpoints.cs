@@ -38,13 +38,16 @@ public static class WorldPreviewEndpoints
 {
     public static void MapWorldPreviewEndpoints(this WebApplication app, PackLibrary packs)
     {
-        app.MapPost("/worlds/preview", (PreviewWorldRequest request) =>
+        app.MapPost("/worlds/preview", (PreviewWorldRequest request, CancellationToken cancel) =>
         {
-            var packed = packs.Apply(request.ScenarioJson, request.PackIds); // #106: a recusa do pacote já aparece na prévia
+            var packed = packs.Apply(request.ScenarioJson, request.PackIds, cancel); // #106: a recusa do pacote já aparece na prévia
             if (!packed.IsSuccess) return Results.BadRequest(packed.Error);
             string scenario = packed.Value!.Json;
-            var result = MapScenarioLoader.Load(scenario);
+            var result = PackLibrary.Guard(packed.Value, () => MapScenarioLoader.Load(scenario));
             if (!result.IsSuccess) return Results.BadRequest(result.Error);
+
+            var placed = PackLibrary.Guard(packed.Value, () => Result<IReadOnlyList<PreviewWorkplace>>.Ok(PlacedWorkplaces(scenario)));
+            if (!placed.IsSuccess) return Results.BadRequest(placed.Error);
 
             var map = result.Value!;
             var cells = map.Cells
@@ -57,7 +60,7 @@ public static class WorldPreviewEndpoints
                 .ToArray();
 
             return Results.Ok(new PreviewWorldResponse(map.Width, map.Height, cells, settlements, MapSpatialHash.Compute(map),
-                PlacedWorkplaces(scenario)));
+                placed.Value!));
         });
     }
 
