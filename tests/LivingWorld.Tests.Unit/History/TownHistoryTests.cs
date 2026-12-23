@@ -1,0 +1,224 @@
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History;
+using LivingWorld.Simulation.History.Distortion;
+using LivingWorld.Simulation.History.Towns;
+using LivingWorld.Simulation.History.Trajectory;
+using LivingWorld.Simulation.Population.Lifecycle;
+using LivingWorld.Simulation.Population.Naming;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Tests.Unit.History;
+
+/// <summary>#827: o que acontece com uma cidade vira fato, e só ela o conta.</summary>
+public class TownHistoryTests
+{
+    private sealed class Town
+    {
+        public WorldState World { get; }
+        public City Mother { get; }
+        public City Daughter { get; }
+        public IReadOnlyList<Npc> People { get; }
+        public long Year => World.Calendar.HoursPerYear;
+
+        /// <summary>A vila-mãe e uma filha com 20 moradores.</summary>
+        public Town(HistoryRules? rules = null)
+        {
+            World = ScenarioRunner.Create(3, historyRules: rules ?? HistoryRules.Default).World;
+            Mother = World.FindCity(World.Npcs[0].City) ?? Add(new City(World.Npcs[0].City, ScenarioRunner.DefaultVillageLocation, 0, null, AggregatePopulationPool.Empty));
+            Daughter = Add(new City(World.NextCityId(), ScenarioRunner.DefaultVillageLocation, 0, Mother.Id, AggregatePopulationPool.Empty));
+            People = World.Npcs.Take(20).ToList();
+            foreach (var npc in People) npc.JoinCity(Daughter.Id);
+        }
+
+        public City Add(City city) { World.AddCity(city); return city; }
+        public TickContext Ctx => new(World, World.Rng, World.Scheduler);
+        public void At(long tick) => World.CurrentDate = WorldDate.FromHours(World.Calendar, tick);
+
+        /// <summary>Passa <paramref name="hours"/> horas só com os sistemas da história.</summary>
+        public void Pass(long hours) => new WorldClock([new TownHistorySystem(), new FactToReportConversionScheduler()]).Run(World, hours);
+
+        public void Starve(int from, int count) { foreach (var npc in People.Skip(from).Take(count)) NpcDeath.Apply(World, Ctx, npc, WorldEventKind.Starvation, $"fome|{npc.City.Value}"); }
+        public void Leave(int from, int count) { foreach (var npc in People.Skip(from).Take(count)) Ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|fora|{npc.City.Value}", "emigration"); }
+        public IReadOnlyList<SocietyTale> Tales(City city) => SocietyTaleQuery.Of(World, city.Id).Value!;
+        public Fact[] Facts(WorldEventKind kind) => World.Facts.Where(f => f.Kind == kind).ToArray();
+        public Fact Yearly(string milestone) => Assert.Single(World.Facts, f => f.Payload.StartsWith(milestone + "|", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_daughter_city_tells_its_founding_and_its_famine_and_no_other_city_does()
+    {
+        var t = new Town();
+        t.At(t.Year * 2 + 10);
+        Founders.Record(t.World, t.Ctx, t.Daughter, t.Mother, t.People[0], "lugar");
+        t.Pass(100);
+        t.Starve(1, 4);
+        t.Pass(100);
+        t.Leave(5, 3);
+        t.Pass(t.Year + 1);
+
+        var tales = t.Tales(t.Daughter);
+        Assert.Single(tales, x => x.Kind == nameof(WorldEventKind.SettlementFounded));
+        Assert.Single(tales, x => x.Kind == nameof(WorldEventKind.Starvation) && x.ToldMagnitude > 0.75);
+        Assert.Single(tales, x => x.Kind == nameof(WorldEventKind.Emigrated));
+        Assert.Empty(t.Tales(t.Mother));
+
+        var founding = Assert.Single(t.Facts(WorldEventKind.SettlementFounded));
+        Assert.Equal(t.Daughter.Id, founding.Location);
+        Assert.Equal([t.People[0].Id], founding.Participants);
+        Assert.Contains(founding.Id, t.World.HistoryIndex.ByEntity(t.People[0].Id)); // entra na biografia de quem fundou
+    }
+
+    [Fact]
+    public void Without_the_weight_of_the_town_nobody_tells_any_of_it()
+    {
+        var t = new Town(HistoryRules.Default with { Towns = null });
+        Founders.Record(t.World, t.Ctx, t.Daughter, t.Mother, t.People[0], "lugar");
+        t.Starve(1, 4);
+        t.Leave(5, 3);
+        t.Pass(t.Year + 1);
+        Assert.Empty(t.Tales(t.Daughter));
+        Assert.Null(t.World.TownYear);
+        Assert.DoesNotContain("TownYear", WorldSnapshot.Serialize(t.World), StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Towns\"", WorldSnapshot.Serialize(t.World), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_famine_of_a_year_is_one_fact_with_its_count_and_a_lone_death_is_not_a_famine()
+    {
+        var t = new Town();
+        t.Pass(t.Year - 200); // perto da virada: a série de um ano não passa para o outro
+        long first = t.World.CurrentDate.TotalHours;
+        t.Starve(0, 2);
+        t.Pass(50);
+        long last = t.World.CurrentDate.TotalHours;
+        t.Starve(2, 1);
+        t.Pass(300);
+        var fact = t.Yearly("famine");
+        Assert.Equal($"famine|{t.Daughter.Id.Value}|3|{first}|{last}", fact.Payload);
+        Assert.Equal((last, t.Daughter.Id), (fact.Tick, fact.Location));
+        Assert.Empty(fact.Participants);
+
+        t.Starve(3, 2);
+        t.Pass(t.Year + 1);
+        t.Yearly("famine"); // duas mortes no ano seguinte não são outra fome
+        Assert.Null(t.World.TownYear);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(12)]
+    public void A_famine_weighs_by_the_share_of_the_town_it_took(int dead)
+    {
+        var t = new Town();
+        t.Starve(0, dead);
+        t.Pass(t.Year + 1);
+        Assert.Equal(0.75 + 0.25 * dead / 20, t.Yearly("famine").Significance, 9);
+    }
+
+    [Fact]
+    public void An_outbreak_and_a_new_technique_are_told_once_by_the_town_that_lived_them()
+    {
+        var t = new Town(HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }); // o corte dos mundos criados pelo menu
+        t.Ctx.LogEvent(WorldEventKind.OutbreakStarted, $"7|{t.People[3].Id.Value}|{t.Daughter.Id.Value}", "OutbreakSystem");
+        t.Ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{t.Daughter.Id.Value}|1|roda|", "tech-discovery");
+        t.Pass(24);
+        Assert.Equal([t.People[3].Id], Assert.Single(t.Facts(WorldEventKind.OutbreakStarted)).Participants); // e não a pessoa de número igual ao da doença
+        Assert.Single(t.Facts(WorldEventKind.TechnologyDiscovered));
+        Assert.Equal([nameof(WorldEventKind.OutbreakStarted), nameof(WorldEventKind.TechnologyDiscovered)], t.Tales(t.Daughter).Select(x => x.Kind).Order());
+        Assert.Empty(t.Tales(t.Mother));
+    }
+
+    [Fact]
+    public void The_town_that_absorbs_another_tells_the_merger_and_the_famine_the_other_was_living()
+    {
+        var t = new Town();
+        t.Starve(0, 4);
+        t.World.MergeCityInto(t.Daughter, t.Mother);
+        t.Ctx.LogEvent(WorldEventKind.CityMerged, $"{t.Daughter.Id.Value}|{t.Mother.Id.Value}", "SpatialSettlementFoundingSystem");
+        t.Pass(t.Year + 1);
+        Assert.Equal(t.Mother.Id, Assert.Single(t.Facts(WorldEventKind.CityMerged)).Location);
+        Assert.StartsWith($"famine|{t.Daughter.Id.Value}|4|", t.Yearly("famine").Payload, StringComparison.Ordinal); // onde foi não se perde
+        Assert.Equal([nameof(WorldEventKind.CityMerged), nameof(WorldEventKind.Starvation)], t.Tales(t.Mother).Select(x => x.Kind).Order());
+    }
+
+    /// <summary>A morte no meio da hora (o jogador, o passo fino) cai depois da passada da hora: o relato não pode se perder.</summary>
+    [Fact]
+    public void What_happens_between_two_hours_is_told_in_the_next_one()
+    {
+        var t = new Town();
+        t.Pass(5);
+        t.World.CurrentDate = t.World.CurrentDate.AddMilliseconds(600_000);
+        Founders.Record(t.World, t.Ctx, t.Daughter, t.Mother, null, "lugar");
+        t.Ctx.LogEvent(WorldEventKind.Marriage, $"{t.People[1].Id.Value}|{t.People[2].Id.Value}", "UnionSystem");
+        NpcDeath.Apply(t.World, t.Ctx, t.People[1], WorldEventKind.OldAge);
+        NpcDeath.Apply(t.World, t.Ctx, t.People[2], WorldEventKind.OldAge); // a última testemunha do casamento
+        t.Pass(2);
+        Assert.Equal([nameof(WorldEventKind.Marriage), nameof(WorldEventKind.SettlementFounded)], t.Tales(t.Daughter).Select(x => x.Kind).Order());
+    }
+
+    [Fact]
+    public void A_founding_that_never_reaches_the_log_is_told_too()
+    {
+        var t = new Town();
+        TownHistory.Founded(t.World, t.Ctx, t.Daughter);
+        t.Pass(2);
+        Assert.Equal([nameof(WorldEventKind.SettlementFounded)], t.Tales(t.Daughter).Select(x => x.Kind));
+        Assert.Empty(Assert.Single(t.Facts(WorldEventKind.SettlementFounded)).Participants);
+    }
+
+    [Fact]
+    public void The_town_does_not_tell_twice_when_its_founder_dies_and_forgets_the_lightest_when_full()
+    {
+        var t = new Town(HistoryRules.Default with { CanonSizePerCommunity = 2 });
+        Founders.Record(t.World, t.Ctx, t.Daughter, t.Mother, t.People[0], "lugar");
+        t.Pass(2);
+        NpcDeath.Apply(t.World, t.Ctx, t.People[0], WorldEventKind.OldAge);
+        t.Pass(2);
+        Assert.Single(t.Tales(t.Daughter), x => x.Kind == nameof(WorldEventKind.SettlementFounded));
+
+        t.Ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{t.Daughter.Id.Value}|1|roda|", "tech-discovery");
+        t.Pass(2);
+        t.Ctx.LogEvent(WorldEventKind.OutbreakStarted, $"7|{t.People[3].Id.Value}|{t.Daughter.Id.Value}", "OutbreakSystem");
+        t.Pass(2);
+        Assert.Equal(2, t.Daughter.CanonSlots.Count);
+        Assert.DoesNotContain(t.Tales(t.Daughter), x => x.Kind == nameof(WorldEventKind.TechnologyDiscovered));
+    }
+
+    [Fact]
+    public void A_world_saved_in_the_middle_of_a_famine_goes_on_to_the_same_fact()
+    {
+        var t = new Town();
+        t.Starve(0, 2);
+        t.Pass(24);
+        string saved = WorldSnapshot.Serialize(t.World);
+        var loaded = WorldSnapshot.Deserialize(saved);
+        Assert.Equal(WorldSnapshot.CanonicalHash(t.World), WorldSnapshot.CanonicalHash(loaded));
+        Assert.Equal(t.World.TownYear, loaded.TownYear);
+        Assert.Equal(TownHistoryRules.Default.Events, loaded.HistoryRules.Towns!.Events);
+        foreach (var world in new[] { t.World, loaded })
+        {
+            NpcDeath.Apply(world, new TickContext(world, world.Rng, world.Scheduler), world.FindNpc(t.People[2].Id)!, WorldEventKind.Starvation, $"fome|{t.Daughter.Id.Value}");
+            new WorldClock([new TownHistorySystem(), new FactToReportConversionScheduler()]).Run(world, t.Year);
+            Assert.Contains(world.Facts, f => f.Payload.StartsWith($"famine|{t.Daughter.Id.Value}|3|", StringComparison.Ordinal));
+        }
+        Assert.Equal(WorldSnapshot.CanonicalHash(t.World), WorldSnapshot.CanonicalHash(loaded));
+    }
+
+    [Fact]
+    public void Every_rule_names_a_milestone_that_exists_and_wrong_data_is_refused()
+    {
+        string[] known = [SocietyMilestones.Founded, SocietyMilestones.Absorbed, SocietyMilestones.OutbreakStarted, SocietyMilestones.TechnologyDiscovered,
+            SocietyMilestones.Famine, SocietyMilestones.Thirst, SocietyMilestones.Emigration];
+        Assert.Equal(known, TownHistoryRules.Default.Events.Select(e => e.Milestone));
+        Assert.Null(TownHistoryRules.Default.Problem());
+        var fine = new TownEventRule { Milestone = "famine", Weight = 0.5 };
+        foreach (var wrong in new[] { fine with { Milestone = " " }, fine with { Weight = 1.1 }, fine with { Weight = double.NaN }, fine with { MinPerYear = 0 } })
+            Assert.StartsWith("Events[0].", new TownHistoryRules { Events = [wrong] }.Problem(), StringComparison.Ordinal);
+        Assert.StartsWith("Events[1].Milestone", new TownHistoryRules { Events = [fine, fine with { Weight = 0.6 }] }.Problem(), StringComparison.Ordinal);
+    }
+}

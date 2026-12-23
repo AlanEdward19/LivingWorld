@@ -18,6 +18,10 @@ public sealed record HistoryRules(
     double TransmissibilityWeight,
     double RecencyWeight)
 {
+    /// <summary>O que acontece com a cidade inteira e os moradores passam a contar (#827). Ausente num mundo salvo antes: nada muda nele.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TownHistoryRules? Towns { get; init; }
+
     public static Result<HistoryRules> Create(
         bool enabled,
         double skeletonSignificanceThreshold,
@@ -90,7 +94,7 @@ public sealed record HistoryRules(
         Enum.GetValues<DistortionOperator>().ToDictionary(op => op, _ => 0.125);
 
     /// <summary>Default do cenário medieval de teste — limiar moderado, cânone generoso.</summary>
-    public static readonly HistoryRules Default = Create(
+    public static readonly HistoryRules Default = (Create(
         enabled: true,
         skeletonSignificanceThreshold: 0.5,
         canonSizePerCommunity: 200,
@@ -99,5 +103,5 @@ public sealed record HistoryRules(
         importanceWeight: 1.0,
         transmissibilityWeight: 0.8,
         recencyWeight: 0.6).Value
-        ?? throw new InvalidOperationException("HistoryRules.Default inválida — bug no cenário");
+        ?? throw new InvalidOperationException("HistoryRules.Default inválida — bug no cenário")) with { Towns = TownHistoryRules.Default };
 }

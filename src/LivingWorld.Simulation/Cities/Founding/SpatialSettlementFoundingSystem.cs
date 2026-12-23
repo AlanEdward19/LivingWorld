@@ -172,6 +172,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         long left = CityPopulationQuery.Population(world, newCity.Id);
         FoundingDotation.Transfer(motherCity, newCity, left, left + CityPopulationQuery.Population(world, motherCityId));
         if (world.FamilyRules.Names.FounderHonor) Population.Naming.Founders.Record(world, ctx, newCity, motherCity, founder, nameCustom);
+        else History.Towns.TownHistory.Founded(world, ctx, newCity); // #827: sem o feito do fundador, a fundação não vai ao log
     }
 
     /// <summary>AD-176: a causa da fundação é o caminho, não a geometria. O aglomerado que nasceu longe por falta de lote perto só

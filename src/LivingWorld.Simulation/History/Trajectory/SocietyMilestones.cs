@@ -5,8 +5,9 @@ using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.History.Trajectory;
 
-/// <summary>O que um evento é para uma cidade: o papel dela e a outra cidade da história, se houver.</summary>
-internal readonly record struct MilestoneRole(CityId City, string Kind, CityId? Other = null);
+/// <summary>O que um evento é para uma cidade: o papel dela, a outra cidade da história e a pessoa que o começou (quem fundou, quem adoeceu
+/// primeiro), se houver.</summary>
+internal readonly record struct MilestoneRole(CityId City, string Kind, CityId? Other = null, NpcId? Person = null);
 
 /// <summary>Um tipo de marco: como o evento vira papel de cidade. <see cref="Episode"/>: muitos eventos pequenos (mortes de fome, partidas)
 /// formam um marco só, do primeiro ao último ano seguido em que acontecem.</summary>
@@ -33,7 +34,7 @@ public static class SocietyMilestones
         [WorldEventKind.Starvation] = new(true, (world, _, p) => At(CityAt(p, 2) ?? HomeOf(world, p), Famine)),
         [WorldEventKind.Dehydration] = new(true, (world, _, p) => At(CityAt(p, 2) ?? HomeOf(world, p), Thirst)),
         [WorldEventKind.Emigrated] = new(true, Emigrants),
-        [WorldEventKind.OutbreakStarted] = new(false, (_, _, p) => At(CityAt(p, 2), OutbreakStarted)),
+        [WorldEventKind.OutbreakStarted] = new(false, (_, _, p) => At(CityAt(p, 2), OutbreakStarted, PersonAt(p, 1))),
         [WorldEventKind.OutbreakEnded] = new(false, (_, _, p) => At(CityAt(p, 1), OutbreakEnded)),
         [WorldEventKind.TechnologyDiscovered] = new(false, (_, _, p) => At(CityAt(p, 0), TechnologyDiscovered)),
         [WorldEventKind.TechnologyAdopted] = new(false, (_, _, p) => At(CityAt(p, 0), TechnologyAdopted)),
@@ -59,7 +60,7 @@ public static class SocietyMilestones
         events.Where(e => e.Kind == WorldEventKind.SettlementFounded).Select(e => CityAt(e.Payload.Split('|'), 0)).OfType<CityId>().ToHashSet();
 
     private static MilestoneKind Pair(string first, string second) => new(false, (_, _, p) =>
-        CityAt(p, 0) is { } a && CityAt(p, 1) is { } b ? [new MilestoneRole(a, first, b), new MilestoneRole(b, second, a)] : []);
+        CityAt(p, 0) is { } a && CityAt(p, 1) is { } b ? [new MilestoneRole(a, first, b, PersonAt(p, 2)), new MilestoneRole(b, second, a)] : []);
 
     /// <summary>Marco de toda cidade já fundada; a consulta tira o que veio depois de a cidade ser absorvida.</summary>
     private static MilestoneKind Everywhere(string kind) => new(false, (world, evt, _) => world.Cities
@@ -76,7 +77,11 @@ public static class SocietyMilestones
         if (destination is { } to) yield return new MilestoneRole(to, Arrival, origin);
     }
 
-    private static IEnumerable<MilestoneRole> At(CityId? city, string kind) => city is { } id ? [new MilestoneRole(id, kind)] : [];
+    private static IEnumerable<MilestoneRole> At(CityId? city, string kind, NpcId? person = null) =>
+        city is { } id ? [new MilestoneRole(id, kind, Person: person)] : [];
+
+    private static NpcId? PersonAt(string[] p, int index) =>
+        index < p.Length && long.TryParse(p[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) && id >= 0 ? new NpcId(id) : null;
 
     private static CityId? HomeOf(WorldState world, string[] p) =>
         p.Length > 0 && long.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out long id)
