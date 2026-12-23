@@ -69,6 +69,7 @@ var npc_panel
 var city_panel
 var brain_panel
 var conversation
+var mind ## #207: a janela da mente possuída
 var narrative
 var player_hud
 var feedback ## #232: sons, poeira e números do retorno de ação

@@ -16,6 +16,7 @@ const InteriorStage := preload("res://Scenes/interior_stage.gd")
 const Inspector := preload("res://Scenes/inspector.gd")
 const BrainPanel := preload("res://Scenes/brain_panel.gd")
 const ConversationWindow := preload("res://Scenes/conversation_window.gd")
+const MindWindow := preload("res://Scenes/mind_window.gd") ## #207
 const NarrativeWindow := preload("res://Scenes/narrative_window.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
@@ -586,6 +587,23 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.conversation.visibility_changed.connect(func(): place_conversation(app)) # #543: no modo jogador, à direita do cartão do corpo
 	app.conversation.warning.connect(func(text: String): app.toasts.push(text))
 	ui.add_child(app.conversation)
+	app.mind = MindWindow.new() # #207: a mente da pessoa possuída, na mesma coluna da conversa
+	app.mind.api = app.api
+	app.api.mind_said.connect(app.mind.receive)
+	app.mind.warning.connect(func(text: String): app.toasts.push(text))
+	app.mind.thought.connect(func(name: String, text: String): app.toasts.push("%s pensa: “%s”" % [name if name != "" else app.player_hud.npc_name, text], false, 2.0, MindWindow.THOUGHT))
+	app.mind.anchor_left = 1.0
+	app.mind.anchor_right = 1.0
+	app.mind.anchor_bottom = 1.0
+	app.mind.offset_left = -PlayerFrame.EDGE - CONVERSATION_W
+	app.mind.offset_right = -PlayerFrame.EDGE
+	app.mind.offset_top = CONVERSATION_TOP
+	app.mind.offset_bottom = -PlayerFrame.EDGE
+	app.player_hud.mind_requested.connect(func(): app.mind.toggle())
+	app.modal.changed.connect(func(open: bool): if open: app.mind.close()) # a coluna é a mesma da mochila e da conversa: uma de cada vez
+	app.player_hud.released.connect(app.mind.forget)
+	app.player_hud.switched.connect(func(_a = null, _b = null): app.mind.forget())
+	ui.add_child(app.mind)
 	FrameCost.add("app.build_ui", started)
 
 
