@@ -66,9 +66,9 @@ norte da China, leste dos EUA e Pampa secos demais; Europa do noroeste fria no v
 fria no inverno (falta a deriva funda do Atlântico Norte); Ártico −28 contra −17 °C. A grade de 2° põe cidade de costa em serra
 (Vancouver, Santiago, Antofagasta, que perde o Atacama): vale a altitude da célula.
 
-**Custo** (`PlanetClimateCostTests`, mediana de 3, 4 núcleos): gerar o planeta 0,41 s; carregar o mundo com ele, 0,92 s a mais (clima da
-cidade, ciclones e safra normal), uma vez por mundo. No tick (1.000 NPCs, mediana de 3): sem o bloco 1,028 × de tempo e 1,000 × de
-alocação contra a `main`; com as tempestades 1,003 × e 1,008 × (o tempo oscila ±20% entre rodadas nesta máquina).
+**Custo** (`PlanetClimateCostTests`, mediana de 3, 4 núcleos): gerar o planeta 0,36 s; carregar o mundo com ele, 0,78 s a mais ao todo,
+uma vez por mundo. A prévia do Novo mundo paga só a geração, uma vez por semente, e a criação aproveita. Cada planeta em uso ocupa 19,7 MB,
+soltos com o mundo. No tick, as tempestades custam 56 µs e 8 KB por dia do mundo (até 262 µs a frio): 0,15 a 0,7% do dia de 1.000 pessoas.
 
 ## Ver também
 [climate.md](climate.md) · [planet-storms.md](planet-storms.md) · [planet-ocean.md](planet-ocean.md) ·

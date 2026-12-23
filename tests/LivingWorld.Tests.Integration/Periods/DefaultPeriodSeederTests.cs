@@ -254,7 +254,11 @@ public class DefaultPeriodSeederTests
         else if (edited is not null) old[edited] = 77;
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
-            PeriodId = FirstPresetId(), Version = 1, PayloadJson = old.ToJsonString(), CreatedAtUtc = DateTime.UnixEpoch, Source = FirstPresetSource(),
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
         });
 
         DefaultPeriodSeeder.SeedIfEmpty(repository);
