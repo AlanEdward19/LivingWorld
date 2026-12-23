@@ -35,7 +35,7 @@ public static class HistoryBeliefQuery
             return Result<DistortedReport>.Fail(NeverHeardError);
 
         var origin = world.FindFact(originFactId);
-        if (origin is null || !PeopleHistory.IsAboutPeople(origin, world))
+        if (origin is null || !world.HistoryIndex.Reads(originFactId))
             return Result<DistortedReport>.Fail("Fact: não existe");
 
         var distorted = DistortionEngine.Materialize(

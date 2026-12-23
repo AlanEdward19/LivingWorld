@@ -97,6 +97,28 @@ public class MultiverseServiceTests
         Assert.Equal(WorldSnapshot.CanonicalHash(alone.World), WorldSnapshot.CanonicalHash(host.World));
     }
 
+    /// <summary>#856: a ninhada e o bicho morto de um mundo salvo antes não são da linha do tempo, nem no universo aberto nem no guardado.</summary>
+    [Fact]
+    public void Timeline_never_shows_the_animals_of_an_old_world_as_people()
+    {
+        using var host = new MultiverseHost();
+        void Old(long id, WorldEventKind kind, string payload) => host.World.AddFact(
+            new Fact(new FactId(id), host.World.CurrentDate.TotalHours, kind, [new NpcId(1)], null, 0.5, payload));
+        host.Live(5);
+        Old(901, WorldEventKind.Birth, "1|2|3");
+        Old(902, WorldEventKind.Starvation, "1");
+        Old(903, WorldEventKind.Starvation, $"{host.World.NextNpcId + 5}");
+        Old(904, WorldEventKind.Birth, "1|2|3|0");
+        host.Live(5);
+        var motherId = host.Library.CurrentId;
+        Assert.Equal([904], host.Service.Timeline(null, 500)!.Facts.Select(f => f.Id).Where(f => f > 900));
+        Assert.True(host.Service.Jump(8 * DayMs, enter: true, "Outra vila", "admin").Ok);
+        Assert.NotEqual(motherId, host.Library.CurrentId);
+        // guardado, sem as pessoas à mão: a morte de quem tem 1 pode ser dela, e as outras não
+        Assert.DoesNotContain(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id is 901 or 903);
+        Assert.Contains(host.Service.Timeline(motherId, 500)!.Facts, f => f.Id == 904);
+    }
+
     [Fact]
     public void Timeline_shows_instants_branches_shared_facts_and_what_crossed()
     {
