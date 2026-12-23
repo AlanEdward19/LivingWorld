@@ -1,0 +1,56 @@
+using System.Text.Json;
+using LivingWorld.Tests.Shared;
+
+namespace LivingWorld.Tests.LongRunning.Population;
+
+/// <summary>#163: cem anos de vinte vilas com a mente completa: nenhuma some, e a fome por pessoa-ano fica na faixa registrada (média ± 1,96
+/// erros-padrão entre sementes). Regravar de propósito: <c>LW_RECORD_MIND_CENTURY=1</c>.</summary>
+[Trait("Category", "Century")] // 20 seeds × 100 anos: fora do gate de lote, roda no --full diário
+public class MindCenturyTests
+{
+    public sealed record Band(double Mean, double Low, double High)
+    {
+        public bool Holds(double value) => value >= Low && value <= High;
+        public override string ToString() => $"{Mean:F3} [{Low:F3}, {High:F3}]";
+    }
+
+    public sealed record Recorded(int Seeds, int Years, Band StarvedPerThousandPersonYears);
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    private static double StarvedRate(DefaultVillageCentury.Run run) => 1000 * run.Mind.Starved / run.Mind.PersonYears;
+
+    private static Band BandOf(Func<DefaultVillageCentury.Run, double> measure)
+    {
+        double[] values = [.. DefaultVillageCentury.Runs.Select(measure)];
+        double mean = values.Average(), error = Math.Sqrt(values.Sum(v => (v - mean) * (v - mean)) / (values.Length - 1) / values.Length);
+        return new Band(mean, mean - 1.96 * error, mean + 1.96 * error);
+    }
+
+    private static readonly Lazy<Recorded> Baseline = new(() =>
+    {
+        string path = Path.Combine(Root(), "tests", "baselines", "mind-century.json");
+        if (Environment.GetEnvironmentVariable("LW_RECORD_MIND_CENTURY") == "1")
+            File.WriteAllText(path, JsonSerializer.Serialize(new Recorded(DefaultVillageCentury.Seeds, DefaultVillageCentury.CenturyYears, BandOf(StarvedRate)), Json) + "\n");
+        return JsonSerializer.Deserialize<Recorded>(File.ReadAllText(path))!;
+    });
+
+    [Fact, Trait("Category", "Scenario")]
+    public void No_village_dies_out_in_a_century() =>
+        Assert.All(DefaultVillageCentury.Runs, r => Assert.True(DefaultVillageCentury.MinimumAlive(r, DefaultVillageCentury.CenturyYears) > 1, $"seed {r.Seed} se extinguiu"));
+
+    [Fact, Trait("Category", "Scenario")]
+    public void Starvation_per_person_year_stays_in_the_recorded_band()
+    {
+        var recorded = Baseline.Value.StarvedPerThousandPersonYears;
+        double now = DefaultVillageCentury.Runs.Average(StarvedRate);
+        Assert.True(recorded.Holds(now), $"mortes de fome e sede por mil pessoas-ano: {now:F3}; registrado {recorded}");
+    }
+
+    private static string Root()
+    {
+        string dir = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(dir, "LivingWorld.sln")) && !Directory.Exists(Path.Combine(dir, "tests", "baselines"))) dir = Path.GetDirectoryName(dir)!;
+        return dir;
+    }
+}

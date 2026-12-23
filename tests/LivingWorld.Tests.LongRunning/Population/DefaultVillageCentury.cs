@@ -27,7 +27,10 @@ public static class DefaultVillageCentury
     public sealed record Run(
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
-        FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60);
+        FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60, MindOutcome Mind);
+
+    /// <summary>#163: o que a mente faz com a vila em cem anos: mortes de fome e de sede e pessoas-ano vividas.</summary>
+    public sealed record MindOutcome(int Starved, double PersonYears);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -120,10 +123,12 @@ public static class DefaultVillageCentury
     private sealed class LaborMoveCounter : IWorldEventSink
     {
         public int Moves { get; private set; }
+        public int Starved { get; private set; }
 
         public void Record(WorldEvent evt)
         {
             if (evt.Kind == WorldEventKind.Fired && evt.SourceSystem == "LaborAllocation") Moves++;
+            else if (evt.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration) Starved++;
         }
     }
 
@@ -189,7 +194,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60);
+            skill, children60, employed60, new MindOutcome(counter.Starved, alive.Skip(1).Zip(alive, (a, b) => (a + b) / 2.0).Sum()));
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>
