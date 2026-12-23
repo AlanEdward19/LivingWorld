@@ -199,7 +199,7 @@ public static partial class PlayerInteractions
             ("water", _) => Water(world, npc, offer, verb),
             ("leaving", _) => Collect(world, ctx, npc, offer),
             ("stock", "take") => Take(world, npc, world.FindHousehold(new HouseholdId(id))!, resourceId, quantity, offer),
-            ("stock", _) => Deposit(world, npc, world.FindHousehold(new HouseholdId(id))!, offer),
+            ("stock", _) => Deposit(world, ctx, npc, world.FindHousehold(new HouseholdId(id))!, offer),
             ("stall", "buy") => Buy(world, npc, world.FindWorkplace(new WorkplaceId(id))!, resourceId, quantity ?? 1, offer),
             ("stall", _) => Sell(world, npc, world.FindWorkplace(new WorkplaceId(id))!, offer),
             ("bed", _) => PlayerCommands.Act(world, npc.Id, npc.ControllerId!, ActionType.Sleep) is { IsSuccess: false } refused
@@ -280,11 +280,15 @@ public static partial class PlayerInteractions
     }
 
     /// <summary>Guardar: o que vai nas mãos e a carga trazida (a água da fonte, o espólio recolhido), como em toda volta para casa.</summary>
-    private static Result<InteractionResult> Deposit(WorldState world, Npc npc, Household home, InteractionOffer offer)
+    private static Result<InteractionResult> Deposit(WorldState world, TickContext ctx, Npc npc, Household home, InteractionOffer offer)
     {
         long n = LivingWorld.Simulation.Invention.Hands.Of(world, npc).Quantity;
         if (n > 0 && LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home) is { IsSuccess: false } given) return Fail(given.Error!);
-        if (Laden(world, npc)) LivingWorld.Simulation.Invention.PersonalCarry.Unpack(world, npc, home);
+        if (Laden(world, npc))
+        {
+            LivingWorld.Simulation.Invention.Spill.OnPlayerStores(world, ctx, npc, home); // #176: o jogador derrama como qualquer um
+            LivingWorld.Simulation.Invention.PersonalCarry.Unpack(world, npc, home);
+        }
         return Done(offer, "deposit", n, 0);
     }
 

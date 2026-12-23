@@ -19,7 +19,7 @@ public static class InventionIntake
         if (water == 0) return;
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
-        var best = npc.Household is { } h ? ledger.BestCraft(h.Value, rules) : default;
+        var best = npc.Household is { } h ? Gear.CraftOf(world, npc, h.Value) : default; // #176: a que está com a pessoa
         int craft = best.SpeedMmS;
         var (foot, byCraft) = WaterCrossing.Hours(world, water, craft);
         if (craft > 0 && byCraft < foot)

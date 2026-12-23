@@ -122,8 +122,13 @@ public static class ScenarioLoaderV2
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
-        world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
+        // #176: {"Invention": {"Cargo": {...}}} liga a carga como coisa física (tampa, material, peixe); ausente = como antes
+        var inventionNode = System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"];
+        var cargo = CargoRulesReader.Read(inventionNode?["Cargo"]);
+        if (!cargo.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cargo.Error!);
+        world.UseInvention(inventionNode?["Enabled"]?.GetValue<bool>() == false
+            ? null : cargo.Value is { } cargoRules ? cargoRules.ApplyTo(ScenarioRunner.DefaultInventionRules)
+            : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Crime.CrimeRules.Default);

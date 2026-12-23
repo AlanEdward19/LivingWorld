@@ -119,13 +119,23 @@ public static class InventionMarket
         // AD-147: quem tem o problema de carregar e nenhum recipiente em casa olha os que estão expostos
         if (ledger.CarryMinds.Count > 0 && !ledger.BestCarrier(household.Id.Value, rules).Exists)
             Shop(world, ctx, buyer, household, market, ledger.CarryMinds, CarryInvention.Function);
+        // #176: quem perdeu o que derrama ou estraga, com recipiente mas nenhum que feche, olha os fechados
+        else if (rules.Cargo is not null && ledger.CarryMinds.Count > 0 && !ledger.HasClosed(household.Id.Value, rules) && NeedsClosed(ledger, household))
+            Shop(world, ctx, buyer, household, market, ledger.CarryMinds, CarryInvention.Function, closed: true);
         // AD-153: e quem segue cortado sem veículo de terra olha os que estão expostos
         if (rules.LandVehicles && ledger.CarryMinds.Count > 0 && ledger.HaulDesigns is { Count: > 0 } && !ledger.BestHauler(household.Id.Value, rules).Exists)
             Shop(world, ctx, buyer, household, market, ledger.CarryMinds, HaulInvention.Function);
     }
 
+    private static bool NeedsClosed(InventionLedger ledger, Household household)
+    {
+        for (int m = 0; m < household.Members.Count; m++)
+            if (ledger.CarryMindIndex(household.Members[m].Value) is >= 0 and var i && ledger.CarryMinds[i].NeedsClosed) return true;
+        return false;
+    }
+
     private static void Shop(WorldState world, TickContext ctx, Npc buyer, Household household, Workplace market,
-        List<InventionMind> minds, byte function)
+        List<InventionMind> minds, byte function, bool closed = false)
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
@@ -144,8 +154,10 @@ public static class InventionMarket
         {
             var item = ledger.Items[i];
             if (item.MarketId != market.Id.Value || ledger.FunctionOf(item.DesignId) != function) continue;
+            if (closed && (ledger.FindDesign(item.DesignId) is not { } lidded || ledger.ContainmentOf(lidded, rules).ClosedMl == 0)) continue;
             if (best < 0 || item.Price < ledger.Items[best].Price) best = i;
         }
+        if (best < 0) { ledger.Want(household.Id.Value, household.City, false, function); return; } // #176: nada do que está exposto fecha
         var listing = ledger.Items[best];
         long now = ctx.CurrentTick;
         // o que a peça pouparia: as horas que a água tira por mês (a frustração guardada decai, então o que entra por mês é a parte

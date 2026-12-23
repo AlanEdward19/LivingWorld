@@ -55,7 +55,7 @@ public static class Fishing
             if (WaterCellsNear(world.Map, home.Location, rules.WaterObservationRadius) == 0) continue;
             long want = (long)home.Members.Count * days - home.Stock.GetValueOrDefault(food);
             if (want <= 0) continue; // despensa cheia para o mês: ninguém sai à água por isso
-            if (Fisher(world, home, rules) is not { } fisher) continue;
+            if (Freest(world, home, rules) is not { } fisher) continue;
 
             int stockIndex = StockIndex(world, home.City);
             if (stockIndex < 0) continue;
@@ -83,7 +83,7 @@ public static class Fishing
     }
 
     /// <summary>Quem da casa sai à água: o adulto com mais tempo livre (sem emprego antes), o de menor id no empate.</summary>
-    private static Npc? Fisher(WorldState world, Household home, InventionRules rules)
+    internal static Npc? Freest(WorldState world, Household home, InventionRules rules)
     {
         Npc? best = null;
         foreach (var member in home.Members.OrderBy(m => m.Value))

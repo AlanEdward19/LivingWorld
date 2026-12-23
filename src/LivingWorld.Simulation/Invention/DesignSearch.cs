@@ -5,7 +5,7 @@ namespace LivingWorld.Simulation.Invention;
 
 /// <summary>Busca local no espaço de composição (ADR-0045): parte do que a pessoa conhece (o protótipo que falhou, os designs que
 /// sabe, a peça natural dos materiais que viu boiar) e aplica operadores genéricos (mudar medida, duplicar ao lado, escavar,
-/// revestir, trocar material, acrescentar parte chata, juntar dois designs, tirar parte, trocar junção, trocar primitiva). A falha
+/// revestir, trocar material, acrescentar parte chata, juntar dois designs, tirar parte, trocar junção, trocar primitiva, pôr tampa). A falha
 /// anterior puxa os operadores que a corrigiriam. Nenhum design pronto: toda parte nasce de um material ou de outra parte.</summary>
 internal static class DesignSearch
 {
@@ -31,9 +31,10 @@ internal static class DesignSearch
     /// <paramref name="ground"/> (AD-153): a busca também põe peças por baixo (apoio, patim, rolo, roda) para levar por terra.
     internal static List<DesignPart> Variant(
         IReadOnlyList<DesignPart> seed, IReadOnlyList<IReadOnlyList<DesignPart>> known, IReadOnlyList<MaterialSpec> usable,
-        FailureMode lastFailure, WorldRng rng, bool ground = false)
+        FailureMode lastFailure, WorldRng rng, bool ground = false, bool cover = false)
     {
         var parts = seed.ToList();
+        if (cover && rng.NextDouble() < 0.5) Cover(parts, usable, rng); // #176: quem perdeu o que derrama ou estraga pensa em fechar a boca
         int ops = 1 + (int)(rng.NextDouble() * 3);
         for (int k = 0; k < ops; k++) Apply(parts, Pick(lastFailure, rng, ground), known, usable, rng);
         return parts;
@@ -217,6 +218,20 @@ internal static class DesignSearch
         parts.Add(under.Shape == PartShape.Box
             ? under with { OffsetYMm = Clamp16(2 * p.OffsetYMm - under.OffsetYMm) }
             : under with { OffsetXMm = Clamp16(2 * p.OffsetXMm - under.OffsetXMm) });
+    }
+
+    /// <summary>#176: põe uma peça chata de um material conhecido na boca de uma parte oca aberta em cima, presa por junção que abre.</summary>
+    private static void Cover(List<DesignPart> parts, IReadOnlyList<MaterialSpec> usable, WorldRng rng)
+    {
+        if (parts.Count >= Design.MaxParts) return;
+        int box = parts.FindIndex(p => p.IsHollow && p.Shape == PartShape.Box);
+        var structural = usable.Where(s => !s.CoatingOnly).ToList();
+        if (box < 0 || structural.Count == 0) return;
+        var p = parts[box];
+        var m = structural[(int)(rng.NextDouble() * structural.Count)];
+        var joint = rng.NextDouble() switch { < 1 / 3.0 => JointKind.Hinge, < 2 / 3.0 => JointKind.Slider, _ => JointKind.Flexible };
+        parts.Add(new DesignPart(PartShape.Box, (short)Math.Min(p.LengthMm, m.MaxPieceMm), (short)Math.Min(p.WidthMm, m.MaxPieceMm),
+            (short)Math.Clamp(p.SpanY / 40, m.MinWallMm, m.MaxThicknessMm), 0, (short)m.Id, 0, joint, (sbyte)box, p.OffsetXMm, p.OffsetYMm, Clamp16(p.Top)));
     }
 
     /// <summary>Medidas cortadas ao que o novo material dá na natureza.</summary>

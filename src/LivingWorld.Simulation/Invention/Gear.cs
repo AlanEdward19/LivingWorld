@@ -53,6 +53,8 @@ internal static class Gear
             if (item != 0 && WaterCrossing.ExtraCost(world.Map, rules, water, craft.SpeedMmS) < WaterCrossing.ExtraCost(world.Map, rules, water, 0))
                 ledger.HoldAlso(id, item);
         }
+        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc) && Spill.ClosedBeatsJar(world, npc, home, destination)
+            && PersonalCarry.RoomOf(world, npc).ItemId is not 0 and var closed) ledger.HoldAlso(id, closed);
         if (!rules.LandVehicles || !ledger.BestHauler(house, rules).Exists) return;
         bool forLoad = npc.TravelPurpose == ActionType.Buy || LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc)
             || Leavings.ErrandDestination(world, npc) is not null;

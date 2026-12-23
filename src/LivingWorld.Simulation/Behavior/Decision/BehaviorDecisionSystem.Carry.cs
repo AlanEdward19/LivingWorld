@@ -116,7 +116,7 @@ public sealed partial class BehaviorDecisionSystem
         }
         // AD-185: para a fonte o cântaro sai vazio (bebe-se lá); leva só a comida que a ida e a volta pedem
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc)) waterHours = 0;
-        PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now);
+        PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now, 2 * leg);
         // AD-179 (item 175): carregado, a ida demora mais; a chegada agendada usa a ida com a carga
         if (Mobility.LoadFactor(world, npc) != 1.0)
             _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));

@@ -8,10 +8,13 @@ namespace LivingWorld.Simulation.Invention;
 /// mês), até quando está ocupado num protótipo ou numa construção, tentativas e falhas, a última falha e o protótipo que falhou
 /// (de onde a próxima tentativa parte) e o material em que deixou de confiar (o que a falha ensinou).</summary>
 /// <see cref="SeenDesignId"/>: a peça de outra casa que a pessoa viu em uso (AD-143), de onde vem a cópia; 0 = nenhuma.
+/// <see cref="NeedsClosed"/> (#176): perdeu o que derramou no caminho ou estragou na despensa: precisa do que fecha.
 /// <see cref="NeedMl"/> e <see cref="NeedsLiquid"/> (só no problema de carregar, AD-147): o volume que faltou levar e se era líquido.
 public readonly record struct InventionMind(
     long NpcId, int FrustrationMinutes, long BusyUntilTick, int Attempts, int Failures, FailureMode LastFailure,
-    string? LastTried, int DistrustedMaterial, int SeenDesignId = 0, int NeedMl = 0, bool NeedsLiquid = false);
+    string? LastTried, int DistrustedMaterial, int SeenDesignId = 0, int NeedMl = 0, bool NeedsLiquid = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool NeedsClosed = false);
 
 /// <summary>Tudo o que a invenção guarda no mundo (canônico, ADR-0014): designs vivos em ordem de nascimento, lápides, quem sabe o
 /// quê (ordenado por pessoa e design), instâncias e as mentes ocupadas com o problema (ordenadas por pessoa). Sem nada no tick 0:
@@ -309,7 +312,7 @@ public sealed class InventionLedger
 
     /// <summary>O melhor recipiente que funciona de uma casa (AD-147): carga que aguenta (com a qualidade), volume oco, a parte
     /// estanque, massa própria, se se prende ao corpo e o design (volátil, derivado dos itens).</summary>
-    internal readonly record struct Carrier(long CapacityG, long InnerMl, long WatertightMl, long MassG, bool Worn, int DesignId)
+    internal readonly record struct Carrier(long CapacityG, long InnerMl, long WatertightMl, long MassG, bool Worn, int DesignId, long ClosedMl = 0)
     {
         public bool Exists => DesignId != 0;
     }
@@ -418,6 +421,25 @@ public sealed class InventionLedger
         return _bestCarrierByHousehold!.GetValueOrDefault(householdId);
     }
 
+    /// <summary>#176: o volume (ml) dos recipientes fechados da casa que estão em casa (ninguém os levou).</summary>
+    internal long ClosedAtHomeMl(long householdId, InventionRules rules)
+    {
+        if (Items.Count == 0) return 0;
+        if (_carriersByHousehold is null) BuildCarriers(rules);
+        long ml = 0;
+        if (_carriersByHousehold!.TryGetValue(householdId, out var list))
+            foreach (var (item, carrier) in list) if (carrier.ClosedMl > 0 && !IsHeld(item)) ml += carrier.ClosedMl;
+        return ml;
+    }
+
+    /// <summary>#176: a casa tem algum recipiente fechado (em casa ou com alguém dela).</summary>
+    internal bool HasClosed(long householdId, InventionRules rules)
+    {
+        if (Items.Count == 0) return false;
+        if (_carriersByHousehold is null) BuildCarriers(rules);
+        return _carriersByHousehold!.TryGetValue(householdId, out var list) && list.Exists(c => c.Carrier.ClosedMl > 0);
+    }
+
     private void BuildCarriers(InventionRules rules)
     {
         _bestCarrierByHousehold = [];
@@ -427,7 +449,7 @@ public sealed class InventionLedger
             if (item.ForSale || FindDesign(item.DesignId) is not { } design || FunctionOf(design.Id) != 1 || InLeaving(item.Id)) continue;
             var c = ContainmentOf(design, rules);
             long capacity = c.CapacityG * item.QualityPm / 1000;
-            var carrier = new Carrier(capacity, c.InnerMl, c.WatertightMl, c.MassG, c.Worn, design.Id);
+            var carrier = new Carrier(capacity, c.InnerMl, c.WatertightMl, c.MassG, c.Worn, design.Id, c.ClosedMl);
             // AD-149: a peça presa ao corpo vale também as mãos livres (o que elas ainda levam), como na pontuação da ideia
             var held = _bestCarrierByHousehold.GetValueOrDefault(item.HouseholdId);
             if (Reach(capacity, c.Worn, rules) > Reach(held.CapacityG, held.Worn, rules))
@@ -937,7 +959,7 @@ public sealed class InventionTally
     public long HomeForMealFromWork, HomeForMealFromOtherPlace, HomeForMealThirsty, HomeForMealFromOtherHome, HomeForMealSocial, HomeForMealIdle, HomeForMealTravel; // AD-157b: só diagnóstico
     public long HomeForMeal, CarrierCargoTrips, CarrierCargoGrams, CargoFrustrations, AwayFrustrations, StarvedAway, DehydratedAway;
     // AD-153: levar por terra
-    public long LandCargoCapped, LandCargoGramsCut, HaulAttempts, HaulInventions, HaulPrototypeFailures, HaulTaught, HaulBuilt, HaulSales;
+    public long SpilledUnits, SpoiledSavedUnits, LunchesCut, LandCargoCapped, LandCargoGramsCut, HaulAttempts, HaulInventions, HaulPrototypeFailures, HaulTaught, HaulBuilt, HaulSales;
     public long HaulTrips, HaulGramsBeyondBody, HaulDrag, HaulSkid, HaulRoll;
     public long HaulerRouteBlocked; // AD-176: compras em que a rota tinha terreno sem caminho demais para o veículo de terra
     // AD-168: o espólio de quem morre longe (deixados, mortos em casa com carga, idas para buscar, recolhidos pela casa, achados sem

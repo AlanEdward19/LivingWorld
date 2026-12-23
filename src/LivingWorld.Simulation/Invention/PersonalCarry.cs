@@ -127,13 +127,13 @@ public static class PersonalCarry
 
     /// <summary>Ao sair de casa: leva a água e a comida que a sede e a fome vão pedir até voltar (<paramref name="hoursAway"/>).</summary>
     public static void PackForTrip(WorldState world, Npc npc, Household home, long hoursAway, long now) =>
-        PackForTrip(world, npc, home, hoursAway, hoursAway, now);
+        PackForTrip(world, npc, home, hoursAway, hoursAway, now, 0);
 
     /// <summary>Ao sair de casa: leva a água para <paramref name="waterHours"/> e a comida para <paramref name="foodHours"/> (AD-157: quem
     /// tem a refeição no trabalho leva só para o caminho), no que couber (água só no volume estanque, primeiro, porque mata antes).
     /// Quem fica come primeiro: a casa guarda, de cada outro morador, o que ele vai comer e beber enquanto a pessoa está fora (pelo
     /// menos uma unidade por dia). Levando algo, o recipiente sai com a pessoa e fica dela até voltar (backlog 05 item 12c).</summary>
-    public static void PackForTrip(WorldState world, Npc npc, Household home, long waterHours, long foodHours, long now)
+    public static void PackForTrip(WorldState world, Npc npc, Household home, long waterHours, long foodHours, long now, long roundTripTicks)
     {
         long hoursAway = Math.Max(waterHours, foodHours);
         if (hoursAway <= 0 || home.IsHomeless) return;
@@ -188,6 +188,10 @@ public static class PersonalCarry
         }
         if (wantWater <= 0 && wantFood <= 0) return;
         long weight = room.WeightG, dry = room.DryMl, wet = room.WetMl;
+        if (rules.Cargo is not null) // #176: o que já vai com a pessoa ocupa o mesmo corpo
+            weight = Math.Max(0, weight - ledger.CarriedGrams(npc.Id.Value, rules));
+        long cutMl = 0, wantedMl = 0;
+        bool cutLiquid = false;
 
         int Take(ResourceType resource, int want, long volume, long keep)
         {
@@ -195,6 +199,9 @@ public static class PersonalCarry
             long unitMl = rules.UnitMlOf(resource.Id), unitG = rules.UnitGramsOf(resource.Id);
             long spare = home.Stock.GetValueOrDefault(resource) - keep;
             long n = Math.Min(Math.Min(want, spare), Math.Min(volume / unitMl, weight / unitG));
+            long fitting = Math.Max(0, Math.Min(want, spare));
+            wantedMl += fitting * unitMl;
+            if (n < fitting) { cutMl += (fitting - Math.Max(0, n)) * unitMl; cutLiquid |= rules.IsLiquid(resource.Id); }
             if (n <= 0 || !home.Withdraw(resource, n).IsSuccess) return 0;
             ledger.Carry(npc.Id.Value, resource.Id, (int)n);
             weight -= n * unitG;
@@ -205,6 +212,12 @@ public static class PersonalCarry
 
         int took = Take(water, wantWater, rules.IsLiquid(water.Id) ? wet : dry, keepWater);
         took += Take(food, wantFood, rules.IsLiquid(food.Id) ? wet : dry, keepFood);
+        // #176: o que a viagem pedia, a casa tinha e não coube: a ida e a volta que isso custa vira o problema de carregar
+        if (rules.Cargo is not null && cutMl > 0 && roundTripTicks > 0 && npc.AgeYears(world.CurrentDate) >= rules.MinInventorAgeYears)
+        {
+            Frustrate(world, npc, (int)Math.Min(int.MaxValue / 4, roundTripTicks * 60 * cutMl / wantedMl), (int)Math.Min(int.MaxValue / 4, cutMl), cutLiquid);
+            world.InventionTally.LunchesCut++;
+        }
         if (took == 0) return;
         if (room.ItemId != 0 && ledger.HeldBy(npc.Id.Value) != room.ItemId) Seize(world, npc, room.ItemId);
         if (room.ItemId != 0) { world.InventionTally.PackTripsWithCarrier++; if (room.Worn) world.InventionTally.PackTripsWorn++; } // AD-182 (113): só medida
@@ -324,7 +337,7 @@ public static class PersonalCarry
         world.InventionTally.CargoFrustrations++;
     }
 
-    private static void Frustrate(WorldState world, Npc npc, int minutes, int needMl, bool liquid)
+    internal static void Frustrate(WorldState world, Npc npc, int minutes, int needMl, bool liquid, bool closed = false)
     {
         var ledger = world.Invention!;
         int index = ledger.CarryMindIndex(npc.Id.Value);
@@ -334,6 +347,7 @@ public static class PersonalCarry
             FrustrationMinutes = (int)Math.Min(int.MaxValue / 2, (long)mind.FrustrationMinutes + minutes),
             NeedMl = Math.Max(mind.NeedMl, needMl),
             NeedsLiquid = mind.NeedsLiquid || liquid,
+            NeedsClosed = mind.NeedsClosed || closed,
         });
     }
 
