@@ -165,6 +165,18 @@ public class PackBlockCoverageTests
         }
     }
 
+    /// <summary>O bloco opcional da invenção chega ao mundo por pacote, sem ter de escrever <c>Enabled</c>, e o campo errado dentro dele é recusado com o caminho.</summary>
+    [Fact]
+    public void A_pack_brings_the_optional_signals_of_invention()
+    {
+        var world = PackFixtures.World(PackFixtures.Village, PackFixtures.Pack("amostra", """{"Invention":{"Signals":{}}}""")).World;
+        Assert.NotNull(world.InventionRules!.Signals);
+        var error = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("errado", """{"Invention":{"Signals":{"campoErrado":1}}}"""));
+        Assert.StartsWith("pacote 'errado': ", error);
+        Assert.Contains("Invention.Signals", error);
+        Assert.Contains("campoErrado", error);
+    }
+
     /// <summary>Tabelas de id para número: o erro do cenário já recusa a chave que não é id, citando a tabela.</summary>
     private static readonly string[] TablesById = ["SpoilagePerDayByResource", "WageByProfession", "PriceFloor", "PriceCeiling", "DemandBaselinePerNpc",
         "LocationTypeByProfession", "Recipes", "BuildingRecipes"];

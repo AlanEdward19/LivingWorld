@@ -60,7 +60,8 @@ public static class ScenarioPackBlocks
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
-        .. Names("Invention Crime Brain NaturalWater CropYear").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),
+        new ScenarioPackBlock("Invention", Shapes("Invention"), Invention),
+        .. Names("Crime Brain NaturalWater CropYear").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),
     ];
 
     // no texto das listas acima: "[]" = lista, "?" = sim ou não, "=" = texto, "#" = número, nada = objeto
@@ -105,6 +106,22 @@ public static class ScenarioPackBlocks
         var block = root[id] as JsonObject;
         if (block?.FirstOrDefault(p => p.Key != "Enabled").Key is { } other) return Result<object?>.Fail($"{id}.{other}: campo desconhecido (só aceita Enabled)");
         return block?["Enabled"] is JsonValue v && v.TryGetValue(out bool _) ? Result<object?>.Ok(null) : Result<object?>.Fail($"{id}.Enabled: true ou false");
+    }
+
+    /// <summary><c>Invention</c>: ligar ou desligar (<c>Enabled</c>) e os blocos opcionais dela, cada um conferido campo a campo pelo leitor do cenário.</summary>
+    private static Result<object?> Invention(JsonObject root)
+    {
+        if (root["Invention"] is JsonObject block && block.ContainsKey("Signals"))
+        {
+            var rules = SignalScenarioBlock.Read(root.ToJsonString());
+            if (!rules.IsSuccess) return Result<object?>.Fail(rules.Error!);
+            var rest = block.DeepClone().AsObject();
+            rest.Remove("Signals");
+            if (rest.Count == 0) return Result<object?>.Ok(null);
+            root = new JsonObject { ["Invention"] = rest };
+        }
+
+        return Toggle(root, "Invention");
     }
 
     internal static readonly JsonSerializerOptions PlayersStrict = new(ScenarioLoaderV2.PlayersJson) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
