@@ -155,6 +155,13 @@ public sealed record PsycheRules
     [System.Text.Json.Serialization.JsonIgnore]
     public GossipRules GossipOrDefault => Gossip ?? GossipRules.Default;
 
+    /// <summary>#163: os vieses da decisão. Nulo = <see cref="BiasRules.Default"/> (e fora do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BiasRules? Biases { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public BiasRules BiasesOrDefault => !Enabled ? BiasRules.Disabled : Biases ?? BiasRules.Default;
+
     public IReadOnlyDictionary<LifeEventKind, LifeEventImpact> Impacts { get; init; } = DefaultImpacts;
 
     public static IReadOnlyDictionary<LifeEventKind, LifeEventImpact> DefaultImpacts { get; } =
@@ -217,6 +224,6 @@ public sealed record PsycheRules
         if (GriefHalfLifeDays <= 0 || FearHalfLifeDays <= 0 || AngerHalfLifeDays <= 0 || JoyHalfLifeDays <= 0
             || ShameHalfLifeDays <= 0 || LonelinessHalfLifeDays <= 0)
             return "Psyche: meia-vida de emoção deve ser > 0";
-        return Knowledge?.Validate() ?? Gossip?.Validate();
+        return Knowledge?.Validate() ?? Gossip?.Validate() ?? Biases?.Validate();
     }
 }

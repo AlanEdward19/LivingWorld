@@ -78,6 +78,7 @@ public sealed class WagePaymentSystem : ISimulationSystem
                 }
 
                 npc.CreditWallet(new Money(pay.Amount - tax - board));
+                LivingWorld.Simulation.Cognition.BiasMechanic.OnPayday(world, npc, pay.Amount - tax - board, ctx.CurrentTick); // #163
             }
             SettleLeftBoard(world, workplace);
         }

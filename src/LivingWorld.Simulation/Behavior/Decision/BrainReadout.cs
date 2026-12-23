@@ -66,11 +66,12 @@ public static class BrainReadout
     {
         UtilityTerm.Comfort => UtilityGroup.Comfort,
         UtilityTerm.Personality => UtilityGroup.Personality,
-        UtilityTerm.ThreatMemory or UtilityTerm.ScarcityBelief or UtilityTerm.StrongBond => UtilityGroup.Context,
-        UtilityTerm.IncomeNeed or UtilityTerm.FamineMemory or UtilityTerm.SiteWork => UtilityGroup.Pressure,
+        UtilityTerm.ThreatMemory or UtilityTerm.ScarcityBelief or UtilityTerm.StrongBond or UtilityTerm.PeerImitation or UtilityTerm.Belief => UtilityGroup.Context,
+        UtilityTerm.IncomeNeed or UtilityTerm.FamineMemory or UtilityTerm.SiteWork
+            or UtilityTerm.FutureDiscount or UtilityTerm.LossAversion => UtilityGroup.Pressure,
         UtilityTerm.Grief or UtilityTerm.Fear or UtilityTerm.Joy or UtilityTerm.Shame or UtilityTerm.Solitude => UtilityGroup.Affect,
         UtilityTerm.Foresight => UtilityGroup.Foresight,
-        UtilityTerm.Continuity => UtilityGroup.Continuity,
+        UtilityTerm.Continuity or UtilityTerm.Habit => UtilityGroup.Continuity,
         _ => UtilityGroup.Base,
     };
 }

@@ -1,0 +1,234 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Cognition;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Market;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Scenarios;
+
+namespace LivingWorld.Tests.Unit.Cognition;
+
+/// <summary>#163: cada viés é um termo do rastro que, mexido, muda a escolha; e a crença de preço só aprende do que se vê ou se ouve.</summary>
+public class BiasTests
+{
+    private static readonly NeedsRules Rules = ScenarioRunner.DefaultNeedsRules;
+    private static readonly EconomyRules Economy = ScenarioRunner.DefaultEconomyRules;
+    private static readonly Personality Mid = Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!;
+    private static readonly CellCoord Home = new(10, 10);
+
+    // ---------------- termos ----------------
+
+    private static DecisionContext Ctx(BiasSnapshot bias, int hunger = 80, int social = 60, int sleep = 80, long food = 8, long wallet = 60)
+    {
+        var home = new HouseholdSnapshot(new HouseholdId(1), new Dictionary<ResourceType, long>
+        {
+            [new ResourceType(Economy.FoodResourceId)] = food, [new ResourceType(Economy.WaterResourceId)] = 100,
+        }, [new NpcId(1), new NpcId(2)]);
+        return new DecisionContext(new NpcId(1), 10, new NeedsSnapshot(hunger, 90, sleep, social), new BodySnapshot(1.75, 70, 30, 1.0, 1.0),
+            home, [], [], [], [], Mid, CurrentAction: null, WalletAmount: wallet, ProvisionTargetDays: 14, FoodUnitPrice: 2, Bias: bias);
+    }
+
+    private static double Score(DecisionContext ctx, ActionType action, UtilityTerm? knockout = null) =>
+        BehaviorDecisionSystem.ScoreOf(ctx, action, Rules, Economy, null, default, ForesightMechanic.EmptyPreviews, knockout: knockout);
+
+    private static ActionType Choice(DecisionContext ctx) =>
+        BehaviorDecisionSystem.SelectByUtility(ctx, Rules, Economy, continuityAction: null).Action;
+
+    public static TheoryData<UtilityTerm> Terms => [UtilityTerm.FutureDiscount, UtilityTerm.LossAversion, UtilityTerm.Habit, UtilityTerm.PeerImitation, UtilityTerm.Belief];
+
+    private static (BiasSnapshot Bias, ActionType Action, int Sign) CaseOf(UtilityTerm term) => term switch
+    {
+        UtilityTerm.FutureDiscount => (new BiasSnapshot(PatienceGap: -0.4f), ActionType.Buy, -1),
+        UtilityTerm.LossAversion => (new BiasSnapshot(LossGap: 1f), ActionType.Buy, -1),
+        UtilityTerm.Habit => (new BiasSnapshot(HabitAction: ActionType.Socialize, HabitPull: 1f), ActionType.Socialize, 1),
+        UtilityTerm.PeerImitation => (new BiasSnapshot(PeerActions: 2UL << (4 * (int)ActionType.Socialize), Company: 2), ActionType.Socialize, 1),
+        _ => (new BiasSnapshot(MarketDanger: 1f), ActionType.Buy, -1),
+    };
+
+    /// <summary>O termo entra na soma com o sinal esperado, some com a intervenção (knockout) e some com o viés neutro.</summary>
+    [Theory]
+    [MemberData(nameof(Terms))]
+    public void A_bias_term_is_part_of_the_score_and_leaves_with_the_intervention(UtilityTerm term)
+    {
+        var (bias, action, sign) = CaseOf(term);
+        var ctx = Ctx(bias);
+        double with = Score(ctx, action), without = Score(ctx, action, term), neutral = Score(Ctx(default), action);
+
+        Assert.Equal(sign, Math.Sign(with - without));
+        Assert.Equal(neutral, without, 9);
+    }
+
+    /// <summary>Mexer só no viés muda a ação escolhida em alguma situação do dia, e o rastro da nova escolha é o de quem o tem.</summary>
+    [Theory]
+    [MemberData(nameof(Terms))]
+    public void Changing_only_the_bias_changes_the_choice(UtilityTerm term)
+    {
+        var bias = CaseOf(term).Bias;
+        int[] needs = [40, 55, 70, 85];
+        var changed =
+            from hunger in needs from social in needs from sleep in needs from food in new long[] { 2, 8, 16, 24 }
+            where Choice(Ctx(default, hunger, social, sleep, food)) != Choice(Ctx(bias, hunger, social, sleep, food))
+            select (hunger, social, sleep, food);
+        Assert.NotEmpty(changed);
+    }
+
+    [Fact]
+    public void A_critical_need_silences_the_purse_and_the_fear_of_the_stall()
+    {
+        var ctx = Ctx(new BiasSnapshot(PatienceGap: -0.4f, LossGap: 1f, MarketDanger: 1f), hunger: 5);
+        Assert.Equal(Score(Ctx(default, hunger: 5), ActionType.Buy), Score(ctx, ActionType.Buy), 9);
+    }
+
+    // ---------------- hábito ----------------
+
+    [Fact]
+    public void Repeating_an_action_at_the_same_hour_builds_a_habit_and_stopping_loses_it()
+    {
+        var rules = BiasRules.Default;
+        ulong habits = 0;
+        for (int day = 0; day < 60; day++) habits = Habit.Did(habits, (int)ActionType.Socialize, 2, day, rules.HabitGain, rules.HabitHalfLifeDays);
+        var (action, strength) = Habit.At(habits, 2, 60, rules.HabitHalfLifeDays);
+        Assert.Equal((int)ActionType.Socialize, action);
+        Assert.True(strength > 0.5, $"força {strength}");
+        Assert.True(Habit.At(habits, 2, 60 + (long)(rules.HabitHalfLifeDays * 3), rules.HabitHalfLifeDays).Strength < strength / 4);
+        Assert.Equal(0, Habit.At(habits, 1, 60, rules.HabitHalfLifeDays).Strength);
+    }
+
+    // ---------------- crença de preço ----------------
+
+    private static readonly CellCoord Near = new(12, 10), FarStall = new(16, 10);
+
+    private sealed record Town(WorldState World, Npc Shopper, Household House, Workplace Dear, Workplace Cheap, MarketIndex Markets);
+
+    /// <summary>Duas bancas que vendem a mesma comida: a mais perto cobra caro, a mais longe barato.</summary>
+    private static Town TwoStalls(PriceSource prices = PriceSource.Belief, long dear = 12, long cheap = 2)
+    {
+        var needs = ScenarioRunner.DefaultNeedsRules;
+        var world = new WorldState(
+            ScenarioRunner.DefaultCalendar, 7, ScenarioRunner.DefaultMap(7), ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
+            needs with { Psyche = needs.Psyche with { Biases = BiasRules.Default with { Prices = prices } } }, ScenarioRunner.DefaultActionCatalog,
+            ScenarioRunner.DefaultLifeStageRules, economyRules: ScenarioRunner.DefaultEconomyRules, economyCatalog: ScenarioRunner.DefaultEconomyCatalog,
+            familyRules: ScenarioRunner.DefaultFamilyRules, historyRules: HistoryRules.Disabled);
+        world.CurrentDate = WorldDate.Epoch(ScenarioRunner.DefaultCalendar).AddYears(80);
+        var shopper = Person(world, 1, Home);
+        var house = new Household(new HouseholdId(1), Home, shopper.Id, [shopper.Id]);
+        world.AddHousehold(house);
+        shopper.JoinHousehold(house.Id);
+        var type = new LocationType(world.EconomyCatalog.MarketLocationTypeIds.Min());
+        var first = Stall(1, Near, dear);
+        var second = Stall(2, FarStall, cheap);
+        return new Town(world, shopper, house, first, second, MarketIndex.BuildForTick(world));
+
+        Workplace Stall(int id, CellCoord at, long price)
+        {
+            var food = new ResourceType(world.EconomyRules.FoodResourceId);
+            var water = new ResourceType(world.EconomyRules.WaterResourceId);
+            var stall = new Workplace(new WorkplaceId(id), type, at, 3, [], new Dictionary<ResourceType, long> { [food] = 500, [water] = 500 },
+                new Money(0), new Dictionary<ResourceType, long> { [food] = price, [water] = 1 });
+            world.AddWorkplace(stall);
+            return stall;
+        }
+    }
+
+    private static Npc Person(WorldState world, long id, CellCoord at)
+    {
+        var npc = new Npc(new NpcId(id), $"n{id}", Sex.Female, world.CurrentDate.AddYears(-30), new CultureId(1), at,
+            null, null, household: null, health: 100, personality: Mid, profession: new ProfessionType(1), currentLocation: at);
+        world.AddNpc(npc);
+        return npc;
+    }
+
+    private static Workplace? Goes(Town t) => BiasMechanic.MarketOf(t.World, t.Shopper, t.House, Home, t.Dear, t.Markets);
+
+    [Fact]
+    public void Who_does_not_know_the_cheaper_stall_buys_at_the_dearer_one_and_who_saw_it_walks_there()
+    {
+        var t = TwoStalls();
+        Assert.Same(t.Dear, Goes(t));
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Dear, t.Markets);
+        Assert.Same(t.Dear, Goes(t));
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Cheap, t.Markets);
+        Assert.Same(t.Cheap, Goes(t));
+    }
+
+    /// <summary>A mutação das fases 10 e 11 (copiar o estado do mundo para a crença): o preço muda sem ela ver e a crença fica a velha. O
+    /// braço <see cref="PriceSource.Truth"/> é a mutação e falha as duas pontas.</summary>
+    [Fact]
+    public void A_price_that_changes_out_of_sight_does_not_reach_the_belief()
+    {
+        var t = TwoStalls();
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Dear, t.Markets);
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Cheap, t.Markets);
+        t.Cheap.SetPrice(new ResourceType(t.World.EconomyRules.FoodResourceId), 40);
+        Assert.Same(t.Cheap, Goes(t));
+
+        var mutant = TwoStalls(PriceSource.Truth);
+        Assert.Same(mutant.Cheap, Goes(mutant)); // sabe sem nunca ter visto
+        mutant.Cheap.SetPrice(new ResourceType(mutant.World.EconomyRules.FoodResourceId), 40);
+        Assert.Same(mutant.Dear, Goes(mutant)); // e sabe da mudança que ninguém contou
+    }
+
+    [Fact]
+    public void A_price_told_in_a_talk_is_close_to_the_true_one_and_sends_the_hearer_there()
+    {
+        var t = TwoStalls();
+        var teller = Person(t.World, 2, FarStall);
+        BiasMechanic.SawPrice(t.World, teller, t.Cheap, t.Markets);
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Dear, t.Markets);
+        Assert.True(BiasMechanic.TellPrice(t.World, teller, t.Shopper, t.World.CurrentDate.TotalHours));
+        var heard = Assert.Single(t.Shopper.Psyche!.Prices!, p => p.Market == t.Cheap.Id.Value);
+        Assert.Equal(teller.Id.Value, heard.From);
+        Assert.InRange(heard.Price, 1, 3);
+        Assert.Same(t.Cheap, Goes(t));
+        Assert.False(BiasMechanic.TellPrice(t.World, teller, t.Shopper, t.World.CurrentDate.TotalHours));
+    }
+
+    [Fact]
+    public void Hunger_that_hurts_goes_to_the_nearest_stall()
+    {
+        var t = TwoStalls();
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Dear, t.Markets);
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Cheap, t.Markets);
+        t.Shopper.SetHunger(10, t.World.CurrentDate.TotalHours);
+        Assert.Same(t.Dear, Goes(t));
+    }
+
+    [Fact]
+    public void Prices_and_habits_survive_the_snapshot()
+    {
+        var (world, clock) = ScenarioRunner.Create(3);
+        clock.Run(world, 24 * 40);
+        var npc = world.Npcs.First(n => n.IsAlive && n.Habits != 0);
+        npc.SetPsyche((npc.Psyche ?? PsycheState.Empty) with { Prices = [new KnownPrice(4, 7, 100, -1)] });
+        var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).FindNpc(npc.Id)!;
+        Assert.Equal(npc.Habits, back.Habits);
+        Assert.Equal(npc.Psyche!.Prices, back.Psyche!.Prices);
+    }
+
+    // ---------------- os vieses ligados e desligados ----------------
+
+    /// <summary>Cada viés tem consumidor: tirá-lo muda o que as pessoas fazem em um ano.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Turning_each_bias_off_changes_the_world()
+    {
+        var d = BiasRules.Default;
+        BiasRules[] arms = [d, d with { FutureDiscount = 0 }, d with { LossAversion = 1, LossAversionSpread = 0 }, d with { HabitPoints = 0 },
+            d with { PeerWeight = 0, PeerPoints = 0 }, d with { JobsByBelief = false }, d with { BelievedDangerPoints = 0 }];
+        var hashes = LivingWorld.Tests.Shared.ParallelSeeds.Map([.. Enumerable.Range(0, arms.Length).Select(i => (ulong)i)], i =>
+        {
+            var needs = ScenarioRunner.DefaultNeedsRules;
+            var (world, clock) = ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = arms[(int)i] } });
+            clock.Run(world, world.Calendar.HoursPerYear);
+            return string.Join("|", world.Npcs.OrderBy(n => n.Id.Value).Select(n => $"{n.Id.Value}:{n.CurrentLocation}:{n.Wallet.Amount}:{n.IsAlive}:{n.CurrentAction}"));
+        });
+        for (int i = 1; i < arms.Length; i++) Assert.True(hashes[0] != hashes[i], $"braço {i} igual ao padrão");
+    }
+}

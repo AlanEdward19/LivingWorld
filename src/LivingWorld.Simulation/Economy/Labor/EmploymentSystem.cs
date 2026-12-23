@@ -57,6 +57,7 @@ public sealed class EmploymentSystem : ISimulationSystem
         foreach (var npc in JobSeekers(world))
         {
             if (WorkplaceThatHires(world, vacancyIndex, npc) is not { } workplace) continue;
+            if (!LivingWorld.Simulation.Cognition.BiasMechanic.KnowsOpening(world, npc, workplace)) continue; // #163: há vaga, mas ele não sabe dela
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
             npc.Hire(workplace.Id);
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{workplace.Id.Value}", sourceSystem: "EmploymentSystem");
