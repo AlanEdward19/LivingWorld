@@ -532,9 +532,9 @@ public class Doors325Tests
 
     /// <summary>Depois de uma noite de verdade, a Marina entra no banho (porta trancada) 10 min antes de o almoço do Rafael abrir, sem que nenhum dos dois tenha almoçado.
     /// Devolve quantos minutos depois do fim do banho dela o Rafael almoçou (negativo: com ela ainda no chuveiro).</summary>
-    private static long LunchAfterShower(int waitMin)
+    private static long LunchAfterShower(int waitMin, ulong seed)
     {
-        var run = Couple(body: false, startHour: 22, seed: 325, edit: root =>
+        var run = Couple(body: false, startHour: 22, seed: seed, edit: root =>
         {
             SandboxFixtures.WithoutFaith(root); // #305: a cena troca o plano do dia, e a fé pede os passatempos dela
             // #289: a manhã desta semente é a do dado de antes (a campainha da madrugada acordava o Rafael e ele voltava do largo às 12h32, decidindo o almoço na chegada); no mundo de hoje ele dorme
@@ -577,9 +577,11 @@ public class Doors325Tests
     public void Who_is_about_to_eat_waits_for_the_mate_to_leave_the_shower_and_without_the_wait_eats_alone()
     {
         // a refeição da casa espera o outro sair do banho (até `waitMin`): os dois começam juntos. Controle: `waitMin = 0`, ele almoça com ela ainda no chuveiro
-        long waited = LunchAfterShower(20), alone = LunchAfterShower(0);
-        Assert.True(waited >= 0, $"com a espera ele almoçou {-waited} min antes de ela sair do banho");
-        Assert.True(alone < 0, $"sem a espera ele almoçou {alone} min depois do fim do banho");
+        // #409: cinco sementes. A 325 sozinha já não separa nada: com a manhã no minuto ele chega ao almoço 19 min depois do banho nos dois braços; nas outras quatro, 1 a 5 min depois com a espera e 3 a 4 antes sem ela
+        var runs = new ulong[] { 325, 326, 328, 329, 330 }.Select(seed => (Seed: seed, Waited: LunchAfterShower(20, seed), Alone: LunchAfterShower(0, seed))).ToList();
+        string table = "minutos do fim do banho dela ao almoço dele: " + string.Join("; ", runs.Select(r => $"{r.Seed}: com a espera {r.Waited}, sem {r.Alone}"));
+        Assert.All(runs, r => Assert.True(r.Waited >= 0, table));
+        Assert.True(runs.Count(r => r.Alone < 0) >= 4, table);
     }
 
     /// <summary>Quem do casal tem a janela do almoço abrindo depois (a do outro já aberta) com ela aberta há <paramref name="sinceOpenMin"/> min e o outro no banho (que acaba dentro de <c>waitMin</c>): verdadeiro se

@@ -21,6 +21,8 @@ pessoa. Vista de dentro (1ª e 3ª pessoa), a vila parecia de brinquedo. Agora o
   e abre lote novo (`BuildWorks`), sem morar no andar de outra. 0 ou ausente = um domicílio por andar (o de antes, a vila de código).
 
 ## Rua, lote e alcance da cidade (`CityLayoutRules`, `StreetNetwork`, `CityOccupancy`)
+- Todo mundo novo grava a planta com que nasceu, mesmo sem `CityLayout` no cenário (#860). Salvo sem ela: `CityLayoutRules.Unsaved`, a de antes
+  da #659, congelada: ao mudar um padrão, escreva nela o valor de antes.
 - Principal e travessas com `StreetWidthCells` = 3 (4,5 m; o eixo mais as faixas dos lados, em terra seca livre); a viela de segunda
   ordem com `LaneWidthCells` = 2 (3 m: carroça ou duas pessoas lado a lado; nunca mais larga que a rua). Largo de raio 5 (16,5 m de lado
   a lado), principal até 60 células, travessas a cada 22, quintal de lavrador 3 e de artesão 2 células (#659, AD-421).

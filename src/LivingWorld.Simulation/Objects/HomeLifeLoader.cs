@@ -342,7 +342,9 @@ public static class HomeLifeLoader
                 if (bt["routineMin"] is not null && (!Number(bt["routineMin"], out routineMin) || routineMin is < 0 or > 600)) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.routineMin: de 0 a 600 minutos");
                 bool topUp = false;
                 if (bt["topUp"] is not null && (bt["topUp"] is not JsonValue tv || !tv.TryGetValue(out topUp))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.topUp: verdadeiro ou falso");
-                bedtime = new NeedBedtime(before, (int)routineMin, topUp);
+                bool chain = false; // #412
+                if (bt["chain"] is not null && (bt["chain"] is not JsonValue cv || !cv.TryGetValue(out chain))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.chain: verdadeiro ou falso");
+                bedtime = new NeedBedtime(before, (int)routineMin, topUp, chain);
             }
 
             Dictionary<string, double>? seek = null;

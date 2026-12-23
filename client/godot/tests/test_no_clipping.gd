@@ -415,7 +415,7 @@ func test_feet_follow_the_ground_on_a_slope_a_step_and_a_door_threshold() -> voi
 				t += 0.05
 				if t < 0.5:
 					continue
-				var r := ClipProbe.probe(actor, ground, [])
+				var r := ClipProbe.probe(actor, ground, [], true)
 				if float(r.floor_m) > float(worst.floor_m):
 					worst = {"floor_m": r.floor_m, "floor_part": r.floor_part, "at": t}
 				var lowest := INF # o pé mais perto do chão (o de apoio): quanto ele está acima do chão sob ele
@@ -433,19 +433,20 @@ func test_feet_follow_the_ground_on_a_slope_a_step_and_a_door_threshold() -> voi
 			actor.free()
 
 
-## #589: no jogo, o chão que não é plano é a margem do rio (o terreno desce até o leito, `terrain_surface.gd`). Com a sonda no chão que o
-## WorldView desenha (`ground_at`, só nas células com relevo; rua e lote por cima ficam planos), andando até a beira da água, o pé de
-## apoio fica a no máximo 2 cm do chão desenhado e nada do corpo entra nele. (No jogo a sonda ainda não está ligada: ver Limites.)
+## #589: no jogo, o chão que não é plano é a margem do rio, que desce dentro da célula com água até o leito (`terrain_surface.gd`, #611).
+## Com a sonda no chão que o WorldView desenha (`ground_at`), da grama até dentro da água, o pé de apoio fica a no máximo 2 cm do chão
+## desenhado e nada do corpo entra nele. (O caminho do jogo inteiro, com rua e trilha na beira, em `test_river_bank_611.gd`.)
 func test_on_the_river_bank_the_feet_follow_the_ground_the_game_draws() -> void:
 	NpcActor.frozen = false
 	var view := WorldView.new()
 	var terrain := {}
 	var rivers := {}
 	for x in 12:
-		for y in 8:
+		for y in 9:
 			terrain[Vector2i(x, y)] = 1
+		rivers[Vector2i(x, 5)] = true
 		rivers[Vector2i(x, 6)] = true
-	view.terrain.rebuild({"terrain": terrain, "rivers": rivers, "cities": {}, "terrain_rev": 1, "map_size": Vector2i(12, 8), "climate": {}})
+	view.terrain.rebuild({"terrain": terrain, "rivers": rivers, "cities": {}, "terrain_rev": 1, "map_size": Vector2i(12, 9), "climate": {}})
 	check(view.terrain.relief.has(Vector2i(5, 5)) and not view.terrain.relief.has(Vector2i(5, 2)), "só a margem tem relevo")
 	var ground := func(p: Vector3) -> float:
 		var y: float = view.ground_at(p)
@@ -472,7 +473,7 @@ func test_on_the_river_bank_the_feet_follow_the_ground_the_game_draws() -> void:
 			t += 0.05
 			if t < 0.5:
 				continue
-			var r := ClipProbe.probe(actor, ground, [])
+			var r := ClipProbe.probe(actor, ground, [], true)
 			if float(r.floor_m) > float(worst.floor_m):
 				worst = {"floor_m": r.floor_m, "floor_part": r.floor_part, "at": t}
 			var lowest := INF

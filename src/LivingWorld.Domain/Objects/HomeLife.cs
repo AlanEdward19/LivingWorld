@@ -104,11 +104,13 @@ public sealed record NeedInterrupt(IReadOnlyDictionary<string, double> Below, IR
 /// <summary>#271 (<c>Before</c>, o <c>bedtime.before</c> do dado): antes de deitar, quem ainda está abaixo do nível de cada necessidade listada (bexiga, higiene) passa por ela primeiro (o vaso, o banho), para ninguém acordar de madrugada com a bexiga em 9; vale para o corpo livre e para o parceiro. #270: a hora de deitar do corpo livre (livre-arbítrio ligado) NÃO é mais uma janela de relógio (#281): vem do estado da pessoa (<c>DayPlan.rhythm.bed</c>: cansaço, escuro, cronotipo, hábito, o cônjuge, o compromisso), sem ordem do jogador, ele vai à cama
 /// sem esperar o sono ficar crítico. <c>QueueMax</c> (em <see cref="NeedCritical"/>): quantas necessidades críticas ele atende em fila num só despertar; <c>QuietWithFreeWill</c>: com o livre-arbítrio ligado o aviso crítico não derruba o tempo. <c>Seek</c> (playtest 7): os níveis abaixo dos quais o corpo livre já procura atender a necessidade, antes do crítico (como o parceiro, que procura abaixo de <c>SeekBelow</c>): fome, sede, bexiga, higiene. <c>WakeForCritical</c>: quem dorme (ordem de Sono que o livre-arbítrio ou a cama deu) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto (sono acima do crítico).
 /// #289 (AD-321): <c>TopUp</c> — antes de deitar, sem urgência, a pessoa completa o que falta com o uso mais curto que já enche (o lanche), não com uma segunda janta três horas depois do jantar.
-/// #396 (AD-311): <c>RoutineMin</c> — passada a hora de deitar da pessoa mais esses minutos, a rotina não começa outro cuidado (só o pijama e a cama).</summary>
+/// #396 (AD-311): <c>RoutineMin</c> — passada a hora de deitar da pessoa mais esses minutos, a rotina não começa outro cuidado (só o pijama e a cama).
+/// #412: <c>Chain</c> — de hora em hora, os cuidados curtos de antes de deitar correm um atrás do outro dentro da mesma hora (o próximo começa quando o anterior acabou), como no passo fino; falso, um por hora.</summary>
 public sealed record NeedBedtime(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Before = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RoutineMin = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TopUp = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TopUp = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Chain = false);
 
 /// <summary>#274: a luz que acende sozinha, tudo em dado (<c>AutoLight</c>). Quem está acordado num cômodo escuro (pela luz do dia do motor, com <c>DarkMarginMin</c> minutos de folga antes do pôr e depois do nascer
 /// do sol) tem a luz do cômodo acesa pelo motor, com a conta de luz em dia; ela se apaga quando o cômodo fica sem ninguém acordado ou chega o dia. O motor olha a cada <c>CheckEveryMin</c> minutos de mundo.

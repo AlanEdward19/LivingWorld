@@ -235,7 +235,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["combat.strike:"] = ("combat.strike:8", "combat.strike:abc"),
         ["movement.ascend"] = ("movement.ascend:30:5:2", "movement.ascend:30"),
         ["movement.leap"] = ("movement.leap:30:5", "movement.leap:30"),
-        ["movement.tether"] = ("movement.tether:30:9:12", "movement.tether:30:9"),
+        ["movement.tether"] = ("movement.tether:200:3:12", "movement.tether:30:9"),
         ["combat.projectile"] = ("combat.projectile:fogo:30:40:12", "combat.projectile:30:40:12"),
         ["combat.beam"] = ("combat.beam:luz:60:20", "combat.beam:luz:60"),
         ["combat.burst"] = ("combat.burst:fogo:4:30:25", "combat.burst:fogo:0:30:25"),
@@ -259,7 +259,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["illness.ease:"] = ("illness.ease:35", "illness.ease:0"), // #305
     };
 
-    private static (string Valid, string Invalid) CaseFor(string head)
+    internal static (string Valid, string Invalid) CaseFor(string head)
     {
         if (Cases.TryGetValue(head, out var explicitCase)) return explicitCase;
         foreach (var stat in NpcStatAccessors.All)
