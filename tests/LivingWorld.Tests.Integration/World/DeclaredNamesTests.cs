@@ -2,11 +2,9 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Shared;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -126,7 +124,9 @@ public sealed class DeclaredNamesTests : IDisposable
         var world = await Create(server, client, await Definition(client, 73202), Period, null);
 
         Assert.Null(world.DeclaredNames);
-        Assert.DoesNotContain(nameof(WorldState.DeclaredNames), WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+        string saved = WorldSnapshot.Serialize(world);
+        Assert.DoesNotContain(nameof(WorldState.DeclaredNames), saved, StringComparison.Ordinal); // é o formato de quem foi salvo antes da #732
+        Assert.Null(WorldSnapshot.Deserialize(saved).DeclaredNames);
         Assert.Null(JsonNode.Parse(await client.GetStringAsync("/world/info"))!["names"]);
         var resolver = server.Services.GetRequiredService<PresentationNameResolver>();
         Assert.Same(resolver.For(Period), resolver.For(world));

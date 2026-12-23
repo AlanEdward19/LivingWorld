@@ -368,6 +368,10 @@ public class WorldSnapshotTests
         if (nestedKey is not null)
             return ReplaceProperty(obj, nestedKey);
 
+        // Mapa de id para texto (#732): a chave nova teria de ser um número, então muda o primeiro texto.
+        if (obj.All(kv => int.TryParse(kv.Key, out _) && kv.Value is JsonValue v && v.TryGetValue<string>(out _)))
+            return ReplaceProperty(obj, obj.First().Key);
+
         return AppendSentinelProperty(obj);
     }
 
