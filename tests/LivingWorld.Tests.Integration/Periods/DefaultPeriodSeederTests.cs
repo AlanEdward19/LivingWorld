@@ -203,13 +203,41 @@ public class DefaultPeriodSeederTests
         var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
         Assert.True(JsonNode.DeepEquals(current["CityLayout"], upgraded["CityLayout"]), "a casa de uma família");
         Assert.True(JsonNode.DeepEquals(current["Rooms"], upgraded["Rooms"]), "o catálogo de cômodos de agora");
-        foreach (var key in new[] { "CityLayout", "Rooms", "Objects", "Furnishings", "objectsFormat" })
+        foreach (var key in new[] { "CityLayout", "Rooms", "Objects", "Furnishings", "FamilyBeds", "objectsFormat" })
         {
             upgraded.Remove(key);
             old.Remove(key);
         }
 
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    /// <summary>#516: o preset gravado com uma cama só para a família ganha, numa versão nova, a cama de cada um e a mobília do andar de cima; o resto fica intacto.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_a_preset_stored_with_one_bed_the_family_beds_as_a_new_version()
+    {
+        var (repository, _) = EmptyRepository();
+        var current = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        var old = current.DeepClone().AsObject();
+        old.Remove("FamilyBeds");
+        old["Furnishings"]!["-1"] = new JsonArray("bed", "table"); // a mobília de antes
+        old["Furnishings"]!.AsObject().Remove("-1@up");
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        Assert.True(JsonNode.DeepEquals(current, JsonNode.Parse(latest.PayloadJson)), "o preset gravado tem de ficar igual ao de agora");
     }
 
     [Fact]

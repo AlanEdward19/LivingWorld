@@ -56,7 +56,8 @@ public static class SleepPlace
     public static Spot? Of(WorldState world, Building building, Npc npc) =>
         npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog is { } catalog ? Under(world, building, catalog, HomeFurniture.Of(building, catalog), npc) : null;
 
-    private static Spot? SpotOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i)
+    /// <summary>O lugar de dormir da peça <paramref name="i"/> (a cama antes do cochilo), ou nulo.</summary>
+    internal static Spot? SpotOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i)
     {
         if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } descriptor) return null;
         ObjectUseDef? doze = null;

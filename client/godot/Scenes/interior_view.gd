@@ -183,7 +183,7 @@ func _place_furniture(info: Dictionary, building_type: int, lodging_units: int =
 			_use_points[String(descriptor.id)] = descriptor.get("usePoints", [])
 			_uses[String(descriptor.id)] = descriptor.get("uses", [])
 			_footprints[String(descriptor.id)] = FurnitureFootprint.size_of(descriptor)
-			if descriptor.get("model") is Dictionary and String(descriptor.model.get("kind", "")) == "bed":
+			if descriptor.get("model") is Dictionary and String(descriptor.model.get("kind", "")) in ["bed", "pallet"]:
 				_beds[String(descriptor.id)] = true
 	if objects is Dictionary and factory != null and _any_planned(objects):
 		_place_planned(info, objects, factory) # #237: o motor diz onde cada peça fica; o cliente só desenha
@@ -440,7 +440,8 @@ func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, ce
 	if not _use_slots.has(piece_id):
 		_use_slots[piece_id] = []
 	# #266: o ponto de uso é medido a partir do centro da pegada (o corpo deita no meio da cama de duas células)
-	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx})
+	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx,
+		"cells": FurnitureFootprint.cells(cell, _footprints.get(piece_id, Vector2i(1, 1)), roundi(rad_to_deg(yaw)))})
 
 
 func _add_piece(piece_id: String, cell: Vector2i, parent: Node3D) -> void:
@@ -1583,7 +1584,7 @@ func _use_ranks(occupants: Array) -> Dictionary:
 		var object_id = occupant.get("usingObject")
 		if object_id != null:
 			var npc_id: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
-			var key := "%s@%d" % [String(object_id), _floor_of(occupant)]
+			var key := "%s@%d#%d" % [String(object_id), _floor_of(occupant), _slot_under(occupant, String(object_id))] # #516: a fila é de cada peça
 			by_object[key] = by_object.get(key, []) + [npc_id]
 	var ranks := {}
 	for key in by_object:
@@ -1593,6 +1594,16 @@ func _use_ranks(occupants: Array) -> Dictionary:
 			ranks[ids[i]] = i
 			_use_totals[ids[i]] = ids.size()
 	return ranks
+
+
+## #516: a peça (índice entre as do mesmo id no andar) em cuja pegada o motor pôs o corpo, ou -1: cada um dorme na cama dele, não na do primeiro da fila.
+func _slot_under(occupant: Dictionary, object_id: String) -> int:
+	var cell: Vector2i = origin + Vector2i(int(occupant.localCell.x), int(occupant.localCell.y))
+	var slots: Array = _use_slots.get(object_id, []).filter(func(slot): return int(slot.level) == _floor_of(occupant))
+	for i in slots.size():
+		if cell in slots[i].cells:
+			return i
+	return -1
 
 
 func _floor_of(occupant: Dictionary) -> int:
@@ -1618,9 +1629,10 @@ func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: D
 	if slots.is_empty():
 		return none
 	var order := int(rank.get(npc_id, 0))
-	var slot: Dictionary = slots[order % slots.size()]
+	var under := _slot_under(occupant, String(object_id))
+	var slot: Dictionary = slots[under] if under >= 0 else slots[order % slots.size()]
 	var offset: Array = point.offset
-	var side := _bed_side(String(object_id), order, int(_use_totals.get(npc_id, 1)), slots.size())
+	var side := _bed_side(String(object_id), order, int(_use_totals.get(npc_id, 1)), 1 if under >= 0 else slots.size())
 	var base: Vector3 = slot.base + Basis(Vector3.UP, float(slot.yaw)) * Vector3(float(offset[0]) + side, float(offset[1]), float(offset[2]))
 	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id)}
 

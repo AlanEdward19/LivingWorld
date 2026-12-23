@@ -109,10 +109,12 @@ public static class DefaultPeriodSeeder
             // #251: o preset gravado com duas famílias por casa ganha a casa de uma família só (versão nova)
             bool sharedHouses = !stored.ContainsKey("CityLayout");
             if (sharedHouses)
+                stored["CityLayout"] = CityLayoutOf(); // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo), logo abaixo
+            // #516: o preset gravado com uma cama para a família inteira ganha a cama de cada um e a mobília do quarto de cima (versão nova)
+            bool oneBed = !stored.ContainsKey("FamilyBeds");
+            if (sharedHouses || oneBed)
             {
-                stored["CityLayout"] = CityLayoutOf();
-                // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo)
-                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms" }) stored.Remove(key);
+                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms", "FamilyBeds" }) stored.Remove(key);
                 LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
             }
             // #534: o preset gravado sem o ofício da mulher ganha "Lavradora" e "Artesã" do dado (versão nova); #646 (AD-414): idem o traje
@@ -124,7 +126,7 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
-            if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);

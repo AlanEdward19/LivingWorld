@@ -1,0 +1,81 @@
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Simulation.Objects;
+
+/// <summary>#516: a cama de cada um na casa de família, pelo dado (<c>FamilyBeds</c> do catálogo de objetos). O casal divide a cama que dorme dois; cada um dos outros moradores
+/// tem a sua, na ordem de quem chegou à casa há mais tempo (o id), a mesma toda noite. Quem não tem lugar põe uma cama a mais (a enxerga) na hora de deitar, até o máximo do dado:
+/// a família que cresce ganha a cama quando precisa dela, e a cama fica (<see cref="Building.FamilyBeds"/>). Vale igual para o NPC e para o corpo do jogador que o motor põe para
+/// dormir. Sem a regra no dado, nada muda.</summary>
+public static class FamilyBeds
+{
+    /// <summary>Põe na casa as camas de que a família precisa (o começo do mundo, com a gente já morando nela).</summary>
+    public static void Furnish(WorldState world, Household household)
+    {
+        if (household.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } home) return;
+        for (int i = 0; i < household.Members.Count; i++)
+            if (world.FindNpc(household.Members[i]) is { IsAlive: true } npc) PieceOf(world, npc, household, home);
+    }
+
+    /// <summary>O lugar em que <paramref name="npc"/> se deita na cama dele (andar e célula local); nulo sem a regra no dado, fora da casa dele ou sem cama que caiba.</summary>
+    public static FurnitureSpot? SpotOf(WorldState world, Npc npc, Building home)
+    {
+        if (world.ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is null || home.Position is not { } origin) return null;
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } household || household.Dwelling != home.Id) return null;
+        if (PieceOf(world, npc, household, home) is not { } bed) return null;
+        if (ObjectUsage.Resolve(world, home.Id.Value, bed.Piece, bed.Use.Id) is not { IsSuccess: true, Value: { } target }) return null;
+        return new FurnitureSpot(target.Floor, new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y), 0);
+    }
+
+    /// <summary>A cama do morador; se todas têm dono e ainda cabe, põe mais uma na casa. Nulo sem a regra ou sem lugar para mais uma.</summary>
+    private static SleepPlace.Spot? PieceOf(WorldState world, Npc npc, Household household, Building home)
+    {
+        if (world.ObjectCatalog is not { } catalog || catalog.FamilyBedsFor(home.BuildingTypeId) is not { } rule) return null;
+        var (first, second) = SharersOf(world, household);
+        bool shares = npc.Id == first || npc.Id == second;
+        int rank = 0; // quantos dos que dormem sós vêm antes dele
+        var members = household.Members;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i].Value < npc.Id.Value && members[i] != first && members[i] != second) rank++;
+
+        while (true)
+        {
+            var pieces = HomeFurniture.Of(home, catalog);
+            int shared = -1, before = 0;
+            for (int i = 0; i < pieces.Count; i++)
+                if (SleepPlace.SpotOf(catalog, pieces, i) is { IsBed: true, Use.SleepPlaces: > 1 }) { shared = i; break; }
+            if (shares && shared >= 0) return SleepPlace.SpotOf(catalog, pieces, shared);
+            int mine = shares ? npc.Id == first ? 0 : 1 : shared < 0 ? rank + (second is null ? 1 : 2) : rank; // sem a cama de casal, os dois entram na conta dos outros
+            for (int i = 0; i < pieces.Count; i++)
+                if (i != shared && SleepPlace.SpotOf(catalog, pieces, i) is { IsBed: true } spot && before++ == mine) return spot;
+            if (home.FamilyBeds >= rule.Max) return null;
+            home.FamilyBeds++;
+            world.TouchBuildings();
+        }
+    }
+
+    /// <summary>Quem divide a cama de casal: o chefe da casa e o cônjuge que mora com ele; sem isso, o primeiro casal da casa; sem casal, o chefe sozinho.</summary>
+    private static (NpcId First, NpcId? Second) SharersOf(WorldState world, Household household)
+    {
+        if (SpouseAtHome(world, household, household.Head) is { } own) return (household.Head, own);
+        var members = household.Members;
+        for (int i = 0; i < members.Count; i++)
+            if (SpouseAtHome(world, household, members[i]) is { } other) return (members[i], other);
+        return (household.Head, null);
+    }
+
+    private static NpcId? SpouseAtHome(WorldState world, Household household, NpcId id)
+    {
+        if (world.FindNpc(id) is not { IsAlive: true, Spouse: { } spouse }) return null;
+        var members = household.Members;
+        for (int i = 0; i < members.Count; i++)
+            if (members[i] == spouse) return world.FindNpc(spouse) is { IsAlive: true } ? spouse : null;
+        return null;
+    }
+}
