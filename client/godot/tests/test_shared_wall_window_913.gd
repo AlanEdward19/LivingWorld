@@ -7,6 +7,7 @@ const InteriorStage := preload("res://Scenes/interior_stage.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
+const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
 const Cost := preload("res://Contract/frame_cost.gd")
 
@@ -140,3 +141,23 @@ func test_a_house_opened_in_the_frame_of_the_city_snapshot_already_knows_its_nei
 	check(got.keys().all(func(at: Array) -> bool: return at[2] != Vector2i(1, 0)), "sem janela no lado da vizinha (%s)" % [got.keys()])
 	stage.queue_free()
 	view.queue_free()
+
+
+## A resposta tirada da store é a mesma que a fachada usa, prédio por prédio (plantas em L e tocadas só pela quina também).
+func test_the_neighbours_read_from_the_store_are_the_ones_the_facade_uses() -> void:
+	for town_seed in [913, 845]:
+		var store := Towns._town(town_seed, 38, 8, true) # 608 prédios, o tamanho da metrópole
+		var lots := PartyWalls.new()
+		for id in store.buildings:
+			lots.put(id, store.buildings[id])
+		var touching := 0
+		var spent := 0
+		for id in store.buildings:
+			var known := lots.around(id)
+			touching += int(not known.is_empty())
+			var started := Time.get_ticks_usec()
+			var got := PartyWalls.near(id, store.buildings)
+			spent += Time.get_ticks_usec() - started
+			eq(got, known, "vila %d, prédio %d" % [town_seed, id])
+		print("#913: vizinhos de uma casa entre %d prédios: %d us em média" % [store.buildings.size(), spent / store.buildings.size()])
+		check(touching > 20, "a vila %d tem casas coladas (%d)" % [town_seed, touching])

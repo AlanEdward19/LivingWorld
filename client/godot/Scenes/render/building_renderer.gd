@@ -103,7 +103,9 @@ func step(budget_ms: float = SLICE_MS) -> void:
 	var started := Time.get_ticks_usec()
 	budget_ms = Cost.slice_ms(budget_ms) # #561: com o que as outras fatias já gastaram no quadro
 	while not _unplotted.is_empty(): # #845: as plantas antes: a casa já nasce sabendo dos vizinhos (não se desenha duas vezes)
-		_plot_next()
+		var id = _unplotted.pop_back()
+		if _store.buildings.has(id):
+			_restage(_lots.put(int(id), _store.buildings[id]))
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			return
 	while not _pending.is_empty():
@@ -129,20 +131,6 @@ var _lots := PartyWalls.new() ## #845: as plantas da cidade: quem está colado e
 var _unplotted: Array = [] ## ids cuja planta ainda não entrou em `_lots`
 var _beside: Dictionary = {} ## id -> as células de vizinho com que o prédio foi desenhado
 var _stale: Dictionary = {} ## id -> true: o vizinho mudou de planta, o desenho se refaz na próxima fatia
-
-
-func _plot_next() -> void:
-	var id = _unplotted.pop_back()
-	if _store.buildings.has(id):
-		_restage(_lots.put(int(id), _store.buildings[id]))
-
-
-## #913: as células de vizinho em volta do prédio, para a casa vista de dentro (só ao abri-la). Aberta antes de a cidade registrar as
-## plantas (a volta ao mundo já dentro de casa), registra as que faltam: é trabalho que `step` faria, adiantado.
-func around(id: int) -> Dictionary:
-	while not _unplotted.is_empty():
-		_plot_next()
-	return _lots.around(id)
 
 
 ## #845: um prédio nasceu, mudou de planta ou saiu; dos que encostam nele (`touched`), refaz-se só quem ficou com outra vizinhança.
