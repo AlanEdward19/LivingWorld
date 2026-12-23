@@ -124,6 +124,7 @@ public class Repair431Tests(ITestOutputHelper output)
         Assert.True(started!.Value - broke < 2 * Hour + away, $"começou {(started.Value - broke) / (double)Hour:F1} h depois de quebrar, no turno (fora do bairro mais {away / (double)Hour:F1} h)");
         Assert.True(fixedAt is { } f && f % DayMs < 19 * Hour, "consertado antes do fim do turno");
         Assert.NotNull(backAt); // e voltou ao posto
+        Assert.True(backAt!.Value - fixedAt!.Value < Hour, $"voltou ao posto {(backAt.Value - fixedAt.Value) / (double)Hour:F1} h depois do conserto"); // #349: antes trocava de roupa e ficava nos passatempos de casa (3 h) em pleno turno
     }
 
     [Fact]
