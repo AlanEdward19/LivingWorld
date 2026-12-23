@@ -163,7 +163,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "combat.strike:8", "combat.engage:3", "npc.clone:1", "npc.split-on-death:2", "npc.reincarnate:50",
         "bond.share:health", "bond.share:social:50", "bond.oath:npc.health:-5", "soul.persist-as-ghost",
         "control.possess", "control.possess:Sleep", "control.body-swap", "appearance.impersonate:5",
-        "foresight.preview:death",
+        "foresight.preview:death", "multiverse.jump:360", "multiverse.cross",
         // Forma tipada: o motor reduz `chave:tipo:n` para toda mecânica antes de resolver.
         "npc.force-action:fire:1", "gravity.target:fire:2", "luck.curse:fire:10",
         "mind.alter-trait:agreeableness:fire:-5", "bond.share:health:fire:1", "npc.teleport:fire:5",
@@ -235,7 +235,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["combat.strike:"] = ("combat.strike:8", "combat.strike:abc"),
         ["movement.ascend"] = ("movement.ascend:30:5:2", "movement.ascend:30"),
         ["movement.leap"] = ("movement.leap:30:5", "movement.leap:30"),
-        ["movement.tether"] = ("movement.tether:30:9:12", "movement.tether:30:9"),
+        ["movement.tether"] = ("movement.tether:200:3:12", "movement.tether:30:9"),
         ["combat.projectile"] = ("combat.projectile:fogo:30:40:12", "combat.projectile:30:40:12"),
         ["combat.beam"] = ("combat.beam:luz:60:20", "combat.beam:luz:60"),
         ["combat.burst"] = ("combat.burst:fogo:4:30:25", "combat.burst:fogo:0:30:25"),
@@ -255,10 +255,12 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["control.body-swap"] = ("control.body-swap", "control.body-swap:1"),
         ["appearance.impersonate:"] = ("appearance.impersonate:5", "appearance.impersonate:0"),
         ["foresight.preview:"] = ("foresight.preview:death", "foresight.preview:"),
+        ["multiverse.jump:"] = ("multiverse.jump:360", "multiverse.jump:0"),
+        ["multiverse.cross"] = ("multiverse.cross", "multiverse.cross:1"),
         ["bond.oath:"] = ("bond.oath:npc.health:-5", "bond.oath:"),
     };
 
-    private static (string Valid, string Invalid) CaseFor(string head)
+    internal static (string Valid, string Invalid) CaseFor(string head)
     {
         if (Cases.TryGetValue(head, out var explicitCase)) return explicitCase;
         foreach (var stat in NpcStatAccessors.All)
