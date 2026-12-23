@@ -46,6 +46,7 @@ public static class EstateSystem
         long movedStock = stockUnits > 0 && heirs.Count > 0 ? MoveStock(world, household!, heirs) : 0;
         var son = norm is { WorkplaceToEldestSon: true } && owned.Count > 0 ? EldestSon(world, dead, heirs) : null;
         int transferred = TransferWorkplaces(world, owned, son is null ? heirs : [son]);
+        LivingWorld.Simulation.Extraordinary.Afterlife.Resurrection.NoteEstate(world, dead, heirs, shares, owned, namesakeId, legacy);
         foreach (var heir in heirs)
         {
             var relationship = world.GetOrCreateRelationship(new RelationshipKey(dead.Id, heir.Id), world.CurrentDate.TotalHours);

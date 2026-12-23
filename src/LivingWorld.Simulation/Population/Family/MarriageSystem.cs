@@ -104,12 +104,12 @@ public static class MarriageSystem
         }
         if (Best(vacated: true) is { } own)
         {
-            household.MoveIn(own.Dwelling, own.Location); // a casa ficou vazia: é deles
+            world.MoveHousehold(household, own.Dwelling, own.Location); // a casa ficou vazia: é deles
             return;
         }
         if (world.StreetRules.LodgeWithParents && Best(vacated: false) is { } favor)
         {
-            household.MoveIn(favor.Dwelling, favor.Location); // de favor com a família de onde saiu
+            world.MoveHousehold(household, favor.Dwelling, favor.Location); // de favor com a família de onde saiu
             world.Ground!.Lodgers.Add(household.Id.Value);
         }
     }
