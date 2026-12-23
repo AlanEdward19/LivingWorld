@@ -30,6 +30,16 @@ relativa, propensão a briga e cuidado pelo agressor (`PossessionWill.CareFor`);
 - **Recuar** (apego ou hesitação): 1 célula. Dentro de prédio o NPC não se afasta.
 - Consequências: mágoa, relação e psique pela briga; memória do pedido de ajuda e de quem acudiu.
 
+## O livre-arbítrio espera a luta e a forma (#958)
+Com o livre-arbítrio ligado, "sem ordem" não tira o corpo conduzido do lugar (`PlayerStance.Holds`) em dois casos:
+- **Na luta**: até 60 s (`PowerCombat.DefenseMs`) sem golpe dado nem recebido, com ou sem poder (`CombatState.FightUntilMs`,
+  só no corpo do jogador). Acabada a luta ele desperta e cuida do que esperou.
+- **Com uma forma ativa**, até ela acabar.
+
+O corpo ainda reage sozinho ao golpe (esquiva, revide, recuo): isso lê só o botão (`CriticalNeeds.FreeWillOn`).
+Vence os dois casos a sede ou a fome na linha de perigo (`TimeRules.CriticalNeedDeficit`); na forma, que pode durar
+dias, também a necessidade do catálogo que já tira saúde. Quem ia para casa por vontade para ao apanhar; a andada que o jogador mandou segue.
+
 ## O que o cliente recebe
 - `strike` 200: `outcome` (Hit), `damage`, `lethal`, `reaction`/`reactionMs`, `readyInMs`, `pose`.
 - `dodge`/`block` 200: `pose`; `pose.combat` (só para quem já lutou): `strikeReadyInMs`, `guard`,

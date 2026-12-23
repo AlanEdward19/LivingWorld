@@ -77,6 +77,8 @@ public static class PowerCombat
     /// agiu, se antes de agora: a defesa que sai no prazo não vira ataque porque demorou a chegar.</summary>
     internal static bool NoteAttack(WorldState world, Npc attacker, Npc victim, long atMs, long? sinceMs = null)
     {
+        PlayerStance.Fought(world, attacker, atMs);
+        PlayerStance.Fought(world, victim, atMs);
         if (!world.Extraordinary.Enabled || attacker.Id == victim.Id || (world.CarrierOf(attacker.Id) ?? world.CarrierOf(victim.Id)) is null) return false;
         long acted = sinceMs ?? atMs;
         if (Started(victim, attacker, acted) || attacker.Combat is { } c && c.AnswersTo == victim.Id.Value && acted <= c.AnswersUntilMs) return true;
@@ -158,7 +160,7 @@ public static class PowerCombat
         Wound(world, ctx, attacker, victim, harm, defending, atMs, measured);
         if (!victim.IsAlive) return harm;
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
-        if (attacker.IsAlive && world.Players.CombatOn && world.CrimeOn && !IsHeld(world, victim) && (victim.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, victim)))
+        if (attacker.IsAlive && world.Players.CombatOn && world.CrimeOn && !IsHeld(world, victim) && (victim.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeWillOn(world, victim)))
             PlayerCombat.React(world, ctx, victim, attacker, atMs);
         return harm;
     }

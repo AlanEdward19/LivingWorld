@@ -78,6 +78,7 @@ public static class PowerForms
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{power.Id}|{formId}|assumiu", PowerRealtimeSystem.SystemName);
         PowerWitness.Shown(world, ctx, npc, power);
         PowerArtifacts.Wear(world, ctx, npc);
+        PlayerStance.Stay(world, npc); // #958
         return Result<Unit>.Ok(Unit.Value);
     }
 
@@ -102,6 +103,7 @@ public static class PowerForms
         Refresh(world, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{found?.Power.Id}|{formId}|{reason}", PowerRealtimeSystem.SystemName);
         PowerMobility.CheckHold(world, ctx, npc, hourly: false); // o voo que a forma dava acaba com ela
+        if (npc.ControllerId is not null) PlayerCommands.WakeNow(world, npc); // #958: o corpo conduzido olha o que esperou enquanto a forma durou
     }
 
     /// <summary>Remarca o fim da forma: o prazo dela ou quando a energia acaba no saldo de agora, o que vier antes. Evento velho não

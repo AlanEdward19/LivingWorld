@@ -20,8 +20,11 @@ public static class CriticalNeeds
 
     public static NeedCritical? RulesOf(WorldState world) => HomeLife.Catalog(world)?.Critical;
 
-    /// <summary>O livre-arbítrio do corpo está ligado? O padrão é do dado; o livro guarda só quem inverteu o padrão.</summary>
-    public static bool FreeWill(WorldState world, Npc npc) =>
+    /// <summary>O livre-arbítrio age agora: o botão ligado e o corpo não está numa luta nem com uma forma ativa (#958, <see cref="PlayerStance.Holds"/>). É o que pergunta quem vai mover o corpo.</summary>
+    public static bool FreeWill(WorldState world, Npc npc) => FreeWillOn(world, npc) && !PlayerStance.Holds(world, npc);
+
+    /// <summary>O botão do livre-arbítrio do corpo está ligado? O padrão é do dado; o livro guarda só quem inverteu o padrão. Só para mostrar o botão e para a reação ao golpe.</summary>
+    public static bool FreeWillOn(WorldState world, Npc npc) =>
         RulesOf(world) is { } rules && (npc.ControllerId is null || rules.FreeWillDefault != (world.Careers?.FreeWillSet.Contains(npc.Id.Value) == true)); // #275: quem ninguém conduz decide e se cuida pelo mesmo caminho do corpo livre, sempre (o botão é do jogador)
 
     /// <summary>#280: o corpo que o jogador conduz mas deixou ao livre-arbítrio, sem ordem em curso: decide e se cuida como quem ninguém conduz (come com o cônjuge, espera por ele). O corpo com ordem do jogador ou
@@ -91,6 +94,7 @@ public static class CriticalNeeds
         }
 
         if (Rhythm.NextBedCheckMs(world, npc, nowMs, (int)(RetryMs(rules) / 60_000L)) is var bedAt && bedAt < next) next = bedAt; // #281: a cama acorda quando o sono cruza a linha possível, não numa hora do relógio
+        if (npc.ControllerId is not null && npc.Combat is { } fight && fight.FightUntilMs > nowMs && fight.FightUntilMs < next) next = fight.FightUntilMs; // #958: acabada a luta, olha o que esperou
 
         return next;
     }
@@ -719,6 +723,8 @@ public static class CriticalNeeds
         if (HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household) return false;
         if (npc.CurrentLocation == household.Location || PlayerGround.InsideBuilding(world, npc) == home.Id.Value) return false; // já em casa: TryCritical cuida
         if (PlayerGround.DoorOf(home) is not { } door) return false;
-        return PlayerGo.Begin(world, ctx, npc, new PlayerGo.Target(door.Doorstep, null), "Casa").IsSuccess;
+        if (!PlayerGo.Begin(world, ctx, npc, new PlayerGo.Target(door.Doorstep, null), "Casa").IsSuccess) return false;
+        npc.SetBodyTask(npc.BodyTask! with { Auto = true }); // #958: foi ele que quis ir, não o jogador: uma luta ou uma forma o para no lugar
+        return true;
     }
 }

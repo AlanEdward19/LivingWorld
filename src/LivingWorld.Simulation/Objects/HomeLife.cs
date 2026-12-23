@@ -279,6 +279,20 @@ public static class HomeLife
         }
     }
 
+    /// <summary>#958: alguma necessidade do catálogo está tirando saúde agora (a linha do próprio dado).</summary>
+    internal static bool CostsHealth(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.ExtraNeeds is null || Catalog(world) is not { } catalog) return false;
+        foreach (var def in catalog.Needs)
+        {
+            if (def.Effects is not { } effects) continue;
+            double v = Value(world, npc, def.Id, nowMs) ?? def.Start;
+            foreach (var effect in effects)
+                if (effect.Target == NeedEffectTargets.Health && effect.PerHour < 0 && v < effect.Below) return true;
+        }
+        return false;
+    }
+
     /// <summary>Quando a pessoa precisa redecidir por causa do catálogo: o fim do uso de objeto em curso, ou o instante em que a necessidade que ainda decai cruza o
     /// limite de urgência (se já cruzou, uma hora depois: o NPC que não achou como atendê-la tenta de novo sem acordar a cada tick). <c>long.MaxValue</c>: nada.</summary>
     public static long NextWakeMs(WorldState world, Npc npc, long nowMs)
