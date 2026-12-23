@@ -328,7 +328,7 @@ func test_the_light_covers_the_moment_the_engine_decides() -> void:
 	var hour := 3600000.0
 	eq(IncursionSky.due({"deadline": 10.0 * hour}, 9.0 * hour, 0.0), false, "ainda não é a hora")
 	eq(IncursionSky.due({"deadline": 10.0 * hour}, 9.0 * hour, 3.0 * hour), true, "com o mundo correndo, a luz vem um pouco antes")
-	eq(IncursionSky.due({"deadline": 10.0 * hour, "waiting": true}, 11.0 * hour, hour), false, "a colisão que espera não é clarão")
+	eq(IncursionSky.due({"deadline": 10.0 * hour, "days": 3}, 11.0 * hour, hour), false, "o outro universo ainda deve dias: o motor vai adiar")
 	eq(IncursionSky.due({}, hour, hour), false, "sem prazo, nada")
 	var app = await S.city_app(tree)
 	app.day_cycle.hold(12.0)
@@ -350,4 +350,70 @@ func test_the_light_covers_the_moment_the_engine_decides() -> void:
 	node.hold(list, true)
 	_run(node, IncursionSky.GATHER_HOLD + 3.0)
 	eq(node.gather, 0.0, "se o motor não decide, a tela não fica branca")
+	app.queue_free()
+
+
+func test_the_light_never_comes_on_in_a_stopped_world_nor_blinks_when_the_engine_postpones() -> void:
+	var hour := 3600000.0
+	var app = await S.city_app(tree)
+	app.day_cycle.hold(12.0)
+	var node = app.incursion_sky
+	var list := RiftStep.body(1.0, 0.99, Vector3(15, 15, 40))
+	list[0].deadlineMs = 10.0 * hour
+	var peak := func(seconds: float) -> float:
+		var most := 0.0
+		for i in int(seconds / 0.1):
+			_run(node, 0.1)
+			most = maxf(most, node.gather)
+		return most
+	# correndo a uma hora por segundo, a pausa chega pouco antes da hora marcada
+	var near := func() -> void:
+		app.sky_life.paused = false
+		app.world_ms = 7.0 * hour
+		node.hold([])
+		_run(node, 9.0) # o fim da anterior passa inteiro
+		node.hold(list, true)
+		_run(node, 1.0)
+		app.world_ms = 8.0 * hour
+		_run(node, 0.2)
+	near.call()
+	app.sky_life.paused = true
+	eq(peak.call(5.0), 0.0, "pausado antes da hora, a previsão para com o mundo")
+	app.world_ms = 11.0 * hour
+	eq(peak.call(3.0), 0.0, "nem com a hora já vencida a luz acende num mundo pausado")
+	near.call()
+	app.player_frame.set_admin_paused(true)
+	eq(peak.call(5.0), 0.0, "a pausa que o quadro do jogador já sabe vale antes do próximo status")
+	app.player_frame.set_admin_paused(false)
+	eq(peak.call(0.5), 0.0, "ao voltar, o tempo parado não conta como tempo andado")
+
+	# relógio daqui adiantado: acende um pouco antes e não volta atrás quando o servidor corrige
+	near.call()
+	eq(peak.call(3.0), 1.0, "a previsão chega à hora marcada")
+	app.world_ms = 8.5 * hour
+	_run(node, 2.0)
+	eq(node.gather, 1.0, "corrigido o relógio, a luz fica: apagar e acender seria piscar")
+	app.sky_life.paused = true
+	_run(node, 2.0)
+	eq(node.gather, 0.0, "a pausa a apaga")
+
+	# o motor adia, dia após dia: a luz sai uma vez e não volta
+	near.call()
+	peak.call(3.0)
+	var later := list.duplicate(true)
+	later[0].deadlineMs = 34.0 * hour
+	later[0].waiting = true
+	node.hold(later, true)
+	_run(node, 2.0)
+	eq(node.gather, 0.0, "adiada, a luz sai")
+	for day in 3:
+		app.world_ms = (34.0 + 24.0 * day) * hour
+		eq(peak.call(1.0), 0.0, "e não pisca a cada dia de espera")
+	# quem já esperava sem dever nada tem a sua luz na hora
+	later[0].deadlineMs = 200.0 * hour
+	node.hold([])
+	_run(node, 9.0)
+	node.hold(later, true)
+	app.world_ms = 200.0 * hour
+	eq(peak.call(1.0), 1.0, "a que esperou e agora vai decidir também é coberta")
 	app.queue_free()
