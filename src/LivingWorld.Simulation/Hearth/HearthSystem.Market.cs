@@ -5,7 +5,6 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
@@ -142,7 +141,7 @@ public sealed partial class HearthSystem
         }
         seller.CreditTreasury(new Money(due));
         household.Deposit(resource, quantity);
-        BehaviorDecisionSystem.NoteTrade(world, buyer, seller, resource, quantity, due);
+        world.RecordTrade(seller.Id, resource, world.CurrentDate.TotalHours / world.Calendar.HoursPerDay, quantity, due); // a encomenda da casa só entra no livro, como o conserto
         return quantity;
     }
 
