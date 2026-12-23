@@ -128,7 +128,9 @@ public static class CriticalNeeds
 
     private static bool AtHome(WorldState world, Npc npc) =>
         HomeLife.HomeOf(world, npc) is { } home && world.FindHousehold(npc.Household!.Value) is { } household
-        && (npc.CurrentLocation == household.Location || PlayerGround.InsideBuilding(world, npc) == home.Id.Value);
+        && (Behavior.Decision.BehaviorDecisionSystem.RoadPoseOf(world, npc) is { } road // #872: quem já vai pela rua não está mais em casa
+            ? road == household.Location || PlayerGround.BuildingIdAt(world, road) == home.Id.Value
+            : npc.CurrentLocation == household.Location || PlayerGround.InsideBuilding(world, npc) == home.Id.Value);
 
     /// <summary>#273: a necessidade de <paramref name="it"/>.Below mais abaixo do nível de interromper agora (a de maior folga; empate: id).</summary>
     private static string? InterruptNeed(WorldState world, Npc npc, NeedInterrupt it, long ms)

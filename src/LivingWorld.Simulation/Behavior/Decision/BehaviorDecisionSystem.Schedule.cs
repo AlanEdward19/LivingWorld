@@ -534,6 +534,7 @@ public sealed partial class BehaviorDecisionSystem
         var date = world.CurrentDate;
         long now = date.TotalHours, nowMs = date.TotalMilliseconds;
         bool fine = world.FineTime;
+        if (fine) StopOnTheWay(world, npc, nowMs); // #872: quem já ia a outro lugar segue ao posto de onde está
         var destination = WorkDestinationOf(world, npc);
         var chosen = destination is { } dest && dest != npc.CurrentLocation ? ActionType.Travel : ActionType.Work;
         var index = MarketIndex.BuildForTick(world);
@@ -583,6 +584,33 @@ public sealed partial class BehaviorDecisionSystem
         var pose = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc);
         if (pose == npc.CurrentLocation || pose == to) return false;
         npc.SetTravelFrom(pose);
+        return true;
+    }
+
+    /// <summary>#872: a pessoa está no meio de uma ida do passo fino (a perna gravada, ainda sem chegar).</summary>
+    private static bool OnTheRoad(WorldState world, Npc npc) =>
+        world.FineTime && npc.CurrentAction == ActionType.Travel && npc.Interior is null && npc.TravelLegTo is { } to && to != npc.CurrentLocation;
+
+    /// <summary>#872: a célula do caminho em que está quem vai no meio de uma ida; nulo para os demais.</summary>
+    internal static CellCoord? RoadPoseOf(WorldState world, Npc npc) =>
+        OnTheRoad(world, npc) ? TravelPose.CellAt(world, npc, world.CurrentDate.TotalMilliseconds) : null;
+
+    /// <summary>#872: o que a pessoa escolheu acaba com a ida: não pede viagem de onde ela saiu ou, para quem vai voando, leva a outro lugar (desce antes; a pé, <see cref="TurnOnTheWay"/> a vira no caminho).</summary>
+    private static bool BreaksOff(WorldState world, Npc npc, ActionType candidate, MarketIndex marketIndex) =>
+        RefineForLocation(world, npc, candidate, marketIndex) != ActionType.Travel
+        || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.FlightOf(world, npc) is not null
+            && (candidate != ActionType.Travel && candidate != npc.TravelPurpose || TravelDestinationOf(world, npc, marketIndex) != npc.TravelLegTo);
+
+    /// <summary>#872: quem larga a ida no meio passa a estar onde o corpo está, à toa, como o corpo que o jogador toma na rua (<see cref="LivingWorld.Simulation.Players.PlayerCommands.TakeTheWheel"/>);
+    /// quem ia voando desce ali. Falso se não estava no caminho ou se ainda não saiu do lugar.</summary>
+    private static bool StopOnTheWay(WorldState world, Npc npc, long nowMs, GroundOccupancy? occupancy = null)
+    {
+        if (RoadPoseOf(world, npc) is not { } here || here == npc.CurrentLocation) return false;
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, null, npc)) return true;
+        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        long tick = nowMs / LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        if (occupancy is null) npc.MoveTo(here, tick);
+        else MoveTracked(npc, here, tick, occupancy);
         return true;
     }
 

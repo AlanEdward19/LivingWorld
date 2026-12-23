@@ -385,6 +385,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (npc.ControllerId is null && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize && CareCallsHome(world, npc, nowMs))
                     candidate = ActionType.Sleep;
                 // #258: a casa que a pessoa mantém (luz ao escurecer, apagar ao dormir ou sair, preparar a refeição) pelos usos do catálogo
+                // #872: quem larga a ida no meio para onde está, e o que escolheu começa dali (a volta para casa é uma ida nova). Antes o corpo voltava num tick à célula de onde tinha saído
+                if (fine && OnTheRoad(world, npc) && (justCompleted || BreaksOff(world, npc, candidate, marketIndex)) && StopOnTheWay(world, npc, nowMs, occupancy)
+                    && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.DownAtMs(world, npc) is var landing && landing > nowMs)
+                {
+                    world.ReplaceNpcWakeAtMs(npc.Id.Value, landing); // ADR-0073: ia voando: desce ali e decide no chão
+                    continue;
+                }
                 bool tended = !urgent && npc.ControllerId is null && LivingWorld.Simulation.Objects.HomeTending.Applies(world)
                     && LivingWorld.Simulation.Objects.HomeTending.TryTend(world, ctx, npc, candidate,
                         world.Lights is not null && candidate != ActionType.Sleep && RefineForLocation(world, npc, candidate, marketIndex) == ActionType.Travel);
@@ -639,6 +646,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
+                if (npc.TravelLegTo is { } heading && heading != destination) return false; // #872: o destino mudou no caminho: ela vira onde está; a conta da ida nova pelo relógio da antiga a dava por chegada
                 long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, destination);
                 if (nowMs - npc.ActionStartedAtMs < tripMs) return false;
                 LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.PayTrip(world, ctx, npc, tripMs); // ADR-0073: voar ou correr por poder custa
@@ -706,6 +714,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     /// <summary>AD-197c: no passo fino a ação começa no instante do tick (dentro da hora); de hora em hora, na hora cheia, como antes.</summary>
     private static void StartAction(WorldState world, TickContext ctx, Npc npc, ActionType action, long now, long nowMs, bool fine)
     {
+        if (fine) StopOnTheWay(world, npc, nowMs); // #872: a ação que toma o lugar de uma ida em curso começa onde o corpo está
         bool lyingDown = action == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep;
         if (lyingDown && npc.SleepRecoverPerHour > 0) // #273: a cama melhor recupera mais; #288: a taxa da noite vem da curva (quem deita mais cansado recupera mais depressa, a noite não cresce na proporção)
             npc.PrepareSleep(LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc) * LivingWorld.Simulation.Objects.ObjectUse.NightFactor(world, npc, npc.SleepNeed.ValueAtMs(nowMs)));

@@ -47,6 +47,8 @@ o registro do jogador (`TickDelta`), como na AD-197b. `/simulation/status` traz 
   trecho no tempo, na pose, na rota desenhada e no pisoteio (`Npc.TravelFrom`, só enquanto viaja; `CurrentLocation` segue sendo o lugar).
   Quem muda de destino no caminho vira ali, em vez de recomeçar da origem com a saída antiga (saltos de até 50 células). A chegada
   desenhada passou de até 95 s atrasada para a hora do motor (`LeaveFromPost614Tests`). De hora em hora nada muda.
+  Quem larga a ida (o sono, o chamado do turno, a volta para casa) passa a estar na célula da rua em que o corpo está, e o que escolheu
+  começa dali (#872, `TurnOnTheWay872Tests`).
 - **Agendador**: evento que vence dentro da hora fica numa árvore por (instante, Id) da sua hora (O(log k)); o da hora cheia segue na
   lista. A fila de despertar guarda o piso do instante mais cedo fora da hora cheia de cada balde.
 - **Tocado pelo jogador acorda já**: `Act` acorda o corpo conduzido e o golpe acorda o alvo no próximo tick fino.
