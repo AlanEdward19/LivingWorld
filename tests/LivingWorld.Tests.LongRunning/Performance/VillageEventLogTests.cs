@@ -12,7 +12,8 @@ namespace LivingWorld.Tests.LongRunning.Performance;
 
 /// <summary>#97: o event log de 10 anos da vila padrão (gravação mensal, já compactado), por origem e tipo, média de 4 seeds, em
 /// <c>tests/baselines/event-log-village.json</c>. Responde se a fauna ainda enche o log no começo do mundo e não deixa o log
-/// crescer calado: um evento por hora ou por bicho a mais passa do teto.</summary>
+/// crescer calado: um evento por hora ou por bicho a mais passa do teto. Leva cerca de
+/// 30 s em 4 núcleos (as 4 sementes correm juntas; 1 min 45 s de processador).</summary>
 [Trait("Category", "Scenario")]
 public class VillageEventLogTests(VillageEventLogTests.Decade decade, ITestOutputHelper output) : IClassFixture<VillageEventLogTests.Decade>
 {
@@ -25,6 +26,9 @@ public class VillageEventLogTests(VillageEventLogTests.Decade decade, ITestOutpu
 
     /// <summary>Teto do log inteiro por ano de vila: 5% dos ~1,6 MB por ano que os blocos ocupam. Acima disso vale agregar mais tipos.</summary>
     private const double BytesPerYearCeiling = 80_000;
+
+    /// <summary>Queda que pede regravar: o ganho fica no teto em vez de virar folga.</summary>
+    private const double TightenAt = 0.05;
 
     public sealed record Line(double Events, double Bytes);
 
@@ -51,9 +55,31 @@ public class VillageEventLogTests(VillageEventLogTests.Decade decade, ITestOutpu
         var recorded = JsonSerializer.Deserialize<Log>(File.ReadAllText(BaselinePath()))!;
         output.WriteLine(Describe(decade.Mean));
 
-        Assert.True(decade.Mean.Bytes <= recorded.Bytes * (1 + Tolerance), $"{Describe(decade.Mean)}\ncontra {Describe(recorded)}");
-        Assert.True(decade.Mean.Events <= recorded.Events * (1 + Tolerance), $"{Describe(decade.Mean)}\ncontra {Describe(recorded)}");
+        string? failure = Verdict("bytes", decade.Mean.Bytes, recorded.Bytes) ?? Verdict("eventos", decade.Mean.Events, recorded.Events);
+        Assert.True(failure is null, $"{failure}\n{Describe(decade.Mean)}\ncontra {Describe(recorded)}");
         Assert.True(decade.Mean.Bytes <= BytesPerYearCeiling, Describe(decade.Mean));
+    }
+
+    /// <summary><c>null</c> dentro da folga; senão, o motivo. Encolher mais de 5% também reprova, para o teto acompanhar o ganho.</summary>
+    private static string? Verdict(string what, double actual, double recorded)
+    {
+        if (actual > recorded * (1 + Tolerance)) return $"O log cresceu em {what}: ache o que passou a registrar.";
+        if (actual < recorded * (1 - TightenAt))
+            return $"O log encolheu em {what}: aperte o teto ({RecordVariable}=1 bash scripts/test.sh --project longrunning --filter VillageEventLog).";
+        return null;
+    }
+
+    [Theory]
+    [InlineData(1.0, null)]
+    [InlineData(0.96, null)]
+    [InlineData(0.94, "encolheu")]
+    [InlineData(1.24, null)]
+    [InlineData(1.26, "cresceu")]
+    public void The_ceiling_asks_to_be_lowered_when_the_log_shrinks(double ratio, string? reason)
+    {
+        string? verdict = Verdict("bytes", 1000 * ratio, 1000);
+        if (reason is null) Assert.Null(verdict);
+        else Assert.Contains(reason, verdict);
     }
 
     /// <summary>O transitório das centenas de milhares de eventos de bicho sumiu: o primeiro ano não passa do dobro dos outros.</summary>
