@@ -163,7 +163,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "combat.strike:8", "combat.engage:3", "npc.clone:1", "npc.split-on-death:2", "npc.reincarnate:50",
         "bond.share:health", "bond.share:social:50", "bond.oath:npc.health:-5", "soul.persist-as-ghost",
         "control.possess", "control.possess:Sleep", "control.body-swap", "appearance.impersonate:5",
-        "foresight.preview:death",
+        "foresight.preview:death", "multiverse.jump:360", "multiverse.cross",
         // Forma tipada: o motor reduz `chave:tipo:n` para toda mecânica antes de resolver.
         "npc.force-action:fire:1", "gravity.target:fire:2", "luck.curse:fire:10",
         "mind.alter-trait:agreeableness:fire:-5", "bond.share:health:fire:1", "npc.teleport:fire:5",
@@ -173,9 +173,9 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         // Mecânicas que só leem a magnitude e não conferem a chave.
         "npc.teleportx:5", "construct.create :1x1:10:5:stone", "combat.strike:8:1",
         "combat.engage:8:1", "npc.force-actionx:1",
-        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.sprint:20",
+        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20",
         "combat.projectile:fogo:30:40:12", "combat.beam:luz:60:20", "combat.burst:fogo:4:30:25", "combat.grab:20:3000", "combat.resist:all:30",
-        "combat.danger-sense:15", "body.native:3:0.5",
+        "combat.danger-sense:15", "perception.see-through:20", "body.native:3:0.5",
     ];
 
     private static readonly string[] ValidCosts =
@@ -236,12 +236,14 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["movement.ascend"] = ("movement.ascend:30:5:2", "movement.ascend:30"),
         ["movement.leap"] = ("movement.leap:30:5", "movement.leap:30"),
         ["movement.tether"] = ("movement.tether:200:3:12", "movement.tether:30:9"),
+        ["movement.climb"] = ("movement.climb:2:3", "movement.climb:0"),
         ["combat.projectile"] = ("combat.projectile:fogo:30:40:12", "combat.projectile:30:40:12"),
         ["combat.beam"] = ("combat.beam:luz:60:20", "combat.beam:luz:60"),
         ["combat.burst"] = ("combat.burst:fogo:4:30:25", "combat.burst:fogo:0:30:25"),
         ["combat.grab"] = ("combat.grab:20:3000", "combat.grab:20"),
         ["combat.resist"] = ("combat.resist:fogo:50", "combat.resist:fogo:150"),
         ["combat.danger-sense"] = ("combat.danger-sense:15", "combat.danger-sense:0"),
+        ["perception.see-through"] = ("perception.see-through:20", "perception.see-through:0"),
         ["body.native"] = ("body.native:3:0.5", "body.native:3"),
         ["movement.sprint"] = ("movement.sprint:20:1", "movement.sprint:0"),
         ["energy.spend"] = ("energy.spend:5", "energy.spend:0"),
@@ -250,11 +252,22 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["npc.clone"] = ("npc.clone:1", "npc.clone:abc"),
         ["npc.split-on-death"] = ("npc.split-on-death:2", "npc.split-on-death:abc"),
         ["npc.reincarnate"] = ("npc.reincarnate:50", "npc.reincarnate:101"),
+        ["soul.hold-age"] = ("soul.hold-age:24:25", "soul.hold-age:24"),
+        ["soul.restore"] = ("soul.restore:40", "soul.restore:101"),
+        ["soul.restore-within"] = ("soul.restore-within:720", "soul.restore-within"),
+        ["soul.keep-memories"] = ("soul.keep-memories:50", "soul.keep-memories:101"),
+        ["soul.keep-bonds"] = ("soul.keep-bonds:50", "soul.keep-bonds:0"),
+        ["soul.haunt"] = ("soul.haunt:6:80", "soul.haunt:6:0"),
+        ["soul.depart-after"] = ("soul.depart-after:2400", "soul.depart-after:-1"),
+        ["soul.see-spirits"] = ("soul.see-spirits", "soul.see-spirits:1"),
+        ["soul.release"] = ("soul.release", "soul.release:1"),
         ["soul.persist-as-ghost"] = ("soul.persist-as-ghost", "soul.persist-as-ghost:1"),
         ["control.possess"] = ("control.possess:Sleep", "control.possess:NotAnAction"),
         ["control.body-swap"] = ("control.body-swap", "control.body-swap:1"),
         ["appearance.impersonate:"] = ("appearance.impersonate:5", "appearance.impersonate:0"),
         ["foresight.preview:"] = ("foresight.preview:death", "foresight.preview:"),
+        ["multiverse.jump:"] = ("multiverse.jump:360", "multiverse.jump:0"),
+        ["multiverse.cross"] = ("multiverse.cross", "multiverse.cross:1"),
         ["bond.oath:"] = ("bond.oath:npc.health:-5", "bond.oath:"),
     };
 

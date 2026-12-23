@@ -367,6 +367,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 		npc.intent = int(visual.intent) if visual.get("intent") != null else -1
 		npc.intent_target = String(visual.intentTarget) if visual.get("intentTarget") != null else ""
 		npc.started = WorldTime.hours_of(visual, "actionStartedAtMs", -1)
+	npc.aloft = visual.get("power") is Dictionary and visual.power.get("air") is Dictionary # #653: voa, salta ou balança (ADR-0073): não pisa no chão
 	var before_power: Dictionary = previous.get("power", {}) if previous is Dictionary else {}
 	if visual.get("power") is Dictionary: # #692: o poder à vista; quem não porta poder não tem a chave
 		npc["power"] = Parse.power(visual.power)

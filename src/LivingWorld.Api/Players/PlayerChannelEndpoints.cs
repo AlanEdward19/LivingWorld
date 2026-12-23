@@ -16,7 +16,8 @@ namespace LivingWorld.Api.Players;
 /// <c>{"seq":2,"ok":false,"status":409,"error":"..."}</c>. Os comandos passam pela mesma fila das rotas HTTP
 /// (<see cref="PlayerCommandGateway"/>), com os mesmos status (pausa do admin = 409). #240: <c>{"seq":9,"command":"hold","on":true}</c> pede a pausa de popup. As rotas HTTP continuam valendo.
 /// #207: <c>{"seq":10,"command":"mind","npcId":7}</c> entra na mente de quem se possui e <c>{"seq":11,"command":"mindSay","text":"..."}</c> fala
-/// com ela; o que ela diz e pensa chega sem <c>seq</c>, como <c>{"push":"mind","kind":"thought",...}</c>, só aqui (não há rota HTTP).</summary>
+/// com ela; o que ela diz e pensa chega sem <c>seq</c>, como <c>{"push":"mind","kind":"thought",...}</c>, só aqui (não há rota HTTP).
+/// #783: o fantasma que o corpo vê ou ouve chega do mesmo jeito, como <c>{"push":"ghost","how":"saw",...}</c>.</summary>
 public static class PlayerChannelEndpoints
 {
     private static readonly JsonSerializerOptions Wire = LivingWorld.Api.Realtime.WireMillis.Apply(new(JsonSerializerDefaults.Web));
@@ -46,12 +47,13 @@ public static class PlayerChannelEndpoints
                 try { await socket.SendAsync(Encoding.UTF8.GetBytes(message.ToJsonString()), WebSocketMessageType.Text, true, http.RequestAborted); }
                 finally { one.Release(); }
             }
-            using var mind = gateway.Mind.Listen(playerId, said => _ = Push(said));
-            async Task Push(MindMessage said)
+            using var mind = gateway.Mind.Listen(playerId, said => _ = Push("mind", said));
+            using var ghosts = gateway.Ghosts.Listen(playerId, seen => _ = Push("ghost", seen));
+            async Task Push<T>(string kind, T said)
             {
                 if (socket.State != WebSocketState.Open || tokens.PlayerOf(PlayerEndpoints.BearerOf(http)) is null) return;
                 var message = JsonSerializer.SerializeToNode(said, Wire)!.AsObject();
-                message["push"] = "mind"; // sem "seq": não responde a comando nenhum
+                message["push"] = kind; // sem "seq": não responde a comando nenhum
                 try { await Send(message); }
                 catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException) { } // o canal caiu: a linha fica na conversa
             }

@@ -17,6 +17,9 @@ public sealed record PlayerCommandRequest(PlayerCommandKind Kind, long? NpcId = 
     long? Quantity = null, Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
     CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null);
 
+/// <summary>O que a interação fez, com a sessão de conversa aberta e a pose.</summary>
+public sealed record InteractedView(string Kind, long Id, string Verb, long Quantity, long Value, long? SessionId, PlayerPose? Pose, string? Outcome, string? Note);
+
 /// <summary>AD-197c: o tempo visto pelo jogador. <c>Rhythm</c>: Fast, RealTime, Accelerated ou Manual; <c>CanSkip</c>: pode dormir
 /// acelerado ou acelerar (só quem joga sozinho); <c>Skipping</c>/<c>Sleeping</c>/<c>UntilMs</c>: o pulo em curso;
 /// <c>LastWakeReason</c>: o que encerrou o último (golpe, fogo, fome, sede, chamado, hora, descansado, outro jogador, comando).
@@ -105,6 +108,29 @@ public sealed partial class PlayerCommandGateway(
         }
     }
 
+    /// <summary>#690: o jogador atravessou de universo e segue no corpo que chegou (o hospedeiro o troca, não é comando dele: a pausa da
+    /// travessia não o impede). Falso se a pessoa não o aceita: ela fica no mundo, livre.</summary>
+    public bool Embody(string playerId, NpcId npcId, PossessionMode mode)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            Presence.Touch(playerId);
+            log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
+            var before = players.Log.Last;
+            bool taken = players.Incarnate(world, npcId, playerId, mode).IsSuccess;
+            if (taken) AppendSince(before);
+            return taken;
+        }
+    }
+
+    /// <summary>#690: o jogador chega ao universo aberto no corpo <paramref name="arrived"/>: o outro eu dele aqui segue a própria vida
+    /// (<see cref="PlayerCommands.Supersede"/>).</summary>
+    public void Supersede(string playerId, NpcId arrived, bool own)
+    {
+        lock (library.Gate) PlayerCommands.Supersede(host.Current, library.ContextOf(host.Current), playerId, arrived, own);
+    }
+
     private int Release(LivingWorld.Simulation.Core.WorldState world, List<string> dead)
     {
         if (dead.Count == 0) return 0;
@@ -155,6 +181,9 @@ public sealed partial class PlayerCommandGateway(
     /// <summary>AD-197q: nomes do período (ofício) para os cartões do criador de personagem; sem ele, só os ids.</summary>
     public LivingWorld.Api.Visual.Observable.PresentationNameResolver? Names { get; set; }
 
+    /// <summary>#690: por que um personagem que atravessou para outro universo não volta mais (nulo = volta); quem sabe é o multiverso.</summary>
+    public Func<NpcId, string?>? LostAbroad { get; set; }
+
     public PlayerReply Execute(string playerId, PlayerCommandRequest command)
     {
         Presence.Touch(playerId); // #271: todo comando é sinal de vida (o do incarnate traz o id no corpo, não na rota)
@@ -162,6 +191,8 @@ public sealed partial class PlayerCommandGateway(
         {
             if (EnforcePause && simulation.IsPaused) return new PlayerReply(StatusCodes.Status409Conflict, null, PausedError);
             var world = host.Current;
+            if (command is { Kind: PlayerCommandKind.Incarnate, NpcId: { } wanted } && world.FindNpc(new NpcId(wanted))?.PlayerCharacterOf == playerId
+                && LostAbroad?.Invoke(new NpcId(wanted)) is { } lost) return new PlayerReply(StatusCodes.Status409Conflict, null, lost);
             log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
             var before = players.Log.Last;
             var captive = BeforeOrder(world, playerId, command.Kind); // #207
@@ -272,7 +303,7 @@ public sealed partial class PlayerCommandGateway(
     /// <summary>AD-197q: a amostra como o cliente a mostra (nomes do ofício e da cidade de nascimento resolvidos aqui).</summary>
     private object SampleView(LivingWorld.Simulation.Core.WorldState world, CharacterSample sample)
     {
-        var names = Names?.For(world.PeriodId);
+        var names = Names?.For(world);
         string CityName(Guid id) => world.FindCity(new CityId(id))?.Name ?? "";
         return new
         {
@@ -416,7 +447,7 @@ public sealed partial class PlayerCommandGateway(
             session = conversations.StartConversation(other, world.NeedsRules, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
                 null, ctx, LivingWorld.Api.Conversation.ConversationEndpoints.ExpireAfterTicks).Session?.SessionId;
         }
-        return new { done.Kind, done.Id, done.Verb, done.Quantity, done.Value, sessionId = session, pose = PoseOf(world, playerId), done.Outcome, done.Note };
+        return new InteractedView(done.Kind, done.Id, done.Verb, done.Quantity, done.Value, session, PoseOf(world, playerId), done.Outcome, done.Note);
     }
 
     /// <summary>#243: as árvores tocadas (cortadas em parte ou até o toco) com a madeira que cada uma tem agora: o que o cliente desenha em

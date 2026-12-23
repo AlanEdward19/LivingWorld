@@ -99,6 +99,8 @@ func build_next() -> bool:
 			add_child(terrain)
 			ground = GroundRenderer.new()
 			ground.name = "GroundRenderer"
+			ground.under_water = terrain.under_water
+			terrain.attached.connect(_on_terrain)
 			add_child(ground)
 		1:
 			building_labels = BuildingLabels.new()
@@ -113,6 +115,8 @@ func build_next() -> bool:
 			add_child(buildings)
 			npcs = NpcRenderer.new()
 			npcs.name = "NpcRenderer"
+			npcs.ground_probe = ground_at # #611: os pés no chão desenhado, onde ele não é plano (o leito e a margem do rio)
+			npcs.ground_zone = terrain.relief
 			npcs.posts = buildings.posts # #636: quem anda ou é espalhado numa célula cheia não atravessa o poste de lampião
 			add_child(npcs)
 		3:
@@ -127,10 +131,12 @@ func build_next() -> bool:
 			add_child(crops)
 			fauna = FaunaRenderer.new()
 			fauna.name = "FaunaRenderer"
+			fauna.ground_at = ground_at
 			add_child(fauna)
 		4:
 			items = ItemRenderer.new()
 			items.name = "ItemRenderer"
+			items.ground_at = ground_at
 			add_child(items)
 			fairs = FairStalls.new() # #788
 			fairs.name = "FairStalls"
@@ -180,6 +186,11 @@ func bind(p_store, p_labels) -> void:
 			_rebuild_cities())
 	store.buildings_changed.connect(_on_buildings_changed)
 	store.building_removed.connect(buildings.remove)
+	buildings.all_drawn.connect(func(): # #695
+		if building_labels.labels.size() != buildings.nodes.size():
+			_relabel()
+		else:
+			building_labels.settle(buildings.nodes))
 	store.works_changed.connect(_on_works_changed)
 	buildings.work_of = func(id: int) -> Dictionary: return Works.of_building(store, id)
 	store.processes_changed.connect(_rebuild_processes)
@@ -214,6 +225,7 @@ func _on_reloaded(kind: String) -> void:
 	_drawn_scope = scope_key
 	var bounds := _scope_bounds()
 	_reload_generation += 1
+	_houses = null
 	var generation := _reload_generation
 	# #536: trocar de escopo (mundo ↔ cidade) redesenha quase tudo: cada camada vai num quadro (antes, tudo num só: 250–600 ms parados).
 	# Um retrato novo chegando no meio abandona o resto deste: o dele refaz o que mudou. Nos testes (fatias sem limite), tudo junto.
@@ -263,6 +275,7 @@ func _on_reloaded(kind: String) -> void:
 	if _layer_changed("ground", [scope_key, store.roads, store.buildings, store.rivers], scope_changed):
 		ground.rebuild()
 		_ground_dirty = false
+		_fit_shore()
 	FrameCost.add("reload.ground", started)
 	if staged and not await _next_stage(generation):
 		return
@@ -283,14 +296,47 @@ func _next_stage(generation: int) -> bool:
 	return generation == _reload_generation and is_inside_tree()
 
 
-## #589: a altura do chão desenhado no ponto onde ele não é plano: o terreno da margem que desce ao leito. Rua e lote são desenhados
-## por cima, planos (`ground_renderer.gd`): sobre eles, e fora do relevo, NAN (o plano da rota do motor). É o chão de verdade do
-## detector (`clipwatch`) e a sonda dos testes da margem; o boneco do jogo ainda anda no plano da rota (ver body-clipping.md, Limites).
+## #589: a altura do chão desenhado no ponto onde ele não é plano (o leito e a margem do rio); NAN no resto (o plano da rota do motor).
+## Rua, lote e prédio ficam sempre no plano: a quina de margem que toca um deles sobe até ele (#611, `_fit_shore`). É o chão do detector
+## (`clipwatch`) e a sonda dos bonecos (`npcs.ground_probe`).
 func ground_at(point: Vector3) -> float:
-	var cell := Grid.to_cell(point)
-	if not terrain.relief.has(cell) or ground.drawn_roads.has(cell) or ground.lot_cells.has(cell):
-		return NAN
 	return terrain.height_at(point)
+
+
+## #611: o terreno monta em segundo plano: quando entra, a trilha que cruza a água dele some sob ela e a margem se acerta às ruas.
+func _on_terrain() -> void:
+	if ground.crosses_water():
+		_mark_ground()
+	_fit_shore()
+	_reground()
+	if store != null and items != null and not (store.leavings.is_empty() and store.objects.is_empty()):
+		_rebuild_items()
+	if store != null and fauna != null and not (store.animals.is_empty() and store.fauna_groups.is_empty()):
+		_rebuild_fauna()
+
+
+var _houses = null ## #611: as células dos prédios (para a margem); null = mudaram, refaz na próxima
+
+
+## #611: a margem se acerta ao que é construído na beira dela (as ruas, os lotes e os prédios de agora).
+func _fit_shore() -> void:
+	if store == null or terrain.quoin_count() == 0:
+		return
+	if _houses == null:
+		_houses = {}
+		for building in store.buildings.values():
+			for entry in building.footprint:
+				_houses[building.cell + entry.cell] = true
+	var houses: Dictionary = _houses
+	terrain.fit_shore(func(cell: Vector2i) -> bool: return ground.drawn_roads.has(cell) or ground.lot_cells.has(cell) or houses.has(cell))
+	_reground()
+
+
+## #611: o chão mudou sob quem está parado com o mundo em pausa: cada um o acha de novo no próximo quadro.
+func _reground() -> void:
+	if npcs != null:
+		for actor in npcs.nodes.values():
+			actor._frozen_at = Vector3.INF
 
 
 func _rebuild_cities() -> void:
@@ -345,6 +391,7 @@ func _mark_ground() -> void:
 
 
 func _on_building_gone(_id: int) -> void:
+	_houses = null
 	_mark_ground()
 	_relabel()
 
@@ -381,11 +428,12 @@ func _rebuild_processes() -> void:
 
 
 func _on_buildings_changed(ids: Array) -> void:
+	_houses = null
 	if store.kind != "City":
 		return
 	for id in ids:
 		if store.buildings.has(id):
-			buildings.upsert(store.buildings[id], store.building_states.get(id, {}))
+			buildings.redraw(store.buildings[id], store.building_states.get(id, {}))
 	_mark_ground()
 	_relabel()
 
@@ -478,6 +526,7 @@ func _process(delta: float) -> void:
 	if _ground_dirty and not staging: # #536: na troca de escopo a camada do chão é desenhada pela etapa dela (sem transição de tudo)
 		_ground_dirty = false
 		ground.rebuild(true) # rua por delta: nasce, muda e some em transição
+		_fit_shore()
 	ground.step(delta)
 	FrameCost.add("ground", started)
 	fauna.step(delta) # animais deslizam entre os deltas (AD-188)

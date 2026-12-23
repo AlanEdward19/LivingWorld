@@ -252,4 +252,29 @@ public sealed class DrivenBodyScopeTests
 
         Assert.Equal((BodyReach.Cells, true, false), (reach, atTheEdge, Shows(world, city, mate)));
     }
+
+    /// <summary>O índice dos corpos conduzidos diz o mesmo que varrer os vivos quando alguém entra, sai, chega já conduzido ou o mundo reabre.</summary>
+    [Fact]
+    public void The_index_of_driven_bodies_says_what_a_scan_of_the_living_says()
+    {
+        var (world, _, _, body, mate) = Village();
+        void Check(int expected, WorldState at)
+        {
+            Assert.Equal(at.Npcs.Where(n => n.IsAlive && n.ControllerId is not null).Select(n => n.Id.Value).Order(), at.AliveNpcIndex.Driven.Select(n => n.Id.Value).Order());
+            Assert.Equal(expected, at.AliveNpcIndex.Driven.Count);
+        }
+        Check(0, world);
+        Assert.True(body.Incarnate("p-1").IsSuccess);
+        Assert.True(mate.Incarnate("p-2").IsSuccess);
+        Check(2, world);
+        Check(2, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)));
+        mate.ReleaseController();
+        Check(1, world);
+        world.RemoveNpc(body.Id);
+        Check(0, world);
+        world.AddNpc(body);
+        Check(1, world);
+        body.Disappear(world.CurrentDate.TotalHours);
+        Check(0, world);
+    }
 }

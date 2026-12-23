@@ -22,6 +22,9 @@ public sealed partial class BehaviorDecisionSystem
         if (!ledger.CarriesOrHolds(npc.Id.Value)) return; // AD-167: uma consulta no lugar de duas buscas (o caso comum: nada)
         bool carries = ledger.Carried.Count > 0 && ledger.CarriesAnything(npc.Id.Value);
         if (!carries && ledger.HeldBy(npc.Id.Value) == 0) return; // AD-157: quem só leva o recipiente vazio também o devolve
+        // #176: a peça e a carga estão com a pessoa até ela chegar em casa (perto não basta); com a despensa ao alcance, come-se dela
+        if (world.InventionRules.Cargo is not null && npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } place && !Gear.IsHome(world, npc, place)
+            && !PersonalCarry.PantryOutOfReach(world, npc, place)) return;
         // AD-185: a água da fonte só entra na despensa quando quem a leva chega em casa (perto não basta)
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && !PersonalCarry.PantryOutOfReach(world, npc, home)
             && !LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc)
@@ -68,7 +71,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Ao sair de casa (a viagem começa na porta): estima quanto tempo fica fora (ida, o que vai fazer lá e volta) e leva o
     /// que a sede e a fome vão pedir. Quem saiu para comer em casa (estava longe) não arruma nada.</summary>
     /// <summary>AD-157b: a última saída arrumada (pessoa, tick, destino, ida), só memória do mesmo tick.</summary>
-    [ThreadStatic] private static (long Npc, long Tick, CellCoord From, ActionType? Purpose, CellCoord Destination, long Leg) _departure;
+    [ThreadStatic] private static (WorldState? World, long Npc, long Tick, CellCoord From, ActionType? Purpose, CellCoord Destination, long Leg) _departure;
 
     internal static void PackOnDeparture(WorldState world, Npc npc, MarketIndex marketIndex, long now)
     {
@@ -83,7 +86,12 @@ public sealed partial class BehaviorDecisionSystem
         var origin = npc.CurrentLocation;
         long leg = npc.TravelPurpose == ActionType.Buy
             ? Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc)) : -1;
-        _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+        _departure = (world, npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+        if (world.InventionRules.Cargo is not null) // #176: o veículo e a embarcação saem com quem sai (a ida muda com eles)
+        {
+            Gear.TakeAlong(world, npc, home, destination);
+            _departure = (world, npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+        }
         if (npc.TravelPurpose == ActionType.Buy) PersonalCarry.TakeCarrierToMarket(world, npc, home); // AD-182 (08c item 111)
         if (!PersonalCarry.LeavesPantryBehind(world, npc, home, destination)) return; // AD-151: perto de casa não arruma nada
         if (leg < 0) leg = Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc));
@@ -109,10 +117,10 @@ public sealed partial class BehaviorDecisionSystem
         }
         // AD-185: para a fonte o cântaro sai vazio (bebe-se lá); leva só a comida que a ida e a volta pedem
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc) || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) waterHours = 0;
-        PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now);
+        PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now, 2 * leg);
         // AD-179 (item 175): carregado, a ida demora mais; a chegada agendada usa a ida com a carga
         if (Mobility.LoadFactor(world, npc) != 1.0)
-            _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+            _departure = (world, npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
     }
 
     /// <summary>O que o local de trabalho dá a quem trabalha lá (AD-151): a água do poço da propriedade e a refeição por conta do
@@ -167,7 +175,7 @@ public sealed partial class BehaviorDecisionSystem
         long night = Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
         bool hungry = npc.HungerAt(now) - needs.HungerDecayPerHour * night < line
             && (npc.SleepRecoverPerHour <= 0 || 100 - npc.HungerAt(now) >= PersonalCarry.AppetiteDeficit) // playtest 7: a noite longa sem apetite não vira laço de ceias que não comem (o Eat recomeçava até a fome pedir)
-            && home.Stock.GetValueOrDefault(new ResourceType(econ.FoodResourceId)) > 0;
+            && econ.FoodIn(home.Stock) > 0;
         bool thirsty = npc.ThirstAt(now) - needs.ThirstDecayPerHour * night < 100 - PersonalCarry.MealAheadDeficit
             && LivingWorld.Simulation.Economy.Supply.WaterFetch.PotWater(world, home) > 0; // AD-184: o pote de quem divide a casa
         if (!hungry && !thirsty) return false;
@@ -192,7 +200,7 @@ public sealed partial class BehaviorDecisionSystem
             || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location)
             return false;
         if (100 - npc.HungerAt(now) < threshold) return false;
-        if (home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) <= 0) return false;
+        if (world.EconomyRules.FoodIn(home.Stock) <= 0) return false;
         world.InventionTally.MealTimeAtHome++;
         return true;
     }
@@ -214,18 +222,42 @@ public sealed partial class BehaviorDecisionSystem
         PersonalCarry.FeltAway(world, npc, Mobility.TravelTicks(world, npc, npc.CurrentLocation, home.Location, 1.0));
     }
 
+    /// <summary>#1014: quem está diante da banca vê que ela não tem água, e vai à fonte. Antes o mercado, a 0 horas dali, ganhava sempre, e quem
+    /// tinha moeda esperava até morrer de sede. Quem vem de longe não sabe: só vê ao chegar.</summary>
+    internal static bool SeesDry(Npc npc, LivingWorld.Domain.Economy.Workplace stall, LivingWorld.Domain.Geography.ResourceType water) =>
+        stall.Location == npc.CurrentLocation && stall.Stock.GetValueOrDefault(water) < 1;
+
+    /// <summary>#1014: diante da banca sem água, mas com comida que pode pagar, quem também tem fome urgente fecha a compra (e come ali) antes de ir
+    /// à fonte: largar a compra no meio era sair sem a comida. Salvo se a sede matar antes de a compra acabar e a pessoa chegar à água, ou se
+    /// acabou de tentar comprar ali (não fica presa à banca que não lhe vende).</summary>
+    internal static bool BuysFoodFirst(WorldState world, Npc npc, LivingWorld.Domain.Economy.Workplace stall, long now, LivingWorld.Domain.Behavior.ActionCatalog catalog, bool justBought)
+    {
+        var food = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId);
+        if (justBought || 100 - npc.HungerAt(now) <= world.NeedsRules.UrgencyThreshold || stall.Stock.GetValueOrDefault(food) < 1
+            || !stall.Prices.TryGetValue(food, out var price) || price <= 0 || npc.Wallet.Amount < price) return false;
+        long buying = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Buy, catalog);
+        if (npc.CurrentAction == ActionType.Buy) buying = Math.Max(0, buying - (now - npc.ActionStartedAtTick));
+        // a ida como a viagem a cobra: o corpo, a carga, a lama e a neve contam
+        long toWater = LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSource(world, npc) is { } source
+            ? Mobility.TravelTicks(world, npc, npc.CurrentLocation, source.Cell, BodyMechanic.MovementCostMultiplier(world, npc)) : 0;
+        return buying + toWater < LivingWorld.Simulation.Behavior.Needs.NeedsDecaySystem.HoursUntilThirstKills(world, npc, now);
+    }
+
     /// <summary>AD-185: a sede urgente sem água no que leva nem em casa vai à fonte, se a fonte fica mais perto que o mercado mais
     /// perto com água ou se não há com que pagar a água dele. Marca a ida. Quem podia pagar e tem o mercado mais perto só fica com o
     /// mercado se a escolha foi comprar: a escolha que não vai ao mercado (à toa em casa) ia à fonte (antes morria de sede com moeda
     /// no bolso, o mercado mais perto e a escolha parada).</summary>
-    private static bool ThirstGoesToSource(WorldState world, Npc npc, long now, MarketIndex marketIndex, ActionType candidate)
+    private static bool ThirstGoesToSource(WorldState world, Npc npc, long now, MarketIndex marketIndex, ActionType candidate, LivingWorld.Domain.Behavior.ActionCatalog catalog, bool justBought)
     {
         if (!LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstyWithoutWater(world, npc, now)) return false;
         var market = NearestEssentialsMarket(world, npc, marketIndex);
         long marketTicks = market is null ? long.MaxValue
             : Mobility.TravelTicks(world, npc, npc.CurrentLocation, market.Location, BodyMechanic.MovementCostMultiplier(world, npc));
-        bool canPay = market is not null && market.Prices.TryGetValue(new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId), out var price)
-            && price > 0 && npc.Wallet.Amount >= price && candidate == ActionType.Buy;
-        return LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSendsToSource(world, npc, now, marketTicks, canPay);
+        var water = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.WaterResourceId);
+        // #1014: diante da banca seca o preço da água não conta (não há o que pagar): só a comida segura a pessoa ali
+        bool buys = market is not null && candidate == ActionType.Buy && (SeesDry(npc, market, water)
+            ? BuysFoodFirst(world, npc, market, now, catalog, justBought)
+            : market.Prices.TryGetValue(water, out var price) && price > 0 && npc.Wallet.Amount >= price);
+        return LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstSendsToSource(world, npc, now, marketTicks, canPay: buys);
     }
 }

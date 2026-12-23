@@ -36,6 +36,14 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, BuildingId?>? InteriorObserver { get; set; }
 
+    /// <summary>#921: avisa quem acompanha os vivos por cidade (índice dos vivos, ligado só pela projeção) quando o NPC muda de cidade, com a cidade de antes.</summary>
+    [JsonIgnore]
+    public Action<Npc, CityId>? CityObserver { get; set; }
+
+    /// <summary>#956: avisa o índice dos vivos (derivado) quando alguém passa a conduzir este corpo ou o solta: quem precisa dos corpos conduzidos não varre os vivos.</summary>
+    [JsonIgnore]
+    public Action<Npc>? ControllerObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -254,8 +262,9 @@ public sealed class Npc
     [JsonIgnore]
     public bool IsAway => AwaySinceMs is not null;
 
-    /// <summary>#63: marca a pessoa como personagem próprio de <paramref name="playerId"/> (criada por ele).</summary>
-    public void MarkPlayerCharacter(string playerId)
+    /// <summary>#63: marca a pessoa como personagem próprio de <paramref name="playerId"/> (criada por ele). Nulo: deixa de ser (#690: o
+    /// jogador chegou em outro corpo da mesma pessoa).</summary>
+    public void MarkPlayerCharacter(string? playerId)
     {
         PlayerCharacterOf = playerId;
         TouchCanonical();
@@ -326,6 +335,7 @@ public sealed class Npc
     public void ReleaseController()
     {
         ControllerId = null;
+        ControllerObserver?.Invoke(this);
         ControlledAction = null;
         ControlledPowerId = null;
         ControlMode = null;
@@ -504,6 +514,7 @@ public sealed class Npc
         if (!IsAlive) return Result<Unit>.Fail("Npc: morto");
         if (ControllerId is not null) return Result<Unit>.Fail("Npc: já tem controlador");
         ControllerId = controllerId;
+        ControllerObserver?.Invoke(this);
         DisappearedAtTick = null; // quem volta a ser conduzido deixou de estar desaparecido
         TouchCanonical();
         return Result<Unit>.Ok(Unit.Value);
@@ -520,6 +531,7 @@ public sealed class Npc
     public void Disappear(long tick)
     {
         ControllerId = null;
+        ControllerObserver?.Invoke(this);
         ControlledAction = null;
         ControlledPowerId = null;
         ControlMode = null;
@@ -971,6 +983,41 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#217: volta da morte com <paramref name="health"/> de saúde. O relógio do corpo não andou enquanto esteve morto (a data de
+    /// nascimento anda o tempo morto, como em <see cref="ReturnToWorld"/>), e o corpo refeito não traz a fome, a sede, o cansaço nem a
+    /// desnutrição que o mataram abaixo dessa saúde. A gravidez não volta. Só o motor chama.</summary>
+    public void Revive(WorldDate now, int health)
+    {
+        if (DeathDate is not { } died || Emigrated) throw new InvalidOperationException($"NPC {Id} não está morto");
+        DeathDate = null;
+        IsGhost = false;
+        long since = died.TotalMilliseconds, nowMs = now.TotalMilliseconds;
+        BirthDate = BirthDate.AddMilliseconds(Math.Max(0, nowMs - since));
+        LazyNeed Remade(LazyNeed need) => new(Math.Max(health, need.ValueAtMs(since)), nowMs, need.DecayRatePerHour);
+        HungerNeed = Remade(HungerNeed);
+        ThirstNeed = Remade(ThirstNeed);
+        SleepNeed = Remade(SleepNeed);
+        SocialNeed = Remade(SocialNeed);
+        if (ExtraNeeds is { } extra)
+            foreach (var key in extra.Keys.ToList()) extra[key] = Remade(extra[key]);
+        HungerZeroSinceTick = null;
+        Undernutrition = Math.Min(Undernutrition, (100 - health) / 100.0);
+        PregnantUntil = null;
+        if (Reproduction?.Pregnancy is not null) Reproduction = Reproduction with { Pregnancy = null };
+        StepReadyAtMs = 0;
+        JumpUntilMs = 0;
+        SetHealth(health);
+    }
+
+    /// <summary>#217: o corpo não envelheceu <paramref name="hours"/> horas: a data de nascimento anda com ele, e tudo que lê a idade
+    /// (fase da vida, fisiologia, risco de morte) vê a mesma idade.</summary>
+    public void HoldAge(long hours)
+    {
+        if (hours <= 0) return;
+        BirthDate = BirthDate.AddMilliseconds(hours * WorldMillis.PerHour);
+        TouchCanonical();
+    }
+
     /// <summary>Saiu do mundo simulado como emigrante (AD-145): <see cref="DeathDate"/> marca o dia da partida e a pessoa deixa de
     /// ser simulada como qualquer ausente, mas não morreu. Omitido do snapshot enquanto falso.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -1001,6 +1048,13 @@ public sealed class Npc
     {
         Die(date);
         Emigrated = true;
+        TouchCanonical();
+    }
+
+    /// <summary>#217: o fantasma partiu; a pessoa segue morta.</summary>
+    public void DepartAsGhost()
+    {
+        IsGhost = false;
         TouchCanonical();
     }
 
@@ -1520,7 +1574,9 @@ public sealed class Npc
     /// <summary>Muda a cidade do NPC — espelha <see cref="JoinHousehold"/>.</summary>
     public void JoinCity(CityId city)
     {
+        var before = City;
         City = city;
+        if (before != city) CityObserver?.Invoke(this, before);
         TouchCanonical();
     }
 

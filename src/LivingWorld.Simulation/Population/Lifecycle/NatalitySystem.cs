@@ -68,7 +68,8 @@ public sealed class NatalitySystem : ISimulationSystem
             double chance = fertility.FemaleCycleFecundability(motherAge, SterilityDraw(world, mother))
                 * fertility.MaleFertility.At(fatherAge)
                 * AttributeMechanic.FertilityMultiplier(world, mother)
-                * AttributeMechanic.FertilityMultiplier(world, partner);
+                * AttributeMechanic.FertilityMultiplier(world, partner)
+                * LivingWorld.Simulation.Cosmos.Strangers.Fertility(world, mother, partner); // #697: outra espécie
             if (chance > 0 && hormones)
                 chance *= (Endocrine.IsPubertal(world, partner, now) ? 1.0 : 0.0)
                     * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, partner)
@@ -144,7 +145,8 @@ public sealed class NatalitySystem : ISimulationSystem
         double motherAge = (now - mother.BirthDate.TotalHours) / (double)hoursPerYear;
         double fatherAge = (now - father.BirthDate.TotalHours) / (double)hoursPerYear;
         double chance = fertility.FemaleCycleFecundability(motherAge, SterilityDraw(world, mother)) * fertility.MaleFertility.At(fatherAge)
-            * AttributeMechanic.FertilityMultiplier(world, mother) * AttributeMechanic.FertilityMultiplier(world, father) * singleActShare;
+            * AttributeMechanic.FertilityMultiplier(world, mother) * AttributeMechanic.FertilityMultiplier(world, father) * singleActShare
+            * LivingWorld.Simulation.Cosmos.Strangers.Fertility(world, mother, father);
         if (chance > 0 && fertility.Endocrine.Enabled)
             chance *= (Endocrine.IsPubertal(world, mother, now) && Endocrine.IsPubertal(world, father, now) ? 1.0 : 0.0)
                 * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, father);
@@ -240,6 +242,10 @@ public sealed class NatalitySystem : ISimulationSystem
             ctx.ScheduleEvent(shows, SystemName, $"{ShowsPrefix}{mother.Id.Value}|{father.Id.Value}");
     }
 
+    /// <summary>#690: quem chegou grávida de outro universo dá à luz aqui, na data que a gestação dela já tinha.</summary>
+    internal static void ExpectFrom(TickContext ctx, Npc mother, PregnancyState pregnancy, long atTick) =>
+        ctx.ScheduleEvent(atTick, SystemName, $"{mother.Id.Value}|{pregnancy.FatherId}|{mother.Household?.Value ?? -1}|0");
+
     /// <summary>Prefixo do evento em que a gravidez fora da união aparece (AD-139).</summary>
     public const string ShowsPrefix = "show|";
 
@@ -255,6 +261,13 @@ public sealed class NatalitySystem : ISimulationSystem
 
     private static char RollSex(WorldRng rng, ReproductionRules fertility) =>
         rng.NextDouble() < fertility.MaleBirthShare ? 'M' : 'F';
+
+    /// <summary>#217: o parto, ou a barriga que aparece, de <paramref name="id"/>; a gravidez não volta com quem voltou da morte.</summary>
+    internal static bool IsPregnancyOf(ScheduledEvent evt, NpcId id)
+    {
+        if (evt.SystemName != SystemName || evt.Payload is not { } payload) return false;
+        return payload.Split('|')[payload.StartsWith(ShowsPrefix, StringComparison.Ordinal) ? 1 : 0] == id.Value.ToString();
+    }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
@@ -273,11 +286,13 @@ public sealed class NatalitySystem : ISimulationSystem
         var mother = world.FindNpc(motherId);
         // #63 (AD-366): a gestação da personagem própria não anda enquanto ela está fora do mundo: o parto espera a volta (dia a dia) e,
         // de volta, a data do parto andou o tempo fora (Npc.ReturnToWorld): o evento vai para lá
-        if (mother is { PlayerCharacterOf: not null, Reproduction.Pregnancy: { } carried } && carried.FatherId == fatherId.Value)
+        if ((mother?.PlayerCharacterOf is not null || world.Multiverse is not null) && mother?.Reproduction?.Pregnancy is { } carried && carried.FatherId == fatherId.Value)
         {
             if (mother.IsAway) { ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerDay, SystemName, evt.Payload); return; }
             if (carried.EndTick > ctx.CurrentTick) { ctx.ScheduleEvent(carried.EndTick, SystemName, evt.Payload); return; }
         }
+        // #690: quem partiu grávida levou a gestação (e quem voltou depois do parto não a tem mais): este aviso ficou sem dono
+        if (world.Multiverse is not null && mother is { Reproduction.Pregnancy: null }) return;
         // o bebê nasce onde a mãe mora agora (ela pode ter casado, ou se separado, durante a gravidez)
         var household = mother?.Household is { } currentHome && world.FindHousehold(currentHome) is { } home
             ? home : world.FindHousehold(householdId);
@@ -450,6 +465,7 @@ public sealed class NatalitySystem : ISimulationSystem
                 brainRules, mother.Brain, father?.Brain, ctx.StreamFor("brain", babyId.Value), familyRules.PersonalityHeritability));
         if (world.BodyRules.Disorders.Enabled) // AD-139: um alelo de cada pai, com mutação nova rara
             baby.SetGenome(Genome.Inherit(world, mother, father, ctx.StreamFor("genome", babyId.Value)));
+        LivingWorld.Simulation.Cosmos.Strangers.OnBirth(world, babyId, mother, father); // #697: antes do corpo, que lê de onde vem a linhagem
         // AD-134: tamanho de recém-nascido (menor se prematuro) e estatura herdada dos dois pais
         LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeNewborn(world, baby, mother, father);
 
