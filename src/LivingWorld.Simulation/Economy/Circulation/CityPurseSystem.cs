@@ -18,7 +18,7 @@ namespace LivingWorld.Simulation.Economy.Circulation;
 /// governo (#117). Guarda a reserva de socorro (a esmola e o empréstimo seguem saindo dela); acima da reserva não cobra imposto do salário
 /// (<see cref="TaxRate"/>), abre a obra que se paga (o celeiro que perde menos grão, com turma de jornal) e reparte por mês parte do que
 /// ainda sobra entre as casas, por morador. A moeda só muda de mão.</summary>
-[LivingCapability("CITY_PURSE", Events = [WorldEventKind.CommonsShared, WorldEventKind.BuildWorkStarted], Consumers = ["economy.wallets", "economy.barn", "site-work", "timeline"])]
+[LivingCapability("CITY_PURSE", Events = [WorldEventKind.CommonsShared], Consumers = ["economy.wallets", "economy.barn", "site-work", "timeline"])]
 [RunsAfter(typeof(OwnerDrawSystem))]
 public sealed class CityPurseSystem : ISimulationSystem
 {
