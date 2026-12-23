@@ -260,9 +260,10 @@ public sealed record IncursionDebt
     /// <summary>Quem deve mais dias que isto só colide se não houver outro par.</summary>
     public int MaxDays { get; init; } = 3_600;
 
-    /// <summary>Quantos dias cabem numa fatia de um mundo com <paramref name="people"/> pessoas; <paramref name="ceiling"/>: o teto de qualquer simulação sob demanda. Nunca menos
+    /// <summary>Quantos dias cabem numa fatia de um mundo com <paramref name="people"/> pessoas; <paramref name="ceiling"/>: o teto de qualquer simulação sob demanda;
+    /// <paramref name="sharing"/>: quantos universos dividem o trabalho do dia. Nunca menos
     /// de 2: um por dia não alcança o relógio, que também anda um.</summary>
-    public long SliceDays(long people, long ceiling) => Math.Max(2, Math.Min(ceiling, SlicePersonDays / Math.Max(1, people)));
+    public long SliceDays(long people, long ceiling, int sharing = 1) => Math.Max(2, Math.Min(ceiling, SlicePersonDays / Math.Max(1, sharing) / Math.Max(1, people)));
 
     internal string? Validate(string at) =>
         WaitDays is < 1 or > 3600 ? $"{at}.WaitDays: de 1 a 3600" : SlicePersonDays is < 1 or > 1_000_000_000 ? $"{at}.SlicePersonDays: de 1 a 1000000000" : MaxDays is < 0 or > 3_600_000 ? $"{at}.MaxDays: de 0 a 3600000" : null;
