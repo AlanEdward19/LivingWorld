@@ -145,12 +145,11 @@ public static class DefaultVillageCentury
         // Todas as seeds: a observação de famílias (amostra mensal), lida no ano 60 por FamilyLifeScenarioTests (seeds 1..4) e no ano 100 pela #173.
         var tally = new FamilyLifeTally(real);
         var familySink = new FamilyLifeScenarioTests.Sink(real, tally);
-        var founded = new FoundedCitySink(real);
         FamilyLifeScenarioTests.Observed? familyLife = null;
         var nuptiality = new NuptialityTally(); // #192: natalidade, casamento e celibato do século
         var marriages = new NuptialitySink(real, nuptiality);
         IWorldEventSink counted = new BothSinks(counter, marriages);
-        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BothSinks(new BothSinks(counted, familySink), founded));
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BothSinks(counted, familySink));
         var control = NeutralDriftScenarioHarness.Create(seed, true);
         long start = real.CurrentDate.TotalHours;
         SkillByAgeScenarioTests.Curve? skill = null;
@@ -197,7 +196,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart, [.. founded.Sizes]))
+            skill, children60, employed60, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart))
         { Snapshot = snapshot.ToArray() };
     }
 

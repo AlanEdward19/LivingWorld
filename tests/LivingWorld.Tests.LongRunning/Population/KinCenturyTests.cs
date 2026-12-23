@@ -1,10 +1,12 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.LongRunning.Population;
 
 /// <summary>Aceite da #173 na vila padrão, 20 seeds × 100 anos (corrida compartilhada do século): mais irmãos criados em casas
-/// diferentes do que antes da regra, e nenhuma cidade-filha nasce abaixo do mínimo declarado.</summary>
+/// diferentes do que antes da regra.</summary>
 [Trait("Category", "Century")] // 20 seeds × 100 anos: fora do gate de lote, roda no --full diário
 public class KinCenturyTests
 {
@@ -25,12 +27,39 @@ public class KinCenturyTests
         var all = DefaultVillageCentury.Runs.Select(r => r.Kin!).ToList();
         Assert.InRange(all.Sum(k => k.SiblingPairsApart) / (double)all.Sum(k => k.SiblingPairs), low, high);
     }
+}
+
+/// <summary>#173: o mundo pequeno (<c>scenarios/default.json</c>, 20 pessoas) partia no primeiro ano em "cidades" de três a sete moradores, que
+/// logo voltavam à mãe ou ficavam vazias. A vila padrão de 100 pessoas não funda nenhuma em 100 anos, com a regra ou sem ela, por isso a
+/// prova é aqui, pareada; a que nasce com famílias bastantes está em <c>KinRulesTests</c>.</summary>
+public class KinFoundingScenarioTests
+{
+    private static int[] DaughtersOfTheFirstYear(ulong seed, bool rule)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.sln"))) dir = dir.Parent;
+        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "default.json")))!.AsObject();
+        json["Seed"] = seed;
+        if (!rule) json["Kin"] = new JsonObject { ["Enabled"] = false };
+        var (world, clock) = ScenarioLoaderV2.LoadWorld(json.ToJsonString()).Value;
+        Assert.Equal(rule, world.FamilyRules.Kin is not null);
+        var sizes = new Dictionary<CityId, int>();
+        for (int month = 0; month < 12; month++)
+        {
+            clock.Run(world, world.Calendar.HoursPerYear / 12);
+            foreach (var city in world.Cities)
+                if (city.FoundedFromCityId is not null) sizes.TryAdd(city.Id, world.Npcs.Count(n => n.IsAlive && n.City == city.Id));
+        }
+        return [.. sizes.Values];
+    }
 
     [Fact]
     [Trait("Category", "Scenario")]
-    public void No_daughter_city_is_born_below_the_declared_minimum()
+    public void The_small_world_no_longer_splits_into_towns_of_a_few_people()
     {
-        foreach (var run in DefaultVillageCentury.Runs)
-            Assert.All(run.Kin!.FoundedSizes, size => Assert.True(size >= KinRules.Default.FoundingPeople, $"seed {run.Seed}: cidade-filha com {size} pessoas"));
+        ulong[] seeds = [1, 3, 4, 5];
+        int min = KinRules.Default.FoundingPeople;
+        Assert.Contains(seeds, seed => DaughtersOfTheFirstYear(seed, rule: false).Any(size => size < min));
+        Assert.All(seeds, seed => Assert.DoesNotContain(DaughtersOfTheFirstYear(seed, rule: true), size => size < min));
     }
 }
