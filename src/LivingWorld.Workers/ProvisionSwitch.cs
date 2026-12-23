@@ -46,6 +46,8 @@ public static class ProvisionSwitch
             };
             changed = true;
         }
+        // #187: LW_SIGNALS=on liga a informação à distância (o recado viaja), para o pareado
+        if (Environment.GetEnvironmentVariable("LW_SIGNALS") == "on") { rules = rules with { Signals = LivingWorld.Domain.Invention.SignalRules.Default }; changed = true; }
         return changed ? rules : null;
     }
 

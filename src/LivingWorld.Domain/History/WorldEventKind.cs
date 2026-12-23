@@ -418,4 +418,11 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#187: uma casa pede socorro a quem mora longe — payload: <c>quemPede|aQuem|cidadeId|meio|x|y|designId|minutos</c> (meio: a-pe, toque;
+    /// designId 0 = a pé; minutos até chegar).</summary>
+    HelpAsked,
+
+    /// <summary>#187: o pedido chegou — payload: <c>quemOuviu|quemPediu|meio|designId|casasQueRepetiram|minutos</c>; causa: o pedido.</summary>
+    HelpHeard,
 }

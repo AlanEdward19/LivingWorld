@@ -95,6 +95,10 @@ public sealed partial record InventionRules
     public int FreeHoursEmployed { get; init; } = 3;
     public int FreeHoursIdle { get; init; } = 8;
 
+    /// <summary>#187: a informação à distância (recado, toque, código combinado). Nulo (padrão) = todos sabem de tudo na hora, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SignalRules? Signals { get; init; }
+
     /// <summary>Habilidade de ofício usada para julgar e construir.</summary>
     public int CraftSkillId { get; init; } = 7;
 

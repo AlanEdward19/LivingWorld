@@ -35,7 +35,18 @@ public sealed class MutualAidSystem : ISimulationSystem
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
 
-    public void Tick(WorldState world, TickContext ctx)
+    public void Tick(WorldState world, TickContext ctx) => Attend(world, ctx, world.Households.OrderBy(h => h.Id.Value));
+
+    /// <summary>#187: o recado chegou; quem ouviu decide na hora se socorre a casa que pediu, se ela ainda precisa.</summary>
+    public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
+    {
+        if (evt.Payload?.Split('|') is not ["recado", var house, var receiver]
+            || world.FindNpc(new NpcId(long.Parse(receiver, System.Globalization.CultureInfo.InvariantCulture))) is not { IsAlive: true } npc
+            || LivingWorld.Simulation.Invention.Messages.Arrive(world, ctx, new HouseholdId(long.Parse(house, System.Globalization.CultureInfo.InvariantCulture)), npc) is null) return;
+        if (world.FindHousehold(new HouseholdId(long.Parse(house, System.Globalization.CultureInfo.InvariantCulture))) is { } needy) Attend(world, ctx, [needy], npc);
+    }
+
+    private void Attend(WorldState world, TickContext ctx, IEnumerable<Household> households, Npc? only = null)
     {
         var economy = world.EconomyRules;
         if (!economy.Enabled) return;
@@ -47,7 +58,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         long day = ctx.CurrentTick / world.CurrentDate.Calendar.HoursPerDay;
         _alms.Clear();
 
-        foreach (var household in world.Households.OrderBy(h => h.Id.Value))
+        foreach (var household in households)
         {
             var members = household.Members
                 .Select(id => world.FindNpc(id))
@@ -61,7 +72,7 @@ public sealed class MutualAidSystem : ISimulationSystem
                           || household.Stock.GetValueOrDefault(water) < count * NeedyStockDays;
             if (!scarce) continue;
             // AD-185: a casa sem ninguém que possa buscar água (só crianças pequenas, gente de cama) recebe a água dos seus
-            if (household.Stock.GetValueOrDefault(water) < count * NeedyStockDays && LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world)
+            if (only is null && household.Stock.GetValueOrDefault(water) < count * NeedyStockDays && LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world)
                 && LivingWorld.Simulation.Economy.Supply.WaterFetch.NoFetcher(world, household))
                 RelieveWater(world, ctx, household, members, day, water);
 
@@ -87,7 +98,7 @@ public sealed class MutualAidSystem : ISimulationSystem
 
             // a moeda que falta para a semana (≤ 0 na casa com moeda e sem comida à venda: aí só a comida é socorro)
             long deficit = count * dailyCostPerPerson * RelieveDays - wallets;
-            RelieveHousehold(world, ctx, household, members, recipient, deficit, dailyCostPerPerson, unitPrice, day, food, moneyBuysFood);
+            RelieveHousehold(world, ctx, household, members, recipient, deficit, dailyCostPerPerson, unitPrice, day, food, moneyBuysFood, only);
         }
 
         GiveRationedAlms(world, ctx);
@@ -171,7 +182,7 @@ public sealed class MutualAidSystem : ISimulationSystem
 
     private void RelieveHousehold(
         WorldState world, TickContext ctx, Household household, List<Npc> members, Npc recipient,
-        long deficit, long dailyCostPerPerson, long unitPrice, long day, ResourceType food, bool moneyBuysFood)
+        long deficit, long dailyCostPerPerson, long unitPrice, long day, ResourceType food, bool moneyBuysFood, Npc? only = null)
     {
         bool kinAid = world.FamilyRules.Pressure?.KinFoodAid == true;
         // AD-166: quem socorre manda comida da despensa acima da reserva dela (parente ou gente de afeto)
@@ -198,6 +209,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         long foodNeed = Math.Max(0, members.Count * (long)RelieveDays - household.Stock.GetValueOrDefault(food) - LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household));
         var fedFrom = new HashSet<HouseholdId>();
         int considered = 0;
+        if (only is not null) candidates.IntersectWith([only.Id]); // #187: quem acabou de ouvir
         foreach (var helperId in candidates)
         {
             if ((deficit <= 0 && (moneyBuysFood || foodNeed <= 0)) || considered >= MaxCandidatesPerHousehold) break;
@@ -215,6 +227,8 @@ public sealed class MutualAidSystem : ISimulationSystem
             if (closeness < names.LineageAidCloseness && Naming.NameBonds.LineageOfAny(helper, members))
                 (closeness, why) = (names.LineageAidCloseness, "linhagem"); // AD-178: "é dos nossos"
             if (closeness <= 0) continue;
+            // #187: quem mora longe só ajuda se soube (o recado chegou, a pé ou pelo meio que alguém inventou)
+            if (!LivingWorld.Simulation.Invention.Messages.Knows(world, ctx, household, recipient, helper, out long? heard)) continue;
             considered++;
 
             long surplus = helper.Wallet.Amount - HelperReserve(world, helper, dailyCostPerPerson);
@@ -243,7 +257,7 @@ public sealed class MutualAidSystem : ISimulationSystem
                     foodNeed -= sent;
                     deficit -= sent * unitPrice; // a comida que chegou é a que não precisa ser comprada
                     Thank(world, ctx, recipient, helper);
-                    ctx.LogEvent(WorldEventKind.AidGiven, $"{helper.Id.Value}|{recipient.Id.Value}|{sent}|food{(why is null ? "" : "|" + why)}", sourceSystem: SystemName);
+                    ctx.LogEvent(WorldEventKind.AidGiven, $"{helper.Id.Value}|{recipient.Id.Value}|{sent}|food{(why is null ? "" : "|" + why)}", sourceSystem: SystemName, causeEventId: heard);
                 }
                 if (deficit <= 0 && (moneyBuysFood || foodNeed <= 0)) break;
             }
@@ -256,9 +270,10 @@ public sealed class MutualAidSystem : ISimulationSystem
             recipient.CreditWallet(new Money(give));
             deficit -= give;
             Thank(world, ctx, recipient, helper);
-            ctx.LogEvent(WorldEventKind.AidGiven, $"{helper.Id.Value}|{recipient.Id.Value}|{give}{(why is null ? "" : "||" + why)}", sourceSystem: SystemName);
+            ctx.LogEvent(WorldEventKind.AidGiven, $"{helper.Id.Value}|{recipient.Id.Value}|{give}{(why is null ? "" : "||" + why)}", sourceSystem: SystemName, causeEventId: heard);
         }
 
+        if (only is not null) return; // #187: a vizinhança e a esmola são do dia, não do recado
         if (foodNeed > 0 && (!moneyBuysFood || deficit > 0) && world.FamilyRules.Pressure is { NeighbourAidHouses: > 0 } neighbourRules)
             (foodNeed, deficit) = NeighboursFeed(world, ctx, household, memberIds, recipient, foodNeed, deficit, unitPrice, day, food,
                 fedFrom, reserveDays, neighbourRules.NeighbourAidHouses);

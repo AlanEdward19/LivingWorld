@@ -61,6 +61,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.VocationChosen] = "Um jovem escolheu o seu ofício",
             [WorldEventKind.DesignPrototyped] = "Alguém fez funcionar uma coisa nova",
             [WorldEventKind.PrototypeFailed] = "Uma tentativa de construir algo falhou",
+            [WorldEventKind.HelpAsked] = "Uma casa mandou pedir socorro a quem mora longe",
+            [WorldEventKind.HelpHeard] = "Um pedido de socorro chegou a quem mora longe",
             [WorldEventKind.DesignLearned] = "Alguém aprendeu a fazer o que outro sabia",
             [WorldEventKind.UnwedPregnancy] = "Uma moça solteira apareceu grávida",
             [WorldEventKind.DesignSold] = "Alguém comprou uma coisa que outro fez",

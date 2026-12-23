@@ -20,7 +20,7 @@ namespace LivingWorld.Simulation.Invention;
 /// <c>ProductionSystem</c>), o preço das peças expostas anda com oferta e procura, a cópia nasce de ter visto a peça em uso e a casa
 /// que tem a peça pesca.</summary>
 [LivingCapability("INVENTION", Events = [WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
-        WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected],
+        WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected, WorldEventKind.HelpAsked, WorldEventKind.HelpHeard],
     Consumers = ["behavior.travel", "economy.purchase", "economy.production", "cognition.memory", "needs.food"])]
 public sealed class InventionSystem : ISimulationSystem
 {
@@ -38,6 +38,7 @@ public sealed class InventionSystem : ISimulationSystem
         Minds(world, ctx, now);
         Knowers(world, ctx, now);
         CarryInvention.Month(world, ctx, now); // AD-147: o problema de carregar
+        SignalInvention.Month(world, ctx, now); // #187: a espera por resposta
         Fishing.Month(world, ctx);
     }
 
@@ -50,6 +51,8 @@ public sealed class InventionSystem : ISimulationSystem
             CompletePrototype(world, ctx, npc, intended, (DesignOrigin)Int(f[2]), Int(f[3]), Int(f[4]));
         else if (f[0] == "C" && f.Length == 7 && Design.Decode(f[6]) is { } container)
             CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
+        else if (f[0] == "S" && f.Length == 7 && Design.Decode(f[6]) is { } sounding)
+            SignalInvention.CompletePrototype(world, ctx, npc, sounding, (DesignOrigin)Int(f[2]), Int(f[3])); // #187
         else if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
     }
@@ -290,7 +293,7 @@ public sealed class InventionSystem : ISimulationSystem
         long last = -1;
         foreach (var known in ledger.Known.ToList())
         {
-            if (known.NpcId == last || ledger.FunctionOf(known.DesignId) == CarryInvention.Function) continue; // uma vez por pessoa por mês: ensina e constrói o primeiro que sabe (recipiente tem o seu caminho, AD-147)
+            if (known.NpcId == last || ledger.FunctionOf(known.DesignId) is CarryInvention.Function or SignalInvention.Function) continue; // uma vez por pessoa por mês: ensina e constrói o primeiro que sabe (recipiente tem o seu caminho, AD-147)
             last = known.NpcId;
             if (world.FindNpc(new NpcId(known.NpcId)) is not { IsAlive: true } teacher || teacher.Household is not { } home) continue;
             var rng = ctx.OneShot($"teach-{teacher.Id.Value}-{now}");
