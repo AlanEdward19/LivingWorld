@@ -192,6 +192,7 @@ public sealed partial class MultiverseService
     private Task _slicing = Task.CompletedTask;
     private volatile MultiverseJobView? _slice;
     private volatile bool _sliceStop;
+    private readonly Dictionary<Guid, long> _sliceTo = []; // até onde a fatia de hoje leva cada universo; só com o portão, e sem quem foi cancelado ou falhou
     private long _sliceDays, _sliceLived; // quantos dias a fatia de hoje pede, e quantas horas já viveu
 
     private bool Slicing => !_slicing.IsCompleted;
@@ -219,17 +220,28 @@ public sealed partial class MultiverseService
     {
         _sliceStop = false;
         _slice = null;
+        _sliceTo.Clear();
+        foreach (var (universe, to) in slices) _sliceTo[universe] = to;
         _slicing = Task.Factory.StartNew(() =>
         {
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+            int lived = 0;
             try
             {
                 foreach (var (universe, to) in slices)
+                {
                     if (!PayDebt(registry, universe, to, aside: true)) break;
+                    lived++;
+                }
             }
             catch (Exception e) // nada se perdeu: a virada de amanhã tenta de novo, de onde parou
             {
                 lock (_library.Gate) _slice = new MultiverseJobView(Guid.NewGuid(), slices[0].Universe, "failed", 0, 0, 0, 0, true, false, false, true, e.Message);
+            }
+            finally
+            {
+                lock (_library.Gate)
+                    foreach (var (universe, _) in slices.Skip(lived)) _sliceTo.Remove(universe);
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
@@ -653,7 +665,7 @@ public sealed partial class MultiverseService
             record.OutcomeId, record.Outcome is { } kind ? Camel(kind.ToString()) : null, record.EndedElapsedMs + viewer, record.Lost,
             Waiting: !record.Over && (record.OutcomeId is not null || record.DeadlineElapsedMs > record.StartElapsedMs + IncursionTimes.LengthMs(record.Stages, dayMs)),
             DaysLeft: IncursionBook.DaysLeft(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs)),
-            Owing: IncursionBook.Owing(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs)));
+            Owing: IncursionBook.Owing(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs), id => _sliceTo.GetValueOrDefault(id)));
     }
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
