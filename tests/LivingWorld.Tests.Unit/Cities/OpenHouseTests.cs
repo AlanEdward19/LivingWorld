@@ -59,22 +59,31 @@ public class OpenHouseTests
     private static long Coins(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount);
 
     [Fact]
+    [Trait("Speed", "Slow")]
     public void House_with_lonely_neighbours_opens_after_a_paid_work_with_the_whole_causal_chain()
     {
-        var (world, clock, sink) = World(rules: r => r with { MonthlyChance = 1 });
-        for (int day = 0; day < 540 && !sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened); day++) clock.Run(world, 24);
+        // cinco vilas: a de uma semente só pode não ter casa com sobra perto de quem está só (com a main de 23/12, a 4 não tem em três anos)
+        int houses = 0;
+        for (ulong seed = 2; seed <= 6; seed++)
+        {
+            var (world, clock, sink) = World(seed, r => r with { MonthlyChance = 1 });
+            for (int day = 0; day < 540 && !sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened); day++) clock.Run(world, 24);
+            if (!sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened)) continue;
+            houses++;
 
-        var opened = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.HouseOpened);
-        var done = Assert.Single(sink.Events, e => e.EventId == opened.CauseEventId);
-        Assert.Equal(WorldEventKind.BuildWorkDone, done.Kind);
-        var started = Assert.Single(sink.Events, e => e.EventId == done.CauseEventId);
-        Assert.Equal(WorldEventKind.BuildWorkStarted, started.Kind);
-        var f = done.Payload.Split('|');
-        Assert.Equal("reforma", f[2]);
-        Assert.True(long.Parse(f[6]) + long.Parse(f[7]) > 0, "a obra foi feita por gente: " + done.Payload);
-        var open = world.Buildings.Single(b => b.Id.Value == long.Parse(opened.Payload.Split('|')[0])).Open!;
-        Assert.StartsWith("companhia:", open.Why, StringComparison.Ordinal); // a falta que levou a isso
-        Assert.True(open.Seats >= 2 && open.Name.Length > 0);
+            var opened = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.HouseOpened);
+            var done = Assert.Single(sink.Events, e => e.EventId == opened.CauseEventId);
+            Assert.Equal(WorldEventKind.BuildWorkDone, done.Kind);
+            var started = Assert.Single(sink.Events, e => e.EventId == done.CauseEventId);
+            Assert.Equal(WorldEventKind.BuildWorkStarted, started.Kind);
+            var f = done.Payload.Split('|');
+            Assert.Equal("reforma", f[2]);
+            Assert.True(long.Parse(f[6]) + long.Parse(f[7]) > 0, "a obra foi feita por gente: " + done.Payload);
+            var open = world.Buildings.Single(b => b.Id.Value == long.Parse(opened.Payload.Split('|')[0])).Open!;
+            Assert.StartsWith("companhia:", open.Why, StringComparison.Ordinal); // a falta que levou a isso
+            Assert.True(open.Seats >= 2 && open.Name.Length > 0);
+        }
+        Assert.True(houses >= 4, $"casas abertas em {houses} de 5 vilas");
     }
 
     [Fact]

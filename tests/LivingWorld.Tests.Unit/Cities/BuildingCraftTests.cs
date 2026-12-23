@@ -3,13 +3,11 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Crafts;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Cities;
