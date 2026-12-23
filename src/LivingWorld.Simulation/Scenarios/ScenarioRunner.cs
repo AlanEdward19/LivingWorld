@@ -439,7 +439,7 @@ public static partial class ScenarioRunner
     /// <c>tests/golden/rule-off-hashes.json</c>, que cobra que desligar a regra devolva o mundo de antes dela.</summary>
     public static FamilyRules FamilyRulesWithout(string rule) => rule switch
     {
-        nameof(FamilyRules.Marriage) => DefaultFamilyRules with { Marriage = null },
+        nameof(FamilyRules.Marriage) => DefaultFamilyRules with { Marriage = null, SmallChild = null }, // #201 vem depois: sem as duas, o mundo é o de antes da #192
         nameof(FamilyRules.SmallChild) => DefaultFamilyRules with { SmallChild = null },
         _ => throw new ArgumentException($"regra sem controle desligado: '{rule}'", nameof(rule)),
     };
