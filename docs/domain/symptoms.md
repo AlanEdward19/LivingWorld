@@ -19,7 +19,7 @@ intensidade 0–100 e curva no tempo. A mesma regra vale para o corpo do jogador
 
 ## Gatilhos do mundo (#320, `SymptomCauses`)
 Cada bloco abaixo só roda se estiver no dado; todos começam um episódio pela mesma porta `Start`.
-- **Calor** (`heat`): sensação térmica do clima na célula (`WeatherNow.ApparentC`), menos `indoorDropC` sob teto.
+- **Calor** (`heat`): sensação térmica do clima na célula (`WeatherNow.ApparentC`); sob teto, a da soleira da casa menos `indoorDropC`, igual em todo cômodo (#341).
   Acima de `restAboveC` (parado) ou `exertAboveC` (trabalhando/andando) sorteia por hora
   `perHour × min(1, excesso/spanC)`, dobrado com sede < `thirstBelow`. Episódio `heat`: fraqueza, tontura,
   coração acelerado, dor de cabeça (pode somar ao desmaio).
