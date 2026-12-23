@@ -16,19 +16,19 @@ namespace LivingWorld.Tests.Unit.Cognition;
 public class BiasPairsTests(ITestOutputHelper output)
 {
     /// <summary>Uma vida de dez anos da vila padrão: por pessoa-ano, a moeda guardada e os dias de despensa; e o que ela fundou e emprestou.</summary>
-    private sealed record Lived(double Savings, double Pantry, int Ventures, int Loans, int Alive, int Starved, double PersonYears, SeedRun Series, long Splurge, int Sales, double PeerLift);
+    private sealed record Lived(double Savings, double Pantry, int Ventures, int Loans, int Alive, int Starved, double PersonYears, SeedRun Series, long Splurge, int Sales, double PeerLift, int Private);
 
     private sealed class Counter(IWorldEventSink inner, WorldState world) : IWorldEventSink
     {
-        public int Ventures, Loans, Starved, Sales;
+        public int Ventures, Loans, Private, Starved, Sales;
         public double PeerLift;
 
         public void Record(WorldEvent e)
         {
             inner.Record(e);
             if (e.Kind == WorldEventKind.VentureFounded) Ventures++;
-            else if (e.Kind == WorldEventKind.LoanGranted) Loans++;
-            else if (e.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration) Starved++;
+            else if (e.Kind == WorldEventKind.LoanGranted) { Loans++; if (e.Payload.Split('|')[2] != "cidade") Private++; }
+            else if (e.SourceSystem == YearEventTally.DeathSource && e.Kind is (WorldEventKind.Starvation or WorldEventKind.Dehydration)) Starved++;
             else if (e.Kind == WorldEventKind.DesignSold) Bought(e);
         }
 
@@ -37,7 +37,7 @@ public class BiasPairsTests(ITestOutputHelper output)
         {
             var buyer = world.FindNpc(new NpcId(long.Parse(e.Payload.Split('|')[0])));
             if (buyer is null || world.Invention is not { } ledger) return;
-            byte function = ledger.FunctionOf(long.Parse(e.Payload.Split('|')[2]));
+            byte function = ledger.FunctionOf(int.Parse(e.Payload.Split('|')[2]));
             bool Has(Npc other) => InventionMarket.OwnsOne(world, other, function);
             var others = world.Npcs.Where(n => n.IsAlive && n.Household is not null && n.Household != buyer.Household).ToList();
             var bonds = world.Relationships.Where(r => r.Key.From == buyer.Id && r.Value.Affection >= BiasRules.Default.PeerAffection).Select(r => r.Key.To).ToHashSet();
@@ -52,6 +52,8 @@ public class BiasPairsTests(ITestOutputHelper output)
 
     private static Lived Live(ulong seed, BiasRules biases)
     {
+        var economy = ScenarioRunner.DefaultEconomyRules;
+        if (Environment.GetEnvironmentVariable("LW_CHANCE") is { } c) economy = economy with { Venture = economy.Venture! with { MonthlyChance = double.Parse(c) } };
         var needs = ScenarioRunner.DefaultNeedsRules;
         Counter counter = null!;
         CivilizationObserver observer = null!;
@@ -59,7 +61,7 @@ public class BiasPairsTests(ITestOutputHelper output)
         double savings = 0, pantry = 0, people = 0;
         long splurge = 0;
         var result = DemographyReport.Run(seed, Years, warmupYears: 0,
-            needsRules: needs with { Psyche = needs.Psyche with { Biases = biases } },
+            economyRules: economy, needsRules: needs with { Psyche = needs.Psyche with { Biases = biases } },
             observe: world =>
             {
                 var tally = new YearEventTally(world, YearEventTally.DefaultAgeBandYears);
@@ -75,7 +77,7 @@ public class BiasPairsTests(ITestOutputHelper output)
                 splurge = world.PurchaseTally.PaydaySplurge;
                 if ((month + 1) % world.Calendar.MonthsPerYear == 0) years.Add(observer.Sample(world));
             });
-        return new Lived(savings / people, pantry / people, counter.Ventures, counter.Loans, result.FinalAlive, counter.Starved, people, new SeedRun(seed, years), splurge, counter.Sales, counter.Sales == 0 ? 0 : counter.PeerLift / counter.Sales);
+        return new Lived(savings / people, pantry / people, counter.Ventures, counter.Loans, result.FinalAlive, counter.Starved, people, new SeedRun(seed, years), splurge, counter.Sales, counter.Sales == 0 ? 0 : counter.PeerLift / counter.Sales, counter.Private);
     }
 
     [Fact]
@@ -85,6 +87,7 @@ public class BiasPairsTests(ITestOutputHelper output)
         var arms = new Dictionary<string, BiasRules>
         {
             ["default"] = d, ["off"] = BiasRules.Disabled, ["discount+"] = d with { FutureDiscountShift = 0.3 }, ["loss+"] = d with { LossAversion = 4.5 },
+            ["brave"] = d with { LossAversion = 1 },
             ["alone"] = d with { PeerWeight = 0, PeerPoints = 0 },
         };
         var names = (Environment.GetEnvironmentVariable("LW_ARMS") ?? "default,off,discount+,loss+").Split(',');
@@ -94,7 +97,7 @@ public class BiasPairsTests(ITestOutputHelper output)
         {
             var runs = ParallelSeeds.Map([.. Enumerable.Range(1, seeds).Select(i => (ulong)i)], s => Live(s, arms[name]));
             lines.Add($"{name}: diversity {TrajectoryDiversity.Compute(runs.Select(r => r.Series).ToList()).Index:F4} alive {runs.Average(r => r.Alive):F1} starved/1000py {1000 * runs.Sum(r => r.Starved) / runs.Sum(r => r.PersonYears):F2}");
-            lines.AddRange(runs.Select((r, i) => $"  {i + 1}: savings {r.Savings:F1} pantry {r.Pantry:F2} ventures {r.Ventures} loans {r.Loans} alive {r.Alive} starved {r.Starved} splurge {r.Splurge} sales {r.Sales} lift {r.PeerLift:F3}"));
+            lines.AddRange(runs.Select((r, i) => $"  {i + 1}: savings {r.Savings:F1} pantry {r.Pantry:F2} ventures {r.Ventures} loans {r.Loans} private {r.Private} alive {r.Alive} starved {r.Starved} splurge {r.Splurge} sales {r.Sales} lift {r.PeerLift:F3}"));
         }
         File.WriteAllLines(Environment.GetEnvironmentVariable("LW_OUT") ?? "/tmp/bias.txt", lines);
         output.WriteLine(string.Join("\n", lines));

@@ -3,18 +3,18 @@ using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.LongRunning.Population;
 
-/// <summary>#163: cem anos de vinte vilas com a mente completa: nenhuma some, e a fome por pessoa-ano fica na faixa registrada (média ± 1,96
-/// erros-padrão entre sementes). Regravar de propósito: <c>LW_RECORD_MIND_CENTURY=1</c>.</summary>
+/// <summary>#163: cem anos de vinte vilas com a mente completa: nenhuma some, e as mortes de fome e sede por pessoa-ano e a
+/// parte das horas em fome crítica ficam na faixa registrada (média ± 1,96 erros-padrão entre sementes). Regravar de propósito: <c>LW_RECORD_MIND_CENTURY=1</c>.</summary>
 [Trait("Category", "Century")] // 20 seeds × 100 anos: fora do gate de lote, roda no --full diário
 public class MindCenturyTests
 {
     public sealed record Band(double Mean, double Low, double High)
     {
         public bool Holds(double value) => value >= Low && value <= High;
-        public override string ToString() => $"{Mean:F3} [{Low:F3}, {High:F3}]";
+        public override string ToString() => $"{Mean:F4} [{Low:F4}, {High:F4}]";
     }
 
-    public sealed record Recorded(int Seeds, int Years, Band StarvedPerThousandPersonYears);
+    public sealed record Recorded(int Seeds, int Years, Band StarvedPerThousandPersonYears, Band HungryShare);
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -31,7 +31,7 @@ public class MindCenturyTests
     {
         string path = Path.Combine(Root(), "tests", "baselines", "mind-century.json");
         if (Environment.GetEnvironmentVariable("LW_RECORD_MIND_CENTURY") == "1")
-            File.WriteAllText(path, JsonSerializer.Serialize(new Recorded(DefaultVillageCentury.Seeds, DefaultVillageCentury.CenturyYears, BandOf(StarvedRate)), Json) + "\n");
+            File.WriteAllText(path, JsonSerializer.Serialize(new Recorded(DefaultVillageCentury.Seeds, DefaultVillageCentury.CenturyYears, BandOf(StarvedRate), BandOf(r => r.Mind.HungryShare)), Json) + "\n");
         return JsonSerializer.Deserialize<Recorded>(File.ReadAllText(path))!;
     });
 
@@ -42,9 +42,14 @@ public class MindCenturyTests
     [Fact, Trait("Category", "Scenario")]
     public void Starvation_per_person_year_stays_in_the_recorded_band()
     {
-        var recorded = Baseline.Value.StarvedPerThousandPersonYears;
-        double now = DefaultVillageCentury.Runs.Average(StarvedRate);
-        Assert.True(recorded.Holds(now), $"mortes de fome e sede por mil pessoas-ano: {now:F3}; registrado {recorded}");
+        InBand("mortes de fome e sede por mil pessoas-ano", StarvedRate, Baseline.Value.StarvedPerThousandPersonYears);
+        InBand("parte das horas em fome crítica", r => r.Mind.HungryShare, Baseline.Value.HungryShare);
+    }
+
+    private static void InBand(string what, Func<DefaultVillageCentury.Run, double> measure, Band recorded)
+    {
+        double now = DefaultVillageCentury.Runs.Average(measure);
+        Assert.True(recorded.Holds(now), $"{what}: {now:F4}; registrado {recorded}");
     }
 
     private static string Root()
