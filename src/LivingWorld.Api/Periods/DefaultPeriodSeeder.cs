@@ -187,7 +187,9 @@ public static class DefaultPeriodSeeder
             // #516: o preset gravado com uma cama para a família inteira ganha a cama de cada um e a mobília do quarto de cima (versão nova)
             // só se a mobília gravada for a do código de antes: o catálogo que alguém editou fica como está
             bool oneBed = !stored.ContainsKey(FamilyBedsKey) && UneditedButForTheBeds(stored);
-            if (sharedHouses || oneBed)
+            // #182: o preset com a cama de cada um, sem o descanso de quem dorme no chão, ganha o do dado (versão nova); o que alguém editou fica
+            bool softFloor = !oneBed && UneditedButForTheFloor(stored);
+            if (sharedHouses || oneBed || softFloor)
             {
                 foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms", FamilyBedsKey }) stored.Remove(key);
                 LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
@@ -202,6 +204,7 @@ public static class DefaultPeriodSeeder
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
+            incomplete |= ordinary;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
@@ -214,7 +217,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !skyless && !blindToLight && !ordinary && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !incomplete) continue;
+            if (!allKnowing && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -252,6 +255,14 @@ public static class DefaultPeriodSeeder
     private const string ExtraordinaryKey = "Extraordinary";
 
     private const int OldRegionCells = 5;
+
+    private static bool UneditedButForTheFloor(JsonObject stored)
+    {
+        var code = new JsonObject();
+        LivingWorld.Simulation.Objects.DefaultObjects.AddTo(code);
+        foreach (var (_, rule) in code[FamilyBedsKey]!.AsObject()) ((JsonObject)rule!).Remove("floorRest");
+        return code.All(p => JsonNode.DeepEquals(p.Value, stored[p.Key]));
+    }
 
     /// <summary>A cópia com o universo, o planeta e os blocos que vieram depois nos lugares em que faltam ou são os de antes; o que alguém escreveu não muda.</summary>
     private static JsonObject WithUniverse(JsonObject stored)
