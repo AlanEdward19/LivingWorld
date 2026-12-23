@@ -107,6 +107,27 @@ public class RuntimeHistoryTests
         Assert.Equal(0, Score(stocked) - Score(stocked with { RelevantBeliefs = [] }), precision: 8);
     }
 
+    /// <summary>#145: o mundo guarda um homicídio que ninguém da cidade ouviu contar: quem decide ali não sabe dele. Contado, passa a saber.</summary>
+    [Fact]
+    public void A_fact_nobody_told_is_in_no_memory_or_belief_until_it_is_told()
+    {
+        var (world, _) = Create();
+        var npc = world.Npcs[0];
+        var city = world.FindCity(npc.City)!;
+        city.SetCanonSlots([]);
+        new TickContext(world, world.Rng, world.Scheduler).LogEvent(WorldEventKind.Homicide, $"{npc.Id.Value}");
+        long now = world.CurrentDate.TotalHours;
+
+        var ignorant = DecisionContextBuilder.Build(world, npc, now);
+        city.SetCanonSlots([new ReportState(new ReportId(1), world.Facts[^1].Id, city.Id, TransmissionMediumType.OralTradition, 0, 1, 0, 0)]);
+        var told = DecisionContextBuilder.Build(world, npc, now);
+
+        Assert.NotEmpty(world.Facts);
+        Assert.Empty(ignorant.RelevantMemories);
+        Assert.Empty(ignorant.RelevantBeliefs);
+        Assert.Equal(KnowledgeKind.Danger, Assert.Single(told.RelevantBeliefs).Kind);
+    }
+
     [Fact]
     public void Replacing_a_full_canon_refreshes_beliefs_without_leaking_into_an_identical_world()
     {

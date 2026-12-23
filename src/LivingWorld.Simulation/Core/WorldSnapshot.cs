@@ -158,7 +158,7 @@ public static class WorldSnapshot
             ? nextBookNode.Deserialize<long>()
             : 0L;
         var canonicalMemories = node.TryGetPropertyValue("CanonicalMemories", out var canonicalMemoriesNode) && canonicalMemoriesNode is not null
-            ? LegacyMemoryKinds.Upgrade(canonicalMemoriesNode).Deserialize<List<NpcMemory>>(JsonOptions)!
+            ? canonicalMemoriesNode.Deserialize<List<NpcMemory>>(JsonOptions)!
             : [];
         var volatileMemories = node.TryGetPropertyValue("VolatileMemories", out var volatileMemoriesNode) && volatileMemoriesNode is not null
             ? LegacyMemoryKinds.Upgrade(volatileMemoriesNode).Deserialize<List<NpcMemory>>(JsonOptions)!
@@ -334,6 +334,12 @@ public static class WorldSnapshot
             animalSpeciesRules, plantSpeciesRules, biomeSeasonTemperatureRules,
             nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, emergenceRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
         rehydrated.AssignPeriod(periodId);
+        rehydrated.AssignPacks( // #106: ausentes no mundo sem pacote e no salvo antigo
+            node.TryGetPropertyValue(nameof(WorldState.Packs), out var packsNode) && packsNode is not null
+                ? packsNode.Deserialize<List<LivingWorld.Simulation.Packs.AppliedPack>>(JsonOptions) : null);
+        rehydrated.UsePresentation(
+            node.TryGetPropertyValue(nameof(WorldState.Presentation), out var presentationNode) && presentationNode is not null
+                ? presentationNode.Deserialize<LivingWorld.Simulation.Packs.Presentation.WorldPresentation>(JsonOptions) : null);
         rehydrated.UseInvention(
             node.TryGetPropertyValue("InventionRules", out var inventionRulesNode) && inventionRulesNode is not null
                 ? inventionRulesNode.Deserialize<LivingWorld.Domain.Invention.InventionRules>(JsonOptions) : null,
