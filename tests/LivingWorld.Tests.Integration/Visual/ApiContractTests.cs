@@ -68,6 +68,12 @@ public class ApiContractTests
         // #194: poço de casa com todo campo preenchido
         public static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(13, "poco", "00000000-0000-0000-0000-000000000001", Cell, "pago", false)
         { BuildingId = 7, HouseholdId = 2, Fill = 0.7, Condition = 0.9, DepthM = 6, Price = 1, BuiltTick = 3 };
+        // #788: a feira de rua aberta, com barraca e produto
+        public static readonly LivingWorld.Api.Visual.Observable.FairVisual Fair = new(17, "feira", Cell, 7, 13)
+        {
+            Stalls = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.FairStallVisual>.Of([new(Cell, 1)]),
+            Goods = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.FairGoodVisual>.Of([new(1, "comida", 120, 2)]),
+        };
         // ADR-0073: uso de poder com forma, carga, um disparo com alvo e ponto em que bate, e o corpo no ar com todo campo cheio
         public static readonly LivingWorld.Api.Visual.Catalogs.PowerVisual Power = new(
             true, "forma-1", 0.5, 40, 100, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1000, 400, 9, Cell, 1200, 1400, new(1.5, 2.5, 1.2))]),
@@ -119,6 +125,9 @@ public class ApiContractTests
 
         // #194: chafariz da cidade (sem casa nem quintal)
         private static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(14, "chafariz", "22222222-2222-2222-2222-222222222222", Cell, "livre", true);
+        // #788: a feira sem nome nem horário no dado, com um produto sem nome
+        private static readonly LivingWorld.Api.Visual.Observable.FairVisual Fair = new(18, null, Cell, null, null)
+        { Goods = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.FairGoodVisual>.Of([new(9, null, 0, 1)]) };
 
         public static LivingWorld.Api.Visual.Scope.LivingScopeState State => LivingWorld.Api.Visual.Scope.LivingScopeState.Empty with
         {
@@ -135,6 +144,7 @@ public class ApiContractTests
             Roads = [Road],
             Works = [Work],
             Wells = [Well],
+            Fairs = [Fair],
         };
 
         public static LivingWorld.Api.Visual.Scope.ScopeTickDelta Delta(long tick) =>
@@ -149,6 +159,7 @@ public class ApiContractTests
                 ObjectUpserts = [Object],
                 WorkUpserts = [Work],
                 WellUpserts = [Well],
+                FairUpserts = [Fair],
             };
     }
 
@@ -190,6 +201,7 @@ public class ApiContractTests
                   Work = new LivingWorld.Simulation.Cities.Works.WorkView(11, "casa", cell, 0.25, false, 1, 1, 1000, 2) }],
             Works = [ObservableSample.Work], // AD-193
             Wells = [ObservableSample.Well], // #194
+            Fairs = [ObservableSample.Fair], // #788
         };
         var living = ContractShapes.Merge(
             ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(filled))),
@@ -499,6 +511,8 @@ public class ApiContractTests
             WorkRemoved = [11L],
             WellUpserts = [ObservableSample.Well],
             WellRemoved = [13L],
+            FairUpserts = [ObservableSample.Fair],
+            FairRemoved = [17L],
         };
         var occupant = new LivingWorld.Api.Visual.Projection.InteriorOccupant(npc, new LivingWorld.Domain.Geography.Spatial.FloorLevel(1), cell, null);
         var world = new LivingWorld.Api.Visual.Scope.VisualDeltaEnvelope<object?>(scope, from, to, delta);

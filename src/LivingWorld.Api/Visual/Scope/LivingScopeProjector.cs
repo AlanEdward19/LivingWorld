@@ -146,6 +146,7 @@ public static class LivingScopeProjector
             Roads = RoadsOf(world, focusedCity, isWorld),
             Wells = focusedCity is { } wellCity ? WellProjector.InCity(world, wellCity) : [],
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
+            Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
             Tick = frame.Tick,
         };
     }
@@ -238,7 +239,7 @@ public static class LivingScopeProjector
     private static CellCoord StandOf(WorldState world, Npc npc) =>
         npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
             ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
-            : npc.CurrentLocation;
+            : LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc)?.Cell ?? npc.CurrentLocation; // #788: na barraca da feira
 
     private static NpcActionTargetDto? TargetOf(WorldState world, Npc npc, NpcVisual? previous)
     {
@@ -246,7 +247,13 @@ public static class LivingScopeProjector
             return previous?.ActionTarget is { Kind: "work" } same && IsId(same.Id, workId)
                 ? same
                 : new NpcActionTargetDto("work", workId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return previous is not null && previous.ActionTarget is not { Kind: "work" } && SameTarget(previous.ActionTarget, npc)
+        if (LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc) is { } stall) // #788: vira-se para a mesa da barraca (a célula do lado em que ela se encosta)
+        {
+            string table = LivingWorld.Simulation.Objects.FairGround.TableOf(stall);
+            return previous?.ActionTarget is { Kind: "stall" } kept && kept.Id == table ? kept : new NpcActionTargetDto("stall", table);
+        }
+
+        return previous is not null && previous.ActionTarget is not { Kind: "work" or "stall" } && SameTarget(previous.ActionTarget, npc)
             ? previous.ActionTarget
             : NpcInspectionQuery.TargetOf(npc);
     }
