@@ -104,6 +104,37 @@ func test_a_replayed_target_pulls_smoothly_and_a_teleport_snaps() -> void:
 	eq(body.pos, Vector2(60.5, 40.5), "teleporte do motor salta")
 
 
+## #660: clique para ir: o motor anda e manda uma pose a cada ~0,13 s. O corpo segue no passo dele, sem arranco nem parada a cada pose.
+func test_the_body_the_engine_walks_moves_evenly_between_poses() -> void:
+	var body := _body(_grid({}), Vector2(40.5, 40.5))
+	var engine := Vector2(40.5, 40.5)
+	var step := SPEED * DT
+	var next := 0
+	var sent := 0
+	var worst := 0.0
+	var least := INF
+	for i in 240:
+		engine.x += step
+		if i == next:
+			body.carry_to(engine)
+			next = i + [8, 6, 10, 8][sent % 4] # ~0,13 s, como na gravação
+			sent += 1
+		var before := body.pos
+		body.advance(Vector2.ZERO, SPEED, DT)
+		if i > 40:
+			worst = maxf(worst, body.pos.distance_to(before))
+			least = minf(least, body.pos.distance_to(before))
+	check(worst < step * 1.5, "sem arranco: o maior quadro é %.2f do passo" % (worst / step))
+	check(least > step * 0.5, "sem parar entre poses: o menor quadro é %.2f do passo" % (least / step))
+	check(body.pos.distance_to(engine) < step * 20.0, "não fica para trás (%.2f célula)" % body.pos.distance_to(engine))
+	for i in 60:
+		body.advance(Vector2.ZERO, SPEED, DT)
+	body.carry_to(engine)
+	for i in 60:
+		body.advance(Vector2.ZERO, SPEED, DT)
+	check(body.pos.distance_to(engine) < 0.011, "o motor parou: o corpo chega ao lugar dele (%s)" % body.pos.distance_to(engine))
+
+
 # --- o laço inteiro: um motor simulado (tick de 50 ms, comando por rede com latência) e o HUD de verdade ---
 
 class FakeApi:
