@@ -29,6 +29,8 @@ public sealed partial class MultiverseService
         (_host, _library, _simulation, _players, _clockFor) = (host, library, simulation, players, clockFor);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
+        lock (library.Gate) // o processo pode ter caído no meio de uma travessia
+            if (Registry() is { } registry && Recover(registry, host.Current)) library.Save(host.Current);
     }
 
     /// <summary>O registro do multiverso do mundo aberto, com o relógio acertado; nulo com o bloco desligado.</summary>
@@ -63,7 +65,8 @@ public sealed partial class MultiverseService
 
     private void OnSaved(Guid id, WorldState world)
     {
-        if (Sync(id, world) is not { } registry) return;
+        if (Sync(id, world) is not { } registry || _moving) return;
+        Attend(registry, id, world);
         Collect(registry, world.Multiverse!.Rules, DayMs(world));
         _store.Save(registry);
     }

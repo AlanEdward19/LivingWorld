@@ -1,7 +1,9 @@
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.Players;
 using LivingWorld.Api.World;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
@@ -24,9 +26,10 @@ internal sealed class MultiverseHost : IDisposable
     public const long DayMs = Day * (long)WorldMillis.PerHour;
     private readonly BufferingWorldEventSink _sink = new();
 
-    public MultiverseHost(string? directory = null, MultiverseRules? rules = null, int population = 12, ulong seed = 690, bool on = true)
+    public MultiverseHost(string? directory = null, MultiverseRules? rules = null, int population = 12, ulong seed = 690, bool on = true, ExtraordinaryScenarioData? powers = null)
     {
-        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: population);
+        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: population, extraordinary: powers);
+        world.UsePlayers(PlayerRules.Default);
         if (on) world.UseMultiverse(rules ?? new MultiverseRules());
         Library = new SavedWorldLibrary(directory, _sink);
         using var connection = new SqliteConnection("Data Source=:memory:");

@@ -105,6 +105,22 @@ public sealed partial class PlayerCommandGateway(
         }
     }
 
+    /// <summary>#690: o jogador atravessou de universo e segue no corpo que chegou (o hospedeiro o troca, não é comando dele: a pausa da
+    /// travessia não o impede). Falso se a pessoa não o aceita: ela fica no mundo, livre.</summary>
+    public bool Embody(string playerId, NpcId npcId, PossessionMode mode)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            Presence.Touch(playerId);
+            log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
+            var before = players.Log.Last;
+            bool taken = players.Incarnate(world, npcId, playerId, mode).IsSuccess;
+            if (taken) AppendSince(before);
+            return taken;
+        }
+    }
+
     private int Release(LivingWorld.Simulation.Core.WorldState world, List<string> dead)
     {
         if (dead.Count == 0) return 0;

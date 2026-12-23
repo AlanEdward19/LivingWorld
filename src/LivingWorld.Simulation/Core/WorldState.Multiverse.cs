@@ -15,7 +15,14 @@ public sealed partial class WorldState
     /// <summary>A seed do que é fixo na pessoa e no lugar (medida do prédio, propensão): a da raiz, igual em toda linha derivada.</summary>
     internal ulong OriginSeed() => Multiverse?.Lineage?.OriginSeed ?? Seed;
 
-    internal void UseMultiverse(MultiverseRules? rules) => RestoreMultiverse(rules is null ? null : new MultiverseState(rules));
+    public void UseMultiverse(MultiverseRules? rules) => RestoreMultiverse(rules is null ? null : new MultiverseState(rules));
+
+    /// <summary>O estado do multiverso para ser mudado: o hash em cache o relê.</summary>
+    internal MultiverseState TouchMultiverse()
+    {
+        CanonicalHashCache.MarkPropertyDirty(nameof(Multiverse));
+        return Multiverse ?? throw new InvalidOperationException("Multiverse: este mundo não liga o bloco no cenário");
+    }
 
     /// <summary>Restaura do snapshot. Numa linha derivada o sorteio passa a ter duas raízes (<see cref="BranchFortune"/>).</summary>
     internal void RestoreMultiverse(MultiverseState? state)

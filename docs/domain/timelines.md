@@ -47,6 +47,22 @@ Modos de falha, todos com consequência real: chegada no tick errado, chegada em
 máquina consumida no processo, branch natimorto, viajante preso sem retorno, e a pior —
 o salto funciona e ninguém do outro lado acredita em quem você diz que é.
 
+## No motor (#690, ADR-0068)
+
+O bloco `Multiverse` do cenário liga tudo; sem ele, o mundo é o de antes. Só um universo roda por vez: os outros
+esperam em disco e vivem o que faltou quando alguém os visita.
+
+| Rota `/multiverse/` | O que faz |
+|---|---|
+| `universes` | os universos, a data de cada um e até onde a história já foi vivida |
+| `timeline` | instantes a que dá para voltar, ramos, fatos notáveis e o que atravessou |
+| `jump` | volta a um instante gravado e abre a linha; para a frente, vive o tempo que falta |
+| `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}`) |
+| `diff` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado |
+
+O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
+o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato; o admin manda sem rolar.
+
 ## Colapso de branch
 
 Branch é barato, mas não é grátis, e nada impede mil deles. A viabilidade resolve isso

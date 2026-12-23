@@ -35,6 +35,8 @@ public class MultiverseDomainTests
     [InlineData("mortality", true)]
     [InlineData("conception", true)]
     [InlineData("weather-hour", true)]
+    [InlineData("combat-round-1-a-2", true)]
+    [InlineData("multiverse", true)]
     [InlineData("weather-regime", false)]
     [InlineData("disease-founder-immunity", false)]
     [InlineData("genome", false)]

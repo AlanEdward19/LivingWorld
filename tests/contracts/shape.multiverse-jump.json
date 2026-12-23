@@ -2,6 +2,7 @@
   "atMs": "number",
   "detail": "null",
   "job": "null",
+  "npcId": "null",
   "outcome": "string",
   "universe": {
     "anchorKinds": "[]",

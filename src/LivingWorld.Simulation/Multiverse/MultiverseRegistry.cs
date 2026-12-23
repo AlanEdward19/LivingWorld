@@ -1,11 +1,15 @@
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Multiverse;
 
-/// <summary>Viagem em aberto, vista de fora: quem saiu de <paramref name="From"/> está em <paramref name="To"/>. As duas pontas
-/// ficam ancoradas até a volta.</summary>
-public sealed record OpenCrossing(string Id, Guid From, Guid To);
+/// <summary>Viagem em aberto, vista de fora: alguém de <paramref name="Home"/> está em <paramref name="To"/>. As duas pontas ficam
+/// ancoradas até a volta (ou a morte dele). Com <paramref name="Waiting"/>, ele ainda está no caminho: o destino está parado, e ele
+/// chega quando a história de lá passar por <paramref name="ArrivesAtMs"/>.</summary>
+public sealed record OpenCrossing(string Id, Guid Home, NpcId Person, Guid To,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0);
 
 /// <summary>O registro de universos de um multiverso (ADR-0068): fichas, relógio comum, âncoras, coleta e o diário do que atravessa.
 /// Lógica pura, sem disco nem relógio de máquina; quem hospeda guarda o JSON. Universo parado é só a ficha: nada aqui percorre
@@ -98,7 +102,22 @@ public sealed class MultiverseRegistry
         return evt;
     }
 
-    public void Open(OpenCrossing crossing) => _crossings.Add(crossing);
+    /// <summary>A viagem de uma pessoa é uma só: a nova travessia substitui a anterior.</summary>
+    public void Open(OpenCrossing crossing)
+    {
+        _crossings.RemoveAll(c => c.Home == crossing.Home && c.Person == crossing.Person);
+        _crossings.Add(crossing);
+    }
+
+    /// <summary>Ele chegou. De volta à própria casa a viagem acabou; em qualquer outro lugar ela segue aberta.</summary>
+    public void Arrived(string crossingId)
+    {
+        int at = _crossings.FindIndex(c => c.Id == crossingId);
+        if (at < 0) return;
+        if (_crossings[at].Home == _crossings[at].To) _crossings.RemoveAt(at);
+        else _crossings[at] = _crossings[at] with { Waiting = null };
+    }
+
     public void Close(string crossingId) => _crossings.RemoveAll(c => c.Id == crossingId);
 
     public IReadOnlyList<UniverseAnchor> AnchorsOf(UniverseRecord universe)
@@ -107,7 +126,7 @@ public sealed class MultiverseRegistry
         if (universe.ParentId is null) anchors.Add(UniverseAnchor.Root); // a raiz e o universo próprio: só saem por ordem
         if (universe.Id == ActiveId) anchors.Add(UniverseAnchor.Active);
         if (_crossings.Any(c => c.To == universe.Id)) anchors.Add(UniverseAnchor.Traveler);
-        if (_crossings.Any(c => c.From == universe.Id)) anchors.Add(UniverseAnchor.HomeOfTraveler);
+        if (_crossings.Any(c => c.Home == universe.Id)) anchors.Add(UniverseAnchor.HomeOfTraveler);
         if (_universes.Values.Any(u => u.ParentId == universe.Id)) anchors.Add(UniverseAnchor.LivingBranch);
         if (universe.Pinned) anchors.Add(UniverseAnchor.Pinned);
         return anchors;
@@ -136,7 +155,7 @@ public sealed class MultiverseRegistry
     {
         if (id == ActiveId) throw new InvalidOperationException("o universo aberto não se fecha");
         _universes.Remove(id);
-        _crossings.RemoveAll(c => c.From == id || c.To == id);
+        _crossings.RemoveAll(c => c.Home == id || c.To == id);
     }
 
     /// <summary>Lugar da esfera no multiverso (unidade abstrata): a raiz no centro, a filha perto da mãe, o universo próprio longe. Sai só

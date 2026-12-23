@@ -1,15 +1,25 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Llm;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Multiverse;
 
-/// <summary>Uma pessoa entre dois universos: o corpo e tudo o que ela leva, como o snapshot os grava. <paramref name="Body"/> é o NPC
-/// inteiro (habilidades, genoma, feridas, roupa, carga, poderes de corpo); <paramref name="Memories"/> as lembranças dela;
-/// <paramref name="Bonds"/> o que ela sente por quem ficou; <paramref name="Carrier"/> o estado extraordinário. A moeda da carteira sai
-/// do universo de origem ao partir e entra no de destino ao chegar (<paramref name="Coin"/>).</summary>
+/// <summary>Uma pessoa entre dois universos: quem ela é (<paramref name="HomeSeed"/> e <paramref name="Home"/>, a identidade que não muda),
+/// de onde saiu agora e tudo o que leva. <paramref name="Body"/> é o NPC como o snapshot o grava (habilidades, genoma, feridas, roupa,
+/// carga); a moeda (<paramref name="Coin"/>) saiu do universo de origem e só entra no de destino ao chegar.</summary>
 public sealed record TravelerCapsule(
-    string CrossingId, ulong FromSeed, NpcId Home, long LeftAtMs, long Coin, JsonObject Body,
-    IReadOnlyList<JsonObject> Memories, IReadOnlyList<CapsuleBond> Bonds, JsonObject? Carrier = null);
+    string CrossingId, ulong HomeSeed, NpcId Home, ulong FromSeed, NpcId FromBody, string FromPeriod, long LeftAtMs, long Coin, JsonObject Body,
+    IReadOnlyList<CapsuleMemory> Memories, IReadOnlyList<CapsuleBond> Bonds,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExtraordinaryCarrierState? Carrier = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? HomeLineage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? FromLineage = null);
 
-/// <summary>O que o viajante sente por <paramref name="To"/> (os eixos da relação).</summary>
-public sealed record CapsuleBond(NpcId To, JsonObject Axes);
+/// <summary>Uma lembrança que vai junto; <paramref name="Lasting"/>: marcante (canônica) ou das que se apagam.</summary>
+public sealed record CapsuleMemory(NpcMemory Memory, bool Lasting);
+
+/// <summary>O que o viajante sente por alguém. Nome e nascimento dizem se quem tem este id no destino é a mesma pessoa.</summary>
+public sealed record CapsuleBond(NpcId To, string Name, long BornMs, Relationship Feeling);

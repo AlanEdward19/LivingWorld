@@ -22,13 +22,32 @@ public sealed record TimelineFact(long Id, long AtMs, string Kind, string Label,
 /// <summary>Um acontecimento entre universos, com a data desta linha.</summary>
 public sealed record TimelineEvent(long Id, string Kind, long AtMs, IReadOnlyList<Guid> Universes, string Payload, long? CauseId);
 
+/// <summary>Resposta de <c>GET /multiverse/diff</c>. <c>SharedUntilMs</c>: até quando a história foi uma só (nulo = universos sem raiz
+/// comum, comparados só nos números); <c>SameInBoth</c>: quantas pessoas vivem nos dois lados.</summary>
+public sealed record DiffView(Guid A, Guid B, long? SharedUntilMs, DiffSide InA, DiffSide InB, int SameInBoth);
+
+/// <summary>Um lado da comparação. Nascimentos e mortes contam da separação para cá; <c>FirstDivergence</c>: o primeiro fato daqui que
+/// o outro lado não viveu; <c>OnlyHere</c> é cortado no limite do pedido, <c>OnlyHereCount</c> não.</summary>
+public sealed record DiffSide(
+    string Name, long AtMs, long Population, long Births, long Deaths, long Wealth, int Cities, int Technologies, int OnlyHereCount,
+    IReadOnlyList<DiffPerson> OnlyHere, DiffFact? FirstDivergence);
+
+/// <summary><c>Elsewhere</c>: o que houve com a mesma pessoa do outro lado: dead, away ou neverBorn.</summary>
+public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere);
+
+public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants);
+
 /// <summary>Andamento de uma travessia ou simulação sob demanda. <c>Done</c> sem <c>Entered</c> e com <c>Partial</c>: o orçamento
-/// acabou antes de chegar a agora; o que foi vivido está gravado, é só pedir de novo.</summary>
+/// acabou antes de chegar a agora; o que foi vivido está gravado, é só pedir de novo. <c>NpcId</c>: quem viaja (na chegada, o corpo de
+/// lá); <c>Stage</c> refused: a passagem não se abriu (<c>Outcome</c> e <c>Detail</c> dizem como).</summary>
 public sealed record MultiverseJobView(
     Guid JobId, Guid UniverseId, string Stage, long FromMs, long AtMs, long ToMs, double Progress, bool Done, bool Entered, bool Partial,
-    bool Failed, string Error, long? NpcId = null);
+    bool Failed, string Error, long? NpcId = null, string Outcome = "success", string? Detail = null);
 
-public sealed record JumpResponse(UniverseView? Universe, long AtMs, MultiverseJobView? Job, string Outcome = "success", string? Detail = null);
+/// <summary><c>Outcome</c>: success, partialSuccess, criticalSuccess, failure ou criticalFailure (nas falhas não há <c>Universe</c>: a linha
+/// não se abriu). <c>NpcId</c>: o corpo de quem viajou, onde ele estiver agora.</summary>
+public sealed record JumpResponse(
+    UniverseView? Universe, long AtMs, MultiverseJobView? Job, string Outcome = "success", string? Detail = null, long? NpcId = null);
 
 /// <param name="ToMs">Instante pedido; vale o último gravado até ele. Depois de agora = viver o tempo que falta.</param>
 /// <param name="Enter">Falso: só abre a linha, sem ir para ela.</param>

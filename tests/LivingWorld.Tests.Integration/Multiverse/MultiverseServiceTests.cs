@@ -210,7 +210,7 @@ public class MultiverseServiceTests
     private static List<string> Describe(MultiverseHost host) => [.. host.Service.Universes().Select(u =>
         $"{u.Id} {u.ParentId} {u.Kind} {u.Name} {u.DivergeMs} {u.NowMs} {u.SimulatedToMs} {u.Seed} {u.Anchors} {u.IsCurrent} {string.Join(',', u.Position)}")];
 
-    private static string RepoRoot()
+    internal static string RepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(directory!.FullName, "LivingWorld.sln"))) directory = directory.Parent;

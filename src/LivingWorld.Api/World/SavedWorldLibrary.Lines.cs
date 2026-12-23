@@ -4,6 +4,7 @@ using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Api.World;
 
@@ -12,6 +13,9 @@ public sealed partial class SavedWorldLibrary
 {
     /// <summary>Avisado, com o <see cref="Gate"/> preso, depois de o mundo aberto ser gravado (o relógio do multiverso acompanha).</summary>
     public Action<Guid, WorldState>? Saved { get; set; }
+
+    /// <summary>O contexto de quem mexe no mundo aberto por fora do relógio: os eventos vão para a história dele.</summary>
+    internal TickContext ContextOf(WorldState world) => new(world, world.Rng, world.Scheduler, _sink);
 
     public SavedWorldInfo? Info(Guid id) { lock (Gate) return _info.GetValueOrDefault(id); }
 
@@ -83,6 +87,16 @@ public sealed partial class SavedWorldLibrary
         }
     }
 
+    /// <summary>O mundo de <paramref name="id"/> no último instante gravado até <paramref name="ms"/>, só para ler; nulo se não há.</summary>
+    public WorldState? LoadAt(Guid id, long ms)
+    {
+        lock (Gate)
+        {
+            var instant = Instants(id).LastOrDefault(i => i.Tick * WorldMillis.PerHour <= ms, (-1, default));
+            return instant.Tick < 0 ? null : Open(instant.Owner).Runner.LoadAt(instant.Tick);
+        }
+    }
+
     public void SaveDormant(Guid id, WorldState world, BufferingWorldEventSink sink)
     {
         lock (Gate)
@@ -108,7 +122,7 @@ public sealed partial class SavedWorldLibrary
 
     /// <summary>Troca o universo aberto por <paramref name="world"/>, já montado e vivido até a hora certa. O de antes é gravado e sai da
     /// memória; pausa e velocidade seguem como estavam (atravessar não é abrir outro save).</summary>
-    public void Switch(Guid id, WorldState world, WorldHost host, WorldClock clock)
+    public void Switch(Guid id, WorldState world, WorldHost host, WorldClock clock, BufferingWorldEventSink? arrivals = null)
     {
         lock (Gate)
         {
@@ -116,6 +130,7 @@ public sealed partial class SavedWorldLibrary
             Open(id);
             _current = id;
             host.Replace(world, clock);
+            foreach (var evt in arrivals?.DrainAll() ?? []) _sink.Record(evt); // o que aconteceu ao chegar é da história de lá
             Save(world);
             CloseIdleFiles();
         }

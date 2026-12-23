@@ -1,5 +1,6 @@
 {
   "atMs": "number",
+  "detail": "null",
   "done": "boolean",
   "entered": "boolean",
   "error": "string",
@@ -7,6 +8,7 @@
   "fromMs": "number",
   "jobId": "string",
   "npcId": "null",
+  "outcome": "string",
   "partial": "boolean",
   "progress": "number",
   "stage": "string",

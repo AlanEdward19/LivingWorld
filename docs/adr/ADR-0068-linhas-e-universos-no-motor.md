@@ -38,12 +38,16 @@ A resolução é sempre a cheia: não há segunda escala de detalhe para reconci
   queimada na saída e cunhada na chegada: a conta de cada universo fecha, e a diferença é o trânsito.
 - **É materializado sempre**: um viajante agregado perderia quem é.
 - Em casa ele consta como sumido; na volta retoma o próprio corpo, com a idade e as marcas do que viveu.
-- Queda no meio da travessia: sem chegada gravada, a pessoa volta à origem.
+- Queda no meio da travessia: sem a cápsula no registro, a pessoa volta à origem; com ela, a chegada se repete sem duplicar.
 
 **Rolagem.** Poder e artefato rolam no perfil `Dramático` contra a inércia: distância no tempo e peso dos fatos
 entre o destino e agora (o escrito em livro pesa mais). O sorteio usa um **stream próprio da travessia**, na origem.
 - *Falha*: não há linha; a pessoa fica e se fere. *Falha crítica*: fere o dobro e consome o meio. São distintas.
-- *Sucesso parcial*: chega, mas em outro instante e ferida. O admin não rola.
+- *Sucesso parcial*: chega ferida e, na volta no tempo, em outro instante (até `DriftDays`). O admin não rola.
+- **Meio**: poder com o efeito `multiverse.jump:<dias>` ou `multiverse.cross` (paga o custo e a confiabilidade dele antes), ou
+  objeto de `Multiverse.Artifacts` nas mãos. Sem meio, 403 e nada se gasta.
+- **NPC que atravessa sozinho**: o poder só deixa um pedido no mundo; o hospedeiro o atende na gravação do dia. A cápsula
+  espera no registro e a pessoa chega quando a história do destino é vivida até a hora dela.
 
 **Âncora e coleta.** Seguram: ser raiz ou universo próprio, estar aberto, ter viajante, **ser a casa de um viajante**
 (a ausência não solta a âncora: sempre há para onde voltar), ter linha viva saída dela, e ser fixado. Sem âncora a

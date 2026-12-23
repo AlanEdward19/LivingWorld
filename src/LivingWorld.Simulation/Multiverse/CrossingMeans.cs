@@ -1,0 +1,63 @@
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Opportunity;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Multiverse;
+
+/// <summary>Com o que alguém atravessa por conta própria: um poder manifestado ou um objeto que leva consigo.</summary>
+/// <param name="PowerId">O poder; nulo = o artefato.</param>
+/// <param name="Artifact">O objeto, quando não há poder.</param>
+/// <param name="ReachMs">Até quando para trás o meio alcança (nulo = sem limite, ou travessia para outro universo).</param>
+public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, long? ReachMs)
+{
+    /// <summary>O meio de <paramref name="npc"/>, ou nulo sem nenhum. O poder vem antes do objeto (não se gasta); entre poderes, o de
+    /// maior alcance.</summary>
+    public static CrossingMeans? Of(WorldState world, Npc npc, bool jump)
+    {
+        if (world.Multiverse is not { } state) return null;
+        CrossingMeans? best = null;
+        foreach (var opportunity in PowerOpportunityProvider.ApplicableTo(world, npc, world.CurrentDate.TotalHours))
+        {
+            if (jump && MultiverseMechanic.Jump.TryParse(opportunity.MechanicToken, out int days))
+            {
+                long reach = days * (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
+                if (best is null || reach > best.ReachMs) best = new CrossingMeans(opportunity.PowerId, null, reach);
+            }
+            else if (!jump && MultiverseMechanic.Cross.Accepts(opportunity.MechanicToken)) best ??= new CrossingMeans(opportunity.PowerId, null, null);
+        }
+        if (best is not null || !npc.IsCarrying) return best;
+        return state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == npc.CarriedResourceId && (jump ? a.Jump : a.Cross)) is { } artifact
+            ? new CrossingMeans(null, artifact, null) : null;
+    }
+
+    /// <summary>Usa o meio e rola contra a inércia. O poder passa pelo motor de poderes (custo, confiabilidade, modo de falha) e, se
+    /// falha ali, a travessia nem começa. O objeto que se gasta se gasta em qualquer resultado; a falha crítica o destrói sempre.</summary>
+    public Result<CrossingAttempt> Use(WorldState world, TickContext ctx, Npc npc, long? toMs)
+    {
+        if (PowerId is { } power)
+        {
+            var invoked = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, power, npc.Id);
+            if (invoked.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true)
+                return Result<CrossingAttempt>.Ok(new CrossingAttempt(invoked.Error.EndsWith(nameof(ResolutionResult.CriticalFailure), StringComparison.Ordinal)
+                    ? ResolutionResult.CriticalFailure : ResolutionResult.Failure, null, 0));
+            if (!invoked.IsSuccess) return Result<CrossingAttempt>.Fail(invoked.Error!);
+            var state = world.TouchMultiverse();
+            foreach (var request in state.Requests.Where(r => r.Npc == npc.Id).ToArray()) state.Answered(request); // o destino é o deste pedido
+        }
+        var attempt = CrossingRoll.Attempt(world, ctx, npc, toMs);
+        if (Artifact is { } artifact && (artifact.Consumed || attempt.Result == ResolutionResult.CriticalFailure))
+        {
+            var (resource, quantity) = npc.TakeCarried();
+            world.RecordResourceConsumed(new ResourceType(resource), 1);
+            if (quantity > 1) npc.PickUp(new ResourceType(resource), quantity - 1, quantity);
+        }
+        return Result<CrossingAttempt>.Ok(attempt);
+    }
+}
