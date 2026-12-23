@@ -85,7 +85,7 @@ public sealed class CityPurseSystem : ISimulationSystem
                 TopUp(world, ctx, city, open, reserve);
                 continue;
             }
-            if (quality > RenewAt) continue;
+            if (quality > RenewAt || world.Ground!.Builds.Exists(w => w.Building == barn.Value)) continue; // danificado, primeiro o reparo (ADR-0073)
             long stored = field.Barn + field.SeedReserve;
             long hours = (long)Math.Ceiling(stored / 1000.0 * rules.GranaryHoursPerThousand);
             if (hours <= 0) continue;

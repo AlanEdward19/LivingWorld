@@ -305,7 +305,8 @@ public static class SiteWork
     {
         if (site.Build is { } build)
         {
-            if (build.Kind != BuildKind.House) return Math.Max(0, build.Escrow - build.Reserve);
+            if (build.Kind is BuildKind.Workshop or BuildKind.Granary) return Math.Max(0, build.Escrow - build.Reserve); // #168: a cidade também guarda o jornal
+            if (build.Household == BuildWork.CityPays) return WorkMaterial.MeansOf(world, build); // ADR-0073: o reparo do que é da cidade
             // a casa guarda a reserva de cada morador e põe na obra metade do que passa dela (o resto é a vida que segue)
             int members = world.FindHousehold(new HouseholdId(build.Household))?.Members.Count ?? 1;
             long reserve = PavingDecision.DayWage(world) * world.StreetRules.SiteReserveDays * Math.Max(1, members);
@@ -501,13 +502,13 @@ public static class SiteWork
     /// fundador guardou (oficina). Falso sem mexer em nada se não tem.</summary>
     private static bool Pay(WorldState world, TickContext ctx, City city, WorkSite site, long due)
     {
-        if (site.Build is { Kind: not BuildKind.House } shop) // #168: a obra da cidade também guarda o jornal
+        if (site.Build is { Kind: BuildKind.Workshop or BuildKind.Granary } shop) // #168: a reforma do celeiro também guarda o jornal
         {
             if (shop.Escrow < due) return false;
             shop.Escrow -= due;
             return true;
         }
-        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, [house.Household], due);
+        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, WorkMaterial.PayersOf(house), due);
         return PavingDecision.PayFrom(world, ctx, city, site.Paving?.Payers ?? [], due);
     }
 }

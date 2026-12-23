@@ -95,9 +95,9 @@ public static class WorkSiteProjector
             TypeName = work.Kind == BuildKind.Granary ? "reforma do celeiro" : typeId is { } t ? names.BuildingType(t) : null, // #168
             Stalled = work.Stalled,
             Halt = HaltOf(world, site, work.Stalled, materialShort: work.MaterialShort),
-            Payer = work.Kind switch { BuildKind.House => "casa", BuildKind.Granary => "cidade", _ => "fundador" },
-            OwnerId = work.Owner,
-            HouseholdId = work.Household,
+            Payer = work.Kind == BuildKind.Workshop ? "fundador" : work.Household == BuildWork.CityPays ? "cidade" : "casa",
+            OwnerId = work.Owner == BuildWork.CityPays ? null : work.Owner,
+            HouseholdId = work.Household == BuildWork.CityPays ? null : work.Household,
             Crew = ValueList<long>.Of(work.Crew),
             Helpers = ValueList<long>.Of(work.Helpers),
             OnSite = OnSite(world, site, work.Crew, work.Helpers),

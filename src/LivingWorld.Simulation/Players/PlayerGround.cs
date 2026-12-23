@@ -85,6 +85,7 @@ public static class PlayerGround
             return null;
         }
 
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return null; // ADR-0073: voa por cima dele
         return BuildingIdAt(world, npc.CurrentLocation); // #398: o mesmo prédio de At, sem montar parede e porta (o alcance da conversa pergunta isto a cada vizinho)
     }
 
@@ -136,7 +137,7 @@ public static class PlayerGround
             return Result<Unit>.Fail(refusal);
         // AD-197u: a célula (1,5 m, 2,25 m²) comporta gente; só barra quando já está cheia (PlayerRules.CellCrowd)
         int crowd = CrowdAt(world, npc, to, floor, npc.Interior?.Building, out var someone);
-        if (crowd > 0 && crowd >= world.Players.CellCrowd) return Result<Unit>.Fail($"move: {someone!.Name} está ali");
+        if (crowd > 0 && crowd >= world.Players.CellCrowd) return Result<Unit>.Fail($"move: {PossessorLore.NameFor(world, npc, someone!)} está ali");
         return Result<Unit>.Ok(Unit.Value);
     }
 
