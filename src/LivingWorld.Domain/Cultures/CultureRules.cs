@@ -61,7 +61,7 @@ public sealed record CultureRules
 
     /// <summary>Cisão: a cidade cuja distância média (pontos) à referência da própria cultura passa de <see cref="SplitDistance"/> por
     /// <see cref="SplitYears"/> anos seguidos forma cultura nova, se tiver <see cref="SplitMinResidents"/> moradores.</summary>
-    public double SplitDistance { get; init; } = 6;
+    public double SplitDistance { get; init; } = 3;
     public int SplitYears { get; init; } = 5;
     public int SplitMinResidents { get; init; } = 20;
 
