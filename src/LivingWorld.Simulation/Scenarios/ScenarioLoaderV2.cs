@@ -84,6 +84,9 @@ public static class ScenarioLoaderV2
         // AD-183: costume de nome declarado (bloco opcional Naming); ausente = o sorteio por cultura
         var familyRules = LivingWorld.Simulation.Population.Naming.NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules);
         if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        // #183: a norma da família, a vida conjugal, o crime com a justiça e a herança, a invenção e a lavoura também são dado do período
+        var customs = PeriodCustoms.Load(System.Text.Json.Nodes.JsonNode.Parse(json)!, familyRules.Value!);
+        if (!customs.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(customs.Error!);
         // #309: o planeta declarado (Climate.Weather.Planet) impõe o calendário (dia solar, lunações no ano); sem planeta, o de sempre
         // (que é o que o planeta padrão impõe: 24 h, 12 meses de 30 dias)
         var calendar = definition.Climate?.Weather?.Planet is { } planet
@@ -98,7 +101,7 @@ public static class ScenarioLoaderV2
             economyRules: definition.Economy.Rules, economyCatalog: definition.Economy.Catalog,
             // Mesmos padrões de ScenarioRunner.Create (#112 D): sem eles o mundo carregado por JSON caía em FamilyRules.Disabled
             // (sem risco de parto nem pisos de concepção), PerfRules.Default implícito e ecologia vazia.
-            familyRules: familyRules.Value!, perfRules: ScenarioRunner.DefaultPerfRules,
+            familyRules: customs.Value!.Family, perfRules: ScenarioRunner.DefaultPerfRules,
             animalSpeciesRules: ScenarioRunner.DefaultAnimalSpeciesRules,
             plantSpeciesRules: ScenarioRunner.DefaultPlantSpeciesRules,
             biomeSeasonTemperatureRules: ScenarioRunner.DefaultBiomeSeasonTemperatureRules,
@@ -116,17 +119,12 @@ public static class ScenarioLoaderV2
             objectCatalog: definition.Objects,
             // #258: lavoura de ano agrícola ligada por padrão; o bloco opcional {"CropYear": {"Enabled": false}} a desliga (o mercado do bairro é abastecido
             // pelo trabalho da receita do local, o lote diário de antes, não por uma safra por ano)
-            agricultureRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["CropYear"]?["Enabled"]?.GetValue<bool>() == false
-                ? LivingWorld.Domain.Economy.AgricultureRules.Disabled : LivingWorld.Domain.Economy.AgricultureRules.Default,
+            agricultureRules: customs.Value!.Agriculture,
             // AD-135: água de rio e fonte ligada por padrão; o bloco opcional {"NaturalWater": {"Enabled": false}} desliga
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
-        // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
-        world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
-        // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
-        world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : LivingWorld.Domain.Crime.CrimeRules.Default);
+        world.UseInvention(customs.Value!.Invention); // AD-141: ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
+        world.UseCrime(customs.Value!.Crime); // AD-150: violência, justiça e herança ligadas por padrão; {"Crime": {"Enabled": false}} desliga
         // AD-160b: cérebro ligado por padrão, como o cenário de código (ScenarioRunner.Create); {"Brain": {"Enabled": false}} desliga
         world.UseBrain(System.Text.Json.Nodes.JsonNode.Parse(json)?["Brain"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Cognition.BrainRules.Default);
@@ -218,6 +216,11 @@ public static class ScenarioLoaderV2
                 seedTargets.Add((homeCity.Location, homeCity.Id));
             }
         }
+
+        // #183: a época começa sabendo o que declara (calçar, evitar filho, andar mais depressa); sem a lista, nada
+        var known = LivingWorld.Simulation.Emergence.KnownTechnologies.Load(json, definition.Emergence);
+        if (!known.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(known.Error!);
+        LivingWorld.Simulation.Emergence.KnownTechnologies.Seed(world, population.Culture, known.Value!);
 
         // As oficinas autoradas ocupam o terreno ANTES das casas semeadas: com a população já assentada o mapa pequeno
         // (presets 10x10 e 20x20) não tinha mais célula livre e o cenário falhava com "nenhuma célula livre".

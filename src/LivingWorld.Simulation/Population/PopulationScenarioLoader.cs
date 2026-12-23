@@ -93,18 +93,11 @@ public static class PopulationScenarioLoader
         // Opcional (AD-130): sem o campo o cenário herda ReproductionRules.Default (fecundidade natural de época).
         if (root["Reproduction"] is JsonObject reproductionNode)
         {
-            ReproductionRules? reproduction;
-            try
-            {
-                reproduction = reproductionNode.Deserialize<ReproductionRules>();
-            }
-            catch (System.Text.Json.JsonException ex)
-            {
-                return Result<PopulationScenarioData>.Fail($"Reproduction: {ex.Message}");
-            }
-
-            if (reproduction is null)
-                return Result<PopulationScenarioData>.Fail("Reproduction: objeto vazio");
+            // #183: por cima do padrão, como os outros blocos: o período diz só o que muda (o bloco inteiro continua valendo)
+            var declared = LivingWorld.Simulation.Scenarios.RuleBlock.Over(
+                reproductionNode, "Reproduction", ReproductionRules.Default, LivingWorld.Simulation.Scenarios.Epochs.Declared(root));
+            if (!declared.IsSuccess) return Result<PopulationScenarioData>.Fail(declared.Error!);
+            var reproduction = declared.Value!;
             var valid = reproduction.Validate();
             if (!valid.IsSuccess)
                 return Result<PopulationScenarioData>.Fail($"Reproduction.{valid.Error}");

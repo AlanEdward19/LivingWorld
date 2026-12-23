@@ -39,13 +39,19 @@ public static class DefaultPeriodSeeder
         BuildPayload(Presets.FirstOrDefault(p => p.Id == periodId) ?? throw new ArgumentException($"período desconhecido: {periodId}", nameof(periodId)));
 
     /// <summary>#252: períodos do menu que são só um arquivo de dados (<c>scenarios/periods/*.json</c>, embutido no assembly): id do período e do
-    /// arquivo. O motor não sabe de nenhum; o conteúdo (casal, casa, móveis) é todo do arquivo.</summary>
-    public static IReadOnlyList<string> DataPeriodIds { get; } = ["sandbox-casal"];
+    /// arquivo. O motor não sabe de nenhum; o conteúdo (casal, casa, móveis) é todo do arquivo. #183: a lista sai dos arquivos embutidos; pôr uma época
+    /// no catálogo é embutir o arquivo dela no projeto, sem tocar em código.</summary>
+    public static IReadOnlyList<string> DataPeriodIds { get; } = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceNames()
+        .Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal) && n.EndsWith(ResourceSuffix, StringComparison.Ordinal))
+        .Select(n => n[ResourcePrefix.Length..^ResourceSuffix.Length]).Order(StringComparer.Ordinal).ToList();
+
+    private const string ResourcePrefix = "period.";
+    private const string ResourceSuffix = ".json";
 
     /// <summary>O payload do período de dados (o arquivo embutido), ou nulo se o id não é um deles.</summary>
     public static string? DataPayloadFor(string periodId)
     {
-        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream($"period.{periodId}.json");
+        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream(ResourcePrefix + periodId + ResourceSuffix);
         if (stream is null) return null;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();

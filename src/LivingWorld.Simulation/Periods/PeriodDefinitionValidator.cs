@@ -52,6 +52,9 @@ public static class PeriodDefinitionValidator
 {
     public static Result<PeriodDefinition> Validate(string json)
     {
+        if (LivingWorld.Simulation.Scenarios.Epochs.Missing(json) is { } incomplete)
+            return Result<PeriodDefinition>.Fail(incomplete); // #183: o período que se diz inteiro e não é
+
         var mapResult = MapScenarioLoader.Load(json);
         if (!mapResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(mapResult.Error!);
@@ -92,6 +95,10 @@ public static class PeriodDefinitionValidator
         if (!emergenceResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(emergenceResult.Error!);
 
+        var knownResult = LivingWorld.Simulation.Emergence.KnownTechnologies.Load(json, emergenceResult.Value!);
+        if (!knownResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(knownResult.Error!);
+
         var ontogenyResult = LivingWorld.Simulation.Ontogeny.OntogenyScenarioLoader.Load(json);
         if (!ontogenyResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(ontogenyResult.Error!);
@@ -113,6 +120,11 @@ public static class PeriodDefinitionValidator
         var theftResult = LivingWorld.Simulation.Scenarios.WorldRulesScenarioLoader.LoadTheft(json);
         if (!theftResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(theftResult.Error!);
+
+        var customsResult = LivingWorld.Simulation.Scenarios.PeriodCustoms.Load(
+            System.Text.Json.Nodes.JsonNode.Parse(json)!, LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultFamilyRules);
+        if (!customsResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(customsResult.Error!);
 
         var population = populationResult.Value!;
         var dynamics = dynamicsResult.Value!;

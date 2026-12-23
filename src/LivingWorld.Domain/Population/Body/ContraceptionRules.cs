@@ -14,5 +14,10 @@ public sealed record ContraceptionRules
     public double UseShare { get; init; } = 0.5;
     public int DesiredChildren { get; init; } = 2;
 
+    /// <summary>#183: idade até a qual a usuária adia o primeiro filho (protegida mesmo sem os <see cref="DesiredChildren"/>). Nulo = não adia: só
+    /// se protege depois de ter os filhos que quer (o de antes, e o do mundo gravado sem o campo).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? PostponeUntilAgeYears { get; init; }
+
     public static ContraceptionRules Default { get; } = new();
 }

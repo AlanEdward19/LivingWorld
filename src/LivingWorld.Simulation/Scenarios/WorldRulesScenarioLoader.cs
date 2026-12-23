@@ -42,12 +42,17 @@ public static class WorldRulesScenarioLoader
                 if (duration < 1) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].DurationDays: deve ser >= 1");
                 if (immunity < 0) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].ImmunityDays: não pode ser negativo");
                 if (profiles.Any(p => p.Id == id)) return Result<DiseaseRules>.Fail($"Disease.Diseases: id {id} duplicado");
-                profiles.Add(new DiseaseProfile(id, contagion, lethality, duration, immunity));
+                // #183: o resto do perfil (via, incubação, fonte do ambiente, idade, estação…) também é dado do período
+                var profile = RuleBlock.Over(o, $"Disease.Diseases[{id}]", new DiseaseProfile(id, contagion, lethality, duration, immunity), Epochs.Declared(o.Root));
+                if (!profile.IsSuccess) return Result<DiseaseRules>.Fail(profile.Error!);
+                profiles.Add(profile.Value!);
             }
         }
 
         if (enabled && profiles.Count == 0) return Result<DiseaseRules>.Fail("Disease.Diseases: ligado exige ao menos uma doença");
-        return Result<DiseaseRules>.Ok(new DiseaseRules(enabled, profiles, threshold, chance));
+        var rest = (JsonObject)block.DeepClone();
+        rest.Remove("Diseases");
+        return RuleBlock.Over(rest, "Disease", new DiseaseRules(enabled, profiles, threshold, chance), Epochs.Declared(block.Root));
     }
 
     public static Result<ClimateRules> LoadClimate(string json)
