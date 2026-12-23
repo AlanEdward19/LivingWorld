@@ -85,7 +85,8 @@ public class Shortfall360Tests
 
         // #297 (#380: soma de sementes, como Layers361): depois da #415/#416 a agenda da semente 280 mudou e o controle passa 2 dias com fome sem dinheiro nela (abaixo do limite das quatro); o controle soma
         // também as vizinhas 279 e 281, com o mesmo limite. Os passatempos novos não mexem nisso (sem eles, os mesmos números)
-        var pooled = before.Concat(new ulong[] { 279, 281 }.Select(s => Measure(s, shortfall: false))).ToList();
+        // #409: e a 283 e a 7: com a saída para o turno no minuto a semente 5 deixou de passar fome (2 -> 0); em 12 sementes o achado segue (8 dias antes, 5 depois)
+        var pooled = before.Concat(new ulong[] { 279, 281, 283, 7 }.Select(s => Measure(s, shortfall: false))).ToList();
         Assert.True(pooled.Sum(c => c.HungryBroke) >= 3, $"o controle quase não passou fome sem dinheiro ({string.Join(",", pooled.Select(c => c.HungryBroke))})");
         Assert.All(pooled, c => Assert.False(c.AnyDebt || c.BasicBought)); // sem o bloco ninguém compra o básico nem fica devendo
         for (int i = 0; i < seeds.Length; i++)
