@@ -219,6 +219,22 @@ public sealed class PossessionPursuit954Tests
     }
 
     [Fact]
+    public void Being_kidnapped_on_the_way_ends_the_walk()
+    {
+        var a = Scene(7);
+        var s = React(a);
+        a.Fast(500);
+        var hold = a.Other.CurrentLocation;
+        a.World.Crime!.AddCaptivity(new LivingWorld.Simulation.Crime.Captivity { Victim = a.Other.Id.Value, Offender = a.Hero.Id.Value, HoldX = hold.X, HoldY = hold.Y });
+        a.Fast(20_000);
+        Assert.Equal(["vigilia"], Ends(a));
+        Assert.True(s.Vigil);
+        Assert.Empty(Blows(a));
+        Assert.Equal(hold, a.Other.CurrentLocation);
+        Assert.Null(a.Other.BodyTask);
+    }
+
+    [Fact]
     public void The_walk_survives_the_save_and_the_same_seed_gives_the_same_world()
     {
         var a = Scene(7);

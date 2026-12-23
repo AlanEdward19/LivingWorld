@@ -38,8 +38,11 @@ public static class PossessionPursuit
 
     /// <summary>Pode largar o que faz e ir: acordado, por perto, sem ninguém que o conduza, prenda ou espere noutro lugar.</summary>
     private static bool Free(WorldState world, Npc npc) =>
-        npc.ControllerId is null && CallingHelp.CanHelp(world, npc) && !Visits.Holds(world, npc) && !HomeHaulTrip.Holds(world, npc)
-        && world.Crime?.CaptivityOf(npc.Id.Value) is null;
+        Able(world, npc) && !Visits.Holds(world, npc) && !HomeHaulTrip.Holds(world, npc);
+
+    /// <summary>Segue senhor do próprio corpo: o que muda no meio da caminhada (adormecido, conduzido, sequestrado, fora da cidade) a encerra.</summary>
+    private static bool Able(WorldState world, Npc npc) =>
+        npc.ControllerId is null && CallingHelp.CanHelp(world, npc) && world.Crime?.CaptivityOf(npc.Id.Value) is null;
 
     private static void Confronted(TickContext ctx, Npc observer, Npc body, string how) =>
         ctx.LogEvent(WorldEventKind.PossessionConfronted, $"{observer.Id.Value}|{body.Id.Value}|{how}", PossessionSystem.SystemName);
@@ -69,7 +72,7 @@ public static class PossessionPursuit
 
         if (observer.BodyTask is not { Action: Action } task || task.StartedAtMs != startedMs) return; // outra coisa interrompeu a caminhada: fica a vigia
         if (body is not { IsAlive: true } || body.City != observer.City || LivingWorld.Simulation.Careers.CareerWork.IsAway(world, body)
-            || observer.ControllerId is not null || LivingWorld.Simulation.Careers.CareerWork.IsAway(world, observer))
+            || !Able(world, observer))
         {
             GiveUp(world, ctx, observer, body, now);
             return;
