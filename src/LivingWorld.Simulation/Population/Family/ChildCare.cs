@@ -17,21 +17,30 @@ namespace LivingWorld.Simulation.Population.Family;
 
 /// <summary>Quem cuida da criança pequena (#201): ao sair de casa decide levá-la ou deixá-la, e a leva de verdade — o peso dela entra na carga
 /// e no passo (<see cref="Mobility.LoadFactor"/>, <c>PersonalCarry.RoomOf</c>), ela anda com quem a leva e bebe e come do que ele tem à mão.
-/// Tudo na saída, na chegada e no despertar dela: nenhuma varredura. Só no mundo em que a despensa fica em casa (a carga pessoal).</summary>
+/// Tudo na saída, na chegada e no despertar dela: nenhuma varredura. Só no mundo em que a despensa fica em casa (a carga pessoal) e fora do
+/// sandbox (o corpo com o catálogo de necessidades tem os cuidados dele): lá nada desta regra vale, nem o leite com hora marcada.</summary>
 public static class ChildCare
 {
     public static SmallChildRules? RulesOf(WorldState world) =>
-        world.InventionOn && world.InventionRules!.PantryNeedsPresence && world.EconomyRules.Enabled ? world.FamilyRules.SmallChild : null;
+        world.InventionOn && world.InventionRules!.PantryNeedsPresence && world.EconomyRules.Enabled && world.ObjectCatalog?.Needs is null ? world.FamilyRules.SmallChild : null;
 
     private static bool IsSmall(WorldState world, SmallChildRules rules, Npc npc) => npc.AgeYears(world.CurrentDate) < rules.UntilAgeYears;
 
     private static Household? HomeOf(WorldState world, Npc npc) => npc.Household is { } h ? world.FindHousehold(h) : null;
 
+    /// <summary>Está em casa: na célula da família ou noutra da planta (o corpo do jogador anda pelos cômodos).</summary>
+    private static bool AtHome(WorldState world, Npc npc, Household home) =>
+        npc.CurrentLocation == home.Location || (npc.Household == home.Id && LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.AtHomeIndoors(world, npc));
+
+    /// <summary>Um ao alcance do outro: na mesma célula ou os dois dentro da mesma casa.</summary>
+    internal static bool Together(WorldState world, Npc a, Npc b) =>
+        a.CurrentLocation == b.CurrentLocation || (a.Household == b.Household && HomeOf(world, a) is { } home && AtHome(world, a, home) && AtHome(world, b, home));
+
     /// <summary>Alguém da casa que fica: com idade, de pé, em casa e sem estar de saída.</summary>
     private static bool MinderStays(WorldState world, SmallChildRules rules, Household home, Npc leaving)
     {
         for (int i = 0; i < home.Members.Count; i++)
-            if (home.Members[i] is var id && id != leaving.Id && world.FindNpc(id) is { IsAlive: true } m && m.CurrentLocation == home.Location && m.CurrentAction != ActionType.Travel
+            if (home.Members[i] is var id && id != leaving.Id && world.FindNpc(id) is { IsAlive: true } m && AtHome(world, m, home) && m.CurrentAction != ActionType.Travel
                 && m.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears && !SickBehavior.IsBedridden(world, m.Id)) return true;
         return false;
     }
@@ -40,7 +49,7 @@ public static class ChildCare
     {
         child = null!;
         if (id == leaving.Id || world.FindNpc(id) is not { IsAlive: true, CarriedBy: null, ControlledAction: null } found || !IsSmall(world, rules, found)
-            || found.CurrentLocation != home.Location || found.CurrentAction == ActionType.Travel) return false;
+            || !AtHome(world, found, home) || found.CurrentAction == ActionType.Travel) return false;
         child = found;
         return true;
     }
@@ -49,7 +58,7 @@ public static class ChildCare
     internal static bool WouldBeAlone(WorldState world, Npc npc)
     {
         if (RulesOf(world) is not { } rules || npc.ControlledAction is not null || npc.ExtraNeeds is not null || npc.CarriedBy is not null
-            || HomeOf(world, npc) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location || home.PendingRelocationCity is not null
+            || HomeOf(world, npc) is not { IsHomeless: false } home || !AtHome(world, npc, home)
             || home.Members.Count < 2 || npc.AgeYears(world.CurrentDate) < rules.MinderFromAgeYears) return false;
         for (int i = 0; i < home.Members.Count; i++)
             if (StaysBehind(world, rules, home, npc, home.Members[i], out _)) return !MinderStays(world, rules, home, npc);
@@ -83,12 +92,80 @@ public static class ChildCare
             if (!takes) { LeftAlone(world, ctx, rules, child, away, now); continue; }
             (taken ??= []).Add(child.Id.Value);
             grams += weight;
+        }
+        if (taken is not null) PickUp(world, npc, taken, grams, now);
+    }
+
+    private static void PickUp(WorldState world, Npc npc, List<long> taken, int grams, long now)
+    {
+        taken.Sort();
+        foreach (long id in taken)
+        {
+            if (world.FindNpc(new NpcId(id)) is not { } child) continue;
+            if (child.CurrentLocation != npc.CurrentLocation) child.MoveTo(npc.CurrentLocation, now); // do quarto para a porta
             child.SetCarriedBy(npc.Id.Value);
         }
-        if (taken is null) return;
-        taken.Sort();
         npc.SetArms(new ArmsLoad(taken, grams));
         world.InventionTally.ChildrenTaken += taken.Count;
+    }
+
+    // ---------------------------------------------------------------- mudança de cidade
+
+    /// <summary>Quem busca as pequenas para a mudança: com idade, de pé e dono de si; quem já está em casa antes, depois o de menor id.</summary>
+    private static Npc? MoverOf(WorldState world, SmallChildRules rules, Household home)
+    {
+        Npc? best = null;
+        bool bestHome = false;
+        foreach (var id in home.Members)
+        {
+            if (world.FindNpc(id) is not { IsAlive: true, ControlledAction: null, CarriedBy: null } m || m.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears
+                || SickBehavior.IsBedridden(world, id) || world.Crime?.CaptivityOf(id.Value) is not null) continue;
+            bool here = AtHome(world, m, home);
+            if (best is null || (here && !bestHome) || (here == bestHome && m.Id.Value < best.Id.Value)) (best, bestHome) = (m, here);
+        }
+        return best;
+    }
+
+    private static bool Waits(WorldState world, SmallChildRules rules, Npc? child) =>
+        child is { IsAlive: true, CarriedBy: null, ControlledAction: null } && IsSmall(world, rules, child) && world.Crime?.CaptivityOf(child.Id.Value) is null;
+
+    /// <summary>Para onde <paramref name="npc"/> vai na mudança da casa para <paramref name="city"/>: a pequena espera que a busquem (nulo), quem a
+    /// busca passa antes em casa, e os outros seguem. Sem ninguém que a leve, ela vai como der.</summary>
+    internal static CellCoord? MovingTo(WorldState world, Npc npc, Household home, CellCoord city)
+    {
+        if (RulesOf(world) is not { } rules || home.IsHomeless || npc.CarriedBy is not null || npc.CurrentLocation == city) return city;
+        if (IsSmall(world, rules, npc)) return MoverOf(world, rules, home) is null ? city : null;
+        if (AtHome(world, npc, home) || npc.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears) return city;
+        foreach (var id in home.Members)
+            if (id != npc.Id && world.FindNpc(id) is { } child && Waits(world, rules, child) && AtHome(world, child, home))
+                return MoverOf(world, rules, home)?.Id == npc.Id ? home.Location : city;
+        return city;
+    }
+
+    /// <summary>A casa ainda tem pequena para trás e quem a busque? Então a mudança não se completa.</summary>
+    internal static bool LeavesSmallBehind(WorldState world, Household home, CellCoord city)
+    {
+        if (RulesOf(world) is not { } rules || home.IsHomeless) return false;
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { } child && Waits(world, rules, child) && child.CurrentLocation != city) return MoverOf(world, rules, home) is not null;
+        return false;
+    }
+
+    /// <summary>Saiu de casa para a cidade nova: leva todas as pequenas que ainda estão nela. Ninguém fica, então não há risco a pesar, e o peso
+    /// de todas alonga o passo.</summary>
+    internal static void TakeAllOnMove(WorldState world, Npc npc, long now)
+    {
+        if (RulesOf(world) is not { } rules || HomeOf(world, npc) is not { IsHomeless: false } home || !AtHome(world, npc, home) || npc.ControlledAction is not null
+            || npc.CarriedBy is not null || npc.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears) return;
+        List<long>? taken = null;
+        int grams = 0;
+        foreach (var id in home.Members)
+            if (id != npc.Id && world.FindNpc(id) is { } child && Waits(world, rules, child) && AtHome(world, child, home))
+            {
+                (taken ??= []).Add(id.Value);
+                grams += GramsOf(world, rules, child);
+            }
+        if (taken is not null) PickUp(world, npc, taken, grams, now);
     }
 
     /// <summary>O que pesa em deixá-la: as horas só pela idade, a sede e a fome que apertam antes da volta e o leite que sai junto.</summary>
@@ -125,19 +202,63 @@ public static class ChildCare
         if (child.CarriedBy is not { } id) return null;
         if (world.FindNpc(new NpcId(id)) is { IsAlive: true, Arms: { } arms } carrier && arms.Children.Contains(child.Id.Value)
             && carrier.Household == child.Household && carrier.CurrentLocation == child.CurrentLocation
-            && !(HomeOf(world, child) is { IsHomeless: false } home && home.Location == child.CurrentLocation && carrier.CurrentAction != ActionType.Travel)) return carrier;
-        child.SetCarriedBy(null);
+            && !(HomeOf(world, child) is { IsHomeless: false } home && AtHome(world, child, home) && carrier.CurrentAction != ActionType.Travel)) return carrier;
+        Release(world, child);
         return null;
     }
 
-    /// <summary>Quem leva andou até <paramref name="cell"/>: as pequenas foram junto; em casa, descem do colo.</summary>
-    internal static void OnMoved(WorldState world, Npc npc, CellCoord cell, long tick, HashSet<CellCoord>? occupancy)
+    /// <summary>Desfaz o vínculo dos dois lados: quem a levava deixa de carregar o peso dela, e as que <paramref name="npc"/> levava ficam onde estão.</summary>
+    internal static void Release(WorldState world, Npc npc)
+    {
+        if (npc.CarriedBy is { } id)
+        {
+            npc.SetCarriedBy(null);
+            if (world.FindNpc(new NpcId(id)) is { Arms: not null } carrier) Settle(world, carrier);
+        }
+        if (npc.Arms is not { } arms) return;
+        foreach (long child in arms.Children)
+            if (world.FindNpc(new NpcId(child)) is { } held && held.CarriedBy == npc.Id.Value) held.SetCarriedBy(null);
+        npc.SetArms(null);
+    }
+
+    /// <summary>Confere os braços contra quem está mesmo neles (morte, sequestro, separação): o peso é só o das que ficaram.</summary>
+    private static void Settle(WorldState world, Npc carrier)
+    {
+        if (carrier.Arms is not { } arms) return;
+        List<long>? kept = null;
+        int grams = 0;
+        foreach (long id in arms.Children)
+            if (world.FindNpc(new NpcId(id)) is { IsAlive: true } child && child.CarriedBy == carrier.Id.Value)
+            {
+                (kept ??= []).Add(id);
+                grams += world.FamilyRules.SmallChild is { } rules ? GramsOf(world, rules, child) : 0;
+            }
+        if (kept?.Count != arms.Children.Count) carrier.SetArms(kept is null ? null : new ArmsLoad(kept, grams));
+    }
+
+    /// <summary>Quem decidiu outra coisa com pequenas nos braços: em casa (a saída que não aconteceu, ou outra que começa) elas descem; fora, o
+    /// peso é o das que ainda estão com ele.</summary>
+    internal static void OnDecided(WorldState world, Npc carrier)
+    {
+        if (HomeOf(world, carrier) is { IsHomeless: false } home && AtHome(world, carrier, home)) Release(world, carrier);
+        else Settle(world, carrier);
+    }
+
+    /// <summary>Quem leva andou de <paramref name="from"/> até <paramref name="cell"/>: as pequenas que estavam com ele foram junto; em casa, descem
+    /// do colo. A que já não estava ali (sequestrada, separada) fica onde está.</summary>
+    internal static void OnMoved(WorldState world, Npc npc, CellCoord from, CellCoord cell, long tick, HashSet<CellCoord>? occupancy)
     {
         if (npc.Arms is not { } arms) return;
-        bool home = HomeOf(world, npc) is { } h && h.Location == cell;
+        bool home = HomeOf(world, npc) is { } h && AtHome(world, npc, h), parted = false;
         foreach (long id in arms.Children)
         {
             if (world.FindNpc(new NpcId(id)) is not { IsAlive: true } child || child.CarriedBy != npc.Id.Value) continue;
+            if (child.CurrentLocation != from)
+            {
+                child.SetCarriedBy(null);
+                parted = true;
+                continue;
+            }
             if (child.Household == npc.Household)
             {
                 LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.StepOutFor(world, child, cell);
@@ -146,15 +267,18 @@ public static class ChildCare
             }
             if (!home && child.Household == npc.Household) continue;
             child.SetCarriedBy(null);
-            if (home && child.CurrentAction == ActionType.Sleep) PutToBed(world, child, tick);
+            if (home && child.CurrentAction == ActionType.Sleep) PutToBed(world, child, npc, tick);
         }
         if (home) npc.SetArms(null);
+        else if (parted) Settle(world, npc);
     }
 
-    /// <summary>Chegou dormindo: o sono do colo conta. Se já passou do que a cama de casa pede, acaba aqui; senão segue nela até lá.</summary>
-    private static void PutToBed(WorldState world, Npc child, long tick)
+    /// <summary>Chegou dormindo: come e bebe antes da cama se o sono passaria da hora, e o sono do colo conta. Se já passou do que a cama de
+    /// casa pede, acaba aqui; senão segue nela até lá.</summary>
+    private static void PutToBed(WorldState world, Npc child, Npc carrier, long tick)
     {
         long rested = child.ActionStartedAtTick + ObjectUse.DurationHours(world, child, ActionType.Sleep, world.ActionCatalog);
+        Feed(world, child, carrier, tick, Math.Max(0, rested - tick));
         if (tick < rested)
         {
             world.ReplaceNpcWake(child.Id.Value, rested); // o despertar marcado no caminho era o do sono fora da cama
@@ -182,16 +306,20 @@ public static class ChildCare
     /// <summary>O despertar da pequena no colo: bebe e come com quem a leva e volta a dormir ou fica quieta. Devolve a ação.</summary>
     internal static ActionType Held(WorldState world, Npc child, Npc carrier, long now)
     {
-        Feed(world, child, carrier, now);
         bool tired = 100 - child.SleepAt(now) > world.NeedsRules.MealTimeDeficit;
-        return tired || (child.CurrentAction == ActionType.Sleep && child.SleepAt(now) < 90) ? ActionType.Sleep : ActionType.Idle;
+        var next = tired || (child.CurrentAction == ActionType.Sleep && child.SleepAt(now) < 90) ? ActionType.Sleep : ActionType.Idle;
+        Feed(world, child, carrier, now, next == ActionType.Sleep ? ObjectUse.DurationHours(world, child, ActionType.Sleep, world.ActionCatalog) : 0);
+        return next;
     }
 
-    /// <summary>Na hora da refeição e do copo: o peito, a água da célula, a carga de quem leva, a ração do trabalho dele.</summary>
-    private static void Feed(WorldState world, Npc child, Npc carrier, long now)
+    /// <summary>Na hora da refeição e do copo, ou antes de um sono de <paramref name="asleepHours"/> que passaria dela (com apetite): o peito,
+    /// a água da célula, a carga de quem leva, a despensa ao alcance, a ração do trabalho dele.</summary>
+    private static void Feed(WorldState world, Npc child, Npc carrier, long now, long asleepHours)
     {
-        int line = 100 - world.NeedsRules.MealTimeDeficit;
-        bool thirsty = child.ThirstAt(now) <= line, hungry = child.HungerAt(now) <= line;
+        int line = 100 - world.NeedsRules.MealTimeDeficit, appetite = 100 - LivingWorld.Simulation.Invention.PersonalCarry.AppetiteDeficit;
+        int thirst = child.ThirstAt(now), hunger = child.HungerAt(now);
+        bool thirsty = thirst <= line || (thirst <= appetite && thirst - world.NeedsRules.ThirstDecayPerHour * asleepHours <= line);
+        bool hungry = hunger <= line || (hunger <= appetite && hunger - world.NeedsRules.HungerDecayPerHour * asleepHours <= line);
         if (!thirsty && !hungry) return;
         if (Lactation.TryNurse(world, child, now))
         {
@@ -228,7 +356,7 @@ public static class ChildCare
     private static bool MinderHere(WorldState world, SmallChildRules rules, Household home, Npc child)
     {
         for (int i = 0; i < home.Members.Count; i++)
-            if (home.Members[i] is var id && id != child.Id && world.FindNpc(id) is { IsAlive: true } m && m.CurrentLocation == child.CurrentLocation
+            if (home.Members[i] is var id && id != child.Id && world.FindNpc(id) is { IsAlive: true } m && Together(world, m, child)
                 && m.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears) return true;
         return false;
     }

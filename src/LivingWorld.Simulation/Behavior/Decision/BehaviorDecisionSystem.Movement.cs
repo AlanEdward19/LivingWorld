@@ -113,7 +113,8 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Wardrobe is not null && LeavesHome(world, npc, step) && !LeavesHome(world, npc, npc.CurrentLocation))
             LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, world.CurrentDate.TotalMilliseconds, to: step);
         if (npc.Wardrobe is not null && LivingWorld.Simulation.Objects.Wardrobe.StaysInFromCold(world, npc, npc.CurrentLocation, step)) return; // #388: sem agasalho, fica no abrigo
+        var from = npc.CurrentLocation;
         MoveTracked(npc, step, tick, occupancy);
-        if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, step, tick, occupancy); // #201
+        if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, step, tick, occupancy); // #201
     }
 }

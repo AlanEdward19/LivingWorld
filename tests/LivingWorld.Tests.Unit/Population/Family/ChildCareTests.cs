@@ -1,15 +1,18 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Population.Family;
 
@@ -25,8 +28,8 @@ public class ChildCareTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private static (WorldState World, WorldClock Clock) Create(SmallChildRules? rules, ulong seed = 7) =>
-        ScenarioRunner.Create(seed, familyRules: ScenarioRunner.DefaultFamilyRules with { SmallChild = rules });
+    private static (WorldState World, WorldClock Clock) Create(SmallChildRules? rules, ulong seed = 7, ObjectCatalog? objects = null) =>
+        ScenarioRunner.Create(seed, familyRules: ScenarioRunner.DefaultFamilyRules with { SmallChild = rules }, objectCatalog: objects);
 
     private static TickContext Ctx(WorldState world, Sink? sink = null) => new(world, world.Rng, world.Scheduler, sink ?? new Sink());
 
@@ -43,9 +46,10 @@ public class ChildCareTests
     }
 
     /// <summary>Uma casa só com a mãe e a criança de <paramref name="childAge"/> anos (12 kg), e o destino a algumas horas dali.</summary>
-    private static (WorldState World, Household Home, Npc Mother, Npc Child, CellCoord Far) House(SmallChildRules? rules, int childAge = 1, double weight = 12)
+    private static (WorldState World, Household Home, Npc Mother, Npc Child, CellCoord Far) House(
+        SmallChildRules? rules, int childAge = 1, double weight = 12, ObjectCatalog? objects = null, WorldState? inWorld = null)
     {
-        var (world, _) = Create(rules);
+        var world = inWorld ?? Create(rules, objects: objects).World;
         var at = world.Households.First(h => !h.IsEmpty).Location;
         var mother = Person(world, Sex.Female, 30, null, at);
         var home = new Household(world.NextHouseholdIdAndAdvance(), at, mother.Id, [mother.Id],
@@ -61,8 +65,9 @@ public class ChildCareTests
 
     private static void Arrive(WorldState world, Npc who, CellCoord at)
     {
+        var from = who.CurrentLocation;
         who.MoveTo(at, world.CurrentDate.TotalHours);
-        ChildCare.OnMoved(world, who, at, world.CurrentDate.TotalHours, null);
+        ChildCare.OnMoved(world, who, from, at, world.CurrentDate.TotalHours, null);
     }
 
     [Fact]
@@ -215,13 +220,15 @@ public class ChildCareTests
     }
 
     [Fact]
-    public void The_scenario_of_the_file_reaches_the_world()
+    public void The_scenario_of_the_file_reaches_the_world() => Assert.Equal(6, FromFile("""{"UntilAgeYears": 6}""").FamilyRules.SmallChild!.UntilAgeYears);
+
+    private static WorldState FromFile(string smallChild)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(dir!.FullName, "LivingWorld.sln"))) dir = dir.Parent;
         string json = File.ReadAllText(Path.Combine(dir.FullName, "scenarios", "test-civilization.json"));
-        json = json[..json.LastIndexOf('}')] + ", \"SmallChild\": {\"UntilAgeYears\": 6}}";
-        Assert.Equal(6, ScenarioLoaderV2.LoadWorld(json).Value.World.FamilyRules.SmallChild!.UntilAgeYears);
+        json = json[..json.LastIndexOf('}')] + $", \"SmallChild\": {smallChild}}}";
+        return ScenarioLoaderV2.LoadWorld(json).Value.World;
     }
 
     [Fact]
@@ -233,6 +240,228 @@ public class ChildCareTests
         mother.Die(world.CurrentDate);
         Assert.Null(ChildCare.CarrierOf(world, child));
         Assert.Null(child.CarriedBy);
+    }
+
+    /// <summary>Outra célula da planta da mesma casa: a cozinha de quem dorme no quarto.</summary>
+    private static CellCoord AnotherRoom(WorldState world, Household home)
+    {
+        var building = world.Buildings.First(b => b.Position is not null);
+        var origin = building.Position!.Value;
+        home.MoveIn(building.Id, origin);
+        for (int x = 0; x < 40; x++)
+            for (int y = 0; y < 40; y++)
+                if ((x, y) != (0, 0) && BuildingLayoutCache.Of(building).CoversGround(new CellCoord(x, y))) return new CellCoord(origin.X + x, origin.Y + y);
+        throw new InvalidOperationException("casa de uma célula só");
+    }
+
+    [Fact]
+    public void A_carer_in_another_room_of_the_house_is_at_home()
+    {
+        var (world, home, mother, child, _) = House(SmallChildRules.Default);
+        var kitchen = AnotherRoom(world, home);
+        long now = world.CurrentDate.TotalHours;
+        child.MoveTo(home.Location, now);
+        mother.MoveTo(kitchen, now);
+        child.SetHunger(100, now);
+        child.SetThirst(28, now);
+        Assert.True(ChildCare.SomeoneServes(world, home, child, now));
+        Assert.True(ChildCare.CryWakes(world, home, child));
+
+        // quem sai deixando a mãe na cozinha não deixa a pequena só
+        var father = Person(world, Sex.Male, 32, home, home.Location);
+        Assert.False(ChildCare.WouldBeAlone(world, father));
+        mother.MoveTo(new CellCoord(home.Location.X + 60, home.Location.Y), now);
+        Assert.True(ChildCare.WouldBeAlone(world, father));
+        // e quem sai da cozinha leva a pequena do quarto
+        father.MoveTo(kitchen, now);
+        Leave(world, father, new CellCoord(home.Location.X + 60, home.Location.Y), stay: 9);
+        Assert.Equal(father.Id.Value, child.CarriedBy);
+        Assert.Equal(kitchen, child.CurrentLocation);
+    }
+
+    [Fact]
+    public void The_nursing_mother_in_another_room_gives_milk_and_the_one_away_does_not()
+    {
+        bool Milk(bool away)
+        {
+            var (world, home, mother, child, far) = House(SmallChildRules.Default, childAge: 0, weight: 5);
+            var kitchen = AnotherRoom(world, home);
+            long now = world.CurrentDate.TotalHours;
+            mother.SetReproduction(new LivingWorld.Domain.Population.Body.ReproductiveState(LastBirthTick: now - 24));
+            child.MoveTo(home.Location, now);
+            mother.MoveTo(away ? far : kitchen, now);
+            child.SetGestationAtBirth(280);
+            Assert.NotNull(LivingWorld.Simulation.Health.Lactation.FindCaregiver(world, child, now));
+            return LivingWorld.Simulation.Health.Lactation.TryNurse(world, child, now);
+        }
+        Assert.True(Milk(away: false));
+        Assert.False(Milk(away: true));
+    }
+
+    [Fact]
+    public void A_kidnapped_child_leaves_the_arms_and_stays_in_captivity_when_the_mother_walks()
+    {
+        var (world, _, mother, child, far) = House(SmallChildRules.Default);
+        if (world.Crime is null) world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        var den = new CellCoord(far.X, far.Y + 9);
+        var captor = Person(world, Sex.Male, 35, null, den);
+        var jail = new Household(world.NextHouseholdIdAndAdvance(), den, captor.Id, [captor.Id], new Dictionary<ResourceType, long>());
+        world.AddHousehold(jail);
+        captor.JoinHousehold(jail.Id);
+        Leave(world, mother, far, stay: 9);
+        Arrive(world, mother, far);
+        Assert.NotNull(mother.Arms);
+
+        LivingWorld.Simulation.Crime.Kidnapping.Abduct(world, Ctx(world), captor, child, "posse", 0, world.Rng.OneShot("k"));
+        Assert.Null(child.CarriedBy);
+        Assert.Null(mother.Arms); // sem o peso de quem já não está ali
+        Arrive(world, mother, new CellCoord(far.X + 3, far.Y));
+        Assert.Equal(den, child.CurrentLocation);
+    }
+
+    [Fact]
+    public void Who_is_no_longer_beside_the_carrier_is_not_dragged_along()
+    {
+        var (world, _, mother, child, far) = House(SmallChildRules.Default);
+        Leave(world, mother, far, stay: 9);
+        Arrive(world, mother, far);
+        var elsewhere = new CellCoord(far.X, far.Y + 5);
+        child.MoveTo(elsewhere, world.CurrentDate.TotalHours);
+        Arrive(world, mother, new CellCoord(far.X + 3, far.Y));
+        Assert.Equal(elsewhere, child.CurrentLocation);
+        Assert.Null(child.CarriedBy);
+        Assert.Null(mother.Arms);
+    }
+
+    [Fact]
+    public void A_departure_that_never_happened_leaves_no_weight_in_the_arms()
+    {
+        var (world, _, mother, child, far) = House(SmallChildRules.Default);
+        long room = PersonalCarry.RoomOf(world, mother).WeightG;
+        Leave(world, mother, far, stay: 9);
+        Assert.True(PersonalCarry.RoomOf(world, mother).WeightG < room);
+        mother.SetCurrentAction(ActionType.Eat, world.CurrentDate.TotalHours); // ficou para comer
+
+        Assert.Null(ChildCare.CarrierOf(world, child)); // a criança acorda primeiro
+        Assert.Null(mother.Arms);
+        Leave(world, mother, far, stay: 9);
+        ChildCare.OnDecided(world, mother); // ou ela decide primeiro
+        Assert.Null(child.CarriedBy);
+        Assert.Null(mother.Arms);
+        Assert.Equal(room, PersonalCarry.RoomOf(world, mother).WeightG);
+    }
+
+    [Fact]
+    public void In_the_world_with_the_need_catalog_no_part_of_the_rule_applies()
+    {
+        var plain = new ObjectCatalog(1, [], new Dictionary<string, IReadOnlyList<string>>());
+        Assert.NotNull(ChildCare.RulesOf(House(SmallChildRules.Default, objects: plain).World));
+        var (world, home, mother, child, far) = House(SmallChildRules.Default, childAge: 0, weight: 5, objects: plain with { Needs = new NeedCatalog([]) });
+        long now = world.CurrentDate.TotalHours;
+        Assert.Null(ChildCare.RulesOf(world));
+        Leave(world, mother, far, stay: 9);
+        Assert.Null(child.CarriedBy);
+        mother.SetReproduction(new LivingWorld.Domain.Population.Body.ReproductiveState(LastBirthTick: now - 24));
+        child.SetGestationAtBirth(280);
+        mother.MoveTo(far, now);
+        Assert.True(ChildCare.SomeoneServes(world, home, child, now));
+        Assert.True(LivingWorld.Simulation.Health.Lactation.TryNurse(world, child, now)); // sem colo, o leite também não exige presença
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void On_a_move_to_another_city_nobody_leaves_the_baby_to_walk_alone(bool motherAway)
+    {
+        var (world, home, mother, child, far) = House(SmallChildRules.Default, inWorld: FromFile("{}"));
+        Assert.True(world.CityRules.Enabled);
+        var brother = Person(world, Sex.Male, 9, home, home.Location, mother);
+        var city = new LivingWorld.Domain.Cities.City(world.NextCityId(), new CellCoord(home.Location.X + 30, home.Location.Y), 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
+        world.AddCity(city);
+        long now = world.CurrentDate.TotalHours;
+        if (motherAway) mother.MoveTo(far, now);
+        home.BeginRelocation(city.Id);
+        Assert.Null(ChildCare.MovingTo(world, child, home, city.Location)); // espera em casa
+        Assert.Equal(city.Location, ChildCare.MovingTo(world, brother, home, city.Location));
+        Assert.Equal(motherAway ? home.Location : city.Location, ChildCare.MovingTo(world, mother, home, city.Location));
+
+        var clock = new WorldClock([new LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem(), new LivingWorld.Simulation.Cities.Migration.RelocationArrivalSystem()]);
+        var ctx = Ctx(world);
+        var was = child.CurrentLocation;
+        for (int h = 0; h < 200 && home.PendingRelocationCity is not null; h++)
+        {
+            foreach (var npc in new[] { mother, brother, child })
+                LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npc.Id.Value, world.CurrentDate.TotalHours + 1);
+            clock.Tick(world);
+            if (child.CurrentLocation != was) Assert.Equal(mother.CurrentLocation, child.CurrentLocation);
+            was = child.CurrentLocation;
+        }
+        Assert.Null(home.PendingRelocationCity);
+        Assert.Equal(city.Location, home.Location);
+        Assert.Equal(city.Location, child.CurrentLocation);
+        Assert.Null(child.CarriedBy);
+    }
+
+    [Fact]
+    public void A_house_with_nobody_able_to_carry_still_moves()
+    {
+        var (world, home, mother, child, _) = House(SmallChildRules.Default);
+        mother.Die(world.CurrentDate);
+        var city = new CellCoord(home.Location.X + 30, home.Location.Y);
+        Assert.Equal(city, ChildCare.MovingTo(world, child, home, city));
+        Assert.False(ChildCare.LeavesSmallBehind(world, home, city));
+    }
+
+    [Fact]
+    public void The_child_put_to_bed_eats_first_when_the_sleep_would_pass_the_meal()
+    {
+        double AfterBed(int hunger)
+        {
+            var (world, _, mother, child, far) = House(SmallChildRules.Default, childAge: 2);
+            Leave(world, mother, far, stay: 9);
+            Arrive(world, mother, far);
+            long now = world.CurrentDate.TotalHours;
+            child.SetCurrentAction(ActionType.Sleep, now);
+            child.SetHunger(hunger, now);
+            Arrive(world, mother, world.FindHousehold(mother.Household!.Value)!.Location);
+            return child.HungerAt(now);
+        }
+        Assert.True(AfterBed(40) > 60, "deitou sem a janta");
+        Assert.Equal(95, AfterBed(95), 3); // sem apetite não come
+    }
+
+    /// <summary>O mundo gravado antes da #201 não tem os campos: abre, nos dois formatos, sem ninguém no colo e com a regra desligada.</summary>
+    [Fact]
+    public void A_world_saved_before_the_rule_opens_without_the_fields_in_both_formats()
+    {
+        var (world, _) = Create(null, seed: 5);
+        string json = WorldSnapshot.Serialize(world), hash = WorldSnapshot.CanonicalHash(world);
+        foreach (var field in new[] { "SmallChild", "CarriedBy", "Arms" }) Assert.DoesNotContain($"\"{field}\":", json);
+        foreach (var back in new[] { WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out var _)) })
+        {
+            Assert.Null(back.FamilyRules.SmallChild);
+            Assert.All(back.Npcs, n => Assert.True(n.CarriedBy is null && n.Arms is null));
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(back));
+        }
+
+        // e o de agora, com a regra ligada e alguém no colo, perde só o vínculo se os campos forem tirados
+        var on = House(SmallChildRules.Default);
+        Leave(on.World, on.Mother, on.Far, stay: 9);
+        Assert.Equal(on.Mother.Id.Value, PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(on.World, out var _)).FindNpc(on.Child.Id)!.CarriedBy);
+        var tree = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(on.World))!;
+        int stripped = Strip(tree);
+        Assert.Equal(3, stripped);
+        var old = WorldSnapshot.Deserialize(tree.ToJsonString());
+        Assert.Null(old.FamilyRules.SmallChild);
+        Assert.Null(old.FindNpc(on.Child.Id)!.CarriedBy);
+        Assert.Null(old.FindNpc(on.Mother.Id)!.Arms);
+    }
+
+    private static int Strip(System.Text.Json.Nodes.JsonNode? node)
+    {
+        if (node is System.Text.Json.Nodes.JsonArray list) return list.Sum(Strip);
+        if (node is not System.Text.Json.Nodes.JsonObject obj) return 0;
+        return new[] { "SmallChild", "CarriedBy", "Arms" }.Count(obj.Remove) + obj.Sum(p => Strip(p.Value));
     }
 
     [Fact]
