@@ -147,6 +147,7 @@ public class WorldSnapshotTests
             PastLives = [new() { Child = 2, Donor = 1, X = 1, Y = 1, Kept = new([new(3, 10, 10, 10)], [new(LivingWorld.Domain.Extraordinary.PastLifeTrace.Mother, 40, 3)], [new(LivingWorld.Domain.Cognition.LifeEventKind.PastLifeMet, 1, 2, 3, 4)]) }],
         });
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
+        world.RestoreDeathNews(new LivingWorld.Simulation.Cognition.DeathNewsLedger { Entries = [new() { Dead = 1, Tick = 2, Home = 3, Waiting = [new() { Id = 2, Scale = 1 }], Knowers = [3] }] }); // #144: sem morte por saber o livro some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
         world.RestoreLights(new LivingWorld.Simulation.Objects.LightLedger { On = [new() { Building = 1, Piece = 2 }] }); // #258: sem luz ligada some do snapshot
         world.RestoreDoors(new LivingWorld.Simulation.Objects.DoorLedger { Marks = [new() { Building = 1, Ax = 1, Ay = 1, Bx = 2, By = 1, State = 1, Who = 1, Why = "privacy", SinceMs = 1, Knocks = [2] }] }); // #325: sem porta mexida o livro some do snapshot
@@ -162,6 +163,7 @@ public class WorldSnapshotTests
             Errands = [new() { Npc = 2, For = 1, Kind = "remedy", Place = 1, AtMs = 5, BackMs = 6, Done = true }],
             Tally = new(StringComparer.Ordinal) { ["cold|visit"] = 1 },
         });
+        world.RestoreMakings(new LivingWorld.Simulation.Objects.MakingLedger { Kinds = [new() { Id = "made-1", Inventor = 1 }] }); // #304: sem peça inventada some do snapshot
         world.RestoreCareers(new LivingWorld.Simulation.Careers.CareerLedger // #263: livro de carreiras vazio some do snapshot
         {
             Jobs = [new() { Npc = 1, Career = "escritorio", Level = 1, Employer = 1, Good = 1, Bad = 1, Absences = 1, Score = 50, Shifts = 2, Earned = 3, ShiftDay = 1, DepartMs = 1, ArriveMs = 2, WorkEndMs = 3, ReturnMs = 0, PendingScore = 5 }],

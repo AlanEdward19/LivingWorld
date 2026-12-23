@@ -87,10 +87,10 @@ public class BedCuddle369Tests
         Assert.True(cuddled * 2 < nights, $"o controle (sem a proposta na hora de deitar): {cuddled} de {nights}");
     }
 
-    /// <summary>#349: o controle no mundo em que foi medido.</summary>
+    /// <summary>#349: o controle no mundo em que foi medido (#304: também não inventava).</summary>
     private static (int Nights, int Cuddled) Control369(ulong seed)
     {
-        var (nights, cuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMealsOut349(r))));
+        var (nights, cuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)))));
         return (nights, cuddled);
     }
 

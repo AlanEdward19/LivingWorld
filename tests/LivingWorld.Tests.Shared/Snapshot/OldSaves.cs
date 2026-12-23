@@ -13,11 +13,20 @@ public static class OldSaves
     /// <summary>O sandbox do casal, semente 11, dia 20.</summary>
     public const string Sandbox = "sandbox-day-20", SandboxHash = "5ab69c5c79f3bca33e10f07300bf7cd3d4e488c5f2a83899fd130a45c959fddb";
 
+    /// <summary>A vila com placas e cosmos cuja longitude pedida é mar, dia 30, gravada pela <c>main</c> de antes do #751 (1e2e7b4), nos dois formatos.
+    /// O <c>.txt</c> traz o hash, o lugar, o céu de 400 dias e a queda da pedra do dia 45, como aquele código os dava.</summary>
+    public const string SkyOverTheSea = "sky-over-the-sea";
+
     public static WorldState Open(string name)
+    {
+        using var gz = new GZipStream(File.OpenRead(PathOf(name + ".json.gz")), CompressionMode.Decompress);
+        return WorldSnapshot.Deserialize(new StreamReader(gz).ReadToEnd());
+    }
+
+    public static string PathOf(string file)
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln"))) dir = Directory.GetParent(dir)?.FullName;
-        using var gz = new GZipStream(File.OpenRead(Path.Combine(dir!, "tests", "fixtures", "saves", name + ".json.gz")), CompressionMode.Decompress);
-        return WorldSnapshot.Deserialize(new StreamReader(gz).ReadToEnd());
+        return Path.Combine(dir!, "tests", "fixtures", "saves", file);
     }
 }

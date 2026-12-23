@@ -149,6 +149,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         switch (npc.CurrentAction)
         {
             case ActionType.Sleep:
+                if (world.Crime is { Captives: not null } crime && crime.CaptivityOf(npc.Id.Value) is not null) break; // #1050: o preso fica no cativeiro, mesmo no prédio em que mora
                 if (npc.Household is { } householdId && world.FindHousehold(householdId) is { Dwelling: { } dwelling } household
                     && (npc.CurrentLocation == household.Location || InOwnHome(world, npc, household, dwelling))) // #284: o corpo que dorme na cama da própria casa (noutra célula do prédio) não é posto para fora a cada hora
                     target = dwelling;
