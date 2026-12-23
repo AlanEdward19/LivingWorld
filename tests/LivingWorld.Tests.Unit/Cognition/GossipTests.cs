@@ -12,6 +12,7 @@ using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Baselines;
 
 namespace LivingWorld.Tests.Unit.Cognition;
 
@@ -298,10 +299,10 @@ public class GossipTests
         dead.Marry(spouse.Id);
         spouse.Marry(dead.Id);
         Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), dead, WorldEventKind.Accident);
-        Assert.True(DeathNews.StillWaits(world, spouse.Id, dead.Id));
+        Assert.Contains(world.DeathNews!.Of(dead.Id.Value)!.Waiting, w => w.Id == spouse.Id.Value);
         world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)); // a espera atravessa o snapshot
         spouse = world.FindNpc(spouse.Id)!;
-        Assert.True(DeathNews.StillWaits(world, spouse.Id, dead.Id));
+        Assert.Contains(world.DeathNews!.Of(dead.Id.Value)!.Waiting, w => w.Id == spouse.Id.Value);
 
         world.CurrentDate = world.CurrentDate.AddHours(GossipRules.Default.SearchAfterHours / 2);
         new DeathNews().HandleEvent(world, Ctx(world), new ScheduledEvent(1, world.CurrentDate.TotalMilliseconds, DeathNews.SystemName, $"{dead.Id.Value}|falta"));
@@ -332,6 +333,51 @@ public class GossipTests
         Assert.Equal("2|1|conversa|4|0", Assert.Single(sink.Events, e => e.Kind == WorldEventKind.DeathNewsHeard).Payload);
     }
 
+    /// <summary>O filho espera a notícia e ouve a morte como assunto de conversa, de alguém fora da lista de quem espalha a notícia: o luto
+    /// começa ali, uma vez só.</summary>
+    [Fact]
+    public void Who_waits_for_the_news_and_hears_of_the_death_as_gossip_starts_to_grieve()
+    {
+        var world = World();
+        var ctx = Ctx(world);
+        var dead = Person(world, 1, Far);
+        var child = Person(world, 2, Square);
+        child.RecordParents(dead.Id, null);
+        var teller = Person(world, 3, Square);
+        Simulation.Population.Lifecycle.NpcDeath.Apply(world, ctx, dead, WorldEventKind.Accident);
+        Assert.Contains(world.DeathNews!.Of(dead.Id.Value)!.Waiting, w => w.Id == child.Id.Value);
+        teller.SetPsyche(PsycheState.Empty with
+        {
+            Heard = [new HeardFact(99, WorldEventKind.Accident, KnowledgeKind.None, dead.Id.Value, Knowledge.Nobody, ctx.CurrentTick, 90, 0, Knowledge.Nobody, ctx.CurrentTick)],
+        });
+
+        for (int i = 0; i < 400 && child.Psyche?.Heard is null; i++)
+        {
+            world.CurrentDate = world.CurrentDate.AddHours(1);
+            Gossip.Converse(world, teller, child, world.CurrentDate.TotalHours, Ctx(world));
+        }
+
+        Assert.Equal(dead.Id.Value, Assert.Single(child.Psyche!.Heard!).Who);
+        Assert.Equal(LifeEventKind.ParentDied, Assert.Single(child.Psyche.Memories).Kind);
+        Assert.True(world.DeathNews?.Of(dead.Id.Value)?.Waiting.All(w => w.Id != child.Id.Value) ?? true);
+    }
+
+    /// <summary>A cria de um bicho com o número de uma pessoa não vira notícia sobre ela.</summary>
+    [Fact]
+    public void The_birth_of_an_animal_is_not_news_about_the_person_with_the_same_number()
+    {
+        foreach (var (source, known) in new[] { (Simulation.Ecology.FaunaLifecycleSystem.SystemName, false), (Simulation.Ecology.FloraLifecycleSystem.SystemName, false), ("NatalitySystem", true) })
+        {
+            var world = World();
+            var mother = Person(world, 1, Square);
+            Person(world, 2, Square);
+            Person(world, 3, Square);
+            Ctx(world).LogEvent(WorldEventKind.Birth, "1|2|3", sourceSystem: source);
+            Assert.NotEmpty(world.Facts);
+            Assert.Equal(known, mother.Psyche?.Heard is { Count: 1 });
+        }
+    }
+
     // ---------------- com quem ----------------
 
     /// <summary>Numa vila de verdade, a decisão de conversar guarda com quem foi, e a inspeção aponta a mesma pessoa, não o cônjuge por
@@ -345,8 +391,9 @@ public class GossipTests
 
         static (int Talked, int Targets, int NotSpouse) Watch(bool withoutPartner)
         {
-            var family = ScenarioRunner.DefaultFamilyRules;
-            var (world, clock) = ScenarioRunner.Create(3, initialPopulation: 60, familyRules: family with { Bonds = family.Bonds! with { TalkWithoutPartner = withoutPartner } });
+            var needs = ScenarioRunner.DefaultNeedsRules;
+            var (world, clock) = ScenarioRunner.Create(3, initialPopulation: 60,
+                needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Default with { TalkWithoutPartner = withoutPartner } } });
             world.ObservationRegistry.SetScope("test", LivingWorld.Simulation.Observation.SpaceScope.World()); // só quem é observado tem rastro
             int targets = 0, notSpouse = 0;
             for (int hour = 0; hour < 24 * 6; hour++)
@@ -367,6 +414,34 @@ public class GossipTests
         }
     }
 
+    // ---------------- regra desligada ----------------
+
+    private static string BaselinesDir => Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "baselines");
+
+    /// <summary>90 dias da vila padrão com história e a conversa desligada. O bloco sai da regra antes do hash: na vila de antes ele não existia.</summary>
+    private static Dictionary<int, string> WithoutGossip() => new[] { 1, 2, 3 }.ToDictionary(seed => seed, seed =>
+    {
+        var needs = ScenarioRunner.DefaultNeedsRules;
+        var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default,
+            needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Disabled } });
+        clock.Run(world, 90 * Day);
+        world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Gossip = null } };
+        return WorldSnapshot.CanonicalHash(world);
+    });
+
+    /// <summary>Desligada, a vila é a de antes da #144: os hashes gravados foram conferidos com o código que ainda não tinha a conversa.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule() =>
+        BaselineFixture.AssertMatches(BaselinesDir, "world-without-gossip", WithoutGossip());
+
+    /// <summary>Regrava só com <c>LW_RECORD_WITHOUT_GOSSIP=1</c> (<c>scripts/refresh-world-hashes.sh</c>).</summary>
+    [Fact]
+    public void Record_world_without_gossip_when_explicitly_requested()
+    {
+        if (Environment.GetEnvironmentVariable("LW_RECORD_WITHOUT_GOSSIP") == "1") BaselineFixture.Record(BaselinesDir, "world-without-gossip", WithoutGossip());
+    }
+
     // ---------------- mundo salvo antes ----------------
 
     [Fact]
@@ -374,8 +449,7 @@ public class GossipTests
         SavedWorld.OpensWithout((world, npc) =>
         {
             world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Gossip = GossipRules.Default } };
-            world.FamilyRules = world.FamilyRules with { Bonds = world.FamilyRules.Bonds! with { StrangerPull = 30, GreetChance = 0.5 } };
             npc.SetPsyche(npc.Psyche! with { Heard = [new HeardFact(1, WorldEventKind.Homicide, KnowledgeKind.Danger, 3, 4, 1, 80, 1, 2, 1, Far)] });
             world.DeathNewsBook().Entries.Add(new UnheardDeath { Dead = 9 });
-        }, "DeathNews", "NeedsRules.Psyche.Gossip", "Npcs.0.Psyche.Heard", "FamilyRules.Bonds.StrangerPull", "FamilyRules.Bonds.GreetChance");
+        }, "DeathNews", "NeedsRules.Psyche.Gossip", "Npcs.0.Psyche.Heard");
 }
