@@ -1396,7 +1396,7 @@ public static class CareerWork
         ledger.Bills.RemoveAll(b => b.Household == hid);
         ctx.LogEvent(WorldEventKind.Evicted, $"{hid}|{house.Value}", sourceSystem: CareerSystem.SystemName);
         var host = bill.EvictTo == "kin" ? KinHome(world, household, house) : null;
-        if (host is not null) household.MoveIn(host.Dwelling!.Value, host.Location);
+        if (host is not null) world.MoveHousehold(household, host.Dwelling!.Value, host.Location);
         string where = host is null ? "A família ficou sem teto." : $"A família foi morar com {KinIn(world, household, host)?.Name ?? "parentes"}.";
         Notify(world, ledger, catalog, nowMs, voice, "evicted", $"Despejo: {owner} retomou a casa ({bill.Name} atrasado, {debt}). {where}", debt, null);
         if (landlord is { IsAlive: true }) Notify(world, ledger, catalog, nowMs, landlord, "house-retaken", $"{landlord.GivenName} retomou a casa que alugava: {bill.Name} atrasado ({debt}).", debt, null);
