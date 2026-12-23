@@ -344,8 +344,8 @@ internal static class Transport
         long grams = LoadGrams(world, npc);
         world.InventionTally.MeansKmGrams += (long)(way.Km * grams);
         if (!held.HasCart) return;
-        var item = world.Invention!.Items.Find(i => i.Id == held.ItemId);
-        world.Invention.Wear(held.ItemId, WearTicks(world, held, way, item, grams));
+        foreach (var item in world.Invention!.Items) // laço, e não Find: a função anônima alocaria a cada chegada do mundo, com a regra ligada ou não
+            if (item.Id == held.ItemId) { world.Invention.Wear(held.ItemId, WearTicks(world, held, way, item, grams)); return; }
     }
 
     /// <summary>A vida (ticks) que uma viagem gasta: toneladas × quilômetros × o quanto o piso é mais áspero que a terra, na proporção da vida

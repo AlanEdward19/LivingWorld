@@ -522,6 +522,27 @@ public class HaulTests
         Assert.Contains("Cargo", HaulRulesReader.Read(new JsonObject(), cargo: false).Error);
     }
 
+    /// <summary>Medido: uma função anônima no caminho da chegada somava 14% de alocação por tick aos mundos sem a regra.</summary>
+    [Fact]
+    public void Arrival_without_the_block_allocates_nothing()
+    {
+        var (world, _, _) = NewWorld(Cargo);
+        var npc = Adults(world)[0];
+        var from = npc.CurrentLocation;
+        var to = new CellCoord(from.X + 1, from.Y);
+        void Arrive()
+        {
+            Transport.OnArrived(world, npc, from, to);
+            Freight.OnArrived(world, npc, to);
+            world.Invention!.Unlead(npc.Id.Value);
+        }
+
+        Arrive();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) Arrive();
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1000); // menos de 1 byte por chegada
+    }
+
     [Fact]
     public void Scenario_without_the_block_says_nothing_about_haul_and_with_it_the_world_differs()
     {

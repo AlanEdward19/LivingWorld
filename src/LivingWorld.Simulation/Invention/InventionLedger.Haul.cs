@@ -123,7 +123,7 @@ public sealed partial class InventionLedger
         if (!Leads(npcId)) return;
         if (Herd is not null)
             for (int i = 0; i < Herd.Count; i++) if (Herd[i].HolderId == npcId) Herd[i] = Herd[i] with { HolderId = -1 };
-        TripLoads?.RemoveAll(l => l.NpcId == npcId);
+        for (int i = (TripLoads?.Count ?? 0) - 1; i >= 0; i--) if (TripLoads![i].NpcId == npcId) TripLoads.RemoveAt(i); // sem função anônima: ela alocaria a cada chegada
         if (TripLoads is { Count: 0 }) TripLoads = null;
         TouchHerd();
     }
