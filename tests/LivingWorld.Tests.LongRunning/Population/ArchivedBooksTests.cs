@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Population.Archive;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;

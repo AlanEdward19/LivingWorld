@@ -10,7 +10,6 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Tests.Shared;
 using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Tests.LongRunning;
