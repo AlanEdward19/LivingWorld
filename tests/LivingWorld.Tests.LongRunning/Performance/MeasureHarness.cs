@@ -56,6 +56,8 @@ public class MeasureHarness
         // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
         else if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
+        // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
     }
 
     /// <summary>LW_MEASURE_POP muda a população da medida de escala (padrão 1000); LW_MEASURE_SCALE_ONLY=1 pula vila e mundo ao vivo.</summary>
