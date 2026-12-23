@@ -112,10 +112,11 @@ public class RuntimeHistoryTests
     public void A_fact_nobody_told_is_in_no_memory_or_belief_until_it_is_told()
     {
         var (world, _) = Create();
-        var npc = world.Npcs[0];
+        var victim = world.Npcs[0];
+        var npc = world.Npcs.First(n => n.City == victim.City && n.CurrentLocation != victim.CurrentLocation); // #144: quem estava lá sabe sem que contem
         var city = world.FindCity(npc.City)!;
         city.SetCanonSlots([]);
-        new TickContext(world, world.Rng, world.Scheduler).LogEvent(WorldEventKind.Homicide, $"{npc.Id.Value}");
+        new TickContext(world, world.Rng, world.Scheduler).LogEvent(WorldEventKind.Homicide, $"{victim.Id.Value}");
         long now = world.CurrentDate.TotalHours;
 
         var ignorant = DecisionContextBuilder.Build(world, npc, now);

@@ -42,7 +42,7 @@ public sealed class DeathNews : ISimulationSystem
         var place = dead.CurrentLocation;
         List<DeathMourner>? waiting = null;
         foreach (var (id, (kind, scale)) in mourned)
-            if (world.FindNpc(new NpcId(id)) is { } mourner && !Near(mourner.CurrentLocation, place, rules.SightCells))
+            if (world.FindNpc(new NpcId(id)) is { } mourner && !Near(mourner.CurrentLocation, place, rules.SightCells) && !Gossip.KnowsOfDeath(mourner, dead.Id.Value, ctx.CurrentTick))
                 (waiting ??= []).Add(new DeathMourner
                 {
                     Id = id,
@@ -78,9 +78,14 @@ public sealed class DeathNews : ISimulationSystem
         if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, killer, tick, place: place);
     }
 
-    /// <summary>Ainda não sabe que a pessoa morreu.</summary>
-    public static bool StillWaits(WorldState world, NpcId npc, NpcId dead) =>
-        world.DeathNews?.Of(dead.Value) is { } entry && entry.Waiting.Exists(w => w.Id == npc.Value);
+    /// <summary>A pessoa ouviu contar uma morte (o assunto da conversa): se era alguém por quem ela esperava, o luto começa agora.</summary>
+    internal static void HeardOf(WorldState world, TickContext ctx, long dead, Npc hearer, long teller)
+    {
+        if (world.DeathNews?.Of(dead) is not { } entry || !entry.Waiting.Exists(w => w.Id == hearer.Id.Value)) return;
+        world.DeathNewsBook();
+        Hear(world, ctx, entry, hearer.Id.Value, ByTalk, teller);
+        CloseIfDone(world, entry);
+    }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
