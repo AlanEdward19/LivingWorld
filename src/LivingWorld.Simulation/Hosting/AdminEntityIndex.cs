@@ -26,7 +26,7 @@ public static class AdminEntityIndex
     [
         new("city", w => w.Cities.Select(c => new AdminEntity("city", c.Id.Value.ToString(), NullIfEmpty(c.Name), c.FoundedAtTick))),
         new("npc", People),
-        new("technology", w => w.Technologies.Select(t => new AdminEntity("technology", $"{t.Culture.Id}:{t.Vector.Key}", null, t.DiscoveredAtTick))),
+        new("technique", w => w.Technologies.Select(t => new AdminEntity("technique", $"{t.Culture.Id}:{t.Vector.Key}", null, t.DiscoveredAtTick))),
         new("design", w => (w.Invention?.Designs ?? []).Select(d => new AdminEntity("design", Text(d.Id), null, d.Tick))),
         new("power", w => w.ExtraordinaryCarriers.SelectMany(c => c.PowerIds).Distinct(StringComparer.Ordinal).Select(id => new AdminEntity("power", id, null, null))),
         new("disease", Diseases),

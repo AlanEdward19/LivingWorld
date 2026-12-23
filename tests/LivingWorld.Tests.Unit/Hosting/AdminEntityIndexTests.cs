@@ -21,14 +21,14 @@ public class AdminEntityIndexTests
         var rules = EmergenceRules.Mobility with { PressureTravelTicks = 2 };
         var (world, clock) = ScenarioRunner.Create(2, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: rules);
         world.ActiveCities().First().DepositStock(new ResourceType(4), 5000);
-        Assert.Equal(0, Find(world, "technology", "").Total);
+        Assert.Equal(0, Find(world, "technique", "").Total);
 
         clock.Run(world, world.Calendar.HoursPerYear + 1 + rules.PrototypeTicks);
 
         var born = world.Technologies[0];
         string id = $"{born.Culture.Id}:{born.Vector.Key}";
-        var hit = Assert.Single(Find(world, "technology", id).Items, e => e.Id == id);
-        Assert.Equal(("technology", null, born.DiscoveredAtTick), (hit.Kind, hit.Label, hit.BornAtTick!.Value));
+        var hit = Assert.Single(Find(world, "technique", id).Items, e => e.Id == id);
+        Assert.Equal(("technique", null, born.DiscoveredAtTick), (hit.Kind, hit.Label, hit.BornAtTick!.Value));
         Assert.Contains(Find(world, null, born.Vector.Key).Items, e => e == hit);
     }
 
