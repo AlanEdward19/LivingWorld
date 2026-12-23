@@ -28,7 +28,7 @@ O insumo de uma oficina (ou o material da cidade) só chega se um empregado do c
 banca, e entrega na volta; no caminho a carga está nas mãos dele e na conta do mundo. Sem portador, nada chega. `Freight: false` volta ao
 insumo que muda de estoque sozinho.
 Para a obra da cidade, a banca sem empregado não para a compra: a cidade chama um morador adulto (antes quem não tem emprego) e paga o
-jornal das horas de ida e volta. Sem isso a serraria sem gente não vendia, e sem vender não chamava gente (4 de 20 sementes contra 20).
+jornal das horas de ida e volta. Sem isso a serraria sem gente não vendia, e sem vender não chamava gente (4 de 20 sementes com gente nas duas em 90 dias; agora, 18 ou mais).
 
 ## Desgaste
 Cada viagem gasta da vida do veículo t·km ÷ `WearTonKm`, mais no piso áspero. Quem na casa sabe fazer o design (ou alguém da cidade, pago)

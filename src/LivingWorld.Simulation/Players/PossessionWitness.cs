@@ -54,10 +54,18 @@ public static class PossessionWitness
         Observe(world, ctx, body, Math.Max(world.Players.Possession.StrikeDeviation, weight));
     }
 
+    /// <summary>#209: apareceu uma lacuna: quem possui não sabia o que a pessoa saberia. <paramref name="addressed"/> é com quem ela
+    /// falou (repara sempre, conhece a pessoa); nulo, repara quem convive com ela.</summary>
+    internal static void OnGap(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed)
+    {
+        if (!On(world)) return;
+        Observe(world, ctx, body, deviation, addressed);
+    }
+
     private static double Belief(WorldState world) =>
         Math.Clamp(world.Players.Possession.Belief ?? (world.Extraordinary.Enabled ? 1.0 : 0.5), 0.05, 1.0);
 
-    private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation)
+    private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed = null)
     {
         if (deviation <= 0) return;
         if (body.PlayerCharacterOf is { } owner && body.ControllerId == owner) return; // #63: o personagem próprio não é possuído: o que ele faz é dele
@@ -67,9 +75,10 @@ public static class PossessionWitness
         {
             if (other.Id == body.Id || other.City != body.City) continue;
             bool together = home is not null && other.Household == home;
-            double familiarity = together ? 1.0 : Familiarity(world, other, body);
+            bool spoken = addressed is not null && other.Id == addressed.Id;
+            double familiarity = together || spoken ? 1.0 : Familiarity(world, other, body);
             bool vigil = book.Suspicions.Count > 0 && Find(book, other.Id.Value, body.Id.Value) is { Vigil: true };
-            if (!vigil && (familiarity <= 0 || (!together && other.CurrentLocation != body.CurrentLocation))) continue;
+            if (!vigil && (familiarity <= 0 || (!together && !spoken && other.CurrentLocation != body.CurrentLocation))) continue;
             Add(world, ctx, book, other, body, deviation * Math.Max(familiarity, vigil ? 1.0 : 0));
         }
     }
