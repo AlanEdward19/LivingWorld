@@ -45,7 +45,7 @@ public static class LivingScopeProjector
         foreach (var scoped in frame.Npcs)
         {
             if (!(focusedCity is { } id ? scoped.InCity(id) : isWorld && scoped.InWorld)
-                && scoped.Npc.ControllerId is null && !BodyReach.Near(bodies, scoped.Npc.CurrentLocation)) continue; // #956: o corpo conduzido, sempre; e quem está perto dele
+                && !(isWorld && scoped.Npc.ControllerId is not null) && !BodyReach.Near(bodies, scoped.Npc.CurrentLocation)) continue; // #956: no Mundo, o corpo conduzido, sempre; e quem está perto dos corpos deste escopo
             var npc = scoped.Npc;
             npcs.Add(frame.NpcVisualOf(scoped, NpcVisualOf));
             if (npc.CurrentAction == ActionType.Sleep)

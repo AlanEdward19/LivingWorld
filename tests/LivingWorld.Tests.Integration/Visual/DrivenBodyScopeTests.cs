@@ -1,6 +1,10 @@
 using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 
@@ -69,6 +73,54 @@ public sealed class DrivenBodyScopeTests
 
         Assert.True(mate.Incarnate("p-2").IsSuccess);
         Assert.Equal((true, true, true, true), (Shows(world, World, body), Shows(world, World, mate), Shows(world, city, body), Shows(world, city, mate)));
+    }
+
+    /// <summary>Duas cidades a mais de um alcance uma da outra: a posição de quem joga numa não chega a quem assina a outra.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_body_driven_in_one_town_is_not_in_the_portrait_of_a_distant_one(bool visitor)
+    {
+        const ulong seed = 21;
+        var world = new WorldState(
+            ScenarioRunner.DefaultCalendar, seed, ScenarioRunner.InitialMap(seed, 200), ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
+            ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules);
+        var a = new City(world.NextCityId(), new CellCoord(10, 10), 0, null, AggregatePopulationPool.Empty);
+        var b = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, AggregatePopulationPool.Empty);
+        world.AddCity(a);
+        world.AddCity(b);
+        Npc Person(long id, City home, CellCoord at)
+        {
+            var npc = new Npc(new NpcId(id), $"npc-{id}", Sex.Male, world.CurrentDate.AddYears(-30), ScenarioRunner.DefaultCulture, home.Location, motherId: null, fatherId: null,
+                household: null, health: 80, personality: Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!, profession: ProfessionType.None, currentLocation: at, city: home.Id);
+            world.AddNpc(npc);
+            return npc;
+        }
+        var body = Person(1, visitor ? a : b, b.Location); // o visitante mora em A e está em B
+        var near = Person(2, b, b.Location);
+        Assert.True(body.Incarnate("p-1").IsSuccess);
+        VisualScope inA = new(VisualScopeKind.City, a.Id.ToString()), inB = new(VisualScopeKind.City, b.Id.ToString());
+
+        Assert.Equal((false, false), (Shows(world, inA, body), Shows(world, inA, near)));
+        Assert.Equal((true, true), (Shows(world, inB, body), Shows(world, inB, near)));
+        Assert.Equal((true, false), (Shows(world, World, body), Shows(world, World, near)));
+    }
+
+    [Fact]
+    public void A_power_construct_outside_the_border_is_in_the_portrait_while_the_body_is_in_reach()
+    {
+        var (world, city, bounds, body, _) = Village();
+        world.AddExtraordinaryConstruct(new ExtraordinaryConstruct(
+            0, body.Id, "wall", 1, bounds.Beyond(4), [bounds.Beyond(4)], 10, 10, world.CurrentDate.TotalHours, world.CurrentDate.TotalHours + 10, "barrier"));
+        bool Raised() => LivingScopeProjector.Build(world, city).Processes.Any(p => p.Kind == "extraordinary-construct");
+        body.MoveTo(bounds.Beyond(4 + BodyReach.Cells), world.CurrentDate.TotalHours);
+        Assert.False(Raised()); // sem jogador, só o que cai no limite
+
+        Assert.True(body.Incarnate("p-1").IsSuccess);
+        bool atTheEdge = Raised();
+        body.MoveTo(bounds.Beyond(5 + BodyReach.Cells), world.CurrentDate.TotalHours);
+
+        Assert.Equal((true, false), (atTheEdge, Raised()));
     }
 
     [Fact]

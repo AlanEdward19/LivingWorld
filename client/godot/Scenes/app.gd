@@ -878,7 +878,7 @@ func _on_engine_moved(id: int, _from: Vector2i, to: Vector2i, _action: int) -> v
 		player_hud.engine_at(to)
 
 
-## #956: o que o motor diz do poder do corpo do jogador (no ar, disparando): quem se desloca por poder não foi levado pela própria vontade.
+## #956: o que o motor diz do poder do corpo do jogador (no ar, disparando): quem se desloca por poder próprio não saiu do lugar sem querer.
 func _on_body_observed(id: int) -> void:
 	if player_hud != null and player_hud.is_active and id == player_hud.npc_id and store.npcs.has(id):
 		player_hud.note_power(store.npcs[id].get("power", {}))

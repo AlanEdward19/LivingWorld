@@ -1731,7 +1731,7 @@ func engine_at(cell: Vector2i) -> void:
 		await get_tree().process_frame
 	await _read_pose()
 	if is_active and free_will != false and not by_power and not _moved_by_power() and speed_now() <= base_speed() and fine.distance_to(before) > CUT_CELLS:
-		carried.emit("%s seguiu a própria vontade." % npc_name)
+		carried.emit("%s já não está onde você %s deixou." % [npc_name, GenderText.pick(body_sex_now(), "o", "a")])
 
 
 const NO_CELL := Vector2i(-2147483648, -2147483648)

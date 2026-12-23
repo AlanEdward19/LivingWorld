@@ -75,6 +75,7 @@ func test_a_body_already_far_away_cuts_the_scene_and_says_so() -> void:
 	check(await wait_until(func(): return hud.fine.distance_to(_at) < 0.1, 120), "o corpo aparece onde o motor o tem: %s" % hud.fine)
 	eq(cuts.size(), 1, "a cena corta uma vez")
 	check("Helena" in String(cuts[0]) if not cuts.is_empty() else false, "e a tela diz quem saiu: %s" % [cuts])
+	check(not "vontade" in String(cuts[0]) if not cuts.is_empty() else false, "sem afirmar o motivo: só o motor o sabe (#967)")
 	hud.queue_free()
 
 
@@ -95,7 +96,7 @@ func test_a_leap_a_thread_and_a_teleport_are_not_free_will() -> void:
 		check(await wait_until(func(): return hud.fine.distance_to(_at) < 0.1, 120), "%s: o corpo aparece onde chegou: %s" % [kind, hud.fine])
 		for _i in 30:
 			await tree.process_frame
-		eq(cuts, [], "%s: a cena não corta e a tela não fala em vontade própria" % kind)
+		eq(cuts, [], "%s: a cena não corta e a tela não diz que a pessoa saiu do lugar" % kind)
 		hud.queue_free()
 
 
