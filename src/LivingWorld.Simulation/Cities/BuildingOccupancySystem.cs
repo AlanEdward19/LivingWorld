@@ -93,7 +93,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             }
 
             Release(world, npc, crowd);
-            var (building, floor, cell) = !target.Value.GroundOnly && FamilyBeds.SpotOf(world, npc, target.Value.Building) is { } own
+            var (building, floor, cell) = !target.Value.GroundOnly && FamilyBeds.VacantSpotOf(world, npc, target.Value.Building) is { } own
                 ? (target.Value.Building.Id, new FloorLevel(own.Floor), own.Cell) // #516: a cama de cada um
                 : Place(npc.Id, target.Value.Building, target.Value.GroundOnly, world.ObjectCatalog, SleeperRank(world, npc, target.Value.Building, target.Value.GroundOnly));
             if (InteriorEntry.TryEnter(world, npc, building, floor, cell).IsSuccess && floor.Value == 0 && crowd is not null
@@ -207,12 +207,38 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     {
         if (groundOnly || npc.Household is not { } id || world.FindHousehold(id) is not { } household) return null;
         // #516: com a cama de cada um, quem não tem a sua dorme no piso, não na cama de outro
-        if (world.ObjectCatalog is { } catalog && FamilyBeds.FloorTurnOf(world, npc, household, building) is { } turn) return HomeFurniture.BedSpots(building, catalog).Count + turn;
+        if (world.ObjectCatalog is { } catalog && catalog.FamilyBedsFor(building.BuildingTypeId) is not null && household.Dwelling == building.Id)
+            return FloorRank(world, npc, building, catalog, HomeFurniture.BedSpots(building, catalog).Count + (FamilyBeds.FloorTurnOf(world, npc, household, building) ?? 0));
         int rank = 0;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)
             if (members[i].Value < npc.Id.Value) rank++;
         return rank;
+    }
+
+    /// <summary>#894: o primeiro pedaço de chão a partir de <paramref name="rank"/> em que ninguém está deitado (a conta pode ter mudado com alguém dormindo).</summary>
+    private static int FloorRank(WorldState world, Npc npc, Building building, LivingWorld.Domain.Objects.ObjectCatalog catalog, int rank)
+    {
+        var spots = RestingSpots(building, catalog);
+        if (spots.Count == 0) return rank;
+        int places = Math.Max(1, OverflowSpots(building, catalog).Count);
+        for (int k = 0; k < places; k++)
+            if (!Lying(SpotForRank(building, catalog, spots, rank + k))) return rank + k;
+        return rank;
+
+        bool Lying(FurnitureSpot spot)
+        {
+            var families = world.HouseholdsIn(building.Id);
+            for (int f = 0; f < families.Count; f++)
+            {
+                var members = families[f].Members;
+                for (int i = 0; i < members.Count; i++)
+                    if (members[i] != npc.Id && world.FindNpc(members[i]) is { IsAlive: true, CurrentAction: ActionType.Sleep, Interior: { } inside } && inside.Building == building.Id
+                        && inside.Floor.Value == spot.Floor && inside.LocalCell == spot.Cell) return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>O lugar do <paramref name="rank"/>-ésimo morador: as camas primeiro; passadas as camas, o piso livre da casa (distinto

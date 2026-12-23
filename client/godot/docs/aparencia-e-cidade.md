@@ -52,6 +52,10 @@ delta + velocidade do jogo, nunca mais de 1 tick à frente; pausa congela; 200×
 visual), sai do espalhamento da célula e entra no da chegada; o clique e o F pegam o boneco onde está. Selecionado ou seguido:
 a rota restante aparece como linha no chão (`Scenes/render/route_line.gd`). Dev: passos `roads`, `walker`, `heat`.
 
+**Pulo do tempo (#782).** A ~8 h de mundo por segundo, qualquer caminhada cabe num quadro. Quem teria de saltar esmaece onde
+estava, fica fora do desenho enquanto o tempo pula e volta aos poucos no lugar que o motor diz (`Scenes/skip_veil.gd`, um por
+pessoa e só enquanto ela some ou volta); quem não sai do lugar segue à vista. `gameplay-reel.sh --only pular` conta `teleportes`: 0.
+
 ## O que o motor já mandava e agora aparece (AD-188)
 
 - **Tempo do dia** (`climate.weather` do escopo; no Mundo, a região de centro mais perto da câmera pela camada `Climate`):
