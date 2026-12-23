@@ -164,6 +164,7 @@ public class MultiverseServiceTests
         var refused = host.Service.Jump(0, enter: false, null, "admin");
         Assert.Equal(409, refused.Status);
         Assert.Contains("Multiverse.MaxUniverses", refused.Error);
+        Assert.Equal(refused.Error, host.Service.Preview(MultiverseHost.DayMs, null, null).Value!.Full); // a tela diz antes de confirmar
         Assert.Equal(before, host.Service.Universes().Select(u => u.Id));
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(host.World));
 

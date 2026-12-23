@@ -309,4 +309,35 @@ public class PrototypeBenchTests
         Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.PrototypeStarted);
         Assert.Equal(0, world.InventionTally.BenchHours);
     }
+
+    /// <summary>Com o material físico (#176) o protótipo gasta uma vez só: o que veio da natureza se colhe no lugar, nas horas que a colheita
+    /// pede; o que a casa já tinha não tem o que colher.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Physical_material_is_spent_once_and_only_what_nature_gave_has_to_be_gathered(bool atHome)
+    {
+        var source = new CargoMaterial(1, 3, 100, MaterialSource.Land, 100_000, 0);
+        var (world, _, sink) = World(rules: new CargoRules { Materials = [source] }.ApplyTo(ScenarioRunner.DefaultInventionRules));
+        var npc = Idle(world);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        var wood = new ResourceType(3);
+        foreach (var w in world.Workplaces) w.Withdraw(wood, w.Stock.GetValueOrDefault(wood));
+        home.Withdraw(wood, home.Stock.GetValueOrDefault(wood));
+        var parts = Box(world);
+        long need = PhysicsEvaluator.Recipe(parts, world.InventionRules!).Single(r => r.MaterialId == 1).Grams;
+        if (atHome) world.Invention!.Store(home.Id.Value, 1, need);
+        long nature = RawMaterials.Left(world, home.City, source);
+
+        long hours = 10;
+        Assert.True(InventionSystem.PrototypeMaterial(world, npc, parts, ref hours, out var got));
+        PrototypeBench.Open(world, Ctx(world, sink), npc, $"C|{npc.Id.Value}|0|0|0|0|{Design.Encode(parts)}", parts, 600, floats: false, got.Picked);
+
+        var steps = PrototypeBench.Of(world, npc)!.Steps;
+        long picked = nature - RawMaterials.Left(world, home.City, source), left = world.Invention!.StoredGrams(home.Id.Value, 1);
+        Assert.Equal(need, picked + (atHome ? need : 0) - left); // entrou menos o que sobrou guardado = a receita, uma vez
+        if (atHome) { Assert.Equal(0, picked); Assert.Equal(["montar"], steps.Select(s => s.Task)); return; }
+        Assert.Equal(["colher", "montar"], steps.Select(s => s.Task));
+        Assert.True(got.Minutes > 0 && steps[0].MinutesLeft >= got.Minutes, $"colher {steps[0].MinutesLeft} min, a colheita pediu {got.Minutes}");
+    }
 }
