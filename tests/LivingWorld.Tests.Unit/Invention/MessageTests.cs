@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Invention;
 
@@ -306,5 +307,18 @@ public class MessageTests
         Assert.Null(SignalScenarioBlock.Read("{}").Value);
         Assert.Equal(SignalRules.Default, SignalScenarioBlock.Read("""{"Invention":{"Signals":{}}}""").Value);
         Assert.Equal(5, SignalScenarioBlock.Read("""{"Invention":{"Signals":{"newsDays":5}}}""").Value!.NewsDays);
+    }
+
+    /// <summary>Um mundo gravado pela <c>main</c> de antes da #187 reabre com o mesmo hash e segue sem recado: todos sabem na hora, como nasceu.</summary>
+    [Fact]
+    public void A_world_saved_before_messages_reopens_with_the_same_hash_and_goes_on_without_them()
+    {
+        var world = OldSaves.Open(OldSaves.Village);
+
+        Assert.Equal(OldSaves.VillageHash, WorldSnapshot.CanonicalHash(world));
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 24 * 5);
+        Assert.Null(world.InventionRules!.Signals);
+        Assert.Null(world.Invention!.Signals);
+        Assert.Equal(0, world.InventionTally.MessagesOnFoot);
     }
 }
