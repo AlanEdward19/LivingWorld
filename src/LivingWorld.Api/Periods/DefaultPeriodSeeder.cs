@@ -248,6 +248,7 @@ public static class DefaultPeriodSeeder
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
+        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
         return full;
     }
 
@@ -269,9 +270,12 @@ public static class DefaultPeriodSeeder
     private static JsonObject PlanetOf() => new()
     {
         ["Tectonics"] = new JsonObject(),
-        ["Atmosphere"] = new JsonObject { ["Settlement"] = new JsonObject() },
+        ["Atmosphere"] = new JsonObject { ["Settlement"] = new JsonObject(), ["Storms"] = StormsOf() },
         ["Ocean"] = new JsonObject(),
     };
+
+    /// <summary>#317: as tempestades da Terra, com o vento forte ferindo os prédios.</summary>
+    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject() };
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
     private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;

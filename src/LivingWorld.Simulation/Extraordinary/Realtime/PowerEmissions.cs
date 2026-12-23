@@ -40,17 +40,23 @@ internal static class PowerEmissions
     private static Field Build(WorldState world, PowerOriginRules rules)
     {
         var sources = new List<Source>();
+        bool settled = true; // sem cidade ainda, o lugar perto dela se decide quando houver uma
         foreach (var emitter in rules.Emitters)
             if (PowerFormTokens.Emission(emitter.Source) is { IsSuccess: true, Value: var emission })
+            {
+                CellCoord? near = emission.Kind == PowerEmissionKind.Near ? PowerPlaces.Near(world, emission.X, emitter.Id, ground: false) : null;
+                settled &= emission.Kind != PowerEmissionKind.Near || near is not null;
                 sources.Add(new Source(emitter, emission, emission.Kind switch
                 {
+                    PowerEmissionKind.Near => near is { } at ? [at] : [],
                     PowerEmissionKind.Place => [new CellCoord(emission.X, emission.Y)],
                     PowerEmissionKind.Resource => Deposits(world.Map, emission.X),
                     _ => [],
                 }, emitter.RadiusM / world.Players.CellM));
+            }
         var field = new Field(rules, sources.ToArray(),
             rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray());
-        Fields.AddOrUpdate(world, field);
+        if (settled) Fields.AddOrUpdate(world, field);
         return field;
     }
 
@@ -115,6 +121,7 @@ internal static class PowerEmissions
         string? type = Weakening(world, npc, carrier, located);
         if (type == carrier.Runtime?.WeakenedBy) return;
         ctx ??= new TickContext(world, world.Rng, world.Scheduler);
+        if (type is not null && PowerMobility.StopFlight(world, ctx, npc)) carrier = world.CarrierOf(npc.Id)!; // antes de enfraquecer: a altura vem do voo que ainda tem
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { WeakenedBy = type } });
         PowerForms.CheckLoss(world, ctx, npc);
         if (type is not null) PowerMobility.ForceDown(world, ctx, npc);
