@@ -29,6 +29,24 @@ public sealed class CosmosWorldStateTests
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(off));
     }
 
+    /// <summary>O bloco como o motor o gravava no dia em que o cosmos entrou (#713): campo novo de regra tem de ficar fora do JSON enquanto for o
+    /// padrão, senão o hash do mundo salvo muda e ele não abre mais.</summary>
+    [Fact]
+    public void A_world_saved_when_the_cosmos_came_in_reopens_with_the_same_hash()
+    {
+        string path = Path.Combine(Cities.SandboxFixtures.RepoRoot(), "tests", "fixtures", "cosmos", "saved-rules-713.json");
+        var rules = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(Village(new CosmosRules()).World))!;
+        saved["CosmosRules"] = rules.DeepClone();
+
+        var world = WorldSnapshot.Deserialize(saved.ToJsonString());
+        var written = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(rules, written["CosmosRules"]), written["CosmosRules"]!.ToJsonString());
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(saved, written));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _))));
+    }
+
     [Fact]
     public void The_universe_survives_the_snapshot_and_is_the_same_on_both_sides()
     {
