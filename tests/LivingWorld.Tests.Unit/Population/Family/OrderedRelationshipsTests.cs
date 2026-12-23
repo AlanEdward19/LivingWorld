@@ -19,16 +19,16 @@ public class OrderedRelationshipsTests
             if (expected.Count > 0 && rng.NextDouble() < (shrink ? 0.9 : 0.2))
             {
                 int at = (int)(rng.NextDouble() * expected.Count);
-                order.Remove(expected[at].Value);
-                order.Map.Remove(expected[at].Key);
+                Assert.True(order.Remove(expected[at].Key));
+                Assert.False(order.ContainsKey(expected[at].Key));
                 expected.RemoveAt(at);
             }
             else
             {
-                var key = new RelationshipKey(new NpcId(step), new NpcId(step + 1));
+                var key = new RelationshipKey(new NpcId(step % 40), new NpcId(step * 7919 % 6007));
                 var value = Relationship.FromAxes(50, 50, 50, 0, step);
-                order.Map.Add(key, value);
-                order.Append(key, value);
+                Assert.True(order.TryAdd(key, value));
+                Assert.False(order.TryAdd(key, value));
                 expected.Add((key, value));
             }
             if (step % 250 != 0 && step != 5999) continue;
@@ -36,6 +36,12 @@ public class OrderedRelationshipsTests
             Assert.Equal(expected.Select(e => e.Value), order.Values);
             Assert.Equal(expected.Select(e => KeyValuePair.Create(e.Key, e.Value)), order);
             Assert.Equal(expected.Count, order.Count);
+            Assert.All(expected, e => Assert.Same(e.Value, order[e.Key]));
+            foreach (var owned in expected.GroupBy(e => e.Key.From))
+            {
+                Assert.Equal(owned.Select(e => e.Key.To).OrderBy(to => to.Value), order.TargetsOf(owned.Key));
+                Assert.Equal(order.TargetsOf(owned.Key).Select(to => order[new RelationshipKey(owned.Key, to)]), order.ValuesOf(owned.Key)!);
+            }
         }
     }
 }

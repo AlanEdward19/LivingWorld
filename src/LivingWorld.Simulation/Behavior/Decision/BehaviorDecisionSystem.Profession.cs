@@ -1,9 +1,9 @@
-using LivingWorld.Simulation.Cognition;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Scheduling;

@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 
@@ -123,8 +122,14 @@ public sealed record BiasRules
 
     public static BiasRules Disabled { get; } = new()
     {
-        FutureDiscount = 0, LossAversion = 0, HabitPoints = 0, PeerWeight = 0, PeerPoints = 0,
-        Prices = PriceSource.Nearest, JobsByBelief = false, BelievedDangerPoints = 0,
+        FutureDiscount = 0,
+        LossAversion = 0,
+        HabitPoints = 0,
+        PeerWeight = 0,
+        PeerPoints = 0,
+        Prices = PriceSource.Nearest,
+        JobsByBelief = false,
+        BelievedDangerPoints = 0,
     };
 
     /// <summary>Paciência (1 = a pessoa mediana, adulta e com a carteira folgada): menos é descontar mais o futuro.</summary>
@@ -149,7 +154,7 @@ public sealed record BiasRules
         if (PaydaySplurge is < 0 or > 1) return "Psyche.Biases.PaydaySplurge: deve estar em [0,1]";
         if (LossAversion < 0 || LossAversionSpread is < 0 or >= 1) return "Psyche.Biases: aversão à perda fora da faixa";
         if (HabitGain is < 0 or > 1 || HabitHalfLifeDays <= 0) return "Psyche.Biases: hábito fora da faixa";
-        if (PeerWeight < 0 || PeerLimit < 1) return "Psyche.Biases: imitação fora da faixa";
+        if (PeerWeight is not (>= 0 and < 2) || PeerLimit < 1) return "Psyche.Biases: imitação fora da faixa";
         if (PriceCapacity < 1 || PriceMemoryDays < 1 || HeardPriceError is < 0 or >= 1) return "Psyche.Biases: preço conhecido fora da faixa";
         if (JobSightCells < 0 || JobAskChance is <= 0 or > 1) return "Psyche.Biases: a vaga desconhecida precisa poder ser achada";
         return null;

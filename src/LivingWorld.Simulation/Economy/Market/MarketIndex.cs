@@ -8,8 +8,8 @@ namespace LivingWorld.Simulation.Economy.Market;
 
 /// <summary>Mercado mais próximo por célula de origem. A visão do tick cobre só as origens existentes
 /// no início do tick (NPCs vivos e workplaces); o cálculo em si é função pura de (mapa, origem,
-/// conjunto de mercados) e fica memoizado entre ticks enquanto o conjunto de mercados não muda —
-/// recalcular origens × mercados a cada hora era o maior custo do tick de decisão.</summary>
+/// conjunto de mercados) e fica memoizado entre ticks enquanto o conjunto de mercados não muda, calculado
+/// na primeira pergunta por célula (#153: antes, por toda origem do tick, a cada hora).</summary>
 public sealed class MarketIndex
 {
     private readonly Memo _memo;
@@ -83,10 +83,24 @@ public sealed class MarketIndex
 
     public Workplace? NearestTo(CellCoord origin)
     {
-        var memo = _memo;
-        int i = memo.CellOf(origin);
-        if (i < 0) return memo.OffOrigins.Contains(origin) && memo.OffNearest.TryGetValue(origin, out var off) ? off : null;
-        return memo.OriginMark[i] == memo.Mark && memo.Known[i] == memo.Valid ? memo.Nearest[i] : null;
+        return InView(origin) ? NearestFrom(origin) : null;
+    }
+
+    /// <summary>Um mercado na própria célula, e nenhum outro mais perto: a célula é um mercado. #153: a pergunta de toda célula em que alguém conversa, respondida sem rota onde não há mercado.</summary>
+    public bool IsMarketAt(CellCoord cell)
+    {
+        foreach (var market in _markets)
+            if (market.Location == cell) return NearestFrom(cell)?.Location == cell;
+        return false;
+    }
+
+    // a visão do tick: onde havia gente no começo dele, ou há um local de trabalho
+    private bool InView(CellCoord origin)
+    {
+        if (_world.AliveNpcIndex.OccupiedAt(_world.AliveNpcIndex.MarketMark, origin)) return true;
+        foreach (var workplace in _world.Workplaces)
+            if (workplace.Location == origin) return true;
+        return false;
     }
 
     /// <summary>#495: o mais perto de qualquer célula, na visão do tick ou fora dela (a casa de quem está fora, sem ninguém nela). <see cref="NearestTo"/> só responde pelas origens do tick e dava nulo
@@ -109,8 +123,7 @@ public sealed class MarketIndex
         return memo.Nearest[i];
     }
 
-    /// <summary>AD-187: a visão do tick e o mais perto por célula em vetores do tamanho do mapa (marca do tick por célula, sem hash:
-    /// eram duas consultas de tabela por pessoa viva a cada hora); célula fora do mapa (não deveria haver) no conjunto de antes.</summary>
+    /// <summary>AD-187: o mais perto por célula num vetor do tamanho do mapa (sem hash); célula fora do mapa (não deveria haver) na tabela à parte.</summary>
     private sealed class Memo
     {
         public WorldMap? Map;
@@ -124,12 +137,7 @@ public sealed class MarketIndex
         /// Um byte por célula, como antes: a marca dá a volta a cada 255 trocas, e aí o vetor é zerado.</summary>
         public byte[] Known = [];
         public byte Valid = 1;
-        /// <summary>Reaproveitado a cada tick (a visão do tick anterior já foi descartada): a célula está na visão quando a marca
-        /// dela é a do tick.</summary>
-        public int[] OriginMark = [];
-        public int Mark;
         public readonly Dictionary<CellCoord, Workplace?> OffNearest = new();
-        public readonly HashSet<CellCoord> OffOrigins = new();
 
         public int CellOf(CellCoord c) => c.X >= 0 && c.Y >= 0 && c.X < W && c.Y < H ? c.Y * W + c.X : -1;
     }
@@ -156,7 +164,7 @@ public sealed class MarketIndex
             {
                 memo.W = map.Width; memo.H = map.Height;
                 int n = memo.W * memo.H;
-                memo.Nearest = new Workplace?[n]; memo.Known = new byte[n]; memo.OriginMark = new int[n]; memo.Mark = 0; memo.Valid = 1;
+                memo.Nearest = new Workplace?[n]; memo.Known = new byte[n]; memo.Valid = 1;
             }
             else
             {
@@ -165,30 +173,9 @@ public sealed class MarketIndex
             memo.OffNearest.Clear();
         }
 
-        if (++memo.Mark == int.MaxValue) { Array.Clear(memo.OriginMark); memo.Mark = 1; }
-        memo.OffOrigins.Clear();
-        foreach (var npc in world.AliveNpcIndex.Alive)
-            AddOrigin(world, memo, npc.CurrentLocation);
-        foreach (var wp in world.Workplaces)
-            AddOrigin(world, memo, wp.Location);
+        world.AliveNpcIndex.Mark(world.AliveNpcIndex.MarketMark); // #153: a visão do tick, sem percorrer os vivos nem os locais de trabalho
 
         return new MarketIndex(memo, memo.Markets, world);
-    }
-
-    private static void AddOrigin(WorldState world, Memo memo, CellCoord origin)
-    {
-        int i = memo.CellOf(origin);
-        if (i < 0)
-        {
-            if (memo.OffOrigins.Add(origin) && !memo.OffNearest.ContainsKey(origin))
-                memo.OffNearest[origin] = NearestMarket(world, origin, memo.Markets);
-            return;
-        }
-        if (memo.OriginMark[i] == memo.Mark) return;
-        memo.OriginMark[i] = memo.Mark;
-        if (memo.Known[i] == memo.Valid) return;
-        memo.Nearest[i] = NearestMarket(world, origin, memo.Markets);
-        memo.Known[i] = memo.Valid;
     }
 
     /// <summary>Compara o conjunto atual de mercados com o memo sem alocar. Só vale quando

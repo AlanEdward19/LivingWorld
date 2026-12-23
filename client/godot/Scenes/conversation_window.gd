@@ -235,13 +235,15 @@ func send(text: String) -> void:
 	_set_status("%s está pensando…" % npc_name)
 	if _deadline.is_inside_tree():
 		_deadline.start()
-	var response: Dictionary = await api.conversation_send(session_id, message)
+	var response: Dictionary = await api.conversation_send(session_id, message, player_id)
 	if mine != _request or not waiting:
 		return # a espera estourou ou a conversa acabou: resposta tardia é descartada
 	_deadline.stop()
 	waiting = false
 	_set_status("")
 	if response.ok and response.body is Dictionary:
+		if response.body.get("note") != null: # #707: o motor ouviu o nome por que a pessoa foi chamada
+			_add_line("", String(response.body.note), "")
 		_add_line(npc_name, String(response.body.get("dialogue", "")), String(response.body.get("emotion", "")))
 		var reason := String(response.body.get("fallback", "none"))
 		var usage: Variant = response.body.get("usage")

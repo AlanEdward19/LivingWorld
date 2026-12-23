@@ -96,8 +96,8 @@ public static partial class PlayerInteractions
             var stock = household.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id)
                 .Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (!npc.IsCarrying && stock.Count > 0 && home?.Pantry is null) verbs.Add("take");
-            if (npc.IsCarrying || Laden(world, npc)) verbs.Add("deposit");
+            if (!LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && stock.Count > 0 && home?.Pantry is null) verbs.Add("take");
+            if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc) || Laden(world, npc)) verbs.Add("deposit");
             if (verbs.Count > 0) offers.Add(Offer("stock", household.Id.Value, home?.Pantry ?? "", verbs, household.Location, stock));
             var bed = world.BedOf(household.Id)?.Location ?? household.Location;
             if (home?.HasBed != true && Near(at, inside, bed, household.Dwelling)) offers.Add(Offer("bed", household.Id.Value, "", ["sleep"], bed));
@@ -108,14 +108,16 @@ public static partial class PlayerInteractions
         if (world.EconomyRules.Enabled)
             foreach (var stall in world.Workplaces.OrderBy(w => w.Id.Value))
             {
-                if (stall.Prices.Count == 0 || !Near(at, inside, stall.Location, stall.Building) || !Objects.Groceries.HasStallNow(world, stall)) continue;
+                if (stall.Prices.Count == 0 || (stall.Building is not null && !Near(at, inside, stall.Location, stall.Building)) || !Objects.Groceries.HasStallNow(world, stall)) continue;
+                var counter = Objects.FairGround.CounterNear(world, stall, at); // #788: na feira, a frente da barraca mais perto
+                if (!Near(at, inside, counter, stall.Building)) continue;
                 var goods = stall.Prices.Where(p => p.Value > 0).OrderBy(p => p.Key.Id)
                     .Select(p => new InteractionResource(p.Key.Id, stall.Stock.GetValueOrDefault(p.Key), p.Value)).ToList();
                 var verbs = new List<string>();
                 if (goods.Any(g => g.Quantity > 0)) verbs.Add("buy");
-                if (npc.IsCarrying && stall.Prices.GetValueOrDefault(new ResourceType(npc.CarriedResourceId)) > 0) verbs.Add("sell");
+                if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && stall.Prices.GetValueOrDefault(new ResourceType(hands.ResourceId)) > 0) verbs.Add("sell");
                 if (CanSteal(world, npc) && Outsider(npc, stall) && goods.Any(g => g.Quantity > 0)) verbs.Add("steal");
-                if (verbs.Count > 0) offers.Add(Offer("stall", stall.Id.Value, "", verbs, stall.Location, goods));
+                if (verbs.Count > 0) offers.Add(Offer("stall", stall.Id.Value, "", verbs, counter, goods));
             }
 
         var socialCatalog = SocialInteractions.CatalogOf(world);
@@ -208,8 +210,9 @@ public static partial class PlayerInteractions
             ("nature", "gather") => Gather(world, ctx, npc, offer, quantity),
             ("water", _) => Water(world, npc, offer, verb),
             ("leaving", _) => Collect(world, ctx, npc, offer),
+            (FallenKind, _) => PickUp(world, ctx, npc, offer),
             ("stock", "take") => Take(world, npc, world.FindHousehold(new HouseholdId(id))!, resourceId, quantity, offer),
-            ("stock", _) => Deposit(world, npc, world.FindHousehold(new HouseholdId(id))!, offer),
+            ("stock", _) => Deposit(world, ctx, npc, world.FindHousehold(new HouseholdId(id))!, offer),
             ("stall", "buy") => Buy(world, npc, world.FindWorkplace(new WorkplaceId(id))!, resourceId, quantity ?? 1, offer),
             ("stall", _) => Sell(world, npc, world.FindWorkplace(new WorkplaceId(id))!, offer),
             ("bed", _) => PlayerCommands.Act(world, npc.Id, npc.ControllerId!, ActionType.Sleep) is { IsSuccess: false } refused
@@ -280,7 +283,7 @@ public static partial class PlayerInteractions
         if (n > capacity) return Fail("interact: excede o que as mãos levam");
         var resource = new ResourceType(pick.ResourceId);
         if (!home.Withdraw(resource, n).IsSuccess) return Fail("interact: a despensa não tem tanto");
-        var held = npc.PickUp(resource, n, capacity);
+        var held = LivingWorld.Simulation.Invention.Hands.PickUp(world, npc, resource, n, capacity);
         if (!held.IsSuccess)
         {
             home.Deposit(resource, n); // devolve: nada some
@@ -290,11 +293,15 @@ public static partial class PlayerInteractions
     }
 
     /// <summary>Guardar: o que vai nas mãos e a carga trazida (a água da fonte, o espólio recolhido), como em toda volta para casa.</summary>
-    private static Result<InteractionResult> Deposit(WorldState world, Npc npc, Household home, InteractionOffer offer)
+    private static Result<InteractionResult> Deposit(WorldState world, TickContext ctx, Npc npc, Household home, InteractionOffer offer)
     {
-        long n = npc.CarriedQuantity;
-        if (npc.IsCarrying && npc.GiveCarriedTo(home) is { IsSuccess: false } given) return Fail(given.Error!);
-        if (Laden(world, npc)) LivingWorld.Simulation.Invention.PersonalCarry.Unpack(world, npc, home);
+        long n = LivingWorld.Simulation.Invention.Hands.Of(world, npc).Quantity;
+        if (n > 0 && LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home) is { IsSuccess: false } given) return Fail(given.Error!);
+        if (Laden(world, npc))
+        {
+            LivingWorld.Simulation.Invention.Spill.OnPlayerStores(world, ctx, npc, home); // #176: o jogador derrama como qualquer um
+            LivingWorld.Simulation.Invention.PersonalCarry.Unpack(world, npc, home);
+        }
         return Done(offer, "deposit", n, 0);
     }
 
@@ -310,7 +317,7 @@ public static partial class PlayerInteractions
             home?.Stock.GetValueOrDefault(resource) ?? 0, resource, item.Price, quantity);
         var check = MarketTransaction.Execute(tx);
         if (!check.IsSuccess) return Fail($"interact: compra recusada ({check.Error})");
-        if (home is null && !npc.PickUp(resource, quantity).IsSuccess) return Fail("interact: sem casa e sem como levar");
+        if (home is null && !LivingWorld.Simulation.Invention.Hands.PickUp(world, npc, resource, quantity, npc.CarryCapacity).IsSuccess) return Fail("interact: sem casa e sem como levar");
         var price = new Money(item.Price * quantity);
         npc.TryDebitWallet(price);
         stall.Withdraw(resource, quantity);
@@ -324,15 +331,16 @@ public static partial class PlayerInteractions
     /// <summary>Vender à banca o que se leva nas mãos, ao preço dela, pago do tesouro dela (a mesma troca, de mão trocada).</summary>
     private static Result<InteractionResult> Sell(WorldState world, Npc npc, Workplace stall, InteractionOffer offer)
     {
-        var resource = new ResourceType(npc.CarriedResourceId);
-        long unit = stall.Prices.GetValueOrDefault(resource), n = npc.CarriedQuantity;
+        var (held, n) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
+        var resource = new ResourceType(held);
+        long unit = stall.Prices.GetValueOrDefault(resource);
         var tx = new TransactionContext(stall.Treasury, npc.Wallet, n, stall.Stock.GetValueOrDefault(resource), resource, unit, n);
         var check = MarketTransaction.Execute(tx);
         if (!check.IsSuccess) return Fail($"interact: a banca não paga agora ({check.Error})");
         var price = new Money(unit * n);
         stall.TryDebitTreasury(price);
         npc.CreditWallet(price);
-        npc.TakeCarried();
+        LivingWorld.Simulation.Invention.Hands.Take(world, npc);
         long lost = stall.Deposit(resource, n, world.EconomyRules);
         world.RecordTrade(stall.Id, resource, world.CurrentDate.TotalHours / world.CurrentDate.Calendar.HoursPerDay, n - lost, price.Amount);
         return Done(offer, "sell", n, price.Amount);

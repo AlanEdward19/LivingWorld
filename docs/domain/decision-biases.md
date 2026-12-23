@@ -22,7 +22,8 @@ No rastro aparecem como `FutureDiscount`, `LossAversion`, `Habit`, `PeerImitatio
   até 10% e com quem contou. Só outra ida ou outra conversa corrige; a verdade do mercado nunca entra sozinha.
 - Escolhe a banca que **acredita** render mais, contada a viagem. Quem não sabe da banca mais barata compra na cara.
 - A vaga de emprego também: sabe das perto de casa (24 células), das de onde trabalha alguém que conhece e, com 15% de chance
-  por dia, de uma que achou perguntando.
+  por dia, de uma que achou perguntando. Na vila padrão isso não pesa: toda oficina fica a 3 a 6 células de casa e quase todos conhecem
+  alguém em cada uma. Pesa para o recém-chegado e na cidade grande.
 - `PriceSource.Truth` (a melhor banca de verdade) existe só para o braço de controle dos testes.
 
 ## O que não muda

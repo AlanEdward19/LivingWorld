@@ -53,7 +53,7 @@ public static partial class PlayerGoals
     {
         var (world, npc) = (c.World, c.Npc);
         int food = world.EconomyRules.FoodResourceId;
-        if (npc.IsCarrying && npc.CarriedResourceId == food) return Act(c, ActionType.Eat, "Comer o que você carrega");
+        if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && hands.ResourceId == food) return Act(c, ActionType.Eat, "Comer o que você carrega");
         if (Offered(c, "stock", "take", o => o.Resources.Any(r => r.ResourceId == food && r.Quantity > 0)) is { } pantry)
             return Use(c, pantry, "take", "Pegar comida na despensa", food);
         long wallet = npc.Wallet.Amount;

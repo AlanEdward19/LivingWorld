@@ -48,6 +48,11 @@ static func with_size(text: String, width: int, height: int) -> String:
 	return with_settlements(out, settlements)
 
 
+## #695: liga o multiverso (voltar no tempo e mudar de linha) com as regras do motor; quem já o traz fica com as suas.
+static func with_timelines(text: String) -> String:
+	return text if JsonRaw.member(text, "Multiverse") not in ["", "null"] else JsonRaw.set_member(text, "Multiverse", "{}")
+
+
 static func with_population(text: String, count: int) -> String:
 	return JsonRaw.replace_member(text, "InitialPopulation", str(clampi(count, 1, MAX_POPULATION)))
 

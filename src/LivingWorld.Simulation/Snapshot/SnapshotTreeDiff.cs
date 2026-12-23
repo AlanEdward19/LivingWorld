@@ -21,7 +21,7 @@ internal static class SnapshotTreeDiff
     /// cru, e o codec só vê a árvore lógica, a mesma que o diff sobre <see cref="JsonNode"/> montava (#156).</summary>
     public static void Diff(
         IReadOnlyList<KeyValuePair<string, JsonElement>> current, SnapshotFingerprint baseline, IReadOnlySet<long>? dirtyNpcIds,
-        PooledBufferWriter output, IReadOnlyList<CachedProperty?>? cached = null)
+        PooledBufferWriter output, IReadOnlyList<CachedProperty?>? cached = null, SnapshotWorkMeter? meter = null)
     {
         using var sections = new DiffSections();
         for (int i = 0; i < current.Count; i++)
@@ -38,6 +38,8 @@ internal static class SnapshotTreeDiff
                 sections.Props.WritePropertyName(name);
                 WriteRaw(sections.Props, value);
             }
+
+            meter?.Add(name, JsonMarshal.GetRawUtf8Value(value).Length + sections.TakeWritten()); // comparou tudo, escreveu o que mudou
         }
 
         // #290: propriedade opcional que a base tinha e o mundo de agora omite (nula: "OpeningPassMs" depois do 1º tick): sem isto a base a mantinha ao aplicar. Vai como nulo, que o leitor lê como ausente.
@@ -172,6 +174,8 @@ internal static class SnapshotTreeDiff
             // campo deixaria o valor antigo na base, então a entidade vai inteira, marcada para substituir.
             if (!sameShape)
             {
+                // #690: fora do formato na base e igual a ela byte a byte: não mudou, não entra
+                if (prints is null && baseEntities.Whole.TryGetValue(id, out ulong whole) && whole == SnapshotFingerprint.Print(entry)) continue;
                 changed.WriteStartObject();
                 changed.WriteBoolean(FullKey, true);
                 foreach (var field in entry.EnumerateObject())
@@ -251,8 +255,7 @@ internal static class SnapshotTreeDiff
 
     private static void DiffKeys(string name, JsonElement cur, Dictionary<string, ulong> baseKeys, DiffSections sections)
     {
-        var curKeys = new List<string>();
-        foreach (var property in cur.EnumerateObject()) curKeys.Add(property.Name);
+        var curKeys = KeysOf(cur, baseKeys);
         var curSet = new HashSet<string>(curKeys, StringComparer.Ordinal);
         var movedKeys = MovedKeysOf(curKeys, curSet, baseKeys);
 
@@ -301,6 +304,30 @@ internal static class SnapshotTreeDiff
         }
 
         if (anyGone) sections.Removed.WriteEndArray();
+    }
+
+    /// <summary>As chaves de <paramref name="cur"/>, na ordem. As que a base já tem usam o texto dela: as duas andam juntas (o que saiu
+    /// é pulado, o novo vem no fim), e só chave nova ou movida cria texto (#144).</summary>
+    private static List<string> KeysOf(JsonElement cur, Dictionary<string, ulong> baseKeys)
+    {
+        var keys = new List<string>(cur.GetPropertyCount());
+        using var known = baseKeys.Keys.GetEnumerator();
+        bool more = known.MoveNext();
+        foreach (var property in cur.EnumerateObject())
+        {
+            if (!more || !property.NameEquals(known.Current))
+            {
+                string name = property.Name;
+                if (!more || !baseKeys.ContainsKey(name)) { keys.Add(name); continue; }
+                do more = known.MoveNext(); while (more && known.Current != name);
+                if (!more) { keys.Add(name); continue; }
+            }
+
+            keys.Add(known.Current);
+            more = known.MoveNext();
+        }
+
+        return keys;
     }
 
     /// <summary>Chaves da base que, na árvore atual, não estão mais onde aplicar o diff as deixaria (saíram e voltaram, e
@@ -369,6 +396,8 @@ internal static class SnapshotTreeDiff
                 _writers[i] = new Utf8JsonWriter(_buffers[i], WorldJsonCapture.WriterOptions);
                 if (i < SectionCount) _writers[i].WriteStartObject();
             }
+
+            TakeWritten();
         }
 
         public Utf8JsonWriter Entities => _writers[0];
@@ -378,6 +407,18 @@ internal static class SnapshotTreeDiff
         public Utf8JsonWriter Order => _writers[4];
         public Utf8JsonWriter Moved => _writers[5];
         public int MovedCount { get; set; }
+
+        private long _taken;
+
+        /// <summary>Bytes que entraram no diff desde a última chamada (o rascunho não conta: vira seção ao ser aceito).</summary>
+        public long TakeWritten()
+        {
+            long total = 0;
+            for (int i = 0; i < SectionCount; i++) total += _writers[i].BytesCommitted + _writers[i].BytesPending;
+            long delta = total - _taken;
+            _taken = total;
+            return delta;
+        }
 
         /// <summary>Rascunho de uma entrada (array de entidades ou objeto de chaves) que só entra se não ficar vazia.</summary>
         public Utf8JsonWriter Scratch()
@@ -463,6 +504,9 @@ internal sealed class SnapshotFingerprint
 
         /// <summary>Impressões por campo, na ordem de <see cref="Fields"/>; nulo se a entidade tem outro conjunto de campos.</summary>
         public Dictionary<long, ulong[]?> ById = [];
+
+        /// <summary>#690: impressão da entidade inteira, só das que têm outro conjunto de campos.</summary>
+        public Dictionary<long, ulong> Whole = [];
     }
 
     public Dictionary<string, EntityPrints> Entities { get; } = [];
@@ -491,8 +535,7 @@ internal sealed class SnapshotFingerprint
         {
             var (name, value) = tree[i];
             var artifacts = cached?[i];
-            object print = artifacts?.Print ?? PrintProperty(value);
-            if (artifacts is not null) artifacts.Print = print;
+            object print = artifacts is null ? PrintProperty(value) : artifacts.PrintOr(PrintProperty);
             switch (print)
             {
                 case EntityPrints entities: result.Entities[name] = entities; break;
@@ -510,7 +553,7 @@ internal sealed class SnapshotFingerprint
             return PrintEntities(value, ids);
         if (value.ValueKind == JsonValueKind.Object)
         {
-            var keys = new Dictionary<string, ulong>();
+            var keys = new Dictionary<string, ulong>(value.GetPropertyCount()); // as relações são dezenas de milhares: sem dobrar ao crescer
             foreach (var child in value.EnumerateObject()) keys[child.Name] = Print(child.Value);
             return keys;
         }
@@ -538,7 +581,7 @@ internal sealed class SnapshotFingerprint
 
             long id = order[index++];
             int count = entry.GetPropertyCount();
-            if (count != prints.Fields.Length) { prints.ById[id] = null; continue; }
+            if (count != prints.Fields.Length) { PrintWhole(prints, id, entry); continue; }
 
             var fields = new ulong[count];
             int f = 0;
@@ -549,10 +592,17 @@ internal sealed class SnapshotFingerprint
                 fields[f++] = Print(field.Value);
             }
 
-            prints.ById[id] = same ? fields : null;
+            if (same) prints.ById[id] = fields;
+            else PrintWhole(prints, id, entry);
         }
 
         return prints;
+    }
+
+    private static void PrintWhole(EntityPrints prints, long id, JsonElement entry)
+    {
+        prints.ById[id] = null;
+        prints.Whole[id] = Print(entry);
     }
 
     /// <summary>Impressão do JSON compacto do valor, lida direto do texto do documento; <c>null</c> tem impressão própria.</summary>
