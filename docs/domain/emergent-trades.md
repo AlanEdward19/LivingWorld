@@ -33,8 +33,8 @@ Obra e pesca não têm lugar de trabalho: não há vaga nem folha delas. A jorna
 paga em peixe. Quem vive delas não emigra por falta de emprego e segue podendo ser contratado pelo ofício que tinha antes, ao qual volta.
 Quem junta um ofício a outro continua praticando a habilidade do lugar, então a peça que ele faz segue melhorando.
 
-O que nasce depende do mundo. Na vila padrão quase sempre é lavoura com artesanato. A pesca nasceu em 5 de 6 mundos com canoas, água farta e poucas
-vagas na fazenda; a obra, em 2 de 6 com uma obra grande paga por anos. Sem a causa, em nenhum (`ActivityTradesTests`).
+O que nasce depende do mundo. Na vila padrão quase sempre é lavoura com artesanato. A pesca nasceu em 7 de 20 mundos com canoas, água farta e poucas
+vagas na fazenda; a obra, em 9 de 20 com uma obra grande paga por anos. Sem a causa, em nenhum de 20 (`ActivityTradesTests`).
 
 | Campo | Padrão | | Campo | Padrão |
 |---|---|---|---|---|
