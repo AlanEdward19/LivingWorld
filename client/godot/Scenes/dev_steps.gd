@@ -262,6 +262,21 @@ static func run(app: Node, steps: Array) -> void:
 			"player":
 				await app.select_npc(int(arg))
 				await app.incarnate(int(arg))
+			"mind": # #207: `mind` abre ou fecha a mente da pessoa possuída; `mind:texto` fala com ela e espera a resposta; `perf:S,mente` mede com ela aberta
+				if app.player_frame != null and app.player_frame.guide.visible:
+					app.player_frame.guide.close() # o guia do primeiro corpo ocupa a mesma coluna
+				if arg == "" or not app.mind.is_open:
+					await app.mind.toggle()
+				if arg != "":
+					await app.mind.send(arg)
+					var asked := Time.get_ticks_msec()
+					while app.mind.waiting and Time.get_ticks_msec() - asked < 13000:
+						await app.get_tree().process_frame
+				print("mind: aberta=", app.mind.is_open, " linhas=", app.mind.lines.map(func(l): return "%s: %s" % [l.kind, l.text]), " estado=", app.mind.status_text)
+			"mindact": # #207: `mindact:Eat` ordena a ação ao corpo e imprime o pensamento que ela provocou
+				var ordered: Dictionary = await app.api.player_action(app.player_hud.player_id, arg)
+				await app.get_tree().create_timer(0.4).timeout
+				print("mindact: ", arg, " ok=", ordered.ok, " pensou=", app.mind.lines[-1] if not app.mind.lines.is_empty() else {}, " aviso=", app.toasts.history.slice(-1))
 			"balloons": # #271: o balão de cada pessoa desenhada: o que o motor disse que faz e o humor
 				var said := []
 				for bid in app.world_view.npc_nodes:
@@ -1376,7 +1391,7 @@ static func run(app: Node, steps: Array) -> void:
 					app.rig.focus(app.world_view.npc_nodes[best_id].position)
 					app.rig.set_zoom(float(arg) if arg != "" else 4.0)
 			"praca": # #564: `praca[:raio_m[,iso|zoom]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
-				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0))
+				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0), app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB())))
 				if plaza[0] >= 0:
 					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
 					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position)
@@ -1408,7 +1423,7 @@ static func run(app: Node, steps: Array) -> void:
 				var snow := arg == "snow"
 				var fake := {"precipitation": "snow" if snow else "rain", "intensity": "heavy" if snow else (arg if arg != "" else "heavy"),
 					"storm": not snow, "wind": 9.0, "ground": "snow" if snow else "mud", "snow_cm": 12.0 if snow else 0.0, "now_c": -3.0 if snow else 9.0,
-					"feels_c": -7.0 if snow else 6.0, "sunrise": 7.0, "sunset": 17.0}
+					"feels_c": -7.0 if snow else 6.0, "min_c": -5.0 if snow else 7.0, "max_c": 0.0 if snow else 11.0, "mm": 12.0, "daylight": 10.0, "wet_pm": 800, "lost_days": 0, "sunrise": 7.0, "sunset": 17.0}
 				app.store.climate = app.store.climate.duplicate()
 				app.store.climate.weather = fake
 				for cell in app.store.roads:
@@ -1950,15 +1965,18 @@ static func draw_report(root: Node) -> String:
 ## tempo de quadro p95 de 6 s, depois de 1 s de aquecimento. Uso: `--steps "wait:3;city;wait:3;bench:500;quit"`.
 ## Morador na rua (fora da planta dos prédios), de preferência trabalhando ou conversando; -1 se não há.
 ## #564: [id, quantos] da pessoa desenhada com mais gente desenhada a menos de `radius` (empate: o menor id). [-1, 0] sem ninguém.
-static func plaza_spot(nodes: Dictionary, radius: float) -> Array:
+## #659: a praça é na rua: quem está dentro de um prédio (`houses`, as caixas) conta como vizinho, mas só é seguido se ninguém está fora
+## (sem encarnar a casa não entra em foco, e a câmera dentro dela filmava pelas paredes).
+static func plaza_spot(nodes: Dictionary, radius: float, houses: Array = []) -> Array:
 	var drawn := []
 	for id in nodes:
 		if (nodes[id] as Node3D).is_visible_in_tree():
 			drawn.append(id)
 	drawn.sort()
+	var outside := drawn.filter(func(id): return not houses.any(func(box: AABB): return box.has_point(nodes[id].position + Vector3(0, 0.5, 0))))
 	var best := [-1, 0]
 	var radius_sq := radius * radius
-	for id in drawn:
+	for id in (drawn if outside.is_empty() else outside):
 		var at: Vector3 = nodes[id].position
 		var count := 0
 		for other in drawn:
