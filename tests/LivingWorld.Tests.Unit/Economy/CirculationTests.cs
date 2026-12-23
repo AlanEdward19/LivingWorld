@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Economy.Circulation;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Scenarios;
@@ -168,6 +169,34 @@ public sealed class CirculationTests
         Assert.True(empty > level && level >= full, $"{empty} {level} {full}");
         // com o caixa curto, vender a comida do ano a esse preço paga a folha do ano
         Assert.True(empty * residents * world.AgricultureRules.HandKeepPerYear >= CommonFarm.MonthPayroll(world, farm) * 12);
+    }
+
+    [Fact]
+    public void A_short_barn_raises_the_price_above_the_cost_of_the_common_farm()
+    {
+        long Price(double cover)
+        {
+            var (world, clock, _) = Create(new CirculationRules { CommonFarm = new() });
+            clock.Run(world, 5 * Day);
+            var farm = world.Workplaces.First(w => w.LocationType.Id == 1);
+            var field = world.FindCropAt(farm.Location)!;
+            var rules = world.AgricultureRules;
+            long residents = world.Households.Sum(h => h.Members.Count);
+            double need = residents * rules.HandKeepPerYear / 360.0
+                * (CropSystem.DaysToNextHarvest(world, rules, field) * (1 + rules.BarnPriceMargin) + rules.BarnReserveYears * 360);
+            farm.Withdraw(Food, farm.Stock.GetValueOrDefault(Food));
+            field.TakeBarn(field.Barn);
+            field.StoreBarn((long)(need * cover) + 1);
+            farm.Deposit(Food, residents, world.EconomyRules); // banca abastecida nos dois braços: a oferta do dia não mexe no preço
+            farm.TryDebitTreasury(farm.Treasury); // cofre vazio: o custo passa do piso
+            farm.SetPrice(Food, 1);
+            new MarketPricingSystem().Tick(world, Ctx(world));
+            return farm.Prices[Food];
+        }
+
+        // com 80% do que precisa, a falta no piso (1) mal passaria de 1; ela tem de contar em cima do custo
+        long full = Price(1.5), shortBarn = Price(0.8);
+        Assert.True(shortBarn > full, $"celeiro curto {shortBarn} contra cheio {full}");
     }
 
     [Fact]

@@ -294,7 +294,8 @@ public class TheftTests
         var (world, _) = ScenarioRunner.Create(4); // #243: a semente 3 passou a dar 2 furtos (a obra corta madeira nas árvores de verdade e a trajetória mudou); o furto por semente varia de 2 a 340 em 5 anos
         var sink = new Sink();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
-        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
+        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount)
+            + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // #168: a reforma do celeiro guarda na obra o jornal da turma
         long initial = Total() - (world.MoneyMinted.Amount - world.MoneyDestroyed.Amount);
         for (int month = 0; month < 60; month++)
         {
