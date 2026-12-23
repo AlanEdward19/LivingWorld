@@ -44,8 +44,7 @@ public static partial class PhysicsEvaluator
             zMin = Math.Min(zMin, p.OffsetZMm);
         }
 
-        var contacts = new List<int>(parts.Count);
-        for (int i = 0; i < parts.Count; i++) if (parts[i].OffsetZMm == zMin) contacts.Add(i);
+        var contacts = ContactsOf(parts, zMin);
         var (ppm, alongY) = (Resistance(parts, materials, rules, contacts, alongY: false), false);
         long ppmY = Resistance(parts, materials, rules, contacts, alongY: true);
         if (ppmY < ppm) (ppm, alongY) = (ppmY, true);
@@ -74,6 +73,22 @@ public static partial class PhysicsEvaluator
         }
         var failure = lo < unitG ? FailureMode.Breaks : FailureMode.None;
         return new Haulage(failure, mode, massG, failure == FailureMode.None ? lo : 0, resistancePm, roomG, emptyPullN, buildMinutes);
+    }
+
+    /// <summary>#47: a peça se puxa de lado (sentido Y) e não de comprido: é o sentido em que a sonda mediu a menor resistência.</summary>
+    public static bool HaulsAcross(IReadOnlyList<DesignPart> parts, InventionRules rules)
+    {
+        int zMin = int.MaxValue;
+        for (int i = 0; i < parts.Count; i++) zMin = Math.Min(zMin, parts[i].OffsetZMm);
+        var contacts = ContactsOf(parts, zMin);
+        return Resistance(parts, rules.Materials, rules, contacts, alongY: true) < Resistance(parts, rules.Materials, rules, contacts, alongY: false);
+    }
+
+    private static List<int> ContactsOf(IReadOnlyList<DesignPart> parts, int zMin)
+    {
+        var contacts = new List<int>(parts.Count);
+        for (int i = 0; i < parts.Count; i++) if (parts[i].OffsetZMm == zMin) contacts.Add(i);
+        return contacts;
     }
 
     /// <summary>Resistência média das partes que tocam o chão, em ppm da carga, num sentido.</summary>

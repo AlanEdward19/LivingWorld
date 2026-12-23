@@ -59,12 +59,8 @@ public static class DesignQuery
         }
 
         var perf = ledger.PerformanceOf(design, rules);
-        var parts = design.Parts.Select(View).ToList();
-        var materials = design.Parts.SelectMany(p => new[] { (int)p.Material, p.Coating }).Where(m => m > 0).Distinct().Order()
-            .Select(m => rules.Material(m)).OfType<MaterialSpec>()
-            .Select(m => new MaterialLookView(m.Id, string.Create(CultureInfo.InvariantCulture, $"#{m.ColorRgb:x6}"),
-                m.FinishPm / 1000.0, m.GrainPm / 1000.0, m.ConductivityPm / 1000.0))
-            .ToList();
+        var parts = PartsOf(design);
+        var materials = LooksOf(design, rules);
         int knowers = ledger.Known.Count(k => k.DesignId == id && world.FindNpc(new NpcId(k.NpcId)) is { IsAlive: true });
         int items = ledger.Items.Count(i => i.DesignId == id);
         bool carry = ledger.FunctionOf(id) == CarryInvention.Function;
@@ -78,7 +74,18 @@ public static class DesignQuery
             Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null));
     }
 
-    private static string FunctionName(byte function) =>
+    /// <summary>As partes do design para desenhar, na ordem dele.</summary>
+    internal static IReadOnlyList<DesignPartView> PartsOf(Design design) => design.Parts.Select(View).ToList();
+
+    /// <summary>A aparência de cada material (e revestimento) que o design usa, por id.</summary>
+    internal static IReadOnlyList<MaterialLookView> LooksOf(Design design, InventionRules rules) =>
+        design.Parts.SelectMany(p => new[] { (int)p.Material, p.Coating }).Where(m => m > 0).Distinct().Order()
+            .Select(m => rules.Material(m)).OfType<MaterialSpec>()
+            .Select(m => new MaterialLookView(m.Id, string.Create(CultureInfo.InvariantCulture, $"#{m.ColorRgb:x6}"),
+                m.FinishPm / 1000.0, m.GrainPm / 1000.0, m.ConductivityPm / 1000.0))
+            .ToList();
+
+    internal static string FunctionName(byte function) =>
         function == HaulInvention.Function ? "haul" : function == CarryInvention.Function ? "carry" : "crossing";
 
     /// <summary>Funciona pela sonda da sua função: travessia, conter (AD-147) ou terra (AD-153).</summary>

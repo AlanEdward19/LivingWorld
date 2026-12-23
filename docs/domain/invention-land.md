@@ -51,6 +51,13 @@ animal de tiro no mundo: quem puxa é a pessoa que foi ao mercado.
 cilindros deitados ao longo de X presos por `axle`: o cliente já desenha a malha; o sentido do giro é derivável da forma e da
 junção (animação: backlog 05 item 11). Nenhum campo novo exposto (o que a sonda mede fica para aprovação, backlog 05 item 8g).
 
+## A invenção como objeto (#47)
+`DesignObjects.Of(world, id)` descreve um design que funciona no vocabulário dos objetos do catálogo: partes, materiais, o ponto de uso e o que a sonda mediu (`water-speed-mps`, `payload-kg`, `volume-l`, `watertight-l`).
+- **Ponto de uso** pela função medida: atravessar água, dentro da peça (`ride`, pose `work`); conter, atrás dela ou preso às costas (`hold`, `wear`, pose `walk`); puxar, à frente, no sentido em que ela resiste
+  menos (`pull`, pose `walk`). Só poses de `ObjectPoses`.
+- **Volátil** (ADR-0014): função pura do design e das regras, fora do snapshot e do hash. O design é o canônico: enquanto houver peça ou quem saiba fazê-la, a descrição se refaz igual; com a lápide, acaba.
+- Só descreve. Quem aplica velocidade, carga e volume é o motor da invenção, uma vez só. Conferência entre processos: `design-objects-digest <semente> <ticks>` (Workers).
+
 ## Ainda não (backlog 05, itens 8a–8j)
 Tração animal; terreno e caminho na resistência; velocidade com carga; colheita, obra, frete entre oficinas e
 `Npc.CarriedResourceId`; estabilidade (carrinho de mão, rampa); dividir a carga com quem vai junto; campos da sonda na API;
