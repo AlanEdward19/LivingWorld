@@ -99,7 +99,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false)
     {
         var economy = world.EconomyRules;
-        if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
+        if (!economy.Enabled || npc.Wallet.Amount < 1 || npc.Service is not null /* #192: quem serve come da casa, não a abastece do bolso */ || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
 

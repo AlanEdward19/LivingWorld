@@ -67,16 +67,16 @@ public sealed class MutualAidSystem : ISimulationSystem
 
             // Quem faz as compras da casa: o chefe se for adulto ou idoso, senão o primeiro adulto ou idoso, senão o chefe.
             var head = members.FirstOrDefault(m => m.Id == household.Head) ?? members[0];
-            var recipient = IsGrown(world, head) ? head : members.FirstOrDefault(m => IsGrown(world, m)) ?? head;
+            var recipient = IsGrown(world, head) && head.Service is null ? head : members.FirstOrDefault(m => IsGrown(world, m) && m.Service is null) ?? head;
             // AD-191: quem compra pela casa é quem tem o marco de comprar (o chefe primeiro); a moeda de quem não compra vai a ele
             bool purse = world.FamilyRules.Pressure is { PurseToShopper: true };
-            if (purse && !CanBuy(world, recipient) && members.Where(m => IsGrown(world, m)).FirstOrDefault(m => CanBuy(world, m)) is { } shopper)
+            if (purse && !CanBuy(world, recipient) && members.Where(m => IsGrown(world, m) && m.Service is null).FirstOrDefault(m => CanBuy(world, m)) is { } shopper)
                 recipient = shopper;
             ShareWithinHousehold(world, members, recipient, count * dailyCostPerPerson * RelieveDays, dailyCostPerPerson,
                 keepNothingIfCannotBuy: purse);
 
             // AD-191: só conta a moeda de quem sabe comprar
-            long wallets = purse ? members.Where(m => CanBuy(world, m)).Sum(m => m.Wallet.Amount) : members.Sum(m => m.Wallet.Amount);
+            long wallets = purse ? members.Where(m => CanBuy(world, m) && m.Service is null).Sum(m => m.Wallet.Amount) : members.Where(m => m.Service is null).Sum(m => m.Wallet.Amount);
             // AD-166: moeda sem comida à venda ao alcance não alimenta; a casa conta como sem recurso e a ajuda vai em comida
             bool moneyBuysFood = world.FamilyRules.Pressure is not { AidSeesFoodForSale: true } pressure
                                  || FoodForSaleWithin(world, household, food, pressure.AidMarketReachHours);
@@ -142,7 +142,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         {
             long missing = target - recipient.Wallet.Amount;
             if (missing <= 0) return;
-            if (donor.Id == recipient.Id) continue;
+            if (donor.Id == recipient.Id || donor.Service is not null) continue; // #192: a soldada do criado é dele
 
             // quem não sabe comprar não guarda reserva para si (AD-191): a moeda só alimenta na mão de quem compra
             long keep = IsGrown(world, donor) && !(keepNothingIfCannotBuy && !CanBuy(world, donor)) ? dailyCostPerPerson * NeedyWalletDays : 0;

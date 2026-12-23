@@ -86,14 +86,14 @@ public static class Holdings
     }
 
     /// <summary>Chefia a casa e os outros moradores são só filhos menores dele, que vão junto: a posse muda com ele.</summary>
-    private static bool HoldsOwnHome(WorldState world, Npc npc)
+    internal static bool HoldsOwnHome(WorldState world, Npc npc)
     {
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home || home.Head != npc.Id) return false;
         int childMax = world.LifeStageRules.ChildMaxAge;
         foreach (var memberId in home.Members)
         {
             if (memberId == npc.Id) continue;
-            if (world.FindNpc(memberId) is not { IsAlive: true } m) continue;
+            if (world.FindNpc(memberId) is not { IsAlive: true, Service: null } m) continue; // o criado volta para a casa dele (#192)
             bool ownChild = m.MotherId == npc.Id || m.FatherId == npc.Id;
             if (!ownChild || m.AgeYears(world.CurrentDate) > childMax) return false;
         }
