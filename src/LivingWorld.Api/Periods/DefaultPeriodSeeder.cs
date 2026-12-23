@@ -111,10 +111,11 @@ public static class DefaultPeriodSeeder
             if (sharedHouses)
                 stored["CityLayout"] = CityLayoutOf(); // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo), logo abaixo
             // #516: o preset gravado com uma cama para a família inteira ganha a cama de cada um e a mobília do quarto de cima (versão nova)
-            bool oneBed = !stored.ContainsKey("FamilyBeds");
+            // só se a mobília gravada for a do código de antes: o catálogo que alguém editou fica como está
+            bool oneBed = !stored.ContainsKey(FamilyBedsKey) && UneditedButForTheBeds(stored);
             if (sharedHouses || oneBed)
             {
-                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms", "FamilyBeds" }) stored.Remove(key);
+                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms", FamilyBedsKey }) stored.Remove(key);
                 LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
             }
             // #534: o preset gravado sem o ofício da mulher ganha "Lavradora" e "Artesã" do dado (versão nova); #646 (AD-414): idem o traje
@@ -126,7 +127,11 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
-            if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #688: o preset gravado sem o universo ganha o padrão (versão nova), só se for o do código sem uma vírgula mudada: o que alguém
+            // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
+            bool skyless = !stored.ContainsKey(CosmosKey) && UneditedButForTheSky(stored, preset);
+            if (skyless) stored[CosmosKey] = new JsonObject();
+            if (!skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -134,6 +139,40 @@ public static class DefaultPeriodSeeder
             if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
+    }
+
+    private const string FamilyBedsKey = "FamilyBeds";
+
+    /// <summary>A mobília da casa de família do catálogo padrão antes da #516: por ela se reconhece o preset que ninguém editou.</summary>
+    private static readonly JsonArray FamilyHouseOfBefore = ["bed", "table", "bench", "chest", "barrel", "shelf"];
+
+    /// <summary>#516: os objetos, os cômodos e a mobília gravados são os do catálogo padrão, fora o que a cama de cada um mudou (as duas camas novas e a casa de família).</summary>
+    private static bool UneditedButForTheBeds(JsonObject stored)
+    {
+        var code = new JsonObject();
+        LivingWorld.Simulation.Objects.DefaultObjects.AddTo(code);
+        var known = (stored["Objects"] as JsonArray)?.Select(o => (string?)o?["id"]).ToHashSet() ?? [];
+        var objects = new JsonArray([.. code["Objects"]!.AsArray().Where(o => known.Contains((string?)o!["id"]) || (string?)o["id"] is not ("couple-bed" or "straw-bed")).Select(o => o!.DeepClone())]);
+        return JsonNode.DeepEquals(objects, stored["Objects"]) && JsonNode.DeepEquals(code["Rooms"], stored["Rooms"])
+            && JsonNode.DeepEquals(FamilyHouseOfBefore, stored["Furnishings"]?["-1"])
+            && JsonNode.DeepEquals(WithoutFamilyHouse(code["Furnishings"]), WithoutFamilyHouse(stored["Furnishings"]));
+
+        static JsonNode? WithoutFamilyHouse(JsonNode? furnishings)
+        {
+            if (furnishings?.DeepClone() is not JsonObject copy) return null;
+            copy.Remove("-1");
+            copy.Remove("-1@up");
+            return copy;
+        }
+    }
+
+    private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
+
+    private static bool UneditedButForTheSky(JsonObject stored, Preset preset)
+    {
+        var code = JsonNode.Parse(BuildPayload(preset))!.AsObject();
+        code.Remove(CosmosKey);
+        return JsonNode.DeepEquals(code, stored);
     }
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
@@ -282,6 +321,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            [CosmosKey] = new JsonObject(), // #688: o universo padrão, com a taxa real de cada evento do céu
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),
