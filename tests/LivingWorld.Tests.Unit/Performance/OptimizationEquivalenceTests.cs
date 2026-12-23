@@ -325,7 +325,10 @@ public class OptimizationEquivalenceTests
             if (Math.Max(Math.Abs(npc.CurrentLocation.X - other.CurrentLocation.X),
                     Math.Abs(npc.CurrentLocation.Y - other.CurrentLocation.Y)) > radius) continue;
             otherNpc = true;
-            if (other.Health <= 1) threat = true;
+            // #164: com a regra, perigo é quem acabou de agredir (fora os da casa); sem ela, quem está com a saúde no fim
+            if (world.CrimeRules?.Danger is { Enabled: true }
+                ? LivingWorld.Simulation.Crime.CrimeLedger.Active(world.Crime!.Aggressors, other.Id.Value, world.CurrentDate.TotalHours) && npc.Spouse != other.Id && other.Spouse != npc.Id && (npc.Household is null || npc.Household != other.Household)
+                : other.Health <= 1) threat = true;
         }
         if (threat) return ActionType.Travel;
         if (otherNpc && radius > 1) return ActionType.Socialize;
@@ -351,6 +354,15 @@ public class OptimizationEquivalenceTests
                             BehaviorDecisionSystem.ApplyPerceptionWithin(world, npc, candidate, radius));
         }
 
+        var crime = world.CrimeRules!;
+        AssertAllMatch();                                   // #164: ninguém agrediu
+        LivingWorld.Simulation.Crime.Violence.MarkAggressor(world, alive[5], world.CurrentDate.TotalHours);
+        alive[0].SetHealth(1);                              // o ferido não espanta; quem agrediu, sim
+        AssertAllMatch();
+        Assert.Contains(alive, n => n.IsAlive && BehaviorDecisionSystem.ApplyPerceptionWithin(world, n, ActionType.Work, 60) == ActionType.Travel);
+        alive[0].SetHealth(80);
+
+        world.CrimeRules = crime with { Danger = null };    // a regra de antes: perigo é o ferido
         AssertAllMatch();                                   // ninguém em perigo
         alive[0].SetHealth(1);                              // um em perigo
         AssertAllMatch();

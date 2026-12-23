@@ -29,7 +29,7 @@ internal enum TheftTargetKind : byte
     Ground = 5,
 
     /// <summary>Peça inventada de outra casa (#164).</summary>
-    Item = 6,
+    Item = 7, // 6 é de outro PR (números reservados na #687)
 }
 
 /// <summary>O que um furto pode levar: de quem (pessoa, casa, banca ou caixa de oficina, espólio no chão), o quê e quanto, e onde

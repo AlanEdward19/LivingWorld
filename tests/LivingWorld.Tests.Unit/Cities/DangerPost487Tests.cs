@@ -113,6 +113,7 @@ public class DangerPost487Tests(ITestOutputHelper output)
         var block = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Symptoms"]!.DeepClone().AsObject();
         block.Remove("help");
         root["Symptoms"] = block;
+        root["Crime"] = new JsonObject { ["Danger"] = new JsonObject { ["Enabled"] = false } }; // #164: com a regra, do ferido ninguém foge, com ou sem o socorro
     }
 
     private sealed record Shop(int MaxTripsPerDay, int Trips, bool Employed, int Bad, int Absences, int Checked, bool Called);
