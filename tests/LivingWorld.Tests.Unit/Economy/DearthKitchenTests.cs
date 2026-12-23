@@ -124,7 +124,7 @@ public sealed class DearthKitchenTests
     /// <summary>Quantas refeições do celeiro e quanta fome crítica a vila teve em alguns dias de carestia; confere o grão e a semente.</summary>
     private static (long Meals, long Critical, long SeedsLost) FewDays(ulong seed, bool on)
     {
-        var (world, clock, _, _) = Dearth(on ? DearthRules.Default : null, seed);
+        var (world, clock, _, _) = Dearth(on ? DearthRules.Default : new DearthRules(), seed);
         long seeds = Seeds(world), critical = 0;
         for (int h = 0; h < 5 * 24; h++)
         {
@@ -172,7 +172,7 @@ public sealed class DearthKitchenTests
         var (poor, hungry, _, _) = Thieves(DearthRules.Default, near: 2, far: 0);
         Assert.Null(Target(poor, hungry));
 
-        var (before, old, near, _) = Thieves(null, near: 2, far: 500); // sem a regra, o socorrido mais perto era o alvo
+        var (before, old, near, _) = Thieves(new DearthRules(), near: 2, far: 500); // sem a regra, o socorrido mais perto era o alvo
         Assert.Equal(near.Id, Target(before, old)!.Value.House!.Id);
     }
 
@@ -265,6 +265,7 @@ public sealed class DearthKitchenTests
     public void Without_the_rule_the_world_stores_nothing_and_with_it_the_snapshot_returns_the_same_world()
     {
         var (off, _) = ScenarioRunner.Create(3);
+        off.UseDearth(null);
         Assert.DoesNotContain("\"DearthRules\"", WorldSnapshot.Serialize(off));
         Assert.DoesNotContain("\"Dearth\"", WorldSnapshot.Serialize(off));
         var (empty, _) = ScenarioRunner.Create(3, dearthRules: new DearthRules());
@@ -298,5 +299,21 @@ public sealed class DearthKitchenTests
         var part = DearthScenarioBlock.Read("""{"Dearth":{"Kitchen":{}}}""").Value!;
         Assert.Equal(new DearthKitchenRules(), part.Kitchen);
         Assert.Null(part.Theft);
+    }
+
+    /// <summary>#191: o mundo gravado antes da regra (sem os campos no JSON) abre sem ela e com o hash de quando foi gravado.</summary>
+    [Fact]
+    public void A_world_saved_before_the_rule_reopens_without_it_and_keeps_its_hash()
+    {
+        var (world, _, farm, _) = Dearth(DearthRules.Default);
+        Assert.True(DearthKitchen.Open(world, farm, rationing: true, Barns(world), 0, 100) > 0);
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        Assert.True(saved.Remove("DearthRules") && saved.Remove("Dearth"), "o mundo de hoje grava a regra e a cozinha aberta");
+        world.UseDearth(null);
+
+        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
+
+        Assert.Null(reopened.DearthRules);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
     }
 }

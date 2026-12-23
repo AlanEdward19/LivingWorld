@@ -134,21 +134,27 @@ public static class DefaultPeriodSeeder
             if (allKnowing) stored["Players"] = PlayersOf();
             // #688: o preset gravado sem o universo ganha o padrão (versão nova), só se for o do código sem uma vírgula mudada: o que alguém
             // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
-            bool skyless = !stored.ContainsKey(CosmosKey) && UneditedButForTheSky(stored, preset);
+            // #191: idem o socorro da carestia (Dearth).
+            bool unedited = UneditedButForNewBlocks(stored, preset);
+            bool skyless = unedited && !stored.ContainsKey(CosmosKey), unrelieved = unedited && !stored.ContainsKey(DearthKey);
             if (skyless) stored[CosmosKey] = new JsonObject();
-            if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !incomplete) continue;
+            if (unrelieved) stored[DearthKey] = DearthOf();
+            if (!allKnowing && !skyless && !unrelieved && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
 
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
+    private const string DearthKey = "Dearth";
+
     private const int OldRegionCells = 5;
 
-    private static bool UneditedButForTheSky(JsonObject stored, Preset preset)
+    private static bool UneditedButForNewBlocks(JsonObject stored, Preset preset)
     {
         var code = JsonNode.Parse(BuildPayload(preset))!.AsObject();
-        code.Remove(CosmosKey);
+        foreach (var key in new[] { CosmosKey, DearthKey })
+            if (!stored.ContainsKey(key)) code.Remove(key);
         // #469: até o AD-346 o próprio preset saía com regiões de 5 células; quem ainda as tem não editou nada (e continua com elas)
         if (stored["RegionSize"] is JsonValue region && region.TryGetValue<int>(out int cells) && cells == OldRegionCells) code["RegionSize"] = OldRegionCells;
         return JsonNode.DeepEquals(code, stored);
@@ -169,6 +175,9 @@ public static class DefaultPeriodSeeder
             CreatedAtUtc = DateTime.UtcNow,
             Source = source,
         });
+
+    /// <summary>#191: a cozinha do celeiro e o furto que compensa, com os números padrão de <c>DearthRules</c>.</summary>
+    private static JsonObject DearthOf() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
 
     /// <summary>AD-180: clima ligado com o tempo diário da Inglaterra baixa (o padrão de <c>WeatherRules</c>): estações, temperatura,
     /// chuva, neve, lama, seca e o ano de safra saindo do tempo. AD-190: o ano de safra com a média, o desvio, a persistência e a
@@ -429,6 +438,7 @@ public static class DefaultPeriodSeeder
             // AD-179: tecnologia e descoberta ligadas (mobilidade, calçar): a vila do menu pode chegar à rua calçada
             ["Emergence"] = new JsonObject { ["Enabled"] = true },
 
+            [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             ["CitiesEnabled"] = true,
             ["CityLayout"] = CityLayoutOf(), // #251 (AD-368): casa de uma família só, lote de cada família no traçado
             ["FoodShortageThreshold"] = 0.1,

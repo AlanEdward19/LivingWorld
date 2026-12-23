@@ -1,6 +1,7 @@
 # Socorro na carestia: a cozinha do celeiro (#191)
 
 Bloco opcional `Dearth` do cenário (`{"Dearth": {"Kitchen": {}, "Theft": {}}}`). Sem ele o mundo é o de antes, com o mesmo hash.
+Vem ligado na vila de código, em `scenarios/default.json`, no sandbox e nos mundos do menu; um pacote também pode mexer nele.
 A ração do dia, a semente e o preço continuam em [land-and-harvest.md](land-and-harvest.md).
 
 ## O que deu errado antes (AD-182)

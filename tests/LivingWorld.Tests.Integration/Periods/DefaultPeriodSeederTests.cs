@@ -212,14 +212,17 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
-    /// <summary>#688: todo mundo do menu tem o universo padrão; o preset gravado antes dele ganha uma versão nova, com o resto intacto.</summary>
-    [Fact]
-    public void SeedIfEmpty_gives_every_preset_the_universe_and_upgrades_a_stored_one_without_it()
+    /// <summary>#688, #191: todo mundo do menu tem o universo padrão e o socorro da carestia; o preset gravado antes de um deles ganha uma versão
+    /// nova, com o resto intacto.</summary>
+    [Theory]
+    [InlineData("Cosmos")]
+    [InlineData("Dearth")]
+    public void SeedIfEmpty_gives_every_preset_the_new_block_and_upgrades_a_stored_one_without_it(string block)
     {
-        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)!["Cosmos"]));
+        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)![block]));
         var (repository, _) = EmptyRepository();
         var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
-        old.Remove("Cosmos");
+        old.Remove(block);
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),
@@ -235,7 +238,7 @@ public class DefaultPeriodSeederTests
         var latest = repository.FindLatestVersion(FirstPresetId())!;
         Assert.Equal(2, latest.Version);
         var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
-        Assert.True(upgraded.Remove("Cosmos"));
+        Assert.True(upgraded.Remove(block));
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
@@ -295,13 +298,15 @@ public class DefaultPeriodSeederTests
         Assert.Equal(2, repository.FindLatestVersion(FirstPresetId())!.Version);
     }
 
-    /// <summary>#688: o preset que alguém editou, mesmo guardado com o nome do preset, não é regravado para ganhar o universo.</summary>
-    [Fact]
-    public void SeedIfEmpty_does_not_give_the_universe_to_a_preset_someone_edited()
+    /// <summary>#688: o preset que alguém editou, mesmo guardado com o nome do preset, não é regravado para ganhar o bloco novo.</summary>
+    [Theory]
+    [InlineData("Cosmos")]
+    [InlineData("Dearth")]
+    public void SeedIfEmpty_does_not_give_the_new_block_to_a_preset_someone_edited(string block)
     {
         var (repository, _) = EmptyRepository();
         var edited = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
-        edited.Remove("Cosmos");
+        edited.Remove(block);
         edited["InitialPopulation"] = 77;
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
