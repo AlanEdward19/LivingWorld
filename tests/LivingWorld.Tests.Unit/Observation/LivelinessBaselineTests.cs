@@ -27,6 +27,10 @@ internal static class LivelinessRuler
             Assert.Equal(band.Min, actual[name]!["min"]!.GetValue<double>(), 9);
             Assert.Equal(band.Max, actual[name]!["max"]!.GetValue<double>(), 9);
         }
+
+        var seeds = JsonNode.Parse(reportJson)!["seeds"]!.AsArray();
+        foreach (var (name, _, _) in LivelinessVerdict.OneSided) // o valor de cada semente também é o de hoje
+            Assert.Equal(seeds.Select(s => Math.Round(s!["individuals"]![name]!.GetValue<double>(), 9)), expected[name].BySeed!.Select(v => Math.Round(v!.Value, 9)));
     }
 }
 
@@ -103,51 +107,157 @@ public class LivelinessMutationTests
         Assert.True(idle < reference.Min && noise > reference.Max, $"{metric}: a faixa da referência [{reference.Min} a {reference.Max}] deixa passar {idle} ou {noise}");
     }
 
-    private static Dictionary<string, double> Recorded(string metric, Func<LivelinessBand, double> value)
+    private static SortedDictionary<string, LivelinessBand> Village => LivelinessRuler.Bands(LivelinessRuler.Village);
+
+    /// <summary>A vila gravada, com a mediana de uma métrica trocada e sem os valores por semente dela.</summary>
+    private static SortedDictionary<string, LivelinessBand> Recorded(string metric, Func<LivelinessBand, double> value)
     {
-        var bands = LivelinessRuler.Bands(LivelinessRuler.Village);
-        var medians = bands.ToDictionary(kv => kv.Key, kv => kv.Value.Median);
-        medians[metric] = value(bands[metric]);
-        return medians;
+        var bands = Village;
+        bands[metric] = bands[metric] with { Median = value(bands[metric]), BySeed = null };
+        return bands;
+    }
+
+    /// <summary>A vila gravada, com uma métrica trocada semente a semente.</summary>
+    private static SortedDictionary<string, LivelinessBand> Reseeded(string metric, Func<double, int, double> value)
+    {
+        var bands = Village;
+        bands[metric] = LivelinessBand.Of(bands[metric].BySeed!.Select((v, i) => (double?)value(v!.Value, i)).ToList());
+        return bands;
     }
 
     [Fact]
-    public void The_recorded_village_has_no_deviation_from_itself() => Assert.Empty(LivelinessVerdict.Compare(
-        LivelinessRuler.Bands(LivelinessRuler.Village), LivelinessRuler.Bands(LivelinessRuler.Village).ToDictionary(kv => kv.Key, kv => kv.Value.Median)));
+    public void The_recorded_village_has_no_deviation_from_itself() => Assert.Empty(LivelinessVerdict.Compare(Village, Village));
+
+    public static TheoryData<string, bool, string> OneSided
+    {
+        get
+        {
+            var data = new TheoryData<string, bool, string>();
+            foreach (var (metric, rises, meaning) in LivelinessVerdict.OneSided) data.Add(metric, rises, meaning);
+            return data;
+        }
+    }
 
     [Theory]
-    [InlineData("guard_population", -1)]
-    [InlineData("guard_employment", -1)]
-    [InlineData("guard_pantry_days", -1)]
-    [InlineData("guard_hunger_deaths", 1)]
-    [InlineData("guard_wakes_per_day", 1)]
-    public void A_livelier_world_with_a_worse_village_is_reported(string guard, int side)
+    [MemberData(nameof(OneSided))]
+    public void A_livelier_world_with_a_worse_village_is_reported(string metric, bool rises, string meaning)
     {
-        var finding = Assert.Single(LivelinessVerdict.Compare(
-            LivelinessRuler.Bands(LivelinessRuler.Village), Recorded(guard, b => side < 0 ? b.Min - 1 : b.Max + 1)));
-        Assert.Equal(guard, finding.Metric);
-        Assert.Equal("a vila piorou", finding.Meaning);
+        var finding = Assert.Single(LivelinessVerdict.Compare(Village, Recorded(metric, b => rises ? b.Max + 1 : b.Min - 1)));
+        Assert.Equal((metric, $"fora da faixa: {meaning}"), (finding.Metric, finding.Meaning));
+        Assert.Empty(LivelinessVerdict.Compare(Village, Recorded(metric, b => rises ? b.Min - 1 : b.Max + 1))); // melhorar não é desvio
+    }
+
+    /// <summary>A faixa é larga: cada métrica piora um pouco em 18 sementes, a mediana continua dentro dela, e mesmo assim é desvio.</summary>
+    [Theory]
+    [MemberData(nameof(OneSided))]
+    public void A_small_loss_in_almost_every_seed_is_reported_even_inside_the_band(string metric, bool rises, string meaning)
+    {
+        double step = rises ? 1e-6 : -1e-6;
+        var now = Reseeded(metric, (v, i) => i < 18 ? v + step : v);
+        var before = Village;
+        before[metric] = before[metric] with { Min = before[metric].Min - 1, Max = before[metric].Max + 1 }; // só o par pode acusar
+        Assert.Equal($"pior em 18 de 20 sementes: {meaning}", Assert.Single(LivelinessVerdict.Compare(before, now)).Meaning);
+        Assert.Empty(LivelinessVerdict.Compare(before, Reseeded(metric, (v, i) => i < 17 ? v + step : v)));
+        Assert.Empty(LivelinessVerdict.Compare(before, Reseeded(metric, (v, _) => v - step)));
+    }
+
+    /// <summary>Os dois casos que passavam: população 22 para 17 e emprego 1,00 para 0,82, os dois dentro da faixa entre sementes.</summary>
+    [Fact]
+    public void A_village_with_five_people_less_or_a_fifth_less_jobs_does_not_pass()
+    {
+        var smaller = Reseeded("guard_population", (v, _) => v - 5);
+        var jobless = Reseeded("guard_employment", (v, _) => v * 0.82);
+        Assert.InRange(smaller["guard_population"].Median, Village["guard_population"].Min, Village["guard_population"].Max);
+        Assert.InRange(jobless["guard_employment"].Median, Village["guard_employment"].Min, Village["guard_employment"].Max);
+        Assert.Equal("guard_population", Assert.Single(LivelinessVerdict.Compare(Village, smaller)).Metric);
+        Assert.Equal("guard_employment", Assert.Single(LivelinessVerdict.Compare(Village, jobless)).Metric);
+    }
+
+    [Fact]
+    public void One_extinct_seed_and_a_metric_that_vanished_are_reported()
+    {
+        Assert.Contains("se extinguiu", Assert.Single(LivelinessVerdict.Compare(Village, Reseeded("guard_population", (v, i) => i == 0 ? 0 : v))).Meaning);
+        var now = Village;
+        now.Remove("isolated");
+        Assert.Contains("sumiu", Assert.Single(LivelinessVerdict.Compare(Village, now)).Meaning);
     }
 
     [Theory]
     [MemberData(nameof(Sentinels))]
     public void Each_side_of_the_band_is_a_deviation_with_its_own_meaning(string metric)
     {
-        var bands = LivelinessRuler.Bands(LivelinessRuler.Village);
-        Assert.Equal((metric, "abaixo da faixa: vida de menos"), Named(LivelinessVerdict.Compare(bands, Recorded(metric, b => b.Min - 0.001))));
-        Assert.Equal((metric, "acima da faixa: ruído"), Named(LivelinessVerdict.Compare(bands, Recorded(metric, b => b.Max + 0.001))));
-        Assert.Empty(LivelinessVerdict.Compare(bands, Recorded(metric, b => b.Max)));
+        Assert.Equal((metric, "abaixo da faixa: vida de menos"), Named(LivelinessVerdict.Compare(Village, Recorded(metric, b => b.Min - 0.001))));
+        Assert.Equal((metric, "acima da faixa: ruído"), Named(LivelinessVerdict.Compare(Village, Recorded(metric, b => b.Max + 0.001))));
+        Assert.Empty(LivelinessVerdict.Compare(Village, Recorded(metric, b => b.Max)));
     }
 
     private static (string, string) Named(IReadOnlyList<LivelinessFinding> findings) => (Assert.Single(findings).Metric, findings[0].Meaning);
 
+    /// <summary>Par de mutação dos sinais de mundo morto com um lado só: o mundo ocioso acusa os três, e o de ruído nenhum.</summary>
     [Fact]
     public void People_who_only_know_family_and_work_and_stand_idle_for_no_reason_are_reported()
     {
-        var bands = LivelinessRuler.Bands(LivelinessRuler.Village);
-        var medians = bands.ToDictionary(kv => kv.Key, kv => kv.Value.Median);
-        (medians["bonds_outside"], medians["isolated"], medians["idle_unexplained"]) = (0, 1, 1);
-        Assert.Equal(["bonds_outside", "isolated", "idle_unexplained"], LivelinessVerdict.Compare(bands, medians).Select(f => f.Metric));
+        string[] signs = ["bonds_outside", "isolated", "idle_unexplained"];
+        IEnumerable<string> Reported(IReadOnlyDictionary<string, double> world)
+        {
+            var now = Village;
+            foreach (string sign in signs) now[sign] = new(world[sign], world[sign], world[sign]);
+            return LivelinessVerdict.Compare(Village, now).Select(f => f.Metric);
+        }
+
+        Assert.Equal(signs, Reported(SyntheticVillages.Idle()));
+        Assert.Empty(Reported(SyntheticVillages.Noise()));
+    }
+
+    /// <summary>Um relatório com os números gravados da vila e do cenário de referência; <paramref name="village"/> troca os da vila.</summary>
+    private static string[] Reports(Func<string, double, double>? village = null)
+    {
+        var root = LivelinessRuler.Root;
+        return [.. root["Scenarios"]!.AsObject().Select(kv =>
+        {
+            var metrics = kv.Value!["Metrics"]!.AsObject();
+            var seeds = Enumerable.Range(0, root["Seeds"]!.GetValue<int>()).Select(i => (JsonNode)new JsonObject
+            {
+                ["seed"] = root["FirstSeed"]!.GetValue<int>() + i,
+                ["individuals"] = new JsonObject(metrics.Select(m =>
+                {
+                    double value = (m.Value!["BySeed"]?[i] ?? m.Value["Median"])!.GetValue<double>();
+                    return KeyValuePair.Create(m.Key, (JsonNode?)(kv.Key == LivelinessRuler.Village && village is not null ? village(m.Key, value) : value));
+                })),
+            });
+            return new JsonObject
+            {
+                ["scenario"] = kv.Key, ["seeds"] = new JsonArray([.. seeds]), ["summary"] = new JsonObject { ["years"] = kv.Value["Years"]!.GetValue<int>() },
+            }.ToJsonString();
+        })];
+    }
+
+    /// <summary>Quem piora o mundo não apaga a própria prova: sem motivo nada é regravado, e o motivo aceito fica no arquivo.</summary>
+    [Fact]
+    public void Recording_over_a_worse_village_needs_a_reason_that_stays_in_the_file()
+    {
+        var worse = Reports((metric, value) => metric == "guard_population" ? value - 5 : value);
+
+        var refused = LivelinessBaseline.Record(LivelinessRuler.Json, worse, reason: " ");
+        Assert.Null(refused.Json);
+        Assert.Contains(refused.Lines, l => l.StartsWith($"{LivelinessRuler.Village}: DESVIO guard_population", StringComparison.Ordinal));
+
+        string accepted = LivelinessBaseline.Record(LivelinessRuler.Json, worse, "menos casas de propósito").Json!;
+        Assert.Equal(LivelinessRuler.Bands(LivelinessRuler.Village)["guard_population"].Median - 5, LivelinessBaseline.Read(accepted, LivelinessRuler.Village)!["guard_population"].Median);
+        var last = JsonNode.Parse(accepted)!["Scenarios"]![LivelinessRuler.Village]!["LastAccepted"]!;
+        Assert.Equal("menos casas de propósito", last["Reason"]!.GetValue<string>());
+        Assert.Contains("guard_population", Assert.Single(last["Deviations"]!.AsArray())!.GetValue<string>());
+        Assert.NotNull(LivelinessBaseline.Record(accepted, worse, null).Json); // a régua nova é a que vale
+    }
+
+    [Fact]
+    public void Recording_the_same_world_needs_no_reason_and_another_run_is_refused()
+    {
+        var same = LivelinessBaseline.Record(LivelinessRuler.Json, Reports(), null);
+        Assert.Equal(Village["isolated"].BySeed, LivelinessBaseline.Read(same.Json!, LivelinessRuler.Village)!["isolated"].BySeed);
+        Assert.Throws<ArgumentException>(() => LivelinessBaseline.Record(LivelinessRuler.Json, Reports().Take(1), null)); // falta um cenário
+        Assert.Throws<ArgumentException>(() => LivelinessBaseline.Record(
+            LivelinessRuler.Json, Reports().Select(r => r.Replace("\"seed\":1,", "\"seed\":7,", StringComparison.Ordinal)), null));
     }
 
     [Theory]

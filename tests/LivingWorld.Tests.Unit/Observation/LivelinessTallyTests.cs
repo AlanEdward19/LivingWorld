@@ -143,8 +143,9 @@ public class LivelinessTallyTests
     public void Band_is_the_median_and_the_extremes_of_the_seeds()
     {
         static SeedRun Run(ulong seed, double x) => new(seed, [], new Dictionary<string, double> { ["x"] = x });
-        var band = LivelinessBand.Of([Run(1, 9), Run(2, 1), Run(3, 4), Run(4, 2)])["x"];
-        Assert.Equal(new LivelinessBand(3, 1, 9), band);
+        var band = LivelinessBand.Of([Run(4, 2), Run(2, 1), Run(3, 4), Run(1, 9)])["x"];
+        Assert.Equal((3, 1, 9), (band.Median, band.Min, band.Max));
+        Assert.Equal([9, 1, 4, 2], band.BySeed); // na ordem das sementes, não na de chegada
         Assert.True(band.Contains(1) && band.Contains(9));
         Assert.False(band.Contains(0.99) || band.Contains(9.01));
     }

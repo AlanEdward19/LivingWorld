@@ -23,6 +23,25 @@ public static class CivilizationReportCommand
         return 0;
     }
 
+    /// <summary>Modo CLI <c>liveliness-record &lt;motivo ou -&gt; &lt;relatorio.json&gt;...</c> (#143): regrava a régua de vivacidade. Sai 3, sem
+    /// gravar nada, se o mundo se desviou da faixa anterior e não veio motivo.</summary>
+    public static int RecordLiveliness(string reason, IReadOnlyList<string> reportPaths)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        var recording = LivelinessBaseline.Record(
+            File.ReadAllText(LivelinessBaseline.RelativePath), reportPaths.Select(File.ReadAllText), reason == "-" ? null : reason);
+        foreach (string line in recording.Lines) Console.WriteLine(line);
+        if (recording.Json is null)
+        {
+            Console.WriteLine("vivacidade: nada foi regravado. Se a piora é de propósito, repita com --aceita-desvio \"<motivo>\"");
+            return 3;
+        }
+
+        File.WriteAllText(LivelinessBaseline.RelativePath, recording.Json);
+        Console.WriteLine($"vivacidade: {LivelinessBaseline.RelativePath} regravado");
+        return 0;
+    }
+
     public static string BuildJson(string scenarioPath, ulong firstSeed, int seeds, int years, int degreeOfParallelism = -1) =>
         CivilizationReport.ToJson(Path.GetFileName(scenarioPath), RunSeeds(scenarioPath, firstSeed, seeds, years, degreeOfParallelism));
 

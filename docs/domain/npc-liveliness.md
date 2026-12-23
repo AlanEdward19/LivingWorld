@@ -50,11 +50,16 @@ Mediana, mínimo e máximo de 20 sementes: vila padrão (10 anos) e cenário de 
 1. A issue que mexe em pessoas declara **qual métrica move e em que direção**, e mostra a tabela antes e depois.
 2. As chaves `guard_*` vão junto: população, emprego, dias de despensa, mortes de fome e despertares por pessoa-dia (o custo).
    Mais variedade com a vila pior é `DESVIO`.
-3. `DESVIO` sai de três grupos de `LivelinessVerdict`: dez métricas com os dois lados (um mundo sintético ocioso cai abaixo da faixa e um
-   ao acaso passa acima, em `LivelinessMutationTests`); `bonds_outside`, `isolated` e `idle_unexplained`, só pelo lado morto; e as
-   `guard_*`. As outras métricas ajudam a achar a causa e não dão alarme.
-4. O alarme é largo: a mediana da corrida contra o mínimo e o máximo das sementes. Mudança menor aparece na tabela antes e depois.
-5. Mudança de propósito regrava com `bash scripts/refresh-world-hashes.sh`, e o PR explica por quê.
+3. `DESVIO` sai de dois grupos de `LivelinessVerdict`:
+   - **dez métricas com os dois lados**: a mediana abaixo do mínimo ou acima do máximo das sementes. Um mundo sintético ocioso cai abaixo e
+     um ao acaso passa acima (`LivelinessMutationTests`);
+   - **oito com um lado ruim só** (`bonds_outside`, `isolated`, `idle_unexplained` e as `guard_*`): também comparadas semente a semente.
+     Pior em 18 de 20 é desvio, mesmo dentro da faixa, porque a faixa entre sementes é larga: a vila vai de 16 a 31 pessoas. Semente que
+     se extingue também é.
+4. As outras métricas ajudam a achar a causa e não dão alarme. Piora em menos de 18 sementes aparece só na tabela antes e depois.
+5. Mudança de propósito regrava com `bash scripts/refresh-world-hashes.sh`. Ele compara antes com a régua gravada e, se houver `DESVIO`, **não
+   regrava nada**. Se a piora é o preço aceito da mudança, repita com `--aceita-desvio "<motivo>"`: o motivo e os desvios ficam em
+   `LastAccepted`, à vista de quem revisa o PR.
 
 ## Retrato de partida (2026-12-23)
 

@@ -27,6 +27,10 @@ if (args.Length >= 1 && args[0] == "llm-benchmark")
 if (args.Length == 6 && args[0] == "civ-report")
     return CivilizationReportCommand.Run(args[1], ulong.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), args[5]);
 
+// Régua de vivacidade (#143): `dotnet <dll> liveliness-record <motivo ou -> <relatorio.json>...`, usado por refresh-world-hashes.sh.
+if (args.Length >= 3 && args[0] == "liveliness-record")
+    return CivilizationReportCommand.RecordLiveliness(args[1], args[2..]);
+
 // Demografia do cenário padrão de código (AD-130): `dotnet <dll> demography-report <seed-inicial> <seeds> <anos> <aquecimento>`.
 if (args.Length == 5 && args[0] == "demography-report")
     return DemographyReportCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]));

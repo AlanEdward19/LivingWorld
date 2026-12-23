@@ -11,8 +11,8 @@ issues #144 a #151 precisam dizer qual métrica movem e em que direção.
 2. `LivelinessObserver` (novo): colhe horas (4 janelas de 8 dias por ano), laços e casa fora do tick, e os eventos de vida.
 3. `LivelinessTally` (novo): conta pura, sem mundo dentro; uma métrica por nome.
 4. `CivilizationRunner` e `CivilizationReport` (existem): levam `individuals` por semente e no resumo.
-5. `LivelinessVerdict` (novo): compara as medianas com a faixa gravada, nos dois sentidos, e confere a vila junto.
-6. `refresh-world-hashes.sh` (existe): regrava `tests/baselines/npc-liveliness.json`.
+5. `LivelinessVerdict` (novo): compara as medianas com a faixa gravada, nos dois sentidos, e o que só tem um lado ruim semente a semente.
+6. `refresh-world-hashes.sh` (existe): compara com a régua gravada e só então regrava `tests/baselines/npc-liveliness.json`.
 
 ## Decisões
 
@@ -23,6 +23,8 @@ issues #144 a #151 precisam dizer qual métrica movem e em que direção.
 | Motivo | termos da ação vencedora, pelo tamanho | só o termo maior: esconderia emoção e memória |
 | Diversidade de vidas | fração de estados diferentes | `TrajectoryDiversity` direta: ofício é categoria, não número |
 | Faixa | mínimo e máximo das 20 sementes | limiar escolhido à mão |
+| Vila pior | pior em 18 de 20 sementes, ou fora da faixa | só a faixa: 22 → 17 pessoas passava |
+| Regravar | com desvio, só com o motivo escrito, que fica no arquivo | regravar calado: quem piora o mundo apagaria a prova |
 
 ## Critérios
 
@@ -33,7 +35,9 @@ issues #144 a #151 precisam dizer qual métrica movem e em que direção.
 5. Vila pior (população, emprego, despensa, fome, despertares) é desvio, mesmo com mais variedade.
 6. `civ-report.sh` mostra a seção "indivíduos" e os desvios dos dois lados; corrida com outras sementes ou anos não é comparada.
 7. As corridas de 20 sementes são `Category=Scenario`; a conta e as mutações rodam no gate.
-8. `docs/domain/npc-liveliness.md` explica cada métrica em até 100 linhas.
+8. Vila um pouco pior em 18 de 20 sementes é desvio, mesmo dentro da faixa; semente extinta e métrica que sumiu também.
+9. O script não regrava a régua com desvio sem motivo.
+10. `docs/domain/npc-liveliness.md` explica cada métrica em até 100 linhas.
 
 ## Dado guardado e desempenho
 

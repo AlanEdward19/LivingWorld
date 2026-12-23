@@ -26,8 +26,11 @@ internal static class SyntheticVillages
     {
         var tally = new LivelinessTally(Actions, 24);
         for (int day = 0; day < Days; day++)
-            tally.AddDay(day, Enumerable.Range(1, People)
-                .Select(id => new PersonDay(id, 1, Enumerable.Range(0, 24).Select(_ => (byte)hour()).ToArray())).ToList());
+        {
+            var people = Enumerable.Range(1, People).Select(id => new PersonDay(id, 1, Enumerable.Range(0, 24).Select(_ => (byte)hour()).ToArray())).ToList();
+            tally.AddDay(day, people);
+            foreach (byte did in people.SelectMany(p => p.Hours)) tally.AddHealthyHour(did == 1 + (int)ActionType.Idle); // ninguém de cama nem de luto
+        }
         for (int i = 0; i < People; i++) tally.AddNetwork(bonds, bonds);
         for (int i = 0; i < 1000; i++) tally.AddMotive(motive(), 1);
         tally.AddPersonYears(People * Years);
