@@ -63,6 +63,28 @@ public class PowerIndoorsTests
         }
     }
 
+    /// <summary>O posto de trabalho no campo guarda o prédio com a célula fora da planta: o corpo está ao ar livre, ali, e não no lugar do prédio.</summary>
+    [Fact]
+    public void Who_works_in_the_field_is_hit_where_the_body_stands()
+    {
+        var a = Arena("explosão");
+        var center = PlayerGround.PoseOf(a.World, a.Other);
+        a.ClearOutdoors(center, 12);
+        var (farm, _) = House(a, _ => true, b => Math.Abs(b.Position!.Value.X - center.X) + Math.Abs(b.Position!.Value.Y - center.Y) > 20);
+        var workers = a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id).Take(2).ToList();
+        void Work(Npc npc, CellCoord place, CellCoord stand)
+        {
+            Place(a.World, npc, place);
+            Put(npc, farm, new CellCoord(stand.X - farm.Position!.Value.X, stand.Y - farm.Position!.Value.Y));
+            npc.SetHealth(100);
+        }
+        Work(workers[0], farm.Position!.Value, new CellCoord(center.X, center.Y + 1)); // trabalha ao lado do estouro
+        Work(workers[1], center, new CellCoord(center.X, center.Y + 12)); // o posto fica a 18 m
+        Assert.True(Harm(a) > 0);
+        Assert.True(workers[0].Health < 100);
+        Assert.Equal(100, workers[1].Health);
+    }
+
     [Theory]
     [MemberData(nameof(Kinds))]
     public void The_front_of_the_house_separates_the_street_from_who_is_inside(string kind)
@@ -122,6 +144,25 @@ public class PowerIndoorsTests
             if (above == 1) Assert.Equal(0, Harm(a));
             else Assert.True(Harm(a) > 0);
         }
+    }
+
+    [Fact]
+    public void The_roof_separates_who_is_on_it_from_who_is_in_the_house()
+    {
+        var a = Arena("projétil");
+        var (house, rooms) = House(a, r => r.Floors[0].Rooms[0].Cells.Count > 1);
+        var origin = house.Position!.Value;
+        ShotPoint Over(CellCoord cell) => new(origin.X + cell.X + 0.5, origin.Y + cell.Y + 0.5, PowerMobility.HeightM(house) + 1.2);
+        for (int floor = 0; floor < rooms.Floors.Length; floor++)
+        {
+            var cell = rooms.Floors[floor].Rooms[0].Cells[0];
+            Put(a.Other, house, cell, floor);
+            var below = PowerShots.Muzzle(a.World, a.Other);
+            Assert.False(PowerShots.Clear(a.World, Over(cell), below));
+            Assert.False(PowerShots.Clear(a.World, below, Over(cell)));
+        }
+        var (one, other) = (rooms.Floors[0].Rooms[0].Cells[0], rooms.Floors[0].Rooms[0].Cells[1]);
+        Assert.True(PowerShots.Clear(a.World, Over(one), Over(other)));
     }
 
     private static PowerArena Fists() => Of(3, Bolt, "tiro", objects: ObjectCatalogTests.SampleCatalog());
