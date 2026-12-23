@@ -6,7 +6,7 @@ ainda não tem casa (`Household.LostHome`).
 ## O que acontece
 | Passo | Regra | Onde |
 |---|---|---|
-| Acolhida | Quem é parente ou gosta dela a recebe, se tem o que comer e ainda não acolhe ninguém (`StreetRules.HostWill`); dividem mesa e água, que é o custo de quem acolhe, até a casa nova | `Hosting`, `BuildWorks` |
+| Acolhida | Quem é parente ou gosta dela a recebe, se tem o que comer e ainda não acolhe ninguém (`StreetRules.HostWill`); menos quem vendeu a casa, abandonou a família ou o cenário manda à rua (`OnItsOwn`); dividem mesa e água, que é o custo de quem acolhe, até a casa nova | `Hosting`, `BuildWorks` |
 | Abrigo | Sem quem acolha: à meia-noite, antes da geada (6 h de trabalho no mínimo), alguém de pé, da família ou da cidade, levanta um abrigo | `ShelterSystem` |
 | Lugar | O próprio lote; se um prédio de outro está em cima, a obra que a família já abriu; senão o prédio de trabalho mais perto | `ShelterSystem.PlaceFor` |
 | Vida nele | É o lugar para onde a família volta: dorme no chão, guarda água e comida, come, busca água na fonte | `Household.IsHomeless` falso no abrigo |

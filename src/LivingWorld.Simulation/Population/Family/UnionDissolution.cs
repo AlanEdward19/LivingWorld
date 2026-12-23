@@ -117,7 +117,7 @@ public static class UnionDissolution
         }
         // AD-197j: sem outro povoado para onde ir, quem abandona fica sem teto (dorme onde estiver até achar vaga), não numa "casa
         // nova" na mesma célula da que deixou
-        if (mode == UnionEndMode.Abandonment && alone) household.Evict(ctx.CurrentTick);
+        if (mode == UnionEndMode.Abandonment && alone) household.Evict(ctx.CurrentTick, onItsOwn: true);
         return household;
     }
 

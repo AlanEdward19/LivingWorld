@@ -1389,7 +1389,7 @@ public static class CareerWork
         var landlord = ledger.TenancyOf(hid) is { } t ? world.FindNpc(new NpcId(t.Landlord)) : null;
         string owner = landlord?.Name ?? "O locador";
         long debt = ledger.BillOf(hid, bill.Id) is { } rent ? rent.Open + rent.Fee : 0;
-        household.Evict(ctx.CurrentTick);
+        household.Evict(ctx.CurrentTick, onItsOwn: bill.EvictTo == "street");
         ledger.Tenancies?.RemoveAll(x => x.Household == hid);
         if (ledger.Tenancies is { Count: 0 }) ledger.Tenancies = null;
         ledger.Bills.RemoveAll(b => b.Household == hid);

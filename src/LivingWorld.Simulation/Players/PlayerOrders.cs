@@ -53,7 +53,7 @@ public static class PlayerOrders
             return Result<long>.Fail($"{PlayerCommands.Conflict} quem compra não tem o preço");
         seller.CreditWallet(new Money(price));
         buyer.MoveIn(house.Id, home.Location);
-        home.Evict(ctx.CurrentTick); // sem teto, como no despejo: dorme onde estiver até achar vaga
+        home.Evict(ctx.CurrentTick, onItsOwn: true); // sem teto, como no despejo: dorme onde estiver até achar vaga
         Objection(world, ctx, seller, harm);
         ctx.LogEvent(WorldEventKind.HouseSold, string.Create(CultureInfo.InvariantCulture,
             $"{seller.Id.Value}|{home.Id.Value}|{buyer.Id.Value}|{house.Id.Value}|{price}"), sourceSystem: PossessionSystem.SystemName);

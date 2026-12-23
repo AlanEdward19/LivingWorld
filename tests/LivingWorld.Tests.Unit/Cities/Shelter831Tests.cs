@@ -46,9 +46,9 @@ public sealed class Shelter831Tests
         return (world, clock, home);
     }
 
-    private static void BuildShelter(WorldState world, Household home)
+    private static void BuildShelter(WorldState world, Household home, bool onItsOwn = false)
     {
-        home.Evict(world.CurrentDate.TotalHours - ShelterSystem.BuildHours); // a casa caiu há mais tempo do que leva levantar o abrigo
+        home.Evict(world.CurrentDate.TotalHours - ShelterSystem.BuildHours, onItsOwn); // a casa caiu há mais tempo do que leva levantar o abrigo
         new ShelterSystem().Tick(world, Ctx(world));
     }
 
@@ -245,6 +245,7 @@ public sealed class Shelter831Tests
     [InlineData("sem afeto")]
     [InlineData("sem comida")]
     [InlineData("já acolhe outra")]
+    [InlineData("por conta própria")]
     public void Nobody_is_forced_to_take_a_family_in(string why)
     {
         var (world, _, home, friend) = GuestAndNeighbour();
@@ -258,10 +259,11 @@ public sealed class Shelter831Tests
             world.Ground!.Lodgers.Add(lodger.Id.Value);
         }
 
-        BuildShelter(world, home);
+        BuildShelter(world, home, onItsOwn: why == "por conta própria"); // vendeu, abandonou a família, ou o cenário manda à rua
 
         Assert.True(home.LostHome); // ficou no abrigo
         Assert.NotNull(home.ShelterSinceTick);
+        Assert.Equal(home.OnItsOwn, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).FindHousehold(home.Id)!.OnItsOwn);
     }
 
     [Fact]
@@ -278,6 +280,7 @@ public sealed class Shelter831Tests
         var (world, _, home) = OneFamilyWithoutHome();
         Assert.DoesNotContain("ShelterSinceTick", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
         Assert.DoesNotContain("HostedSinceTick", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+        Assert.DoesNotContain("OnItsOwn", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
 
         BuildShelter(world, home);
 

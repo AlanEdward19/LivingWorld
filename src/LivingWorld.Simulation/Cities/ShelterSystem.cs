@@ -29,7 +29,7 @@ public sealed class ShelterSystem : ISimulationSystem
     {
         foreach (var household in world.Households)
         {
-            if (household is { LostHome: true, IsEmpty: false, PendingRelocationCity: null } && Hosting.TryHost(world, ctx, household)) continue; // quem gosta dela a recebe
+            if (household is { LostHome: true, OnItsOwn: null, IsEmpty: false, PendingRelocationCity: null } && Hosting.TryHost(world, ctx, household)) continue; // quem gosta dela a recebe
             if (!household.IsHomeless || household.IsEmpty || household.PendingRelocationCity is not null
                 || ctx.CurrentTick - household.EvictedAtTick < BuildHours || !SomeoneCanBuild(world, household)) continue;
             if (PlaceFor(world, household) is { } place) household.TakeShelter(place, ctx.CurrentTick);

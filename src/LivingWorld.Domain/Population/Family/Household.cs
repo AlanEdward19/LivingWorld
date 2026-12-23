@@ -69,6 +69,11 @@ public sealed class Household
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? HostedSinceTick { get; private set; }
 
+    /// <summary>#831: ficou sem casa por conta própria (vendeu, abandonou a família) ou porque o cenário manda à rua: ninguém a acolhe, só o abrigo. <c>null</c> = pode ser
+    /// acolhida (e fora do snapshot).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OnItsOwn { get; private set; }
+
     /// <summary>Perdeu a casa e ainda não tem outra, com ou sem abrigo.</summary>
     [JsonIgnore]
     public bool LostHome => EvictedAtTick is not null && Dwelling is null;
@@ -82,7 +87,7 @@ public sealed class Household
         HouseholdId id, CellCoord location, NpcId head, IReadOnlyList<NpcId> members,
         IReadOnlyDictionary<ResourceType, long>? stock = null, CityId city = default, CityId? pendingRelocationCity = null,
         BuildingId? dwelling = null, int rentArrearsMonths = 0, long? evictedAtTick = null,
-        long foodStallRetryTick = 0, int foodStallEmptyVisits = 0, long? shelterSinceTick = null, long? hostedSinceTick = null)
+        long foodStallRetryTick = 0, int foodStallEmptyVisits = 0, long? shelterSinceTick = null, long? hostedSinceTick = null, bool? onItsOwn = null)
     {
         if (!members.Contains(head))
             throw new ArgumentException("Head precisa estar entre os Members", nameof(head));
@@ -99,6 +104,7 @@ public sealed class Household
         EvictedAtTick = evictedAtTick;
         ShelterSinceTick = shelterSinceTick;
         HostedSinceTick = hostedSinceTick;
+        OnItsOwn = onItsOwn;
         FoodStallRetryTick = foodStallRetryTick;
         FoodStallEmptyVisits = foodStallEmptyVisits;
     }
@@ -138,13 +144,15 @@ public sealed class Household
     /// <summary>Aluguel não pago neste mês; devolve o atraso acumulado.</summary>
     public int RecordUnpaidRent() => ++RentArrearsMonths;
 
-    /// <summary>Perde a moradia por atraso: sem <see cref="Dwelling"/>, marcado como despejado em <paramref name="tick"/>.</summary>
-    public void Evict(long tick)
+    /// <summary>Perde a moradia por atraso: sem <see cref="Dwelling"/>, marcado como despejado em <paramref name="tick"/>; com <paramref name="onItsOwn"/>, ninguém a acolhe
+    /// (<see cref="OnItsOwn"/>).</summary>
+    public void Evict(long tick, bool onItsOwn = false)
     {
         Dwelling = null;
         TouchLocationVersion();
         RentArrearsMonths = 0;
         EvictedAtTick = tick;
+        OnItsOwn = onItsOwn ? true : null;
         ShelterSinceTick = null;
         HostedSinceTick = null;
     }
@@ -167,6 +175,7 @@ public sealed class Household
         TouchLocationVersion();
         RentArrearsMonths = 0;
         EvictedAtTick = null;
+        OnItsOwn = null;
         ShelterSinceTick = null;
         HostedSinceTick = null;
     }
