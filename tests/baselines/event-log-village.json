@@ -1,0 +1,232 @@
+{
+  "ByOrigin": {
+    "CourtshipSystem/CourtshipRejected": {
+      "Events": 9.65,
+      "Bytes": 516.8
+    },
+    "CourtshipSystem/CourtshipStarted": {
+      "Events": 1.83,
+      "Bytes": 65.2
+    },
+    "CourtshipSystem/CourtshipSucceeded": {
+      "Events": 1.7,
+      "Bytes": 64.2
+    },
+    "CrimeSystem/Assault": {
+      "Events": 1.18,
+      "Bytes": 51.6
+    },
+    "CrimeSystem/CrimeReported": {
+      "Events": 1.5,
+      "Bytes": 62.4
+    },
+    "CrimeSystem/DomesticViolence": {
+      "Events": 0.75,
+      "Bytes": 46.2
+    },
+    "CrimeSystem/SexualAssault": {
+      "Events": 0.1,
+      "Bytes": 4.3
+    },
+    "CrimeSystem/TheftCommitted": {
+      "Events": 2.08,
+      "Bytes": 150.5
+    },
+    "CrimeSystem/TheftDiscovered": {
+      "Events": 0.55,
+      "Bytes": 19.5
+    },
+    "CrimeSystem/Verdict": {
+      "Events": 1.5,
+      "Bytes": 80.9
+    },
+    "EmploymentSystem/Fired": {
+      "Events": 1.6,
+      "Bytes": 39.8
+    },
+    "EmploymentSystem/Hired": {
+      "Events": 6.87,
+      "Bytes": 171.1
+    },
+    "EstateSystem/EstateSettled": {
+      "Events": 2.03,
+      "Bytes": 80
+    },
+    "EventLogCompactor/PlantMatured": {
+      "Events": 9.82,
+      "Bytes": 365.2
+    },
+    "EventLogCompactor/ResourceLost": {
+      "Events": 12.02,
+      "Bytes": 444.8
+    },
+    "LaborAllocation/Hired": {
+      "Events": 9.85,
+      "Bytes": 235.4
+    },
+    "MarriageSystem/Marriage": {
+      "Events": 1.7,
+      "Bytes": 45.5
+    },
+    "NatalitySystem/Birth": {
+      "Events": 5.1,
+      "Bytes": 156.1
+    },
+    "NatalitySystem/StillBirth": {
+      "Events": 1.53,
+      "Bytes": 59.4
+    },
+    "NpcDeath/Accident": {
+      "Events": 0.08,
+      "Bytes": 1.4
+    },
+    "NpcDeath/Death": {
+      "Events": 1.12,
+      "Bytes": 29.1
+    },
+    "NpcDeath/Disease": {
+      "Events": 1.7,
+      "Bytes": 29.5
+    },
+    "NpcDeath/Homicide": {
+      "Events": 0.02,
+      "Bytes": 0.4
+    },
+    "NpcDeath/MaternalDeath": {
+      "Events": 0.12,
+      "Bytes": 2.9
+    },
+    "NpcDeath/OldAge": {
+      "Events": 0.92,
+      "Bytes": 14.7
+    },
+    "VocationMechanic/VocationChosen": {
+      "Events": 2.43,
+      "Bytes": 104
+    },
+    "build-works/BuildWorkDone": {
+      "Events": 0.32,
+      "Bytes": 29.3
+    },
+    "build-works/BuildWorkStarted": {
+      "Events": 0.32,
+      "Bytes": 28.2
+    },
+    "build-works/WorkMaterialArrived": {
+      "Events": 2.3,
+      "Bytes": 217.3
+    },
+    "build-works/WorkResumed": {
+      "Events": 0.35,
+      "Bytes": 27.6
+    },
+    "build-works/WorkWeatherLost": {
+      "Events": 0.35,
+      "Bytes": 28.3
+    },
+    "economy-credit/LoanRepaid": {
+      "Events": 1.2,
+      "Bytes": 45.4
+    },
+    "economy-owner-draw/ProfitDrawn": {
+      "Events": 9.67,
+      "Bytes": 358.8
+    },
+    "economy-trade-ledger/Trade": {
+      "Events": 228.52,
+      "Bytes": 8197.8
+    },
+    "economy-working-capital/LoanGranted": {
+      "Events": 1.25,
+      "Bytes": 93.5
+    },
+    "fauna-lifecycle/Birth": {
+      "Events": 284.1,
+      "Bytes": 9332.6
+    },
+    "fauna-lifecycle/Death": {
+      "Events": 52.72,
+      "Bytes": 1243
+    },
+    "fauna-lifecycle/Starvation": {
+      "Events": 232.98,
+      "Bytes": 6686.9
+    },
+    "flora-lifecycle/Birth": {
+      "Events": 42.25,
+      "Bytes": 1140.3
+    },
+    "flora-lifecycle/Death": {
+      "Events": 2.25,
+      "Bytes": 51.6
+    },
+    "health-outbreak/Disease": {
+      "Events": 1.7,
+      "Bytes": 44.8
+    },
+    "health-outbreak/OutbreakEnded": {
+      "Events": 0.32,
+      "Bytes": 23.4
+    },
+    "health-outbreak/OutbreakStarted": {
+      "Events": 0.32,
+      "Bytes": 23.2
+    },
+    "ontogeny-milestone-progress/MilestoneRegressed": {
+      "Events": 45.28,
+      "Bytes": 4389.3
+    },
+    "population-mutual-aid/AidGiven": {
+      "Events": 27.08,
+      "Bytes": 1436.8
+    },
+    "population-natality/UnwedPregnancy": {
+      "Events": 0.12,
+      "Bytes": 5.8
+    },
+    "population-orphan-care/OrphanTakenIn": {
+      "Events": 0.28,
+      "Bytes": 14.9
+    },
+    "population-union/AffairDiscovered": {
+      "Events": 0.7,
+      "Bytes": 33.6
+    },
+    "population-union/AffairStarted": {
+      "Events": 1.25,
+      "Bytes": 42.2
+    },
+    "population-union/UnionEnded": {
+      "Events": 0.12,
+      "Bytes": 5.4
+    },
+    "site-work/Fired": {
+      "Events": 6.65,
+      "Bytes": 165.6
+    },
+    "site-work/SiteWorkJoined": {
+      "Events": 6.65,
+      "Bytes": 205.4
+    },
+    "site-work/SiteWorkLeft": {
+      "Events": 6.02,
+      "Bytes": 198.2
+    }
+  },
+  "FaunaEventsByYear": [
+    482.5,
+    508.5,
+    598,
+    571.5,
+    572.5,
+    640.8,
+    642,
+    591.2,
+    495.2,
+    595.8
+  ],
+  "RawEvents": 3010,
+  "Events": 1032.8200000000002,
+  "Bytes": 36910.1,
+  "FaunaBytes": 17262.5
+}
