@@ -718,6 +718,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         if (lyingDown && npc.Wardrobe is not null) LivingWorld.Simulation.Objects.Wardrobe.LieDown(world, npc, nowMs); // #416: deita de pijama (a cama de verdade, não o cochilo)
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
+        if (action == ActionType.Work) LivingWorld.Simulation.Invention.PrototypeBench.Begin(world, npc, npc.ActionStartedAtTick); // #196: a sessão na bancada
         if (lyingDown && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc, ctx)) // #314: deita na cama (ou cochila no sofá), não na célula do último uso
             LivingWorld.Simulation.Objects.Doors.LieDown(world, npc); // #325: quem deita fecha o quarto se há por quê (e o último tranca a porta da rua)
     }

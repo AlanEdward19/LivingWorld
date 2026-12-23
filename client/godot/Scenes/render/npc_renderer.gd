@@ -341,6 +341,8 @@ func rebuild() -> void:
 	_hovered = -1
 	for id in store.npcs:
 		spawn(store.npcs[id])
+	if powers_heard.is_valid():
+		powers_heard.call(ALL)
 
 
 ## #249: snapshot novo com o escopo já desenhado (reenvio do canal, volta de outra cidade): aplica a DIFERENÇA em vez de refazer todos
@@ -365,13 +367,15 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 			continue
 		if actor.cell != info.cell or actor.action != info.action or actor.walk != null or not info.get("route", []).is_empty():
 			on_changed(id, actor.cell, info.cell, info.action)
-		var obs_signature: int = info.get("obs", {}).hash()
+		var obs_signature := _seen_signature(info)
 		if int(actor.get_meta("obs_signature", 0)) != obs_signature:
 			actor.set_meta("obs_signature", obs_signature)
 			apply_observable(int(id))
 		if store.names.has(id):
 			actor.set_display_name(store.names[id])
 		actor.visible = not interior_hidden.has(id)
+	if powers_heard.is_valid():
+		powers_heard.call(ALL)
 	if center != Vector3.INF:
 		_spawn_queue = Grid.nearest_first(_spawn_queue, store.npcs, Vector2(center.x, center.z))
 	if FrameCost.unbounded_slices:
@@ -416,6 +420,11 @@ func set_interior_hidden(ids: Dictionary) -> void:
 ## #249: quem sai do escopo some do desenho na hora, mas o boneco (articulado, com muitas peças) só é liberado aos poucos.
 const REAP_PER_FRAME := 5
 var _dying: Array = []
+var powers_wanted := Callable() ## #692: cenário sem `Presentation`: cria o diretor na primeira vez que alguém voa
+var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
+var powers_on := false ## #692: há alguém com poder à vista (o diretor avisa quando muda): sem ninguém, o quadro não pergunta nada a ele
+const ALL := -1
+var powers_heard := Callable() ## #692: (id, ou ALL num retrato novo) o observável chegou: acorda o painel do corpo do jogador
 
 
 func _dispose(node: Node) -> void:
@@ -436,6 +445,12 @@ func _reap() -> void:
 		count += 1
 
 
+## O que se vê da pessoa, para o retrato novo só redesenhar quem mudou. #692: o poder conta (a queda, a forma e a aura acabam mesmo quando o delta
+## que as tirava se perdeu com o canal).
+static func _seen_signature(info: Dictionary) -> int:
+	return [info.get("obs", {}), info.get("power", {})].hash()
+
+
 func spawn(info: Dictionary) -> void:
 	var actor := NpcActor.new()
 	add_child(actor)
@@ -451,7 +466,7 @@ func spawn(info: Dictionary) -> void:
 		actor.position = actor.walk.position
 	apply_known_model(int(info.id))
 	apply_observable(int(info.id))
-	actor.set_meta("obs_signature", info.get("obs", {}).hash())
+	actor.set_meta("obs_signature", _seen_signature(info))
 	if interior_hidden.has(info.id):
 		actor.visible = false
 
@@ -473,6 +488,8 @@ func figure_context() -> Dictionary:
 
 ## Sinais visíveis chegaram (snapshot ou `npc_observed`): corpo, roupa, carga, doença, emoção e alvo da ação.
 func apply_observable(id: int) -> void:
+	if powers_heard.is_valid(): # também de quem não está desenhado na rua (o corpo dentro de casa)
+		powers_heard.call(id)
 	var actor = nodes.get(id)
 	var npc = store.npcs.get(id)
 	if actor == null or npc == null:
@@ -489,6 +506,13 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
+		powers_wanted.call() # reaplica quem está na cena, este corpo também
+		return
+	if powers != null: # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
+		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
+		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
+			_apply_route(actor, npc, true)
 
 
 ## #322/#320: o corpo de quem está na rua como o motor o tem (`body` do observável: vomitando ali mesmo, caído, acudindo): a pose do dado por cima da
@@ -648,12 +672,19 @@ static func ground_meters(from: Vector3, to: Vector3) -> float:
 func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	var cells: Array = info.get("route", [])
 	var arrival := float(info.get("arrival", -1.0)) # #597: hora do mundo com a fração (o ms da perna do motor)
+	var air: Dictionary = info.get("power", {}).get("air", {}) # #692: quem viaja voando segue a rota do voo, na altura do motor em cada célula
+	var flies: bool = air.get("route", []).size() >= 2
+	if flies:
+		cells = air.route
+		arrival = air.end / 3600000.0
 	if cells.size() < 2 or arrival < 0.0:
 		# #597: quem o motor pôs no fim da rota e ainda anda até lá (o trecho até a rota, o relógio atrás) fica com ela até o fim
 		if actor.walk == null or actor.walk.done or actor.walk.cells[actor.walk.cells.size() - 1] != info.cell:
 			actor.clear_route()
 		return false
 	var start := float(info.get("departed", -1))
+	if flies:
+		start = air.start / 3600000.0
 	if start < 0.0 or start >= arrival:
 		start = float(info.get("started", -1))
 	if start < 0.0 or start >= arrival:
@@ -661,7 +692,7 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	if actor.walk != null and actor.walk.same(cells, start, arrival):
 		return true # AD-189: a mesma rota em curso: nem procura as alturas de novo (varria todos os prédios)
 	_finishing.erase(int(info.id))
-	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", []))):
+	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", [])) if not flies else flight_heights(air.route_heights)):
 		return false
 	if hold:
 		actor.walk.hold(clock.tick)
@@ -683,6 +714,13 @@ func _settle_finished() -> void:
 
 ## Altura de cada índice "por cima" da rota: o telhado do prédio que cobre a célula (andares × altura do andar); sem prédio
 ## conhecido ali, um andar. {} quando a rota é toda no chão (o caso comum: nada a procurar).
+static func flight_heights(metres: Array) -> Dictionary:
+	var out := {}
+	for i in metres.size():
+		out[i] = Grid.units(metres[i])
+	return out
+
+
 func over_heights(cells: Array, over: Array) -> Dictionary:
 	var out := {}
 	if over.is_empty():
@@ -707,6 +745,8 @@ func on_removed(id: int) -> void:
 		actor.set_meta("orphan", true) # #249: o corpo do jogador (posse) não some com o escopo: a mesma figura segue até o escopo novo trazê-lo (ou a posse acabar)
 		return
 	if actor != null:
+		if powers != null:
+			powers.forget(id)
 		if actor.walk == null or _finishing.has(id):
 			_leave(id, actor.cell)
 		_dispose(actor)
@@ -793,6 +833,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	NpcActor.world_tick = clock.tick
 	if not _finishing.is_empty():
 		_settle_finished()
+	if powers_on and powers != null:
+		powers.step(delta, clock.tick * 3600000.0)
 	var any_far := false
 	var detail_radius := 6.0
 	var radius_sq := view_radius * view_radius
@@ -801,8 +843,9 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	full_posed = 0
 	for id in nodes:
 		var actor = nodes[id]
+		var at: Vector3 = actor.position if not powers_on or actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
 		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
-		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(actor.position, actor.scale.y)
+		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(at, actor.scale.y)
 		var far_now := far_iso
 		if person_view: # fora da tela fica como está (girar a câmera não refaz a multidão de uma vez)
 			far_now = actor.far_lod if frac <= 0.0 else (crowded and not actor.driven and PoseLod.far_for(frac, actor.far_lod))
@@ -814,7 +857,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		any_far = any_far or far_now
 		if actor.bubble != bubble_zoom:
 			actor.set_bubble(bubble_zoom)
-		var distance_sq: float = actor.position.distance_squared_to(view_center)
+		var distance_sq: float = at.distance_squared_to(view_center)
 		# fora da tela (ou pequeno demais para ver o gesto) não posa; sem câmera, o raio da vista de antes
 		var near: bool = not bubble_zoom and (frac >= PoseLod.MIN_FRAC if pose_lod.active else distance_sq <= radius_sq)
 		var detail: bool = detail_zoom and distance_sq <= detail_sq
