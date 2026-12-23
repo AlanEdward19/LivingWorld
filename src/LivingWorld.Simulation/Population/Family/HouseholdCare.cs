@@ -79,7 +79,8 @@ public static class HouseholdCare
         if (world.HouseholdCare is { } book)
         {
             long id = npc.Id.Value;
-            if (book.ElderOf(id) is not null) return true;
+            // a peça na bancada (#196) não é trabalho pesado nem emprego: quem se aposentou a termina
+            if (book.ElderOf(id) is { } elder) return elder.Dependent || Invention.PrototypeBench.DestinationOf(world, npc) is null;
             if (book.IsCaregiver(id)) share = Math.Max(share, rules.CaregiverWorkShare);
             if (book.IsHelper(id)) share = Math.Max(share, rules.HelperWorkShare);
         }
