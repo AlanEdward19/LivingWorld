@@ -19,6 +19,8 @@ Sem os blocos no dado, o mundo é o de antes, com o mesmo hash.
 - `big.earlyHours` (12): a poucas horas de vencer a compra da semana, a casa que sairia só pelo fresco já faz a grande.
 - **O aperto vale em qualquer loja** (#350): onde não há o básico, a sacola leva a comida até a renda e guarda o das contas que
   vencem antes dela; sem dinheiro para as duas coisas, comer até a renda vem primeiro.
+- Quem tem comida até a renda e não paga a lista **não vai** (nem ao mercado, nem à feira). O jogador que escolhe a loja na roda
+  leva a lista da casa até onde a carteira der.
 - O que vai nas lojas novas vem do fornecedor (`Shopping.supply`), pago do caixa delas.
 
 ## Comer fora (`mealsOut`)
