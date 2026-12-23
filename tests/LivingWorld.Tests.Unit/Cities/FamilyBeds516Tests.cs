@@ -2,8 +2,11 @@ using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Layout;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
@@ -377,6 +380,59 @@ public class FamilyBeds516Tests
         Assert.Equal(ActionType.Sleep, body.CurrentAction);
         Assert.Equal(bed, SleepPlace.Of(world, home, body)!.Value.Piece);
         Assert.Equal("straw-bed", LivingWorld.Api.Visual.Projection.InteriorProjector.BuildOccupants(world, home.Id)!.Single(o => o.Npc == body.Id).UsingObject);
+    }
+
+    /// <summary>#894 com a planta da #659: em todo mundo do menu cada um tem leito, a soleira livre chega à rua e o quintal não passa por cima dela.</summary>
+    [Theory]
+    [InlineData("vila-pequena", 1UL)]
+    [InlineData("vila-pequena", 7UL)]
+    [InlineData("cidade-media", 7UL)]
+    [InlineData("cidade-media", 4242UL)]
+    [InlineData("grande-metropole", 3UL)]
+    [InlineData("grande-metropole", 99UL)]
+    public void Every_menu_family_has_a_bed_a_free_door_and_a_yard_off_the_street(string period, ulong seed)
+    {
+        var (world, _) = MenuWorlds.Load(period, seed);
+        int homes = 0, people = 0, bedless = 0;
+        foreach (var family in world.Households.Where(h => h.Members.Count > 0))
+        {
+            var home = world.FindBuilding(Assert.NotNull(family.Dwelling))!;
+            foreach (var id in family.Members)
+            {
+                people++;
+                if (FamilyBeds.SpotOf(world, world.FindNpc(id)!, home) is null) bedless++;
+            }
+        }
+
+        foreach (var city in world.ActiveCities())
+        {
+            var network = CityStreets.Of(world, city);
+            var placed = CityStreets.Placed(world, city).Select(p =>
+            {
+                var footprint = BuildingFootprintGenerator.Generate(p.Item1);
+                var (door, facing) = LotGeometry.DoorOf(footprint);
+                var cells = footprint.Select(c => new CellCoord(c.Cell.X + p.Item2.X, c.Cell.Y + p.Item2.Y)).ToArray();
+                return (Building: p.Item1, Cells: cells, Facing: facing, Step: new CellCoord(door.X + p.Item2.X + facing.X, door.Y + p.Item2.Y + facing.Y), Croft: p.Item3);
+            }).ToList();
+            var built = placed.SelectMany(p => p.Cells).ToHashSet();
+            foreach (var p in placed.Where(p => LivingWorld.Simulation.Cities.CityOccupancy.IsDwelling(world, p.Building.BuildingTypeId)))
+            {
+                homes++;
+                // a pé da soleira até a rua, por fora de todo prédio, no caminho mais longo que o dado aceita (casa de fundo sai por um beco)
+                Assert.False(built.Contains(p.Step), $"casa {p.Building.Id.Value}: prédio na soleira");
+                var reach = new HashSet<CellCoord> { p.Step };
+                for (int step = 0; step < world.CityRules.EffectiveLayout().PathCells && !reach.Any(network.Contains); step++)
+                    foreach (var c in reach.ToList())
+                        foreach (var next in new CellCoord[] { new(c.X + 1, c.Y), new(c.X - 1, c.Y), new(c.X, c.Y + 1), new(c.X, c.Y - 1) })
+                            if (!built.Contains(next)) reach.Add(next);
+                Assert.True(reach.Any(network.Contains), $"casa {p.Building.Id.Value}: a porta não chega à rua");
+                var croft = LotGeometry.CroftOf(p.Cells, p.Cells.ToHashSet(), p.Facing, p.Croft);
+                Assert.True(!croft.Any(c => network.Contains(c) || built.Contains(c)), $"casa {p.Building.Id.Value}: o quintal passa por cima da rua ou de um vizinho");
+            }
+        }
+
+        Assert.True(homes > 5 && people > 20);
+        Assert.True(bedless == 0, $"{bedless} de {people} sem leito");
     }
 
     /// <summary>O mundo gravado antes das camas da família (sem <c>FamilyBeds</c> no catálogo nem no prédio) reabre com o hash que tinha, pelo JSON e pela forma posicional, e nenhum campo novo aparece nele.</summary>
