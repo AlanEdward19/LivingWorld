@@ -8,7 +8,7 @@ public enum WorldEventKind
     Death,
 
     /// <summary>Morte por fome sustentada — kind próprio, não <see cref="Death"/> com
-    /// causa no payload.</summary>
+    /// causa no payload. Payload: <c>npcId|fome|cidade em que morreu</c> (log antigo: só <c>npcId</c>).</summary>
     Starvation,
 
     Hired,
@@ -149,7 +149,7 @@ public enum WorldEventKind
     /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).</summary>
     AidGiven,
 
-    /// <summary>Morte por sede sustentada — payload: npcId (mesmo molde de <see cref="Starvation"/>).</summary>
+    /// <summary>Morte por sede sustentada — payload: <c>npcId|sede|cidade</c> (mesmo molde de <see cref="Starvation"/>).</summary>
     Dehydration,
 
     /// <summary>Morte por privação de sono sustentada — payload: npcId.</summary>
@@ -249,8 +249,8 @@ public enum WorldEventKind
     /// <summary>Alguém comprou no mercado uma peça feita por outro (AD-143) — payload: <c>compradorId|vendedorId|designId|preço</c>.</summary>
     DesignSold,
 
-    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino</c> (destino: id da cidade do
-    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado).</summary>
+    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino|origem</c> (destino: id da cidade do
+    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado; origem: a cidade que deixou, ausente em log antigo).</summary>
     Emigrated,
 
     /// <summary>Lucro retirado do caixa acima da reserva de giro (AD-144) — payload: <c>oficinaId|donoId|valor</c>, ou
@@ -523,19 +523,19 @@ public enum WorldEventKind
     PowerAwakened,
 
     /// <summary>#166: o povo reconheceu uma doença que não existia (terceiro caso) — payload:
-    /// <c>doencaId|nome|origem|maeId (vazio = nenhuma)|especie (vazio = nenhuma)|cidadeId</c> (origem: Mutation, Animal).</summary>
+    /// <c>doençaId|nome|origem|maeId (vazio = nenhuma)|especie (vazio = nenhuma)|cidadeId</c> (origem: Mutation, Animal).</summary>
     DiseaseEmerged,
 
-    /// <summary>#166: a doença nova circula há anos: é da terra — payload: <c>doencaId|nome|casos|mortes</c>.</summary>
+    /// <summary>#166: a doença nova circula há anos: é da terra — payload: <c>doençaId|nome|casos|mortes</c>.</summary>
     DiseaseBecameEndemic,
 
-    /// <summary>#166: uma doença que o mundo criou deixou de existir — payload: <c>doencaId|nome|casos|mortes|diasQueDurou</c>.</summary>
+    /// <summary>#166: uma doença que o mundo criou deixou de existir — payload: <c>doençaId|nome|casos|mortes|diasQueDurou</c>.</summary>
     DiseaseExtinct,
 
     /// <summary>#166: alguém de fora do mundo (console, cenário) soltou uma doença nele — payload:
-    /// <c>doencaId|nome|cidadeId|npcId,npcId…</c>.</summary>
+    /// <c>doençaId|nome|cidadeId|npcIds</c>.</summary>
     DiseaseIntroduced,
 
-    /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doencaId</c>.</summary>
+    /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doençaId</c>.</summary>
     HouseholdQuarantined,
 }
