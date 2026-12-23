@@ -44,7 +44,7 @@ public sealed class CosmosEndpointsTests : IClassFixture<LivingWorldApiFactory>
     {
         using var factory = new LivingWorldApiFactory();
         var client = factory.CreateClient();
-        foreach (string url in new[] { "/cosmos/universe", "/cosmos/systems", "/cosmos/systems/home" })
+        foreach (string url in new[] { "/cosmos/universe", "/cosmos/systems", "/cosmos/systems/home", "/cosmos/events" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
     }
 
@@ -110,5 +110,23 @@ public sealed class CosmosEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var response = await _factory.CreateClient().PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "x" });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("Cosmos.Planets.Albedo", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Events_answer_a_window_with_the_agreed_shape_and_refuse_a_bad_one()
+    {
+        var client = await SolarClient();
+        // o eclipse total de 8/4/2024, 8.864 dias depois do instante 0
+        long day = 86_400_000, from = 8_860 * day;
+        var answer = await Get(client, $"/cosmos/events?fromMs={from}&toMs={from + 10 * day}&kinds=solarEclipse");
+        var eclipse = Assert.Single(answer["events"]!.AsArray())!;
+        Assert.Equal("solarEclipse", eclipse["kind"]!.GetValue<string>());
+        Assert.Equal("home_world", eclipse["bodyId"]!.GetValue<string>());
+        Assert.Equal("total", eclipse["data"]!["type"]!.GetValue<string>());
+        ApiContractTests.AssertMatchesContract("shape.cosmos-events.json", ContractShapes.Of(answer));
+
+        Assert.NotEmpty((await Get(client, "/cosmos/events"))["events"]!.AsArray()); // sem janela, o próximo ano
+        foreach (string bad in new[] { "fromMs=-1", $"fromMs=0&toMs={4000 * day}", "fromMs=10&toMs=10", "kinds=party" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/cosmos/events?" + bad)).StatusCode);
     }
 }

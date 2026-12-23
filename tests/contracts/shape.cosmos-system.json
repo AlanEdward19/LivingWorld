@@ -48,6 +48,7 @@
       "axialTiltDeg": "number",
       "axisAzimuthDeg": "number",
       "axisPeriodMs": "number",
+      "civilization?": "null",
       "e": "number",
       "equilibriumTempK": "number",
       "gravity": "number",

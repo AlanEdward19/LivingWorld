@@ -46,6 +46,10 @@ public sealed class CosmosWorld
 
     /// <summary>O planeta do mundo.</summary>
     public CelestialBody World { get; }
+
+    /// <summary>O que acontece no céu deste universo, por janela de tempo.</summary>
+    public CosmosEvents Events => _events ??= new CosmosEvents(this);
+    private CosmosEvents? _events;
     public string WorldBodyId => $"{Rules.Home.Id}_{Rules.Home.World.Id}";
     public long DayMs => HomePlanet.DayMs(_calendar);
 
@@ -137,7 +141,11 @@ public sealed class CosmosWorld
             var b = data.Belts[i];
             belts.Add(new AsteroidBelt($"{id}_{b.Id}", b.Kind, b.InnerKm, b.OuterKm, b.InclinationDeg, b.Count, (uint)CosmosMath.Mix(star.Seed, 900 + i)));
         }
-        return new PlanetarySystem(id, data.Name, star, bodies, belts, rules, Rules.Stars.DiskOuterHorizons);
+        var system = new PlanetarySystem(id, data.Name, star, bodies, belts, rules, Rules.Stars.DiskOuterHorizons);
+        if (data.Bodies is null) // só os corpos da semente; o declarado diz se tem gente, e o mundo tem a gente que o motor simula
+            for (int i = 0; i < bodies.Count; i++)
+                if (bodies[i].Id != $"{id}_{(data as HomeSystemRules)?.World.Id}" && Civilizations.Of(Rules.Life, system, bodies[i], i) is { } life) bodies[i] = bodies[i] with { Civilization = life };
+        return system;
     }
 
     private static CelestialBody Declared(string systemId, Star star, BodySpec spec, List<CelestialBody> known)
@@ -147,6 +155,6 @@ public sealed class CosmosWorld
         var orbit = new KeplerOrbit(spec.SemiMajorAxisKm, spec.Eccentricity, spec.InclinationDeg, spec.NodeDeg, spec.PeriapsisDeg, spec.MeanAnomalyDeg, period);
         long rotation = spec.RotationHours == 0 ? period : (long)Math.Round(spec.RotationHours * WorldMillis.PerHour);
         return new CelestialBody($"{systemId}_{spec.Id}", parent?.Id, spec.Kind, spec.Name, orbit, spec.RadiusKm, spec.MassKg,
-            new BodySpin(spec.AxialTiltDeg, spec.AxisAzimuthDeg, 0, rotation, 0), spec.Atmosphere, spec.Rings, spec.AbsoluteMagnitude);
+            new BodySpin(spec.AxialTiltDeg, spec.AxisAzimuthDeg, 0, rotation, 0), spec.Atmosphere, spec.Rings, spec.AbsoluteMagnitude, spec.Civilization);
     }
 }

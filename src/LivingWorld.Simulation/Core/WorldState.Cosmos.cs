@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cosmos;
 
 namespace LivingWorld.Simulation.Core;
 
@@ -17,6 +18,38 @@ public sealed partial class WorldState
     /// <summary>A leitura do universo deste mundo, feita na primeira pergunta (derivada: fora do snapshot e do hash). Nula sem o bloco.</summary>
     internal CosmosWorld? Cosmos => CosmosRules is null ? null
         : _cosmos ??= new CosmosWorld(CosmosRules, Seed, (ClimateRules.Weather ?? LivingWorld.Domain.Climate.WeatherRules.Default).PlanetOrDefault(), Calendar);
+
+    /// <summary>A poeira no ar, o apagão e até onde a agenda do céu foi feita. Nulo sem o bloco: omitido do snapshot e do hash.</summary>
+    [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SkyLedger? Sky { get; private set; }
+
+    /// <summary>O livro do céu, para mudar: marca o hash como sujo.</summary>
+    internal SkyLedger SkyBook()
+    {
+        Sky ??= new SkyLedger();
+        CanonicalHashCache.MarkPropertyDirty(nameof(Sky));
+        return Sky;
+    }
+
+    internal void RestoreSky(SkyLedger? ledger)
+    {
+        Sky = CosmosRules is null ? null : ledger;
+        CanonicalHashCache.MarkPropertyDirty(nameof(Sky));
+    }
+
+    /// <summary>Quantos °C a poeira de impactos tira da média do dia agora; 0 com o ar limpo.</summary>
+    internal double DustCoolingC(long ms)
+    {
+        if (Sky?.Dust is not { } dust || CosmosRules is not { } rules) return 0;
+        double total = 0;
+        foreach (var veil in dust)
+            total += ImpactPhysics.DustCooling(rules.Events.Impacts.Effects, veil.PeakCenti / 100.0, (ms - veil.StartMs) / CosmosEvents.DayMs);
+        return total;
+    }
+
+    /// <summary>A rede elétrica está no chão por uma tempestade solar e este uso depende dela.</summary>
+    internal bool GridDown(string useOrToggle) =>
+        Sky is { BlackoutUntilMs: > 0 } sky && sky.BlackoutUntilMs > CurrentDate.TotalMilliseconds && CosmosRules!.Events.Storms.GridUses.Contains(useOrToggle);
 
     /// <summary>Declara o universo (cenário) ou o restaura do snapshot; nulo ou desligado = mundo sem cosmos.</summary>
     internal void UseCosmos(CosmosRules? rules)

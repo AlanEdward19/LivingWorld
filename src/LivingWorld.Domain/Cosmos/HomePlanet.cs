@@ -83,4 +83,16 @@ public static class HomePlanet
         double meridian = spin.Rotation0Deg / 360 + (spin.RotationMs == 0 ? 0 : (double)(ms % spin.RotationMs) / spin.RotationMs);
         return (CosmosMath.AsinTurns(d.Dot(pole)) * 360, CosmosMath.Signed(CosmosMath.Atan2Turns(d.Dot(y), d.Dot(x)) - meridian) * 360);
     }
+
+    /// <summary>A vertical do lugar (vetor unitário na eclíptica): o contrário de <see cref="SurfacePoint"/>.</summary>
+    public static Vec3 SurfaceNormal(BodySpin spin, double lat, double lon, long ms)
+    {
+        var pole = Pole(spin, ms);
+        double node = AzimuthTurns(spin, ms) - 0.25;
+        var x = new Vec3(DeterministicMath.CosTurns(node), DeterministicMath.SinTurns(node), 0);
+        var y = pole.Cross(x);
+        double angle = spin.Rotation0Deg / 360 + (spin.RotationMs == 0 ? 0 : (double)(ms % spin.RotationMs) / spin.RotationMs) + lon / 360;
+        double c = DeterministicMath.CosTurns(lat / 360);
+        return x * (c * DeterministicMath.CosTurns(angle)) + y * (c * DeterministicMath.SinTurns(angle)) + pole * DeterministicMath.SinTurns(lat / 360);
+    }
 }

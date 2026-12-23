@@ -1,10 +1,11 @@
 namespace LivingWorld.Domain.Cosmos;
 
 /// <summary>#688: limites do bloco <c>Cosmos</c>. Nulo = válido; senão <c>campo: motivo</c>, com o caminho a partir do bloco.</summary>
-public static class CosmosValidation
+public static partial class CosmosValidation
 {
     public static string? Validate(CosmosRules c) =>
-        UniverseIdError(c.UniverseId) ?? Galaxy(c.Galaxy) ?? Stars(c.Stars) ?? Planets(c.Planets) ?? Home(c.Home) ?? Systems(c);
+        UniverseIdError(c.UniverseId) ?? Galaxy(c.Galaxy) ?? Stars(c.Stars) ?? Planets(c.Planets) ?? Home(c.Home) ?? Life(c.Life)
+        ?? Civilized("Home", c.Home, c.Life) ?? Systems(c) ?? Events(c.Events);
 
     private static string? UniverseIdError(string? id) => id is null || Slug(id) ? null : $"UniverseId: {SlugRule}";
 
@@ -152,7 +153,7 @@ public static class CosmosValidation
             string at = $"Systems[{i}]";
             if (!Slug(c.Systems[i].Id)) return $"{at}.Id: {SlugRule}";
             if (!ids.Add(c.Systems[i].Id)) return $"{at}.Id: '{c.Systems[i].Id}' já existe";
-            if (System(at, c.Systems[i], null) is { } bad) return bad;
+            if ((System(at, c.Systems[i], null) ?? Civilized(at, c.Systems[i], c.Life)) is { } bad) return bad;
         }
         return null;
     }

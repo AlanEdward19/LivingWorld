@@ -12,6 +12,8 @@ completo: `scenarios/cosmos/solar.json` (o Sistema Solar, instante 0 = 2000-01-0
 - **Sistemas**: declarados no dado ou gerados da semente da estrela (planetas, luas, anéis, cinturões, cometas, atmosferas).
 - **O planeta do mundo** não se declara aqui: raio, dia, ano, eixo e lua vêm de `PlanetRules` ([planet-astronomy.md](planet-astronomy.md)).
 - **Órbita é dado, posição é função do tempo**: zero custo por tick. Rotas e a conta do cliente: [cosmos-api.md](cosmos-api.md).
+- **O céu mexe no mundo**: eventos por janela e o que fazem aqui embaixo: [cosmos-events.md](cosmos-events.md) e [cosmos-effects.md](cosmos-effects.md).
+- **Mundos do menu** têm o bloco padrão (`"Cosmos": {}`): galáxia da semente e cada evento na taxa real.
 
 ## É o mesmo LOD, um nível acima
 

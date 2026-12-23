@@ -28,7 +28,12 @@ public readonly record struct KeplerOrbit(
     public Vec3 PositionKm(long ms)
     {
         double node = NodeTurns(ms), peri = ApsisTurns(ms) - node;
-        double anomaly = EccentricAnomalyTurns(CosmosMath.Signed(MeanLongitudeTurns(ms) - ApsisTurns(ms)), Eccentricity);
+        return AtAnomaly(EccentricAnomalyTurns(CosmosMath.Signed(MeanLongitudeTurns(ms) - ApsisTurns(ms)), Eccentricity), node, peri);
+    }
+
+    /// <summary>Ponto da órbita na anomalia excêntrica dada (voltas), com o nodo e o argumento do periastro (voltas) do instante.</summary>
+    public Vec3 AtAnomaly(double anomaly, double node, double peri)
+    {
         double x = SemiMajorAxisKm * (DeterministicMath.CosTurns(anomaly) - Eccentricity);
         double y = SemiMajorAxisKm * Math.Sqrt(1 - Eccentricity * Eccentricity) * DeterministicMath.SinTurns(anomaly);
 

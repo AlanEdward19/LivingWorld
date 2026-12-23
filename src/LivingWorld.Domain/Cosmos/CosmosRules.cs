@@ -19,6 +19,10 @@ public sealed record CosmosRules
     public PlanetaryRules Planets { get; init; } = new();
     public HomeSystemRules Home { get; init; } = new();
 
+    /// <summary>O que acontece no céu (eclipse, impacto, tempestade…) e a vida em outros mundos.</summary>
+    public CosmosEventRules Events { get; init; } = new();
+    public LifeRules Life { get; init; } = new();
+
     /// <summary>Outros sistemas declarados, além do de casa.</summary>
     public IReadOnlyList<DeclaredSystem> Systems { get; init; } = [];
 }
@@ -122,6 +126,10 @@ public sealed record BodySpec
     /// <summary>Cometa: magnitude absoluta total (a 1 UA da estrela e do observador). Quanto menor, mais brilhante.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? AbsoluteMagnitude { get; init; }
+
+    /// <summary>Civilização que vive aqui, como agregado (espécie, população, nível de <see cref="LifeRules.Stages"/>); nula = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Civilization? Civilization { get; init; }
 }
 
 public sealed record BeltSpec

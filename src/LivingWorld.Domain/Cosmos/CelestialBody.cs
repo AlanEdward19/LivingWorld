@@ -9,7 +9,7 @@ public readonly record struct BodySpin(double TiltDeg, double AzimuthDeg, long A
 /// <summary>#688: um corpo pronto, declarado ou gerado. <see cref="Id"/> é único no universo: <c>sistema_corpo</c>.</summary>
 public sealed record CelestialBody(
     string Id, string? ParentId, BodyKind Kind, string? Name, KeplerOrbit Orbit, double RadiusKm, double MassKg, BodySpin Spin,
-    Atmosphere? Atmosphere = null, RingSystem? Rings = null, double? AbsoluteMagnitude = null)
+    Atmosphere? Atmosphere = null, RingSystem? Rings = null, double? AbsoluteMagnitude = null, Civilization? Civilization = null)
 {
     /// <summary>Gravidade na superfície (m/s²).</summary>
     public double GravityMs2 => CosmosMath.G * MassKg / (RadiusKm * RadiusKm * 1e6);

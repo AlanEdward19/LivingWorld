@@ -27,9 +27,27 @@ public static class CosmosEndpoints
         app.MapGet("/cosmos/systems/{id}", (string id) =>
             host.Current.Cosmos is not { } cosmos ? Off()
                 : cosmos.FindSystem(id) is { } system ? Results.Ok(CosmosView.System(system)) : Results.NotFound(new { error = "sistema não existe neste universo" }));
+
+        // a janela [fromMs, toMs) em ms do mundo; sem ela, os próximos 365 dias
+        app.MapGet("/cosmos/events", (long? fromMs, long? toMs, string? kinds) =>
+        {
+            if (host.Current is not { Cosmos: { } cosmos } world) return Off();
+            double most = cosmos.Rules.Events.MaxWindowDays;
+            long from = fromMs ?? world.CurrentDate.TotalMilliseconds, to = toMs ?? from + (long)(Math.Min(365, most) * CosmosEvents.DayMs);
+            if (from < 0 || from > MaxTimeMs) return Results.BadRequest(new { error = $"fromMs: de 0 a {MaxTimeMs}" });
+            if (to <= from || (to - from) / CosmosEvents.DayMs > most) return Results.BadRequest(new { error = FormattableString.Invariant($"toMs: depois de fromMs, até {most} dias") });
+            var wanted = new HashSet<CosmosEventKind>();
+            foreach (string kind in (kinds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (char.IsLetter(kind[0]) && Enum.TryParse<CosmosEventKind>(kind, ignoreCase: true, out var known)) wanted.Add(known);
+                else return Results.BadRequest(new { error = $"kinds: não existe '{kind}'" });
+            return Results.Ok(CosmosView.Events(cosmos.Events.Window(from, to, wanted.Count == 0 ? null : wanted.Contains), from, to));
+        });
     }
 
     private const int MaxSector = 1_000_000;
+
+    /// <summary>Cem mil anos: longe de estourar a conta de tempo.</summary>
+    private const long MaxTimeMs = 3_155_760_000_000_000;
 
     private static IResult Off() => Results.NotFound(new { error = "este mundo não tem o bloco Cosmos" });
 }

@@ -32,7 +32,12 @@ public static class CosmosView
         string Id, string? ParentId, string Kind, string? Name, double A, double E, double I, double Node, double Peri, double M0, long PeriodMs,
         long NodePeriodMs, long ApsisPeriodMs, double RadiusKm, double MassKg, double Gravity, double Insolation, double EquilibriumTempK, bool Habitable,
         long RotationMs, double Rotation0Deg, double AxialTiltDeg, double AxisAzimuthDeg, long AxisPeriodMs, double? AbsoluteMagnitude,
-        AtmosphereView? Atmosphere, RingSystem? Rings);
+        AtmosphereView? Atmosphere, RingSystem? Rings, Civilization? Civilization);
+
+    public sealed record EventView(
+        string Id, string Kind, string BodyId, long StartMs, long EndMs, double? Lat, double? Lon, double Magnitude, CosmosEventData Data);
+
+    public sealed record EventsView(long FromMs, long ToMs, IReadOnlyList<EventView> Events);
 
     public sealed record ZoneView(double InnerKm, double OuterKm);
 
@@ -88,6 +93,9 @@ public static class CosmosView
             new ZoneView(system.HabitableInnerKm, system.HabitableOuterKm), system.Bodies.Select(b => Body(system, b)).ToList(), system.Belts);
     }
 
+    public static EventsView Events(IReadOnlyList<CosmosEvent> events, long from, long to) =>
+        new(from, to, events.Select(e => new EventView(e.Id, Name(e.Kind), e.BodyId, e.StartMs, e.EndMs, e.Lat, e.Lon, e.Magnitude, e.Data)).ToList());
+
     private static BodyView Body(PlanetarySystem system, CelestialBody b)
     {
         var o = b.Orbit;
@@ -96,7 +104,7 @@ public static class CosmosView
             o.PeriodMs, o.NodePeriodMs, o.ApsisPeriodMs, b.RadiusKm, b.MassKg, b.GravityMs2, system.Insolation(b), system.EquilibriumTempK(b),
             distance >= system.HabitableInnerKm && distance <= system.HabitableOuterKm,
             b.Spin.RotationMs, b.Spin.Rotation0Deg, b.Spin.TiltDeg, b.Spin.AzimuthDeg, b.Spin.AzimuthPeriodMs, b.AbsoluteMagnitude,
-            b.Atmosphere is not { } a ? null : new AtmosphereView(a.PressureKPa, a.SurfaceTempK, a.ScaleHeightKm, a.Composition, a.Colors, a.Layers), b.Rings);
+            b.Atmosphere is not { } a ? null : new AtmosphereView(a.PressureKPa, a.SurfaceTempK, a.ScaleHeightKm, a.Composition, a.Colors, a.Layers), b.Rings, b.Civilization);
     }
 
     private static StarView Star(Star s, string? name) =>

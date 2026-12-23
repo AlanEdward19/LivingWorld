@@ -34,9 +34,13 @@ O id é o endereço e pode ser guardado: vale para sempre neste universo.
 | `rotationMs, rotation0Deg, axialTiltDeg, axisAzimuthDeg, axisPeriodMs` | rotação sideral e eixo |
 | `atmosphere` | `pressure`, `surfaceTempK`, `scaleHeightKm`, `composition[]`, `layers[]` e `colors` (zênite, horizonte, crepúsculo) |
 | `rings`, `absoluteMagnitude` | anéis (km do centro, opacidade, cor, semente); brilho total do cometa |
+| `civilization` | nulo, ou `species`, `population` e `stage` (nível técnico) |
 
 `belts[]` dá faixa, contagem e semente: o cliente semeia as pedras. `blackHole` dá horizonte, esfera de fótons, raio da sombra, o desvio da
 luz a 10 horizontes e, se houver, o disco (bordas e temperatura de pico); a luz que passa a `b` km do centro desvia `2·horizonKm/b` rad.
+
+## `GET /cosmos/events`
+Eclipses, cometas, chuvas, impactos, tempestades, supernovas e chegadas numa janela: `docs/domain/cosmos-events.md`.
 
 ## A conta de posição (a mesma do motor, `KeplerOrbit`)
 Com `t` = tempo do mundo em ms e `volta(t, P)` = `360·(t mod P)/P` (0 se `P` = 0):
