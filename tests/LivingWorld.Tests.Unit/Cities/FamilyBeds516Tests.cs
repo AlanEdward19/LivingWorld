@@ -53,7 +53,7 @@ public class FamilyBeds516Tests
             var (world, _) = MenuWorlds.Load("vila-pequena", seed);
             foreach (var (_, home) in Homes(world))
             {
-                home.FamilyBeds = 5; // a família que cresceu: o quarto de baixo não leva cinco enxergas
+                home.FamilyBeds = 4; // a família que cresceu (o casal e mais quatro; a maior dos mundos do menu tem quatro pessoas): o quarto de baixo não leva quatro enxergas de corpo inteiro
                 var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
                 int start = world.ObjectCatalog!.FurnishingFor(home.BuildingTypeId).Count;
                 var upper = world.ObjectCatalog.UpperFurnishingFor(home.BuildingTypeId);
@@ -63,13 +63,31 @@ public class FamilyBeds516Tests
                     Assert.True(pieces[start + i].Spot is { Floor: 1 }, $"semente {seed}, casa {home.Id.Value}: {upper[i]} fora do andar de cima");
                 }
 
-                Assert.Equal(5, pieces.Count(p => p.Id == "straw-bed" && p.Spot is not null));
+                Assert.Equal(4, pieces.Count(p => p.Id == "straw-bed" && p.Spot is not null));
                 Assert.Contains(pieces, p => p.Id == "straw-bed" && p.Spot is { Floor: 1 });
                 downstairs += pieces.Count(p => p.Id == "straw-bed" && p.Spot is { Floor: 0 });
             }
         }
 
         Assert.True(downstairs > 0, "nenhuma enxerga no quarto dos pais: o de baixo enche primeiro");
+    }
+
+    /// <summary>A mobília de cima vem antes das enxergas no plano: reservar primeiro as enxergas até o máximo do dado deixava um terço das casas da cidade sem o banco, mesmo com três moradores.</summary>
+    [Theory]
+    [InlineData("vila-pequena")]
+    [InlineData("cidade-media")]
+    [InlineData("grande-metropole")]
+    public void The_reserved_beds_never_take_the_place_of_the_chest_and_the_bench(string period)
+    {
+        foreach (ulong seed in new ulong[] { 7, 42 })
+        {
+            var (world, _) = MenuWorlds.Load(period, seed);
+            foreach (var (_, home) in Homes(world))
+            {
+                var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+                Assert.All(world.ObjectCatalog!.UpperFurnishingFor(home.BuildingTypeId), id => Assert.True(pieces.Any(p => p.Id == id && p.Spot is not null), $"{period}, semente {seed}, casa {home.Id.Value}: {id} sem lugar"));
+            }
+        }
     }
 
     [Fact]

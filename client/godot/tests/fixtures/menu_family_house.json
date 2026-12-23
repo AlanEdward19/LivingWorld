@@ -1113,7 +1113,7 @@
             "size": [
               0.53,
               0.13,
-              0.96
+              1.26
             ],
             "offset": [
               0,
@@ -1161,13 +1161,13 @@
         ],
         "footprint": [
           1,
-          1
+          2
         ],
         "model": {
           "kind": "pallet",
           "sizeM": [
             0.8,
-            1.45,
+            1.9,
             0.2
           ],
           "style": {
@@ -1352,17 +1352,17 @@
         "variation": 0,
         "floor": 1,
         "cell": {
-          "x": 2,
-          "y": 0
+          "x": 0,
+          "y": 1
         },
-        "facing": 0
+        "facing": 90
       },
       {
         "id": "bench",
         "variation": 0,
         "floor": 1,
         "cell": {
-          "x": 3,
+          "x": 1,
           "y": 3
         },
         "facing": 180
@@ -1370,12 +1370,12 @@
       {
         "id": "straw-bed",
         "variation": 0,
-        "floor": 0,
+        "floor": 1,
         "cell": {
-          "x": 5,
-          "y": 3
+          "x": 3,
+          "y": 0
         },
-        "facing": 270
+        "facing": 0
       },
       {
         "id": "straw-bed",

@@ -52,7 +52,7 @@ public static class HomeFurniture
         var ground = PlanFloor(0, onGround, NearOf(catalog, furnishing, lodgingBeds, familyMax));
         for (int slot = 0; slot < furnishing.Count; slot++) result.Add(Piece(furnishing[slot], slot, ground[lodgingBeds + slot]));
 
-        // #516: os andares de cima: os leitos que faltam, as camas da gente da casa que não couberam no quarto de baixo e a mobília de cima, nessa ordem
+        // #516: os andares de cima: os leitos que faltam, a mobília de cima e as camas da gente da casa que não couberam no quarto de baixo, nessa ordem (as camas são reservadas até o máximo do dado: antes da mobília, tomavam o lugar do banco)
         int remaining = lodgingBeds - ground.Take(lodgingBeds).Count(s => s is not null);
         var familySpots = ground.Skip(lodgingBeds + furnishing.Count).Where(s => s is not null).ToList();
         var upperSpots = new FurnitureSpot?[upper.Count];
@@ -62,13 +62,13 @@ public static class HomeFurniture
             int beds = remaining, kin = familyMax - familySpots.Count;
             var left = Enumerable.Range(0, upper.Count).Where(i => upperSpots[i] is null).ToList();
             if (beds + kin + left.Count == 0) break;
-            var spots = PlanFloor(floor, [.. Enumerable.Repeat("bed", beds), .. Enumerable.Repeat(family?.Object ?? "", kin), .. left.Select(i => upper[i])], null);
+            var spots = PlanFloor(floor, [.. Enumerable.Repeat("bed", beds), .. left.Select(i => upper[i]), .. Enumerable.Repeat(family?.Object ?? "", kin)], null);
             for (int i = 0; i < spots.Count; i++)
             {
                 if (spots[i] is not { } spot) continue;
                 if (i < beds) { lodgingUp.Add(spot); remaining--; }
-                else if (i < beds + kin) familySpots.Add(spot);
-                else upperSpots[left[i - beds - kin]] = spot;
+                else if (i < beds + left.Count) upperSpots[left[i - beds]] = spot;
+                else familySpots.Add(spot);
             }
         }
 
