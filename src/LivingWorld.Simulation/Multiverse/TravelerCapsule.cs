@@ -22,10 +22,12 @@ public sealed record TravelerCapsule(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CapsulePowers? Powers = null);
 
 /// <summary>O que o poder leva além do portador: os objetos que o dão, as doses no corpo (nulo = de lá não se mede dose) e o que as leis de lá
-/// conhecem (<paramref name="KnownPowers"/>, <paramref name="KnownObjects"/>). O que lá não existe não se perdeu na viagem: esperou em casa.</summary>
+/// conhecem (<paramref name="KnownPowers"/>, <paramref name="KnownObjects"/>). O que lá não existe não se perdeu na viagem: esperou em casa.
+/// <paramref name="Practice"/>: o que ele aprendeu e guarda sem ter poder agora (#825).</summary>
 public sealed record CapsulePowers(
     IReadOnlyList<CapsuleObject> Objects, IReadOnlyList<string> KnownPowers, IReadOnlyList<string> KnownObjects,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerDose>? Doses = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerDose>? Doses = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPractice? Practice = null);
 
 /// <summary>Um objeto que dá poder, no corpo do viajante: a vida que lhe resta, há quanto tempo ele o usa e o que o objeto lhe deu
 /// (nulo = ainda não o aceitou); <paramref name="Keeps"/>: o que deu fica com a pessoa mesmo sem ele.</summary>
