@@ -71,7 +71,7 @@ internal static class Justice
     internal static bool LineageWeighed(WorldState world, long npc, long now) =>
         world.FamilyRules.Names.LineageInfamySpill > 0 && ReputationOf(world, npc, now) > InfamyOf(world, npc, now).All;
 
-    private static void AddInfamy(WorldState world, long npc, int amount, bool violent, long now)
+    internal static void AddInfamy(WorldState world, long npc, int amount, bool violent, long now)
     {
         if (npc < 0 || amount <= 0) return;
         var record = world.Crime!.EnsureRecord(npc);
@@ -268,7 +268,7 @@ internal static class Justice
 
         if (rules.Authority == JusticeAuthority.None)
         {
-            Violence.AddGrudge(world, who.Id.Value, accused.Id.Value, crime.Kind == CrimeKind.Theft ? "furto" : "agressao",
+            Violence.AddGrudge(world, who.Id.Value, accused.Id.Value, crime.Kind == CrimeKind.Theft ? "furto" : crime.Kind == CrimeKind.Damage ? "dano" : "agressao",
                 world.CrimeRules.Violence.AssaultGrudge, now);
             crime.Closed = true;
             return;
@@ -424,11 +424,12 @@ internal static class Justice
         CrimeKind.Kidnapping => "sequestro",
         CrimeKind.SexualAssault => "violencia_sexual",
         CrimeKind.Poaching => "caca_proibida",
+        CrimeKind.Damage => "dano",
         _ => "homicidio",
     };
 
-    /// <summary>Crime contra a coisa: o furto e a caça do senhor (não é violência; a pena olha o valor).</summary>
-    private static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Poaching;
+    /// <summary>Crime contra o que é dos outros: mancha a fama sem a tornar violenta, e a pena repõe o valor. #167: a caça do senhor também.</summary>
+    public static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Damage or CrimeKind.Poaching;
 
     /// <summary>#167: o guarda da cidade pegou quem caçava a caça do senhor: o caso já nasce denunciado, em flagrante, e vai à corte do dia
     /// dela. Sem autoridade ou sem guarda vivo na cidade, ninguém pega. Verdadeiro se o caso abriu.</summary>

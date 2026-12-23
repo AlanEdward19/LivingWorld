@@ -9,8 +9,11 @@ public enum CrimeKind : byte
     Kidnapping = 5,
     SexualAssault = 6,
 
+    /// <summary>ADR-0073: dano ao prédio de outra casa ou da cidade.</summary>
+    Damage = 7,
+
     /// <summary>#167: caçar onde a caça é do senhor. Sem vítima; vai à corte como o furto pequeno, e a multa é da cidade.</summary>
-    Poaching = 9, // 7 e 8 reservados no épico #687 (dano e incêndio)
+    Poaching = 9, // 8 reservado no épico #687 (incêndio)
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador
