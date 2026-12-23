@@ -138,7 +138,7 @@ public static class UnionDissolution
     internal static void Move(WorldState world, TickContext ctx, Npc npc, Household? from, Household to)
     {
         if (from is not null && from.Id == to.Id) return;
-        from?.RemoveMember(npc.Id);
+        if (from is not null) HouseholdHead.Leave(world, from, npc);
         to.AddMember(npc.Id);
         npc.JoinHousehold(to.Id);
         if (from is not null) HouseholdCleanup.DissolveIfEmpty(world, ctx, from);

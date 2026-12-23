@@ -61,7 +61,7 @@ public static class HomeRepair
     {
         long sum = 0;
         foreach (var m in household.Members)
-            if (world.FindNpc(m) is { IsAlive: true } n) sum += n.Wallet.Amount;
+            if (world.FindNpc(m) is { IsAlive: true, Service: null } n) sum += n.Wallet.Amount; // #192: a soldada do criado é dele
         return sum;
     }
 
@@ -69,7 +69,7 @@ public static class HomeRepair
     private static long Charge(WorldState world, Household household, long amount)
     {
         long left = amount;
-        foreach (var n in household.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive))
+        foreach (var n in household.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n is { IsAlive: true, Service: null }))
         {
             long take = Math.Min(left, n.Wallet.Amount);
             if (take > 0 && n.TryDebitWallet(new Money(take)).IsSuccess) left -= take;

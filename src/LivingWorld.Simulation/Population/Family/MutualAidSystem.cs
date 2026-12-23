@@ -129,7 +129,7 @@ public sealed class MutualAidSystem : ISimulationSystem
     private static bool SomeoneCanBuy(WorldState world, List<Npc> members)
     {
         foreach (var m in members)
-            if (world.OntogenyRules.IsEligible(m.Development, LivingWorld.Domain.Behavior.ActionType.Buy)) return true;
+            if (m.Service is null && world.OntogenyRules.IsEligible(m.Development, LivingWorld.Domain.Behavior.ActionType.Buy)) return true;
         return false;
     }
 
@@ -267,7 +267,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             (foodNeed, deficit) = NeighboursFeed(world, ctx, household, memberIds, recipient, foodNeed, deficit, unitPrice, day, food,
                 fedFrom, reserveDays, neighbourRules.NeighbourAidHouses);
 
-        if (deficit <= 0 || members.Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return;
+        if (deficit <= 0 || members.Where(m => m.Service is null).Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return; // #192: a soldada do criado não tira a esmola da casa
         if (AlmsGiver(world, household) is not { } city) return;
         if (world.FamilyRules.Pressure?.RationedAlms == true) _alms.Add((recipient, deficit, city));
         else GiveAlms(world, ctx, city, recipient, deficit);
@@ -295,7 +295,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             var house = near[i].House;
             Npc? helper = null;
             foreach (var id in house.Members.OrderBy(m => m.Value))
-                if (!memberIds.Contains(id) && world.FindNpc(id) is { IsAlive: true } m && IsGrown(world, m)) { helper = m; break; }
+                if (!memberIds.Contains(id) && world.FindNpc(id) is { IsAlive: true, Service: null } m && IsGrown(world, m)) { helper = m; break; } // #192: quem dá da despensa é a família
             if (helper is null) continue;
             long spare = house.Stock.GetValueOrDefault(food) - Math.Max(1, house.Members.Count) * (long)reserveDays;
             if (spare <= 0) continue;

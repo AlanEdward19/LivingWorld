@@ -889,7 +889,7 @@ public static class FoodSpoilage
     private static bool PayRepair(WorldState world, Household household, BrokenStorage b)
     {
         if (b.Cost <= 0) return true;
-        var members = household.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive).ToList();
+        var members = household.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n is { IsAlive: true, Service: null }).ToList(); // #192: o criado não paga o conserto
         if (members.Sum(n => n.Wallet.Amount) < b.Cost) return false;
         long left = b.Cost;
         foreach (var n in members)

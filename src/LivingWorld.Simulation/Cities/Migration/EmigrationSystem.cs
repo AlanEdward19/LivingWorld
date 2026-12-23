@@ -133,7 +133,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         ctx.LogEvent(WorldEventKind.Emigrated, $"{npc.Id.Value}|fora", sourceSystem: SystemName);
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
-            home.RemoveMember(npc.Id);
+            HouseholdHead.Leave(world, home, npc);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
         }
     }
@@ -152,7 +152,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     private static void LeaveHome(WorldState world, TickContext ctx, Npc npc)
     {
         if (npc.Household is not { } homeId || world.FindHousehold(homeId) is not { } home) return;
-        home.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, home, npc);
         npc.LeaveHousehold(world.CurrentDate);
         HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
     }

@@ -72,7 +72,7 @@ public static class Disappearance
     {
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return;
 
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
         npc.LeaveHousehold(world.CurrentDate);
         if (!household.IsEmpty
             && !HouseholdRedistribution.HasLivingAdultOrElder(world, household, world.LifeStageRules, world.CurrentDate))
