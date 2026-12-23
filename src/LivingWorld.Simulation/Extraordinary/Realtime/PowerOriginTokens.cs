@@ -1,0 +1,40 @@
+using LivingWorld.Domain.Shared;
+
+namespace LivingWorld.Simulation.Extraordinary.Realtime;
+
+/// <summary>O que emana: um recurso no chão, um lugar, uma espécie de animal ou um objeto que dá poder.</summary>
+public enum PowerEmissionKind { Resource, Place, Animal, Artifact }
+
+public readonly record struct PowerEmission(PowerEmissionKind Kind, string Key, int X, int Y);
+
+/// <summary>Como o objeto aceita quem o porta.</summary>
+public enum PowerBondKind { Touch, Hours, Genotype }
+
+public readonly record struct PowerBond(PowerBondKind Kind, int Hours);
+
+// Os tokens das origens (ADR-0073), no mesmo parser único da carga e do motor.
+public static partial class PowerFormTokens
+{
+    /// <summary><c>resource:&lt;id&gt;</c>, <c>place:&lt;x&gt;:&lt;y&gt;</c>, <c>animal:&lt;espécie&gt;</c> ou <c>artifact:&lt;id&gt;</c>.</summary>
+    public static Result<PowerEmission> Emission(string token)
+    {
+        var parts = token.Split(':');
+        if (parts is ["resource", var id] && Whole(id, out int resource)) return Result<PowerEmission>.Ok(new(PowerEmissionKind.Resource, id, resource, 0));
+        if (parts is ["place", var px, var py] && Whole(px, out int x) && Whole(py, out int y)) return Result<PowerEmission>.Ok(new(PowerEmissionKind.Place, "", x, y));
+        if (parts is ["animal", { Length: > 0 } species]) return Result<PowerEmission>.Ok(new(PowerEmissionKind.Animal, species, 0, 0));
+        if (parts is ["artifact", { Length: > 0 } artifact]) return Result<PowerEmission>.Ok(new(PowerEmissionKind.Artifact, artifact, 0, 0));
+        return Result<PowerEmission>.Fail($"token '{token}' inválido (use resource:<id>, place:<x>:<y>, animal:<espécie> ou artifact:<id>)");
+    }
+
+    /// <summary><c>touch</c>, <c>hours:&lt;n&gt;</c> ou <c>genotype</c>.</summary>
+    public static Result<PowerBond> Bond(string token) => token.Split(':') switch
+    {
+        ["touch"] => Result<PowerBond>.Ok(new(PowerBondKind.Touch, 0)),
+        ["genotype"] => Result<PowerBond>.Ok(new(PowerBondKind.Genotype, 0)),
+        ["hours", var text] when Whole(text, out int hours) && hours > 0 => Result<PowerBond>.Ok(new(PowerBondKind.Hours, hours)),
+        _ => Result<PowerBond>.Fail($"token '{token}' inválido (use touch, hours:<n> ou genotype)"),
+    };
+
+    private static bool Whole(string text, out int value) =>
+        int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value);
+}

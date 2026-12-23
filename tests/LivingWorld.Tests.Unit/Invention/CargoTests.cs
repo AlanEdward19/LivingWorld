@@ -218,6 +218,128 @@ public class CargoTests
         Assert.True(held || world.FindHousehold(new(piece.HouseholdId)) is not null);
     }
 
+    /// <summary>Quem sai do trabalho para o mercado não tem como levar o cesto que ficou em casa.</summary>
+    [Fact]
+    public void Carrier_left_at_home_does_not_serve_who_leaves_for_the_market_from_work()
+    {
+        var (world, _, _) = NewWorld();
+        var npc = Adults(world)[0];
+        var home = HomeOf(world, npc);
+        long basket = Give(world, npc, lid: false);
+        var market = DryByDistance(world, home.Location)[^1];
+
+        npc.MoveTo(world.Workplaces.First(w => w.Location != home.Location).Location, 0); // o turno acabou longe de casa
+        PersonalCarry.TakeCarrierToMarket(world, npc, home);
+        Assert.Equal(0, world.Invention!.HeldBy(npc.Id.Value));
+        Assert.Equal(0, PersonalCarry.RoomOf(world, npc).ItemId);
+        long away = InventionMarket.CargoGrams(world, home, market, npc);
+
+        npc.MoveTo(home.Location, 0);
+        PersonalCarry.TakeCarrierToMarket(world, npc, home);
+        Assert.Equal(basket, world.Invention.HeldBy(npc.Id.Value));
+        npc.MoveTo(market, 0);
+        Assert.Equal(basket, PersonalCarry.RoomOf(world, npc).ItemId); // o que trouxe serve onde ela estiver
+        world.InventionTally.CarrierCargoTrips = 0;
+        Assert.True(InventionMarket.CargoGrams(world, home, market, npc) >= away);
+        Assert.Equal(1, world.InventionTally.CarrierCargoTrips);
+    }
+
+    [Fact]
+    public void Carrier_serves_one_buyer_of_the_house_at_a_time()
+    {
+        var (world, _, _) = NewWorld();
+        var pair = Adults(world).GroupBy(n => n.Household!.Value).First(g => g.Count() >= 2).Take(2).ToList();
+        var home = HomeOf(world, pair[0]);
+        long basket = Give(world, pair[0], lid: false);
+        var market = DryByDistance(world, home.Location)[^1];
+        foreach (var buyer in pair)
+        {
+            buyer.MoveTo(home.Location, 0);
+            PersonalCarry.TakeCarrierToMarket(world, buyer, home);
+            buyer.MoveTo(market, 0);
+        }
+        Assert.Equal([basket, 0L], pair.Select(b => PersonalCarry.RoomOf(world, b).ItemId));
+        world.InventionTally.CarrierCargoTrips = 0;
+        foreach (var buyer in pair) InventionMarket.CargoGrams(world, home, market, buyer);
+        Assert.Equal(1, world.InventionTally.CarrierCargoTrips);
+
+        pair[0].MoveTo(home.Location, 0);
+        PersonalCarry.Unpack(world, pair[0], home);
+        Assert.Equal(0, PersonalCarry.RoomOf(world, pair[1]).ItemId); // de volta à casa, e o outro segue no mercado de mãos vazias
+    }
+
+    [Fact]
+    public void Piece_for_sale_goes_back_to_the_hands_of_who_lost_the_house_and_has_no_heir()
+    {
+        var (world, ctx, _) = NewWorld();
+        var npc = Adults(world).First(n => LivingWorld.Simulation.Population.Lifecycle.EstateSystem.HeirsOf(world, n).All(h => h.Household == n.Household));
+        var home = HomeOf(world, npc);
+        long item = Give(world, npc, lid: false);
+        var ledger = world.Invention!;
+        int at = ledger.Items.FindIndex(i => i.Id == item);
+        ledger.Items[at] = ledger.Items[at] with { SellerId = npc.Id.Value, MarketId = world.Workplaces[0].Id.Value, Price = 5 };
+        ledger.Touch();
+        foreach (var member in home.Members.OrderBy(m => m == npc.Id ? 1 : 0).ToList())
+        {
+            home.RemoveMember(member);
+            world.FindNpc(member)!.LeaveHousehold(world.CurrentDate);
+        }
+        LivingWorld.Simulation.Population.Family.HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
+
+        var piece = ledger.Items.Single(i => i.Id == item);
+        Assert.False(piece.ForSale);
+        Assert.Contains(ledger.Held!, h => h.ItemId == item && world.FindNpc(new(h.NpcId))!.IsAlive);
+    }
+
+    /// <summary>Sem de onde tirar o material, quem sabe fazer nem abre a encomenda e fica meses sem tornar a tentar.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Order_without_any_source_of_material_is_not_opened_and_not_asked_again_at_once(bool enough)
+    {
+        var cargo = new CargoRules { Materials = [new CargoMaterial(1, 3, 12_500, MaterialSource.Land, enough ? 100_000 : 1, 0)] };
+        var (world, _, _) = NewWorld(cargo.ApplyTo(ScenarioRunner.DefaultInventionRules));
+        var npc = Adults(world)[0];
+        var wood = new ResourceType(3);
+        foreach (var w in world.Workplaces) w.Withdraw(wood, w.Stock.GetValueOrDefault(wood));
+        HomeOf(world, npc).Withdraw(wood, HomeOf(world, npc).Stock.GetValueOrDefault(wood));
+        var ledger = world.Invention!;
+        var design = Design.Create([CarryInvention.NeedSized(world.InventionRules!.Material(1)!, 20_000)!.Value], npc.Id.Value, 1, 0, 0, DesignOrigin.Invented);
+        ledger.AddDesign(design);
+        ledger.MarkCarryDesign(design.Id);
+        long now = world.CurrentDate.TotalHours;
+
+        InventionSystem.StartBuild(world, npc, new KnownDesign(npc.Id.Value, design.Id, 1000, DesignOrigin.Invented, 0),
+            new InventionMind(npc.Id.Value, 900, 0, 0, 0, FailureMode.None, null, 0), now, onCarryMind: true);
+
+        Assert.Equal(enough ? 1 : 0, ledger.Orders.Count);
+        Assert.Equal(enough ? 0 : 1, world.InventionTally.OrdersRefused);
+        long busy = ledger.CarryMinds[ledger.CarryMindIndex(npc.Id.Value)].BusyUntilTick;
+        if (!enough) Assert.Equal(now + world.InventionRules.RetryAfterFailureMonths * world.Calendar.HoursPerMonth, busy);
+    }
+
+    /// <summary>O sorteio do que derrama não se repete entre dois líquidos nem entre vizinhos de id (id × 64 + recurso repetia).</summary>
+    [Fact]
+    public void Spill_of_two_liquids_is_drawn_apart_even_with_a_high_resource_id()
+    {
+        var (world, _, _) = NewWorld(On with { LiquidResourceIds = [1, 65] });
+        var pair = Adults(world).Where(a => world.Npcs.Any(b => b.IsAlive && b.Id.Value == a.Id.Value + 1)).Select(a => (A: a, B: world.FindNpc(new(a.Id.Value + 1))!)).First();
+        int differ = 0;
+        var from = DryByDistance(world, pair.A.CurrentLocation)[^1];
+        for (int k = 0; k < 60; k++)
+        {
+            world.CurrentDate = world.CurrentDate.AddHours(1);
+            var ctx = new TickContext(world, world.Rng, world.Scheduler, new Sink());
+            var ledger = world.Invention!;
+            ledger.Carry(pair.A.Id.Value, 65, 5 - ledger.CarriedQuantity(pair.A.Id.Value, 65));
+            ledger.Carry(pair.B.Id.Value, 1, 5 - ledger.CarriedQuantity(pair.B.Id.Value, 1));
+            Spill.OnArrived(world, ctx, pair.A, from, pair.A.CurrentLocation);
+            Spill.OnArrived(world, ctx, pair.B, from, pair.A.CurrentLocation);
+            if (ledger.CarriedQuantity(pair.A.Id.Value, 65) != ledger.CarriedQuantity(pair.B.Id.Value, 1)) differ++;
+        }
+        Assert.True(differ > 0, "os dois derramaram igual em 60 viagens: o sorteio é o mesmo");
+    }
+
     /// <summary>O mesmo mundo e a mesma encomenda, com o material em casa, só na natureza ou em lugar nenhum: os minutos de trabalho que ela
     /// pede e se em um ano fica pronta.</summary>
     private static (long Minutes, bool Done) Build(string material)
