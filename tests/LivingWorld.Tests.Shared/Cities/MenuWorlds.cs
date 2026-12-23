@@ -27,12 +27,29 @@ public static class MenuWorlds
             var baseRules = off ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
             off = baseRules with { Streets = baseRules.Streets.WithAd195Mode(ad195) };
         }
-        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: off);
+        // #68/#202: LW_PRESENCE=on liga todas as mecânicas que já têm encontro e off desliga (pareado no mesmo binário); vazio = o cenário
+        var presence = Environment.GetEnvironmentVariable("LW_PRESENCE") switch
+        {
+            "on" => LivingWorld.Domain.Population.Presence.PresenceRules.Default,
+            "off" => new LivingWorld.Domain.Population.Presence.PresenceRules(),
+            _ => null,
+        };
+        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: off, presenceRules: presence);
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
+        if (presence is not null) root["Presence"] = System.Text.Json.JsonSerializer.SerializeToNode(presence);
         if (off is not null) root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(off);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");
         return loaded.Value;
+    }
+
+    /// <summary>O nascer do sol do primeiro dia pela conta dos livros (declinação de Cooper 1969, cos H = −tg φ · tg δ), fora do motor, na
+    /// latitude em que a semente pôs a vila (#311): a hora esperada da abertura muda com o lugar.</summary>
+    public static double TextbookSunrise(WorldState world)
+    {
+        double latitude = world.ClimateRules.Weather!.LatitudeDeg * Math.PI / 180, day = world.CurrentDate.Month * 30 + world.CurrentDate.Day + 1;
+        double declination = 23.45 * Math.PI / 180 * Math.Sin(2 * Math.PI * (284 + day) / 365);
+        return 12 - Math.Acos(-Math.Tan(latitude) * Math.Tan(declination)) * 12 / Math.PI;
     }
 }
