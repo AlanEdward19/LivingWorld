@@ -1,27 +1,23 @@
-# Cosmos — escala de sistema estelar
+# Cosmos — do planeta à galáxia
 
 Como o mundo cresce para além do planeta sem mecanismo novo: são degraus de LOD acima do global.
 
-## Escopo desta rodada
+## O que existe (#688, ADR-0067)
 
-**Sistema estelar.** O planeta principal em detalhe; luas, planetas, órbitas e tudo o mais em
-estatística pura. Galáxia e multiverso ficam **fora** — não há degrau acima de `sistema` no modelo,
-e inventá-lo agora custaria sem pagar nada.
+Bloco opcional `Cosmos` do cenário (`CosmosRules`, `src/LivingWorld.Domain/Cosmos/`); ausente = nada muda no mundo. Exemplo
+completo: `scenarios/cosmos/solar.json` (o Sistema Solar, instante 0 = 2000-01-01 00:00 UT).
+
+- **Galáxia endereçável**: setores de 20 anos-luz; cada estrela sai da semente e do endereço `sx.sy.sz.n` quando alguém pergunta.
+  Nada é guardado. Estrelas e buracos negros: [cosmos-physics.md](cosmos-physics.md).
+- **Sistemas**: declarados no dado ou gerados da semente da estrela (planetas, luas, anéis, cinturões, cometas, atmosferas).
+- **O planeta do mundo** não se declara aqui: raio, dia, ano, eixo e lua vêm de `PlanetRules` ([planet-astronomy.md](planet-astronomy.md)).
+- **Órbita é dado, posição é função do tempo**: zero custo por tick. Rotas e a conta do cliente: [cosmos-api.md](cosmos-api.md).
 
 ## É o mesmo LOD, um nível acima
 
-`simulation-lod.md` já resolve isto. A pilha espacial ganha degraus no topo, não uma segunda máquina:
-
-```
-sistema   -> estrela, corpos, órbitas, colônias, civilizações distantes
-planeta   -> continentes, clima, rotas
-global    -> (o que já existia)
-```
-
-Resolução agregada, detalhada e máxima valem igual; conservação também: promover uma lua a detalhe
-**move** população e recursos do agregado, não cria. O que existe só em estatística: corpos do
-sistema, elementos orbitais, calendário astronômico, estações, eclipses e conjunções previsíveis,
-recursos orbitais, colônias e sua produção. Um tick de sistema produz totais e datas, não pessoas.
+`simulation-lod.md` já resolve isto: a pilha espacial ganha degraus no topo (galáxia → sistema → planeta → global), não uma
+segunda máquina. Conservação vale igual: promover uma lua a detalhe **move** população e recursos do agregado, não cria. Um
+tick de sistema produz totais e datas, não pessoas.
 
 ## O céu não é cenário
 
