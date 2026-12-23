@@ -263,6 +263,34 @@ func test_a_flat_world_has_neither_section_nor_cave() -> void:
 	app.queue_free()
 
 
+## O transporte falso que segura a resposta do relevo.
+class SlowRelief extends "res://tests/fake_transport.gd":
+	var held := true
+
+	func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
+		var response: Dictionary = super.request(method, path, body, extra_headers)
+		while held and path.begins_with("/world/relief"):
+			await Engine.get_main_loop().process_frame
+		return response
+
+
+## Um prédio que chega com o pedido do relevo em curso não fica sem patamar: a resposta que vinha pode não o ter, e o cliente pede de novo.
+func test_a_building_that_arrives_during_the_relief_request_is_asked_again() -> void:
+	var app = await _hilly_app()
+	check(await wait_until(func(): return not app._relief_pending), "nada em curso")
+	var slow := SlowRelief.new()
+	slow.routes = app.api.transport.routes
+	app.api.transport = slow
+	var before: int = app.api.transport.count_calls("GET /world/relief")
+	app.refresh_relief()
+	app.refresh_relief() # o segundo prédio, antes da resposta do primeiro
+	eq(app.api.transport.count_calls("GET /world/relief"), before + 1, "um pedido por vez")
+	slow.held = false
+	check(await wait_until(func(): return app.api.transport.count_calls("GET /world/relief") == before + 2 and not app._relief_pending), "e outro depois dele")
+	app.queue_free()
+	Grid.clear_hills()
+
+
 ## Da serra ao menu e à cidade plana: as alturas são estáticas e não podem ficar do mundo anterior.
 func test_leaving_the_hills_for_a_flat_world_flattens_everything() -> void:
 	for answer in [{"status": 200, "body": {"version": "", "width": 0, "height": 0, "corners": "", "caveMouths": [], "caveBeds": []}}, {"status": 500, "body": {}}]:
@@ -411,6 +439,23 @@ func test_the_house_on_the_slope_is_edited_and_seen_from_its_own_level() -> void
 	room.update_ceiling(room.position.y + room.ceiling.position.y + 3.0)
 	check(not room.ceiling.visible, "e de cima some")
 	room.free()
+	Grid.clear_hills()
+
+
+## #838: o fim da perna anterior entra na frente da rota nova já na altura do chão dele, sem somar a encosta duas vezes nem cair ao plano.
+func test_the_tail_of_the_last_walk_stays_on_the_slope() -> void:
+	_hills(20, 20, func(x, _y): return x * 1.5)
+	var first := RouteWalk.new()
+	var cells := [Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 5), Vector2i(6, 5)]
+	check(first.setup(cells, 0.0, 10.0, Grid.to_world(cells[0])), "a primeira perna")
+	first.cursor = 1
+	var next_cells := [Vector2i(6, 5), Vector2i(6, 6), Vector2i(6, 7)]
+	var tail: PackedVector3Array = first.tail_to(next_cells)
+	eq(tail.size(), 2, "faltam dois pontos antes do fim dela")
+	var second := RouteWalk.new()
+	check(second.setup(next_cells, 10.0, 20.0, Grid.to_world(cells[1]), {}, tail), "a segunda")
+	for point in second.points:
+		check(absf(point.y - Grid.lift_at(point.x, point.z)) < 0.01, "no chão da encosta: %s" % point)
 	Grid.clear_hills()
 
 

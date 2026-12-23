@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Founding;
 using LivingWorld.Simulation.Cities.Layout;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
@@ -69,6 +70,33 @@ public class HillGroundTests
                 compared++;
             }
         Assert.True(compared >= 4);
+    }
+
+    [Fact]
+    public void There_is_always_free_ground_all_around_the_mine_and_no_building_takes_it()
+    {
+        var (world, shaft) = Dug();
+        var mines = world.Mines!;
+        var bar = new LotBar(null, [], null, mines);
+        foreach (var cell in mines.Kept)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var beside = new CellCoord(cell.X + dx, cell.Y + dy);
+                    Assert.True(world.Map.TryGetCell(beside, out var ground) && !ground.HasWater, $"{beside}, encostada na mina, não se pisa");
+                    Assert.False(BuildingGroundIndex.Covered(world, beside), $"prédio em {beside}, encostado na mina");
+                    Assert.True(bar.Covers(beside));
+                }
+        // a casa sem lote também não: a busca começa em volta do monte
+        var city = world.Cities.First();
+        var heap = new LivingWorld.Domain.Cities.Spatial.CityBounds(new CellCoord(shaft.SpoilX, shaft.SpoilY), 1, 1);
+        for (int id = 91_000; id < 91_020; id++)
+        {
+            var house = new Building(new BuildingId(id), city.Id, 1, 0);
+            var plan = BuildingFootprintGenerator.Generate(house).Select(c => c.Cell).ToList();
+            var at = OverflowPlacer.ResolveOverflowPosition(world, city, heap, house.Id, plan)!.Value;
+            Assert.DoesNotContain(plan, c => mines.KeepsClear(new CellCoord(at.X + c.X, at.Y + c.Y)));
+        }
     }
 
     [Fact]

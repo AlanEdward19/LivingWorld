@@ -47,6 +47,8 @@ minas (`WorldState.Mines`) entra no snapshot e no hash só depois que alguém ca
 Ao abrir o poço, a mina marca o disco do monte (`MineSpoil`): fora de prédio, água e rua, encosta abaixo, longe do caminho da casa à boca.
 Ele cresce com a terra e a pedra que ninguém leva, e o tamanho de hoje vai na leitura das minas (`heap`). Posto, rota e lote desviam do
 disco inteiro; o jogador, do monte de hoje.
+A mina só toma chão com uma célula livre em toda a volta (sem prédio, água, gruta nem outra mina), e ninguém constrói encostado nela, com lote
+ou sem: sempre há por onde contornar.
 
 Cada gruta tem lugares de dormir (`Cave.Beds`) a pelo menos 3 m um do outro. Um lugar é de uma pessoa; gruta cheia manda para a seguinte
 ao alcance, ou para o relento. Entra-se pela frente e pela boca, e segue-se a galeria (`Cave.Ways`).

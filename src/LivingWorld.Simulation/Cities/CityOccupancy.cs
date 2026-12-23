@@ -55,7 +55,7 @@ public static class CityOccupancy
         var ground = GroundOfCity(world, city, bounds, placingId);
         var occupied = ground.Occupied;
         var network = CityStreets.Of(world, city);
-        var guard = level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null) : null;
+        var guard = GroundGuard.WithMines(level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null) : null, world);
         // Só lê os marcos do passe (gravados com ocupação que é subconjunto desta): pular origens que já
         // falharam antes não muda o resultado, só evita varrer de novo bounds já cheios.
         int from = 0;
@@ -591,6 +591,7 @@ public static class CityOccupancy
             var policy = PlacementPolicy.For(world.Map, loose);
             var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height)
                 : doorstep is { } step && world.StreetsOn ? GroundGuard.DoorOnMap(step, world.Map.Width, world.Map.Height) : null;
+            guard = GroundGuard.WithMines(guard, world);
             ulong shapeHash = ShapeHash(shape, level);
             var position = ScanForFreeOriginFrom(
                 ground.Occupied, bounds, shape, policy, plan?.ScanStartFor(shapeHash, id.Value) ?? 0, out int scanIndex, guard);

@@ -321,6 +321,7 @@ func _load_relief(mine: int) -> void:
 
 var relief_view: Dictionary = {} ## #308: a última resposta de `GET /world/relief`
 var _relief_pending := false
+var _relief_again := false ## outro prédio chegou com o pedido em curso: a resposta pode não o ter
 var underground ## Underground (#308): o corte do chão (U) e a gruta por dentro (G)
 var _mines_pending := false
 
@@ -338,15 +339,23 @@ func refresh_mines() -> void:
 
 ## #308: um prédio novo nivela o lote dele na encosta: as alturas mudam e o chão é refeito em segundo plano. Só em mundo com relevo.
 func refresh_relief() -> void:
-	if _relief_pending or not Grid.hilly():
+	if not Grid.hilly():
+		return
+	if _relief_pending:
+		_relief_again = true
 		return
 	_relief_pending = true
+	_relief_again = false
 	var mine := _starts
 	var response: Dictionary = await api.world_relief()
 	while mine == _starts and is_inside_tree() and world_view != null and world_view.terrain.building():
 		await get_tree().process_frame # o outro fio ainda lê as alturas de antes
 	_relief_pending = false
-	if mine != _starts or not response.ok or not is_inside_tree():
+	if mine != _starts or not is_inside_tree():
+		return
+	if _relief_again:
+		refresh_relief()
+	if not response.ok:
 		return
 	relief_view = response.body
 	world_view.npcs.keep_heights()

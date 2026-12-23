@@ -65,7 +65,7 @@ public sealed class MineLedger
     public List<Mine> Mines { get; set; } = [];
 
     private Dictionary<CellCoord, MineCut>? _cuts;
-    private HashSet<CellCoord>? _kept;
+    private HashSet<CellCoord>? _kept, _clear;
 
     /// <summary>Quantos poços há: o carimbo do que depende do chão tomado pelas minas (só cresce).</summary>
     [JsonIgnore] public int Shafts { get { _ = Kept; return _shafts; } }
@@ -80,6 +80,7 @@ public sealed class MineLedger
             if (_kept is not null) return _kept;
             var kept = new HashSet<CellCoord>();
             _shafts = 0;
+            _clear = [];
             foreach (var mine in Mines) foreach (var cut in mine.Cuts) Keep(kept, cut);
             return _kept = kept;
         }
@@ -88,12 +89,21 @@ public sealed class MineLedger
     /// <summary>A célula é de um poço ou do chão de um monte: não se constrói, não se passa.</summary>
     public bool Keeps(CellCoord cell) => ((HashSet<CellCoord>)Kept).Contains(cell);
 
+    /// <summary>A célula é da mina ou encosta nela: não se constrói, para sempre haver por onde dar a volta.</summary>
+    public bool KeepsClear(CellCoord cell) { _ = Kept; return _clear!.Contains(cell); }
+
     private void Keep(HashSet<CellCoord> kept, MineCut cut)
     {
         if (!cut.Shaft) return;
         _shafts++;
-        kept.Add(cut.Cell);
-        if (cut.SpoilCells > 0) kept.UnionWith(MineSpoil.Disc(new CellCoord(cut.SpoilX, cut.SpoilY), cut.SpoilCells));
+        Take(cut.Cell);
+        if (cut.SpoilCells > 0) foreach (var cell in MineSpoil.Disc(new CellCoord(cut.SpoilX, cut.SpoilY), cut.SpoilCells)) Take(cell);
+
+        void Take(CellCoord cell)
+        {
+            kept.Add(cell);
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) _clear!.Add(new CellCoord(cell.X + dx, cell.Y + dy));
+        }
     }
 
     /// <summary>A lavra que já abriu a célula, de qualquer mina; nulo no veio intocado.</summary>

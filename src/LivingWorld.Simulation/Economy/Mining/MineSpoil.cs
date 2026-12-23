@@ -27,6 +27,7 @@ internal static class MineSpoil
     {
         var g = world.Map.Geology!;
         var (door, house) = HouseOf(world, workplace);
+        var built = Unlotted(world);
         // a pedra que se vende não vai para o monte: só a terra do poço, que cabe no disco menor
         for (int radius = stoneIsSold ? LeastRadius : MostRadius; radius >= LeastRadius; radius--)
         {
@@ -36,7 +37,7 @@ internal static class MineSpoil
                 double reach = MouthGap + radius, turn = k / (double)Directions;
                 var centre = new CellCoord(shaft.X + (int)Math.Round(DeterministicMath.CosTurns(turn) * reach), shaft.Y + (int)Math.Round(DeterministicMath.SinTurns(turn) * reach));
                 if (g.IndexOf(centre) < 0 || g.HeightM(centre) >= lowest) continue;
-                if (Distance(centre, door, shaft.Cell) < radius + 1 || Distance(centre, house, shaft.Cell) < radius + 1 || !Fits(world, ledger, g, centre, radius)) continue;
+                if (Distance(centre, door, shaft.Cell) < radius + 1 || Distance(centre, house, shaft.Cell) < radius + 1 || !Fits(world, ledger, centre, radius, built)) continue;
                 lowest = g.HeightM(centre);
                 (shaft.SpoilX, shaft.SpoilY, shaft.SpoilCells) = (centre.X, centre.Y, radius);
             }
@@ -44,12 +45,39 @@ internal static class MineSpoil
         }
     }
 
-    private static bool Fits(WorldState world, MineLedger ledger, MapGeology g, CellCoord centre, int radius)
+    private static bool Fits(WorldState world, MineLedger ledger, CellCoord centre, int radius, HashSet<CellCoord> built)
     {
         foreach (var cell in Disc(centre, radius))
-            if (g.IndexOf(cell) < 0 || g.IsWater(cell) || ledger.Keeps(cell) || WorkStands.IsUnderBuilding(world, cell)
+            if (!FreeAround(world, ledger, cell, built)
                 || (world.Ground is { } ground && world.StreetsOn && ground.SurfaceAt(cell) != Cities.Streets.GroundSurface.None)) return false;
         return true;
+    }
+
+    /// <summary>A célula e as oito em volta são chão que se pisa: sem prédio, água, gruta nem outra mina. A mina só toma chão assim, e ninguém constrói
+    /// encostado nela (<see cref="MineLedger.KeepsClear"/>): por isso sempre há por onde dar a volta.</summary>
+    internal static bool FreeAround(WorldState world, MineLedger? ledger, CellCoord at, HashSet<CellCoord> built)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                var cell = new CellCoord(at.X + dx, at.Y + dy);
+                if (!world.Map.TryGetCell(cell, out var ground) || ground.HasWater || ledger?.Keeps(cell) == true
+                    || WorkStands.IsUnderBuilding(world, cell) || BuildingGroundIndex.Covered(world, cell) || built.Contains(cell)) return false;
+            }
+        return true;
+    }
+
+    /// <summary>O chão das cidades em que há prédio sem lote gravado: a posição dele é achada a cada vez, e a mina não pode tomá-la.</summary>
+    internal static HashSet<CellCoord> Unlotted(WorldState world)
+    {
+        var cells = new HashSet<CellCoord>();
+        foreach (var city in world.ActiveCities())
+        {
+            if (!world.Buildings.Any(b => b.City == city.Id && b.Position is null)) continue;
+            var bounds = CityOccupancy.ResolveGrownBounds(world, city, Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds;
+            cells.UnionWith(CityOccupancy.OccupiedCellsOfCity(world, city, bounds, new BuildingId(long.MaxValue)));
+        }
+        return cells;
     }
 
     /// <summary>As células em que um corpo encostaria no monte cheio.</summary>

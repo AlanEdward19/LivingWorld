@@ -132,6 +132,7 @@ internal static class MineWorks
         var g = world.Map.Geology!;
         int reach = (int)(rules.ReachM / WorldScale.CellMeters);
         double limit = Math.Min(rules.MaxDepthM, Math.Max(rules.ProspectDepthM, MapGeology.OutcropDepthM));
+        HashSet<CellCoord>? built = null;
         CellCoord? best = null;
         (int Band, long Distance) bestScore = default;
         for (int y = Math.Max(0, from.Y - reach); y <= Math.Min(g.Height - 1, from.Y + reach); y++)
@@ -144,6 +145,7 @@ internal static class MineWorks
                 long dx = x - from.X, dy = y - from.Y;
                 var score = ((int)(vein.DepthM / MapGeology.OutcropDepthM), dx * dx + dy * dy);
                 if (best is not null && score.CompareTo(bestScore) >= 0) continue;
+                if (!MineSpoil.FreeAround(world, ledger, cell, built ??= MineSpoil.Unlotted(world))) continue;
                 best = cell;
                 bestScore = score;
             }

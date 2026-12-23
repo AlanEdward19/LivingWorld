@@ -84,8 +84,23 @@ internal sealed class GroundGuard(HashSet<CellCoord> streets, HashSet<CellCoord>
     /// escada, laje ou telhado), mas nunca fora do mapa: casa sem acesso não nasce.</summary>
     public static GroundGuard DoorOnMap(CellCoord doorstep, int mapWidth, int mapHeight) => new([], [], doorstep, mapWidth, mapHeight, onlyOnMap: true);
 
+    /// <summary>#308: em degrau nenhum a planta cai na mina nem encosta nela.</summary>
+    private LivingWorld.Simulation.Economy.Mining.MineLedger? _mines;
+
+    /// <summary><paramref name="guard"/> com as minas do mundo; o mesmo (ou nulo) sem mina.</summary>
+    public static GroundGuard? WithMines(GroundGuard? guard, LivingWorld.Simulation.Core.WorldState world)
+    {
+        if (world.Mines is not { } mines) return guard;
+        guard ??= new GroundGuard([], [], null);
+        guard._mines = mines;
+        return guard;
+    }
+
     public bool Allows(IReadOnlyList<CellCoord> shape, CellCoord origin, HashSet<CellCoord> occupied, HashSet<CellCoord>? water)
     {
+        if (_mines is { } mines)
+            for (int i = 0; i < shape.Count; i++)
+                if (mines.KeepsClear(new CellCoord(shape[i].X + origin.X, shape[i].Y + origin.Y))) return false;
         if (doorstep is { } door)
         {
             int x = door.X + origin.X, y = door.Y + origin.Y;

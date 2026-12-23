@@ -74,7 +74,7 @@ internal sealed class LotBar(LivingWorld.Simulation.Cities.Streets.GroundLedger?
 
     public bool Covers(CellCoord cell) =>
         (trodden is not null && trodden.SurfaceAt(cell) != LivingWorld.Simulation.Cities.Streets.GroundSurface.None) || InNeighbour(cell)
-        || (reach is { } r && !r.Contains(cell)) || mines?.Keeps(cell) == true;
+        || (reach is { } r && !r.Contains(cell)) || mines?.KeepsClear(cell) == true;
 }
 
 /// <summary>Quem constrói e o que pode pagar (AD-173). <see cref="Dwelling"/> falso: oficina, mercado, celeiro.</summary>

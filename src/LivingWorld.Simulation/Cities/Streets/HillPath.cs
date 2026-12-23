@@ -78,11 +78,17 @@ internal static class HillPath
             if (!mines.Keeps(path[i]) || i == 0) { Add(result, path[i]); continue; }
             int last = i;
             while (last < path.Count && mines.Keeps(path[last])) last++;
-            if (last == path.Count || mines.Keeps(path[i - 1]) || Around(world, mines, path, i - 1, last) is not { } around)
+            if (last == path.Count || mines.Keeps(path[i - 1])) // a ponta é na mina: quem já está ali sai andando
             {
                 for (; i < last; i++) Add(result, path[i]);
                 i--;
                 continue;
+            }
+            // sempre há volta (MineSpoil.FreeAround, MineLedger.KeepsClear); se um dia não houver, o corpo para à beira e ninguém atravessa
+            if (Around(world, mines, path, i - 1, last) is not { } around)
+            {
+                Add(result, path[^1]);
+                return result;
             }
             foreach (var cell in around.Way) Add(result, cell);
             i = around.End;
@@ -106,7 +112,7 @@ internal static class HillPath
     private static List<CellCoord>? Detour(WorldState world, MineLedger mines, CellCoord from, CellCoord to, bool openOnly)
     {
         // a caixa cresce até conter o chão de mina que a reta corta: dois montes vizinhos também se contornam
-        for (int slack = Slack; slack <= 8 * Slack; slack *= 2)
+        for (int slack = Slack; slack <= 2 * Math.Max(world.Map.Width, world.Map.Height); slack *= 2)
         {
             int x0 = Math.Min(from.X, to.X) - slack, y0 = Math.Min(from.Y, to.Y) - slack, x1 = Math.Max(from.X, to.X) + slack, y1 = Math.Max(from.Y, to.Y) + slack;
             var back = new Dictionary<CellCoord, CellCoord> { [from] = from };
