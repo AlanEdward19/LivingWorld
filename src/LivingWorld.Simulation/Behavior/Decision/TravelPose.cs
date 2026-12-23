@@ -110,8 +110,11 @@ public static class TravelPose
                 // do estado canônico deste instante (destino e caminho em ms desde a saída); gravada, vale também depois de reabrir.
                 // Sem destino fora daqui (ou andando por poder): perna parada no lugar, para não refazer a conta a cada tick
                 markets ??= MarketIndex.BuildForTick(world);
-                var leg = BehaviorDecisionSystem.TravelLegFresh(world, npc, markets) ?? (npc.CurrentLocation, npc.ActionStartedAtMs);
+                var fresh = BehaviorDecisionSystem.TravelLegFresh(world, npc, markets);
+                var leg = fresh ?? (npc.CurrentLocation, npc.ActionStartedAtMs);
                 npc.SetTravelLeg(leg.To, leg.EndMs);
+                // #607: e o despertar vem para a chegada em ms: o da hora em hora (a hora cheia, ou o fim da ação) deixava a pessoa horas parada no fim da perna
+                if (fresh is not null && world.PendingWakeMsOf(npc.Id.Value) is { } pending && leg.EndMs < pending) world.ReplaceNpcWakeAtMs(npc.Id.Value, Math.Max(now, leg.EndMs));
             }
             Place(world, index, cache, npc, now);
         }
