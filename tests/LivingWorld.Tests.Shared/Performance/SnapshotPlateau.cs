@@ -1,0 +1,120 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Tests.Shared.Performance;
+
+/// <summary>Platô do snapshot (#156): com a população estável, nenhuma seção cresce com a idade do mundo. Mede o tamanho de cada
+/// seção por pessoa viva nos anos <see cref="FromYear"/>–100 e a inclinação dela (parcela do próprio nível por ano), média das
+/// 20 seeds do século. <c>tests/baselines/snapshot-plateau.json</c> guarda nível e inclinação; subir além da folga reprova.
+/// Só observa: a leitura do mundo é a mesma da gravação.</summary>
+public static class SnapshotPlateau
+{
+    /// <summary>De cinco em cinco anos: 11 pontos por seed na janela, a um custo de ~1% da corrida.</summary>
+    public const int SampleYears = 5;
+
+    /// <summary>A vila padrão nasce com 100 pessoas e só estabiliza por volta do ano 50; antes disso toda seção "cresce".</summary>
+    public const int FromYear = 50;
+
+    /// <summary>Regrava o baseline a partir do século: <c>LW_RECORD_SNAPSHOT_PLATEAU=1</c>.</summary>
+    public const string RecordVariable = "LW_RECORD_SNAPSHOT_PLATEAU";
+
+    /// <summary>Menor folga da inclinação: 0,1% do nível por ano (5% nos 50 anos da janela). Seção que varia mais entre as seeds
+    /// (invenção, bicho) usa <see cref="ErrorsAllowed"/> erros padrão da média das 20.</summary>
+    public const double SlopeTolerance = 0.001;
+
+    /// <summary>Erros padrão de folga: abaixo disso a diferença é sorteio de seed, não crescimento.</summary>
+    public const double ErrorsAllowed = 3;
+
+    /// <summary>Folga do nível (bytes por vivo).</summary>
+    public const double LevelTolerance = 0.25;
+
+    /// <summary>Seção menor que isto (bytes por vivo) não é julgada: abaixo dela são contadores soltos.</summary>
+    public const double SmallSection = 2;
+
+    /// <summary>O mundo num ano: vivos, mortos ainda inteiros à espera do arquivo frio, arquivados, pares de relação e o JSON de
+    /// cada seção em bytes.</summary>
+    public sealed record Sample(int Year, int Alive, int Dead, int Archived, int Relationships, Dictionary<string, long> SectionBytes);
+
+    /// <summary>Nível por pessoa viva, inclinação e erro padrão dela entre as seeds, os dois em parcela do nível por ano.</summary>
+    public sealed record Section(double BytesPerAlive, double SlopePerYear, double SlopeError)
+    {
+        internal double SteepestAllowed => Math.Max(0, SlopePerYear) + Math.Max(SlopeTolerance, ErrorsAllowed * SlopeError);
+    }
+
+    /// <param name="Relationships">Pares por pessoa viva (não bytes), na mesma conta.</param>
+    public sealed record Baseline(Section Relationships, SortedDictionary<string, Section> Sections);
+
+    public static Sample Observe(WorldState world, int year)
+    {
+        using var document = JsonDocument.Parse(WorldSnapshot.Serialize(world));
+        var bytes = document.RootElement.EnumerateObject()
+            .ToDictionary(section => section.Name, section => (long)Encoding.UTF8.GetByteCount(section.Value.GetRawText()));
+        int alive = world.Npcs.Count(n => n.IsAlive);
+        return new Sample(year, alive, world.Npcs.Count - alive, world.ColdArchive.AllNpcSummaries.Count, world.Relationships.Count, bytes);
+    }
+
+    /// <summary>Média, entre as corridas, do nível e da inclinação relativa de cada seção na janela.</summary>
+    public static Baseline Summarize(IReadOnlyList<IReadOnlyList<Sample>> runs, int fromYear = FromYear, int toYear = int.MaxValue)
+    {
+        var windows = runs.Select(run => run.Where(s => s.Year >= fromYear && s.Year <= toYear && s.Alive > 0).ToArray()).ToArray();
+        var names = windows.SelectMany(w => w).SelectMany(s => s.SectionBytes.Keys).Distinct();
+        var sections = new SortedDictionary<string, Section>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            var trend = Trend(windows, s => (double)s.SectionBytes.GetValueOrDefault(name) / s.Alive);
+            if (trend.BytesPerAlive >= SmallSection) sections[name] = trend;
+        }
+
+        return new Baseline(Trend(windows, s => (double)s.Relationships / s.Alive), sections);
+    }
+
+    // A inclinação de cada seed é dividida pelo nível médio de todas: uma seed em que a seção quase some não domina a conta.
+    private static Section Trend(Sample[][] windows, Func<Sample, double> valueOf)
+    {
+        double level = windows.Average(w => w.Average(valueOf));
+        if (level <= 0) return new Section(0, 0, 0);
+        var slopes = windows.Select(w => Slope(w.Select(s => (double)s.Year).ToArray(), w.Select(valueOf).ToArray()) / level).ToArray();
+        double mean = slopes.Average();
+        double error = slopes.Length < 2 ? 0 : Math.Sqrt(slopes.Sum(s => (s - mean) * (s - mean)) / (slopes.Length - 1) / slopes.Length);
+        return new Section(Math.Round(level, 1), Math.Round(mean, 5), Math.Round(error, 5));
+    }
+
+    private static double Slope(double[] x, double[] y)
+    {
+        double mx = x.Average(), my = y.Average();
+        double spread = x.Sum(v => (v - mx) * (v - mx));
+        return spread == 0 ? 0 : x.Zip(y, (a, b) => (a - mx) * (b - my)).Sum() / spread;
+    }
+
+    /// <summary>Motivos de reprovação; vazio = platô.</summary>
+    public static IReadOnlyList<string> Verdict(Baseline actual, Baseline recorded)
+    {
+        var failures = new List<string>();
+        foreach (var (name, now) in actual.Sections)
+        {
+            var before = recorded.Sections.GetValueOrDefault(name) ?? new Section(0, 0, 0);
+            if (now.SlopePerYear > before.SteepestAllowed)
+                failures.Add(Text($"{name} cresce com a idade do mundo: {now.SlopePerYear:P2} do nível por ano contra {before.SlopePerYear:P2} gravado, limite {before.SteepestAllowed:P2}. Dê horizonte ou compactação à seção."));
+            if (recorded.Sections.ContainsKey(name) && now.BytesPerAlive > before.BytesPerAlive * (1 + LevelTolerance))
+                failures.Add(Text($"{name} pesa mais por pessoa viva: {now.BytesPerAlive:F0} contra {before.BytesPerAlive:F0} bytes gravados, folga {LevelTolerance:P0}."));
+        }
+
+        if (actual.Relationships.SlopePerYear > recorded.Relationships.SteepestAllowed)
+            failures.Add(Text($"Relações por pessoa viva crescem {actual.Relationships.SlopePerYear:P2} por ano contra {recorded.Relationships.SlopePerYear:P2} gravado, limite {recorded.Relationships.SteepestAllowed:P2}."));
+        return failures;
+    }
+
+    private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+
+    public static Baseline Recorded() =>
+        JsonSerializer.Deserialize<Baseline>(File.ReadAllText(BaselinePath()))
+        ?? throw new InvalidOperationException("snapshot-plateau.json vazio");
+
+    public static void Record(Baseline measured) =>
+        File.WriteAllText(BaselinePath(), JsonSerializer.Serialize(measured, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+
+    private static string BaselinePath() =>
+        Path.Combine(Path.GetDirectoryName(WakeEffectRatchet.BaselinePath())!, "snapshot-plateau.json");
+}
