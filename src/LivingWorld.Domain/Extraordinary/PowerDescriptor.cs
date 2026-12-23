@@ -27,7 +27,8 @@ public sealed record PowerDescriptor(
     IReadOnlyList<PowerEvolutionStage>? Stages = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerEnergyDescriptor? Energy = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerFormDescriptor>? Forms = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerCastDescriptor? Cast = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerCastDescriptor? Cast = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
 /// <summary>Indícios visuais genéricos; strings são tokens autorados, nunca arquétipos.</summary>
 public sealed record ExtraordinaryAppearanceDescriptor(

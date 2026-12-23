@@ -8,9 +8,10 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | Bloco | Campos |
 |---|---|
 | `Energy` | `Max`, `Start` (0–1), `Regen[]` (`base`, `rest`, `sun`, `food` ou `training`, `:<por hora>`), `ChargePerSecond`, `MasteryPerUse`, `MasteryPerChargeSecond`, `MasteryScale` |
-| `Forms[]` | `Id`, `Effects[]` (só contínuos), `Powers[]`, `Costs[]`, `Learn[]`, `Loss[]`, `DrainPerSecond`, `DurationMs`, `CooldownMs`, `Scale`, `EnergyFactor`, `EffectId` |
+| `Forms[]` | `Id`, `Effects[]` (só contínuos), `Powers[]`, `Costs[]`, `Learn[]`, `Loss[]`, `DrainPerSecond`, `DurationMs`, `CooldownMs`, `Scale`, `EnergyFactor`, `EffectId`, `Name` |
 | `Cast` | `EffectId` (o id do bloco de apresentação), `WindupMs`, `DurationMs`, `CooldownMs` |
 
+- `Name` (no poder e na forma) é o nome que a tela mostra; ausente, o cliente usa o id.
 - `Learn`: `contact:<forma>`, `training:<domínio>`, `emotion:<emoção>:<1-100>`; vazio = já sabe.
 - `Loss`: `<atributo>:<abaixo de>`, `asleep`, `emotion:<emoção>:<1-100>`, `weakness`.
 - A troca de forma guarda a quantidade de energia, não a fração. `rest`, `sun` e `food` rendem só no trecho em que valem.
@@ -56,6 +57,8 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 - `Exposures[] {Type, Threshold, Powers[], HealthPerDose, DecayPerDay}`: a dose de qualquer pessoa, pesada pelo gene dela.
 - `Artifacts[] {Id, Parts[], Powers[], Bond, Keeps, LifeHours, WearHoursPerUse, Value, At}`: peça comum, com casa dona, desgaste, queda com o
   morto, achado e furto. `Bond` = `touch`, `hours:<n>` ou `genotype`. Sem `At`, começa na casa mais antiga.
+- **Na criação do mundo** (#825) o objeto já está no lugar e com quem o porta, e `AuthoredHouseholds[].Members[].Powers: ["<id>"]` dá à pessoa os
+  poderes que ela já tinha: somam-se aos dos genes e não passam aos filhos por si (só a genética do poder passa).
 
 ## Jogador e cliente
 
@@ -63,7 +66,7 @@ Sair do jogo no meio de um poder para tudo do personagem próprio: energia, form
 (`PowerAbsence`). A carga acaba, o golpe em preparo se perde, e quem voltaria dentro de algo erguido nesse meio-tempo cai até a rua. O objeto que
 dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro nem envelhece, até a volta ou até ele ser dado por morto.
 
-`GET /players/{id}/powers` (cada poder traz `aim`, `rangeM` e `needsTarget`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
+`GET /players/{id}/powers` (cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
 
 Um uso que dispara traz em `casts[]` o `releaseMs` (sai do corpo), o `hitMs` e o `hitAt {x, y, h}` (células e metros): o instante e o ponto em que o
