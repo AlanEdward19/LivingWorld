@@ -26,8 +26,15 @@ public static class SignificanceCalculator
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
+            [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
+            [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
+            [WorldEventKind.EstateReclaimed] = 0.45,
+            [WorldEventKind.GhostNoticed] = 0.5,
+            [WorldEventKind.HouseAbandoned] = 0.6,
+            [WorldEventKind.GhostDeparted] = 0.5,
+            [WorldEventKind.PastLifeRecalled] = 0.6,
             [WorldEventKind.RetiredFromWork] = 0.35, // #151
             [WorldEventKind.ElderTakenIn] = 0.5,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
