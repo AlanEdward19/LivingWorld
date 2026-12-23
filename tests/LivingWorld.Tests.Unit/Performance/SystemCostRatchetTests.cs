@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using LivingWorld.Tests.Shared.Performance;
 using static LivingWorld.Tests.Shared.Performance.SystemCostRatchet;
 
@@ -27,7 +28,7 @@ public class SystemCostRatchetTests
         if (!OptimizedFromTheStart)
         {
             var (exitCode, log) = RunAlone($"{typeof(SystemCostRatchetTests).FullName}.{nameof(Each_system_stays_on_its_recorded_allocation_at_one_thousand)}");
-            Assert.True(exitCode == 0 && log.Contains("Passed: 1"), log);
+            Assert.True(exitCode == 0 && Regex.IsMatch(log, @"Passed:\s+1\b"), log);
             return;
         }
 
