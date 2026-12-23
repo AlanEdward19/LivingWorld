@@ -26,6 +26,15 @@ Toda memória carrega **importância**, **tick de origem**, **participantes** e 
 Recuperar não é varrer tudo: a busca pondera importância, recência e relevância ao contexto
 atual. Perguntar ao ferreiro sobre metal traz memórias de oficina, não o casamento da irmã.
 
+## O motor lê o tipo, nunca o texto (#145)
+
+Toda memória e crença que decide tem um **tipo** do catálogo (`KnowledgeKind`: perigo, escassez, traição, ajuda, mercado
+com comida, vaga), com pessoa e lugar. O texto é só apresentação (fala, inspetor, contexto da LLM). O tipo vem do motor: do
+fato (`KnowledgeCatalog`), do que a pessoa viveu ou da intenção validada da conversa — e um aviso ("warn") só vira perigo se
+quem fala conhece mesmo um, com o lugar e a pessoa que **ele** conhece. A decisão recebe `Knowledge`, que não tem campo de
+texto; `KnowledgeArchitectureTests` reprova quem ler o conteúdo fora da apresentação. A recordação usa o índice por dono
+(`WorldState.TypedMemoriesOf`). Snapshot de antes do tipo ganha o tipo uma vez, na leitura (`LegacyMemoryKinds`).
+
 ## Esquecimento e compactação
 
 Memória antiga não é apagada em bloco — é **degradada em algo mais barato**: resumida,

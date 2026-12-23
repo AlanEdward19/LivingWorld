@@ -274,8 +274,7 @@ public sealed partial class BehaviorDecisionSystem
             Math.Max(Deficit(ctx.Needs.Hunger), Deficit(ctx.Needs.Thirst)),
             Math.Max(Deficit(ctx.Needs.Sleep), Deficit(ctx.Needs.Social)));
 
-        bool reachUrgent = ctx.RelevantMemories.Any(m =>
-            ContainsAny(m.Content, "traído", "traido", "betray", "threat", "perigo", "danger"));
+        bool reachUrgent = Threatened(ctx);
         bool locomotion = opp.MechanicToken.StartsWith("npc.teleport", StringComparison.Ordinal)
             || opp.MechanicToken.StartsWith("movement.", StringComparison.Ordinal);
 
@@ -304,10 +303,8 @@ public sealed partial class BehaviorDecisionSystem
         const double factorBonus = 40.0;
         return action switch
         {
-            ActionType.Travel when ctx.RelevantMemories.Any(m =>
-                ContainsAny(m.Content, "traído", "traido", "betray", "threat", "perigo", "danger")) => (UtilityTerm.ThreatMemory, factorBonus),
-            ActionType.Buy when CanActOnScarcityBelief(ctx, economy) && ctx.RelevantBeliefs.Any(b =>
-                ContainsAny(b, "scarcity", "escassez", "fome", "hunger", "food")) => (UtilityTerm.ScarcityBelief, factorBonus),
+            ActionType.Travel when Threatened(ctx) => (UtilityTerm.ThreatMemory, factorBonus),
+            ActionType.Buy when CanActOnScarcityBelief(ctx, economy) && Knows(ctx.RelevantBeliefs, KnowledgeKind.Scarcity) => (UtilityTerm.ScarcityBelief, factorBonus),
             ActionType.Socialize when HasStrongBond(ctx.KnownRelationships) => (UtilityTerm.StrongBond, factorBonus),
             _ => (UtilityTerm.Baseline, 0.0),
         };
@@ -330,13 +327,14 @@ public sealed partial class BehaviorDecisionSystem
             ? lazy.AnyBondAtLeast(60)
             : known.Any(r => r.Trust >= 60 || r.Affection >= 60);
 
-    private static bool ContainsAny(string text, params string[] tokens)
+    /// <summary>#145: lembra de um perigo ou de uma traição (pelo tipo, nunca pelo texto).</summary>
+    private static bool Threatened(DecisionContext ctx) =>
+        Knows(ctx.RelevantMemories, KnowledgeKind.Danger) || Knows(ctx.RelevantMemories, KnowledgeKind.Betrayal);
+
+    private static bool Knows(IReadOnlyList<Knowledge> known, KnowledgeKind kind)
     {
-        foreach (var token in tokens)
-        {
-            if (text.Contains(token, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
+        for (int i = 0; i < known.Count; i++)
+            if (known[i].Kind == kind) return true;
         return false;
     }
 

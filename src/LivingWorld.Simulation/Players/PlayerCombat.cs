@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cognition;
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
@@ -214,10 +215,10 @@ public static class PlayerCombat
                     {
                         ScheduleRetaliation(world, helper, aggressor, now);
                         world.AddNpcMemory(helper.Id, MemoryCategory.Episodic, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
-                            70, ctx.CurrentTick, [victim.Id, aggressor.Id], helper.CurrentLocation, threshold);
+                            70, ctx.CurrentTick, [victim.Id, aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
                     }
                     world.AddNpcMemory(victim.Id, MemoryCategory.Episodic, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
-                        70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold);
+                        70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
                 }
                 break;
             default:
