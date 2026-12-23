@@ -366,4 +366,16 @@ public class GossipTests
             return (talked, targets, notSpouse);
         }
     }
+
+    // ---------------- mundo salvo antes ----------------
+
+    [Fact]
+    public void A_world_saved_without_what_people_heard_opens_with_the_same_hash() =>
+        SavedWorld.OpensWithout((world, npc) =>
+        {
+            world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Gossip = GossipRules.Default } };
+            world.FamilyRules = world.FamilyRules with { Bonds = world.FamilyRules.Bonds! with { StrangerPull = 30, GreetChance = 0.5 } };
+            npc.SetPsyche(npc.Psyche! with { Heard = [new HeardFact(1, WorldEventKind.Homicide, KnowledgeKind.Danger, 3, 4, 1, 80, 1, 2, 1, Far)] });
+            world.DeathNewsBook().Entries.Add(new UnheardDeath { Dead = 9 });
+        }, "DeathNews", "NeedsRules.Psyche.Gossip", "Npcs.0.Psyche.Heard", "FamilyRules.Bonds.StrangerPull", "FamilyRules.Bonds.GreetChance");
 }
