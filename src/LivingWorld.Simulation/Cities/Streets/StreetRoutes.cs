@@ -98,8 +98,6 @@ internal sealed class NetLeg
     public int At(int i) => Backward ? Path[Path.Length - 1 - i] : Path[i];
 }
 
-/// <summary>Cache volátil das rotas de um mundo (AD-176), função pura de (mapa, chão em vigor, prédios até
-/// <see cref="GroundLedger.ObstacleTick"/>): refeito quando um deles muda, então o mundo reaberto acha as mesmas rotas.</summary>
 /// <summary>#197: o campo de um polo: a distância de cada nó da rede e, nos nós por onde já se andou, o anterior (<see cref="BucketField.Previous"/>
 /// olha os vizinhos uma vez só; os trechos para o mesmo polo dividem o fim do caminho).</summary>
 internal sealed class RouteField(int nodes)
@@ -122,6 +120,8 @@ internal sealed class RouteField(int nodes)
     }
 }
 
+/// <summary>Cache volátil das rotas de um mundo (AD-176), função pura de (mapa, chão em vigor, prédios até
+/// <see cref="GroundLedger.ObstacleTick"/>): refeito quando um deles muda, então o mundo reaberto acha as mesmas rotas.</summary>
 internal sealed class StreetRouteState
 {
     public long ObstacleTick = long.MinValue;
