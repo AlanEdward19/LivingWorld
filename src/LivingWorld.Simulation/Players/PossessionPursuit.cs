@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Objects;
@@ -32,7 +33,7 @@ public static class PossessionPursuit
         bool near = observer.CurrentLocation == body.CurrentLocation || (observer.Household is { } home && home == body.Household);
         if (!near || !Free(world, observer)) { Confronted(ctx, observer, body, "vigilia"); return; }
         long now = world.CurrentDate.TotalMilliseconds;
-        Schedule(ctx, observer, body, now, now, StartKind);
+        Schedule(ctx, observer, body, now, now + 1, StartKind); // o evento do próprio instante já passou
     }
 
     /// <summary>Pode largar o que faz e ir: acordado, por perto, sem ninguém que o conduza, prenda ou espere noutro lugar.</summary>
@@ -148,7 +149,7 @@ public static class PossessionPursuit
         if (world.FindBuilding(new BuildingId(building)) is not { Position: { } origin } place) return null;
         var plan = LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(place);
         foreach (var local in plan.WalkableByFloor[0])
-            if (plan.MaterialAt(0, new CellCoord(local.X, local.Y)) == BuildingMaterial.Stair) return new CellCoord(origin.X + local.X, origin.Y + local.Y);
+            if (plan.MaterialAt(0, local.Cell) == BuildingMaterial.Stair) return new CellCoord(origin.X + local.Cell.X, origin.Y + local.Cell.Y);
         return null;
     }
 
