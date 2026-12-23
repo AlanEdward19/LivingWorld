@@ -9,6 +9,7 @@
     "diskScaleLy": "number",
     "kind": "string",
     "maxQueryRadius": "number",
+    "name": "string",
     "radiusLy": "number",
     "referenceRadiusLy": "number",
     "sectorLy": "number",
@@ -23,6 +24,7 @@
     ],
     "systemId": "string"
   },
+  "name": "string",
   "seed": "string",
   "timeMs": "number",
   "universeId": "string"
