@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
-using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -60,7 +59,14 @@ public static class Fires
         long now = startMs ?? ctx.CurrentMs;
         var fire = new ActiveFire
         {
-            Id = ledger.NextId++, Kind = kind, Target = target, X = at.X, Y = at.Y, Cause = cause, Parent = parent?.Id ?? 0, StartMs = now,
+            Id = ledger.NextId++,
+            Kind = kind,
+            Target = target,
+            X = at.X,
+            Y = at.Y,
+            Cause = cause,
+            Parent = parent?.Id ?? 0,
+            StartMs = now,
             HeatPm = Math.Clamp(heatPm ?? rules.Cause(cause)?.HeatPm ?? 80, 1, 1000),
             // a casa já chamuscada tem menos o que queimar
             BurntPm = kind == FireTarget.Building ? ledger.DamageOf(target) : 0,

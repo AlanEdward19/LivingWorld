@@ -354,7 +354,8 @@ public static class ObservableProjector
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, workplace?.Owner?.Value,
-                    households, people, staff, lines, pantry, closed, lit) { BurntPm = burnt };
+                    households, people, staff, lines, pantry, closed, lit)
+                { BurntPm = burnt };
         }
 
         return result;

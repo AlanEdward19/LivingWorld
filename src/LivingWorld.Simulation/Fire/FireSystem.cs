@@ -1,13 +1,9 @@
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Fire;
@@ -62,28 +58,28 @@ public sealed class FireSystem : ISimulationSystem
         switch (cause.Kind)
         {
             case FireCause.Hearth or FireCause.Workshop:
-            {
-                if (world.Buildings.Count == 0) return;
-                var rng = ctx.OneShot($"fire:{cause.Id}:{ctx.CurrentTick}");
-                double u = rng.NextDouble();
-                if (u >= perDay * world.Buildings.Count) return;
-                var homes = cause.Kind == FireCause.Hearth ? Hearths(world) : Workshops(world);
-                if (homes.Count == 0 || u >= perDay * homes.Count) return;
-                Schedule(world, ctx, rng, $"home|{cause.Id}|{homes[Index(rng, homes.Count)]}");
-                return;
-            }
+                {
+                    if (world.Buildings.Count == 0) return;
+                    var rng = ctx.OneShot($"fire:{cause.Id}:{ctx.CurrentTick}");
+                    double u = rng.NextDouble();
+                    if (u >= perDay * world.Buildings.Count) return;
+                    var homes = cause.Kind == FireCause.Hearth ? Hearths(world) : Workshops(world);
+                    if (homes.Count == 0 || u >= perDay * homes.Count) return;
+                    Schedule(world, ctx, rng, $"home|{cause.Id}|{homes[Index(rng, homes.Count)]}");
+                    return;
+                }
             case FireCause.Lightning when world.Weather is { } weather:
-            {
-                bool storm = false;
-                foreach (var row in weather.Regions) storm |= row.Storm;
-                if (!storm) return;
-                var rng = ctx.OneShot($"fire:{cause.Id}:{ctx.CurrentTick}");
-                double side = WorldScale.CellMeters / 1000.0;
-                if (rng.NextDouble() >= cause.Rate * world.Map.Width * side * world.Map.Height * side) return;
-                var cell = new CellCoord(Index(rng, world.Map.Width), Index(rng, world.Map.Height));
-                if (WeatherNow.RowAt(world, cell) is { Storm: true }) Schedule(world, ctx, rng, $"lit|{cause.Id}|{cell.X}|{cell.Y}");
-                return;
-            }
+                {
+                    bool storm = false;
+                    foreach (var row in weather.Regions) storm |= row.Storm;
+                    if (!storm) return;
+                    var rng = ctx.OneShot($"fire:{cause.Id}:{ctx.CurrentTick}");
+                    double side = WorldScale.CellMeters / 1000.0;
+                    if (rng.NextDouble() >= cause.Rate * world.Map.Width * side * world.Map.Height * side) return;
+                    var cell = new CellCoord(Index(rng, world.Map.Width), Index(rng, world.Map.Height));
+                    if (WeatherNow.RowAt(world, cell) is { Storm: true }) Schedule(world, ctx, rng, $"lit|{cause.Id}|{cell.X}|{cell.Y}");
+                    return;
+                }
             case FireCause.Arson when world.CrimeOn && world.Crime!.Grudges.Count > 0:
                 Arson.Draw(world, ctx, rules, cause, perDay);
                 return;

@@ -5,7 +5,6 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;

@@ -1,12 +1,8 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Crime;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Fire;

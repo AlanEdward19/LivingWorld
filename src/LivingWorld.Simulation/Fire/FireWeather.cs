@@ -1,10 +1,8 @@
-using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Extraordinary.Mechanics;
 
 namespace LivingWorld.Simulation.Fire;
 
