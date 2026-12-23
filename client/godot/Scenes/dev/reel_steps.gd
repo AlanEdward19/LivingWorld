@@ -606,6 +606,8 @@ class Watch extends Node:
 	var wall_first := "" ## o primeiro deles (o que tocou, o modo e onde estava a câmera), para o relatório
 	var scene := "" ## a cena gravada
 	var _fastest := {} ## #627: pessoa -> a maior velocidade desenhada dela na cena (m/s de mundo)
+	var clock_back := 0 ## #653: quadros em que o relógio do mundo voltou (mais de 1 ms de mundo)
+	var worst_back_s := 0.0 ## #653: a maior volta num quadro, em segundos de mundo
 
 	func _process(delta: float) -> void:
 		frames += 1
@@ -617,6 +619,9 @@ class Watch extends Node:
 			world_s = clock.rate * delta * 3600.0 # o que o mundo anda num quadro no ritmo; o relógio que salta não alarga a folga do passo
 			if _last_tick >= 0.0 and clock.tick - _last_tick > clock.rate * delta + CLOCK_JUMP_S / 3600.0:
 				clock_jumps += 1
+			if _last_tick >= 0.0 and (_last_tick - clock.tick) * 3600.0 > 0.001:
+				clock_back += 1
+				worst_back_s = maxf(worst_back_s, (_last_tick - clock.tick) * 3600.0)
 			_held = world_s < HELD_RATE * delta or clock.tick < _last_tick
 			held_frames += 1 if _held else 0
 			_last_tick = clock.tick
@@ -729,8 +734,8 @@ class Watch extends Node:
 		var sorted := _paces.duplicate()
 		sorted.sort()
 		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" +
-			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m]
+			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f relogio_volta=%d volta_max_s=%.2f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m, clock_back, worst_back_s]
 
 
 	## #617: os quadros com o mundo quase parado, quantos se mexeram neles e a que velocidade na tela (p50/p95/máx).

@@ -139,7 +139,7 @@ public static partial class StreetRoutes
     private static BentLine MakeBend(StreetRouteState state, int a, int b)
     {
         var straight = new List<int>();
-        StraightCells(state, a, b, straight, all: true);
+        StepCells(state.W, a, b, straight); // #660: o passo em diagonal, como na reta livre
         var cells = new List<int> { a };
         double extra = 0;
         for (int i = 1; i < straight.Count; i++)
@@ -227,6 +227,17 @@ public static partial class StreetRoutes
         }
         cells.Reverse();
         return (cells, length);
+    }
+
+    /// <summary>As células por onde a pessoa anda a reta: a volta, se ela cruza quintal; senão o passo em diagonal (#660). O passo que corta a quina de
+    /// um quintal que a reta só ladeia segue a escada dela, que não a toca.</summary>
+    private static void WalkCells(StreetRouteState state, int a, int b, List<int> into)
+    {
+        if (CrossesYard(state, a, b)) { LineCells(state, a, b, into, all: true); return; }
+        StepCells(state.W, a, b, into);
+        if (state.YardOwner.Count == 0 || !into.Exists(c => state.Kind[c] == Fenced)) return;
+        into.Clear();
+        StraightCells(state, a, b, into, all: true);
     }
 
     /// <summary>A reta entre duas células cruza um quintal cercado.</summary>

@@ -1459,6 +1459,21 @@ public static partial class StreetRoutes
         return route.SoftPm = total == 0 ? 1000 : soft * 1000 / total;
     }
 
+    /// <summary>#660 (AD-418): o chão de dentro do lote nas duas pontas da rota (da célula até a soleira e da soleira até o lugar), que
+    /// <see cref="PathOf"/> desenha e a rota guardada não conta (ela é uma só para o lote inteiro, <see cref="PairKey"/>). Na roça e na
+    /// oficina grande são 10–20 células: a ida desenhada nesse tempo saía a 2–3,7 m/s. Andado no custo do terreno, como a ida de dentro
+    /// do mesmo prédio (<see cref="Compute"/>, <c>Internal</c>). 0 fora de prédio, dentro do mesmo prédio e no passo de uma célula (o
+    /// passo do jogador, <c>PlayerCommands.PaceMs</c>: o corpo pisa a vizinha, não vai à soleira e volta).</summary>
+    internal static double InsideCost(WorldState world, CellCoord origin, CellCoord destination)
+    {
+        if (Math.Abs(origin.X - destination.X) <= 1 && Math.Abs(origin.Y - destination.Y) <= 1) return 0;
+        var state = StateOf(world);
+        int o = Index(state, origin), d = Index(state, destination);
+        if (o < 0 || d < 0 || (PropertyOf(state, o) is var owner && owner != 0 && owner == PropertyOf(state, d))) return 0;
+        // as soleiras da rota (Compute); #674: do quintal até a porta a rota já cobra (Snap)
+        return (state.Kind[o] == Fenced ? 0 : Movement(state, o, Snap(state, o, out _))) + (state.Kind[d] == Fenced ? 0 : Movement(state, Snap(state, d, out _), d));
+    }
+
     public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination)
     {
         var cells = new List<int>();
@@ -1471,8 +1486,8 @@ public static partial class StreetRoutes
         if (route.Internal) return LinePath(state.W, state.H, origin, destination);
         var all = new List<int> { o };
         void Add(int c) { if (all[^1] != c) all.Add(c); }
-        void Line(int a, int b) { var tmp = new List<int>(); LineCells(state, a, b, tmp, all: true); foreach (int c in tmp) Add(c); }
-        void Inside(int a, int b) { var tmp = new List<int>(); StraightCells(state, a, b, tmp, all: true); foreach (int c in tmp) Add(c); }
+        void Line(int a, int b) { var tmp = new List<int>(); WalkCells(state, a, b, tmp); foreach (int c in tmp) Add(c); }
+        void Inside(int a, int b) { var tmp = new List<int>(); StepCells(state.W, a, b, tmp); foreach (int c in tmp) Add(c); }
         Inside(o, route.A); // de dentro do prédio (ou do quintal dele) até a soleira
         if (route.E < 0) Line(route.A, route.B);
         else
@@ -1488,19 +1503,28 @@ public static partial class StreetRoutes
 
     private static List<CellCoord> LinePath(int w, int h, CellCoord a, CellCoord b)
     {
-        var result = new List<CellCoord> { a };
-        int dx = Math.Abs(b.X - a.X), dy = Math.Abs(b.Y - a.Y);
-        int sx = b.X > a.X ? 1 : -1, sy = b.Y > a.Y ? 1 : -1;
-        int x = a.X, y = a.Y, steps = dx + dy, error = dx - dy;
-        dx *= 2; dy *= 2;
-        for (int i = 1; i < steps; i++)
+        var cells = new List<int>();
+        StepCells(w, a.Y * w + a.X, b.Y * w + b.X, cells);
+        return [.. cells.Select(c => new CellCoord(c % w, c / w))];
+    }
+
+    /// <summary>#660 (AD-418): as células por onde a pessoa ANDA a reta de <paramref name="a"/> a <paramref name="b"/>, com o passo em
+    /// diagonal (8 vizinhos, Bresenham). O custo da reta é a distância de verdade (<see cref="Movement"/>, a hipotenusa); a escada de
+    /// 4 vizinhos (<see cref="LineCells"/>, o chão que a reta pisa) tem dx + dy passos retos: até √2 mais longa. A pose do viajante e a
+    /// rota desenhada iam por ela no tempo da hipotenusa: 1,6–2,5 m/s na tela e uma esquina a cada célula.</summary>
+    private static void StepCells(int w, int a, int b, List<int> into)
+    {
+        int x = a % w, y = a / w, bx = b % w, by = b / w;
+        into.Add(a);
+        int dx = Math.Abs(bx - x), dy = -Math.Abs(by - y);
+        int sx = bx > x ? 1 : -1, sy = by > y ? 1 : -1, error = dx + dy;
+        while (x != bx || y != by)
         {
-            if (error > 0) { x += sx; error -= dy; }
-            else { y += sy; error += dx; }
-            result.Add(new CellCoord(x, y));
+            int twice = 2 * error;
+            if (twice >= dy) { error += dy; x += sx; }
+            if (twice <= dx) { error += dx; y += sy; }
+            into.Add(y * w + x);
         }
-        result.Add(b);
-        return result;
     }
 
     /// <summary>As células por onde a rota passa (soleiras inclusive), sem prédio nem água: onde o pisoteio fica.</summary>
