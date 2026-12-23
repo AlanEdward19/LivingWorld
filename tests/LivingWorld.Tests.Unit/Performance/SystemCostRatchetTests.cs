@@ -53,26 +53,29 @@ public class SystemCostRatchetTests
     /// <summary>A medida sozinha leva menos de meio minuto; o processo que trava reprova com o que já disse, em vez de prender a suíte.</summary>
     private static readonly TimeSpan AloneLimit = TimeSpan.FromMinutes(5);
 
+    /// <summary>Cada saída tem a sua thread: no meio da suíte o pool está cheio, e a leitura por eventos perdia o que o processo encerrado já tinha dito.</summary>
     private static (int ExitCode, string Log) Run(ProcessStartInfo start, TimeSpan limit)
     {
         var log = new System.Text.StringBuilder();
-        using var process = new Process { StartInfo = start };
-        process.OutputDataReceived += (_, e) => Note(e.Data);
-        process.ErrorDataReceived += (_, e) => Note(e.Data);
-        process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        if (!process.WaitForExit(limit))
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("não abri o processo da medida");
+        Thread[] readers = [Reader(process.StandardOutput), Reader(process.StandardError)];
+        bool finished = process.WaitForExit(limit);
+        if (!finished) process.Kill(entireProcessTree: true);
+        foreach (var reader in readers) reader.Join(TimeSpan.FromSeconds(10)); // o fim do processo fecha as saídas: sobra só esvaziá-las
+        process.WaitForExit(TimeSpan.FromSeconds(10));
+        lock (log) return finished ? (process.ExitCode, log.ToString()) : (-1, $"passou de {limit.TotalSeconds:F0} s e foi encerrado\n{log}");
+
+        Thread Reader(StreamReader output)
         {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit(TimeSpan.FromSeconds(10));
-            lock (log) return (-1, $"passou de {limit.TotalSeconds:F0} s e foi encerrado\n{log}");
+            var thread = new Thread(() =>
+            {
+                try { while (output.ReadLine() is { } line) lock (log) log.AppendLine(line); }
+                catch (Exception e) when (e is ObjectDisposedException or IOException) { } // a saída fechou com a leitura no meio
+            })
+            { IsBackground = true };
+            thread.Start();
+            return thread;
         }
-
-        process.WaitForExit(); // esvazia as duas saídas
-        lock (log) return (process.ExitCode, log.ToString());
-
-        void Note(string? line) { if (line is not null) lock (log) log.AppendLine(line); }
     }
 
     [Fact]
