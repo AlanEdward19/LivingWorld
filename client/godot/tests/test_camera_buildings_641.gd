@@ -8,6 +8,9 @@ const Grid := preload("res://Scenes/grid.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const WorldStore := preload("res://Store/world_store.gd")
+const InteriorView := preload("res://Scenes/interior_view.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const ActionLabels := preload("res://Store/action_labels.gd")
 
 
 func _camera_world(rig) -> Transform3D:
@@ -669,3 +672,86 @@ func test_the_probe_counts_the_whole_box_unless_the_body_is_inside_655() -> void
 	eq(WallProbe.hit([center], WallProbe.solids(app, center, 8.0, center)), "", "corpo no cômodo: o ar dele não conta")
 	app.free()
 	renderer.queue_free()
+
+
+## #655 (trecho `chegada->casa`): entrar em casa pela porta, com a câmera de qualquer lado e a casa entrando em foco alguns quadros depois do
+## corpo. A própria casa não é obstáculo (a cabeça que a mola segue ainda está do lado de fora): a câmera não cola na cabeça, não passa por
+## dentro da verga nem da parede e não salta.
+func test_walking_in_through_the_door_neither_sticks_nor_jumps_nor_cuts_the_lintel_655() -> void:
+	var kept := Grid.floor_meters
+	Grid.floor_meters = 3.0
+	var cells: Array = []
+	var walls: Array = []
+	for y in 5:
+		for x in 5:
+			cells.append({"cell": {"x": x, "y": y}, "material": 3})
+		walls.append({"a": {"x": y, "y": -1}, "b": {"x": y, "y": 0}, "material": 1})
+		walls.append({"a": {"x": y, "y": 4}, "b": {"x": y, "y": 5}, "material": 1})
+		walls.append({"a": {"x": 4, "y": y}, "b": {"x": 5, "y": y}, "material": 1})
+		if y != 2:
+			walls.append({"a": {"x": -1, "y": y}, "b": {"x": 0, "y": y}, "material": 1})
+	var plan := {"building": 1, "floors": 1, "occupants": [],
+		"layout": [{"level": 0, "cells": cells, "walls": walls, "doors": [{"a": {"x": -1, "y": 2}, "b": {"x": 0, "y": 2}}]}]}
+	for side in [0, 30, 120, 150, 180, 330]:
+		for gap in [0.0, 3.0]: # o vizinho da frente, a estes metros das costas do corpo (0: nenhum)
+			for focus_at in [0, 4, 12]:
+				var got := _walk_in(plan, side, gap, focus_at)
+				var what := "câmera a %d° da porta, vizinho a %s m, foco no quadro %d" % [side, gap, focus_at]
+				eq(got.touched, "", "%s: fora da verga e das paredes" % what)
+				check(got.closest > 0.6, "%s: a câmera não cola na cabeça (%.2f m)" % [what, got.closest])
+				check(got.jump < 1.0, "%s: sem salto (%.2f m num quadro)" % [what, got.jump])
+	Grid.floor_meters = kept
+
+
+func _walk_in(plan: Dictionary, side: int, gap: float, focus_at: int) -> Dictionary:
+	var view := InteriorView.new()
+	tree.root.add_child(view)
+	view.show_interior(plan, Vector2i.ZERO, ActionLabels.new())
+	var body := NpcActor.new()
+	body.setup(1, Vector2i(0, 2), -1, ActionLabels.new())
+	tree.root.add_child(body)
+	body.position = Vector3(-0.5, 0, 2.5)
+	var floor_box: AABB = view.floor_box()
+	var eave := Vector3(1, 0, 1) * Grid.units(BuildingRenderer.ROOF_EAVE_M)
+	var house := AABB(floor_box.position, Vector3(floor_box.size.x, Grid.floor_height() * 2.0 + 0.6, floor_box.size.z))
+	var near: Array = []
+	if gap > 0.0:
+		var other := AABB(Vector3(-6.5 - Grid.units(gap), 0, -6), Vector3(6, 4, 17))
+		near.append([9, other, AABB(other.position - eave, other.size + eave * 2.0 + Vector3(0, Grid.units(1.5), 0)), []])
+	var seen := {"boxes": near + [[5, house, AABB(house.position - eave, house.size + eave * 2.0 + Vector3(0, Grid.units(1.5), 0)), view.wall_boxes()]]}
+	var rig := CameraRig.new()
+	tree.root.add_child(rig)
+	rig.blockers = func() -> Array: return seen.boxes
+	rig.set_mode(rig.THIRD)
+	rig.yaw = deg_to_rad(-90.0 + side)
+	rig.follow(body)
+	for frame in 120:
+		rig._process(1.0 / 30.0)
+	var out := {"touched": "", "closest": INF, "jump": 0.0}
+	var last := _camera_world(rig).origin
+	for frame in 75:
+		body.position.x = lerpf(-0.5, 0.5, minf((frame + 1) / 12.0, 1.0)) # uma célula em 0,4 s
+		if frame == focus_at:
+			seen.boxes = near + [[-1, floor_box, floor_box, view.wall_boxes(), true, view.room_boxes()]]
+			view.immersive = true
+			view.guide_body(1, body, 0)
+			view.set_view_direction(Vector3.ZERO)
+		rig._process(1.0 / 30.0)
+		var at := _camera_world(rig).origin
+		out.jump = maxf(out.jump, at.distance_to(last) * Grid.cell_meters)
+		out.closest = minf(out.closest, at.distance_to(rig.target + Vector3(0, rig.eye_height(), 0)) * Grid.cell_meters)
+		last = at
+		if frame >= focus_at and out.touched == "":
+			view.update_near(at)
+			var solids: Array = []
+			for wall in view._walls:
+				var node: MeshInstance3D = wall.node
+				if node.visible:
+					var size: Vector3 = (wall.mesh as BoxMesh).size
+					solids.append(["verga" if wall.get("lintel", false) else "parede", AABB(node.position - size * 0.5, size)])
+			out.touched = _touch(rig, solids)
+	view.release_guided()
+	view.free()
+	body.free()
+	rig.free()
+	return out
