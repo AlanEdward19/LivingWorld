@@ -343,8 +343,9 @@ static func _join(parent: PackedInt32Array, a: int, b: int) -> void:
 
 
 ## Desenha a água das células do motor (refeita só quando o terreno/rios mudam, junto com o chão). `parts`: o `split` já feito (o
-## terreno usa o mesmo); vazio = calcula aqui.
-func rebuild(rivers: Dictionary, parts: Dictionary = {}) -> void:
+## terreno usa o mesmo); vazio = calcula aqui. `bed` (Callable Vector3 -> altura do leito desenhado, #611): a cor de raso vai de onde a água
+## encontra a margem até o fundo, pela profundidade de verdade; sem ele, pelo campo.
+func rebuild(rivers: Dictionary, parts: Dictionary = {}, bed := Callable()) -> void:
 	for old in [mesh_instance, spring_mesh, rim_mesh]:
 		if old != null:
 			old.free()
@@ -355,6 +356,9 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}) -> void:
 		parts = split(rivers)
 	var data := build(parts.bodies)
 	if not data.is_empty() and not data.indices.is_empty():
+		if bed.is_valid():
+			for i in data.depth.size():
+				data.depth[i] = (LEVEL - float(bed.call(data.vertices[i]))) / (BED + LEVEL)
 		if material == null:
 			material = _water_material(COLORS)
 		mesh_instance = _instance("Water", data, material, 0.0)
