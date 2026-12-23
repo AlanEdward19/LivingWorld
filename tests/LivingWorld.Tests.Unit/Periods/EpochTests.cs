@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Periods;
@@ -104,21 +105,25 @@ public class EpochTests
         var reopened = WorldSnapshot.Deserialize(saved);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
         Assert.Null(reopened.PopulationRules.Fertility.Contraception.PostponeUntilAgeYears);
+        var binary = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)); // o banco guarda o bloco posicional
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(binary));
+        Assert.Null(binary.PopulationRules.Fertility.Contraception.PostponeUntilAgeYears);
     }
 
     [Theory]
     [MemberData(nameof(Ids))]
     public void Same_seed_same_epoch_and_the_saved_world_goes_on_the_same(string id)
     {
-        string Hash(bool reopen)
+        string Hash(bool reopen, bool binary = false)
         {
             var (world, clock) = ScenarioLoaderV2.LoadWorld(DefaultPeriodSeeder.DataPayloadFor(id)!).Value;
             clock.Run(world, 24 * 20);
-            if (reopen) world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+            if (reopen) world = binary ? PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) : WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
             clock.Run(world, 24 * 10);
             return WorldSnapshot.CanonicalHash(world);
         }
         Assert.Equal(Hash(reopen: false), Hash(reopen: false));
         Assert.Equal(Hash(reopen: false), Hash(reopen: true));
+        Assert.Equal(Hash(reopen: false), Hash(reopen: true, binary: true));
     }
 }
