@@ -171,6 +171,7 @@ public class WorldSnapshotTests
         {
             Records = [new() { Npc = 1, Family = "Galmor", City = city.Id.Value, Honor = 5, Tick = 3 }],
         });
+        world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot
         // taxes-treasury: livro do tesouro vazio não tem folha primitiva pro mutador genérico perturbar.
         world.RecordTreasury(city.Id, tick: 5, revenue: 3, spending: 1);
         // disease-epidemics: infecções e imunidades vazias não têm folha primitiva pro mutador genérico.
