@@ -100,9 +100,9 @@ public static class WorkSiteProjector
             Stalled = work.Stalled,
             Halt = work.Fit is not null ? work.MaterialShort ? "material" : work.Stalled ? "parada" : null
                 : HaltOf(world, site, work.Stalled, materialShort: work.MaterialShort),
-            Payer = work.Kind == BuildKind.Workshop ? "fundador" : "casa",
-            OwnerId = work.Owner,
-            HouseholdId = work.Household,
+            Payer = work.Kind == BuildKind.Workshop ? "fundador" : work.Household == BuildWork.CityPays ? "cidade" : "casa",
+            OwnerId = work.Owner == BuildWork.CityPays ? null : work.Owner,
+            HouseholdId = work.Household == BuildWork.CityPays ? null : work.Household,
             Crew = ValueList<long>.Of(work.Crew),
             Helpers = ValueList<long>.Of(work.Helpers),
             OnSite = OnSite(world, site, work.Crew, work.Helpers),

@@ -436,6 +436,16 @@ public enum WorldEventKind
     /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
     WorldEnded,
 
+    /// <summary>ADR-0073: o portador de um poder trocou de forma — payload: <c>npcId|poderId|formaId|como</c> (como: assumiu, troca,
+    /// vontade, prazo, energia, sono, emocao, fraqueza, poder ou o atributo que caiu).</summary>
+    PowerFormChanged,
+
+    /// <summary>ADR-0073: o portador aprendeu uma forma nova — payload: <c>npcId|poderId|formaId|regra</c> (a regra do dado que valeu).</summary>
+    PowerFormLearned,
+
+    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId|x|y</c>.</summary>
+    StructureDamaged,
+
     /// <summary>#186: uma casa passou a atender gente de fora — payload: <c>prédioId|casaId|quemAtendeId|lugares|camas|falta|nome</c>
     /// (falta: <c>companhia:N</c> e <c>cama:N</c>, a que levou a isso). Vem da obra que a preparou.</summary>
     HouseOpened,
