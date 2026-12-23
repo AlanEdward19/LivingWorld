@@ -49,6 +49,7 @@ internal static class CultureVillages
             cityRules: Moving with { Layout = CityLayoutRules.Default with { Streets = StreetRules.Off } });
         world.UseInvention(ScenarioRunner.DefaultInventionRules);
         world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        world.UsePresence(ScenarioRunner.DefaultPresenceRules);
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default);
         world.UseCultures(rules);
         var cities = Sites.Select(site => new City(world.NextCityId(), site, 0, null, AggregatePopulationPool.Empty)).ToList();

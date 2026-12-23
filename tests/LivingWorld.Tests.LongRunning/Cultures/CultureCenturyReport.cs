@@ -6,7 +6,7 @@ using LivingWorld.Simulation.Cultures;
 
 namespace LivingWorld.Tests.LongRunning.Cultures;
 
-/// <summary>#785: as magnitudes da cultura em mundos inteiros (<see cref="CultureVillages"/>), com o preset. Medida sem asserção, de horas.
+/// <summary>#785: as magnitudes da cultura em mundos inteiros (<see cref="CultureVillages"/>), com o preset. Medida sem asserção, de horas: sem <c>LW_CULTURE_ARM</c> não roda (a noite da CI não a paga).
 /// Uso: <c>LW_CULTURE_ARM=near LW_CULTURE_OUT=/tmp/c.txt bash scripts/test.sh --project longrunning --filter "Category=Report&amp;FullyQualifiedName~CultureCenturyReport.Peoples"</c>.
 /// Braços: <c>near</c> (vilas em contato), <c>far</c> (sem contato), <c>off</c> (sem deriva), <c>peoples</c> (cada vila começa a 15 pontos
 /// das outras). <c>LW_CULTURE_SPLIT=off</c> não deixa ninguém se dividir: até a primeira divisão o mundo é o mesmo com qualquer
@@ -18,7 +18,7 @@ public class CultureCenturyReport
     private static readonly Lock File = new();
 
     private static string Setting(string name, string fallback) => Environment.GetEnvironmentVariable($"LW_CULTURE_{name}") ?? fallback;
-    private static string Arm => Setting("ARM", "near");
+    private static string Arm => Setting("ARM", "");
 
     private static void Say(FormattableString line)
     {
@@ -27,7 +27,9 @@ public class CultureCenturyReport
         if (Setting("OUT", "") is { Length: > 0 } path) lock (File) System.IO.File.AppendAllText(path, text + "\n");
     }
 
-    private static void EachSeed(Action<int, WorldState, WorldClock, CultureVillages.Sink, int> live) =>
+    private static void EachSeed(Action<int, WorldState, WorldClock, CultureVillages.Sink, int> live)
+    {
+        if (Arm.Length == 0) return;
         Parallel.For(int.Parse(Setting("FROM", "1")), int.Parse(Setting("TO", "20")) + 1,
             new ParallelOptions { MaxDegreeOfParallelism = int.Parse(Setting("JOBS", "4")) }, seed =>
             {
@@ -42,6 +44,7 @@ public class CultureCenturyReport
                 if (Arm == "peoples") MakeThreePeoples(world, clock);
                 live(seed, world, clock, sink, int.Parse(Setting("YEARS", "100")));
             });
+    }
 
     private static void MakeThreePeoples(WorldState world, WorldClock clock)
     {
