@@ -1,3 +1,4 @@
+using System.Globalization;
 using LivingWorld.Domain.Cosmos;
 
 namespace LivingWorld.Api.Cosmos;
@@ -12,7 +13,7 @@ public static class CosmosView
         string Kind, double RadiusLy, double DiskScaleLy, double DiskHeightLy, double BulgeRadiusLy, int Arms, double ArmPitchDeg, double ArmContrast,
         double ReferenceRadiusLy, double SectorLy, int MaxQueryRadius, double Stars, string? CoreId);
 
-    public sealed record UniverseView(string UniverseId, ulong Seed, long TimeMs, GalaxyShape Galaxy, HomeRef Home);
+    public sealed record UniverseView(string UniverseId, string Seed, long TimeMs, GalaxyShape Galaxy, HomeRef Home);
 
     public sealed record StarView(
         string Id, double[] Pos, string Class, double TempK, double Radius, double Luminosity, string Kind, double Mass, bool Giant, string? Name);
@@ -48,7 +49,7 @@ public static class CosmosView
     public static UniverseView Universe(CosmosWorld cosmos, long timeMs)
     {
         var g = cosmos.Rules.Galaxy;
-        return new UniverseView(cosmos.UniverseId, cosmos.Seed, timeMs,
+        return new UniverseView(cosmos.UniverseId, cosmos.Seed.ToString(CultureInfo.InvariantCulture), timeMs,
             new GalaxyShape(g.Kind, g.RadiusLy, g.DiskScaleLy, g.DiskHeightLy, g.BulgeRadiusLy, g.Arms, g.ArmPitchDeg, g.ArmContrast, g.ReferenceRadiusLy,
                 g.SectorLy, g.MaxQueryRadius, Domain.Cosmos.Galaxy.EstimatedStars(g), g.CentralBlackHoleSolarMasses > 0 ? CosmosWorld.CoreId : null),
             new HomeRef(cosmos.Home.Id, cosmos.WorldBodyId, Pos(cosmos.Home.Star.PosLy)));

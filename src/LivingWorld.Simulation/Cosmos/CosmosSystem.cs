@@ -29,10 +29,11 @@ public sealed class CosmosSystem : ISimulationSystem
         long now = ctx.CurrentMs, day = cosmos.DayMs;
         if (world.Sky is not { } known || known.ScannedToMs <= now + day)
         {
+            bool first = world.Sky is null;
             // a primeira conta pega também o dia em que o mundo nasceu
             long from = world.Sky?.ScannedToMs ?? (now <= day ? 0 : now), to = Math.Max(from, now) + HorizonMs;
             world.SkyBook().ScannedToMs = to;
-            Plan(world, cosmos, from, to);
+            Plan(world, cosmos, from, to, first);
         }
 
         // só o que é de hoje entra no agendador do mundo
@@ -47,7 +48,7 @@ public sealed class CosmosSystem : ISimulationSystem
 
     private static string Num(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
-    private static void Plan(WorldState world, CosmosWorld cosmos, long from, long to)
+    private static void Plan(WorldState world, CosmosWorld cosmos, long from, long to, bool first)
     {
         var rules = cosmos.Rules.Events;
         var (lat, lon) = SkyDamage.Site(world);
@@ -56,7 +57,6 @@ public sealed class CosmosSystem : ISimulationSystem
 
         foreach (var e in cosmos.Events.Window(from, to, k => k is not (CosmosEventKind.MeteorShower or CosmosEventKind.Arrival or CosmosEventKind.Impact or CosmosEventKind.WorldEnd)))
         {
-            if (e.StartMs < from && e.Data.PeakMs < from) continue; // já agendado na janela de antes
             var (at, strength) = Seen(cosmos, e, lat, lon);
             if (strength > 0 && at >= from && at < to) At(at, Sign, e, strength);
             if (e.Kind == CosmosEventKind.SolarStorm && e.StartMs >= from && e.Magnitude >= rules.Storms.BlackoutNt && Math.Abs(lat) >= rules.Storms.BlackoutMinLatDeg)
@@ -64,12 +64,12 @@ public sealed class CosmosSystem : ISimulationSystem
         }
 
         // quem avisa antes se procura mais longe: o aviso pode cair nesta janela e a queda, anos depois
-        double warning = rules.Impacts.Declared.Select(d => d.WarningDays).Concat(rules.Ends.Declared.Select(d => d.WarningDays)).DefaultIfEmpty(0).Max();
-        foreach (var e in cosmos.Events.Window(from, to + (long)(warning * cosmos.DayMs), k => k is CosmosEventKind.Impact or CosmosEventKind.WorldEnd))
+        foreach (var e in cosmos.Events.Window(from, to + cosmos.Events.LongestWarningMs, k => k is CosmosEventKind.Impact or CosmosEventKind.WorldEnd))
         {
             bool doom = e.Kind == CosmosEventKind.WorldEnd;
             if (doom && e.BodyId != cosmos.WorldBodyId && e.BodyId != cosmos.Home.Id) continue; // longe daqui: não muda o mundo
-            long seen = Math.Max(0, e.Data.WarningMs ?? e.StartMs);
+            // o que já se via quando a conta começou é visto agora
+            long seen = Math.Max(first ? from : 0, e.Data.WarningMs ?? e.StartMs);
             if (seen >= from && seen < to && e.StartMs - seen >= cosmos.DayMs && (doom || e.Data.CoolingC > 0 || e.Magnitude >= 1)) At(seen, Sign, e, rules.Omens.Approaching);
             if (e.StartMs >= from && e.StartMs < to) At(e.StartMs, doom ? End : Strike, e, 0);
         }

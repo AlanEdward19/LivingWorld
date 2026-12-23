@@ -44,6 +44,24 @@ public sealed class CosmosEvents
         return found;
     }
 
+    /// <summary>A maior antecedência com que um impacto (sorteado ou declarado) ou um fim declarado se deixa ver: quem procura avisos numa janela
+    /// tem de olhar este tanto além dela.</summary>
+    public long LongestWarningMs
+    {
+        get
+        {
+            var r = _rules.Impacts;
+            double entry = ImpactPhysics.EntryVelocityKmS(r.VelocityKmS, _world.World.EscapeKmS), days = 0;
+            long longest = Notice(Impact("", null, 0, 0, 0, ImpactPhysics.DiameterM(r.MaxEnergyMt, r.DensityKgM3, entry), r.DensityKgM3, entry, 0));
+            foreach (var d in r.Declared)
+                longest = Math.Max(longest, Notice(Impact("", null, 0, 0, 0, d.DiameterM, d.DensityKgM3 ?? r.DensityKgM3, d.VelocityKmS ?? entry, d.WarningDays)));
+            foreach (var d in _rules.Ends.Declared) days = Math.Max(days, d.WarningDays);
+            return Math.Max(longest, (long)(days * _world.DayMs));
+
+            static long Notice(CosmosEvent e) => e.StartMs - e.Data.WarningMs!.Value;
+        }
+    }
+
     // ---- sorteio por século ----
 
     /// <summary>Os sorteios de um tipo raro cujo instante cai em [from, to): chave estável (século e ordem), instante e RNG próprio.</summary>

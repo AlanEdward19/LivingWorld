@@ -153,6 +153,27 @@ public sealed class CosmosConsequenceTests
     }
 
     [Fact]
+    public void A_rock_that_falls_early_in_the_next_window_is_seen_coming_in_this_one()
+    {
+        // 10 km, sem aviso declarado: vê-se a olho nu ~4 dias antes; a janela acaba no dia 360 e a queda é no 362
+        var v = Village(Falling(10_000, 9000, day: 362), people: 4);
+        Days(v, 1);
+        var date = Assert.Single(v.World.Sky!.Agenda!);
+        Assert.StartsWith("sign|Impact|", date.Payload);
+        Assert.InRange(date.AtMs, 355 * Day, 360 * Day);
+    }
+
+    [Fact]
+    public void What_was_already_visible_when_the_sky_is_declared_is_seen_that_day()
+    {
+        var v = Village(null, people: 4);
+        Days(v, 3);
+        v.World.UseCosmos(Falling(800, 9000, day: 9, warning: 8));
+        Days(v, 2);
+        Assert.Single(v.Log.Events, e => Is(e, WorldEventKind.SkySign, "|Impact|"));
+    }
+
+    [Fact]
     public void Only_what_is_seen_from_here_is_scheduled()
     {
         var rules = Calm(e => e with { Storms = new SolarStormRules { MinNt = 250, PerYear = 200 } });

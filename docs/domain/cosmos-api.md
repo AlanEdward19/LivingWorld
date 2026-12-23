@@ -8,7 +8,7 @@ graus, kPa, K e ms de mundo (`timeMs`, o mesmo `TotalMilliseconds` do relógio);
 unidades do Sol; `insolation` 1 = a da Terra.
 
 ## `GET /cosmos/universe`
-`{ universeId, seed, timeMs, galaxy, home: { systemId, bodyId, pos } }`. `galaxy` traz a forma (raio, disco, bojo, braços, passo da espiral,
+`{ universeId, seed, timeMs, galaxy, home: { systemId, bodyId, pos } }`. `seed` vem como texto (passa de 2^53). `galaxy` traz a forma (raio, disco, bojo, braços, passo da espiral,
 contraste), `sectorLy`, `maxQueryRadius`, `stars` (estimativa) e `coreId` (buraco negro central).
 
 ## `GET /cosmos/systems?sx&sy&sz&r&minLuminosity`

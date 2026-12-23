@@ -23,6 +23,7 @@ public sealed class CosmosWorldStateTests
         var (world, _) = Village(null);
         Assert.Null(world.Cosmos);
         Assert.DoesNotContain("Cosmos", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+        Assert.Null(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).Cosmos); // o mundo salvo antes do cosmos volta sem ele
 
         var (off, _) = Village(new CosmosRules { Enabled = false });
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(off));

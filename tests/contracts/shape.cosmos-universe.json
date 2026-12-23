@@ -21,7 +21,7 @@
     ],
     "systemId": "string"
   },
-  "seed": "number",
+  "seed": "string",
   "timeMs": "number",
   "universeId": "string"
 }
