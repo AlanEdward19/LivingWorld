@@ -107,6 +107,11 @@ public sealed class Building(
     /// <summary>Muda quando um prédio abre, fecha ou é restaurado aberto (invalida o índice de casas abertas).</summary>
     public static long OpenVersion => Volatile.Read(ref s_openVersion);
 
+    /// <summary>#516: quantas camas da gente da casa (<c>FamilyBeds</c> do catálogo: a enxerga de cada filho) já foram postas aqui; só cresce, e só até o máximo do dado.
+    /// 0 = nenhuma (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int FamilyBeds { get; set; }
+
     /// <summary>Tick em que a fundação de um cluster de overflow contendo este prédio foi agendada
     /// — espelha <see cref="City.FoundingScheduledAtTick"/>.
     /// <c>null</c> enquanto nenhuma fundação estiver pendente; impede que o mesmo cluster seja
