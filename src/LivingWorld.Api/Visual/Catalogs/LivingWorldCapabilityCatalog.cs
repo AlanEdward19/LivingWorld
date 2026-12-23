@@ -34,6 +34,7 @@ public static class LivingWorldCapabilityCatalog
         Living("PLAYER", events: [WorldEventKind.PlayerIncarnated, WorldEventKind.PlayerDisappeared, WorldEventKind.CharacterArrived, WorldEventKind.CharacterJoinedFamily], consumers: ["map.npc.action"]),
         Living("AUTHORING", events: [WorldEventKind.AuthoringCommandApplied, WorldEventKind.AuthoringCommandRejected, WorldEventKind.AuthoredImmigration, WorldEventKind.AuthoredWorkplaceFounded], consumers: ["inspector.npc.authoring", "timeline.family"]),
         Living("MULTIVERSE", events: [WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong], consumers: ["timeline.multiverse"]), // #690: o hospedeiro atravessa, não um sistema
+        Living("CUSTOMS", events: [WorldEventKind.CustomCalled], consumers: ["timeline.customs"]), // #149: quem chama é o despertar da decisão
     ];
 
     // Declarada depois de Standalone: os inicializadores estáticos rodam na ordem do texto.
