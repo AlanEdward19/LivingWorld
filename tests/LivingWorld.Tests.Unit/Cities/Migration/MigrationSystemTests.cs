@@ -299,6 +299,26 @@ public class MigrationSystemTests
         Assert.Equal(destination.Id, npc.City);
     }
 
+    /// <summary>#141: a falta de chão é do mapa inteiro. Quem já tem casa não a larga por isso: antes, com o mapa cheio, todas as casas do
+    /// cenário de referência mudavam de cidade todo dia e a vila morria na estrada.</summary>
+    [Fact]
+    public void Housed_family_stays_when_the_whole_map_is_full()
+    {
+        int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
+        var world = MakeWorldWithTinyMap(MakeRules(foodWeight: 1), width: w, height: h, seed: 703);
+        var (origin, destination) = MakeTwoCities(world);
+        world.AddBuilding(new Building(
+            new BuildingId(1), origin.Id, buildingTypeId: 1, completedAtTick: 0,
+            position: new CellCoord(0, 0), orientation: 0));
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 1000, destinationFood: 0);
+        household.LiveIn(new BuildingId(1));
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(origin.Id, npc.City);
+        Assert.Null(household.PendingRelocationCity);
+    }
+
     [Fact]
     public void Land_scarce_single_city_world_does_not_crash_or_force_relocation_with_no_candidate()
     {
@@ -609,5 +629,54 @@ public class MigrationSystemTests
 
         Assert.Equal(origin.Id, head.City); // estabilizou -- nunca migrou, então nunca oscilou de volta
         Assert.Equal(origin.Id, household.City);
+    }
+
+    /// <summary>#141: dez casas com fome numa cidade com meia ração por pessoa e uma vila deserta ao lado, com
+    /// <paramref name="villageFood"/> rações guardadas.</summary>
+    private static List<Household> HungryTownBesideADesertedVillage(WorldState world, City town, City village, int villageFood)
+    {
+        var homes = new List<Household>();
+        for (int i = 1; i <= 10; i++)
+        {
+            var head = MakeNpc(world, i, town.Id);
+            world.AddNpc(head);
+            var home = new Household(new HouseholdId(i), town.Location, head.Id, [head.Id], city: town.Id);
+            head.JoinHousehold(home.Id);
+            world.AddHousehold(home);
+            homes.Add(home);
+        }
+        var granary = new Household(new HouseholdId(100), town.Location, new NpcId(998), [new NpcId(998)], city: town.Id);
+        granary.Deposit(Food, 5);
+        world.AddHousehold(granary);
+        var barn = new Household(new HouseholdId(101), village.Location, new NpcId(999), [new NpcId(999)], city: village.Id);
+        barn.Deposit(Food, villageFood);
+        world.AddHousehold(barn);
+        return homes;
+    }
+
+    [Fact]
+    public void A_deserted_village_without_food_does_not_draw_the_hungry()
+    {
+        var world = MakeWorld(MakeRules(employmentWeight: 1, foodWeight: 1));
+        var (town, village) = MakeTwoCities(world);
+        var homes = HungryTownBesideADesertedVillage(world, town, village, villageFood: 0);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.All(homes, home => Assert.Null(home.PendingRelocationCity));
+    }
+
+    [Fact]
+    public void Families_stop_leaving_for_a_village_when_those_on_the_way_already_eat_its_food()
+    {
+        var world = MakeWorld(MakeRules(foodWeight: 1));
+        var (town, village) = MakeTwoCities(world);
+        var homes = HungryTownBesideADesertedVillage(world, town, village, villageFood: 3);
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(5, homes.Count(home => home.PendingRelocationCity == village.Id)); // 3 rações para 5 = 0,60; para 6 = 0,50, não vale a mudança
+
+        new MigrationSystem().Tick(world, MakeCtx(world)); // no dia seguinte ainda estão na estrada
+        Assert.Equal(5, homes.Count(home => home.PendingRelocationCity == village.Id));
     }
 }
