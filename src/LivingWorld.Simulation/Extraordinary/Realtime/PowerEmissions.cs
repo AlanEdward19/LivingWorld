@@ -1,5 +1,8 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -24,12 +27,18 @@ internal static class PowerEmissions
                 sources.Add((emitter, emission.Kind switch
                 {
                     PowerEmissionKind.Place => [new CellCoord(emission.X, emission.Y)],
-                    PowerEmissionKind.Resource => world.Map.Cells.Where(c => c.Resources.Any(r => r.Id == emission.X)).Select(c => c.Coord).ToList(),
+                    PowerEmissionKind.Resource => Deposits(world.Map, emission.X),
                     PowerEmissionKind.Animal => world.Fauna.Where(f => f.IsAlive && f.Species == emission.Key).Select(f => f.Position).ToList(),
                     _ => PowerArtifacts.Places(world, emission.Key),
                 }));
         return sources;
     }
+
+    private static readonly ConditionalWeakTable<WorldMap, ConcurrentDictionary<int, List<CellCoord>>> DepositsByMap = [];
+
+    /// <summary>As células do mapa com o recurso: o mapa não muda, então a varredura acontece uma vez por recurso.</summary>
+    private static List<CellCoord> Deposits(WorldMap map, int resource) => DepositsByMap.GetOrCreateValue(map)
+        .GetOrAdd(resource, id => map.Cells.Where(c => c.Resources.Any(r => r.Id == id)).Select(c => c.Coord).ToList());
 
     private static bool Reaches(WorldState world, (PowerEmitter Emitter, List<CellCoord> At) source, CellCoord cell)
     {
@@ -45,23 +54,31 @@ internal static class PowerEmissions
     // --- fraqueza ---
 
     /// <summary>O tipo a que o portador é vulnerável e que o alcança agora, ou nulo.</summary>
-    private static string? Weakening(WorldState world, Npc npc, ExtraordinaryCarrierState carrier)
+    private static string? Weakening(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, List<(PowerEmitter Emitter, List<CellCoord> At)>? hour)
     {
         if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return null;
         var types = PowerEffects.Powers(world, carrier).SelectMany(p => p.IntrinsicVulnerabilities)
             .Select(v => ExtraordinaryMechanicSupport.TryParseVulnerability(v, out string type, out _) ? type : v).ToHashSet(StringComparer.Ordinal);
         if (types.Count == 0) return null;
         var cell = PlayerGround.PoseOf(world, npc);
-        foreach (var source in Sources(world, rules, e => types.Contains(e.Type)))
-            if (Reaches(world, source, cell)) return source.Emitter.Type;
+        foreach (var source in hour ?? Sources(world, rules, e => types.Contains(e.Type)))
+            if (types.Contains(source.Emitter.Type) && Reaches(world, source, cell)) return source.Emitter.Type;
         return null;
     }
 
+    /// <summary>A conferência da hora: as fontes são achadas uma vez só para todos os portadores.</summary>
+    internal static void RefreshAll(WorldState world, TickContext ctx, PowerOriginRules rules)
+    {
+        if (rules.Emitters.Count == 0) return;
+        List<(PowerEmitter, List<CellCoord>)>? sources = null;
+        foreach (var (_, npc) in world.LivingCarriers().ToList()) Refresh(world, ctx, npc, sources ??= Sources(world, rules, _ => true));
+    }
+
     /// <summary>Grava se o portador está enfraquecido agora; a forma e o voo que não se sustentam caem.</summary>
-    internal static void Refresh(WorldState world, TickContext ctx, Npc npc)
+    internal static void Refresh(WorldState world, TickContext ctx, Npc npc, List<(PowerEmitter Emitter, List<CellCoord> At)>? hour = null)
     {
         if (world.Extraordinary.Origins is null || world.CarrierOf(npc.Id) is not { } carrier) return;
-        string? type = Weakening(world, npc, carrier);
+        string? type = Weakening(world, npc, carrier, hour);
         if (type == carrier.Runtime?.WeakenedBy) return;
         world.UpsertExtraordinaryCarrier(carrier with { Runtime = PowerEnergy.Settled(world, npc, carrier) with { WeakenedBy = type } });
         PowerForms.CheckLoss(world, ctx, npc);
@@ -79,10 +96,11 @@ internal static class PowerEmissions
         var state = world.PowerOrigins ?? new PowerOriginState([], []);
         var doses = state.Doses.ToDictionary(d => (d.NpcId, d.Type));
         bool changed = false;
-        foreach (var exposure in rules.Exposures)
-            foreach (var npc in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value).ToList())
+        foreach (var npc in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value).ToList())
+        {
+            var cell = PlayerGround.PoseOf(world, npc);
+            foreach (var exposure in rules.Exposures)
             {
-                var cell = PlayerGround.PoseOf(world, npc);
                 double taken = 0;
                 foreach (var source in sources)
                     if (source.Emitter.Type == exposure.Type && Reaches(world, source, cell)) taken += source.Emitter.DosePerHour;
@@ -98,6 +116,7 @@ internal static class PowerEmissions
                     if (ExtraordinaryStateSystem.PassesGenotypeGate(world, npc, power))
                         ExtraordinaryStateSystem.Acquire(world, ctx, npc, power, $"exposure:{exposure.Type}", causeEventId: null);
             }
+        }
         // a dose que já passou, ou de quem morreu, sai do livro
         var kept = doses.Values.Where(d => world.FindNpc(new NpcId(d.NpcId)) is { IsAlive: true }
             && rules.Exposures.FirstOrDefault(x => x.Type == d.Type) is { } rule && Left(world, d, rule, ctx.CurrentTick) > 0)

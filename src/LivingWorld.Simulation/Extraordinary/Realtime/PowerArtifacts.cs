@@ -78,6 +78,7 @@ public static class PowerArtifacts
     internal static void Hourly(WorldState world, TickContext ctx, PowerOriginRules rules)
     {
         if (rules.Artifacts.Count == 0 || Problem(world) is not null) return;
+        if (world.PowerOrigins is null && world.Households.All(h => h.IsEmpty)) return; // sem casa nenhuma ainda não há quem o tenha
         if (world.PowerOrigins is null) world.SetPowerOrigins(new PowerOriginState(rules.Artifacts.Select(a => Place(world, ctx, a)).ToList(), []));
         foreach (var state in world.PowerOrigins!.Artifacts.ToList())
         {
@@ -89,9 +90,22 @@ public static class PowerArtifacts
             }
             bool ground = GroundOf(world, state.ItemId) is not null;
             bool kept = !ground && world.FindNpc(new NpcId(state.BearerId)) is { IsAlive: true, Household: { } home } && home.Value == item.HouseholdId;
+            if (!ground && !kept && Abandoned(world, item)) ground = Forsake(world, ctx, state, item);
             var now = kept ? state : Release(world, ctx, state, "perdeu");
             if (!ground && RuleOf(world, state) is { } rule) Bind(world, ctx, now, rule, item);
         }
+    }
+
+    private static bool Abandoned(WorldState world, CraftedItem item) =>
+        world.FindHousehold(new HouseholdId(item.HouseholdId)) is not { } home || home.Members.All(m => world.FindNpc(m) is not { IsAlive: true });
+
+    /// <summary>A casa dona acabou: a peça fica onde ela era (ou onde caiu quem a portava), sem dono, para quem a achar.</summary>
+    private static bool Forsake(WorldState world, TickContext ctx, PowerArtifactState state, CraftedItem item)
+    {
+        var at = world.FindHousehold(new HouseholdId(item.HouseholdId))?.Location ?? world.FindNpc(new NpcId(state.BearerId))?.CurrentLocation;
+        if (at is not { } cell || !world.InventionRules!.Leavings.Enabled) return false;
+        world.Invention!.PutLeaving(new Leaving(++world.Invention.LastLeavingId, cell.X, cell.Y, -1, -1, state.BearerId, ctx.CurrentTick, item.Id));
+        return true;
     }
 
     private static PowerArtifactState Place(WorldState world, TickContext ctx, PowerArtifact artifact)

@@ -91,6 +91,18 @@ public class PowerOriginsTests
     }
 
     [Fact]
+    public void When_the_owning_house_ends_the_object_waits_there_without_an_owner()
+    {
+        var a = Of(3, $"{Gift}, {Other}", "comum", block: Artifact());
+        var home = a.World.FindHousehold(Bearer(a).Household!.Value)!;
+        foreach (var member in home.Members.ToList()) a.World.FindNpc(member)!.Die(a.World.CurrentDate);
+        Hour(a);
+        var left = Assert.Single(a.World.Invention!.Leavings!, l => l.ItemId == Aro(a).ItemId);
+        Assert.Equal((home.Location.X, home.Location.Y, -1L), (left.X, left.Y, left.HouseholdId));
+        Assert.Equal("achado", Leavings.ClaimKind(a.World, left, a.Other));
+    }
+
+    [Fact]
     public void Use_wears_it_out_and_the_power_ends_with_it()
     {
         string spark = Power("faisca", "\"energy.restore:1\"", extra: "\"Energy\": { \"Max\": 50, \"Start\": 0.5 }");

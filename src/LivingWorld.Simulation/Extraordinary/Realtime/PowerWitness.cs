@@ -68,7 +68,7 @@ public static class PowerWitness
         }
         seen.Sort();
         if (seen.Count > 0) world.UpsertExtraordinaryCarrier(carrier with { Runtime = runtime with { WitnessDay = day, Witnesses = seen } });
-        if (hostile > 0) Justice.AddInfamy(world, npc.Id.Value, Math.Min(5, hostile), violent: false, ctx.CurrentTick);
+        if (hostile > 0 && world.CrimeOn) Justice.AddInfamy(world, npc.Id.Value, Math.Min(5, hostile), violent: false, ctx.CurrentTick);
         foreach (var (culture, manifestation, response) in told)
             ctx.LogEvent(WorldEventKind.ExtraordinaryCulturalReaction, $"{npc.Id.Value}|{culture}|{manifestation}|{response}", PowerRealtimeSystem.SystemName);
     }

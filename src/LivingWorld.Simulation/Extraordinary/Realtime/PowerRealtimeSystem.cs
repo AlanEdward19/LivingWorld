@@ -22,7 +22,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         {
             PowerArtifacts.Hourly(world, ctx, origins);
             PowerEmissions.Expose(world, ctx, origins);
-            foreach (var (_, npc) in world.LivingCarriers().ToList()) PowerEmissions.Refresh(world, ctx, npc);
+            PowerEmissions.RefreshAll(world, ctx, origins);
         }
         foreach (var (state, npc) in world.LivingCarriers().ToList())
         {
