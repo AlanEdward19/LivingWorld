@@ -22,7 +22,7 @@ filhos e mortes que não existiram.
 1. Um ano da vila padrão, com crias no log, não gera fato de bicho nem de planta; todo fato de gente continua lido.
 2. O fato que já diz de que bicho ou planta é (`Beings`) continua lido, sem ser de pessoa nenhuma, também depois de reabrir.
 3. O fato de um nascimento de gente segue trazendo filho, mãe e pai. A ordem gravada (pai, filho, mãe) fica como está: a orquestração a fixou na tabela
-   do PR 1048, e ninguém lê a ordem.
+   do PR 1048, e o diário do jogador e a distorção do relato a leem assim.
 4. Mundo salvo antes reabre com o mesmo hash; biografia, linhagem, crônica, consulta de verdade e crença ignoram os bichos dele.
 5. Relato antigo de ninhada não é contado, e a morte da pessoa de mesmo número não cria outro.
 6. O índice é igual antes de salvar, depois de reabrir e depois de o morto ir para o arquivo frio.
