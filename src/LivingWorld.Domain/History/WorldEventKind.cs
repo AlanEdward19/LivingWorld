@@ -460,6 +460,17 @@ public enum WorldEventKind
     /// largou; designId 0 = nenhum).</summary>
     PrototypeEnded,
 
+    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
+    TravelerDeparted,
+
+    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
+    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
+    TravelerArrived,
+
+    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
+    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
+    CrossingWentWrong,
+
     /// <summary>#187: uma casa pede socorro a quem mora longe — payload: <c>quemPede|aQuem|cidadeId|meio|x|y|designId|minutos</c> (meio: a-pe, toque;
     /// designId 0 = a pé; minutos até chegar).</summary>
     HelpAsked,
