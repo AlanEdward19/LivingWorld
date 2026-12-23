@@ -38,7 +38,8 @@ public static class PossessorLore
         RulesFor(world, body) is not null && other.Id != body.Id && Acquainted(world, body, other)
         && !Has(MemoryOf(world, body)?.Names, other.Id.Value);
 
-    private static bool Acquainted(WorldState world, Npc body, Npc other) =>
+    /// <summary>O corpo conhece <paramref name="other"/>: mora com ele, é parente ou já tem relação.</summary>
+    public static bool Acquainted(WorldState world, Npc body, Npc other) =>
         (body.Household is { } home && other.Household == home) || body.Spouse == other.Id
         || body.MotherId == other.Id || body.FatherId == other.Id || other.MotherId == body.Id || other.FatherId == body.Id
         || SocialInteractions.Acquainted(world, body, other);
