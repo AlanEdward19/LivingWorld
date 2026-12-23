@@ -19,8 +19,14 @@
 - Consumidores: herança (`EstateSystem`: do marido presumido pai sempre; do padrasto só com `StepchildrenInherit`), luto e memória
   (`LifeEventIntake`), a pressão pelo ofício do pai (`VocationMechanic`), o acolhimento do órfão, o dote e a volta à casa dos pais.
 - Pai que mora em outra casa ainda pesa na escolha do ofício, com parte da força (`AbsentFatherPressure`).
-- Filhos de outro pai entre os nascidos de casadas: 0,7% no mundo medido. Fonte: 1,6% na média dos Países Baixos em 500 anos, perto de
-  1% entre lavradores e artesãos e 0,5% no campo menos povoado (Larmuseau e outros 2019). O dado já caía na faixa: não mudou.
+- Filhos de outro pai entre os nascidos de casadas: 0,8% no mundo medido, com 0,5 a 1,6% nas genealogias dos Países Baixos em 500
+  anos (Larmuseau e outros 2019).
+
+## Casos extraconjugais (`AffairPerYear`)
+Com a regra, a chance por ano de um casado começar um caso cai de 0,05 para **0,02**. Nas pesquisas, 23% dos homens e 12% das mulheres já
+tiveram um (Wiederman 1997, Estados Unidos; não há medida de época). A 0,05 a vila dava 34% e 31%; a 0,025, 25% e 21%. Os dois sexos ficam
+mais perto um do outro do que na fonte, porque na vila pequena quase todo caso é entre dois casados. A descoberta (metade dos casos) fica
+como estava: não há fonte de época para ela.
 
 ## Filhos de parentes (`InbreedingVitalityLoss`)
 - A vitalidade da criança cai `240 × F`, com F o coeficiente de endogamia pela genealogia (primos: 1/16 → 15 pontos). Com o peso da
@@ -39,4 +45,6 @@ inclusive). Sem ninguém, segue só e sem teto, como antes. Com outro povoado, v
   nasce; quem fica segue na cidade-mãe, com a casa onde está.
 
 ## Medida
-Tabela e pareados na entrega da #173; irmãos criados separados têm faixa em `tests/baselines/siblings-apart.json`.
+Vila padrão, 20 sementes × 100 anos (sem a regra → com ela, ainda com casos a 0,05): irmãos criados separados por 12 meses ou mais 6,2 →
+**61,8%**; natalidade 38,1 → 39,0‰; mortalidade 32,3 → 32,5‰; vida ao nascer 31,1 → 30,8 anos; vivos no fim 143,8 → 154,9; nenhuma extinta.
+A faixa do teste está em `tests/baselines/siblings-apart.json`.
