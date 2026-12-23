@@ -141,6 +141,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.WorldEnded] = "O mundo acabou",
             [WorldEventKind.TradeEmerged] = "Um novo ofício nasceu na cidade",
             [WorldEventKind.TradeForgotten] = "Um ofício foi esquecido",
+            [WorldEventKind.ThingNamed] = "Um povo deu nome a uma novidade",
+            [WorldEventKind.LineageSplit] = "Um povo isolado virou uma linhagem própria",
             [WorldEventKind.GridFailure] = "Uma tempestade solar derrubou a rede elétrica",
         };
 

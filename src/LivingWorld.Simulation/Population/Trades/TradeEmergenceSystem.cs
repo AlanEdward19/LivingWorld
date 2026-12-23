@@ -1,10 +1,10 @@
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Naming;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Population.Skills;
 using LivingWorld.Simulation.Scheduling;
 
@@ -219,13 +219,7 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (!npc.IsAlive || npc.Profession.Id < FirstId || book.Find(npc.Profession.Id) is not { } trade) continue;
-            string entity = EntityOf(trade);
-            if (world.Denominations?.Find(entity, npc.Culture.Id) is not null) continue;
-            var names = world.DenominationsToWrite();
-            var rng = ctx.OneShot($"denomination-{npc.Culture.Id}-{entity}");
-            int token;
-            do token = (int)(rng.NextDouble() * int.MaxValue); while (names.Items.Exists(d => d.Token == token));
-            names.Items.Add(new Denomination(entity, npc.Culture.Id, token, ctx.CurrentTick, npc.Id.Value));
+            Denominating.Give(world, ctx, EntityOf(trade), npc.Culture.Id, npc.Id.Value);
         }
     }
 

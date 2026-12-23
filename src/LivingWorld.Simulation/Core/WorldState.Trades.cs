@@ -83,6 +83,9 @@ public sealed partial class WorldState
     internal void LabelName(string key, NameLabel label) =>
         _nameLabels = new(_nameLabels ?? [], StringComparer.Ordinal) { [key] = label };
 
+    /// <summary>O mesmo, para quem está fora do motor (a sonda da #61 escreve rótulos como a LLM escreveria).</summary>
+    public void WriteLabel(string key, NameLabel label) => LabelName(key, label);
+
     /// <summary>O ofício entra no mundo: no catálogo, no lugar onde se trabalha e na tabela de salários.</summary>
     internal void AddTrade(TradeLink trade, TradeSkill skill, int? locationType, long? wage)
     {

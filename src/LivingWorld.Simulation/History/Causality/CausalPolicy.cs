@@ -76,7 +76,7 @@ public static class CausalPolicy
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda
         WorldEventKind.LoanGranted,
-        WorldEventKind.TradeEmerged, WorldEventKind.TradeForgotten, // #96: vem de anos de prática (estado), não de um evento
+        WorldEventKind.TradeEmerged, WorldEventKind.TradeForgotten, WorldEventKind.ThingNamed, WorldEventKind.LineageSplit, // #96, #61: vem de anos de prática (estado), não de um evento
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
         WorldEventKind.SiteWorkJoined, WorldEventKind.SiteWorkLeft, // AD-179: a decisão do diarista (entrar ou sair da obra)
         WorldEventKind.BuildWorkStarted, // AD-184: a decisão de quem encomenda (casa, oficina, a cidade)

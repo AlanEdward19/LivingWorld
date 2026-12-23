@@ -1,0 +1,207 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.Emergence;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Invention;
+using LivingWorld.Domain.Naming;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Naming;
+using LivingWorld.Simulation.Scenarios;
+
+namespace LivingWorld.Tests.Unit.Naming;
+
+/// <summary>#61: cada cultura dá nome ao que nasceu no mundo quando o conhece; o fato é canônico, o texto não; e ter palavra ajuda a ensinar.</summary>
+public class EmergentNamingTests
+{
+    private sealed class Log : IWorldEventSink
+    {
+        public List<WorldEvent> Events { get; } = [];
+        public void Record(WorldEvent worldEvent) => Events.Add(worldEvent);
+    }
+
+    private static readonly DesignPart[] Raft = [NoveltyRulesTests.Box(2000), NoveltyRulesTests.Box(2000, y: 400)];
+
+    /// <summary>Um mundo de duas culturas em que <c>Maker</c> acabou de fazer uma peça que ninguém tinha.</summary>
+    private static (WorldState World, Npc Maker, Npc Kin, Npc Stranger, Design Design) Discovered(EmergentNameRules? names = null, NoveltyRules? novelty = null, bool on = true)
+    {
+        var world = TwoCultures();
+        if (on) world.UseEmergentNames(names ?? new(), novelty);
+        var adults = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 18).OrderBy(n => n.Id.Value).ToList();
+        var maker = adults[0];
+        var design = Add(world, maker, Raft);
+        return (world, maker, adults.First(n => n != maker && n.Culture == maker.Culture), adults.First(n => n.Culture != maker.Culture), design);
+    }
+
+    /// <summary>A vila de código com metade das pessoas de outra cultura (a dela é uma só).</summary>
+    private static WorldState TwoCultures()
+    {
+        var node = JsonNode.Parse(WorldSnapshot.Serialize(ScenarioRunner.Create(3, initialPopulation: 60).World))!;
+        foreach (var npc in node["Npcs"]!.AsArray())
+            if (npc!["Id"]!["Value"]!.GetValue<long>() % 2 == 0) npc["Culture"]!["Id"] = 2;
+        return WorldSnapshot.Deserialize(node.ToJsonString());
+    }
+
+    private static Design Add(WorldState world, Npc maker, IReadOnlyList<DesignPart> parts, long tick = 0)
+    {
+        var design = Design.Create(parts, maker.Id.Value, tick, 0, 0, DesignOrigin.Invented);
+        world.Invention!.AddDesign(design);
+        DesignNovelty.Register(world, design);
+        world.Invention.Learn(new KnownDesign(maker.Id.Value, design.Id, 1000, DesignOrigin.Invented, tick));
+        return design;
+    }
+
+    private static Log Month(WorldState world)
+    {
+        var log = new Log();
+        var clock = new WorldClock([new EmergentNamingSystem()], sink: log);
+        clock.Run(world, world.Calendar.HoursPerMonth);
+        return log;
+    }
+
+    [Fact]
+    public void The_culture_that_discovers_names_it_and_another_gives_its_own_name_when_it_learns()
+    {
+        var (world, maker, _, stranger, design) = Discovered();
+        var log = Month(world);
+        var first = Assert.Single(world.Denominations!.Items);
+        Assert.Equal(($"design:{design.Id}", maker.Culture.Id, (long?)maker.Id.Value), (first.Entity, first.Culture, first.By));
+        Assert.Equal(WorldEventKind.ThingNamed, Assert.Single(log.Events).Kind);
+
+        world.Invention!.Learn(new KnownDesign(stranger.Id.Value, design.Id, 900, DesignOrigin.Taught, 5));
+        Month(world);
+        Assert.Equal([maker.Culture.Id, stranger.Culture.Id], world.Denominations.Items.Select(d => d.Culture));
+        Assert.NotEqual(world.Denominations.Items[0].Token, world.Denominations.Items[1].Token);
+
+        Month(world); // um nome dado não se dá de novo
+        Assert.Equal(2, world.Denominations.Items.Count);
+    }
+
+    [Fact]
+    public void Without_the_block_nobody_names_anything_and_the_world_is_the_same()
+    {
+        var (off, _, _, _, _) = Discovered(on: false);
+        Month(off);
+        Assert.Null(off.Denominations);
+        Assert.DoesNotContain("Denomination", WorldSnapshot.Serialize(off), StringComparison.Ordinal);
+        Assert.DoesNotContain("NoveltyRules", WorldSnapshot.Serialize(off), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_technology_is_named_by_its_culture_and_its_variation_keeps_the_name()
+    {
+        var (world, maker, _, _, _) = Discovered();
+        var city = world.ActiveCities().First().Id;
+        world.AddTechnology(new Technology(maker.Culture, EmergenceRules.MobilityCategory, new([3, 1, 4]), 1, city, null, [city]));
+        world.AddTechnology(new Technology(maker.Culture, EmergenceRules.MobilityCategory, new([3, 1, 5]), 2, city, "3.1.4", [city]));
+        Month(world);
+        Assert.Single(world.Denominations!.Items, d => d.Entity.StartsWith("technology:", StringComparison.Ordinal));
+        Assert.NotNull(world.Denominations.Find("technology:mobility:3.1.4", maker.Culture.Id));
+    }
+
+    [Theory]
+    [InlineData(NoveltyMeasure.Distance)]
+    [InlineData(NoveltyMeasure.Parts)]
+    public void A_variation_has_the_name_of_the_invention_and_a_different_thing_has_its_own(NoveltyMeasure measure)
+    {
+        var (world, maker, _, _, design) = Discovered(novelty: new() { Measure = measure });
+        var longer = Add(world, maker, [NoveltyRulesTests.Box(2200), NoveltyRulesTests.Box(2200, y: 400)], 1);
+        var other = Add(world, maker, [NoveltyRulesTests.Box(900, material: 4, wall: 30), NoveltyRulesTests.Box(300, material: 5), NoveltyRulesTests.Box(400, material: 6)], 2);
+        Assert.Equal((design.Id, other.Id), (world.Invention!.RootOf(longer.Id), world.Invention.RootOf(other.Id)));
+        Month(world);
+        Assert.Equal([$"design:{design.Id}", $"design:{other.Id}"], world.Denominations!.Items.Select(d => d.Entity));
+    }
+
+    [Fact]
+    public void Small_steps_do_not_carry_the_name_far_from_the_invention()
+    {
+        var (world, maker, _, _, design) = Discovered(novelty: new() { MinDistancePm = 150 });
+        short length = 2000;
+        Design last = design;
+        for (int step = 1; step <= 12; step++)
+        {
+            length = (short)(length * 11 / 10);
+            last = Add(world, maker, [NoveltyRulesTests.Box(length, width: (short)(400 + 40 * step)), NoveltyRulesTests.Box(length, width: (short)(400 + 40 * step), y: 400)], step);
+        }
+        Assert.NotEqual(design.Id, world.Invention!.RootOf(last.Id));
+        Assert.All(world.Invention.Variations!, v => Assert.False(world.Invention.IsVariation(v.RootId)));
+    }
+
+    [Fact]
+    public void Without_the_novelty_block_every_design_is_its_own_thing()
+    {
+        var (world, maker, _, _, _) = Discovered();
+        var longer = Add(world, maker, [NoveltyRulesTests.Box(2001), NoveltyRulesTests.Box(2000, y: 400)], 1);
+        Assert.Equal(longer.Id, world.Invention!.RootOf(longer.Id));
+        Assert.Null(world.Invention.Variations);
+    }
+
+    [Fact]
+    public void Teaching_loses_more_without_a_word_less_with_another_word_and_nothing_among_kin_or_who_knows_a_variation()
+    {
+        var (world, maker, kin, stranger, design) = Discovered(new() { NoWordLossPm = 300, OtherWordLossPm = 100 }, new());
+        Assert.Equal(700, Denominating.UnderstoodPm(world, maker, kin, design.Id)); // ninguém deu nome ainda
+        Month(world);
+        Assert.Equal(1000, Denominating.UnderstoodPm(world, maker, kin, design.Id));
+        Assert.Equal(700, Denominating.UnderstoodPm(world, maker, stranger, design.Id));
+
+        var elsewhere = world.Npcs.First(n => n.IsAlive && n.Culture == stranger.Culture && n != stranger);
+        world.Invention!.Learn(new KnownDesign(elsewhere.Id.Value, design.Id, 900, DesignOrigin.Taught, 5));
+        Month(world);
+        Assert.Equal(900, Denominating.UnderstoodPm(world, maker, stranger, design.Id));
+
+        var longer = Add(world, maker, [NoveltyRulesTests.Box(2200), NoveltyRulesTests.Box(2200, y: 400)], 1);
+        Assert.Equal(1000, Denominating.UnderstoodPm(world, maker, elsewhere, longer.Id));
+        world.UseEmergentNames(null, null);
+        Assert.Equal(1000, Denominating.UnderstoodPm(world, maker, stranger, design.Id));
+    }
+
+    [Fact]
+    public void Every_field_of_a_denomination_is_in_the_hash_and_no_label_is()
+    {
+        var (world, _, _, _, _) = Discovered();
+        Month(world);
+        string hash = WorldSnapshot.CanonicalHash(world);
+        var given = world.Denominations!.Items[0];
+        foreach (var field in typeof(Denomination).GetProperties().Where(p => p.SetMethod is not null))
+        {
+            var changed = given with { };
+            object? value = field.GetValue(given);
+            field.SetValue(changed, value switch { string s => s + "x", int i => i + 1, long l => l + 1, _ => throw new InvalidOperationException(field.Name) });
+            world.DenominationsToWrite().Items[0] = changed;
+            Assert.NotEqual(hash, WorldSnapshot.CanonicalHash(world));
+        }
+        world.DenominationsToWrite().Items[0] = given;
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+        world.LabelName(given.LabelKey, new NameLabel("Jangada", "teste", "Jangada"));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal("Jangada", WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).NameLabels![given.LabelKey].Text); // e sobrevive ao salvar
+    }
+
+    [Fact]
+    public void Without_a_model_each_culture_has_its_own_word_always_the_same()
+    {
+        var (world, _, _, stranger, design) = Discovered();
+        world.Invention!.Learn(new KnownDesign(stranger.Id.Value, design.Id, 900, DesignOrigin.Taught, 5));
+        Month(world);
+        var words = EmergentNames.All(world, PresentationNames.None);
+        Assert.Equal(2, words.Select(w => w.Text).Distinct().Count());
+        Assert.All(words, w => Assert.True(w.Text.Length >= 3 && w.Source == EmergentNames.Composed));
+        Assert.Equal(words, EmergentNames.All(world, PresentationNames.None));
+        Assert.Equal(words[0].Text, EmergentNames.OfDesign(world, PresentationNames.None, design.Id));
+        Assert.Equal("uma peça de 2 partes para atravessar a água", EmergentNames.Describe(world, PresentationNames.None, words[0].Given.Entity));
+    }
+
+    [Theory]
+    [InlineData("""{"EmergentNames":{"NoWordLossPm":901}}""", "EmergentNames.NoWordLossPm")]
+    [InlineData("""{"EmergentNames":{"OtherWordLossPm":500}}""", "EmergentNames.OtherWordLossPm")]
+    [InlineData("""{"EmergentNames":{"Nome":1}}""", "EmergentNames")]
+    [InlineData("""{"Novelty":{"Measure":"Olho"}}""", "Novelty.Measure")]
+    [InlineData("""{"Novelty":{"MinParts":0}}""", "Novelty.MinParts")]
+    public void A_wrong_block_is_refused_by_field(string scenario, string path)
+    {
+        string? error = NamingBlocks.LoadNames(scenario) is { IsSuccess: false } n ? n.Error : NamingBlocks.LoadNovelty(scenario).Error;
+        Assert.StartsWith(path, error);
+    }
+}

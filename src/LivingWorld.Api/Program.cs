@@ -303,10 +303,11 @@ app.MapLlmStatusEndpoints(llm);
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints();
+app.MapNameEndpoints(worldHost); // #61: como cada povo chama o que nasceu no mundo
 app.MapWorldCatalogEndpoints(worldHost); // #96: o catálogo do mundo aberto, com os ofícios que nasceram nele
-if (LivingWorld.Api.Naming.TradeNamingService.Proposes(llm.Name))
+if (LivingWorld.Api.Naming.EmergentNamingService.Proposes(llm.Name))
 {
-    var naming = new LivingWorld.Api.Naming.TradeNamingService(worldHost, savedWorlds,
+    var naming = new LivingWorld.Api.Naming.EmergentNamingService(worldHost, savedWorlds,
         app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), llm.Provider, llm.Name, llm.Budget, app.Logger);
     app.Lifetime.ApplicationStarted.Register(() => _ = naming.RunAsync(app.Lifetime.ApplicationStopping));
 }

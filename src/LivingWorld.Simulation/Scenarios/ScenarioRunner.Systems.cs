@@ -89,6 +89,8 @@ public static partial class ScenarioRunner
         new SkillTeachingSystem(DefaultSkillsRules, DefaultLifeStageRules),
         new WorkHardeningSystem(),
         new LivingWorld.Simulation.Population.Trades.TradeEmergenceSystem(DefaultSkillsRules), // #96: o ofício que nasce da prática (só com o bloco EmergentTrades)
+        new LivingWorld.Simulation.Population.Lineages.LineageSystem(), // #61: povo isolado que vira linhagem própria (só com o bloco Lineages)
+        new LivingWorld.Simulation.Naming.EmergentNamingSystem(), // #61: cada cultura dá nome ao que nasceu no mundo (só com o bloco EmergentNames)
         new InputSupplySystem(),
         new ProductionSystem(DefaultSkillsRules),
         new FaunaLifecycleSystem(),

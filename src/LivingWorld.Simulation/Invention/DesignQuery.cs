@@ -20,11 +20,13 @@ public sealed record MaterialLookView(int Id, string Color, double Finish, doubl
 
 /// <summary>Contrato de <c>GET /designs/{id}</c> (AD-141): partes, materiais e o que o avaliador mediu; lápide = só a proveniência e
 /// (AD-143) <c>Accounts</c>, quantos fatos e relatos da história falavam dele quando se perdeu, e <c>LostTick</c>.</summary>
+/// <param name="Name">#61: como o povo que a descobriu a chama; nulo sem o bloco <c>EmergentNames</c>.</param>
+/// <param name="VariationOf">#61: a invenção de que esta é variação; 0 = é uma invenção própria.</param>
 public sealed record DesignView(
     int Id, bool Lost, long InventorId, long Tick, int ParentId, int SecondParentId, string Origin,
     IReadOnlyList<DesignPartView> Parts, IReadOnlyList<MaterialLookView> Materials,
     bool Works, string Failure, int SpeedMmS, long PayloadKg, int DraftMm, int MetacentricMm, int Knowers, int Items,
-    int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null);
+    int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null, string? Name = null, int VariationOf = 0);
 
 /// <summary>O que um design de carregar mede (AD-147): volume oco e a parte estanque (ml), massa própria e carga que aguenta (g), e
 /// se se prende ao corpo. Nulo nos designs de travessia.</summary>
@@ -75,7 +77,8 @@ public static class DesignQuery
             design.Id, false, design.InventorId, design.Tick, design.ParentId, design.SecondParentId, design.Origin.ToString(),
             parts, materials, Works(ledger, design, rules), failure.ToString(), perf.SpeedMmS, perf.PayloadG / 1000,
             perf.DraftMm, perf.MetacentricMm, knowers, items, Function: FunctionName(ledger.FunctionOf(id)),
-            Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null));
+            Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null,
+            VariationOf: ledger.IsVariation(id) ? ledger.RootOf(id) : 0));
     }
 
     private static string FunctionName(byte function) =>

@@ -409,6 +409,16 @@ public static class WorldSnapshot
                 ? denominationsNode.Deserialize<LivingWorld.Domain.Naming.DenominationBook>(JsonOptions) : null,
             node.TryGetPropertyValue("NameLabels", out var nameLabelsNode) && nameLabelsNode is not null
                 ? nameLabelsNode.Deserialize<Dictionary<string, LivingWorld.Domain.Naming.NameLabel>>(JsonOptions) : null);
+        rehydrated.UseLineages( // #61: ausente = ninguém se separa em linhagens
+            node.TryGetPropertyValue("LineageRules", out var lineageRulesNode) && lineageRulesNode is not null
+                ? lineageRulesNode.Deserialize<LivingWorld.Domain.Population.Lineages.LineageRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("LineageBook", out var lineageBookNode) && lineageBookNode is not null
+                ? lineageBookNode.Deserialize<LivingWorld.Domain.Population.Lineages.LineageBook>(JsonOptions) : null);
+        rehydrated.UseEmergentNames( // #61: ausente = ninguém dá nome e todo design é novo
+            node.TryGetPropertyValue("EmergentNameRules", out var nameRulesNode) && nameRulesNode is not null
+                ? nameRulesNode.Deserialize<LivingWorld.Domain.Naming.EmergentNameRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("NoveltyRules", out var noveltyNode) && noveltyNode is not null
+                ? noveltyNode.Deserialize<LivingWorld.Domain.Invention.NoveltyRules>(JsonOptions) : null);
         rehydrated.RestoreOpeningPass( // #290: ausente = o mundo já andou
             node.TryGetPropertyValue("OpeningPassMs", out var openingNode) && openingNode is not null ? openingNode.Deserialize<long>(JsonOptions) : null);
         rehydrated.RestoreNpcWakes(npcWakes);

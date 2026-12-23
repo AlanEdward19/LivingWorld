@@ -65,7 +65,7 @@ public class TradeNamingTests
         return world;
     }
 
-    private static TradeNamingService Service(WorldState world, PresentationNameResolver names, ILlmProvider provider, TimeSpan? budget = null, WorldHost? host = null) =>
+    private static EmergentNamingService Service(WorldState world, PresentationNameResolver names, ILlmProvider provider, TimeSpan? budget = null, WorldHost? host = null) =>
         new(host ?? new WorldHost(world, new WorldClock([])), new SavedWorldLibrary(null, new BufferingWorldEventSink()), names, provider, "teste",
             budget ?? TimeSpan.FromSeconds(5), NullLogger.Instance);
 
@@ -163,7 +163,7 @@ public class TradeNamingTests
     [InlineData("rules", false)]
     [InlineData("fake", false)]
     [InlineData("null", false)]
-    public void Only_a_real_model_is_asked(string provider, bool asked) => Assert.Equal(asked, TradeNamingService.Proposes(provider));
+    public void Only_a_real_model_is_asked(string provider, bool asked) => Assert.Equal(asked, EmergentNamingService.Proposes(provider));
 
     [Fact]
     public void The_catalog_of_the_open_world_shows_where_each_trade_came_from()

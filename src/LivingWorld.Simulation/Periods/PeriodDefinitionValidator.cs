@@ -36,7 +36,10 @@ public sealed record PeriodDefinition(
     LivingWorld.Domain.Climate.ClimateRules? Climate = null,
     LivingWorld.Domain.Crime.TheftRules? Theft = null,
     LivingWorld.Simulation.Packs.Presentation.WorldPresentation? Presentation = null,
-    LivingWorld.Domain.Population.Trades.EmergentTradeRules? EmergentTrades = null);
+    LivingWorld.Domain.Population.Trades.EmergentTradeRules? EmergentTrades = null,
+    LivingWorld.Domain.Naming.EmergentNameRules? EmergentNames = null,
+    LivingWorld.Domain.Invention.NoveltyRules? Novelty = null,
+    LivingWorld.Domain.Population.Lineages.LineageRules? Lineages = null);
 
 /// <summary>Orquestra a validação de um <c>periodDefinition</c>: encadeia
 /// <see cref="MapScenarioLoader"/>, <see cref="PopulationScenarioLoader"/>,
@@ -124,6 +127,16 @@ public static class PeriodDefinitionValidator
         if (!emergentTrades.IsSuccess)
             return Result<PeriodDefinition>.Fail(emergentTrades.Error!);
 
+        var emergentNames = LivingWorld.Simulation.Naming.NamingBlocks.LoadNames(json); // #61
+        if (!emergentNames.IsSuccess)
+            return Result<PeriodDefinition>.Fail(emergentNames.Error!);
+        var novelty = LivingWorld.Simulation.Naming.NamingBlocks.LoadNovelty(json);
+        if (!novelty.IsSuccess)
+            return Result<PeriodDefinition>.Fail(novelty.Error!);
+        var lineages = LivingWorld.Simulation.Naming.NamingBlocks.LoadLineages(json);
+        if (!lineages.IsSuccess)
+            return Result<PeriodDefinition>.Fail(lineages.Error!);
+
         var population = populationResult.Value!;
         var dynamics = dynamicsResult.Value!;
 
@@ -135,7 +148,8 @@ public static class PeriodDefinitionValidator
             mapResult.Value!, population, behaviorResult.Value!, economyResult.Value!, cityResult.Value!, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
             extraordinaryResult.Value!, emergenceResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
-            diseaseResult.Value, climateResult.Value, theftResult.Value, presentationResult.Value, emergentTrades.Value));
+            diseaseResult.Value, climateResult.Value, theftResult.Value, presentationResult.Value, emergentTrades.Value,
+            emergentNames.Value, novelty.Value, lineages.Value));
     }
 
     private static Result<LivingWorld.Domain.Population.AppearanceRules?> ParseAppearance(string json) =>

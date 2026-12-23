@@ -78,6 +78,8 @@ public class PositionalSnapshotTests
         world.RestoreTrades(new([new(9, 21, new([0, 1], 0.5))], [new(21, false, 1.5, [0, 7])]), new() { MinMonths = 7 }, // #96: sem ofício próprio some do snapshot
             new() { Practices = [new() { Npc = 1, Key = "k", Months = 2, Hours = 3 }], Trades = [new() { ProfessionId = 9, SkillId = 21, Key = "k", LocationTypeId = 2, Activity = "SiteWork", FromProfessionId = 1, Skills = [0, 7], Founder = 1, City = world.Cities[0].Id, Culture = 1, FoundedTick = 5, IdleMonths = 1 }] },
             new() { Items = [new("trade:9", 1, 77, 5, 1)] }, new() { ["1|trade:9"] = new("Oleiro", "t") });
+        world.UseEmergentNames(new() { NoWordLossPm = 250 }, new() { MinParts = 3 }); // #61: sem os blocos some do snapshot
+        world.UseLineages(new() { MinMembers = 9 }, new() { LastCountTick = 7, Lineages = [new(1_000_001, 0, world.Cities[0].Id, 5, 9, 310, [1, 2], [3, 4])], Settlements = [new() { City = world.Cities[0].Id, IsolatedYears = 2, Residents = [1, 2] }] });
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules()); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
         world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3 }] }); // AD-197f: livro vazio some do snapshot

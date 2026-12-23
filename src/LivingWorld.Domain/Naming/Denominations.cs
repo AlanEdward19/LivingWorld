@@ -13,7 +13,29 @@ public sealed class DenominationBook
 {
     public List<Denomination> Items { get; set; } = [];
 
-    public Denomination? Find(string entity, int culture) => Items.Find(d => d.Entity == entity && d.Culture == culture);
+    private Dictionary<(string, int), Denomination>? _byName;
+    private HashSet<int>? _tokens;
+
+    public Denomination? Find(string entity, int culture) => Index().GetValueOrDefault((entity, culture));
+
+    public bool HasToken(int token) { Index(); return _tokens!.Contains(token); }
+
+    /// <summary>Só se acrescenta nome; a lista que mudou de outro jeito (carga, teste) refaz o índice.</summary>
+    public void Add(Denomination given)
+    {
+        var index = Index();
+        Items.Add(given);
+        index[(given.Entity, given.Culture)] = given;
+        _tokens!.Add(given.Token);
+    }
+
+    private Dictionary<(string, int), Denomination> Index()
+    {
+        if (_byName is { } index && index.Count == Items.Count) return index;
+        _byName = Items.ToDictionary(d => (d.Entity, d.Culture));
+        _tokens = [.. Items.Select(d => d.Token)];
+        return _byName;
+    }
 
     /// <summary>A primeira cultura que deu nome a isto.</summary>
     public Denomination? First(string entity) => Items.Find(d => d.Entity == entity);

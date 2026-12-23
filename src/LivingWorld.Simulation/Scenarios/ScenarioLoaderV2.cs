@@ -144,6 +144,8 @@ public static class ScenarioLoaderV2
         }
 
         world.UseTrades(definition.Dynamics.OwnTrades(), definition.EmergentTrades); // #96: ofícios próprios e a regra de nascimento; ausentes = desligado
+        world.UseEmergentNames(definition.EmergentNames, definition.Novelty); // #61
+        world.UseLineages(definition.Lineages);
         foreach (var (key, label) in definition.Dynamics.OwnNames()) world.LabelName(key, label);
 
         // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado

@@ -43,7 +43,7 @@ Uma vez por mês, só com o bloco no cenário:
 O fato de uma cultura ter dado nome ao ofício (`Denominations`: cultura, coisa, token) é canônico. O texto não:
 
 1. **Composto** no servidor a partir da prática ("Artesão-lavrador", "Pescador"): sempre existe, igual para o mesmo mundo.
-2. **Proposto pela LLM** (`TradeNamingService`, só com `LLM_PROVIDER` `claude` ou `ollama`): pergunta a quem deu o nome, fora do tick, no máximo três
+2. **Proposto pela LLM** (`EmergentNamingService`, só com `LLM_PROVIDER` `claude` ou `ollama`): pergunta a quem deu o nome, fora do tick, no máximo três
    vezes. O motor aceita com `ProposedNameRules` (3 a 32 letras, até 3 palavras, alfabeto do período, único) e guarda em `NameLabels`, fora do hash
    canônico e sem leitor no motor. Recusado, sem resposta ou sem LLM: vale o composto.
 
@@ -55,4 +55,4 @@ O fato de uma cultura ter dado nome ao ofício (`Denominations`: cultura, coisa,
 
 Um pacote ([packs](packs.md)) também traz ofício e habilidade próprios (`Dynamics`) e liga o nascimento (`EmergentTrades`).
 
-Ver também: [period-authoring-dynamics](period-authoring-dynamics.md) · [names](names.md) · [llm-contract](llm-contract.md) · [fase 24](../roadmap/phase-24-emergence.md)
+Ver também: [period-authoring-dynamics](period-authoring-dynamics.md) · [emergent-names](emergent-names.md) · [names](names.md) · [llm-contract](llm-contract.md) · [fase 24](../roadmap/phase-24-emergence.md)
