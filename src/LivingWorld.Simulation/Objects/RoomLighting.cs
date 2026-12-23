@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
@@ -111,6 +112,32 @@ public static class RoomLighting
             if (pieces[i].Spot is not null && catalog.Find(pieces[i].Id) is { } lamp && HomeTending.LightUse(lamp, true) is not null)
                 return HasLight(world, building.Id.Value, pieces, catalog) ? true : OwnerOf(world, building) is null ? null : false;
         return null;
+    }
+
+    /// <summary>#921: há gente acordada debaixo do teto do prédio (morador, visita, trabalhador, jogador; <see cref="Players.PlayerGround.InsideBuilding"/>). Quem dorme, está a
+    /// caminho ou no quintal não conta. Olha só quem está no prédio e nas células em volta dele, não os vivos do mundo.</summary>
+    internal static bool SomeoneAwakeIn(WorldState world, Building building)
+    {
+        var index = world.AliveNpcIndex;
+        long id = building.Id.Value;
+        if (AnyAwakeInside(world, index.PeopleIn(id), id)) return true;
+        if (building.Position is not { } origin) return false;
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+        foreach (var cell in BuildingLayoutCache.Of(building).GroundCells)
+            (minX, maxX, minY, maxY) = (Math.Min(minX, cell.X), Math.Max(maxX, cell.X), Math.Min(minY, cell.Y), Math.Max(maxY, cell.Y));
+        if (minX > maxX) return false;
+        for (int by = AliveNpcIndex.BlockOf(origin.Y + minY); by <= AliveNpcIndex.BlockOf(origin.Y + maxY); by++)
+            for (int bx = AliveNpcIndex.BlockOf(origin.X + minX); bx <= AliveNpcIndex.BlockOf(origin.X + maxX); bx++)
+                foreach (var occupied in index.OccupiedInBlock(bx, by)) // no chão sem Interior: quem passou da porta mas ainda não ganhou cômodo
+                    if (AnyAwakeInside(world, occupied.Outside, id)) return true;
+        return false;
+    }
+
+    private static bool AnyAwakeInside(WorldState world, IReadOnlyList<Npc> people, long building)
+    {
+        for (int i = 0; i < people.Count; i++)
+            if (people[i].CurrentAction is not (ActionType.Sleep or ActionType.Travel) && Players.PlayerGround.InsideBuilding(world, people[i]) == building) return true;
+        return false;
     }
 
     private static bool HasLight(WorldState world, long building, IReadOnlyList<HomePiece> pieces, ObjectCatalog catalog)

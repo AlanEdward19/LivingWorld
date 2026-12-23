@@ -102,6 +102,24 @@ public sealed partial class BehaviorDecisionSystem
         return npc.CurrentLocation;
     }
 
+    /// <summary>#606: a noite que a luz encurta também descansa. Quem deixa a cama antes do fim da ação (a hora de acordar, a fome) recupera do que falta para o teto do lugar
+    /// de descanso a parte das horas dormidas; antes não recuperava nada, porque o sono só subia com a ação inteira. O hóspede paga a diária se dormiu metade dela.
+    /// No mundo em que o sono já sobe enquanto se dorme (<c>SleepRecoverPerHour</c>) não há o que acertar.</summary>
+    private static void RestForHoursSlept(WorldState world, Npc npc, ActionCatalog catalog, long tick, long nowMs)
+    {
+        if (npc.SleepRecoverPerHour > 0) return;
+        double share = (nowMs - npc.ActionStartedAtMs) / (double)WorldMillis.PerHour / LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
+        var rest = RestPlaceResolver.Resolve(world, npc);
+        if (!(share > 0) || rest.Location != npc.CurrentLocation) return;
+        double best = rest.RecoveryEfficiency;
+        if (rest.Kind == RestPlaceKind.Lodging
+            && !(share >= 0.5 && GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(world, npc, room)))
+            best = world.RestPlaceCatalog.GroundEfficiency;
+        int before = npc.SleepAt(tick);
+        double missing = 100 * best - before;
+        if (missing > 0) npc.SetSleep(before + (int)(missing * Math.Min(1, share)), tick);
+    }
+
     private static void ApplySleep(WorldState world, Npc npc, long tick)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
@@ -370,7 +388,7 @@ public sealed partial class BehaviorDecisionSystem
             long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays)
                 + (isFood ? LivingWorld.Simulation.Cities.Houses.OpenHouses.Larder(world, household, purchaseDays) : 0); // #186: e o que ela serve a quem vem de fora
             var provisioning = world.NeedsRules.Provisioning;
-            if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
+            if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= (isFood ? econ.FreshIn(household.Stock) : 0) + LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
             if (quantity <= 0) { if (isFood) tally.FoodTargetMet++; continue; }
             if (isFood) tally.FoodWantedUnits += quantity;
             // AD-182 (08c item 148): na carestia o vendedor reparte: cada compra leva no máximo a ração de poucos dias da casa
@@ -439,7 +457,7 @@ public sealed partial class BehaviorDecisionSystem
                 world.Invention.SetLeftUnitsAtMarket(household.Id.Value, econ.WaterResourceId, leftWater);
             }
             // o veículo de terra (AD-153) chama mais a atenção que o recipiente
-            if (world.Invention!.CarryMinds.Count > 0
+            if ((world.Invention!.CarryMinds.Count > 0 || world.InventionRules!.Cargo is not null)
                 && (world.Invention.BestHauler(household.Id.Value, world.InventionRules!) is { Exists: true } hauler ? hauler.DesignId
                     : world.Invention.BestCarrier(household.Id.Value, world.InventionRules!) is { Exists: true } carrier ? carrier.DesignId : 0) is > 0 and var seen)
                 LivingWorld.Simulation.Invention.InventionIntake.SightedCarrier(world, npc, market.Location, seen);
