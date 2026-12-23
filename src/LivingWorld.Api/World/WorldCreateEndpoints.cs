@@ -61,6 +61,7 @@ public static class WorldCreateEndpoints
                 }
                 catch (Exception ex)
                 {
+                    app.Logger.LogError(ex, "A criação do mundo em segundo plano ({JobId}) falhou", job.JobId);
                     jobs.Finish(job.JobId, 500, ex.Message, null, false);
                 }
             });

@@ -70,6 +70,9 @@ public enum LifeEventKind : byte
 
     /// <summary>#688: sentiu cair o que veio do céu (impacto em <c>Cosmos.Events.Omens.Struck</c>).</summary>
     SkyStruck = 40,
+
+    /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
+    SawPower = 41,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),
