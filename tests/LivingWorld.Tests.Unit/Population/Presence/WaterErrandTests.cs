@@ -8,8 +8,6 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
-using LivingWorld.Simulation.Economy.Supply;
-using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Presence;
 using LivingWorld.Simulation.Scenarios;
