@@ -25,6 +25,7 @@ internal sealed class FireCrowd
     private Dictionary<long, List<Household>>? _homes;
     private Dictionary<(int, int), List<int>>? _buildings, _crops;
     private List<CropBatch>? _ripe;
+    private readonly List<Building> _standing = [];
 
     /// <summary>Quem já atende algum foco, e os corpos de jogador.</summary>
     public List<Npc> Held { get; } = [];
@@ -93,11 +94,15 @@ internal sealed class FireCrowd
         if (_buildings is null)
         {
             _buildings = [];
-            for (int i = 0; i < _world.Buildings.Count; i++)
-                if (_world.Buildings[i] is { Position: { } at, UnderWork: null }) Put(_buildings, at, i);
+            foreach (var building in _world.Buildings)
+            {
+                if (building is not { Position: { } at, UnderWork: null }) continue;
+                Put(_buildings, at, _standing.Count);
+                _standing.Add(building);
+            }
         }
 
-        return Take(_buildings, box, cells).Select(i => _world.Buildings[i]);
+        return Take(_buildings, box, cells).Select(i => _standing[i]).Where(b => b.UnderWork is null && _world.FindBuilding(b.Id) is not null); // o que caiu neste mesmo passo já não está lá
     }
 
     /// <summary>As lavouras que pegam fogo a até <paramref name="cells"/>, na ordem do mundo.</summary>

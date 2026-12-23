@@ -124,7 +124,11 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
-            if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #688: o preset gravado sem o universo ganha o padrão (versão nova), só se for o do código sem uma vírgula mudada: o que alguém
+            // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
+            bool skyless = !stored.ContainsKey(CosmosKey) && UneditedButForTheSky(stored, preset);
+            if (skyless) stored[CosmosKey] = new JsonObject();
+            if (!skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour") && stored.ContainsKey("Fire")) continue;
             if (!stored.ContainsKey("Fire")) stored["Fire"] = FireOf(); // #210: o preset gravado antes não pegava fogo (versão nova)
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
@@ -133,6 +137,16 @@ public static class DefaultPeriodSeeder
             if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
+    }
+
+    private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
+
+    private static bool UneditedButForTheSky(JsonObject stored, Preset preset)
+    {
+        var code = JsonNode.Parse(BuildPayload(preset))!.AsObject();
+        code.Remove(CosmosKey);
+        if (!stored.ContainsKey("Fire")) code.Remove("Fire"); // #210: o gravado antes do incêndio ganha os dois de uma vez
+        return JsonNode.DeepEquals(code, stored);
     }
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
@@ -286,6 +300,7 @@ public static class DefaultPeriodSeeder
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
             ["Fire"] = FireOf(),
+            [CosmosKey] = new JsonObject(), // #688: o universo padrão, com a taxa real de cada evento do céu
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),

@@ -153,6 +153,19 @@ public class FireAftermathTests
     }
 
     [Fact]
+    public void An_empty_building_lost_in_the_same_step_does_not_break_the_spread_of_the_others()
+    {
+        var v = new FireWorlds(rules: FireWorlds.Quiet with { MaxCrew = 0 });
+        v.Weather(true);
+        foreach (var home in v.World.Households.Where((_, i) => i % 2 == 0).ToList()) home.Evict(v.World.CurrentDate.TotalHours); // metade das casas vazia: sai do mapa ao se perder
+        int before = v.World.Buildings.Count;
+        foreach (var building in v.World.Buildings.Where(b => b.Position is not null).ToList()) Fires.IgniteBuilding(v.World, v.Ctx, "cozinha", building, 900);
+        v.Clock.Run(v.World, 12);
+        Assert.False(v.World.Fire!.Burning);
+        Assert.True(v.World.Buildings.Count < before);
+    }
+
+    [Fact]
     public void A_family_without_kin_is_taken_in_by_a_neighbour_instead_of_dying_in_the_street_and_comes_back_when_the_house_stands()
     {
         var v = new FireWorlds(rules: Alone);

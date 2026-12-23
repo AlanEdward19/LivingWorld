@@ -64,11 +64,13 @@ public static class CausalPolicy
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
+        WorldEventKind.HouseDestroyed, // #688: vem do impacto
     ];
 
     private static readonly WorldEventKind[] Roots =
     [
         WorldEventKind.FireStarted, // #210: acidente, raio ou mão de alguém (outra causa o motor liga por causeEventId)
+        WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, // #688: vem do céu
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,

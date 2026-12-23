@@ -1,0 +1,174 @@
+using System.Globalization;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Cosmos;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cognition;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Lifecycle;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Cosmos;
+
+/// <summary>#688: as consequências do céu, sempre pelos sistemas que já existem: a morte por <see cref="NpcDeath"/> (herança, luto, órfãos), a
+/// casa perdida pelo sem-teto que a cidade reabriga, a comida queimada pelo estoque, o frio pelo tempo do dia e pela safra.</summary>
+internal static class SkyDamage
+{
+    private const string Source = CosmosSystem.SystemName;
+
+    /// <summary>Onde o mapa do mundo está no planeta.</summary>
+    public static (double Lat, double Lon) Site(WorldState world)
+    {
+        var weather = world.ClimateRules.Weather ?? Domain.Climate.WeatherRules.Default;
+        return (weather.LatitudeDeg, weather.PlanetOrDefault().Tectonics?.SiteLongitudeDeg ?? 0);
+    }
+
+    /// <summary>A lat/lon de uma célula: o meio do mapa é o lugar do mundo, linha para baixo é sul.</summary>
+    private static (double Lat, double Lon) At(WorldState world, (double Lat, double Lon) site, double radiusKm, CellCoord cell)
+    {
+        double degPerCell = WorldScale.CellMeters / 1000 / radiusKm / CosmosMath.TwoPi * 360;
+        double lat = site.Lat - (cell.Y - world.Map.Height / 2.0) * degPerCell;
+        double shrink = Math.Max(0.01, DeterministicMath.CosTurns(site.Lat / 360));
+        return (lat, site.Lon + (cell.X - world.Map.Width / 2.0) * degPerCell / shrink);
+    }
+
+    /// <summary>Todos os vivos com idade de reparar no céu sentem <paramref name="impact"/>, menos quem sabe explicar o que viu.</summary>
+    public static void Feel(WorldState world, long tick, LifeEventKind kind, LifeEventImpact impact, OmenRules omens, Func<Npc, double> strength)
+    {
+        long grown = 3L * world.Calendar.HoursPerYear;
+        foreach (var npc in world.AliveNpcIndex.Alive.ToList())
+        {
+            if (tick - npc.BirthDate.TotalHours < grown) continue;
+            double scale = strength(npc);
+            if (kind == LifeEventKind.SkySign && omens.KnowledgeSkill is { } skill)
+                scale *= 1 - omens.KnowledgeCalm * Math.Clamp(npc.Skills.Get(new SkillType(skill)) / 100.0, 0, 1);
+            if (scale > 0) PsycheMechanic.Experience(world, npc, kind, 0, tick, scale, impact);
+        }
+    }
+
+    /// <summary>O corpo cai: mata, derruba e queima pela distância de cada um, e levanta a poeira. Devolve quando o ar volta a ficar limpo (nulo =
+    /// não sobe poeira que esfrie).</summary>
+    public static long? Strike(WorldState world, TickContext ctx, CosmosWorld cosmos, CosmosEvent e)
+    {
+        var effects = cosmos.Rules.Events.Impacts.Effects;
+        var site = Site(world);
+        double radius = cosmos.World.RadiusKm, energy = e.Magnitude, cooling = e.Data.CoolingC ?? 0;
+        double DistanceKm(CellCoord cell)
+        {
+            var (lat, lon) = At(world, site, radius, cell);
+            return ImpactPhysics.GroundKm(radius, lat, lon, e.Lat!.Value, e.Lon!.Value);
+        }
+        (double Pressure, double Heat) Hit(CellCoord cell)
+        {
+            double km = DistanceKm(cell);
+            return (ImpactPhysics.PressureKPa(energy, km), ImpactPhysics.HeatKJ(effects, energy, km, radius));
+        }
+        double here = ImpactPhysics.GroundKm(radius, site.Lat, site.Lon, e.Lat!.Value, e.Lon!.Value);
+        // quem está longe de tudo não gasta uma conta por pessoa: 1 kPa quebra vidraça, é o que se sente
+        bool felt = ImpactPhysics.PressureKPa(energy, Math.Max(0, here - 100)) >= 1;
+        if (!felt && cooling <= 0) return null;
+
+        long cause = ctx.LogEvent(WorldEventKind.AsteroidImpact, FormattableString.Invariant($"{e.Id}|{energy:0.###}|{here:0.#}|{(int)Math.Round(cooling * 100)}"), Source);
+        if (felt)
+        {
+            foreach (var npc in world.AliveNpcIndex.Alive.ToList())
+            {
+                if (!npc.IsAlive) continue;
+                var (pressure, heat) = Hit(npc.CurrentLocation);
+                double live = 1 - ImpactPhysics.Curve(effects.DeathsByPressure, pressure);
+                if (npc.Interior is null) live *= 1 - ImpactPhysics.Curve(effects.DeathsByHeat, heat);
+                if (live < 1 && ctx.OneShot($"{e.Id}-npc-{npc.Id.Value}").NextDouble() >= live) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "impacto");
+            }
+            Ruin(world, ctx, e.Id, cause, effects, Hit);
+            Feel(world, ctx.CurrentTick, LifeEventKind.SkyStruck, cosmos.Rules.Events.Omens.Struck, cosmos.Rules.Events.Omens,
+                npc => Math.Clamp(Hit(npc.CurrentLocation).Pressure / 7, 0, 1)); // 7 kPa já derruba gente
+        }
+        if (cooling <= 0) return null;
+        (world.SkyBook().Dust ??= []).Add(new DustVeil { Id = e.Id, StartMs = e.StartMs, PeakCenti = (int)Math.Round(cooling * 100) });
+        // o ar está limpo quando sobra menos de um décimo de grau
+        return e.StartMs + (long)(effects.DustDecayDays * Math.Max(1, CosmosMath.Log(cooling * 10)) * CosmosEvents.DayMs);
+    }
+
+    private static void Ruin(WorldState world, TickContext ctx, string id, long cause, ImpactEffectRules effects, Func<CellCoord, (double Pressure, double Heat)> hit)
+    {
+        // oficina, celeiro e prédio público ficam de pé (perdem o que guardam): só a casa some do mapa
+        var working = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
+        var homes = world.Households.Where(h => h.Dwelling is not null).OrderBy(h => h.Id.Value).ToLookup(h => h.Dwelling!.Value);
+        foreach (var building in world.Buildings.OrderBy(b => b.Id.Value).ToList())
+        {
+            if (building.Position is not { } at || building.UnderWork is not null || working.Contains(building.Id) || !IsHome(world, building, homes.Contains(building.Id))) continue;
+            var (pressure, heat) = hit(at);
+            var rng = ctx.OneShot($"{id}-house-{building.Id.Value}");
+            bool blast = rng.NextDouble() < ImpactPhysics.Curve(effects.HousesByPressure, pressure), fire = rng.NextDouble() < ImpactPhysics.Curve(effects.FiresByHeat, heat);
+            if (!blast && !fire) continue;
+            if (!blast && LivingWorld.Simulation.Fire.Fires.IgniteBuilding(world, ctx, "impacto", building, 700, cause) is not null) continue; // #210: com o incêndio ligado ela queima de verdade, e dá para fugir e apagar
+            foreach (var household in homes[building.Id])
+            {
+                foreach (var (resource, amount) in household.Stock.OrderBy(s => s.Key.Id).ToList())
+                    if (household.Withdraw(resource, amount).IsSuccess) Lose(ctx, household.Id.Value, resource.Id, amount);
+                household.Evict(ctx.CurrentTick);
+            }
+            foreach (var npc in world.AliveNpcIndex.Alive) if (npc.Interior?.Building == building.Id) npc.ExitBuilding();
+            for (int piece = 0; world.Lights is { } lights && piece < lights.On.Count;)
+                if (lights.On[piece].Building == building.Id.Value) world.SetLight(building.Id.Value, lights.On[piece].Piece, false); else piece++;
+            world.RemoveBuilding(building);
+            world.TouchBuildings();
+            ctx.LogEvent(WorldEventKind.HouseDestroyed, $"{(blast ? "blast" : "fire")}|{building.Id.Value}|{building.City.Value}", Source, cause);
+        }
+
+        foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
+        {
+            if (workplace.Stock.Count == 0) continue;
+            if (ctx.OneShot($"{id}-stock-{workplace.Id.Value}").NextDouble() >= ImpactPhysics.Curve(effects.FiresByHeat, hit(workplace.Location).Heat)) continue;
+            foreach (var (resource, amount) in workplace.Stock.OrderBy(s => s.Key.Id).ToList())
+                if (amount > 0 && workplace.Withdraw(resource, amount).IsSuccess) Lose(ctx, workplace.Id.Value, resource.Id, amount);
+        }
+
+        foreach (var crop in world.CropBatches.OrderBy(c => c.Id.Value))
+        {
+            var (pressure, heat) = hit(crop.Plot);
+            double burnt = ImpactPhysics.Curve(effects.FiresByHeat, heat), lost = Math.Max(burnt, ImpactPhysics.Curve(effects.HousesByPressure, pressure));
+            long grain = crop.LoseStanding((long)(crop.Standing * lost)) + crop.TakeBarn((long)(crop.Barn * burnt)) + crop.TakeSeed((long)(crop.SeedReserve * burnt));
+            if (grain > 0) Lose(ctx, crop.Id.Value, crop.CropResourceId, grain);
+        }
+    }
+
+    private static bool IsHome(WorldState world, Building building, bool lived) =>
+        lived || building.BuildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId;
+
+    private static void Lose(TickContext ctx, long owner, int resource, long amount) =>
+        ctx.LogEvent(WorldEventKind.ResourceLost, string.Create(CultureInfo.InvariantCulture, $"{owner}|{resource}|{amount}"), Source);
+
+    /// <summary>O planeta do mundo, ou a estrela dele, acabou: ninguém sobrevive.</summary>
+    public static void Doom(WorldState world, TickContext ctx, CosmosEvent e)
+    {
+        ctx.LogEvent(WorldEventKind.WorldEnded, $"{e.Id}|{e.Data.Type}", Source);
+        foreach (var npc in world.AliveNpcIndex.Alive.ToList())
+            if (npc.IsAlive) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "fim-do-mundo");
+    }
+
+    /// <summary>A rede cai: apaga o que está aceso. Falso = não há rede neste mundo (nem luz acesa, nem objeto que dependa dela).</summary>
+    public static bool Blackout(WorldState world, long now, double hours)
+    {
+        if (world.ObjectCatalog is not { } catalog || world.CosmosRules!.Events.Storms.GridUses is not { Count: > 0 } grid) return false;
+        if (!catalog.Objects.Any(o => o.Uses?.Any(u => grid.Contains(u.Id) || u.Toggle is { } t && grid.Contains(t)) == true)) return false;
+        world.SkyBook().BlackoutUntilMs = now + (long)(hours * WorldMillis.PerHour);
+        if (grid.Contains("light:on"))
+            while (world.Lights is { On.Count: > 0 } lights) world.SetLight(lights.On[0].Building, lights.On[0].Piece, false);
+        return true;
+    }
+
+    /// <summary>A poeira que já assentou sai do livro.</summary>
+    public static void ClearDust(WorldState world)
+    {
+        if (world.Sky?.Dust is not { } dust || world.CosmosRules is not { } rules) return;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var sky = world.SkyBook();
+        dust.RemoveAll(v => ImpactPhysics.DustCooling(rules.Events.Impacts.Effects, v.PeakCenti / 100.0, (now - v.StartMs) / CosmosEvents.DayMs) <= 0.1001);
+        if (dust.Count == 0) sky.Dust = null;
+    }
+}

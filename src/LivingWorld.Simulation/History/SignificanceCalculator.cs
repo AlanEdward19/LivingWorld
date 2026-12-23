@@ -24,6 +24,11 @@ public static class SignificanceCalculator
             [WorldEventKind.FireSpread] = 0.5,
             [WorldEventKind.FireOut] = 0.4,
             [WorldEventKind.BuildingBurned] = 0.8,
+            [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
+            [WorldEventKind.AsteroidImpact] = 1.0,
+            [WorldEventKind.HouseDestroyed] = 0.6,
+            [WorldEventKind.GridFailure] = 0.8,
+            [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,
