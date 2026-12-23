@@ -258,7 +258,7 @@ internal static class PositionalTreeCodec
                         return;
                     }
                 default:
-                    throw new InvalidDataException($"tag binária desconhecida: {tag}");
+                    throw UnknownTag(tag);
             }
         }
 
@@ -470,7 +470,11 @@ internal static class PositionalTreeCodec
 
                 return table;
             default:
-                throw new InvalidDataException($"tag binária desconhecida: {tag}");
+                throw UnknownTag(tag);
         }
     }
+
+    /// <summary>#522: o save tem uma forma que este programa não conhece. O caso comum é save novo em programa antigo: a mensagem diz o que fazer.</summary>
+    private static InvalidDataException UnknownTag(int tag) => new(
+        $"este mundo foi salvo por uma versão mais nova do Living World (ou o arquivo está corrompido): atualize o programa para abri-lo (tag binária desconhecida: {tag})");
 }

@@ -21,7 +21,8 @@ public class MenuWorkOpensTests
     [InlineData(true, 8)]
     public void The_menu_city_opens_a_house_work_and_material_reaches_the_lot(bool marriageCustom, int years)
     {
-        var (world, baseClock) = MenuWorlds.Load("cidade-media", 1, marriageCustom);
+        var (world, baseClock) = MenuWorlds.Load("cidade-media", 1,
+            marriageCustom ? null : root => root["Marriage"] = new System.Text.Json.Nodes.JsonObject { ["Enabled"] = false }); // #192: casa-se assim que se quer
         var sink = new Sink();
         var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, sink);
         long limit = world.Calendar.HoursPerYear * years;

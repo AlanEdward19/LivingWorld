@@ -6,11 +6,34 @@ namespace LivingWorld.Domain.Extraordinary;
 
 /// <summary>ADR-0073: de onde vem um poder, além da herança: o ambiente, o que emana de uma substância, lugar, animal ou objeto, e o
 /// objeto que o dá. Bloco opcional do cenário; nulo = nada disto existe no mundo.</summary>
+/// <param name="Environment">Nulo = o do planeta do mundo, se há cosmo (#697); declarado, vale ele.</param>
 public sealed record PowerOriginRules(
-    PowerEnvironment Environment,
+    PowerEnvironment? Environment,
     IReadOnlyList<PowerEmitter> Emitters,
     IReadOnlyList<PowerExposure> Exposures,
-    IReadOnlyList<PowerArtifact> Artifacts);
+    IReadOnlyList<PowerArtifact> Artifacts)
+{
+    /// <summary>#697 (ADR-0076): o que o corpo feito para outro lugar pode aqui, e o que o esforço desperta. Nulos = nada disto, e fora do JSON.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerBiology>? Biology { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerTraining>? Training { get; init; }
+}
+
+/// <summary>#697: os poderes de quem tem o corpo feito para uma gravidade <see cref="GravityRatio"/> vezes a daqui, ou mais, e para uma estrela
+/// <see cref="LightRatio"/> vezes mais fraca que a daqui, ou mais. 0 = essa razão não conta. Vale para qualquer pessoa: quem é daqui tem razão 1.</summary>
+public sealed record PowerBiology(IReadOnlyList<string> Powers, double GravityRatio, double LightRatio, double FromAgeYears);
+
+/// <summary>#697: o poder que o esforço desperta: chega a quem leva a habilidade <see cref="Skill"/> até <see cref="Level"/> (0 a 100), se a genética do
+/// poder deixar.</summary>
+public sealed record PowerTraining(string Power, int Skill, double Level);
+
+/// <summary>#697: como o objeto chega ao mundo, quando não começa nele.</summary>
+/// <param name="From"><c>stranger</c>: vem com quem fugiu de outro mundo; <c>fall</c>: cai do céu, da mesma chuva de pedras dos impactos;
+/// <c>made:&lt;id&gt;</c>: alguém o faz do objeto com esse id, que se gasta nisso.</param>
+/// <param name="Share"><c>stranger</c>: a fração de quem chega que o traz.</param>
+/// <param name="PerKm2Year"><c>fall</c>: quantos caem por km² e por ano, na taxa de impactos da Terra.</param>
+/// <param name="SeenKm"><c>fall</c>: até onde a queda é vista, e quem viu decide se vai (o resto da decisão é de <c>Cosmos.Events.Falls</c>).</param>
+/// <param name="Hours"><c>made</c>: quanto tempo a peça de origem está na casa antes de alguém saber o que fazer dela.</param>
+public sealed record PowerArrival(string From, double Share, double PerKm2Year, double SeenKm, int Skill, double Level, long Hours);
 
 /// <summary>A gravidade (em g) e a luz da estrela (1 = a de costume) do lugar.</summary>
 public sealed record PowerEnvironment(double GravityG, double Star)
@@ -34,7 +57,11 @@ public sealed record PowerExposure(string Type, double Threshold, IReadOnlyList<
 public sealed record PowerArtifact(
     string Id, IReadOnlyList<DesignPart> Parts, IReadOnlyList<string> Powers, string Bond, bool Keeps, long LifeHours, long WearHoursPerUse,
     long Value, CellCoord? At,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Near = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Near = null)
+{
+    /// <summary>#697: nulo = começa no mundo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerArrival? Arrival { get; init; }
+}
 
 /// <summary>Um desses objetos no mundo: a peça, quem o porta (-1 = ninguém) desde quando, se já aceitou a pessoa e o que deu a ela.</summary>
 public sealed record PowerArtifactState(
@@ -42,6 +69,9 @@ public sealed record PowerArtifactState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Granted = null)
 {
     [JsonIgnore] public bool Bonded => Granted is not null;
+
+    /// <summary>#697: o registro de como chegou, causa do que ele fizer; nulo = começou no mundo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Event { get; init; }
 }
 
 /// <summary>A dose acumulada de um tipo numa pessoa, em milésimos, no último acerto. Quem fica perto a soma de hora em hora, no lugar.</summary>
@@ -56,4 +86,11 @@ public sealed record PowerOriginState(IReadOnlyList<PowerArtifactState> Artifact
 {
     /// <summary>Os objetos do cenário já foram postos no mundo (uma vez só: o que gastou não volta).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Placed { get; init; }
+
+    /// <summary>#825: o que aprendeu quem ficou sem poder nenhum, em ordem de pessoa; nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerPractice>? Practice { get; init; }
 }
+
+/// <summary>#825: o domínio (milésimos) e as formas que a pessoa aprendeu e guarda sem ter poder: o corpo não desaprende. Voltam com o próximo.</summary>
+public sealed record PowerPractice(
+    long NpcId, int MasteryMilli, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Forms = null);

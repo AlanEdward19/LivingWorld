@@ -61,11 +61,12 @@ valor do noroeste europeu; cultura sem costume próprio usa o comum; erro cita o
 `BetrothalMonths`, `LeanYearWeight`, `Leaning`, `WageShare`, `MaxPerHouse` e a precisão de braço de cada casa.
 
 ## Medida
-Vila padrão, 20 sementes × 100 anos (antes → com o costume): natalidade 44,3 → **38,2‰**; mortalidade 31,1 → 32,1‰; vida ao nascer
-32,3 → 31,4 anos; vivos no fim 191,7 → 151,2, nenhuma extinta; mediana da mulher 18,2 → **22,2** anos; nunca casadas aos 50
-0,1 → **7,2%** (homens 0,5 → 13,1%). Dos 15 aos 24 anos, 59,4% em serviço.
+Vila padrão, 20 sementes × 100 anos: natalidade **37,8‰**; mortalidade 31,3‰; vivos no fim 149,6 (de 57 a 224), nenhuma extinta;
+mediana do 1º casamento da mulher **22,2** anos; nunca casadas aos 50 **8,7%** (homens 19,6%); dos 15 aos 24 anos, 61,5% em serviço.
+Com `AgeNormWeight` em 0,85: 38,1‰, 145,2 vivos e mediana de 22,0, no limite do aceite; por isso o padrão é 0,95, mais perto dos 22,8
+de Canterbury. Sem o costume, num motor anterior: 44,3‰, 18,2 anos e 0,1% de nunca casadas.
 
-Quanto cada freio tira (pareado, 8 sementes × 60 anos: natalidade com tudo ligado sobre a de sem aquele freio, IC90):
+Quanto cada freio tira (pareado, 8 sementes × 60 anos, com 0,85: natalidade com tudo ligado sobre a de sem aquele freio, IC90):
 
 | Sem o freio | Natalidade | Casamentos | 1º casamento da mulher (mediana) |
 |---|---|---|---|

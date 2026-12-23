@@ -25,6 +25,9 @@ relativa, propensão a briga e cuidado pelo agressor (`PossessionWill.CareFor`);
 - **Revidar** (forte, corajoso, briguento, sem apego): marca um golpe pendente depois de
   `RetaliateWindupMs` (600 ms; 0,5x impulsivo a 1,5x calmo); o NPC desperta na hora e golpeia pelo mesmo
   caminho (`Fight` com `defense`, sem abrir caso novo) se o agressor ainda está ao alcance, senão erra.
+- **Quem acha que você está possuído** (#954): se é violento e não gosta da pessoa, bate só ao alcance do braço, no mesmo andar e sem
+  parede. Longe, vai até o corpo a pé, pelas portas e pela escada, atrás de onde o vê (`PossessionPursuit`). Se o perde de vista e não
+  o acha onde o viu por último, ou passa de `Players.Possession.PursuitMinutesValue` (10 min), desiste e fica de vigia.
 - **Fugir** (fraco, assustado, ferido): afasta-se até 2 células pelas regras de chão do passo do jogador.
   Com extroversão >= 40 e quem se importa por perto (`HelpCare`), **pede ajuda**: o amigo marca revide.
 - **Recuar** (apego ou hesitação): 1 célula. Dentro de prédio o NPC não se afasta.
