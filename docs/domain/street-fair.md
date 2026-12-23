@@ -30,7 +30,8 @@ Sem `fair.sellers` no dado a feira abre sozinha, como antes, com o mesmo hash.
 ## Medido (sábado, 8 moradores)
 Em 12 sementes sempre houve quem vendesse a manhã toda, com 1 a 6 idas de fregueses, em horas diferentes. Das 12 às 13 h quase não
 há ninguém: é a hora do almoço em casa. Com 60 moradores (4 sementes) foram 4 vendedores, 31 a 43 idas e fregueses em todas as
-horas. Em 47 sementes de 14 dias, a fome, o lixo, as carteiras e as compras na feira ficaram como antes, dentro do ruído.
+horas. Em 47 sementes de 14 dias, as idas
+de compra foram de 3,5 para 3,1 por bairro, com 4,2 passeios a mais; a fome, o lixo e as carteiras ficaram como antes.
 
 ## Fora desta entrega
 Freguês e vendedor de outra cidade; vender o que a própria pessoa produziu (o sandbox não tem quem plante).
