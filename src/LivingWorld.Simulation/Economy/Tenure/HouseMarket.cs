@@ -116,7 +116,7 @@ internal static class HouseMarket
             ctx.LogEvent(WorldEventKind.Evicted, $"{home.Id.Value}|{t.Building}", sourceSystem: TenureSystem.SystemName);
             if (to is not null) Take(world, ctx, home, to, deal!.Value);
             else if (world.Ground is { } ground && !ground.Lodgers.Contains(home.Id.Value)) ground.Lodgers.Add(home.Id.Value);
-            home.MoveIn(chosen.Id, DwellingCapacity.InteriorCellOf(chosen, chosen.Position!.Value));
+            world.MoveHousehold(home, chosen.Id, DwellingCapacity.InteriorCellOf(chosen, chosen.Position!.Value));
             tenants[chosen.Id] = tenants.GetValueOrDefault(chosen.Id) + 1;
             t.LeaveBy = 0;
         }
@@ -168,7 +168,7 @@ internal static class HouseMarket
             // mudar custa: só vale se paga, no ano, o que vale a casa própria para quem não tem (AD-184)
             if (best is null || gain < world.StreetRules.OwnHomeDaysPerYear * (double)PavingDecision.DayWage(world)) continue;
             Take(world, ctx, home, best, bestDeal);
-            home.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+            world.MoveHousehold(home, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
             vacant.Remove(best);
         }
     }

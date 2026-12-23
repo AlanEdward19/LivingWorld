@@ -130,6 +130,8 @@ static func run(boot: Node, steps: Array) -> void:
 				_hand_meter(boot)
 				await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
 				return
+			"timelines": # #695: marca "Linhas do tempo" no resumo
+				menu.wizard.timelines_check.button_pressed = true
 			"create":
 				menu.wizard.creation_progress.connect(func(index: int, count: int, text: String): print("etapa %d/%d: %s" % [index + 1, count, text]))
 				menu.wizard.created.connect(func(_t: bool): print("criado: ", menu.wizard.world_name))

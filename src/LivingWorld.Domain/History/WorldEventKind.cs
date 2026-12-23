@@ -443,7 +443,7 @@ public enum WorldEventKind
     /// <summary>ADR-0073: o portador aprendeu uma forma nova — payload: <c>npcId|poderId|formaId|regra</c> (a regra do dado que valeu).</summary>
     PowerFormLearned,
 
-    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId|x|y</c>.</summary>
+    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId (0 = ninguém, o vento)|x|y</c>.</summary>
     StructureDamaged,
 
     /// <summary>#196: alguém começou um protótipo na bancada — payload: <c>npcId|cidadeId|etapa|x|y|minutos</c> (o lugar da montagem).</summary>
@@ -470,6 +470,28 @@ public enum WorldEventKind
     /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
     /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
     CrossingWentWrong,
+
+    /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
+    WindStorm,
+
+    /// <summary>#217: um morto voltou à vida por um poder — payload: <c>quemVoltouId|quemFezId|diasMorto|vínculos</c>.</summary>
+    DeadReturned,
+
+    /// <summary>#217: um herdeiro devolveu a parte de quem voltou, ou ficou com ela — payload: <c>quemVoltouId|herdeiroId|devolvido|herdado</c>.</summary>
+    EstateReclaimed,
+
+    /// <summary>#217: alguém percebeu um fantasma pela primeira vez — payload: <c>quemId|fantasmaId|como (viu, ouviu)</c>.</summary>
+    GhostNoticed,
+
+    /// <summary>#217: uma família deixou a casa assombrada — payload: <c>casaId|prédioId|fantasmaId</c>.</summary>
+    HouseAbandoned,
+
+    /// <summary>#217: um fantasma partiu — payload: <c>fantasmaId|como (prazo, libertado)|quemId (-1 se ninguém)</c>.</summary>
+    GhostDeparted,
+
+    /// <summary>#217: uma criança reconheceu um lugar ou uma pessoa de outra vida — payload:
+    /// <c>criançaId|quemFoiId|pessoaId (-1 = o lugar)|como (lugar, acolheu, estranhou)</c>.</summary>
+    PastLifeRecalled,
 
     /// <summary>#171: uma casa, uma parcela de terra ou uma cota de sócio mudou de dono — payload: <c>bem (casa, terra, cota)|id|deId|paraId|como
     /// (obra, venda, heranca, partida, penhora)|preço (na cota, a parte em décimos de milésimo)|cidadeId</c>; −1 = a comuna.</summary>
