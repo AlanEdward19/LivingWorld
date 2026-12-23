@@ -121,17 +121,34 @@ static func made_of(info: Dictionary, form: Dictionary, span: Vector2i) -> Dicti
 	return Forms.shape(shape_name, span, info.floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id))
 
 
+## A planta guardada do prédio ({cell, footprint, cells, box}); vazio se ainda não veio.
+func plan_of(id: int) -> Dictionary:
+	return _plans.get(id, {})
+
+
 ## #965: o que a altura de um prédio deve à forma dele, para saber que janela do vizinho ele cobre: {lo, span, height, made} (`made` vazio =
-## planta recortada, de parede inteira). O canteiro vale pela casa pronta: a janela que ela vai tapar não some a cada décimo da obra.
-static func stand(info: Dictionary, state: Dictionary) -> Dictionary:
+## planta recortada, de parede inteira) e de que ela saiu (`still`). O canteiro vale pela casa pronta: a janela que ela vai tapar não some a
+## cada décimo da obra. `plan` = `plan_of`, se já há: poupa medir a planta de novo.
+static func stand(info: Dictionary, state: Dictionary, plan: Dictionary = {}) -> Dictionary:
 	if info.footprint.is_empty():
 		return {}
-	var box := Rect2i(info.cell + info.footprint[0].cell, Vector2i.ONE)
-	for entry in info.footprint:
-		box = box.merge(Rect2i(info.cell + entry.cell, Vector2i.ONE))
+	var box: Rect2i
+	if not plan.is_empty() and plan.cell == info.cell and is_same(plan.footprint, info.footprint):
+		box = plan.box
+	else:
+		box = Rect2i(info.cell + info.footprint[0].cell, Vector2i.ONE)
+		for entry in info.footprint:
+			box = box.merge(Rect2i(info.cell + entry.cell, Vector2i.ONE))
+	var form := Dress.body_of(state)
 	var full: bool = info.footprint.size() == box.get_area()
 	return {"lo": box.position, "span": box.size, "height": info.floors * Grid.floor_height(), "plain": info.get("walls", []).is_empty(),
-		"made": made_of(info, Dress.body_of(state), box.size) if full else {}}
+		"made": made_of(info, form, box.size) if full else {}, "cell": info.cell, "footprint": info.footprint, "type": info.type, "style": form.style, "era": NpcLook.era}
+
+
+## A forma guardada (`stand`) ainda é a deste prédio? Poupa refazê-la a cada desenho.
+static func still(known: Dictionary, info: Dictionary, style: String) -> bool:
+	return not known.is_empty() and known.cell == info.cell and is_same(known.footprint, info.footprint) and known.type == info.type and known.style == style \
+		and known.height == info.floors * Grid.floor_height() and known.plain == info.get("walls", []).is_empty() and known.era == NpcLook.era
 
 
 ## Até onde o prédio `other` (`stand`) sobe no trecho da divisa em frente à janela: a parede, a empena e a espessura do telhado. Beiral
@@ -151,25 +168,57 @@ static func top_at(other: Dictionary, cell: Vector2i, out: Vector2i) -> float:
 	return maxf(top, other.height) if other.plain else top
 
 
-## As janelas que o vizinho tapa, por fora e por dentro da casa: [célula, lado] da divisa -> o primeiro andar com a janela livre (o peitoril
-## acima do vizinho). `beside` = `around` ou `near`; `stand_of` = id -> `stand` ({} = não se sabe: tapa todos).
-static func blind(info: Dictionary, beside: Dictionary, stand_of: Callable) -> Dictionary:
+## As janelas que o vizinho tapa, por fora e por dentro da casa: (célula, lado) da divisa, num `Vector4i` -> o primeiro andar com a janela
+## livre (o peitoril acima do vizinho). `beside` = `around` ou `near`; `stand_of` = id -> `stand` ({} = não se sabe: tapa todos); `cells` =
+## as células da casa, se já há (`plan_of`). O telhado só é medido célula a célula na empena em que o andar depende do ponto.
+static func blind(info: Dictionary, beside: Dictionary, stand_of: Callable, cells: Dictionary = {}) -> Dictionary:
 	var out := {}
 	if beside.is_empty():
 		return out
-	var cells := {}
-	for entry in info.footprint:
-		cells[info.cell + entry.cell] = true
+	if cells.is_empty():
+		cells = {}
+		for entry in info.footprint:
+			cells[info.cell + entry.cell] = true
+	var floors: int = info.floors
+	var whole := {} # (dono, lado) -> o primeiro andar livre naquele lado inteiro; -1 = muda de célula para célula
 	for cell: Vector2i in beside:
 		for side in SIDES:
 			if not cells.has(cell + side):
 				continue
-			var other: Dictionary = stand_of.call(beside[cell])
-			var free: int = info.floors
-			if not other.is_empty():
-				free = clampi(ceili((top_at(other, cell, side) - Grid.units(Grid.window_sill_meters)) / Grid.floor_height() - SLACK), 0, free)
-			out[[cell + side, -side]] = free
+			var face := Vector3i(beside[cell], side.x, side.y)
+			if not whole.has(face):
+				whole[face] = _free_side(stand_of.call(beside[cell]), side, floors)
+			var free: int = whole[face]
+			if free < 0:
+				free = _free_level(top_at(stand_of.call(beside[cell]), cell, side), floors)
+			out[Vector4i(cell.x + side.x, cell.y + side.y, -side.x, -side.y)] = free
 	return out
+
+
+static func _free_level(top: float, floors: int) -> int:
+	return clampi(ceili((top - Grid.units(Grid.window_sill_meters)) / Grid.floor_height() - SLACK), 0, floors)
+
+
+## O primeiro andar livre do lado `out` inteiro do prédio `other`, ou -1 se a empena o cobre mais num ponto que noutro.
+static func _free_side(other: Dictionary, out: Vector2i, floors: int) -> int:
+	if other.is_empty():
+		return floors
+	var made: Dictionary = other.made
+	if made.is_empty():
+		return _free_level(other.height, floors)
+	var low := 0.0
+	var high := 0.0
+	if made.form != "hipped": # de quatro quedas: o telhado desce até a parede em todos os lados
+		if (out.x != 0) == bool(made.axis_x):
+			high = made.rise
+		else: # o beiral: a altura é a da ponta do perfil (a malha gira: x -> z, z -> -x)
+			var before: bool = (out.y if made.axis_x else -out.x) < 0
+			low = made.profile[0 if before else made.profile.size() - 1].y
+			high = low
+	var base: float = made.wall_top + made.thick * (2.4 if made.form == "flat" else 1.0)
+	var least: float = other.height if other.plain else 0.0
+	var free := _free_level(maxf(base + low, least), floors)
+	return free if free == _free_level(maxf(base + high, least), floors) else -1
 
 
 ## `blind` direto da store, para a casa vista de dentro.

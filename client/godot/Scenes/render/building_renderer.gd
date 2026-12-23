@@ -143,19 +143,21 @@ var _blind: Dictionary = {}
 
 func _stand_of(id: int) -> Dictionary:
 	if not _stands.has(id) and _store != null and _store.buildings.has(id):
-		_stands[id] = PartyWalls.stand(_store.buildings[id], _store.building_states.get(id, {}))
+		_stands[id] = PartyWalls.stand(_store.buildings[id], _store.building_states.get(id, {}), _lots.plan_of(id))
 	return _stands.get(id, {})
 
 
 ## O prédio mudou de altura (andares, função)? Dos colados nele, refaz-se só quem ganha ou perde janela com isso.
 func _restand(info: Dictionary, state: Dictionary) -> void:
-	var now := PartyWalls.stand(info, state)
-	var before: Dictionary = _stands.get(int(info.id), now)
+	var before: Dictionary = _stands.get(int(info.id), {})
+	if PartyWalls.still(before, info, Dress.style_of(state)):
+		return
+	var now := PartyWalls.stand(info, state, _lots.plan_of(int(info.id)))
 	_stands[int(info.id)] = now
-	if before == now:
+	if before.is_empty() or (not now.is_empty() and before.lo == now.lo and before.height == now.height and before.plain == now.plain and before.made == now.made):
 		return
 	for id in _lots.around(int(info.id)).values():
-		if nodes.has(id) and _blind.has(id) and not _stale.has(id) and PartyWalls.blind(_blind[id][0], _lots.around(id), _stand_of) != _blind[id][1]:
+		if nodes.has(id) and _blind.has(id) and not _stale.has(id) and PartyWalls.blind(_blind[id][0], _lots.around(id), _stand_of, _lots.plan_of(id).get("cells", {})) != _blind[id][1]:
 			_stale[id] = true
 			_pending.append(id)
 
@@ -251,7 +253,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	dressed[int(info.id)] = signature(state, work)
 	_info_signature[int(info.id)] = info.hash()
 	_beside[int(info.id)] = _lots.around(int(info.id))
-	_blind[int(info.id)] = [info, PartyWalls.blind(info, _beside[int(info.id)], _stand_of)]
+	_blind[int(info.id)] = [info, PartyWalls.blind(info, _beside[int(info.id)], _stand_of, _lots.plan_of(int(info.id)).get("cells", {}))]
 	if not work.is_empty() and not info.footprint.is_empty():
 		var site := Site.make(info, work, Grid.floor_height())
 		PartyWalls.trim(site, _beside[int(info.id)])
@@ -828,7 +830,8 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma e de cor; o resto, a cor da função
 	var made := {} # #540: a forma do telhado e das paredes (vazio = planta recortada: uma pirâmide por célula)
 	if rectangular:
-		made = PartyWalls.made_of(info, form, span)
+		var known: Dictionary = _stands.get(int(info.id), {})
+		made = known.made.duplicate() if PartyWalls.still(known, info, form.style) else PartyWalls.made_of(info, form, span) # #965: a mesma já feita
 		made.flush = PartyWalls.flush(made, min_cell, span, beside, info.get("walls", []).is_empty())
 		if home:
 			roof_color = Forms.toned(made.roof, int(info.id), 1)
@@ -1007,8 +1010,8 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 					ends |= face_bit(Vector3(side.x, 0, side.y))
 		walls.append(AABB(Vector3(rect.position.x * Grid.CELL, 0, rect.position.y * Grid.CELL), size))
 		solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
-		var shared: bool = blind.has([inner, outward])
-		var free_level: int = blind.get([inner, outward], 0) # #965: abaixo dele, a janela está tapada pelo prédio colado
+		var free_level: int = blind.get(Vector4i(inner.x, inner.y, outward.x, outward.y), -1) # #965: abaixo dele, a janela está tapada pelo prédio colado
+		var shared := free_level >= 0
 		var back := Vector3(outward.x, 0, outward.y) * (Forms.SETBACK if shared and free_level < floors else 0.0)
 		_box(root, Vector3(size.x, wall_top, size.z) - back.abs(), center + Vector3(0, wall_top / 2.0, 0) - back / 2.0, wall_materials.get(material, wall_materials[0]))
 		_box(root, Vector3(size.x + 0.04, 0.12, size.z + 0.04), center + Vector3(0, 0.06, 0), trim, ends | BELOW, "Trim") # rodapé
@@ -1029,7 +1032,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 			_box(root, Vector3(size.x + 0.03, 0.1, size.z + 0.03), center + Vector3(0, wall_top - 0.05, 0), beam, ends | ABOVE, "Trim")
 		var on_gable: bool = not made.is_empty() and (outward.x != 0) == bool(made.axis_x)
 		var v := 0.0 if made.is_empty() else (center.z - corner.y - float(made.span) / 2.0 if made.axis_x else float(made.span) / 2.0 - (center.x - corner.x))
-		for level in range(free_level, floors):
+		for level in range(maxi(free_level, 0), floors):
 			var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
 			var lintel_y := level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane
 			if finish == "timber" and lintel_y > wall_top and lintel_y - pane < wall_top: # #575: a viga do beiral não cruza a janela do sótão

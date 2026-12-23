@@ -84,7 +84,7 @@ var _span := 0.0
 var _plans: Dictionary = {} ## nível -> {célula local: material} (a planta do motor, para saber se uma célula é parede)
 var _panels: Dictionary = {} ## nível -> [Rect2] painéis finos de parede (células absolutas) para a colisão do corpo (#226)
 var _view_dir := Vector3.ZERO
-var beside_of: Callable = func(_id: int) -> Dictionary: return {} ## #913: o palco liga: as janelas que os prédios colados tapam (`party_walls.gd`, `blind`: [célula absoluta, lado] -> primeiro andar livre)
+var beside_of: Callable = func(_id: int) -> Dictionary: return {} ## #913: o palco liga: as janelas que os prédios colados tapam (`party_walls.gd`, `blind`: (célula absoluta, lado) -> primeiro andar livre)
 var _beside: Dictionary = {} ## as da casa aberta, lidas uma vez ao abrir
 var _tint: Dictionary = {} ## célula local -> cor do piso do cômodo (#226: só apresentação: o cômodo e o tipo são do motor)
 var _paint_floor: Dictionary = {} ## #264: "andar|x|y" -> cor que o morador deu ao piso (o motor diz; o cliente só pinta)
@@ -680,7 +680,8 @@ func _add_window(parent: Node3D, panel: Dictionary, level: int, center: Vector2,
 	var outward: Vector2i = panel.get("outward", Vector2i.ZERO)
 	if outward == Vector2i.ZERO or Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) >= 0.5:
 		return []
-	if level < int(_beside.get([origin + Vector2i(panel.cell), outward], 0)):
+	var cell := origin + Vector2i(panel.cell)
+	if level < int(_beside.get(Vector4i(cell.x, cell.y, outward.x, outward.y), 0)):
 		return []
 	var pane := Grid.units(Grid.window_meters)
 	var thickness: float = size.x if outward.x != 0 else size.z
