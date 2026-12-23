@@ -512,6 +512,167 @@ func test_sitting_and_kneeling_on_the_bank() -> void:
 	app.queue_free()
 
 
+## Um morador novo no jogo, já com a sonda, de perto (`detail`) ou de longe.
+func _newcomer(view: Node, at: Vector2i, detail: bool) -> Node3D:
+	var actor := NpcActor.new()
+	view.npcs.add_child(actor)
+	actor.setup(9, at, IDLE, preload("res://Store/action_labels.gd").new())
+	actor.ground_zone = view.terrain.relief
+	actor.ground_probe = view.ground_at
+	actor.set_detail(detail)
+	return actor
+
+
+## Anda a rota do jogo até o fim e mais meio segundo. No ar, a altura é a do motor e o pé não procura o chão; nenhum quadro dá tranco
+## (`jump`: o que o corpo muda de altura num quadro além do que a rota muda); no fim, os pés no leito.
+func _travel(view: Node, actor: Node3D, info: Dictionary, name: String) -> void:
+	NpcActor.world_tick = 0.0
+	check(view.npcs._apply_route(actor, info), "%s: tem rota" % name)
+	var end: float = actor.walk.end_tick * 3600.0
+	var off := 0.0
+	var off_at := Vector3.ZERO
+	var jump := 0.0
+	var probed := 0
+	var aloft := 0
+	var over_bank := 0
+	var before := 0.0
+	var high := 0.0 # há quanto tempo está no ar
+	for i in int((end + 0.5) * 60.0):
+		NpcActor.world_tick = i / 60.0 / 3600.0
+		if actor.aloft and actor.walk.done: # o motor diz que pousou
+			view.npcs._lift(actor, {})
+		actor.advance(1.0 / 60.0)
+		var engine: float = actor.walk.position.y
+		var gap := actor.position.y - engine
+		jump = maxf(jump, absf(gap - before))
+		before = gap
+		high = high + 1.0 / 60.0 if engine > 0.0001 else 0.0
+		if high > 0.2:
+			aloft += 1
+			over_bank += 1 if view.terrain.relief.has(Grid.to_cell(actor.position)) else 0
+			probed += 1 if actor.probing() else 0
+			if absf(gap) > off:
+				off = absf(gap)
+				off_at = actor.position
+	check(aloft > 20 and over_bank > 5, "%s: passou no ar por cima da margem (%d e %d quadros)" % [name, aloft, over_bank])
+	check(off < 0.001, "%s: no ar, a altura é a do motor (até %.0f cm fora, em %s)" % [name, off * Grid.cell_meters * 100.0, off_at])
+	eq(probed, 0, "%s: no ar o pé não procura o chão" % name)
+	check(jump < 0.04, "%s: sem tranco (%.0f cm num quadro)" % [name, jump * Grid.cell_meters * 100.0])
+	var r := ClipProbe.probe(actor, func(p: Vector3) -> float: return _floor(view, p), [], true)
+	var near: float = 0.02 if actor._rig != null and actor._rig.active else 0.06 # de longe a perna não dobra: o corpo fica no mais alto da ladeira sob ele
+	check(_floor(view, actor.position) < -0.05 and float(r.floor_m) <= 0.0 and float(r.gap_m) <= near,
+		"%s: acaba com os pés no leito (vão %.1f cm, dentro %.1f cm)" % [name, float(r.gap_m) * 100.0, float(r.floor_m) * 100.0])
+
+
+## #698: quem viaja voando cruza a margem na altura do motor e pousa dentro da água; e quem passa por cima de um telhado junto dela desce
+## até ela. A sonda só olha x e z: puxava os dois para o chão num quadro.
+func test_a_flight_and_a_roof_beside_the_water_keep_the_height_of_the_engine() -> void:
+	NpcActor.frozen = false
+	var app = await _app()
+	var view = app.world_view
+	for detail in [true, false]:
+		var over: Array = [Vector2i(8, 2), Vector2i(8, 2), Vector2i(8, 3), Vector2i(8, 4), Vector2i(8, 5), Vector2i(8, 6), Vector2i(8, 7), Vector2i(8, 8), Vector2i(8, 7), Vector2i(8, 6), Vector2i(8, 5), Vector2i(8, 5)]
+		var flier := _newcomer(view, over[0], detail)
+		_travel(view, flier, {"id": 9, "cell": over[0], "aloft": true, "power": {"air": {"kind": "flight", "route": over, "start": 0.0, "end": 9000.0,
+			"route_heights": [0.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 0.0]}}}, "voo, rig=%s" % detail)
+		flier.free()
+		var roof: Array = [Vector2i(8, 2), Vector2i(8, 3), Vector2i(8, 4), Vector2i(8, 5)]
+		var walker := _newcomer(view, roof[0], detail)
+		_travel(view, walker, {"id": 9, "cell": roof[0], "route": roof, "route_over": [1, 2], "departed": 0.0, "arrival": 5.0 / 3600.0}, "telhado, rig=%s" % detail)
+		walker.free()
+	NpcActor.world_tick = 0.0
+	app.queue_free()
+
+
+## O sinal vem do motor (`power.air`), pela mensagem e pelo retrato novo, e quem deixa de voar volta a pisar no chão.
+func test_the_engine_says_who_is_in_the_air_over_the_water() -> void:
+	NpcActor.frozen = false
+	var app = await _app()
+	var view = app.world_view
+	var actor = view.npc_nodes[7]
+	var npc := {"id": {"value": 7}, "location": {"x": 8, "y": 5}, "currentAction": 2, "city": {"value": "city-a"}}
+	for kind in ["flight", "leap", "tether", ""]:
+		npc["power"] = {"manifested": true, "charge": 0.0, "energy": 5, "energyMax": 5, "casts": []}
+		if kind != "":
+			npc.power["air"] = {"kind": kind, "height": 3.0, "startMs": 0, "endMs": 9000, "apex": 3.0}
+		app.stream.delta_applied.emit(preload("res://tests/test_street_life.gd").delta(11, {"npcUpserts": [npc]}))
+		eq(actor.aloft, kind != "", "power.air '%s' chega ao boneco" % kind)
+		actor.clear_route()
+		actor._t = 1.0
+		actor.position = Grid.to_world(Vector2i(8, 5))
+		for i in 30:
+			actor.advance(1.0 / 60.0)
+		check(absf(actor.position.y) < 0.001 if kind != "" else actor.position.y < -0.05, "'%s': altura %.3f" % [kind, actor.position.y])
+	app.queue_free()
+
+
+## As poses de poder com os pés no chão (a aterrissagem, a carga, o disparo) na ladeira da margem: cada pé acha o chão dele. Elas põem os pés
+## por conta própria e entravam até 6 cm na margem. A arrancada corre (tira os dois pés do chão): dela só se cobra não entrar.
+func test_the_power_poses_on_foot_stand_on_the_bank() -> void:
+	const Poses := preload("res://Scenes/power/power_poses.gd")
+	NpcActor.frozen = false
+	var app = await _app()
+	var view = app.world_view
+	for pose in Poses.NAMES.filter(func(name): return not name in Poses.AIRBORNE):
+		for z in [4.8, 5.1, 5.3, 5.5, 5.8]:
+			for turn in 4:
+				var actor := _newcomer(view, Vector2i(8, 5), true)
+				actor.position = Vector3(8.5, 0, z)
+				actor.rotation.y = turn * PI / 2.0
+				actor.power = preload("res://Scenes/power/power_body.gd").new(actor)
+				for i in 30:
+					actor.power.strike_pose(pose)
+					actor.power.step(1.0 / 60.0)
+					actor.advance(1.0 / 60.0)
+				var r := ClipProbe.probe(actor, func(p: Vector3) -> float: return _floor(view, p), [], true)
+				check(float(r.floor_m) <= 0.0 and (pose == "dash" or float(r.gap_m) <= 0.02), "%s em z=%.1f virado %d: dentro %.1f cm (%s), vão %.1f cm" % [
+					pose, z, turn * 90, float(r.floor_m) * 100.0, r.floor_part, float(r.gap_m) * 100.0])
+				actor.free()
+	app.queue_free()
+
+
+## O corpo do jogador (e o salto e a amarra) sobe só no desenho (`PowerBody.lift`): por cima da margem a base não desce; ao pousar na água os
+## pés vão ao leito sem tranco, com o mundo andando ou em pausa.
+func test_the_body_of_the_player_flies_level_over_the_bank_and_lands_in_the_water() -> void:
+	NpcActor.frozen = false
+	var app = await _app()
+	var view = app.world_view
+	var floor_y := func(p: Vector3) -> float: return _floor(view, p)
+	var actor := _newcomer(view, Vector2i(8, 3), true)
+	actor.driven = true
+	actor.power = preload("res://Scenes/power/power_body.gd").new(actor)
+	for paused in [false, true]:
+		actor.set_fine(Vector2(8.5, 3.5))
+		for i in 30:
+			actor.advance(1.0 / 60.0)
+		actor.aloft = true
+		actor.power.lift = 2.0
+		actor.power.strike_pose("hover")
+		var low := 0.0
+		for i in 120:
+			actor.set_fine(Vector2(8.5, 3.5 + i / 60.0))
+			actor.advance(1.0 / 60.0)
+			low = minf(low, actor.position.y)
+		check(low > -0.001, "no ar a base fica no plano (desceu %.0f cm)" % (-low * Grid.cell_meters * 100.0))
+		actor.aloft = false
+		actor.power.lift = 0.0
+		actor.power.strike_pose("")
+		NpcActor.frozen = paused
+		var jump := 0.0
+		var last: float = actor.position.y
+		for i in 60:
+			actor.advance(1.0 / 60.0)
+			jump = maxf(jump, absf(actor.position.y - last))
+			last = actor.position.y
+		check(paused or jump < 0.04, "pousa sem tranco (%.0f cm num quadro)" % (jump * Grid.cell_meters * 100.0))
+		check(actor.position.y < -0.05, "pousa no leito, em pausa=%s (%.3f)" % [paused, actor.position.y])
+		if not paused:
+			var r := ClipProbe.probe(actor, floor_y, [], true)
+			check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "os pés no leito (vão %.1f cm, dentro %.1f cm)" % [float(r.gap_m) * 100.0, float(r.floor_m) * 100.0])
+	NpcActor.frozen = false
+	app.queue_free()
+
+
 ## Mapa sem rio: nada de relevo, tudo no plano, e a trilha inteira desenhada.
 func test_a_map_without_a_river_stays_flat() -> void:
 	NpcActor.frozen = false
