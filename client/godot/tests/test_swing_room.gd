@@ -271,26 +271,22 @@ func test_with_the_world_held_who_works_stays_put_and_turned() -> void:
 	var one_x := 1.0 / 3600.0
 	var view := _view([Vector2i(7, 3)], "Lavrador", BODIES[0], Vector3(0, 0, 1))
 	var actor = view.npcs.nodes[20]
-	view.npcs.clock.server_at = view.npcs.clock.tick
-	view.npcs.clock.rate = one_x * 0.001
+	actor.set_detail(true)
+	NpcActor.world_rate = one_x * 0.001
 	actor.set_spread(actor.spread + Vector3(0.2, 0, 0), 1.0) # um passo dentro da célula ainda por andar
 	for i in 30:
-		view.npcs.advance(1.0 / 60.0, actor.position, 40.0, false, false)
-		actor.pose_now()
+		actor.advance(1.0 / 60.0) # direto no boneco: o LOD da pose do renderizador depende da câmera que houver
+	check(actor.is_moving(), "o passo ficou no meio")
 	eq(actor._last_effective, "idle", "no meio do passo: de pé, sem golpear fora do lugar")
-	view.npcs.clock.rate = one_x
-	view.npcs.clock.server_at = view.npcs.clock.tick
+	NpcActor.world_rate = one_x
 	view.npcs._respread(actor.cell)
 	for i in 300:
-		view.npcs.advance(1.0 / 60.0, actor.position, 40.0, false, false)
-		actor.pose_now()
+		actor.advance(1.0 / 60.0)
 	check(not actor.is_moving() and actor._last_effective == "work", "o mundo anda: chegou e trabalha (%s)" % actor._last_effective)
-	view.npcs.clock.server_at = view.npcs.clock.tick
-	view.npcs.clock.rate = one_x * 0.001
+	NpcActor.world_rate = one_x * 0.001
 	var at: Vector3 = actor.position
 	for i in 120:
-		view.npcs.advance(1.0 / 60.0, actor.position, 40.0, false, false)
-		actor.pose_now()
+		actor.advance(1.0 / 60.0)
 	eq(actor.position, at, "mundo seguro: não sai do lugar")
 	eq(actor._last_effective, "work", "e segue no trabalho")
 	check(not is_nan(actor.work_yaw) and absf(angle_difference(actor.rotation.y, actor.work_yaw)) < NpcActor.WORK_ALIGNED, "virado para onde o golpe cabe (%.2f / %.2f)" % [actor.rotation.y, actor.work_yaw])
