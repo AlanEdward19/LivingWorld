@@ -21,7 +21,7 @@ internal static class SnapshotTreeDiff
     /// cru, e o codec só vê a árvore lógica, a mesma que o diff sobre <see cref="JsonNode"/> montava (#156).</summary>
     public static void Diff(
         IReadOnlyList<KeyValuePair<string, JsonElement>> current, SnapshotFingerprint baseline, IReadOnlySet<long>? dirtyNpcIds,
-        PooledBufferWriter output, IReadOnlyList<CachedProperty?>? cached = null)
+        PooledBufferWriter output, IReadOnlyList<CachedProperty?>? cached = null, SnapshotWorkMeter? meter = null)
     {
         using var sections = new DiffSections();
         for (int i = 0; i < current.Count; i++)
@@ -38,6 +38,8 @@ internal static class SnapshotTreeDiff
                 sections.Props.WritePropertyName(name);
                 WriteRaw(sections.Props, value);
             }
+
+            meter?.Add(name, JsonMarshal.GetRawUtf8Value(value).Length + sections.TakeWritten()); // comparou tudo, escreveu o que mudou
         }
 
         // #290: propriedade opcional que a base tinha e o mundo de agora omite (nula: "OpeningPassMs" depois do 1º tick): sem isto a base a mantinha ao aplicar. Vai como nulo, que o leitor lê como ausente.
@@ -371,6 +373,8 @@ internal static class SnapshotTreeDiff
                 _writers[i] = new Utf8JsonWriter(_buffers[i], WorldJsonCapture.WriterOptions);
                 if (i < SectionCount) _writers[i].WriteStartObject();
             }
+
+            TakeWritten();
         }
 
         public Utf8JsonWriter Entities => _writers[0];
@@ -380,6 +384,18 @@ internal static class SnapshotTreeDiff
         public Utf8JsonWriter Order => _writers[4];
         public Utf8JsonWriter Moved => _writers[5];
         public int MovedCount { get; set; }
+
+        private long _taken;
+
+        /// <summary>Bytes que entraram no diff desde a última chamada (o rascunho não conta: vira seção ao ser aceito).</summary>
+        public long TakeWritten()
+        {
+            long total = 0;
+            for (int i = 0; i < SectionCount; i++) total += _writers[i].BytesCommitted + _writers[i].BytesPending;
+            long delta = total - _taken;
+            _taken = total;
+            return delta;
+        }
 
         /// <summary>Rascunho de uma entrada (array de entidades ou objeto de chaves) que só entra se não ficar vazia.</summary>
         public Utf8JsonWriter Scratch()
@@ -496,8 +512,7 @@ internal sealed class SnapshotFingerprint
         {
             var (name, value) = tree[i];
             var artifacts = cached?[i];
-            object print = artifacts?.Print ?? PrintProperty(value);
-            if (artifacts is not null) artifacts.Print = print;
+            object print = artifacts is null ? PrintProperty(value) : artifacts.PrintOr(PrintProperty);
             switch (print)
             {
                 case EntityPrints entities: result.Entities[name] = entities; break;
