@@ -13,7 +13,7 @@ public sealed class Household
 {
     private static long s_locationVersion = 1;
 
-    /// <summary>#353: contador monotônico, de todo o processo, incrementado quando uma casa nasce ou muda de célula. Serve só para
+    /// <summary>#353: contador monotônico, de todo o processo, incrementado quando uma casa nasce, muda de célula ou de cidade. Serve só para
     /// invalidar caches derivados de onde as casas estão (o índice de células com casa de <c>WorldState</c>), como
     /// <c>Building.LayoutVersion</c>.</summary>
     public static long LocationVersion => Volatile.Read(ref s_locationVersion);
@@ -162,7 +162,11 @@ public sealed class Household
 
     /// <summary>Muda a cidade do household — mesmo SPEC_DEVIATION de
     /// <see cref="Npc.JoinCity"/>: sem lista de membros a limpar, um único mutador basta.</summary>
-    public void JoinCity(CityId city) => City = city;
+    public void JoinCity(CityId city)
+    {
+        City = city;
+        TouchLocationVersion();
+    }
 
     /// <summary>Muda a cidade e fixa a residência estável do household no novo assentamento.</summary>
     public void JoinCity(CityId city, CellCoord residence)
@@ -175,7 +179,7 @@ public sealed class Household
     /// <summary>Redireciona origem/destino de migração quando uma cidade é absorvida.</summary>
     public void ReplaceCityReference(CityId from, CityId to)
     {
-        if (City == from) City = to;
+        if (City == from) { City = to; TouchLocationVersion(); }
         if (PendingRelocationCity == from) PendingRelocationCity = to;
         if (PendingRelocationCity == City) PendingRelocationCity = null;
     }
@@ -188,6 +192,7 @@ public sealed class Household
     public void CompleteRelocation(CityId destination)
     {
         City = destination;
+        TouchLocationVersion();
         PendingRelocationCity = null;
     }
 
