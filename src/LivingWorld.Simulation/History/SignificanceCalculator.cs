@@ -20,6 +20,11 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
+            [WorldEventKind.AsteroidImpact] = 1.0,
+            [WorldEventKind.HouseDestroyed] = 0.6,
+            [WorldEventKind.GridFailure] = 0.8,
+            [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.AspirationFormed] = 0.1, // #148: querer é da vida de todo dia; o desfecho é da biografia
             [WorldEventKind.AspirationEnded] = 0.7, // uma pessoa só: abaixo disto o fato não passa do limiar do cenário
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f

@@ -62,10 +62,17 @@ public enum LifeEventKind : byte
 
     /// <summary>#259: uma interação social vivida (o impacto vem do catálogo social do cenário; <c>Other</c> é a outra pessoa).</summary>
     Social = 38,
+
+    /// <summary>#688: viu no céu o que não explica: eclipse, cometa, aurora, estrela nova (impacto em <c>Cosmos.Events.Omens</c>).</summary>
+    SkySign = 39,
+
+    /// <summary>#688: sentiu cair o que veio do céu (impacto em <c>Cosmos.Events.Omens.Struck</c>).</summary>
+    SkyStruck = 40,
+
     /// <summary>#148: alcançou o que queria da vida (orgulho).</summary>
-    AspirationAchieved = 39,
+    AspirationAchieved = 41,
     /// <summary>#148: desistiu do que queria da vida (frustração).</summary>
-    AspirationAbandoned = 40,
+    AspirationAbandoned = 42,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),
