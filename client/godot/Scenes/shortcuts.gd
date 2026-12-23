@@ -59,7 +59,7 @@ static func handle(app, event: InputEvent) -> void:
 	if _guide(app) != null and _guide(app).handle_enter(event): # #618: Enter passa o passo do guia só se nenhuma janela o quis antes
 		return
 	if app.player_mode and event is InputEventKey and event.pressed and PlayPrefs.is_key(event, "strike"):
-		if app.player_hud.is_active and not app.modal.active and not app.player_hud.typing():
+		if app.player_hud.is_active and not app.player_hud.body_keys_off():
 			app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (Shift+clique também)
 		return
 	if app.player_mode and event is InputEventKey and event.pressed and not event.keycode in PLAYER_KEYS:

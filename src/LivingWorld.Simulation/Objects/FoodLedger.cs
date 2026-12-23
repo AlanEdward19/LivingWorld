@@ -56,6 +56,9 @@ public sealed class GroceryTrip
 
     /// <summary>#349: a ida é à feira (<see cref="LivingWorld.Domain.Objects.FairRun"/>), ou é para comer fora (<c>Meal</c>: o motivo, <c>empty</c>, <c>time</c>, <c>tired</c> ou <c>order</c>).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Fair { get; set; }
+
+    /// <summary>#788: a barraca da feira em que a pessoa vai parar (a mais vazia na hora dela, <see cref="FairGround.Pick"/>); nulo fora da feira e na ida gravada antes: vale a conta pelo id.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Stall { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Meal { get; set; }
 
     /// <summary>#349: para quem é a refeição trazida, quando o dinheiro não deu para todos os que ficaram com fome.</summary>

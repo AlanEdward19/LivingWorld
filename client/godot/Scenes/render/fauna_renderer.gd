@@ -10,6 +10,7 @@ extends Node3D
 const Palette := preload("res://Scenes/render/palette.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
+const Water := preload("res://Scenes/render/water_renderer.gd")
 
 ## espécie -> [forma, cor, escala]. Fora da tabela: forma e cor pelo nome (estável).
 const SPECIES := {
@@ -34,6 +35,7 @@ const JUMP := 3.0 ## acima disso (em células) não desliza: aparece no lugar
 
 var store
 var bounds_filter := Rect2i()
+var ground_at := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var positions: Dictionary = {} ## id do animal -> Vector3
 var group_positions: Dictionary = {} ## "espécie:região" -> Vector3
 var _multis: Dictionary = {} ## forma -> MultiMeshInstance3D
@@ -107,6 +109,17 @@ func _init() -> void:
 	add_child(_labels)
 
 
+## #611: o ponto onde o bicho pisa: no rio, o leito; onde a água passaria do meio do corpo dele, ele nada (o pato, o coelho).
+func _grounded(at: Vector3, look: Array) -> Vector3:
+	var y: float = ground_at.call(at) if ground_at.is_valid() else NAN
+	if is_nan(y):
+		return Vector3(at.x, 0.0, at.z)
+	if y < Water.LEVEL:
+		var body: AABB = _multis[look[0]].multimesh.mesh.get_aabb()
+		y = maxf(y, Water.LEVEL - body.get_center().y * float(look[2]))
+	return Vector3(at.x, y, at.z)
+
+
 ## Animais e bandos visíveis no escopo: [{form, transform, color}].
 func _instances() -> Array:
 	var out: Array = []
@@ -118,12 +131,13 @@ func _instances() -> Array:
 			continue
 		var look := look_of(String(animal.species))
 		var jitter := Vector3(fmod(float(id) * 0.37, 1.0) - 0.5, 0, fmod(float(id) * 0.61, 1.0) - 0.5) * 0.5
-		var at := Grid.to_world(animal.cell) + jitter
+		var at := _grounded(Grid.to_world(animal.cell) + jitter, look)
 		var lean: float = 0.85 if int(animal.energy) < 30 else 1.0
 		var yaw: float = _yaw.get(int(id), float(id % 8) * PI / 4.0)
 		var from: Vector3 = drawn.get(int(id), at)
-		if from.distance_to(at) > 0.01 and from.distance_to(at) <= JUMP: # andou uma ou poucas células: desliza até lá
-			moving[int(id)] = {"from": from, "to": at, "t": 0.0}
+		var gone := Vector2(at.x - from.x, at.z - from.z).length()
+		if gone > 0.01 and gone <= JUMP: # andou uma ou poucas células: desliza até lá
+			moving[int(id)] = {"from": from, "to": at, "t": 0.0, "look": look}
 			yaw = atan2(at.x - from.x, at.z - from.z)
 			_yaw[int(id)] = yaw
 		else:
@@ -139,8 +153,9 @@ func _instances() -> Array:
 		var center := Grid.to_world(group.cell)
 		for n in mini(int(group.count), GROUP_SHOWN):
 			var angle := float(n) * TAU / GROUP_SHOWN + float(absi(hash(key)) % 10)
-			var at := center + Vector3(cos(angle), 0, sin(angle)) * (0.0 if n == 0 else 0.55)
-			out.append({"form": look[0], "transform": Transform3D(Basis(Vector3.UP, angle).scaled(Vector3.ONE * float(look[2]) * 1.4), at),
+			var size := float(look[2]) * 1.4
+			var at := _grounded(center + Vector3(cos(angle), 0, sin(angle)) * (0.0 if n == 0 else 0.55), [look[0], look[1], size])
+			out.append({"form": look[0], "transform": Transform3D(Basis(Vector3.UP, angle).scaled(Vector3.ONE * size), at),
 				"color": look[1]})
 		group_positions[key] = center + Vector3(0, 0.5, 0)
 	return out
@@ -200,7 +215,7 @@ func step(delta: float) -> void:
 	for id in moving.keys():
 		var glide: Dictionary = moving[id]
 		glide.t = minf(1.0, float(glide.t) + delta / GLIDE)
-		var at: Vector3 = Vector3(glide.from).lerp(glide.to, smoothstep(0.0, 1.0, float(glide.t)))
+		var at := _grounded(Vector3(glide.from).lerp(glide.to, smoothstep(0.0, 1.0, float(glide.t))), glide.look)
 		drawn[id] = at
 		positions[id] = at + Vector3(0, 0.3, 0)
 		var slot = _slots.get(id)
