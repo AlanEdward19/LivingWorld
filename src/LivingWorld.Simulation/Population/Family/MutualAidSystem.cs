@@ -59,7 +59,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             if (count == 0) continue;
 
             if (waterByHand && WaterErrand.MustAsk(world, household)) AskForWater(world, ctx, household, AliveMembers(world, household, count), day);
-            bool scarce = household.Stock.GetValueOrDefault(food) + LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household) < count * NeedyStockDays // #360: o arroz e feijão da despensa é comida
+            bool scarce = economy.FoodIn(household.Stock) + LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household) < count * NeedyStockDays // #360: o arroz e feijão da despensa é comida
                           || household.Stock.GetValueOrDefault(water) < count * NeedyStockDays;
             if (scarce) Attend(world, ctx, household, count, unitPrice, dailyCostPerPerson, day, food, water);
         }

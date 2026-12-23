@@ -1,3 +1,5 @@
+using LivingWorld.Domain.Invention;
+
 namespace LivingWorld.Domain.Cosmos;
 
 // Parte de CosmosValidation — eventos, vida e viagens.
@@ -8,7 +10,7 @@ public static partial class CosmosValidation
         ?? Showers(e.Showers) ?? Impacts(e.Impacts) ?? Storms(e.Storms)
         ?? In("Events.Supernovae.PerCentury", e.Supernovae.PerCentury, 0, 1000) ?? In("Events.Supernovae.AbsoluteMagnitude", e.Supernovae.AbsoluteMagnitude, -25, 0)
         ?? In("Events.Supernovae.ExtinctionPer1000Ly", e.Supernovae.ExtinctionPer1000Ly, 0, 100) ?? In("Events.Supernovae.FadePerDay", e.Supernovae.FadePerDay, 1e-4, 10)
-        ?? Ends(e.Ends) ?? Omens(e.Omens) ?? Voyages(e.Voyages);
+        ?? Ends(e.Ends) ?? Flight(e.Flight) ?? Falls(e.Falling) ?? Omens(e.Omens) ?? Voyages(e.Voyages);
 
     private static string? Ids<T>(string at, IReadOnlyList<T> items, Func<T, string> id)
     {
@@ -105,6 +107,18 @@ public static partial class CosmosValidation
         }
         return null;
     }
+
+    private static string? Flight(ExodusRules x) =>
+        In("Events.Exodus.PerEnd", x.PerEnd, 0, 100) ?? In("Events.Exodus.AgeYears", x.AgeYears, 0, 100) ?? In("Events.Exodus.AgingAboard", x.AgingAboard, 0, 1)
+        ?? In("Events.Exodus.AimErrorKm", x.AimErrorKm, 0, 1000) ?? In("Events.Exodus.CapsuleLifeHours", x.CapsuleLifeHours, 1, 1e9)
+        ?? (x.Capsule?.Any(p => !Enum.IsDefined(p.Shape) || p.LengthMm < 1 || p.WidthMm < 1 || p.HeightMm < 1 || p.WallMm < 0) == true ? "Events.Exodus.Capsule: forma ou medida inválida" : null)
+        ?? (x.Capsule is { Count: 0 or > Design.MaxParts } ? $"Events.Exodus.Capsule: de 1 a {Design.MaxParts} peças" : null) ?? In("Events.Exodus.RescueBond", x.RescueBond, 0, 100)
+        ?? In("Events.Exodus.MuscleByGravity", x.MuscleByGravity, 0, 1) ?? In("Events.Exodus.HeightByGravity", x.HeightByGravity, -0.5, 0)
+        ?? In("Events.Exodus.Interfertility", x.Interfertility, 0, 1);
+
+    private static string? Falls(FallRules x) =>
+        In("Events.Falls.SeenKm", x.SeenKm, 0, 1000) ?? In("Events.Falls.NoticeKm", x.NoticeKm, 0, 1000) ?? In("Events.Falls.GoChance", x.GoChance, 0, 1)
+        ?? In("Events.Falls.WillWeight", x.WillWeight, 0, 1) ?? In("Events.Falls.BusyShare", x.BusyShare, 0, 1);
 
     private static string? Voyages(IReadOnlyList<VoyageSpec> voyages)
     {
