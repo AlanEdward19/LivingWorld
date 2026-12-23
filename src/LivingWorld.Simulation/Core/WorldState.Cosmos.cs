@@ -20,7 +20,11 @@ public sealed partial class WorldState
 
     /// <summary>A leitura do universo deste mundo, feita na primeira pergunta (derivada: fora do snapshot e do hash). Nula sem o bloco.</summary>
     internal CosmosWorld? Cosmos => CosmosRules is null ? null
-        : _cosmos ??= new CosmosWorld(CosmosRules, CosmosSeed, (ClimateRules.Weather ?? LivingWorld.Domain.Climate.WeatherRules.Default).PlanetOrDefault(), Calendar);
+        : _cosmos ??= new CosmosWorld(CosmosRules, CosmosSeed, (ClimateRules.Weather ?? LivingWorld.Domain.Climate.WeatherRules.Default).PlanetOrDefault(), Calendar, Place.LongitudeDeg);
+
+    /// <summary>#311: onde o mundo está no planeta (derivado: fora do snapshot e do hash).</summary>
+    internal LivingWorld.Simulation.Climate.WorldPlace Place => _place ??= LivingWorld.Simulation.Climate.WorldPlace.Of(ClimateRules, Map.Seed);
+    private LivingWorld.Simulation.Climate.WorldPlace? _place;
 
     /// <summary>A poeira no ar, o apagão e até onde a agenda do céu foi feita. Nulo sem o bloco: omitido do snapshot e do hash.</summary>
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

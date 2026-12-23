@@ -32,6 +32,7 @@ public static class PlayerDiary
     private static readonly IReadOnlySet<PlayerCommandKind> Deeds = new HashSet<PlayerCommandKind>
     {
         PlayerCommandKind.Act, PlayerCommandKind.Interact, PlayerCommandKind.Strike, PlayerCommandKind.Persuade, PlayerCommandKind.Sleep,
+        PlayerCommandKind.UsePower, PlayerCommandKind.Form,
     };
 
     /// <summary>As últimas <see cref="Max"/> linhas, da mais nova para a mais velha. <paramref name="controlledSinceMs"/>: quando o
