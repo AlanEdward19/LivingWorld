@@ -20,6 +20,7 @@ public class PackBlockCoverageTests
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
         ["Multiverse"] = new("""{"Incursions":{"Causes":[{"Id":"sino","Name":"O sino partido","Kind":"Order","Force":0.4}],"Relief":{"StudyMax":0.5}}}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
+        ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
         ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CultureIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["LocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),
