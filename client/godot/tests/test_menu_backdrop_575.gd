@@ -601,6 +601,17 @@ func test_leaving_the_title_gives_everything_back() -> void:
 	check(after[3] - before[3] < 400000, "memória: %d bytes a mais em 4 visitas" % (after[3] - before[3]))
 
 
+## #982: o céu do fundo recebe a estação do chão do lugar e a cor do rio que sai do mapa.
+func test_the_sky_gets_the_season_of_the_ground() -> void:
+	var backdrop := _backdrop()
+	var ground: ShaderMaterial = backdrop.stage.terrain.ground_material
+	check(not backdrop.stage.season.is_empty(), "o chão disse a estação")
+	for key in ["tint_scale", "tint_offset", "water"]:
+		check(ground.get_shader_parameter(key) != null, "%s no chão" % key)
+		eq(backdrop.sky.material.get_shader_parameter(key), ground.get_shader_parameter(key), key)
+	backdrop.free()
+
+
 func test_screen_scale_returns_when_the_menu_leaves() -> void:
 	tree.root.scaling_3d_scale = 0.75
 	var backdrop := _backdrop()

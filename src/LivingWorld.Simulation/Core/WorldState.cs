@@ -361,13 +361,20 @@ public sealed partial class WorldState
 
     // Índice derivado de _relationships: alvos (To) de cada From, ordenados por To. Permite ler as
     // relações de um NPC em O(grau) em vez de varrer o dicionário inteiro (crescia ~O(n²) com os anos).
-    private readonly Dictionary<NpcId, List<NpcId>> _relationshipTargetsByFrom = [];
+    // #525 (custo): um dicionário por dono, não três: a 10 mil cada consulta é uma espera de memória. Derivado, fora do snapshot e dos hashes.
+    private readonly Dictionary<NpcId, OwnedRelationships> _relationshipsByFrom = [];
 
-    // Carimbo de versão das relações de cada dono (derivado): invalida só os caches daquele dono.
-    private readonly Dictionary<NpcId, RelationshipAxesStamp> _relationshipStampByFrom = [];
+    /// <summary>As relações de um dono: os alvos em ordem de id, as relações (mesmo índice = mesma relação) e o carimbo de versão, que invalida só os caches dele. Sem relação, as listas
+    /// ficam vazias e o carimbo segue contando.</summary>
+    private sealed class OwnedRelationships(long versionFloor)
+    {
+        public readonly List<NpcId> Targets = new(8);
+        public readonly List<Relationship> Relations = new(8);
+        public readonly RelationshipAxesStamp Stamp = new(versionFloor);
+    }
 
-    // Paralelo a _relationshipTargetsByFrom (mesmo índice = mesma relação). Derivado, fora do snapshot e dos hashes.
-    private readonly Dictionary<NpcId, List<Relationship>> _relationshipsByFrom = [];
+    // #525: a maior versão de um dono que já saiu do índice. O carimbo novo parte dela: quem volta do agregado com o mesmo id nunca repete uma versão que uma resposta guardada conhece. Só sobe
+    private long _relationshipVersionFloor;
 
     private readonly List<Npc> _npcs;
     private readonly Dictionary<NpcId, Npc> _npcById;
@@ -744,8 +751,7 @@ public sealed partial class WorldState
         foreach (var (key, relationship) in _relationships)
         {
             _relationshipOrder.Append(key, relationship);
-            IndexRelationshipTarget(key, relationship);
-            AttachRelationshipStamp(key, relationship);
+            IndexRelationship(key, relationship);
         }
         _cities = (cities ?? []).ToList();
         _cityById = ToLookup(_cities, c => c.Id);

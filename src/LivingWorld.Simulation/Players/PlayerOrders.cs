@@ -52,7 +52,7 @@ public static class PlayerOrders
         if (!world.FindNpc(buyer.Head)!.TryDebitWallet(new Money(price)).IsSuccess)
             return Result<long>.Fail($"{PlayerCommands.Conflict} quem compra não tem o preço");
         seller.CreditWallet(new Money(price));
-        buyer.MoveIn(house.Id, home.Location);
+        world.MoveHousehold(buyer, house.Id, home.Location);
         home.Evict(ctx.CurrentTick); // sem teto, como no despejo: dorme onde estiver até achar vaga
         Objection(world, ctx, seller, harm);
         ctx.LogEvent(WorldEventKind.HouseSold, string.Create(CultureInfo.InvariantCulture,

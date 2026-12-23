@@ -379,6 +379,9 @@ public static class WorldSnapshot
         rehydrated.RestorePossession( // AD-197f: ausente = ninguém estranhou ninguém
             node.TryGetPropertyValue("Possession", out var possessionNode) && possessionNode is not null
                 ? possessionNode.Deserialize<LivingWorld.Simulation.Players.PossessionLedger>(JsonOptions) : null);
+        rehydrated.RestoreAfterlife( // #217: ausente = ninguém pode voltar, assombra ou lembra de outra vida
+            node.TryGetPropertyValue("Afterlife", out var afterlifeNode) && afterlifeNode is not null
+                ? afterlifeNode.Deserialize<LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeLedger>(JsonOptions) : null);
         rehydrated.RestoreReturnNews( // #63: ausente = nenhuma notícia de volta corre
             node.TryGetPropertyValue("ReturnNews", out var returnNewsNode) && returnNewsNode is not null
                 ? returnNewsNode.Deserialize<LivingWorld.Simulation.Players.ReturnNewsLedger>(JsonOptions) : null);
@@ -437,6 +440,9 @@ public static class WorldSnapshot
                 ? nameLabelsNode.Deserialize<Dictionary<string, LivingWorld.Domain.Naming.NameLabel>>(JsonOptions) : null);
         rehydrated.RestoreOpeningPass( // #290: ausente = o mundo já andou
             node.TryGetPropertyValue("OpeningPassMs", out var openingNode) && openingNode is not null ? openingNode.Deserialize<long>(JsonOptions) : null);
+        rehydrated.UsePeriodRules( // #910: ausente = período sem mudança declarada, ou save antigo
+            node.TryGetPropertyValue("PeriodRules", out var periodRulesNode) && periodRulesNode is not null
+                ? periodRulesNode.Deserialize<List<LivingWorld.Simulation.Periods.PeriodTransformationRule>>(JsonOptions) : null);
         rehydrated.RestoreMultiverse( // #690: ausente = mundo sem multiverso
             node.TryGetPropertyValue("Multiverse", out var multiverseNode) && multiverseNode is not null
                 ? multiverseNode.Deserialize<LivingWorld.Simulation.Multiverse.MultiverseState>(JsonOptions) : null);
