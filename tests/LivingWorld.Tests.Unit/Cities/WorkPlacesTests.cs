@@ -22,7 +22,7 @@ public class WorkPlacesTests
 
     private static (CellCoord At, WorldState World, City City) Place(ulong seed, int type, bool on, Func<PlaceRules, PlaceRules>? change = null, int crew = 4)
     {
-        var (world, _) = MenuWorlds.Load("cidade-media", seed, r => r with { Places = on ? (change ?? (p => p))(PlaceRules.Default) : null });
+        var (world, _) = MenuWorlds.Load("cidade-media", seed, streets: r => r with { Places = on ? (change ?? (p => p))(PlaceRules.Default) : null });
         return (Choose(world, type, crew).Lot, world, world.ActiveCities().OrderBy(c => c.Id.Value).First());
     }
 
@@ -161,7 +161,7 @@ public class WorkPlacesTests
     {
         static WorldState Dry(bool on)
         {
-            var (world, _) = MenuWorlds.Load("cidade-media", 2, r => r with { Places = on ? PlaceRules.Default : null });
+            var (world, _) = MenuWorlds.Load("cidade-media", 2, streets: r => r with { Places = on ? PlaceRules.Default : null });
             var root = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
             int wet = 0;
             void Drain(System.Text.Json.Nodes.JsonNode? node)

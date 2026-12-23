@@ -206,6 +206,18 @@ public sealed partial class WorldState
 
     private sealed record HomeCells(long Version, HashSet<LivingWorld.Domain.Geography.CellCoord> Cells);
 
+    private readonly Dictionary<LivingWorld.Domain.Shared.CityId, HomeGrid> _homeGrids = [];
+
+    /// <summary>#842: as casas de <paramref name="city"/> por bloco de células, para achar as mais perto. Volátil, como <see cref="MayBeHomeAt"/>.</summary>
+    internal HomeGrid HomesNear(LivingWorld.Domain.Shared.CityId city)
+    {
+        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        if (_homeGrids.TryGetValue(city, out var grid) && grid.Version == version) return grid;
+        var homes = new List<Household>();
+        foreach (var household in _households) if (household.City == city) homes.Add(household);
+        return _homeGrids[city] = new HomeGrid(version, homes);
+    }
+
     private HomesByBuilding? _homesByBuilding;
 
     /// <summary>#516: os domicílios que moram em <paramref name="building"/>, na ordem em que chegaram a ele (a família da casa antes de quem veio morar de favor, pela data da mudança). Índice refeito quando uma casa nasce ou
@@ -260,6 +272,7 @@ public sealed partial class WorldState
             AliveNpcIndex.OnDied(npc);
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 

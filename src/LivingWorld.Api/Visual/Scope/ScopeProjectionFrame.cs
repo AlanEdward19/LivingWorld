@@ -21,12 +21,11 @@ public sealed class ScopeProjectionFrame
     public WorldState World { get; }
     public long Tick { get; }
     public ObservableContext Observable { get; }
-    public IReadOnlyDictionary<CityId, CityBounds> CityBounds => _bounds;
-    public IReadOnlyList<ScopedNpc> Npcs => _npcs;
 
     private readonly Dictionary<CityId, CityBounds> _bounds = new();
     private readonly Dictionary<CityId, long> _population = new();
-    private readonly List<ScopedNpc> _npcs = new();
+    private bool _allBounds;
+    private List<ScopedNpc>? _npcs;
     private readonly HashSet<long> _deliveringWater = new();
     private readonly Dictionary<long, NpcVisual> _npcVisuals = new();
     private readonly Dictionary<long, NpcVisual>? _previousVisuals;
@@ -59,44 +58,78 @@ public sealed class ScopeProjectionFrame
         WeatherAsBefore = previous is null || previous.WeatherDay == WeatherDay;
         Tick = world.CurrentDate.TotalHours;
         Observable = new ObservableContext(world, names);
-        // ResolveGrownBounds alimenta os boxes de overflow das próprias buildings da cidade de volta pra Resolve.
-        foreach (var city in world.ActiveCities())
-        {
-            long population = CityPopulationQuery.Population(world, city.Id);
-            _population[city.Id] = population;
-            _bounds[city.Id] = CityOccupancy.ResolveGrownBounds(world, city, population).Bounds;
-        }
-
-        var relocations = new Dictionary<HouseholdId, CellCoord?>();
-        foreach (var household in world.Households)
-            if (!relocations.ContainsKey(household.Id))
-                relocations[household.Id] = household.PendingRelocationCity is { } destination ? world.FindCity(destination)?.Location : null;
-
         foreach (var process in world.ResourceProcesses)
             if (process.Status == ProcessStatus.InProgress && process.Kind == ProcessKind.DeliverWater)
                 _deliveringWater.Add(process.ActorId.Value);
+    }
 
-        var npcs = world.Npcs;
+    /// <summary>Os limites de todas as cidades ativas (o escopo do Mundo precisa de todas). #921: o escopo de uma cidade pergunta só os dela, por <see cref="BoundsOf"/>.</summary>
+    public IReadOnlyDictionary<CityId, CityBounds> CityBounds
+    {
+        get
+        {
+            if (_allBounds) return _bounds;
+            foreach (var city in World.ActiveCities()) BoundsOf(city.Id);
+            _allBounds = true;
+            return _bounds;
+        }
+    }
+
+    /// <summary>Os limites de uma cidade ativa; nulo se ela não existe mais. ResolveGrownBounds alimenta os boxes de overflow dos prédios da própria cidade de volta para Resolve.</summary>
+    public CityBounds? BoundsOf(CityId id)
+    {
+        if (_bounds.TryGetValue(id, out var known)) return known;
+        if (World.FindActiveCity(id) is not { } city) return null;
+        return _bounds[id] = CityOccupancy.ResolveGrownBounds(World, city, PopulationOf(id)).Bounds;
+    }
+
+    /// <summary>Todos os vivos à vista, por id (o escopo do Mundo).</summary>
+    public IReadOnlyList<ScopedNpc> Npcs
+    {
+        get
+        {
+            if (_npcs is null) { _ = CityBounds; _npcs = Scoped(null); }
+            return _npcs;
+        }
+    }
+
+    /// <summary>#921: os vivos à vista dentro dos limites de uma cidade, por id, sem montar os das outras.</summary>
+    public IEnumerable<ScopedNpc> NpcsIn(CityId city) => (_npcs ?? Scoped(city)).Where(npc => npc.InCity(city));
+
+    /// <summary>#921: os vivos do escopo do Mundo: de mudança ou fora dos limites da cidade deles.</summary>
+    public IEnumerable<ScopedNpc> NpcsInWorld => Npcs.Where(npc => npc.InWorld);
+
+    private List<ScopedNpc> Scoped(CityId? only)
+    {
+        var scoped = new List<ScopedNpc>();
+        var npcs = only is { } city ? World.AliveNpcIndex.LivingIn(city) : World.Npcs;
         for (int i = 0; i < npcs.Count; i++)
         {
             var npc = npcs[i];
-            if (!npc.IsAlive || world.Careers is not null && LivingWorld.Simulation.Objects.FairGround.OutOfSight(world, npc)) continue; // #263: quem está no turno de trabalho (fora do mapa) não é desenhado; #788: na barraca da feira, sim
-            CellCoord? relocation = npc.Household is { } home ? relocations.GetValueOrDefault(home) : null;
-            bool hasBounds = _bounds.TryGetValue(npc.City, out var bounds);
-            bool insideCity = hasBounds && NpcScopeResolver.Resolve(npc, bounds).Kind == NpcScopeKind.City;
-            _npcs.Add(new ScopedNpc(npc, relocation, hasBounds, insideCity));
+            if (!npc.IsAlive || World.Careers is not null && LivingWorld.Simulation.Objects.FairGround.OutOfSight(World, npc)) continue; // #263: quem está no turno de trabalho (fora do mapa) não é desenhado; #788: na barraca da feira, sim
+            CellCoord? relocation = npc.Household is { } home && World.FindHousehold(home)?.PendingRelocationCity is { } destination
+                ? World.FindCity(destination)?.Location : null;
+            var bounds = BoundsOf(npc.City);
+            bool insideCity = bounds is { } known && NpcScopeResolver.Resolve(npc, known).Kind == NpcScopeKind.City;
+            scoped.Add(new ScopedNpc(npc, relocation, bounds is not null, insideCity));
         }
 
         // Mesma ordem da projeção anterior (por id); a lista do motor já vem assim, ordenar só quando não vier.
-        for (int i = 1; i < _npcs.Count; i++)
-            if (_npcs[i - 1].Npc.Id.Value > _npcs[i].Npc.Id.Value)
+        for (int i = 1; i < scoped.Count; i++)
+            if (scoped[i - 1].Npc.Id.Value > scoped[i].Npc.Id.Value)
             {
-                _npcs.Sort((a, b) => a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
+                scoped.Sort((a, b) => a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
                 break;
             }
+        return scoped;
     }
 
-    public long PopulationOf(CityId city) => _population.TryGetValue(city, out long population) ? population : CityPopulationQuery.Population(World, city);
+    public long PopulationOf(CityId city)
+    {
+        World.AliveNpcIndex.LivingIn(city); // liga o índice por cidade: a conta passa a ser dos moradores dela, não dos vivos do mundo
+        if (!_population.TryGetValue(city, out long population)) _population[city] = population = CityPopulationQuery.Population(World, city);
+        return population;
+    }
 
     public bool IsDeliveringWater(NpcId npc) => _deliveringWater.Contains(npc.Value);
 
@@ -145,7 +178,7 @@ public sealed class ScopeProjectionFrame
             { ResourceId = crop.CropResourceId, ResourceName = Observable.Names.Resource(crop.CropResourceId) };
         }).ToList();
 
-    public Dictionary<CityId, CityDensityVisual> Densities => _densities ??= ObservableProjector.Densities(World, _npcs);
+    public Dictionary<CityId, CityDensityVisual> Densities => _densities ??= ObservableProjector.Densities(World, Npcs);
 
     public IReadOnlyList<FaunaGroupVisual> FaunaGroups => _faunaGroups ??= ObservableProjector.FaunaGroups(World);
 }
