@@ -186,7 +186,7 @@ public sealed class Npc
     public IntentStatus? IntentStatus { get; private set; }
 
     /// <summary>Volátil: PowerOpportunity vencedor quando
-    /// <see cref="CurrentAction"/> é <see cref="ActionType.UsePower"/>. Nunca serializado.</summary>
+    /// <see cref="CurrentAction"/> é <see cref="ActionType.UsePower"/>. Fora do estado do NPC e do hash; o mundo salvo o leva à parte (#771).</summary>
     [JsonIgnore]
     public PendingPowerInvocation? PendingPowerInvocation { get; set; }
 

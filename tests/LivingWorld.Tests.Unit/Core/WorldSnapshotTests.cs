@@ -275,7 +275,19 @@ public class WorldSnapshotTests
             CombatEncounterStatus.Active));
         world.AddEnvironmentTemperatureAdjustment(new EnvironmentTemperatureAdjustment(
             world.Map.Regions[0].Id, 1.5f, world.CurrentDate.TotalHours + 24));
+        FillFineStepMemory(world);
         return world;
+    }
+
+    /// <summary>#771: o que o mundo salvo no meio do passo fino lembra; sem nada a lembrar, cada campo some do snapshot.</summary>
+    internal static void FillFineStepMemory(WorldState world)
+    {
+        world.NoteStep(fine: true);
+        world.PendingTradeContacts.Add(new(new NpcId(1), new NpcId(2), new WorkplaceId(1), ResourceId: 1, Value: 3));
+        LivingWorld.Simulation.Economy.Labor.LaborValueIndex.BuildForTick(world).In(world.Npcs[0].City);
+        world.Npcs[0].PendingPowerInvocation = new LivingWorld.Domain.Extraordinary.PendingPowerInvocation("sample-power", "foresight.preview:Work", world.Npcs[1].Id);
+        LivingWorld.Simulation.Extraordinary.Mechanics.ForesightMechanic.Restore(world,
+            [new(world.CurrentDate.TotalHours, world.Npcs[0].Id, ActionType.Work, LivingWorld.Domain.Shared.ResolutionResult.Success)]);
     }
 
     // --- Cobertura por reflexão (task 7 / critério "cobertura do snapshot por reflexão") ---
