@@ -138,6 +138,23 @@ public class UseAfterDoor604Tests
         Assert.Equal(first.Units, npc.CarriedQuantity); // a última unidade saiu na hora marcada
     }
 
+    /// <summary>O campo novo (<c>BodyTask.Waits</c>) fica fora do JSON quando falso: o mundo gravado antes dele abre com o mesmo estado canônico, e o
+    /// gravado no meio da espera volta esperando.</summary>
+    [Fact]
+    public void A_world_saved_before_or_during_the_wait_reloads_to_the_same_canonical_json()
+    {
+        var (world, _, _, marina, home, piece, use) = House(throughDoor: false);
+        long now = world.CurrentDate.TotalMilliseconds;
+        Assert.DoesNotContain("\"Waits\"", WorldSnapshot.Serialize(world));
+        marina.Step(now + 1033, 0, now);
+        Assert.True(ObjectUsage.Begin(world, Ctx(world), marina, home, piece, use).IsSuccess);
+        string waiting = WorldSnapshot.Serialize(world);
+        Assert.Contains("\"Waits\":true", waiting);
+
+        foreach (string saved in new[] { waiting, waiting.Replace(",\"Waits\":true", "") })
+            Assert.Equal(saved, WorldSnapshot.Serialize(WorldSnapshot.Deserialize(saved)));
+    }
+
     [Theory]
     [InlineData(SocialInteractions.Action)]
     [InlineData(Fainting.FaintAction)]
