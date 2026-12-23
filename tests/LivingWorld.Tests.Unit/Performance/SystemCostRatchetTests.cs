@@ -47,11 +47,45 @@ public class SystemCostRatchetTests
         };
         start.Environment[TieredCompilationVariable] = "0";
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("não abri o processo da medida");
-        var errors = process.StandardError.ReadToEndAsync();
-        string output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output + errors.Result);
+        return Run(start, AloneLimit);
+    }
+
+    /// <summary>A medida sozinha leva menos de meio minuto; o processo que trava reprova com o que já disse, em vez de prender a suíte.</summary>
+    private static readonly TimeSpan AloneLimit = TimeSpan.FromMinutes(5);
+
+    private static (int ExitCode, string Log) Run(ProcessStartInfo start, TimeSpan limit)
+    {
+        var log = new System.Text.StringBuilder();
+        using var process = new Process { StartInfo = start };
+        process.OutputDataReceived += (_, e) => Note(e.Data);
+        process.ErrorDataReceived += (_, e) => Note(e.Data);
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        if (!process.WaitForExit(limit))
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(TimeSpan.FromSeconds(10));
+            lock (log) return (-1, $"passou de {limit.TotalSeconds:F0} s e foi encerrado\n{log}");
+        }
+
+        process.WaitForExit(); // esvazia as duas saídas
+        lock (log) return (process.ExitCode, log.ToString());
+
+        void Note(string? line) { if (line is not null) lock (log) log.AppendLine(line); }
+    }
+
+    [Fact]
+    public void A_measure_that_hangs_is_stopped_and_says_so()
+    {
+        string[] command = OperatingSystem.IsWindows() ? ["cmd", "/c", "echo comecei & ping -n 60 127.0.0.1"] : ["sh", "-c", "echo comecei; sleep 60"];
+        var start = new ProcessStartInfo(command[0], command[1..]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var clock = Stopwatch.StartNew();
+
+        var (exitCode, log) = Run(start, TimeSpan.FromSeconds(2));
+
+        Assert.True(exitCode != 0 && log.Contains("encerrado") && log.Contains("comecei"), log);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"levou {clock.Elapsed}");
     }
 
     [Fact]

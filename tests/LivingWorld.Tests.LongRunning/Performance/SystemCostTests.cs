@@ -40,12 +40,22 @@ public class SystemCostTests(ITestOutputHelper output)
     public void An_artificial_wait_in_one_system_fails_and_names_it()
     {
         const string victim = "resource-process"; // de hora em hora e 0,1% do tick: a espera soma 108 ms no mês
-        var before = SystemCostRatchet.Measure(Population, 3).Systems;
-        var slowed = SystemCostRatchet.Measure(Population, 3, s => s.Name == victim ? new Waiting(s) : s).Systems;
+        ISimulationSystem Slow(ISimulationSystem s) => s.Name == victim ? new Waiting(s) : s;
+        var before = SystemCostRatchet.Rounds(Population, 3);
+        var slowed = SystemCostRatchet.Rounds(Population, 3, Slow);
+        var failures = Failures();
+        // a mesma regra do teto: o que não saiu como esperado é medido de novo, e o veredito sai de todas as rodadas dos dois lados
+        if (!OnlyTheVictim())
+        {
+            before = [.. before, .. SystemCostRatchet.Rounds(Population, 3)];
+            slowed = [.. slowed, .. SystemCostRatchet.Rounds(Population, 3, Slow)];
+            failures = Failures();
+        }
 
-        var failures = SystemCostRatchet.TimeFailures(slowed, before);
+        Assert.True(OnlyTheVictim(), string.Join("\n", failures.DefaultIfEmpty("ninguém reprovou")));
 
-        Assert.True(failures.Count > 0 && failures.All(f => f.StartsWith(victim + ":")), string.Join("\n", failures.DefaultIfEmpty("ninguém reprovou")));
+        IReadOnlyList<string> Failures() => SystemCostRatchet.TimeFailures(SystemCostRatchet.Summarize(slowed).Systems, SystemCostRatchet.Summarize(before).Systems);
+        bool OnlyTheVictim() => failures.Count > 0 && failures.All(f => f.StartsWith(victim + ":"));
     }
 
     private sealed class Waiting(ISimulationSystem inner) : ISimulationSystem
