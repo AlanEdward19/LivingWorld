@@ -51,6 +51,7 @@ public static class CharacterCreation
         foreach (var id in city.PoolNpcIds)
         {
             var profile = prior.Profile(id);
+            if (profile.Tie is not null && profile.AgeYears < MaterializationPrior.AdultYears) continue; // #212: as crianças do agregado vêm com a família
             if (filter.Accepts(profile)) matching.Add(profile);
         }
         if (matching.Count == 0)
