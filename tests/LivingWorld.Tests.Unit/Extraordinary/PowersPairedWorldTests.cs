@@ -40,6 +40,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["Seed"] = seed;
+        root["Multiverse"] = new JsonObject(); // nas três vilas, para o par só diferir no extraordinário; as primitivas de travessia pedem o bloco
         if (enabled is { } on)
             root["Extraordinary"] = new JsonObject
             {
@@ -96,7 +97,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         string.Join(",", after.Where(f => before.GetValueOrDefault(f.Key) != f.Value).Select(f => f.Key).Order(StringComparer.Ordinal));
 
     /// <summary>O que cada primitiva muda no corpo de quem usa e de quem recebe (campos gravados da pessoa). Fora da lista: nada, o efeito é no mundo
-    /// ou no estado do portador, e a prova dele é o teste da mecânica.</summary>
+    /// ou no estado do portador, e a prova dele é o teste da mecânica. As de travessia (<c>multiverse.</c>) também não mudam ninguém: só deixam o pedido,
+    /// e quem leva a pessoa é o hospedeiro.</summary>
     private static readonly Dictionary<string, (string Carrier, string Target)> Declared = new()
     {
         ["bond.oath:"] = ("", "Health"),
@@ -189,12 +191,17 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         for (int i = 0; i < Tokens.Count; i++)
         {
             clock.Run(world, 1);
+            foreach (var asked in world.Multiverse!.Requests.ToArray()) world.TouchMultiverse().Answered(asked); // o que a vila pediu sozinha: o hospedeiro atende a cada rodada, e aqui não há um
             var (id, token, cost) = Tokens[i];
             long tick = world.CurrentDate.TotalHours;
             var alive = world.Npcs.Where(n => n.IsAlive && n.Household is not null).ToList();
             var (carrier, target) = (alive[i % alive.Count], alive[(i + alive.Count / 2) % alive.Count]);
             // o que a primitiva pede do mundo: necessidade para pagar, habilidade para copiar, fantasma para comungar, chão livre
-            foreach (var stat in NpcStatAccessors.All) stat.AddClamped(carrier, 50, tick);
+            foreach (var stat in NpcStatAccessors.All)
+            {
+                stat.AddClamped(carrier, 50, tick);
+                stat.Write(target, 80, tick); // quem recebe já no teto não mostra que subiu
+            }
             world.FindHousehold(carrier.Household!.Value)!.Deposit(new ResourceType(9), 5);
             if (Catalog[i].Prefix == "skill.copy:") target.GainSkill(new SkillType(1), 100, 100); // só agora: quem copia já foi alvo antes
             target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
@@ -242,6 +249,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem não muda o corpo de ninguém muda o mundo ou o portador, ou responde (ler a mente, prever): o registro leva a resposta
             if (!passive && !cost && !Declared.ContainsKey(Catalog[i].Prefix) && worldBefore == Rest(world) && told.Events.Count(e => e.Kind == WorldEventKind.ExtraordinaryEffectApplied) < 2)
                 wrong.Add($"{token} disse que funcionou e não mudou nada");
+            if (Catalog[i].Prefix.StartsWith("multiverse.", StringComparison.Ordinal) // o pedido é de quem usou, por este poder, e só o salto diz a que instante volta
+                && !(world.Multiverse!.Requests is [var crossing] && (crossing.Npc, crossing.Source, crossing.ToMs is null) == (carrier.Id, id, token == MultiverseMechanic.CrossToken)))
+                wrong.Add($"{token} não deixou um pedido de travessia de quem o usou");
             // a energia acerta a hora dela em todo uso, então o que vale é a quantidade (as duas tiram 5: 5000 milésimos)
             if (token.StartsWith("energy.", StringComparison.Ordinal) && energyBefore - Energy(world) != 5000) wrong.Add($"{token} mudou a energia em {Energy(world) - energyBefore}");
             // só o que a primitiva declara muda em quem usa e em quem recebe, e muda de fato
