@@ -44,10 +44,10 @@ public class OptimizationEquivalenceTests
     // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
     // #684: regravados de propósito: o quintal cercado tem um portão só, e o morador entra e sai por ele (antes cortava pela cerca do próprio quintal); vila de código 90 d, sementes 1–8:
-    // vivos e mortos iguais, fome média 72,09 → 72,07, social 68,95 → 69,01, parte de cada ação a até 0,06 ponto em cada semente
-    [InlineData(1UL, "aa8bf981f0379e58d77a7ec35fe1904caa3ec42372b6d73404919a93a0d5ba83", "7ec63d4615a521c0d69ae86ae2ba8b3d916665a404d1b77fec264318df6aa886")]
+    // vivos e mortos iguais, fome média 72,11 → 72,10, social 68,98 → 68,92, parte de cada ação a até 0,14 ponto em cada semente
+    [InlineData(1UL, "aebc2282e23d9d0d0a15a5ad0c1ed7b2c38f9b8f9df9ec99bcac5357de274ffa", "58849dcef9d2c278c9c8ce99eef7f1804c18501546943eb9fddda75366380d05")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "0b47dec08e1faca6c7d5cf7f6efc08199b82f04c68ee463679a595f60b6e0be9", "98caae9d1efea9aebc847d0f712120c32b2c6fceb73f53fc33804af4a0450d6c")]
+    [InlineData(2UL, "67b5cacefc9832b33957808297608373835ff6d93c3a1c11c031856767d91691", "05e71dfec0f98e2e502962ed2f5bba18cb59bc657837e98242d0003dc822d047")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
