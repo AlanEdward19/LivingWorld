@@ -28,6 +28,8 @@ var menu
 var app
 var quit_fn: Callable
 var quit_grace := QUIT_GRACE
+var app_reading: Callable = func() -> bool: return ResourceLoader.load_threaded_get_status(APP) == ResourceLoader.THREAD_LOAD_IN_PROGRESS ## os testes trocam
+var _entering := false
 var _app_gd: GDScript ## #546: os scripts do jogo, lidos depois do título
 var local_server = LocalServer.new()
 var settings
@@ -99,10 +101,26 @@ func _app_script() -> GDScript:
 	return _app_gd
 
 
+## Quem escolhe o mundo antes de a leitura em segundo plano acabar (~2 s) espera com "Entrando no mundo" na tela, viva: buscar o script
+## na hora prendia o quadro, e a tela ficava no título até a leitura acabar.
+func _wait_app() -> void:
+	while _app_gd == null and not _quitting and is_instance_valid(menu) and app_reading.call():
+		await get_tree().process_frame
+
+
 func _play() -> void:
+	if _entering:
+		return
+	# antes da espera: o menu apaga estas marcas assim que o pedido de entrar volta
 	var continued: bool = menu != null and menu.is_continue() # #273: Continuar devolve o corpo da última sessão
 	var quick: bool = menu != null and menu.is_quick_start() # #256: o início rápido já entra no corpo de uma pessoa da casa
 	var fresh: bool = menu != null and menu.is_fresh_world() and not quick and not continued # #537: Criar mundo abre na vila
+	if menu != null and app_reading.call():
+		_entering = true
+		await _wait_app()
+		_entering = false
+		if _quitting or menu == null:
+			return
 	if menu != null:
 		menu.queue_free()
 		menu = null
