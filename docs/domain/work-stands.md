@@ -22,12 +22,16 @@ um **posto** (célula do térreo, em coordenadas do mundo) com lotação por cé
 - **Na chegada** (#638, AD-412): no passo fino quem chega ao posto já de turno entra no canteiro no instante da chegada (a ocupação roda
   também dentro da hora, só para o lote de quem acordou agora e trabalha fora do prédio). Antes esperava de pé na célula da porta até a
   hora cheia: 11–35 corpos numa célula de 1,5 m (o "bolo" diante da porta). Sair, dormir e ficar no posto seguem na hora cheia.
+- **A caminho** (#772): no passo fino o posto é escolhido na **saída** (`StandReservation.Hold`, guardado em `Npc.TravelStand`) e a viagem
+  acaba nele: a pessoa anda da rua ao canteiro no passo dela e o turno começa quando chega lá. Antes saltava da porta ao canteiro, até 66 m.
+  Quem está a caminho já conta na lotação; quem muda de rumo devolve o posto. A folga para sair de casa conta até o posto mais longe da
+  turma (`FarthestOf`). De hora em hora nada é guardado: a escolha segue na chegada.
 - **Depois do turno** (#354, AD-294): quem segue no lugar de trabalho (conversa com a turma, come, descansa, sai a caminho) fica no
   posto em que trabalhou até sair da célula; não cai na célula única do lugar. `PlayerRules.LingerAtPost` (sim; `false` = sai para a
   célula). Só a pose muda: ações, células, moeda e estoques iguais.
 
 ## Onde mora
-- `Simulation/Cities/WorkStands.cs` (postos e escolha) e `BuildingOccupancySystem` (aplica, hora a hora; a chegada, no instante).
+- `Simulation/Cities/WorkStands.cs` (postos e escolha), `StandReservation.cs` (o posto de quem está a caminho) e `BuildingOccupancySystem` (aplica, hora a hora; a chegada, no instante).
 - O posto é gravado em `Npc.Interior` (andar 0, célula local, pode cair fora da planta no campo).
 - `NpcVisual.Location` leva o posto de quem trabalha; o cliente desenha onde o motor diz.
 - `InteriorProjector` não lista como ocupante quem está no campo (fora da planta).

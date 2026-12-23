@@ -139,6 +139,18 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#772: o posto (célula do mundo) guardado na saída para o trabalho, no passo fino: a viagem acaba nele e a lotação já o conta.
+    /// Vale até a chegada, que o ocupa, ou até a pessoa mudar de ação. Fora do JSON quando é nulo (de hora em hora, sempre).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CellCoord? TravelStand { get; private set; }
+
+    public void SetTravelStand(CellCoord? stand)
+    {
+        if (TravelStand == stand) return;
+        TravelStand = stand;
+        TouchCanonical();
+    }
+
     /// <summary>#353: o tempo de caminho que o passo de hora cheia ainda não cobrou (ms, entre −½ h e ½ h). De hora em hora a viagem
     /// ocupa as horas inteiras mais perto do caminho real somado a esta sobra; a diferença fica para a próxima ida. Assim a ida de
     /// segundos não ocupa a hora, e o tempo de caminho do mundo é o real. Omitido do snapshot quando 0.</summary>
@@ -747,8 +759,9 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, CellCoord? travelStand = null)
     {
+        TravelStand = travelStand;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         Symptoms = symptoms;
@@ -1319,6 +1332,7 @@ public sealed class Npc
         ActionPhaseMs = 0;
         TravelLegEndMs = 0;
         TravelLegTo = null;
+        TravelStand = null; // #772: quem muda de rumo devolve o posto guardado
         if (action != ActionType.Travel)
             TravelPurpose = null;
         if (action != ActionType.UsePower)
