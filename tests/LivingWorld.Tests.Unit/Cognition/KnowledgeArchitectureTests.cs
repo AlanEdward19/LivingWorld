@@ -1,6 +1,7 @@
 using System.Reflection;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Hosting;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,12 +13,27 @@ namespace LivingWorld.Tests.Unit.Cognition;
 public class KnowledgeArchitectureTests
 {
     /// <summary>Quem pode ler o texto: o contexto e a recordação da LLM, a compactação (junta textos), as consultas e a cópia do relato
-    /// (apresentação) e a leitura do snapshot antigo.</summary>
+    /// (apresentação), a história que o console mostra (#62) e a leitura do snapshot antigo.</summary>
     private static readonly string[] MayReadText =
     [
         "Llm/MemoryRecall.cs", "Llm/MemoryCompactionJob.cs", "Llm/LlmContextAssembler.cs",
         "History/Queries/NpcBeliefQuery.cs", "History/Distortion/HistoryDistortionDigest.cs", "Narrative/BeliefAssimilationService.cs", "Cities/Queries/NpcInspectionQuery.cs",
+        ConsoleHistory,
     ];
+
+    private const string ConsoleHistory = "Hosting/AdminHistory.cs";
+
+    /// <summary>O console lê o texto para mostrar a quem administra. Nada do motor fora dos arquivos do console passa por ele: senão o texto
+    /// chegaria à decisão por esse caminho.</summary>
+    [Fact]
+    public void Nothing_in_the_engine_reads_the_history_of_the_console()
+    {
+        string root = Path.Combine(RepoRoot(), "src", "LivingWorld.Simulation");
+        Assert.True(File.Exists(Path.Combine(root, ConsoleHistory)));
+        Assert.DoesNotContain(Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories), file =>
+            !Path.GetRelativePath(root, file).Replace('\\', '/').StartsWith("Hosting/Admin", StringComparison.Ordinal)
+            && File.ReadAllText(file) is { } text && (text.Contains(nameof(AdminHistory), StringComparison.Ordinal) || text.Contains(nameof(AdminDocument), StringComparison.Ordinal)));
+    }
 
     private static readonly string[] TextMembers = ["Content", "MoralizedNarrativeSeed", "MoralSeed", "BeliefsOf"];
 
