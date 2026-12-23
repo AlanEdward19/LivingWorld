@@ -1,4 +1,5 @@
 {
+  "baseMeters": "number",
   "cellMeters": "number",
   "columns": [
     {
@@ -8,6 +9,7 @@
           "bottomMeters": "number",
           "kind": "string",
           "resourceId": "null",
+          "resourceName": "null",
           "rock": "null",
           "topMeters": "number"
         }
@@ -16,6 +18,5 @@
       "waterTableMeters": "number"
     }
   ],
-  "depthMeters": "number",
   "y": "number"
 }

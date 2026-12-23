@@ -57,7 +57,8 @@ public class ReliefEndpointsTests : IClassFixture<LivingWorldApiFactory>
 
         var section = (await client.GetFromJsonAsync<ReliefEndpoints.SectionView>($"/world/section?y={vein.Y}", Web))!;
         Assert.Equal(g.Width, section.Columns.Count);
-        Assert.Equal(core.Layers, section.Columns[vein.X].Layers);
+        Assert.Equal(core.Layers.Take(3), section.Columns[vein.X].Layers.Take(3)); // o corte vai mais fundo: só o fim das listas difere
+        foreach (var column in section.Columns) Assert.Equal(section.BaseMeters, column.HeightMeters - column.Layers[^1].BottomMeters, 0.3); // todas até a mesma base
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/world/section?y=9999")).StatusCode);
 
         // a mina aberta aparece com o poço e a boca

@@ -11,6 +11,7 @@
   "corners": "string",
   "height": "number",
   "rock": "string",
+  "treeless": "string",
   "version": "string",
   "width": "number"
 }

@@ -12,6 +12,7 @@ const ProcessRenderer := preload("res://Scenes/render/process_renderer.gd")
 const EventMarkers := preload("res://Scenes/render/event_markers.gd")
 const CropRenderer := preload("res://Scenes/render/crop_renderer.gd")
 const FaunaRenderer := preload("res://Scenes/render/fauna_renderer.gd")
+const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
 const ItemRenderer := preload("res://Scenes/render/item_renderer.gd")
 const GroundRenderer := preload("res://Scenes/render/ground_renderer.gd")
 const RouteLine := preload("res://Scenes/render/route_line.gd")
@@ -38,6 +39,7 @@ var processes: ProcessRenderer
 var events: EventMarkers
 var crops: CropRenderer
 var fauna: FaunaRenderer
+var mines ## MineRenderer (#308)
 var items: ItemRenderer
 var ground: GroundRenderer ## ruas e lotes que o motor expõe (AD-177)
 var building_labels: BuildingLabels ## função/nome dos prédios, só de perto
@@ -130,6 +132,8 @@ func build_next() -> bool:
 			items = ItemRenderer.new()
 			items.name = "ItemRenderer"
 			add_child(items)
+			mines = MineRenderer.new() # #308: as bocas de gruta e de mina na encosta
+			add_child(mines)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
 			add_child(route_line)
@@ -270,6 +274,7 @@ func relief_changed() -> void:
 	_rebuild_crops()
 	_rebuild_fauna()
 	_rebuild_items()
+	mines.redraw()
 	_mark_ground()
 
 

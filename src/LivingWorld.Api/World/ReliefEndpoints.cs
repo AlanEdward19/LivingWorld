@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Relief;
@@ -22,17 +23,17 @@ public static class ReliefEndpoints
     /// <summary>Sem gruta na célula (cm).</summary>
     private const short NoCave = short.MinValue;
 
-    public static void MapReliefEndpoints(this WebApplication app, WorldHost host, object gate)
+    public static void MapReliefEndpoints(this WebApplication app, WorldHost host, object gate, PresentationNameResolver names)
     {
         app.MapGet("/world/relief", () => { lock (gate) return Results.Ok(Of(host.Current)); });
-        app.MapGet("/world/mines", () => { lock (gate) return Results.Ok(new { mines = MinesOf(host.Current) }); });
+        app.MapGet("/world/mines", () => { lock (gate) return Results.Ok(new { mines = MinesOf(host.Current, names.For(host.Current.PeriodId)) }); });
         app.MapGet("/world/ground", (int x, int y) =>
         {
-            lock (gate) return CoreOf(host.Current, new CellCoord(x, y)) is { } core ? Results.Ok(core) : Results.NotFound();
+            lock (gate) return CoreOf(host.Current, new CellCoord(x, y), names.For(host.Current.PeriodId)) is { } core ? Results.Ok(core) : Results.NotFound();
         });
         app.MapGet("/world/section", (int y) =>
         {
-            lock (gate) return SectionOf(host.Current, y) is { } section ? Results.Ok(section) : Results.NotFound();
+            lock (gate) return SectionOf(host.Current, y, names.For(host.Current.PeriodId)) is { } section ? Results.Ok(section) : Results.NotFound();
         });
     }
 
@@ -46,19 +47,19 @@ public static class ReliefEndpoints
     public sealed record ReliefSpot(int X, int Y);
 
     /// <summary>Uma célula aberta pela mina: <see cref="Dug"/> 0–1000 do trabalho até o veio, <see cref="Left"/> unidades por tirar.</summary>
-    public sealed record MineCutView(int X, int Y, double DepthMeters, int Dug, int ResourceId, long Left, bool Shaft);
+    public sealed record MineCutView(int X, int Y, double DepthMeters, int Dug, int ResourceId, string? ResourceName, long Left, bool Shaft);
 
     public sealed record MineView(long WorkplaceId, bool Spent, ReliefSpot? Mouth, IReadOnlyList<MineCutView> Cuts);
 
-    public sealed record GroundLayerView(string Kind, string? Rock, int? ResourceId, double TopMeters, double BottomMeters);
+    public sealed record GroundLayerView(string Kind, string? Rock, int? ResourceId, string? ResourceName, double TopMeters, double BottomMeters);
 
     /// <summary>O corte de uma célula, da superfície para baixo.</summary>
     public sealed record GroundCoreView(
         int X, int Y, double HeightMeters, double ElevationMeters, double Slope, double WaterTableMeters, double Fertility, bool Outcrop,
         IReadOnlyList<GroundLayerView> Layers);
 
-    /// <summary>O corte vertical do mapa ao longo de uma linha de células (oeste a leste): uma coluna por célula.</summary>
-    public sealed record SectionView(int Y, double CellMeters, double DepthMeters, IReadOnlyList<SectionColumn> Columns);
+    /// <summary>O corte vertical do mapa ao longo de uma linha de células (oeste a leste): uma coluna por célula, todas até a mesma altura <see cref="BaseMeters"/>.</summary>
+    public sealed record SectionView(int Y, double CellMeters, double BaseMeters, IReadOnlyList<SectionColumn> Columns);
 
     public sealed record SectionColumn(double HeightMeters, double WaterTableMeters, bool Water, IReadOnlyList<GroundLayerView> Layers);
 
@@ -160,32 +161,33 @@ public static class ReliefEndpoints
         return heights;
     }
 
-    private static List<MineView> MinesOf(WorldState world) => world.Mines is not { } book ? [] : book.Mines.Select(m => new MineView(
+    private static List<MineView> MinesOf(WorldState world, PresentationNames names) => world.Mines is not { } book ? [] : book.Mines.Select(m => new MineView(
         m.Workplace, m.Spent, m.Mouth is { } at ? new ReliefSpot(at.X, at.Y) : null,
-        m.Cuts.Select(c => new MineCutView(c.X, c.Y, c.DepthCm / 100.0, c.Work <= 0 ? 1000 : (int)(1000 - 1000 * c.WorkLeft / c.Work), c.Ore, c.Left, c.Shaft)).ToList()))
+        m.Cuts.Select(c => new MineCutView(c.X, c.Y, c.DepthCm / 100.0, c.Work <= 0 ? 1000 : (int)(1000 - 1000 * c.WorkLeft / c.Work), c.Ore, names.Resource(c.Ore), c.Left, c.Shaft)).ToList()))
         .ToList();
 
-    private static GroundCoreView? CoreOf(WorldState world, CellCoord cell)
+    private static GroundCoreView? CoreOf(WorldState world, CellCoord cell, PresentationNames names)
     {
         if (world.Map.Geology is not { } g || g.IndexOf(cell) < 0) return null;
         return new GroundCoreView(cell.X, cell.Y, Math.Round(g.HeightM(cell), 2), Math.Round(g.ElevationM(cell), 1), Math.Round(g.Slope(cell), 3),
             Math.Round(g.WaterTableM(cell), 2), Math.Round(g.Fertility(cell), 3), g.Outcrops(cell),
-            LayersOf(g, cell, CoreDepthM));
+            LayersOf(g, cell, names, CoreDepthM));
     }
 
-    private static List<GroundLayerView> LayersOf(MapGeology g, CellCoord cell, double depthM) => g.Column(cell, depthM).Select(l => new GroundLayerView(
+    private static List<GroundLayerView> LayersOf(MapGeology g, CellCoord cell, PresentationNames names, double depthM) => g.Column(cell, depthM).Select(l => new GroundLayerView(
         l.Kind, l.Rock == RockKind.None ? null : l.Rock.ToString().ToLowerInvariant(), l.Kind == "ore" ? l.ResourceId : null,
-        Math.Round(l.TopM, 2), Math.Round(l.BottomM, 2))).ToList();
+        l.Kind == "ore" ? names.Resource(l.ResourceId) : null, Math.Round(l.TopM, 2), Math.Round(l.BottomM, 2))).ToList();
 
-    private static SectionView? SectionOf(WorldState world, int y)
+    private static SectionView? SectionOf(WorldState world, int y, PresentationNames names)
     {
         if (world.Map.Geology is not { } g || y < 0 || y >= g.Height) return null;
+        double lowest = Enumerable.Range(0, g.Width).Min(x => g.HeightM(new CellCoord(x, y))) - CoreDepthM;
         var columns = new List<SectionColumn>(g.Width);
         for (int x = 0; x < g.Width; x++)
         {
             var cell = new CellCoord(x, y);
-            columns.Add(new SectionColumn(Math.Round(g.HeightM(cell), 2), Math.Round(g.WaterTableM(cell), 2), g.IsWater(cell), LayersOf(g, cell, CoreDepthM)));
+            columns.Add(new SectionColumn(Math.Round(g.HeightM(cell), 2), Math.Round(g.WaterTableM(cell), 2), g.IsWater(cell), LayersOf(g, cell, names, g.HeightM(cell) - lowest)));
         }
-        return new SectionView(y, WorldScale.CellMeters, CoreDepthM, columns);
+        return new SectionView(y, WorldScale.CellMeters, Math.Round(lowest, 2), columns);
     }
 }

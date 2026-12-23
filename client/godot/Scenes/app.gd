@@ -249,6 +249,8 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	if mine != _starts:
 		return
 	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
+	world_view.mines.show_caves(relief_view.get("caveMouths", []))
+	refresh_mines()
 	store.buildings_changed.connect(func(_ids: Array) -> void: refresh_relief())
 	mark_entry("info")
 	await _hold_world_for_body()
@@ -313,6 +315,19 @@ func _load_relief(mine: int) -> void:
 
 var relief_view: Dictionary = {} ## #308: a última resposta de `GET /world/relief`
 var _relief_pending := false
+var underground ## Underground (#308): o corte do chão (U) e a gruta por dentro (G)
+var _mines_pending := false
+
+
+## #308: as minas abertas (`GET /world/mines`), no passo das árvores; só em mundo com relevo.
+func refresh_mines() -> void:
+	if _mines_pending or not Grid.hilly() or api == null or world_view == null:
+		return
+	_mines_pending = true
+	var response: Dictionary = await api.world_mines()
+	_mines_pending = false
+	if response.ok and is_inside_tree():
+		world_view.mines.show_mines(response.body.mines)
 
 
 ## #308: um prédio novo nivela o lote dele na encosta: as alturas mudam e o chão é refeito em segundo plano. Só em mundo com relevo.
@@ -610,6 +625,7 @@ func _process(delta: float) -> void:
 	_trees_clock += delta
 	if _trees_clock >= TREES_EVERY:
 		refresh_trees()
+		refresh_mines()
 	if player_hud != null and player_hud.is_active:
 		_player_view_effects()
 	elif not _eye_hidden.is_empty() or _marked != -1:
@@ -910,6 +926,9 @@ func hover_held(mouse: Vector2) -> bool:
 
 func _update_hover() -> void:
 	if player_mode: # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
+		tooltip.visible = false
+		return
+	if underground != null and underground.is_open(): # #308: o painel do corte diz o que está sob o mouse
 		tooltip.visible = false
 		return
 	selection.update_hover()

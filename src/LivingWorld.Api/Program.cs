@@ -254,7 +254,8 @@ app.MapGet("/world/info", () =>
 app.MapGet("/world/trees", () => Results.Ok(playerGateway.Trees()));
 
 // #308 (ADR-0072): o relevo e o subsolo do mapa (alturas, rocha à mostra, grutas), as minas abertas e o corte do chão de uma célula
-LivingWorld.Api.World.ReliefEndpoints.MapReliefEndpoints(app, worldHost, savedWorlds.Gate);
+LivingWorld.Api.World.ReliefEndpoints.MapReliefEndpoints(app, worldHost, savedWorlds.Gate,
+    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>());
 
 app.MapGet("/world/calendar", () =>
 {
