@@ -245,6 +245,30 @@ public sealed class WildlifeTests
         Assert.Equal(world.Households.Sum(h => h.Stock.GetValueOrDefault(Meat)), ledger.Meat.Sum(l => l.Units));
     }
 
+    /// <summary>Deixa <paramref name="rabbits"/> coelhos na mata e caça dez dias com fome.</summary>
+    private static (long Hunts, int Left) HuntThin(int rabbits, int shelter, double catchPerHour)
+    {
+        var world = Village(Sure with
+        {
+            Hunting = Sure.Hunting with { CatchPerHour = catchPerHour, ReferenceAnimals = 40 },
+            Species = [Rabbit with { DangerPerHunt = 0, Shelter = shelter }, Wolf with { DangerPerHunt = 0 }],
+        }, foodPerHome: 0);
+        foreach (var extra in world.Fauna.Where(a => a.IsAlive && a.Species == "rabbit").Skip(rabbits).ToList()) world.RemoveAnimal(extra.Id);
+        HuntDays(world, 10);
+        return (world.Wildlife!.Hunts, world.Fauna.Count(a => a.IsAlive && a.Species == "rabbit"));
+    }
+
+    [Fact]
+    public void The_last_rabbits_are_in_their_burrows_and_the_hunt_does_not_empty_the_woods()
+    {
+        Assert.True(HuntThin(12, shelter: 0, catchPerHour: 0.5).Left < HuntThin(12, shelter: 80, catchPerHour: 0.5).Left);
+        Assert.True(HuntThin(12, shelter: 80, catchPerHour: 0.5).Left > 0);
+    }
+
+    [Fact]
+    public void Thin_woods_send_fewer_people_out_to_hunt() =>
+        Assert.True(2 * HuntThin(8, shelter: 80, catchPerHour: 0).Hunts < HuntThin(60, shelter: 80, catchPerHour: 0).Hunts);
+
     [Fact]
     public void A_house_with_a_full_pantry_stays_home()
     {

@@ -345,8 +345,11 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
         foreach (var other in alive)
             if (string.Equals(other.Species, prey.Species, StringComparison.Ordinal) && !eaten.Contains(other.Id.Value)
                 && Chebyshev(predator.Position, other.Position) <= rules.ReproduceRadius) near++;
-        return near / (double)(near + prey.Shelter);
+        return InTheOpen(near, prey.Shelter);
     }
+
+    /// <summary>#167: de <paramref name="near"/> animais ao alcance, a parte à mostra de quem os procura, lobo ou gente.</summary>
+    internal static double InTheOpen(int near, int shelter) => shelter <= 0 ? 1 : near / (double)(near + shelter);
 
     /// <summary>#167: o predador que não pegou nada segue o rastro de uma presa do mapa, até <paramref name="steps"/> células por dia. O sorteio é um por
     /// dia e espécie: a alcateia vai junta, e onde há mais presa o rastro aparece mais.</summary>

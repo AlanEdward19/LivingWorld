@@ -18,7 +18,7 @@ public sealed class WildlifeVillageTests
     /// <summary>A sobra antes da ceifa nas fontes de época: de quase nada a meio ano de comida (docs/domain/granary.md).</summary>
     private const double EraReserveMonths = 6;
 
-    private sealed record Run(double Rabbits, double MeatPerPersonYear, double ReserveMonths, long Starved, int Alive);
+    private sealed record Run(double Rabbits, double LateRabbits, double MeatPerPersonYear, double ReserveMonths, long Starved, int Alive);
 
     private static readonly Lazy<Run[]> Village = new(() => RunAll(WildlifeRules.Default, AgricultureRules.Default with { Granary = new() })),
         NoHunt = new(() => RunAll(WildlifeRules.Default with { Hunting = WildlifeRules.Default.Hunting with { Enabled = false } }, AgricultureRules.Default with { Granary = new() })),
@@ -33,7 +33,7 @@ public sealed class WildlifeVillageTests
         var tally = new FoodTally(world);
         var run = new WorldClock(clock.Systems.ToList(), sink: tally);
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
-        double rabbits = 0, personMonths = 0, perMonth = land.HandKeepPerYear / 12.0;
+        double rabbits = 0, late = 0, personMonths = 0, perMonth = land.HandKeepPerYear / 12.0;
         var bottoms = new List<double>();
         double bottom = double.MaxValue;
         for (int month = 0; month < Years * 12; month++)
@@ -48,11 +48,13 @@ public sealed class WildlifeVillageTests
             }
             if (month % 12 == 11) { bottoms.Add(bottom); bottom = double.MaxValue; }
             tally.SampleMonth();
-            rabbits += world.Fauna.Count(a => a.IsAlive && a.Species == "rabbit");
+            int seen = world.Fauna.Count(a => a.IsAlive && a.Species == "rabbit");
+            rabbits += seen;
+            if (month >= Years * 6) late += seen;
             personMonths += tally.AliveByMonth[^1];
         }
         double reserve = bottoms.Skip(2).Average(); // os dois primeiros anos são da fundação
-        return new Run(rabbits / (Years * 12), (world.Wildlife?.EatenUnits ?? 0) * 12 / personMonths, reserve, tally.StarvationByMonth.Sum(), tally.AliveByMonth[^1]);
+        return new Run(rabbits / (Years * 12), late / (Years * 6), (world.Wildlife?.EatenUnits ?? 0) * 12 / personMonths, reserve, tally.StarvationByMonth.Sum(), tally.AliveByMonth[^1]);
     }
 
     /// <summary>A diferença pareada (a − b) é maior que zero com 95% de confiança (um lado).</summary>
@@ -69,6 +71,8 @@ public sealed class WildlifeVillageTests
         Assert.All(Village.Value, r => Assert.True(r.MeatPerPersonYear > 0));
         Assert.All(NoHunt.Value, r => Assert.Equal(0, r.MeatPerPersonYear));
         AssertMore(NoHunt.Value.Select(r => r.Rabbits), Village.Value.Select(r => r.Rabbits), "coelhos a mais sem caça");
+        // e a mata não esvazia: na segunda metade ainda há coelho em toda vila
+        Assert.All(Village.Value, r => Assert.True(r.LateRabbits > 3, "coelhos na segunda metade: " + string.Join(" ", Village.Value.Select(v => v.LateRabbits.ToString("F1")))));
     }
 
     [Fact]

@@ -46,7 +46,7 @@ public sealed class HuntingSystem : ISimulationSystem
             if (game.Count == 0) return;
             if (Hunter(world, rules.Hunting, household, days < rules.Hunting.HungryBelowDays) is not { } hunter) continue;
             if (!Climate.WeatherNow.OutdoorWorkable(world, household.Location)) continue;
-            double will = 1 - days / rules.Hunting.IdleBelowDays;
+            double will = (1 - days / rules.Hunting.IdleBelowDays) * Math.Min(1, game.Count / (double)rules.Hunting.ReferenceAnimals); // mata rala desanima
             if (rules.Hunting.Right == HuntRight.Lord && world.CrimeOn)
                 will *= 1 - rules.Hunting.FearOfCourt * Justice.CityDeterrence(world, household.City, ctx.CurrentTick);
             if (ctx.DrawFor("hunt-will", Key(hunter, ctx.CurrentTick)) >= will) continue;
@@ -95,11 +95,16 @@ public sealed class HuntingSystem : ISimulationSystem
         var bodies = AnimalBody.Bodies(rules);
         double total = 0;
         var weights = new double[game.Count];
+        var near = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < game.Count; i++)
         {
             if (FaunaLifecycleSystem.Chebyshev(game[i].Position, household.Location) > hunting.RangeCells) continue;
-            total += weights[i] = Ease(world, rules, bodies[game[i].Species], game[i], tick);
+            weights[i] = Ease(world, rules, bodies[game[i].Species], game[i], tick);
+            near[game[i].Species] = near.GetValueOrDefault(game[i].Species) + 1;
         }
+        // os poucos que restam estão nas tocas: a mata quase vazia não paga a caçada, e por isso a caça não acaba com ela
+        for (int i = 0; i < game.Count; i++)
+            if (weights[i] > 0) total += weights[i] *= FaunaLifecycleSystem.InTheOpen(near[game[i].Species], bodies[game[i].Species].Shelter);
 
         var rng = ctx.OneShot($"hunt-{hunter.Id.Value}-{tick}");
         Danger(world, ctx, rules, ledger, household, hunter, rng);

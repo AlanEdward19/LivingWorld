@@ -15,6 +15,8 @@ Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: f
 ## A caça
 - Sai quem tem comida para poucos dias: o desempregado abaixo de `IdleBelowDays`; o empregado só abaixo de `HungryBelowDays`.
 - Custa `HoursPerHunt` horas do dia, fome a mais e risco de ferimento. A chance depende dos animais ao alcance de casa.
+- Os poucos que restam estão nas tocas (`Shelter`, a mesma conta do lobo) e a mata rala desanima quem ia: a caça rareia o
+  coelho, mas não acaba com ele.
 - O animal caçado sai da fauna. A carne é um recurso com validade própria, que cai com o calor, e entra na refeição.
 - `Right = Lord`: caçar é crime (`caca_proibida`); o couteiro às vezes pega, a justiça julga, e o medo da corte tira parte da
   vontade de ir. `Right = Free`: qualquer um caça.
