@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Simulation.Core;
 
