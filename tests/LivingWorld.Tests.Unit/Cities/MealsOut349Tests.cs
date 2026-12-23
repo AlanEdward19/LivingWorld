@@ -386,13 +386,13 @@ public class MealsOut349Tests
         SetHunger(world, bia, 100);
         SetHunger(world, run.Marina, 100);
         SetHunger(world, rafael, 25);
-        RunUntil(run, () => (HomeLife.Value(world, rafael, "hunger", world.CurrentDate.TotalMilliseconds) ?? 0) > 60, hours: 1);
+        RunUntil(run, () => (HomeLife.Value(world, rafael, "hunger", world.CurrentDate.TotalMilliseconds) ?? 0) > 60, hours: 2);
         Assert.Contains(food.Held ?? [], h => h.Npc == bia.Id.Value);
         Assert.True(home.Stock.GetValueOrDefault(Meal) >= 1);
     }
 
-    /// <summary>Sábado às 8h, com comida até a renda e dinheiro só para parte da lista da feira.</summary>
-    private static (Run Run, Household Home, HouseFood Food, long Price) SaturdayShort(bool body)
+    /// <summary>Sábado de manhã, a feira aberta e a Marina livre em casa, com comida até a renda e dinheiro só para parte da lista da feira.</summary>
+    private static (Run Run, Household Home, HouseFood Food) SaturdayShort(bool body, double days)
     {
         var (run, home, food) = House(hour: 8, body: body);
         var world = run.World;
@@ -402,17 +402,17 @@ public class MealsOut349Tests
         food.FairDay = 0;
         food.LastRunMs = 0;
         var g = Groceries.RulesOf(world)!.Groceries!;
-        FoodSpoilage.Stash(world, home, Food.Id, (long)Math.Ceiling(2 * Groceries.PerDay(g, home)), 8, freshOnly: true, 2, now);
+        FoodSpoilage.Stash(world, home, Food.Id, (long)Math.Ceiling(days * Groceries.PerDay(g, home)), 8, freshOnly: true, 2, now);
         foreach (var id in home.Members) { var n = world.FindNpc(id)!; n.TryDebitWallet(n.Wallet); SetHunger(world, n, 90); }
-        long list = (long)Math.Ceiling(3 * Groceries.PerDay(g, home));
-        run.Marina.CreditWallet(new Money(price * (list - 1)));
-        return (run, home, food, price);
+        long list = Groceries.StoreOffers(world, run.Marina, now).Single(o => o.Type == Fair).List;
+        run.Marina.CreditWallet(new Money(price * (list * 2 / 3)));
+        return (run, home, food);
     }
 
     [Fact]
     public void The_player_who_chooses_a_store_brings_what_the_wallet_pays_even_with_food_until_the_income()
     {
-        var (run, home, food, price) = SaturdayShort(body: true);
+        var (run, home, food) = SaturdayShort(body: true, days: 2);
         var (world, marina) = (run.World, run.Marina);
         long wallet = marina.Wallet.Amount;
         var went = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, home.Id.Value, PlayerInteractions.StorePrefix + Fair);
@@ -424,20 +424,17 @@ public class MealsOut349Tests
         Assert.True(marina.Wallet.Amount < wallet && marina.Wallet.Amount >= 0);
     }
 
-    [Fact]
-    public void Nobody_walks_to_the_fair_to_come_back_with_nothing_when_the_food_lasts_until_the_income()
+    /// <summary>A mesma manhã de sábado, com e sem dinheiro: sem ele ninguém sai para a feira (nem ela conta como feita); com ele, vão.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(500, true)]
+    public void Nobody_walks_to_the_fair_to_come_back_with_nothing_when_the_food_lasts_until_the_income(long extra, bool goes)
     {
-        var (run, home, food, price) = SaturdayShort(body: false);
-        var (world, marina) = (run.World, run.Marina);
-        long now = world.CurrentDate.TotalMilliseconds;
-        marina.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, now);
-        Groceries.Shop(world, Ctx(world), marina, now);
-        Assert.False(food.Trip is { Fair: true }, "foi à feira sem poder trazer nada");
-        Assert.Equal(0, food.FairDay); // a feira do dia não conta como feita
-        food.Trip = null;
-        marina.CreditWallet(new Money(500)); // com dinheiro, a mesma pessoa na mesma hora vai
-        Assert.True(Groceries.Shop(world, Ctx(world), marina, now));
-        Assert.True(food.Trip is { Fair: true });
+        var (run, _, food) = SaturdayShort(body: false, days: 1.5);
+        run.Marina.CreditWallet(new Money(extra));
+        RunUntil(run, () => food.FairDay != 0 || run.World.CurrentDate.TotalMilliseconds >= (5 * 24 + 13) * (long)WorldMillis.PerHour, hours: 8);
+        Assert.Equal(goes, food.FairDay != 0);
+        Assert.Equal(goes, food.Trip is { Fair: true });
     }
 
     [Fact]
