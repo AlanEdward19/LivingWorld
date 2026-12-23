@@ -30,9 +30,13 @@ public static class BehaviorScenarioLoader
             return Result<BehaviorScenarioData>.Fail($"json: {ex.Message}");
         }
 
+        var builtin = LivingWorld.Simulation.Objects.BuiltinNeeds.Take(root); // #258: fome, sede, sono e social no bloco Needs
+        if (!builtin.IsSuccess)
+            return Result<BehaviorScenarioData>.Fail(builtin.Error!);
+
         var needsRulesResult = ParseNeedsRules(root);
         if (!needsRulesResult.IsSuccess)
-            return Result<BehaviorScenarioData>.Fail(needsRulesResult.Error!);
+            return Result<BehaviorScenarioData>.Fail(builtin.Value!.Explain(needsRulesResult.Error!));
 
         var actionCatalogResult = ParseActionCatalog(root);
         if (!actionCatalogResult.IsSuccess)
