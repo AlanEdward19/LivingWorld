@@ -178,7 +178,7 @@ public static class InventionMarket
         if (world.FindNpc(new NpcId(listing.SellerId)) is { IsAlive: true } seller) { seller.CreditWallet(price); return; }
         if (world.FindHousehold(new HouseholdId(listing.HouseholdId)) is { } home)
             foreach (var member in home.Members.OrderBy(m => m.Value))
-                if (world.FindNpc(member) is { IsAlive: true } heir) { heir.CreditWallet(price); return; }
+                if (world.FindNpc(member) is { IsAlive: true, Service: null } heir) { heir.CreditWallet(price); return; }
         market.CreditTreasury(price);
     }
 

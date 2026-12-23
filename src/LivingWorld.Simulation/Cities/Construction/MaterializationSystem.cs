@@ -2,6 +2,7 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Cities.Pool;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Simulation.Scheduling;
@@ -37,6 +38,12 @@ public sealed class MaterializationSystem : ISimulationSystem
             .Where(n => n.IsAlive && n.MaterializedAtTick is not null)
             .OrderBy(n => n.Id.Value)
             .ToList();
+
+        if (world.PoolLife?.Families is not null)
+        {
+            PoolFamilies.ReturnIdle(world, candidates, ctx.CurrentTick, rules.MaterializationIdleTicksBeforeEligible);
+            return;
+        }
 
         foreach (var npc in candidates)
         {
@@ -132,6 +139,14 @@ public sealed class MaterializationSystem : ISimulationSystem
 
         // AD-197q: o perfil é o mesmo da prévia do criador de personagem (amostragem condicionada pelo agregado da cidade)
         var prior = MaterializationPrior.Of(world, city);
+        if (world.PoolLife?.Families is not null)
+        {
+            if (!city.PoolNpcIds.Contains(id)) return Result<Npc>.Fail("AggregatePool: id não está reservado neste pool agregado");
+            var home = PoolFamilies.Bring(world, ctx, city, prior.BuildHome(prior.Profile(id), ctx.CurrentTick)); // #212: vem a casa toda
+            foreach (var member in home) ApplyCosmeticLayer(world, member, ctx.CurrentTick);
+            Remind(world, city, home);
+            return Result<Npc>.Ok(home.First(n => n.Id == id));
+        }
         var profile = prior.Profile(id);
         var materialized = city.Materialize(id, profile.Wealth, profile.Health);
         if (!materialized.IsSuccess) return Result<Npc>.Fail(materialized.Error!);
@@ -141,7 +156,14 @@ public sealed class MaterializationSystem : ISimulationSystem
 
         world.AddNpc(npc);
         ApplyCosmeticLayer(world, npc, ctx.CurrentTick);
+        Remind(world, city, [npc]);
         return Result<Npc>.Ok(npc);
+    }
+
+    /// <summary>#212: o que a cidade viveu vira lembrança de quem tinha idade.</summary>
+    private static void Remind(WorldState world, City city, IReadOnlyList<Npc> people)
+    {
+        if (world.PoolLife?.Memories is { } memories) CityMemories.Give(world, memories, city, people);
     }
 
     /// <summary>Desmaterializa: devolve riqueza/saúde ao pool e remove a linha. Só
@@ -155,6 +177,8 @@ public sealed class MaterializationSystem : ISimulationSystem
         if (npc is null || !npc.IsAlive) return Result<Unit>.Fail("Npc: não existe ou está morto");
         if (npc.MaterializedAtTick is null) return Result<Unit>.Fail("Npc: não veio do pool agregado, não elegível");
         if (npc.Development is not null) return Result<Unit>.Fail("Npc: criança em desenvolvimento não vai ao pool agregado (Fase 21)");
+        if (npc.Service is not null) return Result<Unit>.Fail("Npc: serve na casa de outra família, não elegível"); // #192: o contrato e a casa ficariam sem ele
+        if (world.PoolLife?.Families is not null) return PoolFamilies.Return(world, npc); // #212: a casa volta inteira ou não volta
         if (HasFormalRole(world, npcId)) return Result<Unit>.Fail("Npc: ocupa papel formal, não elegível");
 
         var city = world.FindCity(npc.City);

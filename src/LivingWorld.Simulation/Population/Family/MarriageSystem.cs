@@ -146,7 +146,7 @@ public static class MarriageSystem
             .ToList();
         foreach (var kid in kids)
         {
-            previous.RemoveMember(kid.Id);
+            HouseholdHead.Leave(world, previous, kid);
             destination.AddMember(kid.Id);
             kid.JoinHousehold(destination.Id);
         }
@@ -162,7 +162,7 @@ public static class MarriageSystem
         if (npc.Household is not { } householdId) return;
 
         var household = world.FindHousehold(householdId);
-        household?.RemoveMember(npc.Id);
+        if (household is not null) HouseholdHead.Leave(world, household, npc);
         npc.LeaveHousehold(world.CurrentDate);
         if (household is not null)
             HouseholdCleanup.DissolveIfEmpty(world, ctx, household);

@@ -1391,7 +1391,7 @@ static func run(app: Node, steps: Array) -> void:
 					app.rig.focus(app.world_view.npc_nodes[best_id].position)
 					app.rig.set_zoom(float(arg) if arg != "" else 4.0)
 			"praca": # #564: `praca[:raio_m[,iso|zoom]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
-				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0))
+				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0), app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB())))
 				if plaza[0] >= 0:
 					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
 					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position)
@@ -1965,15 +1965,18 @@ static func draw_report(root: Node) -> String:
 ## tempo de quadro p95 de 6 s, depois de 1 s de aquecimento. Uso: `--steps "wait:3;city;wait:3;bench:500;quit"`.
 ## Morador na rua (fora da planta dos prédios), de preferência trabalhando ou conversando; -1 se não há.
 ## #564: [id, quantos] da pessoa desenhada com mais gente desenhada a menos de `radius` (empate: o menor id). [-1, 0] sem ninguém.
-static func plaza_spot(nodes: Dictionary, radius: float) -> Array:
+## #659: a praça é na rua: quem está dentro de um prédio (`houses`, as caixas) conta como vizinho, mas só é seguido se ninguém está fora
+## (sem encarnar a casa não entra em foco, e a câmera dentro dela filmava pelas paredes).
+static func plaza_spot(nodes: Dictionary, radius: float, houses: Array = []) -> Array:
 	var drawn := []
 	for id in nodes:
 		if (nodes[id] as Node3D).is_visible_in_tree():
 			drawn.append(id)
 	drawn.sort()
+	var outside := drawn.filter(func(id): return not houses.any(func(box: AABB): return box.has_point(nodes[id].position + Vector3(0, 0.5, 0))))
 	var best := [-1, 0]
 	var radius_sq := radius * radius
-	for id in drawn:
+	for id in (drawn if outside.is_empty() else outside):
 		var at: Vector3 = nodes[id].position
 		var count := 0
 		for other in drawn:

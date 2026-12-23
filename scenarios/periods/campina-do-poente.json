@@ -1,0 +1,650 @@
+{
+  "Packs": ["filho-do-poente"],
+  "Players": {
+    "LogoutKeepsLife": true,
+    "SessionDeadAfterSeconds": 45,
+    "WalkMetersPerSecond": 1.1,
+    "Time": {"TimeScale": 1, "IdleRhythm": "RealTime", "Speeds": [1, 3, 10, 60, 300], "AcceleratedStepMsValue": 300000}
+  },
+  "Presentation": {
+    "Wardrobe": "modern",
+    "Name": "Campina do Poente",
+    "Era": "Interior de hoje",
+    "Description": "Dezoito anos atrás caiu um berço de pedra no campo, e Alzira e Firmino criaram o menino que veio nele. Elias levanta o trator, ouve a vila inteira e tem calor nos olhos. No pasto brilham cacos do mundo dele, e eles machucam.",
+    "Technology": "Uma vila de roça de hoje e o que sobrou de outro mundo no pasto."
+  },
+  "Descriptors": {
+    "Resource": [
+      {"Id": 1, "Name": "Comida"},
+      {"Id": 2, "Name": "Água"},
+      {"Id": 3, "Name": "Refeição"},
+      {"Id": 20, "Name": "Sofá"},
+      {"Id": 21, "Name": "Poltrona"},
+      {"Id": 22, "Name": "Cadeira"},
+      {"Id": 23, "Name": "Cama de casal"},
+      {"Id": 24, "Name": "Luminária"},
+      {"Id": 25, "Name": "Geladeira"},
+      {"Id": 26, "Name": "Fogão"},
+      {"Id": 27, "Name": "Mesa"},
+      {"Id": 28, "Name": "Chuveiro"},
+      {"Id": 29, "Name": "Vaso"},
+      {"Id": 30, "Name": "Pia"},
+      {"Id": 31, "Name": "Televisão"},
+      {"Id": 32, "Name": "Estante"},
+      {"Id": 33, "Name": "Planta"},
+      {"Id": 34, "Name": "Quadro"},
+      {"Id": 35, "Name": "Tapete"},
+      {"Id": 36, "Name": "Abajur"},
+      {"Id": 37, "Name": "Luminária de chão"},
+      {"Id": 38, "Name": "Pufe"},
+      {"Id": 39, "Name": "Cacto"},
+      {"Id": 41, "Name": "Palmeira"},
+      {"Id": 42, "Name": "Quadro grande"},
+      {"Id": 43, "Name": "Computador"},
+      {"Id": 44, "Name": "Banheira"},
+      {"Id": 45, "Name": "Cama de casal premium"},
+      {"Id": 46, "Name": "Fogão profissional"},
+      {"Id": 47, "Name": "Roupa"},
+      {"Id": 48, "Name": "Máquina de lavar"},
+      {"Id": 49, "Name": "Guarda-roupa"},
+      {"Id": 50, "Name": "Freezer"},
+      {"Id": 40, "Name": "Madeira"},
+      {"Id": 60, "Name": "Remédio"},
+      {"Id": 61, "Name": "Peça de reposição"},
+      {"Id": 62, "Name": "Lâmpada"}
+    ],
+    "LocationType": [{"Id": 5, "Name": "Venda da Campina"}, {"Id": 2, "Name": "Cooperativa"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Marcenaria"}],
+    "BuildingType": [{"Id": 5, "Name": "Venda da Campina"}, {"Id": 2, "Name": "Cooperativa"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Marcenaria"}]
+  },
+  "Climate": {
+    "Enabled": true,
+    "MinMilli": 250,
+    "MaxMilli": 1500,
+    "MeanMilli": 1000,
+    "StdDevMilli": 200,
+    "Persistence": 0.3,
+    "SharedShare": 0.7,
+    "Weather": {"Enabled": true, "LatitudeDeg": -29.5}
+  },
+  "Width": 36,
+  "Height": 36,
+  "Seed": 6944,
+  "RegionSize": 36,
+  "BiomeIds": [1],
+  "ResourceIds": [],
+  "CostWeights": {"Base": 0.0002976190476190476, "AltitudeWeight": 0.0002976190476190476, "TerrainWeight": {"1": 1, "2": 1.5, "3": 3}},
+  "TerrainIds": [1, 2, 3],
+  "Settlements": [{"Name": "vila", "X": 18, "Y": 18}],
+  "InitialPopulation": 0,
+  "Culture": 1,
+  "VillageX": 18,
+  "VillageY": 18,
+  "CultureIds": [1],
+  "ProfessionIds": [1, 2, 3],
+  "LocationTypeIds": [],
+  "Dynamics": {
+    "ProfessionBiases": [{"ProfessionId": 1, "Weight": 1.0, "Name": "Morador", "NameFemale": "Moradora"}, {"ProfessionId": 2, "Weight": 0.01, "Name": "Comerciante"}],
+    "SkillBiases": [{"SkillId": 0, "Weight": 1.0, "Name": "Vida em casa"}, {"SkillId": 1, "Weight": 0.01, "Name": "Administração"}, {"SkillId": 2, "Weight": 0.01, "Name": "Didática"}]
+  },
+  "Appearance": {"Heritability": 0.6},
+  "AuthoredHouseholds": [
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Elias",
+          "Sex": "Male",
+          "AgeYears": 18,
+          "ProfessionId": 1,
+          "Personality": {
+            "Extroversion": 48,
+            "Agreeableness": 82,
+            "Conscientiousness": 72,
+            "EmotionalStability": 64,
+            "Openness": 66,
+            "Ambition": 56,
+            "Loyalty": 90,
+            "Altruism": 92,
+            "Impulsivity": 28,
+            "RiskAversion": 30
+          },
+          "Appearance": {"SkinTone": 36, "HairTone": 6, "HairCurl": 36, "Build": 72, "EyeTone": 78, "FaceShape": 56, "Outfit": 0, "BodyFrame": 70}
+        },
+        {
+          "Name": "Alzira",
+          "Sex": "Female",
+          "AgeYears": 54,
+          "ProfessionId": 1,
+          "Spouse": 2,
+          "Personality": {
+            "Extroversion": 62,
+            "Agreeableness": 80,
+            "Conscientiousness": 74,
+            "EmotionalStability": 68,
+            "Openness": 58,
+            "Ambition": 34,
+            "Loyalty": 90,
+            "Altruism": 84,
+            "Impulsivity": 24,
+            "RiskAversion": 54
+          },
+          "Appearance": {"SkinTone": 44, "HairTone": 72, "HairCurl": 40, "Build": 52, "EyeTone": 46, "FaceShape": 46, "Outfit": 0, "BodyFrame": 46}
+        },
+        {
+          "Name": "Firmino",
+          "Sex": "Male",
+          "AgeYears": 57,
+          "ProfessionId": 1,
+          "Spouse": 1,
+          "Skills": {"7": 35},
+          "Personality": {
+            "Extroversion": 44,
+            "Agreeableness": 72,
+            "Conscientiousness": 80,
+            "EmotionalStability": 70,
+            "Openness": 46,
+            "Ambition": 40,
+            "Loyalty": 88,
+            "Altruism": 74,
+            "Impulsivity": 22,
+            "RiskAversion": 58
+          },
+          "Appearance": {"SkinTone": 48, "HairTone": 82, "HairCurl": 20, "Build": 66, "EyeTone": 40, "FaceShape": 62, "Outfit": 0, "BodyFrame": 66}
+        }
+      ]
+    },
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Teodoro",
+          "Sex": "Male",
+          "AgeYears": 49,
+          "ProfessionId": 1,
+          "Skills": {"1": 60},
+          "Personality": {
+            "Extroversion": 38,
+            "Agreeableness": 30,
+            "Conscientiousness": 76,
+            "EmotionalStability": 50,
+            "Openness": 60,
+            "Ambition": 90,
+            "Loyalty": 34,
+            "Altruism": 24,
+            "Impulsivity": 46,
+            "RiskAversion": 38
+          },
+          "Appearance": {"SkinTone": 24, "HairTone": 46, "HairCurl": 8, "Build": 60, "EyeTone": 72, "FaceShape": 66, "Outfit": 3, "BodyFrame": 62}
+        },
+        {
+          "Name": "Noêmia",
+          "Sex": "Female",
+          "AgeYears": 45,
+          "ProfessionId": 1,
+          "Skills": {"1": 28},
+          "Personality": {
+            "Extroversion": 54,
+            "Agreeableness": 56,
+            "Conscientiousness": 70,
+            "EmotionalStability": 58,
+            "Openness": 54,
+            "Ambition": 58,
+            "Loyalty": 62,
+            "Altruism": 48,
+            "Impulsivity": 32,
+            "RiskAversion": 52
+          },
+          "Appearance": {"SkinTone": 28, "HairTone": 34, "HairCurl": 24, "Build": 46, "EyeTone": 66, "FaceShape": 44, "Outfit": 2, "BodyFrame": 46}
+        }
+      ]
+    },
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Jacira",
+          "Sex": "Female",
+          "AgeYears": 51,
+          "ProfessionId": 2,
+          "Workplace": 0,
+          "Skills": {"3": 60},
+          "Personality": {
+            "Extroversion": 72,
+            "Agreeableness": 72,
+            "Conscientiousness": 74,
+            "EmotionalStability": 64,
+            "Openness": 52,
+            "Ambition": 42,
+            "Loyalty": 76,
+            "Altruism": 68,
+            "Impulsivity": 30,
+            "RiskAversion": 54
+          },
+          "Appearance": {"SkinTone": 68, "HairTone": 60, "HairCurl": 70, "Build": 54, "EyeTone": 38, "FaceShape": 46, "Outfit": 0, "BodyFrame": 50}
+        },
+        {
+          "Name": "Tonho",
+          "Sex": "Male",
+          "AgeYears": 26,
+          "ProfessionId": 2,
+          "Workplace": 0,
+          "Mother": 0,
+          "Skills": {"3": 30},
+          "Personality": {
+            "Extroversion": 60,
+            "Agreeableness": 66,
+            "Conscientiousness": 64,
+            "EmotionalStability": 60,
+            "Openness": 54,
+            "Ambition": 50,
+            "Loyalty": 70,
+            "Altruism": 62,
+            "Impulsivity": 38,
+            "RiskAversion": 44
+          },
+          "Appearance": {"SkinTone": 66, "HairTone": 10, "HairCurl": 64, "Build": 70, "EyeTone": 36, "FaceShape": 56, "Outfit": 1, "BodyFrame": 68}
+        }
+      ]
+    },
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Clara",
+          "Sex": "Female",
+          "AgeYears": 19,
+          "ProfessionId": 1,
+          "Skills": {"1": 20},
+          "Personality": {
+            "Extroversion": 70,
+            "Agreeableness": 70,
+            "Conscientiousness": 62,
+            "EmotionalStability": 54,
+            "Openness": 84,
+            "Ambition": 68,
+            "Loyalty": 72,
+            "Altruism": 72,
+            "Impulsivity": 52,
+            "RiskAversion": 30
+          },
+          "Appearance": {"SkinTone": 32, "HairTone": 28, "HairCurl": 38, "Build": 40, "EyeTone": 64, "FaceShape": 34, "Outfit": 5, "BodyFrame": 40}
+        },
+        {
+          "Name": "Márcia",
+          "Sex": "Female",
+          "AgeYears": 43,
+          "ProfessionId": 1,
+          "Skills": {"2": 58},
+          "Personality": {
+            "Extroversion": 56,
+            "Agreeableness": 72,
+            "Conscientiousness": 74,
+            "EmotionalStability": 60,
+            "Openness": 62,
+            "Ambition": 48,
+            "Loyalty": 78,
+            "Altruism": 72,
+            "Impulsivity": 28,
+            "RiskAversion": 52
+          },
+          "Appearance": {"SkinTone": 34, "HairTone": 32, "HairCurl": 36, "Build": 48, "EyeTone": 60, "FaceShape": 40, "Outfit": 4, "BodyFrame": 44}
+        }
+      ]
+    },
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Valdir",
+          "Sex": "Male",
+          "AgeYears": 55,
+          "ProfessionId": 3,
+          "Workplace": 3,
+          "Skills": {"6": 64},
+          "Personality": {
+            "Extroversion": 40,
+            "Agreeableness": 62,
+            "Conscientiousness": 78,
+            "EmotionalStability": 66,
+            "Openness": 44,
+            "Ambition": 44,
+            "Loyalty": 72,
+            "Altruism": 52,
+            "Impulsivity": 24,
+            "RiskAversion": 60
+          },
+          "Appearance": {"SkinTone": 52, "HairTone": 70, "HairCurl": 30, "Build": 74, "EyeTone": 44, "FaceShape": 68, "Outfit": 1, "BodyFrame": 72}
+        },
+        {
+          "Name": "Zeca",
+          "Sex": "Male",
+          "AgeYears": 28,
+          "ProfessionId": 3,
+          "Workplace": 3,
+          "Father": 0,
+          "Skills": {"7": 60},
+          "Personality": {
+            "Extroversion": 64,
+            "Agreeableness": 62,
+            "Conscientiousness": 64,
+            "EmotionalStability": 58,
+            "Openness": 56,
+            "Ambition": 54,
+            "Loyalty": 68,
+            "Altruism": 58,
+            "Impulsivity": 40,
+            "RiskAversion": 44
+          },
+          "Appearance": {"SkinTone": 50, "HairTone": 14, "HairCurl": 34, "Build": 64, "EyeTone": 42, "FaceShape": 56, "Outfit": 1, "BodyFrame": 64}
+        }
+      ]
+    },
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Lúcio",
+          "Sex": "Male",
+          "AgeYears": 34,
+          "ProfessionId": 1,
+          "Spouse": 1,
+          "Skills": {"4": 34},
+          "Personality": {
+            "Extroversion": 52,
+            "Agreeableness": 58,
+            "Conscientiousness": 64,
+            "EmotionalStability": 54,
+            "Openness": 52,
+            "Ambition": 58,
+            "Loyalty": 64,
+            "Altruism": 50,
+            "Impulsivity": 42,
+            "RiskAversion": 46
+          },
+          "Appearance": {"SkinTone": 42, "HairTone": 20, "HairCurl": 28, "Build": 66, "EyeTone": 50, "FaceShape": 60, "Outfit": 4, "BodyFrame": 64}
+        },
+        {
+          "Name": "Inês",
+          "Sex": "Female",
+          "AgeYears": 32,
+          "ProfessionId": 1,
+          "Spouse": 0,
+          "Skills": {"5": 24},
+          "Personality": {
+            "Extroversion": 66,
+            "Agreeableness": 72,
+            "Conscientiousness": 60,
+            "EmotionalStability": 58,
+            "Openness": 64,
+            "Ambition": 46,
+            "Loyalty": 74,
+            "Altruism": 68,
+            "Impulsivity": 38,
+            "RiskAversion": 46
+          },
+          "Appearance": {"SkinTone": 46, "HairTone": 16, "HairCurl": 48, "Build": 44, "EyeTone": 48, "FaceShape": 38, "Outfit": 3, "BodyFrame": 42}
+        },
+        {
+          "Name": "Pipo",
+          "Sex": "Male",
+          "AgeYears": 8,
+          "Mother": 1,
+          "Father": 0,
+          "Personality": {
+            "Extroversion": 76,
+            "Agreeableness": 64,
+            "Conscientiousness": 36,
+            "EmotionalStability": 50,
+            "Openness": 82,
+            "Ambition": 46,
+            "Loyalty": 74,
+            "Altruism": 62,
+            "Impulsivity": 76,
+            "RiskAversion": 26
+          },
+          "Appearance": {"SkinTone": 44, "HairTone": 18, "HairCurl": 38, "Build": 36, "EyeTone": 48, "FaceShape": 44, "Outfit": 5, "BodyFrame": 40}
+        }
+      ]
+    },
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Belmiro",
+          "Sex": "Male",
+          "AgeYears": 74,
+          "ProfessionId": 1,
+          "Personality": {
+            "Extroversion": 74,
+            "Agreeableness": 66,
+            "Conscientiousness": 54,
+            "EmotionalStability": 64,
+            "Openness": 56,
+            "Ambition": 26,
+            "Loyalty": 76,
+            "Altruism": 64,
+            "Impulsivity": 36,
+            "RiskAversion": 56
+          },
+          "Appearance": {"SkinTone": 60, "HairTone": 97, "HairCurl": 50, "Build": 46, "EyeTone": 46, "FaceShape": 56, "Outfit": 0, "BodyFrame": 52}
+        }
+      ]
+    }
+  ],
+  "MaxLongevityYears": 90,
+  "LifeTableBrackets": [
+    {"MinAgeYears": 0, "MaxAgeYears": 1, "BaseAnnualMortality": 0.08},
+    {"MinAgeYears": 2, "MaxAgeYears": 14, "BaseAnnualMortality": 0.01},
+    {"MinAgeYears": 15, "MaxAgeYears": 39, "BaseAnnualMortality": 0.004},
+    {"MinAgeYears": 40, "MaxAgeYears": 59, "BaseAnnualMortality": 0.01},
+    {"MinAgeYears": 60, "MaxAgeYears": 79, "BaseAnnualMortality": 0.04},
+    {"MinAgeYears": 80, "MaxAgeYears": 89, "BaseAnnualMortality": 0.15}
+  ],
+  "FertilityMinAge": 16,
+  "FertilityMaxAge": 45,
+  "AnnualConceptionChance": 0.25,
+  "GestationDays": 270,
+  "TradeMinAgeYears": 16,
+  "MaxBytesPerNpcPerYear": 4000,
+  "Needs": [
+    {"id": "hunger", "decayPerHour": 6.5, "mealDeficit": 35, "sleepFactor": 0.35, "variation": {"jitter": 12}},
+    {"id": "thirst", "decayPerHour": 3, "sleepFactor": 0.45, "variation": {"jitter": 10}},
+    {
+      "id": "sleep",
+      "decayPerHour": 4,
+      "recoverPerHour": 9,
+      "nightHours": [[0, 0], [10, 2.5], [30, 6], [50, 7.5], [65, 8.2], [80, 8.8], [100, 9.5]],
+      "variation": {"jitter": 10}
+    },
+    {"id": "social", "decayPerHour": 1, "variation": {"jitter": 12}}
+  ],
+  "UrgencyThreshold": 70,
+  "MaxActionSelectionSteps": 10,
+  "HysteresisEnabled": true,
+  "ContinuityBonus": 25,
+  "HomelessSleepEfficiency": 0.5,
+  "MaxDurationHours": {"Eat": 1, "Sleep": 10, "Work": 8, "Socialize": 3, "Travel": 4, "Idle": 2, "Buy": 2, "UsePower": 1},
+  "RoutineSlots": [],
+  "DefaultAction": "Idle",
+  "EconomyEnabled": true,
+  "InitialPantryPerMember": 10,
+  "InitialWalletPerNpc": 120,
+  "FoodResourceId": 1,
+  "WaterResourceId": 2,
+  "PriceSensitivity": 0.2,
+  "SpoilagePerDayByResource": {"1": 0.00045},
+  "DemandBaselinePerNpc": {"1": 0.5, "2": 0.3},
+  "PriceFloor": {"1": 3, "2": 1},
+  "PriceCeiling": {"1": 20, "2": 15},
+  "CapacityByResourceLocation": {"1,5": 4000, "2,5": 4000},
+  "WageByProfession": {"2": 90, "3": 90},
+  "Recipes": {"5": {"Inputs": {}, "Outputs": {"1": 24, "2": 18}, "RequiresCellResource": null, "MaxWorkersPerCycle": 3}},
+  "MarketLocationTypeIds": [5],
+  "LocationTypeByProfession": {"2": 5, "3": 4},
+  "Workplaces": [
+    {
+      "LocationTypeId": 5,
+      "X": 20,
+      "Y": 20,
+      "Orientation": 180,
+      "MaxVacancies": 3,
+      "Treasury": 1500,
+      "Stock": {"1": 900, "2": 900, "4": 160, "47": 60, "60": 60, "62": 20},
+      "Prices": {"1": 5, "2": 3, "4": 2, "47": 35, "60": 2, "62": 2}
+    },
+    {"LocationTypeId": 2, "X": 27, "Y": 16, "Orientation": 180, "MaxVacancies": 4, "Treasury": 40000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 3, "X": 15, "Y": 20, "Orientation": 180, "MaxVacancies": 3, "Treasury": 24000, "Stock": {}, "Prices": {}},
+    {
+      "LocationTypeId": 4,
+      "X": 20,
+      "Y": 16,
+      "Orientation": 0,
+      "MaxVacancies": 3,
+      "Treasury": 900,
+      "Stock": {
+        "20": 1,
+        "21": 0,
+        "22": 3,
+        "23": 1,
+        "24": 2,
+        "25": 1,
+        "26": 1,
+        "27": 1,
+        "28": 1,
+        "29": 1,
+        "30": 1,
+        "31": 1,
+        "32": 1,
+        "33": 3,
+        "34": 2,
+        "35": 2,
+        "36": 2,
+        "37": 1,
+        "38": 2,
+        "39": 3,
+        "41": 1,
+        "42": 1,
+        "43": 1,
+        "44": 1,
+        "45": 1,
+        "46": 1,
+        "48": 1,
+        "49": 1,
+        "50": 1,
+        "40": 60,
+        "61": 6
+      },
+      "Prices": {}
+    }
+  ],
+  "Tenancies": [{"Tenant": "Belmiro", "Landlord": "Jacira"}],
+  "CareerStart": [
+    {"Member": "Teodoro", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Noêmia", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Jacira", "Career": "comercio", "Level": 0, "Employer": 0},
+    {"Member": "Tonho", "Career": "caixa", "Level": 0, "Employer": 0},
+    {"Member": "Márcia", "Career": "ensino", "Level": 0, "Employer": 2},
+    {"Member": "Valdir", "Career": "marcenaria", "Level": 0, "Employer": 3},
+    {"Member": "Zeca", "Career": "reparos", "Level": 0, "Employer": 3},
+    {"Member": "Lúcio", "Career": "vigia", "Level": 0, "Employer": 1},
+    {"Member": "Inês", "Career": "vendas", "Level": 0, "Employer": 3}
+  ],
+  "Cities": [{"Name": "Campina do Poente", "X": 18, "Y": 18, "FoundedAtTick": 0, "Treasury": 1500, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
+  "CropYear": {"Enabled": false},
+  "AbsorptionRingCells": 10,
+  "CityLayout": {
+    "ChainedBoundsReachCells": 12,
+    "Sizes": null,
+    "StreetWidthCells": 1,
+    "SquareRadiusCells": 1,
+    "MaxStreetCells": 40,
+    "LaneSpacingCells": 13,
+    "ArtisanCroftCells": 1,
+    "FrontYardCells": 2,
+    "SideSetbackCells": 2,
+    "FarmerCroftCells": 3,
+    "CentralDepthCells": 0,
+    "SidewalkCells": 1,
+    "Streets": {"Pavement": {"Street": "Gravel", "Sidewalk": "Gravel", "SidewalkWidth": 1}, "ClearAroundBuildingsCells": 4}
+  },
+  "Emergence": {"Enabled": true},
+  "CitiesEnabled": true,
+  "FoodShortageThreshold": 0.1,
+  "HousingShortageThreshold": 0.1,
+  "SecurityShortageThreshold": 0.1,
+  "EmigrationRatePerDeficitUnit": 0.1,
+  "MigrationEmploymentWeight": 0.1,
+  "MigrationFoodWeight": 0.1,
+  "MigrationSecurityWeight": 0.1,
+  "MigrationFamilyTiesWeight": 0.1,
+  "FoundingConcentrationThreshold": 0.1,
+  "FoundingResourceThreshold": 0.1,
+  "FoundingRouteThreshold": 0.1,
+  "FoundingDefensibilityThreshold": 0.1,
+  "FoundingLeadershipThreshold": 0.1,
+  "OrganizationTicks": 1,
+  "MaterializationIdleTicksBeforeEligible": 1,
+  "BuildingRecipes": {},
+  "StartHour": 7,
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes"],
+  "Furnishings": {
+    "default": ["table", "chair"],
+    "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]
+  },
+  "FurnishingsLeftOut": {
+    "-1": {
+      "bathtub": "a casa do casal começa com chuveiro (o banho de todo dia); a banheira é compra da loja (Home.items, 45) e nenhuma meta do casal a pede",
+      "bookshelf": "a estante é compra das metas (goals: bookshelf) quando a diversão anda baixa e sobra dinheiro depois das contas",
+      "computer": "o computador é compra das metas (goals: computer) de quem é ambicioso e tem dinheiro guardado",
+      "plant": "a planta é compra das metas (goals: gift-plant, seen-at-shop depois de olhar a loja de móveis); com ela em casa abre o passatempo de cuidar das plantas (#297)"
+    }
+  },
+  "Rooms": {
+    "kinds": [
+      {"id": "sala", "uses": [3], "weight": 3, "minCells": 4},
+      {"id": "cozinha", "uses": [0], "weight": 3, "minCells": 4},
+      {"id": "quarto", "uses": [1], "weight": 3, "minCells": 4},
+      {"id": "banheiro", "uses": [], "weight": 1.5, "minCells": 2}
+    ],
+    "plans": {"default": ["sala"], "-1": ["sala", "cozinha", "quarto", "banheiro"]},
+    "shapes": {"-1": {"width": 7, "depth": 6, "floors": 1}}
+  },
+  "Cells": [
+    {"X":0,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":0,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":1,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":2,"Terrain":3,"Biome":1,"Altitude":0},{"X":4,"Y":2,"Terrain":3,"Biome":1,"Altitude":0},{"X":5,"Y":2,"Terrain":3,"Biome":1,"Altitude":0},{"X":6,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":11,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":12,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":13,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":14,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":15,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":16,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":17,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":18,"Y":2,"Terrain":2,"Biome":1,"Altitude":0},{"X":19,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":2,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":3,"Terrain":3,"Biome":1,"Altitude":0},{"X":3,"Y":3,"Terrain":3,"Biome":1,"Altitude":0},{"X":4,"Y":3,"Terrain":3,"Biome":1,"Altitude":0},{"X":5,"Y":3,"Terrain":3,"Biome":1,"Altitude":0},{"X":6,"Y":3,"Terrain":3,"Biome":1,"Altitude":0},{"X":7,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":10,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":11,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":12,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":13,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":14,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":15,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":16,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":17,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":18,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":19,"Y":3,"Terrain":2,"Biome":1,"Altitude":0},{"X":20,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":3,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":4,"Terrain":3,"Biome":1,"Altitude":0},{"X":3,"Y":4,"Terrain":3,"Biome":1,"Altitude":0},{"X":4,"Y":4,"Terrain":3,"Biome":1,"Altitude":0},{"X":5,"Y":4,"Terrain":3,"Biome":1,"Altitude":0},{"X":6,"Y":4,"Terrain":3,"Biome":1,"Altitude":0},{"X":7,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":10,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":11,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":12,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":13,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":14,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":15,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":16,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":17,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":18,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":19,"Y":4,"Terrain":2,"Biome":1,"Altitude":0},{"X":20,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":4,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":5,"Terrain":3,"Biome":1,"Altitude":0},{"X":3,"Y":5,"Terrain":3,"Biome":1,"Altitude":0},{"X":4,"Y":5,"Terrain":3,"Biome":1,"Altitude":0},{"X":5,"Y":5,"Terrain":3,"Biome":1,"Altitude":0},{"X":6,"Y":5,"Terrain":3,"Biome":1,"Altitude":0},{"X":7,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":10,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":11,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":12,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":13,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":14,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":15,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":16,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":17,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":18,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":19,"Y":5,"Terrain":2,"Biome":1,"Altitude":0},{"X":20,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":5,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":6,"Terrain":3,"Biome":1,"Altitude":0},{"X":4,"Y":6,"Terrain":3,"Biome":1,"Altitude":0},{"X":5,"Y":6,"Terrain":3,"Biome":1,"Altitude":0},{"X":6,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":11,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":12,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":13,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":14,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":15,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":16,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":17,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":18,"Y":6,"Terrain":2,"Biome":1,"Altitude":0},{"X":19,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":6,"Terrain":3,"Biome":1,"Altitude":0},{"X":33,"Y":6,"Terrain":3,"Biome":1,"Altitude":0},{"X":34,"Y":6,"Terrain":3,"Biome":1,"Altitude":0},{"X":35,"Y":6,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":7,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":7,"Terrain":3,"Biome":1,"Altitude":0},{"X":32,"Y":7,"Terrain":3,"Biome":1,"Altitude":0},{"X":33,"Y":7,"Terrain":3,"Biome":1,"Altitude":0},{"X":34,"Y":7,"Terrain":3,"Biome":1,"Altitude":0},{"X":35,"Y":7,"Terrain":3,"Biome":1,"Altitude":0},
+    {"X":0,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":8,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":8,"Terrain":3,"Biome":1,"Altitude":0},{"X":32,"Y":8,"Terrain":3,"Biome":1,"Altitude":0},{"X":33,"Y":8,"Terrain":3,"Biome":1,"Altitude":0},{"X":34,"Y":8,"Terrain":3,"Biome":1,"Altitude":0},{"X":35,"Y":8,"Terrain":3,"Biome":1,"Altitude":0},
+    {"X":0,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":9,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":9,"Terrain":3,"Biome":1,"Altitude":0},{"X":32,"Y":9,"Terrain":3,"Biome":1,"Altitude":0},{"X":33,"Y":9,"Terrain":3,"Biome":1,"Altitude":0},{"X":34,"Y":9,"Terrain":3,"Biome":1,"Altitude":0},{"X":35,"Y":9,"Terrain":3,"Biome":1,"Altitude":0},
+    {"X":0,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":10,"Terrain":3,"Biome":1,"Altitude":0},{"X":33,"Y":10,"Terrain":3,"Biome":1,"Altitude":0},{"X":34,"Y":10,"Terrain":3,"Biome":1,"Altitude":0},{"X":35,"Y":10,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":11,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":12,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":13,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":14,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":15,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":16,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":17,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":18,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":19,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":20,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":21,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":22,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":23,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":24,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":25,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":26,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":26,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":26,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":26,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":26,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":26,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":27,"Terrain":2,"Biome":1,"Altitude":0},{"X":29,"Y":27,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":27,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":27,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":27,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":27,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":27,"Terrain":2,"Biome":1,"Altitude":0},{"X":35,"Y":27,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":28,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},{"X":28,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},{"X":29,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},{"X":35,"Y":28,"Terrain":2,"Biome":1,"Altitude":0},
+    {"X":0,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":29,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":4,"Y":29,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":5,"Y":29,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":6,"Y":29,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":7,"Y":29,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":8,"Y":29,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":9,"Y":29,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":10,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":29,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},{"X":28,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},{"X":29,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},{"X":35,"Y":29,"Terrain":2,"Biome":1,"Altitude":0},
+    {"X":0,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":3,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":4,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":5,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":6,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":7,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":8,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":9,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":10,"Y":30,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":11,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":30,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},{"X":28,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},{"X":29,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},{"X":35,"Y":30,"Terrain":2,"Biome":1,"Altitude":0},
+    {"X":0,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":3,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":4,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":5,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":6,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":7,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":8,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":9,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":10,"Y":31,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":11,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":31,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},{"X":28,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},{"X":29,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},{"X":35,"Y":31,"Terrain":2,"Biome":1,"Altitude":0},
+    {"X":0,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":3,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":4,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":5,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":6,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":7,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":8,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":9,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":10,"Y":32,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":11,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":32,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},{"X":28,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},{"X":29,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},{"X":35,"Y":32,"Terrain":2,"Biome":1,"Altitude":0},
+    {"X":0,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":33,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":4,"Y":33,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":5,"Y":33,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":6,"Y":33,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":7,"Y":33,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":8,"Y":33,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":9,"Y":33,"Terrain":1,"Biome":1,"Altitude":0,"Water":true},{"X":10,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":33,"Terrain":2,"Biome":1,"Altitude":0},{"X":29,"Y":33,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":33,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":33,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":33,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":33,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":33,"Terrain":2,"Biome":1,"Altitude":0},{"X":35,"Y":33,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":34,"Terrain":2,"Biome":1,"Altitude":0},{"X":30,"Y":34,"Terrain":2,"Biome":1,"Altitude":0},{"X":31,"Y":34,"Terrain":2,"Biome":1,"Altitude":0},{"X":32,"Y":34,"Terrain":2,"Biome":1,"Altitude":0},{"X":33,"Y":34,"Terrain":2,"Biome":1,"Altitude":0},{"X":34,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":34,"Terrain":1,"Biome":1,"Altitude":0},
+    {"X":0,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":1,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":2,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":3,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":4,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":5,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":6,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":7,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":8,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":9,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":10,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":11,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":12,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":13,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":14,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":15,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":16,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":17,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":18,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":19,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":20,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":21,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":22,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":23,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":24,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":25,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":26,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":27,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":28,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":29,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":30,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":31,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":32,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":33,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":34,"Y":35,"Terrain":1,"Biome":1,"Altitude":0},{"X":35,"Y":35,"Terrain":1,"Biome":1,"Altitude":0}
+  ]
+}
