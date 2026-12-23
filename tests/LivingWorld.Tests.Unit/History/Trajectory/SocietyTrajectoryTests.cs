@@ -363,7 +363,7 @@ public class SocietyTrajectoryTests
             f => (True: f.Tick, Told: HistoryBeliefQuery.BeliefOf(s.World, s.Daughter.Id, f.Id).Value!.DistortedTick));
         Assert.All(tales, t => Assert.Equal(told[t.ReportId].Told, t.ToldTick));
         Assert.Contains(tales, t => told[t.ReportId].True != t.ToldTick); // o povo erra a data, e é a errada que a cidade conta
-        Assert.Equal(["Kind", "ReportId", "ToldMagnitude", "ToldTick"], typeof(SocietyTale).GetProperties().Select(p => p.Name).Order());
+        Assert.Equal(["Kind", "Milestone", "ReportId", "ToldMagnitude", "ToldTick"], typeof(SocietyTale).GetProperties().Select(p => p.Name).Order());
     }
 
     [Fact]
