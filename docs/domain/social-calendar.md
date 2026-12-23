@@ -8,6 +8,8 @@ no escuro, no verão parava-se às 14 h. O Estatuto dos Artífices de 1563 manda
 Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte o de antes. O carregador recusa o que não vale, nomeando o campo.
 - **`Season`** `{DaylightShare, MinHours, MaxHours}`: a jornada do turno é essa parte do dia claro, entre os limites. Nos mundos do menu a roça usa 0,66, de 6 a
   11 h; a ferraria trabalha à luz do fogo e fica nas 8 h.
+- **`IdleJoinHours`** (0 a 6; o menu usa 2): quem está à toa e em até essas horas entra no turno, na conversa ou na cama segue à toa até lá, sem decidir
+  outra coisa no meio.
 - **`Calendar.Days[]`** `{Id, Name, Weekdays | DaysOfMonth + Month?, CultureIds?, Works, FromHour, ToHour, Square, Market, Friend, Home}`: em que dias cai, para que
   culturas (ausente: todas), se há turno, e quanto soma a cada destino do tempo livre entre `FromHour` e `ToHour`. A semana e o mês são os do `WorldCalendar`.
 - **`Calendar.Customs[]`** `{Kind, AfterDays, FromHour, Hours, Place, MinAffection, NeighborCells, MaxGuests}`: `Wedding`, `Funeral` ou `Christening`.
@@ -15,6 +17,7 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
   ganha o calendário numa versão nova; o turno só muda se ainda for o do código.
 
 ## A conta
+- **O trabalho dura o turno**: com `Season`, a ação de trabalhar vai até o fim do turno do dia (5 a 11 h), não as 8 h do catálogo.
 - **Sem turno** (`Works: false`): o dia é de folga para todo ofício (`PersonalRhythm.Fill`), com o acordar mais tarde da folga.
 - **A rua chama**: num dia que soma peso a largo, feira ou conhecido, a janela de companhia abre em `FromHour`, também para o idoso; o largo entra na escolha até
   três vezes mais longe que de costume; quem está em casa não fica só porque já está lá, nem porque a família está na sala.

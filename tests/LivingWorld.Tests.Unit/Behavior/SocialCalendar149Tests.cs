@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
@@ -168,14 +169,58 @@ public class SocialCalendar149Tests
     public void Neighbours_raise_houses_together_on_the_day_of_rest()
     {
         var (world, clock) = MenuWorlds.Load(Village, 5, root => root["Rhythm"]!["Calendar"] = JsonSerializer.SerializeToNode(new SocialCalendar { Days = [Sunday] }));
-        var idle = world.AliveNpcIndex.Alive.Where(n => n.Employer is null).Take(20).ToList();
         for (int d = 0; d < 7; d++)
         {
             bool rest = world.Calendar.WeekdayOf(world.CurrentDate.TotalHours / 24) == 6;
+            var idle = world.AliveNpcIndex.Alive.Where(n => n.Employer is null).Take(20).ToList(); // quem foi contratado para a roça tem um dia a mais na entressafra
+            Assert.NotEmpty(idle);
             Assert.All(idle, n => Assert.Equal(rest, SiteWork.MutiraoToday(world, n)));
             clock.Run(world, 24);
         }
         var (plain, _) = MenuWorlds.Load(Village, 5, RoutineProbe.WithoutCalendar);
         Assert.InRange(plain.AliveNpcIndex.Alive.Where(n => n.Employer is null).Take(20).Count(n => SiteWork.MutiraoToday(plain, n)), 1, 19);
+    }
+
+    /// <summary>O trabalho em curso dura o turno do dia, curto ou longo; com o turno fixo (o controle) dura o que o catálogo diz.</summary>
+    [Fact]
+    public void Work_in_the_field_lasts_until_the_end_of_the_shift_of_the_day()
+    {
+        var fixedHours = ScenarioRunner.DefaultLivingRhythm;
+        int Lasts(LivingRhythmRules rules)
+        {
+            var (world, farmer) = Farm(rules);
+            long day = world.CurrentDate.TotalHours / 24;
+            int start = Enumerable.Range(0, 24).First(h => At(world, farmer, day * 24 + h) == ActionType.Work);
+            int end = Enumerable.Range(0, 24).Last(h => At(world, farmer, day * 24 + h) == ActionType.Work) + 1;
+            world.CurrentDate = world.CurrentDate.AddHours(start);
+            farmer.SetCurrentAction(ActionType.Work, world.CurrentDate.TotalHours);
+            int lasts = ObjectUse.DurationHours(world, farmer, ActionType.Work, world.ActionCatalog);
+            if (rules != fixedHours) Assert.InRange(start + lasts, end - 1, end + 1);
+            return lasts;
+        }
+        int catalog = ScenarioRunner.DefaultActionCatalog.DurationOf(ActionType.Work);
+        Assert.Equal(catalog, Lasts(fixedHours));
+        Assert.InRange(Lasts(fixedHours with { Shifts = [fixedHours.Shifts[0] with { Season = new RhythmSeason(0.01, 5, 5) }, .. fixedHours.Shifts.Skip(1)] }), 4, 6);
+        Assert.InRange(Lasts(fixedHours with { Shifts = [fixedHours.Shifts[0] with { Season = new RhythmSeason(1, 11, 11) }, .. fixedHours.Shifts.Skip(1)] }), 10, 12);
+    }
+
+    /// <summary>Quem está à toa e em até <c>IdleJoinHours</c> entra no turno segue à toa até lá; sem o dado (o controle), decide outra coisa no fim da duração do catálogo.</summary>
+    [Fact]
+    public void Idling_joins_the_shift_that_is_about_to_begin()
+    {
+        int Lasts(int join, int before)
+        {
+            var (world, farmer) = Farm(ScenarioRunner.DefaultLivingRhythm with { IdleJoinHours = join });
+            long day = world.CurrentDate.TotalHours / 24;
+            int start = Enumerable.Range(0, 24).First(h => At(world, farmer, day * 24 + h) == ActionType.Work);
+            world.CurrentDate = world.CurrentDate.AddHours(start - before);
+            farmer.SetCurrentAction(ActionType.Idle, world.CurrentDate.TotalHours);
+            return ObjectUse.DurationHours(world, farmer, ActionType.Idle, world.ActionCatalog);
+        }
+        int catalog = ScenarioRunner.DefaultActionCatalog.DurationOf(ActionType.Idle);
+        Assert.Equal(catalog, Lasts(0, catalog + 1));
+        Assert.InRange(Lasts(2, catalog + 1), catalog + 1, catalog + 2);
+        Assert.False((ScenarioRunner.DefaultLivingRhythm with { IdleJoinHours = 7 }).Validate().IsSuccess);
+        Assert.DoesNotContain("IdleJoinHours", JsonSerializer.Serialize(ScenarioRunner.DefaultLivingRhythm));
     }
 }
