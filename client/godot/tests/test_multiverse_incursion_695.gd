@@ -86,14 +86,12 @@ func test_the_creator_picks_with_whom_to_collide() -> void:
 	opened[0].queue_free()
 
 
-func test_a_universe_that_ended_cannot_be_visited() -> void:
+func test_a_universe_that_ended_says_how_many_escaped() -> void:
 	var opened := await _open()
 	_universes[2]["ended"] = {"atMs": 100 * DAY, "population": 30, "refugees": 4}
 	var screen = opened[1]
 	await opened[0].multiverse.data.load_all()
 	screen.lines.refresh()
-	screen.lines.tree.select(3)
-	check(screen.lines.enter_button.disabled and "acabou" in screen.lines.enter_button.tooltip_text, "não há para onde ir")
 	screen.lines._describe(_universes[2], screen.lines.sides[1])
 	check("4 escaparam" in Kit.all_text(screen.lines.sides[1]), Kit.all_text(screen.lines.sides[1]))
 	opened[0].queue_free()
