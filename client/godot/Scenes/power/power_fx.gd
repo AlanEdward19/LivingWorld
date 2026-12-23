@@ -32,6 +32,7 @@ var hit_from := Vector3.ZERO ## escudo: de onde veio o último golpe
 var hit_age := -1.0
 var mine := false ## sai do corpo do jogador: nunca perde a vez
 var plan: Dictionary = {} ## {start, hit} em ms de mundo: quando o motor diz que sai e que bate
+var solids: Array = [] ## paredes que ele não pode cruzar (o fio): cruzou, some antes de ser desenhado
 var memory: Dictionary = {} ## o que o interpretador guarda entre quadros
 
 

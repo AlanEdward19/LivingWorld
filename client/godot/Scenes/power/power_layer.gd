@@ -10,6 +10,7 @@ const Fx := preload("res://Scenes/power/power_fx.gd")
 const Kit := preload("res://Scenes/power/fx_kit.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const Room := preload("res://Scenes/power/power_room.gd")
 ## Um interpretador por `kind`. Efeito novo é só dado; `kind` novo é um arquivo a mais aqui.
 const NATURAL_MS := {"aura": 4000.0, "beam": 1600.0, "projectile": 900.0, "burst": 1600.0, "trail": 2000.0, "tether": 1500.0,
 	"transform": 2200.0, "shield": 4000.0, "eyes": 4000.0, "ground": 6000.0, "sky": 8000.0, "portal": 4000.0}
@@ -94,7 +95,7 @@ func read_calm() -> bool:
 
 
 ## Toca um efeito do catálogo. `spec`: actor, target (nós), from, to (Vector3), ms (duração; 0 = a do dado), loop (dura até `stop`), charge.
-## `plan` {start, hit} (ms de mundo): o disparo sai e bate nesses instantes do motor. Devolve o número do efeito, ou 0 se o catálogo não o
+## `solids`: paredes que a linha dele não pode cruzar. `plan` {start, hit} (ms de mundo): o disparo sai e bate nesses instantes do motor. Devolve o número do efeito, ou 0 se o catálogo não o
 ## tem (o motor pode mandar um id que o cenário não descreve) ou se a casa está cheia e ele seria o mais longe.
 func play(effect_id: String, spec: Dictionary = {}) -> int:
 	var data: Variant = catalog.effects.get(effect_id)
@@ -119,6 +120,7 @@ func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
 	fx.from = spec.get("from", Vector3.ZERO)
 	fx.to = spec.get("to", fx.from + Vector3(0, 0, 4))
 	fx.memory.fixed_to = spec.has("to")
+	fx.solids = spec.get("solids", [])
 	fx.mine = bool(fx.actor.get("driven")) if is_instance_valid(fx.actor) and fx.actor.get("driven") != null else false
 	fx.life = INF if spec.get("loop", false) else _life_ms(data, float(spec.get("ms", 0.0))) / 1000.0 + float(fx.kind.get_script_constant_map().get("AFTER_S", 0.0))
 	if spec.has("plan") and clock_ms.is_valid() and float(spec.plan.hit) > float(spec.plan.start):
@@ -247,6 +249,9 @@ func advance(delta: float) -> void:
 			_drop(fx)
 			continue
 		_anchor(fx)
+		if not fx.solids.is_empty() and Room.blocked(fx.from, fx.to, fx.solids):
+			_drop(fx) # na hora: apagando aos poucos, cruzaria a parede nesse tempo
+			continue
 		fx.kind.step(fx, dt)
 	if _live.is_empty() and _fov == 0.0 and hold == 0.0:
 		_rest()

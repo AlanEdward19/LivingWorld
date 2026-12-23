@@ -188,7 +188,7 @@ func _launch(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 		if data.kind == "projectile":
 			spec.ms = maxf(hit - maxf(now_ms, out), 60.0)
 	entry.when = 0.0
-	var to: Variant = _thread(state, entry, now_ms) if data.kind == "tether" else null
+	var to: Variant = _thread(state, spec, now_ms) if data.kind == "tether" else null
 	if to == null:
 		to = _aim(cast, data.kind, spec)
 	if to != null:
@@ -202,7 +202,7 @@ func _launch(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 
 ## Onde o fio prende: no ponto da borda que o motor escolheu, rente por fora, se dele o fio fica livre do prédio em todo o balanço; senão no
 ## mais perto dele que fique (`power_room.thread`). Nulo = não é uma amarra do motor.
-func _thread(state: Dictionary, entry: Dictionary, now_ms: float) -> Variant:
+func _thread(state: Dictionary, spec: Dictionary, now_ms: float) -> Variant:
 	var air: Dictionary = state.power.air
 	var actor = state.actor
 	var wish: Variant = null
@@ -220,16 +220,8 @@ func _thread(state: Dictionary, entry: Dictionary, now_ms: float) -> Variant:
 	var found: Dictionary = thread_of.call(air.anchor, path, wish)
 	if found.is_empty():
 		return wish
-	entry.solids = found.solids
+	spec.solids = found.solids # se o balanço o levar para dentro de uma parede, a camada o solta
 	return found.at
-
-
-## O fio que o balanço levaria para dentro de uma parede se solta antes.
-func _mind_thread(entry: Dictionary) -> void:
-	var fx = layer.find(entry.fx)
-	if fx == null or Room.blocked(fx.from, fx.to, entry.solids):
-		layer.stop(entry.fx)
-		entry.solids = []
 
 
 ## Aonde vai: o ponto em que o motor parou o golpe, a pessoa (o efeito a segue) ou a célula; nada dito = para a frente.
@@ -320,8 +312,6 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 			if now_ms < release - LEAD_MS:
 				state.wind = clampf((now_ms - entry.cast.start) / maxf(release - entry.cast.start, 1.0), 0.05, 1.0)
 			_due(state, entry, now_ms)
-		if not entry.get("solids", []).is_empty():
-			_mind_thread(entry)
 	_climb(state, delta, now_ms)
 	_look_around(state, delta)
 	if body.pose == "land":
