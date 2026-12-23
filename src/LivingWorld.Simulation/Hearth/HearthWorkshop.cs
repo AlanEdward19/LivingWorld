@@ -30,6 +30,12 @@ public static class HearthWorkshop
     internal static double DemandAt(WorldState world, Workplace yard) =>
         world.Hearth!.City(yard.City.Value) is { } woods ? woods.DailyNeedMilli / 1000.0 * world.HearthRules!.StoreDays / 2 : 0;
 
+    /// <summary>As casas da cidade encomendaram algo que este local separa. Sem encomenda nem se conta quem está lá.</summary>
+    internal static bool HasByproductOrder(WorldState world, Workplace workplace) =>
+        world.HearthRules is { } rules && world.Hearth!.City(workplace.City.Value) is { } woods
+        && ((workplace.LocationType.Id == rules.Fibre.LocationTypeId && woods.FibreOrderUnits > 0)
+            || (workplace.LocationType.Id == rules.Lamp.LocationTypeId && woods.LampOrderUnits > 0));
+
     /// <summary>O subproduto do dia na fazenda (fibra, sebo): só o que as casas encomendaram, até o que a gente presente separa.</summary>
     internal static void Byproducts(WorldState world, TickContext ctx, Workplace workplace, int workers)
     {

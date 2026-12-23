@@ -132,24 +132,35 @@ public sealed partial class HearthSystem
     private static long Pay(WorldState world, Household household, Workplace seller, ResourceType resource, long quantity, long price)
     {
         long due = quantity * price;
-        var payers = new List<Npc>();
-        foreach (var id in household.Members)
-            if (world.FindNpc(id) is { IsAlive: true, ControlMode: null } npc && npc.Wallet.Amount > 0
-                && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child) payers.Add(npc);
-        if (payers.Sum(p => p.Wallet.Amount) < due || !seller.Withdraw(resource, quantity).IsSuccess) return 0;
-        payers.Sort(static (a, b) => a.Wallet.Amount != b.Wallet.Amount ? b.Wallet.Amount.CompareTo(a.Wallet.Amount) : a.Id.Value.CompareTo(b.Id.Value));
+        if (Richest(world, household, out long total) is not { } buyer || total < due || !seller.Withdraw(resource, quantity).IsSuccess) return 0;
         long left = due;
-        foreach (var payer in payers)
+        for (var payer = buyer; payer is not null && left > 0; payer = Richest(world, household, out _)) // quem já pagou ficou sem moeda
         {
             long part = Math.Min(left, payer.Wallet.Amount);
-            if (part <= 0) break;
             payer.TryDebitWallet(new Money(part));
             left -= part;
         }
         seller.CreditTreasury(new Money(due));
         household.Deposit(resource, quantity);
-        BehaviorDecisionSystem.NoteTrade(world, payers[0], seller, resource, quantity, due);
+        BehaviorDecisionSystem.NoteTrade(world, buyer, seller, resource, quantity, due);
         return quantity;
+    }
+
+    /// <summary>Quem da casa tem mais moeda (empate: o menor id) e a soma de todos; nulo se ninguém tem.</summary>
+    private static Npc? Richest(WorldState world, Household household, out long total)
+    {
+        total = 0;
+        Npc? richest = null;
+        var members = household.Members;
+        for (int i = 0; i < members.Count; i++)
+        {
+            if (world.FindNpc(members[i]) is not { IsAlive: true, ControlMode: null } npc || npc.Wallet.Amount <= 0
+                || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child) continue;
+            total += npc.Wallet.Amount;
+            if (richest is null || npc.Wallet.Amount > richest.Wallet.Amount
+                || (npc.Wallet.Amount == richest.Wallet.Amount && npc.Id.Value < richest.Id.Value)) richest = npc;
+        }
+        return richest;
     }
 
     /// <summary>Sem lenha nem com que comprar: alguém da casa passa o dia na mata comum. Quem não tem emprego vai primeiro; sem ele, quem

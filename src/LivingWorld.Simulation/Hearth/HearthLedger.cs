@@ -82,12 +82,10 @@ public sealed class HearthLedger
         return row;
     }
 
-    internal CityWoods CityOrNew(Guid city, Func<CityWoods> make)
+    internal CityWoods AddCity(CityWoods row)
     {
-        if (City(city) is { } known) return known;
-        var row = make();
         Cities.Add(row); // na ordem em que a cidade apareceu
-        _cities![city] = row;
+        _cities = null;
         return row;
     }
 

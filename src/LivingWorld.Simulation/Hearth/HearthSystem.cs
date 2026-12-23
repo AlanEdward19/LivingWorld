@@ -70,12 +70,14 @@ public sealed partial class HearthSystem : ISimulationSystem
 
     /// <summary>A mata que a cidade alcança: os hectares da gente que a fundou, com a lenha em pé de anos de rebrota.</summary>
     internal static CityWoods WoodsOf(WorldState world, HearthRules rules, HearthLedger ledger, CityId city) =>
-        ledger.CityOrNew(city.Value, () =>
-        {
-            long people = Math.Max(1, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city));
-            double hectares = rules.WoodlandHaPerFounder * people;
-            return new CityWoods { City = city.Value, Hectares = hectares, StandingMilli = (long)(hectares * rules.WoodlandUnitsPerHaYear * rules.WoodlandStandingYears * 1000) };
-        });
+        ledger.City(city.Value) ?? NewWoods(world, rules, ledger, city);
+
+    private static CityWoods NewWoods(WorldState world, HearthRules rules, HearthLedger ledger, CityId city)
+    {
+        long people = Math.Max(1, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city));
+        double hectares = rules.WoodlandHaPerFounder * people;
+        return ledger.AddCity(new CityWoods { City = city.Value, Hectares = hectares, StandingMilli = (long)(hectares * rules.WoodlandUnitsPerHaYear * rules.WoodlandStandingYears * 1000) });
+    }
 
     private static void RegrowWoods(WorldState world, HearthRules rules, HearthLedger ledger)
     {

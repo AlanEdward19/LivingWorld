@@ -25,8 +25,9 @@ public sealed partial class HearthSystem
     private static long ComfortMoney(WorldState world, HearthRules rules, CityShops shop, in HouseView view, Household household)
     {
         long cash = 0; // a moeda de agora: a lenha do dia já saiu dela
-        foreach (var id in household.Members)
-            if (world.FindNpc(id) is { IsAlive: true, ControlMode: null } npc
+        var members = household.Members; // por índice: sem enumerador alocado
+        for (int i = 0; i < members.Count; i++)
+            if (world.FindNpc(members[i]) is { IsAlive: true, ControlMode: null } npc
                 && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child) cash += npc.Wallet.Amount;
         double missing = Math.Max(0, view.FoodPerDay * rules.ComfortsAfterFoodDays - view.Pantry);
         return cash - (long)Math.Ceiling(missing * FoodPrice(world, shop));
