@@ -17,10 +17,11 @@ namespace LivingWorld.Tests.Unit.Cognition;
 /// <summary>#146: o luto no mundo, por pessoa. O mesmo mundo, já vivido, segue com e sem a morte do cônjuge das mesmas pessoas.</summary>
 public class WidowhoodTests(ITestOutputHelper output)
 {
-    private const int WarmupDays = 200, Windows = 13, WindowDays = 30, Couples = 8, Seeds = 20;
+    private const int WarmupDays = 200, Windows = 24, WindowDays = 30, Couples = 12, Seeds = 20;
+    private static readonly ulong FirstSeed = ulong.Parse(Environment.GetEnvironmentVariable("LW_FIRST_SEED") ?? "1");
 
-    /// <summary>Horas trabalhadas por pessoa em cada janela de 30 dias depois do instante da morte.</summary>
-    private static double[] HoursAfter(ulong seed, bool death, int? stability = null, double? affection = null)
+    /// <summary>Horas trabalhadas de cada pessoa em cada dia depois do instante da morte; nulo para quem também morreu no período.</summary>
+    private static double[]?[] HoursAfter(ulong seed, bool death, int? stability = null, double? affection = null)
     {
         var (world, clock) = ScenarioRunner.Create(seed);
         clock.Run(world, WarmupDays * world.Calendar.HoursPerDay);
@@ -37,36 +38,51 @@ public class WidowhoodTests(ITestOutputHelper output)
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         if (death)
             foreach (var npc in chosen) NpcDeath.Apply(world, ctx, world.FindNpc(npc.Spouse!.Value)!, WorldEventKind.Accident, "acidente");
-        var hours = new double[Windows];
-        for (int w = 0; w < Windows; w++)
-            for (int h = 0; h < WindowDays * world.Calendar.HoursPerDay; h++)
+        var hours = chosen.Select(_ => new double[Windows * WindowDays]).ToArray();
+        for (int d = 0; d < Windows * WindowDays; d++)
+            for (int h = 0; h < world.Calendar.HoursPerDay; h++)
             {
                 clock.Run(world, 1);
-                foreach (var npc in chosen) if (npc is { IsAlive: true, CurrentAction: ActionType.Work }) hours[w]++;
+                for (int i = 0; i < chosen.Count; i++) if (chosen[i].CurrentAction == ActionType.Work) hours[i][d]++;
             }
-        return hours.Select(x => x / chosen.Count).ToArray();
+        return [.. chosen.Select((npc, i) => npc.IsAlive ? hours[i] : null)];
     }
 
-    private static readonly Lazy<Dictionary<string, double[][]>> Arms = new(() =>
+    private static readonly Lazy<Dictionary<string, double[]?[][]>> Arms = new(() =>
     {
-        (string Name, Func<ulong, double[]> Run)[] arms =
+        (string Name, Func<ulong, double[]?[]> Run)[] arms =
         [
             ("control", s => HoursAfter(s, false)), ("death", s => HoursAfter(s, true)),
             ("steady-control", s => HoursAfter(s, false, stability: 90)), ("steady", s => HoursAfter(s, true, stability: 90)),
             ("fragile-control", s => HoursAfter(s, false, stability: 10)), ("fragile", s => HoursAfter(s, true, stability: 10)),
             ("dear", s => HoursAfter(s, true, affection: 95)), ("neutral", s => HoursAfter(s, true, affection: 0)),
         ];
-        var all = ParallelSeeds.Map([.. Enumerable.Range(0, arms.Length * Seeds).Select(i => (ulong)i)], i => arms[(int)i / Seeds].Run(i % Seeds + 1));
+        var all = ParallelSeeds.Map([.. Enumerable.Range(0, arms.Length * Seeds).Select(i => (ulong)i)], i => arms[(int)i / Seeds].Run(i % Seeds + FirstSeed));
         return arms.Select((a, i) => (a.Name, Runs: all[(i * Seeds)..((i + 1) * Seeds)])).ToDictionary(x => x.Name, x => x.Runs);
     });
 
-    /// <summary>Janelas de 30 dias até voltar à faixa do controle (o mês em que a mesma gente, sem a morte, menos trabalhou).</summary>
-    private static int WindowsToRecover(double[] bereaved, double[] control)
+    /// <summary>As mesmas pessoas em dois braços da mesma semente, só as que chegaram vivas ao fim nos dois.</summary>
+    private static List<(double[] A, double[] B)> Pairs(string a, string b, int seed) =>
+        [.. Arms.Value[a][seed].Zip(Arms.Value[b][seed]).Where(p => p is { First: not null, Second: not null }).Select(p => (p.First!, p.Second!))];
+
+    /// <summary>Horas por mês de uma pessoa entre dois dias.</summary>
+    private static double Monthly(double[] days, int from, int to) => WindowDays * days[from..to].Average();
+
+    /// <summary>O mês em que a própria pessoa, sem a morte, menos trabalhou: o piso da faixa dela.</summary>
+    private static double Floor(double[] control) => Enumerable.Range(0, Windows).Min(w => Monthly(control, w * WindowDays, (w + 1) * WindowDays));
+
+    private static double Median(IEnumerable<double> values)
     {
-        double floor = control.Min();
-        int w = Array.FindIndex(bereaved, h => h >= floor);
-        return w < 0 ? Windows : w;
+        double[] sorted = [.. values.Order()];
+        return (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2;
     }
+
+    private static readonly int Mourning = (int)Math.Ceiling(ScenarioRunner.DefaultNeedsRules.Psyche.MourningDays);
+
+    /// <summary>Quanto ainda falta por mês para as horas da mesma pessoa sem a morte, do quarto mês ao fim do luto declarado: quem se recupera antes
+    /// já chegou mais perto.</summary>
+    private static double StillMissing(string bereaved, string control, int seed) => Pairs(bereaved, control, seed)
+        .Average(p => Monthly(p.B, 3 * WindowDays, Mourning) - Monthly(p.A, 3 * WindowDays, Mourning));
 
     private void AtLeast18(string what, Func<int, bool> holds, Func<int, string> show)
     {
@@ -78,34 +94,36 @@ public class WidowhoodTests(ITestOutputHelper output)
     }
 
     /// <summary>Quem perdeu o cônjuge trabalha menos nos 30 dias seguintes que a mesma pessoa sem a morte, e passada a duração declarada
-    /// (<see cref="PsycheRules.MourningDays"/>) está de volta à faixa dela.</summary>
+    /// (<see cref="PsycheRules.MourningDays"/>) a pessoa mediana está de volta à faixa dela mesma; no primeiro mês, ainda não (o controle).</summary>
     [Fact]
     [Trait("Category", "Scenario")]
     public void The_widowed_work_less_for_a_month_and_come_back_after_the_declared_mourning()
     {
-        var (control, death) = (Arms.Value["control"], Arms.Value["death"]);
-        AtLeast18("menos horas no 1º mês", i => death[i][0] < control[i][0], i => $"{death[i][0]:F0}<{control[i][0]:F0}");
-        int after = (int)Math.Ceiling(ScenarioRunner.DefaultNeedsRules.Psyche.MourningDays / WindowDays);
-        Assert.InRange(after, 1, Windows - 1);
-        AtLeast18("de volta à faixa", i => death[i][after..].Average() >= control[i].Min(), i => $"{death[i][after..].Average():F0}>={control[i].Min():F0}");
+        Assert.InRange(Mourning, WindowDays, Windows * WindowDays / 2);
+        double[][] month = [.. Enumerable.Range(0, Seeds).Select(i => new[] { Pairs("death", "control", i).Average(p => Monthly(p.A, 0, WindowDays)), Pairs("death", "control", i).Average(p => Monthly(p.B, 0, WindowDays)) })];
+        AtLeast18("horas no 1º mês, com e sem a morte", i => month[i][0] < month[i][1], i => $"{month[i][0]:F0}<{month[i][1]:F0}");
+        double Above(int seed, int from, int to) => Median(Pairs("death", "control", seed).Select(p => Monthly(p.A, from, to) - Floor(p.B)));
+        double[] first = [.. Enumerable.Range(0, Seeds).Select(i => Above(i, 0, WindowDays))], after = [.. Enumerable.Range(0, Seeds).Select(i => Above(i, Mourning, Windows * WindowDays))];
+        AtLeast18("no 1º mês a pessoa mediana está abaixo do próprio piso", i => first[i] < 0, i => $"{first[i]:F0}");
+        AtLeast18("passado o luto está de volta à própria faixa", i => after[i] >= 0, i => $"{after[i]:F0}");
     }
 
     [Fact]
     [Trait("Category", "Scenario")]
     public void The_emotionally_steady_recover_sooner_from_the_same_loss()
     {
-        var a = Arms.Value;
-        int[] steady = [.. a["steady"].Select((d, i) => WindowsToRecover(d, a["steady-control"][i]))];
-        int[] fragile = [.. a["fragile"].Select((d, i) => WindowsToRecover(d, a["fragile-control"][i]))];
-        AtLeast18("janelas até voltar, estável x frágil", i => steady[i] < fragile[i], i => $"{steady[i]}<{fragile[i]}");
+        double[] steady = [.. Enumerable.Range(0, Seeds).Select(i => StillMissing("steady", "steady-control", i))];
+        double[] fragile = [.. Enumerable.Range(0, Seeds).Select(i => StillMissing("fragile", "fragile-control", i))];
+        AtLeast18("horas por mês que ainda faltam, estável x frágil", i => steady[i] < fragile[i], i => $"{steady[i]:F0}<{fragile[i]:F0}");
     }
 
     [Fact]
     [Trait("Category", "Scenario")]
     public void Losing_a_dear_spouse_weighs_more_than_losing_one_who_meant_little()
     {
-        var (dear, neutral) = (Arms.Value["dear"], Arms.Value["neutral"]);
-        AtLeast18("horas no 1º trimestre, querido x neutro", i => dear[i][..3].Sum() < neutral[i][..3].Sum(), i => $"{dear[i][..3].Sum():F0}<{neutral[i][..3].Sum():F0}");
+        double[][] quarter = [.. Enumerable.Range(0, Seeds).Select(i => Pairs("dear", "neutral", i)).Select(p =>
+            new[] { p.Average(x => Monthly(x.A, 0, 3 * WindowDays)), p.Average(x => Monthly(x.B, 0, 3 * WindowDays)) })];
+        AtLeast18("horas por mês no 1º trimestre, querido x neutro", i => quarter[i][0] < quarter[i][1], i => $"{quarter[i][0]:F0}<{quarter[i][1]:F0}");
     }
 
     /// <summary>O afeto de referência é o que os parentes da vila sentem uns pelos outros depois de dez anos: na média o luto da família não muda.</summary>
