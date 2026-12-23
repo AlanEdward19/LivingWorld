@@ -425,12 +425,37 @@ public class MealsOut349Tests
     [Fact]
     public void Without_the_blocks_the_snapshot_has_none_of_the_new_fields()
     {
-        string[] fields = ["MealsOut", "MealsOutCoins", "LastMealOutMs", "Lunchboxes", "LunchesBought", "LunchesMissed", "Lunchbox", "FairDay", "FairRuns", "Meal", "Fair", "Held"];
+        string[] fields = ["MealsOut", "MealsOutCoins", "LastMealOutMs", "Lunchboxes", "LunchesBought", "LunchesMissed", "Lunchbox", "FairDay", "FairRuns", "Meal", "Fair", "Held", "EarlyHours", "Stores", "NoBuilding", "MinuteCost", "ShelfWear"];
         string Json(Fortnight f) => WorldSnapshot.Serialize(f.World);
         string before = Json(Live14(11, before: true)), after = Json(Live14(11));
         Assert.All(fields, f => Assert.DoesNotContain($"\"{f}\":", before));
         Assert.Contains("\"MealsOut\":", after);
         Assert.Contains("\"Lunchboxes\":", after);
+    }
+
+    /// <summary>O mundo gravado antes da #349 (sem os campos dela no JSON) reabre e se grava igual, byte por byte: o hash canônico é o mesmo e o jogo salvo não é recusado.</summary>
+    [Fact]
+    public void A_world_saved_before_the_issue_reopens_to_the_same_canonical_hash()
+    {
+        var world = Couple(body: false, 7, 11).World;
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        Assert.True(Strip(saved) > 0); // o sandbox entregue os tem
+        string before = saved.ToJsonString();
+        var reopened = WorldSnapshot.Deserialize(before);
+        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(reopened))));
+
+        static int Strip(JsonNode? node)
+        {
+            int removed = 0;
+            if (node is JsonObject o)
+            {
+                foreach (var field in new[] { "EarlyHours", "Stores", "NoBuilding", "MinuteCost", "ShelfWear", "MealsOut", "Lunchbox" }) if (o.Remove(field)) removed++;
+                foreach (var (_, child) in o.ToList()) removed += Strip(child);
+            }
+            else if (node is JsonArray a)
+                foreach (var child in a) removed += Strip(child);
+            return removed;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ o dado
