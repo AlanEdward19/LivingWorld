@@ -60,6 +60,7 @@ public static class CausalPolicy
         WorldEventKind.IdentityChanged, WorldEventKind.PossessionResisted, WorldEventKind.PowerInvoked,
         // Jogador e histórico (derivados de um evento anterior)
         WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.FactRecorded,
+        WorldEventKind.FireSpread, WorldEventKind.FireOut, WorldEventKind.BuildingBurned, // #210: vêm do foco
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
@@ -67,6 +68,7 @@ public static class CausalPolicy
 
     private static readonly WorldEventKind[] Roots =
     [
+        WorldEventKind.FireStarted, // #210: acidente, raio ou mão de alguém (outra causa o motor liga por causeEventId)
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,

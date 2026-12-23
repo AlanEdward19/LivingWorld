@@ -8,6 +8,8 @@ public enum CrimeKind : byte
     DomesticAssault = 4,
     Kidnapping = 5,
     SexualAssault = 6,
+    /// <summary>#210: fogo posto na casa de alguém.</summary>
+    Arson = 7,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador

@@ -346,6 +346,8 @@ internal static class Justice
             return (rng.NextDouble() < rules.ExecutionShare ? "forca" : "banimento", 0);
         if (crime.Kind == CrimeKind.Kidnapping)
             return (rng.NextDouble() < world.CrimeRules.Kidnapping!.ExecutionShare ? "forca" : "banimento", 0);
+        if (crime.Kind == CrimeKind.Arson)
+            return (rng.NextDouble() < (world.FireRules?.ArsonExecutionShare ?? 0) ? "forca" : "banimento", 0); // #210
         if (crime.Kind == CrimeKind.SexualAssault)
         {
             var sexual = world.CrimeRules.SexualViolence!;
@@ -422,6 +424,7 @@ internal static class Justice
         CrimeKind.DomesticAssault => "violencia_domestica",
         CrimeKind.Kidnapping => "sequestro",
         CrimeKind.SexualAssault => "violencia_sexual",
+        CrimeKind.Arson => "incendio",
         _ => "homicidio",
     };
 

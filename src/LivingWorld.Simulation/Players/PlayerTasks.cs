@@ -58,6 +58,7 @@ public static class PlayerTasks
         if (task.Action == LivingWorld.Simulation.Objects.Visits.Action && LivingWorld.Simulation.Objects.Visits.ViewOf(world, task) is { } visit)
             return view with { Use = task.Use, Label = visit.Label, Phase = visit.Phase, With = task.Partner }; // #272
         if (LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) is { } body) return view with { Use = task.Action, Label = body.Label, Phase = "do", Pose = body.Pose, With = body.With }; // #320: caído ou acudindo
+        if (LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc) is { } fire) return view with { Use = task.Use, Label = fire.Label, Phase = "do", Pose = fire.Pose }; // #210
         if (LivingWorld.Simulation.Objects.HomeHaulTrip.ViewOf(world, task) is { } haul) return view with { Use = task.Action, Label = haul.Label, Phase = "walk", SlotFx = haul.Fx, SlotFy = haul.Fy }; // #422: buscando o móvel na loja
         if (PlayerGo.View(task) is { } go) return view with { Use = PlayerGo.Action, Label = go.Label, Phase = "walk", SlotFx = go.Fx, SlotFy = go.Fy }; // #267
         return task is { Action: Gather, PerUnitMs: > 0 }

@@ -20,6 +20,10 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.FireStarted] = 0.55, // #210
+            [WorldEventKind.FireSpread] = 0.5,
+            [WorldEventKind.FireOut] = 0.4,
+            [WorldEventKind.BuildingBurned] = 0.8,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,

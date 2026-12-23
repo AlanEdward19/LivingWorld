@@ -418,4 +418,17 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#210: começou um incêndio — payload: <c>focoId|x|y|o quê (building, crop, woods)|alvoId|causa|0</c>.</summary>
+    FireStarted,
+
+    /// <summary>#210: o fogo pulou para outro lugar — o mesmo payload de <see cref="FireStarted"/>, com o foco de onde veio no fim.</summary>
+    FireSpread,
+
+    /// <summary>#210: um foco acabou — payload: <c>focoId|x|y|o quê|alvoId|causa|queimado (milésimos)|minutos|quantos apagaram|mortos|como
+    /// (agua, chuva, fim)</c>.</summary>
+    FireOut,
+
+    /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
+    BuildingBurned,
 }

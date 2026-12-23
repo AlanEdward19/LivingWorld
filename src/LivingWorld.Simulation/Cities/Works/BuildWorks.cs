@@ -410,11 +410,29 @@ public static class BuildWorks
     internal static BuildWork Open(WorldState world, TickContext ctx, City city, BuildKind kind, int typeId, CellCoord position, int orientation,
         int croft, long household, long owner, long hours, long spent, string payload, BuildingShape? shape = null)
     {
-        var ground = world.Ground!;
-        long id = ground.NextWorkId++;
-        long now = ctx.CurrentTick;
-        var canteiro = new Building(world.NextBuildingIdAndAdvance(), city.Id, typeId, now, position, orientation, croftCells: croft, shape: shape) { UnderWork = id };
+        long id = world.Ground!.NextWorkId++;
+        var canteiro = new Building(world.NextBuildingIdAndAdvance(), city.Id, typeId, ctx.CurrentTick, position, orientation, croftCells: croft, shape: shape) { UnderWork = id };
         world.AddBuilding(canteiro);
+        return OpenOn(world, ctx, city, kind, canteiro, position, croft, household, owner, hours, spent, payload);
+    }
+
+    /// <summary>#210: a casa que o fogo levou volta a ser canteiro no mesmo lote (a mesma planta e o mesmo dono): as horas são as da casa na
+    /// parte que queimou, e o material, o mutirão e o fim são os de toda obra.</summary>
+    internal static BuildWork Rebuild(WorldState world, TickContext ctx, City city, Building ruin, Household household, int burntPm, long cause)
+    {
+        ruin.UnderWork = world.Ground!.NextWorkId++;
+        Building.TouchLayoutVersion();
+        long hours = Math.Max(1, world.StreetRules.HouseHours * (long)burntPm / 1000);
+        return OpenOn(world, ctx, city, BuildKind.House, ruin, ruin.Position!.Value, ruin.CroftCells ?? 0, household.Id.Value, household.Head.Value, hours, 0,
+            $"{household.Id.Value}|{hours}|0|0", cause);
+    }
+
+    private static BuildWork OpenOn(WorldState world, TickContext ctx, City city, BuildKind kind, Building canteiro, CellCoord position, int croft,
+        long household, long owner, long hours, long spent, string payload, long? cause = null)
+    {
+        var ground = world.Ground!;
+        long id = canteiro.UnderWork!.Value;
+        long now = ctx.CurrentTick;
         var work = new BuildWork
         {
             Id = id,
@@ -434,7 +452,7 @@ public static class BuildWorks
         };
         WorkMaterial.Plan(world, work); // AD-194
         ground.Builds.Add(work);
-        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, id, work.City, TypeOf(work), work.X, work.Y, payload);
+        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, id, work.City, TypeOf(work), work.X, work.Y, payload, cause: cause);
         if (world.StreetRules.HelpersBuild) RefreshHelpers(world, work);
         SiteWork.Touch(world);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));

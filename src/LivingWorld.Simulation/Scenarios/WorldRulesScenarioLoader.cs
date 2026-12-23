@@ -50,6 +50,27 @@ public static class WorldRulesScenarioLoader
         return Result<DiseaseRules>.Ok(new DiseaseRules(enabled, profiles, threshold, chance));
     }
 
+    /// <summary>#210: o bloco opcional <c>Fire</c> (ausente ou <c>Enabled: false</c> = desligado). O que está fora do domínio falha apontando o campo.</summary>
+    public static Result<LivingWorld.Domain.Fire.FireRules?> LoadFire(string json)
+    {
+        var block = Block(json, "Fire", out var error);
+        if (error is not null) return Result<LivingWorld.Domain.Fire.FireRules?>.Fail(error);
+        if (block is null) return Result<LivingWorld.Domain.Fire.FireRules?>.Ok(null);
+        try
+        {
+            var rules = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Fire.FireRules>(block.ToJsonString(), FireJson);
+            return rules is null ? Result<LivingWorld.Domain.Fire.FireRules?>.Fail("Fire: bloco inválido")
+                : rules.FirstError() is { } wrong ? Result<LivingWorld.Domain.Fire.FireRules?>.Fail(wrong)
+                : Result<LivingWorld.Domain.Fire.FireRules?>.Ok(rules.Enabled ? rules : null);
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            return Result<LivingWorld.Domain.Fire.FireRules?>.Fail($"Fire: {e.Message}");
+        }
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions FireJson = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
+
     public static Result<ClimateRules> LoadClimate(string json)
     {
         var block = Block(json, "Climate", out var error);
