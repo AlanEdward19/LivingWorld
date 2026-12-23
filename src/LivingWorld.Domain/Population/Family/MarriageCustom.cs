@@ -83,8 +83,9 @@ public sealed record MarriageCustom
     /// <summary>Meses que o casal prometido espera pela casa e pela renda antes de desistir.</summary>
     public int BetrothalMonths { get; init; } = 24;
 
-    /// <summary>O serviço antes do casamento; nulo = nesta cultura o jovem fica na casa dos pais.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    /// <summary>O serviço antes do casamento; nulo = nesta cultura o jovem fica na casa dos pais. O nulo é gravado: ausente, quem
+    /// reabre o mundo poria o serviço padrão no lugar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public ServiceCustom? Service { get; init; } = ServiceCustom.Default;
 
     internal string? Validate(string field)

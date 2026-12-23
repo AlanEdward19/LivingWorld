@@ -272,6 +272,9 @@ public static partial class ScenarioRunner
         Credit = CreditRules.Default, // AD-155: empréstimo em moeda que existe, capital de giro e falência
     };
 
+    /// <summary>#202: na vila de código a água entre casas só chega com alguém que a leva. Os cenários JSON escolhem no bloco <c>Presence</c>.</summary>
+    public static readonly LivingWorld.Domain.Population.Presence.PresenceRules DefaultPresenceRules = new() { Water = new LivingWorld.Domain.Population.Presence.WaterAidRules() };
+
     /// <summary>Invenção dos cenários (código e JSON), num lugar só. AD-157b: a carga pessoal (`PantryNeedsPresence`) ligada, com a
     /// refeição de rotina (docs/domain/household-provisioning.md).</summary>
     public static readonly LivingWorld.Domain.Invention.InventionRules DefaultInventionRules = LivingWorld.Domain.Invention.InventionRules.Default with { PantryNeedsPresence = true };
@@ -382,6 +385,7 @@ public static partial class ScenarioRunner
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
         LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = traçado padrão (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
+        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
         ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
     {
         var rules = economyRules ?? DefaultEconomyRules;
@@ -404,6 +408,7 @@ public static partial class ScenarioRunner
             cityRules: cityLayout is null ? null : LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout });
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
+        world.UsePresence(presenceRules ?? DefaultPresenceRules);
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default); // AD-160b: cérebro ligado no cenário de código
         var initialCity = new City(
             world.NextCityId(), DefaultVillageLocation, world.CurrentDate.TotalHours,
@@ -429,9 +434,18 @@ public static partial class ScenarioRunner
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));
     }
 
-    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks)
+    /// <summary>As regras de família da vila sem uma das opcionais, pelo nome dela em <see cref="FamilyRules"/>: o controle de
+    /// <c>tests/golden/rule-off-hashes.json</c>, que cobra que desligar a regra devolva o mundo de antes dela.</summary>
+    public static FamilyRules FamilyRulesWithout(string rule) => rule switch
     {
-        var (world, clock) = Create(seed);
+        nameof(FamilyRules.Marriage) => DefaultFamilyRules with { Marriage = null },
+        nameof(FamilyRules.Kin) => DefaultFamilyRules with { Kin = null },
+        _ => throw new ArgumentException($"regra sem controle desligado: '{rule}'", nameof(rule)),
+    };
+
+    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string? without = null)
+    {
+        var (world, clock) = Create(seed, familyRules: without is null ? null : FamilyRulesWithout(without));
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

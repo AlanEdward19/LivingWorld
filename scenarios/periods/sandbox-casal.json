@@ -212,6 +212,7 @@
       "Y": 12
     }
   ],
+  "Marriage": { "Common": { "UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null } },
   "InitialPopulation": 0,
   "Culture": 1,
   "VillageX": 12,
@@ -639,6 +640,7 @@
   "Emergence": {
     "Enabled": true
   },
+  "Presence": { "Water": {} },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,

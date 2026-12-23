@@ -7,8 +7,9 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Simulation.Population.Family;
 
 /// <summary>Bloco opcional <c>Marriage</c> do cenário/período (#192): <c>{"Marriage": {"Enabled": true, "Common": {"UsualAgeWomen":
-/// 22}, "Cultures": [{"Culture": 2, "OwnHome": false, "Service": null}]}}</c>. Ausente = o costume padrão do mundo; <c>"Enabled":
-/// false</c> = ninguém repara em idade, casa nem dote. Campo ausente = o do padrão. Validado na carga: erro cita o campo e recusa.</summary>
+/// 22}, "Cultures": [{"Culture": 2, "OwnHome": false, "Service": null}]}}</c>. O costume é de cada época e lugar: bloco ausente ou
+/// <c>"Enabled": false</c> = mundo sem costume nenhum (ninguém repara em idade, casa nem dote). Campo ausente num bloco declarado = o
+/// do noroeste europeu pré-industrial. Validado na carga: erro cita o campo e recusa.</summary>
 public static class MarriageScenarioBlock
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -19,7 +20,7 @@ public static class MarriageScenarioBlock
 
     public static Result<FamilyRules> Apply(string json, FamilyRules rules)
     {
-        if (JsonNode.Parse(json)?["Marriage"] is not { } node) return Result<FamilyRules>.Ok(rules);
+        if (JsonNode.Parse(json)?["Marriage"] is not { } node) return Result<FamilyRules>.Ok(rules with { Marriage = null });
         if (node is not JsonObject block) return Result<FamilyRules>.Fail("Marriage: deve ser um objeto");
         if (block["Enabled"] is { } enabled)
         {

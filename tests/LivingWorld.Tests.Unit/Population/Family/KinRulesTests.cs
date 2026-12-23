@@ -286,6 +286,42 @@ public class KinRulesTests
 
     // ------------------------------------------------------------------ dado e desligado
 
+    /// <summary>Abre o mundo de volta nos dois formatos: quem cria a criança continua sendo o pai dela.</summary>
+    [Fact]
+    public void The_social_father_and_the_rules_survive_saving_in_both_formats()
+    {
+        var world = World(KinRules.Default with { StepchildrenInherit = true });
+        var home = Homes(world)[0];
+        var man = Person(world, Sex.Male, 40, home);
+        var child = Person(world, Sex.Male, 9, home);
+        child.SetSocialFather(new SocialFather(man.Id.Value, 12, ByMarriage: false));
+        foreach (var back in new[] { WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)),
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _)) })
+        {
+            Assert.True(back.FamilyRules.Kin!.StepchildrenInherit);
+            Assert.Equal(child.SocialFather, back.FindNpc(child.Id)!.SocialFather);
+            Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
+        }
+    }
+
+    /// <summary>O mundo gravado antes da #173 não tem os campos: abre com a regra desligada e sem pai social.</summary>
+    [Fact]
+    public void A_world_saved_before_the_rule_opens_with_it_off_in_both_formats()
+    {
+        var world = World(null);
+        string hash = WorldSnapshot.CanonicalHash(world);
+        foreach (var back in new[] { WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)),
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _)) })
+        {
+            Assert.Null(back.FamilyRules.Kin);
+            Assert.All(back.Npcs, n => Assert.Null(n.SocialFather));
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(back));
+        }
+        var on = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(World(KinRules.Default)))!;
+        Assert.True(on["FamilyRules"]!.AsObject().Remove("Kin"));
+        Assert.Null(WorldSnapshot.Deserialize(on.ToJsonString()).FamilyRules.Kin);
+    }
+
     [Fact]
     public void Off_leaves_no_trace_in_the_snapshot()
     {

@@ -212,14 +212,17 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
-    /// <summary>#688: todo mundo do menu tem o universo padrão; o preset gravado antes dele ganha uma versão nova, com o resto intacto.</summary>
-    [Fact]
-    public void SeedIfEmpty_gives_every_preset_the_universe_and_upgrades_a_stored_one_without_it()
+    /// <summary>#688, #202 e #192: todo mundo do menu tem o universo padrão, a presença e o costume do casamento da época dele; o preset gravado antes dele ganha uma versão nova, com o resto intacto.</summary>
+    [Theory]
+    [InlineData("Cosmos")]
+    [InlineData("Presence")]
+    [InlineData("Marriage")]
+    public void SeedIfEmpty_gives_every_preset_the_new_block_and_upgrades_a_stored_one_without_it(string block)
     {
-        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)!["Cosmos"]));
+        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)![block]));
         var (repository, _) = EmptyRepository();
         var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
-        old.Remove("Cosmos");
+        old.Remove(block);
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),
@@ -235,8 +238,40 @@ public class DefaultPeriodSeederTests
         var latest = repository.FindLatestVersion(FirstPresetId())!;
         Assert.Equal(2, latest.Version);
         var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
-        Assert.True(upgraded.Remove("Cosmos"));
+        Assert.True(upgraded.Remove(block));
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    /// <summary>#311: o mesmo para o planeta com clima, no preset que já tinha o universo; o editado e o que escolheu outro céu ficam.</summary>
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("InitialPopulation", 1)]
+    [InlineData("Cosmos", 1)]
+    [InlineData("Climate", 2)]
+    public void SeedIfEmpty_gives_the_living_planet_only_to_an_untouched_preset(string? edited, int version)
+    {
+        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)!["Climate"]!["Weather"]!["Planet"]!["Atmosphere"]));
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        old["Climate"]!["Weather"]!.AsObject().Remove("Planet");
+        if (edited == "Cosmos") old["Cosmos"] = new JsonObject { ["Enabled"] = false };
+        else if (edited == "Climate") { old.Remove("Climate"); old["InitialPopulation"] = 77; } // editado e de antes do clima: ganha o tempo, não o planeta
+        else if (edited is not null) old[edited] = 77;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(version, latest.Version);
+        Assert.Equal(edited is null, JsonNode.Parse(latest.PayloadJson)!["Climate"]!["Weather"]!.AsObject().ContainsKey("Planet"));
     }
 
     /// <summary>#688: o preset antigo e nunca editado (região de 5 células, sem ritmo, clima nem hora de começo de hoje) também ganha o universo, e a
@@ -265,6 +300,7 @@ public class DefaultPeriodSeederTests
         Assert.Equal(2, latest.Version);
         var upgraded = JsonNode.Parse(latest.PayloadJson)!;
         Assert.NotNull(upgraded["Cosmos"]);
+        Assert.NotNull(upgraded["Climate"]!["Weather"]!["Planet"]);
         Assert.NotNull(upgraded["Players"]);
         Assert.Equal(5, (int)upgraded["RegionSize"]!);
     }
@@ -295,13 +331,68 @@ public class DefaultPeriodSeederTests
         Assert.Equal(2, repository.FindLatestVersion(FirstPresetId())!.Version);
     }
 
-    /// <summary>#688: o preset que alguém editou, mesmo guardado com o nome do preset, não é regravado para ganhar o universo.</summary>
+    /// <summary>#202: o preset gravado antes do universo, do planeta e do bloco Presence ganha os três numa partida só.</summary>
     [Fact]
-    public void SeedIfEmpty_does_not_give_the_universe_to_a_preset_someone_edited()
+    public void SeedIfEmpty_gives_a_stored_preset_every_missing_block_at_once()
+    {
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        var old = today.DeepClone().AsObject();
+        Assert.True(old.Remove("Cosmos") && old.Remove("Presence") && old["Climate"]!["Weather"]!.AsObject().Remove("Planet"), "o preset de hoje traz os três");
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(2, latest.Version);
+        Assert.True(JsonNode.DeepEquals(today, JsonNode.Parse(latest.PayloadJson)));
+    }
+
+    /// <summary>#688: o preset que nasceu com o primeiro universo (vazio, tudo da semente) ganha o de hoje, com asteroides e anéis em casa; o que
+    /// alguém mudou no universo fica.</summary>
+    [Theory]
+    [InlineData("{}", true)]
+    [InlineData("""{"Seed":9}""", false)]
+    public void SeedIfEmpty_changes_the_first_universe_only_if_nobody_edited_it(string stored, bool changes)
+    {
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        var old = today.DeepClone().AsObject();
+        old["Cosmos"] = JsonNode.Parse(stored);
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(FirstPresetId())!;
+        Assert.Equal(changes ? 2 : 1, latest.Version);
+        Assert.True(JsonNode.DeepEquals(changes ? today : old, JsonNode.Parse(latest.PayloadJson)));
+    }
+
+    /// <summary>#688: o preset que alguém editou, mesmo guardado com o nome do preset, não é regravado para ganhar o universo.</summary>
+    [Theory]
+    [InlineData("Cosmos")]
+    [InlineData("Presence")]
+    public void SeedIfEmpty_does_not_give_the_new_block_to_a_preset_someone_edited(string block)
     {
         var (repository, _) = EmptyRepository();
         var edited = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
-        edited.Remove("Cosmos");
+        edited.Remove(block);
         edited["InitialPopulation"] = 77;
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
@@ -557,6 +648,35 @@ public class DefaultPeriodSeederTests
         Assert.True(PeriodDefinitionValidator.Validate(template.PayloadJson).IsSuccess);
     }
 
+    /// <summary>#812: um período novo é só um arquivo em <c>scenarios/periods</c> com nome para mostrar; os cenários de exemplo, sem nome, seguem fora do menu.</summary>
+    [Fact]
+    public void The_menu_periods_are_the_files_that_have_a_name_to_show()
+    {
+        var files = Directory.GetFiles(Path.Combine(RepoRoot(), "scenarios", "periods"), "*.json")
+            .Select(f => (Id: Path.GetFileNameWithoutExtension(f), Json: File.ReadAllText(f))).ToList();
+
+        Assert.Equal(DefaultPeriodSeeder.InMenu(files), DefaultPeriodSeeder.DataPeriodIds); // o que está na pasta é o que foi embutido
+        Assert.Contains("sandbox-casal", DefaultPeriodSeeder.DataPeriodIds);
+        Assert.DoesNotContain("medieval", DefaultPeriodSeeder.DataPeriodIds);
+        Assert.Equal(["antes", "novo"], DefaultPeriodSeeder.InMenu(
+            [("novo", """{"Presentation":{"Name":"Novo"}}"""), ("exemplo", """{"Presentation":{"Wardrobe":"modern"}}"""), ("antes", """{"Presentation":{"Name":"Antes"}}""")]));
+    }
+
+    /// <summary>#812: cada um deles abre com os pacotes que pede, e nenhum toma o id de um período do código.</summary>
+    [Fact]
+    public void Every_data_period_opens_with_the_packs_it_asks_for()
+    {
+        var packs = new LivingWorld.Api.Packs.PackLibrary(null);
+        Assert.Empty(DefaultPeriodSeeder.DataPeriodIds.Intersect(DefaultPeriodSeeder.PresetIds));
+        foreach (var id in DefaultPeriodSeeder.DataPeriodIds)
+        {
+            var opened = packs.Open(DefaultPeriodSeeder.DataPayloadFor(id)!);
+            Assert.True(opened.IsSuccess, $"{id}: {opened.Error}");
+            var world = ScenarioLoaderV2.LoadWorld(opened.Value!);
+            Assert.True(world.IsSuccess, $"{id}: {world.Error}");
+        }
+    }
+
     [Fact]
     public void A_data_period_changed_in_the_file_gets_a_new_version_and_an_operator_registration_is_never_touched()
     {
@@ -585,5 +705,81 @@ public class DefaultPeriodSeederTests
         });
         DefaultPeriodSeeder.SeedIfEmpty(repository);
         Assert.Equal(3, repository.FindLatestVersion("sandbox-casal")!.Version);
+    }
+
+    private sealed class Logged : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? error, Func<TState, Exception?, string> text) =>
+            Lines.Add(text(state, error));
+    }
+
+    /// <summary>#812: um arquivo de período ruim fica de fora com o motivo no log; os outros entram.</summary>
+    [Fact]
+    public void A_bad_period_file_is_left_out_with_the_reason_and_the_others_get_in()
+    {
+        var (repository, _) = EmptyRepository();
+        string good = DefaultPeriodSeeder.DataPayloadFor("sandbox-casal")!;
+        var narrow = System.Text.Json.Nodes.JsonNode.Parse(good)!.AsObject();
+        narrow.Remove("Width");
+        var badPacks = System.Text.Json.Nodes.JsonNode.Parse(good)!.AsObject();
+        badPacks["Packs"] = "vigia-do-farol";
+        var missingPack = System.Text.Json.Nodes.JsonNode.Parse(good)!.AsObject();
+        missingPack["Packs"] = new System.Text.Json.Nodes.JsonArray("sumido");
+        (string Id, string Json)[] files = [("cortado", good[..200]), ("lista", "[]"), ("repetido", """{"Presentation":{"Wardrobe":"modern"},"Presentation":{"Name":"Repetido"}}"""), ("sem-largura", narrow.ToJsonString()), ("pacotes-tortos", badPacks.ToJsonString()),
+            ("exemplo", "{}"), ("falta-pacote", missingPack.ToJsonString()), ("vale", good)];
+        var log = new Logged();
+
+        Assert.Equal(["falta-pacote", "pacotes-tortos", "sem-largura", "vale"], DefaultPeriodSeeder.InMenu(files)); // e ler os nomes não lança: é o que roda ao subir o servidor
+        DefaultPeriodSeeder.SeedDataPeriods(repository, files, new LivingWorld.Api.Packs.PackLibrary(null), log);
+
+        Assert.Equal(["falta-pacote", "vale"], repository.ListLatestPerPeriod().Select(t => t.PeriodId)); // o que só pede um pacote que falta aparece: a prévia diz qual
+        Assert.Equal(5, log.Lines.Count);
+        foreach (var (id, reason) in new[] { ("cortado", ""), ("lista", ""), ("repetido", "Presentation"), ("sem-largura", "Width: campo obrigatório"), ("pacotes-tortos", "Packs: lista de ids") })
+            Assert.Contains(log.Lines, line => line.StartsWith($"Período {id} fora do menu", StringComparison.Ordinal) && line.Contains(reason));
+    }
+
+    /// <summary>#812: trocar o nome que a tela mostra não solta quem já jogou das versões novas do arquivo.</summary>
+    [Fact]
+    public void A_renamed_data_period_still_gets_its_new_versions()
+    {
+        var (repository, _) = EmptyRepository();
+        string first = DefaultPeriodSeeder.DataPayloadFor("sandbox-casal")!;
+        string renamed = first.Replace("\"Sandbox: casal\"", "\"Casal do subúrbio\"");
+        Assert.NotEqual(first, renamed);
+        void Seed(string id, string json) => DefaultPeriodSeeder.SeedDataPeriods(repository, [(id, json)]);
+
+        Seed("novo", first);
+        Seed("novo", renamed);
+        Seed("novo", renamed); // idempotente
+        Assert.Equal((2, renamed), (repository.FindLatestVersion("novo")!.Version, repository.FindLatestVersion("novo")!.PayloadJson));
+
+        void Stored(string id, string source) => repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = id,
+            Version = 1,
+            PayloadJson = first,
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = source,
+        });
+        Stored("sandbox-casal", "Sandbox: casal"); // gravado antes da #812
+        Seed("sandbox-casal", renamed);
+        Assert.Equal(2, repository.FindLatestVersion("sandbox-casal")!.Version);
+
+        Stored("de-alguem", "Sandbox: casal"); // cadastro do operador, com o mesmo nome do arquivo
+        Seed("de-alguem", renamed);
+        Assert.Equal(1, repository.FindLatestVersion("de-alguem")!.Version);
+    }
+
+    private static string RepoRoot()
+    {
+        var at = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(at.FullName, "LivingWorld.sln"))) at = at.Parent!;
+        return at.FullName;
     }
 }

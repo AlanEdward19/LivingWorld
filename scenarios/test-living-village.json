@@ -14,6 +14,7 @@
   },
   "Settlements": [{ "Name": "living-village", "X": 20, "Y": 20 }],
 
+  "Marriage": { "Common": { "UsualAgeWomen": 25, "UsualAgeMen": 27 } },
   "InitialPopulation": 40,
   "Culture": 1,
   "VillageX": 20,

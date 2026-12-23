@@ -7,7 +7,8 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Simulation.Population.Family;
 
 /// <summary>Bloco opcional <c>Kin</c> do cenário/período (#173): <c>{"Kin": {"ServeFromAge": 10, "StepchildrenInherit": true}}</c>.
-/// Ausente = o padrão do mundo; <c>"Enabled": false</c> = desligado; campo ausente = o do padrão. Erro cita o campo e recusa.</summary>
+/// Ausente = o padrão do mundo (parentesco, acolhida e fundação não são de uma época; servir cedo só vale onde o costume do casamento tem
+/// serviço, que cada época declara); <c>"Enabled": false</c> = desligado; campo ausente = o do padrão. Erro cita o campo e recusa.</summary>
 public static class KinScenarioBlock
 {
     private static readonly JsonSerializerOptions Options = new()

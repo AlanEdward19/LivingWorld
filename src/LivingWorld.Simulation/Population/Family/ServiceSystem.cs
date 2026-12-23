@@ -70,10 +70,11 @@ public sealed class ServiceSystem : ISimulationSystem
     private static int FromAge(WorldState world, ServiceCustom custom) =>
         world.FamilyRules.Kin is { } kin ? Math.Min(custom.FromAge, kin.ServeFromAge) : custom.FromAge;
 
-    /// <summary>Solteiro, sem gravidez e sem filho a criar.</summary>
+    /// <summary>Solteiro, sem gravidez e sem filho a criar. O personagem de um jogador não entra: conduzido ou não, quem muda a vida
+    /// dele é o dono.</summary>
     private static bool Free(WorldState world, Npc npc)
     {
-        if (npc.ControllerId is not null || npc.PregnantUntil is not null || npc.Spouse is not null || (npc.Union?.Unions ?? 0) > 0) return false;
+        if (npc.ControllerId is not null || npc.PlayerCharacterOf is not null || npc.PregnantUntil is not null || npc.Spouse is not null || (npc.Union?.Unions ?? 0) > 0) return false;
         return !HasChildHere(world, npc);
     }
 
@@ -213,8 +214,8 @@ public sealed class ServiceSystem : ISimulationSystem
         if (!PayWage(world, ctx, npc)) { End(world, ctx, npc, "sem-paga"); return; }
         var custom = CustomOf(world, npc)!;
         if (npc.AgeYears(world.CurrentDate) >= custom.LeaveAge) { End(world, ctx, npc, "idade"); return; }
-        bool ready = MarriageMeans.Willingness(world, npc) >= world.FamilyRules.CourtshipThreshold
-                     && MarriageMeans.HasHalfTheSetup(world, npc);
+        bool ready = npc.PlayerCharacterOf is not null // o costume não prende mais um ano o personagem de um jogador
+                     || (MarriageMeans.Willingness(world, npc) >= world.FamilyRules.CourtshipThreshold && MarriageMeans.HasHalfTheSetup(world, npc));
         var state = npc.Service!;
         npc.SetService(state with { BoundUntilTick = ready ? ctx.CurrentTick : ctx.CurrentTick + world.Calendar.HoursPerYear });
     }
