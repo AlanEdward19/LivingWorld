@@ -55,14 +55,19 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 
 - Quando o rig (o corpo de perto) liga ou desliga, o desenho do outro esqueleto não fica até o LOD da pose (#564) posar de novo:
   a pelve baixa do rig sobre as pernas simples enfiava a coxa no chão por alguns quadros (`npc_actor._sync_rig`).
-
 - Com `ground_probe` (o chão medido), o corpo vai na altura média do chão entre os pés, o pé acha o mais alto do calcanhar à ponta,
   no balanço já vai na altura de onde vai pisar, e o quadril desce o que o pé de apoio mais baixo pede (`npc_actor._on_ground`,
-  `foot_ground`; `npc_rig`). Sem a sonda vale a altura da rota do motor (o telhado na rota "por cima").
-- O chão desenhado é `WorldView.ground_at`: o triângulo do terreno (`TerrainRenderer.height_at`) nas células com relevo (`relief`:
-  a margem do rio, que desce até `-Water.BED`); rua e lote são planos por cima. É o chão do detector e a sonda do teste da margem.
-  No rig cada pé acha o chão do seu lado (`foot_ground(ahead, across)`) e, parado, o quadril desce até o pé mais baixo; sem o rig
-  (ou deitado) o corpo fica no mais alto do chão sob ele.
+  `foot_ground`; `npc_rig`). Sem a sonda e no ar (`in_air`: voo, telhado, salto) vale a altura do motor.
+- O chão desenhado é `WorldView.ground_at` (o triângulo do terreno, `TerrainRenderer.height_at`) nas células com relevo (`relief`) sob o centro ou os pés;
+  fora delas vale o plano. É a sonda de todo boneco do jogo (`NpcRenderer.ground_probe`/`ground_zone`, #611), o chão do detector e o
+  dos objetos soltos e dos bichos (o pequeno nada). No rig cada pé acha o chão do seu lado (`foot_ground(ahead, across)`) e, parado, o quadril
+  desce até o pé mais baixo; sem o rig o corpo fica no mais alto do chão sob ele, e deitado, onde a malha encosta (`_resting_points`).
+- **A margem desce dentro da célula com água** (#611, AD-426; `terrain_surface.gd`), nunca na terra: rua, lote, prédio e grama ficam no
+  plano, sem degrau. Só a quina de terra que o rio corta na diagonal baixa (`QUOIN`), e volta ao plano com rua, lote ou prédio nela
+  (`fit_shore`). A trilha, o quintal e o caminho da porta na água são um vau: ali não se desenha chão.
+- Em pausa o corpo também assenta (uma vez por posição); quem sai da margem volta ao plano da rota; quem dorme na rua encosta no chão, de costas retas.
+- Na margem o detector confere o chão sob **todo** ponto do corpo e mede o vão de quem flutua (`na_margem`, `flutuando` = mais de 2 cm,
+  `vao_max_cm`); o passo `bank:x,y` põe gente andando, parada e dormindo ali. Testes: `tests/test_river_bank_611.gd`.
 
 ## Jogador (#538)
 
@@ -79,11 +84,9 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   desenhado (`view_target`, a mola), não o corpo: num pulo do corpo a mola atrasada passaria pela parede. O verificador
   `Scenes/dev/camera_wall_probe.gd` conta, por quadro, o plano perto dentro de parede, verga ou prédio (`camera_na_parede` no reel).
   Com o olho no corpo a casa não esmaece parede nem móvel perto dele (`InteriorStage.eye_in_body`): a parede encostada é opaca.
-- **3ª pessoa fora do prédio** (#641, #655, AD-419): a câmera desliza rente ao prédio (`slide`) e para antes dele (`reach`; na transição, `blend_reach`); com ele
-  logo atrás do corpo o braço gira para o lado aberto (`_side_goal`), com cabeça e peito no quadro, e nunca desce ao chão. A peça que tapa o corpo some com o que está preso nela (`building_renderer._plan_cut`); o poste de lampião, da rua, fica.
+- **3ª pessoa fora do prédio** (#641, #655, AD-419): a câmera desliza rente ao prédio (`slide`) e para antes dele (`reach`, `blend_reach`); sem espaço atrás do corpo, gira para o lado aberto (`_side_goal`), e nunca desce ao chão. A peça que tapa o corpo some com o que está preso nela (janela acesa, placa, ferida; `building_renderer._plan_cut`); o poste de lampião, da rua, fica.
 - **Ferramenta** (#673, AD-424; `render/swing_room.gd`, `tests/test_swing_room.gd`): quem trabalha junto de cerca, parede, poste ou enfeite de fachada vira
-  para onde o golpe inteiro cabe, senão dá um passo na célula do motor, senão golpeia curto; vira antes de levantar a ferramenta. O
-  alcance é medido da peça desenhada; a conta é na chegada e na troca de ação, não por quadro.
+  para onde o golpe inteiro cabe, senão dá um passo na célula do motor, senão golpeia curto; vira antes de levantar a ferramenta. O alcance é medido da peça desenhada; a conta é na chegada e na troca de ação, não por quadro.
 
 ## Custo
 
@@ -94,7 +97,4 @@ o de antes. Medida em `client-stress.sh --compare` (praça, Vila, Cidade, casa, 
 
 ## Limites conhecidos
 
-- A sonda ainda não está ligada aos bonecos do jogo: no jogo eles andam no plano da rota e flutuam sobre a margem que desce (até
-  ~17 cm na beira da água; não entram no chão). Ligada, a varredura da Vila achou o corpo entrando no chão onde a rua/lote plano
-  encosta na margem rebaixada (um degrau desenhado): #611.
 - A perna curta do boneco não alcança o chão sentada em cadeira de altura real (o pé pende; não atravessa): #592.

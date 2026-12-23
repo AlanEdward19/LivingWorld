@@ -647,6 +647,43 @@ func power_catalog() -> Dictionary:
 	return await _fetch("/authoring/extraordinary/catalog")
 
 
+## #692: o bloco `Presentation` do cenário (efeitos e formas por dado); 404 ou sem resposta = o mundo não tem.
+func power_presentation() -> Dictionary:
+	return await _fetch("/extraordinary/presentation")
+
+
+## ADR-0073: os poderes, as formas e a energia do corpo do jogador; usar (em si, numa pessoa ou numa célula), carregar e trocar de forma.
+## `height` (m, só no voo): a altura a que o corpo vai; menor que zero = não dita.
+func player_powers(player_id: String) -> Dictionary:
+	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
+
+
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0) -> Dictionary:
+	var body := {"powerId": power_id}
+	if height >= 0.0:
+		body["z"] = height
+	if npc_id >= 0:
+		body["npcId"] = npc_id
+	elif cell is Vector2i:
+		body["x"] = cell.x
+		body["y"] = cell.y
+	return await _power_command("power", "use", player_id, body)
+
+
+func player_power_charge(player_id: String, on: bool) -> Dictionary:
+	return await _power_command("charge", "charge", player_id, {"on": on})
+
+
+func player_power_form(player_id: String, form_id: String) -> Dictionary:
+	return await _power_command("form", "form", player_id, {"formId": form_id} if form_id != "" else {})
+
+
+func _power_command(command: String, route: String, player_id: String, body: Dictionary) -> Dictionary:
+	var sent := body.duplicate()
+	sent["command"] = command
+	return _checked("/players/powers/" + route, await _player_command(sent, "POST", "/players/%s/powers/%s" % [player_id.uri_encode(), route], body), "")
+
+
 func grant_power(npc_id: int, power_id: String) -> Dictionary:
 	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/grant" % npc_id, {"powerId": power_id})
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}

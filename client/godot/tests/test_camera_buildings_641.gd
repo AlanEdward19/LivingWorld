@@ -2,6 +2,8 @@ extends "res://tests/test_base.gd"
 ## #641/#655: a câmera de seguir (3ª pessoa do observador e de quem joga, e a chegada animada) nunca entra em prédio do mundo (paredes
 ## nem volume do telhado); a peça que tapa o corpo é recortada com a janela e a porta presas nela (nada de quadro de luz no ar).
 
+const T := preload("res://tests/test_inspector.gd")
+const O := preload("res://tests/observable_fixtures.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
 const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -594,6 +596,57 @@ func test_the_cut_facade_takes_its_props_along_641() -> void:
 				if board != null and label != null:
 					eq(label.transparency > 0.999, board.transparency > 0.999, "%s: o nome da placa anda com a tábua" % tag)
 			renderer.queue_free()
+
+
+## #641 à noite: o observador que segue alguém na rua. As janelas acesas da casa da frente eram quadros amarelos no ar: a casa esmaecia
+## inteira, e o vidro aceso, com a mesma translucidez da parede, seguia brilhando. A luz acesa só pode estar numa parede que se vê inteira.
+func test_at_night_no_lit_window_floats_in_front_of_the_followed_body_641() -> void:
+	var app = await T.make_app(tree, O.transport())
+	await app.enter_scope("City", "city-a")
+	app.set_process(false)
+	var renderer = app.world_view.buildings
+	renderer.set_lit(4, true)
+	check(renderer.lit_count(4) > 0, "a casa tem janelas acesas")
+	var ana: Node3D = app.world_view.npc_nodes[7]
+	var box: AABB = app.world_view.building_nodes[4].get_meta("box")
+	var cut := 0
+	for out: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		ana.position = Vector3(box.get_center().x, 0.0, box.get_center().z) + out * (box.size * 0.5 + Vector3(0.6, 0, 0.6))
+		app.rig.set_mode(app.rig.THIRD)
+		app.rig.follow(ana)
+		app.rig.camera.global_position = ana.position - out * (box.size + Vector3(2, 0, 2)) + Vector3(0, 1.4, 0) # a casa entre a câmera e o corpo
+		renderer.set_faded({4: true})
+		app._cover_followed()
+		var pieces: Array = renderer.pieces(4).find_children("*", "MeshInstance3D", true, false)
+		cut += pieces.filter(func(p): return p.transparency > 0.999 and BuildingRenderer.part_name(p).begins_with("Window")).size()
+		var floating := pieces.filter(func(p): return p.material_override == renderer.window_material and p.transparency > 0.001 and p.transparency < 0.999)
+		eq(floating.size(), 0, "do lado %s nenhuma janela acesa fica meio transparente no ar" % out)
+		var walls := pieces.filter(func(p): return not BuildingRenderer.mounted(p) and not BuildingRenderer.part_name(p).begins_with("Lamp") and p.transparency > 0.999)
+		for window: MeshInstance3D in pieces.filter(func(p): return p.material_override == renderer.window_material and p.transparency < 0.999):
+			check(not walls.any(func(w): return _at(w).grow(BuildingRenderer.MOUNT_GROW).has_point(_at(window).get_center())), "do lado %s a janela acesa tem parede" % out)
+		check(pieces.any(func(p): return p.transparency > 0.999 and p.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) == false, "o que some não deixa sombra")
+	check(cut > 0, "alguma janela some com a parede (%d)" % cut)
+	app.queue_free()
+
+
+## #641: no prédio que fica translúcido inteiro (vista de cima, raio-x), o vidro e o globo do lampião pesam um quarto da parede: acesos, com
+## a mesma translucidez dela, sobravam como placas amarelas. Sem material novo: é a translucidez de cada peça.
+func test_in_a_see_through_house_the_lit_glass_fades_more_than_the_wall_641() -> void:
+	var renderer := _lit_house(true)
+	for step in [["foco", 0.72], ["raio-x", 0.88]]:
+		renderer.set_faded({1: true} if step[0] == "foco" else {})
+		renderer.set_xray(step[0] == "raio-x")
+		var house: Node3D = renderer.nodes[1]
+		var glass := house.get_node("Windows") as MeshInstance3D
+		var wall := house.get_node("Body") as MeshInstance3D
+		check(absf(wall.transparency - float(step[1])) < 0.001, "%s: a parede como sempre (%.2f)" % [step[0], wall.transparency])
+		eq(glass.material_override, renderer.window_material, "%s: o vidro aceso é o material da cidade" % step[0])
+		for piece: MeshInstance3D in [glass, house.get_node("Lamps")]:
+			check(1.0 - piece.transparency <= (1.0 - wall.transparency) * 0.26, "%s: %s pesa um quarto da parede (%.2f)" % [step[0], piece.name, piece.transparency])
+	renderer.set_xray(false)
+	renderer.set_faded({})
+	eq((renderer.nodes[1].get_node("Windows") as MeshInstance3D).transparency, 0.0, "volta inteira")
+	renderer.queue_free()
 
 
 ## #641 com a #636: o poste de lampião é da rua, não do prédio: a parede atrás dele (a dele encosta nela) some e ele fica inteiro, poste e
