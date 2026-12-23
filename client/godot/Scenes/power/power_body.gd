@@ -359,7 +359,7 @@ func apply(dt: float) -> void:
 	if climb != null:
 		climb.turned(a.basis)
 		if _ends.is_empty() and _rigged(): # começou agora: o membro parte de onde a pose de sempre o tem
-			_ends = [0, 1, 2, 3].map(func(n: int) -> Vector3: return _read_end(n))
+			_ends = [0, 1, 2, 3].map(_read_limb)
 	if pose != "" or not _now.is_empty():
 		_pose(dt)
 	elif lift > 0.0 or carry != Vector3.ZERO:
@@ -392,7 +392,9 @@ const LEG_AT: Array = [[-0.5, 0.06], [0.0, 0.06], [0.35, 0.055], [0.65, 0.045]] 
 const ARM_AT: Array = [[0.0, 0.055], [0.5, 0.05], [0.9, 0.035]]
 const PALM_AT: Array = [[Vector3.ZERO, 0.035], [Vector3(0, -0.04, 0), 0.024], [Vector3(0, -0.085, 0), 0.01]]
 
-var _ends: Array = [] ## #953: onde os dois pés e as duas mãos ficaram no quadro anterior, vistos do corpo; vazio em quem não escala
+const SWING := 0.6 ## rad por quadro (a 60 por segundo): o joelho e o cotovelo não giram mais que isto em volta do membro
+
+var _ends: Array = [] ## #953: como as duas pernas e os dois braços ficaram no quadro anterior, vistos do corpo ([ponta, eixo, para onde a junta aponta]); vazio em quem não escala
 var _loose := 0.0 ## s desde que largou a casa: o limite do passo do membro afrouxa até sumir
 
 
@@ -408,34 +410,56 @@ func _clear_house(dt: float) -> void:
 	_loose = 0.0 if held else _loose + dt
 	var most := STEADY * clampf(dt * 60.0, 0.5, 3.0) * (1.0 + 12.0 * _loose)
 	var was := _ends
-	var body: Transform3D = _actor._body.transform
 	var tips: Array = SHOE.map(func(p: Vector3) -> Array: return [p, 0.014])
 	var late := false
 	_ends = []
 	for n in 4:
-		var i := n % 2
-		var arm := n > 1
-		var limb := {"frame": body if arm else Transform3D(), "node": _actor._arms[i] if arm else _actor._legs[i], "joint": rig._elbows[i] if arm else rig._knees[i],
-			"upper": Pose.UPPER_ARM if arm else Pose.THIGH, "lower": Pose.FOREARM if arm else Pose.SHIN, "tips": PALM_AT if arm else tips, "bones": ARM_AT if arm else LEG_AT, "off": off}
-		var tip: Node3D = rig._hands[i] if arm else rig._ankles[i]
+		var limb := _limb(n, off)
+		var tip: Node3D = rig._hands[n % 2] if n > 1 else rig._ankles[n % 2]
 		var frame: Basis = (limb.frame as Transform3D).basis
-		var turn: Basis = frame * limb.node.basis * limb.joint.basis * tip.basis
-		limb["turn"] = turn
+		limb["tips"] = PALM_AT if n > 1 else tips
+		limb["bones"] = ARM_AT if n > 1 else LEG_AT
+		limb["turn"] = frame * limb.node.basis * limb.joint.basis * tip.basis
 		var end := _end_of(limb)
-		var last: Vector3 = was[n] if n < was.size() else end
+		var last: Vector3 = was[n][0] if n < was.size() else end
+		if n < was.size():
+			var pole := _swung(was[n], _axis(limb), _pole(limb), SWING * most / STEADY)
+			late = late or pole.angle_to(_pole(limb)) > 0.02
+			_bend(limb, end, pole)
 		if held:
-			end = _free(limb, end, last)
+			end = _free(limb, last)
 		if end.distance_to(last) > most:
 			late = true
 			end = last + (end - last).limit_length(most)
 			_bend(limb, end, _pole(limb))
-			end = _free(limb, end, last) if held else end
-		tip.basis = (frame * limb.node.basis * limb.joint.basis).inverse() * turn
-		_ends.append(_end_of(limb))
+			if held:
+				_free(limb, last)
+		tip.basis = (frame * limb.node.basis * limb.joint.basis).inverse() * (limb.turn as Basis)
+		_ends.append([_end_of(limb), _axis(limb), _pole(limb)])
 	if held and rig._hem.visible:
 		_clear_hem(rig, off)
 	if climb == null and not late: # tudo já no lugar da pose de sempre
 		_ends = []
+
+
+## A perna (0, 1) ou o braço (2, 3) em números; `off` = o quanto o corpo está fora do lugar do motor.
+func _limb(n: int, off: Vector3) -> Dictionary:
+	var rig = _actor._rig
+	var i := n % 2
+	if n > 1:
+		return {"frame": _actor._body.transform, "node": _actor._arms[i], "joint": rig._elbows[i], "upper": Pose.UPPER_ARM, "lower": Pose.FOREARM, "off": off}
+	return {"frame": Transform3D(), "node": _actor._legs[i], "joint": rig._knees[i], "upper": Pose.THIGH, "lower": Pose.SHIN, "off": off}
+
+
+## Para onde a junta aponta, a partir de onde apontava (`was`), sem girar mais que `most` rad: o eixo do membro mudou e ela vai com ele.
+static func _swung(was: Array, axis: Vector3, goal: Vector3, most: float) -> Vector3:
+	var from: Vector3 = was[2]
+	var old: Vector3 = was[1]
+	if old.dot(axis) > -0.99:
+		from = Quaternion(old, axis) * from
+	from = (from - axis * from.dot(axis)).normalized()
+	var angle := from.signed_angle_to(goal, axis)
+	return goal if from == Vector3.ZERO or absf(angle) <= most else from.rotated(axis, signf(angle) * most)
 
 
 ## A ponta do membro (tornozelo, punho) vista do corpo, sem a altura dele.
@@ -445,31 +469,38 @@ func _end_of(limb: Dictionary) -> Vector3:
 	return (limb.frame as Transform3D) * (node.position + node.basis * (Vector3(0, -limb.upper, 0) + joint.basis * Vector3(0, -limb.lower, 0))) - limb.off
 
 
-## Para onde a junta (joelho, cotovelo) aponta agora, no espaço do pai do membro.
+## Da raiz à ponta do membro (unitário), visto do corpo.
+func _axis(limb: Dictionary) -> Vector3:
+	return (_end_of(limb) + limb.off - (limb.frame as Transform3D) * (limb.node as Node3D).position).normalized()
+
+
+## Para onde a junta (joelho, cotovelo) aponta agora (unitário, perpendicular ao eixo), visto do corpo.
 func _pole(limb: Dictionary) -> Vector3:
 	var node: Node3D = limb.node
-	var joint: Node3D = limb.joint
-	var knee: Vector3 = node.basis * Vector3(0, -limb.upper, 0)
-	var axis: Vector3 = (knee + node.basis * joint.basis * Vector3(0, -limb.lower, 0)).normalized()
+	var turn: Basis = (limb.frame as Transform3D).basis * node.basis
+	var axis := _axis(limb)
+	var knee: Vector3 = turn * Vector3(0, -limb.upper, 0)
 	var side: Vector3 = knee - axis * knee.dot(axis)
-	return side if side.length() > 0.005 else node.basis.z * 0.01
+	if side.length() < 0.005: # esticado
+		side = turn.z - axis * turn.z.dot(axis)
+	return side.normalized()
 
 
 func _bend(limb: Dictionary, end: Vector3, pole: Vector3) -> void:
 	var node: Node3D = limb.node
-	var to: Vector3 = (limb.frame as Transform3D).affine_inverse() * (end + limb.off) - node.position
-	var sol := Pose.solve_limb(to, limb.upper, limb.lower, pole)
+	var back: Transform3D = (limb.frame as Transform3D).affine_inverse()
+	var sol := Pose.solve_limb(back * (end + limb.off) - node.position, limb.upper, limb.lower, back.basis * pole)
 	node.basis = sol.basis
 	limb.joint.basis = Basis(Vector3.RIGHT, float(sol.flex))
 
 
-## Tira o membro da casa, de `end` para o lugar livre mais perto de `last`; devolve onde a ponta ficou.
-func _free(limb: Dictionary, end: Vector3, last: Vector3) -> Vector3:
+## Tira o membro da casa, para o lugar livre mais perto de `last`; devolve onde a ponta ficou.
+func _free(limb: Dictionary, last: Vector3) -> Vector3:
 	var node: Node3D = limb.node
 	var frame: Transform3D = limb.frame
-	for n in 7:
+	for n in 10:
 		var now := _end_of(limb)
-		var back := last - now
+		var back := last - now if n < 6 else Vector3.ZERO # não coube daquele lado: a saída mais curta
 		var tips: Array = (limb.tips as Array).map(func(t: Array) -> Array: return [now + (limb.turn as Basis) * (t[0] as Vector3), t[1]])
 		var root: Vector3 = frame * node.position - limb.off
 		var knee: Vector3 = frame * (node.position + node.basis * Vector3(0, -limb.upper, 0)) - limb.off
@@ -480,7 +511,7 @@ func _free(limb: Dictionary, end: Vector3, last: Vector3) -> Vector3:
 			break
 		if n > 2: # girar a junta não bastou: a ponta anda também
 			need += bent * 0.7
-		_bend(limb, now + need, _pole(limb) + frame.basis.inverse() * bent * 1.5)
+		_bend(limb, now + need, _pole(limb) * 0.1 + bent)
 	return _end_of(limb)
 
 
@@ -570,13 +601,9 @@ func _goal(name: String, t: float, turning: float) -> Dictionary:
 
 
 ## O que o corpo desenha agora, em alvos (para sair dele e voltar a ele sem estalo).
-func _read_end(n: int) -> Vector3:
-	var rig = _actor._rig
-	var arm := n > 1
-	var node: Node3D = _actor._arms[n % 2] if arm else _actor._legs[n % 2]
-	var joint: Node3D = rig._elbows[n % 2] if arm else rig._knees[n % 2]
-	var end: Vector3 = node.transform * (Vector3(0, -(Pose.UPPER_ARM if arm else Pose.THIGH), 0) + joint.basis * Vector3(0, -(Pose.FOREARM if arm else Pose.SHIN), 0))
-	return _actor._body.transform * end if arm else end
+func _read_limb(n: int) -> Array:
+	var limb := _limb(n, Vector3.ZERO)
+	return [_end_of(limb), _axis(limb), _pole(limb)]
 
 
 func _read() -> Dictionary:

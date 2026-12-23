@@ -117,7 +117,7 @@ func _whole_climb(form: String, floors: int) -> void:
 		var scene := ClimbScene.new()
 		scene.build(tree, form, floors, SIZE)
 		var skin := Hull.of(scene.house)
-		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "limbs": [], "flick": 0.0, "flick_at": "", "poses": {}, "held": 0, "stood": 0}
+		var r := {"deep": 0.0, "deep_at": "", "hop": 0.0, "hop_at": "", "off_wall": 0.0, "gap": 0.0, "last": Vector3.INF, "limbs": [], "flick": 0.0, "flick_at": "", "poses": {}, "held": 0, "stood": 0, "hold_at": ""}
 		scene.play(wall[0], wall[1], wall[2], func(name: String, i: int, k: int) -> bool:
 			var actor = scene.actor
 			if actor.power == null:
@@ -151,11 +151,11 @@ func _whole_climb(form: String, floors: int) -> void:
 				if deep[0] > r.deep:
 					r.deep = deep[0]
 					r.deep_at = "%s, %s %d, quadro %d" % [deep[1], name, k, i]
-			if trace and name == "agarrado" and i == 50:
+			if name == "agarrado" and i == 50:
 				var c = actor.power.climb
-				print("agarrado: %s %d %s | mãos %s | s %.2f de %.2f trechos %s beira %s | do eixo à parede %.2f | altura %.2f | frentes %s" % [form, floors, wall[1],
-					actor._rig._hands.map(func(h: Node3D) -> float: return _to_house(skin, h.global_position, wall[1])), c._s, c._long(), c._legs(), c._lip, c._depth(), c.at.y,
-					skin.fronts.filter(func(box: AABB) -> bool: return Vector2(box.get_center().x, box.get_center().z).distance_to(wall[0]) < 1.0)])
+				r.hold_at = "mãos %s, s %.2f de %.2f, trechos %s, beira %s, eixo a %.2f da parede, altura %.2f, frentes %s, casa %.2f" % [
+					actor._rig._hands.map(func(h: Node3D) -> Vector3: return h.global_position - Vector3(wall[0].x, 0, wall[0].y)), c._s, c._long(), c._legs(), c._lip, c._depth(), c.at.y,
+					skin.fronts.filter(func(box: AABB) -> bool: return Vector2(box.get_center().x, box.get_center().z).distance_to(wall[0]) < 1.0), skin.base]
 			if name == "agarrado" and i > 30: # parado a meia altura: as mãos na parede
 				r.held += 1
 				for node in actor._rig._hands:
@@ -173,7 +173,7 @@ func _whole_climb(form: String, floors: int) -> void:
 		check(r.deep <= CLIP_U, "%s: %.3f u dentro da casa (%s)" % [where, r.deep, r.deep_at])
 		check(r.hop <= HOP_U, "%s: saltou %.2f u num quadro (%s)" % [where, r.hop, r.hop_at])
 		check(r.flick <= FLICK_U, "%s: um membro pula %.2f u num quadro (%s)" % [where, r.flick, r.flick_at])
-		check(r.off_wall <= 0.1, "%s: agarrado, a mão fica a %.2f u da casa" % [where, r.off_wall])
+		check(r.off_wall <= 0.1, "%s: agarrado, a mão fica a %.2f u da casa (%s)" % [where, r.off_wall, r.hold_at])
 		check(r.gap <= 0.035, "%s: em pé no telhado, a sola a %.3f u da água" % [where, r.gap])
 		check(scene.actor.power == null or scene.actor.power.climb == null, "%s: de volta ao chão nada sobra" % where)
 		scene.free_all()

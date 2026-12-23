@@ -425,7 +425,7 @@ func goal(t: float) -> Dictionary:
 		out.feet.append(foot)
 		var flat: bool = at.y + foot.y * _size > _lip.top
 		out.soles.append((Basis() if flat else Basis(Vector3.BACK, -side * 0.45) * Basis(Vector3.RIGHT, -1.35)).get_rotation_quaternion())
-	if far > ARM: # a parede ficou longe (o corpo passa por fora de um toldo): o tronco se debruça até a mão chegar
+	if far > ARM and _s <= _legs().x + 0.02: # a parede ficou longe (o corpo passa por fora de um toldo): o tronco se debruça até a mão chegar
 		var lean := asin(clampf((far - ARM) / BACK_LEN, 0.0, 0.7))
 		out.body.x = maxf(out.body.x, lean)
 		for i in 2:
