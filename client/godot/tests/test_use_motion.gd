@@ -108,7 +108,7 @@ func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
 				UseMotion.SIT:
 					# #589: o quadril assenta no topo MEDIDO do assento desenhado sob ele (não numa altura fixa de 45 cm)
 					var k: float = Grid.cell_meters * actor.scale.y
-					var seat: Dictionary = UseAnchor.top_under(actor.use_boxes, -0.12, 0.12, -0.1, 0.1, BodyPose.HIP_Y * k * 1.6)
+					var seat: Dictionary = UseAnchor.top_under(actor.use_boxes, -0.12, 0.12, -0.1, 0.1, BodyPose.HIP_Y * k * 1.6, UseMotion.SEAT_COVER)
 					check(float(seat.top) > 0.0, tag + ": o assento sob o quadril foi medido na peça")
 					var hip: float = float(seat.top) / k + UseMotion.PELVIS_LOW
 					check(rig.sit_w > 0.9, tag + ": sentado (pés à frente pelo IK)")

@@ -10,8 +10,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   numa peça fina, ex.: o vidro do box); o macio (`kind` `fabric`/`leaf`: assento, colchão, folhagem) cede até **5 cm**. A água
   (`liquid`) não é sólida.
 - `clip_watch.gd` + passo `clipwatch:S[,rótulo[,pasta]]` do `--steps`: confere todo corpo de perto a cada quadro, imprime os casos
-  e captura o 1º quadro de cada um (na casa aberta, também os moradores que o mundo desenha no modo jogador). O jogo normal
-  nunca chama o detector.
+  e captura o 1º quadro de cada um (na casa aberta, também os moradores que o mundo desenha no modo jogador). O jogo normal não o chama.
+  Também acusa o corpo **sentado no ar** (`rest_gap`, #600): mais de 5 cm entre quem senta ou deita e o topo da peça sob o quadril.
 - Testes headless em `tests/test_no_clipping.gd` (falham na `main` antes do #589):
   - toda pose do catálogo × a peça em que ela se ancora × 4 corpos (adulto, adulta, idoso, criança);
   - andar e gestos na rua (nada abaixo do chão);
@@ -28,7 +28,7 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 
 - `use_anchor.gd` mede as partes desenhadas perto do lugar do uso (`interior_view.anchor_boxes`, no referencial do uso:
   +z para a peça, metros). O ator guarda em `use_boxes`; o jogador recebe o mesmo no uso (`app._anchor_player`).
-- **Sentar** (`UseMotion._sit`): a pelve no topo medido do assento (o macio afunda `SINK_M`); o quadril avança o que falta para o
+- **Sentar** (`UseMotion._sit`): a pelve no topo medido do assento (o que cobre 25% do quadril, `SEAT_COVER`: a almofada solta não; o macio afunda `SINK_M`); o quadril avança o que falta para o
   joelho passar da borda; as costas ficam fora do encosto (`_clear_back`). A canela pende: a perna do boneco é curta para móvel de
   altura real (o pé só toca o chão onde alcança).
 - **Deitar** (`lie`): o eixo do corpo no colchão medido, o travesseiro inclina a cabeça, a cabeceira empurra o corpo. A cama

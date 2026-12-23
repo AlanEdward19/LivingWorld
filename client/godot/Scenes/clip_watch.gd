@@ -6,11 +6,14 @@ extends RefCounted
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NumText := preload("res://Scenes/num_text.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
 
 var frames := 0 ## quadros conferidos
 var clipped_frames := 0 ## quadros com ao menos um corpo penetrando
 var bodies := 0 ## corpos conferidos (soma por quadro)
 var relief_cells := 0 ## células com relevo no terreno desenhado (a margem do rio): o chão de verdade ali não é o plano
+var floating := 0 ## #600: corpos sentados ou deitados sem nada que os apoie (soma por quadro)
+var seated := 0 ## #600: corpos assentados numa pose de sentar ou deitar (soma por quadro): sem nenhum, a varredura não viu uso
 var cases: Dictionary = {} ## "tipo|pose|obstáculo|parte" -> {count, worst_m, example}
 var shot_dir := "" ## pasta das capturas do 1º quadro de cada caso ("" = sem captura)
 var _boxes_key := ""
@@ -71,6 +74,14 @@ static func _own_bed(actor) -> Array:
 	return out
 
 
+## #600: o corpo está assentado (a chegada terminou) numa pose que pede apoio: sentado, deitado na cama. Na água e no chão a regra é outra.
+static func resting(actor: Node3D) -> bool:
+	if not actor.has_method("base_pose") or actor.is_moving() or float(actor.get("_blend")) < 1.0:
+		return false
+	var pose: String = actor.base_pose()
+	return UseMotion.seated(pose) or (UseMotion.base_of(pose) == UseMotion.LIE and not bool(UseMotion.MOTIONS[pose].get("floor", false)))
+
+
 ## Um quadro: confere todos e guarda os casos. Devolve quantos corpos penetravam.
 func sample(app: Node) -> int:
 	frames += 1
@@ -81,6 +92,12 @@ func sample(app: Node) -> int:
 	for entry in _scene(app):
 		var actor: Node3D = entry[0]
 		bodies += 1
+		if resting(actor):
+			seated += 1
+			var air := ClipProbe.rest_gap(actor, entry[1], entry[2])
+			if air > ClipProbe.REST_M:
+				floating += 1
+				_add(app, "sentado no ar|%s|sem assento|quadril" % actor.base_pose(), air, actor)
 		var result := ClipProbe.probe(actor, entry[1], entry[2])
 		if not ClipProbe.clipped(result):
 			continue
@@ -112,7 +129,7 @@ func _add(app: Node, key: String, depth: float, actor: Node3D) -> void:
 
 func report(label: String) -> String:
 	var lines := PackedStringArray()
-	lines.append("clipwatch[%s]: quadros=%d com_penetracao=%d corpos=%d casos=%d relevo=%d" % [label, frames, clipped_frames, bodies, cases.size(), relief_cells])
+	lines.append("clipwatch[%s]: quadros=%d com_penetracao=%d corpos=%d assentados=%d no_ar=%d casos=%d relevo=%d" % [label, frames, clipped_frames, bodies, seated, floating, cases.size(), relief_cells])
 	var keys := cases.keys()
 	keys.sort_custom(func(a, b): return int(cases[a].count) > int(cases[b].count))
 	for key in keys:

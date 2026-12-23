@@ -226,7 +226,8 @@ public static class ObjectUsage
         if (npc.ControllerId is not null)
         {
             npc.SetFine(new FinePose(target.FineX, target.FineY, 0, 0, world.CurrentDate.TotalMilliseconds));
-            if (PlayerGround.PoseOf(world, npc) != target.Cell) npc.MoveTo(target.Cell, world.CurrentDate.TotalHours);
+            if (npc.CurrentLocation != target.Cell) npc.MoveTo(target.Cell, world.CurrentDate.TotalHours);
+            if (npc.Interior is { } own && own.Building == target.Building.Id) npc.MoveWithinBuilding(local); // #600: a célula do prédio vai junto (como em cada passo): sem isto o corpo ficava onde estava e sentava no ar
         }
         else if (npc.Interior is { } inside && inside.Building == target.Building.Id) npc.MoveWithinBuilding(local);
         else npc.EnterBuilding(target.Building.Id, new FloorLevel(target.Floor), local);
