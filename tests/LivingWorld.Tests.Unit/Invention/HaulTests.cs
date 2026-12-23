@@ -1,13 +1,18 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
@@ -396,18 +401,65 @@ public class HaulTests
         long Coins() => city.Treasury.Amount + seller.Treasury.Amount + world.Npcs.Sum(n => n.Wallet.Amount);
         long money = Coins();
         Freight.Request(world, city, null, resource, 5, [seller], city.Treasury);
-        var order = Assert.Single(world.Invention!.FreightOrders!);
-        var carrier = world.FindNpc(new NpcId(order.CarrierId))!;
+        var carrier = world.FindNpc(new NpcId(world.Invention!.FreightOrders![0].CarrierId))!;
         Assert.Null(carrier.Employer); // antes quem não tem emprego
         long wallet = carrier.Wallet.Amount;
-        for (int leg = 0; leg < 60 && Freight.TargetOf(world, carrier) is { } stop; leg++)
-        {
-            carrier.MoveTo(stop, world.CurrentDate.TotalHours);
-            Freight.OnArrived(world, carrier, stop);
-        }
+        foreach (var npc in world.Invention.FreightOrders.Select(o => world.FindNpc(new NpcId(o.CarrierId))!).ToList())
+            for (int leg = 0; leg < 60 && Freight.TargetOf(world, npc) is { } stop; leg++)
+            {
+                npc.MoveTo(stop, world.CurrentDate.TotalHours);
+                Freight.OnArrived(world, npc, stop);
+            }
         Assert.Equal(stock + 5, city.Stock.GetValueOrDefault(resource));
         Assert.True(carrier.Wallet.Amount > wallet);
         Assert.Equal(money, Coins());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Freight_for_the_city_is_split_among_as_many_carriers_as_the_rule_says(int carriers)
+    {
+        var (world, seller, _, _, resource) = Shops();
+        world.UseInvention(world.InventionRules! with { Haul = Haul with { FreightCarriers = carriers } });
+        var city = world.FindCity(seller.City)!;
+        city.CreditTreasury(new Money(10_000));
+        for (int day = 0; day < 2; day++) // o segundo dia não pede de novo o que já está a caminho
+        {
+            Freight.Request(world, city, null, resource, 20, [seller], city.Treasury);
+            var orders = world.Invention!.FreightOrders!;
+            Assert.Equal(carriers, orders.Select(o => o.CarrierId).Distinct().Count());
+            Assert.Equal(carriers, orders.Count);
+            Assert.Equal(20, orders.Sum(o => o.Units));
+        }
+    }
+
+    [Fact]
+    public void Freight_carrier_on_the_road_goes_on_after_the_shift_and_stops_only_near_death()
+    {
+        var (world, seller, buyer, _, resource) = Shops();
+        Order(world, seller, buyer, resource, 5);
+        var npc = world.FindNpc(new NpcId(world.Invention!.FreightOrders![0].CarrierId))!;
+        long now = world.CurrentDate.TotalHours;
+        npc.MoveTo(buyer.Location, now);
+        var market = MarketIndex.BuildForTick(world);
+        ActionType AfterShift() => BehaviorDecisionSystem.NonUrgentCandidate(world, npc, ActionType.Idle, LifeStage.Adult, market);
+        long Wake() => NpcWakeScheduler.ComputeNextWakeTick(npc, world.NeedsRules, world.ActionCatalog, now, world, travelArrivalTick: now + 12, lifeStage: LifeStage.Adult);
+        npc.SetHunger(100, now);
+        npc.SetThirst(100, now);
+        npc.SetSleep(100, now);
+        npc.SetCurrentAction(ActionType.Travel, now);
+        npc.SetTravelPurpose(ActionType.Buy);
+        Assert.NotEqual(ActionType.Work, AfterShift()); // quem vai por outro motivo decide como sempre
+        Assert.True(Wake() < now + 12);
+
+        npc.SetTravelPurpose(ActionType.Work);
+        Assert.Equal(ActionType.Work, AfterShift());
+        Assert.Equal(now + 12, Wake()); // nada o acorda antes da chegada
+        npc.SetHunger(20, now);
+        Assert.True(Freight.Presses(world, npc, now)); // com fome comum, segue
+        npc.SetThirst(2, now);
+        Assert.False(Freight.Presses(world, npc, now)); // à beira da morte, para
     }
 
     [Fact]

@@ -52,6 +52,7 @@ public static class IncrementalHasher
         nameof(WorldState.Books),
         nameof(WorldState.CanonicalMemories),
         nameof(WorldState.RestPlaces),
+        nameof(WorldState.Multiverse),
     };
 
     private static bool IsHotProperty(string propertyName) =>

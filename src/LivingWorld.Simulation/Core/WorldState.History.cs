@@ -101,6 +101,14 @@ public sealed partial class WorldState
         _typedMemories = null;
     }
 
+    /// <summary>#690: uma lembrança vivida noutro universo entra neste, com número daqui. Devolve o número.</summary>
+    internal long ImportMemory(NpcMemory lived, bool lasting)
+    {
+        (lasting ? _canonicalMemories : _volatileMemories).Add(lived with { Id = _nextMemoryId });
+        _typedMemories = null;
+        return _nextMemoryId++;
+    }
+
     /// <summary>#145: índice, por dono, das memórias com tipo (as que a decisão lê). Derivado: refeito quando uma memória entra ou se funde.</summary>
     private Dictionary<long, List<NpcMemory>>? _typedMemories;
 

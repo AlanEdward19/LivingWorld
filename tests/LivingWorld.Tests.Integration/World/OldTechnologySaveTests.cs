@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
@@ -7,6 +9,7 @@ using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Tests.Integration.World;
@@ -59,6 +62,37 @@ public class OldTechnologySaveTests
         new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink).Run(world, 48);
         runner.Snapshot(world, sink);
         var again = new PersistentWorldRunner(new SqliteWorldRepository(context), BranchId.Root, snapshotIntervalTicks: 1).LoadLatest()!;
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(again));
+    }
+
+    /// <summary>O bloco gravado com o multiverso (#690) ligado: a versão que tinha as duas coisas também precisa abrir linhas.</summary>
+    private static byte[] WithMultiverse(byte[] block)
+    {
+        var (world, _) = ScenarioRunner.Create(1, initialPopulation: 4);
+        world.UseMultiverse(new MultiverseRules());
+        var tree = PositionalTreeCodec.Decode(PositionalSnapshot.Body(block))!.AsObject();
+        tree[nameof(WorldState.Multiverse)] = JsonNode.Parse(WorldSnapshot.Serialize(world))![nameof(WorldState.Multiverse)]!.DeepClone();
+        using var json = JsonDocument.Parse(tree.ToJsonString());
+        using var body = new PooledBufferWriter(1 << 16);
+        PositionalTreeCodec.EncodeTo(json.RootElement, body);
+        return [.. block[..8], 0, .. body.WrittenSpan]; // a assinatura de 8 bytes e o tipo: completo, sem compressão
+    }
+
+    [Fact]
+    public void A_line_opened_from_an_old_save_is_born_converted_and_saves_again()
+    {
+        using var context = Db();
+        var blocks = new PersistentWorldRunner(Repository(context, false), BranchId.Root, snapshotIntervalTicks: 1).Read()!;
+        blocks.Record.Binary = WithMultiverse(blocks.Record.Binary!);
+        var branch = new BranchId(7);
+        var child = new PersistentWorldRunner(new SqliteWorldRepository(context), branch, snapshotIntervalTicks: 1);
+
+        var world = child.Adopt(RestoredWorld.Fork(blocks, branch, "teste"));
+        child.Snapshot(world, new BufferingWorldEventSink());
+
+        Assert.Equal(PavingTechnique.Category, Assert.Single(world.Technologies).Category);
+        Assert.Null(new SqliteWorldRepository(context).LoadLatestSnapshot(branch)!.BaseTick); // convertida: começa com uma base dela
+        var again = new PersistentWorldRunner(new SqliteWorldRepository(context), branch, snapshotIntervalTicks: 1).LoadLatest()!;
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(again));
     }
 

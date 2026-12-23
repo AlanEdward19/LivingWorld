@@ -184,6 +184,9 @@ func start_clock_on_entry() -> void:
 		toasts.push("O mundo está parado. " + AppUi.LauncherText.no_admin())
 
 
+var early_world: Dictionary = {} ## #575: o pedido do retrato do mundo que o título já fez (`CursorStream.ask`), ou {}
+
+
 ## `p_transport`: HttpTransport em produção, FakeTransport nos testes.
 func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callable()) -> void:
 	_starts += 1
@@ -217,7 +220,11 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	stream.scope_gone.connect(session.on_scope_gone)
 	# #563: o snapshot do mundo (o maior pedido da entrada) começa a baixar já, numa thread, enquanto a cena e a interface são
 	# montadas (#536: em vários quadros, atrás da tela de entrada) e o catálogo, o calendário com o relógio e a identidade do mundo chegam
-	stream.prefetch("World")
+	if early_world.is_empty():
+		stream.prefetch("World")
+	else: # #575: o título já o pediu (o fundo é a vila do Continuar)
+		stream.adopt("World", "", early_world)
+		early_world = {}
 	set_process(false) # #536: o jogo nasce em vários quadros; o quadro do app só roda com a interface inteira
 	set_process_unhandled_input(false)
 	AppUi.cover(self)
@@ -607,6 +614,7 @@ func _process(delta: float) -> void:
 		var iso_city: bool = store.kind == "City" and rig.mode == rig.ISO and not rig.build_view and not stage.active
 		world_view.terrain.cut_view(rig.target if iso_city else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
 		world_view.weather.shelter(_open_house_box()) # #540: não chove dentro da casa aberta
+		world_view.weather.set_daylight(day_cycle.daylight())
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active

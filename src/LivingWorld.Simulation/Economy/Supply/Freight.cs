@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
@@ -30,16 +31,37 @@ internal static class Freight
     internal static CellCoord? TargetOf(WorldState world, Npc npc) =>
         OrderOf(world, npc.Id.Value) is { } o ? o.Loaded ? DestinationOf(world, o) : world.FindWorkplace(new WorkplaceId(o.From))?.Location : null;
 
+    /// <summary>Na estrada com a encomenda, indo buscar ou levando: segue até chegar, como quem busca água (<see cref="WaterFetch.OnTheWay"/>).
+    /// O fim do turno não o faz largar oito horas de caminho; só a fome ou a sede à beira da morte (<see cref="Presses"/>).</summary>
+    internal static bool OnTheWay(WorldState world, Npc npc) =>
+        npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work && npc.ControllerId is null
+        && TargetOf(world, npc) is { } to && to != npc.CurrentLocation;
+
+    internal static bool Presses(WorldState world, Npc npc, long now) =>
+        OnTheWay(world, npc) && 100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < WaterFetch.StarvingDeficit;
+
     private static CellCoord? DestinationOf(WorldState world, in FreightOrder o) =>
         o.To != City ? world.FindWorkplace(new WorkplaceId(o.To))?.Location : world.FindCity(o.City)?.Location;
 
-    /// <summary>Encomenda até <paramref name="wanted"/> unidades ao vendedor mais barato; uma por comprador e recurso de cada vez.</summary>
+    /// <summary>Encomenda até <paramref name="wanted"/> unidades ao vendedor mais barato: a oficina, uma encomenda por recurso de cada vez; a
+    /// cidade reparte a dela por até <see cref="LivingWorld.Domain.Invention.HaulRules.FreightCarriers"/> portadores.</summary>
     internal static void Request(WorldState world, LivingWorld.Domain.Cities.City city, Workplace? buyer, ResourceType resource, long wanted, IReadOnlyList<Workplace> sellers, Money funds)
     {
         if (wanted <= 0) return;
         var ledger = world.Invention!;
         long to = buyer?.Id.Value ?? City;
-        if (ledger.FreightOrders is { } open) foreach (var o in open) if (o.To == to && o.City == city.Id && o.ResourceId == resource.Id) return;
+        int most = buyer is null ? world.InventionRules!.Haul!.FreightCarriers : 1, busy = 0;
+        long share = (wanted + most - 1) / most;
+        if (ledger.FreightOrders is { } open)
+            foreach (var o in open)
+                if (o.To == to && o.City == city.Id && o.ResourceId == resource.Id) { busy++; wanted -= o.Units; }
+        for (; busy < most && wanted > 0; busy++, wanted -= share)
+            if (!Order(world, ledger, city, buyer, to, resource, Math.Min(share, wanted), sellers, funds)) return;
+    }
+
+    private static bool Order(WorldState world, InventionLedger ledger, LivingWorld.Domain.Cities.City city, Workplace? buyer, long to, ResourceType resource,
+        long wanted, IReadOnlyList<Workplace> sellers, Money funds)
+    {
         Workplace? seller = null;
         long price = 0;
         foreach (var w in sellers)
@@ -48,13 +70,14 @@ internal static class Freight
             long p = InputSupplySystem.PriceOf(world.EconomyRules, w, resource);
             if (seller is null || p < price || (p == price && w.Id.Value < seller.Id.Value)) (seller, price) = (w, p);
         }
-        if (seller is null) return;
+        if (seller is null) return false;
         long units = Math.Min(Math.Min(wanted, seller.Stock.GetValueOrDefault(resource)), funds.Amount / price);
-        if (units <= 0) return;
+        if (units <= 0) return false;
         var carrier = CarrierOf(world, buyer) ?? CarrierOf(world, seller) ?? (buyer is null ? Hired(world, city) : null);
-        if (carrier is null) { world.InventionTally.FreightNoCarrier++; return; }
+        if (carrier is null) { world.InventionTally.FreightNoCarrier++; return false; }
         (ledger.FreightOrders ??= []).Add(new FreightOrder(++ledger.LastFreightId, resource.Id, units, seller.Id.Value, to, city.Id, carrier.Id.Value, false, world.CurrentDate.TotalHours));
         world.InventionTally.FreightOrdered++;
+        return true;
     }
 
     /// <summary>O empregado que pode ir: em pé, de mãos livres, sem outra encomenda; antes quem tem veículo ou animal em casa.</summary>
