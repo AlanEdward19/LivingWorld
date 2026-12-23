@@ -161,8 +161,8 @@ public static partial class SocialInteractions
 
     private static bool Adult(WorldState world, SocialCatalog catalog, Npc npc) => npc.AgeYears(world.CurrentDate) >= catalog.Rules.AdultYears;
 
-    private static bool Busy(WorldState world, Npc npc, long nowMs) =>
-        PlayerTasks.Of(world, npc) is not null || nowMs < npc.StepReadyAtMs || npc.CurrentAction == ActionType.Travel
+    private static bool Busy(WorldState world, Npc npc, long nowMs, bool starts = false) =>
+        PlayerTasks.Of(world, npc) is not null || (starts && npc.ControllerId is not null ? PlayerInteractions.LongStep(npc, nowMs) : nowMs < npc.StepReadyAtMs) || npc.CurrentAction == ActionType.Travel
         || (npc.Fine is { } f && (f.HeadingX != 0 || f.HeadingY != 0) && npc.ControllerId is not null);
 
     /// <summary>#300: o par ainda está na pausa entre uma interação e outra (<see cref="SocialRules.CooldownMin"/>), a mesma da iniciativa.</summary>
@@ -177,8 +177,9 @@ public static partial class SocialInteractions
     public static bool Sitting(WorldState world, Npc npc, long nowMs) =>
         npc.CurrentAction != ActionType.Sleep && npc.BodyTask is { Action: ObjectUsage.Action, Doing: true } t && nowMs < t.UntilMs;
 
-    /// <summary>Ocupado de verdade (anda, trabalha, outra interação): quem só usa um móvel não conta (<see cref="Sitting"/>).</summary>
-    private static bool Occupied(WorldState world, Npc npc, long nowMs) => !Sitting(world, npc, nowMs) && Busy(world, npc, nowMs);
+    /// <summary>Ocupado de verdade (anda, trabalha, outra interação): quem só usa um móvel não conta (<see cref="Sitting"/>). #604: o corpo conduzido que
+    /// <paramref name="starts"/> a conversa não é barrado pelo passo curto em curso (a porta que acabou de cruzar): ela começa quando ele acaba.</summary>
+    private static bool Occupied(WorldState world, Npc npc, long nowMs, bool starts = false) => !Sitting(world, npc, nowMs) && Busy(world, npc, nowMs, starts);
 
     /// <summary>#261: <paramref name="b"/> aparece para <paramref name="a"/> no menu social: mesma cidade, andar e prédio (ou os dois fora), a até
     /// <see cref="SocialRules.ApproachM"/> metros e sem parede no caminho em linha reta (a regra do chão do passo, <see cref="PlayerGround.TerrainRefusal"/>) ou com uma porta no caminho (rota curta).</summary>
@@ -226,7 +227,7 @@ public static partial class SocialInteractions
     {
         if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id) return Text(catalog, "far", actor, target, "indisponível");
         if (!InSight(world, catalog, actor, target)) return Text(catalog, "far", actor, target, "longe demais");
-        if (Occupied(world, actor, nowMs)) return Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa"); // #534: sem gênero na frase
+        if (Occupied(world, actor, nowMs, starts: true)) return Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa"); // #534: sem gênero na frase
         if (target.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, target) is null) return Text(catalog, "targetAsleep", actor, target, "{target} está dormindo");
         if (Occupied(world, target, nowMs)) return Text(catalog, "targetBusy", actor, target, "{target} não está disponível agora");
         // #261: o alvo sentado ou usando um móvel só conversa o que o catálogo declara compatível com o uso (quem começa levanta sozinho, como no Sims)
@@ -346,7 +347,7 @@ public static partial class SocialInteractions
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, target);
         if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id || !InSight(world, catalog, actor, target)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {Text(catalog, "far", actor, target, "longe demais")}");
-        if (Occupied(world, actor, now)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa")}"); // #593: sem gênero, como o texto do catálogo
+        if (Occupied(world, actor, now, starts: true)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa")}"); // #593: sem gênero, como o texto do catálogo
         if (!Sitting(world, target, now)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {target.Name} não está num móvel agora");
         var (chance, reason) = Evaluate(world, catalog, call, null, actor, target, now);
         bool accepted = target.ControllerId is not null || chance >= 100 || (chance > 0 && ctx.OneShot($"call-{actor.Id.Value}-{target.Id.Value}-{now}").NextDouble() * 100.0 < chance);
@@ -401,15 +402,16 @@ public static partial class SocialInteractions
         }
 
         bool light = def.CompatibleWithUse && targetSits; // o alvo segue no uso dele; só quem começou anda até ele
-        var mine = new BodyTask(Action, now, now + GiveUpMs) { Use = def.Id, Partner = target.Id.Value, Initiator = true, LastMs = now };
-        var theirs = new BodyTask(Action, now, now + GiveUpMs) { Use = def.Id, Partner = actor.Id.Value };
+        long start = actor.ControllerId is not null && world.FineTime ? Math.Max(now, actor.StepReadyAtMs) : now; // #604: o passo em curso acaba primeiro; a ida até a pessoa conta dali
+        var mine = new BodyTask(Action, start, start + GiveUpMs) { Use = def.Id, Partner = target.Id.Value, Initiator = true, LastMs = start };
+        var theirs = new BodyTask(Action, start, start + GiveUpMs) { Use = def.Id, Partner = actor.Id.Value };
         if (!light)
         {
             if (target.ControllerId is not null) PlayerCommands.TakeTheWheel(world, target);
             if (target.Fine is { } f) target.SetFine(f with { HeadingX = 0, HeadingY = 0, AtMs = now });
             target.SetBodyTask(theirs);
-            target.Step(now + GiveUpMs, 0, now);
-            ctx.ScheduleEventAtMs(now + GiveUpMs + 1, BodyTaskSystem.SystemName, Payload(target, now)); // #272: idem na caminhada
+            target.Step(start + GiveUpMs, 0, now);
+            ctx.ScheduleEventAtMs(start + GiveUpMs + 1, BodyTaskSystem.SystemName, Payload(target, start)); // #272: idem na caminhada
         }
         if (actor.ControllerId is not null) PlayerCommands.TakeTheWheel(world, actor);
         actor.SetBodyTask(mine);
@@ -420,8 +422,8 @@ public static partial class SocialInteractions
         }
         else
         {
-            actor.Step(now + GiveUpMs, 0, now);
-            ctx.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, Payload(actor, now));
+            actor.Step(start + GiveUpMs, 0, now);
+            ctx.ScheduleEventAtMs(Math.Max(now + 1, start), BodyTaskSystem.SystemName, Payload(actor, start));
         }
 
         return Result<SocialStart>.Ok(new SocialStart(true, Format(def.Name, actor.Name, target.Name, 0, null), null));
