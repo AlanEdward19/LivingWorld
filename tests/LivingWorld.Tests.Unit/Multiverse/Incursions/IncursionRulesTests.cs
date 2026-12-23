@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Multiverse.Incursions;
 
 namespace LivingWorld.Tests.Unit.Multiverse.Incursions;
 
@@ -129,19 +130,27 @@ public class IncursionRulesTests
         var rules = IncursionRules.Default;
         registry.Sync(a, debt * DayMs);
         var record = registry.UseIncursions().Start(registry, rules, a, b, rules.CauseOf("ordem")!, registry.ElapsedMs, DayMs);
-        long biggest = 0, total = 0;
+        long biggest = 0;
         for (int day = 0; day < 30; day++)
         {
             long today = IncursionBook.DaysToLive(registry, record, b, rules, DayMs, most);
-            (biggest, total) = (Math.Max(biggest, today), total + today);
+            biggest = Math.Max(biggest, today);
             registry.Simulated(b, registry.Find(b)!.SimulatedToMs + today * DayMs);
             registry.Sync(a, registry.ElapsedMs + DayMs);
         }
-        Assert.True(biggest <= Math.Min(most, debt / 30 + 1), $"{biggest}");
+        Assert.True(biggest <= Math.Min(most, Math.Max(rules.Debt.WaitDays, debt / 30 + 1)), $"{biggest}");
         Assert.Equal(onTime, IncursionBook.DaysToLive(registry, record, b, rules, DayMs, most) == 0);
+        Assert.Equal(onTime ? 0 : (registry.DebtMs(registry.Find(b)!) / DayMs - rules.Debt.WaitDays + most - 2) / (most - 1), IncursionBook.DaysLeft(registry, record, rules, DayMs, _ => most));
         if (onTime) Assert.True(registry.DebtMs(registry.Find(b)!) <= rules.Debt.WaitDays * DayMs);
-        if (debt < 60) Assert.Equal(0, total); // o que cabe na espera não vira fatia
     }
+
+    /// <summary>A fatia encolhe com a gente que o mundo tem, e nunca passa do teto nem fica sem dia nenhum.</summary>
+    [Theory]
+    [InlineData(100, 200)]
+    [InlineData(1_000, 20)]
+    [InlineData(1_000_000, 2)]
+    [InlineData(0, 3_600)]
+    public void Slice_shrinks_with_the_people_of_the_world(int people, int days) => Assert.Equal(days, new IncursionDebt().SliceDays(people, 3_600));
 
     [Fact]
     public void Who_owes_too_much_time_collides_only_without_another_pair()

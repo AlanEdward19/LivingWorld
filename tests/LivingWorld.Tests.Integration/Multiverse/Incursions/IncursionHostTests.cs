@@ -337,8 +337,9 @@ public class IncursionHostTests
             Assert.True(refuge.Ended is null && refuge.Id != home && refuge.Name != "outra", refuge.ToString());
             if (outcome == "fusao") Assert.Equal(line, refuge.Id);
             var mine = Assert.Single(host.World.Npcs, n => n.PlayerCharacterOf == Player);
-            Assert.Equal((name, (string?)null), (mine.Name, mine.ControllerId)); // ninguém está do outro lado ainda: ele vive solto
+            Assert.Equal((name, (string?)null, true), (mine.Name, mine.ControllerId, mine.IsAway)); // ninguém está do outro lado ainda: ele espera fora do mundo
             Assert.True(host.Gateway.Embody(Player, mine.Id, PossessionMode.Common));
+            Assert.True(mine.IsAlive);
             Assert.Equal(host.View(home).Ended!.Refugees, host.World.Multiverse!.Travelers.Count(t => t.HomeSeed == host.Library.Info(home)!.Seed));
             int universes = host.Service.Universes().Count;
             host.LiveWaiting(2);
@@ -373,7 +374,7 @@ public class IncursionHostTests
 
     /// <summary>Quem saiu do jogo antes do fim tem o personagem fora do mundo: ele também escapa.</summary>
     [Fact]
-    public void Character_waiting_out_of_the_world_for_its_player_escapes_too()
+    public void Character_waiting_out_of_the_world_for_its_player_escapes_and_goes_on_waiting()
     {
         using var host = new MultiverseHost(rules: With(Short with { Outcomes = [.. Short.Outcomes.Select(o => o.Kind == IncursionOutcomeKind.Destroyed ? o with { Escape = 0 } : o)] }), population: 14);
         host.Live(3);
@@ -387,7 +388,14 @@ public class IncursionHostTests
         host.Service.EndIncursion(view.Id, "destruicao");
         host.WaitCollision();
         Assert.NotEqual(home, host.Library.CurrentId);
-        Assert.True(Assert.Single(host.World.Npcs, n => n.PlayerCharacterOf == Player) is { IsAlive: true } mine && mine.Name == me.Name);
+        var mine = Assert.Single(host.World.Npcs, n => n.PlayerCharacterOf == Player);
+        Assert.Equal((me.Name, true), (mine.Name, mine.IsAway));
+        var spot = mine.CurrentLocation;
+        host.LiveWaiting(30); // o dono não voltou: ninguém o vê, e o corpo dele não anda
+        Assert.True(mine is { IsAway: true, DeathDate: null } && mine.CurrentLocation == spot);
+        int age = mine.AgeYears(host.World.CurrentDate);
+        Assert.True(host.Gateway.Embody(Player, mine.Id, PossessionMode.Common));
+        Assert.True(mine.IsAlive && mine.AgeYears(host.World.CurrentDate) <= age);
     }
 
     private static MultiverseRules Owing(int perDay, int waitDays = 2) =>
@@ -434,17 +442,38 @@ public class IncursionHostTests
     {
         using var host = new MultiverseHost(rules: Owing(perDay: 4));
         var line = Forgotten(host, 60);
-        long deadline = Ordered(host, with: line).DeadlineMs;
+        var ordered = Ordered(host, with: line);
+        long deadline = ordered.DeadlineMs;
+        Assert.Equal((59 + 2) / 3, ordered.DaysLeft); // 61 devidos, 2 podem esperar: 4 por dia contra 1 do relógio
         Assert.False(host.Library.Waits!()); // o mundo aberto segue enquanto o outro vive
         host.LiveWaiting(10);
         var view = Only(host);
         Assert.Equal(("overlap", (long?)null), (view.Stage, view.EndedMs));
-        Assert.True(view.DeadlineMs > deadline, $"{view.DeadlineMs} {deadline}");
+        Assert.True(view.Waiting && view.DeadlineMs > deadline, $"{view.DeadlineMs} {deadline}");
         if (host.Service.CurrentJob is { Done: false, Stage: "catchingUp" } slice) Assert.True(host.Service.Cancel(slice.JobId, Player).Ok);
         for (int day = 0; day < 40 && Only(host).EndedMs is null; day++) host.LiveWaiting(1);
         view = Only(host);
         Assert.Equal("merged", view.OutcomeKind);
         Assert.True(view.EndedMs > deadline);
+    }
+
+    /// <summary>O menu abre um universo que já acabou: quem joga vai para onde a gente dele foi, e não para um mundo morto.</summary>
+    [Fact]
+    public void Loading_an_ended_universe_from_the_menu_opens_the_refuge()
+    {
+        using var host = new MultiverseHost(rules: With(Short), population: 14);
+        host.Live(3);
+        var home = host.Library.CurrentId;
+        var line = Sibling(host);
+        var view = Ordered(host);
+        Wear(host, home);
+        host.Service.EndIncursion(view.Id, "fusao");
+        host.WaitCollision();
+        Assert.Equal(line, host.Library.CurrentId);
+        Assert.True(host.Library.Load(home, host.Host, host.Simulation, host.ClockFor));
+        Assert.Equal(home, host.Library.CurrentId);
+        host.Library.Opened!(); // o que a rota /worlds/{id}/load chama
+        Assert.Equal(line, host.Library.CurrentId);
     }
 
     [Fact]

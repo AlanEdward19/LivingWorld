@@ -2,11 +2,13 @@ namespace LivingWorld.Api.Multiverse;
 
 /// <summary>Uma incursão em <c>GET /multiverse/incursions</c> (contrato do épico #687: até <c>Outcomes</c>; o resto é acréscimo para a tela da #695). As datas são
 /// as do universo aberto. <c>Stage</c>: o id da etapa, ou <c>ended</c>; <c>Progress</c>: do começo ao prazo; <c>Grip</c>: a força que ainda junta os dois (zero os
-/// solta); <c>Relief</c>: o que já foi tirado dela; <c>Sky</c>: quanto o outro mundo aparece no céu agora (0 a 1); <c>LostUniverseId</c>: o universo que acabou.</summary>
+/// solta); <c>Relief</c>: o que já foi tirado dela; <c>Sky</c>: quanto o outro mundo aparece no céu agora (0 a 1); <c>LostUniverseId</c>: o universo que acabou;
+/// <c>Waiting</c>: o prazo passou e a colisão espera o outro universo viver o tempo que deve (o andamento está em <c>jobs/current</c>); <c>DaysLeft</c>: quantos dias
+/// faltam para a colisão, contando esse tempo.</summary>
 public sealed record IncursionView(
     string Id, IReadOnlyList<Guid> Universes, string CauseId, string Stage, double Progress, IReadOnlyList<IncursionContactView> Contact, long StartMs, long DeadlineMs,
     IReadOnlyList<IncursionOutcomeView> Outcomes, IncursionCauseView Cause, IReadOnlyList<IncursionStageView> Stages, double Grip, double Relief, double Sky, string StageName,
-    string? OutcomeId, string? OutcomeKind, long? EndedMs, Guid? LostUniverseId);
+    string? OutcomeId, string? OutcomeKind, long? EndedMs, Guid? LostUniverseId, bool Waiting = false, long DaysLeft = 0);
 
 /// <summary>Onde os dois mundos se tocam em cada universo já alcançado (célula e raio em células; raio 0 = ainda não se tocam).</summary>
 public sealed record IncursionContactView(Guid UniverseId, int X, int Y, int Radius);

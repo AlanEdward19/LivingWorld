@@ -36,8 +36,9 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 
 ## O universo parado
 
-Ele vive o que deve antes do fim, um de cada vez. O que cabe em `Debt.WaitDays` (60) espera o prazo; o que passa disso é vivido em fatias,
-uma por dia das etapas e até `CatchUpMaxDays`, ao lado do mundo aberto (andamento e cancelar em `jobs`). Se não couber, a colisão espera.
+Ele vive o que deve antes do fim, um de cada vez, em fatias durante as etapas e ao lado do mundo aberto (andamento e cancelar em `jobs`). O tamanho
+da fatia é dado: `Debt.SlicePersonDays` dividido pela população, até `CatchUpMaxDays`. No prazo ele deve no máximo `Debt.WaitDays` (4); se
+não couber, a colisão espera (`waiting`, com `daysLeft` até ela).
 Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 
 ## Como acaba

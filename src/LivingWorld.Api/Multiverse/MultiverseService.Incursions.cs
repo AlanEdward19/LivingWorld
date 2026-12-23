@@ -155,22 +155,28 @@ public sealed partial class MultiverseService
     /// espera mais um dia.</summary>
     private void Press(MultiverseRegistry registry, IncursionBook book, IncursionRules rules, long dayMs)
     {
-        int most = _host.Current.Multiverse!.Rules.CatchUpMaxDays;
         var slices = new List<(Guid Universe, long ToMs)>();
+        long room = rules.Debt.SlicePersonDays; // o trabalho do dia é um só, seja de quantos universos for
         foreach (var record in book.Records.Where(r => !r.Over).ToArray())
         {
             bool due = record.DeadlineElapsedMs <= registry.ElapsedMs, late = false;
             foreach (var side in new[] { record.A.Universe, record.B.Universe })
-                if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && IncursionBook.DaysToLive(registry, record, side, rules, dayMs, most) is > 0 and var days)
+                if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && IncursionBook.DaysToLive(registry, record, side, rules, dayMs, SliceDays(rules, side)) is > 0 and var days)
                 {
-                    slices.Add((side, parked.SimulatedToMs + days * dayMs));
                     late = true;
+                    if (room <= 0) continue;
+                    room -= days * (_library.Info(side)?.Population ?? 0);
+                    slices.Add((side, parked.SimulatedToMs + days * dayMs));
                 }
             if (due && late) Postpone(registry, book, record, dayMs);
             else if (due) CallCollision(record.Id);
         }
-        if (slices.Count > 0 && !Slicing) CallSlices(registry, slices);
+        if (slices.Count == 0 || Slicing) return;
+        (_sliceLived, _sliceDays) = (0, slices.Sum(s => (s.ToMs - registry.Find(s.Universe)!.SimulatedToMs) / dayMs));
+        CallSlices(registry, slices);
     }
+
+    private long SliceDays(IncursionRules rules, Guid universe) => rules.Debt.SliceDays(_library.Info(universe)?.Population ?? 0, _host.Current.Multiverse!.Rules.CatchUpMaxDays);
 
     private void Postpone(MultiverseRegistry registry, IncursionBook book, IncursionRecord record, long dayMs)
     {
@@ -181,11 +187,9 @@ public sealed partial class MultiverseService
     private Task _slicing = Task.CompletedTask;
     private volatile MultiverseJobView? _slice;
     private volatile bool _sliceStop;
+    private long _sliceDays, _sliceLived; // quantos dias a fatia de hoje pede e quantos já viveu
 
     private bool Slicing => !_slicing.IsCompleted;
-
-    /// <summary>Menu que troca ou apaga um mundo: a fatia para na próxima virada de dia dela, e o pedido repetido passa.</summary>
-    private bool Interrupted() => Slicing && (_sliceStop = true);
 
     /// <summary>Espera a fatia do dia: o que se pede ao registro vem sempre depois dela, nunca no meio (a mesma história em qualquer máquina). Chame sem o portão.</summary>
     private void Quiet()
@@ -193,9 +197,18 @@ public sealed partial class MultiverseService
         if (!Monitor.IsEntered(_library.Gate)) _slicing.Wait();
     }
 
+    /// <summary>O mundo aberto não passa à frente da fatia: a cada hora dele, a parte dela que cabe a essa hora já foi vivida. A espera, se houver, vem em 24 pedaços pequenos, e não
+    /// toda na meia-noite. Só regula o passo: o que o parado viveu chega ao registro na virada do dia, seja qual for a máquina.</summary>
+    private bool Behind(WorldState world)
+    {
+        if (!Slicing) return false;
+        long hours = world.Calendar.HoursPerDay, hour = world.CurrentDate.TotalHours % hours;
+        return hour == hours - 1 || Interlocked.Read(ref _sliceLived) * hours < _sliceDays * hour;
+    }
+
     private static bool LastHour(WorldState world) => world.CurrentDate.TotalHours % world.Calendar.HoursPerDay == world.Calendar.HoursPerDay - 1;
 
-    /// <summary>A fatia de hoje, em segundo plano e com prioridade baixa. O mundo aberto segue; só a virada do dia dele espera por ela (<see cref="SavedWorldLibrary.Waits"/>). Quem
+    /// <summary>A fatia de hoje, em segundo plano e com prioridade baixa. O mundo aberto segue; ele só espera quando passa à frente dela (<see cref="SavedWorldLibrary.Waits"/>). Quem
     /// cancela para a de hoje: a de amanhã retoma de onde parou, e a colisão espera o que faltar.</summary>
     private void CallSlices(MultiverseRegistry registry, IReadOnlyList<(Guid Universe, long ToMs)> slices)
     {
@@ -387,8 +400,8 @@ public sealed partial class MultiverseService
         var riders = new List<IncursionRider>();
         foreach (var npc in world.Npcs.Where(n => n.DeathDate is null && world.Multiverse?.IsAbsent(n.Id) != true).OrderBy(n => n.Id.Value))
         {
-            if (npc.ControllerId is { } player) riders.Add(new IncursionRider(player, npc.Id, npc.PlayerCharacterOf == player, npc.ControlMode ?? PossessionMode.Common));
-            if (npc.PlayerCharacterOf is { } owner && owner != npc.ControllerId) riders.Add(new IncursionRider(owner, npc.Id, Own: true));
+            if (npc.ControllerId is { } player) riders.Add(new IncursionRider(player, npc.Id, npc.PlayerCharacterOf == player, Away: false, npc.ControlMode ?? PossessionMode.Common));
+            if (npc.PlayerCharacterOf is { } owner && owner != npc.ControllerId) riders.Add(new IncursionRider(owner, npc.Id, Own: true, npc.IsAway));
         }
         return riders.Count > 0 ? riders : null;
     }
@@ -477,8 +490,8 @@ public sealed partial class MultiverseService
         else _players.ReleaseBodiesOnOpen(); // o save pode ter vindo com alguém conduzido
     }
 
-    /// <summary>Cada jogador do universo que acabou é dono do corpo com que chegou ao aberto. Quem está do outro lado o conduz já; depois de uma queda, quem reconecta o encontra livre,
-    /// como em qualquer mundo reaberto. Só então a lista se apaga: uma queda antes disso a cumpre de novo.</summary>
+    /// <summary>Cada jogador do universo que acabou é dono do corpo com que chegou ao aberto. Quem está do outro lado o conduz já; o personagem de quem não está sai do mundo e espera
+    /// por ele, como no de quem sai do jogo (#63); a vida tomada segue livre. Só então a lista se apaga: uma queda antes disso a cumpre de novo.</summary>
     private void Seat(MultiverseRegistry registry, IncursionRecord record)
     {
         var world = _host.Current;
@@ -492,7 +505,8 @@ public sealed partial class MultiverseService
         {
             if (body is not { } arrived || world.FindNpc(arrived) is not { } self) continue;
             if (rider.Own) self.MarkPlayerCharacter(rider.PlayerId);
-            if (present && rider.Mode is { } mode) _players.Embody(rider.PlayerId, arrived, mode);
+            if (rider.Own && (rider.Away || !present)) _players.StepOut(rider.PlayerId, arrived);
+            else if (present && rider.Mode is { } mode) _players.Embody(rider.PlayerId, arrived, mode);
         }
         _library.Save(world);
         foreach (var rider in record.Riders!.Where(r => r.CrossingId is not null)) registry.Arrived(rider.CrossingId!);
@@ -630,7 +644,9 @@ public sealed partial class MultiverseService
             new IncursionCauseView(record.CauseId, cause?.Name ?? record.CauseId, Camel(record.CauseKind.ToString()), record.CauseUniverse, record.CauseNpc?.Value, record.CauseName, record.CauseGone,
                 cause?.Goal, cause?.Means, cause?.Weakness, cause?.Clues ?? []),
             stages, Math.Round(record.Grip, 4), Math.Round(record.Mended + record.Studied, 4), record.Over ? 0 : now.Sky, now.Name,
-            record.OutcomeId, record.Outcome is { } kind ? Camel(kind.ToString()) : null, record.EndedElapsedMs + viewer, record.Lost);
+            record.OutcomeId, record.Outcome is { } kind ? Camel(kind.ToString()) : null, record.EndedElapsedMs + viewer, record.Lost,
+            Waiting: !record.Over && (record.OutcomeId is not null || record.DeadlineElapsedMs > record.StartElapsedMs + IncursionTimes.LengthMs(record.Stages, dayMs)),
+            DaysLeft: IncursionBook.DaysLeft(registry, record, rules, dayMs, side => SliceDays(rules, side)));
     }
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];

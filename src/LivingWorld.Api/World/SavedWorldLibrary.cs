@@ -234,6 +234,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
 
     public bool Create(WorldHost host, SimulationHost simulation, WorldState world, WorldClock clock)
     {
+        Settling?.Invoke();
         lock (Gate)
         {
             if (Contains(world.Seed)) return false;
@@ -255,6 +256,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
     }
     public bool Load(Guid id, WorldHost host, SimulationHost simulation, Func<WorldState, WorldClock> clockFor)
     {
+        Settling?.Invoke();
         lock (Gate)
         {
             if (!_info.ContainsKey(id)) return false;
@@ -275,6 +277,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
     }
     public int Delete(Guid id)
     {
+        Settling?.Invoke();
         lock (Gate)
         {
             if (id == _current) return 409;
