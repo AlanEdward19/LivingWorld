@@ -465,3 +465,12 @@ func test_the_camera_shell_covers_the_eave_of_every_form() -> void:
 			var box: AABB = roof.transform * roof.mesh.get_aabb()
 			check(shell.grow(0.001).encloses(box), "casa %d: casca %s, telhado %s" % [id, shell, box])
 	renderer.free()
+
+
+## #893: `0` é o infinito só no Forward+; no OpenGL ficava à frente da cidade na câmera do jogador, e a tela saía preta.
+func test_the_sky_sits_at_the_far_plane_of_whatever_renderer_runs() -> void:
+	var placed := ""
+	for line in Backdrop.SHADER.split("\n"):
+		if line.strip_edges().begins_with("POSITION ="):
+			placed = line
+	check(placed.contains("CLIP_SPACE_FAR"), "a profundidade do céu é a do renderizador: " + placed)
