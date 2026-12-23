@@ -230,7 +230,13 @@ public sealed partial class MultiverseService
         {
             if (Slicing || Registry() is not { Slices: { } slices } registry) return;
             var left = slices.Where(s => s.Universe != registry.ActiveId && registry.Find(s.Universe) is { Ended: null }).ToArray();
-            if (left.Length > 0) CallSlices(registry, left);
+            if (left.Length > 0)
+            {
+                CallSlices(registry, left);
+                return;
+            }
+            registry.Slicing(null); // quem a devia acabou ou é o aberto agora
+            Persist(registry);
         }
     }
 
