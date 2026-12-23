@@ -16,6 +16,7 @@ const InteriorStage := preload("res://Scenes/interior_stage.gd")
 const Inspector := preload("res://Scenes/inspector.gd")
 const BrainPanel := preload("res://Scenes/brain_panel.gd")
 const ConversationWindow := preload("res://Scenes/conversation_window.gd")
+const MindWindow := preload("res://Scenes/mind_window.gd") ## #207
 const NarrativeWindow := preload("res://Scenes/narrative_window.gd")
 const AdminWindow := preload("res://Scenes/admin_window.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
@@ -592,6 +593,25 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.conversation.visibility_changed.connect(func(): place_conversation(app)) # #543: no modo jogador, à direita do cartão do corpo
 	app.conversation.warning.connect(func(text: String): app.toasts.push(text))
 	ui.add_child(app.conversation)
+	app.mind = MindWindow.new() # #207: a mente da pessoa possuída, na mesma coluna da conversa
+	app.mind.api = app.api
+	app.api.mind_said.connect(app.mind.receive)
+	app.mind.warning.connect(func(text: String): app.toasts.push(text))
+	app.mind.thought.connect(func(name: String, text: String): app.toasts.push("%s pensa: “%s”" % [name if name != "" else app.player_hud.npc_name, text], false, 2.0, MindWindow.THOUGHT))
+	app.mind.anchor_left = 1.0
+	app.mind.anchor_right = 1.0
+	app.mind.anchor_bottom = 1.0
+	app.mind.offset_left = -PlayerFrame.EDGE - CONVERSATION_W
+	app.mind.offset_right = -PlayerFrame.EDGE
+	app.mind.offset_top = CONVERSATION_TOP
+	app.mind.offset_bottom = -PlayerFrame.EDGE
+	app.player_hud.mind_requested.connect(func(): if not app.modal.active: app.mind.toggle()) # nunca por cima de um popup
+	app.modal.changed.connect(func(open: bool): if open: app.mind.close()) # a coluna é a mesma da mochila e da conversa: uma de cada vez
+	app.player_hud.released.connect(app.mind.forget)
+	app.player_hud.switched.connect(func(_a = null, _b = null): app.mind.forget())
+	if app.player_frame != null: # a faixa de teclas quebra a linha antes da coluna em vez de passar por baixo dela
+		app.mind.visibility_changed.connect(func(): app.player_frame.hints.offset_right = -PlayerFrame.EDGE * (2 if app.mind.visible else 1) - (CONVERSATION_W if app.mind.visible else 0.0))
+	ui.add_child(app.mind)
 	FrameCost.add("app.build_ui", started)
 
 
@@ -795,6 +815,12 @@ static func build_scene(app) -> void:
 	app.add_child(app.ambience)
 	app.day_cycle = DayCycle.new()
 	app.add_child(app.day_cycle)
+	app.day_cycle.lamp_glow = app.world_view.buildings.glow
+	app.day_cycle.backdrop = app.sky_life.backdrop # #540: céu e horizonte pela mesma hora, estação e tempo da luz
+	app.world_view.terrain.land_drawn.connect(app.sky_life.backdrop.set_land)
+	app.world_view.terrain.season_drawn.connect(app.sky_life.backdrop.set_season)
+	app.sky_life.lightning.connect(app.day_cycle.set_flash)
+	app.sky_life.struck.connect(app.ambience.thunder)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)
