@@ -212,6 +212,7 @@ public class SoloCook358Tests
         var run = Couple(false, 20, 275, data ? null : root => { ReadyMeal295Tests.Without()(root); root["Spoilage"]!.AsObject().Remove("nightServes"); });
         var (joaquim, household, _, now) = LeftoverAndPassingRaw(run);
         Assert.True(Rhythm.WantsBed(run.World, joaquim, now), "a hora de deitar dele");
+        joaquim.SetBuiltinNeedAtMs("hunger", 67, now); // a fome da Dona Lúcia: o lanche já enche o que falta (abaixo de 60 nenhum uso curto enche, e a refeição segue)
         long raw0 = household.Stock.GetValueOrDefault(new ResourceType(Food));
 
         Assert.NotNull(ObjectUsage.TryCritical(run.World, Ctx(run), joaquim, "hunger", topUp: true));
