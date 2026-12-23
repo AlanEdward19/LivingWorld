@@ -27,6 +27,7 @@ var map_size := Vector2i.ZERO ## tamanho do mapa à vista (testável)
 var showing := "" ## "title" (a vila do jogo), "world" (o mundo do Continuar) ou "map" (a planta)
 var spinning := true
 var _pivot: Node3D
+var _frames := 0
 var _next: Stage ## o lugar que ainda monta, escondido
 var _asked := "" ## o último lugar pedido (à vista ou ainda montando)
 var _home: Dictionary = {} ## o lugar do título (a vila do jogo ou o mundo do Continuar): a volta da planta o mostra de novo
@@ -75,11 +76,6 @@ func _ready() -> void:
 	env.fog_light_color = env.background_color
 	if FrameCost.unbounded_slices:
 		_first()
-		return
-	# o título aparece já, sobre o céu; a vila entra no quadro seguinte (o 1º desenho dela compila os shaders do mundo)
-	for _i in 2:
-		await get_tree().process_frame
-	_first()
 
 
 ## A vila que vem com o jogo, se nada chegou antes dela.
@@ -91,6 +87,9 @@ func _first() -> void:
 
 
 func _process(delta: float) -> void:
+	_frames += 1
+	if _frames == 2: # o título aparece já, sobre o céu; a vila entra no quadro seguinte (o 1º desenho dela compila os shaders do mundo)
+		_first()
 	if spinning and _pivot != null:
 		_pivot.rotate_y(ORBIT_SPEED * delta)
 	if _next != null and _next.settled():
