@@ -92,6 +92,12 @@ var _reach := 1.0
 var _reach_hold := 0.0
 var _reach_d := 0.0 ## #641: a distância desenhada da cabeça à câmera no quadro passado
 const REACH_PAD_M := 0.15
+const SLIDE_LEAD_M := 0.6 ## o deslize começa a esta folga do prédio: a câmera já vem descendo quando o beiral chega
+const SLIDE_OMEGA := 9.0 ## por segundo: o deslize entra e sai suave (o `reach` segura enquanto isso)
+const SLIDE_COMFORT := 0.75 ## o braço cheio que só desliza rente ao prédio e guarda isto da distância dispensa subir ou passar a ombro
+var _slide := Vector3.ZERO ## #655: o quanto o fim do caminho sai do pedido para correr rente ao prédio (mundo)
+var _slide_yaw := 0.0 ## e o giro da vista que isso dá: a câmera continua mirando o corpo
+const GROUND_CLEAR_M := 0.25 ## a câmera da 3ª pessoa nunca desce a menos disto do chão
 const REACH_SHORTEN := 25.0 ## por segundo (mola exponencial)
 const REACH_RETURN := 0.6 ## fração do braço por segundo na volta (devagar: sem degrau quando o caminho fecha de novo)
 const REACH_HOLD_S := 0.35 ## #641: segura o encurtar antes de voltar (beco: o caminho pedido mexe, a câmera não vai e volta)
@@ -104,6 +110,7 @@ const FOLLOW_OMEGA := 22.0 ## rad/s: segue o corpo com inércia curta (sem treme
 const AIM_OMEGA := 55.0 ## rad/s: olhar suavizado com atraso < 0,1 s (a mira não fica para trás)
 const OTS_OMEGA := 8.0 ## rad/s: troca de ombro e retorno do ombro
 const ARM_SHORTEN := 30.0 ## por segundo: ao bater, o braço encurta rápido (e nunca passa de `free + arm_margin()/2`: não atravessa)
+const STREET_SHORTEN := 9.0 ## por segundo, na rua (`_street_arm`)
 const ARM_HOLD_S := 0.4 ## s que o braço espera depois de bater antes de voltar (evita pulsar rente à quina)
 const OTS_M := 0.45 ## mira por cima do ombro: deslocamento lateral da câmera, metros do corpo
 const BASE_FOV := 70.0
@@ -213,6 +220,7 @@ func _apply() -> void:
 		_pivot.position = Vector3(_ots * k, eye_height() + shoulder_height() + up * k, 0)
 		camera.position = Vector3(shoulder * k, 0, arm * k)
 		camera.rotation = Vector3(maxf(-atan2(up, maxf(arm, 0.01)), MAX_DOWN - view_pitch), atan2(shoulder, maxf(arm, 0.01)), 0) # AD-197s4: a ombro, gira para mirar o corpo # sobe olhando para o corpo, sem passar da vertical
+		_aim_from_the_slide(k)
 	else:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
@@ -225,6 +233,42 @@ func _apply() -> void:
 	elif shake_amount > 0.0: # #232: o tremor entra por cima da câmera já posta (as molas e o enquadramento não o veem)
 		camera.position += shake_offset
 		camera.rotation.z += shake_roll
+
+
+## #655: a câmera que desliza rente ao prédio, ou que ele encurta até quase a cabeça, mira o corpo de onde ela está: a vista gira o que o
+## caminho girou e, entre CLOSE_FAR_M e CLOSE_NEAR_M da cabeça, desce até o corpo (a direção do braço inteiro passava por cima dele).
+const CLOSE_FAR_M := 1.7
+const CLOSE_NEAR_M := 0.7
+const CHEST_EDGE := deg_to_rad(27.0) ## a cabeça e o peito do corpo não passam disto do centro da vista, para cima e para baixo (a borda fica a 35°)
+
+
+func _aim_from_the_slide(k: float) -> void:
+	_slide_yaw = 0.0
+	if _indoor or _in_room:
+		return
+	var tilt := Basis(Vector3.RIGHT, view_pitch)
+	var turned := 0.0
+	if _slide.length_squared() > 0.000001:
+		var from := Vector3(_ots, lift, 0) + tilt * Vector3(shoulder, 0, arm)
+		var to := from + Basis(Vector3.UP, -rotation.y) * _slide
+		camera.position += tilt.inverse() * (to - from) * k
+		var flat_from := Vector2(from.x, from.z)
+		var flat_to := Vector2(to.x, to.z)
+		_slide_yaw = flat_to.angle_to(flat_from) * clampf(minf(flat_from.length(), flat_to.length()) / Grid.units(0.5), 0.0, 1.0)
+		turned = atan2(from.y, flat_from.length()) - atan2(to.y, flat_to.length())
+	var spot := _pivot.position + tilt * camera.position
+	var close := 1.0 - smoothstep(Grid.units(CLOSE_NEAR_M), Grid.units(CLOSE_FAR_M), spot.distance_to(Vector3(0, eye_height() + shoulder_height(), 0)))
+	var look := Basis(Vector3.UP, _slide_yaw) * tilt * camera.basis
+	var pitch_now := asin(clampf(-look.z.y, -1.0, 1.0))
+	var goal := pitch_now + turned
+	var down := atan2(eye_height() * 0.7 - spot.y, maxf(Vector2(spot.x, spot.z).length(), 0.01))
+	var up := atan2(eye_height() * 1.05 - spot.y, maxf(Vector2(spot.x, spot.z).length(), 0.01)) # o alto da cabeça
+	goal = lerpf(goal, minf(down, goal), close)
+	goal = (up + down) * 0.5 if up - down > CHEST_EDGE * 2.0 else clampf(goal, up - CHEST_EDGE, down + CHEST_EDGE)
+	goal = maxf(goal, MAX_DOWN)
+	if _slide_yaw == 0.0 and absf(goal - pitch_now) < 0.0001:
+		return
+	camera.basis = tilt.inverse() * look * Basis(Vector3.RIGHT, goal - pitch_now)
 
 
 ## Onde a câmera está no mundo, pelas propriedades (vale fora da árvore, onde `global_transform` não vale).
@@ -481,12 +525,12 @@ func look(relative: Vector2) -> void:
 
 ## #453: o giro do braço para o lado aberto agora (radianos; 0 fora de casa e fora da 3ª pessoa).
 func swing() -> float:
-	return _swing if mode == THIRD else 0.0
+	return _swing + _slide_yaw if mode == THIRD else 0.0
 
 
 ## Para onde a câmera olha no chão (x, z), unitário: WASD anda relativo a isto.
 func heading() -> Vector2:
-	var forward := Vector3.FORWARD.rotated(Vector3.UP, yaw + (_swing if mode == THIRD else 0.0)) # #453: WASD segue a câmera como ela está (com o giro para o lado aberto)
+	var forward := Vector3.FORWARD.rotated(Vector3.UP, yaw + swing()) # #453: WASD segue a câmera como ela está (com o giro para o lado aberto)
 	return Vector2(forward.x, forward.z).normalized()
 
 
@@ -654,7 +698,13 @@ func _spring_arm(delta: float) -> void:
 	var eye := target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var cap := third_distance() * third_scale
 	var boxes := within_arm(target, view_target, maxf(cap, arm) + Grid.units(ARM_AROUND_M), _boxes)
-	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal)
+	var full := {"arm": cap, "lift": 0.0, "shoulder": 0.0}
+	var street := interior_entry(eye, boxes).is_empty() and roof_lift(eye, boxes) <= 0.0
+	# #655: na rua, quase sempre o braço cheio cabe (rente ao prédio ele desliza): só sem ele vale a conta cara dos enquadramentos
+	var clear := street and _arm_room(eye, 0.0, full, boxes) >= cap * SLIDE_COMFORT
+	_side_wait = 0.0 if clear or was_snap else _side_wait - delta
+	var turned := street and not clear and _swing_goal != 0.0 and _side_wait > 0.0 # girado: o lado se confere de novo a cada SIDE_EVERY_S
+	var plan := full if clear or turned else plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal)
 	var now_indoor := bool(plan.get("indoor", false))
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele
 		_indoor_pitch = float(plan.pitch)
@@ -662,8 +712,17 @@ func _spring_arm(delta: float) -> void:
 	if now_indoor != _indoor:
 		_trans = INDOOR_TRANSITION_S
 	_in_room = bool(plan.get("room", false))
+	var swing_was := _swing_goal
 	_swing_goal = float(plan.get("swing", 0.0))
 	_indoor = now_indoor
+	if turned:
+		_swing_goal = swing_was
+	elif street and not clear and not _in_room: # #655: com um prédio logo atrás do corpo, o braço gira para o lado aberto
+		_swing_goal = _side_goal(eye, cap, boxes, plan, swing_was)
+		if _swing_goal != 0.0:
+			plan = full
+	if street and _swing_goal != swing_was and not was_snap:
+		_swing = _open_way(eye, cap, boxes, _swing, _swing_goal)
 	var free: float = plan.arm
 	var body_center := target + Vector3(0, eye_height() * 0.55, 0)
 	var within := containing(body_center, boxes)
@@ -690,19 +749,19 @@ func _spring_arm(delta: float) -> void:
 			arm = move_toward(arm, lerpf(arm, free, 1.0 - exp(-INDOOR_ARM_OMEGA * delta)), INDOOR_ARM_SPEED * delta) # #268: e nunca mais rápido que isto (cômodo grande ↔ pequeno)
 			_arm_hold = 0.0
 		else:
-			arm = _next_arm(free, cap, delta)
+			arm = _next_arm(free, cap, delta) if within else _street_arm(free, cap, delta)
 		var blend := 1.0 - exp(-(4.0 if _trans > 0.0 else 8.0) * delta)
 		lift = lerpf(lift, plan.lift, blend)
 		shoulder = lerpf(shoulder, plan.shoulder, blend)
 		var r := spring(_ots, _v_ots, _ots_goal(eye, boxes, cap, not within.is_empty()), OTS_OMEGA, delta)
 		_ots = r[0]
 		_v_ots = r[1]
-		var rs := spring(_swing, _v_swing, _swing_goal, SWING_OMEGA, delta) # #453: o braço gira para o lado aberto pela mola (sem salto)
-		_swing = rs[0]
+		var rs := spring(_swing, _v_swing, _swing_goal, SWING_OMEGA if _indoor else STREET_SWING_OMEGA, delta) # #453: o braço gira para o lado aberto pela mola (sem salto)
+		_swing = rs[0] if _indoor or _in_room else _steady_swing(_swing, rs[0], boxes, delta)
 		_v_swing = rs[1]
 	_reach = _next_reach(boxes, 0.0 if was_snap else delta)
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
-	var seen := covering(head + third_offset() * _reach, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
+	var seen := covering(head + (third_offset() + _slide) * _reach, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
 	if seen != _see_through:
 		_see_through = seen
 		see_through.emit(seen)
@@ -726,13 +785,24 @@ func _next_arm(free: float, cap: float, delta: float) -> float:
 	return minf(free, arm + (cap - min_arm()) * ARM_RETURN * delta)
 
 
+## #655: na rua quem segura a câmera fora do prédio é o deslize e o `reach`, na hora; o braço só muda de enquadramento, então vai suave.
+func _street_arm(free: float, cap: float, delta: float) -> float:
+	if free < arm - 0.0005:
+		_arm_hold = ARM_HOLD_S
+		return free + (arm - free) * exp(-STREET_SHORTEN * delta)
+	if free < cap - 0.0005 and arm > free - 0.0005: # encostado no que o plano dá
+		_arm_hold = ARM_HOLD_S
+	_arm_hold = maxf(0.0, _arm_hold - delta)
+	return arm if _arm_hold > 0.0 else minf(free, arm + (cap - min_arm()) * ARM_RETURN * delta)
+
+
 ## Deslocamento lateral da mira por cima do ombro: some (suave) onde a lateral não cabe: câmera curta, subida, desvio, dentro de prédio
 ## ou lateral dentro de uma casca. Poucas contas de caixa, nenhum raycast.
 func _ots_goal(eye: Vector3, boxes: Array, cap: float, inside: bool) -> float:
 	if ots_m <= 0.0 or inside or absf(lift) > 0.01 or absf(shoulder) > 0.01:
 		return 0.0
 	var side := Grid.units(ots_m) * body_scale() * ots_side
-	var right := Basis(Vector3.UP, view_yaw) * Vector3.RIGHT
+	var right := Basis(Vector3.UP, view_yaw + _swing) * Vector3.RIGHT
 	var spot := third_spot(eye)
 	var pad := Grid.units(REACH_PAD_M)
 	for point in [eye, (eye + spot) * 0.5, spot]:
@@ -748,6 +818,119 @@ func third_spot(eye: Vector3) -> Vector3:
 	return eye + Vector3(0, lift, 0) + right * shoulder + back * arm
 
 
+## #655: o giro (radianos) do braço na rua: o menor que deixa a câmera a STREET_VIEW_M da cabeça, deslizando rente à parede. Sem ele, com a
+## parede logo atrás do corpo, a câmera parava colada na cabeça e quem é seguido saía do quadro. 0 com o caminho de trás livre: a vista só
+## gira quando não há outra. Fica no lado em que está até o outro ganhar por muito; refaz a conta a cada SIDE_EVERY_S.
+const STREET_SWING_OMEGA := 5.0 ## rad/s: na rua a troca de lado é mais curta (no meio dela a parede deixa a câmera perto do corpo)
+const SIDE_STEP := deg_to_rad(20.0)
+const SIDE_STEPS := 6
+const SIDE_EVERY_S := 0.1
+var _side_wait := 0.0
+
+
+func _side_goal(eye: Vector3, cap: float, boxes: Array, plan: Dictionary, was: float) -> float:
+	var need := minf(Grid.units(STREET_VIEW_M) * body_scale(), cap * 0.6)
+	if _arm_room(eye, 0.0, plan, boxes) >= need * (1.0 if was == 0.0 else 1.15):
+		return 0.0
+	if was == 0.0 and _side_wait > 0.0: # nenhum lado servia há pouco
+		return 0.0
+	_side_wait = SIDE_EVERY_S
+	var side := signf(was) if was != 0.0 else ots_side
+	var stick := SIDE_STEP * (2.0 if was != 0.0 else 0.5)
+	var best := 0.0
+	var full := {"arm": cap, "lift": 0.0, "shoulder": 0.0}
+	for sign in [side, -side]:
+		for i in SIDE_STEPS:
+			var turn: float = sign * SIDE_STEP * (i + 1)
+			if best != 0.0 and absf(turn) > absf(best) - stick:
+				break # o outro lado só vale se pedir bem menos giro
+			if _arm_room(eye, turn, full, boxes) >= need:
+				best = turn
+				break
+	return best
+
+
+## A troca de lado vai por onde há espaço: pela frente do corpo se o caminho curto a espreme entre ele e a parede (o giro volta com uma
+## volta a mais ou a menos e a mola faz o resto).
+func _open_way(eye: Vector3, cap: float, boxes: Array, from: float, to: float) -> float:
+	from = wrapf(from, -PI, PI)
+	if absf(to - from) < SIDE_STEP * 0.5:
+		return from
+	var full := {"arm": cap, "lift": 0.0, "shoulder": 0.0}
+	var other := from + TAU * signf(to - from)
+	var short := INF
+	var long := INF
+	for i in 5:
+		var t := (i + 1) / 6.0
+		short = minf(short, _arm_room(eye, lerpf(from, to, t), full, boxes))
+		long = minf(long, _arm_room(eye, lerpf(other, to, t), full, boxes))
+	return other if short < Grid.units(STREET_VIEW_M) * 0.5 and long > short * 1.3 else from
+
+
+## No beco a troca de lado passa espremida dos dois jeitos: a câmera vai devagar para a vista não chicotear (a parede faz um giro pequeno
+## do braço virar meia volta da vista).
+const VIEW_TURN_MAX := 5.0 ## rad/s
+
+
+func _steady_swing(from: float, to: float, boxes: Array, delta: float) -> float:
+	if absf(to - from) < 0.0005:
+		return to
+	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
+	var ways: Array[Vector2] = []
+	for turn in [from, to]:
+		var path := slide(head, Basis(Vector3.UP, turn - _swing) * third_offset(), boxes, arm_margin())
+		ways.append(Vector2(path.x, path.z))
+	var turned := absf(ways[0].angle_to(ways[1]))
+	return to if turned <= VIEW_TURN_MAX * delta else lerpf(from, to, VIEW_TURN_MAX * delta / turned)
+
+
+## A distância da cabeça à câmera que o plano dá de fato com o braço girado de `turn`: deslizando nos prédios, até o primeiro que o corta.
+func _arm_room(eye: Vector3, turn: float, plan: Dictionary, boxes: Array) -> float:
+	var path := Basis(Vector3.UP, view_yaw + turn) * (Vector3(0, plan.lift, 0) + Basis(Vector3.RIGHT, view_pitch) * Vector3(plan.shoulder, 0, plan.arm))
+	path = slide(eye, path, boxes, arm_margin())
+	return path.length() * reach(eye, eye + path, boxes, arm_margin())
+
+
+## #655: o caminho da cabeça à câmera desliza no prédio em que bate em vez de parar nele: o fim perde só o que entra pela face (parede ou
+## parte de baixo do beiral). Rente à parede, encurtar em linha reta colava a câmera na cabeça de um quadro para o outro.
+static func slide(from: Vector3, path: Vector3, boxes: Array, pad: float) -> Vector3:
+	var to := from + path
+	var span := AABB(from, Vector3.ZERO).expand(to).grow(pad)
+	for again in 2: # a segunda volta pega a quina que o primeiro deslize encontra
+		var moved := false
+		for entry in boxes:
+			if not span.intersects(shell_of(entry)) or entry.size() > 4 and bool(entry[4]) or (entry[1] as AABB).has_point(from):
+				continue
+			for solid: AABB in [entry[1], roof_of(entry)]:
+				if solid.size.y <= 0.0 or solid.has_point(from):
+					continue
+				var axis := 0 # a face entre a cabeça e o sólido
+				var gap := -INF
+				var low := true
+				for a in 3:
+					if solid.position[a] - from[a] > gap:
+						gap = solid.position[a] - from[a]
+						axis = a
+						low = true
+					if from[a] - solid.end[a] > gap:
+						gap = from[a] - solid.end[a]
+						axis = a
+						low = false
+				var near := minf(pad if axis == 1 else minf(pad, arm_margin()), gap) # a cabeça já dentro da folga: a face passa por ela, e o caminho corre rente
+				var side := Vector3(pad, pad, pad)
+				side[axis] = near * 0.99
+				if AABB(solid.position - side, solid.size + side * 2.0).intersects_segment(from, to) == null:
+					continue
+				if low:
+					to[axis] = minf(to[axis], solid.position[axis] - near)
+				else:
+					to[axis] = maxf(to[axis], solid.end[axis] + near)
+				moved = true
+		if not moved:
+			break
+	return to - from
+
+
 ## #641: o caminho da cabeça à câmera da 3ª pessoa no mundo (giro, inclinação, ombro, subida e braço de agora, sem o encurtar).
 func third_offset() -> Vector3:
 	return Basis(Vector3.UP, view_yaw + _swing) * (Vector3(_ots, lift, 0) + Basis(Vector3.RIGHT, view_pitch) * Vector3(shoulder, 0, arm))
@@ -759,9 +942,21 @@ func third_offset() -> Vector3:
 func _next_reach(boxes: Array, delta: float) -> float:
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var offset := third_offset()
+	var glide := Vector3.ZERO if _indoor or _in_room else slide(head, offset, boxes, Grid.units(SLIDE_LEAD_M)) - offset
+	_slide = glide if delta <= 0.0 else _slide.lerp(glide, 1.0 - exp(-SLIDE_OMEGA * delta))
+	var sliding := glide != Vector3.ZERO or _slide.length_squared() > 0.0000001
+	if not sliding:
+		_slide = Vector3.ZERO
+	elif not _indoor and not _in_room: # enquanto o deslize suave não chega, o que passa da folga estreita desliza na hora
+		_slide = slide(head, offset + _slide, boxes, Grid.units(REACH_PAD_M)) - offset
+	var goal := head + offset + glide # aonde o deslize chega: a folga larga conta ali, não no meio do caminho
+	offset += _slide
 	var length := offset.length()
-	var hard := reach(head, head + offset, boxes, Grid.units(REACH_PAD_M))
-	var soft := minf(reach(head, head + offset, boxes, arm_margin()), hard)
+	var free := not sliding and not _indoor and not _in_room and containing(head, boxes).is_empty() # o caminho não toca em nada (o `slide` acabou de ver)
+	var hard := 1.0 if free else reach(head, head + offset, boxes, Grid.units(REACH_PAD_M))
+	if offset.y < 0.0: # olhando para cima o braço desce: para antes do chão em que o corpo pisa
+		hard = minf(hard, maxf(head.y - view_target.y - Grid.units(GROUND_CLEAR_M), 0.0) / -offset.y)
+	var soft := hard if free else minf(reach(head, goal, boxes, arm_margin()), hard)
 	if delta <= 0.0 or length < 0.0001:
 		_reach_hold = 0.0
 		_reach_d = soft * length
@@ -790,8 +985,9 @@ static func reach(from: Vector3, to: Vector3, boxes: Array, pad: float) -> float
 	if length < 0.0001:
 		return 1.0
 	var best := 1.0
+	var span := AABB(from, Vector3.ZERO).expand(to).grow(pad)
 	for entry in boxes:
-		if entry.size() > 4 and bool(entry[4]):
+		if not span.intersects(shell_of(entry)) or entry.size() > 4 and bool(entry[4]):
 			continue
 		var box: AABB = entry[1]
 		if box.has_point(from):
