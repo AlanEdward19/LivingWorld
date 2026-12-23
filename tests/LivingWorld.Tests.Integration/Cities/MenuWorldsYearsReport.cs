@@ -13,7 +13,8 @@ namespace LivingWorld.Tests.Integration.Cities;
 /// <c>LW_MENU_YEARS</c> (padrão 20), <c>LW_MENU_SEEDS</c> (1,2,7), <c>LW_MENU_PERIODS</c> (os três do menu), <c>LW_MENU_PAR</c>
 /// (mundos em paralelo, padrão 2) e <c>LW_MENU_PATCH</c> (objeto JSON fundido no payload, para ablação: ex.
 /// <c>{"Climate":{"Weather":{"Enabled":false}}}</c>). #489: <c>LW_MENU_LONELY=1</c> anda de hora em hora e escreve as linhas <c>solidao</c>
-/// (<see cref="LonelinessTally"/>); <c>LW_AD192</c> como na vila de código (<c>StreetRules.WithAd192Mode</c>), para o pareado.</summary>
+/// (<see cref="LonelinessTally"/>); #677: <c>LW_MENU_BANISH=ano</c> bane, no fim desse ano, o mais rico sem casa com adulto nem herdeiro (a moeda
+/// que sai com ele fica no RESUMO); <c>LW_AD192</c> como na vila de código (<c>StreetRules.WithAd192Mode</c>), para o pareado.</summary>
 [Trait("Category", "Report")]
 public class MenuWorldsYearsReport
 {
@@ -129,6 +130,7 @@ public class MenuWorldsYearsReport
                         $"campos={string.Join(',', world.CropBatches.OrderBy(c => c.Id.Value).Select(c => string.Create(inv, $"{c.Status.ToString()[0]}{c.Development:F0}/{c.LastSeedSown}/{c.Standing}")))}"));
                 }
             }
+            if (Environment.GetEnvironmentVariable("LW_MENU_BANISH") == yr.ToString(inv)) lines.Add($"BANIDO {period} seed={seed} ano={yr} {BanishRichestLoner(world)}");
             int alive = world.AliveNpcIndex.Alive.Count;
             personYears += (alive0 + alive) / 2;
             starvTotal += starv; thirstTotal += thirst;
@@ -164,8 +166,37 @@ public class MenuWorldsYearsReport
             $"RESUMO {period} seed={seed} anos={years} pop0={pop0} popFim={popEnd} razao={popEnd / (double)Math.Max(1, pop0):F2} " +
             $"fome={starvTotal} sede={thirstTotal} fomePorMilPessoaAno={starvTotal * 1000.0 / Math.Max(1, personYears):F2} " +
             $"predios1={built1} prediosFim={world.Buildings.Count(b => b.UnderWork is null)} semCasa={world.Households.Count(h => !h.IsEmpty && h.Dwelling is null)} " +
+            $"{CoinGone(world)} " +
             $"lenha={world.ResourceProduced.GetValueOrDefault(new ResourceType(world.StreetRules.HouseMaterialResourceId))} arvoresTocadas={world.Trees?.Cuts.Count ?? 0}")); // #243: a madeira cortada e as árvores ainda não recuperadas
         return lines;
+    }
+
+    /// <summary>#677: a justiça bane o mais rico dos que não têm adulto em casa nem herdeiro, o caso da issue, com semente e mundo iguais nos
+    /// dois braços.</summary>
+    private static string BanishRichestLoner(WorldState world)
+    {
+        var loner = world.AliveNpcIndex.Alive
+            .Where(n => (n.Household is not { } h || world.FindHousehold(h) is not { } home || home.Members.All(m => m == n.Id || world.FindNpc(m) is not { IsAlive: true }))
+                && LivingWorld.Simulation.Population.Lifecycle.EstateSystem.HeirsOf(world, n).Count == 0)
+            .OrderByDescending(n => n.Wallet.Amount).ThenBy(n => n.Id.Value).FirstOrDefault();
+        if (loner is null) return "ninguem";
+        long purse = loner.Wallet.Amount;
+        int shops = world.Workplaces.Count(w => w.Owner == loner.Id);
+        LivingWorld.Simulation.Crime.Justice.Banish(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, null), loner,
+            new LivingWorld.Simulation.Crime.CrimeCase { Kind = LivingWorld.Simulation.Crime.CrimeKind.Homicide }, "sentenca");
+        return $"npc={loner.Id.Value} carteira={purse} oficinas={shops} levou={loner.Wallet.Amount} {CoinGone(world)}";
+    }
+
+    /// <summary>#677: a moeda do mundo e a parada na carteira de quem saiu dele (banido ou emigrado) ou morreu sem que ela passasse
+    /// adiante; e as oficinas cujo dono já não está vivo no mundo.</summary>
+    private static string CoinGone(WorldState world)
+    {
+        long left = world.Npcs.Where(n => !n.IsAlive && n.Emigrated).Sum(n => n.Wallet.Amount);
+        long dead = world.Npcs.Where(n => !n.IsAlive && !n.Emigrated).Sum(n => n.Wallet.Amount);
+        long living = world.Npcs.Where(n => n.IsAlive).Sum(n => n.Wallet.Amount);
+        long shops = world.Workplaces.Sum(w => w.Treasury.Amount), cities = world.Cities.Sum(c => c.Treasury.Amount);
+        int ownerless = world.Workplaces.Count(w => w.Owner is { } o && world.FindNpc(o) is not { IsAlive: true });
+        return $"moedaSaiu={left} moedaMortos={dead} moedaVivos={living} moedaOficinas={shops} moedaCidades={cities} oficinasDonoFora={ownerless}";
     }
 
     /// <summary>AD-192: prédios e canteiros de cada cidade com alguma célula fora do limite crescido dela (o escopo Cidade não os mostra).</summary>
