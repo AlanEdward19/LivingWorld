@@ -29,13 +29,18 @@ Vila de cerca de 100 pessoas, todas as casas derrubadas de uma vez, vivos um ano
 
 | Quando | Antes | Agora |
 |---|---|---|
-| Dia 300 (outono) | 6 a 29 em dez sementes, 76 na outra (média 17) | 89 a 103 (média 94) |
-| Dia 90 | 85 a 97 | 93 a 101 |
+| Dia 300 (outono) | 6 a 29 em dez sementes, 76 na outra (média 17) | 89 a 103 (média 96) |
+| Dia 90 | 85 a 97 | 95 a 104 |
 
-Um ano depois ninguém está sem casa em nenhuma das sementes. Sem perda de casa, o mundo é idêntico ao de antes (mesmo hash em
+Sem perda de casa, o mundo é idêntico ao de antes (mesmo hash em
 1 ano, 3 sementes de 2 mundos).
 
+Com um terço das casas derrubado no dia 300 (6 sementes), 67 das 73 famílias são acolhidas na primeira semana e 94 a 106 pessoas vivem
+um ano depois. Com a vila toda no chão a acolhida só começa quando as primeiras casas ficam prontas (9 a 14 famílias no dia 90).
+
 ### Num grande incêndio (com o PR #718)
+Medido antes da acolhida por laço entrar nesta regra.
+
 28 casas acesas de uma vez, sem ninguém apagando; 6 sementes, vivos um ano depois, só com o #718 e com ele mais o abrigo:
 
 | Incêndio no | Só o #718 | Com o abrigo | Do que morriam | Do que morrem agora |
