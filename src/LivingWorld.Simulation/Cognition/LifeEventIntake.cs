@@ -118,6 +118,11 @@ public static class LifeEventIntake
                     if (mother.FatherId is { } gf) Experience(world, gf.Value, LifeEventKind.ChildUnwedPregnancy, motherId, tick, parents);
                     return;
                 }
+            case WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt when world.NeedsRules.Psyche.PersonalityOrDefault is { LifeShifts.Count: > 0 } life:
+                // #150: o negócio próprio que abre, ou que quebra, muda quem o tem
+                if (world.FindNpc(new NpcId(IdAt(payload, 1))) is { IsAlive: true } owner)
+                    PersonalityMechanic.Live(owner, life, kind == WorldEventKind.VentureFounded ? life.VentureOpened : life.VentureFailed, 1);
+                return;
             case WorldEventKind.OrphanTakenIn:
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);
                 return;

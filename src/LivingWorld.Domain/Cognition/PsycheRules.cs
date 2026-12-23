@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Population;
 namespace LivingWorld.Domain.Cognition;
 
 /// <summary>Quanto um acontecimento marca: saliência da lembrança (0..100) e emoções despertadas (0..1).</summary>
@@ -180,6 +181,13 @@ public sealed record PsycheRules
     [System.Text.Json.Serialization.JsonIgnore]
     public BiasRules BiasesOrDefault => !Enabled ? BiasRules.Disabled : Biases ?? BiasRules.Default;
 
+    /// <summary>#150: como a personalidade nasce, amadurece, muda com a vida e o que cada traço faz sozinho. Nulo = <see cref="PersonalityRules.Default"/> (e fora do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PersonalityRules? Personality { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public PersonalityRules PersonalityOrDefault => !Enabled ? PersonalityRules.Disabled : Personality ?? PersonalityRules.Default;
+
     public IReadOnlyDictionary<LifeEventKind, LifeEventImpact> Impacts { get; init; } = DefaultImpacts;
 
     public static IReadOnlyDictionary<LifeEventKind, LifeEventImpact> DefaultImpacts { get; } =
@@ -243,6 +251,6 @@ public sealed record PsycheRules
         if (GriefHalfLifeDays <= 0 || FearHalfLifeDays <= 0 || AngerHalfLifeDays <= 0 || JoyHalfLifeDays <= 0
             || ShameHalfLifeDays <= 0 || LonelinessHalfLifeDays <= 0)
             return "Psyche: meia-vida de emoção deve ser > 0";
-        return Knowledge?.Validate() ?? Gossip?.Validate() ?? Biases?.Validate();
+        return Knowledge?.Validate() ?? Gossip?.Validate() ?? Biases?.Validate() ?? Personality?.Validate();
     }
 }

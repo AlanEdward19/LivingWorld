@@ -82,7 +82,7 @@ public sealed class MaterializationPrior
         var sex = rng.OneShot($"materialize-sex-{key}").NextDouble() < 0.5 ? Sex.Female : Sex.Male;
         int ageYears = RollAge(rng.OneShot($"materialize-age-{key}").NextDouble());
         long birthday = (long)(rng.OneShot($"materialize-birthday-{key}").NextDouble() * _world.Calendar.HoursPerYear);
-        var personality = Personality.RollFrom(rng.OneShot($"materialize-personality-{key}"));
+        var personality = Personality.RollFrom(rng.OneShot($"materialize-personality-{key}"), _world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread);
         var profession = RollProfession(rng.OneShot($"materialize-profession-{key}"));
         if (!_world.PopulationRules.IsTradeAge(ageYears)) profession = ProfessionType.None; // #532 (AD-375): só com idade de ofício
         // quem é mais velho que a cidade nasceu antes dela: na cidade-mãe, se ela veio de outra
@@ -121,11 +121,13 @@ public sealed class MaterializationPrior
     public Npc Build(MaterializationProfile profile, long materializedAtTick)
     {
         var birthDate = _world.CurrentDate.AddYears(-profile.AgeYears).AddHours(-profile.BirthdayOffsetHours);
-        return new Npc(
+        var npc = new Npc(
             profile.Id, LivingWorld.Simulation.Population.Naming.PersonNaming.NameStranger(_world, profile.Culture, profile.Sex, profile.Id),
             profile.Sex, birthDate, profile.Culture, profile.BirthLocation,
             motherId: null, fatherId: null, household: null, health: profile.Health,
             personality: profile.Personality, profession: profile.Profession, currentLocation: _city.Location,
             wallet: new Money(profile.Wealth), city: _city.Id, materializedAtTick: materializedAtTick);
+        LivingWorld.Simulation.Cognition.PersonalityMechanic.Settle(_world, npc); // #150: a personalidade da idade que tem
+        return npc;
     }
 }

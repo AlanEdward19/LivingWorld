@@ -32,7 +32,7 @@ public static class PopulationGenerator
         Func<int, IReadOnlyList<CellCoord>>? householdLocationsFactory = null,
         BodyRules? bodyRules = null, AppearanceRules? appearanceRules = null,
         Action<IReadOnlyList<IReadOnlyList<Npc>>>? householdsComposed = null,
-        int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears)
+        int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears, double personalitySpread = 0)
     {
         long nextNpcId = startingNpcId;
         long nextHouseholdId = startingHouseholdId;
@@ -57,7 +57,7 @@ public static class PopulationGenerator
             // já recebido em rng, nunca um novo WorldRng raiz. WorldRngRegistry.StableHash garante
             // a mesma chave string→long usada por TickContext.Rng, então nascimento em runtime
             // (NatalitySystem) e geração inicial produzem streams com a mesma convenção.
-            var personality = Personality.RollFrom(rng.Derive(WorldRngRegistry.StableHash($"personality-{npcId.Value}")));
+            var personality = Personality.RollFrom(rng.Derive(WorldRngRegistry.StableHash($"personality-{npcId.Value}")), personalitySpread);
             // #532 (AD-375): abaixo da idade de ofício do período a criança não tem ofício (escolhe na juventude, AD-136). O stream é
             // derivado (não avança o pai): pular o sorteio não desloca nenhum outro.
             var profession = ageYears < tradeMinAgeYears
@@ -109,7 +109,7 @@ public static class PopulationGenerator
         CellCoord villageLocation, long startingNpcId, long startingHouseholdId, CityId city,
         Func<int, IReadOnlyList<CellCoord>> householdLocationsFactory, BodyRules? bodyRules = null,
         AppearanceRules? appearanceRules = null, Action<IReadOnlyList<IReadOnlyList<Npc>>>? householdsComposed = null,
-        int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears)
+        int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears, double personalitySpread = 0)
     {
         long nextNpcId = startingNpcId;
         long nextHouseholdId = startingHouseholdId;
@@ -126,7 +126,7 @@ public static class PopulationGenerator
                 var person = family.Members[i];
                 var npcId = new NpcId(nextNpcId++);
                 int health = person.AgeYears >= 60 ? Math.Clamp(100 - (person.AgeYears - 59) * 2, 40, 100) : 100;
-                var rolledPersonality = Personality.RollFrom(rng.Derive(WorldRngRegistry.StableHash($"personality-{npcId.Value}")));
+                var rolledPersonality = Personality.RollFrom(rng.Derive(WorldRngRegistry.StableHash($"personality-{npcId.Value}")), personalitySpread);
                 var rateGene = RateGene.RollInitial(rng.Derive(WorldRngRegistry.StableHash($"rategene-{npcId.Value}")));
                 var vitality = HeredityService.RollInitialVitality(rng.Derive(WorldRngRegistry.StableHash($"vitality-{npcId.Value}")));
                 var upbringing = HeredityService.RollInitialUpbringing(rng.Derive(WorldRngRegistry.StableHash($"upbringing-{npcId.Value}")));

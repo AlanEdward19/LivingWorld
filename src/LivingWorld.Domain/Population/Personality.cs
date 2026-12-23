@@ -42,10 +42,10 @@ public sealed record Personality(
     /// <summary>Sorteia os 10 traços por 10 rolls independentes do stream de RNG recebido
     /// — cada roll é uma chamada sequencial de <see cref="WorldRng.NextDouble"/>, mesma
     /// convenção de <c>PopulationGenerator.RollAge</c>. Sempre em faixa válida, então
-    /// <c>Create</c> nunca falha aqui.</summary>
-    public static Personality RollFrom(WorldRng rng) => Create(
-        RollTrait(rng), RollTrait(rng), RollTrait(rng), RollTrait(rng), RollTrait(rng),
-        RollTrait(rng), RollTrait(rng), RollTrait(rng), RollTrait(rng), RollTrait(rng)).Value!;
+    /// <c>Create</c> nunca falha aqui. <paramref name="spread"/> (#150) é o desvio-padrão em torno de 50; 0 = uniforme em [0,100], um número por traço.</summary>
+    public static Personality RollFrom(WorldRng rng, double spread = 0) => Create(
+        RollTrait(rng, spread), RollTrait(rng, spread), RollTrait(rng, spread), RollTrait(rng, spread), RollTrait(rng, spread),
+        RollTrait(rng, spread), RollTrait(rng, spread), RollTrait(rng, spread), RollTrait(rng, spread), RollTrait(rng, spread)).Value!;
 
     /// <summary>Herança de personalidade (personality-heredity), modelo infinitesimal que preserva a variância: o componente
     /// herdado de cada traço é a média dos pais mais uma segregação uniforme de ±<see cref="InheritanceNoise"/> pontos (variância
@@ -54,24 +54,24 @@ public sealed record Personality(
     /// dos pais a reduzia pela metade por geração) e irmãos correlacionam em <c>h²/2</c>. Os 10 sorteios independentes saem
     /// sempre primeiro, do mesmo stream e na mesma ordem de <see cref="RollFrom"/>; com <c>h = 0</c> nenhum outro número é
     /// sorteado e o resultado é byte a byte o do sorteio independente (o comportamento de antes).</summary>
-    public static Personality Inherit(Personality mother, Personality father, WorldRng rng, double heritability)
+    public static Personality Inherit(Personality mother, Personality father, WorldRng rng, double heritability, double spread = 0)
     {
-        var rolled = RollFrom(rng);
+        var rolled = RollFrom(rng, spread);
         if (heritability <= 0) return rolled;
 
         double h = Math.Min(1.0, heritability);
         double independent = Math.Sqrt(1 - h * h);
         return Create(
-            Mix(h, independent, mother.Extroversion, father.Extroversion, rolled.Extroversion, rng),
-            Mix(h, independent, mother.Agreeableness, father.Agreeableness, rolled.Agreeableness, rng),
-            Mix(h, independent, mother.Conscientiousness, father.Conscientiousness, rolled.Conscientiousness, rng),
-            Mix(h, independent, mother.EmotionalStability, father.EmotionalStability, rolled.EmotionalStability, rng),
-            Mix(h, independent, mother.Openness, father.Openness, rolled.Openness, rng),
-            Mix(h, independent, mother.Ambition, father.Ambition, rolled.Ambition, rng),
-            Mix(h, independent, mother.Loyalty, father.Loyalty, rolled.Loyalty, rng),
-            Mix(h, independent, mother.Altruism, father.Altruism, rolled.Altruism, rng),
-            Mix(h, independent, mother.Impulsivity, father.Impulsivity, rolled.Impulsivity, rng),
-            Mix(h, independent, mother.RiskAversion, father.RiskAversion, rolled.RiskAversion, rng)).Value!;
+            Mix(h, independent, mother.Extroversion, father.Extroversion, rolled.Extroversion, rng, spread),
+            Mix(h, independent, mother.Agreeableness, father.Agreeableness, rolled.Agreeableness, rng, spread),
+            Mix(h, independent, mother.Conscientiousness, father.Conscientiousness, rolled.Conscientiousness, rng, spread),
+            Mix(h, independent, mother.EmotionalStability, father.EmotionalStability, rolled.EmotionalStability, rng, spread),
+            Mix(h, independent, mother.Openness, father.Openness, rolled.Openness, rng, spread),
+            Mix(h, independent, mother.Ambition, father.Ambition, rolled.Ambition, rng, spread),
+            Mix(h, independent, mother.Loyalty, father.Loyalty, rolled.Loyalty, rng, spread),
+            Mix(h, independent, mother.Altruism, father.Altruism, rolled.Altruism, rng, spread),
+            Mix(h, independent, mother.Impulsivity, father.Impulsivity, rolled.Impulsivity, rng, spread),
+            Mix(h, independent, mother.RiskAversion, father.RiskAversion, rolled.RiskAversion, rng, spread)).Value!;
     }
 
     /// <summary>Meia-largura, em pontos, da segregação uniforme somada à média dos pais: variância de metade da de um traço
@@ -80,15 +80,24 @@ public sealed record Personality(
 
     private const double Midpoint = 50.0;
 
-    private static int Mix(double h, double independent, int mother, int father, int rolled, WorldRng rng)
+    private static int Mix(double h, double independent, int mother, int father, int rolled, WorldRng rng, double spread)
     {
-        double noise = (rng.NextDouble() * 2 - 1) * InheritanceNoise;
+        // a segregação tem metade da variância da população, na forma dela (#150): uniforme no sorteio uniforme, em sino no centrado
+        double noise = spread > 0 ? Bell(rng) * spread * HalfVariance : (rng.NextDouble() * 2 - 1) * InheritanceNoise;
         double inherited = (mother + father) / 2.0 + noise;
         double value = Midpoint + h * (inherited - Midpoint) + independent * (rolled - Midpoint);
         return Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 100);
     }
 
-    private static int RollTrait(WorldRng rng) => Math.Min((int)(rng.NextDouble() * 101), 100);
+    /// <summary>√½: de desvio-padrão da população para o da segregação.</summary>
+    private const double HalfVariance = 0.70710678118654752;
+
+    private static int RollTrait(WorldRng rng, double spread) => spread > 0
+        ? Math.Clamp((int)Math.Round(Midpoint + spread * Bell(rng), MidpointRounding.AwayFromZero), 0, 100)
+        : Math.Min((int)(rng.NextDouble() * 101), 100);
+
+    /// <summary>Número em sino de média 0 e variância 1, em [−3, 3]: a soma de três sorteios uniformes.</summary>
+    private static double Bell(WorldRng rng) => 2 * (rng.NextDouble() + rng.NextDouble() + rng.NextDouble()) - 3;
 
     private static bool IsValidTrait(int value) => value is >= 0 and <= 100;
 }

@@ -59,11 +59,11 @@ internal static class BiasMechanic
     /// <summary>Paciência da pessoa agora (1 = a mediana): idade, temperamento e o aperto da carteira.</summary>
     public static double PatienceOf(WorldState world, Npc npc) => PatienceOf(world, npc, RulesOf(world));
 
-    private static double PatienceOf(WorldState world, Npc npc, BiasRules rules)
+    private static double PatienceOf(WorldState world, Npc npc, BiasRules rules, bool impulseOnly = false)
     {
         if (rules.FutureDiscount == 0) return 1;
         return rules.PatienceOf(npc.Personality, npc.AgeYears(world.CurrentDate),
-            world.EconomyRules.Enabled && rules.PovertyMeals > 0 ? 1 - npc.Wallet.Amount / (double)rules.PovertyMeals : 0);
+            world.EconomyRules.Enabled && rules.PovertyMeals > 0 ? 1 - npc.Wallet.Amount / (double)rules.PovertyMeals : 0, impulseOnly);
     }
 
     /// <summary>O dia do pagamento de quem não guarda: parte do salário vai no mesmo dia para uma banca da cidade (paga a rodada, e o
@@ -72,7 +72,7 @@ internal static class BiasMechanic
     {
         var rules = RulesOf(world);
         if (rules.FutureDiscount == 0 || rules.PaydaySplurge == 0) return;
-        double gap = 1 - PatienceOf(world, npc, rules);
+        double gap = 1 - PatienceOf(world, npc, rules, world.NeedsRules.Psyche.PersonalityOrDefault.ImpulsiveSplurge);
         if (gap <= 0) return;
         long spend = Math.Min((long)(wage * rules.PaydaySplurge * gap / (1 - rules.MinPatience)), npc.Wallet.Amount - rules.PovertyMeals);
         if (spend <= 0 || TavernOf(world, npc.City) is not { } tavern || !npc.TryDebitWallet(new Money(spend)).IsSuccess) return;

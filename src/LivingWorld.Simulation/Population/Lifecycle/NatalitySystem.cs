@@ -421,8 +421,8 @@ public sealed class NatalitySystem : ISimulationSystem
 
         // a personalidade mistura a dos pais com sorteio próprio, no peso do cenário (personality-heredity)
         var personality = Personality.Inherit(
-            mother.Personality, father?.Personality ?? mother.Personality, ctx.StreamFor("personality", babyId.Value),
-            familyRules.PersonalityHeritability);
+            mother.Nature, father?.Nature ?? mother.Nature, ctx.StreamFor("personality", babyId.Value), // #150: herda-se o nascimento, não a vida
+            familyRules.PersonalityHeritability, world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread);
         // aparência herdada dos pais; só com AppearanceRules (sem ele o stream nem é aberto: hash igual ao de antes)
         var appearance = world.AppearanceRules is { } appearanceRules && mother.Appearance is { } motherLook
             ? Appearance.Inherit(motherLook, father?.Appearance ?? motherLook, ctx.StreamFor("appearance", babyId.Value),

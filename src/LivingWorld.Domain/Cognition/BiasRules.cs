@@ -127,12 +127,13 @@ public sealed record BiasRules
         Prices = PriceSource.Nearest, JobsByBelief = false, BelievedDangerPoints = 0,
     };
 
-    /// <summary>Paciência (1 = a pessoa mediana, adulta e com a carteira folgada): menos é descontar mais o futuro.</summary>
-    public double PatienceOf(Personality p, int ageYears, double poverty)
+    /// <summary>Paciência (1 = a pessoa mediana, adulta e com a carteira folgada): menos é descontar mais o futuro. <paramref name="impulseOnly"/>
+    /// (#150) é a do impulso do momento, em que o cuidado com o amanhã não entra.</summary>
+    public double PatienceOf(Personality p, int ageYears, double poverty, bool impulseOnly = false)
     {
         if (FutureDiscount == 0) return 1;
         double discount = FutureDiscountShift
-            + DiscountByTemperament * (p.Impulsivity - p.Conscientiousness) / 100.0
+            + DiscountByTemperament * (p.Impulsivity - (impulseOnly ? 50 : p.Conscientiousness)) / 100.0
             + DiscountPerYoungYear * Math.Max(0, DiscountMatureAge - ageYears)
             + DiscountByPoverty * Math.Clamp(poverty, 0, 1);
         return Math.Clamp(1 - FutureDiscount * discount, MinPatience, MaxPatience);
