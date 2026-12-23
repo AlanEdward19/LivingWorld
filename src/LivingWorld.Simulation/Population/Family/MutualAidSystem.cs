@@ -36,7 +36,7 @@ public sealed class MutualAidSystem : ISimulationSystem
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
 
-    public void Tick(WorldState world, TickContext ctx) => Attend(world, ctx, world.Households.OrderBy(h => h.Id.Value));
+    public void Tick(WorldState world, TickContext ctx) => AttendAll(world, ctx, world.Households.OrderBy(h => h.Id.Value));
 
     /// <summary>#187: o recado chegou; quem ouviu decide na hora se socorre a casa que pediu, se ela ainda precisa.</summary>
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
@@ -44,10 +44,10 @@ public sealed class MutualAidSystem : ISimulationSystem
         if (evt.Payload?.Split('|') is not ["recado", var house, var receiver]
             || world.FindNpc(new NpcId(long.Parse(receiver, System.Globalization.CultureInfo.InvariantCulture))) is not { IsAlive: true } npc
             || LivingWorld.Simulation.Invention.Messages.Arrive(world, ctx, new HouseholdId(long.Parse(house, System.Globalization.CultureInfo.InvariantCulture)), npc) is null) return;
-        if (world.FindHousehold(new HouseholdId(long.Parse(house, System.Globalization.CultureInfo.InvariantCulture))) is { } needy) Attend(world, ctx, [needy], npc);
+        if (world.FindHousehold(new HouseholdId(long.Parse(house, System.Globalization.CultureInfo.InvariantCulture))) is { } needy) AttendAll(world, ctx, [needy], npc);
     }
 
-    private void Attend(WorldState world, TickContext ctx, IEnumerable<Household> households, Npc? only = null)
+    private void AttendAll(WorldState world, TickContext ctx, IEnumerable<Household> households, Npc? only = null)
     {
         var economy = world.EconomyRules;
         if (!economy.Enabled) return;
@@ -64,48 +64,61 @@ public sealed class MutualAidSystem : ISimulationSystem
 
         foreach (var household in households)
         {
-            var members = household.Members
-                .Select(id => world.FindNpc(id))
-                .Where(npc => npc is { IsAlive: true })
-                .Select(npc => npc!)
-                .ToList();
-            if (members.Count == 0) continue;
+            // #153: primeiro se a casa precisa (quase nenhuma precisa), contando sem lista; só então a lista e as buscas
+            long count = 0;
+            for (int m = 0; m < household.Members.Count; m++)
+                if (world.FindNpc(household.Members[m]) is { IsAlive: true }) count++;
+            if (count == 0) continue;
 
-            if (waterByHand && WaterErrand.MustAsk(world, household)) AskForWater(world, ctx, household, members, day, only);
-            long count = members.Count;
+            if (waterByHand && WaterErrand.MustAsk(world, household)) AskForWater(world, ctx, household, AliveMembers(world, household, count), day, only);
             bool scarce = household.Stock.GetValueOrDefault(food) + LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household) < count * NeedyStockDays // #360: o arroz e feijão da despensa é comida
                           || household.Stock.GetValueOrDefault(water) < count * NeedyStockDays;
-            if (!scarce) continue;
-            // AD-185: a casa sem ninguém que possa buscar água (só crianças pequenas, gente de cama) recebe a água dos seus
-            if (!waterByHand && household.Stock.GetValueOrDefault(water) < count * NeedyStockDays && LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world)
-                && LivingWorld.Simulation.Economy.Supply.WaterFetch.NoFetcher(world, household))
-                RelieveWater(world, ctx, household, members, day, water, only);
-
-            // Quem faz as compras da casa: o chefe se for adulto ou idoso, senão o primeiro adulto ou idoso, senão o chefe.
-            var recipient = AsksFor(world, household, members);
-            // AD-191: quem compra pela casa é quem tem o marco de comprar (o chefe primeiro); a moeda de quem não compra vai a ele
-            bool purse = world.FamilyRules.Pressure is { PurseToShopper: true };
-            if (purse && !CanBuy(world, recipient) && members.Where(m => IsGrown(world, m)).FirstOrDefault(m => CanBuy(world, m)) is { } shopper)
-                recipient = shopper;
-            ShareWithinHousehold(world, members, recipient, count * dailyCostPerPerson * RelieveDays, dailyCostPerPerson,
-                keepNothingIfCannotBuy: purse);
-
-            // AD-191: só conta a moeda de quem sabe comprar
-            long wallets = purse ? members.Where(m => CanBuy(world, m)).Sum(m => m.Wallet.Amount) : members.Sum(m => m.Wallet.Amount);
-            // AD-166: moeda sem comida à venda ao alcance não alimenta; a casa conta como sem recurso e a ajuda vai em comida
-            bool moneyBuysFood = world.FamilyRules.Pressure is not { AidSeesFoodForSale: true } pressure
-                                 || FoodForSaleWithin(world, household, food, pressure.AidMarketReachHours);
-            // AD-182 (08c item 149): moeda na mão de quem não sabe comprar não alimenta; a ajuda vai em comida
-            if (moneyBuysFood && world.FamilyRules.Pressure is { AidSeesWhoCanBuy: true } && !SomeoneCanBuy(world, members))
-                moneyBuysFood = false;
-            if (moneyBuysFood && wallets >= count * dailyCostPerPerson * NeedyWalletDays) continue;
-
-            // a moeda que falta para a semana (≤ 0 na casa com moeda e sem comida à venda: aí só a comida é socorro)
-            long deficit = count * dailyCostPerPerson * RelieveDays - wallets;
-            RelieveHousehold(world, ctx, household, members, recipient, deficit, dailyCostPerPerson, unitPrice, day, food, moneyBuysFood, only);
+            if (scarce) Attend(world, ctx, household, count, unitPrice, dailyCostPerPerson, day, food, water, only);
         }
 
         GiveRationedAlms(world, ctx);
+    }
+
+    /// <summary>A casa em necessidade: a água de quem não pode buscar, a moeda da casa na mão de quem compra e, se ainda falta, a ajuda dos seus.</summary>
+    private void Attend(
+        WorldState world, TickContext ctx, Household household, long count, long unitPrice, long dailyCostPerPerson, long day, ResourceType food, ResourceType water, Npc? only)
+    {
+        var members = AliveMembers(world, household, count);
+        // AD-185: a casa sem ninguém que possa buscar água (só crianças pequenas, gente de cama) recebe a água dos seus
+        if (!WaterErrand.On(world) && household.Stock.GetValueOrDefault(water) < count * NeedyStockDays && LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world)
+            && LivingWorld.Simulation.Economy.Supply.WaterFetch.NoFetcher(world, household))
+            RelieveWater(world, ctx, household, members, day, water, only);
+
+        // Quem faz as compras da casa: o chefe se for adulto ou idoso, senão o primeiro adulto ou idoso, senão o chefe.
+        var recipient = AsksFor(world, household, members);
+        // AD-191: quem compra pela casa é quem tem o marco de comprar (o chefe primeiro); a moeda de quem não compra vai a ele
+        bool purse = world.FamilyRules.Pressure is { PurseToShopper: true };
+        if (purse && !CanBuy(world, recipient) && members.Where(m => IsGrown(world, m)).FirstOrDefault(m => CanBuy(world, m)) is { } shopper)
+            recipient = shopper;
+        ShareWithinHousehold(world, members, recipient, count * dailyCostPerPerson * RelieveDays, dailyCostPerPerson,
+            keepNothingIfCannotBuy: purse);
+
+        // AD-191: só conta a moeda de quem sabe comprar
+        long wallets = purse ? members.Where(m => CanBuy(world, m)).Sum(m => m.Wallet.Amount) : members.Sum(m => m.Wallet.Amount);
+        // AD-166: moeda sem comida à venda ao alcance não alimenta; a casa conta como sem recurso e a ajuda vai em comida
+        bool moneyBuysFood = world.FamilyRules.Pressure is not { AidSeesFoodForSale: true } pressure
+                             || FoodForSaleWithin(world, household, food, pressure.AidMarketReachHours);
+        // AD-182 (08c item 149): moeda na mão de quem não sabe comprar não alimenta; a ajuda vai em comida
+        if (moneyBuysFood && world.FamilyRules.Pressure is { AidSeesWhoCanBuy: true } && !SomeoneCanBuy(world, members))
+            moneyBuysFood = false;
+        if (moneyBuysFood && wallets >= count * dailyCostPerPerson * NeedyWalletDays) return;
+
+        // a moeda que falta para a semana (≤ 0 na casa com moeda e sem comida à venda: aí só a comida é socorro)
+        long deficit = count * dailyCostPerPerson * RelieveDays - wallets;
+        RelieveHousehold(world, ctx, household, members, recipient, deficit, dailyCostPerPerson, unitPrice, day, food, moneyBuysFood, only);
+    }
+
+    private static List<Npc> AliveMembers(WorldState world, Household household, long count)
+    {
+        var members = new List<Npc>((int)count);
+        foreach (var id in household.Members)
+            if (world.FindNpc(id) is { IsAlive: true } member) members.Add(member);
+        return members;
     }
 
     /// <summary>Pedidos de esmola do dia (quem recebe, quanto falta, cidade que dá), em ordem de casa. Só vive dentro do tick.</summary>
