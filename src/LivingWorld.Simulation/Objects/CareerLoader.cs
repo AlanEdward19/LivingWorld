@@ -360,9 +360,9 @@ public static class CareerLoader
             WorkshopOrders? orders = null;
             if (w["orders"] is not null)
             {
-                if (w["orders"] is not JsonObject ord || !Number(ord["perDay"], out var perDay) || perDay < 0 || !Number(ord["hour"], out var hour) || hour < 0 || hour > 23 || hour != Math.Floor(hour)
+                if (w["orders"] is not JsonObject ord || !Number(ord["perDay"], out var perDay) || perDay is < 0 or > 1000 || !Number(ord["hour"], out var hour) || hour < 0 || hour > 23 || hour != Math.Floor(hour)
                     || !Number(ord["backlog"], out var backlog) || backlog < 1 || backlog != Math.Floor(backlog) || ord["items"] is not JsonObject itemsNode || itemsNode.Count == 0)
-                    return Result<CareerDef>.Fail($"{at}.workshop.orders: {{perDay (0 ou mais), hour (0–23), backlog (1 ou mais), items {{objeto: peso}}}}");
+                    return Result<CareerDef>.Fail($"{at}.workshop.orders: {{perDay (0 a 1000), hour (0–23), backlog (1 ou mais), items {{objeto: peso}}}}");
                 var items = new Dictionary<string, double>();
                 foreach (var (key, value) in itemsNode)
                 {

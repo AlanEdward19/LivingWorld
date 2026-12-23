@@ -124,6 +124,9 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
+            // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
+            bool allKnowing = !stored.ContainsKey("Players");
+            if (allKnowing) stored["Players"] = PlayersOf();
             // #688: o preset gravado sem o universo ganha o padrão (versão nova), só se for o do código sem uma vírgula mudada: o que alguém
             // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
             // #202: idem a água entre casas levada em mãos (Presence).
@@ -131,7 +134,7 @@ public static class DefaultPeriodSeeder
             bool skyless = unedited && !stored.ContainsKey(CosmosKey), waterFromAfar = unedited && !stored.ContainsKey(PresenceKey);
             if (skyless) stored[CosmosKey] = new JsonObject();
             if (waterFromAfar) stored[PresenceKey] = PresenceOf();
-            if (!skyless && !waterFromAfar && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            if (!allKnowing && !skyless && !waterFromAfar && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -294,10 +297,14 @@ public static class DefaultPeriodSeeder
 
     private static string BuildPayload(Preset preset) => BuildPayloadNode(preset).ToJsonString();
 
+    /// <summary>#209: quem possui não sabe o nome, a casa nem o ofício da pessoa; pesos e textos são os padrões da regra.</summary>
+    private static JsonObject PlayersOf() => new() { ["Possession"] = new JsonObject { ["Knowledge"] = new JsonObject() } };
+
     private static JsonObject BuildPayloadNode(Preset preset)
     {
         var root = new JsonObject
         {
+            ["Players"] = PlayersOf(),
             // AD-175: o cartão do menu (só apresentação; nenhum sistema lê)
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
