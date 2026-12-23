@@ -37,6 +37,13 @@ Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/pow
   bate (projétil, explosão, marca no chão, feixe) chega no fim do uso, no alvo. Som, tremor e queda por distância saem do ponto do estouro.
 - Junto de parede o corpo se afasta só no desenho e dobra braço e cotovelo; sem espaço para o corpo deitado, paira.
 
+## Dentro de casa (#722, `power_indoors.gd`)
+
+O ocupante traz o mesmo `power` de quem está na rua, e a casa aberta o entrega ao diretor quando muda, nunca por quadro. O efeito fica no
+cômodo: as peças usam a variante do programa presa à caixa dele (a da rua não muda), e o que vai de um ponto a outro ocupa os cômodos das
+duas pontas. A luz faz sombra nas paredes, no máximo 3 de uma vez. O som perde volume e agudo a cada parede ou laje até o corpo do jogador;
+pelo vão da porta passa inteiro. Na casa fechada nada aparece na rua, nenhuma luz sai e o som chega abafado. O rastro não é cortado.
+
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
 
 **X** segurada + **1–8** usa o poder; X sozinha repete o último; X+9 vira a página · **H** segurada carrega · **N** segurada abre a roda de
