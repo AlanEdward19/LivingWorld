@@ -97,6 +97,44 @@ public class SavedWorldLibraryTests
         Assert.Equal("Outra Vila", library.List().Single().Name);
     }
 
+    /// <summary>#156: o banco recusa o save diário na hora de desligar: a falha sobe, mas nenhum banco fica aberto.</summary>
+    [Fact]
+    public void Closing_the_library_closes_the_databases_even_when_the_pending_daily_save_fails()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "lw-saves-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            connection.Open();
+            using var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
+            context.Database.Migrate();
+            var repository = new SqliteWorldRepository(context);
+            var sink = new BufferingWorldEventSink();
+            var (world, clock) = ScenarioRunner.Create(1, initialPopulation: 4);
+            new PersistentWorldRunner(repository, BranchId.Root, 24).Snapshot(world, sink);
+            var library = new SavedWorldLibrary(directory, sink);
+            world = library.Initialize(world, repository);
+            clock.Run(world, 24);
+            library.SaveDaily(world);
+            var stored = library.Repository;
+            using (var other = new SqliteConnection($"Data Source={Path.Combine(directory, $"{library.CurrentId:D}.db")};Pooling=False"))
+            {
+                other.Open();
+                using var drop = other.CreateCommand();
+                drop.CommandText = "DROP TABLE Snapshots";
+                drop.ExecuteNonQuery();
+            }
+
+            Assert.ThrowsAny<Exception>(library.Dispose);
+
+            Assert.Throws<ObjectDisposedException>(() => stored.LoadLatestSnapshot(BranchId.Root));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     [Fact]
     public void Library_lifecycle_preserves_saved_worlds_and_rejects_invalid_transitions_without_http()
     {

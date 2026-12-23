@@ -339,7 +339,10 @@ public sealed class SavedWorldLibrary : IDisposable
     }
     public void Dispose()
     {
-        FinishDailySave(wait: true);
-        foreach (var entry in _entries.Values) { entry.Context.Dispose(); entry.Connection.Dispose(); }
+        try { FinishDailySave(wait: true); }
+        finally
+        {
+            foreach (var entry in _entries.Values) { entry.Context.Dispose(); entry.Connection.Dispose(); } // o banco que recusou o save não fica aberto
+        }
     }
 }
