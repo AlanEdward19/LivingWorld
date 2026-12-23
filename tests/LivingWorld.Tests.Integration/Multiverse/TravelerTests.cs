@@ -174,6 +174,35 @@ public class TravelerTests
         Assert.True(host.Service.Jump(DayMs, true, null, "admin", host.Service.VoyagerOf(Player)! with { ByOrder = true }).Ok); // o admin pode
     }
 
+    /// <summary>Outro jogador entrou enquanto o destino era vivido: quem ia não leva ninguém junto, e o mundo aberto segue sendo o dele.</summary>
+    [Fact]
+    public void Visit_fails_with_the_reason_if_another_player_joins_before_the_arrival()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: Powers("multiverse.jump:3600", "multiverse.cross"));
+        host.Live(3);
+        var me = Embodied(host);
+        Give(host.World, me);
+        var line = host.Service.Jump(DayMs, false, null, "admin").Value!.Universe!.Id;
+        host.Live(1);
+        var home = host.Library.CurrentId;
+        Guid jobId;
+        lock (host.Library.Gate)
+        {
+            var entered = host.Service.Enter(line, host.Service.VoyagerOf(Player));
+            Assert.True(entered.Ok, entered.Error);
+            jobId = entered.Value!.JobId;
+            var other = host.World.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(host.World.CurrentDate) > 20);
+            Assert.True(host.Gateway.Embody("outro", other.Id, PossessionMode.Common));
+        }
+        host.Wait();
+        var job = host.Service.Job(jobId)!;
+        Assert.Equal((true, true, false), (job.Done, job.Failed, job.Entered));
+        Assert.Contains("outro jogador", job.Error, StringComparison.Ordinal);
+        Assert.Equal(home, host.Library.CurrentId);
+        Assert.False(Body(host).IsAway);
+        Assert.False(host.Library.Waits!());
+    }
+
     [Fact]
     public void Power_reaches_only_as_far_as_it_declares()
     {

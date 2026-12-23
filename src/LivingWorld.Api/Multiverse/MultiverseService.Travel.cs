@@ -1,3 +1,4 @@
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -81,7 +82,9 @@ public sealed partial class MultiverseService
             var opened = OpenBranch(registry, here, world, () => _library.Save(world), attempt.ToMs!.Value, name, source);
             if (!opened.Ok) return Outcome<JumpResponse>.Refuse(opened.Status, opened.Error);
             var (id, child, at) = opened.Value!;
-            var body = enter || voyager is not null ? Arrive(registry, world, id, child, voyager) : null;
+            NpcId? body;
+            try { body = enter || voyager is not null ? Arrive(registry, world, id, child, voyager) : null; }
+            catch (WorldBusyException e) { return Outcome<JumpResponse>.Refuse(409, e.Message); } // a linha fica; quem ia, não foi
             lock (_library.Gate) return new JumpResponse(View(registry, registry.Find(id)!), at, null, Label(attempt.Result), Detail(attempt), body?.Value);
         }
     }
@@ -96,7 +99,7 @@ public sealed partial class MultiverseService
         {
             for (int tries = 0; tries < ForkTries; tries++)
             {
-                World.SavedWorldLibrary.ForkPlan? plan;
+                SavedWorldLibrary.ForkPlan? plan;
                 lock (_library.Gate)
                 {
                     if (tries == 0 && toMs >= world.CurrentDate.TotalMilliseconds) save(); // agora também é um instante a que se volta
@@ -112,7 +115,7 @@ public sealed partial class MultiverseService
                 var built = plan.Build();
                 lock (_library.Gate)
                 {
-                    if (_library.Info(World.WorldIdentity.WorldIdFor(built.World.Seed)) is not null) return Outcome<Branch>.Refuse(409, "Esta linha já existe.");
+                    if (_library.Info(WorldIdentity.WorldIdFor(built.World.Seed)) is not null) return Outcome<Branch>.Refuse(409, "Esta linha já existe.");
                     if (_library.AddFork(built) is not { } info) continue;
                     long at = built.World.CurrentDate.TotalMilliseconds;
                     registry.Add(info.WorldId, plan.Owner, UniverseKind.Branch, info.Name, built.World.Seed, built.World.OriginSeed(), at, at);
@@ -185,7 +188,7 @@ public sealed partial class MultiverseService
                 var body = Arrive(registry, origin, id, world, voyager);
                 return _job = job with { Stage = "arrived", Progress = 1, Done = true, Entered = true, NpcId = body?.Value };
             }
-            catch (InvalidDataException e) { return Outcome<MultiverseJobView>.Refuse(409, e.Message); }
+            catch (Exception e) when (e is InvalidDataException or WorldBusyException) { return Outcome<MultiverseJobView>.Refuse(409, e.Message); }
             finally { if (!living) _library.KeepOpen(null); }
         }
     }
@@ -302,6 +305,6 @@ public sealed partial class MultiverseService
 
     private void SameWorld(WorldState expected)
     {
-        if (!ReferenceEquals(expected, _host.Current)) throw new InvalidOperationException("O mundo aberto foi trocado durante a travessia.");
+        if (!ReferenceEquals(expected, _host.Current)) throw new WorldBusyException("O mundo aberto foi trocado durante a travessia.");
     }
 }

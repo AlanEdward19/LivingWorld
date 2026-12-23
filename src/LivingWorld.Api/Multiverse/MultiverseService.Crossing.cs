@@ -1,4 +1,5 @@
 using System.Globalization;
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -99,7 +100,7 @@ public sealed partial class MultiverseService
             from = registry.ActiveId;
             if (voyager is not null)
             {
-                if (Unfit(origin, voyager, out var npc, out _) is { } unfit) throw new InvalidOperationException(unfit);
+                if (Unfit(origin, voyager, out var npc, out _) is { } unfit) throw new WorldBusyException(unfit);
                 own = voyager.PlayerId is not null && npc!.PlayerCharacterOf == voyager.PlayerId;
                 mode = npc!.ControlMode ?? PossessionMode.Common;
                 crossing = Depart(new Place(registry, from, origin, _library.ContextOf(origin), () => _library.Save(origin)), npc,
