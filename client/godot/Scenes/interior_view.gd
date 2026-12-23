@@ -4,6 +4,7 @@ extends Node3D
 
 const Grid := preload("res://Scenes/grid.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
+const InteriorCamera := preload("res://Scenes/interior_camera.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
@@ -635,7 +636,7 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		lintel.layers = 1 | LAMP_SHADOW_LAYER
 		parent.add_child(lintel)
 		var lintel_cell: Vector2i = origin + Vector2i(opening.cell)
-		_walls.append({"node": lintel, "mesh": top, "cell": lintel_cell, "lintel": true})
+		_walls.append({"node": lintel, "mesh": top, "cell": lintel_cell, "lintel": true, "level": level})
 	for panel in WallPanels.panels(walls, plan):
 		var rect: Rect2 = panel.rect
 		var absolute := Rect2(Vector2(origin) + rect.position, rect.size)
@@ -661,7 +662,7 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		trim.position = Vector3(node.position.x, trim_box.size.y / 2.0, node.position.z)
 		parent.add_child(trim)
 		var panes := _add_window(parent, panel, level, center, box.size)
-		_walls.append({"node": node, "mesh": box, "cell": cell, "edge": node.position - Grid.to_world(cell, wall_height() / 2.0), "trim": trim, "panes": panes})
+		_walls.append({"node": node, "mesh": box, "cell": cell, "edge": node.position - Grid.to_world(cell, wall_height() / 2.0), "trim": trim, "panes": panes, "level": level})
 	_panels[level] = rects
 
 
@@ -993,7 +994,32 @@ func wall_is_low(at: Vector3, chest: Vector3, wall: Dictionary, was_low: bool = 
 	var side := _cut_cos(at, chest, wall)
 	if is_nan(side):
 		return false
+	if _cut_room.size != Vector2.ZERO and int(wall.get("level", -1)) == current_floor and not _edges_room(wall, _cut_room):
+		return true
 	return side > CUT_BEHIND_COS - (CUT_HYSTERESIS if was_low else 0.0)
+
+
+## #517: o cômodo do corpo (planta em unidades; vazio na casa de um cômodo só, que não tem vizinho). A parede de pé é a dele: a do cômodo vizinho, vista
+## por cima da parede do fundo, tapava até metade da tela numa casa de cômodos de 3 m.
+var _cut_room := Rect2()
+const ROOM_EDGE := 0.2 ## unidades: a parede do cômodo fica a até isto da caixa dele (painel no meio da aresta)
+const ROOM_SHARE := 0.4 ## e corre ao lado dele por mais que isto (a do vizinho só encosta a ponta)
+
+
+func _room_of(chest: Vector3) -> Rect2:
+	var rooms := room_boxes()
+	if chest == Vector3.INF or rooms.size() < 2:
+		return Rect2()
+	var room := InteriorCamera.focus(chest, [-1, rooms[0], rooms[0], [], true, rooms])
+	return Rect2(room.position.x, room.position.z, room.size.x, room.size.z)
+
+
+static func _edges_room(wall: Dictionary, room: Rect2) -> bool:
+	var node: Node3D = wall.node
+	var size: Vector3 = (wall.mesh as BoxMesh).size
+	var plan := Rect2(node.position.x - size.x * 0.5, node.position.z - size.z * 0.5, size.x, size.z)
+	var shared := plan.intersection(room.grow(ROOM_EDGE))
+	return maxf(shared.size.x, shared.size.y) > ROOM_SHARE
 
 
 ## #453: cosseno (no plano do chão) entre corpo→câmera e corpo→ponto da parede mais perto dele, com a componente pela espessura da parede de no
@@ -1076,6 +1102,7 @@ func update_near(camera_pos: Vector3) -> void:
 		return
 	_last_fade_at = at
 	_last_chest = chest
+	_cut_room = _room_of(chest)
 	for wall in _walls:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):

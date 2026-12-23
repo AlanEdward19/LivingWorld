@@ -12,9 +12,9 @@ const ActionLabels := preload("res://Store/action_labels.gd")
 const WorldStore := preload("res://Store/world_store.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
-## O chão do cômodo do corpo que a câmera vê sem parede opaca no caminho (o resto é o vão da escada lá em cima). A régua de 30% de tela do
-## `test_indoor_cutaway` é a de um cômodo sozinho: aqui, por cima da parede do fundo, vê-se a parede do cômodo vizinho (o "fundo" que o
-## corte da The Sims também deixa de pé), e ela entra na conta; o número sai impresso para o histórico.
+## O chão do cômodo do corpo que a câmera vê sem parede opaca no caminho (o resto é o vão da escada lá em cima) e, como no
+## `test_indoor_cutaway` (um cômodo sozinho), a parede opaca em menos de 30% da tela (#517: a parede do vizinho também baixa).
+const MAX_COVER := 0.30
 const MIN_FLOOR_SEEN := 85
 const ASPECT := 16.0 / 9.0
 const DT := 0.016
@@ -136,6 +136,7 @@ func test_in_every_room_the_inside_camera_frames_the_body_through_the_cut_walls(
 					check(not view.opaque_between(cam.origin, chest), "nenhuma parede opaca entre a câmera e o corpo: %s" % tag)
 					var cover := view.opaque_cover(cam, rig.camera.fov, ASPECT)
 					worst = maxf(worst, cover)
+					check(cover < MAX_COVER, "parede opaca cobre %d%% da tela (menos de %d%%): %s" % [roundi(cover * 100.0), roundi(MAX_COVER * 100.0), tag])
 					var seen := 0
 					for c: Vector2i in cells:
 						if not view.opaque_between(cam.origin, Vector3(c.x + 0.5, 0.05, c.y + 0.5) + Vector3(0, level * Grid.floor_height(), 0)):
