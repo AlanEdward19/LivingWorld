@@ -85,6 +85,7 @@ public class PositionalSnapshotTests
         world.RestoreCareers(new LivingWorld.Simulation.Careers.CareerLedger { Jobs = [new() { Npc = 1, Career = "escritorio", Employer = 1 }] }); // #263: livro de carreiras vazio some do snapshot
         world.CreditBook.AddArrear(1, 2, 3); // AD-155: livro do crédito vazio some do snapshot
         world.RestoreHonor(new LivingWorld.Simulation.Population.Naming.HonorLedger { Records = [new() { Npc = 1, Honor = 5 }] }); // AD-183
+        world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 
         var expected = WorldSnapshot.ReflectedProperties
