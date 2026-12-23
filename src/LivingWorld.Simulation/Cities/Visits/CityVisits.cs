@@ -1,19 +1,16 @@
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
-using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Visits;

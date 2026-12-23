@@ -38,7 +38,7 @@ public class CityVisitTests
     private static Scene Set(ulong seed = 1, bool on = true, Func<CityVisitRules, CityVisitRules>? tune = null, bool dense = true)
     {
         var rules = (tune ?? (r => r))(CityVisitRules.Default with { FullFameHouses = 1 });
-        var (world, clock) = MenuWorlds.Load("vila-pequena", seed, r => r with { CityVisits = on ? rules : null });
+        var (world, clock) = MenuWorlds.Load("vila-pequena", seed, streets: r => r with { CityVisits = on ? rules : null });
         var town = world.ActiveCities().First();
         var hamlet = new City(world.NextCityId(), FreeCorner(world, town, int.MaxValue), world.CurrentDate.TotalHours, town.Id, AggregatePopulationPool.Empty);
         world.AddCity(hamlet);

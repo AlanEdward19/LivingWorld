@@ -255,7 +255,6 @@ public sealed class AliveNpcIndex
     {
         if (!_trackingInterior)
         {
-            _trackingInterior = true;
             foreach (var group in _interiorGroups) { group.People.Clear(); group.Slot = -1; group.OffShift.Clear(); }
             _interiorGroups.Clear();
             _groupsByRegion.ClearLists();
@@ -275,8 +274,66 @@ public sealed class AliveNpcIndex
                 info.OutsideOffShift.Clear();
                 foreach (var npc in info.Bucket) AddOutside(info, npc);
             }
+            _trackingInterior = true; // #921: só ligado depois de pronto
         }
         return _interiorGroups;
+    }
+
+    // #921: os vivos de cada cidade, em ordem de id. Ligado na primeira pergunta da projeção (o mundo sem ninguém olhando não paga nada); daí em diante, mantido por
+    // nascimento, morte e mudança de cidade
+    private Dictionary<CityId, List<Npc>>? _byCity;
+
+    /// <summary>#921: os vivos da cidade, em ordem de id; liga o acompanhamento na primeira vez (uma varredura dos vivos). Só com o mundo parado (a trava do laço de tick): o motor
+    /// lê e mantém o mesmo índice, por isso ele é montado à parte e só vale depois de pronto.</summary>
+    internal IReadOnlyList<Npc> LivingIn(CityId city)
+    {
+        if (_byCity is null)
+        {
+            var ready = new Dictionary<CityId, List<Npc>>();
+            foreach (var npc in _alive)
+            {
+                if (!ready.TryGetValue(npc.City, out var people)) ready[npc.City] = people = [];
+                people.Add(npc); // _alive já vem em ordem de id
+            }
+            foreach (var npc in _alive) npc.CityObserver = OnCityChanged;
+            _byCity = ready;
+        }
+        return LivingInIfTracked(city)!;
+    }
+
+    /// <summary>#921: como <see cref="LivingIn"/>, sem ligar: nulo se o acompanhamento está desligado.</summary>
+    internal IReadOnlyList<Npc>? LivingInIfTracked(CityId city) => _byCity is null ? null : _byCity.TryGetValue(city, out var people) ? people : [];
+
+    private static readonly Comparer<Npc> ById = Comparer<Npc>.Create((a, b) => a.Id.Value.CompareTo(b.Id.Value));
+
+    private void TrackCity(Npc npc)
+    {
+        npc.CityObserver = _byCity is null ? null : OnCityChanged; // um índice anterior (reconstruído) não segue avisando este NPC
+        if (_byCity is null) return;
+        if (!_byCity.TryGetValue(npc.City, out var people)) _byCity[npc.City] = people = [];
+        int at = people.Count == 0 || people[^1].Id.Value < npc.Id.Value ? ~people.Count : people.BinarySearch(npc, ById);
+        if (at < 0) people.Insert(~at, npc);
+    }
+
+    private void UntrackCity(Npc npc, CityId city)
+    {
+        if (_byCity is null || !_byCity.TryGetValue(city, out var people)) return;
+        int at = people.BinarySearch(npc, ById);
+        if (at >= 0) people.RemoveAt(at);
+    }
+
+    private void OnCityChanged(Npc npc, CityId before)
+    {
+        UntrackCity(npc, before);
+        TrackCity(npc);
+    }
+
+    /// <summary>#921: quem está dentro de um prédio só (<see cref="Npc.Interior"/>), sem ordem; vazio se ninguém. Liga o acompanhamento como <see cref="InteriorGroups"/>. Quem
+    /// pergunta só lê.</summary>
+    internal IReadOnlyList<Npc> PeopleIn(long building)
+    {
+        InteriorGroups();
+        return _interiorByBuilding.TryGetValue(building, out var group) ? group.People : [];
     }
 
     /// <summary>#353: os vivos cuja <see cref="Npc.CurrentLocation"/> é <paramref name="cell"/>, sem as poses de viagem (o balde de <see cref="At"/> antes da troca pela pose).</summary>
@@ -499,6 +556,7 @@ public sealed class AliveNpcIndex
     {
         AddToBucket(npc, npc.CurrentLocation);
         npc.LocationObserver = OnMoved;
+        TrackCity(npc);
         if (_tracking)
         {
             npc.TravelObserver = OnTravelChanged;
@@ -522,6 +580,8 @@ public sealed class AliveNpcIndex
         SetPose(npc, null);
         RemoveFromBucket(npc, npc.CurrentLocation);
         npc.LocationObserver = null;
+        npc.CityObserver = null;
+        UntrackCity(npc, npc.City);
         npc.TravelObserver = null;
         _travellers.Remove(npc.Id.Value);
         npc.HealthObserver = null;
