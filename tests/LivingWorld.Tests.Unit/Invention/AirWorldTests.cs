@@ -47,10 +47,10 @@ public class AirWorldTests
         for (int y = 0; y < world.Map.Height; y++)
             for (int x = 0; x + 12 < world.Map.Width; x++)
                 for (int span = 2; span <= 14 && x + span < world.Map.Width; span++)
-            {
-                var (a, b) = (new CellCoord(x, y), new CellCoord(x + span, y));
-                if (WaterCrossing.CellsBetween(world.Map, a, b) is var w && w >= minWater && w <= maxWater) return (a, b, w);
-            }
+                {
+                    var (a, b) = (new CellCoord(x, y), new CellCoord(x + span, y));
+                    if (WaterCrossing.CellsBetween(world.Map, a, b) is var w && w >= minWater && w <= maxWater) return (a, b, w);
+                }
         throw new InvalidOperationException("sem água no mapa");
     }
 

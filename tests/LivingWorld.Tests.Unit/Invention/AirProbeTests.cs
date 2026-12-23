@@ -77,7 +77,7 @@ public class AirProbeTests
     public void No_flat_wing_moved_by_a_person_lifts_that_person()
     {
         // 10 m² de lâmina que bate: a potência de quem rema não sustenta nem o peso dela mais o da pessoa
-        var f = Fly(Rules, Sheet(3160) , Rod(3160, 40, false), Rod(3160, 40, true) with { Joint = JointKind.Hinge }, Sheet(3160) with { Joint = JointKind.Hinge, Parent = 0, OffsetZMm = 60 });
+        var f = Fly(Rules, Sheet(3160), Rod(3160, 40, false), Rod(3160, 40, true) with { Joint = JointKind.Hinge }, Sheet(3160) with { Joint = JointKind.Hinge, Parent = 0, OffsetZMm = 60 });
 
         Assert.True(f.OwnLiftG > 0, f.ToString());
         double weight = Math.Cbrt(Math.Pow(75 * 0.6, 2) * 16 * 1.225 * 0.8 * 2 * 9.9856 / 2);
