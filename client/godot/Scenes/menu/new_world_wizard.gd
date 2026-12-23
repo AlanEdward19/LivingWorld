@@ -12,6 +12,7 @@ signal map_previewed(body: Dictionary) ## mapa real para o fundo 3D do menu
 signal family_requested()
 signal creation_progress(index: int, count: int, text: String) ## etapa real da criação, dita pelo servidor
 
+const JsonRaw := preload("res://Contract/json_raw.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Pages := preload("res://Scenes/menu/wizard_pages.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
@@ -296,8 +297,9 @@ func load_periods() -> void:
 		period_info.text = "Não deu para ver os lugares disponíveis. O mundo está ligado?"
 		return
 	for item in response.body:
-		if bool(item.get("card", {}).get("quickStart", false)):
-			continue # #252: período de início rápido tem botão próprio no título, não cartão do assistente
+		var card: Dictionary = item.get("card", {})
+		if bool(card.get("quickStart", false)) and not card.get("packs"):
+			continue # #252: período de início rápido tem botão próprio no título, não cartão do assistente (#812: com pacotes tem os dois, para dar como mudá-los)
 		periods.append(item)
 	periods.sort_custom(func(a, b): return size_of(a) < size_of(b)) # #539: do menor ao maior (antes "Vila pequena" vinha por último)
 	for item in periods:
@@ -318,6 +320,7 @@ func select_period(id: String) -> void:
 	if selected_period != id:
 		return
 	draft = scenario
+	pack_picker.open_with(_packs_of(draft))
 	var catalog: Dictionary = await api.period_catalog(id)
 	if selected_period != id:
 		return # escolheu outro período enquanto este carregava
@@ -390,9 +393,20 @@ func quick_create(id: String, display_name: String) -> bool:
 		create_failed.emit()
 		return false
 	draft = scenario
-	pack_picker.clear() # #106: o início rápido é o período como ele é
+	pack_picker.clear() # #106: o início rápido é o período como ele é (o que se marcou no assistente não entra) …
+	pack_picker.open_with(_packs_of(draft)) # … com os pacotes que ele já traz (#812)
 	await create()
 	return message_label.text == ""
+
+
+## #812: os pacotes que o período já traz ligados, na ordem dele.
+static func _packs_of(scenario: String) -> Array[String]:
+	var out: Array[String] = []
+	var raw := JsonRaw.member(scenario, "Packs")
+	var listed = JSON.parse_string(raw) if raw != "" else null
+	if listed is Array:
+		out.assign(listed.map(func(id): return String(id)))
+	return out
 
 
 ## Cartão apertado: escolhe; apertar de novo o já escolhido (Enter duas vezes) avança.

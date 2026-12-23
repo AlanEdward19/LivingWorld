@@ -39,13 +39,25 @@ public static class DefaultPeriodSeeder
         BuildPayload(Presets.FirstOrDefault(p => p.Id == periodId) ?? throw new ArgumentException($"período desconhecido: {periodId}", nameof(periodId)));
 
     /// <summary>#252: períodos do menu que são só um arquivo de dados (<c>scenarios/periods/*.json</c>, embutido no assembly): id do período e do
-    /// arquivo. O motor não sabe de nenhum; o conteúdo (casal, casa, móveis) é todo do arquivo.</summary>
-    public static IReadOnlyList<string> DataPeriodIds { get; } = ["sandbox-casal"];
+    /// arquivo. O motor não sabe de nenhum; o conteúdo (casal, casa, móveis) é todo do arquivo. #812: achados sozinhos, em ordem de id: entra no menu
+    /// o arquivo que tem um nome para mostrar (<c>Presentation.Name</c>); sem nome é cenário de exemplo.</summary>
+    public static IReadOnlyList<string> DataPeriodIds { get; } =
+        InMenu(EmbeddedIds().Select(id => (id, DataPayloadFor(id)!)));
+
+    /// <summary>Quais arquivos de período vão para o menu, e em que ordem.</summary>
+    public static IReadOnlyList<string> InMenu(IEnumerable<(string Id, string Json)> files) =>
+        [.. files.Where(f => PeriodCards.NameOf("", "", f.Json).Length > 0).Select(f => f.Id).Order(StringComparer.Ordinal)];
+
+    private const string ResourcePrefix = "period.", ResourceSuffix = ".json";
+
+    private static IEnumerable<string> EmbeddedIds() => typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceNames()
+        .Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal) && n.EndsWith(ResourceSuffix, StringComparison.Ordinal))
+        .Select(n => n[ResourcePrefix.Length..^ResourceSuffix.Length]);
 
     /// <summary>O payload do período de dados (o arquivo embutido), ou nulo se o id não é um deles.</summary>
     public static string? DataPayloadFor(string periodId)
     {
-        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream($"period.{periodId}.json");
+        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream($"{ResourcePrefix}{periodId}{ResourceSuffix}");
         if (stream is null) return null;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();

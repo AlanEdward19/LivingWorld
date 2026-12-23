@@ -71,9 +71,21 @@ Como poderes e formas aparecem. O motor só guarda e valida; quem desenha é o c
   (`box cylinder sphere capsule cone blade ring cape`), `anchor` (`head torso back waist handL handR footL footR`), `size`, `at`, `rot`, `color`,
   `glow`, `mirror`.
 
+## Um período que já vem com pacotes
+
+`"Packs": ["<id>", ...]` na raiz do período (até 16, sem repetir). Eles se somam na ordem da lista, então o exigido vem antes. Período sem o campo é o de sempre.
+
+- **Período novo é só um arquivo** em `scenarios/periods/`: entra no menu se declara `Presentation.Name`. Sem nome, é cenário de exemplo.
+- **A escolha do jogador manda**: com `packIds` no pedido, mesmo vazio, vale a lista do pedido; sem ele, a do período.
+- Pacote que falta ou está quebrado recusa a prévia, a criação e o cadastro, com o nome dele. O mundo criado guarda o resultado já somado.
+- No jogo, os pacotes do período começam marcados e dá para tirar. Com `Presentation.QuickStart`, o botão do título cria com eles, e o lugar também
+  aparece em Novo mundo, para mudá-los. Cada `QuickStart` ocupa uma linha do título: prefira Novo mundo para vários lugares.
+- O motor não soma pacote: um cenário com `Packs` por somar é recusado, não aberto sem eles. O `pack-hash` pede o arquivo de cada um.
+
 ## Rotas e tela
 
 - `GET /packs`: os pacotes do servidor, com blocos, exigências, trocas e, no que não serve, `error`. A pasta é relida a cada pedido.
+- `GET /periods` → `card.packs`: os pacotes que o período traz (ausente se nenhum); os números do cartão já os contam.
 - `packIds` em `POST /worlds/create`, `/worlds/create/async` e `/worlds/preview`. A prévia com pacote pede o
   cenário completo e monta o mundo até o fim: recusa o que a criação recusaria.
 - `GET /world/info` → `packs`: o que entrou no mundo aberto.

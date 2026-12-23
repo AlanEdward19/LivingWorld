@@ -474,6 +474,35 @@ public class DefaultPeriodSeederTests
         Assert.True(PeriodDefinitionValidator.Validate(template.PayloadJson).IsSuccess);
     }
 
+    /// <summary>#812: um período novo é só um arquivo em <c>scenarios/periods</c> com nome para mostrar; os cenários de exemplo, sem nome, seguem fora do menu.</summary>
+    [Fact]
+    public void The_menu_periods_are_the_files_that_have_a_name_to_show()
+    {
+        var files = Directory.GetFiles(Path.Combine(RepoRoot(), "scenarios", "periods"), "*.json")
+            .Select(f => (Id: Path.GetFileNameWithoutExtension(f), Json: File.ReadAllText(f))).ToList();
+
+        Assert.Equal(DefaultPeriodSeeder.InMenu(files), DefaultPeriodSeeder.DataPeriodIds); // o que está na pasta é o que foi embutido
+        Assert.Contains("sandbox-casal", DefaultPeriodSeeder.DataPeriodIds);
+        Assert.DoesNotContain("medieval", DefaultPeriodSeeder.DataPeriodIds);
+        Assert.Equal(["antes", "novo"], DefaultPeriodSeeder.InMenu(
+            [("novo", """{"Presentation":{"Name":"Novo"}}"""), ("exemplo", """{"Presentation":{"Wardrobe":"modern"}}"""), ("antes", """{"Presentation":{"Name":"Antes"}}""")]));
+    }
+
+    /// <summary>#812: cada um deles abre com os pacotes que pede, e nenhum toma o id de um período do código.</summary>
+    [Fact]
+    public void Every_data_period_opens_with_the_packs_it_asks_for()
+    {
+        var packs = new LivingWorld.Api.Packs.PackLibrary(null);
+        Assert.Empty(DefaultPeriodSeeder.DataPeriodIds.Intersect(DefaultPeriodSeeder.PresetIds));
+        foreach (var id in DefaultPeriodSeeder.DataPeriodIds)
+        {
+            var opened = packs.Open(DefaultPeriodSeeder.DataPayloadFor(id)!);
+            Assert.True(opened.IsSuccess, $"{id}: {opened.Error}");
+            var world = ScenarioLoaderV2.LoadWorld(opened.Value!);
+            Assert.True(world.IsSuccess, $"{id}: {world.Error}");
+        }
+    }
+
     [Fact]
     public void A_data_period_changed_in_the_file_gets_a_new_version_and_an_operator_registration_is_never_touched()
     {
@@ -502,5 +531,12 @@ public class DefaultPeriodSeederTests
         });
         DefaultPeriodSeeder.SeedIfEmpty(repository);
         Assert.Equal(3, repository.FindLatestVersion("sandbox-casal")!.Version);
+    }
+
+    private static string RepoRoot()
+    {
+        var at = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(at.FullName, "LivingWorld.sln"))) at = at.Parent!;
+        return at.FullName;
     }
 }

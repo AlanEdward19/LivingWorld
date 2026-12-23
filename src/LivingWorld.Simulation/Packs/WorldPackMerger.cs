@@ -16,11 +16,14 @@ public sealed record PackedScenario(string Json, IReadOnlyList<AppliedPack> Pack
 /// que houve pacote. Sem pacote, o texto volta igual, byte a byte. Qualquer erro recusa tudo, citando o pacote e o campo.</summary>
 public static class WorldPackMerger
 {
-    public static Result<PackedScenario> Apply(string scenarioJson, IReadOnlyList<WorldPack> packs, PackBlockRegistry? registry = null, CancellationToken cancel = default) =>
-        Apply(scenarioJson, packs, registry, trustScenario: true, cancel);
+    public static Result<PackedScenario> Apply(string scenarioJson, IReadOnlyList<WorldPack> packs, PackBlockRegistry? registry = null, CancellationToken cancel = default,
+        Action<string, Exception>? report = null) =>
+        Apply(scenarioJson, packs, registry, trustScenario: true, cancel, report);
 
-    /// <summary><paramref name="trustScenario"/> falso prova também os campos que o cenário já escreve, em vez de os aceitar por isso, e sem teto: é como os testes conferem os do jogo.</summary>
-    internal static Result<PackedScenario> Apply(string scenarioJson, IReadOnlyList<WorldPack> packs, PackBlockRegistry? registry, bool trustScenario, CancellationToken cancel)
+    /// <summary><paramref name="trustScenario"/> falso prova também os campos que o cenário já escreve, em vez de os aceitar por isso, e sem teto: é como os testes conferem os do jogo.
+    /// <paramref name="report"/> recebe a exceção de um loader (com o que ele fazia): para o jogador é uma recusa, para quem mantém o jogo pode ser defeito nosso.</summary>
+    internal static Result<PackedScenario> Apply(string scenarioJson, IReadOnlyList<WorldPack> packs, PackBlockRegistry? registry, bool trustScenario, CancellationToken cancel,
+        Action<string, Exception>? report = null)
     {
         if (packs.Count == 0) return Result<PackedScenario>.Ok(new PackedScenario(scenarioJson, []));
         registry ??= PackBlockRegistry.Default;
@@ -33,7 +36,7 @@ public static class WorldPackMerger
                 root = JsonNode.Parse(scenarioJson) as JsonObject ?? throw new JsonException("o cenário precisa ser um objeto");
                 var extended = HomeLifeLoader.Extend(root); // os catálogos embutidos entram antes: a colisão com um item deles também aparece
                 return extended.IsSuccess ? Check(root) : extended.Error;
-            }) is { } broken) return Result<PackedScenario>.Fail(broken);
+            }, "cenário sem pacote", report) is { } broken) return Result<PackedScenario>.Fail(WorldPack.Line(broken));
 
         var merge = new PackMerge(root!);
         var budget = new PackProbe.Budget(trustScenario ? PackProbe.Budget.MaxWork : long.MaxValue); // um só para o pedido inteiro
@@ -48,16 +51,16 @@ public static class WorldPackMerger
                 cancel.ThrowIfCancellationRequested();
                 if (!budget.Spend(length)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over)); // cada validador relê o cenário somado
                 var block = registry.Find(key)!;
-                if (Guard(() => { var valid = block.Validate(root!); return valid.IsSuccess ? null : valid.Error; }) is { } error)
+                if (Guard(() => { var valid = block.Validate(root!); return valid.IsSuccess ? null : valid.Error; }, $"bloco {key} do pacote {pack.Id}", report) is { } error)
                     return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, merge.Locate(error, key, block.Shape)));
             }
 
             // o que só aparece com o cenário inteiro (ofício citado que não existe, por exemplo)
-            if (Guard(() => Check(root!)) is { } whole) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {whole}"));
+            if (Guard(() => Check(root!), $"cenário com o pacote {pack.Id}", report) is { } whole) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {whole}"));
             if (PackProbe.HasTooManyFields(pack.Blocks))
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"blocks: mais de {PackProbe.Budget.MaxFields} campos diferentes; divida em pacotes menores"));
             string? Fields(PackProbe.Budget left) =>
-                pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, root!, registry, left, trustScenario, cancel)).FirstOrDefault(f => f is not null);
+                pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, root!, registry, left, trustScenario, cancel, report)).FirstOrDefault(f => f is not null);
             bool shared = trustScenario && registry == PackBlockRegistry.Default;
             if ((shared ? Unread(pack, Fields, before, budget, cancel) : Fields(budget)) is { } unread)
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, unread == PackProbe.Budget.Over ? unread : $"blocks.{unread}"));
@@ -103,7 +106,7 @@ public static class WorldPackMerger
 
     /// <summary>O erro do primeiro campo do bloco que o motor ignora. Cada tentativa refaz a mescla deste bloco sobre o que o cenário tinha dele antes do pacote.</summary>
     private static string? Unread(WorldPack pack, string key, JsonNode value, JsonObject before, JsonObject merged, PackBlockRegistry registry, PackProbe.Budget budget,
-        bool trustScenario, CancellationToken cancel)
+        bool trustScenario, CancellationToken cancel, Action<string, Exception>? report)
     {
         var block = registry.Find(key)!;
         var old = pack.Replaces.Contains(key) ? null : before[key]; // trocado por inteiro, o de antes não entra na conta
@@ -112,8 +115,11 @@ public static class WorldPackMerger
         var only = pack with { Blocks = tries, Replaces = [.. pack.Replaces.Where(r => r == key || r.StartsWith(key + ".", StringComparison.Ordinal) || r.StartsWith(key + "/", StringComparison.Ordinal))] };
         var scenario = merged.DeepClone().AsObject();
         scenario.Remove(key);
+        bool asWritten = true; // a primeira leitura é a do bloco que acabou de validar: se ela lança, o defeito é nosso e a conferência de campos não acontece
         string? Read(JsonNode tried)
         {
+            var first = asWritten ? report : null;
+            asWritten = false;
             cancel.ThrowIfCancellationRequested();
             if (!ReferenceEquals(tries[key], tried)) tries[key] = tried.Parent is null ? tried : tried.DeepClone();
             scenario.Remove(key);
@@ -125,7 +131,7 @@ public static class WorldPackMerger
                 catch (PackMerge.Refused) { return null; }
                 if (block.Read(scenario) is { } read) portrait = PackProbe.Portrait(read);
                 return null;
-            });
+            }, $"campos do bloco {key} do pacote {pack.Id} ficaram sem conferir", first);
             return portrait;
         }
 
@@ -154,11 +160,12 @@ public static class WorldPackMerger
     }
 
     /// <summary>Alguns loaders do cenário lançam em vez de devolver erro (tipo trocado num campo): aqui vira a mesma recusa.</summary>
-    private static string? Guard(Func<string?> check)
+    private static string? Guard(Func<string?> check, string doing, Action<string, Exception>? report)
     {
         try { return check(); }
-        catch (Exception e) when (e is not OperationCanceledException) // qualquer outra (chave que não existe, divisão por zero): dado ruim nunca é erro do servidor
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException)) // chave que não existe, divisão por zero: dado ruim nunca é erro do servidor
         {
+            report?.Invoke(doing, e);
             return e is NullReferenceException ? "falta um campo obrigatório" : e.Message;
         }
     }
