@@ -35,7 +35,7 @@ que conduz tem um. Quem só assiste leva a câmera, e chega olhando para o mesmo
 
 **A travessia**: `travel` cobre a tela → `POST /multiverse/jump` ou `/enter` → (simulação longa: `GET /multiverse/jobs/{id}`) →
 `app.crossed` → o `Boot` desmonta o App antigo, monta o novo e espera `app.on_stage()` → `passage.remake()`. Recusa ou desistência
-refaz o mundo de antes, com o motivo num aviso. O cliente não calcula chance, custo nem chegada: só repassa o que o motor diz.
+refaz o mundo de antes, com o motivo num aviso; 10 s sem ouvir o servidor, também (e resposta perdida não perde a chegada). O cliente não calcula chance, custo nem chegada: só repassa o que o motor diz.
 
 **Rotas que nasceram para esta tela**: `GET /multiverse/preview?toMs=|universeId=&playerId=` (quem se acha lá, custo e chances; não
 grava nada; `full` diz que já não cabe outra linha) e `asPlayer` em `jump`/`enter` (o criador vai com o meio do próprio corpo: paga e arrisca).
