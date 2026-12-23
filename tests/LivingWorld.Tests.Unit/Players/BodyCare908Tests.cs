@@ -1,0 +1,231 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
+using LivingWorld.Tests.Shared.Cities;
+using LivingWorld.Tests.Unit.Cities;
+using Xunit.Abstractions;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
+
+namespace LivingWorld.Tests.Unit.Players;
+
+/// <summary>#908: o corpo que o jogador conduz e deixa sem ordem se cuida como um morador, com e sem o catálogo de necessidades, com casa, sem casa e longe dela; a ordem para o cuidado
+/// na hora; sem água ele morre, e a causa é dita.</summary>
+public class BodyCare908Tests(ITestOutputHelper output)
+{
+    private const int TenDays = 240;
+
+    private sealed record Left(WorldState World, WorldClock Clock, Npc Npc, PlayerService Service);
+
+    private static Npc Adult(WorldState world) => world.Npcs.Where(n => n.IsAlive && n.ControllerId is null && n.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }
+        && n.AgeYears(world.CurrentDate) is >= 20 and <= 45).OrderBy(n => n.Id.Value).First();
+
+    private static Left TakeOver(WorldState world, WorldClock clock, Npc npc)
+    {
+        var service = new PlayerService(new AllEvents());
+        Assert.True(service.Incarnate(world, npc.Id, "alan").IsSuccess);
+        return new Left(world, clock, npc, service);
+    }
+
+    private static Left Menu(string period, ulong seed)
+    {
+        var (world, clock) = MenuWorlds.Load(period, seed);
+        clock.Run(world, 34);
+        return TakeOver(world, clock, Adult(world));
+    }
+
+    private static Left Issue(ulong seed)
+    {
+        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 24);
+        world.UsePlayers(PlayerRules.Default);
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: new AllEvents());
+        clock.Run(world, 72);
+        return TakeOver(world, clock, Adult(world));
+    }
+
+    private static Left Sandbox(ulong seed)
+    {
+        var root = SandboxFixtures.Parse();
+        root["Seed"] = seed;
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var (world, clock) = loaded.Value;
+        clock.Run(world, 24);
+        return TakeOver(world, clock, world.Npcs.Single(n => n.Name == "Dona Lúcia"));
+    }
+
+    private static Left Load(string world, ulong seed) => world switch { "issue" => Issue(seed), "sandbox" => Sandbox(seed), _ => Menu(world, seed) };
+
+    /// <summary>Onde o corpo é largado: em casa; sem casa (despejado, na rua); a meio caminho entre a casa e a borda do mapa.</summary>
+    private static void Put(Left left, string where)
+    {
+        var (world, _, npc, _) = left;
+        if (where == "casa") return;
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        if (where == "sem casa") home.Evict(world.CurrentDate.TotalHours); // o despejo de qualquer morador
+        var at = home.Location;
+        var open = world.Map.Cells.Select(c => c.Coord).Where(c => PlayerGround.At(world, c) is null && Math.Max(Math.Abs(c.X - at.X), Math.Abs(c.Y - at.Y)) is >= 6 and <= 40)
+            .OrderBy(c => Math.Abs(Math.Max(Math.Abs(c.X - at.X), Math.Abs(c.Y - at.Y)) - 10)).ThenBy(c => c.X).ThenBy(c => c.Y).First();
+        npc.ExitBuilding();
+        npc.MoveTo(open, world.CurrentDate.TotalHours);
+    }
+
+    /// <summary>Larga o corpo sem ordem por <paramref name="hours"/> horas; devolve os piores níveis de sede e fome e as horas seguidas no zero.</summary>
+    private (int WorstThirst, int WorstHunger, int ZeroHours) Leave(Left left, int hours, string label)
+    {
+        int worstThirst = 100, worstHunger = 100, zero = 0, worstZero = 0;
+        var trail = new List<string>();
+        for (int h = 0; h < hours && left.Npc.IsAlive; h++)
+        {
+            left.Clock.Run(left.World, 1);
+            long now = left.World.CurrentDate.TotalHours;
+            int thirst = left.Npc.ThirstAt(now), hunger = left.Npc.HungerAt(now);
+            (worstThirst, worstHunger) = (Math.Min(worstThirst, thirst), Math.Min(worstHunger, hunger));
+            zero = thirst == 0 || hunger == 0 ? zero + 1 : 0;
+            worstZero = Math.Max(worstZero, zero);
+            trail.Add($"{h}:{left.Npc.CurrentAction}/{left.Npc.TravelPurpose}/{left.Npc.BodyTask?.Use} s{thirst} f{hunger} n{left.Npc.SleepAt(now)} $ {left.Npc.Wallet.Amount} {left.Npc.CurrentLocation}");
+        }
+        output.WriteLine($"{label}: vivo={left.Npc.IsAlive} saúde={left.Npc.Health} pior sede={worstThirst} pior fome={worstHunger} horas no zero={worstZero}");
+        foreach (var line in trail.TakeLast(left.Npc.IsAlive ? 12 : 80)) output.WriteLine("  " + line);
+        return (worstThirst, worstHunger, worstZero);
+    }
+
+    /// <summary>O aceite da issue: dez dias de mundo sem uma ordem, vivo e alimentado.</summary>
+    [Theory]
+    [Trait("Speed", "Slow")]
+    [InlineData("issue", 690UL, "casa")]
+    [InlineData("issue", 690UL, "sem casa")]
+    [InlineData("issue", 690UL, "caminho")]
+    [InlineData("issue", 691UL, "casa")]
+    [InlineData("issue", 692UL, "casa")]
+    [InlineData("vila-pequena", 3UL, "casa")]
+    [InlineData("vila-pequena", 3UL, "sem casa")]
+    [InlineData("vila-pequena", 3UL, "caminho")]
+    [InlineData("vila-pequena", 8UL, "casa")]
+    [InlineData("sandbox", 11UL, "casa")]
+    [InlineData("sandbox", 11UL, "sem casa")]
+    [InlineData("sandbox", 11UL, "caminho")]
+    public void A_body_left_without_orders_for_ten_days_stays_alive_and_fed(string world, ulong seed, string where)
+    {
+        var left = Load(world, seed);
+        Put(left, where);
+
+        var (_, _, zeroHours) = Leave(left, TenDays, $"{world}/{seed}/{where}");
+
+        Assert.True(left.Npc.IsAlive, $"morreu: {BodyPeril.LossOf(left.World, "alan")?.Text}");
+        Assert.InRange(zeroHours, 0, 12);
+        Assert.Equal("alan", left.Npc.ControllerId);
+        Assert.Null(BodyPeril.LossOf(left.World, "alan"));
+    }
+
+    /// <summary>Quem acaba de chegar, criado pelo jogador, sem casa nem parente: o mesmo aceite.</summary>
+    [Theory]
+    [Trait("Speed", "Slow")]
+    [InlineData("vila-pequena", 3UL)]
+    [InlineData("cidade-media", 2UL)]
+    [InlineData("sandbox", 11UL)]
+    public void A_newcomer_left_without_orders_for_ten_days_stays_alive(string scenario, ulong seed)
+    {
+        var (world, clock, _, service) = Load(scenario, seed);
+        Assert.True(service.Logout(world, "alan").IsSuccess);
+        var city = world.Cities.OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value).First();
+        var made = service.Character(world, "bia", new CharacterSpec(city.Id.Value, Seed: 1));
+        Assert.True(made.IsSuccess, made.Error);
+
+        Leave(new Left(world, clock, made.Value!, service), TenDays, $"recém-chegada {scenario}/{seed}");
+
+        Assert.True(made.Value!.IsAlive, $"morreu: {BodyPeril.LossOf(world, "bia")?.Text}");
+    }
+
+    private static Left Caring()
+    {
+        var left = Issue(690);
+        Put(left, "caminho");
+        long now = left.World.CurrentDate.TotalHours;
+        left.Npc.SetThirst(15, now);
+        left.Npc.SetHunger(90, now);
+        for (int h = 0; h < 6 && !BodyCare.Underway(left.World, left.Npc); h++) left.Clock.Run(left.World, 1);
+        Assert.True(BodyCare.Underway(left.World, left.Npc), $"não começou a se cuidar: {left.Npc.CurrentAction}");
+        return left;
+    }
+
+    /// <summary>Uma ordem no meio do cuidado o para na hora, e a ordem é o que o corpo passa a fazer.</summary>
+    [Theory]
+    [InlineData(ActionType.Work)]
+    [InlineData(ActionType.Idle)]
+    public void An_order_in_the_middle_of_the_care_stops_it_at_once(ActionType order)
+    {
+        var left = Caring();
+        var at = left.Npc.CurrentLocation;
+
+        Assert.True(left.Service.Act(left.World, "alan", order).IsSuccess);
+
+        Assert.Equal(ActionType.Idle, left.Npc.CurrentAction); // largou já, antes de qualquer tick
+        Assert.Equal(order, left.Npc.ControlledAction);
+        Assert.False(BodyCare.Underway(left.World, left.Npc));
+        Assert.Equal(at, left.Npc.CurrentLocation);
+        if (order == ActionType.Idle) return;
+        left.Clock.Run(left.World, 1);
+        Assert.Equal(order, left.Npc.ControlledAction); // o cuidado não a desfaz
+        Assert.False(BodyCare.Underway(left.World, left.Npc));
+    }
+
+    /// <summary>Sem proteção: num mundo sem gota d'água o corpo morre como qualquer um, avisado antes, e a perda diz a causa.</summary>
+    [Fact]
+    public void In_a_world_without_water_the_body_dies_and_the_loss_says_of_thirst()
+    {
+        var left = Issue(690);
+        var (world, clock, npc, _) = left;
+        world.NaturalWaterRules = LivingWorld.Domain.Economy.NaturalWaterRules.Disabled;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        bool warned = false;
+        for (int h = 0; h < 24 * 8 && npc.IsAlive; h++)
+        {
+            foreach (var home in world.Households) home.Withdraw(water, home.Stock.GetValueOrDefault(water));
+            foreach (var place in world.Workplaces) place.Withdraw(water, place.Stock.GetValueOrDefault(water));
+            if (npc.IsAlive && BodyPeril.Of(world, npc) is { } dangers) warned |= dangers.Any(d => d.Id == "thirst" && d.Text.Contains("sede"));
+            clock.Run(world, 1);
+        }
+
+        Assert.False(npc.IsAlive);
+        Assert.True(warned);
+        var loss = BodyPeril.LossOf(world, "alan")!;
+        Assert.Equal((npc.Id.Value, nameof(WorldEventKind.Dehydration), "morreu de sede"), (loss.NpcId, loss.Cause, loss.Text));
+        Assert.Null(BodyPeril.LossOf(world, "outro"));
+    }
+
+    [Fact]
+    public void A_healthy_body_is_in_no_danger_and_the_thirst_line_is_the_one_that_wakes_who_sleeps()
+    {
+        var (world, _, npc, _) = Issue(690);
+        long now = world.CurrentDate.TotalHours;
+        npc.SetHunger(90, now);
+        int line = 100 - world.Players.Time.CriticalNeedDeficit;
+        npc.SetThirst(line + 1, now);
+        Assert.DoesNotContain(BodyPeril.Of(world, npc) ?? [], d => d.Id is "thirst" or "hunger");
+        npc.SetThirst(line, now);
+        Assert.Equal("thirst", Assert.Single(BodyPeril.Of(world, npc)!, d => d.Id != "cold").Id);
+    }
+
+    /// <summary>O cuidado não grava nada novo: o mundo salvo no meio dele reabre igual nos dois formatos e segue igual.</summary>
+    [Fact]
+    public void A_world_saved_in_the_middle_of_the_care_reopens_with_the_same_hash_in_both_formats_and_goes_on_the_same()
+    {
+        var left = Caring();
+        string hash = WorldSnapshot.CanonicalHash(left.World);
+        var reopened = new[] { WorldSnapshot.Deserialize(WorldSnapshot.Serialize(left.World)), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(left.World, out _)) };
+        foreach (var world in reopened) Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+
+        left.Clock.Run(left.World, 12);
+        foreach (var world in reopened)
+        {
+            new WorldClock(ScenarioRunner.DefaultSystems(), sink: new AllEvents()).Run(world, 12);
+            Assert.Equal(WorldSnapshot.CanonicalHash(left.World), WorldSnapshot.CanonicalHash(world));
+        }
+    }
+}

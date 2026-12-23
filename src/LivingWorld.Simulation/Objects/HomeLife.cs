@@ -219,6 +219,17 @@ public static class HomeLife
         return any;
     }
 
+    /// <summary>#908: a casa da pessoa tem um uso que sobe <paramref name="need"/> e ele não está parado. Sem casa, ou sem a peça, falso.</summary>
+    internal static bool HomeServes(WorldState world, Npc npc, string need)
+    {
+        if (world.ObjectCatalog is not { } catalog || HomeOf(world, npc) is not { } home) return false;
+        foreach (var piece in HomeFurniture.Of(home, catalog))
+            if (piece.Spot is not null && catalog.Find(piece.Id) is { Uses: { } uses })
+                foreach (var use in uses)
+                    if (use is { Action: null, Hidden: false } && Raises(use, need)) return !HomeCannotServe(world, npc, need);
+        return false;
+    }
+
     private static bool Raises(ObjectUseDef use, string need)
     {
         foreach (var e in use.Effects)

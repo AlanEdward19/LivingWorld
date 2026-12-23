@@ -72,6 +72,16 @@ Ao sair com o próprio personagem: o texto diz que o tempo parou para ele e o bo
 Ao voltar: o painel da volta (popup, o mundo espera), montado só com o que o motor devolveu. A pausa
 no modo jogador diz quem pausou. Testes: `client/godot/tests/test_player_life.gd`.
 
+## O corpo sem ordem se cuida (#908)
+Conduzido e sem ordem ("à toa"), o corpo decide como um morador quando a sede, a fome ou o sono ficam
+urgentes: a água da casa ou da fonte, a despensa, a compra paga, a cama (`BodyCare`). Não trabalha, não
+conversa, não usa poder nem furta. Começa 10 min de mundo depois da última ordem; uma ordem o para na hora.
+Sem água nem comida ele morre como qualquer um. Onde o catálogo de necessidades o atende pela casa, vale a
+regra do catálogo; sem casa que o atenda, ou preso longe dela, vale esta. Uma ordem que segue em curso
+(Trabalhar, Comer) não é "sem ordem". Nada novo é gravado.
+`GET /players/{id}/time`: `danger` (sede e fome na linha que acorda quem dorme; noite ao relento abaixo de
+zero) e `loss` (de quem, a causa e a frase: "morreu de sede"). O cliente só mostra. Testes: `BodyCare908Tests`.
+
 ## Custo
 Sem jogador nada roda (o ledger é nulo; o evento `news` só existe depois de uma volta). `compare-simulation-cost.sh`
 contra a `feat/gameplay` (831420dd), 3 rodadas alternadas: CPU 2,167 → 2,092 µs/NPC-tick (0,97), alocação

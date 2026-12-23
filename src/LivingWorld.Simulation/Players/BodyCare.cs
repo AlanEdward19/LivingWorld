@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
@@ -11,7 +12,8 @@ namespace LivingWorld.Simulation.Players;
 
 /// <summary>#908: o corpo que o jogador conduz, sem ordem nenhuma, atende a sede, a fome e o sono urgentes pela decisão de qualquer morador (a água da casa ou da
 /// fonte, a despensa, a compra que paga, a cama). Nada o protege: sem água nem comida ele sofre como os outros. Uma ordem do jogador vence e para o cuidado na hora
-/// (<see cref="Yield"/>). Onde o catálogo de necessidades já cuida do corpo (<see cref="CriticalNeeds"/>), a regra continua sendo a de lá. Sem estado novo: o
+/// (<see cref="Yield"/>). Onde o catálogo de necessidades cuida do corpo pelos móveis da casa (<see cref="CriticalNeeds"/>), a regra continua sendo a de lá; quem não tem
+/// casa que o atenda, ou não consegue voltar a ela, segue o caminho de quem não tem casa. Sem estado novo: o
 /// cuidado em curso é a própria ação do corpo com a ordem "à toa", e a última ordem fica no <see cref="Npc.StepReadyAtMs"/> que já existia.</summary>
 public static class BodyCare
 {
@@ -22,7 +24,25 @@ public static class BodyCare
     public static bool Applies(WorldState world, Npc npc) =>
         npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && !CatalogCares(world, npc) && !ControlMechanic.IsPossessed(world, npc);
 
-    private static bool CatalogCares(WorldState world, Npc npc) => npc.ExtraNeeds is not null && CriticalNeeds.RulesOf(world) is not null;
+    /// <summary>O catálogo cuida deste corpo? O livre-arbítrio dele só usa os móveis da própria casa: sem casa, sem a peça que mata a sede e a fome (ou com ela cortada), ou longe
+    /// dela com a sede ou a fome críticas e sem ir a lugar nenhum, ninguém o atendia e ele morria de sede. Com o livre-arbítrio desligado, quem decide é o jogador.</summary>
+    private static bool CatalogCares(WorldState world, Npc npc)
+    {
+        if (npc.ExtraNeeds is null || CriticalNeeds.RulesOf(world) is not { } rules) return false;
+        if (!CriticalNeeds.FreeWill(world, npc)) return true;
+        return HomeLife.HomeServes(world, npc, "thirst") && HomeLife.HomeServes(world, npc, "hunger") && !Stranded(world, npc, rules);
+    }
+
+    private static bool Stranded(WorldState world, Npc npc, NeedCritical rules)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        return (LongBelow(npc.ThirstNeed, rules, "thirst", now) || LongBelow(npc.HungerNeed, rules, "hunger", now))
+            && PlayerTasks.Of(world, npc) is null && !CriticalNeeds.AtHomeNow(world, npc);
+    }
+
+    /// <summary>A necessidade cruzou a linha crítica do catálogo há mais de uma hora: o cuidado dele já teve a vez e não a atendeu.</summary>
+    private static bool LongBelow(LazyNeed need, NeedCritical rules, string id, long nowMs) =>
+        rules.Below.TryGetValue(id, out var line) && need.ValueAtMs(nowMs) < line - need.DecayRatePerHour;
 
     /// <summary>O cuidado está em curso: sem ordem, o corpo faz (ou vai fazer) algo que só o cuidado começa.</summary>
     public static bool Underway(WorldState world, Npc npc) => IsCare(npc.CurrentAction) && Applies(world, npc);
