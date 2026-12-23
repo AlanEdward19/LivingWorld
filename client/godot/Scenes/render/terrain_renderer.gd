@@ -13,6 +13,9 @@ const TERRAIN_COLORS: Array[Color] = [
 	Color("6aa84f"), Color("c9b777"), Color("7a8a5a"), Color("8a8f98"), Color("4a7fa8"), Color("a67c52"),
 ]
 
+signal land_drawn(colors: PackedColorArray, nx: int, ny: int, rect: Rect2) ## #540: chão novo na cena (o horizonte continua a borda dele)
+signal season_drawn(tint: Array) ## #540: a estação do chão mudou
+
 var store
 var terrain_root: Node3D
 var scenery
@@ -175,6 +178,9 @@ func _attach(made: Dictionary) -> void:
 		scenery.apply_trees(trees_state)
 	_season_key = "-"
 	_cut_signature = ""
+	if not _surface.is_empty():
+		land_drawn.emit(_surface.colors, _surface.nx, _surface.ny,
+			Rect2(Vector2(_surface.lo) * Grid.CELL, Vector2(_surface.nx - 1, _surface.ny - 1) * Grid.CELL))
 	apply_season(store.climate)
 
 
@@ -254,6 +260,7 @@ func apply_season(climate: Dictionary) -> void:
 	tint = Surface.season_tint(climate)
 	ground_material.set_shader_parameter("tint_scale", tint[0])
 	ground_material.set_shader_parameter("tint_offset", tint[1])
+	season_drawn.emit(tint)
 	if water != null:
 		water.apply_climate(climate)
 	if scenery != null:

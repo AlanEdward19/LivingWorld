@@ -13,6 +13,8 @@ const Site := preload("res://Scenes/render/work_site.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const Forms := preload("res://Scenes/render/house_forms.gd")
+const NpcLook := preload("res://Scenes/npc_look.gd")
 
 const MATERIAL_WALL_STONE := 0
 const MATERIAL_WALL_WOOD := 1
@@ -487,8 +489,15 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var floors: int = info.floors
 	var height: float = floors * Grid.floor_height()
 	var cells := {}
+	var min_cell := Vector2i(1 << 20, 1 << 20)
+	var max_cell := Vector2i(-(1 << 20), -(1 << 20))
 	for entry in info.footprint:
-		cells[info.cell + entry.cell] = entry.material
+		var at: Vector2i = info.cell + entry.cell
+		cells[at] = entry.material
+		min_cell = Vector2i(mini(min_cell.x, at.x), mini(min_cell.y, at.y))
+		max_cell = Vector2i(maxi(max_cell.x, at.x), maxi(max_cell.y, at.y))
+	var span := max_cell - min_cell + Vector2i.ONE
+	var rectangular: bool = cells.size() == span.x * span.y
 	var form := Dress.body_of(state) # AD-188: corpo pela função; AD-189: a luz das janelas é o `lit` do motor
 	var roof_color: Color = ROOF_COLORS[info.type % ROOF_COLORS.size()] if info.type >= 0 else ROOF_COLORS[0]
 	if form.roof != null:
@@ -497,21 +506,26 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var door := _shared_flat(Color("3b2a20"))
 	var step := _shared_flat(Color("8d8579"))
 	var wall_materials := {}
+	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma e de cor; o resto, a cor da função
+	var made := {} # #540: a forma do telhado e das paredes (vazio = planta recortada: uma pirâmide por célula)
+	if rectangular:
+		var shape_name := Forms.pick(int(info.id), String(form.style), info.type == -1, cells.size(), floors, NpcLook.era)
+		made = Forms.shape(shape_name, span, floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id))
+		if home:
+			roof_color = Forms.toned(made.roof, int(info.id), 1)
 	for key in WALL_COLORS:
 		wall_materials[key] = _shared_flat(WALL_COLORS[key] if form.wall == null else Palette.muted(Color(WALL_COLORS[key]).lerp(Color(form.wall), 0.55)))
+		if home and not made.is_empty():
+			wall_materials[key] = _shared_flat(Forms.wall_color(made.finish, WALL_COLORS[key], key == 0, int(info.id)))
 	var windows: Array = []
-	var min_cell := Vector2i(1 << 20, 1 << 20)
-	var max_cell := Vector2i(-(1 << 20), -(1 << 20))
 	var door_at := Vector3.INF
 	var door_out := Vector3(0, 0, 1)
 	var solid: Array = [] # #229/#226: painéis finos de parede (sem a porta): o que o corpo do jogador não atravessa
 	var walls: Array = [] # AD-197s2: as caixas sólidas das células de parede (a câmera do jogador fica no cômodo, fora delas)
 	var legacy: bool = info.get("walls", []).is_empty() # #226: sem arestas do motor (servidor antigo, placeholder), a parede é a célula de material de parede
 	for cell in cells:
-		min_cell = Vector2i(mini(min_cell.x, cell.x), mini(min_cell.y, cell.y))
-		max_cell = Vector2i(maxi(max_cell.x, cell.x), maxi(max_cell.y, cell.y))
 		if not legacy:
-			continue
+			break
 		var material: int = cells[cell]
 		match material:
 			MATERIAL_WALL_STONE, MATERIAL_WALL_WOOD:
@@ -554,7 +568,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			var rect: Rect2 = panel.rect
 			solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
 	else:
-		var edged := _edge_walls(root, info, cells, height, wall_materials, trim, door, step, window_material, windows, walls, solid)
+		var edged := _edge_walls(root, info, cells, height, wall_materials, trim, door, step, window_material, windows, walls, solid, made, min_cell, home)
 		if edged.door_at != Vector3.INF:
 			door_at = edged.door_at
 			door_out = edged.door_out
@@ -566,22 +580,9 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 		windows[i].material_override = window_material
 	root.set_meta("windows", windows)
 	root.set_meta("lit", lit > 0)
-	var span := max_cell - min_cell + Vector2i.ONE
-	var rectangular: bool = cells.size() == span.x * span.y
 	var roof := _shared_flat(roof_color)
 	if rectangular:
-		var prism := PrismMesh.new()
-		var along_x := span.x >= span.y
-		var eave := Grid.units(ROOF_EAVE_M) # AD-197s3: beiral em metros do motor (a câmera do jogador usa a mesma casca)
-		prism.size = Vector3((span.x if along_x else span.y) + eave * 2.0, float(form.pitch), (span.y if along_x else span.x) + eave * 2.0)
-		var ridge := MeshInstance3D.new()
-		ridge.mesh = prism
-		ridge.material_override = roof
-		ridge.name = "Roof"
-		ridge.position = Vector3(min_cell.x + span.x / 2.0, height + float(form.pitch) / 2.0, min_cell.y + span.y / 2.0)
-		if not along_x:
-			ridge.rotation.y = PI / 2.0
-		root.add_child(ridge)
+		_roof(root, made, min_cell, roof, wall_materials[_main_wall(info, cells)], legacy)
 	else:
 		for cell in cells:
 			var pyramid := CylinderMesh.new()
@@ -598,8 +599,9 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			root.add_child(node)
 	if info.type == -1:
 		var chimney_cell: Vector2i = min_cell
-		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.to_world(chimney_cell, height + Dress.u(0.55)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")))
-		var chimney_top := Grid.to_world(chimney_cell, height + Dress.u(0.95)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
+		var foot := _roof_y(made, min_cell, Vector2(chimney_cell) + Vector2(0.5, 0.5), height) # #540: a chaminé sai do telhado desta casa
+		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.to_world(chimney_cell, foot + Dress.u(0.25)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")))
+		var chimney_top := Grid.to_world(chimney_cell, foot + Dress.u(0.65)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
 		root.set_meta("chimneys", PackedVector3Array([chimney_top])) # #527: mesclado, a fumaça é a do lote do quadrado
 		if not merged:
 			root.add_child(_smoke(chimney_top))
@@ -611,7 +613,8 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 		if info.type == -1 and Dress.style_of(state) == "dwelling":
 			dress_state = state.duplicate()
 			dress_state.function = "" # a casa padrão já tem chaminé com fumaça
-		Dress.dress(root, dress_state, Vector3(min_cell.x + 0.5, height, min_cell.y + 0.5), door_at, door_out, height,
+		var foot := _roof_y(made, min_cell, Vector2(min_cell) + Vector2(0.5, 0.5), height)
+		Dress.dress(root, dress_state, Vector3(min_cell.x + 0.5, foot, min_cell.y + 0.5), door_at, door_out, height,
 			LampPosts.free_runs(cells, door_at, door_out, root.get_meta("lamp_posts", PackedVector2Array())))
 		var dress := root.get_node_or_null("Dress") as Node3D
 		if dress != null: # #669: onde os enfeites de chão estão (o índice `posts` e a gravação)
@@ -631,7 +634,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	root.set_meta("walls", walls)
 	root.set_meta("solid", solid)
 	# AD-197s: a casca que a câmera não toca: o beiral do telhado (0,2 de cada lado) e a cumeeira (acima da caixa nos telhados altos)
-	var roof_top: float = height + (float(form.pitch) if rectangular else 0.62)
+	var roof_top: float = (float(made.wall_top) + float(made.rise) + float(made.thick) * 2.4) if rectangular else height + 0.62
 	var eave_shell := Grid.units(ROOF_EAVE_M)
 	root.set_meta("shell", AABB(Vector3(min_cell.x - eave_shell, 0, min_cell.y - eave_shell), Vector3(span.x + eave_shell * 2.0, maxf(height + Dress.u(0.9), roof_top + Dress.u(0.1)), span.y + eave_shell * 2.0)))
 	return root
@@ -640,9 +643,13 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 ## #226: a parede de fora desenhada onde o motor diz (uma por aresta da borda, painel fino rente à borda por dentro) e a porta no vão que o motor
 ## deixa aberto (verga, laterais e folha). Devolve onde a porta abre ({door_at, door_out}; INF sem porta). Preenche `windows`, `walls` e `solid`.
 func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: float, wall_materials: Dictionary, trim: Material, door: Material,
-		step: Material, window_mat: Material, windows: Array, walls: Array, solid: Array) -> Dictionary:
+		step: Material, window_mat: Material, windows: Array, walls: Array, solid: Array, made: Dictionary, corner: Vector2i, home: bool) -> Dictionary:
 	var floors: int = info.floors
 	var found := {"door_at": Vector3.INF, "door_out": Vector3(0, 0, 1)}
+	var wall_top: float = made.get("wall_top", height) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
+	var finish: String = made.get("finish", "plain") if home else "plain"
+	var beam: Material = _shared_flat(Forms.TIMBER) if finish == "timber" else trim
+	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id))) if finish in ["planks", "plaster"] else null
 	for panel in WallPanels.panels(info.walls, cells, info.cell):
 		var rect: Rect2 = panel.rect
 		var center := Vector3(rect.get_center().x * Grid.CELL, 0.0, rect.get_center().y * Grid.CELL)
@@ -652,19 +659,38 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		var size := Vector3(rect.size.x * Grid.CELL, height, rect.size.y * Grid.CELL)
 		walls.append(AABB(Vector3(rect.position.x * Grid.CELL, 0, rect.position.y * Grid.CELL), size))
 		solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
-		_box(root, size, center + Vector3(0, height / 2.0, 0), wall_materials.get(material, wall_materials[0]))
+		_box(root, Vector3(size.x, wall_top, size.z), center + Vector3(0, wall_top / 2.0, 0), wall_materials.get(material, wall_materials[0]))
 		_box(root, Vector3(size.x + 0.04, 0.12, size.z + 0.04), center + Vector3(0, 0.06, 0), trim) # rodapé
 		for level in range(1, floors):
-			_box(root, Vector3(size.x + 0.03, 0.07, size.z + 0.03), center + Vector3(0, level * Grid.floor_height(), 0), trim) # friso entre andares
+			if finish != "modern" and level * Grid.floor_height() < wall_top - 0.1:
+				_box(root, Vector3(size.x + 0.03, 0.07, size.z + 0.03), center + Vector3(0, level * Grid.floor_height(), 0), beam) # friso entre andares
 		if outward == Vector2i.ZERO:
 			continue
 		var face := Vector3(outward.x, 0, outward.y)
 		var thickness: float = size.x if outward.x != 0 else size.z
+		var along := Vector3(absf(face.z), 0, absf(face.x))
+		if finish == "timber" and material != 0: # enxaimel: o esteio na emenda dos painéis e a viga do beiral
+			var post_at := center + face * (thickness / 2.0 - 0.025) + Vector3(0, wall_top / 2.0, 0)
+			var reach := along * (size.x + size.z - thickness) / 2.0
+			_box(root, Vector3(0.09, wall_top, 0.09), post_at - reach, beam)
+			if not cells.has(inner + Vector2i(int(along.x), int(along.z))): # a última da fachada fecha o canto
+				_box(root, Vector3(0.09, wall_top, 0.09), post_at + reach, beam)
+			_box(root, Vector3(size.x + 0.03, 0.1, size.z + 0.03), center + Vector3(0, wall_top - 0.05, 0), beam)
+		var on_gable: bool = not made.is_empty() and (outward.x != 0) == bool(made.axis_x)
+		var v := 0.0 if made.is_empty() else (center.z - corner.y - float(made.span) / 2.0 if made.axis_x else float(made.span) / 2.0 - (center.x - corner.x))
 		for level in floors:
-			if Scenery.cell_hash(inner, level * 4 + DIRS.find(outward) + 11) < 0.5:
-				var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
+			var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
+			var lintel_y := level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane
+			var attic := lintel_y > wall_top # #540: o andar do sótão só tem janela na empena, onde ela cabe sob o telhado
+			if attic and (not on_gable or minf(Forms.wall_reach(made, true, v - pane * 0.5), Forms.wall_reach(made, true, v + pane * 0.5)) < lintel_y + 0.08):
+				continue
+			if (attic and absf(v) <= 0.55) or Scenery.cell_hash(inner, level * 4 + DIRS.find(outward) + 11) < 0.5:
+				if shutter != null and not attic: # venezianas abertas dos dois lados
+					for side: float in [-1.0, 1.0]:
+						_box(root, along * pane * 0.42 + Vector3(0, pane * 1.08, 0) + face.abs() * 0.05,
+							center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + 0.01) + along * side * pane * 0.74, shutter)
 				var window := _box(root, Vector3(pane if outward.x == 0 else 0.04, pane, pane if outward.y == 0 else 0.04),
-					center + Vector3(0, level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane / 2.0, 0) + face * (thickness / 2.0 + 0.005), window_mat)
+					center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + (0.012 if attic else 0.005)), window_mat)
 				window.name = "Window"
 				windows.append(window)
 	for opening in WallPanels.openings(info.doors, cells, info.cell):
@@ -680,9 +706,17 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		var along := Vector3(absf(face.z), 0, absf(face.x)) # eixo do vão
 		var open_w := span.size.x * Grid.CELL if outward.y != 0 else span.size.y * Grid.CELL
 		var depth := span.size.y * Grid.CELL if outward.y != 0 else span.size.x * Grid.CELL
-		var wall_material: Material = wall_materials[0]
-		_box(root, Vector3(open_w if outward.y != 0 else depth, height - door_h, depth if outward.y != 0 else open_w),
-			middle + Vector3(0, door_h + (height - door_h) / 2.0, 0), wall_material).name = "Lintel" # verga: a parede acima da porta
+		var wall_material: Material = wall_materials[_main_wall(info, cells)] # #540: a parede acima da porta é da mesma cor da vizinha (era sempre pedra)
+		_box(root, Vector3(open_w if outward.y != 0 else depth, wall_top - door_h, depth if outward.y != 0 else open_w),
+			middle + Vector3(0, door_h + (wall_top - door_h) / 2.0, 0), wall_material).name = "Lintel" # verga: a parede acima da porta
+		for level in range(1, floors):
+			var y := level * Grid.floor_height()
+			if finish != "modern" and y < wall_top - 0.1 and y > door_h: # #540: o friso passa por cima da porta (era cortado no vão)
+				_box(root, along * (open_w + 0.03) + face.abs() * (depth + 0.03) + Vector3(0, 0.07, 0), middle + Vector3(0, y, 0), beam)
+		if finish == "timber" and _main_wall(info, cells) != 0:
+			_box(root, along * (open_w + 0.03) + face.abs() * (depth + 0.03) + Vector3(0, 0.1, 0), middle + Vector3(0, wall_top - 0.05, 0), beam)
+			for end: float in [-1.0, 1.0]: # os esteios da porta
+				_box(root, Vector3(0.09, wall_top, 0.09), middle + along * end * (open_w / 2.0) + face * (depth / 2.0 - 0.025) + Vector3(0, wall_top / 2.0, 0), beam)
 		var side := (open_w - door_w) / 2.0
 		if side > 0.01:
 			for lateral in [-1.0, 1.0]:
@@ -696,6 +730,53 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		_box(root, Vector3(0.9 if outward.x == 0 else 0.3, 0.06, 0.9 if outward.y == 0 else 0.3), Grid.to_world(cell, 0.03) + face * 0.78, step)
 		_lamp_post(root, LampPosts.spot(cell, face, cells)) # #636: encostado na fachada, fora da porta e da calçada
 	return found
+
+
+## #540: o material da maior parte da parede (motor: `material` de cada aresta; sem arestas, o das células).
+static func _main_wall(info: Dictionary, cells: Dictionary) -> int:
+	var count := {}
+	for wall in info.get("walls", []):
+		count[int(wall.get("material", 0))] = int(count.get(int(wall.get("material", 0)), 0)) + 1
+	if count.is_empty():
+		for cell in cells:
+			count[cells[cell]] = int(count.get(cells[cell], 0)) + 1
+	return MATERIAL_WALL_WOOD if int(count.get(MATERIAL_WALL_WOOD, 0)) > int(count.get(MATERIAL_WALL_STONE, 0)) else MATERIAL_WALL_STONE
+
+
+## #540: o telhado (nó `Roof`) e a empena (`RoofGable`: cor da parede, mas abre e fica translúcida junto com o telhado).
+func _roof(root: Node3D, made: Dictionary, corner: Vector2i, roof: Material, wall: Material, legacy: bool) -> void:
+	var shapes := Forms.meshes(made)
+	var span := Vector2(made.along, made.span) if made.axis_x else Vector2(made.span, made.along)
+	for part: Array in [["Roof", shapes.roof, roof], ["RoofGable", shapes.gable, wall]]:
+		if part[1] == null:
+			continue
+		var node := MeshInstance3D.new()
+		node.name = part[0]
+		node.mesh = part[1]
+		node.material_override = part[2]
+		node.position = Vector3(corner.x + span.x / 2.0, made.wall_top, corner.y + span.y / 2.0)
+		if not made.axis_x:
+			node.rotation.y = -PI / 2.0 # leva o eixo x da malha ao z do mundo e o vão (z) a -x: o mesmo sinal que `_roof_y` usa
+		root.add_child(node)
+	if legacy or made.finish != "timber" or shapes.gable == null:
+		return
+	var beam := _shared_flat(Forms.TIMBER) # enxaimel na empena: o tirante a meia altura
+	for side: float in [-1.0, 1.0]:
+		var y: float = float(made.rise) * 0.45
+		var reach := Forms.width_at(made, y)
+		var at := Vector2(side * (float(made.along) / 2.0 + 0.005), 0.0)
+		var bar := _box(root, Vector3(0.05, 0.09, reach) if made.axis_x else Vector3(reach, 0.09, 0.05),
+			Vector3(corner.x + span.x / 2.0, float(made.wall_top) + y, corner.y + span.y / 2.0) + (Vector3(at.x, 0, 0) if made.axis_x else Vector3(0, 0, at.x)), beam)
+		bar.name = "RoofBeam"
+
+
+## A altura da face de cima do telhado num ponto da planta (chaminé e enfeite de telhado nascem dela); sem forma, a da parede.
+static func _roof_y(made: Dictionary, corner: Vector2i, point: Vector2, height: float) -> float:
+	if made.is_empty():
+		return height
+	var size := Vector2(made.along, made.span) if made.axis_x else Vector2(made.span, made.along)
+	var from := point - Vector2(corner) - size / 2.0
+	return float(made.wall_top) + float(made.thick) * 0.5 + (Forms.roof_at(made, from.x, from.y) if made.axis_x else Forms.roof_at(made, from.y, -from.x))
 
 
 ## #527: poste e lâmpada com malha compartilhada e poucas faces (a esfera padrão tinha 64x32 segmentos: 2 mil vértices numa lâmpada

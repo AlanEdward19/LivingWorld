@@ -1,6 +1,10 @@
 extends Node3D
-## Vida no céu: sombras de nuvens que passam devagar sobre o mundo (as nuvens em si não são desenhadas,
-## para não tapar a vista isométrica). Só apresentação.
+## Vida no céu: sombras de nuvens que passam devagar sobre o mundo (essas nuvens não são desenhadas, para não tapar a vista
+## isométrica) e o céu e o horizonte de fundo (#540, `render/sky_backdrop.gd`), cujas nuvens andam com o vento do motor. Só apresentação.
+
+const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
+const Look := preload("res://Scenes/render/weather_look.gd")
+const DRIFT := 0.0012 ## quanto o desenho das nuvens anda por segundo com brisa
 
 const CLOUD_COUNT := 9
 const HEIGHT := 14.0
@@ -9,6 +13,20 @@ var map_size := Vector2(30, 30)
 var clouds: Array[Node3D] = []
 var speed := 0.35
 var paused := false ## simulação pausada: as nuvens também param
+var backdrop: Backdrop
+var wind := Vector2(0.35, 0.0) ## para onde as nuvens do céu vão (vento do motor; sem direção dele, a brisa de sempre)
+var _drift := Vector2.ZERO
+
+
+func _init() -> void:
+	backdrop = Backdrop.new()
+	add_child(backdrop)
+
+
+## #540: o vento do motor empurra as nuvens do céu.
+func set_weather(weather: Dictionary) -> void:
+	var push := Look.wind_push(weather)
+	wind = push * 3.0 if push.length() > 0.02 else Vector2(0.35, 0.0)
 
 
 func build(p_map_size: Vector2) -> void:
@@ -40,6 +58,8 @@ func build(p_map_size: Vector2) -> void:
 func advance(delta: float) -> void:
 	if paused:
 		return
+	_drift -= wind * DRIFT * delta # a folha de nuvens anda para o lado do vento
+	backdrop.set_drift(_drift)
 	for cloud in clouds:
 		cloud.position.x += speed * delta
 		if cloud.position.x > map_size.x * 1.3:
