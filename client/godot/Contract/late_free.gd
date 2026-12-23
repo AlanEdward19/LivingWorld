@@ -42,6 +42,12 @@ static func _flush() -> void:
 		_arm(Engine.get_main_loop() as SceneTree) # volta no próximo quadro para recolher a tarefa
 
 
+## #575: recolhe uma tarefa que ninguém mais espera (uma leitura cancelada): o dono sai na hora e ela é unida quando acabar.
+static func adopt(task: int) -> void:
+	_tasks.append(task)
+	_arm(Engine.get_main_loop() as SceneTree)
+
+
 ## #536/#542: ao fechar (o transporte sai da árvore), une as solturas em andamento: nenhum fio segue soltando enquanto o Godot desliga.
 static func join() -> void:
 	for id in _tasks:
