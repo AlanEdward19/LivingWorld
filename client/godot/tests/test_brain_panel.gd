@@ -62,6 +62,24 @@ func test_selecting_a_decision_draws_the_fixture_counts_and_highlights_the_winne
 	panel.free()
 
 
+func test_a_talk_shows_who_with_in_the_timeline_and_in_the_decision() -> void:
+	# #144: `with` só vem quando o motor anotou com quem a pessoa conversou; o Id chega como número ou como {"value": n}.
+	var bare := Fx.trace_entry(10, 4)
+	var talked := Fx.trace_entry(20, 4)
+	talked["with"] = {"value": 9}
+	var transport := FakeTransport.new()
+	transport.on("GET /npcs/7", Fx.npc_inspect([bare, talked]))
+	var panel := _panel(transport)
+	panel.name_of = func(id: int) -> String: return "Ana" if id == 9 else "?"
+	await panel.open(7)
+
+	check("Conversar com Ana" in panel.timeline.get_item_text(0), "com quem: " + panel.timeline.get_item_text(0))
+	check(not (" com " in panel.timeline.get_item_text(1)), "sem parceiro anotado, só a ação: " + panel.timeline.get_item_text(1))
+	eq(panel.talk_with({"with": 9}), " com Ana", "Id como número")
+	eq(panel.talk_with({"with": null}), "", "nulo não inventa ninguém")
+	panel.free()
+
+
 func test_empty_trace_shows_message_and_no_flow_nodes() -> void:
 	var transport := FakeTransport.new()
 	transport.on("GET /npcs/7", Fx.npc_inspect([]))

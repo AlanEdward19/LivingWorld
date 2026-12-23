@@ -43,6 +43,11 @@ avança o mesmo mundo só até a etapa pedida, em vez de um `Lazy` que simula o 
 Teste do gate de rotina que passa de ~2 s ganha `[Trait("Speed", "Slow")]`: a classe começa primeiro (sem cauda) e o
 teste sai do `test.sh --fast`; o `verify.sh` roda todos. Medidas e pontos quentes: `docs/harness-speed.md`.
 
+## Número exato do mundo (#583)
+Teste que compara com um valor gravado da trajetória (golden, `tests/baselines/`) e fica fora do gate de rotina ganha
+`[Trait("Baseline", "World")]` se roda em segundos: `scripts/world-baselines.sh` o confere em todo PR. PR que muda o mundo regrava
+com `scripts/refresh-world-hashes.sh` **depois** de juntar a `main` e diz por que mudou; dois PRs somados dão um terceiro mundo.
+
 ## Nunca
 - Testar contra LLM real no gate. Provider real fica atrás de flag, fora do `verify.sh`.
 - `Assert.True(true)` disfarçado: teste que passaria com o código deletado.
