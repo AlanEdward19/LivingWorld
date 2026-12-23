@@ -185,8 +185,10 @@ public sealed class GaleTests
                 var pose = PlayerGround.PoseOf(world, npc);
                 if (last.TryGetValue(npc.Id.Value, out var was) && was.Outside)
                 {
-                    double meters = Math.Sqrt(Math.Pow(pose.X - was.Pose.X, 2) + Math.Pow(pose.Y - was.Pose.Y, 2)) * WorldScale.CellMeters;
-                    bool arrived = was.To is { } to && npc.CurrentLocation == to; // a porta e, dela, o lugar no piso
+                    double Meters(CellCoord to) => Math.Sqrt(Math.Pow(to.X - was.Pose.X, 2) + Math.Pow(to.Y - was.Pose.Y, 2)) * WorldScale.CellMeters;
+                    double meters = Meters(pose);
+                    bool arrived = was.To is { } to && npc.CurrentLocation == to // a porta e, dela, o lugar no piso
+                        || npc.Interior is not null && Meters(npc.CurrentLocation) <= MaxMps * Step / 1000; // ou outra porta a um passo de onde o corpo estava
                     if (world.CurrentDate.MillisecondOfHour == 0 && was.To is not null && !arrived && npc.TravelLegTo != was.To) caught++;
                     if (!arrived && meters > MaxMps * Step / 1000) jumps.Add($"{(begins ? "começo" : "fim")} {s} s, pessoa {npc.Id.Value} ({npc.CurrentAction}): {meters:F0} m");
                 }
