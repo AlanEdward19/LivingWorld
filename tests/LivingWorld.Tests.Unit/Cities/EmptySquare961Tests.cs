@@ -12,7 +12,7 @@ public class EmptySquare961Tests
 {
     private const long Minute = 60_000L;
 
-    /// <summary>As 12 sementes da issue, 56 dias: antes 7 voltas para casa em menos de 15 min depois de chegar ao largo (3 na semente 3), hoje nenhuma. As idas seguem: 1306 antes, 1275 hoje.</summary>
+    /// <summary>As 12 sementes da issue, 56 dias: antes 7 voltas para casa em menos de 15 min depois de chegar ao largo (3 na semente 3), hoje uma, na 10. As idas seguem: 1306 antes, 1261 hoje.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void Over_twelve_seeds_nobody_goes_to_the_square_to_come_straight_back()
