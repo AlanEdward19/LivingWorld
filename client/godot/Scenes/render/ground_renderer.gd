@@ -308,7 +308,7 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 	var color: Color = _season(Color(style.color) * shade, true) if ground == "" \
 		else WeatherLook.ground_tint(Color(style.color) * shade, ground, float(style.road.get("snow_cm", 0.0)))
 	color.a = 1.0
-	var center := Grid.to_world(cell, ROAD_Y)
+	var center := Grid.flat(cell, ROAD_Y)
 	center += Vector3(Scenery.cell_hash(cell, 1) - 0.5, 0, Scenery.cell_hash(cell, 2) - 0.5) * 2.0 * jitter
 	var turn := (Scenery.cell_hash(cell, 3) - 0.5) * jitter * 4.0
 	_piece(center, Vector3(w, 0.02, w), color, turn)
@@ -320,7 +320,7 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 			var other := w if not drawn_roads.has(next) else minf(w, float(_shown.get(next, [w])[0]))
 			_arm(center, cell, dir, other, color, ROAD_Y)
 		if _trodden_block(cell): # #673: chão pisado em bloco: o miolo entre quatro trilhas também é terra, não um ladrilho de capim
-			_piece(Grid.to_world(cell, ROAD_Y - 0.003) + Vector3(0.5, 0, 0.5), Vector3(1.0, 0.02, 1.0), color)
+			_piece(Grid.flat(cell, ROAD_Y - 0.003) + Vector3(0.5, 0, 0.5), Vector3(1.0, 0.02, 1.0), color)
 	Pieces.surface_detail(_add, cell, center, style)
 	Pieces.puddles(_add, cell, center, w, WeatherLook.puddles(ground))
 	if not style.work.is_empty():
@@ -340,7 +340,7 @@ func _trodden_block(cell: Vector2i) -> bool:
 
 ## Braço do centro da célula até a borda na direção `dir` (rua ou caminho contínuo de uma célula à outra).
 func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: Color, y: float) -> void:
-	var edge := Grid.to_world(cell, y) + Vector3(dir.x, 0, dir.y) * 0.5
+	var edge := Grid.flat(cell, y) + Vector3(dir.x, 0, dir.y) * 0.5
 	var mid := (center + edge) / 2.0
 	var length := maxf(absf(edge.x - center.x) if dir.x != 0 else absf(edge.z - center.z), 0.05) + width * 0.25
 	var size := Vector3(length, 0.02, width) if dir.x != 0 else Vector3(width, 0.02, length)
@@ -413,7 +413,7 @@ func _lot(building: Dictionary) -> void:
 		if _in_water(cell):
 			_lots_pass.fords = true
 		else:
-			_piece(Grid.to_world(cell, CROFT_Y), Vector3(0.98, 0.016, 0.98), _season(Style.CROFT_COLOR * (0.92 + Scenery.cell_hash(cell, 7) * 0.14), false))
+			_piece(Grid.flat(cell, CROFT_Y), Vector3(0.98, 0.016, 0.98), _season(Style.CROFT_COLOR * (0.92 + Scenery.cell_hash(cell, 7) * 0.14), false))
 		for dir in DIRS:
 			var next: Vector2i = cell + dir
 			if not croft.has(next) and not footprint.has(next) and not path.has(next):
@@ -423,7 +423,7 @@ func _lot(building: Dictionary) -> void:
 		if _in_water(cell):
 			_lots_pass.fords = true
 			continue
-		var center := Grid.to_world(cell, PATH_Y)
+		var center := Grid.flat(cell, PATH_Y)
 		_piece(center, Vector3(0.34, 0.02, 0.34), _season(Style.PATH_COLOR, true))
 		for dir in DIRS:
 			var next: Vector2i = cell + dir
@@ -435,7 +435,7 @@ func _lot(building: Dictionary) -> void:
 ## Cerca de varas no lado `dir` da célula: dois postes e duas travessas.
 func _fence(cell: Vector2i, dir: Vector2i) -> void:
 	_lots_pass.fences[cell] = int(_lots_pass.fences.get(cell, 0)) | (1 << DIRS.find(dir))
-	var edge := Grid.to_world(cell) + Vector3(dir.x, 0, dir.y) * SwingRoom.FENCE_AT
+	var edge := Grid.flat(cell) + Vector3(dir.x, 0, dir.y) * SwingRoom.FENCE_AT
 	var along := Vector3(absf(dir.y), 0, absf(dir.x))
 	for rail in [0.16, 0.32]:
 		_piece(edge + Vector3(0, rail, 0), along * 0.94 + Vector3(0.035, 0.035, 0.035) * (Vector3.ONE - along), FENCE_COLOR)
@@ -448,13 +448,20 @@ func _season(color: Color, paved: bool) -> Color:
 	return Season.ground(color, store.climate, paved) if store != null and not heat else color
 
 
+## `at` com a altura ACIMA do chão: com relevo (#308), a peça sobe com ele e se deita na encosta (o cisalhamento mantém a planta na grade).
 func _piece(at: Vector3, size: Vector3, color: Color, turn := 0.0) -> void:
 	var basis := Basis(Vector3.UP, turn) * Basis.from_scale(size) if turn != 0.0 else Basis.from_scale(size)
-	_pieces.append([Transform3D(basis, at), color])
+	_pieces.append([_laid(basis, at), color])
 
 
 func _piece_flat(at: Vector3, size: Vector3, color: Color) -> void:
-	_pieces.append([Transform3D(Basis.from_scale(size), at), color])
+	_pieces.append([_laid(Basis.from_scale(size), at), color])
+
+
+func _laid(basis: Basis, at: Vector3) -> Transform3D:
+	if not Grid.hilly():
+		return Transform3D(basis, at)
+	return Transform3D(Grid.laid(basis, at), Grid.on_ground(at, at.y + Grid.tilt_at(at.x, at.z).y))
 
 
 func _flush(node: MultiMeshInstance3D) -> int:

@@ -266,6 +266,10 @@ app.MapGet("/world/info", () =>
 // #243: as árvores cortadas (em parte ou até o toco), com a madeira de cada uma: o cliente desenha o estado do motor
 app.MapGet("/world/trees", () => Results.Ok(playerGateway.Trees()));
 
+// #308 (ADR-0072): o relevo e o subsolo do mapa (alturas, rocha à mostra, grutas), as minas abertas e o corte do chão de uma célula
+LivingWorld.Api.World.ReliefEndpoints.MapReliefEndpoints(app, worldHost, savedWorlds.Gate,
+    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>());
+
 app.MapGet("/world/calendar", () =>
 {
     var calendar = worldHost.Current.CurrentDate.Calendar;

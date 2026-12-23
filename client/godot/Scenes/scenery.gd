@@ -108,8 +108,15 @@ static func tree_transforms(cell: Vector2i, foot: Vector3) -> Array:
 	return [trunk, crown]
 
 
+## O pé da árvore ou da pedra: o lugar sorteado na célula, na altura do chão dali (#308: a encosta).
+static func _foot_of(cell: Vector2i, jitter: Vector3) -> Vector3:
+	var at := Grid.flat(cell) + jitter
+	return Grid.on_ground(at) if Grid.hilly() else at
+
+
 ## `terrain`: Vector2i -> id; `rivers`: Vector2i -> true; `cities`: Array[Rect2i] (sem árvores dentro).
-func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
+## `treeless` (#308): por célula do mapa de `width`, 1 onde o motor diz que a encosta não sustenta árvore; vazio no mundo plano.
+func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := PackedByteArray(), width := 0) -> void:
 	for child in get_children():
 		child.free()
 	var trunks: Array = []
@@ -135,15 +142,17 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 		var roll := cell_hash(cell)
 		var jitter := Vector3((cell_hash(cell, 1) - 0.5) * TREE_JITTER, 0, (cell_hash(cell, 2) - 0.5) * TREE_JITTER)
 		if roll < TREE_CHANCE:
+			if width > 0 and treeless[cell.y * width + cell.x] == 1:
+				continue
 			_tree_index[cell] = trunks.size()
 			_chunks.get_or_add(Vector2i(floori(cell.x / float(CHUNK)), floori(cell.y / float(CHUNK))), []).append(trunks.size())
 			var color := Color.from_hsv(0.28 + cell_hash(cell, 4) * 0.06, 0.55, 0.45 + cell_hash(cell, 5) * 0.2)
-			var made := tree_transforms(cell, Grid.to_world(cell) + jitter)
+			var made := tree_transforms(cell, _foot_of(cell, jitter))
 			_evergreen.append(1 if bool(tree_species(cell_hash(cell, 7)).get("conifer", false)) else 0)
 			trunks.append(made[0])
 			crowns.append([made[1], color])
 		elif roll < 0.2:
-			rocks.append(Transform3D(Basis().scaled(Vector3.ONE * (0.6 + cell_hash(cell, 6))), Grid.to_world(cell, 0.04) + jitter))
+			rocks.append(Transform3D(Basis().scaled(Vector3.ONE * (0.6 + cell_hash(cell, 6))), _foot_of(cell, jitter) + Vector3(0, 0.04, 0)))
 	_trunk_raw = trunks.duplicate()
 	_crown_factor = PackedFloat32Array()
 	_crown_factor.resize(trunks.size())
@@ -157,7 +166,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 		var xf: Transform3D = c[0]
 		_foot.append(Vector2(xf.origin.x, xf.origin.z))
 		_top.append(xf.origin.y + CROWN_HEIGHT * 0.5 * xf.basis.y.length())
-		_base.append(maxf(xf.origin.y - CROWN_HEIGHT * 0.5 * xf.basis.y.length(), 0.0))
+		_base.append(maxf(xf.origin.y - CROWN_HEIGHT * 0.5 * xf.basis.y.length(), Grid.lift_at(xf.origin.x, xf.origin.z)))
 		_spread.append(CROWN_RADIUS * xf.basis.x.length())
 		_tallest = maxf(_tallest, _top[_top.size() - 1])
 	_multi("Trunks", _cylinder(TRUNK_RADIUS, TRUNK_HEIGHT), Palette.TRUNK, trunks.map(func(t): return t), [], TRUNK_LIFT)

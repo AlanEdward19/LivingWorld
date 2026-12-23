@@ -15,6 +15,8 @@
 | `Scenes/multiverse/` | Viajar no tempo (#695): régua, prévia, risco e a passagem entre dois mundos; ver [multiverso](multiverso.md) |
 | `Scenes/npc_look.gd`, `npc_props.gd` | Corpo pelo estado (função pura, testável) e as peças geradas por código |
 | `Scenes/inspector_describe.gd`, `event_timeline.gd` | Texto e links de cada tipo de ficha; linha do tempo com Próximo e Assistir |
+| `Scenes/grid.gd`, `render/hill_mesh.gd` | #308: a altura do chão que o motor diz (tudo pousa por `Grid.to_world`/`lift_at`) e a malha em blocos com níveis de detalhe |
+| `Scenes/cave_places.gd`, `Scenes/underground.gd`, `render/{strata,cave_mesh,mine_renderer}.gd` | #308: corte do chão, gruta por dentro e bocas de mina; capturas com `underground:section,75`, `underground:cave,2`, `underground:walk,4` e `hills` |
 | `audio/`, `tools/` | Sons e músicas prontos (#540) e o código que os sintetiza (`bash scripts/make-audio.sh`; `tools/` não vai no jogo exportado) |
 | `tests/` | Testes headless (`bash scripts/client-test.sh [--filter arquivo::teste]`), com transporte falso |
 

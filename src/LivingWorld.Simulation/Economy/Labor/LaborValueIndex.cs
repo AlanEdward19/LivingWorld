@@ -139,6 +139,7 @@ public sealed class LaborValueIndex
                     inputs += perWorker * rules.PriceFloor.GetValueOrDefault(resourceId, 1);
 
                 value = _toolOutputs?.ContainsKey(workplace.Id) == true ? Math.Max(0, produced - inputs) : Math.Max(MinimumValue, produced - inputs);
+                if (recipe.Mine is not null && LivingWorld.Simulation.Economy.Mining.MineWorks.IsSpent(world, workplace)) value = 0; // #308: mina esgotada não atrai ninguém
             }
 
             if (plantsFeedFood && FieldLaborValue(world, workplace, PriceOf(rules, workplace, rules.FoodResourceId)) is { } field)

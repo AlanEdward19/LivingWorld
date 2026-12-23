@@ -46,7 +46,7 @@ public static class WorldSnapshot
         {
             new JsonStringEnumConverter(), new ResourceTypeKeyConverter(), new ResourceLocationKeyConverter(),
             new RelationshipKeyConverter(), new RelationshipDeltaKeyConverter(),
-            new MapCellJsonConverter(),
+            new MapCellJsonConverter(), new MapGeologyJsonConverter(),
         },
         PropertyNameCaseInsensitive = true,
     };
@@ -391,6 +391,9 @@ public static class WorldSnapshot
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);
+        rehydrated.RestoreMines( // #308: ausente = ninguém minerou
+            node.TryGetPropertyValue("Mines", out var minesNode) && minesNode is not null
+                ? minesNode.Deserialize<LivingWorld.Simulation.Economy.Mining.MineLedger>(JsonOptions) : null);
         rehydrated.SetPowerOrigins( // ADR-0073: ausente = nenhuma origem declarada
             node.TryGetPropertyValue("PowerOrigins", out var originsNode) && originsNode is not null
                 ? originsNode.Deserialize<LivingWorld.Domain.Extraordinary.PowerOriginState>(JsonOptions) : null);
