@@ -30,8 +30,9 @@ public static class DefaultVillageCentury
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60, MindOutcome Mind);
 
     /// <summary>#163: o que a mente faz com a vila em cem anos: mortes de fome e de sede por pessoa-ano e, no primeiro dia de cada mês,
-    /// que parte das horas das pessoas passa em fome crítica (<see cref="NeedDistressTally.Critical"/>).</summary>
-    public sealed record MindOutcome(int Starved, double PersonYears, double HungryShare);
+    /// que parte das horas das pessoas passa em fome crítica (<see cref="NeedDistressTally.Critical"/>) e, #146, quantas horas
+    /// o adulto de 16 a 64 anos trabalha por ano.</summary>
+    public sealed record MindOutcome(int Starved, double PersonYears, double HungryShare, double WorkHoursPerAdultYear);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -159,7 +160,7 @@ public static class DefaultVillageCentury
         cv[0] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
-        double hours = 0, hungry = 0;
+        double hours = 0, hungry = 0, adultHours = 0, worked = 0;
         for (int year = 1; year <= CenturyYears; year++)
         {
             if (tally is not null && year <= FamilyLifeScenarioTests.Years)
@@ -196,7 +197,7 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, new MindOutcome(counter.Starved, alive.Skip(1).Zip(alive, (a, b) => (a + b) / 2.0).Sum(), hungry / hours));
+            skill, children60, employed60, new MindOutcome(counter.Starved, alive.Skip(1).Zip(alive, (a, b) => (a + b) / 2.0).Sum(), hungry / hours, worked / adultHours * real.Calendar.HoursPerYear));
 
         void RunMonth()
         {
@@ -207,6 +208,9 @@ public static class DefaultVillageCentury
                 {
                     hours++;
                     if (100 - npc.HungerAt(real.CurrentDate.TotalHours) > NeedDistressTally.Critical) hungry++;
+                    if (npc.AgeYears(real.CurrentDate) is < 16 or > 64) continue;
+                    adultHours++;
+                    if (npc.CurrentAction == Domain.Behavior.ActionType.Work) worked++;
                 }
             }
             clock.Run(real, real.Calendar.HoursPerMonth - real.Calendar.HoursPerDay);

@@ -14,7 +14,7 @@ public class MindCenturyTests
         public override string ToString() => $"{Mean:F4} [{Low:F4}, {High:F4}]";
     }
 
-    public sealed record Recorded(int Seeds, int Years, Band StarvedPerThousandPersonYears, Band HungryShare);
+    public sealed record Recorded(int Seeds, int Years, Band StarvedPerThousandPersonYears, Band HungryShare, Band WorkHoursPerAdultYear);
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -31,7 +31,8 @@ public class MindCenturyTests
     {
         string path = Path.Combine(Root(), "tests", "baselines", "mind-century.json");
         if (Environment.GetEnvironmentVariable("LW_RECORD_MIND_CENTURY") == "1")
-            File.WriteAllText(path, JsonSerializer.Serialize(new Recorded(DefaultVillageCentury.Seeds, DefaultVillageCentury.CenturyYears, BandOf(StarvedRate), BandOf(r => r.Mind.HungryShare)), Json) + "\n");
+            File.WriteAllText(path, JsonSerializer.Serialize(new Recorded(DefaultVillageCentury.Seeds, DefaultVillageCentury.CenturyYears, BandOf(StarvedRate), BandOf(r => r.Mind.HungryShare),
+                BandOf(r => r.Mind.WorkHoursPerAdultYear)), Json) + "\n");
         return JsonSerializer.Deserialize<Recorded>(File.ReadAllText(path))!;
     });
 
@@ -45,6 +46,11 @@ public class MindCenturyTests
         InBand("mortes de fome e sede por mil pessoas-ano", StarvedRate, Baseline.Value.StarvedPerThousandPersonYears);
         InBand("parte das horas em fome crítica", r => r.Mind.HungryShare, Baseline.Value.HungryShare);
     }
+
+    /// <summary>#146: o luto não derruba a economia: as horas de trabalho por adulto-ano ficam na faixa registrada.</summary>
+    [Fact, Trait("Category", "Scenario")]
+    public void Work_hours_per_adult_year_stay_in_the_recorded_band() =>
+        InBand("horas de trabalho por adulto-ano", r => r.Mind.WorkHoursPerAdultYear, Baseline.Value.WorkHoursPerAdultYear);
 
     private static void InBand(string what, Func<DefaultVillageCentury.Run, double> measure, Band recorded)
     {
