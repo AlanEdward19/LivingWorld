@@ -98,7 +98,8 @@ public static class ExtraordinaryInvocationEngine
         PowerUseCounter.RecordSuccessfulUse(world, invocation.CarrierId);
         if (PowerEffects.Find(world, invocation.PowerId) is { } used)
             PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
-                PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell));
+                PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell),
+                paid: plan.Costs.Any(cost => EnergyCostMechanic.Spend.TryParse(cost.Token, out var spent) && spent.Amount > 0));
         if (invocation.Origin == ExtraordinaryInvocationOrigin.Authored && PowerEffects.Find(world, invocation.PowerId) is { Manifestations.Count: > 0 } shown
             && world.FindNpc(invocation.CarrierId) is { IsAlive: true } user) PowerWitness.Shown(world, ctx, user, shown);
         if (plan.Resolution == ResolutionResult.PartialSuccess)

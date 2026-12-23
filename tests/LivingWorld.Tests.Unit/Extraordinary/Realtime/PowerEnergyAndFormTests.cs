@@ -35,6 +35,32 @@ public class PowerEnergyAndFormTests
         Assert.Equal(30.1, a.Energy, 1); // 36 por hora = 0,1 em 10 s
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Any_use_that_spends_the_reserve_teaches_even_when_another_power_brings_it(bool player)
+    {
+        const string well = "\"Energy\": { \"Max\": 100, \"Start\": 1, \"MasteryPerUse\": 10 }";
+        string all = string.Join(",", Power("fonte", mode: "Passive", extra: well), Power("golpe", "\"npc.hunger:1\"", costs: "\"energy.spend:20\""),
+            Power("gratis", "\"npc.hunger:1\""), Power("asas", "\"movement.flight:4\", \"movement.ascend:30:10:2\""));
+        var a = Of(3, all, "fonte", player: player);
+        foreach (string id in new[] { "golpe", "gratis", "asas" }) Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, id).IsSuccess);
+        foreach (var (id, height, mastery) in new[] { ("gratis", (double?)null, 0), ("golpe", null, 10_000), ("gratis", null, 10_000), ("asas", 5, 20_000), ("gratis", null, 20_000) })
+        {
+            Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, id, null, null, height).Value!.Applied);
+            Assert.Equal((id, mastery), (id, a.State.Runtime?.MasteryMilli ?? 0));
+        }
+    }
+
+    [Fact]
+    public void A_passive_power_teaches_nothing_by_being_on_not_even_when_it_spends()
+    {
+        var a = Of(3, Power("aura", "\"npc.hunger:1\"", mode: "Passive", costs: "\"energy.spend:1\"", extra: "\"Energy\": { \"Max\": 100, \"Start\": 0.5, \"Regen\": [\"base:5\"], \"MasteryPerUse\": 1 }"), "aura", player: false);
+        a.Clock.Run(a.World, 24 * 30);
+        Assert.True(a.State.UseCount > 0); // agiu de hora em hora
+        Assert.Equal(0, a.State.Runtime?.MasteryMilli ?? 0);
+    }
+
     [Fact]
     public void Use_has_a_cooldown_and_shows_a_cast_while_it_lasts()
     {
@@ -83,7 +109,7 @@ public class PowerEnergyAndFormTests
     [Fact]
     public void Sun_feeds_by_day_in_the_open_food_by_satiety_and_training_by_mastery()
     {
-        var a = Of(3, Power("p", extra: "\"Energy\": { \"Max\": 100, \"Regen\": [\"sun:100\", \"food:10\", \"training:7\"], \"MasteryPerUse\": 100 }"), "p", player: false);
+        var a = Of(3, Power("p", costs: "\"energy.spend:1\"", extra: "\"Energy\": { \"Max\": 100, \"Regen\": [\"sun:100\", \"food:10\", \"training:7\"], \"MasteryPerUse\": 100 }"), "p", player: false);
         var energy = PowerEnergy.DescriptorOf(a.World, a.State)!;
         a.Hero.SetHunger(50, a.World.CurrentDate.TotalHours);
         double day = PowerEnergy.RatePerHour(a.World, a.Hero, a.State, energy);

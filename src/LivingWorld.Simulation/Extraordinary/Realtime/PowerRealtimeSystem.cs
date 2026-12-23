@@ -53,6 +53,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         if (kind == "form") PowerForms.OnDue(world, ctx, npc, due);
         else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
         else if (kind == "learn" && parts.Length == 4) PowerForms.OnLearn(world, ctx, npc, parts[3]);
+        else if (kind == "born" && parts.Length == 5) PowerArtifacts.OnOpened(world, ctx, npc, parts[3], parts[4]);
         else if (kind == "aim") PowerShots.OnAim(world, ctx, npc, parts);
     }
 }

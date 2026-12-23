@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace LivingWorld.Domain.Extraordinary;
 
 /// <summary>ADR-0073: a reserva de energia que um poder dá ao portador. <see cref="Regen"/> são tokens <c>fonte:n</c> (energia por
-/// hora: <c>base</c>, <c>rest</c>, <c>sun</c>, <c>food</c>, <c>training</c>). O domínio (0–100) cresce com o uso
+/// hora: <c>base</c>, <c>rest</c>, <c>sun</c>, <c>food</c>, <c>training</c>). O domínio (0–100) cresce com o uso que gasta a reserva
 /// (<see cref="MasteryPerUse"/>) e com a carga (<see cref="MasteryPerChargeSecond"/>) e aumenta a reserva até
 /// <c>1 + </c><see cref="MasteryScale"/>.</summary>
 public sealed record PowerEnergyDescriptor(

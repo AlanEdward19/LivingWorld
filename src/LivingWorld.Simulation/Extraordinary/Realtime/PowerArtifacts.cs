@@ -79,15 +79,22 @@ public static class PowerArtifacts
         world.SetPowerOrigins(origins with { Artifacts = origins.Artifacts.Select(a => a.ItemId == state.ItemId ? state : a).ToList() });
     }
 
-    /// <summary>#825: o mundo nasce com os objetos do cenário já no lugar e com quem os porta.</summary>
+    /// <summary>#825: o mundo nasce com os objetos do cenário já no lugar e com quem os porta. Aqui ainda ninguém guarda a história: a aquisição entra
+    /// no registro no primeiro passo do relógio (<see cref="OnOpened"/>).</summary>
     internal static void Opening(WorldState world)
     {
-        if (world.Extraordinary is { Enabled: true, Origins: { } origins }) Hourly(world, new TickContext(world, world.Rng, world.Scheduler), origins);
+        if (world.Extraordinary is { Enabled: true, Origins: { } origins }) Hourly(world, new TickContext(world, world.Rng, world.Scheduler), origins, opening: true);
+    }
+
+    /// <summary>O primeiro passo do mundo que nasceu com o objeto: registra o que ele deu, se a pessoa ainda o tem.</summary>
+    internal static void OnOpened(WorldState world, TickContext ctx, Npc npc, string powerId, string origin)
+    {
+        if (world.CarrierOf(npc.Id) is { } carrier && carrier.PowerIds.Contains(powerId, StringComparer.Ordinal)) ExtraordinaryStateSystem.LogAcquired(world, ctx, npc, carrier, powerId, origin, null, carrier.IsManifested);
     }
 
     /// <summary>De hora em hora: põe no mundo os objetos do cenário (uma vez), tira os gastos, desfaz o laço de quem os perdeu e faz o de
     /// quem os tem à mão.</summary>
-    internal static void Hourly(WorldState world, TickContext ctx, PowerOriginRules rules)
+    internal static void Hourly(WorldState world, TickContext ctx, PowerOriginRules rules, bool opening = false)
     {
         if (rules.Artifacts.Count == 0 || Problem(world) is not null) return;
         if (world.PowerOrigins is not { Placed: true }) // a dose de quem está exposto pode ter aberto o livro antes: a marca é dos objetos
@@ -117,7 +124,7 @@ public static class PowerArtifacts
             bool kept = !ground && world.FindNpc(new NpcId(state.BearerId)) is { IsAlive: true, Household: { } home } && home.Value == item.HouseholdId;
             if (!ground && !kept && Abandoned(world, item)) ground = Forsake(world, ctx, state, item);
             var now = kept ? state : Release(world, ctx, state, "perdeu");
-            if (!ground && RuleOf(world, state) is { } rule) Bind(world, ctx, now, rule, item);
+            if (!ground && RuleOf(world, state) is { } rule) Bind(world, ctx, now, rule, item, opening);
         }
     }
 
@@ -171,7 +178,7 @@ public static class PowerArtifacts
 
     // --- o laço ---
 
-    private static void Bind(WorldState world, TickContext ctx, PowerArtifactState state, PowerArtifact rule, CraftedItem item)
+    private static void Bind(WorldState world, TickContext ctx, PowerArtifactState state, PowerArtifact rule, CraftedItem item, bool opening)
     {
         if (state.Bonded || world.FindHousehold(new HouseholdId(item.HouseholdId)) is not { } home) return;
         var bond = PowerFormTokens.Bond(rule.Bond).Value;
@@ -190,7 +197,10 @@ public static class PowerArtifacts
         var owned = world.CarrierOf(bearer.Id)?.PowerIds ?? [];
         var granted = rule.Powers.Where(p => !owned.Contains(p, StringComparer.Ordinal)).ToList();
         Put(world, state with { Granted = granted });
-        foreach (string power in granted) ExtraordinaryStateSystem.Acquire(world, ctx, bearer, power, $"artifact:{rule.Id}", causeEventId: null);
+        if (opening) ExtraordinaryStateSystem.Hold(world, bearer, granted, ctx.CurrentTick);
+        foreach (string power in granted)
+            if (opening) world.Scheduler.Schedule(new ScheduledEvent(world.NextEventIdAndAdvance(), ctx.CurrentMs, PowerRealtimeSystem.SystemName, $"born|{bearer.Id.Value}|{ctx.CurrentMs}|{power}|artifact:{rule.Id}"));
+            else ExtraordinaryStateSystem.Acquire(world, ctx, bearer, power, $"artifact:{rule.Id}", causeEventId: null);
     }
 
     private static bool HasGenotype(WorldState world, Npc npc, string power) =>

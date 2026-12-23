@@ -100,6 +100,21 @@ public sealed class PowerAtCreationTests
         Assert.Equal(state, Assert.Single(world.PowerOrigins!.Artifacts), (a, b) => (a!.ItemId, a.BearerId) == (b!.ItemId, b.BearerId)); // não é posto de novo
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_is_born_with_the_object_has_the_acquisition_in_the_history_once_even_if_saved_before_the_first_step(bool saved)
+    {
+        var (world, _) = Load(Scenario(null, Two, block: Ring));
+        if (saved) world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        var sink = new AllEvents();
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: PowerArena.Load(Two, Ring)), sink: sink);
+        clock.Run(world, 3);
+        long bearer = Assert.Single(world.PowerOrigins!.Artifacts).BearerId;
+        Assert.Single(sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryAcquired && e.Payload == $"{bearer}|dom|artifact:aro");
+        Assert.Single(sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryManifested && e.Payload.StartsWith($"{bearer}|dom|", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void With_powers_off_or_no_power_listed_the_world_is_the_same_as_without_the_field()
     {

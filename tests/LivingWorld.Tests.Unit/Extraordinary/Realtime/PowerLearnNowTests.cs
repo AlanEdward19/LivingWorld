@@ -9,7 +9,7 @@ namespace LivingWorld.Tests.Unit.Extraordinary.Realtime;
 /// <summary>#825: a forma se aprende no instante em que o treino ou a emoção passa do limite, sem esperar a hora cheia. Vale igual para o jogador e para o NPC.</summary>
 public class PowerLearnNowTests
 {
-    private static string Taught(string learn, string energy = "", string extra = "") => Power("p", "\"attribute.strength:2\"",
+    private static string Taught(string learn, string energy = "", string extra = "") => Power("p", "\"attribute.strength:2\"", costs: "\"energy.spend:1\"",
         extra: $"\"Energy\": {{ \"Max\": 100, \"Start\": 0.1{energy} }}, \"Forms\": [ {{ \"Id\": \"alta\", \"Learn\": [{learn}]{extra} }} ]");
 
     private static bool Knows(PowerArena a) => a.State.Runtime?.LearnedForms?.Contains("alta") == true;

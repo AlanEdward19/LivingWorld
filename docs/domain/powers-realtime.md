@@ -12,6 +12,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `Cast` | `EffectId` (o id do bloco de apresentação), `WindupMs`, `DurationMs`, `CooldownMs` |
 
 - `Name` (no poder e na forma) é o nome que a tela mostra; ausente, o cliente usa o id.
+- **Domínio**: ensina o uso que gasta a reserva (`energy.spend`, ou o ar pago por segundo), mesmo que ela seja de outro poder; estar ligado não ensina.
 - `Learn`: `contact:<forma>`, `training:<domínio>`, `emotion:<emoção>:<1-100>`; vazio = já sabe. Treino e emoção ensinam no instante em que passam
   do limite (também no meio da carga); o contato é conferido de hora em hora.
 - `Loss`: `<atributo>:<abaixo de>`, `asleep`, `emotion:<emoção>:<1-100>`, `weakness`.
