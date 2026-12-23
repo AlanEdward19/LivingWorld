@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 const Walls := preload("res://tests/test_shared_wall_window_913.gd")
 const Towns := preload("res://tests/test_party_walls_845.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
+const Scenery := preload("res://Scenes/scenery.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
@@ -16,6 +17,18 @@ static func _timbered(from: int) -> int:
 	while Forms.pick(id, "dwelling", true, 40, 2, "medieval") != "timbered":
 		id += 1
 	return id
+
+
+## Um lote 8x5 em que o sorteio põe janela nos dois andares do lado da vizinha (a fila de baixo): o canto dele.
+static func _lot() -> Vector2i:
+	for x in range(0, 400):
+		var found := [false, false]
+		for level in 2:
+			for dx in 8:
+				found[level] = found[level] or Scenery.cell_hash(Vector2i(x + dx, 4), level * 4 + Towns.DIRS.find(Vector2i(0, 1)) + 11) < 0.5
+		if found[0] and found[1]:
+			return Vector2i(x, 0)
+	return Vector2i.ZERO
 
 
 ## A cidade desenhada peça a peça (cada janela é um nó).
@@ -63,7 +76,8 @@ func _inside() -> RefCounted:
 
 func test_the_upper_window_stays_above_a_lower_neighbour_outside_and_inside() -> void:
 	NpcLook.set_era("medieval")
-	var mine := Towns._house(_timbered(1), Vector2i(0, 0), Vector2i(8, 5), 2, Vector2i(0, -1))
+	var lot := _lot()
+	var mine := Towns._house(_timbered(1), lot, Vector2i(8, 5), 2, Vector2i(0, -1))
 	var side := Vector2i(0, 1)
 	var walls := _inside()
 	var lone_store := Towns._store([mine])
@@ -73,7 +87,7 @@ func test_the_upper_window_stays_above_a_lower_neighbour_outside_and_inside() ->
 	check(above.size() > 0 and _on(free, side, 0).size() > 0, "sozinha, tem janela nos dois andares desse lado (%s)" % [_on(free, side)])
 	lone.free()
 	for floors: int in [1, 2, 3]:
-		var store := Towns._store([mine, Towns._house(_timbered(mine.id + 1), Vector2i(0, 5), Vector2i(8, 5), floors, side)])
+		var store := Towns._store([mine, Towns._house(_timbered(mine.id + 1), lot + Vector2i(0, 5), Vector2i(8, 5), floors, side)])
 		var renderer := _pieces(store)
 		var stage: Control = walls._stage(renderer, store)
 		var label := "vizinha de %d andar(es), a casa tem 2" % floors
@@ -135,12 +149,14 @@ func test_only_the_windows_the_neighbour_covers_go_in_whole_towns() -> void:
 ## A vizinha ganha andares na mesma planta: só quem perde a janela se refaz; volta ao que era, a janela também.
 func test_a_neighbour_that_grows_takes_the_window_and_only_that_house_is_redrawn() -> void:
 	NpcLook.set_era("medieval")
-	var mine := Towns._house(_timbered(1), Vector2i(0, 0), Vector2i(8, 5), 2, Vector2i(0, -1))
-	var low := Towns._house(_timbered(mine.id + 1), Vector2i(0, 5), Vector2i(8, 5), 1, Vector2i(0, 1))
-	var hut := Towns._house(900, Vector2i(0, 10), Vector2i(8, 4), 1, Vector2i(0, 1))
+	var lot := _lot()
+	var mine := Towns._house(_timbered(1), lot, Vector2i(8, 5), 2, Vector2i(0, -1))
+	var low := Towns._house(_timbered(mine.id + 1), lot + Vector2i(0, 5), Vector2i(8, 5), 1, Vector2i(0, 1))
+	var hut := Towns._house(900, lot + Vector2i(0, 10), Vector2i(8, 4), 1, Vector2i(0, 1))
 	var store := Towns._store([mine, low, hut])
 	var renderer := _pieces(store)
 	var before := _facade(renderer, mine)
+	check(_on(before, Vector2i(0, 1), 1).size() > 0, "a vizinha é baixa: a casa tem janela no andar de cima desse lado")
 	var nodes := [renderer.nodes[mine.id], renderer.nodes[hut.id]]
 	var tall := low.duplicate(true)
 	tall.floors = 3
@@ -155,3 +171,22 @@ func test_a_neighbour_that_grows_takes_the_window_and_only_that_house_is_redrawn
 	renderer.step()
 	eq(_facade(renderer, mine), before, "a vizinha voltou a ser baixa: as janelas voltam")
 	renderer.free()
+
+
+## O custo que a #965 pede, sem limite de tempo aqui (a máquina do CI varia): a cidade de 608 prédios desenhada do zero.
+func test_a_whole_city_is_drawn_and_its_cost_is_printed() -> void:
+	NpcLook.set_era("medieval")
+	var store := Towns._town(913, 38, 8, true)
+	var spent: Array[float] = []
+	for turn in 5:
+		var renderer := BuildingRenderer.new()
+		tree.root.add_child(renderer)
+		var started := Time.get_ticks_usec()
+		renderer.rebuild(store)
+		while renderer.pending_count() > 0:
+			renderer.step()
+		spent.append((Time.get_ticks_usec() - started) / 1000.0)
+		eq(renderer.nodes.size(), store.buildings.size(), "a cidade inteira")
+		renderer.free()
+	spent.sort()
+	print("#965: %d prédios desenhados em %.0f ms (mediana de 5; de %.0f a %.0f), %.2f ms por prédio" % [store.buildings.size(), spent[2], spent[0], spent[4], spent[2] / store.buildings.size()])
