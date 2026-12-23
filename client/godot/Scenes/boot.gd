@@ -75,10 +75,12 @@ func _play() -> void:
 	var continued: bool = menu != null and menu.is_continue() # #273: Continuar devolve o corpo da última sessão
 	var quick: bool = menu != null and menu.is_quick_start() # #256: o início rápido já entra no corpo de uma pessoa da casa
 	var fresh: bool = menu != null and menu.is_fresh_world() and not quick and not continued # #537: Criar mundo abre na vila
+	var early_world: Dictionary = menu.take_world_picture() if menu != null else {} # #575: o retrato que o título já pediu
 	if menu != null:
 		menu.queue_free()
 		menu = null
 	app = App.new()
+	app.early_world = early_world
 	app.settings = settings
 	app.quick_start = quick
 	app.resume_body = continued

@@ -1,8 +1,8 @@
 extends Node3D
 ## Fundo vivo do menu (#575): um lugar do jogo com a arte do jogo, girando devagar no fim da tarde. Abre na vila que vem com o jogo
 ## (`menu_village.gd`); com mundo para continuar, vira a vila dele (`show_world`); no Novo mundo, a planta de `/worlds/preview`
-## (`show_map`). Cada lugar é um `menu_stage.gd` (os renderizadores do `world_view`), montado escondido e trocado por um véu da cor do
-## céu, sem mexer em nada da interface. A luz é a do jogo (`day_cycle.gd`) presa numa hora antes do pôr do sol daquele dia.
+## (`show_map`). Cada lugar é lido fora do quadro, montado escondido em partes (`menu_stage.gd`, os renderizadores do `world_view`) e trocado
+## atrás de um véu da cor do céu, sem mexer em nada da interface. Sair do título nunca espera uma leitura: ela é cancelada. A luz é a do jogo (`day_cycle.gd`) presa numa hora antes do pôr do sol daquele dia.
 
 const Village := preload("res://Scenes/menu/menu_village.gd")
 const Stage := preload("res://Scenes/menu/menu_stage.gd")
@@ -17,10 +17,13 @@ const ORBIT_SPEED := 0.03 ## radianos por segundo
 const START_ANGLE := 0.9 ## de onde a câmera começa: o sol da tarde de lado, com sombra comprida
 const DUSK_HOURS := 3.0 ## horas antes do pôr do sol em que a luz fica presa
 const VEIL_SECONDS := 0.45 ## o véu fecha e abre neste tempo (cada)
+const DRAW_SCALE := 0.85 ## o 3D do fundo sai um pouco menor que a tela: fica atrás do sombreado do menu, e a interface (2D) não muda
+const STILL := "res://Scenes/menu/title_still.webp" ## a vila do título parada, no ângulo de partida (`tools/title_still.gd` a refaz)
 const SHAPE_SAMPLE := 40 ## itens conferidos por lista do retrato (como o canal do jogo, por amostra)
 
 var camera: Camera3D
 var veil: ColorRect
+var still: TextureRect ## a vila parada que cobre a montagem da primeira; some quando a viva abre
 var day: DayCycle
 var stage: Stage ## o lugar à vista
 var map_size := Vector2i.ZERO ## tamanho do mapa à vista (testável)
@@ -32,12 +35,16 @@ var _next: Stage ## o lugar que ainda monta, escondido
 var _asked := "" ## o último lugar pedido (à vista ou ainda montando)
 var _home: Dictionary = {} ## o lugar do título (a vila do jogo ou o mundo do Continuar): a volta da planta o mostra de novo
 var _home_name := "title"
-var _fade: Tween
-var _task := -1
+var _jobs := {} ## origem ("title", "world", "map") -> {task, stop}: a leitura em segundo plano de cada uma
 var _old_scale: Array = []
+var _full_scale := 1.0 ## a escala 3D do jogador (Opções), que volta ao sair
+var _screen: Viewport
 
 
 func _ready() -> void:
+	_screen = get_viewport()
+	_full_scale = _screen.scaling_3d_scale
+	_screen.scaling_3d_scale = _full_scale * DRAW_SCALE
 	_pivot = Node3D.new()
 	_pivot.rotation.y = START_ANGLE
 	add_child(_pivot)
@@ -47,7 +54,7 @@ func _ready() -> void:
 	camera.current = true
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 	var env := Environment.new()
@@ -70,71 +77,111 @@ func _ready() -> void:
 	veil = ColorRect.new()
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	veil.modulate.a = 0.0
 	layer.add_child(veil)
 	day.hold(day.sunset - DUSK_HOURS)
+	env.adjustment_enabled = false # a gradação leve do jogo some atrás do sombreado do menu, e custa uma passada de tela
 	env.fog_light_color = env.background_color
+	veil.color = env.background_color # fechado até o primeiro lugar entrar
+	var picture := Image.new()
+	if picture.load_webp_from_buffer(FileAccess.get_file_as_bytes(STILL)) == OK:
+		still = TextureRect.new()
+		still.texture = ImageTexture.create_from_image(picture)
+		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED # mais larga que a tela: a altura bate com a da câmera, sobra dos lados
+		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(still)
 	if FrameCost.unbounded_slices:
 		_first()
 
 
 ## A vila que vem com o jogo, se nada chegou antes dela.
 func _first() -> void:
-	if _home.is_empty():
-		_home = Village.bundled()
-	if stage == null and _next == null:
-		_show(_home, _home_name)
+	var place: Dictionary = await _work("title", func(_stop: Array) -> Dictionary: return Village.bundled())
+	if _home.is_empty() and not place.is_empty():
+		_home = place
+		if _asked == "":
+			_show(_home, _home_name)
 
 
 func _process(delta: float) -> void:
 	_frames += 1
-	if _frames == 2: # o título aparece já, sobre o céu; a vila entra no quadro seguinte (o 1º desenho dela compila os shaders do mundo)
+	if _frames == 2: # o título aparece já, sobre o céu; a vila monta depois
 		_first()
-	if spinning and _pivot != null:
+	if spinning and (still == null or still.modulate.a < 1.0): # parada enquanto a imagem parada a cobre: as duas casam
 		_pivot.rotate_y(ORBIT_SPEED * delta)
-	if _next != null and _next.settled():
-		_swap()
+	_step_veil(delta)
+
+
+## O véu fecha quando há um lugar pronto para entrar e só abre com o lugar à vista inteiro. Sem `Tween`: um pedido novo no meio da troca
+## só muda o alvo (o véu volta de onde está) e nunca entra um lugar pela metade.
+func _step_veil(delta: float) -> void:
+	var ready := _next != null and _next.settled()
+	if ready and veil.modulate.a >= 1.0:
+		_place()
+		while still == null and not stage.reveal(): # os shaders já existem desde a primeira vila: o véu fica fechado um quadro só
+			pass
+		return
+	if stage == null or (veil.modulate.a >= 1.0 and not stage.reveal()):
+		return # nada para mostrar ainda, ou uma parte por quadro: o 1º desenho de cada uma compila os shaders dela
+	var pace := minf(delta, 0.1) / VEIL_SECONDS
+	if still != null: # o primeiro lugar abre da imagem parada, sem passar pelo céu
+		veil.modulate.a = 0.0
+		still.modulate.a -= pace
+		if still.modulate.a <= 0.0:
+			_drop_still()
+		return
+	veil.modulate.a = move_toward(veil.modulate.a, 1.0 if ready else 0.0, pace)
+
+
+func _drop_still() -> void:
+	if still != null:
+		still.queue_free()
+		still = null
 
 
 ## A planta do Novo mundo (o mesmo mapa da prévia 2D).
 func show_map(body: Dictionary) -> void:
-	_show(Village.from_preview(body), "map")
+	_asked = "map"
+	var place: Dictionary = await _work("map", func(_stop: Array) -> Dictionary: return Village.from_preview(body))
+	if not place.is_empty() and _asked == "map":
+		_show(place, "map")
 
 
-## O lugar do título de novo (a planta sai).
+## O lugar do título de novo (a planta sai, mesmo a que ainda monta).
 func show_home() -> void:
-	if _asked != _home_name:
+	_cancel("map")
+	if _asked == _home_name:
+		return
+	if stage != null and is_same(stage.place, _home): # a planta nem chegou a entrar: nada a refazer
+		_drop_next()
+		_asked = _home_name
+	elif _home.is_empty():
+		_asked = ""
+		if not _jobs.has("title"):
+			_first()
+	else:
 		_show(_home, _home_name)
 
 
 ## A vila do mundo do Continuar: os retratos (corpos de `/visual/subscribe`) conferidos e lidos fora do quadro. false = não serviu
-## (fora do contrato, sem prédio): o fundo de agora fica.
+## (fora do contrato, sem prédio, cancelado): o fundo de agora fica. Só lê os retratos (o do mundo pode seguir para o jogo).
 func show_world(world: Dictionary, city: Dictionary, trees: Dictionary, scale: Dictionary, validate := true) -> bool:
 	var shapes: Array = [ShapeValidator.load_shape("world-subscribe"), ShapeValidator.load_shape("city-subscribe")]
-	var box: Array = [{}]
+	var bodies: Array = [world, city]
 	var reads: Array = []
-	for body in [world, city]:
+	for body in bodies:
 		if not body.get("payload") is Dictionary:
 			return false
 		reads.append(WorldStore.new().prepare_snapshot(body))
-	var work := func() -> void:
+	var place: Dictionary = await _work("world", func(stop: Array) -> Dictionary:
+		var drafts: Array = []
 		for i in 2:
-			if validate and shapes[i] != null and not ShapeValidator.validate([world, city][i], shapes[i], "$", SHAPE_SAMPLE).is_empty():
-				return
-		box[0] = Village.from_engine([reads[0].call(), reads[1].call()], trees, scale)
-	if FrameCost.unbounded_slices:
-		work.call()
-	else:
-		_join()
-		_task = WorkerThreadPool.add_task(work)
-		var mine := _task
-		while mine == _task and not WorkerThreadPool.is_task_completed(mine):
-			await get_tree().process_frame
-		if mine != _task:
-			return false
-		_join()
+			if stop[0] or (validate and shapes[i] != null and not ShapeValidator.validate(bodies[i], shapes[i], "$", SHAPE_SAMPLE).is_empty()):
+				return {}
+			drafts.append(reads[i].call())
+		return {} if stop[0] else Village.from_engine(drafts, trees, scale))
 	LateFree.drop([world, city])
-	var place: Dictionary = box[0]
 	if place.is_empty() or place.buildings.is_empty():
 		return false
 	_home = place
@@ -144,44 +191,67 @@ func show_world(world: Dictionary, city: Dictionary, trees: Dictionary, scale: D
 	return true
 
 
-func _join() -> void:
-	if _task != -1:
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
+## Roda `make(stop)` numa tarefa em segundo plano e devolve o lugar; {} se outro pedido da mesma origem, ou a saída do título, o cancelou.
+func _work(origin: String, make: Callable) -> Dictionary:
+	_cancel(origin)
+	var stop: Array = [false]
+	if FrameCost.unbounded_slices:
+		return make.call(stop)
+	var box: Array = [{}]
+	var task := WorkerThreadPool.add_task(func() -> void: box[0] = make.call(stop))
+	_jobs[origin] = {"task": task, "stop": stop}
+	while not stop[0] and not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	if stop[0]:
+		return {} # quem cancelou já entregou a tarefa ao `LateFree`
+	_jobs.erase(origin)
+	WorkerThreadPool.wait_for_task_completion(task)
+	return box[0]
 
 
-## Monta `place`. O primeiro lugar aparece enquanto monta (não há o que esconder); os seguintes esperam prontos atrás do véu.
-func _show(place: Dictionary, name: String) -> void:
-	if place.is_empty():
-		return
+## Desiste da leitura sem esperar por ela: a tarefa vê o aviso entre uma etapa e outra e o `LateFree` a recolhe quando acabar.
+func _cancel(origin: String) -> void:
+	if _jobs.has(origin):
+		_jobs[origin].stop[0] = true
+		LateFree.adopt(_jobs[origin].task)
+		_jobs.erase(origin)
+
+
+## O jogador escolheu um mundo: nada mais do fundo é lido nem montado.
+func cancel_all() -> void:
+	for origin in _jobs.keys():
+		_cancel(origin)
+	_drop_next()
+	_asked = showing # de volta ao título (a entrada falhou), `show_home` monta o que faltar
+
+
+func _drop_next() -> void:
 	if _next != null:
 		_next.queue_free()
 		_next = null
-	_use_scale(place.scale)
-	var made := Stage.new(place)
-	add_child(made)
-	_next = made
-	_asked = name
-	if stage == null or FrameCost.unbounded_slices:
-		made.finish()
-		_place()
-	else:
-		made.visible = false
 
 
-func _swap() -> void:
-	if _fade != null and _fade.is_running():
+## Monta `place` escondido; `_step_veil` o põe à vista quando está pronto.
+func _show(place: Dictionary, name: String) -> void:
+	if place.is_empty():
 		return
-	_fade = create_tween()
-	_fade.tween_property(veil, "modulate:a", 1.0, VEIL_SECONDS)
-	_fade.tween_callback(_place)
-	_fade.tween_property(veil, "modulate:a", 0.0, VEIL_SECONDS)
+	_drop_next()
+	_use_scale(place.scale)
+	_next = Stage.new(place)
+	_next.visible = false
+	add_child(_next)
+	_asked = name
+	if FrameCost.unbounded_slices:
+		_next.finish()
+		_place()
+		while not stage.reveal():
+			pass
+		veil.modulate.a = 0.0
+		_drop_still()
 
 
 ## O lugar montado passa a ser o fundo: luz, névoa e câmera dele.
 func _place() -> void:
-	if _next == null:
-		return
 	if stage != null:
 		stage.queue_free()
 	stage = _next
@@ -221,7 +291,9 @@ func _use_scale(scale: Dictionary) -> void:
 
 
 func _exit_tree() -> void:
-	_join()
+	cancel_all()
+	if is_equal_approx(_screen.scaling_3d_scale, _full_scale * DRAW_SCALE): # as Opções abertas no título podem ter trocado
+		_screen.scaling_3d_scale = _full_scale
 	if not _old_scale.is_empty() and is_same(Grid.trees, _old_scale[1]):
 		Grid.use_scale(_old_scale[0])
 	_old_scale = []

@@ -40,5 +40,9 @@ cortina "Chegando a <vila>…" (`App.enter_fresh_city`, como o duplo clique). In
 **#575**: o fundo do título é um lugar do jogo com a arte do jogo (`menu_stage.gd` monta com os renderizadores do `world_view`),
 no fim da tarde e na estação dele: a vila que vem com o jogo (`title_village.json`, retrato de um mundo real; refaça com
 `scripts/title-village.py`), depois a maior cidade do mundo do Continuar (`/visual/subscribe` em `mode=Spectator`, só leitura) e, no Novo
-mundo, a planta. O título aparece antes da vila; a troca de lugar é por véu. `menu_village.gd` recorta uma janela de 89×89 células e no
-máximo 48 prédios (o custo não cresce com o mundo) e tira a árvore que cortaria a vista. Passos: `opened`, `novsync`, `perf:S[,rótulo]`.
+mundo, a planta. Abre na imagem parada da mesma vila (`title_still.webp`; refaça com `tools/title_still.gd` se a arte mudar) e a viva
+toma o lugar dela no mesmo ângulo, montada escondida, uma parte por quadro; as trocas seguintes são por véu. Leitura e recorte correm fora
+do quadro e são cancelados, sem espera, quando o jogador escolhe um mundo; o retrato do mundo pedido aqui segue para o Continuar
+(`App.early_world`), que não o baixa de novo. `menu_village.gd` recorta uma janela de 73×73 células e no máximo 48 prédios (o custo não
+cresce com o mundo) e tira a árvore que cortaria a vista; `menu_stage.gd` corta sombra e fumaça que não se veem, e o 3D sai a 85% da
+escala. Passos: `opened`, `novsync`, `perf:S[,rótulo]` (pelo relógio: o `delta` do motor para em 133 ms).

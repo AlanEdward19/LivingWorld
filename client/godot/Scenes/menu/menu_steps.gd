@@ -33,9 +33,13 @@ static func perf(boot: Node, seconds: float) -> String:
 	var process := 0.0
 	var draws := 0.0
 	var primitives := 0.0
-	while total < seconds:
+	await boot.get_tree().process_frame
+	var last := Time.get_ticks_usec()
+	while total < seconds: # pelo relógio: o `delta` do motor para em 8 passos de física (133 ms) e todo quadro mais lento viraria 7,5 FPS
 		await boot.get_tree().process_frame
-		times.append(boot.get_process_delta_time())
+		var now := Time.get_ticks_usec()
+		times.append((now - last) / 1000000.0)
+		last = now
 		total += times[-1]
 		process += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 		draws = maxf(draws, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))

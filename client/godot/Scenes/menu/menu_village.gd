@@ -12,11 +12,13 @@ const Scenery := preload("res://Scenes/scenery.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
 const BUNDLED := "res://Scenes/menu/title_village.json"
-const HALF := 44 ## metade da janela, em células, em volta do centro da vila
+const HALF := 36 ## metade da janela, em células, em volta do centro da vila
 const MAX_BUILDINGS := 48 ## os mais perto do centro (a vila que cabe na vista)
 const REACH := Vector2(11.0, 24.0) ## raio da vila enquadrado pela câmera: mínimo e máximo, em células
 const CAMERA_ROOM := 6.0 ## células sem árvore além da volta da câmera
 const SIGHT_FOOT := 0.6 ## a linha de visão que a árvore não corta chega ao chão a esta fração do raio da vila
+const EDGE_TREES := 0.4 ## fração das árvores que fica longe da vila (mais de FAR_WOOD além dela), já meio na névoa: cada uma custa no mapa de sombra
+const FAR_WOOD := 9.0
 const LENS_ROOM := 3.0 ## folga entre a copa e a câmera que passa por cima dela
 const HOUSE := Vector2i(4, 3) ## casa da planta (o servidor diz os locais de trabalho; as casas nascem na criação)
 const CITY := "title" ## id da cidade do fundo (o chão filtra as ruas por ele)
@@ -191,15 +193,17 @@ static func clearing(focus: Vector2, reach: float) -> Array:
 	var out: Array = []
 	var from := eye(reach)
 	var near := reach * SIGHT_FOOT
-	var span := ceili(from.z + CAMERA_ROOM)
+	var span := HALF + 1
 	for y in range(-span, span + 1):
 		for x in range(-span, span + 1):
 			var cell := Vector2i(focus.round()) + Vector2i(x, y)
 			var away := Vector2(x, y).length()
-			if away > from.z + CAMERA_ROOM or Scenery.cell_hash(cell) >= Scenery.TREE_CHANCE:
+			if Scenery.cell_hash(cell) >= Scenery.TREE_CHANCE:
 				continue
 			var line := from.y * clampf((away - near) / (from.z - near), 0.0, 1.0)
-			if tree_top(cell) > line - (LENS_ROOM if away > from.z - CAMERA_ROOM else 0.0):
+			var lens := LENS_ROOM if absf(away - from.z) < CAMERA_ROOM else 0.0
+			var thinned := away > reach + FAR_WOOD and Scenery.cell_hash(cell, 31) > EDGE_TREES
+			if thinned or (away < from.z + CAMERA_ROOM and tree_top(cell) > line - lens):
 				out.append({"x": cell.x, "y": cell.y, "w": 1, "h": 1})
 	return out
 

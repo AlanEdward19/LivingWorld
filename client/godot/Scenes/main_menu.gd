@@ -8,6 +8,7 @@ signal quit_requested()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
+const CursorStream := preload("res://Contract/cursor_stream.gd")
 const Backdrop := preload("res://Scenes/menu/menu_backdrop.gd")
 const TitleScreen := preload("res://Scenes/menu/title_screen.gd")
 const OfflineScreen := preload("res://Scenes/menu/offline_screen.gd")
@@ -297,29 +298,68 @@ func _try_launcher_api() -> bool:
 	return true
 
 
-var _place_world := "" ## #575: o mundo cuja vila o fundo já mostra
+var _place_world := "" ## #575: o mundo cuja vila o fundo já mostra (ou está lendo)
+var _world_picture: Dictionary = {} ## #575: o pedido do retrato do mundo (`CursorStream.ask`): o Continuar o entrega ao jogo
 
 
 ## #575: com mundo para continuar, o fundo do título vira a vila dele (a maior), pelos retratos que o jogo lê ao entrar. Pedido depois
-## de o título estar pronto; sem resposta, ou se o jogador já saiu do título, fica o fundo que está.
+## de o título estar pronto; sem resposta, ou se o jogador já escolheu um mundo, fica o fundo que está.
 func _show_continue_place() -> void:
 	var id := _open_world_id
-	if title.world_info.is_empty() or id == "" or id == _place_world:
+	if title.world_info.is_empty() or id == "" or id == _place_world or current == loading:
 		return
 	_place_world = id
+	if "loose_paths" in api.transport:
+		api.transport.loose_paths = PLACE_PATHS
 	var info: Dictionary = await api.world_info()
-	var world: Dictionary = await api.scope_picture("World")
-	var city_id := largest_city(world.body)
-	if not info.ok or city_id == "" or current == loading:
-		_place_world = ""
+	if not info.ok or _place_world != id:
+		_forget_place(id)
+		return
+	var picture := CursorStream.ask(api.transport, "World")
+	_world_picture = picture
+	while not picture.done and _place_world == id:
+		await get_tree().process_frame
+	var city_id := largest_city(picture.response.get("body")) if _place_world == id else ""
+	if city_id == "":
+		_forget_place(id)
 		return
 	var city: Dictionary = await api.scope_picture("City", city_id)
-	var trees: Dictionary = await api.world_trees()
-	if not city.ok or current == loading:
-		_place_world = ""
+	var trees: Dictionary = await api.world_trees() if city.ok and _place_world == id else {"ok": false}
+	if not city.ok or _place_world != id:
+		_forget_place(id)
 		return
 	var scale = info.body.get("scale")
-	await backdrop.show_world(world.body, city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes)
+	await backdrop.show_world(picture.response.body.duplicate(), city.body, trees.body if trees.ok else {}, scale if scale is Dictionary else {}, api.validate_shapes)
+
+
+func _forget_place(id: String) -> void:
+	if _place_world == id:
+		_place_world = ""
+
+
+const PLACE_PATHS := ["/world/info", "/world/trees", "/visual/subscribe?scope=City"] ## o que o fundo pede além do retrato do mundo
+
+
+## #575: o jogador escolheu um mundo: o fundo para de ler e de pedir, sem esperar nada. O retrato do mundo segue, para o jogo.
+func _stop_place() -> void:
+	var id := _place_world
+	_place_world = ""
+	_picture_world = id
+	backdrop.cancel_all()
+	if "loose_paths" in api.transport:
+		api.transport.drop_loose()
+
+
+var _picture_world := "" ## de que mundo é o `_world_picture`
+
+
+## #575: o pedido do retrato do mundo que se abre pelo Continuar, para o jogo não o baixar de novo; {} se não há, falhou ou é de outro.
+func take_world_picture() -> Dictionary:
+	var picture := _world_picture
+	_world_picture = {}
+	if picture.is_empty() or not _continued or _picture_world != _open_world_id:
+		return {}
+	return {} if picture.done and int(picture.response.get("status", 0)) != 200 else picture
 
 
 ## #575: id da cidade com mais gente do retrato do mundo; "" sem cidade.
@@ -435,6 +475,7 @@ func show_saved_worlds() -> void:
 
 
 func _show_loading(heading: String, stage: int) -> void:
+	_stop_place()
 	loading.set_heading(heading)
 	loading.set_stage(stage)
 	_switch(loading)
