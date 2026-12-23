@@ -124,10 +124,14 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
-            // #202: o preset gravado sem a presença ganha a água levada em mãos (versão nova)
-            bool waterFromAfar = !stored.ContainsKey("Presence");
-            if (waterFromAfar) stored["Presence"] = PresenceOf();
-            if (!waterFromAfar && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #688: o preset gravado sem o universo ganha o padrão (versão nova), só se for o do código sem uma vírgula mudada: o que alguém
+            // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
+            // #202: idem a água entre casas levada em mãos (Presence).
+            bool unedited = UneditedButForNewBlocks(stored, preset);
+            bool skyless = unedited && !stored.ContainsKey(CosmosKey), waterFromAfar = unedited && !stored.ContainsKey(PresenceKey);
+            if (skyless) stored[CosmosKey] = new JsonObject();
+            if (waterFromAfar) stored[PresenceKey] = PresenceOf();
+            if (!skyless && !waterFromAfar && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -135,6 +139,18 @@ public static class DefaultPeriodSeeder
             if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
+    }
+
+    private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
+
+    private const string PresenceKey = "Presence";
+
+    private static bool UneditedButForNewBlocks(JsonObject stored, Preset preset)
+    {
+        var code = JsonNode.Parse(BuildPayload(preset))!.AsObject();
+        foreach (var key in new[] { CosmosKey, PresenceKey })
+            if (!stored.ContainsKey(key)) code.Remove(key);
+        return JsonNode.DeepEquals(code, stored);
     }
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
@@ -286,6 +302,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            [CosmosKey] = new JsonObject(), // #688: o universo padrão, com a taxa real de cada evento do céu
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),
@@ -410,7 +427,7 @@ public static class DefaultPeriodSeeder
             // AD-179: tecnologia e descoberta ligadas (mobilidade, calçar): a vila do menu pode chegar à rua calçada
             ["Emergence"] = new JsonObject { ["Enabled"] = true },
 
-            ["Presence"] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
+            [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             ["CitiesEnabled"] = true,
             ["CityLayout"] = CityLayoutOf(), // #251 (AD-368): casa de uma família só, lote de cada família no traçado
             ["FoodShortageThreshold"] = 0.1,

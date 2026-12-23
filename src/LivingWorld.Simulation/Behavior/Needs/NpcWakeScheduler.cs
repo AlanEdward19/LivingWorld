@@ -272,6 +272,9 @@ public static class NpcWakeScheduler
             // #410 (achado na fusão com #297/#398): a necessidade já urgente (o sono abaixo da linha) não empurra para uma hora depois a desistência de quem espera sozinho no largo nem o fim da
             // estada: a Helena, com sono 28, ficou 70 min sozinha no largo (a desistência era às 17:00, o despertar foi às 17:50)
             if (outing > nowMs && outing < next) { next = outing; cause = WakeCause.Attention; }
+            // #607: a chegada também é um instante marcado: quem viaja com o sono (ou a fome) já urgente ficava parado no fim da perna, "em viagem", até uma hora
+            // depois da saída, e só então dormia, comia ou começava o turno. Quem mudou de motivo no meio do caminho e já andou o bastante para o destino novo chega no próximo tick
+            if (travelArrivalMs is { } reach && reach < next && !(npc.TravelLegTo is { } to && world.IsExtraordinaryConstructCell(to))) { next = Math.Max(nowMs + 1, reach); cause = WakeCause.TravelArrival; }
         }
         world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
 
