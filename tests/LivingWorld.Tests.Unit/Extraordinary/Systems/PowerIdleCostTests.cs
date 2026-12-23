@@ -63,12 +63,19 @@ public sealed class PowerIdleCostTests
     {
         var systems = Systems();
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        return BytesOf(() =>
+        {
+            foreach (var system in systems) system.Tick(world, ctx);
+        });
+    }
+
+    private static long BytesOf(Action hour)
+    {
         long bytes = 0;
         for (int block = 0; block < 50; block++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 200; i++)
-                foreach (var system in systems) system.Tick(world, ctx);
+            for (int i = 0; i < 200; i++) hour();
             bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             if (bytes == 0) break;
         }
@@ -85,6 +92,24 @@ public sealed class PowerIdleCostTests
     public void Carriers_in_whom_nothing_changed_allocate_nothing_in_the_hour()
     {
         Assert.Equal(0, BytesOfIdleHours(World(carriers: 40)));
+    }
+
+    /// <summary>Quem faz a flora andar pergunta por estes dois toda hora: um poder de flora que não age agora não monta consulta para ninguém.</summary>
+    [Fact]
+    public void A_resting_flora_power_allocates_nothing_when_the_flora_asks_for_it()
+    {
+        var world = World(carriers: 40);
+        world.Extraordinary.EnsureDescriptor(Power("verde", effect: "flora.growth-rate:3", when: "world:tick-cycle:48:47:1"));
+        world.UpsertExtraordinaryCarrier(ExtraordinaryStateSystem.Resolve(world, world.Npcs[1], ["aura", "verde"]));
+        bool asked = false, acts = false;
+
+        long bytes = BytesOf(() =>
+        {
+            asked = FloraMechanic.PowersCanTouchFlora(world);
+            acts = FloraMechanic.ActiveSources(world) is not null;
+        });
+
+        Assert.Equal((0L, true, false), (bytes, asked, acts));
     }
 
     [Fact]

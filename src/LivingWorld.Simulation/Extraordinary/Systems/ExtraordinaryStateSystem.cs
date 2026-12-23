@@ -92,7 +92,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             && shown.SkinTint == (looks?.Appearance!.SkinTint ?? "") && shown.MovementTrail == (looks?.Appearance!.MovementTrail ?? "");
     }
 
-    private static bool Holds(IReadOnlyList<string> ids, string id)
+    internal static bool Holds(IReadOnlyList<string> ids, string id)
     {
         for (int i = 0; i < ids.Count; i++)
             if (string.Equals(ids[i], id, StringComparison.Ordinal)) return true;

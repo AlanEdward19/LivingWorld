@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Simulation.Scenarios;
@@ -137,8 +138,9 @@ public sealed class PowerCostReport
             foreach (var (name, make) in villages)
             {
                 var (world, clock) = make();
-                clock.Run(world, hours);
-                sb.Append(Line($"{name} semente={seed} h={hours}", world));
+                string seen = name == "de-tudo" ? RunWatching(world, clock, hours) : "";
+                if (seen.Length == 0) clock.Run(world, hours);
+                sb.Append(Line($"{name} semente={seed} h={hours}{seen}", world));
                 if (saves is null) continue;
                 Directory.CreateDirectory(saves);
                 string file = Path.Combine(saves, $"{name}-{seed}.json");
@@ -156,7 +158,30 @@ public sealed class PowerCostReport
         $"{label}: {WorldSnapshot.CanonicalHash(world)} {WorldSnapshot.VolatileHash(world)} portadores={world.ExtraordinaryCarriers.Count} "
         + $"usos={world.ExtraordinaryCarriers.Sum(c => c.UseCount)} eventos={world.NextHistoryEventId}\n";
 
-    /// <summary>A vila do código com um poder de cada condição, modo e efeito contínuo, repartidos entre os fundadores, e um possuído.</summary>
+    /// <summary>Anda e conta, de 7 em 7 h, energia acertada, forma ativa e fraqueza: a comparação só vale se elas aconteceram.</summary>
+    private static string RunWatching(WorldState world, WorldClock clock, int hours)
+    {
+        int energy = 0, form = 0, weak = 0, turns = 0;
+        var weakened = new Dictionary<long, bool>();
+        for (int left = hours; left > 0; left -= 7)
+        {
+            clock.Run(world, Math.Min(7, left));
+            foreach (var (state, npc) in world.LivingCarriers())
+            {
+                if (state.Runtime?.EnergyMilli is not null) energy++;
+                if (state.Runtime?.FormId is not null) form++;
+                bool now = state.Runtime?.WeakenedBy is not null;
+                if (now) weak++;
+                if (weakened.TryGetValue(npc.Id.Value, out bool before) && before != now) turns++;
+                weakened[npc.Id.Value] = now;
+            }
+        }
+        Assert.True(energy > 0 && form > 0 && weak > 0 && turns > 0, $"energia={energy} forma={form} fraqueza={weak} viradas={turns}");
+        return $" energia={energy} forma={form} fraqueza={weak} viradas={turns}";
+    }
+
+    /// <summary>A vila do código com um poder de cada condição, modo e efeito contínuo, mais energia, formas (uma que gasta, uma sem prazo), fraqueza
+    /// perto da casa do primeiro fundador e flora, repartidos entre os fundadores, e um possuído.</summary>
     private static (WorldState World, WorldClock Clock) EveryKind(ulong seed)
     {
         static PowerDescriptor Power(string id, string mode, string[] effects, string? when = null) =>
@@ -172,8 +197,19 @@ public sealed class PowerCostReport
             Power("animo", "Passive", ["mind.alter-trait:agreeableness:+10"], "world:hour-range:20-20"),
             Power("porta", "Passive", ["dimension.portal:1,1:5,5"], "world:hour-range:12-12"),
             Power("sentidos", "Triggered", ["attribute.perception:3"]),
+            Power("reserva", "Active", ["npc.health:2"]) with
+            {
+                Energy = new(100, ["rest:5", "sun:3", "food:2"], Start: 0.5, MasteryPerUse: 0.5, MasteryScale: 0.5),
+                Forms = [new("acesa", ["attribute.strength:3"], ["sentidos"], [], [], ["asleep"], DrainPerSecond: 0.001, CooldownMs: 3_600_000, Scale: 1.5, EnergyFactor: 2)],
+            },
+            Power("vulto", "Active", ["npc.health:1"]) with { Forms = [new("alta", ["attribute.strength:2"], [], [], [], [], Scale: 1.3)] },
+            Power("fragil", "Triggered", ["attribute.strength:1"]) with { IntrinsicVulnerabilities = ["brasa:2"] },
+            Power("verde", "Triggered", ["flora.growth-rate:2", "area:radius:4"], "world:hour-range:8-16"),
         ];
-        var (world, clock) = ScenarioRunner.Create(seed, extraordinary: new ExtraordinaryScenarioData(true, powers));
+        var plain = ScenarioRunner.Create(seed).World;
+        var home = plain.Npcs[0].CurrentLocation;
+        var origins = new PowerOriginRules(PowerEnvironment.Usual, [new PowerEmitter("pedra", "brasa", $"place:{home.X}:{home.Y}", 1.5 * plain.Players.CellM, 0)], [], []);
+        var (world, clock) = ScenarioRunner.Create(seed, extraordinary: new ExtraordinaryScenarioData(true, powers) { Origins = origins });
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         var people = world.Npcs.Where(n => n.IsAlive).Take(30).ToList();
         for (int i = 0; i < people.Count; i++)
@@ -181,6 +217,9 @@ public sealed class PowerCostReport
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, people[i].Id, powers[i % powers.Length].Id).IsSuccess);
             if (i % 4 == 0) Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, people[i].Id, powers[(i + 3) % powers.Length].Id).IsSuccess);
         }
+        foreach (var npc in people)
+            foreach (var (_, form) in PowerForms.All(world, world.CarrierOf(npc.Id)!).ToList())
+                _ = PowerForms.Switch(world, ctx, npc, form.Id); // quem não pode agora (dormindo) fica sem; a contagem confere que alguém assumiu
         world.UpsertExtraordinaryCarrier(world.CarrierOf(people[1].Id)! with { PossessedBy = people[0].Id });
         return (world, clock);
     }
