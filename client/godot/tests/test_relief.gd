@@ -22,6 +22,13 @@ const RouteWalk := preload("res://Scenes/route_walk.gd")
 const BuyModeTest := preload("res://tests/test_buy_mode.gd")
 const InteriorTest := preload("res://tests/test_interior_view.gd")
 const WorldStore := preload("res://Store/world_store.gd")
+const Surface := preload("res://Scenes/render/terrain_surface.gd")
+const Water := preload("res://Scenes/render/water_renderer.gd")
+const TerrainRenderer := preload("res://Scenes/render/terrain_renderer.gd")
+const CameraRig := preload("res://Scenes/camera_rig.gd")
+const FairStalls := preload("res://Scenes/render/fair_stalls.gd")
+const PowerRoom := preload("res://Scenes/power/power_room.gd")
+const Damage := preload("res://Scenes/power/structure_damage.gd")
 
 const M := 1.5 ## metros por célula
 
@@ -558,4 +565,218 @@ func test_the_city_sign_and_outline_stand_on_the_slope() -> void:
 			var ground := Grid.lift_at(bar.position.x + (v.x if absf(v.x) > 0.5 else 0.0), bar.position.z + (v.z if absf(v.z) > 0.5 else 0.0))
 			check(at.y > ground - 0.01 and at.y < ground + 1.0, "o contorno segue o chão: %s sobre %.2f" % [at, ground])
 	cities.queue_free()
+	Grid.clear_hills()
+
+
+## O chão de `w` × `h` células de grama com água nas células `wet`.
+func _ground(w: int, h: int, wet: Array) -> Dictionary:
+	var terrain := {}
+	var rivers := {}
+	for y in h:
+		for x in w:
+			terrain[Vector2i(x, y)] = 1
+	for cell: Vector2i in wet:
+		rivers[cell] = true
+	return Surface.build(terrain, rivers, TerrainRenderer.TERRAIN_COLORS)
+
+
+## #611 na serra: o rio de uma célula só desce no meio dela. A malha em blocos tem esse meio em todo nível de detalhe, sem furo nem sobra.
+func test_a_narrow_river_is_dug_into_the_slope_at_every_distance() -> void:
+	_hills(40, 32, func(x, y): return 6.0 * sin(x * 0.3) + 0.4 * y)
+	var river: Array = range(32).map(func(y: int) -> Vector2i: return Vector2i(13, y))
+	river.append_array([Vector2i(20, 20), Vector2i(21, 19)]) # duas em diagonal: a quina de terra entre elas
+	var data := _ground(40, 32, river)
+	check(not data.flipped.is_empty(), "há quina baixada na terra")
+	var block: Dictionary = HillMesh.build(data, Grid.hills)[0]
+	var vertices: PackedVector3Array = block.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var middles := {}
+	for cell: Vector2i in block.fans:
+		var k: int = block.fans[cell]
+		middles[cell.y * 32 + cell.x] = k
+		var v := vertices[k]
+		check(absf(v.y - Grid.lift_at(v.x, v.z) - Surface.height_in(data, cell, 0.5, 0.5)) < 0.001, "o meio de %s é a encosta mais a margem" % cell)
+	for cell: Vector2i in river:
+		check(block.fans.has(cell), "a célula com água tem o meio dela")
+		var v := vertices[block.fans[cell]]
+		check(v.y < Grid.lift_at(v.x, v.z) + Water.LEVEL, "o leito fica sob a água em %s" % cell)
+	var rim := HillMesh._rim(33, 32, 32)
+	for step in [1, 2, 4, 8, 16]:
+		var drawn := HillMesh._indices(33, 32, 32, step, rim, 33 * 33 + middles.size(), middles)
+		var area := 0.0
+		var used := {}
+		for i in range(0, drawn.size(), 3):
+			var a := vertices[drawn[i]]
+			var b := vertices[drawn[i + 1]]
+			var c := vertices[drawn[i + 2]]
+			area += absf((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) * 0.5
+			used[drawn[i + 2]] = true
+		check(absf(area - 32.0 * 32.0) < 0.01, "nível %d: cobre o bloco uma vez só (%.2f)" % [step, area])
+		check(drawn[drawn.size() - 1] != 0, "nível %d: a lista não sobra" % step)
+		for k: int in middles.values():
+			check(used.has(k), "nível %d: o leito %d continua desenhado" % [step, k])
+	Grid.clear_hills()
+
+
+## Quem lê o chão (pés, objetos, detector) recebe a encosta mais a margem; o corpo na água pisa o leito, e fora do centro da célula pisa a encosta.
+func test_the_ground_under_the_feet_is_the_slope_and_the_bank() -> void:
+	_hills(20, 20, func(x, _y): return x * 0.3)
+	var terrain := TerrainRenderer.new()
+	terrain._surface = _ground(20, 20, range(20).map(func(y: int) -> Vector2i: return Vector2i(6, y)))
+	terrain._fill_relief()
+	var dry := Vector3(10.3, 0, 8.7)
+	check(absf(terrain.height_at(dry) - Grid.lift_at(dry.x, dry.z)) < 0.001, "na terra, a encosta")
+	var wet := Grid.to_world(Vector2i(6, 8))
+	check(terrain.height_at(wet) < Grid.lift_at(wet.x, wet.z) + Water.LEVEL, "na água, o leito dela")
+	NpcActor.frozen = false
+	var renderer := NpcRenderer.new()
+	tree.root.add_child(renderer)
+	var bodies: Array = []
+	for cell in [Vector2i(6, 8), Vector2i(12, 8)]:
+		var actor := NpcActor.new()
+		renderer.add_child(actor)
+		actor.ground_zone = terrain.relief
+		actor.ground_probe = terrain.height_at
+		actor.setup(bodies.size() + 1, cell, 5, null)
+		check(not actor.in_air(), "parado na encosta, não está no ar")
+		for _i in 30:
+			actor.advance_motion(0.05)
+		bodies.append(actor)
+	check(bodies[0].position.y < Grid.lift_at(bodies[0].position.x, bodies[0].position.z) - 0.02, "desceu para o leito")
+	check(not bodies[0].in_air(), "e pisa nele")
+	bodies[1].set_spread(Vector3(0.35, 0, 0.2), 0.1)
+	for _i in 10:
+		bodies[1].advance_motion(0.05)
+	var at: Vector3 = bodies[1].position
+	check(absf(at.x - 12.85) < 0.01, "foi para o lado da célula")
+	check(absf(at.y - Grid.lift_at(at.x, at.z)) < 0.005, "e pisa a encosta dali: %.3f" % (at.y - Grid.lift_at(at.x, at.z)))
+	bodies[0].driven = true
+	bodies[0].set_fine(Vector2(9.2, 8.5)) # sai do rio de uma vez, morro acima
+	bodies[0].advance_motion(0.5)
+	at = bodies[0].position
+	check(absf(at.y - Grid.lift_at(at.x, at.z)) < 0.01, "o corpo do jogador sai da margem na altura da encosta: %.3f" % (at.y - Grid.lift_at(at.x, at.z)))
+	renderer.queue_free()
+	terrain.free()
+	Grid.clear_hills()
+
+
+## A rua que chega à quina do rio a levanta também na malha em blocos (na divisa de dois deles inclusive).
+func test_a_street_lifts_the_corner_of_the_river_on_the_slope() -> void:
+	_hills(40, 20, func(x, _y): return x * 0.8)
+	var terrain := TerrainRenderer.new()
+	terrain._surface = _ground(40, 20, [Vector2i(31, 9), Vector2i(32, 10)])
+	terrain._blocks = HillMesh.build(terrain._surface, Grid.hills)
+	terrain._fill_relief()
+	eq(terrain.quoin_count(), 1, "uma quina, na divisa dos blocos")
+	var corner := Vector3(32, 0, 10)
+	check(terrain.height_at(corner) < Grid.lift_at(32, 10) - 0.05, "baixada")
+	terrain.fit_shore(func(cell: Vector2i) -> bool: return cell == Vector2i(32, 9))
+	check(absf(terrain.height_at(corner) - Grid.lift_at(32, 10)) < 0.001, "a rua a pôs na altura da encosta")
+	terrain.free()
+	Grid.clear_hills()
+
+
+## Fora do mapa o chão lido é o da encosta que desce até o horizonte: a água do rio que sai dele não fica no ar.
+func test_the_height_beyond_the_edge_follows_the_apron() -> void:
+	_hills(20, 16, func(_x, _y): return 12.0)
+	check(absf(Grid.lift_at(20.0, 8.0) - 8.0) < 0.001, "na borda, a altura dela")
+	var last := 8.0
+	for far in range(1, 25):
+		var y := Grid.lift_at(20.0 + far, 8.0)
+		check(y <= last + 0.0001, "só desce (%d unidades)" % far)
+		last = y
+	check(absf(last) < 0.001, "até o plano do horizonte")
+	var data := _ground(20, 16, [])
+	for v: Vector3 in HillMesh.apron(data, Grid.hills).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if v.z >= 0.0 and v.z <= 16.0:
+			check(absf(v.y - Grid.lift_at(v.x, v.z)) < 0.01, "a mesma da malha em %s" % v)
+	Grid.clear_hills()
+
+
+## #641 na serra: o braço da câmera sobe com a encosta atrás do corpo e para antes de entrar nela; no plano nada muda.
+func test_the_camera_arm_sees_the_hill_behind_the_body() -> void:
+	var head := Vector3(10.5, 0, 10.5)
+	var path := Vector3(0, 0.4, 2.2)
+	check(CameraRig.slide(head + Vector3.UP, path, [], 0.1).is_equal_approx(path), "no plano o caminho é o pedido")
+	eq(CameraRig.reach(head + Vector3.UP, head + Vector3.UP + path, [], 0.1), 1.0, "e livre")
+	for steep in [0.3, 1.0, 2.0, 8.0]: # unidades por célula: do morro manso ao barranco
+		_hills(24, 24, func(_x, y): return maxf(y - 10.0, 0.0) * steep * M)
+		var eye := head + Vector3(0, Grid.lift_at(head.x, head.z) + 1.1, 0)
+		var way := CameraRig.slide(eye, path, [], 0.1)
+		var k := CameraRig.reach(eye, eye + way, [], 0.05)
+		check(k > 0.0, "sobra braço (%.1f)" % steep)
+		for i in 21:
+			var at := eye + way * k * i / 20.0
+			check(at.y > Grid.lift_at(at.x, at.z), "inclinação %.1f: o ponto %d do braço fica fora do morro" % [steep, i])
+		var rig := CameraRig.new()
+		var body := Node3D.new()
+		rig.add_child(body)
+		body.position = Vector3(head.x, Grid.lift_at(head.x, head.z), head.z)
+		rig.blockers = func() -> Array: return []
+		rig.set_mode(rig.THIRD)
+		rig.follow(body)
+		for frame in 240:
+			rig.yaw = frame * TAU / 120.0
+			rig.pitch = deg_to_rad(-15.0)
+			rig._process(1.0 / 60.0)
+			var spot: Vector3 = (rig.transform * rig._pivot.transform * rig.camera.transform).origin
+			check(spot.y > Grid.lift_at(spot.x, spot.z) + 0.02, "inclinação %.1f, quadro %d: a câmera fora do morro" % [steep, frame])
+		rig.free()
+	Grid.clear_hills()
+
+
+## O que o poder mede e quebra está na altura do prédio: paredes, telhado e feridas no patamar do lote.
+func test_powers_and_damage_meet_the_building_on_its_terrace() -> void:
+	_hills(30, 30, func(_x, _y): return 24.0) # 16 unidades
+	var made := BuildingRenderer.new()
+	tree.root.add_child(made)
+	var footprint: Array = []
+	for x in 4:
+		for y in 3:
+			footprint.append({"cell": Vector2i(x, y), "material": 1})
+	var node: Node3D = made.make_building({"id": 5, "cell": Vector2i(10, 10), "floors": 1, "type": 0, "footprint": footprint, "walls": [], "doors": []}, {})
+	made.add_child(node)
+	check(absf(float(node.get_meta("level", 0.0)) - 16.0) < 0.001, "a casa está no patamar")
+	var solids := PowerRoom.solids_of(node)
+	check(solids.size() >= 2, "parede e telhado")
+	for solid in solids:
+		check((solid[0] as AABB).end.y > 16.5 and (solid[0] as AABB).position.y > 15.5, "o sólido está lá em cima: %s" % solid[0])
+		for plane: Plane in solid[3]:
+			check(plane.intersects_ray(Vector3(12, 100, 11.5), Vector3.DOWN).y > 16.5, "a água do telhado também")
+	Damage.dress(node, {"damage_pm": 600}, BuildingRenderer.WALL_COLORS)
+	var wounds: Node3D = node.get_node(Damage.NODE)
+	check(absf(wounds.position.y - 16.0) < 0.001, "as feridas ficam no patamar")
+	check((wounds.get_node("Wall") as MeshInstance3D).mesh.get_aabb().end.y < 5.0, "montadas no plano, uma vez só")
+	made.queue_free()
+	Grid.clear_hills()
+
+
+## A mesa da feira fica de nível na encosta, sem pé no ar.
+func test_the_fair_stall_stands_on_the_slope() -> void:
+	_hills(20, 20, func(x, y): return x * 0.9 + y * 0.3)
+	for side in 4:
+		var stall := {"cell": Vector2i(8, 8), "side": side}
+		var xf := FairStalls.place(stall)
+		var rect := FairStalls.ground_rect(stall)
+		var low := INF
+		for corner in [rect.position, rect.end, Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y)]:
+			low = minf(low, Grid.lift_at(corner.x, corner.y))
+		check(absf(xf.origin.y - low) < 0.01, "lado %d: no ponto mais baixo do chão dela" % side)
+		check(xf.basis.y.normalized().is_equal_approx(Vector3.UP), "e de nível")
+	Grid.clear_hills()
+
+
+## #782 na serra: quem some no pulo do tempo volta pisando a encosta, no lugar dele na célula.
+func test_the_skip_puts_people_back_on_the_slope() -> void:
+	_hills(20, 20, func(x, y): return x * 1.5 + y * 0.6)
+	NpcActor.frozen = false
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(1, Vector2i(4, 4), 5, null)
+	actor.spread = Vector3(0.3, 0, -0.3)
+	actor.move_to(Vector2i(12, 9), 5.0)
+	actor.settle(0.05)
+	var goal := Grid.to_world(Vector2i(12, 9)) + actor.spread
+	check(Vector2(actor.position.x - goal.x, actor.position.z - goal.z).length() < 0.001, "no lugar dele na célula: %s" % actor.position)
+	check(absf(actor.position.y - Grid.lift_at(actor.position.x, actor.position.z)) < 0.005, "no chão da encosta")
+	actor.queue_free()
 	Grid.clear_hills()

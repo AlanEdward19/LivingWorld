@@ -77,9 +77,17 @@ public class PositionalSnapshotTests
         world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.Default with { Abandonment = LivingWorld.Domain.Population.AbandonmentPolicy.DeclareDead }); // AD-196: regra padrão some do snapshot
         world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default, new LivingWorld.Simulation.Population.Presence.EncounterLedger { NextId = 4, Items = [new() { Id = 3, Actor = 1, House = 2, Units = 5, DueTick = 90 }] }); // #68: sem a regra ou sem ida marcada some do snapshot
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
+        world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules()); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
         world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3 }] }); // AD-197f: livro vazio some do snapshot
+        world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules()); // #690: sem o bloco Multiverse some do snapshot
+        world.RestoreAfterlife(new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeLedger // #217: livro vazio some do snapshot
+        {
+            Fallen = [new() { Npc = 1, Tick = 2, RetryTick = 3, Shares = [new(2, 5)], Shops = [new(1, 2)] }],
+            Hauntings = [new() { Ghost = 1, Building = 1, X = 1, Y = 1, EveryHours = 6, Strength = 50, DepartsAtTick = 90, RetryTick = 4, Witnesses = [2], Dread = [new() { Household = 1, Value = 10 }] }],
+            PastLives = [new() { Child = 2, Donor = 1, X = 1, Y = 1, Kept = new([new(3, 10, 10, 10)], [new(LivingWorld.Domain.Extraordinary.PastLifeTrace.Mother, 40, 3)], [new(LivingWorld.Domain.Cognition.LifeEventKind.PastLifeMet, 1, 2, 3, 4)]) }],
+        });
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
         world.RestoreMines(new LivingWorld.Simulation.Economy.Mining.MineLedger { Mines = [new() { Workplace = 1, Cuts = [new() { X = 1, Y = 2, DepthCm = 300, Ore = 6, Left = 5 }] }] }); // #308: sem mina aberta o livro some do snapshot
@@ -181,5 +189,16 @@ public class PositionalSnapshotTests
         Assert.Throws<InvalidDataException>(() => PositionalSnapshot.DecodeFull("not a snapshot at all"u8.ToArray()));
         Assert.Throws<InvalidDataException>(() => PositionalSnapshot.DecodeFull(delta));
         Assert.Throws<InvalidDataException>(() => PositionalSnapshot.DecodeDelta(full, full));
+    }
+
+    /// <summary>#522: save de uma versão mais nova (uma tag que este programa não conhece): a mensagem diz o que houve e o que fazer.</summary>
+    [Fact]
+    public void A_save_from_a_newer_version_says_so()
+    {
+        var bytes = PositionalTreeCodec.Encode(System.Text.Json.Nodes.JsonValue.Create(true));
+        bytes[^1] = 99;
+        var error = Assert.Throws<InvalidDataException>(() => PositionalTreeCodec.Decode(bytes));
+        Assert.Contains("versão mais nova", error.Message);
+        Assert.Contains("atualize", error.Message);
     }
 }

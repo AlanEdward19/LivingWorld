@@ -37,8 +37,10 @@ public sealed record GroceryStore(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double ShelfWear = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FairRun? Fair = null);
 
-/// <summary>#349: a ida à feira: uma por dia de feira, de quem mora a até <c>NearMin</c> minutos dela, com o fresco fora do freezer abaixo de <c>BelowDays</c> dias; leva fresco para <c>TargetDays</c>.</summary>
-public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, int StayMin);
+/// <summary>#349: a ida à feira: uma por dia de feira, de quem mora a até <c>NearMin</c> minutos dela, com o fresco fora do freezer abaixo de <c>BelowDays</c> dias; leva fresco para <c>TargetDays</c>. <c>Stalls</c> (#788): quantas barracas se veem no largo
+/// enquanto ela está aberta (só desenho: 0 deixa a feira como antes, sem aparecer).</summary>
+public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, int StayMin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Stalls = 0);
 
 /// <summary>#349: a comida de fora (<c>Shopping.mealsOut</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Resource</c>: a refeição que os lugares vendem. Quem está em casa com a fome abaixo de
 /// <c>HungerBelow</c> sai para comer quando a casa está sem comida, quando não há refeição pronta e o compromisso sai antes de dar para cozinhar (<c>CookMin</c>), ou quando está cansado demais para cozinhar

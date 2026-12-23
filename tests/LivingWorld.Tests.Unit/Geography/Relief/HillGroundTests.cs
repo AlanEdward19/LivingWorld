@@ -66,7 +66,11 @@ public class HillGroundTests
                 Assert.True(!path.Any(cell => world.Mines!.Keeps(cell)), $"de {a} a {b}, poço {shaft.Cell}, monte ({shaft.SpoilX}, {shaft.SpoilY}) de {shaft.SpoilCells}: "
                     + string.Join(" ", path.Select(c => $"{c.X},{c.Y}{(world.Mines!.Keeps(c) ? "*" : BuildingGroundIndex.Covered(world, c) ? "#" : "")}")));
                 for (int i = 1; i < path.Count; i++)
+                {
                     Assert.True(Math.Max(Math.Abs(path[i].X - path[i - 1].X), Math.Abs(path[i].Y - path[i - 1].Y)) <= 1, $"salto de {path[i - 1]} a {path[i]}");
+                    foreach (var side in new[] { new CellCoord(path[i].X, path[i - 1].Y), new CellCoord(path[i - 1].X, path[i].Y) }) // um passo em diagonal não raspa a quina
+                        Assert.False(world.Mines!.Keeps(side), $"de {path[i - 1]} a {path[i]} pela quina da mina {side}");
+                }
                 compared++;
             }
         Assert.True(compared >= 4);

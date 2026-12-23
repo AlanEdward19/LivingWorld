@@ -18,6 +18,7 @@ uniform vec4 map_rect = vec4(0.0, 0.0, 30.0, 30.0); // x, z, largura, fundo (uni
 uniform vec3 average = vec3(0.4, 0.45, 0.3);
 uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
+uniform vec3 water = vec3(0.2, 0.4, 0.55); // o rio que sai do mapa: segue serpenteando até se perder na névoa
 uniform vec3 ground_light = vec3(1.0); // luz que o chão recebe (linear): sol de cima + ambiente
 uniform float skirt = 10.0; // até aqui o chão é a malha do terreno (terrain_surface.gd SKIRT; #308: na serra, hill_mesh.gd APRON), que recebe sombra
 uniform float haze_reach = 90.0; // unidades além da borda em que a névoa toma ~63% do chão
@@ -49,6 +50,11 @@ vec3 land_at(vec2 p) {
 	vec2 inside = clamp(p, map_rect.xy, map_rect.xy + map_rect.zw);
 	float off = length(p - inside);
 	vec2 size = vec2(textureSize(edge_colors, 0));
+	if (off > skirt) { // o rio não segue em linha reta: a borda lida anda de lado com a distância
+		vec2 out_way = (p - inside) / off;
+		float bend = (textureLod(cloud_noise, vec2(off * 0.006, 0.37) + inside * 0.0007, 0.0).r - 0.5) * min(off - skirt, 40.0) * 0.8;
+		inside = clamp(inside + vec2(-out_way.y, out_way.x) * bend, map_rect.xy, map_rect.xy + map_rect.zw);
+	}
 	vec4 edge = textureLod(edge_colors, ((inside - map_rect.xy) / map_rect.zw * (size - 1.0) + 0.5) / size, 0.0);
 	float far = smoothstep(0.0, 16.0, off);
 	vec3 base = mix(edge.rgb, average, far);
@@ -62,7 +68,8 @@ vec3 land_at(vec2 p) {
 		float forest = textureLod(cloud_noise, p * 0.0045 + 0.31, 0.0).r * 0.72 + textureLod(cloud_noise, p * 0.019 + 0.67, 0.0).r * 0.28;
 		woods = smoothstep(0.46, 0.66, forest) * smoothstep(skirt, skirt + 18.0, off);
 	}
-	return soil * (1.0 - 0.38 * woods) * ground_light;
+	soil *= 1.0 - 0.38 * woods;
+	return mix(soil, water, smoothstep(0.35, 0.75, 1.0 - edge.a)) * ground_light;
 }
 void vertex() {
 	ndc = VERTEX.xy;
@@ -166,7 +173,8 @@ func set_land(land: Dictionary, rect: Rect2) -> void:
 
 
 ## A estação e o chão do tempo, os mesmos dois uniformes do terreno.
-func set_season(tint: Array) -> void:
+func set_season(tint: Array, water: Vector3) -> void:
+	material.set_shader_parameter("water", water)
 	material.set_shader_parameter("tint_scale", tint[0])
 	material.set_shader_parameter("tint_offset", tint[1])
 

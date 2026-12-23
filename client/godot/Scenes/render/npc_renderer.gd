@@ -19,6 +19,7 @@ const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
+const SkipVeil := preload("res://Scenes/skip_veil.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -70,8 +71,12 @@ const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos qu
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
 var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o motor já pôs no destino e ainda anda o fim da rota no passo dele
+var ground_probe := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
+var ground_zone = null ## #611: as células com relevo: fora delas ninguém pergunta o chão
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
 var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
+var _left: Dictionary = {} ## #782: id -> onde estava à vista quem saiu do desenho neste quadro (o retrato novo o refaz noutro lugar)
+var _skip_left := 0.0 ## #782: o pulo do tempo ainda vale por tantos segundos (`skip_veil.gd`)
 var _pace: Dictionary = {} ## #597: id -> m/s de mundo da última perna (o passo da pessoa: corpo, idade, carga) para o passo sem rota
 
 
@@ -124,6 +129,51 @@ static func bank_offsets(ids: Array, side: Vector2i) -> Dictionary:
 	for k in sorted.size():
 		out[sorted[k]] = out_dir * Grid.units(BANK_M) + along * (float(k) - (sorted.size() - 1) * 0.5) * personal()
 	return out
+
+
+## #788: a fila diante da mesa de uma barraca da feira (`side` = o lado da mesa): dois à frente, um atrás deles, dois, um… Ninguém fica a menos de 0,6 m
+## de outro, nem de quem está na barraca da célula vizinha. Quem compra vem antes de quem só parou ali; em cada grupo, a ordem é a dos ids.
+const QUEUE_SIDE_M := 0.375
+const QUEUE_ROW_M := 0.5
+static func queue_offsets(buyers: Array, others: Array, side: Vector2i) -> Dictionary:
+	var first := buyers.duplicate()
+	first.sort()
+	var rest := others.duplicate()
+	rest.sort()
+	var sorted := first + rest
+	var out := {}
+	var back := Vector3(-side.x, 0, -side.y)
+	var along := Vector3(-side.y, 0, side.x)
+	var row := 0
+	var at := 0
+	while at < sorted.size():
+		if row % 2 == 1 or sorted.size() == 1: # um só, no meio
+			out[sorted[at]] = back * Grid.units(QUEUE_ROW_M) * row
+			at += 1
+		else:
+			for k in mini(2, sorted.size() - at):
+				out[sorted[at + k]] = back * Grid.units(QUEUE_ROW_M) * row + along * Grid.units(QUEUE_SIDE_M) * (1.0 if k == 1 else -1.0)
+			at += 2
+		row += 1
+	return out
+
+
+## #788: os lugares de quem está numa célula de barraca da feira, ou nulo se ninguém ali está comprando nela.
+func stall_offsets(cell: Vector2i, members: Array) -> Variant:
+	if store == null:
+		return null
+	var side := Vector2i.ZERO
+	var buyers: Array = []
+	var others: Array = []
+	for id in members:
+		var target: Variant = store.npcs.get(id, {}).get("target")
+		if target is Dictionary and target.get("kind") == "stall":
+			var parts := String(target.id).split(",")
+			side = Vector2i(int(parts[0]), int(parts[1])) - cell if parts.size() == 2 else side
+			buyers.append(id)
+		else:
+			others.append(id)
+	return queue_offsets(buyers, others, side) if side != Vector2i.ZERO else null
 
 
 ## Posição da vaga `slot` de um grupo de `count`: anel único até 6; depois centro + anéis de 6, 12, 18... (hexagonal).
@@ -256,8 +306,9 @@ static func clear_of_posts(spot: Vector3, posts, center := Vector3.INF) -> Vecto
 func _respread(cell: Vector2i) -> void:
 	var members: Array = cell_members.get(cell, [])
 	var bank: Variant = spring_bank(cell)
-	var offsets := spread_offsets(members) if bank == null else bank_offsets(members, bank)
 	var sink := CavePlaces.sink(cell) # #308: o lugar de gruta fica no piso dela
+	var stall: Variant = stall_offsets(cell, members) if bank == null else null
+	var offsets: Dictionary = stall if stall != null else spread_offsets(members) if bank == null else bank_offsets(members, bank)
 	for id in offsets:
 		var actor = nodes.get(id)
 		if actor != null and sink != 0.0 and not actor.driven:
@@ -265,7 +316,9 @@ func _respread(cell: Vector2i) -> void:
 			actor.rest_yaw = CavePlaces.yaw_of(cell)
 			actor.set_meta("in_cave", true)
 		if actor != null: # #616: o rearranjo anda no passo da pessoa (antes 0,35 s reais fixos: 2,6 m/s a 1×, lento a 300×)
-			var spot: Vector3 = clear_of_posts(Grid.to_world(actor.cell) + offsets[id], posts, Grid.to_world(actor.cell))
+			var spot: Vector3 = Grid.to_world(actor.cell) + offsets[id]
+			if stall == null: # #788: a fila da barraca já fica fora da mesa; recuar para o centro juntaria os dois da frente
+				spot = clear_of_posts(spot, posts, Grid.to_world(actor.cell))
 			if actor.action == WORK:
 				spot = _work_spot(actor, spot, offsets)
 			actor.set_spread(spot - Grid.to_world(actor.cell), pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
@@ -346,6 +399,13 @@ func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	return Vector3(stance.spot.x, spot.y, stance.spot.y)
 
 
+## #782: o pulo é deste mundo: fora dele (o menu, outro mundo) ninguém some.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE or what == NOTIFICATION_PREDELETE:
+		NpcActor.world_skips = false
+		NpcActor.world_leaps = false
+
+
 func _init() -> void:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -372,6 +432,8 @@ func rebuild() -> void:
 	_hovered = -1
 	for id in store.npcs:
 		spawn(store.npcs[id])
+	if powers_heard.is_valid():
+		powers_heard.call(ALL)
 
 
 ## #249: snapshot novo com o escopo já desenhado (reenvio do canal, volta de outra cidade): aplica a DIFERENÇA em vez de refazer todos
@@ -396,13 +458,15 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 			continue
 		if actor.cell != info.cell or actor.action != info.action or actor.walk != null or not info.get("route", []).is_empty():
 			on_changed(id, actor.cell, info.cell, info.action)
-		var obs_signature: int = info.get("obs", {}).hash()
+		var obs_signature := _seen_signature(info)
 		if int(actor.get_meta("obs_signature", 0)) != obs_signature:
 			actor.set_meta("obs_signature", obs_signature)
 			apply_observable(int(id))
 		if store.names.has(id):
 			actor.set_display_name(store.names[id])
-		actor.visible = not interior_hidden.has(id)
+		actor.show_if(not interior_hidden.has(id))
+	if powers_heard.is_valid():
+		powers_heard.call(ALL)
 	if center != Vector3.INF:
 		_spawn_queue = Grid.nearest_first(_spawn_queue, store.npcs, Vector2(center.x, center.z))
 	if FrameCost.unbounded_slices:
@@ -438,15 +502,20 @@ func set_interior_hidden(ids: Dictionary) -> void:
 	interior_hidden = ids
 	for id in before:
 		if not ids.has(id) and nodes.has(id):
-			nodes[id].visible = true
+			nodes[id].show_if(true)
 	for id in ids:
 		if nodes.has(id):
-			nodes[id].visible = false
+			nodes[id].show_if(false)
 
 
 ## #249: quem sai do escopo some do desenho na hora, mas o boneco (articulado, com muitas peças) só é liberado aos poucos.
 const REAP_PER_FRAME := 5
 var _dying: Array = []
+var powers_wanted := Callable() ## #692: cenário sem `Presentation`: cria o diretor na primeira vez que alguém voa
+var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
+var powers_on := false ## #692: há alguém com poder à vista (o diretor avisa quando muda): sem ninguém, o quadro não pergunta nada a ele
+const ALL := -1
+var powers_heard := Callable() ## #692: (id, ou ALL num retrato novo) o observável chegou: acorda o painel do corpo do jogador
 
 
 func _dispose(node: Node) -> void:
@@ -467,26 +536,36 @@ func _reap() -> void:
 		count += 1
 
 
+## O que se vê da pessoa, para o retrato novo só redesenhar quem mudou. #692: o poder conta (a queda, a forma e a aura acabam mesmo quando o delta
+## que as tirava se perdeu com o canal).
+static func _seen_signature(info: Dictionary) -> int:
+	return [info.get("obs", {}), info.get("power", {})].hash()
+
+
 func spawn(info: Dictionary) -> void:
 	var actor := NpcActor.new()
 	add_child(actor)
 	actor.setup(info.id, info.cell, info.action, labels, info.get("look", {}))
 	actor.set_selected(info.id == selected)
+	actor.ground_zone = ground_zone
+	actor.ground_probe = ground_probe
 	if store.names.has(info.id):
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor
 	if not _apply_route(actor, info):
 		_join(int(info.id), info.cell)
 		if actor.has_meta("in_cave"): # #308: aparece já no piso da gruta, sem descer pela pedra
-			actor.settle()
+			actor.settle_on_hill()
 	else: # entrou no escopo no meio da viagem: já no ponto da rota pelo tempo decorrido, sem passar pela célula de partida
 		actor.walk.step(clock.tick)
 		actor.position = actor.walk.position
 	apply_known_model(int(info.id))
 	apply_observable(int(info.id))
-	actor.set_meta("obs_signature", info.get("obs", {}).hash())
+	actor.set_meta("obs_signature", _seen_signature(info))
 	if interior_hidden.has(info.id):
-		actor.visible = false
+		actor.show_if(false)
+	if _left.has(info.id) and actor.position.distance_to(_left[info.id]) > Grid.units(SkipVeil.LIMIT_M):
+		SkipVeil.arrive(actor) # #782: o corpo refeito longe de onde estava à vista neste quadro
 
 
 ## Profissão e idade de quem já teve a ficha lida (o corpo deixa de ser o modelo base também depois de trocar de escopo).
@@ -506,6 +585,8 @@ func figure_context() -> Dictionary:
 
 ## Sinais visíveis chegaram (snapshot ou `npc_observed`): corpo, roupa, carga, doença, emoção e alvo da ação.
 func apply_observable(id: int) -> void:
+	if powers_heard.is_valid(): # também de quem não está desenhado na rua (o corpo dentro de casa)
+		powers_heard.call(id)
 	var actor = nodes.get(id)
 	var npc = store.npcs.get(id)
 	if actor == null or npc == null:
@@ -522,6 +603,14 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	_lift(actor, npc) # o retrato novo (`sync`) de quem paira sem rota só passa por aqui
+	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
+		powers_wanted.call() # reaplica quem está na cena, este corpo também
+		return
+	if powers != null: # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
+		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
+		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
+			_apply_route(actor, npc, true)
 
 
 ## #322/#320: o corpo de quem está na rua como o motor o tem (`body` do observável: vomitando ali mesmo, caído, acudindo): a pose do dado por cima da
@@ -617,7 +706,7 @@ func target_point(npc: Dictionary) -> Vector3:
 				return Vector3.INF
 			var at: Vector3 = building_point.call(int(work.building_id)) if int(work.building_id) >= 0 else Vector3.INF
 			return at if at != Vector3.INF else Grid.to_world(work.cell)
-		"water", "site": # AD-189: a fonte e a obra, por célula "x,y"
+		"water", "site", "stall": # AD-189: a fonte e a obra, por célula "x,y"; #788: a mesa da barraca em que compra
 			var parts := String(target.id).split(",")
 			return Grid.to_world(Vector2i(int(parts[0]), int(parts[1]))) if parts.size() == 2 else Vector3.INF
 	return Vector3.INF
@@ -626,7 +715,7 @@ func target_point(npc: Dictionary) -> Vector3:
 func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) -> void:
 	var actor = nodes.get(id)
 	if actor == null:
-		spawn(store.npcs[id])
+		_be_born(id)
 		return
 	if action != actor.action:
 		actor.set_action(action, labels)
@@ -652,6 +741,25 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 		actor.move_to(to_cell, walk_seconds(actor, to_cell))
 
 
+## #695: o primeiro delta depois de entrar num mundo pode trazer a vila inteira (~50 ms num quadro): passada a fatia, o resto entra na fila
+## de nascimento, que segue nos próximos quadros.
+func _be_born(id: int) -> void:
+	var frame := Engine.get_process_frames()
+	if frame != _born_frame:
+		_born_frame = frame
+		_born_usec = 0
+	if _born_usec >= SPAWN_SLICE_MS * 1000.0 and not FrameCost.unbounded_slices:
+		_spawn_queue.append(id)
+		return
+	var started := Time.get_ticks_usec()
+	spawn(store.npcs[id])
+	_born_usec += Time.get_ticks_usec() - started
+
+
+var _born_frame := -1
+var _born_usec := 0
+
+
 ## #597 (AD-406): segundos REAIS do passo até `to_cell` no passo da pessoa (a última perna; sem ela, o de referência) e no ritmo do
 ## relógio: a 300× o mesmo trecho passa em menos quadros, nunca mais depressa que andar. Antes, 1 s real fixo: a 1× uma troca de 30 m
 ## saía a 30 m/s. Pausado (ritmo 0), o passo de antes.
@@ -663,7 +771,7 @@ func walk_seconds(actor, to_cell: Vector2i) -> float:
 ## referência) e no ritmo do relógio. A mesma regra da troca de célula vale para o rearranjo dentro da célula e para a ida ao lugar do
 ## uso dentro de casa: ninguém na tela anda mais depressa que o passo do corpo. Pausado (ritmo 0), `paused_s`.
 func pace_seconds(id: int, from: Vector3, to: Vector3, paused_s: float = STEP_SECONDS) -> float:
-	var hours_per_s: float = clock.rate if not clock.paused else 0.0
+	var hours_per_s: float = 0.0 if clock.paused else (clock.rate if clock.rate > 0.0 else clock.nominal)
 	if hours_per_s <= 0.0:
 		return paused_s
 	return ground_meters(from, to) / float(_pace.get(id, WALK_MPS)) / 3600.0 / hours_per_s
@@ -679,29 +787,45 @@ static func ground_meters(from: Vector3, to: Vector3) -> float:
 ## rota chegou. Células de `routeOver` vão na altura do prédio por cima do qual se passa.
 ## #597: `hold` (o boneco já desenhado): a perna nova anda de onde ele está a partir de agora, sem saltar o que o relógio já passou.
 func _apply_route(actor, info: Dictionary, hold := false) -> bool:
+	_lift(actor, info)
 	var cells: Array = info.get("route", [])
 	var arrival := float(info.get("arrival", -1.0)) # #597: hora do mundo com a fração (o ms da perna do motor)
+	var air: Dictionary = info.get("power", {}).get("air", {}) # #692: quem viaja voando segue a rota do voo, na altura do motor em cada célula
+	var flies: bool = air.get("route", []).size() >= 2
+	if flies:
+		cells = air.route
+		arrival = air.end / 3600000.0
 	if cells.size() < 2 or arrival < 0.0:
 		# #597: quem o motor pôs no fim da rota e ainda anda até lá (o trecho até a rota, o relógio atrás) fica com ela até o fim
 		if actor.walk == null or actor.walk.done or actor.walk.cells[actor.walk.cells.size() - 1] != info.cell:
 			actor.clear_route()
 		return false
 	var start := float(info.get("departed", -1))
+	if flies:
+		start = air.start / 3600000.0
 	if start < 0.0 or start >= arrival:
 		start = float(info.get("started", -1))
 	if start < 0.0 or start >= arrival:
 		start = actor.walk.start_tick if actor.walk != null and actor.walk.end_tick == arrival else minf(clock.tick, arrival - 1.0)
-	var placed := CavePlaces.route(cells, {})
+	var placed: Array = [cells, {}] if flies else CavePlaces.route(cells, {})
 	if actor.walk != null and actor.walk.same(placed[0], start, arrival):
 		return true # AD-189: a mesma rota em curso: nem procura as alturas de novo (varria todos os prédios)
 	_finishing.erase(int(info.id))
-	placed = CavePlaces.route(cells, over_heights(cells, info.get("route_over", [])))
+	if flies: # #653: quem voa vai na altura do motor; não entra pela boca da gruta nem desce ao piso dela
+		placed[1] = flight_heights(air.route_heights)
+	else:
+		placed = CavePlaces.route(cells, over_heights(cells, info.get("route_over", [])))
 	if not actor.set_route(placed[0], start, arrival, placed[1]):
 		return false
 	if hold:
 		actor.walk.hold(clock.tick)
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
+
+
+## #653: no ar ou no chão, como o motor diz agora, com rota nova ou não.
+func _lift(actor, info: Dictionary) -> void:
+	actor.aloft = bool(info.get("aloft", false))
 
 
 ## #597: quem o motor já pôs no destino e terminou de andar o fim da rota entra no lugar da célula (um passo curto, no passo dele).
@@ -718,6 +842,13 @@ func _settle_finished() -> void:
 
 ## Altura de cada índice "por cima" da rota: o telhado do prédio que cobre a célula (andares × altura do andar); sem prédio
 ## conhecido ali, um andar. {} quando a rota é toda no chão (o caso comum: nada a procurar).
+static func flight_heights(metres: Array) -> Dictionary:
+	var out := {}
+	for i in metres.size():
+		out[i] = Grid.units(metres[i])
+	return out
+
+
 func over_heights(cells: Array, over: Array) -> Dictionary:
 	var out := {}
 	if over.is_empty():
@@ -742,8 +873,12 @@ func on_removed(id: int) -> void:
 		actor.set_meta("orphan", true) # #249: o corpo do jogador (posse) não some com o escopo: a mesma figura segue até o escopo novo trazê-lo (ou a posse acabar)
 		return
 	if actor != null:
+		if powers != null:
+			powers.forget(id)
 		if actor.walk == null or _finishing.has(id):
 			_leave(id, actor.cell)
+		if actor.is_visible_in_tree():
+			_left[id] = actor.position
 		_dispose(actor)
 		nodes.erase(id)
 	_finishing.erase(id)
@@ -822,12 +957,20 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		var steered := Time.get_ticks_usec()
 		_separate()
 		FrameCost.add("npc_avoid", steered)
+	if not _left.is_empty() and _spawn_queue.is_empty():
+		_left.clear()
 	if store != null:
 		clock.observe(int(store.last_tick))
 	clock.advance(delta)
 	NpcActor.world_tick = clock.tick
+	_skip_left = SkipVeil.tail(clock, _skip_left, delta) # #782
+	NpcActor.world_skips = _skip_left > 0.0
+	NpcActor.world_leaps = NpcActor.world_skips or clock.leapt
+	clock.leapt = false
 	if not _finishing.is_empty():
 		_settle_finished()
+	if powers_on and powers != null:
+		powers.step(delta, clock.tick * 3600000.0)
 	var any_far := false
 	var detail_radius := 6.0
 	var radius_sq := view_radius * view_radius
@@ -836,8 +979,9 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	full_posed = 0
 	for id in nodes:
 		var actor = nodes[id]
+		var at: Vector3 = actor.position if not powers_on or actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
 		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
-		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(actor.position, actor.scale.y)
+		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(at, actor.scale.y)
 		var far_now := far_iso
 		if person_view: # fora da tela fica como está (girar a câmera não refaz a multidão de uma vez)
 			far_now = actor.far_lod if frac <= 0.0 else (crowded and not actor.driven and PoseLod.far_for(frac, actor.far_lod))
@@ -849,7 +993,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		any_far = any_far or far_now
 		if actor.bubble != bubble_zoom:
 			actor.set_bubble(bubble_zoom)
-		var distance_sq: float = actor.position.distance_squared_to(view_center)
+		var distance_sq: float = at.distance_squared_to(view_center)
 		# fora da tela (ou pequeno demais para ver o gesto) não posa; sem câmera, o raio da vista de antes
 		var near: bool = not bubble_zoom and (frac >= PoseLod.MIN_FRAC if pose_lod.active else distance_sq <= radius_sq)
 		var detail: bool = detail_zoom and distance_sq <= detail_sq

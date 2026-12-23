@@ -99,6 +99,8 @@ public static class SimulationControlEndpoints
             {
                 if (!host.IsPaused)
                     return Results.Conflict("Step só é permitido com a simulação pausada.");
+                if (library.Waits?.Invoke() == true)
+                    return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
 
                 // AD-197c: o passo entra no registro do jogador (o replay o reproduz); uma hora, como sempre
                 var reply = gateway.Advance(access.Actor, 1, LivingWorld.Domain.Shared.WorldMillis.HourTick);
@@ -117,9 +119,22 @@ public static class SimulationControlEndpoints
             {
                 if (!host.IsPaused)
                     return Results.Conflict("Avanço anual só é permitido com a simulação pausada.");
+                if (library.Waits?.Invoke() == true)
+                    return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
 
-                var reply = gateway.Advance(access.Actor, worldHost.Current.Calendar.HoursPerYear, LivingWorld.Domain.Shared.WorldMillis.HourTick);
-                if (!reply.Ok) return Results.BadRequest(reply.Error);
+                // #695: com linhas do tempo, o ano vai mês a mês e cada virada fica gravada: dá para voltar a ela
+                var calendar = worldHost.Current.Calendar;
+                bool lines = worldHost.Current.Multiverse is not null;
+                long left = calendar.HoursPerYear;
+                while (left > 0)
+                {
+                    long now = worldHost.Current.CurrentDate.TotalHours; // até a virada, e não um mês contado de agora: só a virada a poda guarda
+                    long stretch = lines ? Math.Min(left, calendar.HoursPerMonth - now % calendar.HoursPerMonth) : left;
+                    var reply = gateway.Advance(access.Actor, stretch, LivingWorld.Domain.Shared.WorldMillis.HourTick);
+                    if (!reply.Ok) return Results.BadRequest(reply.Error);
+                    if (lines) library.Save(worldHost.Current);
+                    left -= stretch;
+                }
                 loop.PublishDeltas();
                 audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.advance-year", "world", "");
                 return Results.Ok();
