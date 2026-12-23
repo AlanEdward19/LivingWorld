@@ -38,10 +38,10 @@ public class FactToReportConversionSchedulerTests
         var sink = new BufferingWorldEventSink();
         var (world, clock) = ScenarioRunner.Create(7, historyRules: EnabledRules);
         var npc = world.Npcs[0];
-        var fact = new Fact(new FactId(1), 5, WorldEventKind.Death, [npc.Id], npc.City, 0.9, npc.Id.Value.ToString());
+        npc.Die(world.CurrentDate);
+        var fact = new Fact(new FactId(1), world.CurrentDate.TotalHours, WorldEventKind.Death, [npc.Id], npc.City, 0.9, npc.Id.Value.ToString());
         world.AddFact(fact);
 
-        npc.Die(world.CurrentDate);
         world.AliveNpcIndex.OnDied(npc);
         var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
         FactToReportConversionScheduler.OnWitnessDied(npc.Id, world, ctx);
