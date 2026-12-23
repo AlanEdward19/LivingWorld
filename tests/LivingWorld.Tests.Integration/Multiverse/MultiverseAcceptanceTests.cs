@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.Multiverse;
-using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared;
 using Microsoft.Data.Sqlite;

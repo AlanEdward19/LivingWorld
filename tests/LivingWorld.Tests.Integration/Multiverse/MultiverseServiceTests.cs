@@ -2,7 +2,6 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 

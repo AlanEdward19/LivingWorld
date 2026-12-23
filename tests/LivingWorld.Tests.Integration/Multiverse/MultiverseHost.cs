@@ -5,7 +5,6 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;

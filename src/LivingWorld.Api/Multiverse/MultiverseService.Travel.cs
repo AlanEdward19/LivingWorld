@@ -186,8 +186,12 @@ public sealed partial class MultiverseService
 
         void Welcome() // quem estava a caminho chega na hora dele, no meio da história
         {
-            if (open || _store.Of(job.UniverseId) is not { Crossings.Count: > 0 } registry) return;
-            arrived.AddRange(Receive(registry, job.UniverseId, world, new TickContext(world, world.Rng, world.Scheduler, sink)).Select(a => a.Crossing));
+            if (open) return;
+            lock (_library.Gate)
+            {
+                if (_store.Of(job.UniverseId) is not { Crossings.Count: > 0 } registry) return;
+                arrived.AddRange(Receive(registry, job.UniverseId, world, new TickContext(world, world.Rng, world.Scheduler, sink)).Select(a => a.Crossing));
+            }
         }
 
         void Step(int ms)

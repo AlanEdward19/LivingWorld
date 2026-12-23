@@ -141,8 +141,18 @@ public static class Crossing
         foreach (var kept in pocket ?? []) world.RecordResourceProduced(new ResourceType(kept.ResourceId), kept.Quantity);
         world.UpsertExtraordinaryCarrier(carried with
         {
-            CarrierId = body.Id, PowerIds = known, DimensionalPocket = pocket, DimensionalPortals = null, ForgottenFactIds = null, ImplantedFactIds = null,
-            BondPartnerId = null, PossessedBy = null, BodySwapPartner = null, ImpersonatingId = null, LuckCurseAmount = 0, LuckCurseUntilTick = 0,
+            CarrierId = body.Id,
+            PowerIds = known,
+            DimensionalPocket = pocket,
+            DimensionalPortals = null,
+            ForgottenFactIds = null,
+            ImplantedFactIds = null,
+            BondPartnerId = null,
+            PossessedBy = null,
+            BodySwapPartner = null,
+            ImpersonatingId = null,
+            LuckCurseAmount = 0,
+            LuckCurseUntilTick = 0,
         });
     }
 

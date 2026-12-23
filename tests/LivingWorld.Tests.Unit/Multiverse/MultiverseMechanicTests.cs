@@ -1,9 +1,12 @@
 using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 
@@ -58,5 +61,28 @@ public class MultiverseMechanicTests
         Assert.StartsWith("Multiverse:", used.Error, StringComparison.Ordinal);
         Assert.Equal(health, carrier.Health);
         Assert.Null(world.Multiverse);
+    }
+
+    /// <summary>A inércia, um fator por vez: distância no tempo, peso do que aconteceu depois e o que ficou escrito em livro.</summary>
+    [Fact]
+    public void History_resists_more_with_distance_weight_and_written_record()
+    {
+        var (world, _) = World("multiverse.cross");
+        world.UseMultiverse(new MultiverseRules { Travel = new TravelRules { BaseDifficulty = 5, PerDecade = 3600, FactWeight = 10, WrittenBonus = 3, MaxDifficulty = 1000 } });
+        long tick = world.CurrentDate.TotalHours;
+        int near = CrossingRoll.Difficulty(world, 4 * DayMs), far = CrossingRoll.Difficulty(world, DayMs);
+        Assert.True(far > near, $"{far} > {near}");
+
+        var fact = new Fact(new FactId(9001), tick, WorldEventKind.Marriage, [], null, 1, "x");
+        world.AddFact(fact);
+        int heavier = CrossingRoll.Difficulty(world, 4 * DayMs);
+        Assert.True(heavier > near, $"{heavier} > {near}");
+
+        var report = new ReportState(world.NextReportIdAndAdvance(), fact.Id, world.Cities[0].Id, TransmissionMediumType.OralTradition, 0, 1, tick, tick);
+        world.RegisterReport(report);
+        Assert.Equal(heavier, CrossingRoll.Difficulty(world, 4 * DayMs)); // o boca a boca não pesa como o livro
+        world.AddBook(new Book(new BookId(9001), report.Id, null, false, null, null));
+        Assert.True(CrossingRoll.Difficulty(world, 4 * DayMs) > heavier);
+        Assert.Equal(5, CrossingRoll.Difficulty(world, null)); // ir a outro universo não mexe no passado
     }
 }

@@ -29,7 +29,11 @@ public sealed partial class MultiverseService
     {
         npc = world.FindNpc(voyager.Npc);
         status = npc is null ? 404 : 409;
-        return npc is null ? "npcId: pessoa desconhecida neste universo" : npc.IsAlive ? null : "npcId: só quem está vivo e presente atravessa";
+        if (npc is null) return "npcId: pessoa desconhecida neste universo";
+        if (!npc.IsAlive) return "npcId: só quem está vivo e presente atravessa";
+        // trocar de universo troca o mundo de todos: como dormir acelerando, só quem joga sozinho decide por si
+        return voyager is { ByOrder: false, PlayerId: { } player } && world.Npcs.Any(n => n.IsAlive && n.ControllerId is { } other && other != player)
+            ? "Só dá para atravessar jogando sozinho: há outro jogador neste universo." : null;
     }
 
     /// <summary>Paga e rola a travessia. O erro (com status) é a recusa sem custo: sem meio, longe demais.</summary>

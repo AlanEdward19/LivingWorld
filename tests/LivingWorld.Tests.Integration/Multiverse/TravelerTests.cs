@@ -160,6 +160,20 @@ public class TravelerTests
     }
 
     [Fact]
+    public void Player_cannot_drag_another_player_to_a_different_universe()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: Powers("multiverse.jump:3600"));
+        host.Live(3);
+        var me = Embodied(host);
+        Give(host.World, me);
+        var other = host.World.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(host.World.CurrentDate) > 20);
+        Assert.True(host.Gateway.Embody("outro", other.Id, PossessionMode.Common));
+        Assert.Equal(409, host.Service.Jump(DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Status);
+        Assert.Single(host.Service.Universes());
+        Assert.True(host.Service.Jump(DayMs, true, null, "admin", host.Service.VoyagerOf(Player)! with { ByOrder = true }).Ok); // o admin pode
+    }
+
+    [Fact]
     public void Power_reaches_only_as_far_as_it_declares()
     {
         using var host = new MultiverseHost(rules: Easy, powers: Powers("multiverse.jump:2"));
