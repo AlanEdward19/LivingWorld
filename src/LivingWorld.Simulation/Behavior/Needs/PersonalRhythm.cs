@@ -293,6 +293,10 @@ internal static class PersonalRhythm
         double pull = plan.Tired != NotTired ? r.TiredPullHours * (r.TiredBelow - plan.Tired) / r.TiredBelow : 0;
         double social = Math.Max(0, r.SocialHours + r.SocialExtroversionHours * (npc.Personality.Extroversion - 50) / 50.0);
         long first = plan.BaseDay - 1;
+        var light = r.Light?.StageOf(stage);
+        double lateWake = r.WakeAfterSunriseHours;
+        if (light is not null) // #606: a noite que sobra além do sono faz levantar com a luz
+            lateWake *= 1 - Math.Clamp((hpd - (sunset - sunrise) - sleepHours) / r.Light!.LongNightHours, 0, 1);
 
         Span<bool> works = stackalloc bool[Days + 1];
         for (int i = 0; i <= Days; i++)
@@ -300,7 +304,7 @@ internal static class PersonalRhythm
             long day = first + i;
             bool restDay = shift is not null && shift.RestWeekdays.Contains(world.Calendar.WeekdayOf(day)); // AD-293: o dia da semana é do calendário
             works[i] = shift is not null && !restDay;
-            double wake = sunrise + r.WakeAfterSunriseHours + chrono + (restDay ? r.RestDayLaterHours : 0);
+            double wake = sunrise + lateWake + chrono + (restDay ? r.RestDayLaterHours : 0);
             if (works[i])
             {
                 double start = ShiftStart(shift!, sunrise, chrono);
@@ -311,7 +315,12 @@ internal static class PersonalRhythm
                     plan.Day[i].WorkEnd = plan.Day[i].WorkStart + shift!.Hours * H;
                 }
             }
-            else if (i < Days) plan.Day[i].WorkStart = plan.Day[i].WorkEnd = long.MinValue;
+            else
+            {
+                if (i < Days) plan.Day[i].WorkStart = plan.Day[i].WorkEnd = long.MinValue;
+                if (light is not null) // #606: sem turno que chame, quem ficou de pé na noite clara dorme o mínimo antes de levantar
+                    wake = Math.Max(wake, sunset + light.BedAfterSunsetHours + chrono + light.MinSleepHours - hpd);
+            }
             plan.Day[i].Wake = At(plan, day * hpd, wake);
         }
 
@@ -322,9 +331,13 @@ internal static class PersonalRhythm
             long natural = plan.Day[i + 1].Wake - Span(plan, sleepHours);
             if (r.BedAfterSunsetHours > 0) // a noite longa chama cedo, sem passar de MaxExtraSleepHours a mais
                 natural = Math.Max(plan.Day[i + 1].Wake - Span(plan, sleepHours + r.MaxExtraSleepHours), Math.Min(natural, At(plan, day * hpd, sunset + r.BedAfterSunsetHours + chrono)));
+            if (light is not null) // #606: a noite clara segura a cama até o pôr do sol, sem comer o mínimo de sono
+                natural = Math.Max(natural, Math.Min(plan.Day[i + 1].Wake - Span(plan, light.MinSleepHours), At(plan, day * hpd, sunset + light.BedAfterSunsetHours + chrono)));
             long unpulled = Math.Max(earliest, natural);
             plan.Day[i].BedUnpulled = unpulled;
-            plan.Day[i].Bed = Math.Max(earliest, unpulled - Span(plan, pull));
+            long pulled = unpulled - Span(plan, pull);
+            if (light is not null) pulled = Math.Max(pulled, Math.Min(unpulled, At(plan, day * hpd, sunset))); // #606: o cansaço não vence a claridade (o sono crítico, sim: é da decisão)
+            plan.Day[i].Bed = Math.Max(earliest, pulled);
             if (stage != LifeStage.Adult || social <= 0) { plan.Day[i].SocialStart = plan.Day[i].SocialEnd = long.MinValue; continue; }
             long end = plan.Day[i].Bed - Span(plan, r.SocialBeforeBedHours);
             long start = end - Span(plan, social);

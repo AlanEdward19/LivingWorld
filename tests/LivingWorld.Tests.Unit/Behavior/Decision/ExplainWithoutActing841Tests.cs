@@ -86,6 +86,31 @@ public sealed class ExplainWithoutActing841Tests
         Assert.True(water > 0 && visits > 0 && leavings > 0, $"água {water}, encontros {visits}, espólios {leavings}: a cena não perguntou tudo");
     }
 
+    /// <summary>#697: quem decidiu ir ver o que caiu do céu vai antes de qualquer encontro, e a pergunta sabe disso.</summary>
+    [Fact]
+    public void The_answer_knows_who_is_on_the_way_to_what_fell_from_the_sky()
+    {
+        var (world, _) = Village();
+        long now = world.CurrentDate.TotalHours;
+        world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
+        var seeker = Alive(world).First(n => n.AgeYears(world.CurrentDate) >= 20);
+        seeker.SetHunger(90, now); seeker.SetThirst(90, now); seeker.SetSleep(90, now); seeker.SetSocial(90, now);
+        var at = world.Map.Cells.Where(c => !c.HasWater && c.Coord != seeker.CurrentLocation).Select(c => c.Coord).OrderBy(c => c.Y).ThenBy(c => c.X).First();
+        Assert.False(Encounters.WouldGo(world, seeker, now, urgentOnly: false));
+
+        world.SkyBook().Falls = [new("pedra", LivingWorld.Domain.Cosmos.CosmosEventKind.Impact, world.CurrentDate.TotalMilliseconds, at.X, at.Y, "pedra")
+            { Stage = LivingWorld.Simulation.Cosmos.SkyFallStage.Waiting, Seeker = seeker.Id.Value }];
+        string before = Everything(world);
+        Assert.Contains("nonUrgent=Travel", BehaviorDecisionSystem.ExplainDecision(world, seeker));
+        Assert.True(Encounters.WouldGo(world, seeker, now, urgentOnly: true)); // passa à frente do turno e do sono
+        Assert.Equal(before, Everything(world));
+        Assert.True(Encounters.WantsToGo(world, seeker, now, urgentOnly: true));
+
+        seeker.MoveTo(at, now); // já está lá: não há ida
+        Assert.False(Encounters.WouldGo(world, seeker, now, urgentOnly: false));
+        Assert.False(Encounters.WantsToGo(world, seeker, now, urgentOnly: false));
+    }
+
     [Trait("Speed", "Slow")]
     [Fact]
     public void A_village_watched_every_hour_lives_the_same_days_as_one_nobody_watches()

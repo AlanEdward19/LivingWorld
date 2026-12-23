@@ -474,10 +474,14 @@ public static class WaterFetch
         var room = LivingWorld.Simulation.Invention.PersonalCarry.RoomOf(world, npc);
         long weight = room.WeightG;
         long volume = Math.Max(room.WetMl, world.NaturalWaterRules.Fetch.VesselMl);
+        // #176: quem saiu com o recipiente fechado da casa enche esse (chega mais água que no cântaro aberto maior)
+        bool lidded = inv.Cargo is not null && room.ItemId != 0 && world.Invention!.Holds(npc.Id.Value, room.ItemId)
+            && LivingWorld.Simulation.Invention.Spill.ClosedBeatsJar(world, npc, home, npc.CurrentLocation);
+        if (lidded) volume = room.WetMl;
         // o veículo de terra da casa leva um barril se a rota da casa até a fonte o comporta (AD-176)
         // AD-197n: quem puxa o veículo da casa (o jogador que o levou) usa esse; os outros, o melhor da casa, como sempre
         var pulled = world.Invention!.HaulerHeldBy(npc.Id.Value, inv);
-        if (inv.LandVehicles && (pulled.Exists ? pulled : world.Invention.BestHauler(home.Id.Value, inv)) is { Exists: true } hauler && hauler.CapacityG > weight
+        if (inv.LandVehicles && (pulled.Exists ? pulled : LivingWorld.Simulation.Invention.Gear.HaulerOf(world, npc, home.Id.Value)) is { Exists: true } hauler && hauler.CapacityG > weight
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CartFits(world, home.Location, npc.CurrentLocation))
         {
             weight = hauler.CapacityG;
@@ -495,7 +499,7 @@ public static class WaterFetch
         weight -= loadedG;
         volume -= (long)carried * inv.UnitMlOf(water.Id);
         long n = Math.Min(Math.Max(0, volume) / inv.UnitMlOf(water.Id), Math.Max(0, weight) / inv.UnitGramsOf(water.Id));
-        if (world.NaturalWaterRules.Fetch.NoEmptyTrips)
+        if (world.NaturalWaterRules.Fetch.NoEmptyTrips && !lidded)
         {
             // AD-191: o recipiente da casa pesado demais (cheio passa do peso a pé) fica em casa: leva o cântaro simples, no peso do corpo
             long bareWeight = inv.FootCarryKg * 1000L - loadedG;
