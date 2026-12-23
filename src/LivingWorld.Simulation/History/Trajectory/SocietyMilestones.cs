@@ -59,7 +59,8 @@ public static class SocietyMilestones
 
     /// <summary>Marco de toda cidade já fundada; a consulta tira o que veio depois de a cidade ser absorvida.</summary>
     private static MilestoneKind Everywhere(string kind) => new(false, (world, evt, _) => world.Cities
-        .Where(c => c.FoundedAtTick <= evt.Tick).OrderBy(c => c.Id.Value).Select(c => new MilestoneRole(c.Id, kind))) { WorldWide = true };
+        .Where(c => c.FoundedAtTick <= evt.Tick).OrderBy(c => c.Id.Value).Select(c => new MilestoneRole(c.Id, kind)))
+    { WorldWide = true };
 
     /// <summary><c>pessoa|destino ou "fora"|origem</c>. Log de antes da #125 não traz a origem: quem saiu do mundo guarda a cidade em que
     /// vivia; de quem trocou de cidade só se sabe a chegada.</summary>

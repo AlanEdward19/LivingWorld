@@ -113,7 +113,7 @@ public class SocietyTrajectoryTests
         var s = new Story();
         s.Log1(s.Year * 2 + 5, WorldEventKind.Starvation, $"7|fome|{s.Daughter.Id.Value}");
         WorldYearSample Year(int y, double people) => new(y, y * s.Year, new Dictionary<string, double>(),
-            [new CitySample(s.Daughter.Id.ToString(), new Dictionary<string, double> { ["population"] = people }), new CitySample("outra", new Dictionary<string, double> { ["population"] = -1 })]);
+            [new CitySample("outra", new Dictionary<string, double> { ["population"] = -1 }), new CitySample(s.Daughter.Id.ToString(), new Dictionary<string, double> { ["population"] = people })]);
 
         var famine = Assert.Single(s.Of(s.Daughter, [Year(1, 50), Year(2, 40), Year(3, 30), Year(4, 20)]));
         Assert.Equal(40, famine.Before!["population"]);
@@ -122,6 +122,35 @@ public class SocietyTrajectoryTests
         var bare = Assert.Single(s.Of(s.Daughter));
         Assert.Null(bare.Before);
         Assert.Null(bare.After);
+    }
+
+    /// <summary>A fome começa sem causa conhecida e o segundo morto traz a dele: é essa que explica o episódio.</summary>
+    [Fact]
+    public void The_first_event_with_a_known_cause_explains_the_whole_episode()
+    {
+        var s = new Story();
+        long lost = s.Log1(1, WorldEventKind.Fired, "7|1");
+        s.Log1(5, WorldEventKind.Starvation, $"7|fome|{s.Daughter.Id.Value}");
+        long explained = s.Log1(6, WorldEventKind.Starvation, $"8|fome|{s.Daughter.Id.Value}", lost);
+        s.Log1(7, WorldEventKind.Starvation, $"9|fome|{s.Daughter.Id.Value}", cause: 999_999);
+
+        var famine = Assert.Single(s.Of(s.Daughter));
+        Assert.Equal((5L, 7L, explained), (famine.FirstTick, famine.LastTick, famine.EventId));
+        Assert.Equal(lost, Assert.Single(famine.Causes).EventId);
+    }
+
+    /// <summary>O id 0 é do primeiro evento do mundo e também de quem não tem id: a causa 0 é o mais antigo, em qualquer ordem do log.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cause_with_id_zero_is_the_first_event_of_the_world(bool reversed)
+    {
+        var s = new Story();
+        s.Log.Record(new WorldEvent(1, WorldEventKind.Fired, "7|1", 0, null, "primeiro"));
+        s.Log.Record(new WorldEvent(4, WorldEventKind.Hired, "7|1", 0, null, "sem id"));
+        s.Log.Record(new WorldEvent(5, WorldEventKind.Starvation, $"7|fome|{s.Daughter.Id.Value}", 77, 0, "NpcDeath"));
+        if (reversed) s.Log.Events.Reverse();
+        Assert.Equal("primeiro", Assert.Single(Assert.Single(s.Of(s.Daughter)).Causes).SourceSystem);
     }
 
     [Fact]
