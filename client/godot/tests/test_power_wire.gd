@@ -160,6 +160,7 @@ func test_the_panel_follows_the_powers_of_the_driven_body() -> void:
 	hud.npc_id = 8 # a tecla G: o app conduz a outra pessoa e lê a ficha dela
 	await app._load_powers(8)
 	check(hud.power_play != null, "trocou para quem tem")
+	app.api.invalidate_npc(7) # noutro minuto do mundo
 	hud.npc_id = 7
 	await app._load_powers(8)
 	check(hud.power_play != null, "a ficha atrasada do corpo largado não manda no de agora")

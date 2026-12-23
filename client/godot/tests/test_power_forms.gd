@@ -207,7 +207,7 @@ func test_calm_keeps_the_change_of_form_from_flashing_white() -> void:
 			actor.advance(1.0 / 60.0)
 			var heat: float = actor.power._overlay.get_shader_parameter("heat") if actor.power._overlay != null and not actor.power._covered.is_empty() else 0.0
 			if i == 2 and midway:
-				check(heat > 1.0, "sem a opção, a troca chega ao branco (%.2f)" % heat)
+				check(heat > 0.5 and heat < 1.0, "sem a opção, a troca acende o corpo sem chegar ao branco (%.2f)" % heat)
 				on[0] = true
 			elif i > 2 or not midway:
 				peak = maxf(peak, heat)

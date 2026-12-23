@@ -11,7 +11,7 @@ const KINDLE := preload("res://shaders/power/kindle.gdshader")
 
 const GROW_S := 0.55 ## a troca de tamanho e o cabelo que sobe passam um pouco do ponto e assentam
 const FLASH_S := 0.6
-const FLASH_TOP := 0.8 ## acima de 1 o corpo clareia: o bastante para esconder a troca, não para apagar a forma nova
+const FLASH_TOP := 0.8 ## 1 seria o branco: o bastante para esconder a troca, sem apagar a silhueta (de dia o fundo já é claro)
 const CALM_BURN := 0.3 ## com "Reduzir clarões" a energia no corpo não passa deste brilho (acima de 1 seria o branco)
 const EXIT_S := 0.24 ## da pose de poder de volta à de sempre
 const SKIN_MIX := 0.65 ## quanto o `tint` cobre a pele

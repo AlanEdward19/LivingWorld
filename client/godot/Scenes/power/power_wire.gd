@@ -131,6 +131,7 @@ static func _heard(app, id: int, asking: Dictionary) -> void:
 	if asking.on or (has if play != null else not has) or (play != null and not play.has_meta("seen")):
 		return
 	asking.on = true
+	app.api.invalidate_npc(hud.npc_id) # a ficha fica guardada até o minuto do mundo virar: a de antes ainda diria o contrário
 	await app._load_powers(hud.npc_id)
 	asking.on = false
 

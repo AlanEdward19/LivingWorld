@@ -199,7 +199,9 @@ func _poses() -> void:
 		_people()
 		foe.visible = false
 		cam.position = caster.position + Vector3(1.5, 0.95, 2.3)
-		cam.look_at(caster.position + Vector3(0.0, 0.62, 0))
+		var up := 0.45 if name in Poses.AIRBORNE else 0.0
+		cam.position.y += up
+		cam.look_at(caster.position + Vector3(0.0, 0.62 + up, 0))
 		cam.fov = 42.0
 		caster.power = PowerBody.new(caster)
 		if layer.catalog.forms.has(args.poses):
