@@ -268,6 +268,8 @@ public sealed partial class Afterlife217Tests
         [LifeEventKind.DeadReturned] = null,
         [LifeEventKind.SawGhost] = null,
         [LifeEventKind.PastLifeMet] = null,
+        [LifeEventKind.RiftSeen] = null,
+        [LifeEventKind.RiftStruck] = null,
     };
 
     [Fact]

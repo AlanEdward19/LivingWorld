@@ -7,8 +7,11 @@ using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Lifecycle;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Integration.Multiverse.Incursions;
 
@@ -32,7 +35,7 @@ public class IncursionHostTests
         Incursions = rules,
     };
 
-    private static ExtraordinaryScenarioData Powers(string effect) => new(true, [new PowerDescriptor(Power, "test", [effect], "Active", [], "Guaranteed", [], [], [], [])]);
+    private static ExtraordinaryScenarioData Powers(params string[] effects) => new(true, [new PowerDescriptor(Power, "test", [.. effects], "Active", [], "Guaranteed", [], [], [], [])]);
 
     private static void Give(WorldState world, Npc npc) => world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(
         npc.Id, [Power], true, "active", new ExtraordinaryAppearanceState(1, "", ""), null, 1));
@@ -218,6 +221,43 @@ public class IncursionHostTests
         Assert.Equal(universe, host.Library.CurrentId);
         IncursionActs.Record(host.World, IncursionDeedKind.Wear, 0.3, "travessias");
         Assert.True(host.Service.MendIncursion(Only(host).Id, 0.01).Ok); // qualquer pedido leva os atos ao registro
+    }
+
+    /// <summary>#217 dentro da #691: morreu com a colisão em curso e um poder o trouxe de volta antes do fim. Ele foge como os outros, uma vez só, e a conta dos que acabaram ali fecha.</summary>
+    [Fact]
+    public void Who_dies_and_is_brought_back_during_the_collision_leaves_once_with_the_others()
+    {
+        using var host = new MultiverseHost(rules: With(Short), population: 20, powers: Powers("soul.restore:40", "soul.restore-within:720"));
+        host.Live(3);
+        var home = host.Library.CurrentId;
+        var line = Sibling(host);
+        var view = Ordered(host);
+        Wear(host, home); // é o de cá que acaba
+        host.LiveWaiting(2);
+        TickContext Now() => new(host.World, host.World.Rng, host.World.Scheduler);
+        var adults = host.World.Npcs.Where(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20).Take(2).ToList();
+        var (dead, healer) = (adults[0].Id, adults[1].Id);
+        NpcDeath.Apply(host.World, Now(), adults[0], WorldEventKind.Death, "incursao");
+        host.LiveWaiting(1);
+        Assert.False(host.World.FindNpc(dead)!.IsAlive);
+        Give(host.World, host.World.FindNpc(healer)!);
+        var cast = ExtraordinaryInvocationEngine.Invoke(host.World, Now(), new ExtraordinaryInvocation(host.World.NextEventId, healer, Power, dead));
+        Assert.True(cast.IsSuccess, cast.Error);
+        int living = Living(host.World);
+
+        Assert.True(host.Service.EndIncursion(view.Id, "fusao").Ok);
+        host.WaitCollision();
+
+        Assert.Equal((home, line, "merged"), (Only(host).LostUniverseId!.Value, host.Library.CurrentId, Only(host).OutcomeKind));
+        var end = host.View(home).Ended!;
+        Assert.Equal((living, living, 0), (end.Population, end.Refugees, end.Dead));
+        ulong seed = host.Library.Info(home)!.Seed;
+        var here = Assert.Single(host.World.Multiverse!.Travelers, t => t.HomeSeed == seed && t.Home == dead);
+        Assert.True(host.World.FindNpc(here.Body)!.IsAlive);
+        var gone = host.Library.LoadDormant(home);
+        Assert.Equal(0, Living(gone));
+        Assert.Null(gone.FindNpc(dead)!.DeathDate); // partiu, não morreu de novo
+        Assert.Empty(host.Service.Registry()!.Lost);
     }
 
     [Fact]
@@ -420,7 +460,9 @@ public class IncursionHostTests
     {
         using var host = new MultiverseHost(rules: Owing(perDay: 30));
         var line = Forgotten(host, 60);
-        long deadline = Ordered(host, with: line).DeadlineMs;
+        var ordered = Ordered(host, with: line);
+        long deadline = ordered.DeadlineMs;
+        Assert.False(ordered.Owing); // deve 60 dias, mas a 30 por dia chega a tempo
         host.Service.Remove(Guid.NewGuid()); // um pedido qualquer espera a fatia do dia
         long before = Owes(host, line), most = 0;
         host.LiveWaiting(8, () =>
@@ -431,7 +473,8 @@ public class IncursionHostTests
         });
         Assert.True(most is > 0 and <= 30, $"{most} dias numa fatia");
         Assert.True(Owes(host, line) <= 3, $"{Owes(host, line)} dias devidos na véspera");
-        Assert.Null(Only(host).EndedMs);
+        var eve = Only(host);
+        Assert.Equal(((long?)null, 1L, false), (eve.EndedMs, eve.DaysLeft, eve.Owing)); // o último dia ainda conta como um, mas nada segura a colisão
         host.LiveWaiting(1);
         Assert.Equal(deadline, Only(host).EndedMs);
     }
@@ -445,14 +488,20 @@ public class IncursionHostTests
         var line = Forgotten(host, 60);
         var ordered = Ordered(host, with: line);
         long deadline = ordered.DeadlineMs;
+        Assert.True(ordered.Owing);
         Assert.Equal(20, ordered.DaysLeft); // 60 devidos, 2 podem esperar: 4 por dia contra 1 do relógio
         Assert.False(host.Library.Waits!()); // o mundo aberto segue enquanto o outro vive
         host.LiveWaiting(10);
         var view = Only(host);
         Assert.Equal(("overlap", (long?)null), (view.Stage, view.EndedMs));
-        Assert.True(view.Waiting && view.DeadlineMs > deadline, $"{view.DeadlineMs} {deadline}");
+        Assert.True(view.Waiting && view.Owing && view.DeadlineMs > deadline, $"{view.DeadlineMs} {deadline} {view.Owing}");
         if (host.Service.CurrentJob is { Done: false, Stage: "catchingUp" } slice) Assert.True(host.Service.Cancel(slice.JobId, Player).Ok);
-        for (int day = 0; day < 40 && Only(host).EndedMs is null; day++) host.LiveWaiting(1);
+        for (int day = 0; day < 40 && Only(host) is { EndedMs: null }; day++)
+        {
+            view = Only(host);
+            host.LiveWaiting(1);
+        }
+        Assert.Equal((false, 1L), (view.Owing, view.DaysLeft)); // no dia em que ela vem, a tela já sabe que vem
         view = Only(host);
         Assert.Equal("merged", view.OutcomeKind);
         Assert.True(view.EndedMs > deadline);

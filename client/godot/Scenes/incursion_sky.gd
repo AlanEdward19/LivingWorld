@@ -172,7 +172,7 @@ static func read(raw: Variant, universe: String) -> Dictionary:
 		if c is Dictionary and (contacts.size() == 1 or str(c.get("universeId")) == universe):
 			zone = Vector3(_num(c.get("x")) + 0.5, _num(c.get("y")) + 0.5, _num(c.get("radius")))
 	return {"id": str(raw.id), "stage": str(raw.get("stage", "")), "sky": clampf(_num(raw.get("sky")), 0.0, 1.0), "progress": clampf(_num(raw.get("progress")), 0.0, 1.0),
-		"zone": zone, "other": other, "deadline": _num(raw.get("deadlineMs")), "waiting": raw.get("waiting") == true, "days": int(_num(raw.get("daysLeft"))), "here": universe == "" or pair.any(func(id) -> bool: return str(id) == universe), "ended": raw.get("endedMs") != null, "outcome": str(raw.get("outcomeKind")) if raw.get("outcomeKind") != null else ""}
+		"zone": zone, "other": other, "deadline": _num(raw.get("deadlineMs")), "waiting": raw.get("waiting") == true, "days": int(_num(raw.get("daysLeft"))), "owing": raw.get("owing") == true, "here": universe == "" or pair.any(func(id) -> bool: return str(id) == universe), "ended": raw.get("endedMs") != null, "outcome": str(raw.get("outcomeKind")) if raw.get("outcomeKind") != null else ""}
 
 
 static func _num(value: Variant) -> float:
@@ -342,7 +342,7 @@ func _gather(delta: float) -> void:
 		_gathered += delta
 		if ending != "" or stopped:
 			_lit = 0.0
-		elif _gathered > GATHER_HOLD or seen.deadline != _lit or seen.days > 0:
+		elif _gathered > GATHER_HOLD or seen.deadline != _lit or seen.owing:
 			_lit = 0.0
 			_spent = true
 	elif ending == "" and not stopped and not _spent and due(seen, here, _world_rate):
@@ -351,9 +351,9 @@ func _gather(delta: float) -> void:
 	gather = move_toward(gather, 1.0 if _lit > 0.0 else 0.0, delta * (2.5 if _lit > 0.0 else 0.8))
 
 
-## É a hora da colisão? Não com o outro universo ainda devendo dias: aí o motor adia. Pura.
+## É a hora da colisão? Não quando o outro universo não chega a tempo (`owing`): aí o motor adia. `daysLeft` não serve: até o prazo vale pelo menos 1. Pura.
 static func due(one: Dictionary, world_ms: float, rate: float) -> bool:
-	return one.get("deadline", 0.0) > 0.0 and one.get("days", 0) <= 0 and world_ms + rate * GATHER_LEAD >= one.deadline
+	return one.get("deadline", 0.0) > 0.0 and not one.get("owing", false) and world_ms + rate * GATHER_LEAD >= one.deadline
 
 
 ## O fim em `t` (0..1) para quem estava com `level` de céu aberto: fechar cicatriza de fora para dentro; fundir cobre tudo de luz e limpa;

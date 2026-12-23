@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Afterlife;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
@@ -73,7 +74,7 @@ public static partial class Crossing
 
         if (Vacant(world, home) is { } empty)
         {
-            home.MoveIn(empty.Id, DwellingCapacity.InteriorCellOf(empty, empty.Position!.Value));
+            world.MoveHousehold(home, empty.Id, DwellingCapacity.InteriorCellOf(empty, empty.Position!.Value));
             return;
         }
         foreach (var host in world.Households.Where(h => h.City == home.City && h is { IsEmpty: false, IsHomeless: false } && guests.GetValueOrDefault(h.Id) != int.MaxValue)
@@ -86,7 +87,7 @@ public static partial class Crossing
             guests[host.Id] = already + 1;
             if (host.Dwelling is { } roof)
             {
-                home.MoveIn(roof, host.Location);
+                world.MoveHousehold(home, roof, host.Location); // #894: a cama de quem já mora ali continua dele
                 world.Ground?.Lodgers.Add(home.Id.Value);
             }
             else home.JoinCity(host.City, host.Location); // mundo sem prédio de moradia: a casa é o lugar
@@ -96,11 +97,11 @@ public static partial class Crossing
         home.Evict(ctx.CurrentTick);
     }
 
-    /// <summary>Uma casa pronta da cidade em que ninguém mora.</summary>
+    /// <summary>Uma casa pronta da cidade em que ninguém mora, e que ninguém evita (#217: a assombrada).</summary>
     private static Building? Vacant(WorldState world, Household home)
     {
         var lived = DwellingCapacity.TenantsByBuilding(world);
-        return world.Buildings.Where(b => b.City == home.City && b is { UnderWork: null, Position: not null } && BuildWorks.IsHouseType(world, b.BuildingTypeId) && !lived.ContainsKey(b.Id))
+        return world.Buildings.Where(b => b.City == home.City && b is { UnderWork: null, Position: not null } && BuildWorks.IsHouseType(world, b.BuildingTypeId) && !lived.ContainsKey(b.Id) && !Haunting.Shunned(world, b.Id))
             .MinBy(b => b.Id.Value);
     }
 }

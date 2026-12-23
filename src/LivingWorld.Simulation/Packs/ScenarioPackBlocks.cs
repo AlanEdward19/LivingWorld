@@ -10,7 +10,6 @@ using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Geography;
-using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Ontogeny;
 using LivingWorld.Simulation.Periods;
@@ -57,7 +56,6 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadDisease, "Disease"),
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
-        .. Group(MultiverseScenarioBlock.Read, "Multiverse"), // #691: um pacote declara as próprias causas de colisão
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
