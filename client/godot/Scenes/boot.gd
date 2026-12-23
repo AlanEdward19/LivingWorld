@@ -145,12 +145,11 @@ func _play() -> void:
 	if menu != null:
 		menu.queue_free()
 		menu = null
-	_open_app({"quick_start": quick, "resume_body": continued, "fresh_world": fresh})
+	_open_app({"quick_start": quick, "resume_body": continued, "fresh_world": fresh, "early_world": early_world})
 
 
 func _open_app(entry: Dictionary) -> void:
 	app = _app_script().new()
-	app.early_world = early_world
 	app.settings = settings
 	for key in entry:
 		app.set(key, entry[key])
