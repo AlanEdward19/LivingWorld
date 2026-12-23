@@ -28,5 +28,6 @@ public sealed record PlaceRules
 public sealed partial record StreetRules
 {
     /// <summary>#195: quem abre escolhe o lugar pela vida de cada dia; nulo (<c>LW_195=off</c>): o lote mais perto do largo, como antes.</summary>
-    public PlaceRules? Places { get; init; } = PlaceRules.Default;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PlaceRules? Places { get; init; }
 }

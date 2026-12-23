@@ -107,4 +107,16 @@ public class WorkPlacesTests
 
     [Fact]
     public void Same_world_chooses_the_same_lot() => Assert.Equal(Place(5, Forge, on: true).At, Place(5, Forge, on: true).At);
+
+    /// <summary>Épica #687: o mundo gravado antes da regra reabre com o mesmo hash, e nele a regra fica desligada.</summary>
+    [Fact]
+    public void A_world_saved_before_the_places_reopens_with_the_same_hash_and_the_rule_off()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 1);
+        var (removed, same, reopened) = SavedBefore.Reopen(world, "Places", "FounderHouse");
+        Assert.Equal(1, removed);
+        Assert.True(same);
+        Assert.Null(reopened.StreetRules.Places);
+        Assert.NotNull(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).StreetRules.Places);
+    }
 }
