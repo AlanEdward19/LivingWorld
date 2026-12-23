@@ -27,6 +27,10 @@ public sealed record MultiverseRules
     /// <summary>Recursos que, carregados por alguém, valem como meio de travessia (e o consomem, se o dado diz).</summary>
     public IReadOnlyList<TravelArtifact> Artifacts { get; init; } = [];
 
+    /// <summary>A correspondência deste mundo com os outros (#756); nulo = entre períodos diferentes nada se traduz.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CatalogWords? Words { get; init; }
+
     /// <summary>Universos que colidem (#691). Nulo = não acontece; é o que diz todo mundo salvo antes dela.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IncursionRules? Incursions { get; init; }
@@ -50,7 +54,7 @@ public sealed record MultiverseRules
             if (Artifacts.Take(i).Any(other => other.ResourceId == artifact.ResourceId))
                 return $"Multiverse.Artifacts[{i}].ResourceId: repetido";
         }
-        return Incursions?.Validate();
+        return Words?.Validate() ?? Incursions?.Validate();
     }
 }
 
