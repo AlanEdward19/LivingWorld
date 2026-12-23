@@ -5,6 +5,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Supply;
 
 namespace LivingWorld.Simulation.Objects;
 
@@ -294,16 +295,22 @@ public static class HomeLife
         }
     }
 
-    /// <summary>#908: quem não tem teto não tem vaso nem chuveiro, e a necessidade que tira saúde ficava no zero para sempre: a saúde ia a 0 em dois dias. Apertado, ele se atende na rua
-    /// com o que o uso da casa gastaria (<see cref="ObjectUseDef.Consumes"/>): o que não gasta nada é de graça; o banho leva da água que a pessoa tem, sem tocar na de beber do dia.</summary>
+    /// <summary>#908: quem não tem teto não tem vaso nem chuveiro, e a necessidade que tira saúde ficava no zero para sempre: a saúde ia a 0 em dois dias. Ele se atende na rua
+    /// só quando não dá mais para segurar (a linha do próprio dado em que ela tira saúde): até lá paga o que o catálogo já cobra de quem está apertado ou sujo (o humor, a vergonha, o laço), e o
+    /// banheiro do lugar onde está (<c>interrupt.away</c>), que vale antes dessa linha, vem primeiro. Gasta o que o uso da casa gastaria (<see cref="ObjectUseDef.Consumes"/>): a água do rio ou da
+    /// fonte a pé (a mesma distância de quem enche a despensa nela); sem ela, a que a pessoa tem, menos a de beber do dia; sem nenhuma, segue sujo.</summary>
     private static void CareOutdoors(WorldState world, Npc npc, Household onStreet, NeedDef def, long nowMs)
     {
-        if ((Value(world, npc, def.Id, nowMs) ?? def.Start) >= def.UrgentBelow || !def.Effects!.Any(e => e.Target == NeedEffectTargets.Health) || world.ObjectCatalog is not { } catalog) return;
+        double level = Value(world, npc, def.Id, nowMs) ?? def.Start;
+        if (!def.Effects!.Any(e => e.Target == NeedEffectTargets.Health && e.PerHour < 0 && level < e.Below) || world.ObjectCatalog is not { } catalog) return;
+        bool? river = null;
+        bool Free(UseConsume c) => c.Resource == world.EconomyRules.WaterResourceId && (river ??= world.NaturalWaterRules is { Enabled: true } rules
+            && NaturalWaterSystem.WalkToWater(world, npc.CurrentLocation, rules.SearchRadiusCells) <= rules.MaxWalkTicks);
         foreach (var piece in catalog.Objects)
             foreach (var use in piece.Uses ?? [])
             {
                 if (use.UntilFull != def.Id || use.Hidden) continue;
-                var spent = use.Consumes ?? [];
+                var spent = (use.Consumes ?? []).Where(c => !Free(c)).ToList();
                 if (spent.Any(c => onStreet.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity + onStreet.Members.Count)) continue;
                 foreach (var c in spent) onStreet.Withdraw(new ResourceType(c.Resource), c.Quantity);
                 Add(world, npc, def.Id, 100, nowMs);

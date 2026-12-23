@@ -2,6 +2,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -21,6 +22,12 @@ public class BodyCare908Tests(ITestOutputHelper output)
 
     /// <summary>Quanto a saúde do corpo sem ordem pode ficar abaixo da do mesmo corpo sem jogador, no mesmo mundo, depois dos dez dias.</summary>
     private const int SimilarHealth = 15;
+
+    /// <summary>O piso, para "parecido" não deixar passar os dois quase mortos: sem noite de geada ao relento, quem tem dinheiro, água e comida ao alcance não termina abaixo disto.</summary>
+    private const int HealthFloor = 40;
+
+    /// <summary>O corpo passou uma noite de geada sem teto (a perda de saúde da AD-180, que é do inverno e não do cuidado).</summary>
+    private bool frozen;
 
     private sealed record Left(WorldState World, WorldClock Clock, Npc Npc, PlayerService Service);
 
@@ -87,6 +94,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
         for (int h = 0; h < hours && left.Npc.IsAlive; h++)
         {
             left.Clock.Run(left.World, 1);
+            frozen |= WeatherSystem.RoughNightC(left.World, left.Npc) is < 0;
             long now = left.World.CurrentDate.TotalHours;
             int thirst = left.Npc.ThirstAt(now), hunger = left.Npc.HungerAt(now);
             (worstThirst, worstHunger) = (Math.Min(worstThirst, thirst), Math.Min(worstHunger, hunger));
@@ -108,9 +116,10 @@ public class BodyCare908Tests(ITestOutputHelper output)
     {
         twin.Npc.ReleaseController();
         twin.Clock.Run(twin.World, TenDays);
-        output.WriteLine($"{label}: saúde {left.Npc.Health} conduzido, {twin.Npc.Health} sem jogador");
+        output.WriteLine($"{label}: saúde {left.Npc.Health} conduzido, {twin.Npc.Health} sem jogador, geada ao relento={frozen}");
         Assert.True(twin.Npc.IsAlive);
         Assert.True(left.Npc.Health >= twin.Npc.Health - SimilarHealth, $"saúde {left.Npc.Health}, e sem jogador seria {twin.Npc.Health}");
+        if (!frozen) Assert.True(Math.Min(left.Npc.Health, twin.Npc.Health) >= HealthFloor, $"saúde {left.Npc.Health} e {twin.Npc.Health}, sem geada");
     }
 
     /// <summary>O aceite da issue: dez dias de mundo sem uma ordem, vivo e alimentado, com a saúde que teria sem jogador.</summary>
@@ -139,7 +148,6 @@ public class BodyCare908Tests(ITestOutputHelper output)
         Assert.InRange(zeroHours, 0, 12);
         Assert.Equal("alan", left.Npc.ControllerId);
         Assert.Null(BodyPeril.LossOf(left.World, "alan"));
-        if (world == "sandbox") Assert.True(left.Npc.Health > 40, $"saúde {left.Npc.Health}"); // com dinheiro, água e comida ao alcance: não é a morte adiada
         var twin = Load(world, seed);
         Put(twin, where);
         AssertHealthLikeWithoutAPlayer(left, twin, $"{world}/{seed}/{where}");
@@ -175,7 +183,6 @@ public class BodyCare908Tests(ITestOutputHelper output)
         Assert.Null(home.PendingRelocationCity);
         Assert.Null(npc.Spouse);
         Assert.Equal(city.Id, npc.City);
-        if (scenario == "sandbox") Assert.True(npc.Health > 40, $"saúde {npc.Health}");
         AssertHealthLikeWithoutAPlayer(left, Newcomer(scenario, seed).Left, $"recém-chegada {scenario}/{seed}");
     }
 
