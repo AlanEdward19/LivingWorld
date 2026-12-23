@@ -156,8 +156,17 @@ public static class CityOccupancy
     /// precisa em <paramref name="populationBounds"/>'s caller pra crescer os bounds pra além do
     /// teto de população — sem isso, o parâmetro `ownedBuildingFootprintBoxes` só era exercitado
     /// por teste unitário, nunca pelo tick/API reais.</summary>
-    public static IReadOnlyList<CityBounds> OwnedBuildingFootprintBoxes(WorldState world, City city, CityBounds populationBounds) =>
-        OwnedBuildingFootprintBoxesWithOwners(world, city, populationBounds).Select(p => p.Box).ToList();
+    public static IReadOnlyList<CityBounds> OwnedBuildingFootprintBoxes(WorldState world, City city, CityBounds populationBounds)
+    {
+        var owned = OwnedBuildingFootprintBoxesWithOwners(world, city, populationBounds);
+        // #153: a mesma lista de caixas enquanto a lista com os prédios for a mesma (era refeita uma vez por hora e cidade)
+        var plan = Plans.GetOrCreateValue(world).TryGetValue(city.Id, out var known) && ReferenceEquals(known.Boxes, owned) ? known : null;
+        if (plan?.BoxesAlone is { } alone && ReferenceEquals(plan.BoxesAloneOf, owned)) return alone;
+        var boxes = new CityBounds[owned.Count];
+        for (int i = 0; i < boxes.Length; i++) boxes[i] = owned[i].Box;
+        if (plan is not null) (plan.BoxesAlone, plan.BoxesAloneOf) = (boxes, plan.Boxes);
+        return boxes;
+    }
 
     /// <summary>dynamic-city-growth: mesma coisa que <see cref="OwnedBuildingFootprintBoxes"/>,
     /// mas emparelhada com o <see cref="Building"/> de origem — <see cref="OverflowClusterFinder"/>
@@ -624,6 +633,10 @@ public static class CityOccupancy
         public HashSet<CellCoord> Occupied => Ground.Occupied;
         /// <summary>Caixas de footprint dos prédios da cidade para estes bounds; descartadas quando o plano muda.</summary>
         public List<(Building Building, CityBounds Box)>? Boxes;
+
+        /// <summary>#153: só as caixas de <see cref="BoxesAloneOf"/>, na mesma ordem.</summary>
+        public CityBounds[]? BoxesAlone;
+        public List<(Building Building, CityBounds Box)>? BoxesAloneOf;
         /// <summary><see cref="Building.LayoutVersion"/> em que <see cref="Boxes"/> foi calculado.</summary>
         public long BoxesLayoutVersion;
         /// <summary>Quantos prédios o mundo tinha quando <see cref="Boxes"/> foi calculado.</summary>

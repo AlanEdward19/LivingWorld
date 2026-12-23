@@ -20,7 +20,7 @@ const ROCK_COLORS: Array[Color] = [
 ]
 
 signal land_drawn(land: Dictionary, rect: Rect2) ## #540: chão novo na cena (o horizonte continua a borda dele)
-signal season_drawn(tint: Array) ## #540: a estação do chão mudou
+signal season_drawn(tint: Array, water: Vector3) ## #540: a estação do chão (e a cor do rio que sai do mapa) mudou
 
 var store
 var terrain_root: Node3D
@@ -29,9 +29,11 @@ var ground_mesh: MeshInstance3D ## #450: uma malha só para o chão inteiro (um 
 var ground_material: ShaderMaterial ## a estação muda só os uniformes daqui: a malha fica
 var water ## #451: a água contínua (`water_renderer.gd`)
 var _surface: Dictionary = {} ## o que `Surface.build` devolveu (cores de base por canto; testável)
-## #589: as células de terreno com relevo (algum canto fora do 0: a margem que desce ao leito do rio). O MESMO dicionário a vida toda
-## (refeito no lugar): os bonecos guardam a referência e só consultam o chão (`height_at`) dentro dele.
+var _blocks: Array = [] ## #308: os blocos da malha da serra (`HillMesh.build`); vazio no mundo plano
+## #589: as células de terreno com relevo (algum canto fora do 0: a água do rio, com a margem que desce ao leito, e a quina de terra que ele
+## corta). O MESMO dicionário a vida toda (refeito no lugar): os bonecos guardam a referência e só consultam o chão (`height_at`) dentro dele.
 var relief: Dictionary = {}
+signal attached ## #611: um terreno novo entrou na cena (a trilha some sob a água dele e a quina volta ao plano sob a rua)
 var tint: Array = [Vector3.ONE, Vector3.ZERO] ## testável: a estação de agora como [escala, deslocamento] da cor
 var _season_key := "-"
 
@@ -160,13 +162,16 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		var root := Node3D.new()
 		root.name = "Terrain"
 		var parts := Water.split(rivers) # #537: só lago e rio cavam leito e molham a margem; a fonte fica rente ao chão, sem mancha
+		parts.bodies = Water.past_edge(parts.bodies, cells) # o rio que chega à borda segue para fora do mapa (só desenho)
 		var data := Surface.build(cells, parts.bodies, TERRAIN_COLORS, _rock_tones(bare, hill_width) if not hills.is_empty() else {})
-		var made_material := Surface.material()
+		var made_material := Surface.material(data)
 		var ground := MeshInstance3D.new()
 		ground.name = "Ground"
+		var blocks: Array = []
 		var reach := Surface.SKIRT # onde a malha acaba e o horizonte (névoa, mata ao longe) começa
 		if not hills.is_empty() and hills.size() == int(data.nx) * int(data.ny) and data.lo == Vector2i.ZERO: # #308: blocos com níveis de detalhe
-			for block in HillMesh.build(data, hills):
+			blocks = HillMesh.build(data, hills)
+			for block in blocks:
 				var piece := MeshInstance3D.new()
 				piece.mesh = block.mesh
 				piece.material_override = made_material
@@ -184,7 +189,9 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		var made_water = Water.new()
 		made_water.name = "WaterRenderer"
 		root.add_child(made_water)
-		made_water.rebuild(rivers, parts)
+		made_water.rebuild(rivers, parts, func(at: Vector3) -> float: return Surface.bed_at(data, at))
+		if not data.is_empty():
+			made_water.set_map(Rect2(Vector2(data.lo) * Grid.CELL, Vector2(data.nx - 1, data.ny - 1) * Grid.CELL))
 		var made_scenery = Scenery.new()
 		made_scenery.name = "Scenery"
 		root.add_child(made_scenery)
@@ -193,7 +200,7 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		made_scenery.build(cells, rivers, rects, no_trees, hill_width if not no_trees.is_empty() else 0)
 		var land := Backdrop.land_of(data.colors, data.nx, data.ny) if not data.is_empty() else {} # #540: a borda do horizonte, fora do fio principal
 		land["skirt"] = reach
-		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery, "land": land}
+		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery, "land": land, "blocks": blocks}
 
 
 func _drop_root() -> void:
@@ -208,6 +215,7 @@ func _drop_root() -> void:
 	water = null
 	scenery = null
 	_surface = {}
+	_blocks = []
 	relief.clear()
 
 
@@ -221,6 +229,7 @@ func _attach(made: Dictionary) -> void:
 	water.set_far(water_far)
 	scenery = made.scenery
 	_surface = made.data
+	_blocks = made.blocks
 	_fill_relief()
 	var picker := StaticBody3D.new()
 	picker.set_meta("ground", true)
@@ -249,47 +258,66 @@ func _attach(made: Dictionary) -> void:
 	if not _surface.is_empty():
 		land_drawn.emit(made.land, Rect2(Vector2(_surface.lo) * Grid.CELL, Vector2(_surface.nx - 1, _surface.ny - 1) * Grid.CELL))
 	apply_season(store.climate)
+	attached.emit()
 
 
-## #589: as células cujo quadrado tem algum canto fora da altura 0 (fora delas o chão desenhado é plano em 0).
+## #589: as células cujo quadrado tem algum canto fora da altura 0 (fora delas o chão desenhado é plano em 0): a água e, na terra, só a
+## célula de uma quina baixada (#611).
 func _fill_relief() -> void:
 	relief.clear()
 	if _surface.is_empty():
 		return
-	var lo: Vector2i = _surface.lo
+	for cell: Vector2i in _surface.centers:
+		relief[cell] = true
 	var nx: int = _surface.nx
-	var ny: int = _surface.ny
-	var heights: PackedFloat32Array = _surface.heights
-	for i in heights.size():
-		if heights[i] == 0.0:
-			continue
-		var x := i % nx
-		var y := i / nx
-		for dy in [-1, 0]: # o canto é de até quatro células
-			for dx in [-1, 0]:
-				if x + dx >= 0 and y + dy >= 0 and x + dx < nx - 1 and y + dy < ny - 1:
-					relief[Vector2i(lo.x + x + dx, lo.y + y + dy)] = true
+	for i in _surface.quoins:
+		if _surface.heights[i] != 0.0:
+			for side in Surface.AROUND:
+				relief[Vector2i(i % nx, i / nx) + (_surface.lo as Vector2i) + side] = true
 
 
-## #308: com relevo, somada à altura do chão ali.
-## #589: a altura do chão de terreno desenhado no ponto (unidades do mundo), pelos mesmos dois triângulos de cada quadrado da malha
-## (`terrain_surface.gd`: diagonal do canto (0,0) ao (1,1)); NAN fora das células com relevo (lá o chão é o plano 0).
+## #611: a célula tem água do rio ou do lago desenhada (o leito desce nela); a fonte é rente ao chão (#537) e não conta.
+func under_water(cell: Vector2i) -> bool:
+	return _surface.has("centers") and _surface.centers.has(cell)
+
+
+func quoin_count() -> int:
+	return 0 if _surface.is_empty() else (_surface.quoins as PackedInt32Array).size()
+
+
+## #611: a rua, o lote ou o prédio que chega à quina do rio a põe de volta no plano (sem degrau na beira do que é construído); a que os
+## perde volta a baixar. Confere só as quinas (poucas por mapa) e mexe só nos vértices que mudaram: a malha não é refeita.
+func fit_shore(built: Callable) -> void:
+	if quoin_count() == 0:
+		return
+	var cells := Surface.shore_heights(_surface, built)
+	if cells.is_empty():
+		return
+	if _blocks.is_empty():
+		Surface.move_vertices(ground_mesh.mesh, _surface, cells)
+	else: # #308: na serra o chão são blocos: só os vértices das células tocadas, em cada bloco que as tem
+		HillMesh.move_vertices(_blocks, _surface, Grid.hills, cells)
+	_fill_relief()
+
+
+## #589: a altura do chão de terreno desenhado no ponto (unidades do mundo), pelos mesmos triângulos da malha (`Surface.height_in`); NAN
+## fora das células com relevo (lá o chão é o plano 0). Além da borda do mapa, só onde o rio chega a ela. #308: no mundo com serra o chão
+## inteiro tem altura: a da encosta, mais o que a margem do rio desce nela; nunca NAN.
 func height_at(point: Vector3) -> float:
+	var bank := _bank_at(point)
+	if not Grid.hilly():
+		return bank
+	return Grid.lift_at(point.x, point.z) + (0.0 if is_nan(bank) else bank)
+
+
+func _bank_at(point: Vector3) -> float:
 	var cell := Grid.to_cell(point)
-	if not relief.has(cell):
+	if relief.has(cell):
+		return Surface.height_in(_surface, cell, point.x / Grid.CELL - cell.x, point.z / Grid.CELL - cell.y)
+	if relief.is_empty() or Rect2i(_surface.lo, Vector2i(_surface.nx - 1, _surface.ny - 1)).has_point(cell):
 		return NAN
-	var lo: Vector2i = _surface.lo
-	var nx: int = _surface.nx
-	var heights: PackedFloat32Array = _surface.heights
-	var i := (cell.y - lo.y) * nx + (cell.x - lo.x)
-	var u := point.x / Grid.CELL - cell.x
-	var v := point.z / Grid.CELL - cell.y
-	var h00 := heights[i]
-	var h11 := heights[i + nx + 1]
-	var lift := Grid.lift_at(point.x, point.z)
-	if u >= v:
-		return lift + h00 + u * (heights[i + 1] - h00) + v * (h11 - heights[i + 1])
-	return lift + h00 + v * (heights[i + nx] - h00) + u * (h11 - heights[i + nx])
+	var beyond := Surface.skirt_height(_surface, Vector2(point.x, point.z) / Grid.CELL - Vector2(_surface.lo)) # #611, #871: a faixa de fora, com o leito do rio que sai
+	return beyond if beyond < 0.0 else NAN
 
 
 ## #243: as árvores cortadas, como o motor diz (`GET /world/trees`); o terreno refeito as reaplica.
@@ -329,9 +357,10 @@ func apply_season(climate: Dictionary) -> void:
 	tint = Surface.season_tint(climate)
 	ground_material.set_shader_parameter("tint_scale", tint[0])
 	ground_material.set_shader_parameter("tint_offset", tint[1])
-	season_drawn.emit(tint)
 	if water != null:
 		water.apply_climate(climate)
+		ground_material.set_shader_parameter("water", Water.edge_color(water.ice))
+	season_drawn.emit(tint, Water.edge_color(water.ice if water != null else 0.0))
 	if scenery != null:
 		scenery.apply_season(climate)
 

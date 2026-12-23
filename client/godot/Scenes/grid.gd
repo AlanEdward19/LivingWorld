@@ -88,10 +88,28 @@ static func lift_of(cell: Vector2i) -> float:
 	return (hills[i] + hills[i + hill_nx + 1]) * 0.5
 
 
-## A altura do chão no ponto (x, z), pelos mesmos dois triângulos da malha (`terrain_surface.gd`).
+## Quanto a encosta segue além da borda do mapa (unidades) até a altura 0, onde o horizonte (`sky_backdrop.gd`) continua o chão.
+const APRON: Array[float] = [3.0, 7.0, 12.0, 18.0, 24.0]
+
+
+## A fração da altura da borda que o chão de fora ainda tem a `far` unidades dela: reta entre os anéis da malha (`hill_mesh.apron`).
+static func apron_fall(far: float) -> float:
+	var near := 0.0
+	for ring in APRON:
+		if far <= ring:
+			return lerpf(1.0 - smoothstep(0.0, APRON[-1], near), 1.0 - smoothstep(0.0, APRON[-1], ring), (far - near) / (ring - near))
+		near = ring
+	return 0.0
+
+
+## A altura do chão no ponto (x, z), pelos mesmos dois triângulos da malha (`terrain_surface.gd`); além da borda, a encosta que desce até o
+## horizonte (a água do rio que sai do mapa e a câmera a acompanham).
 static func lift_at(x: float, z: float) -> float:
 	if hill_nx == 0:
 		return 0.0
+	if x < 0.0 or z < 0.0 or x > (hill_nx - 1) * CELL or z > (hill_ny - 1) * CELL:
+		var edge := Vector2(clampf(x, 0.0, (hill_nx - 1) * CELL), clampf(z, 0.0, (hill_ny - 1) * CELL))
+		return lift_at(edge.x, edge.y) * apron_fall(edge.distance_to(Vector2(x, z)))
 	x = clampf(x / CELL, 0.0, hill_nx - 1.001)
 	z = clampf(z / CELL, 0.0, hill_ny - 1.001)
 	var cx := int(x)

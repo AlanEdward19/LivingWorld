@@ -19,6 +19,9 @@ var _crown_colors: Array = [] ## cor de verão de cada copa (a estação recolor
 var _crown_transforms: Array = [] ## AD-189: a copa cheia de cada árvore (a folhagem do motor encolhe a partir dela)
 var _evergreen: PackedByteArray = PackedByteArray() ## #639: 1 na conífera (a espécie do motor): a agulha fica no inverno, a folhagem não a encolhe
 var crown_scale := 1.0 ## testável: tamanho da copa agora (folhagem do motor)
+var _leaves := 1.0 ## #871: quanto de folha a folhosa tem agora (a folhagem do motor); abaixo de `Season.THIN` os galhos aparecem
+var _bare: PackedInt32Array = PackedInt32Array() ## #871: árvore -> instância dela em "Branches" (-1 na conífera); vazio até a primeira copa rala
+const BOUGHS := 9 ## #871: galhos do esqueleto da folhosa (cada um com um ramo): pirâmides de três lados, menos triângulos que o cone de folhas
 const TRUNK_LIFT := 0.25 ## o tronco é desenhado com o pé no chão: a malha sobe meia altura
 const STUMP_HEIGHT := 0.22 ## #243: o toco é este tanto da altura do tronco
 const CUT_CROWN_MIN := 0.4 ## #243: copa da árvore quase toda cortada (a fração do que resta a leva até 1)
@@ -124,6 +127,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	_hidden = {}
 	_cut = {}
 	_chunks = {}
+	_bare = PackedInt32Array()
 	var rocks: Array = []
 	for cell in terrain:
 		if rivers.has(cell):
@@ -170,6 +174,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	_crown_transforms = crowns.map(func(c): return c[0])
 	_multi("Crowns", _cone(CROWN_RADIUS, CROWN_HEIGHT), Color.WHITE, crowns.map(func(c): return c[0]), _crown_colors, 0.0)
 	crown_scale = 1.0 # a malha nova nasce cheia
+	_leaves = 1.0
 	_multi("Rocks", _rock(), Palette.ROCK, rocks, [], 0.0)
 	apply_clear(clear_zones) # #258: e a que o motor não aceita (zona limpa) segue escondida
 	apply_trees(trees_state) # #243: o terreno refeito volta a mostrar as árvores cortadas
@@ -181,17 +186,57 @@ func apply_season(climate: Dictionary) -> void:
 	if node == null:
 		return
 	var scale := Season.crown_scale(climate)
-	var resize := not is_equal_approx(scale, crown_scale)
+	var leaves := Season.leaf_fraction(climate)
+	var resize := not is_equal_approx(scale, crown_scale) or not is_equal_approx(leaves, _leaves)
 	crown_scale = scale
+	_leaves = leaves
+	_show_branches(Season.branch(climate))
 	for i in _crown_colors.size():
-		node.multimesh.set_instance_color(i, Season.crown(_crown_colors[i], climate, fmod(float(i) * 0.618, 1.0)))
+		node.multimesh.set_instance_color(i, crown_color(i, climate))
 		if resize and i < _crown_transforms.size():
 			_place_crown(node.multimesh, i)
+
+
+func crown_color(i: int, climate: Dictionary) -> Color:
+	return Season.crown(_crown_colors[i], climate, fmod(float(i) * 0.618, 1.0), is_evergreen(i))
+
+
+func is_evergreen(i: int) -> bool:
+	return i < _evergreen.size() and _evergreen[i] == 1
+
+
+## #871: os galhos das folhosas: UMA malha instanciada para todas, que só existe da primeira copa rala em diante e só se desenha enquanto a
+## copa está rala ou nua (no verão, custo zero). Cada árvore gira a dela, para o bosque não repetir a mesma silhueta.
+func _show_branches(color: Color) -> void:
+	var node := get_node_or_null("Branches") as MultiMeshInstance3D
+	var on := _leaves < Season.THIN
+	if node == null and on:
+		_bare.resize(_crown_transforms.size())
+		var transforms: Array = []
+		for i in _crown_transforms.size():
+			_bare[i] = -1 if is_evergreen(i) else transforms.size()
+			if not is_evergreen(i):
+				transforms.append(branches_at(i))
+		_multi("Branches", _skeleton(CROWN_RADIUS, CROWN_HEIGHT), color, transforms, [], 0.0)
+		node = get_node_or_null("Branches") as MultiMeshInstance3D
+	if node == null:
+		return
+	node.visible = on
+	(node.material_override as StandardMaterial3D).albedo_color = color
+
+
+## Os galhos da árvore `i`: no lugar e no volume da copa cheia, vezes o que resta da árvore cortada; some no toco, na recortada e na escondida.
+func branches_at(i: int) -> Transform3D:
+	var full: Transform3D = _crown_transforms[i]
+	var turned := Transform3D(full.basis * Basis(Vector3.UP, float(i) * 2.4), full.origin)
+	return crown_at(turned, 0.0 if _cut.has(i) else _crown_factor[i])
 
 
 ## A copa `i` pelo tamanho da folhagem do motor e pelo que resta da árvore cortada (#243). #639: a conífera não perde a agulha no inverno.
 func _place_crown(multi: MultiMesh, i: int) -> void:
 	multi.set_instance_transform(i, crown_at(_crown_transforms[i], crown_shown(i)))
+	if i < _bare.size() and _bare[i] >= 0:
+		(get_node("Branches") as MultiMeshInstance3D).multimesh.set_instance_transform(_bare[i], branches_at(i))
 
 
 ## #639: quanto da copa cheia da árvore `i` aparece agora: a folhagem do motor (só na folhosa: a conífera é sempre-verde) vezes o que resta
@@ -199,7 +244,7 @@ func _place_crown(multi: MultiMesh, i: int) -> void:
 func crown_shown(i: int) -> float:
 	if _cut.has(i):
 		return 0.0
-	var leaves := 1.0 if i < _evergreen.size() and _evergreen[i] == 1 else crown_scale
+	var leaves := 1.0 if is_evergreen(i) else 0.0 if _leaves <= Season.LEAFLESS else crown_scale # #871: nua, não há copa: só os galhos
 	return leaves * (_crown_factor[i] if i < _crown_factor.size() else 1.0)
 
 
@@ -388,6 +433,9 @@ func _cylinder(radius: float, height: float) -> Mesh:
 	mesh.top_radius = radius * 0.8
 	mesh.bottom_radius = radius
 	mesh.height = height
+	mesh.radial_segments = 12 # #575: o tronco com o padrão do motor (64 lados, 4 anéis) eram 768 triângulos por árvore; assim são 36
+	mesh.rings = 0
+	mesh.cap_bottom = false # enterrado
 	return mesh
 
 
@@ -397,7 +445,39 @@ func _cone(radius: float, height: float) -> Mesh:
 	mesh.bottom_radius = radius
 	mesh.height = height
 	mesh.radial_segments = 8
+	mesh.rings = 0 # #575: o lado do cone é reto: os 4 anéis do padrão davam 88 triângulos por copa para a mesma forma de 24
 	return mesh
+
+
+## #871: o esqueleto da folhosa sem folha, no volume da copa: a guia (continuação do tronco) e `BOUGHS` galhos que sobem abrindo em leque, cada
+## um com um ramo. Tudo pirâmide de três lados numa superfície só.
+func _skeleton(radius: float, height: float) -> Mesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foot := -height * 0.5
+	_spike(tool, Vector3(0, foot, 0), Vector3(0, height * 0.46, 0), radius * 0.075)
+	for k in BOUGHS:
+		var t := float(k) / (BOUGHS - 1)
+		var out := Vector3.RIGHT.rotated(Vector3.UP, k * 2.4)
+		var from := Vector3(0, foot + height * lerpf(0.05, 0.62, t), 0)
+		var tip := out * radius * lerpf(0.95, 0.5, t) + Vector3(0, foot + height * lerpf(0.5, 0.95, t), 0)
+		_spike(tool, from, tip, radius * lerpf(0.055, 0.035, t))
+		var fork := from.lerp(tip, 0.45)
+		_spike(tool, fork, fork + (tip - from).rotated(Vector3.UP, 0.9 if k % 2 == 0 else -0.9) * 0.5, radius * 0.03)
+	return tool.commit()
+
+
+## Um galho: pirâmide de três lados de `from` até a ponta `tip`, com a face para fora (sentido horário, o do Godot).
+static func _spike(tool: SurfaceTool, from: Vector3, tip: Vector3, thick: float) -> void:
+	var along := (tip - from).normalized()
+	var side := along.cross(Vector3.FORWARD if absf(along.z) < 0.9 else Vector3.RIGHT).normalized() * thick
+	for k in 3:
+		var a := side.rotated(along, TAU * k / 3.0)
+		var b := side.rotated(along, TAU * (k + 1) / 3.0)
+		tool.set_normal((a + b).normalized())
+		tool.add_vertex(from + b)
+		tool.add_vertex(from + a)
+		tool.add_vertex(tip)
 
 
 func _rock() -> Mesh:

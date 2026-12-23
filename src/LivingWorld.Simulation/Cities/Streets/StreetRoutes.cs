@@ -101,6 +101,28 @@ internal sealed class NetLeg
     public int At(int i) => Backward ? Path[Path.Length - 1 - i] : Path[i];
 }
 
+/// <summary>#197: o campo de um polo: a distância de cada nó da rede e, nos nós por onde já se andou, o anterior (<see cref="BucketField.Previous"/>
+/// olha os vizinhos uma vez só; os trechos para o mesmo polo dividem o fim do caminho).</summary>
+internal sealed class RouteField(int nodes)
+{
+    private const int Unknown = -2;
+    private int[]? _previous;
+    private bool _clean;
+
+    public readonly double[] Dist = new double[nodes];
+
+    /// <summary>O campo volta do estoque para outro polo: os anteriores guardados não valem mais.</summary>
+    public void Reuse() => _clean = false;
+
+    public int Previous(StreetRouteState state, int node)
+    {
+        if (!_clean) { Array.Fill(_previous ??= new int[Dist.Length], Unknown); _clean = true; }
+        ref int known = ref _previous![node];
+        if (known == Unknown) known = BucketField.Previous(state.AdjStart, state.AdjNode, state.AdjCost, Dist, node);
+        return known;
+    }
+}
+
 /// <summary>Cache volátil das rotas de um mundo (AD-176), função pura de (mapa, chão em vigor, prédios até
 /// <see cref="GroundLedger.ObstacleTick"/>): refeito quando um deles muda, então o mundo reaberto acha as mesmas rotas.</summary>
 internal sealed class StreetRouteState
@@ -163,6 +185,10 @@ internal sealed class StreetRouteState
     public int[] AdjNode = [];
     public double[] AdjCost = [];
     public double NetRate;
+    /// <summary>#197: a passagem mais barata e a mais cara da rede (os degraus de <see cref="BucketField"/>).</summary>
+    public double CheapestPass, DearestPass;
+    internal readonly BucketField Buckets = new();
+    internal readonly List<int> LegSteps = [];
     /// <summary>AD-187: componente conexo de cada célula andável (−1 fora da rede): trecho entre componentes diferentes não tem
     /// caminho, e a busca nem começa (antes abria o componente inteiro da entrada para descobrir que não chegava).</summary>
     public int[] Comp = [];
@@ -187,7 +213,7 @@ internal sealed class StreetRouteState
     /// vai quase toda viagem; de cada polo, um campo de distância por toda a rede (Dijkstra), feito na primeira vez que se pede e
     /// guardado até a rede mudar. Com ele o trecho casa↔trabalho é só seguir o campo, sem busca.</summary>
     public HashSet<int> Hubs = [];
-    public readonly Dictionary<int, (double[] Dist, int[] Prev)> Fields = [];
+    internal readonly Dictionary<int, RouteField> Fields = [];
     /// <summary>Índice compacto de cada célula andável (−1 fora da rede) e quantas há: o campo guarda só as células da rede. Os vetores
     /// de campos jogados fora voltam para reuso.</summary>
     public int[] NetId = [];
@@ -198,7 +224,7 @@ internal sealed class StreetRouteState
     public int[] ASeen = [], APrev = [], AHStamp = [];
     public double[] AG = [], AH = [];
     public int AStamp;
-    public readonly Stack<(double[] Dist, int[] Prev)> FieldPool = new();
+    internal readonly Stack<RouteField> FieldPool = new();
     public long HubsStamp = long.MinValue;
     /// <summary>AD-185: marcos do A* (as oito pontas da rede): o campo de distância de cada um dá, pela desigualdade
     /// triangular, um limite inferior muito mais justo que a reta (ALT), e a busca abre poucas células.</summary>
@@ -543,8 +569,17 @@ public static class StreetRoutes
             state.Net[i] = surface != GroundSurface.None;
             state.AnyNet |= state.Net[i];
         }
+        if (!state.AnyNet) { Array.Fill(state.Entry, -1); return; }
+        if (!BucketEntries(state)) HeapEntries(state);
+    }
+
+    internal static bool BucketEntries(StreetRouteState state) =>
+        state.Buckets.FromSources(state.Net, state.W, state.H, state.Base, state.Terrain, state.Factor, Steps, state.G, state.Entry);
+
+    /// <summary>As entradas da rede pelo heap (as de antes da #197): para o mapa em que uma passagem custa milhares de vezes a outra.</summary>
+    internal static void HeapEntries(StreetRouteState state)
+    {
         Array.Fill(state.Entry, -1);
-        if (!state.AnyNet) return;
         var dist = state.G;
         Array.Fill(dist, double.PositiveInfinity);
         // AD-187: o heap em vetores (mesma ordem total da fila genérica: custo, depois a célula), sem tupla nem enumerador por passo
@@ -894,22 +929,29 @@ public static class StreetRoutes
         state.RouteVersion++;
     }
 
-    /// <summary>Campo de distância de um polo por toda a rede (Dijkstra na lista de vizinhos; empate pela célula). AD-187: tudo no
-    /// índice compacto da rede (a ordem do índice é a das células, então o empate é o mesmo); o anterior de cada um, também compacto.</summary>
     internal const int MaxKeptFields = 256;
 
-    private static (double[] Dist, int[] Prev) FieldOf(StreetRouteState state, int root)
+    /// <summary>Campo de distância de um polo por toda a rede, no índice compacto dela (AD-187). #197: em degraus
+    /// (<see cref="BucketField"/>), só com a distância: o anterior de cada um se acha ao andar (<see cref="RouteField.Previous"/>).</summary>
+    private static RouteField FieldOf(StreetRouteState state, int root)
     {
         if (state.Fields.TryGetValue(root, out var field)) return field;
         // #469: teto de campos guardados. O campo é função pura da rede e do polo (pedido de novo, sai igual); os vetores soltos
         // seguem valendo para quem ainda os lê (não voltam ao estoque)
         if (state.Fields.Count >= MaxKeptFields) state.Fields.Clear();
         int n = state.NetCount;
-        double[] dist; int[] prev;
-        if (state.FieldPool.Count > 0 && state.FieldPool.Peek().Dist.Length >= n) (dist, prev) = state.FieldPool.Pop();
-        else { state.FieldPool.Clear(); dist = new double[n]; prev = new int[n]; }
-        Array.Fill(dist, double.PositiveInfinity, 0, n);
-        Array.Fill(prev, -1, 0, n);
+        if (state.FieldPool.Count > 0 && state.FieldPool.Peek().Dist.Length >= n) { field = state.FieldPool.Pop(); field.Reuse(); }
+        else { state.FieldPool.Clear(); field = new RouteField(n); }
+        if (!state.Buckets.FromRoot(state.AdjStart, state.AdjNode, state.AdjCost, n, state.NetId[root], state.CheapestPass, state.DearestPass, field.Dist))
+            HeapField(state, root, field.Dist);
+        return state.Fields[root] = field;
+    }
+
+    /// <summary>O campo pelo heap (o de antes da #197): para a rede em que uma passagem custa milhares de vezes a outra, e a
+    /// referência do teste de que os degraus dão a mesma distância.</summary>
+    internal static void HeapField(StreetRouteState state, int root, double[] dist)
+    {
+        Array.Fill(dist, double.PositiveInfinity, 0, state.NetCount);
         var adjStart = state.AdjStart; var adjNode = state.AdjNode; var adjCost = state.AdjCost;
         int size = 0, r = state.NetId[root];
         dist[r] = 0;
@@ -924,13 +966,10 @@ public static class StreetRoutes
                 int m = adjNode[j];
                 double c = f + adjCost[j];
                 if (c >= dist[m]) continue;
-                dist[m] = c; prev[m] = at;
+                dist[m] = c;
                 Push(state, ref size, c, m);
             }
         }
-        field = (dist, prev);
-        state.Fields[root] = field;
-        return field;
     }
 
     /// <summary>AD-185: monta a rede como lista de vizinhos (mesma ordem de passos e mesma conta de custo da busca) e a menor taxa de
@@ -963,7 +1002,7 @@ public static class StreetRoutes
         }
         state.AdjStart[net] = count;
         if (state.AdjNode.Length < count) { state.AdjNode = new int[count]; state.AdjCost = new double[count]; }
-        double rate = double.PositiveInfinity;
+        double rate = double.PositiveInfinity, cheapest = double.PositiveInfinity, dearest = 0;
         int k = 0;
         for (int i = 0; i < n; i++)
         {
@@ -981,9 +1020,13 @@ public static class StreetRoutes
                 state.AdjCost[k] = w;
                 k++;
                 rate = Math.Min(rate, w / len);
+                cheapest = Math.Min(cheapest, w);
+                dearest = Math.Max(dearest, w);
             }
         }
         state.NetRate = double.IsPositiveInfinity(rate) ? 0 : rate * (1 - 1e-12);
+        state.CheapestPass = cheapest;
+        state.DearestPass = dearest;
         BuildComponents(state);
     }
 
@@ -1047,18 +1090,16 @@ public static class StreetRoutes
         bool toHub = onNet && state.Hubs.Contains(x), fromHub = onNet && !toHub && state.Hubs.Contains(e);
         if (toHub || fromHub)
         {
-            var (fieldDist, fieldPrev) = FieldOf(state, toHub ? x : e);
-            int from = toHub ? e : x;
-            var nid = state.NetId; var cellOf = state.NetCell;
-            if (!double.IsPositiveInfinity(fieldDist[nid[from]]))
+            var field = FieldOf(state, toHub ? x : e);
+            int from = state.NetId[toHub ? e : x];
+            if (!double.IsPositiveInfinity(field.Dist[from]))
             {
-                int length = 0;
-                for (int c = nid[from]; c >= 0; c = fieldPrev[c]) length++;
-                var path = new int[length];
-                if (toHub) { int j = 0; for (int c = nid[from]; c >= 0; c = fieldPrev[c]) path[j++] = cellOf[c]; }
-                else { int j = length - 1; for (int c = nid[from]; c >= 0; c = fieldPrev[c]) path[j--] = cellOf[c]; }
-                leg.Cost = fieldDist[nid[from]] + LegClimb(state, e, x);
-                leg.Path = path;
+                var steps = state.LegSteps;
+                steps.Clear();
+                for (int c = from; c >= 0; c = field.Previous(state, c)) steps.Add(state.NetCell[c]);
+                if (!toHub) steps.Reverse();
+                leg.Cost = field.Dist[from] + LegClimb(state, e, x);
+                leg.Path = [.. steps];
             }
             state.Legs[key] = leg;
             return leg;
@@ -1160,7 +1201,7 @@ public static class StreetRoutes
     /// <summary>AD-187: a tabela de distâncias aos marcos (célula da rede × marco). Marcos: as pontas da rede (<see cref="BuildHubs"/>)
     /// e, no maior componente, o mais afastado de todos os já escolhidos pela rede, até <see cref="MaxLandmarks"/> (empate: a menor
     /// célula). Os campos dos marcos saem do cache depois de copiados.</summary>
-    private static double[] LandmarkTable(StreetRouteState state)
+    internal static double[] LandmarkTable(StreetRouteState state)
     {
         if (state.LmTable is { } ready && state.LmGraph == state.GraphVersion) return ready;
         int n = state.NetCount;

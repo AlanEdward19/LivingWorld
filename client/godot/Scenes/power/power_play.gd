@@ -1,0 +1,273 @@
+extends Node
+## #692: o jogador usando os poderes do corpo que conduz. Lê a lista do motor (`GET /players/{id}/powers`), manda usar, carregar e trocar de
+## forma (ADR-0073) e põe o painel (`power_hud.gd`) na moldura. O motor decide tudo; aqui só há tecla, pedido e a resposta na tela.
+## Só existe enquanto o corpo porta poder: quem não porta não tem nó, tecla nem pedido. Só processa com algo a fazer (tecla segurada, recarga
+## correndo, lista por reler): o observável do corpo que chega o acorda (`wake`), e parado ele não custa quadro.
+
+const PowerHud := preload("res://Scenes/power/power_hud.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+
+const REREAD_S := 1.0 ## intervalo mínimo entre duas leituras da lista
+
+var hud ## player_hud.gd
+var api
+var view
+var aim: Callable = func(_power: Dictionary) -> Dictionary: return {} ## {npc: id} ou {cell: Vector2i} sob a mira ao alcance do poder; {} = nada
+var live: Callable = func() -> Dictionary: return {} ## `NpcVisual.power` do próprio corpo
+var catalog: Callable = func() -> Variant: return null
+var _last_live: Dictionary = {}
+var _busy := false
+var _dirty := true
+var _since := REREAD_S
+var _slept_ms := -1 ## quando parou de processar (relógio da máquina); -1 = acordado
+var _charging := false ## a tecla da carga está segurada e o motor foi avisado
+var _steering := 0 ## no voo: +1 subindo, -1 descendo, 0 na altura em que está
+var _used_number := false ## um número foi apertado com a tecla segurada: soltar não dispara de novo
+
+
+func setup(player_hud, frame: Control) -> void:
+	name = "PowerPlay"
+	hud = player_hud
+	api = player_hud.api
+	view = PowerHud.new()
+	view.visible = false
+	view.catalog = catalog.call()
+	view.form_chosen.connect(change_form)
+	if frame != null:
+		frame.add_child(view)
+		frame.power_panel = view
+
+
+func _exit_tree() -> void:
+	release()
+	if view != null and is_instance_valid(view):
+		view.queue_free()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		release()
+
+
+## Solta o que estava segurado sem usar nada: o soltar da tecla não chega aqui com painel aberto, texto em edição, janela sem foco ou corpo
+## largado. A carga e a subida são avisadas ao motor direto, mesmo com outro pedido no ar.
+func release() -> void:
+	if view != null and is_instance_valid(view):
+		view.held = false
+		view.close_wheel(false)
+	_used_number = true
+	if _charging:
+		_charging = false
+		api.player_power_charge(hud.player_id, false)
+	if _steering != 0:
+		_steering = 0
+		var id := _flight()
+		if id != "":
+			api.player_power_use(hud.player_id, id, -1, null, _height())
+
+
+func _held() -> bool:
+	return view.held or view.wheel_open or _charging or _steering != 0
+
+
+## Há o que fazer: volta a processar. `reread` = a lista do motor mudou.
+func wake(reread: bool = false) -> void:
+	_dirty = _dirty or reread
+	if _slept_ms >= 0:
+		_since += (Time.get_ticks_msec() - _slept_ms) / 1000.0
+		_slept_ms = -1
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_since += delta
+	if _held() and (not hud.is_active or hud.popup_open() or hud.typing()):
+		release()
+	var now: Dictionary = live.call()
+	view.flying = _flies(now) and _flight() != ""
+	if not _flies(now):
+		_steering = 0 # pousou com a tecla segurada: o próximo voo começa solto
+	if not now.is_empty() and now != _last_live:
+		# a forma ou um uso novo mudam a lista (recarga, poder da forma); a energia que corre não pede releitura
+		if now.form != _last_live.get("form", "") or now.casts.size() != (_last_live.get("casts", []) as Array).size():
+			_dirty = true
+		_last_live = now
+		view.set_live(now.energy, now.energy_max, now.charge > 0.0, now.form)
+	view.rate = hud.world_rate if hud.world_rate > 0.0 else 1.0
+	if _dirty and _since >= REREAD_S and hud.is_active and not _busy:
+		refresh()
+	if not _dirty and not _busy and not _held() and not view.is_processing():
+		_slept_ms = Time.get_ticks_msec()
+		set_process(false)
+
+
+func refresh() -> void:
+	_dirty = false
+	_since = 0.0
+	var response: Dictionary = await api.player_powers(hud.player_id)
+	if is_instance_valid(view) and response.ok and response.body is Dictionary:
+		view.catalog = catalog.call()
+		view.set_view(response.body)
+
+
+## Verdadeiro = a tecla era dos poderes. Segurar a tecla dos poderes arma os números; soltar sem número usa o escolhido.
+func input(event: InputEvent) -> bool:
+	if not view.visible:
+		return false
+	if event is InputEventKey:
+		wake()
+	if view.wheel_open:
+		return _wheel_input(event)
+	if not event is InputEventKey or event.echo:
+		return event is InputEventKey and (PlayPrefs.is_key(event, "power") or PlayPrefs.is_key(event, "charge") or PlayPrefs.is_key(event, "forms"))
+	for way in [["jump", 1], ["descend", -1]]:
+		if PlayPrefs.is_key(event, way[0]) and _flies(live.call()) and _flight() != "":
+			steer(way[1] if event.pressed else 0)
+			return true
+	if PlayPrefs.is_key(event, "power") and not view.powers.is_empty():
+		var was_held: bool = view.held
+		view.held = event.pressed
+		view.queue_redraw()
+		if event.pressed:
+			_dirty = true # um segundo poder ganho não muda o que o corpo mostra: a lista é relida ao abrir
+			_used_number = false
+			view.set_process(true)
+		elif was_held and not _used_number:
+			use(view.powers[view.selected].id)
+		return true
+	if view.held and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+		if event.pressed:
+			_used_number = true
+			var n: int = event.keycode - KEY_0
+			if n == 9:
+				view.page = (view.page + 1) % view.pages()
+				view.queue_redraw()
+			elif view.power_at(n) != "":
+				use(view.power_at(n))
+		return true
+	if PlayPrefs.is_key(event, "charge") and view.energy_max > 0.0:
+		if event.pressed or _charging:
+			charge(event.pressed)
+		return true
+	if PlayPrefs.is_key(event, "forms") and event.pressed and view.forms.size() > 1:
+		view.open_wheel()
+		return true
+	return false
+
+
+func _wheel_input(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion:
+		view.aim_wheel(event.relative)
+		return true
+	if event is InputEventMouseButton and event.pressed:
+		view.close_wheel(event.button_index == MOUSE_BUTTON_LEFT)
+		return true
+	if event is InputEventKey and not event.echo:
+		if not event.pressed and PlayPrefs.is_key(event, "power"):
+			view.held = false # soltou com a roda aberta: nada sai
+			return true
+		if not event.pressed and PlayPrefs.is_key(event, "charge") and _charging:
+			charge(false)
+			return true
+		if PlayPrefs.is_key(event, "forms") and not event.pressed:
+			view.close_wheel(true)
+			return true
+		if event.pressed and event.keycode == KEY_ESCAPE:
+			view.close_wheel(false)
+			return true
+		if event.pressed and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			view.pick_form(event.keycode - KEY_1)
+			return true
+	return false
+
+
+## Usa o poder. "" = o motor aplicou; senão, por que não.
+func use(id: String) -> String:
+	wake()
+	view.select(id)
+	var at: Dictionary = aim.call(view.find(id))
+	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell")))
+	if response.is_empty() or not response.ok:
+		return _why_not(response)
+	var use_result: Dictionary = response.body.get("use", {}) if response.body.get("use") is Dictionary else {}
+	if use_result.get("applied", true):
+		view.note_used(id, float(use_result.get("readyInMs", 0)))
+		return ""
+	var refused: String = PowerHud.reason(use_result.get("reason")) if use_result.get("reason") is String else "O poder não pegou."
+	view.say(refused)
+	return refused
+
+
+func _why_not(response: Dictionary) -> String:
+	return "outro pedido no ar, ou o corpo foi largado" if response.is_empty() else "%s (erro %d)" % [view.hint, int(response.get("status", 0))]
+
+
+## No voo: sobe (+1), desce (-1) ou fica na altura de agora (0). O motor leva o corpo na velocidade do poder.
+func steer(way: int) -> void:
+	if way == _steering:
+		return
+	_steering = way
+	await _turn()
+	var id := _flight()
+	if _steering != way or id == "":
+		return # a tecla já mudou (ou o voo acabou) enquanto o outro pedido voltava
+	var goal: float = _height() if way == 0 else (float(view.find(id).max_height_m) if way > 0 else 0.0)
+	await _ask(func(): return await api.player_power_use(hud.player_id, id, -1, null, goal), way == 0)
+
+
+static func _flies(now: Dictionary) -> bool:
+	return (now.get("air", {}) as Dictionary).get("kind", "") == "flight"
+
+
+func _height() -> float:
+	return snappedf(float((live.call().get("air", {}) as Dictionary).get("height", 0.0)), 0.1)
+
+
+## O poder que sustenta o voo: o que o motor diz ou, sem isso, o do corpo que tem altura.
+func _flight() -> String:
+	var said := String((live.call().get("air", {}) as Dictionary).get("power", ""))
+	if float(view.find(said).get("max_height_m", 0.0)) > 0.0:
+		return said
+	var able: Array = view.powers.filter(func(power: Dictionary) -> bool: return power.max_height_m > 0.0)
+	if able.any(func(power: Dictionary) -> bool: return power == view.powers[view.selected]):
+		return view.powers[view.selected].id # vários: o que se usou por último
+	return able[0].id if not able.is_empty() else ""
+
+
+func charge(on: bool) -> void:
+	_charging = on
+	await _turn()
+	if _charging != on:
+		return
+	await _ask(func(): return await api.player_power_charge(hud.player_id, on), not on)
+
+
+## Troca de forma ("" = o corpo de sempre). "" = o motor aceitou; senão, por que não.
+func change_form(id: String) -> String:
+	wake()
+	var response: Dictionary = await _ask(func(): return await api.player_power_form(hud.player_id, id))
+	return _why_not(response) if response.is_empty() or not response.ok else ""
+
+
+## A tecla segurada espera a vez dela: o pedido no ar volta antes, e a ordem de apertar e soltar é a mesma no motor.
+func _turn() -> void:
+	while _busy and is_inside_tree():
+		await get_tree().process_frame
+
+
+## Um pedido por vez (soltar a carga nunca é descartado). A resposta traz a lista nova; a recusa aparece no painel.
+func _ask(send: Callable, always: bool = false) -> Dictionary:
+	if not hud.is_active or (_busy and not always):
+		return {}
+	_busy = true
+	var response: Dictionary = await send.call()
+	_busy = false
+	if not is_instance_valid(view) or not is_inside_tree():
+		return {}
+	if response.ok and response.body is Dictionary:
+		if response.body.get("powers") is Dictionary:
+			view.set_view(response.body.powers)
+	elif not always:
+		var why: Variant = response.body.get("error") if response.body is Dictionary else null
+		view.say(PowerHud.reason(why) if why is String else "O motor não respondeu (erro %d)." % response.status)
+	return response
