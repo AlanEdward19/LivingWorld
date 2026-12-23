@@ -420,17 +420,6 @@ public enum WorldEventKind
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
 
-    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
-    TravelerDeparted,
-
-    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
-    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
-    TravelerArrived,
-
-    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
-    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
-    CrossingWentWrong,
-
     /// <summary>#688: quem vive no mundo viu um sinal no céu — payload: <c>eventoId|tipo (SolarEclipse, LunarEclipse, Comet, SolarStorm,
     /// Supernova, Impact = o corpo vindo)|força em milésimos</c>.</summary>
     SkySign,
@@ -446,4 +435,15 @@ public enum WorldEventKind
 
     /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
     WorldEnded,
+
+    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
+    TravelerDeparted,
+
+    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
+    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
+    TravelerArrived,
+
+    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
+    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
+    CrossingWentWrong,
 }
