@@ -67,14 +67,16 @@ public sealed class BarnPriceTests
         field.TakeBarn(field.Barn);
         long residents = world.Households.Where(h => h.City == farm.City).Sum(h => h.Members.Count);
         var rules = world.AgricultureRules;
-        double need = residents * rules.HandKeepPerYear / 360.0 * (CropSystem.DaysToNextHarvest(world, rules, field) * (1 + rules.BarnPriceMargin) + rules.BarnReserveYears * 360);
+        double need = residents * rules.HandKeepPerYear / 360.0 * (CropSystem.DaysToNextHarvest(world, rules, field) * (1 + rules.BarnPriceMargin) + rules.BarnReserveYears * (rules.Granary is null ? 360 : CropSystem.DaysToNextHarvest(world, rules, field))); // #167: quem decide guardar conta a reserva até a ceifa
         return (world, farm, field, need);
     }
 
-    [Fact]
-    public void A_barn_that_covers_the_year_leaves_the_price_alone_and_half_of_it_multiplies_the_floor_by_kings_law()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_barn_that_covers_the_year_leaves_the_price_alone_and_half_of_it_multiplies_the_floor_by_kings_law(bool granary)
     {
-        var (world, farm, field, need) = Village();
+        var (world, farm, field, need) = Village(AgricultureRules.Default with { Granary = granary ? new() : null });
         field.StoreBarn((long)need + 10);
         Assert.Null(LivingWorld.Simulation.Economy.Market.MarketPricingSystem.BarnScarcityPrice(world, farm, 1));
 

@@ -160,6 +160,12 @@ public class WorldSnapshotTests
             Searches = [new() { Npc = 1, AtMs = 9 }],
             NextNotice = 2,
         });
+        // #167: a mata ligada com um lote de carne, para o mutador ter folha em Wildlife e WildlifeRules.
+        world.UseWildlife(LivingWorld.Domain.Ecology.WildlifeRules.Default, new LivingWorld.Simulation.Wildlife.WildLedger
+        {
+            Meat = [new LivingWorld.Simulation.Wildlife.MeatLot { Household = 1, Units = 2, WearMilli = 300 }],
+            Hunts = 3,
+        });
         // AD-150: crime ligado com uma mágoa, para o mutador ter folha em Crime e CrimeRules.
         var crime = new LivingWorld.Simulation.Crime.CrimeLedger();
         crime.InsertGrudge(new LivingWorld.Simulation.Crime.Grudge { Holder = 1, Target = 2, Motive = "ofensa", Intensity = 40, Tick = 3 });
