@@ -26,6 +26,8 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	interior_view = InteriorView.new()
+	interior_view.beside_of = func(id: int) -> Dictionary: # #913
+		return world.buildings.around(id) if world != null and is_instance_valid(world) and "buildings" in world and world.buildings.has_method("around") else {}
 	add_child(interior_view)
 	floor_label = Label.new()
 	floor_label.visible = false
