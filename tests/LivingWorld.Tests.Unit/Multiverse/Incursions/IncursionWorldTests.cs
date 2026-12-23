@@ -207,6 +207,24 @@ public class IncursionWorldTests
         Assert.All(world.Multiverse.Requests, r => Assert.Equal((4242UL, rift.Id), (r.ToSeed!.Value, r.Source)));
     }
 
+    /// <summary>A colisão que espera o outro universo não derruba, queima nem leva mais do que a que acaba no prazo: só o céu e o raio ficam.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Waiting_past_the_deadline_ruins_nothing_more()
+    {
+        var rules = Rules() with { Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Days = 2 })] };
+        rules = rules with { Stages = [.. rules.Stages.SkipLast(1), rules.Stages[^1] with { Fall = 0.1, Burn = 0.05, CrossPerDay = 1 }] };
+        var (world, clock, log) = Village(rules, people: 60);
+        var rift = Collide(world, rules);
+        Days(world, clock, 6);
+        (int Houses, int Taken) Harm() => (log.Events.Count(e => e.Kind == WorldEventKind.HouseDestroyed && e.SourceSystem == IncursionSystem.SystemName), world.Multiverse!.Requests.Count);
+        var onTime = Harm();
+        Assert.True(onTime.Houses > 0 && onTime.Taken > 0, $"{onTime}");
+        Days(world, clock, 30);
+        Assert.Equal(onTime, Harm());
+        Assert.Equal(rules.Stages[^1].Radius, IncursionActs.Ongoing(world)!.RadiusAt(world.CurrentDate.TotalMilliseconds, DayMs));
+    }
+
     [Fact]
     [Trait("Speed", "Slow")]
     public void Fearful_people_leave_the_region_and_curious_ones_go_to_look()

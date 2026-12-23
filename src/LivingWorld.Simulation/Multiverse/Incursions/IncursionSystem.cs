@@ -111,7 +111,8 @@ public sealed class IncursionSystem : ISimulationSystem
         }
         world.TouchMultiverse().Reflect(incursion);
         Menders(world, ctx, rules);
-        if (incursion.Stages[stage] is { Radius: > 0 } contact) Contact(world, ctx, rules, incursion, contact);
+        // passado o prazo, a colisão só espera o outro universo viver o que deve: o céu e o raio ficam, e nada mais cai nem leva ninguém
+        if (ctx.CurrentMs - incursion.StartMs < IncursionTimes.LengthMs(incursion.Stages, dayMs) && incursion.Stages[stage] is { Radius: > 0 } contact) Contact(world, ctx, rules, incursion, contact);
     }
 
     /// <summary>A etapa vira: todos veem o céu e a terra mudarem, sentem conforme os nervos, lembram, e a história registra com uma testemunha (é ela

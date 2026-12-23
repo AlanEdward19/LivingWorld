@@ -146,11 +146,12 @@ public class IncursionRulesTests
 
     /// <summary>A fatia encolhe com a gente que o mundo tem, e nunca passa do teto nem fica sem dia nenhum.</summary>
     [Theory]
-    [InlineData(100, 200)]
-    [InlineData(1_000, 20)]
-    [InlineData(1_000_000, 2)]
-    [InlineData(0, 3_600)]
-    public void Slice_shrinks_with_the_people_of_the_world(int people, int days) => Assert.Equal(days, new IncursionDebt().SliceDays(people, 3_600));
+    [InlineData(100, 1, 200)]
+    [InlineData(1_000, 1, 20)]
+    [InlineData(1_000, 2, 10)] // dois devendo dividem o mesmo trabalho
+    [InlineData(1_000_000, 1, 2)]
+    [InlineData(0, 1, 3_600)]
+    public void Slice_shrinks_with_the_people_of_the_world_and_is_shared(int people, int sharing, int days) => Assert.Equal(days, new IncursionDebt().SliceDays(people, 3_600, sharing));
 
     [Fact]
     public void Who_owes_too_much_time_collides_only_without_another_pair()

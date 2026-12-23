@@ -156,16 +156,14 @@ public sealed partial class MultiverseService
     private void Press(MultiverseRegistry registry, IncursionBook book, IncursionRules rules, long dayMs)
     {
         var slices = new List<(Guid Universe, long ToMs)>();
-        long room = rules.Debt.SlicePersonDays; // o trabalho do dia é um só, seja de quantos universos for
+        var slice = SliceOf(registry, book, rules, dayMs);
         foreach (var record in book.Records.Where(r => !r.Over).ToArray())
         {
             bool due = record.DeadlineElapsedMs <= registry.ElapsedMs, late = false;
             foreach (var side in new[] { record.A.Universe, record.B.Universe })
-                if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && IncursionBook.DaysToLive(registry, record, side, rules, dayMs, SliceDays(rules, side)) is > 0 and var days)
+                if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && IncursionBook.DaysToLive(registry, record, side, rules, dayMs, slice(side)) is > 0 and var days)
                 {
                     late = true;
-                    if (room <= 0) continue;
-                    room -= days * (_library.Info(side)?.Population ?? 0);
                     slices.Add((side, parked.SimulatedToMs + days * dayMs));
                 }
             if (due && late) Postpone(registry, book, record, dayMs);
@@ -176,7 +174,14 @@ public sealed partial class MultiverseService
         CallSlices(registry, slices);
     }
 
-    private long SliceDays(IncursionRules rules, Guid universe) => rules.Debt.SliceDays(_library.Info(universe)?.Population ?? 0, _host.Current.Multiverse!.Rules.CatchUpMaxDays);
+    /// <summary>O tamanho da fatia de cada universo parado. O trabalho do dia é um só: os que devem demais o dividem por igual.</summary>
+    private Func<Guid, long> SliceOf(MultiverseRegistry registry, IncursionBook book, IncursionRules rules, long dayMs)
+    {
+        int ceiling = _host.Current.Multiverse!.Rules.CatchUpMaxDays;
+        int sharing = book.Records.Where(r => !r.Over).Sum(r => new[] { r.A.Universe, r.B.Universe }
+            .Count(side => side != registry.ActiveId && registry.Find(side) is { Ended: null } && IncursionBook.DaysToLive(registry, r, side, rules, dayMs, 1) > 0));
+        return universe => rules.Debt.SliceDays(_library.Info(universe)?.Population ?? 0, ceiling, sharing);
+    }
 
     private void Postpone(MultiverseRegistry registry, IncursionBook book, IncursionRecord record, long dayMs)
     {
@@ -378,7 +383,7 @@ public sealed partial class MultiverseService
         var lost = record.Lost ?? IncursionBook.Weaker(registry, record);
         var active = registry.ActiveId;
         bool homeless = active == lost || (both && record.Involves(active)); // o universo aberto acaba: quem joga vai com quem escapa
-        record = record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, Lost = lost, Riders = record.Riders ?? (homeless ? RidersOf(_host.Current) : null) };
+        record = record with { OutcomeId = outcome.Id, Outcome = outcome.Kind, Lost = lost, Riders = homeless ? RidersOf(_host.Current, record.Riders) : null };
         book.Put(record);
         Persist(registry);
 
@@ -394,11 +399,12 @@ public sealed partial class MultiverseService
         if (homeless) MoveIn(registry, active, refuge!, record.Id);
     }
 
-    /// <summary>Quem joga neste mundo: os corpos conduzidos e os personagens de quem não está conduzindo agora. Nulo = ninguém.</summary>
-    private static IReadOnlyList<IncursionRider>? RidersOf(WorldState world)
+    /// <summary>Quem joga neste mundo: os corpos conduzidos e os personagens de quem não está conduzindo agora. Nulo = ninguém. <paramref name="before"/>: os que uma
+    /// tentativa anterior gravou; quem já tinha partido segue nela, e os outros são vistos de novo (depois de uma queda, o dono pode ter voltado).</summary>
+    private static IReadOnlyList<IncursionRider>? RidersOf(WorldState world, IReadOnlyList<IncursionRider>? before)
     {
-        var riders = new List<IncursionRider>();
-        foreach (var npc in world.Npcs.Where(n => n.DeathDate is null && world.Multiverse?.IsAbsent(n.Id) != true).OrderBy(n => n.Id.Value))
+        var riders = (before ?? []).Where(r => r.CrossingId is not null).ToList();
+        foreach (var npc in world.Npcs.Where(n => n.DeathDate is null && world.Multiverse?.IsAbsent(n.Id) != true && !riders.Exists(r => r.Body == n.Id)).OrderBy(n => n.Id.Value))
         {
             if (npc.ControllerId is { } player) riders.Add(new IncursionRider(player, npc.Id, npc.PlayerCharacterOf == player, Away: false, npc.ControlMode ?? PossessionMode.Common));
             if (npc.PlayerCharacterOf is { } owner && owner != npc.ControllerId) riders.Add(new IncursionRider(owner, npc.Id, Own: true, npc.IsAway));
@@ -466,7 +472,7 @@ public sealed partial class MultiverseService
         int people = capsules.Sum(c => c.Count);
         var book = registry.Incursions!;
         if (from == registry.ActiveId && book.Find(record.Id) is { Riders: { } riders } boarding)
-            book.Put(boarding with { Riders = [.. riders.Select(r => capsules.SelectMany(c => c).FirstOrDefault(c => c.FromBody == r.Body) is { } mine ? r with { CrossingId = mine.CrossingId } : r)] });
+            book.Put(boarding with { Riders = [.. riders.Select(r => r.CrossingId is null && capsules.SelectMany(c => c).FirstOrDefault(c => c.FromBody == r.Body) is { } mine ? r with { CrossingId = mine.CrossingId } : r)] });
         if (people > 0) registry.Append("incursion.refugees", [from, refuge.Id], $"{record.Id}|{people}", [world.CurrentDate.TotalMilliseconds, arrives], record.JournalId);
         Persist(registry);
         Crossing.ArriveTogether(refuge.World, refuge.Context, capsules);
@@ -646,7 +652,7 @@ public sealed partial class MultiverseService
             stages, Math.Round(record.Grip, 4), Math.Round(record.Mended + record.Studied, 4), record.Over ? 0 : now.Sky, now.Name,
             record.OutcomeId, record.Outcome is { } kind ? Camel(kind.ToString()) : null, record.EndedElapsedMs + viewer, record.Lost,
             Waiting: !record.Over && (record.OutcomeId is not null || record.DeadlineElapsedMs > record.StartElapsedMs + IncursionTimes.LengthMs(record.Stages, dayMs)),
-            DaysLeft: IncursionBook.DaysLeft(registry, record, rules, dayMs, side => SliceDays(rules, side)));
+            DaysLeft: IncursionBook.DaysLeft(registry, record, rules, dayMs, SliceOf(registry, registry.Incursions!, rules, dayMs)));
     }
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];

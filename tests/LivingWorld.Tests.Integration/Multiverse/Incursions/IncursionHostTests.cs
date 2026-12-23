@@ -457,6 +457,29 @@ public class IncursionHostTests
         Assert.True(view.EndedMs > deadline);
     }
 
+    /// <summary>Quem joga está num terceiro universo: os dois da incursão devem, e dividem o trabalho do dia.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Two_universes_in_debt_share_the_work_of_the_day()
+    {
+        using var host = new MultiverseHost(rules: With(Short with { Debt = new() { WaitDays = 2, SlicePersonDays = 8 * 12 } }));
+        var home = host.Library.CurrentId;
+        var line = Forgotten(host, 60);
+        var third = host.Service.Jump(DayMs, enter: false, "terceira", "admin").Value!.Universe!.Id;
+        Ordered(host, with: line);
+        host.Enter(third);
+        Assert.Equal(third, host.Library.CurrentId);
+        long[] before = [Owes(host, home), Owes(host, line)], total = [0, 0];
+        host.LiveWaiting(7, () =>
+        {
+            host.Service.Remove(Guid.NewGuid());
+            long[] now = [Owes(host, home), Owes(host, line)], lived = [before[0] + 1 - now[0], before[1] + 1 - now[1]];
+            if (lived[0] > 0) Assert.True(lived[1] is > 0 and <= 5, $"{lived[1]} dias da linha no dia em que a outra vive {lived[0]}");
+            for (int i = 0; i < 2; i++) (before[i], total[i]) = (now[i], total[i] + lived[i]);
+        });
+        Assert.True(total[0] > 0 && total[1] > 0, $"{total[0]} e {total[1]}");
+    }
+
     /// <summary>O menu abre um universo que já acabou: quem joga vai para onde a gente dele foi, e não para um mundo morto.</summary>
     [Fact]
     public void Loading_an_ended_universe_from_the_menu_opens_the_refuge()
