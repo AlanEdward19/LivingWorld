@@ -37,6 +37,12 @@ o registro do jogador (`TickDelta`), como na AD-197b. `/simulation/status` traz 
   Quem já viajava quando o Δ passou ao passo fino (sem perna) ganha a perna no primeiro tick fino, do estado canônico (AD-197i).
   AD-197l: só os viajantes (o NPC avisa ao começar ou deixar de viajar, acompanhamento ligado só no passo fino) e só quando a
   pose troca de célula (o próximo instante de troca sai da perna); a pose é a mesma da conta direta, tick a tick.
+- **A chegada nunca espera a hora seguinte** (#607): a necessidade já urgente (o sono da madrugada) punha o despertar uma hora depois
+  por cima da chegada, e a pessoa ficava "em viagem", parada no fim da perna. Agora a chegada é resgatada como a desistência do largo
+  (`ComputeNextWakeMs`); quem mudou de motivo no caminho e já andou o bastante chega no próximo tick; quem já viajava quando o passo
+  ficou fino acorda na chegada em ms (`TravelPose.Refresh`); e a ida ao lugar onde a pessoa já está (a companhia ali, a casa nova da
+  mudança) não é viagem: conversa ou dorme ali mesmo. Vila, dois dias em Δ 2 s, idas paradas: 196 de 42 739 (a pior 4 h 27) → 0
+  (`ArrivalWake607Tests`, 4 sementes).
 - **Agendador**: evento que vence dentro da hora fica numa árvore por (instante, Id) da sua hora (O(log k)); o da hora cheia segue na
   lista. A fila de despertar guarda o piso do instante mais cedo fora da hora cheia de cada balde.
 - **Tocado pelo jogador acorda já**: `Act` acorda o corpo conduzido e o golpe acorda o alvo no próximo tick fino.
