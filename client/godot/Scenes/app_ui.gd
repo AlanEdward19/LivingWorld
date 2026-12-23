@@ -321,6 +321,9 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
+	app.player_hud.can_resume = func() -> bool: return app.clock_panel != null and app.clock_panel.can_control # #942
+	app.player_hud.resume_world = func() -> void: await app.clock_panel.command("resume")
+	app.player_hud.pause_noticed.connect(func(): app.clock_panel.refresh())
 	app.player_hud.actor_of = func(id: int) -> Node3D: # #271: o balão vai ao desenho da pessoa, na rua ou dentro da casa em foco
 		var node = app.world_view.npc_nodes.get(id)
 		if node != null and is_instance_valid(node):
