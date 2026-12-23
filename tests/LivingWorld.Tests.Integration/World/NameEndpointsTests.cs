@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Naming;
 using LivingWorld.Simulation.Hosting;
-using LivingWorld.Simulation.Invention;
 using LivingWorld.Tests.Shared;
 using Microsoft.Extensions.DependencyInjection;
 

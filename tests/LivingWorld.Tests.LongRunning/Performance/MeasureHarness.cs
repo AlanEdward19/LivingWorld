@@ -57,6 +57,12 @@ public class MeasureHarness
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
         // LW_MEASURE_TRADES=1 liga o nascimento de ofícios (#96)
         if (Environment.GetEnvironmentVariable("LW_MEASURE_TRADES") == "1") world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+        // LW_MEASURE_NAMES=1 liga nomes por cultura, limiar de novidade e linhagens (#61)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_NAMES") == "1")
+        {
+            world.UseEmergentNames(new LivingWorld.Domain.Naming.EmergentNameRules(), new LivingWorld.Domain.Invention.NoveltyRules());
+            world.UseLineages(new LivingWorld.Domain.Population.Lineages.LineageRules());
+        }
     }
 
     /// <summary>LW_MEASURE_POP muda a população da medida de escala (padrão 1000); LW_MEASURE_SCALE_ONLY=1 pula vila e mundo ao vivo.</summary>
