@@ -79,6 +79,12 @@ public static class PowerArtifacts
         world.SetPowerOrigins(origins with { Artifacts = origins.Artifacts.Select(a => a.ItemId == state.ItemId ? state : a).ToList() });
     }
 
+    /// <summary>#825: o mundo nasce com os objetos do cenário já no lugar e com quem os porta.</summary>
+    internal static void Opening(WorldState world)
+    {
+        if (world.Extraordinary is { Enabled: true, Origins: { } origins }) Hourly(world, new TickContext(world, world.Rng, world.Scheduler), origins);
+    }
+
     /// <summary>De hora em hora: põe no mundo os objetos do cenário (uma vez), tira os gastos, desfaz o laço de quem os perdeu e faz o de
     /// quem os tem à mão.</summary>
     internal static void Hourly(WorldState world, TickContext ctx, PowerOriginRules rules)

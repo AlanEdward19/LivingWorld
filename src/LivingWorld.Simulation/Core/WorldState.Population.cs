@@ -183,11 +183,37 @@ public sealed partial class WorldState
 
     private sealed record HomeCells(long Version, HashSet<LivingWorld.Domain.Geography.CellCoord> Cells);
 
+    private HomesByBuilding? _homesByBuilding;
+
+    /// <summary>#516: os domicílios que moram em <paramref name="building"/>, do mais antigo ao mais novo (a família da casa antes de quem veio morar de favor). Índice refeito quando uma casa nasce ou
+    /// muda (<see cref="Household.LocationVersion"/>). Volátil: sai do estado canônico.</summary>
+    internal IReadOnlyList<Household> HouseholdsIn(BuildingId building)
+    {
+        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        var index = _homesByBuilding;
+        if (index is null || index.Version != version)
+        {
+            var homes = new Dictionary<BuildingId, List<Household>>(_households.Count);
+            foreach (var household in _households.OrderBy(h => h.Id.Value))
+                if (household.Dwelling is { } dwelling)
+                {
+                    if (!homes.TryGetValue(dwelling, out var list)) homes[dwelling] = list = new List<Household>(1);
+                    list.Add(household);
+                }
+            _homesByBuilding = index = new HomesByBuilding(version, homes);
+        }
+
+        return index.Homes.TryGetValue(building, out var found) ? found : [];
+    }
+
+    private sealed record HomesByBuilding(long Version, Dictionary<BuildingId, List<Household>> Homes);
+
     /// <summary>Household sem membros é dissolvido — sai da lista canônica.</summary>
     internal void RemoveHousehold(HouseholdId id)
     {
         _households.RemoveAll(h => h.Id == id);
         _householdById.Remove(id);
+        Household.TouchLocationVersion();
         MarkCanonicalPropertyDirty(nameof(Households));
     }
 

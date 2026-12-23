@@ -99,7 +99,7 @@ public class DefaultPeriodSeederTests
         {
             var catalog = ScenarioLoaderV2.LoadWorld(json).Value.World.ObjectCatalog;
             Assert.NotNull(catalog);
-            Assert.Equal(9, catalog.Objects.Count(o => o.ResourceId is null));
+            Assert.Equal(11, catalog.Objects.Count(o => o.ResourceId is null)); // #516: mais a cama de casal e a enxerga
             Assert.Equal(["bed", "bed", "table", "chest"], catalog.FurnishingFor(10));
             Assert.Equal(["table", "bench", "crate"], catalog.FurnishingFor(999));
         }
@@ -203,13 +203,66 @@ public class DefaultPeriodSeederTests
         var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
         Assert.True(JsonNode.DeepEquals(current["CityLayout"], upgraded["CityLayout"]), "a casa de uma família");
         Assert.True(JsonNode.DeepEquals(current["Rooms"], upgraded["Rooms"]), "o catálogo de cômodos de agora");
-        foreach (var key in new[] { "CityLayout", "Rooms", "Objects", "Furnishings", "objectsFormat" })
+        foreach (var key in new[] { "CityLayout", "Rooms", "Objects", "Furnishings", "FamilyBeds", "objectsFormat" })
         {
             upgraded.Remove(key);
             old.Remove(key);
         }
 
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    /// <summary>#516: o preset gravado com uma cama só para a família ganha, numa versão nova, a cama de cada um e a mobília do andar de cima; o resto fica intacto.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_a_preset_stored_with_one_bed_the_family_beds_as_a_new_version()
+    {
+        var (repository, _) = EmptyRepository();
+        var current = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        var old = current.DeepClone().AsObject();
+        old.Remove("FamilyBeds");
+        old.Remove("Cosmos"); // #688: gravado antes das duas coisas: ganha as duas na mesma versão
+        foreach (var bed in old["Objects"]!.AsArray().Where(o => (string?)o!["id"] is "couple-bed" or "straw-bed").ToList()) old["Objects"]!.AsArray().Remove(bed);
+        old["Furnishings"]!["-1"] = new JsonArray("bed", "table", "bench", "chest", "barrel", "shelf"); // a mobília de antes
+        old["Furnishings"]!.AsObject().Remove("-1@up");
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var now = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        Assert.Equal([], current.Select(p => p.Key).Union(now.Select(p => p.Key)).Where(key => !JsonNode.DeepEquals(current[key], now[key]))); // o preset gravado fica igual ao de agora
+    }
+
+    /// <summary>#516: a mobília que alguém editou não é trocada pela do código para ganhar as camas.</summary>
+    [Fact]
+    public void SeedIfEmpty_does_not_replace_the_furniture_someone_edited_to_give_the_family_beds()
+    {
+        var (repository, _) = EmptyRepository();
+        var edited = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
+        edited.Remove("FamilyBeds");
+        edited["Furnishings"]!["-1"] = new JsonArray("bed", "table");
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = FirstPresetId(),
+            Version = 1,
+            PayloadJson = edited.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+
+        Assert.Equal(1, repository.FindLatestVersion(FirstPresetId())!.Version);
     }
 
     /// <summary>#688: todo mundo do menu tem o universo padrão; o preset gravado antes dele ganha uma versão nova, com o resto intacto.</summary>

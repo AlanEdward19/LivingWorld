@@ -95,6 +95,7 @@ public static class PopulationSeeder
             world.AddHousehold(generated.Households[i]);
         }
 
+        foreach (var household in generated.Households) LivingWorld.Simulation.Objects.FamilyBeds.Furnish(world, household); // #516: a casa começa com a cama de cada um
         foreach (var npc in generated.Npcs) LivingWorld.Simulation.Objects.SocialInteractions.SeedBond(world, npc); // #259: o casal começa com o afeto do catálogo social
         world.AdvanceNpcIdTo(generated.NextNpcId);
         world.AdvanceHouseholdIdTo(generated.NextHouseholdId);
