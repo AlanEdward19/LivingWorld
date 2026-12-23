@@ -61,7 +61,8 @@ public static class ScenarioPackBlocks
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
-        new ScenarioPackBlock("Invention", Shapes("Invention"), Invention),
+        new ScenarioPackBlock("Invention", Shapes("Invention"), root => InventionScenarioReader.ReadStrict(root["Invention"],
+            WorldRulesScenarioLoader.LoadDisease(root.ToJsonString()).Value ?? LivingWorld.Domain.Health.DiseaseRules.Disabled)),
         .. Names("Crime Brain NaturalWater CropYear").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),
     ];
 
@@ -83,7 +84,8 @@ public static class ScenarioPackBlocks
         "Rhythm" => new PackShape(Append: ["Rhythm.Shifts"]), // o primeiro turno que serve vence: o acréscimo nunca muda o de um ofício que já tinha
         "Resources" => new PackShape(Keys: Map(("Resources", "Id")), Replaceable: false),
         "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false),
-        "Extraordinary" => new PackShape(Append: ["Extraordinary.CulturalResponses"]),
+        "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type")),
+            Append: ["Extraordinary.CulturalResponses", "Extraordinary.Origins.Biology", "Extraordinary.Origins.Training"]),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),
         "Objects" => new PackShape(Defaults: new Dictionary<string, int> { ["objectsFormat"] = LivingWorld.Domain.Objects.ObjectCatalog.CurrentFormat }),
@@ -107,22 +109,6 @@ public static class ScenarioPackBlocks
         var block = root[id] as JsonObject;
         if (block?.FirstOrDefault(p => p.Key != "Enabled").Key is { } other) return Result<object?>.Fail($"{id}.{other}: campo desconhecido (só aceita Enabled)");
         return block?["Enabled"] is JsonValue v && v.TryGetValue(out bool _) ? Result<object?>.Ok(null) : Result<object?>.Fail($"{id}.Enabled: true ou false");
-    }
-
-    /// <summary><c>Invention</c>: ligar ou desligar (<c>Enabled</c>) e os blocos opcionais dela, cada um conferido campo a campo pelo leitor do cenário.</summary>
-    private static Result<object?> Invention(JsonObject root)
-    {
-        if (root["Invention"] is JsonObject block && block.ContainsKey("Chemistry"))
-        {
-            var rules = ChemistryScenarioBlock.Read(root.ToJsonString(), WorldRulesScenarioLoader.LoadDisease(root.ToJsonString()).Value ?? LivingWorld.Domain.Health.DiseaseRules.Disabled);
-            if (!rules.IsSuccess) return Result<object?>.Fail(rules.Error!);
-            var rest = block.DeepClone().AsObject();
-            rest.Remove("Chemistry");
-            if (rest.Count == 0) return Result<object?>.Ok(null);
-            root = new JsonObject { ["Invention"] = rest };
-        }
-
-        return Toggle(root, "Invention");
     }
 
     internal static readonly JsonSerializerOptions PlayersStrict = new(ScenarioLoaderV2.PlayersJson) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };

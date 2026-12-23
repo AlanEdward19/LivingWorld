@@ -687,6 +687,17 @@ public class ChemistryTests(ITestOutputHelper output)
             Load("""{"Targets": [{"Id": 99, "WeightsPm": [0, 0, 0, 0, 0], "MaxEfficacyPm": 100}]}""").Error);
     }
 
+    /// <summary>A química e a carga (#176) no mesmo cenário: um bloco não apaga o outro.</summary>
+    [Fact]
+    public void Chemistry_and_cargo_in_the_same_scenario_both_reach_the_world()
+    {
+        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "test-living-village.json")))!.AsObject();
+        root["Invention"] = JsonNode.Parse("""{"Cargo": {}, "Chemistry": {"AcceptancePm": 900}}""");
+        var rules = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World.InventionRules!;
+        Assert.NotNull(rules.Cargo);
+        Assert.Equal(900, rules.Chemistry!.AcceptancePm);
+    }
+
     private static (WorldState? World, string Error) Load(string? chemistry)
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "test-living-village.json")))!.AsObject();

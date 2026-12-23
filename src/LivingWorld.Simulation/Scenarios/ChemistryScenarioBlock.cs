@@ -19,10 +19,11 @@ public static class ChemistryScenarioBlock
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
-    public static Result<ChemistryRules?> Read(string json, DiseaseRules diseases)
+    public static Result<ChemistryRules?> Read(string json, DiseaseRules diseases) => ReadBlock(JsonNode.Parse(json)?["Invention"]?["Chemistry"], diseases);
+
+    internal static Result<ChemistryRules?> ReadBlock(JsonNode? node, DiseaseRules diseases)
     {
-        if (JsonNode.Parse(json)?["Invention"] is not JsonObject invention || invention["Chemistry"] is not { } node)
-            return Result<ChemistryRules?>.Ok(null);
+        if (node is null) return Result<ChemistryRules?>.Ok(null);
         if (node is not JsonObject block) return Result<ChemistryRules?>.Fail($"{Path}: deve ser um objeto");
         ChemistryRules rules;
         try { rules = block.Deserialize<ChemistryRules>(Json)!; }
