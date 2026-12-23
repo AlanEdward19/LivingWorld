@@ -42,3 +42,8 @@ no fim da tarde e na estação dele: a vila que vem com o jogo (`title_village.j
 `scripts/title-village.py`), depois a maior cidade do mundo do Continuar (`/visual/subscribe` em `mode=Spectator`, só leitura) e, no Novo
 mundo, a planta. O título aparece antes da vila; a troca de lugar é por véu. `menu_village.gd` recorta uma janela de 89×89 células e no
 máximo 48 prédios (o custo não cresce com o mundo) e tira a árvore que cortaria a vista. Passos: `opened`, `novsync`, `perf:S[,rótulo]`.
+
+**#546**: a partida até o título só lê o que o título usa. `boot.gd` não faz `preload` do jogo, dos roteiros nem dos renderizadores
+(`test_boot_start_546` percorre o grafo de scripts); com o título na tela, a vila do fundo entra e o `App` é lido em segundo plano
+(`WARM`), sem segurar quadro; quem clica antes espera só o que falta. Até lá a janela mostra o ícone do jogo (`boot_splash`,
+`icon/splash.png`, gerado por `scripts/make-icon.sh`). Medida e alvo: `bash scripts/client-open.sh [--loaded]`.
