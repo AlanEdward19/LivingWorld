@@ -1,11 +1,9 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Crime;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
@@ -34,7 +32,9 @@ public sealed partial class Afterlife217Tests
         const int window = 40;
         var arm = PlayerArm.Village(3, PlayerRules.Default with
         {
-            Abandonment = AbandonmentPolicy.DeclareDead, DeclareDeadAfterDays = window, PresumedDeadMayReturn = !own,
+            Abandonment = AbandonmentPolicy.DeclareDead,
+            DeclareDeadAfterDays = window,
+            PresumedDeadMayReturn = !own,
         }, extraordinary: Data());
         var world = arm.World;
         var gone = own ? PlayerLife.Married(arm).Me : Family(world).Dead;
