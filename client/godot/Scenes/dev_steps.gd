@@ -907,8 +907,8 @@ static func run(app: Node, steps: Array) -> void:
 					app.store.climate_changed.emit()
 				app.day_cycle.hold(float(light_args[0]))
 				print("light: hora=", app.day_cycle.hour, " estação=", app.day_cycle.season, " fase=", app.day_cycle.phase_name(), " exposição=", snappedf(app.day_cycle.environment.tonemap_exposure, 0.01))
-			"rift": # #912 (só captura): `rift:CÉU,PROGRESSO[,RAIO[,face]]` põe a incursão no céu nesse ponto, sem servidor; `rift:TIPO` (Merged, Destroyed, Averted...) passa o fim dela; `rift:off` a tira
-				RiftStep.run(app, arg)
+			"rift": # #912: a incursão no céu, de ensaio ou de verdade (formas no alto de `dev/rift_step.gd`)
+				await RiftStep.run(app, arg)
 			"sky": # #269: o céu que o cliente usa agora (hora, nascer e pôr do sol, fase, luz) e o tempo do motor que chegou
 				var cycle = app.day_cycle
 				print("sky: hora=", snapped(cycle.hour, 0.01), " nascer=", cycle.sunrise, " pôr=", cycle.sunset, " fase=", cycle.phase_name(), " luz=", snapped(cycle.daylight(), 0.01),

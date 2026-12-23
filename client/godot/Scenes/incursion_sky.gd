@@ -200,9 +200,9 @@ func _build(one: Dictionary) -> void:
 	_debris = Debris.new()
 	for node: GeometryInstance3D in [_rift, _city, _debris]:
 		add_child(node)
-		_set(node, {"rift": _tint, "toward": _toward, "side": across, "over": over, "shard_seed": float(luck) * 0.37})
-	_set(_rift, {"other_land": land, "other_sea": Color.from_hsv(fposmod(_tint.h * 0.4 + 0.36, 1.0), 0.65, 0.3)})
-	_set(_debris, {"soil": Color(ground.x, ground.y, ground.z).lerp(Color("6b5a48"), 0.6)})
+		_feed(node, {"rift": _tint, "toward": _toward, "side": across, "over": over, "shard_seed": float(luck) * 0.37})
+	_feed(_rift, {"other_land": land, "other_sea": Color.from_hsv(fposmod(_tint.h * 0.4 + 0.36, 1.0), 0.65, 0.3)})
+	_feed(_debris, {"soil": Color(ground.x, ground.y, ground.z).lerp(Color("6b5a48"), 0.6)})
 	_city.build(luck)
 	_city.basis = Basis(across, over, _toward)
 	_light = DirectionalLight3D.new()
@@ -216,14 +216,14 @@ func _build(one: Dictionary) -> void:
 	add_child(_hum)
 
 
-static func _set(node: GeometryInstance3D, values: Dictionary) -> void:
+static func _feed(node: GeometryInstance3D, values: Dictionary) -> void:
 	for key in values:
 		node.material_override.set_shader_parameter(key, values[key])
 
 
 func _place() -> void:
 	if _debris != null:
-		_set(_debris, {"zone": seen.zone})
+		_feed(_debris, {"zone": seen.zone})
 
 
 func _begin_end(how: String) -> void:
@@ -306,17 +306,17 @@ func _draw(reach: float, burst: float, veil: float) -> void:
 	var far := planet_distance(progress)
 	var look := {"reach": reach, "burst": burst, "rich": rich, "dark": dark, "ground_light": cycle.backdrop.material.get_shader_parameter("ground_light"),
 		"star_dir": cycle.sun.basis.z.normalized()}
-	_set(_rift, look)
-	_set(_rift, {"planet_d": far, "clock": _clock, "pulse": pulse, "veil": veil})
+	_feed(_rift, look)
+	_feed(_rift, {"planet_d": far, "clock": _clock, "pulse": pulse, "veil": veil})
 	var eye: Camera3D = get_viewport().get_camera_3d()
 	var street: bool = eye != null and eye.projection == Camera3D.PROJECTION_PERSPECTIVE
 	_city.visible = rich and street and far - Rift.PLANET_R < City.NEAR and reach > 0.0 and _city.ready_to_draw()
 	if _city.visible:
 		_city.position = eye.global_position + _toward * far # muito longe: não se chega perto dela andando
-		_set(_city, look)
+		_feed(_city, look)
 	_debris.visible = level > 0.3 and float(seen.zone.z) > 0.0 and not app.stage.active
 	if _debris.visible:
-		_set(_debris, {"center": app.rig.target, "clock": _clock, "amount": smoothstep(0.3, 1.0, level) * (1.0 if rich else 0.4)})
+		_feed(_debris, {"center": app.rig.target, "clock": _clock, "amount": smoothstep(0.3, 1.0, level) * (1.0 if rich else 0.4)})
 	_light.visible = level > 0.02
 	_light.shadow_enabled = rich
 	_light.light_energy = level * lerpf(0.42, 0.5, dark) * (1.0 + pulse * 1.4)
