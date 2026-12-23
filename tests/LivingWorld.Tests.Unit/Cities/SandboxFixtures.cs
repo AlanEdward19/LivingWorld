@@ -24,6 +24,22 @@ public static class SandboxFixtures
     public static JsonObject Parse() =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!.AsObject();
 
+    /// <summary>#258: a entrada de uma necessidade no bloco <c>Needs</c> do período (fome, sede, sono e social estão nele).</summary>
+    public static JsonObject Need(JsonObject root, string id) => root["Needs"]!.AsArray().Single(n => n!["id"]!.ToString() == id)!.AsObject();
+
+    /// <summary>As necessidades de <paramref name="needs"/> no bloco <c>Needs</c> do período, por cima das que ele já tem de mesmo id (as outras ficam).</summary>
+    public static JsonObject WithNeeds(JsonObject root, IEnumerable<JsonNode?> needs)
+    {
+        var own = root["Needs"]!.AsArray();
+        foreach (var need in needs.Select(n => n!.DeepClone()).ToList())
+        {
+            foreach (var old in own.Where(o => o!["id"]!.ToString() == need["id"]!.ToString()).ToList()) own.Remove(old);
+            own.Add(need);
+        }
+
+        return root;
+    }
+
     /// <summary>#264: o período também traz a loja de móveis (2º local) e o marceneiro (3ª família); os testes do mercado do bairro (#258) querem só o casal, o mercado e o comerciante.</summary>
     /// <summary>#295: o plano do dia do catálogo sem as sessões de passatempo (<c>sessionMin</c>, <c>sessionWeight</c>): o controle de quem mede o lazer picado de antes, e o teste que mede outra coisa (o costume da visita no escuro) sem a TV no meio.</summary>
     public static JsonObject WithoutPastimeSessions(JsonObject root)

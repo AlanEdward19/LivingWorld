@@ -20,7 +20,7 @@ public class Coat359Tests
     private static JsonObject ColdKind(JsonObject clothes) => clothes["kinds"]!.AsArray().Single(k => k!["id"]!.ToString() == "cold")!.AsObject();
 
     /// <summary>O controle: o mesmo dado sem a flag <c>outer</c> no agasalho.</summary>
-    private static void NoOuter(JsonObject root)
+    internal static void NoOuter(JsonObject root)
     {
         var clothes = Clothes();
         Assert.True(ColdKind(clothes).Remove("outer"));
@@ -233,7 +233,7 @@ public class Coat359Tests
     }
 
     /// <summary>#341: a casa sem abrigo (<c>indoorC</c> 0) nas duas pontas: a medida da #359 conta como frio a hora em casa com frio lá fora; com o abrigo na roupa de dentro (a casa amena não pede o agasalho)
-    /// sobrava só a rua.</summary>
+    /// sobrava só a rua (vestido em 14% das horas de frio, contra 38%, e lavado de 2 a 6 vezes em 14 dias em vez de 10 a 13, por sujar menos: sujeira média até 0,34 nas duas).</summary>
     private static void NoShelter(JsonObject root) => root["Clothes"]!["moments"]!["indoorC"] = 0;
 
     internal sealed record Reach(int Samples, int OutOfReach, int Rained, int CoatWorn, double MeanDirt, int Dirty, int Washes);
@@ -276,24 +276,31 @@ public class Coat359Tests
     public void In_fourteen_cold_days_the_only_coat_is_rarely_out_of_reach_and_still_gets_washed()
     {
         int dirty = 0, coatWorn = 0;
-        foreach (var seed in new[] { 275UL, 11UL, 280UL })
+        double wornGain = 0;
+        var seeds = new[] { 275UL, 11UL, 280UL, 5UL, 99UL };
+        foreach (var seed in seeds)
         {
             // #389: no mundo atual (com a #387); a lavagem da peça que vai faltar lava o único agasalho da Dona Lúcia (a 275 dava sujeira média 0,84 nela sem a #389)
-            // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo (com ela, na 11, o agasalho vestido ficou 34,5% contra 34,8% sem a flag: a hora de deitar e de lavar mudou, não a regra)
-            var flag = Measure(seed, r => { Layers361Tests.NoLayers(r); NoShelter(SandboxFixtures.WithoutFoodKinds505(r)); }); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
-            var control = Measure(seed, r => { NoOuter(r); NoShelter(SandboxFixtures.WithoutFoodKinds505(r)); });
+            var flag = Measure(seed, r => { Layers361Tests.NoLayers(r); NoShelter(r); }); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
+            var control = Measure(seed, r => { NoOuter(r); NoShelter(r); });
             double share = flag.OutOfReach / (double)flag.Samples, before = control.OutOfReach / (double)control.Samples;
-            dirty += flag.Dirty;
-            coatWorn += flag.CoatWorn;
+            if (seed is 275 or 11 or 280) { dirty += flag.Dirty; coatWorn += flag.CoatWorn; } // só estas três na conta da sujeira: as outras, limpas, folgariam o limite
 
             Assert.True(flag.Samples > 2000 && control.Samples > 2000, $"pouco frio para medir ({flag.Samples}, {control.Samples})");
-            Assert.True(share < 0.06 && share < before / 3, $"fora de alcance {share:P1} com a flag, {before:P1} sem (semente {seed})");
+            // #607: contra o controle conta só o que a regra decide, a peça no varal da lavagem ou parada no cesto; a chuva molha o agasalho nos dois braços (na 11, com a flag, os 76 fora de alcance são todos de chuva).
+            // Antes a razão levava a chuva junto e passava por pouco (2,7% contra 8,6%, teto de 1/3); sem ela, 0,0% contra 4,1% na 11 e 2,3% contra 22,6% na 275, teto de 1/5. Em 12 sementes a pior razão é 0,10
+            double washed = (flag.OutOfReach - flag.Rained) / (double)flag.Samples, washedBefore = (control.OutOfReach - control.Rained) / (double)control.Samples;
+            Assert.True(share < 0.06 && share < before && washed < washedBefore / 5, $"fora de alcance {share:P1} com a flag, {before:P1} sem; pela lavagem {washed:P1} contra {washedBefore:P1} (semente {seed})");
             // #368: a parte do frio acordado com ele vestido (as duas corridas têm amostras diferentes: na 280 a diferença de amostras, 93, passa a diferença de vestido, 16)
             double worn = flag.CoatWorn / (double)flag.Samples, wornBefore = control.CoatWorn / (double)control.Samples;
-            Assert.True(worn > wornBefore, $"o agasalho vestido em {worn:P1} do frio com a flag ({flag.CoatWorn} de {flag.Samples}), {wornBefore:P1} sem ({control.CoatWorn} de {control.Samples}), semente {seed}");
+            wornGain += (worn - wornBefore) / seeds.Length;
             Assert.True(flag.Washes >= 4, $"só {flag.Washes} lavagens de agasalho em 14 dias (semente {seed})"); // o agasalho ainda vai lavar (num dia ameno, ou sujo de vez)
             Assert.True(flag.MeanDirt < 0.6, $"o agasalho vestido com sujeira média {flag.MeanDirt:0.00} (semente {seed})"); // a higiene não piora sem limite
         }
+
+        // #380: a parte vestida é a média das cinco sementes, com piso de 2 pontos (antes: mais que zero em cada uma das três, isoladas da comida por tipo da #505; a 280 passava por 0,5). A hora de deitar e
+        // de lavar oscila com a agenda: em 16 sementes o ganho é sempre positivo, de 0,4 a 12,2 pontos (média 5,6, desvio 2,8); nestas cinco, 5,9
+        Assert.True(wornGain >= 0.02, $"o agasalho vestido só {100 * wornGain:0.0} pontos a mais do frio com a flag, na média das {seeds.Length} sementes");
 
         // #371: vestido sujo de vez, as três sementes juntas (#380: soma de sementes com margem medida). Uma só oscila com a noite em que a pessoa deita sem trocar de roupa: o pijama
         // (outerOnDress) é o que põe o agasalho sujo para lavar antes de deitar, e na 275 o dia 5 passou a ser uma dessas noites

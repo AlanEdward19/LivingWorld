@@ -36,35 +36,36 @@ public class FoodSpoilage322Tests
         return new Tally(houses.Sum(h => h.Sick), houses.Sum(h => h.Wasted), houses.Sum(h => h.WastedMilli) / 1000, marina.Eaten, marina.EatenCoins, episodes.Count, marina.Storage);
     }
 
+    /// <summary>#380: no dado inteiro de hoje, sem isolar o teste das regras da compra e da companhia. Adoecer é um sorteio por refeição estragada (<c>Spoilage.sick</c>), e uma ou duas sementes
+    /// podiam dar zero por acaso: soma muitas, com o mesmo piso por semente de antes (1 em 2). #341: com a chegada na hora (#607) a média caiu para 0,6 por semente, com o tempo único do bairro (56 em 96 sementes) ou com o
+    /// das regiões (59), e oito sementes eram um sorteio (3 e 5): agora são 48, com 31.</summary>
     [Trait("Speed", "Slow")]
     [Fact]
     public void Without_power_the_fridge_stops_the_food_spoils_and_someone_gets_sick_and_with_it_nobody_does()
     {
+        ulong[] seeds = [275, 11, 280, 5, 99, 272, 273, 274, .. Enumerable.Range(1, 42).Select(i => (ulong)i).Where(i => i is not (5 or 11))];
+        Assert.Equal(48, seeds.Length);
         long sick = 0, episodes = 0;
-        foreach (var seed in new[] { 275UL, 11UL })
+        foreach (var (seed, dark) in seeds.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(s => (s, Measure(s, 14, cut: true))).ToList()) // um mundo por semente, sem nada em comum
         {
-            // #360: este teste mede a geladeira, sem o aperto (Shopping.shortfall): com ele, a pensionista sem dinheiro leva o arroz barato e não come o estragado, o comportamento certo (Shortfall360Tests).
-            // #357 (AD-307): nem a companhia de quem mora só (a visita da noite, a conversa no posto): ela mexe na agenda e, na semente 275, o sem-luz comeu estragado 5 vezes em vez de 8 (riscos 0,28/0,08/0,25/0,08/0,02:
-            // 45% de ninguém passar mal), um sorteio, não a geladeira medida aqui.
-            // #382: nem a espera entre idas da rápida (topUp.minGapDays): com ela a casa sem luz compra menos fresco e come menos do estragado, e o sorteio da intoxicação muda de dono.
-            // #341: e com o tempo das regiões de 7,5 m, a agenda em que o sorteio da intoxicação cai numa das duas sementes.
-            var dark = Measure(seed, 14, cut: true, root => LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutShortfall(SandboxFixtures.RegionalWeather(root)))));
-            var normal = Measure(seed, 14, cut: false, root => LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutShortfall(SandboxFixtures.RegionalWeather(root)))));
             sick += dark.Sick;
             episodes += dark.Episodes;
 
             Assert.Equal("room", dark.MarinaStorage);
             Assert.True(dark.Wasted > 0 && dark.WastedCoins > 0, $"sem luz nada foi para o lixo (semente {seed})");
             Assert.True(dark.EatenCoins > 0); // o custo do que se comeu aparece na conta da casa
+        }
 
+        foreach (var seed in seeds[..2])
+        {
+            var normal = Measure(seed, 14, cut: false);
             Assert.Equal("fridge", normal.MarinaStorage);
             Assert.Equal(0, normal.Sick); // 14 dias normais: com a geladeira ligada, ninguém se intoxica (antes desta issue nada estragava)
             Assert.Equal(0, normal.Episodes);
             Assert.True(normal.Eaten > 0 && normal.EatenCoins > 0, "a conta da comida da casa ficou vazia");
         }
 
-        // #371 (#380: soma de sementes): adoecer é um sorteio por refeição estragada; as duas sementes juntas. Na 275 a saída de casa sem o interior mudou a agenda e o caso foi para a 11
-        Assert.True(sick >= 1 && episodes >= 1, $"sem luz ninguém passou mal nas duas sementes ({sick})");
+        Assert.True(sick >= seeds.Length / 2 && episodes >= seeds.Length / 2, $"sem luz só {sick} intoxicações e {episodes} mal-estares em {seeds.Length} sementes");
     }
 
     [Fact]
