@@ -163,7 +163,7 @@ public class PowerSelfDefenseTests
         var (a, _) = Three();
         Hit(a, a.Other, a.Hero);
         a.Fast(50);
-        long later = a.World.CurrentDate.TotalMilliseconds + PowerCombat.DefenseMs;
+        long later = a.World.CurrentDate.TotalMilliseconds + PowerCombat.DefenseMs(a.World);
         Assert.False(PowerCombat.NoteAttack(a.World, a.Hero, a.Other, later)); // passou do prazo: agora é ele que começa
         Assert.True(PowerCombat.Started(a.Hero, a.Other, later));
 
