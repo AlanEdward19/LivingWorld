@@ -311,6 +311,8 @@ public static class ScenarioLoaderV2
                 var workplace = world.Workplaces.Skip(member.Workplace!.Value).FirstOrDefault();
                 if (npc is null || workplace is null)
                     return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds: Workplace {member.Workplace} não existe em Workplaces[]");
+                if (definition.Economy.Workplaces[member.Workplace.Value].NoBuilding)
+                    return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds: Workplace {member.Workplace} não tem prédio (NoBuilding): ninguém trabalha nele");
                 if (workplace.Hire(npc.Id).IsSuccess) npc.Hire(workplace.Id);
             }
         }
