@@ -25,7 +25,7 @@ static func _lot() -> Vector2i:
 		var found := [false, false]
 		for level in 2:
 			for dx in 8:
-				found[level] = found[level] or Scenery.cell_hash(Vector2i(x + dx, 4), level * 4 + Towns.DIRS.find(Vector2i(0, 1)) + 11) < 0.5
+				found[level] = found[level] or Scenery.cell_hash(Vector2i(x + dx, 4), level * 4 + BuildingRenderer.DIRS.find(Vector2i(0, 1)) + 11) < 0.5
 		if found[0] and found[1]:
 			return Vector2i(x, 0)
 	return Vector2i.ZERO
