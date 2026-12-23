@@ -1,15 +1,11 @@
 # Fase 16 — Potência
 
-**Status**: parcial — arquitetura concluída (`.specs/features/phase-16-powers/`); motor dinâmico entregue pela issue #64 (`.specs/features/power-primitives-registry/plan.md`), falta só o que está abaixo.
+**Status**: critérios provados como na tabela, menos os 100 anos (#877); fechar a fase é decisão do dono. O que segue aberto está em "O que falta".
 
-> **Estado real (2026-12-23, issue #64)**: efeitos/custos são tokens de dados resolvidos por
-> `IExtraordinaryMechanic`; os atributos do NPC vivem numa tabela única (`NpcStatAccessors`), sem
-> `switch` por nome em `Simulation/Extraordinary/` (teste de arquitetura). Cada mecânica declara
-> seus `Primitives`; o catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do registro e o
-> `ExtraordinaryScenarioLoader` recusa na carga token que nenhuma mecânica aceite.
-> A rota `GET /authoring/extraordinary/primitives` (proposta no [ADR-0070](../adr/ADR-0070-pacotes-de-dado.md)) publica o catálogo
-> inteiro: um teste compara a resposta com o registro, e um poder montado só com ela é aceito, concedido e usado.
-> **Falta**: fechar a fase no `ROADMAP.md` e rodar o Verifier independente.
+> **Estado real (2026-12-23, issue #64)**: efeitos/custos são tokens de dados resolvidos por `IExtraordinaryMechanic`; os
+> atributos do NPC vivem numa tabela única (`NpcStatAccessors`). O catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do
+> registro, e a carga recusa token que nenhuma mecânica aceite. `GET /authoring/extraordinary/primitives`
+> ([ADR-0070](../adr/ADR-0070-pacotes-de-dado.md)) publica o catálogo inteiro.
 
 **Objetivo**: mutante/mago/artefato/implantado viram **um modificador declarado** sobre sistemas
 existentes (fonte, efeito, custo, probabilidade, falha, consequência social), conservando
@@ -30,13 +26,24 @@ dinheiro/recursos. Critérios finais: `rules/eval-criteria.md`.
 12. **Cenário `test-powers` pareado** (+ `test-extraordinary-disabled`).
 
 ## Critérios de verificação
-- Nenhuma mutação fora do descritor; todo efeito declarado coberto no cenário.
-- Falha cobra o mesmo custo do sucesso (quando há custo + `ResolutionCheck`), 10/10 seeds.
-- `Enabled = false` zera o sistema (inspeção, não cronômetro).
-- Conservação: dinheiro/estoque só por transação/cunhagem/destruição (10 anos gate / 100 nightly).
-- Habilidade não atravessa nascimento; predisposição sim (`BirthSampleTarget`).
-- Mesma seed, culturas opostas → reações de sinal contrário, 10/10.
-- Desligar o sistema muda o hash canônico em 10 anos.
+| Critério | Prova |
+|---|---|
+| Nenhuma mutação fora do descritor; todo efeito declarado coberto no cenário | `PowersPairedWorldTests` (cada primitiva usada na vila do menu: o custo é cobrado, o efeito acontece, e em quem usa e em quem recebe só mudam os campos declarados, nos outros nada; as 21 passivas, que valem enquanto a pessoa as porta, estão numa lista com quem as lê e o teste de cada uma) |
+| Falha cobra o mesmo custo do sucesso (custo + `ResolutionCheck`), 10/10 seeds | `ExtraordinaryCloseoutScenarioTests` |
+| `Enabled = false` zera o sistema: nenhum portador, evento ou sistema, e a vila vive igual à que nunca teve o bloco | `PowersPairedWorldTests` · `ExtraordinaryIntegrationTests` |
+| Conservação de dinheiro: a cada tick, 10 anos da vila inteira, com os poderes que as pessoas usam por si | `PowersPairedWorldTests` (`Scenario`: corre à noite) |
+| Conservação de estoque: a cada tick com só os poderes a correr (90 dias, ativos e passivos), e em volta de cada uso nos 10 anos da vila. O estoque da vila inteira não é conferido: ela planta, come e constrói | `PowersPairedWorldTests` |
+| Habilidade não atravessa nascimento; predisposição sim | `ExtraordinaryHeredityTests` · `PowerInheritanceNatalityTests` |
+| Mesma seed, culturas opostas → reações de sinal contrário, 10/10 | `PowerConductTests` (o mesmo poder, a mesma testemunha: o afeto dela sobe onde o costume admira e desce onde odeia) |
+| Desligar o sistema muda o mundo | `PowersPairedWorldTests` (3 sementes: em 20 dias as pessoas já estão diferentes: saúde, necessidades, lugar, dinheiro ou temperamento) |
+
+## O que falta
+- **Token tolerado**: a carga aceita tokens que o catálogo não lista, sem efeito (`movement.levitar:3`) ou lidos como o parecido (`npc.teleportx:5`), por
+  decisão da [ADR-0040](../adr/ADR-0040-parser-unico-de-primitivas-do-extraordinario.md). A #64 pede recusa: o dono escolhe.
+- **#825** (o tempo real da #693, o poder desde a criação do mundo e os nomes já entraram): aprender a forma no instante, grudar em
+  parede e pousar em telhado, lugar relativo à cidade e as sobras da revisão do PR #701.
+- **#853**: o que está no bolso dimensional some ou fica preso quando o poder é revogado.
+- **#877**: conservação por 100 anos com poderes ligados. Hoje a prova é de 10 anos em 3 sementes, em que a vila usa por si só 10 das primitivas.
 
 ## Resoluções de ativação
 - Tempo bloqueado até Fase 18. Longevidade reagenda morte com cadeia causal.

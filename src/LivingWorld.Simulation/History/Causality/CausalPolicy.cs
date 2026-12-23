@@ -49,6 +49,7 @@ public static class CausalPolicy
         WorldEventKind.WorkMaterialArrived, WorldEventKind.WorkWeatherLost, WorldEventKind.WorkMaterialShort, // AD-194: idem
         WorldEventKind.HouseOpened, WorldEventKind.HouseClosed, WorldEventKind.BedTaken, WorldEventKind.BedLeft, // #186: a obra que abriu a casa; daí em diante, a abertura
         WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
+        WorldEventKind.PrototypeStalled, WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded, // #196: causa = o protótipo aberto
         // AD-168: o espólio no chão vem da morte de quem o levava
         WorldEventKind.LeavingsLeft,
         // Extraordinário e combate (cadeia pela invocação)
@@ -82,6 +83,7 @@ public static class CausalPolicy
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
         WorldEventKind.SiteWorkJoined, WorldEventKind.SiteWorkLeft, // AD-179: a decisão do diarista (entrar ou sair da obra)
         WorldEventKind.BuildWorkStarted, // AD-184: a decisão de quem encomenda (casa, oficina, a cidade)
+        WorldEventKind.PrototypeStarted, // #196: a decisão de quem inventa
         WorldEventKind.ExtraordinaryUseAttempted, WorldEventKind.ExtraordinaryAcquired,
         WorldEventKind.ExtraordinaryAcquisitionFailed, WorldEventKind.ExtraordinaryRevoked,
         WorldEventKind.CombatEncounterStarted,
