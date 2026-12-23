@@ -297,6 +297,7 @@ func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := IN
 	var out := {"near": INF, "wall": 0.0, "late": 0.0, "arrived": false, "jamb": 0.0, "stood": 0.0, "moved": 0.0, "home": 0.0, "in_wall": 0.0}
 	for f in int(maxf(line.size() * 1.07 + 12.0, limit_s) / FRAME):
 		if f * FRAME >= leave_s and npcs.nodes.has(50):
+			npcs.nodes[50].driven = false # o corpo do jogador não some com o escopo (#249): larga-se antes
 			npcs.on_removed(50)
 		npcs.clock.tick += FRAME / 3600.0
 		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)

@@ -94,6 +94,21 @@ func test_after_a_late_notice_of_1x_the_clock_is_back_with_the_engine_in_seconds
 			check(absf((clock.tick - was) * 3600.0 - 1.0) < 0.25, "%s: e no passo normal: %.2f s de mundo num segundo" % [tag, (clock.tick - was) * 3600.0])
 
 
+## A cidade chega antes do primeiro status: o relógio do jogo já anda a 1×, e o status põe o ritmo do motor.
+func test_before_the_first_status_the_game_clock_runs_at_real_time() -> void:
+	var clock := RouteClock.new()
+	clock.start_real_time()
+	clock.observe(11)
+	for i in 60:
+		clock.advance(FRAME)
+	check(absf((clock.tick - 11.0) * 3600.0 - 60.0 * FRAME) < 0.05, "2 s reais são 2 s de mundo: %.2f" % ((clock.tick - 11.0) * 3600.0))
+	clock.set_status(11.001, 60.0 * ONE_X, false)
+	check(is_equal_approx(clock.rate, 60.0 * ONE_X), "o primeiro status manda no ritmo")
+	var app = await S.T.make_app(tree, S.transport(S.city()))
+	check(app.world_view.npcs.clock.server_at >= 0.0 or app.world_view.npcs.clock.rate < 0.01, "o jogo liga o relógio assim")
+	app.queue_free()
+
+
 ## Quem está à vista quando o relógio volta: não recua, não corre nem anda a meio passo; chega ao fim da perna e espera ali. Quem está fora
 ## da vista vai na hora para onde o motor diz.
 func test_when_the_clock_goes_back_who_is_in_view_keeps_the_pace_and_waits_at_the_end_and_the_rest_is_put_right() -> void:

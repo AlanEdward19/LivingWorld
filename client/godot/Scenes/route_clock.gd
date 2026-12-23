@@ -37,6 +37,13 @@ var _since := 0.0 ## segundos andando desde a última leitura do status
 var _pace_ref := 0.0 ## #653: a medida de "longe" do FAR_S: o maior ritmo declarado desde que o relógio esteve junto do motor (a pausa declara 0 e não conta; o pulo não passa dele)
 
 
+## #653: antes da primeira leitura do motor, o relógio do jogo anda a 1×. No ritmo de fábrica (uma hora por segundo), a cidade que chegava
+## antes do status corria pela rua até ele vir.
+func start_real_time() -> void:
+	rate = 1.0 / 3600.0
+	nominal = rate
+
+
 ## Tick que o servidor disse (delta ou status): o relógio nunca fica atrás dele. Com o instante do motor já lido (#596), a hora
 ## cheia do delta só solta o teto; o relógio pouco atrás (até `lead`) alcança pelo passo, sem o salto na virada da hora.
 func observe(server: int) -> void:

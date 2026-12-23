@@ -301,6 +301,47 @@ public class PowerBodyTests
         Assert.NotNull(PowerMobility.FlightOf(a.World, a.Hero));
     }
 
+    /// <summary>#660: a ida gravada de hora em hora foi a pé, e quem pode voar também acerta a sobra dela a pé. Controle: acertando pelo
+    /// tempo do voo, a pessoa ficava devendo os minutos que não voou.</summary>
+    [Fact]
+    public void The_hour_by_hour_trip_of_someone_who_can_fly_is_settled_on_foot()
+    {
+        const long hour = LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        const int minute = 60_000, fine = 2_000, carry = (int)(hour / 2) - 1; // com meia hora de crédito, a sobra de uma ida curta cabe no limite
+        var a = Of(3, Wings, "asas", player: false);
+        var (world, hero) = (a.World, a.Hero);
+        long Now() => world.CurrentDate.TotalMilliseconds;
+        var doors = world.Buildings.Where(b => b.Position is not null).Select(b => PlayerGround.DoorOf(b)!.Value.Door).Distinct().ToList();
+        int settled = 0;
+        foreach (var from in doors)
+        {
+            long end = (Now() / hour + 1) * hour;
+            while (end - Now() > 2 * minute) a.Clock.Run(world, 1, minute);
+            Place(world, hero, from);
+            hero.SetCurrentActionAtMs(ActionType.Travel, end - hour - 1);
+            hero.SetTravelPurpose(ActionType.Sleep);
+            if (BehaviorDecisionSystem.TravelDestinationOf(world, hero, LivingWorld.Simulation.Economy.Market.MarketIndex.BuildForTick(world)) is not { } to || to == from
+                || PowerMobility.FlightPlan(world, hero, from, to) is null) continue;
+            hero.SetTravelLeg(to, end);
+            hero.SetTravelCarryMs(carry);
+            world.ReplaceNpcWakeAtMs(hero.Id.Value, end);
+            Assert.True(TravelPose.HourlyLeg(hero));
+            long walk = 0, flight = 0;
+            while (Now() < end + 5 * fine && hero.CurrentLocation == from && hero.TravelLegTo == to)
+            {
+                walk = LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, hero, from, to, LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, hero), step: true);
+                flight = PowerMobility.TripMs(world, hero, from, to);
+                a.Clock.Run(world, 1, fine);
+            }
+            if (hero.CurrentLocation != to || walk < 3 * fine || walk - flight < 2 * fine) continue; // mudou de ideia no caminho, ou perto demais para distinguir
+            long left = walk + carry - (Now() - (end - hour - 1));
+            Assert.True(Math.Abs(hero.TravelCarryMs - left) < (walk - flight) / 2,
+                $"{from} → {to}: sobra {hero.TravelCarryMs} ms; a pé seria {left}, voando {left - walk + flight}");
+            if (++settled == 2) break;
+        }
+        Assert.True(settled > 0, "ninguém que voa chegou de uma ida gravada de hora em hora");
+    }
+
     /// <summary>#660: a caminhada passou a ser desenhada em diagonal, e uma célula em diagonal é 1,41 vez mais longa: contar as células
     /// dela mudaria quem voa. A escolha compara a duração das duas idas e é, par a par de portas, a da conta de antes do #660 (escrita aqui),
     /// na ida quase reta e na diagonal. Controle: contando as células da caminhada desenhada, a ida em diagonal deixava de voar.</summary>
