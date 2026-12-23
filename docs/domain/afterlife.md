@@ -30,11 +30,13 @@ Exemplo de corpo que não envelhece depois dos 25, pago em fome uma vez por dia:
 
 - **Não envelhece**: fome, ferida e doença seguem matando. No dia em que o custo não cabe, envelhece.
 - **Volta da morte**: vai para a casa do cônjuge que ainda é seu, senão para a própria, senão para a do parente mais próximo da cidade,
-  senão fica por conta própria. Perdeu a vaga. Se o cônjuge casou de novo, fica com o novo. O herdeiro que o ama devolve a parte e a
+  senão fica por conta própria, e conta na cidade dessa casa. A criança só volta para onde há um adulto. Com teto, o pai ou a mãe leva de
+  volta os filhos que outros acolheram. Perdeu a vaga. Se o cônjuge casou de novo, fica com o novo. O herdeiro que o ama devolve a parte e a
   oficina que ainda tem; o que não ama fica com tudo e ganha a mágoa de quem voltou. Quem o ama se alegra e quem não ama tem
   medo e confia menos, mas só quem o vê ou ouve de quem viu.
-- **Renasce**: entre `RecallFromAge` e `RecallToAge`, a criança reconhece o lugar onde morreu e as pessoas que amava, ao vê-los. O
-  primeiro reconhecimento traz as lembranças que sobraram. Quem amava o morto acolhe a criança; os outros a estranham.
+- **Renasce**: entre `RecallFromAge` e `RecallToAge`, a criança reconhece o lugar onde morreu e os pais, irmãos e filhos que amava, ao
+  vê-los. O primeiro reconhecimento traz o que `RecallTraces` permite. É uma lista fechada, própria para criança: violência, traição,
+  casamento, namoro, gravidez, o par do morto e o texto das lembranças dele nunca passam. Quem amava o morto acolhe a criança; os outros a estranham.
 - **Assombra**: vê o fantasma quem o amava ou porta `soul.see-spirits`; os outros só ouvem. Tira o sono, deixa saudade ou medo. O medo
   junta na casa até a família ir embora, e ninguém se muda para lá. Conversar com ele (`mind.commune`) conta quem ele viu e acalma.
 - **Quem decide**: a pessoa que porta o poder e ama o morto (ou teme o fantasma) sai da rotina para usá-lo, se nada mais urgente a
@@ -53,6 +55,7 @@ Exemplo de corpo que não envelhece depois dos 25, pago em fome uma vez por dia:
 | `DreadPerSighting`, `LeaveAtDread` | 25; 100 | pavor por aparição; a partir de quanto a família vai embora |
 | `RecallFromAge`, `RecallToAge` | 3; 10 | idades em que a criança reconhece |
 | `RecallWelcomed`, `RecallFeared` | alegria, medo | o que o reconhecimento deixa |
+| `RecallTraces` | todos | o que a criança pode lembrar, em ordem: `Mother`, `Place`, `Trade`, `Sibling`, `Sky` |
 | `MemoriesKept` | 6 | lembranças e vínculos, no máximo, que passam |
 
 Campo errado ou desconhecido é recusado citando o nome. Sem poder que alcance a morte, nada é escrito e o hash é o mesmo.

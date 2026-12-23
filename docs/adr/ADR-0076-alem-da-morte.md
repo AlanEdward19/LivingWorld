@@ -21,6 +21,9 @@ primitivas (Fase 16) já tinha a longevidade, o `npc.reincarnate` (traços e hab
   concorre com a fome e o sono. O jogador escolhe na mesma lista.
 - **Um livro só** (`WorldState.Afterlife`): quem ainda pode voltar, quem assombra e quem lembra. Nulo e fora do save e do hash enquanto nenhum
   poder do mundo alcança a morte. O prazo da volta é obrigatório, então o livro não cresce sem fim.
+- **A outra vida passa por lista permitida** (`PastLifeTrace`), porque quem a recebe é uma criança. O motor escreve a frase a partir do
+  estado e nunca copia o texto do morto. O vínculo só passa com parente de sangue: o motor esquece namoros já acabados, então de um
+  amigo não dá para garantir que nunca foi par.
 - **Só eventos agendados**: uma aparição, uma checagem da criança, o fim de um prazo. Nada roda por tick.
 - **A reação das pessoas é regra do cenário** (`Extraordinary.Afterlife`), a mesma para qualquer poder; o que o poder faz fica no poder.
 
