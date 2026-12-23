@@ -245,6 +245,80 @@ func test_the_long_way_home_shows_progress_and_can_be_given_up() -> void:
 	app.queue_free()
 
 
+## Aceita a conexão e nunca responde.
+class Silent extends FakeTransport:
+	signal never
+
+	func request(_method: String, _path: String, _body: Variant = null, _extra: Dictionary = {}) -> Dictionary:
+		await never
+		return {}
+
+
+func _impatient(app) -> void:
+	app.multiverse.mute_s = 0.8
+	app.multiverse.ask_s = 0.3
+	app.multiverse.patience_s = 0.3
+
+
+func test_a_mute_server_gives_the_game_back_with_the_reason() -> void:
+	var transport := _transport([HOME, LINE])
+	var job := {"jobId": "j1", "universeId": "mae", "stage": "simulating", "fromMs": 0, "atMs": 0, "toMs": 400 * DAY, "progress": 0.1, "done": false,
+		"entered": false, "partial": false, "failed": false, "error": "", "npcId": null, "outcome": null, "detail": null}
+	transport.on("POST /multiverse/enter", {"status": 202, "body": job})
+	for refuses in [true, false]: # cai recusando a conexão, ou emudece sem nunca responder
+		var app = await _app(transport)
+		check(await app.multiverse.data.load_all(), "a linha aberta é conhecida")
+		_impatient(app)
+		transport.on("GET /multiverse/jobs/", {"status": 0, "body": null})
+		transport.on("GET /multiverse/universes", {"status": 0, "body": null})
+		app.crossed.connect(func(_a): check(false, "não chegou a lugar nenhum"))
+		_hurry(app.multiverse)
+		app.multiverse.travel({"kind": "enter", "universeId": "mae", "asPlayer": false, "title": "Voltando para casa"})
+		check(await wait_until(func(): return app.multiverse.passage != null and app.multiverse.passage.undone >= 1.0), "o mundo se desfez")
+		var talking = app.api.transport
+		if not refuses:
+			app.api.transport = Silent.new()
+		check(await wait_until(func(): return app.toasts.history.any(func(line): return "parou de responder" in line), 600), "o motivo aparece")
+		check(app.multiverse.passage == null, "e a passagem solta as teclas")
+		app.api.transport = talking
+		transport.on("GET /multiverse/universes", {"status": 200, "body": [HOME, LINE]})
+		app.queue_free()
+
+
+func test_an_arrival_whose_answer_was_lost_still_opens_the_new_world() -> void:
+	var transport := _transport([HOME, LINE])
+	var app = await _app(transport)
+	check(await app.multiverse.data.load_all(), "a linha aberta é conhecida")
+	_impatient(app)
+	app.player_hud.is_active = true
+	app.player_hud.player_id = "p1"
+	transport.on("POST /multiverse/jump", func(_path): # o servidor trocou de mundo e a resposta não voltou
+		var left := LINE.duplicate()
+		left.isCurrent = false
+		transport.on("GET /multiverse/universes", {"status": 200, "body": [HOME, left, {"id": "nova", "parentId": "filha", "name": "Vila · linha 2", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
+		return {"status": 0, "body": null})
+	transport.on("GET /players/p1/diary", {"status": 200, "body": {"npcId": 41}})
+	var arrivals: Array = []
+	app.crossed.connect(func(arrival): arrivals.append(arrival))
+	_hurry(app.multiverse)
+	await app.multiverse.travel({"kind": "jump", "atMs": 60 * DAY, "asPlayer": true, "title": "Voltando"})
+	eq(arrivals.size(), 1, "chegou")
+	check("linha 2" in arrivals[0].text, arrivals[0].text)
+	eq(arrivals[0].npcId, 41, "no corpo que o servidor diz")
+	arrivals[0].passage.queue_free()
+	app.player_hud.is_active = false
+	app.queue_free()
+
+
+func test_the_preview_of_a_player_carries_the_session() -> void:
+	var transport := _transport([HOME, LINE])
+	var app = await _app(transport)
+	app.api.player_token = "chave"
+	await app.multiverse.data.preview_instant(60 * DAY, "p1")
+	eq(transport.headers_of.get("GET /multiverse/preview?toMs=%d&playerId=p1" % (60 * DAY), []), [{"Authorization": "Bearer chave"}])
+	app.queue_free()
+
+
 func test_home_is_offered_only_when_away() -> void:
 	var app = await _app(_transport([HOME, LINE]))
 	var screen = await _open(app, null)
@@ -316,6 +390,15 @@ func test_a_standing_house_is_redrawn_in_a_later_slice_and_not_inside_the_delta(
 	renderer.step(1000.0)
 	FrameCost.unbounded_slices = true
 	check(renderer.nodes.get(7) != before, "a fatia seguinte, sim")
+	var labels = preload("res://Scenes/render/building_labels.gd").new()
+	tree.root.add_child(labels)
+	labels.rebuild(store, null, renderer.nodes)
+	var label = labels.labels[7]
+	var low: float = label.position.y
+	renderer.nodes[7].set_meta("box", AABB(Vector3.ZERO, Vector3(6, 9, 6))) # a obra acabou: a casa é mais alta
+	labels.settle(renderer.nodes)
+	check(labels.labels[7] == label and label.position.y > 9.0 and label.position.y != low, "a placa sobe com ela, sem ser refeita")
+	labels.queue_free()
 	renderer.queue_free()
 
 

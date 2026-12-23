@@ -113,11 +113,17 @@ func travel(trip: Dictionary) -> void:
 	passage.cancel_asked.connect(func(): _cancelled = true)
 	app.get_parent().add_child(passage)
 	await passage.undo(String(trip.title), trip.kind == "jump")
-	var response: Dictionary = await data.jump(int(trip.atMs), player, bool(trip.asPlayer)) if trip.kind == "jump" else await data.enter(String(trip.universeId), player, bool(trip.asPlayer))
+	var before := String(data.current().get("id", ""))
+	var jump: bool = trip.kind == "jump"
+	var response := await _send(data.jump.bind(int(trip.atMs), player, bool(trip.asPlayer)) if jump else data.enter.bind(String(trip.universeId), player, bool(trip.asPlayer)), before)
+	var end: Dictionary = response.body if response.ok else {}
 	if not response.ok:
-		await _stay(response.error)
-		return
-	var end: Dictionary = response.body if trip.kind == "jump" else await _follow(response.body, player)
+		if response.status != 0:
+			await _stay(response.error)
+			return
+		end = await _find(trip, before, player) # a resposta se perdeu; a travessia, talvez não
+	if not jump:
+		end = await _follow(end, trip, before, player)
 	if (end.get("universe") == null) if trip.kind == "jump" else not bool(end.get("entered", false)):
 		await _stay(_why(end))
 		return
@@ -125,23 +131,77 @@ func travel(trip: Dictionary) -> void:
 
 
 ## Acompanha a simulação do tempo que faltava até chegar, desistir ou dar errado.
-func _follow(job: Dictionary, player: String) -> Dictionary:
+func _follow(job: Dictionary, trip: Dictionary, before: String, player: String) -> Dictionary:
 	var sent := false
-	while not bool(job.done):
+	while not bool(job.get("done", true)):
 		passage.show_progress(float(job.progress), "O mundo vive o tempo\nem que você esteve fora:\n%s · %d%%" % [Words.date(int(job.atMs), calendar()), int(float(job.progress) * 100.0)], not sent)
 		if _cancelled and not sent:
 			sent = true
 			await data.cancel(String(job.jobId), player)
 		await app.get_tree().create_timer(Data.POLL_S).timeout
-		var next: Dictionary = await data.job(String(job.jobId))
+		var next := await _ask(data.job.bind(String(job.jobId)))
 		if next.ok:
 			job = next.body
-		elif next.status != 0:
+		elif next.status == 0:
+			job = await _find(trip, before, player)
+		else:
 			return {"failed": true, "error": "o servidor parou de dizer como vai a travessia"}
 	return job
 
 
+var mute_s := 10.0 ## sem ouvir o servidor por este tempo, a passagem devolve o jogo
+var ask_s := 5.0 ## uma pergunta curta sem resposta por este tempo conta como silêncio
+var patience_s := 20.0 ## um pedido de travessia demora; passado isto, confere se o servidor ainda está lá
+
+
+## Faz o pedido e espera a resposta, no máximo `limit_s` (0 = sem limite). Silêncio = situação 0.
+func _ask(request: Callable, limit_s := ask_s) -> Dictionary:
+	var got: Array = []
+	_collect(request, got)
+	var until := Time.get_ticks_msec() + int(limit_s * 1000.0)
+	while got.is_empty() and Time.get_ticks_msec() < until:
+		await app.get_tree().process_frame
+	return got[0] if not got.is_empty() else {"ok": false, "status": 0, "body": null, "error": ""}
+
+
+func _collect(request: Callable, got: Array) -> void:
+	got.append(await request.call())
+
+
+## O pedido que atravessa: demora o que precisar enquanto o servidor responder e o mundo aberto ainda for `before`.
+func _send(request: Callable, before: String) -> Dictionary:
+	var got: Array = []
+	_collect(request, got)
+	while got.is_empty():
+		var until := Time.get_ticks_msec() + int(patience_s * 1000.0)
+		while got.is_empty() and Time.get_ticks_msec() < until:
+			await app.get_tree().process_frame
+		if got.is_empty() and ((await _ask(data.look)).status == 0 or String(data.current().get("id", "")) != before):
+			return {"ok": false, "status": 0, "body": null, "error": ""}
+	return got[0]
+
+
+## A conversa caiu no meio: procura onde o servidor deixou o jogador. Devolve a chegada, o andamento a seguir ou, depois de `mute_s`, o silêncio.
+func _find(trip: Dictionary, before: String, player: String) -> Dictionary:
+	var until := Time.get_ticks_msec() + int(mute_s * 1000.0)
+	var heard := false
+	while Time.get_ticks_msec() < until:
+		passage.wait("O mundo não responde.\nTentando de novo…")
+		if (await _ask(data.look)).ok:
+			heard = true
+			var here: Dictionary = data.current()
+			if before != "" and String(here.get("id", "")) != before:
+				return {"done": true, "entered": true, "universe": here, "atMs": here.nowMs, "npcId": await data.body_of(player)}
+			var job := await _ask(data.job.bind("current"))
+			if trip.kind == "enter" and job.ok and String(job.body.universeId) == String(trip.universeId):
+				return job.body
+		await app.get_tree().create_timer(Data.POLL_S).timeout
+	return {"done": true, "entered": false, "mute": not heard, "lost": true}
+
+
 static func _why(end: Dictionary) -> String:
+	if bool(end.get("lost", false)):
+		return "O mundo parou de responder, e a passagem se fechou." if bool(end.mute) else "A passagem se fechou antes de abrir. Você ficou onde estava."
 	if String(end.get("stage", "")) == "cancelled":
 		return "Você desistiu e ficou. O que o outro mundo já viveu fica guardado."
 	if bool(end.get("failed", false)):
