@@ -119,12 +119,6 @@ public sealed class CareerNotice
     public string Text { get; set; } = "";
     public long Amount { get; set; }
     public string? Verb { get; set; }
-
-    /// <summary>#958: o ponto do aviso <c>need-critical</c>: 0 = a necessidade segue crítica desde ele; <see cref="TakingHealth"/> = já avisou que ela tira saúde; <see cref="Settled"/> = foi atendida depois dele.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    public int Band { get; set; }
-
-    public const int TakingHealth = 1, Settled = 2;
 }
 
 /// <summary>#263: uma busca de emprego feita (o jornal, o computador): vale por <c>searchValidHours</c> e lista as vagas do mundo naquele momento.</summary>

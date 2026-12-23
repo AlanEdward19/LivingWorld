@@ -6,7 +6,7 @@ using LivingWorld.Simulation.Objects;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>#958: quando o corpo conduzido fica onde está mesmo sem ordem e com o livre-arbítrio ligado: no meio de uma luta (até <see cref="PowerCombat.DefenseMs"/> sem golpe dado nem
-/// recebido, o mesmo prazo em que devolver ainda é defesa) ou com uma forma que acaba (gasta energia ou tem prazo). A forma que fica ligada como uma roupa não segura. O corpo ainda reage
+/// recebido, o mesmo prazo em que devolver ainda é defesa) ou com uma forma que acaba (gasta energia ou tem prazo). Carregar a reserva também segura; a forma que fica ligada como uma roupa, não. O corpo ainda reage
 /// sozinho a um golpe (esquiva, revide, recuo) e atende o que o está matando (<see cref="Deadly"/>); o que ele não faz é largar tudo e ir cuidar da vida.</summary>
 public static class PlayerStance
 {
@@ -31,14 +31,14 @@ public static class PlayerStance
     public static bool Holds(WorldState world, Npc npc)
     {
         if (npc.ControllerId is null) return false;
-        return Fighting(world, npc) || HeldByFormSinceMs(world, npc) is not null;
+        return Fighting(world, npc) || HeldByPower(world, npc);
     }
 
     private static bool Fighting(WorldState world, Npc npc) => npc.Combat is { } c && world.CurrentDate.TotalMilliseconds < c.FightUntilMs;
 
-    /// <summary>Desde quando uma forma que acaba (o motor já marcou o fim dela, pelo prazo ou pela energia) o segura; nulo se nenhuma segura.</summary>
-    internal static long? HeldByFormSinceMs(WorldState world, Npc npc) =>
-        npc.ControllerId is not null && world.CarrierOf(npc.Id) is { IsManifested: true, Runtime: { FormId: not null, FormUntilMs: > 0 } runtime } ? runtime.FormSinceMs : null;
+    /// <summary>Uma forma que acaba o segura (o motor já marcou o fim dela, pelo prazo ou pela energia), ou ele está carregando a reserva: a carga adia o fim da forma, e largá-la é do jogador.</summary>
+    internal static bool HeldByPower(WorldState world, Npc npc) =>
+        npc.ControllerId is not null && world.CarrierOf(npc.Id) is { IsManifested: true, Runtime: { ChargeFromMs: not null } or { FormId: not null, FormUntilMs: > 0 } };
 
     /// <summary>O que vence a luta e a forma, na ordem em que se atende: a sede e a fome na linha de perigo (<c>TimeRules.CriticalNeedDeficit</c>, a que já desce o tempo). A luta dura
     /// segundos, a forma pode durar horas: fora da luta conta também a necessidade do catálogo que já tira saúde e o sono crítico, por último.</summary>

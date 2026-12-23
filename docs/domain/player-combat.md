@@ -34,7 +34,7 @@ relativa, propensão a briga e cuidado pelo agressor (`PossessionWill.CareFor`);
 Com o livre-arbítrio ligado, "sem ordem" não tira o corpo conduzido do lugar (`PlayerStance.Holds`) em dois casos:
 - **Na luta**: até 60 s (`PowerCombat.DefenseMs`) sem golpe dado nem recebido, com ou sem poder (`CombatState.FightUntilMs`,
   só no corpo do jogador). Acabada a luta ele desperta e cuida do que esperou.
-- **Com uma forma que acaba** (gasta energia ou tem prazo: o motor já marcou o fim, `FormUntilMs`). A que fica ligada como uma roupa não segura.
+- **Com uma forma que acaba** (gasta energia ou tem prazo: o motor já marcou o fim, `FormUntilMs`). Carregar a reserva também segura (`ChargeFromMs`). A que fica ligada como uma roupa, não.
 
 O corpo ainda reage sozinho ao golpe (esquiva, revide, recuo): isso lê só o botão (`CriticalNeeds.FreeWillOn`).
 Vence os dois casos o que o está matando (`PlayerStance.Deadly`): a sede ou a fome na linha de perigo (`TimeRules.CriticalNeedDeficit`);
@@ -42,7 +42,7 @@ na forma, também a necessidade do catálogo que já tira saúde e o sono críti
 ela), não o turno, a compra nem o lazer. Quem ia para casa por vontade para ao apanhar; a andada que o jogador mandou segue.
 
 **Aviso `need-critical`** quando o corpo não se cuida (botão desligado, ou parado numa forma): uma vez por cruzamento da linha crítica.
-Acelerando de novo, só volta se a necessidade for atendida e cruzar outra vez (`CareerNotice.Band`). Com o botão desligado há um
+Acelerando de novo, só volta se a necessidade for atendida e cruzar outra vez (`Npc.WarnedNeeds`, no corpo: o livro só guarda 40 avisos da vila). Com o botão desligado há um
 segundo, na hora em que ela passa a tirar saúde (a linha do dado; fome, sede e sono, no zero).
 
 ## O que o cliente recebe

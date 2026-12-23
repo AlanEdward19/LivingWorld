@@ -5,6 +5,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -389,30 +390,23 @@ public static class CriticalNeeds
         world.CareersChanged();
     }
 
-    /// <summary>#958: a necessidade do corpo conduzido está em <paramref name="value"/>. De volta à linha crítica ou acima dela, o último aviso fica atendido: cruzar a linha outra vez avisa de novo.</summary>
+    /// <summary>#958: a necessidade está em <paramref name="value"/>. De volta à linha crítica ou acima dela, o que já se avisou dela se apaga: cruzar a linha outra vez avisa de novo.</summary>
     internal static void Rose(WorldState world, Npc npc, string id, double value)
     {
-        if (RulesOf(world) is not { } rules || !rules.Below.TryGetValue(id, out double line) || value < line) return;
-        if (LastNotice(world, npc, TextOf(world, rules, id)) is not { } last || last.Band == CareerNotice.Settled) return;
-        last.Band = CareerNotice.Settled;
-        world.CareersChanged();
+        if (npc.WarnedNeeds is not null && RulesOf(world) is { } rules && rules.Below.TryGetValue(id, out double line) && value >= line) npc.ForgetNeedWarning(id);
     }
 
-    private static CareerNotice? LastNotice(WorldState world, Npc npc, string head)
+    /// <summary>#958: avisar esta necessidade crítica agora? Com o corpo se cuidando, uma vez por <c>RepeatHours</c>, pelo livro. Quando ele não se cuida (<paramref name="alone"/>: o botão desligado, ou
+    /// parado numa forma), uma vez por cruzamento da linha: o aviso desce o tempo, e quem acelera de novo não é parado outra vez pela mesma necessidade. O que já se avisou fica no corpo
+    /// (<see cref="Npc.WarnedNeeds"/>): o livro guarda poucos avisos, os da vila toda. Com o botão desligado, outra vez quando ela passa a tirar saúde: ninguém vai cuidar dela pelo jogador.</summary>
+    private static bool Warns(NeedCritical rules, CareerLedger ledger, Npc npc, string id, string head, long nowMs, bool harms, bool alone)
     {
-        if (world.Careers is not { } ledger) return null;
-        for (int i = ledger.Notices.Count - 1; i >= 0; i--)
-            if (ledger.Notices[i] is var n && n.Npc == npc.Id.Value && n.Kind == NoticeKind && n.Text.StartsWith(head, StringComparison.Ordinal)) return n;
-        return null;
-    }
-
-    /// <summary>#958: avisar esta necessidade crítica agora? Com o corpo se cuidando, uma vez por <c>RepeatHours</c>. Com o botão desligado, ou parado numa forma, uma vez por cruzamento da linha: o aviso
-    /// desce o tempo, e quem acelera de novo não é parado outra vez pela mesma necessidade. Com o botão desligado, outra vez quando ela passa a tirar saúde: ninguém vai cuidar dela pelo jogador.</summary>
-    private static bool Warns(NeedCritical rules, CareerNotice? last, long nowMs, bool harms, bool off, long? shapedMs)
-    {
-        if (last is null || harms && last.Band != CareerNotice.TakingHealth) return true;
-        if (nowMs - last.Ms < rules.RepeatHours * (long)WorldMillis.PerHour) return false;
-        return last.Band == CareerNotice.Settled || !(off || shapedMs is { } since && last.Ms >= since);
+        var warned = npc.WarnedNeeds?.FirstOrDefault(w => w.Need == id);
+        if (harms && warned is not { Harms: true }) return true;
+        if (alone && warned is not null) return false;
+        foreach (var n in ledger.Notices)
+            if (n.Npc == npc.Id.Value && n.Kind == NoticeKind && nowMs - n.Ms < rules.RepeatHours * (long)WorldMillis.PerHour && n.Text.StartsWith(head, StringComparison.Ordinal)) return false;
+        return true;
     }
 
     /// <summary>#958: parado numa luta ou numa forma, o corpo atende só o que o está matando (<see cref="PlayerStance.Deadly"/>): o uso da casa, ou a volta para ela se ela atende. Nada de turno, compra ou lazer.</summary>
@@ -423,12 +417,14 @@ public static class CriticalNeeds
         foreach (string id in deadly)
         {
             if (ObjectUsage.TryCritical(world, ctx, npc, id) is not { } use) continue;
+            PowerCommands.StopCharge(world, ctx, npc); // usar encerra a carga, como na ordem do jogador
             AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "care", npc, use));
             world.CareersChanged();
             return true;
         }
 
         if (!deadly.Any(id => !HomeLife.HomeCannotServe(world, npc, id)) || !GoHome(world, ctx, npc)) return false;
+        PowerCommands.StopCharge(world, ctx, npc);
         AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} voltou para casa: precisa cuidar de si.");
         world.CareersChanged();
         return true;
@@ -448,7 +444,7 @@ public static class CriticalNeeds
     public static bool OnWake(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules) return false;
-        if (npc.ControllerId is not null && world.Careers is { Notices.Count: > 0 })
+        if (npc.WarnedNeeds is not null)
             foreach (var (id, _) in rules.Below) Rose(world, npc, id, HomeLife.Value(world, npc, id, nowMs) ?? 0); // #958: o que subiu por outro caminho (o sono, a refeição do motor)
         if (CareerWork.IsAway(world, npc)) return false; // fora do mapa (no trabalho): nada a atender em casa
         if (npc.Wardrobe is not null) Wardrobe.AtHome(world, npc, nowMs); // #361: em casa, o agasalho segue o frio de dentro
@@ -457,17 +453,16 @@ public static class CriticalNeeds
         var ledger = catalog is null ? null : world.CareersLedger();
         bool? wantsBed = null; // uma conta da cama por despertar: as perguntas abaixo (ceia, volta a dormir, ida à cama) são do mesmo instante e do mesmo estado
         bool WantsBedNow() => wantsBed ??= Rhythm.WantsBed(world, npc, nowMs);
-        long? shaped = PlayerStance.HeldByFormSinceMs(world, npc); // #958
-        bool off = npc.ControllerId is not null && !FreeWillOn(world, npc);
+        bool off = npc.ControllerId is not null && !FreeWillOn(world, npc), alone = off || PlayerStance.HeldByPower(world, npc); // #958
         bool tell = npc.ControllerId is not null; // #275: o livro de avisos e a cama por uso são do corpo do jogador; o parceiro cuida de si pelo mesmo caminho (crítico, o que procura, a conta), sem enchê-lo, e deita pela rotina do motor
         for (int ci = 0; ci < critical.Count && tell && ledger is not null; ci++)
         {
             var (id, value, _) = critical[ci];
             string head = TextOf(world, rules, id);
             bool harms = off && value < HomeLife.HealthLine(world, id);
-            if (!Warns(rules, LastNotice(world, npc, head), nowMs, harms, off, shaped)) continue;
+            if (!Warns(rules, ledger, npc, id, head, nowMs, harms, alone)) continue;
             ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, NoticeKind, $"{head} ({(int)Math.Round(value)}%){(harms ? ": já faz mal à saúde" : "")}", (long)Math.Round(value), null, catalog!.Rules.NoticeKeep);
-            if (harms) ledger.Notices[^1].Band = CareerNotice.TakingHealth;
+            if (alone) npc.WarnNeed(id, harms);
             world.CareersChanged();
         }
 

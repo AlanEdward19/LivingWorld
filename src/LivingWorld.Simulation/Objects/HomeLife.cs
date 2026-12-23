@@ -125,7 +125,7 @@ public static class HomeLife
     {
         if (Value(world, npc, id, ms) is not { } now) return;
         double next = Math.Clamp(now + delta, 0, 100);
-        if (delta > 0 && npc.ControllerId is not null) CriticalNeeds.Rose(world, npc, id, next); // #958
+        if (delta > 0 && npc.WarnedNeeds is not null) CriticalNeeds.Rose(world, npc, id, next); // #958
         if (NeedIds.IsBuiltin(id))
         {
             npc.SetBuiltinNeedAtMs(id, next, ms);

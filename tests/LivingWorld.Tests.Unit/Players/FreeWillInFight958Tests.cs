@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
@@ -11,6 +12,7 @@ using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Snapshot;
+using LivingWorld.Tests.Shared.Snapshot;
 using LivingWorld.Tests.Unit.Cities;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
@@ -20,13 +22,13 @@ namespace LivingWorld.Tests.Unit.Players;
 /// matando vence. Quem ninguém conduz não muda.</summary>
 public class FreeWillInFight958Tests
 {
-    private const string Shape = "maior", Outfit = "manto";
+    private const string Shape = "maior", Outfit = "manto", Burning = "brasa-viva";
 
     private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
 
     private static long Ms(WorldState world) => world.CurrentDate.TotalMilliseconds;
 
-    /// <summary>A casa do sandbox às 14 h, no passo fino: Dona Lúcia à toa, com um poder que tem uma forma com prazo de um dia e outra que fica ligada como uma roupa, e outra pessoa.</summary>
+    /// <summary>A casa do sandbox às 14 h, no passo fino: Dona Lúcia à toa, com um poder que tem três formas (com prazo de um dia, ligada como uma roupa, que gasta a reserva), e outra pessoa.</summary>
     private static (WorldState World, WorldClock Clock, Npc Who, Npc Other) Load(bool player = true)
     {
         var root = SandboxFixtures.Parse();
@@ -34,8 +36,10 @@ public class FreeWillInFight958Tests
         root["StartHour"] = 14;
         root["Extraordinary"] = JsonNode.Parse($$"""
             { "Enabled": true, "Descriptors": [ { "Id": "brasa", "Source": "teste", "Mode": "Active", "Reliability": "Guaranteed", "Effects": ["attribute.strength:1"], "Costs": [],
+              "Energy": { "Max": 100, "Start": 0.5, "ChargePerSecond": 10 },
               "Forms": [ { "Id": "{{Shape}}", "Effects": ["attribute.strength:2"], "Powers": [], "DurationMs": 86400000 },
-                         { "Id": "{{Outfit}}", "Effects": ["attribute.strength:2"], "Powers": [] } ] } ] }
+                         { "Id": "{{Outfit}}", "Effects": ["attribute.strength:2"], "Powers": [] },
+                         { "Id": "{{Burning}}", "Effects": ["attribute.strength:2"], "Powers": [], "DrainPerSecond": 0.01 } ] } ] }
             """);
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(result.IsSuccess, result.Error);
@@ -136,6 +140,33 @@ public class FreeWillInFight958Tests
         who.SetCombat(null);
         Assert.True(Wakes(world, who));
         Assert.True(Serves(world, who, "bladder"));
+    }
+
+    /// <summary>Carregando a reserva numa forma que gasta, o fim da forma some da agenda; o corpo segue parado, sem largar a carga, mesmo despertando no meio. O sono crítico ainda vence, e encerra a carga.</summary>
+    [Fact]
+    public void Charging_in_a_form_that_drains_still_holds_the_body()
+    {
+        var (world, clock, who, _) = Load();
+        PowerRuntime Runtime() => world.CarrierOf(who.Id)!.Runtime!;
+        Take(world, who, Burning);
+        Assert.True(Runtime().FormUntilMs > 0);
+        Assert.True(PowerCommands.Charge(world, Ctx(world), who, true).IsSuccess);
+        Assert.Equal(0, Runtime().FormUntilMs);
+
+        Set(world, who, "bladder", 13);
+        Set(world, who, "fun", 3);
+        for (int i = 0; i < 20; i++)
+        {
+            PlayerCommands.WakeNow(world, who);
+            clock.Tick(world, 1000);
+            Assert.False(ObjectUsage.Active(who), $"largou a carga para {who.BodyTask?.Use}");
+            Assert.NotNull(Runtime().ChargeFromMs);
+        }
+
+        Set(world, who, "bladder", 95);
+        Set(world, who, "sleep", 5);
+        Assert.True(Wakes(world, who));
+        Assert.Null(Runtime().ChargeFromMs);
     }
 
     /// <summary>O sono crítico vence qualquer forma.</summary>
@@ -346,13 +377,72 @@ public class FreeWillInFight958Tests
         Assert.Equal(2, Warnings(world, who).Count);
         Assert.Contains("saúde", Warnings(world, who)[1]);
 
-        int[] bands = [CareerNotice.Settled, CareerNotice.TakingHealth]; // o ponto de cada aviso volta igual do save
-        string hash = WorldSnapshot.CanonicalHash(world);
-        foreach (var reopened in new[] { world, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) })
+    }
+
+    /// <summary>O livro guarda poucos avisos, os da vila toda: cheio de avisos dos outros, a necessidade que segue crítica não avisa de novo.</summary>
+    [Fact]
+    public void A_book_full_of_other_peoples_notices_does_not_bring_the_warning_back()
+    {
+        var (world, _, who, other) = Load();
+        int keep = CareerWork.CatalogOf(world)!.Rules.NoticeKeep;
+        CriticalNeeds.SetFreeWill(world, who, false);
+        void Flood()
         {
-            Assert.Equal(bands, reopened.Careers!.Notices.Where(n => n.Kind == CriticalNeeds.NoticeKind).Select(n => n.Band));
+            for (int i = 0; i < keep; i++) world.CareersLedger().Notify(Ms(world), other.Id.Value, 0, "paid", "Pagamento", 1, null, keep);
+            Assert.Empty(Warnings(world, who));
+        }
+        void Look(double hours) => CriticalNeeds.OnWake(world, Ctx(world), who, Ms(world) + (long)(hours * WorldMillis.PerHour));
+
+        Set(world, who, "hygiene", 13);
+        Look(0);
+        Assert.Single(Warnings(world, who));
+        Flood();
+        Look(0.1);
+        Assert.Empty(Warnings(world, who));
+
+        Look(4); // já tira saúde: o segundo aviso, também uma vez só
+        Assert.Contains("saúde", Assert.Single(Warnings(world, who)));
+        Flood();
+        Look(5);
+        Assert.Empty(Warnings(world, who));
+    }
+
+    /// <summary>O que já se avisou volta igual nas duas formas de gravar, só o corpo que não se cuida o guarda, e some com quem conduz. O mundo gravado antes do campo abre com o hash dele.</summary>
+    [Fact]
+    public void What_was_warned_is_saved_only_while_it_matters()
+    {
+        AWorldSavedBeforeOpensTheSame("WarnedNeeds");
+        var (world, _, who, _) = Load();
+        Set(world, who, "bladder", 13);
+        Wakes(world, who);
+        Assert.Null(who.WarnedNeeds); // com o livre-arbítrio agindo, nada novo é gravado
+
+        CriticalNeeds.SetFreeWill(world, who, false);
+        Set(world, who, "hygiene", 13);
+        Set(world, who, "bladder", 3);
+        Wakes(world, who);
+        NeedWarning[] warned = [new("bladder", true), new("hygiene", false)];
+        string json = WorldSnapshot.Serialize(world), hash = WorldSnapshot.CanonicalHash(world);
+        foreach (var reopened in new[] { world, WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) })
+        {
+            Assert.Equal(warned, reopened.FindNpc(who.Id)!.WarnedNeeds);
             Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
         }
+
+        Set(world, who, "bladder", 95);
+        Assert.Equal(new NeedWarning("hygiene", false), Assert.Single(who.WarnedNeeds!));
+        who.ReleaseController();
+        Assert.Null(who.WarnedNeeds);
+    }
+
+    /// <summary>Um sandbox gravado de verdade pela <c>main</c> antes deste campo: abre e volta a ser gravado, em JSON e posicional, com o hash que ela gravou.</summary>
+    private static void AWorldSavedBeforeOpensTheSame(string field)
+    {
+        var old = OldSaves.Open(OldSaves.Sandbox);
+        string json = WorldSnapshot.Serialize(old);
+        Assert.DoesNotContain(field, json, StringComparison.OrdinalIgnoreCase);
+        foreach (var reopened in new[] { old, WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(old, out _)) })
+            Assert.Equal(OldSaves.SandboxHash, WorldSnapshot.CanonicalHash(reopened));
     }
 
     /// <summary>Na forma o aviso crítico pede tempo normal uma vez. Se o jogador acelera de novo, o motor mantém a velocidade e não repete o aviso, nem depois de <c>repeatHours</c>, enquanto a
@@ -389,10 +479,11 @@ public class FreeWillInFight958Tests
         Assert.Equal(2, Warned());
     }
 
-    /// <summary>O fim da luta volta igual nas duas formas de gravar, e quem não lutou não grava nada novo.</summary>
+    /// <summary>O fim da luta volta igual nas duas formas de gravar, e quem não lutou não grava nada novo. O mundo gravado antes do campo abre com o hash dele.</summary>
     [Fact]
     public void The_end_of_the_fight_is_saved_only_for_who_fought()
     {
+        AWorldSavedBeforeOpensTheSame("FightUntilMs");
         var (world, _, who, other) = Load();
         Assert.DoesNotContain("FightUntilMs", WorldSnapshot.Serialize(world), StringComparison.OrdinalIgnoreCase);
         Blow(world, other, who);
