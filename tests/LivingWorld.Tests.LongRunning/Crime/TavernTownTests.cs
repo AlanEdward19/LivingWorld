@@ -6,7 +6,6 @@ using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.LongRunning.Crime;
 

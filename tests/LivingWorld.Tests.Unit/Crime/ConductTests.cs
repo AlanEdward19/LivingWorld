@@ -1,7 +1,6 @@
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Crime;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
@@ -12,7 +11,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Crime.CrimeTestWorld;
 
 namespace LivingWorld.Tests.Unit.Crime;
@@ -366,7 +364,9 @@ public class ConductTests
         {
             var world = New(theft: TheftRules.Disabled, crime: Rules() with
             {
-                Domestic = null, Kidnapping = null, SexualViolence = null,
+                Domestic = null,
+                Kidnapping = null,
+                SexualViolence = null,
                 Violence = new ViolenceRules { QuarrelPerYear = 0.1, GrudgeFightPerYear = 0, LethalChance = 0, HarmMean = 1 }, // longe do teto de uma briga por dia
             }, seed: seed);
             var grown = new List<Npc>();
@@ -488,7 +488,9 @@ public class ConductTests
         {
             var world = New(theft: TheftRules.Disabled, crime: Rules() with
             {
-                Domestic = null, Kidnapping = null, SexualViolence = null,
+                Domestic = null,
+                Kidnapping = null,
+                SexualViolence = null,
                 Violence = new ViolenceRules { QuarrelPerYear = 0.5, LethalChance = 0, HarmMean = 1 },
                 Drink = new DrinkRules { ResourceId = drink, VenueLocationTypeIds = [tavern], OutingsPerWeek = 4, KeepCoin = 0, BrawlPerOuting = 0.004 },
             }, seed: seed);
