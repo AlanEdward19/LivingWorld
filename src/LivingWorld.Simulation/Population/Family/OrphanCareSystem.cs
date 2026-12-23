@@ -94,8 +94,10 @@ public sealed class OrphanCareSystem : ISimulationSystem
         }
         target.AddMember(child.Id);
         child.JoinHousehold(target.Id);
-        ctx.LogEvent(
-            WorldEventKind.OrphanTakenIn, $"{child.Id.Value}|{caregiver.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName);
+        long taken = ctx.LogEvent(
+            WorldEventKind.OrphanTakenIn, $"{child.Id.Value}|{caregiver.Id.Value}|{target.Id.Value}|{bond}", sourceSystem: SystemName,
+            causeEventId: LivingWorld.Simulation.Cosmos.Strangers.CauseOf(world, child));
+        LivingWorld.Simulation.Cosmos.Strangers.OnTakenIn(world, ctx, child, caregiver, bond, taken); // #697
     }
 
     /// <summary>AD-186: quem acolhe <paramref name="group"/> (irmãos da mesma casa), por decisão de quem acolhe: laço × meios × generosidade

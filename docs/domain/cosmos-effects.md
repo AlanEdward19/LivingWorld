@@ -11,12 +11,13 @@ idêntico byte a byte. O lugar do mundo é `Climate.Weather.LatitudeDeg` e `Plan
 | Tempestade solar de `BlackoutNt` ou mais, a `BlackoutMinLatDeg` ou mais | sem rede elétrica por horas: as luzes apagam e não acendem, a geladeira não gela (`Storms.GridUses`) |
 | Eclipse, cometa, aurora, estrela nova ou corpo vindo, vistos dali | presságio: medo e lembrança (`SkySign`), escalados por `Omens` |
 | Fim do planeta do mundo ou da estrela dele (só declarado) | aviso, e ninguém sobrevive |
+| Fim de um mundo habitado longe daqui | alguém pode ser mandado para cá: [cosmos-strangers.md](cosmos-strangers.md) |
 
 ## Eventos na crônica
 `SkySign`, `AsteroidImpact`, `HouseDestroyed` (causa: o impacto), `GridFailure`, `WorldEnded`. Formato do payload em `WorldEventKind`.
 
 ## Estado
-`WorldState.Sky` (`SkyLedger`, no snapshot e no hash, só com o bloco): até onde a conta foi feita, o que vem por aí, a poeira no ar e o fim do apagão. O evento em si
+`WorldState.Sky` (`SkyLedger`, no snapshot e no hash, só com o bloco): até onde a conta foi feita, o que vem por aí, a poeira no ar, o fim do apagão e quem veio de outro mundo. O evento em si
 não se guarda: a mesma janela o devolve igual pelo `id`.
 
 ## Presságio e conhecimento

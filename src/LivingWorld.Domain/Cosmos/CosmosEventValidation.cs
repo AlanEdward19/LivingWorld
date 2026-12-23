@@ -8,7 +8,7 @@ public static partial class CosmosValidation
         ?? Showers(e.Showers) ?? Impacts(e.Impacts) ?? Storms(e.Storms)
         ?? In("Events.Supernovae.PerCentury", e.Supernovae.PerCentury, 0, 1000) ?? In("Events.Supernovae.AbsoluteMagnitude", e.Supernovae.AbsoluteMagnitude, -25, 0)
         ?? In("Events.Supernovae.ExtinctionPer1000Ly", e.Supernovae.ExtinctionPer1000Ly, 0, 100) ?? In("Events.Supernovae.FadePerDay", e.Supernovae.FadePerDay, 1e-4, 10)
-        ?? Ends(e.Ends) ?? Omens(e.Omens) ?? Voyages(e.Voyages);
+        ?? Ends(e.Ends) ?? Flight(e.Flight) ?? Omens(e.Omens) ?? Voyages(e.Voyages);
 
     private static string? Ids<T>(string at, IReadOnlyList<T> items, Func<T, string> id)
     {
@@ -105,6 +105,13 @@ public static partial class CosmosValidation
         }
         return null;
     }
+
+    private static string? Flight(ExodusRules x) =>
+        In("Events.Exodus.PerEnd", x.PerEnd, 0, 100) ?? In("Events.Exodus.AgeYears", x.AgeYears, 0, 100) ?? In("Events.Exodus.AgingAboard", x.AgingAboard, 0, 1)
+        ?? In("Events.Exodus.SpreadKm", x.SpreadKm, 0, 1000) ?? In("Events.Exodus.SeenKm", x.SeenKm, 0, 1000) ?? In("Events.Exodus.SearchKmPerHour", x.SearchKmPerHour, 0.01, 100)
+        ?? In("Events.Exodus.SurvivalHours", x.SurvivalHours, 0, 10_000) ?? In("Events.Exodus.RescueBond", x.RescueBond, 0, 100)
+        ?? In("Events.Exodus.MuscleByGravity", x.MuscleByGravity, 0, 1) ?? In("Events.Exodus.HeightByGravity", x.HeightByGravity, -0.5, 0)
+        ?? In("Events.Exodus.Interfertility", x.Interfertility, 0, 1);
 
     private static string? Voyages(IReadOnlyList<VoyageSpec> voyages)
     {

@@ -111,6 +111,24 @@ public sealed class GeneratedSystemTests
         Assert.InRange(comets.Count, 50, 60); // o teto de 2 por sistema
     }
 
+    /// <summary>#697: a procura de mundos habitados monta só os sistemas que passam neste filtro; ele não pode perder nenhum, e tem de poupar.</summary>
+    [Fact]
+    public void The_quick_look_never_misses_a_system_with_life()
+    {
+        var rules = World.Rules;
+        var c = World.Home.Star.Address.Sector;
+        int lived = 0, passed = 0, all = 0;
+        foreach (var star in Enumerable.Range(1, 60).SelectMany(x => World.StarsIn(new SectorCoord(c.X + x, c.Y, c.Z))))
+        {
+            var system = World.FindSystem(star.Address.ToString())!;
+            bool life = system.Bodies.Any(b => Civilizations.Habitable(rules.Life, system, b));
+            bool may = SystemGenerator.MayHostLife(rules.Planets, rules.Life, star, rules.Stars.DiskOuterHorizons);
+            Assert.True(may || !life, system.Id);
+            (all, passed, lived) = (all + 1, passed + (may ? 1 : 0), lived + (life ? 1 : 0));
+        }
+        Assert.True(lived > 5 && passed < all / 4, $"{lived} com vida, {passed} passam, de {all}");
+    }
+
     [Theory]
     [InlineData("""{"Galaxy":{"SectorLy":0}}""", "Cosmos.Galaxy.SectorLy")]
     [InlineData("""{"Galaxy":{"Raio":3}}""", "Cosmos.Galaxy.Raio")]

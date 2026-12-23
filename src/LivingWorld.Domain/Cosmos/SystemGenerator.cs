@@ -13,12 +13,9 @@ public static class SystemGenerator
         var bodies = new List<CelestialBody>();
         var belts = new List<AsteroidBelt>();
         ulong rng = CosmosMath.Mix(seed, 0x9A);
-        double massRoot = Math.Sqrt(star.MassSolar), light = Math.Sqrt(Math.Max(star.LuminositySolar, 1e-6));
-        // gigante, anã branca e resto de supernova: o que orbitava mais perto que a estrela inchada não sobrou
-        double innermost = Math.Max(3 * star.RadiusKm, star.Kind == StarKind.Star ? 0 : 2 * CosmosMath.AuKm);
-        double a = CosmosMath.LogRange(ref rng, r.FirstOrbitMinAu, r.FirstOrbitMaxAu) * massRoot * CosmosMath.AuKm;
+        double light = Math.Sqrt(Math.Max(star.LuminositySolar, 1e-6)), innermost = Innermost(star);
+        double a = FirstOrbit(r, star, ref rng), previous = 0;
         int count = Math.Min(r.MaxPlanets, CosmosMath.Poisson(ref rng, r.MeanPlanets));
-        double previous = 0;
         for (int i = 0; i < count; i++, previous = a, a *= CosmosMath.Range(ref rng, r.SpacingMin, r.SpacingMax))
         {
             ulong own = CosmosMath.Mix(seed, 100 + i);
@@ -35,6 +32,37 @@ public static class SystemGenerator
         Comets(r, systemId, star, bodies, ref rng);
         belts.RemoveAll(b => b.InnerKm >= b.OuterKm);
         return (bodies, belts);
+    }
+
+    /// <summary>Gigante, anã branca e resto de supernova: o que orbitava mais perto que a estrela inchada não sobrou.</summary>
+    private static double Innermost(Star star) => Math.Max(3 * star.RadiusKm, star.Kind == StarKind.Star ? 0 : 2 * CosmosMath.AuKm);
+
+    private static double FirstOrbit(PlanetaryRules r, Star star, ref ulong rng) =>
+        CosmosMath.LogRange(ref rng, r.FirstOrbitMinAu, r.FirstOrbitMaxAu) * Math.Sqrt(star.MassSolar) * CosmosMath.AuKm;
+
+    /// <summary>#697: falso = nenhum corpo desta estrela serve à vida, sem montar o sistema: só o planeta da zona habitável e as luas dele são
+    /// gerados, com os mesmos sorteios de <see cref="Generate"/>. Verdadeiro = pode servir; quem decide é o sistema montado.</summary>
+    public static bool MayHostLife(PlanetaryRules r, LifeRules life, Star star, double diskOuterHorizons)
+    {
+        ulong rng = CosmosMath.Mix(star.Seed, 0x9A);
+        double light = Math.Sqrt(Math.Max(star.LuminositySolar, 1e-6)), innermost = Innermost(star), a = FirstOrbit(r, star, ref rng);
+        int count = Math.Min(r.MaxPlanets, CosmosMath.Poisson(ref rng, r.MeanPlanets));
+        PlanetarySystem? near = null;
+        for (int i = 0; i < count; i++, a *= CosmosMath.Range(ref rng, r.SpacingMin, r.SpacingMax))
+        {
+            if (a < innermost) continue;
+            near ??= new PlanetarySystem("", null, star, new List<CelestialBody>(), [], r, diskOuterHorizons);
+            if (a < near.HabitableInnerKm) continue;
+            if (a > near.HabitableOuterKm) return false;
+            ulong own = CosmosMath.Mix(star.Seed, 100 + i);
+            var planet = Planet(r, "p", star, a, a > r.SnowLineAu * light * CosmosMath.AuKm, ref own);
+            if (planet.Kind == BodyKind.GasGiant) return true; // o cinturão dele sorteia antes das luas: só o sistema inteiro sabe
+            var bodies = new List<CelestialBody> { planet };
+            Moons(r, planet, star, bodies, ref own);
+            var here = near with { Bodies = bodies };
+            foreach (var body in bodies) if (Civilizations.Habitable(life, here, body)) return true;
+        }
+        return false;
     }
 
     private static AsteroidBelt Belt(PlanetaryRules r, string id, string kind, double inner, double outer, ref ulong rng) =>

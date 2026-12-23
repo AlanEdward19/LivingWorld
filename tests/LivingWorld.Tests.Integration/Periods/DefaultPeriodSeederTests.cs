@@ -359,13 +359,15 @@ public class DefaultPeriodSeederTests
     /// alguém mudou no universo fica.</summary>
     [Theory]
     [InlineData("{}", true)]
+    [InlineData("sem Events", true)] // o de antes da #697
     [InlineData("""{"Seed":9}""", false)]
     public void SeedIfEmpty_changes_the_first_universe_only_if_nobody_edited_it(string stored, bool changes)
     {
         var (repository, _) = EmptyRepository();
         var today = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
         var old = today.DeepClone().AsObject();
-        old["Cosmos"] = JsonNode.Parse(stored);
+        if (stored == "sem Events") Assert.True(old["Cosmos"]!.AsObject().Remove("Events"));
+        else old["Cosmos"] = JsonNode.Parse(stored);
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),

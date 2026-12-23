@@ -26,6 +26,9 @@ public sealed class SkyLedger
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<DustVeil>? Dust { get; set; }
 
+    /// <summary>#697: quem veio de outro mundo, e os filhos.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Stranger>? Strangers { get; set; }
+
     /// <summary>Tempestade solar derrubou a rede: sem luz até este instante (0 = nunca faltou).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BlackoutUntilMs { get; set; }
 }

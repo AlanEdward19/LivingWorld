@@ -445,4 +445,20 @@ public enum WorldEventKind
 
     /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId|x|y</c>.</summary>
     StructureDamaged,
+
+    /// <summary>#697: um mundo habitado longe daqui acabou, e alguém de lá veio parar neste: entra no registro quando a consequência chega —
+    /// payload: <c>eventoId|causa|corpoId|espécie|população|quandoMs|anos-luz</c>.</summary>
+    DistantWorldEnded,
+
+    /// <summary>#697: quem fugia caiu aqui — payload: <c>viagemId|corpoId|partidaMs|anos a bordo|anos-luz|x|y</c> (célula, pode ser fora do mapa).</summary>
+    StrangerFell,
+
+    /// <summary>#697: alguém achou quem caiu — payload: <c>npcId|quemAchouId|viagemId|idade</c>.</summary>
+    StrangerFound,
+
+    /// <summary>#697: alguém passou a criar quem veio de fora — payload: <c>npcId|quemCriaId|laço (como em <see cref="OrphanTakenIn"/>)</c>.</summary>
+    StrangerRaised,
+
+    /// <summary>#697: ninguém chegou a tempo — payload: <c>viagemId|motivo (unseen, late, full)</c>.</summary>
+    StrangerLost,
 }

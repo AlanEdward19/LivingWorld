@@ -20,11 +20,17 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
-            [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
+            [WorldEventKind.SkySign] = 0.6, // #688: fica na memória de quem viu; sem pessoa no payload, não chega a fato
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
-            [WorldEventKind.GridFailure] = 0.8,
+            [WorldEventKind.GridFailure] = 1.0, // sem pessoa no payload, só o peso cheio chega ao limiar do menu
             [WorldEventKind.WorldEnded] = 1.0,
+            // #697: cada elo da cadeia fica no registro de fatos
+            [WorldEventKind.DistantWorldEnded] = 1.0,
+            [WorldEventKind.StrangerFell] = 1.0,
+            [WorldEventKind.StrangerFound] = 1.0,
+            [WorldEventKind.StrangerRaised] = 1.0,
+            [WorldEventKind.StrangerLost] = 1.0,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,

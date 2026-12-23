@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Cognition;
 
 namespace LivingWorld.Domain.Cosmos;
@@ -18,6 +19,14 @@ public sealed record CosmosEventRules
     public SupernovaRules Supernovae { get; init; } = new();
     public WorldEndRules Ends { get; init; } = new();
     public OmenRules Omens { get; init; } = new();
+
+    /// <summary>#697: quem foge de um mundo que acaba e vem parar neste. Nulo = ninguém vem, e fora do JSON: o mundo salvo antes de o bloco
+    /// existir reabre com o mesmo hash e segue como era. Quem lê usa <see cref="Flight"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExodusRules? Exodus { get; init; }
+
+    [JsonIgnore]
+    public ExodusRules Flight => Exodus ?? ExodusRules.Off;
 
     /// <summary>Viagens declaradas entre sistemas: a chegada é um evento, com o lugar onde pousam.</summary>
     public IReadOnlyList<VoyageSpec> Voyages { get; init; } = [];

@@ -17,7 +17,7 @@ O `id` é estável. `data.peakMs` vem sempre; `data.warningMs` diz desde quando 
 | `solarStorm` | nT (módulo do Dst) | — | `auroraLatDeg` (até onde a aurora desce) |
 | `supernova` | magnitude aparente no auge | — | `pos`, `distanceLy` |
 | `worldEnd` | população | — | `type` (a causa), `sourceId` (sistema), `civilization`, `pos`, `distanceLy` |
-| `arrival` | anos-luz andados | onde pousa | `departMs`, `shipYears`, `sourceId`, `civilization` |
+| `arrival` | anos-luz andados | onde pousa; nulo para quem foge | `departMs`, `shipYears`, `sourceId`, `civilization`; `type` = a causa de que fugiu |
 
 ## De onde vêm os números
 - **Eclipses**: geometria dos cones de sombra. A lua anda na órbita média, sem evecção nem variação: o instante erra **até 6 h** (tolerância
@@ -33,7 +33,7 @@ O `id` é estável. `data.peakMs` vem sempre; `data.warningMs` diz desde quando 
 
 ## Escolhas de ficção (ninguém mediu)
 Chance de civilização (`Life.CivilizationChance`), nível técnico, população por nível e quantos mundos acabam por século
-(`Events.Ends.PerCentury`). Tudo é dado; zero desliga.
+(`Events.Ends.PerCentury`) e quantos fogem para cá (`Events.Exodus.PerEnd`; sem o bloco, ninguém). Tudo é dado; zero desliga.
 
 ## Mundos que acabam e quem chega
 Um fim declarado (`Events.Ends.Declared`) precisa de causa que a física permita para o alvo, senão o cenário é recusado:
@@ -43,4 +43,4 @@ Um fim declarado (`Events.Ends.Declared`) precisa de causa que a física permita
 - `TidalBreakup`: lua dentro do limite de Roche.
 
 `Voyages` declara viagens: aceleração constante até o meio e freio, com a relatividade restrita. `Voyage.PositionLy(ms)` dá onde a nave está e a
-chegada é um evento com lugar de queda (declarado ou da semente).
+chegada é um evento com lugar de queda (declarado ou da semente). Quem foge de um mundo que acaba: [cosmos-strangers.md](cosmos-strangers.md).

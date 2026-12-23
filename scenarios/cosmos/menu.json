@@ -35,6 +35,7 @@
         {"Id": "ice", "Kind": "ice", "InnerKm": 4487936121.0, "OuterKm": 7479893535.0, "InclinationDeg": 12, "Count": 3000}
       ]
     },
+    "Events": {"Exodus": {}},
     "Systems": [
       {"Id": "brasa", "Name": "Brasa Negra", "PositionLy": [26682, -20, 67], "Star": {"Kind": "BlackHole", "MassSolar": 9, "AgeGyr": 3, "AccretionPerYear": 2e-11}, "Bodies": []}
     ]

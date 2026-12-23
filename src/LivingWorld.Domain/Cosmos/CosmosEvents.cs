@@ -12,6 +12,7 @@ public sealed class CosmosEvents
 
     private readonly CosmosWorld _world;
     private readonly CosmosEventRules _rules;
+    private readonly Dictionary<long, IReadOnlyList<Castaway>> _fled = [];
     private IReadOnlyList<Shower>? _showers;
 
     internal CosmosEvents(CosmosWorld world)
@@ -38,7 +39,7 @@ public sealed class CosmosEvents
         if (On(CosmosEventKind.SolarStorm)) Storms(from, to, found);
         if (On(CosmosEventKind.Supernova)) Supernovae(from, to, found);
         if (On(CosmosEventKind.WorldEnd)) Ends(from, to, found);
-        if (On(CosmosEventKind.Arrival)) Arrivals(found);
+        if (On(CosmosEventKind.Arrival)) Arrivals(from, to, found);
         found.RemoveAll(e => !On(e.Kind) || e.EndMs < from || e.StartMs >= to);
         found.Sort((a, b) => a.StartMs != b.StartMs ? a.StartMs.CompareTo(b.StartMs) : string.CompareOrdinal(a.Id, b.Id));
         return found;
@@ -317,11 +318,52 @@ public sealed class CosmosEvents
             if (target is null) continue; // recusado no carregamento (WorldEnds.Error)
             into.Add(End($"end-{d.Id}", target.Value.System, target.Value.Body, d.Cause, Day(d.AtDay), d.WarningDays * _world.DayMs));
         }
+        foreach (var (end, _, _) in Lost(from, to)) into.Add(end);
+    }
+
+    /// <summary>Os fins sorteados da janela, com o mundo que acabou.</summary>
+    private IEnumerable<(CosmosEvent End, PlanetarySystem System, CelestialBody Body)> Lost(long from, long to)
+    {
+        var r = _rules.Ends;
         foreach (var (key, at, state) in Rare(0xE4D, r.PerCentury, from, to))
         {
             ulong rng = state;
             if (Inhabited(ref rng, r.WithinLy) is not { } found) continue;
-            into.Add(End($"end-{key}", found.System, found.Body, WorldEndCause.GiantImpact, at, CosmosMath.LogRange(ref rng, r.MinWarningDays, r.MaxWarningDays) * DayMs));
+            yield return (End($"end-{key}", found.System, found.Body, WorldEndCause.GiantImpact, at, CosmosMath.LogRange(ref rng, r.MinWarningDays, r.MaxWarningDays) * DayMs), found.System, found.Body);
+        }
+    }
+
+    // ---- quem foge ----
+
+    /// <summary>#697: quem chega ao planeta do mundo em [<paramref name="from"/>, <paramref name="to"/>) fugindo de um mundo que acabou. O fim pode
+    /// ser de séculos antes: a viagem leva o tempo que a distância pede.</summary>
+    public IReadOnlyList<Castaway> Castaways(long from, long to)
+    {
+        if (_rules.Flight.PerEnd <= 0 || to <= from) return [];
+        var found = new List<Castaway>();
+        foreach (var d in _rules.Ends.Declared)
+            if (Target(d.Target) is { } lost)
+                found.AddRange(Exodus.Flee(_world, End($"end-{d.Id}", lost.System, lost.Body, d.Cause, Day(d.AtDay), d.WarningDays * _world.DayMs), lost.System, lost.Body));
+        if (_rules.Ends.PerCentury > 0)
+        {
+            // quem parte no primeiro aviso pode chegar antes do fim do mundo dele
+            long last = FloorDiv(to + (long)(_rules.Ends.MaxWarningDays * DayMs), CenturyMs);
+            for (long century = FloorDiv(from - Exodus.LongestMs(_world), CenturyMs); century <= last; century++) found.AddRange(Fled(century));
+        }
+        found.RemoveAll(c => c.Voyage.ArriveMs < from || c.Voyage.ArriveMs >= to);
+        found.Sort((a, b) => a.Voyage.ArriveMs != b.Voyage.ArriveMs ? a.Voyage.ArriveMs.CompareTo(b.Voyage.ArriveMs) : string.CompareOrdinal(a.Id, b.Id));
+        return found;
+    }
+
+    /// <summary>As fugas dos mundos que acabam num século. Derivado e guardado: a conta de cada ano olha os mesmos séculos.</summary>
+    private IReadOnlyList<Castaway> Fled(long century)
+    {
+        lock (_fled)
+        {
+            if (_fled.TryGetValue(century, out var known)) return known;
+            var all = new List<Castaway>();
+            foreach (var (end, system, body) in Lost(century * CenturyMs, (century + 1) * CenturyMs)) all.AddRange(Exodus.Flee(_world, end, system, body));
+            return _fled[century] = all;
         }
     }
 
@@ -360,6 +402,7 @@ public sealed class CosmosEvents
             foreach (var star in _world.StarsIn(SectorCoord.Of(_world.Home.Star.PosLy + step * withinLy, g.SectorLy)))
             {
                 if (star.Address.Declared is not null || star.Kind != StarKind.Star || star.Giant || star.AgeGyr < _world.Rules.Life.MinAgeGyr) continue;
+                if (!SystemGenerator.MayHostLife(_world.Rules.Planets, _world.Rules.Life, star, _world.Rules.Stars.DiskOuterHorizons)) continue;
                 var system = _world.FindSystem(star.Address.ToString())!;
                 foreach (var body in system.Bodies) if (body.Civilization is not null) return (system, body);
             }
@@ -369,8 +412,14 @@ public sealed class CosmosEvents
 
     // ---- chegadas ----
 
-    private void Arrivals(List<CosmosEvent> into)
+    private void Arrivals(long from, long to, List<CosmosEvent> into)
     {
+        // onde cai quem foge só se sabe no dia: vai para onde houver gente
+        foreach (var c in Castaways(from, to))
+        {
+            var e = Arrival(c.Voyage);
+            into.Add(e with { Lat = null, Lon = null, Data = e.Data with { Type = c.End.Data.Type } });
+        }
         foreach (var v in _rules.Voyages)
             if (Plan(v) is { } voyage) into.Add(Arrival(voyage, v.Name, v.Lat, v.Lon));
     }
@@ -380,11 +429,8 @@ public sealed class CosmosEvents
         string to = v.To.Length == 0 ? _world.WorldBodyId : v.To;
         long depart = Day(v.DepartDay);
         return Target(v.From) is { } origin && Target(to) is { } destination
-            ? new Voyage(v.Id, v.From, to, Where(origin, depart), Where(destination, depart), depart, v.AccelerationG, v.MaxVelocityC) : null;
+            ? new Voyage(v.Id, v.From, to, Exodus.At(origin.System, origin.Body, depart), Exodus.At(destination.System, destination.Body, depart), depart, v.AccelerationG, v.MaxVelocityC) : null;
     }
-
-    private static Vec3 Where((PlanetarySystem System, CelestialBody? Body) at, long ms) =>
-        at.System.Star.PosLy + (at.Body is { } body ? at.System.PositionKm(body, ms) * (1 / CosmosMath.LightYearKm) : default);
 
     /// <summary>A chegada de uma viagem como evento, com o lugar da queda (o pedido, ou o da semente para esta viagem).</summary>
     public CosmosEvent Arrival(Voyage voyage, string? name = null, double? lat = null, double? lon = null)
