@@ -11,14 +11,17 @@ que se conta. A Verdade só abre com o token de motor e ninguém registra quem a
 2. `AdminHistory` (novo): eventos por significância, um evento com todos os documentos e a Verdade. Exige `AdminAccess`.
 3. `AdminReadEndpoints` (novo): as quatro rotas, todas por um só caminho (`Read`) que exige o token, lê entre dois ticks e audita.
 4. `EngineScope.For(AdminAccess)`: o admin lê a Verdade pela própria credencial.
-5. `ChronicleGenerationSystem.About(fato)`: as crônicas publicadas que citam um fato.
+5. `ChronicleGenerationSystem.About(mundo, fato)`: as crônicas daquele mundo que citam um fato. Mundo novo ou carregado começa sem nenhuma.
+6. Quem lê a história por HTTP (`/history/truth`, `/narratives/chronicles` e o console) espera o tick acabar, na mesma trava dele.
 
 | Rota | Resposta |
 |---|---|
-| `GET /admin/entities?q=&kind=&take=` | `{ total, items: [{ kind, id, label, bornAtMs }] }` |
-| `GET /admin/events?minSignificance=&fromMs=&take=` | fatos, do mais marcante para o menos |
+| `GET /admin/entities?q=&kind=&take=&after=` | `{ total, items: [{ kind, id, label, bornAtMs }], next }` |
+| `GET /admin/events?minSignificance=&fromMs=&take=&after=` | `{ total, items, next }`: fatos, do mais marcante para o menos |
 | `GET /admin/events/{factId}` | `{ fact, divergent, documents }` |
-| `GET /admin/history/truth?fromMs=` | fatos em ordem de id |
+| `GET /admin/history/truth?fromMs=&take=&after=` | `{ total, items, next }`: fatos em ordem de id |
+
+`next` é o que se manda em `after` para continuar, e falta na última página. `kind=technology` vale o mesmo que `kind=technique`.
 
 O tempo entra e sai em `…Ms`, como em toda a API v2 (a issue dizia `fromTick`).
 
@@ -30,7 +33,7 @@ O tempo entra e sai em `…Ms`, como em toda a API v2 (a issue dizia `fromTick`)
 | Tipo novo | uma linha no registro | lista fixa: #115, #116 e #117 teriam de mudar a busca |
 | Nome de técnica, poder e doença | sem rótulo, só o id | buscar no cenário: o índice passaria a depender do catálogo |
 | Divergência | muda data, tamanho, participantes ou lição; cada documento traz o número da versão | só um sim ou não: não diz quem concorda com quem |
-| Corte | `take` com teto e `total` na resposta | cortar calado |
+| Corte | `take` com teto, `total` e o cursor do último item visto | número de página: com o mundo andando, pularia ou repetiria itens |
 
 ## Critérios
 
@@ -41,13 +44,15 @@ O tempo entra e sai em `…Ms`, como em toda a API v2 (a issue dizia `fromTick`)
 5. Livro, crônica e relato que já saiu do cânone vêm atrelados, com comunidade, meio e data.
 6. Toda rota `/admin` achada por reflexão dá 403 sem token; com o token, a mesma varredura acusa todas (par de mutação).
 7. O token de admin não abre a rota do motor, nem o de motor a de admin; a rota de crença segue sem o fato que ninguém conta.
-8. Cada leitura deixa uma linha na auditoria, e ler tudo não muda o hash canônico.
+8. As três listas dizem o total, e seguir `next` traz tudo uma vez só, mesmo com o mundo andando; `after` de outro mundo dá 400.
+9. A crônica de outro mundo não aparece no evento deste, e nenhuma leitura da história acontece no meio de um tick.
+10. Cada leitura deixa uma linha na auditoria, e ler tudo não muda o hash canônico.
 
 ## Dado guardado e desempenho
 
-Nenhum campo novo no mundo salvo e nada no tick. Melhor de 5, com 500 pessoas, 20 mil fatos e 10 mil relatos: entidades 0,09 ms,
-marcantes 0,43 ms, um evento 0,17 ms, a Verdade inteira 2,5 ms. `/history/truth` levava 298 ms nesse mundo, porque procurava cada fato
-na lista inteira; passou a ler numa passada só, junto com a rota nova.
+Nenhum campo novo no mundo salvo e nada no tick. Melhor de 30, com 500 pessoas, 20 mil fatos e 10 mil relatos, na máquina ocupada:
+entidades 0,16 ms, marcantes 1,2 ms, um evento 0,12 ms, a Verdade 2,9 ms por página de 5 mil fatos. `/history/truth` levava 298 ms nesse
+mundo, porque procurava cada fato na lista inteira; passou a ler numa passada só, junto com a rota nova.
 
 ## Fora de escopo
 
