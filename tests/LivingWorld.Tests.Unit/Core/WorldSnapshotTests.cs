@@ -162,6 +162,7 @@ public class WorldSnapshotTests
             Errands = [new() { Npc = 2, For = 1, Kind = "remedy", Place = 1, AtMs = 5, BackMs = 6, Done = true }],
             Tally = new(StringComparer.Ordinal) { ["cold|visit"] = 1 },
         });
+        world.RestoreMakings(new LivingWorld.Simulation.Objects.MakingLedger { Kinds = [new() { Id = "made-1", Inventor = 1 }] }); // #304: sem peça inventada some do snapshot
         world.RestoreCareers(new LivingWorld.Simulation.Careers.CareerLedger // #263: livro de carreiras vazio some do snapshot
         {
             Jobs = [new() { Npc = 1, Career = "escritorio", Level = 1, Employer = 1, Good = 1, Bad = 1, Absences = 1, Score = 50, Shifts = 2, Earned = 3, ShiftDay = 1, DepartMs = 1, ArriveMs = 2, WorkEndMs = 3, ReturnMs = 0, PendingScore = 5 }],
