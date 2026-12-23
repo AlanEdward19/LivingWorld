@@ -4,6 +4,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
@@ -18,7 +19,8 @@ namespace LivingWorld.Simulation.Players;
 /// contra os valores dela (no mínimo <see cref="PossessionRules.StrikeDeviation"/>).</item>
 /// <item><b>Quem repara</b>: quem convive com ela (mora junto) e quem tem vínculo com ela e está na mesma célula, na medida do
 /// vínculo; quem vigia repara sempre. O estranhamento fica no <see cref="PossessionLedger"/>.</item>
-/// <item><b>Boato</b>: passado <see cref="PossessionRules.RumorAt"/>, o observador comenta: quem mora com ele ouve, pela metade.</item>
+/// <item><b>Boato</b>: passado <see cref="PossessionRules.RumorAt"/>, o observador comenta: quem mora com ele ouve, pela metade, estando os dois
+/// acordados e juntos (<see cref="Hears"/>); quem não está ouve quando se encontrarem (#1059).</item>
 /// <item><b>Conclusão</b> (crença, não verdade): estranhamento a partir de <see cref="PossessionRules.ConcludeAt"/> / crença do
 /// lugar (o extraordinário existe no mundo: 1; não: 0,5; o cenário pode declarar).</item>
 /// <item><b>Reação</b> de quem conclui: quem se importa com a pessoa apoia (a resistência dela sobe e ela pode expulsar a posse);
@@ -27,6 +29,8 @@ namespace LivingWorld.Simulation.Players;
 /// </list></summary>
 public static class PossessionWitness
 {
+    internal const string TellKind = "pr";
+
     private static bool On(WorldState world) => world.Players.Enabled && world.Players.Possession.Strangeness;
 
     /// <summary>O controlador pediu <paramref name="action"/>: desvia do costume da pessoa nesta hora?</summary>
@@ -81,6 +85,8 @@ public static class PossessionWitness
             if (!vigil && (familiarity <= 0 || (!together && !spoken && other.CurrentLocation != body.CurrentLocation))) continue;
             Add(world, ctx, book, other, body, deviation * Math.Max(familiarity, vigil ? 1.0 : 0));
         }
+
+        if (book.Suspicions.Count == 0) world.TrimPossession();
     }
 
     private static Suspicion? Find(PossessionLedger book, long observer, long body) =>
@@ -108,15 +114,55 @@ public static class PossessionWitness
             ctx.LogEvent(WorldEventKind.PossessionSuspected,
                 string.Create(CultureInfo.InvariantCulture, $"{observer.Id.Value}|{body.Id.Value}|{s.Value:0}"), PossessionSystem.SystemName);
             if (observer.Household is { } oh && world.FindHousehold(oh) is { } house)
-                foreach (var member in house.Members.OrderBy(m => m.Value))
-                    if (member != observer.Id && member != body.Id && world.FindNpc(member) is { IsAlive: true } listener)
-                    {
-                        if (s.Seen is { } told && book.Of(listener.Id.Value, body.Id.Value) is var heard && (heard.Seen?.AtMs ?? -1) < told.AtMs) heard.Seen = told; // #1059: e com ele o lugar
-                        Add(world, ctx, book, listener, body, s.Value / 2); // o boato chega a quem mora com ele
-                    }
+            {
+                s.Untold = house.Members.Where(m => m != observer.Id && m != body.Id).Select(m => m.Value).Order().ToList();
+                Tell(world, ctx, book, s, observer, body, world.CurrentDate.TotalMilliseconds);
+            }
         }
         if (!s.Concluded && s.Value >= rules.ConcludeAt / Belief(world)) Conclude(world, ctx, s, observer, body);
     }
+
+    /// <summary>#1059: conta a quem mora com ele e o ouve agora: o estranhamento, pela metade, e onde viu o corpo. Faltando alguém, tenta de novo na hora
+    /// seguinte, por até <see cref="PlayerRules.NewsDays"/> dias: sem ninguém por ouvir, nada roda.</summary>
+    private static void Tell(WorldState world, TickContext ctx, PossessionLedger book, Suspicion s, Npc teller, Npc body, long sinceMs)
+    {
+        foreach (long id in s.Untold!.ToList())
+        {
+            var listener = world.FindNpc(new NpcId(id));
+            bool lives = listener is { IsAlive: true } && listener.Household == teller.Household;
+            if (lives && !Hears(world, listener!, teller)) continue;
+            s.Untold!.Remove(id);
+            if (!lives) continue;
+            var heard = book.Of(id, body.Id.Value);
+            if (s.Seen is { } told && (heard.Seen?.AtMs ?? -1) < told.AtMs) heard.Seen = told;
+            Add(world, ctx, book, listener!, body, s.Value / 2);
+        }
+
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (now - sinceMs >= world.Players.NewsDays * (long)world.Calendar.HoursPerDay * WorldMillis.PerHour) s.Untold!.Clear();
+        if (s.Untold!.Count == 0) { s.Untold = null; return; }
+        ctx.ScheduleEventAtMs(now + WorldMillis.PerHour, BodyTaskSystem.SystemName,
+            string.Create(CultureInfo.InvariantCulture, $"{s.Observer}|{sinceMs}|{TellKind}|{s.Body}"));
+    }
+
+    /// <summary>O evento da hora do boato (<c>id|desde|pr|corpo</c>).</summary>
+    internal static void TellLater(WorldState world, TickContext ctx, long tellerId, long sinceMs, long bodyId)
+    {
+        if (world.Possession is null) return;
+        var book = world.PossessionBook();
+        if (Find(book, tellerId, bodyId) is not { Untold: not null } s) return;
+        if (world.FindNpc(new NpcId(tellerId)) is { IsAlive: true } teller && world.FindNpc(new NpcId(bodyId)) is { IsAlive: true } body) Tell(world, ctx, book, s, teller, body, sinceMs);
+        else s.Untold = null;
+    }
+
+    /// <summary>Ouve quem está acordado e junto de quem conta: no mesmo prédio, ou perto na rua; ninguém ouve de quem está no turno ou no mercado.</summary>
+    private static bool Hears(WorldState world, Npc listener, Npc teller) =>
+        listener.CurrentAction != ActionType.Sleep && teller.CurrentAction != ActionType.Sleep && Together(world, listener, teller);
+
+    /// <summary>No mesmo lugar, e nenhum dos dois no turno, no mercado ou numa viagem.</summary>
+    private static bool Together(WorldState world, Npc listener, Npc teller) =>
+        listener.City == teller.City && ReturnNews.Near(world, listener, teller)
+        && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, listener) && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, teller);
 
     private static void Conclude(WorldState world, TickContext ctx, Suspicion s, Npc observer, Npc body)
     {

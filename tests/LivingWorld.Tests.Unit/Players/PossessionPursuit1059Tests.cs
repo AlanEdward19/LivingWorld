@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Spatial;
+using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
@@ -115,22 +117,152 @@ public sealed partial class PossessionPursuit954Tests
         Assert.Equal((door.Door.X, door.Door.Y), (a.Other.BodyTask!.CellX, a.Other.BodyTask.CellY));
     }
 
-    [Fact]
-    public void The_rumour_carries_the_place()
+    /// <summary>Uma pessoa de outra casa, onde passa a morar quem estranha o corpo: dela, só o boato chega.</summary>
+    private static Npc Housemate(PowerArena a)
     {
-        var a = Scene(3);
         var w = a.World;
-        var third = w.Npcs.First(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.City == a.Hero.City);
-        var home = w.FindHousehold(a.Hero.Household!.Value)!;
-        if (!home.Members.Contains(a.Other.Id)) home.AddMember(a.Other.Id);
-        if (!home.Members.Contains(third.Id)) home.AddMember(third.Id);
-        third.JoinHousehold(home.Id);
-        Place(w, third, FarFrom(a, 20, Pose(a, a.Hero)));
-        PossessionWitness.OnGap(w, a.Ctx, a.Hero, w.Players.Possession.RumorAt, null);
+        var mate = w.AliveNpcIndex.Alive.First(n => n.Id != a.Other.Id && n.City == a.Hero.City && n.Household is { } h && h != a.Hero.Household
+            && n.AgeYears(w.CurrentDate) >= 18 && !w.Relationships.ContainsKey(new LivingWorld.Domain.Population.Family.RelationshipKey(n.Id, a.Hero.Id)));
+        var home = w.FindHousehold(mate.Household!.Value)!;
+        a.Other.JoinHousehold(home.Id);
+        home.AddMember(a.Other.Id);
+        return mate;
+    }
+
+    private static Suspicion? Heard(PowerArena a, Npc who) => a.World.Possession!.Suspicions.Find(s => s.Observer == who.Id.Value && s.Body == a.Hero.Id.Value);
+
+    private static void Gap(PowerArena a) => PossessionWitness.OnGap(a.World, a.Ctx, a.Hero, a.World.Players.Possession.RumorAt, a.Other);
+
+    [Fact]
+    public void The_rumour_carries_the_place_to_who_can_hear()
+    {
+        var a = Scene(7);
+        var mate = Housemate(a);
+        var by = Pose(a, a.Other);
+        Place(a.World, mate, new CellCoord(by.X + 6, by.Y)); // perto de quem conta, longe do corpo
+        Awake(a, mate);
+        Gap(a);
 
         var seen = Book(a).Seen;
         Assert.NotNull(seen);
-        Assert.Equal(seen, w.PossessionBook().Of(third.Id.Value, a.Hero.Id.Value).Seen); // não o viu: contaram
+        Assert.Equal(seen, Heard(a, mate)!.Seen); // não o viu: contaram
+        Assert.Equal(Book(a).Value / 2, Heard(a, mate)!.Value);
+        Assert.DoesNotContain(mate.Id.Value, Book(a).Untold ?? []);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_is_far_or_asleep_neither_suspects_nor_hears_until_they_meet(bool asleep)
+    {
+        var a = Scene(7);
+        var w = a.World;
+        var mate = Housemate(a);
+        var by = Pose(a, a.Other);
+        var beside = new CellCoord(by.X + 6, by.Y);
+        Place(w, mate, asleep ? beside : FarFrom(a, 20, by, Pose(a, a.Hero)));
+        mate.SetCurrentActionAtMs(asleep ? ActionType.Sleep : ActionType.Idle, w.CurrentDate.TotalMilliseconds);
+        Gap(a);
+
+        Assert.Null(Heard(a, mate)); // nem o estranhamento, nem o lugar
+        Assert.Contains(mate.Id.Value, Book(a).Untold!);
+        long since = w.CurrentDate.TotalMilliseconds;
+        PossessionWitness.TellLater(w, a.Ctx, a.Other.Id.Value, since, a.Hero.Id.Value);
+        Assert.Null(Heard(a, mate)); // passou a hora e nada mudou
+
+        Place(w, mate, beside);
+        Awake(a, mate);
+        PossessionWitness.TellLater(w, a.Ctx, a.Other.Id.Value, since, a.Hero.Id.Value);
+        Assert.Equal(Book(a).Seen, Heard(a, mate)!.Seen);
+        Assert.DoesNotContain(mate.Id.Value, Book(a).Untold ?? []);
+    }
+
+    [Fact]
+    public void The_untold_rumour_runs_by_itself_and_survives_the_save()
+    {
+        var a = Scene(7);
+        var w = a.World;
+        var mate = Housemate(a);
+        Place(w, mate, FarFrom(a, 20, Pose(a, a.Other), Pose(a, a.Hero)));
+        Awake(a, mate);
+        Gap(a);
+        Assert.NotNull(Book(a).Untold);
+        var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(w));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(back));
+        Assert.Equal(Book(a).Untold, back.Possession!.Suspicions.Find(s => s.Observer == a.Other.Id.Value)!.Untold);
+
+        for (int hour = 0; hour < 72 && Book(a).Untold is not null; hour++) a.Clock.Run(w, 1);
+        Assert.Null(Book(a).Untold); // moram juntos: cedo ou tarde se encontram acordados
+    }
+
+    [Theory]
+    [InlineData("morreu")]
+    [InlineData("mudou")]
+    [InlineData("mercado")]
+    public void What_happens_out_of_sight_is_only_found_out_on_arrival(string how)
+    {
+        var a = Scene(12);
+        var w = a.World;
+        var seen = Pose(a, a.Hero);
+        Assert.True(PossessionPursuit.Notice(w, Book(a), a.Other, a.Hero) || (Book(a).Seen = new BodySighting(seen.X, seen.Y, 0, BodySighting.Street, w.CurrentDate.TotalMilliseconds)) is not null);
+        Hide(a, FarFrom(a, 20, Pose(a, a.Other), seen));
+        React(a);
+        a.Fast(500);
+        Assert.Empty(Ends(a));
+
+        if (how == "morreu") a.Hero.Die(w.CurrentDate);
+        else if (how == "mudou") a.Hero.JoinCity(new LivingWorld.Domain.Shared.CityId(new Guid(9, 9, 9, new byte[8])));
+        else
+        {
+            Place(w, a.Hero, seen); // o mapa ainda o põe ali, mas ele está no mercado: não é visto nem apanha
+            Away(a, a.Hero);
+        }
+
+        Until(a, () => a.Other.BodyTask is null);
+        Assert.Equal(seen, a.Other.CurrentLocation); // foi até lá
+        Assert.Empty(Blows(a));
+        Assert.Equal(how == "morreu" ? [] : new[] { "vigilia" }, Ends(a));
+        Assert.True(Book(a).Vigil);
+    }
+
+    private static void Away(PowerArena a, Npc npc)
+    {
+        a.World.IllnessLedger().Errands.Add(new LivingWorld.Simulation.Objects.IllnessErrand { Npc = npc.Id.Value });
+        Assert.True(LivingWorld.Simulation.Careers.CareerWork.IsAway(a.World, npc));
+    }
+
+    [Fact]
+    public void A_walk_saved_before_does_not_take_the_street_for_the_building_of_id_zero()
+    {
+        var a = Scene(7);
+        var w = a.World;
+        Assert.NotNull(w.FindBuilding(new LivingWorld.Domain.Shared.BuildingId(0)));
+        var seen = Pose(a, a.Hero);
+        React(a);
+        a.Fast(500);
+        Hide(a, FarFrom(a, 20, Pose(a, a.Other), seen));
+        a.Other.SetBodyTask(a.Other.BodyTask! with { CellX = seen.X, CellY = seen.Y, Piece = 0, Building = 0 }); // como o #954 gravava a rua
+        var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(w));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(back));
+
+        Until(a, () =>
+        {
+            Assert.Null(PlayerGround.InsideBuilding(w, a.Other));
+            return Ends(a).Count > 0;
+        });
+        Assert.Equal(["vigilia"], Ends(a));
+        Assert.Equal(seen, a.Other.CurrentLocation);
+    }
+
+    [Fact]
+    public void Nobody_noticing_leaves_no_empty_book_and_the_world_reopens_with_the_same_hash()
+    {
+        var a = Scene(7);
+        foreach (var n in a.World.AliveNpcIndex.Alive) if (n.Id != a.Hero.Id && n.Household == a.Hero.Household) n.JoinHousehold(Housemate(a).Household!.Value);
+        Place(a.World, a.Hero, FarFrom(a, 5, a.World.AliveNpcIndex.Alive.Where(n => n.Id != a.Hero.Id).Select(n => n.CurrentLocation).ToArray()));
+        PossessionWitness.OnGap(a.World, a.Ctx, a.Hero, 10, null);
+        Assert.Null(a.World.Possession);
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World))));
     }
 
     [Fact]

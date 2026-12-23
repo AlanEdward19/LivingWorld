@@ -27,6 +27,10 @@ public sealed class Suspicion
     /// <summary>#1059: onde <see cref="Observer"/> viu o corpo por último, ou onde lhe contaram que ele estava. Nulo = não viu nem ouviu.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public BodySighting? Seen { get; set; }
+
+    /// <summary>#1059: quem mora com <see cref="Observer"/> e ainda não ouviu o boato dele (dormia, ou não estava por perto). Nulo = ninguém falta.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Untold { get; set; }
 }
 
 /// <summary>#1059: a célula, o andar e o prédio (<see cref="Street"/> = na rua) em que o corpo foi visto, e quando (ms do mundo).</summary>

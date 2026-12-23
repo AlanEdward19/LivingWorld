@@ -77,8 +77,7 @@ public static class PossessionPursuit
             return;
         }
 
-        if (body is not { IsAlive: true } || body.City != observer.City || LivingWorld.Simulation.Careers.CareerWork.IsAway(world, body)
-            || !Able(world, observer))
+        if (body is null || !Able(world, observer)) // morto, noutra cidade ou no turno, ele só o descobre ao chegar aonde o viu (#1059)
         {
             GiveUp(world, ctx, observer, body, now);
             return;
@@ -91,7 +90,7 @@ public static class PossessionPursuit
         {
             if (NextCell(world, observer, task) is not { } next)
             {
-                if (Upstairs(world, observer, task) is { } higher) { task = higher; continue; }
+                if ((body.DeathDate is null || !InView(world, observer, body)) && Upstairs(world, observer, task) is { } higher) { task = higher; continue; }
                 GiveUp(world, ctx, observer, body, now); // chegou e ele não está, ou não há caminho
                 return;
             }
@@ -165,11 +164,12 @@ public static class PossessionPursuit
             ? new BodySighting(door.Door.X, door.Door.Y, 0, id.Value, now)
             : new BodySighting(at.X, at.Y, 0, BodySighting.Street, now);
 
-    /// <summary>Chegou ao prédio e não o acha neste andar: o de cima, pela escada; nulo no último, na rua ou sem escada.</summary>
+    /// <summary>Chegou ao prédio e não o acha neste andar: o de cima, pela escada; nulo no último, sem escada ou fora dele (a caminhada
+    /// gravada antes do #1059 traz o prédio 0 para a rua, e 0 é id de prédio).</summary>
     private static BodyTask? Upstairs(WorldState world, Npc observer, BodyTask task)
     {
         int floor = PlayerGround.FloorOf(observer);
-        if (task.Building == BodySighting.Street || floor != task.Piece || PlayerGround.PoseOf(world, observer) != new CellCoord(task.CellX, task.CellY)
+        if (PlayerGround.InsideBuilding(world, observer) != task.Building || floor != task.Piece || PlayerGround.PoseOf(world, observer) != new CellCoord(task.CellX, task.CellY)
             || world.FindBuilding(new BuildingId(task.Building)) is not { } place || StairOf(world, task.Building) is not { } stair
             || floor + 1 >= BuildingLayoutCache.Of(place).Layout.FloorLayouts.Count) return null;
         return task with { CellX = stair.X, CellY = stair.Y, Piece = floor + 1 };
@@ -223,7 +223,13 @@ public static class PossessionPursuit
 
     /// <summary>Vê o corpo: no mesmo prédio e andar (a régua de quem mora junto, <see cref="ReturnNews.Sees"/>) ou, na rua, a até <see cref="PlayerRules.SightCells"/>
     /// células sem prédio no meio.</summary>
-    private static bool Sees(WorldState world, Npc observer, Npc body)
+    private static bool Sees(WorldState world, Npc observer, Npc body) => Present(world, observer, body) && InView(world, observer, body);
+
+    /// <summary>#1059: o corpo está mesmo onde o mapa o põe: vivo, na cidade e não no turno, no mercado ou numa viagem.</summary>
+    private static bool Present(WorldState world, Npc observer, Npc body) =>
+        body.IsAlive && body.City == observer.City && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, body);
+
+    private static bool InView(WorldState world, Npc observer, Npc body)
     {
         if (!PlayerGround.SameLevel(observer, body)) return false;
         if (PlayerGround.InsideBuilding(world, observer) is { } building && PlayerGround.InsideBuilding(world, body) == building) return true;
@@ -236,7 +242,7 @@ public static class PossessionPursuit
     /// chão entre os dois.</summary>
     internal static bool InReach(WorldState world, Npc a, Npc b)
     {
-        if (!PlayerGround.SameLevel(a, b)) return false;
+        if (!PlayerGround.SameLevel(a, b) || !Present(world, a, b)) return false;
         long now = world.CurrentDate.TotalMilliseconds;
         FinePose p = PlayerWalk.FineOf(world, a, now), q = PlayerWalk.FineOf(world, b, now);
         double dx = q.X - p.X, dy = q.Y - p.Y, cells = Math.Sqrt(dx * dx + dy * dy) / FinePose.PerCell;
