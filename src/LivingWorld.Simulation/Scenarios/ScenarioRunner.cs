@@ -429,9 +429,17 @@ public static partial class ScenarioRunner
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));
     }
 
-    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks)
+    /// <summary>As regras de família da vila sem uma das opcionais, pelo nome dela em <see cref="FamilyRules"/>: o controle de
+    /// <c>tests/golden/rule-off-hashes.json</c>, que cobra que desligar a regra devolva o mundo de antes dela.</summary>
+    public static FamilyRules FamilyRulesWithout(string rule) => rule switch
     {
-        var (world, clock) = Create(seed);
+        nameof(FamilyRules.Marriage) => DefaultFamilyRules with { Marriage = null },
+        _ => throw new ArgumentException($"regra sem controle desligado: '{rule}'", nameof(rule)),
+    };
+
+    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string? without = null)
+    {
+        var (world, clock) = Create(seed, familyRules: without is null ? null : FamilyRulesWithout(without));
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

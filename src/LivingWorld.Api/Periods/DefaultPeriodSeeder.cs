@@ -192,7 +192,7 @@ public static class DefaultPeriodSeeder
             // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
             bool allKnowing = !stored.ContainsKey("Players");
             if (allKnowing) stored["Players"] = PlayersOf();
-            // #688 e #311: o preset gravado sem o universo ou sem o planeta com clima ganha o padrão (versão nova), só se for o do código sem uma
+            // #688, #311 e #192: o preset gravado sem o universo, sem o planeta com clima ou sem o costume do casamento ganha o padrão (versão nova), só se for o do código sem uma
             // vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
@@ -206,12 +206,17 @@ public static class DefaultPeriodSeeder
 
     private const int OldRegionCells = 5;
 
-    /// <summary>A cópia com o universo e o planeta padrão nos lugares em que faltam; o que já está escrito não muda.</summary>
+    /// <summary>#192: a aldeia agrícola antes da indústria casa tarde e serve antes (fontes em docs/domain/late-marriage.md); o resto do
+    /// costume é o padrão do bloco.</summary>
+    private static JsonObject MarriageOf() => new() { ["Common"] = new JsonObject { ["UsualAgeWomen"] = 25, ["UsualAgeMen"] = 27 } };
+
+    /// <summary>A cópia com o universo, o planeta e o costume do casamento padrão nos lugares em que faltam; o que já está escrito não muda.</summary>
     private static JsonObject WithUniverse(JsonObject stored)
     {
         var full = stored.DeepClone().AsObject();
         if (!full.ContainsKey(CosmosKey)) full[CosmosKey] = new JsonObject();
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
+        if (!full.ContainsKey("Marriage")) full["Marriage"] = MarriageOf(); // #192
         return full;
     }
 
@@ -427,6 +432,7 @@ public static class DefaultPeriodSeeder
             },
             // Aparência herdada dos pais (#46 fatia 2, ADR-0032): os mundos criados pelo menu já nascem com genes de aparência.
             ["Appearance"] = new JsonObject { ["Heritability"] = 0.6 },
+            ["Marriage"] = MarriageOf(),
             ["MaxLongevityYears"] = 90,
             ["LifeTableBrackets"] = new JsonArray(
                 new JsonObject { ["MinAgeYears"] = 0, ["MaxAgeYears"] = 1, ["BaseAnnualMortality"] = 0.08 },

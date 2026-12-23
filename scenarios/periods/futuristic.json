@@ -30,6 +30,7 @@
       "Y": 5
     }
   ],
+  "Marriage": { "Common": { "UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null } },
   "InitialPopulation": 100,
   "Culture": 1,
   "VillageX": 5,

@@ -212,14 +212,17 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
-    /// <summary>#688: todo mundo do menu tem o universo padrão; o preset gravado antes dele ganha uma versão nova, com o resto intacto.</summary>
-    [Fact]
-    public void SeedIfEmpty_gives_every_preset_the_universe_and_upgrades_a_stored_one_without_it()
+    /// <summary>#688 e #192: todo mundo do menu tem o universo padrão e o costume do casamento da época dele; o preset gravado antes de um
+    /// deles ganha uma versão nova, com o resto intacto.</summary>
+    [Theory]
+    [InlineData("Cosmos")]
+    [InlineData("Marriage")]
+    public void SeedIfEmpty_gives_every_preset_the_universe_and_upgrades_a_stored_one_without_it(string block)
     {
-        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)!["Cosmos"]));
+        Assert.All(SeededPayloads(), json => Assert.NotNull(JsonNode.Parse(json)![block]));
         var (repository, _) = EmptyRepository();
         var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(FirstPresetId()))!.AsObject();
-        old.Remove("Cosmos");
+        old.Remove(block);
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
         {
             PeriodId = FirstPresetId(),
@@ -235,7 +238,7 @@ public class DefaultPeriodSeederTests
         var latest = repository.FindLatestVersion(FirstPresetId())!;
         Assert.Equal(2, latest.Version);
         var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
-        Assert.True(upgraded.Remove("Cosmos"));
+        Assert.True(upgraded.Remove(block));
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 

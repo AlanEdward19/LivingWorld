@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Population.Family;
 
@@ -219,13 +220,14 @@ public class MarriageCustomTests
     }
 
     /// <summary>A feira de contratar sobre a mesma vila, com jovens sem trabalho em casas cheias e casas com moeda.</summary>
-    private static (WorldState World, Sink Sink) Fair(bool off)
+    private static (WorldState World, Sink Sink) Fair(bool off, Action<WorldState>? before = null)
     {
         var world = World(off: off);
         var homes = Homes(world);
         foreach (var home in homes) world.FindNpc(home.Head)!.CreditWallet(new Money(50_000));
         for (int i = 0; i < 12; i++) Person(world, i % 2 == 0 ? Sex.Female : Sex.Male, 16 + i % 5, homes[i % 3]);
         world.CurrentDate = world.CurrentDate.AddYears(1);
+        before?.Invoke(world);
         var sink = new Sink();
         new ServiceSystem().Tick(world, Ctx(world, sink));
         return (world, sink);
@@ -242,6 +244,46 @@ public class MarriageCustomTests
         Assert.Equal(WorldSnapshot.Serialize(world), WorldSnapshot.Serialize(Fair(off: false).World)); // determinístico
         var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
         Assert.Equal(WorldSnapshot.Serialize(world), WorldSnapshot.Serialize(reopened));
+    }
+
+    [Fact]
+    public void A_culture_without_service_reopens_without_service()
+    {
+        var world = World(new MarriageCustom { Service = null });
+        string json = WorldSnapshot.Serialize(world);
+        var reopened = WorldSnapshot.Deserialize(json);
+
+        Assert.Null(reopened.FamilyRules.Marriage!.Common.Service);
+        Assert.Equal(json, WorldSnapshot.Serialize(reopened));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Null(PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)).FamilyRules.Marriage!.Common.Service);
+    }
+
+    [Fact]
+    public void The_character_of_a_player_is_not_sent_to_serve_even_while_nobody_drives_it()
+    {
+        var (world, _) = Fair(off: false);
+        var sent = world.Npcs.First(n => n.Service is not null).Id;
+        var (again, sink) = Fair(off: false, before: w => w.FindNpc(sent)!.MarkPlayerCharacter("jogador"));
+
+        Assert.Null(again.FindNpc(sent)!.ControllerId);
+        Assert.Null(again.FindNpc(sent)!.Service);
+        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.ServiceBegan); // os outros foram
+    }
+
+    [Fact]
+    public void Who_dies_serving_gets_the_wages_settled_and_serves_no_more()
+    {
+        var world = World();
+        var homes = Homes(world);
+        var youth = Person(world, Sex.Male, 18, homes[0]);
+        world.FindNpc(homes[1].Head)!.CreditWallet(new Money(50_000));
+        ServiceSystem.Begin(world, Ctx(world), youth, homes[1], world.FindNpc(homes[1].Head)!);
+        var sink = new Sink();
+        LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world, sink), youth, WorldEventKind.Death);
+
+        Assert.Null(youth.Service);
+        Assert.EndsWith("|morte", Assert.Single(sink.Events, e => e.Kind == WorldEventKind.ServiceEnded).Payload);
     }
 
     [Fact]
@@ -274,7 +316,8 @@ public class MarriageCustomTests
     public void The_scenario_declares_the_custom_of_each_culture_or_none()
     {
         var rules = ScenarioRunner.DefaultFamilyRules;
-        Assert.Same(rules, MarriageScenarioBlock.Apply("{}", rules).Value);
+        Assert.NotNull(rules.Marriage);
+        Assert.Null(MarriageScenarioBlock.Apply("{}", rules).Value!.Marriage); // costume é de cada época: ninguém o herda sem declarar
         Assert.Null(MarriageScenarioBlock.Apply("""{"Marriage": {"Enabled": false}}""", rules).Value!.Marriage);
         var custom = MarriageScenarioBlock.Apply(
             """{"Marriage": {"Common": {"UsualAgeWomen": 20}, "Cultures": [{"Culture": 2, "OwnHome": false, "Service": null}]}}""", rules).Value!.Marriage!;

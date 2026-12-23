@@ -441,7 +441,7 @@ public enum WorldEventKind
     ServiceBegan,
 
     /// <summary>#192: o serviço acabou — payload: <c>jovemId|casaId|anosDeServiço|motivo</c> (motivo: casou, idade, voltou, gravidez,
-    /// sem-paga, casa-acabou, mudanca, partiu).</summary>
+    /// sem-paga, casa-acabou, mudanca, partiu, morte).</summary>
     ServiceEnded,
 
     /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>

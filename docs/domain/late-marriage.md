@@ -29,13 +29,16 @@ possa pagar. Entre as que podem, escolhe pela precisão e pelo afeto a quem mand
 - Contrato de um ano: enquanto vale, não namora. Na virada recebe a soldada e decide se fica preso mais um ano ou se dá aviso,
   o que faz quando já juntou metade do que montar casa pede.
 - Volta para a casa de origem (ou a de um parente) se a casa acaba, muda de cidade ou não paga, se engravida, se os irmãos
-  pequenos ficaram sós, ou aos `LeaveAge` anos. Quem casa sai da casa dele, não da do patrão.
+  pequenos ficaram sós, ou aos `LeaveAge` anos. Quem casa sai da casa dele, não da do patrão. Quem morre servindo recebe o que
+  lhe devem (vai aos herdeiros). O personagem de um jogador nunca é mandado a servir, nem com o dono ausente.
 - Consequências: menos bocas na casa cheia, braço na casa que falta, irmãos criados separados, moeda para o casamento, laço entre
   as famílias, lembrança de quem serviu e linha no diário.
 
 ## Declarar no cenário
-Bloco opcional; cultura sem costume próprio usa o comum, e erro cita o campo. `"Service": null` = os jovens ficam em casa;
-`"OwnHome": false` = o casal mora com os pais; `"Enabled": false` = sem costume nenhum.
+O costume é de cada época e lugar: **sem o bloco, o mundo não tem costume nenhum**. No bloco declarado, o campo ausente fica com o
+valor do noroeste europeu; cultura sem costume próprio usa o comum; erro cita o campo. `"Service": null` = os jovens ficam em casa;
+`"OwnHome": false` = o casal mora com os pais. Pacotes também podem mexer nele. Exemplos e fontes por época:
+[marriage-by-period.md](marriage-by-period.md).
 
 ```json
 "Marriage": {
