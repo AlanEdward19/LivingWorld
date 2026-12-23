@@ -11,6 +11,7 @@ using LivingWorld.Simulation.History.Books;
 using LivingWorld.Simulation.History.Causality;
 using LivingWorld.Simulation.History.Queries;
 using LivingWorld.Simulation.History.Trajectory;
+using LivingWorld.Simulation.Narrative;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Simulation.Population.Naming;
 using LivingWorld.Simulation.Scenarios;
@@ -320,6 +321,11 @@ public class SocietyTrajectoryTests
     [InlineData(WorldEventKind.OutbreakStarted, "0|1|x", false)] // a doença 0 não é a pessoa 0
     [InlineData(WorldEventKind.OutbreakEnded, "0|x|5", false)]
     [InlineData(WorldEventKind.Evicted, "0|3", false)] // nem a casa 0
+    [InlineData(WorldEventKind.AsteroidImpact, "0|12|300|250", false)] // nem o impacto 0
+    [InlineData(WorldEventKind.GridFailure, "0|600|40", false)]
+    [InlineData(WorldEventKind.WorldEnded, "0|impact", false)]
+    [InlineData(WorldEventKind.SkySign, "0|Comet|400", false)]
+    [InlineData(WorldEventKind.WindStorm, "0|3", false)] // nem a força do vento
     [InlineData(WorldEventKind.Birth, "9|0|1", false)] // ninhada
     [InlineData(WorldEventKind.Birth, "9|0", false)] // muda
     [InlineData(WorldEventKind.Starvation, "0", false)] // o bicho 0 morreu; a pessoa 0 está viva
@@ -336,6 +342,25 @@ public class SocietyTrajectoryTests
         s.World.AddFact(fact);
         CanonSlotManager.Admit(s.Daughter, new ReportState(s.World.NextReportIdAndAdvance(), fact.Id, s.Daughter.Id, TransmissionMediumType.OralTradition, 0, 0.9, 5, 5), s.World.HistoryRules, 5);
         Assert.Equal(told, SocietyTaleQuery.Of(s.World, s.Daughter.Id).Value!.Count == 1);
+        Assert.Equal(told, NpcBiographyQuery.Timeline(s.World, s.Founder.Id).Value!.Any(f => f.Id == fact.Id)); // e a biografia dela também não
+    }
+
+    /// <summary>Todo tipo que pesa o bastante para virar fato tem dono conhecido: ou o registro começa pela pessoa (esta lista), ou começa por outro número
+    /// (<see cref="FactPeople"/>). Tipo novo com peso reprova aqui até alguém dizer qual dos dois é.</summary>
+    [Fact]
+    public void Every_kind_heavy_enough_to_become_a_fact_says_whose_number_comes_first()
+    {
+        WorldEventKind[] person =
+        [
+            WorldEventKind.Birth, WorldEventKind.Death, WorldEventKind.Starvation, WorldEventKind.Dehydration, WorldEventKind.Exhaustion, WorldEventKind.Disease,
+            WorldEventKind.Accident, WorldEventKind.OldAge, WorldEventKind.MaternalDeath, WorldEventKind.StillBirth, WorldEventKind.Homicide, WorldEventKind.Executed,
+            WorldEventKind.PresumedDead, WorldEventKind.PlayerDisappeared, WorldEventKind.DisappearedFound, WorldEventKind.Returned, WorldEventKind.Banished,
+            WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.Marriage, WorldEventKind.CourtshipSucceeded, WorldEventKind.ChildAbandoned,
+            WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded, WorldEventKind.SexualAssault, WorldEventKind.PossessionExpelled, WorldEventKind.PossessionConcluded,
+            WorldEventKind.CompensatingCorrection, // gravada pela operação, já com as pessoas do fato corrigido
+        ];
+        var heavy = Enum.GetValues<WorldEventKind>().Where(k => SignificanceCalculator.CanMeetThreshold(k, HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }));
+        Assert.All(heavy, k => Assert.True(person.Contains(k) != FactPeople.StartsWithAnotherNumber(k), $"{k}: o registro começa pelo número de quem?"));
     }
 
     [Fact]

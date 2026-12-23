@@ -6,8 +6,8 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.History.Trajectory;
 
 /// <summary>O fato fala mesmo das pessoas que ele cita? O registro lê o primeiro número do evento como o de uma pessoa, e nem sempre é:
-/// no surto é o da doença (#970), no despejo o da casa (#969), na oficina o dela, e bicho e planta têm conta própria (#856). O lugar do
-/// fato é o da pessoa citada, então nesses a cidade também está errada. O fato que a origem gravar com a
+/// no surto é o da doença (#970), no despejo o da casa (#969), no asteroide o do acontecimento, na oficina o dela, e bicho e planta têm conta
+/// própria (#856). O lugar do fato é o da pessoa citada, então nesses a cidade também está errada. O fato que a origem gravar com a
 /// pessoa certa, ou sem pessoa, passa.</summary>
 public static class FactPeople
 {
@@ -15,8 +15,7 @@ public static class FactPeople
     {
         switch (fact.Kind)
         {
-            case WorldEventKind.OutbreakStarted or WorldEventKind.OutbreakEnded or WorldEventKind.Evicted
-                or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt:
+            case var kind when StartsWithAnotherNumber(kind):
                 var fields = fact.Payload.Split('|');
                 return fact.Participants is not [var only] || !long.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out long number)
                     || only.Value != number || (fact.Kind == WorldEventKind.OutbreakStarted && fields.Length > 1 && fields[1] == fields[0]);
@@ -32,4 +31,23 @@ public static class FactPeople
                 return true;
         }
     }
+
+    /// <summary>Os tipos cujo registro começa por um número que não é de pessoa: doença, casa, oficina, dinheiro, empréstimo, espólio, obra, prédio,
+    /// planta, luta, livro, relato, uso de poder, vento ou acontecimento do céu. Tipo novo que comece assim entra aqui.</summary>
+    internal static bool StartsWithAnotherNumber(WorldEventKind kind) => kind is
+        WorldEventKind.OutbreakStarted or WorldEventKind.OutbreakEnded
+        or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure or WorldEventKind.WorldEnded or WorldEventKind.WindStorm
+        or WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.AuthoredImmigration
+        or WorldEventKind.ProfitDrawn or WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt or WorldEventKind.AuthoredWorkplaceFounded
+        or WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed
+        or WorldEventKind.LoanGranted or WorldEventKind.LoanRepaid or WorldEventKind.LoanDefaulted
+        or WorldEventKind.LeavingsLeft or WorldEventKind.LeavingsCollected
+        or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone
+        or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned
+        or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkMaterialShort or WorldEventKind.WorkWeatherLost
+        or WorldEventKind.StructureDamaged or WorldEventKind.PlantMatured
+        or WorldEventKind.CombatEncounterStarted or WorldEventKind.CombatRound
+        or WorldEventKind.FactRecorded or WorldEventKind.ReportConverted or WorldEventKind.BookLost or WorldEventKind.BookRediscovered
+        or WorldEventKind.ExtraordinaryUseAttempted or WorldEventKind.ExtraordinaryUseFailed or WorldEventKind.ExtraordinaryFailureApplied
+        or WorldEventKind.ExtraordinaryConstructCreated or WorldEventKind.ExtraordinaryConstructDamaged or WorldEventKind.ExtraordinaryConstructRemoved;
 }
