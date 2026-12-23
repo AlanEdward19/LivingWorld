@@ -91,12 +91,13 @@ internal sealed class MultiverseHost : IDisposable
         }
     }
 
-    /// <summary>O mesmo laço, esperando o que o serviço pediu ao mundo aberto que espere (a colisão da #691), como o laço de verdade.</summary>
-    public void LiveWaiting(int days, Action? eachDay = null)
+    /// <summary>O mesmo laço, esperando o que o serviço pediu ao mundo aberto que espere (a colisão da #691), como o laço de verdade.
+    /// Sem <paramref name="paced"/>, só a última hora do dia espera a fatia: as outras só mudam o ritmo.</summary>
+    public void LiveWaiting(int days, Action? eachDay = null, bool paced = false)
     {
         for (int h = 0; h < days * Day; h++)
         {
-            while (Library.Waits!()) Thread.Sleep(1);
+            while (Library.Waits!() && (paced || World.CurrentDate.TotalHours % Day == Day - 1)) Thread.Sleep(1);
             Host.Clock.Tick(World);
             WaitCollision();
             if (World.CurrentDate.TotalHours % Day != 0) continue;

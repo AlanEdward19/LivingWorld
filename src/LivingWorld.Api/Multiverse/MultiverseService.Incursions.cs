@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
@@ -203,14 +204,25 @@ public sealed partial class MultiverseService
         if (!Monitor.IsEntered(_library.Gate)) _slicing.Wait();
     }
 
-    /// <summary>O mundo aberto não passa à frente da fatia: a cada hora dele, a parte dela que cabe a essa hora já foi vivida. A espera, se houver, vem em 24 pedaços pequenos, e não
-    /// toda na meia-noite. Só regula o passo: o que o parado viveu chega ao registro na virada do dia, seja qual for a máquina.</summary>
+    /// <summary>O mundo aberto anda mais devagar enquanto a fatia vive ao lado, e nunca trava: cada hora dele dura ao menos a parte do que a fatia ainda deve levar, entre
+    /// <see cref="HourMinMs"/> e <see cref="HourMaxMs"/>. Só a última hora do dia espera o que sobrar. Só regula o passo: o que o parado viveu chega ao registro na virada do dia,
+    /// seja qual for a máquina.</summary>
     private bool Behind(WorldState world)
     {
         if (!Slicing) return false;
-        long hours = world.Calendar.HoursPerDay, hour = world.CurrentDate.TotalHours % hours;
-        return hour == hours - 1 || Interlocked.Read(ref _sliceLived) < _sliceDays * hour;
+        long hours = world.Calendar.HoursPerDay, total = world.CurrentDate.TotalHours, hour = total % hours;
+        if (hour == hours - 1) return true;
+        if (_hourOpen == total) return false;
+        double spent = Stopwatch.GetElapsedTime(_sliceBegan).TotalMilliseconds, lived = Interlocked.Read(ref _sliceLived) / (double)Math.Max(1, _sliceDays * hours);
+        double left = Math.Max(_sliceTookMs, lived > 0 ? spent / lived : 0) - spent;
+        if (Stopwatch.GetElapsedTime(_openedAt).TotalMilliseconds < Math.Clamp(left / (hours - 1 - hour), HourMinMs, HourMaxMs)) return true;
+        (_hourOpen, _openedAt) = (total, Stopwatch.GetTimestamp());
+        return false;
     }
+
+    private const double HourMinMs = 40, HourMaxMs = 160; // quanto uma hora do mundo aberto dura, no mínimo, com uma fatia ao lado: abaixo do que se sente como travada
+    private double _sliceTookMs = 2500; // quanto levou a última fatia; a primeira, sem medida, conta como longa
+    private long _sliceBegan, _openedAt, _hourOpen;
 
     private static bool LastHour(WorldState world) => world.CurrentDate.TotalHours % world.Calendar.HoursPerDay == world.Calendar.HoursPerDay - 1;
 
@@ -222,6 +234,7 @@ public sealed partial class MultiverseService
         _slice = null;
         _sliceTo.Clear();
         foreach (var (universe, to) in slices) _sliceTo[universe] = to;
+        (_sliceBegan, _hourOpen) = (_openedAt = Stopwatch.GetTimestamp(), -1);
         _slicing = Task.Factory.StartNew(() =>
         {
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
@@ -241,7 +254,10 @@ public sealed partial class MultiverseService
             finally
             {
                 lock (_library.Gate)
+                {
                     foreach (var (universe, _) in slices.Skip(lived)) _sliceTo.Remove(universe);
+                    _sliceTookMs = Math.Max(Stopwatch.GetElapsedTime(_sliceBegan).TotalMilliseconds, _sliceTookMs * 0.8); // desce devagar: uma fatia curta não encurta a próxima
+                }
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }

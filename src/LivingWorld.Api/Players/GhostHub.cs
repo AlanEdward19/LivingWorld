@@ -50,7 +50,7 @@ public sealed class GhostHub
             channel.Body = body?.Id.Value ?? -1;
             if (now == channel.Now && (same || now is null)) continue;
             channel.Now = now;
-            channel.Push(now is null ? new GhostMessage("gone") : Of(world, names?.For(world.PeriodId), body!, now));
+            channel.Push(now is null ? new GhostMessage("gone") : Of(world, names?.For(world), body!, now));
         }
     }
 

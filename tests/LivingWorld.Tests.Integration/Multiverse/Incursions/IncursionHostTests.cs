@@ -490,7 +490,6 @@ public class IncursionHostTests
         long deadline = ordered.DeadlineMs;
         Assert.True(ordered.Owing);
         Assert.Equal(20, ordered.DaysLeft); // 60 devidos, 2 podem esperar: 4 por dia contra 1 do relógio
-        Assert.False(host.Library.Waits!()); // o mundo aberto segue enquanto o outro vive
         host.LiveWaiting(10);
         var view = Only(host);
         Assert.Equal(("overlap", (long?)null), (view.Stage, view.EndedMs));
@@ -558,16 +557,53 @@ public class IncursionHostTests
     [Trait("Speed", "Slow")]
     public void Slices_beside_the_open_world_tell_the_same_story_every_time()
     {
-        static string Tell()
+        static string Tell(bool paced)
         {
             using var host = new MultiverseHost(rules: Owing(perDay: 30));
             var line = Forgotten(host, 40);
             Ordered(host, with: line);
-            host.LiveWaiting(9, () => host.Service.Universes()); // olhar o registro no meio não muda nada
+            host.LiveWaiting(9, () => host.Service.Universes(), paced); // olhar o registro no meio não muda nada
             var view = Only(host);
             return $"{view.OutcomeKind} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)} {string.Join(',', host.Service.Universes().Select(u => $"{u.Seed}:{u.SimulatedToMs}:{u.Ended?.Dead}"))}";
         }
-        Assert.Equal(Tell(), Tell());
+        Assert.Equal(Tell(paced: false), Tell(paced: true)); // a espera de cada hora muda só o ritmo
+    }
+
+    /// <summary>O outro universo parou de andar: o aberto segue hora a hora, mais devagar, e só a última hora do dia espera por ele.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Open_world_goes_on_hour_by_hour_beside_a_stuck_slice_and_only_the_last_hour_waits()
+    {
+        using var host = new MultiverseHost(rules: Owing(perDay: 4));
+        var line = Forgotten(host, 60);
+        Ordered(host, with: line);
+        host.LiveWaiting(1);
+        host.Service.Remove(Guid.NewGuid()); // a fatia de hoje acaba antes
+        lock (host.Library.Gate) // com o portão preso, a fatia de amanhã não abre o outro universo
+        {
+            while (host.World.CurrentDate.TotalHours % MultiverseHost.Day != 0) Hour();
+            for (int hour = 0; hour < MultiverseHost.Day - 1; hour++) Hour();
+            var still = System.Diagnostics.Stopwatch.StartNew();
+            while (still.ElapsedMilliseconds < 400)
+            {
+                Assert.True(host.Library.Waits!(), "a última hora passou à frente da fatia");
+                Thread.Sleep(5);
+            }
+        }
+        host.Service.Remove(Guid.NewGuid());
+        Assert.False(host.Library.Waits!());
+        host.LiveWaiting(1);
+
+        void Hour()
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (host.Library.Waits!())
+            {
+                Assert.True(waited.ElapsedMilliseconds < 5000, "o mundo aberto ficou preso à fatia");
+                Thread.Sleep(1);
+            }
+            host.Host.Clock.Tick(host.World);
+        }
     }
 
     // --- salvar no meio e determinismo ---
