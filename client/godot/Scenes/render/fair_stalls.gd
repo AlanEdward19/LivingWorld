@@ -66,7 +66,7 @@ static func place(stall: Dictionary) -> Transform3D:
 	if Grid.hilly(): # #308: a mesa fica de nível, no ponto mais baixo do chão dela: nenhum pé no ar
 		var low := INF
 		for corner in [Vector3(-WIDTH_M / 2.0, 0, GAP_M), Vector3(WIDTH_M / 2.0, 0, GAP_M), Vector3(-WIDTH_M / 2.0, 0, GAP_M + DEPTH_M), Vector3(WIDTH_M / 2.0, 0, GAP_M + DEPTH_M)]:
-			var at := foot + turned * corner
+			var at: Vector3 = foot + turned * corner
 			low = minf(low, Grid.lift_at(at.x, at.z))
 		foot.y = low
 	return Transform3D(turned, foot)
