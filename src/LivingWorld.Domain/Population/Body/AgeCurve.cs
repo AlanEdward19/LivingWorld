@@ -36,6 +36,21 @@ public sealed record AgeCurve(IReadOnlyList<AgePoint> Points)
         return max;
     }
 
+    /// <summary>Primeira idade em que a curva passa de <paramref name="value"/> (curva que não cai); infinito se nunca passa.</summary>
+    public double AgeAbove(double value)
+    {
+        if (Points.Count == 0) return double.PositiveInfinity;
+        if (Points[0].Value > value) return Points[0].Age;
+        for (int i = 1; i < Points.Count; i++)
+        {
+            var hi = Points[i];
+            if (hi.Value <= value) continue;
+            var lo = Points[i - 1];
+            return lo.Age + (hi.Age - lo.Age) * (value - lo.Value) / (hi.Value - lo.Value);
+        }
+        return double.PositiveInfinity;
+    }
+
     public bool IsAscendingInAge()
     {
         for (int i = 1; i < Points.Count; i++)

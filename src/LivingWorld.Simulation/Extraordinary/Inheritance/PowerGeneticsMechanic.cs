@@ -79,12 +79,12 @@ public static class PowerGeneticsMechanic
     }
 
     /// <summary>Genótipo do filho na concepção e agenda do início de cada poder que ele vai manifestar.</summary>
-    public static void OnBirth(WorldState world, TickContext ctx, Npc baby, Npc mother, Npc? father, long causeEventId)
+    public static void OnBirth(WorldState world, TickContext ctx, Npc baby, Npc mother, Npc? father, long causeEventId, Npc? identicalTwin = null)
     {
         var layout = PowerGenome.Layout(world.Extraordinary);
         if (layout.Count == 0) return;
         ulong? fatherGenome = father is null ? null : PowerGenome.Of(world, father);
-        baby.SetPowerGenome(PowerGenome.Inherit(layout, PowerGenome.Of(world, mother), fatherGenome, baby.Sex,
+        baby.SetPowerGenome(identicalTwin?.PowerGenome ?? PowerGenome.Inherit(layout, PowerGenome.Of(world, mother), fatherGenome, baby.Sex,
             ctx.StreamFor(PowerGenome.InheritPurpose, baby.Id.Value)));
         var expressed = new List<string>();
         foreach (var locus in layout)

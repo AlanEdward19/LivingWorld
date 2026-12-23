@@ -429,10 +429,26 @@ public static partial class ScenarioRunner
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));
     }
 
-    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks)
+    /// <summary>#161: a cena do golden sem tristeza no cuidado, sem ciclo que falha e sem gêmeos idênticos: o mundo de antes, byte a byte.</summary>
+    public const string ReproductionExtrasOff = "reproduction-extras-off";
+
+    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
-        var (world, clock) = Create(seed);
+        var population = scenario switch
+        {
+            "default" => null,
+            ReproductionExtrasOff => DefaultPopulationRules with { Reproduction = DefaultPopulationRules.Fertility.WithoutPerimenopauseCareAndTwins() },
+            _ => throw new ArgumentException($"cena desconhecida: {scenario}"),
+        };
+        var (world, clock) = Create(seed, populationRules: population);
         clock.Run(world, ticks);
+        if (population is not null)
+        {
+            // as regras fazem parte do estado: volta a elas o texto do cenário padrão para comparar só o que aconteceu no mundo
+            var state = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+            state[nameof(WorldState.PopulationRules)]!.AsObject().Remove(nameof(PopulationRules.Reproduction));
+            world = WorldSnapshot.Deserialize(state.ToJsonString());
+        }
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }
 }

@@ -42,7 +42,8 @@ public class HormonesTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    internal static WorldState World(ReproductionRules? reproduction = null, UnionRules? unions = null, ulong seed = 7)
+    internal static WorldState World(ReproductionRules? reproduction = null, UnionRules? unions = null, ulong seed = 7,
+        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null)
     {
         var family = ScenarioRunner.DefaultFamilyRules with
         {
@@ -56,7 +57,7 @@ public class HormonesTests
         var world = new WorldState(
             Calendar, seed, ScenarioRunner.DefaultMap(seed), ScenarioRunner.DefaultPopulationCatalog, population,
             ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
-            economyRules: ScenarioRunner.DefaultEconomyRules, familyRules: family);
+            economyRules: ScenarioRunner.DefaultEconomyRules, familyRules: family, extraordinary: extraordinary);
         world.CurrentDate = WorldDate.Epoch(Calendar).AddYears(80);
         world.AdvanceNpcIdTo(1); // id 0 não é pessoa para a vida interior
         return world;

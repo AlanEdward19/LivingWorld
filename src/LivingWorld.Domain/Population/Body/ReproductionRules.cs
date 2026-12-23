@@ -39,6 +39,17 @@ public sealed record ReproductionRules(
     /// <summary>Gancho da contracepção: só age se uma tecnologia da categoria existir no mundo (AD-139).</summary>
     public ContraceptionRules Contraception { get; init; } = ContraceptionRules.Default;
 
+    /// <summary>#161: os gêmeos do mesmo óvulo (<see cref="MonozygoticTwinShare"/> dos gêmeos) têm o mesmo genótipo. Desligado, só o
+    /// mesmo sexo, como antes.</summary>
+    public bool IdenticalTwinsShareGenome { get; init; } = true;
+
+    /// <summary>As regras do corpo reprodutivo sem o que a #161 trouxe (tristeza no cuidado, ciclo que falha, genótipo de gêmeos).</summary>
+    public ReproductionRules WithoutPerimenopauseCareAndTwins() => this with
+    {
+        IdenticalTwinsShareGenome = false,
+        Endocrine = Endocrine with { PostpartumCareWithdrawal = 0, PerimenopauseYears = 0 },
+    };
+
     public static ReproductionRules Default { get; } = new(
         // pico ~0,2 por ciclo aos 20–29 (Bongaarts: fecundabilidade efetiva ~0,2), subfecundidade na adolescência
         FemaleMonthlyFecundability: AgeCurve.Of((12, 0), (14, 0.03), (16, 0.09), (18, 0.15), (20, 0.19), (25, 0.20), (30, 0.18),
@@ -73,7 +84,8 @@ public sealed record ReproductionRules(
     /// <summary>Fecundabilidade de um ciclo: zero se a mulher já é estéril na idade (sorteio fixo por mulher,
     /// <paramref name="sterilityDraw"/> em [0,1)).</summary>
     public double FemaleCycleFecundability(double ageYears, double sterilityDraw) =>
-        sterilityDraw < FemaleSterileFraction.At(ageYears) ? 0.0 : FemaleMonthlyFecundability.At(ageYears);
+        sterilityDraw < FemaleSterileFraction.At(ageYears) ? 0.0
+            : FemaleMonthlyFecundability.At(Endocrine.Perimenopause ? Math.Min(ageYears, Endocrine.PerimenopauseFecundabilityAge) : ageYears);
 
     /// <summary>Fator relativo (0..1) para a atração por idade no cortejo: fertilidade da idade, por sexo.</summary>
     public double RelativeFertility(Sex sex, double ageYears)
