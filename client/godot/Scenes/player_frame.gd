@@ -748,6 +748,7 @@ func _floor_band() -> float:
 	return maxf(floor_label.size.y, floor_label.get_combined_minimum_size().y) + GAP
 
 
+var power_panel: Control = null ## #692: energia, forma e atalhos (`Scenes/power/power_hud.gd`); nulo sem poder no corpo
 var toasts: Control = null ## #543: os avisos do app (toasts.gd); no modo jogador moram à direita do cartão, logo acima da faixa de teclas
 var _toast_view := Vector2.ZERO
 
@@ -755,6 +756,8 @@ var _toast_view := Vector2.ZERO
 ## #543: a área dos avisos no modo jogador: à direita do cartão (nunca sobre ele), acima da faixa de teclas (nunca sobre ela) e abaixo da
 ## dica do E (nunca no miolo da tela). Só mexe quando a tela, a altura da faixa ou o lugar (o app o troca ao sair do modo jogador) mudam.
 func place_toasts() -> void:
+	if power_panel != null: # #692: o painel de poderes mora no canto de baixo à direita, acima da faixa de teclas
+		power_panel.bottom_right = Vector2(size.x - EDGE, size.y - HINTS_BOTTOM - _hints_height() - GAP - _floor_band())
 	if toasts == null or not is_instance_valid(toasts):
 		return
 	var view := size
@@ -762,6 +765,8 @@ func place_toasts() -> void:
 	var left := EDGE + CARD_W + EDGE
 	var right := view.x - EDGE
 	var bottom := view.y - HINTS_BOTTOM - hints_h - GAP - _floor_band() # #595: e acima do rótulo do andar, quando a casa tem mais de um
+	if power_panel != null and power_panel.visible: # #692: os avisos ficam ao lado do painel de poderes
+		right = minf(right, power_panel.panel_rect().position.x - GAP)
 	var top := view.y * BELOW_MIDDLE + PROMPT_BAND
 	if return_panel != null and return_panel.visible: # o painel da volta (no alto, centrado) desce até a faixa: os avisos vão para o lado mais largo dele
 		var panel := return_panel.get_global_rect()
@@ -797,6 +802,8 @@ func hud_layout() -> Dictionary:
 		var node: Control = named[key]
 		if node != null and node.is_visible_in_tree() and node.size.x > 0.0 and String(node.get("text") if "text" in node else "x") != "":
 			out[key] = node.get_global_rect()
+	if power_panel != null and power_panel.is_visible_in_tree():
+		out["powers"] = power_panel.panel_rect()
 	if toasts != null and is_instance_valid(toasts) and toasts.is_visible_in_tree():
 		var i := 0
 		for child in toasts.get_children():
