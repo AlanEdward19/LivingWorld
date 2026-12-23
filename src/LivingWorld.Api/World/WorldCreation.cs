@@ -45,7 +45,7 @@ public static class WorldCreation
         if (!packed.IsSuccess) return (400, packed.Error!, null);
         string periodId = request.PeriodId?.Trim() ?? "";
         var result = packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, progress: progress,
-            names: own => DeclaredNames.Of(PresentationNames.From(own), names.For(periodId)))); // #732
+            names: names.OwnOf(periodId)));
         if (!result.IsSuccess) return (400, result.Error!, null);
 
         var (world, clock) = result.Value!;

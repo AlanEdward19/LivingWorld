@@ -72,6 +72,9 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
         }
     }
 
+    /// <summary>#732: o que o mundo novo guarda: os nomes que o cenário dele declara e este período não. Toda carga que cria um mundo do jogo passa isto.</summary>
+    public Func<PeriodCatalog, WorldNames?> OwnOf(string periodId) => own => DeclaredNames.Of(PresentationNames.From(own), For(periodId));
+
     public PresentationNames For(string periodId)
     {
         lock (_gate)

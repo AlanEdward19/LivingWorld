@@ -30,6 +30,9 @@ nome: ela lê os nomes do período no banco, não os do mundo aberto.
 4. O mundo reaberto mantém os nomes sem o pacote e sem o período; mundo salvo antes desta mudança abre como era.
 5. O nome trocado vale sobre o do período, e o feminino acompanha.
 6. Pacote desconhecido no catálogo dá 400; sem `packs`, a resposta é a de hoje.
+7. O universo próprio (`POST /multiverse/universes`) nasce com os mesmos nomes que o mundo da tela Novo mundo.
+8. Nome com mais de 60 caracteres, quebra de linha ou caractere de controle é recusado com o motivo (`CatalogName`).
+9. Pacote recusado, ao trocar de lugar ou ao marcar, deixa os nomes do lugar sem ele; a tela nunca fica em "Carregando…".
 
 ## Dado guardado e desempenho
 

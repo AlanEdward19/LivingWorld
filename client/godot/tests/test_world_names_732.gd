@@ -13,6 +13,17 @@ const NAMES := {"professions": {"91": "Faroleiro"}, "professionsFemale": {"91": 
 	"locationTypes": {"77": "Casa do farol"}, "resources": {"78": "Azeite"}, "buildingTypes": {"9": "Farol"}}
 
 
+## O transporte que segura a resposta do catálogo até o teste soltar.
+class SlowCatalog extends "res://tests/fake_transport.gd":
+	signal released
+	var held := ""
+
+	func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
+		if held != "" and path.ends_with(held):
+			await released
+		return super(method, path, body, extra_headers)
+
+
 func _app(period: String, names: Variant) -> Node:
 	var helper = EconomyTest.new()
 	var transport = helper._app_transport()
@@ -95,4 +106,29 @@ func test_a_pack_refused_by_the_new_place_leaves_the_names_of_that_place() -> vo
 	eq(wizard.professions, {3: "Oleiro"}, "os ofícios são os do lugar escolhido")
 	eq(wizard.wardrobe, "antiga")
 	check("Oleiro" in wizard.period_info.text and not "Carregando" in wizard.period_info.text, "e o texto também: " + wizard.period_info.text)
+	wizard.free()
+
+
+## Marcou o pacote recusado enquanto os nomes do lugar ainda vinham: a resposta boa é descartada, e o assistente pede o lugar de novo sem o pacote.
+func test_a_refused_pack_marked_while_the_place_loads_does_not_leave_it_loading() -> void:
+	var helper = PacksTest.new()
+	helper.tree = tree
+	var wizard: Control = await helper._wizard({"status": 200, "body": [helper._pack("farol")]})
+	var slow := SlowCatalog.new()
+	slow.on("GET /periods/medieval/catalog", func(path: String) -> Dictionary:
+		return {"status": 400, "body": "3 já existe"} if "?packs=" in path else {"status": 200, "body": {"professionIds": [3], "professionNames": {"3": "Oleiro"}}})
+	slow.routes.merge(wizard.api.transport.routes)
+	wizard.api.transport = slow
+	slow.held = "/catalog"
+
+	wizard.select_period("medieval") # sem esperar: os nomes ficam no caminho
+	await tree.process_frame
+	check("Carregando" in wizard.period_info.text, "ainda carregando")
+	slow.held = ""
+	wizard.pack_picker.boxes["farol"].button_pressed = true
+	await tree.process_frame
+	slow.released.emit()
+	await tree.process_frame
+	eq(wizard.professions, {3: "Oleiro"})
+	check("Oleiro" in wizard.period_info.text and not "Carregando" in wizard.period_info.text, wizard.period_info.text)
 	wizard.free()

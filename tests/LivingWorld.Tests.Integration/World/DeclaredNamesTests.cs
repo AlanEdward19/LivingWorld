@@ -1,9 +1,12 @@
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Api.Admin;
 using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Shared;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -116,6 +119,38 @@ public sealed class DeclaredNamesTests : IDisposable
             (resolved.Profession(91), resolved.Skill(41), resolved.LocationType(77), resolved.Profession(1)));
     }
 
+    /// <summary>O universo próprio nasce por outro caminho, com os mesmos nomes; e trocar entre dois mundos com nomes próprios não mistura os de um no outro.</summary>
+    [Fact]
+    public async Task A_universe_of_its_own_created_with_a_pack_keeps_the_names_of_the_pack()
+    {
+        using var server = Server();
+        var client = server.CreateClient();
+        var edited = await Definition(client, 73204);
+        edited["Dynamics"]!["ProfessionBiases"]![0]!["Name"] = "Hortelão";
+        var home = await Create(server, client, edited, Period, null);
+        home.UseMultiverse(new MultiverseRules());
+
+        var foreign = JsonNode.Parse(await Post("/multiverse/universes", new { scenarioJson = (await Definition(client, 73205)).ToJsonString(), name = "Longe", periodId = Period, packIds = new[] { "farol-732" } }))!;
+        await Post("/multiverse/enter", new { universeId = (Guid)foreign["id"]! });
+
+        var away = server.Services.GetRequiredService<WorldHost>().Current;
+        Assert.Equal(73205UL, away.Seed);
+        Assert.Equal("Faroleiro", (string?)JsonNode.Parse(await client.GetStringAsync("/world/info"))!["names"]!["professions"]!["91"]);
+        var resolver = server.Services.GetRequiredService<PresentationNameResolver>();
+        Assert.Equal(("Hortelão", null, "Lavrador", "Faroleiro"),
+            (resolver.For(home).Profession(1), resolver.For(home).Profession(91), resolver.For(away).Profession(1), resolver.For(away).Profession(91)));
+
+        async Task<string> Post(string route, object body)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = JsonContent.Create(body) };
+            request.Headers.Add(AdminEndpoints.TokenHeader, LivingWorldApiFactory.AdminToken);
+            var response = await client.SendAsync(request);
+            string text = await response.Content.ReadAsStringAsync();
+            Assert.True(response.IsSuccessStatusCode, text);
+            return text;
+        }
+    }
+
     [Fact]
     public async Task A_world_that_says_what_its_period_says_keeps_the_snapshot_it_had()
     {
@@ -160,17 +195,49 @@ public sealed class DeclaredNamesTests : IDisposable
             (resolver.For(before).Profession(1), resolver.For(world).Profession(1), resolver.For(before).Profession(1)));
     }
 
+    /// <summary>Um mundo gravado de verdade, em bloco binário, antes de o campo existir.</summary>
+    [Fact]
+    public void A_binary_block_saved_before_the_field_opens_with_its_hash_and_without_names_of_its_own()
+    {
+        string saves = Path.Combine(RepoRoot(), "tests", "fixtures", "saves", "vila-pequena-antes-da-ad421");
+        byte[] block = File.ReadAllBytes(saves + ".lwsnap");
+        Assert.DoesNotContain("DeclaredNames", System.Text.Encoding.Latin1.GetString(block), StringComparison.Ordinal);
+
+        var world = PositionalSnapshot.DecodeFull(block);
+
+        Assert.Null(world.DeclaredNames);
+        Assert.Equal(File.ReadAllLines(saves + ".txt")[1], WorldSnapshot.CanonicalHash(world));
+        Assert.Null(PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)).DeclaredNames);
+    }
+
+    [Fact]
+    public async Task A_world_whose_names_are_too_long_is_refused_with_the_reason()
+    {
+        using var server = Server();
+        var client = server.CreateClient();
+        var scenario = await Definition(client, 73206);
+        scenario["Dynamics"]!["ProfessionBiases"]![0]!["Name"] = new string('a', 61);
+        var created = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Longo", periodId = Period });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, created.StatusCode);
+        Assert.Contains("ProfessionBiases[].Name: até 60 caracteres", await created.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     /// <summary>Biografia, diretório, criador, metas, mapa ao vivo e tick: nenhuma tela pode voltar a ler só o período e perder os nomes do mundo.</summary>
     [Fact]
     public void Every_screen_asks_for_the_names_of_the_world_and_not_of_the_period()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "AGENTS.md"))) dir = dir.Parent;
-        var files = Directory.GetFiles(Path.Combine(dir.FullName, "src", "LivingWorld.Api"), "*.cs", SearchOption.AllDirectories)
+        var files = Directory.GetFiles(Path.Combine(RepoRoot(), "src", "LivingWorld.Api"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")).ToDictionary(f => f, File.ReadAllText);
         var pattern = new System.Text.RegularExpressions.Regex(@"\.For\([^()]*\bPeriodId\b");
         Assert.Empty(files.Where(f => pattern.IsMatch(f.Value)).Select(f => Path.GetFileName(f.Key)));
         Assert.True(files.Values.Sum(text => System.Text.RegularExpressions.Regex.Matches(text, @"(names|resolver|Names\?)\.For\(world").Count) >= 10);
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir!.FullName, "AGENTS.md"))) dir = dir.Parent;
+        return dir.FullName;
     }
 
     [Fact]
