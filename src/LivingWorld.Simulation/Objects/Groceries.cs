@@ -60,8 +60,10 @@ public static class Groceries
     private static GroceryRun? Due(WorldState world, GroceryRules g, Household household, HouseFood house, long ms)
     {
         double days = DaysOf(world, g, household, ms);
-        bool weekly = g.Big.EveryDays > 0 && ms - (house.LastBigMs > 0 ? house.LastBigMs : house.SinceMs) >= (long)(g.Big.EveryDays * DayMs(world)) && days < g.Big.TargetDays - 1;
-        if (days < g.Big.BelowDays || weekly) return g.Big;
+        long untilWeek = (house.LastBigMs > 0 ? house.LastBigMs : house.SinceMs) + (long)(g.Big.EveryDays * DayMs(world)) - ms;
+        bool rhythm = g.Big.EveryDays > 0 && days < g.Big.TargetDays - 1;
+        if (days < g.Big.BelowDays || rhythm && untilWeek <= 0) return g.Big;
+        if (rhythm && untilWeek <= (long)(g.Big.EarlyHours * WorldMillis.PerHour) && FreshRunDue(world, g, household, house, ms)) return g.Big; // #349: já que vai pelo fresco, faz a compra da semana
         if (days < g.TopUp.BelowDays || FreshRunDue(world, g, household, house, ms)) return g.TopUp;
         return null;
     }

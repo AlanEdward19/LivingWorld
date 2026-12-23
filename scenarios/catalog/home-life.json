@@ -1872,7 +1872,7 @@
  },
  "Shopping": {
   "groceries": {"resource": 1, "mealResource": 3, "perMemberPerDay": 3, "locationType": 5,
-   "big": {"belowDays": 2, "targetDays": 8, "everyDays": 7, "stayMin": 40},
+   "big": {"belowDays": 2, "targetDays": 8, "everyDays": 7, "stayMin": 40, "earlyHours": 12},
    "topUp": {"belowDays": 1, "freshBelowDays": 1, "targetDays": 2.5, "freshOnly": true, "stayMin": 15, "minGapDays": 2},
    "walkMin": 10, "slackMin": 30, "minAgeYears": 16, "leaveHungerAbove": 40, "retryMin": 30, "hungryBelow": 45, "firstBelowDays": 1,
    "delivery": {"fee": 8, "hours": 2, "belowDays": 1},

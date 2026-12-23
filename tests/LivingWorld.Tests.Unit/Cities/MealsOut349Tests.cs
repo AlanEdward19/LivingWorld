@@ -425,7 +425,7 @@ public class MealsOut349Tests
     [Fact]
     public void Without_the_blocks_the_snapshot_has_none_of_the_new_fields()
     {
-        string[] fields = ["MealsOut", "MealsOutCoins", "LastMealOutMs", "Lunchboxes", "LunchesBought", "LunchesMissed", "Lunchbox", "FairDay", "FairRuns", "Meal", "Fair", "Held"];
+        string[] fields = ["MealsOut", "MealsOutCoins", "LastMealOutMs", "Lunchboxes", "LunchesBought", "LunchesMissed", "Lunchbox", "FairDay", "FairRuns", "Meal", "Fair", "Held", "EarlyHours", "Stores", "NoBuilding", "MinuteCost", "ShelfWear"];
         string Json(Fortnight f) => WorldSnapshot.Serialize(f.World);
         string before = Json(Live14(11, before: true)), after = Json(Live14(11));
         Assert.All(fields, f => Assert.DoesNotContain($"\"{f}\":", before));
@@ -433,9 +433,57 @@ public class MealsOut349Tests
         Assert.Contains("\"Lunchboxes\":", after);
     }
 
+    /// <summary>O mundo gravado antes da #349 (sem os campos dela no JSON) reabre e se grava igual, byte por byte: o hash canônico é o mesmo e o jogo salvo não é recusado.</summary>
+    [Fact]
+    public void A_world_saved_before_the_issue_reopens_to_the_same_canonical_hash()
+    {
+        var world = Couple(body: false, 7, 11).World;
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        Assert.True(Strip(saved) > 0); // o sandbox entregue os tem
+        string before = saved.ToJsonString();
+        var reopened = WorldSnapshot.Deserialize(before);
+        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(reopened))));
+
+        static int Strip(JsonNode? node)
+        {
+            int removed = 0;
+            if (node is JsonObject o)
+            {
+                foreach (var field in new[] { "EarlyHours", "Stores", "NoBuilding", "MinuteCost", "ShelfWear", "MealsOut", "Lunchbox" }) if (o.Remove(field)) removed++;
+                foreach (var (_, child) in o.ToList()) removed += Strip(child);
+            }
+            else if (node is JsonArray a)
+                foreach (var child in a) removed += Strip(child);
+            return removed;
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ o dado
 
     [Theory]
+    [InlineData(6, 12, true)] // vence em 6 h: já faz a grande
+    [InlineData(20, 12, false)] // ainda falta: só a rápida
+    [InlineData(6, 0, false)] // controle, sem o dado: a rápida agora e a grande logo depois (a casa do Seu Tomás, semente 11, às 19:40 e às 20:05)
+    public void Who_goes_out_for_fresh_food_hours_before_the_weekly_shopping_does_the_weekly_one(int hoursLeft, int earlyHours, bool big)
+    {
+        var (run, home, food) = House(hour: 15, edit: root => SandboxFixtures.Shopping349(root)["groceries"]!["big"]!["earlyHours"] = earlyHours);
+        long now = run.World.CurrentDate.TotalMilliseconds;
+        var rules = Groceries.RulesOf(run.World)!.Groceries!;
+        EmptyPantry(run.World, home);
+        home.Deposit(Food, 20); // três dias de mantimentos, e nada fresco: a rápida é devida
+        food.Lots.Clear();
+        run.World.FoodChanged();
+        Assert.InRange(Groceries.DaysOf(run.World, rules, home, now), rules.Big.BelowDays, rules.Big.TargetDays - 1.01);
+        food.SinceMs = now - (long)(rules.Big.EveryDays * 24 - hoursLeft) * WorldMillis.PerHour;
+        run.Marina.CreditWallet(new Money(500));
+        run.Marina.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, now);
+        SetHunger(run.World, run.Marina, 90);
+        Assert.True(Groceries.Shop(run.World, Ctx(run.World), run.Marina, now));
+        Assert.Equal((big, false), (food.Trip!.Big, food.Trip.Fair));
+    }
+
+    [Theory]
+    [InlineData("groceries.big.earlyHours", 99)]
     [InlineData("groceries.stores[0].walkMin", -1)]
     [InlineData("groceries.stores[0].locationType", 5)]
     [InlineData("groceries.stores[1].fair.targetDays", 1)]
