@@ -1,4 +1,4 @@
-# Posse: disputa de vontade, estranhamento e reação [Estado: AD-197e/197f/197g/197d entregues; ritual #208, saber da pessoa #209]
+# Posse: disputa de vontade, estranhamento e reação [Estado: AD-197e/197f/197g/197d entregues; saber da pessoa #209 entregue; ritual #208]
 
 Decisões do dono (2026-11-23): pelo admin a pessoa vira personagem do jogador e não recusa (posse plena); sem admin ela recusa o
 que vai contra os vínculos **e os valores** dela, "tem que ser mais forte que o controle", cansa, pode ser persuadida, pode
@@ -50,12 +50,22 @@ possessão dentro do jogo, inclusive de um personagem de jogador. ADR-0049.
   recusa a fala inteira e vale a frase do motor; negar um fato também. Com a janela fechada os pensamentos não chamam a LLM.
 - **Dado**: `Players.Possession.Mind` (limiares, frases, palavras; validado na borda). A conversa vive em memória, fora do mundo e do
   save, e some ao soltar ou trocar de corpo: o hash é o mesmo com e sem conversa.
+- **Com o saber da pessoa (#209)**, ela diz que tem família, mas só diz o nome que quem a possui já aprendeu.
+
+## Saber da pessoa (#209) — `PossessorLore`, dado `Players.Possession.Knowledge`
+- **Sem o bloco**, nada muda (hash e ofertas iguais). Com ele, quem possui (jogador ou outra vontade) não sabe os **nomes** de
+  quem o corpo conhece, a **casa** nem o **ofício**; o personagem do próprio jogador sabe tudo. O que falta não se lê: a oferta
+  diz "alguém que Marina conhece" (`unnamed`), as metas e o guia não mandam para casa, "trabalhar" some.
+- **A lacuna é uma escolha errada declarada**: o nome na conversa (`name:<id>`, com `NameChoices` nomes de verdade), a porta
+  ("entrar como quem mora aqui" ou tocar a campainha da própria casa), o serviço no trabalho (`make`, um produto entre as
+  receitas do mundo). Pesa `NameDeviation`, `HomeDeviation`, `CraftDeviation` no mesmo estranhamento; quem foi chamado pelo
+  nome errado sempre repara. A certa não pesa: quem imita bem não levanta suspeita.
+- **Aprende-se** errando (a pessoa corrige), estando em casa e persuadindo (a pessoa que cede lembra casa, ofício ou um nome).
+  O que cada jogador sabe de cada corpo fica em `PossessionLedger.Lore`; só comando aceito ensina (replay igual).
 
 ## Fora desta fatia (issues)
 - **Ritual**: o mundo não tem religião nem ofício de quem trata possessão. Precisa de crença por cultura (quem acredita em
   quê), ofício de curandeiro/sacerdote e uma ação de tratar que, como o apoio, mexa na resistência e no controle; nada fixo.
-- **Conhecimento que o possuidor não tem**: estranhar o que a pessoa saberia (nomes, ofício, caminho de casa) pede que o
-  jogador declare o que sabe (memória acessível) e que a conversa e a ação revelem lacunas; depende da conversa (Fase 11).
 - ~~Outras ordens contra a vontade~~: feito na AD-197d (`OrderHarm`, `PossessionContest.OrderWeight`/`RefusesOrder`, `PlayerOrders`):
   o peso sai do que a ordem faz (quem fere e quanto, se tira a casa), sem lista por ação; vender a casa e abandonar o filho
   dependente recusam pela mesma disputa (ADR-0051).

@@ -61,7 +61,10 @@ public static class MindState
 
         int distress = npc.Captive?.Distress ?? 0;
         var hurt = npc.Captive is { LastObjectionTarget: >= 0 } mind ? world.FindNpc(new NpcId(mind.LastObjectionTarget)) : null;
-        if (hurt is not null) Say("objection", "objection", hurt.Name);
+        // #209: a pessoa não entrega de graça o nome que quem a possui ainda não sabe; persuadida ou vendo-o errar, ele aprende e ela passa a dizer
+        if (hurt is not null)
+            if (PossessorLore.NameUnknown(world, npc, hurt)) Say("objection", "objection.any");
+            else Say("objection", "objection", hurt.Name);
         if (distress >= 60) Say("distress.high", "distress.high");
         else if (distress >= 20) Say("distress.some", "distress.some");
 
@@ -85,7 +88,9 @@ public static class MindState
         Say("want", hurt is not null && distress > 0 ? "want.stop" : "want.body");
         if ((npc.Captive?.SinceTick ?? npc.Will?.SinceTick) is { } since) Say("since", "since", time: Span(rules, tick - since, world.Calendar.HoursPerDay));
         if (npc.Health < rules.WeakBelow) Say("weak", "weak");
-        foreach (var other in Household(world, npc).Take(4)) Say(other.Topic, other.Topic, other.Who.Name);
+        foreach (var other in Household(world, npc).Take(4))
+            if (!PossessorLore.NameUnknown(world, npc, other.Who)) Say(other.Topic, other.Topic, other.Who.Name);
+            else if (facts.All(f => f.Topic != other.Topic)) Say(other.Topic, other.Topic + ".any");
         if (npc.Household is { } home && world.FindHousehold(home) is { IsHomeless: false } && world.FindCity(npc.City) is { } city)
             Say("home", "home", place: city.Name);
 
@@ -105,7 +110,8 @@ public static class MindState
     public static MindOrder Judge(WorldState world, Npc npc, CaptiveMind before, ActionType? action, ActionType? urgent)
     {
         if (npc.Captive is { } now && now.Objections > before.Objections)
-            return new MindOrder(Against, now.LastObjectionTarget >= 0 ? world.FindNpc(new NpcId(now.LastObjectionTarget))?.Name : null);
+            return new MindOrder(Against, now.LastObjectionTarget >= 0 && world.FindNpc(new NpcId(now.LastObjectionTarget)) is { } hurt
+                && !PossessorLore.NameUnknown(world, npc, hurt) ? hurt.Name : null);
         if (action is { } done && done == urgent) return new MindOrder(Relief);
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         var habit = LivingWorld.Simulation.Careers.CareerRoutine.Now(world, npc, world.ActionCatalog, npc.Profession == ProfessionType.None ? null : npc.Profession, stage);

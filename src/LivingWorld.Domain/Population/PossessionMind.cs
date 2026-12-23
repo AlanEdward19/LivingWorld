@@ -34,6 +34,7 @@ public sealed record PossessionMind
     {
         ["since"] = "Estou {preso|presa} aqui dentro há {time}.",
         ["objection"] = "Fizeram o meu corpo agir contra {name}.",
+        ["objection.any"] = "Fizeram o meu corpo fazer o que eu nunca faria.",
         ["distress.high"] = "Eu não aguento mais isto.",
         ["distress.some"] = "Isto está acabando comigo.",
         ["resist"] = "Eu ainda resisto.",
@@ -52,6 +53,10 @@ public sealed record PossessionMind
         ["child"] = "{name} depende de mim: é da minha família.",
         ["parent"] = "{name} me criou.",
         ["housemate"] = "Moro com {name}.",
+        ["spouse.any"] = "Sou {casado|casada}.",
+        ["child.any"] = "A minha família depende de mim.",
+        ["parent.any"] = "Ainda tenho a família que me criou.",
+        ["housemate.any"] = "Eu não moro só.",
         ["home"] = "A minha casa fica em {place}.",
         ["want.body"] = "Quero o meu corpo de volta.",
         ["want.stop"] = "Quero que isto pare.",

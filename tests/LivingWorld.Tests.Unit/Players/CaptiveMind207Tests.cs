@@ -98,6 +98,29 @@ public class CaptiveMind207Tests
         }
     }
 
+    /// <summary>#209: com a regra do saber ligada, a mente não entrega o nome que o possuidor tem de descobrir; depois de aprendido, ela o diz.</summary>
+    [Fact]
+    public void The_mind_keeps_the_names_the_possessor_still_has_to_learn()
+    {
+        var (world, body, service) = Captive();
+        var family = world.FindHousehold(body.Household!.Value)!.Members.Where(m => m != body.Id).Select(m => world.FindNpc(m)!).Where(n => n.IsAlive).ToList();
+        Assert.NotEmpty(family);
+        bool Named(Npc who) => MindState.Of(world, body)!.Facts.Any(f => f.Text.Contains(who.Name, StringComparison.Ordinal));
+        Assert.Contains(family, Named);
+
+        world.UsePlayers(world.Players with { Possession = world.Players.Possession with { Knowledge = new PossessionKnowledge() } });
+
+        Assert.DoesNotContain(family, Named);
+        var mind = MindState.Of(world, body)!;
+        Assert.Contains(mind.Facts, f => f.Topic is "spouse" or "child" or "parent" or "housemate"); // ela diz que tem família, sem o nome
+        foreach (var fact in mind.Facts) Assert.Null(MindSpeech.Check(fact.Text, mind));
+        Assert.Contains(family, n => MindSpeech.Check($"{n.Name} me espera.", mind) is not null); // nem a LLM pode dizer
+
+        var known = family.First(n => PossessorLore.NameUnknown(world, body, n));
+        world.PossessionBook().LearnerOf(body.ControllerId!).Names.Add(known.Id.Value);
+        Assert.True(Named(known));
+    }
+
     [Fact]
     public void The_engine_answers_what_was_asked_and_says_when_it_does_not_know()
     {

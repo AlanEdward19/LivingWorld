@@ -76,6 +76,10 @@ public sealed record PossessionRules
     /// <summary>Quem conclui sem se importar e com propensão à violência a partir disto ataca o corpo (briga e justiça de sempre).</summary>
     public double ViolentPropensity { get; init; } = 1.5;
 
+    /// <summary>#209: o que quem possui não sabe da vida da pessoa e quanto cada lacuna desvia. Nulo = a regra não existe neste mundo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PossessionKnowledge? Knowledge { get; init; }
+
     // --- ordens contra o que a pessoa valoriza (AD-197d) ---
     // Nulos no JSON enquanto valem o padrão: o mundo com regras de jogador declaradas guarda os bytes (e o hash) de antes.
 
