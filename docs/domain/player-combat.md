@@ -39,7 +39,7 @@ Com o livre-arbítrio ligado, "sem ordem" não tira o corpo conduzido do lugar (
 O corpo ainda reage sozinho ao golpe (esquiva, revide, recuo): isso lê só o botão (`CriticalNeeds.FreeWillOn`).
 Vence os dois casos o que o está matando (`PlayerStance.Deadly`): a sede ou a fome na linha de perigo (`TimeRules.CriticalNeedDeficit`);
 na forma, também a necessidade do catálogo que já tira saúde e o sono crítico. Isso libera **só o cuidado** (o uso da casa, a volta a
-ela e, na forma, com a fome que mata e nada para comer em casa, a ida a comprar comida: `Groceries.Shop(starving)`), não o turno, a compra da semana nem o lazer. Quem ia para casa por vontade para ao apanhar; a andada que o jogador mandou segue.
+ela e, na forma, com a fome que mata e nada para comer em casa, a ida a comprar comida: `Groceries.Shop(starving)`; dormindo já fora do sono crítico, levanta para isso), não o turno, a compra da semana nem o lazer. Quem ia para casa por vontade para ao apanhar; a andada que o jogador mandou segue.
 Vale igual sem o catálogo e para quem se cuida sem casa (`BodyCare`, #908): fica, e só sai para a sede, a fome ou o sono que matam. Testes: `BodyCareWhileHeldTests`.
 
 **Aviso `need-critical`** quando o corpo não se cuida (botão desligado, ou parado numa forma): uma vez por cruzamento da linha crítica.
