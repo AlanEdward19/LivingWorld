@@ -45,7 +45,7 @@ public static class SickBehavior
     {
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return false;
         var economy = world.EconomyRules;
-        bool food = home.Stock.GetValueOrDefault(new LivingWorld.Domain.Geography.ResourceType(economy.FoodResourceId)) >= 1;
+        bool food = economy.FoodIn(home.Stock) >= 1;
         bool water = home.Stock.GetValueOrDefault(new LivingWorld.Domain.Geography.ResourceType(economy.WaterResourceId)) >= 1;
         return (!hungry || food) && (!thirsty || water);
     }

@@ -113,7 +113,7 @@ public sealed class FaunaDominateSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (!world.Extraordinary.Enabled || !AnyFaunaPower(world.Extraordinary.Descriptors)) return;
+        if (!world.Extraordinary.Enabled || world.LivingCarriers().Count == 0 || !AnyFaunaPower(world.Extraordinary.Descriptors)) return;
 
         foreach (var (carrierState, carrier) in world.LivingCarriers()) // AD-156: só vivos, ordem de id
         {

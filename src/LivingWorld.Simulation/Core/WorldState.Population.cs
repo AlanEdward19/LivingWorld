@@ -272,6 +272,7 @@ public sealed partial class WorldState
             AliveNpcIndex.OnDied(npc);
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 

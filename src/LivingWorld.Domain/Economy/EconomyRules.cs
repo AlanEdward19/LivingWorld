@@ -21,6 +21,18 @@ public sealed record EconomyRules(
     IReadOnlyDictionary<int, double> DemandBaselinePerNpc,
     double WageTaxRate = 0.0)
 {
+    /// <summary>#176: a comida fresca do mundo (o peixe da pescaria): recurso próprio, que se come antes da comida guardada e estraga na taxa
+    /// dele. 0 = o mundo só tem uma comida, como antes; fora do snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int FreshFoodResourceId { get; init; }
+
+    /// <summary>As rações de um estoque: a comida guardada e a fresca.</summary>
+    public long FoodIn(IReadOnlyDictionary<ResourceType, long> stock) =>
+        stock.GetValueOrDefault(new ResourceType(FoodResourceId)) + FreshIn(stock);
+
+    public long FreshIn(IReadOnlyDictionary<ResourceType, long> stock) =>
+        FreshFoodResourceId > 0 ? stock.GetValueOrDefault(new ResourceType(FreshFoodResourceId)) : 0;
+
     /// <summary>Fração mensal do caixa do empregador acima da reserva de giro que sai como lucro (AD-144, absorve o dízimo
     /// provisório da AD-140): vai à carteira do dono vivo (<see cref="Workplace.Owner"/>) ou, na oficina sem dono (terra comum,
     /// obra da cidade, espólio sem herdeiro), ao tesouro da cidade, que paga a esmola. 0 = o caixa só acumula (o modelo de

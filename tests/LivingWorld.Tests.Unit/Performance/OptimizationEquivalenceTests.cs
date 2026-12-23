@@ -57,9 +57,9 @@ public class OptimizationEquivalenceTests
 
     /// <summary>#172: com <c>DayLabour = null</c> a vila é a de antes da regra, byte a byte: os hashes são os que a <c>main</c> tinha sem ela.</summary>
     [Theory]
-    [InlineData(1UL, "ae655cb03164ed544c4406d0abb811045441bc1ae8b74e32b602cf15b03c8e04", "8cac47906f6207655d155649b351b819a61e6a1fb66c240c86ef711faba6827a")]
-    [InlineData(2UL, "13abd74ca10310362439a54f60ca0899c7e1fb5751bdf29fed5cfef106067093", "9291f646d537e955496a56251e1814db018fb918a34a9489e98da1991097aea7")]
-    public void Without_day_labour_the_village_keeps_the_hashes_from_before_it(ulong seed, string canonical, string volatileHash)
+    [InlineData("ae655cb03164ed544c4406d0abb811045441bc1ae8b74e32b602cf15b03c8e04", "8cac47906f6207655d155649b351b819a61e6a1fb66c240c86ef711faba6827a", 1UL)]
+    [InlineData("13abd74ca10310362439a54f60ca0899c7e1fb5751bdf29fed5cfef106067093", "9291f646d537e955496a56251e1814db018fb918a34a9489e98da1991097aea7", 2UL)]
+    public void Without_day_labour_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed)
     {
         var (world, clock) = ScenarioRunner.Create(seed, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = null });
         clock.Run(world, 90 * 24);
