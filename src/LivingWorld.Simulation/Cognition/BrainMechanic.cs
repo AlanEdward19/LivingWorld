@@ -78,7 +78,7 @@ internal static class BrainMechanic
             members = Math.Max(1, home.Members.Count);
             var economy = world.EconomyRules;
             long scarcest = Math.Min(
-                home.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)),
+                economy.FoodIn(home.Stock),
                 home.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)));
             pantryDays = (double)scarcest / members;
         }

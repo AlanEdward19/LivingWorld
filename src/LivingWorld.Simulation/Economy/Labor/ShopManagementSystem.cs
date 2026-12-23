@@ -34,7 +34,7 @@ public sealed class ShopManagementSystem(SkillsRules skills) : ISimulationSystem
         var idle = rules.Wage is null ? null : IdleByCityAndType(world);
         foreach (var shop in world.Workplaces.OrderBy(w => w.Id.Value))
         {
-            if (shop.Closed) continue;
+            if (shop.Closed || (shop.Owner is { } boss && world.FindNpc(boss) is { IsAlive: true, ControllerId: not null })) continue; // a oficina de quem um jogador conduz: ele decide
             if (rules.Layoff is { } layoff) LetGoIdleHands(world, ctx, layoff, shop);
             if (rules.Wage is not { } wage || LaborValueIndex.BuildForTick(world).ProfessionAt(shop.LocationType.Id) is not { } profession
                 || !world.EconomyRules.WageByProfession.TryGetValue(profession, out long table) || table <= 0) continue;

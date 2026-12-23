@@ -149,6 +149,29 @@ public sealed class ReactiveMarketTests
         Assert.All(arms, a => Assert.Equal(0, a.Off.LetGo));
     }
 
+    /// <summary>A oficina de quem um jogador conduz não demite nem muda o salário sem ordem dele; solto o corpo, volta a regra.</summary>
+    [Fact]
+    public void The_shop_of_who_a_player_conducts_keeps_its_hands_and_its_wage()
+    {
+        var (world, clock, _) = Create(ReactiveRules.Default);
+        clock.Run(world, 5 * Day);
+        var forge = Forge(world);
+        SendToForge(world, 5);
+        Farm(world).Deposit(Iron, 1_000, world.EconomyRules); // sem encomenda: a regra soltaria as mãos
+        var owner = forge.Owner is { } id ? world.FindNpc(id)! : world.FindNpc(forge.Employees[0])!;
+        forge.AssignOwner(owner.Id);
+        Assert.True(owner.Incarnate("jogador").IsSuccess);
+        var sink = new Sink();
+        int hands = forge.Employees.Count, wage = forge.WagePm;
+        for (int m = 0; m < 12; m++) Manager().Tick(world, Ctx(world, sink));
+        Assert.Equal((hands, wage), (forge.Employees.Count, forge.WagePm));
+
+        owner.ReleaseController();
+        for (int m = 0; m < 12; m++) Manager().Tick(world, Ctx(world, sink));
+        Assert.True(forge.Employees.Count < hands);
+        Assert.NotEqual(wage, forge.WagePm);
+    }
+
     // ---------------------------------------------------------------- salário
 
     [Fact]

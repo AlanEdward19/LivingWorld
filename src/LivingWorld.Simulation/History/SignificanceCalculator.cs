@@ -1,6 +1,7 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Ecology;
 
 namespace LivingWorld.Simulation.History;
 
@@ -35,6 +36,16 @@ public static class SignificanceCalculator
             [WorldEventKind.HouseAbandoned] = 0.6,
             [WorldEventKind.GhostDeparted] = 0.5,
             [WorldEventKind.PastLifeRecalled] = 0.6,
+            // #697: cada elo da cadeia fica no registro de fatos
+            [WorldEventKind.DistantWorldEnded] = 1.0,
+            [WorldEventKind.StrangerFell] = 1.0,
+            [WorldEventKind.StrangerFound] = 1.0,
+            [WorldEventKind.StrangerRaised] = 1.0,
+            [WorldEventKind.StrangerLost] = 1.0,
+            [WorldEventKind.RelicFell] = 1.0,
+            [WorldEventKind.RelicFound] = 1.0,
+            [WorldEventKind.RelicMade] = 1.0,
+            [WorldEventKind.PowerAwakened] = 1.0,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,
@@ -121,7 +132,7 @@ public static class SignificanceCalculator
             return 0;
 
         double baseWeight = BaseWeightByKind.GetValueOrDefault(evt.Kind, 0.5);
-        int participantCount = ParseParticipants(evt.Kind, evt.Payload).Count;
+        int participantCount = PeopleOf(evt).Count;
         double participantFactor = Math.Min(1.0, 0.5 + participantCount * 0.15);
         double scopeFactor = ResolveScopeFactor(evt, world);
         return Math.Clamp(baseWeight * participantFactor * scopeFactor, 0, 1);
@@ -151,21 +162,42 @@ public static class SignificanceCalculator
         if (significance < rules.SkeletonSignificanceThreshold)
             return Result<Fact>.Fail("collapsed");
 
-        var participants = ParseParticipants(evt.Kind, evt.Payload);
+        var participants = PeopleOf(evt);
         var location = ResolveLocation(participants, world);
         var fact = new Fact(
             world.NextFactIdAndAdvance(),
             evt.Tick,
             evt.Kind,
-            ParseParticipants(evt.Kind, evt.Payload).ToList(),
+            participants.ToList(),
             location,
             significance,
-            evt.Payload);
+            evt.Payload,
+            BeingsOf(evt));
         world.AddFact(fact);
         return Result<Fact>.Ok(fact);
     }
 
-    internal static IReadOnlyList<NpcId> ParseParticipants(WorldEventKind kind, string payload)
+    /// <summary>As pessoas do evento. O do bicho e o da planta não têm nenhuma (#898): o número deles é outra contagem, e lido como o de
+    /// uma pessoa dava a ela a morte e os filhos deles.</summary>
+    internal static IReadOnlyList<NpcId> PeopleOf(WorldEvent evt) =>
+        IsOfNature(evt.SourceSystem) ? [] : ParseParticipants(evt.Kind, evt.Payload);
+
+    /// <summary>O evento é da vida dos bichos ou das plantas, e os números do payload são deles.</summary>
+    public static bool IsOfNature(string? sourceSystem) =>
+        sourceSystem is FaunaLifecycleSystem.SystemName or FloraLifecycleSystem.SystemName;
+
+    /// <summary>Os bichos ou as plantas do evento; nulo quando ele não é da vida deles (ou não cita nenhum, como a safra perdida).</summary>
+    private static List<FactBeing>? BeingsOf(WorldEvent evt)
+    {
+        if (!IsOfNature(evt.SourceSystem) || evt.Kind == WorldEventKind.ResourceLost) return null;
+        var kind = evt.SourceSystem == FaunaLifecycleSystem.SystemName ? BeingKind.Animal : BeingKind.Plant;
+        var beings = new List<FactBeing>();
+        foreach (string part in evt.Payload.Split('|'))
+            if (long.TryParse(part, out long id)) beings.Add(new FactBeing(kind, id));
+        return beings.Count == 0 ? null : beings;
+    }
+
+    private static IReadOnlyList<NpcId> ParseParticipants(WorldEventKind kind, string payload)
     {
         if (string.IsNullOrWhiteSpace(payload))
             return [];
@@ -191,7 +223,7 @@ public static class SignificanceCalculator
 
     private static double ResolveScopeFactor(WorldEvent evt, WorldState world)
     {
-        var participants = ParseParticipants(evt.Kind, evt.Payload);
+        var participants = PeopleOf(evt);
         if (participants.Count == 0)
             return 0.8;
 
