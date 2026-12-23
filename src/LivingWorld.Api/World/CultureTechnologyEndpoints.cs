@@ -4,7 +4,7 @@ using LivingWorld.Simulation.Hosting;
 
 namespace LivingWorld.Api.World;
 
-/// <summary><c>GET /cultures/{id}/technologies?fromTick=</c>: vetores e adoção das tecnologias emergidas da cultura (200) ou 404.</summary>
+/// <summary><c>GET /cultures/{id}/technologies?fromTick=</c>: os designs que a cultura tem (quem sabe, peças) e os que perdeu (200) ou 404 (#175).</summary>
 public static class CultureTechnologyEndpoints
 {
     public static void MapCultureTechnologyEndpoints(this WebApplication app, WorldHost host)

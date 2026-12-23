@@ -6,8 +6,8 @@ using LivingWorld.Simulation.Scenarios;
 namespace LivingWorld.Tests.LongRunning.Emergence;
 
 /// <summary>#114: depois de qualquer fusão de cidade (ADR-0019), nenhuma tecnologia lista como adotante uma cidade fundida
-/// (lápide). Cenário vivo (<c>scenarios/default.json</c>, emergência e fundação ligadas), 10 anos, conferido a cada dia.
-/// Nestes seeds nenhuma tecnologia emerge sozinha em 10 anos, então cada filha, assim que surge, recebe uma tecnologia
+/// (lápide). Cenário vivo (<c>scenarios/default.json</c>, técnica de calçar e fundação ligadas), 10 anos, conferido a cada dia.
+/// Nestes seeds nenhuma técnica nasce sozinha em 10 anos, então cada filha, assim que surge, recebe uma tecnologia
 /// adotada só por ela; o teste exige que alguma dessas filhas tenha sido fundida (caso não vácuo).</summary>
 public class MergedCityAdoptionScenarioTests
 {
@@ -34,7 +34,7 @@ public class MergedCityAdoptionScenarioTests
         var world = loaded.Value.World;
         var clock = loaded.Value.Clock;
         var seeded = new HashSet<CityId>();
-        int axisCount = world.EmergenceRules.AxisCount;
+        int axisCount = 3;
 
         for (long hour = 0; hour < TenYearsInHours; hour += 24)
         {
@@ -46,7 +46,7 @@ public class MergedCityAdoptionScenarioTests
                     var axes = new int[axisCount];
                     axes[0] = 1 + seeded.Count; // vetor distinto por filha
                     world.AddTechnology(new Technology(
-                        ScenarioRunner.DefaultCulture, EmergenceRules.MobilityCategory, new TechnologyVector(axes),
+                        ScenarioRunner.DefaultCulture, LivingWorld.Simulation.Cities.Streets.PavingTechnique.Category, new TechnologyVector(axes),
                         world.CurrentDate.TotalHours, daughter.Id, null, [daughter.Id]));
                 }
             }

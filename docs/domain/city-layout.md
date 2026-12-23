@@ -32,8 +32,8 @@ traçado": a rua efetiva é o chão pisado. O traçado vira rua quando as pessoa
 
 ## Calçar é obra (`PavingTechnique`, `PavingDecision`, `PavingWorksSystem`)
 AD-179: a obra só anda pelas horas de diaristas presentes no trecho, que aceitam pela utilidade ([site-work](site-work.md)).
-- **Técnica**: `TechDiscoverySystem` (anual) abre um trecho de teste numa cidade com `PavingDirtCells` de terra batida e alguém
-  hábil; nasce a tecnologia `paving` (espalha por vínculo, como a de mobilidade). Eixo de habilidade ≥ `StoneSkillAxis` → pedra.
+- **Técnica**: `PavingTechniqueSystem` (anual, bloco `Paving` do cenário) abre um trecho de teste numa cidade com `PavingDirtCells` de terra batida e alguém
+  hábil; nasce a tecnologia `paving` (espalha por vínculo entre cidades da mesma cultura). Eixo de habilidade ≥ `StoneSkillAxis` → pedra.
 - **Decisão** (mensal): o trecho de terra mais passado vira obra se o tempo poupado em `PaybackYears` paga a mão de obra.
   Pagam as **casas de frente** (soleira no trecho) se todas podem; senão o **tesouro** (pavage).
 - **Material e mão de obra**: horas de assentar + buscar o material pela rota (`LoadsPerCell` idas e voltas): pedra comprada no

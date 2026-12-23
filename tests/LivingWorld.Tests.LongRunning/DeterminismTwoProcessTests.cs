@@ -142,13 +142,13 @@ public class DeterminismTwoProcessTests
     }
 
     [Fact]
-    public void Same_seed_discovers_the_same_technologies_across_two_separate_processes()
+    public void Same_seed_invents_the_same_designs_across_two_separate_processes()
     {
-        string a = RunCommand("emergence-hash 2 34560"); // #291: no mapa de região (AD-197o2), onde há trajeto de horas
-        string b = RunCommand("emergence-hash 2 34560");
+        string a = RunCommand("emergence-hash 1 34560"); // #291: no mapa de região (AD-197o2); #175: conta designs, e a seed 1 tem água no caminho
+        string b = RunCommand("emergence-hash 1 34560");
 
         Assert.Equal(a, b);
-        Assert.True(int.Parse(a.Split(';')[1]) > 0, "nenhuma tecnologia emergiu: o teste não mediu nada");
+        Assert.True(int.Parse(a.Split(';')[1]) > 0, "ninguém inventou nada: o teste não mediu nada");
     }
 
     [Fact]

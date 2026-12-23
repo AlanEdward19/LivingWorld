@@ -5,40 +5,13 @@ using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Emergence;
 
-/// <summary>Consumidor causal da tecnologia de mobilidade: o eixo de velocidade (índice 0) das tecnologias que a cidade adotou
-/// encurta todo deslocamento da cidade (<see cref="TravelTicks"/>), e com ele a despensa que a casa mantém e o tamanho da ida às compras.</summary>
+/// <summary>Quanto dura ir de um lugar a outro: o caminho, o corpo, a carga e o chão do dia, com o que a pessoa tem de fato para levar e
+/// atravessar (embarcação, veículo, peça de ar). #175: o bônus de passo por cidade saiu com a tecnologia antiga; quem anda mais depressa é
+/// quem tem com que.</summary>
 public static class Mobility
 {
-    public static int BonusPct(WorldState world, CityId city)
-    {
-        if (world.Technologies.Count == 0) return 0;
-        // AD-167: a conta varria todas as tecnologias em toda viagem, ida ao mercado e pergunta de alcance da despensa; a resposta só
-        // muda com uma tecnologia nova ou adotada (o carimbo do mundo), então fica guardada por cidade até ele mudar
-        long version = world.TechnologiesVersion;
-        var memo = world.PaceBonusMemo;
-        if (memo is not null && memo.Version == version && memo.ByCity.TryGetValue(city, out int known)) return known;
-        int bonus = ComputeBonusPct(world, city);
-        var byCity = memo is not null && memo.Version == version ? new Dictionary<CityId, int>(memo.ByCity) : [];
-        byCity[city] = bonus;
-        world.PaceBonusMemo = new WorldState.PaceBonusByCity(version, byCity);
-        return bonus;
-    }
-
-    private static int ComputeBonusPct(WorldState world, CityId city)
-    {
-        int best = 0;
-        foreach (var tech in world.Technologies)
-        {
-            // AD-176: só a tecnologia de mobilidade encurta o passo; a de calçar muda a rua, não a pessoa
-            if (tech.Category != LivingWorld.Domain.Emergence.EmergenceRules.MobilityCategory) continue;
-            if (tech.Vector.Axes[0] <= best || !tech.AdoptedBy.Contains(city)) continue;
-            best = tech.Vector.Axes[0];
-        }
-        return best * world.EmergenceRules.PaceBonusPctPerPoint;
-    }
-
     /// <summary>Ponto único da duração de um deslocamento de NPC (trabalho, cama, mercado, visita, migração): custo do mapa
-    /// escalado pelo corpo/poder, encurtado pela tecnologia que a cidade do NPC adotou. Local distinto custa ao menos 1 tick.
+    /// escalado pelo corpo/poder. Local distinto custa ao menos 1 tick.
     /// #353: as horas de cima do caminho real (a conta de <see cref="TravelMs"/>), um arredondamento só: o chão do dia alonga as horas
     /// fracionárias, não a hora já arredondada (a ida de segundos na lama era 1 h × 1,1 → 2 h). É a pergunta "quantas horas, no
     /// máximo?" (é longe?, o lanche da viagem); quanto a viagem ocupa no passo de hora cheia é <see cref="HourlyTicks"/>.</summary>
@@ -76,7 +49,7 @@ public static class Mobility
     }
 
     /// <summary>AD-197h: a mesma duração de <see cref="TravelTicks"/> no passo fino, em milissegundos e sem arredondar para a hora: o custo
-    /// do caminho (rota real, água, mapa) × corpo × carga, alongado pelo chão do dia e encurtado pela tecnologia da cidade. Um trajeto
+    /// do caminho (rota real, água, mapa) × corpo × carga, alongado pelo chão do dia. Um trajeto
     /// curto leva minutos. Ao menos um segundo entre lugares distintos; 0 no mesmo lugar.</summary>
     public static long TravelMs(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered = false)
     {
@@ -85,7 +58,7 @@ public static class Mobility
     }
 
     /// <summary>#353: as horas do caminho sem arredondar, a conta única de <see cref="TravelMs"/>, <see cref="TravelTicks"/> e
-    /// <see cref="HourlyTicks"/>: o custo do caminho (rota real, água, mapa) × corpo × carga, o chão do dia e a tecnologia da cidade.
+    /// <see cref="HourlyTicks"/>: o custo do caminho (rota real, água, mapa) × corpo × carga, e o chão do dia.
     /// <paramref name="sheltered"/>: sem o chão do dia (debaixo de teto, #255; ou a pergunta "é perto?", AD-180).</summary>
     private static double TravelHours(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered)
     {
@@ -117,14 +90,11 @@ public static class Mobility
         double hours = Math.Max(0, cost) * body;
         // #255: o passo debaixo de teto (o piso da casa, a porta) não pega neve nem lama: só o corpo que anda de verdade pede isto
         if (!sheltered) hours = WeatheredHours(world, origin, destination, hours, route);
-        return Paced(hours, BonusPct(world, npc.City));
+        return hours;
     }
 
     /// <summary>A hora de cima, ao menos uma (lugares distintos).</summary>
     private static long WholeHours(double hours) => Math.Max(1, (long)Math.Ceiling(hours));
-
-    /// <summary>A tecnologia de mobilidade da cidade encurta as horas na proporção (<see cref="Apply"/>, sem arredondar).</summary>
-    private static double Paced(double hours, int bonusPct) => bonusPct == 0 ? hours : hours * 100 / (100 + bonusPct);
 
     /// <summary>AD-187: <c>TravelTicks(..., weather: false) &gt; threshold</c> (a pergunta "é longe?"), sem buscar a rota quando o piso
     /// do custo já passa do limite: o tempo só cresce com o custo, e a água a pé só soma. Com embarcação da casa (remar pode poupar
@@ -136,7 +106,7 @@ public static class Mobility
             && !(world.InventionOn && npc.Household is { } h && LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS > 0))
         {
             double least = Math.Max(0, floor) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
-            if (WholeHours(Paced(least, BonusPct(world, npc.City))) > threshold) return true;
+            if (WholeHours(least) > threshold) return true;
         }
         // #214: nem a rota quando o teto já cabe (o tempo real nunca passa dele): com a vila em metros, o passeio pergunta "é longe de
         // casa?" de muito mais células, e quase todas ficam a minutos; a resposta é a mesma da conta inteira
@@ -157,7 +127,7 @@ public static class Mobility
         if (LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
             hours *= Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),
                 LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 1000));
-        return Math.Max(1, (long)Math.Ceiling(Paced(hours, BonusPct(world, npc.City)) + 1e-9));
+        return Math.Max(1, (long)Math.Ceiling(hours + 1e-9));
     }
 
     /// <summary>AD-180: lama na parte sem calçamento da rota e neve na rota toda alongam a viagem (o tempo do lugar de saída), sobre as
@@ -190,7 +160,7 @@ public static class Mobility
         1.0 + Math.Min(Math.Max(0, kg), rules.CarryMaxKg) * rules.CarryPmPerKg / 1000.0;
 
     /// <summary>Trajeto de compra do domicílio (casa ↔ mercado): o mesmo custo de mapa da memória de trajetos, com a água do
-    /// caminho e a embarcação da casa quando a invenção está ligada (AD-141), encurtado pela tecnologia da cidade.</summary>
+    /// caminho e a embarcação da casa quando a invenção está ligada (AD-141).</summary>
     public static long HouseholdTicks(WorldState world, LivingWorld.Domain.Population.Family.Household household, CellCoord origin, CellCoord destination)
     {
         if (origin == destination) return 0;
@@ -212,7 +182,7 @@ public static class Mobility
                     : LivingWorld.Simulation.Economy.Market.TravelTicksCache.Between(world.Map, origin, destination);
         }
         // #353: o chão do dia sobre as horas do caminho e um arredondamento só (era a hora de cima vezes o fator, de novo para cima)
-        return Apply(WholeHours(WeatheredHours(world, origin, destination, hours, route)), BonusPct(world, household.City));
+        return WholeHours(WeatheredHours(world, origin, destination, hours, route));
     }
 
     /// <summary>AD-176/AD-141: o custo do caminho com a água dele (o vau a pé ou a embarcação da casa), quando a invenção está ligada.</summary>
@@ -225,6 +195,4 @@ public static class Mobility
         }
         return Math.Max(0, cost);
     }
-
-    public static long Apply(long ticks, int bonusPct) => bonusPct == 0 ? ticks : ticks * 100 / (100 + bonusPct);
 }

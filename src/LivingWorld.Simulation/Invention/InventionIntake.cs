@@ -138,11 +138,11 @@ public static class InventionIntake
         if (forgotten.Count == 0) return;
         ledger.Touch();
         forgotten.Sort();
-        foreach (int design in forgotten) BuryIfLost(world, design, tick);
+        foreach (int design in forgotten) BuryIfLost(world, design, tick, npcId);
     }
 
     /// <summary>Lápide quando ninguém vivo sabe e nenhuma instância sobrou (decisão 5 do ADR-0045).</summary>
-    internal static void BuryIfLost(WorldState world, int designId, long tick)
+    internal static void BuryIfLost(WorldState world, int designId, long tick, long? lastKnower = null)
     {
         var ledger = world.Invention!;
         foreach (var k in ledger.Known)
@@ -151,9 +151,11 @@ public static class InventionIntake
         if (ledger.FindDesign(designId) is not { } design) return;
         ledger.Designs.Remove(design);
         ledger.Known.RemoveAll(k => k.DesignId == designId);
-        var city = world.FindNpc(new NpcId(design.InventorId))?.City ?? default;
+        var inventor = world.FindNpc(new NpcId(design.InventorId));
+        var city = inventor?.City ?? default;
+        int? culture = (inventor ?? (lastKnower is { } last ? world.FindNpc(new NpcId(last)) : null))?.Culture.Id;
         int accounts = Accounts(world, design.Id);
-        ledger.Tombstones.Add(new Domain.Invention.DesignTombstone(design.Id, design.InventorId, design.Tick, tick, design.Parts.Count, city, accounts));
+        ledger.Tombstones.Add(new Domain.Invention.DesignTombstone(design.Id, design.InventorId, design.Tick, tick, design.Parts.Count, city, accounts, culture));
         ledger.Touch();
         world.InventionTally.Lost++;
         if (accounts > 0) world.InventionTally.TombstonesWithAccounts++;

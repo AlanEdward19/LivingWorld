@@ -78,11 +78,11 @@ public static class DesignQuery
             Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null));
     }
 
-    private static string FunctionName(byte function) =>
+    internal static string FunctionName(byte function) =>
         function == AirInvention.Function ? "air" : function == HaulInvention.Function ? "haul" : function == CarryInvention.Function ? "carry" : "crossing";
 
     /// <summary>Funciona pela sonda da sua função: travessia, conter (AD-147) ou terra (AD-153).</summary>
-    private static bool Works(InventionLedger ledger, Design design, InventionRules rules) => ledger.FunctionOf(design.Id) switch
+    internal static bool Works(InventionLedger ledger, Design design, InventionRules rules) => ledger.FunctionOf(design.Id) switch
     {
         AirInvention.Function => rules.Air is not null && ledger.FlightOf(design, rules).Works, // #178
         HaulInvention.Function => ledger.HaulageOf(design, rules).Works,

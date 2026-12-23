@@ -33,7 +33,7 @@ public class DefaultPeriodSeederTests
             var types = payload["Workplaces"]!.AsArray().Select(w => w!["LocationTypeId"]!.GetValue<int>()).ToHashSet();
             Assert.Contains(1, types); // fazenda: trigo e poço
             Assert.Contains(2, types); // forja: ferramenta
-            Assert.True(payload["Emergence"]!["Enabled"]!.GetValue<bool>());
+            Assert.True(payload["Paving"]!["Enabled"]!.GetValue<bool>());
             var world = ScenarioLoaderV2.LoadWorld(template.PayloadJson).Value.World;
             Assert.True(world.EconomyRules.PresenceNeedsWork);
             Assert.NotNull(world.EconomyRules.Venture);

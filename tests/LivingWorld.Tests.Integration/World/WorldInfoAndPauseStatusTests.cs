@@ -34,7 +34,7 @@ public class WorldInfoAndPauseStatusTests
         Assert.Equal("Vale", info["name"]!.GetValue<string>());
         Assert.Equal("vila-pequena", info["periodId"]!.GetValue<string>());
         var world = factory.Services.GetRequiredService<WorldHost>().Current;
-        Assert.Equal(world.EmergenceRules.AxisNames, info["technologyAxes"]!.AsArray().Select(a => a!.GetValue<string>()).ToList());
+        Assert.Empty(info["technologyAxes"]!.AsArray()); // #175: os eixos saíram com a tecnologia antiga
     }
 
     [Fact]

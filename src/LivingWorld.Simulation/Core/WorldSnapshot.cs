@@ -10,6 +10,7 @@ using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Emergence;
+using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Fauna;
 using LivingWorld.Domain.Flora;
@@ -105,7 +106,7 @@ public static class WorldSnapshot
         var npcWakes = node.TryGetPropertyValue("PendingNpcWakes", out var npcWakesNode) && npcWakesNode is not null
             ? npcWakesNode.Deserialize<List<PendingNpcWake>>(JsonOptions)!
             : [];
-        pendingEvents = ExtractLegacyNpcWakes(pendingEvents, npcWakes);
+        pendingEvents = LegacyTechnology.Kept(ExtractLegacyNpcWakes(pendingEvents, npcWakes));
         var nextEventId = node["NextEventId"]!.Deserialize<long>();
         var nextHistoryEventId = node.TryGetPropertyValue("NextHistoryEventId", out var nextHistoryNode)
             && nextHistoryNode is not null
@@ -294,10 +295,11 @@ public static class WorldSnapshot
             node.TryGetPropertyValue("TheftRules", out var theftRulesNode) && theftRulesNode is not null
                 ? theftRulesNode.Deserialize<TheftRules>(JsonOptions)!
                 : TheftRules.Disabled;
-        var emergenceRules =
-            node.TryGetPropertyValue("EmergenceRules", out var emergenceRulesNode) && emergenceRulesNode is not null
-                ? emergenceRulesNode.Deserialize<EmergenceRules>(JsonOptions)!
-                : EmergenceRules.Disabled;
+        var pavingRules =
+            node.TryGetPropertyValue("PavingRules", out var pavingRulesNode) && pavingRulesNode is not null
+                ? pavingRulesNode.Deserialize<PavingRules>(JsonOptions)!
+                : node["EmergenceRules"] is JsonObject oldRules && LegacyTechnology.PavingOf(oldRules) is { } converted ? converted // #175
+                : PavingRules.Disabled;
         var ontogenyRules =
             node.TryGetPropertyValue("OntogenyRules", out var ontogenyRulesNode) && ontogenyRulesNode is not null
                 ? ontogenyRulesNode.Deserialize<LivingWorld.Domain.Ontogeny.OntogenyRules>(JsonOptions)!
@@ -312,7 +314,7 @@ public static class WorldSnapshot
                 : null;
         var technologies =
             node.TryGetPropertyValue("Technologies", out var technologiesNode) && technologiesNode is not null
-                ? technologiesNode.Deserialize<List<Technology>>(JsonOptions)!
+                ? LegacyTechnology.Kept(technologiesNode.Deserialize<List<Technology>>(JsonOptions)!)
                 : [];
         var climateYears =
             node.TryGetPropertyValue("ClimateYears", out var climateYearsNode) && climateYearsNode is not null
@@ -332,7 +334,7 @@ public static class WorldSnapshot
             extraordinaryConstructs, nextExtraordinaryConstructId,
             fauna, nextAnimalId, flora, nextPlantId, environmentTemperatureAdjustments,
             animalSpeciesRules, plantSpeciesRules, biomeSeasonTemperatureRules,
-            nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, emergenceRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
+            nextHistoryEventId, combatEncounters, nextCombatEncounterId, combatRules, tradeLedger, treasuryLedger, diseaseRules, infections, immunities, climateRules, climateYears, theftRules, pavingRules, ontogenyRules, technologies, appearanceRules, objectCatalog, agricultureRules, naturalWaterRules);
         rehydrated.AssignPeriod(periodId);
         rehydrated.UseInvention(
             node.TryGetPropertyValue("InventionRules", out var inventionRulesNode) && inventionRulesNode is not null

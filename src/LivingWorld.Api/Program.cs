@@ -217,7 +217,7 @@ app.MapGet("/world/info", () =>
     {
         name = world.Name,
         periodId = world.PeriodId,
-        technologyAxes = world.EmergenceRules.AxisNames,
+        technologyAxes = Array.Empty<string>(), // #175: os eixos saíram com a tecnologia antiga; o campo fica até o dono decidir tirá-lo
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
         scale = new
         {

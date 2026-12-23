@@ -110,7 +110,7 @@ public static class ScenarioLoaderV2
             resourceCatalog: definition.ResourceCatalog,
             processRecipes: definition.ProcessRecipes,
             extraordinary: definition.Extraordinary,
-            emergenceRules: definition.Emergence,
+            pavingRules: definition.Paving,
             ontogenyRules: definition.Ontogeny,
             appearanceRules: definition.Appearance,
             objectCatalog: definition.Objects,

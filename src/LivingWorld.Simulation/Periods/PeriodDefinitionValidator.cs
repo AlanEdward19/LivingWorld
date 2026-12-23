@@ -28,7 +28,7 @@ public sealed record PeriodDefinition(
     ResourceCatalog ResourceCatalog,
     IReadOnlyList<ProcessRecipe> ProcessRecipes,
     ExtraordinaryScenarioData Extraordinary,
-    LivingWorld.Domain.Emergence.EmergenceRules Emergence,
+    LivingWorld.Domain.Cities.PavingRules Paving,
     LivingWorld.Domain.Ontogeny.OntogenyRules Ontogeny,
     LivingWorld.Domain.Population.AppearanceRules? Appearance = null,
     LivingWorld.Domain.Objects.ObjectCatalog? Objects = null,
@@ -88,9 +88,9 @@ public static class PeriodDefinitionValidator
         if (!extraordinaryResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(extraordinaryResult.Error!);
 
-        var emergenceResult = LivingWorld.Simulation.Emergence.EmergenceScenarioLoader.Load(json);
-        if (!emergenceResult.IsSuccess)
-            return Result<PeriodDefinition>.Fail(emergenceResult.Error!);
+        var pavingResult = LivingWorld.Simulation.Scenarios.PavingScenarioLoader.Load(json);
+        if (!pavingResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(pavingResult.Error!);
 
         var ontogenyResult = LivingWorld.Simulation.Ontogeny.OntogenyScenarioLoader.Load(json);
         if (!ontogenyResult.IsSuccess)
@@ -124,7 +124,7 @@ public static class PeriodDefinitionValidator
         return Result<PeriodDefinition>.Ok(new PeriodDefinition(
             mapResult.Value!, population, behaviorResult.Value!, economyResult.Value!, cityResult.Value!, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
-            extraordinaryResult.Value!, emergenceResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
+            extraordinaryResult.Value!, pavingResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
             diseaseResult.Value, climateResult.Value, theftResult.Value));
     }
 

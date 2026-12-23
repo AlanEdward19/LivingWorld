@@ -49,9 +49,10 @@ public sealed class CivilizationObserver
         var aliveByCity = world.Npcs.Where(n => n.IsAlive).GroupBy(n => n.City).ToDictionary(g => g.Key, g => g.ToList());
         var cities = new List<CitySample>();
         var all = new Group();
+        var designs = Invention.DesignAdoption.ByCity(world); // #175: a cidade tem o que alguém dela sabe fazer ou guarda
         foreach (var city in active)
         {
-            var group = Group.Of(world, city, aliveByCity.GetValueOrDefault(city.Id) ?? [], byCity.GetValueOrDefault(city.Id), _tally.AgeBandYears);
+            var group = Group.Of(world, city, designs.GetValueOrDefault(city.Id)?.Count ?? 0, aliveByCity.GetValueOrDefault(city.Id) ?? [], byCity.GetValueOrDefault(city.Id), _tally.AgeBandYears);
             cities.Add(new CitySample(city.Id.ToString(), group.ToMetrics(_tally.AgeBandYears)));
             all.Add(group);
         }
@@ -59,7 +60,7 @@ public sealed class CivilizationObserver
         var worldMetrics = all.ToMetrics(_tally.AgeBandYears);
         long tick = world.CurrentDate.TotalHours;
         long population = all.Materialized + all.Pool;
-        worldMetrics["technologies"] = world.Technologies.Count(t => t.AdoptedBy.Count > 0);
+        worldMetrics["technologies"] = world.Technologies.Count(t => t.AdoptedBy.Count > 0) + designs.Values.SelectMany(d => d).Distinct().Count();
         worldMetrics["cities_active"] = active.Count;
         worldMetrics["cities_founded"] = world.Cities.Count(c => c.FoundedAtTick > _previousTick && c.FoundedAtTick <= tick);
         worldMetrics["cities_merged"] = merged;
@@ -84,7 +85,7 @@ public sealed class CivilizationObserver
         public readonly List<int> Ages = [];
         public readonly List<(double Value, double Weight)> Wealth = [];
 
-        public static Group Of(WorldState world, City city, List<Domain.Population.Npc> alive, CityTally? tally, int bandYears)
+        public static Group Of(WorldState world, City city, int designs, List<Domain.Population.Npc> alive, CityTally? tally, int bandYears)
         {
             var g = new Group { Materialized = alive.Count, Pool = city.AggregatePool.Count };
             foreach (var npc in alive)
@@ -112,7 +113,7 @@ public sealed class CivilizationObserver
             g.Treasury = city.Treasury.Amount;
             g.Workshops = world.Workplaces.Count(w => w.City == city.Id);
             g.Buildings = world.Buildings.Count(b => b.City == city.Id);
-            g.Technologies = world.Technologies.Count(t => t.AdoptedBy.Contains(city.Id));
+            g.Technologies = designs + world.Technologies.Count(t => t.AdoptedBy.Contains(city.Id));
             return g;
         }
 

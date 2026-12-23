@@ -23,7 +23,7 @@ public class WorldRulesWiringTests
     private static readonly HashSet<string> DeclaredByScenarioOrState =
     [
         "PopulationRules", "NeedsRules", "ActionCatalog", "LifeStageRules", "EconomyRules", "EconomyCatalog", "CityRules",
-        "CityCatalog", "RestPlaceCatalog", "HistoryRules", "Extraordinary", "EmergenceRules", "OntogenyRules", "AppearanceRules",
+        "CityCatalog", "RestPlaceCatalog", "HistoryRules", "Extraordinary", "PavingRules", "OntogenyRules", "AppearanceRules",
         "ObjectCatalog", "PopulationCatalog", "Map", "Calendar", "ResourceCatalog", "ProcessRecipes", "DiseaseRules",
         "ClimateRules", "TheftRules",
     ];
