@@ -12,8 +12,10 @@ const OWN_M := 3.0 ## o corpo do jogador: ninguém anda tanto num quadro, nem nu
 const OUT_S := 0.2
 const IN_S := 0.35
 const GONE_S := 0.1 ## fora do desenho ao menos isto: quem some e volta no mesmo instante pisca
-const SKIP_RATE := 2.0 ## horas de mundo por segundo real: acima é o pulo (8); a velocidade mais alta da régua (300×) é 0,08
+const SKIP_RATE := 0.25 ## horas de mundo por segundo real: acima é o pulo (8) ou o mundo sem jogador (1); a velocidade mais alta da régua (300×) é 0,083
 const TAIL_S := 0.6 ## o pulo segue valendo por isto depois de o ritmo cair: os últimos deltas dele ainda chegam
+
+const LISTS := 60 ## peças de tantos bonecos listadas por quadro: numa vila de 500 o começo do pulo não cai todo num quadro só
 
 enum { OUT, GONE, IN }
 
@@ -23,6 +25,8 @@ var at := Vector3.ZERO ## onde some
 var yaw := 0.0
 var _gone := 0.0
 var _parts: Array = []
+static var _lists_left := LISTS
+static var _lists_frame := -1
 
 
 ## Um quadro do boneco com o pulo em curso (ou ainda sumindo/voltando). `advance_motion(dt, true)` é o movimento de sempre.
@@ -31,7 +35,7 @@ static func step(actor, dt: float) -> void:
 	if veil == null:
 		var was: Vector3 = actor.position
 		var turned: float = actor.rotation.y
-		var far: bool = actor.world_skips and actor.trip_left() > Grid.units(LIMIT_M)
+		var far: bool = (actor.world_skips and actor.trip_left() > Grid.units(LIMIT_M)) or actor.route_gap() > Grid.units(LIMIT_M)
 		actor.advance_motion(dt, true)
 		if far or actor.position.distance_to(was) > Grid.units(LIMIT_M):
 			start(actor, was, turned)
@@ -49,7 +53,8 @@ static func step(actor, dt: float) -> void:
 		return
 	match veil.phase:
 		OUT:
-			veil._fade(actor, veil.shown - dt / OUT_S)
+			if not veil._parts.is_empty() or _may_list(): # sem as peças ainda: espera parado a vez dele, à vista onde estava
+				veil._fade(actor, veil.shown - dt / OUT_S)
 			if veil.shown <= 0.0:
 				veil.phase = GONE
 				actor.show_if(actor.wanted)
@@ -100,7 +105,6 @@ static func start(actor, from: Vector3, turned: float) -> void:
 	var veil = new()
 	veil.at = from
 	veil.yaw = turned
-	veil._parts = actor.find_children("*", "GeometryInstance3D", true, false)
 	actor.veil = veil
 	if not actor.visible:
 		veil.phase = GONE
@@ -113,14 +117,23 @@ static func start(actor, from: Vector3, turned: float) -> void:
 ## Entra em cena já no lugar dele, aparecendo aos poucos.
 static func arrive(actor) -> void:
 	var veil = new()
-	veil._parts = actor.find_children("*", "GeometryInstance3D", true, false)
 	veil.phase = GONE
 	actor.veil = veil
 	veil._fade(actor, 0.0)
 	actor.show_if(actor.wanted)
 
 
-func _fade(_actor, to: float) -> void:
+static func _may_list() -> bool:
+	if _lists_frame != Engine.get_process_frames():
+		_lists_frame = Engine.get_process_frames()
+		_lists_left = LISTS
+	_lists_left -= 1
+	return _lists_left >= 0
+
+
+func _fade(actor, to: float) -> void:
+	if _parts.is_empty():
+		_parts = actor.find_children("*", "GeometryInstance3D", true, false)
 	shown = clampf(to, 0.0, 1.0)
 	for part in _parts:
 		if is_instance_valid(part):
@@ -128,5 +141,7 @@ func _fade(_actor, to: float) -> void:
 
 
 ## O pulo, pelo relógio da rota: o ritmo do pulo e o instante logo depois dele. `left` é o que resta desse instante (s).
-static func tail(rate: float, paused: bool, left: float, dt: float) -> float:
-	return TAIL_S if rate > SKIP_RATE and not paused else maxf(0.0, left - dt)
+## Vale o maior entre o ritmo medido e o declarado: na máquina carregada o motor anda menos do que diz, e o pulo segue sendo pulo.
+static func tail(clock, left: float, dt: float) -> float:
+	_lists_left = LISTS
+	return TAIL_S if maxf(clock.rate, clock.nominal) > SKIP_RATE and not clock.paused else maxf(0.0, left - dt)

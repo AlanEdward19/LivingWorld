@@ -1420,7 +1420,7 @@ func _home_center() -> Vector3:
 func _on_player_away(away: bool, id: int) -> void:
 	for actor in [world_view.npc_nodes.get(id), stage.interior_view.occupant_nodes.get(id) if stage != null else null]:
 		if actor != null and is_instance_valid(actor):
-			actor.visible = not away
+			actor.show_if(not away) # #782: fora do desenho pelo pulo, o véu não o traz de volta no meio do turno
 
 
 func _on_player_switched(old_id: int, new_id: int) -> void:

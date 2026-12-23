@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 const S := preload("res://tests/test_street_life.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const SkipVeil := preload("res://Scenes/skip_veil.gd")
 
 const FRAME := 1.0 / 30.0
 const H := 3600000
@@ -143,6 +144,96 @@ func test_a_paused_skip_brings_everybody_back() -> void:
 	app.queue_free()
 
 
+## Pausar no meio do pulo com alguém em rota: aparece onde o motor o deixou, e ao retomar ninguém salta.
+func test_who_walks_a_route_is_in_its_place_when_the_skip_is_paused() -> void:
+	for veiled in [true, false]: # fora do desenho desde o pulo, ou ainda à vista quando a hora chega com o mundo já parado
+		var made := await _village()
+		var app = made[0]
+		var npcs = app.world_view.npcs
+		var walker = npcs.nodes[41]
+		_send(app, 8 * H, [_leg(41, 0, 40, 3, 8 * H)])
+		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+		if veiled:
+			npcs.clock.set_status(8.0, SKIP, false, 1.0)
+			for i in 12:
+				npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+			npcs.clock.tick = 8.0
+		NpcActor.frozen = true
+		npcs.clock.server_tick = 8
+		npcs.clock.set_status(8.0 + 30.0 / 3600.0, 0.0, true, 0.0) # o motor parou com ela no meio da rua (30 s de caminhada)
+		var worst := 0.0
+		for i in 60:
+			worst = maxf(worst, _frame(app, made[1]))
+		check(walker.visible and walker.veil == null, "à vista com o mundo parado")
+		walker.walk.step(NpcActor.world_tick)
+		check(Vector2(walker.position.x - walker.walk.position.x, walker.position.z - walker.walk.position.z).length() < 0.2 and walker.position.x > 10.0, "no ponto da rota em que o motor está")
+		NpcActor.frozen = false
+		npcs.clock.set_status(npcs.clock.tick, 1.0 / 3600.0, false, 0.0)
+		for i in 30:
+			worst = maxf(worst, _frame(app, made[1]))
+		check(worst < 0.5, "ninguém salta, nem ao retomar (o maior passo, %d cm)" % roundi(worst * 100.0))
+		app.queue_free()
+
+
+## O mundo sem jogador corre a 1 h por segundo, e a máquina carregada anda menos do que declara: os dois são pulo.
+func test_the_idle_pace_and_a_slow_machine_are_a_skip_too() -> void:
+	var clock = preload("res://Scenes/route_clock.gd").new()
+	for pace: Array in [[1.0, 1.0, true], [0.1, SKIP, true], [300.0 / 3600.0, 300.0 / 3600.0, false]]:
+		clock.rate = pace[0]
+		clock.nominal = pace[1]
+		eq(SkipVeil.tail(clock, 0.0, FRAME) > 0.0, pace[2], "medido %s, declarado %s" % [pace[0], pace[1]])
+
+
+## Dentro de casa: quem conversa, quem trabalha e quem caiu voltam no lugar que a casa lhes deu, não no de antes.
+func test_the_house_keeps_the_place_it_gave() -> void:
+	var made := await _village()
+	var app = made[0]
+	var house = preload("res://Scenes/interior_view.gd").new()
+	tree.root.add_child(house)
+	var a = app.world_view.npcs.nodes[42]
+	var b = app.world_view.npcs.nodes[43]
+	house.occupant_nodes = {42: a, 43: b}
+	NpcActor.world_skips = true
+	NpcActor.world_leaps = true
+	a.place(b.position) # o motor os pôs na mesma célula
+	house._apply_social(a, {"with": 43, "initiator": true, "id": "x", "phase": "do"})
+	for i in 30:
+		if i == 12:
+			NpcActor.world_skips = false
+		a.advance_motion(FRAME)
+	check(a.visible and a.veil == null, "de volta à vista")
+	check(absf(a.position.distance_to(b.position) - house.SOCIAL_SIDE) < 0.05, "ao lado de quem conversa com ele, não dentro (%d cm)" % roundi(a.position.distance_to(b.position) * Grid.cell_meters * 100.0))
+	NpcActor.world_skips = true
+	var far: Vector3 = b.position + Vector3(4, 0, 4)
+	house._place_body(a, {"pose": "fallen", "with": null}, far, false, true)
+	check(a.position.distance_to(far) > 1.0, "ainda se vê onde estava")
+	for i in 30:
+		if i == 12:
+			NpcActor.world_skips = false
+		a.advance_motion(FRAME)
+	check(a.visible and a.position.distance_to(far) < 0.05, "e volta onde caiu")
+	house.occupant_nodes = {}
+	house.free()
+	app.queue_free()
+
+
+## O corpo do jogador que sai para o turno com o véu em curso não reaparece no mapa.
+func test_who_leaves_for_work_during_the_veil_stays_away() -> void:
+	var made := await _village()
+	var app = made[0]
+	var actor = app.world_view.npcs.nodes[43]
+	actor.driven = true
+	actor.set_fine(Vector2(25.5, 8.5))
+	app._on_player_away(true, 43)
+	for i in 30:
+		_frame(app, made[1])
+	check(not actor.visible and actor.veil == null, "fora do mapa, no turno")
+	app._on_player_away(false, 43)
+	check(actor.visible, "e volta ao sair dele")
+	actor.driven = false
+	app.queue_free()
+
+
 func test_the_clock_that_catches_up_does_not_throw_who_walks() -> void:
 	var made := await _village()
 	var app = made[0]
@@ -233,3 +324,14 @@ func test_the_player_body_fades_in_where_the_engine_took_it() -> void:
 	check(actor.visible and actor.veil == null and Grid.to_cell(actor.position) == Vector2i(25, 8), "e à vista no lugar novo")
 	actor.driven = false
 	app.queue_free()
+
+
+## Numa vila grande o começo do pulo é repartido: as peças de LISTS bonecos por quadro, e quem espera a vez segue à vista, parado.
+func test_the_start_of_the_skip_is_spread_over_frames() -> void:
+	var clock = preload("res://Scenes/route_clock.gd").new()
+	var listed := 0
+	for i in SkipVeil.LISTS * 3:
+		listed += 1 if SkipVeil._may_list() else 0
+	check(listed <= SkipVeil.LISTS, "%d num quadro" % listed)
+	SkipVeil.tail(clock, 0.0, FRAME)
+	check(SkipVeil._may_list(), "e no quadro seguinte, mais")

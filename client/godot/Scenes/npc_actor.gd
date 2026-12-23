@@ -1334,10 +1334,26 @@ func trip_left() -> float:
 func settle(dt: float) -> void:
 	if walk != null:
 		walk.from_tick = walk.start_tick - walk.lead / walk.pace
+		if frozen: # em pausa `advance_motion` não anda a rota: sem isto a pessoa voltava no lugar velho e saltava ao retomar
+			walk.step(world_tick)
+			position = walk.position + avoid * walk.taper
 	else:
 		_t = 1.0
 		position = _to
 	advance_motion(dt, true)
+
+
+## #782: quanto o relógio da rota já passou de onde o corpo parado pela pausa está (unidades): o que ele saltaria ao retomar.
+func route_gap() -> float:
+	if not frozen or walk == null:
+		return 0.0
+	walk.step(world_tick)
+	return Vector2(walk.position.x - position.x, walk.position.z - position.z).length()
+
+
+## #782: o lugar do corpo na cena: sumindo ou fora do desenho pelo pulo, é para onde ele vai, não onde ainda se vê.
+func spot() -> Vector3:
+	return position if veil == null or walk != null else _to
 
 
 ## #782: põe o corpo num lugar sem passo (a casa em foco); no pulo, some de onde estava em vez de saltar.
@@ -1347,7 +1363,7 @@ func place(to: Vector3) -> void:
 	_from = to
 	_to = to
 	_t = 1.0
-	if world_skips:
+	if world_skips or veil != null:
 		SkipVeil.put(self, was)
 
 
