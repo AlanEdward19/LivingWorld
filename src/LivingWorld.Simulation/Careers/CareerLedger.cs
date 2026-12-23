@@ -416,6 +416,9 @@ public sealed class CareerLedger
         (_outings ??= [])[seen.Npc] = seen;
     }
 
+    /// <summary>#156: tira todas as lembranças da pessoa (quem foi arquivado); diz se havia alguma.</summary>
+    internal bool RemoveOutingsOf(long npc) => _outings is not null && _outings.Remove(npc);
+
     internal void RemoveOuting(OutingSeen seen)
     {
         if (OutingsOf(seen.Npc) is not { } first) return;

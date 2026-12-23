@@ -34,7 +34,7 @@ obrigatório (ver [schema](period-authoring-schema.md)). `Dynamics` é opcional 
   "AnnualConceptionChance": 0.25,
   "GestationDays": 270,
   "ConditionalInitialMortality": true,
-  "MaxBytesPerNpcPerYear": 80000,
+  "MaxBytesPerNpcPerYear": 17000,
   "HungerDecayPerHour": 2.0,
   "ThirstDecayPerHour": 3.0,
   "SleepDecayPerHour": 1.5,

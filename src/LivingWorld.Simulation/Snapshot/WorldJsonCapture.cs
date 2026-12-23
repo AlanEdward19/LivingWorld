@@ -15,7 +15,9 @@ namespace LivingWorld.Simulation.Snapshot;
 /// bloco completo, o diff e os dois hashes, sem montar <c>JsonNode</c> nem serializar o mundo três vezes. Os bytes de cada
 /// valor são os que o serializador escreve, os mesmos que a árvore de <see cref="WorldSnapshot.BuildPersistentTree"/> e os
 /// hashes escreviam: o formato e os hashes não mudam. Propriedade canônica fria (regras, catálogos, o mapa) sai dos bytes
-/// que o cache do hash canônico já guarda, com documento, trecho codificado e impressão também guardados.</summary>
+/// que o cache do hash canônico já guarda, com documento, trecho codificado e impressão também guardados.
+/// Depois de <see cref="Freeze"/> nada mais é lido do mundo: o resto do trabalho pode correr noutra thread enquanto o mundo
+/// segue, e sai do tick congelado.</summary>
 internal sealed class WorldJsonCapture : IDisposable
 {
     /// <summary>Compacto e com o codificador do serializador do snapshot: o texto que <c>ToJsonString</c> escreveria.</summary>
@@ -36,6 +38,8 @@ internal sealed class WorldJsonCapture : IDisposable
         WorldSnapshot.OmitsNull(p),
         p.GetCustomAttribute<CanonicalAttribute>() is not null && IncrementalHasher.IsCacheable(p.Name))).ToArray();
 
+    private static readonly int NpcsIndex = Array.FindIndex(Metas, static m => m.Property.Name == nameof(WorldState.Npcs));
+
     private const byte Absent = 0, InPersistent = 1, InExtra = 2, InCache = 3, Omitted = 4;
 
     private readonly WorldState _world;
@@ -44,16 +48,19 @@ internal sealed class WorldJsonCapture : IDisposable
     private PooledBufferWriter? _extra;
     private readonly byte[] _where = new byte[Metas.Length];
     private readonly int[] _start = new int[Metas.Length], _length = new int[Metas.Length];
-    private readonly byte[]?[] _cached = new byte[]?[Metas.Length];
+    private readonly CachedProperty?[] _cached = new CachedProperty?[Metas.Length];
+    private readonly JsonDocument?[] _documents = new JsonDocument?[Metas.Length];
     private readonly Npc[] _npcs;
-    private readonly List<JsonDocument> _documents = [];
+    private readonly SnapshotWorkMeter? _meter;
     private KeyValuePair<string, JsonElement>[]? _properties;
     private CachedProperty?[]? _artifacts;
     private Dictionary<Npc, JsonElement>? _npcElements;
 
-    private WorldJsonCapture(WorldState world)
+    private WorldJsonCapture(WorldState world, SnapshotWorkMeter? meter)
     {
         _world = world;
+        _meter = meter;
+        Tick = world.CurrentDate.TotalHours;
         _npcs = [.. world.Npcs];
         _writer = new Utf8JsonWriter(_persistent, WriterOptions);
         var cache = world.CanonicalHashCache;
@@ -66,8 +73,7 @@ internal sealed class WorldJsonCapture : IDisposable
 
             if (meta.Cacheable && cache.TryGetPropertyBytes(meta.Property.Name, out var bytes))
             {
-                _where[i] = InCache;
-                _cached[i] = bytes;
+                Cache(i, bytes);
                 continue;
             }
 
@@ -75,14 +81,52 @@ internal sealed class WorldJsonCapture : IDisposable
             _where[i] = InPersistent;
             if (meta.Cacheable)
             {
-                _cached[i] = ValueOf(i).ToArray();
-                _where[i] = InCache;
-                cache.StorePropertyBytes(meta.Property.Name, _cached[i]!);
+                bytes = ValueOf(i).ToArray();
+                cache.StorePropertyBytes(meta.Property.Name, bytes);
+                Cache(i, bytes);
             }
         }
     }
 
-    public static WorldJsonCapture Of(WorldState world) => new(world);
+    private void Cache(int i, byte[] bytes)
+    {
+        string name = Metas[i].Property.Name;
+        var cache = _world.CanonicalHashCache;
+        if (!cache.TryGetPropertyArtifacts(name, out var cached) || !ReferenceEquals(cached.Bytes, bytes))
+        {
+            cached = new CachedProperty(bytes);
+            cache.StorePropertyArtifacts(name, cached);
+        }
+
+        _cached[i] = cached;
+        _where[i] = InCache;
+    }
+
+    public static WorldJsonCapture Of(WorldState world, SnapshotWorkMeter? meter = null) => new(world, meter);
+
+    /// <summary>Lê do mundo o que ainda falta para os dois hashes (as propriedades efêmeras). Daqui em diante a captura não
+    /// toca mais no mundo nem no cache dele.</summary>
+    public WorldJsonCapture Freeze()
+    {
+        for (int i = 0; i < Metas.Length; i++)
+            if (_where[i] == Absent && Metas[i].Canonical) SerializeExtra(i, WorldSnapshot.SnapshotJsonOptions);
+        t_npcSource = this;
+        try
+        {
+            for (int i = 0; i < Metas.Length; i++)
+                if (_where[i] == Absent && Metas[i].Volatile) SerializeExtra(i, NpcReuseOptions);
+        }
+        finally
+        {
+            t_npcSource = null;
+        }
+
+        _npcElements = null; // só servia à serialização acima; solta as pessoas
+        return this;
+    }
+
+    /// <summary>O tick congelado.</summary>
+    public long Tick { get; }
 
     public WorldState World => _world;
 
@@ -109,58 +153,30 @@ internal sealed class WorldJsonCapture : IDisposable
 
     private void ParseProperties()
     {
-        var cache = _world.CanonicalHashCache;
         var properties = new List<KeyValuePair<string, JsonElement>>(Metas.Length);
         var artifacts = new List<CachedProperty?>(Metas.Length);
         for (int i = 0; i < Metas.Length; i++)
         {
             if (_where[i] is not (InPersistent or InCache)) continue;
-            string name = Metas[i].Property.Name;
-            CachedProperty? cached = null;
-            JsonElement element;
-            if (_where[i] == InCache)
-            {
-                if (!cache.TryGetPropertyArtifacts(name, out cached) || !ReferenceEquals(cached.Bytes, _cached[i]))
-                {
-                    // o documento fica com o cache, sobre os mesmos bytes (sem cópia), enquanto eles valerem
-                    cached = new CachedProperty(_cached[i]!, JsonDocument.Parse(_cached[i]).RootElement);
-                    cache.StorePropertyArtifacts(name, cached);
-                }
-
-                element = cached.Element;
-            }
-            else
-            {
-                var document = JsonDocument.Parse(_persistent.WrittenMemory.Slice(_start[i], _length[i]));
-                _documents.Add(document);
-                element = document.RootElement;
-            }
-
-            properties.Add(new(name, element));
-            artifacts.Add(cached);
+            properties.Add(new(Metas[i].Property.Name, ElementOf(i)));
+            artifacts.Add(_cached[i]);
         }
 
-        _properties = [.. properties];
         _artifacts = [.. artifacts];
+        _properties = [.. properties];
     }
 
-    /// <summary>Hash canônico: SHA-256 do objeto <c>{"Nome":valor,...}</c> das propriedades canônicas, em ordem de nome.</summary>
-    public string CanonicalHash() => HashOf(static m => m.Canonical, WorldSnapshot.SnapshotJsonOptions);
+    private JsonElement ElementOf(int i) => _cached[i] is { } cached
+        ? cached.Element
+        : (_documents[i] ??= JsonDocument.Parse(_persistent.WrittenMemory.Slice(_start[i], _length[i]))).RootElement;
 
-    /// <summary>Hash volátil, com as propriedades efêmeras voláteis serializadas agora. NPC que elas listam
-    /// (<c>AliveNpcIndex</c>, <c>NpcWakeBatch</c>) é copiado do texto dos NPCs persistidos em vez de serializado de novo.</summary>
-    public string VolatileHash()
-    {
-        t_npcSource = this;
-        try
-        {
-            return HashOf(static m => m.Volatile, NpcReuseOptions);
-        }
-        finally
-        {
-            t_npcSource = null;
-        }
-    }
+    /// <summary>Hash canônico: SHA-256 do objeto <c>{"Nome":valor,...}</c> das propriedades canônicas, em ordem de nome.
+    /// Exige a captura congelada (<see cref="Freeze"/>).</summary>
+    public string CanonicalHash() => HashOf(static m => m.Canonical);
+
+    /// <summary>Hash volátil. NPC que as propriedades efêmeras listam (<c>AliveNpcIndex</c>, <c>NpcWakeBatch</c>) foi copiado
+    /// do texto dos NPCs persistidos em vez de serializado de novo.</summary>
+    public string VolatileHash() => HashOf(static m => m.Volatile);
 
     /// <summary>Hash volátil sem captura: só as propriedades voláteis, serializadas uma a uma.</summary>
     public static string VolatileHashOf(WorldState world)
@@ -189,7 +205,7 @@ internal sealed class WorldJsonCapture : IDisposable
         return Convert.ToHexStringLower(sha.GetHashAndReset());
     }
 
-    private string HashOf(Func<Meta, bool> filter, JsonSerializerOptions extraOptions)
+    private string HashOf(Func<Meta, bool> filter)
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         sha.AppendData("{"u8);
@@ -197,12 +213,13 @@ internal sealed class WorldJsonCapture : IDisposable
         for (int i = 0; i < Metas.Length; i++)
         {
             if (!filter(Metas[i])) continue;
-            if (_where[i] == Absent) SerializeExtra(i, extraOptions);
+            if (_where[i] == Absent) throw new InvalidOperationException($"{Metas[i].Property.Name}: hash de captura não congelada");
             if (_where[i] == Omitted) continue;
             if (!first) sha.AppendData(","u8);
             first = false;
             sha.AppendData(Metas[i].HashPrefix);
             sha.AppendData(ValueOf(i));
+            _meter?.Add(Metas[i].Property.Name, ValueOf(i).Length);
         }
 
         sha.AppendData("}"u8);
@@ -211,7 +228,7 @@ internal sealed class WorldJsonCapture : IDisposable
 
     private ReadOnlySpan<byte> ValueOf(int i) => _where[i] switch
     {
-        InCache => _cached[i],
+        InCache => _cached[i]!.Bytes,
         InPersistent => _persistent.WrittenSpan.Slice(_start[i], _length[i]),
         _ => _extra!.WrittenSpan.Slice(_start[i], _length[i]),
     };
@@ -224,6 +241,7 @@ internal sealed class WorldJsonCapture : IDisposable
         _writer.Flush();
         _start[i] = start;
         _length[i] = target.WrittenCount - start;
+        _meter?.Add(Metas[i].Property.Name, _length[i]);
     }
 
     private void SerializeExtra(int i, JsonSerializerOptions options)
@@ -242,7 +260,7 @@ internal sealed class WorldJsonCapture : IDisposable
         if (_npcElements is null)
         {
             _npcElements = new Dictionary<Npc, JsonElement>(_npcs.Length, ReferenceEqualityComparer.Instance);
-            var array = Properties.FirstOrDefault(static p => p.Key == nameof(WorldState.Npcs)).Value;
+            var array = _where[NpcsIndex] is InPersistent or InCache ? ElementOf(NpcsIndex) : default;
             if (array.ValueKind == JsonValueKind.Array && array.GetArrayLength() == _npcs.Length)
             {
                 int k = 0;
@@ -282,8 +300,8 @@ internal sealed class WorldJsonCapture : IDisposable
 
     public void Dispose()
     {
-        foreach (var document in _documents) document.Dispose();
-        _documents.Clear();
+        foreach (var document in _documents) document?.Dispose();
+        Array.Clear(_documents);
         _properties = null;
         _artifacts = null;
         _npcElements = null;
