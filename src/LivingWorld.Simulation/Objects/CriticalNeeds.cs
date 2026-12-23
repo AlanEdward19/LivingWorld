@@ -84,7 +84,6 @@ public static class CriticalNeeds
         if (HomePlan.Of(world) is not null) next = Math.Min(next, Math.Min(HomePlan.NextWakeMs(world, npc, nowMs), HomePlan.NextGoalsMs(world, npc, nowMs))); // #277: a hora do hábito, a janela de antes do turno (projetada) e a hora das compras
         if (npc.Wardrobe is not null) next = Math.Min(next, Wardrobe.NextWakeMs(world, npc, nowMs)); // #316: a roupa do turno antes de sair e a troca que esperava o guarda-roupa
         next = Math.Min(next, Groceries.NextWakeMs(world, npc, nowMs)); // #298: a ida ao mercado devida que esperava a hora
-        bool off = npc.ControllerId is not null && !FreeWillOn(world, npc);
         foreach (var (id, crit) in rules.Below)
         {
             double line = rules.Seek is { } sk && sk.TryGetValue(id, out var seekLine) ? seekLine : npc.ControllerId is not null && rules.Leisure is { } lz && lz.TryGetValue(id, out var leisureLine) ? Math.Max(crit, leisureLine) : crit; // playtest 7: acorda quando cruza a faixa de procura (antes do crítico)
@@ -93,14 +92,31 @@ public static class CriticalNeeds
             double v = need.ValueAtMs(nowMs);
             long at = v < line ? nowMs + (npc.CurrentAction != ActionType.Sleep && (line - v) / need.DecayRatePerHour < 1.0 ? RetryMs(rules) : WorldMillis.PerHour) : nowMs + Math.Max(1L, (long)Math.Ceiling((v - line) / need.DecayRatePerHour * WorldMillis.PerHour));
             if (at < next) next = at;
-            if (off && HomeLife.HealthLine(world, id) is { } harm && v >= harm) next = Math.Min(next, nowMs + Math.Max(1L, (long)Math.Ceiling((v - harm) / need.DecayRatePerHour * WorldMillis.PerHour))); // #958: avisa na hora em que passa a tirar saúde
         }
 
         if (Rhythm.NextBedCheckMs(world, npc, nowMs, (int)(RetryMs(rules) / 60_000L)) is var bedAt && bedAt < next) next = bedAt; // #281: a cama acorda quando o sono cruza a linha possível, não numa hora do relógio
-        if (npc.ControllerId is not null && npc.Combat is { } fight && fight.FightUntilMs > nowMs && fight.FightUntilMs < next) next = fight.FightUntilMs; // #958: acabada a luta, olha o que esperou
-        if (npc.ControllerId is not null && PowerCommands.FullAtMs(world, npc) is { } full) next = Math.Min(next, Math.Max(full, nowMs + 1)); // #958: cheia a reserva, a carga acaba
+        return Math.Min(next, DueMs(world, npc, nowMs));
+    }
 
-        return next;
+    /// <summary>#958: os instantes marcados do corpo conduzido, sempre depois de agora: o fim da luta, a reserva cheia e, em quem não se cuida (o botão desligado, a forma), a hora em que a necessidade cruza a linha
+    /// crítica e, com o botão desligado, a da saúde. O agendador os respeita mesmo com outro despertar vencido. <c>long.MaxValue</c>: nada.</summary>
+    internal static long DueMs(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.ControllerId is null || npc.ExtraNeeds is null || RulesOf(world) is not { } rules) return long.MaxValue;
+        long due = npc.Combat is { } fight && fight.FightUntilMs > nowMs ? fight.FightUntilMs : long.MaxValue;
+        if (PowerCommands.FullAtMs(world, npc) is { } full) due = Math.Min(due, Math.Max(full, nowMs + 1));
+        bool off = !FreeWillOn(world, npc);
+        if (!off && !PlayerStance.HeldByPower(world, npc)) return due;
+        foreach (var (id, crit) in rules.Below)
+        {
+            if (LazyOf(npc, id) is not { DecayRatePerHour: > 0 } need) continue;
+            double v = need.ValueAtMs(nowMs);
+            if (v >= crit) due = Math.Min(due, Falls(crit));
+            if (off && HomeLife.HealthLine(world, id) is { } harm && v >= harm) due = Math.Min(due, Falls(harm));
+            long Falls(double line) => nowMs + Math.Max(1L, (long)Math.Ceiling((v - line) / need.DecayRatePerHour * WorldMillis.PerHour));
+        }
+
+        return due;
     }
 
     /// <summary>#277: de quanto em quanto tempo quem já cruzou uma linha e não achou como se atender tenta de novo (o dado do plano; sem plano, uma hora). Quem acorda com fome não espera o relógio dar a hora.</summary>

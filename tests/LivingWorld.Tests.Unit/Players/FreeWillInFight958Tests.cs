@@ -205,6 +205,24 @@ public class FreeWillInFight958Tests
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
     }
 
+    /// <summary>Parado há mais horas do que dura o "à toa", o corpo segue olhando na hora marcada (o fim da luta, a reserva cheia), mesmo depois de outro despertar no meio, e não de hora em hora.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Idle_for_hours_it_still_wakes_at_the_marked_moment(bool fights)
+    {
+        var (world, clock, who, other) = Load();
+        who.SetCurrentActionAtMs(ActionType.Idle, Ms(world) - 5 * WorldMillis.PerHour);
+        if (fights) Blow(world, who, other); else Assert.True(PowerCommands.Charge(world, Ctx(world), who, true).IsSuccess);
+        long marked = fights ? who.Combat!.FightUntilMs : PowerCommands.FullAtMs(world, who)!.Value;
+        PlayerCommands.WakeNow(world, who);
+        clock.Tick(world, 1000);
+
+        Assert.InRange(world.PendingWakeMsOf(who.Id.Value)!.Value, Ms(world), marked);
+        while (Ms(world) < marked + 1000) clock.Tick(world, 1000);
+        Assert.False(PlayerStance.Holds(world, who));
+    }
+
     /// <summary>Quem já carregava por conta própria e é assumido para: o jogador não pediu a carga.</summary>
     [Fact]
     public void Taking_a_body_that_was_charging_on_its_own_ends_the_charge()
