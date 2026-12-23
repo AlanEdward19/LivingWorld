@@ -107,6 +107,7 @@ func test_the_cut_keeps_the_only_black_hole() -> void:
 func test_a_capture_of_what_does_not_exist_fails() -> void:
 	var v = await Kit.view(tree)
 	Kit.put(v, 1.3)
+	v.set_process(false) # a recusa espera quadros: só ela poderia mexer a câmera, não a vista assentando
 	for look in [{"level": 1.0, "find": "nada"}, {"level": 1.0, "system": "nada"}]:
 		check(not await Steps.go(v, v, look), "recusado")
 		eq(v.camera.level, 1.3, "e a câmera não se mexe")
