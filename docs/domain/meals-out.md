@@ -16,6 +16,7 @@ Sem os blocos no dado, o mundo é o de antes, com o mesmo hash.
 - **Feira** (`fair`, sábado das 7 às 13): só o fresco (`freshOnly`). Vai a casa a até `nearMin` (15) com menos de `belowDays`
   (3) dias de fresco, uma vez por feira, e traz até `targetDays` (5). A ida só pelo fresco no sábado cedo espera a feira abrir.
   Ela também espera `topUp.minGapDays` (2) desde a última ida: quem comprou ontem não volta só pelo fresco.
+- `big.earlyHours` (12): a poucas horas de vencer a compra da semana, a casa que sairia só pelo fresco já faz a grande.
 - **O aperto vale em qualquer loja** (#350): onde não há o básico, a sacola leva a comida até a renda e guarda o das contas que
   vencem antes dela; sem dinheiro para as duas coisas, comer até a renda vem primeiro.
 - O que vai nas lojas novas vem do fornecedor (`Shopping.supply`), pago do caixa delas.

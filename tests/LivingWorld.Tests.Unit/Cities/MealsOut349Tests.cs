@@ -436,6 +436,29 @@ public class MealsOut349Tests
     // ------------------------------------------------------------------------------------------------ o dado
 
     [Theory]
+    [InlineData(6, 12, true)] // vence em 6 h: já faz a grande
+    [InlineData(20, 12, false)] // ainda falta: só a rápida
+    [InlineData(6, 0, false)] // controle, sem o dado: a rápida agora e a grande logo depois (a casa do Seu Tomás, semente 11, às 19:40 e às 20:05)
+    public void Who_goes_out_for_fresh_food_hours_before_the_weekly_shopping_does_the_weekly_one(int hoursLeft, int earlyHours, bool big)
+    {
+        var (run, home, food) = House(hour: 15, edit: root => SandboxFixtures.Shopping349(root)["groceries"]!["big"]!["earlyHours"] = earlyHours);
+        long now = run.World.CurrentDate.TotalMilliseconds;
+        var rules = Groceries.RulesOf(run.World)!.Groceries!;
+        EmptyPantry(run.World, home);
+        home.Deposit(Food, 20); // três dias de mantimentos, e nada fresco: a rápida é devida
+        food.Lots.Clear();
+        run.World.FoodChanged();
+        Assert.InRange(Groceries.DaysOf(run.World, rules, home, now), rules.Big.BelowDays, rules.Big.TargetDays - 1.01);
+        food.SinceMs = now - (long)(rules.Big.EveryDays * 24 - hoursLeft) * WorldMillis.PerHour;
+        run.Marina.CreditWallet(new Money(500));
+        run.Marina.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, now);
+        SetHunger(run.World, run.Marina, 90);
+        Assert.True(Groceries.Shop(run.World, Ctx(run.World), run.Marina, now));
+        Assert.Equal((big, false), (food.Trip!.Big, food.Trip.Fair));
+    }
+
+    [Theory]
+    [InlineData("groceries.big.earlyHours", 99)]
     [InlineData("groceries.stores[0].walkMin", -1)]
     [InlineData("groceries.stores[0].locationType", 5)]
     [InlineData("groceries.stores[1].fair.targetDays", 1)]
