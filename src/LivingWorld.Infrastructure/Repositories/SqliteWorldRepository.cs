@@ -9,7 +9,7 @@ namespace LivingWorld.Infrastructure.Repositories;
 /// <summary>Implementação EF Core de <see cref="IWorldRepository"/>. Nenhum recurso
 /// exclusivo de SQLite entra no mapeamento — trocar de provider é trocar a
 /// connection string do <see cref="WorldDbContext"/>.</summary>
-public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTickZero = true) : IWorldRepository
+public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTickZero = true) : IBranchRepository
 {
     /// <summary>#156: o pool dos tipos do event log de cada branch, com a última linha que este repositório gravou. Reler o log inteiro
     /// a cada gravação custava mais a cada ano do mundo; se a última linha do banco não é a guardada (outro escritor), relê.</summary>
@@ -66,7 +66,9 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         // O tipo é gravado como índice do pool na ordem de gravação e lido na ordem (tick, sequência): se um lote traz eventos
         // fora de ordem de tick, gravar na ordem de emissão faz a leitura atribuir índices a tipos errados. Ordenar por tick
         // (estável) antes de gravar mantém as duas ordens iguais.
+        // #690: o mesmo tick pode receber um segundo lote (salvar, agir com o mundo parado e salvar de novo): a sequência continua
         var sequenceByTick = new Dictionary<long, int>();
+        if (last is { } stored) sequenceByTick[stored.Tick] = stored.Sequence + 1;
         foreach (var evt in events.OrderBy(e => e.Tick))
         {
             int sequence = sequenceByTick.GetValueOrDefault(evt.Tick);
@@ -98,11 +100,38 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
             _kindPools.Remove(branch.Value); // os tipos novos do lote podem não ter chegado ao banco
             throw;
         }
+        finally
+        {
+            // #156, #690: o contexto vive o processo inteiro: rastreado, cada bloco e evento gravado ficava em memória; e o lote recusado
+            // voltaria, com tipos numerados por um pool que já não vale, junto da gravação seguinte
+            context.ChangeTracker.Clear();
+        }
+    }
 
-        // #156: o que já está no banco sai do contexto, que vive com o host: antes todo bloco e todo evento da vida do mundo ficavam na
-        // memória, e cada SaveChanges os percorria.
-        foreach (var entry in context.ChangeTracker.Entries().Where(e => e.Entity is WorldSnapshotRecord or EventLogRecord).ToList())
-            entry.State = EntityState.Detached;
+    public IReadOnlyList<long> SnapshotTicks(BranchId branch) =>
+        context.Snapshots.Where(s => s.BranchId == branch.Value).OrderBy(s => s.Tick).Select(s => s.Tick).ToList();
+
+    public IReadOnlyList<(long Tick, long? BaseTick)> SnapshotIndex(BranchId branch) =>
+        [.. context.Snapshots.Where(s => s.BranchId == branch.Value).OrderBy(s => s.Tick).Select(s => new { s.Tick, s.BaseTick }).AsEnumerable().Select(s => (s.Tick, s.BaseTick))];
+
+    public void DeleteSnapshots(BranchId branch, IReadOnlyList<long> ticks)
+    {
+        foreach (var some in ticks.Chunk(200)) context.Snapshots.Where(s => s.BranchId == branch.Value && some.Contains(s.Tick)).ExecuteDelete();
+    }
+
+    public long? LatestTick(BranchId branch) =>
+        context.Snapshots.Where(s => s.BranchId == branch.Value).Max(s => (long?)s.Tick);
+
+    public long SnapshotBytes(BranchId branch) =>
+        context.Snapshots.Where(s => s.BranchId == branch.Value).Sum(s => (long)(s.Binary == null ? 0 : s.Binary.Length) + s.Json.Length);
+
+    public void DeleteBranch(BranchId branch)
+    {
+        if (branch == BranchId.Root) throw new InvalidOperationException("a raiz não é um ramo apagável: apague o mundo");
+        context.Snapshots.Where(s => s.BranchId == branch.Value).ExecuteDelete();
+        context.EventLog.Where(l => l.BranchId == branch.Value).ExecuteDelete();
+        context.ChangeTracker.Clear();
+        _kindPools.Remove(branch.Value);
     }
 
     private StringInternPool KindPoolOf(BranchId branch, (long Tick, int Sequence)? last)

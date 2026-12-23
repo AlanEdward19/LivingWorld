@@ -384,7 +384,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #426: quem quer conversar fora de casa e não está na hora do turno pode sair atrás de companhia de onde está (a casa do conhecido, o largo, a casa com a família)
                 _offDutyAway = candidate == ActionType.Socialize && npc.Household is { } offHh && world.FindHousehold(offHh) is { } offHome && npc.CurrentLocation != offHome.Location
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) != ActionType.Work
-                    ? (npc.Id.Value, world.CurrentDate.TotalHours) : default;
+                    ? (world, npc.Id.Value, world.CurrentDate.TotalHours) : default;
                 // #255: sem nada urgente, quem ninguém conduz e está à toa em casa cuida das necessidades do catálogo (banho, vaso, TV) pelos usos dos objetos,
                 // antes de sair a passeio ou de se deitar (quem vai dormir passa no vaso)
                 // #258: o parceiro fora de casa com uma necessidade da casa urgente (bexiga, higiene) volta para ela: o destino é a cama da casa, e lá o cuidado acontece
@@ -717,6 +717,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         if (lyingDown && npc.Wardrobe is not null) LivingWorld.Simulation.Objects.Wardrobe.LieDown(world, npc, nowMs); // #416: deita de pijama (a cama de verdade, não o cochilo)
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
+        if (action == ActionType.Work) LivingWorld.Simulation.Invention.PrototypeBench.Begin(world, npc, npc.ActionStartedAtTick); // #196: a sessão na bancada
         if (lyingDown && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc, ctx)) // #314: deita na cama (ou cochila no sofá), não na célula do último uso
             LivingWorld.Simulation.Objects.Doors.LieDown(world, npc); // #325: quem deita fecha o quarto se há por quê (e o último tranca a porta da rua)
     }

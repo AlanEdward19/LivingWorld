@@ -7,6 +7,7 @@ namespace LivingWorld.Domain.Shared;
 public sealed class WorldRngRegistry
 {
     private readonly WorldRng _root;
+    private readonly WorldRng? _fortune; // ADR-0068: só numa linha derivada; nula no universo raiz (tudo sai de _root, como sempre)
     private readonly SortedDictionary<string, WorldRng> _streams = new(StringComparer.Ordinal);
 
     public WorldRngRegistry(ulong seed) => _root = new WorldRng(seed);
@@ -18,24 +19,32 @@ public sealed class WorldRngRegistry
             _streams[s.Key] = new WorldRng(s.State);
     }
 
+    /// <summary>Numa linha derivada (ADR-0068): os streams guardados seguem de onde estavam, a sorte nova sai da seed da linha e o
+    /// que é da pessoa sai da seed de origem (<see cref="LivingWorld.Domain.Multiverse.BranchFortune"/>).</summary>
+    public WorldRngRegistry(ulong originSeed, ulong branchSeed, IEnumerable<RngStreamState> streams) : this(originSeed, streams) =>
+        _fortune = new WorldRng(branchSeed);
+
+    private WorldRng RootFor(string purposeOrKey) =>
+        _fortune is not null && LivingWorld.Domain.Multiverse.BranchFortune.Covers(purposeOrKey) ? _fortune : _root;
+
     public WorldRng Stream(string key)
     {
         if (_streams.TryGetValue(key, out var existing))
             return existing;
 
-        var derived = _root.Derive(StableHash(key));
+        var derived = RootFor(key).Derive(StableHash(key));
         _streams[key] = derived;
         return derived;
     }
 
     /// <summary>Mesma derivação de <see cref="Stream"/> para uma chave nova, sem guardar o stream: para chaves que nunca
     /// se repetem (trazem o tick, o dia ou o id do evento), em que guardar só fazia o snapshot crescer com a idade do mundo.</summary>
-    public WorldRng OneShot(string uniqueKey) => _root.Derive(StableHash(uniqueKey));
+    public WorldRng OneShot(string uniqueKey) => RootFor(uniqueKey).Derive(StableHash(uniqueKey));
 
     /// <summary>Stream de rolagem única derivado de <c>(seed, purpose, id)</c> sem persistir no
     /// snapshot — mesma sequência inicial que <see cref="Stream"/> produziria.</summary>
     public WorldRng StreamFor(string purpose, long id) =>
-        _root.Derive(StableHashOfPurposeAndId(purpose, id));
+        RootFor(purpose).Derive(StableHashOfPurposeAndId(purpose, id));
 
     /// <summary>O primeiro sorteio do stream de <see cref="StreamFor"/>, sem criar o objeto (AD-167: sorteio único no caminho quente).</summary>
     public double DrawFor(string purpose, long id)
@@ -47,7 +56,7 @@ public sealed class WorldRngRegistry
     /// <summary>Estado inicial do mesmo stream de <see cref="StreamFor"/>, sem alocar (sorteio fixo lido no caminho quente);
     /// avance com <see cref="WorldRng.NextDouble(ref ulong)"/>.</summary>
     public ulong StreamStateFor(string purpose, long id) =>
-        _root.DeriveState(StableHashOfPurposeAndId(purpose, id));
+        RootFor(purpose).DeriveState(StableHashOfPurposeAndId(purpose, id));
 
     /// <summary>Mesmo valor de <c>StableHash($"{purpose}-{id}")</c>, sem montar a string nem o array de bytes
     /// (chamado por rolagem, em laços quentes). Só o caso ASCII com id não negativo é acelerado; o resto

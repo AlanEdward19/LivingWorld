@@ -16,7 +16,7 @@ public sealed partial class WorldState
     public CosmosRules? CosmosRules { get; private set; }
 
     /// <summary>A semente do universo, num ponto só: o céu é o mesmo para quem divide a mesma origem, ainda que a vida lá embaixo se separe.</summary>
-    internal ulong CosmosSeed => Seed;
+    internal ulong CosmosSeed => OriginSeed();
 
     /// <summary>A leitura do universo deste mundo, feita na primeira pergunta (derivada: fora do snapshot e do hash). Nula sem o bloco.</summary>
     internal CosmosWorld? Cosmos => CosmosRules is null ? null

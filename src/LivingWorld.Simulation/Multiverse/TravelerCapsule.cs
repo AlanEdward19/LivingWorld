@@ -1,0 +1,41 @@
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Llm;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+
+namespace LivingWorld.Simulation.Multiverse;
+
+/// <summary>Uma pessoa entre dois universos: quem ela é (<paramref name="HomeSeed"/> e <paramref name="Home"/>, a identidade que não muda),
+/// de onde saiu agora e tudo o que leva. <paramref name="Body"/> é o NPC como o snapshot o grava (habilidades, genoma, feridas, roupa,
+/// carga); a moeda (<paramref name="Coin"/>) saiu do universo de origem e só entra no de destino ao chegar.
+/// <paramref name="SplitAt"/>: nulo = a própria pessoa; senão, a cópia dela que nasceu com essa linha (<see cref="TravelerLink"/>).</summary>
+public sealed record TravelerCapsule(
+    string CrossingId, ulong HomeSeed, NpcId Home, ulong FromSeed, NpcId FromBody, string FromPeriod, long LeftAtMs, long Coin, JsonObject Body,
+    IReadOnlyList<CapsuleMemory> Memories, IReadOnlyList<CapsuleBond> Bonds,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExtraordinaryCarrierState? Carrier = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? HomeLineage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? FromLineage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CapsulePowers? Powers = null);
+
+/// <summary>O que o poder leva além do portador: os objetos que o dão, as doses no corpo (nulo = de lá não se mede dose) e o que as leis de lá
+/// conhecem (<paramref name="KnownPowers"/>, <paramref name="KnownObjects"/>). O que lá não existe não se perdeu na viagem: esperou em casa.</summary>
+public sealed record CapsulePowers(
+    IReadOnlyList<CapsuleObject> Objects, IReadOnlyList<string> KnownPowers, IReadOnlyList<string> KnownObjects,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerDose>? Doses = null);
+
+/// <summary>Um objeto que dá poder, no corpo do viajante: a vida que lhe resta, há quanto tempo ele o usa e o que o objeto lhe deu
+/// (nulo = ainda não o aceitou); <paramref name="Keeps"/>: o que deu fica com a pessoa mesmo sem ele.</summary>
+public sealed record CapsuleObject(
+    string ArtifactId, long LifeHours, short QualityPm, long WornHours, bool Keeps,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Granted = null);
+
+/// <summary>Uma lembrança que vai junto; <paramref name="Lasting"/>: marcante (canônica) ou das que se apagam. <paramref name="FromSeed"/> e
+/// <paramref name="FromId"/>: onde ela foi vivida e o número dela lá, a identidade que não muda (ninguém compara o texto).</summary>
+public sealed record CapsuleMemory(NpcMemory Memory, bool Lasting, ulong FromSeed, long FromId);
+
+/// <summary>O que o viajante sente por alguém. Nome e nascimento dizem se quem tem este id no destino é a mesma pessoa.</summary>
+public sealed record CapsuleBond(NpcId To, string Name, long BornMs, Relationship Feeling);
