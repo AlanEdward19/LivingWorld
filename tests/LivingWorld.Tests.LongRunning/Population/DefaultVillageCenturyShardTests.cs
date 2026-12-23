@@ -25,7 +25,7 @@ public class DefaultVillageCenturyShardTests
             GateVitalityDifference: -0.012345678901234567, GateOpennessDifference: Math.PI / 3, GateHash: "abc123",
             CenturySelfDifference: 0, CenturyOpennessSelfDifference: -0.0,
             FamilyLife: new FamilyLifeScenarioTests.Observed(1, 2, 0, 0, 5), SkillCurve: new SkillByAgeScenarioTests.Curve(0, 12.5, 2.0 / 3),
-            Children60: 31, Employed60: 40);
+            Children60: 31, Employed60: 40, Diseases: new(9, 2, 5, 1, 7, 4, 2, 6, 300, 21));
 
         var back = DefaultVillageCentury.Deserialize(DefaultVillageCentury.Serialize(run));
 
@@ -39,6 +39,7 @@ public class DefaultVillageCenturyShardTests
         Assert.Equal(run.FamilyLife, back.FamilyLife);
         Assert.Equal(run.SkillCurve, back.SkillCurve);
         Assert.Equal((run.Children60, run.Employed60), (back.Children60, back.Employed60));
+        Assert.Equal(run.Diseases, back.Diseases);
     }
 
     [Fact]

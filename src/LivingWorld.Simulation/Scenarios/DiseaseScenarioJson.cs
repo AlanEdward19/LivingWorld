@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Health;
-using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Scenarios;

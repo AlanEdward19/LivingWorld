@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Health;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Core;
