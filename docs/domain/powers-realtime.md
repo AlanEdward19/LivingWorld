@@ -23,7 +23,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 | Token | O que faz |
 |---|---|
-| `movement.ascend:<m>:<m/s>[:<energia/s>]` | voa a uma altura; passa por cima do que é mais baixo; pousa em chão aberto |
+| `movement.ascend:<m>:<m/s>[:<energia/s>]` | voa a uma altura; passa por cima do que é mais baixo; pousa em chão seguro |
 | `movement.leap:<alcance>:<ápice>` | salto em arco; o prédio mais alto que o arco o barra |
 | `movement.tether:<alcance>:<altura mín.>:<m/s>` | balanço preso à borda de um prédio alto que alcance o corpo e o alvo, sem o fio cortar prédio algum |
 | `movement.climb:<m/s>[:<energia/s>]` | gruda na parede ao lado e sobe por fora, até `z` ou até ficar de pé no telhado; também pousa em telhado |
@@ -45,6 +45,10 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 - Dormir ou ser preso durante `WindupMs` perde o golpe; depois de solto, ele chega mesmo que o autor morra.
 - **Defesa é por par**: quem ataca primeiro (vale a saída do disparo; o ladrão pego no ato também) começou, e por 60 s devolver nele não abre caso, mesmo com vários
   atacando. Quem começou não se defende de quem devolveu, e ninguém o acode.
+- **Onde se pousa** (#1019): chão aberto, seco e de onde se vai a pé para longe pela regra do passo do corpo (a água se vadeia; vão fechado entre
+  paredes não tem saída). Quem cai vai à célula assim mais perto, até 64 células, em arco se couber; sem nenhuma, ao chão aberto mais perto. O salto e a teia
+  param antes da água e do vão, ou são recusados com o motivo; quem voa por cima deles não desce até o chão, e quem já desce não passa para cima deles.
+  Quem escala desce para a água se quiser, mas não para um vão se outra beira do telhado dá para a rua.
 - Preso, ferido ou tomado pelo jogador no alto de uma viagem voando, o corpo cai dali até a rua, nunca para dentro da casa de baixo.
 
 ## O NPC e a cidade
@@ -74,7 +78,7 @@ Sair do jogo no meio de um poder para tudo do personagem próprio: energia, form
 (`PowerAbsence`). A carga acaba, o golpe em preparo se perde, e quem voltaria dentro de algo erguido nesse meio-tempo cai até a rua. O objeto que
 dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro nem envelhece, até a volta ou até ele ser dado por morto.
 Quem parte para outro universo desce antes até a rua (`PowerMobility.StepDown`): do telhado, do ar ou do meio de uma viagem voando. Na volta (#984) ele
-está na rua que deixou, ou na célula aberta mais perto se algo se ergueu ali; quem saiu de dentro de casa volta para dentro dela.
+está na rua que deixou, ou no chão seguro mais perto se algo se ergueu ali ou a cercou, ou se é água; quem saiu de dentro de casa volta para dentro dela.
 
 `GET /players/{id}/powers` (cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`); `POST …/powers/use {powerId, npcId?, x?, y?, z?}`, `…/charge {on}`, `…/form {formId?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
