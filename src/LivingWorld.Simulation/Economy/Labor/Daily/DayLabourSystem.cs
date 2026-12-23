@@ -68,7 +68,10 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
                 : DayWork.PlaceOf(world, job) is not { } place ? "sem-lugar"
                 : job.Kind == DayJobKind.Harvest && world.FindCropAt(place) is not { Status: CropStatus.Mature } ? "fim-da-ceifa"
                 : CityOf(world, job) != npc.City ? "mudou"
+                : job.Kind == DayJobKind.Service && world.FindHousehold(new HouseholdId(job.Payer)) is { } payer && DayWork.Conducted(world, payer) ? "casa-conduzida"
                 : ctx.CurrentTick >= job.UntilTick ? "fim" : null;
+            // quem vem da fonte com a água da casa entrega antes de o trato acabar
+            if (why is "emprego" or "obra" or "fim" or "casa-conduzida" && WaterFetch.CarryingTo(world, npc!, job.Payer)) continue;
             if (why is not null) DayWork.End(world, ctx, job, why);
         }
     }
@@ -111,7 +114,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
             double reserve = (double)dayWage * world.StreetRules.SiteReserveDays * house.Members.Count * rules.HouseComfort;
             if (spare < reserve * (1 - rules.AcquaintedEase)) continue; // nem para um amigo
             served ??= world.DayLabour?.Jobs.Where(j => j.Kind == DayJobKind.Service).Select(j => j.Payer).ToHashSet() ?? [];
-            if (served.Contains(house.Id.Value) || !NeedsHelp(world, house)) continue;
+            if (served.Contains(house.Id.Value) || DayWork.Conducted(world, house) || !NeedsHelp(world, house)) continue;
             foreach (var npc in Ranked(world, rules, free, house.Location, n => n.Household == house.Id ? -1 : Acquaintance.OfHouse(world, house, n)))
             {
                 if (npc.Household == house.Id) continue;
@@ -218,7 +221,8 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
     }
 
     /// <summary>Vai com a casa para a vaga que mais vale fora: o salário pela habilidade, pela idade que ainda aprende e por quem conhece lá,
-    /// contra a viagem de todos em dias de jornal. A casa em que outro adulto trabalha, com obra ou de mudança não vai.</summary>
+    /// contra a viagem de todos em dias de jornal. A casa em que outro adulto trabalha, com alguém
+    /// conduzido por um jogador, com obra ou de mudança não vai.</summary>
     private void SearchElsewhere(WorldState world, TickContext ctx, DayLabourRules rules, Npc npc, VacancyScan scan)
     {
         if (scan.Open.Count == 0 || npc.PregnantUntil is not null || npc.Household is not { } id || world.FindHousehold(id) is not { PendingRelocationCity: null } home) return;
@@ -226,7 +230,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         foreach (var memberId in home.Members.OrderBy(m => m.Value))
             if (world.FindNpc(memberId) is { IsAlive: true } member)
             {
-                if (member.Id != npc.Id && member.Employer is not null || SickBehavior.IsBedridden(world, member.Id)) return;
+                if (member.Id != npc.Id && member.Employer is not null || member.ControllerId is not null || SickBehavior.IsBedridden(world, member.Id)) return;
                 members.Add(member);
             }
         double dayWage = PavingDecision.DayWage(world), hours = Math.Max(1, world.StreetRules.CrewHoursPerDay);

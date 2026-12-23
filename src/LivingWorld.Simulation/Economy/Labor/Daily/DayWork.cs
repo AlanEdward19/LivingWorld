@@ -78,7 +78,7 @@ internal static class DayWork
     {
         if (job.Kind == DayJobKind.Harvest)
             return world.FindWorkplace(new WorkplaceId(job.Payer)) is { } farm && farm.TryDebitTreasury(new Money(due)).IsSuccess;
-        return world.FindActiveCity(npc.City) is { } city && PavingDecision.PayFrom(world, ctx, city, [job.Payer], due);
+        return world.FindActiveCity(npc.City) is { } city && PavingDecision.PayFrom(world, ctx, city, [job.Payer], due, spareConducted: true);
     }
 
     internal static void End(WorldState world, TickContext ctx, DayJob job, string why)
@@ -114,6 +114,19 @@ internal static class DayWork
     internal static Household? ServedHouse(WorldState world, Npc npc) =>
         JobOf(world, npc) is { Kind: DayJobKind.Service } job ? world.FindHousehold(new HouseholdId(job.Payer)) : null;
 
+    /// <summary>Leva água para a casa <paramref name="household"/> porque serve nela. Vale até a entrega, mesmo se nesse meio tempo arrumou
+    /// emprego ou venceu o trato.</summary>
+    internal static bool CarriesFor(WorldState world, Npc npc, long household) =>
+        world.DayLabour?.JobOf(npc.Id.Value) is { Kind: DayJobKind.Service } job && job.Payer == household;
+
+    /// <summary>Um jogador conduz alguém da casa: ela não chama, não paga nem se muda sem ordem dele.</summary>
+    internal static bool Conducted(WorldState world, Household house)
+    {
+        for (int i = 0; i < house.Members.Count; i++)
+            if (world.FindNpc(house.Members[i]) is { IsAlive: true, ControllerId: not null }) return true;
+        return false;
+    }
+
     /// <summary>No turno, na casa a que serve, com o pote dela abaixo da meta: vai à fonte e volta com a água, a pé como todos (AD-185).</summary>
     internal static bool FetchesNow(WorldState world, Npc npc, long now) =>
         ServedHouse(world, npc) is { IsHomeless: false, IsEmpty: false } house && npc.CurrentLocation == house.Location
@@ -122,7 +135,7 @@ internal static class DayWork
     /// <summary>Chegou com a água da casa a que serve: as horas da viagem também são jornada.</summary>
     internal static void Delivered(WorldState world, TickContext ctx, Npc npc, long returnLegStart)
     {
-        if (JobOf(world, npc) is { } job)
+        if (world.DayLabour?.JobOf(npc.Id.Value) is { } job)
             PayHours(world, ctx, npc, job, Math.Min(world.StreetRules.CrewHoursPerDay, Math.Max(1, 2 * (ctx.CurrentTick - returnLegStart))));
     }
 

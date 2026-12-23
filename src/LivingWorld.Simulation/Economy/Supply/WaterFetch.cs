@@ -378,7 +378,15 @@ public static class WaterFetch
     private static Household? TripHome(WorldState world, Npc npc, in WaterTrip trip)
     {
         if (npc.Household is { } own && own.Value == trip.HouseholdId) return world.FindHousehold(own);
-        return LivingWorld.Simulation.Economy.Labor.Daily.DayWork.ServedHouse(world, npc) is { } served && served.Id.Value == trip.HouseholdId ? served : null;
+        return LivingWorld.Simulation.Economy.Labor.Daily.DayWork.CarriesFor(world, npc, trip.HouseholdId) ? world.FindHousehold(new HouseholdId(trip.HouseholdId)) : null;
+    }
+
+    /// <summary>#172: já encheu na fonte e volta com a água da casa <paramref name="household"/>.</summary>
+    internal static bool CarryingTo(WorldState world, Npc npc, long household)
+    {
+        if (world.Invention?.WaterTrips is not { Count: > 0 } trips) return false;
+        int i = world.Invention.WaterTripIndex(npc.Id.Value);
+        return i >= 0 && trips[i].Returning && trips[i].HouseholdId == household;
     }
 
     private static void Start(WorldState world, Npc npc, long household, CellCoord source, long now)
@@ -558,7 +566,8 @@ public static class WaterFetch
         foreach (var trip in list.ToList())
         {
             var npc = world.FindNpc(new NpcId(trip.NpcId));
-            bool moved = npc?.Household is not { } h || h.Value != trip.HouseholdId;
+            bool moved = (npc?.Household is not { } h || h.Value != trip.HouseholdId)
+                && !(npc is not null && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.CarriesFor(world, npc, trip.HouseholdId)); // #172: a ida de quem serve a casa
             if (npc is not { IsAlive: true } || moved || !Active(world, trip)) world.Invention.RemoveWaterTrip(trip.NpcId);
         }
     }

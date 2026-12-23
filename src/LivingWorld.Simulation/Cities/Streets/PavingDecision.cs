@@ -255,7 +255,7 @@ internal static class PavingDecision
 
     /// <summary>Debita <paramref name="amount"/> de quem paga a obra (tesouro ou casas de frente em partes iguais); falso sem mexer em
     /// nada se alguém não tem.</summary>
-    internal static bool PayFrom(WorldState world, TickContext ctx, City city, List<long> payers, long amount)
+    internal static bool PayFrom(WorldState world, TickContext ctx, City city, List<long> payers, long amount, bool spareConducted = false)
     {
         if (amount <= 0) return true;
         if (payers.Count == 0)
@@ -266,7 +266,7 @@ internal static class PavingDecision
         }
         long share = (amount + payers.Count - 1) / payers.Count;
         foreach (long payer in payers)
-            if (MeansOf(world, payer) < share) return false;
+            if (MeansOf(world, payer, spareConducted) < share) return false;
         long paid = 0;
         foreach (long payer in payers)
         {
@@ -275,7 +275,7 @@ internal static class PavingDecision
             foreach (var member in home.Members.OrderBy(m => m.Value))
             {
                 if (left <= 0) break;
-                if (world.FindNpc(member) is not { IsAlive: true } npc || npc.Wallet.Amount <= 0) continue;
+                if (world.FindNpc(member) is not { IsAlive: true } npc || npc.Wallet.Amount <= 0 || (spareConducted && npc.ControllerId is not null)) continue;
                 long take = Math.Min(left, npc.Wallet.Amount);
                 if (!npc.TryDebitWallet(new Money(take)).IsSuccess) continue;
                 left -= take;
@@ -307,12 +307,13 @@ internal static class PavingDecision
             .Select(h => h.Id.Value).OrderBy(id => id).ToList();
     }
 
-    internal static long MeansOf(WorldState world, long household)
+    /// <summary>A moeda da casa; com <paramref name="spareConducted"/>, sem a carteira de quem um jogador conduz (#172).</summary>
+    internal static long MeansOf(WorldState world, long household, bool spareConducted = false)
     {
         if (world.FindHousehold(new HouseholdId(household)) is not { } home) return 0;
         long sum = 0;
         foreach (var member in home.Members)
-            if (world.FindNpc(member) is { IsAlive: true } npc) sum += npc.Wallet.Amount;
+            if (world.FindNpc(member) is { IsAlive: true } npc && !(spareConducted && npc.ControllerId is not null)) sum += npc.Wallet.Amount;
         return sum;
     }
 }
