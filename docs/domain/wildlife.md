@@ -51,5 +51,5 @@ comível, chance por hora, acidente, couteiro, medo da corte, validade da carne 
 rareia o coelho; o lobo some e volta; o inverno mata e adoece mais que o verão, e mais ainda sem teto.
 
 ## Limites
-- A praga de coelho na lavoura e a pele como mercadoria não existem ainda.
+- A praga de coelho na lavoura, a pele como mercadoria e o lobo perto de gente e rebanho não existem ainda (#943).
 - Veado e javali podem entrar por cenário (`Species` + `Life`); os presets só trazem coelho e lobo.
