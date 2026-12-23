@@ -74,6 +74,7 @@ public sealed partial class BehaviorDecisionSystem
         // Vizinhos válidos em ordem (Y, X) crescente — o próprio laço dy→dx já gera essa ordem.
         Span<CellCoord> neighbors = stackalloc CellCoord[8];
         int count = 0;
+        bool yards = LivingWorld.Simulation.Cities.Streets.StreetRoutes.YardsAround(world, npc.CurrentLocation); // uma pergunta por passo, e não duas por vizinha
         for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
             {
@@ -85,7 +86,8 @@ public sealed partial class BehaviorDecisionSystem
                 // #324: o passo à toa não entra na casa de outra família (o mesmo do #286 para o fim do passeio): a parede geminada não leva o corpo de quem está em casa
                 // para dentro da casa do vizinho, onde a passada horária o deixava ao tirá-lo do prédio
                 if (OthersDwelling(world, npc, cell)) continue;
-                if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674: nem pula a cerca do quintal do vizinho
+                if (yards && LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674: nem entra no quintal do vizinho
+                if (yards && LivingWorld.Simulation.Cities.Streets.StreetRoutes.FenceBetween(world, npc.CurrentLocation, cell)) continue; // #684: nem pula a cerca do próprio
                 neighbors[count++] = cell;
             }
 

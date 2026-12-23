@@ -114,6 +114,10 @@ public static class CityStreets
         var (door, facing) = LotGeometry.DoorOf(footprint);
         var croftCells = LotGeometry.CroftOf(cells, cells.ToHashSet(), facing, croft)
             .Select(c => new CellCoord(c.X + origin.X, c.Y + origin.Y)).ToList();
+        // #684: o quintal é o que a cerca do motor fecha: sem a célula que outro lote, planta ou passagem tomou, e o portão onde o passo é livre
+        bool fenced = world.StreetsOn && !world.StreetRules.OpenYards;
+        if (fenced) croftCells.RemoveAll(c => Streets.StreetRoutes.YardOwnerAt(world, c) != building.Id.Value);
+        IReadOnlyList<LotGate> gates = fenced && croftCells.Count > 0 ? Streets.StreetRoutes.GatesOf(world, building.Id.Value) : [];
         var path = new List<CellCoord>();
         CellCoord? street = null;
         int reach = CityOccupancy.Reach(world);
@@ -145,13 +149,14 @@ public static class CityStreets
         }
         var access = Streets.StreetRoutes.AccessOf(world, building, network.Set);
         if (Streets.StreetRoutes.AccessGeometryOf(world, building) is not { } geometry)
-            return new LotView(croftCells, path, street) { Access = access };
+            return new LotView(croftCells, path, street) { Access = access, Gates = gates };
         // AD-185: o acesso desemboca no traçado da cidade ainda sem uso (reserva), no traçado em uso, ou num caminho do pisoteio fora dele
         string? state = geometry.Outlet is { } outlet ? (network.Contains(outlet) ? "planned" : "trodden")
             : street is not null ? "reserved" : null; // sem rede de caminho nenhuma: a rua da frente é só reserva
         return new LotView(croftCells, path, street)
         {
             Access = access,
+            Gates = gates,
             AccessCells = geometry.Cells,
             AccessViaBuildingId = geometry.Via,
             AccessState = state,
@@ -227,10 +232,16 @@ public sealed record StreetWorkView(StreetSurface Surface, int ProgressPct, bool
     public IReadOnlyList<long> WorkerIds { get; init; } = [];
 }
 
+/// <summary>#684: um portão da cerca do quintal: a célula do quintal e a vizinha do outro lado, por onde o motor deixa passar.</summary>
+public readonly record struct LotGate(CellCoord Cell, CellCoord To);
+
 /// <summary>Lote de um prédio: células do quintal de trás (cercado), passagem da porta à rua e a rua da frente (nula se não dá
 /// para rua: prédio de degrau sem rua).</summary>
 public sealed record LotView(IReadOnlyList<CellCoord> Croft, IReadOnlyList<CellCoord> FrontPath, CellCoord? Street)
 {
+    /// <summary>#684: os portões do quintal; todo o resto da borda, fora o lado da casa, é cerca. Vazia sem quintal ou sem a rua de verdade.</summary>
+    public IReadOnlyList<LotGate> Gates { get; init; } = [];
+
     /// <summary>AD-176: como se chega à porta — <c>street</c>, <c>path</c>, <c>alley</c> (viela), <c>stair</c> (escada do sobrado
     /// vizinho), <c>roof</c> (laje ou telhado do vizinho), <c>none</c>; nulo sem a rua de verdade.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -85,15 +85,27 @@ static func road_list(list: Variant) -> Dictionary:
 	return out
 
 
-## `lot` do prédio: {croft: [células], front_path: [células], street: célula|null}; vazio se o motor não mandou lote.
+## `lot` do prédio: {croft: [células], gates: [[célula, lado]], front_path: [células], street: célula|null}; vazio se o motor não mandou lote.
 static func lot(raw: Variant) -> Dictionary:
 	if not raw is Dictionary:
 		return {}
-	return {"croft": _cells(raw.get("croft")), "front_path": _cells(raw.get("frontPath")), "street": _cell(raw.get("street")),
+	return {"croft": _cells(raw.get("croft")), "gates": _gates(raw.get("gates")), "front_path": _cells(raw.get("frontPath")), "street": _cell(raw.get("street")),
 		"access": String(raw.get("access")) if raw.get("access") != null else "", ## "" = servidor sem a rua de verdade
 		# AD-185: geometria do acesso (soleira primeiro), o vizinho por onde se chega e onde desemboca (reserved/planned/trodden)
 		"access_cells": _cells(raw.get("accessCells")), "access_via": _int(raw.get("accessViaBuildingId"), -1),
 		"access_state": String(raw.get("accessState")) if raw.get("accessState") != null else ""}
+
+
+## #684: os portões do quintal: [célula do quintal, lado (vizinha - célula)]. Vazio = servidor sem portão.
+static func _gates(list: Variant) -> Array:
+	var out: Array = []
+	if list is Array:
+		for entry in list:
+			var cell = _cell(entry.get("cell")) if entry is Dictionary else null
+			var to = _cell(entry.get("to")) if entry is Dictionary else null
+			if cell != null and to != null:
+				out.append([cell, to - cell])
+	return out
 
 
 static func _cells(list: Variant) -> Array:

@@ -372,6 +372,6 @@ public static class LivingScopeProjector
     /// <summary>AD-173: o lote com listas de igualdade por conteúdo, para o diff de escopo não reenviar o prédio a cada tick.</summary>
     private static LotView? LotOf(WorldState world, LivingWorld.Domain.Cities.City city, Building building, CellCoord position, int croft) =>
         CityStreets.LotOf(world, city, building, position, croft) is { } lot
-            ? lot with { Croft = ValueList<CellCoord>.Of(lot.Croft), FrontPath = ValueList<CellCoord>.Of(lot.FrontPath), AccessCells = ValueList<CellCoord>.Of(lot.AccessCells) }
+            ? lot with { Croft = ValueList<CellCoord>.Of(lot.Croft), FrontPath = ValueList<CellCoord>.Of(lot.FrontPath), AccessCells = ValueList<CellCoord>.Of(lot.AccessCells), Gates = ValueList<LotGate>.Of(lot.Gates) }
             : null;
 }

@@ -1524,7 +1524,9 @@ func player_neighborhood(center: Vector2) -> Array:
 				if other != null and id != player_hud.npc_id:
 					people.append(Vector2(other.position.x, other.position.z) / Grid.CELL)
 	# #636: o poste de lampião é planta para o rumo (como o móvel da #538): o corpo contorna, o motor recebe o mesmo rumo
-	return [obstacles, people, LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)]
+	var plan := LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)
+	plan.append_array(world_view.ground.fence_rects(base)) # #684: e a cerca do quintal, com o portão
+	return [obstacles, people, plan]
 
 
 ## AD-197k: a posição fina do corpo (prevista ou a do motor) move o boneco do jogador.

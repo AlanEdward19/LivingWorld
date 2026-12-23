@@ -115,7 +115,7 @@ public class YardFence674Tests
         var (fresh, _) = MenuWorlds.Load("cidade-media", 4242);
         fresh.RouteCacheOff = true;
         var points = world.Households.Where(h => !h.IsHomeless).Select(h => h.Location).Concat(world.Workplaces.Select(w => w.Location)).Distinct().Take(40).ToList();
-        points.Add(YardStats.Of(world).Yards.Keys.First()); // quem está no quintal sai pela casa
+        points.Add(YardStats.Of(world).Yards.Keys.First()); // quem está no quintal sai pelo portão (#684)
         var state = StreetRoutes.StateOf(world);
         foreach (var from in points)
             foreach (var to in points)
@@ -150,7 +150,9 @@ public class YardFence674Tests
             Assert.Equal(east, around[^1]); // contorna e chega
             Assert.DoesNotContain(around, c => yards.Yards.GetValueOrDefault(c, -1) == owner);
             skirted++;
-            if (PathOf(resident, west, east).Any(c => yards.Yards.GetValueOrDefault(c, -1) == owner)) own++;
+            // #684: o morador também não corta por dentro da cerca; no próprio quintal ele entra, pelo portão
+            Assert.DoesNotContain(PathOf(resident, west, east), c => yards.Yards.GetValueOrDefault(c, -1) == owner);
+            if (PathOf(resident, west, yard).LastOrDefault() == yard) own++;
             if (skirted == 12) break;
         }
         Assert.True(skirted > 3 && own > 0, $"contornados {skirted}, pelo próprio {own}");

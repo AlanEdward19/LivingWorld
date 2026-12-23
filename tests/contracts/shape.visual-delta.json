@@ -138,6 +138,18 @@
               "y": "number"
             }
           ],
+          "gates?": [
+            {
+              "cell": {
+                "x": "number",
+                "y": "number"
+              },
+              "to": {
+                "x": "number",
+                "y": "number"
+              }
+            }
+          ],
           "street?": {
             "x": "number",
             "y": "number"

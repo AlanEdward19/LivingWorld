@@ -12,7 +12,7 @@ public static partial class PlayerWalk
     public readonly record struct Approached(FinePose Pose, bool Arrived, bool Blocked);
 
     /// <summary>#255: o motor leva o corpo até o ponto fino (<paramref name="toX"/>, <paramref name="toY"/>, milésimos de célula) por <paramref name="elapsedMs"/> de mundo: o
-    /// caminho é uma busca em largura pela MESMA regra do chão do passo do jogador (<see cref="PlayerGround.TerrainRefusal"/>: parede em aresta, porta, canto),
+    /// caminho é uma busca em largura pela MESMA regra do chão do passo do jogador (<see cref="PlayerGround.GroundRefusal"/>: parede em aresta, porta, canto),
     /// então passa pelas portas e nunca atravessa parede; o corpo anda do centro de uma célula ao da seguinte, à velocidade real do corpo
     /// (<see cref="SpeedMps"/>), e cada troca de célula passa por <see cref="PlayerGround.Step"/> como no andar do jogador. Determinístico: inteiros em milésimos e
     /// o tempo do mundo; a rota se refaz a cada trecho (a casa tem poucas células).</summary>
@@ -97,7 +97,7 @@ public static partial class PlayerWalk
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (previous.ContainsKey(next) || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
+                    if (previous.ContainsKey(next) || PlayerGround.GroundRefusal(world, floor, own, cell, next, at) is not null) continue;
                     if (skirt && floor == 0 && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
                     {
                         met = true;

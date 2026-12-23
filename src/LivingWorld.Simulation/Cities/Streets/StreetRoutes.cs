@@ -129,6 +129,12 @@ internal sealed class StreetRouteState
     public byte[] Kind = [];
     /// <summary>#674: o prédio (índice de <see cref="Owner"/>) dono de cada célula de quintal cercado (<see cref="Kind"/> = <c>Fenced</c>).</summary>
     public readonly Dictionary<int, int> YardOwner = [];
+    /// <summary>#684: o cercado (pedaço contíguo de quintal, a partir de 1) de cada célula de quintal, e os portões: o par de células de cada lado da
+    /// cerca aberta (a menor primeiro) e, por cercado, o portão que dá para a rua (a célula de dentro e a de fora).</summary>
+    public readonly Dictionary<int, int> YardPart = [];
+    public readonly HashSet<long> Gates = [];
+    public (int In, int Out)[] YardGate = [];
+    public int[] Region = [];
     /// <summary>#674: as retas que contornam um quintal, por par de pontas (a menor primeiro).</summary>
     public readonly Dictionary<long, BentLine> Bends = [];
     public int[] Door = [];
@@ -280,7 +286,7 @@ public static partial class StreetRoutes
         int ownerO = PropertyOf(state, o), ownerD = PropertyOf(state, d);
         if (ownerO != 0 && ownerO == ownerD) return (1L << 62) | ((long)o << 31) | (uint)d;
         int a = Snap(state, o, out double extraA), b = Snap(state, d, out double extraB);
-        // #674: do quintal até a porta a distância é da célula, não da casa: a rota é da própria célula
+        // #674: do quintal até o portão a distância é da célula: a rota é da própria célula
         if (state.Kind[o] == Fenced) a = o;
         if (state.Kind[d] == Fenced) b = d;
         return ((long)(2 * a + (extraA != 0 ? 1 : 0)) << 31) | (uint)(2 * b + (extraB != 0 ? 1 : 0));
@@ -517,6 +523,7 @@ public static partial class StreetRoutes
             state.Facing[k] = facing.X != 0 ? 0 : 1; // 0: a porta abre para leste/oeste; 1: para norte/sul
             state.DoorOver[k] = step >= 0 && state.Owner[step] != 0 && state.Owner[step] != k;
         }
+        OpenGates(state);
     }
 
     private static void Glue(bool[] glued, int owner, int other)
@@ -593,11 +600,7 @@ public static partial class StreetRoutes
         if (owner == 0)
         {
             if (state.Kind[cell] != Fenced) return cell;
-            // #674: do quintal se sai por dentro da casa, pela porta da frente
-            int front = state.Door[state.YardOwner[cell]];
-            if (front < 0) return cell;
-            extra = Movement(state, cell, front) + (state.DoorOver[state.YardOwner[cell]] ? state.Base * state.Rules.OverPm / 1000.0 : 0);
-            return front;
+            return ByGate(state, cell, null, ref extra); // #684: do quintal se sai pelo portão
         }
         int door = state.Door[owner];
         if (door < 0) { extra = state.Base * state.Rules.OverPm / 1000.0; return cell; }
@@ -1457,12 +1460,15 @@ public static partial class StreetRoutes
         var route = Get(world, origin, destination);
         int o = Index(state, origin), d = Index(state, destination);
         if (o < 0 || d < 0) return [origin, destination];
-        if (route.Internal) return LinePath(state.W, state.H, origin, destination);
+        if (route.Internal) return state.Kind[o] == Fenced ? [.. YardWalk(state, o, d).Select(c => new CellCoord(c % state.W, c / state.W))] : LinePath(state.W, state.H, origin, destination);
         var all = new List<int> { o };
         void Add(int c) { if (all[^1] != c) all.Add(c); }
         void Line(int a, int b) { var tmp = new List<int>(); LineCells(state, a, b, tmp, all: true); foreach (int c in tmp) Add(c); }
         void Inside(int a, int b) { var tmp = new List<int>(); StraightCells(state, a, b, tmp, all: true); foreach (int c in tmp) Add(c); }
-        Inside(o, route.A); // de dentro do prédio (ou do quintal dele) até a soleira
+        double walked = 0;
+        if (state.Kind[o] == Fenced) { var walk = new List<int>(); ByGate(state, o, walk, ref walked); walk.ForEach(Add); } // #684: pelo portão
+        else Inside(o, route.A); // de dentro do prédio até a soleira
+        Add(route.A);
         if (route.E < 0) Line(route.A, route.B);
         else
         {
@@ -1470,7 +1476,8 @@ public static partial class StreetRoutes
             if (route.E != route.X) { var leg = Leg(state, route.E, route.X); for (int i = 0; i < leg.Length; i++) Add(leg.At(i)); }
             Line(route.X, route.B);
         }
-        Inside(route.B, d); // da soleira até onde chega
+        if (state.Kind[d] == Fenced) { var walk = new List<int>(); ByGate(state, d, walk, ref walked); walk.Reverse(); walk.ForEach(Add); }
+        else Inside(route.B, d); // da soleira até onde chega
         Add(d);
         return [.. all.Select(c => new CellCoord(c % state.W, c / state.W))];
     }

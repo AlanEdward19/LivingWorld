@@ -31,6 +31,7 @@ const BODY := Rect2(-0.27, -0.2, 0.54, 0.42) ## o corpo com os braços, visto de
 const SHOULDER_X := Vector2(0.18, 0.235) ## o ombro direito, da mais estreita ao mais largo
 
 var fences: Dictionary = {} ## célula do quintal -> bits de DIRS cercados
+var gates: Dictionary = {} ## #684: célula do quintal -> [Rect2] dos mourões e da folha do portão
 var walls: Dictionary = {} ## célula coberta por prédio -> id
 var posts = null ## LampPosts: os postes e a frente dos enfeites de fachada (bigorna, tonel, caixote; #669)
 
@@ -95,11 +96,9 @@ func obstacles(cell: Vector2i) -> Array[Rect2]:
 	for dy: int in [-1, 0, 1]:
 		for dx: int in [-1, 0, 1]:
 			var at := cell + Vector2i(dx, dy)
-			var mask := int(fences.get(at, 0))
 			var here := int(walls.get(at, -1))
+			add_fences(out, at, fences, gates)
 			for i in 4:
-				if mask & (1 << i):
-					out.append(_edge(at, DIRS[i], FENCE_AT, FENCE_HALF))
 				var once: bool = i % 2 == 0 or (i == 1 and dx == -1) or (i == 3 and dy == -1) # a aresta é de duas células: uma vez só
 				if once and int(walls.get(at + DIRS[i], -1)) != here:
 					out.append(_edge(at, DIRS[i], 0.5, WALL_HALF))
@@ -108,6 +107,17 @@ func obstacles(cell: Vector2i) -> Array[Rect2]:
 		for post: Vector2 in posts.around(Vector2(cell) + Vector2(0.5, 0.5), 1.5):
 			out.append(Rect2(post - half, half * 2.0))
 	return out
+
+
+## A cerca e o portão da célula `at`, na planta.
+static func add_fences(out: Array[Rect2], at: Vector2i, fence_bits: Dictionary, gate_rects: Dictionary) -> void:
+	var mask := int(fence_bits.get(at, 0))
+	if mask != 0:
+		for i in 4:
+			if mask & (1 << i):
+				out.append(_edge(at, DIRS[i], FENCE_AT, FENCE_HALF))
+	if gate_rects.has(at):
+		out.append_array(gate_rects[at])
 
 
 static func _edge(cell: Vector2i, dir: Vector2i, at: float, half: float) -> Rect2:

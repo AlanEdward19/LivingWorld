@@ -23,7 +23,7 @@ O cliente não inventa chão: fora de rua e de lote, a cidade é o terreno do ma
 (`Store/city_ground.gd`), desenhada por `Scenes/render/ground_renderer.gd` pela superfície: trilha estreita e irregular de
 capim pisado, terra batida, cascalho (pedrinhas), pedra (lajes); largo ocupa a célula e é mais claro; rua principal mais
 larga com marco no meio; mais gente (`users`) alarga. **Lote** (`lot` do prédio): quintal só onde vem `croft`, com chão
-próprio e cerca de varas (porteira para o caminho); `frontPath` vira caminho da porta até a rua; `lot` nulo, listas vazias e
+próprio e cerca de varas, com o portão (dois mourões e a folha aberta para dentro) onde o motor deixa passar (`lot.gates`, #684); `frontPath` vira caminho da porta até a rua; `lot` nulo, listas vazias e
 `street` nulo = nada desenhado; casa colada fica colada (a ficha diz "parede-meia"). Duas MultiMesh (ruas, lotes), uma caixa
 e um material compartilhados; redesenho só quando muda (próximo quadro). Servidor sem rua no escopo (antes da AD-176):
 `Scenes/road_sync.gd` relê a camada pela rota sem estado a cada 30 s e logo depois de um lote apontar uma rua desconhecida,

@@ -7,6 +7,7 @@ extends Control
 ## traço discreto, as pessoas como pontos onde estão desenhadas (amarelo = andando pela rota) e, com H, o mapa de calor do
 ## pisoteio. Redesenha quando a store muda e PEOPLE_REFRESH vezes por segundo enquanto aberta (as pessoas andam).
 
+const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const Style := preload("res://Scenes/render/street_style.gd")
 const Describe := preload("res://Scenes/inspector_describe.gd")
 const Labels := preload("res://Scenes/render/building_labels.gd")
@@ -243,17 +244,15 @@ func _people() -> void:
 			draw_arc(at, radius + 3.0, 0.0, TAU, 16, WALKER, 1.5)
 
 
-## Cerca nas bordas do quintal que não encostam no próprio quintal, na casa nem no caminho (a porteira).
+## A cerca que a cena desenha (`ground_renderer.fences`: os lados que o motor fecha), com o portão em aberto (#684).
 func _fences() -> void:
-	for cell in lots:
-		if String(lots[cell].kind) != "croft":
-			continue
-		var owner := int(lots[cell].building)
+	var ground = app.world_view.ground
+	for cell in ground.fences:
 		var r := cell_rect(cell)
-		for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var next: Vector2i = cell + dir
-			if int(lots.get(next, {}).get("building", -1)) == owner or int(buildings_at.get(next, -1)) == owner:
+		for i in SwingRoom.DIRS.size():
+			if not int(ground.fences[cell]) & (1 << i):
 				continue
+			var dir: Vector2i = SwingRoom.DIRS[i]
 			var a := r.get_center() + Vector2(dir) * cell_px * 0.5 + Vector2(dir.y, dir.x) * cell_px * 0.5
 			var b := r.get_center() + Vector2(dir) * cell_px * 0.5 - Vector2(dir.y, dir.x) * cell_px * 0.5
 			draw_line(a, b, FENCE_PLAN, maxf(cell_px * 0.08, 1.0))

@@ -13,9 +13,9 @@ internal sealed class BentLine
     public int OffNet;
 }
 
-// #674 (AD-428): a cerca do quintal vale para quem anda. O quintal fica atrás da casa e a passagem na frente: entra-se nele por dentro da casa, então para
-// quem passa ele é beco sem saída, da própria família ou não. A rede de caminhos não anda por ele, a reta que o cruzaria dá a volta e quem está nele sai
-// pela porta da casa. Função pura dos prédios, como os obstáculos.
+// #674 (AD-428): a cerca do quintal vale para quem anda. O quintal fica atrás da casa e tem um portão só (#684), então para quem passa ele é beco sem
+// saída, da própria família ou não. A rede de caminhos não anda por ele, a reta que o cruzaria dá a volta e quem está nele sai pelo portão. O passo do
+// jogador lê a mesma cerca (<c>FenceBetween</c>). Função pura dos prédios, como os obstáculos.
 public static partial class StreetRoutes
 {
     /// <summary>O tipo (<c>StreetRouteState.Kind</c>) da célula de quintal cercado; 0 é livre, 1 e 2 são prédio.</summary>
@@ -58,9 +58,10 @@ public static partial class StreetRoutes
         }
     }
 
-    /// <summary>O prédio de que a célula faz parte: a planta ou o quintal cercado dele; 0 na rua.</summary>
+    /// <summary>O lugar fechado de que a célula faz parte: a planta do prédio, ou o cercado (negativo); 0 na rua. #684: a casa e o quintal dela são dois
+    /// lugares: entre um e outro se vai pela porta da frente e pelo portão.</summary>
     private static int PropertyOf(StreetRouteState state, int cell) =>
-        state.Owner[cell] is var owner && owner != 0 ? owner : state.Kind[cell] == Fenced ? state.YardOwner[cell] : 0;
+        state.Owner[cell] is var owner && owner != 0 ? owner : state.Kind[cell] == Fenced ? -state.YardPart[cell] : 0;
 
     private static bool SameYards(byte[] a, byte[] b)
     {
@@ -158,6 +159,7 @@ public static partial class StreetRoutes
                 if (dx != 0 && dy != 0 && (state.Kind[y * w + nx] != 0 || state.Kind[ny * w + x] != 0)) continue;
                 int n = ny * w + nx;
                 double c = g + len * (here + Weight(n)) * 0.5;
+                if (Pulled(state, at, n)) c += FencedStep; // #684: por dentro do quintal, só se não há outro jeito, e aí pelo portão
                 if (state.Seen[n] == stamp && c >= state.G[n]) continue;
                 state.Seen[n] = stamp; state.G[n] = c; state.Prev[n] = at;
                 Push(state, ref size, c + Left(nx, ny), n);
