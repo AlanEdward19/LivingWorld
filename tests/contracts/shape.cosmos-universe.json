@@ -1,0 +1,27 @@
+{
+  "galaxy": {
+    "armContrast": "number",
+    "armPitchDeg": "number",
+    "arms": "number",
+    "bulgeRadiusLy": "number",
+    "coreId": "string",
+    "diskHeightLy": "number",
+    "diskScaleLy": "number",
+    "kind": "string",
+    "maxQueryRadius": "number",
+    "radiusLy": "number",
+    "referenceRadiusLy": "number",
+    "sectorLy": "number",
+    "stars": "number"
+  },
+  "home": {
+    "bodyId": "string",
+    "pos": [
+      "number"
+    ],
+    "systemId": "string"
+  },
+  "seed": "string",
+  "timeMs": "number",
+  "universeId": "string"
+}
