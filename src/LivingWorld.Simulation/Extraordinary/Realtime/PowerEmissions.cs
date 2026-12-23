@@ -7,7 +7,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
-using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -127,7 +126,13 @@ internal static class PowerEmissions
     {
         if (rules.Exposures.Count == 0) return;
         var field = FieldOf(world, rules);
-        foreach (var source in field.Sources) Locate(world, source);
+        bool anywhere = false;
+        foreach (var source in field.Sources)
+        {
+            Locate(world, source);
+            anywhere |= source.At.Count > 0;
+        }
+        if (!anywhere && world.PowerOrigins is not { Doses.Count: > 0 }) return; // nada emana em lugar nenhum e ninguém guarda dose
         var book = world.PowerOrigins?.Doses as List<PowerDose> ?? world.PowerOrigins?.Doses.ToList() ?? [];
         bool changed = false;
         var alive = world.AliveNpcIndex.Alive; // em ordem de id, como o livro
@@ -140,8 +145,13 @@ internal static class PowerEmissions
             for (int e = 0; e < rules.Exposures.Count; e++)
             {
                 double taken = 0;
+                Source? nearby = null;
                 foreach (var source in field.Doses[e])
-                    if (Reaches(source, cell)) taken += source.Emitter.DosePerHour;
+                    if (Reaches(source, cell))
+                    {
+                        taken += source.Emitter.DosePerHour;
+                        nearby ??= source;
+                    }
                 if (taken <= 0) continue;
                 var exposure = rules.Exposures[e];
                 int at = Find(book, first, npc.Id.Value, exposure.Type);
@@ -153,8 +163,7 @@ internal static class PowerEmissions
                 Hurt(npc, exposure, held, weighed, ctx.CurrentTick);
                 if (held + weighed < exposure.Threshold) continue;
                 foreach (string power in exposure.Powers)
-                    if (world.CarrierOf(npc.Id)?.PowerIds.Contains(power) != true && ExtraordinaryStateSystem.PassesGenotypeGate(world, npc, power))
-                        ExtraordinaryStateSystem.Acquire(world, ctx, npc, power, $"exposure:{exposure.Type}", causeEventId: null);
+                    PowerArrivals.Awaken(world, ctx, npc, power, $"exposure:{exposure.Type}", ArrivalOf(world, nearby!));
             }
         }
         // uma vez por dia, a dose que já passou, ou de quem morreu, sai do livro (a de quem saiu do jogo espera a volta)
@@ -167,6 +176,10 @@ internal static class PowerEmissions
             }) > 0;
         if (changed) world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], book)) with { Doses = book });
     }
+
+    /// <summary>#697: o que emana é um objeto que chegou ao mundo? O registro de quando chegou.</summary>
+    private static long? ArrivalOf(WorldState world, Source source) => source.Emission.Kind == PowerEmissionKind.Artifact
+        ? world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ArtifactId == source.Emission.Key && a.Event is not null)?.Event : null;
 
     /// <summary>A posição da dose no livro (em ordem de pessoa e tipo), das de <paramref name="npc"/> que começam em <paramref name="first"/>, ou o
     /// complemento de onde ela entraria.</summary>

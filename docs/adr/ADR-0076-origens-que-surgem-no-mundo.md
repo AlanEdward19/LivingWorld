@@ -18,7 +18,9 @@ ligação, sem roteiro, sem nome de personagem e sem custo para quem não a vive
 4. **Vínculo é o acolhimento que já existe**: quem achou ganha afeto com a criança, e isso pesa na escolha de `OrphanCareSystem`, sem a decidir.
 5. **O corpo guarda de onde veio** (`Stranger`: gravidade e luz de lá). Músculo e estatura herdados saem da gravidade; filho de dois mundos fica
    no meio. Este registro é o ponto em que os poderes (#701) leem o ambiente nativo.
-6. **Raridade em um número** (`Events.Exodus.PerEnd`). Bloco ausente = ninguém vem: mundo salvo segue como era; os do menu o declaram. Cada elo grava um evento com a causa anterior e vira fato.
+6. **Poder por origem é a mesma cadeia** (`PowerArrivals`): corpo de outro planeta, objeto que vem junto, pedra que cai na taxa de impactos do cosmo,
+   contato, objeto feito de outro e esforço. Tudo é dado de `Extraordinary.Origins`; o motor não conhece nenhum poder.
+7. **Raridade em um número** (`Events.Exodus.PerEnd`). Bloco ausente = ninguém vem: mundo salvo segue como era; os do menu o declaram. Cada elo grava um evento com a causa anterior e vira fato.
 
 ## Alternativas consideradas
 - Sortear "chega uma criança" por século: mais simples, mas mudar a causa não mudaria a história.
@@ -29,4 +31,5 @@ ligação, sem roteiro, sem nome de personagem e sem custo para quem não a vive
 - **Positivas**: mundo sem `Cosmos` idêntico; com ele, uma conta por ano; jogador e NPC no mesmo caminho (a pessoa é um NPC comum).
 - **Negativas / trade-offs**: a biologia é a humana com o corpo ajustado; a frequência é escolha de ficção; a conta dos séculos
   anteriores aloca de 3 a 6 MB uma vez, no primeiro dia de cada mundo aberto; depois dele, nada.
-- **Follow-ups**: poder por ambiente, artefato e exposição entram com o #701. Detalhe: [cosmos-strangers.md](../domain/cosmos-strangers.md).
+- **Follow-ups**: viagem entre universos (#690). Detalhe: [cosmos-strangers.md](../domain/cosmos-strangers.md) e
+  [power-arrivals.md](../domain/power-arrivals.md).

@@ -50,12 +50,13 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 ## Origem (`Extraordinary.Origins`)
 
-- `Environment {GravityG, Star}` e o token herdável `body.native:<g>:<estrela>`: a diferença dá ou tira força, rapidez e energia do sol.
+- `Environment {GravityG, Star}` (omitido = o planeta do cosmo) e o token herdável `body.native:<g>:<estrela>`: a diferença dá ou tira força, rapidez e energia do sol.
 - `Emitters[] {Id, Type, Source, RadiusM, DosePerHour}`, com `Source` = `resource:<id>`, `place:<x>:<y>`, `animal:<espécie>` ou `artifact:<id>`.
   Perto do tipo que está em `IntrinsicVulnerabilities`, nenhum poder do portador age e a forma com `weakness` cai.
 - `Exposures[] {Type, Threshold, Powers[], HealthPerDose, DecayPerDay}`: a dose de qualquer pessoa, pesada pelo gene dela.
 - `Artifacts[] {Id, Parts[], Powers[], Bond, Keeps, LifeHours, WearHoursPerUse, Value, At}`: peça comum, com casa dona, desgaste, queda com o
   morto, achado e furto. `Bond` = `touch`, `hours:<n>` ou `genotype`. Sem `At`, começa na casa mais antiga.
+- O que não começa no mundo, e chega por uma cadeia de causas (`Arrival`, `Biology`, `Training`): [power-arrivals.md](power-arrivals.md).
 
 ## Jogador e cliente
 

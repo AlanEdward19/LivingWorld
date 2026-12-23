@@ -31,6 +31,10 @@ public static class SignificanceCalculator
             [WorldEventKind.StrangerFound] = 1.0,
             [WorldEventKind.StrangerRaised] = 1.0,
             [WorldEventKind.StrangerLost] = 1.0,
+            [WorldEventKind.RelicFell] = 1.0,
+            [WorldEventKind.RelicFound] = 1.0,
+            [WorldEventKind.RelicMade] = 1.0,
+            [WorldEventKind.PowerAwakened] = 1.0,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,

@@ -28,8 +28,8 @@ Mundos do menu, sementes 1 a 20, 100 anos: 6 chegadas em 4 mundos. Em 60 mundos 
 Sem o bloco `Exodus`, ninguém vem (mundo salvo antes dele não muda); os mundos do menu o declaram. `Ends.PerCentury` maior acelera.
 
 ## Encaixe com os poderes (#701)
-`Stranger.GravityG` e `Starlight` têm a forma de `PowerNative(GravityG, Star)`. O ambiente daqui é `CosmosWorld.World.GravityMs2` e
-`Home.Insolation(World)`. Artefato e acidente por exposição têm o próprio elo de causa e usam os mesmos eventos do achado em diante.
+`Stranger.GravityG` e `Starlight` são o ambiente nativo que o efeito `body.native:origin` lê, contra o do planeta daqui. O que mais pode vir com
+quem chega, e as outras origens, estão em [power-arrivals.md](power-arrivals.md).
 
 ## Limites
 - A espécie é gente com outro corpo: sem doença, dieta ou língua próprias.

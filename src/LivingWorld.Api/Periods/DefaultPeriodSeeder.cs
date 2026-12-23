@@ -206,6 +206,8 @@ public static class DefaultPeriodSeeder
 
     private const string PresenceKey = "Presence";
 
+    private const string ExtraordinaryKey = "Extraordinary";
+
     private const int OldRegionCells = 5;
 
     /// <summary>A cópia com o universo, o planeta e os blocos que vieram depois nos lugares em que faltam ou são os de antes; o que alguém escreveu não muda.</summary>
@@ -214,6 +216,7 @@ public static class DefaultPeriodSeeder
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null || FormerSky(full[CosmosKey])) full[CosmosKey] = CosmosOf();
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
+        if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         return full;
     }
@@ -376,10 +379,12 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#688: o universo padrão, com a taxa real de cada evento do céu; o sistema de casa (cinturão de asteroides, gigante com anéis,
     /// cinturão de gelo) e um buraco negro com disco a 39 anos-luz são dado (<c>scenarios/cosmos/menu.json</c>, embutido).</summary>
-    private static JsonNode CosmosOf()
+    private static JsonNode CosmosOf() => Embedded("cosmos.menu.json", CosmosKey);
+
+    private static JsonNode Embedded(string file, string block)
     {
-        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream("cosmos.menu.json")!;
-        return JsonNode.Parse(stream)![CosmosKey]!.DeepClone();
+        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream(file)!;
+        return JsonNode.Parse(stream)![block]!.DeepClone();
     }
 
     /// <summary>Os universos que o preset já teve: o primeiro (vazio, tudo da semente) e o de antes de alguém poder vir de fora (#697).</summary>
@@ -405,6 +410,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação

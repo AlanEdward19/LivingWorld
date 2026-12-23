@@ -131,7 +131,7 @@ public sealed class AttributeMechanic : ExtraordinaryMechanic
         {
             if (!primitive.TryParse(effect, out double multiplier))
             {
-                if (!bodily || !NativeBodyMechanic.Native.TryParse(effect, out var native)) continue;
+                if (!bodily || !PowerBody.Native(world, carrier, effect, out var native)) continue;
                 multiplier = PowerBody.GravityFactor(world, native); // ADR-0073: o corpo de outra gravidade
             }
             product *= multiplier;

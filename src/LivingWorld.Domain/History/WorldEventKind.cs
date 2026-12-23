@@ -461,4 +461,16 @@ public enum WorldEventKind
 
     /// <summary>#697: ninguém chegou a tempo — payload: <c>viagemId|motivo (unseen, late, full)</c>.</summary>
     StrangerLost,
+
+    /// <summary>#697: um objeto caiu do céu — payload: <c>fall|objetoId|x|y</c> (célula, pode ser fora do mapa).</summary>
+    RelicFell,
+
+    /// <summary>#697: alguém achou um objeto que veio de fora e o levou para casa — payload: <c>npcId|objetoId|peçaId|como veio (fall, stranger)</c>.</summary>
+    RelicFound,
+
+    /// <summary>#697: alguém fez um objeto de outro — payload: <c>npcId|objetoId|peçaId|feito de</c>.</summary>
+    RelicMade,
+
+    /// <summary>#697: um poder despertou em alguém, sem herança — payload: <c>npcId|poderId|origem (biology:, exposure: ou training:)</c>.</summary>
+    PowerAwakened,
 }

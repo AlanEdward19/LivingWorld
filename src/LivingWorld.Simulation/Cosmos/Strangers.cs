@@ -33,7 +33,8 @@ public sealed record Stranger(long Npc, string Body, string Species, double Grav
 internal static class Strangers
 {
     private const string Source = CosmosSystem.SystemName;
-    private const double EarthGravity = 9.80665, CellKm = WorldScale.CellMeters / 1000;
+    internal const double EarthGravity = 9.80665;
+    private const double CellKm = WorldScale.CellMeters / 1000;
 
     // ---- a queda ----
 
@@ -71,14 +72,14 @@ internal static class Strangers
 
     private static string Num(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
-    private static double Km(Npc npc, long x, long y)
+    internal static double Km(Npc npc, long x, long y)
     {
         double dx = npc.CurrentLocation.X - x, dy = npc.CurrentLocation.Y - y;
         return Math.Sqrt(dx * dx + dy * dy) * CellKm;
     }
 
     /// <summary>O adulto mais perto: é quem procura e quem acha.</summary>
-    private static Npc? Nearest(WorldState world, long x, long y)
+    internal static Npc? Nearest(WorldState world, long x, long y)
     {
         Npc? best = null;
         double nearest = double.MaxValue;
@@ -135,6 +136,7 @@ internal static class Strangers
             world.GetOrCreateRelationship(key, ctx.CurrentTick).Shift(RelationshipAxis.Affection, rules.RescueBond);
         // o adulto se instala como qualquer recém-chegado; a criança precisa de casa, e quem não a acha hoje segue na conta diária dos órfãos
         if (Stage(world, npc) == LifeStage.Child) OrphanCareSystem.TryTakeIn(world, ctx, npc);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerArrivals.OnStranger(world, ctx, who.Id, npc, finder, found);
         npc.MoveTo(LivingWorld.Simulation.Cities.ArrivalSpot.For(world, npc).Cell, ctx.CurrentTick);
         MortalitySystem.CoverUntilNextSweep(world, ctx, npc);
         NpcWakeScheduler.ScheduleWake(world, ctx, id.Value, world.CurrentDate.TotalHours + 1);
@@ -142,10 +144,12 @@ internal static class Strangers
 
     // ---- depois ----
 
-    public static Stranger? Of(WorldState world, Npc npc)
+    public static Stranger? Of(WorldState world, Npc npc) => Of(world, npc.Id);
+
+    public static Stranger? Of(WorldState world, NpcId npc)
     {
         if (world.Sky?.Strangers is not { } all) return null;
-        foreach (var s in all) if (s.Npc == npc.Id.Value) return s;
+        foreach (var s in all) if (s.Npc == npc.Value) return s;
         return null;
     }
 

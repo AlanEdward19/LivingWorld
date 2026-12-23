@@ -20,6 +20,8 @@
     <EmbeddedResource Include="..\..\scenarios\packs\**\pack.json" LogicalName="pack/%(RecursiveDir)pack.json" />
     <!-- #688: o céu dos mundos do menu: sistema de casa e um buraco negro perto -->
     <EmbeddedResource Include="..\..\scenarios\cosmos\menu.json" LogicalName="cosmos.menu.json" />
+    <!-- #697: de onde um poder pode vir nos mundos do menu, e com que raridade -->
+    <EmbeddedResource Include="..\..\scenarios\extraordinary\menu.json" LogicalName="extraordinary.menu.json" />
   </ItemGroup>
 
   <PropertyGroup>

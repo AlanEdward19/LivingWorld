@@ -148,6 +148,10 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.StrangerFound] = "Alguém foi achado onde a coisa caiu",
             [WorldEventKind.StrangerRaised] = "Uma família passou a criar quem veio do céu",
             [WorldEventKind.StrangerLost] = "Ninguém chegou a tempo onde a coisa caiu",
+            [WorldEventKind.RelicFell] = "Uma pedra estranha caiu do céu",
+            [WorldEventKind.RelicFound] = "Alguém levou para casa uma coisa que veio de fora",
+            [WorldEventKind.RelicMade] = "Alguém fez um objeto de uma matéria estranha",
+            [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
         };
 
     public static string Describe(WorldEventKind kind) =>

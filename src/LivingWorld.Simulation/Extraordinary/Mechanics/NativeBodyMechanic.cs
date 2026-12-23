@@ -23,8 +23,12 @@ public sealed class NativeBodyMechanic : ExtraordinaryMechanic
         },
         token => $"Effects: '{token}' não segue {Format}"), allowTyped: false);
 
-    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Native];
+    /// <summary>#697: o corpo é o de onde a pessoa veio (<c>Cosmos.Strangers</c>); quem é daqui não muda.</summary>
+    public const string OriginToken = "body.native:origin";
+    public static readonly ExtraordinaryPrimitive<bool> Origin = new(Key, OriginToken, false, "carrier", PrimitiveSyntax.Flag(OriginToken), allowTyped: false);
+
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Native, Origin];
 
     public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
-        Native.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
+        declaration == OriginToken ? Result<PreparedMutation?>.Ok(null) : Native.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
 }

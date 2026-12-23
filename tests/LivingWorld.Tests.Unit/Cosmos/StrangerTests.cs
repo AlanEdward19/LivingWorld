@@ -23,7 +23,7 @@ public sealed class StrangerTests(ITestOutputHelper output)
     }
 
     /// <summary>O cenário acelerado: um vizinho do mesmo sol, com gente que viaja, que acaba no dia 12. De lá aqui são dias.</summary>
-    private static CosmosRules Doomed(int stage = 4, bool ends = true, double massEarths = 2, Func<ExodusRules, ExodusRules>? change = null)
+    internal static CosmosRules Doomed(int stage = 4, bool ends = true, double massEarths = 2, Func<ExodusRules, ExodusRules>? change = null)
     {
         var exodus = new ExodusRules { PerEnd = 1, SpreadKm = 1 };
         return new CosmosRules
@@ -66,7 +66,7 @@ public sealed class StrangerTests(ITestOutputHelper output)
     }
 
     /// <summary>A primeira semente em que exatamente um foge: o sorteio é da semente, não do teste.</summary>
-    private static ulong SeedWithOne(CosmosRules rules) =>
+    internal static ulong SeedWithOne(CosmosRules rules) =>
         Enumerable.Range(1, 200).Select(s => (ulong)s).First(s => Of(rules, s).Events.Castaways(0, 40 * Day).Count == 1);
 
     [Fact]
