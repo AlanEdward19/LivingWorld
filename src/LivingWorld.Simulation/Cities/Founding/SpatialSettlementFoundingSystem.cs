@@ -119,9 +119,12 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         var (cityName, nameCustom) = world.FamilyRules.Names.FounderHonor
             ? CityNameGenerator.GenerateDaughter(world, CityNameGenerator.FoundingCulture(world, motherCity), motherCity, founder)
             : (CityNameGenerator.Generate(world, CityNameGenerator.FoundingCulture(world, motherCity), motherCity), "");
+        // #195: o largo se abre na porta de quem funda, se houver chão para ele ali
+        var founderHouse = FounderHouse.Of(world, buildings, founder);
+        var center = founderHouse is null ? centroid : FounderHouse.SquareAt(world, motherCity, founderHouse, centroid) ?? centroid;
         var newCity = new City(
-            world.NextCityId(), centroid, ctx.CurrentTick, motherCityId, AggregatePopulationPool.Empty,
-            name: cityName, founderId: founder?.Id.Value);
+            world.NextCityId(), center, ctx.CurrentTick, motherCityId, AggregatePopulationPool.Empty,
+            name: cityName, founderId: founder?.Id.Value, founderHouse: founderHouse?.Id.Value);
         world.AddCity(newCity);
         foreach (var building in buildings)
             building.JoinCity(newCity.Id);

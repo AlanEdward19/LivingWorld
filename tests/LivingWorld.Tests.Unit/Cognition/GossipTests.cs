@@ -418,12 +418,14 @@ public class GossipTests
 
     private static string BaselinesDir => Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "baselines");
 
-    /// <summary>90 dias da vila padrão com história e a conversa desligada. O bloco sai da regra antes do hash: na vila de antes ele não existia.</summary>
+    /// <summary>90 dias da vila padrão com história e a conversa desligada. O bloco sai da regra antes do hash: na vila de antes ele não existia. O lugar
+    /// da oficina (#195) também veio depois, e fica desligado.</summary>
     private static Dictionary<int, string> WithoutGossip() => new[] { 1, 2, 3 }.ToDictionary(seed => seed, seed =>
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
         var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default,
-            needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Disabled } });
+            needsRules: needs with { Psyche = needs.Psyche with { Gossip = GossipRules.Disabled } },
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null } });
         clock.Run(world, 90 * Day);
         world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Gossip = null } };
         return WorldSnapshot.CanonicalHash(world);
