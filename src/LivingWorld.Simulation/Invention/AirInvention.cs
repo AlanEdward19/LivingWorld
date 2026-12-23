@@ -122,18 +122,22 @@ internal static class AirInvention
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
-        long hours = Math.Max(1, PhysicsEvaluator.Fly(parts, rules, rules.AllMaterials).BuildMinutes / 60);
-        bool ready = InventionSystem.PrototypeMaterial(world, npc, parts, ref hours);
+        long work = PhysicsEvaluator.Fly(parts, rules, rules.AllMaterials).BuildMinutes;
+        long hours = Math.Max(1, work / 60);
+        bool ready = InventionSystem.PrototypeMaterial(world, npc, parts, ref hours, out var got);
         long until = now + InventionSystem.DurationTicks(world, npc, hours);
         int index = ledger.MindIndex(npc.Id.Value);
-        if (index >= 0) ledger.PutMind(ledger.Minds[index] with { BusyUntilTick = until });
+        bool bench = ready && PrototypeBench.On(world); // #196: anda pelas horas de quem está na bancada
+        if (index >= 0 && !bench) ledger.PutMind(ledger.Minds[index] with { BusyUntilTick = until });
         if (!ready) return;
         world.InventionTally.AirAttempts++;
-        ctx.ScheduleEvent(until, InventionSystem.SystemName, $"A|{npc.Id.Value}|{(int)origin}|{parent}|{(aboard ? 1 : 0)}|0|{Design.Encode(parts)}");
+        string payload = $"A|{npc.Id.Value}|{(int)origin}|{parent}|{(aboard ? 1 : 0)}|0|{Design.Encode(parts)}";
+        if (bench) PrototypeBench.Open(world, ctx, npc, payload, parts, work, floats: false, got.Picked);
+        else ctx.ScheduleEvent(until, InventionSystem.SystemName, payload);
     }
 
     /// <summary>A prova: a peça como saiu das mãos vai ao vento ou ao fogo. A que devia erguer gente e quebra derruba quem está nela.</summary>
-    internal static void CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended, DesignOrigin origin, int parent, bool aboard)
+    internal static int CompletePrototype(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<DesignPart> intended, DesignOrigin origin, int parent, bool aboard)
     {
         var rules = world.InventionRules!;
         var air = rules.Air!;
@@ -157,7 +161,7 @@ internal static class AirInvention
             });
             ctx.LogEvent(WorldEventKind.PrototypeFailed, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{(int)judged.Failure}|0"), InventionSystem.SystemName);
             if (aboard && judged.Failure == FailureMode.Breaks) Fall(world, ctx, npc, built, 0, air.TrialHeightMm, rng);
-            return;
+            return 0;
         }
 
         var design = Design.Create(built, npc.Id.Value, now, parent, 0, origin);
@@ -173,6 +177,7 @@ internal static class AirInvention
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|0"), InventionSystem.SystemName);
         if (aboard && judged.Aboard && rng.NextDouble() * 1000 < air.MishapPm) Fall(world, ctx, npc, built, design.Id, air.TrialHeightMm, rng);
+        return design.Id;
     }
 
     /// <summary>A construção de quem sabe, conferida pela mesma sonda; devolve como falhou.</summary>

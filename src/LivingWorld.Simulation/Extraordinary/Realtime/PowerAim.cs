@@ -5,8 +5,9 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
 /// <summary>ADR-0073: em que o poder mira, para quem joga saber antes de usar. <paramref name="Kind"/> é <c>npc</c>, <c>cell</c> ou <c>any</c> (um ou outro);
 /// nulo se não mira. <paramref name="RangeM"/> é até onde a mira vale (m), o mesmo número com que o uso é recusado; nulo se o poder não declara alcance.
-/// <paramref name="Required"/>: sem mira o uso é recusado, ou o dano cairia em quem usa.</summary>
-public readonly record struct PowerAim(string? Kind, double? RangeM, bool Required)
+/// <paramref name="Required"/>: sem mira o uso é recusado, ou o dano cairia em quem usa.
+/// <paramref name="RadiusM"/> é o raio da explosão, o mesmo que fere; nulo se não explode.</summary>
+public readonly record struct PowerAim(string? Kind, double? RangeM, bool Required, double? RadiusM = null)
 {
     public const string Npc = "npc", Cell = "cell", Any = "any";
 
@@ -14,6 +15,7 @@ public readonly record struct PowerAim(string? Kind, double? RangeM, bool Requir
     {
         string? kind = null;
         double? range = null;
+        double? radius = null;
         bool required = false;
         void Add(string aims, double reach, bool needed)
         {
@@ -23,11 +25,15 @@ public readonly record struct PowerAim(string? Kind, double? RangeM, bool Requir
         }
 
         foreach (string effect in power.Effects)
-            if (PowerShots.TryRead(effect, out var shot)) Add(Any, shot.RangeM, shot.Kind != PowerShotKind.Burst); // a explosão sem mira sai de quem usa
+            if (PowerShots.TryRead(effect, out var shot))
+            {
+                Add(Any, shot.RangeM, shot.Kind != PowerShotKind.Burst); // a explosão sem mira sai de quem usa
+                if (shot.Kind == PowerShotKind.Burst) radius = Math.Max(radius ?? 0, shot.RadiusM);
+            }
             else if (GrabMechanic.Grab.TryParse(effect, out var grab)) Add(Npc, grab.RangeM, true);
             else if (LeapMechanic.Leap.TryParse(effect, out var leap)) Add(Cell, leap.RangeM, true);
             else if (TetherMechanic.Tether.TryParse(effect, out var tether)) Add(Cell, 2 * tether.RangeM, true); // o fio alcança dos dois lados do prédio
         if (!AreaTargetResolver.HasSelector(power.Effects) && power.Effects.Any(PowerCombat.IsContact)) Add(Npc, strikeReachM, true); // de perto: o alcance do braço
-        return new PowerAim(kind, range, required);
+        return new PowerAim(kind, range, required, radius);
     }
 }

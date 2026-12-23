@@ -57,6 +57,7 @@ public sealed class ProductionSystem : ISimulationSystem
 
         // AD-143: quem sabe um design trabalha na encomenda (a receita gerada do design) com as horas livres do dia
         LivingWorld.Simulation.Invention.DesignWorkshop.Advance(world, ctx);
+        LivingWorld.Simulation.Invention.PrototypeBench.Daily(world, ctx); // #196: a bancada largada ou parada
 
         LivingWorld.Simulation.Invention.FishingOuting.Day(world, ctx); // #176: o peixe em casa se vende e estraga por dia
 
