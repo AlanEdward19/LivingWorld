@@ -50,10 +50,25 @@ public sealed partial class WorldState
     // a extinta que saiu do livro: o nome ficou no fato de quando o povo a reconheceu
     private string? DiseaseNameInHistory(int id)
     {
+        foreach (var (known, name) in DiseasesInHistory())
+            if (known == id) return name;
+        return null;
+    }
+
+    /// <summary>A crônica já conta uma doença com esse nome, mesmo que o livro a tenha esquecido.</summary>
+    internal bool IsDiseaseNameInHistory(string name)
+    {
+        if (_diseases?.Forgotten is null) return false; // nada saiu do livro: ele basta
+        foreach (var known in DiseasesInHistory())
+            if (known.Name == name) return true;
+        return false;
+    }
+
+    private IEnumerable<(int Id, string Name)> DiseasesInHistory()
+    {
         foreach (var fact in Facts)
             if (fact.Kind is WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseExtinct && fact.Payload.Split('|') is [var disease, var name, ..]
-                && int.TryParse(disease, System.Globalization.CultureInfo.InvariantCulture, out int known) && known == id) return name;
-        return null;
+                && int.TryParse(disease, System.Globalization.CultureInfo.InvariantCulture, out int known)) yield return (known, name);
     }
 
     /// <summary>Família e posição de reconhecimento da doença, viva ou extinta; a do cenário é a raiz da própria família.</summary>

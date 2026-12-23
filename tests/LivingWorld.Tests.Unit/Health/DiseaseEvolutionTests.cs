@@ -267,6 +267,17 @@ public class DiseaseEvolutionTests
     }
 
     [Fact]
+    public void A_new_disease_never_takes_the_name_of_a_forgotten_one()
+    {
+        var world = NewWorld(Rules(Quiet, Cough));
+        string Name() => DiseaseNaming.For(world, new DiseaseStrain(9, Cough with { Id = 9 }, DiseaseOrigin.Animal, null, 9, 0, default) { Species = "wolf" }, default, Quiet);
+        string first = Name();
+        world.AddFact(new Fact(new FactId(1), 0, WorldEventKind.DiseaseEmerged, [], null, 0.7, $"7|{first}|Animal||wolf|1"));
+        world.RestoreDiseases(new DiseaseLedger(9, 0, [], []) { Forgotten = new(1, 1, 1, 0, 1, 4, 1) });
+        Assert.Equal($"{first} II", Name());
+    }
+
+    [Fact]
     public void A_lineage_that_keeps_circulating_becomes_endemic_and_the_people_name_it()
     {
         var world = NewWorld(Rules(Quiet with { EndemicAfterDays = 90 }, Cough));
