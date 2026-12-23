@@ -26,7 +26,7 @@ public class BuildingCraftTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) World(ulong seed = 4, Func<BuildingCraftRules, BuildingCraftRules?>? rules = null)
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", seed, r => r with { Crafts = (rules ?? (x => x))(r.Crafts!) });
+        var (world, clock) = MenuWorlds.Load("vila-pequena", seed, streets: r => r with { Crafts = (rules ?? (x => x))(r.Crafts!) });
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
