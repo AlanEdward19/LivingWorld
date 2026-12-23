@@ -27,9 +27,10 @@ internal static class PersonalRhythm
 {
     private const int Days = 4; // dia anterior, o de agora e dois à frente: cobre "horas até mudar" de um dia inteiro
 
-    private sealed class Plan
+    /// <summary>O plano de uma pessoa num dia. Vazio: <see cref="Owner"/> 0 (o id mais um).</summary>
+    private struct Plan
     {
-        public long Npc = -1, BaseDay, Spouse, Now = long.MinValue, Employer, SpouseRaw;
+        public long Owner, BaseDay, Spouse, Now, Employer, SpouseRaw;
         public int Tired, Daylight, Profession;
         public LazyNeed SleepNeed;
         public Npc? MateRef;
@@ -40,22 +41,59 @@ internal static class PersonalRhythm
         public long SleepStart, PullMax;
         public bool Asleep, Fine;
         public ActionType Default;
-        public readonly long[] Wake = new long[Days + 1];
-        public readonly long[] Bed = new long[Days];
-        public readonly long[] BedUnpulled = new long[Days];
-        public readonly long[] WorkStart = new long[Days];
-        public readonly long[] WorkEnd = new long[Days];
-        public readonly long[] SocialStart = new long[Days];
-        public readonly long[] SocialEnd = new long[Days];
+        public DayRows Day;
     }
 
-    private const int NotTired = int.MinValue, MaxPlans = 1 << 16;
+    /// <summary>#525 (custo): os instantes de um dia do plano, juntos e dentro do próprio plano: a leitura olha um dia, e sete arranjos por pessoa eram sete esperas de memória.</summary>
+    private struct DayRow
+    {
+        public long Wake, Bed, BedUnpulled, WorkStart, WorkEnd, SocialStart, SocialEnd;
+    }
 
-    // por thread (cada mundo roda numa): os planos do mundo da vez; outro mundo na mesma thread esvazia (os objetos voltam ao estoque)
-    [ThreadStatic] private static Dictionary<long, Plan>? _plans;
-    [ThreadStatic] private static Stack<Plan>? _spare;
-    [ThreadStatic] private static WorldState? _plansWorld;
-    [ThreadStatic] private static Plan? _last;
+    /// <summary>Os <see cref="Days"/> dias do plano e o acordar do seguinte.</summary>
+    [System.Runtime.CompilerServices.InlineArray(Days + 1)]
+    private struct DayRows
+    {
+        private DayRow _first;
+    }
+
+    private const int NotTired = int.MinValue, PagePlans = 32, MaxPages = 1 << 11;
+
+    /// <summary>#525 (custo): os planos do mundo da vez, em páginas na ordem do id. A hora visita as pessoas nessa ordem: planos vizinhos na
+    /// memória chegam antes de serem pedidos, e um objeto solto por pessoa atrás de um dicionário era a maior parte da diferença entre
+    /// 5 e 10 mil pessoas.</summary>
+    private sealed class Memo
+    {
+        public WorldState? World;
+        public Plan[]?[] Pages = new Plan[]?[64];
+        public Plan[]? LastPage;
+        public int LastAt, Used;
+        private readonly Stack<Plan[]> _spare = new();
+
+        /// <summary>Esvazia; as páginas voltam ao estoque.</summary>
+        public void Reset(WorldState world)
+        {
+            foreach (var page in Pages)
+            {
+                if (page is null) continue;
+                Array.Clear(page);
+                if (_spare.Count < 128) _spare.Push(page);
+            }
+            Array.Clear(Pages);
+            (World, LastPage, Used) = (world, null, 0);
+        }
+
+        public Plan[] Page(int at)
+        {
+            if (at >= Pages.Length) Array.Resize(ref Pages, Math.Max(at + 1, Pages.Length * 2));
+            if (Pages[at] is { } known) return known;
+            Used++;
+            return Pages[at] = _spare.Count > 0 ? _spare.Pop() : new Plan[PagePlans];
+        }
+    }
+
+    // por thread (cada mundo roda numa): outro mundo na mesma thread esvazia
+    [ThreadStatic] private static Memo? _memo;
 
     /// <summary>Só para o teste de equivalência: refaz o plano a cada pergunta nova (como antes da memória por pessoa).</summary>
     [ThreadStatic] internal static bool MemoOff;
@@ -76,19 +114,19 @@ internal static class PersonalRhythm
     public static (long AtMs, ActionType Next) NextChangeMs(WorldState world, Npc npc, LivingRhythmRules r, ProfessionType? profession, LifeStage stage, long atMs)
     {
         long hour = FloorHour(atMs);
-        var plan = PlanOf(world, npc, r, profession, stage, hour);
+        ref var plan = ref PlanOf(world, npc, r, profession, stage, hour);
         var now = Classify(plan, atMs);
         long best = long.MaxValue;
         for (int i = 0; i < Days; i++)
         {
-            Edge(plan, plan.Wake[i], atMs, now, ref best);
-            Edge(plan, plan.Bed[i], atMs, now, ref best);
-            Edge(plan, plan.WorkStart[i], atMs, now, ref best);
-            Edge(plan, plan.WorkEnd[i], atMs, now, ref best);
-            Edge(plan, plan.SocialStart[i], atMs, now, ref best);
-            Edge(plan, plan.SocialEnd[i], atMs, now, ref best);
+            Edge(plan, plan.Day[i].Wake, atMs, now, ref best);
+            Edge(plan, plan.Day[i].Bed, atMs, now, ref best);
+            Edge(plan, plan.Day[i].WorkStart, atMs, now, ref best);
+            Edge(plan, plan.Day[i].WorkEnd, atMs, now, ref best);
+            Edge(plan, plan.Day[i].SocialStart, atMs, now, ref best);
+            Edge(plan, plan.Day[i].SocialEnd, atMs, now, ref best);
         }
-        Edge(plan, plan.Wake[Days], atMs, now, ref best);
+        Edge(plan, plan.Day[Days].Wake, atMs, now, ref best);
         // a cama puxada pelo cansaço e quem já dorme mudam a leitura sem borda própria: a hora cheia seguinte em que a leitura muda, se vem antes
         int hpd = world.Calendar.HoursPerDay;
         for (int ahead = 1; ahead <= hpd && (hour + ahead) * H < best; ahead++)
@@ -97,7 +135,7 @@ internal static class PersonalRhythm
         return (best, FloorHour(best) == hour ? Classify(plan, best) : AtMs(world, npc, r, profession, stage, best));
     }
 
-    private static void Edge(Plan plan, long edge, long atMs, ActionType now, ref long best)
+    private static void Edge(in Plan plan, long edge, long atMs, ActionType now, ref long best)
     {
         if (edge <= atMs || edge >= best) return;
         if (Classify(plan, edge) != now) best = edge;
@@ -109,7 +147,7 @@ internal static class PersonalRhythm
     public static int HoursUntilChange(WorldState world, Npc npc, LivingRhythmRules r, ProfessionType? profession, LifeStage stage, long absHour)
     {
         int hpd = world.Calendar.HoursPerDay;
-        var plan = PlanOf(world, npc, r, profession, stage, absHour);
+        ref var plan = ref PlanOf(world, npc, r, profession, stage, absHour);
         var now = Classify(plan, absHour * H);
         for (int ahead = 1; ahead < hpd; ahead++)
             if (Classify(plan, (absHour + ahead) * H) != now) return ahead;
@@ -120,18 +158,18 @@ internal static class PersonalRhythm
     public static long HoursToBed(WorldState world, Npc npc, LivingRhythmRules r, LifeStage stage, long absHour)
     {
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
-        var plan = PlanOf(world, npc, r, profession, stage, absHour);
+        ref var plan = ref PlanOf(world, npc, r, profession, stage, absHour);
         int d = DayIndexOf(plan, absHour * H);
-        return d < 0 ? 0 : Math.Max(0, (plan.Bed[d] - absHour * H) / H);
+        return d < 0 ? 0 : Math.Max(0, (plan.Day[d].Bed - absHour * H) / H);
     }
 
     /// <summary>#594: o tempo (ms) até a pessoa deitar pela rotina dela, no instante <paramref name="atMs"/> (0 se já é hora).</summary>
     public static long MsToBed(WorldState world, Npc npc, LivingRhythmRules r, LifeStage stage, long atMs)
     {
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
-        var plan = PlanOf(world, npc, r, profession, stage, FloorHour(atMs));
+        ref var plan = ref PlanOf(world, npc, r, profession, stage, FloorHour(atMs));
         int d = DayIndexOf(plan, atMs);
-        return d < 0 ? 0 : Math.Max(0, plan.Bed[d] - atMs);
+        return d < 0 ? 0 : Math.Max(0, plan.Day[d].Bed - atMs);
     }
 
     /// <summary>É escuro na hora <paramref name="absHour"/> pela luz do motor (o dia de hoje); sem o tempo, pelo nascer e pôr do dado.</summary>
@@ -166,26 +204,26 @@ internal static class PersonalRhythm
         return hour < r.FallbackSunriseHour || hour >= r.FallbackSunsetHour;
     }
 
-    private static int DayIndexOf(Plan plan, long atMs)
+    private static int DayIndexOf(in Plan plan, long atMs)
     {
         for (int i = 0; i < Days; i++)
-            if (atMs >= plan.Wake[i] && atMs < plan.Wake[i + 1]) return i;
+            if (atMs >= plan.Day[i].Wake && atMs < plan.Day[i + 1].Wake) return i;
         return -1;
     }
 
     /// <summary>A ação do plano no instante <paramref name="h"/> (ms; de hora em hora todo instante do plano cai na hora cheia).</summary>
-    private static ActionType Classify(Plan plan, long h)
+    private static ActionType Classify(in Plan plan, long h)
     {
         int d = DayIndexOf(plan, h);
         if (d < 0) return plan.Default;
         // quem já deitou na faixa da cama puxada pelo cansaço segue dormindo até o acordar (o sono que sobe não a levanta de volta)
-        if (h >= plan.Bed[d] || plan.Asleep && h >= plan.SleepStart && plan.SleepStart >= plan.BedUnpulled[d] - plan.PullMax) return ActionType.Sleep;
-        if (h >= plan.WorkStart[d] && h < plan.WorkEnd[d]) return ActionType.Work;
-        if (h >= plan.SocialStart[d] && h < plan.SocialEnd[d]) return ActionType.Socialize;
+        if (h >= plan.Day[d].Bed || plan.Asleep && h >= plan.SleepStart && plan.SleepStart >= plan.Day[d].BedUnpulled - plan.PullMax) return ActionType.Sleep;
+        if (h >= plan.Day[d].WorkStart && h < plan.Day[d].WorkEnd) return ActionType.Work;
+        if (h >= plan.Day[d].SocialStart && h < plan.Day[d].SocialEnd) return ActionType.Socialize;
         return plan.Default;
     }
 
-    private static Plan PlanOf(WorldState world, Npc npc, LivingRhythmRules r, ProfessionType? profession, LifeStage stage, long absHour)
+    private static ref Plan PlanOf(WorldState world, Npc npc, LivingRhythmRules r, ProfessionType? profession, LifeStage stage, long absHour)
     {
         int hpd = world.Calendar.HoursPerDay;
         long now = world.CurrentDate.TotalHours;
@@ -200,13 +238,17 @@ internal static class PersonalRhythm
         int job = profession?.Id ?? -1;
         // a mesma pessoa na mesma hora (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
-        var plan = _last;
-        if (plan is not null && ReferenceEquals(_plansWorld, world) && plan.Npc == id && plan.Now == now && plan.BaseDay == baseDay
-            && plan.Employer == employer && plan.SpouseRaw == spouseRaw && plan.Profession == job && plan.Stage == stage
-            && plan.Daylight == daylight && plan.Asleep == asleep && plan.SleepStart == sleepStart && plan.Fine == fine && ReferenceEquals(plan.Rules, r)
-            && plan.SleepNeed.Equals(npc.SleepNeed)
-            && plan.Spouse == (plan.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
-            return plan;
+        var memo = _memo ??= new Memo();
+        if (memo.LastPage is { } lastPage && ReferenceEquals(memo.World, world))
+        {
+            ref var last = ref lastPage[memo.LastAt];
+            if (last.Owner == id + 1 && last.Now == now && last.BaseDay == baseDay
+                && last.Employer == employer && last.SpouseRaw == spouseRaw && last.Profession == job && last.Stage == stage
+                && last.Daylight == daylight && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
+                && last.SleepNeed.Equals(npc.SleepNeed)
+                && last.Spouse == (last.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
+                return ref last;
+        }
 
         var mateRef = npc.Spouse is { } sp ? world.FindNpc(sp) : null;
         var mate = mateRef is { IsAlive: true } && mateRef.Household == npc.Household ? mateRef : null;
@@ -217,45 +259,29 @@ internal static class PersonalRhythm
         var mateStage = mate is null ? default : world.LifeStageRules.LifeStageOf(mate.AgeYears(world.CurrentDate));
         var shift = stage == LifeStage.Adult ? ShiftOf(world, npc, r, profession) : null;
         int tired = r.TiredPullHours > 0 && r.TiredBelow > 0 && sleep < r.TiredBelow ? sleep : NotTired; // acima da linha o sono não entra na conta
-        var plans = _plans ??= [];
-        if (!ReferenceEquals(_plansWorld, world) || plans.Count >= MaxPlans)
-        {
-            var spare = _spare ??= new Stack<Plan>();
-            foreach (var old in plans.Values)
-            {
-                if (spare.Count >= 4096) break;
-                old.Npc = -1; old.Rules = null; old.Shift = null; old.Personality = old.MatePersonality = null; old.MateRef = null;
-                spare.Push(old);
-            }
-            plans.Clear();
-            _plansWorld = world;
-            _last = null;
-        }
+        if (!ReferenceEquals(memo.World, world) || memo.Used >= MaxPages) memo.Reset(world);
         // dois planos por pessoa (dia par e ímpar): a mesma decisão pergunta por hoje e por amanhã, e um não desfaz o outro
-        long slot = unchecked(id * 2 + (baseDay & 1));
-        if (!plans.TryGetValue(slot, out plan))
-        {
-            plan = _spare is { Count: > 0 } stock ? stock.Pop() : new Plan();
-            plans.Add(slot, plan);
-        }
-        _last = plan;
+        long slot = id * 2 + (baseDay & 1);
+        memo.LastPage = memo.Page(checked((int)(slot / PagePlans)));
+        memo.LastAt = (int)(slot % PagePlans);
+        ref var plan = ref memo.LastPage[memo.LastAt];
         // o que só a leitura usa (quem já dormia segue dormindo; a ação padrão) e a chave da hora acompanham sem refazer o plano
         plan.Asleep = asleep; plan.SleepStart = sleepStart; plan.Default = world.ActionCatalog.DefaultAction;
         plan.Now = now; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef;
-        if (!MemoOff && plan.Npc == id && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
+        if (!MemoOff && plan.Owner == id + 1 && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
             && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Fine == fine)
-            return plan;
+            return ref plan;
 
         plan.Fine = fine;
-        plan.Npc = id; plan.BaseDay = baseDay; plan.Rules = r; plan.Stage = stage; plan.Shift = shift; plan.Personality = npc.Personality;
+        plan.Owner = id + 1; plan.BaseDay = baseDay; plan.Rules = r; plan.Stage = stage; plan.Shift = shift; plan.Personality = npc.Personality;
         plan.Spouse = spouse; plan.MateStage = mateStage; plan.MatePersonality = mate?.Personality; plan.Tired = tired; plan.Daylight = daylight;
         plan.PullMax = Span(plan, r.TiredPullHours);
-        Fill(world, npc, r, stage, plan, mate, mateStage, shift);
-        return plan;
+        Fill(world, npc, r, stage, ref plan, mate, mateStage, shift);
+        return ref plan;
     }
 
-    private static void Fill(WorldState world, Npc npc, LivingRhythmRules r, LifeStage stage, Plan plan, Npc? mate, LifeStage mateStage, RhythmShift? shift)
+    private static void Fill(WorldState world, Npc npc, LivingRhythmRules r, LifeStage stage, ref Plan plan, Npc? mate, LifeStage mateStage, RhythmShift? shift)
     {
         int hpd = world.Calendar.HoursPerDay;
         var stageRule = r.StageOf(stage);
@@ -285,41 +311,41 @@ internal static class PersonalRhythm
                 wake = Math.Min(wake, start - r.PrepHours);
                 if (i < Days)
                 {
-                    plan.WorkStart[i] = At(plan, day * hpd, start);
-                    plan.WorkEnd[i] = plan.WorkStart[i] + shift!.Hours * H;
+                    plan.Day[i].WorkStart = At(plan, day * hpd, start);
+                    plan.Day[i].WorkEnd = plan.Day[i].WorkStart + shift!.Hours * H;
                 }
             }
             else
             {
-                if (i < Days) plan.WorkStart[i] = plan.WorkEnd[i] = long.MinValue;
+                if (i < Days) plan.Day[i].WorkStart = plan.Day[i].WorkEnd = long.MinValue;
                 if (light is not null) // #606: sem turno que chame, quem ficou de pé na noite clara dorme o mínimo antes de levantar
                     wake = Math.Max(wake, sunset + light.BedAfterSunsetHours + chrono + light.MinSleepHours - hpd);
             }
-            plan.Wake[i] = At(plan, day * hpd, wake);
+            plan.Day[i].Wake = At(plan, day * hpd, wake);
         }
 
         for (int i = 0; i < Days; i++)
         {
             long day = first + i;
-            long earliest = Math.Max(plan.Wake[i] + hpd / 6 * H, works[i] ? plan.WorkEnd[i] : long.MinValue);
-            long natural = plan.Wake[i + 1] - Span(plan, sleepHours);
+            long earliest = Math.Max(plan.Day[i].Wake + hpd / 6 * H, works[i] ? plan.Day[i].WorkEnd : long.MinValue);
+            long natural = plan.Day[i + 1].Wake - Span(plan, sleepHours);
             if (r.BedAfterSunsetHours > 0) // a noite longa chama cedo, sem passar de MaxExtraSleepHours a mais
-                natural = Math.Max(plan.Wake[i + 1] - Span(plan, sleepHours + r.MaxExtraSleepHours), Math.Min(natural, At(plan, day * hpd, sunset + r.BedAfterSunsetHours + chrono)));
+                natural = Math.Max(plan.Day[i + 1].Wake - Span(plan, sleepHours + r.MaxExtraSleepHours), Math.Min(natural, At(plan, day * hpd, sunset + r.BedAfterSunsetHours + chrono)));
             if (light is not null) // #606: a noite clara segura a cama até o pôr do sol, sem comer o mínimo de sono
-                natural = Math.Max(natural, Math.Min(plan.Wake[i + 1] - Span(plan, light.MinSleepHours), At(plan, day * hpd, sunset + light.BedAfterSunsetHours + chrono)));
+                natural = Math.Max(natural, Math.Min(plan.Day[i + 1].Wake - Span(plan, light.MinSleepHours), At(plan, day * hpd, sunset + light.BedAfterSunsetHours + chrono)));
             long unpulled = Math.Max(earliest, natural);
-            plan.BedUnpulled[i] = unpulled;
+            plan.Day[i].BedUnpulled = unpulled;
             long pulled = unpulled - Span(plan, pull);
             if (light is not null) pulled = Math.Max(pulled, Math.Min(unpulled, At(plan, day * hpd, sunset))); // #606: o cansaço não vence a claridade (o sono crítico, sim: é da decisão)
-            plan.Bed[i] = Math.Max(earliest, pulled);
-            if (stage != LifeStage.Adult || social <= 0) { plan.SocialStart[i] = plan.SocialEnd[i] = long.MinValue; continue; }
-            long end = plan.Bed[i] - Span(plan, r.SocialBeforeBedHours);
+            plan.Day[i].Bed = Math.Max(earliest, pulled);
+            if (stage != LifeStage.Adult || social <= 0) { plan.Day[i].SocialStart = plan.Day[i].SocialEnd = long.MinValue; continue; }
+            long end = plan.Day[i].Bed - Span(plan, r.SocialBeforeBedHours);
             long start = end - Span(plan, social);
             bool restDay = shift is not null && !works[i];
-            if (restDay && r.RestDaySocialAfterWakeHours > 0) start = Math.Min(start, plan.Wake[i] + Span(plan, r.RestDaySocialAfterWakeHours));
-            if (works[i]) start = Math.Max(start, plan.WorkEnd[i]);
-            plan.SocialStart[i] = start;
-            plan.SocialEnd[i] = Math.Max(start, end);
+            if (restDay && r.RestDaySocialAfterWakeHours > 0) start = Math.Min(start, plan.Day[i].Wake + Span(plan, r.RestDaySocialAfterWakeHours));
+            if (works[i]) start = Math.Max(start, plan.Day[i].WorkEnd);
+            plan.Day[i].SocialStart = start;
+            plan.Day[i].SocialEnd = Math.Max(start, end);
         }
     }
 
@@ -380,8 +406,8 @@ internal static class PersonalRhythm
     /// <summary>#594 (AD-403): uma duração do plano em ms: de hora em hora, as horas cheias mais perto (a conta de antes, bit a bit); no
     /// passo fino, o minuto mais perto. Antes o plano era sempre de horas cheias, e no tempo real todo turno, toda volta e toda saída
     /// atrás de companhia caíam na virada da hora: a vila andava nos primeiros minutos e ficava parada no resto.</summary>
-    private static long Span(Plan plan, double hours) => plan.Fine ? (long)Math.Floor(hours * 60 + 0.5) * MinuteMs : Round(hours) * H;
+    private static long Span(in Plan plan, double hours) => plan.Fine ? (long)Math.Floor(hours * 60 + 0.5) * MinuteMs : Round(hours) * H;
 
     /// <summary>O instante (ms) <paramref name="hours"/> horas depois da hora absoluta <paramref name="dayStartHour"/>, na granulação do plano.</summary>
-    private static long At(Plan plan, long dayStartHour, double hours) => dayStartHour * H + Span(plan, hours);
+    private static long At(in Plan plan, long dayStartHour, double hours) => dayStartHour * H + Span(plan, hours);
 }
