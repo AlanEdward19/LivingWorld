@@ -31,7 +31,7 @@ A alocação é medida com `DOTNET_TieredCompilation=0`. Dentro da suíte a fila
 no heap o que o otimizado põe na pilha: na CI a `building-occupancy` deu 46 KB por tick, contra 1,8 KB sozinha.
 
 ## Por que essas folgas
-Cinco gravações de 9 rodadas (1.000 NPCs) e 5 rodadas (5.000), em cinco condições:
+Cinco gravações de 9 rodadas (1.000 NPCs) e 5 rodadas (5.000), em quatro máquinas:
 
 | Máquina | Total a 1.000 | Total a 5.000 |
 |---|---|---|
@@ -43,7 +43,7 @@ Cinco gravações de 9 rodadas (1.000 NPCs) e 5 rodadas (5.000), em cinco condi�
 Entre modelos de processador o total varia 28% a 1.000 e 17% a 5.000. O teto gravado é a média de duas (contêiner e 9V45), e a pior
 fica 13% acima dela: os 25% cobrem isso e a oscilação de até 7% entre sorteios de 5 rodadas. O µs puro oscilou de 1,94 a 3,89 numa só
 máquina. O 1% do total protege os sistemas de milésimos. **O que a régua não vê:** piora de tempo menor que 25% num sistema
-grande; na máquina mais rápida, até 42%. A alocação deu o mesmo número nas cinco; os 3% existem para mudança legítima do mundo.
+grande; na máquina mais rápida, até 42%. A alocação deu o mesmo número nas cinco gravações; os 3% existem para mudança legítima do mundo.
 
 ## O teto só desce
 - **Melhorou a alocação** além da folga: o gate reprova e pede para apertar, como na catraca de [despertares](wake-cost.md).
@@ -67,6 +67,6 @@ chamada tardia de um caminho novo aparecia como +3% a +5% de CPU sem custo de ve
 | | 1.000 NPCs | 5.000 NPCs |
 |---|---|---|
 | Teto gravado, em vezes a referência | 7,47 | 54,3 |
-| µs por NPC-tick, nas medidas do dia | 1,99 a 2,67 | 2,75 a 3,84 |
+| µs por NPC-tick, nas medidas do dia | 1,99 a 2,62 | 2,75 a 3,84 |
 | Alocação por tick | 41,3 KB | 199 KB (JIT em camadas, sem teto) |
 | `behavior-decision` / `building-occupancy` / `population-relationship` | 79% / 6% / 5% | 82% / 6% / 4% |

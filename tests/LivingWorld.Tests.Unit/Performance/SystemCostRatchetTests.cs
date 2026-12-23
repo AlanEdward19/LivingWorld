@@ -96,14 +96,14 @@ public class SystemCostRatchetTests
     [Fact]
     public void Recording_only_lowers_a_ceiling_adds_the_new_and_drops_the_gone()
     {
-        var actual = Costs(decision: 9, crime: 0.1);
+        var actual = Costs(decision: 9, crime: 0.05);
         actual["novo"] = new(0.5, 10);
         var recorded = Costs();
         recorded["foi embora"] = new(1, 1);
 
         var kept = Tighten(actual, recorded);
 
-        Assert.Equal((7.0, 0.1, 0.5, false), (kept["decision"].Time, kept["crime"].Time, kept["novo"].Time, kept.ContainsKey("foi embora")));
+        Assert.Equal((7.0, 0.05, 0.5, false), (kept["decision"].Time, kept["crime"].Time, kept["novo"].Time, kept.ContainsKey("foi embora")));
         Assert.Equal(7.0, Tighten(Costs(decision: 6.2), recorded)["decision"].Time); // dentro da folga é a máquina, não o motor
     }
 
