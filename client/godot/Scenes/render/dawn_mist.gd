@@ -13,6 +13,12 @@ const AFTER_DAWN := 1.8 ## e depois dele em que o sol a desfaz
 const DUSK := 0.55 ## a do anoitecer é mais fraca: o chão ainda está morno
 const CALM := Vector2(2.0, 7.0) ## m/s: até o primeiro valor o vento não a mexe; no segundo não há névoa
 const SHEET := 0.26 ## o quanto um lençol cobre, no máximo, visto de cima
+const PRIORITY := -8 ## depois da água (`water_renderer.gd` PRIORITY), antes da fumaça, dos rótulos e do resto que é transparente
+const CLOSED := Vector2(0.45, 0.7) ## cobertura do céu (`weather_look.cloud_cover`): até o primeiro valor há raios; do segundo em diante, nenhum
+## Na câmera de gente os lençóis ficam abaixo do olho e cobrem quase todo o chão, com leitura de sombra em cada ponto: com `true` ela usa um
+## só, à altura do joelho (metade dos pontos pintados). `false` = os dois, como na vista de cima. O passo `mist:1|2` troca na hora, para medir.
+const STREET_ONE := true
+const STREET_HEIGHT := 0.4
 const REACH := 9.0 ## unidades além da borda do mapa em que ela some
 
 const SHADER := """
@@ -25,10 +31,15 @@ uniform vec2 drift = vec2(0.0);
 uniform vec4 map_rect = vec4(0.0);
 uniform vec3 room_min = vec3(0.0);
 uniform vec3 room_max = vec3(0.0);
+uniform float rays = 1.0; // 0 com o céu fechado: a névoa fica por igual, sem faixa de sol nem sombra
+uniform bool street_one = true;
 varying vec3 wpos;
 varying float layer;
 ROOM_RAY
 void vertex() {
+	if (street_one && PROJECTION_MATRIX[3][3] < 0.5) {
+		VERTEX = UV.x > 0.5 ? vec3(0.0) : vec3(VERTEX.x, STREET_HEIGHT, VERTEX.z); // o de cima vira um ponto: nada a pintar
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	layer = UV.x;
 }
@@ -54,7 +65,7 @@ void light() {
 	// a gota espalha a luz para a frente: contra o sol a névoa acende, na sombra da casa não
 	if (LIGHT_IS_DIRECTIONAL) {
 		float ahead = max(dot(-VIEW, LIGHT), 0.0);
-		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (0.32 + 0.9 * ahead * ahead * ahead);
+		DIFFUSE_LIGHT += LIGHT_COLOR * mix(0.6, ATTENUATION, rays) * (0.32 + 0.9 * ahead * ahead * ahead * rays);
 	}
 }
 """
@@ -62,6 +73,7 @@ static var _shader: Shader ## compilado uma vez por execução
 
 var material: ShaderMaterial
 var level := 0.0 ## testável: a força de agora (0 = nem se desenha)
+var sun_rays := 1.0 ## testável: o que o céu aberto deixa passar em faixas
 var in_city := false: ## no mapa-múndi a névoa é a do horizonte
 	set(value):
 		in_city = value
@@ -76,10 +88,11 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER.replace("ROOM_RAY", Weather.ROOM_RAY).replace("REACH", str(REACH))
+		_shader.code = SHADER.replace("ROOM_RAY", Weather.ROOM_RAY).replace("REACH", str(REACH)).replace("STREET_HEIGHT", str(STREET_HEIGHT))
 	material = ShaderMaterial.new()
 	material.shader = _shader
-	material.render_priority = -8 # antes da fumaça, dos rótulos e de quem mais é transparente
+	material.render_priority = PRIORITY
+	material.set_shader_parameter("street_one", STREET_ONE)
 	material.set_shader_parameter("noise", Backdrop.noise_texture())
 	material.set_shader_parameter("sheet", SHEET)
 	material_override = material
@@ -87,7 +100,7 @@ func _init() -> void:
 
 
 ## A força da névoa (0..1) na hora `hour` com o tempo `weather` do motor (já lido por `observable_parse.gd`). Chão molhado dá mais; vento,
-## seca, onda de calor e chuva forte não deixam. Sem tempo do motor, nenhuma.
+## seca, onda de calor, tempestade e chuva (ou neve) forte não deixam; a chuva fraca só a afina. Sem tempo do motor, nenhuma.
 static func strength(weather: Dictionary, hour: float, sunrise: float, sunset: float) -> float:
 	if weather.is_empty() or bool(weather.get("drought", false)) or bool(weather.get("heat_wave", false)) or bool(weather.get("storm", false)):
 		return 0.0
@@ -95,12 +108,21 @@ static func strength(weather: Dictionary, hour: float, sunrise: float, sunset: f
 	var dusk := smoothstep(sunset - 0.5, sunset + 0.5, hour) * (1.0 - smoothstep(sunset + 1.0, sunset + 3.0, hour)) * DUSK
 	var wet := clampf(float(weather.get("wet_pm", 0)) / 500.0, 0.0, 1.0)
 	var calm := 1.0 - smoothstep(CALM.x, CALM.y, float(weather.get("wind", 0.0)))
-	var falling := 1.0 - 0.6 * float(Look.falling(weather).ratio)
+	var falling := 1.0 - float(Look.falling(weather).ratio)
 	return maxf(dawn, dusk) * lerpf(0.4, 1.0, wet) * calm * falling
+
+
+## Quanto do sol chega em faixas (0..1): céu fechado, nenhuma.
+static func rays(weather: Dictionary) -> float:
+	return 1.0 - smoothstep(CLOSED.x, CLOSED.y, Look.cloud_cover(weather))
 
 
 func apply(weather: Dictionary, hour: float, sunrise: float, sunset: float) -> void:
 	_push = Look.wind_push(weather)
+	var open := snappedf(rays(weather), 0.01)
+	if open != sun_rays:
+		sun_rays = open
+		material.set_shader_parameter("rays", open)
 	var now := snappedf(strength(weather, hour, sunrise, sunset), 0.01)
 	if now == level:
 		return

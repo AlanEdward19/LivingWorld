@@ -6,6 +6,7 @@ const S := preload("res://tests/test_street_life.gd")
 const O := preload("res://tests/observable_fixtures.gd")
 const W := preload("res://tests/test_weather.gd")
 const Mist := preload("res://Scenes/render/dawn_mist.gd")
+const Water := preload("res://Scenes/render/water_renderer.gd")
 const Buildings := preload("res://Scenes/render/building_renderer.gd")
 
 const CALM := {"precipitation": "none", "intensity": "none", "wind": 1.0, "wind_from": 270.0, "wet_pm": 500}
@@ -30,6 +31,9 @@ func test_wind_drought_and_storm_leave_no_mist_and_wet_ground_gives_more() -> vo
 	for none: Dictionary in [{"wind": 8.0}, {"drought": true}, {"heat_wave": true}, {"storm": true}]:
 		eq(_at(6.0, none), 0.0, "sem névoa com %s" % none)
 	check(_at(6.0, {"wet_pm": 0}) < _at(6.0, {"wet_pm": 500}) * 0.6, "chão seco dá pouca")
+	eq(_at(6.0, {"precipitation": "rain", "intensity": "heavy"}), 0.0, "nem com chuva forte")
+	var drizzle := _at(6.0, {"precipitation": "rain", "intensity": "light"})
+	check(drizzle > 0.5 and drizzle < _at(6.0), "a fraca só a afina: %.2f" % drizzle)
 	check(_at(6.0, {"wind": 4.5}) < _at(6.0) and _at(6.0, {"wind": 4.5}) > 0.0, "a brisa a afina")
 
 
@@ -64,10 +68,36 @@ func test_the_city_draws_one_mist_mesh_only_while_there_is_mist_and_never_over_t
 	app.queue_free()
 
 
+## Céu fechado: a névoa pode ficar, os raios não.
+func test_a_closed_sky_has_no_sun_rays() -> void:
+	eq(Mist.rays(CALM), 1.0, "céu aberto")
+	for closed: Dictionary in [{"precipitation": "rain", "intensity": "light"}, {"precipitation": "snow", "intensity": "light"}, {"storm": true}]:
+		eq(Mist.rays(closed), 0.0, "nenhum raio com %s" % closed)
+	var mist := Mist.new()
+	mist.apply({"precipitation": "rain", "intensity": "light", "wet_pm": 500, "wind": 1.0}, 6.0, 6.0, 18.0)
+	check(mist.level > 0.5, "ainda há névoa")
+	eq(mist.material.get_shader_parameter("rays"), 0.0, "e a placa recebe o céu fechado")
+	mist.apply(CALM, 6.0, 6.0, 18.0)
+	eq(mist.material.get_shader_parameter("rays"), 1.0, "abriu, voltam")
+	mist.free()
+
+
+## A névoa passa por cima do riacho e da nascente: a água é pintada antes dela (e do resto que é transparente).
+func test_the_mist_is_painted_over_the_water() -> void:
+	var water := Water.new()
+	water.rebuild({Vector2i(2, 2): true, Vector2i(9, 9): true, Vector2i(9, 10): true, Vector2i(9, 11): true, Vector2i(9, 12): true, Vector2i(9, 13): true})
+	var mist := Mist.new()
+	for made: ShaderMaterial in [water.material, water.spring_material]:
+		check(made.render_priority < mist.material.render_priority, "água %d antes da névoa %d" % [made.render_priority, mist.material.render_priority])
+	check(mist.material.render_priority < 0, "e a névoa antes do resto")
+	mist.free()
+	water.free()
+
+
 ## Os raios são a sombra das casas na névoa: o material não pode perder a sombra nem a luz do sol.
 func test_the_mist_takes_the_shadow_of_the_houses() -> void:
 	var code: String = Mist.new().material.shader.code
-	check("LIGHT_COLOR * ATTENUATION" in code, "a luz do sol passa pela sombra")
+	check("LIGHT_COLOR * mix(0.6, ATTENUATION, rays)" in code, "a luz do sol passa pela sombra (a imagem é provada por `tools/mist_proof.gd`)")
 	check(not "unshaded" in code and not "shadows_disabled" in code, "e o material a recebe")
 
 
