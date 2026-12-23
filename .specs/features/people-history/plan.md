@@ -4,7 +4,7 @@
 
 A ninhada, a muda e a morte de bicho viravam fato histórico com os números deles no lugar dos de gente. A #898 (PR 1026) consertou a gravação: o
 fato novo diz de que bicho é. Falta o mundo salvo antes dela, em que a biografia, a linhagem, a crônica e o que a cidade conta ainda falam de
-filhos e mortes que não existiram. E o nascimento de gente guarda o pai em primeiro lugar.
+filhos e mortes que não existiram.
 
 ## Decisões
 
@@ -21,7 +21,8 @@ filhos e mortes que não existiram. E o nascimento de gente guarda o pai em prim
 
 1. Um ano da vila padrão, com crias no log, não gera fato de bicho nem de planta; todo fato de gente continua lido.
 2. O fato que já diz de que bicho ou planta é (`Beings`) continua lido, sem ser de pessoa nenhuma, também depois de reabrir.
-3. O nascimento de gente traz filho, mãe e pai, nessa ordem.
+3. O fato de um nascimento de gente segue trazendo filho, mãe e pai. A ordem gravada (pai, filho, mãe) fica como está: a orquestração a fixou na tabela
+   do PR 1048, e ninguém lê a ordem.
 4. Mundo salvo antes reabre com o mesmo hash; biografia, linhagem, crônica, consulta de verdade e crença ignoram os bichos dele.
 5. Relato antigo de ninhada não é contado, e a morte da pessoa de mesmo número não cria outro.
 6. O índice é igual antes de salvar, depois de reabrir e depois de o morto ir para o arquivo frio.
@@ -31,8 +32,7 @@ filhos e mortes que não existiram. E o nascimento de gente guarda o pai em prim
 
 ## Medidas
 
-A queda no número de fatos por ano veio com a #898 e está no PR dela. Aqui nenhum fato deixa de ser gravado; só o nascimento de gente troca a ordem
-dos três números. O custo do motor vai no PR.
+A queda no número de fatos por ano veio com a #898 e está no PR dela. Aqui nada muda no que é gravado. O custo do motor vai no PR.
 
 ## Limite
 
@@ -43,5 +43,4 @@ o arquivo frio em dia resolve os dois.
 
 ## Estado salvo e hash
 
-Nenhum campo novo. Mundo com história ligada muda de hash só pela ordem de quem nasce (filho, mãe, pai). Os goldens da vila de código rodam com a
-história desligada, e nenhum mudou.
+Nenhum campo novo, e nada muda no que é gravado: mundo novo e mundo salvo ficam com o mesmo hash.
