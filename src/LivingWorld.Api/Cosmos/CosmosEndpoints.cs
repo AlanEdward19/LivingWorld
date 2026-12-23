@@ -10,7 +10,7 @@ public static class CosmosEndpoints
     public static void MapCosmosEndpoints(this WebApplication app, WorldHost host)
     {
         app.MapGet("/cosmos/universe", () =>
-            host.Current is { Cosmos: { } cosmos } world ? Results.Ok(CosmosView.Universe(cosmos, world.CurrentDate.TotalMilliseconds)) : Off());
+            host.Current is { Cosmos: { } cosmos } world ? Results.Ok(CosmosView.Universe(cosmos, world.CurrentDate.TotalMilliseconds, world.Place)) : Off());
 
         app.MapGet("/cosmos/systems", (int? sx, int? sy, int? sz, int? r, double? minLuminosity) =>
         {
@@ -26,7 +26,7 @@ public static class CosmosEndpoints
 
         app.MapGet("/cosmos/systems/{id}", (string id) =>
             host.Current.Cosmos is not { } cosmos ? Off()
-                : cosmos.FindSystem(id) is { } system ? Results.Ok(CosmosView.System(system)) : Results.NotFound(new { error = "sistema não existe neste universo" }));
+                : cosmos.FindSystem(id) is { } system ? Results.Ok(CosmosView.System(cosmos, system)) : Results.NotFound(new { error = "sistema não existe neste universo" }));
 
         // a janela [fromMs, toMs) em ms do mundo; sem ela, os próximos 365 dias
         app.MapGet("/cosmos/events", (long? fromMs, long? toMs, string? kinds) =>
@@ -40,7 +40,7 @@ public static class CosmosEndpoints
             foreach (string kind in (kinds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 if (char.IsLetter(kind[0]) && Enum.TryParse<CosmosEventKind>(kind, ignoreCase: true, out var known)) wanted.Add(known);
                 else return Results.BadRequest(new { error = $"kinds: não existe '{kind}'" });
-            return Results.Ok(CosmosView.Events(cosmos.Events.Window(from, to, wanted.Count == 0 ? null : wanted.Contains), from, to));
+            return Results.Ok(CosmosView.Events(cosmos, cosmos.Events.Window(from, to, wanted.Count == 0 ? null : wanted.Contains), from, to));
         });
     }
 

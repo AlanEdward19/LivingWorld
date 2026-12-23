@@ -3312,6 +3312,62 @@
         ]
       }
     },
+    "/planet/{bodyId}/surface": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bodyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/planet/{bodyId}/weather": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bodyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "atMs",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/players/origins": {
       "get": {
         "responses": {
