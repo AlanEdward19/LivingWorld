@@ -325,6 +325,19 @@ internal static class Doors
             && ReferenceEquals(room, rooms.RoomAt(b.Floor, new CellCoord(b.Cell.X - origin.X, b.Cell.Y - origin.Y)));
     }
 
+    /// <summary>#922: quando <paramref name="npc"/> começa de fato o uso <paramref name="mine"/> no passo de hora cheia: em <paramref name="now"/>, ou quando acaba o uso em curso de outra pessoa na mesma peça ou, se um dos
+    /// dois é privado, no mesmo cômodo. Quem decide na mesma hora cheia tem o corpo ainda na entrada da casa, e <see cref="Occupied"/> e <see cref="Present"/> (pela célula do corpo) não o viam lá dentro. Ninguém perde a vez nem muda de plano.</summary>
+    internal static long TurnMs(WorldState world, Npc npc, UseTarget mine, long now)
+    {
+        if (Rules(world) is not { PrivateUses.Count: > 0 }) return now;
+        long start = now;
+        foreach (var other in world.AliveNpcIndex.Alive) // como em OccupiedBy: pelo uso em curso, não pelo corpo
+            if (other.Id != npc.Id && other.BodyTask is { Action: ObjectUsage.Action, Doing: true, Use: { } use } task && task.Building == mine.Building.Id.Value && task.UntilMs > start
+                && ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true, Value: { } theirs } && (task.Piece == mine.Piece && mine.Use.Occupies && theirs.Use.Occupies || PrivateTogether(world, mine, theirs)))
+                start = task.UntilMs;
+        return start;
+    }
+
     /// <summary>Outra pessoa (fora <paramref name="except"/>) com o corpo no cômodo da célula agora: quem vai tomar banho espera ela sair.</summary>
     public static Npc? Present(WorldState world, Building building, int floor, CellCoord local, Npc except)
     {
