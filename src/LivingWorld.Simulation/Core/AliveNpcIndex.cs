@@ -636,10 +636,33 @@ public sealed class AliveNpcIndex
         ConditionObserver?.Invoke(npc);
     }
 
+    /// <summary>#153: a marca da visão do mercado (interna: o que é público neste índice entra no hash volátil): a última visão montada vale para todas, como o memo dela sempre foi (no passo fino, a pose de um viajante monta outra no meio da decisão).</summary>
+    internal OccupancyMark MarketMark { get; } = new();
+
+    /// <summary>#153: a marca do chão da decisão: só o começo do tick dela a refaz (<see cref="GroundOccupancy.Restart"/>).</summary>
+    internal OccupancyMark GroundMark { get; } = new();
+
+    /// <summary>#153: marca este momento em <paramref name="mark"/>: <see cref="OccupiedAt"/> passa a responder por ele.</summary>
+    internal void Mark(OccupancyMark mark)
+    {
+        mark.Before.Clear();
+        mark.On = true;
+    }
+
+    /// <summary>#153: havia alguém vivo em <paramref name="cell"/> no momento de <paramref name="mark"/>? Sem percorrer os vivos: o índice anota só a célula que enche ou esvazia depois dele.</summary>
+    internal bool OccupiedAt(OccupancyMark mark, CellCoord cell) => mark.Before.TryGetValue(cell, out bool had) ? had : _byCell.ContainsKey(cell);
+
+    private void Note(CellCoord cell, bool had)
+    {
+        if (MarketMark.On) MarketMark.Before.TryAdd(cell, had);
+        if (GroundMark.On) GroundMark.Before.TryAdd(cell, had);
+    }
+
     private void AddToBucket(Npc npc, CellCoord cell)
     {
         if (!_byCell.TryGetValue(cell, out var info))
         {
+            Note(cell, had: false);
             // #496: a célula passa a ter gente: entra no bloco dela (o balde vem com a célula, reaproveitado como em #469)
             _byCell[cell] = info = _spareCells.Count > 0 ? _spareCells.Pop() : new OccupiedCell();
             info.Cell = cell;
@@ -664,6 +687,7 @@ public sealed class AliveNpcIndex
         bucket.RemoveAt(last);
         if (_trackingInterior) RemoveOutside(info, npc);
         if (bucket.Count > 0) return;
+        Note(cell, had: true);
         _byCell.Remove(cell);
         // #496: a célula esvaziou: sai do bloco (troca pela última do bloco)
         var cells = info.Block!;

@@ -171,12 +171,11 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         var state = world.CarrierOf(target.Id);
         var forgotten = state?.ForgottenFactIds;
         var implanted = state?.ImplantedFactIds;
-        var ids = world.Facts
-            .Where(fact =>
-                (fact.Participants.Contains(target.Id)
-                    || (implanted is not null && implanted.Contains(fact.Id)))
-                && (forgotten is null || !forgotten.Contains(fact.Id)))
-            .Select(fact => fact.Id.Value)
+        var ids = world.HistoryIndex.ByEntity(target.Id)
+            .Concat(implanted is null ? [] : implanted.Where(id => world.FindFact(id) is not null))
+            .Where(id => forgotten is null || !forgotten.Contains(id))
+            .Distinct()
+            .Select(id => id.Value)
             .OrderBy(value => value)
             .ToList();
         return ids.Count == 0

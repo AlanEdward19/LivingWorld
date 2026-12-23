@@ -14,6 +14,7 @@ const Merge := preload("res://Scenes/render/building_mesh.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
@@ -80,6 +81,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			_unplotted.append(id)
 		else:
 			set_lit(int(id), bool(store.building_states.get(id, {}).get("lit", false)))
+			_hurt(int(id), store.buildings[id])
 	if center != Vector3.INF:
 		_pending = Grid.nearest_first(_pending, store.buildings, Vector2(center.x, center.z))
 	if Cost.unbounded_slices:
@@ -159,10 +161,17 @@ func rework(info: Dictionary, state: Dictionary) -> void:
 func restyle(info: Dictionary, state: Dictionary) -> void:
 	if not work_of.call(int(info.id)).is_empty():
 		return # canteiro: o estado de prédio (função, luz) não muda a obra
+	_hurt(int(info.id), info)
 	if String(dressed.get(int(info.id), "")) != signature(state):
 		upsert(info, state)
 	else:
 		set_lit(int(info.id), bool(state.get("lit", false)))
+
+
+## #692: o dano de agora no prédio já desenhado; a ferida nova nasce tão translúcida quanto a peça que ela cobre.
+func _hurt(id: int, info: Dictionary) -> void:
+	if Damage.dress(nodes.get(id), info, WALL_COLORS) and (xray or faded.has(id) or opened.has(id)):
+		_fade(id, FADE if faded.has(id) else 0.0)
 
 
 ## AD-189: acende ou apaga as janelas do prédio pelo dado do motor, sem redesenhar. #527: as janelas do prédio são uma malha só
@@ -234,6 +243,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	var parts := _merge(node, drawn, state)
 	Cost.add("building_merge", started)
 	add_child(node)
+	Damage.dress(node, info, WALL_COLORS)
 	nodes[int(info.id)] = node
 	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()), node.get_meta("props", []), node.get_meta("door_out", Vector3(0, 0, 1)))
 	if not parts.is_empty():
@@ -694,10 +704,25 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	root.set_meta("walls", walls)
 	root.set_meta("solid", solid)
 	# AD-197s: a casca que a câmera não toca: o beiral do telhado (0,2 de cada lado) e a cumeeira (acima da caixa nos telhados altos)
+	root.set_meta("roof", _tops(root, cells, height, roof, wall_materials.values()))
 	var roof_top: float = (float(made.wall_top) + float(made.rise) + float(made.thick) * 2.4) if rectangular else height + 0.62
 	var eave_shell := maxf(Grid.units(ROOF_EAVE_M), float(made.get("eave", 0.0))) # #540: a palha e as quatro águas saem mais
 	root.set_meta("shell", AABB(Vector3(min_cell.x - eave_shell, 0, min_cell.y - eave_shell), Vector3(span.x + eave_shell * 2.0, maxf(height + Dress.u(0.9), roof_top + Dress.u(0.1)), span.y + eave_shell * 2.0)))
 	return root
+
+
+## #692: o que está de pé para o corpo em voo, o fio e as feridas, tirado do que foi desenhado: até onde a parede sobe e as peças do telhado.
+static func _tops(root: Node3D, cells: Dictionary, height: float, roof: Material, walls: Array) -> Dictionary:
+	var tiles: Array = []
+	var base := 0.0
+	for child in root.get_children():
+		if not child is MeshInstance3D:
+			continue
+		if child.material_override == roof and not child.mesh is BoxMesh: # pelo material: o Godot troca o nome das peças repetidas
+			tiles.append([child.mesh, child.transform])
+		elif child.material_override in walls and child.mesh is BoxMesh:
+			base = maxf(base, (child.transform * child.get_aabb()).end.y)
+	return {"cells": cells, "base": base if base > 0.0 else height, "tiles": tiles}
 
 
 ## #226: a parede de fora desenhada onde o motor diz (uma por aresta da borda, painel fino rente à borda por dentro) e a porta no vão que o motor

@@ -6,7 +6,8 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.History;
 
 /// <summary>Índice derivado sobre <see cref="Fact"/>s e <see cref="ReportState"/>s — consulta
-/// por ano/entidade/tipo sem varrer a base. Reconstruído na rehidratação, nunca serializado.</summary>
+/// por ano/entidade/tipo sem varrer a base. Reconstruído na rehidratação, nunca serializado. Só entra fato de gente
+/// (<see cref="PeopleHistory.IsAboutPeople"/>): o de bicho, gravado antes da #856, continua no mundo e ninguém o lê.</summary>
 public sealed class HistoryIndex
 {
     private readonly WorldCalendar _calendar;
@@ -83,7 +84,7 @@ public sealed class HistoryIndex
     {
         var index = new HistoryIndex(world.Calendar);
         foreach (var fact in world.Facts.OrderBy(f => f.Id.Value))
-            index.IndexFact(fact);
+            index.OnFactAdded(fact, world);
 
         foreach (var report in world.Reports.OrderBy(r => r.Id.Value))
             index.IndexReport(report, world);
@@ -97,7 +98,10 @@ public sealed class HistoryIndex
         return index;
     }
 
-    internal void OnFactAdded(Fact fact) => IndexFact(fact);
+    internal void OnFactAdded(Fact fact, WorldState world)
+    {
+        if (PeopleHistory.IsAboutPeople(fact, world)) IndexFact(fact);
+    }
 
     internal void OnReportAdded(ReportState report, WorldState world) => IndexReport(report, world);
 

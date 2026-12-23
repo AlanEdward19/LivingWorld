@@ -109,6 +109,8 @@ var _ots := 0.0
 var _v_ots := 0.0
 var _arm_hold := 0.0
 var _run_fov := 0.0
+var fx_fov := 0.0 ## #692: o empurrão do campo de visão dos efeitos de poder (graus; 0 sem efeito)
+var fx_lifts := false ## #692: há alguém com poder à vista: só então se olha se o corpo seguido voa
 var _blend_t := 1.0
 var _blend_dur := BLEND_S
 var _blend_from := Transform3D.IDENTITY
@@ -202,7 +204,7 @@ func _apply() -> void:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
 		camera.rotation = Vector3.ZERO
-	camera.fov = BASE_FOV + _run_fov + _indoor_fov
+	camera.fov = BASE_FOV + _run_fov + _indoor_fov + fx_fov
 	_last_xf = _world_xf()
 	_has_xf = true
 	if _blend_t < 1.0:
@@ -580,6 +582,8 @@ func _process(delta: float) -> void:
 	if following != null and is_instance_valid(following):
 		# no modo do jogador a câmera cola no corpo (o corpo já anda suave pela previsão); na isométrica, segue devagar
 		var aim: Vector3 = following.position
+		if fx_lifts and following.get("power") != null: # #692: quem voa leva a câmera junto
+			aim.y += following.power.lift * following.scale.y
 		if scene_framing and framing_with != null and is_instance_valid(framing_with) and framing_with != following:
 			aim = aim.lerp(framing_with.position, 0.5) # #246: os dois corpos da interação no quadro
 		target = aim if mode != ISO else target.lerp(aim, clampf(delta * 6.0, 0.0, 1.0))
