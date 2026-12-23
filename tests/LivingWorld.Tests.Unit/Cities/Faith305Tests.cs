@@ -227,6 +227,7 @@ public class Faith305Tests
         string saved = WorldSnapshot.Serialize(world);
         var same = WorldSnapshot.Deserialize(saved);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(same)); // o que é novo volta inteiro
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(Database(world))); // também do formato do banco
         Assert.Equal(Faith(world, Who(world, "Dona Lúcia")), Faith(same, Who(same, "Dona Lúcia")), 9);
 
         var node = JsonNode.Parse(saved)!.AsObject();
@@ -240,6 +241,9 @@ public class Faith305Tests
         world.IllnessChanged();
         world.CareersChanged();
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(Database(reopened)));
+
+        static WorldState Database(WorldState w) => LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(w, out _));
     }
 
     /// <summary>O gosto (<c>taste.faith</c>) pesa na escolha: sem ele as mesmas pessoas rezam bem menos, e quem mais crê é quem mais perde.</summary>
