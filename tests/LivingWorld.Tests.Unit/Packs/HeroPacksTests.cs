@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Cities;
 using LivingWorld.Tests.Unit.Cities;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
@@ -116,8 +117,8 @@ public class HeroPacksTests
         }
     }
 
-    /// <summary>O período pede o pacote dele e o cartão cabe na tela, cada família tem a casa dela, há vaga para todo adulto, o largo está livre, e o poder vai para
-    /// a primeira pessoa (a que o cartão apresenta), longe do que o enfraquece.</summary>
+    /// <summary>O período pede o pacote dele e o cartão cabe na tela, cada família tem a casa dela, há vaga para todo adulto, o largo está livre, nenhum prédio fica na
+    /// água ou de porta presa, e o poder vai para a primeira pessoa (a que o cartão apresenta), longe do que o enfraquece.</summary>
     [Theory]
     [MemberData(nameof(Worlds))]
     public void Its_own_period_is_ready_to_play(string period, string id)
@@ -146,6 +147,8 @@ public class HeroPacksTests
         Assert.Equal(5, world.CityRules.EffectiveLayout().SquareRadiusOn(world.Map.Width, world.Map.Height));
         Assert.All(world.Buildings, b => Assert.DoesNotContain(BuildingFootprintGenerator.Generate(b), c =>
             Math.Max(Math.Abs(b.Position!.Value.X + c.Cell.X - square.X), Math.Abs(b.Position.Value.Y + c.Cell.Y - square.Y)) <= 5));
+        var layout = CityLayoutStats.Measure(world); // prédio em cima de prédio, na água ou com a porta presa
+        Assert.True(layout is { Overlapping: 0, OnWater: 0, DoorsBlocked: 0 }, layout.Line(period));
         string steps = File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scripts", "hero-packs-steps.sh")); // a cena acha o mercado pelo nome dele, não pelo número
         string market = System.Text.RegularExpressions.Regex.Match(steps, $"{period}\\) market=\"([^\"]+)\"").Groups[1].Value;
         var descriptors = System.Text.Json.Nodes.JsonNode.Parse(text)!["Descriptors"]!;
