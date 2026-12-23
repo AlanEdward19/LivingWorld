@@ -35,12 +35,15 @@ public sealed partial class WorldState
     /// chave: quem só precisa varrer os eixos do dono (<c>"tem vínculo forte?"</c>) não paga um hash por relação.</summary>
     internal List<Relationship>? RelationshipsFrom(NpcId from) => _relationshipsByFrom.GetValueOrDefault(from);
 
+    /// <summary>Quantos conhecidos cabem antes de a lista crescer: quase todos passam disto no primeiro mês (#144), e crescer de 4 em 4 alocava à toa.</summary>
+    private const int FirstAcquaintances = 16;
+
     private void IndexRelationshipTarget(RelationshipKey key, Relationship relationship)
     {
         if (!_relationshipTargetsByFrom.TryGetValue(key.From, out var targets))
         {
-            _relationshipTargetsByFrom[key.From] = targets = [];
-            _relationshipsByFrom[key.From] = [];
+            _relationshipTargetsByFrom[key.From] = targets = new List<NpcId>(FirstAcquaintances);
+            _relationshipsByFrom[key.From] = new List<Relationship>(FirstAcquaintances);
         }
         int lo = 0, hi = targets.Count;
         while (lo < hi)
@@ -183,11 +186,37 @@ public sealed partial class WorldState
 
     private sealed record HomeCells(long Version, HashSet<LivingWorld.Domain.Geography.CellCoord> Cells);
 
+    private HomesByBuilding? _homesByBuilding;
+
+    /// <summary>#516: os domicílios que moram em <paramref name="building"/>, do mais antigo ao mais novo (a família da casa antes de quem veio morar de favor). Índice refeito quando uma casa nasce ou
+    /// muda (<see cref="Household.LocationVersion"/>). Volátil: sai do estado canônico.</summary>
+    internal IReadOnlyList<Household> HouseholdsIn(BuildingId building)
+    {
+        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        var index = _homesByBuilding;
+        if (index is null || index.Version != version)
+        {
+            var homes = new Dictionary<BuildingId, List<Household>>(_households.Count);
+            foreach (var household in _households.OrderBy(h => h.Id.Value))
+                if (household.Dwelling is { } dwelling)
+                {
+                    if (!homes.TryGetValue(dwelling, out var list)) homes[dwelling] = list = new List<Household>(1);
+                    list.Add(household);
+                }
+            _homesByBuilding = index = new HomesByBuilding(version, homes);
+        }
+
+        return index.Homes.TryGetValue(building, out var found) ? found : [];
+    }
+
+    private sealed record HomesByBuilding(long Version, Dictionary<BuildingId, List<Household>> Homes);
+
     /// <summary>Household sem membros é dissolvido — sai da lista canônica.</summary>
     internal void RemoveHousehold(HouseholdId id)
     {
         _households.RemoveAll(h => h.Id == id);
         _householdById.Remove(id);
+        Household.TouchLocationVersion();
         MarkCanonicalPropertyDirty(nameof(Households));
     }
 
