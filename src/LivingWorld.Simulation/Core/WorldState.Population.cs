@@ -23,6 +23,12 @@ public sealed partial class WorldState
     /// <summary>Uma relação que veio pronta de fora (o viajante, #690); não substitui a que já existe.</summary>
     internal void ImportRelationship(RelationshipKey key, Relationship relationship) => _relationships.TryAdd(key, relationship);
 
+    /// <summary>#525 (custo): a relação de <paramref name="from"/> para <paramref name="to"/>, a mesma de <see cref="Relationships"/>, pela lista curta do dono.</summary>
+    internal Relationship? FindRelationship(NpcId from, NpcId to) => _relationships.Find(from, to);
+
+    /// <summary>Quantas pessoas têm lugar no índice de relações (para testes): só quem está no mundo.</summary>
+    internal int RelationshipOwnerCount => _relationships.OwnerCount;
+
     /// <summary>Alvos das relações já existentes de <paramref name="from"/>, em ordem crescente de Id.</summary>
     internal IReadOnlyList<NpcId> RelationshipTargetsOf(NpcId from) => _relationships.TargetsOf(from);
 
@@ -222,22 +228,7 @@ public sealed partial class WorldState
     /// <summary>Remove toda relação de e para <paramref name="id"/>: usado quando o NPC deixa de existir no mundo (arquivo
     /// frio). Sem isso o par ficava para sempre apontando para quem já não está em <see cref="Npcs"/>, e a seção crescia
     /// com a idade do mundo, não com a população (#155, #157).</summary>
-    internal int RemoveRelationshipsOf(NpcId id)
-    {
-        int removed = 0;
-        foreach (var to in _relationships.TargetsOf(id).ToArray())
-            if (RemoveRelationship(new RelationshipKey(id, to))) removed++;
-
-        // Quem tinha relação com ele: a ordem não importa (cada remoção só mexe no próprio par), mas vai ordenada por Id.
-        var owners = _relationships.Owners.ToArray();
-        Array.Sort(owners, (a, b) => a.Value.CompareTo(b.Value));
-        foreach (var from in owners)
-        {
-            var key = new RelationshipKey(from, id);
-            if (RemoveRelationship(key)) removed++;
-        }
-        return removed;
-    }
+    internal int RemoveRelationshipsOf(NpcId id) => _relationships.RemoveEverythingOf(id);
 
     /// <summary>#156: o que só vale para quem está no mundo sai com a pessoa para o arquivo frio: a ficha criminal (a linhagem só
     /// olha a dos vivos), as lembranças de lugar vazio e o que o emigrado sabia fazer (só o vivo ensina, constrói ou segura um
@@ -251,8 +242,7 @@ public sealed partial class WorldState
             CanonicalHashCache.MarkPropertyDirty(nameof(Crime));
         }
 
-        if (Careers?.OutingsSeen is not { } seen || seen.RemoveAll(outing => outing.Npc == id.Value) == 0) return;
-        if (seen.Count == 0) Careers.OutingsSeen = null;
+        if (Careers?.RemoveOutingsOf(id.Value) is not true) return;
         CareersChanged();
         TrimCareers();
     }

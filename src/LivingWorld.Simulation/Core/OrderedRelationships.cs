@@ -19,15 +19,17 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
     private int _length;
     private int _holes;
 
-    /// <summary>As relações de uma pessoa: <c>Targets[i]</c> é quem, <c>Values[i]</c> a relação, por Id crescente. Fica mesmo vazio: a versão nunca volta atrás.</summary>
-    private sealed class Owner
+    /// <summary>As relações de uma pessoa: <c>Targets[i]</c> é quem, <c>Values[i]</c> a relação, por Id crescente, e o carimbo de versão, que
+    /// invalida só os caches dela. Sem relação, as listas ficam vazias e o carimbo segue contando. Um dicionário por dono, não três: com
+    /// 10 mil pessoas cada consulta é uma espera de memória (#525).</summary>
+    private sealed class Owner(long versionFloor)
     {
         /// <summary>Quantos conhecidos cabem antes de a lista crescer: quase todos passam disto no primeiro mês (#144).</summary>
         private const int FirstAcquaintances = 16;
 
         public readonly List<NpcId> Targets = new(FirstAcquaintances);
         public readonly List<Relationship> Values = new(FirstAcquaintances);
-        public readonly RelationshipAxesStamp Stamp = new();
+        public readonly RelationshipAxesStamp Stamp = new(versionFloor);
 
         /// <summary>A posição de <paramref name="to"/>, ou o complemento de onde entraria.</summary>
         public int IndexOf(NpcId to)
@@ -44,8 +46,15 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
 
     private readonly Dictionary<NpcId, Owner> _owners = [];
 
-    /// <summary>Quem já teve alguma relação, em ordem qualquer.</summary>
-    public IReadOnlyCollection<NpcId> Owners => _owners.Keys;
+    /// <summary>#525: a maior versão de um dono que já saiu do índice. O carimbo novo parte dela: quem volta do agregado com o mesmo id nunca
+    /// repete uma versão que uma resposta guardada conhece. Só sobe.</summary>
+    private long _versionFloor;
+
+    /// <summary>Quantas pessoas têm lugar no índice.</summary>
+    public int OwnerCount => _owners.Count;
+
+    public Relationship? Find(NpcId from, NpcId to) =>
+        _owners.TryGetValue(from, out var owner) && owner.IndexOf(to) is >= 0 and var index ? owner.Values[index] : null;
 
     public IReadOnlyList<NpcId> TargetsOf(NpcId from) => _owners.TryGetValue(from, out var owner) ? owner.Targets : [];
 
@@ -58,7 +67,7 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
     /// <summary>Acrescenta o par, se ainda não existe, e liga a relação ao carimbo do dono.</summary>
     public bool TryAdd(RelationshipKey key, Relationship value)
     {
-        if (!_owners.TryGetValue(key.From, out var owner)) _owners[key.From] = owner = new Owner();
+        if (!_owners.TryGetValue(key.From, out var owner)) _owners[key.From] = owner = new Owner(_versionFloor);
         int index = owner.IndexOf(key.To);
         if (index >= 0) return false;
         owner.Targets.Insert(~index, key.To);
@@ -71,9 +80,28 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
         return true;
     }
 
-    public bool Remove(RelationshipKey key)
+    public bool Remove(RelationshipKey key) => _owners.TryGetValue(key.From, out var owner) && Remove(owner, key.To);
+
+    /// <summary>Tira tudo de e para <paramref name="id"/> e o lugar dela no índice, que cresce com quem está no mundo, não com quem já viveu (#525).</summary>
+    public int RemoveEverythingOf(NpcId id)
     {
-        if (!_owners.TryGetValue(key.From, out var owner) || owner.IndexOf(key.To) is not (>= 0 and var index)) return false;
+        int removed = 0;
+        if (_owners.TryGetValue(id, out var mine))
+        {
+            foreach (var to in mine.Targets.ToArray())
+                if (Remove(mine, to)) removed++;
+            _versionFloor = Math.Max(_versionFloor, mine.Stamp.Version);
+            _owners.Remove(id);
+        }
+
+        foreach (var (_, owner) in _owners) // em qualquer ordem: cada remoção só mexe no próprio par, e nenhuma tira dono do índice
+            if (Remove(owner, id)) removed++;
+        return removed;
+    }
+
+    private bool Remove(Owner owner, NpcId to)
+    {
+        if (owner.IndexOf(to) is not (>= 0 and var index)) return false;
         At(owner.Values[index].OrderSlot) = default;
         owner.Targets.RemoveAt(index);
         owner.Values.RemoveAt(index);
@@ -110,16 +138,7 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
     public Relationship this[RelationshipKey key] => TryGetValue(key, out var value) ? value : throw new KeyNotFoundException($"sem relação {key}");
     public bool ContainsKey(RelationshipKey key) => TryGetValue(key, out _);
 
-    public bool TryGetValue(RelationshipKey key, [MaybeNullWhen(false)] out Relationship value)
-    {
-        if (_owners.TryGetValue(key.From, out var owner) && owner.IndexOf(key.To) is >= 0 and var index)
-        {
-            value = owner.Values[index];
-            return true;
-        }
-        value = null;
-        return false;
-    }
+    public bool TryGetValue(RelationshipKey key, [MaybeNullWhen(false)] out Relationship value) => (value = Find(key.From, key.To)) is not null;
 
     public IEnumerable<RelationshipKey> Keys
     {
