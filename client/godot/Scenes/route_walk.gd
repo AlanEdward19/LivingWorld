@@ -223,6 +223,27 @@ func tail_to(next_cells: Array) -> PackedVector3Array:
 	return points.slice(cursor + 1, points.size() - 1)
 
 
+## #653: os pontos desta rota por onde o boneco já passou, do mais perto ao mais longe, se a próxima (`next_cells`) sai de onde esta começou:
+## quem é chamado de volta a meio do caminho volta por ele.
+func back_to(next_cells: Array) -> PackedVector3Array:
+	var first := points.size() - cells.size()
+	if cells[0] != next_cells[0] or cursor <= first:
+		return PackedVector3Array()
+	var back := points.slice(first + 1, cursor + 1)
+	back.reverse()
+	return back
+
+
+## #653: as células por onde o boneco já passou, da de agora à primeira (para voltar ao começo sem ir antes até o fim).
+func passed_cells() -> Array:
+	var out: Array = cells.slice(0, maxi(cursor - (points.size() - cells.size()), 0) + 1)
+	out.append(Grid.to_cell(centre))
+	out.reverse()
+	if out.size() > 1 and out[0] == out[1]:
+		out.pop_front()
+	return out
+
+
 ## O que falta andar: o ponto desenhado agora e as células adiante (para a linha da rota no chão).
 func remaining(from: Vector3) -> PackedVector3Array:
 	var out := PackedVector3Array([from])

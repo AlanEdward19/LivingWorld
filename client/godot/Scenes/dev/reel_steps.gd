@@ -346,6 +346,9 @@ static func _cut(host: Node) -> void:
 	print("reel-mark: end %s %d" % [scene_name, Engine.get_frames_drawn()])
 	if watch != null and is_instance_valid(watch):
 		print("reel-check: %s %s" % [scene_name, watch.report()])
+		for pair in watch.overlaps:
+			var seen: Array = watch.overlaps[pair]
+			print("reel-encostados: %s %s quadros=%d menor_m=%.2f q=%d %s" % [scene_name, pair, seen[0], seen[1], seen[2], seen[3]])
 		if watch.held_frames > 0:
 			print("reel-parado: %s %s" % [scene_name, watch.held_report()])
 		watch.queue_free()
@@ -633,6 +636,7 @@ class Watch extends Node:
 	const SPRING_WATER_CELLS := 0.46 ## o raio da água desenhada de uma fonte de uma célula (water_renderer: limiar 0,75, alcance 1,25)
 	var _close := {} ## #638: par "chave menor|chave maior" -> segundos de vídeo seguidos a menos de CLOSE_M
 	var stuck := {} ## #638: os pares que ficaram colados mais que CLOSE_S
+	var overlaps := {} ## #653: par -> [quadros a menos de CLOSE_M, menor distância (m), quadro dela, quem são]
 	var worst_cluster := 0 ## #638: o maior grupo de corpos encadeados a menos de CLOSE_M num quadro (1 = ninguém colado)
 	var wall_frames := 0 ## #598: quadros com o plano perto da câmera dentro de parede, verga ou prédio (`camera_wall_probe.gd`)
 	var wall_first := "" ## o primeiro deles (o que tocou, o modo e onde estava a câmera), para o relatório
@@ -769,6 +773,7 @@ class Watch extends Node:
 							continue
 						var pair := "%s|%s" % [id, other]
 						touching[pair] = _close.get(pair, 0.0) + delta
+						_note_pair(pair, Vector2(p.x - q.x, p.z - q.z).length() * cell_m, str(id), str(other))
 						if touching[pair] > CLOSE_S:
 							if not stuck.has(pair) and stuck.size() < 20: # #653: quem são e o que cada um fazia, para achar a causa no log
 								print("reel-colados: %s %s q=%d %s | %s" % [scene, pair, frames, _who(str(id)), _who(str(other))])
@@ -781,6 +786,15 @@ class Watch extends Node:
 			sizes[r] = sizes.get(r, 0) + 1
 			worst_cluster = maxi(worst_cluster, sizes[r])
 		worst_cluster = maxi(worst_cluster, 1)
+
+	## #653: cada par que ficou a menos de CLOSE_M, ainda que num quadro só: por quantos quadros, a menor distância e o que os dois faziam nela.
+	func _note_pair(pair: String, m: float, a: String, b: String) -> void:
+		var seen: Array = overlaps.get_or_add(pair, [0, INF, frames, ""])
+		seen[0] += 1
+		if m < seen[1]:
+			seen[1] = m
+			seen[2] = frames
+			seen[3] = "%s | %s" % [_who(a), _who(b)]
 
 	## #653: o boneco de uma chave da medida ("id" na rua, "casa:id" dentro de casa) e o que ele faz: andando pela rota, à espera, num passo ou parado.
 	func _who(key: String) -> String:
@@ -808,8 +822,8 @@ class Watch extends Node:
 		var sorted := _paces.duplicate()
 		sorted.sort()
 		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" +
-			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f camera_translucido=%d janela_solta=%d camera_no_comodo=%d recorte_pisca=%d relogio_volta=%d volta_max_s=%.2f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m, see_frames, loose_frames, room_frames, blinks, clock_back, worst_back_s]
+			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f camera_translucido=%d janela_solta=%d camera_no_comodo=%d recorte_pisca=%d relogio_volta=%d volta_max_s=%.2f encostados=%d") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m, see_frames, loose_frames, room_frames, blinks, clock_back, worst_back_s, overlaps.size()]
 
 
 	## #617: os quadros com o mundo quase parado, quantos se mexeram neles e a que velocidade na tela (p50/p95/máx).

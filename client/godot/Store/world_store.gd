@@ -368,6 +368,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	# AD-185: saída explícita da viagem e os índices da rota que passam por cima (escada, laje, telhado)
 	npc.departed = WorldTime.hours_f(visual.get("routeDepartedAtMs"), -1.0) if not npc.route.is_empty() else -1.0
 	npc.route_over = Parse.route_over(visual.get("routeOver"), npc.route.size())
+	npc.post_route = Parse.post_route(visual.get("postRoute")) # #653: da entrada do trabalho ao posto
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
 	return npc.obs != before or npc.target != before_target or npc.get("power", {}) != before_power

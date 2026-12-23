@@ -240,7 +240,10 @@ func _separate() -> void:
 				continue
 			if actor.driven or not (actor._t < 1.0 or (actor.walk != null and not actor.walk.done)):
 				_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
-			elif actor.walk != null:
+			elif actor.walk == null: # #653: no meio de um passo curto: é onde está e onde vai ficar. Fora das duas listas, ninguém se desviava dele
+				_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
+				_still.get_or_add(_key(actor._to.x, actor._to.z), []).append(Vector4(actor._to.x, 0.0, actor._to.z, float(id)))
+			else:
 				_walkers.get_or_add(Vector2i(floori(actor.position.x / PASS_BUCKET), floori(actor.position.z / PASS_BUCKET)), []).append(actor)
 				if actor.walk.waiting: # #653: de pé, à espera da vez de sair: quem passa contorna
 					_still.get_or_add(_key(actor.position.x, actor.position.z), []).append(Vector4(actor.position.x, 0.0, actor.position.z, float(id)))
@@ -532,7 +535,25 @@ static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_
 	return right * best
 
 
+var _departing: Dictionary = {} ## #653: id -> célula de quem já tem rota e ainda espera nela a vez de sair: continua a contar ali, e quem chega fica ao lado
+
+
+## #653: quem começou a andar deixa o lugar que ocupava na célula de partida.
+func _let_go() -> void:
+	for id in _departing.keys():
+		var actor = nodes.get(id)
+		if actor == null or actor.walk == null or clock.tick >= actor.walk.from_tick:
+			var cell: Vector2i = _departing[id]
+			_departing.erase(id)
+			_leave(id, cell)
+
+
 func _join(id: int, cell: Vector2i) -> void:
+	if _departing.has(id): # a saída foi desfeita antes de andar
+		var from: Vector2i = _departing[id]
+		_departing.erase(id)
+		if from != cell:
+			_leave(id, from)
 	var members: Array = cell_members.get_or_add(cell, [])
 	if not members.has(id):
 		members.append(id)
@@ -785,6 +806,7 @@ func spawn(info: Dictionary) -> void:
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor
 	if not _apply_route(actor, info):
+		actor.post_way = info.get("post_route", []) # #653: quem abre o mundo já no posto aparece nele e sai por este caminho
 		_join(int(info.id), info.cell)
 	else: # entrou no escopo no meio da viagem: já no ponto da rota pelo tempo decorrido, sem passar pela célula de partida
 		actor.walk.step(clock.tick)
@@ -948,25 +970,70 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 	if action != actor.action:
 		actor.set_action(action, labels)
 		_aim(actor, store.npcs[id])
-	var walking: bool = actor.walk != null
+	var was = actor.walk
+	var old_cell: Vector2i = actor.cell
+	var member: bool = was == null or _finishing.has(id) # conta no espalhamento da célula (quem vai pela rua, não)
 	if _apply_route(actor, store.npcs[id], true):
-		if not walking:
-			_leave(id, actor.cell) # na rua: fora do espalhamento da célula de partida
+		if member:
+			_departing[id] = old_cell # deixa a célula quando começar a andar (`_let_go`)
 		actor.cell = to_cell
 		return
-	if walking: # chegou (ou a viagem acabou): entra na célula que o motor diz, saindo de onde está desenhado
-		_join(id, to_cell)
-		if actor.walk != null: # #597: ainda no caminho: termina a rota andando no passo dela, sem correr até a chegada
+	if was == null and to_cell == old_cell:
+		return
+	if member and old_cell != to_cell:
+		_leave(id, old_cell)
+	_join(id, to_cell) # chegou, a viagem acabou ou trocou de célula: o lugar na célula nova, antes de ir até ele
+	if actor.walk != null: # #597: ainda no caminho: termina a rota andando no passo dela, sem correr até a chegada
+		actor.cell = to_cell
+		_finishing[id] = to_cell
+		return
+	_go(id, actor, was, to_cell)
+
+
+const STEP_CELLS := 1.5 ## #653: até aqui vai-se num passo; mais longe, por um caminho
+
+
+## #653: `actor` vai para `to_cell` sem rota do motor. Mais longe que um passo, anda por um caminho como quem viaja: desvia, dá passagem e
+## segue as paredes. Antes era um passo só, em linha reta: quem chegava à roça ia assim 9–47 m até o posto, por dentro de quem estivesse no
+## meio. `was`: a caminhada que ele fazia. Com o mundo parado, aparece lá.
+func _go(id: int, actor, was, to_cell: Vector2i) -> void:
+	var post: Array = store.npcs[id].get("post_route", [])
+	var goal: Vector3 = Grid.to_world(to_cell) + actor.spread
+	if _world_rate() > 0.0 and not actor.driven and not actor.aloft and ground_meters(actor.position, goal) > STEP_CELLS * Grid.cell_meters:
+		var way := _way_to(actor, was, post, to_cell)
+		var length := 0.0
+		for i in range(1, way.size()):
+			length += Vector2(way[i] - way[i - 1]).length()
+		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0
+		actor.walk = was # a perna que ele ainda andava: acaba-a, ou volta por ela
+		if actor.set_route(way, clock.tick, clock.tick + hours):
 			actor.cell = to_cell
+			actor.post_way = post
 			_finishing[id] = to_cell
 			return
-		actor.move_to(to_cell, walk_seconds(actor, to_cell))
-		return
-	if to_cell != actor.cell:
-		var old_cell: Vector2i = actor.cell
-		_leave(id, old_cell)
-		_join(id, to_cell) # define o lugar na célula nova antes do passo
-		actor.move_to(to_cell, walk_seconds(actor, to_cell))
+	actor.walk = null
+	actor.move_to(to_cell, walk_seconds(actor, to_cell))
+	actor.post_way = post
+
+
+## #653: as células até `to_cell`: da entrada do trabalho ao posto (`post`, do motor), de volta à entrada por onde veio, ou a direito.
+func _way_to(actor, was, post: Array, to_cell: Vector2i) -> Array:
+	if post.size() >= 2 and post[post.size() - 1] == to_cell:
+		return post
+	if was != null and was.cells[0] == to_cell:
+		var back: Array = was.passed_cells()
+		if back.size() >= 2:
+			return back
+	elif actor.post_way.size() >= 2 and actor.post_way[0] == to_cell:
+		var out: Array = actor.post_way.duplicate()
+		out.reverse()
+		return out
+	var at := Grid.to_cell(actor.position)
+	var line: Array = [at]
+	while at != to_cell:
+		at += Vector2i(signi(to_cell.x - at.x), signi(to_cell.y - at.y))
+		line.append(at)
+	return line if line.size() < 3 else line.slice(1) # sem voltar ao centro da célula de onde sai
 
 
 ## #597 (AD-406): segundos REAIS do passo até `to_cell` no passo da pessoa (a última perna; sem ela, o de referência) e no ritmo do
@@ -1155,7 +1222,10 @@ func on_removed(id: int) -> void:
 	if actor != null:
 		if powers != null:
 			powers.forget(id)
-		if actor.walk == null or _finishing.has(id):
+		if _departing.has(id):
+			_leave(id, _departing[id])
+			_departing.erase(id)
+		elif actor.walk == null or _finishing.has(id):
 			_leave(id, actor.cell)
 		_dispose(actor)
 		nodes.erase(id)
@@ -1245,6 +1315,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	NpcActor.world_rate = _world_rate() # #653/#660 (AD-418): o passo sem rota no tempo do mundo
 	if not _leaving.is_empty():
 		_line_up()
+	if not _departing.is_empty():
+		_let_go()
 	if not _finishing.is_empty():
 		_settle_finished()
 	if powers_on and powers != null:

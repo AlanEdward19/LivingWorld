@@ -1193,6 +1193,7 @@ var aloft := false ## #653: no ar por poder (`power.air`: voo, salto, amarra): a
 var avoid_goal := Vector3.ZERO
 var aside := Vector3.ZERO ## #653: o passo para o lado de quem dá passagem no vão (`npc_renderer._give_way`), por cima do lugar dele; só desenho
 var aside_goal := Vector3.ZERO
+var post_way: Array = [] ## #653: da entrada do lugar de trabalho ao posto em que a pessoa está (`npc.post_route`): sai por onde veio
 var _arrive_at := Vector3.ZERO ## #653: `spread` seguido sem salto enquanto a caminhada termina
 
 
@@ -1279,11 +1280,19 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 	if walk != null and walk.same(cells, start, arrival):
 		return true
 	var next = RouteWalk.new()
-	var via: PackedVector3Array = walk.tail_to(cells) if walk != null and cells.size() > 1 else PackedVector3Array() # #838: acaba a perna de antes; em linha reta cortava as paredes
+	var via := PackedVector3Array()
+	if walk != null and cells.size() > 1: # #838: acaba a perna de antes; em linha reta cortava as paredes
+		via = walk.tail_to(cells)
+		if via.is_empty():
+			via = walk.back_to(cells)
+	elif cells.size() > 1 and post_way.size() > 2 and post_way[0] == cells[0]: # #653: do posto à entrada do trabalho, por onde veio
+		for i in range(post_way.size() - 2, 0, -1):
+			via.append(Grid.to_world(post_way[i]))
 	if not next.setup(cells, start, arrival, position, heights, via):
 		walk = null
 		return false
 	_leave_aside()
+	post_way = []
 	walk = next
 	_arrive_at = Vector3.ZERO
 	_t = 1.0
