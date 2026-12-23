@@ -51,7 +51,8 @@ internal sealed class PowerArena
         LivingWorld.Domain.Cities.CityLayoutRules? layout = null, string block = "")
     {
         var data = Load(descriptors, block);
-        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout);
+        // #189: a arena supõe chão aberto em volta das seeds escolhidas; o pátio de lenha põe um prédio a mais ali
+        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout, hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled);
         world.UsePlayers((rules ?? (r => r))(NoPace));
         var sink = new AllEvents();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: data), sink: sink);
