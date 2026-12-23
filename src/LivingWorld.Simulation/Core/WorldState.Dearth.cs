@@ -20,9 +20,9 @@ public sealed partial class WorldState
 
     internal DearthLedger DearthBook => _dearth ??= new DearthLedger();
 
-    /// <summary>Contagens do socorro para os relatórios: refeições servidas, refeições levadas para casa, casas distintas no dia. Fora do hash.</summary>
-    [Volatile, JsonIgnore] public long DearthMealsServed { get; internal set; }
-    [Volatile, JsonIgnore] public long DearthMealsTakenHome { get; internal set; }
+    /// <summary>As refeições que a cozinha deu desde que o mundo abriu, para os relatórios. Nulo (e fora do hash volátil) enquanto não deu nenhuma.</summary>
+    [Volatile, Ephemeral, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DearthMealTally? DearthMeals { get; internal set; }
 
     /// <summary>Liga (ou desliga, com nulo) o socorro neste mundo; <paramref name="ledger"/> vem do snapshot.</summary>
     public void UseDearth(DearthRules? rules, DearthLedger? ledger = null)

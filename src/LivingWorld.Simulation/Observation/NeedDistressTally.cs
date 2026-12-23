@@ -33,8 +33,8 @@ public sealed class NeedDistressTally(WorldState world) : IWorldEventSink
     public long HouseFoodThefts, BarnThefts;
     private readonly Dictionary<string, long> _robbedHouses = [];
     public long MostRobbedHouse => _robbedHouses.Count == 0 ? 0 : _robbedHouses.Values.Max();
-    public long KitchenMeals => world.DearthMealsServed;
-    public long KitchenMealsTakenHome => world.DearthMealsTakenHome;
+    public long KitchenMeals => world.DearthMeals?.Served ?? 0;
+    public long KitchenMealsTakenHome => world.DearthMeals?.TakenHome ?? 0;
 
     /// <summary>AD-186: horas de adulto (16+) com solidão de 0,5 ou mais (crônica), e horas de criança numa casa sem adulto nem idoso.</summary>
     public long LonelyHours, ChildNoAdultHours;

@@ -135,7 +135,11 @@ public class WorldSnapshotTests
         world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.Default with { Abandonment = LivingWorld.Domain.Population.AbandonmentPolicy.DeclareDead }); // AD-196: regra padrão some do snapshot
         world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default, new LivingWorld.Simulation.Population.Presence.EncounterLedger { NextId = 4, Items = [new() { Id = 3, Actor = 1, House = 2, Units = 5, DueTick = 90 }] }); // #68: sem a regra ou sem ida marcada some do snapshot
         var dearth = new LivingWorld.Simulation.Economy.Relief.DearthLedger(); // #191: sem o bloco, ou em ano normal, some do snapshot
-        dearth.Set(3, 10);
+        dearth.Set(3, 10, 5);
+        dearth.PutOnRoll(1, 3);
+        dearth.Ate(2, 6);
+        dearth.Take(1);
+        dearth.LearnOver(2, 3);
         dearth.Remember(2, 7);
         world.UseDearth(LivingWorld.Domain.Economy.DearthRules.Default, dearth);
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot

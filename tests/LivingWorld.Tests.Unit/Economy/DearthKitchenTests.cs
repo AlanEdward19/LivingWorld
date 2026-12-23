@@ -72,8 +72,8 @@ public sealed class DearthKitchenTests
         }
 
         Assert.Equal(0, Pantry(world, home));
-        Assert.Equal(barn - world.DearthMealsServed - world.DearthMealsTakenHome, Barns(world));
-        Assert.Equal(world.DearthMealsTakenHome, world.Invention!.CarriedTotal(Food(world).Id));
+        Assert.Equal(barn - world.DearthMeals!.Served - world.DearthMeals.TakenHome, Barns(world));
+        Assert.Equal(world.DearthMeals.TakenHome, world.Invention!.CarriedTotal(Food(world).Id));
     }
 
     [Fact]
@@ -82,6 +82,7 @@ public sealed class DearthKitchenTests
         var (world, _, farm, _) = Dearth(HalfRation, barn: 200);
         long budget = DearthKitchen.Open(world, farm, rationing: true, Barns(world), seedMissing: 0, days: 100);
         Assert.Equal(1, budget); // metade da ração do dia (200 / 100)
+        world.CurrentDate = world.CurrentDate.AddHours(HalfRation.Kitchen!.RollHours); // passada a hora do rol, é de quem vier
         var npc = Grown(world);
         npc.MoveTo(farm.Location, Now(world));
         npc.SetHunger(5, Now(world));
@@ -130,7 +131,7 @@ public sealed class DearthKitchenTests
             clock.Run(world, 1);
             foreach (var n in world.AliveNpcIndex.Alive) if (n.HungerAt(Now(world)) < 20) critical++;
         }
-        return (world.DearthMealsServed, critical, seeds - Seeds(world));
+        return (world.DearthMeals?.Served ?? 0, critical, seeds - Seeds(world));
     }
 
     [Fact]
@@ -144,6 +145,47 @@ public sealed class DearthKitchenTests
         Assert.All(off, r => Assert.Equal(0, r.Meals));
         Assert.True(on.Sum(r => r.Critical) < off.Sum(r => r.Critical), $"{on.Sum(r => r.Critical)} contra {off.Sum(r => r.Critical)}");
         Assert.Equal(off.Sum(r => r.SeedsLost), on.Sum(r => r.SeedsLost));
+    }
+
+    [Theory]
+    [InlineData(40_000, true)] // grão em pé para a semente e para a mesa: come-se do que se ceifa
+    [InlineData(6_000, false)] // o que está em pé mal dá a semente: ela vem primeiro
+    public void At_the_harvest_the_hungry_eat_of_what_they_reap_and_the_seed_still_fills(long standing, bool eats)
+    {
+        var (world, _, farm, field) = Dearth(DearthRules.Default, barn: 0);
+        long residents = world.AliveNpcIndex.Alive.Count(n => n.City == farm.City);
+        long kept = DearthKitchen.FromTheReaping(world, farm, Ripe(field, standing), reaped: 1_000, seedMissing: 10_000, residents, harvestDays: 40);
+        Assert.Equal(eats, kept > 0);
+        Assert.InRange(kept, 0, (long)Math.Ceiling(residents * 2 / 0.8));
+        Assert.Equal(0, DearthKitchen.FromTheReaping(world, farm, field, reaped: 1_000, seedMissing: 0, residents, harvestDays: 40)); // sem semente a guardar nada muda
+        field.StoreBarn(10_000);
+        Assert.Equal(0, DearthKitchen.FromTheReaping(world, farm, field, reaped: 1_000, seedMissing: 10_000, residents, harvestDays: 40)); // já há comida do dia
+    }
+
+    private static CropBatch Ripe(CropBatch field, long standing)
+    {
+        field.StartSeason();
+        field.Sow(standing, standing * 1000);
+        field.Ripen(0, standing);
+        return field;
+    }
+
+    /// <summary>Quem passou mais de cinco dias seguidos com a fome em zero, com grão para uma refeição a cada poucos dias por boca.</summary>
+    private static int LongFasts(ulong seed, bool on)
+    {
+        var (world, clock, _, _) = Dearth(on ? DearthRules.Default : new DearthRules(), seed, barn: 5_000);
+        clock.Run(world, 12 * 24);
+        int days = 5 * 24;
+        return world.Npcs.Count(n => n.HungerZeroSinceTick is { } since && (n.IsAlive ? Now(world) - since : days) >= days);
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void With_a_short_pot_the_turn_goes_round_and_far_fewer_go_days_on_end_without_a_meal()
+    {
+        var seeds = Enumerable.Range(1, 10).Select(i => (ulong)i).ToArray();
+        int on = seeds.Sum(s => LongFasts(s, true)), off = seeds.Sum(s => LongFasts(s, false));
+        Assert.True(on * 2 < off, $"{on} contra {off}");
     }
 
     // ---- o furto que compensa ----
@@ -185,6 +227,7 @@ public sealed class DearthKitchenTests
         long out_ = OpenKitchen(world);
         var target = Target(world, thief)!.Value;
         Assert.Equal(TheftTargetKind.Barn, target.Kind);
+        Assert.Equal(DearthRules.Default.Theft!.GranaryReach, target.Units); // um prato por vez, não a panela do dia
         var home = world.FindHousehold(thief.Household!.Value)!;
         var ctx = new TickContext(world, world.Rng, world.Scheduler, new NoSink());
         for (ulong i = 0; i < 200; i++) Theft.Commit(world, ctx, thief, TheftMotive.Hunger, target, new WorldRng(i));
@@ -198,6 +241,7 @@ public sealed class DearthKitchenTests
         var farm = world.Workplaces.OrderBy(w => w.Id.Value).First(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId);
         long budget = DearthKitchen.Open(world, farm, rationing: true, Barns(world), seedMissing: 0, days: 50);
         Assert.Equal(10, budget);
+        world.CurrentDate = world.CurrentDate.AddHours(HalfRation.Kitchen!.RollHours); // o que sobra depois do rol fica ao alcance
         return budget;
     }
 
@@ -269,6 +313,8 @@ public sealed class DearthKitchenTests
         Assert.DoesNotContain("\"Dearth\"", WorldSnapshot.Serialize(off));
         var (empty, _) = ScenarioRunner.Create(3, dearthRules: new DearthRules());
         Assert.Equal(WorldSnapshot.CanonicalHash(off), WorldSnapshot.CanonicalHash(empty));
+        // o hash volátil também é o de antes: nada do socorro existe num mundo sem ele (um contador zerado já mudava o hash)
+        Assert.All(typeof(WorldState).GetProperties().Where(p => p.Name.StartsWith("Dearth", StringComparison.Ordinal)), p => Assert.Null(p.GetValue(empty)));
 
         var (world, clock, _, _) = Dearth(DearthRules.Default);
         clock.Run(world, 30);

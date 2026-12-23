@@ -256,7 +256,7 @@ internal static class Theft
         // o grão guardado fica trancado (quem o levasse comeria o que dura até a colheita); ao alcance está a comida que a cozinha põe para fora no dia
         foreach (var farm in LivingWorld.Simulation.Economy.Relief.DearthKitchen.WithFoodOut(world, thief.City))
         {
-            long units = Math.Min(want, LivingWorld.Simulation.Economy.Relief.DearthKitchen.FoodOut(world, farm));
+            long units = Math.Min(Math.Min(want, rules.GranaryReach), LivingWorld.Simulation.Economy.Relief.DearthKitchen.FoodOut(world, farm));
             double score = units * rules.GranaryAppeal / (1.0 + Distance(origin, farm.Location) / 20.0);
             if (score > bestScore)
                 (best, bestScore) = (new TheftTarget(TheftTargetKind.Barn, null, null, farm, food.Id, units, 0, units * price, farm.Location), score);

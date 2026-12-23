@@ -351,7 +351,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 candidate = LivingWorld.Simulation.Objects.BodySymptoms.Constrain(world, npc, candidate, nowMs); // #320: a náusea tira a vontade de comer, a febre pede deitar
                 if (npc.ControlledAction is null && ChildHungerSendsShopper(world, npc, candidate, now)) candidate = ActionType.Buy; // AD-184
                 // #191: na carestia, a fome de quem não tem comida nem como comprar vai à cozinha do celeiro, a qualquer hora em que chame
-                bool toKitchen = world.Dearth is not null && npc.ControlledAction is null && (urgent || candidate != ActionType.Sleep)
+                if (world.Dearth is { Over: not null }) LivingWorld.Simulation.Economy.Relief.DearthKitchen.Hears(world, npc);
+                bool toKitchen = world.Dearth is not null && npc.ControlledAction is null
+                    && LivingWorld.Simulation.Economy.Relief.DearthKitchen.Outweighs(world, npc, now, candidate, urgent)
                     && LivingWorld.Simulation.Economy.Relief.DearthKitchen.Calls(world, npc, now) is not null;
                 if (toKitchen) candidate = ActionType.Eat;
                 var beforeSteps = candidate;

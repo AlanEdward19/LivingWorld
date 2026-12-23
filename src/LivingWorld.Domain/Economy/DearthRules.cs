@@ -31,12 +31,16 @@ public sealed record DearthKitchenRules
     public int MaxWalkHours { get; init; } = 3;
     public int MealsForHousebound { get; init; } = 1;
 
+    /// <summary>Quando a panela não dá para todas as bocas, por estas horas ela é de quem está no rol do dia; o que sobrar é de quem vier.</summary>
+    public int RollHours { get; init; } = 6;
+
     /// <summary>O primeiro campo fora do intervalo, com o intervalo; nulo = tudo certo.</summary>
     public string? Problem() =>
         ShareOfRation is not (> 0 and <= 1) ? "ShareOfRation: maior que 0, até 1"
         : MealsPerMouth is not (> 0 and <= 10) ? "MealsPerMouth: maior que 0, até 10"
         : MaxWalkHours is < 1 or > 24 ? "MaxWalkHours: de 1 a 24"
-        : MealsForHousebound is < 0 or > 5 ? "MealsForHousebound: de 0 a 5" : null;
+        : MealsForHousebound is < 0 or > 5 ? "MealsForHousebound: de 0 a 5"
+        : RollHours is < 0 or > 24 ? "RollHours: de 0 a 24" : null;
 }
 
 /// <summary>O furto de comida que compensa. Com a banca vazia, o ladrão olha as despensas que têm mais de <see cref="WorthDays"/> dias de comida
@@ -47,6 +51,9 @@ public sealed record DearthTheftRules
 {
     public double WorthDays { get; init; } = 3;
     public double GranaryAppeal { get; init; } = 0.5;
+
+    /// <summary>Quantas refeições um furto alcança na cozinha: o que se apanha da panela com gente em volta, não a comida do dia.</summary>
+    public int GranaryReach { get; init; } = 1;
     public int ReliefMemoryDays { get; init; } = 30;
     public double ReliefTheftGravity { get; init; } = 2;
 
@@ -54,6 +61,7 @@ public sealed record DearthTheftRules
     public string? Problem() =>
         WorthDays is not (>= 0 and <= 60) ? "WorthDays: de 0 a 60"
         : GranaryAppeal is not (>= 0 and <= 10) ? "GranaryAppeal: de 0 a 10"
+        : GranaryReach is < 0 or > 100 ? "GranaryReach: de 0 a 100"
         : ReliefMemoryDays is < 0 or > 360 ? "ReliefMemoryDays: de 0 a 360"
         : ReliefTheftGravity is not (>= 1 and <= 10) ? "ReliefTheftGravity: de 1 a 10" : null;
 }

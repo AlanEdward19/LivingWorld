@@ -12,21 +12,32 @@ comida na hora tirava o furto, mas uma refeição por dia não sustenta quem tem
 Enquanto o celeiro raciona, a fazenda põe comida pronta para fora todo dia.
 
 1. **De onde sai**: da ração do dia, nunca por cima dela. `ShareOfRation` é a fatia que vira comida de cozinha; o resto vai à banca.
-   Se falta semente do ano seguinte, a conta do dia já nasce menor.
+   Se falta semente do ano seguinte, a conta do dia já nasce menor. Duas fazendas da mesma cidade dividem as mesmas bocas.
 2. **Quem come**: quem tem fome, sem comida em casa e sem moeda para comprar. Vai a pé, até `MaxWalkHours` horas, e come lá.
 3. **Quantas vezes**: `MealsPerMouth` refeições por boca por dia. Quem volta com fome é servido de novo.
-4. **Quem não pode ir** (criança pequena, gente de cama): alguém da casa leva `MealsForHousebound` refeições nas mãos.
-5. **Nada vai para a despensa como estoque**: o grão guardado fica no celeiro, sob guarda.
+4. **O rol**: quando a panela não dá para todas as bocas, o celeiro chama pelo nome. Primeiro quem está há mais tempo sem comer dela,
+   e o jejum pesa mais em quem aguenta menos (criança, velho). Por `RollHours` horas a panela é de quem está no rol; a sobra é de quem vier.
+5. **Quem não vai sozinho** (menor que a idade de ir à fonte, gente de cama): alguém da casa leva `MealsForHousebound` refeições nas
+   mãos e dá na boca de quem esperava. Quem leva não come no caminho, nem com fome.
+6. **O que a ida não interrompe**: a ida que já começou ou que a sede mandou (a água, a entrega ao vizinho), salvo fome de 95 para cima.
+7. **O que se sabe**: de longe ninguém sabe que a panela acabou. Quem chega tarde descobre e conta em casa; no dia seguinte há outra.
+8. **Na ceifa**: se o que está em pé dá a semente toda e a mesa até o fim da ceifa, a panela enche do grão cortado no dia, antes da semente.
+   Sem isso a panela fechava com o trigo maduro no campo e quem ceifava em jejum deixava metade dele cair.
+9. **Nada vai para a despensa como estoque**: o grão guardado fica no celeiro, sob guarda.
+
+Sem o rol, a mesma comida matava: quem morava ao lado comia todo dia e quem morava longe, nunca. O corpo morre de jejum seguido, não de
+comer pouco; uma refeição a cada poucos dias para todos salva quase todos.
 
 ## O furto que compensa (`Theft`)
 - **Casa**: só vale a despensa com mais de `WorthDays` dias por morador. A casa tão pobre quanto a do ladrão deixa de ser alvo.
-- **Cozinha**: o ladrão alcança a comida posta para fora no dia, e só ela. O grão trancado não: numa medição em que alcançava, o
-  furto furava o racionamento, esvaziava o celeiro e a semente, e as mortes de fome iam a 3,8 vezes.
+- **Cozinha**: o ladrão apanha até `GranaryReach` refeições do que sobrou para fora, nunca a panela do dia nem o grão trancado. Na hora do
+  rol nenhum prato fica solto. Quando um furto levava a panela inteira, 12 das 14 refeições do dia sumiam.
 - **Quem acabou de ser socorrido**: a cidade lembra por `ReliefMemoryDays` dias. Furtar dele pesa `ReliefTheftGravity` vezes na
   corte e na fama, e deixa mágoa em quem foi furtado.
 
 ## O que se lembra
-`DearthLedger`: as cozinhas do dia (conta e servido) e as casas socorridas há pouco. Vazio em ano normal, fora do snapshot e do hash.
+`DearthLedger`: as cozinhas do dia, o rol, quem comeu e quando, quem leva refeição, quem sabe que a panela acabou e as casas socorridas
+há pouco. Vazio em ano normal, fora do snapshot e do hash.
 
 ## Medir
 `LW_DEARTH=on|off|kitchen|theft` nos relatórios do Workers; depois da vírgula, números trocados (`on,share=0.5,meals=3`).

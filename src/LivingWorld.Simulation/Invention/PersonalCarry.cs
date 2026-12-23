@@ -266,7 +266,7 @@ public static class PersonalCarry
             any = true;
         }
         var food = new ResourceType(econ.FoodResourceId);
-        if (100 - npc.HungerAt(tick) > deficit && ledger.CarriedQuantity(npc.Id.Value, food.Id) > 0)
+        if (100 - npc.HungerAt(tick) > deficit && ledger.CarriedQuantity(npc.Id.Value, food.Id) > 0 && !LivingWorld.Simulation.Economy.Relief.DearthKitchen.Spoken(world, npc.Id.Value, food.Id)) // #191: o da panela é de quem espera
         {
             ledger.Carry(npc.Id.Value, food.Id, -1);
             npc.SetHunger(Math.Max(npc.HungerAt(tick), ObjectUse.ConsumeLevel(world, food, ObjectEffectTargets.Hunger)), tick);
@@ -284,7 +284,8 @@ public static class PersonalCarry
         if (!ledger.CarriesAnything(npc.Id.Value)) return false;
         var econ = world.EconomyRules;
         return (100 - npc.ThirstAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.WaterResourceId) > 0)
-            || (100 - npc.HungerAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0);
+            || (100 - npc.HungerAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0
+                && !LivingWorld.Simulation.Economy.Relief.DearthKitchen.Spoken(world, npc.Id.Value, econ.FoodResourceId));
     }
 
     /// <summary>Sede ou fome urgente longe de casa sem nada no que leva: o tempo de voltar vira frustração do problema de carregar.</summary>
