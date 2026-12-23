@@ -181,7 +181,7 @@ for run in $(reel_runs); do
     -- --steps "$steps" >"$WORK/$run.log" 2>&1
   echo "  código $? em $((SECONDS - t)) s; $(grep -c '^reel-mark: start' "$WORK/$run.log") cenas marcadas"
   grep -E 'SCRIPT ERROR' -A2 "$WORK/$run.log" | head -n 12 >&2
-  grep '^reel-erro: ' "$WORK/$run.log" >&2 && status=1 # #670: o jogo recusou o roteiro (outro período)
+  grep -E '^(reel-erro|(power|form|fx): ERRO): ' "$WORK/$run.log" >&2 && status=1 # #670: outro período; #692: poder ou forma que não aconteceu
   reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
   grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
   grep -E '^reel-(check|parado|ritmo|motor|wall|wall-trecho|dentro|poste|enfeite|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"

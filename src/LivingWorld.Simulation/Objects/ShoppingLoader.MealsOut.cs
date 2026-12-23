@@ -28,14 +28,15 @@ public static partial class ShoppingLoader
             FairRun? fair = null;
             if (s["fair"] is { } fn)
             {
-                if (fn is not JsonObject f) return $"{at}.fair: {{nearMin, belowDays, targetDays, stayMin}}";
+                if (fn is not JsonObject f) return $"{at}.fair: {{nearMin, belowDays, targetDays, stayMin, stalls}}";
                 if (!freshOnly) return $"{at}.fair: exige freshOnly (a ida à feira é pelo fresco)";
                 if (Within(f["nearMin"], $"{at}.fair.nearMin", 1, 240, out var near) is { } f1) return f1;
                 if (Within(f["belowDays"], $"{at}.fair.belowDays", 0.1, 60, out var below) is { } f2) return f2;
                 if (Within(f["targetDays"], $"{at}.fair.targetDays", 0.1, 90, out var target) is { } f3) return f3;
                 if (target <= below) return $"{at}.fair.targetDays: acima de belowDays";
                 if (Within(f["stayMin"], $"{at}.fair.stayMin", 1, 240, out var stay) is { } f4) return f4;
-                fair = new FairRun((int)near, below, target, (int)stay);
+                if (Within(f["stalls"], $"{at}.fair.stalls", 0, 24, out var stalls, optional: true) is { } f5) return f5;
+                fair = new FairRun((int)near, below, target, (int)stay, (int)stalls);
             }
 
             list.Add(new GroceryStore((int)type, (int)walk, freshOnly, wear, fair));
