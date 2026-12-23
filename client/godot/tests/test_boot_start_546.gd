@@ -50,6 +50,28 @@ func test_entering_at_once_does_not_need_the_background_read() -> void:
 	boot.free()
 
 
+## Quem escolhe o mundo com a leitura ainda em curso vê "Entrando no mundo", com os quadros andando, e só entra quando ela acaba.
+func test_entering_during_the_background_read_keeps_the_loading_screen_alive() -> void:
+	var boot = load(BOOT).new()
+	boot.quit_fn = func(): pass
+	var reading: Array = [true]
+	boot.app_reading = func() -> bool: return reading[0]
+	tree.root.add_child(boot)
+	boot.settings.path = "user://teste_546.cfg"
+	boot.menu._enter_world()
+	boot.menu._enter_world() # dois cliques não abrem dois mundos
+	for _i in 3:
+		await tree.process_frame
+	check(boot.app == null and boot.menu != null, "o jogo espera a leitura sem prender o quadro")
+	if boot.menu != null:
+		check(boot.menu.loading.is_visible_in_tree() and not boot.menu.title.visible, "com a tela de entrada à vista")
+	reading[0] = false
+	check(await wait_until(func() -> bool: return boot.app != null, 10), "acabou a leitura: entra")
+	eq(boot.menu, null, "e o menu sai")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://teste_546.cfg"))
+	boot.free()
+
+
 func test_steps_are_read_from_the_command_line_without_the_dev_script() -> void:
 	var StepArgs := preload("res://Scenes/dev/step_args.gd")
 	eq(StepArgs.parse(["--steps", "menu;wait:1"]), ["menu", "wait:1"], "o roteiro")
