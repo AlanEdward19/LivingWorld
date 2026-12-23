@@ -23,7 +23,7 @@ public static class HistoryTruthGateway
 
         // Uma passada: buscar cada fato pelo id outra vez custava o quadrado da história, com o tick parado à espera.
         return Result<IReadOnlyList<TruthFactView>>.Ok(world.Facts
-            .Where(f => f.Tick >= fromTick).OrderBy(f => f.Id.Value).Select(ViewOf).ToList());
+            .Where(f => f.Tick >= fromTick && world.HistoryIndex.Reads(f.Id)).OrderBy(f => f.Id.Value).Select(ViewOf).ToList());
     }
 
     internal static TruthFactView ViewOf(Domain.History.Fact f) => new(

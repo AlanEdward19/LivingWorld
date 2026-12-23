@@ -77,10 +77,17 @@ public sealed partial class WorldState
         }
     }
 
+    /// <summary>Devolve o arquivo frio lido do disco. A história de um mundo antigo é relida quando ele pode dizer de quem era uma morte (#856).</summary>
+    public void RestoreColdArchive(IReadOnlyDictionary<long, Population.Archive.ColdTierArchive.NpcSummary> entries)
+    {
+        ColdArchive.RestoreNpcSummaries(entries);
+        if (entries.Count > 0 && HistoryIndex.HasDoubt) HistoryIndex = HistoryIndex.RebuildFrom(this);
+    }
+
     internal void AddFact(Fact fact)
     {
         _facts.Add(fact);
-        HistoryIndex.OnFactAdded(fact);
+        HistoryIndex.OnFactAdded(fact, this);
     }
 
     internal Fact? FindFact(FactId id)
