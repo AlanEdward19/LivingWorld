@@ -106,7 +106,8 @@ public sealed partial class InventionLedger
         while (i < TripLoads.Count && TripLoads[i].NpcId < npcId) i++;
         if (i < TripLoads.Count && TripLoads[i].NpcId == npcId) TripLoads[i] = new TripLoad(npcId, TripLoads[i].Grams + grams);
         else TripLoads.Insert(i, new TripLoad(npcId, grams));
-        TouchHerd();
+        _leaders?.Add(npcId); // o índice segue a mudança: refazê-lo a cada compra custava mais que a compra
+        Version++;
     }
 
     internal void Lead(long npcId, long animalId)
@@ -114,7 +115,8 @@ public sealed partial class InventionLedger
         int i = Herd!.FindIndex(a => a.Id == animalId);
         if (i < 0) return;
         Herd[i] = Herd[i] with { HolderId = npcId };
-        TouchHerd();
+        _leaders = null; // quem o conduzia antes pode ter ficado sem nada
+        Version++;
     }
 
     /// <summary>Em casa (ou morto): o animal volta ao curral e o peso da compra sai das costas.</summary>
@@ -125,7 +127,8 @@ public sealed partial class InventionLedger
             for (int i = 0; i < Herd.Count; i++) if (Herd[i].HolderId == npcId) Herd[i] = Herd[i] with { HolderId = -1 };
         for (int i = (TripLoads?.Count ?? 0) - 1; i >= 0; i--) if (TripLoads![i].NpcId == npcId) TripLoads.RemoveAt(i); // sem função anônima: ela alocaria a cada chegada
         if (TripLoads is { Count: 0 }) TripLoads = null;
-        TouchHerd();
+        _leaders?.Remove(npcId);
+        Version++;
     }
 
     internal int DroverSkill(long npcId)
