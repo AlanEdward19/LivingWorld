@@ -62,7 +62,8 @@ para quem não era próximo. O que se ouviu entra na decisão como crença tipad
 
 **A morte também é notícia** (`DeathNews`). Quem estava junto sabe na hora. A casa que não viu dá falta, se preocupa, procura depois de
 um dia e só então entra em luto; antes disso sabe se uma testemunha que conhece a família chegar com a notícia, ou se alguém contar. Em
-sete dias a vila inteira sabe. Tudo em `PsycheRules.Gossip`; desligado, o mundo é o de antes.
+sete dias a vila inteira sabe. **Limite:** só o luto e a mágoa esperam; herança, estado civil e a crônica da cidade mudam na hora da
+morte (#819). Tudo em `PsycheRules.Gossip`; desligado, o mundo é o de antes.
 
 ## Cânone limitado
 
