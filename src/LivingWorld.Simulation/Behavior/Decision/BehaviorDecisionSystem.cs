@@ -176,6 +176,16 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            if (fine && npc.Combat is { HeldUntilMs: > 0 } bound && bound.HeldUntilMs > nowMs && LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.IsHeld(world, npc))
+            {
+                world.ReplaceNpcWakeAtMs(npc.Id.Value, bound.HeldUntilMs); // ADR-0073: preso, não decide nem viaja até se soltar
+                continue;
+            }
+            if (fine && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.DownAtMs(world, npc) is var down && down > nowMs)
+            {
+                world.ReplaceNpcWakeAtMs(npc.Id.Value, down); // ADR-0073: no meio do salto ou da queda, decide quando pousar
+                continue;
+            }
             // #234: quem apanhou do jogador e marcou o revide (ou acode a quem pediu ajuda) golpeia na hora marcada
             if (npc.Combat is { RetaliateAtMs: > 0 }) LivingWorld.Simulation.Players.PlayerCombat.OnWake(world, ctx, npc, nowMs);
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
@@ -195,13 +205,14 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 LivingWorld.Simulation.Objects.Rhythm.Sync(world, ctx, npc, nowMs); // #281: deitou/acordou de fato: o livro da pessoa aprende o ritmo e o cônjuge de sono leve acorda
                 LivingWorld.Simulation.Objects.HomeLife.Kidney(world, npc, nowMs); // #301: deitou ou levantou: a bexiga enche no ritmo do sono ou da vigília
             }
+            LivingWorld.Simulation.Population.Presence.Encounters.Settle(world, ctx, npc); // #68: quem leva algo a alguém que está aqui entrega
             SettleCarried(world, npc, now); // AD-147: devolve em casa; longe, bebe do que leva se a sede é crítica
             // #201: a pequena que alguém leva segue com ele: come e bebe do que ele tem, dorme ou fica quieta
             if (npc.CarriedBy is not null && LivingWorld.Simulation.Population.Family.ChildCare.CarrierOf(world, npc) is { } carrier)
             {
                 var held = LivingWorld.Simulation.Population.Family.ChildCare.Held(world, npc, carrier, now);
                 if (justCompleted || held != npc.CurrentAction) StartAction(world, ctx, npc, held, now, nowMs, fine);
-                world.WakeCounters.RecordWake(withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
+                world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
                 if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
@@ -279,7 +290,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     // AD-185: a sede sem água em casa nem no que leva vai à fonte quando ela fica mais perto que o mercado (ou sem com que
                     // pagar), qualquer que fosse a escolha (sem água nem moeda a utilidade não via saída e a pessoa morria de sede em casa);
                     // e quem está em casa com a água acabada vai buscá-la para a casa (a criança que chora, o resto da família)
-                    LivingWorld.Simulation.Economy.Supply.WaterFetch.SickGetsWaterBrought(world, npc, now);
+                    // #202: com a regra da presença, a sede de quem não vai à fonte chama alguém que venha a pé; sem ela, o acudir na hora de AD-185
+                    bool waterByHand = LivingWorld.Simulation.Population.Presence.WaterErrand.On(world);
+                    if (waterByHand) LivingWorld.Simulation.Population.Presence.WaterErrand.Cry(world, ctx, npc, now);
+                    else LivingWorld.Simulation.Economy.Supply.WaterFetch.SickGetsWaterBrought(world, npc, now);
                     bool forWater = true; // #406: a ida que a água escolheu tem destino (a fonte, a casa com a água)
                     if (LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
                         && (100 - npc.HungerAt(now) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit || candidate == ActionType.Travel
@@ -287,7 +301,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         candidate = ActionType.Travel;
                     else if (ThirstGoesToSource(world, npc, now, marketIndex, candidate))
                         candidate = ActionType.Travel;
-                    else if (LivingWorld.Simulation.Economy.Supply.WaterFetch.NeighbourWatersChild(world, npc, now))
+                    else if (100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit
+                             && LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, now, urgentOnly: true))
+                        candidate = ActionType.Travel; // #68: a ida já começada, ou a que não pode esperar, segue
+                    else if (!waterByHand && LivingWorld.Simulation.Economy.Supply.WaterFetch.NeighbourWatersChild(world, npc, now))
                         candidate = ActionType.Eat; // o vizinho trouxe água: a criança bebe
                     else if (candidate is not (ActionType.Eat or ActionType.Buy or ActionType.Travel)
                              && LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstyAwayWithWaterHome(world, npc, now))
@@ -512,7 +529,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (departing) PackOnDeparture(world, npc, marketIndex, now); // AD-147: ao sair de casa, leva o que a viagem vai pedir
             if (departing && LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null) // #488: quem esperava gente ali com ela como a única companhia fica só a partir de agora
                 LivingWorld.Simulation.Objects.SocialOuting.Left(world, npc, null, nowMs, marketIndex); // o destino só se pede se houver quem fica (custo)
-            world.WakeCounters.RecordWake(withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
+            world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
             var leg = fine ? TravelLegNow(world, npc, marketIndex) : null;
             // #607: a ida para onde a pessoa já está não é viagem: a companhia está ali (AD-186), ou ela já chegou à casa nova da mudança e quer dormir. Faz ali mesmo agora; antes ficava "em viagem" sem sair do
             // lugar até o próximo despertar (20 min na conversa, 4 h na cama)
@@ -618,7 +635,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         {
             var from = npc.CurrentLocation;
             var extraordinary = ExtraordinaryLocomotion.Resolve(world, npc);
-            if (extraordinary.HasModifier)
+            if (extraordinary.HasModifier && !world.FineTime) // ADR-0073: no passo fino a viagem por poder é em ms, como a de todos
             {
                 var advance = ExtraordinaryLocomotion.Advance(
                     world, npc, destination, now, occupancy, extraordinary, ctx);
@@ -630,8 +647,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
-                if (nowMs - npc.ActionStartedAtMs < Mobility.TravelMs(world, npc, npc.CurrentLocation, destination,
-                        BodyMechanic.MovementCostMultiplier(world, npc))) return false;
+                long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.CurrentLocation, destination);
+                if (nowMs - npc.ActionStartedAtMs < tripMs) return false;
+                LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.PayTrip(world, ctx, npc, tripMs); // ADR-0073: voar ou correr por poder custa
             }
             else
             {
@@ -652,6 +670,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, destination, now, occupancy); // #201
             LivingWorld.Simulation.Invention.Leavings.OnArrived(world, ctx, npc, destination); // AD-168: o espólio no caminho
             LivingWorld.Simulation.Economy.Supply.WaterFetch.OnArrived(world, ctx, npc, destination); // AD-185: fonte ou casa da ida de água
+            LivingWorld.Simulation.Population.Presence.Encounters.OnArrived(world, ctx, npc, destination); // #68: o encontro
             return true;
         }
 

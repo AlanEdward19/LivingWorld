@@ -29,6 +29,7 @@ internal static class FoodCredit
             {
                 if (world.FindNpc(id) is not { IsAlive: true } m) continue;
                 members++;
+                if (m.Service is not null) continue; // #192: a bolsa e o crédito do criado não são da casa
                 cash += m.Wallet.Amount;
                 if (m.Employer is not { } job || world.FindWorkplace(job) is not { PayrollFailed: false }) continue;
                 long w = economy.WageByProfession.GetValueOrDefault(m.Profession.Id);

@@ -14,6 +14,7 @@ using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Ontogeny;
 using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Population;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Naming;
 using LivingWorld.Simulation.Scenarios;
 
@@ -28,12 +29,13 @@ public static class ScenarioPackBlocks
         ("é a escolha de quem cria o mundo (mapa, lugares e pessoas)",
             "Seed Width Height RegionSize Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
             + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies StartHour"),
+        ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses"),
         ("é limite de desempenho do motor", "MaxAliveNpcs MaxBytesPerNpcPerYear MaxActionSelectionSteps MaterializationIdleTicksBeforeEligible"));
 
     public static IEnumerable<IPackBlock> All =>
     [
-        .. Group(MapScenarioLoader.Load, "TerrainIds[] BiomeIds[] ResourceIds[] CostWeights"),
+        .. Group(MapScenarioLoader.Load, "TerrainIds[] BiomeIds[] ResourceIds[] CostWeights", readsMap: true),
         .. Group(PopulationScenarioLoader.Load, "ProfessionIds[] CultureIds[] LocationTypeIds[] LifeTableBrackets[] MaxLongevityYears# FertilityMinAge# FertilityMaxAge# "
             + "AnnualConceptionChance# GestationDays# ConditionalInitialMortality? Reproduction TradeMinAgeYears#"),
         .. Group(BehaviorScenarioLoader.Load, "HungerDecayPerHour# ThirstDecayPerHour# SleepDecayPerHour# SocialDecayPerHour# UrgencyThreshold# HysteresisEnabled? "
@@ -56,6 +58,8 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
+        .. Group(json => MarriageScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Marriage"),
+        .. Group(json => SmallChildScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "SmallChild"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair"),
@@ -64,11 +68,11 @@ public static class ScenarioPackBlocks
     ];
 
     // no texto das listas acima: "[]" = lista, "?" = sim ou não, "=" = texto, "#" = número, nada = objeto
-    private static IPackBlock Block(string mark, Func<JsonObject, Result<object?>> read)
+    private static IPackBlock Block(string mark, Func<JsonObject, Result<object?>> read, bool readsMap = false)
     {
         var kind = mark[^1] switch { ']' => PackValue.List, '?' => PackValue.Boolean, '=' => PackValue.Text, '#' => PackValue.Number, _ => PackValue.Object };
         var id = mark.TrimEnd('[', ']', '?', '=', '#');
-        return new ScenarioPackBlock(id, Shapes(id) with { Kind = kind }, read);
+        return new ScenarioPackBlock(id, Shapes(id) with { Kind = kind }, read, readsMap);
     }
 
     private static PackShape Shapes(string id) => id switch
@@ -84,6 +88,7 @@ public static class ScenarioPackBlocks
         "Extraordinary" => new PackShape(Append: ["Extraordinary.CulturalResponses"]),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),
+        "Marriage" => new PackShape(Keys: Map(("Marriage.Cultures", "Culture"))),
         "Objects" => new PackShape(Defaults: new Dictionary<string, int> { ["objectsFormat"] = LivingWorld.Domain.Objects.ObjectCatalog.CurrentFormat }),
         "Recipes" or "BuildingRecipes" => new PackShape(Atomic: [$"{id}.*"]),
         "Furnishings" => new PackShape(Append: ["Furnishings.*"], Replaceable: false),
@@ -92,12 +97,12 @@ public static class ScenarioPackBlocks
         _ => PackShape.Default,
     };
 
-    private static IEnumerable<IPackBlock> Group<T>(Func<string, Result<T>> load, string ids) =>
+    private static IEnumerable<IPackBlock> Group<T>(Func<string, Result<T>> load, string ids, bool readsMap = false) =>
         Names(ids).Select(id => Block(id, root =>
         {
             var loaded = load(root.ToJsonString());
             return loaded.IsSuccess ? Result<object?>.Ok(new[] { loaded.Value }) : Result<object?>.Fail(loaded.Error!);
-        }));
+        }, readsMap));
 
     /// <summary>Os blocos que só ligam ou desligam uma regra: o motor lê <c>Enabled</c> e mais nada.</summary>
     private static Result<object?> Toggle(JsonObject root, string id)
@@ -128,11 +133,13 @@ public static class ScenarioPackBlocks
     private static Dictionary<string, string> Reasons(params (string Why, string Ids)[] groups) =>
         groups.SelectMany(g => Names(g.Ids).Select(id => (id, g.Why))).ToDictionary(p => p.id, p => p.Why);
 
-    private sealed class ScenarioPackBlock(string id, PackShape shape, Func<JsonObject, Result<object?>> read) : IPackBlock
+    private sealed class ScenarioPackBlock(string id, PackShape shape, Func<JsonObject, Result<object?>> read, bool readsMap = false) : IPackBlock
     {
         public string Id => id;
 
         public PackShape Shape => shape;
+
+        public bool ReadsMap => readsMap;
 
         public Result<Unit> Validate(JsonObject scenario) => read(scenario) is { IsSuccess: false } wrong ? Result<Unit>.Fail(wrong.Error!) : Result<Unit>.Ok(Unit.Value);
 

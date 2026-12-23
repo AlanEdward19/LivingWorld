@@ -1,0 +1,40 @@
+# O costume do casamento em cada época (#192)
+
+Casar tarde e servir em casa alheia é do noroeste europeu pré-industrial, não de todo mundo. Cada cenário declara o bloco
+`Marriage` da época dele; quem não declara (o mundo alienígena de teste, um cenário novo) não tem costume nenhum. Como cada
+número pesa: [late-marriage.md](late-marriage.md).
+
+| Cenário | Mulher / homem | Casa própria | Renda, enxoval, dote | Serviço |
+|---|---|---|---|---|
+| `medieval`, `creatures`, presets do menu, `default`, `test-living-village`, `test-civilization` | 25 / 27 | sim | sim | sim |
+| `modern`, `futuristic`, `sandbox-casal` | 28 / 30 | sim | renda e enxoval, sem dote | não |
+| `prehistoric` | 16 / 20 | não | não | não |
+
+A idade é a que a vizinhança acha usual, não uma trava: quem quer muito casa antes, e por isso a mediana medida fica abaixo dela.
+
+## Fontes e confiança
+| Época | Número | Fonte | Confiança |
+|---|---|---|---|
+| Aldeia agrícola | 25 / 27, serviço | ver [late-marriage.md](late-marriage.md) | alta para 1600–1800; estendida à Idade Média por escolha |
+| Moderna | mediana do 1º casamento 28,4 / 30,2 (EUA, 2023) | Census Bureau, via NCFMR (Bowling Green) | alta para os EUA |
+| Moderna | 25% nunca casados aos 40 (EUA, 2021) | Pew Research Center, 2023 | alta para os EUA; o modelo não foi ajustado a ela |
+| Coletores | Hadza: 17 / 20 | capítulo dos Hadza em Ensminger e Henrich, *Experimenting with Social Norms* | média: lida em resumo |
+| Coletores | Ache: 15,2 / 20,2 | Hill e Hurtado 1996, citados em artigo de simulação | média: fonte indireta |
+
+**Escolha do modelo, sem fonte medida**
+- `prehistoric`: 16 / 20 é o meio entre Hadza e Ache. Sem casa, renda nem enxoval a juntar (`OwnHome`, `Income`, `SetupMonths`), porque
+  o abrigo se levanta em pouco tempo e não há salário; todos querem casar (`SingleLifeWeight` 0).
+- `futuristic`: não há fonte para o futuro; repete o moderno.
+- `creatures`: aldeia de fantasia com os ofícios da medieval; repete a medieval.
+- `modern`: sem dote (`DowryShare` 0) e sem serviço; o enxoval é o padrão.
+
+## Medido
+Aldeia de código (não o mapa de cada época) com o costume de cada linha, 6 sementes × 50 anos, 20 de aquecimento.
+
+| Costume | 1º casamento, mediana (mulher / homem) | Natalidade | População final (menor semente) | Extinções |
+|---|---|---|---|---|
+| Moderno | 24,5 / 26,2 | 33,3‰ | 101 (81) | 0 |
+| Coletores | 17,0 / 21,9 | 48,2‰ | 184 (145) | 0 |
+
+**Limites.** A mediana moderna fica 4 anos abaixo da fonte e a natalidade é a da mortalidade pré-industrial do motor, não a de um país
+moderno: não há contracepção nem medicina de época na regra. "Nunca casou aos 50" não tem gente bastante em 50 anos para medir.

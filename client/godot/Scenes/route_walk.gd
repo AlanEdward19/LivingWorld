@@ -34,8 +34,9 @@ var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rot
 var from_tick := 0.0 ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
 
 
-## Monta a caminhada; false se não dá para andar (menos de duas células ou chegada antes da saída).
-func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heights: Dictionary = {}) -> bool:
+## Monta a caminhada; false se não dá para andar (menos de duas células ou chegada antes da saída). `via`: por onde o boneco ainda passa
+## até o começo da rota (#838: o fim da perna anterior, que ele não acabou de andar); vazio = em linha reta.
+func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heights: Dictionary = {}, via := PackedVector3Array()) -> bool:
 	if route_cells.size() < 2 or arrival <= start:
 		return false
 	cells = route_cells
@@ -44,17 +45,19 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	end_tick = arrival
 	var offset: Vector3 = from - Grid.to_world(route_cells[0], float(heights.get(0, 0.0)))
 	offset.y = 0.0
-	var first := 0 if offset.length() <= NEAR else 1 # #597: fora do começo (o lugar no anel da célula, o posto): o ponto desenhado entra na frente da rota
+	var first := 0 if offset.length() <= NEAR else 1 + via.size() # #597: fora do começo (o lugar no anel da célula, o posto): o ponto desenhado entra na frente da rota
 	points.resize(route_cells.size() + first)
 	along.resize(route_cells.size() + first)
-	if first == 1:
+	if first > 0:
 		points[0] = Vector3(from.x, 0.0, from.z)
+		for i in via.size():
+			points[i + 1] = via[i]
 	for i in route_cells.size():
 		points[i + first] = Grid.to_world(route_cells[i], float(heights.get(i, 0.0)))
 	for i in points.size():
 		along[i] = 0.0 if i == 0 else along[i - 1] + points[i].distance_to(points[i - 1])
 	total = along[points.size() - 1]
-	lead = along[1] if first == 1 else 0.0
+	lead = along[first]
 	pace = (total - lead) / (arrival - start)
 	if pace <= 0.0: # rota sem comprimento (células repetidas): o trecho de chegada no tempo da perna
 		pace = total / (arrival - start)
@@ -101,6 +104,13 @@ func step(tick: float) -> void:
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
 	done = d >= total
+
+
+## #838: os pontos desta rota que o boneco ainda não alcançou, sem o último, se a próxima (`next_cells`) sai de onde esta acaba.
+func tail_to(next_cells: Array) -> PackedVector3Array:
+	if done or cells[cells.size() - 1] != next_cells[0]:
+		return PackedVector3Array()
+	return points.slice(cursor + 1, points.size() - 1)
 
 
 ## O que falta andar: o ponto desenhado agora e as células adiante (para a linha da rota no chão).

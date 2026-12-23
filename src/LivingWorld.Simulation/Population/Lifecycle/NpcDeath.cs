@@ -23,6 +23,7 @@ public static class NpcDeath
     public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "")
     {
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc);
+        ServiceSystem.Close(world, ctx, npc, "morte"); // #192: a casa acerta a soldada (que vai aos herdeiros) e quem voltar da morte não serve mais
         npc.Die(world.CurrentDate);
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, npc);
@@ -39,6 +40,8 @@ public static class NpcDeath
         if (household is null) return;
 
         household.RemoveMember(npc.Id);
+        ServiceSystem.Dismiss(world, ctx, household, "casa-acabou"); // #192: sem dono, os criados voltam para as casas deles
+        if (world.FindHousehold(householdId) is null) return;
 
         if (!household.IsEmpty
             && !HouseholdRedistribution.HasLivingAdultOrElder(
