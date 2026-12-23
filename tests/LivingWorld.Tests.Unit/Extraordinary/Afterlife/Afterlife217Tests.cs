@@ -542,6 +542,73 @@ public sealed class Afterlife217Tests
         Assert.Contains(guest.Psyche!.Memories, m => m.Kind == LifeEventKind.SawGhost && m.Other == dead.Id.Value);
     }
 
+    /// <summary>#783: o canal de quem conduz o corpo recebe a aparição como o corpo a percebe, e quem não percebe não recebe nada.</summary>
+    [Fact]
+    public void Each_player_is_told_of_the_ghost_only_what_the_body_perceives()
+    {
+        var arm = Village();
+        var world = arm.World;
+        var (dead, spouse, _) = Family(world);
+        Tie(arm, spouse, dead, 95, 95);
+        var guest = Stranger(arm, dead, spouse);
+        var away = Stranger(arm, dead, spouse, guest);
+        Give(arm, dead, Lingers);
+        Kill(arm, dead);
+        var building = world.FindBuilding(new BuildingId(world.Afterlife!.HauntingOf(dead.Id.Value)!.Building!.Value))!;
+        var floor = LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(building).Layout.FloorLayouts[0];
+        var inside = floor.Cells.First(c => LivingWorld.Domain.Cities.Buildings.InteriorWalkability.IsWalkable(c.Material)).Cell;
+        foreach (var npc in new[] { spouse, guest })
+        {
+            npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+            npc.MoveTo(building.Position!.Value, arm.Now);
+            npc.EnterBuilding(building.Id, default, inside);
+        }
+        if (away.Interior?.Building == building.Id) away.ExitBuilding();
+        away.MoveTo(new LivingWorld.Domain.Geography.CellCoord(building.Position!.Value.X + 40, building.Position.Value.Y), arm.Now);
+
+        var hub = new LivingWorld.Api.Players.GhostHub();
+        var told = new Dictionary<string, List<LivingWorld.Api.Players.GhostMessage>>();
+        foreach (var (player, body) in new[] { ("ama", spouse), ("visita", guest), ("longe", away) })
+        {
+            Assert.True(PlayerCommands.Incarnate(world, arm.Ctx, body.Id, player, PossessionMode.Full).IsSuccess);
+            told[player] = [];
+            hub.Listen(player, told[player].Add);
+        }
+        hub.Tell(world, null);
+        Assert.All(told.Values, Assert.Empty); // assombrada, mas ainda não apareceu
+
+        Haunting.Appear(world, arm.Ctx, dead.Id.Value);
+        string hash = WorldSnapshot.CanonicalHash(world);
+        hub.Tell(world, null);
+        hub.Tell(world, null); // a mesma aparição não se repete
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+
+        var saw = Assert.Single(told["ama"]);
+        Assert.Equal(("saw", dead.Id.Value, dead.Name), (saw.How, saw.NpcId!.Value, saw.Observable!.Name));
+        var local = new LivingWorld.Domain.Geography.CellCoord(saw.X!.Value - building.Position.Value.X, saw.Y!.Value - building.Position.Value.Y);
+        Assert.Equal(0, saw.Floor);
+        Assert.Contains(floor.Cells, c => c.Cell == local && LivingWorld.Domain.Cities.Buildings.InteriorWalkability.IsWalkable(c.Material)); // nunca numa parede
+        Assert.NotEqual(inside, local); // nem em cima de quem o vê
+        var heard = Assert.Single(told["visita"]);
+        Assert.Equal(new LivingWorld.Api.Players.GhostMessage("heard", heard.Text), heard); // nem quem, nem onde
+        Assert.DoesNotContain(dead.Name, heard.Text);
+        Assert.Empty(told["longe"]);
+
+        var late = new List<LivingWorld.Api.Players.GhostMessage>();
+        using (hub.Listen("ama", late.Add)) hub.Tell(world, null);
+        Assert.Equal("saw", Assert.Single(late).How); // quem reconecta no meio da aparição a recebe
+
+        spouse.ExitBuilding();
+        spouse.MoveTo(away.CurrentLocation, arm.Now);
+        hub.Tell(world, null);
+        Assert.Equal(["saw", "gone"], told["ama"].Select(m => m.How));
+        Assert.Single(told["visita"]);
+        world.Afterlife.HauntingOf(dead.Id.Value)!.AppearedAtTick--; // passou a hora
+        hub.Tell(world, null);
+        Assert.Equal(["heard", "gone"], told["visita"].Select(m => m.How));
+        Assert.Empty(told["longe"]);
+    }
+
     [Fact]
     public void The_ghost_takes_the_sleep_of_who_sleeps_there()
     {
