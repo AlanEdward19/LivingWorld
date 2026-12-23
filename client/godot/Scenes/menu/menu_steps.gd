@@ -3,6 +3,7 @@ extends RefCounted
 ##   godot --path client/godot -- --steps "menu;wait:2;shot:/tmp/titulo.png;new;wait:2;step:3;wait:2;shot:/tmp/mapa.png;quit"
 ## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) ·
 ##         custom (Personalizar) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
+##         opened (#546: ms do motor até o menu montado e até o 1º quadro desenhado) ·
 ##         play (entra no mundo; os passos seguintes são do jogo, ver dev_steps.gd) · quit.
 ## AD-175 (teste de verdade pelo play.sh): create (cria o mundo do assistente sem esperar, para fotografar o carregamento) ·
 ##         rename:Nome (renomeia o mundo aberto em Meus mundos) · title (volta ao título e relê o servidor) ·
@@ -10,8 +11,9 @@ extends RefCounted
 ##         sandbox[:periodo] (#252: um mundo NOVO do período de início rápido, o "Novo" ao lado do botão; segue com passos do jogo) ·
 ##         quick[:periodo] (#539: o botão de início rápido do título: retoma o mundo salvo do período, ou cria; segue com passos do jogo) · continue (Continuar) · resume (#246: Continuar o mundo atual, sem recriar, e segue com passos do jogo; a API fica ligada entre rodadas) · savenow (no jogo: abre a pausa e aperta Salvar agora).
 
-const DevSteps := preload("res://Scenes/dev_steps.gd")
-const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: rec, cut, snap e createplay da gravação de gameplay
+## #546: lidos só no passo que os usa: assim `menu;opened` mede a mesma partida do jogador.
+const DEV_STEPS := "res://Scenes/dev_steps.gd"
+const REEL_STEPS := "res://Scenes/dev/reel_steps.gd" ## #591: rec, cut, snap e createplay da gravação de gameplay
 
 
 ## #536: a medida começada no menu vai para o app (o passo `meter:rótulo` do jogo procura nele).
@@ -47,6 +49,10 @@ static func run(boot: Node, steps: Array) -> void:
 				var wh: PackedStringArray = arg.split("x")
 				DisplayServer.window_set_size(Vector2i(int(wh[0]), int(wh[1])))
 				await boot.get_tree().create_timer(0.5).timeout
+			"opened": # #546: logo depois de `menu`: quanto a abertura levou, pelo relógio do motor (`scripts/client-open.sh`)
+				var ready_ms := Time.get_ticks_msec()
+				await RenderingServer.frame_post_draw
+				print("abertura: menu=%d ms quadro=%d ms" % [ready_ms, Time.get_ticks_msec()])
 			"new":
 				menu.show_new_world()
 			"step":
@@ -54,7 +60,7 @@ static func run(boot: Node, steps: Array) -> void:
 			"surprise":
 				await menu.wizard.surprise()
 			"period": # #529: `period:grande-metropole` escolhe o preset do Novo mundo pelo id (vila-pequena, cidade-media, grande-metropole)
-				if not await ReelSteps.choose_period(boot, arg):
+				if not await load(REEL_STEPS).choose_period(boot, arg):
 					return
 			"pack":
 				menu.wizard.pack_picker.toggle(arg, true)
@@ -80,7 +86,7 @@ static func run(boot: Node, steps: Array) -> void:
 				boot._play()
 				await boot.get_tree().create_timer(0.2).timeout
 				_hand_meter(boot)
-				await DevSteps.run(boot.app, steps.slice(i + 1))
+				await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
 				return
 			"sandbox", "quick": # #252: "Sandbox: casal" do título e entra no mundo; o resto são passos do jogo. #539: `sandbox` cria sempre um
 				# do zero (o "Novo"; o client-stress mede a mesma casa nova a cada rodada), `quick` é o botão principal (retoma o salvo)
@@ -91,7 +97,7 @@ static func run(boot: Node, steps: Array) -> void:
 						break # #539: o `quick` que retoma um mundo com corpo lembrado entra como o Continuar (sem quick_entered)
 					await boot.get_tree().create_timer(0.1).timeout
 				_hand_meter(boot)
-				await DevSteps.run(boot.app, steps.slice(i + 1))
+				await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
 				return
 			"create":
 				menu.wizard.creation_progress.connect(func(index: int, count: int, text: String): print("etapa %d/%d: %s" % [index + 1, count, text]))
@@ -124,7 +130,7 @@ static func run(boot: Node, steps: Array) -> void:
 					await boot.get_tree().create_timer(0.1).timeout
 				await boot.get_tree().create_timer(1.5).timeout
 				_hand_meter(boot)
-				await DevSteps.run(boot.app, steps.slice(i + 1))
+				await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
 				return
 			"savenow":
 				await boot.app.pause_menu.open()
@@ -133,9 +139,9 @@ static func run(boot: Node, steps: Array) -> void:
 			"quit":
 				boot.quit_gracefully() # #542: o botão Sair do menu (desliga a API só se este cliente a ligou)
 			_: # #591: os passos da gravação; `createplay` abre o jogo e o resto do roteiro segue nele
-				if await ReelSteps.run_menu_step(boot, name, arg):
+				if await load(REEL_STEPS).run_menu_step(boot, name, arg):
 					_hand_meter(boot)
-					await DevSteps.run(boot.app, steps.slice(i + 1))
+					await load(DEV_STEPS).run(boot.app, steps.slice(i + 1))
 					return
 				elif name == "createplay":
 					return # #670: recusado; o jogo está fechando com erro
