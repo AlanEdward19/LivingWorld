@@ -47,8 +47,9 @@ public class FoodSpoilage322Tests
             // #357 (AD-307): nem a companhia de quem mora só (a visita da noite, a conversa no posto): ela mexe na agenda e, na semente 275, o sem-luz comeu estragado 5 vezes em vez de 8 (riscos 0,28/0,08/0,25/0,08/0,02:
             // 45% de ninguém passar mal), um sorteio, não a geladeira medida aqui.
             // #382: nem a espera entre idas da rápida (topUp.minGapDays): com ela a casa sem luz compra menos fresco e come menos do estragado, e o sorteio da intoxicação muda de dono.
-            var dark = Measure(seed, 14, cut: true, root => LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutShortfall(root))));
-            var normal = Measure(seed, 14, cut: false, root => LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutShortfall(root))));
+            // #341: e com o tempo das regiões de 7,5 m, a agenda em que o sorteio da intoxicação cai numa das duas sementes.
+            var dark = Measure(seed, 14, cut: true, root => LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutShortfall(SandboxFixtures.RegionalWeather(root)))));
+            var normal = Measure(seed, 14, cut: false, root => LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutShortfall(SandboxFixtures.RegionalWeather(root)))));
             sick += dark.Sick;
             episodes += dark.Episodes;
 

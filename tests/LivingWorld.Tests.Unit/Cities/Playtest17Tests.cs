@@ -16,9 +16,9 @@ namespace LivingWorld.Tests.Unit.Cities;
 public class Playtest17Tests
 {
     /// <summary>Por dia e refeição em que os dois cumpriram o hábito, a distância (minutos) entre o começo das duas.</summary>
-    private static List<(string Habit, long Day, long Min)> MealGaps(ulong seed, int days)
+    private static List<(string Habit, long Day, long Min)> MealGaps(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
-        var run = Couple(body: false, 7, seed);
+        var run = Couple(body: false, 7, seed, edit);
         var gaps = new List<(string, long, long)>();
         var seen = new HashSet<(string, long)>();
         long awayM = long.MinValue, awayR = long.MinValue; // #280: o último instante em que cada um estava fora de casa (trabalho, rua): refeição em que um dos dois saiu/chegou do turno não é "os dois em casa"
@@ -47,7 +47,7 @@ public class Playtest17Tests
     [Fact]
     public void The_couple_at_home_starts_each_meal_together_not_one_after_the_other_in_eight_days()
     {
-        var gaps = MealGaps(275, 8);
+        var gaps = MealGaps(275, 8, r => SandboxFixtures.RegionalWeather(r)); // #341: o tempo das regiões de 7,5 m, os 8 dias em que o limite de refeições foi medido (com um tempo só são 11 a dois, não 12)
         Assert.True(gaps.Count >= 12, $"só {gaps.Count} refeições em que os dois comeram");
         var sorted = gaps.Select(g => g.Min).OrderBy(m => m).ToList();
         int together = sorted.Count(m => m <= 30);

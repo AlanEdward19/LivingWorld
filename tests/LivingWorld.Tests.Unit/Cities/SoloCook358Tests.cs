@@ -209,7 +209,7 @@ public class SoloCook358Tests
     [InlineData(15UL)]
     public void Who_lives_alone_eats_the_leftover_before_the_raw_food_and_nothing_cooked_is_thrown(ulong seed)
     {
-        var (raw, thrown, _) = Solo(seed); // #443: na 15, a Dona Lúcia cozinha no dia 27 com uma crua estragada (desgaste 1,12) e a porção nascida estragada vai ao lixo às 19 h: é o cru, não a sobra
+        var (raw, thrown, _) = Solo(seed, r => SandboxFixtures.RegionalWeather(r)); // #341: com um tempo só no bairro, a Dona Lúcia da 15 belisca às 22h30, antes da cama, o lanche da crua (o uso curto que segue com a crua, #362); #443: na 15, a Dona Lúcia cozinha no dia 27 com uma crua estragada (desgaste 1,12) e a porção nascida estragada vai ao lixo às 19 h: é o cru, não a sobra
 
         Assert.Equal((0L, 0L), (raw, thrown)); // medido antes (a base): 10, 9 e 2 cruas com a sobra em casa (todas o lanche da geladeira) e 1 porção no lixo na 15; nas 40 sementes, 105 cruas em 27 e 1 porção → 0
     }

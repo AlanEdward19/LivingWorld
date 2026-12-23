@@ -20,7 +20,7 @@ public class Coat359Tests
     private static JsonObject ColdKind(JsonObject clothes) => clothes["kinds"]!.AsArray().Single(k => k!["id"]!.ToString() == "cold")!.AsObject();
 
     /// <summary>O controle: o mesmo dado sem a flag <c>outer</c> no agasalho.</summary>
-    internal static void NoOuter(JsonObject root)
+    private static void NoOuter(JsonObject root)
     {
         var clothes = Clothes();
         Assert.True(ColdKind(clothes).Remove("outer"));
@@ -232,6 +232,10 @@ public class Coat359Tests
         Assert.Equal(GarmentPlace.Hamper, AfterFullLoad(root => { Mild(root); ColdKind((JsonObject)root["Clothes"]!).Remove("outer"); })); // controle: a ordem do cesto, ele fica
     }
 
+    /// <summary>#341: a casa sem abrigo (<c>indoorC</c> 0) nas duas pontas: a medida da #359 conta como frio a hora em casa com frio lá fora; com o abrigo na roupa de dentro (a casa amena não pede o agasalho)
+    /// sobrava só a rua.</summary>
+    private static void NoShelter(JsonObject root) => root["Clothes"]!["moments"]!["indoorC"] = 0;
+
     internal sealed record Reach(int Samples, int OutOfReach, int Rained, int CoatWorn, double MeanDirt, int Dirty, int Washes);
 
     /// <summary>14 dias do sandbox, a cada 10 min: das pessoas acordadas abaixo da linha do frio, com um agasalho só, quantas vezes ele está fora de alcance (secando no varal, ou no cesto quando o cesto
@@ -276,8 +280,8 @@ public class Coat359Tests
         {
             // #389: no mundo atual (com a #387); a lavagem da peça que vai faltar lava o único agasalho da Dona Lúcia (a 275 dava sujeira média 0,84 nela sem a #389)
             // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo (com ela, na 11, o agasalho vestido ficou 34,5% contra 34,8% sem a flag: a hora de deitar e de lavar mudou, não a regra)
-            var flag = Measure(seed, r => { Layers361Tests.NoLayers(r); SandboxFixtures.WithoutFoodKinds505(r); }); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
-            var control = Measure(seed, r => { NoOuter(r); SandboxFixtures.WithoutFoodKinds505(r); });
+            var flag = Measure(seed, r => { Layers361Tests.NoLayers(r); NoShelter(SandboxFixtures.WithoutFoodKinds505(r)); }); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
+            var control = Measure(seed, r => { NoOuter(r); NoShelter(SandboxFixtures.WithoutFoodKinds505(r)); });
             double share = flag.OutOfReach / (double)flag.Samples, before = control.OutOfReach / (double)control.Samples;
             dirty += flag.Dirty;
             coatWorn += flag.CoatWorn;

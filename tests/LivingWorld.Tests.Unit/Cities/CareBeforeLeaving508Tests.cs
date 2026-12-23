@@ -48,9 +48,18 @@ public class CareBeforeLeaving508Tests
     public void Without_the_data_the_square_morning_goes_back_and_forth_for_the_toilet_and_breakfast()
     {
         // #505 (AD-365): as duas pontas sem a comida por tipo, a agenda em que o vaivém foi achado (com ela o controle da 99 ficou em 2 contra 2: a manhã do Seu Tomás mudou)
-        int with = SquareOutingTurnedBack493Tests.WorstDay(99, 56, r => SandboxFixtures.WithoutFoodKinds505(r));
-        int without = SquareOutingTurnedBack493Tests.WorstDay(99, 56, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
-        Assert.True(with <= 4, $"com o dado, pior dia: {with} idas e voltas ao largo");
+        // #341: com um tempo só no bairro o pior dia da 99 deu 2 nas duas pontas (o mínimo, uma ida e uma volta: não via o vaivém). Mede-se o próprio achado, a volta do largo em até 20 min, somada em quatro
+        // sementes (#380): 7 com o dado, 17 sem
+        int with = 0, without = 0;
+        foreach (ulong seed in new[] { 99UL, 275UL, 11UL, 279UL })
+        {
+            var kept = SquareOutingTurnedBack493Tests.Square(seed, 56, r => SandboxFixtures.WithoutFoodKinds505(r));
+            var free = SquareOutingTurnedBack493Tests.Square(seed, 56, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
+            Assert.True(kept.WorstDay <= 4, $"com o dado, pior dia da semente {seed}: {kept.WorstDay} idas e voltas ao largo");
+            with += kept.QuickReturns;
+            without += free.QuickReturns;
+        }
+
         Assert.True(without > with, $"sem o dado o vaivém do vaso e do café volta: {without} contra {with}"); // controle: é o worthMin que segura a saída
     }
 }
