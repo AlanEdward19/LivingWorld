@@ -74,6 +74,7 @@ public static class CausalPolicy
     [
         WorldEventKind.FireStarted, // #210: acidente, raio ou mão de alguém (outra causa o motor liga por causeEventId)
         WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, // #688: vem do céu
+        WorldEventKind.WindStorm, // #317: vem do tempo
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,

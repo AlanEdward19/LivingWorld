@@ -154,6 +154,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
+            [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
         };
 
     public static string Describe(WorldEventKind kind) =>
