@@ -1,0 +1,183 @@
+extends "res://Scenes/cosmos/cosmos_layer.gd"
+## #689: o fundo e as escalas grandes: o céu visto de dentro da galáxia, as estrelas vizinhas, nebulosas, a galáxia em volume e o que há
+## além. Os dois desenhos caros (o céu e o disco) são assados UMA vez em textura e soltos com a visão.
+
+const M := preload("res://Scenes/cosmos/cosmos_math.gd")
+const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
+const SKY := preload("res://shaders/cosmos/sky.gdshader")
+const SKY_BAKE := preload("res://shaders/cosmos/sky_bake.gdshader")
+const STARS := preload("res://shaders/cosmos/stars.gdshader")
+const NEBULA := preload("res://shaders/cosmos/nebula.gdshader")
+const GALAXY := preload("res://shaders/cosmos/galaxy.gdshader")
+const GALAXY_BAKE := preload("res://shaders/cosmos/galaxy_bake.gdshader")
+const GALAXY_SOFT := preload("res://shaders/cosmos/galaxy_soft.gdshader")
+const GALAXY_STARS := preload("res://shaders/cosmos/galaxy_stars.gdshader")
+const DEEP := preload("res://shaders/cosmos/deep.gdshader")
+
+const LOOSE_STARS := 26000
+const NEBULAE := 9
+const NOVA_FADE_MS := 7.8e9 ## uma supernova brilha uns três meses
+
+var data
+var sky_view: SubViewport
+var disk_view: SubViewport
+var soft_view: SubViewport ## o disco borrado, para o gás longe do plano
+var _soften := 0 ## quadros até borrar o disco recém-assado
+var seen := {} ## estrela -> {at, px, depth, show}
+var _sky: GeometryInstance3D
+var _deep: GeometryInstance3D
+var _stars: GeometryInstance3D
+var _nebulae: GeometryInstance3D
+var _galaxy: GeometryInstance3D
+var _loose: GeometryInstance3D
+var _baked_for := "" ## universo cuja galáxia está assada
+var _star_count := -1
+
+
+func build(p_data) -> void:
+	data = p_data
+	sky_view = _bake(SKY_BAKE, Textures.SKY_SIZE)
+	disk_view = _bake(GALAXY_BAKE, Textures.DISK_SIZE)
+	soft_view = _bake(GALAXY_SOFT, Textures.SOFT_SIZE)
+	soft_view.get_child(0).material.set_shader_parameter("disk_tex", disk_view.get_texture())
+	_sky = part(quad(), SKY, -100)
+	_deep = part(quad(), DEEP, -99)
+	_galaxy = part(quad(), GALAXY, -90)
+	_loose = part(crowd(quad(), LOOSE_STARS), GALAXY_STARS, -80)
+	put(_sky, {"sky_tex": sky_view.get_texture()})
+	put(_galaxy, {"disk_tex": disk_view.get_texture(), "soft_tex": soft_view.get_texture()})
+
+
+func _bake(shader: Shader, side: Vector2i) -> SubViewport:
+	var view := SubViewport.new()
+	view.size = side
+	view.disable_3d = true
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var rect := ColorRect.new()
+	rect.size = side
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("noise_tex", noise)
+	rect.material = material
+	view.add_child(rect)
+	add_child(view)
+	return view
+
+
+## A galáxia do universo em foco: a de casa pelos dados do motor; a dos outros, pela semente deles.
+func galaxy_look(model) -> Dictionary:
+	var g: Dictionary = data.universe.galaxy
+	if model.at_home():
+		return {"arms": float(g.arms), "wind": 1.0 / tan(g.pitch), "bar": clampf(float(g.bulge) * 3.0, 0.0, 0.8), "galaxy_seed": M.seed01(int(data.universe.seed)) * TAU}
+	for u in data.universes:
+		if u.id == model.universe_id:
+			return {"wind": 3.2 + M.seed01(int(u.seed), 3) * 1.6, "arms": 2.0 + floorf(M.seed01(int(u.seed), 1) * 4.0), "bar": M.seed01(int(u.seed), 2) * 0.8, "galaxy_seed": M.seed01(int(u.seed)) * TAU}
+	return {"arms": 3.0, "wind": 3.9, "bar": 0.3, "galaxy_seed": 0.0}
+
+
+func _bake_for(model) -> void:
+	if _baked_for == model.universe_id:
+		return
+	var look := galaxy_look(model)
+	var disk: ShaderMaterial = disk_view.get_child(0).material
+	for key in look:
+		disk.set_shader_parameter(key, look[key])
+		_loose.material_override.set_shader_parameter(key, look[key])
+	disk_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_soften = 2
+	if _baked_for == "":
+		var home := M.to3(data.universe.galaxy.home, 1.0e-20)
+		var bake: ShaderMaterial = sky_view.get_child(0).material
+		bake.set_shader_parameter("seed", M.seed01(int(data.universe.seed)) * 9.0)
+		bake.set_shader_parameter("core_dir", (-home).normalized() if home.length() > 0.0 else Vector3.RIGHT)
+		sky_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_baked_for = model.universe_id
+
+
+func _build_stars(model) -> void:
+	_star_count = data.neighbours.size()
+	for old in [_stars, _nebulae]:
+		if old != null:
+			parts.erase(old)
+			old.queue_free()
+	var multi := crowd(quad(), maxi(_star_count, 1), true, true)
+	for i in _star_count:
+		var s: Dictionary = data.neighbours[i]
+		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, M.to3(s.pos, 1.0 / M.LIGHT_YEAR)))
+		multi.set_instance_color(i, M.star_tint(s.temp_k) if s.temp_k > 0.0 else Color(1.0, 0.6, 0.3))
+		var mag := clampf((log(maxf(s.luminosity, 1e-3)) / log(10.0) + 2.0) / 6.5, 0.0, 1.0)
+		multi.set_instance_custom_data(i, Color(mag * mag, 1.0 if s.kind == "blackHole" else (2.0 if s.kind == "neutron" else 0.0), 0.0, 0.0))
+	_stars = part(multi, STARS, -70)
+	# nebulosas: enfeite do espaço entre as estrelas, sempre as mesmas para a mesma semente
+	var clouds := crowd(quad(), NEBULAE, true, true)
+	var tints := [Color(0.86, 0.22, 0.24), Color(0.80, 0.42, 0.20), Color(0.20, 0.55, 0.62), Color(0.42, 0.28, 0.78), Color(0.84, 0.30, 0.42)]
+	for i in NEBULAE:
+		var key := "%s/nebulosa%d" % [str(data.universe.seed), i]
+		var turn := TAU * (i + M.seed01(key) * 0.6) / NEBULAE
+		var far := lerpf(48.0, 130.0, M.seed01(key, 1))
+		var at: Vector3 = model.galaxy_basis * Vector3(cos(turn) * far, lerpf(-22.0, 22.0, M.seed01(key, 2)), sin(turn) * far)
+		clouds.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
+		clouds.set_instance_color(i, tints[i % tints.size()])
+		clouds.set_instance_custom_data(i, Color(M.seed01(key, 3), lerpf(20.0, 44.0, M.seed01(key, 4)), 0.0, 0.0))
+	_nebulae = part(clouds, NEBULA, -75)
+
+
+func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void:
+	_bake_for(model)
+	if _soften > 0:
+		_soften -= 1
+		if _soften == 0:
+			soft_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if _star_count != data.neighbours.size():
+		_build_stars(model)
+	seen.clear()
+	var u: float = camera.level
+	var home: bool = model.at_home()
+	var inward: Basis = model.galaxy_basis.transposed()
+	var px := 2.0 * tan(deg_to_rad(camera.fov) * 0.5) / screen.y
+	if appear(_sky, smoothstep(0.22, 0.5, u) * (1.0 - smoothstep(2.58, 2.90, u)) if home else 0.0):
+		put(_sky, {"view_to_sky": inward * camera.basis, "gain": lerpf(0.55, 1.0, smoothstep(1.2, 2.2, u))})
+	if appear(_deep, smoothstep(2.62, 2.92, u)):
+		put(_deep, {"view_to_sky": inward * camera.basis, "foam": smoothstep(3.22, 3.80, u), "clock": clock})
+	var ly: float = M.LIGHT_YEAR * camera.unit
+	var origin: Vector3 = camera.seen(M.mul(model.home_offset, -1.0)) if home else Vector3.ZERO
+	var near := smoothstep(2.02, 2.36, u) * (1.0 - smoothstep(2.70, 2.93, u)) if home else 0.0
+	if appear(_nebulae, near * smoothstep(2.15, 2.45, u)):
+		put(_nebulae, {"origin_at": origin, "unit": ly, "clock": clock})
+	if appear(_stars, near):
+		put(_stars, {"origin_at": origin, "unit": ly, "unit_px": px, "clock": clock})
+		_novae(now_ms)
+		_mark_stars(camera, screen, near)
+	var whole := smoothstep(2.60, 2.90, u) * (1.0 - smoothstep(3.52, 3.82, u))
+	var radius: float = data.universe.galaxy.radius
+	if appear(_galaxy, whole):
+		var eye := M.add(camera.eye, model.galaxy_center(), -1.0)
+		put(_galaxy, {"view_to_galaxy": inward * camera.basis, "eye_at": inward * M.to3(eye, 1.0 / radius)})
+	if appear(_loose, whole * smoothstep(2.70, 2.96, u)):
+		put(_loose, {"centre_at": camera.seen(model.galaxy_center()), "galaxy_axes": model.galaxy_basis, "unit": radius * camera.unit, "unit_px": px})
+
+
+func _novae(now_ms: float) -> void:
+	var of := -1.0
+	var force := 0.0
+	for e in data.events:
+		if e.kind == "supernova" and now_ms >= e.start_ms and now_ms <= e.end_ms:
+			for i in data.neighbours.size():
+				if data.neighbours[i].id == e.body or e.body.begins_with(data.neighbours[i].id + "/"):
+					of = float(i)
+					force = exp(-(now_ms - e.start_ms) / NOVA_FADE_MS) * clampf(e.magnitude, 0.2, 1.0)
+	put(_stars, {"burst_of": of, "burst": force})
+
+
+## Onde cada estrela caiu na tela: clique e rótulo.
+func _mark_stars(camera, screen: Vector2, presence: float) -> void:
+	for s in data.neighbours:
+		var spot: Vector3 = camera.seen(M.add(s.pos, camera.model.home_offset, -1.0))
+		var local: Vector3 = spot * camera.basis
+		if local.z > -1e-6:
+			continue
+		var k := screen.y * 0.5 / tan(deg_to_rad(camera.fov) * 0.5) / -local.z
+		var at := screen * 0.5 + Vector2(local.x, -local.y) * k
+		if at.x > -20.0 and at.y > -20.0 and at.x < screen.x + 20.0 and at.y < screen.y + 20.0:
+			seen[s.id] = {"at": at, "px": 5.0, "depth": -local.z, "show": presence}

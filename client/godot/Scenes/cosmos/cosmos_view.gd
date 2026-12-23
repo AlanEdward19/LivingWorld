@@ -1,0 +1,458 @@
+extends Node
+## #689: a visão do cosmos. Nasce quando a câmera do mapa passa do limite do zoom e morre quando volta: na cidade não existe nó nenhum
+## daqui. Tem mundo 3D próprio (SubViewport), então a luz, o ambiente e as malhas do jogo não mudam; por cima do mapa, atrás da interface.
+## Na passagem as duas vistas têm o mesmo enquadramento e se cruzam; depois disso o 3D do mapa para de ser desenhado.
+
+signal closed
+signal arrived_city(id: String) ## a viagem a uma cidade chegou ao mapa
+
+const M := preload("res://Scenes/cosmos/cosmos_math.gd")
+const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
+const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
+const CosmosCamera := preload("res://Scenes/cosmos/cosmos_camera.gd")
+const Bodies := preload("res://Scenes/cosmos/cosmos_bodies.gd")
+const Orbits := preload("res://Scenes/cosmos/cosmos_orbits.gd")
+const Heavens := preload("res://Scenes/cosmos/cosmos_heavens.gd")
+const Multiverse := preload("res://Scenes/cosmos/cosmos_multiverse.gd")
+const Lights := preload("res://Scenes/cosmos/cosmos_lights.gd")
+const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
+const Hud := preload("res://Scenes/cosmos/cosmos_hud.gd")
+const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
+
+const HANDOVER := 0.10 ## nível em que o mapa já saiu da tela
+const WEATHER_EVERY_S := 30.0
+const PICK_PX := 26.0
+const DRAG_PX := 5.0
+const TURN_SPEED := 0.005
+
+var data ## CosmosData
+var host ## CosmosHost: a cola com o jogo (relógio, mapa, cidades); os testes põem um de mentira
+var model
+var camera
+var bodies
+var orbits
+var heavens
+var multiverse
+var lights
+var hud
+var sound
+var clock := 0.0
+var now_ms := 0.0
+var hour := 12.0
+var hovered := {}
+var to_city := "" ## cidade em que a viagem para casa termina
+var cover := 0.0 ## 0..1: quanto do mapa está coberto
+
+var _port: SubViewport
+var _screen: TextureRect
+var _layer: CanvasLayer
+var _eye: Camera3D
+var _press := Vector2.INF
+var _dragged := false
+var _weather_clock := 0.0
+var _noise_task := -1
+var _noise_box: Array = [null]
+var ready_to_show := false
+
+
+func setup(p_data, p_host) -> void:
+	data = p_data
+	host = p_host
+	model = Model.new(data)
+	model.map_height = host.map_height()
+	model.anchor(data.universe.id, data.universe.system, data.universe.body)
+	model.find_site(host.now_ms(), host.hour())
+	camera = CosmosCamera.new(model)
+	var from: Dictionary = host.map_camera()
+	camera.map_yaw = from.yaw
+	camera.map_offset = from.offset
+	camera.need_system = func(id: String) -> void: _fetch_system(id)
+
+
+func _ready() -> void:
+	_noise_task = WorkerThreadPool.add_task(func() -> void: _noise_box[0] = Textures.noise_slices())
+	_layer = CanvasLayer.new()
+	_layer.layer = 3
+	add_child(_layer)
+	_port = SubViewport.new()
+	_port.own_world_3d = true
+	_port.handle_input_locally = false
+	_port.gui_disable_input = true
+	_port.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_port.positional_shadow_atlas_size = 0
+	_port.msaa_3d = Viewport.MSAA_DISABLED
+	add_child(_port)
+	_screen = TextureRect.new()
+	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_screen.stretch_mode = TextureRect.STRETCH_SCALE
+	_screen.texture = _port.get_texture()
+	_screen.modulate.a = 0.0
+	_layer.add_child(_screen)
+	hud = Hud.new()
+	hud.view = self
+	_layer.add_child(hud)
+	sound = Sound.new()
+	add_child(sound)
+	_eye = Camera3D.new()
+	_eye.near = 0.01
+	_eye.far = 200000.0
+	_port.add_child(_eye)
+	var world := WorldEnvironment.new()
+	world.environment = environment()
+	_port.add_child(world)
+
+
+## Ambiente do cosmos: fundo preto, revelação de filme e brilho só no que passa de 1 (estrelas, sol no mar, luzes).
+static func environment() -> Environment:
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color.BLACK
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = 0.95
+	e.tonemap_white = 6.0
+	e.glow_enabled = true
+	e.glow_intensity = 0.55
+	e.glow_bloom = 0.0
+	e.glow_hdr_threshold = 1.0
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	for i in 7:
+		e.set_glow_level(i, [0.0, 0.6, 0.8, 0.7, 0.5, 0.35, 0.2][i])
+	return e
+
+
+## O ruído fica pronto fora do quadro; só então as camadas nascem (escondidas, para os shaders compilarem antes de aparecer).
+func _raise() -> void:
+	WorkerThreadPool.wait_for_task_completion(_noise_task)
+	_noise_task = -1
+	var noise := Textures.noise_texture(_noise_box[0])
+	_noise_box[0] = null
+	heavens = Heavens.new()
+	bodies = Bodies.new()
+	orbits = Orbits.new()
+	multiverse = Multiverse.new()
+	lights = Lights.new()
+	for layer in [heavens, bodies, orbits, multiverse, lights]:
+		layer.noise = noise
+		_port.add_child(layer)
+	heavens.build(data)
+	bodies.data = data
+	bodies.sky = heavens.sky_view.get_texture()
+	bodies.warm(model)
+	multiverse.build(data, heavens.disk_view.get_texture())
+	lights.build()
+	host.paint_ground(func(ground: Dictionary) -> void:
+		if bodies != null:
+			ground["rect"] = Vector4(-ground.size.x * 0.5, -ground.size.y * 0.5, ground.size.x, ground.size.y) / model.body(data.universe.body).radius
+			bodies.ground.merge(ground, true))
+	ready_to_show = true
+	data.changed.connect(_on_data)
+	data.load_rest(host.now_ms())
+	_on_data("universes") # reabrindo, o que foi lido da outra vez já está aqui
+
+
+func _on_data(what: String) -> void:
+	if what in ["universes", "incursions"]:
+		_reanchor()
+		lights.contacts = []
+		for i in data.incursions:
+			if i.a == data.universe.id or i.b == data.universe.id:
+				lights.contacts.append_array(i.contact)
+
+
+## Chegou dado que muda o tamanho das escalas: refaz a escada sem tirar a câmera do lugar (só acontece perto da casa).
+func _reanchor() -> void:
+	model.anchor(model.universe_id, model.system_id, model.body_id)
+
+
+func _fetch_system(id: String) -> void:
+	if _fetching == id:
+		return
+	_fetching = id
+	await data.system(id)
+	_fetching = ""
+
+
+var _fetching := ""
+
+
+func _process(delta: float) -> void:
+	if not ready_to_show:
+		if _noise_task >= 0 and WorkerThreadPool.is_task_completed(_noise_task):
+			_raise()
+		return
+	step(delta)
+
+
+## Um quadro da visão. Separado do `_process` para o teste andar em passo fixo.
+func step(delta: float) -> void:
+	clock += delta
+	if not host.still_allowed(): # encarnou, entrou numa cidade por outro caminho: o mapa volta na hora
+		to_city = ""
+		_land()
+		return
+	now_ms = host.now_ms()
+	hour = host.hour()
+	_weather_clock += delta
+	if _weather_clock >= WEATHER_EVERY_S:
+		_weather_clock = 0.0
+		data.refresh_weather(model.body_id, now_ms)
+	camera.step(delta, now_ms, hour)
+	if camera.level <= 0.004 and camera.goal <= 0.0 and model.on_home_body():
+		_land()
+		return
+	var u: float = camera.level
+	cover = smoothstep(0.0, HANDOVER * 0.8, u)
+	host.hold_map(u, camera.height, cover >= 1.0)
+	_screen.modulate.a = cover
+	var window := _screen.get_viewport_rect().size
+	var size := Vector2i((window * host.render_scale()).max(Vector2(16, 16)))
+	if _port.size != size:
+		_port.size = size
+	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	draw(window, delta)
+	sound.follow(u, model, host.muted(), delta)
+
+
+func draw(window: Vector2, delta: float) -> void:
+	_eye.fov = camera.fov
+	_eye.transform = Transform3D(camera.basis, Vector3.ZERO)
+	bodies.now_ms = now_ms
+	bodies.ground.light = host.daylight()
+	lights.cities = host.cities()
+	heavens.update(model, camera, window, now_ms, clock)
+	bodies.update(model, camera, window, delta)
+	orbits.update(model, camera, window, now_ms, clock)
+	multiverse.update(model, camera, window, clock)
+	lights.update(model, camera, window, clock, bodies.ground.light)
+	hud.follow(delta)
+
+
+## O que está sob o ponto da tela: {kind: body|star|universe|city, id}. Vale o mais perto do cursor; o corpo grande perde para o ponto.
+func pick(at: Vector2) -> Dictionary:
+	var best := {}
+	var best_score := INF
+	for group in [["city", lights.seen], ["universe", multiverse.seen], ["star", heavens.seen], ["body", bodies.on_screen]]:
+		for id in group[1]:
+			var s: Dictionary = group[1][id]
+			if s.show < 0.25:
+				continue
+			var d: float = at.distance_to(s.at)
+			var reach := maxf(PICK_PX, s.px)
+			if d > reach:
+				continue
+			var score: float = d / reach + s.px * 0.002 + (0.4 if group[0] == "body" and s.px > 60.0 else 0.0)
+			if score < best_score:
+				best_score = score
+				best = {"kind": group[0], "id": id}
+	return best
+
+
+func hover(at: Vector2) -> void:
+	hovered = pick(at)
+	orbits.chosen = hovered.id if hovered.get("kind", "") == "body" else ""
+	multiverse.chosen = hovered.id if hovered.get("kind", "") == "universe" else ""
+
+
+## Clique: mostra os dados e viaja até lá.
+func choose(what: Dictionary) -> void:
+	if what.is_empty():
+		hud.card.hide_card()
+		return
+	hud.card.show_for(what)
+	go_to(what)
+
+
+func go_to(what: Dictionary) -> void:
+	to_city = ""
+	var home: Dictionary = data.universe
+	match what.get("kind", ""):
+		"body":
+			if not String(what.id).begins_with("incursion:"):
+				camera.travel({"body": what.id, "level": Scale.PLANET})
+				data.load_planet(what.id, now_ms)
+		"star":
+			camera.travel({"system": what.id, "body": "", "level": Scale.SYSTEM})
+		"universe":
+			camera.travel({"universe": what.id, "system": home.system, "body": home.body, "level": Scale.GALAXY if what.id != model.universe_id else Scale.GALAXY})
+		"city":
+			to_city = what.id
+			camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": 0.0})
+
+
+func go_home() -> void:
+	var home: Dictionary = data.universe
+	to_city = ""
+	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": 0.0})
+
+
+## A escada da tela leva a uma escala sem trocar o que está em foco.
+func go_level(level: float) -> void:
+	if level < camera.floor_level():
+		go_home()
+		camera.route.level = level
+		return
+	camera.travel({"level": level})
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not ready_to_show:
+		return
+	var used := true
+	if event is InputEventMouseButton:
+		used = _button(event)
+	elif event is InputEventMouseMotion:
+		if _press.is_finite():
+			if _dragged or event.position.distance_to(_press) > DRAG_PX:
+				_dragged = true
+				camera.orbit(event.relative * TURN_SPEED)
+		else:
+			hover(event.position)
+	elif event is InputEventMagnifyGesture:
+		camera.zoom(-log(event.factor) / log(1.18))
+	elif event is InputEventPanGesture:
+		camera.zoom(event.delta.y * 0.5)
+	elif event is InputEventKey and event.pressed:
+		used = _key(event)
+	else:
+		used = false
+	if used:
+		get_viewport().set_input_as_handled()
+
+
+func _button(event: InputEventMouseButton) -> bool:
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			if event.pressed:
+				camera.zoom(-1.0)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			if event.pressed:
+				camera.zoom(1.0)
+		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
+			if event.pressed:
+				_press = event.position
+				_dragged = false
+			else:
+				if not _dragged and event.button_index == MOUSE_BUTTON_LEFT and _press.is_finite():
+					choose(pick(event.position))
+				_press = Vector2.INF
+		_:
+			return false
+	return true
+
+
+func _key(event: InputEventKey) -> bool:
+	match event.keycode:
+		KEY_ESCAPE, KEY_HOME:
+			if hud.card.visible and event.keycode == KEY_ESCAPE:
+				hud.card.hide_card()
+			else:
+				go_home()
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			camera.zoom(-1.0)
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			camera.zoom(1.0)
+		KEY_A, KEY_LEFT, KEY_Q:
+			camera.orbit(Vector2(-0.14, 0.0))
+		KEY_D, KEY_RIGHT, KEY_E:
+			camera.orbit(Vector2(0.14, 0.0))
+		KEY_W, KEY_UP:
+			camera.orbit(Vector2(0.0, 0.10))
+		KEY_S, KEY_DOWN:
+			camera.orbit(Vector2(0.0, -0.10))
+		KEY_M:
+			return false # o mudo é do jogo, e vale aqui também
+		KEY_F1, KEY_F8, KEY_F10:
+			return false
+	return true
+
+
+func _land() -> void:
+	set_process(false)
+	host.release_map()
+	var city := to_city
+	closed.emit()
+	if city != "":
+		arrived_city.emit(city)
+
+
+## Bytes de textura vivos agora (o teto é Textures.CEILING).
+func texture_bytes() -> int:
+	var sum: int = data.texture_bytes()
+	if heavens != null:
+		sum += Textures.SKY_SIZE.x * Textures.SKY_SIZE.y * 4 + Textures.DISK_SIZE.x * Textures.DISK_SIZE.y * 4 + Textures.SOFT_SIZE.x * Textures.SOFT_SIZE.y * 4 + int(pow(Textures.NOISE_SIDE, 3)) * 4
+	if bodies != null and bodies.ground.texture != null:
+		sum += Textures.bytes_of(bodies.ground.texture)
+	return sum
+
+
+## Desenhos do quadro: cada geometria visível é um.
+func draw_count() -> int:
+	var count := 0
+	for node in _port.find_children("*", "GeometryInstance3D", true, false):
+		if node.is_visible_in_tree():
+			count += 1
+	return count
+
+
+func _exit_tree() -> void:
+	if _noise_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_noise_task)
+		_noise_task = -1
+	if host != null:
+		host.release_map()
+	if data != null:
+		data.release_textures()
+		if data.changed.is_connected(_on_data):
+			data.changed.disconnect(_on_data)
+
+
+func name_of(what: Dictionary) -> String:
+	var id: String = what.id
+	match what.kind:
+		"body":
+			if id.begins_with("incursion:"):
+				for i in data.incursions:
+					if "incursion:" + i.id == id:
+						return name_of({"kind": "universe", "id": i.b if i.a == data.universe.id else i.a})
+				return id
+			return model.body_name(id) if model.system.bodies.has(id) else id
+		"star":
+			for s in data.neighbours:
+				if s.id == id:
+					return s.name if s.name != "" else id
+		"universe":
+			for u in data.universes:
+				if u.id == id:
+					return u.name if u.name != "" else id
+		"city":
+			for c in host.cities():
+				if c.id == id:
+					return c.name
+	return id
+
+
+## O nome da escala; diante de um corpo, o que ele é.
+func scale_name() -> String:
+	var u: float = camera.level
+	if u >= 0.35 and u < 1.35 and model.at_home() and not model.on_home_body():
+		return Hud.Text.KINDS.get(model.body(model.body_id).kind, "Planeta")
+	return Scale.title(u)
+
+
+## O título: onde a câmera está agora.
+func place_name() -> String:
+	var u: float = camera.level
+	if u >= 3.45:
+		return "Multiverso"
+	if not model.at_home():
+		return name_of({"kind": "universe", "id": model.universe_id})
+	if u >= 2.7:
+		return data.universe.galaxy.name if data.universe.galaxy.name != "" else "Galáxia"
+	if u >= 1.5:
+		return model.system.name if model.system.name != "" else model.system_id
+	if u < 0.35 and model.on_home_body():
+		return host.world_name()
+	return model.body_name(model.body_id)

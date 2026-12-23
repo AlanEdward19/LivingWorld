@@ -1,0 +1,103 @@
+extends RefCounted
+## #689: passos de captura e medida do cosmos (`--steps "cosmos:planeta;shot:..."`). Sem as rotas no servidor, usam o exemplo do contrato.
+## `cosmos:<lugar>[,chave=valor…]`; lugares: regiao, planeta, noite, sistema, cinturao, estrela, buraco, aneis, estrelas, galaxia, multiverso,
+## casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel.
+
+const PLACES := {
+	"regiao": {"level": 0.28}, "planeta": {"level": 1.0}, "sistema": {"level": 1.95, "yaw": 25.0}, "estrelas": {"level": 2.5}, "galaxia": {"level": 3.0}, "multiverso": {"level": 4.0},
+	"noite": {"level": 0.98, "night": true}, "estrela": {"level": 1.05, "find": "star"}, "aneis": {"level": 1.05, "find": "rings", "yaw": 35.0, "pitch": 34.0},
+	"gigante": {"level": 1.0, "find": "gasGiant", "pitch": 40.0}, "buraco": {"level": 1.0, "system": "blackHole", "pitch": 38.0}, "cinturao": {"level": 1.72, "pitch": 20.0}, "cometa": {"level": 1.5, "find": "comet"}}
+const SETTLE_LIMIT_S := 40.0
+
+
+static func run(app, arg: String) -> void:
+	var place := arg.get_slice(",", 0)
+	var extra := {}
+	for pair in arg.split(",", false).slice(1):
+		extra[pair.get_slice("=", 0)] = float(pair.get_slice("=", 1))
+	var gate = app.cosmos
+	if place != "casa":
+		await gate.open_with_sample()
+		var limit := Time.get_ticks_msec() + int(SETTLE_LIMIT_S * 1000.0)
+		while gate.active() and not (gate.view.ready_to_show and gate.data.surfaces.has(gate.data.universe.body) and not gate.data.universes.is_empty()) and Time.get_ticks_msec() < limit:
+			await app.get_tree().process_frame
+	if not gate.active():
+		print("cosmos: ", place, " fechado")
+		return
+	var view = gate.view
+	if place == "viagem":
+		await _tour(app, view)
+		return
+	if place == "casa":
+		view.go_home()
+		while gate.active():
+			await app.get_tree().process_frame
+		print("cosmos: casa")
+		return
+	if not PLACES.has(place):
+		push_error("cosmos: lugar desconhecido '%s'" % place)
+		return
+	await go(app, view, PLACES[place].merged(extra, true))
+	print("cosmos: %s nivel=%.2f altura=%s desenhos=%d textura=%.1f MiB erros=%d" % [place, view.camera.level, view.hud._measure.text, view.draw_count(), view.texture_bytes() / 1048576.0, gate.data.errors.size()])
+
+
+## Leva a câmera direto ao lugar (sem esperar a viagem: a captura é da chegada) e deixa assentar.
+static func go(app, view, look: Dictionary) -> void:
+	var home: Dictionary = view.data.universe
+	var system: String = home.system
+	var body: String = home.body
+	if look.has("system"):
+		for s in view.data.neighbours:
+			if s.kind == look.system:
+				system = s.id
+				break
+		await view.data.system(system)
+		body = ""
+	elif look.has("find"):
+		for id in view.data.systems[home.system].order:
+			var b: Dictionary = view.data.systems[home.system].bodies[id]
+			if b.kind == look.find or (look.find == "rings" and not b.rings.is_empty() and b.rings.opacity > 0.5):
+				body = id
+				break
+	view.model.anchor(home.id, system, body)
+	view.camera.route = {}
+	view.camera.level = look.get("nivel", look.level)
+	view.camera.goal = view.camera.level
+	view.camera.user_yaw = deg_to_rad(look.get("yaw", 0.0))
+	view.camera.user_pitch = deg_to_rad(look.get("pitch", 0.0))
+	if look.get("night", false): # gira até o lado escuro ficar de frente
+		view.camera.place(view.now_ms, view.hour)
+		var sun: Vector3 = -Vector3(view.model.positions[body][0], view.model.positions[body][1], view.model.positions[body][2]).normalized()
+		var local: Vector3 = view.camera.frame.inverse() * -sun
+		view.camera.user_yaw = atan2(local.x, local.z) + 0.75
+		view.camera.user_pitch = 0.60
+	view.camera.yaw_goal = view.camera.user_yaw
+	view.camera.pitch_goal = view.camera.user_pitch
+	for _i in 12:
+		await app.get_tree().process_frame
+
+
+## Sobe da casa ao multiverso e volta, com a roda, e imprime o maior salto do quadro e os tempos.
+static func _tour(app, view) -> void:
+	var worst := 0.0
+	var times: Array[float] = []
+	var draws := 0
+	view.camera.goal = 4.0
+	for leg in 2:
+		var limit := Time.get_ticks_msec() + 30000
+		var last: float = view.camera.level
+		while is_instance_valid(view) and view.is_processing() and absf(view.camera.goal - view.camera.level) > 0.002 and Time.get_ticks_msec() < limit:
+			var before := Time.get_ticks_usec()
+			await app.get_tree().process_frame
+			if not is_instance_valid(view) or not view.is_processing():
+				break
+			times.append((Time.get_ticks_usec() - before) / 1000.0)
+			worst = maxf(worst, absf(view.camera.level - last))
+			last = view.camera.level
+			draws = maxi(draws, view.draw_count())
+		if is_instance_valid(view):
+			view.camera.goal = 0.0
+	times.sort()
+	if not times.is_empty():
+		print("cosmos: viagem quadros=%d ms_medio=%.2f ms_p95=%.2f ms_pior=%.2f desenhos_max=%d passo_max=%.4f" % [times.size(), times.reduce(func(a, b): return a + b) / times.size(),
+			times[int(times.size() * 0.95)], times[-1], draws, worst])

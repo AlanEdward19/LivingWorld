@@ -1,0 +1,122 @@
+extends "res://tests/test_base.gd"
+## #689: a porta. Na cidade não existe nó nem conta do cosmos; sem a rota o zoom só para, calado; ao voltar o mapa está como era.
+
+const App := preload("res://Scenes/app.gd")
+const FakeTransport := preload("res://tests/fake_transport.gd")
+const Fx := preload("res://tests/fixtures.gd")
+const Kit := preload("res://tests/cosmos_kit.gd")
+
+
+func _app(without: Array = []) -> Node:
+	var transport := FakeTransport.new()
+	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
+	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": true, "ticksPerSecond": 1.0, "atMs": 36000000, "tickDeltaMs": 3600000, "year": 0}})
+	var env := Fx.snapshot(0, {"width": 48, "height": 48, "externalNpcs": [], "activeEvents": [], "portals": [],
+		"cities": [{"id": {"value": "city-a"}, "name": "Pedra Alta", "location": {"x": 24, "y": 24}, "population": 80, "bounds": {"x": 18, "y": 18, "width": 12, "height": 12}}],
+		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")
+	env.scope.kind = 0
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": env})
+	for prefix in ["/cosmos/", "/planet/", "/multiverse/"]:
+		transport.on("GET " + prefix, func(path: String) -> Dictionary: return Kit.answer(path, without))
+	var app := App.new()
+	tree.root.add_child(app)
+	await app.start(transport, false)
+	return app
+
+
+func _wheel(app: Node, clicks: int) -> void:
+	for i in clicks:
+		app.rig.zoom_smooth(1.12)
+		app.rig._process(0.5)
+
+
+func _drop(app: Node) -> void:
+	app.queue_free()
+	await tree.process_frame
+	await tree.process_frame
+
+
+func test_in_the_city_nothing_of_the_cosmos_exists() -> void:
+	var app = await _app()
+	check(app.cosmos != null and not app.cosmos.active(), "a porta existe, fechada")
+	check(app.cosmos is RefCounted, "e não é um nó: não tem quadro para gastar")
+	eq(app.find_children("Cosmos", "", true, false).size(), 0, "nenhum nó do cosmos")
+	check(not app.transport.calls.any(func(c): return c.contains("/cosmos/") or c.contains("/planet/") or c.contains("/multiverse/")), "nem um pedido ao servidor antes da hora")
+	await _drop(app)
+
+
+func test_the_end_of_the_zoom_opens_it_and_coming_home_leaves_no_trace() -> void:
+	var app = await _app()
+	_wheel(app, 60)
+	check(await wait_until(app.cosmos.active), "a roda no fim do mapa abre a visão")
+	var view = app.cosmos.view
+	check(await wait_until(func() -> bool: return view.ready_to_show), "que fica pronta")
+	var before: float = app.rig.zoom_size
+	view.set_process(false)
+	view.camera.goal = 1.0
+	for i in 200:
+		view.step(Kit.DT)
+	eq(app.get_viewport().disable_3d, true, "com o planeta na tela o 3D da cidade não é desenhado")
+	eq(app.world_view.process_mode, Node.PROCESS_MODE_DISABLED, "nem processado")
+	check(not app.rig.is_processing(), "e a câmera do mapa espera")
+	view.go_home()
+	for i in 600:
+		if not app.cosmos.active(): break
+		view.step(Kit.DT)
+	check(not app.cosmos.active(), "chegou em casa e fechou")
+	eq(app.get_viewport().disable_3d, false, "a cidade volta a ser desenhada")
+	eq(app.world_view.process_mode, Node.PROCESS_MODE_INHERIT)
+	check(app.rig.is_processing() and app.rig.is_processing_unhandled_input(), "a câmera do mapa volta a mandar")
+	eq(app.rig.zoom_size, before, "com o zoom de onde saiu")
+	check(absf(app.rig.camera.size - app.rig.zoom_size) < 1e-3, "e a mesma altura na tela")
+	await tree.process_frame
+	await tree.process_frame
+	eq(app.find_children("Cosmos", "", true, false).size(), 0, "e nenhum nó sobra")
+	eq(app.cosmos.data.texture_bytes(), 0, "nem textura")
+	await _drop(app)
+
+
+func test_without_the_route_the_zoom_just_stops() -> void:
+	var app = await _app(["/cosmos/"])
+	_wheel(app, 60)
+	for i in 10:
+		await tree.process_frame
+	check(not app.cosmos.active(), "sem rota não há visão")
+	eq(app.find_children("Cosmos", "", true, false).size(), 0, "nem nó, nem aviso")
+	eq(app.transport.calls.filter(func(c): return c.contains("/cosmos/")).size(), 1, "e pergunta uma vez só, não a cada giro da roda")
+	eq(app.cosmos.button, null)
+	await _drop(app)
+
+
+func test_the_cosmos_alone_is_enough() -> void:
+	var app = await _app(["/planet/", "/multiverse/", "/cosmos/events"])
+	_wheel(app, 60)
+	check(await wait_until(app.cosmos.active), "só com as rotas do cosmos a visão abre")
+	var view = app.cosmos.view
+	check(await wait_until(func() -> bool: return view.ready_to_show and not view.data.neighbours.is_empty()))
+	view.set_process(false)
+	for u in [1.0, 2.0, 3.0, 4.0]:
+		Kit.put(view, u)
+		check(view.draw_count() > 0, "e há o que ver em %.0f" % u)
+	eq(view.multiverse.seen.size(), 1, "o multiverso é só este universo")
+	eq(view.data.errors, [] as Array[String], "sem erro na tela")
+	await _drop(app)
+
+
+func test_a_body_in_control_has_no_space_zoom() -> void:
+	var app = await _app()
+	app.rig.set_mode(app.rig.THIRD)
+	check(not app.cosmos.allowed(), "encarnado, o zoom é o do corpo")
+	check(not await app.cosmos.open(1.0), "e a visão não abre")
+	await _drop(app)
+
+
+func test_the_button_goes_up_and_comes_back() -> void:
+	var app = await _app()
+	await app.cosmos.open(0.0)
+	var button: Button = app.cosmos.button
+	check(button != null and button.text.contains("Espaço"), "o atalho aparece depois que o servidor respondeu")
+	app.cosmos.view.go_level(1.0)
+	button.pressed.emit()
+	eq(app.cosmos.view.camera.route.level, 0.0, "aberto, o botão leva para casa")
+	await _drop(app)

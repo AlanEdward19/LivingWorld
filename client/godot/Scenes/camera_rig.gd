@@ -5,6 +5,7 @@ extends Node3D
 ## NÃO conhece transporte: navegar nunca fala com o servidor. Só pede troca de escopo por sinal.
 
 signal scope_requested(kind: String, ref_id: String)
+signal beyond() ## #689: afastar além do mapa inteiro (a porta do cosmos)
 signal mode_changed(mode: String) ## AD-197j: o app mostra a mira no centro e solta o cursor ao voltar à isométrica
 signal see_through(ids: Dictionary) ## AD-197p: prédios entre a câmera da 3ª pessoa e o corpo (o app os deixa translúcidos)
 signal opened(ids: Dictionary) ## AD-197s: prédios em que o corpo está (o telhado some de vez; a câmera olha de cima)
@@ -494,6 +495,8 @@ func zoom_by(factor: float) -> void:
 
 ## Roda do mouse: soma ao alvo e o `_process` aproxima o zoom devagar (zoom contínuo, sem saltos).
 func zoom_smooth(factor: float) -> void:
+	if factor > 1.0 and scope_kind == "World" and zoom_size >= max_size * 0.995:
+		beyond.emit()
 	_zoom_goal = clampf(_zoom_goal * factor, min_size, max_size)
 
 

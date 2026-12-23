@@ -1876,6 +1876,8 @@ static func run(app: Node, steps: Array) -> void:
 					await boot.get_tree().create_timer(0.1).timeout
 				await boot.MenuSteps.run(boot, rest)
 				return
+			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
+				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
 			_: # #591: os passos da gravação (scripts/gameplay-reel.sh) moram em Scenes/dev/reel_steps.gd
 				await ReelSteps.run_step(app, name, arg)
 

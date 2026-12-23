@@ -1,0 +1,132 @@
+extends RefCounted
+## #689: a escada de escalas. Um só número, o NÍVEL (0 = o mapa do mundo, 1 = planeta inteiro, 2 = sistema, 3 = galáxia, 4 = multiverso),
+## diz a altura visível em metros (interpolação monótona no LOGARITMO: a roda anda sempre o mesmo na tela) e, por ela, onde a câmera
+## olha. Os vazios (do sistema às estrelas vizinhas são 5 ordens de grandeza) passam depressa; as cenas, devagar.
+
+const MAP := 0.0
+const PLANET := 1.0
+const SYSTEM := 2.0
+const STARS := 2.5
+const GALAXY := 3.0
+const MULTIVERSE := 4.0
+
+## Inclinação de cada estação da viagem (rad): [nível, inclinação]. O jogador gira a partir daqui.
+const PITCH := [[0.0, -0.61547], [0.35, -0.62], [1.0, -1.02], [2.0, -0.56], [2.5, -0.40], [3.0, -0.72], [4.0, -0.58]]
+const FOV := [[0.0, 14.0], [0.45, 42.0], [4.0, 42.0]] ## começa quase ortogonal (a do mapa é) e abre ao subir
+const TANGENT_SYSTEM := 4.0 ## décadas por nível no nó do sistema e no da galáxia: fixas, para a troca de alvo ali não mexer no zoom
+const TANGENT_GALAXY := 2.0
+
+var levels := PackedFloat64Array()
+var logs := PackedFloat64Array()
+var slopes := PackedFloat64Array()
+
+
+## `map_height`: altura visível do mapa no zoom máximo; `radius`: raio do corpo em foco; `moons`: distância da lua mais longe (0 = sem);
+## `system`: raio do sistema como desenhado; `galaxy`: raio da galáxia; `multiverse`: raio do conjunto de universos (m).
+func setup(map_height: float, radius: float, moons: float, system: float, galaxy: float, multiverse: float) -> void:
+	var full := radius * 2.9
+	var top := maxf(system * 0.5, full * 2.0)
+	var near_space := clampf(maxf(moons * 2.3, radius * 40.0), minf(full * 3.0, top), maxf(system * 0.12, full * 1.6))
+	var knots := [[0.0, maxf(map_height, 1.0)], [0.62, radius * 0.30], [PLANET, full], [1.32, near_space], [SYSTEM, maxf(system * 2.1, near_space * 1.2)],
+		[STARS, 6.5e17], [GALAXY, galaxy * 2.35], [MULTIVERSE, multiverse * 1.72]]
+	levels.clear()
+	logs.clear()
+	for k in knots:
+		levels.append(k[0])
+		logs.append(log(float(k[1])) / log(10.0))
+	slopes = _monotone_slopes()
+
+
+## Fritsch-Carlson: inclinações que nunca deixam a curva voltar.
+func _monotone_slopes() -> PackedFloat64Array:
+	var n := levels.size()
+	var out := PackedFloat64Array()
+	out.resize(n)
+	var d := PackedFloat64Array()
+	for i in n - 1:
+		d.append((logs[i + 1] - logs[i]) / (levels[i + 1] - levels[i]))
+	for i in n:
+		if i == 0:
+			out[i] = d[0]
+		elif i == n - 1:
+			out[i] = d[n - 2]
+		elif d[i - 1] * d[i] <= 0.0:
+			out[i] = 0.0
+		else:
+			out[i] = 2.0 * d[i - 1] * d[i] / (d[i - 1] + d[i])
+			if levels[i] == SYSTEM:
+				out[i] = minf(TANGENT_SYSTEM, 3.0 * minf(d[i - 1], d[i]))
+			elif levels[i] == GALAXY:
+				out[i] = minf(TANGENT_GALAXY, 3.0 * minf(d[i - 1], d[i]))
+	return out
+
+
+## Altura visível (m) no nível `u`.
+func height(u: float) -> float:
+	var x := clampf(u, 0.0, MULTIVERSE)
+	var i := 0
+	while i < levels.size() - 2 and x > levels[i + 1]:
+		i += 1
+	var w := levels[i + 1] - levels[i]
+	var t := (x - levels[i]) / w
+	var t2 := t * t
+	var t3 := t2 * t
+	var y := (2.0 * t3 - 3.0 * t2 + 1.0) * logs[i] + (t3 - 2.0 * t2 + t) * w * slopes[i] \
+		+ (3.0 * t2 - 2.0 * t3) * logs[i + 1] + (t3 - t2) * w * slopes[i + 1]
+	return pow(10.0, y)
+
+
+## Quantas vezes 10 a altura muda por nível em `u`.
+func steepness(u: float) -> float:
+	return absf(log(height(u + 0.005) / height(u - 0.005)) / log(10.0)) / 0.01
+
+
+## O foco sai de um ponto e chega a outro a `distance` metros: fração já andada quando a vista tem `h` metros de altura. Cresce com
+## h² e termina, já devagar, em h = k·distance: quanto maior o `k`, mais zoom a passagem ocupa e menos ela corre na tela (~1,8/k).
+static func focus_share(h: float, distance: float, k: float) -> float:
+	if distance <= 0.0:
+		return 1.0
+	var x := clampf(h / (k * distance), 0.0, 1.0)
+	return x * x * (6.0 + x * (3.0 * x - 8.0))
+
+
+## O maior `k` útil: a passagem precisa acabar antes de a vista ter `end` metros de altura.
+static func ease_over(end: float, distance: float) -> float:
+	return clampf(0.95 * end / maxf(distance, 1.0), 1.6, 6.0)
+
+
+static func track(points: Array, u: float) -> float:
+	if u <= points[0][0]:
+		return points[0][1]
+	for i in points.size() - 1:
+		if u <= points[i + 1][0]:
+			return lerpf(points[i][1], points[i + 1][1], smoothstep(0.0, 1.0, (u - points[i][0]) / (points[i + 1][0] - points[i][0])))
+	return points[-1][1]
+
+
+static func pitch_at(u: float) -> float:
+	return track(PITCH, u)
+
+
+static func fov_at(u: float) -> float:
+	return track(FOV, u)
+
+
+## Presença 0..1 de uma camada que entra entre `a`..`b` e sai entre `c`..`d`.
+static func window(u: float, a: float, b: float, c: float, d: float) -> float:
+	return smoothstep(a, b, u) * (1.0 - smoothstep(c, d, u))
+
+
+## O nome da escala na tela.
+static func title(u: float) -> String:
+	if u < 0.35:
+		return "Região"
+	if u < 1.35:
+		return "Planeta"
+	if u < 2.25:
+		return "Sistema"
+	if u < 2.7:
+		return "Estrelas vizinhas"
+	if u < 3.45:
+		return "Galáxia"
+	return "Multiverso"
