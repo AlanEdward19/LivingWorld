@@ -106,4 +106,24 @@ public class WellGroundTests
         Put(world, city, before[^1].Origin, -1);
         Assert.Equal(before, CityStreets.Placed(world, city).Select(p => (p.Building.Id, p.Origin, p.Croft)));
     }
+
+    /// <summary>Quem anda pela rede de caminhos contorna o poço: aberto no meio de um trecho usado, nenhum trecho passa mais por ele; tapado, volta.</summary>
+    [Fact]
+    public void Who_walks_the_paths_goes_around_a_well()
+    {
+        var (world, clock) = MenuWorlds.Load("vila-pequena", 1);
+        clock.Run(world, 24 * 30);
+        var state = StreetRoutes.StateOf(world);
+        var net = Enumerable.Range(0, state.Walk.Length).Where(i => state.Walk[i]).ToArray();
+        Assert.True(net.Length > 20, "sem rede de caminhos o teste não mede nada");
+        var (from, to, path) = net.Select(to => (From: net[0], To: to, Path: StreetRoutes.LegPath(state, net[0], to))).MaxBy(l => l.Path.Length);
+        int mid = path[path.Length / 2];
+        Put(world, Town(world), new CellCoord(mid % state.W, mid / state.W), -1);
+        state = StreetRoutes.StateOf(world);
+        Assert.False(state.Walk[mid]);
+        Assert.DoesNotContain(mid, StreetRoutes.LegPath(state, from, to));
+        world.Ground!.Wells!.Clear();
+        WellSources.Changed(world);
+        Assert.Equal(path, StreetRoutes.LegPath(StreetRoutes.StateOf(world), from, to));
+    }
 }
