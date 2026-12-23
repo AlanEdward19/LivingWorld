@@ -126,6 +126,8 @@ public static class EventInvolvementReader
                 or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded => (3, 4),
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
+            WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu
+            WorldEventKind.RelicFell => (2, 3),
             _ => (-1, -1),
         };
         return ix >= 0 && f.Length > iy && int.TryParse(f[ix], out int x) && int.TryParse(f[iy], out int y) ? new CellCoord(x, y) : null;
