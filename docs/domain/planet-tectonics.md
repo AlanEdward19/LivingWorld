@@ -36,7 +36,7 @@ Limites físicos validados na borda (`PlanetTectonics.Validate`); fora deles o c
    ígnea (fundo, vulcão), metamórfica (cordilheira), sedimentar (resto do continente), idade do cráton ao fundo. **Vulcão só**
    em arco, rifte, dorsal e ponto quente; **sismo só** na faixa dos limites, pela velocidade relativa.
 
-Nível do mar em 0 m (a #312 o move). Tudo determinístico pela semente (fluxo derivado; o sorteio do mapa local não muda).
+Nível do mar em 0 m (`Planet.Ocean.SeaLevelM` o move, [planet-ocean.md](planet-ocean.md)). Tudo determinístico pela semente (fluxo derivado; o sorteio do mapa local não muda).
 
 ## Quem lê (consumidores)
 | Saída | Consumidor |
