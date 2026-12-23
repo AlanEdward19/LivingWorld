@@ -59,6 +59,23 @@ public class MeasureHarness
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
     }
 
+    /// <summary>LW_MEASURE_PLANET=1 (#311): o mesmo clima da cidade, com as tempestades do planeta passando por ela: o custo no tick da
+    /// atmosfera e do oceano. A geração fica fora da medida (roda ao carregar).</summary>
+    private static LivingWorld.Domain.Climate.ClimateRules? MeasuredClimate(ulong seed)
+    {
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_PLANET") != "1") return null;
+        var planet = LivingWorld.Domain.Astronomy.PlanetRules.Earth with
+        {
+            Tectonics = LivingWorld.Domain.Tectonics.TectonicsRules.Earth,
+            Atmosphere = LivingWorld.Domain.Atmosphere.AtmosphereRules.Earth,
+            Ocean = LivingWorld.Domain.Ocean.OceanRules.Earth,
+        };
+        var climate = LivingWorld.Domain.Climate.ClimateRules.Default;
+        var derived = LivingWorld.Simulation.Climate.CityClimatology.Apply(climate with { Weather = climate.Weather! with { Planet = planet } }, seed,
+            ScenarioRunner.DefaultCalendar, null);
+        return climate with { Weather = climate.Weather! with { Planet = planet, Site = derived.Weather!.Site! with { SeasonsFromPlanet = false } } };
+    }
+
     /// <summary>LW_MEASURE_POP muda a população da medida de escala (padrão 1000); LW_MEASURE_SCALE_ONLY=1 pula vila e mundo ao vivo.</summary>
     private static int Population => int.TryParse(Environment.GetEnvironmentVariable("LW_MEASURE_POP"), out int pop) && pop > 0 ? pop : 1000;
 
@@ -71,7 +88,7 @@ public class MeasureHarness
         int population = Population;
         for (int run = 0; run < 3; run++)
         {
-            var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population, objectCatalog: MeasuredCatalog());
+            var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population, objectCatalog: MeasuredCatalog(), climateRules: MeasuredClimate(42));
             MaybeBrain(world);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long alive = 0, before = GC.GetTotalAllocatedBytes(true);
