@@ -23,22 +23,27 @@ arquivo muda a unidade, e o baseline inteiro precisa ser regravado.
 O mundo é determinístico, então a hora N faz o mesmo trabalho em toda rodada. O custo é a mediana das rodadas **hora a hora**,
 somada no mês: uma pausa da máquina estraga uma hora de uma rodada, e a mediana a descarta.
 
+**A coleta de lixo tem linha própria.** A alocação é determinística, então a pausa (37 a 45 ms) cai no mesmo tick em toda rodada e
+virava custo de quem estava rodando: um sistema mensal de 1 ms saiu com 40. Ela é descontada dos sistemas, continua no total e
+não tem teto próprio, porque a 1.000 NPCs é zero ou uma pausa conforme a máquina. Quem a segura é o teto de alocação.
+
 A alocação é medida com `DOTNET_TieredCompilation=0`. Dentro da suíte a fila do JIT nunca esvazia, e o código sem otimizar aloca
 no heap o que o otimizado põe na pilha: na CI a `building-occupancy` deu 46 KB por tick, contra 1,8 KB sozinha.
 
 ## Por que essas folgas
-Em duas baterias de 10 rodadas a 1.000 NPCs, com 300 sorteios de 5 delas em cada:
+Cinco gravações de 9 rodadas (1.000 NPCs) e 5 rodadas (5.000), em cinco condições:
 
-| O que variou | Medido |
-|---|---|
-| µs por NPC-tick entre rodadas da mesma bateria (a régua antiga) | 2,07 a 3,35 e 1,94 a 3,89 |
-| Total em vezes a referência, entre sorteios da mesma bateria | −8% a +7% |
-| Total entre as duas baterias | 16% |
-| Excesso de um sistema sobre 1,10 vez a mediana dele | até 0,11% do total |
+| Máquina | Total a 1.000 | Total a 5.000 |
+|---|---|---|
+| Contêiner, Intel Xeon 2,3 GHz, duas vezes | 7,61 e 8,35 | 55,9 e 55,7 |
+| CI, AMD EPYC 9V74 | 7,74 | 52,3 |
+| CI, Intel Xeon 6975P-C | 8,44 | 47,7 |
+| CI, AMD EPYC 9V45 | 6,58 | 53,0 |
 
-Os 25% ficam acima dos 16% entre baterias. O 1% do total protege os sistemas de milésimos, em que uma pausa da máquina multiplica
-o número. **O que a régua não vê:** piora de tempo menor que 25% num sistema grande. A alocação repete a casa decimal entre
-máquinas; os 3% existem para mudança legítima do mundo, que desloca a conta sem ser regressão.
+Entre modelos de processador o total varia 28% a 1.000 e 17% a 5.000. O teto gravado é a média de duas (contêiner e 9V45), e a pior
+fica 13% acima dela: os 25% cobrem isso e a oscilação de até 7% entre sorteios de 5 rodadas. O µs puro oscilou de 1,94 a 3,89 numa só
+máquina. O 1% do total protege os sistemas de milésimos. **O que a régua não vê:** piora de tempo menor que 25% num sistema
+grande; na máquina mais rápida, até 42%. A alocação deu o mesmo número nas cinco; os 3% existem para mudança legítima do mundo.
 
 ## O teto só desce
 - **Melhorou a alocação** além da folga: o gate reprova e pede para apertar, como na catraca de [despertares](wake-cost.md).
@@ -46,7 +51,8 @@ máquinas; os 3% existem para mudança legítima do mundo, que desloca a conta s
   (~10 s, qualquer máquina).
 - **Melhorou o tempo**: o teste só avisa, porque é relógio. `LW_RECORD_SYSTEM_COSTS=1`, sem a outra variável e
   com o mesmo filtro, grava o tempo a 1.000 e 5.000 com a máquina parada (~7 min).
-- Gravar guarda o **menor** entre o medido e o que já estava. Sistema novo entra com o que mediu; o que saiu do motor sai.
+- Gravar nunca sobe um teto. Os bytes ficam no menor; o tempo só desce quando a queda passa da folga, senão a máquina mais
+  rápida apertaria o teto das outras. Sistema novo entra com o que mediu; o que saiu do motor sai.
 - **Subir um teto** é edição à mão no JSON, com o motivo no PR.
 
 ## Quando reprova
@@ -56,16 +62,11 @@ Os dois medem com `DOTNET_TC_CallCountingDelayMs=0` e gravam o modo do JIT junto
 chamada tardia de um caminho novo aparecia como +3% a +5% de CPU sem custo de verdade (AD-186).
 
 ## Medição de referência
-2026-12-23, `main` em 73da0294: contêiner de 4 núcleos (Intel Xeon 2,3 GHz) sem outra carga, e runner da CI (AMD EPYC 9V74):
+2026-12-23, `main` em 345208f3, contêiner de 4 núcleos (Intel Xeon 2,3 GHz) sem outra carga:
 
 | | 1.000 NPCs | 5.000 NPCs |
 |---|---|---|
-| Total em vezes a referência: contêiner / CI | 7,61 / 7,74 | 55,9 / 52,3 |
-| µs por NPC-tick no contêiner, 4 medidas | 1,99 a 2,62 | 2,75 a 3,84 |
-| Alocação por tick (sem camadas / em camadas) | 41,3 KB / 41,0 KB | não medida / 199 KB |
-| `behavior-decision` | 80% | 82% |
-| `building-occupancy` | 5% | 5% |
-| `population-relationship` | 5% | 4% |
-
-O teto gravado é o menor das duas máquinas. A exceção é `population-mutual-aid` a 5.000, que ficou com o maior (0,54): variou de
-0,06 a 0,79 entre medidas, e a causa não foi medida.
+| Teto gravado, em vezes a referência | 7,47 | 54,3 |
+| µs por NPC-tick, nas medidas do dia | 1,99 a 2,67 | 2,75 a 3,84 |
+| Alocação por tick | 41,3 KB | 199 KB (JIT em camadas, sem teto) |
+| `behavior-decision` / `building-occupancy` / `population-relationship` | 79% / 6% / 5% | 82% / 6% / 4% |

@@ -121,8 +121,9 @@ public static class SystemCostRatchet
         Load().TryGetValue(Key(population), out var costs) ? costs
             : throw new InvalidOperationException($"sem custo por sistema de {population} NPCs em system-costs.json ({RecordVariable}=1)");
 
-    /// <summary>Grava o tempo ou os bytes medidos (cada um tem o seu modo de JIT), mas nunca sobe um teto: fica o menor. Sistema novo entra com o que mediu; o que saiu do motor sai do arquivo.
-    /// Subir é edição à mão, com o motivo no PR.</summary>
+    /// <summary>Grava o tempo ou os bytes medidos (cada um tem o seu modo de JIT), mas nunca sobe um teto. Os bytes ficam no menor; o tempo só desce quando
+    /// a queda passa da folga, porque entre modelos de processador ele varia ~28% e a máquina mais rápida apertaria o teto das outras. Sistema novo
+    /// entra com o que mediu; o que saiu do motor sai do arquivo. Subir é edição à mão, com o motivo no PR.</summary>
     public static void Record(int population, Sample sample, bool bytesOnly = false)
     {
         var all = Load();
@@ -133,11 +134,12 @@ public static class SystemCostRatchet
     public static SortedDictionary<string, Cost> Tighten(IReadOnlyDictionary<string, Cost> actual, IReadOnlyDictionary<string, Cost>? recorded, bool bytesOnly = false)
     {
         var kept = new SortedDictionary<string, Cost>(StringComparer.Ordinal);
+        var gained = recorded is null ? [] : TimeGains(actual, recorded).ToHashSet();
         foreach (var (name, now) in actual)
         {
             var old = recorded?.GetValueOrDefault(name);
             double time = Math.Round(now.Time ?? 0, 5), bytes = Math.Round(now.BytesPerTick ?? 0, 1);
-            kept[name] = bytesOnly ? new Cost(old?.Time, Math.Min(old?.BytesPerTick ?? bytes, bytes)) : new Cost(Math.Min(old?.Time ?? time, time), old?.BytesPerTick);
+            kept[name] = bytesOnly ? new Cost(old?.Time, Math.Min(old?.BytesPerTick ?? bytes, bytes)) : new Cost(old?.Time is { } before && !gained.Contains(name) ? before : time, old?.BytesPerTick);
         }
 
         return kept;

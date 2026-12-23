@@ -104,6 +104,7 @@ public class SystemCostRatchetTests
         var kept = Tighten(actual, recorded);
 
         Assert.Equal((7.0, 0.1, 0.5, false), (kept["decision"].Time, kept["crime"].Time, kept["novo"].Time, kept.ContainsKey("foi embora")));
+        Assert.Equal(7.0, Tighten(Costs(decision: 6.2), recorded)["decision"].Time); // dentro da folga é a máquina, não o motor
     }
 
     [Fact]
