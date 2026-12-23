@@ -12,8 +12,12 @@ var frames := 0 ## quadros conferidos
 var clipped_frames := 0 ## quadros com ao menos um corpo penetrando
 var bodies := 0 ## corpos conferidos (soma por quadro)
 var relief_cells := 0 ## células com relevo no terreno desenhado (a margem do rio): o chão de verdade ali não é o plano
-var floating := 0 ## #600: corpos sentados ou deitados sem nada que os apoie (soma por quadro)
+var unrested := 0 ## #600: corpos sentados ou deitados sem nada que os apoie (soma por quadro)
 var seated := 0 ## #600: corpos assentados numa pose de sentar ou deitar (soma por quadro): sem nenhum, a varredura não viu uso
+var bank_bodies := 0 ## #611: corpos conferidos na margem ou no leito (o chão que não é plano), soma por quadro
+var worst_float_m := 0.0 ## #611: o maior vão entre a parte mais baixa de quem está ali e o chão sob ela (o pé de apoio que flutua)
+var float_example := ""
+var floating := 0 ## #611: quantos dos corpos da margem estavam a mais de 2 cm do chão
 var cases: Dictionary = {} ## "tipo|pose|obstáculo|parte" -> {count, worst_m, example}
 var shot_dir := "" ## pasta das capturas do 1º quadro de cada caso ("" = sem captura)
 var _boxes_key := ""
@@ -66,6 +70,15 @@ func _scene(app: Node) -> Array:
 	return out
 
 
+## #611: a célula do corpo ou uma vizinha tem relevo (quem pisa na beira, seco, tem um pé sobre a descida).
+static func _by_relief(relief: Dictionary, cell: Vector2i) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if relief.has(cell + Vector2i(dx, dy)):
+				return true
+	return false
+
+
 static func _own_bed(actor) -> Array:
 	var out: Array = []
 	for node in [actor.get("_bed"), actor.get("_sickbed")]:
@@ -96,9 +109,17 @@ func sample(app: Node) -> int:
 			seated += 1
 			var air := ClipProbe.rest_gap(actor, entry[1], entry[2])
 			if air > ClipProbe.REST_M:
-				floating += 1
+				unrested += 1
 				_add(app, "sentado no ar|%s|sem assento|quadril" % actor.base_pose(), air, actor)
-		var result := ClipProbe.probe(actor, entry[1], entry[2])
+		var bank: bool = world_view != null and world_view.terrain != null and _by_relief(world_view.terrain.relief, Grid.to_cell(actor.global_position))
+		var result := ClipProbe.probe(actor, entry[1], entry[2], bank)
+		if bank and float(result.gap_m) < INF:
+			bank_bodies += 1
+			if float(result.gap_m) > worst_float_m:
+				worst_float_m = float(result.gap_m)
+				float_example = "npc %d em %s, %s" % [int(actor.get("npc_id")), str(actor.global_position.snappedf(0.01)), _state(actor)]
+			if float(result.gap_m) > 0.02:
+				floating += 1
 		if not ClipProbe.clipped(result):
 			continue
 		bad += 1
@@ -129,7 +150,8 @@ func _add(app: Node, key: String, depth: float, actor: Node3D) -> void:
 
 func report(label: String) -> String:
 	var lines := PackedStringArray()
-	lines.append("clipwatch[%s]: quadros=%d com_penetracao=%d corpos=%d assentados=%d no_ar=%d casos=%d relevo=%d" % [label, frames, clipped_frames, bodies, seated, floating, cases.size(), relief_cells])
+	lines.append("clipwatch[%s]: quadros=%d com_penetracao=%d corpos=%d assentados=%d no_ar=%d casos=%d relevo=%d na_margem=%d flutuando=%d vao_max_cm=%s%s" % [label, frames, clipped_frames, bodies,
+		seated, unrested, cases.size(), relief_cells, bank_bodies, floating, NumText.decimal(worst_float_m * 100.0, 1), (" (%s)" % float_example) if float_example != "" else ""])
 	var keys := cases.keys()
 	keys.sort_custom(func(a, b): return int(cases[a].count) > int(cases[b].count))
 	for key in keys:
