@@ -178,4 +178,35 @@ public class AirWorldTests
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
         Assert.Equal(world.Invention!.AirDesigns, back.Invention!.AirDesigns);
     }
+
+    /// <summary>#196: o protótipo do ar também só anda pelas horas de quem está na bancada, e quem passa e tem água a vencer guarda o que viu.</summary>
+    [Fact]
+    public void The_flying_piece_is_made_at_the_bench_and_who_saw_it_remembers()
+    {
+        var world = World(Rules with { PrototypeNeedsPresence = true });
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, null);
+        var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null);
+        npc.GainSkill(new LivingWorld.Domain.Population.Skills.SkillType(world.InventionRules!.CraftSkillId), 100, 100);
+        var other = world.Npcs.First(n => n.IsAlive && n.Household != npc.Household && n.City == npc.City);
+        world.Invention!.PutMind(new InventionMind(other.Id.Value, 500, 0, 0, 0, FailureMode.None, null, 0));
+        var kite = Design.Create(Kite, 1, 0, 0, 0, DesignOrigin.Invented);
+
+        AirInvention.StartCopy(world, ctx, npc, kite, DesignOrigin.Copied, Kite, world.CurrentDate.TotalHours);
+
+        var work = PrototypeBench.Of(world, npc)!;
+        Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.Payload?.StartsWith("A|", StringComparison.Ordinal) == true);
+        work.Steps.RemoveRange(0, work.Steps.Count - 1);
+        work.Steps[0] = work.Steps[0] with { MinutesLeft = 1, Indoors = true };
+        long now = world.CurrentDate.TotalHours;
+        var bench = new CellCoord(work.Steps[0].X, work.Steps[0].Y);
+        npc.MoveTo(bench, now);
+        other.MoveTo(bench, now);
+        work.SessionTick = now - 2;
+        PrototypeBench.Clock(world, ctx, npc, now - 2, now);
+
+        Assert.Null(PrototypeBench.Of(world, npc));
+        int seen = world.Invention.Minds[world.Invention.MindIndex(other.Id.Value)].SeenDesignId;
+        Assert.True(world.Invention.IsAir(seen));
+        Assert.Contains(world.Invention.KnownBy(npc.Id.Value), k => k.DesignId == seen);
+    }
 }
