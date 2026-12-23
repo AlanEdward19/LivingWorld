@@ -1,7 +1,6 @@
 using System.Text.Json;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Tests.LongRunning.Population;

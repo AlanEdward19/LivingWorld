@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
