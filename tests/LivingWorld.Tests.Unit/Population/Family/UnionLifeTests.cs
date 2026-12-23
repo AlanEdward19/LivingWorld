@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Population.Family;
 
@@ -510,5 +511,45 @@ public class UnionLifeTests
         Assert.Equal(both ? ((NpcId?)groom.Id, (NpcId?)bride.Id) : (null, null), (bride.CourtingWith, groom.CourtingWith));
         Assert.Equal(both ? 0 : 1, sink.Events.Count(e => e.Kind == WorldEventKind.CourtshipRejected && e.Payload == $"SemResposta|{bride.Id.Value}|{groom.Id.Value}"));
         Assert.Equal(!both, bride.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.Separated && m.Other == groom.Id.Value) == true);
+    }
+
+    /// <summary>#923: a espera só existe com alguém conduzido. Dois noivos livres casam na data, com qualquer prazo no dado, e nenhum casamento fica remarcado.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(99)]
+    public void Two_free_fiances_marry_on_the_date_whatever_the_waiting_months_say(int? months)
+    {
+        var world = World(UnionRules.Medieval with { EngagementWaitMonthsValue = months });
+        var bride = Person(world, Sex.Female, 20);
+        var groom = Person(world, Sex.Male, 23);
+        Home(world, bride);
+        Home(world, groom);
+        bride.StartCourtship(groom.Id);
+        groom.StartCourtship(bride.Id);
+        var ctx = Ctx(world);
+        ctx.ScheduleEvent(ctx.CurrentTick + 24, CourtshipSystem.SystemName, $"{bride.Id.Value}|{groom.Id.Value}");
+
+        new WorldClock([new CourtshipSystem()]).Run(world, 48);
+
+        Assert.Equal((NpcId?)groom.Id, bride.Spouse);
+        Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.SystemName == CourtshipSystem.SystemName);
+    }
+
+    /// <summary>#923: sem o prazo no dado nada é gravado (o mundo salvo antes reabre com o hash que tinha); com ele, volta igual nas duas formas de gravar.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(3)]
+    public void The_waiting_months_are_only_saved_when_the_data_declares_them(int? months)
+    {
+        var world = World(UnionRules.Medieval with { EngagementWaitMonthsValue = months });
+        string json = WorldSnapshot.Serialize(world), hash = WorldSnapshot.CanonicalHash(world);
+
+        Assert.Equal(months is not null, json.Contains("EngagementWaitMonths", StringComparison.OrdinalIgnoreCase));
+        foreach (var reopened in new[] { WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) })
+        {
+            Assert.Equal(months, reopened.FamilyRules.Unions.EngagementWaitMonthsValue);
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
+        }
     }
 }
