@@ -46,7 +46,7 @@ public static class WorldSnapshot
         {
             new JsonStringEnumConverter(), new ResourceTypeKeyConverter(), new ResourceLocationKeyConverter(),
             new RelationshipKeyConverter(), new RelationshipDeltaKeyConverter(),
-            new MapCellJsonConverter(),
+            new MapCellJsonConverter(), new MapGeologyJsonConverter(),
         },
         PropertyNameCaseInsensitive = true,
     };
