@@ -116,6 +116,7 @@ public sealed partial class PlayerCommandGateway(
             {
                 released++;
                 Presence.Forget(id);
+                Mind.Forget(id); // #207
             }
         foreach (var record in players.Log.Since(recorded)) log.Append(record);
         return released;

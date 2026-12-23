@@ -73,28 +73,30 @@ public sealed record PossessionMind
         ["time.days"] = "{time} dias",
     };
 
-    /// <summary>As palavras de cada assunto (o começo da palavra, sem acento): dizer uma delas é afirmar aquele fato.</summary>
+    /// <summary>As palavras de cada assunto, sem acento: dizer uma delas é afirmar aquele fato. Cada uma é o começo da palavra; com <c>=</c>
+    /// na frente, a palavra inteira ("=casa" não é "casada"). O que o fato nega ("não moro só", "já não resisto") fica fora daqui.</summary>
     private static readonly SortedDictionary<string, string[]> DefaultWords = new(StringComparer.Ordinal)
     {
-        ["hunger"] = ["fome", "famint", "comer", "comida"],
+        ["hunger"] = ["fome", "famint", "=comer", "comida"],
         ["thirst"] = ["sede", "sedent", "beber", "agua"],
         ["sleep"] = ["sono", "sonolent", "dormir", "cansad", "cansac", "descansar"],
         ["social"] = ["sozinh", "solidao", "companhia"],
         ["grief"] = ["trist", "luto", "chor", "saudade"],
         ["fear"] = ["medo", "pavor", "assustad", "apavorad", "terror"],
-        ["anger"] = ["raiva", "furi", "odio", "irritad"],
+        ["anger"] = ["raiva", "furios", "furia", "odio", "irritad"],
         ["joy"] = ["alegr", "feliz", "contente"],
         ["shame"] = ["vergonh", "envergonhad", "culpa"],
-        ["weak"] = ["frac", "fraqueza"],
+        ["weak"] = ["fraco", "fraca", "fraqu"],
         ["spouse"] = ["casad", "casamento"],
         ["child"] = ["famili"],
         ["parent"] = ["famili"],
-        ["housemate"] = ["moro", "famili"],
-        ["home"] = ["casa", "lar"],
-        ["resist"] = ["resist", "luto", "lutar", "lutando"],
-        ["since"] = ["pres", "prisao"],
-        ["distress.high"] = ["sofr", "aguent", "dor", "doi"],
-        ["distress.some"] = ["sofr", "dor", "doi"],
+        ["housemate"] = ["famili"],
+        ["home"] = ["=casa", "=lar"],
+        ["resist"] = ["resist", "=lutar", "=lutando"],
+        ["spent"] = ["exaust", "esgotad"],
+        ["since"] = ["=preso", "=presa", "prisao"],
+        ["distress.high"] = ["sofr", "=dor", "=dores", "=doi"],
+        ["distress.some"] = ["sofr", "=dor", "=dores", "=doi"],
     };
 
     /// <summary>As palavras que não afirmam fato nenhum do mundo: sem gente ("alguém"), sem prazo ("dias") e sem o que se viu ou aconteceu
@@ -108,7 +110,7 @@ public sealed record PossessionMind
         aquilo aquele aquela meu minha meus minhas seu sua seus suas teu tua não sim oh ah ai ei hum bem mal
         é era és sou somos são foi fui ser sendo seja está estou estar estava esteja tem tenho ter tinha tenha há haver
         vai vou ir vá volta voltar volte devolva devolver devolve pare parar para parem deixa deixar deixe solta soltar solte
-        larga largar largue quero quer querer queria queira quis posso pode poder possa podia consigo consegue conseguir preciso precisa
+        larga largar largue quero quer querer queria queira posso pode poder possa podia consigo consegue conseguir preciso precisa
         precisar precisava devo deve dever sei sabe saber soube saiba sinto sente sentir senti vejo vê ver veja ouço ouve ouvir
         ouça escuto escuta escutar escute olho olha olhar olhe digo diz dizer diga falo fala falar fale 
         respondo responder responda pergunto pergunta perguntar pergunte peço pede pedir peça imploro implorar suplico faço faz fazer fez
@@ -117,10 +119,10 @@ public sealed record PossessionMind
         obedeço obedece obedecer mando manda mandar mande controlo controla controlar controle uso usa usar use tomou tomar tirou tirar
         tire existo gosto gosta gostar importo importa importar
         corpo mente voz boca mãos mão olhos cabeça pés pernas braços coração vontade vida escolha escolher ordem ordens
-        nome vez vezes tempo momento coisa coisas jeito lugar verdade silêncio escuro resposta
+        nome vez vezes tempo momento coisa coisas jeito lugar silêncio escuro resposta
         daqui dali daí dele dela deles delas desse dessa deste desta nesse nessa neste nesta nele nela disto disso nisto nisso daquilo naquilo
         favor obrigado obrigada desculpe perdão socorro ajude difícil fácil certo errado possível impossível estranho estranha
-        livre apesar mesmo aliás enfim logo grande pequeno enorme pior melhor bom boa ruim
+        apesar mesmo aliás enfim logo grande pequeno enorme pior melhor bom boa ruim
         """;
 
     /// <summary>A frase de uma chave (a do cenário, senão a padrão).</summary>
@@ -131,6 +133,10 @@ public sealed record PossessionMind
         (DefaultWords.TryGetValue(topic, out var known) ? known : []).Concat(Words is { } own && own.TryGetValue(topic, out var more) ? more.Select(Fold) : []);
 
     [JsonIgnore] public IEnumerable<string> Topics => DefaultWords.Keys;
+
+    /// <summary>A palavra <paramref name="folded"/> é do assunto da raiz <paramref name="stem"/>?</summary>
+    public static bool Matches(string stem, string folded) =>
+        stem.StartsWith('=') ? string.Equals(stem[1..], folded, StringComparison.Ordinal) : folded.StartsWith(stem, StringComparison.Ordinal);
 
     /// <summary>O vocabulário sem fato, sem acento.</summary>
     public HashSet<string> PlainWords() =>
@@ -164,7 +170,7 @@ public sealed record PossessionMind
         foreach (var (topic, words) in Words ?? new Dictionary<string, IReadOnlyList<string>>())
         {
             if (!DefaultWords.ContainsKey(topic)) return Result<Unit>.Fail($"{at}.Words.{topic}: assunto desconhecido");
-            if (words is null || words.Any(string.IsNullOrWhiteSpace)) return Result<Unit>.Fail($"{at}.Words.{topic}: palavra vazia");
+            if (words is null || words.Any(w => string.IsNullOrWhiteSpace(w) || w.Trim() == "=")) return Result<Unit>.Fail($"{at}.Words.{topic}: palavra vazia");
         }
         if (Plain?.Any(string.IsNullOrWhiteSpace) == true) return Result<Unit>.Fail($"{at}.Plain: palavra vazia");
         return Result<Unit>.Ok(Unit.Value);

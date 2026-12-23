@@ -6,8 +6,10 @@ using System.Text;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Players;
 using LivingWorld.Domain.Llm;
+using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Tests.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -99,6 +101,68 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/players/{session.PlayerId}/logout", null)).StatusCode);
         await Post(mine, """{"seq":4,"command":"mind"}""");
         Assert.Equal(404, (await Read(mine))["status"]!.GetValue<int>()); // solta a pessoa, acaba a conversa
+    }
+
+    /// <summary>#209 + #207: enquanto o possuidor não sabe o nome, nem o corpo do <c>mind</c>, nem o assunto do pensamento, nem o
+    /// <c>/captive</c> o dizem; e a ordem dada por aqui deixa o mundo igual ao do motor sozinho com o mesmo registro.</summary>
+    [Fact]
+    public void Orders_and_the_captive_keep_the_unknown_name_and_the_mind_adds_nothing_to_the_world_of_the_order()
+    {
+        var simulation = _factory.Services.GetRequiredService<SimulationHost>();
+        var gateway = Gateway();
+        var log = _factory.Services.GetRequiredService<LivingWorld.Simulation.Players.PlayerService>().Log;
+        simulation.Pause(); // o relógio parado: só as ordens mudam o mundo
+        gateway.EnforcePause = false;
+        var rules = World().Players;
+        int delta = log.TickDeltaMs;
+        string me = "mente-" + nameof(CaptiveMindChannelTests);
+        var heard = new List<MindMessage>();
+        using var listening = gateway.Mind.Listen(me, heard.Add);
+        try
+        {
+            var world = World();
+            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge() } });
+            long tick = world.CurrentDate.TotalHours;
+            var body = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null && n.Spouse is { } s && world.FindNpc(s) is { IsAlive: true, DisappearedAtTick: null });
+            var loved = world.FindNpc(body.Spouse!.Value)!;
+            foreach (var one in (LivingWorld.Domain.Population.Npc[])[body, loved]) if (one.Interior is not null) one.ExitBuilding();
+            loved.MoveTo(body.CurrentLocation, tick);
+            string snapshot = WorldSnapshot.Serialize(world);
+            int from = log.Count;
+            Assert.True(gateway.SetTickDelta("admin", 100).Ok); // "ir até" só existe no passo fino
+
+            PlayerReply Do(PlayerCommandRequest command) => gateway.Execute(me, command);
+            Assert.True(Do(new(PlayerCommandKind.Incarnate, body.Id.Value, Mode: LivingWorld.Domain.Population.PossessionMode.Full)).Ok);
+            Assert.True(PossessorLore.NameUnknown(world, body, loved));
+            var hit = Do(new(PlayerCommandKind.Strike, loved.Id.Value));
+            Assert.True(hit.Ok, hit.Error);
+            Assert.True(Do(new(PlayerCommandKind.Act, Action: LivingWorld.Domain.Behavior.ActionType.Eat)).Ok);
+            var go = Do(new(PlayerCommandKind.Go, loved.Id.Value));
+            Assert.True(go.Ok, go.Error);
+
+            Assert.Equal(["Golpeou", "Comeu", "Foi até"], heard.Select(m => string.Join(' ', m.About!.Split(' ').TakeWhile(w => w is "Golpeou" or "Comeu" or "Foi" or "até"))));
+            string unknown = PossessorLore.NameFor(world, body, loved);
+            Assert.Contains(unknown, heard[0].About);
+            Assert.Contains(unknown, heard[2].About);
+            string inside = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(gateway.EnterMind(me, null, true).Body))!.ToJsonString();
+            var captive = gateway.Captive(me)!;
+            Assert.Equal((loved.Id.Value, unknown), (captive.LastObjectionTarget, captive.LastObjectionTargetName)); // a objeção é mesmo contra quem ela ama
+            Assert.DoesNotContain(System.Text.Json.JsonSerializer.Serialize(loved.Name).Trim('"'), inside + System.Text.Json.JsonSerializer.Serialize(heard));
+
+            var records = log.Since(from).ToList();
+            Assert.Equal(5, records.Count);
+            var alone = PlayerReplay.Run(snapshot, records, new WorldClock(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()),
+                new BufferingWorldEventSink(), world.CurrentDate.TotalMilliseconds);
+            Assert.Equal(WorldSnapshot.CanonicalHash(alone), WorldSnapshot.CanonicalHash(world));
+        }
+        finally
+        {
+            gateway.Execute(me, new(PlayerCommandKind.Logout));
+            gateway.SetTickDelta("admin", delta);
+            World().UsePlayers(rules);
+            gateway.EnforcePause = true;
+            simulation.Resume();
+        }
     }
 
     private sealed class Scripted(Func<LlmContext, string> says) : ILlmProvider

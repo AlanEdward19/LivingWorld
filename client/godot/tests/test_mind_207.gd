@@ -106,3 +106,24 @@ func test_a_refusal_and_the_end_of_the_possession_leave_nothing_open() -> void:
 	window.forget()
 	eq([window.is_open, window.lines.size(), window.npc_id], [false, 0, -1], "solto o corpo, a conversa some")
 	window.free()
+
+
+func test_the_thought_of_another_body_never_carries_the_previous_name() -> void:
+	var s := _setup()
+	var window: Object = s.window
+	var heard: Array = []
+	window.thought.connect(func(name: String, _text: String): heard.append(name))
+	await window.open()
+	await window.close()
+	window.forget() # trocou de Ana para outra pessoa
+	_push(s.api, "thought", "Eu não quis isto.", 8)
+	await window.open()
+	await window.close()
+	_push(s.api, "thought", "Nem isto.", 9) # sem aviso de troca, o id basta
+	eq(heard, ["", ""], "sem nome próprio o aviso usa o do corpo atual, nunca \"Ana\"")
+	window.free()
+
+
+func test_the_order_keeps_the_proper_name_and_has_no_nested_brackets() -> void:
+	eq(MindWindow._order("Golpeou (com Bia Lima)"), "golpeou com Bia Lima")
+	eq(MindWindow._order("Foi até Bia"), "foi até Bia")

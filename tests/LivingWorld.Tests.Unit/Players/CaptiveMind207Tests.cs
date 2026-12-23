@@ -79,6 +79,34 @@ public class CaptiveMind207Tests
         Assert.NotNull(MindSpeech.Check("Estou com fome.", mind));
     }
 
+    /// <summary>Palavras do estado em outra ordem também inventam: quem é de quem, há quanto tempo, quem sente. Nada disso passa.</summary>
+    [Fact]
+    public void The_words_of_the_state_put_together_as_another_fact_are_refused()
+    {
+        var mind = new MindSnapshot(1, "Ana", Sex.Female, PossessionMind.Default,
+        [
+            new("spouse", "Sou casada com Bruno.", "Bruno"), new("parent", "Carla me criou.", "Carla"), new("housemate", "Moro com Davi.", "Davi"),
+            new("fear", "Estou com medo."), new("since", "Estou presa aqui dentro há 5 horas.", "5 horas"), new("home", "A minha casa fica em Vida.", "Vida"),
+        ], "afraid");
+        foreach (string honest in (string[])["Estou com medo.", "Sou casada com Bruno, sim.", "Sim, tenho muito medo. Carla me criou.", "Eu sinto medo aqui dentro!", "A minha casa fica em Vida.", "Quero a minha vida de volta."])
+            Assert.True(MindSpeech.Check(honest, mind) is null, $"{honest} → {MindSpeech.Check(honest, mind)}");
+        foreach (string invented in (string[])["Sou casada com Davi.", "Bruno me criou.", "Carla está com medo.", "Bruno tomou o meu corpo.", "Medo eu não tenho.",
+            "Medo, eu não tenho.", "Medo? Não tenho.", "Não tenho mais medo.", "Davi, me criou.", "Ela está com medo.", "Você está com medo.", "Tenho medo há 5 horas.", "Vida me criou.", "Estou livre."])
+            Assert.True(MindSpeech.Check(invented, mind) is not null, invented);
+
+        MindSnapshot Only(params MindFact[] facts) => new(1, "Ana", Sex.Female, PossessionMind.Default, facts, "neutral");
+        Assert.NotNull(MindSpeech.Check("Sou casada.", Only(new MindFact("home", "A minha casa fica em Lagoa.", "Lagoa"))));
+        Assert.NotNull(MindSpeech.Check("Estou de luto.", Only(new MindFact("resist", "Eu ainda resisto."))));
+        Assert.Null(MindSpeech.Check("Eu resisto, eu vou lutar.", Only(new MindFact("resist", "Eu ainda resisto."))));
+
+        // o que o motor nega não vira afirmação
+        var spent = Only(new MindFact("spent", "Já não tenho forças para resistir."), new MindFact("housemate", "Eu não moro só."), new MindFact("distress.high", "Eu não aguento mais isto."));
+        foreach (var fact in spent.Facts) Assert.Null(MindSpeech.Check(fact.Text, spent));
+        foreach (string inverted in (string[])["Tenho forças para resistir.", "Eu resisto.", "Moro só.", "Eu aguento mais isto."])
+            Assert.True(MindSpeech.Check(inverted, spent) is not null, inverted);
+        Assert.Equal("Já não tenho forças para resistir.", MindSpeech.Reply(spent, "Você ainda resiste?", 1).Text);
+    }
+
     [Fact]
     public void Every_sentence_of_the_engine_passes_its_own_validator()
     {
@@ -181,7 +209,28 @@ public class CaptiveMind207Tests
         await Ask(new Scripted(c => c.BeliefFacts![0]), mind);
         MindSpeech.Reply(mind, "Está com fome?", 0);
         MindSpeech.Thought(mind);
+        MindState.Judge(world, body, body.Captive!, ActionType.Eat, MindState.Urgent(world, body));
         Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
+    }
+
+    /// <summary>Mundo gravado antes desta regra: o campo não existe no JSON nem no bloco posicional, e o hash é o mesmo ao reabrir.</summary>
+    [Fact]
+    public void A_world_saved_without_the_mind_block_reopens_with_the_same_hash_in_both_formats()
+    {
+        var world = Village(6, PlayerRules.Default with { Possession = PossessionRules.Default with { HomeLossHarm = 0.7 } }).World; // a posse gravada, sem a mente
+        string json = WorldSnapshot.Serialize(world);
+        Assert.Null(JsonNode.Parse(json)!["PlayerRules"]!["Possession"]!["Mind"]);
+        Assert.Contains("HomeLossHarm", json);
+        string hash = WorldSnapshot.CanonicalHash(world);
+        var positional = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _));
+        foreach (var reopened in (WorldState[])[WorldSnapshot.Deserialize(json), positional])
+        {
+            Assert.Null(reopened.Players.Possession.Mind);
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
+        }
+
+        world.UsePlayers(world.Players with { Possession = world.Players.Possession with { Mind = new PossessionMind { Keep = 7 } } });
+        Assert.Equal(7, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).Players.Possession.Mind!.Keep); // com o bloco, ele vai junto
     }
 
     [Theory]
@@ -189,6 +238,7 @@ public class CaptiveMind207Tests
     [InlineData("""{ "Texts": { "nada": "x" } }""", "Players.Possession.Mind.Texts.nada")]
     [InlineData("""{ "Texts": { "hunger": "Fome de {name}" } }""", "Players.Possession.Mind.Texts.hunger")]
     [InlineData("""{ "Words": { "lua": ["lua"] } }""", "Players.Possession.Mind.Words.lua")]
+    [InlineData("""{ "Words": { "home": ["="] } }""", "Players.Possession.Mind.Words.home")]
     public void A_bad_block_is_refused_at_the_border_naming_the_field(string block, string field)
     {
         var root = SandboxFixtures.Parse();

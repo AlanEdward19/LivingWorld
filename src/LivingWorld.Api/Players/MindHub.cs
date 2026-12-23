@@ -121,6 +121,7 @@ public sealed class MindHub
     private void Deliver(string playerId, Session session, MindSnapshot mind, string kind, MindLine line, string? about)
     {
         var message = new MindMessage(kind, mind.NpcId, line.Text, line.Emotion, line.Source, LlmFallbackCodes.Of(line.Fallback), about);
+        if (!_sessions.TryGetValue(playerId, out var now) || !ReferenceEquals(now, session)) return; // a conversa acabou enquanto ela respondia
         lock (session) Keep(session, mind, message);
         if (_channels.TryGetValue(playerId, out var mine))
             foreach (var push in mine.Values) push(message);
