@@ -21,14 +21,20 @@ func build(p_data, disk: Texture2D) -> void:
 	_disk = disk
 
 
-## Família de cor: o ramo herda a do pai, um passo ao lado; o estrangeiro tem a sua.
+## Família de cor: o ramo herda a do pai, um passo ao lado; quem não tem pai abre uma família, no matiz mais longe das anteriores (volta
+## repartida pela razão áurea, na ordem da rota): dois universos sem parentesco nunca saem da mesma cor.
 func tint_of(id: String, depth := 0) -> Color:
+	var known: Array = data.universes.map(func(u): return u.id)
+	var roots := 0
 	for u in data.universes:
+		var root: bool = not known.has(u.parent) or depth >= 12
 		if u.id == id:
-			if u.parent != "" and depth < 12:
-				var from := tint_of(u.parent, depth + 1)
-				return Color.from_hsv(fposmod(from.h + lerpf(-0.055, 0.055, M.seed01(id)), 1.0), clampf(from.s * 0.92, 0.3, 0.8), 1.0)
-			return Color.from_hsv(M.seed01(int(u.seed), 5), 0.62, 1.0)
+			if root:
+				return Color.from_hsv(fposmod(0.56 + roots * 0.381966, 1.0), 0.62, 1.0)
+			var from := tint_of(u.parent, depth + 1)
+			return Color.from_hsv(fposmod(from.h + lerpf(-0.055, 0.055, M.seed01(id)), 1.0), clampf(from.s * 0.92, 0.3, 0.8), 1.0)
+		if root:
+			roots += 1
 	return Color(0.5, 0.7, 1.0)
 
 

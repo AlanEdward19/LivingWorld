@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, ambient_light_disabled, fog_disabled;
 // #689: as estrelas vizinhas, cada uma no lugar que o servidor diz. INSTANCE_CUSTOM: x = brilho (magnitude), y = tipo, z = destaque.
+#include "noise.gdshaderinc"
 uniform vec3 origin_at = vec3(0.0); // a casa, em unidades da cena, da câmera
 uniform float unit = 1.0; // unidades da cena por ano-luz
 uniform float unit_px = 0.001;
@@ -43,7 +44,9 @@ void fragment() {
 		c += vec3(0.50, 0.70, 1.0) * exp(-pow(q.x / 0.05, 2.0)) * exp(-abs(q.y) * 2.4) * (0.35 + beat);
 	}
 	if (v_info.z > 0.0) {
-		float shell = exp(-pow((r - 0.55) / 0.07, 2.0)) * 0.28;
+		vec3 dir = vec3(v_at / max(r, 1e-3), 0.0); // casca rasgada: grumos e fiapos, não um anel de compasso
+		float lump = noise1(dir * 1.3 + 1.7) * 0.8 + noise1(dir * 3.1 + vec3(0.0, 0.0, r * 3.0)) * 0.5;
+		float shell = exp(-pow((r - 0.52 - lump * 0.03) / (0.05 + 0.05 * max(lump, 0.0)), 2.0)) * 0.55 * smoothstep(-0.55, 0.7, lump);
 		c += (vec3(1.0, 0.92, 0.80) * exp(-r * 13.0) * 5.0 + vec3(0.75, 0.45, 1.0) * shell + v_tint * exp(-r * 4.0) * 0.6 + (exp(-a.x * 90.0) * exp(-a.y * 3.0) + exp(-a.y * 90.0) * exp(-a.x * 3.0)) * 1.4) * v_info.z;
 	}
 	ALBEDO = c * presence * smoothstep(1.0, 0.7, r);

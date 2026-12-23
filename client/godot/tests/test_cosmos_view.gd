@@ -6,6 +6,7 @@ const Kit := preload("res://tests/cosmos_kit.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
+const Steps := preload("res://Scenes/cosmos/cosmos_steps.gd")
 const MAX_DRAWS := 150
 
 
@@ -113,6 +114,15 @@ func test_multiverse_scale_links_the_universes_of_the_server() -> void:
 	check(v.multiverse.seen.has(v.data.universe.id), "o universo aberto é um deles, apesar do outro nome na rota")
 	eq(v.name_of({"kind": "universe", "id": v.data.universe.id}), "Origem")
 	check(_shown(v.multiverse) <= 4, "bolhas e linhas em poucos desenhos")
+	var roots: Array = v.data.universes.filter(func(u): return u.parent == "")
+	for a in v.data.universes:
+		var mine: float = v.multiverse.tint_of(a.id).h
+		for b in roots:
+			var gap := absf(angle_difference(mine * TAU, v.multiverse.tint_of(b.id).h * TAU)) / TAU
+			if a.parent == b.id:
+				check(gap < 0.06, "%s tem a cor da família de %s (%.2f)" % [a.name, b.name, gap])
+			elif a.parent == "" and a.id != b.id:
+				check(gap > 0.12, "%s e %s, sem parentesco, não se confundem (%.2f)" % [a.name, b.name, gap])
 	check(v.draw_count() < MAX_DRAWS, "%d desenhos" % v.draw_count())
 	await _drop(v)
 
@@ -148,6 +158,9 @@ func test_a_click_shows_data_and_travels() -> void:
 	eq(what, {"kind": "body", "id": "home_p6"}, "o cursor acha o planeta")
 	v.choose(what)
 	check(v.hud.card.visible and v.hud.card.text().contains("Diadema") and v.hud.card.text().contains("Anéis"), "o cartão mostra os dados dele")
+	check(v.hud.card.text().contains(" °C") and not v.hud.card.text().contains(" K"), "a temperatura de um planeta em graus Celsius")
+	v.hud.card.show_for({"kind": "body", "id": v.data.systems[v.data.universe.system].star})
+	check(v.hud.card.text().contains(" K"), "e a de uma estrela em kelvin")
 	_ride(v)
 	eq(v.model.body_id, "home_p6", "e a câmera viajou até lá")
 	check(absf(v.camera.level - Scale.PLANET) < 0.03, "parando na escala do planeta")
@@ -185,6 +198,22 @@ func test_a_city_click_comes_home_to_that_city() -> void:
 		v.step(Kit.DT)
 	eq(got, ["fechou", "c2"], "a descida termina no mapa, na cidade")
 	check(v.host.released > 0, "e devolve o mapa ao jogo")
+	await _drop(v)
+
+
+func test_every_capture_step_lands_where_it_says() -> void:
+	var v = await Kit.view(tree)
+	for place in Steps.PLACES:
+		var look: Dictionary = Steps.PLACES[place]
+		await Steps.go(v, v, look)
+		v.step(Kit.DT)
+		check(absf(v.camera.level - look.level) < 1e-4, "%s: na altura dela (%.4f)" % [place, v.camera.level])
+		check(v.draw_count() > 0 and v.draw_count() < 150, "%s: %d geometrias" % [place, v.draw_count()])
+		if look.has("find") or look.has("system"):
+			check(v.model.body_id != v.data.universe.body, "%s: o foco saiu do planeta da casa" % place)
+		else:
+			eq(v.model.body_id, v.data.universe.body, "%s: o foco é a casa" % place)
+		eq(v.data.errors, [] as Array[String], "%s: sem dado ruim" % place)
 	await _drop(v)
 
 

@@ -1,6 +1,7 @@
 extends RefCounted
 ## #689: as palavras da visão do cosmos: medidas que cabem na cabeça e a ficha de cada coisa, só com o que o servidor disse.
 
+const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 
 const KINDS := {"star": "Estrela", "whiteDwarf": "Anã branca", "neutron": "Estrela de nêutrons", "blackHole": "Buraco negro", "rocky": "Planeta rochoso",
@@ -63,7 +64,7 @@ static func body(b: Dictionary, model, events: Array, now_ms: float) -> Array:
 	var lines: Array = []
 	lines.append(["Raio", length(b.radius)])
 	if b.temp_k > 0.0:
-		lines.append(["Temperatura", number(b.temp_k) + " K"])
+		lines.append(["Temperatura", number(b.temp_k) + " K" if b.kind in Read.STARS else "%d °C" % roundi(b.temp_k - 273.15)])
 	if b.gravity > 0.0 and b.radius > 2.0e5:
 		lines.append(["Gravidade", number(b.gravity / 9.80665) + " g"])
 	if b.a > 0.0:

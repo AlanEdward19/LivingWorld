@@ -27,31 +27,35 @@ void fragment() {
 		discard;
 	float turn = v_seed.x * 41.0;
 	vec2 o = vec2(v_at.x * cos(turn) - v_at.y * sin(turn), v_at.x * sin(turn) + v_at.y * cos(turn));
-	vec3 p = vec3(o * 1.25 + vec2(v_seed.x * 13.7, fract(v_seed.x * 37.0) * 9.0), v_seed.x * 7.0);
-	vec4 w = noise4(p * 1.1 + vec3(0.0, 0.0, clock * 0.004));
-	vec4 w2 = noise4(p * 2.6 + w.yzw * 0.12);
+	vec3 p = vec3(o * 1.7 + vec2(v_seed.x * 13.7, fract(v_seed.x * 37.0) * 9.0), v_seed.x * 7.0);
+	// o gás é torcido duas vezes por um ruído lido em outra direção: filamentos soltos, sem curvas de nível paralelas
+	vec3 w = vec3(fbm3(p * 0.9), fbm3(TURN * p * 0.9 + 4.7), fbm3(TURN * TURN * p * 0.9 + 9.1));
+	vec3 q = p + w * 0.75 + vec3(0.0, 0.0, clock * 0.003);
+	vec3 w2 = vec3(noise1(q * 2.1 + 2.3), noise1(TURN * q * 2.1 + 6.1), noise1(TURN * TURN * q * 2.1 + 1.9)) * 0.6;
+	q += w2 * 0.16;
 	// contorno rasgado: a nuvem acaba onde o gás acaba, nunca num círculo
-	float shape = 0.80 - r * 1.25 + w.x * 0.75 + w2.x * 0.34;
-	float body = smoothstep(0.0, 0.75, shape) * smoothstep(1.0, 0.62, r);
+	float shape = 0.62 - r * 1.15 + w.x * 1.1 + w2.y * 0.55;
+	float body = smoothstep(0.0, 0.85, shape) * smoothstep(1.0, 0.62, r);
 	if (body <= 0.002)
 		discard;
-	vec3 q = p + w.yzw * 0.07 + w2.yzw * 0.018;
 	float dens = 0.0;
 	float glow = 0.0;
 	float dark = 0.0;
-	for (int i = 0; i < 4; i++) { // quatro folhas de profundidade
-		vec3 s = q + vec3(0.0, 0.0, float(i) * 0.23);
-		float d = max(fbm5(s * 2.3) + 0.34, 0.0) * body;
-		float ridge = 1.0 - min(abs(noise1(s * 3.1 + w2.yzw * 0.10)) * 2.2, 1.0);
-		glow += d * d * 1.5 + d * pow(ridge, 6.0) * 0.55;
+	mat3 turned = mat3(1.0);
+	for (int i = 0; i < 3; i++) { // três folhas de profundidade, cada uma lida em outra direção
+		vec3 s = turned * q * (1.0 + float(i) * 0.35) + float(i) * 5.3;
+		float d = max(fbm5(s * 1.5) + 0.26, 0.0) * body;
+		float thread = 1.0 - min(abs(fbm3(s * 1.9 + 3.3)) * 3.0, 1.0);
+		glow += d * d * 2.4 + d * thread * thread * thread * 0.40 + body * body * 0.10;
 		dens += d;
-		dark += smoothstep(0.30, 0.62, noise1(s * 2.7 + 5.3) + noise1(s * 6.9) * 0.4) * body;
+		dark += smoothstep(0.10, 0.42, fbm3(s * 1.2 + 7.7)) * body;
+		turned = TURN * turned;
 	}
 	// miolo quente e claro, bordas na cor do gás, um véu frio só onde ele rareia
-	vec3 cold = mix(v_tint, vec3(0.16, 0.34, 0.80), 0.62);
-	vec3 gas = mix(cold, v_tint, smoothstep(0.05, 0.65, shape + w2.x * 0.3));
-	gas = mix(gas, vec3(1.0, 0.86, 0.76), smoothstep(0.70, 1.35, shape + glow * 0.2) * 0.55);
-	vec3 col = gas * glow * 0.30 * exp(-dark * 0.75);
+	vec3 cold = mix(v_tint, vec3(0.16, 0.34, 0.80), 0.55);
+	vec3 gas = mix(cold, v_tint, smoothstep(0.05, 0.60, shape + w2.x * 0.5));
+	gas = mix(gas, vec3(1.0, 0.86, 0.76), smoothstep(0.65, 1.40, shape + glow * 0.35) * 0.5);
+	vec3 col = gas * glow * 0.42 * exp(-dark * 0.85);
 	float a = clamp(dens * 0.10 + dark * 0.15 * body, 0.0, 0.7);
 	float k = presence * v_seed.y;
 	ALBEDO = max(col, vec3(0.0)) * k;

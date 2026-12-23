@@ -119,4 +119,35 @@ func test_the_button_goes_up_and_comes_back() -> void:
 	app.cosmos.view.go_level(1.0)
 	button.pressed.emit()
 	eq(app.cosmos.view.camera.route.level, 0.0, "aberto, o botão leva para casa")
+	app.cosmos.close()
+	button.pressed.emit()
+	check(await wait_until(app.cosmos.active), "fechado, o botão abre de novo")
+	var view = app.cosmos.view
+	check(await wait_until(func() -> bool: return view.ready_to_show))
+	view.set_process(false)
+	for i in 300:
+		if app.cosmos.active():
+			view.step(Kit.DT)
+	check(app.cosmos.active(), "e a vista não se fecha sozinha antes de subir")
+	if app.cosmos.active():
+		check(view.camera.level > 0.9, "chega ao planeta (%.2f)" % view.camera.level)
+
+
+func test_the_map_help_line_leaves_while_the_view_is_open() -> void:
+	var app = await _app()
+	check(app.help_label != null and app.help_label.visible, "no mapa a linha de ajuda é a do mapa")
+	_wheel(app, 60)
+	check(await wait_until(app.cosmos.active))
+	var view = app.cosmos.view
+	check(await wait_until(func() -> bool: return view.ready_to_show))
+	view.set_process(false)
+	view.camera.goal = 1.0
+	for i in 200:
+		view.step(Kit.DT)
+	check(not app.help_label.visible, "com o planeta na tela, só a ajuda da vista")
+	view.go_home()
+	for i in 600:
+		if not app.cosmos.active(): break
+		view.step(Kit.DT)
+	check(app.help_label.visible, "e ela volta com o mapa")
 	await _drop(app)

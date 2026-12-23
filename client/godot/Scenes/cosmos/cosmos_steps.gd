@@ -4,7 +4,7 @@ extends RefCounted
 ## cometa, gigante, casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora.
 
 const PLACES := {
-	"regiao": {"level": 0.28}, "planeta": {"level": 1.0, "hora": 10.0}, "sistema": {"level": 1.95, "yaw": 25.0}, "estrelas": {"level": 2.5}, "galaxia": {"level": 3.0}, "multiverso": {"level": 4.0},
+	"regiao": {"level": 0.28}, "planeta": {"level": 1.0, "hora": 10.0}, "sistema": {"level": 1.95, "yaw": 25.0}, "estrelas": {"level": 2.55, "yaw": -50.0}, "galaxia": {"level": 3.0}, "multiverso": {"level": 4.0},
 	"noite": {"level": 0.64, "hora": 20.5}, "estrela": {"level": 1.05, "find": "star"}, "aneis": {"level": 1.05, "find": "rings", "yaw": 35.0, "pitch": 34.0},
 	"gigante": {"level": 1.0, "find": "gasGiant", "pitch": 40.0}, "buraco": {"level": 1.0, "system": "blackHole", "pitch": 38.0}, "cinturao": {"level": 1.87, "pitch": 6.0, "yaw": 150.0}, "cometa": {"level": 1.5, "find": "comet"}}
 const SETTLE_LIMIT_S := 40.0
@@ -66,7 +66,7 @@ static func go(app, view, look: Dictionary) -> void:
 	view.camera.user_yaw = deg_to_rad(look.get("yaw", 0.0))
 	view.camera.user_pitch = deg_to_rad(look.get("pitch", 0.0))
 	view.host.set_hour = look.get("hora", NAN)
-	view.camera.forget_spin()
+	view.camera.rest()
 	view.camera.place(view.now_ms, view.host.hour())
 	view.camera.yaw_goal = view.camera.user_yaw
 	view.camera.pitch_goal = view.camera.user_pitch

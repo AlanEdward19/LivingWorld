@@ -127,4 +127,5 @@ static func star_tint(kelvin: float) -> Color:
 
 ## Número 0..1 determinístico de um texto (id do servidor) e um sal: nada do desenho é sorteado sem semente.
 static func seed01(id: Variant, salt := 0) -> float:
-	return float(posmod(hash("%s|%d" % [str(id), salt]), 1000003)) / 1000003.0
+	# o hash de texto dá números vizinhos a nomes vizinhos (corpo1, corpo2): o sorteio com semente os espalha
+	return float(rand_from_seed(hash("%s|%d" % [str(id), salt]))[0]) / 4294967296.0

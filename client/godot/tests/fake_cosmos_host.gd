@@ -2,6 +2,7 @@ extends RefCounted
 ## #689: o jogo de mentira em volta da visão do cosmos: um mapa de 300 m com quatro cidades, relógio e hora na mão do teste.
 
 var time_ms := 1.0e10
+var set_hour := NAN ## os passos de captura prendem a hora; aqui só é guardada
 var at_hour := 12.0
 var light := 1.0
 var silent := false

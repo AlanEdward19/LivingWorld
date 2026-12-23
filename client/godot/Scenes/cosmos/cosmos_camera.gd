@@ -145,8 +145,9 @@ func step(delta: float, t_ms: float, hour: float) -> void:
 	place(t_ms, hour)
 
 
-## Volta a olhar o lugar do mapa de frente (a hora mudou por fora: um passo de captura).
-func forget_spin() -> void:
+## Parada onde está, de frente para o lugar do mapa (lugar e hora mudaram por fora: um passo de captura).
+func rest() -> void:
+	_speed = 0.0
 	_slip = 0.0
 	_last_spin = NAN
 

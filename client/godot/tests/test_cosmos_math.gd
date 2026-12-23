@@ -55,3 +55,16 @@ func test_hot_stars_are_blue_and_cold_ones_are_red() -> void:
 	var cold := M.star_color(3000.0)
 	var hot := M.star_color(20000.0)
 	check(cold.r > cold.b * 2.0 and hot.b > hot.r, "a cor vem da temperatura")
+
+
+func test_names_that_differ_by_one_letter_are_scattered() -> void:
+	var values: Array[float] = []
+	for i in 40:
+		values.append(M.seed01("corpo%d" % i))
+	eq(values[7], M.seed01("corpo7"), "o mesmo nome dá sempre o mesmo número")
+	var mean: float = values.reduce(func(a, b): return a + b) / values.size()
+	check(mean > 0.35 and mean < 0.65, "a média fica no meio (%.2f)" % mean)
+	var steps := 0.0
+	for i in range(1, values.size()):
+		steps += absf(values[i] - values[i - 1])
+	check(steps / (values.size() - 1) > 0.2, "e nomes vizinhos não caem juntos (%.2f)" % (steps / (values.size() - 1)))

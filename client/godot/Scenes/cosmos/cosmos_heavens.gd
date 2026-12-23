@@ -15,7 +15,7 @@ const GALAXY_STARS := preload("res://shaders/cosmos/galaxy_stars.gdshader")
 const DEEP := preload("res://shaders/cosmos/deep.gdshader")
 
 const LOOSE_STARS := 26000
-const NEBULAE := 9
+const NEBULAE := 16
 const NOVA_FADE_MS := 7.8e9 ## uma supernova brilha uns três meses
 
 var data
@@ -114,12 +114,12 @@ func _build_stars(model) -> void:
 	var tints := [Color(0.86, 0.22, 0.24), Color(0.80, 0.42, 0.20), Color(0.20, 0.55, 0.62), Color(0.42, 0.28, 0.78), Color(0.84, 0.30, 0.42)]
 	for i in NEBULAE:
 		var key := "%s/nebulosa%d" % [str(data.universe.seed), i]
-		var turn := TAU * (i + M.seed01(key) * 0.6) / NEBULAE
-		var far := lerpf(48.0, 130.0, M.seed01(key, 1))
-		var at: Vector3 = model.galaxy_basis * Vector3(cos(turn) * far, lerpf(-22.0, 22.0, M.seed01(key, 2)), sin(turn) * far)
+		var turn := TAU * M.seed01(key) # sem repartir a volta em fatias iguais: ninguém monta nebulosa em roda
+		var far := lerpf(40.0, 210.0, M.seed01(key, 1))
+		var at: Vector3 = model.galaxy_basis * Vector3(cos(turn) * far, lerpf(-46.0, 46.0, M.seed01(key, 2)), sin(turn) * far)
 		clouds.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
-		clouds.set_instance_color(i, tints[i % tints.size()])
-		clouds.set_instance_custom_data(i, Color(M.seed01(key, 3), lerpf(20.0, 44.0, M.seed01(key, 4)), 0.0, 0.0))
+		clouds.set_instance_color(i, tints[int(M.seed01(key, 5) * tints.size()) % tints.size()])
+		clouds.set_instance_custom_data(i, Color(M.seed01(key, 3), lerpf(16.0, 58.0, pow(M.seed01(key, 4), 1.6)), 0.0, 0.0))
 	_nebulae = part(clouds, NEBULA, -75)
 
 
