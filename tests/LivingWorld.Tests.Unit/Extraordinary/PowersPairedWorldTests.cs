@@ -13,9 +13,11 @@ using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Behavior;
+using LivingWorld.Tests.Unit.Extraordinary.Afterlife;
 using LivingWorld.Tests.Unit.Extraordinary.Engine;
 using LivingWorld.Tests.Unit.Extraordinary.Mechanics;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
@@ -36,6 +38,20 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     /// <summary>Golpe e movimento só saem por vontade: a carga não os aceita num poder que age sozinho.</summary>
     private static bool ActsAlone(string token) => !token.StartsWith("combat.", StringComparison.Ordinal) && !token.StartsWith("movement.", StringComparison.Ordinal);
 
+    /// <summary>#217: o que a carga exige no mesmo poder (o que volta e em que prazo; o que passa a outra vida; o fantasma que assombra e parte).</summary>
+    private static readonly Dictionary<string, string[]> Partners = new()
+    {
+        ["soul.restore"] = ["soul.restore-within"],
+        ["soul.restore-within"] = ["soul.restore"],
+        ["soul.keep-memories"] = ["npc.reincarnate"],
+        ["soul.keep-bonds"] = ["npc.reincarnate"],
+        ["soul.haunt"] = ["soul.persist-as-ghost"],
+        ["soul.depart-after"] = ["soul.haunt", "soul.persist-as-ghost"],
+    };
+
+    private static JsonArray EffectsOf(string token) =>
+        new([token, .. Partners.GetValueOrDefault(token.Split(':')[0], []).Select(p => (JsonNode)ExtraordinaryPrimitiveCatalogTests.CaseFor(p).Valid)]);
+
     private static string Scenario(ulong seed, bool? enabled, string mode)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
@@ -49,7 +65,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 {
                     ["Id"] = t.Id,
                     ["Source"] = "teste",
-                    ["Effects"] = new JsonArray(t.Cost ? "npc.social:1" : t.Token),
+                    ["Effects"] = t.Cost ? new JsonArray("npc.social:1") : EffectsOf(t.Token),
                     ["Costs"] = new JsonArray(t.Cost ? t.Token : "carrier.sleep:1"),
                     ["Mode"] = mode,
                     ["ManifestationCondition"] = t.Token.StartsWith("bond.oath:", StringComparison.Ordinal) ? "carrier:action:Idle" : null, // o juramento só pesa em quem o quebra
@@ -126,6 +142,10 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["npc.teleport"] = ("", "CurrentLocation"),
         ["npc.thirst"] = ("", "ThirstNeed"),
         ["skill.copy:"] = ("Skills", ""),
+        ["soul.hold-age"] = ("", "BirthDate"),
+        ["soul.release"] = ("", "IsGhost"),
+        ["soul.restore"] = ("", "DeathDate,Health,HungerNeed,SleepNeed,SocialNeed,ThirstNeed"),
+        ["soul.restore-within"] = ("", "DeathDate,Health,HungerNeed,SleepNeed,SocialNeed,ThirstNeed"),
         ["transfer.health"] = ("Health", "Health"),
         ["transfer.hunger"] = ("HungerNeed", "HungerNeed"),
         ["transfer.lifespan-years"] = ("LifespanOffsetHours", "LifespanOffsetHours"),
@@ -168,7 +188,12 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
         ["npc.split-on-death"] = ("NpcDeath: quem morre vira cópias", typeof(NpcInstantiationMechanicTests)),
         ["skill.learn-rate:"] = ("SkillPracticeSystem: o quanto a prática ensina", typeof(SkillMechanicTests)),
+        ["soul.depart-after"] = ("Haunting: o fantasma parte sozinho no prazo", typeof(Afterlife217Tests)),
+        ["soul.haunt"] = ("Haunting: o fantasma aparece onde morava", typeof(Afterlife217Tests)),
+        ["soul.keep-bonds"] = ("PastLives: a quem a criança se afeiçoa sem saber por quê", typeof(Afterlife217Tests)),
+        ["soul.keep-memories"] = ("PastLives: o que a criança lembra da outra vida", typeof(Afterlife217Tests)),
         ["soul.persist-as-ghost"] = ("NpcDeath: o morto fica como fantasma", typeof(SoulMechanicTests)),
+        ["soul.see-spirits"] = ("Haunting: quem o porta percebe todo fantasma", typeof(Afterlife217Tests)),
     };
 
     /// <summary>A vila sem a configuração do extraordinário: o que sobra é só o que as pessoas viveram.</summary>
@@ -193,13 +218,16 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             long tick = world.CurrentDate.TotalHours;
             var alive = world.Npcs.Where(n => n.IsAlive && n.Household is not null).ToList();
             var (carrier, target) = (alive[i % alive.Count], alive[(i + alive.Count / 2) % alive.Count]);
+            if (Catalog[i].Prefix == "soul.hold-age") target = alive.First(n => n.Id != carrier.Id && n.AgeYears(world.CurrentDate) is > 26 and < 60); // só segura quem passou da idade
             // o que a primitiva pede do mundo: necessidade para pagar, habilidade para copiar, fantasma para comungar, chão livre
             foreach (var stat in NpcStatAccessors.All) stat.AddClamped(carrier, 50, tick);
             world.FindHousehold(carrier.Household!.Value)!.Deposit(new ResourceType(9), 5);
             if (Catalog[i].Prefix == "skill.copy:") target.GainSkill(new SkillType(1), 100, 100); // só agora: quem copia já foi alvo antes
             target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
+            foreach (var stat in NpcStatAccessors.All) // quem acabou de beber não tem onde receber água
+                if (stat.Read(target, tick) > stat.Max - 10) stat.SubtractRaw(target, 10, tick);
             target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
-            if (token == "mind.commune") target.BecomeGhost();
+            if (token is "mind.commune" or "soul.release") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             var field = OpenField(world);
             carrier.ExitBuilding();
@@ -216,6 +244,13 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                     stat.AddClamped(target, 100, tick); // quem está melhor cede: aqui, o par
                     stat.AddClamped(carrier, -40, tick);
                 }
+            }
+            if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within") // só quem morreu volta; sem herança, ninguém tem o que devolver
+            {
+                carrier.CreditWallet(target.Wallet);
+                Assert.True(target.TryDebitWallet(target.Wallet).IsSuccess);
+                foreach (var stat in NpcStatAccessors.All) stat.AddClamped(target, 10 - (int)stat.Read(target, tick), tick); // o corpo refeito não traz o que o matou
+                NpcDeath.Apply(world, ctx, target, WorldEventKind.Accident);
             }
             var (people, money, stock) = (People(world, tick), Money(world), Stock(world));
 
@@ -251,6 +286,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem apanha pode fugir ou recuar: só então o lugar muda, e por vontade dele
             if (token.StartsWith("combat.", StringComparison.Ordinal) && target.Combat?.Reaction is CombatReaction.Flee or CombatReaction.CallHelp or CombatReaction.Recoil)
                 targetNow = string.Join(",", targetNow.Split(',').Where(f => f != "CurrentLocation"));
+            // quem volta da morte já não tem o emprego que tinha, e sente a perda: só então mudam
+            if (targetBefore["DeathDate"] != "" && targetBefore["Employer"] != "" && target is { IsAlive: true, Employer: null })
+                targetNow = string.Join(",", targetNow.Split(',').Where(f => f is not ("Employer" or "Psyche")));
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");

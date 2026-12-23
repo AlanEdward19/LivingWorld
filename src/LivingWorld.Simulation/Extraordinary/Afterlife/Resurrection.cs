@@ -126,6 +126,7 @@ internal static class Resurrection
         npc.Revive(world.CurrentDate, Math.Clamp(health, 1, 100));
         if (npc.CurrentAction != ActionType.Idle) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         world.AliveNpcIndex.OnBorn(npc);
+        PlayerCommands.BackFromTheDead(world, npc, now);
         ForgetOldFate(world, ctx, npc.Id);
         Disappearance.ReleaseJob(world, ctx, npc);
         ComeHome(world, ctx, npc);
