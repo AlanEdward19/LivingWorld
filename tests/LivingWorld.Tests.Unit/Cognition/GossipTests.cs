@@ -419,11 +419,11 @@ public class GossipTests
     [Fact]
     [Trait("Speed", "Slow")]
     public void With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule() =>
-        WorldWithout.MatchesBefore("gossip", p => p with { Gossip = GossipRules.Disabled }, p => p with { Gossip = null });
+        WorldWithout.MatchesBefore("gossip");
 
     [Fact]
     public void Record_world_without_gossip_when_explicitly_requested() =>
-        WorldWithout.RecordIfRequested("gossip", p => p with { Gossip = GossipRules.Disabled }, p => p with { Gossip = null });
+        WorldWithout.RecordIfRequested("gossip");
 
     // ---------------- mundo salvo antes ----------------
 
