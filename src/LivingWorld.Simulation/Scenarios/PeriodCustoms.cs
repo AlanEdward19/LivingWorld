@@ -54,8 +54,12 @@ internal sealed record FamilyNorms(
 
     public FamilyRules Over(FamilyRules r) => this == Of(r) ? r : r with
     {
-        MaternalDeathRisk = MaternalDeathRisk, InfantDeathRisk = InfantDeathRisk, CourtshipThreshold = CourtshipThreshold,
-        CourtshipDurationDays = CourtshipDurationDays, UpbringingWealthWeight = UpbringingWealthWeight, MarriageInitialStock = MarriageInitialStock,
+        MaternalDeathRisk = MaternalDeathRisk,
+        InfantDeathRisk = InfantDeathRisk,
+        CourtshipThreshold = CourtshipThreshold,
+        CourtshipDurationDays = CourtshipDurationDays,
+        UpbringingWealthWeight = UpbringingWealthWeight,
+        MarriageInitialStock = MarriageInitialStock,
     };
 
     public string? Error() =>
