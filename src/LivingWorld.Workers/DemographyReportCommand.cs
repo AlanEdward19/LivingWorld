@@ -24,6 +24,7 @@ public static class DemographyReportCommand
         // AD-156: LW_POWERS=1 liga os poderes do cenário de referência e imprime a herança por geração
         var powers = Environment.GetEnvironmentVariable("LW_POWERS") == "1" ? PowerGeneticsReport.ReferenceScenario : (Func<LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData>?)null;
         var powerTallies = new PowerGeneticsReport.Tally?[seeds];
+        var commutes = Environment.GetEnvironmentVariable("LW_COMMUTE") == "1" ? new (double MeanMinutes, int People)[seeds] : null; // #184: casa → trabalho no fim da corrida
         Parallel.For(0, seeds, i => runs[i] = DemographyReport.Run(firstSeed + (ulong)i, years, warmupYears, brain, ExperimentSwitch.FamilyRules(PressureSwitch.FamilyRules()), needsRules: ProvisionSwitch.NeedsRules(), inventionRules: ProvisionSwitch.InventionRules(),
             swapSystem: ExperimentSwitch.SwapSystem(), ontogenyRules: ExperimentSwitch.OntogenyRules(), // AD-163
             agricultureRules: AgricultureSwitch.AgricultureRules(), economyRules: AgricultureSwitch.EconomyRules(), crimeRules: CrimeSwitch.CrimeRules(),
@@ -31,8 +32,15 @@ public static class DemographyReportCommand
             naturalWaterRules: CityLayoutSwitch.NaturalWaterRules(), // AD-185
             presenceRules: PresenceSwitch.Rules(), // #68
             observe: powers is null ? null : world => { powerTallies[i] = new PowerGeneticsReport.Tally(world); return null; },
-            afterMonth: powers is null ? null : (_, m) => powerTallies[i]!.SampleMonth(m)));
+            afterMonth: powers is null && commutes is null ? null : (world, m) =>
+            {
+                powerTallies[i]?.SampleMonth(m);
+                if (commutes is not null && m + 1 == years * world.Calendar.MonthsPerYear) commutes[i] = CommuteReport.Measure(world);
+            }));
         Console.Write(DemographyReport.Summarize(runs, years, warmupYears, ScenarioRunner.DefaultCalendar.HoursPerYear));
+        if (commutes is not null)
+            for (int i = 0; i < seeds; i++)
+                Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"casa_trabalho seed={firstSeed + (ulong)i} min={commutes[i].MeanMinutes:F3} pessoas={commutes[i].People}"));
         if (powers is not null)
             Console.Write(PowerGeneticsReport.Summarize(powerTallies.Select(t => t!).ToList(), powers().Descriptors.Select(d => d.Id).ToList()));
         return 0;
