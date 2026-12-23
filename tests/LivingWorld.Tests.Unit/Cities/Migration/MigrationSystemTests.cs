@@ -643,4 +643,31 @@ public class MigrationSystemTests
 
         Assert.Equal(conducted ? (CityId?)null : destination.Id, household.PendingRelocationCity);
     }
+
+    /// <summary>#923: a pergunta que os sistemas fazem antes de decidir pela casa: mora nela um adulto ou idoso vivo que um jogador conduz? Criança conduzida não conta, nem quem já morreu.</summary>
+    [Theory]
+    [InlineData(30, true, true)]
+    [InlineData(70, true, true)]
+    [InlineData(10, true, false)]
+    [InlineData(30, false, false)]
+    public void A_household_has_a_conducted_adult_only_while_a_living_grown_member_is_conducted(int age, bool conducted, bool expected)
+    {
+        var world = MakeWorld(MakeRules());
+        var (origin, destination) = MakeTwoCities(world);
+        var (_, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 0, destinationFood: 0);
+        Assert.False(MigrationSystem.HasConductedAdult(world, household));
+
+        var member = new Npc(
+            new NpcId(3), "npc-3", Sex.Female, world.CurrentDate.AddYears(-age), ScenarioRunner.DefaultCulture,
+            origin.Location, motherId: null, fatherId: null, household: household.Id, health: 80,
+            personality: NeutralPersonality, profession: ProfessionType.None, currentLocation: origin.Location, city: origin.Id);
+        world.AddNpc(member);
+        household.AddMember(member.Id);
+        if (conducted) Assert.True(member.Incarnate("alan").IsSuccess);
+
+        Assert.Equal(expected, MigrationSystem.HasConductedAdult(world, household)); // não precisa ser o chefe
+
+        member.Die(world.CurrentDate);
+        Assert.False(MigrationSystem.HasConductedAdult(world, household));
+    }
 }
