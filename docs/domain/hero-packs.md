@@ -29,7 +29,7 @@ O pacote não leva mapa nem gente; o período leva: 36 × 36 células de 1,5 m, 
 | vizinho mudado por um lugar | `Origins.Emitters[]` com `DosePerHour` e `Origins.Exposures[]` |
 | ponto fraco | `IntrinsicVulnerabilities` com o tipo de um emissor |
 | forma que se conquista | `Forms[].Learn`: `training`, `emotion` ou `contact` |
-| aprender usando | `Energy: { "Max": 1, "MasteryPerUse": n }` em cada poder **ativo**; num passivo o domínio sobe sozinho a cada hora |
+| aprender usando | `Energy: { "Max": 1, "MasteryPerUse": n }` em cada poder **ativo** que gaste energia: usar é que ensina, e o passivo parado não sobe |
 | forma por tempo | `Forms[].DurationMs` e `CooldownMs` |
 | a cidade reagir | `Manifestations` no descritor e `CulturalResponses[]` com `Reaction` |
 | o balanço ter onde prender | no período, `Rooms.shapes` com `floors` 2 ou 3 (o fio pede 5 m de altura) |
