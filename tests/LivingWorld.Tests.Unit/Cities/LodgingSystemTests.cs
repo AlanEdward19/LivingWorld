@@ -47,8 +47,8 @@ public class LodgingSystemTests
         ((JsonArray)root["Workplaces"]!).Add(new JsonObject
         {
             ["LocationTypeId"] = InnTypeId,
-            ["X"] = 9,
-            ["Y"] = 9,
+            ["X"] = 69, // vizinha da oficina de (63, 72)
+            ["Y"] = 72,
             ["MaxVacancies"] = 2,
             ["Treasury"] = 0,
             ["Stock"] = new JsonObject(),
@@ -530,8 +530,8 @@ public class LodgingSystemTests
         ((JsonArray)root["Workplaces"]!).Add(new JsonObject
         {
             ["LocationTypeId"] = 13,
-            ["X"] = 12,
-            ["Y"] = 12,
+            ["X"] = 69,
+            ["Y"] = 72,
             ["MaxVacancies"] = 4,
             ["Treasury"] = 0,
             ["Stock"] = new JsonObject(),

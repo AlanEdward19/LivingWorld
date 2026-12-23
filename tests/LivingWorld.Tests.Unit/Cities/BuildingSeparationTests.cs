@@ -86,6 +86,7 @@ public class BuildingSeparationTests
     public void Seeding_more_households_than_the_ground_fits_shares_houses_instead_of_stacking_footprints()
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "medieval.json")))!;
+        SmallMaps.OldStreets(SmallMaps.Shrink(root.AsObject(), side: 10, center: 5));
         root["InitialPopulation"] = 30; // mapa 10x10: o chão não comporta uma casa 3x3 (com folga) por domicílio, mas os andares comportam
 
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
@@ -114,6 +115,7 @@ public class BuildingSeparationTests
     public void No_building_footprint_leaves_the_world_map_even_when_the_ground_runs_out()
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "medieval.json")))!;
+        SmallMaps.OldStreets(SmallMaps.Shrink(root.AsObject(), side: 10, center: 5));
         root["InitialPopulation"] = 90; // além do que chão e andares comportam: cai no último recurso
 
         var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.Item1;
@@ -131,8 +133,7 @@ public class BuildingSeparationTests
         // Preset pequeno: sem cidade autorada (a loader funda a vila), 150 moradores num mapa 20x20. Antes as casas
         // semeadas ocupavam o terreno todo e a oficina autorada falhava com "nenhuma célula livre".
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "default.json")))!;
-        root["Width"] = 20;
-        root["Height"] = 20;
+        SmallMaps.OldStreets(SmallMaps.Shrink(root.AsObject(), side: 20, center: 5));
         root["InitialPopulation"] = 150;
         root["Cities"] = new JsonArray();
         root["BuildingRecipes"]!["12"] = new JsonObject { ["Inputs"] = new JsonObject(), ["TicksToBuild"] = 1, ["HousingCapacityProvided"] = 0 };
