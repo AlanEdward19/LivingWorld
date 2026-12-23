@@ -141,6 +141,13 @@ public sealed record PsycheRules
 
     public int ImprintSalience { get; init; } = 85;
 
+    /// <summary>#145: lugar de perigo lembrado e crença por fusão. Nulo = <see cref="KnowledgeRules.Default"/> (e fora do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public KnowledgeRules? Knowledge { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public KnowledgeRules KnowledgeOrDefault => Knowledge ?? KnowledgeRules.Default;
+
     public IReadOnlyDictionary<LifeEventKind, LifeEventImpact> Impacts { get; init; } = DefaultImpacts;
 
     public static IReadOnlyDictionary<LifeEventKind, LifeEventImpact> DefaultImpacts { get; } =
@@ -203,6 +210,6 @@ public sealed record PsycheRules
         if (GriefHalfLifeDays <= 0 || FearHalfLifeDays <= 0 || AngerHalfLifeDays <= 0 || JoyHalfLifeDays <= 0
             || ShameHalfLifeDays <= 0 || LonelinessHalfLifeDays <= 0)
             return "Psyche: meia-vida de emoção deve ser > 0";
-        return null;
+        return Knowledge?.Validate();
     }
 }

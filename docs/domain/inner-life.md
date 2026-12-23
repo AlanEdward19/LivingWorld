@@ -19,7 +19,7 @@ tocar quem emite e sem varredura por tick:
 | ajuda mútua, esmola | quem recebeu, quem deu |
 | contratação, demissão, despejo, acolhimento de órfão | a pessoa (a casa, no despejo) |
 | jejum ≥ 24 h que terminou (`NeedsDecaySystem`) | quem passou fome |
-| adoecer (`LifeEventIntake.OnFellIll`) | gancho para a fatia de doença, ainda sem chamador |
+| adoecer (`LifeEventIntake.OnFellIll`, chamado pela doença) | quem adoeceu e quem mora com ele |
 
 ## Memória episódica (`PsycheState.Memories`)
 - Tipo, pessoa, tick, saliência (0..100) e último reforço. A força decai exponencialmente;
@@ -27,6 +27,13 @@ tocar quem emite e sem varredura por tick:
   contratação esquecida em poucos anos.
 - Algo relacionado (mesma pessoa) reaviva; o mesmo tipo com a mesma pessoa se funde.
 - Capacidade de 12; as fracas somem e, cheia, a mais fraca dá lugar à nova se a nova for mais forte.
+- **Lugar de perigo** (#145): violência, sequestro e violência contra parente guardam onde foi (nunca a própria casa). Ali e
+  até 3 células, a vontade de ir ao largo, ao mercado, à casa do conhecido ou de passear cai com a força da lembrança
+  (`KnowledgeMechanic.PlaceAppeal`), e a ida atrás de companhia nem considera o lugar (`Shuns`). Trabalho e compra seguem.
+- **Crença pessoal** (#145, `PsycheState.Beliefs`, teto de 4): com a memória cheia, as lembranças fracas (força < 40) que se
+  repetem — da mesma pessoa, do mesmo lugar ou do mesmo tipo — se fundem numa crença tipada, que decai 3× mais devagar:
+  "fulano não é de confiança" (mágoa e cautela), "aquele lugar é perigoso", "falta comida nesta estação" (despensa maior,
+  metade fora da estação), "me ajudaram" (gratidão). `PsycheRules.Knowledge = KnowledgeRules.Disabled` desliga.
 
 ## Emoção e humor
 Seis emoções (luto, medo, raiva, alegria, vergonha, solidão) em milésimos, com meia-vida
