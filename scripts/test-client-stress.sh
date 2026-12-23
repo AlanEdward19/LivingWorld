@@ -50,6 +50,8 @@ ok "vista da cidade que ficou no mapa do mundo falha" "$(parse_measure city "${P
 # #828: a casa só vale com o corpo dentro: o mapa, a cidade vista de fora e a linha de um cliente antigo (sem `dentro`) são rodada falha.
 HOUSE="${PERF/ ms\/quadro:/ dentro=4 ms/quadro:}"
 ok "casa por dentro mede" "$(parse_measure house "$HOUSE")" "178.2 103.1 140.6 31.0 882"
+ok "casa sem ninguém falha" "$(parse_measure house "${HOUSE/npcs=400/npcs=0}")" "- - - - -"
+ok "cidade sem ninguém falha" "$(parse_measure city "${PERF/npcs=400/npcs=0}")" "- - - - -"
 ok "casa que ficou no mapa falha" "$(parse_measure house "${HOUSE/scope=City/scope=World}")" "- - - - -"
 ok "casa com o corpo fora falha" "$(parse_measure house "${HOUSE/dentro=4/dentro=-1}")" "- - - - -"
 ok "casa sem a prova de estar dentro falha" "$(parse_measure house "$PERF")" "- - - - -"
@@ -58,6 +60,7 @@ ok "a mesma cena vale" "$(round_problem house "$SCENE" "$SCENE")" ""
 ok "a 1ª rodada não tem com o que comparar" "$(round_problem house "$SCENE" "")" ""
 ok "outro relógio é outra cena" "$(round_problem house "${SCENE/07:00:00/07:00:09}" "$SCENE" | cut -d: -f1)" "outra cena"
 ok "alguém noutro lugar é outra cena" "$(round_problem house "${SCENE/1@9,6/1@9,7}" "$SCENE" | cut -d: -f1)" "outra cena"
+ok "cena sem ninguém não vale nem na 1ª rodada" "$(round_problem house "${SCENE%%0@*}" "" | cut -d: -f1)" "ninguém na cena"
 ok "casa sem a linha da cena falha" "$(round_problem house "$HOUSE" "")" 'a casa não disse a cena (falta o passo `casa`)'
 ok "quem não entrou na casa diz por quê" "$(round_problem house "casa: FALHOU: fora (scope=World)" "")" "casa: FALHOU: fora (scope=World)"
 ok "useverb que não aconteceu derruba a rodada" "$(round_problem city "useverb: FALHOU Piscina: não há" "")" "useverb: FALHOU Piscina: não há"
@@ -153,8 +156,10 @@ if [ "$world" = sandbox-casal ]; then # como o motor de verdade: pausado ele rec
   if [ "$running" = 1 ] && [ "${FAKE_REFUSE:-}" = "" ]; then
     inside=4; echo "casa: corpo=Marina prédio=4 em=8,9 relogio=07:00:0$([ -n "${FAKE_DRIFT:-}" ] && wc -l <"$FAKE_LOG.house" | tr -d ' ' || echo 0) gente=0@8,9"
   else scope=World; echo "casa: FALHOU: o corpo não está dentro da casa (posse=false prédio=-1 scope=World)"; fi
+    echo "$steps" >"$FAKE_LOG.steps"
   case "$steps" in *useverb:Piscina*) echo "useverb: FALHOU Piscina: não há esse uso ao alcance" ;; esac
 fi
+case "$steps" in *stress:*) echo "stress: npcs=500 fps=100.0 pior_quadro_ms=12.0 montagem_ms=$((engine * 3)).5 (monitor 60)" ;; esac
 echo "perf[x]: avg_fps=100.0 p1_fps=80.0 p5_fps=90.0 worst_ms=12.0 draws=$engine scope=$scope dentro=$inside"
 SHEOF
 chmod +x "$T/bin/dotnet" "$T/godot"
@@ -204,9 +209,10 @@ ok "ramo sem a main da #794 contra uma ref com ela: avisa" "$(measure_note "$T/c
 ok "nenhum worktree fica para trás" "$(cd "$T/motor" && git worktree list | grep -c .)" "1"
 # #828: a casa de ponta a ponta. Depois da praça (que deixa o seu mundo aberto), nas duas APIs, com o mundo solto a 0.01 tick/s e novo a cada rodada.
 fake_repo "$T/casa"; (cd "$T/casa" && echo 200 >src/engine.txt && g commit -qam motor)
-compare_fake casa praca,house; ok "casa: a comparação termina" "$?" "0"
+compare_fake casa stress,praca,house; ok "casa: a comparação termina" "$?" "0"
 ok "... o motor de cada braço aceita o corpo, com o mundo solto e parado na mesma hora" "$(sort "$T/casa.house" | uniq -c | sed 's/^ *//' | tr '\n' ';')" \
   "3 base motor=100 andando=1 tps=0.01;3 cur motor=200 andando=1 tps=0.01;"
+ok "stress: a montagem da multidão sai à parte, dos dois lados" "$(grep -c '^== stress:500: .*; montagem 300.5 -> 600.5 ms; piso' "$T/casa.out")" "1"
 ok "... a mesma cena nos dois motores: nada a avisar" "$(grep -c 'o motor mudou a cena da casa' "$T/casa.out")" "0"
 ok "... a cena fica no log de cada rodada" "$(grep -c '^casa: corpo=Marina' "$T/casa.out")" "6"
 ok "... e a saída diz que o piso falta medir" "$(grep -c '^== casa do sandbox por dentro.*piso: ok \[piso A MEDIR' "$T/casa.out")" "1"
@@ -216,6 +222,7 @@ rm "$T/casa.house"; FAKE_DRIFT=1 compare_fake casa house; ok "cena que muda entr
 ok "... e avisa que os dois motores não partem da mesma cena" "$(grep -c 'o motor mudou a cena da casa' "$T/casa.out")" "1"
 ok "... e diz qual era" "$(grep -c 'rodada FALHOU.*outra cena' "$T/casa.out")" "4"
 rm "$T/casa.house"; LW_STRESS_HOUSE_STEPS="casa;useverb:Piscina|Nadar;perf:5" compare_fake casa house; ok "useverb que não acontece reprova a casa" "$?" "1"
+ok "... e o perf espera o corpo começar o uso" "$(cat "$T/casa.steps")" "casa;useverb:Piscina|Nadar;usestart:60;perf:5"
 ok "... com o mundo no tempo de quem joga, para o corpo poder ir" "$(cut -d' ' -f4 "$T/casa.house" | sort -u)" "tps=20"
 # uma ref de antes da #828 (sem o passo `casa`): mede só o ramo e o piso, e avisa
 (cd "$T/casa" && g checkout -q antes && printf '"perf":\n"praca":\n' >client/godot/Scenes/dev_steps.gd && g commit -qam velha && g tag -f antes >/dev/null &&

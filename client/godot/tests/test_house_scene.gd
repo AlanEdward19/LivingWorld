@@ -14,8 +14,12 @@ class Printed extends Logger:
 
 
 class Busy:
+	var action := ""
+	var phase := ""
+	var label := "Tomar banho"
+
 	func active() -> bool:
-		return false
+		return action != ""
 
 
 ## O corpo de mentira: `reply` é o que o motor responde ao uso.
@@ -105,6 +109,8 @@ func test_the_scene_line_is_the_same_for_the_same_scene_and_shows_who_moved() ->
 	app.clock_panel.status.atMs = 25200000.0
 	app.store.npcs[12].cell = Vector2i(14, 8)
 	check(HouseScene.line(app) != first, "alguém noutro lugar é outra cena")
+	app.store.npcs = {}
+	check(HouseScene.line(app).begins_with("casa: FALHOU"), "ninguém na cena não é cena: " + HouseScene.line(app))
 	app.player_hud.is_active = false
 	check(HouseScene.line(app).begins_with("casa: FALHOU"), "sem corpo não há cena: " + HouseScene.line(app))
 	app.free()
@@ -124,4 +130,18 @@ func test_a_use_that_does_not_happen_is_printed_as_a_failure() -> void:
 	app.player_hud.reply = ""
 	lines = await _lines_of(app, "useverb:Chuveiro|Tomar banho")
 	check(lines.any(func(l: String): return l.begins_with("useverb: FALHOU")), "o corpo nem pediu (ocupado, solto): " + str(lines))
+	app.free()
+
+
+func test_the_measure_waits_for_the_body_to_reach_the_use() -> void:
+	var app := App.new()
+	tree.root.add_child(app)
+	var busy: Busy = app.player_hud.busy
+	busy.action = "use"
+	busy.phase = "walk"
+	var lines := await _lines_of(app, "usestart:0.3")
+	check(lines.any(func(l: String): return l.begins_with("useverb: FALHOU") and "a caminho" in l), "ainda a caminho: não é o uso: " + str(lines))
+	tree.create_timer(0.3).timeout.connect(func() -> void: busy.phase = "do")
+	lines = await _lines_of(app, "usestart:20")
+	check(lines.any(func(l: String): return l.begins_with("usestart: Tomar banho")), "chegou e começou: " + str(lines))
 	app.free()

@@ -386,6 +386,9 @@ static func run(app: Node, steps: Array) -> void:
 				var use_error := "não há esse uso ao alcance" if picked.is_empty() else await HouseScene.use(app, picked)
 				if use_error != "": # #828: o client-stress.sh derruba a rodada: medir sem o uso seria medir outra cena
 					print("useverb: FALHOU ", arg, ": ", use_error)
+			"usestart": # #828: `usestart[:limite_s]` espera o corpo chegar ao móvel e começar o uso pedido (sem isso o `perf` mede a caminhada)
+				var use_late: String = await HouseScene.use_started(app, float(arg if arg != "" else "60"))
+				print("usestart: ", app.player_hud.busy.label) if use_late == "" else print("useverb: FALHOU ", use_late)
 			"casa": # #828: `casa[:limite_s]` entra no corpo da 1ª pessoa da casa, fecha o guia e imprime a cena (relógio do motor e onde está cada um)
 				if await HouseScene.enter(app, float(arg if arg != "" else "60")):
 					await run(app, ["guide:close"])
@@ -1180,7 +1183,7 @@ static func run(app: Node, steps: Array) -> void:
 				# Carga sintética: N NPCs andando pelo mapa para medir quadros por segundo. `stress_look` dá a cada um
 				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre.
 				var count := int(arg)
-				var stress_clock := FrameClock.new() # antes de montar a multidão: o quadro que a monta sempre contou na medida
+				var mount_clock := FrameClock.new()
 				var rng := RandomNumberGenerator.new()
 				rng.seed = 7
 				for i in count:
@@ -1191,6 +1194,11 @@ static func run(app: Node, steps: Array) -> void:
 							"hair_curl": rng.randi_range(0, 100), "build": rng.randi_range(0, 100)}
 					app.store.npcs[100000 + i] = {"id": 100000 + i, "cell": cell, "action": rng.randi_range(0, 7), "city": "", "look": look}
 				app.world_view._rebuild_npcs()
+				# #794: a multidão é montada num quadro só, que pode levar centenas de ms: ele e o primeiro quadro completo dela saem à parte, em
+				# `montagem_ms`. Na média, a montagem parecia queda de FPS (o delta do motor a cortava em 133 ms e a escondia).
+				await app.get_tree().process_frame
+				var stress_clock: FrameClock = await FrameClock.from_next_frame(app.get_tree())
+				var mount_ms: float = mount_clock.tick() * 1000.0
 				var frames := 0
 				var elapsed := 0.0
 				var worst := 0.0
@@ -1211,8 +1219,8 @@ static func run(app: Node, steps: Array) -> void:
 							var to_cell := Vector2i(clampi(from_cell.x + rng.randi_range(-1, 1), 0, 29), clampi(from_cell.y + rng.randi_range(-1, 1), 0, 29))
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
-				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
-				print("perf[stress]: ", perf_line(stress_times, stress_draws, 0.0, app)) # #528: média, p1/p5 e draw calls para o client-stress.sh
+				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " montagem_ms=", snappedf(mount_ms, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
+				print("perf[stress]: ", perf_line(stress_times, stress_draws, 0.0, app), " montagem_ms=", snappedf(mount_ms, 0.1)) # #528: média, p1/p5 e draw calls para o client-stress.sh
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0

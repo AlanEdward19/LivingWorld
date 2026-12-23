@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # FPS do cliente Godot na cena que o jogador vê, PAREADO contra a main (#457, #528). Cenários (média, p1/p5 = FPS no percentil
 # 99/95 do tempo de quadro, pior quadro e draw calls de cada um, pela linha do passo `perf` da #527):
-#   stress  `stress:500`, 500 NPCs sintéticos (vsync)        house  #828: casa do sandbox por dentro, no corpo de quem mora, sem vsync
+#   stress  `stress:500`, 500 NPCs sintéticos, sem vsync     house  #828: casa do sandbox por dentro, no corpo de quem mora, sem vsync
 #   village Vila do menu (150, `cidade-media`), vista da cidade, sem vsync    city  Cidade do menu (400, `grande-metropole`), idem
 #   praca   #564: a Cidade (400) às 17h (8 h de mundo; depois anda a 1x), câmera de gente (3ª pessoa) em quem tem mais gente a 20 m, sem vsync
 # API própria (build Release deste ramo, porta LW_STRESS_PORT, banco temporário): o mundo nasce pausado = mesma cena toda rodada.
@@ -86,6 +86,7 @@ parse_measure() {
   fps="$(field avg_fps)"; [ -n "$fps" ] || fps="$(field fps)"
   [ -n "$fps" ] || fps="$(printf '%s\n' "$line" | sed -n 's/^ fps: \([0-9.]*\).*/\1/p')"
   case "$1" in village | city | praca) case "$line" in *" scope="*) [[ "$line" == *" scope=City "* || "$line" == *" scope=City" ]] || fps="" ;; esac ;; esac
+  [ "$(field npcs)" != 0 ] || fps="" # cena sem ninguém não é a cena: o retrato da cidade não chegou
   [ "$1" != house ] || [[ "$line" == *" scope=City "* && "$line" == *" dentro="[0-9]* ]] || fps=""
   [ -n "$fps" ] || { echo "- - - - -"; return; }
   local p1 p5 worst draws
@@ -101,6 +102,7 @@ round_problem() { # round_problem <cenário> <saída> <cena da 1ª rodada, "" = 
   [ "$1" = house ] || return 0
   scene="$(scene_of "$2")"
   if [ -z "$scene" ]; then echo "a casa não disse a cena (falta o passo \`casa\`)"
+  elif [[ "$scene" != *" gente="[0-9]* ]]; then echo "ninguém na cena: [$scene]"
   elif [ -n "$3" ] && [ "$scene" != "$3" ]; then echo "outra cena: [$scene], a 1ª rodada foi [$3]"; fi
 }
 scene_of() { printf '%s\n' "$1" | tr -d '\r' | grep -m1 '^casa: corpo='; }
@@ -128,7 +130,7 @@ by_clock() { [ -f "$1/Scenes/dev/frame_clock.gd" ]; }
 measure_note() { # measure_note <cliente da base> <cliente atual>
   local side
   if by_clock "$1"; then by_clock "$2" && return; side="o ramo ainda mede"; else by_clock "$2" || return; side="a ref ainda mede"; fi
-  echo "ATENÇÃO: $side pelo delta do motor (antes da #794), o outro lado pelo relógio: média abaixo de 7,5 FPS e quadro acima de 133 ms não se comparam"
+  echo "ATENÇÃO: $side pelo delta do motor (antes da #794), o outro lado pelo relógio: média abaixo de 7,5 FPS, quadro acima de 133 ms e o \`stress\` inteiro (contava a montagem da multidão) não se comparam"
 }
 
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0   # `source` só carrega as funções (testes)
@@ -156,12 +158,15 @@ scenarios=()
 for sc in stress village city praca house; do case ",$ONLY," in *",$sc,"*) scenarios+=("$sc") ;; esac; done
 [ "${#scenarios[@]}" -gt 0 ] || { echo "--only sem cenário conhecido (stress, village, house, city, praca): $ONLY" >&2; exit 2; }
 LIMIT="${LW_GODOT_LIMIT_S:-180}"
-case "${LW_STRESS_HOUSE_STEPS:-}" in *useverb:*) HOUSE_TPS="${LW_STRESS_HOUSE_TPS:-20}" ;; *) HOUSE_TPS="${LW_STRESS_HOUSE_TPS:-0.01}" ;; esac
+# Com `useverb:`, o `perf` só começa com o corpo já no uso (`usestart`), não na caminhada até o móvel.
+HOUSE_STEPS="${LW_STRESS_HOUSE_STEPS:-wait:5;casa:90;novsync;wait:1;perf:8,casa;quit}"
+case "$HOUSE_STEPS" in *usestart*) ;; *) HOUSE_STEPS="$(printf '%s' "$HOUSE_STEPS" | sed 's/useverb:[^;]*/&;usestart:60/g')" ;; esac
+case "$HOUSE_STEPS" in *useverb:*) HOUSE_TPS="${LW_STRESS_HOUSE_TPS:-20}" ;; *) HOUSE_TPS="${LW_STRESS_HOUSE_TPS:-0.01}" ;; esac
 CITY_VIEW="wait:5;city;wait:4;novsync;wait:1;perf:8,cidade;quit"
 steps_of() {
   case "$1" in
-    stress) printf '%s' "${LW_STRESS_STEPS:-wait:2;stress:500;quit}" ;;
-    house) printf '%s' "${LW_STRESS_HOUSE_STEPS:-wait:5;casa:90;novsync;wait:1;perf:8,casa;quit}" ;;
+    stress) printf '%s' "${LW_STRESS_STEPS:-wait:2;novsync;wait:1;stress:500;quit}" ;;
+    house) printf '%s' "$HOUSE_STEPS" ;;
     village) printf '%s' "${LW_STRESS_VILLAGE_STEPS:-$CITY_VIEW}" ;;
     city) printf '%s' "${LW_STRESS_CITY_STEPS:-$CITY_VIEW}" ;;
     praca) printf '%s' "${LW_STRESS_PLAZA_STEPS:-wait:5;city;wait:5;praca:20,30;wait:3;novsync;wait:1;perf:8,praca;quit}" ;;
@@ -322,7 +327,7 @@ for p in "$CUR" ${BASE:+"$BASE"}; do bash scripts/godot-dev.sh --headless --path
 # run_one <projeto> <cenário> <braço> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
 # main antiga) mede com o `fps` de antes: só média e pior quadro.
 run_one() {
-  local steps out code alone=0 arm="$3" scene="" problem
+  local steps out code alone=0 arm="$3" scene="" problem mount
   steps="$(steps_of "$2")"
   grep -q '"perf":' "$1/Scenes/dev_steps.gd" 2>/dev/null || steps="$(printf '%s' "$steps" | sed 's/perf:\([0-9.]*\)[^;]*/fps:\1/g')"
   [ "$LIVE" = 1 ] && [ "$ARMS" != cur ] && alone=1
@@ -336,6 +341,10 @@ run_one() {
     [ "$HOUSE_TPS" = 0.01 ] && scene="$(cat "$WORK/scene-$arm" 2>/dev/null)"
     [ -n "$scene" ] || scene_of "$out" >"$WORK/scene-$arm"
     scene_of "$out" >&2
+  fi
+  if [ "$2" = stress ]; then # a montagem da multidão, fora da média: a medida de cada rodada e a mediana no fim
+    mount="$(printf '%s\n' "$out" | sed -n 's/^stress: .* montagem_ms=\([0-9.]*\).*/\1/p' | tail -n 1)"
+    echo "${mount:--}" >>"$WORK/mount-$3"; echo "stress: montagem_ms=${mount:--}" >&2
   fi
   problem="$(round_problem "$2" "$out" "$scene")"
   out="$(parse_measure "$2" "$(printf '%s\n' "$out" | grep -E '^(stress|fps|perf\[[^]]*\]): ' | tail -n 1)")"
@@ -396,6 +405,11 @@ if [ -s "$WORK/scene-cur" ] && [ -s "$WORK/scene-base" ] && ! cmp -s "$WORK/scen
   echo "ATENÇÃO: o motor mudou a cena da casa: base [$(cat "$WORK/scene-base")], atual [$(cat "$WORK/scene-cur")]"
 fi
 
+mount_of() { median_of "$(tr '\n' ' ' <"$WORK/mount-$1" 2>/dev/null)"; }
+mount_note() { # mount_note <cenário>: ", montagem …" só no stress
+  [ "$1" = stress ] || return 0
+  if [ "$COMPARE" = 1 ]; then echo "; montagem $(mount_of base) -> $(mount_of cur) ms"; else echo "; montagem $(mount_of cur) ms"; fi
+}
 worst_of() { printf '%s\n' $1 | grep -v '^-$' | sort -g | tail -n 1; }
 int_of() { [ "$1" = - ] && echo - || printf '%.0f' "$1"; }
 comma() { printf '%s' "${1//./,}"; }
@@ -411,7 +425,7 @@ floor_of() {
 if [ "$COMPARE" = 0 ]; then
   for sc in "${scenarios[@]}"; do
     fl="$(floor_of "$sc")"; case "$fl" in abaixo*) status=1 ;; esac
-    echo "$(label_of "$sc"): mediana $(median_of "$(val "C_$sc")") FPS, p1 $(median_of "$(val "CP_$sc")"), p5 $(median_of "$(val "CF_$sc")"), pior quadro $(worst_of "$(val "CW_$sc")") ms, draws $(int_of "$(median_of "$(val "CD_$sc")")") (${ROUNDS} rodadas; piso: $fl)"
+    echo "$(label_of "$sc"): mediana $(median_of "$(val "C_$sc")") FPS, p1 $(median_of "$(val "CP_$sc")"), p5 $(median_of "$(val "CF_$sc")"), pior quadro $(worst_of "$(val "CW_$sc")") ms, draws $(int_of "$(median_of "$(val "CD_$sc")")") (${ROUNDS} rodadas$(mount_note "$sc"); piso: $fl)"
   done
   case "$status" in 0) echo "PISO: ok (pendências não bloqueiam; regressão: use --compare)" ;; *) echo "PISO: FURADO" ;; esac
   exit "$status"
@@ -441,8 +455,8 @@ for sc in "${scenarios[@]}"; do
   wb="$(worst_of "$(val "BW_$sc")")"; wc="$(worst_of "$(val "CW_$sc")")"
   db="$(int_of "$(median_of "$(val "BD_$sc")")")"; dc="$(int_of "$(median_of "$(val "CD_$sc")")")"
   fl="$(floor_of "$sc")"; case "$fl" in abaixo*) status=1 ;; esac
-  echo "== $(label_of "$sc"): média $mb -> $mc FPS (Δ ${d}%, $below/$n pares abaixo: $verdict); $p1; p5 $(median_of "$(val "CF_$sc")"); pior quadro ${wb:--} -> ${wc:--} ms; draws $db -> $dc; piso: $fl"
-  line="$line $(label_of "$sc") média $(comma "$mb") → $(comma "$mc") FPS ($(comma "$d")%; $verdict), $(comma "$p1"), draws $db → $dc, pior quadro $(comma "${wb:--}") → $(comma "${wc:--}") ms, piso $fl;"
+  echo "== $(label_of "$sc"): média $mb -> $mc FPS (Δ ${d}%, $below/$n pares abaixo: $verdict); $p1; p5 $(median_of "$(val "CF_$sc")"); pior quadro ${wb:--} -> ${wc:--} ms; draws $db -> $dc$(mount_note "$sc"); piso: $fl"
+  line="$line $(label_of "$sc") média $(comma "$mb") → $(comma "$mc") FPS ($(comma "$d")%; $verdict), $(comma "$p1"), draws $db → $dc, pior quadro $(comma "${wb:--}") → $(comma "${wc:--}") ms$(mount_note "$sc"), piso $fl;"
 done
 echo
 echo "Linha para client/godot/docs/desempenho-por-pr.md:"

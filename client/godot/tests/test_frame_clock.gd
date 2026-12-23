@@ -14,8 +14,8 @@ class Printed extends Logger:
 		lines.append(message)
 
 
-## Um jogo de mentira em que cada quadro custa 250 ms de script: 4 FPS.
-func _slow_app() -> Node:
+## Um jogo de mentira em que cada quadro custa `frame_ms` de script (250: 4 FPS) e montar a multidão custa `mount_ms`.
+func _slow_app(frame_ms: int, mount_ms: int) -> Node:
 	var script := GDScript.new()
 	script.source_code = """extends Node
 class People:
@@ -24,13 +24,13 @@ class People:
 	var kind := "City"
 class View:
 	func _rebuild_npcs() -> void:
-		pass
+		OS.delay_msec(%d)
 var banner = null
 var store := People.new()
 var world_view := View.new()
 func _process(_delta: float) -> void:
 	OS.delay_msec(%d)
-""" % FRAME_MS
+""" % [mount_ms, frame_ms]
 	script.reload()
 	var app := Node.new()
 	app.set_script(script)
@@ -38,9 +38,9 @@ func _process(_delta: float) -> void:
 
 
 ## A linha que o passo imprime, a que começa por `prefix`.
-func _line_of(step: String, prefix: String) -> String:
+func _line_of(step: String, prefix: String, frame_ms: int = FRAME_MS, mount_ms: int = 0) -> String:
 	var printed := Printed.new()
-	var app := _slow_app()
+	var app := _slow_app(frame_ms, mount_ms)
 	tree.root.add_child(app)
 	await tree.process_frame
 	OS.add_logger(printed)
@@ -81,3 +81,10 @@ func test_fps_measures_frames_longer_than_the_engine_delta() -> void:
 func test_stress_measures_frames_longer_than_the_engine_delta() -> void:
 	var line := await _line_of("stress:3", "perf[stress]: ")
 	_sees_the_slow_frames(line, _number(line, "avg_fps"), _number(line, "worst_ms"))
+
+
+## A multidão que leva 1,5 s para montar não derruba a média nem some: sai em `montagem_ms`.
+func test_mounting_the_crowd_is_reported_apart_from_the_frames() -> void:
+	var line := await _line_of("stress:3", "perf[stress]: ", 5, 1500)
+	check(_number(line, "montagem_ms") >= 1500.0, "a montagem é dita: " + line)
+	check(_number(line, "worst_ms") > 0.0 and _number(line, "worst_ms") < 1500.0, "e não é um quadro da medida: " + line)
