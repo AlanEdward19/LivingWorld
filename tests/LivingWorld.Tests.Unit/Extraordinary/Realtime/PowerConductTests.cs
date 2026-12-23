@@ -118,6 +118,39 @@ public class PowerConductTests
         Assert.Null(PowerMobility.AirOf(a.World, a.Hero));
     }
 
+    /// <summary>#659: perto da borda, a mira a toda distância cai fora do mapa e o uso a recusa: quem tinha para onde saltar ficava parado diante de quem
+    /// ataca. Em todo chão aberto da borda de onde um salto dentro do mapa afasta mais de 6 m, a pessoa foge.</summary>
+    [Fact]
+    public void Who_flees_near_the_edge_of_the_map_still_leaps()
+    {
+        var a = Of(3, Power("fuga", "\"movement.leap:20:4\""), "fuga", apart: 1, player: false);
+        var (world, map) = (a.World, a.World.Map);
+        a.Fast(0);
+        Assert.True(LivingWorld.Simulation.Extraordinary.Mechanics.LeapMechanic.Leap.TryParse("movement.leap:20:4", out var leap));
+        var rested = a.State;
+        bool Free(CellCoord c) => map.TryGetCell(c, out _) && PowerMobility.ObstacleM(world, c) <= 0;
+        int tried = 0;
+        foreach (var cell in map.Cells.Select(c => c.Coord).Where(c => Math.Min(Math.Min(c.X, c.Y), Math.Min(map.Width - 1 - c.X, map.Height - 1 - c.Y)) is >= 4 and <= 8))
+        {
+            var beside = new CellCoord(cell.X + 1, cell.Y);
+            if (!Free(cell) || !Free(beside)) continue;
+            Place(world, a.Hero, cell);
+            Place(world, a.Other, beside);
+            var (hx, hy) = PlayerCombat.Where(world, a.Hero);
+            if ((int)hx != cell.X || (int)hy != cell.Y) continue;
+            bool canLeap = new[] { (0, -1), (0, 1), (-1, 0) }.Any(d => Enumerable.Range(4, 5).Any(n =>
+                PowerMobility.PlanLeap(world, a.Hero, "fuga", leap, new CellCoord(cell.X + d.Item1 * n, cell.Y + d.Item2 * n)) is { IsSuccess: true, Value.Landing: { } l }
+                && map.TryGetCell(l, out _) && Math.Max(Math.Abs(l.X - cell.X), Math.Abs(l.Y - cell.Y)) >= 5));
+            if (!canLeap) continue;
+            tried++;
+            Assert.True(PowerConduct.Escape(world, a.Ctx, a.Hero, a.Other), $"parado em {cell}");
+            var air = PowerMobility.AirOf(world, a.Hero)!;
+            Assert.True(map.TryGetCell(new CellCoord((int)(air.ToX / FinePose.PerCell), (int)(air.ToY / FinePose.PerCell)), out _));
+            world.UpsertExtraordinaryCarrier(rested);
+        }
+        Assert.True(tried > 50, $"só {tried} lugares");
+    }
+
     [Theory]
     [InlineData("fear:80")]
     [InlineData("awe:80")]
