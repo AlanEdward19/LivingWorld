@@ -187,7 +187,10 @@ public sealed class SimulationHost(WorldHost host)
 
     /// <summary>#600: o mundo passa já ao Δ do ritmo em vigor, sem andar um tick. Quem acaba de entrar num corpo age no passo fino antes do
     /// primeiro tick (o guia aberto segura o relógio): sem isto o primeiro uso de um móvel via o Δ de uma hora de quando não havia ninguém.</summary>
-    public void AdoptRhythm(PlayerService players, Action? beforeRecord = null) => Adopt(host.Current, players, beforeRecord);
+    public void AdoptRhythm(PlayerService players, Action? beforeRecord = null)
+    {
+        if (!host.Current.FineTime) Adopt(host.Current, players, beforeRecord); // já no passo fino, o Δ em vigor fica: quem o troca é o próximo tick
+    }
 
     private RhythmPlan Adopt(WorldState world, PlayerService players, Action? beforeRecord)
     {
