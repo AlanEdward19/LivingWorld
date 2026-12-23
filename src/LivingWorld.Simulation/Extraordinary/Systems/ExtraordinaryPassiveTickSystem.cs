@@ -20,17 +20,21 @@ public sealed class ExtraordinaryPassiveTickSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         if (!world.Extraordinary.Enabled) return;
+        bool any = false;
+        foreach (var descriptor in world.Extraordinary.Descriptors) any |= descriptor.Mode == "Passive";
+        if (!any) return; // nenhum poder deste mundo age sozinho: a hora não lista os poderes de cada portador
 
-        foreach (var (carrierState, npc) in world.LivingCarriers().ToList()) // AD-156: só vivos, ordem de id
+        foreach (var (carrierState, npc) in world.LivingCarriers()) // AD-156: só vivos, ordem de id
         {
             if (!carrierState.IsManifested) continue;
             if (!npc.IsAlive) continue;
 
-            foreach (var powerId in carrierState.PowerIds.OrderBy(id => id, StringComparer.Ordinal))
+            if (carrierState.Runtime?.WeakenedBy is not null) continue; // ADR-0073: perto do que o enfraquece, nada age sozinho
+
+            foreach (var descriptor in LivingWorld.Simulation.Extraordinary.Realtime.PowerEffects.Powers(world, carrierState)) // por id, com os que a forma dá
             {
-                var descriptor = world.Extraordinary.Descriptors.FirstOrDefault(
-                    item => string.Equals(item.Id, powerId, StringComparison.Ordinal));
-                if (descriptor is null || descriptor.Mode != "Passive") continue;
+                string powerId = descriptor.Id;
+                if (descriptor.Mode != "Passive") continue;
                 if (!ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, npc)
                     && !BondMechanic.HasOathEffect(descriptor))
                     continue;
