@@ -139,4 +139,20 @@ public class UseFromAfar600Tests
         Assert.Equal(host.Plan(s.World, s.Service).DeltaMs, s.World.TickDeltaMs);
         Assert.Equal(1, s.Service.Log.Since(0).Count(r => r.Kind == PlayerCommandKind.TickDelta));
     }
+
+    [Fact]
+    public void A_world_already_in_the_fine_step_keeps_its_step_when_someone_enters_a_body()
+    {
+        var s = FarFrom(Uses().First(u => u.Object == "chair").Piece, "meal", interior: true);
+        var host = new SimulationHost(new WorldHost(s.World, s.Clock));
+        Assert.True(s.Service.SetTickDelta(s.World, "admin", 100).IsSuccess); // quem administra escolheu outro Δ fino
+        Assert.True(s.Service.Incarnate(s.World, s.Body.Id, "ana", PossessionMode.Full).IsSuccess);
+        Assert.NotEqual(100, host.Plan(s.World, s.Service).DeltaMs);
+        int orders = s.Service.Log.Count;
+
+        host.AdoptRhythm(s.Service);
+
+        Assert.Equal(100, s.World.TickDeltaMs);
+        Assert.Equal(orders, s.Service.Log.Count); // nenhuma ordem a mais no registro que se repete
+    }
 }
