@@ -82,6 +82,7 @@ public static class DecisionContextBuilder
     private static bool CanEarn(WorldState world, Npc npc) =>
         !world.NeedsRules.Psyche.IncomeNeedNeedsWork || npc.Employer is not null
         || LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is not null
+        || LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, npc.Id.Value) is not null // #179: a cidade o chamou para buscar o material
         || LivingWorld.Simulation.Cities.Streets.SiteWork.OfferFor(world, npc) > 0;
 
     /// <summary>Emoções e lembrança de fome do NPC; nulo quando não há nada que pese (sem alocar). AD-287 (#245): com

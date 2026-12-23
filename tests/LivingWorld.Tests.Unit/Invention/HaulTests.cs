@@ -386,6 +386,31 @@ public class HaulTests
     }
 
     [Fact]
+    public void Freight_for_the_city_from_a_stall_without_workers_is_brought_by_a_resident_the_city_pays()
+    {
+        var (world, seller, buyer, _, resource) = Shops();
+        foreach (var id in seller.Employees.Concat(buyer.Employees).ToList()) world.FindNpc(id)!.Die(world.CurrentDate);
+        var city = world.FindCity(seller.City)!;
+        city.CreditTreasury(new Money(10_000));
+        long stock = city.Stock.GetValueOrDefault(resource);
+        long Coins() => city.Treasury.Amount + seller.Treasury.Amount + world.Npcs.Sum(n => n.Wallet.Amount);
+        long money = Coins();
+        Freight.Request(world, city, null, resource, 5, [seller], city.Treasury);
+        var order = Assert.Single(world.Invention!.FreightOrders!);
+        var carrier = world.FindNpc(new NpcId(order.CarrierId))!;
+        Assert.Null(carrier.Employer); // antes quem não tem emprego
+        long wallet = carrier.Wallet.Amount;
+        for (int leg = 0; leg < 60 && Freight.TargetOf(world, carrier) is { } stop; leg++)
+        {
+            carrier.MoveTo(stop, world.CurrentDate.TotalHours);
+            Freight.OnArrived(world, carrier, stop);
+        }
+        Assert.Equal(stock + 5, city.Stock.GetValueOrDefault(resource));
+        Assert.True(carrier.Wallet.Amount > wallet);
+        Assert.Equal(money, Coins());
+    }
+
+    [Fact]
     public void Freight_without_anyone_to_carry_nothing_arrives()
     {
         var (world, seller, buyer, _, resource) = Shops();

@@ -27,6 +27,8 @@ lidando e passa a quem mora junto. A casa com adultos demais vende a quem não t
 O insumo de uma oficina (ou o material da cidade) só chega se um empregado do comprador, ou de quem vende, for buscar. Ele paga e pega na
 banca, e entrega na volta; no caminho a carga está nas mãos dele e na conta do mundo. Sem portador, nada chega. `Freight: false` volta ao
 insumo que muda de estoque sozinho.
+Para a obra da cidade, a banca sem empregado não para a compra: a cidade chama um morador adulto (antes quem não tem emprego) e paga o
+jornal das horas de ida e volta. Sem isso a serraria sem gente não vendia, e sem vender não chamava gente (4 de 20 sementes contra 20).
 
 ## Desgaste
 Cada viagem gasta da vida do veículo t·km ÷ `WearTonKm`, mais no piso áspero. Quem na casa sabe fazer o design (ou alguém da cidade, pago)
@@ -45,7 +47,7 @@ conserta com material e horas; o que o tempo gastou não volta.
 | Pasto 2500 kg/ha, vida 1500 t·km, conserto 30%, ceifa 25% | ordem de grandeza | escolha nossa, dado do cenário |
 
 ## O que fica de fora
-Animação dos animais e furto de animal (issues à parte). A comida comprada não viaja como carga física, só o peso dela.
+Animação dos animais (#816) e furto de animal (#164). A comida comprada não viaja como carga física, só o peso dela.
 
 ## Como medir
 `LW_PROVISION=+cargo+haul` no `demography-report`; `LW_MEASURE_HAUL=1` no `compare-simulation-cost.sh`; linha `invencao meios` do relatório.
