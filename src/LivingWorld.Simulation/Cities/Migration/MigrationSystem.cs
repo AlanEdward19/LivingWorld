@@ -17,8 +17,8 @@ namespace LivingWorld.Simulation.Cities.Migration;
 // Cada fator normalizado em [0,1], score = soma dos pesos * nível:
 //   - Emprego: fração de materializados da cidade com Npc.Employer != null.
 //   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1].
-//   - No destino (#141) os dois são o que a casa acharia ao chegar: contam ela, quem já está a caminho, as vagas abertas e a comida das
-//     oficinas de lá. Antes a cidade vazia valia 1.0 em ambos e quem estava a caminho não contava: na carestia todas as casas iam juntas
+//   - #141: os dois são os da cidade com a casa morando nela, pela mesma conta para ficar e para ir (MigrationOutlook): contam ela, quem
+//     já está a caminho, as vagas do ofício de cada um e a comida das oficinas. Antes a cidade vazia valia 1.0 em ambos e quem estava a caminho não contava: na carestia todas as casas iam juntas
 //     para a vila deserta (157 de 173 pessoas numa estação), a lavoura ficava sem gente e o mundo morria de fome.
 //   - Segurança: nenhuma fonte de dado existe em Foundation — nível sempre neutro 0.5.
 //   - Laços familiares: fração de MotherId/FatherId/Spouse vivos do household que já residem na
@@ -74,6 +74,8 @@ public sealed class MigrationSystem : ISimulationSystem
         // ponytail: cache por CityId dentro do Tick (não por household) — households da mesma
         // cidade não repetem o scan de mapa inteiro; cachear entre ticks só se aparecer no profiling.
         var scarcityCache = new Dictionary<CityId, bool>();
+        var outlook = new MigrationOutlook(world);
+        Dictionary<CityId, int>? emptyHomes = null;
         IReadOnlyList<CellCoord>? probe = null;
         bool IsLandScarce(CityId cityId)
         {
@@ -83,9 +85,9 @@ public sealed class MigrationSystem : ISimulationSystem
             scarcityCache[cityId] = scarce;
             return scarce;
         }
+        bool HasRoof(CityId cityId) => (emptyHomes ??= EmptyHomes(world)).GetValueOrDefault(cityId) > outlook.HomesComingTo(cityId);
 
         SafetyCache? safetyCache = null;
-        Dictionary<CityId, int>? onTheWay = null;
         var grownBounds = new Dictionary<CityId, (long Population, CityBounds Bounds)>();
         foreach (var household in world.Households.OrderBy(h => h.Id.Value).ToList())
         {
@@ -97,26 +99,24 @@ public sealed class MigrationSystem : ISimulationSystem
             // #141: a falta de chão é do mapa inteiro, igual em toda cidade: quem já tem casa não ganha nada em sair dela. Antes, com o
             // mapa cheio, todas as casas mudavam de cidade todo dia (1 260 mudanças por mês em 42 casas) e a vila morria na estrada.
             bool landScarce = household.Dwelling is null && IsLandScarce(currentCity);
-            if (!NeedsMigration(world, rules, household, head, landScarce, activeCities, grownBounds)) continue;
+            if (!NeedsMigration(world, rules, household, head, landScarce, activeCities, grownBounds, outlook)) continue;
+
+            // Sem casa e sem chão para fazer uma em lugar nenhum, só uma casa vazia muda a vida dela: se a cidade não tem nenhuma e outra tem
+            // (além das que esperam quem já está a caminho), ela vai para lá. Sem casa vazia no mapa, compara as cidades como as outras.
+            bool roofElsewhere = landScarce && !HasRoof(currentCity) && activeCities.Any(c => c.Id != currentCity && HasRoof(c.Id));
 
             City? bestCity = null;
-            // Edge case (dynamic-city-growth): mapa sem célula livre em lugar nenhum força o score de
-            // "ficar" pro mínimo teórico, sem afetar o score de nenhuma cidade candidata.
             var safety = safetyCache ??= new SafetyCache();
-            double bestScore = landScarce ? double.NegativeInfinity : ScoreOf(world, rules, household, currentCity, safety, newcomers: 0);
-            onTheWay ??= OnTheWay(world);
-            int mouths = AliveMembers(world, household);
+            double bestScore = roofElsewhere ? double.NegativeInfinity : ScoreOf(world, rules, household, currentCity, safety, outlook);
 
             foreach (var candidate in activeCities)
             {
-                if (candidate.Id == currentCity) continue;
-                double score = ScoreOf(world, rules, household, candidate.Id, safety,
-                    newcomers: onTheWay.GetValueOrDefault(candidate.Id) + mouths);
+                if (candidate.Id == currentCity || (roofElsewhere && !HasRoof(candidate.Id))) continue;
+                double score = ScoreOf(world, rules, household, candidate.Id, safety, outlook);
                 // Hysteresis: a candidate must beat bestScore by more than HysteresisMargin
                 // (relative) to be worth relocating for -- see HysteresisMargin doc above. When
-                // bestScore is double.NegativeInfinity (land-scarce "ficar" case above), the
-                // margin stays NegativeInfinity too, so any finite score still wins unconditionally
-                // (land scarcity must always force relocation, never gated by the margin).
+                // bestScore is double.NegativeInfinity (roof-elsewhere case above), the margin stays
+                // NegativeInfinity too, so any finite score still wins unconditionally.
                 if (score > bestScore * (1 + HysteresisMargin))
                 {
                     bestScore = score;
@@ -127,7 +127,7 @@ public sealed class MigrationSystem : ISimulationSystem
             if (bestCity is null) continue;
 
             household.BeginRelocation(bestCity.Id);
-            onTheWay[bestCity.Id] = onTheWay.GetValueOrDefault(bestCity.Id) + mouths;
+            outlook.SetOut(household, bestCity.Id);
             foreach (var memberId in household.Members)
             {
                 var member = world.FindNpc(memberId);
@@ -140,19 +140,26 @@ public sealed class MigrationSystem : ISimulationSystem
 
     private static int AliveMembers(WorldState world, Household household) => household.Members.Count(id => world.FindNpc(id) is { IsAlive: true });
 
-    /// <summary>Quantas pessoas já estão de mudança para cada cidade.</summary>
-    private static Dictionary<CityId, int> OnTheWay(WorldState world)
+    /// <summary>Casas prontas e sem ninguém, dentro de cada cidade: as que <c>BuildWorks</c> dá a quem está sem casa.</summary>
+    private static Dictionary<CityId, int> EmptyHomes(WorldState world)
     {
-        var coming = new Dictionary<CityId, int>();
-        foreach (var household in world.Households)
-            if (household.PendingRelocationCity is { } destination)
-                coming[destination] = coming.GetValueOrDefault(destination) + AliveMembers(world, household);
-        return coming;
+        var empty = new Dictionary<CityId, int>();
+        var bounds = new Dictionary<CityId, CityBounds>();
+        foreach (var b in world.Buildings)
+        {
+            if (b.Position is not { } at || b.UnderWork is not null || !CityOccupancy.IsDwelling(world, b.BuildingTypeId)) continue;
+            if (world.CityCatalog.BuildingRecipes.TryGetValue(b.BuildingTypeId, out var recipe) && recipe.Lodging is not null) continue;
+            if (world.HouseholdsIn(b.Id).Any(h => !h.IsEmpty) || world.FindActiveCity(b.City) is not { } city) continue;
+            if (!bounds.TryGetValue(city.Id, out var limits))
+                bounds[city.Id] = limits = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
+            if (limits.Contains(at)) empty[city.Id] = empty.GetValueOrDefault(city.Id) + 1;
+        }
+        return empty;
     }
 
     private static bool NeedsMigration(
         WorldState world, CityRules rules, Household household, Npc head, bool landScarce,
-        IReadOnlyList<City> activeCities, Dictionary<CityId, (long Population, CityBounds Bounds)> grownBounds)
+        IReadOnlyList<City> activeCities, Dictionary<CityId, (long Population, CityBounds Bounds)> grownBounds, MigrationOutlook outlook)
     {
         if (landScarce || household.IsHomeless)
             return true;
@@ -160,7 +167,7 @@ public sealed class MigrationSystem : ISimulationSystem
         long aliveMembers = AliveMembers(world, household);
         double minimumFood = aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
         bool householdLacksFood = world.EconomyRules.FoodIn(household.Stock) < minimumFood;
-        bool cityLacksFood = FoodLevel(world, head.City) < 1.0 - rules.FoodShortageThreshold / 100.0;
+        bool cityLacksFood = outlook.PantryLevel(head.City) < 1.0 - rules.FoodShortageThreshold / 100.0;
         if (householdLacksFood && cityLacksFood)
             return true;
 
@@ -194,9 +201,9 @@ public sealed class MigrationSystem : ISimulationSystem
             && workplace.Employees.Count < workplace.MaxVacancies);
     }
 
-    private static double ScoreOf(WorldState world, CityRules rules, Household household, CityId cityId, SafetyCache safety, int newcomers) =>
-        rules.MigrationEmploymentWeight * EmploymentLevel(world, cityId, newcomers)
-        + rules.MigrationFoodWeight * FoodLevel(world, cityId, newcomers)
+    private static double ScoreOf(WorldState world, CityRules rules, Household household, CityId cityId, SafetyCache safety, MigrationOutlook outlook) =>
+        rules.MigrationEmploymentWeight * outlook.EmploymentLevel(cityId, household)
+        + rules.MigrationFoodWeight * outlook.FoodLevel(cityId, household)
         + rules.MigrationSecurityWeight * SecurityLevel(world, household, cityId, safety) // ver SPEC_DEVIATION acima
         + rules.MigrationFamilyTiesWeight * FamilyTiesLevel(world, household, cityId);
 
@@ -251,36 +258,6 @@ public sealed class MigrationSystem : ISimulationSystem
         double fear = Math.Clamp(crimes * streets.RegardPerCrime / Math.Max(1, members.Count)
             + Quarter.HouseholdAversion(world, members, city, known.Bounds) * known.DenseShare, 0, 1);
         return 0.5 * (1 - fear);
-    }
-
-    /// <summary>Parte dos moradores com trabalho; com <paramref name="newcomers"/> &gt; 0, a que haveria depois de eles chegarem e
-    /// tomarem as vagas abertas.</summary>
-    private static double EmploymentLevel(WorldState world, CityId cityId, int newcomers)
-    {
-        int people = 0, employed = 0, openings = 0;
-        foreach (var npc in world.AliveNpcIndex.Alive)
-        {
-            if (npc.City != cityId) continue;
-            people++;
-            if (npc.Employer is not null) employed++;
-        }
-        if (people + newcomers == 0) return 1.0;
-        if (newcomers > 0)
-            foreach (var workplace in world.Workplaces)
-                if (workplace.City == cityId && !workplace.Closed) openings += Math.Max(0, workplace.MaxVacancies - workplace.Employees.Count);
-        return (employed + Math.Min(openings, newcomers)) / (double)(people + newcomers);
-    }
-
-    /// <summary>Rações por morador nas despensas da cidade (até 1); com <paramref name="newcomers"/> &gt; 0, contando com eles e com a
-    /// comida guardada nas oficinas de lá.</summary>
-    private static double FoodLevel(WorldState world, CityId cityId, int newcomers = 0)
-    {
-        long population = CityPopulationQuery.Population(world, cityId) + newcomers;
-        if (population <= 0) return 1.0;
-        var economy = world.EconomyRules;
-        long food = world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock));
-        if (newcomers > 0) food += world.Workplaces.Where(w => w.City == cityId).Sum(w => economy.FoodIn(w.Stock));
-        return Math.Min(1.0, food / (double)population);
     }
 
     private static double FamilyTiesLevel(WorldState world, Household household, CityId cityId)
