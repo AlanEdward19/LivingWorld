@@ -96,9 +96,12 @@ public static class ExtraordinaryInvocationEngine
                 WorldEventKind.ExtraordinaryEffectApplied, $"{prefix}{effect.Token}", source, priorId);
         }
         PowerUseCounter.RecordSuccessfulUse(world, invocation.CarrierId);
+        if (world.Multiverse is { Requests.Count: > 0 } && plan.Costs.Count > 0) // #690: o hospedeiro pode recusar a travessia: o que ela custou vai com o pedido
+            world.TouchMultiverse().Charged(invocation.CarrierId, invocation.PowerId, [.. plan.Costs.Select(c => c.Token)]);
         if (PowerEffects.Find(world, invocation.PowerId) is { } used)
             PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
-                PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell));
+                PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell),
+                paid: plan.Costs.Any(cost => EnergyCostMechanic.Spend.TryParse(cost.Token, out var spent) && spent.Amount > 0));
         if (invocation.Origin == ExtraordinaryInvocationOrigin.Authored && PowerEffects.Find(world, invocation.PowerId) is { Manifestations.Count: > 0 } shown
             && world.FindNpc(invocation.CarrierId) is { IsAlive: true } user) PowerWitness.Shown(world, ctx, user, shown);
         if (plan.Resolution == ResolutionResult.PartialSuccess)
@@ -106,6 +109,14 @@ public static class ExtraordinaryInvocationEngine
 
         return Result<ExtraordinaryInvocationResult>.Ok(new ExtraordinaryInvocationResult(
             invocation.InvocationId, plan.Resolution, plan.Costs.Count, plan.Effects.Count));
+    }
+
+    /// <summary>#690: devolve a <paramref name="carrier"/> o que um poder cobrou por algo que nem chegou a ser tentado
+    /// (<paramref name="costs"/>: as declarações pagas, já na medida cobrada).</summary>
+    public static void Refund(WorldState world, TickContext ctx, Npc carrier, IReadOnlyList<string> costs)
+    {
+        foreach (string cost in costs)
+            (ExtraordinaryMechanicRegistry.Default.Resolve(cost) as ExtraordinaryMechanic)?.RefundCost(world, ctx, carrier, cost);
     }
 
     private static Result<InvocationPlan> Prepare(
