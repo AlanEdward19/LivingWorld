@@ -84,16 +84,44 @@ public class WellTests
         Assert.Null(on.Ground!.Wells);
         Assert.DoesNotContain("\"Wells\":[", WorldSnapshot.Serialize(on));
         Assert.DoesNotContain(onSink.Events, e => e.Kind == WorldEventKind.BuildWorkStarted && e.Payload.Contains("|poco|"));
-        Assert.Equal(WithoutRule(off), WithoutRule(on)); // tudo igual menos o texto da própria regra no retrato
+        Assert.Equal(WithoutRule(off, 0), WithoutRule(on, 1)); // tudo igual menos o texto da própria regra no retrato
+    }
+
+    /// <summary>Épica #687: o mundo gravado antes do poço (sem a regra no JSON) reabre com o mesmo hash, e nele a regra fica desligada.</summary>
+    [Fact]
+    public void A_world_saved_before_the_wells_reopens_with_the_same_hash_and_the_rule_off()
+    {
+        var (world, clock, _) = Village();
+        clock.Run(world, 24 * 40);
+        var (removed, same, reopened) = SavedBefore.Reopen(world, "Wells");
+        Assert.Equal(1, removed);
+        Assert.True(same);
+        Assert.Null(reopened.StreetRules.Wells);
+        Assert.NotNull(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).StreetRules.Wells); // o gravado com ela a mantém
+    }
+
+    /// <summary>O cenário que escreve só parte de <c>Streets</c> continua com o poço ligado; <c>null</c> o desliga.</summary>
+    [Fact]
+    public void A_scenario_with_part_of_the_street_rules_keeps_the_wells()
+    {
+        Assert.NotNull(Load("{\"ClearAroundBuildingsCells\": 4}").Wells);
+        Assert.Null(Load("{\"Wells\": null}").Wells);
+
+        static StreetRules Load(string streets)
+        {
+            var root = System.Text.Json.Nodes.JsonNode.Parse(LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
+            root["CityLayout"]!["Streets"] = System.Text.Json.Nodes.JsonNode.Parse(streets);
+            return LivingWorld.Simulation.Cities.CityScenarioLoader.Load(root.ToJsonString()).Value!.Rules.EffectiveLayout().Streets;
+        }
     }
 
     /// <summary>O retrato sem o bloco <c>Wells</c> das regras de rua (a regra viaja no retrato, então o hash inteiro muda só por ele).</summary>
-    private static string WithoutRule(WorldState world)
+    private static string WithoutRule(WorldState world, int rules)
     {
         var root = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
         int removed = 0;
         Strip(root);
-        Assert.Equal(1, removed);
+        Assert.Equal(rules, removed);
         return root.ToJsonString();
 
         void Strip(System.Text.Json.Nodes.JsonNode? node)

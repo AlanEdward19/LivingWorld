@@ -142,8 +142,20 @@ public static class CityScenarioLoader
         }
         // AD-173: "CityLayout" opcional (ruas e lotes); sem ele, o padrão ligado.
         if (root["CityLayout"] is not JsonObject layoutNode) return Result<CityRules>.Ok(rules);
-        var layout = layoutNode.Deserialize<CityLayoutRules>();
+        var layout = OverDefaultStreets(layoutNode).Deserialize<CityLayoutRules>();
         return Result<CityRules>.Ok(layout is null ? rules : rules with { Layout = layout });
+    }
+
+    /// <summary>O cenário que declara só parte de <c>Streets</c> herda o resto do padrão, inclusive as regras em bloco, que no mundo gravado sem elas
+    /// ficam desligadas (<see cref="StreetRules.Default"/>). Escrever <c>null</c> numa delas a desliga.</summary>
+    private static JsonObject OverDefaultStreets(JsonObject layout)
+    {
+        if (layout["Streets"] is not JsonObject authored) return layout;
+        var streets = JsonSerializer.SerializeToNode(StreetRules.Default)!.AsObject();
+        foreach (var (key, value) in authored) streets[key] = value?.DeepClone();
+        var whole = layout.DeepClone().AsObject();
+        whole["Streets"] = streets;
+        return whole;
     }
 
     private static Result<CityCatalog> ParseCatalog(JsonObject root)

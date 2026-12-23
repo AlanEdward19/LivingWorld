@@ -82,5 +82,6 @@ public sealed record WellRules
 public sealed partial record StreetRules
 {
     /// <summary>#194: poço e chafariz como obra decidida; nulo (<c>LW_194=off</c>): só a água da natureza, como antes.</summary>
-    public WellRules? Wells { get; init; } = WellRules.Default;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WellRules? Wells { get; init; }
 }
