@@ -98,11 +98,14 @@ public static class CityStreets
     }
 
     /// <summary>Passagens (porta → rua) de todos os prédios da cidade, do mesmo chão que decide a colocação.</summary>
-    internal static HashSet<CellCoord> PassagesOf(WorldState world, City city)
+    internal static HashSet<CellCoord> PassagesOf(WorldState world, City city) => GroundOf(world, city).Passages;
+
+    /// <summary>O chão da cidade com todos os prédios de agora: plantas, passagens e quintais. Só para ler.</summary>
+    internal static CityGround GroundOf(WorldState world, City city)
     {
         long population = Queries.CityPopulationQuery.Population(world, city.Id);
         var (bounds, _) = LivingWorld.Domain.Cities.Spatial.SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
-        return CityOccupancy.GroundOfCity(world, city, bounds, new BuildingId(long.MaxValue)).Passages;
+        return CityOccupancy.GroundOfCity(world, city, bounds, new BuildingId(long.MaxValue));
     }
 
     /// <summary>O lote de um prédio (AD-173): quintal de trás, passagem da porta até a rua e a célula de rua da frente.</summary>

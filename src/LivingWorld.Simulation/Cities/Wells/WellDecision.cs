@@ -88,10 +88,11 @@ internal static class WellDecision
     {
         var uses = UsesOf(world, city.Id);
         if (uses.Count == 0) return null;
-        var best = Public(world, city, uses);
+        var ground = new WellGround(world);
+        var best = Public(world, city, uses, ground);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         foreach (var use in uses)
-            if (Private(world, city, bounds, use) is { } plan && (best is null || plan.Net > best.Value.Net)) best = plan;
+            if (Private(world, city, ground, bounds, use) is { } plan && (best is null || plan.Net > best.Value.Net)) best = plan;
         return best;
     }
 
@@ -100,14 +101,14 @@ internal static class WellDecision
     /// <summary>O poço no quintal desta casa, se ela tem quintal, não tem poço nem outra obra, e o que ele dá paga a obra (as horas dela contam
     /// pelo valor da hora: quem cava o próprio poço deixa de fazer outra coisa). Ele dá as horas que ninguém mais gasta na água e a água limpa
     /// em casa, pelo mesmo peso que a sujeira do lugar tem quando a família escolhe onde morar (<c>BuildWorks.QuarterYearly</c>).</summary>
-    public static WellPlan? Private(WorldState world, City city, LivingWorld.Domain.Cities.Spatial.CityBounds bounds, WaterUse use)
+    public static WellPlan? Private(WorldState world, City city, WellGround ground, LivingWorld.Domain.Cities.Spatial.CityBounds bounds, WaterUse use)
     {
         var rules = world.StreetRules.Wells!;
         if (use.Source.Own || use.Home.Dwelling is not { } dwelling || WellSources.OfBuilding(world, dwelling.Value) is not null) return null;
         if (!BuildWorks.CanOrder(world, use.Home)) return null; // só crianças em casa: ninguém encomenda
         double saved = use.TripsPerYear * (use.HoursPerTrip - rules.WellDrawHours);
         foreach (var other in world.Ground!.Builds) if (other.Household == use.Home.Id.Value) return null;
-        if (world.FindBuilding(dwelling) is not { UnderWork: null } house || YardCell(world, house) is not { } cell) return null;
+        if (world.FindBuilding(dwelling) is not { UnderWork: null } house || YardCell(ground, house) is not { } cell) return null;
         var members = new List<Npc>();
         bool adult = false;
         foreach (var id in use.Home.Members)
@@ -126,38 +127,29 @@ internal static class WellDecision
         return net > 0 ? new WellPlan(WellKind.Well, cell, use.Home, depth, hours, material, saved, cost, net) : null;
     }
 
-    /// <summary>A célula do quintal mais longe da parede (menos sujeira de casa), livre de água e dentro do mapa; nula sem quintal.</summary>
-    private static CellCoord? YardCell(WorldState world, Building house)
+    /// <summary>A célula do quintal mais longe da parede (menos sujeira de casa), livre (<see cref="WellGround.Free"/>) e só deste quintal; nula
+    /// se não há nenhuma.</summary>
+    private static CellCoord? YardCell(WellGround ground, Building house)
     {
         if (house.Position is not { } origin || house.CroftCells is not { } croft || croft <= 0) return null;
-        var footprint = BuildingFootprintGenerator.Generate(house);
-        var cells = footprint.Select(c => c.Cell).ToArray();
-        var (_, facing) = LotGeometry.DoorOf(footprint);
+        var walls = BuildingFootprintGenerator.Generate(house).Select(c => new CellCoord(origin.X + c.Cell.X, origin.Y + c.Cell.Y)).ToArray();
         CellCoord? best = null;
         int far = -1;
-        foreach (var c in LotGeometry.CroftOf(cells, cells.ToHashSet(), facing, croft))
+        foreach (var at in WellGround.CroftOf(house, origin, croft))
         {
-            var at = new CellCoord(origin.X + c.X, origin.Y + c.Y);
-            if (!Free(world, at)) continue;
+            if (!ground.Free(at, yards: 1)) continue;
             int d = int.MaxValue;
-            foreach (var wall in cells) d = Math.Min(d, Math.Abs(wall.X - c.X) + Math.Abs(wall.Y - c.Y));
+            foreach (var wall in walls) d = Math.Min(d, Math.Abs(wall.X - at.X) + Math.Abs(wall.Y - at.Y));
             if (d > far || (d == far && best is { } b && (at.Y < b.Y || (at.Y == b.Y && at.X < b.X)))) { best = at; far = d; }
         }
         return best;
-    }
-
-    private static bool Free(WorldState world, CellCoord cell)
-    {
-        if (!world.Map.TryGetCell(cell, out var ground) || ground.HasWater) return false;
-        var state = StreetRoutes.StateOf(world);
-        return state.Owner[cell.Y * state.W + cell.X] == 0 && WellSources.At(world, cell) is null;
     }
 
     // ---------------------------------------------------------------- o da cidade
 
     /// <summary>O poço ou o chafariz da cidade: o lugar, entre os que ficam perto de quem mais gasta com água, que mais tempo poupa a todos; o
     /// tesouro tem de poder pagar. O chafariz (água da nascente por cano) quando a técnica dá e ele vale mais que o poço.</summary>
-    public static WellPlan? Public(WorldState world, City city, List<WaterUse> uses)
+    public static WellPlan? Public(WorldState world, City city, List<WaterUse> uses, WellGround? ground = null)
     {
         var rules = world.StreetRules.Wells!;
         var fetching = uses.Where(u => !u.Source.Own).ToList();
@@ -165,9 +157,10 @@ internal static class WellDecision
         double upper = 0;
         foreach (var u in fetching) upper += u.HoursPerYear;
         if (Worth(world, upper) <= CostOf(world, (long)rules.BaseDepthM * rules.HoursPerMeter, 0)) return null; // nem poupando tudo pagaria
+        ground ??= new WellGround(world);
         WellPlan? best = null;
         bool pipes = WellTechnique.KnowsPipes(world, city.Id);
-        foreach (var cell in Spots(world, city, fetching))
+        foreach (var cell in Spots(world, city, ground, fetching))
         {
             Consider(WellKind.Well, cell);
             if (pipes) Consider(WellKind.Fountain, cell);
@@ -208,18 +201,9 @@ internal static class WellDecision
     }
 
     /// <summary>Lugares livres à beira da rua perto das casas que mais gastam com água, um por casa, das que mais gastam para as que menos.</summary>
-    private static List<CellCoord> Spots(WorldState world, City city, List<WaterUse> fetching)
+    private static List<CellCoord> Spots(WorldState world, City city, WellGround ground, List<WaterUse> fetching)
     {
         var network = CityStreets.Of(world, city);
-        var crofts = new HashSet<CellCoord>();
-        foreach (var b in world.Buildings)
-            if (b.City == city.Id && b.Position is { } origin && b.CroftCells is > 0 and var croft)
-            {
-                var footprint = BuildingFootprintGenerator.Generate(b);
-                var cells = footprint.Select(c => c.Cell).ToArray();
-                foreach (var c in LotGeometry.CroftOf(cells, cells.ToHashSet(), LotGeometry.DoorOf(footprint).Facing, croft))
-                    crofts.Add(new CellCoord(origin.X + c.X, origin.Y + c.Y));
-            }
         var spots = new List<CellCoord>();
         int step = Math.Max(1, fetching.Count / PublicSpots);
         var ordered = fetching.OrderByDescending(u => u.HoursPerYear).ThenBy(u => u.Home.Id.Value).ToList();
@@ -235,7 +219,7 @@ internal static class WellDecision
                     {
                         if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                         var at = new CellCoord(from.X + dx, from.Y + dy);
-                        if (network.Contains(at) || crofts.Contains(at) || !Free(world, at) || !BesideStreet(network, at)) continue;
+                        if (!BesideStreet(network, at) || !ground.Free(at, yards: 0)) continue;
                         if (!spots.Contains(at)) spots.Add(at);
                         return;
                     }

@@ -140,6 +140,9 @@ internal sealed class StreetRouteState
     public int[] Prev = [];
     public int[] Seen = [];
     public int Stamp;
+    /// <summary>#194: as células dos poços de pé (fora da rede de caminhos) e a versão deles já lida.</summary>
+    public int[] Wells = [];
+    public long WellVersion;
     /// <summary>AD-185: quantas vezes as rotas guardadas foram jogadas fora (o carimbo dos caches derivados de rota).</summary>
     public long RouteVersion;
     /// <summary>AD-187, diagnóstico: rotas calculadas (não achadas no cache) desde que o estado nasceu.</summary>
@@ -362,7 +365,8 @@ public static class StreetRoutes
         double fordPerCell = world.InventionOn ? world.Map.Cost.Base * world.InventionRules!.FordExtraCellsPm / 1000.0 : 0;
         var state = world.RouteState;
         if (state is not null && ReferenceEquals(state.Map, world.Map) && state.ObstacleTick == ground.ObstacleTick
-            && state.SurfaceVersion == ground.SurfaceVersion && state.FordPerCell == fordPerCell && ReferenceEquals(state.Rules, rules))
+            && state.SurfaceVersion == ground.SurfaceVersion && state.FordPerCell == fordPerCell && ReferenceEquals(state.Rules, rules)
+            && state.WellVersion == ground.WellVersion)
         {
             if (state.BuildingsSeen == world.Buildings.Count) return state;
             // prédio novo depois do carimbo não muda nada (só vira obstáculo na virada do mês); um com data até o carimbo, sim
@@ -377,6 +381,13 @@ public static class StreetRoutes
         bool fresh = state is null || !ReferenceEquals(state.Map, world.Map);
         if (fresh) state = NewState(world.Map);
         bool surfaces = state!.SurfaceVersion != ground.SurfaceVersion || !ReferenceEquals(state.Rules, rules);
+        if (state.WellVersion != ground.WellVersion || fresh)
+        {
+            // #194: ninguém anda por cima de um poço; a rede só é refeita quando um nasce ou some (secar ou mudar de regra não muda o chão)
+            int[] wells = ground.Wells is { Count: > 0 } list ? [.. list.Select(w => w.Y * state.W + w.X)] : [];
+            surfaces |= !wells.AsSpan().SequenceEqual(state.Wells);
+            (state.Wells, state.WellVersion) = (wells, ground.WellVersion);
+        }
         state.Rules = rules;
         bool obstaclesChanged = false;
         if (state.ObstacleTick != ground.ObstacleTick || state.BuildingsSeen != world.Buildings.Count)
@@ -522,15 +533,15 @@ public static class StreetRoutes
     {
         var rules = state.Rules;
         ClearLegs(state);
-        state.AnyNet = false;
         var surfaces = ground.Surfaces;
         for (int i = 0; i < state.Factor.Length; i++)
         {
             var surface = (GroundSurface)surfaces[i];
             state.Factor[i] = FactorOf(rules, surface);
             state.Net[i] = surface != GroundSurface.None;
-            state.AnyNet |= state.Net[i];
         }
+        foreach (int well in state.Wells) (state.Net[well], state.Factor[well]) = (false, 1);
+        state.AnyNet = Array.IndexOf(state.Net, true) >= 0;
         Array.Fill(state.Entry, -1);
         if (!state.AnyNet) return;
         var dist = state.G;
