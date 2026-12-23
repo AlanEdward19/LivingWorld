@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Spatial;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
@@ -430,7 +431,7 @@ public class BehaviorDecisionSystemTests
         world.AddNpcMemory(
             npc.Id, MemoryCategory.Social, "foi traído por X na colheita", importance: 90, originTick: 1,
             participants: [npc.Id], location: npc.CurrentLocation,
-            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold);
+            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold, kind: KnowledgeKind.Betrayal);
 
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         SimulationWakeTestHelper.Wake(world, npc);
@@ -451,7 +452,7 @@ public class BehaviorDecisionSystemTests
         world.AddNpcMemory(
             npc.Id, MemoryCategory.Social, "foi traído por X na colheita", importance: 90, originTick: 1,
             participants: [npc.Id], location: npc.CurrentLocation,
-            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold);
+            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold, kind: KnowledgeKind.Betrayal);
 
         new BehaviorDecisionSystem().Tick(world, ctx);
 
@@ -469,8 +470,8 @@ public class BehaviorDecisionSystemTests
             new NeedsSnapshot(20, 100, 100, 100),
             new BodySnapshot(1.7, 68, 28, 1, 1),
             null,
-            [new NpcMemory(1, new NpcId(1), MemoryCategory.Social, "threat nearby", 90, 1, Array.Empty<NpcId>(), new CellCoord(0, 0))],
-            Array.Empty<string>(),
+            [new Knowledge(KnowledgeKind.Danger, Place: new CellCoord(0, 0), Importance: 90, Tick: 1)],
+            Array.Empty<Knowledge>(),
             Array.Empty<RelationshipFact>(),
             [opp],
             Neutral,
@@ -491,16 +492,14 @@ public class BehaviorDecisionSystemTests
             "throwing-power", MechanicToken: null!, null, 0m, 0.0, "Guaranteed");
         var good = new PowerOpportunity(
             "good-power", "npc.teleport:elsewhere", null, 0m, 0.1, "Guaranteed");
-        var memory = new NpcMemory(
-            1, new NpcId(1), MemoryCategory.Social, "threat nearby", 90, 1,
-            Array.Empty<NpcId>(), new CellCoord(0, 0));
+        var memory = new Knowledge(KnowledgeKind.Danger, Place: new CellCoord(0, 0), Importance: 90, Tick: 1);
         var ctx = new DecisionContext(
             new NpcId(1), 0,
             new NeedsSnapshot(20, 100, 100, 100),
             new BodySnapshot(1.7, 68, 28, 1, 1),
             null,
             [memory],
-            Array.Empty<string>(),
+            Array.Empty<Knowledge>(),
             Array.Empty<RelationshipFact>(),
             [throwing, good],
             Neutral,
@@ -538,8 +537,8 @@ public class BehaviorDecisionSystemTests
             new NeedsSnapshot(15, 100, 100, 100),
             new BodySnapshot(1.7, 68, 28, 1, 1),
             null,
-            Array.Empty<NpcMemory>(),
-            Array.Empty<string>(),
+            Array.Empty<Knowledge>(),
+            Array.Empty<Knowledge>(),
             Array.Empty<RelationshipFact>(),
             [throwing],
             Neutral,
