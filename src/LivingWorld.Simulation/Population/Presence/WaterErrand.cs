@@ -193,10 +193,9 @@ internal static class WaterErrand
     /// há como (a ida acaba).</summary>
     internal static bool TakeLoad(WorldState world, Npc npc, Encounter e, long now)
     {
-        if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } own) { world.EncounterBook.Remove(e); return false; }
+        var (way, units, source) = PlanLoad(world, npc, e);
         var water = WaterFetch.Water(world);
-        long units = Math.Min(e.Units, WaterFetch.RoomForWater(world, npc, own));
-        if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && here.HasWater)
+        if (way == LoadWay.FromSource)
         {
             WaterFetch.DrinkHere(world, npc, now);
             if (units <= 0) { world.EncounterBook.Remove(e); return false; }
@@ -205,17 +204,40 @@ internal static class WaterErrand
             SetOut(world, npc, e, EncounterStage.Carrying, Encounters.PlaceOf(world, e), now);
             return true;
         }
-        if (WaterFetch.NearHome(world, npc, own) && Math.Min(units, Spare(world, own)) is > 0 and var fromPantry && own.Withdraw(water, fromPantry).IsSuccess)
+        if (way == LoadWay.FromPantry)
         {
-            world.Invention!.Carry(npc.Id.Value, water.Id, (int)fromPantry);
+            world.FindHousehold(npc.Household!.Value)!.Withdraw(water, units);
+            world.Invention!.Carry(npc.Id.Value, water.Id, (int)units);
             SetOut(world, npc, e, EncounterStage.Carrying, Encounters.PlaceOf(world, e), now);
             return true;
         }
-        if (e.Stage == EncounterStage.Fetching) return true; // a caminho da fonte
-        if (WaterFetch.SourceFor(world, own.Location) is not { } source) { world.EncounterBook.Remove(e); return false; }
-        (e.SourceX, e.SourceY) = (source.Cell.X, source.Cell.Y);
-        SetOut(world, npc, e, EncounterStage.Fetching, source.Cell, now);
+        if (way == LoadWay.OnTheWay) return true;
+        if (way == LoadWay.None) { world.EncounterBook.Remove(e); return false; }
+        (e.SourceX, e.SourceY) = (source.X, source.Y);
+        SetOut(world, npc, e, EncounterStage.Fetching, source, now);
         return true;
+    }
+
+    /// <summary>#841: para onde a ida levaria a pessoa se começasse agora; nulo = não há como. Só leitura.</summary>
+    internal static CellCoord? WouldHeadTo(WorldState world, Npc npc, Encounter e) => PlanLoad(world, npc, e) switch
+    {
+        (LoadWay.FromSource, > 0, _) or (LoadWay.FromPantry, _, _) => Encounters.PlaceOf(world, e),
+        (LoadWay.OnTheWay, _, _) => new CellCoord(e.SourceX, e.SourceY),
+        (LoadWay.ToSource, _, var source) => source,
+        _ => null,
+    };
+
+    private enum LoadWay : byte { None, FromSource, FromPantry, OnTheWay, ToSource }
+
+    /// <summary>De onde sai a água desta ida. Só leitura: quem pega é <see cref="TakeLoad"/>.</summary>
+    private static (LoadWay Way, long Units, CellCoord Source) PlanLoad(WorldState world, Npc npc, Encounter e)
+    {
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } own) return default;
+        long units = Math.Min(e.Units, WaterFetch.RoomForWater(world, npc, own));
+        if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && here.HasWater) return (LoadWay.FromSource, units, default);
+        if (WaterFetch.NearHome(world, npc, own) && Math.Min(units, Spare(world, own)) is > 0 and var fromPantry) return (LoadWay.FromPantry, fromPantry, default);
+        if (e.Stage == EncounterStage.Fetching) return (LoadWay.OnTheWay, 0, default); // a caminho da fonte
+        return WaterFetch.SourceFor(world, own.Location) is { } source ? (LoadWay.ToSource, 0, source.Cell) : default;
     }
 
     /// <summary>O encontro: a água passa das mãos de quem trouxe para a casa (com alguém dela ali para receber) ou para quem está de cama; quem
