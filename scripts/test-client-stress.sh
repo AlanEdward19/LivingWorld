@@ -90,7 +90,13 @@ class Api(http.server.BaseHTTPRequestHandler):
         self.answer(200, "%s %s %d %d" % (engine, state["world"], state["hours"], state["running"]))
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8")
-        if self.path == "/worlds/create": state.update(hours=0, world=body.rsplit('"periodId": "', 1)[1].split('"')[0])
+        if self.path == "/worlds/create":
+            # como a API de verdade: a biblioteca de mundos fica ao lado do banco e a mesma semente dá o mesmo id de mundo
+            period = body.rsplit('"periodId": "', 1)[1].split('"')[0]
+            saved = os.path.join(os.path.dirname(os.environ["ConnectionStrings__World"].split("=", 1)[1]), period + ".owner")
+            if os.path.exists(saved) and open(saved, encoding="utf-8").read() != str(os.getpid()): return self.answer(500)
+            with open(saved, "w", encoding="utf-8", newline="\n") as f: f.write(str(os.getpid()))
+            state.update(hours=0, world=period)
         elif self.headers.get("X-Admin-Token") != os.environ["ADMIN_TOKEN"]: return self.answer(403)
         elif self.path == "/simulation/step": state["hours"] += 1
         elif self.path in ("/simulation/resume", "/simulation/pause"): state["running"] = int(self.path.endswith("resume"))

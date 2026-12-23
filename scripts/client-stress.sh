@@ -188,7 +188,8 @@ for arm in $ARMS; do
     (cd "$tree" && dotnet build src/LivingWorld.Api -c Release -o "$dir" -v q -nologo) >"$WORK/build-$arm.log" 2>&1 ||
       { cat "$WORK/build-$arm.log" >&2; echo "build da API falhou ($arm)" >&2; exit 3; }
   fi
-  ADMIN_TOKEN="$STRESS_ADMIN" ConnectionStrings__World="Data Source=$(native "$WORK/stress-$arm.db")" TICK_LOOP_ENABLED=true \
+  mkdir -p "$WORK/data-$arm" # uma pasta por API: os mundos criados ficam ao lado do banco, e a mesma semente dá o mesmo id de mundo nos dois braços
+  ADMIN_TOKEN="$STRESS_ADMIN" ConnectionStrings__World="Data Source=$(native "$WORK/data-$arm/stress.db")" TICK_LOOP_ENABLED=true \
     dotnet "$dir/LivingWorld.Api.dll" --urls "$url" >"$WORK/api-$arm.log" 2>&1 &
   API_PIDS="$API_PIDS $!"
   eval "API_$arm=\$url"
