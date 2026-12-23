@@ -116,14 +116,16 @@ public static class BuildWorks
 
     internal static string TypeOf(BuildWork work) => work.Kind switch { BuildKind.House => "casa", BuildKind.Repair => "reparo", _ => "oficina" };
 
-    private static bool OwnerGone(WorldState world, BuildWork work)
+    /// <summary>Ninguém responde pela obra. O reparo o idoso também encomenda: ele mora ali e paga.</summary>
+    internal static bool OwnerGone(WorldState world, BuildWork work)
     {
         if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
             return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (world.FindHousehold(new HouseholdId(work.Household)) is not { IsEmpty: false } home) return true;
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && IsAdult(world, npc)) return false;
+            if (world.FindNpc(id) is { IsAlive: true } npc && (IsAdult(world, npc)
+                || (work.Kind == BuildKind.Repair && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder))) return false;
         return true;
     }
 

@@ -18,9 +18,8 @@ internal static class RepairWorks
             var (household, owner) = OwnerOf(world, building);
             int pm = building.DamagePm;
             long hours = HoursOf(world, pm);
-            BuildWorks.Register(world, ctx, new BuildWork
+            var work = new BuildWork
             {
-                Id = world.Ground.NextWorkId++,
                 City = city.Id.Value,
                 Kind = BuildKind.Repair,
                 Building = building.Id.Value,
@@ -33,7 +32,10 @@ internal static class RepairWorks
                 RepairPm = pm,
                 StartTick = ctx.CurrentTick,
                 LastProgressTick = ctx.CurrentTick,
-            }, $"{household}|{hours}|0|0");
+            };
+            if (BuildWorks.OwnerGone(world, work)) continue; // casa só de crianças: espera alguém que possa encomendar, sem abrir e desfazer todo dia
+            work.Id = world.Ground.NextWorkId++;
+            BuildWorks.Register(world, ctx, work, $"{household}|{hours}|0|0");
         }
     }
 
