@@ -197,6 +197,7 @@ public static class PlayerEndpoints
         });
 
         app.MapPlayerHomeEndpoints(gateway, tokens, policy); // #264: modo comprar e construir (leitura)
+        app.MapPlayerPowerEndpoints(gateway, tokens, policy); // ADR-0073: poderes, energia e formas
         app.MapPlayerGoalsEndpoints(gateway, tokens, policy); // #235: metas, habilidades e diário (só leitura)
 
         // AD-197e: a pessoa presa, vista por quem a possui (posse plena); 404 fora dela
@@ -277,7 +278,7 @@ public static class PlayerEndpoints
         return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : null;
     }
 
-    private static IResult Run(HttpContext http, PlayerSessionTokens tokens, bool authRequired, string? claimed, PlayerCommandGateway gateway,
+    internal static IResult Run(HttpContext http, PlayerSessionTokens tokens, bool authRequired, string? claimed, PlayerCommandGateway gateway,
         PlayerCommandRequest command)
     {
         string? playerId;

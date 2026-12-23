@@ -2,6 +2,7 @@ extends Node3D
 ## Um NPC em 3D: corpo articulado procedural (placeholder estilizado) com animação por pose.
 ## Movimento e pose seguem o que o servidor projeta; nada aqui decide comportamento.
 
+const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const Anim := preload("res://Scenes/animation_catalog.gd")
@@ -992,7 +993,8 @@ func _refresh_label() -> void:
 	if _label == null and not (_selected or _hovered):
 		return
 	var label := _get_label()
-	label.text = ("%s\n%s" % [display_name, label_text]) if display_name != "" else label_text
+	var shown: String = Registry.unnamed.get(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
+	label.text = ("%s\n%s" % [shown, label_text]) if shown != "" else label_text
 	label.visible = (_selected or _hovered) and not is_self and not labels_muted and not _card
 
 
@@ -1230,7 +1232,8 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 	if walk != null and walk.same(cells, start, arrival):
 		return true
 	var next = RouteWalk.new()
-	if not next.setup(cells, start, arrival, position, heights):
+	var via: PackedVector3Array = walk.tail_to(cells) if walk != null and cells.size() > 1 else PackedVector3Array() # #838: acaba a perna de antes; em linha reta cortava as paredes
+	if not next.setup(cells, start, arrival, position, heights, via):
 		walk = null
 		return false
 	walk = next
