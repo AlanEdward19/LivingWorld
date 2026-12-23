@@ -68,7 +68,8 @@ public sealed class NatalitySystem : ISimulationSystem
             double chance = fertility.FemaleCycleFecundability(motherAge, SterilityDraw(world, mother))
                 * fertility.MaleFertility.At(fatherAge)
                 * AttributeMechanic.FertilityMultiplier(world, mother)
-                * AttributeMechanic.FertilityMultiplier(world, partner);
+                * AttributeMechanic.FertilityMultiplier(world, partner)
+                * LivingWorld.Simulation.Cosmos.Strangers.Fertility(world, mother, partner); // #697: outra espécie
             if (chance > 0 && hormones)
                 chance *= (Endocrine.IsPubertal(world, partner, now) ? 1.0 : 0.0)
                     * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, partner)
@@ -144,7 +145,8 @@ public sealed class NatalitySystem : ISimulationSystem
         double motherAge = (now - mother.BirthDate.TotalHours) / (double)hoursPerYear;
         double fatherAge = (now - father.BirthDate.TotalHours) / (double)hoursPerYear;
         double chance = fertility.FemaleCycleFecundability(motherAge, SterilityDraw(world, mother)) * fertility.MaleFertility.At(fatherAge)
-            * AttributeMechanic.FertilityMultiplier(world, mother) * AttributeMechanic.FertilityMultiplier(world, father) * singleActShare;
+            * AttributeMechanic.FertilityMultiplier(world, mother) * AttributeMechanic.FertilityMultiplier(world, father) * singleActShare
+            * LivingWorld.Simulation.Cosmos.Strangers.Fertility(world, mother, father);
         if (chance > 0 && fertility.Endocrine.Enabled)
             chance *= (Endocrine.IsPubertal(world, mother, now) && Endocrine.IsPubertal(world, father, now) ? 1.0 : 0.0)
                 * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, father);
@@ -463,6 +465,7 @@ public sealed class NatalitySystem : ISimulationSystem
                 brainRules, mother.Brain, father?.Brain, ctx.StreamFor("brain", babyId.Value), familyRules.PersonalityHeritability));
         if (world.BodyRules.Disorders.Enabled) // AD-139: um alelo de cada pai, com mutação nova rara
             baby.SetGenome(Genome.Inherit(world, mother, father, ctx.StreamFor("genome", babyId.Value)));
+        LivingWorld.Simulation.Cosmos.Strangers.OnBirth(world, babyId, mother, father); // #697: antes do corpo, que lê de onde vem a linhagem
         // AD-134: tamanho de recém-nascido (menor se prematuro) e estatura herdada dos dois pais
         LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeNewborn(world, baby, mother, father);
 

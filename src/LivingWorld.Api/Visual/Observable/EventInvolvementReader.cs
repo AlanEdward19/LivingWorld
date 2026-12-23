@@ -7,11 +7,12 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Api.Visual.Observable;
 
 /// <summary>Lê os envolvidos de um evento do payload que o motor já grava (formato documentado em <see cref="WorldEventKind"/>).
-/// Só leitura; evento sem formato conhecido cai no primeiro campo numérico como sujeito (o mesmo critério da posição).</summary>
+/// Só leitura; evento sem leitura própria aqui traz a primeira pessoa que o motor vê nele (<c>EventPeople</c>), ou ninguém.</summary>
 public static class EventInvolvementReader
 {
     public static EventInvolved Read(WorldState world, WorldEvent evt)
     {
+        if (LivingWorld.Simulation.History.SignificanceCalculator.IsOfNature(evt.SourceSystem)) return new(); // #898: o número é do bicho ou da planta, não de gente
         var f = evt.Payload.Split('|');
         long? L(int i) => i < f.Length && long.TryParse(f[i], out long v) && v >= 0 ? v : null;
         string? S(int i) => i < f.Length && f[i].Length > 0 ? f[i] : null;
@@ -80,7 +81,7 @@ public static class EventInvolvementReader
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
-            _ => new(SubjectId: L(0)),
+            _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
     }
 
@@ -106,6 +107,8 @@ public static class EventInvolvementReader
                 or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded => (3, 4),
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
+            WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu
+            WorldEventKind.RelicFell => (2, 3),
             _ => (-1, -1),
         };
         return ix >= 0 && f.Length > iy && int.TryParse(f[ix], out int x) && int.TryParse(f[iy], out int y) ? new CellCoord(x, y) : null;
