@@ -4,8 +4,10 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Founding;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Books;
+using LivingWorld.Simulation.History.Causality;
 using LivingWorld.Simulation.History.Queries;
 using LivingWorld.Simulation.History.Trajectory;
 using LivingWorld.Simulation.Observation;
@@ -56,8 +58,12 @@ public class SocietyTrajectoryTests
 
         public void Found() => Founders.Record(World, new TickContext(World, World.Rng, World.Scheduler, Log), Daughter, Mother, Founder, "lugar");
 
-        public IReadOnlyList<SocietyMilestone> Of(City city, IReadOnlyList<WorldYearSample>? series = null) =>
+        public IReadOnlyList<SocietyMilestone> All(City city, IReadOnlyList<WorldYearSample>? series = null) =>
             SocietyTrajectoryQuery.Of(World, city.Id, Log.Events, Engine, series).Value!;
+
+        /// <summary>Só o que veio do log: a filha desta história nasce sem evento, e o marco dela tem teste próprio.</summary>
+        public IReadOnlyList<SocietyMilestone> Of(City city, IReadOnlyList<WorldYearSample>? series = null) =>
+            All(city, series).Where(m => m.EventId is not null).ToList();
     }
 
     private static Story FoundedStarvedAndLeft(out long starvation)
@@ -85,6 +91,38 @@ public class SocietyTrajectoryTests
         Assert.Equal(["EmploymentSystem", "NpcDeath", "emigration"], left.Systems);
         Assert.True(left.ChainComplete);
         Assert.Equal([SocietyMilestones.DaughterFounded, SocietyMilestones.Arrival], s.Of(s.Mother).Select(m => m.Kind));
+    }
+
+    /// <summary>Um dos sistemas que fundam cidade não grava o evento: a cidade ainda assim diz como surgiu, uma vez só, e a mãe também.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Every_daughter_city_tells_its_founding_with_or_without_the_event(bool told)
+    {
+        var s = new Story();
+        s.World.AddCity(new City(s.World.NextCityId(), ScenarioRunner.DefaultVillageLocation, 50, s.Daughter.Id, AggregatePopulationPool.Empty)); // neta
+        if (told) s.Found();
+        s.Log1(s.Year, WorldEventKind.Starvation, $"7|fome|{s.Daughter.Id.Value}");
+
+        var daughter = s.All(s.Daughter);
+        Assert.Equal([SocietyMilestones.Founded, SocietyMilestones.DaughterFounded, SocietyMilestones.Famine], daughter.Select(m => m.Kind));
+        Assert.Equal((s.Daughter.FoundedAtTick, (Guid?)s.Mother.Id.Value, told), (daughter[0].FirstTick, daughter[0].OtherCity, daughter[0].EventId is not null));
+        Assert.Equal((50L, false), (daughter[1].FirstTick, daughter[1].ChainComplete));
+        var mother = Assert.Single(s.All(s.Mother));
+        Assert.Equal((SocietyMilestones.DaughterFounded, (Guid?)s.Daughter.Id.Value), (mother.Kind, mother.OtherCity));
+    }
+
+    /// <summary>O caso real: a filha que `SettlementFoundingSystem` cria sai, hoje, sem evento no log.</summary>
+    [Fact]
+    public void The_daughter_the_engine_founds_in_silence_has_its_founding()
+    {
+        var s = new Story();
+        var known = s.World.Cities.Select(c => c.Id).ToHashSet();
+        new SettlementFoundingSystem().HandleEvent(s.World, new TickContext(s.World, s.World.Rng, s.World.Scheduler, s.Log),
+            new ScheduledEvent(0, 0, SettlementFoundingSystem.SystemName, s.Mother.Id.Value.ToString()));
+
+        var born = Assert.Single(s.World.Cities, c => !known.Contains(c.Id));
+        Assert.Equal((SocietyMilestones.Founded, (Guid?)s.Mother.Id.Value), Assert.Single(s.All(born)) is var m ? (m.Kind, m.OtherCity) : default);
     }
 
     [Fact]
@@ -129,6 +167,12 @@ public class SocietyTrajectoryTests
         Assert.Equal(40, famine.Before!["population"]);
         Assert.Equal(30, famine.After!["population"]);
 
+        // Dois anos de fome: o depois é o da primeira amostra a partir do fim dela, e a amostra do próprio tick do começo não é "antes".
+        s.Log1(s.Year * 3, WorldEventKind.Starvation, $"8|fome|{s.Daughter.Id.Value}");
+        s.Log1(s.Year * 3 + 5, WorldEventKind.Starvation, $"9|fome|{s.Daughter.Id.Value}");
+        var longer = Assert.Single(s.Of(s.Daughter, [Year(1, 50), new(2, s.Year * 2 + 5, new Dictionary<string, double>(), Year(2, 45).Cities), Year(3, 30), Year(4, 20)]));
+        Assert.Equal((50, 20), (longer.Before!["population"], longer.After!["population"]));
+
         var bare = Assert.Single(s.Of(s.Daughter));
         Assert.Null(bare.Before);
         Assert.Null(bare.After);
@@ -171,6 +215,23 @@ public class SocietyTrajectoryTests
         var famine = Assert.Single(s.Of(s.Daughter));
         Assert.Empty(famine.Causes);
         Assert.False(famine.ChainComplete);
+    }
+
+    [Fact]
+    public void A_chain_stops_at_the_limit_and_when_it_turns_back_on_itself()
+    {
+        WorldEvent Link(long id, long? cause) => new(id, WorldEventKind.Fired, "7|1", id, cause, "teste");
+        var log = new[] { Link(1, null), Link(2, 1), Link(3, 2), Link(8, 9), Link(9, 8) }.ToDictionary(e => e.EventId);
+        void Check(long id, int depth, long[] expected, bool whole)
+        {
+            var (causes, complete) = CausalProvenance.ChainOf(log, log[id], depth);
+            Assert.Equal(expected, causes.Select(c => c.EventId));
+            Assert.Equal(whole, complete);
+        }
+
+        Check(3, 2, [2, 1], true);
+        Check(3, 1, [2], false);
+        Check(8, 50, [9], false);
     }
 
     [Fact]
@@ -290,6 +351,15 @@ public class SocietyTrajectoryTests
     }
 
     [Fact]
+    public void A_city_whose_people_are_only_a_count_is_alive()
+    {
+        var s = new Story();
+        var counted = new City(s.World.NextCityId(), ScenarioRunner.DefaultVillageLocation, 9, s.Mother.Id, new AggregatePopulationPool(3, 0, 0));
+        s.World.AddCity(counted);
+        Assert.Null(SocietyLegacyQuery.Of(s.World, counted.Id, [], Engine).Value);
+    }
+
+    [Fact]
     public void Descendants_are_counted_through_dead_who_already_left_the_world()
     {
         long founder = 9_001, child = 9_002;
@@ -334,12 +404,14 @@ public class SocietyTrajectoryTests
         s.World.AddTechnology(Tech(1, s.Daughter.Id, s.Daughter.Id, ghost.Id, s.Mother.Id));
         s.World.AddTechnology(Tech(2, s.Mother.Id, s.Mother.Id)); // só segundo o log a filha a usou
         s.World.AddTechnology(Tech(3, s.Mother.Id, s.Mother.Id)); // nunca foi dela
-        s.Log1(5, WorldEventKind.TechnologyAdopted, $"{s.Daughter.Id.Value}|{s.Founder.Culture.Id}|2.0");
+        s.World.AddTechnology(Tech(4, s.Mother.Id, s.Mother.Id, s.Daughter.Id)); // só segundo o mundo
+        long other = s.Log1(4, WorldEventKind.TechnologyDiscovered, $"{s.Mother.Id.Value}|{s.Founder.Culture.Id}|2.0");
+        s.Log1(5, WorldEventKind.TechnologyAdopted, $"{s.Daughter.Id.Value}|{s.Founder.Culture.Id}|2.0", other); // a causa não é a fusão
 
         var legacy = SocietyLegacyQuery.Of(s.World, s.Daughter.Id, s.Log.Events, Engine).Value!;
         Assert.Null(Assert.Single(legacy.Daughters).LivesOnIn);
-        Assert.Equal([("1.0", true), ("2.0", false)], legacy.Technologies.Select(t => (t.Key, t.FromHere)));
-        Assert.All(legacy.Technologies, t => Assert.Equal([s.Mother.Id.Value], t.UsedBy));
+        Assert.Equal([("1.0", true), ("2.0", false), ("4.0", false)], legacy.Technologies.Select(t => (t.Key, t.FromHere)));
+        Assert.All(legacy.Technologies, t => { Assert.Equal([s.Mother.Id.Value], t.UsedBy); Assert.False(t.PassedToHeir); });
         Assert.NotNull(SocietyLegacyQuery.Of(s.World, ghost.Id, [], Engine).Value);
 
         s.World.MergeCityInto(s.Daughter, ghost);
@@ -398,10 +470,11 @@ public class SocietyTrajectoryTests
         s.Log1(50, WorldEventKind.AsteroidImpact, "1|9|2|3"); // antes de ela existir
         s.Log1(150, WorldEventKind.GridFailure, "2|9|6");
         s.World.MergeCityInto(late, s.Mother);
+        s.Log1(200, WorldEventKind.GridFailure, "2|9|6"); // no mesmo tick em que é absorvida: ainda viveu
         s.Log1(200, WorldEventKind.CityMerged, $"{late.Id.Value}|{s.Mother.Id.Value}");
         s.Log1(250, WorldEventKind.AsteroidImpact, "3|9|2|3"); // depois de absorvida
-        Assert.Equal([SocietyMilestones.GridFailure, SocietyMilestones.MergedInto], s.Of(late).Select(m => m.Kind));
-        Assert.Equal(4, s.Of(s.Mother).Count);
+        Assert.Equal([SocietyMilestones.GridFailure, SocietyMilestones.GridFailure, SocietyMilestones.MergedInto], s.Of(late).Select(m => m.Kind));
+        Assert.Equal(5, s.Of(s.Mother).Count);
         s.Log.Events.RemoveAll(e => e.Kind == WorldEventKind.CityMerged);
         Assert.Empty(s.Of(late)); // sem a data da fusão no log, não se afirma o que ela viveu
     }

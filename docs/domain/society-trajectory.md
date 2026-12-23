@@ -17,13 +17,16 @@ Fato que ninguém da cidade conta não aparece na terceira, mesmo que tenha acon
 
 | Marco | Evento | Forma |
 |---|---|---|
-| `founded`, `daughter_founded` | `SettlementFounded` | único, na filha e na mãe |
+| `founded`, `daughter_founded` | `SettlementFounded` ou, sem ele, a data e a mãe que a cidade guarda | único, na filha e na mãe |
 | `merged_into`, `absorbed` | `CityMerged` | único, na filha e na mãe |
 | `famine`, `thirst` | `Starvation`, `Dehydration` | episódio |
 | `emigration`, `arrival` | `Emigrated` | episódio, por cidade de destino ou de origem |
 | `outbreak_started`, `outbreak_ended` | `OutbreakStarted`, `OutbreakEnded` | único |
 | `technology_discovered`, `technology_adopted` | os do mesmo nome | único |
 | `sky_impact`, `grid_failure`, `world_ended` | `AsteroidImpact`, `GridFailure`, `WorldEnded` | único, em toda cidade de pé naquele dia |
+
+Nem todo sistema que funda cidade grava o evento. A fundação lida da cidade vem sem `EventId`, sem causas e com `ChainComplete` falso. A vila
+que já existia quando o mundo começou não foi fundada por ninguém e não tem o marco.
 
 **Episódio**: enquanto houver um evento por ano, sem pular ano, é o mesmo marco, com a contagem e o primeiro e o último tick.
 
