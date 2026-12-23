@@ -409,11 +409,11 @@ public static class SiteWork
     /// <summary>Sem braço bastante: a oferta sobe <see cref="StreetRules.OfferRaisePm"/> por semana, até o teto e até o que quem
     /// encomenda pode pagar pelas horas que faltam. O calçamento não sobe: ele só abriu porque o tempo poupado paga a obra no jornal
     /// do dia (<see cref="PavingDecision"/>); pagar o triplo tirava o ferreiro da forja para assentar cascalho e a metrópole ficava
-    /// sem ferramenta (medido: seed 7, 20 anos, de 507 para 227 moradores).</summary>
+    /// sem ferramenta (medido: seed 7, 20 anos, de 507 para 227 moradores). O poço (#194) abre pela mesma conta, então também não sobe.</summary>
     private static void Raise(WorldState world, TickContext ctx, WorkSite site)
     {
         var rules = world.StreetRules;
-        if (!rules.WageBidding || site.Paving is not null) return;
+        if (!rules.WageBidding || site.Paving is not null || site.Build is { IsWater: true }) return;
         long now = ctx.CurrentTick, week = (long)world.Calendar.DaysPerWeek * world.Calendar.HoursPerDay; // AD-293: a semana do calendário
         long last = site.LastRaiseTick;
         if (last > 0 && now - last < week) return;

@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
-using LivingWorld.Simulation.Cities.Layout;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Tests.Shared.Cities;
