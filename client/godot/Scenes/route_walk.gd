@@ -32,6 +32,7 @@ var start_offset := Vector3.ZERO
 var done := false
 const ARRIVE := 1.2 ## #653: em quantas células do fim o boneco vai da rota para o lugar dele na célula
 var arriving := 0.0 ## 0 longe do fim, 1 na chegada
+var done_at := INF ## #1129: o tick em que se viu a chegada: dali em diante o ponto não muda e `step` não refaz a conta; INF de novo quando a hora ou o passo da rota mudam
 var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas pontas: chega e sai do lugar exato)
 var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
@@ -51,7 +52,11 @@ var _last_tick := INF
 var own := false ## #653: a perna nasceu no cliente (`npc_renderer._go`: da entrada ao posto), na hora do desenho: a hora do motor não diz nada dela
 var _walked := 0.0 ## #653: quanto já andou (unidades), no último `step`
 var waiting := false ## #653: de pé onde está: espera a vez atrás de quem sai junto (`leave_after`) ou quem está no vão (`stand`)
-var from_tick := 0.0 ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
+var from_tick := 0.0: ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
+	set(value):
+		if value != from_tick:
+			from_tick = value
+			done_at = INF # #1129: a rota andou no tempo: a chegada vista antes já não vale
 
 
 ## Monta a caminhada; false se não dá para andar (menos de duas células ou chegada antes da saída). `via`: por onde o boneco ainda passa
@@ -104,6 +109,7 @@ func hold(now: float) -> void:
 func leave_after(ahead: RefCounted, gap: float) -> void:
 	if pace > ahead.pace and cells[cells.size() - 1] == ahead.cells[ahead.cells.size() - 1]:
 		pace = ahead.pace
+		done_at = INF
 	from_tick = maxf(from_tick, ahead.from_tick + gap / minf(ahead.pace, pace))
 
 
@@ -118,6 +124,8 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
+	if done and tick >= done_at:
+		return
 	if lane != lane_goal:
 		lane = move_toward(lane, lane_goal, maxf(tick - _last_tick, 0.0) * 3600.0 * LANE_MPS / Grid.cell_meters)
 	var passed := tick - maxf(_last_tick, from_tick)
@@ -151,6 +159,7 @@ func step(tick: float) -> void:
 	arriving = clampf(1.0 - (total - d) / ARRIVE, 0.0, 1.0)
 	_walked = d
 	done = d >= total
+	done_at = tick if done else INF
 
 
 ## #660 (AD-418): o lado da faixa no ponto `d` do trecho `i`: o do trecho, misturado com o do vizinho perto da esquina (metade a metade nela).
@@ -191,6 +200,7 @@ func stand(hours: float) -> void:
 ## #653: o relógio voltou e esta pessoa vai com ele: o trecho em que está é procurado de novo desde o começo.
 func rewind() -> void:
 	cursor = 0
+	done_at = INF
 	from_tick += early # estava adiantada porque alguém a via: sai de novo na hora do motor
 	early = 0.0
 

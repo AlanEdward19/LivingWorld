@@ -39,7 +39,12 @@ const CLOSE_M := 0.3 ## #638: dois corpos a menos disto (m, no chão) estão um 
 const CLOSE_S := 2.0 ## #638: ... e colados por mais que isto (s de vídeo) é defeito
 const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd") ## #598: o plano perto da câmera dentro de parede
 
-static var pace := 1.0 ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
+const ReelPace := preload("res://Scenes/dev/reel_pace.gd")
+static var pace: float: ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
+	get:
+		return ReelPace.pace
+	set(value):
+		ReelPace.pace = value
 static var pacer: Node
 static var asked_period := "" ## #670: o que o `period:` pediu; o `createplay` confere
 static var watch: Node

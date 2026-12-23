@@ -96,6 +96,9 @@ public sealed record BuildingVisual(
     /// <summary>AD-184: obra em curso neste lote (canteiro): o prédio ainda não existe, ninguém mora nem trabalha nele. Nulo = pronto.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Simulation.Cities.Works.WorkView? Work { get; init; }
+    /// <summary>#195: esta é a casa de quem fundou a cidade (id da pessoa). Ausente nas outras.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? HouseOfFounderId { get; init; }
     /// <summary>ADR-0073: quanto da estrutura está destruído, em milésimos (0 = inteiro, e o campo não vai).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int DamagePm { get; init; }

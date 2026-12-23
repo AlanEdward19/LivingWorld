@@ -101,7 +101,7 @@ public class CareBeforeLeaving508Tests
             (i % 2 == 0 ? with : without)[k] = Square(seeds[k % n], r =>
             {
                 if (i % 2 != 0) WithoutWorth(r);
-                if (k >= n) SandboxFixtures.WithoutMealsOut349(r);
+                if (k >= n) SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)); // #304: o mundo em que foi medido também não inventava
                 SandboxFixtures.WithoutFoodKinds505(r);
             });
         });

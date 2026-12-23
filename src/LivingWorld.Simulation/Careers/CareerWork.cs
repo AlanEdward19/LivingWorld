@@ -316,7 +316,7 @@ public static class CareerWork
         if (def.OnSite) return GoOnSite(world, npc); // #285: o posto é no bairro: o corpo vai a pé, não some
         long day = DayOf(world, nowMs);
         var (start, end) = Shift(world, level, day);
-        long commute = CommuteMsOf(world, npc, def, job.Employer);
+        long commute = LivingWorld.Simulation.Objects.Making.Commute(world, npc, CommuteMsOf(world, npc, def, job.Employer), end, nowMs); // #304: no veículo que a casa tem, ou a pé
         long arrive = Math.Max(start, nowMs + commute);
         long late = arrive - start;
         double lateFraction = Math.Clamp(late / (double)(end - start), 0, 1);
