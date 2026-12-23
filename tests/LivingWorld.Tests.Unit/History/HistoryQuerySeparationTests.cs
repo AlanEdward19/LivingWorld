@@ -1,6 +1,7 @@
 namespace LivingWorld.Tests.Unit.History;
 
 /// <summary>Fase 10, T16: separação estrutural Verdade/Crença (HIST-17).</summary>
+[Collection("HistoryQuerySeparation")] // a mutação desliga uma chave estática que o outro teste lê: nunca ao mesmo tempo
 public class HistoryQuerySeparationTests
 {
     [Fact]
