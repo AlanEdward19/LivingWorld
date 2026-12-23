@@ -158,10 +158,16 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         var resolved = Resolve(world, npc, powerIds);
         world.UpsertExtraordinaryCarrier(resolved);
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
+        LogAcquired(world, ctx, npc, resolved, powerId, origin, causeEventId, resolved.IsManifested && existing?.IsManifested != true);
+    }
+
+    /// <summary>A aquisição entra no registro e, se foi ela que manifestou a pessoa, a cultura responde.</summary>
+    internal static void LogAcquired(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState resolved, string powerId, string origin, long? causeEventId, bool manifests)
+    {
         long acquiredId = ctx.LogEvent(
             WorldEventKind.ExtraordinaryAcquired, $"{npc.Id.Value}|{powerId}|{origin}",
             sourceSystem: SystemName, causeEventId: causeEventId);
-        if (resolved.IsManifested && existing?.IsManifested != true)
+        if (manifests)
         {
             ctx.LogEvent(
                 WorldEventKind.ExtraordinaryManifested, $"{npc.Id.Value}|{powerId}|condition",
@@ -211,8 +217,16 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         if (world.CarrierOf(npcId) is not { } existing || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal)) return world.CarrierOf(npcId);
         var ids = existing.PowerIds.Where(id => !string.Equals(id, powerId, StringComparison.Ordinal)).ToList();
         ExtraordinaryCarrierState? resolved = ids.Count == 0 ? null : Resolve(world, npc, ids);
-        if (resolved is null) world.RemoveExtraordinaryCarrier(npcId);
-        else world.UpsertExtraordinaryCarrier(resolved);
+        if (resolved is null)
+        {
+            PowerMobility.Land(world, ctx, npc); // sem estado de portador não há queda: quem estava no ar ou num telhado já está na rua
+            world.RemoveExtraordinaryCarrier(npcId);
+        }
+        else
+        {
+            world.UpsertExtraordinaryCarrier(resolved);
+            PowerMobility.CheckHold(world, ctx, npc, hourly: false); // o que o segurava foi embora: desce já
+        }
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.ExtraordinaryRevoked, $"{npcId.Value}|{powerId}|{why}", sourceSystem: SystemName);
         return resolved;

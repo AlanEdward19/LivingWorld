@@ -599,6 +599,8 @@ func _process(delta: float) -> void:
 		_player_view_effects()
 	elif not _eye_hidden.is_empty() or _marked != -1:
 		_player_view_effects()
+	else:
+		_cover_followed()
 	if time_label != null and day_cycle != null:
 		_update_time_label()
 	_update_house_lights()
@@ -616,6 +618,7 @@ func _process(delta: float) -> void:
 		var iso_city: bool = store.kind == "City" and rig.mode == rig.ISO and not rig.build_view and not stage.active
 		world_view.terrain.cut_view(rig.target if iso_city else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
 		world_view.weather.shelter(_open_house_box()) # #540: não chove dentro da casa aberta
+		world_view.weather.set_daylight(day_cycle.daylight())
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
@@ -630,8 +633,8 @@ func _process(delta: float) -> void:
 		follow_label.text = director.label()
 	_hover_clock += delta
 	if _hover_clock >= 0.07:
+		_update_hover(_hover_clock)
 		_hover_clock = 0.0
-		_update_hover()
 
 
 ## #540: a caixa do prédio aberto em foco (vazia fora de casa).
@@ -913,11 +916,11 @@ func hover_held(mouse: Vector2) -> bool:
 	return false
 
 
-func _update_hover() -> void:
+func _update_hover(delta: float) -> void:
 	if player_mode: # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
 		tooltip.visible = false
 		return
-	selection.update_hover()
+	selection.update_hover(delta)
 
 
 ## Clique simples abre a ficha; duplo clique entra (prédio ou cidade).
@@ -2053,6 +2056,24 @@ func _seek_body() -> void:
 	_seeking_body = false
 
 
+## #641: o observador que segue alguém em 3ª pessoa: só as peças entre a câmera e o corpo seguido são recortadas (com a janela e a porta
+## presas nelas), como para quem joga; antes o prédio inteiro esmaecia e as janelas acesas ficavam no ar.
+func _cover_followed() -> void:
+	if world_view == null or world_view.buildings == null or rig == null:
+		return
+	var body: Node3D = rig.following if rig.mode == rig.THIRD and rig.following != null and is_instance_valid(rig.following) else null
+	_cover_body(body)
+
+
+## O recorte entre a câmera e `body` (null = nenhum), igual para quem observa e para quem joga. Com o tempo do quadro: sem ele o tempo mínimo
+## do recorte não vale, e a fachada pisca quando a câmera passa por uma quina.
+func _cover_body(body: Node3D) -> void:
+	if body != null and rig.camera.is_inside_tree():
+		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
+	else:
+		world_view.buildings.clear_cover_segment()
+
+
 func _player_view_effects() -> void:
 	_keep_the_body()
 	_follow_body_scope()
@@ -2104,10 +2125,7 @@ func _player_view_effects() -> void:
 		if rig.mode == rig.FIRST:
 			own.rotation.y = rig.yaw + PI
 		own.running = player_hud.running and own.is_moving()
-	if own != null and not inside and rig.mode == rig.THIRD and rig.camera.is_inside_tree(): # #227: a translucidez só no que fica entre a câmera e o corpo
-		world_view.buildings.set_cover_segment(rig.camera.global_position, own.position + Vector3(0, rig.eye_height() * 0.55, 0))
-	else:
-		world_view.buildings.clear_cover_segment()
+	_cover_body(own if not inside and rig.mode == rig.THIRD else null) # #227: a translucidez só no que fica entre a câmera e o corpo
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo
 		var meters: float = rig.camera.global_position.distance_to(own.global_position) / maxf(Grid.units(1.0), 0.0001) if rig.camera.is_inside_tree() else 0.0
 		own.set_legible(rig.mode == rig.THIRD and not talking and (inside or rig.view_pitch < deg_to_rad(-32.0) or rig.lift > Grid.units(0.5)), meters)
@@ -2127,20 +2145,39 @@ func camera_blockers() -> Array:
 		out.append([-1, stage.interior_view.floor_box(), stage.interior_view.floor_box(), stage.interior_view.wall_boxes(), true, stage.interior_view.room_boxes()])
 	if world_view == null or world_view.buildings == null:
 		return out
+	out.append_array(_near_buildings())
+	return out
+
+
+## #641: a câmera pede os prédios a cada quadro (o braço, a rede de segurança e a translucidez): a lista dos de perto é guardada e só
+## refeita quando um prédio muda (`revision`), a casa em foco muda ou o alvo anda mais que a folga. Antes varria a cidade toda por quadro.
+const NEAR_SLACK_M := 6.0
+var _near_list: Array = []
+var _near_key: Array = []
+
+
+func _near_buildings() -> Array:
 	var near: Vector3 = rig.target
+	var covered: int = stage.covered_building if stage != null and stage.active else -2
+	var slack: float = Grid.units(NEAR_SLACK_M)
+	if _near_key.size() == 3 and int(_near_key[0]) == world_view.buildings.revision and int(_near_key[1]) == covered \
+			and near.distance_to(_near_key[2]) < slack:
+		return _near_list
+	_near_key = [world_view.buildings.revision, covered, near]
+	_near_list = []
 	for id in world_view.buildings.nodes:
-		if stage != null and stage.active and id == stage.covered_building:
+		if id == covered:
 			continue # a casa em foco substitui este prédio
 		var node: Node = world_view.buildings.nodes[id]
 		var box: AABB = node.get_meta("box", AABB())
 		if box.size == Vector3.ZERO:
 			continue
 		var center := box.get_center()
-		var reach: float = rig.third_distance() + box.size.length() * 0.5 + 1.0
+		var reach: float = rig.third_distance() * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
 		if absf(center.x - near.x) > reach or absf(center.z - near.z) > reach:
 			continue
-		out.append([id, box, node.get_meta("shell", box.grow(Grid.units(0.3))), node.get_meta("walls", [])]) # AD-197s: [id, caixa (onde o corpo está), casca (o que a câmera não toca), paredes (AD-197s2)]
-	return out
+		_near_list.append([id, box, node.get_meta("shell", box.grow(Grid.units(0.3))), node.get_meta("walls", [])]) # AD-197s: [id, caixa (onde o corpo está), casca (o que a câmera não toca), paredes (AD-197s2)]
+	return _near_list
 
 
 var side_panel: Control ## AD-197p: inspetor e ficha (lado direito do espectador)

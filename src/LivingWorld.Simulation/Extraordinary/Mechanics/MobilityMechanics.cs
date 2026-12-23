@@ -13,6 +13,9 @@ public readonly record struct PowerLeap(double RangeM, double ApexM);
 /// <summary>Amarra: alcance do fio (m), altura mínima do prédio (m) e velocidade do balanço (m/s).</summary>
 public readonly record struct PowerTether(double RangeM, double MinHeightM, double Mps);
 
+/// <summary>Escalada: velocidade na parede (m/s) e gasto de energia por segundo grudado (no telhado não gasta).</summary>
+public readonly record struct PowerClimb(double Mps, double EnergyPerSecond);
+
 /// <summary>Corrida longa: velocidade (m/s) e gasto de energia por segundo correndo.</summary>
 public readonly record struct PowerSprint(double Mps, double EnergyPerSecond);
 
@@ -107,6 +110,25 @@ public sealed class TetherMechanic : LaunchMechanic
         var parsed = Tether.Parse(declaration);
         return parsed.IsSuccess
             ? Launch(declaration, PowerMobility.PlanTether(ctx.World, ctx.Carrier, ctx.Invocation.PowerId, parsed.Value, ctx.Invocation.TargetCell), ctx)
+            : Result<PreparedMutation?>.Fail(parsed.Error!);
+    }
+}
+
+/// <summary><c>movement.climb:&lt;m/s&gt;[:&lt;energia/s&gt;]</c>: gruda na parede ao lado e sobe por fora, até a altura pedida ou até ficar de pé no telhado; quem o
+/// tem também pousa em telhado, voando ou saltando.</summary>
+public sealed class ClimbMechanic : LaunchMechanic
+{
+    public const string Key = "movement.climb";
+    public override string Prefix => Key;
+    public static readonly ExtraordinaryPrimitive<PowerClimb> Climb = Token(
+        Key, "movement.climb:<m/s>[:<energia/s>]", 1, 1, static n => new PowerClimb(n[0], n[1]));
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Climb];
+
+    public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration)
+    {
+        var parsed = Climb.Parse(declaration);
+        return parsed.IsSuccess
+            ? Launch(declaration, PowerMobility.PlanClimb(ctx.World, ctx.Carrier, ctx.Invocation.PowerId, parsed.Value, ctx.Invocation.TargetCell, ctx.Invocation.TargetHeightM), ctx)
             : Result<PreparedMutation?>.Fail(parsed.Error!);
     }
 }
