@@ -313,8 +313,8 @@ func body_scale() -> float:
 	return scale_of(following)
 
 
-static func scale_of(body: Node3D) -> float:
-	return body.scale.y if body != null and is_instance_valid(body) and body.scale.y > 0.0 else 1.0
+static func scale_of(body) -> float: # sem tipo: o corpo pode já ter sido apagado, e passá-lo a um parâmetro Node3D é erro de script
+	return body.scale.y if is_instance_valid(body) and body.scale.y > 0.0 else 1.0
 
 
 ## #538: do centro da cabeça aos olhos, em unidades da grade, pelo corpo.
@@ -669,7 +669,7 @@ func _spring_arm(delta: float) -> void:
 	var boxes: Array = blockers.call()
 	var eye := target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var cap := third_distance() * third_scale
-	if _indoor and not is_nan(_talk_from) and is_inf(_talk_limit) and is_instance_valid(framing_with) and following != null: # #665
+	if _indoor and not is_nan(_talk_from) and is_inf(_talk_limit) and is_instance_valid(framing_with) and is_instance_valid(following): # #665
 		_solve_talk(eye, boxes)
 	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal, _talk_limit)
 	var now_indoor := bool(plan.get("indoor", false))
