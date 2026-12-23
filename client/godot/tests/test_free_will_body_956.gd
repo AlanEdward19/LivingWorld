@@ -175,16 +175,25 @@ func test_the_figure_never_blinks_when_the_portrait_changes() -> void:
 	world.payload.livingState = {"bodyReach": REACH, "npcs": [person]}
 	var city: Dictionary = O.city()
 	city.payload.livingState.npcs = [person]
-	for portrait in [world, city, world.duplicate(true)]:
-		app.session.on_snapshot(portrait)
-		for frame in 12:
+	city.payload.livingState["bodyReach"] = REACH
+	# toda assinatura traz o corpo, como o servidor (o retrato vazio do molde é o que ele nunca manda)
+	app.stream.transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": world})
+	app.stream.transport.on("GET /visual/subscribe?scope=City", {"status": 200, "body": city})
+	for scope in [["World", ""], ["City", "city-a"], ["World", ""]]:
+		app.enter_scope(scope[0], scope[1]) # sem esperar: os quadros entre o pedido e o retrato também contam
+		var drawn := 0
+		for frame in 240:
 			await tree.process_frame
 			var gone := _sight(app, id)
-			eq(gone, "", "retrato %s, quadro %d: a mesma figura segue à vista" % [app.store.kind, frame])
+			eq(gone, "", "indo para %s, quadro %d (na tela: %s): a mesma figura segue à vista" % [scope[0], frame, app.store.kind])
 			if gone != "":
 				app.queue_free()
 				return
-		eq(String(app.store.npcs.get(BODY, {}).get("power", {}).get("form", "")), "chama", "e a forma veio com o retrato %s" % app.store.kind)
+			drawn += 1 if app.store.kind == scope[0] else 0
+			if drawn >= 12:
+				break
+		check(drawn >= 12, "o retrato %s chegou" % scope[0])
+		eq(String(app.store.npcs.get(BODY, {}).get("power", {}).get("form", "")), "chama", "e a forma veio com ele")
 	app.queue_free()
 
 
