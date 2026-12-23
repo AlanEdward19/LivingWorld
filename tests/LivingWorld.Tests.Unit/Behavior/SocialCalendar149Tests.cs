@@ -231,23 +231,25 @@ public class SocialCalendar149Tests
     [Fact]
     public void More_neighbours_come_to_the_house_on_the_day_that_calls_them()
     {
-        (int Rest, int Common) MostHands(int builders)
+        (int Off, int Common) MostHands(int builders)
         {
-            var (world, clock) = MenuWorlds.Load("cidade-media", 5, root => root["Rhythm"]!["Calendar"] = JsonSerializer.SerializeToNode(new SocialCalendar { Days = [Sunday with { Builders = builders }] }));
-            int rest = 0, common = 0;
+            var (world, clock) = MenuWorlds.Load("cidade-media", 21, root => root["Rhythm"]!["Calendar"]!["Days"]![0]!["Builders"] = builders);
+            int rest = 0, common = 0, works = 0; // vila 21: a obra tem mais de seis dispostos a ajudar
             clock.Run(world, 12);
             for (int d = 0; d < 240; d++, clock.Run(world, 24))
                 foreach (var work in world.Ground!.Builds)
                 {
-                    int family = world.FindHousehold(new HouseholdId(work.Household))!.Members.Count, guests = work.Helpers.Count - family;
+                    works++;
+                    int guests = work.Helpers.Count(h => world.FindNpc(new NpcId(h))?.Household?.Value != work.Household);
                     if (world.Calendar.WeekdayOf(world.CurrentDate.TotalHours / 24) == 6) rest = Math.Max(rest, guests); else common = Math.Max(common, guests);
                 }
+            Assert.True(works > 0, "a cena não tem obra");
             return (rest, common);
         }
 
         int usual = LivingWorld.Domain.Cities.StreetRules.Default.HelpersMax;
-        var called = MostHands(12);
-        Assert.True(called.Rest > usual && called.Common <= usual, $"folga {called.Rest}, dia comum {called.Common}, de sempre {usual}");
-        Assert.True(MostHands(0).Rest <= usual);
+        var called = MostHands(ScenarioRunner.DefaultSocialCalendar.Days[0].Builders);
+        Assert.True(called.Off > usual && called.Common <= usual, $"folga {called.Off}, dia comum {called.Common}, de sempre {usual}");
+        Assert.True(MostHands(0).Off <= usual);
     }
 }
