@@ -1,6 +1,6 @@
-extends HBoxContainer
+extends HFlowContainer
 ## #46: os modelos salvos de um tipo (família, planta, poder ou tipo de prédio): guardar o que se montou com um nome, usar e apagar.
-## O servidor guarda o texto do bloco sem mudar nada; usar um modelo dá o mesmo que montar à mão.
+## O servidor guarda o texto do bloco sem mudar nada; usar um modelo dá o mesmo que montar à mão. Na coluna estreita, o guardar desce de linha.
 
 signal used(block: String) ## o texto do bloco escolhido
 signal said(text: String, good: bool)
@@ -20,9 +20,13 @@ var _asked_to_drop := ""
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("h_separation", 6)
+	add_theme_constant_override("v_separation", 6)
 	pick = OptionButton.new()
 	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick.fit_to_longest_item = false
+	pick.clip_text = true
+	pick.custom_minimum_size.x = 220
 	pick.item_selected.connect(func(_i): _forget_question())
 	add_child(pick)
 	use_button = Kit.button("Usar", self, use)
