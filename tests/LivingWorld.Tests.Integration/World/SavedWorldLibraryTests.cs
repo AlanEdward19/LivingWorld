@@ -62,6 +62,79 @@ public class SavedWorldLibraryTests
         Assert.Equal(named, library.List().Single().Name);
     }
 
+    /// <summary>#156: o save diário do laço congela o mundo na hora e grava depois. O que fica no banco e no catálogo é o mundo da
+    /// hora da gravação, mesmo com ticks no meio; e o nome trocado enquanto ele espera não volta atrás.</summary>
+    [Fact]
+    public void Daily_save_stores_the_world_of_the_boundary_even_when_ticks_run_before_the_commit()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
+        context.Database.Migrate();
+        var repository = new SqliteWorldRepository(context);
+        var sink = new BufferingWorldEventSink();
+        var (world, clock) = ScenarioRunner.Create(1, initialPopulation: 20);
+        new PersistentWorldRunner(repository, BranchId.Root, 24).Snapshot(world, sink);
+        using var library = new SavedWorldLibrary(null, sink);
+        world = library.Initialize(world, repository);
+        clock.Run(world, 24);
+        string atBoundary = WorldSnapshot.CanonicalHash(world);
+
+        library.SaveDaily(world);
+        clock.Run(world, 5);
+        Assert.NotEqual(atBoundary, WorldSnapshot.CanonicalHash(world));
+        Assert.NotEqual(24, library.List().Single().CurrentDate); // o catálogo não anuncia o que ainda não está no banco
+        library.FinishDailySave(wait: true);
+
+        Assert.Equal(24, library.List().Single().CurrentDate);
+        var stored = library.Runner.LoadLatest()!;
+        Assert.Equal(24, stored.CurrentDate.TotalHours);
+        Assert.Equal(atBoundary, WorldSnapshot.CanonicalHash(stored));
+
+        library.SaveDaily(world);
+        library.Rename(library.CurrentId, "Outra Vila", new WorldHost(world, clock));
+        library.FinishDailySave(wait: true);
+        Assert.Equal("Outra Vila", library.List().Single().Name);
+    }
+
+    /// <summary>#156: o banco recusa o save diário na hora de desligar: a falha sobe, mas nenhum banco fica aberto.</summary>
+    [Fact]
+    public void Closing_the_library_closes_the_databases_even_when_the_pending_daily_save_fails()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "lw-saves-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            connection.Open();
+            using var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
+            context.Database.Migrate();
+            var repository = new SqliteWorldRepository(context);
+            var sink = new BufferingWorldEventSink();
+            var (world, clock) = ScenarioRunner.Create(1, initialPopulation: 4);
+            new PersistentWorldRunner(repository, BranchId.Root, 24).Snapshot(world, sink);
+            var library = new SavedWorldLibrary(directory, sink);
+            world = library.Initialize(world, repository);
+            clock.Run(world, 24);
+            library.SaveDaily(world);
+            var stored = library.Repository;
+            using (var other = new SqliteConnection($"Data Source={Path.Combine(directory, $"{library.CurrentId:D}.db")};Pooling=False"))
+            {
+                other.Open();
+                using var drop = other.CreateCommand();
+                drop.CommandText = "DROP TABLE Snapshots";
+                drop.ExecuteNonQuery();
+            }
+
+            Assert.ThrowsAny<Exception>(library.Dispose);
+
+            Assert.Throws<ObjectDisposedException>(() => stored.LoadLatestSnapshot(BranchId.Root));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     [Fact]
     public void Library_lifecycle_preserves_saved_worlds_and_rejects_invalid_transitions_without_http()
     {

@@ -297,7 +297,7 @@ public static class PlayerCombat
     private static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
     {
         if (who.Interior is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
-            || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, who) is not null) return; // ADR-0073: quem voava cai; no meio do arco não há onde pisar
+            || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, who) is { Kind: not LivingWorld.Domain.Extraordinary.PowerAir.Flight }) return; // ADR-0073: quem voava cai; no meio do arco, na parede ou no telhado não há onde pisar
         var threat = Where(world, from);
         static double Sq(double a, double b) => (a - b) * (a - b);
         for (int i = 0; i < cells; i++)
