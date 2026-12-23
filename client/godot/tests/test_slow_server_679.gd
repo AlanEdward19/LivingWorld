@@ -22,6 +22,7 @@ class SlowServer extends RefCounted:
 	var most_in_flight := {"subscribe": 0, "replay": 0}
 	var asked := {"subscribe": 0, "replay": 0}
 	var most_channels := 0
+	var snapshot_read_at := -1 ## o quadro em que o servidor leu o mundo do último snapshot
 
 	func now_ms() -> int:
 		return frame * FRAME_MS
@@ -60,6 +61,7 @@ class SlowServer extends RefCounted:
 		await wait(latency / 2)
 		if what == "subscribe": # o servidor lê o mundo no meio do caminho: a resposta já chega velha
 			answer = {"status": 200, "body": Fx.snapshot(sequence)}
+			snapshot_read_at = frame
 		else:
 			var since := int(path.get_slice("sinceSequence=", 1))
 			var deltas: Array = []
@@ -183,6 +185,79 @@ func test_an_empty_replay_after_a_drop_takes_a_snapshot() -> void:
 	eq(pair[1].filter(func(s): return s[0] is String).size(), 2, "o snapshot de agora entrou")
 	eq(stream.state, "online")
 	eq(server.open_channels().size(), 1)
+
+
+## A queda no meio da recuperação de uma lacuna: o replay emenda, mas ninguém escutava depois dela. Se todos saíram da casa nesse
+## intervalo não vem outro delta que mostre a lacuna, e as pessoas ficariam paradas na tela: vale um snapshot lido depois da queda.
+func test_a_drop_while_the_gap_is_being_replayed_takes_a_snapshot_read_after_it() -> void:
+	var server := SlowServer.new()
+	var pair := _client(server)
+	var stream = pair[0]
+	await _online(stream, server)
+	server.sequence += 1
+	server.publish() # lacuna: o replay saiu
+	for _i in server.latency - 2: # o servidor já leu o que faltava
+		server.step()
+	eq(server.in_flight.replay, 1, "o replay ainda não voltou")
+	_drop_and_settle(server, stream, pair[1])
+
+
+## O mesmo quando a lacuna já virou snapshot: o que estava em voo foi lido antes da queda, então outro é pedido.
+func test_a_drop_while_the_gap_snapshot_is_in_flight_takes_another_one() -> void:
+	var server := SlowServer.new()
+	var pair := _client(server)
+	var stream = pair[0]
+	await _online(stream, server)
+	server.sequence += 50
+	server.log_from = server.sequence # o replay não emenda: vem o snapshot
+	server.publish()
+	while server.in_flight.subscribe == 0:
+		server.step()
+	for _i in server.latency - 2:
+		server.step()
+	eq(server.in_flight.subscribe, 1, "o snapshot ainda não voltou")
+	_drop_and_settle(server, stream, pair[1])
+
+
+func _drop_and_settle(server: SlowServer, stream, applied: Array) -> void:
+	server.open_channels()[0].drop()
+	var fell := server.frame
+	for _i in 400: # nenhum delta: o mundo do escopo ficou quieto
+		server.step()
+	check(server.snapshot_read_at > fell, "snapshot lido depois da queda: leu no quadro %d, caiu no %d" % [server.snapshot_read_at, fell])
+	eq(server.most_in_flight.subscribe, 1, "uma assinatura em voo por vez")
+	eq(server.open_channels().size(), 1, "um canal aberto")
+	eq(stream.state, "online")
+	server.publish()
+	eq(int(stream.cursor.sequence), server.sequence, "e os deltas voltam a entrar")
+	eq(_broken_steps(applied), 0)
+
+
+## O teto da fila: com uma resposta muito lenta chegam mais deltas do que cabem. Sai o mais velho, a memória não cresce, e como o que
+## sobrou já não emenda com o replay entra um snapshot: o mundo da tela termina certo.
+func test_the_deltas_waiting_for_a_very_slow_answer_have_a_ceiling() -> void:
+	var server := SlowServer.new()
+	var pair := _client(server)
+	var stream = pair[0]
+	await _online(stream, server)
+	server.latency = CursorStream.HELD_MAX * 3
+	server.sequence += 1
+	var most := 0
+	for _i in CursorStream.HELD_MAX * 3 - 1:
+		server.publish()
+		server.step()
+		most = maxi(most, stream._held.size())
+	eq(server.in_flight.replay, 1, "o replay ainda não voltou")
+	eq(most, CursorStream.HELD_MAX, "a fila enche e para no teto")
+	eq(int(stream._held[-1].toCursor.sequence), server.sequence, "o mais novo fica")
+	server.latency = 12
+	for _i in 100:
+		server.step()
+	eq(server.asked, {"subscribe": 2, "replay": 1}, "um replay e um snapshot novo")
+	eq(stream._held.size(), 0, "a fila esvazia")
+	eq(int(stream.cursor.sequence), server.sequence, "em dia com o servidor")
+	eq(server.channels.size(), 1, "o canal é o mesmo")
+	eq(_broken_steps(pair[1]), 0)
 
 
 ## Trocar de escopo no meio de uma recuperação abandona a antiga: nada dela entra no escopo novo.

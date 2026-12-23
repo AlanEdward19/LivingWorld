@@ -44,6 +44,7 @@ const PREPARED_KEY := "_prepared"
 var _channel
 var _generation := 0
 var _recovering := false ## #679: há uma recuperação (replay ou snapshot) em curso; os deltas esperam em `_held`
+var _fell := false ## #679: o canal caiu durante a recuperação: o que ela trouxe foi lido antes, então falta um snapshot
 var _held: Array = [] ## deltas que chegaram durante a recuperação, na ordem; o mais velho sai quando passa de HELD_MAX
 const HELD_MAX := 256 ## ~50 s de deltas (o servidor publica no máximo ~5 por segundo)
 const CALM_MS := 10000 ## recuperação que começa antes disto do fim da anterior espera mais que ela (BACKOFF_SECONDS)
@@ -123,6 +124,7 @@ func close() -> void:
 	_generation += 1
 	_close_channel()
 	_recovering = false # a recuperação em curso vê a geração nova e desiste
+	_fell = false
 	_held.clear()
 	state = "idle"
 
@@ -412,6 +414,7 @@ func _apply(envelope: Dictionary) -> void:
 ## espera 1, 2, 4 e 8 s, para um servidor lento ter folga; a primeira lacuna é resolvida na hora.
 func _recover(generation: int, dropped: bool) -> void:
 	_recovering = true
+	_fell = false
 	_streak = _streak + 1 if now_ms.call() - _recovered_at < CALM_MS else 0
 	if dropped or _streak > 0:
 		var delay := _backoff(_streak if dropped else _streak - 1)
@@ -420,12 +423,16 @@ func _recover(generation: int, dropped: bool) -> void:
 		await sleeper.call(delay)
 		if generation != _generation:
 			return
-	var whole: bool = await _replay(generation, dropped)
+	var fell_before := dropped or _fell # caiu durante a espera: o replay ainda não saiu, vale a regra da queda
+	_fell = false
+	var whole: bool = await _replay(generation, fell_before)
 	if generation != _generation:
 		return
-	if not whole or not _apply_all(_held, generation):
-		if generation != _generation:
-			return
+	whole = whole and _apply_all(_held, generation)
+	if generation != _generation:
+		return
+	while not whole or _fell: # no máximo duas voltas: caído, o canal só reabre quando o snapshot entra
+		_fell = false # de agora em diante: o snapshot pedido abaixo é lido depois da queda
 		await _connect(generation)
 		if generation != _generation:
 			return
@@ -435,6 +442,7 @@ func _recover(generation: int, dropped: bool) -> void:
 			_held.clear()
 			return
 		_apply_all(_held, generation) # o que ainda não emenda sai: o próximo delta mostra a lacuna, já com espera
+		whole = true
 	if generation != _generation:
 		return
 	_held.clear()
@@ -476,5 +484,7 @@ func _on_channel_closed(generation: int) -> void:
 	if transport != null and transport.get("closing") == true:
 		state = "idle" # #542: o transporte saiu (o jogo fechou ou voltou ao menu): sem reconexão
 		return
-	if not _recovering: # senão a recuperação em curso abre o canal de novo no fim
+	if _recovering:
+		_fell = true # a recuperação em curso pede um snapshot e abre o canal: sem assinante o servidor não publicou, e nada mostraria a falta
+	else:
 		await _recover(generation, true)
