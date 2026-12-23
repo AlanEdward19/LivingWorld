@@ -542,6 +542,32 @@ public sealed class Afterlife217Tests
         Assert.Contains(guest.Psyche!.Memories, m => m.Kind == LifeEventKind.SawGhost && m.Other == dead.Id.Value);
     }
 
+    /// <summary>O corpo conduzido no térreo só tem a célula (sem interior): na casa ele percebe o fantasma como qualquer um; fora dela, não.</summary>
+    [Fact]
+    public void A_driven_body_inside_the_house_perceives_the_ghost_too()
+    {
+        var arm = Village();
+        var world = arm.World;
+        var (dead, spouse, _) = Family(world);
+        var guest = Stranger(arm, dead, spouse);
+        Give(arm, dead, Lingers);
+        Kill(arm, dead);
+        var building = world.FindBuilding(new BuildingId(world.Afterlife!.HauntingOf(dead.Id.Value)!.Building!.Value))!;
+        Assert.True(PlayerCommands.Incarnate(world, arm.Ctx, guest.Id, "alan", PossessionMode.Full).IsSuccess);
+        if (guest.Interior is not null) guest.ExitBuilding();
+        bool Noticed() => arm.Of(WorldEventKind.GhostNoticed).Any(e => e.Payload.StartsWith($"{guest.Id.Value}|", StringComparison.Ordinal));
+
+        var (_, doorstep) = PlayerGround.DoorOf(building)!.Value;
+        guest.MoveTo(doorstep, arm.Now);
+        Haunting.Appear(world, arm.Ctx, dead.Id.Value);
+        Assert.False(Noticed());
+
+        guest.MoveTo(PlayerGround.DoorOf(building)!.Value.Door, arm.Now);
+        Assert.Null(guest.Interior);
+        Haunting.Appear(world, arm.Ctx, dead.Id.Value);
+        Assert.True(Noticed());
+    }
+
     [Fact]
     public void The_ghost_takes_the_sleep_of_who_sleeps_there()
     {

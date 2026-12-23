@@ -7,6 +7,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Afterlife;
@@ -71,6 +72,8 @@ internal static class Haunting
     {
         if (npc.Interior is { } interior) return interior.Building.Value == haunting.Building;
         var at = npc.CurrentLocation;
+        if (haunting.Building is not null && npc.ControllerId is not null) // o corpo conduzido anda no térreo pela célula, sem interior
+            return PlayerGround.InsideBuilding(world, npc) == haunting.Building;
         if (haunting.Building is not null)
             return at.X == haunting.X && at.Y == haunting.Y && npc.Household is { } home
                 && world.FindHousehold(home)?.Dwelling?.Value == haunting.Building;
