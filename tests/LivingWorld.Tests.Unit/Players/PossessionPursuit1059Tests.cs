@@ -266,6 +266,23 @@ public sealed partial class PossessionPursuit954Tests
     }
 
     [Fact]
+    public void Who_is_held_by_a_fire_does_not_leave_it_to_strike()
+    {
+        var a = Scene(7);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.Other.SetBodyTask(new BodyTask(LivingWorld.Simulation.Fire.FireCrew.Action, now, now + 3_600_000));
+        Assert.True(LivingWorld.Simulation.Fire.Fires.Holds(a.Other));
+
+        var s = React(a);
+        a.Fast(500);
+
+        Assert.Equal(["vigilia"], Ends(a));
+        Assert.True(s.Vigil);
+        Assert.Empty(Blows(a));
+        Assert.Equal(LivingWorld.Simulation.Fire.FireCrew.Action, a.Other.BodyTask!.Action); // segue no fogo
+    }
+
+    [Fact]
     public void A_still_target_costs_one_search_and_the_kept_path_changes_nothing()
     {
         static (PowerArena Arena, int Searches, List<CellCoord> Path) Walk(bool keep)

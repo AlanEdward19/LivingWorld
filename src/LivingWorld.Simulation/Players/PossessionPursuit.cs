@@ -39,7 +39,8 @@ public static class PossessionPursuit
 
     /// <summary>Pode largar o que faz e ir: acordado, por perto, sem ninguém que o conduza, prenda ou espere noutro lugar.</summary>
     private static bool Free(WorldState world, Npc npc) =>
-        Able(world, npc) && !Visits.Holds(world, npc) && !HomeHaulTrip.Holds(world, npc);
+        Able(world, npc) && !Visits.Holds(world, npc) && !HomeHaulTrip.Holds(world, npc)
+        && !LivingWorld.Simulation.Fire.Fires.Holds(npc); // #1059: quem foge do fogo, ou o combate, não o larga para bater
 
     /// <summary>Segue senhor do próprio corpo: o que muda no meio da caminhada (adormecido, conduzido, sequestrado, fora da cidade) a encerra.</summary>
     private static bool Able(WorldState world, Npc npc) =>
