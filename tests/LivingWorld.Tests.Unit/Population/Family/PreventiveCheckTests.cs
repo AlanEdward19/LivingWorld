@@ -417,7 +417,7 @@ public class PreventiveCheckTests
             {
                 if (m == conductedMonths) youth.ReleaseController();
                 world.CurrentDate = WorldDate.Epoch(Calendar).AddYears(40).AddHours(m * Calendar.HoursPerMonth);
-                new EmigrationSystem().Tick(world, Ctx(world));
+                new EmigrationSystem().Tick(world, Ctx(world, new Sink()));
                 if (!youth.IsAlive) left.Add(m);
             }
         }
