@@ -345,9 +345,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (npc.ControlledAction is null && ChildHungerSendsShopper(world, npc, candidate, now)) candidate = ActionType.Buy; // AD-184
                 var beforeSteps = candidate;
                 candidate = ApplyPerception(world, npc, candidate);
-                // #831: fugir é ir a algum lugar. Quem não tem para onde ir (sem casa, já no posto ou na banca) segue com o que escolheu: a fuga sem destino, refeita a cada despertar,
+                // #831: fugir é ir a algum lugar. Quem perdeu a casa e não tem para onde ir segue com o que escolheu: a fuga sem destino, refeita a cada despertar,
                 // prendia quem está sem teto ao lado de um doente até morrer de sede com água consigo, e a fraqueza dele prendia o seguinte
-                if (candidate == ActionType.Travel && beforeSteps != ActionType.Travel && (TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation) == npc.CurrentLocation)
+                if (candidate == ActionType.Travel && beforeSteps != ActionType.Travel && npc.Household is { } lost && world.FindHousehold(lost) is { LostHome: true } && (TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation) == npc.CurrentLocation)
                     candidate = beforeSteps;
                 if (workHour && !urgent && candidate != beforeSteps) diag.PerceptionAtWork++;
                 beforeSteps = candidate;

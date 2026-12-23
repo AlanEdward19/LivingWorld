@@ -1,9 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
