@@ -2,6 +2,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 
 namespace LivingWorld.Simulation.Extraordinary.Engine;
@@ -33,6 +34,7 @@ public sealed record ExtraordinaryRuntimePlan(
                         ExtraordinaryStateSystem.SystemName,
                         ExtraordinaryPowerStageSystem.SystemName,
                         ExtraordinaryPassiveTickSystem.SystemName,
+                        PowerRealtimeSystem.SystemName,
                         DimensionPortalSystem.SystemName,
                         FaunaDominateSystem.SystemName,
                         FloraGrowthSystem.SystemName,
