@@ -34,8 +34,7 @@ public static class ExtraordinaryPrevalenceSeeder
                     $"{PowerGeneticsMechanic.OnsetPrefix}|{npc.Id.Value}|{locus.PowerId}");
             }
             if (now.Count == 0) continue;
-            world.UpsertExtraordinaryCarrier(ExtraordinaryStateSystem.Resolve(world, npc, now));
-            PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
+            ExtraordinaryStateSystem.Hold(world, npc, now, ctx.CurrentTick);
             created++;
         }
 
