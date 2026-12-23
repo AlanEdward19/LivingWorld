@@ -17,6 +17,7 @@ const BACK := "back" ## do telhado à beira, de costas para a rua
 
 ## Medidas do boneco (u de 1,15 de altura).
 const CLEAR := 0.235 ## do eixo do corpo à parede: o peito e o joelho cabem
+const NEAR_EAVE := 0.35
 const TALL := 1.22 ## dos pés ao alto do cabelo
 const FACE := 0.02 ## u: a moldura e a veneziana saem isto da parede; a mão pousa por cima
 const HIP := 0.33
@@ -40,7 +41,7 @@ const SHUFFLE := 0.12 ## u: o corpo ainda vai ao lugar do motor: passos curtos, 
 const TURN := 10.0 ## rad/s
 const FACING := 0.7 ## rad: já de frente para a parede o bastante para descer por ela
 const FALL := 4.0 ## u/s: o degrau entre a ponta do beiral e a água some nesta pressa
-const BESIDE := 0.16 ## u: mais perto que isto da platibanda o corpo já está por cima dela
+const BESIDE := 0.20 ## u: mais perto que isto da platibanda o corpo já está por cima dela
 const RAMP := 1.3 ## inclinação com que se vence o degrau da platibanda
 const ROUND := 0.07 ## u: o canto do caminho é arredondado neste tanto
 
@@ -92,6 +93,11 @@ func step(actor, air: Dictionary, node, dt: float) -> bool:
 		_roof(actor, here, dt)
 	_stride(was, dt)
 	return true
+
+
+## O rumo com que o corpo é desenhado neste quadro: é nele que os membros são medidos.
+func turned(basis: Basis) -> void:
+	_basis = basis.orthonormalized()
 
 
 ## Já não escala: o desenho volta ao lugar do motor aos poucos.
@@ -173,6 +179,11 @@ func _legs() -> Vector3: # rente à parede, por baixo do beiral, por fora dele
 	return Vector3(under, _lip.reach, _lip.top - under)
 
 
+## O quanto a cabeça de quem está no chão passa da parte de baixo do beiral (u).
+func _low() -> float:
+	return maxf(TALL * _size - _lip.under, 0.0) if _lip.reach > FACE else 0.0
+
+
 func _long() -> float:
 	var legs := _legs()
 	return maxf(legs.x + legs.y + legs.z, 0.01)
@@ -192,6 +203,8 @@ func _raw(s: float) -> Vector2:
 func _spot(s: float) -> Vector3:
 	var e := maxf(minf(ROUND, minf(s, _long() - s)), 0.0)
 	var p := (_raw(s - e) + _raw(s + e)) * 0.5
+	if _low() > 0.0: # beiral baixo: já do chão a cabeça fica por fora ou por baixo dele
+		p.x = maxf(p.x, NEAR_EAVE * _size)
 	p.x = maxf(p.x, _past(p.y)) + _aside
 	return Vector3(_foot.x + _out.x * p.x, p.y, _foot.y + _out.y * p.x)
 
@@ -269,7 +282,7 @@ func _tread(p: Vector3, otherwise: float) -> float:
 		return otherwise
 	if skin.stepped: # a platibanda é um degrau: o corpo sobe e desce dela em rampa, e os pés acham cada um o seu
 		for dir in Hull.DIRS:
-			for k in [0.08, BESIDE, 0.22, 0.28]:
+			for k in [0.1, BESIDE, 0.26, 0.32]:
 				var beside := Hull.surface(skin, p.x + dir.x * k, p.z + dir.y * k)
 				if not is_nan(beside):
 					y = maxf(y, beside - maxf(k - BESIDE, 0.0) * RAMP)
@@ -371,6 +384,9 @@ func goal(t: float) -> Dictionary:
 	var out := {"hip": Vector3(sway * 0.3, HIP + 0.004 * sin(t * 1.9) * (1.0 - _pace), 0.0), "body": Vector3(0.05 + 0.42 * over, 0.0, sway),
 		"head": Vector3(-0.30 * clampf(_way.y, -0.5, 1.0) * (1.0 - over), -0.35 * _way.x * _pace, 0.0), "hands": [], "feet": [], "soles": [],
 		"toes": [0.0, 0.0], "knees": [Vector3(-1, 0.35, -0.15), Vector3(1, 0.35, -0.15)]}
+	if at.y + TALL * _size > _lip.under and _lip.reach > FACE: # por baixo do beiral, a caminho de fora: encolhe o que a cabeça passaria dele
+		var under := 1.0 - smoothstep(_lip.reach + 0.08 * _size, _lip.reach + 0.18 * _size, _depth())
+		out.hip.y -= minf((at.y + TALL * _size - _lip.under) / _size, 0.16) * under
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var hand := _reach(i, 0.0, side, HAND)
@@ -388,8 +404,8 @@ func _reach(i: int, late: float, side: float, rest: Vector3) -> Vector3:
 	var p := Vector3(side * rest.x + _way.x * path.x, rest.y + _way.y * path.x, 0.0)
 	var y := at.y + p.y * _size
 	var body := _depth()
-	if rest.y > 0.5 and y < _lip.under and body > (CLEAR + 0.06) * _size and _lip.reach > FACE: # já por fora do beiral: a parede ficou longe, a mão segura a beira
-		y = (_lip.under + _lip.top) * 0.5
+	if rest.y > 0.5 and y < _lip.under and _lip.reach > FACE: # a caminho de fora do beiral a parede fica longe: a mão passa a segurar a beira
+		y = lerpf(y, (_lip.under + _lip.top) * 0.5, smoothstep(0.0, _lip.reach * 0.6, _s - _legs().x))
 		p.y = (y - at.y) / _size
 	if y > _lip.top - 0.02: # por cima da beira: apoia no telhado
 		var inside: float = _lip.reach - ON_TOP
