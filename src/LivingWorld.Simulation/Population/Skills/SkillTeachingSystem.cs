@@ -248,8 +248,9 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         foreach (var skill in _workSkills)
         {
             double teacher = 0;
-            foreach (var memberId in home.Members)
+            for (int i = 0; i < home.Members.Count; i++) // por índice: o foreach da lista aloca, e isto roda por ofício, criança e dia
             {
+                var memberId = home.Members[i];
                 if (memberId == child.Id || world.FindNpc(memberId) is not { IsAlive: true } adult) continue;
                 double level = adult.Skills.Get(skill);
                 if (level > teacher && IsCaregiverAge(world, adult)) teacher = level;

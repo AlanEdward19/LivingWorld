@@ -71,20 +71,24 @@ public sealed class CareLedger
         return added;
     }
 
-    public bool IsHelper(long npc) => Array.BinarySearch(_helpers ??= Sorted(Mothers.Select(m => m.Helper)), npc) >= 0;
+    public bool IsHelper(long npc) => Array.BinarySearch(_helpers ??= Sorted(Mothers, static m => m.Helper), npc) >= 0;
 
-    public bool IsCaregiver(long npc) => Array.BinarySearch(_caregivers ??= Sorted(Elders.Select(e => e.Caregiver)), npc) >= 0;
+    public bool IsCaregiver(long npc) => Array.BinarySearch(_caregivers ??= Sorted(Elders, static e => e.Caregiver), npc) >= 0;
 
     /// <summary>Alguém entrou, saiu ou trocou de quem cuida: os índices derivados são refeitos na próxima pergunta.</summary>
     internal void Touch() => _helpers = _caregivers = null;
 
-    private static long[] Sorted(IEnumerable<long?> ids)
+    private static long[] Sorted<T>(List<T> records, Func<T, long?> of)
     {
-        var list = new List<long>();
-        foreach (var id in ids)
-            if (id is { } value) list.Add(value);
-        list.Sort();
-        return list.ToArray();
+        int count = 0;
+        foreach (var record in records)
+            if (of(record) is not null) count++;
+        if (count == 0) return [];
+        var ids = new long[count];
+        foreach (var record in records)
+            if (of(record) is { } id) ids[--count] = id;
+        Array.Sort(ids);
+        return ids;
     }
 
     private static int IndexOf<T>(List<T> list, long npc, Func<T, long> id)

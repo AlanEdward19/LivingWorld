@@ -46,7 +46,11 @@ public sealed class HouseholdCareSystem : ISimulationSystem
                 continue;
             }
             if (HouseholdCare.MotherRestShare(world, rules, mother, now) <= 0) continue; // ainda não chegou o último terço
-            changed |= KeepOrChoose(world, rules, mother, record.Helper, now, HouseholdCare.ChooseHelper, id => record.Helper = id);
+            if (StillCares(world, rules, mother, record.Helper, now)) continue;
+            long? helper = HomeOf(world, mother) is { } home ? HouseholdCare.ChooseHelper(world, rules, mother, home, now)?.Value : null;
+            if (helper == record.Helper) continue;
+            record.Helper = helper;
+            changed = true;
         }
         for (int i = book.Elders.Count - 1; i >= 0; i--)
             if (world.FindNpc(new NpcId(book.Elders[i].Npc)) is not { IsAlive: true })
@@ -59,12 +63,15 @@ public sealed class HouseholdCareSystem : ISimulationSystem
             var record = book.Elders[i];
             if (!record.Dependent) continue;
             var elder = world.FindNpc(new NpcId(record.Npc))!;
-            changed |= KeepOrChoose(world, rules, elder, record.Caregiver, now, HouseholdCare.ChooseCaregiver, id => record.Caregiver = id);
-            if (record.Caregiver is not null || !rules.KinTakeIn || now < record.SearchAgainTick) continue;
+            if (StillCares(world, rules, elder, record.Caregiver, now)) continue;
+            long? caregiver = HomeOf(world, elder) is { } own ? HouseholdCare.ChooseCaregiver(world, rules, elder, own, now)?.Value : null;
+            changed |= caregiver != record.Caregiver;
+            record.Caregiver = caregiver;
+            if (caregiver is not null || !rules.KinTakeIn || now < record.SearchAgainTick) continue;
             record.SearchAgainTick = now + rules.TakeInRetryDays * (long)world.Calendar.HoursPerDay;
             changed = true;
-            if (TakeIn(world, ctx, rules, elder, now) && elder.Household is { } id2 && world.FindHousehold(id2) is { } home)
-                record.Caregiver = HouseholdCare.ChooseCaregiver(world, rules, elder, home, now)?.Value;
+            if (TakeIn(world, ctx, rules, elder, now) && HomeOf(world, elder) is { } taken)
+                record.Caregiver = HouseholdCare.ChooseCaregiver(world, rules, elder, taken, now)?.Value;
         }
         if (changed) HouseholdCare.Changed(world);
     }
@@ -73,17 +80,12 @@ public sealed class HouseholdCareSystem : ISimulationSystem
         mother.Reproduction is { } history && (history.Pregnancy is not null
             || (history.LastBirthTick is { } birth && now - birth < rules.ConfinementDays * (long)world.Calendar.HoursPerDay));
 
-    /// <summary>Fica quem já cuida, se ainda mora na casa e pode; senão escolhe outro. Verdadeiro se mudou.</summary>
-    private static bool KeepOrChoose(WorldState world, HouseholdCareRules rules, Npc person, long? current, long now,
-        Func<WorldState, HouseholdCareRules, Npc, Household, long, NpcId?> choose, Action<long?> set)
-    {
-        if (current is { } id && world.FindNpc(new NpcId(id)) is { } who && person.Household is { } same && who.Household == same
-            && HouseholdCare.CanCare(world, rules, who, now) && !SickBehavior.IsBedridden(world, who.Id)) return false;
-        long? next = person.Household is { } h && world.FindHousehold(h) is { } home ? choose(world, rules, person, home, now)?.Value : null;
-        if (next == current) return false;
-        set(next);
-        return true;
-    }
+    /// <summary>Quem já cuida ainda mora na casa e pode: não se escolhe outro.</summary>
+    private static bool StillCares(WorldState world, HouseholdCareRules rules, Npc person, long? current, long now) =>
+        current is { } id && world.FindNpc(new NpcId(id)) is { } who && person.Household is { } same && who.Household == same
+            && HouseholdCare.CanCare(world, rules, who, now) && !SickBehavior.IsBedridden(world, who.Id);
+
+    private static Household? HomeOf(WorldState world, Npc person) => person.Household is { } id ? world.FindHousehold(id) : null;
 
     /// <summary>Uma vez por mês, no acerto do corpo de quem já passou de <see cref="HouseholdCareRules.OldAgeFromYears"/>: a capacidade que
     /// cai abaixo do limiar tira a pessoa do trabalho pesado e, mais abaixo, a torna dependente; a que volta (com folga) desfaz.</summary>
@@ -135,8 +137,8 @@ public sealed class HouseholdCareSystem : ISimulationSystem
     {
         var old = elder.Household is { } oldId ? world.FindHousehold(oldId) : null;
         if (old is not null)
-            foreach (var id in old.Members)
-                if (id != elder.Id && world.FindNpc(id) is { } member && HouseholdCare.CanCare(world, rules, member, now)) return false; // há quem cuide: só está de cama
+            for (int i = 0; i < old.Members.Count; i++)
+                if (old.Members[i] != elder.Id && world.FindNpc(old.Members[i]) is { } member && HouseholdCare.CanCare(world, rules, member, now)) return false; // há quem cuide: só está de cama
         if (ChooseHost(world, elder, old, rules, now) is not var (host, bond)) return false;
         double willing = 0.3 + 0.7 * host.Personality.Altruism / 100.0;
         if (ctx.DrawFor("elder-take-in", unchecked(elder.Id.Value * 1_000_003L + now / world.Calendar.HoursPerDay)) >= willing) return false;
@@ -175,8 +177,8 @@ public sealed class HouseholdCareSystem : ISimulationSystem
             if (bond <= 0 || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child
                 || !HouseholdCare.CanCare(world, rules, npc, now) || world.FindHousehold(hid) is not { IsHomeless: false } home) continue;
             long wealth = 0;
-            foreach (var m in home.Members)
-                if (world.FindNpc(m) is { IsAlive: true } member) wealth += member.Wallet.Amount;
+            for (int i = 0; i < home.Members.Count; i++)
+                if (world.FindNpc(home.Members[i]) is { IsAlive: true } member) wealth += member.Wallet.Amount;
             double perMouth = wealth / (double)Math.Max(1, home.Members.Count + (old?.Members.Count ?? 1));
             double score = bond * (0.3 + 0.7 * perMouth / (perMouth + half)) / (1 + 0.15 * home.Members.Count);
             if (score > bestScore) (best, bestBond, bestScore) = (npc, name, score);

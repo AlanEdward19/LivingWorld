@@ -118,8 +118,9 @@ public static class HouseholdCare
     {
         NpcId? best = null;
         int bestRank = int.MaxValue;
-        foreach (var id in home.Members)
+        for (int i = 0; i < home.Members.Count; i++)
         {
+            var id = home.Members[i];
             if (id == elder.Id || world.FindNpc(id) is not { } member || !CanCare(world, rules, member, now) || SickBehavior.IsBedridden(world, id)) continue;
             bool child = member.MotherId == elder.Id || member.FatherId == elder.Id;
             bool woman = member.Sex == Sex.Female;
@@ -137,8 +138,9 @@ public static class HouseholdCare
     {
         NpcId? best = null;
         int bestRank = int.MaxValue;
-        foreach (var id in home.Members)
+        for (int i = 0; i < home.Members.Count; i++)
         {
+            var id = home.Members[i];
             if (id == mother.Id || world.FindNpc(id) is not { } member || !CanCare(world, rules, member, now) || SickBehavior.IsBedridden(world, id)
                 || MotherRestShare(world, rules, member, now) > 0) continue;
             int rank = (member.Employer is null ? 0 : 4)
