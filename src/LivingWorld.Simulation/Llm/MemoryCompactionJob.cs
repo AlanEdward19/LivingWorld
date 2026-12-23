@@ -6,7 +6,7 @@ namespace LivingWorld.Simulation.Llm;
 /// <summary>Job batch periódico fora do caminho crítico do tick — reduz a contagem de
 /// <see cref="WorldState.VolatileMemories"/> de um NPC
 /// resumindo grupos antigos de baixa importância em um único registro por
-/// (dono, categoria). Nunca toca <see cref="WorldState.CanonicalMemories"/> (importância >=
+/// (dono, categoria; #145: e tipo, pessoa e lugar, quando tem tipo). Nunca toca <see cref="WorldState.CanonicalMemories"/> (importância >=
 /// <see cref="LlmRules.CanonicalMemoryImportanceThreshold"/>): só itera
 /// <see cref="WorldState.VolatileMemories"/>, então o conjunto de ids canônicos e o hash
 /// canônico do mundo (<see cref="Snapshot.IncrementalHasher"/> via <c>WorldSnapshot.CanonicalHash</c>)
@@ -20,7 +20,8 @@ public static class MemoryCompactionJob
     public static void Compact(WorldState world)
     {
         var groups = world.VolatileMemories
-            .GroupBy(m => (m.OwnerId, m.Category))
+            // #145: com tipo, só se fundem as do mesmo tipo, pessoa e lugar; sem tipo, como antes (o lugar é só apresentação)
+            .GroupBy(m => (m.OwnerId, m.Category, m.Kind, m.Subject, Location: m.Kind is null ? default : m.Location))
             .Where(g => g.Count() >= 2);
 
         foreach (var group in groups)
@@ -35,7 +36,9 @@ public static class MemoryCompactionJob
                 Importance: memories.Max(m => m.Importance),
                 OriginTick: memories.Max(m => m.OriginTick),
                 Participants: memories.SelectMany(m => m.Participants).Distinct().OrderBy(p => p.Value).ToList(),
-                Location: memories[0].Location);
+                Location: memories[0].Location,
+                Kind: group.Key.Kind,
+                Subject: group.Key.Subject);
 
             world.ReplaceVolatileMemories(memories.Select(m => m.Id).ToList(), summary);
         }
