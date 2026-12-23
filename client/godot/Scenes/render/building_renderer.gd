@@ -349,9 +349,19 @@ var _cover: Array = [] ## [de, até] ou vazio
 func set_cover_segment(from: Vector3, to: Vector3) -> void:
 	if not _cover.is_empty() and (_cover[0] as Vector3).distance_to(from) < 0.02 and (_cover[1] as Vector3).distance_to(to) < 0.02:
 		return
+	var again := not _cover.is_empty() and not xray
 	_cover = [from, to]
 	for id in faded:
-		_fade(id, FADE)
+		if not again or not _same_cut(id):
+			_fade(id, FADE)
+
+
+## #641: a linha andou e o recorte do prédio segue o mesmo? Quase todo quadro é assim: nada a repintar.
+func _same_cut(id: int) -> bool:
+	var known: Dictionary = _piece_cache.get(id, {})
+	if not nodes.has(id) or known.is_empty() or (known.cut as PackedByteArray).is_empty() or known.sign != _sign_of(nodes[id]):
+		return false
+	return _cut_of(nodes[id], known) == known.cut
 
 
 func clear_cover_segment() -> void:
@@ -372,6 +382,7 @@ func _fade(id: int, amount: float) -> void:
 	var pieces: Array = known.pieces
 	var cutting := amount > 0.0 and not _cover.is_empty()
 	var cut := _cut_of(node, known) if cutting else PackedByteArray()
+	known.cut = cut if not xray else PackedByteArray()
 	if not cutting:
 		known.held = PackedByteArray()
 	for i in pieces.size():
@@ -394,13 +405,17 @@ func _fade(id: int, amount: float) -> void:
 ## peças na árvore a cada vez custava quadro. Refeitas quando o prédio é redesenhado ou ganha ou perde nós (o desenho peça a peça, os
 ## grupos mesclados). `held` = o que está recortado agora (histerese do `_cut_of`).
 func _pieces_of(id: int, node: Node3D) -> Dictionary:
-	var detail := node.get_node_or_null(DETAIL)
-	var sign := [node.get_instance_id(), node.get_child_count(), detail.get_child_count() if detail != null else -1]
+	var sign := _sign_of(node)
 	var known: Dictionary = _piece_cache.get(id, {})
 	if known.is_empty() or known.sign != sign:
-		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray()}
+		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray(), "cut": PackedByteArray()}
 		_piece_cache[id] = known
 	return known
+
+
+func _sign_of(node: Node3D) -> Vector3i:
+	var detail := node.get_node_or_null(DETAIL)
+	return Vector3i(node.get_instance_id() & 0x7fffffff, node.get_child_count(), detail.get_child_count() if detail != null else -1)
 
 
 # O papel da peça no recorte (`_plan_cut`).
@@ -453,6 +468,18 @@ func _plan_cut(node: Node3D, known: Dictionary) -> void:
 	if label >= 0 and board >= 0:
 		boxes[label] = boxes[board]
 		hosts[label] = hosts[board]
+	var tested := PackedInt32Array()
+	var carried := PackedInt32Array()
+	for i in roles.size():
+		if roles[i] == PART_OTHER:
+			continue
+		if roles[i] == PART_MOUNT:
+			carried.append(i)
+			if part_name(pieces[i]) == "Trim" and not hosts[i].is_empty():
+				continue # colado na parede dele: ela tapa antes
+		tested.append(i)
+	known.tested = tested ## as peças que se testam contra a linha
+	known.carried = carried ## as presas, que vão com as de `hosts`
 	known.boxes = boxes
 	known.roles = roles
 	known.hosts = hosts
@@ -482,30 +509,35 @@ func _cut_of(node: Node3D, known: Dictionary) -> PackedByteArray:
 	var roles: PackedByteArray = known.roles
 	var hosts: Array[PackedInt32Array] = known.hosts
 	var held: PackedByteArray = known.held
+	var tested: PackedInt32Array = known.tested
 	var cut := PackedByteArray()
 	cut.resize(roles.size())
 	var on_post := false
-	for i in roles.size():
-		match roles[i]:
-			PART_WALL, PART_MOUNT:
-				cut[i] = 1 if _covers_box(boxes[i], COVER_KEEP if not held.is_empty() and held[i] == 1 else COVER_GROW) else 0
-			PART_POST:
-				on_post = on_post or boxes[i].grow(COVER_GROW).has_point(_cover[0])
+	var from: Vector3 = _cover[0]
+	var to: Vector3 = _cover[1]
+	var span := AABB(from, Vector3.ZERO).expand(to).grow(COVER_KEEP) # quase nenhuma peça está perto da linha: uma conta barata tira o resto
+	var before := not held.is_empty()
+	for i in tested:
+		if not span.intersects(boxes[i]):
+			continue
+		if roles[i] == PART_POST:
+			on_post = on_post or boxes[i].grow(COVER_GROW).has_point(from)
+			continue
+		var grown := boxes[i].grow(COVER_KEEP if before and held[i] == 1 else COVER_GROW)
+		if grown.has_point(from) or grown.intersects_segment(from, to) != null:
+			cut[i] = 1
 	known.held = cut.duplicate()
-	for i in roles.size():
-		if roles[i] == PART_MOUNT and cut[i] == 0:
+	for i: int in known.carried:
+		if cut[i] == 0:
 			for w in hosts[i]:
 				if cut[w] == 1:
 					cut[i] = 1
 					break
-		elif roles[i] == PART_POST and on_post: # a câmera em cima do poste: ele encheria a tela
-			cut[i] = 1
+	if on_post: # a câmera em cima do poste: ele encheria a tela
+		for i in roles.size():
+			if roles[i] == PART_POST:
+				cut[i] = 1
 	return cut
-
-
-func _covers_box(box: AABB, slack: float) -> bool:
-	var grown := box.grow(slack)
-	return grown.intersects_segment(_cover[0], _cover[1]) != null or grown.has_point(_cover[0])
 
 
 ## #641: a peça presa à parede ou ao telhado (anda com ela no recorte): janela acesa ou apagada, folha da porta, rodapé, friso, chaminé e

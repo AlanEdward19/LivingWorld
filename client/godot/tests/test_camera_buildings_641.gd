@@ -461,6 +461,53 @@ func test_a_wall_at_the_edge_of_the_line_does_not_blink_641() -> void:
 	renderer.queue_free()
 
 
+## #641 (custo por quadro): repintar só quando o recorte muda dá o mesmo que repintar sempre, com a câmera dando a volta na casa.
+func test_repainting_only_on_change_draws_the_same_cut_641() -> void:
+	var quick := _lit_house(true)
+	var full := _lit_house(true)
+	quick.set_faded({1: true})
+	full.set_faded({1: true})
+	var center: Vector3 = (quick.nodes[1].get_meta("box") as AABB).get_center()
+	var seen := {}
+	var differ := 0
+	for k in 240:
+		var from := center + Basis(Vector3.UP, k * TAU / 80.0) * Vector3(0, 0.4 + (k % 7) * 0.25, 4.0)
+		full._piece_cache[1].cut = PackedByteArray() # esquece: refaz e repinta tudo
+		quick.set_cover_segment(from, center)
+		full.set_cover_segment(from, center)
+		var names := _gone(quick).size()
+		var same: bool = quick._piece_cache[1].cut == full._piece_cache[1].cut and names == _gone(full).size()
+		differ += 0 if same else 1
+		seen[names] = true
+	eq(differ, 0, "o mesmo recorte e as mesmas peças sumidas em toda a volta")
+	check(seen.size() > 2, "e o recorte mudou no caminho: %d tamanhos" % seen.size())
+	quick.queue_free()
+	full.queue_free()
+
+
+## #641 (custo por quadro): olhar só os prédios ao alcance do braço dá o mesmo enquadramento que olhar a rua inteira.
+func test_only_the_buildings_within_the_arm_give_the_same_framing_641() -> void:
+	var boxes: Array = []
+	for i in 6:
+		for k in 6:
+			boxes.append(_building(i * 6 + k + 1, AABB(Vector3(i * 5.0 - 15.0, 0, k * 5.0 - 15.0), Vector3(3.5, 3.0, 3.5))))
+	var differ := 0
+	var fewest := boxes.size()
+	var rig := CameraRig.new()
+	var length: float = rig.third_distance()
+	for n in 400:
+		var body := Vector3(fmod(n * 0.37, 12.0) - 6.0, 0, fmod(n * 0.83, 12.0) - 6.0)
+		var eye := body + Vector3(0, rig.eye_height() + rig.shoulder_height(), 0)
+		var near: Array = CameraRig.within_arm(body, body, length + Grid.units(CameraRig.ARM_AROUND_M), boxes)
+		fewest = mini(fewest, near.size())
+		var yaw := n * 0.7
+		if CameraRig.plan_third(eye, yaw, -0.3, length, boxes) != CameraRig.plan_third(eye, yaw, -0.3, length, near):
+			differ += 1
+	eq(differ, 0, "o mesmo plano com a lista curta")
+	check(fewest < boxes.size() / 2, "e a lista encurta: %d de %d" % [fewest, boxes.size()])
+	rig.free()
+
+
 ## #655: o verificador da gravação conta a caixa inteira de todo prédio em que o corpo seguido não está (a câmera entre as paredes dele
 ## também é entrada); só no prédio em que o corpo está o cômodo é ar.
 class FakeApp extends Node:

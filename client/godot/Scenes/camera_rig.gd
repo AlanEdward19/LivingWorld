@@ -650,10 +650,10 @@ func _settle(delta: float = 0.0) -> void:
 func _spring_arm(delta: float) -> void:
 	if not blockers.is_valid():
 		return
-	var boxes: Array = _boxes
 	var was_snap := _snap or delta <= 0.0
 	var eye := target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var cap := third_distance() * third_scale
+	var boxes := within_arm(target, view_target, maxf(cap, arm) + Grid.units(ARM_AROUND_M), _boxes)
 	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal)
 	var now_indoor := bool(plan.get("indoor", false))
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele
@@ -825,6 +825,22 @@ static func blend_reach(head: Vector3, from: Vector3, to: Vector3, s: float, box
 		if ramp < best:
 			best = minf(best, reach(head, from.lerp(to, t), near, pad) + ramp)
 	return best
+
+
+## #641: os prédios que o braço da câmera pode tocar agora: a planta da casca a menos de `arm` do corpo (ou de onde a mola o segue). A
+## lista do app é larga (dezenas de prédios, para durar vários passos) e o plano a percorre muitas vezes por quadro. A casa em foco fica.
+const ARM_AROUND_M := 3.0 ## o ombro, o beiral e as folgas, além do braço
+
+
+static func within_arm(body: Vector3, seen: Vector3, arm: float, boxes: Array) -> Array:
+	var from := Vector2(minf(body.x, seen.x) - arm, minf(body.z, seen.z) - arm)
+	var to := Vector2(maxf(body.x, seen.x) + arm, maxf(body.z, seen.z) + arm)
+	var out: Array = []
+	for entry in boxes:
+		var shell: AABB = entry[2] if entry.size() > 2 else entry[1]
+		if entry.size() > 4 or (shell.position.x < to.x and shell.position.z < to.y and shell.end.x > from.x and shell.end.z > from.y):
+			out.append(entry)
+	return out
 
 
 ## #641: `point` está num sólido de prédio do mundo (a caixa ou o volume do telhado, com o beiral) crescido de `pad`? A casa em foco não conta.
