@@ -148,6 +148,20 @@ public class OrganizationBenefitTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void When_two_guilds_become_one_the_one_that_keeps_the_chest_keeps_the_word_given()
+    {
+        var (world, city, member, guild) = InNeed(Vouching);
+        Borrow(world, member);
+        var mother = AddCity(world, 6, 6);
+        var hosts = Enumerable.Range(0, 5).Select(i => AddPerson(world, mother, 30 + i)).ToList();
+        var other = OrganizationMechanic.Found(world, Ctx(world), Guild, mother.Id, hosts).Value!;
+        world.MergeCityInto(city, mother);
+        Month(world);
+        Assert.False(guild.IsActive);
+        Assert.Equal(other.Id, Assert.Single(world.CreditBook.Loans).Guarantor);
+    }
+
+    [Fact]
     public void Benefits_out_of_range_are_refused_naming_the_field_and_the_preset_brings_neither()
     {
         Assert.Equal("Types['guilda'].Teaching: fora de [0,10]", Rules(t => t with { Teaching = -1 }).Validate());

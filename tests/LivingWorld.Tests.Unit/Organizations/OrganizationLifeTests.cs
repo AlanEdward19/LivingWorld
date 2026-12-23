@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Organizations;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Organizations;
 using LivingWorld.Simulation.Population.Lifecycle;
@@ -95,6 +96,7 @@ public class OrganizationLifeTests
             var (world, city, people, guild) = WithGuild();
             var fans = Enumerable.Range(0, 200).Select(_ => AddPerson(world, city)).ToList();
             foreach (var fan in fans) { Trusts(world, people[0], fan, 60); Trusts(world, fan, people[0], standing); }
+            Trusts(world, fans[0], fans[1], 50); // os outros da cidade, a régua
             Month(world);
             return guild.Members.Count;
         }
@@ -237,21 +239,95 @@ public class OrganizationLifeTests
         Assert.InRange(guild.Treasury.Amount, target - guild.Members.Count, target);
     }
 
+    /// <summary>Numa cidade em que todo mundo mal se conhece (confiança 10), 25 num membro é bom nome, não meio nome.</summary>
     [Fact]
-    public void The_reputation_is_what_outsiders_of_the_city_think_and_members_do_not_vote()
+    public void The_reputation_is_how_much_more_outsiders_of_the_city_trust_members_than_they_trust_the_others()
     {
         var (world, city, people, guild) = WithGuild();
-        AllTrust(world, people, 100);
+        AllTrust(world, people, 100); // os membros não votam
+        var town = Enumerable.Range(0, 3).Select(_ => AddPerson(world, city, profession: 1)).ToList();
         Month(world);
-        Assert.Equal(Organization.NeutralReputation, guild.Reputation);
-        Trusts(world, AddPerson(world, city, profession: 1), people[0], 80);
-        Trusts(world, AddPerson(world, city, profession: 1), people[1], 20);
-        Trusts(world, AddPerson(world, AddCity(world, 8, 8), profession: 1), people[1], 100);
+        Assert.Equal(Organization.NeutralReputation, guild.Reputation); // ninguém de fora os conhece
+        AllTrust(world, town, 10);
+        Trusts(world, people[0], town[0], 90);
+        Trusts(world, town[0], people[0], 10);
+        Trusts(world, AddPerson(world, AddCity(world, 8, 8), profession: 1), people[1], 100); // de outra cidade
         Month(world);
-        Assert.Equal(50, guild.Reputation);
-        Trusts(world, AddPerson(world, city, profession: 1), people[2], 80);
+        Assert.Equal(Organization.NeutralReputation, guild.Reputation); // vistos como qualquer um
+        Trusts(world, town[1], people[1], 25);
+        Trusts(world, town[2], people[2], 25);
         Month(world);
         Assert.Equal(60, guild.Reputation);
+        foreach (var npc in town) foreach (var member in people.Take(3)) Trusts(world, npc, member, 0);
+        Month(world);
+        Assert.Equal(40, guild.Reputation);
+    }
+
+    // --- Fusão de cidades, jogador e agregado ---
+
+    [Fact]
+    public void When_both_cities_have_the_same_guild_the_two_become_one_with_everyone_and_all_the_cash()
+    {
+        var (world, city, people, guild) = WithGuild();
+        var mother = AddCity(world, 6, 6);
+        var hosts = Enumerable.Range(0, 5).Select(i => AddPerson(world, mother, 30 + i)).ToList();
+        var other = OrganizationMechanic.Found(world, Ctx(world), Guild, mother.Id, hosts).Value!;
+        guild.Credit(new Money(300));
+        other.Credit(new Money(40));
+        long? leader = other.CurrentLeader;
+        world.MergeCityInto(city, mother);
+        var sink = new Sink();
+        Month(world, sink);
+        Assert.Equal((false, 0, 0L), (guild.IsActive, guild.Members.Count, guild.Treasury.Amount));
+        Assert.Equal((true, 340L, leader), (other.IsActive, other.Treasury.Amount, other.CurrentLeader));
+        Assert.Equal(people.Concat(hosts).Select(n => n.Id.Value).Order(), other.Members.Select(m => m.Npc).Order());
+        Assert.Single(other.Members, m => m.Role == OrganizationMember.Leader);
+        Assert.All(people, n => Assert.Equal([other], world.Organizations!.Of(n.Id.Value)));
+        long ended = Assert.Single(sink.Of(WorldEventKind.OrganizationDissolved)).EventId;
+        Assert.Equal(5, sink.Of(WorldEventKind.OrganizationJoined).Count(e => e.CauseEventId == ended));
+    }
+
+    [Fact]
+    public void The_character_of_a_player_neither_joins_founds_pays_nor_leads_without_choosing()
+    {
+        var always = Rules(t => t with { JoinPerMonth = 1 });
+        var (world, city, people, guild) = WithGuild(rules: always, wallet: 10_000);
+        var player = AddPerson(world, city, wallet: 10_000);
+        var twin = AddPerson(world, city, wallet: 10_000);
+        AllTrust(world, [.. people, player, twin]);
+        Assert.True(player.Incarnate("p1").IsSuccess);
+        Assert.True(people[0].Incarnate("p2").IsSuccess); // já era membro quando foi conduzido
+        for (int i = 0; i < 6; i++) Month(world);
+        Assert.Equal((false, true), (guild.Has(player.Id.Value), guild.Has(twin.Id.Value)));
+        Assert.Equal((10_000L, 10_000L), (player.Wallet.Amount, people[0].Wallet.Amount));
+        Assert.True(twin.Wallet.Amount < 10_000);
+        // quem escolhe entrar entra pela mesma porta de todos
+        Assert.True(OrganizationMechanic.Admit(world, Ctx(world), guild.Id, player).IsSuccess);
+
+        var (lonely, town) = Empty(rules: always);
+        var circle = Enumerable.Range(0, MedievalOrganizations.Types[0].FoundingMembers).Select(_ => AddPerson(lonely, town)).ToList();
+        AllTrust(lonely, circle);
+        circle[0].Incarnate("p1");
+        Month(lonely);
+        Assert.Empty(lonely.Organizations!.All); // faltou um que quisesse
+        circle[0].Disappear(0);
+        Month(lonely);
+        Assert.Single(lonely.Organizations.All);
+
+        circle[1].Incarnate("p1");
+        var led = lonely.Organizations.All[0];
+        while (led.CurrentLeader is { } now && led.Members.Count > 3 && now != circle[1].Id.Value)
+            NpcDeath.Apply(lonely, Ctx(lonely), lonely.FindNpc(new NpcId(now))!, WorldEventKind.Death);
+        Assert.NotEqual(circle[1].Id.Value, led.CurrentLeader);
+    }
+
+    [Fact]
+    public void Who_leads_does_not_go_back_to_the_aggregate_population_and_a_plain_member_may()
+    {
+        var (world, _, people, guild) = WithGuild();
+        var leader = people.Single(n => n.Id.Value == guild.CurrentLeader);
+        var member = people.First(n => n != leader);
+        Assert.Equal((true, false), (MaterializationSystem.HasFormalRole(world, leader.Id), MaterializationSystem.HasFormalRole(world, member.Id)));
     }
 
     // --- Snapshot e cenário ---

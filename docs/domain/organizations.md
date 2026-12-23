@@ -25,7 +25,9 @@ vira lápide: fica no livro, sem membros nem moeda.
 1. **Saída**: quem mudou de cidade ou de ofício deixa de ser membro (`OrganizationLeft`).
 2. **Cota**: `DuesShare` do que a carteira tem além de `DuesReserveDays` dias do próprio gasto. Quem não tem sobra não paga, e
    ninguém paga mais quando a caixa já cobre `TreasuryTargetDays` dias do gasto de todos.
-3. **Reputação**: a confiança média que os de fora, na cidade-sede, têm nos membros que conhecem (50 sem ninguém).
+3. **Reputação**: 50 + quantos pontos os de fora, na cidade-sede, confiam mais (ou menos) nos membros do que nos outros
+   moradores que conhecem, sem contar a própria casa. A confiança nasce em zero, então só a comparação diz se o nome é bom; 50 é ser visto
+   como qualquer um. Na vila padrão, em 5 anos e 20 sementes, a média das guildas ficou entre 47 e 60 (a confiança crua, 34).
 4. **Admissão**: entra quem os membros que o conhecem aprovam (`AdmissionTrust`), com chance maior quando o nome é bom.
 5. **Fundação**: `FoundingMembers` pessoas elegíveis em volta de alguém, em confiança mútua de ao menos `FoundingTrust`.
    Uma organização por tipo, cidade e ofício.
@@ -37,7 +39,11 @@ A morte não espera o mês: `NpcDeath` tira a pessoa das filiações por índice
 Quando o líder sai, assume outro pela regra do tipo, no mesmo tick: `oldest` (está há mais tempo), `skilled` (mais hábil no
 ofício) ou `trusted` (em quem os outros mais confiam). O evento `OrganizationLeaderChanged` tem como causa a morte ou a
 saída. Abaixo de `MinMembers` ela se dissolve (`OrganizationDissolved`) e a caixa é repartida entre quem restou; sem
-ninguém, vai para a cidade. Se a cidade-sede é absorvida por outra, a organização vai com ela.
+ninguém, vai para a cidade. Se a cidade-sede é absorvida por outra, a organização vai com ela; se lá
+já houver uma igual, as duas viram uma, com a gente, a antiguidade e a caixa das duas.
+
+Quem lidera tem papel formal e não volta à população agregada. O **personagem de um jogador** não entra, não funda e não paga
+cota sozinho: quem o conduz é que escolhe (`Admit`), e ele só herda a liderança se não houver outro.
 
 ## Quem consome
 
@@ -45,6 +51,10 @@ ninguém, vai para a cidade. Se a cidade-sede é absorvida por outra, a organiza
   antes da esmola da cidade. Sai como `AidGiven` com `org-<id>` no lugar de quem ajuda.
 - **Contratação**: `HiringWeight` soma o nome da organização ao da pessoa na fila da vaga escassa.
 - **Admissão**: a reputação multiplica a chance de alguém querer entrar.
+- **Crédito** (`Guarantee`, desligado no preset): quando ninguém empresta a um membro sem garantia, a organização responde por ele,
+  no lugar da garantia que ele não tem. O pior caso de tudo o que ela avaliza nunca passa de `TreasuryShare` da caixa. Se o
+  devedor falha, a caixa paga ao credor, que não guarda mágoa, e o membro perde o lugar enquanto a vila lembrar.
+- **Ofício** (`Teaching`, 0 no preset): quem tem por mestre um membro aprende o ofício mais rápido, nesta fração a mais.
 
 ## Usar de outro sistema
 
@@ -58,8 +68,7 @@ devolve o motivo e não toca no mundo. Benefício novo é campo do tipo, lido on
 
 ## Limites
 
-As magnitudes do preset são suposição declarada. A guilda não fixa preço nem salário, não avaliza empréstimo e não ensina
-aprendiz.
+As magnitudes do preset são suposição declarada. A guilda não fixa preço nem salário.
 
 ## Ver também
 - [society.md](society.md) — o contexto coletivo

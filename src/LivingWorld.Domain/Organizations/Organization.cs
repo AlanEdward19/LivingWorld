@@ -18,7 +18,7 @@ public sealed record OrganizationLeader(long Npc, long FromTick,
 /// nem moeda. O tesouro nunca fica negativo.</summary>
 public sealed class Organization
 {
-    /// <summary>Reputação de quem ainda não tem nome na cidade.</summary>
+    /// <summary>Reputação de quem não tem nome na cidade, ou é visto como qualquer um dela.</summary>
     public const double NeutralReputation = 50;
 
     private readonly List<OrganizationMember> _members;
@@ -42,7 +42,8 @@ public sealed class Organization
     public IReadOnlyList<OrganizationLeader> Leaders => _leaders;
     public Money Treasury { get; private set; }
 
-    /// <summary>O que os de fora pensam dos membros na cidade (0 a 100), refeito todo mês.</summary>
+    /// <summary>O nome na cidade (0 a 100), refeito todo mês: <see cref="NeutralReputation"/> + quantos pontos os de fora confiam mais (ou
+    /// menos) nos membros do que nos outros moradores.</summary>
     public double Reputation { get; private set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? EndedAtTick { get; private set; }
@@ -74,6 +75,14 @@ public sealed class Organization
     {
         if (Has(npc)) return;
         _members.Add(new OrganizationMember(npc, tick, OrganizationMember.Member));
+    }
+
+    /// <summary>Recebe um membro de outra organização com a antiguidade que ele tinha lá.</summary>
+    public void Receive(OrganizationMember member)
+    {
+        if (Has(member.Npc)) return;
+        int at = _members.FindIndex(m => (m.JoinedAtTick, m.Npc).CompareTo((member.JoinedAtTick, member.Npc)) > 0);
+        _members.Insert(at < 0 ? _members.Count : at, member with { Role = OrganizationMember.Member });
     }
 
     public bool Remove(long npc, long tick)
