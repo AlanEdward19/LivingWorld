@@ -1,33 +1,55 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Simulation.Hearth;
 
-/// <summary>O fogo, o frio e a luz de uma casa (#189). Inteiros: milésimos de unidade, centésimos de °C.</summary>
+/// <summary>O fogo, o frio e a luz de uma casa (#189). Inteiros: milésimos de unidade, centésimos de °C. O que está em
+/// zero não é gravado: são uma linha por casa e uma por pessoa em cada snapshot (#156).</summary>
 public sealed class HouseHearth
 {
     public long Household { get; set; }
 
     /// <summary>O que sobra do feixe aberto e da candeia acesa (milésimos de unidade); o resto está no estoque da casa.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int EmberMilli { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int LampMilli { get; set; }
 
-    /// <summary>Lenha que o frio de hoje pede e a que queimou (milésimos).</summary>
+    /// <summary>Lenha que o frio de hoje pede e a que faltou queimar (milésimos).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int NeedMilli { get; set; }
-    public int BurnedMilli { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ShortMilli { get; set; }
+
+    /// <summary>A lenha que queimou hoje; quem grava os dois diz antes o que o frio pede.</summary>
+    [JsonIgnore]
+    public int BurnedMilli { get => NeedMilli - ShortMilli; set => ShortMilli = NeedMilli - value; }
 
     /// <summary>Graus abaixo do conforto dentro de casa hoje, a soma do mês e a média do último mês fechado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int ChillCenti { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int MonthChillCenti { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int MonthDays { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int LastChillCenti { get; set; }
 
-    /// <summary>Tem com que acender a candeia esta noite.</summary>
-    public bool LampOn { get; set; }
+    /// <summary>Não tem com que acender a candeia esta noite.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Dark { get; set; }
+
+    [JsonIgnore]
+    public bool LampOn { get => !Dark; set => Dark = !value; }
 
     /// <summary>Horas (centésimos) de fiar, tecer e coser já postas na peça de inverno em curso.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int SewnCentiHours { get; set; }
 
     /// <summary>Quem foi à mata catar lenha e em que dia.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long Gatherer { get; set; }
-    public long GatherDay { get; set; } = -1;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? GatherDay { get; set; }
 }
 
 /// <summary>A roupa de inverno de uma pessoa (#189): de que é feita, quem fez, quando, e quanto ainda presta (0–10.000).</summary>
@@ -35,7 +57,9 @@ public sealed class WinterGarment
 {
     public long Npc { get; set; }
     public int Material { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long Maker { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long MadeDay { get; set; }
     public int Condition { get; set; } = 10_000;
 }
