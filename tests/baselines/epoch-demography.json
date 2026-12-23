@@ -8,6 +8,6 @@
   "bairro": {
     "LifeExpectancy": { "Min": 70, "Max": 84, "Source": "ONU, World Population Prospects 2024: média mundial 73,3 anos em 2024; o teto é o dos países de vida mais longa" },
     "AgeAtFirstBirth": { "Min": 26, "Max": 30, "Source": "OCDE, Society at a Glance 2024: média de 26,4 (2000) a 29,5 (2022)" },
-    "BirthsPer1000": { "Min": 9.8, "Max": 17.6, "Source": "Banco Mundial SP.DYN.CBRT.IN, 2023: OCDE 9,8; mundo 16,3; países de renda baixa e média 17,6" }
+    "BirthsPer1000": { "Min": 9.7, "Max": 17.8, "Source": "Banco Mundial SP.DYN.CBRT.IN, 2024: OCDE 9,7; mundo 16,3; países de renda baixa e média 17,8" }
   }
 }
