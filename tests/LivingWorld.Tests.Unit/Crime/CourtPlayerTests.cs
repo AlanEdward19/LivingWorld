@@ -1,10 +1,8 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
@@ -27,7 +25,13 @@ public class CourtPlayerTests
         var cell = OpenRun(w, npc, 4);
         var crime = new CrimeCase
         {
-            Id = w.Crime!.NextCaseId++, Kind = CrimeKind.Theft, Accused = npc.Id.Value, Offender = npc.Id.Value, Value = 100, City = npc.City.Value, Witnesses = 1,
+            Id = w.Crime!.NextCaseId++,
+            Kind = CrimeKind.Theft,
+            Accused = npc.Id.Value,
+            Offender = npc.Id.Value,
+            Value = 100,
+            City = npc.City.Value,
+            Witnesses = 1,
         };
         w.Crime.Cases.Add(crime);
         long now = w.CurrentDate.TotalHours;
