@@ -23,9 +23,10 @@ public static partial class ScenarioRunner
 {
     public const int DefaultInitialPopulation = 100;
 
-    /// <summary>Teto de bytes/NPC/ano do cenário default — delega a
-    /// <see cref="DefaultPerfRules"/>.</summary>
-    public static long DefaultMaxBytesPerNpcPerYear => DefaultPerfRules.MaxBytesPerAliveNpcPerYear;
+    /// <summary>Teto de disco (blocos e log) por pessoa viva por ano da vila padrão (#156): a pior das 20 seeds de
+    /// <c>tests/baselines/bytes-per-npc-year.json</c>, anos 4 a 10, mais 10% de folga. Era 80.000, o de <see cref="DefaultPerfRules"/>, que
+    /// segue como está porque entra no hash do mundo.</summary>
+    public const long DefaultMaxBytesPerNpcPerYear = 17_000;
 
     public static readonly PerfRules DefaultPerfRules = PerfRules.Default;
 
@@ -272,9 +273,12 @@ public static partial class ScenarioRunner
         Credit = CreditRules.Default, // AD-155: empréstimo em moeda que existe, capital de giro e falência
     };
 
+    /// <summary>#202: na vila de código a água entre casas só chega com alguém que a leva. Os cenários JSON escolhem no bloco <c>Presence</c>.</summary>
+    public static readonly LivingWorld.Domain.Population.Presence.PresenceRules DefaultPresenceRules = new() { Water = new LivingWorld.Domain.Population.Presence.WaterAidRules() };
+
     /// <summary>Invenção dos cenários (código e JSON), num lugar só. AD-157b: a carga pessoal (`PantryNeedsPresence`) ligada, com a
     /// refeição de rotina (docs/domain/household-provisioning.md).</summary>
-    public static readonly LivingWorld.Domain.Invention.InventionRules DefaultInventionRules = LivingWorld.Domain.Invention.InventionRules.Default with { PantryNeedsPresence = true };
+    public static readonly LivingWorld.Domain.Invention.InventionRules DefaultInventionRules = LivingWorld.Domain.Invention.InventionRules.Default with { PantryNeedsPresence = true, PrototypeNeedsPresence = true };
 
     /// <summary>Tipos de local que são oficina de ofício (AD-144): a ferraria é do mestre ferreiro; a fazenda, terra comum,
     /// fica sem dono (o excedente vai à cidade). Ver <see cref="WorkplaceOwnership"/>.</summary>
@@ -382,6 +386,7 @@ public static partial class ScenarioRunner
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
         LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = traçado padrão (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
+        LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
         LivingWorld.Domain.Cultures.CultureRules? cultureRules = null, // #115: nulo = sem o bloco de cultura (o mundo de antes)
         ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
     {
@@ -405,6 +410,7 @@ public static partial class ScenarioRunner
             cityRules: cityLayout is null ? null : LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout });
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
+        world.UsePresence(presenceRules ?? DefaultPresenceRules);
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default); // AD-160b: cérebro ligado no cenário de código
         world.UseCultures(cultureRules); // #115
         var initialCity = new City(
@@ -426,6 +432,7 @@ public static partial class ScenarioRunner
         }
 
         LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryPrevalenceSeeder.Seed(world); // AD-156: no-op com poderes desligados
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         world.OweOpeningPass(); // #290: o mundo que nasce aqui deve a passada da hora em que começa
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));

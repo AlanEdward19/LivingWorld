@@ -2,18 +2,23 @@ extends Node
 ## Raiz do jogo: abre o menu principal; ao ter um mundo, entra na simulação (App); o menu de pausa (Esc) ou F10 volta.
 ## `--steps` (capturas e demos de desenvolvimento) pula o menu e vai direto ao mundo; `--steps "menu;…"` fotografa o menu.
 ## Se o próprio cliente ligou a API (LocalServer), desliga ao sair; nunca mexe em processo que não criou.
+## #546: a partida até o menu só lê o menu. Os scripts do jogo (`app.gd`, ~1 s de compilação) são lidos em segundo plano depois de o
+## título estar na tela, e os roteiros de desenvolvimento só quando há `--steps`: nenhum `preload` daqui pode puxá-los (há teste).
 ## #587: com `--steps` as preferências e o progresso ficam numa pasta isolada (`Contract/user_dir.gd`), nunca no `user://` do jogador.
 
-const App := preload("res://Scenes/app.gd")
 const MainMenu := preload("res://Scenes/main_menu.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const HttpTransport := preload("res://Contract/http_transport.gd")
 const LocalServer := preload("res://Contract/local_server.gd")
-const DevSteps := preload("res://Scenes/dev_steps.gd")
-const MenuSteps := preload("res://Scenes/menu/menu_steps.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const UiSounds := preload("res://Scenes/menu/ui_sounds.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
+const StepArgs := preload("res://Scenes/dev/step_args.gd")
+
+const APP := "res://Scenes/app.gd"
+const WARM := [APP, MainMenu.FAMILY_BUILDER, MainMenu.WORLD_TOUCHUP] ## lidos em segundo plano com o título na tela, nesta ordem
+const TITLE_FRAMES := 2 ## quadros até o título estar desenhado
+const MENU_STEPS := "res://Scenes/menu/menu_steps.gd"
 
 signal _quit_ready()
 
@@ -23,6 +28,9 @@ var menu
 var app
 var quit_fn: Callable
 var quit_grace := QUIT_GRACE
+var app_reading: Callable = func() -> bool: return ResourceLoader.load_threaded_get_status(APP) == ResourceLoader.THREAD_LOAD_IN_PROGRESS ## os testes trocam
+var _entering := false
+var _app_gd: GDScript ## #546: os scripts do jogo, lidos depois do título
 var local_server = LocalServer.new()
 var settings
 var _transport
@@ -39,12 +47,12 @@ func _ready() -> void:
 	add_child(_transport)
 	add_child(UiSounds.new()) # sons de interface do menu e da pausa (gerados por código; volume das Opções)
 	settings = GameSettings.load_from()
-	var steps := DevSteps.parse(OS.get_cmdline_user_args())
+	var steps := StepArgs.parse(OS.get_cmdline_user_args())
 	if not steps.is_empty():
 		print("user-dir: ", UserDir.dir()) # #587: onde esta execução guarda as preferências (nunca a pasta do jogador)
-	if MenuSteps.is_menu(steps):
+	if not steps.is_empty() and String(steps[0]) == "menu":
 		_show_menu()
-		MenuSteps.run(self, steps)
+		load(MENU_STEPS).run(self, steps)
 		return
 	if not steps.is_empty():
 		_play() # medidas e capturas do jogo: sem preferências locais (vsync, escala) para não mudar o número
@@ -69,16 +77,56 @@ func _show_menu() -> void:
 	if prefs_applied:
 		settings.apply_shadows(get_viewport()) # #574: o sol do fundo do título no nível de sombras escolhido
 	menu.refresh_server()
+	_warm_app()
+
+
+## #546: com o título na tela, lê os scripts do jogo em segundo plano: entrar no mundo não espera por eles.
+func _warm_app() -> void:
+	if _app_gd != null or ResourceLoader.load_threaded_get_status(APP) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		return
+	var opened = menu
+	for _i in TITLE_FRAMES:
+		await get_tree().process_frame
+	if is_instance_valid(opened) and not _quitting:
+		for path in WARM:
+			ResourceLoader.load_threaded_request(path)
+
+
+## Os scripts do jogo, guardados até o fim da sessão (voltar ao mundo não os lê de novo). Se o jogador entra antes de a leitura em
+## segundo plano acabar, espera só o que falta.
+func _app_script() -> GDScript:
+	if _app_gd == null:
+		var reading := ResourceLoader.load_threaded_get_status(APP) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]
+		_app_gd = ResourceLoader.load_threaded_get(APP) if reading else load(APP)
+	return _app_gd
+
+
+## Quem escolhe o mundo antes de a leitura em segundo plano acabar (~2 s) espera com "Entrando no mundo" na tela, viva: buscar o script
+## na hora prendia o quadro, e a tela ficava no título até a leitura acabar.
+func _wait_app() -> void:
+	while _app_gd == null and not _quitting and is_instance_valid(menu) and app_reading.call():
+		await get_tree().process_frame
 
 
 func _play() -> void:
+	if _entering:
+		return
+	# antes da espera: o menu apaga estas marcas assim que o pedido de entrar volta
 	var continued: bool = menu != null and menu.is_continue() # #273: Continuar devolve o corpo da última sessão
 	var quick: bool = menu != null and menu.is_quick_start() # #256: o início rápido já entra no corpo de uma pessoa da casa
 	var fresh: bool = menu != null and menu.is_fresh_world() and not quick and not continued # #537: Criar mundo abre na vila
+	if menu != null and app_reading.call():
+		_entering = true
+		await _wait_app()
+		_entering = false
+		if _quitting or menu == null:
+			return
+	var early_world: Dictionary = menu.take_world_picture() if menu != null else {} # #575: o retrato que o título já pediu
 	if menu != null:
 		menu.queue_free()
 		menu = null
-	app = App.new()
+	app = _app_script().new()
+	app.early_world = early_world
 	app.settings = settings
 	app.quick_start = quick
 	app.resume_body = continued

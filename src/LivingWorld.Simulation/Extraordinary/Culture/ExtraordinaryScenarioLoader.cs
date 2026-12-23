@@ -50,6 +50,8 @@ public static class ExtraordinaryScenarioLoader
                 return Fail($"Extraordinary.Descriptors[].Id: duplicado '{parsed.Value.Id}'");
             descriptors.Add(parsed.Value);
         }
+        var linked = PowerRealtimeLoader.CheckLinks(descriptors);
+        if (!linked.IsSuccess) return Fail(linked.Error!);
         if (prevalence > 0 && descriptors.Count == 0)
             return Result<ExtraordinaryScenarioData>.Fail(
                 "Extraordinary.Prevalence: exige ao menos um descritor");
@@ -62,8 +64,11 @@ public static class ExtraordinaryScenarioLoader
         if (!genetics.IsSuccess)
             return Result<ExtraordinaryScenarioData>.Fail(genetics.Error!);
 
+        var origins = PowerOriginLoader.Load(block, descriptors); // ADR-0073: opcional
+        if (!origins.IsSuccess) return Fail(origins.Error!);
+
         return Result<ExtraordinaryScenarioData>.Ok(
-            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value));
+            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value });
     }
 
     private static Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>> ParseCulturalResponses(JsonObject block)
@@ -87,7 +92,15 @@ public static class ExtraordinaryScenarioLoader
             var response = RequiredNestedText(item, "CulturalResponses", "Response");
             if (!response.IsSuccess)
                 return Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>>.Fail(response.Error!);
-            responses.Add(new ExtraordinaryCulturalResponseRule(cultureId, manifestation.Value!, response.Value!));
+            string? reaction = null;
+            if (item["Reaction"] is { } reactionNode)
+            {
+                if (reactionNode is not JsonValue reactionValue || !reactionValue.TryGetValue(out reaction))
+                    return Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>>.Fail("Extraordinary.CulturalResponses[].Reaction: texto inválido");
+                if (Realtime.PowerFormTokens.Reaction(reaction) is { IsSuccess: false, Error: var why })
+                    return Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>>.Fail($"Extraordinary.CulturalResponses[].Reaction: {why}");
+            }
+            responses.Add(new ExtraordinaryCulturalResponseRule(cultureId, manifestation.Value!, response.Value!) { Reaction = reaction });
         }
         return Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>>.Ok(responses);
     }
@@ -148,10 +161,17 @@ public static class ExtraordinaryScenarioLoader
         var knownCosts = ValidateTokens(id.Value!, "Costs", costs.Value!, ExtraordinaryMechanicKind.Cost);
         if (!knownCosts.IsSuccess) return Result<PowerDescriptor>.Fail(knownCosts.Error!);
 
+        var willed = PowerRealtimeLoader.CheckMode(id.Value!, mode.Value!, effects.Value!);
+        if (!willed.IsSuccess) return Result<PowerDescriptor>.Fail(willed.Error!);
+        var realtime = PowerRealtimeLoader.Load(item, id.Value!); // ADR-0073: Energy, Forms, Cast e Name, opcionais
+        if (!realtime.IsSuccess) return Result<PowerDescriptor>.Fail(realtime.Error!);
+        var (energy, forms, cast, name) = realtime.Value;
+
         return Result<PowerDescriptor>.Ok(new PowerDescriptor(
             id.Value!, source.Value!, effects.Value!, mode.Value!, costs.Value!, reliability.Value!,
             failures.Value, vulnerabilities.Value!, manifestations.Value!, acquisitions.Value!,
-            appearance.Value, need.Value, senescence, manifestationCondition));
+            appearance.Value, need.Value, senescence, manifestationCondition,
+            Energy: energy, Forms: forms, Cast: cast, Name: name));
     }
 
     private static Result<ExtraordinaryAppearanceDescriptor?> ParseAppearance(JsonObject item)

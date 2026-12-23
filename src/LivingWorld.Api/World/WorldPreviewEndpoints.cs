@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using LivingWorld.Api.Packs;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Shared;
@@ -11,7 +12,7 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Api.World;
 
-public sealed record PreviewWorldRequest(string ScenarioJson);
+public sealed record PreviewWorldRequest(string ScenarioJson, IReadOnlyList<string>? PackIds = null);
 
 public sealed record PreviewCell(int X, int Y, int Terrain, int Biome, int Altitude, bool HasWater, IReadOnlyList<int> Resources);
 
@@ -35,12 +36,19 @@ public sealed record PreviewWorldResponse(
 /// (#539: os locais de trabalho saem de um <see cref="WorldState"/> descartável, montado só até eles).</summary>
 public static class WorldPreviewEndpoints
 {
-    public static void MapWorldPreviewEndpoints(this WebApplication app)
+    public static void MapWorldPreviewEndpoints(this WebApplication app, PackLibrary packs)
     {
-        app.MapPost("/worlds/preview", (PreviewWorldRequest request) =>
+        app.MapPost("/worlds/preview", (PreviewWorldRequest request, CancellationToken cancel) =>
         {
-            var result = MapScenarioLoader.Load(request.ScenarioJson);
+            var packed = packs.Apply(request.ScenarioJson, request.PackIds, cancel); // #106: a recusa do pacote já aparece na prévia
+            if (!packed.IsSuccess) return Results.BadRequest(packed.Error);
+            string scenario = packed.Value!.Json;
+            var result = packs.Guard(packed.Value, () => MapScenarioLoader.Load(scenario));
             if (!result.IsSuccess) return Results.BadRequest(result.Error);
+
+            cancel.ThrowIfCancellationRequested();
+            var placed = packs.Guard(packed.Value, () => PlacedWorkplaces(scenario, draft: packed.Value.Packs.Count == 0, cancel));
+            if (!placed.IsSuccess) return Results.BadRequest(placed.Error);
 
             var map = result.Value!;
             var cells = map.Cells
@@ -53,7 +61,7 @@ public static class WorldPreviewEndpoints
                 .ToArray();
 
             return Results.Ok(new PreviewWorldResponse(map.Width, map.Height, cells, settlements, MapSpatialHash.Compute(map),
-                PlacedWorkplaces(request.ScenarioJson)));
+                placed.Value!));
         });
     }
 
@@ -61,33 +69,44 @@ public static class WorldPreviewEndpoints
     /// só o pedido (duas forjas pedidas no miolo saem em dois lotes). Antes a planta desenhava o pedido e as duas caíam na mesma célula.</summary>
     /// <remarks>Pôr os lotes custa o mesmo que na criação (a metrópole ~1 s); a planta é função só do texto do rascunho, então o mesmo
     /// rascunho (Planta → Resumo, Voltar e Avançar) sai da memória. Poucos rascunhos guardados: o assistente só olha um por vez.</remarks>
-    private static IReadOnlyList<PreviewWorkplace> PlacedWorkplaces(string scenarioJson)
+    public static Result<IReadOnlyList<PreviewWorkplace>> PlacedWorkplaces(string scenarioJson, bool draft, CancellationToken cancel)
     {
-        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scenarioJson)));
-        if (PlanCache.TryGetValue(key, out var known)) return known;
-        var placed = PlaceWorkplaces(scenarioJson);
+        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((draft ? "rascunho\n" : "") + scenarioJson)));
+        if (PlanCache.TryGetValue(key, out var known)) return Result<IReadOnlyList<PreviewWorkplace>>.Ok(known);
+        var plan = draft ? Plan(scenarioJson) : Whole(scenarioJson, cancel);
+        // rascunho que o mapa aceita e o cenário inteiro ainda não: a prévia do mapa segue valendo. Com pacote (#106) o cenário já tem de estar inteiro, e o mundo
+        // é montado até o fim (~1 s no maior do menu): o que só falha quando as pessoas nascem aparece aqui, não depois do botão Criar
+        if (!draft && !plan.IsSuccess) return Result<IReadOnlyList<PreviewWorkplace>>.Fail(plan.Error!);
+        var placed = plan.IsSuccess ? Placed(plan.Value!) : [];
         if (PlanCache.Count >= PlanCacheSize) PlanCache.Clear();
         PlanCache[key] = placed;
-        return placed;
+        return Result<IReadOnlyList<PreviewWorkplace>>.Ok(placed);
     }
 
     private const int PlanCacheSize = 16;
     private static readonly ConcurrentDictionary<string, IReadOnlyList<PreviewWorkplace>> PlanCache = new();
 
-    private static IReadOnlyList<PreviewWorkplace> PlaceWorkplaces(string scenarioJson)
+    /// <summary>O mundo inteiro, uma vez só: os locais de trabalho dele são os da planta. Quem desistiu do pedido para a conta na etapa seguinte.</summary>
+    private static Result<WorldState> Whole(string scenarioJson, CancellationToken cancel)
     {
-        Result<WorldState> plan;
+        var loaded = ScenarioLoaderV2.LoadWorld(scenarioJson, progress: _ => cancel.ThrowIfCancellationRequested());
+        return loaded.IsSuccess ? Result<WorldState>.Ok(loaded.Value.World) : Result<WorldState>.Fail(loaded.Error!);
+    }
+
+    private static Result<WorldState> Plan(string scenarioJson)
+    {
         try
         {
-            plan = ScenarioLoaderV2.LoadPlan(scenarioJson);
+            return ScenarioLoaderV2.LoadPlan(scenarioJson);
         }
         catch (Exception e) when (e is InvalidOperationException or System.Text.Json.JsonException or FormatException)
         {
-            return []; // rascunho que o mapa aceita e o cenário inteiro ainda não (texto inválido): a prévia do mapa segue valendo
+            return Result<WorldState>.Fail(e.Message);
         }
-        if (!plan.IsSuccess) return [];
-        var world = plan.Value!;
-        return world.Workplaces
+    }
+
+    private static IReadOnlyList<PreviewWorkplace> Placed(WorldState world) =>
+        world.Workplaces
             .OrderBy(w => w.Id.Value)
             .Select(w =>
             {
@@ -98,5 +117,4 @@ public static class WorldPreviewEndpoints
                 return new PreviewWorkplace(w.LocationType.Id, w.Location.X, w.Location.Y, footprint);
             })
             .ToArray();
-    }
 }

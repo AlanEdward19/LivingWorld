@@ -20,6 +20,10 @@ extends RefCounted
 ##                       quantos moradores estão no quadro (`reel-dentro`, no relatorio.md)
 ##   worldseed:<semente>[,<nome>]  (menu) a semente e o nome do Novo mundo
 ##   skin:<foto>         #642: mede a pele dos rostos à vista no quadro de agora (luminância; máscara em <foto>-pele.png)
+##   fx:<id>[,s]         #692: toca o efeito (ou veste a forma) do bloco `Presentation` no corpo conduzido, ou em quem está mais perto do
+##                       alvo da câmera; sem o bloco no servidor, o catálogo de exemplo · fxstress:<n>  n efeitos vivos à vista (0 limpa)
+##   power:<id>[,s] · form:<id>[,s]  #692: o corpo conduzido usa o poder ou troca de forma (vazio = o de sempre) pelo jogo, como a tecla, e
+##                       espera s segundos (2,5). Estes e o `fx:` dão erro (push_error) quando nada acontece
 ##   createplay          (menu) cria o mundo do assistente; os passos seguintes são do jogo
 
 const FRAME_US := 33333 ## um quadro do vídeo (30 qps fixos)
@@ -30,6 +34,7 @@ const CAMERA_JUMP_M := 3.0 ## câmera que anda mais que isto num quadro saltou
 const CLOCK_JUMP_S := 0.5 ## relógio do mundo que pula mais que isto além do ritmo num quadro (segundos de mundo)
 const HELD_RATE := 0.5 ## #617: segundos de mundo por segundo de vídeo; abaixo disto o motor segura o mundo e m/s de mundo não diz nada
 const Grid := preload("res://Scenes/grid.gd")
+const PowerWire := preload("res://Scenes/power/power_wire.gd")
 const CLOSE_M := 0.3 ## #638: dois corpos a menos disto (m, no chão) estão um dentro do outro
 const CLOSE_S := 2.0 ## #638: ... e colados por mais que isto (s de vídeo) é defeito
 const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd") ## #598: o plano perto da câmera dentro de parede
@@ -43,7 +48,7 @@ static var gap: Node ## #598: entre as cenas (entrar, sair, carregar) o jogo seg
 
 
 ## Os nomes dos passos daqui (o test-gameplay-reel.sh confere o roteiro contra eles e os do dev_steps/menu_steps).
-const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside", "skin"]
+const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside", "skin", "fx", "fxstress", "power", "form"]
 const MENU_STEPS := ["rec", "cut", "snap", "worldseed", "createplay"]
 
 
@@ -62,7 +67,10 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 				app.add_child(gap)
 			gap.close(scene_name)
 		"cut":
-			var motor: Dictionary = (await app.api.transport.request("GET", "/simulation/status")).body
+			var motor := await _status(app.api.transport, "cut")
+			if motor.is_empty():
+				_cut(app)
+				return true
 			var route_clock = app.world_view.npcs.clock if app.world_view != null and app.world_view.get("npcs") != null else null
 			var ahead_s: float = (route_clock.tick - float(motor.get("atMs", 0)) / 3600000.0) * 3600.0 if route_clock != null else 0.0
 			print("reel-motor: %s ritmo=%s pausado=%s acelerado=%s Δ=%s ticks/s=%s cliente_a_frente_s=%.0f" % [scene_name, motor.get("rhythm"),
@@ -135,6 +143,15 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			app.economy.close()
 			app.admin_window.close()
 			app.inspector.close()
+		"fx": # #692: `fx:<id>[,s]` toca o efeito (ou veste a forma) e espera s segundos (2,5)
+			print("fx: %s" % PowerWire.dev_play(app, arg.get_slice(",", 0)))
+			await app.get_tree().create_timer(float(arg.get_slice(",", 1)) if "," in arg else 2.5).timeout
+		"power", "form": # #692: usa o poder ou troca de forma pelo caminho do jogo; o que o motor recusa é erro
+			var id: String = arg.get_slice(",", 0)
+			print("%s: %s" % [name, await PowerWire.game_use(app, id) if name == "power" else await PowerWire.game_form(app, id)])
+			await app.get_tree().create_timer(float(arg.get_slice(",", 1)) if "," in arg else 2.5).timeout
+		"fxstress": # #692: `fxstress:50` mantém 50 efeitos vivos à vista (para o `perf:` seguinte); `fxstress:0` limpa
+			print("fxstress: %s" % PowerWire.dev_stress(app, int(arg)))
 		"inside": # #630: `inside[:s]` s segundos de jogo depois, a vista está dentro da casa do corpo? (o Aceite: modo, telhado, moradores no quadro)
 			if arg != "":
 				await app.get_tree().create_timer(float(arg)).timeout
@@ -294,6 +311,16 @@ static func _refuse(boot: Node, why: String) -> void:
 	boot.quit_gracefully()
 
 
+## #679: o estado do motor, ou {} se ele não respondeu (máquina lenta, API fora): a linha `reel-erro:` faz a gravação sair com 1 e a cena
+## fecha assim mesmo, em vez de o passo morrer num erro de script e o roteiro perder o resto.
+static func _status(api: Object, step: String) -> Dictionary:
+	var reply: Dictionary = await api.request("GET", "/simulation/status")
+	if reply.body is Dictionary and not reply.body.is_empty():
+		return reply.body
+	print("reel-erro: %s %s: /simulation/status sem resposta do motor (status %s)" % [step, scene_name, reply.status])
+	return {}
+
+
 static func _game_ready(app: Node) -> bool:
 	if app.curtain != null and app.curtain.visible:
 		return false
@@ -450,7 +477,9 @@ static func _pace(app: Node, arg: String) -> void:
 	pacer.samples.clear()
 	while pacer.samples.size() < SAMPLE_FRAMES:
 		await app.get_tree().process_frame
-	var status: Dictionary = (await api.request("GET", "/simulation/status")).body
+	var status := await _status(api, "pace")
+	if status.is_empty():
+		return
 	pacer.budget_us = frame_budget_us(pacer.samples)
 	pace = float(FRAME_US) / float(pacer.budget_us)
 	if not pacer.paced:
@@ -469,7 +498,9 @@ static func _pace(app: Node, arg: String) -> void:
 static func _to_hour(app: Node, arg: String) -> void:
 	var api = app.api.transport
 	var hour := 3600000.0
-	var before: Dictionary = (await api.request("GET", "/simulation/status")).body
+	var before := await _status(api, "tohour")
+	if before.is_empty():
+		return
 	var paced: bool = pacer != null and is_instance_valid(pacer) and pacer.budget_us > 0
 	var budget: int = pacer.budget_us if paced else 0
 	var kept := pace
@@ -494,7 +525,8 @@ static func _to_hour(app: Node, arg: String) -> void:
 			await api.request("POST", "/simulation/speed", {"ticksPerSecond": 1.0 if gear == 2 else 4.0})
 			await api.request("POST", "/simulation/resume", {})
 		await app.get_tree().create_timer(0.05).timeout
-		at = float((await api.request("GET", "/simulation/status")).body.get("atMs", at))
+		var now: Variant = (await api.request("GET", "/simulation/status")).body
+		at = float(now.get("atMs", at)) if now is Dictionary else at # uma leitura perdida: a próxima volta lê de novo
 	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(before.tickDeltaMs) if paced else 0})
 	await api.request("POST", "/simulation/speed", {"ticksPerSecond": float(before.ticksPerSecond)})
 	if paced:
@@ -604,6 +636,13 @@ class Watch extends Node:
 	var worst_cluster := 0 ## #638: o maior grupo de corpos encadeados a menos de CLOSE_M num quadro (1 = ninguém colado)
 	var wall_frames := 0 ## #598: quadros com o plano perto da câmera dentro de parede, verga ou prédio (`camera_wall_probe.gd`)
 	var wall_first := "" ## o primeiro deles (o que tocou, o modo e onde estava a câmera), para o relatório
+	var see_frames := 0 ## #641: quadros com peça translúcida de prédio entre a câmera e o corpo seguido
+	var loose_frames := 0 ## #641: quadros com janela ou porta mais opaca que a parede em que está (quadro de luz no ar)
+	var room_frames := 0 ## #641: quadros com a câmera no cômodo do prédio do mundo em que o corpo seguido está (não é entrada)
+	var blinks := 0 ## #641: peças de prédio que sumiram e voltaram (ou o contrário) em menos de BLINK_FRAMES quadros
+	var _cut := {} ## #641: as peças recortadas no quadro passado
+	var _cut_at := {} ## #641: peça -> o quadro da última troca
+	const BLINK_FRAMES := 15 ## meio segundo de vídeo
 	var scene := "" ## a cena gravada
 	var _fastest := {} ## #627: pessoa -> a maior velocidade desenhada dela na cena (m/s de mundo)
 
@@ -648,6 +687,25 @@ class Watch extends Node:
 					wall_first = "quadro %d: %s" % [frames, touched]
 					print("reel-wall: %s %s" % [scene, wall_first])
 					WallProbe.shoot(app, "parede-%s" % scene)
+			var through := WallProbe.see_through_hit(app, cam)
+			if through != "":
+				see_frames += 1
+				if see_frames == 1:
+					print("reel-wall: %s quadro %d: %s" % [scene, frames, through])
+			if WallProbe.loose_mounts(app, cam) > 0:
+				loose_frames += 1
+			if WallProbe.room_hit(app, cam):
+				room_frames += 1
+			_blinking(WallProbe.cut_pieces(app))
+
+	func _blinking(cut: Dictionary) -> void:
+		for piece in cut.keys() + _cut.keys():
+			if cut.has(piece) == _cut.has(piece):
+				continue
+			if _cut_at.has(piece) and _cut_at[piece] != frames and frames - int(_cut_at[piece]) < BLINK_FRAMES:
+				blinks += 1
+			_cut_at[piece] = frames
+		_cut = cut
 
 	func _follow(nodes: Dictionary, prefix: String, now: Dictionary, world_s: float) -> void:
 		for id in nodes:
@@ -729,8 +787,8 @@ class Watch extends Node:
 		var sorted := _paces.duplicate()
 		sorted.sort()
 		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" +
-			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m]
+			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f camera_translucido=%d janela_solta=%d camera_no_comodo=%d recorte_pisca=%d") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m, see_frames, loose_frames, room_frames, blinks]
 
 
 	## #617: os quadros com o mundo quase parado, quantos se mexeram neles e a que velocidade na tela (p50/p95/máx).

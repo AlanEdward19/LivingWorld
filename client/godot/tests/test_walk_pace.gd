@@ -129,3 +129,39 @@ func test_a_figure_off_the_cell_centre_enters_the_route_at_its_pace() -> void:
 	# antes, o anel até 1,5 célula se desfazia nos primeiros 0,6 célula da rota: 2,8 células (4,2 m) num quadro de 60×
 	check(worst <= 3.4, "sai do lugar da célula no passo da perna: o maior passo foi %.2f m" % worst)
 	app.queue_free()
+
+
+## #838: a perna seguinte chega com a pessoa ainda no meio da anterior (o desenho anda atrás do motor). Ela acaba a rota em que está, vira
+## a esquina e só então pega a nova; antes ia em linha reta de onde estava até o começo da nova, por dentro das casas da esquina.
+func test_the_next_leg_waits_for_the_end_of_the_one_being_walked_instead_of_cutting_the_corner() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 44}, "location": {"x": 0, "y": 3}, "currentAction": 2,
+		"city": {"value": "city-a"}, "actionStartedAtMs": 10 * H}]}))
+	var actor = npcs.nodes[44]
+	npcs.advance(1.0, Vector3.ZERO, 40.0, false, false)
+	npcs.clock.tick = 11.0
+	var first := _line(0, 10, 3) + S.xy(range(4, 14).map(func(y): return [10, y])) # 30 m com a esquina em (10, 3): 20 s
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(44, first, 11 * H, 11 * H + 20000)]}))
+	for _i in 3:
+		_frame(npcs, actor)
+	check(actor.position.x < Grid.to_world(Vector2i(10, 3)).x - 2.0, "ainda antes da esquina: %s" % actor.position)
+	var second := _line(10, 20, 13)
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(44, second, 11 * H + 20000, 11 * H + 30000)]}))
+	var off := 0.0
+	var worst := 0.0
+	for _i in 30:
+		worst = maxf(worst, _frame(npcs, actor))
+		off = maxf(off, _off_route(actor.position, first + second))
+	check(off < 0.8, "sempre na rua das duas pernas: saiu %.2f célula" % off)
+	check(worst < 3.4, "no passo da perna, sem salto: %.2f m num quadro" % worst)
+	check(actor.position.distance_to(Grid.to_world(Vector2i(20, 13))) < 0.5, "chegou: %s" % actor.position)
+	app.queue_free()
+
+
+func _off_route(at: Vector3, cells: Array) -> float:
+	var best := INF
+	for cell in cells:
+		var center := Grid.to_world(Vector2i(int(cell.x), int(cell.y)))
+		best = minf(best, Vector2(at.x - center.x, at.z - center.z).length())
+	return best

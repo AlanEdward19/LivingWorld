@@ -20,6 +20,19 @@ public sealed class CityExperience
     public Guid City { get; set; }
     public int[] People { get; set; } = [];
     public int[] Whole { get; set; } = [];
+
+    /// <summary>O evento do ano que mais empurrou, em cada conta (0 = nenhum), e quanto empurrou.</summary>
+    public long PeopleEvent { get; set; }
+    public int PeoplePush { get; set; }
+    public long WholeEvent { get; set; }
+    public int WholePush { get; set; }
+
+    internal void Mark(bool whole, long evt, int push)
+    {
+        if (push > (whole ? WholePush : PeoplePush))
+            if (whole) (WholeEvent, WholePush) = (evt, push);
+            else (PeopleEvent, PeoplePush) = (evt, push);
+    }
 }
 
 /// <summary>Livro das culturas do mundo (#115). Culturas em ordem de id; experiências na ordem em que as cidades as viveram.</summary>

@@ -75,7 +75,7 @@ static func apply_delta(store, delta: Dictionary) -> void:
 		if store.works.erase(id):
 			touched.append(id)
 	if not touched.is_empty():
-		store.works_changed.emit(touched)
+		store.burst.tell(store, &"works_changed", touched)
 
 
 ## A obra do canteiro (prédio com `work`), {} se o prédio está pronto ou a obra não está no escopo.

@@ -36,11 +36,12 @@ static func wind_push(weather: Dictionary) -> Vector2:
 	return Vector2(-sin(rad), cos(rad)) * strength
 
 
-## Fração das partículas pelo nível de detalhe: mapa-múndi afastado não chove na tela; câmera longe, metade.
+## Fração das partículas pelo nível de detalhe. #540: se o relógio diz "chuva", a chuva aparece, em qualquer zoom: no mapa-múndi
+## afastado um terço das gotas (era nenhuma), câmera longe 70% (a gota cresce com o zoom, `weather_renderer.gd`).
 static func lod_ratio(lod: String, far: bool, bubble: bool) -> float:
 	if bubble or (lod == "world" and far):
-		return 0.0
-	return 0.5 if far else 1.0
+		return 0.35
+	return 0.7 if far else 1.0
 
 
 ## Cobertura de neve no chão (0..1): `ground: snow` ou `snowCm` > 0; 10 cm cobre tudo.
@@ -94,7 +95,25 @@ static func sky(weather: Dictionary) -> Dictionary:
 		tint = Color(1.0, 0.93, 0.8)
 	elif bool(weather.get("cold_wave", false)):
 		tint = Color(0.85, 0.92, 1.0)
-	return {"dim": dim, "tint": tint}
+	return {"dim": dim, "tint": tint, "cover": cloud_cover(weather)}
+
+
+## #540: quanto do céu as nuvens cobrem (0..1), só pelo que o motor manda: limpo tem nuvens soltas, seca e onda de calor quase nada,
+## chuva e neve fecham o céu pela intensidade, tempestade cobre tudo.
+static func cloud_cover(weather: Dictionary) -> float:
+	if bool(weather.get("storm", false)):
+		return 1.0
+	var fall := falling(weather)
+	if fall.kind != "":
+		return lerpf(0.72, 0.95, float(fall.ratio))
+	return 0.22 if bool(weather.get("drought", false)) or bool(weather.get("heat_wave", false)) else 0.38
+
+
+## #540: até onde se vê o chão além da borda do mapa (unidades): a chuva e a neve fecham a névoa.
+const CLEAR_REACH := 90.0
+static func haze_reach(weather: Dictionary) -> float:
+	var fall := falling(weather)
+	return lerpf(70.0, 30.0, float(fall.ratio)) if fall.kind != "" else CLEAR_REACH
 
 
 ## Indicador do topo: "chuva forte · sente 1 °C · vento 9 m/s · lama · onda de frio" ("" sem tempo).

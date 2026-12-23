@@ -43,6 +43,7 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Menu, mundos salvos e o que vem do servidor | [docs/menu-e-servidor.md](docs/menu-e-servidor.md) |
 | Controles e painéis (tabela completa) | [docs/controles.md](docs/controles.md) |
 | Estrutura de pastas, capturas e demos (`--steps`) | [docs/estrutura.md](docs/estrutura.md) |
+| Poderes: efeitos, formas, som, painel e passos `fx:` (#692) | [docs/poderes.md](docs/poderes.md) |
 | Aparência pelo estado, rua, rota e tempo do dia | [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md) |
 | Piso de desempenho (ADR-0047) e método de medição | [docs/desempenho.md](docs/desempenho.md) |
 | Medições por entrega (antes/depois, FPS) | [docs/desempenho-por-pr.md](docs/desempenho-por-pr.md) |
@@ -64,13 +65,18 @@ lugar padrão), com `user://` isolado (#587: capturas por `scripts/godot-dev.sh`
 **FPS pareado contra a main (#457, #528)**: `bash scripts/client-stress.sh --compare` (ou `--compare <ref>`; padrão `origin/main`) sobe uma
 API própria (build Release do ramo, porta `LW_STRESS_PORT` 5293, banco temporário: a API e o `api.state` do jogador não são tocados), cria um
 worktree temporário da ref, acha o Godot por `scripts/find-godot.sh` e roda N pares alternados (`--rounds`, padrão 5) de cinco cenários:
-`stress:500` (sintético), a casa do sandbox aberta (`menu;sandbox;wait:3;perf:5`) e a **vista da cidade sem vsync** nos mundos do menu
+`stress:500` (sintético, sem vsync; a montagem da multidão sai à parte, em `montagem_ms`), a **casa do sandbox por dentro** (#828, abaixo) e a **vista da cidade sem vsync** nos mundos do menu
 **Vila (150)** e **Cidade (400)** (`city;novsync;perf:8`; mundo pausado, a mesma cena em toda rodada) e a **praça** (#564: a Cidade às 17h,
 câmera de gente perto da multidão, `praca:20,30`). Lê a linha do passo `perf` (#527):
 média, p1/p5 (FPS no percentil 99/95 do tempo de quadro), pior quadro, travadas > 33/50/100 ms, draw calls e memória. Regressão = mediana
 mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`; não no `stress`, cujo p1 sintético é só informativo) **e** mais da metade dos
 pares abaixo disso; queda vista é confirmada com mais N pares e o veredito sai dos 2N (exit 1; 4 com menos de 3 pares válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
 média ≥ 55 e p1 ≥ 50; praça média ≥ 60 e p1 ≥ 45; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
+**Casa (#828)**: o script cria a mesma casa a cada rodada (07:00) e solta o mundo a 0,01 tick/s: o motor aceita o corpo e o relógio fica
+parado. O passo `casa` entra no corpo e imprime a cena (`casa: corpo=… relogio=… gente=…`). A rodada falha se o corpo não estiver dentro
+(`dentro=` do `perf`), se a cena mudar entre rodadas ou se um `useverb:` não acontecer (com ele em `LW_STRESS_HOUSE_STEPS`,
+o mundo anda a 20 ticks/s e o `perf` espera o corpo começar o uso).
+O piso da casa ainda é o de antes, medido no mapa: falta o número da RTX 3050 (A MEDIR). Ref sem o passo `casa`: mede só o ramo.
 **Motor diferente da ref (#683)**: se `src/`, `scenarios/` ou o build mudaram (também sem commit), a API da ref é compilada do worktree e cada
 braço roda na sua (a da ref na porta seguinte, ou `LW_STRESS_BASE_PORT`), com o mesmo período, a mesma semente e a mesma hora; na praça só anda
 o mundo do braço medido. Motor igual: uma API só. A linha `API:` e a linha do resultado dizem qual foi o caso.

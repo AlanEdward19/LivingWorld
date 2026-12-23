@@ -436,6 +436,44 @@ public enum WorldEventKind
     /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
     WorldEnded,
 
+    /// <summary>ADR-0073: o portador de um poder trocou de forma — payload: <c>npcId|poderId|formaId|como</c> (como: assumiu, troca,
+    /// vontade, prazo, energia, sono, emocao, fraqueza, poder ou o atributo que caiu).</summary>
+    PowerFormChanged,
+
+    /// <summary>ADR-0073: o portador aprendeu uma forma nova — payload: <c>npcId|poderId|formaId|regra</c> (a regra do dado que valeu).</summary>
+    PowerFormLearned,
+
+    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId (0 = ninguém, o vento)|x|y</c>.</summary>
+    StructureDamaged,
+
+    /// <summary>#196: alguém começou um protótipo na bancada — payload: <c>npcId|cidadeId|etapa|x|y|minutos</c> (o lugar da montagem).</summary>
+    PrototypeStarted,
+
+    /// <summary>#196: o protótipo está há dias sem ninguém na bancada — payload: <c>npcId|cidadeId|etapa|x|y|motivo</c> (doenca, fome, sede,
+    /// tempo, obra, sem-tempo).</summary>
+    PrototypeStalled,
+
+    /// <summary>#196: a pessoa voltou à bancada parada — payload: <c>npcId|cidadeId|etapa|x|y|diasParado</c>.</summary>
+    PrototypeResumed,
+
+    /// <summary>#196: o protótipo acabou — payload: <c>npcId|cidadeId|etapa|x|y|como|designId|dias</c> (como: funcionou, falhou, morte, mudou,
+    /// largou; designId 0 = nenhum).</summary>
+    PrototypeEnded,
+
+    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
+    TravelerDeparted,
+
+    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
+    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
+    TravelerArrived,
+
+    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
+    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
+    CrossingWentWrong,
+
+    /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
+    WindStorm,
+
     /// <summary>#115: a cidade ficou anos seguidos longe demais da referência da própria cultura e quem vive nela passou a se
     /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
     CultureEmerged,

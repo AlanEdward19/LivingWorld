@@ -77,6 +77,7 @@ public sealed class CultureSystem : ISimulationSystem
             var people = residents[city.Id];
             if (city.Culture.Values is not { } profile) continue;
             var push = ExperienceOf(model, ledger, city, people.Count);
+            RememberTheMark(ledger, city, people.Count);
             foreach (var npc in people)
             {
                 var own = npc.CultureValues!;
@@ -117,6 +118,15 @@ public sealed class CultureSystem : ISimulationSystem
         for (int i = 0; i < push.Length; i++)
             push[i] = (int)Math.Clamp(year.Whole[i] + Math.Round(year.People[i] * 100.0 / people), -model.MaxExperience, model.MaxExperience);
         return push;
+    }
+
+    /// <summary>A cidade guarda o evento que mais a marcou: o de pessoa pesa por 100 moradores, como na conta do ano.</summary>
+    private static void RememberTheMark(CultureLedger ledger, City city, int people)
+    {
+        if (people == 0 || ledger.Year.Find(e => e.City == city.Id.Value) is not { } year) return;
+        int each = (int)Math.Round(year.PeoplePush * 100.0 / people);
+        var (evt, push) = each > year.WholePush ? (year.PeopleEvent, each) : (year.WholeEvent, year.WholePush);
+        if (push > city.Culture.MarkPush) city.SetCulture(city.Culture with { MarkEvent = evt, MarkPush = push });
     }
 
     private static void MoveCities(WorldState world, CultureModel model, List<City> cities, Dictionary<CityId, List<Npc>> residents)
@@ -204,10 +214,11 @@ public sealed class CultureSystem : ISimulationSystem
             if (npc.NativeLanguage is null && npc.Development is null) npc.SetNativeLanguage(npc.Culture);
             npc.AdoptCulture(new CultureId(id));
         }
-        city.SetCulture(city.Culture with { Dominant = id, YearsApart = 0 });
+        long? cause = city.Culture.MarkEvent;
+        city.SetCulture(city.Culture with { Dominant = id, YearsApart = 0, MarkEvent = null, MarkPush = 0 });
         ctx.LogEvent(WorldEventKind.CultureEmerged,
             $"{id}|{city.Id.Value}|{old}|{distance.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}|{converts.Count}",
-            sourceSystem: SystemName);
+            sourceSystem: SystemName, causeEventId: cause);
     }
 
     private static int NextCultureId(WorldState world, CultureLedger ledger)

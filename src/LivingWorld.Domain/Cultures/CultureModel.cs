@@ -230,14 +230,14 @@ public sealed class CultureModel
         {
             (nameof(r.UpbringingPerYear), r.UpbringingPerYear), (nameof(r.CityPerYear), r.CityPerYear), (nameof(r.PeersPerYear), r.PeersPerYear),
             (nameof(r.DriftPerYear), r.DriftPerYear), (nameof(r.ContactPerYear), r.ContactPerYear), (nameof(r.ReferencePerYear), r.ReferencePerYear),
-            (nameof(r.DissonanceWeight), r.DissonanceWeight), (nameof(r.DissonanceTolerance), r.DissonanceTolerance),
+            (nameof(r.DissonanceTolerance), r.DissonanceTolerance),
         })
             if (!(rate is >= 0 and <= 1)) return $"{name}: fora de [0,1]";
         foreach (var (name, value) in new[]
         {
             (nameof(r.TemperamentShift), r.TemperamentShift), (nameof(r.PersonalSpread), r.PersonalSpread),
             (nameof(r.MaxExperiencePerYear), r.MaxExperiencePerYear), (nameof(r.SplitDistance), r.SplitDistance),
-            (nameof(r.DissonanceLeavePerYear), r.DissonanceLeavePerYear), (nameof(r.ContactRangeHours), r.ContactRangeHours),
+            (nameof(r.DissonanceWeight), r.DissonanceWeight), (nameof(r.DissonanceLeavePerYear), r.DissonanceLeavePerYear), (nameof(r.ContactRangeHours), r.ContactRangeHours),
         })
             if (!(value >= 0)) return $"{name}: deve ser >= 0";
         if (r.SplitYears < 1) return "SplitYears: deve ser >= 1";

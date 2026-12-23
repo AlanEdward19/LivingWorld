@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
@@ -130,7 +131,7 @@ public class DecisionContextBuilderTests
         Assert.Equal(first.Needs, second.Needs);
         Assert.Equal(first.Body, second.Body);
         Assert.Equal(first.Personality, second.Personality);
-        Assert.Equal(first.RelevantMemories.Select(m => m.Id), second.RelevantMemories.Select(m => m.Id));
+        Assert.Equal(first.RelevantMemories, second.RelevantMemories);
         Assert.Equal(first.RelevantBeliefs, second.RelevantBeliefs);
     }
 
@@ -156,11 +157,11 @@ public class DecisionContextBuilderTests
         world.AddNpcMemory(
             npc.Id, MemoryCategory.Social, "foi traído por X na colheita", importance: 80, originTick: 1,
             participants: [npc.Id], location: npc.CurrentLocation,
-            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold);
+            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold, kind: KnowledgeKind.Betrayal);
 
         var ctx = DecisionContextBuilder.Build(world, npc, tick: 0);
 
-        Assert.Contains(ctx.RelevantMemories, m => m.Content.Contains("traído", StringComparison.Ordinal));
+        Assert.Contains(ctx.RelevantMemories, m => m.Kind == KnowledgeKind.Betrayal);
     }
 
     [Fact]
@@ -183,7 +184,7 @@ public class DecisionContextBuilderTests
         var city = world.FindCity(npc.City) ?? new City(npc.City, ScenarioRunner.DefaultVillageLocation, 0, null, AggregatePopulationPool.Empty);
         if (world.FindCity(npc.City) is null) world.AddCity(city);
 
-        var fact = new Fact(new FactId(1), 5, WorldEventKind.Marriage, [npc.Id], city.Id, 0.8, "1|cause");
+        var fact = new Fact(new FactId(1), 5, WorldEventKind.Starvation, [npc.Id], city.Id, 0.8, "1|cause");
         world.AddFact(fact);
         var report = new ReportState(
             world.NextReportIdAndAdvance(), fact.Id, city.Id, TransmissionMediumType.OralTradition,
@@ -191,11 +192,10 @@ public class DecisionContextBuilderTests
         world.RegisterReport(report);
         CanonSlotManager.Admit(city, report, historyRules, nowTick: 20);
 
-        var beliefsDirect = NpcBeliefQuery.BeliefsOf(world, npc.Id);
         var ctx = DecisionContextBuilder.Build(world, npc, tick: 0);
 
-        Assert.NotEmpty(beliefsDirect);
-        Assert.Equal(beliefsDirect, ctx.RelevantBeliefs);
+        Assert.NotEmpty(NpcBeliefQuery.BeliefsOf(world, npc.Id));
+        Assert.Equal(KnowledgeKind.Scarcity, Assert.Single(ctx.RelevantBeliefs).Kind); // #145: a decisão recebe o tipo, não o texto
     }
 
     [Fact]

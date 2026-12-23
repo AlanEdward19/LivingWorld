@@ -110,6 +110,8 @@ public static class PeriodDynamicsLoader
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[]: item inválido");
             if (!TryGetInt(item, "ProfessionId", out var professionId))
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].ProfessionId: campo obrigatório ausente ou inválido");
+            if (biases.Any(b => b.ProfessionId == professionId))
+                return Result<IReadOnlyList<ProfessionBias>>.Fail($"Dynamics.ProfessionBiases[].ProfessionId: {professionId} aparece duas vezes");
             if (!TryGetDouble(item, "Weight", out var weight))
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].Weight: campo obrigatório ausente ou inválido");
             if (weight <= 0)

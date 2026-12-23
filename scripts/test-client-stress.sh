@@ -47,7 +47,24 @@ ok "o piso de cada cenário" "$(floor_spec city) $(floor_spec house) $(floor_spe
 PERF='perf[cidade]: frames=1426 avg_fps=178.2 p1_fps=103.1 p5_fps=140.6 worst_ms=31.0 hitch33=0 draws=882 objs=1200 nodes=21000 npcs=400 scope=City hitch50=0 hitch100=0 mem_mb=520 vmem_mb=215 ms/quadro: processo=1.20 física=0.10 render_cpu=2.00 gpu=4.00'
 ok "linha do perf" "$(parse_measure city "$PERF")" "178.2 103.1 140.6 31.0 882"
 ok "vista da cidade que ficou no mapa do mundo falha" "$(parse_measure city "${PERF/scope=City/scope=World}")" "- - - - -"
-ok "a casa não confere o escopo" "$(parse_measure house "${PERF/scope=City/scope=Building}")" "178.2 103.1 140.6 31.0 882"
+# #828: a casa só vale com o corpo dentro: o mapa, a cidade vista de fora e a linha de um cliente antigo (sem `dentro`) são rodada falha.
+HOUSE="${PERF/ ms\/quadro:/ dentro=4 ms/quadro:}"
+ok "casa por dentro mede" "$(parse_measure house "$HOUSE")" "178.2 103.1 140.6 31.0 882"
+ok "casa sem ninguém falha" "$(parse_measure house "${HOUSE/npcs=400/npcs=0}")" "- - - - -"
+ok "cidade sem ninguém falha" "$(parse_measure city "${PERF/npcs=400/npcs=0}")" "- - - - -"
+ok "casa que ficou no mapa falha" "$(parse_measure house "${HOUSE/scope=City/scope=World}")" "- - - - -"
+ok "casa com o corpo fora falha" "$(parse_measure house "${HOUSE/dentro=4/dentro=-1}")" "- - - - -"
+ok "casa sem a prova de estar dentro falha" "$(parse_measure house "$PERF")" "- - - - -"
+SCENE='casa: corpo=Marina prédio=4 em=8,9 relogio=07:00:00 gente=0@8,9|1@9,6'
+ok "a mesma cena vale" "$(round_problem house "$SCENE" "$SCENE")" ""
+ok "a 1ª rodada não tem com o que comparar" "$(round_problem house "$SCENE" "")" ""
+ok "outro relógio é outra cena" "$(round_problem house "${SCENE/07:00:00/07:00:09}" "$SCENE" | cut -d: -f1)" "outra cena"
+ok "alguém noutro lugar é outra cena" "$(round_problem house "${SCENE/1@9,6/1@9,7}" "$SCENE" | cut -d: -f1)" "outra cena"
+ok "cena sem ninguém não vale nem na 1ª rodada" "$(round_problem house "${SCENE%%0@*}" "" | cut -d: -f1)" "ninguém na cena"
+ok "casa sem a linha da cena falha" "$(round_problem house "$HOUSE" "")" 'a casa não disse a cena (falta o passo `casa`)'
+ok "quem não entrou na casa diz por quê" "$(round_problem house "casa: FALHOU: fora (scope=World)" "")" "casa: FALHOU: fora (scope=World)"
+ok "useverb que não aconteceu derruba a rodada" "$(round_problem city "useverb: FALHOU Piscina: não há" "")" "useverb: FALHOU Piscina: não há"
+ok "useverb que aconteceu passa" "$(round_problem city "useverb: Chuveiro -> Tomar banho" "")" ""
 ok "linha do stress" "$(parse_measure stress 'stress: npcs=500 fps=57.9 pior_quadro_ms=136.2 (monitor 60)')" "57.9 - - 136.2 -"
 ok "fps de antes (base sem perf)" "$(parse_measure city 'fps: 14.6 pior_quadro_ms=146.6 nos=21755 objetos_desenhados=31708')" "14.6 - - 146.6 -"
 ok "rodada sem linha falha" "$(parse_measure city '')" "- - - - -"
@@ -75,9 +92,10 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin"
 cat >"$T/api.py" <<'PYEOF'
 # -*- coding: utf-8 -*-
-import http.server, os, sys
+import http.server, json, os, sys
 engine = open(os.path.join(os.path.dirname(sys.argv[1]), "engine.txt"), encoding="utf-8").read().strip()
-state = {"hours": 0, "running": 0, "world": "nenhum"}
+state = {"hours": 0, "running": 0, "world": "nenhum", "tps": 1}
+worlds = {"0": ""} # id -> período: a API de verdade nasce com um mundo automático, e o id sai da semente
 class Api(http.server.BaseHTTPRequestHandler):
     def answer(self, code, body=""):
         data = body.encode("utf-8")
@@ -87,18 +105,29 @@ class Api(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
     def do_GET(self):
         if self.path.startswith("/periods/"): return self.answer(200, '{"periodDefinition": {"Seed": 7}}')
-        self.answer(200, "%s %s %d %d" % (engine, state["world"], state["hours"], state["running"]))
+        if self.path == "/worlds": return self.answer(200, json.dumps([{"worldId": i, "periodId": p} for i, p in worlds.items()]))
+        self.answer(200, "%s %s %d %d %s" % (engine, state["world"], state["hours"], state["running"], state["tps"]))
+    def do_DELETE(self): # o mundo aberto não se apaga
+        gone = self.path.rsplit("/", 1)[1]
+        if worlds.get(gone) in (None, state["world"]): return self.answer(409)
+        del worlds[gone]
+        self.answer(204)
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8")
         if self.path == "/worlds/create":
             # como a API de verdade: a biblioteca de mundos fica ao lado do banco e a mesma semente dá o mesmo id de mundo
             period = body.rsplit('"periodId": "', 1)[1].split('"')[0]
+            if period in worlds.values(): return self.answer(409) # a mesma semente
             saved = os.path.join(os.path.dirname(os.environ["ConnectionStrings__World"].split("=", 1)[1]), period + ".owner")
             if os.path.exists(saved) and open(saved, encoding="utf-8").read() != str(os.getpid()): return self.answer(500)
             with open(saved, "w", encoding="utf-8", newline="\n") as f: f.write(str(os.getpid()))
-            state.update(hours=0, world=period)
+            state.update(hours=0, world=period, running=0)
+            worlds["id-" + period] = period
+        elif self.path.endswith("/load"):
+            state.update(hours=0, world=worlds[self.path.split("/")[2]], running=0)
         elif self.headers.get("X-Admin-Token") != os.environ["ADMIN_TOKEN"]: return self.answer(403)
         elif self.path == "/simulation/step": state["hours"] += 1
+        elif self.path == "/simulation/speed": state["tps"] = json.loads(body)["ticksPerSecond"]
         elif self.path in ("/simulation/resume", "/simulation/pause"): state["running"] = int(self.path.endswith("resume"))
         self.answer(200)
     def log_message(self, *args):
@@ -116,12 +145,22 @@ SHEOF
 cat >"$T/godot" <<'SHEOF'
 #!/usr/bin/env bash
 case " $* " in *" --import "*) exit 0 ;; esac
-while [ $# -gt 0 ]; do case "$1" in --path) project="$2" ;; esac; shift; done
-read -r engine world hours running < <(curl -s "$LW_API_URL/fake"; echo)
+while [ $# -gt 0 ]; do case "$1" in --path) project="$2" ;; --steps) steps="$2" ;; esac; shift; done
+read -r engine world hours running tps < <(curl -s "$LW_API_URL/fake"; echo)
 arm=cur; case "$project" in */base/client/godot) arm=base ;; esac
 others=""; for p in $FAKE_PORTS; do [ "$LW_API_URL" = "http://localhost:$p" ] || others="$others$(curl -s "http://localhost:$p/fake" | cut -d' ' -f4)"; done
 echo "$arm motor=$engine mundo=$world horas=$hours andando=$running outra=${others:--}" >>"$FAKE_LOG.runs"
-echo "perf[x]: avg_fps=100.0 p1_fps=80.0 p5_fps=90.0 worst_ms=12.0 draws=$engine scope=City"
+scope=City; inside=-1
+if [ "$world" = sandbox-casal ]; then # como o motor de verdade: pausado ele recusa a posse, e a medida fica no mapa
+  echo "$arm motor=$engine andando=$running tps=$tps" >>"$FAKE_LOG.house"
+  if [ "$running" = 1 ] && [ "${FAKE_REFUSE:-}" = "" ]; then
+    inside=4; echo "casa: corpo=Marina prédio=4 em=8,9 relogio=07:00:0$([ -n "${FAKE_DRIFT:-}" ] && wc -l <"$FAKE_LOG.house" | tr -d ' ' || echo 0) gente=0@8,9"
+  else scope=World; echo "casa: FALHOU: o corpo não está dentro da casa (posse=false prédio=-1 scope=World)"; fi
+    echo "$steps" >"$FAKE_LOG.steps"
+  case "$steps" in *useverb:Piscina*) echo "useverb: FALHOU Piscina: não há esse uso ao alcance" ;; esac
+fi
+case "$steps" in *stress:*) echo "stress: npcs=500 fps=100.0 pior_quadro_ms=12.0 montagem_ms=$((engine * 3)).5 (monitor 60)" ;; esac
+echo "perf[x]: avg_fps=100.0 p1_fps=80.0 p5_fps=90.0 worst_ms=12.0 draws=$engine scope=$scope dentro=$inside"
 SHEOF
 chmod +x "$T/bin/dotnet" "$T/godot"
 command -v cygpath >/dev/null 2>&1 && NATIVE_API="$(cygpath -m "$T/api.py")" || NATIVE_API="$T/api.py"
@@ -130,22 +169,24 @@ g() { git -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.autoc
 fake_repo() {
   mkdir -p "$1/scripts" "$1/src" "$1/scenarios" "$1/client/godot/Scenes"
   cp scripts/client-stress.sh scripts/find-godot.sh scripts/godot-dev.sh "$1/scripts/"
-  echo 100 >"$1/src/engine.txt"; echo '{}' >"$1/scenarios/a.json"; printf '"perf":\n"praca":\n' >"$1/client/godot/Scenes/dev_steps.gd"
+  echo 100 >"$1/src/engine.txt"; echo '{}' >"$1/scenarios/a.json"; printf '"perf":\n"praca":\n"casa":\n' >"$1/client/godot/Scenes/dev_steps.gd"
   (cd "$1" && g init -q . && g add -A && g commit -qm antes && g tag antes)
 }
 free_ports() { "$PY" -c 'import socket
 a, b = socket.socket(), socket.socket()
 a.bind(("127.0.0.1", 0)); b.bind(("127.0.0.1", 0)); print(a.getsockname()[1], b.getsockname()[1])' | tr -d '\r'; }
-# compare_fake <nome>: `--compare antes` no repositório $T/<nome>, 3 pares da Vila e da praça; saída em $T/<nome>.out
+# compare_fake <nome> [cenários]: `--compare antes` no repositório $T/<nome>, 3 pares da Vila e da praça; saída em $T/<nome>.out
 compare_fake() {
   local ports; ports="$(free_ports)"
   (cd "$T/$1" && unset LW_STRESS_API_DIR LW_STRESS_BASE_API_DIR && PATH="$T/bin:$PATH" GODOT_BIN="$T/godot" FAKE_PY="$PY" FAKE_API="$NATIVE_API" FAKE_LOG="$T/$1" \
     FAKE_PORTS="$ports" LW_STRESS_PORT="${ports% *}" LW_STRESS_BASE_PORT="${ports#* }" \
-    bash scripts/client-stress.sh --compare antes --rounds 3 --only village,praca >"$T/$1.out" 2>&1)
+    bash scripts/client-stress.sh --compare antes --rounds 3 --only "${2:-village,praca}" >"$T/$1.out" 2>&1)
 }
 runs() { grep "mundo=$2 " "$T/$1.runs" 2>/dev/null | sort | uniq -c | sed 's/^ *//' | tr '\n' ';'; }
 fake_repo "$T/motor"; (cd "$T/motor" && echo 200 >src/engine.txt && g commit -qam motor)
 fake_repo "$T/cliente"; (cd "$T/cliente" && echo '# outro' >>client/godot/Scenes/dev_steps.gd && g commit -qam cliente)
+# #794: aqui o ramo mede pelo relógio e a ref ainda não
+(cd "$T/cliente" && mkdir -p client/godot/Scenes/dev && touch client/godot/Scenes/dev/frame_clock.gd && g add -A && g commit -qm relogio)
 compare_fake motor & m=$!; compare_fake cliente & c=$!
 wait "$m"; ok "motor diferente: a comparação termina" "$?" "0"
 wait "$c"; ok "motor igual: a comparação termina" "$?" "0"
@@ -162,12 +203,38 @@ ok "... os dois braços nela" "$(runs cliente cidade-media)" \
   "3 base motor=100 mundo=cidade-media horas=0 andando=0 outra=-;3 cur motor=100 mundo=cidade-media horas=0 andando=0 outra=-;"
 ok "... e a saída diz isso" "$(sed -n 's/http:[^)]*/URL/g; s/da ref [0-9a-f]*/da ref REF/; /^API:/p' "$T/cliente.out")" \
   "API: o motor é o mesmo da ref REF; base e atual = API do ramo (URL)"
+ok "medidas diferentes: a saída e a linha do registro avisam" "$(grep -c 'ATENÇÃO: a ref ainda mede pelo delta' "$T/cliente.out")" "2"
+ok "medidas iguais: nada a avisar" "$(grep -c 'ATENÇÃO' "$T/motor.out")" "0"
+ok "ramo sem a main da #794 contra uma ref com ela: avisa" "$(measure_note "$T/cliente/client/godot" "$T/motor/client/godot" | cut -d'(' -f1)" "ATENÇÃO: o ramo ainda mede pelo delta do motor "
 ok "nenhum worktree fica para trás" "$(cd "$T/motor" && git worktree list | grep -c .)" "1"
+# #828: a casa de ponta a ponta. Depois da praça (que deixa o seu mundo aberto), nas duas APIs, com o mundo solto a 0.01 tick/s e novo a cada rodada.
+fake_repo "$T/casa"; (cd "$T/casa" && echo 200 >src/engine.txt && g commit -qam motor)
+compare_fake casa stress,praca,house; ok "casa: a comparação termina" "$?" "0"
+ok "... o motor de cada braço aceita o corpo, com o mundo solto e parado na mesma hora" "$(sort "$T/casa.house" | uniq -c | sed 's/^ *//' | tr '\n' ';')" \
+  "3 base motor=100 andando=1 tps=0.01;3 cur motor=200 andando=1 tps=0.01;"
+ok "stress: a montagem da multidão sai à parte, dos dois lados" "$(grep -c '^== stress:500: .*; montagem 300.5 -> 600.5 ms; piso' "$T/casa.out")" "1"
+ok "... a mesma cena nos dois motores: nada a avisar" "$(grep -c 'o motor mudou a cena da casa' "$T/casa.out")" "0"
+ok "... a cena fica no log de cada rodada" "$(grep -c '^casa: corpo=Marina' "$T/casa.out")" "6"
+ok "... e a saída diz que o piso falta medir" "$(grep -c '^== casa do sandbox por dentro.*piso: ok \[piso A MEDIR' "$T/casa.out")" "1"
+rm "$T/casa.house"; FAKE_REFUSE=1 compare_fake casa house; ok "ficou no mapa: a comparação reprova" "$?" "1"
+ok "... e diz por quê em cada rodada" "$(grep -c 'rodada FALHOU.*scope=World' "$T/casa.out")" "6"
+rm "$T/casa.house"; FAKE_DRIFT=1 compare_fake casa house; ok "cena que muda entre rodadas: sem pares, inconclusivo" "$?" "4"
+ok "... e avisa que os dois motores não partem da mesma cena" "$(grep -c 'o motor mudou a cena da casa' "$T/casa.out")" "1"
+ok "... e diz qual era" "$(grep -c 'rodada FALHOU.*outra cena' "$T/casa.out")" "4"
+rm "$T/casa.house"; LW_STRESS_HOUSE_STEPS="casa;useverb:Piscina|Nadar;perf:5" compare_fake casa house; ok "useverb que não acontece reprova a casa" "$?" "1"
+ok "... e o perf espera o corpo começar o uso" "$(cat "$T/casa.steps")" "casa;useverb:Piscina|Nadar;usestart:60;perf:5"
+ok "... com o mundo no tempo de quem joga, para o corpo poder ir" "$(cut -d' ' -f4 "$T/casa.house" | sort -u)" "tps=20"
+# uma ref de antes da #828 (sem o passo `casa`): mede só o ramo e o piso, e avisa
+(cd "$T/casa" && g checkout -q antes && printf '"perf":\n"praca":\n' >client/godot/Scenes/dev_steps.gd && g commit -qam velha && g tag -f antes >/dev/null &&
+  printf '"perf":\n"praca":\n"casa":\n' >client/godot/Scenes/dev_steps.gd && g commit -qam nova)
+rm "$T/casa.house"; compare_fake casa house; ok "ref sem o passo da casa: a comparação termina" "$?" "0"
+ok "... só o ramo entra na casa" "$(cut -d' ' -f1 "$T/casa.house" | sort | uniq -c | sed 's/^ *//')" "3 cur"
+ok "... e a saída avisa" "$(grep -c '^== casa do sandbox por dentro (#828): a ref não tem o cenário' "$T/casa.out")" "1"
 # O que conta como motor: também o que ainda não foi commitado.
 changed() { (cd "$T/cliente" && engine_changed antes && echo sim || echo nao); }
 ok "só o cliente mudou: motor igual" "$(changed)" "nao"
 echo '{}' >"$T/cliente/scenarios/novo.json"; ok "cenário novo sem git add: motor diferente" "$(changed)" "sim"; rm "$T/cliente/scenarios/novo.json"
 echo 300 >"$T/cliente/src/engine.txt"; ok "src mudado sem commit: motor diferente" "$(changed)" "sim"
-for n in motor cliente; do [ "$fails" = 0 ] || { echo "--- saída de $n:"; tail -n 25 "$T/$n.out"; }; done
+for n in motor cliente casa; do [ "$fails" = 0 ] || { echo "--- saída de $n:"; tail -n 25 "$T/$n.out"; }; done
 if [ "$fails" = 0 ]; then echo "test-client-stress: OK"; else echo "test-client-stress: $fails falha(s)" >&2; fi
 exit "$fails"

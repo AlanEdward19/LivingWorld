@@ -73,7 +73,42 @@ public sealed class GeneratedSystemTests
             Assert.All(cosmos.Home.Bodies.Where(b => b.ParentId is null && b.Kind != BodyKind.Comet && b.Id != "home_world"),
                 b => Assert.True(b.Orbit.SemiMajorAxisKm / a is < 0.8 or > 1.25));
         }
-        Assert.NotEqual(Of(new CosmosRules(), 1).Home.Bodies.Count(b => b.ParentId is null), Of(new CosmosRules(), 4).Home.Bodies.Count(b => b.ParentId is null) + 100);
+        // e a vizinhança muda com a semente
+        Assert.True(Enumerable.Range(0, 20).Select(s => string.Join(' ', Of(new CosmosRules(), (ulong)s).Home.Bodies.Skip(1).Select(b => b.RadiusKm))).Distinct().Count() > 15);
+    }
+
+    [Fact]
+    public void Rings_moons_and_comets_obey_the_data()
+    {
+        var planets = new PlanetaryRules
+        {
+            RingChance = 1,
+            MeanComets = 12,
+            Detail = new()
+            {
+                GasRingColor = "#112233",
+                IceRingColor = "#112233",
+                SpinHours = new(20, 20),
+                ToppledChance = 0,
+                TiltDeg = new(10, 10),
+                TidalLockAu = 0,
+                MoonSpacing = new(3, 3),
+                FirstMoonRadii = new(10, 10),
+                MaxComets = 2,
+                CometRadiusKm = new(4, 4),
+            },
+        };
+        var bodies = Enumerable.Range(0, 30).SelectMany(s => Of(new CosmosRules { Planets = planets }, (ulong)s).Home.Bodies.Skip(1)).ToList();
+        var rings = bodies.Where(b => b.Rings is not null).ToList();
+        Assert.NotEmpty(rings);
+        Assert.All(rings, b => Assert.Equal("#112233", b.Rings!.Color));
+        Assert.All(bodies.Where(b => b.ParentId is null && b.Kind is not BodyKind.Comet && b.Id != "home_world"), b => Assert.Equal((10.0, 20 * 3_600_000L), (b.Spin.TiltDeg, b.Spin.RotationMs)));
+        var moons = bodies.Where(b => b.ParentId is { } p && p != "home_world").ToList();
+        Assert.Contains(moons, m => m.Id.EndsWith("_2", StringComparison.Ordinal));
+        Assert.All(moons.Where(m => m.Id.EndsWith("_1", StringComparison.Ordinal)), m => Assert.Equal(10, m.Orbit.SemiMajorAxisKm / bodies[..bodies.IndexOf(m)].Last(b => b.Id == m.ParentId).RadiusKm, 6));
+        var comets = bodies.Where(b => b.Kind == BodyKind.Comet).ToList();
+        Assert.All(comets, c => Assert.Equal(4, c.RadiusKm, 9));
+        Assert.InRange(comets.Count, 50, 60); // o teto de 2 por sistema
     }
 
     [Theory]
@@ -88,6 +123,9 @@ public sealed class GeneratedSystemTests
     [InlineData("""{"Systems":[{"Id":"home","PositionLy":[0,0,0]}]}""", "Cosmos.Systems[0].Id")]
     [InlineData("""{"Systems":[{"Id":"x","PositionLy":[0,0]}]}""", "Cosmos.Systems[0].PositionLy")]
     [InlineData("""{"Stars":{"Classes":[]}}""", "Cosmos.Stars.Classes")]
+    [InlineData("""{"Planets":{"Detail":{"MoonSpacing":{"Min":3,"Max":2}}}}""", "Cosmos.Planets.Detail.MoonSpacing")]
+    [InlineData("""{"Planets":{"Detail":{"SpinHours":{"Min":0,"Max":2}}}}""", "Cosmos.Planets.Detail.SpinHours.Min")]
+    [InlineData("""{"Planets":{"Detail":{"GasRingColor":"bege"}}}""", "Cosmos.Planets.Detail.GasRingColor")]
     [InlineData("""{"Planets":{"Atmospheres":[{"Id":"x","Kinds":["Rocky"],"MolarMassG":20,"MinPressureKPa":1,"MaxPressureKPa":1,"Composition":[{"Gas":"N2","Share":1}],"Colors":["azul"]}]}}""", "Cosmos.Planets.Atmospheres[0].Colors[0]")]
     public void Invalid_block_is_refused_naming_the_field(string block, string field)
     {

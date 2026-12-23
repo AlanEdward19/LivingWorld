@@ -289,7 +289,7 @@ public class PlayerSessionTests : IClassFixture<LivingWorldApiFactory>
                 && e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()!.HttpMethods.Contains("POST"))
             .Select(e => e.RoutePattern.RawText!).OrderBy(r => r).ToList();
         Assert.Equal(["/players/{npcId:long}/incarnate", "/players/{npcId:long}/possess", "/players/{playerId}/accelerate",
-            "/players/{playerId}/action", "/players/{playerId}/block", "/players/{playerId}/candidates", "/players/{playerId}/character", "/players/{playerId}/character/preview", "/players/{playerId}/create", "/players/{playerId}/dodge", "/players/{playerId}/go", "/players/{playerId}/grow", "/players/{playerId}/interact", "/players/{playerId}/interrupt", "/players/{playerId}/jump", "/players/{playerId}/logout", "/players/{playerId}/move", "/players/{playerId}/persuade",
+            "/players/{playerId}/action", "/players/{playerId}/block", "/players/{playerId}/candidates", "/players/{playerId}/character", "/players/{playerId}/character/preview", "/players/{playerId}/create", "/players/{playerId}/dodge", "/players/{playerId}/go", "/players/{playerId}/grow", "/players/{playerId}/interact", "/players/{playerId}/interrupt", "/players/{playerId}/jump", "/players/{playerId}/logout", "/players/{playerId}/move", "/players/{playerId}/persuade", "/players/{playerId}/powers/charge", "/players/{playerId}/powers/form", "/players/{playerId}/powers/use",
             "/players/{playerId}/sleep", "/players/{playerId}/speed", "/players/{playerId}/strike", "/players/{playerId}/switch", "/players/{playerId}/wake", "/players/{playerId}/walk"], routes); // rota nova sem cobertura reprova
         fresh.DefaultRequestHeaders.Add("X-Admin-Token", LivingWorldApiFactory.AdminToken); // a posse plena é do admin
 
@@ -297,7 +297,7 @@ public class PlayerSessionTests : IClassFixture<LivingWorldApiFactory>
         foreach (string route in routes)
         {
             string url = route.Replace("{npcId:long}", other.ToString()).Replace("{playerId}", session.PlayerId);
-            var response = await (route.Contains("{npcId", StringComparison.Ordinal) ? fresh : client).PostAsJsonAsync(url, new { action = "Idle", dx = 1, dy = 0, npcId = other });
+            var response = await (route.Contains("{npcId", StringComparison.Ordinal) ? fresh : client).PostAsJsonAsync(url, new { action = "Idle", dx = 1, dy = 0, npcId = other, powerId = "p", on = true });
             if (response.StatusCode != HttpStatusCode.Conflict) leaks.Add(route);
         }
 

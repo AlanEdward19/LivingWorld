@@ -14,8 +14,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- #252: períodos que vivem só como dado (scenarios/periods/*.json), semeados no menu sem tocar em código -->
-    <EmbeddedResource Include="..\..\scenarios\periods\sandbox-casal.json" LogicalName="period.sandbox-casal.json" />
+    <!-- #252: períodos que vivem só como dado (scenarios/periods/*.json), semeados no menu sem tocar em código; #812: basta o arquivo, com Presentation.Name -->
+    <EmbeddedResource Include="..\..\scenarios\periods\*.json" LogicalName="period.%(Filename).json" />
+    <!-- #106: os pacotes que vêm no jogo (ADR-0070) -->
+    <EmbeddedResource Include="..\..\scenarios\packs\**\pack.json" LogicalName="pack/%(RecursiveDir)pack.json" />
+    <!-- #688: o céu dos mundos do menu: sistema de casa e um buraco negro perto -->
+    <EmbeddedResource Include="..\..\scenarios\cosmos\menu.json" LogicalName="cosmos.menu.json" />
   </ItemGroup>
 
   <PropertyGroup>

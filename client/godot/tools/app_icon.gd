@@ -8,6 +8,8 @@ const SVG := DIR + "/icon.svg" ## desenho cheio (48 px para cima); também o con
 const SVG_SMALL := DIR + "/icon_small.svg" ## o mesmo desenho sem os detalhes finos, para 16 a 32 px
 const ICO := DIR + "/icon.ico"
 const ICNS := DIR + "/icon.icns"
+const SPLASH := "res://icon/splash.png" ## #546: o ícone no meio da janela enquanto o motor parte (application/boot_splash)
+const SPLASH_SIDE := 256
 const SMALL_MAX := 32 ## até este lado vale o SVG simplificado
 ## Os tamanhos do ícone padrão do Godot (o export do Windows troca só esses no .exe) e o 24 da janela e da barra de
 ## tarefas com 150% de escala, que o jogo lê do .ico (config/windows_native_icon).

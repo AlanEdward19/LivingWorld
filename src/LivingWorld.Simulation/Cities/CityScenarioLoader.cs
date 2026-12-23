@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Spatial;
@@ -142,8 +141,9 @@ public static class CityScenarioLoader
         }
         // AD-173: "CityLayout" opcional (ruas e lotes); sem ele, o padrão ligado.
         if (root["CityLayout"] is not JsonObject layoutNode) return Result<CityRules>.Ok(rules);
-        var layout = layoutNode.Deserialize<CityLayoutRules>();
-        return Result<CityRules>.Ok(layout is null ? rules : rules with { Layout = layout });
+        var layout = CityLayoutRanges.Read(layoutNode);
+        if (!layout.IsSuccess) return Result<CityRules>.Fail(layout.Error!);
+        return Result<CityRules>.Ok(layout.Value is null ? rules : rules with { Layout = layout.Value });
     }
 
     private static Result<CityCatalog> ParseCatalog(JsonObject root)

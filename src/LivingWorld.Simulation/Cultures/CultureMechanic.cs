@@ -91,14 +91,20 @@ public static class CultureMechanic
         world.Cultures is { } ledger ? new CultureId(ledger.RootOf(culture.Id)) : culture;
 
     /// <summary>Escuta do log: soma na cidade o empurrão declarado do evento. Aplicado na virada do ano por <see cref="CultureSystem"/>.</summary>
-    internal static void OnEvent(WorldState world, WorldEventKind kind, string payload, string sourceSystem)
+    internal static void OnEvent(WorldState world, WorldEventKind kind, string payload, string sourceSystem, long eventId)
     {
         if (world.CultureModel is not { } model || model.ShockOf(kind) is not { } shock || world.Cultures is not { } ledger) return;
         if (shock.Source is not null && shock.Source != sourceSystem) return;
         if (CityIn(world, shock, payload) is not { } city) return;
         var year = ledger.ExperienceOf(city.Value, model.AxisCount);
         var sum = shock.Subject == CultureShockSubject.City ? year.Whole : year.People;
-        for (int i = 0; i < sum.Length; i++) sum[i] += shock.Push[i];
+        int push = 0;
+        for (int i = 0; i < sum.Length; i++)
+        {
+            sum[i] += shock.Push[i];
+            push += Math.Abs(shock.Push[i]);
+        }
+        year.Mark(shock.Subject == CultureShockSubject.City, eventId, push);
     }
 
     private static CityId? CityIn(WorldState world, CultureShock shock, string payload)

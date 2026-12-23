@@ -1,6 +1,7 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
@@ -26,6 +27,7 @@ public static class PlayerAway
         PossessionContest.End(world, npc, ctx.CurrentTick);
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
+        PowerAbsence.Leave(world, npc);
         Disappearance.ReleaseJob(world, ctx, npc);
         Orphans(world, ctx, npc);
         Disappearance.Notice(world, ctx, npc, bonds);
@@ -41,6 +43,7 @@ public static class PlayerAway
     {
         long away = npc.ReturnToWorld(world.CurrentDate.TotalMilliseconds);
         world.AliveNpcIndex.OnBorn(npc);
+        PowerAbsence.Return(world, ctx, npc, away);
         return away;
     }
 

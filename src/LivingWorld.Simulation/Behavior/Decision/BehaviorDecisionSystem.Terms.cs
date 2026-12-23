@@ -166,7 +166,7 @@ public sealed partial class BehaviorDecisionSystem
             Note(sink, action, UtilityTerm.Culture, shift, ref lens, UtilityGroup.Personality);
         }
 
-        var (contextTerm, contextBonus) = ContextFactorBonus(ctx, action, economy);
+        var (contextTerm, contextBonus) = ContextFactorBonus(ctx, action, economy, rules.Psyche.KnowledgeOrDefault);
         if (contextBonus != 0 && knockout != contextTerm)
         {
             score += contextBonus;

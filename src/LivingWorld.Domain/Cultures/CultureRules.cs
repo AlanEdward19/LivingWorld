@@ -68,10 +68,13 @@ public sealed record CultureRules
     /// <summary>A referência da cultura acompanha as cidades dela por esta fração ao ano: a cultura inteira muda sem se dividir.</summary>
     public double ReferencePerYear { get; init; } = 0.1;
 
-    /// <summary>Dissonância (0–1, distância média dos adultos da casa ao perfil da cidade): o quanto desconta da nota da cidade na
-    /// migração, a partir de quanto a casa cogita sair e a chance por ano de quem está no máximo dela.</summary>
-    public double DissonanceWeight { get; init; } = 0.8;
-    public double DissonanceTolerance { get; init; } = 0.15;
+    /// <summary>Dissonância (0–1, distância média dos adultos da casa ao perfil da cidade): na migração a nota da cidade vale
+    /// <c>1 ÷ (1 + peso × dissonância)</c>; a casa cogita sair a partir da tolerância, com esta chance por ano no máximo dela. Medido na
+    /// vila (#115): entre o próprio povo o temperamento já deixa a casa típica a 5 pontos do perfil, e 1 em 100 passa de 8 a 10; a
+    /// tolerância fica logo acima da típica. Diante de um povo a 15 pontos, o peso faz a cidade dos seus valer ~40% mais, acima dos 15% que uma
+    /// mudança exige.</summary>
+    public double DissonanceWeight { get; init; } = 5;
+    public double DissonanceTolerance { get; init; } = 0.06;
     public double DissonanceLeavePerYear { get; init; } = 2;
 
     /// <summary>Preset medieval: os 11 eixos de <c>docs/domain/society.md</c>.</summary>

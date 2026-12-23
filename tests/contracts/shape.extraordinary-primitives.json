@@ -1,0 +1,23 @@
+{
+  "genetics": [
+    {
+      "default": "null",
+      "name": "string",
+      "type": "string",
+      "values?": [
+        "string"
+      ]
+    }
+  ],
+  "primitives": [
+    {
+      "format": "string",
+      "keys": {},
+      "kind": "string",
+      "mechanic": "string",
+      "prefix": "string",
+      "signed": "boolean",
+      "target": "string"
+    }
+  ]
+}

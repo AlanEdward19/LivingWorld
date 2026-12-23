@@ -60,6 +60,7 @@ static func build(app) -> void:
 	layer.add_child(ui)
 	app.modal = Modal.new() # #240: o registro único de popup aberto (popup novo: `app.modal.watch(controle)`)
 	app.stage = InteriorStage.new()
+	app.stage.interior_view.furniture_outdated.connect(func(): app.session.refresh_interior()) # #516: a enxerga posta na hora de deitar aparece para quem já olhava a casa
 	ui.add_child(app.stage)
 	app.stage.world = app.world_view # #227: o mundo que a casa em foco esconde
 	FrameCost.add("app.build_ui", started)
@@ -320,6 +321,9 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
+	app.player_hud.can_resume = func() -> bool: return app.clock_panel != null and app.clock_panel.can_control # #942
+	app.player_hud.resume_world = func() -> void: await app.clock_panel.command("resume")
+	app.player_hud.pause_noticed.connect(func(): app.clock_panel.refresh())
 	app.player_hud.actor_of = func(id: int) -> Node3D: # #271: o balão vai ao desenho da pessoa, na rua ou dentro da casa em foco
 		var node = app.world_view.npc_nodes.get(id)
 		if node != null and is_instance_valid(node):
@@ -809,6 +813,12 @@ static func build_scene(app) -> void:
 	app.add_child(app.ambience)
 	app.day_cycle = DayCycle.new()
 	app.add_child(app.day_cycle)
+	app.day_cycle.lamp_glow = app.world_view.buildings.glow
+	app.day_cycle.backdrop = app.sky_life.backdrop # #540: céu e horizonte pela mesma hora, estação e tempo da luz
+	app.world_view.terrain.land_drawn.connect(app.sky_life.backdrop.set_land)
+	app.world_view.terrain.season_drawn.connect(app.sky_life.backdrop.set_season)
+	app.sky_life.lightning.connect(app.day_cycle.set_flash)
+	app.sky_life.struck.connect(app.ambience.thunder)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)

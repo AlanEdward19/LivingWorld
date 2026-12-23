@@ -1,5 +1,12 @@
 {
   "name": "string",
+  "packs?": [
+    {
+      "id": "string",
+      "name": "string",
+      "version": "number"
+    }
+  ],
   "periodId": "string",
   "scale": {
     "cellMeters": "number",

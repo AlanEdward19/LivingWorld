@@ -184,6 +184,13 @@ wait "$dono"; ok "... sem estragar a que estava gravando" "$? $([ -f "$T/dono/01
 mkdir "$T/dono/.gravando"; (exit 0) & wait $!; echo $! >"$T/dono/.gravando/pid"
 CASE=dono3; reel dono3 --only menu --out "$T/dono"; ok "a trava de uma gravação morta não vale, e a pasta sai sem trava" "$? $([ -e "$T/dono/.gravando" ] && echo trava)" "0 "
 
+# #696: quatro chegam juntas à trava de uma gravação morta, todas leem o PID do morto antes de alguém assumir (`cat` lento): só uma fica com ela.
+CASE=""; mkdir "$T/slow"; printf '#!/usr/bin/env bash\n"%s" "$@"; sleep 0.5\n' "$(command -v cat)" >"$T/slow/cat"; chmod +x "$T/slow/cat"
+eval "$(sed -n '/^take_lock() {/,/^}/p' scripts/gameplay-reel.sh)"; export -f take_lock
+mkdir "$T/morta"; (exit 0) & wait $!; echo $! >"$T/morta/pid"
+for i in 1 2 3 4; do PATH="$T/slow:$PATH" bash -c 'take_lock "$1" && echo $$ >>"$2"; sleep 3' _ "$T/morta" "$T/donas" & done; wait
+ok "trava de uma gravação morta: só uma das quatro assume" "$(grep -c . "$T/donas") $([ "$(cat "$T/morta/pid")" = "$(tail -n 1 "$T/donas")" ] && echo dela) $(ls "$T/morta" | tr '\n' ' ')" "1 dela pid "
+
 CASE=recusado; FAKE_API_TOKEN=outro reel recusado --only menu; ok "token de admin recusado: sai 3" "$?" "3"
 ok "... com o motivo, antes de abrir o jogo" "$(grep -c 'recusou o token de admin.*HTTP 403' "$T/recusado.out") $([ -f "$T/recusado/vila.log" ] && echo gravou)" "1 "
 CASE=recusa; FAKE_REFUSE="Já existe um mundo com esta semente" reel recusa --only menu; ok "createplay sem jogo aberto: sai 1" "$?" "1"

@@ -22,7 +22,8 @@ Os eixos são dado (`Axes`): id, norma da época, faixa e o quanto cada traço d
 4. **Cidade** anda 20% na direção dos moradores e até 15% na das vizinhas ao alcance de um dia de caminhada (contato).
 5. **Referência** de cada cultura anda 10% na direção das cidades dela, por população: o povo inteiro muda sem deixar de ser um.
 6. **Cisão**: 5 anos seguidos a mais de 3 pontos da referência, 20 moradores e a maioria mais perto do novo jeito que do antigo →
-   cultura nova, evento `CultureEmerged`. O idioma não muda: quem se separa segue com a língua e com a técnica que já tinha.
+   cultura nova, evento `CultureEmerged`, com causa: o acontecimento de `Experiences` que mais marcou a cidade desde que ela tem
+   aquele povo (sem nenhum, só deriva e a causa fica vazia). O idioma não muda: quem se separa segue com a língua e com a técnica que já tinha.
 
 Cidade fundada herda o perfil da mãe; fusão faz a média pela população.
 
@@ -39,8 +40,8 @@ as constantes do cenário, só as faz variar por povo.
 | `norm.spouse-share` | cidade | parte da viúva na herança |
 | `belief.possession` | pessoa | o quanto crê que alguém possa ser possuído: concluir, procurar ritual e fazê-lo (#208) |
 
-A migração lê a **dissonância** (distância da casa ao perfil da cidade): passa a procurar outra cidade quando ela supera a tolerância
-e desconta na nota de cada candidata.
+A migração lê a **dissonância** (distância da casa ao perfil da cidade): passa a procurar outra cidade quando ela supera a tolerância,
+e a nota de cada cidade vale `1 ÷ (1 + peso × dissonância)`.
 
 ## Ganchos para governo, comércio, revolta e guerra
 - Alvo novo: constante em `CultureTargets` + linha em `Effects`; leia com `CultureMechanic.CityFactor` ou `PersonFactor` (1 sem cultura).
@@ -55,3 +56,9 @@ e desconta na nota de cada candidata.
 As magnitudes do preset (taxas, pesos, empurrões) são declaradas, não medidas na história; o sentido segue a literatura (ameaça e
 escassez → normas mais rígidas). O limiar de 3 pontos foi calibrado: vilas isoladas de 100 pessoas distam entre si, em média, 1,7 ponto
 aos 10 anos, 2,2 aos 20 e 3,3 aos 30 (6 seeds), então a cisão leva gerações.
+
+A migração também foi calibrada em mundo inteiro (3 vilas de 100, 20 anos). Dentro de um povo só, a casa típica fica a 5,5 pontos do
+perfil da cidade e 1 em 100 passa de 9 a 10, só pelo temperamento. A tolerância é 6: quem mal passa dela pensa em sair uma vez em
+décadas; a 15 pontos (outro povo), uma vez a cada cinco anos. O peso 5 faz, a 15 pontos, a cidade dos seus valer ~40% mais.
+Resultado (4 sementes, ~8.400 casas-ano): 8 famílias mudaram no dia em que a dissonância as fez pensar em sair, e 13 quando as vilas
+começam como povos diferentes; com a tolerância antiga, de 15, nenhuma. De 30 casas cercadas por outro povo, ~5 saem por ano.

@@ -1,0 +1,356 @@
+{
+  "format": 1,
+  "id": "fio-e-telhado",
+  "version": 1,
+  "name": "Fio e Telhado",
+  "description": "De dia, conta para pagar; de noite, telhados. Um tear antigo deu a alguém corpo leve, fio próprio e um arrepio que avisa do perigo. Nos arredores, um soro vazou no chão e quem mora perto está mudando. Mostrar o fio na rua tem preço.",
+  "blocks": {
+    "Invention": {"Enabled": true},
+    "Crime": {"Enabled": true},
+    "Extraordinary": {
+      "Enabled": true,
+      "Descriptors": [
+        {
+          "Id": "corpo-leve",
+          "Source": "o fio",
+          "Effects": ["attribute.strength:2.5", "attribute.reaction-speed:2", "movement.sprint:9", "combat.resist:impact:30"],
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "Energy": {"Max": 60, "Regen": ["base:240", "rest:120", "food:60"], "ChargePerSecond": 2, "MasteryScale": 1.5},
+          "Forms": [
+            {
+              "Id": "traje-de-telhado",
+              "EffectId": "traje-veste",
+              "Effects": ["attribute.reaction-speed:1.3", "combat.resist:all:15"],
+              "Loss": ["asleep"],
+              "CooldownMs": 2000
+            },
+            {
+              "Id": "fio-dourado",
+              "EffectId": "fio-dourado-sobe",
+              "Effects": ["attribute.strength:1.8", "attribute.reaction-speed:1.6", "combat.resist:all:35"],
+              "Powers": ["rede-dourada"],
+              "Costs": ["energy.spend:15"],
+              "Learn": ["training:25", "emotion:fear:70"],
+              "Loss": ["asleep", "health:12"],
+              "DrainPerSecond": 0.3,
+              "CooldownMs": 20000,
+              "EnergyFactor": 2
+            }
+          ]
+        },
+        {
+          "Id": "arrepio",
+          "Source": "o fio",
+          "Effects": ["combat.danger-sense:30", "attribute.perception:5"],
+          "Mode": "Passive",
+          "Reliability": "Guaranteed"
+        },
+        {
+          "Id": "balanco-no-fio",
+          "Source": "o fio",
+          "Effects": ["movement.tether:60:5:17"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:2"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["silhueta entre os telhados"],
+          "Cast": {"EffectId": "fio-balanco", "WindupMs": 120, "DurationMs": 800, "CooldownMs": 400},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "fio-que-prende",
+          "Source": "o fio",
+          "Effects": ["combat.grab:16:9000"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:6"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["fio que prende gente"],
+          "Cast": {"EffectId": "fio-prende", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "novelo-de-impacto",
+          "Source": "o fio",
+          "Effects": ["combat.projectile:impact:32:30:9"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:4"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["fio que prende gente"],
+          "Cast": {"EffectId": "fio-novelo", "WindupMs": 120, "DurationMs": 450, "CooldownMs": 600},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "salto-de-telhado",
+          "Source": "o fio",
+          "Effects": ["movement.leap:22:9"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:2"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["silhueta entre os telhados"],
+          "Cast": {"EffectId": "salto-poeira", "WindupMs": 100, "DurationMs": 600, "CooldownMs": 600},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "rede-dourada",
+          "Source": "fio dourado",
+          "Effects": ["combat.burst:impact:6:18:16"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:18"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["silhueta entre os telhados"],
+          "Cast": {"EffectId": "rede-abre", "WindupMs": 300, "DurationMs": 900, "CooldownMs": 5000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "garra-de-soro",
+          "Source": "soro vazado",
+          "Effects": ["combat.projectile:acido:22:18:16"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:10"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["pele que borbulha"],
+          "Cast": {"EffectId": "soro-cospe", "WindupMs": 350, "DurationMs": 600, "CooldownMs": 1600},
+          "Energy": {"Max": 70, "Regen": ["base:50", "food:60"], "ChargePerSecond": 2, "MasteryPerUse": 1},
+          "Forms": [
+            {
+              "Id": "pele-de-soro",
+              "EffectId": "soro-sobe",
+              "Effects": ["attribute.strength:3", "combat.resist:impact:45"],
+              "Costs": ["energy.spend:15"],
+              "Loss": ["asleep", "health:15"],
+              "Scale": 1.35,
+              "DrainPerSecond": 0.3,
+              "CooldownMs": 30000,
+              "EnergyFactor": 1.5
+            }
+          ]
+        }
+      ],
+      "CulturalResponses": [
+        {
+          "CultureId": 1,
+          "Manifestation": "silhueta entre os telhados",
+          "Response": "contam histórias da sombra que passa nos telhados",
+          "Reaction": "awe:35"
+        },
+        {"CultureId": 1, "Manifestation": "fio que prende gente", "Response": "desconfiam de quem prende gente na rua", "Reaction": "hostility:45"},
+        {"CultureId": 1, "Manifestation": "pele que borbulha", "Response": "correm e trancam as casas", "Reaction": "fear:65"}
+      ],
+      "Origins": {
+        "Emitters": [
+          {"Id": "vazamento-do-vale", "Type": "soro", "Source": "place:34:20", "RadiusM": 9, "DosePerHour": 1},
+          {"Id": "vazamento-da-varzea", "Type": "soro", "Source": "place:62:44", "RadiusM": 9, "DosePerHour": 1},
+          {"Id": "vazamento-do-canto", "Type": "soro", "Source": "place:18:4", "RadiusM": 6, "DosePerHour": 1}
+        ],
+        "Exposures": [{"Type": "soro", "Threshold": 60, "Powers": ["garra-de-soro"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
+        "Artifacts": [
+          {
+            "Id": "tear-de-bolso",
+            "Parts": [
+              {"Shape": "Box", "LengthMm": 120, "WidthMm": 60, "HeightMm": 30, "WallMm": 3, "Material": 1},
+              {"Shape": "Cylinder", "LengthMm": 70, "WidthMm": 16, "HeightMm": 16, "WallMm": 0, "Material": 1, "XMm": 0, "YMm": 0, "ZMm": 20}
+            ],
+            "Powers": ["corpo-leve", "arrepio", "balanco-no-fio", "fio-que-prende", "novelo-de-impacto", "salto-de-telhado"],
+            "Bond": "touch",
+            "Keeps": true,
+            "LifeHours": 8760000,
+            "Value": 300
+          }
+        ]
+      }
+    },
+    "Presentation": {
+      "effects": [
+        {
+          "id": "fio-balanco",
+          "kind": "tether",
+          "colors": ["f2f6ff", "9fb4d9", "ffffff"],
+          "width": 0.07,
+          "scale": 1,
+          "intensity": 1.6,
+          "noise": 0.05,
+          "light": 1.5,
+          "durationMs": 800,
+          "sound": {"wave": "triangle", "baseHz": 540, "sweep": 1.1, "noise": 0.25, "gain": 0.5}
+        },
+        {
+          "id": "fio-prende",
+          "kind": "tether",
+          "colors": ["f2f6ff", "9fb4d9", "ffffff"],
+          "width": 0.14,
+          "scale": 1,
+          "intensity": 1.8,
+          "noise": 0.15,
+          "light": 2,
+          "durationMs": 700,
+          "sound": {"wave": "triangle", "baseHz": 420, "sweep": -0.9, "noise": 0.35, "gain": 0.6},
+          "camera": {"shake": 0.12, "fov": 2, "hitStopMs": 30}
+        },
+        {
+          "id": "fio-novelo",
+          "kind": "projectile",
+          "colors": ["f2f6ff", "9fb4d9", "ffffff"],
+          "width": 0.3,
+          "scale": 1,
+          "intensity": 1.8,
+          "noise": 0.1,
+          "light": 2,
+          "durationMs": 450,
+          "sound": {"wave": "sine", "baseHz": 360, "sweep": -1, "noise": 0.4, "gain": 0.5},
+          "camera": {"shake": 0.15, "fov": 2, "hitStopMs": 30}
+        },
+        {
+          "id": "salto-poeira",
+          "kind": "ground",
+          "colors": ["c9c2b4", "8a8274", "ffffff"],
+          "scale": 1.2,
+          "intensity": 1,
+          "noise": 0.6,
+          "light": 0.5,
+          "durationMs": 600,
+          "sound": {"wave": "noise", "baseHz": 140, "sweep": -0.4, "noise": 0.8, "gain": 0.4}
+        },
+        {
+          "id": "rede-abre",
+          "kind": "burst",
+          "colors": ["ffcf5a", "e0562b", "fff6d8"],
+          "scale": 3,
+          "intensity": 2.4,
+          "noise": 0.2,
+          "light": 6,
+          "durationMs": 900,
+          "sound": {"wave": "triangle", "baseHz": 300, "sweep": 1.4, "noise": 0.2, "gain": 0.9},
+          "camera": {"shake": 0.35, "fov": 7, "hitStopMs": 60}
+        },
+        {
+          "id": "traje-veste",
+          "kind": "transform",
+          "colors": ["e0562b", "1f6f78", "ffffff"],
+          "scale": 1,
+          "intensity": 1.6,
+          "noise": 0.2,
+          "light": 3,
+          "durationMs": 500,
+          "sound": {"wave": "triangle", "baseHz": 380, "sweep": 1.2, "noise": 0.3, "gain": 0.5},
+          "camera": {"shake": 0.1, "fov": 3, "hitStopMs": 10}
+        },
+        {
+          "id": "fio-dourado-sobe",
+          "kind": "transform",
+          "colors": ["ffcf5a", "e0562b", "fff6d8"],
+          "scale": 1.6,
+          "intensity": 2.8,
+          "noise": 0.3,
+          "light": 7,
+          "durationMs": 1300,
+          "sound": {"wave": "triangle", "baseHz": 220, "sweep": 2, "noise": 0.2, "gain": 0.8},
+          "camera": {"shake": 0.35, "fov": 9, "hitStopMs": 60}
+        },
+        {
+          "id": "fio-dourado-aura",
+          "kind": "aura",
+          "colors": ["ffcf5a", "e0562b", "fff6d8"],
+          "width": 0.4,
+          "scale": 1.1,
+          "intensity": 1.8,
+          "noise": 0.15,
+          "light": 4,
+          "durationMs": 0,
+          "sound": {"wave": "sine", "baseHz": 330, "sweep": 0.1, "noise": 0.1, "gain": 0.25}
+        },
+        {
+          "id": "soro-cospe",
+          "kind": "projectile",
+          "colors": ["9be33a", "3f7a10", "f2ffc9"],
+          "width": 0.4,
+          "scale": 1.1,
+          "intensity": 2,
+          "noise": 0.8,
+          "light": 3,
+          "durationMs": 600,
+          "sound": {"wave": "noise", "baseHz": 200, "sweep": -0.7, "noise": 0.8, "gain": 0.6},
+          "camera": {"shake": 0.15, "fov": 2, "hitStopMs": 30}
+        },
+        {
+          "id": "soro-sobe",
+          "kind": "transform",
+          "colors": ["9be33a", "3f7a10", "f2ffc9"],
+          "scale": 1.8,
+          "intensity": 2.2,
+          "noise": 0.9,
+          "light": 5,
+          "durationMs": 1400,
+          "sound": {"wave": "noise", "baseHz": 70, "sweep": 0.8, "noise": 0.8, "gain": 0.9},
+          "camera": {"shake": 0.4, "fov": 7, "hitStopMs": 60}
+        },
+        {
+          "id": "soro-aura",
+          "kind": "aura",
+          "colors": ["9be33a", "3f7a10", "f2ffc9"],
+          "width": 0.7,
+          "scale": 1.2,
+          "intensity": 1.4,
+          "noise": 0.9,
+          "light": 2.5,
+          "durationMs": 0,
+          "sound": {"wave": "noise", "baseHz": 50, "sweep": 0, "noise": 0.8, "gain": 0.3}
+        }
+      ],
+      "forms": [
+        {
+          "id": "traje-de-telhado",
+          "name": "Traje de telhado",
+          "scale": 1,
+          "eyes": "f2f6ff",
+          "outfit": {"color": "1f6f78", "glow": 0.1},
+          "parts": [
+            {"shape": "box", "anchor": "head", "size": [0.2, 0.07, 0.05], "at": [0, 0.03, 0.09], "color": "e0562b"},
+            {"shape": "cape", "anchor": "back", "size": [0.16, 0.3, 0.02], "at": [0, 0.1, -0.1], "color": "e0562b"},
+            {"shape": "ring", "anchor": "handR", "size": [0.1, 0.05, 0.1], "at": [0, 0.02, 0], "color": "9fb4d9", "glow": 0.6, "mirror": true},
+            {"shape": "box", "anchor": "torso", "size": [0.05, 0.24, 0.03], "at": [0, 0.02, 0.11], "rot": [0, 0, 35], "color": "e0562b"}
+          ]
+        },
+        {
+          "id": "fio-dourado",
+          "name": "Fio dourado",
+          "scale": 1.0,
+          "hair": {"color": "ffcf5a", "glow": 0.8},
+          "eyes": "fff6d8",
+          "glow": {"color": "ffcf5a", "strength": 0.6},
+          "outfit": {"color": "7a2f1a", "glow": 0.3},
+          "auraId": "fio-dourado-aura",
+          "parts": [
+            {"shape": "ring", "anchor": "handR", "size": [0.13, 0.05, 0.13], "at": [0, 0.02, 0], "color": "ffcf5a", "glow": 2, "mirror": true},
+            {"shape": "cape", "anchor": "back", "size": [0.22, 0.44, 0.02], "at": [0, 0.06, -0.1], "color": "e0562b", "glow": 0.3},
+            {"shape": "ring", "anchor": "torso", "size": [0.16, 0.03, 0.16], "at": [0, 0.06, 0.1], "rot": [90, 0, 0], "color": "ffcf5a", "glow": 2}
+          ]
+        },
+        {
+          "id": "pele-de-soro",
+          "name": "Pele de soro",
+          "scale": 1.35,
+          "tint": "86b84a",
+          "hair": {"color": "3f7a10", "style": "crest"},
+          "eyes": "f2ffc9",
+          "glow": {"color": "9be33a", "strength": 0.5},
+          "outfit": "3a4a1c",
+          "auraId": "soro-aura",
+          "parts": [
+            {"shape": "sphere", "anchor": "back", "size": [0.2, 0.2, 0.16], "at": [0.08, 0.12, -0.08], "color": "9be33a", "glow": 0.8},
+            {
+              "shape": "cone",
+              "anchor": "handR",
+              "size": [0.05, 0.18, 0.05],
+              "at": [0, -0.08, 0.02],
+              "rot": [180, 0, 0],
+              "color": "d8ff8a",
+              "glow": 0.6,
+              "mirror": true
+            },
+            {"shape": "sphere", "anchor": "torso", "size": [0.12, 0.12, 0.08], "at": [-0.05, 0, 0.1], "color": "b8f05a", "glow": 1}
+          ]
+        }
+      ]
+    }
+  }
+}

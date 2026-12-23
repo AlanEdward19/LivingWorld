@@ -18,7 +18,11 @@ public sealed record ExtraordinaryMechanicContext(
     ExtraordinaryInvocation Invocation,
     Npc Carrier,
     Npc Target,
-    ExtraordinaryMechanicKind Kind);
+    ExtraordinaryMechanicKind Kind)
+{
+    /// <summary>ADR-0073: o tipo que o token declarava (<c>chave:tipo:n</c>), já fora da declaração que a mecânica recebe; a fraqueza já pesou no número.</summary>
+    public string? DamageType { get; init; }
+}
 
 public sealed record PreparedMutation(string Token, Action<ResolutionResult> Apply);
 
@@ -202,4 +206,7 @@ public abstract class ExtraordinaryMechanic : IExtraordinaryMechanic
     public virtual Result<PreparedMutation> PrepareCost(
         ExtraordinaryMechanicContext ctx, string declaration, int amount)
         => Result<PreparedMutation>.Fail($"Costs: alvo não suportado '{declaration}'");
+
+    /// <summary>#690: desfaz um custo já cobrado (<see cref="PrepareCost"/>). Quem não cobra não devolve.</summary>
+    public virtual void RefundCost(WorldState world, TickContext ctx, Npc carrier, string declaration) { }
 }

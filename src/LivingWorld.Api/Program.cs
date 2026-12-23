@@ -2,6 +2,7 @@ using LivingWorld.Api.Admin;
 using LivingWorld.Api.Authoring;
 using LivingWorld.Api.Conversation;
 using LivingWorld.Api.Cosmos;
+using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.Narrative;
 using LivingWorld.Api.NpcDirectory;
 using LivingWorld.Api.Observation;
@@ -87,6 +88,9 @@ if (world is null)
 
 var worldsDirectory = worldDataSource is (":memory:" or "") ? null :
     builder.Configuration["WorldsDirectory"] ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "worlds");
+// #106: os pacotes do jogador, um por subpasta, ao lado do banco
+var packLibrary = new LivingWorld.Api.Packs.PackLibrary(builder.Configuration["PacksDirectory"]
+    ?? (worldDataSource is (":memory:" or "") ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "packs")));
 var savedWorlds = new SavedWorldLibrary(worldsDirectory, worldSink);
 world = savedWorlds.Initialize(world, worldRepository);
 
@@ -102,6 +106,7 @@ var worldClock = new WorldClock(
 // e nada no processo conseguia trocar de instância em runtime. Troca real acontece em
 // `WorldCreateEndpoints` via `host.Replace`.
 var worldHost = new WorldHost(world, worldClock);
+worldHost.Replaced = sessions.EndAll; // #690: ninguém segue conversando com quem ficou no outro mundo
 
 // SimulationHost fica pronto no DI para pausa/velocidade/avanço e para o gateway realtime —
 // este host ainda não ticka automaticamente (decisão explícita: troca a origem do mundo por
@@ -128,6 +133,7 @@ builder.Services.AddSingleton(worldHost);
 // consegue instanciar um serviço Scoped fora de um scope.
 builder.Services.AddTransient(sp => sp.GetRequiredService<WorldHost>().Current);
 builder.Services.AddSingleton(savedWorlds);
+builder.Services.AddSingleton(packLibrary);
 builder.Services.AddTransient<IWorldRepository>(_ => savedWorlds.Repository);
 builder.Services.AddTransient(_ => savedWorlds.Runner);
 builder.Services.AddTransient(_ => worldHost.Clock);
@@ -171,16 +177,20 @@ builder.Services.AddScoped<AdminAuditStore>();
 // aberto (no Windows, preso) até o processo sair.
 builder.Services.AddHostedService(sp => new WorldShutdown(() =>
 {
-    lock (savedWorlds.Gate)
+    try
     {
-        try { savedWorlds.Save(worldHost.Current); }
-        finally { savedWorlds.Dispose(); }
+        savedWorlds.Close(worldHost.Current, error => sp.GetRequiredService<ILogger<WorldShutdown>>()
+            .LogError(error, "O save do dia não entrou no banco; tentando o save final"));
     }
-    worldRepositoryContext.Dispose();
-    worldDatabase.Dispose();
+    finally
+    {
+        worldRepositoryContext.Dispose();
+        worldDatabase.Dispose();
+    }
 }, sp.GetRequiredService<ILogger<WorldShutdown>>()));
 
 var app = builder.Build();
+packLibrary.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<LivingWorld.Api.Packs.PackLibrary>();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
 // #542 (AD-382): processo novo, ninguém conectado: o corpo que o save trouxe conduzido sai pela regra da saída (sem jogador fantasma)
 playerGateway.ReleaseBodiesOnOpen();
@@ -188,7 +198,7 @@ playerGateway.ReleaseBodiesOnOpen();
 // UX pass 3: repositório de períodos começa vazio em todo processo novo — sem isso, o wizard de
 // "criar mundo" não teria nenhum template real pra oferecer (ver DefaultPeriodSeeder.cs).
 using (var seedScope = app.Services.CreateScope())
-    DefaultPeriodSeeder.SeedIfEmpty(seedScope.ServiceProvider.GetRequiredService<IPeriodTemplateRepository>());
+    DefaultPeriodSeeder.SeedIfEmpty(seedScope.ServiceProvider.GetRequiredService<IPeriodTemplateRepository>(), packLibrary, app.Logger);
 
 // #271: todo pedido de jogador (a rota traz o id local ou o token a sessão) conta como sinal de vida; o prazo e a soltura são do laço (TickLoopService)
 app.Use(async (http, next) =>
@@ -218,6 +228,7 @@ app.MapGet("/world/info", () =>
     {
         name = world.Name,
         periodId = world.PeriodId,
+        packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
         technologyAxes = world.EmergenceRules.AxisNames,
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
         scale = new
@@ -294,7 +305,9 @@ var orchestrator = new ConversationOrchestrator(
     // por causa de um vocabulário pensado só para o fake.
     knownEmotions: LlmProviderFactory.KnownEmotions,
     budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
-app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude);
+var playerPolicy = new LivingWorld.Api.Players.PlayerAuthPolicy( // AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
+    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
+app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude, playerGateway, playerTokens, playerPolicy);
 app.MapLlmStatusEndpoints(llm);
 // #207: a mente presa fala com as frases do motor; uma LLM de verdade só as reescreve (o que sair do estado é recusado).
 playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvider ? null : llm.Provider;
@@ -303,15 +316,21 @@ playerGateway.Mind.Emotions = LlmProviderFactory.KnownEmotions;
 playerGateway.Mind.Budget = llm.Budget;
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
-app.MapPeriodsEndpoints();
-app.MapWorldStartEndpoints();
-app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost);
-app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, restored => new WorldClock(
-    ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink));
-app.MapWorldPreviewEndpoints();
+app.MapPeriodsEndpoints(packLibrary);
+app.MapWorldStartEndpoints(packLibrary);
+app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary);
+WorldClock ClockFor(WorldState restored) => new(
+    ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink);
+app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
+// #690: linhas do tempo e universos (desligado sem o bloco `Multiverse` no cenário)
+app.MapMultiverseEndpoints(new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary, ClockFor), worldHost, playerTokens, playerPolicy);
+app.MapWorldPreviewEndpoints(packLibrary);
+LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
+LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapCultureEndpoints(worldHost); // #115
 app.MapDesignEndpoints(worldHost);
+LivingWorld.Api.Planet.PlanetEndpoints.MapPlanetEndpoints(app, worldHost); // #311, #312: o planeta vivo (contrato do #687)
 LivingWorld.Api.Visual.Observable.EntityEndpoints.MapEntityEndpoints(app, worldHost); // AD-170: ficha genérica por tipo
 app.MapSimulationControlEndpoints();
 app.MapRealtimeEndpoints();
@@ -319,9 +338,7 @@ app.MapActionLabelEndpoints();
 app.MapNpcDirectoryEndpoints(worldHost);
 app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
-// AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
-app.MapPlayerEndpoints(playerGateway, playerTokens, new LivingWorld.Api.Players.PlayerAuthPolicy(
-    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()));
+app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
 app.MapAuthoringEndpoints();
 app.MapWatchlistEndpoints(worldHost);

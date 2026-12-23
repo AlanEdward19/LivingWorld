@@ -16,6 +16,7 @@ var store
 var bounds_filter := Rect2i()
 var design_of: Callable = func(_id: int) -> Variant: return null
 var request_design: Callable = func(_id: int) -> void: pass
+var ground_at := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var positions: Dictionary = {} ## "leaving:id" | "item:id" -> Vector3 (seleção)
 var _multis: Dictionary = {}
 
@@ -60,6 +61,12 @@ func _covered() -> Dictionary:
 	return cells
 
 
+## #611: o ponto no chão desenhado (no rio, o leito; no resto, o plano).
+func _grounded(at: Vector3) -> Vector3:
+	var y: float = ground_at.call(at) if ground_at.is_valid() else NAN
+	return at if is_nan(y) else Vector3(at.x, y, at.z)
+
+
 func _visible(cell: Vector2i) -> bool:
 	return bounds_filter.size == Vector2i.ZERO or bounds_filter.has_point(cell)
 
@@ -73,7 +80,7 @@ func rebuild() -> void:
 		var leaving: Dictionary = store.leavings[id]
 		if not _visible(leaving.cell):
 			continue
-		var at := Grid.to_world(leaving.cell) + Vector3(0.18, 0, -0.12)
+		var at := _grounded(Grid.to_world(leaving.cell) + Vector3(0.18, 0, -0.12))
 		lists.sphere.append([Transform3D(Basis().scaled(Vector3(0.3, 0.24, 0.3)), at + Vector3(0, 0.12, 0)), Color("8a7048")])
 		lists.box.append([Transform3D(Basis(Vector3.UP, 0.4) * Basis.from_scale(Vector3(0.26, 0.12, 0.18)), at + Vector3(0.2, 0.06, 0.1)), Color("6a5a48")])
 		if int(leaving.design_id) > 0:
@@ -86,7 +93,7 @@ func rebuild() -> void:
 		if not object.has_cell or int(object.holder_id) >= 0 or covered.has(object.cell) or not _visible(object.cell):
 			continue
 		var look := look_of(int(object.design_id), String(object.shape), int(object.material))
-		var at := Grid.to_world(object.cell) + Vector3(-0.2, 0, 0.2)
+		var at := _grounded(Grid.to_world(object.cell) + Vector3(-0.2, 0, 0.2))
 		lists[look.shape].append([Transform3D(Basis().scaled(Vector3.ONE * SIZE), at + Vector3(0, SIZE / 2.0, 0)), look.color])
 		positions["item:%d" % int(id)] = at + Vector3(0, SIZE, 0)
 	for shape in SHAPES:

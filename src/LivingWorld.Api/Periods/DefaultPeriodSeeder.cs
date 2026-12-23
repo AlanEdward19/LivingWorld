@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Infrastructure.Repositories;
+using LivingWorld.Simulation.Periods;
 
 namespace LivingWorld.Api.Periods;
 
@@ -39,34 +40,93 @@ public static class DefaultPeriodSeeder
         BuildPayload(Presets.FirstOrDefault(p => p.Id == periodId) ?? throw new ArgumentException($"período desconhecido: {periodId}", nameof(periodId)));
 
     /// <summary>#252: períodos do menu que são só um arquivo de dados (<c>scenarios/periods/*.json</c>, embutido no assembly): id do período e do
-    /// arquivo. O motor não sabe de nenhum; o conteúdo (casal, casa, móveis) é todo do arquivo.</summary>
-    public static IReadOnlyList<string> DataPeriodIds { get; } = ["sandbox-casal"];
+    /// arquivo. O motor não sabe de nenhum; o conteúdo (casal, casa, móveis) é todo do arquivo. #812: achados sozinhos, em ordem de id: entra no menu
+    /// o arquivo que tem um nome para mostrar (<c>Presentation.Name</c>); sem nome é cenário de exemplo.</summary>
+    public static IReadOnlyList<string> DataPeriodIds { get; } = InMenu(Embedded());
+
+    /// <summary>Quais arquivos de período vão para o menu, e em que ordem.</summary>
+    public static IReadOnlyList<string> InMenu(IEnumerable<(string Id, string Json)> files) =>
+        [.. files.Where(f => MenuName(f.Json) is { Error: null, Name.Length: > 0 }).Select(f => f.Id).Order(StringComparer.Ordinal)];
+
+    /// <summary>O nome que o arquivo dá ao período (vazio: cenário de exemplo), ou por que o arquivo não se lê. Nunca lança: um arquivo ruim não derruba o servidor.</summary>
+    private static (string Name, string? Error) MenuName(string json)
+    {
+        try
+        {
+            return (PeriodCards.NameOf("", "", json), null);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) // cortado, de outro tipo, com chave repetida
+        {
+            return ("", e.Message);
+        }
+    }
+
+    /// <summary>Por que o arquivo não serve de período, ou nulo. Vale sozinho ou, se não, com os pacotes que pede. O que vale sozinho e pede um
+    /// pacote que falta fica no menu: a prévia diz qual falta.</summary>
+    private static string? Wrong(string json, LivingWorld.Api.Packs.PackLibrary? packs)
+    {
+        try
+        {
+            var asked = LivingWorld.Simulation.Packs.PeriodPacks.Split(json);
+            if (!asked.IsSuccess) return asked.Error;
+            var alone = PeriodDefinitionValidator.Validate(asked.Value.Json);
+            if (alone.IsSuccess) return null;
+            if (asked.Value.Ids.Count == 0 || packs is null) return alone.Error;
+            var opened = packs.Open(json);
+            return opened.IsSuccess ? PeriodDefinitionValidator.Validate(opened.Value!).Error : opened.Error;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) // alguns loaders lançam em vez de devolver erro
+        {
+            return e.Message;
+        }
+    }
+
+    private const string ResourcePrefix = "period.", ResourceSuffix = ".json";
+
+    private static IEnumerable<(string Id, string Json)> Embedded() => EmbeddedIds().Select(id => (id, DataPayloadFor(id)!));
+
+    private static IEnumerable<string> EmbeddedIds() => typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceNames()
+        .Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal) && n.EndsWith(ResourceSuffix, StringComparison.Ordinal))
+        .Select(n => n[ResourcePrefix.Length..^ResourceSuffix.Length]);
 
     /// <summary>O payload do período de dados (o arquivo embutido), ou nulo se o id não é um deles.</summary>
     public static string? DataPayloadFor(string periodId)
     {
-        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream($"period.{periodId}.json");
+        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream($"{ResourcePrefix}{periodId}{ResourceSuffix}");
         if (stream is null) return null;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
 
-    private static void SeedDataPeriods(IPeriodTemplateRepository repository)
+    /// <summary>A fonte de um período gravado por aqui. É o arquivo, não o nome da tela: trocar o <c>Presentation.Name</c> não solta quem já jogou da versão nova.</summary>
+    private static string SourceOf(string id) => $"scenarios/periods/{id}.json";
+
+    /// <summary>Gravado por este seeder, e não por um operador. Antes da #812 a fonte era o nome do único período de dados que havia.</summary>
+    private static bool IsOurs(PeriodTemplateRecord stored) =>
+        stored.Source == SourceOf(stored.PeriodId) || stored is { PeriodId: "sandbox-casal", Source: "Sandbox: casal" };
+
+    /// <summary>Grava os períodos de <paramref name="files"/> que têm nome para o menu. O que não se lê ou não vale fica de fora com o motivo no log, e os outros seguem.</summary>
+    public static void SeedDataPeriods(IPeriodTemplateRepository repository, IEnumerable<(string Id, string Json)> files, LivingWorld.Api.Packs.PackLibrary? packs = null, ILogger? log = null)
     {
-        foreach (var id in DataPeriodIds)
+        foreach (var (id, payload) in files.OrderBy(f => f.Id, StringComparer.Ordinal))
         {
-            string? payload = DataPayloadFor(id);
-            if (payload is null) continue;
+            var (name, error) = MenuName(payload);
+            if (error is null && name.Length == 0) continue; // cenário de exemplo
+            if ((error ?? Wrong(payload, packs)) is { } reason)
+            {
+                log?.LogError("Período {Id} fora do menu: scenarios/periods/{Id}.json não vale: {Reason}", id, id, reason);
+                continue;
+            }
+
             var latest = repository.FindLatestVersion(id);
-            string source = PeriodCards.NameOf(id, "", payload);
-            if (latest is null) Save(repository, id, source, 1, payload);
-            else if (latest.Source == source && latest.PayloadJson != payload) Save(repository, id, source, latest.Version + 1, payload); // o arquivo mudou
+            if (latest is null) Save(repository, id, SourceOf(id), 1, payload);
+            else if (IsOurs(latest) && latest.PayloadJson != payload) Save(repository, id, SourceOf(id), latest.Version + 1, payload); // o arquivo mudou
         }
     }
 
-    public static void SeedIfEmpty(IPeriodTemplateRepository repository)
+    public static void SeedIfEmpty(IPeriodTemplateRepository repository, LivingWorld.Api.Packs.PackLibrary? packs = null, ILogger? log = null)
     {
-        SeedDataPeriods(repository);
+        SeedDataPeriods(repository, Embedded(), packs, log);
         foreach (var preset in Presets)
         {
             var latest = repository.FindLatestVersion(preset.Id);
@@ -109,10 +169,13 @@ public static class DefaultPeriodSeeder
             // #251: o preset gravado com duas famílias por casa ganha a casa de uma família só (versão nova)
             bool sharedHouses = !stored.ContainsKey("CityLayout");
             if (sharedHouses)
+                stored["CityLayout"] = CityLayoutOf(); // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo), logo abaixo
+            // #516: o preset gravado com uma cama para a família inteira ganha a cama de cada um e a mobília do quarto de cima (versão nova)
+            // só se a mobília gravada for a do código de antes: o catálogo que alguém editou fica como está
+            bool oneBed = !stored.ContainsKey(FamilyBedsKey) && UneditedButForTheBeds(stored);
+            if (sharedHouses || oneBed)
             {
-                stored["CityLayout"] = CityLayoutOf();
-                // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo)
-                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms" }) stored.Remove(key);
+                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms", FamilyBedsKey }) stored.Remove(key);
                 LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
             }
             // #534: o preset gravado sem o ofício da mulher ganha "Lavradora" e "Artesã" do dado (versão nova); #646 (AD-414): idem o traje
@@ -124,31 +187,92 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
-            // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
-            bool allKnowing = !stored.ContainsKey("Players");
-            if (allKnowing) stored["Players"] = PlayersOf();
-            // #688: o preset gravado sem o universo ganha o padrão (versão nova), só se for o do código sem uma vírgula mudada: o que alguém
-            // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
-            bool skyless = !stored.ContainsKey(CosmosKey) && UneditedButForTheSky(stored, preset);
-            if (skyless) stored[CosmosKey] = new JsonObject();
-            if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
-                && stored.ContainsKey("StartHour")) continue;
+            bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
-            if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
+            if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(planet: false); // AD-180: o tempo do lugar (versão nova); o planeta entra abaixo
+            // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
+            bool allKnowing = !stored.ContainsKey("Players");
+            if (allKnowing) stored["Players"] = PlayersOf();
+            // #688 e #311: o preset gravado sem o universo (ou com o primeiro que ele teve, vazio) ou sem o planeta com clima ganha o de hoje (versão nova), só se for o do código sem uma
+            // vírgula mudada: o que alguém editou fica como está. Mundo já criado tem a cópia dele e também não muda.
+            var completed = WithUniverse(stored);
+            bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
+            if (skyless) stored = completed;
+            if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
+        }
+    }
+
+    private const string FamilyBedsKey = "FamilyBeds";
+
+    /// <summary>A mobília da casa de família do catálogo padrão antes da #516: por ela se reconhece o preset que ninguém editou.</summary>
+    private static readonly JsonArray FamilyHouseOfBefore = ["bed", "table", "bench", "chest", "barrel", "shelf"];
+
+    /// <summary>#516: os objetos, os cômodos e a mobília gravados são os do catálogo padrão, fora o que a cama de cada um mudou (as duas camas novas e a casa de família).</summary>
+    private static bool UneditedButForTheBeds(JsonObject stored)
+    {
+        var code = new JsonObject();
+        LivingWorld.Simulation.Objects.DefaultObjects.AddTo(code);
+        var known = (stored["Objects"] as JsonArray)?.Select(o => (string?)o?["id"]).ToHashSet() ?? [];
+        var objects = new JsonArray([.. code["Objects"]!.AsArray().Where(o => known.Contains((string?)o!["id"]) || (string?)o["id"] is not ("couple-bed" or "straw-bed")).Select(o => o!.DeepClone())]);
+        return JsonNode.DeepEquals(objects, stored["Objects"]) && JsonNode.DeepEquals(code["Rooms"], stored["Rooms"])
+            && JsonNode.DeepEquals(FamilyHouseOfBefore, stored["Furnishings"]?["-1"])
+            && JsonNode.DeepEquals(WithoutFamilyHouse(code["Furnishings"]), WithoutFamilyHouse(stored["Furnishings"]));
+
+        static JsonNode? WithoutFamilyHouse(JsonNode? furnishings)
+        {
+            if (furnishings?.DeepClone() is not JsonObject copy) return null;
+            copy.Remove("-1");
+            copy.Remove("-1@up");
+            return copy;
         }
     }
 
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
-    private static bool UneditedButForTheSky(JsonObject stored, Preset preset)
+    private const string PresenceKey = "Presence";
+    private const string PoolLifeKey = "PoolLife";
+
+    private const int OldRegionCells = 5;
+
+    /// <summary>A cópia com o universo, o planeta e os blocos que vieram depois nos lugares em que faltam ou estão vazios; o que já está escrito não muda.</summary>
+    private static JsonObject WithUniverse(JsonObject stored)
+    {
+        var full = stored.DeepClone().AsObject();
+        if (full[CosmosKey] is null or JsonObject { Count: 0 }) full[CosmosKey] = CosmosOf();
+        if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
+        if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
+        if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
+        if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
+        return full;
+    }
+
+    private static bool Unedited(JsonObject completed, Preset preset)
     {
         var code = JsonNode.Parse(BuildPayload(preset))!.AsObject();
-        code.Remove(CosmosKey);
-        return JsonNode.DeepEquals(code, stored);
+        // #469: até o AD-346 o próprio preset saía com regiões de 5 células; quem ainda as tem não editou nada (e continua com elas)
+        if (completed["RegionSize"] is JsonValue region && region.TryGetValue<int>(out int cells) && cells == OldRegionCells) code["RegionSize"] = OldRegionCells;
+        return JsonNode.DeepEquals(code, completed);
     }
+
+    /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
+    private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
+    /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
+    private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
+
+    /// <summary>#311 e #312: o planeta do mundo do menu: placas, atmosfera e mar da Terra com a geografia da semente, e a vila na terra
+    /// temperada mais próxima da latitude do tempo.</summary>
+    private static JsonObject PlanetOf() => new()
+    {
+        ["Tectonics"] = new JsonObject(),
+        ["Atmosphere"] = new JsonObject { ["Settlement"] = new JsonObject(), ["Storms"] = StormsOf() },
+        ["Ocean"] = new JsonObject(),
+    };
+
+    /// <summary>#317: as tempestades da Terra, com o vento forte ferindo os prédios.</summary>
+    private static JsonObject StormsOf() => new() { ["WindDamage"] = new JsonObject() };
 
     /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
     private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;
@@ -171,7 +295,7 @@ public static class DefaultPeriodSeeder
     /// parte comum do cenário de código (<see cref="LivingWorld.Domain.Climate.ClimateRules.Default"/>, AD-135: 1000 ± 200, 2% dos
     /// anos abaixo de 600). Antes o bloco só tinha a faixa 500–1500, lida como uniforme: desvio de 289, sem persistência, um ano
     /// em 18 no piso de 500 — a cidade média e a vila pequena morriam de fome na quebra que a vila de código quase não vê.</summary>
-    private static JsonObject ClimateOf()
+    private static JsonObject ClimateOf(bool planet = true)
     {
         var d = LivingWorld.Domain.Climate.ClimateRules.Default;
         return new()
@@ -183,7 +307,7 @@ public static class DefaultPeriodSeeder
             ["StdDevMilli"] = d.StdDevMilli,
             ["Persistence"] = d.Persistence,
             ["SharedShare"] = d.SharedShare,
-            ["Weather"] = new JsonObject { ["Enabled"] = true },
+            ["Weather"] = planet ? new JsonObject { ["Enabled"] = true, ["Planet"] = PlanetOf() } : new JsonObject { ["Enabled"] = true },
         };
     }
 
@@ -286,6 +410,14 @@ public static class DefaultPeriodSeeder
         return list;
     }
 
+    /// <summary>#688: o universo padrão, com a taxa real de cada evento do céu; o sistema de casa (cinturão de asteroides, gigante com anéis,
+    /// cinturão de gelo) e um buraco negro com disco a 39 anos-luz são dado (<c>scenarios/cosmos/menu.json</c>, embutido).</summary>
+    private static JsonNode CosmosOf()
+    {
+        using var stream = typeof(DefaultPeriodSeeder).Assembly.GetManifestResourceStream("cosmos.menu.json")!;
+        return JsonNode.Parse(stream)![CosmosKey]!.DeepClone();
+    }
+
     private static string BuildPayload(Preset preset) => BuildPayloadNode(preset).ToJsonString();
 
     /// <summary>#209: quem possui não sabe o nome, a casa nem o ofício da pessoa; pesos e textos são os padrões da regra.</summary>
@@ -300,7 +432,9 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
-            [CosmosKey] = new JsonObject(), // #688: o universo padrão, com a taxa real de cada evento do céu
+            [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
+            [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
+            [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),

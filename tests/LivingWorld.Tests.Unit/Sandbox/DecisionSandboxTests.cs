@@ -35,7 +35,7 @@ public sealed class DecisionSandboxTests
 
     private static DecisionContext HungryCtx(
         Personality? personality = null,
-        IReadOnlyList<string>? beliefs = null,
+        IReadOnlyList<Knowledge>? beliefs = null,
         HouseholdSnapshot? household = null) =>
         new(
             new NpcId(1),
@@ -53,7 +53,7 @@ public sealed class DecisionSandboxTests
     [Fact]
     public void Synthetic_hungry_stimulus_produces_action_and_trace()
     {
-        var ctx = HungryCtx(beliefs: ["the market has food stock today"]);
+        var ctx = HungryCtx(beliefs: [new Knowledge(KnowledgeKind.Scarcity)]);
         var result = DecisionSandbox.Decide(ctx, UrgentRules(), EnabledEconomy());
 
         Assert.True(Enum.IsDefined(result.Action));
@@ -88,7 +88,7 @@ public sealed class DecisionSandboxTests
     [Fact]
     public void Same_synthetic_stimulus_produces_identical_decision()
     {
-        var ctx = HungryCtx(beliefs: ["the market has food stock today"]);
+        var ctx = HungryCtx(beliefs: [new Knowledge(KnowledgeKind.Scarcity)]);
         var rules = UrgentRules();
         var economy = EnabledEconomy();
         var request = new DecisionSandboxRequest(
@@ -133,7 +133,7 @@ public sealed class DecisionSandboxTests
     {
         // AD-138 (achado 11): antes a crença virava "oportunidade" no rastro sem pesar em nota nenhuma; agora o rastro só mostra
         // termos que entraram na soma — a crença de comida aparece como ScarcityBelief quando pesou em Buy, e nunca como oportunidade.
-        var ctx = HungryCtx(beliefs: ["the market has food stock today"]);
+        var ctx = HungryCtx(beliefs: [new Knowledge(KnowledgeKind.Scarcity)]);
         var result = DecisionSandbox.Decide(ctx, UrgentRules(), EnabledEconomy());
 
         Assert.DoesNotContain(result.Trace.KnownOpportunities, o => o.Kind == OpportunityModel.FoodAtMarket);

@@ -49,6 +49,16 @@ func test_the_window_uses_the_game_icon() -> void:
 	check(FileAccess.file_exists(AppIcon.SVG) and FileAccess.file_exists(AppIcon.ICO), "os arquivos da janela existem")
 
 
+## #546: enquanto o motor parte (segundos com a máquina ocupada), a janela mostra o ícone do jogo na cor do céu do título.
+func test_the_window_opens_with_the_game_icon_and_not_empty() -> void:
+	eq(ProjectSettings.get_setting("application/boot_splash/image"), AppIcon.SPLASH, "imagem da partida")
+	var stored := Image.new()
+	eq(stored.load_png_from_buffer(FileAccess.get_file_as_bytes(AppIcon.SPLASH)), OK, "PNG válido")
+	_close_enough(stored, AppIcon.SPLASH_SIDE, "splash.png")
+	var sky: Color = ProjectSettings.get_setting("application/boot_splash/bg_color")
+	check(sky.get_luminance() > 0.3, "na cor do céu do título, sem piscar do cinza-escuro do motor")
+
+
 func test_the_house_still_reads_at_16_px() -> void:
 	var image := AppIcon.render(16)
 	var roof := 0

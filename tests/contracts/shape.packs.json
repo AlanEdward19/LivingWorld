@@ -1,0 +1,19 @@
+[
+  {
+    "blocks": [
+      "string"
+    ],
+    "builtIn": "boolean",
+    "description": "string",
+    "error?": "string",
+    "id": "string",
+    "name": "string",
+    "replaces": [
+      "string"
+    ],
+    "requires": [
+      "string"
+    ],
+    "version": "number"
+  }
+]

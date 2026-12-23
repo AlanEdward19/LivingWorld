@@ -1,0 +1,238 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Packs;
+using LivingWorld.Tests.Unit.Cities;
+
+namespace LivingWorld.Tests.Unit.Packs;
+
+/// <summary>#106: todo bloco registrado chega ao motor. Cada amostra põe ou troca um dado só; o mundo carregado com ela precisa ser outro, e a amostra inválida
+/// precisa ser recusada. Bloco novo sem amostra falha aqui.</summary>
+public class PackBlockCoverageTests
+{
+    private sealed record Sample(string Value, string Replaces = "", bool Sandbox = false, string? Invalid = null);
+
+    private static readonly Dictionary<string, Sample> Samples = new()
+    {
+        ["TerrainIds"] = new("[91]", Invalid: "[\"x\"]"),
+        ["BiomeIds"] = new("[91]", Invalid: "[\"x\"]"),
+        ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),
+        ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
+        ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
+        ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
+        ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
+        ["ProfessionIds"] = new("[91]", Invalid: "[\"x\"]"),
+        ["CultureIds"] = new("[91]", Invalid: "[\"x\"]"),
+        ["LocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),
+        ["LifeTableBrackets"] = new("""[{"MinAgeYears":0,"MaxAgeYears":89,"BaseAnnualMortality":0.02}]""", "\"LifeTableBrackets\""),
+        ["MaxLongevityYears"] = new("89", "\"MaxLongevityYears\""),
+        ["FertilityMinAge"] = new("17", "\"FertilityMinAge\""),
+        ["FertilityMaxAge"] = new("44", "\"FertilityMaxAge\""),
+        ["AnnualConceptionChance"] = new("0.3", "\"AnnualConceptionChance\""),
+        ["GestationDays"] = new("280", "\"GestationDays\""),
+        ["ConditionalInitialMortality"] = new("false", "\"ConditionalInitialMortality\""),
+        ["Reproduction"] = new(System.Text.Json.JsonSerializer.Serialize(LivingWorld.Domain.Population.Body.ReproductionRules.Default with { TwinRate = 0.5 })),
+        ["TradeMinAgeYears"] = new("11"),
+        ["HungerDecayPerHour"] = new("2.5", "\"HungerDecayPerHour\""),
+        ["ThirstDecayPerHour"] = new("2.5", "\"ThirstDecayPerHour\""),
+        ["SleepDecayPerHour"] = new("2.5", "\"SleepDecayPerHour\""),
+        ["SocialDecayPerHour"] = new("2.5", "\"SocialDecayPerHour\""),
+        ["UrgencyThreshold"] = new("71", "\"UrgencyThreshold\""),
+        ["HysteresisEnabled"] = new("false", "\"HysteresisEnabled\""),
+        ["ContinuityBonus"] = new("6", "\"ContinuityBonus\""),
+        ["HomelessSleepEfficiency"] = new("0.6", "\"HomelessSleepEfficiency\""),
+        ["StarvationSurvivalHours"] = new("900"),
+        ["MealTimeDeficit"] = new("36"),
+        ["SleepRecoverPerHour"] = new("9"),
+        ["SleepHungerFactor"] = new("0.4"),
+        ["SleepThirstFactor"] = new("0.4"),
+        ["SleepNightHours"] = new("[[0,0],[100,9]]", "\"SleepNightHours\"", Sandbox: true),
+        ["RestPlaces"] = new("""{"Bed":0.9}"""),
+        ["MaxDurationHours"] = new("""{"Eat":1}""", "\"MaxDurationHours.Eat\""),
+        ["Rhythm"] = new("""{"Shifts":[{"LocationTypeId":91,"ProfessionId":91,"FromSunrise":false,"StartHour":9,"Hours":6,"FlexHours":1,"RestWeekdays":[]}]}"""),
+        ["DefaultAction"] = new("\"Socialize\"", "\"DefaultAction\""),
+        ["RoutineSlots"] = new("""[{"Stage":"Adult","HourStart":9,"HourEnd":11,"Action":"Socialize"}]""", "\"RoutineSlots\""),
+        ["EconomyEnabled"] = new("false", "\"EconomyEnabled\""),
+        ["FoodResourceId"] = new("3", "\"FoodResourceId\""),
+        ["WaterResourceId"] = new("3", "\"WaterResourceId\""),
+        ["PriceSensitivity"] = new("0.3", "\"PriceSensitivity\""),
+        ["SpoilagePerDayByResource"] = new("""{"2":0.02}"""),
+        ["WageByProfession"] = new("""{"91":80}"""),
+        ["PriceFloor"] = new("""{"91":2}"""),
+        ["PriceCeiling"] = new("""{"91":20}"""),
+        ["DemandBaselinePerNpc"] = new("""{"91":0.1}"""),
+        ["WageTaxRate"] = new("0.1", "\"WageTaxRate\""),
+        ["PresenceNeedsWork"] = new("true"),
+        ["InitialPantryPerMember"] = new("7"),
+        ["InitialWalletPerNpc"] = new("77"),
+        ["Venture"] = new("""{"LocationTypeIds":[1]}"""),
+        ["Credit"] = new("""{"Enabled":true}"""),
+        ["Recipes"] = new("""{"91":{"Inputs":{},"Outputs":{"91":3},"RequiresCellResource":null,"MaxWorkersPerCycle":2}}"""),
+        ["MarketLocationTypeIds"] = new("[91]", Invalid: "[\"x\"]"),
+        ["CraftLocationTypeIds"] = new("[4]", Invalid: "[\"x\"]"),
+        ["LocationTypeByProfession"] = new("""{"91":4}"""),
+        ["CitiesEnabled"] = new("false", "\"CitiesEnabled\""),
+        ["OrganizationTicks"] = new("2", "\"OrganizationTicks\""),
+        ["AbsorptionRingCells"] = new("4"),
+        ["CityLayout"] = new("""{"MaxStreetCells":41}""", "\"CityLayout.MaxStreetCells\""),
+        ["BuildingRecipes"] = new("""{"91":{"Inputs":{"3":5},"TicksToBuild":10,"HousingCapacityProvided":2}}"""),
+        ["Dynamics"] = new("""{"ProfessionBiases":[{"ProfessionId":1,"Weight":3.0}]}""", "\"Dynamics.ProfessionBiases/1\""),
+        ["Resources"] = new("""[{"Id":91,"Preparation":"Prepared","Edible":true}]"""),
+        ["ProcessRecipes"] = new("""[{"Kind":"CollectWater","OutputResourceId":91,"OutputQuantity":2,"DurationTicks":3}]"""),
+        ["Extraordinary"] = new("""{"Enabled":true,"Descriptors":[{"Id":"brisa","Source":"dom","Effects":["npc.thirst:-20"],"Mode":"Active","Reliability":"Guaranteed"}]}"""),
+        ["Emergence"] = new("""{"Enabled":false}""", "\"Emergence.Enabled\""),
+        ["Ontogeny"] = new("""{"Enabled":false}"""),
+        ["Appearance"] = new("""{"Heritability":0.5}"""),
+        ["Naming"] = new("""{"Cultures":[{"Culture":1,"Lineage":"Matrilineal"}]}"""),
+        ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
+        ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
+        ["Theft"] = new("""{"Enabled":false}"""),
+        ["Invention"] = new("""{"Enabled":false}"""),
+        ["Crime"] = new("""{"Enabled":false}"""),
+        ["Brain"] = new("""{"Enabled":false}"""),
+        ["NaturalWater"] = new("""{"Enabled":false}"""),
+        ["CropYear"] = new("""{"Enabled":false}"""),
+        ["Players"] = new("""{"DeclareDeadAfterDays":99}"""),
+        ["Presentation"] = new("""{"effects":[{"id":"brilho","kind":"aura","colors":["ffcc00"]}]}"""),
+        ["Objects"] = new("""[{"id":"banco-pequeno","category":"seat","shape":[{"shape":"box","size":[0.4,0.4,0.4],"color":"8a6a43"}]}]""", Sandbox: true),
+        ["Furnishings"] = new("""{"default":["chair"]}""", Sandbox: true),
+        ["FurnishingsLeftOut"] = new("""{"-1":{"bathtub":"não coube"}}""", "\"FurnishingsLeftOut.-1.bathtub\"", Sandbox: true),
+        ["FamilyBeds"] = new("""{"3":{"object":"bed","max":2}}""", Sandbox: true),
+        ["Rooms"] = new("""{"kinds":[{"id":"adega","weight":0.2}]}""", Sandbox: true),
+        ["Needs"] = new("""[{"id":"calma","name":"Calma","start":80,"decayPerHour":1,"urgentBelow":20}]""", Sandbox: true),
+        ["NeedStartJitter"] = new("""{"hunger":3}""", "\"NeedStartJitter.hunger\"", Sandbox: true),
+        ["NeedStartCurve"] = new("""{"hunger":[[0,50],[12,90]]}""", "\"NeedStartCurve.hunger\"", Sandbox: true),
+        ["NeedCritical"] = new("""{"retryMin":9}""", "\"NeedCritical.retryMin\"", Sandbox: true),
+        ["AutoLight"] = new("""{"holdMin":60}""", "\"AutoLight.holdMin\"", Sandbox: true),
+        ["DayPlan"] = new("""{"jitterMin":20}""", "\"DayPlan.jitterMin\"", Sandbox: true),
+        ["Symptoms"] = new("""{"defs":[{"id":"tontura","name":"Tontura"}]}""", Sandbox: true),
+        ["Clothes"] = new("""{"kinds":[{"id":"gala","name":"Roupa de gala","cleanHours":10,"keep":1,"color":"303050"}]}""", Sandbox: true),
+        ["Social"] = new("""{"categories":[{"id":"canto","name":"Canto"}]}""", Sandbox: true),
+        ["Moods"] = new("""{"rules":{"wishSlots":2}}""", "\"Moods.rules.wishSlots\"", Sandbox: true),
+        ["Careers"] = new("""{"rules":{"graceHours":2}}""", "\"Careers.rules.graceHours\"", Sandbox: true),
+        ["Home"] = new("""{"paints":[{"id":"ambar","name":"Âmbar","color":"d9a441","kind":"wall"}]}""", Sandbox: true),
+        ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
+        ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
+        ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
+        ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),
+        ["Wear"] = new("""{"items":[{"object":"shower","name":"a resistência do chuveiro","uses":["shower"],"lifeHours":40,"wornAt":1,"startAge":1,"breakPerHour":0.05,"broken":{"slow":0.5,"moment":"cold-shower"},"repair":{"hours":18,"cost":8,"to":0}}]}""", "\"Wear.items/shower\"", Sandbox: true),
+        ["Repair"] = new("""{"slackMin":20}""", "\"Repair.slackMin\"", Sandbox: true),
+    };
+
+    static PackBlockCoverageTests()
+    {
+        foreach (var id in new[] { "FoodShortageThreshold", "HousingShortageThreshold", "SecurityShortageThreshold", "EmigrationRatePerDeficitUnit", "MigrationEmploymentWeight",
+            "MigrationFoodWeight", "MigrationSecurityWeight", "MigrationFamilyTiesWeight", "FoundingConcentrationThreshold", "FoundingResourceThreshold", "FoundingRouteThreshold",
+            "FoundingDefensibilityThreshold", "FoundingLeadershipThreshold" })
+            Samples[id] = new("0.2", $"\"{id}\"");
+    }
+
+    /// <summary>O que só dá nome ou desenho e nenhum sistema lê: chega ao cenário validado, não ao estado do motor.</summary>
+    private static readonly string[] NotInWorldHash = ["Descriptors", "Presentation"];
+
+    public static TheoryData<string> Blocks() => [.. PackBlockRegistry.Default.Blocks.Select(b => b.Id).Where(id => id != "Descriptors")];
+
+    [Theory]
+    [MemberData(nameof(Blocks))]
+    public void Every_block_reaches_the_world_and_refuses_a_broken_value(string id)
+    {
+        Assert.True(Samples.TryGetValue(id, out var sample), $"o bloco '{id}' não tem amostra em {nameof(Samples)}");
+        var scenario = ScenarioFor(id);
+        var pack = PackFixtures.Pack("amostra", $$"""{"{{id}}":{{sample!.Value}}}""", sample.Replaces);
+
+        var world = PackFixtures.World(scenario, pack).World;
+        if (!NotInWorldHash.Contains(id))
+            Assert.NotEqual(WorldSnapshot.CanonicalHash(PackFixtures.World(scenario).World), WorldSnapshot.CanonicalHash(world));
+
+        var broken = PackFixtures.Pack("quebrado", $$"""{"{{id}}":{{sample.Invalid ?? "[[{}]]"}}}""", sample.Invalid is null && PackBlockRegistry.Default.Find(id)!.Shape.Replaceable ? $"\"{id}\"" : "");
+        var error = PackFixtures.Refusal(scenario, broken);
+        Assert.StartsWith("pacote 'quebrado': ", error);
+        Assert.Contains(id, error);
+    }
+
+    /// <summary>Um campo escrito errado nunca é ignorado calado: em cada objeto de cada amostra, um campo que o motor não lê é recusado com o nome dele.</summary>
+    [Theory]
+    [MemberData(nameof(Blocks))]
+    public void A_field_the_engine_does_not_read_is_refused_anywhere_in_the_block(string id)
+    {
+        var sample = Samples[id];
+        var scenario = ScenarioFor(id);
+        int objects = Objects(JsonNode.Parse(sample.Value)!).Count();
+        for (int i = 0; i < objects; i++)
+        {
+            var value = JsonNode.Parse(sample.Value)!;
+            Objects(value).ElementAt(i)["campoErrado"] = 1;
+            var pack = PackFixtures.Pack("errado", $$"""{"{{id}}":{{value.ToJsonString()}}}""", sample.Replaces);
+            var error = PackFixtures.Refusal(scenario, pack);
+            Assert.StartsWith($"pacote 'errado': blocks.{id}", error);
+            if (!TablesById.Contains(id)) Assert.Contains("campoErrado", error);
+        }
+    }
+
+    /// <summary>Tabelas de id para número: o erro do cenário já recusa a chave que não é id, citando a tabela.</summary>
+    private static readonly string[] TablesById = ["SpoilagePerDayByResource", "WageByProfession", "PriceFloor", "PriceCeiling", "DemandBaselinePerNpc",
+        "LocationTypeByProfession", "Recipes", "BuildingRecipes"];
+
+    private static string ScenarioFor(string id) => Samples[id].Sandbox ? PackFixtures.Sandbox
+        : id == "RoutineSlots" ? PackFixtures.Edit(PackFixtures.Village, r => { r.Remove("Rhythm"); r["RoutineSlots"] = new JsonArray(); }) // a grade de horas só vale sem Rhythm
+        : PackFixtures.Village;
+
+    /// <summary>O contrário do teste acima: nada do que os cenários do jogo escrevem é tomado por campo desconhecido quando vem num pacote.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Speed", "Slow")]
+    public void Every_field_the_shipped_scenarios_write_is_accepted_from_a_pack(bool sandbox)
+    {
+        var root = JsonNode.Parse(sandbox ? PackFixtures.Sandbox : PackFixtures.Village)!.AsObject();
+        Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(root).IsSuccess);
+        root.Remove("Presentation"); // o nome, o texto e o guarda-roupa do menu são do cenário; efeitos e formas têm os testes deles
+        var refused = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(root.Select(p => p.Key).Where(k => PackBlockRegistry.Default.Find(k) is not null), new ParallelOptions { MaxDegreeOfParallelism = 4 }, id =>
+        {
+            bool replaceable = PackBlockRegistry.Default.Find(id)!.Shape.Replaceable;
+            var bare = PackFixtures.Edit(root.ToJsonString(), r => { if (!replaceable) { r.Remove(id); r.Remove("FurnishingsLeftOut"); } }); // sem os móveis, o que ficou de fora deles não vale
+            var merged = WorldPackMerger.Apply(bare, [PackFixtures.Pack("igual", $$"""{"{{id}}":{{root[id]!.ToJsonString()}}}""", replaceable ? $"\"{id}\"" : "")],
+                null, trustScenario: false, CancellationToken.None); // cada campo provado, mesmo o que o cenário já escreve
+            if (!merged.IsSuccess) refused.Add(merged.Error!);
+        });
+        Assert.Empty(refused);
+    }
+
+    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 900 mil letras de comentário a mais, cada tentativa
+    /// fica cara e a conta para no teto, em vez de seguir.</summary>
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 900_000)]
+    [Trait("Speed", "Slow")]
+    public void A_whole_shipped_scenario_fits_in_one_pack_and_the_check_has_a_ceiling(bool sandbox, int comment)
+    {
+        var root = JsonNode.Parse(sandbox ? PackFixtures.Sandbox : PackFixtures.Village)!.AsObject();
+        Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(root).IsSuccess);
+        var blocks = new JsonObject(root.Where(p => p.Key != "Presentation" && PackBlockRegistry.Default.Find(p.Key) is { Shape.Replaceable: true }).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
+
+        if (comment > 0) blocks["Social"]!["_nota"] = new string('n', comment);
+        var pack = PackFixtures.Pack("tudo", blocks.ToJsonString(), string.Join(",", blocks.Select(b => $"\"{b.Key}\"")));
+
+        if (comment > 0) Assert.Contains("são grandes demais para conferir", PackFixtures.Refusal(root.ToJsonString(), pack));
+        else Assert.True(JsonNode.DeepEquals(root, PackFixtures.Merged(root.ToJsonString(), pack)));
+    }
+
+    private static IEnumerable<JsonObject> Objects(JsonNode? node) => node switch
+    {
+        JsonObject o => o.SelectMany(p => Objects(p.Value)).Prepend(o),
+        JsonArray list => list.SelectMany(Objects),
+        _ => [],
+    };
+
+    [Fact]
+    public void Every_scenario_key_is_either_open_to_packs_or_closed_with_a_reason()
+    {
+        var root = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
+        var keys = Directory.GetFiles(root, "*.json", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}packs{Path.DirectorySeparatorChar}"))
+            .SelectMany(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject().Select(p => p.Key)).Where(k => k[0] != '_').Distinct().ToList();
+
+        Assert.DoesNotContain(keys, k => PackBlockRegistry.Default.Find(k) is null != ScenarioPackBlocks.NotForPacks.ContainsKey(k));
+    }
+}

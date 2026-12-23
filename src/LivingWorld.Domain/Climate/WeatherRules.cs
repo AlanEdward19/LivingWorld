@@ -19,6 +19,11 @@ public sealed record WeatherRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PlanetRules? Planet { get; init; }
 
+    /// <summary>#311, #312 (ADR-0071): o lugar da cidade no planeta, preenchido pelo carregador quando o planeta tem atmosfera. Nulo =
+    /// a climatologia é a escrita aqui (e some do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Atmosphere.PlanetSite? Site { get; init; }
+
     /// <summary>O planeta declarado ou o padrão.</summary>
     public PlanetRules PlanetOrDefault() => Planet ?? PlanetRules.Default;
 
@@ -179,13 +184,20 @@ public sealed record WeatherRules
 
     public static WeatherRules Off { get; } = new() { Enabled = false };
 
+    /// <summary>Ao sul do equador a estação está meio ano à frente do calendário: janeiro é verão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SouthernSeasons => LatitudeDeg < 0;
+
+    /// <summary>O dia do ano contado do meio do inverno do lugar (janeiro no norte, julho no sul).</summary>
+    public double SeasonalDay(double dayOfYear, int daysInYear) => SouthernSeasons ? (dayOfYear + daysInYear / 2.0) % daysInYear : dayOfYear;
+
     /// <summary>Valor do mês pelo dia do ano (0..diasNoAno-1), interpolado entre os meios dos meses: a estação muda aos poucos,
     /// não em degrau. O hemisfério sul desloca seis meses.</summary>
     public double Interpolate(IReadOnlyList<double> monthly, double dayOfYear, int daysPerMonth, int monthsPerYear)
     {
         int n = monthly.Count;
         if (n == 0) return 0;
-        double month = dayOfYear / daysPerMonth - 0.5 + (LatitudeDeg < 0 ? monthsPerYear / 2.0 : 0);
+        double month = dayOfYear / daysPerMonth - 0.5 + (SouthernSeasons ? monthsPerYear / 2.0 : 0);
         double scaled = month * n / monthsPerYear;
         int lo = (int)Math.Floor(scaled);
         double t = scaled - lo;
@@ -203,7 +215,7 @@ public sealed record WeatherRules
     public double MeanTempAt(double dayOfYear, int daysPerMonth, int monthsPerYear)
     {
         double value = Interpolate(MeanTempC, dayOfYear, daysPerMonth, monthsPerYear);
-        double amplitude = PlanetAstronomy.SeasonalAmplitude(PlanetOrDefault());
+        double amplitude = Site is { SeasonsFromPlanet: true } ? 1.0 : PlanetAstronomy.SeasonalAmplitude(PlanetOrDefault());
         if (amplitude == 1.0 || MeanTempC.Count == 0) return value;
         double annual = 0;
         for (int i = 0; i < MeanTempC.Count; i++) annual += MeanTempC[i];
