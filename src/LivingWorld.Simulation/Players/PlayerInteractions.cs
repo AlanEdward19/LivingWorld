@@ -108,7 +108,7 @@ public static partial class PlayerInteractions
         if (world.EconomyRules.Enabled)
             foreach (var stall in world.Workplaces.OrderBy(w => w.Id.Value))
             {
-                if (stall.Prices.Count == 0 || !Near(at, inside, stall.Location, stall.Building)) continue;
+                if (stall.Prices.Count == 0 || !Near(at, inside, stall.Location, stall.Building) || !Objects.Groceries.HasStallNow(world, stall)) continue;
                 var goods = stall.Prices.Where(p => p.Value > 0).OrderBy(p => p.Key.Id)
                     .Select(p => new InteractionResource(p.Key.Id, stall.Stock.GetValueOrDefault(p.Key), p.Value)).ToList();
                 var verbs = new List<string>();
