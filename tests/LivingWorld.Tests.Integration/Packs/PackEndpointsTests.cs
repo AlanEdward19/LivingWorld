@@ -146,6 +146,68 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
         }
     }
 
+    /// <summary>O validador aceita, e só ao nascerem as pessoas o motor falha: a prévia diz o mesmo que a criação diria.</summary>
+    [Fact]
+    public async Task What_only_fails_when_the_world_is_built_is_refused_in_the_preview_too()
+    {
+        string root = Directory.CreateTempSubdirectory("lw-packs-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "fome"));
+            File.WriteAllText(Path.Combine(root, "fome", "pack.json"), """
+                {"format":1,"id":"fome","version":1,"name":"Fome","replaces":["FoodResourceId"],"blocks":{"FoodResourceId":-2147483648}}
+                """);
+            using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", root));
+            var client = factory.CreateClient();
+            var village = JsonNode.Parse(LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
+            village["Seed"] = 10607;
+            var scenario = village.ToJsonString();
+            foreach (var route in new[] { "/worlds/create", "/worlds/preview" })
+            {
+                var refused = await client.PostAsJsonAsync(route, new { scenarioJson = scenario, name = "Não", packIds = new[] { "fome" } });
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Contains("pacote 'fome': o mundo não abre com ele", System.Text.RegularExpressions.Regex.Unescape(await refused.Content.ReadAsStringAsync()));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_packs_of_the_game_come_in_id_order_whatever_machine_built_them()
+    {
+        string Json(string id) => $$"""{"format":1,"id":"{{id}}","version":1,"name":"P","blocks":{"Theft":{"Enabled":false} } }""";
+        foreach (var slash in new[] { '/', '\\' })
+            Assert.Equal(["a", "a-b", "a2"], PackLibrary.Shipped(new[] { "a2", "a-b", "a" }.Select(id => ($"{id}{slash}pack.json", Json(id)))).Select(e => e.Id));
+    }
+
+    [Fact]
+    public async Task A_folder_full_of_huge_broken_packs_still_gives_a_small_answer()
+    {
+        string root = Directory.CreateTempSubdirectory("lw-packs-").FullName;
+        try
+        {
+            string huge = new('x', 900_000);
+            for (int i = 0; i < 20; i++)
+            {
+                Directory.CreateDirectory(Path.Combine(root, $"p{i}"));
+                string replaces = i % 2 == 0 ? $"[\"{huge}\"]" : "[]", field = i % 2 == 0 ? "" : $",\"id2\":\"{huge}\"";
+                File.WriteAllText(Path.Combine(root, $"p{i}", "pack.json"),
+                    $"{{\"format\":1,\"id\":\"p{i}\",\"version\":1,\"name\":\"P\",\"replaces\":{replaces}{field},\"blocks\":{{\"Theft\":{{\"Enabled\":false}}}}}}");
+            }
+            using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", root));
+            var answer = await factory.CreateClient().GetStringAsync("/packs");
+            Assert.InRange(answer.Length, 1, 30_000);
+            Assert.Equal(20, JsonNode.Parse(answer)!.AsArray().Count(p => p!["error"] is not null));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>Dado ruim num pacote é recusa do pedido (400 com o nome do pacote), nunca erro do servidor.</summary>
     [Fact]
     public async Task Bad_data_in_a_pack_is_a_refusal_that_names_it()

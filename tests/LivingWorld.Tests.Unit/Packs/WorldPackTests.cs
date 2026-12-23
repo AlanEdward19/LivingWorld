@@ -87,6 +87,54 @@ public class WorldPackTests
     }
 
     [Fact]
+    public void The_texts_of_a_pack_have_limits()
+    {
+        string Theft(string replaces = "", string requires = "") => PackFixtures.Json("a", """{"Theft":{"Enabled":false}}""", replaces, requires: requires);
+        Assert.Contains("replaces: textos de até 200", WorldPack.Parse(Theft($"\"Theft.{new string('x', 200)}\"")).Error);
+        Assert.Contains("64 mil somados", WorldPack.Parse(Theft(string.Join(",", Enumerable.Range(0, 400).Select(i => $"\"Theft.{i:000}{new string('x', 180)}\"")))).Error);
+        Assert.Contains("requires: lista de ids", WorldPack.Parse(Theft(requires: string.Join(",", Enumerable.Range(0, 16).Select(i => $"\"p{i}\"")))).Error);
+        Assert.True(WorldPack.Parse(Theft(requires: string.Join(",", Enumerable.Range(0, 15).Select(i => $"\"p{i}\"")))).IsSuccess);
+        foreach (var line in new[] { "\\n", "\\r", "\\u2028", "\\t" })
+            Assert.Contains("name: texto de 1 a 60 caracteres, numa linha só", WorldPack.Parse(Theft().Replace("\"name\":\"", $"\"name\":\"um{line}dois ")).Error);
+    }
+
+    /// <summary>O motivo pode citar um texto do arquivo (até 1 MB). O que chega à tela é uma linha curta.</summary>
+    [Fact]
+    public void A_refusal_is_one_short_line_whatever_the_file_says()
+    {
+        var error = WorldPack.Error("a", "linha\num\u2028dois " + new string('x', 1_000_000));
+        Assert.StartsWith("pacote 'a': linha um dois xxx", error);
+        Assert.EndsWith("…", error);
+        Assert.Equal("pacote 'a': ".Length + WorldPack.MaxErrorText, error.Length);
+        Assert.False(char.IsHighSurrogate(WorldPack.Error("a", string.Concat(Enumerable.Repeat("😀", 400)))[^2]));
+        Assert.False(char.IsHighSurrogate(WorldPack.Error("a", "x" + string.Concat(Enumerable.Repeat("😀", 400)))[^2]));
+
+        var long_id = PackFixtures.Refusal(PackFixtures.Village, PackFixtures.Pack("a", $$"""{"Presentation":{"effects":[{"id":"{{new string('Z', 500_000)}}","kind":"aura","colors":["ffcc00"]}]} }"""));
+        Assert.InRange(long_id.Length, 1, WorldPack.MaxErrorText + 20);
+    }
+
+    /// <summary>Qualquer exceção de um validador é dado ruim: recusa, nunca erro do servidor.</summary>
+    [Fact]
+    public void Whatever_a_validator_throws_becomes_a_refusal()
+    {
+        foreach (var thrown in new Exception[] { new KeyNotFoundException("chave 5"), new DivideByZeroException("por zero"), new IndexOutOfRangeException("fora") })
+        {
+            var registry = PackBlockRegistry.Default.With(new Throwing(thrown));
+            Assert.Equal($"pacote 'a': blocks.Multiverse: {thrown.Message}",
+                WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("a", """{"Multiverse":{"x":1}}""", registry: registry)], registry).Error);
+        }
+    }
+
+    private sealed class Throwing(Exception thrown) : IPackBlock
+    {
+        public Throwing() : this(new InvalidOperationException()) { }
+
+        public string Id => "Multiverse";
+
+        public Result<Done> Validate(JsonObject scenario) => throw thrown;
+    }
+
+    [Fact]
     public void A_field_name_has_a_length_limit()
         => Assert.Contains("nome de campo com mais de 100", WorldPack.Parse(PackFixtures.Json("a", $$"""{"Theft":{"{{new string('n', 101)}}":1} }""")).Error);
 
@@ -291,6 +339,25 @@ public class WorldPackTests
         Assert.Equal("brilho", restored.Presentation.Form("forma")!.AuraId);
         Assert.Contains(restored.PopulationCatalog.ProfessionIds, id => id == 91);
         Assert.Equal(WorldSnapshot.Serialize(world), WorldSnapshot.Serialize(restored));
+    }
+
+    /// <summary>Regra da #687: um mundo gravado antes de <c>Packs</c> e <c>Presentation</c> existirem abre igual. Os dois são rótulo e aparência, fora do hash.</summary>
+    [Fact]
+    public void A_world_saved_before_packs_existed_opens_with_the_same_hash()
+    {
+        var pack = PackFixtures.Pack("brilho", """{"Presentation":{"effects":[{"id":"brilho","kind":"aura","colors":["ffcc00"]}]}}""");
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(PackFixtures.World(PackFixtures.Village, pack).World))!.AsObject();
+        string hash = WorldSnapshot.CanonicalHash(PackFixtures.World(PackFixtures.Village, pack).World);
+        Assert.True(saved.Remove("Packs") & saved.Remove("Presentation"));
+
+        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
+
+        Assert.Null(reopened.Packs);
+        Assert.Null(reopened.Presentation);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
+        var again = JsonNode.Parse(WorldSnapshot.Serialize(reopened))!.AsObject();
+        Assert.True(saved.Remove("StringTable") & again.Remove("StringTable")); // só perdeu um texto que os campos tirados usavam
+        Assert.True(JsonNode.DeepEquals(saved, again));
     }
 
     [Fact]

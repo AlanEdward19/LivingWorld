@@ -19,16 +19,16 @@ public sealed class PackLibrary(string? userDirectory)
     private static readonly Lazy<IReadOnlyList<PackEntry>> BuiltIn = new(() =>
     {
         var assembly = typeof(PackLibrary).Assembly;
-        return assembly.GetManifestResourceNames()
-            .Where(name => name.StartsWith(ResourcePrefix, StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .Select(name =>
-            {
-                using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
-                return Read(name[ResourcePrefix.Length..].Split('/', '\\')[0], reader.ReadToEnd(), builtIn: true);
-            })
-            .ToList();
+        return Shipped(assembly.GetManifestResourceNames().Where(name => name.StartsWith(ResourcePrefix, StringComparison.Ordinal)).Select(name =>
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
+            return (name[ResourcePrefix.Length..], reader.ReadToEnd());
+        }));
     });
+
+    /// <summary>Os pacotes do jogo em ordem de id. Pelo nome do recurso a ordem mudaria com a máquina que compilou: <c>a</c> e <c>a2</c> trocam de lugar com <c>\</c> e <c>/</c>.</summary>
+    public static IReadOnlyList<PackEntry> Shipped(IEnumerable<(string Path, string Json)> files) =>
+        [.. files.Select(f => Read(f.Path.Split('/', '\\')[0], f.Json, builtIn: true)).OrderBy(e => e.Id, StringComparer.Ordinal)];
 
     /// <summary>Os do jogo primeiro, depois os da pasta em ordem de nome. O id do jogo não pode ser tomado por um da pasta.</summary>
     public IReadOnlyList<PackEntry> All()
@@ -67,7 +67,7 @@ public sealed class PackLibrary(string? userDirectory)
         foreach (var id in ids)
         {
             if (known.FirstOrDefault(e => e.Id == id) is not { } entry)
-                return Result<IReadOnlyList<WorldPack>>.Fail($"pacote '{id}': não encontrado neste servidor (veja GET /packs)");
+                return Result<IReadOnlyList<WorldPack>>.Fail(WorldPack.Error(id, "não encontrado neste servidor (veja GET /packs)"));
             if (entry.Pack is null) return Result<IReadOnlyList<WorldPack>>.Fail(entry.Error!);
             chosen.Add(entry.Pack);
         }
@@ -88,7 +88,7 @@ public sealed class PackLibrary(string? userDirectory)
         }
         catch (Exception e) when (e is not OperationCanceledException) { error = e.Message; }
 
-        return Result<T>.Fail($"pacote {string.Join(", ", scenario.Packs.Select(p => $"'{p.Id}'"))}: o mundo não abre com ele: {error}");
+        return Result<T>.Fail(WorldPack.Error(string.Join("', '", scenario.Packs.Select(p => p.Id)), $"o mundo não abre com ele: {error}"));
     }
 
     /// <summary>O cenário do pedido com os pacotes dele. Sem pacote, o texto do pedido sem tocar.</summary>
@@ -120,7 +120,7 @@ public sealed class PackLibrary(string? userDirectory)
     }
 
     /// <summary>O aviso de uma pasta que não serve. O id dele não é o de pacote nenhum: a pasta pode ter o nome de um que vale (a cópia do exemplo do jogo).</summary>
-    private static PackEntry Broken(string folder, string error) => new(FolderMark + folder, false, null, $"pacote '{folder}': {error}");
+    private static PackEntry Broken(string folder, string error) => new(FolderMark + folder, false, null, WorldPack.Error(folder, error));
 
     private static PackEntry Read(string folder, string json, bool builtIn)
     {

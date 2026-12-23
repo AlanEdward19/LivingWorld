@@ -157,7 +157,7 @@ public static class WorldPackMerger
     private static string? Guard(Func<string?> check)
     {
         try { return check(); }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or OverflowException or ArgumentException or NullReferenceException)
+        catch (Exception e) when (e is not OperationCanceledException) // qualquer outra (chave que não existe, divisão por zero): dado ruim nunca é erro do servidor
         {
             return e is NullReferenceException ? "falta um campo obrigatório" : e.Message;
         }

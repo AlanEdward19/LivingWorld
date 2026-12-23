@@ -46,7 +46,7 @@ public static class WorldPreviewEndpoints
             var result = PackLibrary.Guard(packed.Value, () => MapScenarioLoader.Load(scenario));
             if (!result.IsSuccess) return Results.BadRequest(result.Error);
 
-            var placed = PackLibrary.Guard(packed.Value, () => Result<IReadOnlyList<PreviewWorkplace>>.Ok(PlacedWorkplaces(scenario)));
+            var placed = PackLibrary.Guard(packed.Value, () => PlacedWorkplaces(scenario, draft: packed.Value.Packs.Count == 0));
             if (!placed.IsSuccess) return Results.BadRequest(placed.Error);
 
             var map = result.Value!;
@@ -68,33 +68,42 @@ public static class WorldPreviewEndpoints
     /// só o pedido (duas forjas pedidas no miolo saem em dois lotes). Antes a planta desenhava o pedido e as duas caíam na mesma célula.</summary>
     /// <remarks>Pôr os lotes custa o mesmo que na criação (a metrópole ~1 s); a planta é função só do texto do rascunho, então o mesmo
     /// rascunho (Planta → Resumo, Voltar e Avançar) sai da memória. Poucos rascunhos guardados: o assistente só olha um por vez.</remarks>
-    private static IReadOnlyList<PreviewWorkplace> PlacedWorkplaces(string scenarioJson)
+    private static Result<IReadOnlyList<PreviewWorkplace>> PlacedWorkplaces(string scenarioJson, bool draft)
     {
-        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scenarioJson)));
-        if (PlanCache.TryGetValue(key, out var known)) return known;
-        var placed = PlaceWorkplaces(scenarioJson);
+        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((draft ? "rascunho\n" : "") + scenarioJson)));
+        if (PlanCache.TryGetValue(key, out var known)) return Result<IReadOnlyList<PreviewWorkplace>>.Ok(known);
+        var plan = Plan(scenarioJson, draft);
+        // rascunho que o mapa aceita e o cenário inteiro ainda não: a prévia do mapa segue valendo. Com pacote (#106) o cenário já tem de estar inteiro, e o mundo
+        // é montado até o fim (~1 s no maior do menu): o que só falha quando as pessoas nascem aparece aqui, não depois do botão Criar
+        if (!draft)
+        {
+            if (!plan.IsSuccess) return Result<IReadOnlyList<PreviewWorkplace>>.Fail(plan.Error!);
+            var whole = ScenarioLoaderV2.LoadWorld(scenarioJson);
+            if (!whole.IsSuccess) return Result<IReadOnlyList<PreviewWorkplace>>.Fail(whole.Error!);
+        }
+        var placed = plan.IsSuccess ? Placed(plan.Value!) : [];
         if (PlanCache.Count >= PlanCacheSize) PlanCache.Clear();
         PlanCache[key] = placed;
-        return placed;
+        return Result<IReadOnlyList<PreviewWorkplace>>.Ok(placed);
     }
 
     private const int PlanCacheSize = 16;
     private static readonly ConcurrentDictionary<string, IReadOnlyList<PreviewWorkplace>> PlanCache = new();
 
-    private static IReadOnlyList<PreviewWorkplace> PlaceWorkplaces(string scenarioJson)
+    private static Result<WorldState> Plan(string scenarioJson, bool draft)
     {
-        Result<WorldState> plan;
         try
         {
-            plan = ScenarioLoaderV2.LoadPlan(scenarioJson);
+            return ScenarioLoaderV2.LoadPlan(scenarioJson);
         }
-        catch (Exception e) when (e is InvalidOperationException or System.Text.Json.JsonException or FormatException)
+        catch (Exception e) when (draft && e is (InvalidOperationException or System.Text.Json.JsonException or FormatException))
         {
-            return []; // rascunho que o mapa aceita e o cenário inteiro ainda não (texto inválido): a prévia do mapa segue valendo
+            return Result<WorldState>.Fail(e.Message);
         }
-        if (!plan.IsSuccess) return [];
-        var world = plan.Value!;
-        return world.Workplaces
+    }
+
+    private static IReadOnlyList<PreviewWorkplace> Placed(WorldState world) =>
+        world.Workplaces
             .OrderBy(w => w.Id.Value)
             .Select(w =>
             {
@@ -105,5 +114,4 @@ public static class WorldPreviewEndpoints
                 return new PreviewWorkplace(w.LocationType.Id, w.Location.X, w.Location.Y, footprint);
             })
             .ToArray();
-    }
 }

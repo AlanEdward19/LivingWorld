@@ -12,7 +12,7 @@ Um pacote soma conteúdo a um mundo na hora de criá-lo, só com dado. Decisão 
 | `format` | `1`; outro número é recusado |
 | `id` | minúsculas, números e hífen |
 | `version` | inteiro a partir de 1; é rótulo, guardado no mundo |
-| `name`, `description` | o que a tela mostra |
+| `name`, `description` | o que a tela mostra; o nome, numa linha só |
 | `requires` | ids que têm de vir antes no pedido |
 | `replaces` | o que o pacote troca de propósito: `Lista/id` (`Objects/table`) ou `Bloco.campo` (`Climate.MeanMilli`) |
 | `blocks` | os blocos, com os mesmos nomes e campos do cenário |
@@ -35,7 +35,7 @@ campo não existe para ele: `blocks.Climate.Weather.Planet.DayHour: campo descon
 campo novo do cenário já vale em pacotes. Campo que o cenário já escreve no mesmo lugar é conhecido e não gasta tentativa. `_nome` é comentário.
 A conta tem teto **por pedido**, somando todos os pacotes, e quem passa é recusado com o motivo: 2000 campos por pacote, 16 sem efeito, e
 validações × tamanho do cenário já somado até 32 Mi. A resposta fica guardada, e a conta para se o jogador sai da tela.
-Nome de campo tem até 100 letras; `replaces` e `requires`, até 2000 textos.
+Nome de campo tem até 100 letras; `requires`, até 15 ids; `replaces`, até 2000 textos de 200 letras, 64 mil somadas. A recusa é uma linha de até 300.
 
 **Número absurdo é recusado no cenário**, com ou sem pacote (ruas e lotes de `CityLayout`, entrega de casa, encomendas de oficina, ofício repetido
 em `Dynamics`). Um teste põe os piores valores em cada campo numérico: ou é recusado, ou o mundo abre e anda. O que ainda assim falhar ao montar o
@@ -74,7 +74,8 @@ Como poderes e formas aparecem. O motor só guarda e valida; quem desenha é o c
 ## Rotas e tela
 
 - `GET /packs`: os pacotes do servidor, com blocos, exigências, trocas e, no que não serve, `error`. A pasta é relida a cada pedido.
-- `packIds` em `POST /worlds/create`, `/worlds/create/async` e `/worlds/preview`. A prévia com pacote pede o cenário completo.
+- `packIds` em `POST /worlds/create`, `/worlds/create/async` e `/worlds/preview`. A prévia com pacote pede o
+  cenário completo e monta o mundo até o fim: recusa o que a criação recusaria.
 - `GET /world/info` → `packs`: o que entrou no mundo aberto.
 - `GET /authoring/extraordinary/primitives`: os tokens de poder que o motor aceita, para escrever `Extraordinary` sem adivinhar.
 - No jogo: Novo mundo, passo Começo. Sem pacote no servidor, a fileira não aparece.

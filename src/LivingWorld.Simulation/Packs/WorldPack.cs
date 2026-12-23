@@ -11,6 +11,7 @@ public sealed record WorldPack(
 {
     public const int CurrentFormat = 1;
     public const int MaxBytes = 1024 * 1024, MaxItems = 2000, MaxPacksPerWorld = 16, MaxFieldName = 100;
+    public const int MaxReplaceText = 200, MaxReplacesText = 64 * 1024, MaxErrorText = 300;
 
     private static readonly string[] Fields = ["format", "id", "version", "name", "description", "requires", "replaces", "blocks"];
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
@@ -40,7 +41,7 @@ public sealed record WorldPack(
         foreach (var (key, _) in root)
             if (Array.IndexOf(Fields, key) < 0) return Fail(label, $"{key}: campo desconhecido (use {string.Join(", ", Fields)})");
         if (root["version"] is not JsonValue vv || !vv.TryGetValue(out int version) || version < 1) return Fail(label, "version: inteiro maior ou igual a 1");
-        if (Text(root["name"])?.Trim() is not { Length: >= 1 and <= 60 } name) return Fail(label, "name: texto de 1 a 60 caracteres");
+        if (Text(root["name"])?.Trim() is not { Length: >= 1 and <= 60 } name || name.Any(BreaksLine)) return Fail(label, "name: texto de 1 a 60 caracteres, numa linha só");
         string description = "";
         if (root["description"] is not null)
         {
@@ -48,9 +49,12 @@ public sealed record WorldPack(
             description = about;
         }
 
-        if (!Texts(root["requires"], out var requires) || requires.Any(r => !PackIds.IsValid(r))) return Fail(label, $"requires: lista de ids de pacote, sem repetir (até {MaxItems})");
+        if (!Texts(root["requires"], out var requires) || requires.Count >= MaxPacksPerWorld || requires.Any(r => !PackIds.IsValid(r)))
+            return Fail(label, $"requires: lista de ids de pacote, sem repetir (até {MaxPacksPerWorld - 1})");
         if (requires.Contains(id)) return Fail(label, "requires: o pacote não pode exigir a si mesmo");
         if (!Texts(root["replaces"], out var replaces)) return Fail(label, "replaces: lista de textos (\"Lista/id\" ou \"Bloco.campo\"), sem repetir (até " + MaxItems + ")");
+        if (replaces.Any(r => r.Length > MaxReplaceText) || replaces.Sum(r => r.Length) > MaxReplacesText)
+            return Fail(label, $"replaces: textos de até {MaxReplaceText} caracteres, {MaxReplacesText / 1024} mil somados");
         if (root["blocks"] is not JsonObject { Count: > 0 } blocks) return Fail(label, "blocks: objeto com ao menos um bloco");
 
         foreach (var (key, value) in blocks)
@@ -116,7 +120,16 @@ public sealed record WorldPack(
 
     internal static Result<WorldPack> Fail(string label, string error) => Result<WorldPack>.Fail(Error(label, error));
 
-    internal static string Error(string label, string error) => $"pacote '{label}': {error}";
+    /// <summary>A recusa como o jogador a lê: uma linha, com tamanho máximo. O motivo pode citar um texto do próprio arquivo, que não tem por que caber na tela.</summary>
+    internal static string Error(string label, string error)
+    {
+        bool cut = error.Length > MaxErrorText;
+        if (cut) error = error[..(MaxErrorText - (char.IsHighSurrogate(error[MaxErrorText - 2]) ? 2 : 1))];
+        if (error.Any(BreaksLine)) error = string.Concat(error.Select(c => BreaksLine(c) ? ' ' : c));
+        return $"pacote '{label}': {error}{(cut ? "…" : "")}";
+    }
+
+    private static bool BreaksLine(char c) => char.IsControl(c) || c is '\u2028' or '\u2029';
 }
 
 /// <summary>Um pacote aplicado ao mundo, como fica no mundo salvo: só o rótulo. O conteúdo já está nas regras e nos catálogos do próprio mundo.</summary>
