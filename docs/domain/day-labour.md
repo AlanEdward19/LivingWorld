@@ -20,6 +20,7 @@ sandbox) o emprego é o da carreira e este sistema não roda.
 ## Quem é chamado (`Acquaintance`)
 - Só vai quem quer: a mesma conta da obra (necessidade da casa, atrativo do jornal, distância).
 - A ordem é a indicação (parente = 1; senão confiança e afeto) mais o nome (boa fama menos má fama).
+- A casa em que um jogador conduz alguém não chama, não paga nem se muda sozinha.
 - A casa aceita ter menos folga para chamar quem conhece. O estranho de má fama não é chamado.
 - Na vaga fixa, quem conhece gente do ofício também passa à frente.
 
