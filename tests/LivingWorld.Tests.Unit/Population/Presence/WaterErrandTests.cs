@@ -286,6 +286,71 @@ public sealed class WaterErrandTests
         Assert.Equal(called.Count, called.Distinct().Count());
     }
 
+    /// <summary>A escolha de antes da #842: a cidade inteira ordenada (primeiro quem tem água sobrando, depois a distância e o id).</summary>
+    private static (long From, long Bearer)? BySorting(WorldState world, Household home, CellCoord at, List<long>? passed, bool outside)
+    {
+        var rules = world.PresenceRules!.Water!;
+        bool Dry(Household h) => Pot(world, h) - Math.Max(1, h.Members.Count) * (long)rules.ReserveDays <= 0;
+        foreach (var from in world.Households
+            .Where(h => !h.IsEmpty && !h.IsHomeless && (h.Id != home.Id || outside) && h.City == home.City)
+            .OrderBy(Dry).ThenBy(h => Math.Abs((long)h.Location.X - at.X) + Math.Abs((long)h.Location.Y - at.Y)).ThenBy(h => h.Id.Value))
+        {
+            if (Dry(from) && LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceFor(world, from.Location) is null) continue;
+            long hours = from.Location == at ? 0 : world.StreetsOn ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, from.Location, at)
+                : TravelTicksCache.Between(world.Map, from.Location, at);
+            if (WaterErrand.BearerOf(world, from, except: passed) is { } bearer && hours <= rules.MaxWalkHours) return (from.Id.Value, bearer.Id.Value);
+        }
+        return null;
+    }
+
+    /// <summary>#842: a busca em volta chama a mesma pessoa que a cidade ordenada inteira chamava, com a cidade farta, meio seca e toda seca,
+    /// com gente que já não veio, e depois de casas que mudam de lugar, de cidade, ou somem.</summary>
+    [Theory]
+    [InlineData("vila-pequena", 1)]
+    [InlineData("vila-pequena", 7)]
+    [InlineData("cidade-media", 2)]
+    [InlineData("cidade-media", 5)]
+    [InlineData("grande-metropole", 1)]
+    [InlineData("grande-metropole", 3)]
+    public void The_search_around_calls_whom_the_whole_town_sorted_called(string period, ulong seed)
+    {
+        var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load(period, seed);
+        Assert.True(WaterErrand.On(world));
+        var rng = new Random((int)seed);
+        int called = 0, dryCalled = 0;
+        foreach (double dry in new[] { 0.0, 0.6, 0.97, 1.0 })
+        {
+            foreach (var h in world.Households)
+            {
+                h.Withdraw(Water(world), Pot(world, h));
+                if (rng.NextDouble() >= dry) h.Deposit(Water(world), 200);
+            }
+            for (int k = 0; k < 12; k++)
+            {
+                var homes = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless).ToList();
+                var home = homes[rng.Next(homes.Count)];
+                if (k == 4) home.MoveIn(home.Dwelling ?? homes[0].Dwelling!.Value, homes[rng.Next(homes.Count)].Location);
+                if (k == 6) homes[rng.Next(homes.Count)].JoinCity(new CityId(Guid.Empty));
+                if (k == 8) homes.First(h => h != home).Evict(Now(world));
+                bool outside = k % 3 == 2;
+                var at = outside ? homes[rng.Next(homes.Count)].Location : home.Location;
+                List<long>? passed = null;
+                for (int again = 0; again < 3; again++)
+                {
+                    var expected = BySorting(world, home, at, passed, outside);
+                    var found = WaterErrand.Nearest(world, home, at, passed, outside);
+                    Assert.Equal(expected, found is { } f ? (f.From.Id.Value, f.Bearer.Id.Value) : null);
+                    if (expected is not { } e) break;
+                    called++;
+                    if (dry == 1.0) dryCalled++;
+                    (passed ??= []).Add(e.Bearer);
+                }
+            }
+        }
+        Assert.True(called > 60, $"só {called} chamados: a prova não olhou nada");
+        Assert.True(dryCalled > 0, "ninguém foi chamado com a cidade toda seca");
+    }
+
     [Fact]
     public void Who_lives_beyond_the_reach_does_not_feel_called()
     {
