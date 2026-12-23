@@ -67,7 +67,23 @@ public static class SleepPlace
         npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog is { } catalog ? Under(world, building, catalog, HomeFurniture.Of(building, catalog), npc) : null;
 
     /// <summary>O lugar de dormir da peça <paramref name="i"/> (a cama antes do cochilo), ou nulo.</summary>
-    internal static Spot? SpotOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i)
+    internal static Spot? SpotOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i) => SpotsOf(catalog, pieces)[i];
+
+    /// <summary>A peça de dormir de cada peça da casa (nula: não é de dormir). Guardada por mobília já planejada (a lista muda quando a casa ou o catálogo muda): quem procura a sua cama pergunta de todas. Derivado, fora do hash.</summary>
+    internal static Spot?[] SpotsOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces)
+    {
+        if (Spots.TryGetValue(pieces, out var known) && ReferenceEquals(known.Catalog, catalog)) return known.All;
+        var all = new Spot?[pieces.Count];
+        for (int i = 0; i < all.Length; i++) all[i] = Find(catalog, pieces, i);
+        Spots.AddOrUpdate(pieces, new Known(catalog, all));
+        return all;
+    }
+
+    private sealed record Known(ObjectCatalog Catalog, Spot?[] All);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, Known> Spots = [];
+
+    private static Spot? Find(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i)
     {
         if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } descriptor) return null;
         ObjectUseDef? doze = null;
