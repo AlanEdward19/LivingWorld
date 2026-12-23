@@ -16,7 +16,7 @@ var anchor: Node3D = null ## o ponto de apoio da câmera (nulo enquanto o boneco
 
 ## O escopo que a posição fina do corpo pede agora: ["City", id], ["World", ""] ou [] (o atual serve). `kind` é o escopo desenhado,
 ## `city` o snapshot da cidade em foco, `cities` os marcadores do mundo ({id: {bounds: Rect2i}}). `reach` (#956) é até quantas células além
-## da borda o motor ainda manda o corpo no retrato da cidade: até lá a vila segue desenhada; dentro de outra cidade, vale a outra.
+## da borda o motor ainda manda o corpo no retrato da cidade: até lá a vila segue desenhada; dentro de outra cidade, ou além do alcance e perto de outra, vale a outra.
 static func wanted(kind: String, fine: Vector2, city: Dictionary, cities: Dictionary, reach: int = 0) -> Array:
 	if fine == Vector2.INF:
 		return []
@@ -28,7 +28,8 @@ static func wanted(kind: String, fine: Vector2, city: Dictionary, cities: Dictio
 			if other != "" and other != String(city.get("id", "")):
 				return ["City", other]
 			if not bounds.grow(reach).has_point(cell):
-				return ["World", ""]
+				var next := _city_at(cell, cities, reach) if reach > 0 else "" # entre duas cidades próximas, passa direto de uma à outra
+				return ["City", next] if next != "" else ["World", ""]
 	elif kind == "World":
 		var inside := _city_at(cell, cities, 0)
 		var near := inside if inside != "" or reach == 0 else _city_at(cell, cities, reach)

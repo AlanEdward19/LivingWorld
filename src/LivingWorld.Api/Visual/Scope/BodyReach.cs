@@ -12,6 +12,11 @@ public static class BodyReach
     /// resto é folga para quem corre não ver ninguém surgir do nada.</summary>
     public const int Cells = 32;
 
+    /// <summary>Folga da troca de retrato. O cliente troca a cidade pelo Mundo, e de volta, a <see cref="Cells"/> células da borda; os dois
+    /// retratos levam a vizinhança do corpo por mais estas para cada lado, para ninguém sumir enquanto o outro não chega. 16 (24 m)
+    /// cobre duas trocas seguidas, cada uma com 7 células de atraso.</summary>
+    public const int Handover = 16;
+
     public static bool Near(IReadOnlyList<CellCoord> bodies, CellCoord cell)
     {
         for (int i = 0; i < bodies.Count; i++)

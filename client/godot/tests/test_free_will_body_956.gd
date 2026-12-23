@@ -205,6 +205,10 @@ func test_the_village_stays_while_the_body_is_near_its_border() -> void:
 	eq(BodyScope.wanted("City", Vector2(45.5, 15.5), city, cities, REACH), ["City", "city-b"], "dentro da outra vila: vale a outra")
 	eq(BodyScope.wanted("World", Vector2(15.5, 52.5), city, cities, REACH), ["City", "city-a"], "de volta ao alcance: a cidade")
 	eq(BodyScope.wanted("World", Vector2(15.5, 53.5), city, cities, REACH), [], "na borda do alcance: o mundo serve (histerese)")
+	var last: float = city["bounds"].end.y - 0.5 # a última célula da vila
+	eq([-1, 0, 1].map(func(d): return BodyScope.wanted("City", Vector2(15.5, last + REACH + d), city, cities, REACH)), [[], [], ["World", ""]], "uma célula antes, na borda e uma depois")
+	var near := {"city-a": cities["city-a"], "city-b": {"bounds": Rect2i(10, int(last) + REACH + 9, 12, 12)}}
+	eq(BodyScope.wanted("City", Vector2(15.5, last + REACH + 1), city, near, REACH), ["City", "city-b"], "além do alcance de uma e perto de outra: vai direto à outra")
 
 
 func test_a_power_construct_beyond_the_border_is_drawn_and_a_far_field_is_not() -> void:
