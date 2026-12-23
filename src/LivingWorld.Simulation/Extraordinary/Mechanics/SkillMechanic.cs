@@ -1,4 +1,5 @@
 using System.Globalization;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
@@ -55,8 +56,12 @@ public sealed class SkillMechanic : ExtraordinaryMechanic
     public static double ManifestedLearnRate(WorldState world, Npc npc)
     {
         var carrier = world.CarrierOf(npc.Id);
-        if (carrier is not { IsManifested: true }) return 1;
+        return carrier is { IsManifested: true } ? ProductOfLearnRates(world, carrier) : 1;
+    }
 
+    // #153: à parte, para quem não tem poder (quase todos) não criar o objeto da captura a cada prática
+    private static double ProductOfLearnRates(WorldState world, ExtraordinaryCarrierState carrier)
+    {
         double rate = 1;
         foreach (var effect in PowerEffects.Of(world, carrier))
         {
