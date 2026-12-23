@@ -70,15 +70,18 @@ static func personal() -> float: return Grid.units(PERSONAL_M)
 static func avoid_radius() -> float: return Grid.units(AVOID_RADIUS_M)
 static func avoid_max() -> float: return Grid.units(AVOID_MAX_M)
 const SETTLE := 0.3 ## #653: células que o corpo ainda anda enquanto acaba de chegar ao desvio (o fim dele é amortecido)
-const STILL_EVERY := 16 ## quadros entre refazer o índice de quem está parado
-const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos quadros (escalonado por id)
+const STILL_EVERY := 16 ## quadros entre refazer o índice de quem está parado, a 30 qps (duas voltas de `_every`)
+const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos quadros (escalonado por id), a 30 qps
+var _every := STEER_EVERY ## #653: ... no ritmo de agora: 4, 8 ou 16 quadros, para olhar a cada LOOK_S segundos, e não a cada tantos quadros
+var _rhythm := 1.0 / 30.0 ## segundos por quadro, amaciado
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
 const PASS_M := 0.7 ## #653: quem anda no mesmo rumo a menos disto (m) de outro passa pela esquerda dele (menos que FILE_M: a fila não se abre)
 const BODY_M := 0.45 ## #653: a largura de um corpo com folga: com outro à frente nesta faixa, espera abrir FOLLOW_M antes de seguir
 const FOLLOW_M := 0.8
 const OVERTAKE_M := 1.1 ## #653: quem é mesmo mais rápido (5%) começa a passar antes de FOLLOW_M: senão seguia atrás para sempre
-const MEET_MIN := 0.02 ## células: na rua reta a faixa já deixa 0,42 m entre os dois; por menos que isto ninguém sai dela
+const MEET_MIN_M := 0.414 ## na rua reta a faixa já deixa 0,42 m entre os dois: a partir disto (m) ninguém sai dela
+const MEET_SPARE := 0.03 ## células: a folga além de um corpo (na virada a faixa some por um instante)
 const MEET_CLOSE_M := 0.35 ## com menos que isto (m) entre os dois, já abertos, um espera o outro passar
 const PASS_LEFT_M := 0.55 ## ... para o meio da rua: a faixa da direita (LANE) menos isto ainda é dentro da própria célula
 const LEVEL_M := 1.5 ## quem está mais alto ou mais baixo que isto (o telhado, a laje, quem voa) não é estorvo nem fila
@@ -91,7 +94,7 @@ static var _blocker_id := -1
 const ASIDE_M := 0.55 ## #653: quem dá passagem fica a isto (m) do caminho de quem passa: o corpo com folga
 const ASIDE_NEAR := 2.5 ## ... e só volta quando ninguém que ainda vai passar pelo lugar dele está a menos disto (células)
 const ASIDE_AGAIN := 64 ## quadros até procurar lugar de novo para quem não tinha para onde ir
-const LOOK_S := 0.27 ## segundos reais entre duas olhadas de quem anda (STEER_EVERY quadros a 30 qps)
+const LOOK_S := 0.27 ## segundos reais entre duas olhadas de quem anda (`_every` quadros)
 const REACT_MAX := 3.0 ## células: até onde o ritmo do mundo alonga o olhar (a 10×, 2,5); mais depressa que isso o corpo salta metros por quadro
 const STAND_S := 0.6 ## quem espera fica de pé este tanto (s reais) a cada olhada: cobre a próxima mesmo a 15 qps
 var _aside: Dictionary = {} ## #653: id -> o lugar (Vector2) de quem deu um passo para o lado
@@ -231,11 +234,18 @@ static func _key(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / radius), floori(z / radius))
 
 
-## AD-197r: quem anda contorna quem está parado (só no desenho). Índice de parados refeito a cada STILL_EVERY quadros; cada pessoa
-## andando reavalia a cada STEER_EVERY quadros (uma fatia por quadro): o desvio é lateral, do lado oposto ao do obstáculo, e some nas pontas
+## #653: num computador lento, 8 quadros são o dobro do tempo: quem anda via tarde quem vinha de frente e o atravessava. A volta tem 4, 8 ou
+## 16 quadros (um dobro do outro: na troca ninguém perde a vez por mais de uma volta), a que fica mais perto de LOOK_S sem passar muito dele.
+func _keep_rhythm(delta: float) -> void:
+	_rhythm = lerpf(_rhythm, clampf(delta, 0.001, 0.1), 0.1)
+	_every = STEER_EVERY / 2 if _rhythm > 1.0 / 24.0 else (STEER_EVERY * 2 if _rhythm < 1.0 / 48.0 else STEER_EVERY)
+
+
+## AD-197r: quem anda contorna quem está parado (só no desenho). Índice de parados refeito a cada duas voltas; cada pessoa
+## andando reavalia a cada `_every` quadros (uma fatia por quadro): o desvio é lateral, do lado oposto ao do obstáculo, e some nas pontas
 ## do trecho (chega no lugar exato). O estado do motor não é tocado.
 func _separate() -> void:
-	if _frame % STILL_EVERY == 0:
+	if _frame % (_every * 2) == 0:
 		_still.clear()
 		_walkers.clear()
 		_ids = nodes.keys()
@@ -256,12 +266,12 @@ func _separate() -> void:
 			_return_aside()
 	if _still.is_empty() and _walkers.is_empty():
 		return
-	var i := _frame % STEER_EVERY # uma fatia dos moradores por quadro (sem varrer todos todo quadro)
+	var i := _frame % _every # uma fatia dos moradores por quadro (sem varrer todos todo quadro)
 	var count := _ids.size()
 	while i < count:
 		var id: int = _ids[i]
 		var actor = nodes.get(id)
-		i += STEER_EVERY
+		i += _every
 		if actor == null:
 			continue
 		if actor.aloft and actor.walk != null:
@@ -462,60 +472,78 @@ func _passing(id: int, actor) -> float:
 	return -Grid.units(PASS_LEFT_M)
 
 
-## #653: o lado (células, + = direita) que `actor` abre para quem vem de frente. A faixa (LANE) só separa quem anda na mesma linha de células;
-## na estrada em diagonal a ida e a volta trocam de célula em pontos diferentes, e um caía em cima do outro. Os dois medem a folga na linha
-## sem desvio e no mesmo eixo (o meio dos dois rumos): escolhem o mesmo, e cada um abre metade do que falta para a largura de um corpo, à sua
-## direita (à esquerda, se já se cruzam por ali). Começa a tempo de acabar antes de se encontrarem; `_fit` o prende ao chão livre. 0 = ninguém.
-## O corpo do jogador e quem espera de pé estão em `_still`: só quem anda abre por eles (`steer_away`). Quem não tem ninguém de frente olha uma
-## vez a cada duas (o alcance já conta com isso): a maioria, e metade do custo.
-var _met: Array = [] ## de `_meeting`: [quem vem, a folga entre as duas linhas, quanto falta até ele] do que pede mais lado
+## #653: o lado (células, + = direita) que `actor` abre para quem vem de frente. Na rua reta a faixa da direita já os separa em 0,42 m; na
+## estrada em diagonal a ida e a volta trocam de célula em pontos diferentes, e um caía em cima do outro. `RouteWalk.closest` diz, pela
+## rota e pelo passo de cada um, quando e onde ficarão mais perto: abrem já para aquele ponto, metade do que falta cada um, e não para onde
+## estão agora (na diagonal o rumo ainda vira até lá, e percebiam tarde). O lado é um só por encontro (`walk.meet_side`): decide quem vê
+## primeiro, com quem chega primeiro, e todos os que se cruzam ali tomam o mesmo, cada um à sua mão (dois contra dois não se trocam no meio).
+## `_fit` prende o desvio ao chão livre e, se não cabe, `_wait_turn` faz um esperar. 0 = ninguém. O corpo do jogador e quem espera de pé estão
+## em `_still` (`steer_away`). Quem não tem ninguém de frente olha uma vez a cada duas (o alcance já conta com isso).
+## Custo: só os baldes à volta do trecho que ainda anda até o encontro, e a conta das rotas só com quem não vai no mesmo rumo e chega a tempo.
+## Limite: grupos que se decidem no mesmo instante com lados diferentes ainda se acertam a menos de 0,3 m (no modelo, 2 em cerca de 1.800).
+var _coming: Array = [] ## de `_meeting`, nesta olhada: quem vem de frente
+var _coming_at := PackedVector4Array() ## ... e o `closest` de cada um
+var _met: Array = [] ## de `_meeting`: [quem vem, a folga (células) no encontro se ninguém abrir, quanto falta (h)] de quem pede mais lado
 func _meeting(actor, lead: float, react: float) -> float:
 	var walk = actor.walk
-	if walk == null or walk.waiting or walk.heading.length_squared() < 0.0001 or (walk.meet == 0.0 and (_frame / STEER_EVERY + actor.npc_id) % 2 == 0):
+	if walk == null or walk.waiting or walk.pace <= 0.0 or walk.heading.length_squared() < 0.0001 \
+			or (walk.meet_side == 0.0 and (_frame / _every + actor.npc_id) % 2 == 0):
 		return 0.0
 	var body := Grid.units(BODY_M)
 	var level := Grid.units(LEVEL_M)
 	var base: Vector3 = walk.position
 	var ahead := Vector3(walk.heading.x, 0, walk.heading.z).normalized()
-	var look := react * 2.0 # até duas olhadas
-	var reach := body * lead + look * 2.0 + body # os dois andam: a metade de cada um leva o dobro do chão
-	var far := (reach + 0.5) * (reach + 0.5)
-	var pad := clampf(react, 0.5, 1.0) # o que se anda entre dois índices (STILL_EVERY)
-	var tip := base + ahead * reach
-	var best := 0.0
-	for bx in range(floori((minf(base.x, tip.x) - pad) / PASS_BUCKET), floori((maxf(base.x, tip.x) + pad) / PASS_BUCKET) + 1):
-		for bz in range(floori((minf(base.z, tip.z) - pad) / PASS_BUCKET), floori((maxf(base.z, tip.z) + pad) / PASS_BUCKET) + 1):
+	var own := body * 0.75 * lead + react * 3.0 # o que anda enquanto abre, com a cauda do movimento e até duas olhadas
+	var hours: float = own / walk.pace
+	var middle := base + ahead * own # quem se encontra com ele no trecho `own` está a não mais que o próprio trecho deste ponto
+	var side: float = walk.meet_side
+	var soonest := INF
+	var wide := own * 1.3 + body + clampf(react, 0.5, 1.0) # um pouco mais rápido que ele, e o que se anda entre dois índices
+	_coming.clear()
+	_coming_at.clear()
+	for bx in range(floori((middle.x - wide) / PASS_BUCKET), floori((middle.x + wide) / PASS_BUCKET) + 1):
+		for bz in range(floori((middle.z - wide) / PASS_BUCKET), floori((middle.z + wide) / PASS_BUCKET) + 1):
 			var there = _walkers.get(Vector2i(bx, bz))
 			if there == null:
 				continue
 			for other in there:
 				if other == actor or not is_instance_valid(other):
 					continue
-				var its_walk = other.walk
-				if its_walk == null or its_walk.done or its_walk.waiting:
+				var its = other.walk
+				if its == null or its.done or its.waiting:
 					continue
-				var its: Vector3 = its_walk.heading
-				if ahead.dot(its) >= 0.0: # a maioria: vai no mesmo rumo
+				var facing := ahead.dot(its.heading)
+				if facing > 0.0 and facing > 0.5 * its.heading.length(): # a maioria: vai no mesmo rumo
 					continue
-				var rel: Vector3 = its_walk.position - base
-				if rel.dot(ahead) < -body or rel.length_squared() > far:
+				var rel: Vector3 = its.position - base
+				var near: float = own + its.pace * hours + body
+				if rel.x * rel.x + rel.z * rel.z > near * near or absf(other.position.y - actor.position.y) >= level:
 					continue
-				its = Vector3(its.x, 0, its.z).normalized()
-				if ahead.dot(its) > -0.3 or absf(other.position.y - actor.position.y) >= level:
+				var at: Vector4 = walk.closest(its, hours)
+				if at.x == INF or (at.w <= 0.0 and at.z < -body): # não vem de frente, ou já passou
 					continue
-				var axis := (ahead - its).normalized()
-				var lat := rel.dot(Vector3(-axis.z, 0, axis.x))
-				var along := rel.dot(axis)
-				var need := (body - absf(lat)) * 0.5
-				if need < MEET_MIN or along < -body or along > (need * lead + look) * 2.0 + body:
-					continue
-				if lat > 0.0:
-					need = -need
-				if absf(need) > absf(best) or (need == -best and need > 0.0):
-					best = need
-					_met = [other, absf(lat), along]
-	walk.meet = best
-	return best
+				_coming.append(other)
+				_coming_at.append(at)
+				if walk.meet_side == 0.0 and at.w < soonest and (its.meet_side != 0.0 or at.x < Grid.units(MEET_MIN_M)):
+					soonest = at.w
+					side = its.meet_side if its.meet_side != 0.0 else (-1.0 if at.y > 0.0 else 1.0)
+	walk.meet_side = 0.0
+	if side == 0.0:
+		return 0.0
+	var best := 0.0
+	for k in _coming.size():
+		var at := _coming_at[k]
+		if side * at.y >= body * 1.5: # passa longe, pelo outro lado
+			continue
+		var its = _coming[k].walk
+		if its.meet_side == 0.0: # combinam já: senão ele escolhia por si na sua olhada
+			its.meet_side = side
+		walk.meet_side = side
+		var need := (body + MEET_SPARE + side * at.y) * 0.5
+		if need > best:
+			best = need
+			_met = [_coming[k], -side * at.y, at.w]
+	return best * side
 
 
 ## #653: não cabem os dois lado a lado (a viela, a porteira): o de id maior espera de pé, e o outro passa por ele como por quem está parado.
@@ -1411,6 +1439,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	_view_radius = view_radius if not bubble_zoom else -1.0 # na bolha ninguém está à vista
 	if not bubble_zoom and not far_iso:
 		var steered := Time.get_ticks_usec()
+		_keep_rhythm(delta)
 		_separate()
 		FrameCost.add("npc_avoid", steered)
 	if not _left.is_empty() and _spawn_queue.is_empty():

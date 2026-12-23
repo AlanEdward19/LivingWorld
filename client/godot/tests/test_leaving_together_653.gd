@@ -179,16 +179,16 @@ func test_nobody_overtakes_into_someone_coming_the_other_way() -> void:
 
 ## Um vai por `out` e o outro volta por `back`, partindo com `k` meios segundos de diferença. [a menor distância entre os dois corpos, a das linhas
 ## sem desvio, o maior passo num quadro, o maior afastamento (células) do corpo à linha das células da rota], no meio do caminho (as pontas não).
-func _cross(app, out: Array, back: Array, k: int, id: int) -> Array:
+func _cross(app, out: Array, back: Array, k: int, id: int, frame := FRAME) -> Array:
 	var npcs = app.world_view.npcs
 	var t0 := 11 * H + k * 200000
 	npcs.clock.tick = float(t0) / H
 	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(id, S.xy(out), t0, t0 + out.size() * 1150), _leg(id + 1, S.xy(back), t0 + k * 500, t0 + k * 500 + back.size() * 1150)]}))
 	var seen := [INF, INF, 0.0, 0.0]
 	var was := Vector3.INF
-	for f in int((out.size() * 1.15 + k * 0.5) / FRAME):
-		npcs.clock.tick += FRAME / 3600.0
-		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	for f in int((out.size() * 1.15 + k * 0.5) / frame):
+		npcs.clock.tick += frame / 3600.0
+		npcs.advance(frame, Vector3.ZERO, 40.0, false, false)
 		var a = npcs.nodes[id]
 		var b = npcs.nodes[id + 1]
 		if a.walk == null or b.walk == null or a.walk.taper < 1.0 or b.walk.taper < 1.0:
@@ -222,6 +222,57 @@ func test_two_people_meeting_on_a_slanted_road_open_to_their_right() -> void:
 		check(seen[2] < 0.12, "partida %d: sem salto ao abrir e ao voltar: %.2f m num quadro" % [k, seen[2]])
 	check(control < 0.3, "controle: sem abrir, as linhas dos dois passam a %.2f m" % control)
 	app.queue_free()
+
+
+## O mesmo a 20, 60 e 144 quadros por segundo: o desvio sai da posição e do passo, e não de quantos quadros passaram. Num computador lento
+## a olhada vinha a cada 0,4 s em vez de 0,27 s, e cruzavam-se a 0,12 m. O salto num quadro é o mesmo limite de velocidade do teste acima.
+func test_meeting_on_a_slanted_road_is_the_same_at_any_frame_rate() -> void:
+	for fps: int in [20, 60, 144]:
+		var app = await S.city_app(tree)
+		var frame: float = 1.0 / fps
+		for k in 8:
+			var seen := _cross(app, SLANT, SLANT_BACK, k, 601 + k * 10, frame)
+			check(seen[0] >= 0.4, "%d qps, partida %d: cruzam-se a %.2f m" % [fps, k, seen[0]])
+			check(seen[2] < minf(0.12, 3.6 * frame), "%d qps, partida %d: sem salto: %.3f m num quadro" % [fps, k, seen[2]])
+		app.queue_free()
+
+
+## Dois contra dois e um contra três na mesma estrada: quem se cruza ali toma um lado só; cada um a escolher por si, o segundo atravessava
+## quem desviava do primeiro. Controle: as linhas de alguém, sem o desvio, cruzam-se.
+func test_groups_meeting_on_a_slanted_road_agree_on_one_side() -> void:
+	for fps: int in [20, 60, 144]:
+		var app = await S.city_app(tree)
+		var npcs = app.world_view.npcs
+		var frame: float = 1.0 / fps
+		var control := INF
+		for k in 6:
+			var t0 := 11 * H + k * 200000
+			var first := 701 + k * 10
+			var out_count := 2 if k % 2 == 0 else 1
+			var legs: Array = []
+			for n in 4:
+				var going := n < out_count
+				var left := t0 + (n if going else n - out_count) * 1100 + (0 if going else k * 400)
+				legs.append(_leg(first + n, S.xy(SLANT if going else SLANT_BACK), left, left + SLANT.size() * 1150))
+			npcs.clock.tick = float(t0) / H
+			app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": legs}))
+			var gap := INF
+			for f in int(24.0 / frame):
+				npcs.clock.tick += frame / 3600.0
+				npcs.advance(frame, Vector3.ZERO, 40.0, false, false)
+				for a_id in range(first, first + out_count):
+					for b_id in range(first + out_count, first + 4):
+						var a = npcs.nodes[a_id]
+						var b = npcs.nodes[b_id]
+						if a.walk == null or b.walk == null or a.walk.taper < 1.0 or b.walk.taper < 1.0:
+							continue
+						gap = minf(gap, Vector2(a.position.x - b.position.x, a.position.z - b.position.z).length() * Grid.cell_meters)
+						control = minf(control, Vector2(a.walk.position.x - b.walk.position.x, a.walk.position.z - b.walk.position.z).length() * Grid.cell_meters)
+			check(gap >= CLOSE_M, "%d qps, grupo %d: o par mais perto passa a %.2f m" % [fps, k, gap])
+			for n in 4:
+				npcs.on_removed(first + n)
+		check(control < CLOSE_M, "%d qps, controle: sem abrir, as linhas passam a %.2f m" % [fps, control])
+		app.queue_free()
 
 
 ## O mesmo na esquina, e na viela (parede dos dois lados), onde o corpo não entra na parede; com água dos dois lados, ninguém pisa nela.

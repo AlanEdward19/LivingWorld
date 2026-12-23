@@ -41,7 +41,9 @@ var lane_goal := LANE ## #653: para onde a faixa vai aos poucos quando a pessoa 
 const LANE_MPS := 0.7 ## m/s de mundo com que ela vai (o mesmo do desvio, `NpcActor.AVOID_MPS`): de uma vez eram 0,21 m de lado num quadro
 var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
 var halt := 0.0 ## #653: horas de mundo que ainda fica de pé, à espera de quem está onde não cabem dois; cada olhada (`npc_renderer._fit`) renova
-var meet := 0.0 ## #653: o lado que abriu na última olhada para quem vem de frente (`npc_renderer._meeting`); 0 = ninguém
+var meet_side := 0.0 ## #653: o lado (+1 = a própria direita) combinado com quem vem de frente (`npc_renderer._meeting`); 0 = ninguém vem
+const MEET_LEGS := 12 ## trechos, dos dois juntos, que `closest` olha no máximo
+const FACING := -0.3 ## cosseno entre os rumos: abaixo disto, um vem de frente para o outro
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
 var _last_tick := INF
 var own := false ## #653: a perna nasceu no cliente (`npc_renderer._go`: da entrada ao posto), na hora do desenho: a hora do motor não diz nada dela
@@ -204,6 +206,62 @@ func resume(now: float) -> void:
 ## #653: quanto falta andar (células).
 func left() -> float:
 	return maxf(0.0, total - along[cursor] - centre.distance_to(points[cursor]))
+
+
+## #653: onde e quando esta pessoa e a de `its` ficam mais perto, nas próximas `hours` horas de mundo, se cada uma seguir a sua rota no seu
+## passo e na sua faixa, sem desvio: (distância, quanto a outra passa à direita (+) ou à esquerda, no eixo do encontro, quanto está à frente
+## nesse eixo, daqui a quantas horas). Distância INF se nesse ponto não vêm de frente. Só posição e passo: o ritmo dos quadros não entra.
+func closest(its: RefCounted, hours: float) -> Vector4:
+	var none := Vector4(INF, 0.0, 0.0, 0.0)
+	if pace <= 0.0 or its.pace <= 0.0:
+		return none
+	var i := cursor
+	var j: int = its.cursor
+	var mine := _walked
+	var theirs: float = its._walked
+	var left_hours := hours
+	var best := INF
+	var at := Vector2.ZERO
+	var when := 0.0
+	var u_best := Vector2.ZERO
+	var v_best := Vector2.ZERO
+	for _n in MEET_LEGS:
+		while i < points.size() - 2 and along[i + 1] - mine < 0.0001:
+			i += 1
+		while j < its.points.size() - 2 and its.along[j + 1] - theirs < 0.0001:
+			j += 1
+		var length := along[i + 1] - along[i]
+		var its_length: float = its.along[j + 1] - its.along[j]
+		if length <= 0.0 or its_length <= 0.0:
+			break
+		var u := Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z) / length
+		var v := Vector2(its.points[j + 1].x - its.points[j].x, its.points[j + 1].z - its.points[j].z) / its_length
+		var span := minf(minf((along[i + 1] - mine) / pace, (its.along[j + 1] - theirs) / its.pace), left_hours)
+		var lane_here := lane * clampf(minf(mine + span * pace, total - mine) / 0.5, 0.0, 1.0)
+		var its_lane: float = its.lane * clampf(minf(theirs + span * its.pace, its.total - theirs) / 0.5, 0.0, 1.0)
+		var from := Vector2(points[i].x, points[i].z) + u * (mine - along[i]) + Vector2(-u.y, u.x) * lane_here
+		var to: Vector2 = Vector2(its.points[j].x, its.points[j].z) + v * (theirs - its.along[j]) + Vector2(-v.y, v.x) * its_lane
+		var rel := to - from
+		var closing: Vector2 = v * its.pace - u * pace
+		var speed := closing.length_squared()
+		var t := clampf(-rel.dot(closing) / speed, 0.0, maxf(span, 0.0)) if speed > 0.0 else 0.0
+		rel += closing * t
+		var gap := rel.length_squared()
+		if gap < best:
+			best = gap
+			at = rel
+			when = hours - left_hours + t
+			u_best = u
+			v_best = v
+		left_hours -= span
+		mine += span * pace
+		theirs += span * its.pace
+		if left_hours <= 0.0 or mine >= total or theirs >= its.total:
+			break
+	if best == INF or u_best.dot(v_best) > FACING:
+		return none
+	var axis := (u_best - v_best).normalized()
+	return Vector4(sqrt(best), at.dot(Vector2(-axis.y, axis.x)), at.dot(axis), when)
 
 
 ## #653: o caminho daqui até `reach` células adiante, no eixo da rota: o ponto de agora e as esquinas. Para numa virada de mais de 60°: dali
