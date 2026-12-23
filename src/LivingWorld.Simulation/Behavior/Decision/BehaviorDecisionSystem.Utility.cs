@@ -109,7 +109,7 @@ public sealed partial class BehaviorDecisionSystem
             double score;
             try
             {
-                score = PowerOpportunityUtility(opp, ctx, utilityRules);
+                score = PowerOpportunityUtility(opp, ctx, utilityRules, rules.Psyche.KnowledgeOrDefault);
             }
             catch
             {
@@ -251,9 +251,9 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Utility de candidato dinâmico de poder:
     /// <c>Urgency×w − Cost×w − Risk×w + Reliability×w</c>.</summary>
     internal static double PowerOpportunityUtility(
-        PowerOpportunity opp, DecisionContext ctx, PowerUtilityRules rules)
+        PowerOpportunity opp, DecisionContext ctx, PowerUtilityRules rules, KnowledgeRules? knowledge = null)
     {
-        double urgency = PowerUrgencyOf(ctx, opp);
+        double urgency = PowerUrgencyOf(ctx, opp, knowledge ?? KnowledgeRules.Default);
         double reliabilityBonus = string.Equals(opp.Reliability, "Guaranteed", StringComparison.Ordinal)
             ? 1.0
             : string.Equals(opp.Reliability, "ResolutionCheck", StringComparison.Ordinal)
@@ -268,13 +268,13 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>Urgência contextual: déficit máximo de needs + boost ReachDestinationUrgently
     /// para teleport/movimento quando memória de ameaça ou necessidade de deslocamento.</summary>
-    internal static double PowerUrgencyOf(DecisionContext ctx, PowerOpportunity opp)
+    internal static double PowerUrgencyOf(DecisionContext ctx, PowerOpportunity opp, KnowledgeRules knowledge)
     {
         double urgency = Math.Max(
             Math.Max(Deficit(ctx.Needs.Hunger), Deficit(ctx.Needs.Thirst)),
             Math.Max(Deficit(ctx.Needs.Sleep), Deficit(ctx.Needs.Social)));
 
-        bool reachUrgent = Threatened(ctx);
+        bool reachUrgent = AlarmOf(ctx, knowledge) > 0;
         bool locomotion = opp.MechanicToken.StartsWith("npc.teleport", StringComparison.Ordinal)
             || opp.MechanicToken.StartsWith("movement.", StringComparison.Ordinal);
 
@@ -298,12 +298,12 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>Bônus só quando memória/crença/relação estão presentes —
     /// listas vazias → 0, comportamento idêntico ao pré-DecisionContext (golden preservado). Devolve o termo nomeado.</summary>
-    private static (UtilityTerm Term, double Bonus) ContextFactorBonus(DecisionContext ctx, ActionType action, EconomyRules economy)
+    private static (UtilityTerm Term, double Bonus) ContextFactorBonus(DecisionContext ctx, ActionType action, EconomyRules economy, KnowledgeRules knowledge)
     {
         const double factorBonus = 40.0;
         return action switch
         {
-            ActionType.Travel when Threatened(ctx) => (UtilityTerm.ThreatMemory, factorBonus),
+            ActionType.Travel when AlarmOf(ctx, knowledge) is > 0 and var alarm => (UtilityTerm.ThreatMemory, factorBonus * alarm),
             ActionType.Buy when CanActOnScarcityBelief(ctx, economy) && Knows(ctx.RelevantBeliefs, KnowledgeKind.Scarcity) => (UtilityTerm.ScarcityBelief, factorBonus),
             ActionType.Socialize when HasStrongBond(ctx.KnownRelationships) => (UtilityTerm.StrongBond, factorBonus),
             _ => (UtilityTerm.Baseline, 0.0),
@@ -327,9 +327,15 @@ public sealed partial class BehaviorDecisionSystem
             ? lazy.AnyBondAtLeast(60)
             : known.Any(r => r.Trust >= 60 || r.Affection >= 60);
 
-    /// <summary>#145: lembra de um perigo ou de uma traição (pelo tipo, nunca pelo texto).</summary>
-    private static bool Threatened(DecisionContext ctx) =>
-        Knows(ctx.RelevantMemories, KnowledgeKind.Danger) || Knows(ctx.RelevantMemories, KnowledgeKind.Betrayal);
+    /// <summary>#145: o alarme mais forte entre as ameaças e traições de que se lembra (pelo tipo, nunca pelo texto), agora: some em dias.
+    /// Lido aqui, e não ao montar o contexto, porque o contexto reaproveita as memórias enquanto nenhuma muda.</summary>
+    private static double AlarmOf(DecisionContext ctx, KnowledgeRules rules)
+    {
+        double most = 0;
+        for (int i = 0; i < ctx.RelevantMemories.Count; i++)
+            most = Math.Max(most, LivingWorld.Simulation.Cognition.KnowledgeMechanic.AlarmOf(rules, ctx.RelevantMemories[i], ctx.Tick));
+        return most;
+    }
 
     private static bool Knows(IReadOnlyList<Knowledge> known, KnowledgeKind kind)
     {

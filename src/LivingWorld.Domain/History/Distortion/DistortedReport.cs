@@ -12,4 +12,5 @@ public sealed record DistortedReport(
     long DistortedTick,
     string MoralizedNarrativeSeed,
     double DistanceFromFact,
-    KnowledgeKind Kind = KnowledgeKind.None);
+    KnowledgeKind Kind = KnowledgeKind.None,
+    CityId? Place = null);
