@@ -67,6 +67,16 @@ func test_the_fire_of_the_engine_burns_on_the_house_and_goes_out_with_it() -> vo
 	check(not fires.flames.visible and fires.lights.is_empty() and not fires.is_processing(), "nada mais roda depois do fogo")
 
 
+func test_a_fire_that_arrives_while_the_client_catches_up_is_drawn_at_the_end_of_the_slice() -> void:
+	var app = await city_app(tree, [])
+	var fires = app.world_view.fires
+	app.store.burst.hold(app.store, true)
+	app.stream.delta_applied.emit(O.delta({"fireUpserts": [fire(1, 400)]}))
+	eq(fires.get_child_count(), 0, "durante a fatia nada é redesenhado")
+	app.store.burst.hold(app.store, false)
+	check(fires.get_child_count() > 0 and fires.flames.multimesh.instance_count > 0, "no fim da fatia o fogo aparece")
+
+
 func test_a_city_on_fire_stays_inside_the_fixed_ceiling() -> void:
 	var many: Array = []
 	for i in 120:
