@@ -2,13 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Multiverse;
 
 /// <summary>Bloco opcional <c>Multiverse</c> do cenário (épico #687). Ausente = desligado: o mundo, o snapshot e o hash ficam byte a
 /// byte os de antes. <c>{"Multiverse": {}}</c> liga com o padrão; <c>"Enabled": false</c> desliga. Campo desconhecido ou fora da
-/// faixa é recusado com o nome dele.</summary>
+/// faixa é recusado com o nome dele. <c>Incursions</c> segue a mesma regra dentro dele: omitido num mundo novo, vale o padrão.</summary>
 public static class MultiverseScenarioBlock
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -28,9 +29,16 @@ public static class MultiverseScenarioBlock
             if (!on) return Result<MultiverseRules?>.Ok(null);
             copy.Remove("Enabled");
         }
+        bool collides = true;
+        if (copy["Incursions"] is JsonObject incursions && incursions["Enabled"] is { } wanted)
+        {
+            if (wanted is not JsonValue flag || !flag.TryGetValue(out collides)) return Result<MultiverseRules?>.Fail("Multiverse.Incursions.Enabled: true ou false");
+            incursions.Remove("Enabled");
+        }
         try
         {
             var rules = copy.Deserialize<MultiverseRules>(Options)!;
+            rules = rules with { Incursions = collides ? rules.Incursions ?? IncursionRules.Default : null };
             return rules.Validate() is { } error ? Result<MultiverseRules?>.Fail(error) : Result<MultiverseRules?>.Ok(rules);
         }
         catch (JsonException e)

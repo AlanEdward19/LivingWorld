@@ -1,0 +1,350 @@
+using LivingWorld.Api.Multiverse;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Multiverse.Incursions;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Multiverse.Incursions;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Tests.Shared;
+
+namespace LivingWorld.Tests.Integration.Multiverse.Incursions;
+
+/// <summary>#691: a colisão pelo hospedeiro de verdade: dois universos, um registro, um desfecho.</summary>
+public class IncursionHostTests
+{
+    private const long DayMs = MultiverseHost.DayMs;
+    private const string Player = "guardiao", Power = "power.fenda";
+
+    /// <summary>Etapas de três dias cada, sem queda de casa nem deriva: o que o teste mede é o desfecho.</summary>
+    internal static IncursionRules Short => IncursionRules.Default with
+    {
+        Causes = [.. IncursionRules.Default.Causes.Select(c => c.Kind == IncursionCauseKind.Being ? c with { UsePerYear = 0 } : c)],
+        Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Days = 3, Fall = 0, Burn = 0, CrossPerDay = 0 })],
+        Relief = new() { StudyPerPersonDay = 0 },
+    };
+
+    internal static MultiverseRules With(IncursionRules rules) => new()
+    {
+        Travel = new TravelRules { BaseDifficulty = 0, PerDecade = 0, FactWeight = 0, DriftDays = 0, Injury = 0 }, Incursions = rules,
+    };
+
+    private static ExtraordinaryScenarioData Powers(string effect) => new(true, [new PowerDescriptor(Power, "test", [effect], "Active", [], "Guaranteed", [], [], [], [])]);
+
+    private static void Give(WorldState world, Npc npc) => world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(
+        npc.Id, [Power], true, "active", new ExtraordinaryAppearanceState(1, "", ""), null, 1));
+
+    private static Npc Embodied(MultiverseHost host)
+    {
+        var npc = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) is > 20 and < 45);
+        npc.MarkPlayerCharacter(Player);
+        Assert.True(host.Gateway.Embody(Player, npc.Id, PossessionMode.Common));
+        return npc;
+    }
+
+    private static Npc Body(MultiverseHost host) => PlayerCommands.ControlledBy(host.World, Player)!;
+
+    /// <summary>Uma linha irmã, aberta e vivida até agora: nada fica devendo.</summary>
+    private static Guid Sibling(MultiverseHost host)
+    {
+        var jump = host.Service.Jump(DayMs, enter: false, null, "admin");
+        Assert.True(jump.Ok, jump.Error);
+        var (home, line) = (host.Library.CurrentId, jump.Value!.Universe!.Id);
+        host.Enter(line);
+        host.Enter(home);
+        return line;
+    }
+
+    private static IncursionView Ordered(MultiverseHost host, double? force = null, Guid? with = null)
+    {
+        var started = host.Service.StartIncursion(new StartIncursionRequest(with, Force: force));
+        Assert.True(started.Ok, started.Error);
+        return started.Value!;
+    }
+
+    private static IncursionView Only(MultiverseHost host) => Assert.Single(host.Service.Incursions());
+
+    private static long Supply(WorldState world) => WorldEnding.Coin(world);
+
+    private static int Living(WorldState world) => world.AliveNpcIndex.Alive.Count;
+
+    // --- gatilhos ---
+
+    [Fact]
+    public void Order_starts_one_with_the_cause_the_dates_and_both_sides_written()
+    {
+        using var host = new MultiverseHost(rules: With(Short));
+        host.Live(3);
+        Assert.Equal(409, host.Service.StartIncursion(new StartIncursionRequest()).Status); // sozinho, não há com quem
+        var line = Sibling(host);
+        Assert.Equal(404, host.Service.StartIncursion(new StartIncursionRequest(CauseId: "nada")).Status);
+        Assert.Equal(400, host.Service.StartIncursion(new StartIncursionRequest(Force: 9)).Status);
+        var view = Ordered(host);
+        Assert.Equal(([host.Library.CurrentId, line], "ordem", "order"), (view.Universes.ToArray(), view.CauseId, view.Cause.Kind));
+        Assert.Equal((3 * DayMs, 12 * DayMs, "approach", 0.0), (view.StartMs, view.DeadlineMs, view.Stage, view.Progress));
+        Assert.Equal("fusao", view.Outcomes.Single(o => o.Likely).Id);
+        Assert.Contains(host.View(line).AnchorKinds, a => a == "incursion"); // a coleta não apaga quem colide
+        Assert.Equal(409, host.Service.StartIncursion(new StartIncursionRequest()).Status); // uma por universo
+        host.LiveWaiting(4);
+        view = Only(host);
+        Assert.Equal(("contact", 16), (view.Stage, view.Contact.Single(c => c.UniverseId == host.Library.CurrentId).Radius));
+        Assert.Equal(["incursion.started", "incursion.stage", "incursion.stage"], host.Service.Timeline().Crossings.Select(c => c.Kind).Where(k => k.StartsWith("incursion", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Too_many_crossings_wear_the_boundary_until_it_yields_alone()
+    {
+        var rules = Short with { Threshold = 0.25 };
+        using var host = new MultiverseHost(rules: With(rules) with { MaxUniverses = 40 });
+        host.Live(2);
+        for (int i = 0; i < 12 && host.Service.Incursions().Count == 0; i++)
+        {
+            Assert.True(host.Service.Jump(DayMs, enter: false, null, "admin").Ok);
+            host.LiveWaiting(1);
+        }
+        var view = Only(host);
+        Assert.Equal(("travessias", "wear"), (view.CauseId, view.Cause.Kind));
+        Assert.True(view.Grip >= 0.25, $"{view.Grip}");
+    }
+
+    [Fact]
+    public void Player_with_the_power_tears_it_and_without_it_nothing_happens()
+    {
+        using var host = new MultiverseHost(rules: With(Short), powers: Powers("multiverse.tear:60"));
+        host.Live(3);
+        Sibling(host);
+        var me = Embodied(host);
+        var by = host.Service.VoyagerOf(Player);
+        Assert.Equal(403, host.Service.StartIncursion(new StartIncursionRequest(PlayerId: Player), by).Status);
+        Assert.Empty(host.Service.Incursions());
+        Give(host.World, me);
+        var started = host.Service.StartIncursion(new StartIncursionRequest(PlayerId: Player), by);
+        Assert.True(started.Ok, started.Error);
+        Assert.Equal(("rasgador", me.Id.Value, me.Name, host.Library.CurrentId), (started.Value!.CauseId, started.Value.Cause.NpcId!.Value, started.Value.Cause.NpcName, started.Value.Cause.UniverseId!.Value));
+        Assert.Equal((me.CurrentLocation.X, me.CurrentLocation.Y), (started.Value.Contact[0].X, started.Value.Contact[0].Y));
+    }
+
+    // --- desfechos ---
+
+    [Fact]
+    public void Merge_moves_everyone_and_the_accounts_of_people_and_coin_close()
+    {
+        using var host = new MultiverseHost(rules: With(Short), population: 20);
+        host.Live(3);
+        var home = host.Library.CurrentId;
+        var line = Sibling(host);
+        var view = Ordered(host);
+        var there = host.Library.LoadDormant(line);
+        var (people, coin) = (Living(host.World) + Living(there), Supply(host.World) + Supply(there));
+        var couples = host.World.Npcs.Count(n => n.IsAlive && n.Spouse is { } s && host.World.FindNpc(s) is { IsAlive: true }) + there.Npcs.Count(n => n.IsAlive && n.Spouse is { } s && there.FindNpc(s) is { IsAlive: true });
+        var families = host.World.Npcs.Where(n => n.IsAlive).Select(n => n.Household).Distinct().Count() + there.Npcs.Where(n => n.IsAlive).Select(n => n.Household).Distinct().Count();
+
+        Assert.True(host.Service.EndIncursion(view.Id, "fusao").Ok);
+        host.Service.Following.GetAwaiter().GetResult();
+
+        view = Only(host);
+        Assert.Equal(("ended", "merged"), (view.Stage, view.OutcomeKind));
+        var lost = view.LostUniverseId!.Value;
+        var kept = lost == home ? line : home;
+        Assert.Equal(kept, host.Library.CurrentId); // o aberto é sempre um que existe
+        var end = host.View(lost).Ended!;
+        Assert.Equal((end.Population, 0), (end.Refugees, end.Dead));
+        var gone = host.Library.LoadDormant(lost);
+        Assert.Equal(0, Living(gone));
+        Assert.Equal(people, Living(host.World));
+        Assert.Equal(coin, Supply(host.World) + Supply(gone));
+        Assert.Equal((Supply(gone), WorldEnding.Goods(gone)), (end.Coin, end.Goods));
+        Assert.All(gone.Multiverse!.Absent, a => Assert.Null(a.InTransit)); // ninguém ficou no meio do caminho
+        Assert.Equal(couples, host.World.Npcs.Count(n => n.IsAlive && n.Spouse is { } s && host.World.FindNpc(s) is { IsAlive: true }));
+        Assert.Equal(families, host.World.Npcs.Where(n => n.IsAlive).Select(n => n.Household).Distinct().Count());
+        Assert.Equal(409, host.Service.Enter(lost).Status); // ninguém entra onde nada mais existe
+        host.LiveWaiting(5); // e o mundo que ficou, com o dobro de gente, vive
+        Assert.All(host.World.Npcs.Where(n => n.IsAlive), n => Assert.NotNull(n.Household));
+    }
+
+    [Fact]
+    public void Destruction_kills_who_stays_with_a_cause_and_the_player_leaves_with_who_escapes()
+    {
+        var rules = Short with { Outcomes = [.. Short.Outcomes.Select(o => o.Kind == IncursionOutcomeKind.Destroyed ? o with { Escape = 0.4 } : o)] };
+        using var host = new MultiverseHost(rules: With(rules), population: 24);
+        host.Live(3);
+        var home = host.Library.CurrentId;
+        var line = Sibling(host);
+        var me = Embodied(host);
+        var (name, coin) = (me.Name, me.Wallet.Amount);
+        var view = Ordered(host);
+        // o aberto é o menos estável: é ele que acaba
+        host.Service.MendIncursion(view.Id, 0.01);
+        Wear(host, home);
+        var there = host.Library.LoadDormant(line);
+        var (people, money) = (Living(host.World) + Living(there), Supply(host.World) + Supply(there));
+
+        Assert.True(host.Service.EndIncursion(view.Id, "destruicao").Ok);
+        host.Service.Following.GetAwaiter().GetResult();
+
+        Assert.Equal((home, line), (Only(host).LostUniverseId!.Value, host.Library.CurrentId));
+        var mine = Body(host);
+        Assert.Equal((name, coin, Player), (mine.Name, mine.Wallet.Amount, mine.PlayerCharacterOf));
+        var end = host.View(home).Ended!;
+        Assert.True(end is { Refugees: > 0, Dead: > 0 } && end.Population == end.Refugees + end.Dead, end.ToString());
+        var gone = host.Library.LoadDormant(home);
+        Assert.Equal(people, Living(host.World) + end.Dead);
+        Assert.Equal(money, Supply(host.World) + Supply(gone));
+        Assert.Equal(end.Dead, gone.Npcs.Count(n => n.DeathDate is { } d && d.TotalMilliseconds == end.AtMs));
+        Assert.Equal(end.Refugees, host.World.Multiverse!.Travelers.Count);
+        host.LiveWaiting(3);
+        Assert.NotNull(Body(host));
+    }
+
+    /// <summary>Marca o universo como o mais gasto, pelo ato de um viajante que convive com quem ele é ali.</summary>
+    private static void Wear(MultiverseHost host, Guid universe)
+    {
+        Assert.Equal(universe, host.Library.CurrentId);
+        IncursionActs.Record(host.World, IncursionDeedKind.Wear, 0.3, "travessias");
+        Assert.True(host.Service.MendIncursion(Only(host).Id, 0.01).Ok); // qualquer pedido leva os atos ao registro
+    }
+
+    [Fact]
+    public void Annihilation_ends_both_and_the_player_wakes_in_a_line_from_before()
+    {
+        using var host = new MultiverseHost(rules: With(Short), population: 16);
+        host.Live(4);
+        var home = host.Library.CurrentId;
+        var line = Sibling(host);
+        var name = Embodied(host).Name;
+        var view = Ordered(host, force: 2);
+        Assert.Equal("aniquilacao", view.Outcomes.Single(o => o.Likely).Id);
+        Assert.True(host.Service.EndIncursion(view.Id, "aniquilacao").Ok);
+        host.Service.Following.GetAwaiter().GetResult();
+
+        Assert.NotNull(host.View(home).Ended);
+        Assert.NotNull(host.View(line).Ended);
+        var refuge = host.View(host.Library.CurrentId);
+        Assert.True(refuge.Ended is null && refuge.ParentId == home, refuge.ToString());
+        Assert.Equal(name, Body(host).Name);
+        host.LiveWaiting(2);
+        Assert.Contains(host.Service.Timeline().Universes, u => u.Id == home); // o que houve continua legível
+    }
+
+    /// <summary>Sem ninguém agir, o mundo parado vive o que deve e o prazo decide sozinho, com as etapas sentidas dos dois lados.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Deadline_settles_alone_and_the_waiting_universe_lived_the_same_stages()
+    {
+        using var host = new MultiverseHost(rules: With(Short));
+        host.Live(3);
+        var home = host.Library.CurrentId;
+        var line = Sibling(host);
+        Ordered(host, force: 0.25);
+        host.LiveWaiting(8);
+        Assert.Equal("overlap", Only(host).Stage);
+        host.LiveWaiting(2);
+        var view = Only(host);
+        Assert.Equal(("scarred", (Guid?)null, home), (view.OutcomeKind, view.LostUniverseId, host.Library.CurrentId));
+        Assert.True(host.World.Multiverse!.Incursions!.Single() is { Over: true, ScarUntilMs: not null, Told: 3 });
+        host.Enter(line);
+        Assert.True(host.World.Multiverse!.Incursions!.Single() is { Over: true, ScarUntilMs: not null, Told: 3 });
+        Assert.Equal(host.World.CanonicalMemories.Count(m => m.Content.Contains("cicatriz", StringComparison.Ordinal)) > 0, true);
+    }
+
+    /// <summary>Aceite da #691: tirar a causa a tempo evita a colisão, 10 de 10 sementes, contra o par em que ninguém age.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Removing_the_cause_in_time_averts_it_in_ten_of_ten_seeds_against_the_pair_where_nobody_acts()
+    {
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            foreach (bool acts in new[] { true, false })
+            {
+                using var host = new MultiverseHost(rules: With(Short), powers: Powers("multiverse.tear:60"), seed: seed);
+                host.Live(3);
+                Sibling(host);
+                var tearer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) is > 20 and < 45);
+                Give(host.World, tearer);
+                Assert.True(IncursionActs.Tear(host.World, new(host.World, host.World.Rng, host.World.Scheduler), tearer).Value);
+                host.LiveWaiting(2);
+                Assert.Equal("rasgador", Only(host).CauseId);
+                if (acts) LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(host.World, new(host.World, host.World.Rng, host.World.Scheduler), tearer, WorldEventKind.Death, "teste");
+                host.LiveWaiting(10);
+                var view = Only(host);
+                Assert.True((view.OutcomeKind == "averted") == acts && (view.LostUniverseId is null) == acts, $"semente {seed}, agiu {acts}: {view.OutcomeKind}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Mending_before_the_overlap_averts_it_and_the_strain_is_spent()
+    {
+        using var host = new MultiverseHost(rules: With(Short));
+        host.Live(3);
+        var line = Sibling(host);
+        var view = Ordered(host);
+        host.LiveWaiting(1);
+        Assert.Equal(404, host.Service.MendIncursion("incursion-99", null).Status);
+        var mended = host.Service.MendIncursion(view.Id, null).Value!;
+        Assert.Equal(("averted", 0.0), (mended.OutcomeKind, mended.Grip));
+        Assert.Null(IncursionActs.Ongoing(host.World));
+        Assert.Equal(409, host.Service.MendIncursion(view.Id, null).Status);
+        host.Enter(line); // o outro lado fica sabendo quando a data dele chega lá
+        Assert.Null(IncursionActs.Ongoing(host.World));
+    }
+
+    // --- salvar no meio e determinismo ---
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void World_closed_in_the_middle_of_an_incursion_reopens_and_ends_the_same()
+    {
+        string Tell(bool restart)
+        {
+            string directory = Directory.CreateTempSubdirectory("lw-incursao-").FullName;
+            var host = new MultiverseHost(directory, With(Short));
+            try
+            {
+                host.Live(3);
+                Sibling(host);
+                Ordered(host);
+                host.LiveWaiting(5);
+                if (restart)
+                {
+                    host.Dispose();
+                    host = new MultiverseHost(directory, With(Short));
+                }
+                Assert.Equal("contact", Only(host).Stage);
+                host.LiveWaiting(6);
+                var view = Only(host);
+                return $"{view.OutcomeId} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)}";
+            }
+            finally { host.Dispose(); Directory.Delete(directory, true); }
+        }
+        Assert.Equal(Tell(false), Tell(true));
+    }
+
+    /// <summary>Aceite da #691: mesmo par e mesmos atos, mesmo desfecho, em dois processos.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public async Task Same_universes_and_same_acts_end_the_same_in_two_processes()
+    {
+        string[] runs = await Task.WhenAll(new[] { "none", "none", "mend" }.Select(act => Task.Run(() => HostProcess.Run($"incursion-hash 691 {act}"))));
+        Assert.Equal(runs[0], runs[1]);
+        Assert.StartsWith("merged;", runs[0], StringComparison.Ordinal);
+        Assert.StartsWith("averted;", runs[2], StringComparison.Ordinal);
+    }
+
+    /// <summary>A história que o teste de dois processos conta: dois universos, uma ordem, e um ato (ou nenhum).</summary>
+    internal static string Digest(ulong seed, string act)
+    {
+        using var host = new MultiverseHost(rules: With(Short), seed: seed);
+        host.Live(3);
+        Sibling(host);
+        var view = Ordered(host);
+        host.LiveWaiting(2);
+        if (act == "mend") host.Service.MendIncursion(view.Id, null);
+        host.LiveWaiting(10);
+        view = Only(host);
+        return $"{view.OutcomeKind};{view.EndedMs};{(view.LostUniverseId is { } lost ? host.View(lost).ParentId is null : null)};{WorldSnapshot.CanonicalHash(host.World)}";
+    }
+}

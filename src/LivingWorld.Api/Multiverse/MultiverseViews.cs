@@ -3,11 +3,11 @@ namespace LivingWorld.Api.Multiverse;
 /// <summary>Um universo em <c>GET /multiverse/universes</c> (contrato do épico #687). <c>NowMs</c>: que data é lá agora;
 /// <c>SimulatedToMs</c>: até onde a história já foi vivida (a próxima visita simula o resto). <c>Seed</c> é texto (64 bits). <c>AnchorKinds</c> diz o que o
 /// segura; <c>Collectable</c>: nada o segura e o prazo passou, a próxima coleta pedida o leva. <c>Bytes</c>: quanto ocupa em disco.
-/// <c>CosmosId</c>: o <c>universeId</c> de <c>/cosmos/universe</c>, igual em todas as linhas da mesma origem; nulo sem o bloco <c>Cosmos</c>.</summary>
+/// <c>Ended</c>: como acabou (nulo = existe); ninguém mais entra. <c>CosmosId</c>: o <c>universeId</c> de <c>/cosmos/universe</c>, igual em todas as linhas da mesma origem; nulo sem o bloco <c>Cosmos</c>.</summary>
 public sealed record UniverseView(
     Guid Id, Guid? ParentId, string Kind, string Name, long DivergeMs, long NowMs, long SimulatedToMs, string Seed, IReadOnlyList<string> PackIds,
     int Anchors, double Stability, double[] Position, bool IsCurrent, IReadOnlyList<string> AnchorKinds,
-    long Bytes, bool Collectable, string? CosmosId);
+    long Bytes, bool Collectable, string? CosmosId, UniverseEndView? Ended = null);
 
 /// <summary>Resposta de <c>GET /multiverse/timeline</c>.</summary>
 public sealed record TimelineView(

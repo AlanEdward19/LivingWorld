@@ -68,6 +68,13 @@ public enum LifeEventKind : byte
 
     /// <summary>#688: sentiu cair o que veio do céu (impacto em <c>Cosmos.Events.Omens.Struck</c>).</summary>
     SkyStruck = 40,
+
+    // 41 a 46: reservados no épico #687
+    /// <summary>#691: viu o céu ou a terra de outro universo (impacto em <c>Multiverse.Incursions.Seen</c>).</summary>
+    RiftSeen = 47,
+
+    /// <summary>#691: estava onde o chão cedeu entre dois universos, ou perdeu o seu (impacto em <c>Multiverse.Incursions.Struck</c>).</summary>
+    RiftStruck = 48,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

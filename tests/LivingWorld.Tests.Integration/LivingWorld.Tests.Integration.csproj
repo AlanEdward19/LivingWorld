@@ -5,6 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- #691: o teste de dois processos chama esta DLL como programa -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+    <StartupObject>LivingWorld.Tests.Integration.Multiverse.Incursions.HostProcess</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>

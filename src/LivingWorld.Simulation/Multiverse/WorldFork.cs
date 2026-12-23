@@ -22,7 +22,8 @@ public static class WorldFork
         tree[nameof(WorldState.Seed)] = JsonValue.Create(seed);
         tree[nameof(WorldState.BranchId)] = JsonSerializer.SerializeToNode(branch, WorldSnapshot.SnapshotJsonOptions);
         var child = new MultiverseState(parent.Rules, lineage, parent.Travelers,
-            parent.Absent.Select(a => a with { InTransit = null }).ToList(), nextCrossing: parent.NextCrossing);
+            parent.Absent.Select(a => a with { InTransit = null }).ToList(), nextCrossing: parent.NextCrossing,
+            incursions: parent.Incursions?.Where(i => i.Over).ToList()); // a colisão em curso é da mãe com outro universo; a cicatriz já é do lugar
         tree[nameof(WorldState.Multiverse)] = JsonSerializer.SerializeToNode(child, WorldSnapshot.SnapshotJsonOptions);
     }
 }

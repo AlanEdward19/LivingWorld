@@ -188,7 +188,8 @@ public sealed partial class MultiverseService
         return new UniverseView(u.Id, u.ParentId, MultiverseStore.KindOf(u), u.Name, u.DivergeMs, registry.NowMs(u), u.SimulatedToMs, Text(u.Seed), u.PackIds,
             anchors.Count, Math.Round(registry.Stability(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), 4), registry.PositionOf(u),
             u.Id == registry.ActiveId, [.. anchors.Select(Name)], _library.BytesOf(u.Id),
-            registry.IsLoose(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), u.CosmosId);
+            registry.IsLoose(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), u.CosmosId,
+            u.Ended is { } end ? new UniverseEndView(end.AtMs, end.IncursionId, end.Outcome, end.Population, end.Refugees, end.Dead, end.Coin, end.Goods) : null);
     }
 
     /// <summary>A seed em texto: 64 bits não cabem no número de um cliente JSON.</summary>

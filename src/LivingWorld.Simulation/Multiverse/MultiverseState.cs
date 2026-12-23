@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Multiverse.Incursions;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -13,9 +14,12 @@ public sealed class MultiverseState
     private readonly List<TravelerLink> _travelers;
     private readonly List<AbsentPerson> _absent;
     private readonly List<CrossingRequest> _requests;
+    private List<WorldIncursion>? _incursions;
+    private List<IncursionDeed>? _deeds;
 
     public MultiverseState(MultiverseRules rules, UniverseLineage? lineage = null, IReadOnlyList<TravelerLink>? travelers = null,
-        IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0)
+        IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
+        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -23,6 +27,8 @@ public sealed class MultiverseState
         _absent = [.. absent ?? []];
         _requests = [.. requests ?? []];
         NextCrossing = nextCrossing;
+        _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
+        _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
     }
 
     public MultiverseRules Rules { get; }
@@ -42,6 +48,14 @@ public sealed class MultiverseState
     /// <summary>Número da próxima travessia que sai daqui (parte do id dela).</summary>
     public long NextCrossing { get; private set; }
 
+    /// <summary>As colisões que este mundo sente ou sentiu (#691), como se veem daqui. Nulo sem nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorldIncursion>? Incursions => _incursions;
+
+    /// <summary>O que se fez aqui com a fronteira e o hospedeiro ainda não levou ao registro (na próxima virada de dia).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IncursionDeed>? Deeds => _deeds;
+
     /// <summary>De onde é o corpo <paramref name="body"/>, se veio de fora.</summary>
     public TravelerLink? LinkOf(NpcId body) => _travelers.Find(t => t.Body == body);
 
@@ -60,6 +74,19 @@ public sealed class MultiverseState
     }
     internal void Request(CrossingRequest request) => _requests.Add(request);
     internal void Answered(CrossingRequest request) => _requests.Remove(request);
+    internal void Deed(IncursionDeed deed) => (_deeds ??= []).Add(deed);
+    internal IReadOnlyList<IncursionDeed> TakeDeeds()
+    {
+        var taken = _deeds ?? [];
+        _deeds = null;
+        return taken;
+    }
+    internal void Reflect(WorldIncursion incursion)
+    {
+        int at = (_incursions ??= []).FindIndex(i => i.Id == incursion.Id);
+        if (at >= 0) _incursions[at] = incursion;
+        else _incursions.Add(incursion);
+    }
 }
 
 /// <summary>Um viajante: o corpo daqui (<paramref name="Body"/>, identidade nova), de onde ele é (seed, linhagem e pessoa) e, se a mesma
@@ -77,6 +104,8 @@ public sealed record AbsentPerson(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? InTransit = null);
 
 /// <summary>Travessia pedida dentro do mundo (efeito de poder). <paramref name="ToMs"/> = volta no tempo; nulo = a outro universo, que
-/// o hospedeiro escolhe (a casa de quem está fora; senão o mais próximo).</summary>
+/// o hospedeiro escolhe (a casa de quem está fora; senão o mais próximo). <paramref name="ToSeed"/> = a fenda de uma incursão o levou
+/// para esse universo, sem meio nem rolagem.</summary>
 public sealed record CrossingRequest(
-    NpcId Npc, long AtMs, string Source, long? ToMs = null);
+    NpcId Npc, long AtMs, string Source, long? ToMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? ToSeed = null);

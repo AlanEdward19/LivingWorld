@@ -147,7 +147,8 @@ public sealed partial class MultiverseService
             {
                 if (Registry() is not { } open) return Outcome<MultiverseJobView>.Refuse(409, OffError);
                 if (Busy) return Outcome<MultiverseJobView>.Refuse(409, BusyError);
-                if (open.Find(id) is null) return Outcome<MultiverseJobView>.Refuse(404, "universo desconhecido");
+                if (open.Find(id) is not { } target) return Outcome<MultiverseJobView>.Refuse(404, "universo desconhecido");
+                if (target.Ended is not null) return Outcome<MultiverseJobView>.Refuse(409, "Este universo acabou: não há onde entrar."); // #691
                 if (id == _library.CurrentId) return Outcome<MultiverseJobView>.Refuse(409, "este já é o universo aberto");
                 (registry, origin) = (open, _host.Current);
                 if (voyager is not null && Unfit(origin, voyager, out _, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
@@ -173,7 +174,7 @@ public sealed partial class MultiverseService
                     if (voyager is not null && !job.Partial)
                     {
                         if (Unfit(origin, voyager, out var npc, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
-                        var tried = Try(origin, npc!, voyager, null);
+                        var tried = OnBreach(registry, origin, npc!, id) ? new Rolled(new CrossingAttempt(ResolutionResult.Success, null, 0)) : Try(origin, npc!, voyager, null); // #691: pela fenda se passa a pé
                         if (!tried.Ok) return Outcome<MultiverseJobView>.Refuse(tried.Status, tried.Error);
                         var attempt = tried.Value!.Attempt;
                         job = job with { Outcome = Label(attempt.Result), Detail = Detail(attempt) };

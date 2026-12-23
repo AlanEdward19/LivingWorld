@@ -24,6 +24,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
             [WorldEventKind.CrossingWentWrong] = "Uma travessia entre universos deu errado",
+            [WorldEventKind.IncursionStage] = "Outro universo se aproxima deste",
+            [WorldEventKind.IncursionEnded] = "A colisão entre dois universos acabou",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",

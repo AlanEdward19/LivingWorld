@@ -446,4 +446,11 @@ public enum WorldEventKind
     /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
     /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
     CrossingWentWrong,
+
+    /// <summary>#691 (ADR-0069): outro universo se aproxima deste, e a incursão entrou numa etapa — payload:
+    /// <c>testemunhaId (ou x)|incursão|etapa|causa|o outro universo</c>.</summary>
+    IncursionStage,
+
+    /// <summary>#691 (ADR-0069): a incursão acabou — payload: <c>testemunhaId (ou x)|incursão|tipo do desfecho|desfecho</c>.</summary>
+    IncursionEnded,
 }

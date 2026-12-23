@@ -175,6 +175,7 @@ public sealed partial class MultiverseService
             Grant(place, request);
         }
         if (changed) save();
+        Collide(place); // #691
     }
 
     /// <summary>Uma cápsula que o registro não conhece é travessia que caiu no meio: a pessoa volta a si. As outras estão quitadas.</summary>
@@ -197,6 +198,12 @@ public sealed partial class MultiverseService
     {
         var (registry, id, world, ctx, save) = place;
         if (world.FindNpc(request.Npc) is not { IsAlive: true } npc) return;
+        if (request.ToSeed is { } through) // #691: a fenda o levou
+        {
+            if (npc.ControllerId is null && registry.Universes.FirstOrDefault(u => u.Seed == through && u.Ended is null) is { } beyond)
+                Depart(place, npc, beyond, MultiverseRegistry.Across(registry.Find(id)!, world.CurrentDate.TotalMilliseconds, beyond));
+            return;
+        }
         var target = request.ToMs is null ? Nearest(registry, id, world, npc) : null;
         if (request.ToMs is null ? target is null : Full(registry, world.Multiverse!.Rules) is not null)
         {
@@ -245,9 +252,9 @@ public sealed partial class MultiverseService
     /// <summary>Para onde vai quem só abre a porta: para casa, se está longe dela; senão o universo mais próximo (empate por id).</summary>
     private static UniverseRecord? Nearest(MultiverseRegistry registry, Guid from, WorldState world, Npc npc)
     {
-        if (world.Multiverse!.LinkOf(npc.Id) is { } link && registry.Universes.FirstOrDefault(u => u.Seed == link.HomeSeed) is { } home) return home;
+        if (world.Multiverse!.LinkOf(npc.Id) is { } link && registry.Universes.FirstOrDefault(u => u.Seed == link.HomeSeed && u.Ended is null) is { } home) return home;
         double[] here = registry.PositionOf(registry.Find(from)!);
-        return registry.Universes.Where(u => u.Id != from)
+        return registry.Universes.Where(u => u.Id != from && u.Ended is null)
             .OrderBy(u => registry.PositionOf(u).Zip(here, (a, b) => (a - b) * (a - b)).Sum()).ThenBy(u => u.Id).FirstOrDefault();
     }
 }

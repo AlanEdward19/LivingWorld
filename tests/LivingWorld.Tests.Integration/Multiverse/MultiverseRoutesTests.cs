@@ -86,6 +86,34 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/multiverse/universes/{line}")).StatusCode);
     }
 
+    /// <summary>#691: as rotas da incursão: quem pode, o que respondem e a forma que a tela do multiverso (#695) lê.</summary>
+    [Fact]
+    public async Task Incursions_start_mend_and_list_in_the_agreed_shape()
+    {
+        var admin = _factory.CreateAdminClient();
+        var anyone = _factory.CreateClient();
+        World.UseMultiverse(new MultiverseRules { Incursions = LivingWorld.Domain.Multiverse.Incursions.IncursionRules.Default });
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, enter = false })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync("/multiverse/incursions", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await anyone.PostAsJsonAsync("/multiverse/incursions", new { playerId = "sem-corpo" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/multiverse/incursions", new { causeId = "nada" })).StatusCode);
+        var started = await admin.PostAsJsonAsync("/multiverse/incursions", new { });
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        var view = await Json(started);
+        Contract("multiverse-incursion", view);
+        string id = view["id"]!.GetValue<string>();
+        var listed = (await Json(await anyone.GetAsync("/multiverse/incursions"))).AsArray();
+        Assert.Equal(id, listed[0]!["id"]!.GetValue<string>());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync($"/multiverse/incursions/{id}/end", new { outcomeId = "evitada" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/end", new { outcomeId = "nada" })).StatusCode);
+        var mended = await Json(await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { }));
+        Assert.Equal(("ended", "averted"), (mended["stage"]!.GetValue<string>(), mended["outcomeKind"]!.GetValue<string>()));
+        Contract("multiverse-incursion-ended", mended);
+    }
+
     /// <summary>Durante uma travessia o mundo aberto não é trocado nem anda: as rotas respondem 409 com o motivo, e nada muda.</summary>
     [Fact]
     public async Task Routes_that_switch_or_move_the_open_world_answer_409_while_a_crossing_runs()

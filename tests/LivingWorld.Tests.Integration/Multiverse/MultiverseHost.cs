@@ -63,6 +63,19 @@ internal sealed class MultiverseHost : IDisposable
         }
     }
 
+    /// <summary>O mesmo laço, esperando o que o serviço pediu ao mundo aberto que espere (a colisão da #691), como o laço de verdade.</summary>
+    public void LiveWaiting(int days, Action? eachDay = null)
+    {
+        for (int h = 0; h < days * Day; h++)
+        {
+            Host.Clock.Tick(World);
+            Service.Following.GetAwaiter().GetResult();
+            if (World.CurrentDate.TotalHours % Day != 0) continue;
+            Library.Save(World);
+            eachDay?.Invoke();
+        }
+    }
+
     /// <summary>Entra e espera a simulação sob demanda; devolve o andamento final.</summary>
     public MultiverseJobView Enter(Guid id)
     {
