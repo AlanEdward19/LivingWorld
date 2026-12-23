@@ -2,6 +2,7 @@ extends RefCounted
 ## Assinatura de UM escopo visual (mundo, cidade ou interior): snapshot, deltas em ordem de
 ## `sequence`, `replay` em lacuna, reconexão com espera crescente. Cenas e UI só falam com esta
 ## classe; nenhum deles interpreta HTTP/WS. O cliente nunca palpita estado: lacuna => replay.
+## Um canal e uma recuperação por vez (#679): ver `_recover`.
 
 const LateFree := preload("res://Contract/late_free.gd")
 const ShapeValidator := preload("res://Contract/shape_validator.gd")
@@ -42,6 +43,14 @@ const PREPARED_KEY := "_prepared"
 
 var _channel
 var _generation := 0
+var _recovering := false ## #679: há uma recuperação (replay ou snapshot) em curso; os deltas esperam em `_held`
+var _fell := false ## #679: o canal caiu durante a recuperação: o que ela trouxe foi lido antes, então falta um snapshot
+var _held: Array = [] ## deltas que chegaram durante a recuperação, na ordem; o mais velho sai quando passa de HELD_MAX
+const HELD_MAX := 256 ## ~50 s de deltas (o servidor publica no máximo ~5 por segundo)
+const CALM_MS := 10000 ## recuperação que começa antes disto do fim da anterior espera mais que ela (BACKOFF_SECONDS)
+var _recovered_at := -CALM_MS
+var _streak := 0 ## recuperações seguidas, sem CALM_MS de calma entre elas
+var now_ms: Callable = Time.get_ticks_msec ## relógio injetável, como o `sleeper`
 var _tree: SceneTree
 
 
@@ -119,6 +128,9 @@ func _take_prefetched(generation: int) -> Dictionary:
 
 func subscribe(kind: String, id: String = "") -> void:
 	close()
+	if kind != scope_kind or id != ref_id:
+		_streak = 0
+		_recovered_at = now_ms.call() - CALM_MS
 	scope_kind = kind
 	ref_id = id
 	cursor = {}
@@ -128,10 +140,17 @@ func subscribe(kind: String, id: String = "") -> void:
 
 func close() -> void:
 	_generation += 1
+	_close_channel()
+	_recovering = false # a recuperação em curso vê a geração nova e desiste
+	_fell = false
+	_held.clear()
+	state = "idle"
+
+
+func _close_channel() -> void:
 	if _channel != null:
 		_channel.close()
 		_channel = null
-	state = "idle"
 
 
 func _scope_query() -> String:
@@ -147,7 +166,8 @@ func _set_state(new_state: String, retry_in: float = 0.0) -> void:
 	connection_changed.emit(new_state, retry_in)
 
 
-## Obtém o snapshot (com espera crescente se o servidor estiver fora) e abre o canal.
+## Obtém o snapshot (com espera crescente se o servidor estiver fora) e abre o canal, se não há um aberto (#679: na recuperação de uma
+## lacuna o canal segue o mesmo; abrir outro deixava o velho vivo, com 32 MB de buffer e repetindo cada delta).
 func _connect(generation: int) -> void:
 	var attempt := 0
 	var early: Dictionary = await _take_prefetched(generation) # #563
@@ -175,13 +195,18 @@ func _connect(generation: int) -> void:
 			LateFree.drop(response) # #536: o JSON do retrato é solto fora do fio principal
 			if not accepted:
 				return
-			_open_channel(generation)
+			if _channel == null:
+				_open_channel(generation)
 			_set_state("online")
 			return
-		var delay: float = BACKOFF_SECONDS[min(attempt, BACKOFF_SECONDS.size() - 1)]
+		var delay := _backoff(attempt)
 		attempt += 1
 		_set_state("offline", delay)
 		await sleeper.call(delay)
+
+
+static func _backoff(attempt: int) -> float:
+	return BACKOFF_SECONDS[mini(attempt, BACKOFF_SECONDS.size() - 1)]
 
 
 func _open_channel(generation: int) -> void:
@@ -246,9 +271,12 @@ func _read_off_frame(envelope: Dictionary, big: bool, early: Variant = null) -> 
 
 
 ## Roda `work` numa tarefa em segundo plano e espera, sem prender o quadro; a tarefa entra no recolhedor (abaixo), como toda leitura.
+## #798: espera ao menos um quadro. Com a máquina ocupada, a tarefa às vezes acabava antes da primeira pergunta, e o retrato entrava (e era
+## desenhado) no próprio quadro da resposta: quem chama conta com ele num quadro depois.
 func _joined_off_frame(work: Callable) -> void:
 	var task := WorkerThreadPool.add_task(work)
 	_track(_tree, task)
+	await _tree.process_frame
 	while _reads.has(task) and not WorkerThreadPool.is_task_completed(task):
 		await _tree.process_frame
 	if _reads.has(task): # senão já foi unida (o recolhedor ou a saída do transporte)
@@ -373,35 +401,101 @@ func _on_delta(generation: int, envelope: Dictionary) -> void:
 	var check := delta_check_every <= 1 or _deltas_seen <= DELTA_CHECK_FIRST or _deltas_seen % delta_check_every == 0
 	if validate_shapes and check and not _delta_shape_ok(envelope):
 		return # delta fora do contrato: descarta; a lacuna de sequência dispara o replay no próximo
-	var from_seq: int = int(envelope.fromCursor.sequence)
-	var to_seq: int = int(envelope.toCursor.sequence)
-	var last: int = int(cursor.get("sequence", 0))
-	if to_seq <= last:
-		return # duplicata: já aplicada
-	if from_seq != last:
-		await _replay(generation) # lacuna: o delta recebido é descartado, o replay o traz de volta
+	if _recovering:
+		_held.append(envelope)
+		if _held.size() > HELD_MAX:
+			_held.pop_front()
 		return
+	if _follows(envelope):
+		_apply(envelope)
+	elif int(envelope.toCursor.sequence) > _last_sequence(): # senão é duplicata: já aplicada
+		_held.append(envelope)
+		await _recover(generation, false)
+
+
+func _last_sequence() -> int:
+	return int(cursor.get("sequence", 0))
+
+
+func _follows(envelope: Dictionary) -> bool:
+	return int(envelope.fromCursor.sequence) == _last_sequence()
+
+
+func _apply(envelope: Dictionary) -> void:
 	cursor = envelope.toCursor
 	var started := Time.get_ticks_usec()
 	delta_applied.emit(envelope)
 	Cost.add("apply", started)
 
 
-func _replay(generation: int) -> void:
-	var path := "/visual/replay?%s&sinceMs=%d&sinceSequence=%d" % [
-		_scope_query(), int(cursor.get("atMs", 0)), int(cursor.get("sequence", 0))]
-	var response: Dictionary = await transport.request("GET", path)
+## #679: o único caminho de volta depois de uma lacuna ou da queda do canal (`dropped`), um por vez. Antes cada delta com lacuna pedia o
+## seu replay; os que respondiam depois do primeiro pareciam ter lacuna também, e cada um assinava de novo e abria outro canal, que por
+## sua vez trazia mais lacunas: numa máquina lenta isso crescia até acabar a memória. Agora os deltas que chegam no meio esperam em
+## `_held`; o replay traz o que faltou e, se ele não emenda com o que o cliente tem, entra um snapshot. Recuperação logo depois de outra
+## espera 1, 2, 4 e 8 s, para um servidor lento ter folga; a primeira lacuna é resolvida na hora.
+func _recover(generation: int, dropped: bool) -> void:
+	_recovering = true
+	_fell = false
+	_streak = _streak + 1 if now_ms.call() - _recovered_at < CALM_MS else 0
+	if dropped or _streak > 0:
+		var delay := _backoff(_streak if dropped else _streak - 1)
+		if dropped:
+			_set_state("offline", delay)
+		await sleeper.call(delay)
+		if generation != _generation:
+			return
+	var fell_before := dropped or _fell # caiu durante a espera: o replay ainda não saiu, vale a regra da queda
+	_fell = false
+	var whole: bool = await _replay(generation, fell_before)
 	if generation != _generation:
 		return
-	if response.status != 200 or not (response.body is Array):
-		await _connect(generation) # replay indisponível: recomeça do snapshot
+	whole = whole and _apply_all(_held, generation)
+	if generation != _generation:
 		return
-	for envelope in response.body:
-		if int(envelope.fromCursor.sequence) != int(cursor.get("sequence", 0)):
-			await _connect(generation) # replay também com lacuna: snapshot novo
+	while not whole or _fell: # no máximo duas voltas: caído, o canal só reabre quando o snapshot entra
+		_fell = false # de agora em diante: o snapshot pedido abaixo é lido depois da queda
+		await _connect(generation)
+		if generation != _generation:
 			return
-		cursor = envelope.toCursor
-		delta_applied.emit(envelope)
+		if state == "denied" or state == "gone":
+			_close_channel()
+			_recovering = false
+			_held.clear()
+			return
+		_apply_all(_held, generation) # o que ainda não emenda sai: o próximo delta mostra a lacuna, já com espera
+		whole = true
+	if generation != _generation:
+		return
+	_held.clear()
+	_recovering = false
+	_recovered_at = now_ms.call()
+	if _channel == null:
+		_open_channel(generation)
+	if state != "online":
+		_set_state("online")
+
+
+## Aplica em ordem os que continuam o cursor (os já aplicados não contam); falso se um não emenda ou se o escopo mudou no meio.
+func _apply_all(envelopes: Array, generation: int) -> bool:
+	for envelope in envelopes.duplicate():
+		if int(envelope.toCursor.sequence) <= _last_sequence():
+			continue
+		if not _follows(envelope):
+			return false
+		_apply(envelope)
+		if generation != _generation:
+			return false
+	return true
+
+
+## Pede o que falta desde o cursor; verdadeiro se veio emendado. Depois de uma queda, um replay vazio não prova nada: sem assinante o
+## servidor não publica (e, reiniciado, conta do zero), e quem saiu da cidade nesse meio-tempo ficaria parado na tela.
+func _replay(generation: int, dropped: bool) -> bool:
+	var path := "/visual/replay?%s&sinceMs=%d&sinceSequence=%d" % [_scope_query(), int(cursor.get("atMs", 0)), _last_sequence()]
+	var response: Dictionary = await transport.request("GET", path)
+	if generation != _generation or response.status != 200 or not (response.body is Array) or (dropped and response.body.is_empty()):
+		return false
+	return _apply_all(response.body, generation)
 
 
 func _on_channel_closed(generation: int) -> void:
@@ -411,28 +505,7 @@ func _on_channel_closed(generation: int) -> void:
 	if transport != null and transport.get("closing") == true:
 		state = "idle" # #542: o transporte saiu (o jogo fechou ou voltou ao menu): sem reconexão
 		return
-	var attempt := 0
-	while generation == _generation:
-		var delay: float = BACKOFF_SECONDS[min(attempt, BACKOFF_SECONDS.size() - 1)]
-		attempt += 1
-		_set_state("offline", delay)
-		await sleeper.call(delay)
-		if generation != _generation:
-			return
-		var path := "/visual/replay?%s&sinceMs=%d&sinceSequence=%d" % [
-			_scope_query(), int(cursor.get("atMs", 0)), int(cursor.get("sequence", 0))]
-		var response: Dictionary = await transport.request("GET", path)
-		if generation != _generation:
-			return
-		if response.status == 200 and response.body is Array:
-			for envelope in response.body:
-				if int(envelope.fromCursor.sequence) == int(cursor.get("sequence", 0)):
-					cursor = envelope.toCursor
-					delta_applied.emit(envelope)
-			_open_channel(generation)
-			_set_state("online")
-			return
-		if response.status == 403:
-			state = "denied"
-			access_denied.emit()
-			return
+	if _recovering:
+		_fell = true # a recuperação em curso pede um snapshot e abre o canal: sem assinante o servidor não publicou, e nada mostraria a falta
+	else:
+		await _recover(generation, true)

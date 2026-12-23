@@ -238,6 +238,29 @@ func test_places_are_offered_from_the_smallest_to_the_largest() -> void:
 	wizard.free()
 
 
+## #812: um mundo pequeno que vem com pacotes não vira o ponto de partida; se todos vêm, vale o menor.
+func test_the_wizard_opens_on_the_smallest_place_without_packs() -> void:
+	for case in [[[], "pequena"], [["farol"], "ilha"]]:
+		var transport := FakeTransport.new()
+		var cards := []
+		for item in [["ilha", 4, ["farol"]], ["pequena", 40, case[0]]]:
+			var card := {"name": item[0], "initialPopulation": item[1]}
+			if not item[2].is_empty():
+				card["packs"] = [{"id": "farol", "name": "Farol"}]
+			cards.append({"periodId": item[0], "source": item[0], "width": 10, "height": 10, "card": card})
+			transport.on("GET /periods/%s/catalog" % item[0], {"status": 200, "body": {"professionIds": [1], "professionNames": {"1": "Fazendeiro"}}})
+			transport.on("GET /periods/%s" % item[0], {"status": 200, "body": {}, "text": village_definition(item[0])})
+		transport.on("GET /periods", {"status": 200, "body": cards})
+		var wizard := Wizard.new()
+		wizard.api = ApiClient.new(transport)
+		wizard.api.validate_shapes = false
+		tree.root.add_child(wizard)
+		await wizard.open()
+		eq(wizard.period_ids, ["ilha", "pequena"] as Array[String], "os cartões seguem do menor ao maior")
+		eq(wizard.selected_period, case[1], "o escolhido ao abrir")
+		wizard.free()
+
+
 func test_my_worlds_hides_the_world_the_api_made_on_its_own_until_the_player_enters_it() -> void:
 	var automatic := MenuTest.world_item("auto", "Isquarast · 18/12/2026", true, "automatic")
 	var prefs := GameSettings.new()
