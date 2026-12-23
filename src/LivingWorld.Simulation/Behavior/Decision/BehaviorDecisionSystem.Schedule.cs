@@ -229,6 +229,9 @@ public sealed partial class BehaviorDecisionSystem
             // AD-168: fora do turno, alguém da casa vai buscar o que um morto da casa deixou longe
             : routineAction != ActionType.Work && LivingWorld.Simulation.Invention.Leavings.WantsToFetch(world, npc, world.CurrentDate.TotalHours)
                 ? ActionType.Travel
+            // #204: de folga em casa, quem tem vontade de ver o bairro falado de outra cidade vai
+            : routineAction is ActionType.Idle or ActionType.Socialize && LivingWorld.Simulation.Cities.Visits.CityVisits.WantsToGo(world, npc, world.CurrentDate.TotalHours)
+                ? ActionType.Travel
             // AD-184: na hora livre de dia, quem ajuda na obra da casa (ou do parente, do vizinho) vai trabalhar nela
             : routineAction is ActionType.Idle or ActionType.Socialize && LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
                 ? ActionType.Work

@@ -359,6 +359,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     candidate = LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is { SleepFirst: not null } && LivingWorld.Simulation.Objects.Rhythm.Applies(world, npc)
                         && (npc.CurrentAction == ActionType.Sleep || LivingWorld.Simulation.Objects.Rhythm.WantsBed(world, npc, nowMs)) ? ActionType.Sleep : ActionType.Idle;
 
+                candidate = LivingWorld.Simulation.Cities.Visits.CityVisits.Steer(world, ctx, npc, candidate, now); // #204: quem está numa visita a outra cidade segue nela
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex); // #378: o que a pessoa vê no lugar de ver gente (a espera sem ninguém, a desistência)
                 if (world.Careers is { Outings.Count: > 0 }) LivingWorld.Simulation.Objects.PastimeOuting.Look(world, npc, nowMs); // #297: a chegada ao largo, a estada, a volta
                 // #242: quem está de folga sai; quem deixou o turno por humor, corpo ou cuidado de doente (a rotina diz trabalho) fica onde está

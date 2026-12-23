@@ -8,7 +8,8 @@ namespace LivingWorld.Tests.Shared.Cities;
 /// (<c>padrao</c>), pelo mesmo caminho do jogo (<see cref="ScenarioLoaderV2"/>).</summary>
 public static class MenuWorlds
 {
-    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed)
+    public static (WorldState World, WorldClock Clock) Load(string period, ulong seed,
+        Func<LivingWorld.Domain.Cities.StreetRules, LivingWorld.Domain.Cities.StreetRules>? streets = null)
     {
         // AD-184: LW_AD184=off mede a obra como na AD-179 (antes × depois pareado)
         var off = Environment.GetEnvironmentVariable("LW_AD184") == "off"
@@ -27,12 +28,32 @@ public static class MenuWorlds
             var baseRules = off ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
             off = baseRules with { Streets = baseRules.Streets.WithAd195Mode(ad195) };
         }
-        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: off);
+        // `streets` = o par de mesma semente num teste só: parte do traçado que o próprio mundo declara, e só a regra pedida muda
+        LivingWorld.Domain.Cities.CityLayoutRules? Patched(LivingWorld.Domain.Cities.CityLayoutRules? own)
+        {
+            if (streets is null) return off;
+            var rules = off ?? own ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
+            return rules with { Streets = streets(rules.Streets) };
+        }
+        if (period == "padrao") return ScenarioRunner.Create(seed, cityLayout: Patched(null));
         var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.PayloadFor(period))!;
         root["Seed"] = seed;
-        if (off is not null) root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(off);
+        off = Patched(root["CityLayout"] is { } declared
+            ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(declared) : null);
+        if (off is not null) root["CityLayout"] = Declared(off);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");
         return loaded.Value;
+    }
+
+    /// <summary>O traçado como bloco de cenário: a regra desligada (nula) sai do JSON, e no cenário a que falta herda o padrão ligado; aqui ela vai
+    /// escrita como <c>null</c>.</summary>
+    private static System.Text.Json.Nodes.JsonNode Declared(LivingWorld.Domain.Cities.CityLayoutRules rules)
+    {
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(rules)!;
+        var streets = node["Streets"]!.AsObject();
+        foreach (var (key, _) in System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Domain.Cities.StreetRules.Default)!.AsObject())
+            if (!streets.ContainsKey(key)) streets[key] = null;
+        return node;
     }
 }

@@ -1,0 +1,179 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Cities.Spatial;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Cities.Queries;
+using LivingWorld.Simulation.Cities.Streets;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Supply;
+using LivingWorld.Simulation.Emergence;
+using LivingWorld.Simulation.Health;
+
+namespace LivingWorld.Simulation.Cities.Visits;
+
+/// <summary>#204: ir ou não ir, e por quê. <see cref="Reason"/>: vai, na-visita, sem-regra, sem-outra-cidade, idade, casa, cuidado, crianca,
+/// mantimento, sem-mercado, dinheiro, medo, sem-curiosidade, sem-fama, longe, hora, vontade. Os termos são os que entraram na conta.</summary>
+public sealed record VisitVerdict(bool Goes, string Reason, CityId City, double Curiosity = 0, double Fame = 0, double Fear = 0, double Boredom = 0,
+    double Will = 0, long WalkHours = 0, long HoursThere = 0, long Purse = 0, CellCoord Sight = default);
+
+/// <summary>#204: a vontade de visitar o bairro denso de outra cidade = curiosidade × fama × gosto por sair − caminho. A curiosidade é a aversão
+/// negativa da AD-192 (o crime de que a pessoa sabe a corta); a fama é o que ela ouviu (quem mora lá ou já foi, o caso de lá que conhece) sobre a
+/// parte densa que a cidade tem. Tudo função do estado, sem sorteio.</summary>
+public static class VisitChoice
+{
+    private static readonly VisitVerdict None = new(false, "sem-regra", default);
+
+    /// <summary>A decisão de agora, para quem está de folga. Só lê; a mesma conta explica a escolha a quem pergunta.</summary>
+    public static VisitVerdict Decide(WorldState world, Npc npc, long now)
+    {
+        if (!CityVisits.On(world)) return None;
+        if (CityVisits.Of(world, npc.Id.Value) is { } going) return new VisitVerdict(true, "na-visita", new CityId(going.To));
+        var rules = world.StreetRules.CityVisits!;
+        if (npc.AgeYears(world.CurrentDate) < rules.MinAgeYears
+            || !BehaviorDecisionSystem.EligibilityOf(world, npc).Allows(ActionType.Travel)) return None with { Reason = "idade" };
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false, PendingRelocationCity: null } home) return None with { Reason = "casa" };
+        if (Cares(world, npc, now)) return None with { Reason = "cuidado" };
+        if (LeavesChildAlone(world, npc, home)) return None with { Reason = "crianca" };
+
+        VisitVerdict best = None with { Reason = "sem-outra-cidade" };
+        foreach (var city in world.ActiveCities())
+        {
+            if (city.Id == npc.City) continue;
+            var one = Weigh(world, npc, city, now);
+            if (best.City == default || one.Will > best.Will || (one.Will == best.Will && string.CompareOrdinal(one.City.Value.ToString("N"), best.City.Value.ToString("N")) < 0)) best = one;
+        }
+        if (!best.Goes) return best;
+
+        long members = Math.Max(1, home.Members.Count);
+        if (home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) < members || WaterFetch.HomeNeedsWater(world, npc))
+            return best with { Goes = false, Reason = "mantimento" };
+        if (VisitSpending.MealPrice(world, best.City) is not { } meal) return best with { Goes = false, Reason = "sem-mercado" };
+        long purse = (long)((npc.Wallet.Amount - members * rules.SpareFoodDays * meal) * rules.PurseShare);
+        if (purse < meal * (rules.NightMeals + 1)) return best with { Goes = false, Reason = "dinheiro" };
+        long there = Math.Min(HoursUntilWork(world, npc, now, 2 * best.WalkHours + (rules.MaxNights + 1) * (long)world.Calendar.HoursPerDay) - 2 * best.WalkHours,
+            rules.MaxNights * (long)world.Calendar.HoursPerDay + rules.MinHoursThere);
+        return there < rules.MinHoursThere ? best with { Goes = false, Reason = "hora" } : best with { HoursThere = there, Purse = purse };
+    }
+
+    private static VisitVerdict Weigh(WorldState world, Npc npc, City city, long now)
+    {
+        var rules = world.StreetRules.CityVisits!;
+        bool crime = KnowsCrimeOf(world, npc, city);
+        // o mais barato primeiro: nem como forasteiro teria curiosidade; depois, se ouviu falar; só então o limite da cidade e as casas dela
+        double stranger = Quarter.TraitRegard(world.StreetRules, npc) + world.StreetRules.RegardOutsider;
+        if (stranger >= 0 && !crime) return None with { City = city.Id, Reason = "sem-curiosidade", Will = -stranger };
+        double heard = Heard(world, npc, city, now, crime);
+        if (heard <= 0) return None with { City = city.Id, Reason = "sem-fama", Will = -1 };
+        double regard = Regard(world, npc, city);
+        var seen = None with { City = city.Id, Curiosity = Math.Max(0, -regard), Fear = Math.Max(0, regard) };
+        if (regard >= 0) return seen with { Reason = crime ? "medo" : "sem-curiosidade", Will = -regard };
+        var (dense, sight) = DensePart(world, city);
+        double fame = Math.Min(1, dense / Math.Max(1, rules.FullFameHouses)) * heard;
+        if (fame <= 0 || sight is not { } place) return seen with { Reason = "sem-fama", Will = -1 };
+        long walk = Mobility.TravelTicks(world, npc, npc.CurrentLocation, place, 1.0);
+        double boredom = 0.5 + 0.5 * (100 - npc.SocialAt(now)) / 100.0;
+        double will = seen.Curiosity * fame * boredom * Novelty(world, npc, city, now) - walk * rules.WalkHourCost;
+        seen = seen with { Fame = fame, Boredom = boredom, Will = will, WalkHours = Math.Max(1, walk), Sight = place };
+        if (walk > rules.MaxWalkHours) return seen with { Reason = "longe" };
+        return will < rules.GoAbove ? seen with { Reason = "vontade" } : seen with { Goes = true, Reason = "vai" };
+    }
+
+    /// <summary>O medo do bairro de <paramref name="city"/> (0–1): a aversão de quem conhece crime de lá.</summary>
+    internal static double Fear(WorldState world, Npc npc, City city) => KnowsCrimeOf(world, npc, city) ? Math.Max(0, Regard(world, npc, city)) : 0;
+
+    private static double Regard(WorldState world, Npc npc, City city) =>
+        Quarter.Aversion(world, npc, city, CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds);
+
+    private static bool KnowsCrimeOf(WorldState world, Npc npc, City city)
+    {
+        if (world.Crime is not { } ledger) return false;
+        long me = npc.Id.Value;
+        foreach (var c in ledger.Cases)
+        {
+            if (c.City != city.Id.Value) continue;
+            if (c.Victim == me) return true;
+            foreach (var k in c.Knowers)
+                if (k.Npc == me) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Quantas casas de bairro denso a cidade tem, cada uma pela parte do caminho entre a casa típica e a do bairro denso (0–1), e o lugar
+    /// mais denso dela (empate pelo prédio mais antigo).</summary>
+    internal static (double Houses, CellCoord? Sight) DensePart(WorldState world, City city)
+    {
+        var rules = world.StreetRules;
+        double span = Math.Max(0.01, rules.DenseSqualor - rules.HygieneReference), houses = 0, most = 0;
+        LivingWorld.Domain.Cities.Buildings.Building? densest = null;
+        foreach (var b in world.Buildings)
+        {
+            if (b.City != city.Id || b.Position is null || b.UnderWork is not null || !CityOccupancy.IsDwelling(world, b.BuildingTypeId)) continue;
+            double part = Math.Min(1, (Quarter.PlaceSqualor(world, b) - rules.HygieneReference) / span);
+            if (part <= 0) continue;
+            houses += part;
+            if (part > most) (most, densest) = (part, b);
+        }
+        return (houses, densest is { Position: { } at } ? DwellingCapacity.InteriorCellOf(densest, at) : null);
+    }
+
+    /// <summary>Quanto a pessoa ouviu falar do bairro (0–1): conhecidos que moram lá, que foram e gostaram (quem não gostou desconta) e os casos de
+    /// lá que chegaram a ela pelo boato.</summary>
+    private static double Heard(WorldState world, Npc npc, City city, long now, bool crime)
+    {
+        double news = crime ? 1 : 0;
+        var past = world.Ground!.Visits?.Past;
+        long keep = (long)world.StreetRules.CityVisits!.NoveltyDays * world.Calendar.HoursPerDay;
+        foreach (var other in world.RelationshipTargetsOf(npc.Id))
+        {
+            if (world.FindNpc(other) is not { IsAlive: true } known) continue;
+            if (known.City == city.Id) { news++; continue; }
+            if (past is null) continue;
+            foreach (var p in past)
+                if (p.Npc == other.Value && p.City == city.Id.Value && now - p.EndTick < keep) news += p.Good ? 1 : -1;
+        }
+        return Math.Clamp(news / Math.Max(1, world.StreetRules.CityVisits.KnownByContacts), 0, 1);
+    }
+
+    /// <summary>A novidade (0–1): 0 na volta da última visita, inteira passados os dias da regra.</summary>
+    private static double Novelty(WorldState world, Npc npc, City city, long now)
+    {
+        if (world.Ground!.Visits is not { } ledger) return 1;
+        foreach (var p in ledger.Past)
+            if (p.Npc == npc.Id.Value && p.City == city.Id.Value)
+                return Math.Clamp((now - p.EndTick) / (double)Math.Max(1, (long)world.StreetRules.CityVisits!.NoveltyDays * world.Calendar.HoursPerDay), 0, 1);
+        return 1;
+    }
+
+    private static bool Cares(WorldState world, Npc npc, long now) =>
+        SickBehavior.IsBedridden(world, npc.Id) || npc.PregnantUntil is not null || world.IsCaregiver(npc.Id) && SickBehavior.IsCareDay(world, npc.Id, now);
+
+    /// <summary>Há criança em casa e nenhum outro adulto que fique com ela (o que está de visita não conta).</summary>
+    private static bool LeavesChildAlone(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home)
+    {
+        bool child = false, adult = false;
+        foreach (var id in home.Members)
+        {
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true } m) continue;
+            if (world.LifeStageRules.LifeStageOf(m.AgeYears(world.CurrentDate)) == LifeStage.Child) child = true;
+            else if (CityVisits.Of(world, id.Value) is null) adult = true;
+        }
+        return child && !adult;
+    }
+
+    /// <summary>Horas até a rotina da pessoa mandar trabalhar, até <paramref name="limit"/> (quem não tem ofício tem o limite inteiro).</summary>
+    internal static long HoursUntilWork(WorldState world, Npc npc, long now, long limit)
+    {
+        if (npc.Employer is null) return limit;
+        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+        for (long ahead = 0; ahead < limit; ahead++)
+            if (CareerRoutine.At(world, npc, world.ActionCatalog, profession, stage, now + ahead) == ActionType.Work) return ahead;
+        return limit;
+    }
+}

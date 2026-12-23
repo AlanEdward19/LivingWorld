@@ -14,6 +14,7 @@ public static class RestPlaceResolver
 {
     public static RestPlaceRef Resolve(WorldState world, Npc npc)
     {
+        if (CityVisitsBed(world, npc) is { } visiting) return visiting; // #204: de visita, dorme na cama que pagou lá
         var catalog = world.RestPlaceCatalog;
         if (npc.Household is { } householdId && world.FindHousehold(householdId) is { IsHomeless: false } household)
         {
@@ -29,6 +30,8 @@ public static class RestPlaceResolver
 
         return new RestPlaceRef(RestPlaceKind.Ground, 0, npc.CurrentLocation, catalog.GroundEfficiency);
     }
+
+    private static RestPlaceRef? CityVisitsBed(WorldState world, Npc npc) => LivingWorld.Simulation.Cities.Visits.CityVisits.Bed(world, npc);
 
     public static bool IsReachable(WorldMap map, CellCoord origin, CellCoord destination) =>
         origin == destination || MapPathfinder.IsReachable(map, origin, destination);

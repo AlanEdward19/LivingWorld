@@ -435,4 +435,11 @@ public enum WorldEventKind
 
     /// <summary>#688: o planeta do mundo, ou a estrela dele, acabou — payload: <c>eventoId|causa</c>.</summary>
     WorldEnded,
+
+    /// <summary>#204: alguém chegou a passeio ao bairro denso de outra cidade — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasDeCaminho</c>.</summary>
+    VisitorArrived,
+
+    /// <summary>#204: o visitante foi embora — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasLá|noites|moedaDaCama|moedaDoMercado|motivo
+    /// (tempo, trabalho, medo, comida, cama, cidade, interrompida)</c>.</summary>
+    VisitorLeft,
 }

@@ -74,6 +74,9 @@ public static class EventInvolvementReader
             WorldEventKind.WorkMaterialArrived => new(WorkId: L(0), CityId: S(1), Outcome: S(2), SubjectId: L(7), Amount: L(6)),
             WorldEventKind.BuildWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: S(2), BuildingId: L(5)),
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
+            // #204: a visita a outra cidade: quem foi, a cidade visitada, o que gastou lá e por que saiu (a célula vai na posição do evento)
+            WorldEventKind.VisitorArrived => new(SubjectId: L(0), CityId: S(2)),
+            WorldEventKind.VisitorLeft => new(SubjectId: L(0), CityId: S(2), Amount: L(7) + L(8), Outcome: S(9)),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
             _ => new(SubjectId: L(0)),
         };
@@ -97,7 +100,7 @@ public static class EventInvolvementReader
         {
             WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
                 or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
-                or WorldEventKind.WorkMaterialShort => (3, 4),
+                or WorldEventKind.WorkMaterialShort or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft => (3, 4),
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
             _ => (-1, -1),

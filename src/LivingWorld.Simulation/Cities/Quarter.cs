@@ -149,14 +149,19 @@ internal static class Quarter
     public static double HygieneFactor(StreetRules rules, double squalor) =>
         Math.Clamp(1 + rules.HygieneGain * (squalor - rules.HygieneReference), rules.HygieneFloor, rules.HygieneMax);
 
+    /// <summary>A parte da aversão que vem do temperamento: medo de risco e pouca estabilidade somam, a abertura tira.</summary>
+    internal static double TraitRegard(StreetRules rules, Npc npc)
+    {
+        var p = npc.Personality;
+        return rules.RegardTraitWeight * ((p.RiskAversion - 50) / 50.0 + (50 - p.EmotionalStability) / 50.0 - (p.Openness - 50) / 50.0);
+    }
+
     /// <summary>Aversão (−1 curiosidade … +1 medo e nojo) de <paramref name="npc"/> à parte suja da cidade <paramref name="city"/>.</summary>
     public static double Aversion(WorldState world, Npc npc, City city, CityBounds bounds)
     {
         var rules = world.StreetRules;
         bool local = bounds.Contains(npc.BirthLocation);
-        var p = npc.Personality;
-        double value = (local ? rules.RegardLocal : rules.RegardOutsider)
-            + rules.RegardTraitWeight * ((p.RiskAversion - 50) / 50.0 + (50 - p.EmotionalStability) / 50.0 - (p.Openness - 50) / 50.0);
+        double value = (local ? rules.RegardLocal : rules.RegardOutsider) + TraitRegard(rules, npc);
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && home.City == city.Id)
             value -= rules.RegardHabit * Math.Min(1, HomeSqualor(world, home));
         value += Math.Min(rules.RegardCrimeMax, rules.RegardPerCrime * KnownCrimesOfDense(world, npc, city));
