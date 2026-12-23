@@ -37,6 +37,8 @@ var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor);
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
 const YIELD := 0.75 ## #653: quem dá passagem anda a um quarto do passo (nunca para trás)
 var lane := LANE ## #653: a faixa de quem anda na rua; 0 para quem vai pelo ar
+var lane_goal := LANE ## #653: para onde a faixa vai aos poucos quando a pessoa decola ou pousa no meio da rota
+const LANE_MPS := 0.7 ## m/s de mundo com que ela vai (o mesmo do desvio, `NpcActor.AVOID_MPS`): de uma vez eram 0,21 m de lado num quadro
 var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
 var halt := 0.0 ## #653: horas de mundo que ainda fica de pé, à espera de quem está onde não cabem dois; cada olhada (`npc_renderer._fit`) renova
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
@@ -109,6 +111,8 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
+	if lane != lane_goal:
+		lane = move_toward(lane, lane_goal, maxf(tick - _last_tick, 0.0) * 3600.0 * LANE_MPS / Grid.cell_meters)
 	var passed := tick - maxf(_last_tick, from_tick)
 	if halt > 0.0 and passed > 0.0:
 		var stood := minf(halt, passed)

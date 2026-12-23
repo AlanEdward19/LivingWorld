@@ -970,7 +970,8 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	_follow_jump() # o relógio já voltou (o aviso chegou antes do quadro): acerta quem anda antes da perna nova, que já nasce na hora certa
 	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", [])) if not flies else flight_heights(air.route_heights)):
 		return false
-	actor.walk.lane = 0.0 if actor.aloft else RouteWalk.LANE
+	_lift(actor, info)
+	actor.walk.lane = actor.walk.lane_goal # a rota nova sai de onde o corpo está desenhado: nada a mudar aos poucos
 	if hold:
 		actor.walk.hold(clock.tick)
 	if not actor.aloft:
@@ -983,7 +984,7 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 func _lift(actor, info: Dictionary) -> void:
 	actor.aloft = bool(info.get("aloft", false))
 	if actor.walk != null:
-		actor.walk.lane = 0.0 if actor.aloft else RouteWalk.LANE
+		actor.walk.lane_goal = 0.0 if actor.aloft else RouteWalk.LANE
 
 
 ## #653: `actor` ganhou rota neste quadro: entra na fila de quem sai da mesma porta no mesmo segundo e à mesma altura (quem voa, ou vai por

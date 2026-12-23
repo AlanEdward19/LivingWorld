@@ -567,6 +567,16 @@ func test_the_walls_follow_the_buildings_of_the_city() -> void:
 	app.queue_free()
 
 
+## Anda `seconds` e devolve o maior passo de lado (células, eixo z) de `id` num quadro. A 0,7 m/s a faixa dá 0,016 e, com o desvio junto, 0,031.
+func _sideways(npcs, id: int, seconds: float) -> float:
+	var worst := 0.0
+	for f in int(seconds / FRAME):
+		var before: float = npcs.nodes[id].position.z
+		_walk(npcs, [id], FRAME * 1.01)
+		worst = maxf(worst, absf(npcs.nodes[id].position.z - before))
+	return worst
+
+
 ## #692 com #653: a viagem voando segue a rota do voo na altura do motor, sem a faixa da rua e sem som de passo; e quem paira ou pousa sem
 ## rota muda de regra também quando a notícia vem no retrato novo (o canal que caiu).
 func test_a_flying_trip_keeps_its_heights_and_makes_no_footsteps() -> void:
@@ -638,8 +648,13 @@ func test_someone_in_the_air_neither_uses_the_street_lane_nor_dodges_pedestrians
 			power.erase("air") # pousou no meio da ida
 			app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [flyer]}))
 			check(not npcs.nodes[71].aloft, "o pouso chega ao boneco")
-			_walk(npcs, [71], 0.5)
+			check(_sideways(npcs, 71, 0.5) < 0.035, "pousa sem salto de lado")
 			check(absf(npcs.nodes[71].position.z - axis) > 0.05, "no chão, volta à faixa da rua")
+			power["air"] = {"kind": "flight", "height": 6.0} # e decola de novo na mesma rota
+			app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [flyer]}))
+			check(npcs.nodes[71].aloft and npcs.nodes[71].walk != null and not npcs.nodes[71].walk.done, "decola com a rota em curso")
+			check(_sideways(npcs, 71, 0.5) < 0.035, "decola sem salto de lado")
+			check(absf(npcs.nodes[71].walk.lane) < 0.001, "e larga a faixa da rua")
 		else:
 			check(off > 0.1, "controle: a pé, a mesma pessoa usa a faixa e desvia: %.2f célula" % off)
 		app.queue_free()
