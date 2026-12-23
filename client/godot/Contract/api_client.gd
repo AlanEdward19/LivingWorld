@@ -543,8 +543,12 @@ func conversation_start(npc_id: int) -> Dictionary:
 	return _checked("/conversations/start", {"status": response.status, "body": response.body}, "conversation-start")
 
 
-func conversation_send(session_id: int, message: String) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/conversations/send", {"sessionId": session_id, "message": message})
+## #707: `player_id` = de quem é o corpo que fala (no modo local; com sessão, o token diz): o motor ouve o nome por que chamou a pessoa.
+func conversation_send(session_id: int, message: String, player_id: String = "") -> Dictionary:
+	var said := {"sessionId": session_id, "message": message}
+	if player_id != "":
+		said["playerId"] = player_id
+	var response: Dictionary = await transport.request("POST", "/conversations/send", said, _player_headers())
 	return _checked("/conversations/send", {"status": response.status, "body": response.body}, "conversation-send")
 
 
@@ -570,6 +574,13 @@ func world_snapshot() -> Dictionary:
 
 func city_snapshot(city_id: String) -> Dictionary:
 	return await _fetch("/visual/subscribe?scope=City&refId=%s&mode=Spectator" % city_id.uri_encode(), "city-subscribe")
+
+
+## #575: o mesmo retrato, sem conferir o contrato aqui (o do mundo da metrópole leva mais de 1 s): quem pede confere fora do quadro.
+func scope_picture(kind: String, ref_id: String = "") -> Dictionary:
+	var ref := "&refId=" + ref_id.uri_encode() if ref_id != "" else ""
+	var response: Dictionary = await transport.request("GET", "/visual/subscribe?scope=%s%s&mode=Spectator" % [kind, ref])
+	return {"ok": response.status == 200 and response.body is Dictionary, "status": response.status, "body": response.body}
 
 
 # --- mundos e períodos (menu principal) ---------------------------------------
