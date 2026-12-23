@@ -118,4 +118,21 @@ public class UseAfterDoor604Tests
         while (npc.CarriedQuantity < 1 && npc.BodyTask is not null) arm.Clock.Tick(arm.World, 600_000);
         Assert.Equal(1, npc.CarriedQuantity);
     }
+
+    [Fact]
+    public void The_last_minutes_of_a_cut_do_not_accept_another_cut_on_top()
+    {
+        var (arm, npc, service, _) = InTheWoods(3);
+        var tree = Assert.Single(PlayerService.Reach(arm.World, "alan")!, o => o.Kind == "nature");
+        Assert.True(service.Interact(arm.World, "alan", "nature", tree.Id, "gather", 1).IsSuccess);
+        var first = npc.BodyTask!;
+        long Left() => first.UntilMs - arm.World.CurrentDate.TotalMilliseconds;
+        while (Left() > 60_000) arm.Clock.Tick(arm.World, Left() > 600_000 ? 600_000 : 60_000); // falta 1 min
+
+        Assert.DoesNotContain(PlayerService.Reach(arm.World, "alan")!, o => o.Kind == "nature");
+        Assert.False(service.Interact(arm.World, "alan", "nature", tree.Id, "gather", 1).IsSuccess);
+        Assert.Equal(first.StartedAtMs, npc.BodyTask!.StartedAtMs);
+        arm.Clock.Tick(arm.World, 60_000);
+        Assert.Equal(first.Units, npc.CarriedQuantity); // a última unidade saiu na hora marcada
+    }
 }
