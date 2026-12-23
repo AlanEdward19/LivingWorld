@@ -65,7 +65,7 @@ public sealed class HearthOldSaveTests
     public void The_new_event_kinds_do_not_renumber_the_recorded_ones()
     {
         Assert.Equal(139, (int)LivingWorld.Domain.History.WorldEventKind.WindStorm);
-        Assert.True(LivingWorld.Domain.History.WorldEventKind.HouseWentCold > LivingWorld.Domain.History.WorldEventKind.WindStorm);
+        Assert.True(LivingWorld.Domain.History.WorldEventKind.HouseWentCold > LivingWorld.Domain.History.WorldEventKind.GaleInjury);
     }
 
     /// <summary>A linha da casa e a da roupa são gravadas só pelos valores: cada campo volta para o lugar, a linha curta (gravada antes de um

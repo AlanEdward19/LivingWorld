@@ -70,6 +70,14 @@ public static class HearthNow
     public static bool HasLight(WorldState world, HouseholdId household) =>
         world.Hearth is not { } ledger || ledger.House(household.Value) is not { } house || house.LampOn || house.BurnedMilli > 0;
 
+    /// <summary>Alguma das casas do prédio tem com que se alumiar (<see cref="HasLight"/>).</summary>
+    public static bool AnyLight(WorldState world, IReadOnlyList<Household> homes)
+    {
+        for (int i = 0; i < homes.Count; i++)
+            if (HasLight(world, homes[i].Id)) return true;
+        return false;
+    }
+
     /// <summary>O recurso é lenha, fibra ou luz da casa (não é comida nem mercadoria da despensa).</summary>
     public static bool IsHearthResource(WorldState world, int resourceId) =>
         world.HearthRules is { } rules && (resourceId == rules.FuelResourceId || resourceId == rules.FibreResourceId || resourceId == rules.LampResourceId);

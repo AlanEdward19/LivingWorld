@@ -50,16 +50,16 @@ public static partial class PowerMobility
         ForceDown(world, ctx, npc);
     }
 
-    /// <summary>Põe já no chão aberto quem está no ar ou num telhado.</summary>
+    /// <summary>Põe já no chão seguro mais perto quem está no ar ou num telhado.</summary>
     internal static void Land(WorldState world, TickContext ctx, Npc npc)
     {
         if (AirOf(world, npc) is null) return;
         var (x, y) = PlayerCombat.Where(world, npc);
         var here = new CellCoord((int)Math.Floor(x), (int)Math.Floor(y));
-        bool open = OpenGround(world, here);
+        var spot = new LandingGround(world, here).Spot;
         var carrier = world.CarrierOf(npc.Id)!;
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = null } });
-        Place(world, ctx, npc, open ? here : NearestOpen(world, here), open ? ((long)Math.Round(x * FinePose.PerCell), (long)Math.Round(y * FinePose.PerCell)) : null);
+        Place(world, ctx, npc, spot, spot == here ? ((long)Math.Round(x * FinePose.PerCell), (long)Math.Round(y * FinePose.PerCell)) : null);
     }
 
     /// <summary>#984: quem vai sair deste universo desce antes, até a rua: do telhado, da parede, do ar ou do meio de uma viagem voando.</summary>
@@ -87,10 +87,11 @@ public static partial class PowerMobility
             && !BuildingLayoutCache.BaseOf(building).CoversGround(new CellCoord(here.X - at.X, here.Y - at.Y));
     }
 
-    /// <summary>#984: de volta à rua que deixou; se algo se ergueu ali, à célula aberta mais perto.</summary>
+    /// <summary>#984: de volta à rua que deixou; se algo se ergueu ali ou a cercou, ou se é água, ao chão seguro mais perto.</summary>
     internal static void ToTheStreet(WorldState world, TickContext ctx, Npc npc)
     {
-        if (!OpenGround(world, npc.CurrentLocation)) Place(world, ctx, npc, NearestOpen(world, npc.CurrentLocation), null);
+        var spot = new LandingGround(world, npc.CurrentLocation).Spot;
+        if (spot != npc.CurrentLocation) Place(world, ctx, npc, spot, null);
     }
 
     /// <summary>Está no ar, por salto, teia ou voo, ou no trecho alto de uma viagem voando.</summary>

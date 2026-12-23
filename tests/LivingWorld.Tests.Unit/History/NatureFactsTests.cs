@@ -12,7 +12,7 @@ using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.History;
 
-/// <summary>#898: bichos, plantas e pessoas numeram a partir de 1, cada um na sua conta. O que acontece a um bicho ou a uma planta nunca
+/// <summary>#898: bichos, plantas e pessoas numeram cada um na sua conta. O que acontece a um bicho ou a uma planta nunca
 /// entra no registro como se fosse da pessoa de mesmo número.</summary>
 public class NatureFactsTests
 {
