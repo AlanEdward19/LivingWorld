@@ -17,6 +17,43 @@ const HAIL := 0.06
 const FALL_HEIGHT := 12.0
 const RAIN_SPEED := 16.0
 const RAIN_LIFE := 1.0
+const NEAR_FADE := Vector2(3.5, 8.0) ## na câmera de gente: mais perto que isto a gota não se vê, e só além do segundo valor ela está inteira
+const MAX_STREAK := 0.06 ## o maior risco, pela altura da tela (o que passa rente ao olho tinha um terço dela)
+const NIGHT_DROP := 0.38 ## o brilho da gota de noite (de dia, 1): sem luz própria, a gota não pode ser mais clara que a rua
+
+## A gota e o floco: cor lisa, que some rente ao olho e que nunca fica entre a câmera e a casa aberta (o raio que sai do olho, passa pela
+## gota e entra na caixa da casa: a gota não se desenha).
+const SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec4 tint : source_color = vec4(0.8, 0.87, 0.95, 0.5);
+uniform float glow = 1.0;
+uniform vec2 near_fade = vec2(0.0, 0.0);
+uniform vec3 room_min = vec3(0.0);
+uniform vec3 room_max = vec3(0.0);
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	bool flat_view = PROJECTION_MATRIX[3][3] > 0.5;
+	vec3 ray = flat_view ? -INV_VIEW_MATRIX[2].xyz : normalize(wpos - INV_VIEW_MATRIX[3].xyz);
+	float seen = flat_view || near_fade.y <= 0.0 ? 1.0 : smoothstep(near_fade.x, near_fade.y, -VERTEX.z);
+	if (room_max.y > room_min.y) {
+		vec3 inv = 1.0 / (ray + vec3(1e-6));
+		vec3 a = (room_min - wpos) * inv;
+		vec3 b = (room_max - wpos) * inv;
+		vec3 low = min(a, b);
+		vec3 high = max(a, b);
+		if (min(min(high.x, high.y), high.z) >= max(max(max(low.x, low.y), low.z), 0.0)) {
+			seen = 0.0;
+		}
+	}
+	ALBEDO = tint.rgb * glow;
+	ALPHA = tint.a * seen;
+}
+"""
+static var _shader: Shader ## compilado uma vez por execução
 
 var rain: GPUParticles3D
 var snow: GPUParticles3D
@@ -26,6 +63,8 @@ var ratio := 0.0 ## testável: fração das partículas ligadas agora (intensida
 var tilt := Vector3.ZERO ## testável (AD-189): para onde o vento do motor empurra a queda (x, z); zero = reta
 var view_scale := 1.0 ## testável: o tamanho da gota e da queda pela vista (1 a 22 unidades de altura)
 var near_view := false ## câmera de gente (perspectiva): tamanhos em metros
+var room := AABB() ## testável: a casa aberta, que nenhuma gota pode tapar
+var glow := 1.0 ## testável: o brilho da gota agora (dia 1, noite `NIGHT_DROP`)
 var _lod := 1.0
 var _extent := VIEW
 var _yaw := 0.0
@@ -81,12 +120,36 @@ func follow(center: Vector3, radius: float, lod: float) -> void:
 
 ## A casa aberta em foco (caixa do prédio em unidades do mundo): a gota morre no telhado dela. Caixa vazia = nenhuma.
 func shelter(box: AABB) -> void:
+	if box != room:
+		room = box
+		for made in _materials():
+			made.set_shader_parameter("room_min", box.position)
+			made.set_shader_parameter("room_max", box.end)
 	var on := box.size != Vector3.ZERO and ratio > 0.0
 	if roof.visible != on:
 		roof.visible = on
 	if on and (roof.size != box.size or roof.position != box.get_center()):
 		roof.size = box.size
 		roof.position = box.get_center()
+
+
+## A luz do dia (0 a 1): a gota não brilha sozinha no escuro.
+func set_daylight(light: float) -> void:
+	var now := snappedf(lerpf(NIGHT_DROP, 1.0, clampf(light * 2.0, 0.0, 1.0)), 0.02)
+	if is_equal_approx(now, glow):
+		return
+	glow = now
+	for made in _materials():
+		made.set_shader_parameter("glow", glow)
+
+
+func _materials() -> Array:
+	return [(rain.draw_pass_1 as PrimitiveMesh).material, (snow.draw_pass_1 as PrimitiveMesh).material]
+
+
+## Fração da altura da tela que um risco (ou floco) de `length` unidades ocupa a `distance` do olho, já contado o quanto aparece ali (testável).
+static func seen_share(length: float, distance: float, fov: float) -> float:
+	return length / (2.0 * distance * tan(deg_to_rad(fov) * 0.5)) * smoothstep(NEAR_FADE.x, NEAR_FADE.y, distance)
 
 
 ## Tamanho, velocidade, direção e caixa de nascimento pela vista e pelo que cai.
@@ -172,9 +235,12 @@ static func _flake_mesh() -> Mesh:
 	return flake
 
 
-static func _unshaded(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if color.a < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
+static func _unshaded(color: Color) -> ShaderMaterial:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	var material := ShaderMaterial.new()
+	material.shader = _shader
+	material.set_shader_parameter("tint", color)
+	material.set_shader_parameter("near_fade", NEAR_FADE)
 	return material
