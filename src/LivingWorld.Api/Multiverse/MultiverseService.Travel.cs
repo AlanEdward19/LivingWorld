@@ -280,8 +280,7 @@ public sealed partial class MultiverseService
         {
             DayTurned = w => DayTurnedDormant(job.UniverseId, w, sink),
         };
-        if (world.CurrentDate.MillisecondOfHour is > 0 and var past) Step(WorldMillis.PerHour - past);
-        bool whole = true;
+        bool whole = true; // quem parou no meio de uma hora (alguém jogava lá) a completa no primeiro passo: o tick não passa da hora cheia
         while (world.CurrentDate.TotalMilliseconds < job.ToMs)
         {
             Step(WorldMillis.PerHour);
