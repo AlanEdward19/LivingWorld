@@ -96,7 +96,7 @@ public sealed class RestoredWorld
                 if ((limit == long.MaxValue || person.DeathDate is { } death && death.TotalHours <= limit) && entries.TryAdd(id, person) && level > 0) inherited.Add(id);
             }
         }
-        world.ColdArchive.RestoreNpcSummaries(entries);
+        world.RestoreColdArchive(entries);
         return inherited;
     }
 }
