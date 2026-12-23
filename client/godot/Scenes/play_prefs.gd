@@ -16,7 +16,11 @@ const ACTIONS: Array[Array] = [
 	["camera", "Câmera 1ª/3ª pessoa", KEY_C], ["shoulder", "Trocar o ombro", KEY_Q],
 	["cursor", "Prender/soltar o cursor", KEY_Z], ["switch_body", "Conduzir outra pessoa da casa", KEY_G],
 	["free_will", "Livre-arbítrio", KEY_U], ["chat", "Conversar depois do papo", KEY_T],
+	["power", "Usar poder (segure + número)", KEY_X], ["charge", "Carregar energia (segurar)", KEY_H], # #692: só valem com poder no corpo
+	["forms", "Roda de formas (segurar)", KEY_N], ["descend", "Descer no voo (segurar)", KEY_Y],
+	["mind", "Entrar na mente de quem possui", KEY_M], # #207
 ]
+const LATER: Array[String] = ["power", "charge", "forms", "descend"] ## ações que chegaram depois de haver teclas guardadas: cedem a delas
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.
 const RESERVED := {
 	KEY_ESCAPE: "o menu", KEY_F1: "a ajuda", KEY_F10: "o menu", KEY_TAB: "a mochila", KEY_ENTER: "a confirmação",
@@ -120,6 +124,7 @@ static func sanitize(bindings: Dictionary) -> Dictionary:
 		var keycode := int(bindings[id])
 		if base.has(id) and keycode != KEY_NONE and not RESERVED.has(keycode):
 			full[id] = keycode
+	_give_way(full)
 	for _round in ACTIONS.size(): # tecla repetida: as trocadas que caem nela voltam ao padrão, até não sobrar repetida
 		var owners := {}
 		for id in full:
@@ -139,12 +144,25 @@ static func sanitize(bindings: Dictionary) -> Dictionary:
 	return out
 
 
+## #692: quem já usava a tecla de uma ação nova fica com ela; a nova vai para uma tecla livre (quase sempre a que a outra ação deixou), e a
+## troca aparece nas Opções. K, L, M e P são do minimapa, da lista, da mente (ou do som) e da planta.
+static func _give_way(full: Dictionary) -> void:
+	for id in LATER:
+		if full[id] != _default_map()[id] or full.values().count(full[id]) < 2:
+			continue
+		for keycode in range(KEY_A, KEY_Z + 1) + [KEY_COMMA, KEY_PERIOD, KEY_SEMICOLON, KEY_APOSTROPHE]:
+			if not full.values().has(keycode) and not keycode in [KEY_K, KEY_L, KEY_M, KEY_P]:
+				full[id] = keycode
+				break
+
+
 ## Troca a tecla de `id` em `bindings` (as trocas guardadas). Devolve {ok, bindings, message, swapped}: tecla reservada é
 ## recusada (e diz o que ela faz); tecla de outra ação troca as duas (nenhuma fica sem tecla) e diz isso.
 static func assign(bindings: Dictionary, id: String, keycode: int) -> Dictionary:
 	var full := defaults()
-	for k in sanitize(bindings):
-		full[k] = int(bindings[k])
+	var kept := sanitize(bindings)
+	for k in kept:
+		full[k] = int(kept[k])
 	if not full.has(id) or keycode == KEY_NONE:
 		return {"ok": false, "bindings": bindings, "message": "", "swapped": ""}
 	if RESERVED.has(keycode):
