@@ -26,6 +26,10 @@ public sealed record NpcVisual(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public NpcObservable? Observable { get; init; }
 
+    /// <summary>ADR-0073: o uso de poder visível (forma, energia, carga e disparos em curso); omitido em quem não porta poder.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PowerVisual? Power { get; init; }
+
     /// <summary>AD-170: tick em que a ação atual começou, o alvo dela e a intenção (o que foi fazer e onde). AD-172: a projeção
     /// sempre preenche; no delta de um NPC já conhecido vem omitido (com alvo e intenção) quando os quatro não mudaram.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -87,6 +91,9 @@ public sealed record BuildingVisual(
     /// <summary>AD-184: obra em curso neste lote (canteiro): o prédio ainda não existe, ninguém mora nem trabalha nele. Nulo = pronto.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Simulation.Cities.Works.WorkView? Work { get; init; }
+    /// <summary>ADR-0073: quanto da estrutura está destruído, em milésimos (0 = inteiro, e o campo não vai).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int DamagePm { get; init; }
 }
 public sealed record ProcessVisual(
     long Id, string Kind, long TargetId, double Progress, string DescriptorKey,

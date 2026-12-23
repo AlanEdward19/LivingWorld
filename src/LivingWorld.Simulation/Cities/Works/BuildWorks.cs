@@ -71,6 +71,7 @@ public static class BuildWorks
         ground.Lodgers.RemoveAll(id => world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } h
             || h.Dwelling is not { } d || !SharesDwelling(world, h, d));
         if (rules.HouseIsWork) StartHouses(world, ctx);
+        if (world.Extraordinary.Enabled) RepairWorks.Start(world, ctx); // ADR-0073: só poder danifica prédio
         ReturnFromLeave(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
@@ -116,6 +117,7 @@ public static class BuildWorks
     internal static string TypeOf(BuildWork work) => work.Kind switch
     {
         BuildKind.House => "casa",
+        BuildKind.Repair => "reparo",
         BuildKind.Well => "poco",
         BuildKind.Fountain => "chafariz",
         _ => "oficina",
@@ -123,6 +125,8 @@ public static class BuildWorks
 
     private static bool OwnerGone(WorldState world, BuildWork work)
     {
+        if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
+            return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (work.ByCity) return false; // #194: a cidade encomenda
         return world.FindHousehold(new HouseholdId(work.Household)) is not { } home || !CanOrder(world, home);
@@ -427,7 +431,7 @@ public static class BuildWorks
         long now = ctx.CurrentTick;
         var canteiro = new Building(world.NextBuildingIdAndAdvance(), city.Id, typeId, now, position, orientation, croftCells: croft, shape: shape) { UnderWork = id };
         world.AddBuilding(canteiro);
-        var work = new BuildWork
+        var work = Register(world, ctx, new BuildWork
         {
             Id = id,
             City = city.Id.Value,
@@ -443,10 +447,16 @@ public static class BuildWorks
             Spent = spent,
             StartTick = now,
             LastProgressTick = now,
-        };
+        }, payload);
+        return work;
+    }
+
+    /// <summary>Põe a obra na lista com o material dela, o evento de início e quem ajuda.</summary>
+    internal static BuildWork Register(WorldState world, TickContext ctx, BuildWork work, string payload)
+    {
         WorkMaterial.Plan(world, work); // AD-194
-        ground.Builds.Add(work);
-        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, id, work.City, TypeOf(work), work.X, work.Y, payload);
+        world.Ground!.Builds.Add(work);
+        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, work.Id, work.City, TypeOf(work), work.X, work.Y, payload);
         if (world.StreetRules.HelpersBuild) RefreshHelpers(world, work);
         SiteWork.Touch(world);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
@@ -629,14 +639,15 @@ public static class BuildWorks
             return;
         }
         if (world.FindBuilding(new BuildingId(work.Building)) is not { } building) return;
-        building.Complete(now);
+        if (work.Kind == BuildKind.Repair) RepairWorks.Finish(world, building, work);
+        else building.Complete(now);
         Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
         if (work.Kind == BuildKind.House)
         {
             if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
                 home.MoveIn(building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
         }
-        else LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
+        else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
         WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
             $"{building.Id.Value}|{work.HoursByCrew}|{work.HoursByHelpers}|{work.Paid}|{(now - work.StartTick) / world.Calendar.HoursPerDay}",
             cause: work.StartEventId);
