@@ -43,9 +43,9 @@ public static partial class PlayerInteractions
         }
 
         foreach (var (type, name, price, walk, list) in Objects.Groceries.StoreOffers(world, npc, nowMs)) // #349: a outra loja e a feira, abertas na chegada
-            uses.Add(new OfferUse($"{StorePrefix}{type}", $"Comprar: {name} ({price} a unidade, {walk} min a pé, lista: {list})", 0, null, false, list));
+            uses.Add(new OfferUse($"{StorePrefix}{type}", $"Comprar · {name} ({price} a unidade, {walk} min a pé, lista: {list})", 0, null, false, list));
         foreach (var (type, name, price, walk) in Objects.MealsOut.Offers(world, npc, nowMs))
-            uses.Add(new OfferUse($"{EatOutPrefix}{type}", $"Comer fora: {name} ({price} moedas, {walk} min a pé)", 0, null, false));
+            uses.Add(new OfferUse($"{EatOutPrefix}{type}", $"Comer fora · {name} ({price} moedas, {walk} min a pé)", 0, null, false));
         if (Objects.Illness.DoctorOf(world) is { } doctor) uses.Add(new OfferUse(DoctorVerb, $"Ir ao {doctor.Name} (consulta: {doctor.Fee})", 0, null, false));
         if (Objects.Shortfall.CanAsk(world, npc, nowMs)) uses.Add(new OfferUse(HelpVerb, "Pedir ajuda (ligar para a família ou um vizinho)", 0, null, false)); // #360: a mesma regra do NPC no aperto
         if (uses.Count > 0) offers.Add(Offer(ErrandsKind, household.Id.Value, "Sair", uses.Select(u => u.Id).ToList(), at, shelf) with { Uses = uses });

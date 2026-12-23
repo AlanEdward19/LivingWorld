@@ -173,10 +173,13 @@ func test_the_craving_errand_goes_straight_to_the_market_and_its_refusal_names_t
 ## #349: a feira, a outra loja e comer fora são idas do "Sair ▸" com o texto do motor, vão direto, e a recusa, o cartão e a conta da casa falam delas.
 func test_the_fair_the_other_store_and_eating_out_are_errands_with_the_engine_text() -> void:
 	var leave: Dictionary = PlayerHud.menu_entries([ERRANDS]).back()
-	var more := leave.merged({"uses": leave.uses + [{"id": "store:7", "name": "Comprar: Feira (2 a unidade, 2 min a pé, lista: 9)", "quantity": 9}, {"id": "eatout:8", "name": "Comer fora: Lanchonete (9 moedas, 7 min a pé)"}]}, true)
+	var more := leave.merged({"uses": leave.uses + [{"id": "store:7", "name": "Comprar · Feira (2 a unidade, 2 min a pé, lista: 9)", "quantity": 9}, {"id": "eatout:8", "name": "Comer fora · Lanchonete (9 moedas, 7 min a pé)"}]}, true)
 	var errands := PlayerHud.errand_entries(more)
 	eq(errands.map(func(e): return e.verb), ["market_menu", "doctor", "store:7", "eatout:8", "errands_root"], "as idas novas vão direto ao motor")
-	eq(errands[2].text, "Comprar: Feira (2 a unidade, 2 min a pé, lista: 9)", "o texto do motor")
+	eq(errands[2].text, "Comprar · Feira (2 a unidade, 2 min a pé, lista: 9)", "o texto do motor")
+	for line in errands.slice(0, 4): # na captura a roda dizia "50) · Ir ao Posto de saúde (consulta"
+		eq(PlayerFrame.prompt_text(line.text), line.text, "a nota entre parênteses não vira o alvo na roda")
+	eq(PlayerFrame.prompt_text("Caio: Conversar"), "Conversar · Caio", "o alvo do motor segue depois do verbo")
 	check(not errands[2].has("quantity"), "sem quantidade: o motor usa a lista da casa")
 	eq(PlayerHud.errand_refusal("store:7", "conflict: compras: a despensa está cheia"), "Não deu para ir às compras: a despensa está cheia.", "a recusa da loja")
 	eq(PlayerHud.errand_refusal("eatout:8", "conflict: fora: a refeição custa 9"), "Não deu para comer fora: a refeição custa 9.", "a recusa da refeição")
