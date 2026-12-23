@@ -216,3 +216,22 @@ func test_the_map_help_line_leaves_while_the_view_is_open() -> void:
 		view.step(Kit.DT)
 	check(app.help_label.visible, "e ela volta com o mapa")
 	await _drop(app)
+
+
+## Fechar o jogo solta a porta e o leitor: um guardava o outro, e os dois ficavam na memória depois da saída.
+func test_leaving_the_world_frees_the_gate() -> void:
+	var app = await _app()
+	var gate: WeakRef = weakref(app.cosmos)
+	var data: WeakRef = weakref(app.cosmos.data)
+	await _drop(app)
+	eq(gate.get_ref(), null, "a porta morreu")
+	eq(data.get_ref(), null, "e o leitor também")
+
+
+func test_the_view_speaks_the_name_of_the_saved_world() -> void:
+	var app = await _app()
+	app.transport.on("GET /worlds", {"status": 200, "body": [{"worldId": "a", "name": "Outro", "isCurrent": false}, {"worldId": "b", "name": "Vale Claro · 23/12/2026", "isCurrent": true}]})
+	await app.cosmos.open(1.0)
+	var host = app.cosmos.view.host
+	check(await wait_until(func() -> bool: return host.world_name() == "Vale Claro"), "sem a data que o servidor junta (%s)" % host.world_name())
+	await _drop(app)

@@ -76,7 +76,7 @@ func _ask(path: String) -> Dictionary:
 
 
 func _fill(box: Array, path: String) -> void:
-	box[0] = await fetch.call(path)
+	box[0] = await fetch.call(path) if fetch.is_valid() else {}
 
 
 ## O corpo da resposta de uma rota que pode não existir: a que não existe é perguntada uma vez só.
@@ -109,7 +109,7 @@ func open() -> bool:
 	var read := Read.new()
 	if raw != null and not closed:
 		universe = read.universe(raw)
-		read_tick = stamp.call()
+		read_tick = stamp.call() if stamp.is_valid() else 0.0
 	_note(read)
 	if not universe.is_empty():
 		var home := await system(universe.system)
@@ -368,6 +368,8 @@ func release_textures() -> void:
 
 func close() -> void:
 	closed = true
+	fetch = Callable() # quem abriu guarda este leitor, e a pergunta guardava quem abriu: um segurava o outro para sempre
+	stamp = Callable()
 	release_textures()
 	for task in _tasks.duplicate():
 		_tasks.erase(task)
