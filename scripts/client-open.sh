@@ -5,6 +5,7 @@
 #   --client  outro cliente (um worktree da main), para comparar; precisa do passo `opened`
 #   --max     sai 1 se a mediana até o título passar disto
 # Ao lado de cada abertura sai a de um projeto Godot VAZIO na mesma hora: é o piso, o que o motor gasta sozinho.
+# Alvo (mediana de 10, até o título): ociosa ≤ 2500 ms (a #546 partiu de 4500), carregada ≤ 4000 ms. Medido: client/godot/docs/desempenho-por-pr-3.md.
 # Precisa de janela (headless não desenha). Sem servidor: LW_API_URL aponta para uma porta fechada.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
