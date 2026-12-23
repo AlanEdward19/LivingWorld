@@ -18,6 +18,9 @@ const BACK := "back" ## do telhado à beira, de costas para a rua
 ## Medidas do boneco (u de 1,15 de altura).
 const CLEAR := 0.235 ## do eixo do corpo à parede: o peito e o joelho cabem
 const NEAR_EAVE := 0.35
+const HOLD := 0.2 ## por fora do beiral, o quanto acima do vão a mão alcança a beira
+const ARM := 0.24 ## até aqui o braço chega à parede sem o tronco se inclinar
+const BACK_LEN := 0.46 ## do quadril ao ombro
 const TALL := 1.22 ## dos pés ao alto do cabelo
 const FACE := 0.02 ## u: a moldura e a veneziana saem isto da parede; a mão pousa por cima
 const HIP := 0.33
@@ -41,7 +44,7 @@ const SHUFFLE := 0.12 ## u: o corpo ainda vai ao lugar do motor: passos curtos, 
 const TURN := 10.0 ## rad/s
 const FACING := 0.7 ## rad: já de frente para a parede o bastante para descer por ela
 const FALL := 4.0 ## u/s: o degrau entre a ponta do beiral e a água some nesta pressa
-const BESIDE := 0.20 ## u: mais perto que isto da platibanda o corpo já está por cima dela
+const BESIDE := 0.23 ## u: mais perto que isto da platibanda o corpo já está por cima dela
 const RAMP := 1.3 ## inclinação com que se vence o degrau da platibanda
 const ROUND := 0.07 ## u: o canto do caminho é arredondado neste tanto
 
@@ -131,7 +134,7 @@ func _wall(actor, here: Vector3, air: Dictionary, dt: float) -> void:
 		_back_off(faces, dt)
 		return
 	_aside = ASIDE * _size * smoothstep(0.25, 1.1, absf(angle_difference(actor.rotation.y if mode != WALL else yaw, faces)))
-	var want := clampf(Grid.units(air.height) / maxf(skin.top, 0.01), 0.0, 1.0) * _long()
+	var want := _perch(clampf(Grid.units(air.height) / maxf(skin.top, 0.01), 0.0, 1.0) * _long())
 	if mode != WALL:
 		yaw = actor.rotation.y
 		_s = want
@@ -189,6 +192,15 @@ func _long() -> float:
 	return maxf(legs.x + legs.y + legs.z, 0.01)
 
 
+## Ninguém para no vão embaixo do beiral, onde a mão não alcança nem a parede nem a beira: ou ainda está na parede, ou já segura a beira por fora.
+func _perch(want: float) -> float:
+	var legs := _legs()
+	var outside := minf(legs.x + legs.y + HOLD * _size, _long())
+	if legs.y <= FACE or want <= legs.x or want >= outside:
+		return want
+	return legs.x if want < legs.x + minf(legs.x, legs.y * 0.5) else outside
+
+
 ## [distância à parede, altura] a `s` do começo do caminho.
 func _raw(s: float) -> Vector2:
 	var legs := _legs()
@@ -217,12 +229,28 @@ func _past(y: float) -> float:
 	for box: AABB in skin.fronts:
 		var half := Vector2(box.size.x, box.size.z) * 0.5
 		var to := Vector2(box.get_center().x, box.get_center().z) - _foot
-		var far := to.dot(_out) + absf(_out.x) * half.x + absf(_out.y) * half.y
+		var far := _far(box)
 		var beside := absf(to.dot(side)) - absf(side.x) * half.x - absf(side.y) * half.y - 0.3 * _size
 		var apart := maxf(maxf(box.position.y - y - TALL * _size, y - box.end.y), 0.0)
 		var k := (1.0 - smoothstep(0.0, NEAR, beside)) * (1.0 - smoothstep(0.0, NEAR, apart))
 		if far > 0.0 and k > 0.0:
 			out = maxf(out, lerpf(CLEAR * _size, far + 0.17 * _size, k))
+	return out
+
+
+## Quanto a peça da fachada sai da parede.
+func _far(box: AABB) -> float:
+	return (Vector2(box.get_center().x, box.get_center().z) - _foot).dot(_out) + (absf(_out.x) * box.size.x + absf(_out.y) * box.size.z) * 0.5
+
+
+## O que há ali para a mão pousar por fora da parede: a peça da fachada naquele ponto (0 = a própria parede).
+func _front(p: Vector2, y: float) -> float:
+	var out := 0.0
+	var side := Vector2(-_out.y, _out.x)
+	for box: AABB in skin.fronts:
+		var half := (absf(side.x) * box.size.x + absf(side.y) * box.size.z) * 0.5
+		if absf((Vector2(box.get_center().x, box.get_center().z) - p).dot(side)) < half + 0.05 and y > box.position.y - 0.05 and y < box.end.y + 0.05:
+			out = maxf(out, _far(box))
 	return out
 
 
@@ -282,7 +310,7 @@ func _tread(p: Vector3, otherwise: float) -> float:
 		return otherwise
 	if skin.stepped: # a platibanda é um degrau: o corpo sobe e desce dela em rampa, e os pés acham cada um o seu
 		for dir in Hull.DIRS:
-			for k in [0.1, BESIDE, 0.26, 0.32]:
+			for k in [0.1, BESIDE, 0.29, 0.35]:
 				var beside := Hull.surface(skin, p.x + dir.x * k, p.z + dir.y * k)
 				if not is_nan(beside):
 					y = maxf(y, beside - maxf(k - BESIDE, 0.0) * RAMP)
@@ -326,9 +354,9 @@ func rise(local: Vector3) -> float:
 	return 0.0 if is_nan(y) else clampf((y - at.y + (_off.y if mode == ROOF else 0.0)) / _size, -Pose.MAX_STEP, UPHILL)
 
 
-## Quanto um ponto do boneco (grossura `thick`) tem de andar para não estar dentro da casa (u do boneco).
-func push(p: Vector3, thick: float) -> Vector3:
-	return _basis.inverse() * Hull.push(skin, at + _basis * p * _size, thick * _size, _foot, _out) / _size
+## Quanto um ponto do boneco (grossura `thick`) tem de andar para não estar dentro da casa (u do boneco); `back` = dele ao lugar em que estava.
+func push(p: Vector3, thick: float, back: Vector3) -> Vector3:
+	return _basis.inverse() * Hull.push(skin, at + _basis * p * _size, thick * _size, _basis * back * _size) / _size
 
 
 ## Vai do ponto desenhado ao do motor sem ele andar: de costas para a beira ou acabando de passá-la?
@@ -387,14 +415,21 @@ func goal(t: float) -> Dictionary:
 	if at.y + TALL * _size > _lip.under and _lip.reach > FACE: # por baixo do beiral, a caminho de fora: encolhe o que a cabeça passaria dele
 		var under := 1.0 - smoothstep(_lip.reach + 0.08 * _size, _lip.reach + 0.18 * _size, _depth())
 		out.hip.y -= minf((at.y + TALL * _size - _lip.under) / _size, 0.16) * under
+	var far := 0.0
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var hand := _reach(i, 0.0, side, HAND)
+		far = maxf(far, hand.z)
 		out.hands.append(hand if hand.y > 0.3 else Vector3(side * 0.30, 0.56, 0.12)) # a beira já ficou para baixo: solta e equilibra
 		var foot := _reach(i, 0.5, side, FOOT)
 		out.feet.append(foot)
 		var flat: bool = at.y + foot.y * _size > _lip.top
 		out.soles.append((Basis() if flat else Basis(Vector3.BACK, -side * 0.45) * Basis(Vector3.RIGHT, -1.35)).get_rotation_quaternion())
+	if far > ARM: # a parede ficou longe (o corpo passa por fora de um toldo): o tronco se debruça até a mão chegar
+		var lean := asin(clampf((far - ARM) / BACK_LEN, 0.0, 0.7))
+		out.body.x = maxf(out.body.x, lean)
+		for i in 2:
+			out.hands[i].y -= BACK_LEN * (1.0 - cos(lean))
 	return out
 
 
@@ -404,14 +439,17 @@ func _reach(i: int, late: float, side: float, rest: Vector3) -> Vector3:
 	var p := Vector3(side * rest.x + _way.x * path.x, rest.y + _way.y * path.x, 0.0)
 	var y := at.y + p.y * _size
 	var body := _depth()
-	if rest.y > 0.5 and y < _lip.under and _lip.reach > FACE: # a caminho de fora do beiral a parede fica longe: a mão passa a segurar a beira
-		y = lerpf(y, (_lip.under + _lip.top) * 0.5, smoothstep(0.0, _lip.reach * 0.6, _s - _legs().x))
+	var legs := _legs()
+	if rest.y > 0.5 and y < _lip.under and _lip.reach > FACE and _s > legs.x + legs.y * 0.4: # a caminho de fora do beiral a parede fica longe: a mão segura a beira
+		y = (_lip.under + _lip.top) * 0.5
 		p.y = (y - at.y) / _size
 	if y > _lip.top - 0.02: # por cima da beira: apoia no telhado
 		var inside: float = _lip.reach - ON_TOP
 		var on := Hull.surface(skin, _foot.x + _out.x * inside, _foot.y + _out.y * inside)
 		return Vector3(p.x, ((_lip.top if is_nan(on) else on) - at.y) / _size + rest.z + path.y, (body - inside) / _size)
 	var face: float = _lip.reach * smoothstep(_lip.under - 0.14, _lip.under, y) if _lip.reach > FACE else 0.0
+	var spot := at + _basis * Vector3(p.x, 0, 0) * _size
+	face = maxf(face, _front(Vector2(spot.x, spot.z), y))
 	p.z = (body - face - FACE) / _size - rest.z - path.y
 	if p.z > HANG and rest.y < 0.5: # as pernas pendem enquanto o corpo passa por fora do beiral
 		p.z = 0.03

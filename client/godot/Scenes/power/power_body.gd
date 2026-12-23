@@ -358,6 +358,8 @@ func apply(dt: float) -> void:
 		a.rotation.y = climb.yaw
 	if climb != null:
 		climb.turned(a.basis)
+		if _ends.is_empty() and _rigged(): # começou agora: o membro parte de onde a pose de sempre o tem
+			_ends = [0, 1, 2, 3].map(func(n: int) -> Vector3: return _read_end(n))
 	if pose != "" or not _now.is_empty():
 		_pose(dt)
 	elif lift > 0.0 or carry != Vector3.ZERO:
@@ -385,13 +387,17 @@ func _raise(by: float) -> void: # o corpo inteiro sobe, na pose em que está
 
 
 const SHOE: Array[Vector3] = [Vector3(0, 0, 0.12), Vector3(0, 0, -0.03), Vector3(-0.036, -0.012, 0.0), Vector3(0.036, -0.012, 0.0), Vector3(-0.03, -0.012, 0.09), Vector3(0.03, -0.012, 0.09)]
-const STEADY := 0.13 ## u por quadro (a 60 por segundo): a mão e o pé não andam mais que isto em volta do corpo quando a pose troca
+const STEADY := 0.09 ## u por quadro (a 60 por segundo): a mão e o pé não andam mais que isto em volta do corpo quando a pose troca
+const LEG_AT: Array = [[-0.5, 0.06], [0.0, 0.06], [0.35, 0.055], [0.65, 0.045]] ## o que da perna não entra na casa: [onde (-1 raiz, 0 junta, 1 ponta), grossura]
+const ARM_AT: Array = [[0.0, 0.055], [0.5, 0.05], [0.9, 0.035]]
+const PALM_AT: Array = [[Vector3.ZERO, 0.035], [Vector3(0, -0.04, 0), 0.024], [Vector3(0, -0.085, 0), 0.01]]
 
 var _ends: Array = [] ## #953: onde os dois pés e as duas mãos ficaram no quadro anterior, vistos do corpo; vazio em quem não escala
+var _loose := 0.0 ## s desde que largou a casa: o limite do passo do membro afrouxa até sumir
 
 
-## #953: com a pose posta, o membro que trocou de alvo vai até ele sem pular, e o que ainda entraria na casa sai dela: a ponta anda o que falta e a
-## junta dobra de novo; a barra da saia sobe.
+## #953: com a pose posta, o que entraria na casa sai dela (a junta gira para fora, e só depois a ponta anda) e o membro que trocou de alvo vai até ele
+## sem pular; a barra da saia sobe.
 func _clear_house(dt: float) -> void:
 	if not _rigged() or pose in Poses.AIRBORNE:
 		_ends = []
@@ -399,87 +405,93 @@ func _clear_house(dt: float) -> void:
 	var rig = _actor._rig
 	var off: Vector3 = Vector3(0, lift, 0) + _actor.basis.inverse() * carry
 	var held: bool = climb != null and climb.mode != ""
+	_loose = 0.0 if held else _loose + dt
+	var most := STEADY * clampf(dt * 60.0, 0.5, 3.0) * (1.0 + 12.0 * _loose)
 	var was := _ends
-	var most := STEADY * clampf(dt * 60.0, 0.5, 3.0)
+	var body: Transform3D = _actor._body.transform
+	var tips: Array = SHOE.map(func(p: Vector3) -> Array: return [p, 0.014])
 	var late := false
 	_ends = []
-	for i in 2:
-		var leg: Node3D = _actor._legs[i]
-		var sole: Basis = leg.basis * rig._knees[i].basis * rig._ankles[i].basis
-		for n in 6:
-			var knee: Vector3 = leg.position + leg.basis * Vector3(0, -Pose.THIGH, 0)
-			var foot: Vector3 = knee + leg.basis * rig._knees[i].basis * Vector3(0, -Pose.SHIN, 0)
-			var need := Vector3.ZERO
-			if n == 0:
-				need = _steady(was, i, foot - off, most)
-				late = late or need != Vector3.ZERO
-			elif held:
-				var points: Array = [[leg.position.lerp(knee, 0.5), 0.06], [knee, 0.06], [knee.lerp(foot, 0.35), 0.055], [knee.lerp(foot, 0.65), 0.045]]
-				for p in SHOE:
-					points.append([foot + sole * p, 0.014])
-				need = _worst(points, off)
-			if n > 0 and need.length() < 0.003:
-				break
-			if need == Vector3.ZERO:
-				continue
-			var sol := Pose.solve_limb(foot + need - leg.position, Pose.THIGH, Pose.SHIN, (knee - leg.position.lerp(foot, 0.5)).normalized() + need)
-			leg.basis = sol.basis
-			rig._knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
-		rig._ankles[i].basis = (leg.basis * rig._knees[i].basis).inverse() * sole
-		_ends.append(leg.position + leg.basis * (Vector3(0, -Pose.THIGH, 0) + rig._knees[i].basis * Vector3(0, -Pose.SHIN, 0)) - off)
-	if _clear_arms(rig, off, was, most, held):
-		late = true
+	for n in 4:
+		var i := n % 2
+		var arm := n > 1
+		var limb := {"frame": body if arm else Transform3D(), "node": _actor._arms[i] if arm else _actor._legs[i], "joint": rig._elbows[i] if arm else rig._knees[i],
+			"upper": Pose.UPPER_ARM if arm else Pose.THIGH, "lower": Pose.FOREARM if arm else Pose.SHIN, "tips": PALM_AT if arm else tips, "bones": ARM_AT if arm else LEG_AT, "off": off}
+		var tip: Node3D = rig._hands[i] if arm else rig._ankles[i]
+		var frame: Basis = (limb.frame as Transform3D).basis
+		var turn: Basis = frame * limb.node.basis * limb.joint.basis * tip.basis
+		limb["turn"] = turn
+		var end := _end_of(limb)
+		var last: Vector3 = was[n] if n < was.size() else end
+		if held:
+			end = _free(limb, end, last)
+		if end.distance_to(last) > most:
+			late = true
+			end = last + (end - last).limit_length(most)
+			_bend(limb, end, _pole(limb))
+			end = _free(limb, end, last) if held else end
+		tip.basis = (frame * limb.node.basis * limb.joint.basis).inverse() * turn
+		_ends.append(_end_of(limb))
 	if held and rig._hem.visible:
 		_clear_hem(rig, off)
 	if climb == null and not late: # tudo já no lugar da pose de sempre
 		_ends = []
 
 
-## O que falta para o membro `n` não andar mais que `most` desde o quadro anterior.
-static func _steady(was: Array, n: int, now: Vector3, most: float) -> Vector3:
-	if n >= was.size():
-		return Vector3.ZERO
-	var step_: Vector3 = now - was[n]
-	return Vector3.ZERO if step_.length() <= most else step_.limit_length(most) - step_
+## A ponta do membro (tornozelo, punho) vista do corpo, sem a altura dele.
+func _end_of(limb: Dictionary) -> Vector3:
+	var node: Node3D = limb.node
+	var joint: Node3D = limb.joint
+	return (limb.frame as Transform3D) * (node.position + node.basis * (Vector3(0, -limb.upper, 0) + joint.basis * Vector3(0, -limb.lower, 0))) - limb.off
+
+
+## Para onde a junta (joelho, cotovelo) aponta agora, no espaço do pai do membro.
+func _pole(limb: Dictionary) -> Vector3:
+	var node: Node3D = limb.node
+	var joint: Node3D = limb.joint
+	var knee: Vector3 = node.basis * Vector3(0, -limb.upper, 0)
+	var axis: Vector3 = (knee + node.basis * joint.basis * Vector3(0, -limb.lower, 0)).normalized()
+	var side: Vector3 = knee - axis * knee.dot(axis)
+	return side if side.length() > 0.005 else node.basis.z * 0.01
+
+
+func _bend(limb: Dictionary, end: Vector3, pole: Vector3) -> void:
+	var node: Node3D = limb.node
+	var to: Vector3 = (limb.frame as Transform3D).affine_inverse() * (end + limb.off) - node.position
+	var sol := Pose.solve_limb(to, limb.upper, limb.lower, pole)
+	node.basis = sol.basis
+	limb.joint.basis = Basis(Vector3.RIGHT, float(sol.flex))
+
+
+## Tira o membro da casa, de `end` para o lugar livre mais perto de `last`; devolve onde a ponta ficou.
+func _free(limb: Dictionary, end: Vector3, last: Vector3) -> Vector3:
+	var node: Node3D = limb.node
+	var frame: Transform3D = limb.frame
+	for n in 7:
+		var now := _end_of(limb)
+		var back := last - now
+		var tips: Array = (limb.tips as Array).map(func(t: Array) -> Array: return [now + (limb.turn as Basis) * (t[0] as Vector3), t[1]])
+		var root: Vector3 = frame * node.position - limb.off
+		var knee: Vector3 = frame * (node.position + node.basis * Vector3(0, -limb.upper, 0)) - limb.off
+		var bones: Array = (limb.bones as Array).map(func(b: Array) -> Array: return [knee.lerp(now, b[0]) if b[0] >= 0.0 else knee.lerp(root, -b[0]), b[1]])
+		var need := _worst(tips, back)
+		var bent := _worst(bones, back)
+		if maxf(need.length(), bent.length()) < 0.001:
+			break
+		if n > 2: # girar a junta não bastou: a ponta anda também
+			need += bent * 0.7
+		_bend(limb, now + need, _pole(limb) + frame.basis.inverse() * bent * 1.5)
+	return _end_of(limb)
 
 
 ## O maior dos deslocamentos de que os pontos ([ponto, grossura]) precisam.
-func _worst(points: Array, off: Vector3) -> Vector3:
+func _worst(points: Array, back: Vector3 = Vector3.ZERO) -> Vector3:
 	var worst := Vector3.ZERO
 	for point in points:
-		var need: Vector3 = climb.push(point[0] - off, point[1])
+		var need: Vector3 = climb.push(point[0], point[1], back)
 		if need.length_squared() > worst.length_squared():
 			worst = need
 	return worst
-
-
-func _clear_arms(rig, off: Vector3, was: Array, most: float, held: bool) -> bool:
-	var body: Transform3D = _actor._body.transform
-	var inverse: Basis = body.basis.inverse()
-	var late := false
-	for i in 2:
-		var arm: Node3D = _actor._arms[i]
-		var palm: Basis = body.basis * arm.basis * rig._elbows[i].basis * rig._hands[i].basis
-		for n in 6:
-			var elbow: Vector3 = arm.position + arm.basis * Vector3(0, -Pose.UPPER_ARM, 0)
-			var wrist: Vector3 = elbow + arm.basis * rig._elbows[i].basis * Vector3(0, -Pose.FOREARM, 0)
-			var tip: Vector3 = body * wrist
-			var need := Vector3.ZERO
-			if n == 0:
-				need = _steady(was, 2 + i, tip - off, most)
-				late = late or need != Vector3.ZERO
-			elif held:
-				need = _worst([[body * elbow, 0.055], [body * elbow.lerp(wrist, 0.5), 0.05], [tip, 0.035], [tip + palm * Vector3(0, -0.04, 0), 0.024], [tip + palm * Vector3(0, -0.085, 0), 0.01]], off)
-			if n > 0 and need.length() < 0.003:
-				break
-			if need == Vector3.ZERO:
-				continue
-			var sol := Pose.solve_limb(wrist + inverse * need - arm.position, Pose.UPPER_ARM, Pose.FOREARM, (elbow - arm.position.lerp(wrist, 0.5)).normalized() * 0.3 + (inverse * need * 4.0 if n > 0 else Vector3.ZERO))
-			arm.basis = sol.basis
-			rig._elbows[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
-		rig._hands[i].basis = (body.basis * arm.basis * rig._elbows[i].basis).inverse() * palm
-		_ends.append(body * (arm.position + arm.basis * (Vector3(0, -Pose.UPPER_ARM, 0) + rig._elbows[i].basis * Vector3(0, -Pose.FOREARM, 0))) - off)
-	return late
 
 
 func _clear_hem(rig, off: Vector3) -> void:
@@ -491,8 +503,8 @@ func _clear_hem(rig, off: Vector3) -> void:
 		var points: Array = []
 		for k in 8:
 			var around: Vector2 = Vector2.from_angle(TAU * k / 8.0) * rig._hem_r
-			points.append([body * (rig._hem.transform * Vector3(around.x, -rig._hem_len, around.y * 0.8)), 0.01])
-		if _worst(points, off).length() < 0.012:
+			points.append([body * (rig._hem.transform * Vector3(around.x, -rig._hem_len, around.y * 0.8)) - off, 0.01])
+		if _worst(points).length() < 0.012:
 			break
 	rig._hem_free = Vector3.ZERO # a pose de sempre refaz a dela
 
@@ -558,6 +570,15 @@ func _goal(name: String, t: float, turning: float) -> Dictionary:
 
 
 ## O que o corpo desenha agora, em alvos (para sair dele e voltar a ele sem estalo).
+func _read_end(n: int) -> Vector3:
+	var rig = _actor._rig
+	var arm := n > 1
+	var node: Node3D = _actor._arms[n % 2] if arm else _actor._legs[n % 2]
+	var joint: Node3D = rig._elbows[n % 2] if arm else rig._knees[n % 2]
+	var end: Vector3 = node.transform * (Vector3(0, -(Pose.UPPER_ARM if arm else Pose.THIGH), 0) + joint.basis * Vector3(0, -(Pose.FOREARM if arm else Pose.SHIN), 0))
+	return _actor._body.transform * end if arm else end
+
+
 func _read() -> Dictionary:
 	var a = _actor
 	var body: Transform3D = a._body.transform

@@ -133,12 +133,14 @@ func _whole_climb(form: String, floors: int) -> void:
 			var limbs: Array = [] # as mãos e os pés, vistos do corpo
 			for node in actor._rig._hands + actor._rig._ankles:
 				limbs.append(actor.basis.inverse() * (node.global_position - at))
+			for node in actor._rig._elbows + actor._rig._knees: # e as juntas
+				limbs.append(actor.basis.inverse() * (node.global_position - at))
 			if r.limbs.size() == limbs.size():
 				for n in limbs.size():
 					var far: float = limbs[n].distance_to(r.limbs[n])
 					if far > r.flick:
 						r.flick = far
-						r.flick_at = "%s, %s %d, quadro %d" % [["mão esquerda", "mão direita", "pé esquerdo", "pé direito"][n], name, k, i]
+						r.flick_at = "%s, %s %d, quadro %d" % [["mão esquerda", "mão direita", "pé esquerdo", "pé direito", "cotovelo esquerdo", "cotovelo direito", "joelho esquerdo", "joelho direito"][n], name, k, i]
 					if trace and far > FLICK_U:
 						print("pula: %s %d %s | %s %d q%d | membro %d %.3f | pose %s" % [form, floors, wall[1], name, k, i, n, far, actor.power.pose])
 			r.limbs = limbs
@@ -149,6 +151,11 @@ func _whole_climb(form: String, floors: int) -> void:
 				if deep[0] > r.deep:
 					r.deep = deep[0]
 					r.deep_at = "%s, %s %d, quadro %d" % [deep[1], name, k, i]
+			if trace and name == "agarrado" and i == 50:
+				var c = actor.power.climb
+				print("agarrado: %s %d %s | mãos %s | s %.2f de %.2f trechos %s beira %s | do eixo à parede %.2f | altura %.2f | frentes %s" % [form, floors, wall[1],
+					actor._rig._hands.map(func(h: Node3D) -> float: return _to_house(skin, h.global_position, wall[1])), c._s, c._long(), c._legs(), c._lip, c._depth(), c.at.y,
+					skin.fronts.filter(func(box: AABB) -> bool: return Vector2(box.get_center().x, box.get_center().z).distance_to(wall[0]) < 1.0)])
 			if name == "agarrado" and i > 30: # parado a meia altura: as mãos na parede
 				r.held += 1
 				for node in actor._rig._hands:

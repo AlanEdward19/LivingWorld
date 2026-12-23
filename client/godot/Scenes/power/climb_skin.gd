@@ -8,7 +8,6 @@ const Room := preload("res://Scenes/power/power_room.gd")
 const DIRS: Array[Vector2] = [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]
 const LEVELS := 6 ## fatias do telhado para a câmera (`slabs`)
 const FLAT := 0.999
-const DEEP := 0.35 ## u: até onde um membro entra na parede e ainda sai por fora
 
 
 ## {cells, strips, base (alto da parede desenhada), top (alto da parede no motor), tiles, stacks (o que sai do telhado: chaminé, torre), fronts (o
@@ -123,36 +122,57 @@ static func slope(skin: Dictionary, x: float, z: float) -> Vector2:
 	return Vector2(0.0 if is_nan(a) or is_nan(b) else (b - a) / (STEP * 2.0), 0.0 if is_nan(c) or is_nan(d) else (d - c) / (STEP * 2.0))
 
 
-## Quanto um ponto de grossura `r` tem de andar para sair da casa: para fora da parede em `foot` (rumo `out`) ou para cima do telhado, o que for menos.
-static func push(skin: Dictionary, q: Vector3, r: float, foot: Vector2, out: Vector2) -> Vector3:
-	var d := (Vector2(q.x, q.z) - foot).dot(out) if out != Vector2.ZERO else -INF
-	var up := 0.0
-	var side := 0.0
+## Quanto um ponto de grossura `r` tem de andar para sair da casa: para um lado, por cima ou, no beiral, por baixo. Das saídas vale a que o deixa mais
+## perto de onde estava (`back`, do ponto ao lugar anterior dele; zero = a mais curta): sem isto o pé trocaria de lado do beiral de um quadro para o outro.
+static func push(skin: Dictionary, q: Vector3, r: float, back: Vector3 = Vector3.ZERO) -> Vector3:
+	var worst := Vector3.ZERO
+	var ground := surface(skin, q.x, q.z)
+	var over := false
+	for strip: Rect2 in skin.strips: # a casa, da rua ao telhado
+		if not strip.grow(r).has_point(Vector2(q.x, q.z)):
+			continue
+		over = over or strip.has_point(Vector2(q.x, q.z))
+		var solid := AABB(Vector3(strip.position.x, -1.0, strip.position.y), Vector3(strip.size.x, 1.0 + (skin.base if is_nan(ground) or not strip.has_point(Vector2(q.x, q.z)) else ground), strip.size.y))
+		worst = _longer(worst, _leave(solid, q, r, 0.0, false, back))
 	for tile: Dictionary in skin.tiles:
 		var box: AABB = tile.box
-		var x := clampf(q.x, box.position.x, box.end.x)
-		var z := clampf(q.z, box.position.z, box.end.z)
-		if Vector2(q.x - x, q.z - z).length() >= r:
+		if Vector2(q.x - clampf(q.x, box.position.x, box.end.x), q.z - clampf(q.z, box.position.z, box.end.z)).length() >= r:
 			continue
-		var top := surface(skin, x, z)
-		var under := _low(tile.downs, x, z) if not tile.downs.is_empty() else box.position.y
-		var thick := r * sqrt(1.0 + slope(skin, x, z).length_squared())
-		if q.y >= top + thick or q.y <= under - r:
+		if is_nan(tile.slab):
+			var x := clampf(q.x, box.position.x, box.end.x)
+			var z := clampf(q.z, box.position.z, box.end.z)
+			var under := _low(tile.downs, x, z) if not tile.downs.is_empty() else box.position.y
+			var top := maxf(surface(skin, x, z), under)
+			var here := AABB(Vector3(box.position.x, under, box.position.z), Vector3(box.size.x, top - under, box.size.z))
+			worst = _longer(worst, _leave(here, q, r, r * (sqrt(1.0 + slope(skin, x, z).length_squared()) - 1.0), not over, back))
 			continue
-		up = maxf(up, top + thick - q.y)
-		var edge := (Vector2(box.end.x if out.x > 0.0 else box.position.x, box.end.z if out.y > 0.0 else box.position.z) - foot) * out.abs()
-		side = maxf(side, edge.length() + r - d)
-	if d < r and d > -DEEP: # mais para dentro que isto já é o telhado quem responde
-		var top := surface(skin, foot.x - out.x * 0.03 if absf(out.x) > 0.5 else q.x, foot.y - out.y * 0.03 if absf(out.y) > 0.5 else q.z)
-		if is_nan(top):
-			top = skin.base
-		if q.y < top:
-			side = maxf(side, r - d)
-			if up == 0.0:
-				up = top + r - q.y
-	if up <= 0.0 and side <= 0.0:
+		worst = _longer(worst, _leave(AABB(box.position, Vector3(box.size.x, tile.slab - box.position.y, box.size.z)), q, r, 0.0, not over, back))
+		if tile.rim > 0.0 and q.y < box.end.y + r: # a platibanda: quatro muretas em volta da laje
+			var rim: float = tile.rim
+			for edge: AABB in [AABB(box.position, Vector3(rim, box.size.y, box.size.z)), AABB(Vector3(box.end.x - rim, box.position.y, box.position.z), Vector3(rim, box.size.y, box.size.z)),
+					AABB(box.position, Vector3(box.size.x, box.size.y, rim)), AABB(Vector3(box.position.x, box.position.y, box.end.z - rim), Vector3(box.size.x, box.size.y, rim))]:
+				worst = _longer(worst, _leave(edge, q, r, 0.0, not over, back))
+	return worst
+
+
+static func _longer(a: Vector3, b: Vector3) -> Vector3:
+	return b if b.length_squared() > a.length_squared() else a
+
+
+## A saída da caixa: a que acaba mais perto de `back`. `extra` = o que a inclinação pede a mais por cima; `below` = pode sair por baixo.
+static func _leave(box: AABB, q: Vector3, r: float, extra: float, below: bool, back: Vector3) -> Vector3:
+	var low := box.position - Vector3(r, r, r)
+	var high := box.end + Vector3(r, r + extra, r)
+	if q.x <= low.x or q.x >= high.x or q.y <= low.y or q.y >= high.y or q.z <= low.z or q.z >= high.z:
 		return Vector3.ZERO
-	return Vector3(out.x, 0, out.y) * side if side < up else Vector3(0, up, 0)
+	var best := Vector3(0, high.y - q.y, 0)
+	var ways: Array[Vector3] = [Vector3(low.x - q.x, 0, 0), Vector3(high.x - q.x, 0, 0), Vector3(0, 0, low.z - q.z), Vector3(0, 0, high.z - q.z)]
+	if below:
+		ways.append(Vector3(0, low.y - q.y, 0))
+	for way in ways:
+		if way.distance_squared_to(back) < best.distance_squared_to(back):
+			best = way
+	return best
 
 
 ## A ponta do beiral por fora do ponto `at` da parede, no rumo `out`: {reach (quanto passa da parede), top, under}. Sem telhado por cima, o alto da parede.
