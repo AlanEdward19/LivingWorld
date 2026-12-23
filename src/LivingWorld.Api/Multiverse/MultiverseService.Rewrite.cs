@@ -10,8 +10,9 @@ public sealed partial class MultiverseService
     /// guarda na ficha dela quem mandou, quando e qual fato. Na linha nova o fato ainda não aconteceu, e nada garante que aconteça.</summary>
     public Outcome<RewriteResponse> Rewrite(FactId factId, string actor, string? name, bool enter)
     {
-        lock (_doors) // ninguém troca o mundo aberto entre achar o fato e abrir a linha
+        lock (_doors)
         {
+            using var hold = Hold(waits: enter); // nem o menu de mundos salvos troca o mundo aberto entre achar o fato e abrir a linha
             FactRewrite rewrite;
             lock (_library.Gate)
             {

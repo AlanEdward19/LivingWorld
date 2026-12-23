@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Admin;
+using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
@@ -96,6 +97,26 @@ public class FactRewriteTests
         Assert.Equal(409, host.Service.Rewrite(first.Id, "ana", null, false).Status);
         Assert.Single(host.Service.Universes());
         Assert.Empty(host.Service.Rewrites());
+    }
+
+    /// <summary>O menu de mundos salvos não troca o mundo aberto enquanto o fato é procurado: a linha nasceria do mundo errado.</summary>
+    [Fact]
+    public async Task Another_save_cannot_be_opened_between_finding_the_fact_and_opening_the_line()
+    {
+        using var host = new MultiverseHost();
+        host.Live(3, wait: true);
+        var fact = Remember(host.World);
+        host.Live(1, wait: true);
+        var mother = host.Library.CurrentId;
+        var other = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!.Id;
+        Task<Outcome<RewriteResponse>> rewriting;
+        lock (host.Library.Gate)
+        {
+            rewriting = Task.Factory.StartNew(() => host.Service.Rewrite(fact.Id, "ana", null, enter: false), TaskCreationOptions.LongRunning);
+            Assert.True(SpinWait.SpinUntil(() => host.Library.Moving!() is not null, TimeSpan.FromSeconds(10)), "a troca de mundo não está presa");
+            Assert.Throws<WorldBusyException>(() => host.Library.Load(other, host.Host, host.Simulation, host.ClockFor));
+        }
+        Assert.Equal(mother, (await rewriting).Value!.Universe.ParentId);
     }
 
     [Fact]
