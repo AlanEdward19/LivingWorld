@@ -141,8 +141,7 @@ public static partial class SocialInteractions
                         if (PlayerGround.BuildingIdAt(world, cell) != inside) continue;
                     }
                     // #525 (custo): sem casa nem mercado na célula e fora do largo da cidade de quem parte (a de quem está ao alcance é a mesma), só o fim de um passeio serve
-                    bool outingOnly = places is not null && mode == Mode.Waiting && cell != square && !world.MayBeHomeAt(cell)
-                        && !(places.NearestTo(cell) is { } market && market.Location == cell);
+                    bool outingOnly = places is not null && mode == Mode.Waiting && cell != square && !world.MayBeHomeAt(cell) && !places.IsMarketAt(cell);
                     for (int i = 0; i < bucket.Count; i++)
                     {
                         var o = bucket[i];

@@ -106,9 +106,10 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     }
 
     /// <summary>Quantos NPCs vivos estão em cada célula do térreo (a pose dentro de prédio, em coordenadas do mundo).</summary>
-    private Dictionary<CellCoord, int> CrowdOnGround(WorldState world)
+    private Dictionary<CellCoord, int> CrowdOnGround(WorldState world) => CrowdOnGround(world, _crowd);
+
+    internal static Dictionary<CellCoord, int> CrowdOnGround(WorldState world, Dictionary<CellCoord, int> crowd)
     {
-        var crowd = _crowd;
         crowd.Clear();
         foreach (var group in world.AliveNpcIndex.InteriorGroups()) // #525 (custo): por prédio com gente, não por pessoa do mundo
         {

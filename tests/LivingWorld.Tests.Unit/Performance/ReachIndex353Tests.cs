@@ -122,6 +122,32 @@ public class ReachIndex353Tests
         }
     }
 
+    /// <summary>#525 (custo): a gente de cada célula do térreo, contada por prédio com gente, é a da volta por todas as pessoas do mundo.</summary>
+    [Theory]
+    [InlineData(60)]
+    [InlineData(300)]
+    public void Ground_crowd_by_building_is_the_one_of_the_whole_world(int population)
+    {
+        var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population);
+        var crowd = new Dictionary<LivingWorld.Domain.Geography.CellCoord, int> { [new(-7, -7)] = 9 }; // o resto da vez anterior não conta
+        int most = 0;
+        for (int h = 0; h < 48; h++)
+        {
+            clock.Tick(world);
+            var expected = new Dictionary<LivingWorld.Domain.Geography.CellCoord, int>();
+            foreach (var npc in world.Npcs)
+                if (npc is { IsAlive: true, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin })
+                {
+                    var at = new LivingWorld.Domain.Geography.CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
+                    expected[at] = expected.GetValueOrDefault(at) + 1;
+                }
+            LivingWorld.Simulation.Cities.BuildingOccupancySystem.CrowdOnGround(world, crowd);
+            Assert.Equal(expected.OrderBy(p => p.Key.Y).ThenBy(p => p.Key.X), crowd.OrderBy(p => p.Key.Y).ThenBy(p => p.Key.X));
+            most = Math.Max(most, expected.Count);
+        }
+        Assert.True(most > 10, $"quase ninguém dentro de prédio ({most} células): o teste não mediu nada");
+    }
+
     /// <summary>#525 (custo): a amostra de quem está por perto é a das menores (chave, id) da janela, na vila pequena (varre os vivos) e na grande (os blocos e só os ids da multidão).</summary>
     [Theory]
     [InlineData(60)]

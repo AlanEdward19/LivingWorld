@@ -68,7 +68,7 @@ public sealed partial class WorldState
     /// <summary>Põe a relação nova no índice do dono, liga-a ao carimbo dele e o avança (o conjunto de relações dele mudou).</summary>
     private void IndexRelationship(RelationshipKey key, Relationship relationship)
     {
-        if (!_relationshipsByFrom.TryGetValue(key.From, out var owned)) _relationshipsByFrom[key.From] = owned = new OwnedRelationships();
+        if (!_relationshipsByFrom.TryGetValue(key.From, out var owned)) _relationshipsByFrom[key.From] = owned = new OwnedRelationships(_relationshipVersionFloor);
         int at = FirstTarget(owned.Targets, key.To);
         owned.Targets.Insert(at, key.To);
         owned.Relations.Insert(at, relationship);
@@ -275,6 +275,7 @@ public sealed partial class WorldState
         if (_relationshipsByFrom.TryGetValue(id, out var mine))
             foreach (var to in mine.Targets.ToArray())
                 if (RemoveRelationship(new RelationshipKey(id, to))) removed++;
+        if (mine is not null) _relationshipVersionFloor = Math.Max(_relationshipVersionFloor, mine.Stamp.Version);
         _relationshipsByFrom.Remove(id); // #525: quem saiu do mundo não deixa dono vazio: o índice cresce com quem está, não com quem já viveu
 
         // Quem tinha relação com ele, em qualquer ordem: cada remoção só mexe no próprio par, e nenhuma tira dono do índice.

@@ -366,12 +366,15 @@ public sealed partial class WorldState
 
     /// <summary>As relações de um dono: os alvos em ordem de id, as relações (mesmo índice = mesma relação) e o carimbo de versão, que invalida só os caches dele. Sem relação, as listas
     /// ficam vazias e o carimbo segue contando.</summary>
-    private sealed class OwnedRelationships
+    private sealed class OwnedRelationships(long versionFloor)
     {
         public readonly List<NpcId> Targets = new(8);
         public readonly List<Relationship> Relations = new(8);
-        public readonly RelationshipAxesStamp Stamp = new();
+        public readonly RelationshipAxesStamp Stamp = new(versionFloor);
     }
+
+    // #525: a maior versão de um dono que já saiu do índice. O carimbo novo parte dela: quem volta do agregado com o mesmo id nunca repete uma versão que uma resposta guardada conhece. Só sobe
+    private long _relationshipVersionFloor;
 
     private readonly List<Npc> _npcs;
     private readonly Dictionary<NpcId, Npc> _npcById;
