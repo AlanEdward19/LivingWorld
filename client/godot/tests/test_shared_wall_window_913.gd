@@ -124,7 +124,7 @@ func test_a_neighbour_that_goes_or_comes_counts_the_next_time_the_house_opens() 
 ## retrato, antes de os prédios da rua chegarem ao desenho.
 func test_a_house_opened_in_the_frame_of_the_city_snapshot_already_knows_its_neighbours() -> void:
 	var store := Towns._store([Towns._house(1, Vector2i(0, 0), Vector2i(6, 5), 1, Vector2i(0, 1)), Towns._house(2, Vector2i(6, 0), Vector2i(6, 5), 1, Vector2i(0, 1))])
-	store.city = {"id": 1, "name": "Vila", "location": Vector2i.ZERO, "bounds": Rect2i(0, 0, 12, 5), "indicators": {}}
+	store.city = {"id": "vila", "name": "Vila", "location": Vector2i.ZERO, "bounds": Rect2i(0, 0, 12, 5), "indicators": {}}
 	var view := WorldView.new()
 	tree.root.add_child(view)
 	view.bind(store, ActionLabels.new())
