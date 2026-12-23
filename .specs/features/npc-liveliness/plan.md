@@ -38,6 +38,8 @@ issues #144 a #151 precisam dizer qual métrica movem e em que direção.
 ## Dado guardado e desempenho
 
 Nenhum campo novo no mundo salvo (a sonda não é serializada). Custo do motor sem observador: um teste de nulo por decisão.
+Medido em 3 rodadas alternadas (`compare-simulation-cost.sh`): 1,887 → 1,854 µs por NPC-tick (98,3%) e 64.446 → 64.424 bytes por tick
+(100,0%).
 
 ## Fora de escopo
 
