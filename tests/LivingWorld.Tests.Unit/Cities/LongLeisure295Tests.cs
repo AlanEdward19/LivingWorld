@@ -247,8 +247,8 @@ public class LongLeisure295Tests
         // o teste mede a sessão da TV, então os dois braços rodam sem essas fontes, para o caos da trajetória não decidir por ele.
         // #336+#347: sem as fontes, uma semente sozinha ainda oscila ±15% para qualquer lado (sem TV/com TV em 10 sementes: 0,84 a 1,16 na 275 a 9; só #347: 0,81 na 3; só #336: 0,87 na 9),
         // com a soma estável (0,98–1,00). A conta soma os dois braços nas três sementes citadas acima, para medir a sessão e não a trajetória de uma semente
-        // #341: com um tempo só no bairro as três deram 48/59, dentro da oscilação de ±15% de cada uma (~18 visitas por semente hoje, eram ~36); a conta soma as dez sementes já citadas, com o mesmo limite: 177/204
-        // (com o tempo de antes, 181/188)
+        // #341: com um tempo só no bairro as três deram 48/59, dentro da oscilação de ±15% de cada uma (~18 visitas por semente hoje, eram ~36); a conta soma as dez sementes já citadas, com o mesmo limite: 188/200 = 0,94
+        // com a chegada na hora (#607); em 60 sementes 1159/1224 = 0,95, e com o tempo de antes 1154/1239 = 0,93
         int with = 0, without = 0;
         foreach (ulong seed in new ulong[] { 275, 1, 2, 3, 4, 5, 6, 7, 8, 9 })
         {
