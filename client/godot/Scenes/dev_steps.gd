@@ -14,6 +14,7 @@ const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
+const BankScene := preload("res://Scenes/dev/bank_scene.gd") ## #611: gente na beira do rio (captura e varredura)
 const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa do corpo medida na tela
 
 
@@ -1368,6 +1369,8 @@ static func run(app: Node, steps: Array) -> void:
 					clip_elapsed += app.get_process_delta_time()
 					watch.sample(app)
 				print(watch.report(clip_parts[1] if clip_parts.size() > 1 else ""))
+			"bank": # #611: `bank:x,y[,zoom]` põe na beira do rio em (x, y), só no desenho, gente do escopo andando da trilha à água, parada nela, na quina e dormindo na margem, com uma trilha até a água e dois objetos; a câmera vai junto (captura e `clipwatch`)
+				BankScene.start(app, arg)
 			"drawstat": # #527: o que cada camada do mundo põe no quadro (geometrias visíveis, superfícies, com sombra)
 				print(draw_report(app.world_view))
 				var kinds := {}

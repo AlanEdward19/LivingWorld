@@ -596,7 +596,7 @@ public static class CareerWork
         }
     }
 
-    /// <summary>#279: o próximo turno de quem trabalha sem carreira, a partir de agora, em casa: o começo do próximo trecho de <c>Work</c> da rotina (profissão e fase da vida) e a hora de sair (o começo menos a ida em horas, a mesma do motor).
+    /// <summary>#279: o próximo turno de quem trabalha sem carreira, a partir de agora, em casa: o começo do próximo trecho de <c>Work</c> da rotina (profissão e fase da vida) e a hora de sair (o começo menos a ida, a mesma do motor: horas de hora em hora, o caminho em ms no passo fino).
     /// Nulo sem <c>plainShift</c> no dado, sem emprego, com carreira, fora de casa ou já no turno. Conta pura do momento, sem memória.</summary>
     internal static (long Start, long Leave)? NextPlainShift(WorldState world, Npc npc, long nowMs)
     {
@@ -613,8 +613,9 @@ public static class CareerWork
             if (t * WorldMillis.PerHour < nowMs) continue;
             if (Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)(t % perDay), perDay) != ActionType.Work
                 || Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)((t + perDay - 1) % perDay), perDay) == ActionType.Work) continue;
-            long lead = Behavior.Decision.BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work);
-            return (t * WorldMillis.PerHour, (t - lead) * WorldMillis.PerHour);
+            long startMs = t * WorldMillis.PerHour;
+            return (startMs, world.FineTime ? startMs - Behavior.Decision.BehaviorDecisionSystem.CommuteLeadMs(world, npc, ActionType.Work) // #409: no passo fino a ida é o caminho real
+                : startMs - Behavior.Decision.BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work) * WorldMillis.PerHour);
         }
 
         return null;

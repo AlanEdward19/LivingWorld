@@ -902,7 +902,7 @@ func set_powers(power_ids: Array) -> void:
 		var button := Button.new()
 		button.toggle_mode = true
 		button.text = "Usar poder: %s" % id
-		button.pressed.connect(func(): act("UsePower", id))
+		button.pressed.connect(func(): use_power(id))
 		_powers_row.add_child(button)
 		power_buttons[id] = button
 	if powers_changed.is_valid(): # #692: o painel de poderes nasce com o corpo que porta poder e some com ele
@@ -911,6 +911,13 @@ func set_powers(power_ids: Array) -> void:
 
 var powers_changed := Callable() ## #692: (porta: bool); o app liga
 var power_play = null ## #692: `Scenes/power/power_play.gd` enquanto o corpo porta poder
+
+
+func use_power(id: String) -> void:
+	if body_keys_off(): # #924
+		_sync_buttons()
+		return
+	await act("UsePower", id)
 
 
 func act(action: String, power_id: String = "") -> void:
@@ -985,6 +992,12 @@ func typing() -> bool:
 	return owner is LineEdit or owner is TextEdit
 
 
+## #924: a regra única das teclas do corpo (andar, correr, pular, golpe, guarda, poder): com uma janela aberta, que segura o jogo, ou com o
+## foco num texto, elas não valem. O que se segura é lido a cada quadro: ao fechar, a tecla ainda apertada volta a valer sozinha.
+func body_keys_off() -> bool:
+	return popup_open() or typing()
+
+
 func _held_keys() -> Vector2i:
 	var keys := Vector2i.ZERO
 	var steps := PlayPrefs.step_keys()
@@ -1001,9 +1014,9 @@ func _process(delta: float) -> void:
 		collapse_notice()
 	if not is_active:
 		return
-	var keys := Vector2i.ZERO if typing() else _held_keys()
+	var keys := Vector2i.ZERO if body_keys_off() else _held_keys()
 	_refresh_busy(keys != Vector2i.ZERO, delta)
-	glide(walk_direction(keys), delta) # #240: digitando num popup, WASD não anda o corpo
+	glide(walk_direction(keys), delta)
 	_refresh_reach_hint(delta)
 	_refresh_body(delta)
 	_refresh_goals(delta)
@@ -1591,7 +1604,8 @@ func glide(direction: Vector2, delta: float) -> void:
 	_walk_clock += delta
 	var run := direction != Vector2.ZERO and PlayPrefs.held("run")
 	var changed := _turned(direction) or run != _walk_run
-	if (changed or (direction != Vector2.ZERO and _walk_clock >= WALK_SEND)) and not _walk_busy:
+	var stop_again := _stop_refused and direction == Vector2.ZERO and _walk_clock >= WALK_SEND and not body_keys_off()
+	if (changed or stop_again or (direction != Vector2.ZERO and _walk_clock >= WALK_SEND)) and not _walk_busy:
 		_walk_clock = 0.0
 		_walk_dir = direction
 		_walk_run = run
@@ -1673,6 +1687,7 @@ func _refresh_neighborhood(delta: float) -> void:
 
 
 var _walk_run := false
+var _stop_refused := false ## #924: o motor recusou o "parei" (o menu de Pausa pausa o mundo e ele recusa tudo): sem repetir ao fechar, ele andaria até 1 s no rumo antigo
 var floor_level := 0 ## #227: o andar em que o motor diz que o corpo está
 var building_id := -1 ## #227: o prédio em que o motor diz que o corpo está (-1 fora ou ainda sem pose)
 var running := false ## #222: o motor disse que o corpo está correndo (Shift); cansado, ele anda
@@ -1686,6 +1701,7 @@ func sync_pose() -> void:
 
 func send_walk(direction: Vector2, run: bool = false) -> void:
 	_walk_busy = true
+	_stop_refused = false
 	var started := Time.get_ticks_usec()
 	_walk_seq += 1
 	var seq := _walk_seq
@@ -1704,6 +1720,8 @@ func send_walk(direction: Vector2, run: bool = false) -> void:
 		_lost("Você não controla mais %s." % npc_name)
 	elif direction != Vector2.ZERO:
 		_refused_step(response)
+	else:
+		_stop_refused = true
 
 
 ## #222: o passo recusado não fica calado: mundo pausado diz como voltar; outra recusa diz o motivo do motor (no máximo a cada 3 s).
@@ -2061,7 +2079,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and PlayPrefs.step_keys().has(event.keycode):
 		get_viewport().set_input_as_handled() # AD-197k: o passo solto anda pelo `_process` (tecla segurada), não por toque
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "jump") and rpg and not popup_open():
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "jump") and rpg and not body_keys_off():
 		get_viewport().set_input_as_handled()
 		jump()
 	elif event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_TAB or PlayPrefs.is_key(event, "backpack")) and rpg:
@@ -2831,7 +2849,7 @@ func _defend(kind: String) -> void:
 
 ## #234: teclas e botões de combate; devolve se tratou o evento. F e botão direito seguram a guarda; Ctrl/Alt esquivam.
 func combat_input(event: InputEvent) -> bool:
-	if not is_active or not rpg or (input_blocked.is_valid() and input_blocked.call()):
+	if not is_active or not rpg or body_keys_off():
 		return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		_block_held = event.pressed
@@ -2873,6 +2891,9 @@ func _reset_combat() -> void:
 ## Segurando a guarda: quando a janela acaba e o motor deixa, renova (o corpo continua protegido enquanto o jogador segura).
 func _hold_guard() -> void:
 	_sync_guard()
+	if body_keys_off(): # #924: a guarda não se renova; solta com a janela aberta (que come o aviso da tecla), não volta ao fechar
+		_block_held = _block_held and (PlayPrefs.held("block") or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+		return
 	if _block_held and not _guard_busy and not combat.guarding(Time.get_ticks_msec()) and combat.guard_ready(Time.get_ticks_msec()):
 		block()
 

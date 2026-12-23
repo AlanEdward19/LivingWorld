@@ -251,8 +251,18 @@ public sealed partial class BehaviorDecisionSystem
         }
         if (chosen is not { } cell) return;
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent is ActionType.Buy or ActionType.Eat) return;
-        npc.SetIntent(ActionType.Socialize, now,
-            cell.X.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + cell.Y.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        npc.SetIntent(ActionType.Socialize, now, CellText(cell));
+    }
+
+    [ThreadStatic] private static Dictionary<CellCoord, string>? _cellTexts;
+
+    /// <summary>#153: o texto "x,y" da célula, um por célula: as saídas vão quase sempre aos mesmos lugares (o largo, o mercado, a casa de um conhecido).</summary>
+    private static string CellText(CellCoord cell)
+    {
+        var texts = _cellTexts ??= [];
+        if (texts.TryGetValue(cell, out var known)) return known;
+        if (texts.Count >= 4096) texts.Clear();
+        return texts[cell] = cell.X.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + cell.Y.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static CellCoord? ComputeCompanyDestination(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home,
