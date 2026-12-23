@@ -110,6 +110,29 @@ public class DrawnPlanTests
         Assert.Equal([null, "quarto"], floors[1].Rooms.Select(r => r.Kind).OrderBy(k => k, StringComparer.Ordinal));
     }
 
+    /// <summary>O mundo do menu dá cama à gente da casa e mobília ao andar de cima pelo tipo (#516); a casa desenhada já diz tudo, e fica como foi desenhada.</summary>
+    [Fact]
+    public void A_drawn_house_does_not_get_the_beds_and_upper_furniture_of_its_type()
+    {
+        var world = Load(root =>
+        {
+            root["AuthoredHouseholds"] = new JsonArray(Family(House));
+            foreach (var bed in root["Objects"]!.AsArray().Where(o => (string?)o!["id"] == "bed"))
+                bed!["uses"] = JsonNode.Parse("""[{"id":"sleep","name":"Dormir","action":1,"durationMin":480,"effects":[]}]""");
+            root["FamilyBeds"] = JsonNode.Parse("""{"-1":{"object":"bed","max":4}}""");
+            root["Furnishings"]!["-1@up"] = new JsonArray("bench");
+        });
+        var catalog = world.ObjectCatalog!;
+        Assert.NotNull(catalog.FamilyBedsFor(-1));
+        Assert.Single(catalog.UpperFurnishingFor(-1));
+
+        var home = Assert.Single(world.Buildings, b => b.Shape?.Plan is not null);
+        Assert.Equal(-1, home.BuildingTypeId);
+        home.FamilyBeds = 4;
+        Assert.Equal(["table", "bench", "bed", "bed", "bed"], HomeFurniture.Of(home, catalog).Select(p => p.Id));
+        Assert.Equal(5, HomeFurniture.BaseCount(home, catalog));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(90)]

@@ -20,7 +20,8 @@ const PRIMITIVES := {"primitives": [
 	{"mechanic": "Transfer", "prefix": "transfer.health", "format": "transfer.health:<n>[:from-target]", "kind": "effect", "signed": false, "target": "target", "keys": {}},
 	{"mechanic": "Possess", "prefix": "control.possess", "format": "control.possess[:<ActionType>...]", "kind": "effect", "signed": false, "target": "target", "keys": {"ActionType": ["Sleep", "Work"]}},
 	{"mechanic": "Novidade", "prefix": "future.thing:", "format": "future.thing:<x>", "kind": "effect", "signed": false, "target": "target", "keys": {}},
-	{"mechanic": "StatCost", "prefix": "carrier.sleep", "format": "carrier.sleep:<n>", "kind": "cost", "signed": false, "target": "carrier", "keys": {}}],
+	{"mechanic": "StatCost", "prefix": "carrier.sleep", "format": "carrier.sleep:<n>", "kind": "cost", "signed": false, "target": "carrier", "keys": {}},
+	{"mechanic": "Beam", "prefix": "combat.beam", "format": "combat.beam:<tipo>:<alcance m>:<dano>", "kind": "effect", "signed": false, "target": "target", "keys": {}}],
 	"genetics": [{"name": "Mode", "type": "choice", "default": "Dominant", "values": ["Dominant", "Recessive"]},
 		{"name": "AlleleFrequency", "type": "number", "default": null, "values": null}, {"name": "PolygenicLoci", "type": "integer", "default": 4, "values": null},
 		{"name": "TriggerRequiresGenotype", "type": "boolean", "default": false, "values": null}]}
