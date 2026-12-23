@@ -319,6 +319,7 @@ LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibra
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapDesignEndpoints(worldHost);
+LivingWorld.Api.Planet.PlanetEndpoints.MapPlanetEndpoints(app, worldHost); // #311, #312: o planeta vivo (contrato do #687)
 LivingWorld.Api.Visual.Observable.EntityEndpoints.MapEntityEndpoints(app, worldHost); // AD-170: ficha genérica por tipo
 app.MapSimulationControlEndpoints();
 app.MapRealtimeEndpoints();
