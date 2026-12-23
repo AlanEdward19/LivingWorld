@@ -61,7 +61,8 @@ public static class ScenarioPackBlocks
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Pregnancy Wear Repair"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
-        new ScenarioPackBlock("Invention", Shapes("Invention"), root => InventionScenarioReader.ReadStrict(root["Invention"])),
+        new ScenarioPackBlock("Invention", Shapes("Invention"), root => InventionScenarioReader.ReadStrict(root["Invention"],
+            WorldRulesScenarioLoader.LoadDisease(root.ToJsonString()).Value ?? LivingWorld.Domain.Health.DiseaseRules.Disabled)),
         .. Names("Crime Brain NaturalWater CropYear").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),
     ];
 
