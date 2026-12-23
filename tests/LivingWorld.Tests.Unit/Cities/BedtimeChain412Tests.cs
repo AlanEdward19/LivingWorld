@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 
@@ -88,6 +89,30 @@ public class BedtimeChain412Tests
 
         Assert.Equal(Hash(NoChain), Hash(null));
     }
+
+    /// <summary>O mundo gravado antes da #412 (sem o campo no JSON) reabre com o mesmo hash canônico de antes: falso fica fora do JSON. O mundo novo também reabre no próprio hash.</summary>
+    [Fact]
+    public void A_world_saved_before_the_field_reopens_to_the_same_canonical_hash()
+    {
+        var (world, _) = ScenarioLoaderV2.LoadWorld(SandboxFixtures.Parse().ToJsonString()).Value;
+        var root = SandboxFixtures.Parse();
+        NoChain(root);
+        var (before, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        string saved = WorldSnapshot.Serialize(world);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
+
+        var old = JsonNode.Parse(saved)!;
+        Assert.Equal(1, Strip(old)); // o mundo de hoje grava o campo uma vez
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(old.ToJsonString())));
+        Assert.NotEqual(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(before));
+    }
+
+    private static int Strip(JsonNode? node) => node switch
+    {
+        JsonObject o => (o["Bedtime"] is JsonObject bed && bed.Remove("Chain") ? 1 : 0) + o.ToList().Sum(p => Strip(p.Value)),
+        JsonArray a => a.Sum(Strip),
+        _ => 0,
+    };
 
     [Fact]
     public void The_loader_refuses_a_chain_that_is_not_a_boolean()
