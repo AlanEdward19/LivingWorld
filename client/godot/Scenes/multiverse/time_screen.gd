@@ -64,6 +64,7 @@ func _ready() -> void:
 	lines.data = data
 	lines.calendar = calendar
 	lines.creator = creator
+	lines.player_id = player_id
 	lines.enter_asked.connect(_ask_enter)
 	lines.delete_asked.connect(_ask_delete)
 	box.add_child(lines)
@@ -180,6 +181,9 @@ static func _upper(text: String) -> String:
 
 
 ## O corpo tem com que atravessar e nada o impede?
+const NO_BODY := "O mundo não achou o corpo de quem você conduz." ## morreu, ou outra pessoa o assumiu: a prévia vem sem custo
+
+
 static func can_pay(passage: Variant) -> bool:
 	return passage is Dictionary and String(passage.means) != "none" and passage.get("refusal") == null
 
@@ -219,6 +223,9 @@ func _fill_risk(passage: Variant) -> void:
 	if not as_player():
 		Kit.text("%s vai com o corpo de hoje: idade, lembranças, dinheiro e o que leva nas mãos." % traveler, passage_box, 16, Color.WHITE)
 		Kit.text("Você criou este mundo: a passagem se abre sem custo e sem risco.", passage_box, 16, Kit.OK)
+		return
+	if passage == null:
+		_refuse(NO_BODY)
 		return
 	if own_means == null and String(passage.means) != "none":
 		Kit.text("%s vai com %s." % [traveler, _means(passage)], passage_box, 16, Color.WHITE)
@@ -263,7 +270,7 @@ func _ask_enter(goal: Dictionary) -> void:
 	var passage: Variant = response.body.get("passage") if response.ok else null
 	var pays := player_id != "" and (not creator or can_pay(passage))
 	if pays and not can_pay(passage):
-		_tell("A passagem não se abre", String(passage.refusal) if passage is Dictionary else data.refusal(response))
+		_tell("A passagem não se abre", String(passage.refusal) if passage is Dictionary else (NO_BODY if response.ok else data.refusal(response)))
 		return
 	var home := id == String(_home.get("id", ""))
 	var behind := int(goal.nowMs) - int(goal.simulatedToMs)

@@ -83,9 +83,10 @@ func _kept(path: String, shape: String, headers := {}) -> Dictionary:
 	return _previews[path]
 
 
-## Duas linhas no último dia que as duas já viveram.
-func compare(a: String, b: String) -> Dictionary:
-	return await _kept("/multiverse/diff?a=%s&b=%s&limit=40" % [a, b], "multiverse-diff")
+## Duas linhas no último dia que as duas já viveram. Com `player_id`, a resposta marca quem ele conhece.
+func compare(a: String, b: String, player_id: String = "") -> Dictionary:
+	return await _kept("/multiverse/diff?a=%s&b=%s&limit=40" % [a, b] + ("&playerId=" + player_id.uri_encode() if player_id != "" else ""), "multiverse-diff",
+		api._player_headers() if player_id != "" else {})
 
 
 ## Apaga uma linha guardada (só quem criou o mundo). Vazio = apagou; senão, por que não.

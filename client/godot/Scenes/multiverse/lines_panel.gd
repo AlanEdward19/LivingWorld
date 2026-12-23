@@ -12,7 +12,8 @@ const TREE_ROWS := 6 ## mais que isto rola
 
 var data
 var calendar := {}
-var creator := false
+var creator := false ## quem criou o mundo vê a história toda; quem só joga, a de quem ele conhece
+var player_id := ""
 var tree: LineTree
 var base := {} ## com quem se compara: a linha aberta, ou a que o jogador fixou
 var summary: Label
@@ -90,7 +91,7 @@ func _compare() -> void:
 	await get_tree().create_timer(SETTLE_S).timeout
 	if mine != _asks:
 		return
-	var response: Dictionary = await data.compare(String(base.id), String(chosen.id))
+	var response: Dictionary = await data.compare(String(base.id), String(chosen.id), "" if creator else player_id)
 	if mine != _asks or not is_inside_tree():
 		return
 	if not response.ok:
@@ -106,9 +107,12 @@ func _compare() -> void:
 
 func _fill(box: VBoxContainer, here: Dictionary, there: Dictionary) -> void:
 	Kit.text("No %s viviam %s." % [Words.date(int(here.atMs), calendar), Words.plural(int(here.population), "pessoa", "pessoas")], box, 15)
-	for line in Words.differences(here, there):
+	var lines := Words.differences(here, there, creator)
+	for line in lines:
 		Kit.text(line, box, 16, Color.WHITE)
-	if here.get("firstDivergence") != null:
+	if not creator and lines.is_empty():
+		Kit.text("Nada de diferente com quem você conhece." if player_id != "" else "Conduza alguém para ver o que mudou para quem essa pessoa conhece.", box, 16)
+	if here.get("firstDivergence") != null and (creator or bool(here.firstDivergence.get("known", false))):
 		Kit.text("O primeiro fato só daqui: %s, %s." % [_lower(String(here.firstDivergence.label)), Words.date(int(here.firstDivergence.atMs), calendar)], box, 15, Kit.GOLD)
 
 

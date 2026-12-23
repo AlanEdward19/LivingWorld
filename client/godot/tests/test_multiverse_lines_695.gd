@@ -37,7 +37,7 @@ func _diff() -> Dictionary:
 		"inB": _side("A outra", {"deaths": 1, "firstDivergence": {"atMs": 82 * DAY, "kind": "Death", "label": "Um habitante faleceu", "participants": [5]}})}
 
 
-func _open(preview: Dictionary = {}, player: bool = false) -> Array:
+func _open(preview: Dictionary = {}, player: bool = false, creator: bool = true) -> Array:
 	_universes = _family()
 	var world := Fx.snapshot(0, {"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
 		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")
@@ -57,7 +57,7 @@ func _open(preview: Dictionary = {}, player: bool = false) -> Array:
 	var app := App.new()
 	tree.root.add_child(app)
 	await app.start(transport, false)
-	app.clock_panel.can_control = true
+	app.clock_panel.can_control = creator
 	if player:
 		app.player_hud.is_active = true
 		app.player_hud.player_id = "eu"
@@ -88,6 +88,26 @@ func test_two_lines_say_who_did_not_die_here() -> void:
 	var there := Kit.all_text(screen.lines.sides[1])
 	check("1 pessoa morreu" in there and "um habitante faleceu, dia 23 do mês 3" in there, there)
 	opened[0].queue_free()
+
+
+func test_who_only_plays_sees_only_people_they_know() -> void:
+	var opened := await _open({}, true, false)
+	var screen = opened[1]
+	screen.show_tab(1)
+	screen.lines.tree.select(3)
+	check(await wait_until(func(): return not screen.lines.diff.is_empty()), "a comparação chega")
+	eq(opened[2].count_calls("GET /multiverse/diff?a=a&b=b&limit=40&playerId=eu"), 1, "pergunta como quem joga, para o servidor marcar quem é conhecido")
+	check(screen.go_button.disabled and "não achou o corpo" in Kit.all_text(screen.passage_box), "sem corpo no mundo, a passagem diz por que não abre")
+	var here := Kit.all_text(screen.lines.sides[0])
+	var there := Kit.all_text(screen.lines.sides[1])
+	check(not "Ana" in here and "Nada de diferente com quem você conhece" in here, here)
+	check(not "morreu" in there and not "faleceu" in there, "nem a morte de um estranho: %s" % there)
+	opened[0].queue_free()
+
+
+func test_a_known_person_is_named_to_who_only_plays() -> void:
+	var here := _side("x", {"onlyHere": [{"name": "Ana", "elsewhere": "dead", "known": true}, {"name": "Rui", "elsewhere": "dead", "known": false}], "wealth": 200, "technologies": 4})
+	eq(Words.differences(here, _side("y", {"deaths": 2}), false), ["Aqui Ana não morreu.", "Conhecem 4 técnicas."] as Array[String])
 
 
 func test_any_two_lines_can_be_compared() -> void:

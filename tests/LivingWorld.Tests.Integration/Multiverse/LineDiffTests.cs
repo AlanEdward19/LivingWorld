@@ -1,5 +1,6 @@
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
@@ -41,6 +42,36 @@ public class LineDiffTests
         Assert.Equal(diff.InA.Population - diff.InA.OnlyHereCount, diff.SameInBoth);
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(host.World)); // comparar não mexe em nada
         Assert.Equal(10 * DayMs, host.View(mother).SimulatedToMs);
+    }
+
+    [Fact]
+    public void A_player_is_told_which_of_them_they_know_and_those_come_first()
+    {
+        using var host = new MultiverseHost();
+        host.Live(6);
+        var mother = host.Library.CurrentId;
+        var child = host.Service.Jump(2 * DayMs, true, null, "admin").Value!.Universe!.Id;
+        var world = host.World;
+        var alive = world.Npcs.Where(n => n.IsAlive).ToList();
+        var me = alive.First(n => alive.Any(o => IsStranger(n, o)));
+        var stranger = alive.First(o => IsStranger(me, o));
+        var friend = alive.Last(o => o != me && o != stranger);
+        world.GetOrCreateRelationship(new RelationshipKey(me.Id, friend.Id), world.CurrentDate.TotalHours);
+        me.MarkPlayerCharacter("viajante");
+        Assert.True(host.Gateway.Embody("viajante", me.Id, PossessionMode.Common));
+        friend.Die(world.CurrentDate);
+        stranger.Die(world.CurrentDate);
+        host.Live(2);
+
+        var lost = host.Service.Diff(mother, child, null, 100, "viajante").Value!.InA.OnlyHere;
+
+        Assert.True(Assert.Single(lost, p => p.NpcId == friend.Id.Value).Known);
+        Assert.False(Assert.Single(lost, p => p.NpcId == stranger.Id.Value).Known);
+        Assert.Equal(lost.OrderByDescending(p => p.Known).Select(p => p.NpcId), lost.Select(p => p.NpcId));
+        Assert.True(host.Service.Diff(mother, child, null, 1, "viajante").Value!.InA.OnlyHere[0].Known); // o corte do limite não tira um conhecido
+        Assert.DoesNotContain(host.Service.Diff(mother, child, null, 100).Value!.InA.OnlyHere, p => p.Known); // sem dizer quem joga, ninguém
+
+        bool IsStranger(Npc from, Npc to) => from != to && !world.Relationships.ContainsKey(new RelationshipKey(from.Id, to.Id));
     }
 
     [Fact]
