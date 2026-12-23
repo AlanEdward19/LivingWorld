@@ -182,6 +182,38 @@ public class ConductTests
         Assert.True(sooner >= Enough, $"furtado antes quando se sabia em {sooner} de {Seeds}");
     }
 
+    [Fact]
+    public void A_crafted_piece_of_another_house_is_carried_off_and_changes_hands_only_with_the_rule()
+    {
+        long Owner(ulong seed, bool crafted, out long robbed, out long thiefHouse, out string good)
+        {
+            var world = New(crime: Rules(new JourneyRules { CraftedItems = crafted }), seed: seed);
+            world.UseInvention(ScenarioRunner.DefaultInventionRules);
+            var thief = Add(world, Criminal);
+            thiefHouse = Home(world, Here, thief).Id.Value;
+            var keeper = Add(world, Average, at: new CellCoord(6, 6));
+            robbed = Home(world, new CellCoord(6, 6), keeper).Id.Value;
+            world.Invention!.Items.Add(new CraftedItem(world.Invention.NextItemId++, 1, robbed, thief.City, 0, long.MaxValue, 1000));
+            var sink = new Sink();
+            if (Theft.FindTarget(world, thief, TheftMotive.Opportunity, rng: world.Rng.OneShot("alvo")) is { } target)
+                TheftTrip.Go(world, Ctx(world, sink), thief, TheftMotive.Opportunity, target, world.Rng.OneShot("go"));
+            Run(world, sink, 6);
+            good = sink.Of(WorldEventKind.TheftCommitted).Select(e => e.Payload.Split('|')).Where(f => f[7] == "levou").Select(f => f[2] + "/" + f[4]).FirstOrDefault() ?? "";
+            return Assert.Single(world.Invention.Items).HouseholdId;
+        }
+
+        int taken = 0;
+        for (ulong s = 1; s <= Seeds; s++)
+        {
+            long owner = Owner(s, true, out long robbed, out long thiefHouse, out string good);
+            Assert.Equal(good == "peca/peca" ? thiefHouse : robbed, owner);
+            if (owner == thiefHouse) taken++;
+            Assert.Equal(Owner(s, false, out robbed, out _, out good), robbed);
+            Assert.Equal("", good);
+        }
+        Assert.True(taken > 0, "nenhuma peça foi levada");
+    }
+
     // --- a busca a pé ---
 
     [Fact]
@@ -501,6 +533,16 @@ public class ConductTests
         Assert.True(CrimeLedger.Active(world.Crime!.Aggressors, aggressor.Id.Value, now));
         Assert.False(CrimeLedger.Active(world.Crime.Aggressors, victim.Id.Value, now));
         Assert.False(CrimeLedger.Active(world.Crime.Aggressors, aggressor.Id.Value, now + 3));
+
+        // quem está ao lado foge do agressor; do ferido, não (V10: a vizinhança fugia do açoitado até morrer de sede)
+        var neighbour = Add(world, Average);
+        ActionType Seen() => LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.ApplyPerceptionWithin(world, neighbour, ActionType.Eat, 1);
+        Assert.Equal(ActionType.Travel, Seen());
+        world.CurrentDate = world.CurrentDate.AddHours(3);
+        victim.SetHealth(AliveNpcIndex.EndangeredHealth);
+        Assert.Equal(ActionType.Eat, Seen());
+        world.CrimeRules = world.CrimeRules! with { Danger = null };
+        Assert.Equal(ActionType.Travel, Seen()); // sem a regra, o de antes
     }
 
     [Theory]
