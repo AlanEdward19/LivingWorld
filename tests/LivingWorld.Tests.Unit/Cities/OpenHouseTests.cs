@@ -272,4 +272,16 @@ public class OpenHouseTests
             id => states.FirstOrDefault(s => s.BuildingId == id));
         Assert.Same(states.Single(s => s.BuildingId == building.Id.Value), again.Single(s => s.BuildingId == building.Id.Value)); // nada mudou, nada vai no delta
     }
+
+    /// <summary>Épica #687: o mundo gravado antes da regra reabre com o mesmo hash, e nele a regra fica desligada.</summary>
+    [Fact]
+    public void A_world_saved_before_the_open_houses_reopens_with_the_same_hash_and_the_rule_off()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 1);
+        var (removed, same, reopened) = SavedBefore.Reopen(world, "OpenHouses");
+        Assert.Equal(1, removed);
+        Assert.True(same);
+        Assert.Null(reopened.StreetRules.OpenHouses);
+        Assert.NotNull(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).StreetRules.OpenHouses);
+    }
 }

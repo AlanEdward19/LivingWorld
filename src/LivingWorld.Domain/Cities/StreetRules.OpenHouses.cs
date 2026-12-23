@@ -48,5 +48,6 @@ public sealed record OpenHouseRules
 public sealed partial record StreetRules
 {
     /// <summary>#186: a casa que atende gente de fora; nulo = nenhuma abre (o mundo de antes).</summary>
-    public OpenHouseRules? OpenHouses { get; init; } = new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OpenHouseRules? OpenHouses { get; init; }
 }

@@ -40,9 +40,20 @@ public static class MenuWorlds
         root["Seed"] = seed;
         off = Patched(root["CityLayout"] is { } declared
             ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(declared) : null);
-        if (off is not null) root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(off);
+        if (off is not null) root["CityLayout"] = Declared(off);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");
         return loaded.Value;
+    }
+
+    /// <summary>O traçado como bloco de cenário: a regra desligada (nula) sai do JSON, e no cenário a que falta herda o padrão ligado; aqui ela vai
+    /// escrita como <c>null</c>.</summary>
+    private static System.Text.Json.Nodes.JsonNode Declared(LivingWorld.Domain.Cities.CityLayoutRules rules)
+    {
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(rules)!;
+        var streets = node["Streets"]!.AsObject();
+        foreach (var (key, _) in System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Domain.Cities.StreetRules.Default)!.AsObject())
+            if (!streets.ContainsKey(key)) streets[key] = null;
+        return node;
     }
 }
