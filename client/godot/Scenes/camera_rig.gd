@@ -785,6 +785,8 @@ func _spring_arm(delta: float) -> void:
 	var spot := head + (third_offset() + _slide) * _reach
 	_hop = _past_walls(spot, body_center, boxes) if (_entering > 0.0 or _trans > 0.0) and not was_snap else Vector3.ZERO
 	var seen := covering(spot + _hop, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
+	if not was_snap:
+		_keep_through(seen, delta)
 	if seen != _see_through:
 		_see_through = seen
 		see_through.emit(seen)
@@ -1408,6 +1410,24 @@ static func clear_of_walls(eye: Vector3, head: Vector3, boxes: Array) -> Vector3
 				else:
 					at[thin] = high if head[thin] >= wall.get_center()[thin] else low
 	return at
+
+
+## #641: o prédio que deixou de tapar segue na conta por SEE_HOLD_S (mais que o CUT_HOLD_S das peças dele): o recorte não pisca na quina.
+const SEE_HOLD_S := 0.8
+var _see_left := {} ## id -> segundos que ainda fica
+
+
+func _keep_through(seen: Dictionary, delta: float) -> void:
+	for id in _see_through:
+		if seen.has(id):
+			_see_left.erase(id)
+			continue
+		var left: float = _see_left.get(id, SEE_HOLD_S) - delta
+		if left > 0.0:
+			_see_left[id] = left
+			seen[id] = true
+		else:
+			_see_left.erase(id)
 
 
 ## Prédios cujas caixas cortam a linha da câmera ao corpo (ids, para a translucidez).

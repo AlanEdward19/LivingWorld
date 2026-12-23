@@ -2026,7 +2026,7 @@ func _cover_followed() -> void:
 		return
 	var body: Node3D = rig.following if rig.mode == rig.THIRD and rig.following != null and is_instance_valid(rig.following) else null
 	if body != null and rig.camera.is_inside_tree():
-		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0))
+		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0), get_process_delta_time())
 	else:
 		world_view.buildings.clear_cover_segment()
 

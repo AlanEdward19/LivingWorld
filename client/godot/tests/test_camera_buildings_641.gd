@@ -606,6 +606,29 @@ func test_a_wall_at_the_edge_of_the_line_does_not_blink_641() -> void:
 	renderer.queue_free()
 
 
+## #641: a câmera que gira passa por uma quina: a parede deixa de tapar por 0,2 s e volta a tapar. Ela fica recortada nesse vão, e volta
+## sozinha depois, com a câmera parada.
+func test_a_wall_that_stops_covering_for_a_moment_does_not_blink_641() -> void:
+	var renderer := _lit_house(true)
+	renderer.set_faded({1: true})
+	var box: AABB = renderer.nodes[1].get_meta("box")
+	var edge := box.end.x + BuildingRenderer.COVER_GROW
+	var look := func(x: float) -> int:
+		renderer.set_cover_segment(Vector3(x, 0.5, box.end.z + 3.0), Vector3(x, 0.5, box.get_center().z), 1.0 / 30.0)
+		return _gone(renderer).size()
+	var covered: int = look.call(edge - 0.1)
+	check(covered > 0, "a parede tapa e some (%d peças)" % covered)
+	for frame in 6:
+		eq(look.call(edge + 1.0), covered, "no vão de 0,2 s nada volta (quadro %d)" % frame)
+	eq(look.call(edge - 0.1), covered, "tapou de novo: nada mudou")
+	var back := -1
+	for frame in 30:
+		if look.call(edge + 1.0) == 0 and back < 0:
+			back = frame
+	check(back >= 16 and back <= 20, "volta 0,6 s depois, com a câmera parada (quadro %d)" % back)
+	renderer.queue_free()
+
+
 ## #641 (custo por quadro): repintar só quando o recorte muda dá o mesmo que repintar sempre, com a câmera dando a volta na casa.
 func test_repainting_only_on_change_draws_the_same_cut_641() -> void:
 	var quick := _lit_house(true)

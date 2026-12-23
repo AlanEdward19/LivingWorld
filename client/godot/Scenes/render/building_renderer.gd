@@ -346,11 +346,20 @@ const COVER_KEEP := 0.24
 var _cover: Array = [] ## [de, até] ou vazio
 
 
-func set_cover_segment(from: Vector3, to: Vector3) -> void:
-	if not _cover.is_empty() and (_cover[0] as Vector3).distance_to(from) < 0.02 and (_cover[1] as Vector3).distance_to(to) < 0.02:
+## A peça recortada fica recortada CUT_HOLD_S depois de deixar de tapar: a câmera que gira passa por uma quina e a fachada não pisca. `delta` =
+## o tempo do quadro (tempo de jogo: vale também na gravação); sem ele, a chamada vale como tempo passado.
+const CUT_HOLD_S := 0.6
+var _cover_s := 0.0 ## o relógio do recorte
+var _cut_due := INF ## quando a primeira peça segura pode voltar
+
+
+func set_cover_segment(from: Vector3, to: Vector3, delta := 0.0) -> void:
+	_cover_s += delta if delta > 0.0 else CUT_HOLD_S * 2.0
+	if _cover_s < _cut_due and not _cover.is_empty() and (_cover[0] as Vector3).distance_to(from) < 0.02 and (_cover[1] as Vector3).distance_to(to) < 0.02:
 		return
 	var again := not _cover.is_empty() and not xray
 	_cover = [from, to]
+	_cut_due = INF
 	for id in faded:
 		if not again or not _same_cut(id):
 			_fade(id, FADE)
@@ -368,6 +377,7 @@ func clear_cover_segment() -> void:
 	if _cover.is_empty():
 		return
 	_cover = []
+	_cut_due = INF
 	for id in faded:
 		_fade(id, FADE)
 
@@ -385,6 +395,7 @@ func _fade(id: int, amount: float) -> void:
 	known.cut = cut if not xray else PackedByteArray()
 	if not cutting:
 		known.held = PackedByteArray()
+		known.until = PackedFloat32Array()
 	for i in pieces.size():
 		var child: GeometryInstance3D = pieces[i]
 		var value := amount
@@ -408,7 +419,7 @@ func _pieces_of(id: int, node: Node3D) -> Dictionary:
 	var sign := _sign_of(node)
 	var known: Dictionary = _piece_cache.get(id, {})
 	if known.is_empty() or known.sign != sign:
-		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray(), "cut": PackedByteArray()}
+		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray(), "until": PackedFloat32Array(), "cut": PackedByteArray()}
 		_piece_cache[id] = known
 	return known
 
@@ -517,16 +528,30 @@ func _cut_of(node: Node3D, known: Dictionary) -> PackedByteArray:
 	var to: Vector3 = _cover[1]
 	var span := AABB(from, Vector3.ZERO).expand(to).grow(COVER_KEEP) # quase nenhuma peça está perto da linha: uma conta barata tira o resto
 	var before := not held.is_empty()
+	var now := PackedByteArray()
+	now.resize(roles.size())
+	var until: PackedFloat32Array = known.until
+	if until.is_empty():
+		until.resize(roles.size())
 	for i in tested:
 		if not span.intersects(boxes[i]):
+			if until[i] > _cover_s:
+				cut[i] = 1
+				_cut_due = minf(_cut_due, until[i])
 			continue
 		if roles[i] == PART_POST:
 			on_post = on_post or boxes[i].grow(COVER_GROW).has_point(from)
 			continue
 		var grown := boxes[i].grow(COVER_KEEP if before and held[i] == 1 else COVER_GROW)
 		if grown.has_point(from) or grown.intersects_segment(from, to) != null:
+			now[i] = 1
 			cut[i] = 1
-	known.held = cut.duplicate()
+			until[i] = _cover_s + CUT_HOLD_S
+		elif until[i] > _cover_s:
+			cut[i] = 1
+			_cut_due = minf(_cut_due, until[i])
+	known.held = now
+	known.until = until
 	for i: int in known.carried:
 		if cut[i] == 0:
 			for w in hosts[i]:
