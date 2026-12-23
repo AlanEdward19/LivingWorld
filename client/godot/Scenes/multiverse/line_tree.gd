@@ -107,11 +107,12 @@ func _draw() -> void:
 		var here := bool(u.get("isCurrent", false))
 		var color := TRUNK if rows[i].depth == 0 else BRANCH
 		var left: float = 14.0 + rows[i].depth * INDENT
-		var note := "você está aqui" if here else ("comparando" if String(u.id) == base_id else "")
+		var over: bool = u.get("ended") != null
+		var note := "você está aqui" if here else "acabou" if over else ("comparando" if String(u.id) == base_id else "")
 		var room := NAMES - left - 12.0 - (104.0 if note != "" else 0.0)
 		draw_string(font, Vector2(left, y + 5.0), _fit(font, String(u.name), room), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 		if note != "":
-			draw_string(font, Vector2(NAMES - 112.0, y + 5.0), note, HORIZONTAL_ALIGNMENT_RIGHT, 100, 13, HERE if here else Kit.GOLD)
+			draw_string(font, Vector2(NAMES - 112.0, y + 5.0), note, HORIZONTAL_ALIGNMENT_RIGHT, 100, 13, HERE if here else Kit.ERROR if over else Kit.GOLD)
 		var start := x_of(maxf(float(u.divergeMs), 0.0))
 		var lived := x_of(float(u.simulatedToMs))
 		if rows[i].parent >= 0:
@@ -120,7 +121,7 @@ func _draw() -> void:
 		draw_line(Vector2(start, y), Vector2(maxf(lived, start + 2.0), y), color, 3.0, true)
 		if float(u.nowMs) > float(u.simulatedToMs):
 			draw_dashed_line(Vector2(lived, y), Vector2(x_of(float(u.nowMs)), y), Color(color, 0.6), 2.0, 5.0)
-		draw_circle(Vector2(maxf(lived, start + 2.0), y), 6.0 if here else 4.0, HERE if here else color)
+		draw_circle(Vector2(maxf(lived, start + 2.0), y), 6.0 if here or over else 4.0, HERE if here else Kit.ERROR if over else color)
 
 
 static func _fit(font: Font, text: String, room: float) -> String:

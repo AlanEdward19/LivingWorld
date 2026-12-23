@@ -6,7 +6,8 @@ extends RefCounted
 ## mvcancel (a próxima travessia desiste assim que der) · mvinfo (o que a tela diz) · mvname:nome (o da linha nova, depois de mvask) ·
 ## mvtab:0|1 (régua | as linhas) · mvline:N (escolhe a linha) · mvpin (Fixar para comparar) · mventer (Ir para esta linha) · mvdelete
 ## (Apagar esta linha) · mvyes (confirma apagar) · mvwalk[:rótulo] (Abrir à minha frente, anda até lá e mede como mvgo) ·
-## mvdoor (só abre a passagem na rua).
+## mvdoor (só abre a passagem na rua) · mvcollide[:N] (aba Colisão, Fazer colidir com o N-ésimo; sem N, Rasgar a fronteira) · mvmend[:tudo]
+## (Remendar a fenda; "tudo" = Fechar a fenda de vez).
 
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -85,6 +86,8 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 				return false
 			print("%s: aberta a %.1f m" % [name, gate.door.body_at().distance_to(gate.door.at) * preload("res://Scenes/grid.gd").cell_meters])
 			return await _walk_in(app, arg, rest) if name == "mvwalk" else false
+		"mvcollide", "mvmend":
+			await _incursion(app, screen, name, arg)
 		"mvback":
 			screen.close_confirm()
 		"mvclose":
@@ -92,10 +95,31 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 		"mvinfo":
 			print("mvinfo: ", screen.heading.text.get_slice("\n", 0), " | instantes=", screen.ruler.instants.size(), " fatos=", screen.ruler.facts.size(), " ramos=", screen.ruler.branches.size(),
 				" | ", Kit.all_text(screen.instant_box).replace("\n", " / "), " | ", Kit.all_text(screen.passage_box).replace("\n", " / "), " | casa=", screen.home_button.text if screen.home_button.visible else "-",
-				" | linhas=", screen.lines.tree.rows.map(func(r): return r.universe.name), " | ", screen.lines.summary.text, " | ", " || ".join(screen.lines.sides.map(func(b): return Kit.all_text(b).replace("\n", " / "))))
+				" | colisão=", (Kit.all_text(screen.incursion.story) + " / " + Kit.all_text(screen.incursion.fate)).replace("\n", " / ") if screen.incursion != null else "-", " | linhas=", screen.lines.tree.rows.map(func(r): return r.universe.name), " | ", screen.lines.summary.text, " | ", " || ".join(screen.lines.sides.map(func(b): return Kit.all_text(b).replace("\n", " / "))))
 		"mvgo":
 			return await _go(app, screen, arg, rest)
 	return false
+
+
+static func _incursion(app: Node, screen, name: String, arg: String) -> void:
+	var panel = screen.incursion
+	if panel == null:
+		print("%s: FALHOU, este servidor não conhece colisões" % name)
+		return
+	screen.show_tab(2)
+	var wanted: Button = panel.close_button if arg == "tudo" else panel.mend_button
+	if name == "mvcollide":
+		wanted = panel.start_button if arg != "" else panel.tear_button
+		if arg != "":
+			panel.choice.select(int(arg))
+	if not wanted.visible:
+		print("%s: FALHOU, o botão não está à vista" % name)
+		return
+	wanted.pressed.emit()
+	await app.get_tree().create_timer(0.6).timeout
+	screen.confirm_yes.pressed.emit()
+	await app.get_tree().create_timer(1.5).timeout
+	print("%s: %s" % [name, Kit.all_text(screen.confirm_panel).replace("\n", " / ") if screen.confirm_panel.visible else "feito"])
 
 
 static func _settle(app: Node, screen) -> void:

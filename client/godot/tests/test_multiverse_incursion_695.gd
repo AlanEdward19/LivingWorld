@@ -1,0 +1,106 @@
+extends "res://tests/multiverse_base.gd"
+## #695 + #691: ver a colisão entre dois universos, começar uma e impedi-la, só pela tela.
+
+const Said := preload("res://Scenes/multiverse/incursion_text.gd")
+
+
+func _incursion(more: Dictionary = {}) -> Dictionary:
+	return {"id": "i1", "universes": ["a", "b"], "causeId": "rasgo", "stage": "contato", "stageName": "Contato", "progress": 0.4, "contact": [], "startMs": 80 * DAY, "deadlineMs": 110 * DAY,
+		"outcomes": [{"id": "cicatriz", "name": "Cicatriz", "kind": "scarred", "likely": false}, {"id": "fusao", "name": "Fusão", "kind": "merged", "likely": true}],
+		"cause": {"id": "rasgo", "name": "Quem rasga a fronteira", "kind": "being", "universeId": "a", "npcId": 7, "npcName": "Noé Sá", "gone": false, "goal": "Juntar os universos.", "means": null,
+			"weakness": "Sem a pessoa que o abriu, o rasgo perde a força.", "clues": ["Os sinais começam perto de uma mesma pessoa."]},
+		"stages": [{"id": "x", "name": "Aproximação", "atMs": 80 * DAY, "sky": 0.3, "radius": 0}, {"id": "contato", "name": "Contato", "atMs": 90 * DAY, "sky": 0.6, "radius": 4}],
+		"grip": 0.6, "relief": 0.2, "sky": 0.6, "outcomeId": null, "outcomeKind": null, "endedMs": null, "lostUniverseId": null, "waiting": false, "daysLeft": 20}.merged(more, true)
+
+
+## Abre com o servidor que conhece colisões; `list` é o que ele responde agora.
+func _with(list: Array, player: bool = false) -> Array:
+	var opened := await _open({}, player)
+	opened[2].on("GET /multiverse/incursions", func(_path): return {"status": 200, "body": list})
+	opened[0].multiverse.close()
+	check(await opened[0].multiverse.open(), "a tela abre")
+	return [opened[0], opened[0].multiverse.screen, opened[2]]
+
+
+func test_a_server_without_collisions_shows_no_tab() -> void:
+	var opened := await _open()
+	eq(opened[1].tabs.size(), 2)
+	check(opened[1].incursion == null, "nem a aba nem o painel existem")
+	opened[0].queue_free()
+
+
+func test_an_ongoing_collision_is_the_first_thing_seen() -> void:
+	var opened := await _with([_incursion()], true)
+	var panel = opened[1].incursion
+	check(panel.visible and not opened[1].time_box.visible, "abre na aba da colisão")
+	var said := Kit.all_text(panel)
+	for part in ["A outra vem na direção deste mundo", "Contato. O choque é no dia 21 do mês 4, ano 1: faltam 20 dias.", "Quem causou: Quem rasga a fronteira (Noé Sá).",
+			"Se nada mudar: os dois viram um", "Resta 75% da força", "• Sem a pessoa que o abriu, o rasgo perde a força."]:
+		check(part in said, "%s\n%s" % [part, said])
+	eq([panel.start_button.visible, panel.tear_button.visible, panel.mend_button.visible, panel.close_button.visible], [false, false, true, true])
+	opened[0].queue_free()
+
+
+func test_mending_asks_first_and_then_shows_what_is_left() -> void:
+	var list := [_incursion()]
+	var opened := await _with(list, true)
+	var sent: Array = []
+	opened[2].on("POST /multiverse/incursions/i1/mend", func(_path):
+		list[0] = _incursion({"grip": 0.0, "relief": 0.8})
+		return {"status": 200, "body": list[0]})
+	var screen = opened[1]
+	screen.incursion.mend_button.pressed.emit()
+	check(screen.confirm_panel.visible, "pergunta antes")
+	eq(opened[2].count_calls("POST /multiverse/incursions/i1/mend"), 0)
+	screen.confirm_yes.pressed.emit()
+	check(await wait_until(func(): return "Nada mais junta os dois" in Kit.all_text(screen.incursion)), Kit.all_text(screen.incursion))
+	check(not screen.confirm_panel.visible, "a pergunta fecha")
+	opened[0].queue_free()
+
+
+func test_a_refusal_says_why_and_changes_nothing() -> void:
+	var opened := await _with([], true)
+	opened[2].on("POST /multiverse/incursions", {"status": 403, "body": {"error": "Quem você conduz não tem com que rasgar."}})
+	var screen = opened[1]
+	screen.show_tab(2)
+	screen.incursion.tear_button.pressed.emit()
+	screen.confirm_yes.pressed.emit()
+	check(await wait_until(func(): return "não tem com que rasgar" in Kit.all_text(screen.confirm_panel)), Kit.all_text(screen.confirm_panel))
+	check("Nenhum universo vem" in Kit.all_text(screen.incursion), "nada começou")
+	opened[0].queue_free()
+
+
+func test_the_creator_picks_with_whom_to_collide() -> void:
+	var list: Array = []
+	var opened := await _with(list)
+	opened[2].on("POST /multiverse/incursions", func(_path):
+		list.append(_incursion({"universes": ["a", "mae"]}))
+		return {"status": 200, "body": list[0]})
+	var screen = opened[1]
+	screen.show_tab(2)
+	eq(screen.incursion.goals.map(func(u): return u.id), ["mae", "b", "a1"], "todos menos o aberto")
+	check(not screen.incursion.tear_button.visible, "sem corpo não se rasga nada")
+	screen.incursion.start_button.pressed.emit()
+	screen.confirm_yes.pressed.emit()
+	check(await wait_until(func(): return "Vila vem na direção" in Kit.all_text(screen.incursion)), Kit.all_text(screen.incursion))
+	opened[0].queue_free()
+
+
+func test_a_universe_that_ended_cannot_be_visited() -> void:
+	var opened := await _open()
+	_universes[2]["ended"] = {"atMs": 100 * DAY, "population": 30, "refugees": 4}
+	var screen = opened[1]
+	await opened[0].multiverse.data.load_all()
+	screen.lines.refresh()
+	screen.lines.tree.select(3)
+	check(screen.lines.enter_button.disabled and "acabou" in screen.lines.enter_button.tooltip_text, "não há para onde ir")
+	screen.lines._describe(_universes[2], screen.lines.sides[1])
+	check("4 escaparam" in Kit.all_text(screen.lines.sides[1]), Kit.all_text(screen.lines.sides[1]))
+	opened[0].queue_free()
+
+
+func test_endings_speak_plainly() -> void:
+	eq(Said.ended(_incursion({"outcomeKind": "destroyed", "lostUniverseId": "b"}), "A outra", "a"), "A outra acabou no choque com este mundo.")
+	eq(Said.ended(_incursion({"outcomeKind": "averted"}), "A outra", "a"), "A outra passou perto e se afastou.")
+	eq(Said.deadline(_incursion({"waiting": true, "daysLeft": 1}), CALENDAR), "O prazo passou. O choque espera o outro mundo viver o tempo que deve: falta 1 dia.")
+	eq(Said.strength(_incursion({"relief": 0.0})), "A força que junta os dois está inteira.")
