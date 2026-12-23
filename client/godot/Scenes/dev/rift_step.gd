@@ -74,6 +74,7 @@ static func run(app: Node, arg: String) -> void:
 			node._finish()
 		"begin":
 			var api = app.api.transport
+			await api.request("POST", "/simulation/pause", {})
 			await api.request("POST", "/simulation/tick-delta", {"deltaMs": 3600000})
 			var begun: Dictionary = await api.request("POST", "/multiverse/incursions", {})
 			node.ask()
