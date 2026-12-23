@@ -52,7 +52,7 @@ public sealed class FoodTally(WorldState world) : IWorldEventSink
         // a semente lançada entra como consumida (sai do estoque para a terra); aqui o consumo é o que se comeu
         long sown = world.CropBatches.Sum(c => c.LastSeedSown);
         // o mês que abre a semeadura começa uma safra nova (o contador do campo zera nele)
-        bool seasonOpens = _month % world.Calendar.MonthsPerYear == world.AgricultureRules.SowStartMonth;
+        bool seasonOpens = (_month + world.SeasonShiftHours / world.Calendar.HoursPerMonth) % world.Calendar.MonthsPerYear == world.AgricultureRules.SowStartMonth;
         long sownThisMonth = seasonOpens || sown < _lastSown ? sown : sown - _lastSown;
         _lastSown = sown;
         ProducedByMonth.Add(produced - _lastProduced);

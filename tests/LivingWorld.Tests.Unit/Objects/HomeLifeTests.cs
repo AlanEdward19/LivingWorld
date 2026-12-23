@@ -84,7 +84,7 @@ public class HomeLifeTests
         var root = new JsonObject();
         DefaultObjects.AddTo(root); // o catálogo padrão não está no código: é o arquivo scenarios/catalog/default-objects.json
         Assert.NotNull(HomeLifeLoader.Embedded("default-objects"));
-        Assert.Equal(11, root["Objects"]!.AsArray().Count);
+        Assert.Equal(13, root["Objects"]!.AsArray().Count);
         Assert.Contains("table", root["Furnishings"]!["default"]!.AsArray().Select(n => n!.ToString()));
         Assert.Contains("oficina", root["Rooms"]!["kinds"]!.AsArray().Select(n => n!["id"]!.ToString()));
     }
