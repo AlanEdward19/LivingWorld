@@ -156,6 +156,31 @@ func test_the_people_of_the_game_walk_on_the_bank() -> void:
 	app.queue_free()
 
 
+## O balanço alegre apaga e volta com o peso da passada: começar e parar de andar não dá salto no corpo.
+func test_the_cheerful_bounce_fades_in_and_out_with_the_walk() -> void:
+	NpcActor.frozen = false
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(4, Vector2i.ZERO, IDLE, preload("res://Store/action_labels.gd").new())
+	actor.set_detail(true)
+	actor.advance(1.0 / 60.0)
+	var still := actor._bounce(0.0, 0.025) # o mais dobrado do balanço
+	check(still < -0.024, "parado, o balanço é inteiro (%.4f)" % still)
+	var before := still
+	var jump := 0.0
+	actor.move_to(Vector2i(0, 2), 2.0)
+	for i in 240:
+		actor.advance(1.0 / 60.0)
+		var now := actor._bounce(0.0, 0.025)
+		jump = maxf(jump, absf(now - before))
+		before = now
+		if i == 90:
+			check(now > -0.001, "andando, some (%.4f)" % now)
+	check(jump <= 0.005, "maior salto num quadro: %.1f mm" % (jump * Grid.cell_meters * 1000.0))
+	check(before < -0.024, "parou: volta inteiro (%.4f)" % before)
+	actor.free()
+
+
 ## Atravessar o rio e voltar no passo de verdade, sério e alegre (a postura que balança o corpo): nem a canela no chão, nem o pé no ar.
 func test_crossing_the_river_in_any_mood_keeps_the_legs_out_of_the_bank() -> void:
 	NpcActor.frozen = false
@@ -224,12 +249,13 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 	still.advance(0.05)
 	check(still.position.y < -0.05, "o terreno entrou: assenta sem se mexer (%.3f)" % still.position.y)
 	NpcActor.frozen = false
-	for at: Vector2i in [Vector2i(5, 6), Vector2i(4, 6), Vector2i(4, 5), Vector2i(2, 3), Vector2i(5, 7), Vector2i(4, 7)]: # (4, 6) e (5, 7): secas, ao lado da quina
-		for turn in 4:
+	for at: Vector2i in [Vector2i(5, 6), Vector2i(4, 6), Vector2i(4, 5), Vector2i(2, 3), Vector2i(4, 3), Vector2i(5, 7)]: # (4, 6), (4, 3) e (5, 7): secas, ao lado da água
+		for turn in 8: # as quatro últimas com chapéu: a aba é o mais baixo do corpo e fica além da beira
 			var actor := NpcActor.new()
 			view.npcs.add_child(actor)
 			actor.setup(9, at, SLEEP, app.labels if app.get("labels") != null else preload("res://Store/action_labels.gd").new())
 			actor.enable_bed(false)
+			actor._set_hat("straw" if turn >= 4 else "none")
 			actor.ground_zone = view.terrain.relief
 			actor.ground_probe = view.ground_at
 			actor.set_detail(true)
@@ -238,7 +264,7 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 				actor.advance(0.05)
 			eq(actor.pose, "sleep", "dorme")
 			var r := ClipProbe.probe(actor, floor_y, [], true)
-			check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "dormindo em %s virado %d: %.1f cm no chão (%s), vão %.1f cm" % [at, turn * 90,
+			check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "dormindo em %s virado %d%s: %.1f cm no chão (%s), vão %.1f cm" % [at, (turn % 4) * 90, " de chapéu" if turn >= 4 else "",
 				float(r.floor_m) * 100.0, r.floor_part, float(r.gap_m) * 100.0])
 			actor.free()
 	app.queue_free()
