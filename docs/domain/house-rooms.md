@@ -43,3 +43,14 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
   Agora o modelo cabe na pegada menos a meia parede (`sizeM ≤ células × 1,5 m − 0,33 m`), centrado nela, e o ponto de uso (`ObjectUsage.Resolve`) parte do centro da pegada.
 
 **Câmera de dentro (#268, AD-235)**: o cliente enquadra o cômodo do corpo (`rooms` do motor): corpo no centro, quatro cantos do chão no campo de visão, parede do lado da câmera cortada.
+
+## A cama de cada um (#516)
+- `Furnishings` aceita `"<tipo>@up"` (e `"default@up"`): a mobília do andar de cima, posta só lá. A casa de família do menu tem baú e banco no quarto de cima.
+- `FamilyBeds: {"<tipo>": {"object", "max"}}` (ao lado de `Furnishings`): a cama que a casa ganha por morador que ainda não tem a sua. No menu, a enxerga (`straw-bed`), até 8.
+  Erro na borda diz o campo (`FamilyBeds.-1.max`). Sem o bloco, a casa e o hash de antes.
+- **Quem dorme onde** (`Objects/FamilyBeds.cs`): o chefe e o cônjuge dividem a cama que dorme dois (`sleepPlaces`); cada um dos outros tem a sua, por id, a mesma toda noite, NPC ou corpo do jogador.
+  Com duas famílias na mesma casa a conta é do prédio: cada cama de casal leva um casal, na ordem em que as famílias chegaram, e quem sobra das camas tem um pedaço de chão só seu.
+  Nos mundos com `Needs` vale o mesmo (`SleepPlace.Settle`); lá, quem não tem cama tenta antes o sofá. O cliente recebe quem dorme no chão sem peça.
+  Quem não acha lugar põe mais uma ao deitar. O lugar das `max` camas é planejado de uma vez, depois da mobília da casa (quarto de baixo primeiro, o resto em cima), então a cama nova não muda peça nem índice.
+- `Building.FamilyBeds` (canônico, omitido com 0) conta as camas postas; só cresce: a cama fica quando alguém sai de casa.
+- O cliente deita a pessoa na peça cuja pegada contém a célula que o motor deu (`interior_view.gd::_slot_under`).

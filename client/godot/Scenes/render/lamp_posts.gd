@@ -21,6 +21,8 @@ var by_cell: Dictionary = {} ## Vector2i -> PackedVector2Array (x, z em unidades
 var props: Dictionary = {} ## #669: id do prédio -> Array[Rect2], a planta dos enfeites de chão dele (unidades)
 var moved: Dictionary = {} ## #673: células em que um ponto entrou ou saiu desde a última conferência (o NpcRenderer lê e limpa)
 var _of: Dictionary = {} ## id do prédio -> PackedVector2Array dos pontos dele no índice (os postes e a frente dos enfeites)
+var faces: Dictionary = {} ## #540: id do prédio -> para onde a fachada do poste dele olha (a mancha de luz na parede)
+var lamps_moved := false ## #540: algum poste de lampião nasceu, mudou ou saiu (`lamp_glow.gd` lê e limpa)
 var _lamps: Dictionary = {} ## id do prédio -> PackedVector2Array só dos postes de lampião
 
 
@@ -147,6 +149,8 @@ func put(id: int, lamps: PackedVector2Array, rects: Array = [], face := Vector3(
 	drop(id)
 	if not lamps.is_empty():
 		_lamps[id] = lamps
+		faces[id] = face
+		lamps_moved = true
 	if not rects.is_empty():
 		props[id] = rects
 	var posts := lamps.duplicate()
@@ -164,8 +168,18 @@ func put(id: int, lamps: PackedVector2Array, rects: Array = [], face := Vector3(
 			moved[cell] = true
 
 
+## A cidade saiu da vista (mapa-múndi): nenhum poste fica.
+func clear() -> void:
+	for cell in by_cell:
+		moved[cell] = true
+	for index: Dictionary in [by_cell, props, faces, _of, _lamps]:
+		index.clear()
+	lamps_moved = true
+
+
 func drop(id: int) -> void:
-	_lamps.erase(id)
+	lamps_moved = _lamps.erase(id) or lamps_moved
+	faces.erase(id)
 	props.erase(id)
 	var posts: PackedVector2Array = _of.get(id, PackedVector2Array())
 	if posts.is_empty():

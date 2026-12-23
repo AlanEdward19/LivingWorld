@@ -13,6 +13,14 @@ public static class SandboxFixtures
         return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
     }
 
+    /// <summary>#341: o tempo de antes, uma região a cada 5 células (7,5 m) em vez de uma para o bairro: o controle do frio de dentro de casa, e o mundo dos testes que precisam de duas soleiras com tempo
+    /// diferente ou cujo achado (uma manhã fria, um dia de chuva da semente) é do tempo que aquelas regiões sorteavam.</summary>
+    public static JsonObject RegionalWeather(JsonObject root)
+    {
+        root["RegionSize"] = 5;
+        return root;
+    }
+
     public static JsonObject Parse() =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!.AsObject();
 
@@ -63,7 +71,7 @@ public static class SandboxFixtures
     {
         WithoutTradesman(root); // #431: o ofício de reparos tem o posto na loja: sai junto com ela
         var workplaces = root["Workplaces"]!.AsArray();
-        workplaces.RemoveAt(workplaces.Count - 1); // a loja de móveis é o último local (tipo 4); o mercado, o escritório e a escola (#263) ficam
+        workplaces.Remove(workplaces.Single(w => (int)w!["LocationTypeId"]! == 4)); // a loja de móveis (tipo 4); o mercado, o escritório e a escola (#263) ficam, e os lugares sem prédio (#349) também
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 2) households.RemoveAt(households.Count - 1); // e o marceneiro e os vizinhos (#272): só o casal e o comerciante ficam
         var starts = root["CareerStart"]!.AsArray();
@@ -97,7 +105,7 @@ public static class SandboxFixtures
 
         if (root["CareerStart"] is JsonArray starts)
             foreach (var start in starts.Where(n => n!["Member"]!.ToString() == "Paulo").ToList()) starts.Remove(start);
-        if (root["Workplaces"] is JsonArray { Count: 4 } workplaces) workplaces[3]!["MaxVacancies"] = 2;
+        if (root["Workplaces"]?.AsArray().SingleOrDefault(w => (int)w!["LocationTypeId"]! == 4) is { } store) store["MaxVacancies"] = 2;
         return root;
     }
 
@@ -139,9 +147,7 @@ public static class SandboxFixtures
         var plan = catalog["DayPlan"]!.DeepClone();
         plan["goals"]!.AsObject().Remove("income");
         root["DayPlan"] = plan;
-        var shopping = catalog["Shopping"]!.DeepClone();
-        shopping["shortfall"]!.AsObject().Remove("untilIncome");
-        root["Shopping"] = shopping;
+        Shopping349(root)["shortfall"]!.AsObject().Remove("untilIncome");
         return root;
     }
 
@@ -156,10 +162,36 @@ public static class SandboxFixtures
 
     public static JsonObject WithoutShortfall(JsonObject root)
     {
-        var shopping = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone().AsObject();
+        var shopping = Shopping349(root); // o bloco que outra edição já mexeu, se houver
         shopping.Remove("shortfall");
-        root["Shopping"] = shopping;
         return root;
+    }
+
+    /// <summary>#349: o mundo de antes da comida de fora: só o mercado do bairro (sem as outras lojas, a feira e os lugares de comer) e a pausa do turno alimentando de graça (sem a marmita). A medida que é de
+    /// outra coisa e cujo controle foi achado nesse mundo corre nele; o efeito é medido em <c>MealsOut349Tests</c>.</summary>
+    public static JsonObject WithoutMealsOut349(JsonObject root)
+    {
+        var shopping = Shopping349(root);
+        shopping.Remove("mealsOut");
+        var groceries = shopping["groceries"]!.AsObject();
+        foreach (var key in new[] { "stores", "minuteCost", "shelfWear" }) groceries.Remove(key);
+        groceries["big"]!.AsObject().Remove("earlyHours");
+        Drop(shopping["supply"]!.AsArray(), "locationType");
+        Drop(root["Workplaces"]!.AsArray(), "LocationTypeId");
+        return root;
+
+        static void Drop(JsonArray list, string key)
+        {
+            for (int i = list.Count - 1; i >= 0; i--) if ((int)list[i]![key]! is >= 6 and <= 9) list.RemoveAt(i);
+        }
+    }
+
+    /// <summary>#349: o bloco <c>Shopping</c> do cenário (o do catálogo, copiado para a raiz, se ele não o declara), para o teste mexer.</summary>
+    public static JsonObject Shopping349(JsonObject root)
+    {
+        if (root["Shopping"] is not JsonObject)
+            root["Shopping"] = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone();
+        return root["Shopping"]!.AsObject();
     }
 
     /// <summary>#505 (AD-365): o mundo de antes da comida por tipo (sem <c>life</c>, <c>sate</c>, <c>fun</c>, <c>diet</c>, <c>taste</c> nem os blocos <c>Spoilage.diet</c>/<c>thrift</c>). A medida que é

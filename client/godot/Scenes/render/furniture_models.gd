@@ -12,7 +12,7 @@ const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd TH
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
 const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
-const KINDS := ["bed", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer"]
+const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer"]
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -42,6 +42,7 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 	var style: Dictionary = model.get("style", {}) if model.get("style") is Dictionary else {}
 	match String(model.kind):
 		"bed": _bed(body, size, style, variation)
+		"pallet": _pallet(body, size, style, variation)
 		"sofa", "armchair": _sofa(body, size, style, variation)
 		"table": _table(body, size, style, variation)
 		"chair": _chair(body, size, style, variation)
@@ -106,6 +107,11 @@ static func _part(parent: Node3D, mesh: Mesh, material: Material, xf: Transform3
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 	return node
+
+
+## #516: a parte que fica dentro da silhueta de outra não projeta a sua sombra: a do corpo do móvel já é a mesma, e é uma chamada de desenho a menos por passada.
+static func _no_shadow(part: MeshInstance3D) -> void:
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func _xf(pos: Vector3, rot_deg: Vector3, scl: Vector3 = Vector3.ONE) -> Transform3D:
@@ -276,19 +282,32 @@ static func _bed(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var d := s.z
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			_box(b, Vector3(0.07, 0.12, 0.07), Vector3(sx * (w / 2.0 - 0.05), 0.06, sz * (d / 2.0 - 0.05)), dark, 0.01)
+			_no_shadow(_box(b, Vector3(0.07, 0.12, 0.07), Vector3(sx * (w / 2.0 - 0.05), 0.06, sz * (d / 2.0 - 0.05)), dark, 0.01))
 	_box(b, Vector3(w, 0.20, d - 0.02), Vector3(0, 0.22, 0), wood, 0.022)
-	_box(b, Vector3(w - 0.06, 0.20, d - 0.14), Vector3(0, 0.42, 0.015), sheet, 0.05)
+	_no_shadow(_box(b, Vector3(w - 0.06, 0.20, d - 0.14), Vector3(0, 0.42, 0.015), sheet, 0.05))
 	var from_z := -d / 2.0 + 0.66
 	var to_z := d / 2.0 - 0.05
 	_box(b, Vector3(w - 0.03, 0.09, to_z - from_z), Vector3(0, 0.555, (from_z + to_z) / 2.0), duvet, 0.035)
-	_box(b, Vector3(w - 0.05, 0.11, 0.24), Vector3(0, 0.565, from_z + 0.12), fold, 0.04)
+	_no_shadow(_box(b, Vector3(w - 0.05, 0.11, 0.24), Vector3(0, 0.565, from_z + 0.12), fold, 0.04))
 	for sx in [-1.0, 1.0]:
 		_box(b, Vector3(0.50, 0.13, 0.32), Vector3(sx * 0.285, 0.585, -d / 2.0 + 0.30), sheet, 0.055, Vector3(-6, sx * 3, 0), true)
 	_box(b, Vector3(w, s.y - 0.12, 0.07), Vector3(0, 0.12 + (s.y - 0.12) / 2.0, -d / 2.0 + 0.035), wood, 0.022)
 	_box(b, Vector3(w - 0.22, 0.42, 0.02), Vector3(0, 0.78, -d / 2.0 + 0.082), dark, 0.01, Vector3.ZERO, true)
 	_box(b, Vector3(w, 0.38, 0.06), Vector3(0, 0.31, d / 2.0 - 0.03), wood, 0.02)
 	_box(b, Vector3(w - 0.07, 0.035, 0.30), Vector3(0, 0.575, d / 2.0 - 0.25), fold, 0.015, Vector3.ZERO, true) # a manta dobrada aos pés
+
+
+## #516: a enxerga: o saco de palha no chão, a manta por cima e o travesseiro baixo. Quatro peças (a casa cheia tem uma por filho).
+static func _pallet(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+	var straw := _mat("fabric", _color(st, "fabric", "cdb878", v))
+	var blanket := _mat("fabric", _color(st, "accent", "9a7f5a", v))
+	var w := s.x
+	var d := s.z
+	var high := maxf(s.y - 0.06, 0.06)
+	_box(b, Vector3(w, high, d), Vector3(0, high / 2.0, 0), straw, 0.05)
+	_no_shadow(_box(b, Vector3(w - 0.02, 0.05, d * 0.62), Vector3(0, high + 0.01, d * 0.17), blanket, 0.02))
+	_box(b, Vector3(w - 0.05, 0.04, 0.16), Vector3(0, high + 0.03, -d * 0.12), blanket, 0.015, Vector3.ZERO, true) # a dobra da manta
+	_box(b, Vector3(w * 0.62, 0.09, 0.26), Vector3(0, high + 0.03, -d / 2.0 + 0.18), straw, 0.04, Vector3(-5, 0, 0), true)
 
 
 static func _sofa(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:

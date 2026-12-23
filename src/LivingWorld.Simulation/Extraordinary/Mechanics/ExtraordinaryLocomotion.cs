@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -34,7 +35,7 @@ public static class ExtraordinaryLocomotion
         Npc npc,
         CellCoord destination,
         long tick,
-        HashSet<CellCoord> occupancy,
+        GroundOccupancy occupancy,
         ExtraordinaryLocomotionProfile profile,
         TickContext? ctx = null)
     {
@@ -59,9 +60,10 @@ public static class ExtraordinaryLocomotion
             : (int)Math.Floor(profile.SpeedMultiplier);
         var next = npc.CurrentLocation;
         int steps = 0;
+        double ceiling = profile.CanFly && world.CarrierOf(npc.Id) is { } flyer ? PowerMobility.CeilingM(world, flyer) : 0; // ADR-0073: por cima do prédio mais baixo que o voo
         foreach (var cell in path.Skip(1).Take(budget))
         {
-            if (occupancy.Contains(cell) || world.IsExtraordinaryConstructCell(cell) || IsBuildingCell(world, cell)) break;
+            if (occupancy.Contains(cell) || (world.IsExtraordinaryConstructCell(cell) || IsBuildingCell(world, cell)) && (ceiling <= 0 || !PowerMobility.Clears(world, cell, ceiling))) break;
             next = cell;
             steps++;
         }
@@ -93,15 +95,13 @@ public static class ExtraordinaryLocomotion
         return false;
     }
 
-    private static bool TryPayMovementCosts(
+    internal static bool TryPayMovementCosts(
         WorldState world, Npc npc, long tick, TickContext? ctx)
     {
         var carrier = world.CarrierOf(npc.Id);
         if (carrier is not { IsManifested: true }) return true;
-        var declarations = world.Extraordinary.Descriptors
-            .Where(descriptor => carrier.PowerIds.Contains(descriptor.Id, StringComparer.Ordinal)
-                && descriptor.Effects.Any(effect => effect.StartsWith("movement.", StringComparison.Ordinal)))
-            .OrderBy(descriptor => descriptor.Id, StringComparer.Ordinal)
+        var declarations = PowerEffects.Powers(world, carrier)
+            .Where(descriptor => descriptor.Effects.Any(effect => effect.StartsWith("movement.", StringComparison.Ordinal)))
             .SelectMany(descriptor => descriptor.Costs)
             .ToList();
         if (declarations.Count == 0) return true;
@@ -117,7 +117,7 @@ public static class ExtraordinaryLocomotion
         {
             long required = group.Sum(item => (long)item.Amount);
             var first = group.First();
-            long available = first.Stat is { } stat
+            long available = first.Energy ? PowerEnergy.NowMilli(world, carrier) / 1000 : first.Stat is { } stat
                 ? stat.Read(npc, tick)
                 : household is not null
                     ? household.Stock.GetValueOrDefault(first.Resource)
@@ -126,7 +126,9 @@ public static class ExtraordinaryLocomotion
         }
         foreach (var cost in parsed)
         {
-            if (cost.Stat is { } stat)
+            if (cost.Energy)
+                PowerEnergy.Add(world, ctx, npc, -cost.Amount);
+            else if (cost.Stat is { } stat)
                 stat.SubtractRaw(npc, cost.Amount, tick);
             else
                 household!.Withdraw(cost.Resource, cost.Amount);
@@ -136,7 +138,7 @@ public static class ExtraordinaryLocomotion
     }
 
     /// <summary><see cref="Stat"/> nulo = custo em estoque da casa (<see cref="Resource"/>).</summary>
-    private readonly record struct MovementCost(string Token, string Key, NpcStat? Stat, ResourceType Resource, int Amount);
+    private readonly record struct MovementCost(string Token, string Key, NpcStat? Stat, ResourceType Resource, int Amount, bool Energy = false);
 
     /// <summary>Lê o custo pelos parsers únicos (ADR-0040), depois da mesma redução da forma tipada que o motor faz.</summary>
     private static bool TryParseCost(WorldState world, Npc npc, string declaration, out MovementCost cost)
@@ -153,6 +155,11 @@ public static class ExtraordinaryLocomotion
             cost = new(token, key, null, householdCost.Resource, householdCost.Amount);
             return true;
         }
+        if (EnergyCostMechanic.Spend.TryParse(token, out var energyCost)) // ADR-0073: voar ou correr gasta a reserva
+        {
+            cost = new(token, key, null, default, energyCost.Amount, Energy: true);
+            return true;
+        }
         cost = default;
         return false;
     }
@@ -161,7 +168,7 @@ public static class ExtraordinaryLocomotion
     private static string ReduceTypedCost(WorldState world, Npc npc, string declaration)
     {
         if (!ExtraordinaryMechanicSupport.TrySplitTypedMagnitude(declaration, out string stripped, out string type)
-            || !CarrierCostMechanic.Cost.Accepts(stripped) && !HouseholdResourceCostMechanic.Cost.Accepts(stripped))
+            || !CarrierCostMechanic.Cost.Accepts(stripped) && !EnergyCostMechanic.Spend.Accepts(stripped) && !HouseholdResourceCostMechanic.Cost.Accepts(stripped))
             return declaration;
 
         var parsed = ExtraordinaryMechanicSupport.ParseAmount(stripped, "Costs", allowSigned: false).Value;
@@ -169,7 +176,7 @@ public static class ExtraordinaryLocomotion
         return $"{parsed.Key}:{ExtraordinaryMechanicSupport.ApplyVulnerabilityFactor(parsed.Amount, factor)}";
     }
 
-    private static IReadOnlyList<CellCoord> StraightLine(CellCoord start, CellCoord goal)
+    internal static IReadOnlyList<CellCoord> StraightLine(CellCoord start, CellCoord goal)
     {
         var result = new List<CellCoord> { start };
         int x = start.X;

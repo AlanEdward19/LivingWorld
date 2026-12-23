@@ -38,6 +38,9 @@ public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastMs { get; init; }
 
+    /// <summary>#604: o uso de um NPC aceito no meio de um passo curto: ele chega à peça assim que o passo acaba (no primeiro tick depois), sem andada fina.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Waits { get; init; }
+
     /// <summary>#259: a interação social em curso (<see cref="Use"/> é o id dela no catálogo): <see cref="Partner"/> é a outra pessoa (id do NPC);
     /// <see cref="Doing"/> falso enquanto quem começou anda até ela; <see cref="Initiator"/> diz qual dos dois corpos começou.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Partner { get; init; }

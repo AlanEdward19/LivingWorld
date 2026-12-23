@@ -26,22 +26,26 @@ public static class SystemGenerator
             var planet = Planet(r, $"{systemId}_{i + 1}", star, a, a > r.SnowLineAu * light * CosmosMath.AuKm, ref own);
             // antes de um gigante, a faixa em que nada se junta: o cinturão de asteroides
             if (planet.Kind == BodyKind.GasGiant && previous > innermost && belts.Count == 0 && WorldRng.NextDouble(ref own) < r.BeltChance)
-                belts.Add(Belt(r, $"{systemId}_belt{belts.Count + 1}", "asteroid", previous * 1.1, a * 0.65, ref own));
+                belts.Add(Belt(r, $"{systemId}_belt{belts.Count + 1}", "asteroid", previous * r.Fine.AsteroidBeltShare.Min, a * r.Fine.AsteroidBeltShare.Max, ref own));
             bodies.Add(planet);
             Moons(r, planet, star, bodies, ref own);
         }
         if (bodies.Count > 0 && WorldRng.NextDouble(ref rng) < r.BeltChance)
-            belts.Add(Belt(r, $"{systemId}_belt{belts.Count + 1}", "ice", Math.Max(previous, 1) * 1.2, Math.Max(previous, 1) * 2, ref rng));
+            belts.Add(Belt(r, $"{systemId}_belt{belts.Count + 1}", "ice", Math.Max(previous, 1) * r.Fine.IceBeltShare.Min, Math.Max(previous, 1) * r.Fine.IceBeltShare.Max, ref rng));
         Comets(r, systemId, star, bodies, ref rng);
         belts.RemoveAll(b => b.InnerKm >= b.OuterKm);
         return (bodies, belts);
     }
 
     private static AsteroidBelt Belt(PlanetaryRules r, string id, string kind, double inner, double outer, ref ulong rng) =>
-        new(id, kind, inner, outer, CosmosMath.Range(ref rng, 3, 15), (int)CosmosMath.LogRange(ref rng, r.BeltMaxCount / 10.0, r.BeltMaxCount),
+        new(id, kind, inner, outer, In(r.Fine.BeltInclinationDeg, ref rng), (int)CosmosMath.LogRange(ref rng, r.BeltMaxCount / 10.0, r.BeltMaxCount),
             SeedOf(ref rng));
 
     private static uint SeedOf(ref ulong rng) => (uint)(WorldRng.NextDouble(ref rng) * uint.MaxValue);
+
+    private static double In(Span s, ref ulong rng) => CosmosMath.Range(ref rng, s.Min, s.Max);
+
+    private static double LogIn(Span s, ref ulong rng) => CosmosMath.LogRange(ref rng, s.Min, s.Max);
 
     private static double Angle(ref ulong rng) => 360 * WorldRng.NextDouble(ref rng);
 
@@ -61,22 +65,22 @@ public static class SystemGenerator
         };
         double radius = kind switch
         {
-            BodyKind.GasGiant => r.GasRadiusEarths * CosmosMath.EarthRadiusKm * CosmosMath.Range(ref rng, 0.85, 1.15),
-            BodyKind.IceGiant => r.IceRadiusEarths * CosmosMath.EarthRadiusKm * CosmosMath.Range(ref rng, 0.9, 1.1),
+            BodyKind.GasGiant => r.GasRadiusEarths * CosmosMath.EarthRadiusKm * In(r.Fine.GasRadiusSpread, ref rng),
+            BodyKind.IceGiant => r.IceRadiusEarths * CosmosMath.EarthRadiusKm * In(r.Fine.IceRadiusSpread, ref rng),
             BodyKind.Dwarf => IcyRadiusKm(r, mass * CosmosMath.EarthMassKg),
             _ => RockyRadiusKm(r, mass * CosmosMath.EarthMassKg),
         };
         double massKg = mass * CosmosMath.EarthMassKg;
-        double wide = kind == BodyKind.Dwarf ? 2 : 1; // anão: órbita mais solta
+        double wide = kind == BodyKind.Dwarf ? r.Fine.DwarfOrbitLooseness : 1;
         var orbit = new KeplerOrbit(a, r.MaxEccentricity * wide * Square(ref rng), r.MaxInclinationDeg * wide * WorldRng.NextDouble(ref rng),
             Angle(ref rng), Angle(ref rng), Angle(ref rng), KeplerOrbit.PeriodOf(a, star.MassKg + massKg));
-        bool locked = kind == BodyKind.Rocky && a < 0.25 * CosmosMath.AuKm * star.MassSolar; // maré forte prende a rotação à órbita
-        long spin = locked ? orbit.PeriodMs : (long)(CosmosMath.LogRange(ref rng, 8, 60) * WorldMillis.PerHour);
-        double tilt = locked ? 0 : WorldRng.NextDouble(ref rng) < 0.1 ? CosmosMath.Range(ref rng, 45, 178) : CosmosMath.Range(ref rng, 0, 35);
+        bool locked = kind == BodyKind.Rocky && a < r.Fine.TidalLockAu * CosmosMath.AuKm * star.MassSolar; // maré forte prende a rotação à órbita
+        long spin = locked ? orbit.PeriodMs : (long)(LogIn(r.Fine.SpinHours, ref rng) * WorldMillis.PerHour);
+        double tilt = locked ? 0 : WorldRng.NextDouble(ref rng) < r.Fine.ToppledChance ? In(r.Fine.ToppledTiltDeg, ref rng) : In(r.Fine.TiltDeg, ref rng);
         var body = new CelestialBody(id, null, kind, null, orbit, radius, massKg, new BodySpin(tilt, Angle(ref rng), 0, spin, Angle(ref rng)));
         RingSystem? rings = kind is BodyKind.GasGiant or BodyKind.IceGiant && cold && WorldRng.NextDouble(ref rng) < r.RingChance
-            ? new RingSystem(radius * CosmosMath.Range(ref rng, 1.2, 1.5), radius * CosmosMath.Range(ref rng, 1.8, 2.4), // dentro do limite de Roche (~2,4 raios)
-                CosmosMath.Range(ref rng, 0.1, 0.9), kind == BodyKind.GasGiant ? "#d8c7a3" : "#9aa7b0", SeedOf(ref rng)) : null;
+            ? new RingSystem(radius * In(r.Fine.RingInnerRadii, ref rng), radius * In(r.Fine.RingOuterRadii, ref rng),
+                In(r.Fine.RingOpacity, ref rng), kind == BodyKind.GasGiant ? r.Fine.GasRingColor : r.Fine.IceRingColor, SeedOf(ref rng)) : null;
         double au = a / CosmosMath.AuKm;
         return body with { Rings = rings, Atmosphere = PickAtmosphere(r, body, star.LuminositySolar / (au * au), ref rng) };
     }
@@ -103,12 +107,12 @@ public static class SystemGenerator
         if (planet.Kind == BodyKind.Dwarf) return;
         int count = Math.Min(r.MaxMoons, CosmosMath.Poisson(ref rng, giant ? r.GiantMeanMoons : r.RockyMeanMoons));
         double hill = planet.Orbit.PeriapsisKm * CosmosMath.Pow(planet.MassKg / (3 * star.MassKg), 1.0 / 3) * r.HillShare;
-        double a = planet.RadiusKm * CosmosMath.Range(ref rng, 4, 9);
-        for (int i = 0; i < count && a < hill; i++, a *= CosmosMath.Range(ref rng, 1.45, 2.1))
+        double a = planet.RadiusKm * In(r.Fine.FirstMoonRadii, ref rng);
+        for (int i = 0; i < count && a < hill; i++, a *= In(r.Fine.MoonSpacing, ref rng))
         {
-            double mass = planet.MassKg * CosmosMath.LogRange(ref rng, r.MoonMassRatioMin, giant ? r.MoonMassRatioMax : 0.02);
+            double mass = planet.MassKg * CosmosMath.LogRange(ref rng, r.MoonMassRatioMin, giant ? r.MoonMassRatioMax : r.Fine.RockyMoonMassRatioMax);
             // a lua nasce no plano do equador do planeta
-            var orbit = new KeplerOrbit(a, 0.03 * Square(ref rng), planet.Spin.TiltDeg, CosmosMath.Wrap((planet.Spin.AzimuthDeg + 90) / 360) * 360,
+            var orbit = new KeplerOrbit(a, r.Fine.MoonMaxEccentricity * Square(ref rng), planet.Spin.TiltDeg, CosmosMath.Wrap((planet.Spin.AzimuthDeg + 90) / 360) * 360,
                 Angle(ref rng), Angle(ref rng), KeplerOrbit.PeriodOf(a, planet.MassKg + mass));
             var moon = new CelestialBody($"{planet.Id}_{i + 1}", planet.Id, BodyKind.Moon, null, orbit, IcyRadiusKm(r, mass), mass,
                 new BodySpin(planet.Spin.TiltDeg, planet.Spin.AzimuthDeg, 0, orbit.PeriodMs, Angle(ref rng)));
@@ -119,16 +123,16 @@ public static class SystemGenerator
 
     private static void Comets(PlanetaryRules r, string systemId, Star star, List<CelestialBody> bodies, ref ulong rng)
     {
-        int count = Math.Min(12, CosmosMath.Poisson(ref rng, r.MeanComets));
+        int count = Math.Min(r.Fine.MaxComets, CosmosMath.Poisson(ref rng, r.MeanComets));
         double unit = Math.Sqrt(star.MassSolar) * CosmosMath.AuKm;
         for (int i = 0; i < count; i++)
         {
-            double periapsis = Math.Max(4 * star.RadiusKm, CosmosMath.LogRange(ref rng, 0.2, 3) * unit), a = Math.Max(periapsis * 2, CosmosMath.LogRange(ref rng, 3, 60) * unit);
-            double radius = CosmosMath.LogRange(ref rng, 0.5, 12), mass = 600 * 2 * CosmosMath.TwoPi / 3 * radius * radius * radius * 1e9;
+            double periapsis = Math.Max(4 * star.RadiusKm, LogIn(r.Fine.CometPeriapsisAu, ref rng) * unit), a = Math.Max(periapsis * 2, LogIn(r.Fine.CometAxisAu, ref rng) * unit);
+            double radius = LogIn(r.Fine.CometRadiusKm, ref rng), mass = r.Fine.CometDensity * 2 * CosmosMath.TwoPi / 3 * radius * radius * radius * 1e9;
             bodies.Add(new CelestialBody($"{systemId}_c{i + 1}", null, BodyKind.Comet, null,
-                new KeplerOrbit(a, 1 - periapsis / a, CosmosMath.Range(ref rng, 0, 175), Angle(ref rng), Angle(ref rng), Angle(ref rng), KeplerOrbit.PeriodOf(a, star.MassKg)),
-                radius, mass, new BodySpin(CosmosMath.Range(ref rng, 0, 180), Angle(ref rng), 0, (long)(CosmosMath.Range(ref rng, 5, 60) * WorldMillis.PerHour), 0),
-                AbsoluteMagnitude: 9 - 5 * CosmosMath.Log10(radius))); // Halley: 5,5 km → ~5,3
+                new KeplerOrbit(a, 1 - periapsis / a, CosmosMath.Range(ref rng, 0, r.Fine.CometMaxInclinationDeg), Angle(ref rng), Angle(ref rng), Angle(ref rng), KeplerOrbit.PeriodOf(a, star.MassKg)),
+                radius, mass, new BodySpin(CosmosMath.Range(ref rng, 0, 180), Angle(ref rng), 0, (long)(In(r.Fine.CometSpinHours, ref rng) * WorldMillis.PerHour), 0),
+                AbsoluteMagnitude: r.Fine.CometAbsoluteMagnitude - 5 * CosmosMath.Log10(radius)));
         }
     }
 

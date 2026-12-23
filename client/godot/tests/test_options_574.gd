@@ -179,3 +179,20 @@ func test_every_options_tab_fits_inside_the_window() -> void:
 			check(window.encloses(frame), "%s, aba %s: o painel sai da janela (%s)" % [size, screen.TAB_NAMES[tab], frame])
 			check(window.encloses(screen.back_button.get_global_rect()), "%s, aba %s: o Voltar fica à vista" % [size, screen.TAB_NAMES[tab]])
 		viewport.free()
+
+
+## #692 (revisão do #698): quem já usava X, H, N ou Y fica com a tecla; a ação nova vai para uma livre, sem repetir nem tomar outra.
+func test_the_keys_of_new_actions_give_way_to_what_the_player_had_chosen() -> void:
+	for old in [{"interact": KEY_X}, {"interact": KEY_H, "strike": KEY_N}, {"run": KEY_Y}, {"interact": KEY_X, "strike": KEY_H, "chat": KEY_N, "goals": KEY_Y}]:
+		var kept := PlayPrefs.sanitize(old)
+		for id in old:
+			eq(kept.get(id), old[id], "%s: a escolha do jogador fica" % [old])
+		var full := PlayPrefs.defaults()
+		full.merge(kept, true)
+		var seen := {}
+		for id in full:
+			check(not seen.has(full[id]), "%s: «%s» e «%s» na mesma tecla" % [old, id, seen.get(full[id], "")])
+			seen[full[id]] = id
+			check(not PlayPrefs.RESERVED.has(full[id]) and (id == "mind" or not full[id] in [KEY_K, KEY_L, KEY_M, KEY_P]), "%s: «%s» numa tecla que já faz outra coisa" % [old, id])
+		eq(PlayPrefs.sanitize(kept), kept, "guardada e relida, é a mesma")
+		check(PlayPrefs.assign(old, "career", KEY_COMMA).ok, "e trocar outra tecla depois funciona")

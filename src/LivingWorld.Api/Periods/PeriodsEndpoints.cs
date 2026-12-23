@@ -40,13 +40,15 @@ public sealed record PeriodCatalogResponse(
 /// request/response e os 400/404/409 que a spec pede, nenhuma regra nova aqui.</summary>
 public static class PeriodsEndpoints
 {
-    public static void MapPeriodsEndpoints(this WebApplication app)
+    public static void MapPeriodsEndpoints(this WebApplication app, LivingWorld.Api.Packs.PackLibrary packs)
     {
         app.MapPost("/periods", (CreatePeriodRequest request, IPeriodTemplateRepository repository) =>
         {
             string payloadJson = request.PeriodDefinition.GetRawText();
 
-            var validation = PeriodDefinitionValidator.Validate(payloadJson);
+            var opened = packs.Open(payloadJson); // #812: o período tem de valer com os pacotes que ele pede
+            if (!opened.IsSuccess) return Results.BadRequest(opened.Error);
+            var validation = PeriodDefinitionValidator.Validate(opened.Value!);
             if (!validation.IsSuccess) return Results.BadRequest(validation.Error);
 
             var createdAtUtc = DateTime.UtcNow;
@@ -66,20 +68,32 @@ public static class PeriodsEndpoints
                     request.PeriodId, request.Version, request.Source, createdAtUtc,
                     request.PeriodDefinition.GetProperty("Width").GetInt32(),
                     request.PeriodDefinition.GetProperty("Height").GetInt32(),
-                    PeriodCards.From(request.PeriodId, request.Source, payloadJson)));
+                    PeriodCards.From(request.PeriodId, request.Source, payloadJson, packs)));
         });
 
         app.MapGet("/periods", (IPeriodTemplateRepository repository) =>
         {
+            var known = new Lazy<IReadOnlyList<LivingWorld.Api.Packs.PackEntry>>(packs.All);
             var catalog = repository.ListLatestPerPeriod()
+                .AsParallel().AsOrdered() // o título do jogo espera esta lista, e cada cartão valida um cenário inteiro
                 .Select(t =>
                 {
-                    var root = JsonDocument.Parse(t.PayloadJson).RootElement;
-                    return new PeriodSummaryResponse(
-                        t.PeriodId, t.Version, t.Source, t.CreatedAtUtc,
-                        root.GetProperty("Width").GetInt32(), root.GetProperty("Height").GetInt32(),
-                        PeriodCards.From(t.PeriodId, t.Source, t.PayloadJson));
-                });
+                    try
+                    {
+                        var root = JsonDocument.Parse(t.PayloadJson).RootElement;
+                        return new PeriodSummaryResponse(
+                            t.PeriodId, t.Version, t.Source, t.CreatedAtUtc,
+                            root.GetProperty("Width").GetInt32(), root.GetProperty("Height").GetInt32(),
+                            PeriodCards.From(t.PeriodId, t.Source, t.PayloadJson, packs, known));
+                    }
+                    catch (Exception e) when (e is not OutOfMemoryException)
+                    {
+                        app.Logger.LogWarning(e, "Período {Id} (versão {Version}) fora do menu: não consegui lê-lo", t.PeriodId, t.Version); // um ruim não esconde os outros
+                        return null;
+                    }
+                })
+                .OfType<PeriodSummaryResponse>()
+                .ToList();
             return Results.Ok(catalog);
         });
 
@@ -91,7 +105,7 @@ public static class PeriodsEndpoints
             return Results.Ok(new PeriodDetailResponse(
                 template.PeriodId, template.Version, template.Source, template.CreatedAtUtc,
                 JsonDocument.Parse(template.PayloadJson).RootElement,
-                PeriodCards.From(template.PeriodId, template.Source, template.PayloadJson)));
+                PeriodCards.From(template.PeriodId, template.Source, template.PayloadJson, packs)));
         });
 
         app.MapGet("/periods/{id}/catalog", (string id, IPeriodTemplateRepository repository) =>
@@ -102,7 +116,9 @@ public static class PeriodsEndpoints
             // Validate reconstrói o PeriodDefinition do payload persistido. Um template salvo antes de
             // uma regra nova (ex.: token de poder que nenhuma mecânica aceita) deixa de validar:
             // mesmo erro do POST em vez de exceção.
-            var validation = PeriodDefinitionValidator.Validate(template.PayloadJson);
+            var opened = packs.Open(template.PayloadJson);
+            if (!opened.IsSuccess) return Results.BadRequest(opened.Error);
+            var validation = PeriodDefinitionValidator.Validate(opened.Value!);
             if (!validation.IsSuccess) return Results.BadRequest(validation.Error);
             var catalog = PeriodCatalog.From(validation.Value!);
 

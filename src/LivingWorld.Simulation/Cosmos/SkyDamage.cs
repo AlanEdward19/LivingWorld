@@ -21,11 +21,7 @@ internal static class SkyDamage
     private const string Source = CosmosSystem.SystemName;
 
     /// <summary>Onde o mapa do mundo está no planeta.</summary>
-    public static (double Lat, double Lon) Site(WorldState world)
-    {
-        var weather = world.ClimateRules.Weather ?? Domain.Climate.WeatherRules.Default;
-        return (weather.LatitudeDeg, weather.PlanetOrDefault().Tectonics?.SiteLongitudeDeg ?? 0);
-    }
+    public static (double Lat, double Lon) Site(WorldState world) => (world.Place.LatitudeDeg, world.Place.LongitudeDeg);
 
     /// <summary>A lat/lon de uma célula: o meio do mapa é o lugar do mundo, linha para baixo é sul.</summary>
     private static (double Lat, double Lon) At(WorldState world, (double Lat, double Lon) site, double radiusKm, CellCoord cell)

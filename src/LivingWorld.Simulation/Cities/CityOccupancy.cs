@@ -55,7 +55,7 @@ public static class CityOccupancy
         var ground = GroundOfCity(world, city, bounds, placingId);
         var occupied = ground.Occupied;
         var network = CityStreets.Of(world, city);
-        var guard = level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null) : null;
+        var guard = level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null, clearance: level == 0 ? ground.Clearance : null) : null;
         // Só lê os marcos do passe (gravados com ocupação que é subconjunto desta): pular origens que já
         // falharam antes não muda o resultado, só evita varrer de novo bounds já cheios.
         int from = 0;
@@ -156,8 +156,17 @@ public static class CityOccupancy
     /// precisa em <paramref name="populationBounds"/>'s caller pra crescer os bounds pra além do
     /// teto de população — sem isso, o parâmetro `ownedBuildingFootprintBoxes` só era exercitado
     /// por teste unitário, nunca pelo tick/API reais.</summary>
-    public static IReadOnlyList<CityBounds> OwnedBuildingFootprintBoxes(WorldState world, City city, CityBounds populationBounds) =>
-        OwnedBuildingFootprintBoxesWithOwners(world, city, populationBounds).Select(p => p.Box).ToList();
+    public static IReadOnlyList<CityBounds> OwnedBuildingFootprintBoxes(WorldState world, City city, CityBounds populationBounds)
+    {
+        var owned = OwnedBuildingFootprintBoxesWithOwners(world, city, populationBounds);
+        // #153: a mesma lista de caixas enquanto a lista com os prédios for a mesma (era refeita uma vez por hora e cidade)
+        var plan = Plans.GetOrCreateValue(world).TryGetValue(city.Id, out var known) && ReferenceEquals(known.Boxes, owned) ? known : null;
+        if (plan?.BoxesAlone is { } alone && ReferenceEquals(plan.BoxesAloneOf, owned)) return alone;
+        var boxes = new CityBounds[owned.Count];
+        for (int i = 0; i < boxes.Length; i++) boxes[i] = owned[i].Box;
+        if (plan is not null) (plan.BoxesAlone, plan.BoxesAloneOf) = (boxes, plan.Boxes);
+        return boxes;
+    }
 
     /// <summary>dynamic-city-growth: mesma coisa que <see cref="OwnedBuildingFootprintBoxes"/>,
     /// mas emparelhada com o <see cref="Building"/> de origem — <see cref="OverflowClusterFinder"/>
@@ -565,6 +574,7 @@ public static class CityOccupancy
         }
         List<CellCoord>? shape = null;
         CellCoord? doorstep = null;
+        CellCoord[]? rows = null;
         for (int level = Math.Max(0, firstLevel); level <= Math.Min(lastLevel, PlacementPolicy.LevelCount - 1); level++)
         {
             if (level < PlacementPolicy.StreetLevels)
@@ -585,10 +595,12 @@ public static class CityOccupancy
             {
                 var (door, facing) = LotGeometry.DoorOf(footprint);
                 doorstep = new CellCoord(door.X + facing.X, door.Y + facing.Y);
+                rows = LotGeometry.RowStrips([.. shape], [.. shape], facing, layout.EffectiveRowGap());
             }
             int loose = level - PlacementPolicy.StreetLevels;
             var policy = PlacementPolicy.For(world.Map, loose);
-            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height)
+            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height,
+                    clearance: loose == 0 ? ground.Clearance : null, rows: loose == 0 ? rows : null) // #659: o vão entre fileiras só no degrau com folga
                 : doorstep is { } step && world.StreetsOn ? GroundGuard.DoorOnMap(step, world.Map.Width, world.Map.Height) : null;
             ulong shapeHash = ShapeHash(shape, level);
             var position = ScanForFreeOriginFrom(
@@ -619,6 +631,10 @@ public static class CityOccupancy
         public HashSet<CellCoord> Occupied => Ground.Occupied;
         /// <summary>Caixas de footprint dos prédios da cidade para estes bounds; descartadas quando o plano muda.</summary>
         public List<(Building Building, CityBounds Box)>? Boxes;
+
+        /// <summary>#153: só as caixas de <see cref="BoxesAloneOf"/>, na mesma ordem.</summary>
+        public CityBounds[]? BoxesAlone;
+        public List<(Building Building, CityBounds Box)>? BoxesAloneOf;
         /// <summary><see cref="Building.LayoutVersion"/> em que <see cref="Boxes"/> foi calculado.</summary>
         public long BoxesLayoutVersion;
         /// <summary>Quantos prédios o mundo tinha quando <see cref="Boxes"/> foi calculado.</summary>
