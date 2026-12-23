@@ -123,6 +123,7 @@ public class WorkPlacesTests
     /// <summary>A vizinhança que já ouve o martelo custa menos à ferraria nova. O par é o mesmo mundo com um ofício que não incomoda no mesmo lote.
     /// O efeito existe e nunca é o contrário, mas é raro (medido: 2 de 20): com lote longe das casas a ferraria vai para lá, não para junto da outra.</summary>
     [Fact]
+    [Trait("Speed", "Slow")] // um mundo por semente, dez sementes
     public void A_new_forge_is_never_farther_from_a_forge_than_from_a_quiet_shop_on_the_same_lot()
     {
         int nearer = 0, farther = 0;
