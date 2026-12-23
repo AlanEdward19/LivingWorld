@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Cities;
 using LivingWorld.Tests.Unit.Cities;
 
 namespace LivingWorld.Tests.Unit.Fire;
@@ -166,6 +167,54 @@ public class FireRevisitTests
         Assert.Contains(v.World.Households, h => h.Dwelling == house.Id && !h.IsEmpty);
         v.Clock.Run(v.World, 48);
         Assert.NotNull(v.World.FindBuilding(house.Id));
+    }
+
+    /// <summary>#317: o dano que o vento já tinha feito na casa também se paga ao refazê-la, até a casa inteira.</summary>
+    [Theory]
+    [InlineData(700, 0, 700)]
+    [InlineData(700, 200, 900)]
+    [InlineData(700, 500, 1000)]
+    public void Rebuilding_a_ruin_charges_the_damage_it_already_had_besides_what_burnt(int burnt, int wind, int charged)
+    {
+        var v = new FireWorlds();
+        var home = v.World.Households.First(h => !h.IsEmpty && h.Dwelling is { } d && v.World.FindBuilding(d) is { UnderWork: null } b && BuildWorks.IsHouseType(v.World, b.BuildingTypeId));
+        var house = v.World.FindBuilding(home.Dwelling!.Value)!;
+        if (wind > 0) house.TakeDamage(wind);
+        var work = BuildWorks.Rebuild(v.World, v.Ctx, v.World.FindActiveCity(house.City)!, house, home, burnt, 0);
+        Assert.Equal(v.World.StreetRules.HouseHours * (long)charged / 1000, work.HoursTotal);
+        Assert.Equal(0, house.DamagePm);
+    }
+
+    /// <summary>#894: a família desabrigada de id menor não toma a cama de quem a acolheu; de volta à casa dela, é a dona de novo.</summary>
+    [Fact]
+    public void An_older_family_taken_in_after_the_fire_does_not_take_the_bed_of_the_hosts()
+    {
+        int older = 0;
+        foreach (ulong seed in (ulong[])[7, 42, 11, 99, 1, 2, 3, 275])
+        {
+            var (world, _) = MenuWorlds.Load("vila-pequena", seed);
+            world.UseFire(FireWorlds.Quiet);
+            var ctx = new TickContext(world, world.Rng, world.Scheduler, new FireWorlds.Sink());
+            var guest = world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).OrderBy(h => h.Id.Value).First();
+            var burnt = world.FindBuilding(guest.Dwelling!.Value)!;
+            var beds = world.Households.Where(h => h != guest && h.Dwelling is not null).SelectMany(h => h.Members)
+                .ToDictionary(m => m, m => FamilyBeds.SpotOf(world, world.FindNpc(m)!, world.FindBuilding(world.FindHousehold(world.FindNpc(m)!.Household!.Value)!.Dwelling!.Value)!));
+
+            FireHomes.Unhouse(world, ctx, guest, burnt);
+            var home = world.FindBuilding(guest.Dwelling!.Value)!;
+            var host = world.HouseholdsIn(home.Id)[0];
+            Assert.NotEqual(guest.Id, host.Id);
+            Assert.True(guest.Id.Value < host.Id.Value);
+            Assert.Equal(world.CurrentDate.TotalHours, guest.JoinedHomeAtTick);
+            foreach (var id in host.Members) Assert.Equal(beds[id], FamilyBeds.SpotOf(world, world.FindNpc(id)!, home));
+            older++;
+
+            FireHomes.Rehouse(world, ctx, burnt);
+            Assert.Equal(burnt.Id, guest.Dwelling);
+            Assert.Null(guest.JoinedHomeAtTick);
+        }
+
+        Assert.Equal(8, older);
     }
 
     [Theory]

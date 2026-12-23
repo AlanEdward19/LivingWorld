@@ -264,7 +264,7 @@ internal static class Kidnapping
         long now = ctx.CurrentTick;
         var rules = world.CrimeRules!;
         long caseId = held.CaseId;
-        if (outcome == "morte" && victim is { IsAlive: true }) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+        if (outcome == "morte" && victim is { IsAlive: true }) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: offender?.Id);
         bool alive = victim is { IsAlive: true };
         var heldAt = victim?.CurrentLocation; // #145: o lugar do cativeiro, antes de voltar para casa
 

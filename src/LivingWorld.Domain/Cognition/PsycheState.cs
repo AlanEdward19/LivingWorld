@@ -76,6 +76,15 @@ public enum LifeEventKind : byte
 
     /// <summary>#210: escapou de um incêndio ou perdeu a casa para ele (o impacto vem do bloco <c>Fire</c> do cenário).</summary>
     HouseFire = 42,
+
+    /// <summary>#217: alguém que tinha morrido está vivo outra vez (impacto em <c>AfterlifeRules</c>).</summary>
+    DeadReturned = 44,
+
+    /// <summary>#217: viu ou ouviu um fantasma.</summary>
+    SawGhost = 45,
+
+    /// <summary>#217: foi reconhecido por uma criança que diz tê-lo conhecido noutra vida, ou reconheceu alguém assim.</summary>
+    PastLifeMet = 46,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),
