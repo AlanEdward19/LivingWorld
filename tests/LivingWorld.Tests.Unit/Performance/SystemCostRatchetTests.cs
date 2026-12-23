@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LivingWorld.Tests.Shared.Performance;
 using static LivingWorld.Tests.Shared.Performance.SystemCostRatchet;
 
@@ -17,13 +18,39 @@ public class SystemCostRatchetTests
 
     private static string[] Names(IEnumerable<string> failures) => failures.Select(f => f[..f.IndexOf(':')]).ToArray();
 
+    /// <summary>Mede num processo só dela, com o JIT sem camadas. Dentro da suíte a fila do JIT nunca esvazia, e o código do mundo fica na camada 0, que
+    /// aloca no heap o que a otimizada põe na pilha: na CI a <c>building-occupancy</c> deu 46 KB por tick contra 1,8 KB sozinha.</summary>
     [Trait("Speed", "Slow")]
     [Fact]
     public void Each_system_stays_on_its_recorded_allocation_at_one_thousand()
     {
+        if (!OptimizedFromTheStart)
+        {
+            var (exitCode, log) = RunAlone($"{typeof(SystemCostRatchetTests).FullName}.{nameof(Each_system_stays_on_its_recorded_allocation_at_one_thousand)}");
+            Assert.True(exitCode == 0 && log.Contains("Passed: 1"), log);
+            return;
+        }
+
         var sample = Measure(ScaleScenarioFixture.PopulationSmall, rounds: 1);
         var failures = BytesFailures(sample.Systems, Recorded(ScaleScenarioFixture.PopulationSmall));
         Assert.True(failures.Count == 0, Message(failures));
+    }
+
+    private static (int ExitCode, string Log) RunAlone(string test)
+    {
+        var start = new ProcessStartInfo("dotnet", ["vstest", typeof(SystemCostRatchetTests).Assembly.Location, $"--TestCaseFilter:FullyQualifiedName={test}"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.Environment[TieredCompilationVariable] = "0";
+        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("não abri o processo da medida");
+        var errors = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output + errors.Result);
     }
 
     [Fact]

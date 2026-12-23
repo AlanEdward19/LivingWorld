@@ -13,6 +13,7 @@ public static class SystemCostRatchet
 {
     public const string Total = "(total)", Outside = "(fora dos sistemas)";
     public const string RecordVariable = "LW_RECORD_SYSTEM_COSTS";
+    public const string TieredCompilationVariable = "DOTNET_TieredCompilation";
     public const int Ticks = 720;
     private const int SliceEveryTicks = 6;
 
@@ -24,36 +25,52 @@ public static class SystemCostRatchet
 
     public sealed record Sample(IReadOnlyDictionary<string, Cost> Systems, double MicrosPerNpcTick, double ReferenceMilliseconds);
 
-    /// <summary>O segundo mês do fixture: o primeiro aquece o JIT em camadas e os caches do mundo. Mediana de <paramref name="rounds"/>, sistema a
-    /// sistema. A referência se alterna com o mundo dentro da rodada, a cada 6 ticks: a deriva da máquina pega as duas.</summary>
-    public static Sample Measure(int population, int rounds, Func<ISimulationSystem, ISimulationSystem>? replace = null)
-    {
-        var samples = Rounds(population, rounds, replace);
-        return new Sample(
-            samples[0].Systems.Keys.ToDictionary(name => name, name => new Cost(
-                Median(samples.Select(s => s.Systems[name].Time)), Median(samples.Select(s => s.Systems[name].BytesPerTick)))),
-            Median(samples.Select(s => s.MicrosPerNpcTick)), Median(samples.Select(s => s.ReferenceMilliseconds)));
-    }
+    /// <summary>Uma rodada: o tempo de cada sistema em cada hora, já dividido pela referência da rodada, e os bytes por tick.</summary>
+    public sealed record Round(IReadOnlyDictionary<string, (double[] TimeByTick, double BytesPerTick)> Systems, double MicrosPerNpcTick, double ReferenceMilliseconds);
 
-    public static IReadOnlyList<Sample> Rounds(int population, int rounds, Func<ISimulationSystem, ISimulationSystem>? replace = null)
+    public static Sample Measure(int population, int rounds, Func<ISimulationSystem, ISimulationSystem>? replace = null) =>
+        Summarize(Rounds(population, rounds, replace));
+
+    /// <summary>A mediana das rodadas, <b>hora a hora</b>, somada no mês. O mundo é determinístico: a hora N faz o mesmo trabalho em toda rodada, então
+    /// uma pausa da máquina estraga uma hora de uma rodada e a mediana a descarta; na mediana da rodada inteira ela ficaria na conta.</summary>
+    public static Sample Summarize(IReadOnlyList<Round> rounds) => new(
+        rounds[0].Systems.Keys.ToDictionary(name => name, name => new Cost(
+            Enumerable.Range(0, Ticks).Sum(t => Median(rounds.Select(r => r.Systems[name].TimeByTick[t]))),
+            Median(rounds.Select(r => r.Systems[name].BytesPerTick)))),
+        Median(rounds.Select(r => r.MicrosPerNpcTick)), Median(rounds.Select(r => r.ReferenceMilliseconds)));
+
+    /// <summary>O segundo mês do fixture, uma vez por rodada: o primeiro aquece o JIT em camadas e os caches do mundo. A referência se alterna com o
+    /// mundo dentro da rodada, a cada 6 ticks: a deriva da máquina pega as duas.</summary>
+    public static IReadOnlyList<Round> Rounds(int population, int rounds, Func<ISimulationSystem, ISimulationSystem>? replace = null)
     {
         var reference = new ReferenceWork();
-        var samples = new List<Sample>();
+        var samples = new List<Round>();
         for (int round = 0; round < rounds; round++)
         {
             var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population);
             if (replace is not null) clock = new WorldClock(clock.Systems.Select(replace).ToList(), clock.MaxIterationsPerTick);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            for (int t = 0; t < Ticks; t++) { Alternate(t); clock.Tick(world); } // aquece os dois: sem isto a referência da 1ª rodada saía 2,5 vezes mais lenta
             reference.Reset();
-            var report = SystemProfiler.Measure(world, clock, warmupTicks: Ticks, Ticks, t => { if (t % SliceEveryTicks == 0) reference.Slice(); });
+            var report = SystemProfiler.Measure(world, clock, warmupTicks: 0, Ticks, Alternate);
             double unit = reference.Milliseconds;
-            var costs = report.Systems.ToDictionary(s => s.Name, s => new Cost(s.Milliseconds / unit, (double)s.AllocatedBytes / Ticks));
-            costs[Outside] = new Cost(report.OutsideSystemsMilliseconds / unit, (double)report.OutsideSystemsBytes / Ticks);
-            costs[Total] = new Cost(report.TotalMilliseconds / unit, (double)report.TotalAllocatedBytes / Ticks);
-            samples.Add(new Sample(costs, report.MicrosPerAliveNpcTick, unit));
+            var costs = report.Systems.ToDictionary(s => s.Name, s => (Array.ConvertAll(s.MillisecondsByTick, ms => ms / unit), (double)s.AllocatedBytes / Ticks));
+            double[] outside = [.. report.MillisecondsByTick.Select((ms, t) => (ms - report.Systems.Sum(s => s.MillisecondsByTick[t])) / unit)];
+            costs[Outside] = (outside, (double)report.OutsideSystemsBytes / Ticks);
+            costs[Total] = (Array.ConvertAll(report.MillisecondsByTick, ms => ms / unit), (double)report.TotalAllocatedBytes / Ticks);
+            samples.Add(new Round(costs, report.MicrosPerAliveNpcTick, unit));
         }
 
         return samples;
+
+        void Alternate(int tick) { if (tick % SliceEveryTicks == 0) reference.Slice(); }
+    }
+
+    private static double Median(IEnumerable<double> values)
+    {
+        double[] sorted = [.. values];
+        Array.Sort(sorted);
+        return sorted.Length % 2 == 1 ? sorted[sorted.Length / 2] : (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2;
     }
 
     /// <summary>Quem piorou além da folga, nomeado, do maior excesso para o menor; vazio = dentro do teto. Sistema sem baseline e com custo de
@@ -88,8 +105,11 @@ public static class SystemCostRatchet
     public static string Message(IReadOnlyList<string> failures) =>
         "Custo por sistema fora do teto:\n" + string.Join("\n", failures) + "\nOnde foi: bash scripts/profile.sh. Regra e como gravar: docs/domain/system-costs.md.";
 
+    /// <summary>Sem camadas a alocação é a mesma em qualquer máquina e com qualquer vizinho: é como ela é gravada e conferida.</summary>
+    public static bool OptimizedFromTheStart => Environment.GetEnvironmentVariable(TieredCompilationVariable) == "0";
+
     /// <summary>O modo do JIT vai junto do número: em camadas, a chamada tardia de um caminho novo vira custo (AD-186).</summary>
-    public static string JitMode => Environment.GetEnvironmentVariable("DOTNET_TieredCompilation") == "0"
+    public static string JitMode => OptimizedFromTheStart
         ? "sem camadas"
         : $"em camadas, TC_CallCountingDelayMs={Environment.GetEnvironmentVariable("DOTNET_TC_CallCountingDelayMs") ?? "padrão"}";
 
@@ -99,7 +119,7 @@ public static class SystemCostRatchet
         Load().TryGetValue(Key(population), out var costs) ? costs
             : throw new InvalidOperationException($"sem custo por sistema de {population} NPCs em system-costs.json ({RecordVariable}=1)");
 
-    /// <summary>Grava o medido, mas nunca sobe um teto: fica o menor. Sistema novo entra com o que mediu; o que saiu do motor sai do arquivo.
+    /// <summary>Grava o tempo ou os bytes medidos (cada um tem o seu modo de JIT), mas nunca sobe um teto: fica o menor. Sistema novo entra com o que mediu; o que saiu do motor sai do arquivo.
     /// Subir é edição à mão, com o motivo no PR.</summary>
     public static void Record(int population, Sample sample, bool bytesOnly = false)
     {
@@ -115,7 +135,9 @@ public static class SystemCostRatchet
         {
             var old = recorded?.GetValueOrDefault(name);
             double time = Math.Round(now.Time, 5), bytes = Math.Round(now.BytesPerTick, 1);
-            kept[name] = new Cost(old is null ? time : bytesOnly ? old.Time : Math.Min(old.Time, time), Math.Min(old?.BytesPerTick ?? bytes, bytes));
+            kept[name] = old is null ? new Cost(time, bytes)
+                : bytesOnly ? old with { BytesPerTick = Math.Min(old.BytesPerTick, bytes) }
+                : old with { Time = Math.Min(old.Time, time) };
         }
 
         return kept;
@@ -127,10 +149,4 @@ public static class SystemCostRatchet
         File.Exists(BaselinePath()) ? JsonSerializer.Deserialize<SortedDictionary<string, SortedDictionary<string, Cost>>>(File.ReadAllText(BaselinePath()))! : [];
 
     private static string Key(int population) => population.ToString(CultureInfo.InvariantCulture);
-
-    private static double Median(IEnumerable<double> values)
-    {
-        var sorted = values.Order().ToList();
-        return sorted.Count % 2 == 1 ? sorted[sorted.Count / 2] : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2;
-    }
 }

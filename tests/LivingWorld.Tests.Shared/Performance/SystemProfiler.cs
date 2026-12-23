@@ -39,13 +39,14 @@ public sealed class SystemProfiler
         }
     }
 
-    public sealed record SystemCost(string Name, TickFrequency Frequency, double Milliseconds, long AllocatedBytes, int Calls);
+    /// <summary><c>MillisecondsByTick</c>: o tempo em cada tick medido (a mesma hora faz o mesmo trabalho em toda rodada).</summary>
+    public sealed record SystemCost(string Name, TickFrequency Frequency, double Milliseconds, long AllocatedBytes, int Calls, double[] MillisecondsByTick);
 
     public sealed record Report(
         int Ticks, long AliveNpcTicks, double TotalMilliseconds, long TotalAllocatedBytes,
         IReadOnlyList<SystemCost> Systems, long Wakes, long WakesWithoutEffect,
         IReadOnlyDictionary<WakeCause, long> ScheduledBy, int Relationships, int Alive,
-        IReadOnlyDictionary<(WakeCause Cause, ActionType? During), long> ScheduledByAction)
+        IReadOnlyDictionary<(WakeCause Cause, ActionType? During), long> ScheduledByAction, double[] MillisecondsByTick)
     {
         public double MicrosPerAliveNpcTick => TotalMilliseconds * 1000.0 / Math.Max(1, AliveNpcTicks);
         public double BytesPerAliveNpcTick => (double)TotalAllocatedBytes / Math.Max(1, AliveNpcTicks);
@@ -89,18 +90,25 @@ public sealed class SystemProfiler
         world.WakeCounters.Reset();
 
         long alive = 0, allocated = 0, elapsed = 0;
+        var timed = profiled.Systems.Cast<Timed>().ToArray();
+        var totalByTick = new double[ticks];
+        double[][] byTick = [.. timed.Select(_ => new double[ticks])];
         for (int i = 0; i < ticks; i++)
         {
             beforeTick?.Invoke(i);
             alive += world.AliveNpcIndex.Alive.Count();
+            for (int k = 0; k < timed.Length; k++) byTick[k][i] = -timed[k].Ticks;
             long bytes = GC.GetAllocatedBytesForCurrentThread(), started = Stopwatch.GetTimestamp();
             profiled.Tick(world);
-            elapsed += Stopwatch.GetTimestamp() - started;
+            long spent = Stopwatch.GetTimestamp() - started;
             allocated += GC.GetAllocatedBytesForCurrentThread() - bytes;
+            elapsed += spent;
+            totalByTick[i] = spent * 1000.0 / Stopwatch.Frequency;
+            for (int k = 0; k < timed.Length; k++) byTick[k][i] = (byTick[k][i] + timed[k].Ticks) * 1000.0 / Stopwatch.Frequency;
         }
 
-        var systems = profiled.Systems.Cast<Timed>()
-            .Select(t => new SystemCost(t.Name, t.Frequency, t.Ticks * 1000.0 / Stopwatch.Frequency, t.AllocatedBytes, t.Calls))
+        var systems = timed
+            .Select((t, k) => new SystemCost(t.Name, t.Frequency, t.Ticks * 1000.0 / Stopwatch.Frequency, t.AllocatedBytes, t.Calls, byTick[k]))
             .ToList();
         var counters = world.WakeCounters;
         return new Report(
@@ -109,6 +117,6 @@ public sealed class SystemProfiler
             world.Relationships.Count, world.AliveNpcIndex.Alive.Count(),
             (from cause in Enum.GetValues<WakeCause>()
              from during in Enum.GetValues<ActionType>().Cast<ActionType?>().Append(null)
-             select (cause, during)).ToDictionary(k => k, k => counters.ScheduledBy(k.cause, k.during)));
+             select (cause, during)).ToDictionary(k => k, k => counters.ScheduledBy(k.cause, k.during)), totalByTick);
     }
 }

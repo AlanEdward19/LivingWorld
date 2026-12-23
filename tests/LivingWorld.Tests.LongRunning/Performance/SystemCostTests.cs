@@ -23,8 +23,12 @@ public class SystemCostTests(ITestOutputHelper output)
 
     private void AssertUnderTheCeiling(int population, int rounds)
     {
-        var sample = SystemCostRatchet.Measure(population, rounds);
         var recorded = SystemCostRatchet.Recorded(population);
+        var measured = SystemCostRatchet.Rounds(population, rounds);
+        var sample = SystemCostRatchet.Summarize(measured);
+        // quem reprova é medido de novo e o veredito sai de todas as rodadas (a regra do client-stress.sh): regressão fica, máquina ruim por um minuto não
+        if (SystemCostRatchet.TimeFailures(sample.Systems, recorded).Count > 0)
+            sample = SystemCostRatchet.Summarize([.. measured, .. SystemCostRatchet.Rounds(population, rounds)]);
         output.WriteLine($"{sample.MicrosPerNpcTick:F3} µs por NPC-tick; referência {sample.ReferenceMilliseconds:F0} ms; JIT: {SystemCostRatchet.JitMode}");
         output.WriteLine($"dá para apertar o teto: {string.Join(", ", SystemCostRatchet.TimeGains(sample.Systems, recorded).DefaultIfEmpty("nenhum"))}");
         var failures = SystemCostRatchet.TimeFailures(sample.Systems, recorded);
@@ -35,7 +39,7 @@ public class SystemCostTests(ITestOutputHelper output)
     [Fact]
     public void An_artificial_wait_in_one_system_fails_and_names_it()
     {
-        const string victim = "economy-production";
+        const string victim = "resource-process"; // de hora em hora e 0,1% do tick: a espera soma 108 ms no mês
         var before = SystemCostRatchet.Measure(Population, 3).Systems;
         var slowed = SystemCostRatchet.Measure(Population, 3, s => s.Name == victim ? new Waiting(s) : s).Systems;
 
@@ -60,7 +64,7 @@ public class SystemCostTests(ITestOutputHelper output)
 }
 
 /// <summary>#158: grava o teto. <c>LW_RECORD_SYSTEM_COSTS=1 bash scripts/test.sh --project longrunning --filter Record_system_costs</c>, com a
-/// máquina parada: 9 rodadas a 1.000 e 5 a 5.000. <c>=bytes</c> grava só a alocação, sem máquina parada.</summary>
+/// máquina parada: 9 rodadas a 1.000 e 5 a 5.000. <c>=bytes</c> (com <c>DOTNET_TieredCompilation=0</c>) grava só a alocação, sem máquina parada.</summary>
 [Trait("Category", "Measure")]
 public class SystemCostRecorder(ITestOutputHelper output)
 {
@@ -69,6 +73,8 @@ public class SystemCostRecorder(ITestOutputHelper output)
     {
         string? mode = Environment.GetEnvironmentVariable(SystemCostRatchet.RecordVariable);
         if (mode is not ("1" or "bytes")) return;
+        Assert.True(SystemCostRatchet.OptimizedFromTheStart == (mode == "bytes"),
+            $"bytes gravam com {SystemCostRatchet.TieredCompilationVariable}=0 e o tempo sem ela: é o modo em que cada teto é conferido");
         foreach (var (population, rounds) in mode == "1" ? new[] { (ScaleScenarioFixture.PopulationSmall, 9), (ScaleScenarioFixture.PopulationLarge, 5) } : [(ScaleScenarioFixture.PopulationSmall, 1)])
         {
             var sample = SystemCostRatchet.Measure(population, rounds);
