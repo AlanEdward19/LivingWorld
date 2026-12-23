@@ -7,24 +7,27 @@ const InteriorStage := preload("res://Scenes/interior_stage.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
+const WorldView := preload("res://Scenes/world_view.gd")
 const Cost := preload("res://Contract/frame_cost.gd")
 
 
 class World:
 	extends Node3D
 	var buildings: Node3D
+	var store: RefCounted
 
 
 var _camera: Camera3D
 
 
-func _stage(buildings: Node3D) -> Control:
+func _stage(buildings: Node3D, store: RefCounted = null) -> Control:
 	var stage := InteriorStage.new()
 	stage.interior_view.catalog = AssetCatalog.load_default()
 	tree.root.add_child(stage)
 	if buildings != null:
 		stage.world = World.new()
 		stage.world.buildings = buildings
+		stage.world.store = store
 		stage.add_child(stage.world)
 	_camera = Camera3D.new()
 	stage.add_child(_camera)
@@ -76,7 +79,7 @@ func test_no_window_on_a_wall_shared_with_another_building_and_the_others_stay()
 	tree.root.add_child(renderer)
 	renderer.rebuild(store)
 	var alone := _stage(null)
-	var beside := _stage(renderer)
+	var beside := _stage(renderer, store)
 	var blind := 0
 	var kept := 0
 	for id in store.buildings:
@@ -102,32 +105,38 @@ func test_a_neighbour_that_goes_or_comes_counts_the_next_time_the_house_opens() 
 	var renderer := BuildingRenderer.new()
 	tree.root.add_child(renderer)
 	renderer.rebuild(store)
-	var stage := _stage(renderer)
+	var stage := _stage(renderer, store)
 	var paired := _windows(stage, left)
 	check(paired.keys().all(func(at: Array) -> bool: return at[2] != Vector2i(1, 0)), "colada: sem janela no lado da vizinha (%s)" % [paired.keys()])
+	store.buildings.erase(2)
 	renderer.remove(2)
 	eq(_seen(stage).size(), paired.size(), "a casa aberta não muda no meio")
 	var free := _windows(stage, left)
 	check(free.size() > paired.size(), "sem a vizinha, a janela volta (%d, eram %d)" % [free.size(), paired.size()])
+	store.buildings[2] = right
 	renderer.upsert(right, store.building_states[2])
 	eq(_windows(stage, left).size(), paired.size(), "a vizinha voltou: parede cega de novo")
 	stage.queue_free()
 	renderer.queue_free()
 
 
-## Voltar ao mundo já dentro de casa: ela abre antes de a cidade terminar de registrar as plantas.
-func test_a_house_opened_before_the_city_is_drawn_already_knows_its_neighbours() -> void:
+## "Continuar" com o corpo dentro de casa: no mundo de verdade a troca para a cidade vai uma camada por quadro, e a casa abre no quadro do
+## retrato, antes de os prédios da rua chegarem ao desenho.
+func test_a_house_opened_in_the_frame_of_the_city_snapshot_already_knows_its_neighbours() -> void:
 	var store := Towns._store([Towns._house(1, Vector2i(0, 0), Vector2i(6, 5), 1, Vector2i(0, 1)), Towns._house(2, Vector2i(6, 0), Vector2i(6, 5), 1, Vector2i(0, 1))])
-	var renderer := BuildingRenderer.new()
-	tree.root.add_child(renderer)
-	renderer.set_process(false)
+	store.city = {"id": 1, "name": "Vila", "location": Vector2i.ZERO, "bounds": Rect2i(0, 0, 12, 5), "indicators": {}}
+	var view := WorldView.new()
+	tree.root.add_child(view)
+	view.bind(store, ActionLabels.new())
+	var stage := _stage(null)
+	stage.world = view
 	var was: bool = Cost.unbounded_slices
 	Cost.unbounded_slices = false
-	renderer.rebuild(store)
-	var stage := _stage(renderer)
+	store.reloaded.emit("City")
 	var got := _windows(stage, store.buildings[1])
 	Cost.unbounded_slices = was
-	eq(renderer.nodes.size(), 0, "preparo: nada da cidade foi desenhado ainda")
+	check(view.staging and view.buildings._pending.is_empty() and view.buildings.nodes.is_empty(), "preparo: os prédios da rua ainda não chegaram ao desenho")
+	check(got.size() > 0, "a casa tem janela para fora")
 	check(got.keys().all(func(at: Array) -> bool: return at[2] != Vector2i(1, 0)), "sem janela no lado da vizinha (%s)" % [got.keys()])
 	stage.queue_free()
-	renderer.queue_free()
+	view.queue_free()
