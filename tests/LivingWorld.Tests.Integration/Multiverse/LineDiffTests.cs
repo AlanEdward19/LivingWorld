@@ -1,5 +1,9 @@
 using LivingWorld.Api.Multiverse;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Population.Archive;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 
@@ -48,8 +52,76 @@ public class LineDiffTests
         var npc = host.World.Npcs.First(n => n.IsAlive);
         var jump = host.Service.Jump(3 * DayMs, true, null, "admin", new Voyager(npc.Id, ByOrder: true)).Value!;
         var diff = host.Service.Diff(mother, jump.Universe!.Id, null, 100).Value!;
-        Assert.Contains(diff.InB.OnlyHere, p => p.NpcId == jump.NpcId && p.Elsewhere == "neverBorn");
+        Assert.Contains(diff.InB.OnlyHere, p => p.NpcId == jump.NpcId && p.Elsewhere == "away"); // chegou adulto: não "nasceu só aqui"
+        Assert.DoesNotContain(diff.InB.OnlyHere, p => p.Elsewhere == "neverBorn");
         Assert.Equal(diff.InA.Population + 1, diff.InB.Population);
+    }
+
+    [Fact]
+    public void Someone_who_traveled_and_came_back_is_the_same_person_in_both_lines()
+    {
+        using var host = new MultiverseHost();
+        host.Live(6);
+        var mother = host.Library.CurrentId;
+        var npc = host.World.Npcs.First(n => n.IsAlive);
+        host.ClockFor(host.World).Run(host.World, 13, 50); // sai no meio da hora: volta com outra data de nascimento
+        var born = npc.BirthDate;
+        var jump = host.Service.Jump(3 * DayMs, true, null, "admin", new Voyager(npc.Id, ByOrder: true)).Value!;
+        host.Live(2);
+        var back = host.Service.Enter(mother, new Voyager(new NpcId(jump.NpcId!.Value), ByOrder: true));
+        Assert.True(back.Ok, back.Error);
+        host.Wait();
+        host.Live(1);
+        Assert.NotEqual(born, host.World.FindNpc(npc.Id)!.BirthDate); // senão o teste não prova nada
+
+        var diff = host.Service.Diff(mother, jump.Universe!.Id, host.World.CurrentDate.TotalMilliseconds, 100).Value!;
+
+        Assert.DoesNotContain(diff.InA.OnlyHere, p => p.NpcId == npc.Id.Value);
+        Assert.DoesNotContain(diff.InB.OnlyHere, p => p.NpcId == npc.Id.Value);
+    }
+
+    [Fact]
+    public void A_child_born_in_both_lines_is_not_only_here()
+    {
+        using var host = new MultiverseHost();
+        host.Live(4);
+        var mother = host.World.Npcs.First(n => n.IsAlive && n.Sex == Sex.Female);
+        var here = host.World;
+        host.Service.Jump(2 * DayMs, true, null, "admin");
+        var there = host.World;
+        Born(here, 900, mother, "Criança Esperada", dayOfBirth: 3);
+        Born(there, 901, there.FindNpc(mother.Id)!, "Criança Esperada", dayOfBirth: 4); // a mesma gravidez, parto noutro dia e noutro número
+        Born(there, 902, there.FindNpc(mother.Id)!, "Outra Criança", dayOfBirth: 4);
+
+        var diff = LineComparison.Between(new LineDigest(here), new LineDigest(there));
+
+        Assert.DoesNotContain(diff.OnlyInA, p => p.Name == "Criança Esperada");
+        Assert.DoesNotContain(diff.OnlyInB, p => p.Name == "Criança Esperada");
+        Assert.Equal("neverBorn", Assert.Single(diff.OnlyInB, p => p.Name == "Outra Criança").Elsewhere);
+
+        static void Born(WorldState world, long id, Npc mother, string name, int dayOfBirth) => world.AddNpc(new Npc(
+            new NpcId(id), name, Sex.Male, WorldDate.FromMilliseconds(world.Calendar, dayOfBirth * DayMs), mother.Culture, mother.CurrentLocation, mother.Id, null, null, 100,
+            mother.Personality, mother.Profession, mother.CurrentLocation));
+    }
+
+    [Fact]
+    public void An_old_instant_does_not_count_who_dies_only_later()
+    {
+        using var host = new MultiverseHost();
+        host.Live(2);
+        var someone = host.World.Npcs.First(n => n.IsAlive);
+        var died = host.World.CurrentDate.AddHours(-5);
+        var summary = ColdTierArchive.NpcSummary.From(someone) with { Id = new NpcId(90_001), BirthDate = died, DeathDate = died };
+        var later = host.World.CurrentDate.AddHours(500);
+        host.World.ColdArchive.RestoreNpcSummaries(new Dictionary<long, ColdTierArchive.NpcSummary>
+        {
+            [90_001] = summary,
+            [90_002] = summary with { Id = new NpcId(90_002), BirthDate = later, DeathDate = later }, // o arquivo da linha é o de hoje; este instante, não
+        });
+
+        var figures = new LineDigest(host.World).Figures(died.TotalMilliseconds - 1);
+
+        Assert.Equal((1L, 1L), (figures.Births, figures.Deaths));
     }
 
     [Fact]

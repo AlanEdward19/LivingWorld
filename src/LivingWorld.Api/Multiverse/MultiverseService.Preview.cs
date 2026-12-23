@@ -45,7 +45,8 @@ public sealed partial class MultiverseService
             if (npc is not null) known = [.. world.Relationships.Keys.Where(k => k.From == npc.Id).Select(k => k.To.Value)];
             Guid? home = npc is not null && world.Multiverse!.LinkOf(npc.Id) is { } link ? registry.Universes.FirstOrDefault(u => u.Seed == link.HomeSeed)?.Id : null;
             view = new PreviewView(universeId ?? here, at, 0, 0, 0, [], 0, [], home == here ? null : home,
-                npc is null || (toMs is null && universeId is null) ? null : PassageOf(registry, world, voyager!, npc, at));
+                npc is null || (toMs is null && universeId is null) ? null : PassageOf(world, voyager!, npc, at),
+                toMs is null ? null : Full(registry, world.Multiverse!.Rules));
         }
         if (then is null) return view;
         var past = LineComparison.Between(then(), now!, oneLine: true);
@@ -64,7 +65,7 @@ public sealed partial class MultiverseService
         [.. people.Select(p => new PreviewPerson(p.Id.Value, p.Name, p.AgeYears, known.Contains(p.Id.Value))).OrderByDescending(p => p.Known).ThenBy(p => p.NpcId).Take(PreviewPeople)];
 
     /// <summary>O meio que <see cref="CrossingMeans"/> escolheria, com a dificuldade e as chances de <see cref="CrossingRoll"/>.</summary>
-    private PassageView PassageOf(MultiverseRegistry registry, WorldState world, Voyager voyager, Npc npc, long? toMs)
+    private PassageView PassageOf(WorldState world, Voyager voyager, Npc npc, long? toMs)
     {
         var rules = world.Multiverse!.Rules;
         var means = CrossingMeans.Of(world, npc, jump: toMs is not null);
@@ -72,7 +73,6 @@ public sealed partial class MultiverseService
         int difficulty = CrossingRoll.Difficulty(world, toMs);
         double Chance(ResolutionResult result) => CrossingRoll.Chance(result, difficulty);
         string? refusal = Unfit(world, voyager, out _, out _)
-            ?? (toMs is not null ? Full(registry, rules) : null)
             ?? (means is null ? "Você precisa de um poder ou de um objeto que abra o caminho."
                 : toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach ? "É longe demais para esse poder."
                 : power is not null && ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power.Id, power.Costs) is not null
