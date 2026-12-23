@@ -69,8 +69,9 @@ public sealed partial class BehaviorDecisionSystem
     internal static CellCoord? TravelDestinationFor(WorldState world, Npc npc, MarketIndex marketIndex) => TravelDestinationOf(world, npc, marketIndex);
 
     internal static CellCoord? TravelDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex) =>
-        LivingWorld.Simulation.Climate.Gales.RefugeFor(world, npc) is { } refuge ? refuge // #317: no vendaval, o teto mais perto
-                                                                                          // AD-185: a ida à fonte (e a volta com a água) vem antes de tudo, até da mudança de cidade: quem tem sede bebe primeiro
+        // #317: no vendaval, o abrigo vem antes de tudo
+        LivingWorld.Simulation.Climate.Gales.RefugeFor(world, npc) is { } refuge ? refuge
+        // AD-185: a ida à fonte (e a volta com a água) vem antes de tudo, até da mudança de cidade: quem tem sede bebe primeiro
         : LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != npc.CurrentLocation
             ? water
         : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
