@@ -59,7 +59,7 @@ public class KnowledgeTests
         Assert.True(here > 0.5, $"{here}");
         Assert.InRange(beside, 0.01, here - 0.01);
         Assert.Equal(0, KnowledgeMechanic.DangerAt(world, npc, new CellCoord(Spot.X + 10, Spot.Y), now));
-        Assert.InRange(KnowledgeMechanic.DangerAt(world, npc, Spot, now + 1500 * Day), 0.001, here * 0.95);
+        Assert.InRange(KnowledgeMechanic.DangerAt(world, npc, Spot, now + 60 * Day), 0.1, here * 0.5);
         Assert.InRange(KnowledgeMechanic.PlaceAppeal(world, npc, Spot, now), 0.05, 0.6);
     }
 
@@ -258,7 +258,7 @@ public class KnowledgeTests
         new ConversationEffectsApplier().Apply(world, ignorant, now, turn);
         new ConversationEffectsApplier().Apply(world, knows, now, turn with { Intent = "answer" });
 
-        Assert.Equal([KnowledgeKind.Danger, KnowledgeKind.None, KnowledgeKind.None], world.VolatileMemories.Select(m => m.Kind));
+        Assert.Equal([KnowledgeKind.Danger, null, null], world.VolatileMemories.Select(m => m.Kind));
         Assert.Equal((Spot, new NpcId(5)), (world.VolatileMemories[0].Location, world.VolatileMemories[0].Subject!.Value));
         Assert.Empty(DecisionContextBuilder.Build(world, ignorant, now).RelevantMemories); // as palavras do texto não decidem
     }
@@ -308,26 +308,168 @@ public class KnowledgeTests
         Assert.Equal(3, world.TypedMemoriesOf(npc.Id).Count);
     }
 
-    /// <summary>Snapshot de antes do tipo: abre, ganha o tipo pelas palavras uma vez e, salvo de novo, dá o mesmo mundo.</summary>
+    /// <summary>Um mundo de verdade gravado pela main ee496666, antes do tipo: sandbox com uma briga (quem apanhou e quem acudiu), um sumiço
+    /// e um reencontro, todos memória canônica. Abre com o hash com que foi gravado, no JSON e no posicional.</summary>
     [Fact]
-    public void A_snapshot_from_before_the_type_opens_and_keeps_deciding()
+    public void A_world_saved_before_the_type_opens_with_the_hash_it_was_saved_with()
+    {
+        string dir = Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "fixtures", "mente");
+        using var text = new StreamReader(new System.IO.Compression.GZipStream(
+            File.OpenRead(Path.Combine(dir, "mundo-antes-do-tipo.json.gz")), System.IO.Compression.CompressionMode.Decompress));
+        var json = WorldSnapshot.Deserialize(text.ReadToEnd());
+        var positional = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(File.ReadAllBytes(Path.Combine(dir, "mundo-antes-do-tipo.bin")));
+
+        foreach (var world in new[] { json, positional })
+        {
+            Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", WorldSnapshot.CanonicalHash(world));
+            Assert.Equal(5, world.CanonicalMemories.Count);
+            Assert.All(world.CanonicalMemories, m => Assert.Null(m.Kind));
+        }
+    }
+
+    /// <summary>Os campos novos tirados do que foi gravado: o mundo é o de quem nunca os teve, no JSON e no posicional.</summary>
+    [Fact]
+    public void Without_the_new_fields_a_saved_world_is_the_one_that_never_had_them()
+    {
+        WorldState Lived(bool typed)
+        {
+            var world = World(typed ? KnowledgeRules.Default : null);
+            var npc = Person(world);
+            world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, "apanhou", 70, 1, [npc.Id], Spot, 50,
+                typed ? KnowledgeKind.Danger : KnowledgeKind.None, typed ? new NpcId(5) : null);
+            npc.SetPsyche(PsycheState.Empty with
+            {
+                Memories = [new(LifeEventKind.Violence, 5, 1, 70, 1, typed ? Spot : null)],
+                Beliefs = typed ? [new PersonalBelief(KnowledgeKind.Betrayal, 5, null, -1, 40, 2, 1)] : null,
+            });
+            return world;
+        }
+        string hash = WorldSnapshot.CanonicalHash(Lived(typed: false));
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(Lived(typed: true)))!;
+        Assert.NotEqual(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved.ToJsonString())));
+
+        var memory = saved["CanonicalMemories"]![0]!.AsObject();
+        Assert.True(memory.Remove("Kind") & memory.Remove("Subject"));
+        var psyche = saved["Npcs"]![0]!["Psyche"]!.AsObject();
+        Assert.True(psyche.Remove("Beliefs") & psyche["Memories"]![0]!.AsObject().Remove("Place"));
+        Assert.True(saved["NeedsRules"]!["Psyche"]!.AsObject().Remove("Knowledge"));
+
+        var opened = WorldSnapshot.Deserialize(saved.ToJsonString());
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(opened));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(opened, out _))));
+    }
+
+    /// <summary>A memória volátil, fora do hash, ganha o tipo pelas palavras uma vez; a canônica fica como foi gravada.</summary>
+    [Fact]
+    public void Volatile_memories_from_before_the_type_gain_it_once_and_canonical_ones_do_not()
     {
         var world = World();
         var npc = Person(world);
         foreach (string text in new[] { "foi traído por X na colheita", "há perigo no moinho", "a escassez voltou", "bom dia" })
-            world.AddNpcMemory(npc.Id, MemoryCategory.Social, text, 80, 1, [npc.Id], npc.CurrentLocation, 50);
-        var old = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
-        foreach (var memory in old["CanonicalMemories"]!.AsArray())
+            foreach (int importance in new[] { 30, 80 })
+                world.AddNpcMemory(npc.Id, MemoryCategory.Social, text, importance, 1, [npc.Id], npc.CurrentLocation, 50);
+
+        var opened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+
+        Assert.Equal([KnowledgeKind.Betrayal, KnowledgeKind.Danger, KnowledgeKind.Scarcity, null], opened.VolatileMemories.Select(m => m.Kind));
+        Assert.All(opened.CanonicalMemories, m => Assert.Null(m.Kind));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(opened));
+    }
+
+    // ---------------- depois da briga ----------------
+
+    /// <summary>Uma agressão sem repetição: a pessoa evita o largo por semanas, volta a passar ali em meses e a lembrança fica por anos.</summary>
+    [Fact]
+    public void After_one_assault_the_place_is_avoided_for_months_and_not_for_years()
+    {
+        var world = World();
+        var npc = Person(world);
+        long now = world.CurrentDate.TotalHours;
+        PsycheMechanic.Remember(world, npc, LifeEventKind.Violence, 5, now, 75, Spot);
+        world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, "x", 70, now, [], Spot, 50, KnowledgeKind.Danger, new NpcId(5));
+
+        int refuses = Enumerable.Range(0, 3000).First(d => !KnowledgeMechanic.Shuns(world, npc, Spot, now + d * Day));
+        int over = Enumerable.Range(0, 3000).First(d => KnowledgeMechanic.PlaceAppeal(world, npc, Spot, now + d * Day) > 0.9);
+
+        Assert.InRange(refuses, 30, 120);
+        Assert.InRange(over, refuses, 240);
+        Assert.True(PsycheMechanic.StrengthOf(world.NeedsRules.Psyche, npc.Psyche!.Memories[0], now + 720 * Day, 24) > 30);
+    }
+
+    [Fact]
+    public void A_repeated_assault_keeps_the_place_avoided_longer_than_a_single_one()
+    {
+        int Days(int times)
         {
-            Assert.True(memory!.AsObject().Remove("Kind"));
-            memory.AsObject().Remove("Subject");
+            var world = World();
+            var npc = Person(world);
+            long now = world.CurrentDate.TotalHours;
+            for (int i = 0; i < times; i++) PsycheMechanic.Remember(world, npc, LifeEventKind.Violence, 5, now + i * Day, 75, Spot);
+            return Enumerable.Range(0, 5000).First(d => !KnowledgeMechanic.Shuns(world, npc, Spot, now + (times + d) * Day));
         }
+        Assert.True(Days(3) > 2 * Days(1), $"{Days(3)} {Days(1)}");
+    }
 
-        var opened = WorldSnapshot.Deserialize(old.ToJsonString());
+    [Fact]
+    public void The_urge_to_leave_after_a_threat_or_betrayal_fades_in_days()
+    {
+        foreach (var kind in new[] { KnowledgeKind.Danger, KnowledgeKind.Betrayal })
+        {
+            var world = World();
+            var npc = Person(world);
+            long now = world.CurrentDate.TotalHours;
+            world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, "x", 70, now, [], Spot, 50, kind, new NpcId(5));
+            var rules = world.NeedsRules.Psyche.KnowledgeOrDefault;
+            double Alarm(int days) => KnowledgeMechanic.AlarmOf(rules,
+                Assert.Single(DecisionContextBuilder.Build(world, npc, now + days * Day).RelevantMemories), now + days * Day);
+            ActionType Chosen(int days, bool remembers)
+            {
+                var ctx = DecisionContextBuilder.Build(world, npc, now + days * Day);
+                return BehaviorDecisionSystem.SelectByUtility(remembers ? ctx : ctx with { RelevantMemories = [] }, world.NeedsRules, world.EconomyRules, null).Action;
+            }
 
-        Assert.Equal([KnowledgeKind.Betrayal, KnowledgeKind.Danger, KnowledgeKind.Scarcity, KnowledgeKind.None], opened.CanonicalMemories.Select(m => m.Kind));
-        var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(opened));
-        Assert.Equal(WorldSnapshot.CanonicalHash(opened), WorldSnapshot.CanonicalHash(again));
+            Assert.True(Alarm(0) > Alarm(2) && Alarm(2) > 0, $"{Alarm(0)} {Alarm(2)}");
+            Assert.Equal(ActionType.Travel, Chosen(0, remembers: true));
+            Assert.NotEqual(ActionType.Travel, Chosen(0, remembers: false));
+            foreach (int days in new[] { 7, 2000 })
+            {
+                Assert.Equal(0, Alarm(days));
+                Assert.Equal(Chosen(days, remembers: false), Chosen(days, remembers: true));
+            }
+        }
+    }
+
+    /// <summary>Par na mesma semente: todos os adultos com a lembrança canônica de uma agressão (a de <c>PlayerCombat</c>) contra os mesmos sem
+    /// ela. Passada a primeira semana, comem, dormem e viajam como os outros.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void After_the_first_week_who_was_assaulted_eats_and_sleeps_like_the_others()
+    {
+        var pairs = ParallelSeeds.Map(1, 20, seed => (Hurt: Routine(seed, hurt: true), Control: Routine(seed, hurt: false)));
+        string all = string.Join(" ", pairs.Select(p => $"{p.Hurt}/{p.Control}"));
+        Assert.True(pairs.Count(p => Same(p.Hurt.Eat, p.Control.Eat) && Same(p.Hurt.Sleep, p.Control.Sleep) && Same(p.Hurt.Travel, p.Control.Travel)) >= 18, all);
+        static bool Same(int a, int b) => Math.Abs(a - b) <= Math.Max(10, b / 10);
+    }
+
+    private static (int Eat, int Sleep, int Travel) Routine(ulong seed, bool hurt)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed);
+        clock.Run(world, 2 * Day);
+        var adults = world.AliveNpcIndex.Alive.Where(n => n.AgeYears(world.CurrentDate) is >= 18 and < 60).Select(n => n.Id).ToList();
+        if (hurt)
+            foreach (var id in adults)
+                world.AddNpcMemory(id, MemoryCategory.Episodic, "x", 70, world.CurrentDate.TotalHours, [], new CellCoord(-50, -50), 50, KnowledgeKind.Danger);
+        clock.Run(world, 7 * Day);
+        int eat = 0, sleep = 0, travel = 0;
+        for (int h = 0; h < 30 * Day; h++)
+        {
+            clock.Run(world, 1);
+            foreach (var id in adults)
+                if (world.FindNpc(id) is { IsAlive: true } npc)
+                    _ = npc.CurrentAction switch { ActionType.Eat => eat++, ActionType.Sleep => sleep++, ActionType.Travel => travel++, _ => 0 };
+        }
+        return (eat, sleep, travel);
     }
 
     // ---------------- mundo ----------------

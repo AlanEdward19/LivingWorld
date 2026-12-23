@@ -33,7 +33,12 @@ com comida, vaga), com pessoa e lugar. O texto é só apresentação (fala, insp
 fato (`KnowledgeCatalog`), do que a pessoa viveu ou da intenção validada da conversa — e um aviso ("warn") só vira perigo se
 quem fala conhece mesmo um, com o lugar e a pessoa que **ele** conhece. A decisão recebe `Knowledge`, que não tem campo de
 texto; `KnowledgeArchitectureTests` reprova quem ler o conteúdo fora da apresentação. A recordação usa o índice por dono
-(`WorldState.TypedMemoriesOf`). Snapshot de antes do tipo ganha o tipo uma vez, na leitura (`LegacyMemoryKinds`).
+(`WorldState.TypedMemoriesOf`). Mundo salvo antes do tipo abre com o mesmo hash: a
+memória canônica fica como foi gravada, sem tipo, e só a volátil ganha um, na leitura (`LegacyMemoryKinds`).
+
+O que a memória faz passa antes dela. Uma ameaça dá vontade de sair de perto por **dias** (`AlarmHalfLifeHours`); um susto
+afasta do lugar por **meses** (`PlaceFearHalfLifeDays`: cerca de dois sem pisar ali), e mais se repetiu ou devastou
+(`LastingFearFactor`); a lembrança em si fica por anos.
 
 ## Esquecimento e compactação
 
