@@ -27,7 +27,8 @@ public sealed partial class BehaviorDecisionSystem
             && !PersonalCarry.PantryOutOfReach(world, npc, place)) return;
         // AD-185: a água da fonte só entra na despensa quando quem a leva chega em casa (perto não basta)
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && !PersonalCarry.PantryOutOfReach(world, npc, home)
-            && !LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc))
+            && !LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc)
+            && !LivingWorld.Simulation.Population.Presence.Encounters.Carries(world, npc.Id.Value)) // #68: o que é de outra casa não entra nesta
         {
             // AD-182 (08c item 111): o recipiente de quem está indo comprar perto de casa fica com ele até a compra acabar
             if (!carries && PersonalCarry.HoldsForMarket(world, npc, home)) return;
@@ -115,7 +116,7 @@ public sealed partial class BehaviorDecisionSystem
             }
         }
         // AD-185: para a fonte o cântaro sai vazio (bebe-se lá); leva só a comida que a ida e a volta pedem
-        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc)) waterHours = 0;
+        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc) || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) waterHours = 0;
         PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now, 2 * leg);
         // AD-179 (item 175): carregado, a ida demora mais; a chegada agendada usa a ida com a carga
         if (Mobility.LoadFactor(world, npc) != 1.0)
