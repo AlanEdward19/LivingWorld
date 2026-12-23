@@ -34,8 +34,8 @@ public sealed record SimulationStatusResponse(
 
 /// <summary>Tradução fina de <see cref="SimulationHost"/> sobre HTTP. Pausa, retomada, velocidade, passo e avanço de ano
 /// mexem no relógio de todo o branch, então são exclusivos do admin (ADR-0015): exigem <c>X-Admin-Token</c>, vão para a
-/// auditoria e a pausa tem o teto padrão de <see cref="SimulationHost.DefaultAdminPauseDays"/> dias. Só <c>status</c> é
-/// aberto. <c>step</c> só faz sentido pausado (409 caso contrário) e avança o mundo canônico chamando
+/// auditoria. A pausa dura até quem a pediu continuar (#1033): ler o <c>status</c> com o token é o sinal de que o cliente está lá, e só
+/// <see cref="SimulationHost.SilentClientHours"/> h reais sem nenhum a soltam. Só <c>status</c> é aberto. <c>step</c> só faz sentido pausado (409 caso contrário) e avança o mundo canônico chamando
 /// <see cref="WorldClock.Tick"/> diretamente, o mesmo relógio que o loop de tempo real dirige.</summary>
 public static class SimulationControlEndpoints
 {
@@ -46,8 +46,8 @@ public static class SimulationControlEndpoints
             if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             long tick = worldHost.Current.CurrentDate.TotalHours;
-            long cap = worldHost.Current.Calendar.HoursPerDay * SimulationHost.DefaultAdminPauseDays;
-            host.PauseFor(access.Actor, "pausa pelo cliente", cap, tick);
+            long cap = SimulationHost.SilentClientHours;
+            host.PauseFor(access.Actor, "pausa pelo cliente", cap, tick, whileSignalled: true);
             audit.Append(BranchId.Root, tick, access.Actor, "world.pause", "world", $"reason=pausa pelo cliente;maxTicks={cap}");
             return Results.Ok();
         });
@@ -166,8 +166,9 @@ public static class SimulationControlEndpoints
             return Results.Ok(new { speed = request.Speed });
         });
 
-        app.MapGet("/simulation/status", (SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players) =>
+        app.MapGet("/simulation/status", (HttpContext http, IConfiguration config, SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players) =>
         {
+            if (host.IsPaused && AdminEndpoints.Authorize(http, config) is not null) host.SignalPause(); // #1033: o cliente que tem o relógio segue lá
             // #256: o ritmo é o que o motor adotaria AGORA (quem possui, troca ou entra muda o ritmo antes do próximo ciclo do laço): o
             // cliente relê o status logo depois de possuir e não extrapola o relógio na velocidade do ritmo velho.
             var world = worldHost.Current;

@@ -1763,7 +1763,7 @@
     "FarmerCroftCells": 3,
     "CentralDepthCells": 0,
     "SidewalkCells": 1,
-    "Streets": {"ClearAroundBuildingsCells": 4}
+    "Streets": {"ClearAroundBuildingsCells": 4, "Places": {"NuisanceByLocationType": {"4": 0.5}}}
   },
   "Emergence": {"Enabled": true},
   "Presence": {"Water": {}},

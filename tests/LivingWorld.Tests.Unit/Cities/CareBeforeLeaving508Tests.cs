@@ -90,8 +90,8 @@ public class CareBeforeLeaving508Tests
         // #349: com a comida de fora a manhã de cada semente mudou (na 99 sem o dado ninguém volta cedo): o controle fica no mundo em que foi medido, com os mesmos limites, e o de hoje se mede em quatro
         // sementes, cada uma com os mesmos limites do dado. Nas oito (99 e 1 a 7), hoje: 2 voltas com o dado contra 26 sem ele
         ulong[] seeds = [99, 1, 2, 3, 4, 5];
-        // #409: seis sementes, com teto por semente (3) e a média de antes (uma volta por semente). Com a hora de antes do turno em casa, a 3 vai de 0 a 3 voltas com o dado: são idas a um largo vazio, ou de onde
-        // a companhia acabou de sair (#378), com a bexiga e a fome longe da linha; em 12 sementes, 4 na main e 7 agora. O controle do mundo de antes soma as mesmas seis: 4 com o dado, 34 sem ele
+        // #409: seis sementes, e o controle do mundo de antes soma as mesmas seis. #961: o teto por semente volta a uma volta (a #409 o tinha levado a 3): a saída também conta o turno que começa no meio dela,
+        // os hábitos de quem ainda está na cama, a hora de dormir e o frio
         int n = seeds.Length;
         var with = new (int WorstDay, int TurnedBack)[2 * n]; // as de hoje e, depois, as do mundo de antes da #349
         var without = new (int WorstDay, int TurnedBack)[2 * n];
@@ -101,12 +101,12 @@ public class CareBeforeLeaving508Tests
             (i % 2 == 0 ? with : without)[k] = Square(seeds[k % n], r =>
             {
                 if (i % 2 != 0) WithoutWorth(r);
-                if (k >= n) SandboxFixtures.WithoutMealsOut349(r);
+                if (k >= n) SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)); // #304: o mundo em que foi medido também não inventava
                 SandboxFixtures.WithoutFoodKinds505(r);
             });
         });
         string table = $"com o dado {string.Join(" ", with)}; sem {string.Join(" ", without)}";
-        Assert.True(with.All(w => w.WorstDay <= 4 && w.TurnedBack <= 3) && with[..n].Sum(w => w.TurnedBack) <= n && with[n..].Sum(w => w.TurnedBack) <= n, $"o pior dia de idas e voltas ao largo e as voltas em menos de 15 min: {table}");
+        Assert.True(with.All(w => w.WorstDay <= 4 && w.TurnedBack <= 1), $"o pior dia de idas e voltas ao largo e as voltas em menos de 15 min: {table}");
         Assert.True(without[n..].Sum(w => w.TurnedBack) >= with[n..].Sum(w => w.TurnedBack) + 3 * n, $"sem o dado o vaivém do vaso e do café volta: {table}"); // controle: é o worthMin que segura a saída
         Assert.True(without[..n].Sum(w => w.TurnedBack) > with[..n].Sum(w => w.TurnedBack), $"hoje, sem o dado o vaivém volta: {table}");
     }

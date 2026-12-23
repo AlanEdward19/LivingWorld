@@ -19,7 +19,7 @@ public static class InventionIntake
         if (water == 0) return;
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
-        var best = npc.Household is { } h ? ledger.BestCraft(h.Value, rules) : default;
+        var best = npc.Household is { } h ? Gear.CraftOf(world, npc, h.Value) : default; // #176: a que está com a pessoa
         int craft = best.SpeedMmS;
         var (foot, byCraft) = WaterCrossing.Hours(world, water, craft);
         if (craft > 0 && byCraft < foot)
@@ -47,7 +47,8 @@ public static class InventionIntake
         if (designId <= 0) return;
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
-        if (ledger.Minds.Count == 0) return;
+        bool remembered = rules.Cargo is not null; // #176: quem vê lembra, com ou sem o problema
+        if (ledger.Minds.Count == 0 && !remembered) return;
         int r = rules.SightRadius, looked = 0;
         for (int dy = -r; dy <= r && looked < rules.MaxWatchersPerSighting; dy++)
             for (int dx = -r; dx <= r && looked < rules.MaxWatchersPerSighting; dx++)
@@ -58,6 +59,7 @@ public static class InventionIntake
                     var other = bucket[i];
                     if (other.Household == rower.Household || other.City != rower.City) continue;
                     looked++;
+                    if (remembered) { DesignSights.Saw(world, other, designId); continue; }
                     int index = ledger.MindIndex(other.Id.Value);
                     if (index < 0 || ledger.Minds[index].SeenDesignId != 0) continue; // guarda a primeira que viu até copiá-la
                     ledger.PutMind(ledger.Minds[index] with { SeenDesignId = designId });
@@ -72,7 +74,8 @@ public static class InventionIntake
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
-        if (designId <= 0 || ledger.CarryMinds.Count == 0) return;
+        bool remembered = rules.Cargo is not null;
+        if (designId <= 0 || (ledger.CarryMinds.Count == 0 && !remembered)) return;
         int r = rules.SightRadius, looked = 0;
         for (int dy = -r; dy <= r && looked < rules.MaxWatchersPerSighting; dy++)
             for (int dx = -r; dx <= r && looked < rules.MaxWatchersPerSighting; dx++)
@@ -83,6 +86,7 @@ public static class InventionIntake
                     var other = bucket[i];
                     if (other.Household == carrier.Household || other.City != carrier.City) continue;
                     looked++;
+                    if (remembered) { DesignSights.Saw(world, other, designId); continue; }
                     int index = ledger.CarryMindIndex(other.Id.Value);
                     if (index < 0 || ledger.CarryMinds[index].SeenDesignId != 0) continue;
                     ledger.PutCarryMind(ledger.CarryMinds[index] with { SeenDesignId = designId });
@@ -110,6 +114,7 @@ public static class InventionIntake
             if (kind == WorldEventKind.Starvation) world.InventionTally.StarvedAway++; else world.InventionTally.DehydratedAway++;
         }
         Forget(world, dead, tick);
+        ChemistryInvention.Forget(world, dead, tick); // #177
         PersonalCarry.Forget(world, dead, ctx, eventId); // AD-147: o que levava fica com a casa; AD-168: longe dela, no chão
     }
 
@@ -147,17 +152,18 @@ public static class InventionIntake
     }
 
     /// <summary>Fatos da história que falam do design (funcionou, alguém aprendeu, alguém comprou) e os relatos que nasceram deles:
-    /// os que ainda apontam para ele quando se perde (AD-143). Sem história ligada, nenhum.</summary>
+    /// os que ainda apontam para ele quando se perde (AD-143). Sem história ligada, só quem viu a peça e lembra (#176).</summary>
     internal static int Accounts(WorldState world, int designId)
     {
-        if (world.Facts.Count == 0) return 0;
+        int remembering = DesignSights.Rememberers(world, designId); // #176: a lembrança de quem viu também é relato
+        if (world.Facts.Count == 0) return remembering;
         var facts = new HashSet<FactId>();
         foreach (var fact in world.Facts)
             if (DesignIdOf(fact.Kind, fact.Payload) == designId) facts.Add(fact.Id);
-        if (facts.Count == 0) return 0;
+        if (facts.Count == 0) return remembering;
         int reports = 0;
         foreach (var report in world.Reports) if (facts.Contains(report.OriginFactId)) reports++;
-        return facts.Count + reports;
+        return facts.Count + reports + remembering;
     }
 
     /// <summary>O design de que um fato fala, pelo campo do payload do evento; 0 = nenhum.</summary>

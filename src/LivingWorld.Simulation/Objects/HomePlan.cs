@@ -276,12 +276,13 @@ public static class HomePlan
     }
 
     /// <summary>As necessidades que o plano pressiona agora (o hábito cuja janela está aberta e ainda não foi cumprida hoje; a antecipação do turno que vem), com o nível abaixo do qual elas pesam. É o único caminho do plano para a
-    /// decisão: a utilidade do mundo e o <c>OnWake</c> do sandbox consomem a mesma lista (quem chama a guarda e usa índice: a lista não deve ser percorrida com foreach). Vazia sem plano ou sem catálogo de necessidades.</summary>
-    public static IReadOnlyList<Pressure> Pressures(WorldState world, Npc npc, long nowMs)
+    /// decisão: a utilidade do mundo e o <c>OnWake</c> do sandbox consomem a mesma lista (quem chama a guarda e usa índice: a lista não deve ser percorrida com foreach). Vazia sem plano ou sem catálogo de necessidades.
+    /// <paramref name="awake"/> (#961): conta os hábitos também de quem ainda está na cama: é a pergunta de quem vai se levantar e sair.</summary>
+    public static IReadOnlyList<Pressure> Pressures(WorldState world, Npc npc, long nowMs, bool awake = false)
     {
         if (npc.ExtraNeeds is null || Of(world) is not { } plan) return NoPressure;
         List<Pressure>? list = null;
-        if (plan.Habits.Count > 0 && npc.CurrentAction != ActionType.Sleep && !RestedWake.NightWake(world, npc, nowMs)) // #361: de pé na madrugada, antes da hora dela, o dia não começou: o hábito (o café da manhã) espera
+        if (plan.Habits.Count > 0 && (awake || npc.CurrentAction != ActionType.Sleep) && !RestedWake.NightWake(world, npc, nowMs)) // #361: de pé na madrugada, antes da hora dela, o dia não começou: o hábito (o café da manhã) espera
         {
             var windows = Windows(world, npc, plan, nowMs);
             for (int hi = 0; hi < plan.Habits.Count; hi++)
@@ -416,9 +417,9 @@ public static class HomePlan
     }
 
     /// <summary>A hora do hábito ou a janela de antes do turno chegou e alguma necessidade pressionada está abaixo da linha: quem está fora de casa (passeio, largo) volta para ela, como quem olha o relógio e vai jantar.</summary>
-    public static bool CallsHome(WorldState world, Npc npc, long nowMs)
+    public static bool CallsHome(WorldState world, Npc npc, long nowMs, bool awake = false)
     {
-        var list = Pressures(world, npc, nowMs);
+        var list = Pressures(world, npc, nowMs, awake);
         for (int i = 0; i < list.Count; i++)
             if ((HomeLife.Value(world, npc, list[i].Need, nowMs) ?? 100) < list[i].Line && !HomeLife.HomeCannotServe(world, npc, list[i].Need)) return true; // #495: só o que a casa atende agora
         return false;
@@ -867,10 +868,10 @@ public static class HomePlan
         int n = 0;
         if (home.Edit?.Parcels is { } parcels)
             for (int i = 0; i < parcels.Count; i++)
-                if (parcels[i].Id == objectId) n++;
+                if (parcels[i].Id == objectId || catalog.Making is not null && catalog.Home?.Item(parcels[i].Id)?.Includes(objectId) == true) n++;
         var pieces = HomeFurniture.Of(home, catalog);
         for (int i = 0; i < pieces.Count; i++)
-            if (pieces[i].Spot is not null && pieces[i].Id == objectId) n++;
+            if (pieces[i].Spot is not null && (pieces[i].Id == objectId || catalog.Making is not null && catalog.Home?.Item(pieces[i].Id)?.Includes(objectId) == true)) n++; // #304: a peça que leva a outra embutida conta
         return n;
     }
 
@@ -896,6 +897,8 @@ public static class HomePlan
             "needed" => (PregnancyBody.LeavesToPartner(world, npc, nowMs) ? 0 : Wardrobe.Needed(world, npc, nowMs)) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #389: a peça de que alguém da casa precisa está no cesto (o único agasalho no frio, a roupa do turno), com a lavagem cabendo; #323: a gestante poupada a deixa ao marido em casa
             "spared" => (PregnancyBody.Spared(world, npc, nowMs) ? 1 : 0) is var sp && (c.Max is null || sp <= c.Max) && (c.Min is null || sp >= c.Min), // #323: a gestante poupada dos afazeres (fim da gravidez, enjoo forte): fica com o parceiro
             "broken" or "beauty" or "aspiration" or "worn" => FurnitureLack.Holds(world, npc, home, catalog, c), // #299: a peça quebrada, o cômodo sem graça, a aspiração; #424: a peça gasta
+            "walked" => Band(Making.WalkedHours(world, npc, nowMs)), // #304: as horas que a casa andou na semana, ao trabalho e às lojas
+            "cramped" => npc.Household is { } hid && Making.Cramped(world, hid.Value, c.Id, nowMs), // #304: a peça que a casa quis e não coube
             _ => false,
         };
     }
@@ -1031,7 +1034,7 @@ public static class HomePlan
             }
 
             if (!wants) continue;
-            if (!HasRoom(home, catalog, homeCatalog, goal)) continue; // sem lugar em casa, ninguém compra; #299: a peça que substitui outra precisa caber no lugar da velha (quem troca o fogão mede antes)
+            if (!HasRoom(home, catalog, homeCatalog, goal) && Making.NoRoom(world, hid.Value, goal.Buy, nowMs)) continue; // #304: a falta de lugar fica lembrada; sem lugar em casa, ninguém compra; #299: a peça que substitui outra precisa caber no lugar da velha (quem troca o fogão mede antes)
             long shortfall = item.Price - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos); #362: a reserva fica na casa, em qualquer carteira
             long helped = shortfall > 0 ? HelpWith(world, npc, shortfall, commit: true).Helped : 0;
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
@@ -1044,7 +1047,8 @@ public static class HomePlan
             if (mine) { ledger.ClearSaving(hid.Value); world.CareersChanged(); }
             if (helped > 0) Note(world, partner!, nowMs, Phrase(plan, "helped", who: partner!.GivenName, item: catalog.Find(goal.Buy)?.Name ?? goal.Buy, what: npc.GivenName));
             var parcels = home.Edit!.Parcels;
-            int at = parcels.FindLastIndex(p => p.Id == goal.Buy && !Mine(p));
+            int at = parcels.Count - 1; // sem função anônima: ela alocaria uma captura por desejo do catálogo, comprado ou não (#304)
+            while (at >= 0 && (parcels[at].Id != goal.Buy || Mine(parcels[at]))) at--;
             if (at < 0) continue;
             Retag(world, home, at, npc.Id.Value); // o pedido é do plano: só ele o entrega e o põe no lugar
             world.CareersLedger().MarkGoalBought(hid.Value, day);
@@ -1092,7 +1096,7 @@ public static class HomePlan
     }
 
     /// <summary>Muda a marca do comprador do pedido na posição <paramref name="index"/> (a marca é do prédio: o hash dos prédios e o cache da planta se renovam, como em qualquer mudança de pedido).</summary>
-    private static void Retag(WorldState world, Building home, int index, long? buyer)
+    internal static void Retag(WorldState world, Building home, int index, long? buyer)
     {
         var parcels = home.Edit!.Parcels;
         parcels[index] = parcels[index] with { Buyer = buyer };

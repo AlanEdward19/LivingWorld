@@ -89,13 +89,14 @@ public sealed partial class MultiverseService
             }
             var (id, child, at) = opened.Value!;
             NpcId? body;
-            try { body = enter || voyager is not null ? Arrive(registry, world, id, child, voyager) : null; }
+            var lost = new List<LeftBehind>();
+            try { body = enter || voyager is not null ? Arrive(registry, world, id, child, voyager, lost) : null; }
             catch (WorldBusyException e) // a linha fica; quem ia, não foi
             {
                 GiveBack(world, voyager, paid);
                 return Outcome<JumpResponse>.Refuse(409, e.Message);
             }
-            lock (_library.Gate) return new JumpResponse(View(registry, registry.Find(id)!), at, null, Label(attempt.Result), Detail(attempt), body?.Value);
+            lock (_library.Gate) return new JumpResponse(View(registry, registry.Find(id)!), at, null, Label(attempt.Result), Detail(Detail(attempt), lost), body?.Value);
         }
     }
 
@@ -168,6 +169,7 @@ public sealed partial class MultiverseService
                 _library.KeepOpen(id);
             }
             bool living = false;
+            var lost = new List<LeftBehind>();
             CrossingPrice? paid = null;
             try
             {
@@ -195,12 +197,12 @@ public sealed partial class MultiverseService
                     if (to > from)
                     {
                         living = true;
-                        Start(job, world, sink, voyager, () => Arrive(registry, origin, id, world, voyager), () => GiveBack(origin, voyager, paid));
+                        Start(job, world, sink, voyager, () => Arrive(registry, origin, id, world, voyager, lost), lost, () => GiveBack(origin, voyager, paid));
                         return job;
                     }
                 }
-                var body = Arrive(registry, origin, id, world, voyager);
-                return _job = job with { Stage = "arrived", Progress = 1, Done = true, Entered = true, NpcId = body?.Value };
+                var body = Arrive(registry, origin, id, world, voyager, lost);
+                return _job = job with { Stage = "arrived", Progress = 1, Done = true, Entered = true, NpcId = body?.Value, Detail = Detail(job.Detail, lost) };
             }
             catch (Exception e) when (e is InvalidDataException or WorldBusyException)
             {
@@ -220,13 +222,13 @@ public sealed partial class MultiverseService
         long from = world.CurrentDate.TotalMilliseconds;
         long to = Math.Min(toMs, from + world.Multiverse!.Rules.CatchUpMaxDays * DayMs(world));
         var job = new MultiverseJobView(Guid.NewGuid(), registry.ActiveId, "simulating", from, from, to, 0, false, false, to < toMs, false, "");
-        Start(job, world, null, null, null, null);
+        Start(job, world, null, null, null, [], null);
         return new JumpResponse(View(registry, registry.Find(registry.ActiveId)!), from, job);
     }
 
     /// <summary>Enquanto a simulação corre, o mundo aberto espera (<see cref="SavedWorldLibrary.Waits"/>) e não pode ser trocado
     /// (<see cref="SavedWorldLibrary.Moving"/>); a pausa e a velocidade de quem joga não são tocadas.</summary>
-    private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive, Action? giveBack)
+    private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive, List<LeftBehind> lost, Action? giveBack)
     {
         (_job, _jobPlayer, _cancel) = (job, voyager?.PlayerId, _cancelled == job.JobId);
         Running = Task.Run(() =>
@@ -247,6 +249,7 @@ public sealed partial class MultiverseService
                         Entered = enter,
                         Partial = job.Partial || stopped,
                         NpcId = body?.Value ?? _job.NpcId,
+                        Detail = Detail(_job.Detail, lost),
                     };
             }
             catch (Exception e)
