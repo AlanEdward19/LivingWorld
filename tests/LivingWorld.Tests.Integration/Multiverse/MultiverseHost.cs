@@ -95,7 +95,7 @@ internal sealed class MultiverseHost : IDisposable
     /// Sem <paramref name="paced"/>, só a última hora do dia espera a fatia: as outras só mudam o ritmo.</summary>
     public void LiveWaiting(int days, Action? eachDay = null, bool paced = false, int deltaMs = WorldMillis.HourTick)
     {
-        for (long until = World.CurrentDate.TotalMilliseconds + days * DayMs; World.CurrentDate.TotalMilliseconds < until;)
+        for (long left = days * DayMs; left > 0; left -= deltaMs) // o tempo vivido, não a data: o aberto pode passar a ser outro, com outra data
         {
             while (Library.Waits!() && (paced || World.CurrentDate.TotalHours % Day == Day - 1)) Thread.Sleep(1);
             Host.Clock.Tick(World, deltaMs);

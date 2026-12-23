@@ -358,6 +358,7 @@ func note_home_food(sheet: Dictionary) -> void:
 func _on_clock_status(status: Dictionary) -> void:
 	world_ms = float(status.get("atMs", world_ms)) if status.get("atMs") != null else world_ms
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
+	incursion_sky.heard(status.get("incursion") == true) # #912
 	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
 	player_hud.set_paused(bool(status.isPaused), admin_window.pause_banner(status) if status.get("pausedBy") != null else "") # #63: quem pausou, também no modo jogador

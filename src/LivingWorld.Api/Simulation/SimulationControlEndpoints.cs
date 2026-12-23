@@ -26,11 +26,12 @@ public sealed record SetObserverSpeedRequest(int? Speed);
 /// velocidade do laço nesse modo, <see cref="TimeScale"/> a escala do mundo com jogador e <see cref="PlayersPresent"/> quantos jogam.
 /// #535 (AD-391): a régua do tempo, a mesma em todo modo: <see cref="Speeds"/> (vezes o tempo real; 1× = 1 s de jogo por s), o degrau em
 /// vigor <see cref="Speed"/> (−1 = o pulo, em horas por segundo) e quantas horas por segundo o pulo corre (<see cref="SkipHoursPerSecond"/>).
+/// #912: <see cref="Incursion"/> é verdadeiro enquanto este mundo colide com outro, e nulo fora disso.
 public sealed record SimulationStatusResponse(
     bool IsPaused, double TicksPerSecond, long AtMs, long Year, int TickDeltaMs,
     string? PausedBy = null, string? PauseReason = null, long? PausedAtTick = null, long? PauseMaxTicks = null,
     string? Rhythm = null, double? LoopTicksPerSecond = null, double? TimeScale = null, int? PlayersPresent = null, bool? Accelerated = null, int? PlayerSpeed = null,
-    IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null);
+    IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null, bool? Incursion = null);
 
 /// <summary>Tradução fina de <see cref="SimulationHost"/> sobre HTTP. Pausa, retomada, velocidade, passo e avanço de ano
 /// mexem no relógio de todo o branch, então são exclusivos do admin (ADR-0015): exigem <c>X-Admin-Token</c>, vão para a
@@ -192,7 +193,18 @@ public static class SimulationControlEndpoints
                 host.EffectiveSpeed(world),
                 world.Players.Time.SpeedList,
                 host.Rung(world, players),
-                host.SkipHoursPerSecond(world)));
+                host.SkipHoursPerSecond(world),
+                InCollision(world) ? true : null));
         });
+    }
+
+    /// <summary>#912: este mundo colide com outro agora? O cliente só pergunta pela incursão quando o status, que ele já lê, diz que há uma. Lê por índice: o laço pode acrescentar
+    /// uma enquanto isto corre.</summary>
+    private static bool InCollision(WorldState world)
+    {
+        if (world.Multiverse?.Incursions is not { } all) return false;
+        for (int i = 0; i < all.Count; i++)
+            if (!all[i].Over) return true;
+        return false;
     }
 }

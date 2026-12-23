@@ -1,7 +1,8 @@
 extends Node3D
 ## #912: a incursão (dois universos colidindo, #691) vista da rua. Lê `GET /multiverse/incursions` e mostra só o que vem no dado: quanto o
 ## outro mundo aparece (`sky`), quanto falta (`progress`), onde os dois se tocam (`contact`) e como acabou (`outcomeKind`). Nenhum nome de
-## causa, etapa ou desfecho é conhecido aqui. Sem incursão nada disto existe: nenhum nó, nenhum quadro, só a pergunta de tempos em tempos.
+## causa, etapa ou desfecho é conhecido aqui. Sem incursão nada disto existe: nenhum nó, nenhum quadro, nenhum pedido: quem avisa que há
+## uma é o status do relógio, que a cidade já lê (`incursion`).
 
 const Rift := preload("res://Scenes/render/rift_sky.gd")
 const City := preload("res://Scenes/render/rift_city.gd")
@@ -12,7 +13,7 @@ const SkyLife := preload("res://Scenes/sky_life.gd")
 const ClockState := preload("res://Scenes/clock_state.gd")
 const WaitLine := preload("res://Scenes/incursion_wait.gd")
 
-const POLL_IDLE := 10.0 ## segundos entre as perguntas sem incursão, e com uma à vista
+const POLL_IDLE := 10.0 ## segundos entre as perguntas com uma incursão avisada que ainda não é deste céu, e com uma à vista
 const POLL_ACTIVE := 1.5
 const EASE := 0.22 ## quanto de `sky` muda por segundo na tela: a etapa vira num crescendo, não num corte
 const ENDING := {"close": 6.0, "merge": 7.0, "shatter": 7.0} ## segundos de cada fim
@@ -42,6 +43,7 @@ var _world_age := 0.0
 var _world_rate := 0.0
 var _timer: Timer
 var _asking := false
+var _told := false ## o último status disse que há uma incursão neste mundo
 var _universe := "" ## o universo aberto
 var _kinds := {} ## universo -> "branch" ou "foreign"
 var _clock := 0.0
@@ -84,7 +86,16 @@ func start(p_api) -> void:
 	api = p_api
 	_kinds = {}
 	_universe = ""
-	ask()
+	if _told or not seen.is_empty():
+		ask()
+
+
+## O status do relógio (de segundo em segundo) diz se este mundo colide com outro.
+func heard(incursion: bool) -> void:
+	var news := incursion and not _told
+	_told = incursion
+	if news:
+		ask()
 
 
 func ask() -> void:
@@ -110,8 +121,10 @@ func ask() -> void:
 		take(reply.body)
 		if _wait != null:
 			_wait.tell(seen, job)
-	if int(reply.status) != 404: # 404: servidor sem multiverso; só outro mundo muda isso
+	if int(reply.status) != 404 and (_told or not seen.is_empty()): # sem nenhuma, o próximo aviso é do status. 404: servidor sem multiverso; só outro mundo muda isso
 		_timer.start(POLL_ACTIVE if not seen.is_empty() else POLL_IDLE)
+	else:
+		_timer.stop()
 
 
 func _note_universes(reply: Dictionary) -> void:

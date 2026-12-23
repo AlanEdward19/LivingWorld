@@ -142,8 +142,39 @@ func test_the_hanging_city_stands_where_the_sky_paints_one() -> void:
 			break
 
 
+## O status do relógio como o motor o manda, com e sem o aviso da incursão.
+func _tell(fake: Object, incursion: Variant) -> void:
+	fake.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 36000000, "tickDeltaMs": 3600000, "playerSpeed": 1, "year": 0, "incursion": incursion}})
+
+
+func test_the_street_only_asks_when_the_clock_says_there_is_one() -> void:
+	var asked := "GET /multiverse/incursions"
+	var fake = S.transport()
+	fake.on(asked, {"status": 200, "body": RiftStep.body(0.7, 0.4)})
+	fake.on("GET /multiverse/universes", {"status": 200, "body": []})
+	_tell(fake, null)
+	var app = await S.T.make_app(tree, fake)
+	var node = app.incursion_sky
+	await app.clock_panel.refresh()
+	check(not fake.calls.any(func(c: String) -> bool: return c.contains("/multiverse/")), "sem aviso, nenhum pedido")
+	check(node._timer.is_stopped(), "nem relógio à espera")
+	_tell(fake, true)
+	await app.clock_panel.refresh()
+	check(await wait_until(func(): return not node.seen.is_empty()), "com o aviso, a incursão chega ao céu")
+	_tell(fake, null)
+	await app.clock_panel.refresh()
+	check(not node.seen.is_empty() and not node._timer.is_stopped(), "o aviso acabou: a que se via ainda é perguntada até ter fim")
+	fake.on(asked, {"status": 200, "body": []})
+	await node.ask()
+	_run(node, 10.0)
+	await node.ask()
+	check(node.seen.is_empty() and node._timer.is_stopped(), "acabou: silêncio de novo")
+	app.queue_free()
+
+
 func test_the_server_is_asked_and_silence_is_respected() -> void:
 	var fake = S.transport()
+	_tell(fake, true)
 	var list := RiftStep.body(0.7, 0.4, Vector3(4, 4, 16))
 	list[0].universes = ["outro", "aqui"]
 	list[0].contact.append({"universeId": "outro", "x": 0, "y": 0, "radius": 1})
@@ -164,6 +195,7 @@ func test_the_server_is_asked_and_silence_is_respected() -> void:
 
 func test_only_the_incursion_of_the_open_universe_breaks_this_sky() -> void:
 	var fake = S.transport()
+	_tell(fake, true)
 	var list := RiftStep.body(0.7, 0.4)
 	list[0].universes = ["a", "b"]
 	var here := func(open: String) -> void:

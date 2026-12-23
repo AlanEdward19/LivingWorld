@@ -585,7 +585,7 @@ public class IncursionHostTests
         host.Service.Remove(Guid.NewGuid()); // a fatia de hoje acaba antes
         lock (host.Library.Gate) // com o portão preso, a fatia de amanhã não abre o outro universo
         {
-            while (host.World.CurrentDate.TotalHours % MultiverseHost.Day != 0) Hour();
+            for (int hour = 0; hour < MultiverseHost.Day; hour++) Hour(); // a virada chama a fatia
             for (int hour = 0; hour < MultiverseHost.Day - 1; hour++) Hour();
             var still = System.Diagnostics.Stopwatch.StartNew();
             while (still.ElapsedMilliseconds < 400)
