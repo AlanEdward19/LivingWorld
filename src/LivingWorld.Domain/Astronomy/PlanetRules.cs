@@ -37,6 +37,16 @@ public sealed record PlanetRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Domain.Tectonics.TectonicsRules? Tectonics { get; init; }
 
+    /// <summary>#311 (ADR-0071): ar e circulação; com eles o clima de cada lugar do planeta sai da física. Nulo = a cidade usa a
+    /// climatologia escrita no cenário (e o campo some do snapshot). Pede <see cref="Tectonics"/>: o clima precisa de terra e mar.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Atmosphere.AtmosphereRules? Atmosphere { get; init; }
+
+    /// <summary>#312 (ADR-0071): correntes, ressurgência, nível do mar e maré na costa. Nulo = mar parado no nível 0. Pede
+    /// <see cref="Atmosphere"/>: é o vento que move o mar.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Ocean.OceanRules? Ocean { get; init; }
+
     /// <summary>A lua (nula = planeta sem lua: só a maré do sol, noite sem luar, mês do calendário por convenção).</summary>
     public MoonRules? Moon { get; init; } = new();
 

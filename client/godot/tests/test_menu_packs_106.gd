@@ -108,6 +108,88 @@ func test_quick_start_never_takes_the_packs_of_the_wizard() -> void:
 
 
 ## A cópia do exemplo na pasta do jogador (ou um servidor que repete o id): o aviso aparece e o pacote do jogo segue valendo.
+## #812: um lugar que já traz pacotes: começam marcados, à vista, na ordem dele; dá para tirar todos e pôr outros.
+func _wizard_with_period_packs(ids: Array, server: Array, quick := false) -> Control:
+	var wizard: Control = await _wizard({"status": 200, "body": server})
+	var definition: String = Menu539.village_definition("ilha").replace('"periodDefinition":{', '"periodDefinition":{"Packs": %s,' % JSON.stringify(ids))
+	check('"Packs"' in definition, "o cenário de teste pede pacotes")
+	var card: Dictionary = MenuTest.CARD.duplicate()
+	card.merge({"quickStart": quick, "packs": ids.map(func(id): return {"id": id, "name": String(id).capitalize()})}, true)
+	wizard.api.transport.routes.erase("GET /periods") # a rota curta tem de ficar por último
+	wizard.api.transport.on("GET /periods/ilha/catalog", {"status": 200, "body": {"professionIds": [1], "professionNames": {"1": "Fazendeiro"}}})
+	wizard.api.transport.on("GET /periods/ilha", {"status": 200, "body": {}, "text": definition})
+	wizard.api.transport.on("GET /periods", {"status": 200, "body": [
+		{"periodId": "medieval", "source": "Vila", "width": 52, "height": 52, "card": MenuTest.CARD},
+		{"periodId": "ilha", "source": "Ilha", "width": 52, "height": 52, "card": card}]})
+	await wizard.load_periods()
+	return wizard
+
+
+func test_a_place_with_packs_starts_with_them_on_and_the_player_changes_them() -> void:
+	var wizard: Control = await _wizard_with_period_packs(["vento", "farol"], [_pack("bruma"), _pack("farol"), _pack("vento")])
+	var picker = wizard.pack_picker
+	eq(picker.ids(), [] as Array[String], "o primeiro lugar não traz nenhum")
+	picker.boxes["bruma"].button_pressed = true
+
+	await wizard.select_period("ilha")
+	eq(picker.ids(), ["vento", "farol", "bruma"] as Array[String], "os do lugar, na ordem dele, e o que o jogador já tinha posto")
+	check(picker.boxes["vento"].button_pressed and picker.boxes["farol"].button_pressed, "à vista, marcados")
+	await wizard.go_to(wizard.SUMMARY_STEP)
+	check("Pacotes: Vento, Farol, Bruma" in wizard.summary_label.text, "o resumo diz quais")
+
+	for id in ["vento", "farol", "bruma"]:
+		picker.boxes[id].button_pressed = false
+	await wizard.create()
+	eq(_sent(wizard, "/worlds/create/async").get("packIds"), [], "tirou todos: a lista vazia vai no pedido, senão o servidor usaria os do lugar")
+
+	await wizard.select_period("ilha")
+	await wizard.select_period("medieval")
+	eq(picker.ids(), [] as Array[String], "outro lugar: os do anterior saem")
+	wizard.free()
+
+
+func test_a_pack_the_server_lacks_stays_in_sight_and_can_be_taken_off() -> void:
+	var wizard: Control = await _wizard_with_period_packs(["sumido"], [_pack("farol")])
+	await wizard.select_period("ilha")
+	var picker = wizard.pack_picker
+	eq(picker.ids(), ["sumido"] as Array[String], "o pedido leva o id: a recusa do servidor diz qual falta")
+	check("o servidor não o tem pronto" in picker.note.text, "e a tela já avisa")
+	picker.boxes["sumido"].button_pressed = false
+	eq(picker.ids(), [] as Array[String], "dá para seguir sem ele")
+	await wizard.select_period("medieval")
+	check(not picker.boxes.has("sumido"), "noutro lugar ele nem aparece")
+	wizard.free()
+
+
+func test_quick_start_takes_the_packs_of_its_place_and_the_wizard_offers_it_too() -> void:
+	var wizard: Control = await _wizard_with_period_packs(["vento", "farol"], [_pack("bruma"), _pack("farol"), _pack("vento")], true)
+	check("ilha" in wizard.period_ids, "o início rápido com pacotes também é um cartão, para dar como mudá-los")
+	wizard.pack_picker.boxes["bruma"].button_pressed = true
+	await wizard.quick_create("ilha", "Ilha")
+	eq(_sent(wizard, "/worlds/create/async").get("packIds"), ["vento", "farol"], "os do lugar, sem o que ficou marcado no assistente")
+	wizard.free()
+
+	var title := preload("res://Scenes/menu/title_screen.gd").new()
+	tree.root.add_child(title)
+	title.set_quick_starts([{"periodId": "ilha", "card": {"name": "Ilha", "quickStart": true, "packs": [{"id": "farol", "name": "Farol"}]}},
+		{"periodId": "casa", "card": {"name": "Casa", "quickStart": true}}])
+	check("Vem com: Farol" in title.quick_buttons[0].tooltip_text, "o botão diz com que pacotes o mundo vem")
+	check(not "Vem com" in title.quick_buttons[1].tooltip_text, "e nada, se não vem com nenhum")
+	title.free()
+
+
+func test_many_places_scroll_instead_of_widening_the_window() -> void:
+	var wizard: Control = await _wizard({"status": 200, "body": []})
+	var places: Array = []
+	for i in 9:
+		places.append({"periodId": "p%d" % i, "source": "Lugar %d" % i, "width": 52, "height": 52, "card": MenuTest.CARD})
+	wizard.Pages.fill_periods(wizard, places)
+	await tree.process_frame
+	await tree.process_frame
+	check(wizard._frame.get_combined_minimum_size().x <= 1100.0, "nove lugares cabem na janela (%d px)" % wizard._frame.get_combined_minimum_size().x)
+	wizard.free()
+
+
 func test_a_broken_entry_with_the_same_id_does_not_take_the_place_of_the_good_pack() -> void:
 	var wizard: Control = await _wizard({"status": 200, "body": [_pack("farol"), _pack("farol", [], "pacote 'farol': id: 'farol' já é de outro pacote")]})
 	var picker = wizard.pack_picker

@@ -61,7 +61,11 @@
       {"locationType": 5, "name": "Mercado", "openHour": 6, "closeHour": 22},
       {"locationType": 2, "name": "Escritório", "openHour": 8, "closeHour": 17, "days": [0, 1, 2, 3, 4]},
       {"locationType": 3, "name": "Escola", "openHour": 7, "closeHour": 15, "days": [0, 1, 2, 3, 4]},
-      {"locationType": 4, "name": "Loja de móveis", "openHour": 9, "closeHour": 20, "days": [0, 1, 2, 3, 4, 5]}
+      {"locationType": 4, "name": "Loja de móveis", "openHour": 9, "closeHour": 20, "days": [0, 1, 2, 3, 4, 5]},
+      {"locationType": 6, "name": "Supermercado", "openHour": 7, "closeHour": 22},
+      {"locationType": 7, "name": "Feira", "openHour": 7, "closeHour": 13, "days": [5]},
+      {"locationType": 8, "name": "Lanchonete", "openHour": 6, "closeHour": 23},
+      {"locationType": 9, "name": "Restaurante", "openHour": 11, "closeHour": 22, "days": [1, 2, 3, 4, 5, 6]}
     ],
     "plainShift": {
       "awayEffects": [{"need": "bladder", "perHour": 8}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "social", "perHour": 1}],
