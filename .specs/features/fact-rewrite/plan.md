@@ -29,6 +29,7 @@ que a linha em que ele aconteceu não mude nem um byte.
 2. Abrir e viver a linha nova não muda o mundo aberto, nem os instantes gravados da mãe (hash e bytes).
 3. Quem, quando e qual fato sobrevivem a fechar e reabrir o servidor; um salto comum não traz gênese.
 4. Fato desconhecido: 404. Sem instante anterior, multiverso desligado ou ocupado: 409, e nenhuma linha é aberta.
+   Enquanto o fato é procurado, o menu de mundos salvos não abre outro: a linha nasceria do mundo errado.
 5. Sem o token de admin: 403. O pedido aceito e a listagem vão para a auditoria; nenhuma rota do jogo diz quem mandou.
 
 ## Estado salvo e desempenho
