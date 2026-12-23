@@ -169,10 +169,16 @@ public class PersonalityDriftTests
     {
         var arms = new Dictionary<string, PersonalityRules>
         {
-            ["padrão"] = Rules, ["nascimento"] = Rules with { BirthSpread = 0 }, ["maturação"] = Rules with { Maturation = [] },
-            ["vida"] = Rules with { LifeShifts = new Dictionary<LifeEventKind, TraitShift>() }, ["aprender"] = Rules with { ConscientiousLearning = 0 },
-            ["vínculo"] = Rules with { LoyalBonds = 0 }, ["treino"] = Rules with { AmbitiousTraining = 0 }, ["passeio"] = Rules with { OpenStrolls = 0 },
-            ["despensa"] = Rules with { CautiousPantry = 0 }, ["farra"] = Rules with { ImpulsiveSplurge = false },
+            ["padrão"] = Rules,
+            ["nascimento"] = Rules with { BirthSpread = 0 },
+            ["maturação"] = Rules with { Maturation = [] },
+            ["vida"] = Rules with { LifeShifts = new Dictionary<LifeEventKind, TraitShift>() },
+            ["aprender"] = Rules with { ConscientiousLearning = 0 },
+            ["vínculo"] = Rules with { LoyalBonds = 0 },
+            ["treino"] = Rules with { AmbitiousTraining = 0 },
+            ["passeio"] = Rules with { OpenStrolls = 0 },
+            ["despensa"] = Rules with { CautiousPantry = 0 },
+            ["farra"] = Rules with { ImpulsiveSplurge = false },
         };
         var worlds = ParallelSeeds.Map([.. Enumerable.Range(0, arms.Count).Select(i => (ulong)i)], i =>
         {

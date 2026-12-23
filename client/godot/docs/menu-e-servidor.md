@@ -2,11 +2,11 @@
 
 > Parte do [README](../README.md).
 
-**Menu (AD-174, `Scenes/menu/`)**: título sobre uma ilha 3D girando · Continuar (só com mundo do jogador, AD-335; nome, ano,
+**Menu (AD-174, `Scenes/menu/`)**: título sobre uma vila do jogo girando (#575) · Continuar (só com mundo do jogador, AD-335; nome, ano,
 pessoas) · Novo mundo em passos (começo → nome e semente → pessoas → planta de `/worlds/preview`, que também vira o fundo 3D → resumo),
 com Voltar/Avançar, barra e "Surpreenda-me"; "Personalizar" (mapa, vilas, prédios, famílias, retoques) é desvio opcional ·
 carregamento por etapas reais · Meus mundos (jogar, apagar com confirmação pelo nome; o aberto diz à vista por que não se
-apaga) · Opções em abas (#574, AD-395: **Geral** tamanho da interface, volume, efeitos, tremor, idioma só português com o aviso à vista; **Gráficos** tela cheia, vsync, resolução da janela, sombras e escala 3D; **Controles** sensibilidade e inversão do mouse, tamanho das legendas e teclas remapeáveis; tudo vale na hora e fica em `user://settings.cfg`) · Conta Claude (#329: se o servidor tem a conta do dono ligada para
+apaga) · Opções em abas (#574, AD-395: **Geral** tamanho da interface, volume, efeitos, tremor, idioma só português com o aviso à vista; **Gráficos** tela cheia, vsync, resolução da janela, sombras, escala 3D e detalhe do espaço (#689); **Controles** sensibilidade e inversão do mouse, tamanho das legendas e teclas remapeáveis; tudo vale na hora e fica em `user://settings.cfg`) · Conta Claude (#329: se o servidor tem a conta do dono ligada para
 conversar pelo Claude, o passo `ant auth login` e "Verificar de novo"; lê `GET /llm/status`, nunca token; ver [server.md](../../../docs/server.md)). Mouse, teclado (setas, Enter, Esc) e controle. No jogo: dicas da
 primeira vez (6, puláveis, lembradas), **?**/F1 ajuda, **Esc** menu de pausa (pausa o tempo se o jogador pode).
 
@@ -40,6 +40,19 @@ tem erro fica desligado com o motivo, e a prévia e a criação levam `packIds`.
 **#537 (AD-401)**: Criar mundo (assistente) pede 1× ao servidor logo depois de criar (só com o token da sessão; sem isso o mundo
 corria no ritmo ocioso durante a entrada e abria de madrugada) e a primeira tela já é a vila por dentro, enquadrada inteira, sob a
 cortina "Chegando a <vila>…" (`App.enter_fresh_city`, como o duplo clique). Início rápido, Continuar e Meus mundos seguem iguais.
+
+**#575**: o fundo do título é um lugar do jogo com a arte do jogo (`menu_stage.gd` monta com os renderizadores do `world_view`) no pôr do
+sol e na estação dele: a vila que vem com o jogo (`title_village.json`, retrato de um mundo real; refaça com `scripts/title-village.py`),
+depois a maior cidade do mundo do Continuar (`/visual/subscribe` em `mode=Spectator`, só leitura) e, no Novo mundo, a planta. O céu, a
+névoa e o lume são os do jogo; a cor da cena é escolhida (`menu_backdrop.gd` `_sunset`). A câmera vai e volta diante da vila, do lado que
+`menu_village.gd` `view_angle` escolhe (rua na frente, sol na vista); a gente que passa (`menu_people.gd`) é de cena, não do mundo. Abre na
+imagem parada da mesma vila (`title_still.webp`; refaça com `tools/title_still.gd` se a arte mudar) e a viva toma o lugar dela no mesmo
+ângulo. Os renderizadores são lidos em segundo plano (a partida não espera, `test_boot_start_546`), cada tipo de material entra num quadro
+(`menu_warm.gd`) e a montagem é escondida, uma parte por quadro; as trocas seguintes são por véu. Leitura e recorte correm fora do quadro e
+param, sem espera, quando o jogador escolhe um mundo; o retrato do mundo segue para o Continuar (`App.early_world`) ou é solto em 15 s,
+quando deixa de valer. Janela de 73×73 células e no máximo 48 prédios (o custo não cresce com o mundo); só entra a árvore que a câmera
+alcança, e a de longe tem menos faces (`menu_trees.gd`). O 3D sai a 85% da escala do jogador, que volta inteira ao sair (`scene_scale`).
+Passos: `opened`, `novsync`, `perf:S[,rótulo]`.
 
 **#546**: a partida até o título só lê o que o título usa. `boot.gd` não faz `preload` do jogo nem dos roteiros (`test_boot_start_546`
 percorre o grafo de scripts); com o título na tela, o `App` é lido em segundo plano (`_warm_app`), e quem clica antes espera só o que

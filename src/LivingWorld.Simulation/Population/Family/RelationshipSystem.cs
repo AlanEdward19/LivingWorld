@@ -118,8 +118,8 @@ public sealed class RelationshipSystem : ISimulationSystem
     private void CollectAlive(WorldState world, IReadOnlyList<NpcId> ids, LivingWorld.Domain.Geography.CellCoord? at)
     {
         _people.Clear();
-        foreach (var id in ids)
-            if (world.FindNpc(id) is { IsAlive: true } npc && (at is null || npc.CurrentLocation == at.Value))
+        for (int i = 0; i < ids.Count; i++) // por índice (#153): o foreach pela interface encaixotava um enumerador por casa e por oficina
+            if (world.FindNpc(ids[i]) is { IsAlive: true } npc && (at is null || npc.CurrentLocation == at.Value))
                 _people.Add(npc);
         _people.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
     }
@@ -170,7 +170,7 @@ public sealed class RelationshipSystem : ISimulationSystem
             for (int k = 0; k < count; k++)
             {
                 var other = present[met[k]];
-                double affection = world.Relationships.TryGetValue(new RelationshipKey(self.Id, other.Id), out var known) ? known.Affection : 0.0;
+                double affection = world.FindRelationship(self.Id, other.Id)?.Affection ?? 0.0;
                 appeal[k] = affection + 50.0 * SocialBondRules.Likability(self.Personality, other.Personality) + 20.0 * rng.NextDouble();
                 if (!leaning.IsInert) appeal[k] = Math.Max(0, appeal[k] + leaning.AppealToward(world, self, other, affection, now));
             }

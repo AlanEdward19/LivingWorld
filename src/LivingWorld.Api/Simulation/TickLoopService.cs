@@ -32,9 +32,14 @@ public sealed class TickLoopService(
     private readonly Dictionary<string, IReadOnlyList<InteriorOccupant>> _lastInteriors = new();
     private readonly Dictionary<string, string> _lastLights = new(); // #258: as luzes ligadas de cada casa assinada (chave = índices), para só publicar quando mudam
     private readonly Dictionary<string, string> _lastInUse = new(); // #306: as peças em uso de cada casa assinada, para só publicar quando mudam
+    private const double MaxPausedStepMs = 60_000; // #1033: a máquina que dormiu com o jogo pausado não vence o prazo ao acordar, antes de o cliente dar sinal
+    private long? _pausedSeen;
     private CancellationTokenSource? _cts;
     private long _cycles;
     private Task? _loopTask;
+
+    /// <summary>#1033: o relógio real que conta a pausa (um manual nos testes).</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -86,14 +91,21 @@ public sealed class TickLoopService(
 
     private void RunLockedCycle()
     {
+        library.FinishDailySave(); // #156: o save diário já codificado entra no banco aqui, também com o mundo em pausa
         if (simulationHost.IsPaused)
         {
-            simulationHost.CountPausedCycle();
+            long seen = Clock.GetTimestamp();
+            simulationHost.CountPausedTime(_pausedSeen is { } last ? Math.Min(Clock.GetElapsedTime(last, seen).TotalMilliseconds, MaxPausedStepMs) : 0);
+            _pausedSeen = seen;
             return;
         }
+        _pausedSeen = null;
 
         // #271: sessão morta (sem canal nem sinal pelo prazo do cenário) solta o corpo; o comando entra no registro como os demais
         playerGateway.ReleaseDeadSessions();
+
+        // #690: alguém atravessa ou vive outro universo sob demanda: o mundo aberto espera, com a pausa e a velocidade como estavam
+        if (library.Waits?.Invoke() == true) return;
 
         // #240: popup aberto de quem joga sozinho: o mundo espera (sem tick, sem projeção); a pausa do admin acima tem precedência
         if (playerGateway.PopupHolding) return;
@@ -112,7 +124,7 @@ public sealed class TickLoopService(
         if (world.CurrentDate.MillisecondOfHour == 0 || ++_cycles % every == 0)
             PublishDeltas(world);
         if (world.CurrentDate.MillisecondOfHour == 0 && world.CurrentDate.TotalHours % 24 == 0)
-            library.Save(world);
+            library.SaveDaily(world);
     }
 
     /// <summary>Publica o delta dos escopos com assinante para o estado atual do mundo. Público para que
@@ -122,6 +134,7 @@ public sealed class TickLoopService(
     private void PublishDeltas(WorldState world)
     {
         long tick = world.CurrentDate.TotalHours;
+        playerGateway.Ghosts.Tell(world, names); // #783: só a quem percebe; sem assombração não lê nada
 
         var subscribed = gateway.SubscribedScopeKeys;
         if (subscribed.Count == 0) // sem assinante, nenhuma projeção (AD-170: custo por NPC-tick igual)
@@ -146,7 +159,7 @@ public sealed class TickLoopService(
                 continue;
 
             var scope = ParseScope(scopeKey);
-            frame ??= new ScopeProjectionFrame(world, names.For(world.PeriodId), _lastFrame);
+            frame ??= new ScopeProjectionFrame(world, names.For(world), _lastFrame);
             var state = LivingScopeProjector.Build(frame, scope, sink.EventsAt(tick));
             var before = _lastStates.TryGetValue(scopeKey, out var previous)
                 ? previous

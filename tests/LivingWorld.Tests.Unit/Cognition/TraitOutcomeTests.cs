@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -7,7 +6,6 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared;
 using Xunit.Abstractions;
 
@@ -31,9 +29,16 @@ public class TraitOutcomeTests(ITestOutputHelper output)
 
     private static Personality With(Personality p, int trait, int value) => trait switch
     {
-        0 => p with { Extroversion = value }, 1 => p with { Agreeableness = value }, 2 => p with { Conscientiousness = value },
-        3 => p with { EmotionalStability = value }, 4 => p with { Openness = value }, 5 => p with { Ambition = value },
-        6 => p with { Loyalty = value }, 7 => p with { Altruism = value }, 8 => p with { Impulsivity = value }, _ => p with { RiskAversion = value },
+        0 => p with { Extroversion = value },
+        1 => p with { Agreeableness = value },
+        2 => p with { Conscientiousness = value },
+        3 => p with { EmotionalStability = value },
+        4 => p with { Openness = value },
+        5 => p with { Ambition = value },
+        6 => p with { Loyalty = value },
+        7 => p with { Altruism = value },
+        8 => p with { Impulsivity = value },
+        _ => p with { RiskAversion = value },
     };
 
     /// <summary>Vínculos por pessoa; ofício no fim ÷ no começo; tristeza, medo, raiva e vergonha; lições pagas; lugares onde ficou à toa ao ar livre; moeda da farra;

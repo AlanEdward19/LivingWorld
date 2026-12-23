@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Cognition;
-using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Population;
 
@@ -11,8 +10,16 @@ public sealed record TraitShift(
 {
     public double this[int trait] => trait switch
     {
-        0 => Extroversion, 1 => Agreeableness, 2 => Conscientiousness, 3 => EmotionalStability, 4 => Openness,
-        5 => Ambition, 6 => Loyalty, 7 => Altruism, 8 => Impulsivity, _ => RiskAversion,
+        0 => Extroversion,
+        1 => Agreeableness,
+        2 => Conscientiousness,
+        3 => EmotionalStability,
+        4 => Openness,
+        5 => Ambition,
+        6 => Loyalty,
+        7 => Altruism,
+        8 => Impulsivity,
+        _ => RiskAversion,
     };
 }
 
@@ -98,8 +105,18 @@ public sealed record PersonalityRules
 
     public static PersonalityRules Disabled { get; } = new()
     {
-        BirthSpread = 0, Maturation = [], LifeShifts = new Dictionary<LifeEventKind, TraitShift>(), VentureOpened = new(), VentureFailed = new(), ViolentHome = new(),
-        ConscientiousLearning = 0, LoyalBonds = 0, AmbitiousTraining = 0, OpenStrolls = 0, CautiousPantry = 0, ImpulsiveSplurge = false,
+        BirthSpread = 0,
+        Maturation = [],
+        LifeShifts = new Dictionary<LifeEventKind, TraitShift>(),
+        VentureOpened = new(),
+        VentureFailed = new(),
+        ViolentHome = new(),
+        ConscientiousLearning = 0,
+        LoyalBonds = 0,
+        AmbitiousTraining = 0,
+        OpenStrolls = 0,
+        CautiousPantry = 0,
+        ImpulsiveSplurge = false,
     };
 
     /// <summary>A curva média de um traço, em pontos desde os 18, na idade dada.</summary>
@@ -162,8 +179,16 @@ public static class TraitDrift
 
     public static int TraitOf(Personality p, int trait) => trait switch
     {
-        0 => p.Extroversion, 1 => p.Agreeableness, 2 => p.Conscientiousness, 3 => p.EmotionalStability, 4 => p.Openness,
-        5 => p.Ambition, 6 => p.Loyalty, 7 => p.Altruism, 8 => p.Impulsivity, _ => p.RiskAversion,
+        0 => p.Extroversion,
+        1 => p.Agreeableness,
+        2 => p.Conscientiousness,
+        3 => p.EmotionalStability,
+        4 => p.Openness,
+        5 => p.Ambition,
+        6 => p.Loyalty,
+        7 => p.Altruism,
+        8 => p.Impulsivity,
+        _ => p.RiskAversion,
     };
 
     private static Personality Map(Personality p, Func<int, int, int> of) => new(

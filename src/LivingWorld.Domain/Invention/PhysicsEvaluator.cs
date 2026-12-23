@@ -15,7 +15,8 @@ public readonly record struct Performance(
 /// que segura líquido, massa própria, a carga que aguenta levar (g, limitada pela resistência e pelo que a pessoa carrega) e se
 /// se prende ao corpo (tira de amarração: as mãos ficam livres).</summary>
 public readonly record struct Containment(
-    FailureMode Failure, long InnerMl, long WatertightMl, long MassG, long CapacityG, bool Worn, int BuildMinutes)
+    FailureMode Failure, long InnerMl, long WatertightMl, long MassG, long CapacityG, bool Worn, int BuildMinutes,
+    long ClosedMl = 0)
 {
     public bool Works => Failure == FailureMode.None;
 }
@@ -108,6 +109,8 @@ public static partial class PhysicsEvaluator
         long cavityMm3 = 0, tightMm3 = 0, massG = 0;
         int buildMinutes = 0;
         bool worn = false;
+        long closedMm3 = 0; // #176: a parte estanque que tem tampa (ou boca estreita)
+        bool Lid(int i) => rules.Cargo is not null && i > 0 && LidOf(parts, i, rules.Cargo.LidCoverPm) >= 0;
         for (int i = 0; i < parts.Count; i++)
         {
             var p = parts[i];
@@ -124,15 +127,18 @@ public static partial class PhysicsEvaluator
                 + (i == 0 ? 0 : rules.JointMinutes[(int)p.Joint]));
             cavityMm3 += cavity;
             if (cavity > 0 && (m.ImpermeabilityPm >= rules.WatertightPm || (coat?.ImpermeabilityPm ?? 0) >= rules.WatertightPm))
+            {
                 tightMm3 += cavity;
-            if (IsStrap(parts, i)) worn = true;
+                if (rules.Cargo is { } cargo && IsClosed(parts, i, cargo.LidCoverPm)) closedMm3 += cavity;
+            }
+            if (IsStrap(parts, i) && !Lid(i)) worn = true;
         }
 
         long innerMl = cavityMm3 / 1000, tightMl = tightMm3 / 1000;
         // a tira puxa, não faz viga: a resistência é a do corpo do recipiente (as partes que não são tira)
         var body = new List<DesignPart>(parts.Count);
         for (int i = 0; i < parts.Count; i++)
-            if (!IsStrap(parts, i)) body.Add(parts[i]);
+            if (!IsStrap(parts, i) && !Lid(i)) body.Add(parts[i]);
         long carryG = rules.FootCarryKg * 1000L;
         if (innerMl < rules.SmallestUnitMl()) return new Containment(FailureMode.TooSmall, innerMl, tightMl, massG, 0, worn, buildMinutes);
         if (massG >= carryG) return new Containment(FailureMode.TooHeavy, innerMl, tightMl, massG, 0, worn, buildMinutes);
@@ -145,7 +151,32 @@ public static partial class PhysicsEvaluator
             if (Strong(body, materials, rules, mid)) lo = mid; else hi = mid - 1;
         }
         var failure = lo * 1000 < (long)rules.SmallestUnitMl() * rules.WaterDensityKgM3 ? FailureMode.Breaks : FailureMode.None;
-        return new Containment(failure, innerMl, tightMl, massG, lo, worn, buildMinutes);
+        return new Containment(failure, innerMl, tightMl, massG, lo, worn, buildMinutes, closedMm3 / 1000);
+    }
+
+    /// <summary>#176: o oco da parte <paramref name="i"/> fica fechado? O redondo (cabaça, odre, ânfora) já nasce de boca estreita; a caixa
+    /// é aberta em cima e só fecha com uma tampa.</summary>
+    private static bool IsClosed(IReadOnlyList<DesignPart> parts, int i, int coverPm)
+    {
+        if (parts[i].Shape != PartShape.Box) return true;
+        for (int j = 1; j < parts.Count; j++) if (LidOf(parts, j, coverPm) == i) return true;
+        return false;
+    }
+
+    /// <summary>#176: a parte <paramref name="j"/> é tampa? Chata e maciça, pousada na boca de uma caixa oca, cobrindo ao menos
+    /// <paramref name="coverPm"/> da abertura e presa por junção que abre (dobradiça, corrediça ou amarra). Devolve a caixa ou −1.</summary>
+    private static int LidOf(IReadOnlyList<DesignPart> parts, int j, int coverPm)
+    {
+        var lid = parts[j];
+        if (lid.Shape != PartShape.Box || lid.IsHollow || lid.Joint is not (JointKind.Hinge or JointKind.Slider or JointKind.Flexible)
+            || lid.Parent < 0) return -1;
+        var p = parts[lid.Parent];
+        if (p.Shape != PartShape.Box || !p.IsHollow || Math.Abs(lid.OffsetZMm - p.Top) > Math.Max((int)p.WallMm, 10)) return -1;
+        long length = p.LengthMm - 2 * p.WallMm, width = p.WidthMm - 2 * p.WallMm;
+        long Overlap(int a, int sizeA, int b, long sizeB) =>
+            Math.Max(0, Math.Min(a + sizeA / 2, b + sizeB / 2) - Math.Max(a - sizeA / 2, b - sizeB / 2));
+        long covered = Overlap(lid.OffsetXMm, lid.LengthMm, p.OffsetXMm, length) * Overlap(lid.OffsetYMm, lid.WidthMm, p.OffsetYMm, width);
+        return covered * 1000 >= length * width * coverPm ? lid.Parent : -1;
     }
 
     /// <summary>Tira: parte chata e fina, maciça, presa à mãe por junção flexível (amarração).</summary>

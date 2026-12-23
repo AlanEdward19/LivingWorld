@@ -270,25 +270,35 @@ public static class PopulationSeeder
     /// <summary>AD-173: a casa (com posição gravada) que menos domicílios abriga agora, contando o lote; desempate por Id.</summary>
     private static (Building Building, int Tenants)? LeastCrowdedDwelling(WorldState world, City city, List<BuildingId> batchHouseIds)
     {
+        var taken = Tenants(world, batchHouseIds);
         (Building Building, int Tenants)? best = null;
         foreach (var house in world.Buildings
                      .Where(b => b.City == city.Id && b.BuildingTypeId == InitialHouseBuildingTypeId && b.Position is not null)
                      .OrderBy(b => b.Id.Value))
         {
-            int tenants = world.Households.Count(h => h.Dwelling == house.Id) + batchHouseIds.Count(id => id == house.Id);
+            int tenants = taken.GetValueOrDefault(house.Id);
             if (best is null || tenants < best.Value.Tenants) best = (house, tenants);
         }
         return best;
     }
 
+    /// <summary>#522 (custo): domicílios por casa, os do mundo mais os já postos neste lote, de uma passada (contar casa a casa custava casas × famílias por família semeada).</summary>
+    private static Dictionary<BuildingId, int> Tenants(WorldState world, List<BuildingId> batchHouseIds)
+    {
+        var tenants = DwellingCapacity.TenantsByBuilding(world);
+        foreach (var id in batchHouseIds) tenants[id] = tenants.GetValueOrDefault(id) + 1;
+        return tenants;
+    }
+
     private static (Building Building, int Tenants)? FindDwellingWithFreeFloor(WorldState world, City city, List<BuildingId> batchHouseIds)
     {
+        var taken = Tenants(world, batchHouseIds);
         foreach (var house in world.Buildings
                      .Where(b => b.City == city.Id && b.BuildingTypeId == InitialHouseBuildingTypeId && b.Position is not null)
                      .OrderBy(b => b.Id.Value))
         {
             int floors = DwellingCapacity.Of(world, house);
-            int tenants = world.Households.Count(h => h.Dwelling == house.Id) + batchHouseIds.Count(id => id == house.Id);
+            int tenants = taken.GetValueOrDefault(house.Id);
             if (tenants < floors) return (house, tenants);
         }
         return null;

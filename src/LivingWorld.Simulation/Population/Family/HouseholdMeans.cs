@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Core;
@@ -56,7 +55,7 @@ public static class HouseholdMeans
         if (weight <= 0 || !world.EconomyRules.Enabled || (mother.Reproduction?.Parity ?? 0) > 0) return 1;
         if (mother.Employer is not null || father.Employer is not null) return 1;
         double means = OfCouple(world, mother, father);
-        long food = household?.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) ?? 0;
+        long food = household is null ? 0 : world.EconomyRules.FoodIn(household.Stock);
         double pantry = Math.Clamp(food / (double)(Math.Max(1, household?.Members.Count ?? 1) * world.Calendar.DaysPerMonth), 0, 1);
         means = Math.Max(means, pantry);
         long tick = world.CurrentDate.TotalHours;

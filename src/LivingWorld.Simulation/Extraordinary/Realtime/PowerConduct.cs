@@ -94,7 +94,7 @@ public static class PowerConduct
         if (npc.Health > DesperateHealth && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id)) return false;
         long now = world.CurrentDate.TotalMilliseconds;
         bool started = PowerCombat.Started(npc, target, now); // quem começou não se defende de quem devolveu
-        npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = started ? 0 : target.Id.Value, AnswersUntilMs = started ? 0 : now + PowerCombat.DefenseMs });
+        npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = started ? 0 : target.Id.Value, AnswersUntilMs = started ? 0 : now + PowerCombat.DefenseMs(world) });
         Transform(world, ctx, npc);
         return Choose(world, ctx, npc, target) is { } power && PowerCommands.Use(world, ctx, npc, power, target.Id, null) is { IsSuccess: true, Value.Applied: true };
     }
@@ -146,7 +146,8 @@ public static class PowerConduct
         return false;
     }
 
-    /// <summary>Foge com o que porta: salta ou se balança para longe de quem o ataca, ou sobe para fora do alcance dele. Falso = foge
+    /// <summary>Foge com o que porta: salta ou se balança para longe de quem o ataca, ou sobe (voando ou pela parede ao
+    /// lado) para fora do alcance dele. Falso = foge
     /// andando.</summary>
     internal static bool Escape(WorldState world, TickContext ctx, Npc npc, Npc from)
     {
@@ -159,6 +160,11 @@ public static class PowerConduct
                 {
                     if (PowerMobility.AirOf(world, npc) is null && PowerMobility.PlanAscent(world, npc, power.Id, ascend, ascend.MaxM).IsSuccess)
                         return Applied(PowerCommands.Use(world, ctx, npc, power.Id, null, null, ascend.MaxM));
+                    continue;
+                }
+                if (ClimbMechanic.Climb.TryParse(effect, out var climb))
+                {
+                    if (PowerMobility.PlanClimb(world, npc, power.Id, climb, null, null).IsSuccess) return Applied(PowerCommands.Use(world, ctx, npc, power.Id, null, null));
                     continue;
                 }
                 bool leaps = LeapMechanic.Leap.TryParse(effect, out var leap), swings = TetherMechanic.Tether.TryParse(effect, out var tether);

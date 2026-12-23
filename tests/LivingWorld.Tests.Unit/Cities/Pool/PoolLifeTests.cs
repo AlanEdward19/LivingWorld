@@ -260,22 +260,20 @@ public class PoolLifeTests
         return Ctx(world);
     }
 
-    /// <summary>O bicho morto de fome entra no registro com o número dele, lido como o de uma pessoa: sem pessoa de mesmo número o fato fica sem
-    /// lugar; com ela, ganha a cidade dela. Nenhum dos dois é a fome da cidade, nem depois de a pessoa morrer ou ir para o arquivo.</summary>
+    /// <summary>Um mundo salvo antes da #898 guarda o bicho morto de fome com o número lido como o de uma pessoa: sem pessoa de mesmo número o
+    /// fato fica sem lugar; com ela, ganha a cidade dela. Nenhum dos dois é a fome da cidade, nem depois de a pessoa morrer ou ir para o arquivo.</summary>
     [Theory]
     [InlineData(9_000, false, false)]
     [InlineData(1, false, false)]
     [InlineData(1, true, false)]
     [InlineData(1, true, true)]
-    public void Starved_animals_are_not_the_famine_of_the_town(long firstId, bool peopleDieLater, bool archived)
+    public void Starved_animals_of_an_old_save_are_not_the_famine_of_the_town(long firstId, bool peopleDieLater, bool archived)
     {
         var (world, city) = World(3, PoolLifeRules.Default, startYears: 9);
         foreach (var npc in world.Npcs) npc.JoinCity(city.Id);
-        for (long id = firstId; id < firstId + 5; id++)
-            world.AddAnimal(new LivingWorld.Domain.Fauna.Animal(new LivingWorld.Domain.Fauna.AnimalId(id), "rabbit", city.Location, true, null,
-                LazyNeed.Initial(0, world.CurrentDate.TotalHours, 0.35)));
-        LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.ApplyHunger(world, Ctx(world));
-        Assert.Equal(5, world.Facts.Count(f => f.Kind == WorldEventKind.Starvation && f.Location == (firstId == 1 ? city.Id : (CityId?)null)));
+        for (long id = firstId; id < firstId + 5; id++) // o fato como a versão anterior o gravava (#898); o caminho de hoje está no teste abaixo
+            world.AddFact(new Fact(world.NextFactIdAndAdvance(), world.CurrentDate.TotalHours, WorldEventKind.Starvation, [new NpcId(id)],
+                firstId == 1 ? city.Id : null, 0.75 * 0.65 * (firstId == 1 ? 1.0 : 0.85), id.ToString()));
         Advance(world, 24);
         if (peopleDieLater)
             foreach (var npc in world.Npcs.Where(n => n.Id.Value is >= 1 and <= 5).ToList())
@@ -283,6 +281,23 @@ public class PoolLifeTests
                 LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), npc, WorldEventKind.OldAge);
                 if (archived) world.RemoveNpc(npc.Id);
             }
+        Assert.DoesNotContain(Remembered(world, city), t => t.Contains("fome", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(9_000)]
+    [InlineData(1)]
+    public void Starved_animals_are_not_the_famine_of_the_town(long firstId)
+    {
+        var (world, city) = World(3, PoolLifeRules.Default, startYears: 9);
+        foreach (var npc in world.Npcs) npc.JoinCity(city.Id);
+        for (long id = firstId; id < firstId + 5; id++)
+            world.AddAnimal(new LivingWorld.Domain.Fauna.Animal(new LivingWorld.Domain.Fauna.AnimalId(id), "rabbit", city.Location, true, null,
+                LazyNeed.Initial(0, world.CurrentDate.TotalHours, 0.35)));
+        LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.ApplyHunger(world, Ctx(world));
+        Assert.Equal(5, world.Fauna.Count(a => !a.IsAlive));
+        Assert.DoesNotContain(world.Facts, f => f.Kind == WorldEventKind.Starvation); // #898: nem entram no registro
+        Advance(world, 24);
         Assert.DoesNotContain(Remembered(world, city), t => t.Contains("fome", StringComparison.Ordinal));
     }
 
@@ -461,5 +476,38 @@ public class PoolLifeTests
         Assert.Null(reopened.PoolLife);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
         Assert.False(System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject().ContainsKey("PoolLife"));
+    }
+
+    /// <summary>#525: quem volta ao agregado e retorna com o mesmo id tem vínculos novos: a resposta guardada da vida anterior ("tem vínculo forte?") não vale para ele, nem quando os vínculos
+    /// novos mudaram tantas vezes quanto os de antes.</summary>
+    [Fact]
+    public void Who_comes_back_from_the_pool_with_the_same_id_is_asked_about_the_new_bonds()
+    {
+        const int strong = 95;
+        var (world, city) = World(3, new PoolLifeRules { Families = new PoolFamilyRules() });
+        var friend = world.Npcs[0].Id;
+        var id = city.PoolNpcIds[0];
+
+        var npc = MaterializationSystem.MaterializeOne(world, Ctx(world), city.Id, id).Value!;
+        var before = world.GetOrCreateRelationship(new(id, friend), 0);
+        for (int i = 0; i < 20; i++) before.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Trust, 10);
+        Assert.True(Remembered());
+        Assert.True(Counted());
+        long version = world.RelationshipAxesVersionOf(id);
+        int bonds = world.RelationshipTargetsOf(id).Count;
+
+        Assert.True(PoolFamilies.Return(world, npc).IsSuccess);
+        Assert.Null(world.FindNpc(id));
+        MaterializationSystem.MaterializeOne(world, Ctx(world), city.Id, id);
+        var after = world.GetOrCreateRelationship(new(id, friend), 0);
+        after.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Trust, 1);
+        while (world.RelationshipAxesVersionOf(id) < version) after.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Respect, 0.001);
+
+        Assert.Equal(bonds, world.RelationshipTargetsOf(id).Count);
+        Assert.False(Counted());
+        Assert.Equal(Counted(), Remembered());
+
+        bool Remembered() => new LivingWorld.Simulation.Behavior.Decision.LazyRelationshipFacts(world, id).AnyBondAtLeast(strong);
+        bool Counted() => world.RelationshipsFrom(id)!.Any(r => (int)Math.Round(r.Trust) >= strong || (int)Math.Round(r.Affection) >= strong);
     }
 }

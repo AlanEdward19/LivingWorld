@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.Packs;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.Repositories;
@@ -37,21 +38,27 @@ public static class WorldCreation
 
     /// <summary>Monta, grava e troca o mundo aberto. Devolve (status, erro, resposta): 200, 400 (cenário) ou 409 (seed).</summary>
     public static (int Status, string Error, CreateWorldResponse? Response) Run(
-        CreateWorldRequest request, WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PackLibrary packs,
+        CreateWorldRequest request, WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PackLibrary packs, PresentationNameResolver names,
         Action<string>? progress = null, CancellationToken cancel = default)
     {
         var packed = packs.Apply(request.ScenarioJson, request.PackIds, cancel); // #106: sem pacote, o texto do pedido sem tocar
         if (!packed.IsSuccess) return (400, packed.Error!, null);
-        var result = packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, progress: progress));
+        string periodId = request.PeriodId?.Trim() ?? "";
+        var result = packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, progress: progress,
+            names: names.OwnOf(periodId)));
         if (!result.IsSuccess) return (400, result.Error!, null);
 
         var (world, clock) = result.Value!;
         world.Rename(request.Name);
-        world.AssignPeriod(request.PeriodId?.Trim() ?? "");
+        world.AssignPeriod(periodId);
         world.AssignPacks(packed.Value!.Packs);
         progress?.Invoke("saving");
-        if (!library.Create(host, simulation, world, clock))
-            return (409, "Já existe um mundo salvo com esta seed. Carregue o mundo existente.", null);
+        try
+        {
+            if (!library.Create(host, simulation, world, clock))
+                return (409, "Já existe um mundo salvo com esta seed. Carregue o mundo existente.", null);
+        }
+        catch (WorldBusyException busy) { return (409, busy.Message, null); } // #690
 
         var initialScope = new VisualScope(VisualScopeKind.World, "").ScopeKey;
         progress?.Invoke("ready");
