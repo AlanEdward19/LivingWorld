@@ -31,6 +31,17 @@ Vila de cerca de 100 pessoas, todas as casas derrubadas de uma vez, vivos um ano
 Um ano depois ninguém está sem casa em nenhuma das sementes. Sem perda de casa, o mundo é idêntico ao de antes (mesmo hash em
 1 ano, 3 sementes de 2 mundos).
 
+### Num grande incêndio (com o PR #718)
+28 casas acesas de uma vez, sem ninguém apagando; 6 sementes, vivos um ano depois, só com o #718 e com ele mais o abrigo:
+
+| Incêndio no | Só o #718 | Com o abrigo | Do que morriam | Do que morrem agora |
+|---|---|---|---|---|
+| dia 1 | 5 a 43 (média 18) | 37 a 45 (média 41) | sede 290, fome 71, frio 45 | fome 102, homicídio 119, frio 21, sede 9 |
+| dia 300 | 2 a 51 (média 16) | 30 a 103 (média 51) | sede 423, fome 31, frio 30 | homicídio 98, fome 67, frio 29, sede 14 |
+
+Ninguém morre queimado nem emigra; 64 e 53 pessoas são banidas ou fogem da justiça, quase todas por crime da carestia. O que ainda
+derruba a vila é o grão: o fogo chega ao celeiro e leva cerca de 90%. Quando ele não chega lá, 95 a 102 vivem (#892).
+
 ## Fonte e confiança
 - Abrigo de neve ocupado: cerca de 7 °C acima do ar de fora (medição de estudantes, Colby-Sawyer College), baixa. **Escolhidos**: 5 °C para o de
   galhos, que deixa passar ar, e 6 h de trabalho.
