@@ -199,6 +199,50 @@ public static class OrganizationMechanic
         return deficit;
     }
 
+    /// <summary>A organização que pode responder por mais <paramref name="worst"/> de dívida do membro (a de menor id), ou nulo. Conta
+    /// tudo o que ela já avaliza, no pior caso: saldo mais as multas que ainda cabem no teto do contrato.</summary>
+    internal static Organization? GuarantorOf(WorldState world, Npc borrower, long worst)
+    {
+        if (world.Organizations is not { } ledger) return null;
+        foreach (var organization in ledger.Of(borrower.Id.Value))
+        {
+            if (world.OrganizationRules!.Find(organization.Type)?.Guarantee is not { } guarantee) continue;
+            long pledged = worst;
+            if (world.Credit is { } book)
+                foreach (var loan in book.Loans)
+                    if (loan.Guarantor == organization.Id) pledged += loan.Balance + Math.Max(0, loan.ChargeCap - loan.Charged);
+            if (pledged <= organization.Treasury.Amount * guarantee.TreasuryShare) return organization;
+        }
+        return null;
+    }
+
+    /// <summary>A caixa responde pelo aval: tira dela até <paramref name="amount"/>, que quem chama entrega ao credor.</summary>
+    internal static long DrawGuarantee(WorldState world, long organizationId, long amount)
+    {
+        if (organizationId <= 0 || world.Organizations?.Find(organizationId) is not { } organization) return 0;
+        long pay = Math.Min(amount, organization.Treasury.Amount);
+        return pay > 0 && organization.TryDebit(new Money(pay)) ? pay : 0;
+    }
+
+    /// <summary>Quem deixou a caixa comum pagar a dívida dele perde o lugar.</summary>
+    internal static void Expel(WorldState world, TickContext ctx, long organizationId, long npc, long cause)
+    {
+        if (world.Organizations?.Find(organizationId) is not { IsActive: true } organization || !organization.Has(npc)) return;
+        long left = ctx.LogEvent(WorldEventKind.OrganizationLeft, $"{organization.Id}|{npc}|{organization.Type}",
+            sourceSystem: SourceSystem, causeEventId: cause);
+        Depart(world, ctx, organization, npc, left);
+    }
+
+    /// <summary>Quanto mais rápido se aprende com este mestre por causa da organização dele (a que mais ensina); 1 sem nenhuma.</summary>
+    internal static double TeachingFactor(WorldState world, Npc master)
+    {
+        double best = 0;
+        if (world.Organizations is { } ledger)
+            foreach (var organization in ledger.Of(master.Id.Value))
+                best = Math.Max(best, world.OrganizationRules!.Find(organization.Type)?.Teaching ?? 0);
+        return 1 + best;
+    }
+
     /// <summary>O que o nome das organizações de alguém soma ao dele na fila da contratação: a melhor delas, de −peso a +peso.</summary>
     internal static double HiringRegard(WorldState world, Npc npc)
     {

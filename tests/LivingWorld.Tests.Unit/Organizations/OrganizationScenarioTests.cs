@@ -49,7 +49,7 @@ public class OrganizationScenarioTests(ITestOutputHelper output)
     [Fact]
     public void Every_coin_is_accounted_for_each_hour_of_ten_years_and_without_the_guild_the_same_people_live_another_decade()
     {
-        var runs = ParallelSeeds.Map(1, 2, seed => (With: TenYears(seed, Rules()), Without: TenYears(seed, null)));
+        var runs = ParallelSeeds.Map(1, 2, seed => (With: TenYears(seed, Rules(t => t with { Guarantee = new OrganizationGuarantee(), Teaching = 0.5 })), Without: TenYears(seed, null)));
         Assert.All(runs, r =>
         {
             Assert.True(r.With.Guilds > 0);
@@ -61,7 +61,7 @@ public class OrganizationScenarioTests(ITestOutputHelper output)
     // --- Continuidade ---
 
     /// <summary>Alguém que chega sozinho à vila, com casa, corpo e agenda iguais aos de qualquer morador.</summary>
-    private static Npc Settle(WorldState world, City city, int age)
+    internal static Npc Settle(WorldState world, City city, int age)
     {
         var person = new AuthoredPerson("p", Sex.Male, age, Farmer, Mid);
         PopulationSeeder.SeedAuthored(world, new AuthoredHousehold(null, [person]), new CultureId(1), city.Location, city);
@@ -134,7 +134,7 @@ public class OrganizationScenarioTests(ITestOutputHelper output)
         return hungry * (world.Calendar.HoursPerYear / 24.0) / days;
     }
 
-    private static void Ruin(WorldState world, Npc npc)
+    internal static void Ruin(WorldState world, Npc npc)
     {
         if (!npc.IsAlive || npc.Household is not { } id || world.FindHousehold(id) is not { } home) return;
         foreach (var member in home.Members.Select(m => world.FindNpc(m)!)) member.TryDebitWallet(member.Wallet);
