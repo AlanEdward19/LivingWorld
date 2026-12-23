@@ -90,6 +90,40 @@ public class BedtimeChain412Tests
         Assert.Equal(Hash(NoChain), Hash(null));
     }
 
+    /// <summary>O cuidado emendado começa no passado, dentro da hora: ninguém pode ter ocupado a mesma peça nem o mesmo cômodo num uso privado (o banho e o vaso trancam a porta) ao mesmo tempo que outra pessoa. Sem o começo ajustado (<c>HourUses</c>), 4 choques: dois banhos juntos na semente 11.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Two_people_never_share_the_locked_bathroom_nor_a_piece_inside_the_hour()
+    {
+        ulong[] seeds = [263, 264, 265, 11];
+        var clashes = new System.Collections.Concurrent.ConcurrentBag<string>();
+        int pairs = 0;
+        Parallel.ForEach(seeds, seed =>
+        {
+            var root = SandboxFixtures.Parse();
+            root["Seed"] = seed;
+            var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+            for (int h = 0; h < 24 * 6; h++)
+            {
+                clock.Tick(world);
+                long now = world.CurrentDate.TotalMilliseconds;
+                var uses = world.HourUses.EndedAt(now).Concat(world.Npcs.Where(n => n.IsAlive && n.BodyTask is { Action: ObjectUsage.Action, Doing: true, Use: not null })
+                    .Select(n => (n.BodyTask!.Building, n.BodyTask.Piece, Use: n.BodyTask.Use!, Who: n.Id.Value, StartMs: n.BodyTask.StartedAtMs, EndMs: n.BodyTask.UntilMs))).ToList();
+                for (int i = 0; i < uses.Count; i++)
+                    for (int j = i + 1; j < uses.Count; j++)
+                    {
+                        var (a, b) = (uses[i], uses[j]); // só pares com ao menos um cuidado emendado (o que não começou na hora cheia)
+                        if (a.Who == b.Who || a.StartMs % WorldMillis.PerHour == 0 && b.StartMs % WorldMillis.PerHour == 0 || a.Building != b.Building || ObjectUsage.Resolve(world, a.Building, a.Piece, a.Use).Value is not { } ta || ObjectUsage.Resolve(world, b.Building, b.Piece, b.Use).Value is not { } tb
+                            || !(a.Piece == b.Piece && ta.Use.Occupies && tb.Use.Occupies) && !Doors.PrivateTogether(world, ta, tb)) continue;
+                        Interlocked.Increment(ref pairs);
+                        if (a.StartMs < b.EndMs && b.StartMs < a.EndMs) clashes.Add($"{seed} h{h}: {a.Who} {a.Use} {(a.StartMs - now) / 60000}..{(a.EndMs - now) / 60000}, {b.Who} {b.Use} {(b.StartMs - now) / 60000}..{(b.EndMs - now) / 60000} min");
+                    }
+            }
+        });
+        Assert.True(clashes.IsEmpty, $"{clashes.Count} de {pairs}: {string.Join("; ", clashes.Take(6))}");
+        Assert.True(pairs >= 10, $"só {pairs} pares no mesmo banheiro na mesma hora: a medida não vê o caso");
+    }
+
     /// <summary>O mundo gravado antes da #412 (sem o campo no JSON) reabre com o mesmo hash canônico de antes: falso fica fora do JSON. O mundo novo também reabre no próprio hash.</summary>
     [Fact]
     public void A_world_saved_before_the_field_reopens_to_the_same_canonical_hash()
@@ -100,6 +134,9 @@ public class BedtimeChain412Tests
         var (before, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         string saved = WorldSnapshot.Serialize(world);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
+
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash( // o formato binário dos saves
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _))));
 
         var old = JsonNode.Parse(saved)!;
         Assert.Equal(1, Strip(old)); // o mundo de hoje grava o campo uma vez
