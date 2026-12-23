@@ -38,10 +38,11 @@ public sealed record DiffSide(
     string Name, long AtMs, long Population, long Births, long Deaths, long Wealth, int Cities, int Technologies, int OnlyHereCount,
     IReadOnlyList<DiffPerson> OnlyHere, DiffFact? FirstDivergence);
 
-/// <summary><c>Elsewhere</c>: o que houve com a mesma pessoa do outro lado: dead, away ou neverBorn.</summary>
-public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere);
+/// <summary><c>Elsewhere</c>: o que houve com a mesma pessoa do outro lado: dead, away (está em outra linha, ou veio de uma)
+/// ou neverBorn. <c>Known</c>: quem joga conhece (falso sem <c>playerId</c>); os conhecidos vêm primeiro.</summary>
+public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere, bool Known);
 
-public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants);
+public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants, bool Known);
 
 /// <summary>Resposta de <c>GET /admin/diff</c>: a comparação do jogo e, de cada lado, os fatos que o outro não viveu.</summary>
 public sealed record AdminDiffView(DiffView Lines, AdminDiffFacts InA, AdminDiffFacts InB);
@@ -51,10 +52,11 @@ public sealed record AdminDiffFacts(int Total, IReadOnlyList<TruthFactView> Item
 
 /// <summary>Resposta de <c>GET /multiverse/preview</c>: o que se acha ao voltar a <c>AtMs</c> (o instante gravado que vale para o pedido) e o que a
 /// passagem custa. <c>Gone</c>: quem vivia lá e já não vive aqui (primeiro quem o viajante conhece); <c>NotBorn</c>: quem vive aqui e lá ainda não
-/// existia. <c>HomeId</c>: o universo de onde é quem viaja, quando está longe dele. Ao perguntar por um universo não há instante nem gente.</summary>
+/// existia. <c>HomeId</c>: o universo de onde é quem viaja, quando está longe dele. Ao perguntar por um universo não há instante nem gente. <c>Full</c>: já não
+/// cabe outra linha (a frase da recusa); nulo = cabe.</summary>
 public sealed record PreviewView(
     Guid UniverseId, long? AtMs, long Population, long PopulationNow, int GoneCount, IReadOnlyList<PreviewPerson> Gone,
-    int NotBornCount, IReadOnlyList<PreviewPerson> NotBorn, Guid? HomeId, PassageView? Passage);
+    int NotBornCount, IReadOnlyList<PreviewPerson> NotBorn, Guid? HomeId, PassageView? Passage, string? Full = null);
 
 public sealed record PreviewPerson(long NpcId, string Name, int AgeYears, bool Known);
 
