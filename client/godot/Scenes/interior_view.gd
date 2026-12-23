@@ -1091,7 +1091,7 @@ func update_near(camera_pos: Vector3) -> void:
 	for wall in _walls:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):
-			node.visible = not wall_is_low(at, chest, wall) # a verga some onde a parede foi cortada (#260)
+			node.visible = not wall_is_low(at, chest, wall) and not _lintel_at_lens(at, node, wall) # a verga some onde a parede foi cortada (#260) e rente à lente (#655)
 			continue
 		var low := wall_is_low(at, chest, wall, bool(wall.get("low", false))) # #268: a parede comprida conta pelo ponto mais perto do corpo, não pelo centro
 		_set_wall_low(wall, low)
@@ -1113,6 +1113,16 @@ func update_near(camera_pos: Vector3) -> void:
 			var node := lid as MeshInstance3D
 			var flat := Vector2(node.position.x - at.x, node.position.z - at.z).length()
 			node.transparency = 1.0 - smoothstep(FADE_LID_NEAR, FADE_LID_FAR, flat)
+
+
+const LINTEL_NEAR := 0.3 ## #655: unidades: a verga mais perto que isto da câmera some (quem entra em casa passa a câmera pelo vão da porta)
+
+
+## A câmera toca a verga? A que já sumiu só volta com um terço a mais de distância (não pisca no limite).
+static func _lintel_at_lens(at: Vector3, node: MeshInstance3D, wall: Dictionary) -> bool:
+	var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
+	var near := LINTEL_NEAR if node.visible else LINTEL_NEAR * 1.33
+	return AABB(node.position - half, half * 2.0).grow(near).has_point(at)
 
 
 const CUT_COS_FAR := -0.2 ## #250: parede do lado da câmera (cosseno do ângulo corpo→parede × corpo→câmera): a partir daqui começa a recortar

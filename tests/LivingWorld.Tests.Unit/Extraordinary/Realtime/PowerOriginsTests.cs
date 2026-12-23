@@ -145,6 +145,35 @@ public class PowerOriginsTests
     }
 
     [Fact]
+    public void Two_objects_that_give_the_same_power_keep_it_until_the_last_one_goes()
+    {
+        string one = Artifact(), two = one[..^3] + ", " + one[(one.IndexOf('[') + 1)..].Replace("\"aro\"", "\"par\"");
+        var a = Of(3, $"{Gift}, {Other}", "comum", block: two);
+        var (first, second) = (a.World.PowerOrigins!.Artifacts[0], a.World.PowerOrigins.Artifacts[1]);
+        var bearer = a.World.FindNpc(new LivingWorld.Domain.Shared.NpcId(first.BearerId))!;
+        Assert.Equal(first.BearerId, second.BearerId);
+        var thieves = a.World.Npcs.Where(n => n.IsAlive && n.Household is not null && n.Household != bearer.Household && n.AgeYears(a.World.CurrentDate) >= 18).ToList();
+        void Steal(PowerArtifactState state) =>
+            PowerArtifacts.Steal(a.World, a.Ctx, thieves[0], new TheftTarget(TheftTargetKind.Artifact, bearer, a.World.FindHousehold(bearer.Household!.Value)!, null, 0, 1, 0, 500, bearer.CurrentLocation, ItemId: state.ItemId));
+        Steal(first);
+        Assert.True(Has(a, bearer, "dom")); // o outro ainda o dá
+        Steal(second);
+        Assert.False(Has(a, bearer, "dom"));
+    }
+
+    [Fact]
+    public void The_object_moves_house_with_who_wears_it()
+    {
+        var a = Of(3, $"{Gift}, {Other}", "comum", block: Artifact());
+        var bearer = Bearer(a);
+        var home = a.World.Households.First(h => !h.IsEmpty && h.Id != bearer.Household);
+        bearer.JoinHousehold(home.Id);
+        Hour(a);
+        Assert.Equal((bearer.Id.Value, home.Id.Value), (Aro(a).BearerId, ItemOf(a).HouseholdId));
+        Assert.True(Has(a, bearer, "dom"));
+    }
+
+    [Fact]
     public void A_stolen_object_leaves_the_hand_of_the_victim()
     {
         var a = Of(3, $"{Gift}, {Other}", "comum", block: Artifact());
