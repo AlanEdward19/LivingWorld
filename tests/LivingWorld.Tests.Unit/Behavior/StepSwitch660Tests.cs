@@ -60,6 +60,39 @@ public class StepSwitch660Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(seen >= 5 && diagonal > 0, $"poucos no meio do caminho: {seen}, {diagonal}");
     }
 
+    /// <summary>A mesma pessoa, no mesmo instante, está na mesma célula nos dois passos, em cada minuto da ida: não há salto em instante
+    /// nenhum da troca. E a rota de um passo e a do outro são diferentes de verdade (senão o teste não diria nada).</summary>
+    [Fact]
+    public void At_every_minute_of_a_trip_the_step_of_the_world_does_not_change_the_cell()
+    {
+        var (world, clock) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights);
+        int legs = 0, apart = 0;
+        for (int hour = 0; hour < 24 * 6 && (legs < 5 || apart == 0); hour++)
+        {
+            clock.Run(world, 1);
+            foreach (var npc in Midway(world, 0))
+            {
+                long start = npc.ActionStartedAtMs, end = npc.TravelLegEndMs;
+                var stairs = StreetRoutes.PathOf(world, npc.CurrentLocation, npc.TravelLegTo!.Value, stairs: true);
+                var straight = StreetRoutes.PathOf(world, npc.CurrentLocation, npc.TravelLegTo!.Value);
+                for (long t = start; t <= end; t += WorldMillis.PerMinute)
+                {
+                    world.TickDeltaMs = (int)Hour;
+                    Assert.False(world.FineTime);
+                    var hourly = TravelPose.CellAt(world, npc, t);
+                    world.TickDeltaMs = Fine;
+                    Assert.True(world.FineTime);
+                    Assert.Equal(hourly, TravelPose.CellAt(world, npc, t));
+                    if (stairs[(int)((stairs.Count - 1) * (t - start) / (end - start))] != straight[(int)((straight.Count - 1) * (t - start) / (end - start))]) apart++;
+                }
+                world.TickDeltaMs = (int)Hour;
+                legs++;
+            }
+        }
+        output.WriteLine($"idas: {legs}, minutos em que as duas rotas divergem: {apart}");
+        Assert.True(legs >= 5 && apart > 0, $"idas {legs}, divergentes {apart}");
+    }
+
     /// <summary>Do passo fino para hora em hora: na hora seguinte ele está mais adiante na mesma rota, na célula do tempo passado, e o
     /// mundo reaberto o põe na mesma célula.</summary>
     [Fact]
