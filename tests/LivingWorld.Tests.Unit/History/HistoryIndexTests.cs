@@ -20,7 +20,8 @@ public class HistoryIndexTests
         var (world, _) = ScenarioRunner.Create(1, historyRules: HistoryRules.Default);
         int year = 1;
         long tickInYear = year * Calendar.HoursPerYear + 10;
-        var fact = new Fact(new FactId(1), tickInYear, WorldEventKind.Death, [world.Npcs[0].Id], null, 0.9, "1");
+        var fact = new Fact(new FactId(1), tickInYear, WorldEventKind.Death, [world.Npcs[0].Id], null, 0.9, world.Npcs[0].Id.Value.ToString());
+        world.Npcs[0].Die(WorldDate.FromHours(Calendar, tickInYear)); // #856: morte de gente é de quem morreu naquela hora
         world.AddFact(fact);
         SeedNoiseFacts(world, count: 200, exclude: world.Npcs[0].Id);
 

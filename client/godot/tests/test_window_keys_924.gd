@@ -329,3 +329,21 @@ func test_the_guard_still_held_when_the_window_closes_comes_back() -> void:
 	await _frames(4)
 	check(_motor.count(["block"]) > 0, "F ainda apertado: a guarda volta")
 	_leave()
+
+
+## #695: a passagem entre linhas cobre a tela sem ser janela: quem entrou nela andando vem com W apertado.
+func test_the_body_stands_still_under_the_passage_with_the_walk_key_held() -> void:
+	await _enter()
+	_key(KEY_W, true)
+	check(await _frames(6) > 0.0, "preparo: anda")
+	var passage = load("res://Scenes/multiverse/passage.gd").new()
+	_app.multiverse.passage = passage
+	await _frames(20) # o servidor ouve a parada e o corpo acaba o passo
+	var at: Vector2 = _app.player_hud.fine
+	await _frames(20)
+	check(at.distance_to(_app.player_hud.fine) < 0.02, "não anda por baixo dela (andou %.2f)" % at.distance_to(_app.player_hud.fine))
+	_app.multiverse.passage = null
+	passage.free()
+	await _frames(6)
+	check(at.distance_to(_app.player_hud.fine) > 0.2, "recusada a travessia, a tecla ainda apertada volta a valer")
+	_leave()
