@@ -20,7 +20,20 @@ public static class HomeLifeLoader
     }
 
     /// <summary>Acrescenta ao <paramref name="root"/> os catálogos de <c>CatalogExtends</c> (lista de nomes): o que o cenário já declara vence por id.</summary>
-    public static Result<Unit> Extend(JsonObject root)
+    public static Result<Unit> Extend(JsonObject root) => Extend(root, out _);
+
+    /// <param name="builtin">#258: fome, sede, sono e social que o cenário declarou no bloco <c>Needs</c> (lidas antes dos catálogos; o nível de partida delas vence o do catálogo). O JSON que sai pode ser carregado de novo.</param>
+    public static Result<Unit> Extend(JsonObject root, out BuiltinNeeds builtin)
+    {
+        builtin = new BuiltinNeeds();
+        var taken = BuiltinNeeds.Take(root);
+        if (!taken.IsSuccess) return Result<Unit>.Fail(taken.Error!);
+        builtin = taken.Value!;
+        var extended = ExtendCatalogs(root);
+        return extended.IsSuccess ? builtin.ApplyStart(root) : extended;
+    }
+
+    private static Result<Unit> ExtendCatalogs(JsonObject root)
     {
         if (root["CatalogExtends"] is null) return Result<Unit>.Ok(Unit.Value);
         if (root["CatalogExtends"] is not JsonArray names) return Result<Unit>.Fail("CatalogExtends: precisa ser uma lista de nomes");
@@ -153,9 +166,10 @@ public static class HomeLifeLoader
         var needs = new List<NeedDef>();
         for (int i = 0; i < array.Count; i++)
         {
+            if (BuiltinNeeds.IsTaken(array[i])) continue; // #258: fome, sede, sono e social já foram às regras do corpo
             var at = $"Needs[{i}]";
             if (array[i] is not JsonObject o || !Text(o["id"], out var id) || id.Length == 0) return Result<NeedCatalog?>.Fail($"{at}.id: texto obrigatório");
-            if (NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)) return Result<NeedCatalog?>.Fail($"{at}.id: '{id}' já existe (as de sempre não se redeclaram)");
+            if (NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)) return Result<NeedCatalog?>.Fail($"{at}.id: '{id}' já existe (hunger, thirst, sleep e social só o próprio cenário declara, não o catálogo)");
             if (!Text(o["name"], out var name) || name.Length == 0 || name.Length > 24) return Result<NeedCatalog?>.Fail($"{at}.name: texto de 1 a 24 caracteres");
             if (!Number(o["start"], out var start) || start is < 0 or > 100) return Result<NeedCatalog?>.Fail($"{at}.start: número de 0 a 100");
             if (!Number(o["decayPerHour"], out var decay) || decay < 0) return Result<NeedCatalog?>.Fail($"{at}.decayPerHour: número maior ou igual a 0");
