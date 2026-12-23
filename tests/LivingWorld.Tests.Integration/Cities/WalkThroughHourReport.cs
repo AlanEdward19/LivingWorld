@@ -22,16 +22,7 @@ public class WalkThroughHourReport
     private static int StartHour => int.TryParse(Environment.GetEnvironmentVariable("LW_MEASURE_START"), out int h) ? h : 8;
     private static string[] Worlds => (Environment.GetEnvironmentVariable("LW_MEASURE_WORLDS") ?? "cidade-media:4242,cidade-media:2,cidade-media:7").Split(',');
 
-    public static int Walking(WorldState world)
-    {
-        long now = world.CurrentDate.TotalMilliseconds;
-        int n = 0;
-        foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } to && to != npc.CurrentLocation
-                && npc.ActionStartedAtMs < now && now < npc.TravelLegEndMs)
-                n++;
-        return n;
-    }
+    public static int Walking(WorldState world) => StreetWatch.Walking(world);
 
     /// <summary>Quantos fazem o quê, por fase da vida (A adulto, C criança, E idoso + as duas letras da ação): o retrato de uma janela vazia.</summary>
     private static string Census(WorldState world) => string.Join(" ", world.AliveNpcIndex.Alive

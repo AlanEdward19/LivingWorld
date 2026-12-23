@@ -47,8 +47,14 @@ Janelas de 30 s de dia sem ninguém andando, 6–21 h (a noite antes no passo fi
 96,8% → 1,0%; 2: 97,9% → 0,3%; 7: 96,7% → 0,1%; grande-metropole 4242: 95,4% → 0,0%. Entrando no tempo real às 9 h (9–14 h): a
 primeira hora parada (119 de 120 vazias) → 0 vazias nas quatro. Média andando por minuto da hora (Vila 4242): antes 7,1 no minuto
 0, 0,5 no 1 e 0 no resto; depois 1,5–3,4 em todos os 60. O que sobra cai nos primeiros 25 min depois do nascer do sol de inverno, com
-dois terços das crianças ainda dormindo; no verão a vila deita com sol (o ritmo não segue a estação: #606). Custo: de hora em hora
+dois terços das crianças ainda dormindo (#606: com `Rhythm.Light` levantam com a luz). Custo: de hora em hora
 2,172 → 2,007 µs/NPC-tick (ruído); em 1× (120 min, Δ 50 ms) Vila 0,006 → 0,010, Cidade 0,000 → 0,006 µs/NPC-tick (antes, parada).
+
+## A noite clara (#606)
+`Rhythm.Light` ([large-world-rhythm.md](large-world-rhythm.md)) segura a cama até depois do pôr do sol, e das `EveningFromHour` (18 h) em
+diante o que resta do tempo em casa encurta para `EveningHomeFactor` (criança 0,3; adulto e idoso 0,5): a criança brinca, o vizinho sai à
+porta. Vila cidade-media no dia 181, 1×, das 19 h ao pôr do sol (140 janelas de 30 s), sem ninguém andando, antes → depois: semente
+4242 82 → 0; 7 e 2 72 → 0; em mais 12 sementes, 0 em todas.
 
 ## Testes
 `StreetThroughHour594Tests` (unit: troca no minuto e hora cheia de hora em hora, o bloco só do dado e do passo fino, recusas do
