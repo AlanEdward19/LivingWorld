@@ -10,6 +10,7 @@
 | `power_layer.gd` · `power_fx.gd` · `kinds/*.gd` | camada única com orçamento e reaproveitamento; um efeito vivo; um desenho por `kind` |
 | `power_body.gd` · `power_poses.gd` · `form_mesh.gd` | forma vestida no corpo; poses com IK; cabelos e peças gerados |
 | `power_director.gd` | traduz `NpcVisual.power` em efeito, forma e pose; um por mundo |
+| `power_landing.gd` | o anel no chão de onde o corpo do jogador vai pousar (`air.toCell`), só durante o arco |
 | `power_room.gd` | paredes, telhados, cercas e postes em volta: corpo e fio não entram neles |
 | `structure_damage.gd` | o prédio ferido (`damagePm`): trincas, reboco caído, rombos e entulho |
 | `power_synth.gd` · `power_sound.gd` | gera as camadas de som do dado; toca no lugar do efeito |
