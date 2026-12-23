@@ -293,13 +293,13 @@ func _part(a, parent: Node3D, mesh: Mesh, material: Material, at: Vector3, is_sk
 func _attach_props(a, to_hands: bool) -> void:
 	if a._tool != null:
 		_move(a._tool, _hands[1] if to_hands else a._arms[1], Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0) if to_hands else Vector3.ZERO)
-	if a._held != null:
-		_move(a._held, _hands[0] if to_hands else a._arms[0], Vector3(0, -0.09, 0.06) if to_hands else Vector3(0, -0.4, 0.06))
+	if a._held != null and a.held_pose() in ["", "hold"]: # #47: a peça nas costas ou puxada não vai na mão
+		_move(a._held, _hands[0] if to_hands else a._arms[0], (Vector3(0, -0.09, 0.06) if to_hands else Vector3(0, -0.4, 0.06)) + a._held.get_meta("grip", Vector3.ZERO))
 
 
 func attach_new_prop(node: Node3D, left: bool) -> void:
 	if active:
-		_move(node, _hands[0 if left else 1], Vector3(0, -0.09, 0.06) if left else Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0))
+		_move(node, _hands[0 if left else 1], Vector3(0, -0.09, 0.06) + node.get_meta("grip", Vector3.ZERO) if left else Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0))
 
 
 func _move(node: Node3D, parent: Node3D, at: Vector3) -> void:

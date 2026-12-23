@@ -1,0 +1,113 @@
+extends "res://tests/test_base.gd"
+## #47 (ADR-0081): a peça inventada no tamanho que o motor mediu, presa pelo ponto de uso que ele manda.
+
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
+const ItemRenderer := preload("res://Scenes/render/item_renderer.gd")
+const ObjectFactory := preload("res://Scenes/object_factory.gd")
+const Describe := preload("res://Scenes/inspector_describe.gd")
+const Look := preload("res://Scenes/npc_look.gd")
+const Parse := preload("res://Store/observable_parse.gd")
+const Grid := preload("res://Scenes/grid.gd")
+
+
+## Uma caixa de 0,40 x 0,30 x 0,20 m com uma alça de outro material em cima.
+func _design(id: int, use: String, offset: Array, facing: float) -> Dictionary:
+	return {"id": id, "materials": [{"id": 1, "color": "#8b5a2b"}, {"id": 2, "color": "#3366cc"}],
+		"parts": [{"shape": "box", "size": [0.4, 0.3, 0.2], "offset": [0.0, 0.15, 0.0], "axis": "", "material": 1},
+			{"shape": "cylinder", "size": [0.02, 0.3], "offset": [0.0, 0.32, 0.0], "axis": "x", "material": 2}],
+		"usePoints": [{"name": use, "offset": offset, "facing": facing, "pose": "walk"}],
+		"measures": [{"target": "payload-kg", "magnitude": 12.0}, {"target": "volume-l", "magnitude": 8.5}, {"target": "watertight-l", "magnitude": 0.0}]}
+
+
+func _carrier(design: Dictionary, age := 30, stage := "Adult", cm := 170) -> NpcActor:
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(1, Vector2i.ZERO, 2, null)
+	actor.apply_observable({"age": age, "stage": stage, "height_cm": cm, "sex": "Female", "carried": [{"resource_id": 2, "quantity": 5, "name": "Trigo"}],
+		"held": {"item_id": 4, "design_id": int(design.id), "pose": "hold"}})
+	actor.set_detail(true)
+	actor.set_held_design(design)
+	return actor
+
+
+## A caixa da peça vista de `from`, em metros do mundo.
+func _box(actor: NpcActor, from: Node3D) -> AABB:
+	var node: MeshInstance3D = actor._held
+	return (from.global_transform.affine_inverse() * node.global_transform) * node.mesh.get_aabb()
+
+
+func test_the_piece_in_the_hand_has_its_real_size_and_is_held_by_its_near_edge() -> void:
+	var actor := _carrier(_design(9001, "hold", [-0.65, 0.0, 0.0], 90.0))
+	var box := _box(actor, actor._held.get_parent())
+	var metre := Grid.units(1.0) / actor.scale.y
+	check(box.size.is_equal_approx(Vector3(0.2, 0.34, 0.4) * metre), "0,2 x 0,34 x 0,4 m, comprida para a frente: %s" % (box.size / metre))
+	var grip: Vector3 = Vector3(0, -0.09, 0.06) if actor._rig != null and actor._rig.active else Vector3(0, -0.4, 0.06)
+	check(absf(box.end.y - grip.y) < 0.001 and absf(box.position.z - grip.z) < 0.001, "a mão segura a borda de cima, do lado do corpo")
+	check(absf(box.get_center().x - grip.x) < 0.001, "centrada na mão")
+	check(actor._sack.visible, "na mão, o saco segue nas costas")
+	eq(actor._held.mesh.get_surface_count(), 2, "um nó só, uma superfície por material")
+	actor.free()
+
+
+func test_a_child_holds_the_same_piece_with_the_same_size() -> void:
+	var design := _design(9002, "hold", [-0.65, 0.0, 0.0], 90.0)
+	var adult := _carrier(design)
+	var child := _carrier(design, 8, "Child", 125)
+	check(child.scale.y < adult.scale.y, "a criança é menor")
+	var sizes: Array = [adult, child].map(func(a): return (a._held.global_transform.basis.get_scale() * a._held.mesh.get_aabb().size).y)
+	check(absf(sizes[0] - sizes[1]) < 0.001, "a peça não encolhe com quem a leva: %s" % str(sizes))
+	eq(adult._held.mesh, child._held.mesh, "a malha é uma por design")
+	adult.free()
+	child.free()
+
+
+func test_the_piece_with_a_strap_goes_on_the_back_in_place_of_the_sack() -> void:
+	var actor := _carrier(_design(9003, "wear", [-0.2, 0.0, 0.0], 270.0))
+	eq(actor._held.get_parent(), actor._body, "presa ao tronco, não à mão")
+	var box := _box(actor, actor._body)
+	check(box.end.z < 0.0 and box.end.z > -0.2, "encosta nas costas: %s" % box)
+	check(box.end.y > 0.7 and box.end.y < 0.9, "na altura do ombro: %s" % box)
+	check(not actor._sack.visible, "a carga vai dentro dela, sem saco por cima")
+	actor.set_detail(false)
+	check(actor._sack.visible and not actor._held.visible, "de longe volta o saco")
+	actor.free()
+
+
+func test_the_piece_that_hauls_stays_on_the_ground_behind_who_pulls() -> void:
+	var actor := _carrier(_design(9004, "pull", [0.65, 0.0, 0.0], 90.0))
+	eq(actor._held.get_parent(), actor, "não balança com o corpo")
+	var box := _box(actor, actor)
+	check(absf(box.position.y) < 0.001, "no chão: %s" % box)
+	check(box.end.z < 0.0, "atrás de quem puxa: %s" % box)
+	actor.free()
+
+
+func test_swapping_the_piece_returns_to_the_hand_and_the_old_engine_keeps_the_generic_shape() -> void:
+	var actor := _carrier(_design(9005, "wear", [-0.2, 0.0, 0.0], 270.0))
+	actor.set_held_look("sphere", Color.RED)
+	eq(actor.held_pose(), "", "sem ponto de uso não há medida")
+	check(actor._held.visible and actor._held.get_parent() != actor._body and actor._sack.visible, "de volta à mão")
+	eq((actor._held.material_override as StandardMaterial3D).albedo_color, Color.RED, "a cor da peça nova")
+	eq(DesignMesh.carry_point({"id": 1, "parts": []}), {}, "motor antigo: sem `usePoints`")
+	eq(DesignMesh.carry_point(_design(9006, "ride", [0, 0, 0], 90.0)), {}, "a embarcação não vai na mão")
+	actor.free()
+
+
+func test_the_piece_on_the_ground_matches_the_measured_parts() -> void:
+	for part in _design(1, "hold", [0, 0, 0], 0.0).parts + [{"shape": "sphere", "size": [0.3], "offset": [0.1, 0.3, 0.0], "material": 1},
+			{"shape": "capsule", "size": [0.1, 0.8], "offset": [0.0, 0.1, 0.2], "axis": "x", "material": 1}]:
+		var built := ObjectFactory.build_design({"id": 1, "materials": [], "parts": [part]})
+		var node: MeshInstance3D = built.get_child(0)
+		var real: AABB = node.transform * node.mesh.get_aabb()
+		var drawn: AABB = ItemRenderer.part_transform(part) * ItemRenderer.Props.shape_mesh(String(part.shape), 1.0).get_aabb()
+		var slack := 0.002 if String(part.shape) in ["box", "cylinder"] else 0.05 * real.size.length() # a esfera do cliente tem poucas faces: a caixa dela é menor que o raio
+		check(real.position.distance_to(drawn.position) < slack and real.size.distance_to(drawn.size) < slack, "%s: %s x %s" % [part.shape, real, drawn])
+		built.free()
+
+
+func test_the_texts_say_how_it_is_carried_and_what_it_measures() -> void:
+	eq(Describe.measures_text(_design(1, "hold", [0, 0, 0], 0.0).measures), "Mede: leva até 12.0 kg · cabem 8.5 litros", "zero não se diz")
+	eq(Describe.measures_text(null), "", "motor antigo")
+	check("leva uma peça nas costas" in Look.hint_of({"age": 30, "held": {"item_id": 1, "design_id": 2, "pose": "wear"}}), "dica da pessoa")
+	check(not "peça" in Look.hint_of({"age": 30, "held": {"item_id": 1, "design_id": 2, "pose": ""}}), "sem pose não inventa")

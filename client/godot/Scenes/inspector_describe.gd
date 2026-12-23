@@ -119,6 +119,18 @@ static func leaving(store, registry, id: int) -> Dictionary:
 	return {"text": "\n".join(lines), "links": links}
 
 
+## #47: o que a sonda do motor mediu na peça (`measures` de `/designs/{id}`), em palavras; vazio sem medida (motor antigo, ou peça que não funciona).
+static func measures_text(measures: Variant) -> String:
+	var said: Array[String] = []
+	for measure in measures if measures is Array else []:
+		var value := float(measure.get("magnitude", 0.0))
+		var line: String = {"payload-kg": "leva até %s kg", "volume-l": "cabem %s litros", "watertight-l": "segura %s litros de água",
+			"water-speed-mps": "anda a %s m/s na água"}.get(String(measure.get("target", "")), "")
+		if line != "" and value > 0.0:
+			said.append(line % String.num(value, 1))
+	return "" if said.is_empty() else "Mede: %s" % " · ".join(said)
+
+
 ## Peça inventada: dono, quem leva, onde, à venda, qualidade e, do design (`/designs/{id}`), partes, materiais e função.
 static func item(store, id: int, design: Variant) -> Dictionary:
 	var object = store.objects.get(id)
@@ -141,6 +153,9 @@ static func item(store, id: int, design: Variant) -> Dictionary:
 		var colors: Array = design.get("materials", []).map(func(m): return String(m.get("color", "")))
 		if not colors.is_empty():
 			lines.append("Materiais: %s" % ", ".join(colors))
+		var measured := measures_text(design.get("measures"))
+		if measured != "":
+			lines.append(measured)
 		if int(design.get("inventorId", -1)) >= 0:
 			links.append(_person("Inventor(a)", int(design.inventorId)))
 	if lines.is_empty():

@@ -236,6 +236,10 @@ static func hint_of(obs: Dictionary) -> String:
 	var sack := sack_of(obs.get("carried", []))
 	if not sack.is_empty():
 		parts.append("carrega %d %s" % [int(sack.total), String(sack.name) if String(sack.name) != "" else "unidades"])
+	var takes: String = {"hold": "leva uma peça na mão", "wear": "leva uma peça nas costas", "pull": "puxa uma peça"}.get(
+		String((obs.get("held", {}) as Dictionary).get("pose", "")), "") # #47: como o motor diz que a pessoa a leva
+	if takes != "":
+		parts.append(takes)
 	return " · ".join(parts.filter(func(p): return p != ""))
 
 

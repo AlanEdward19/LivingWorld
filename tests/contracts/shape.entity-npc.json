@@ -153,7 +153,8 @@
       "heightCm": "number",
       "held?": {
         "designId": "number",
-        "itemId": "number"
+        "itemId": "number",
+        "pose?": "string"
       },
       "illness?": {
         "bedridden": "boolean",

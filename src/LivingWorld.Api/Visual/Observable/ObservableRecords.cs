@@ -47,8 +47,10 @@ public sealed record EmotionsVisual(double Grief, double Fear, double Anger, dou
 /// <summary>Carga pessoal (AD-147): recurso e unidades.</summary>
 public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null);
 
-/// <summary>Recipiente que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>).</summary>
-public sealed record HeldObjectVisual(long ItemId, int DesignId);
+/// <summary>Peça que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>). #47 (ADR-0081): <c>Pose</c> é como o
+/// corpo a leva, o nome do ponto de uso (<c>hold</c> na mão, <c>wear</c> nas costas, <c>pull</c> puxada, <c>ride</c> dentro); ausente se não funciona.</summary>
+public sealed record HeldObjectVisual(long ItemId, int DesignId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Pose = null);
 
 /// <summary>Densidade de uma cidade no escopo Mundo: quantos materializados estão dentro dos limites, quantos ainda são pool, as
 /// ações mais comuns e a temperatura do lugar. O mapa-múndi vê a cidade viva sem receber cada morador. #242: <c>Inside</c> conta quem está dentro dos

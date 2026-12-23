@@ -74,6 +74,10 @@ public static class ObservableProjector
 
     public static NpcObservable Npc(ObservableContext ctx, Npc npc) => Npc(ctx, npc, null);
 
+    /// <summary>#47: só na troca de peça (a mesma peça reaproveita a anterior): o design é imutável, a pose também.</summary>
+    private static HeldObjectVisual HeldVisual(WorldState world, long item, int design) =>
+        new(item, design, LivingWorld.Simulation.Invention.DesignObjects.Of(world, design)?.UsePoints[0].Name);
+
     /// <summary>AD-172: com o observável do tick anterior, devolve o mesmo registro quando nada visível mudou (e reaproveita as
     /// partes que não mudaram): sem alocar por NPC parado e o diff compara por referência.</summary>
     public static NpcObservable Npc(ObservableContext ctx, Npc npc, NpcObservable? previous)
@@ -91,7 +95,7 @@ public static class ObservableProjector
         HeldObjectVisual? held = ctx.HeldOf(npc.Id.Value) is { } itemId
             ? previous?.Held is { } h && h.ItemId == itemId && h.DesignId == (ctx.Item(itemId)?.DesignId ?? 0)
                 ? h
-                : new HeldObjectVisual(itemId, ctx.Item(itemId)?.DesignId ?? 0)
+                : HeldVisual(world, itemId, ctx.Item(itemId)?.DesignId ?? 0)
             : null;
         IllnessVisual? illness = ctx.InfectionOf(npc.Id.Value) is { } infection
             ? previous?.Illness is { } i && i.DiseaseId == infection.Disease && i.Symptomatic == infection.Symptomatic

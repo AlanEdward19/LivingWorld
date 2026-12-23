@@ -19,12 +19,17 @@ public sealed record DesignListing(int Id, bool Lost, bool Works, int Knowers, i
 public sealed record MaterialLookView(int Id, string Color, double Finish, double Grain, double Conductivity);
 
 /// <summary>Contrato de <c>GET /designs/{id}</c> (AD-141): partes, materiais e o que o avaliador mediu; lápide = só a proveniência e
-/// (AD-143) <c>Accounts</c>, quantos fatos e relatos da história falavam dele quando se perdeu, e <c>LostTick</c>.</summary>
+/// (AD-143) <c>Accounts</c>, quantos fatos e relatos da história falavam dele quando se perdeu, e <c>LostTick</c>. #47 (ADR-0081):
+/// <c>UsePoints</c> e <c>Measures</c> são a descrição de <see cref="DesignObjects"/>; ausentes se o design não funciona ou é lápide.</summary>
 public sealed record DesignView(
     int Id, bool Lost, long InventorId, long Tick, int ParentId, int SecondParentId, string Origin,
     IReadOnlyList<DesignPartView> Parts, IReadOnlyList<MaterialLookView> Materials,
     bool Works, string Failure, int SpeedMmS, long PayloadKg, int DraftMm, int MetacentricMm, int Knowers, int Items,
-    int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null);
+    int Accounts = 0, long LostTick = 0, string Function = "crossing", HoldsView? Holds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LivingWorld.Domain.Objects.ObjectUsePoint>? UsePoints = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LivingWorld.Domain.Objects.ObjectEffect>? Measures = null);
 
 /// <summary>O que um design de carregar mede (AD-147): volume oco e a parte estanque (ml), massa própria e carga que aguenta (g), e
 /// se se prende ao corpo. Nulo nos designs de travessia.</summary>
@@ -66,12 +71,14 @@ public static class DesignQuery
         bool carry = ledger.FunctionOf(id) == CarryInvention.Function;
         bool haul = ledger.FunctionOf(id) == HaulInvention.Function;
         var held = carry ? ledger.ContainmentOf(design, rules) : default;
+        var described = DesignObjects.Describe(design, ledger.FunctionOf(id), rules);
         var failure = haul ? ledger.HaulageOf(design, rules).Failure : carry ? held.Failure : perf.Failure;
         return Result<DesignView>.Ok(new DesignView(
             design.Id, false, design.InventorId, design.Tick, design.ParentId, design.SecondParentId, design.Origin.ToString(),
             parts, materials, Works(ledger, design, rules), failure.ToString(), perf.SpeedMmS, perf.PayloadG / 1000,
             perf.DraftMm, perf.MetacentricMm, knowers, items, Function: FunctionName(ledger.FunctionOf(id)),
-            Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null));
+            Holds: carry ? new HoldsView(held.InnerMl, held.WatertightMl, held.MassG, held.CapacityG, held.Worn) : null,
+            UsePoints: described?.UsePoints, Measures: described?.Effects));
     }
 
     /// <summary>As partes do design para desenhar, na ordem dele.</summary>
