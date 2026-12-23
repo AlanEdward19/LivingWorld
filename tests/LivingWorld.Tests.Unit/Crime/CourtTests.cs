@@ -297,9 +297,8 @@ public class CourtTests
         Assert.True(thief.IsAlive, "banido por pão");
         Assert.Equal("reposicao", degrees[0]);
         Assert.Equal("reposicao", degrees[1]);
-        Assert.Equal("cadeia", degrees[^1]);
-        Assert.Contains("trabalho", degrees);
-        Assert.DoesNotContain("banimento", degrees);
+        Assert.Equal("trabalho", degrees[^1]);
+        Assert.All(degrees, d => Assert.Contains(d, new[] { "reposicao", "trabalho" })); // nunca preso, açoitado nem banido
         Assert.Equal(coin, Coin(world));
     }
 
@@ -319,7 +318,7 @@ public class CourtTests
         Assert.Equal(SentenceDegree.Flogging, Of(100, 3));
         Assert.Equal(SentenceDegree.Banishment, Of(100, 5));
         Assert.Equal(SentenceDegree.Flogging, Of(99, 9)); // o furto miúdo nunca bane
-        Assert.Equal(SentenceDegree.Jail, Of(500, 9, "fome"));
+        Assert.Equal(SentenceDegree.Labour, Of(500, 9, "fome")); // a casa não perde quem a alimenta
         for (int priors = 0; priors < 8; priors++) Assert.True(Of(150, priors) <= Of(150, priors + 1));
     }
 

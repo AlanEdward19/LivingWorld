@@ -63,7 +63,7 @@ public sealed record CourtRules
     public double PriorWeight { get; init; } = 0.6;
     public double HungerMitigation { get; init; } = 1.0;
 
-    /// <summary>Quem furtou por fome nunca passa da cadeia, e o banimento só vem depois de tantas condenações (o ladrão grave).</summary>
+    /// <summary>Quem furtou por fome nunca passa do trabalho, e o banimento só vem depois de tantas condenações (o ladrão grave).</summary>
     public int BanishAfterConvictions { get; init; } = 4;
     public int LabourDays { get; init; } = 15;
     public int JailDaysMin { get; init; } = 10;

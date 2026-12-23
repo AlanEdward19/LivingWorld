@@ -179,13 +179,14 @@ internal static class CourtSession
         return Math.Max(0, Math.Min(2.0, damage) + rules.PriorWeight * priors - (HungerTheft(crime) ? rules.HungerMitigation : 0)) * rigour;
     }
 
-    /// <summary>O degrau da pena pela gravidade. O banimento só para o ladrão grave já condenado tantas vezes; a fome nunca passa da cadeia.</summary>
+    /// <summary>O degrau da pena pela gravidade. O banimento só para o ladrão grave já condenado tantas vezes; quem furtou por fome
+    /// nunca passa do trabalho: preso, deixaria sem comida a casa que ele alimenta, e na quebra de safra isso mata as crianças dela.</summary>
     internal static SentenceDegree DegreeOf(WorldState world, CrimeCase crime, int priors, double gravity)
     {
         var rules = world.CrimeRules!.CourtOn!;
         var degree = gravity >= rules.BanishFrom ? SentenceDegree.Banishment : gravity >= rules.FlogFrom ? SentenceDegree.Flogging
             : gravity >= rules.JailFrom ? SentenceDegree.Jail : gravity >= rules.LabourFrom ? SentenceDegree.Labour : SentenceDegree.Restitution;
-        if (HungerTheft(crime) && degree > SentenceDegree.Jail) return SentenceDegree.Jail;
+        if (HungerTheft(crime) && degree > SentenceDegree.Labour) return SentenceDegree.Labour;
         if (degree == SentenceDegree.Banishment && !(crime.Kind == CrimeKind.Theft && priors >= rules.BanishAfterConvictions
             && crime.Value >= world.CrimeRules.Justice.GraveTheftValue)) return SentenceDegree.Flogging;
         return degree;

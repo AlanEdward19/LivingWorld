@@ -28,7 +28,8 @@ Gravidade = (dano 0–2 + 0,6 × condenações anteriores − 1 se foi fome) × 
 
 - Quem não tem moeda deve (`PenalDebt`): paga até um dia de salário por dia do que tem além de cinco dias de reserva; sem emprego,
   trabalha para a cidade, que paga a vítima do caixa. A dívida prescreve em dois anos.
-- Furto por fome nunca passa da cadeia, e a cidade compra 14 dias de comida para a casa (até um quarto do caixa).
+- Furto por fome nunca passa do trabalho, e a cidade compra 14 dias de comida para a casa (até onde o caixa dá). Com cadeia, a
+  quebra de safra da semente 8 matava 5 vezes mais crianças: o preso era quem levava comida para casa.
 - Homicídio, sequestro e violência sexual mantêm forca e banimento nas frações deles.
 
 ## Guarda (`CityWatch`)
