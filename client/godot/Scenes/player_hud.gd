@@ -48,6 +48,7 @@ signal struck_result(target: int, body: Dictionary) ## #234: o que o motor devol
 signal defended(kind: String) ## #234: o motor aceitou a defesa ("Dodge" ou "Block")
 signal guard_changed(kind: String) ## #234: a guarda do corpo mudou ("" = baixou)
 signal incoming(outcome: String, damage: int, by: int) ## #234: golpe recebido pelo corpo (Hit, Dodged, Blocked, Missed)
+signal carried(text: String) ## #956: o motor já tinha levado o corpo, sem ordem do jogador, para longe demais de andar na tela
 signal placed(building_id: int, floor: int) ## #227: onde o motor diz que o corpo está: prédio (-1 = fora) e andar; o app entra e sai da casa em foco
 signal sheet_read(body: Dictionary) ## #232: ficha do corpo lida do motor (números subindo pelo que mudou)
 signal busy_changed(action: String, seconds: float) ## #241: o motor diz que o corpo ocupou-se de `action` por `seconds` reais ("" = acabou ou parou); o app anima em laço
@@ -834,6 +835,9 @@ func _reset_local_body() -> void:
 	_walk_dir = Vector2.ZERO
 	_still_responses = 0
 	_blocked = false
+	_engine_cell = NO_CELL
+	_following = false
+	_asked_search = false
 
 
 ## AD-197t: a prévia validada pelo motor (a sessão vem antes, como ao encarnar).
@@ -1016,6 +1020,7 @@ func _process(delta: float) -> void:
 		return
 	var keys := Vector2i.ZERO if body_keys_off() else _held_keys()
 	_refresh_busy(keys != Vector2i.ZERO, delta)
+	_follow_engine(delta)
 	glide(walk_direction(keys), delta)
 	_refresh_reach_hint(delta)
 	_refresh_body(delta)
@@ -1254,6 +1259,8 @@ func _refresh_body(delta: float) -> void:
 		frame.set_inventory(body.get("money"), body.get("carrying"), resource_name_of, body.get("pack"))
 		frame.set_career(body.get("career")) # #263: o cargo, o próximo turno e a conta mais urgente
 		_note_career(body.get("career"))
+		if body.get("currentLocation") is Dictionary: # #956: a ficha também diz onde o motor tem o corpo
+			engine_at(Vector2i(int(body.currentLocation.get("x", 0)), int(body.currentLocation.get("y", 0))))
 
 
 ## #289: a ficha do motor diz que o corpo dorme (a ação Sleep).
@@ -1298,7 +1305,10 @@ func _note_career(view: Variant) -> void:
 	_career_primed = true
 	if read_the_paper and was_primed:
 		_search_over() # #272: o jornal só avisa ao acabar a leitura: a barra "Procurar emprego 74%" não fica parada sob a roda que pausa o mundo
-	if read_the_paper and was_primed and view.get("listings") is Array:
+	var asked := _asked_search
+	if read_the_paper:
+		_asked_search = false
+	if read_the_paper and was_primed and asked and view.get("listings") is Array: # #956: só para quem mandou ler; o livre-arbítrio lendo não para o mundo
 		if _show_vacancies_hook.is_valid():
 			_show_vacancies_hook.call(view.listings)
 		else:
@@ -1696,11 +1706,64 @@ var running := false ## #222: o motor disse que o corpo está correndo (Shift); 
 ## #227: pergunta ao motor a pose agora (parado): é ela que diz se o corpo está num prédio (o app pede quando o desenho sugere que sim).
 func sync_pose() -> void:
 	if is_active and not _walk_busy:
-		send_walk(_walk_dir, _walk_run) # #248: pergunta a pose sem mudar o rumo que o corpo segue
+		await send_walk(_walk_dir, _walk_run) # #248: pergunta a pose sem mudar o rumo que o corpo segue
+
+
+## #956: o motor tem o corpo em `cell` e o jogador não mandou andar (o livre-arbítrio o levou para casa, à compra, à cama). Sem reler a pose a
+## figura ficava parada onde o jogador soltou as teclas, e com ela o escopo assinado, a forma e o poder. Uma pergunta por célula nova; dali
+## em diante `_follow_engine` acompanha o corpo até ele parar.
+func engine_at(cell: Vector2i) -> void:
+	if not is_active or _career_away or cell == _engine_cell:
+		return
+	if fine == Vector2.INF or _walk_dir != Vector2.ZERO or _walk_busy or busy.active() or body.velocity != Vector2.ZERO:
+		return
+	if fine.distance_to(Vector2(cell) + Vector2(0.5, 0.5)) <= ENGINE_MOVED_CELLS:
+		return
+	_engine_cell = cell
+	var before := fine
+	_following = true
+	_follow_still = 0
+	_follow_poll = 0.0
+	_follow_from = Vector2.INF
+	await sync_pose()
+	if is_active and speed_now() <= base_speed() and fine.distance_to(before) > CUT_CELLS:
+		carried.emit("%s seguiu a própria vontade." % npc_name)
+
+
+const NO_CELL := Vector2i(-2147483648, -2147483648)
+const ENGINE_MOVED_CELLS := 1.5 ## diferença entre a célula do motor e o corpo na tela que não é só arredondamento
+const CUT_CELLS := 8.0 ## mais longe que isto o corpo não chega andando na tela em poucos segundos: a cena corta
+const FOLLOW_STILL := 10 ## leituras seguidas sem o corpo sair do lugar (~1,2 s): ele chegou
+var _engine_cell := NO_CELL
+var _following := false
+var _follow_still := 0
+var _follow_poll := 0.0
+var _follow_from := Vector2.INF
+
+
+## #956: enquanto o motor leva o corpo sem ordem, a pose é lida como no caminho até um móvel: a figura anda, não pula.
+func _follow_engine(delta: float) -> void:
+	if not _following:
+		return
+	if _walk_dir != Vector2.ZERO or _career_away or fine == Vector2.INF:
+		_following = false
+		return
+	_follow_poll += delta
+	if _follow_poll < USE_POLL_S or _walk_busy or busy.active() or world_stopped(): # ocupado, `_refresh_busy` já lê a pose
+		return
+	_follow_poll = 0.0
+	_follow_still = _follow_still + 1 if _follow_from != Vector2.INF and _last_server.distance_to(_follow_from) < 0.02 else 0
+	_follow_from = _last_server
+	if _follow_still >= FOLLOW_STILL:
+		_following = false
+		return
+	sync_pose()
 
 
 func send_walk(direction: Vector2, run: bool = false) -> void:
 	_walk_busy = true
+	if direction != Vector2.ZERO:
+		_engine_cell = NO_CELL # #956: o jogador voltou a conduzir: a próxima ida sem ordem é lida de novo
 	_stop_refused = false
 	var started := Time.get_ticks_usec()
 	_walk_seq += 1
@@ -2664,6 +2727,8 @@ func interact(entry: Dictionary) -> void:
 		return
 	if response.ok and response.body is Dictionary:
 		acted.emit(String(entry.verb))
+		if String(entry.verb).get_slice(":", 1).begins_with(SEARCH_USE):
+			_asked_search = true
 		_body_clock = BODY_EVERY # #222: o dinheiro e a carga mudam na hora no cartão
 		if String(entry.verb) == RING_VERB:
 			_watch_entry.call_deferred() # playtest 9: recebido, quem põe o corpo dentro é o motor, sem comando do cliente: a pose é relida até ele estar dentro
@@ -2715,6 +2780,8 @@ static func changes_place(pose: Dictionary, building: int, floor_now: int) -> bo
 	return there != building or int(pose.get("floor", 0)) != floor_now
 
 
+const SEARCH_USE := "search-job" ## o uso do dado que lê as vagas (`careers.json`)
+var _asked_search := false ## #956: foi o jogador quem mandou ler as vagas (só então a roda delas abre ao fim)
 const RING_VERB := "ring" ## o verbo do dado da porta alheia ("Tocar a campainha")
 const ENTRY_WATCH_S := 40.0 ## quanto tempo (real) se relê a pose depois de tocar a campainha
 var _watching_entry := false

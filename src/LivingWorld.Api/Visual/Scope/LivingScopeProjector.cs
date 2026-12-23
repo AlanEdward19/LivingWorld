@@ -37,13 +37,15 @@ public static class LivingScopeProjector
             : null;
         bool isWorld = scope.Kind == VisualScopeKind.World;
 
+        var bodies = focusedCity is not null || isWorld ? frame.BodiesIn(focusedCity) : [];
         var npcs = new List<NpcVisual>();
         var rest = new List<ProcessVisual>();
         var eat = new List<ProcessVisual>();
         var carry = new List<ProcessVisual>();
         foreach (var scoped in frame.Npcs)
         {
-            if (!(focusedCity is { } id ? scoped.InCity(id) : isWorld && scoped.InWorld)) continue;
+            if (!(focusedCity is { } id ? scoped.InCity(id) : isWorld && scoped.InWorld)
+                && !BodyReach.Near(bodies, scoped.Npc.CurrentLocation)) continue; // #956: o corpo conduzido e quem está perto dele, sempre
             var npc = scoped.Npc;
             npcs.Add(frame.NpcVisualOf(scoped, NpcVisualOf));
             if (npc.CurrentAction == ActionType.Sleep)
@@ -130,12 +132,13 @@ public static class LivingScopeProjector
             ? BuildIndicators(CityPopulationQuery.Indicators(world, indicatorCity))
             : [];
 
-        bool InScope(CellCoord cell) => IsCellInScope(cell, focusedCity, isWorld, cityBounds);
+        bool InScope(CellCoord cell) => IsCellInScope(cell, focusedCity, isWorld, cityBounds) || BodyReach.Near(bodies, cell);
         var climateCell = focusedCity is { } climateCity && world.FindCity(climateCity) is { } focused
             ? focused.Location
             : new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
         return new LivingScopeState(npcs, cities, buildings, processes, indicators, Events(world, events))
         {
+            BodyReach = BodyReach.Cells,
             BuildingStates = frame.BuildingStates(visibleBuildings),
             Crops = ObservableProjector.Crops(observable, InScope),
             Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InScope) : [],

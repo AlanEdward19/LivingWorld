@@ -27,6 +27,7 @@ public sealed class ScopeProjectionFrame
     private readonly Dictionary<CityId, CityBounds> _bounds = new();
     private readonly Dictionary<CityId, long> _population = new();
     private readonly List<ScopedNpc> _npcs = new();
+    private readonly List<(CellCoord Cell, CityId City)> _bodies = new();
     private readonly HashSet<long> _deliveringWater = new();
     private readonly Dictionary<long, NpcVisual> _npcVisuals = new();
     private readonly Dictionary<long, NpcVisual>? _previousVisuals;
@@ -85,6 +86,7 @@ public sealed class ScopeProjectionFrame
             bool hasBounds = _bounds.TryGetValue(npc.City, out var bounds);
             bool insideCity = hasBounds && NpcScopeResolver.Resolve(npc, bounds).Kind == NpcScopeKind.City;
             _npcs.Add(new ScopedNpc(npc, relocation, hasBounds, insideCity));
+            if (npc.ControllerId is not null) _bodies.Add((npc.CurrentLocation, npc.City));
         }
 
         // Mesma ordem da projeção anterior (por id); a lista do motor já vem assim, ordenar só quando não vier.
@@ -94,6 +96,22 @@ public sealed class ScopeProjectionFrame
                 _npcs.Sort((a, b) => a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
                 break;
             }
+    }
+
+    /// <summary>#956: onde estão os corpos conduzidos cuja vizinhança o escopo mostra (ver <see cref="BodyReach"/>): no Mundo, todos; na
+    /// Cidade, os moradores dela e quem está dentro ou perto do limite. O laço monta um quadro por escopo para todos os que o assinam, então
+    /// ele leva a vizinhança de cada jogador. Sem ninguém conduzindo, vazio: o retrato é o de sempre. Quem está fora do mapa (turno,
+    /// mercado) não conta: a figura some de propósito (#263).</summary>
+    public IReadOnlyList<CellCoord> BodiesIn(CityId? city)
+    {
+        if (_bodies.Count == 0) return [];
+        var cells = new List<CellCoord>(_bodies.Count);
+        foreach (var (cell, home) in _bodies)
+            if (city is not { } id || home == id || _bounds.TryGetValue(id, out var bounds)
+                && cell.X >= bounds.Origin.X - BodyReach.Cells && cell.X < bounds.Origin.X + bounds.Width + BodyReach.Cells
+                && cell.Y >= bounds.Origin.Y - BodyReach.Cells && cell.Y < bounds.Origin.Y + bounds.Height + BodyReach.Cells)
+                cells.Add(cell);
+        return cells;
     }
 
     public long PopulationOf(CityId city) => _population.TryGetValue(city, out long population) ? population : CityPopulationQuery.Population(World, city);
