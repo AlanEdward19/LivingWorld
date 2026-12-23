@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
@@ -26,9 +25,7 @@ internal static class Gales
 {
     /// <summary>O vento da tempestade em cada hora do dia; a posição 0 é a última hora da véspera, e no fim vão as horas de amanhã que o aviso alcança
     /// (<see cref="GaleRules.WarningHours"/>). Nulo num dia sem vendaval.</summary>
-    private sealed record DayWind(long Day, double[]? Winds);
-
-    private static readonly ConditionalWeakTable<WorldState, DayWind> Days = new();
+    internal sealed record DayWind(long Day, double[]? Winds);
 
     public static GaleRules? RulesOf(WorldState world) =>
         world.WeatherOn ? world.ClimateRules.Weather!.Planet?.Atmosphere?.Storms?.Gale : null;
@@ -41,17 +38,20 @@ internal static class Gales
 
     /// <summary>O vento de que as pessoas se guardam: o do vendaval que sopra ou, com aviso, o do que chega na próxima hora (#966); 0 sem perigo.</summary>
     public static double Threat(WorldState world) =>
-        WindNow(world) is > 0 and var wind ? wind : RulesOf(world)?.WarningHours is null ? 0 : WindAt(world, 1);
+        Today(world) is not { } winds ? 0 : WindAt(world, winds, 0) is > 0 and var wind ? wind : RulesOf(world)!.WarningHours is null ? 0 : WindAt(world, winds, 1);
 
     /// <summary>Há vendaval de que se guardar, ou ele acabou nesta hora: quem está a caminho larga a ida e decide de novo de onde o corpo está.</summary>
-    public static bool Unsettled(WorldState world) => Threat(world) > 0 || WindAt(world, -1) > 0;
+    public static bool Unsettled(WorldState world) => Today(world) is not null && (Threat(world) > 0 || WindAt(world, -1) > 0);
 
     /// <summary>#966: ninguém muda de cidade com o vendaval soprando ou já avisado: a partida fica para outro dia.</summary>
     public static bool HoldsDepartures(WorldState world) =>
         WindNow(world) > 0 || RulesOf(world)?.WarningHours is { } hours && BlowsWithin(world, hours);
 
     private static double WindAt(WorldState world, int offset) =>
-        Today(world) is { } winds && winds[world.CurrentDate.TotalHours % world.Calendar.HoursPerDay + 1 + offset] is var wind && wind >= RulesOf(world)!.WindMs ? wind : 0;
+        Today(world) is { } winds ? WindAt(world, winds, offset) : 0;
+
+    private static double WindAt(WorldState world, double[] winds, int offset) =>
+        winds[world.CurrentDate.TotalHours % world.Calendar.HoursPerDay + 1 + offset] is var wind && wind >= RulesOf(world)!.WindMs ? wind : 0;
 
     /// <summary>As horas de hoje, se em alguma delas (ou na última de ontem) sopra vendaval; nulo nos outros dias, e antes de o tempo do dia sair.</summary>
     private static double[]? Today(WorldState world)
@@ -59,7 +59,7 @@ internal static class Gales
         if (RulesOf(world) is not { } rules || world.Weather is not { } ledger) return null;
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
         if (ledger.Day != day) return null;
-        if (!Days.TryGetValue(world, out var known) || known.Day != day) Days.AddOrUpdate(world, known = new DayWind(day, OfDay(world, rules, day)));
+        if (world.GaleDay is not { } known || known.Day != day) world.GaleDay = known = new DayWind(day, OfDay(world, rules, day));
         return known.Winds;
     }
 
