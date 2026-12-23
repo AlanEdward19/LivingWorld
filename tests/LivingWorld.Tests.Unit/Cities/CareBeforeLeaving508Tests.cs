@@ -93,4 +93,24 @@ public class CareBeforeLeaving508Tests
         Assert.True(with.TurnedBack <= 1, $"com o dado, {with.TurnedBack} idas ao largo voltaram em menos de 15 min");
         Assert.True(without.TurnedBack >= with.TurnedBack + 3, $"sem o dado o vaivém do vaso e do café volta: {without.TurnedBack} contra {with.TurnedBack}"); // controle: é o worthMin que segura a saída
     }
+
+    /// <summary>#341: a mesma volta do largo, contada em até 20 min e somada em quatro sementes (#380), com o tempo único do bairro.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Over_four_seeds_the_data_keeps_the_square_morning_from_going_back_and_forth()
+    {
+        // #341: com um tempo só no bairro o pior dia da 99 deu 2 nas duas pontas (o mínimo, uma ida e uma volta: não via o vaivém). Mede-se o próprio achado, a volta do largo em até 20 min, somada em quatro
+        // sementes (#380): 7 com o dado, 17 sem
+        int with = 0, without = 0;
+        foreach (ulong seed in new[] { 99UL, 275UL, 11UL, 279UL })
+        {
+            var kept = SquareOutingTurnedBack493Tests.Square(seed, 56, r => SandboxFixtures.WithoutFoodKinds505(r));
+            var free = SquareOutingTurnedBack493Tests.Square(seed, 56, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
+            Assert.True(kept.WorstDay <= 4, $"com o dado, pior dia da semente {seed}: {kept.WorstDay} idas e voltas ao largo");
+            with += kept.QuickReturns;
+            without += free.QuickReturns;
+        }
+
+        Assert.True(without > with, $"sem o dado o vaivém do vaso e do café volta: {without} contra {with}"); // controle: é o worthMin que segura a saída
+    }
 }
