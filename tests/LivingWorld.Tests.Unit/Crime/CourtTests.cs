@@ -322,6 +322,20 @@ public class CourtTests
         for (int priors = 0; priors < 8; priors++) Assert.True(Of(150, priors) <= Of(150, priors + 1));
     }
 
+    [Theory]
+    [InlineData(20, 0)]
+    [InlineData(100, 1)]
+    [InlineData(100, 5)]
+    public void Damaging_a_building_is_judged_and_paid_as_a_property_crime_of_the_same_value(long value, int priors)
+    {
+        var (world, _) = Town();
+        CrimeCase Of(CrimeKind kind) => new() { Kind = kind, Value = value, Motive = "raiva" };
+        var (damage, theft) = (Of(CrimeKind.Damage), Of(CrimeKind.Theft));
+        Assert.Equal(CourtSession.Owed(world, theft), CourtSession.Owed(world, damage));
+        Assert.Equal(CourtSession.DegreeOf(world, theft, priors, CourtSession.Gravity(world, theft, priors, 1.0)),
+            CourtSession.DegreeOf(world, damage, priors, CourtSession.Gravity(world, damage, priors, 1.0)));
+    }
+
     [Fact]
     public void A_penniless_convict_repays_the_victim_with_days_of_work_and_coin_is_conserved()
     {

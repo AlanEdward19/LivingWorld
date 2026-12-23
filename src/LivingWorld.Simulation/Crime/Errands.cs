@@ -114,7 +114,7 @@ internal static class TheftTrip
             {
                 TheftTargetKind.House => target.House!.Id.Value,
                 TheftTargetKind.Ground => target.LeavingId,
-                TheftTargetKind.Item => target.ItemId,
+                TheftTargetKind.Item or TheftTargetKind.Artifact => target.ItemId,
                 _ => target.Shop!.Id.Value,
             },
             ResourceId = target.ResourceId,

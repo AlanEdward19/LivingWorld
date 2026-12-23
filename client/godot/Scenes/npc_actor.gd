@@ -2,6 +2,7 @@ extends Node3D
 ## Um NPC em 3D: corpo articulado procedural (placeholder estilizado) com animação por pose.
 ## Movimento e pose seguem o que o servidor projeta; nada aqui decide comportamento.
 
+const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const Anim := preload("res://Scenes/animation_catalog.gd")
@@ -31,7 +32,7 @@ const GENE_STEP := 5 ## genes em passos de 5: no máximo 21 materiais por rampa,
 ## Simulação pausada: ninguém anda nem anima (um passo manual leva o NPC direto ao destino).
 static var frozen := false
 static var labels_muted := false ## #260: com a roda do E aberta o nome sobre a pessoa some (não cobre a roda)
-const NAME_PIXEL_SIZE := 0.0011 ## #260: o nome tem tamanho fixo na tela (não incha quando a câmera chega perto)
+const NAME_PIXEL_SIZE := 0.0015 ## #260: o nome tem tamanho fixo na tela (não incha quando a câmera chega perto). #540: ~15 px de cima e ~21 px na rua em 900 linhas (eram 11 e 15)
 const NAME_FONT := 22
 ## Hora do mundo contínua (RouteClock), posta pelo renderizador a cada quadro: quem tem rota anda por ela.
 static var world_tick := 0.0
@@ -992,7 +993,8 @@ func _refresh_label() -> void:
 	if _label == null and not (_selected or _hovered):
 		return
 	var label := _get_label()
-	label.text = ("%s\n%s" % [display_name, label_text]) if display_name != "" else label_text
+	var shown: String = Registry.unnamed.get(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
+	label.text = ("%s\n%s" % [shown, label_text]) if shown != "" else label_text
 	label.visible = (_selected or _hovered) and not is_self and not labels_muted and not _card
 
 
@@ -1230,7 +1232,8 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 	if walk != null and walk.same(cells, start, arrival):
 		return true
 	var next = RouteWalk.new()
-	if not next.setup(cells, start, arrival, position, heights):
+	var via: PackedVector3Array = walk.tail_to(cells) if walk != null and cells.size() > 1 else PackedVector3Array() # #838: acaba a perna de antes; em linha reta cortava as paredes
+	if not next.setup(cells, start, arrival, position, heights, via):
 		walk = null
 		return false
 	walk = next

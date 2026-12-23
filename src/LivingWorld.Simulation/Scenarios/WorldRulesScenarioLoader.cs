@@ -98,6 +98,9 @@ public static class WorldRulesScenarioLoader
         // #310: a tectônica do planeta também é dado com limites físicos
         if (rules.Planet?.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)
         { error = $"Climate.Weather.Planet.Tectonics.{tectonicsError}"; return WeatherRules.Default; }
+        // #311 e #312: ar e mar são dados com limites físicos
+        if (rules.Planet is { } body && LivingWorld.Domain.Atmosphere.PlanetClimate.Validate(body) is { } climateError)
+        { error = $"Climate.Weather.Planet.{climateError}"; return WeatherRules.Default; }
         return rules;
     }
 

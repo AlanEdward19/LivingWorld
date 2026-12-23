@@ -79,10 +79,11 @@ public static class CrimeEventNarrator
             "casa" => $"da casa de {who(1)}",
             "banca" => $"da oficina de {who(1)}",
             "espolio" => "do que ficou no chão", // #164
+            "artefato" => $"de {who(1)}",
             "peca" => $"da casa de {who(1)}",
             _ => $"da caixa da oficina de {who(1)}",
         };
-        string what = at(4) switch { "moeda" => $"{at(5)} moedas", "peca" => "uma peça", _ => $"{at(5)} de {at(4)}" };
+        string what = at(4) switch { "moeda" => $"{at(5)} moedas", "peca" => "uma peça", "artefato" => "um objeto que dá poder", _ => $"{at(5)} de {at(4)}" };
         string way = at(11) is "" or "0" ? "" : $"; {at(11)} {(at(11) == "1" ? "pessoa notou" : "pessoas notaram")} a passagem dele"; // #164
         if (way.Length > 0) way = way.Replace("dele", g(0, "dele", "dela"), StringComparison.Ordinal);
         return at(7) == "levou"
@@ -160,9 +161,12 @@ public static class CrimeEventNarrator
         "traicao" => "por traição",
         "heranca" => "por herança",
         "denuncia" => g(0, "por ter sido denunciado", "por ter sido denunciada"),
+        "poder" => "com um poder",
+        "medo_de_poder" => "por medo do poder que viu",
         "vinganca" => "por vingança",
         "flagrante" => g(1, "pego em flagrante", "pega em flagrante"),
         "agressao" => "por ter apanhado antes",
+        "dano" => "pelo estrago no que é seu",
         "furto" => g(0, "por ter sido furtado", "por ter sido furtada"),
         _ => motive,
     };

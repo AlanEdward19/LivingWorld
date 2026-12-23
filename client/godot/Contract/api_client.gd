@@ -144,6 +144,9 @@ var _player_pending: Dictionary = {} ## seq -> _Pending
 const CHANNEL_TIMEOUT_S := 5.0
 
 
+signal mind_said(line: Dictionary) ## #207: a pessoa possuída respondeu ou pensou (`{kind, npcId, text, about, ...}`), empurrado pelo canal
+
+
 ## Pede uma sessão: devolve `{ok, status, body:{sessionToken, playerId}}` e guarda o token.
 func create_session(player_id: String = "") -> Dictionary:
 	# #271: o id guardado no disco vai junto: no modo local o servidor o aceita e o corpo preso por uma queda volta para quem reconecta (em servidor público ele é ignorado)
@@ -179,6 +182,9 @@ func _drop_player_channel() -> void:
 
 
 func _on_player_reply(data) -> void:
+	if data is Dictionary and data.get("push") == "mind": # #207: sem `seq`: ninguém pediu
+		mind_said.emit(data)
+		return
 	if not (data is Dictionary) or not _player_pending.has(int(data.get("seq", -1))):
 		return
 	var seq := int(data.seq)
@@ -214,6 +220,23 @@ func _player_command(command: Dictionary, method: String, path: String, body: Va
 func player_hold(on: bool) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "hold", "on": on}, "POST", "/players/hold", {"on": on})
 	return {"ok": response.status == 200, "held": response.body is Dictionary and bool(response.body.get("held", false))}
+
+
+## #207: entra na mente da pessoa possuída (`inside` falso = saiu). Só pelo canal persistente: o que ela diz não tem rota HTTP.
+func player_mind(inside: bool = true) -> Dictionary:
+	return await _channel_only({"command": "mind", "inside": inside})
+
+
+## Fala com ela; a resposta chega depois por `mind_said`.
+func player_mind_say(text: String) -> Dictionary:
+	return await _channel_only({"command": "mindSay", "text": text})
+
+
+func _channel_only(command: Dictionary) -> Dictionary:
+	if player_channel == null or not player_channel.is_open():
+		return {"ok": false, "status": 0, "body": null}
+	var response: Dictionary = await _player_command(command, "", "", null)
+	return {"ok": response.status == 200 and response.body is Dictionary, "status": response.status, "body": response.body}
 
 
 func incarnate(npc_id: int, player_id: String) -> Dictionary:
@@ -561,6 +584,11 @@ func periods() -> Dictionary:
 	return await _fetch("/periods", "periods")
 
 
+## #106: os pacotes de dado que o servidor tem. Servidor anterior: `ok` falso.
+func packs() -> Dictionary:
+	return await _fetch("/packs", "packs")
+
+
 func period_catalog(period_id: String) -> Dictionary:
 	return await _fetch("/periods/%s/catalog" % period_id.uri_encode())
 
@@ -574,26 +602,39 @@ func period_scenario(period_id: String, seed_value: int) -> String:
 	return JsonRaw.replace_member(scenario, "Seed", str(seed_value)) if scenario != "" else ""
 
 
-func world_preview(scenario_json: String) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/preview", {"scenarioJson": scenario_json})
+func world_preview(scenario_json: String, pack_ids: Array[String] = []) -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/preview", _with_packs({"scenarioJson": scenario_json}, pack_ids))
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 
+## A prévia que ninguém mais espera (saiu da tela, ou já pediu outra).
+func cancel_world_preview() -> void:
+	if transport.has_method("cancel"):
+		transport.cancel("/worlds/preview")
+
+
 ## `start_running` (AD-175) pede o mundo já rodando; o servidor exige o token de admin da sessão (403 sem ele).
-func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), {"scenarioJson": scenario_json, "name": world_name, "periodId": period_id})
+func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 
 ## Criação em segundo plano (AD-175): 202 com `jobId`, `statusUrl` e as etapas; o andamento vem de `world_create_job`.
-func world_create_async(scenario_json: String, world_name: String, period_id: String = "", start_running := false) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/create/async" + _running_query(start_running), {"scenarioJson": scenario_json, "name": world_name, "periodId": period_id})
+func world_create_async(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/create/async" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))
 	return {"ok": response.status == 202, "status": response.status, "body": response.body}
 
 
 ## Etapa real em que a criação está (`stage`, `stageLabel`, `stageIndex` de `stageCount`), e no fim `result` ou `error`.
 func world_create_job(status_url: String) -> Dictionary:
 	return await _fetch(status_url, "world-create-job")
+
+
+## Sem pacote escolhido o pedido é o de sempre. #812: num período que já pede pacotes vai a lista mesmo vazia: o jogador tirou todos.
+func _with_packs(body: Dictionary, pack_ids: Array[String]) -> Dictionary:
+	if not pack_ids.is_empty() or JsonRaw.member(String(body.scenarioJson), "Packs") != "":
+		body["packIds"] = pack_ids
+	return body
 
 
 func _running_query(start_running: bool) -> String:

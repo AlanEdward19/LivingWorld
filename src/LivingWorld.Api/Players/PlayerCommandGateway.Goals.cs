@@ -81,7 +81,9 @@ public sealed partial class PlayerCommandGateway
             var world = host.Current;
             if (PlayerCommands.ControlledBy(world, playerId) is not { } npc) return NoBody(playerId);
             if (world.FindNpc(new NpcId(npcId)) is not { } other) return new(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} pessoa desconhecida");
-            return new PlayerReply(StatusCodes.Status200OK, new { playerId, npcId, choices = DialogueOffers.For(world, npc, other) }, null);
+            return new PlayerReply(StatusCodes.Status200OK, PossessorLore.RulesFor(world, npc) is null // #209: só onde a regra vale a resposta diz por que nome chamar a pessoa
+                ? new { playerId, npcId, choices = DialogueOffers.For(world, npc, other) }
+                : (object)new { playerId, npcId, name = PossessorLore.NameFor(world, npc, other), choices = DialogueOffers.For(world, npc, other) }, null);
         }
     }
 
@@ -104,7 +106,7 @@ public sealed partial class PlayerCommandGateway
                 {
                     long hours = e.AtMs / WorldMillis.PerHour;
                     var otherNpc = e.TargetId is { } id && e.Interaction is null or "person" or DialogueOffers.Kind ? world.FindNpc(new NpcId(id)) : null; // #272: o alvo de um móvel ou de uma vaga não é uma pessoa
-                    var other = otherNpc?.Name ?? "";
+                    var other = otherNpc is null ? "" : PossessorLore.NameFor(world, npc, otherNpc);
                     var line = new Dictionary<string, object?>
                     {
                         ["atMs"] = e.AtMs,
@@ -156,6 +158,8 @@ public sealed partial class PlayerCommandGateway
         ["up"] = "Subiu",
         ["down"] = "Desceu",
         ["return"] = "Devolveu o que levava",
+        ["home"] = "Tentou entrar em casa",
+        ["make"] = "Escolheu o serviço no trabalho",
     };
 
     /// <summary>#272: o nome do uso do catálogo ("Navegar na internet") quando o verbo é <c>use:id</c> (ou na fila); nulo senão.</summary>
@@ -198,7 +202,7 @@ public sealed partial class PlayerCommandGateway
             : e.Verb is { } verb && Deeds.TryGetValue(verb, out var did) ? did
             : useName is not null ? $"Usou: {useName}"
             : e.Verb is { } prefixed && DeedByPrefix(prefixed) is { } byPrefix ? byPrefix
-            : e.Kind switch { "Persuade" => LivingWorld.Domain.Objects.Gendered.Pick("Tentou convencer quem o possui", "Tentou convencer quem a possui", selfSex), "Strike" => "Golpeou", "Sleep" => "Dormiu", _ => "Agiu" };
+            : e.Kind switch { "Persuade" => LivingWorld.Domain.Objects.Gendered.Pick("Tentou convencer quem o possui", "Tentou convencer quem a possui", selfSex), "Strike" => "Golpeou", "UsePower" => "Usou um poder", "Form" => "Mudou de forma", "Sleep" => "Dormiu", _ => "Agiu" };
         if (e.Count > 1) text += $" (×{e.Count})"; // #271: fatos iguais do mesmo dia numa linha só
         return other.Length > 0 ? $"{text} (com {other})" : text;
     }
