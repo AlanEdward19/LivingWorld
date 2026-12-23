@@ -387,6 +387,22 @@ func test_a_yard_and_a_door_path_over_water_have_no_slab_above_the_feet() -> voi
 	app.queue_free()
 
 
+## O controle do teste da margem: no plano, sem assento medido, quem senta também tem os pés no chão (a falha era da pose, não da margem).
+func test_sitting_without_a_seat_keeps_the_feet_on_flat_ground() -> void:
+	NpcActor.frozen = false
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(9, Vector2i.ZERO, IDLE, preload("res://Store/action_labels.gd").new())
+	actor.set_detail(true)
+	actor.use_motion = "sit"
+	for i in 50:
+		actor.advance(0.05)
+	var r := ClipProbe.probe(actor, func(_p: Vector3) -> float: return 0.0, [], true)
+	check(actor._rig.sit_w > 0.9 and float(r.gap_m) <= 0.02 and float(r.floor_m) <= 0.0,
+		"sentado no plano: os pés a %.1f cm do chão, dentro %.1f cm (%s)" % [float(r.gap_m) * 100.0, float(r.floor_m) * 100.0, r.floor_part])
+	actor.free()
+
+
 ## Sentado ou ajoelhado na margem: nada do corpo dentro do chão; sentado, os pés nele.
 func test_sitting_and_kneeling_on_the_bank() -> void:
 	NpcActor.frozen = false
