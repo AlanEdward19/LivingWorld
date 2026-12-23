@@ -46,7 +46,11 @@ var _held := false ## só captura (passo `rift`): o céu é o do passo, não o d
 
 func _init() -> void:
 	name = "IncursionSky"
-	set_process(false)
+
+
+## O motor do jogo liga o `_process` de quem entra na cena; aqui só há quadro com incursão.
+func _ready() -> void:
+	set_process(not seen.is_empty() or ending != "")
 
 
 func setup(p_app) -> void:
