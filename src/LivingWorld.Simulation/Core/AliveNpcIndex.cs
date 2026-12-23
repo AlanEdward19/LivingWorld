@@ -546,8 +546,8 @@ public sealed class AliveNpcIndex
                 if (npc.Interior is null) AddOutside(info, npc);
                 else
                 {
-                    SwapRemove(info.Outside, npc);
-                    if (IsOffShift(npc.CurrentAction)) SwapRemove(info.OutsideOffShift, npc);
+                    Leave(info.Outside, npc, CrowdList.Outside);
+                    if (IsOffShift(npc.CurrentAction)) Leave(info.OutsideOffShift, npc, CrowdList.OffShift);
                 }
             }
         }
@@ -583,22 +583,73 @@ public sealed class AliveNpcIndex
     {
         bool free = IsOffShift(npc.CurrentAction);
         if (free == IsOffShift(previous)) return;
-        if (_trackingInterior && npc.Interior is null && _byCell.TryGetValue(npc.CurrentLocation, out var info)) Flip(info.OutsideOffShift, npc, free);
+        if (_trackingInterior && npc.Interior is null && _byCell.TryGetValue(npc.CurrentLocation, out var info)) FlipOutside(info, npc, free);
         if (_trackingInterior && npc.Interior is { } inside && _interiorByBuilding.TryGetValue(inside.Building.Value, out var group) && group.Slot >= 0) Flip(group.OffShift, npc, free);
     }
 
-    private static void AddOutside(OccupiedCell info, Npc npc)
+    private void AddOutside(OccupiedCell info, Npc npc)
     {
         if (npc.Interior is not null) return;
-        info.Outside.Add(npc);
-        if (IsOffShift(npc.CurrentAction)) info.OutsideOffShift.Add(npc);
+        Join(info.Outside, npc, CrowdList.Outside);
+        if (IsOffShift(npc.CurrentAction)) Join(info.OutsideOffShift, npc, CrowdList.OffShift);
     }
 
-    private static void RemoveOutside(OccupiedCell info, Npc npc)
+    private void RemoveOutside(OccupiedCell info, Npc npc)
     {
         if (npc.Interior is not null) return;
-        SwapRemove(info.Outside, npc);
-        if (IsOffShift(npc.CurrentAction)) SwapRemove(info.OutsideOffShift, npc);
+        Leave(info.Outside, npc, CrowdList.Outside);
+        if (IsOffShift(npc.CurrentAction)) Leave(info.OutsideOffShift, npc, CrowdList.OffShift);
+    }
+
+    private void FlipOutside(OccupiedCell info, Npc npc, bool add)
+    {
+        if (add) Join(info.OutsideOffShift, npc, CrowdList.OffShift);
+        else Leave(info.OutsideOffShift, npc, CrowdList.OffShift);
+    }
+
+    /// <summary>As três listas de uma célula (<see cref="OccupiedCell"/>) em que uma pessoa pode estar.</summary>
+    private enum CrowdList { Bucket, Outside, OffShift }
+
+    // #525 (custo): a posição de cada pessoa (pelo id) nas três listas da célula dela. Sair de uma multidão procurava a pessoa na lista inteira, e o posto de trabalho com milhares
+    // na mesma célula pagava isso a cada um que chegava ou saía (o quadrado da população). A posição é só um palpite conferido: sem ele (id fora do arranjo), a busca de antes
+    private const int CrowdLists = 3, MaxTrackedId = 1 << 20;
+    private int[] _slots = [];
+
+    private void Join(List<Npc> list, Npc npc, CrowdList which)
+    {
+        SetSlot(npc, which, list.Count);
+        list.Add(npc);
+    }
+
+    /// <summary>Tira a pessoa da lista, trocando pela última (a ordem não é especificada); falso se ela não estava.</summary>
+    private bool Leave(List<Npc> list, Npc npc, CrowdList which)
+    {
+        int i = SlotOf(npc, which);
+        if ((uint)i >= (uint)list.Count || !ReferenceEquals(list[i], npc)) i = list.IndexOf(npc);
+        if (i < 0) return false;
+        int last = list.Count - 1;
+        if (i != last)
+        {
+            list[i] = list[last];
+            SetSlot(list[i], which, i);
+        }
+        list.RemoveAt(last);
+        return true;
+    }
+
+    private int SlotOf(Npc npc, CrowdList which)
+    {
+        long at = npc.Id.Value * CrowdLists + (int)which;
+        return (ulong)at < (ulong)_slots.Length ? _slots[at] : -1;
+    }
+
+    private void SetSlot(Npc npc, CrowdList which, int slot)
+    {
+        long id = npc.Id.Value;
+        if (id is < 0 or >= MaxTrackedId) return;
+        if (id * CrowdLists + CrowdLists > _slots.Length)
+            Array.Resize(ref _slots, (int)Math.Max(id + 1, Math.Min(MaxTrackedId, _slots.Length / CrowdLists * 2L)) * CrowdLists);
+        _slots[id * CrowdLists + (int)which] = slot;
     }
 
     private static void Flip(List<Npc> free, Npc npc, bool add)
@@ -639,7 +690,7 @@ public sealed class AliveNpcIndex
             info.BlockSlot = cells.Count;
             cells.Add(info);
         }
-        info.Bucket.Add(npc);
+        Join(info.Bucket, npc, CrowdList.Bucket);
         if (_trackingInterior) AddOutside(info, npc);
     }
 
@@ -647,11 +698,7 @@ public sealed class AliveNpcIndex
     {
         if (!_byCell.TryGetValue(cell, out var info)) return;
         var bucket = info.Bucket;
-        int i = bucket.IndexOf(npc);
-        if (i < 0) return;
-        int last = bucket.Count - 1; // a ordem do balde não é especificada (RemoveFrom)
-        bucket[i] = bucket[last];
-        bucket.RemoveAt(last);
+        if (!Leave(bucket, npc, CrowdList.Bucket)) return; // a ordem do balde não é especificada (RemoveFrom)
         if (_trackingInterior) RemoveOutside(info, npc);
         if (bucket.Count > 0) return;
         _byCell.Remove(cell);

@@ -55,10 +55,12 @@ internal sealed class CachedBuildingLayout
 /// Gerar a planta a cada entrada de NPC era ~10% do tempo de tick (#154).</summary>
 internal static class BuildingLayoutCache
 {
+    /// <summary>A planta de uma versão da obra: imutável, trocada inteira quando a versão muda.</summary>
+    private sealed record Entry(int Version, CachedBuildingLayout Layout);
+
     private sealed class Holder
     {
-        public int Version = int.MinValue;
-        public CachedBuildingLayout? Layout;
+        public volatile Entry? Now;
     }
 
     private static readonly ConditionalWeakTable<Building, Holder> Cache = new();
@@ -68,15 +70,14 @@ internal static class BuildingLayoutCache
     {
         var holder = Cache.GetOrCreateValue(building);
         int version = building.Edit?.Version ?? -1;
+        // #525 (custo): a leitura não tranca (os despertares da hora são decididos em paralelo e todos perguntam pelo mesmo prédio do posto); a trava só serve a quem monta a planta
+        if (holder.Now is { } ready && ready.Version == version) return ready.Layout;
         lock (holder)
         {
-            if (holder.Layout is null || holder.Version != version)
-            {
-                holder.Layout = building.Edit is null ? BaseOf(building) : new CachedBuildingLayout(BuildingLayoutGenerator.Generate(building));
-                holder.Version = version;
-            }
-
-            return holder.Layout;
+            if (holder.Now is { } built && built.Version == version) return built.Layout;
+            var layout = building.Edit is null ? BaseOf(building) : new CachedBuildingLayout(BuildingLayoutGenerator.Generate(building));
+            holder.Now = new Entry(version, layout);
+            return layout;
         }
     }
 

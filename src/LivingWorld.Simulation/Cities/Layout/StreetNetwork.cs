@@ -42,6 +42,9 @@ internal sealed class StreetNetwork
     /// caminho a pé até a rua.</summary>
     public CellCoord[] Around { get; }
 
+    /// <summary>A caixa (cantos inclusivos) das ruas e das células em volta do largo.</summary>
+    public (CellCoord Min, CellCoord Max) Extent { get; }
+
     private readonly Dictionary<CellCoord, int> _index;
 
     private readonly CellCoord _center;
@@ -69,6 +72,10 @@ internal sealed class StreetNetwork
             for (int x = center.X - radius; x <= center.X + radius; x++)
                 if (x >= 0 && y >= 0 && x < mapWidth && y < mapHeight) around.Add(new CellCoord(x, y));
         Around = cells.Length == 0 ? [] : [.. around.OrderBy(c => (long)(c.X - center.X) * (c.X - center.X) + (long)(c.Y - center.Y) * (c.Y - center.Y)).ThenBy(c => c.Y).ThenBy(c => c.X)];
+        int x0 = center.X, y0 = center.Y, x1 = center.X, y1 = center.Y;
+        foreach (var c in cells.Concat(Around))
+            (x0, y0, x1, y1) = (Math.Min(x0, c.X), Math.Min(y0, c.Y), Math.Max(x1, c.X), Math.Max(y1, c.Y));
+        Extent = (new CellCoord(x0, y0), new CellCoord(x1, y1));
     }
 
     public int Count => Cells.Length;

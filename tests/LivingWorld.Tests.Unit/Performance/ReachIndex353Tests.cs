@@ -32,6 +32,33 @@ public class ReachIndex353Tests
         AssertSameAsScan(world, clock, hours: 48, expectWaiting: true);
     }
 
+    /// <summary>#525 (custo): as listas de cada célula (todos, fora de prédio, fora do turno) com a posição de cada um guardada: depois de cada hora de chegadas, partidas, trocas de ação e mortes,
+    /// têm exatamente quem a varredura dos vivos diz, uma vez cada um.</summary>
+    [Fact]
+    public void Crowd_lists_of_each_cell_hold_exactly_who_is_there()
+    {
+        var (world, clock) = ScaleScenarioFixture.CreateWorld(42, 300);
+        int crowd = 0;
+        for (int h = 0; h < 60; h++)
+        {
+            clock.Tick(world);
+            if (h % 7 == 3) world.AliveNpcIndex.OnDied(world.AliveNpcIndex.Alive[^1]);
+            if (h % 7 == 5) world.AliveNpcIndex.OnBorn(world.Npcs.Last(n => n.IsAlive && !world.AliveNpcIndex.Alive.Contains(n)));
+            world.AliveNpcIndex.InteriorGroups();
+            foreach (var cell in world.AliveNpcIndex.Alive.GroupBy(n => n.CurrentLocation))
+            {
+                var info = world.AliveNpcIndex.OccupiedInBlock(AliveNpcIndex.BlockOf(cell.Key.X), AliveNpcIndex.BlockOf(cell.Key.Y)).Single(c => c.Cell == cell.Key);
+                Assert.Equal(Ids(cell), Ids(info.Bucket));
+                Assert.Equal(Ids(cell.Where(n => n.Interior is null)), Ids(info.Outside));
+                Assert.Equal(Ids(cell.Where(n => n.Interior is null && AliveNpcIndex.IsOffShift(n.CurrentAction))), Ids(info.OutsideOffShift));
+                crowd = Math.Max(crowd, info.Outside.Count);
+            }
+        }
+        Assert.True(crowd >= 20, $"o teste precisa de uma multidão numa célula ({crowd})");
+
+        static long[] Ids(IEnumerable<LivingWorld.Domain.Population.Npc> people) => [.. people.Select(n => n.Id.Value).Order()];
+    }
+
     /// <summary>#496 (custo): a foto das células de prédio segue a obra que termina com o passar das horas, o lote gravado, a obra concluída na hora e a versão das plantas mexida
     /// por outro mundo (a versão é do processo): a resposta é sempre a da varredura, com o mapa de bits e sem ele (a caixa grande demais).</summary>
     [Theory]
