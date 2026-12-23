@@ -2,6 +2,7 @@ using LivingWorld.Api.Admin;
 using LivingWorld.Api.Authoring;
 using LivingWorld.Api.Conversation;
 using LivingWorld.Api.Cosmos;
+using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.Narrative;
 using LivingWorld.Api.NpcDirectory;
 using LivingWorld.Api.Observation;
@@ -105,6 +106,7 @@ var worldClock = new WorldClock(
 // e nada no processo conseguia trocar de instância em runtime. Troca real acontece em
 // `WorldCreateEndpoints` via `host.Replace`.
 var worldHost = new WorldHost(world, worldClock);
+worldHost.Replaced = sessions.EndAll; // #690: ninguém segue conversando com quem ficou no outro mundo
 
 // SimulationHost fica pronto no DI para pausa/velocidade/avanço e para o gateway realtime —
 // este host ainda não ticka automaticamente (decisão explícita: troca a origem do mundo por
@@ -319,8 +321,13 @@ if (LivingWorld.Api.Naming.TradeNamingService.Proposes(llm.Name))
 }
 app.MapWorldStartEndpoints(packLibrary);
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary);
-app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, restored => new WorldClock(
-    ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink));
+WorldClock ClockFor(WorldState restored) => new(
+    ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink);
+app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
+// #690: linhas do tempo e universos (desligado sem o bloco `Multiverse` no cenário)
+var playerPolicy = new LivingWorld.Api.Players.PlayerAuthPolicy(
+    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
+app.MapMultiverseEndpoints(new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary, ClockFor), worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
@@ -335,8 +342,7 @@ app.MapNpcDirectoryEndpoints(worldHost);
 app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
 // AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
-app.MapPlayerEndpoints(playerGateway, playerTokens, new LivingWorld.Api.Players.PlayerAuthPolicy(
-    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()));
+app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
 app.MapAuthoringEndpoints();
 app.MapWatchlistEndpoints(worldHost);
