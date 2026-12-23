@@ -61,6 +61,9 @@ public class SocietyTrajectoryTests
         public IReadOnlyList<SocietyMilestone> All(City city, IReadOnlyList<WorldYearSample>? series = null) =>
             SocietyTrajectoryQuery.Of(World, city.Id, Log.Events, Engine, series).Value!;
 
+        public WorldYearSample Sample(City city, long tick, double people) => new((int)(tick / Year), tick, new Dictionary<string, double>(),
+            [new CitySample("outra", new Dictionary<string, double> { ["population"] = -1 }), new CitySample(city.Id.ToString(), new Dictionary<string, double> { ["population"] = people })]);
+
         /// <summary>Só o que veio do log: a filha desta história nasce sem evento, e o marco dela tem teste próprio.</summary>
         public IReadOnlyList<SocietyMilestone> Of(City city, IReadOnlyList<WorldYearSample>? series = null) =>
             All(city, series).Where(m => m.EventId is not null).ToList();
@@ -112,6 +115,19 @@ public class SocietyTrajectoryTests
         Assert.Equal((SocietyMilestones.DaughterFounded, (Guid?)s.Daughter.Id.Value), (mother.Kind, mother.OtherCity));
     }
 
+    /// <summary>Na mãe, a fundação que o log não conta tem o antes e o depois como qualquer marco, e é um acontecimento só.</summary>
+    [Fact]
+    public void An_untold_founding_has_its_day_its_count_and_the_indicators_around_it()
+    {
+        var s = new Story();
+        s.World.AddCity(new City(s.World.NextCityId(), ScenarioRunner.DefaultVillageLocation, s.Year + 50, s.Mother.Id, AggregatePopulationPool.Empty));
+
+        var founding = s.All(s.Mother, [s.Sample(s.Mother, s.Year, 30), s.Sample(s.Mother, 2 * s.Year, 24)]).Last();
+
+        Assert.Equal((SocietyMilestones.DaughterFounded, s.Year + 50, s.Year + 50, 1), (founding.Kind, founding.FirstTick, founding.LastTick, founding.Count));
+        Assert.Equal((30, 24), (founding.Before!["population"], founding.After!["population"]));
+    }
+
     /// <summary>O caso real: a filha que `SettlementFoundingSystem` cria sai, hoje, sem evento no log.</summary>
     [Fact]
     public void The_daughter_the_engine_founds_in_silence_has_its_founding()
@@ -160,8 +176,7 @@ public class SocietyTrajectoryTests
     {
         var s = new Story();
         s.Log1(s.Year * 2 + 5, WorldEventKind.Starvation, $"7|fome|{s.Daughter.Id.Value}");
-        WorldYearSample Year(int y, double people) => new(y, y * s.Year, new Dictionary<string, double>(),
-            [new CitySample("outra", new Dictionary<string, double> { ["population"] = -1 }), new CitySample(s.Daughter.Id.ToString(), new Dictionary<string, double> { ["population"] = people })]);
+        WorldYearSample Year(int y, double people) => s.Sample(s.Daughter, y * s.Year, people);
 
         var famine = Assert.Single(s.Of(s.Daughter, [Year(1, 50), Year(2, 40), Year(3, 30), Year(4, 20)]));
         Assert.Equal(40, famine.Before!["population"]);
@@ -276,12 +291,12 @@ public class SocietyTrajectoryTests
         Assert.Equal(aside, WorldSnapshot.VolatileHash(s.World));
     }
 
-    private static Fact Tell(Story s, City? teller, WorldEventKind kind, int hops = 0)
+    private static Fact Tell(Story s, City? teller, WorldEventKind kind, int hops = 0, long tick = 5)
     {
-        var fact = new Fact(s.World.NextFactIdAndAdvance(), 5, kind, [s.Founder.Id], s.Daughter.Id, 0.9, "segredo");
+        var fact = new Fact(s.World.NextFactIdAndAdvance(), tick, kind, [s.Founder.Id], s.Daughter.Id, 0.9, "segredo");
         s.World.AddFact(fact);
         if (teller is not null)
-            CanonSlotManager.Admit(teller, new ReportState(s.World.NextReportIdAndAdvance(), fact.Id, teller.Id, TransmissionMediumType.OralTradition, hops, 0.9, 5, 5), s.World.HistoryRules, 5);
+            CanonSlotManager.Admit(teller, new ReportState(s.World.NextReportIdAndAdvance(), fact.Id, teller.Id, TransmissionMediumType.OralTradition, hops, 0.9, tick, tick), s.World.HistoryRules, tick);
         return fact;
     }
 
@@ -307,6 +322,12 @@ public class SocietyTrajectoryTests
         var tale = Assert.Single(SocietyTaleQuery.Of(s.World, s.Daughter.Id).Value!);
         var belief = HistoryBeliefQuery.BeliefOf(s.World, s.Daughter.Id, fact.Id).Value!;
         Assert.Equal((belief.DistortedTick, belief.DistortedMagnitude), (tale.ToldTick, tale.ToldMagnitude));
+        for (int i = 0; i < 12; i++) Tell(s, s.Daughter, WorldEventKind.Birth, hops: 4, tick: 500 + i * 100);
+        var tales = SocietyTaleQuery.Of(s.World, s.Daughter.Id).Value!;
+        var told = s.World.Facts.ToDictionary(f => HistoryBeliefQuery.BeliefOf(s.World, s.Daughter.Id, f.Id).Value!.ReportId.Value,
+            f => (True: f.Tick, Told: HistoryBeliefQuery.BeliefOf(s.World, s.Daughter.Id, f.Id).Value!.DistortedTick));
+        Assert.All(tales, t => Assert.Equal(told[t.ReportId].Told, t.ToldTick));
+        Assert.Contains(tales, t => told[t.ReportId].True != t.ToldTick); // o povo erra a data, e é a errada que a cidade conta
         Assert.Equal(["Kind", "ReportId", "ToldMagnitude", "ToldTick"], typeof(SocietyTale).GetProperties().Select(p => p.Name).Order());
     }
 
@@ -320,6 +341,10 @@ public class SocietyTrajectoryTests
         var granddaughter = new City(s.World.NextCityId(), ScenarioRunner.DefaultVillageLocation, 9, s.Daughter.Id, AggregatePopulationPool.Empty);
         s.World.AddCity(granddaughter);
         s.World.Npcs[1].JoinCity(granddaughter.Id);
+        var copied = new TechnologyVector([5, 3]); // nasceu aqui, e a mãe a pegou por outro caminho, não pela fusão
+        s.World.AddTechnology(new Technology(s.Founder.Culture, "ferramenta", copied, 5, s.Daughter.Id, null, [s.Daughter.Id, s.Mother.Id]));
+        long absorbed = s.Log1(40, WorldEventKind.CityMerged, $"{Guid.NewGuid()}|{s.Mother.Id.Value}");
+        s.Log1(40, WorldEventKind.TechnologyAdopted, $"{s.Mother.Id.Value}|{s.Founder.Culture.Id}|{copied.Key}", absorbed);
         Assert.Null(SocietyLegacyQuery.Of(s.World, s.Daughter.Id, s.Log.Events, Engine).Value); // viva: sem legado
 
         s.World.MergeCityInto(s.Daughter, s.Mother);
@@ -330,8 +355,9 @@ public class SocietyTrajectoryTests
         Assert.Equal((s.Mother.Id.Value, 50L), (legacy.Heir!.Value, legacy.EndedAtTick!.Value));
         var daughter = Assert.Single(legacy.Daughters);
         Assert.Equal((granddaughter.Id.Value, granddaughter.Id.Value), (daughter.City, daughter.LivesOnIn!.Value));
-        var tech = Assert.Single(legacy.Technologies);
-        Assert.True(tech.FromHere && tech.PassedToHeir);
+        Assert.Equal([(vector.Key, true), (copied.Key, false)], legacy.Technologies.Select(t => (t.Key, t.PassedToHeir)));
+        var tech = legacy.Technologies[0];
+        Assert.True(tech.FromHere);
         Assert.Equal([s.Mother.Id.Value], tech.UsedBy);
         Assert.Equal(0, s.Founder.Id.Value);
         Assert.Equal(1, legacy.FounderDescendants);
