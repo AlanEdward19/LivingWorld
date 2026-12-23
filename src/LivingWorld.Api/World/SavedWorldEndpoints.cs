@@ -28,7 +28,11 @@ public static class SavedWorldEndpoints
             if (!WorldCreation.MayStart(startRunning, http, config, out var access))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             bool fromDisk = worldId != library.CurrentId; // o mundo aberto agora segue em memória, com quem já o joga
-            if (!library.Load(worldId, host, simulation, clockFor)) return Results.NotFound();
+            try
+            {
+                if (!library.Load(worldId, host, simulation, clockFor)) return Results.NotFound();
+            }
+            catch (WorldBusyException busy) { return Results.Conflict(new { error = busy.Message }); } // #690
             if (fromDisk) players.ReleaseBodiesOnOpen(); // #542 (AD-382): o corpo conduzido que o save trouxe sai pela regra da saída
             if (access is not null) WorldCreation.Start(access, simulation, host, audit);
             return Results.Ok();

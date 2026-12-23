@@ -2,13 +2,14 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Simulation.Core;
+using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Infrastructure.Repositories;
 
 /// <summary>Implementação EF Core de <see cref="IWorldRepository"/>. Nenhum recurso
 /// exclusivo de SQLite entra no mapeamento — trocar de provider é trocar a
 /// connection string do <see cref="WorldDbContext"/>.</summary>
-public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTickZero = true) : IWorldRepository
+public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTickZero = true) : IBranchRepository
 {
     public void SaveSnapshotWithEvents(
         BranchId branch, long tick, string json, string canonicalHash, string volatileHash,
@@ -65,7 +66,10 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         // O tipo é gravado como índice do pool na ordem de gravação e lido na ordem (tick, sequência): se um lote traz eventos
         // fora de ordem de tick, gravar na ordem de emissão faz a leitura atribuir índices a tipos errados. Ordenar por tick
         // (estável) antes de gravar mantém as duas ordens iguais.
+        // #690: o mesmo tick pode receber um segundo lote (salvar, agir com o mundo parado e salvar de novo): a sequência continua
         var sequenceByTick = new Dictionary<long, int>();
+        if (events.Count > 0 && context.EventLog.Where(l => l.BranchId == branch.Value).Max(l => (long?)l.Tick) is { } lastTick)
+            sequenceByTick[lastTick] = context.EventLog.Where(l => l.BranchId == branch.Value && l.Tick == lastTick).Max(l => l.Sequence) + 1;
         foreach (var evt in events.OrderBy(e => e.Tick))
         {
             int sequence = sequenceByTick.GetValueOrDefault(evt.Tick);
@@ -86,13 +90,39 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
 
         // Uma chamada a SaveChanges = uma transação (rules/database-entities.md).
         context.SaveChanges();
+        context.ChangeTracker.Clear(); // #690: o contexto vive o processo inteiro; rastreado, cada bloco gravado ficava em memória
+    }
+
+    public IReadOnlyList<long> SnapshotTicks(BranchId branch) =>
+        context.Snapshots.Where(s => s.BranchId == branch.Value).OrderBy(s => s.Tick).Select(s => s.Tick).ToList();
+
+    public IReadOnlyList<(long Tick, long? BaseTick)> SnapshotIndex(BranchId branch) =>
+        [.. context.Snapshots.Where(s => s.BranchId == branch.Value).OrderBy(s => s.Tick).Select(s => new { s.Tick, s.BaseTick }).AsEnumerable().Select(s => (s.Tick, s.BaseTick))];
+
+    public void DeleteSnapshots(BranchId branch, IReadOnlyList<long> ticks)
+    {
+        foreach (var some in ticks.Chunk(200)) context.Snapshots.Where(s => s.BranchId == branch.Value && some.Contains(s.Tick)).ExecuteDelete();
+    }
+
+    public long? LatestTick(BranchId branch) =>
+        context.Snapshots.Where(s => s.BranchId == branch.Value).Max(s => (long?)s.Tick);
+
+    public long SnapshotBytes(BranchId branch) =>
+        context.Snapshots.Where(s => s.BranchId == branch.Value).Sum(s => (long)(s.Binary == null ? 0 : s.Binary.Length) + s.Json.Length);
+
+    public void DeleteBranch(BranchId branch)
+    {
+        if (branch == BranchId.Root) throw new InvalidOperationException("a raiz não é um ramo apagável: apague o mundo");
+        context.Snapshots.Where(s => s.BranchId == branch.Value).ExecuteDelete();
+        context.EventLog.Where(l => l.BranchId == branch.Value).ExecuteDelete();
+        context.ChangeTracker.Clear();
     }
 
     public WorldSnapshotRecord? LoadLatestSnapshot(BranchId branch) =>
-        VersionedQuery.Latest(context.Snapshots, s => s.BranchId == branch.Value, s => s.Tick);
+        VersionedQuery.Latest(context.Snapshots.AsNoTracking(), s => s.BranchId == branch.Value, s => s.Tick);
 
     public WorldSnapshotRecord? LoadSnapshotAt(BranchId branch, long tick) =>
-        VersionedQuery.Exact(context.Snapshots, s => s.BranchId == branch.Value && s.Tick == tick);
+        VersionedQuery.Exact(context.Snapshots.AsNoTracking(), s => s.BranchId == branch.Value && s.Tick == tick);
 
     public IReadOnlyList<EventLogRecord> LoadEvents(BranchId branch)
     {

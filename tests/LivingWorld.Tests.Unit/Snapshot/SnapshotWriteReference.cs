@@ -62,6 +62,7 @@ internal static class SnapshotWriteReference
             public string[] Fields = [];
             public List<long> Order = [];
             public Dictionary<long, ulong[]?> ById = [];
+            public Dictionary<long, ulong> Whole = []; // #690: fora do formato, a impressão da entidade inteira
         }
 
         public Dictionary<string, EntityPrints> Entities { get; } = [];
@@ -80,7 +81,7 @@ internal static class SnapshotWriteReference
                     {
                         prints.Order.Add(id);
                         var entry = array[at]!.AsObject();
-                        if (entry.Count != prints.Fields.Length) { prints.ById[id] = null; continue; }
+                        if (entry.Count != prints.Fields.Length) { prints.ById[id] = null; prints.Whole[id] = Print(entry); continue; }
                         var fields = new ulong[entry.Count];
                         int f = 0;
                         bool same = true;
@@ -91,6 +92,7 @@ internal static class SnapshotWriteReference
                         }
 
                         prints.ById[id] = same ? fields : null;
+                        if (!same) prints.Whole[id] = Print(entry);
                     }
 
                     result.Entities[name] = prints;
@@ -160,6 +162,7 @@ internal static class SnapshotWriteReference
                         && entry.Select(kv => kv.Key).SequenceEqual(be.Fields);
                     if (!sameShape)
                     {
+                        if (prints is null && be.Whole.TryGetValue(id, out ulong print) && print == Print(entry)) continue; // #690: igual à base
                         // Forma diferente da base: a entidade vai inteira e substitui a anterior (um campo pode ter sumido).
                         var whole = new JsonObject { ["$full"] = true };
                         foreach (var (field, child) in entry) whole[field] = child?.DeepClone();
