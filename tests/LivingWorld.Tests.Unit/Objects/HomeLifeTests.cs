@@ -118,10 +118,10 @@ public class HomeLifeTests
 
         var bad = ScenarioLoaderV2.LoadWorld(JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!.AsObject().Also(r =>
         {
-            r["Needs"] = new JsonArray(new JsonObject { ["id"] = "hygiene", ["name"] = "X", ["start"] = 500, ["decayPerHour"] = 1, ["urgentBelow"] = 10 });
+            r["Needs"]!.AsArray().Add(new JsonObject { ["id"] = "hygiene", ["name"] = "X", ["start"] = 500, ["decayPerHour"] = 1, ["urgentBelow"] = 10 });
         }).ToJsonString());
         Assert.False(bad.IsSuccess);
-        Assert.Contains("Needs[0].start", bad.Error);
+        Assert.Contains("Needs[4].start", bad.Error);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class HomeLifeTests
         {
             var needs = JsonNode.Parse(File.ReadAllText(Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Needs"]!.DeepClone().AsArray();
             foreach (var need in needs) need!.AsObject().Remove("water");
-            root["Needs"] = needs;
+            LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithNeeds(root, needs);
         });
         var marina = Marina(world);
         double start = Hygiene(world, marina);

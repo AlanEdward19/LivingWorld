@@ -79,7 +79,7 @@ public class BladderWater301Tests
             var bladder = catalog["Needs"]!.AsArray().First(n => n!["id"]!.ToString() == "bladder")!.AsObject();
             bladder.Remove("water");
             bladder["decayPerHour"] = 5.5;
-            root["Needs"] = catalog["Needs"]!.DeepClone();
+            SandboxFixtures.WithNeeds(root, catalog["Needs"]!.AsArray());
         });
 
         Assert.True(t.Mean < 3.6, $"com a taxa fixa de antes, {t.Mean:F1} idas por dia"); // é a água no dado que leva a pessoa ao vaso no ritmo real
