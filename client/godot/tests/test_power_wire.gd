@@ -69,6 +69,7 @@ func test_without_the_block_nothing_is_born() -> void:
 		app.world_view.npcs.apply_observable(id)
 		eq(app.power_layer != null, air != null, "o desenho do voo só nasce quando alguém sai do chão")
 	check(node.power != null, "e o corpo dele sobe (D8)")
+	check(app.world_view.npcs.powers_on, "o diretor liga o renderizador: quem voa é desenhado no alto")
 	PowerWire.detach(app)
 	eq(app.power_layer, null, "sai com o mundo")
 	app.free()

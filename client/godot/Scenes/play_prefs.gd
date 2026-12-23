@@ -18,6 +18,7 @@ const ACTIONS: Array[Array] = [
 	["free_will", "Livre-arbítrio", KEY_U], ["chat", "Conversar depois do papo", KEY_T],
 	["power", "Usar poder (segure + número)", KEY_X], ["charge", "Carregar energia (segurar)", KEY_H], # #692: só valem com poder no corpo
 	["forms", "Roda de formas (segurar)", KEY_N], ["descend", "Descer no voo (segurar)", KEY_Y],
+	["mind", "Entrar na mente de quem possui", KEY_M], # #207
 ]
 const LATER: Array[String] = ["power", "charge", "forms", "descend"] ## ações que chegaram depois de haver teclas guardadas: cedem a delas
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.

@@ -30,6 +30,7 @@ const Ground := preload("res://Store/city_ground.gd")
 const Roads := preload("res://Store/road_book.gd")
 const ScopeDelta := preload("res://Store/scope_delta.gd")
 const Works := preload("res://Store/work_book.gd")
+const Burst := preload("res://Store/delta_burst.gd")
 
 var kind := ""
 var terrain_rev := 0 ## #249: sobe quando o terreno ou os rios mudam de verdade (o desenho do chão só refaz nesse caso)
@@ -55,6 +56,7 @@ var leavings: Dictionary = {} ## id -> espólio no chão
 var objects: Dictionary = {} ## id -> peça inventada
 var works: Dictionary = {} ## AD-193: id da obra -> obra em andamento (Works.parse), só no escopo Cidade
 var climate: Dictionary = {} ## estação e clima do escopo (Parse.climate); vazio = não modelado
+var burst := Burst.new() ## #838: numa fatia de deltas, junta os avisos: cada pessoa e cada camada redesenha uma vez
 var last_tick := -1 ## tick do último snapshot ou delta aplicado (AD-172: processos rest/food avançam sozinhos)
 var climate_regions: Array = [] ## camada Climate do mundo (Parse.climate_regions): [{region, cell, temperature, drought, weather}]
 
@@ -427,6 +429,7 @@ static func _work_view(raw: Variant) -> Dictionary:
 
 
 func apply_delta(envelope: Dictionary) -> void:
+	burst.before(self, envelope.payload)
 	var delta: Dictionary = envelope.payload
 	if delta.has("entered"): # delta de interior
 		_apply_interior_delta(delta)
@@ -451,9 +454,7 @@ func apply_delta(envelope: Dictionary) -> void:
 		npcs[id] = _npc(id, cell, action, city_id, look, visual.get("relocationDestination"))
 		var observed := _observe(npcs[id], visual, previous)
 		upserted[id] = true
-		npc_changed.emit(id, from_cell, cell, action)
-		if observed:
-			npc_observed.emit(id)
+		burst.npc(self, id, from_cell, cell, action, observed)
 	FrameCost.add("npc_upserts", started)
 	# `moved` é a projeção de compatibilidade (só posição): vale para quem não veio inteiro em npcUpserts
 	for entry in delta.get("moved", []):
@@ -466,12 +467,13 @@ func apply_delta(envelope: Dictionary) -> void:
 			continue
 		known.cell = cell_of(entry.location)
 		if known.cell != from_cell:
-			npc_changed.emit(id, from_cell, known.cell, int(known.action))
+			burst.npc(self, id, from_cell, known.cell, int(known.action), false)
 	for removed in delta.get("npcRemoved", []):
 		var id: int = id_of(removed)
 		if upserted.has(id):
 			continue
 		if npcs.erase(id):
+			burst.forget_npc(id)
 			npc_removed.emit(id)
 	var changed_buildings: Array = []
 	var work_only: Array = []
@@ -500,9 +502,9 @@ func apply_delta(envelope: Dictionary) -> void:
 			pending_footprints.erase(id)
 		changed_buildings.append(id)
 	if not changed_buildings.is_empty():
-		buildings_changed.emit(changed_buildings)
+		burst.tell(self, &"buildings_changed", changed_buildings)
 	if not work_only.is_empty():
-		works_changed.emit(work_only)
+		burst.tell(self, &"works_changed", work_only)
 	for removed in delta.get("buildingRemoved", []):
 		var id: int = id_of(removed)
 		if buildings.erase(id):
@@ -524,7 +526,7 @@ func apply_delta(envelope: Dictionary) -> void:
 	if tick_now >= 0:
 		last_tick = tick_now
 	if processes_touched:
-		processes_changed.emit()
+		burst.tell(self, &"processes_changed")
 	started = Time.get_ticks_usec()
 	ScopeDelta.apply_observable(self, delta)
 	FrameCost.add("observable", started)
@@ -536,8 +538,9 @@ func apply_delta(envelope: Dictionary) -> void:
 		for update in delta.indicators:
 			if update.get("key") != null and update.get("value") != null:
 				city.indicators[String(update.key)] = float(update.value)
-		indicators_changed.emit()
+		burst.tell(self, &"indicators_changed")
 	if not delta.get("events", []).is_empty():
+		burst.flush(self) # o acontecimento aponta para gente e prédio que já têm de estar na cena
 		events_arrived.emit(delta.events)
 	if not _list(delta, "cityUpserts").is_empty() or not _list(delta, "cityRemoved").is_empty():
 		for upsert in _list(delta, "cityUpserts"):
@@ -550,7 +553,7 @@ func apply_delta(envelope: Dictionary) -> void:
 			}
 		for removed in _list(delta, "cityRemoved"):
 			cities.erase(id_of(removed))
-		cities_changed.emit()
+		burst.tell(self, &"cities_changed")
 
 
 ## O prédio que chegou é o mesmo de antes tirando a obra (o canteiro reenviado só porque a obra andou).
@@ -580,4 +583,4 @@ func _apply_interior_delta(delta: Dictionary) -> void:
 		interior["lights"] = delta.lights
 	if delta.get("inUse") is Array: # #306: as peças em uso, quando o conjunto mudou (vazio = ninguém usa mais nada)
 		interior["inUse"] = delta.inUse
-	interior_changed.emit()
+	burst.tell(self, &"interior_changed")

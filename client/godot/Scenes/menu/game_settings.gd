@@ -6,6 +6,7 @@ extends RefCounted
 ## tamanho das legendas). Tudo vale na hora (`apply`) e volta igual ao reabrir o jogo.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const Music := preload("res://Scenes/music.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
 const DEFAULT_PATH := "user://settings.cfg"
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3, 1.5]
@@ -33,6 +34,7 @@ var path := DEFAULT_PATH ## os testes apontam para um arquivo próprio
 var ui_scale := 1.0
 var volume := 0.5 ## 0..1 (dono: estava alto demais)
 var sfx_volume := 0.6 ## 0..1: efeitos do jogo (passos, golpes, portas), no barramento SFX (#232)
+var music_volume := 0.6 ## 0..1: a música do jogo, no barramento Music (#540)
 var shake := true ## tremor leve da câmera no golpe e no pouso forte (#232)
 var reduce_flash := false ## #692: efeitos de poder sem clarão, sem tremor e sem empurrão de câmera
 var fullscreen := false
@@ -65,6 +67,7 @@ static func load_from(p_path: String = ""):
 		return settings
 	settings.ui_scale = clampf(float(file.get_value("view", "ui_scale", 1.0)), 0.75, 1.6)
 	settings.volume = clampf(float(file.get_value("sound", "volume", 0.5)), 0.0, 1.0)
+	settings.music_volume = clampf(float(file.get_value("sound", "music_volume", 0.6)), 0.0, 1.0)
 	settings.sfx_volume = clampf(float(file.get_value("sound", "sfx_volume", 0.6)), 0.0, 1.0)
 	settings.shake = bool(file.get_value("view", "shake", true))
 	settings.reduce_flash = bool(file.get_value("view", "reduce_flash", false))
@@ -96,6 +99,7 @@ func save() -> void:
 	file.set_value("view", "vsync", vsync)
 	file.set_value("sound", "volume", volume)
 	file.set_value("sound", "sfx_volume", sfx_volume)
+	file.set_value("sound", "music_volume", music_volume)
 	file.set_value("view", "shake", shake)
 	file.set_value("view", "reduce_flash", reduce_flash)
 	file.set_value("general", "language", language)
@@ -151,6 +155,9 @@ func apply(tree: SceneTree) -> void:
 	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_mute(bus, volume <= 0.001)
 	apply_sfx()
+	var music := Music.ensure_bus() # #540
+	AudioServer.set_bus_volume_db(music, linear_to_db(maxf(music_volume, 0.0001)))
+	AudioServer.set_bus_mute(music, music_volume <= 0.001)
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
