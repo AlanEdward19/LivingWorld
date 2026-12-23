@@ -12,20 +12,24 @@ lama, seca ou luz lê esse estado (`Climate/WeatherNow`); nada é só visual.
 
 ## O tempo do dia (por região; `WeatherLedger` no snapshot e no hash)
 
-A região do mapa gerado tem lado em metros (`WorldScale.RegionMeters` = 12 m, 8 células; AD-346); o cenário autorado diz o seu `RegionSize`.
+A região do mapa gerado tem lado em metros (`WorldScale.RegionMeters` = 12 m, 8 células; AD-346); o cenário autorado diz o seu `RegionSize`
+(o sandbox: 24, o bairro inteiro num tempo só, #341). **Dentro de um prédio** o tempo que o corpo sente é o da soleira da porta, igual em todo
+cômodo e andar (`WeatherNow.FeltCell`), mais o abrigo (`indoorC` no frio, `indoorDropC` no calor); na rua, o da célula.
 - **Estação suave**: média, amplitude, dias de chuva, chuva e vento do mês interpolados entre os meios dos meses. Hemisfério sul
-  (latitude < 0) desloca seis meses. A climatologia vale na célula da primeira cidade; as outras ficam acima ou abaixo pela
+  (latitude < 0) desloca seis meses, também a regra que fixa mês: lavoura, ano da safra, cria e doença leem `WorldState.SeasonDate()`. A climatologia vale na célula da primeira cidade; as outras ficam acima ou abaixo pela
   diferença de base (bioma/altitude) × 0,325 (`CellOffsetScale`: 6,5 °C/km com a unidade de altitude tomada como 50 m).
 - **Temperatura**: anomalia AR(1) diária (persistência 0,8; DP do mês) com parte comum às regiões (85%); mínima e máxima pela
   amplitude (menor em dia de chuva); curva do dia com mínima às 5 h e máxima às 15 h (`TemperatureAt`); sensação com vento e chuva.
 - **Chuva em frentes**: cadeia de Markov (P(chuva|chuva) 0,65), intensidade exponencial com a média do mês; **neve** com média ≤ 1 °C;
-  **geada** com mínima < 0; **tempestade** ≥ 15 mm (vento ≥ 14 m/s); **granizo** em tempestade ≥ 20 mm com média ≥ 12 °C.
+  **geada** com mínima < 0; **tempestade** ≥ 15 mm (vento ≥ 14 m/s); **granizo** com chuva comum (sem a do furacão) ≥ 20 mm e média ≥ 12 °C.
 - **Chão**: neve acumula e derrete (4 mm/°C-dia); terra molhada (‰) sobe com chuva e degelo e seca com o calor; congelada ou sob
   neve não seca. Faixas: molhado ≥150, lama ≥400, lamaçal ≥750. **Seca**: média móvel de 60 dias da chuva < 50% da normal.
 - **Regime do ano**: em janeiro um AR(1) anual (persistência 0,7; parte comum do clima) muda a frequência de chuva (±15%/DP) e a
-  temperatura (−0,4 °C/DP): anos chuvosos e frios em série. **Fator de safra** (1º de julho) = índice da estação jan–jun (primavera
+  temperatura (−0,4 °C/DP): anos chuvosos e frios em série. **Fator de safra** (1º de julho; janeiro no sul) = índice da estação jan–jun (primavera
   chuvosa ou muito seca, primavera fria, geada tardia, inverno que congela a semente sem neve), padronizado para média 1000 e DP 200,
   cauda de baixo encolhida pela metade (o pior ano tira 40–50%, não 75%): medido 1001 ± 196, autocorrelação 0,23, 2,1% < 600.
+- **Clima do planeta (#311, #312)**: com `Planet.Atmosphere`, as listas do mês, o vento e a safra normal saem do lugar da cidade no globo
+  ([planet-atmosphere.md](planet-atmosphere.md)); a lista escrita no cenário vence. O furacão que passa traz chuva e vento.
 - **Luz e estação do planeta (#309)**: horas de sol pela latitude e o dia do ano, da astronomia do planeta (Oxford: 7,6 h em
   dezembro, 16,4 h em junho); a amplitude da estação da climatologia escala com o eixo. Ver [planet-astronomy.md](planet-astronomy.md).
 - **Vento com direção (AD-189)**: de onde vem (graus do norte; norte = −y do mapa), streams próprios (`weather-wind`): a direção de

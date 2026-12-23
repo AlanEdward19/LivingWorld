@@ -34,6 +34,9 @@ public sealed record InitialWorkplace(
     /// <summary>#258: para onde a porta do prédio olha quando o cenário o põe na célula pedida (0, 90, 180 ou 270 graus); sem isso, a planta de sempre (0). Vale só
     /// se a célula pedida está livre; senão o prédio vai para um lote de frente para a rua, como antes.</summary>
     public int Orientation { get; init; }
+
+    /// <summary>#349: o lugar não tem prédio no mapa (a feira na rua, a loja fora do recorte do bairro); X e Y são o ponto do mapa por onde se vai a ele.</summary>
+    public bool NoBuilding { get; init; }
 }
 
 /// <summary>Carrega <see cref="EconomyRules"/>/<see cref="EconomyCatalog"/>/<see
@@ -264,9 +267,15 @@ public static class EconomyScenarioLoader
         if (wp["Orientation"] is not null && (!TryGetInt(wp, "Orientation", out orientation) || orientation is not (0 or 90 or 180 or 270)))
             return Result<InitialWorkplace>.Fail("Workplaces[].Orientation: 0, 90, 180 ou 270");
 
+        bool noBuilding = false;
+        if (wp["NoBuilding"] is not null && !TryGetBool(wp, "NoBuilding", out noBuilding))
+            return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: verdadeiro ou falso");
+        if (noBuilding && maxVacancies != 0)
+            return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: exige MaxVacancies 0 (sem prédio não há posto onde trabalhar)");
+
         return Result<InitialWorkplace>.Ok(new InitialWorkplace(
             new LocationType(locationTypeId), new CellCoord(x, y), maxVacancies, stock, new Money(treasury), prices)
-        { Owner = owner, Orientation = orientation });
+        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding });
     }
 
     private static Result<IReadOnlyList<InitialWorkplace>> ParseWorkplaces(JsonObject root)

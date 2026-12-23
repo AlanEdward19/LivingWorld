@@ -53,8 +53,66 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
+    }
+
+    /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
+    /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
+    /// <c>-none</c> declara o mesmo dado sem ninguém com poder.</summary>
+    private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
+
+    private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers()
+    {
+        if (Powers is not { } mode) return null;
+        bool real = mode.StartsWith("realtime", StringComparison.Ordinal);
+        string blocks = real
+            ? """
+              , "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1 },
+              "Forms": [{ "Id": "alta", "Effects": ["attribute.strength:3"], "Scale": 1.5, "DrainPerSecond": 0.01, "Loss": ["asleep", "weakness"], "Learn": ["training:5"] }],
+              "Cast": { "DurationMs": 500, "CooldownMs": 2000 }
+              """ : "";
+        string origins = real
+            ? """
+              , "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 30, "DosePerHour": 1 }],
+              "Exposures": [{ "Type": "brasa", "Threshold": 1000, "Powers": ["medido"], "DecayPerDay": 10 }] }
+              """ : "";
+        string effects = real ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"";
+        string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
+        var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
+            { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",
+              "Effects": [{{effects}}], "Costs": [], "IntrinsicVulnerabilities": ["brasa"], "Manifestations": ["brilho"]{{blocks}} }],
+              "CulturalResponses": [{ "CultureId": 1, "Manifestation": "brilho", "Response": "costume"{{reaction}} }]{{origins}} } }
+            """);
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        return loaded.Value;
+    }
+
+    private static void GrantPowers(WorldState world)
+    {
+        if (Powers is null || Powers.EndsWith("-none", StringComparison.Ordinal)) return;
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
+        foreach (var npc in world.Npcs.Where((_, i) => i % 20 == 0).ToList())
+            Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "medido").IsSuccess);
+    }
+
+    /// <summary>LW_MEASURE_PLANET=1 (#311): o mesmo clima da cidade, com as tempestades do planeta passando por ela: o custo no tick da
+    /// atmosfera e do oceano. A geração fica fora da medida (roda ao carregar).</summary>
+    private static LivingWorld.Domain.Climate.ClimateRules? MeasuredClimate(ulong seed)
+    {
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_PLANET") != "1") return null;
+        var planet = LivingWorld.Domain.Astronomy.PlanetRules.Earth with
+        {
+            Tectonics = LivingWorld.Domain.Tectonics.TectonicsRules.Earth,
+            Atmosphere = LivingWorld.Domain.Atmosphere.AtmosphereRules.Earth,
+            Ocean = LivingWorld.Domain.Ocean.OceanRules.Earth,
+        };
+        var climate = LivingWorld.Domain.Climate.ClimateRules.Default;
+        var derived = LivingWorld.Simulation.Climate.CityClimatology.Apply(climate with { Weather = climate.Weather! with { Planet = planet } }, seed,
+            ScenarioRunner.DefaultCalendar, null);
+        return climate with { Weather = climate.Weather! with { Planet = planet, Site = derived.Weather!.Site! with { SeasonsFromPlanet = false } } };
     }
 
     /// <summary>LW_MEASURE_POP muda a população da medida de escala (padrão 1000); LW_MEASURE_SCALE_ONLY=1 pula vila e mundo ao vivo.</summary>
@@ -69,8 +127,9 @@ public class MeasureHarness
         int population = Population;
         for (int run = 0; run < 3; run++)
         {
-            var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population, objectCatalog: MeasuredCatalog());
+            var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population, objectCatalog: MeasuredCatalog(), climateRules: MeasuredClimate(42), extraordinary: MeasuredPowers());
             MaybeBrain(world);
+            GrantPowers(world);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long alive = 0, before = GC.GetTotalAllocatedBytes(true);
             var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime; // AD-160b: CPU do processo, menos sensível à máquina cheia

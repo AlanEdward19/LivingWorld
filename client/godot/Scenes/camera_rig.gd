@@ -135,6 +135,8 @@ var _ots := 0.0
 var _v_ots := 0.0
 var _arm_hold := 0.0
 var _run_fov := 0.0
+var fx_fov := 0.0 ## #692: o empurrão do campo de visão dos efeitos de poder (graus; 0 sem efeito)
+var fx_lifts := false ## #692: há alguém com poder à vista: só então se olha se o corpo seguido voa
 var _blend_t := 1.0
 var _blend_dur := BLEND_S
 var _blend_k := 1.0 ## #655: o encurtar do último quadro da transição (`blend_reach`)
@@ -244,7 +246,7 @@ func _apply() -> void:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
 		camera.rotation = Vector3.ZERO
-	camera.fov = BASE_FOV + _run_fov + _indoor_fov
+	camera.fov = BASE_FOV + _run_fov + _indoor_fov + fx_fov
 	_last_xf = _world_xf()
 	_has_xf = true
 	if _blend_t < 1.0:
@@ -828,6 +830,8 @@ func _process(delta: float) -> void:
 	if following != null and is_instance_valid(following):
 		# no modo do jogador a câmera cola no corpo (o corpo já anda suave pela previsão); na isométrica, segue devagar
 		var aim: Vector3 = following.position
+		if fx_lifts and following.get("power") != null: # #692: quem voa leva a câmera junto
+			aim.y += following.power.lift * following.scale.y
 		if scene_framing and framing_with != null and is_instance_valid(framing_with) and framing_with != following:
 			aim = aim.lerp(framing_with.position, 0.5) # #246: os dois corpos da interação no quadro
 		target = aim if mode != ISO else target.lerp(aim, clampf(delta * 6.0, 0.0, 1.0))
@@ -960,6 +964,8 @@ func _spring_arm(delta: float) -> void:
 	var spot := head + (third_offset() + _slide) * _reach
 	_hop = _past_walls(spot, body_center, boxes) if (_entering > 0.0 or _trans > 0.0) and not was_snap else Vector3.ZERO
 	var seen := covering(spot + _hop, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
+	if not was_snap:
+		_keep_through(seen, delta)
 	if seen != _see_through:
 		_see_through = seen
 		see_through.emit(seen)
@@ -1583,6 +1589,24 @@ static func clear_of_walls(eye: Vector3, head: Vector3, boxes: Array) -> Vector3
 				else:
 					at[thin] = high if head[thin] >= wall.get_center()[thin] else low
 	return at
+
+
+## #641: o prédio que deixou de tapar segue na conta por SEE_HOLD_S (mais que o CUT_HOLD_S das peças dele): o recorte não pisca na quina.
+const SEE_HOLD_S := 0.8
+var _see_left := {} ## id -> segundos que ainda fica
+
+
+func _keep_through(seen: Dictionary, delta: float) -> void:
+	for id in _see_through:
+		if seen.has(id):
+			_see_left.erase(id)
+			continue
+		var left: float = _see_left.get(id, SEE_HOLD_S) - delta
+		if left > 0.0:
+			_see_left[id] = left
+			seen[id] = true
+		else:
+			_see_left.erase(id)
 
 
 ## Prédios cujas caixas cortam a linha da câmera ao corpo (ids, para a translucidez).

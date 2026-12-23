@@ -34,7 +34,7 @@ public class DecisionTraceTests
         demandBaselinePerNpc: new Dictionary<int, double>()).Value!;
 
     private static DecisionContext HungryCtx(
-        IReadOnlyList<string>? beliefs = null,
+        IReadOnlyList<Knowledge>? beliefs = null,
         HouseholdSnapshot? household = null) =>
         new(
             new NpcId(1),
@@ -52,7 +52,7 @@ public class DecisionTraceTests
     [Fact]
     public void SelectByUtility_trace_exposes_top_factors_and_alternatives()
     {
-        var ctx = HungryCtx(beliefs: ["the market has food stock today"]);
+        var ctx = HungryCtx(beliefs: [new Knowledge(KnowledgeKind.Scarcity)]);
         var decision = BehaviorDecisionSystem.SelectByUtility(
             ctx, UrgentRules(), EnabledEconomy(), continuityAction: null,
             wakeReason: WakeReason.UrgentNeed, previousIntent: ActionType.Work);

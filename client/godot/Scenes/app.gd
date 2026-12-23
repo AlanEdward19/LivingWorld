@@ -4,6 +4,7 @@ extends Node
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
 const NpcLook := preload("res://Scenes/npc_look.gd")
+const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
@@ -19,6 +20,7 @@ const ScopeObserver := preload("res://Contract/scope_observer.gd")
 const Store := preload("res://Store/world_store.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
+const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
 const DevSteps := preload("res://Scenes/dev_steps.gd")
@@ -61,6 +63,7 @@ var minimap
 var toasts
 var sky_life
 var ambience
+var _soundscape_clock := 0.0
 var catalog = AssetCatalog.load_default()
 var clock_panel
 var list_panel
@@ -69,6 +72,7 @@ var npc_panel
 var city_panel
 var brain_panel
 var conversation
+var mind ## #207: a janela da mente possuída
 var narrative
 var player_hud
 var feedback ## #232: sons, poeira e números do retorno de ação
@@ -105,6 +109,7 @@ var tooltip: PanelContainer
 var tooltip_label: Label
 var hover_text := ""
 var selected_npc := -1
+var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
@@ -179,6 +184,9 @@ func start_clock_on_entry() -> void:
 		toasts.push("O mundo está parado. " + AppUi.LauncherText.no_admin())
 
 
+var early_world: Dictionary = {} ## #575: o pedido do retrato do mundo que o título já fez (`CursorStream.ask`), ou {}
+
+
 ## `p_transport`: HttpTransport em produção, FakeTransport nos testes.
 func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callable()) -> void:
 	_starts += 1
@@ -202,6 +210,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 		stream.sleeper = sleeper
 	stream.snapshot_received.connect(_on_snapshot)
 	stream.delta_applied.connect(_on_delta)
+	stream.burst.connect(_on_burst)
 	store.interior_changed.connect(session.on_interior_changed)
 	store.events_arrived.connect(_on_events)
 	stream.connection_changed.connect(session.on_connection)
@@ -211,7 +220,11 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	stream.scope_gone.connect(session.on_scope_gone)
 	# #563: o snapshot do mundo (o maior pedido da entrada) começa a baixar já, numa thread, enquanto a cena e a interface são
 	# montadas (#536: em vários quadros, atrás da tela de entrada) e o catálogo, o calendário com o relógio e a identidade do mundo chegam
-	stream.prefetch("World")
+	if early_world.is_empty():
+		stream.prefetch("World")
+	else: # #575: o título já o pediu (o fundo é a vila do Continuar)
+		stream.adopt("World", "", early_world)
+		early_world = {}
 	set_process(false) # #536: o jogo nasce em vários quadros; o quadro do app só roda com a interface inteira
 	set_process_unhandled_input(false)
 	AppUi.cover(self)
@@ -235,6 +248,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 		interior_stream.sleeper = sleeper
 	interior_stream.snapshot_received.connect(_on_snapshot)
 	interior_stream.delta_applied.connect(_on_delta)
+	interior_stream.burst.connect(_on_burst)
 	interior_stream.contract_error.connect(_on_contract_error)
 	interior_stream.scope_gone.connect(session.on_scope_gone)
 	road_sync = RoadSync.new()
@@ -245,7 +259,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	_world_named = false
 	if resume_body:
 		_resume_early() # #563: o corpo lembrado volta enquanto o mundo baixa (sem esperar): começa assim que o nome do mundo chega
-	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine)])
+	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), PowerWire.load_into.bind(self, mine)])
 	if mine != _starts:
 		return
 	mark_entry("info")
@@ -509,6 +523,8 @@ func _update_time_label(status: Dictionary = {}) -> void:
 func _on_weather(weather: Dictionary) -> void:
 	day_cycle.set_season(Season.season_key(store.climate) if store != null else "") # #452: a luz do sol pela estação do motor
 	day_cycle.set_weather(weather)
+	sky_life.set_weather(weather)
+	ambience.set_weather(weather)
 	last_weather = weather
 	_show_weather()
 	weather_label.tooltip_text = WeatherLook.tooltip(weather)
@@ -588,6 +604,10 @@ func _process(delta: float) -> void:
 	if time_label != null and day_cycle != null:
 		_update_time_label()
 	_update_house_lights()
+	_soundscape_clock += delta
+	if _soundscape_clock >= Soundscape.EVERY and ambience != null:
+		_soundscape_clock = 0.0
+		ambience.place = Soundscape.read(self) # #540: o rio, as pessoas e a casa em volta do ponto de vista
 	if world_view != null and rig != null:
 		world_view.view_center = rig.target
 		world_view.view_radius = rig.zoom_size * 1.5
@@ -597,6 +617,8 @@ func _process(delta: float) -> void:
 		world_view.set_lod(WorldView.lod_for(store.kind if not stage.active else "Interior", rig.zoom_size, rig.mode != rig.ISO))
 		var iso_city: bool = store.kind == "City" and rig.mode == rig.ISO and not rig.build_view and not stage.active
 		world_view.terrain.cut_view(rig.target if iso_city else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
+		world_view.weather.shelter(_open_house_box()) # #540: não chove dentro da casa aberta
+		world_view.weather.set_daylight(day_cycle.daylight())
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
@@ -611,8 +633,16 @@ func _process(delta: float) -> void:
 		follow_label.text = director.label()
 	_hover_clock += delta
 	if _hover_clock >= 0.07:
+		_update_hover(_hover_clock)
 		_hover_clock = 0.0
-		_update_hover()
+
+
+## #540: a caixa do prédio aberto em foco (vazia fora de casa).
+func _open_house_box() -> AABB:
+	if not stage.active or stage.covered_building < 0:
+		return AABB()
+	var node = world_view.buildings.nodes.get(stage.covered_building)
+	return node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
 
 
 ## #225: o anel do minimapa: o corpo que você controla; sem corpo, a pessoa seguida (onde o diretor a achou por último).
@@ -628,6 +658,11 @@ func _update_minimap_focus() -> void:
 
 func _on_delta(envelope: Dictionary) -> void:
 	store.apply_delta(envelope)
+
+
+## #838: a fatia de uma recuperação (vários deltas no mesmo quadro): as telas são avisadas uma vez, no fim dela.
+func _on_burst(on: bool) -> void:
+	store.burst.hold(store, on)
 
 
 ## Todo evento entra na linha do tempo e vira aviso; com lugar, também marcador clicável no mapa. Crime só de registro
@@ -741,6 +776,8 @@ func _on_snapshot(envelope: Dictionary) -> void:
 
 
 func release_observation() -> void:
+	if ambience != null:
+		ambience.hush()
 	if player_hud != null and player_hud.is_active: # #222: fechar o jogo ou voltar ao menu sai do personagem (senão o motor segue com
 		await player_hud.logout()                    # o jogador presente e o mundo fica preso no tempo real)
 	if conversation != null:
@@ -879,11 +916,11 @@ func hover_held(mouse: Vector2) -> bool:
 	return false
 
 
-func _update_hover() -> void:
+func _update_hover(delta: float) -> void:
 	if player_mode: # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
 		tooltip.visible = false
 		return
-	selection.update_hover()
+	selection.update_hover(delta)
 
 
 ## Clique simples abre a ficha; duplo clique entra (prédio ou cidade).
@@ -1351,7 +1388,7 @@ func _take_body(id: int) -> void:
 
 func _load_powers(id: int) -> void:
 	var detail: Dictionary = await api.npc_detail(id) # AD-196: os poderes que o NPC porta viram botões do HUD
-	if detail.ok and detail.body is Dictionary:
+	if detail.ok and detail.body is Dictionary and (not player_hud.is_active or player_hud.npc_id == id): # trocou de corpo enquanto a ficha vinha
 		player_hud.set_powers(detail.body.get("powerIds", []))
 
 
@@ -2032,8 +2069,14 @@ func _cover_followed() -> void:
 	if world_view == null or world_view.buildings == null or rig == null:
 		return
 	var body: Node3D = rig.following if rig.mode == rig.THIRD and rig.following != null and is_instance_valid(rig.following) else null
+	_cover_body(body)
+
+
+## O recorte entre a câmera e `body` (null = nenhum), igual para quem observa e para quem joga. Com o tempo do quadro: sem ele o tempo mínimo
+## do recorte não vale, e a fachada pisca quando a câmera passa por uma quina.
+func _cover_body(body: Node3D) -> void:
 	if body != null and rig.camera.is_inside_tree():
-		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0))
+		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
 	else:
 		world_view.buildings.clear_cover_segment()
 
@@ -2091,10 +2134,7 @@ func _player_view_effects() -> void:
 		if rig.mode == rig.FIRST:
 			own.rotation.y = rig.yaw + PI
 		own.running = player_hud.running and own.is_moving()
-	if own != null and not inside and rig.mode == rig.THIRD and rig.camera.is_inside_tree(): # #227: a translucidez só no que fica entre a câmera e o corpo
-		world_view.buildings.set_cover_segment(rig.camera.global_position, own.position + Vector3(0, rig.eye_height() * 0.55, 0))
-	else:
-		world_view.buildings.clear_cover_segment()
+	_cover_body(own if not inside and rig.mode == rig.THIRD else null) # #227: a translucidez só no que fica entre a câmera e o corpo
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo
 		var meters: float = rig.camera.global_position.distance_to(own.global_position) / maxf(Grid.units(1.0), 0.0001) if rig.camera.is_inside_tree() else 0.0
 		own.set_legible(rig.mode == rig.THIRD and not talking and (inside or rig.view_pitch < deg_to_rad(-32.0) or rig.lift > Grid.units(0.5)), meters)

@@ -11,7 +11,7 @@ public sealed record WorldPack(
 {
     public const int CurrentFormat = 1;
     public const int MaxBytes = 1024 * 1024, MaxItems = 2000, MaxPacksPerWorld = 16, MaxFieldName = 100;
-    public const int MaxReplaceText = 200, MaxReplacesText = 64 * 1024, MaxErrorText = 300;
+    public const int MaxReplaceText = 200, MaxReplacesText = 64 * 1024, MaxErrorText = 300, MaxLabelText = 100;
 
     private static readonly string[] Fields = ["format", "id", "version", "name", "description", "requires", "replaces", "blocks"];
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
@@ -123,10 +123,16 @@ public sealed record WorldPack(
     /// <summary>A recusa como o jogador a lê: uma linha, com tamanho máximo. O motivo pode citar um texto do próprio arquivo, que não tem por que caber na tela.</summary>
     internal static string Error(string label, string error)
     {
-        bool cut = error.Length > MaxErrorText;
-        if (cut) error = error[..(MaxErrorText - (char.IsHighSurrogate(error[MaxErrorText - 2]) ? 2 : 1))];
-        if (error.Any(BreaksLine)) error = string.Concat(error.Select(c => BreaksLine(c) ? ' ' : c));
-        return $"pacote '{label}': {error}{(cut ? "…" : "")}";
+        return $"pacote '{Line(label, MaxLabelText)}': {Line(error, MaxErrorText)}";
+    }
+
+    /// <summary>Um texto de fora numa linha só, cortado em <paramref name="max"/> caracteres.</summary>
+    internal static string Line(string text, int max = MaxErrorText)
+    {
+        bool cut = text.Length > max;
+        if (cut) text = text[..(max - (char.IsHighSurrogate(text[max - 2]) ? 2 : 1))];
+        if (text.Any(BreaksLine)) text = string.Concat(text.Select(c => BreaksLine(c) ? ' ' : c));
+        return cut ? text + "…" : text;
     }
 
     private static bool BreaksLine(char c) => char.IsControl(c) || c is '\u2028' or '\u2029';

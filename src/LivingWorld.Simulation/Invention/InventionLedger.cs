@@ -133,6 +133,12 @@ public sealed class InventionLedger
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long LastLeavingId { get; set; }
 
+    /// <summary>#196: protótipos em andamento na bancada (ordenados por pessoa). Nulo enquanto nenhum: o snapshot antigo abre igual.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PrototypeWork>? Prototypes { get; set; }
+
+    internal void TouchPrototypes() => Version++;
+
     /// <summary>AD-185: quem saiu para buscar água (ordenado por pessoa): a casa, a fonte, quando saiu e se já volta carregado. Nulo
     /// enquanto ninguém foi: o snapshot antigo abre igual.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -500,11 +506,20 @@ public sealed class InventionLedger
         return i >= 0 ? held[i].ItemId : 0;
     }
 
-    private bool IsHeld(long itemId)
+    private bool IsHeld(long itemId) => HolderOf(itemId) >= 0;
+
+    /// <summary>Quem está com o item na mão; −1 = ninguém (a pessoa 0 existe).</summary>
+    internal long HolderOf(long itemId)
     {
-        if (Held is not { Count: > 0 } held) return false;
-        foreach (var h in held) if (h.ItemId == itemId) return true; // poucos fora de casa ao mesmo tempo
-        return false;
+        if (Held is not { Count: > 0 } held) return -1;
+        foreach (var h in held) if (h.ItemId == itemId) return h.NpcId; // poucos fora de casa ao mesmo tempo
+        return -1;
+    }
+
+    /// <summary>O item sai da mão de quem o tinha, para passar a outro lugar ou a outra casa.</summary>
+    internal void LetGo(long itemId)
+    {
+        if (HolderOf(itemId) is >= 0 and var holder) Hold(holder, 0);
     }
 
     /// <summary>A pessoa sai com o item (<paramref name="itemId"/> &gt; 0) ou o devolve à casa (0).</summary>
@@ -789,6 +804,12 @@ public sealed class InventionLedger
         Touch();
     }
 
+    /// <summary>Tira as linhas de quem já não está no mundo, sem lápide: nenhuma delas segurava design algum (#156).</summary>
+    internal void ForgetArchived(long npcId)
+    {
+        if (Known.RemoveAll(known => known.NpcId == npcId) > 0) Touch();
+    }
+
     internal IEnumerable<KnownDesign> KnownBy(long npcId)
     {
         int index = KnownIndex(npcId, 0);
@@ -860,4 +881,6 @@ public sealed class InventionTally
     // idas de quem tem emprego, socorro de água a casa sem quem busque e unidades dele)
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
+    // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
+    public long BenchHours, BenchesAbandoned, BenchSightings;
 }

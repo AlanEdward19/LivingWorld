@@ -49,5 +49,24 @@ func test_the_plaza_scene_opens_on_someone_standing_in_the_square_641() -> void:
 		nodes[id].position = Grid.to_world(Vector2i(40, 40))
 	eq(DevSteps.square_spot(nodes, roads, 20.0)[0], 7, "largo vazio: quem está na rua mais perto dele")
 	eq(DevSteps.square_spot(nodes, {}, 20.0)[0], -1, "cidade sem largo: ninguém")
+	var house := AABB(nodes[7].position - Vector3(1, 0, 1), Vector3(2, 3, 2))
+	eq(DevSteps.square_spot(nodes, roads, 20.0, [house])[0], -1, "quem está numa casa em cima da rua não está na rua")
 	for id in nodes:
 		nodes[id].free()
+
+
+func test_the_square_scene_follows_someone_on_the_street() -> void:
+	# #659: às 18 h quem tinha mais gente em volta estava dentro de casa, e a câmera da praça filmava por dentro do prédio
+	var nodes := {}
+	var tree := Engine.get_main_loop() as SceneTree
+	for spot in [[1, Vector3(0, 0, 0)], [2, Vector3(1, 0, 0)], [3, Vector3(2, 0, 0)], [4, Vector3(5, 0, 0)]]:
+		var node := Node3D.new()
+		tree.root.add_child(node)
+		node.position = spot[1]
+		nodes[spot[0]] = node
+	var house := AABB(Vector3(-1, 0, -1), Vector3(4, 3, 2)) # 1, 2 e 3 em casa; 4 na rua
+	eq(DevSteps.plaza_spot(nodes, 3.5), [3, 4], "sem as casas: quem tem mais gente em volta")
+	eq(DevSteps.plaza_spot(nodes, 3.5, [house]), [4, 2], "com as casas: quem está na rua, e os de dentro ainda contam em volta")
+	eq(DevSteps.plaza_spot(nodes, 3.5, [house, AABB(Vector3(4, 0, -1), Vector3(2, 3, 2))]), [3, 4], "ninguém na rua: volta a valer todo mundo")
+	for node in nodes.values():
+		node.free()

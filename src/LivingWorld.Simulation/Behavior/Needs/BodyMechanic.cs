@@ -37,8 +37,9 @@ public static class BodyMechanic
 
     /// <summary>Ofensa em combate — reusa a curva de MuscleMass de
     /// <see cref="WorkCapacityMultiplier"/> (mesmo atributo causal, outro consumidor).</summary>
+    /// <remarks>ADR-0073: a força e o tamanho dados por um poder (ou forma) valem no golpe; 1 para quem não tem.</remarks>
     public static double CombatOffenseMultiplier(WorldState world, Npc npc) =>
-        WorkCapacityMultiplier(world, npc);
+        WorkCapacityMultiplier(world, npc) * LivingWorld.Simulation.Extraordinary.Realtime.PowerBody.Might(world, npc);
 
     /// <summary>Custo de movimento: cresce com Weight/Height acima da média; 1.0 no mean;
     /// neutro se BodyRules desabilitado.</summary>

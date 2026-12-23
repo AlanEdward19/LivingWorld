@@ -37,6 +37,10 @@ public sealed class NpcStatMechanic : ExtraordinaryMechanic
         var (stat, amount) = parsed.Value;
         var target = ctx.Target;
         var tick = ctx.Tick.CurrentTick;
+        if (amount < 0 && stat == NpcStatAccessors.Health) // ADR-0073: ferir alguém tem as consequências de ferir
+            return Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, resolution =>
+                LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounds(ctx.World, ctx.Tick, ctx.Carrier, target, ctx.DamageType ?? "",
+                    -ExtraordinaryMechanicSupport.ScaledAmount(amount, resolution))));
         return Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, resolution =>
             stat.AddClamped(target, ExtraordinaryMechanicSupport.ScaledAmount(amount, resolution), tick)));
     }

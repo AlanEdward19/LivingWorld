@@ -73,7 +73,7 @@ public class NoNapBeforeShift399Tests
     [Trait("Speed", "Slow")]
     public void Control_without_the_cycle_day_workers_lie_down_before_the_shift()
     {
-        int beds = new[] { 11UL, 275UL, 5UL }.Sum(seed => BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoAbstractMeal410Tests.Before(root); NoCycle(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutFoodKinds505(root); }), 7)); // #505 (AD-365): o controle no mundo de antes da comida por tipo (com ela nenhuma volta à cama antes do turno cai nas três sementes: a agenda do dia muda)
+        int beds = new[] { 11UL, 275UL, 5UL }.Sum(seed => BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoAbstractMeal410Tests.Before(root); NoCycle(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.WithoutMealsOut349(root); }), 7)); // #349: nem a comida de fora (a manhã muda de novo e a volta à cama não cai nas três); #505 (AD-365): o controle no mundo de antes da comida por tipo (com ela nenhuma volta à cama antes do turno cai nas três sementes: a agenda do dia muda)
         Assert.True(beds >= 1, "controle: sem o ciclo, quem trabalha de dia volta à cama antes do turno");
     }
 

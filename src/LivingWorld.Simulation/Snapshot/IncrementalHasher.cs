@@ -45,12 +45,14 @@ public static class IncrementalHasher
         nameof(WorldState.Ground),
         nameof(WorldState.Weather),
         nameof(WorldState.Credit),
+        nameof(WorldState.Encounters),
         nameof(WorldState.Honor),
         nameof(WorldState.Facts),
         nameof(WorldState.Reports),
         nameof(WorldState.Books),
         nameof(WorldState.CanonicalMemories),
         nameof(WorldState.RestPlaces),
+        nameof(WorldState.Multiverse),
     };
 
     private static bool IsHotProperty(string propertyName) =>

@@ -21,12 +21,19 @@ public class Playtest17Tests
         var run = Couple(body: false, 7, seed);
         var gaps = new List<(string, long, long)>();
         var seen = new HashSet<(string, long)>();
-        long awayM = long.MinValue, awayR = long.MinValue; // #280: o último instante em que cada um estava fora de casa (trabalho, rua): refeição em que um dos dois saiu/chegou do turno não é "os dois em casa"
+        // #280: o último instante em que um dos dois estava fora de casa, no turno ou em outra saída: refeição em que um dos dois saiu/chegou do turno não é "os dois em casa". #341: a volta de meia hora
+        // que acabou antes da primeira colher não tira a refeição da conta (na 275, com um tempo só, quatro refeições a dois sumiam assim: a caminhada das 17:20 às 17:45 antes do jantar das 18:40)
+        long onShift = long.MinValue, outside = long.MinValue;
         Playtest16Tests.Measure(run, days, w =>
         {
             long d = w.CurrentDate.TotalMilliseconds / (24L * WorldMillis.PerHour);
-            if (!CriticalNeeds.AtHomeNow(w, run.Marina)) awayM = w.CurrentDate.TotalMilliseconds;
-            if (!CriticalNeeds.AtHomeNow(w, run.Rafael)) awayR = w.CurrentDate.TotalMilliseconds;
+            foreach (var n in new[] { run.Marina, run.Rafael })
+            {
+                if (CriticalNeeds.AtHomeNow(w, n)) continue;
+                outside = w.CurrentDate.TotalMilliseconds;
+                if (n.CurrentAction == ActionType.Work || CareerWork.IsAway(w, n)) onShift = outside;
+            }
+
             foreach (var h in new[] { "breakfast", "lunch", "dinner" })
             {
                 if (seen.Contains((h, d))) continue;
@@ -35,8 +42,8 @@ public class Playtest17Tests
                 if (a is { } x && b is { } y && x.Day == d && y.Day == d)
                 {
                     seen.Add((h, d));
-                    long first = Math.Min(x.AtMs, y.AtMs) - 90 * 60_000L;
-                    if (Math.Max(awayM, awayR) >= first) continue; // um deles esteve fora de casa desde antes da primeira colher até a segunda: o intervalo é do turno, não da mesa
+                    long first = Math.Min(x.AtMs, y.AtMs);
+                    if (onShift >= first - 90 * 60_000L || outside >= first) continue; // um deles esteve fora de casa desde antes da primeira colher até a segunda: o intervalo é do turno, não da mesa
                     gaps.Add((h, d, Math.Abs(x.AtMs - y.AtMs) / 60000));
                 }
             }
@@ -53,6 +60,18 @@ public class Playtest17Tests
         int together = sorted.Count(m => m <= 30);
         Assert.True(together >= sorted.Count * 0.85, $"só {together} de {sorted.Count} refeições começaram juntas (≤30 min): {string.Join(" ", sorted)}"); // o caso da issue: 18:02 e 19:15, quase todo dia; quem não tem fome na hora (o outro chegou do turno) come quando tem
         Assert.True(sorted[sorted.Count / 2] <= 15, $"mediana {sorted[sorted.Count / 2]} min");
+    }
+
+    /// <summary>#341: os mesmos limites somados em 22 sementes, para o achado não depender da agenda de uma: ao menos 12 refeições a dois por semente em oito dias, e 85% começando juntas.</summary>
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void Over_many_seeds_the_couple_at_home_still_eats_together()
+    {
+        ulong[] seeds = [275, 99, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+        var gaps = seeds.AsParallel().SelectMany(seed => MealGaps(seed, 8)).ToList();
+        Assert.True(gaps.Count >= 12 * seeds.Length, $"só {gaps.Count} refeições em que os dois comeram, em {seeds.Length} sementes");
+        int together = gaps.Count(g => g.Min <= 30);
+        Assert.True(together >= gaps.Count * 0.85, $"só {together} de {gaps.Count} refeições começaram juntas (≤30 min)");
     }
 
     // --- P1-a: a candidatura vem só do passatempo, pelo caminho do jogador (ida e horário) e pela vaga que convém ---

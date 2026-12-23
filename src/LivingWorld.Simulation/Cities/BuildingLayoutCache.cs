@@ -49,44 +49,75 @@ internal sealed class CachedBuildingLayout
     public HashSet<CellCoord> GroundCells => _ground;
 }
 
-/// <summary>Planta por prédio, gerada uma vez. A planta de origem é função pura de <c>(Id, BuildingTypeId, Orientation, Shape)</c>, fixos na construção de
-/// <see cref="Building"/>; a tabela fraca solta a planta junto com o prédio. #264: a obra do morador (<see cref="Building.Edit"/>) acrescenta células por cima; a
-/// planta de agora é refeita quando a versão da edição muda, e a de origem (<see cref="BaseOf"/>) nunca muda (o planejador de cômodos e de móveis trabalha nela).
-/// Gerar a planta a cada entrada de NPC era ~10% do tempo de tick (#154).</summary>
+/// <summary>Planta por prédio, gerada uma vez. A planta de origem é função pura de <c>(Id, BuildingTypeId, Orientation, Shape)</c>. Três deles são fixos na
+/// construção de <see cref="Building"/>; a orientação muda uma vez, quando o prédio derivado ganha lote (<see cref="Building.RecordLot"/>), e a planta guardada
+/// confere a dela a cada leitura (#154: antes a planta de antes do lote ficava até o mundo ser reaberto). A tabela fraca solta a planta junto com o prédio.
+/// #264: a obra do morador (<see cref="Building.Edit"/>) acrescenta células por cima; a planta de agora é refeita quando a versão da edição muda, e a de origem
+/// (<see cref="BaseOf"/>) não muda com a obra (o planejador de cômodos e de móveis trabalha nela). Gerar a planta a cada entrada de NPC era ~10% do tempo de
+/// tick (#154). Campo novo que a planta leia: some aqui e em <c>BuildingLayoutCacheTests</c>.
+/// <para>A leitura não tranca: o que se guarda é publicado inteiro e nunca muda depois. O alcance da conversa e o passo leem a planta milhares de
+/// vezes por hora de mundo, e a trava era metade do custo da leitura. Só gerar tranca.</para></summary>
 internal static class BuildingLayoutCache
 {
+    /// <summary>O que vale para um lado do lote e uma versão da obra.</summary>
+    private sealed class Entry(int? orientation, int version, CachedBuildingLayout origin, CachedBuildingLayout layout)
+    {
+        public readonly int? Orientation = orientation;
+        public readonly int Version = version;
+        public readonly CachedBuildingLayout Origin = origin, Layout = layout;
+    }
+
+    private sealed class DoorEntry(int? orientation, CellCoord door, CellCoord facing)
+    {
+        public readonly int? Orientation = orientation;
+        public readonly (CellCoord, CellCoord) Value = (door, facing);
+    }
+
     private sealed class Holder
     {
-        public int Version = int.MinValue;
-        public CachedBuildingLayout? Layout;
+        public volatile Entry? Plan;
+        public volatile DoorEntry? Door;
     }
 
     private static readonly ConditionalWeakTable<Building, Holder> Cache = new();
-    private static readonly ConditionalWeakTable<Building, CachedBuildingLayout> Bases = new();
 
-    public static CachedBuildingLayout Of(Building building)
-    {
-        var holder = Cache.GetOrCreateValue(building);
-        int version = building.Edit?.Version ?? -1;
-        lock (holder)
-        {
-            if (holder.Layout is null || holder.Version != version)
-            {
-                holder.Layout = building.Edit is null ? BaseOf(building) : new CachedBuildingLayout(BuildingLayoutGenerator.Generate(building));
-                holder.Version = version;
-            }
-
-            return holder.Layout;
-        }
-    }
-
-    private static readonly ConditionalWeakTable<Building, object> Doors = new();
-
-    /// <summary>A porta e a direção dela (locais) da pegada do prédio, uma vez por prédio (a pegada é função pura do que é fixo na construção); o chão do passo pedia isto a cada célula, gerando a pegada inteira de novo.</summary>
-    public static (CellCoord Door, CellCoord Facing) DoorOf(Building building) =>
-        building.Position is null ? default : ((CellCoord, CellCoord))Doors.GetValue(building, static b => LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(b)));
+    /// <summary>A planta de agora, com a obra do morador.</summary>
+    public static CachedBuildingLayout Of(Building building) => EntryOf(building).Layout;
 
     /// <summary>A planta de origem do prédio, sem a obra do morador.</summary>
-    public static CachedBuildingLayout BaseOf(Building building) =>
-        Bases.GetValue(building, static b => new CachedBuildingLayout(BuildingLayoutGenerator.GenerateBase(b)));
+    public static CachedBuildingLayout BaseOf(Building building) => EntryOf(building).Origin;
+
+    /// <summary>A porta e a direção dela (locais) da pegada do prédio, uma vez por prédio; o chão do passo pedia isto a cada célula, gerando a pegada inteira de novo.</summary>
+    public static (CellCoord Door, CellCoord Facing) DoorOf(Building building)
+    {
+        if (building.Position is null) return default;
+        var holder = Cache.GetOrCreateValue(building);
+        int? orientation = building.Orientation;
+        if (holder.Door is { } known && known.Orientation == orientation) return known.Value;
+        var (door, facing) = Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(building));
+        holder.Door = new DoorEntry(orientation, door, facing);
+        return (door, facing);
+    }
+
+    private static Entry EntryOf(Building building)
+    {
+        var holder = Cache.GetOrCreateValue(building);
+        int? orientation = building.Orientation;
+        int version = building.Edit?.Version ?? -1;
+        return holder.Plan is { } known && known.Orientation == orientation && known.Version == version
+            ? known : Generate(holder, building, orientation, version);
+    }
+
+    // o prédio é novo, ganhou lote e virou de lado (tudo se refaz) ou mudou com a obra (a origem fica); um fio por vez gera
+    private static Entry Generate(Holder holder, Building building, int? orientation, int version)
+    {
+        lock (holder)
+        {
+            var known = holder.Plan;
+            if (known is not null && known.Orientation == orientation && known.Version == version) return known;
+            var origin = known is not null && known.Orientation == orientation ? known.Origin : new CachedBuildingLayout(BuildingLayoutGenerator.GenerateBase(building));
+            var layout = building.Edit is null ? origin : new CachedBuildingLayout(BuildingLayoutGenerator.Generate(building));
+            return holder.Plan = new Entry(orientation, version, origin, layout);
+        }
+    }
 }

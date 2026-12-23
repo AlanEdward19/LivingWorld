@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Astronomy;
+using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
@@ -105,9 +106,16 @@ public static class MapScenarioLoader
         if (weather.LatitudeDeg is < -90 or > 90) return Result<MapRelief?>.Fail("Climate.Weather.LatitudeDeg: fora de [-90,90]");
         if (PlanetAstronomy.Validate(planet) is { } planetError) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.{planetError}");
         if (PlanetTectonics.Validate(tectonics) is { } error) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.Tectonics.{error}");
-        double latitude = weather.LatitudeDeg;
-        var map = PlanetTectonics.Generate(tectonics, planet.RadiusKm, seed);
-        var site = PlanetTectonics.Site(map, tectonics, latitude, tectonics.SiteLongitudeDeg);
+        if (PlanetClimate.Validate(planet) is { } climateError) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.{climateError}");
+        double latitude = weather.LatitudeDeg, longitude = tectonics.SiteLongitudeDeg;
+        if (planet.Atmosphere?.Settlement is not null) // #311: a gente escolhe o lugar, e o relevo é o de lá
+        {
+            var settled = LivingWorld.Simulation.Climate.ScenarioPlanet.Settle(root, weather, seed);
+            if (!settled.IsSuccess) return Result<MapRelief?>.Fail(settled.Error!);
+            (latitude, longitude) = (settled.Value!.LatitudeDeg, settled.Value.LongitudeDeg);
+        }
+        var map = PlanetTectonics.Generate(tectonics, planet.RadiusKm, seed).WithSeaLevel(planet.Ocean?.SeaLevelM ?? 0); // #312
+        var site = PlanetTectonics.Site(map, tectonics, latitude, longitude);
         return site.IsSuccess
             ? Result<MapRelief?>.Ok(site.Value!.Relief)
             : Result<MapRelief?>.Fail($"Climate.Weather.Planet.{site.Error}");

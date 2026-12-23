@@ -76,8 +76,10 @@ func test_the_menu_house_is_a_family_house_with_three_playable_rooms_downstairs_
 				if int(piece.get("floor", 0)) == 0 and cell in below[kind]:
 					where[String(piece.id)] = kind
 	for piece in pieces:
-		check(piece.get("cell") is Dictionary, "a peça %s tem lugar na casa" % piece.id)
-	eq(where.get("bed", ""), "quarto", "a cama")
+		check(piece.get("cell") is Dictionary or String(piece.id) == "straw-bed", "a peça %s tem lugar na casa" % piece.id) # #516: a enxerga que ninguém pediu ainda não está na casa
+	eq(where.get("couple-bed", ""), "quarto", "a cama do casal")
+	check(pieces.any(func(piece): return String(piece.id) == "straw-bed" and piece.get("cell") is Dictionary), "a enxerga do filho")
+	check(pieces.any(func(piece): return int(piece.get("floor", 0)) == 1 and piece.get("cell") is Dictionary), "o quarto de cima tem móvel")
 	eq(where.get("table", ""), "cozinha", "a mesa")
 	eq(where.get("bench", ""), "sala", "o banco")
 	view.set_floor(1)

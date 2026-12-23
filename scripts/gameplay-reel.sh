@@ -85,7 +85,11 @@ take_lock() { # take_lock <pasta>: trava com o PID de quem a tem; falso se é de
   ( set -C; echo $$ >"$1/pid" ) 2>/dev/null && return 0
   holder="$(cat "$1/pid" 2>/dev/null)"
   if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then return 1; fi
-  echo $$ >"$1/pid"
+  # A do morto troca de dono uma vez só: quem cria `morta-<pid>` com exclusividade confere que o `pid` ainda é o do morto e assume.
+  ( set -C; : >"$1/morta-$holder" ) 2>/dev/null || return 1
+  if [ "$(cat "$1/pid" 2>/dev/null)" = "$holder" ]; then echo $$ >"$1/pid"; else holder=""; fi
+  rm -f "$1"/morta-*
+  [ -n "$holder" ]
 }
 drop_lock() { rm -f "$1/pid"; rmdir "$1" 2>/dev/null || true; } # só o que é seu: quem espera pode ter pego a pasta no meio (um `rm -rf` levaria o `pid` dele)
 LOCK="$OUT/.gravando"; BUILDING=""
@@ -178,7 +182,7 @@ for run in $(reel_runs); do
     -- --steps "$steps" >"$WORK/$run.log" 2>&1
   echo "  código $? em $((SECONDS - t)) s; $(grep -c '^reel-mark: start' "$WORK/$run.log") cenas marcadas"
   grep -E 'SCRIPT ERROR' -A2 "$WORK/$run.log" | head -n 12 >&2
-  grep '^reel-erro: ' "$WORK/$run.log" >&2 && status=1 # #670: o jogo recusou o roteiro (outro período)
+  grep -E '^(reel-erro|(power|form|fx): ERRO): ' "$WORK/$run.log" >&2 && status=1 # #670: outro período; #692: poder ou forma que não aconteceu
   reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
   grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
   grep -E '^reel-(check|parado|ritmo|motor|wall|wall-trecho|dentro|poste|enfeite|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"

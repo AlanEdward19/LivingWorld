@@ -1031,6 +1031,153 @@
         ]
       },
       {
+        "id": "couple-bed",
+        "category": "bed",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.773,
+              0.5,
+              1.3
+            ],
+            "offset": [
+              0,
+              0.25,
+              0
+            ],
+            "color": "d8cfb8",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "lie",
+            "offset": [
+              0,
+              0.05,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "pose": "sleep"
+          }
+        ],
+        "name": "Cama de casal",
+        "uses": [
+          {
+            "id": "sleep",
+            "name": "Dormir",
+            "durationMin": 480,
+            "effects": [],
+            "pose": "sleep",
+            "slot": [
+              0,
+              -0.42
+            ],
+            "facing": 0,
+            "action": 1,
+            "occupies": true,
+            "sleeps": 2
+          }
+        ],
+        "rooms": [
+          "quarto"
+        ],
+        "footprint": [
+          1,
+          2
+        ],
+        "model": {
+          "kind": "bed",
+          "sizeM": [
+            1.16,
+            1.95,
+            0.8
+          ],
+          "style": {
+            "wood": "6b4a2b",
+            "fabric": "d8cfb8",
+            "accent": "8c6f52"
+          },
+          "align": "back"
+        }
+      },
+      {
+        "id": "straw-bed",
+        "category": "bed",
+        "shape": [
+          {
+            "shape": "box",
+            "size": [
+              0.53,
+              0.13,
+              1.26
+            ],
+            "offset": [
+              0,
+              0.065,
+              0
+            ],
+            "color": "cdb878",
+            "symmetry": "none"
+          }
+        ],
+        "variationSeed": 0,
+        "usePoints": [
+          {
+            "name": "lie",
+            "offset": [
+              0,
+              0.05,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "pose": "sleep"
+          }
+        ],
+        "name": "Enxerga",
+        "uses": [
+          {
+            "id": "sleep",
+            "name": "Dormir",
+            "durationMin": 480,
+            "effects": [],
+            "pose": "sleep",
+            "slot": [
+              0,
+              0
+            ],
+            "facing": 0,
+            "action": 1,
+            "occupies": true,
+            "sleeps": 1
+          }
+        ],
+        "rooms": [
+          "quarto"
+        ],
+        "footprint": [
+          1,
+          2
+        ],
+        "model": {
+          "kind": "pallet",
+          "sizeM": [
+            0.8,
+            1.9,
+            0.2
+          ],
+          "style": {
+            "fabric": "cdb878",
+            "accent": "9a7f5a"
+          },
+          "align": "back"
+        }
+      },
+      {
         "id": "chest",
         "category": "storage",
         "shape": [
@@ -1151,7 +1298,7 @@
     ],
     "furniture": [
       {
-        "id": "bed",
+        "id": "couple-bed",
         "variation": 0,
         "floor": 0,
         "cell": {
@@ -1181,16 +1328,6 @@
         "facing": 0
       },
       {
-        "id": "chest",
-        "variation": 0,
-        "floor": 0,
-        "cell": {
-          "x": 5,
-          "y": 3
-        },
-        "facing": 270
-      },
-      {
         "id": "barrel",
         "variation": 0,
         "floor": 0,
@@ -1209,6 +1346,64 @@
           "y": 0
         },
         "facing": 0
+      },
+      {
+        "id": "chest",
+        "variation": 0,
+        "floor": 1,
+        "cell": {
+          "x": 0,
+          "y": 1
+        },
+        "facing": 90
+      },
+      {
+        "id": "bench",
+        "variation": 0,
+        "floor": 1,
+        "cell": {
+          "x": 1,
+          "y": 3
+        },
+        "facing": 180
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0,
+        "floor": 1,
+        "cell": {
+          "x": 3,
+          "y": 0
+        },
+        "facing": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
+      },
+      {
+        "id": "straw-bed",
+        "variation": 0
       }
     ]
   },

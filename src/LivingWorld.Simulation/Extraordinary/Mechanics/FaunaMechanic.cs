@@ -113,9 +113,9 @@ public sealed class FaunaDominateSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (!world.Extraordinary.Enabled) return;
+        if (!world.Extraordinary.Enabled || !AnyFaunaPower(world.Extraordinary.Descriptors)) return;
 
-        foreach (var (carrierState, carrier) in world.LivingCarriers().ToList()) // AD-156: só vivos, ordem de id
+        foreach (var (carrierState, carrier) in world.LivingCarriers()) // AD-156: só vivos, ordem de id
         {
             if (carrierState is not { IsManifested: true }) continue;
             if (!carrier.IsAlive) continue;
@@ -133,6 +133,15 @@ public sealed class FaunaDominateSystem : ISimulationSystem
                 }
             }
         }
+    }
+
+    /// <summary>Algum poder deste mundo mexe com animais? Sem nenhum, a hora não monta consulta por portador.</summary>
+    private static bool AnyFaunaPower(IReadOnlyList<LivingWorld.Domain.Extraordinary.PowerDescriptor> descriptors)
+    {
+        foreach (var descriptor in descriptors)
+            foreach (string effect in descriptor.Effects)
+                if (effect.StartsWith("fauna.", StringComparison.Ordinal)) return true;
+        return false;
     }
 
     private static void ApplyDominate(WorldState world, Npc carrier, string effect)

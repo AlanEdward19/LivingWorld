@@ -104,7 +104,8 @@ public class PlayerArrival225Tests(ITestOutputHelper output)
         Assert.Equal(0, world.CurrentDate.Day);
         Assert.InRange(hour, sunrise + 0.5, sunrise + 1.5); // de manhã, com o sol de pé (antes: 00:00, noite)
         Assert.True(hour < sunset - 2);
-        Assert.True(sunrise > 7.25, "o inverno de 52° N: 07:14 fixo seria noite (o rótulo do reteste)");
+        Assert.InRange(sunrise, MenuWorlds.TextbookSunrise(world) - 0.1, MenuWorlds.TextbookSunrise(world) + 0.1); // o do lugar da vila (#311)
+        Assert.True(sunrise > 7 + 14 / 60.0, "07:14 fixo seria noite (o rótulo do reteste)");
     }
 
     [Fact]

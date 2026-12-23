@@ -2,6 +2,8 @@ extends "res://tests/test_base.gd"
 ## #641/#655: a câmera de seguir (3ª pessoa do observador e de quem joga, e a chegada animada) nunca entra em prédio do mundo (paredes
 ## nem volume do telhado); a peça que tapa o corpo é recortada com a janela e a porta presas nela (nada de quadro de luz no ar).
 
+const T := preload("res://tests/test_inspector.gd")
+const O := preload("res://tests/observable_fixtures.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
 const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -431,7 +433,7 @@ func test_walking_past_houses_and_gaps_never_pumps_the_camera_641() -> void:
 
 ## Uma casa 3x3 de dois andares com as janelas acesas (como a da praça às 18 h), desenhada pelo renderizador da cidade, com as paredes
 ## nas arestas do motor (`edged`) ou nas células de material. A porta abre para +z, embaixo da célula (1, 2).
-func _lit_house(edged := false, state := {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}) -> Node3D:
+func _lit_house(edged := false, state := {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}, id := 1) -> Node3D:
 	var store := WorldStore.new()
 	store.kind = "City"
 	var footprint: Array = []
@@ -445,11 +447,11 @@ func _lit_house(edged := false, state := {"function": "dwelling", "type_name": "
 				if not Rect2i(0, 0, 3, 3).has_point(cell + d):
 					var door := cell == Vector2i(1, 2)
 					(doors if door else walls).append({"a": cell.min(cell + d), "b": cell.max(cell + d), "material": 2 if door else 1})
-	store.buildings[1] = {"id": 1, "type": -1, "cell": Vector2i(0, 0), "floors": 2, "orientation": 0, "footprint": footprint}
+	store.buildings[id] = {"id": id, "type": -1, "cell": Vector2i(0, 0), "floors": 2, "orientation": 0, "footprint": footprint}
 	if edged:
-		store.buildings[1].walls = walls
-		store.buildings[1].doors = doors
-	store.building_states[1] = state
+		store.buildings[id].walls = walls
+		store.buildings[id].doors = doors
+	store.building_states[id] = state
 	FrameCost.unbounded_slices = true
 	var renderer := BuildingRenderer.new()
 	tree.root.add_child(renderer)
@@ -510,11 +512,14 @@ func test_the_lintel_takes_the_door_and_the_roof_takes_the_chimney_641() -> void
 	renderer.set_faded({1: true})
 	var detail: Node3D = renderer.pieces(1)
 	var lintel := _at(detail.find_child("Lintel", true, false))
-	var up: Vector3 = lintel.get_center() + Vector3(0, lintel.size.y * 0.4, 0) # bem acima da folha: a linha só cruza a verga
+	var roof := _at(detail.find_child("Roof", true, false))
+	var leaf := _at(detail.find_child("Door", true, false))
+	check(roof.position.y - leaf.end.y > BuildingRenderer.COVER_GROW * 2.0, "há verga à vista entre a folha e o beiral (#540)")
+	var up := Vector3(lintel.get_center().x, (leaf.end.y + roof.position.y) * 0.5, lintel.get_center().z) # a linha só cruza a verga
 	renderer.set_cover_segment(up + Vector3(0, 0, 2), up - Vector3(0, 0, 0.5))
 	check(detail.find_child("Lintel", true, false).transparency > 0.999, "a verga tapa")
 	check(detail.find_child("Door", true, false).transparency > 0.999, "a porta não fica no ar")
-	var roof := _at(detail.find_child("Roof", true, false))
+	check(detail.find_child("Roof", true, false).transparency < 0.001, "o telhado não tapa: fica inteiro")
 	var chimney: MeshInstance3D = detail.find_children("*", "MeshInstance3D", true, false).filter(func(p): return BuildingRenderer.part_name(p) == "Chimney")[0]
 	check(chimney.transparency < 0.001, "o telhado inteiro tem a chaminé")
 	var far := Vector3(roof.end.x - 0.2, roof.get_center().y, roof.end.z - 0.2) # a quina do telhado longe da chaminé
@@ -522,6 +527,31 @@ func test_the_lintel_takes_the_door_and_the_roof_takes_the_chimney_641() -> void
 	check(detail.find_child("Roof", true, false).transparency > 0.999, "o telhado tapa")
 	check(chimney.transparency > 0.999, "a chaminé não fica no ar")
 	renderer.queue_free()
+
+
+## #641 com a #540: as casas variadas têm viga, esteio, veneziana, friso e tirante na empena: cada peça sabe em que parede ou telhado está e
+## some com ela. Sem isso ficava no ar quando a parede é recortada.
+func test_every_beam_and_shutter_of_the_varied_houses_goes_with_its_wall_641() -> void:
+	var seen := {}
+	for id in range(1, 25):
+		var renderer := _lit_house(true, {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}, id)
+		renderer.set_faded({id: true})
+		var box: AABB = renderer.nodes[id].get_meta("box")
+		renderer.set_cover_segment(box.get_center() + Vector3(0, 0, 8), box.get_center())
+		var known: Dictionary = renderer._piece_cache[id]
+		for i in known.pieces.size():
+			var part := BuildingRenderer.part_name(known.pieces[i])
+			if not part in ["Trim", "RoofBeam", "Chimney"] or known.roles[i] != BuildingRenderer.PART_MOUNT:
+				continue
+			seen[part] = int(seen.get(part, 0)) + 1
+			var hosts: PackedInt32Array = known.hosts[i]
+			check(not hosts.is_empty(), "casa %d: %s em %s está preso a uma parede ou ao telhado" % [id, part, known.boxes[i].get_center()])
+			for w in hosts:
+				if known.cut[w] == 1:
+					eq(int(known.cut[i]), 1, "casa %d: %s some com a parede dele" % [id, part])
+		renderer.queue_free()
+	for part in ["Trim", "RoofBeam", "Chimney"]:
+		check(int(seen.get(part, 0)) > 0, "as 24 casas têm %s" % part)
 
 
 ## #641 com a #669: todo enfeite da fachada (placa com o nome, toldo, lanterna, tábuas de fechado, tonel, cerca, forno) sabe em que
@@ -568,6 +598,118 @@ func test_the_cut_facade_takes_its_props_along_641() -> void:
 			renderer.queue_free()
 
 
+## #641 à noite: o observador que segue alguém na rua. As janelas acesas da casa da frente eram quadros amarelos no ar: a casa esmaecia
+## inteira, e o vidro aceso, com a mesma translucidez da parede, seguia brilhando. A luz acesa só pode estar numa parede que se vê inteira.
+func test_at_night_no_lit_window_floats_in_front_of_the_followed_body_641() -> void:
+	var app = await T.make_app(tree, O.transport())
+	await app.enter_scope("City", "city-a")
+	app.set_process(false)
+	var renderer = app.world_view.buildings
+	renderer.set_lit(4, true)
+	check(renderer.lit_count(4) > 0, "a casa tem janelas acesas")
+	var ana: Node3D = app.world_view.npc_nodes[7]
+	var box: AABB = app.world_view.building_nodes[4].get_meta("box")
+	var cut := 0
+	for out: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		ana.position = Vector3(box.get_center().x, 0.0, box.get_center().z) + out * (box.size * 0.5 + Vector3(0.6, 0, 0.6))
+		app.rig.set_mode(app.rig.THIRD)
+		app.rig.follow(ana)
+		app.rig.camera.global_position = ana.position - out * (box.size + Vector3(2, 0, 2)) + Vector3(0, 1.4, 0) # a casa entre a câmera e o corpo
+		renderer.set_faded({4: true})
+		app._cover_followed()
+		var pieces: Array = renderer.pieces(4).find_children("*", "MeshInstance3D", true, false)
+		cut += pieces.filter(func(p): return p.transparency > 0.999 and BuildingRenderer.part_name(p).begins_with("Window")).size()
+		var floating := pieces.filter(func(p): return p.material_override == renderer.window_material and p.transparency > 0.001 and p.transparency < 0.999)
+		eq(floating.size(), 0, "do lado %s nenhuma janela acesa fica meio transparente no ar" % out)
+		var walls := pieces.filter(func(p): return not BuildingRenderer.mounted(p) and not BuildingRenderer.part_name(p).begins_with("Lamp") and p.transparency > 0.999)
+		for window: MeshInstance3D in pieces.filter(func(p): return p.material_override == renderer.window_material and p.transparency < 0.999):
+			check(not walls.any(func(w): return _at(w).grow(BuildingRenderer.MOUNT_GROW).has_point(_at(window).get_center())), "do lado %s a janela acesa tem parede" % out)
+		check(pieces.any(func(p): return p.transparency > 0.999 and p.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) == false, "o que some não deixa sombra")
+	check(cut > 0, "alguma janela some com a parede (%d)" % cut)
+	app.queue_free()
+
+
+## #641: para quem joga e para quem observa o recorte leva o tempo do quadro: a câmera passa por uma quina num quadro e a fachada não volta.
+func test_the_cut_facade_holds_for_the_player_and_the_observer_641() -> void:
+	for playing in [false, true]:
+		var app = await T.make_app(tree, O.transport())
+		await app.enter_scope("City", "city-a")
+		app.set_process(false)
+		var renderer = app.world_view.buildings
+		var ana: Node3D = app.world_view.npc_nodes[7]
+		var box: AABB = app.world_view.building_nodes[4].get_meta("box")
+		ana.position = Vector3(box.get_center().x, 0.0, box.end.z + 0.6)
+		app.rig.set_mode(app.rig.THIRD)
+		app.rig.follow(ana)
+		if playing:
+			app.player_hud.npc_id = 7
+			app.player_hud.is_active = true
+		var look := func(at: Vector3) -> int:
+			app.rig.camera.global_position = at
+			if playing:
+				app._player_view_effects()
+			else:
+				app._cover_followed()
+			return renderer.pieces(4).find_children("*", "MeshInstance3D", true, false).filter(func(p): return p.transparency > 0.999).size()
+		renderer.set_faded({4: true})
+		var cut: int = look.call(ana.position + Vector3(0, 1.4, -box.size.z - 2.0))
+		check(cut > 0, "%s: a casa entre a câmera e o corpo é recortada" % ("jogando" if playing else "observando"))
+		var free: Vector3 = ana.position + Vector3(0, 1.4, 3.0)
+		check(look.call(free) >= cut, "%s: no quadro seguinte ela ainda não voltou" % ("jogando" if playing else "observando"))
+		renderer._cover_s += BuildingRenderer.CUT_HOLD_S # passou o tempo mínimo
+		eq(look.call(free), 0, "%s: depois do tempo mínimo ela volta" % ("jogando" if playing else "observando"))
+		var checks: int = renderer.cut_checks
+		for i in 60:
+			look.call(free)
+		eq(renderer.cut_checks, checks, "%s: câmera e corpo parados não refazem recorte nenhum" % ("jogando" if playing else "observando"))
+		app.queue_free()
+
+
+## #641 com a #540: a casa em que o corpo está fica sem telhado e sem empena: a janela do sótão, a chaminé e o tirante saem com eles (as
+## janelas acesas da empena ficavam no ar, por cima da parede).
+func test_the_open_house_keeps_no_attic_window_in_the_air_641() -> void:
+	var attic := 0
+	for id in range(1, 25):
+		var renderer := _lit_house(true, {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}, id)
+		var box: AABB = renderer.nodes[id].get_meta("box")
+		var body := Vector3(box.get_center().x, 0.3, box.get_center().z)
+		renderer.set_faded({id: true})
+		renderer.set_opened({id: true})
+		renderer.set_cover_segment(body + Vector3(0.8, 0.6, 0.8), body) # câmera e corpo dentro da casa: a linha não corta parede nenhuma
+		var pieces: Array = renderer.pieces(id).find_children("*", "MeshInstance3D", true, false)
+		var standing := pieces.filter(func(p): return p.transparency < 0.999 and not BuildingRenderer.mounted(p) and not BuildingRenderer.part_name(p).begins_with("Lamp")).map(_at)
+		for piece: MeshInstance3D in pieces.filter(func(p): return BuildingRenderer.mounted(p) and p.get_parent().name != "Dress"):
+			var held: bool = standing.any(func(w): return w.grow(BuildingRenderer.MOUNT_GROW).intersects(_at(piece)))
+			if piece.transparency < 0.999:
+				check(held, "casa %d: %s no ar em %s" % [id, BuildingRenderer.part_name(piece), _at(piece).get_center()])
+			elif BuildingRenderer.part_name(piece).begins_with("Window"):
+				attic += 1
+		renderer.set_opened({})
+		check(not pieces.any(func(p): return p.transparency > 0.999), "casa %d: fechada, volta inteira" % id)
+		renderer.queue_free()
+	check(attic > 0, "alguma das 24 casas tem janela no sótão (%d)" % attic)
+
+
+## #641: no prédio que fica translúcido inteiro (vista de cima, raio-x), o vidro e o globo do lampião pesam um quarto da parede: acesos, com
+## a mesma translucidez dela, sobravam como placas amarelas. Sem material novo: é a translucidez de cada peça.
+func test_in_a_see_through_house_the_lit_glass_fades_more_than_the_wall_641() -> void:
+	var renderer := _lit_house(true)
+	for step in [["foco", 0.72], ["raio-x", 0.88]]:
+		renderer.set_faded({1: true} if step[0] == "foco" else {})
+		renderer.set_xray(step[0] == "raio-x")
+		var house: Node3D = renderer.nodes[1]
+		var glass := house.get_node("Windows") as MeshInstance3D
+		var wall := house.get_node("Body") as MeshInstance3D
+		check(absf(wall.transparency - float(step[1])) < 0.001, "%s: a parede como sempre (%.2f)" % [step[0], wall.transparency])
+		eq(glass.material_override, renderer.window_material, "%s: o vidro aceso é o material da cidade" % step[0])
+		for piece: MeshInstance3D in [glass, house.get_node("Lamps")]:
+			check(1.0 - piece.transparency <= (1.0 - wall.transparency) * 0.26, "%s: %s pesa um quarto da parede (%.2f)" % [step[0], piece.name, piece.transparency])
+	renderer.set_xray(false)
+	renderer.set_faded({})
+	eq((renderer.nodes[1].get_node("Windows") as MeshInstance3D).transparency, 0.0, "volta inteira")
+	renderer.queue_free()
+
+
 ## #641 com a #636: o poste de lampião é da rua, não do prédio: a parede atrás dele (a dele encosta nela) some e ele fica inteiro, poste e
 ## globo; na linha da câmera ele também fica (fino, tapa pouco). Só some, inteiro, com a câmera em cima dele.
 func test_the_lamp_post_is_not_part_of_the_building_641() -> void:
@@ -603,6 +745,29 @@ func test_a_wall_at_the_edge_of_the_line_does_not_blink_641() -> void:
 	check(changes <= 1, "no máximo uma troca (sai e fica fora): %d trocas em 60 quadros" % changes)
 	renderer.set_cover_segment(Vector3(edge + 1.0, 0.5, box.end.z + 3.0), Vector3(edge + 1.0, 0.5, box.get_center().z))
 	eq(_gone(renderer).size(), 0, "longe dela, a parede volta")
+	renderer.queue_free()
+
+
+## #641: a câmera que gira passa por uma quina: a parede deixa de tapar por 0,2 s e volta a tapar. Ela fica recortada nesse vão, e volta
+## sozinha depois, com a câmera parada.
+func test_a_wall_that_stops_covering_for_a_moment_does_not_blink_641() -> void:
+	var renderer := _lit_house(true)
+	renderer.set_faded({1: true})
+	var box: AABB = renderer.nodes[1].get_meta("box")
+	var edge := box.end.x + BuildingRenderer.COVER_GROW
+	var look := func(x: float) -> int:
+		renderer.set_cover_segment(Vector3(x, 0.5, box.end.z + 3.0), Vector3(x, 0.5, box.get_center().z), 1.0 / 30.0)
+		return _gone(renderer).size()
+	var covered: int = look.call(edge - 0.1)
+	check(covered > 0, "a parede tapa e some (%d peças)" % covered)
+	for frame in 6:
+		eq(look.call(edge + 1.0), covered, "no vão de 0,2 s nada volta (quadro %d)" % frame)
+	eq(look.call(edge - 0.1), covered, "tapou de novo: nada mudou")
+	var back := -1
+	for frame in 30:
+		if look.call(edge + 1.0) == 0 and back < 0:
+			back = frame
+	check(back >= 16 and back <= 20, "volta 0,6 s depois, com a câmera parada (quadro %d)" % back)
 	renderer.queue_free()
 
 

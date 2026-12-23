@@ -55,4 +55,55 @@ public class RealtimeGatewayRetentionTests
 
         Assert.Empty(everything.Value!);
     }
+
+    [Fact]
+    public void A_subscriber_that_reads_slowly_keeps_only_the_newest_deltas()
+    {
+        var gateway = new RealtimeGateway(() => 0, queuePerSubscriber: 4);
+        var (reader, unsubscribe) = gateway.SubscribeChannel(WorldScope);
+
+        for (int i = 0; i < 20; i++)
+            gateway.Publish(WorldScope, payload: i);
+
+        var queued = new List<long>();
+        while (reader.TryRead(out var delta)) queued.Add(delta.ToCursor.Sequence);
+        Assert.Equal([17, 18, 19, 20], queued);
+        unsubscribe();
+    }
+
+    /// <summary>#679: sem assinante nada é publicado; o cursor de antes não pode emendar no primeiro delta de quem volta.</summary>
+    [Fact]
+    public void Returning_after_the_last_subscriber_left_shows_a_gap_to_the_old_cursor()
+    {
+        var gateway = new RealtimeGateway(() => 0);
+        var (_, unsubscribe) = gateway.SubscribeChannel(WorldScope);
+        gateway.Publish(WorldScope, payload: "antes");
+        long oldCursor = gateway.Snapshot(WorldScope, ViewerMode.Spectator).Value!.Cursor.Sequence;
+        unsubscribe();
+        gateway.Publish(WorldScope, payload: "ninguém ouviu");
+
+        var (reader, leave) = gateway.SubscribeChannel(WorldScope);
+        long newCursor = gateway.Snapshot(WorldScope, ViewerMode.Spectator).Value!.Cursor.Sequence;
+        gateway.Publish(WorldScope, payload: "depois");
+
+        Assert.True(reader.TryRead(out var delta));
+        Assert.NotEqual(oldCursor, delta.FromCursor.Sequence);
+        Assert.Equal(newCursor, delta.FromCursor.Sequence);
+        leave();
+    }
+
+    [Fact]
+    public void One_of_two_subscribers_leaving_keeps_the_sequence_and_the_log()
+    {
+        var gateway = new RealtimeGateway(() => 0);
+        var (_, leaveFirst) = gateway.SubscribeChannel(WorldScope);
+        var (_, leaveSecond) = gateway.SubscribeChannel(WorldScope);
+        gateway.Publish(WorldScope, payload: 1);
+        leaveFirst();
+        leaveFirst(); // encerrar duas vezes não conta duas saídas
+
+        Assert.Equal(1, gateway.Snapshot(WorldScope, ViewerMode.Spectator).Value!.Cursor.Sequence);
+        Assert.Single(gateway.Replay(WorldScope, ViewerMode.Spectator, new VisualCursor(0, WorldScope.ScopeKey, 0)).Value!);
+        leaveSecond();
+    }
 }

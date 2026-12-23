@@ -1,7 +1,10 @@
 using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Simulation.Climate;
 
@@ -15,6 +18,15 @@ public static class WeatherNow
     /// <summary>A linha do tempo da região da célula; nula com o tempo desligado ou fora do mapa.</summary>
     public static WeatherRegionRow? RowAt(WorldState world, CellCoord cell) =>
         world.Weather is { } ledger && world.Map.TryGetBaseClimate(cell, out _, out var region) ? ledger.Find(region.Value) : null;
+
+    /// <summary>#341: a célula cujo tempo o corpo sente. Na rua, a dele; dentro de um prédio, em qualquer cômodo e andar, a da soleira da porta: o ar de
+    /// fora que a casa recebe é um só, e o abrigo (<c>indoorC</c>, <c>indoorDropC</c>) soma por cima, igual na casa inteira.</summary>
+    public static CellCoord FeltCell(WorldState world, Npc npc) =>
+        PlayerGround.InsideBuilding(world, npc) is { } id ? DoorstepOf(world, id) ?? npc.CurrentLocation : npc.CurrentLocation;
+
+    /// <summary>#341: a soleira do prédio (onde o tempo da casa é lido); nula sem posição.</summary>
+    public static CellCoord? DoorstepOf(WorldState world, long building) =>
+        world.FindBuilding(new BuildingId(building)) is { } b && PlayerGround.DoorOf(b) is { } door ? door.Doorstep : null;
 
     /// <summary>Temperatura na célula e na hora: o campo do dia (base da célula + tempo da região + poderes) com a curva do dia
     /// (mínima na alvorada, máxima às 15 h).</summary>
