@@ -11,6 +11,7 @@ const Forms := preload("res://Scenes/render/house_forms.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 
 
@@ -227,3 +228,113 @@ func test_the_label_over_the_head_is_readable_from_above() -> void:
 	for font: int in [Actor.NAME_FONT, Actor.THOUGHT_FONT]:
 		var tall := font * Actor.NAME_PIXEL_SIZE * HALF_SCREEN
 		check(tall >= 13.0, "texto sobre a cabeça com %.1f px, do tamanho do texto do HUD" % tall)
+
+
+## As faces tiradas das peças da fachada (`building_renderer._box`) são as que ninguém vê; sem isso a casa de madeira tinha 34% mais vértices
+## que a de antes da #540 e 57% mais na sombra. O teto é a casa de antes (parede, rodapé e friso de 36 vértices por painel, telhado de 24).
+func test_house_variety_stays_within_a_fifth_of_the_old_house_vertices() -> void:
+	const OLD := {Vector2i(4, 6): [2472, 3948], Vector2i(5, 5): [2472, 3912], Vector2i(7, 6): [3120, 4812]} # medido na `main` sem a #540: [na sombra, total]
+	for era in ["medieval", "modern"]:
+		NpcLook.set_era(era)
+		for material in [0, 1]:
+			for plan: Vector2i in OLD:
+				var renderer := BuildingRenderer.new()
+				tree.root.add_child(renderer)
+				var casts := 0
+				var all := 0
+				for id in range(1, 25):
+					renderer.upsert(house(id, plan.x, plan.y, 2, material), HOME)
+					var parts: Dictionary = renderer.batches._entries[id].parts
+					for group in parts:
+						all += parts[group].v.size()
+						casts += parts[group].v.size() if group in ["Body", "Roof"] else 0
+				renderer.free()
+				var label := "%s, material %d, planta %s" % [era, material, plan]
+				check(casts / 24.0 <= OLD[plan][0] * 1.2, "%s: %d vértices na sombra (antes %d)" % [label, casts / 24, OLD[plan][0]])
+				check(all / 24.0 <= OLD[plan][1] * 1.2, "%s: %d vértices (antes %d)" % [label, all / 24, OLD[plan][1]])
+	NpcLook.set_era("medieval")
+
+
+## A peça sem as faces escondidas ocupa o mesmo lugar, e toda face tirada está encostada numa peça vizinha, na parede ou no chão.
+func test_only_faces_nobody_sees_are_left_out() -> void:
+	var whole := AABB(Vector3(-0.5, -0.06, -0.12), Vector3(1.0, 0.12, 0.24))
+	var open := BuildingRenderer._open_box_mesh(whole.size, BuildingRenderer.BELOW | BuildingRenderer.face_bit(Vector3.RIGHT))
+	check(open.get_aabb().is_equal_approx(whole), "mesma medida: %s" % open.get_aabb())
+	eq((MeshArrays.loose(open)[0] as PackedVector3Array).size(), 24, "quatro faces")
+	NpcLook.set_era("medieval")
+	var renderer := BuildingRenderer.new()
+	renderer.merged = false
+	tree.root.add_child(renderer)
+	var left_out := 0
+	for id in range(1, 9):
+		var node: Node3D = renderer.make_building(house(id, 5, 4), HOME)
+		var boxes: Array = []
+		for piece: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			boxes.append([piece, piece.transform * piece.mesh.get_aabb()])
+		for entry: Array in boxes:
+			var piece: MeshInstance3D = entry[0]
+			if not (piece.mesh in BuildingRenderer._open_boxes.values()):
+				continue
+			var kept := 0
+			for normal: Vector3 in MeshArrays.loose(piece.mesh)[1]:
+				kept |= BuildingRenderer.face_bit(normal)
+			for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+				if kept & BuildingRenderer.face_bit(dir) != 0:
+					continue
+				left_out += 1
+				var box: AABB = entry[1]
+				var at := box.get_center() + dir * box.size * 0.5 # o meio da face que falta
+				var under_roof: bool = dir == Vector3.UP and at.y >= (node.get_node("Roof") as Node3D).position.y - 0.01
+				var hidden := at.y <= 0.001 or under_roof
+				for other: Array in boxes:
+					hidden = hidden or (other[0] != piece and (other[1] as AABB).grow(0.001).has_point(at))
+				check(hidden, "casa %d: a face %s de %s está à vista" % [id, dir, box])
+		node.free()
+	check(left_out > 100, "há faces tiradas (%d)" % left_out)
+	renderer.free()
+
+
+func test_a_house_whose_gable_covers_somebody_turns_translucent() -> void:
+	NpcLook.set_era("medieval")
+	var renderer := BuildingRenderer.new()
+	tree.root.add_child(renderer)
+	var taller := 0
+	for id in range(1, 9):
+		renderer.upsert(house(id, 8, 7), HOME)
+		var box: AABB = renderer.nodes[id].get_meta("box")
+		var made := Forms.shape(Forms.pick(id, "dwelling", true, 56, 2, "medieval"), Vector2i(8, 7), 2, Grid.floor_height(), 0.0, Grid.units(1.0), id)
+		var top := Forms.top_of(made)
+		check(box.end.y >= top - 0.001, "casa %d: a caixa (%.2f) chega à cumeeira (%.2f)" % [id, box.end.y, top])
+		if top > 2.0 * Grid.floor_height() + 0.9 + 0.1:
+			taller += 1
+			var behind := Vector3(8.0, top - 0.06, 13.5) # a linha passa rente à cumeeira, acima da caixa de antes
+			check(renderer.occluders([[behind, -1]], Vector3.LEFT).has(id), "casa %d: a cumeeira tapa quem está atrás" % id)
+		renderer.remove(id)
+	check(taller >= 2, "o teste pega casas mais altas que a caixa de antes (%d)" % taller)
+	renderer.free()
+
+
+## A #536: o chão entra num quadro; o que percorre os cantos do mapa fica na tarefa, e a borda sai só dos cantos dela.
+func test_the_horizon_edge_is_made_with_the_terrain_off_the_main_thread() -> void:
+	const Surface := preload("res://Scenes/render/terrain_surface.gd")
+	for plan: Vector2i in [Vector2i(1, 1), Vector2i(1, 5), Vector2i(5, 1), Vector2i(2, 2), Vector2i(7, 4), Vector2i(171, 171)]:
+		var seen := {}
+		for i in Surface.edge_indices(plan.x, plan.y):
+			check(not seen.has(i), "canto %d repetido em %s" % [i, plan])
+			seen[i] = true
+		var want := 0
+		for i in plan.x * plan.y:
+			var edge: bool = i % plan.x in [0, plan.x - 1] or i / plan.x in [0, plan.y - 1]
+			want += 1 if edge else 0
+			if edge != seen.has(i):
+				check(false, "canto %d de %s" % [i, plan])
+		eq(seen.size(), want, "a borda toda de %s" % plan)
+	var app = await S.city_app(tree)
+	var land := {}
+	for y in 9:
+		for x in 14:
+			land[Vector2i(x, y)] = 1
+	var made: Dictionary = app.world_view.terrain._job(land, {}, []).call() # o que a tarefa devolve
+	eq((made.land.image as Image).get_size(), Vector2i(made.data.nx, made.data.ny), "a tarefa do terreno já traz a borda pronta")
+	made.root.free()
+	app.queue_free()

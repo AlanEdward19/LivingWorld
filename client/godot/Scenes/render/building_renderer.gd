@@ -11,6 +11,7 @@ const Dress := preload("res://Scenes/render/building_dress.gd")
 const Works := preload("res://Store/work_book.gd")
 const Site := preload("res://Scenes/render/work_site.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
+const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
@@ -630,7 +631,9 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	shape.position = Vector3(min_cell.x + span.x / 2.0, (height + 0.6) / 2.0, min_cell.y + span.y / 2.0)
 	body.add_child(shape)
 	root.add_child(body)
-	root.set_meta("box", AABB(Vector3(min_cell.x, 0, min_cell.y), Vector3(span.x, height + Dress.u(0.9), span.y)))
+	# #540: até a cumeeira desta casa (a empena alta também tapa quem está atrás)
+	var top := maxf(height + Dress.u(0.9), Forms.top_of(made) if rectangular else 0.0)
+	root.set_meta("box", AABB(Vector3(min_cell.x, 0, min_cell.y), Vector3(span.x, top, span.y)))
 	root.set_meta("walls", walls)
 	root.set_meta("solid", solid)
 	# AD-197s: a casca que a câmera não toca: o beiral do telhado (0,2 de cada lado) e a cumeeira (acima da caixa nos telhados altos)
@@ -650,20 +653,30 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	var finish: String = made.get("finish", "plain") if home else "plain"
 	var beam: Material = _shared_flat(Forms.TIMBER) if finish == "timber" else trim
 	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id))) if finish in ["planks", "plaster"] else null
-	for panel in WallPanels.panels(info.walls, cells, info.cell):
+	var panels := WallPanels.panels(info.walls, cells, info.cell)
+	var sides := {} # os painéis de fachada: a tampa entre dois vizinhos ninguém vê
+	for panel in panels:
+		sides[[panel.cell, panel.outward]] = true
+	for panel in panels:
 		var rect: Rect2 = panel.rect
 		var center := Vector3(rect.get_center().x * Grid.CELL, 0.0, rect.get_center().y * Grid.CELL)
 		var inner: Vector2i = panel.cell
 		var outward: Vector2i = panel.outward
 		var material: int = int(panel.material)
 		var size := Vector3(rect.size.x * Grid.CELL, height, rect.size.y * Grid.CELL)
+		var next := Vector2i(absi(outward.y), absi(outward.x)) # a vizinha ao longo da fachada
+		var ends := 0
+		if outward != Vector2i.ZERO:
+			for side: Vector2i in [next, -next]:
+				if sides.has([inner + side, outward]):
+					ends |= face_bit(Vector3(side.x, 0, side.y))
 		walls.append(AABB(Vector3(rect.position.x * Grid.CELL, 0, rect.position.y * Grid.CELL), size))
 		solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
 		_box(root, Vector3(size.x, wall_top, size.z), center + Vector3(0, wall_top / 2.0, 0), wall_materials.get(material, wall_materials[0]))
-		_box(root, Vector3(size.x + 0.04, 0.12, size.z + 0.04), center + Vector3(0, 0.06, 0), trim) # rodapé
+		_box(root, Vector3(size.x + 0.04, 0.12, size.z + 0.04), center + Vector3(0, 0.06, 0), trim, ends | BELOW) # rodapé
 		for level in range(1, floors):
 			if finish != "modern" and level * Grid.floor_height() < wall_top - 0.1:
-				_box(root, Vector3(size.x + 0.03, 0.07, size.z + 0.03), center + Vector3(0, level * Grid.floor_height(), 0), beam) # friso entre andares
+				_box(root, Vector3(size.x + 0.03, 0.07, size.z + 0.03), center + Vector3(0, level * Grid.floor_height(), 0), beam, ends) # friso entre andares
 		if outward == Vector2i.ZERO:
 			continue
 		var face := Vector3(outward.x, 0, outward.y)
@@ -672,10 +685,10 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		if finish == "timber" and material != 0: # enxaimel: o esteio na emenda dos painéis e a viga do beiral
 			var post_at := center + face * (thickness / 2.0 - 0.025) + Vector3(0, wall_top / 2.0, 0)
 			var reach := along * (size.x + size.z - thickness) / 2.0
-			_box(root, Vector3(0.09, wall_top, 0.09), post_at - reach, beam)
+			_box(root, Vector3(0.09, wall_top, 0.09), post_at - reach, beam, face_bit(-face) | BELOW | ABOVE)
 			if not cells.has(inner + Vector2i(int(along.x), int(along.z))): # a última da fachada fecha o canto
-				_box(root, Vector3(0.09, wall_top, 0.09), post_at + reach, beam)
-			_box(root, Vector3(size.x + 0.03, 0.1, size.z + 0.03), center + Vector3(0, wall_top - 0.05, 0), beam)
+				_box(root, Vector3(0.09, wall_top, 0.09), post_at + reach, beam, face_bit(-face) | BELOW | ABOVE)
+			_box(root, Vector3(size.x + 0.03, 0.1, size.z + 0.03), center + Vector3(0, wall_top - 0.05, 0), beam, ends | ABOVE)
 		var on_gable: bool = not made.is_empty() and (outward.x != 0) == bool(made.axis_x)
 		var v := 0.0 if made.is_empty() else (center.z - corner.y - float(made.span) / 2.0 if made.axis_x else float(made.span) / 2.0 - (center.x - corner.x))
 		for level in floors:
@@ -688,7 +701,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 				if shutter != null and not attic: # venezianas abertas dos dois lados
 					for side: float in [-1.0, 1.0]:
 						_box(root, along * pane * 0.42 + Vector3(0, pane * 1.08, 0) + face.abs() * 0.05,
-							center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + 0.01) + along * side * pane * 0.74, shutter)
+							center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + 0.01) + along * side * pane * 0.74, shutter, face_bit(-face))
 				var window := _box(root, Vector3(pane if outward.x == 0 else 0.04, pane, pane if outward.y == 0 else 0.04),
 					center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + (0.012 if attic else 0.005)), window_mat)
 				window.name = "Window"
@@ -818,9 +831,10 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	parent.add_child(bulb)
 
 
-func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
+## `hidden` = as faces que ninguém vê (`face_bit`): a caixa nasce sem elas.
+func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material, hidden := 0) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.mesh = _box_mesh(size)
+	node.mesh = _box_mesh(size) if hidden == 0 else _open_box_mesh(size, hidden)
 	node.material_override = material
 	node.position = at
 	parent.add_child(node)
@@ -934,6 +948,38 @@ static func _box_mesh(size: Vector3) -> BoxMesh:
 		mesh.set_meta(Merge.SHARED, true)
 		_boxes[size] = mesh
 	return _boxes[size]
+
+
+const ABOVE := 4 ## `face_bit(Vector3.UP)`
+const BELOW := 8
+static var _open_boxes: Dictionary = {} ## [medida, faces tiradas] -> ArrayMesh
+
+
+## O bit da face da caixa que olha para `dir` (um eixo).
+static func face_bit(dir: Vector3) -> int:
+	return (1 if dir.x > 0.5 else 0) | (2 if dir.x < -0.5 else 0) | (4 if dir.y > 0.5 else 0) | (8 if dir.y < -0.5 else 0) \
+		| (16 if dir.z > 0.5 else 0) | (32 if dir.z < -0.5 else 0)
+
+
+## #540: a caixa sem as faces encostadas noutra peça ou no chão (rodapé, friso, viga, esteio, veneziana: metade dos vértices deles).
+static func _open_box_mesh(size: Vector3, hidden: int) -> ArrayMesh:
+	var key := [size, hidden]
+	if not _open_boxes.has(key):
+		var whole := MeshArrays.loose(_box_mesh(size))
+		var v := PackedVector3Array()
+		var n := PackedVector3Array()
+		for i in whole[0].size():
+			if face_bit(whole[1][i]) & hidden == 0:
+				v.append(whole[0][i])
+				n.append(whole[1][i])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = v
+		arrays[Mesh.ARRAY_NORMAL] = n
+		var mesh := MeshArrays.mesh_from(arrays)
+		mesh.set_meta(Merge.SHARED, true)
+		_open_boxes[key] = mesh
+	return _open_boxes[key]
 
 
 func _flat_material(color: Color) -> StandardMaterial3D:

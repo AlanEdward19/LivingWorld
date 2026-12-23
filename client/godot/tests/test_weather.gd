@@ -45,7 +45,7 @@ func test_rain_falls_with_intensity_and_lod_and_hud_shows_the_day() -> void:
 	eq(view.weather.ratio, 1.0, "intensidade forte, câmera de cidade: todas as gotas")
 	eq(view.weather.rain.amount, Look.RAIN_CAP, "teto fixo de partículas")
 	view.weather.follow(view.view_center, 20.0, Look.lod_ratio("city", true, false))
-	check(view.weather.ratio >= 0.5 and view.weather.ratio < 1.0, "câmera longe: menos gotas, nunca menos da metade: %s" % view.weather.ratio)
+	eq(view.weather.ratio, 0.7, "câmera longe: 70% das gotas")
 	view.weather.follow(view.view_center, 20.0, Look.lod_ratio("world", false, true))
 	check(view.weather.rain.emitting and view.weather.ratio < 0.5, "#540: no mapa-múndi afastado a chuva do relógio também aparece (era nenhuma), com um terço das gotas")
 	check("tempestade" in app.weather_label.text and "sente 1 °C" in app.weather_label.text and "vento 15 m/s" in app.weather_label.text

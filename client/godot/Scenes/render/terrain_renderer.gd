@@ -6,6 +6,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
+const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
@@ -13,7 +14,7 @@ const TERRAIN_COLORS: Array[Color] = [
 	Color("6aa84f"), Color("c9b777"), Color("7a8a5a"), Color("8a8f98"), Color("4a7fa8"), Color("a67c52"),
 ]
 
-signal land_drawn(colors: PackedColorArray, nx: int, ny: int, rect: Rect2) ## #540: chão novo na cena (o horizonte continua a borda dele)
+signal land_drawn(land: Dictionary, rect: Rect2) ## #540: chão novo na cena (o horizonte continua a borda dele)
 signal season_drawn(tint: Array) ## #540: a estação do chão mudou
 
 var store
@@ -133,7 +134,8 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		made_scenery.trees_state = trees
 		made_scenery.clear_zones = zones
 		made_scenery.build(cells, rivers, rects)
-		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery}
+		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery,
+			"land": Backdrop.land_of(data.colors, data.nx, data.ny) if not data.is_empty() else {}} # #540: a borda do horizonte, fora do fio principal
 
 
 func _drop_root() -> void:
@@ -179,8 +181,7 @@ func _attach(made: Dictionary) -> void:
 	_season_key = "-"
 	_cut_signature = ""
 	if not _surface.is_empty():
-		land_drawn.emit(_surface.colors, _surface.nx, _surface.ny,
-			Rect2(Vector2(_surface.lo) * Grid.CELL, Vector2(_surface.nx - 1, _surface.ny - 1) * Grid.CELL))
+		land_drawn.emit(made.land, Rect2(Vector2(_surface.lo) * Grid.CELL, Vector2(_surface.nx - 1, _surface.ny - 1) * Grid.CELL))
 	apply_season(store.climate)
 
 

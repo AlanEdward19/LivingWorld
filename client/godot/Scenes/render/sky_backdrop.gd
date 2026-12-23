@@ -137,12 +137,12 @@ func _init() -> void:
 	material_override = material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-5000, -5000, -5000), Vector3(10000, 10000, 10000)) # nunca sai da vista
-	set_land(PackedColorArray(), 0, 0, Rect2(0, 0, 30, 30))
+	set_land(land_of(PackedColorArray(), 0, 0), Rect2(0, 0, 30, 30))
 
 
-## A cor do chão por canto de célula (`terrain_surface.build`), para a borda do mapa seguir para fora sem emenda. Vazio = cor de capim.
-func set_land(colors: PackedColorArray, nx: int, ny: int, rect: Rect2) -> void:
-	map_rect = rect
+## A borda do chão ({image, middle}) pela cor por canto de célula (`terrain_surface.build`), para o mapa seguir para fora sem emenda.
+## Vazio = cor de capim. Só dados, qualquer fio: o terreno a monta na tarefa dele (`terrain_renderer._job`).
+static func land_of(colors: PackedColorArray, nx: int, ny: int) -> Dictionary:
 	var image: Image
 	var middle := Palette.earthy(Palette.GRASS)
 	if colors.is_empty() or nx * ny != colors.size():
@@ -150,15 +150,17 @@ func set_land(colors: PackedColorArray, nx: int, ny: int, rect: Rect2) -> void:
 		image.fill(middle)
 	else:
 		image = Image.create(nx, ny, false, Image.FORMAT_RGBA8)
-		for i in colors.size():
-			var x := i % nx
-			var y := i / nx
-			if x > 0 and y > 0 and x < nx - 1 and y < ny - 1:
-				continue # só a borda é vista de fora
-			image.set_pixel(x, y, colors[i])
+		for i in Surface.edge_indices(nx, ny): # só a borda é vista de fora
+			image.set_pixel(i % nx, i / nx, colors[i])
 		middle = Surface.edge_average(colors, nx, ny)
+	return {"image": image, "middle": middle}
+
+
+func set_land(land: Dictionary, rect: Rect2) -> void:
+	map_rect = rect
+	var middle: Color = land.middle
 	material.set_shader_parameter("average", Vector3(middle.r, middle.g, middle.b))
-	material.set_shader_parameter("edge_colors", ImageTexture.create_from_image(image))
+	material.set_shader_parameter("edge_colors", ImageTexture.create_from_image(land.image))
 	material.set_shader_parameter("map_rect", Vector4(rect.position.x, rect.position.y, maxf(rect.size.x, 0.01), maxf(rect.size.y, 0.01)))
 
 

@@ -189,14 +189,21 @@ const SKIRT_RINGS: Array[float] = [2.5, 5.0, 7.5, 10.0]
 const BLEND := 16.0 ## unidades além da borda em que a cor já é a média
 
 
+## Os cantos da borda do mapa (uma vez cada), sem passar pelos de dentro: 29 mil na metrópole, 680 na borda.
+static func edge_indices(nx: int, ny: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for y in ny:
+		for x in range(0, nx, 1 if y == 0 or y == ny - 1 else maxi(nx - 1, 1)):
+			out.append(y * nx + x)
+	return out
+
+
 ## A cor média da borda seca do mapa.
 static func edge_average(colors: PackedColorArray, nx: int, ny: int) -> Color:
 	var sum := Vector3.ZERO
 	var dry := 0
-	for i in colors.size():
-		var x := i % nx
-		var y := i / nx
-		if (x == 0 or y == 0 or x == nx - 1 or y == ny - 1) and colors[i].a > 0.99:
+	for i in edge_indices(nx, ny):
+		if colors[i].a > 0.99:
 			sum += Vector3(colors[i].r, colors[i].g, colors[i].b)
 			dry += 1
 	return Color(sum.x / dry, sum.y / dry, sum.z / dry) if dry > 0 else Palette.earthy(Palette.GRASS)

@@ -104,6 +104,11 @@ static func wall_reach(made: Dictionary, on_gable: bool, v: float) -> float:
 	return float(made.wall_top) + (roof_at(made, 0.0, v) if on_gable and made.form != "hipped" else 0.0)
 
 
+## O ponto mais alto da casa (cumeeira ou platibanda).
+static func top_of(made: Dictionary) -> float:
+	return float(made.wall_top) + (meshes(made).roof as Mesh).get_aabb().end.y
+
+
 ## As malhas do telhado e da empena (centro da planta na origem, y = 0 no alto da parede, cumeeira no eixo x): {roof, gable|null}.
 static func meshes(made: Dictionary) -> Dictionary:
 	var key := "%s|%d|%d|%d|%s" % [made.form, roundi(made.along * 1000.0), roundi(made.span * 1000.0), roundi(made.rise * 1000.0), made.profile]
