@@ -162,6 +162,30 @@ public class BodyCare908Tests(ITestOutputHelper output)
         AssertHealthLikeWithoutAPlayer(left, twin, $"{world}/{seed}/{where}");
     }
 
+    /// <summary>O passo de uma hora, que o jogo não usa com corpo conduzido, não pode quebrar calado: três dias sem ordem, vivo e alimentado. A saúde não se compara aqui, porque
+    /// nesse passo cada necessidade espera a hora seguinte e custa um pouco aos dois corpos.</summary>
+    [Theory]
+    [InlineData("casa")]
+    [InlineData("sem casa")]
+    [InlineData("caminho")]
+    public void In_whole_hour_steps_the_body_without_orders_still_stays_alive_and_fed(string where)
+    {
+        var left = Sandbox(11);
+        Put(left, where);
+        int zero = 0, worst = 0;
+
+        for (int h = 0; h < 72; h++)
+        {
+            left.Clock.Run(left.World, 1);
+            long now = left.World.CurrentDate.TotalHours;
+            zero = left.Npc.ThirstAt(now) == 0 || left.Npc.HungerAt(now) == 0 ? zero + 1 : 0;
+            worst = Math.Max(worst, zero);
+        }
+
+        Assert.True(left.Npc.IsAlive);
+        Assert.InRange(worst, 0, 12);
+    }
+
     private static (Left Left, LivingWorld.Domain.Cities.City City) Newcomer(string scenario, ulong seed)
     {
         var (world, clock, _, service) = Load(scenario, seed);
