@@ -40,7 +40,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["Seed"] = seed;
-        if (enabled is { } on)
+        if (enabled is null) root.Remove("Extraordinary"); // #697: a vila do menu já tem os poderes dela; aqui, o bloco que nunca foi escrito
+        else if (enabled is { } on)
             root["Extraordinary"] = new JsonObject
             {
                 ["Enabled"] = on,
@@ -193,6 +194,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             long tick = world.CurrentDate.TotalHours;
             var alive = world.Npcs.Where(n => n.IsAlive && n.Household is not null).ToList();
             var (carrier, target) = (alive[i % alive.Count], alive[(i + alive.Count / 2) % alive.Count]);
+            // quem sorteou o sentido de perigo se esquiva sozinho: o golpe que aqui tem de ferir vai em quem não o tem
+            for (int next = 1; token.StartsWith("combat.", StringComparison.Ordinal) && Dodges(world, target); next++) target = alive[(i + alive.Count / 2 + next) % alive.Count];
             // o que a primitiva pede do mundo: necessidade para pagar, habilidade para copiar, fantasma para comungar, chão livre
             foreach (var stat in NpcStatAccessors.All) stat.AddClamped(carrier, 50, tick);
             world.FindHousehold(carrier.Household!.Value)!.Deposit(new ResourceType(9), 5);
@@ -260,6 +263,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         }
         Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
     }
+
+    private static bool Dodges(WorldState world, Npc npc) =>
+        world.CarrierOf(npc.Id) is { } power && Tokens.Any(t => power.PowerIds.Contains(t.Id) && t.Token.StartsWith("combat.danger-sense", StringComparison.Ordinal));
 
     /// <summary>O chão livre mais longe de todo mundo: quem não é da dupla não está perto por acaso.</summary>
     /// <remarks>E com a linha livre: o raio atinge todos nela até uma parede.</remarks>
