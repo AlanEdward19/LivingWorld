@@ -2,6 +2,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Snapshot;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
@@ -65,6 +66,9 @@ public class PowerPlaceTests
         string json = WorldSnapshot.Serialize(a.World);
         Assert.Equal(saves, json.Contains("\"Near\"", StringComparison.Ordinal));
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(json)));
+        var reopened = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Equal(saves ? "near:town:10" : null, reopened.Extraordinary.Origins!.Artifacts[0].Near);
     }
 
     [Theory]

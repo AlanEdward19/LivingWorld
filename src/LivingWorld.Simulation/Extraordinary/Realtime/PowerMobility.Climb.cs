@@ -246,22 +246,38 @@ public static partial class PowerMobility
     private static bool Lost(WorldState world, Npc npc, PowerAir air) =>
         world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || !PowerEffects.Has(world, carrier, air.PowerId);
 
-    /// <summary>Do meio do telhado até a célula dele que toca a rua mais próxima; nulo se nenhuma toca.</summary>
+    /// <summary>Do meio do telhado rumo à beira que dá para a rua, andando só sobre ele (a planta pode ter braços, e o vizinho colado ser mais alto): em
+    /// linha reta até onde o caminho deixa; de lá segue. Nulo se nenhuma beira dá para a rua.</summary>
     private static PowerLaunch? EdgeRun(WorldState world, Npc npc, PowerAir air)
     {
         const double mps = 4;
-        var street = NearestOpen(world, PlayerGround.PoseOf(world, npc));
-        var (x, y) = PlayerCombat.Where(world, npc);
+        bool Mine(CellCoord cell) => RoofAt(world, cell)?.Id.Value == air.AnchorBuilding;
+        var here = PlayerGround.PoseOf(world, npc);
+        var from = PlayerCombat.Where(world, npc);
+        var came = new Dictionary<CellCoord, CellCoord> { [here] = here };
+        var open = new Queue<CellCoord>([here]);
         CellCoord? edge = null;
-        double nearest = double.MaxValue;
-        foreach (var (dx, dy) in (ReadOnlySpan<(int, int)>)[(0, -1), (-1, 0), (1, 0), (0, 1)])
-        {
-            var cell = new CellCoord(street.X + dx, street.Y + dy);
-            if (RoofAt(world, cell)?.Id.Value == air.AnchorBuilding && Squared(cell.X + 0.5, cell.Y + 0.5, x, y) is var distance && distance < nearest) (edge, nearest) = (cell, distance);
-        }
+        while (edge is null && open.TryDequeue(out var cell))
+            foreach (var (dx, dy) in (ReadOnlySpan<(int, int)>)[(0, -1), (-1, 0), (1, 0), (0, 1)])
+            {
+                var next = new CellCoord(cell.X + dx, cell.Y + dy);
+                if (cell != here && OpenGround(world, next)) edge ??= cell;
+                else if (Mine(next) && came.TryAdd(next, cell)) open.Enqueue(next);
+            }
         if (edge is not { } to) return null;
-        double height = HeightM(air, world.CurrentDate.TotalMilliseconds);
-        return new(ArcAir(air.PowerId, PowerAir.Leap, world.CurrentDate.TotalMilliseconds, ClimbMs(Math.Sqrt(nearest) * world.Players.CellM, mps), (x, y), to, height, height, 0), to);
+        while (came[to] != here && !Straight(from, to, Mine)) to = came[to];
+        double height = HeightM(air, world.CurrentDate.TotalMilliseconds), far = Math.Sqrt(Squared(to.X + 0.5, to.Y + 0.5, from.X, from.Y));
+        return new(ArcAir(air.PowerId, PowerAir.Leap, world.CurrentDate.TotalMilliseconds, ClimbMs(far * world.Players.CellM, mps), from, to, height, height, 0), to);
+    }
+
+    /// <summary>A reta até o meio da célula passa só por células que servem?</summary>
+    private static bool Straight((double X, double Y) from, CellCoord to, Func<CellCoord, bool> fits)
+    {
+        double dx = to.X + 0.5 - from.X, dy = to.Y + 0.5 - from.Y;
+        int steps = (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy) * 16);
+        for (int i = 1; i <= steps; i++)
+            if (!fits(new CellCoord((int)Math.Floor(from.X + dx * i / steps), (int)Math.Floor(from.Y + dy * i / steps)))) return false;
+        return true;
     }
 
     /// <summary>Da beira, cai rente à parede; do meio do telhado, corre até a beira primeiro, na altura em que está (<see cref="OnDue"/> o derruba lá).</summary>
@@ -286,7 +302,7 @@ public static partial class PowerMobility
         Turn(world, ctx, npc, air with { Kind = PowerAir.Flight, AnchorBuilding = null, ClimbMps = FallMps }, 0, 0);
     }
 
-    /// <summary>De hora em hora, e quando algo muda: quem perdeu o poder, a parede ou o sono desce; o NPC, passado o susto, também. O telhado que subiu ou
+    /// <summary>De hora em hora, e quando algo muda: quem perdeu o poder, a parede ou o sono desce; o NPC, passado o susto, também, e quem está enfraquecido no telhado cai na hora seguinte. O telhado que subiu ou
     /// baixou de andar leva quem está nele.</summary>
     private static void HoldClimb(WorldState world, TickContext ctx, Npc npc, PowerAir air, bool hourly)
     {
@@ -301,7 +317,8 @@ public static partial class PowerMobility
         var roof = RoofAt(world, PlayerGround.PoseOf(world, npc))!;
         if (Lost(world, npc, air)) FallOff(world, ctx, npc, air);
         else if (Cm(HeightM(roof)) != air.ToCm) Stand(world, ctx, npc, (air.PowerId, new PowerClimb(air.ClimbMps, 0)), roof, HeightM(roof), 0);
-        else if (leaves && ClimbOf(world, npc) is not null && Climbing(world, npc, air.PowerId) is { } climb)
+        else if (hourly && ClimbOf(world, npc) is null && !PowerCombat.IsHeld(world, npc)) FallOff(world, ctx, npc, air); // enfraquecido por algo que não sai dali: não espera para sempre
+        else if (leaves && Climbing(world, npc, air.PowerId) is { } climb)
         {
             if (Beside(world, npc, null, c => OpenGround(world, c)) is not null) ClimbTo(world, ctx, npc, climb, null, 0);
             else FallOff(world, ctx, npc, air);

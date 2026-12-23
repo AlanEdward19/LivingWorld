@@ -87,9 +87,15 @@ public static class PowerArtifacts
     }
 
     /// <summary>O primeiro passo do mundo que nasceu com o objeto: registra o que ele deu, se a pessoa ainda o tem.</summary>
-    internal static void OnOpened(WorldState world, TickContext ctx, Npc npc, string powerId, string origin)
+    internal static void OnOpened(WorldState world, TickContext ctx, Npc npc, string artifactId, bool manifests)
     {
-        if (world.CarrierOf(npc.Id) is { } carrier && carrier.PowerIds.Contains(powerId, StringComparer.Ordinal)) ExtraordinaryStateSystem.LogAcquired(world, ctx, npc, carrier, powerId, origin, null, carrier.IsManifested);
+        if (world.CarrierOf(npc.Id) is not { } carrier || world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ArtifactId == artifactId && a.BearerId == npc.Id.Value) is not { Granted: { } granted }) return;
+        foreach (string power in granted)
+        {
+            if (!carrier.PowerIds.Contains(power, StringComparer.Ordinal)) continue;
+            ExtraordinaryStateSystem.LogAcquired(world, ctx, npc, carrier, power, $"artifact:{artifactId}", null, manifests && carrier.IsManifested);
+            manifests = false; // um objeto de vários poderes manifesta a pessoa uma vez só
+        }
     }
 
     /// <summary>De hora em hora: põe no mundo os objetos do cenário (uma vez), tira os gastos, desfaz o laço de quem os perdeu e faz o de
@@ -197,10 +203,14 @@ public static class PowerArtifacts
         var owned = world.CarrierOf(bearer.Id)?.PowerIds ?? [];
         var granted = rule.Powers.Where(p => !owned.Contains(p, StringComparer.Ordinal)).ToList();
         Put(world, state with { Granted = granted });
-        if (opening) ExtraordinaryStateSystem.Hold(world, bearer, granted, ctx.CurrentTick);
-        foreach (string power in granted)
-            if (opening) world.Scheduler.Schedule(new ScheduledEvent(world.NextEventIdAndAdvance(), ctx.CurrentMs, PowerRealtimeSystem.SystemName, $"born|{bearer.Id.Value}|{ctx.CurrentMs}|{power}|artifact:{rule.Id}"));
-            else ExtraordinaryStateSystem.Acquire(world, ctx, bearer, power, $"artifact:{rule.Id}", causeEventId: null);
+        if (opening && granted.Count > 0)
+        {
+            bool manifests = world.CarrierOf(bearer.Id) is not { IsManifested: true };
+            ExtraordinaryStateSystem.Hold(world, bearer, granted, ctx.CurrentTick);
+            world.Scheduler.Schedule(new ScheduledEvent(world.NextEventIdAndAdvance(), ctx.CurrentMs, PowerRealtimeSystem.SystemName, $"born|{bearer.Id.Value}|{ctx.CurrentMs}|{rule.Id}|{(manifests ? 1 : 0)}"));
+            return;
+        }
+        foreach (string power in granted) ExtraordinaryStateSystem.Acquire(world, ctx, bearer, power, $"artifact:{rule.Id}", causeEventId: null);
     }
 
     private static bool HasGenotype(WorldState world, Npc npc, string power) =>

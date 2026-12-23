@@ -5,6 +5,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Snapshot;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
@@ -237,12 +238,101 @@ public class PowerClimbTests
         Assert.Null(PowerMobility.AirOf(a.World, a.Hero));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_is_weakened_on_the_roof_by_what_never_leaves_comes_down_when_the_hour_turns(bool player)
+    {
+        string frail = Power("garra", "\"movement.climb:2\"", extra: "\"IntrinsicVulnerabilities\": [\"brasa\"]");
+        var a = Of(3, frail, "garra", player: player, block: "\"Origins\": { \"Emitters\": [{ \"Id\": \"cratera\", \"Type\": \"brasa\", \"Source\": \"near:town:1\", \"RadiusM\": 500 }] }");
+        var (building, _, _, height) = PowerMobilityTests.Crossing(a);
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { WeakenedBy = null } });
+        OnTheRoofOf(a, building, height);
+        PowerEmissions.RefreshAll(a.World, a.Ctx, a.World.Extraordinary.Origins!);
+        Assert.Equal("brasa", a.State.Runtime!.WeakenedBy);
+        Assert.True(PowerMobility.OnRoof(a.World, a.Hero)); // na hora fica de pé
+
+        long hour = a.World.CurrentDate.TotalHours;
+        while (a.World.CurrentDate.TotalHours == hour) a.Clock.Tick(a.World, 1000);
+        for (int i = 0; i < 30; i++) a.Clock.Tick(a.World, 1000);
+        Assert.Equal("brasa", a.State.Runtime!.WeakenedBy);
+        Assert.Equal(0, Height(a));
+        Assert.Null(PowerMobility.AirOf(a.World, a.Hero));
+    }
+
+    /// <summary>Uma planta em L de um andar, colada em vizinhos de três: a reta até a rua mais perto passaria por dentro do vizinho do vão.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // sem rua ao norte: só dobrando a esquina do L
+    public void Who_falls_from_an_l_shaped_roof_among_taller_neighbours_never_goes_through_them(bool closed)
+    {
+        var a = Of(3, $"{Grip}, {Spring}", "garra");
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "mola").IsSuccess); // quem ainda porta algo cai com o tempo
+        var o = Clearing(a, 20, 22);
+        o = new CellCoord(o.X + 7, o.Y + 6);
+        var mine = Raise(a, o, 3, 9, 1, from x in Enumerable.Range(3, 7) from y in Enumerable.Range(6, 3) select new CellCoord(x, y));
+        Raise(a, new CellCoord(o.X + 3, o.Y), 3, 6, 3);
+        Raise(a, new CellCoord(o.X - 6, o.Y), 6, 9, 3);
+        Raise(a, new CellCoord(o.X - 5, o.Y + 9), 15, 5, 3);
+        if (closed) Raise(a, new CellCoord(o.X - 6, o.Y - 5), 12, 5, 3);
+        var start = new CellCoord(o.X + 1, o.Y + 5);
+        Assert.Equal(mine.Id.Value, PlayerGround.BuildingIdAt(a.World, start));
+        OnTheRoofOf(a, mine, PowerMobility.HeightM(mine), start);
+
+        ExtraordinaryStateSystem.Lose(a.World, a.Ctx, a.Hero, "garra", "teste");
+        for (int i = 0; i < 400 && (Height(a) > 0 || i == 0); i++)
+        {
+            var (x, y) = PlayerCombat.Where(a.World, a.Hero); // o ponto do arco: a célula do corpo só muda no pouso
+            var below = PlayerGround.BuildingIdAt(a.World, new CellCoord((int)Math.Floor(x), (int)Math.Floor(y)));
+            Assert.True(below is null || below == mine.Id.Value, $"passo {i}: por dentro do prédio {below}");
+            a.Fast(Fine);
+        }
+        Assert.Equal(0, Height(a));
+        Assert.Null(Under(a));
+    }
+
+    /// <summary>De pé no telhado, sem a subida.</summary>
+    private static void OnTheRoofOf(PowerArena a, Building building, double height, CellCoord? at = null)
+    {
+        var cell = at ?? PlayerGround.DoorOf(building)!.Value.Door;
+        Place(a.World, a.Hero, cell);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        int cm = (int)Math.Round(height * 100);
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { Air = new PowerAir("garra", PowerAir.Climb, now, now, cm, cm) { ClimbMps = 2, AnchorBuilding = building.Id.Value } } });
+        Assert.True(PowerMobility.OnRoof(a.World, a.Hero));
+    }
+
+    private static CellCoord Clearing(PowerArena a, int width, int depth) =>
+        (from y in Enumerable.Range(1, a.World.Map.Height - depth - 1) from x in Enumerable.Range(1, a.World.Map.Width - width - 1) select new CellCoord(x, y))
+        .First(c => Enumerable.Range(0, width * depth).All(i => PlayerGround.BuildingIdAt(a.World, new CellCoord(c.X + i % width, c.Y + i / width)) is null));
+
+    private static Building Raise(PowerArena a, CellCoord at, int width, int depth, int floors, IEnumerable<CellCoord>? more = null)
+    {
+        var building = new Building(a.World.NextBuildingIdAndAdvance(), a.World.Cities[0].Id, 1, 0, position: at, orientation: 0, shape: new BuildingShape(width, depth, floors));
+        if (more is not null) building.Edit = new HomeEdit { Cells = [.. more] };
+        a.World.AddBuilding(building);
+        return building;
+    }
+
     [Fact]
-    public void The_climb_survives_the_snapshot()
+    public void The_climb_survives_the_snapshot_in_both_formats()
     {
         var (a, _, _, _, height) = Wall(Grip);
-        ToTheRoof(a, height);
-        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World))));
+        void Same()
+        {
+            Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World))));
+            var reopened = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _));
+            Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(reopened));
+            Assert.Equal(a.State.Runtime!.Air, reopened.CarrierOf(a.Hero.Id)!.Runtime!.Air);
+        }
+
+        Assert.True(Use(a).Applied);
+        a.Fast(1000); // na parede, a caminho do telhado
+        Assert.NotEqual(0, a.State.Runtime!.Air!.ToX);
+        Same();
+        a.Fast((int)(height / 2 * 1000));
+        Assert.True(PowerMobility.OnRoof(a.World, a.Hero));
+        Same();
     }
 
     [Theory]
