@@ -465,4 +465,35 @@ public class BuildWorksTests
         Assert.Equal(!conducted, Ordered());
         Assert.Equal(roof, couple.Dwelling);
     }
+
+    /// <summary>#923, #908: despejada, a família de quem é conduzido procura teto como a de qualquer um; só quem tem teto não é tirado dele.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_homeless_household_of_a_conducted_adult_still_looks_for_a_roof(bool conducted)
+    {
+        var (world, clock, sink) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0 });
+        var (a, b) = Singles(world);
+        MarriageSystem.Marry(world, Ctx(world, sink), a, b);
+        var couple = world.FindHousehold(a.Household!.Value)!;
+        couple.Evict(world.CurrentDate.TotalHours);
+        Assert.True(couple.IsHomeless);
+        if (conducted) Assert.True(b.Incarnate("alan").IsSuccess);
+
+        bool Looked() => couple.Dwelling is not null || world.Ground!.Builds.Any(w => w.Household == couple.Id.Value);
+        for (int h = 0; h < 24 * 10 && !Looked(); h++)
+        {
+            clock.Run(world, 1);
+            long now = world.CurrentDate.TotalHours; // o teste é o teto, não a sede
+            foreach (var spouse in new[] { a, b })
+            {
+                spouse.SetThirst(100, now);
+                spouse.SetHunger(100, now);
+                spouse.SetSleep(100, now);
+            }
+        }
+
+        Assert.True(a.IsAlive && b.IsAlive);
+        Assert.True(Looked());
+    }
 }
