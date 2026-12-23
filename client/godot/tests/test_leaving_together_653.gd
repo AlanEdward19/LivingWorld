@@ -322,6 +322,7 @@ func _pass_by(app, at: int, aside: float, from: int, cells: Array, leave_s := IN
 	for id in [50, 51]:
 		if npcs.nodes.has(id):
 			npcs.on_removed(id)
+	npcs._files.clear() # o próximo caso não sai na fila deste
 	return out
 
 
@@ -373,6 +374,7 @@ func test_at_3x_and_10x_who_walks_still_goes_around_who_stands() -> void:
 			check(near >= 0.45, "a %d×, parado a %.2f do meio: passa a %.2f m" % [speed, aside, near])
 			for id in [50, 51]:
 				npcs.on_removed(id)
+			npcs._files.clear()
 	app.queue_free()
 
 

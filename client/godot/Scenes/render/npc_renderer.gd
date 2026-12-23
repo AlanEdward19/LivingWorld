@@ -283,11 +283,16 @@ func _make_room(actor, standing, along: float, react: float) -> void:
 ## #653: quantas células quem anda faz até a próxima olhada, no ritmo do mundo de agora. Com o alcance de 1×, a 10× passava a 0,02–0,4 m de
 ## quem estava parado: só o via já ao lado. Olha mais longe, e não mais vezes (o custo por quadro é o mesmo).
 func _react(lead: float) -> float:
-	return maxf(lead * REACT_CELLS, minf(Grid.units(lead * NpcActor.AVOID_MPS) * clock.rate * 3600.0 * LOOK_S, REACT_MAX))
+	return maxf(lead * REACT_CELLS, minf(Grid.units(lead * NpcActor.AVOID_MPS) * _world_rate() * 3600.0 * LOOK_S, REACT_MAX))
+
+
+## Horas de mundo por segundo real; 0 pausado ou sem leitura do motor (o ritmo do relógio ainda é o de fábrica).
+func _world_rate() -> float:
+	return clock.rate if clock.server_at >= 0.0 and not clock.paused else 0.0
 
 
 func _stand_hours() -> float:
-	return maxf(clock.rate, 1.0 / 3600.0) * STAND_S
+	return maxf(_world_rate(), 1.0 / 3600.0) * STAND_S
 
 
 ## #653: `standing` dá um passo para o ponto livre mais perto fora do caminho de `walker`, e volta em `_return_aside`. False se não pode (dorme,
@@ -1138,7 +1143,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	clock.advance(delta)
 	_follow_jump()
 	NpcActor.world_tick = clock.tick
-	NpcActor.world_rate = clock.rate if clock.server_at >= 0.0 and not clock.paused else 0.0 # #653/#660 (AD-418): o passo sem rota no tempo do mundo
+	NpcActor.world_rate = _world_rate() # #653/#660 (AD-418): o passo sem rota no tempo do mundo
 	if not _leaving.is_empty():
 		_line_up()
 	if not _finishing.is_empty():
