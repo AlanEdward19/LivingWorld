@@ -3,7 +3,6 @@ using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
