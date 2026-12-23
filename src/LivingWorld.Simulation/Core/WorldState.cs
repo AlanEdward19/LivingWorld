@@ -358,13 +358,17 @@ public sealed partial class WorldState
 
     // Índice derivado de _relationships: alvos (To) de cada From, ordenados por To. Permite ler as
     // relações de um NPC em O(grau) em vez de varrer o dicionário inteiro (crescia ~O(n²) com os anos).
-    private readonly Dictionary<NpcId, List<NpcId>> _relationshipTargetsByFrom = [];
+    // #147 (custo): os alvos, as relações (mesmo índice = mesma relação) e o carimbo de versão de cada dono numa entrada só: uma relação nova
+    // procurava o dono cinco vezes em três dicionários. Derivado, fora do snapshot e dos hashes.
+    private readonly Dictionary<NpcId, OwnedRelationships> _relationshipsByFrom = [];
 
-    // Carimbo de versão das relações de cada dono (derivado): invalida só os caches daquele dono.
-    private readonly Dictionary<NpcId, RelationshipAxesStamp> _relationshipStampByFrom = [];
-
-    // Paralelo a _relationshipTargetsByFrom (mesmo índice = mesma relação). Derivado, fora do snapshot e dos hashes.
-    private readonly Dictionary<NpcId, List<Relationship>> _relationshipsByFrom = [];
+    /// <summary>As relações de um dono, por id do alvo, e o carimbo que invalida só os caches dele (fica quando a última relação some).</summary>
+    private sealed class OwnedRelationships
+    {
+        public readonly List<NpcId> Targets = [];
+        public readonly List<Relationship> Relations = [];
+        public readonly RelationshipAxesStamp Stamp = new();
+    }
 
     private readonly List<Npc> _npcs;
     private readonly Dictionary<NpcId, Npc> _npcById;
@@ -739,8 +743,7 @@ public sealed partial class WorldState
         foreach (var (key, relationship) in _relationships)
         {
             _relationshipOrder.Append(key, relationship);
-            IndexRelationshipTarget(key, relationship);
-            AttachRelationshipStamp(key, relationship);
+            IndexRelationship(key, relationship);
         }
         _cities = (cities ?? []).ToList();
         _cityById = ToLookup(_cities, c => c.Id);

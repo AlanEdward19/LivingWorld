@@ -57,9 +57,11 @@ internal static class BuildingLayoutCache
 {
     private sealed class Holder
     {
-        public int Version = int.MinValue;
-        public CachedBuildingLayout? Layout;
+        public volatile Entry? Current;
     }
+
+    /// <summary>A planta e a versão da obra dela, trocadas juntas: quem lê não precisa de trava.</summary>
+    private sealed record Entry(int Version, CachedBuildingLayout Layout);
 
     private static readonly ConditionalWeakTable<Building, Holder> Cache = new();
     private static readonly ConditionalWeakTable<Building, CachedBuildingLayout> Bases = new();
@@ -68,15 +70,12 @@ internal static class BuildingLayoutCache
     {
         var holder = Cache.GetOrCreateValue(building);
         int version = building.Edit?.Version ?? -1;
+        if (holder.Current is { } ready && ready.Version == version) return ready.Layout; // #147: a trava por leitura era ~10% do tick de quem está em casa
         lock (holder)
         {
-            if (holder.Layout is null || holder.Version != version)
-            {
-                holder.Layout = building.Edit is null ? BaseOf(building) : new CachedBuildingLayout(BuildingLayoutGenerator.Generate(building));
-                holder.Version = version;
-            }
-
-            return holder.Layout;
+            if (holder.Current is not { } entry || entry.Version != version)
+                holder.Current = entry = new Entry(version, building.Edit is null ? BaseOf(building) : new CachedBuildingLayout(BuildingLayoutGenerator.Generate(building)));
+            return entry.Layout;
         }
     }
 

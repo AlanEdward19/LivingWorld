@@ -1,9 +1,11 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Behavior.Needs;
+using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Behavior;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 
@@ -159,5 +161,54 @@ public class NeedCatalogTests
         Assert.Equal(decay + 7000, tables.Rates(ActionType.Idle, NeedPlace.FamilyHome)[rest]); // a casa com a família também é casa
         Assert.True(tables.Rates(ActionType.Idle, NeedPlace.Square)[leisure] > tables.Rates(ActionType.Idle, NeedPlace.Home)[leisure]);
         Assert.False(tables.PlaceMatters(ActionType.Travel) && tables.Rates(ActionType.Travel, NeedPlace.Elsewhere)[leisure] > 0);
+    }
+
+    /// <summary>O lazer não mata de fome: com o tédio sempre no zero e um puxão absurdo por conversar e ficar à toa, a vila come e bebe como sempre
+    /// (o corpo crítico passa na frente, <c>CriticalBodyOverridesLeisure</c>).</summary>
+    [Fact]
+    public void Endless_boredom_starves_nobody()
+    {
+        var (world, clock) = MenuWorlds.Load(Village, 3, root =>
+        {
+            var leisure = Need(root[DefaultNeeds.Block]!["Needs"]!.AsArray(), "leisure");
+            leisure["DecayPerHour"] = 100;
+            leisure["Actions"] = new JsonObject { ["Socialize"] = 100_000, ["Idle"] = 100_000 };
+        });
+        int bored = 0, starved = 0;
+        for (int day = 0; day < 40; day++)
+        {
+            clock.Run(world, world.Calendar.HoursPerDay);
+            foreach (var npc in world.AliveNpcIndex.Alive)
+            {
+                if (npc.InnerNeeds is { } inner && inner.Values[world.NeedsRules.Catalog!.Tables.Count - 1] < 1000) bored++;
+                if (npc.HungerZeroSinceTick is { } since && world.CurrentDate.TotalHours - since > 3 * world.Calendar.HoursPerDay) starved++;
+            }
+        }
+        Assert.True(bored > 0);
+        Assert.Equal(0, starved);
+        Assert.DoesNotContain(world.Facts, f => f.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration);
+    }
+
+    /// <summary>O motor não conhece necessidade pelo nome: a estação declara outras, com o próprio lugar de lazer, e elas andam no gate.</summary>
+    [Fact]
+    public void The_space_station_runs_with_needs_of_its_own()
+    {
+        var loaded = ScenarioLoaderV2.LoadWorld(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "test-scifi.json")));
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var (world, clock) = (loaded.Value.World, loaded.Value.Clock);
+        var station = world.NeedsRules.Catalog!.Tables;
+        var town = BehaviorScenarioLoader.Load(Behavior(_ => { }).ToJsonString()).Value!.NeedsRules.Catalog!.Tables;
+        Assert.Empty(station.Inner.Select(n => n.Id).Intersect(town.Inner.Select(n => n.Id)));
+        Assert.True(station.HasVenues);
+        clock.Run(world, 10 * world.Calendar.HoursPerDay);
+        var levels = world.AliveNpcIndex.Alive.Where(n => n.InnerNeeds is not null).Select(n => n.InnerNeeds!.Values[0]).ToList();
+        Assert.True(levels.Distinct().Count() > 1, "todos no mesmo nível: ninguém viveu nada diferente");
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "scenarios", "test-scifi.json"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("raiz do repositório não encontrada");
     }
 }

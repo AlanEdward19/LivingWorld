@@ -90,8 +90,8 @@ public sealed class NeedsProbe
                 if (npc.InnerNeeds is not { } inner || tables is null) continue;
                 for (int i = 0; i < tables.Count; i++)
                 {
-                    probe.Level[i] += inner.Level[i] / 1000.0;
-                    if (inner.Level[i] < tables.Low[i]) probe.LowShare[i]++;
+                    probe.Level[i] += inner.Values[i] / 1000.0;
+                    if (inner.Values[i] < tables.Low[i]) probe.LowShare[i]++;
                 }
             }
             double food = 0;

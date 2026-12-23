@@ -118,7 +118,7 @@ public static class ScaleScenarioFixture
 
     public static (WorldState World, WorldClock Clock) CreateWorld(
         ulong seed, int initialPopulation, HistoryRules? historyRules = null, LivingWorld.Domain.Objects.ObjectCatalog? objectCatalog = null,
-        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null)
+        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null, LivingWorld.Domain.Behavior.NeedsRules? needsRules = null)
     {
         int vacancyMult = Math.Max(1, initialPopulation / 100);
         var scenario = ScenarioRunner.Create(
@@ -153,8 +153,8 @@ public static class ScaleScenarioFixture
             plantSpeciesRules: ScalePlantSpeciesRules,
             objectCatalog: objectCatalog,
             // #147: LW_MEASURE_NEEDS=1 mede com o catálogo de necessidades dos mundos do menu
-            needsRules: Environment.GetEnvironmentVariable("LW_MEASURE_NEEDS") == "1"
-                ? LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules) : null,
+            needsRules: needsRules ?? (Environment.GetEnvironmentVariable("LW_MEASURE_NEEDS") == "1"
+                ? LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules) : null),
             extraordinary: extraordinary,
             naturalWaterRules: Ad185Off ? LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off } : null);
 

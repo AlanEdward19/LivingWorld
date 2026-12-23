@@ -91,4 +91,40 @@ public class NeedPairsTests
         }
         return NeedsProbe.Measure(world, clock, 20, npc => victims.Contains(npc.Id.Value)) is var probe ? probe.HomeFreeHours / probe.FreeHours : 0;
     }
+
+    /// <summary>O mundo segue de pé: trabalho, refeição e despensa por pessoa-dia, na média de 20 seeds, dentro da faixa gravada (<c>needs-day.json</c>: a média ± três erros-padrão entre seeds).
+    /// Regravar: <c>LW_RECORD_NEEDS_DAY=1 bash scripts/test.sh --project longrunning --filter Work_and_food_stay</c>.</summary>
+    [Fact]
+    public void Work_and_food_stay_inside_the_recorded_range()
+    {
+        var probes = new NeedsProbe[Seeds];
+        Parallel.For(0, Seeds, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i => probes[i] = NeedsProbe.Run(Town, (ulong)(i + 1), Days));
+        var measured = new (string Name, double[] BySeed)[]
+        {
+            ("WorkHoursPerDay", probes.Select(p => p.PerDay(p.WorkHours)).ToArray()),
+            ("EatHoursPerDay", probes.Select(p => p.PerDay(p.ByAction[(int)LivingWorld.Domain.Behavior.ActionType.Eat])).ToArray()),
+            ("PantryPerPerson", probes.Select(p => p.PantryDays).ToArray()),
+        };
+        string path = Path.Combine(RepoRoot(), "tests", "baselines", "needs-day.json");
+        if (Environment.GetEnvironmentVariable("LW_RECORD_NEEDS_DAY") == "1")
+        {
+            var record = new JsonObject();
+            foreach (var (name, values) in measured)
+            {
+                double mean = values.Average(), error = Math.Sqrt(values.Sum(v => (v - mean) * (v - mean)) / (Seeds - 1) / Seeds);
+                record[name] = new JsonObject { ["Min"] = Math.Round(mean - 3 * error, 3), ["Max"] = Math.Round(mean + 3 * error, 3) };
+            }
+            File.WriteAllText(path, record.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
+        }
+        var range = JsonNode.Parse(File.ReadAllText(path))!;
+        foreach (var (name, values) in measured)
+            Assert.True(values.Average() >= (double)range[name]!["Min"]! && values.Average() <= (double)range[name]!["Max"]!, $"{name} {values.Average():F3} fora de {range[name]!.ToJsonString()}");
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "tests", "baselines"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("tests/baselines não encontrado");
+    }
 }

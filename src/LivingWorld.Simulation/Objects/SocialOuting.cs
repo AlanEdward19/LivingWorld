@@ -89,15 +89,18 @@ public static class SocialOuting
         if (list is not null)
         {
             long forget = rules.EmptyMemoryHours * (long)WorldMillis.PerHour;
-            // a lista vem ordenada por pessoa (Insert): só o trecho dela (#398: na vila de código todo despertar passa aqui; varrer a lista toda custava por NPC)
-            int from = FirstOf(list, npc.Id.Value);
-            int to = from;
-            while (to < list.Count && list[to].Npc == npc.Id.Value) to++;
-            for (int i = to - 1; i >= from; i--)
+            // só as lembranças dela (#398: na vila de código todo despertar passa aqui)
+            if (list.Of(npc.Id.Value) is { } own && nowMs >= own.QuietUntilMs) // #147: sem espera aberta e sem nada a vencer, nem se olha
             {
-                var seen = list[i];
-                if (seen.AloneSinceMs > 0 && (!atPlace || seen.X != here.X || seen.Y != here.Y)) { seen.AloneSinceMs = 0; changed = true; } // saiu de lá: a espera acabou
-                if (seen.AloneSinceMs == 0 && (seen.GaveUpMs == 0 || nowMs - seen.GaveUpMs >= forget)) { list.RemoveAt(i); changed = true; }
+                long quiet = long.MaxValue;
+                for (int i = own.Seen.Count - 1; i >= 0; i--)
+                {
+                    var seen = own.Seen[i];
+                    if (seen.AloneSinceMs > 0 && (!atPlace || seen.X != here.X || seen.Y != here.Y)) { seen.AloneSinceMs = 0; changed = true; } // saiu de lá: a espera acabou
+                    if (seen.AloneSinceMs == 0 && (seen.GaveUpMs == 0 || nowMs - seen.GaveUpMs >= forget)) { list.RemoveAt(own, i); changed = true; }
+                    else quiet = Math.Min(quiet, seen.AloneSinceMs > 0 ? 0 : seen.GaveUpMs + forget);
+                }
+                own.QuietUntilMs = quiet;
             }
         }
 
@@ -114,14 +117,14 @@ public static class SocialOuting
             var seen = Find(world.Careers?.OutingsSeen, npc.Id.Value, here);
             if (someone)
             {
-                if (seen is not null) { seen.AloneSinceMs = 0; seen.GaveUpMs = 0; changed = true; } // viu gente: o lugar não é vazio a essa hora
+                if (seen is not null) { seen.AloneSinceMs = 0; seen.GaveUpMs = 0; changed = true; world.Careers!.OutingsSeen!.Of(npc.Id.Value)!.QuietUntilMs = 0; } // viu gente: o lugar não é vazio a essa hora
             }
             else if (seen is null)
             {
                 Insert(world.CareersLedger(), new OutingSeen { Npc = npc.Id.Value, X = here.X, Y = here.Y, AloneSinceMs = nowMs });
                 changed = true;
             }
-            else if (seen.AloneSinceMs == 0) { seen.AloneSinceMs = nowMs; changed = true; }
+            else if (seen.AloneSinceMs == 0) { seen.AloneSinceMs = nowMs; changed = true; world.Careers!.OutingsSeen!.Of(npc.Id.Value)!.QuietUntilMs = 0; }
             else if (nowMs - seen.AloneSinceMs >= rules.AloneGiveUpMin * 60_000L && seen.GaveUpMs < seen.AloneSinceMs) { seen.GaveUpMs = nowMs; changed = true; world.InventionTally.OutingsGaveUp++; } // desistiu
         }
 
@@ -183,7 +186,11 @@ public static class SocialOuting
                 || SocialInteractions.AnyoneStayingInReachBut(world, stays, leaver)) continue;
             var seen = Find(world.Careers?.OutingsSeen, stays.Id.Value, here);
             if (seen is null) Insert(world.CareersLedger(), new OutingSeen { Npc = stays.Id.Value, X = here.X, Y = here.Y, AloneSinceMs = nowMs });
-            else if (seen.AloneSinceMs == 0) seen.AloneSinceMs = nowMs;
+            else if (seen.AloneSinceMs == 0)
+            {
+                seen.AloneSinceMs = nowMs;
+                world.Careers!.OutingsSeen!.Of(stays.Id.Value)!.QuietUntilMs = 0;
+            }
             else continue;
             world.CareersChanged();
             // o despertar marcado antes da desistência fica; sem despertar marcado, a pessoa está no lote desta hora e se reagenda pela desistência ao decidir
@@ -222,32 +229,14 @@ public static class SocialOuting
         return Math.Min(gap, day - gap) <= rules.EmptyHourSpan ? rules.EmptyFactor : 1;
     }
 
-    private static OutingSeen? Find(List<OutingSeen>? list, long npc, CellCoord cell)
+    private static OutingSeen? Find(OutingBook? book, long npc, CellCoord cell)
     {
-        if (list is null) return null;
-        for (int i = FirstOf(list, npc); i < list.Count && list[i].Npc == npc; i++)
-            if (list[i].X == cell.X && list[i].Y == cell.Y) return list[i];
+        if (book?.Of(npc) is not { } own) return null;
+        var seen = own.Seen;
+        for (int i = 0; i < seen.Count; i++)
+            if (seen[i].X == cell.X && seen[i].Y == cell.Y) return seen[i];
         return null;
     }
 
-    /// <summary>O primeiro índice da pessoa na lista ordenada por pessoa (ou onde ela entraria): busca binária.</summary>
-    private static int FirstOf(List<OutingSeen> list, long npc)
-    {
-        int lo = 0, hi = list.Count;
-        while (lo < hi)
-        {
-            int mid = (lo + hi) >>> 1;
-            if (list[mid].Npc < npc) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
-    }
-
-    private static void Insert(CareerLedger ledger, OutingSeen seen)
-    {
-        var list = ledger.OutingsSeen ??= [];
-        int at = 0;
-        while (at < list.Count && (list[at].Npc < seen.Npc || list[at].Npc == seen.Npc && (list[at].X < seen.X || list[at].X == seen.X && list[at].Y < seen.Y))) at++;
-        list.Insert(at, seen);
-    }
+    private static void Insert(CareerLedger ledger, OutingSeen seen) => (ledger.OutingsSeen ??= []).Add(seen);
 }

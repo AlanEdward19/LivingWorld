@@ -19,7 +19,7 @@ public static partial class InnerNeeds
     {
         if (npc.InnerNeeds is not { Low: not 0 } state || TablesOf(world.NeedsRules) is not { } tables) return false;
         int low = state.Low & tables.PullsMask;
-        if (low == 0 || state.Level.Length != tables.Count) return false;
+        if (low == 0 || state.Count != tables.Count) return false;
         Array.Clear(into);
         for (int i = 0; i < tables.Count; i++)
         {
@@ -85,20 +85,6 @@ public static partial class InnerNeeds
             if ((avoid & 1 << i) != 0) weight *= Math.Max(0, 1 - tables.Inner[i].AvoidsHarmers * Lack(tables, state, i));
         return weight;
     }
-
-    /// <summary>Quanto a pessoa quer sair de onde está (0..1): a necessidade baixa que outro lugar serve melhor que este. Tira o apego ao lugar em que já se está.</summary>
-    internal static double Restless(WorldState world, Npc npc, NeedPlace here)
-    {
-        if (npc.InnerNeeds is not { Low: not 0 } state || TablesOf(world.NeedsRules) is not { } tables || (state.Low & tables.PlacesMask) == 0) return 0;
-        double most = 0;
-        for (int i = 0; i < tables.Count; i++)
-            if ((state.Low & tables.PlacesMask & 1 << i) != 0 && tables.BestPlaceWeight[i] > tables.PlaceWeightOf(i, here))
-                most = Math.Max(most, Lack(tables, state, i) * RestlessGain);
-        return Math.Min(1, most);
-    }
-
-    /// <summary>Com um terço da necessidade faltando já não se fica por ficar.</summary>
-    private const double RestlessGain = 3;
 
     /// <summary>Alguém que lhe fez mal (furto, traição, violência, abandono lembrados) está ali agora ou mora ali.</summary>
     private static bool HarmerAt(WorldState world, Npc npc, CellCoord cell)

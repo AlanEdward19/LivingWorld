@@ -626,11 +626,18 @@ public sealed class AliveNpcIndex
         AddToBucket(npc, npc.CurrentLocation);
     }
 
+    /// <summary>#147 (custo): enquanto a decisão corre (<see cref="TickOccupancy"/>), como estava no começo do tick a célula que passou a ter ou deixou de ter gente. Nulo fora dela.</summary>
+    internal Dictionary<CellCoord, bool>? OccupancyLog { get; set; }
+
+    /// <summary>Há alguém vivo na célula (a de <see cref="LocatedAt"/>).</summary>
+    internal bool IsOccupied(CellCoord cell) => _byCell.ContainsKey(cell);
+
     private void AddToBucket(Npc npc, CellCoord cell)
     {
         if (!_byCell.TryGetValue(cell, out var info))
         {
             // #496: a célula passa a ter gente: entra no bloco dela (o balde vem com a célula, reaproveitado como em #469)
+            OccupancyLog?.TryAdd(cell, false);
             _byCell[cell] = info = _spareCells.Count > 0 ? _spareCells.Pop() : new OccupiedCell();
             info.Cell = cell;
             var block = new CellCoord(cell.X >> BlockShift, cell.Y >> BlockShift);
@@ -654,6 +661,7 @@ public sealed class AliveNpcIndex
         bucket.RemoveAt(last);
         if (_trackingInterior) RemoveOutside(info, npc);
         if (bucket.Count > 0) return;
+        OccupancyLog?.TryAdd(cell, true);
         _byCell.Remove(cell);
         // #496: a célula esvaziou: sai do bloco (troca pela última do bloco)
         var cells = info.Block!;

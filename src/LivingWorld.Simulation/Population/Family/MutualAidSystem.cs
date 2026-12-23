@@ -49,17 +49,19 @@ public sealed class MutualAidSystem : ISimulationSystem
 
         foreach (var household in world.Households.OrderBy(h => h.Id.Value))
         {
-            var members = household.Members
-                .Select(id => world.FindNpc(id))
-                .Where(npc => npc is { IsAlive: true })
-                .Select(npc => npc!)
-                .ToList();
-            if (members.Count == 0) continue;
+            // #147: conta antes de montar a lista: quase toda casa tem a despensa em dia e sai daqui sem alocar (era 9% da alocação do tick)
+            long count = 0;
+            var residents = household.Members;
+            for (int i = 0; i < residents.Count; i++)
+                if (world.FindNpc(residents[i]) is { IsAlive: true }) count++;
+            if (count == 0) continue;
 
-            long count = members.Count;
             bool scarce = household.Stock.GetValueOrDefault(food) + LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household) < count * NeedyStockDays // #360: o arroz e feijão da despensa é comida
                           || household.Stock.GetValueOrDefault(water) < count * NeedyStockDays;
             if (!scarce) continue;
+            var members = new List<Npc>((int)count);
+            for (int i = 0; i < residents.Count; i++)
+                if (world.FindNpc(residents[i]) is { IsAlive: true } resident) members.Add(resident);
             // AD-185: a casa sem ninguém que possa buscar água (só crianças pequenas, gente de cama) recebe a água dos seus
             if (household.Stock.GetValueOrDefault(water) < count * NeedyStockDays && LivingWorld.Simulation.Economy.Supply.WaterFetch.On(world)
                 && LivingWorld.Simulation.Economy.Supply.WaterFetch.NoFetcher(world, household))

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cities.Spatial;
@@ -108,13 +109,19 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     {
         var crowd = _crowd;
         crowd.Clear();
-        var npcs = world.Npcs;
-        for (int i = 0; i < npcs.Count; i++)
-            if (npcs[i] is { IsAlive: true, Interior: { Floor.Value: 0 } inside } npc && world.FindBuilding(inside.Building) is { Position: { } origin })
+        // #147 (custo): pela lista de quem está dentro de cada prédio, não por todos os habitantes de todos os tempos; é só uma contagem, a ordem não muda nada
+        var groups = world.AliveNpcIndex.InteriorGroups();
+        for (int g = 0; g < groups.Count; g++)
+        {
+            var people = groups[g].People;
+            if (people.Count == 0 || world.FindBuilding(people[0].Interior!.Building) is not { Position: { } origin }) continue;
+            for (int i = 0; i < people.Count; i++)
             {
+                if (people[i].Interior is not { Floor.Value: 0 } inside) continue;
                 var at = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
-                crowd[at] = crowd.GetValueOrDefault(at) + 1;
+                CollectionsMarshal.GetValueRefOrAddDefault(crowd, at, out _)++;
             }
+        }
 
         return crowd;
     }

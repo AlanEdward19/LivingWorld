@@ -375,7 +375,7 @@ public sealed class CareerLedger
 
     /// <summary>#378: o que cada pessoa viu nos lugares de ver gente (em ordem de pessoa e célula). Nulo até o primeiro.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public List<OutingSeen>? OutingsSeen { get; set; }
+    public OutingBook? OutingsSeen { get; set; }
 
     /// <summary>#279 (15c): as marcas ligadas nas casas (em ordem de casa e id). Nulo até a primeira; volta a nulo quando a última se apaga.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

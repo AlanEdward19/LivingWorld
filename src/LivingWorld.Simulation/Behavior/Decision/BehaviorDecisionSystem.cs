@@ -61,9 +61,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
     private readonly SkillsRules? _skillsRules;
 
-    // Reaproveitado a cada tick (o tick é serial e o conjunto só vive dentro dele): criar e redimensionar um conjunto novo
-    // com a posição de todos os NPCs vivos era 5% dos bytes alocados por tick a 10.000 NPCs.
-    private readonly HashSet<CellCoord> _occupancy = [];
+    // Reaproveitado a cada tick (o tick é serial e a foto das células só vale dentro dele)
+    private readonly TickOccupancy _occupancy = new();
 
     // Mesmo reaproveitamento para os caches por cidade: valem só dentro do tick e são esvaziados no início dele.
     private readonly Dictionary<CityId, long> _cityPopulationCache = [];
@@ -106,15 +105,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         var laborIndex = LaborValueIndex.BuildForTick(world);
         var targets = TargetsForTick(world);
 
-        // Índice de ocupação construído uma vez por tick (O(população)), não por NPC — a versão
-        // anterior escaneava todo mundo dentro de cada passeio ambiente e virava O(n²), inviável
-        // acima de ~1000 NPCs (LIVE-POLISH: perf sensor). Mantido atualizado a cada `MoveTo` desta
-        // função pra ordem dentro do próprio tick continuar correta.
+        // As células ocupadas no começo do tick, mantidas a cada `MoveTo` desta função pra ordem dentro do próprio tick
+        // continuar correta (LIVE-POLISH: perf sensor; #147: do índice, sem reler todos os vivos).
         var occupancy = _occupancy;
-        occupancy.Clear();
-        foreach (var other in world.AliveNpcIndex.Alive)
-            if (other.IsAlive)
-                occupancy.Add(other.CurrentLocation);
+        occupancy.Begin(world.AliveNpcIndex);
         foreach (var constructCell in world.ExtraordinaryConstructs.SelectMany(construct => construct.Footprint))
             occupancy.Add(constructCell);
 
@@ -531,6 +525,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
             }
         }
+        occupancy.End();
     }
 
     /// <summary>#353: conta a ida instantânea da pessoa neste tick; falso passado o teto (<see cref="SameHourTrips"/>) e na ida sem motivo
@@ -593,7 +588,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
     private static bool TryCompleteAction(
         WorldState world, Npc npc, NeedsRules rules, ActionCatalog catalog, long now, long nowMs,
-        MarketIndex marketIndex, TickContext ctx, HashSet<CellCoord> occupancy,
+        MarketIndex marketIndex, TickContext ctx, TickOccupancy occupancy,
         Dictionary<CityId, long> cityPopulationCache, Dictionary<CityId, CityBounds> cityBoundsCache)
     {
         if (npc.CurrentAction is not { } action) return false;

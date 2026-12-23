@@ -58,8 +58,12 @@ public static class MoodMechanic
     /// <summary>Uma ação do motor concluída (dormir, comer): momentos e desejos pelo nome da ação.</summary>
     public static void OnAction(WorldState world, Npc npc, ActionType action, long ms, double bed = 0)
     {
-        if (CatalogOf(world) is not { } catalog) return;
-        string name = action.ToString();
+        if (CatalogOf(world) is { } catalog) OnAction(world, catalog, npc, action.ToString(), ms, bed);
+    }
+
+    // à parte: o fecho sobre o nome da ação era alocado em todo começo de ação, também nos mundos sem catálogo de humor (#147)
+    private static void OnAction(WorldState world, MoodCatalog catalog, Npc npc, string name, long ms, double bed)
+    {
         foreach (var def in IndexOf(catalog).Events)
             if (def.Trigger is { Kind: "action" } t && t.Action == name && bed >= (t.MinBed ?? 0)) Add(world, catalog, npc, def, ms, 0);
         Fulfill(world, catalog, npc, ms, w => w.Kind == "action" && w.Action == name, other: 0);

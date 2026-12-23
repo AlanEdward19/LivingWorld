@@ -15,6 +15,7 @@ public static partial class InnerNeeds
 {
     private const double PantryDaysFull = 4;
     private const int FriendsFull = 3;
+    private const int RespectSample = 8;
 
     private static void Review(WorldState world, NeedTables tables, Npc npc, NeedLevels state, long tick)
     {
@@ -28,19 +29,19 @@ public static partial class InnerNeeds
                 if (sources[s].State is { } declared) perHour += sources[s].PerHour * StateOf(world, npc, declared, affect, tick);
                 else if (sources[s].Object is { } objectId && HomeHas(world, npc, objectId)) perHour += sources[s].PerHour;
             }
-            state.StateRate[i] = NeedTables.Milli(perHour);
+            state.Values[tables.Count + i] = NeedTables.Milli(perHour);
         }
         if (state.Low != 0) FeelTheLack(world, tables, npc, state, tick);
     }
 
-    /// <summary>A necessidade que segue baixa pesa no humor (AD-138), pelas emoções que já existem: um acréscimo por dia, somado num só.</summary>
+    /// <summary>A necessidade que segue baixa pesa no humor (AD-138), pelas emoções que já existem: um acréscimo por revisão, somado num só.</summary>
     private static void FeelTheLack(WorldState world, NeedTables tables, Npc npc, NeedLevels state, long tick)
     {
         double fear = 0, anger = 0, shame = 0, grief = 0, lonely = 0;
         for (int i = 0; i < tables.Count; i++)
         {
             if ((state.Low & 1 << i) == 0 || tables.Inner[i].Mood is not { } mood) continue;
-            double amount = mood.PerDay * Lack(tables, state, i);
+            double amount = ReviewDays * mood.PerDay * Lack(tables, state, i);
             switch (mood.Emotion)
             {
                 case Emotion.Fear: fear += amount; break;
@@ -50,12 +51,12 @@ public static partial class InnerNeeds
                 case Emotion.Loneliness: lonely += amount; break;
             }
         }
-        if (fear + anger + shame + grief + lonely < FeltPerDay) return;
+        if (fear + anger + shame + grief + lonely < Felt) return;
         PsycheMechanic.Feel(world, npc, tick, new LifeEventImpact(0, Grief: grief, Fear: fear, Anger: anger, Shame: shame), loneliness: lonely);
     }
 
-    /// <summary>Menos que isto num dia ninguém sente (e não se grava emoção nova).</summary>
-    private const double FeltPerDay = 0.005;
+    /// <summary>Menos que isto ninguém sente (e não se grava emoção nova): o limiar abaixo do qual a leitura da emoção já devolve calma.</summary>
+    private const double Felt = 0.02;
 
     /// <summary>O estado (0..1) agora.</summary>
     internal static double StateOf(WorldState world, Npc npc, NeedState state, in Affect affect, long tick)
@@ -112,13 +113,14 @@ public static partial class InnerNeeds
         return best;
     }
 
-    /// <summary>O respeito médio de quem a conhece (0..1): só as pessoas que ela também conhece, para não varrer o mundo.</summary>
+    /// <summary>O respeito médio de quem a conhece (0..1): até <see cref="RespectSample"/> das pessoas que ela também conhece, espalhadas pela
+    /// lista, para não varrer o mundo.</summary>
     private static double RespectFor(WorldState world, Npc npc)
     {
         var targets = world.RelationshipTargetsOf(npc.Id);
         double sum = 0;
         int count = 0;
-        for (int i = 0; i < targets.Count; i++)
+        for (int i = 0; i < targets.Count; i += 1 + targets.Count / RespectSample)
             if (world.Relationships.TryGetValue(new RelationshipKey(targets[i], npc.Id), out var theirs))
             {
                 sum += Math.Max(0, theirs.Respect);

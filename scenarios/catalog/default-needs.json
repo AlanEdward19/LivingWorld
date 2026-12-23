@@ -43,7 +43,7 @@
           {"State": "Respect", "PerHour": 0.6},
           {"State": "Shame", "PerHour": -2}
         ],
-        "Places": {"Square": 160, "Friend": 40},
+        "Places": {"Square": 300, "Friend": 40},
         "Mood": {"Emotion": "Anger", "PerDay": 0.003}
       },
       {
@@ -52,7 +52,7 @@
           {"Action": "Work", "PerHour": 2.2},
           {"State": "Parent", "PerHour": 0.35}
         ],
-        "Places": {"Stroll": 40, "Market": 40},
+        "Places": {"Stroll": 20, "Market": 20},
         "Mood": {"Emotion": "Loneliness", "PerDay": 0.005}
       },
       {
@@ -69,14 +69,14 @@
         "Mood": {"Emotion": "Anger", "PerDay": 0.003}
       },
       {
-        "Id": "leisure", "DecayPerHour": 0.7, "Low": 60,
+        "Id": "leisure", "DecayPerHour": 0.5, "Low": 50,
         "SatisfiedBy": [
           {"Place": "Square", "PerHour": 20},
           {"Action": "Socialize", "PerHour": 1.5},
           {"Action": "Idle", "Place": "Elsewhere", "PerHour": 10},
           {"Action": "Idle", "Place": "Home", "PerHour": 1}
         ],
-        "Places": {"Square": 200, "Stroll": 100, "Friend": 60},
+        "Places": {"Square": 300, "Stroll": 160, "Friend": 60},
         "Variety": 40,
         "Mood": {"Emotion": "Loneliness", "PerDay": 0.01}
       }

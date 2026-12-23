@@ -29,9 +29,6 @@ public sealed class NeedTables
     /// <summary>Peso por (necessidade, destino) em zero.</summary>
     public double[] PlaceWeight { get; }
 
-    /// <summary>O maior peso de destino de cada uma (0 quando nenhum chama).</summary>
-    public double[] BestPlaceWeight { get; }
-
     /// <summary>Um bit por necessidade que muda cada decisão: quem lê filtra os bits baixos por aqui antes de fazer conta.</summary>
     public int PullsMask { get; }
     public int PlacesMask { get; }
@@ -54,7 +51,6 @@ public sealed class NeedTables
         PerMissing = new double[n];
         Pull = new double[n * ActionCount];
         PlaceWeight = new double[n * PlaceCount];
-        BestPlaceWeight = new double[n];
         HasVenues = catalog.VenueLocationTypeIds.Count > 0;
         for (int i = 0; i < n; i++)
         {
@@ -84,11 +80,7 @@ public sealed class NeedTables
             if (need.Places is { Count: > 0 } places)
             {
                 PlacesMask |= 1 << i;
-                foreach (var (place, weight) in places) 
-                {
-                    PlaceWeight[i * PlaceCount + (int)place] = weight;
-                    BestPlaceWeight[i] = Math.Max(BestPlaceWeight[i], weight);
-                }
+                foreach (var (place, weight) in places) PlaceWeight[i * PlaceCount + (int)place] = weight;
             }
             if (need.HoardGain > 0) HoardMask |= 1 << i;
             if (need.Variety > 0) VarietyMask |= 1 << i;

@@ -9,22 +9,29 @@ public sealed class NeedLevels
     public const int Full = 100_000;
 
     [JsonConstructor]
-    public NeedLevels(int[] level, int[] stateRate, long settledMs, long reviewedDay, int low = 0)
+    public NeedLevels(int[] values, long settledMs, long reviewedDay, int low = 0)
     {
-        Level = level;
-        StateRate = stateRate;
+        Values = values;
         SettledMs = settledMs;
         ReviewedDay = reviewedDay;
         Low = low;
     }
 
-    public int[] Level { get; }
+    /// <summary>Os níveis e, depois deles, o que o estado da pessoa (medo, despensa, ofício...) soma por hora desde a última revisão: juntos, o acerto lê um lugar só da memória.</summary>
+    public int[] Values { get; }
 
-    /// <summary>Milésimos por hora que o estado da pessoa (medo, despensa, ofício...) soma, da última revisão do dia.</summary>
-    public int[] StateRate { get; }
+    [JsonIgnore]
+    public int Count => Values.Length / 2;
+
+    public Span<int> Levels() => Values.AsSpan(0, Values.Length / 2);
+
+    public Span<int> StateRates() => Values.AsSpan(Values.Length / 2);
 
     /// <summary>Instante (ms) do último acerto.</summary>
     public long SettledMs { get; set; }
+
+    /// <summary>Marca de quem ainda não foi revisto (ou viveu algo e precisa ser de novo).</summary>
+    public const long Unreviewed = long.MinValue;
 
     /// <summary>Dia da última revisão dos estados.</summary>
     public long ReviewedDay { get; set; }

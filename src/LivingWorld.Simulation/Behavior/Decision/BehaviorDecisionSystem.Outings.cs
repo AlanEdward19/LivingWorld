@@ -2,6 +2,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Core;
@@ -167,7 +168,7 @@ public sealed partial class BehaviorDecisionSystem
         // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada)
         for (int i = 0; i < count; i++)
             if (options[i].Cell == npc.CurrentLocation && options[i].Kind != LeisureKind.Stroll
-                && world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany * (1 - InnerNeeds.Restless(world, npc, PlaceOfKind(options[i].Kind)))) return null;
+                && world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany) return null;
         double total = 0;
         for (int i = 0; i < count; i++) total += options[i].Weight;
         double pick = world.Rng.DrawFor("outing", key) * total;
@@ -204,7 +205,9 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (DoorbellVisits(world)) return null; // #286: com visitas de verdade, a casa do conhecido é pela campainha (Visits), não um lugar de folga onde se entra e fica
         var targets = world.RelationshipTargetsOf(npc.Id);
-        if (targets.Count == 0) return null;
+        int dearest = world.DearestIndexOf(npc.Id); // #147: quase sempre o de quem mais gosta serve; só se não (morreu, mudou, mora longe) olha os outros
+        if (dearest < 0) return null;
+        if (HomeOfFriend(world, npc, targets[dearest], anchor, maxCells) is { } first) return first;
         var owned = world.RelationshipsFrom(npc.Id);
         CellCoord? best = null;
         double bestAffection = 0;
@@ -213,12 +216,16 @@ public sealed partial class BehaviorDecisionSystem
         {
             double affection = owned![i].Affection;
             if (affection <= 0 || affection < bestAffection || (affection == bestAffection && targets[i].Value > bestId)) continue;
-            if (world.FindNpc(targets[i]) is not { IsAlive: true } friend || friend.City != npc.City) continue;
-            if (friend.Household is not { } fh || world.FindHousehold(fh) is not { IsHomeless: false } friendHome || !Near(friendHome.Location, anchor, maxCells)) continue;
-            (best, bestAffection, bestId) = (friendHome.Location, affection, friend.Id.Value);
+            if (HomeOfFriend(world, npc, targets[i], anchor, maxCells) is not { } theirs) continue;
+            (best, bestAffection, bestId) = (theirs, affection, targets[i].Value);
         }
         return best;
     }
+
+    /// <summary>A casa de <paramref name="id"/>, se está vivo, na mesma cidade e a até <paramref name="maxCells"/> da casa da pessoa.</summary>
+    private static CellCoord? HomeOfFriend(WorldState world, Npc npc, NpcId id, CellCoord anchor, int maxCells) =>
+        world.FindNpc(id) is { IsAlive: true, Household: { } fh } friend && friend.City == npc.City
+            && world.FindHousehold(fh) is { IsHomeless: false } home && Near(home.Location, anchor, maxCells) ? home.Location : null;
 
     /// <summary>O passeio curto: uma célula a de <c>OutingStrollMinCells</c> a <c>OutingStrollMaxCells</c> da casa, numa das oito direções
     /// (a primeira que o mapa deixa), alcançável a pé. Sem sorteio guardado: sai da chave da pessoa e do bloco.</summary>

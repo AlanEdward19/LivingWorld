@@ -223,4 +223,10 @@ public sealed class RelationshipAxesStamp
     public long Version { get; private set; }
 
     public void Touch() => Version++;
+
+    /// <summary>#147: a relação de maior afeto (acima de zero; empate pelo menor id) na versão <see cref="DearestVersion"/>, -1 sem nenhuma: quem procura a casa do amigo não varre a lista de novo
+    /// enquanto nada mudou. Derivada, nunca persistida.</summary>
+    public int DearestIndex { get; set; }
+
+    public long DearestVersion { get; set; } = -1;
 }

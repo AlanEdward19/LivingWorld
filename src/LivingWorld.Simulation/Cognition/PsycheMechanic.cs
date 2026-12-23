@@ -165,6 +165,7 @@ public static class PsycheMechanic
         Remember(world, npc, kind, other, tick, salience);
         Feel(world, npc, tick, impact, scale);
         Imprint(rules, npc, kind, impact, salience);
+        LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Lived(npc); // #147: o que ela viveu entra logo no que enche e gasta
         LivingWorld.Simulation.Objects.MoodMechanic.OnLife(world, npc, kind, other); // #262: o fato da vida também pode dar um momento do catálogo
     }
 
