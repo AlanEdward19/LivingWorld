@@ -105,4 +105,15 @@ public class SystemCostRatchetTests
 
         Assert.Equal((7.0, 0.1, 0.5, false), (kept["decision"].Time, kept["crime"].Time, kept["novo"].Time, kept.ContainsKey("foi embora")));
     }
+
+    [Fact]
+    public void Each_recording_touches_only_its_own_number_and_a_number_not_recorded_yet_fails()
+    {
+        var bytesOnly = Tighten(Costs(), recorded: null, bytesOnly: true);
+        Assert.Contains("decision", Names(TimeFailures(Costs(), bytesOnly)));
+
+        var both = Tighten(Costs(decision: 6, bytes: 1), bytesOnly);
+
+        Assert.Equal((6.0, 1000.0), (both["decision"].Time, both["decision"].BytesPerTick));
+    }
 }

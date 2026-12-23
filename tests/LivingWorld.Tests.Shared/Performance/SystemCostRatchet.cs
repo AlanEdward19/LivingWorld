@@ -20,8 +20,8 @@ public static class SystemCostRatchet
     /// <summary>Folgas, da variância medida (docs/domain/system-costs.md).</summary>
     public const double TimeSlack = 0.25, TimeFloor = 0.01, BytesSlack = 0.03, BytesFloor = 0.015;
 
-    /// <summary>Tempo do sistema ÷ tempo da referência na mesma rodada; bytes por tick.</summary>
-    public sealed record Cost(double Time, double BytesPerTick);
+    /// <summary>Tempo do sistema ÷ tempo da referência na mesma rodada; bytes por tick. Nulo no arquivo = ainda não gravado (conta como zero: reprova).</summary>
+    public sealed record Cost(double? Time, double? BytesPerTick);
 
     public sealed record Sample(IReadOnlyDictionary<string, Cost> Systems, double MicrosPerNpcTick, double ReferenceMilliseconds);
 
@@ -87,17 +87,17 @@ public static class SystemCostRatchet
     public static IReadOnlyList<string> BytesFailures(IReadOnlyDictionary<string, Cost> actual, IReadOnlyDictionary<string, Cost> recorded) =>
         Over(actual, recorded, c => c.BytesPerTick, BytesSlack, BytesFloor).Select(x => x.Name + Numbers(x, "alocação", "B/tick"))
             .Concat(Over(recorded, actual, c => c.BytesPerTick, BytesSlack, BytesFloor)
-                .Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Name}: alocação desceu de {x.Now:G5} para {x.Before:G5} B/tick; aperte o teto com {RecordVariable}=bytes")))
+                .Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Name}: alocação desceu de {x.Now:G5} para {x.Before:G5} B/tick; aperte o teto ({TieredCompilationVariable}=0 {RecordVariable}=bytes)")))
             .ToList();
 
     private static string Numbers((string Name, double Now, double Before, double Ceiling) x, string what, string unit) =>
         string.Create(CultureInfo.InvariantCulture, $": {what} {x.Now:G5} {unit}, gravado {x.Before:G5}, teto {x.Ceiling:G5}");
 
     private static List<(string Name, double Now, double Before, double Ceiling)> Over(IReadOnlyDictionary<string, Cost> actual,
-        IReadOnlyDictionary<string, Cost> recorded, Func<Cost, double> value, double slack, double floor) =>
+        IReadOnlyDictionary<string, Cost> recorded, Func<Cost, double?> value, double slack, double floor) =>
         actual
-            .Select(a => (Name: a.Key, Now: value(a.Value), Before: recorded.TryGetValue(a.Key, out var r) ? value(r) : 0))
-            .Select(x => (x.Name, x.Now, x.Before, Ceiling: x.Before * (1 + slack) + (x.Name == Total ? 0 : floor * value(recorded[Total]))))
+            .Select(a => (Name: a.Key, Now: value(a.Value) ?? 0, Before: value(recorded.GetValueOrDefault(a.Key) ?? new Cost(null, null)) ?? 0))
+            .Select(x => (x.Name, x.Now, x.Before, Ceiling: x.Before * (1 + slack) + (x.Name == Total ? 0 : floor * (value(recorded[Total]) ?? 0))))
             .Where(x => x.Now > x.Ceiling)
             .OrderByDescending(x => x.Now - x.Ceiling)
             .ToList();
@@ -134,10 +134,8 @@ public static class SystemCostRatchet
         foreach (var (name, now) in actual)
         {
             var old = recorded?.GetValueOrDefault(name);
-            double time = Math.Round(now.Time, 5), bytes = Math.Round(now.BytesPerTick, 1);
-            kept[name] = old is null ? new Cost(time, bytes)
-                : bytesOnly ? old with { BytesPerTick = Math.Min(old.BytesPerTick, bytes) }
-                : old with { Time = Math.Min(old.Time, time) };
+            double time = Math.Round(now.Time ?? 0, 5), bytes = Math.Round(now.BytesPerTick ?? 0, 1);
+            kept[name] = bytesOnly ? new Cost(old?.Time, Math.Min(old?.BytesPerTick ?? bytes, bytes)) : new Cost(Math.Min(old?.Time ?? time, time), old?.BytesPerTick);
         }
 
         return kept;
