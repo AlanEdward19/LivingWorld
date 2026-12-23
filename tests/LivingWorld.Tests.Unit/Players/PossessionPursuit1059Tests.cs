@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
@@ -174,10 +175,12 @@ public sealed partial class PossessionPursuit954Tests
         Assert.Null(JsonNode.Parse(today)!["Possession"]!["Suspicions"]![0]!["Seen"]); // sem lugar, o save é o de antes
         Assert.Null(JsonNode.Parse(today)!["PlayerRules"]!["Possession"]!["SightingMinutesValue"]);
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(today)));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _))));
 
         Assert.True(PossessionPursuit.Notice(a.World, s, a.Other, a.Hero));
         var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
         Assert.Equal(s.Seen, back.PossessionBook().Of(a.Other.Id.Value, a.Hero.Id.Value).Seen);
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(back));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _))));
     }
 }
