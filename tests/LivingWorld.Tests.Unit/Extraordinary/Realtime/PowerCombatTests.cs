@@ -335,4 +335,16 @@ public class PowerCombatTests
         Assert.Contains("diga em quem", a.Service.UsePower(a.World, "alan", "curto", null, null, null).Value!.Reason);
         Assert.Equal(100, a.Other.Health);
     }
+
+    [Fact]
+    public void What_a_power_built_in_the_middle_stops_the_grab_and_the_touch()
+    {
+        var a = Of(3, Power("fio", "\"combat.grab:20:3000\""), "fio");
+        Assert.True(PowerShots.InSight(a.World, a.Hero, a.Other));
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        var middle = new CellCoord(at.X + 1, at.Y);
+        a.World.AddExtraordinaryConstruct(new ExtraordinaryConstruct(1, a.Hero.Id, "muro", 1, middle, [middle], 100, 100, a.World.CurrentDate.TotalHours, long.MaxValue, "pedra"));
+        Assert.False(PowerShots.InSight(a.World, a.Hero, a.Other));
+        Assert.False(a.Service.UsePower(a.World, "alan", "fio", a.Other.Id.Value, null, null).Value!.Applied);
+    }
 }
