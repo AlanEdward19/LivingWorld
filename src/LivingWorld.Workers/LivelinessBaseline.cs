@@ -64,7 +64,7 @@ public static class LivelinessBaseline
             var now = OfReport(report);
             string? extinct = WhyNotComparable(baselineJson, scenario, root["FirstSeed"]!.GetValue<ulong>(), seeds.Count, recorded["Years"]!.GetValue<int>());
             var deviations = extinct is null ? LivelinessVerdict.Compare(Read(baselineJson, scenario)!, now).Select(Line).ToList() : [];
-            if (extinct is not null) lines.Add($"{scenario}: regravado sem comparar, porque {extinct}");
+            if (extinct is not null) lines.Add($"{scenario}: sem comparação, porque {extinct}");
             lines.AddRange(deviations.Select(d => $"{scenario}: {d}"));
             if (now["guard_population"].Min <= 0) lines.Add($"{scenario}: alguma semente se extingue, então a faixa nova não serve de régua");
 

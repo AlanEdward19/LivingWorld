@@ -53,7 +53,7 @@ Mediana, mínimo e máximo de 20 sementes: vila padrão (10 anos) e cenário de 
 3. `DESVIO` sai de dois grupos de `LivelinessVerdict`:
    - **dez métricas com os dois lados**: a mediana abaixo do mínimo ou acima do máximo das sementes. Um mundo sintético ocioso cai abaixo e
      um ao acaso passa acima (`LivelinessMutationTests`);
-   - **oito com um lado ruim só** (`bonds_outside`, `isolated`, `idle_unexplained` e as `guard_*`): também comparadas semente a semente.
+   - **oito com um lado ruim só** (`bonds_outside`, `isolated`, `idle_unexplained` e as `guard_*`, menos `guard_wakes_without_effect`): também comparadas semente a semente.
      Pior em 18 de 20 é desvio, mesmo dentro da faixa, porque a faixa entre sementes é larga: a vila vai de 16 a 31 pessoas. Semente que
      se extingue também é.
 4. As outras métricas ajudam a achar a causa e não dão alarme. Piora em menos de 18 sementes aparece só na tabela antes e depois.

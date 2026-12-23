@@ -25,11 +25,11 @@ public static class CivilizationReportCommand
 
     /// <summary>Modo CLI <c>liveliness-record &lt;motivo ou -&gt; &lt;relatorio.json&gt;...</c> (#143): regrava a régua de vivacidade. Sai 3, sem
     /// gravar nada, se o mundo se desviou da faixa anterior e não veio motivo.</summary>
-    public static int RecordLiveliness(string reason, IReadOnlyList<string> reportPaths)
+    public static int RecordLiveliness(string reason, IReadOnlyList<string> reportPaths, string baselinePath = LivelinessBaseline.RelativePath)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         var recording = LivelinessBaseline.Record(
-            File.ReadAllText(LivelinessBaseline.RelativePath), reportPaths.Select(File.ReadAllText), reason == "-" ? null : reason);
+            File.ReadAllText(baselinePath), reportPaths.Select(File.ReadAllText), reason == "-" ? null : reason);
         foreach (string line in recording.Lines) Console.WriteLine(line);
         if (recording.Json is null)
         {
@@ -37,8 +37,8 @@ public static class CivilizationReportCommand
             return 3;
         }
 
-        File.WriteAllText(LivelinessBaseline.RelativePath, recording.Json);
-        Console.WriteLine($"vivacidade: {LivelinessBaseline.RelativePath} regravado");
+        File.WriteAllText(baselinePath, recording.Json);
+        Console.WriteLine($"vivacidade: {baselinePath} regravado");
         return 0;
     }
 

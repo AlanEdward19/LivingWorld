@@ -187,13 +187,15 @@ public sealed class LivelinessObserver : IWorldEventSink
             if (relations![i].Trust < BehaviorDecisionSystem.StrongBond && relations[i].Affection < BehaviorDecisionSystem.StrongBond) continue;
             if (_world.FindNpc(targets[i]) is not { IsAlive: true } other) continue;
             bonds++;
-            bool sameHome = npc.Household is not null && npc.Household == other.Household;
-            bool sameWork = npc.Employer is not null && npc.Employer == other.Employer;
-            if (!sameHome && !sameWork && !IsCloseKin(npc, other)) outside++;
+            if (IsOutside(npc, other)) outside++;
         }
 
         _tally.AddNetwork(bonds, outside);
     }
+
+    /// <summary>Laço de fora: nem da mesma casa, nem do mesmo trabalho, nem da família próxima.</summary>
+    internal static bool IsOutside(Npc a, Npc b) =>
+        !(a.Household is not null && a.Household == b.Household) && !(a.Employer is not null && a.Employer == b.Employer) && !IsCloseKin(a, b);
 
     private static bool IsCloseKin(Npc a, Npc b) =>
         a.Spouse == b.Id || a.MotherId == b.Id || a.FatherId == b.Id || b.MotherId == a.Id || b.FatherId == a.Id

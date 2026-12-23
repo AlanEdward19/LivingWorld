@@ -91,7 +91,14 @@ public class LivelinessProcessTests
 /// <summary>Os pares de mutação da régua: rápidos (sem simular), rodam no gate.</summary>
 public class LivelinessMutationTests
 {
-    public static TheoryData<string> Sentinels => new(LivelinessVerdict.Sentinels);
+    /// <summary>Escritas à mão, e não lidas do código: quem tirar uma métrica do alarme ou inverter o lado ruim dela reprova aqui.</summary>
+    private static readonly string[] BothSides =
+    [
+        "time_evenness", "day_entropy", "day_distance_1", "day_distance_7", "peer_distance", "sync_peak", "bonds", "motive_evenness",
+        "life_events", "life_diversity",
+    ];
+
+    public static TheoryData<string> Sentinels => new(BothSides);
 
     [Theory]
     [MemberData(nameof(Sentinels))]
@@ -128,14 +135,29 @@ public class LivelinessMutationTests
     [Fact]
     public void The_recorded_village_has_no_deviation_from_itself() => Assert.Empty(LivelinessVerdict.Compare(Village, Village));
 
+    /// <summary>A métrica, se o ruim é subir, e o que o alarme diz. Também escritas à mão.</summary>
+    private static readonly (string Metric, bool Rises, string Meaning)[] BadSide =
+    [
+        ("bonds_outside", false, "vida de menos"), ("isolated", true, "vida de menos"), ("idle_unexplained", true, "vida de menos"),
+        ("guard_population", false, "a vila piorou"), ("guard_employment", false, "a vila piorou"), ("guard_pantry_days", false, "a vila piorou"),
+        ("guard_hunger_deaths", true, "a vila piorou"), ("guard_wakes_per_day", true, "a vila piorou"),
+    ];
+
     public static TheoryData<string, bool, string> OneSided
     {
         get
         {
             var data = new TheoryData<string, bool, string>();
-            foreach (var (metric, rises, meaning) in LivelinessVerdict.OneSided) data.Add(metric, rises, meaning);
+            foreach (var (metric, rises, meaning) in BadSide) data.Add(metric, rises, meaning);
             return data;
         }
+    }
+
+    [Fact]
+    public void Every_metric_that_gives_the_alarm_has_its_case_here()
+    {
+        Assert.Equal(BothSides, LivelinessVerdict.Sentinels);
+        Assert.Equal(BadSide, LivelinessVerdict.OneSided);
     }
 
     [Theory]
@@ -248,6 +270,33 @@ public class LivelinessMutationTests
         Assert.Equal("menos casas de propósito", last["Reason"]!.GetValue<string>());
         Assert.Contains("guard_population", Assert.Single(last["Deviations"]!.AsArray())!.GetValue<string>());
         Assert.NotNull(LivelinessBaseline.Record(accepted, worse, null).Json); // a régua nova é a que vale
+    }
+
+    /// <summary>O comando que o <c>refresh-world-hashes.sh</c> chama: "-" quer dizer sem motivo, e a recusa sai 3 sem tocar no arquivo.</summary>
+    [Fact]
+    public void The_recording_command_refuses_with_its_own_exit_code_and_leaves_the_file_alone()
+    {
+        string dir = Directory.CreateTempSubdirectory("regua").FullName;
+        try
+        {
+            string ruler = Path.Combine(dir, "regua.json");
+            File.WriteAllText(ruler, LivelinessRuler.Json);
+            var worse = Reports((metric, value) => metric == "guard_hunger_deaths" ? value + 3 : value).Select((json, i) =>
+            {
+                string path = Path.Combine(dir, $"{i}.json");
+                File.WriteAllText(path, json);
+                return path;
+            }).ToList();
+
+            Assert.Equal(3, CivilizationReportCommand.RecordLiveliness("-", worse, ruler));
+            Assert.Equal(LivelinessRuler.Json, File.ReadAllText(ruler));
+            Assert.Equal(0, CivilizationReportCommand.RecordLiveliness("seca de propósito", worse, ruler));
+            Assert.Contains("seca de propósito", File.ReadAllText(ruler));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]

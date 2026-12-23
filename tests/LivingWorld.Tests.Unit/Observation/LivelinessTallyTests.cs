@@ -1,6 +1,8 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Observation;
+using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Observation;
 
@@ -138,6 +140,27 @@ public class LivelinessTallyTests
     [Fact]
     public void Every_utility_term_has_a_motive() =>
         Assert.All(Enum.GetValues<UtilityTerm>(), term => Assert.True(Enum.IsDefined(DecisionProbe.MotiveOf(term))));
+
+    /// <summary>Irmão, filho e quem divide a casa não são laço de fora; conhecido sem nada em comum é.</summary>
+    [Fact]
+    public void Family_and_housemates_are_not_bonds_outside()
+    {
+        var people = ScenarioRunner.Create(1).World.Npcs;
+        var (a, b) = people.SelectMany(x => people.Select(y => (x, y))).First(p => p.x.Id.Value < p.y.Id.Value
+            && p.x is { MotherId: null, FatherId: null } && p.y is { MotherId: null, FatherId: null } && LivelinessObserver.IsOutside(p.x, p.y));
+        var child = people.First(n => n is { MotherId: null, FatherId: null } && n != a && n != b && LivelinessObserver.IsOutside(n, b));
+
+        child.RecordParents(b.Id, null);
+        Assert.False(LivelinessObserver.IsOutside(child, b) || LivelinessObserver.IsOutside(b, child));
+        Assert.True(LivelinessObserver.IsOutside(a, b));
+        a.RecordParents(new NpcId(9_001), null);
+        b.RecordParents(new NpcId(9_001), null);
+        Assert.False(LivelinessObserver.IsOutside(a, b));
+
+        var (c, d) = (people.First(n => n.Household is not null), people.First(n => LivelinessObserver.IsOutside(n, people.First(m => m.Household is not null))));
+        d.JoinHousehold(c.Household!.Value);
+        Assert.False(LivelinessObserver.IsOutside(c, d));
+    }
 
     [Fact]
     public void Band_is_the_median_and_the_extremes_of_the_seeds()
