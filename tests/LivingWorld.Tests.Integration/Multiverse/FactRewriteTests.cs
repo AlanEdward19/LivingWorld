@@ -110,6 +110,32 @@ public class FactRewriteTests
         Assert.Empty(host.Service.Rewrites());
     }
 
+    /// <summary>Enquanto outra travessia corre, o pedido volta com o motivo, exista o fato ou não, e nada é aberto; quando ela acaba, ele vale.</summary>
+    [Fact]
+    public void While_another_crossing_runs_the_order_is_refused_and_opens_nothing()
+    {
+        using var host = new MultiverseHost();
+        host.Live(3, wait: true);
+        var fact = Remember(host.World);
+        host.Live(1, wait: true);
+        var other = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!.Id;
+        host.Live(5, wait: true); // a linha parada fica devendo dias, e entrar nela leva tempo
+        lock (host.Library.Gate) // o portão preso segura a travessia no meio, até as recusas serem conferidas
+        {
+            Assert.True(host.Service.Enter(other).Ok);
+            foreach (var id in new[] { fact.Id, new FactId(99999) })
+            {
+                var refused = host.Service.Rewrite(id, "ana", null, enter: false);
+                Assert.Equal((409, MultiverseService.BusyError), (refused.Status, refused.Error));
+            }
+            Assert.Empty(host.Service.Rewrites());
+            Assert.Equal(2, host.Service.Universes().Count);
+        }
+        host.Wait();
+        var after = Remember(host.World, 901);
+        Assert.True(host.Service.Rewrite(after.Id, "ana", null, enter: false).Ok);
+    }
+
     /// <summary>O menu de mundos salvos não troca o mundo aberto enquanto o fato é procurado: a linha nasceria do mundo errado.</summary>
     [Fact]
     public async Task Another_save_cannot_be_opened_between_finding_the_fact_and_opening_the_line()
