@@ -159,6 +159,15 @@ public sealed class IncursionBook
         long Ceil(long ms) => ms <= 0 ? 0 : (ms + dayMs - 1) / dayMs;
     }
 
+    /// <summary>Quem está parado ainda deve, até o prazo, mais do que a colisão aceita: se ele chegasse agora, ela esperaria (a mesma conta de <see cref="DaysToLive"/> no prazo).</summary>
+    public static bool Owing(MultiverseRegistry registry, IncursionRecord record, IncursionRules rules, long dayMs)
+    {
+        if (record.Over) return false;
+        foreach (var side in new[] { record.A.Universe, record.B.Universe })
+            if (side != registry.ActiveId && registry.Find(side) is { Ended: null } parked && record.DeadlineElapsedMs - (parked.SimulatedToMs - parked.OffsetMs) > rules.Debt.WaitDays * dayMs) return true;
+        return false;
+    }
+
     /// <summary>Quantos dias faltam para a colisão: até o prazo, ou até quem está parado alcançar o relógio com fatias de <paramref name="slice"/> dias, o que for mais longe.</summary>
     public static long DaysLeft(MultiverseRegistry registry, IncursionRecord record, IncursionRules rules, long dayMs, Func<Guid, long> slice)
     {

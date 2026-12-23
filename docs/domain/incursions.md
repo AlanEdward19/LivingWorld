@@ -38,7 +38,7 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 
 Ele vive o que deve antes do fim, um de cada vez, em fatias durante as etapas e ao lado do mundo aberto (andamento e cancelar em `jobs`). O tamanho
 da fatia é dado: `Debt.SlicePersonDays` dividido pela população mais `Debt.WorldPeople`, até `CatchUpMaxDays`. No prazo ele deve no máximo `Debt.WaitDays` (4); se
-não couber, a colisão espera (`waiting`, com `daysLeft` até ela): o céu e o raio ficam, sem queda, fogo nem gente levada.
+não couber, a colisão espera (`waiting`, com `daysLeft` até ela e `owing` enquanto o outro lado deve): o céu e o raio ficam, sem queda, fogo nem gente levada.
 Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 
 ## Como acaba

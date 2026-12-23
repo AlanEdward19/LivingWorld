@@ -37,6 +37,7 @@
       "name": "string"
     }
   ],
+  "owing": "boolean",
   "progress": "number",
   "relief": "number",
   "sky": "number",
