@@ -1,4 +1,5 @@
 {
+  "Packs": ["brasa-interior"],
   "Players": {
     "LogoutKeepsLife": true,
     "SessionDeadAfterSeconds": 45,
@@ -8,7 +9,6 @@
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Vale da Brasa",
-    "QuickStart": true,
     "Era": "Vale de treino, hoje",
     "Description": "Caio treina no pátio do vale desde menino, e a pedra da família acabou de acender. Do outro lado da rua, Ugo acha que esse fogo devia ser dele. Carregue a energia, voe sobre o lago e descubra até onde o corpo vai.",
     "Technology": "Casas de hoje, uma casa de treino antiga e nenhum rival à altura. Ainda."

@@ -35,7 +35,7 @@ public class HeroPacksTests
     };
 
     /// <summary>O período como arquivo, sem a lista de pacotes que ele já traz ligada: aqui o pacote entra pela mão do teste.</summary>
-    private static string Period(string id) => PackFixtures.Edit(PackFixtures.Read("periods", $"{id}.json"), root => root.Remove("Packs"));
+    private static string Period(string id) => PackFixtures.Edit(PackFixtures.Read("periods", $"{id}.json"), root => root.Remove(PeriodPacks.Key));
 
     internal static WorldPack Read(string id)
     {
@@ -114,20 +114,22 @@ public class HeroPacksTests
         }
     }
 
-    /// <summary>O mundo de início rápido: o cartão cabe na tela, cada família tem a casa dela, os quatro locais abrem com gente dentro, e o poder vai para
-    /// a primeira pessoa (a que o jogador passa a conduzir), longe do que o enfraquece.</summary>
+    /// <summary>O período pede o pacote dele e o cartão cabe na tela, cada família tem a casa dela, os quatro locais abrem com gente dentro, e o poder vai para
+    /// a primeira pessoa (a que o cartão apresenta), longe do que o enfraquece.</summary>
     [Theory]
     [MemberData(nameof(Worlds))]
     public void Its_own_period_is_ready_to_play(string period, string id)
     {
         string text = Period(period);
         var card = PeriodCards.From(period, "", text);
-        Assert.True(card.QuickStart);
+        Assert.NotEmpty(card.Name);
+        Assert.False(card.QuickStart); // cada um tomaria uma linha do título: estes ficam em Novo mundo
+        Assert.Equal([id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
         Assert.InRange(card.Description.Length, 1, 300);
         Assert.InRange(card.InitialPopulation, 12, 20);
         var scene = new Scene(Read(id), hours: 2, scenario: text);
         var world = scene.World;
-        Assert.Equal(world.Npcs.Min(n => n.Id.Value), scene.Hero.Id.Value);
+        Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
         Assert.Null(scene.State.Runtime?.WeakenedBy);
         var families = world.Households.Where(h => !h.IsEmpty).ToList();
         int homes = world.Buildings.Count(b => b.BuildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);

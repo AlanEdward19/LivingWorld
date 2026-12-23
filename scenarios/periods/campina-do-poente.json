@@ -1,4 +1,5 @@
 {
+  "Packs": ["filho-do-poente"],
   "Players": {
     "LogoutKeepsLife": true,
     "SessionDeadAfterSeconds": 45,
@@ -8,7 +9,6 @@
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Campina do Poente",
-    "QuickStart": true,
     "Era": "Interior de hoje",
     "Description": "Dezoito anos atrás caiu um berço de pedra no campo, e Alzira e Firmino criaram o menino que veio nele. Elias levanta o trator, ouve a vila inteira e tem calor nos olhos. No pasto brilham cacos do mundo dele, e eles machucam.",
     "Technology": "Uma vila de roça de hoje e o que sobrou de outro mundo no pasto."

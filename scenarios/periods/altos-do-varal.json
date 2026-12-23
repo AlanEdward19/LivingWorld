@@ -1,4 +1,5 @@
 {
+  "Packs": ["fio-e-telhado"],
   "Players": {
     "LogoutKeepsLife": true,
     "SessionDeadAfterSeconds": 45,
@@ -8,7 +9,6 @@
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Altos do Varal",
-    "QuickStart": true,
     "Era": "Bairro de sobrados, hoje",
     "Description": "Sobrados de três andares, varal de um lado ao outro e uma menina que não erra o salto. Lívia prende o fio no beiral e cruza a rua pelo ar. No fim dela, o laboratório vaza soro, e quem trabalha lá já não é o mesmo.",
     "Technology": "Sobrados de hoje e um laboratório que não explica o que joga fora."

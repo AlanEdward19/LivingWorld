@@ -1,4 +1,5 @@
 {
+  "Packs": ["doze-vidas"],
   "Players": {
     "LogoutKeepsLife": true,
     "SessionDeadAfterSeconds": 45,
@@ -8,7 +9,6 @@
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Bairro das Horas",
-    "QuickStart": true,
     "Era": "Bairro de cidade, hoje",
     "Description": "O avô de Nuno deixou um relógio que ninguém conseguiu consertar. Agora ele acordou, com doze corpos dentro. O vigia do museu procura a peça que sumiu, e gente com pele de vidro ronda a rua. Três minutos por corpo: escolha bem.",
     "Technology": "Casas de hoje, um museu de relógios e uma peça que não é daqui."

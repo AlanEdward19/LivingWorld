@@ -15,8 +15,8 @@ O pacote não leva mapa nem gente; o período leva: 36 × 36 células de 1,5 m, 
 
 ## Jogar
 
-1. Com `Presentation.QuickStart`, o período é um botão do título: cria e entra na primeira pessoa da **primeira família**, que é quem recebe o objeto.
-   O pacote também soma a qualquer outro mundo: Novo mundo → passo Começo → marque-o e entre na casa mais antiga.
+1. Novo mundo → escolha o período: ele já traz o pacote ligado (`"Packs"`, [packs.md](packs.md)). Entre na pessoa que o cartão apresenta: a primeira da
+   **primeira família** é quem recebe o objeto. O pacote também soma a outro mundo: marque-o no passo Começo e entre na casa mais antiga.
 2. O poder chega na primeira hora cheia do mundo: acelere o tempo (teclas 4 e 5).
 3. **X** + número usa, **H** carrega, **N** abre as formas. Nos corpos do relógio, os poderes mudam com a forma.
 
