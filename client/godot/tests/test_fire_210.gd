@@ -101,6 +101,7 @@ func test_who_fights_the_fire_throws_water_facing_it() -> void:
 	var actor = app.world_view.npcs.nodes[7]
 	check(UseMotion.drawn_here("douse"), "a pose tem desenho próprio")
 	eq(String(actor.get_meta("body_pose", "")), "douse", "a pose que o motor mandou")
+	eq(String(actor.thought_text), "", "sem um rótulo sobre cada uma das dezenas de pessoas em volta do fogo")
 	var rect := Rect2(2, 2, 4, 3)
 	var to := Vector2(clampf(actor.position.x, rect.position.x, rect.end.x), clampf(actor.position.z, rect.position.y, rect.end.y)) - Vector2(actor.position.x, actor.position.z)
 	if to.length() > 0.01:
