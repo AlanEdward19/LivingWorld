@@ -16,16 +16,27 @@ namespace LivingWorld.Simulation.Multiverse.Incursions;
 public static class IncursionReaction
 {
     private const double FearWeight = 0.4;
+    /// <summary>O mesmo medo segura menos quem é curioso: a novidade puxa.</summary>
+    private const double CuriousFearWeight = 0.15;
+    /// <summary>Até onde do ponto de contato alguém ainda o vê de perto.</summary>
+    private const int CloseCells = 8;
     /// <summary>Parte dos dias em que um curioso vai de fato, e a janela do dia.</summary>
     private const double LookShare = 0.35;
     private const int LookFrom = 8, LookUntil = 18;
 
     public static double Courage(WorldState world, Npc npc, long tick) =>
+        Nerve(world, npc, tick, FearWeight);
+
+    private static double Nerve(WorldState world, Npc npc, long tick, double fearWeight) =>
         (npc.Personality.Openness + 100 - npc.Personality.RiskAversion) / 200.0
-        - (world.NeedsRules.Psyche.Enabled ? FearWeight * PsycheMechanic.EmotionOf(world, npc, Emotion.Fear, tick) : 0);
+        - (world.NeedsRules.Psyche.Enabled ? fearWeight * PsycheMechanic.EmotionOf(world, npc, Emotion.Fear, tick) : 0);
 
     public static bool Investigates(WorldState world, IncursionRules rules, Npc npc, long tick) =>
-        world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult && Courage(world, npc, tick) >= rules.Harm.InvestigateFrom;
+        world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult && Nerve(world, npc, tick, CuriousFearWeight) >= rules.Harm.InvestigateFrom;
+
+    /// <summary>Está agora olhando de perto, por curiosidade?</summary>
+    internal static bool Looks(WorldState world, IncursionRules rules, WorldIncursion rift, Npc npc, int radius, long tick) =>
+        rift.Covers(npc.CurrentLocation, Math.Min(radius, CloseCells)) && Investigates(world, rules, npc, tick);
 
     /// <summary>Verdadeiro se a fenda decide a folga desta hora; <paramref name="to"/> nulo = fica onde está.</summary>
     internal static bool Decides(WorldState world, Npc npc, out CellCoord? to)

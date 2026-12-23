@@ -199,7 +199,7 @@ public class IncursionWorldTests
         Days(world, clock, 28);
         var told = log.Events.Where(e => e.Kind == WorldEventKind.IncursionStage).ToList();
         Assert.Equal(rules.Stages.Select(s => s.Id), told.Select(e => e.Payload.Split('|')[2]));
-        Assert.Equal([0, 10, 20], told.Select(e => (e.Tick - start) / 24));
+        Assert.Equal([1, 10, 20], told.Select(e => (e.Tick - start) / 24)); // o povo vê o céu mudar na primeira virada de dia
         Assert.All(told, e => Assert.Equal((rift.Id, "ordem"), (e.Payload.Split('|')[1], e.Payload.Split('|')[3])));
         Assert.Contains(log.Events, e => e.Kind == WorldEventKind.HouseDestroyed && e.SourceSystem == IncursionSystem.SystemName && e.CauseEventId is not null);
         Assert.NotEmpty(world.Multiverse!.Requests); // alguém foi levado pela fenda, com destino

@@ -16,7 +16,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Multiverse.Incursions;
 
-/// <summary>#691 (ADR-0069): o que uma incursão faz a quem vive num dos dois mundos, uma vez por dia. As causas daqui (quem rasga, artefato, máquina, viajante) viram
+/// <summary>#691 (ADR-0069): o que uma incursão faz a quem vive num dos dois mundos, uma vez por dia (e, no fim da tarde, quem foi olhar). As causas daqui (quem rasga, artefato, máquina, viajante) viram
 /// atos que o hospedeiro leva ao registro; as etapas viram medo, lembrança, gente que passa e casa que cai, pelos sistemas que já existem. Sem o bloco sai
 /// na primeira linha; com ele e sem incursão, custa olhar as listas de causa.</summary>
 [LivingCapability("INCURSION", Events = [WorldEventKind.IncursionStage, WorldEventKind.IncursionEnded, WorldEventKind.HouseDestroyed, WorldEventKind.WorldEnded],
@@ -28,12 +28,18 @@ public sealed class IncursionSystem : ISimulationSystem
     /// <summary>Quem já entende o que vê, e quem anda sozinho.</summary>
     private const int NoticesFromYears = 3, WandersFromYears = 12;
 
+    /// <summary>A hora em que se conta quem foi ver de perto: à meia-noite, a da passada do dia, todos dormem em casa.</summary>
+    private const int LookHour = 17;
+
     public string Name => SystemName;
-    public TickFrequency Frequency => TickFrequency.Daily;
+    public TickFrequency Frequency => TickFrequency.Hourly;
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (IncursionActs.RulesOf(world) is not { } rules) return;
+        if (world.Multiverse is null) return;
+        long hour = ctx.CurrentTick % world.Calendar.HoursPerDay;
+        if (hour == LookHour && world.Multiverse.Incursions is not null) Onlookers(world, ctx);
+        if (hour != 0 || IncursionActs.RulesOf(world) is not { } rules) return;
         Causes(world, ctx, rules);
         if (world.Multiverse!.Incursions is not { } incursions) return;
         foreach (var incursion in incursions.ToArray())
@@ -171,19 +177,26 @@ public sealed class IncursionSystem : ISimulationSystem
                 cell => incursion.Covers(cell, stage.Radius) ? (stage.Fall, stage.Burn) : (0, 0), npc => Buried(world, ctx, rules, incursion, npc), SystemName);
 
         var here = world.AliveNpcIndex.Alive.Where(n => incursion.Covers(n.CurrentLocation, stage.Radius)).ToList();
-        int curious = 0;
         foreach (var npc in here)
-        {
             if (ctx.CurrentTick - npc.BirthDate.TotalHours >= (long)NoticesFromYears * world.Calendar.HoursPerYear)
                 PsycheMechanic.Experience(world, npc, LifeEventKind.RiftSeen, 0, ctx.CurrentTick, stage.Dread * Nerves(npc) / 2, rules.Seen);
-            if (IncursionReaction.Investigates(world, rules, npc, ctx.CurrentTick) && curious++ == 0) // um por dia guarda o que viu; todos contam para o estudo
-                world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, $"Fui ver de perto onde o outro mundo encosta no nosso ({incursion.CauseName}).", 60, ctx.CurrentTick, [], npc.CurrentLocation,
-                    LlmRules.Default.CanonicalMemoryImportanceThreshold);
-        }
         var drift = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"multiverse-drift-{incursion.Id}-{ctx.CurrentTick}"));
         if (drift.NextDouble() < stage.CrossPerDay && here.Where(n => n.IsAlive && Drifts(world, n)).ToList() is { Count: > 0 } near)
             world.TouchMultiverse().Request(new CrossingRequest(near[(int)(drift.NextDouble() * near.Count)].Id, ctx.CurrentMs, incursion.Id, ToSeed: incursion.OtherSeed));
-        if (curious > 0 && rules.Relief.StudyPerPersonDay > 0) IncursionActs.Record(world, IncursionDeedKind.Study, curious * rules.Relief.StudyPerPersonDay, incursion: incursion.Id);
+    }
+
+    /// <summary>Quem foi olhar aprende sobre a fenda, e isso a enfraquece; um por dia guarda o que viu.</summary>
+    private static void Onlookers(WorldState world, TickContext ctx)
+    {
+        if (IncursionActs.RulesOf(world) is not { } rules || IncursionActs.Ongoing(world) is not { } incursion) return;
+        long dayMs = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
+        int radius = incursion.RadiusAt(ctx.CurrentMs, dayMs);
+        if (radius <= 0) return;
+        var lookers = world.AliveNpcIndex.Alive.Where(n => IncursionReaction.Looks(world, rules, incursion, n, radius, ctx.CurrentTick)).ToList();
+        if (lookers.Count == 0) return;
+        world.AddNpcMemory(lookers[0].Id, MemoryCategory.Episodic, $"Fui ver de perto onde o outro mundo encosta no nosso ({incursion.CauseName}).", 60, ctx.CurrentTick, [], lookers[0].CurrentLocation,
+            LlmRules.Default.CanonicalMemoryImportanceThreshold);
+        if (rules.Relief.StudyPerPersonDay > 0) IncursionActs.Record(world, IncursionDeedKind.Study, lookers.Count * rules.Relief.StudyPerPersonDay, incursion: incursion.Id);
     }
 
     /// <summary>A fenda leva quem anda sozinho; não o corpo de um jogador (ele escolhe) nem o único adulto de uma casa com criança.</summary>

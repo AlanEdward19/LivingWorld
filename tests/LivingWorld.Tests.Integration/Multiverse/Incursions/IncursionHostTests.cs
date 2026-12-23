@@ -69,6 +69,9 @@ public class IncursionHostTests
 
     private static long Supply(WorldState world) => WorldEnding.Coin(world);
 
+    /// <summary>O que o livro da moeda diz que entrou menos o que saiu: a queda dele é a perda registrada.</summary>
+    private static long Ledger(WorldState world) => world.MoneyMinted.Amount - world.MoneyDestroyed.Amount;
+
     private static int Living(WorldState world) => world.AliveNpcIndex.Alive.Count;
 
     // --- gatilhos ---
@@ -181,7 +184,7 @@ public class IncursionHostTests
         host.Service.MendIncursion(view.Id, 0.01);
         Wear(host, home);
         var there = host.Library.LoadDormant(line);
-        var (people, money) = (Living(host.World) + Living(there), Supply(host.World) + Supply(there));
+        var (people, money, ledger) = (Living(host.World) + Living(there), Supply(host.World) + Supply(there), Ledger(host.World) + Ledger(there));
 
         Assert.True(host.Service.EndIncursion(view.Id, "destruicao").Ok);
         host.WaitCollision();
@@ -193,7 +196,9 @@ public class IncursionHostTests
         Assert.True(end is { Refugees: > 0, Dead: > 0 } && end.Population == end.Refugees + end.Dead, end.ToString());
         var gone = host.Library.LoadDormant(home);
         Assert.Equal(people, Living(host.World) + end.Dead);
-        Assert.Equal(money, Supply(host.World) + Supply(gone));
+        long lost = ledger - Ledger(host.World) - Ledger(gone);
+        Assert.True(lost >= 0 && end.Coin >= 0, $"{lost} {end}");
+        Assert.Equal(money, Supply(host.World) + Supply(gone) + lost);
         Assert.Equal(end.Dead, gone.Npcs.Count(n => n.DeathDate is { } d && d.TotalMilliseconds == end.AtMs));
         Assert.Equal(end.Refugees, host.World.Multiverse!.Travelers.Count);
         host.LiveWaiting(3);
@@ -263,7 +268,7 @@ public class IncursionHostTests
                 using var host = new MultiverseHost(rules: With(Short), powers: Powers("multiverse.tear:60"), seed: seed);
                 host.Live(3);
                 Sibling(host);
-                var tearer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) is > 20 and < 45);
+                var tearer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) is >= 16 and < 70);
                 Give(host.World, tearer);
                 Assert.True(IncursionActs.Tear(host.World, new(host.World, host.World.Rng, host.World.Scheduler), tearer).Value);
                 host.LiveWaiting(2);

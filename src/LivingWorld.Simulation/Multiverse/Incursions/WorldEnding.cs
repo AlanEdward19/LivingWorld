@@ -12,15 +12,15 @@ namespace LivingWorld.Simulation.Multiverse.Incursions;
 /// <summary>O lado de um mundo quando ele acaba: quem escapa, quem não. Tudo sai de um sorteio por família, com a chave da incursão: refazer a conta dá o mesmo.</summary>
 public static class WorldEnding
 {
-    /// <summary>As famílias que chegam ao outro mundo: as sorteadas, as que tinham alguém onde os mundos se tocam, e a do corpo de um jogador (que nunca fica).</summary>
+    /// <summary>As famílias que chegam ao outro mundo: as sorteadas (com alguém onde os mundos se tocam há duas chances: a passagem está ali) e a do corpo de um jogador (que nunca fica).</summary>
     public static IReadOnlyList<IReadOnlyList<Npc>> Escapees(WorldState world, TickContext ctx, WorldIncursion? rift, string incursionId, double escape)
     {
         int radius = rift?.Stages[^1].Radius ?? 0;
         return [.. Crossing.Families(world, ctx).Where(family =>
             escape >= 1
             || family.Any(n => n.ControllerId is not null || n.PlayerCharacterOf is not null)
-            || (escape > 0 && radius > 0 && family.Any(n => rift!.Covers(n.CurrentLocation, radius)))
-            || ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"multiverse-escape-{incursionId}-{family[0].Household?.Value ?? -family[0].Id.Value}")).NextDouble() < escape)];
+            || ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"multiverse-escape-{incursionId}-{family[0].Household?.Value ?? -family[0].Id.Value}")).NextDouble()
+                < (radius > 0 && family.Any(n => rift!.Covers(n.CurrentLocation, radius)) ? 1 - (1 - escape) * (1 - escape) : escape))];
     }
 
     /// <summary>Ninguém mais sai: os que ficaram morrem com o mundo, cada morte com a causa. Devolve quantos.</summary>
@@ -37,8 +37,9 @@ public static class WorldEnding
         return dead;
     }
 
-    /// <summary>A moeda que existe neste mundo.</summary>
-    public static long Coin(WorldState world) => world.MoneyMinted.Amount - world.MoneyDestroyed.Amount;
+    /// <summary>A moeda que existe neste mundo: bolsos, oficinas, cidades e o capital guardado nas obras.</summary>
+    public static long Coin(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount)
+        + world.Cities.Sum(c => c.Treasury.Amount) + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0);
 
     /// <summary>Os bens guardados neste mundo, em unidades: despensas, oficinas, celeiros, o que se carrega da casa e o que está no chão.</summary>
     public static long Goods(WorldState world)
