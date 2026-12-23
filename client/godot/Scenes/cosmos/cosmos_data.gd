@@ -15,6 +15,7 @@ const EVENT_WINDOW_MS := 3.15576e10 ## um ano para cada lado
 const EVENT_LAST_MS := 3.15576e15 ## o motor não aceita instante além do ano 100 mil
 const RETRY_MS := 60000 ## rota que o servidor não tem: só pergunta de novo depois disto
 const RETRY_SOON_MS := 5000 ## e a que só falhou (servidor ocupado, sem resposta)
+const ABSENT := [400, 404, 410] ## respostas que perguntar de novo não muda; as outras são falha passageira
 const TIMEOUT_MS := 20000
 const HOME_ALIAS := "home" ## como as rotas do planeta também chamam o do mundo
 
@@ -71,7 +72,7 @@ func _ask(path: String) -> Dictionary:
 	var response: Dictionary = box[0] if box[0] is Dictionary else {}
 	var status := int(response.get("status", 0))
 	var body: Variant = response.get("body") if status == 200 else null
-	return {"body": body, "gone": body == null and status >= 400 and status < 500 and not status in [408, 429]}
+	return {"body": body, "gone": body == null and status in ABSENT}
 
 
 func _fill(box: Array, path: String) -> void:

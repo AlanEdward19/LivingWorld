@@ -26,7 +26,7 @@ vizinhas, galáxia, multiverso. A subida começa no zoom em que o mapa está e a
 | estado do mapa | luzes à noite: as cidades do mundo, no lugar e no tamanho delas |
 
 `/planet/*` é pedido pelo id do planeta do mundo e, se o servidor não o conhece, por `home`. `home.lat`/`home.lon` dizem onde o mapa fica; sem
-eles, 40° N. Aberta, a vista relê tempo, acontecimentos, universos e incursões a cada 30 s. Só um "não tenho" (4xx) vira ausência; falha ou
+eles, 40° N. Aberta, a vista relê tempo, acontecimentos, universos e incursões a cada 30 s. Só um "não tenho" (400, 404, 410) vira ausência; falha ou
 20 s sem resposta valem outra tentativa. As respostas gravadas do motor estão em `tests/fixtures/` e `test_cosmos_contract.gd` as lê.
 
 Só a primeira é obrigatória (com o sistema da casa); cada uma que falta tira só a parte dela. Dado ruim sai da tela com um aviso no log

@@ -94,7 +94,9 @@ func test_a_passing_failure_is_not_an_absence() -> void:
 	check(await d.open())
 	down[0] = true
 	status[0] = 0
-	eq(await d.system("s-hole"), {}, "o sistema não veio")
+	for code in [0, 401, 429, 503]:
+		status[0] = code
+		eq(await d.system("s-hole"), {}, "o sistema não veio (%d)" % code)
 	check(not d.missing.has("s-hole") and d.gave_up("s-hole"), "não veio, o que não é não existir")
 	down[0] = false
 	check(not (await d.system("s-hole")).is_empty() and not d.gave_up("s-hole"), "pedindo de novo, vem")
