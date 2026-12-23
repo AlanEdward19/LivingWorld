@@ -1,7 +1,9 @@
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.EventLog;
+using LivingWorld.Infrastructure.Multiverse;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Cities;
@@ -44,6 +46,29 @@ public class SavedBeforeStreets659Tests
         string[] Kept(IEnumerable<string> lines) => [.. lines.Where(l => placed.Contains(l.Split(' ')[0])).Select(l => l[..l.IndexOf(" quintal", StringComparison.Ordinal)])];
         Assert.True(placed.Count > 20, $"só {placed.Count} prédios com posição gravada");
         Assert.Equal(Kept(recorded[3..]), Kept(StreetLayoutStats.LotLines(world)));
+    }
+
+    /// <summary>#860: a filha nasce do arquivo da mãe. Se a mãe foi salva sem a planta, a filha também fica sem ela e segue com a de antes: as mesmas ruas, lotes e
+    /// portas da mãe, na abertura e depois de gravada.</summary>
+    [Fact]
+    public void A_timeline_child_of_a_world_saved_without_a_layout_keeps_the_mothers_town()
+    {
+        var (_, mother, recorded, repository) = Open("modern-40-antes-da-ad421");
+        mother.UseMultiverse(new MultiverseRules());
+        var root = new BranchLine(repository, BranchId.Root);
+        mother.CurrentDate = mother.CurrentDate.AddHours(1);
+        new PersistentWorldRunner(repository, BranchId.Root, 24, line: root).Snapshot(mother, new BufferingWorldEventSink());
+
+        var line = root.Child(new BranchId(1), mother.CurrentDate.TotalHours);
+        var child = new PersistentWorldRunner(repository, line.Branch, 24, line: line).OpenFork("teste-860");
+        Assert.NotEqual(mother.Seed, child.Seed);
+        Assert.Null(child.CityRules.Layout);
+        Assert.Equal(recorded[3..], StreetLayoutStats.LotLines(child));
+
+        var again = new PersistentWorldRunner(repository, line.Branch, 24, line: line).LoadLatest()!;
+        Assert.Equal(new BranchId(1), again.BranchId);
+        Assert.Null(again.CityRules.Layout);
+        Assert.Equal(recorded[3..], StreetLayoutStats.LotLines(again));
     }
 
     /// <summary>Abre o mundo gravado em <c>tests/fixtures/saves</c> pelo caminho do jogo.</summary>
