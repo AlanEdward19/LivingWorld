@@ -165,7 +165,7 @@ public class FamilyBeds516Tests
             {
                 var ((host, home), (guest, _)) = (homes[i], homes[i + 1]);
                 var hostBeds = host.Members.ToDictionary(m => m, m => FamilyBeds.SpotOf(world, world.FindNpc(m)!, home));
-                guest.MoveIn(home.Id, host.Location);
+                world.MoveHousehold(guest, home.Id, host.Location);
                 FamilyBeds.Furnish(world, guest);
 
                 var people = host.Members.Concat(guest.Members).ToList();
@@ -176,6 +176,109 @@ public class FamilyBeds516Tests
         }
 
         Assert.True(crowded > 0, "nenhuma casa com duas famílias e mais de quatro pessoas");
+    }
+
+    /// <summary>#894: o chefe viúvo que recebe um casal de favor continua na cama dele, e os filhos nas deles; o casal fica com o que sobra. Vale também quando o hóspede é a família mais antiga (o id menor):
+    /// conta a data da mudança, e ela volta do mundo gravado.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_host_keeps_the_bed_when_a_couple_moves_in_whoever_is_older(bool guestIsOlder)
+    {
+        int widowed = 0;
+        foreach (ulong seed in Seeds)
+        {
+            var (world, _) = MenuWorlds.Load("vila-pequena", seed);
+            var homes = Homes(world).Where(h => h.Household.Members.Count > 2 && world.FindNpc(h.Household.Head)!.Spouse is { } s && h.Household.Members.Contains(s)).ToList();
+            if (homes.Count < 2) continue;
+            var (hostHome, guestHome) = guestIsOlder ? (homes[^1], homes[0]) : (homes[0], homes[^1]);
+            var (host, home) = hostHome;
+            var guest = guestHome.Household;
+            host.RemoveMember(world.FindNpc(host.Head)!.Spouse!.Value); // o chefe ficou só com os filhos
+            FamilyBeds.Furnish(world, host);
+            var before = host.Members.ToDictionary(m => m, m => FamilyBeds.SpotOf(world, world.FindNpc(m)!, home));
+
+            world.MoveHousehold(guest, home.Id, host.Location);
+            FamilyBeds.Furnish(world, guest);
+
+            Assert.Null(host.JoinedHomeAtTick);
+            Assert.Equal(world.CurrentDate.TotalHours, guest.JoinedHomeAtTick);
+            foreach (var (id, bed) in before) Assert.Equal(bed, FamilyBeds.SpotOf(world, world.FindNpc(id)!, home));
+            var couple = (guest.Head, world.FindNpc(guest.Head)!.Spouse!.Value);
+            Assert.NotEqual(FamilyBeds.SpotOf(world, world.FindNpc(couple.Head)!, home), FamilyBeds.SpotOf(world, world.FindNpc(couple.Value)!, home)); // a de casal é do dono: uma enxerga para cada um
+            widowed++;
+
+            var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+            var again = reopened.FindBuilding(home.Id)!;
+            foreach (var (id, bed) in before) Assert.Equal(bed, FamilyBeds.SpotOf(reopened, reopened.FindNpc(id)!, again));
+
+            world.MoveHousehold(guest, guestHome.Home.Id, host.Location); // voltou para a casa que ficou vazia: é dela
+            Assert.Null(guest.JoinedHomeAtTick);
+        }
+
+        Assert.True(widowed >= 4, $"{widowed} casas");
+    }
+
+    /// <summary>#894: a conta mudou com gente já deitada: um irmão mais velho volta para a família com o mais novo dormindo no lugar que passa a ser dele. Sem <c>Needs</c> ninguém é tirado da cama, então quem
+    /// chega se deita noutro lugar vazio, e na noite seguinte cada um está no seu. Com cama para todos (<c>max</c> 8) e no chão (<c>max</c> 1).</summary>
+    [Theory]
+    [InlineData(8)]
+    [InlineData(1)]
+    public void Who_arrives_never_lies_on_someone_already_asleep(int max)
+    {
+        var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
+        root["FamilyBeds"]!["-1"]!["max"] = max;
+        int conflicts = 0;
+        foreach (ulong seed in Seeds)
+        {
+            root["Seed"] = seed;
+            var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
+            var homes = Homes(world);
+            var (family, home) = homes.Where(h => HasCouple(world, h.Household)).MinBy(h => h.Household.Members.Count);
+            var kids = homes.Where(h => h.Household.Id != family.Id).SelectMany(h => h.Household.Members.Where(m => m != h.Household.Head).Select(m => (h.Household, Id: m)))
+                .Where(k => world.FindNpc(k.Id)!.Spouse is null).OrderBy(k => k.Id.Value).Take(3).ToList();
+            foreach (var (old, id) in kids)
+            {
+                old.RemoveMember(id);
+                world.FindNpc(id)!.JoinHousehold(family.Id);
+            }
+
+            var late = kids[1].Id; // o do meio chega depois
+            family.AddMember(kids[0].Id);
+            family.AddMember(kids[2].Id);
+            var occupancy = new LivingWorld.Simulation.Cities.BuildingOccupancySystem();
+            var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
+            foreach (var npc in world.Npcs) if (npc.Interior is not null) npc.ExitBuilding();
+            Sleep(family.Members);
+            var before = world.FindNpc(kids[2].Id)!.Interior;
+            family.AddMember(late);
+            Sleep([late]);
+
+            Assert.Equal(before, world.FindNpc(kids[2].Id)!.Interior); // ninguém foi tirado de onde dorme
+            foreach (var place in family.Members.Select(m => world.FindNpc(m)!).GroupBy(n => n.Interior!).Where(g => g.Count() > 1))
+                Assert.True(place.Count() == 2 && place.First().Spouse == place.Last().Id, $"semente {seed}: {place.Count()} corpos em {place.Key.LocalCell}");
+            conflicts++;
+
+            foreach (var id in family.Members) world.FindNpc(id)!.ExitBuilding(); // a noite seguinte
+            Sleep(family.Members);
+            Assert.Equal(family.Members.Count - 1, family.Members.Select(m => world.FindNpc(m)!.Interior!).Distinct().Count());
+            foreach (var id in family.Members)
+                if (FamilyBeds.SpotOf(world, world.FindNpc(id)!, home) is { } own) Assert.Equal(own.Cell, world.FindNpc(id)!.Interior!.LocalCell);
+
+            void Sleep(IReadOnlyList<NpcId> who)
+            {
+                foreach (var id in who)
+                {
+                    var npc = world.FindNpc(id)!;
+                    npc.MoveTo(family.Location, world.CurrentDate.TotalHours);
+                    npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+                }
+
+                occupancy.Tick(world, ctx);
+            }
+        }
+
+        Assert.Equal(Seeds.Length, conflicts);
     }
 
     /// <summary>Casa cheia, com mais gente que cama: cada um que sobra tem um pedaço de chão só dele, fora de qualquer cama, também entre as duas famílias.</summary>
@@ -190,7 +293,7 @@ public class FamilyBeds516Tests
             var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
             var homes = Homes(world).Where(h => HasCouple(world, h.Household)).ToList();
             var ((host, home), (guest, _)) = (homes[0], homes[1]);
-            guest.MoveIn(home.Id, host.Location);
+            world.MoveHousehold(guest, home.Id, host.Location);
             FamilyBeds.Furnish(world, guest);
             var people = host.Members.Concat(guest.Members).ToList();
             var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
@@ -228,15 +331,14 @@ public class FamilyBeds516Tests
         Assert.NotEqual(FamilyBeds.SpotOf(world, father, home)!.Value.Cell, son.Interior!.LocalCell);
         Assert.Equal(FamilyBeds.SpotOf(world, son, home)!.Value.Cell, son.Interior.LocalCell);
 
-        world.Households.Single(h => h.Members.Contains(guest.Id)).MoveIn(home.Id, family.Location);
-        Assert.True(Lie(guest)); // o hóspede é chefe sozinho: a segunda cama de casal é dele
-        Assert.Null(FamilyBeds.SpotOf(world, son, home));
-        Assert.True(Lie(son));
-        Assert.False(SleepPlace.Of(world, home, son)!.Value.IsBed); // o sofá
+        world.MoveHousehold(world.Households.Single(h => h.Members.Contains(guest.Id)), home.Id, family.Location);
+        Assert.Null(FamilyBeds.SpotOf(world, guest, home)); // as duas camas têm dono
+        Assert.True(Lie(guest)); // a cama do pai está vazia, e o hóspede não a toma
+        Assert.False(SleepPlace.Of(world, home, guest)!.Value.IsBed); // o sofá
         Assert.True(Lie(father));
 
         var stranger = Named("Dona Lúcia");
-        world.Households.Single(h => h.Members.Contains(stranger.Id)).MoveIn(home.Id, family.Location);
+        world.MoveHousehold(world.Households.Single(h => h.Members.Contains(stranger.Id)), home.Id, family.Location);
         Assert.False(Lie(stranger)); // sem cama e com o sofá ocupado: o chão dela
         Assert.Null(SleepPlace.Of(world, home, stranger));
         var seen = LivingWorld.Api.Visual.Projection.InteriorProjector.BuildOccupants(world, home.Id)!;
@@ -249,6 +351,32 @@ public class FamilyBeds516Tests
             npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
             return SleepPlace.Settle(world, npc);
         }
+    }
+
+    /// <summary>#894: num mundo do menu (sem <c>Needs</c>) o jogador chega perto da cama nova e deita nela pelo uso <c>sleep</c>, como na do sandbox.</summary>
+    [Fact]
+    public void The_player_lies_down_on_the_new_bed_of_a_menu_world()
+    {
+        var (world, clock) = MenuWorlds.Load("vila-pequena", 7);
+        var catalog = world.ObjectCatalog!;
+        var (family, home) = Homes(world).First(h => HomeFurniture.Of(h.Home, catalog).Any(p => p.Id == "straw-bed" && p.Spot is { Floor: 0 }));
+        var body = family.Members.Select(id => world.FindNpc(id)!).Where(n => n.AgeYears(world.CurrentDate) >= 12).OrderBy(n => n.Id.Value).First();
+        var pieces = HomeFurniture.Of(home, catalog);
+        int bed = Enumerable.Range(0, pieces.Count).First(i => pieces[i].Id == "straw-bed" && pieces[i].Spot is { Floor: 0 });
+        var use = SleepPlace.SpotOf(catalog, pieces, bed)!.Value.Use;
+        var service = new LivingWorld.Simulation.Players.PlayerService(new LivingWorld.Tests.Unit.Players.PlayerAbsenceTests.AllEvents());
+        Assert.True(service.Incarnate(world, body.Id, "alan").IsSuccess);
+        var target = ObjectUsage.Resolve(world, home.Id.Value, bed, use.Id).Value!;
+        var origin = home.Position!.Value;
+        Assert.True(LivingWorld.Simulation.Cities.InteriorEntry.TryEnter(world, body, home.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(0), new(target.Cell.X - origin.X, target.Cell.Y - origin.Y)).IsSuccess);
+
+        var said = service.Interact(world, "alan", "object", home.Id.Value * 1000 + bed, "use:" + use.Id);
+        Assert.True(said.IsSuccess, said.Error);
+        for (int i = 0; i < 3000 && body.CurrentAction != ActionType.Sleep; i++) clock.Tick(world, 200);
+
+        Assert.Equal(ActionType.Sleep, body.CurrentAction);
+        Assert.Equal(bed, SleepPlace.Of(world, home, body)!.Value.Piece);
+        Assert.Equal("straw-bed", LivingWorld.Api.Visual.Projection.InteriorProjector.BuildOccupants(world, home.Id)!.Single(o => o.Npc == body.Id).UsingObject);
     }
 
     /// <summary>O mundo gravado antes das camas da família (sem <c>FamilyBeds</c> no catálogo nem no prédio) reabre com o hash que tinha, pelo JSON e pela forma posicional, e nenhum campo novo aparece nele.</summary>

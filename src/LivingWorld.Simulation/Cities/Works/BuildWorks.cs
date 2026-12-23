@@ -214,7 +214,7 @@ public static class BuildWorks
         }
         if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
         if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
-        household.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+        world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
         tenants[best.Id] = 1;
         return true;
     }
@@ -620,7 +620,7 @@ public static class BuildWorks
         if (work.Kind == BuildKind.House)
         {
             if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
-                home.MoveIn(building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
+                world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
         }
         else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
         WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
