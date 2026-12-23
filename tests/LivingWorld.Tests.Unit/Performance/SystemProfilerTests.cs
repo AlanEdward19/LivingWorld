@@ -31,6 +31,10 @@ public class SystemProfilerTests
 
         Assert.Equal(clock.Systems.Select(s => s.Name), report.Systems.Select(s => s.Name));
         Assert.InRange(report.Systems.Sum(s => s.Milliseconds), 0, report.TotalMilliseconds);
+        Assert.Empty(report.Transitions); // os dicionários da tabela entrariam na conta da decisão: só quem pede paga
+
+        var (asked, askedClock) = ScenarioRunner.Create(42);
+        Assert.NotEmpty(SystemProfiler.Measure(asked, askedClock, warmupTicks: 0, ticks: Ticks, transitions: true).Transitions);
     }
 
     [Fact]

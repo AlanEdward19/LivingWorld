@@ -71,7 +71,7 @@ public sealed class NpcWakeCounters
         Wakes++;
         if (withoutEffect) WakesWithoutEffect++;
         if (_transitions is null) return;
-        WakeCause? cause = _pendingCause!.Remove(npcId, out var scheduled) ? scheduled : null; // nulo: agendado antes de ligar, ou marcado por outra pessoa
+        WakeCause? cause = _pendingCause!.Remove(npcId, out var scheduled) ? scheduled : null; // nulo: ninguém calculou este despertar (chegou na mesma hora, nasceu, ou outra pessoa o adiantou)
         var key = (cause, before, after, withoutEffect);
         _transitions[key] = _transitions.GetValueOrDefault(key) + 1;
     }
@@ -80,10 +80,13 @@ public sealed class NpcWakeCounters
 
     internal void RecordScheduled(long npcId, WakeCause cause, ActionType? during)
     {
-        if (_pendingCause is not null) _pendingCause[npcId] = cause;
+        if (_pendingCause is { } pending) lock (pending) pending[npcId] = cause; // RescheduleBatchParallel calcula em paralelo
         _scheduledBy[(int)cause]++;
         _scheduledByAction[Index(cause, during)]++;
     }
+
+    /// <summary>O despertar marcado foi adiantado por outra pessoa: a causa guardada já não é a dele.</summary>
+    internal void ForgetCause(long npcId) => _pendingCause?.Remove(npcId);
 
     public void Reset()
     {
