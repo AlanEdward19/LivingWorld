@@ -9,6 +9,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida de FPS pelo relógio (o delta do motor para em 133 ms)
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
@@ -1176,6 +1177,7 @@ static func run(app: Node, steps: Array) -> void:
 				# Carga sintética: N NPCs andando pelo mapa para medir quadros por segundo. `stress_look` dá a cada um
 				# genes de aparência (como um mundo com o bloco Appearance); `stress` mantém o sorteio local de sempre.
 				var count := int(arg)
+				var stress_clock := FrameClock.new() # antes de montar a multidão: o quadro que a monta sempre contou na medida
 				var rng := RandomNumberGenerator.new()
 				rng.seed = 7
 				for i in count:
@@ -1193,7 +1195,7 @@ static func run(app: Node, steps: Array) -> void:
 				var stress_draws := 0.0
 				while elapsed < 4.0:
 					await app.get_tree().process_frame
-					var dt: float = app.get_process_delta_time()
+					var dt: float = stress_clock.tick()
 					elapsed += dt
 					worst = maxf(worst, dt)
 					frames += 1
@@ -1233,9 +1235,10 @@ static func run(app: Node, steps: Array) -> void:
 				var fps_frames := 0
 				var fps_elapsed := 0.0
 				var fps_worst := 0.0
+				var fps_clock: FrameClock = await FrameClock.from_next_frame(app.get_tree())
 				while fps_elapsed < float(arg if arg != "" else "4"):
 					await app.get_tree().process_frame
-					var fps_dt: float = app.get_process_delta_time()
+					var fps_dt: float = fps_clock.tick()
 					fps_elapsed += fps_dt
 					fps_worst = maxf(fps_worst, fps_dt)
 					fps_frames += 1
@@ -1249,10 +1252,11 @@ static func run(app: Node, steps: Array) -> void:
 				var perf_vp: RID = app.get_viewport().get_viewport_rid()
 				RenderingServer.viewport_set_measure_render_time(perf_vp, true)
 				var perf_cost := {"process": 0.0, "physics": 0.0, "render_cpu": 0.0, "gpu": 0.0}
+				var perf_clock: FrameClock = await FrameClock.from_next_frame(app.get_tree())
 				FrameCost.reset()
 				while perf_elapsed < float(perf_spec.get_slice(",", 0)):
 					await app.get_tree().process_frame
-					var perf_dt: float = app.get_process_delta_time()
+					var perf_dt: float = perf_clock.tick()
 					perf_elapsed += perf_dt
 					perf_times.append(perf_dt)
 					perf_cost.process += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
