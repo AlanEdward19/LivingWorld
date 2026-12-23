@@ -113,6 +113,13 @@ public sealed class ConversationSessionStore : ISimulationSystem
         return lines;
     }
 
+    /// <summary>#690: o mundo aberto foi trocado por outro (outra linha, outro save): quem conversava não está nele. Os ids das pessoas se repetem
+    /// entre as linhas, e sem isto responderia o outro eu, com as falas de cá.</summary>
+    public void EndAll()
+    {
+        foreach (long id in _sessions.Where(s => s.Value.IsActive).Select(s => s.Key).ToArray()) EndConversation(id);
+    }
+
     /// <summary>AC3: encerra a sessão sem apagar o histórico de turnos já registrado.</summary>
     public EndConversationResult EndConversation(long sessionId)
     {

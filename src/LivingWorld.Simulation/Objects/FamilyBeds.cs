@@ -47,8 +47,9 @@ public static class FamilyBeds
         if (SleepPlace.Taken(world, home, catalog, pieces, own.Piece, npc, own.Use.SleepPlaces > 1 ? npc.Spouse : null) == 0) return own;
         while (true)
         {
-            for (int i = 0; i < pieces.Count; i++)
-                if (SleepPlace.SpotOf(catalog, pieces, i) is { IsBed: true, Use.SleepPlaces: 1 } other && SleepPlace.Taken(world, home, catalog, pieces, i, npc) == 0) return other;
+            var spots = SleepPlace.SpotsOf(catalog, pieces);
+            for (int i = 0; i < spots.Length; i++)
+                if (spots[i] is { IsBed: true, Use.SleepPlaces: 1 } other && SleepPlace.Taken(world, home, catalog, pieces, i, npc) == 0) return other;
             if (home.FamilyBeds >= catalog.FamilyBedsFor(home.BuildingTypeId)!.Max) return null;
             home.FamilyBeds++;
             world.TouchBuildings();
@@ -150,9 +151,10 @@ public static class FamilyBeds
         while (true)
         {
             var pieces = HomeFurniture.Of(home, catalog);
-            for (int i = 0; i < pieces.Count; i++) free[i] = SleepPlace.SpotOf(catalog, pieces, i) is { IsBed: true };
-            var (piece, floorTurn) = Choose(world, npc, household, families, catalog, pieces, free);
-            if (piece >= 0) return (SleepPlace.SpotOf(catalog, pieces, piece), -1);
+            var spots = SleepPlace.SpotsOf(catalog, pieces);
+            for (int i = 0; i < spots.Length; i++) free[i] = spots[i] is { IsBed: true };
+            var (piece, floorTurn) = Choose(world, npc, household, families, spots, free);
+            if (piece >= 0) return (spots[piece], -1);
             if (floorTurn < 0 || home.FamilyBeds >= rule.Max) return (null, floorTurn);
             home.FamilyBeds = Math.Min(rule.Max, home.FamilyBeds + floorTurn + 1); // a dele e a de quem escolhe antes dele
             world.TouchBuildings();
@@ -160,7 +162,7 @@ public static class FamilyBeds
     }
 
     /// <summary>O índice da cama do morador ou, sem cama, quantos do prédio ficam no chão antes dele (-1 e -1: não mora ali).</summary>
-    private static (int Piece, int FloorTurn) Choose(WorldState world, Npc npc, Household household, IReadOnlyList<Household> families, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, Span<bool> free)
+    private static (int Piece, int FloorTurn) Choose(WorldState world, Npc npc, Household household, IReadOnlyList<Household> families, SleepPlace.Spot?[] spots, Span<bool> free)
     {
         int onFloor = 0;
         for (int f = 0; f < families.Count; f++)
@@ -170,7 +172,7 @@ public static class FamilyBeds
             var (first, second) = SharersOf(world, family);
             int shared = -1;
             for (int i = 0; i < free.Length && shared < 0; i++)
-                if (free[i] && SleepPlace.SpotOf(catalog, pieces, i) is { Use.SleepPlaces: > 1 }) shared = i;
+                if (free[i] && spots[i] is { Use.SleepPlaces: > 1 }) shared = i;
             if (shared >= 0) free[shared] = false;
             int couple = second is null ? 1 : 2;
             var members = family.Members;
