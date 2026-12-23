@@ -85,6 +85,7 @@ public static class PlayerGround
             return null;
         }
 
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return null; // ADR-0073: voa por cima dele
         return BuildingIdAt(world, npc.CurrentLocation); // #398: o mesmo prédio de At, sem montar parede e porta (o alcance da conversa pergunta isto a cada vizinho)
     }
 

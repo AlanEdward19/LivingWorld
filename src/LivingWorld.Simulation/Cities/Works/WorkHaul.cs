@@ -261,7 +261,7 @@ internal static class WorkHaul
     private static long PayableUnits(WorldState world, BuildWork work, long price)
     {
         if (price <= 0) return long.MaxValue;
-        long means = work.Kind == BuildKind.Workshop ? work.Escrow : PavingDecision.MeansOf(world, work.Household);
+        long means = WorkMaterial.MeansOf(world, work);
         return Math.Max(0, means / price);
     }
 
