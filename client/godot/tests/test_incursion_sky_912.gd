@@ -322,3 +322,32 @@ func test_the_wait_line_says_what_the_other_universe_owes_and_can_be_cancelled()
 	await tree.process_frame
 	check(node._wait == null and not is_instance_valid(line), "acabou a incursão, acabou a linha")
 	app.queue_free()
+
+
+func test_the_light_covers_the_moment_the_engine_decides() -> void:
+	var hour := 3600000.0
+	eq(IncursionSky.due({"deadline": 10.0 * hour}, 9.0 * hour, 0.0), false, "ainda não é a hora")
+	eq(IncursionSky.due({"deadline": 10.0 * hour}, 9.0 * hour, 3.0 * hour), true, "com o mundo correndo, a luz vem um pouco antes")
+	eq(IncursionSky.due({"deadline": 10.0 * hour, "waiting": true}, 11.0 * hour, hour), false, "a colisão que espera não é clarão")
+	eq(IncursionSky.due({}, hour, hour), false, "sem prazo, nada")
+	var app = await S.city_app(tree)
+	app.day_cycle.hold(12.0)
+	var node = app.incursion_sky
+	var list := RiftStep.body(1.0, 0.99, Vector3(15, 15, 40))
+	list[0].deadlineMs = 10.0 * hour
+	app.world_ms = 9.0 * hour
+	node.hold(list, true)
+	_run(node, 1.0)
+	eq(node.gather, 0.0, "antes da hora, o céu de sempre")
+	app.world_ms = 10.0 * hour
+	_run(node, 1.0)
+	eq(node.gather, 1.0, "na hora, a luz toma o céu e fica enquanto o motor decide")
+	node.hold(RiftStep.body(0.0, 1.0, Vector3.ZERO, "Merged"))
+	_run(node, 0.1)
+	check(node.ending == "merge" and node.gather > 0.8, "o fim começa de dentro da luz, sem apagar antes")
+	_run(node, 9.0)
+	eq([node.gather, node.is_processing()], [0.0, false], "e ela some com o fim")
+	node.hold(list, true)
+	_run(node, IncursionSky.GATHER_HOLD + 3.0)
+	eq(node.gather, 0.0, "se o motor não decide, a tela não fica branca")
+	app.queue_free()

@@ -15,6 +15,8 @@ const POLL_IDLE := 10.0 ## segundos entre as perguntas sem incursão, e com uma 
 const POLL_ACTIVE := 1.5
 const EASE := 0.22 ## quanto de `sky` muda por segundo na tela: a etapa vira num crescendo, não num corte
 const ENDING := {"close": 6.0, "merge": 7.0, "shatter": 7.0} ## segundos de cada fim
+const GATHER_LEAD := 0.5 ## a luz começa a tomar o céu este tanto de segundos antes da hora marcada (`deadlineMs`), e espera o fim no máximo isto
+const GATHER_HOLD := 8.0
 const HUM_DB := -7.0
 const SHADOWS_RICH := 2 ## a partir das sombras médias: trincas finas, cidade e a segunda sombra
 
@@ -28,7 +30,12 @@ var ending_at := 0.0
 var rich := true
 var comfort := false ## Opções: sem tremor da câmera, também sem clarão
 var pulse := 0.0
+var gather := 0.0 ## o clarão da hora da colisão (0..1): o motor para o mundo enquanto decide, e a tela mostra isso, não um congelamento
 
+var _gathered := 0.0
+var _world_ms := -1.0 ## a hora do mundo no último status, quando ela chegou (s) e quanto o mundo anda por segundo
+var _world_at := 0.0
+var _world_rate := 0.0
 var _timer: Timer
 var _asking := false
 var _universe := "" ## o universo aberto
@@ -161,7 +168,7 @@ static func read(raw: Variant, universe: String) -> Dictionary:
 		if c is Dictionary and (contacts.size() == 1 or str(c.get("universeId")) == universe):
 			zone = Vector3(_num(c.get("x")) + 0.5, _num(c.get("y")) + 0.5, _num(c.get("radius")))
 	return {"id": str(raw.id), "stage": str(raw.get("stage", "")), "sky": clampf(_num(raw.get("sky")), 0.0, 1.0), "progress": clampf(_num(raw.get("progress")), 0.0, 1.0),
-		"zone": zone, "other": other, "waiting": raw.get("waiting") == true, "days": int(_num(raw.get("daysLeft"))), "here": universe == "" or pair.any(func(id) -> bool: return str(id) == universe), "ended": raw.get("endedMs") != null, "outcome": str(raw.get("outcomeKind")) if raw.get("outcomeKind") != null else ""}
+		"zone": zone, "other": other, "deadline": _num(raw.get("deadlineMs")), "waiting": raw.get("waiting") == true, "days": int(_num(raw.get("daysLeft"))), "here": universe == "" or pair.any(func(id) -> bool: return str(id) == universe), "ended": raw.get("endedMs") != null, "outcome": str(raw.get("outcomeKind")) if raw.get("outcomeKind") != null else ""}
 
 
 static func _num(value: Variant) -> float:
@@ -195,6 +202,8 @@ static func tint_of(universe: String) -> Color:
 
 func _open(one: Dictionary) -> void:
 	sky = 0.0
+	gather = 0.0
+	_gathered = 0.0
 	progress = one.progress
 	_next_pulse = 4.0
 	_tint = tint_of(one.other)
@@ -291,6 +300,7 @@ func _process(delta: float) -> void:
 	var burst := 0.0
 	var veil := 0.0
 	var reach := 0.0
+	_gather(delta)
 	if ending == "":
 		sky = move_toward(sky, float(seen.sky), EASE * delta)
 		progress = lerpf(progress, float(seen.progress), 1.0 - exp(-1.2 * delta))
@@ -301,12 +311,29 @@ func _process(delta: float) -> void:
 		var shape := end_shape(ending, t, sky)
 		reach = shape.reach
 		burst = shape.burst
-		veil = shape.veil * (0.55 if comfort else 1.0)
+		veil = shape.veil
 		progress = shape.near * float(seen.progress)
 		if t >= 1.0:
 			_finish()
 			return
-	_draw(reach, burst, veil)
+	_draw(reach, burst, maxf(veil, gather) * (0.55 if comfort else 1.0))
+
+
+## A hora marcada chega entre uma pergunta e outra: a tela a prevê pelo relógio que já tem.
+func _gather(delta: float) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if app.world_ms != _world_ms:
+		_world_rate = clampf((app.world_ms - _world_ms) / maxf(now - _world_at, 0.1), 0.0, 4.0e8) if _world_ms >= 0.0 else 0.0
+		_world_ms = app.world_ms
+		_world_at = now
+	var on: bool = ending == "" and not app.sky_life.paused and due(seen, _world_ms + _world_rate * minf(now - _world_at, 2.0), _world_rate)
+	_gathered = _gathered + delta if on else 0.0
+	gather = move_toward(gather, 1.0 if on and _gathered < GATHER_HOLD else 0.0, delta * (2.5 if on else 0.8))
+
+
+## É a hora da colisão? Não enquanto ela espera o outro universo. Pura.
+static func due(one: Dictionary, world_ms: float, rate: float) -> bool:
+	return one.get("deadline", 0.0) > 0.0 and not one.get("waiting", false) and world_ms + rate * GATHER_LEAD >= one.deadline
 
 
 ## O fim em `t` (0..1) para quem estava com `level` de céu aberto: fechar cicatriza de fora para dentro; fundir cobre tudo de luz e limpa;
@@ -369,6 +396,7 @@ func _finish() -> void:
 	ending = ""
 	sky = 0.0
 	pulse = 0.0
+	gather = 0.0
 	_drop()
 	set_process(false)
 	app.day_cycle.set_omen(0.0, _tint, 0.0)
