@@ -17,7 +17,7 @@ public sealed class StarvationTrace(WorldState world, ulong seed, List<string> l
     {
         if (evt.Kind == WorldEventKind.EstateSettled && evt.Payload.Split('|') is { Length: >= 3 } parts) { _estate[parts[0]] = parts[2]; return; }
         if (evt.Kind is not (WorldEventKind.Starvation or WorldEventKind.Dehydration) || evt.SourceSystem != "NpcDeath") return;
-        var npc = world.FindNpc(new NpcId(long.Parse(evt.Payload, CultureInfo.InvariantCulture)));
+        var npc = world.FindNpc(new NpcId(long.Parse(evt.Payload.Split('|')[0], CultureInfo.InvariantCulture)));
         if (npc is null) return;
         var food = new ResourceType(evt.Kind == WorldEventKind.Dehydration ? world.EconomyRules.WaterResourceId : world.EconomyRules.FoodResourceId);
         long now = world.CurrentDate.TotalHours;

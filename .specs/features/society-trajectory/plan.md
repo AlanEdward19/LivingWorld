@@ -1,0 +1,46 @@
+# Trajetória da sociedade, fatias A e D (issue #125) [Estado: Implementado]
+
+## Problema
+
+Dá para ler a crônica do mês e a biografia de uma pessoa, mas não a história de uma cidade: como surgiu, o que a mudou, por
+que, e o que ficou quando acabou. Esta entrega é o motor (leitura). Rota e tela (fatias B e C) esperam resposta do dono.
+
+## Fluxo
+
+1. `SocietyMilestones` (novo): registro aberto de evento → marco; diz a cidade, o papel dela e a outra cidade.
+2. `SocietyTrajectoryQuery` (novo): marcos em ordem de tempo, com a cadeia de causas e os indicadores antes e depois.
+   Só com `EngineScope`.
+3. `SocietyTaleQuery` (novo): o que os moradores contam, por `HistoryBeliefQuery`. Outro tipo, sem nada do fato.
+4. `SocietyLegacyQuery` (novo): herdeira, filhas, técnicas ainda em uso e linhagem viva de uma cidade extinta.
+5. `CausalProvenance.ChainOf` (novo): as causas de um evento sem lançar erro quando o log não tem todas.
+6. `Emigrated`, `Starvation` e `Dehydration` passam a gravar a cidade no fim do payload (log antigo continua lido).
+
+## Decisões
+
+| Porta | Escolha | Alternativa recusada |
+|---|---|---|
+| Fome e partida | episódio: anos seguidos viram um marco com contagem | um marco por morte: a lista vira obituário |
+| De onde vêm os eventos | quem chama entrega o log | guardar eventos no mundo: muda o hash e o tamanho do save |
+| Indicadores | série do observatório recebida pronta | recalcular aqui: duas contas para o mesmo número |
+| Cidade no evento | gravada na hora | a cidade atual da pessoa: errada depois da mudança ou da fusão |
+| Causa ausente | `ChainComplete` falso | lançar erro: a tela inteira cairia por um elo |
+
+## Critérios
+
+1. Fundação, fome e emigração da cidade-filha saem em ordem, e a cadeia da emigração chega à fome e além dela.
+2. Ler as três consultas não muda o hash canônico nem o volátil.
+3. A visão dos moradores não traz fato que ninguém dali conta, nem quando outra cidade o conta (par de mutação).
+4. Sem escopo de motor, trajetória e legado são recusados.
+5. Antes e depois são as amostras que cercam o marco; sem série, são nulos.
+6. Cidade fundida: a mãe é a herdeira e as técnicas transferidas aparecem como passadas a ela.
+7. A linhagem é contada mesmo com pais e avós já arquivados.
+8. Log antigo, sem a cidade no evento, ainda situa quem morreu ou saiu do mundo.
+
+## Dado guardado e desempenho
+
+Nenhum campo novo no mundo salvo. A consulta roda fora do tick, linear no log. O tick só muda no texto de três eventos raros.
+
+## Fora de escopo
+
+Rota e tela (B e C). Marcos de cultura, organização, governo e tratado: uma linha no registro quando #115, #116, #117 e #120
+entrarem. As causas que faltam nos emissores são da #113.

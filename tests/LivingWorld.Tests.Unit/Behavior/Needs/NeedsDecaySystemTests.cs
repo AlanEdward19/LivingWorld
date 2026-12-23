@@ -154,7 +154,7 @@ public class NeedsDecaySystemTests
         Assert.InRange(deathTick.Value - hungerZeroTick.Value, survivalTicks, survivalTicks + 1);
 
         var starvation = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.Starvation);
-        Assert.Equal(npc.Id.Value.ToString(), starvation.Payload);
+        Assert.Equal($"{npc.Id.Value}|fome|{npc.City.Value}", starvation.Payload); // #125: a cidade fica no evento
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class NeedsDecaySystemTests
 
         Assert.False(npc.IsAlive);
         var death = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.Dehydration);
-        Assert.Equal(npc.Id.Value.ToString(), death.Payload);
+        Assert.Equal($"{npc.Id.Value}|sede|{npc.City.Value}", death.Payload);
         Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.Starvation);
     }
 

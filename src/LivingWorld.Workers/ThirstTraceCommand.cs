@@ -15,7 +15,7 @@ public static class ThirstTraceCommand
         public void Record(WorldEvent evt)
         {
             if (evt.Kind != WorldEventKind.Dehydration || evt.SourceSystem != "NpcDeath") return;
-            long id = long.Parse(evt.Payload, CultureInfo.InvariantCulture);
+            long id = long.Parse(evt.Payload.Split('|')[0], CultureInfo.InvariantCulture);
             lines.Add($"{seed} death npc={id} tick={world.CurrentDate.TotalHours}");
             if (history.TryGetValue(id, out var q)) foreach (var l in q) lines.Add($"{seed}   {l}");
         }
