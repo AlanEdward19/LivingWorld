@@ -38,6 +38,14 @@ public sealed class OutingBook : ICollection<OutingSeen>
         Count--;
     }
 
+    /// <summary>#156: esquece tudo de uma pessoa (quem saiu do mundo). Falso se ela não lembrava de nada.</summary>
+    internal bool Forget(long npc)
+    {
+        if (!_byNpc.Remove(npc, out var own)) return false;
+        Count -= own.Seen.Count;
+        return own.Seen.Count > 0;
+    }
+
     public bool Remove(OutingSeen item)
     {
         if (Of(item.Npc) is not { } own || own.Seen.IndexOf(item) is not (>= 0 and var index)) return false;

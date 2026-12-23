@@ -31,8 +31,7 @@ public sealed partial class WorldState
     {
         if (!_relationships.TryAdd(key, relationship)) return;
         _relationshipOrder.Append(key, relationship);
-        IndexRelationshipTarget(key, relationship);
-        AttachRelationshipStamp(key, relationship);
+        IndexRelationship(key, relationship);
     }
 
     /// <summary>Alvos das relações já existentes de <paramref name="from"/>, em ordem crescente de Id.</summary>
@@ -324,7 +323,7 @@ public sealed partial class WorldState
             CanonicalHashCache.MarkPropertyDirty(nameof(Crime));
         }
 
-        if (Careers?.OutingsSeen is not { } seen || seen.RemoveAll(outing => outing.Npc == id.Value) == 0) return;
+        if (Careers?.OutingsSeen is not { } seen || !seen.Forget(id.Value)) return;
         if (seen.Count == 0) Careers.OutingsSeen = null;
         CareersChanged();
         TrimCareers();

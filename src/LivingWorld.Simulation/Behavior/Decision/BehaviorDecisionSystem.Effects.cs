@@ -637,10 +637,10 @@ public sealed partial class BehaviorDecisionSystem
                     Consider(friend, bond.Affection);
         }
         else for (int i = 0; i < targets.Count; i++)
-            if (world.OtherOf(owned![i]) is { IsAlive: true } friend && friend.City == npc.City
-                && Math.Abs(friend.CurrentLocation.X - npc.CurrentLocation.X) <= radius
-                && Math.Abs(friend.CurrentLocation.Y - npc.CurrentLocation.Y) <= radius)
-                Consider(friend, owned[i].Affection);
+                if (world.OtherOf(owned![i]) is { IsAlive: true } friend && friend.City == npc.City
+                    && Math.Abs(friend.CurrentLocation.X - npc.CurrentLocation.X) <= radius
+                    && Math.Abs(friend.CurrentLocation.Y - npc.CurrentLocation.Y) <= radius)
+                    Consider(friend, owned[i].Affection);
 
         if (best is null) return false;
         if (world.NeedsRules.Catalog is not null) // #147: a conversa alimenta os dois

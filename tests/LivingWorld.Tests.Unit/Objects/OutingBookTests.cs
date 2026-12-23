@@ -35,4 +35,14 @@ public class OutingBookTests
         book.Add(Seen(7, 3, 1));
         Assert.Equal(0, book.Of(7)!.QuietUntilMs);
     }
+
+    /// <summary>#156: quem sai do mundo leva as lembranças dele, e só as dele.</summary>
+    [Fact]
+    public void Whoever_leaves_the_world_is_forgotten_whole()
+    {
+        var book = new OutingBook { Seen(7, 2, 1), Seen(7, 3, 1), Seen(3, 9, 9) };
+        Assert.True(book.Forget(7));
+        Assert.False(book.Forget(7));
+        Assert.Equal(3, Assert.Single(book).Npc);
+    }
 }

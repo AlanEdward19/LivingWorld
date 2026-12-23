@@ -3,7 +3,6 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Behavior.Needs;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
@@ -73,7 +72,7 @@ public sealed class NeedsProbe
                     if (npc.AgeYears(world.CurrentDate) >= 16 && (only is null || only(npc))) probe.Look(world, npc, hours);
             }
             probe.PersonDays += hours.Count;
-            foreach (var row in hours.Values) 
+            foreach (var row in hours.Values)
             {
                 double entropy = EntropyOf(row);
                 probe.Entropy += entropy;
