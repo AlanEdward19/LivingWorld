@@ -1,0 +1,33 @@
+{
+  "branches": [
+    {
+      "atMs": "number",
+      "universeId": "string"
+    }
+  ],
+  "divergeMs": "number",
+  "events": [
+    {
+      "atMs": "number",
+      "causeId": "null",
+      "id": "number",
+      "kind": "string",
+      "payload": "string",
+      "universes": [
+        "string"
+      ]
+    }
+  ],
+  "facts": "[]",
+  "instants": [
+    {
+      "atMs": "number",
+      "universeId": "string"
+    }
+  ],
+  "name": "string",
+  "nowMs": "number",
+  "parentId": "null",
+  "simulatedToMs": "number",
+  "universeId": "string"
+}
