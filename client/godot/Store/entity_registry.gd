@@ -93,7 +93,24 @@ static func _names(list: Variant) -> Dictionary:
 	return out
 
 
+## #209: quem o corpo de quem joga conhece e o jogador ainda não sabe quem é (id -> como o motor o chama); vazio sem posse. Troca só com a oferta do motor.
+static var unnamed: Dictionary = {}
+
+
+## As pessoas da oferta: o motor diz de quem o nome falta (`unnamed`) e de quem já se sabe.
+static func learn_names(offers: Array) -> void:
+	for offer in offers:
+		if String(offer.get("kind", "")) != "person":
+			continue
+		if offer.get("unnamed") == true:
+			unnamed[int(offer.id)] = String(offer.get("label", ""))
+		else:
+			unnamed.erase(int(offer.id))
+
+
 func person_name(id: int) -> String:
+	if unnamed.has(id):
+		return String(unnamed[id])
 	if store != null and store.names.has(id):
 		return String(store.names[id])
 	var detail = details.get(id)
