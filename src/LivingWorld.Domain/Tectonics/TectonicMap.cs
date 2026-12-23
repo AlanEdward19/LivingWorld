@@ -72,6 +72,17 @@ public sealed class TectonicMap
     }
 
     public int CellCount => Width * Height;
+
+    /// <summary>#312: o mesmo planeta com o mar em <paramref name="seaLevelM"/>: toda altitude passa a contar dali, então a costa
+    /// avança ou recua. Zero devolve o próprio mapa.</summary>
+    public TectonicMap WithSeaLevel(double seaLevelM)
+    {
+        if (seaLevelM == 0) return this;
+        var elevation = new double[_elevationM.Length];
+        for (int i = 0; i < elevation.Length; i++) elevation[i] = _elevationM[i] - seaLevelM;
+        return new TectonicMap(Width, Height, RadiusKm, Plates, Hotspots, _plate, _continental, elevation, _boundary, _boundaryRate,
+            _landform, _rock, _rockAgeMyr, _volcanic, _seismicity);
+    }
     public int PlateOf(int i) => _plate[i];
     public bool IsContinental(int i) => _continental[i];
     public double ElevationM(int i) => _elevationM[i];
