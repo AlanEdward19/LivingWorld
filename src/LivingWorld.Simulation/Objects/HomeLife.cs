@@ -125,6 +125,7 @@ public static class HomeLife
     {
         if (Value(world, npc, id, ms) is not { } now) return;
         double next = Math.Clamp(now + delta, 0, 100);
+        if (delta > 0 && npc.ControllerId is not null) CriticalNeeds.Rose(world, npc, id, next); // #958
         if (NeedIds.IsBuiltin(id))
         {
             npc.SetBuiltinNeedAtMs(id, next, ms);
@@ -279,19 +280,18 @@ public static class HomeLife
         }
     }
 
-    /// <summary>#958: alguma necessidade do catálogo está tirando saúde agora (a linha do próprio dado).</summary>
-    internal static bool CostsHealth(WorldState world, Npc npc, long nowMs)
+    /// <summary>#958: o nível abaixo do qual a necessidade tira saúde: a linha do próprio dado, ou o zero da fome, da sede e do sono (o motor mata quem fica nele). Nulo: não tira.</summary>
+    internal static double? HealthLine(WorldState world, string need)
     {
-        if (npc.ExtraNeeds is null || Catalog(world) is not { } catalog) return false;
-        foreach (var def in catalog.Needs)
-        {
-            if (def.Effects is not { } effects) continue;
-            double v = Value(world, npc, def.Id, nowMs) ?? def.Start;
+        if (need is "hunger" or "thirst" or "sleep") return AtZero;
+        double line = 0;
+        if (Catalog(world)?.Find(need)?.Effects is { } effects)
             foreach (var effect in effects)
-                if (effect.Target == NeedEffectTargets.Health && effect.PerHour < 0 && v < effect.Below) return true;
-        }
-        return false;
+                if (effect.Target == NeedEffectTargets.Health && effect.PerHour < 0) line = Math.Max(line, effect.Below);
+        return line > 0 ? line : null;
     }
+
+    private const double AtZero = 1e-9;
 
     /// <summary>Quando a pessoa precisa redecidir por causa do catálogo: o fim do uso de objeto em curso, ou o instante em que a necessidade que ainda decai cruza o
     /// limite de urgência (se já cruzou, uma hora depois: o NPC que não achou como atendê-la tenta de novo sem acordar a cada tick). <c>long.MaxValue</c>: nada.</summary>

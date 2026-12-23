@@ -20,13 +20,13 @@ namespace LivingWorld.Tests.Unit.Players;
 /// matando vence. Quem ninguém conduz não muda.</summary>
 public class FreeWillInFight958Tests
 {
-    private const string Shape = "maior";
+    private const string Shape = "maior", Outfit = "manto";
 
     private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
 
     private static long Ms(WorldState world) => world.CurrentDate.TotalMilliseconds;
 
-    /// <summary>A casa do sandbox às 14 h, no passo fino: Dona Lúcia à toa, com um poder que tem uma forma sem custo nem prazo, e outra pessoa.</summary>
+    /// <summary>A casa do sandbox às 14 h, no passo fino: Dona Lúcia à toa, com um poder que tem uma forma com prazo de um dia e outra que fica ligada como uma roupa, e outra pessoa.</summary>
     private static (WorldState World, WorldClock Clock, Npc Who, Npc Other) Load(bool player = true)
     {
         var root = SandboxFixtures.Parse();
@@ -34,7 +34,8 @@ public class FreeWillInFight958Tests
         root["StartHour"] = 14;
         root["Extraordinary"] = JsonNode.Parse($$"""
             { "Enabled": true, "Descriptors": [ { "Id": "brasa", "Source": "teste", "Mode": "Active", "Reliability": "Guaranteed", "Effects": ["attribute.strength:1"], "Costs": [],
-              "Forms": [ { "Id": "{{Shape}}", "Effects": ["attribute.strength:2"], "Powers": [] } ] } ] }
+              "Forms": [ { "Id": "{{Shape}}", "Effects": ["attribute.strength:2"], "Powers": [], "DurationMs": 86400000 },
+                         { "Id": "{{Outfit}}", "Effects": ["attribute.strength:2"], "Powers": [] } ] } ] }
             """);
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(result.IsSuccess, result.Error);
@@ -58,7 +59,7 @@ public class FreeWillInFight958Tests
     /// <summary>Um golpe de verdade, pelo caminho do impacto de um poder.</summary>
     private static void Blow(WorldState world, Npc from, Npc to) => PowerCombat.Hit(world, Ctx(world), from, to, "fogo", 3, Ms(world));
 
-    private static void Take(WorldState world, Npc npc) => Assert.True(PowerForms.Switch(world, Ctx(world), npc, Shape).IsSuccess);
+    private static void Take(WorldState world, Npc npc, string form = Shape) => Assert.True(PowerForms.Switch(world, Ctx(world), npc, form).IsSuccess);
 
     private static bool Wakes(WorldState world, Npc npc) => CriticalNeeds.OnWake(world, Ctx(world), npc, Ms(world));
 
@@ -100,6 +101,76 @@ public class FreeWillInFight958Tests
         Assert.True(Serves(world, who, "bladder"), $"acabada a luta, fez {who.BodyTask?.Use ?? "nada"}");
     }
 
+    /// <summary>Quem mata de um golpe não tem revide nem despertar por perto: o fim da luta o acorda mesmo assim.</summary>
+    [Fact]
+    public void Who_only_strikes_also_wakes_when_the_fight_ends()
+    {
+        var (world, clock, who, other) = Load();
+        Set(world, who, "bladder", 3);
+        other.SetHealth(1);
+        world.ReplaceNpcWakeAtMs(who.Id.Value, Ms(world) + 5 * WorldMillis.PerHour);
+
+        Blow(world, who, other);
+
+        Assert.False(other.IsAlive);
+        long over = who.Combat!.FightUntilMs;
+        Assert.InRange(world.PendingWakeMsOf(who.Id.Value)!.Value, Ms(world), over);
+        while (Ms(world) < over + 5000 && !ObjectUsage.Active(who)) clock.Tick(world, 1000);
+        Assert.True(Serves(world, who, "bladder"), $"acabada a luta, fez {who.BodyTask?.Use ?? "nada"}");
+    }
+
+    /// <summary>A forma sem gasto nem prazo é uma roupa: não muda o livre-arbítrio (senão ele nunca dormiria nem iria ao trabalho). Vestido assim, só a luta segura.</summary>
+    [Fact]
+    public void A_form_that_never_ends_does_not_hold_the_body_but_a_fight_in_it_does()
+    {
+        var (world, _, who, other) = Load();
+        Take(world, who, Outfit);
+        Assert.True(CriticalNeeds.FreeWill(world, who));
+        Assert.DoesNotContain(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!);
+
+        Set(world, who, "bladder", 3);
+        Blow(world, other, who);
+        Assert.False(CriticalNeeds.FreeWill(world, who));
+        Assert.False(Wakes(world, who));
+
+        who.SetCombat(null);
+        Assert.True(Wakes(world, who));
+        Assert.True(Serves(world, who, "bladder"));
+    }
+
+    /// <summary>O sono crítico vence qualquer forma.</summary>
+    [Theory]
+    [InlineData(Shape)]
+    [InlineData(Outfit)]
+    public void Critical_sleep_wins_in_any_form(string form)
+    {
+        var (world, clock, who, _) = Load();
+        Take(world, who, form);
+        Set(world, who, "sleep", 5);
+        Assert.True(Wakes(world, who));
+        for (int i = 0; i < 1200 && who.CurrentAction != ActionType.Sleep; i++) clock.Tick(world, 1000);
+        Assert.Equal(ActionType.Sleep, who.CurrentAction);
+    }
+
+    /// <summary>O que está matando libera só o cuidado: o turno, a compra e o lazer perguntam pelo livre-arbítrio, que segue parado.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_kills_frees_the_care_and_not_the_rest_of_the_life(bool fight)
+    {
+        var (world, _, who, other) = Load();
+        if (fight) Blow(world, other, who); else Take(world, who);
+        Set(world, who, "thirst", 10);
+        Set(world, who, "fun", 3);
+
+        Assert.True(PlayerStance.Holds(world, who));
+        Assert.False(CriticalNeeds.FreeWill(world, who));
+        Assert.False(CriticalNeeds.FreeBody(world, who));
+        Assert.True(Wakes(world, who));
+        Assert.True(Serves(world, who, "thirst"));
+        Assert.True(who.UseQueue is not { Count: > 0 }); // nada mais entrou na fila
+    }
+
     /// <summary>Com a forma ativa o corpo não sai do lugar; ao voltar ao corpo de sempre, vai.</summary>
     [Fact]
     public void With_a_form_on_the_body_stays_until_the_form_ends()
@@ -137,7 +208,7 @@ public class FreeWillInFight958Tests
         Assert.True(Serves(world, who, "thirst"), $"fez {who.BodyTask?.Use ?? "nada"}");
     }
 
-    /// <summary>A forma sem custo pode durar dias: a necessidade que já tira saúde vence nela. Numa luta de segundos, não.</summary>
+    /// <summary>A forma pode durar horas: a necessidade que já tira saúde vence nela. Numa luta de segundos, não.</summary>
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -203,6 +274,87 @@ public class FreeWillInFight958Tests
         Assert.True(CareerViews.Of(world, who)!.FreeWill);
     }
 
+    private static List<string> Warnings(WorldState world, Npc npc) =>
+        world.Careers!.Notices.Where(n => n.Npc == npc.Id.Value && n.Kind == CriticalNeeds.NoticeKind).Select(n => n.Text).ToList();
+
+    /// <summary>Passa até <paramref name="hours"/> horas de mundo pelo laço do jogo, com só <paramref name="falling"/> caindo.</summary>
+    private static void Pass(WorldState world, SimulationHost host, PlayerService service, Npc npc, string falling, double hours, Func<bool> until)
+    {
+        long end = Ms(world) + (long)(hours * WorldMillis.PerHour);
+        for (int i = 0; i < 200_000 && Ms(world) < end && !until(); i++)
+        {
+            foreach (var need in new[] { "hunger", "thirst", "sleep", "hygiene", "bladder", "fun", "social" })
+                if (need != falling && HomeLife.Value(world, npc, need, Ms(world)) < 50) Set(world, npc, need, 95);
+            host.Cycle(service);
+        }
+    }
+
+    /// <summary>Com o botão desligado o corpo nunca se cuida: avisa ao cruzar a linha crítica, avisa de novo na hora em que passa a tirar saúde, e mais nada até alguém cuidar dela; aí, cruzando outra
+    /// vez, avisa de novo. A velocidade que o jogador escolheu fica.</summary>
+    [Fact]
+    public void With_the_button_off_it_warns_at_the_line_and_again_when_health_starts_to_go()
+    {
+        var (world, clock, who, _) = Load();
+        var service = new PlayerService(new AllEvents());
+        var host = new SimulationHost(new WorldHost(world, clock));
+        double harm = HomeLife.HealthLine(world, "hygiene")!.Value, line = CriticalNeeds.RulesOf(world)!.Below["hygiene"];
+        Assert.True(harm < line);
+        double Now() => HomeLife.Value(world, who, "hygiene", Ms(world))!.Value;
+        CriticalNeeds.SetFreeWill(world, who, false);
+        Assert.Contains(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!);
+        Assert.True(service.SetSpeed(world, host, "alan", world.Players.Time.MaxPlayerSpeed).IsSuccess);
+
+        Set(world, who, "hygiene", line + 1);
+        PlayerCommands.WakeNow(world, who);
+        Pass(world, host, service, who, "hygiene", 2, () => Warnings(world, who).Count > 0);
+        Assert.DoesNotContain("saúde", Assert.Single(Warnings(world, who)));
+        Assert.InRange(Now(), harm, line);
+
+        Pass(world, host, service, who, "hygiene", 6, () => Warnings(world, who).Count > 1);
+        Assert.Equal(2, Warnings(world, who).Count);
+        Assert.Contains("saúde", Warnings(world, who)[1]);
+        Assert.InRange(Now(), harm - 1, harm); // na hora em que cruzou, não na olhada seguinte
+
+        long start = Ms(world);
+        Pass(world, host, service, who, "hygiene", 5, () => false);
+        Assert.True(Ms(world) - start >= 4 * WorldMillis.PerHour);
+        Assert.Equal(2, Warnings(world, who).Count);
+
+        Set(world, who, "hygiene", 95);
+        Set(world, who, "hygiene", line + 1);
+        PlayerCommands.WakeNow(world, who);
+        Pass(world, host, service, who, "hygiene", 2, () => Warnings(world, who).Count > 2);
+        Assert.Equal(3, Warnings(world, who).Count);
+        Assert.DoesNotContain("saúde", Warnings(world, who)[2]);
+    }
+
+    /// <summary>A necessidade atendida e caída de novo longe dos olhos (no trabalho, dormindo) é outro cruzamento; já tirando saúde, sai um aviso só, o da saúde.</summary>
+    [Fact]
+    public void Cared_for_and_fallen_past_the_health_line_out_of_sight_gives_one_warning()
+    {
+        var (world, _, who, _) = Load();
+        CriticalNeeds.SetFreeWill(world, who, false);
+        Set(world, who, "bladder", 13);
+        Wakes(world, who);
+        Wakes(world, who);
+        Assert.Single(Warnings(world, who));
+
+        Set(world, who, "bladder", 95);
+        Set(world, who, "bladder", 3);
+        Wakes(world, who);
+        Wakes(world, who);
+        Assert.Equal(2, Warnings(world, who).Count);
+        Assert.Contains("saúde", Warnings(world, who)[1]);
+
+        int[] bands = [CareerNotice.Settled, CareerNotice.TakingHealth]; // o ponto de cada aviso volta igual do save
+        string hash = WorldSnapshot.CanonicalHash(world);
+        foreach (var reopened in new[] { world, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) })
+        {
+            Assert.Equal(bands, reopened.Careers!.Notices.Where(n => n.Kind == CriticalNeeds.NoticeKind).Select(n => n.Band));
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(reopened));
+        }
+    }
+
     /// <summary>Na forma o aviso crítico pede tempo normal uma vez. Se o jogador acelera de novo, o motor mantém a velocidade e não repete o aviso, nem depois de <c>repeatHours</c>, enquanto a
     /// necessidade segue na mesma faixa; atendida e crítica outra vez, avisa de novo.</summary>
     [Fact]
@@ -212,17 +364,8 @@ public class FreeWillInFight958Tests
         var service = new PlayerService(new AllEvents());
         var host = new SimulationHost(new WorldHost(world, clock));
         int fast = world.Players.Time.MaxPlayerSpeed;
-        int Warned() => world.Careers!.Notices.Count(n => n.Npc == who.Id.Value && n.Kind == CriticalNeeds.NoticeKind);
-        void Run(double hours, Func<bool> until)
-        {
-            long end = Ms(world) + (long)(hours * WorldMillis.PerHour);
-            for (int i = 0; i < 200_000 && Ms(world) < end && !until(); i++)
-            {
-                foreach (var need in new[] { "hunger", "thirst", "sleep", "hygiene", "bladder", "social" })
-                    if (HomeLife.Value(world, who, need, Ms(world)) < 50) Set(world, who, need, 95);
-                host.Cycle(service);
-            }
-        }
+        int Warned() => Warnings(world, who).Count;
+        void Run(double hours, Func<bool> until) => Pass(world, host, service, who, "fun", hours, until);
 
         Assert.DoesNotContain(CriticalNeeds.NoticeKind, CareerViews.Of(world, who)!.StopKinds!); // sem forma, ele se cuida: o tempo não desce
         Take(world, who);

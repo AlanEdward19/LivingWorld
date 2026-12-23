@@ -6,8 +6,8 @@ using LivingWorld.Simulation.Objects;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>#958: quando o corpo conduzido fica onde está mesmo sem ordem e com o livre-arbítrio ligado: no meio de uma luta (até <see cref="PowerCombat.DefenseMs"/> sem golpe dado nem
-/// recebido, o mesmo prazo em que devolver ainda é defesa) ou com uma forma ativa. O corpo ainda reage sozinho a um golpe (esquiva, revide, recuo); o que ele não faz é largar tudo e ir
-/// cuidar da vida. O que o está matando vence.</summary>
+/// recebido, o mesmo prazo em que devolver ainda é defesa) ou com uma forma que acaba (gasta energia ou tem prazo). A forma que fica ligada como uma roupa não segura. O corpo ainda reage
+/// sozinho a um golpe (esquiva, revide, recuo) e atende o que o está matando (<see cref="Deadly"/>); o que ele não faz é largar tudo e ir cuidar da vida.</summary>
 public static class PlayerStance
 {
     /// <summary>Um golpe dado ou recebido, com ou sem poder. Só o corpo conduzido guarda (quem ninguém conduz não muda, nem o hash dele).</summary>
@@ -17,35 +17,45 @@ public static class PlayerStance
         long until = atMs + PowerCombat.DefenseMs;
         if (npc.Combat is { } c && c.FightUntilMs >= until) return;
         npc.SetCombat((npc.Combat ?? new CombatState()) with { FightUntilMs = until });
+        if (world.FineTime && !(world.PendingWakeMsOf(npc.Id.Value) <= until)) world.ReplaceNpcWakeAtMs(npc.Id.Value, until); // quem só golpeia não tem outro despertar perto: olha ao fim da luta
         Stay(world, npc);
     }
 
-    /// <summary>Quem ia para casa por conta própria para no lugar; a andada que o jogador mandou segue.</summary>
+    /// <summary>Quem ia para casa por conta própria para no lugar, se nada o está matando; a andada que o jogador mandou segue.</summary>
     internal static void Stay(WorldState world, Npc npc)
     {
-        if (npc.BodyTask is { Action: PlayerGo.Action, Auto: true } && Holds(world, npc)) PlayerGo.Stop(world, npc);
+        if (npc.BodyTask is { Action: PlayerGo.Action, Auto: true } && Holds(world, npc) && Deadly(world, npc).Count == 0) PlayerGo.Stop(world, npc);
     }
 
-    /// <summary>Fica onde está até o jogador mandar? Só lê.</summary>
+    /// <summary>Fica onde está até o jogador mandar? Só lê. Quem está morrendo continua parado para o resto da vida (turno, compra, lazer): só o cuidado de <see cref="Deadly"/> o move.</summary>
     public static bool Holds(WorldState world, Npc npc)
     {
         if (npc.ControllerId is null) return false;
-        long now = world.CurrentDate.TotalMilliseconds;
-        bool fighting = npc.Combat is { } c && now < c.FightUntilMs;
-        if (!fighting && world.CarrierOf(npc.Id) is not { IsManifested: true, Runtime.FormId: not null }) return false;
-        return !Dying(world, npc, now, fighting);
+        return Fighting(world, npc) || HeldByFormSinceMs(world, npc) is not null;
     }
 
-    /// <summary>Desde quando a forma ativa o segura; nulo se ela não segura.</summary>
+    private static bool Fighting(WorldState world, Npc npc) => npc.Combat is { } c && world.CurrentDate.TotalMilliseconds < c.FightUntilMs;
+
+    /// <summary>Desde quando uma forma que acaba (o motor já marcou o fim dela, pelo prazo ou pela energia) o segura; nulo se nenhuma segura.</summary>
     internal static long? HeldByFormSinceMs(WorldState world, Npc npc) =>
-        Holds(world, npc) && world.CarrierOf(npc.Id) is { IsManifested: true, Runtime: { FormId: not null } runtime } ? runtime.FormSinceMs : null;
+        npc.ControllerId is not null && world.CarrierOf(npc.Id) is { IsManifested: true, Runtime: { FormId: not null, FormUntilMs: > 0 } runtime } ? runtime.FormSinceMs : null;
 
-    /// <summary>A sede ou a fome na linha de perigo (<c>TimeRules.CriticalNeedDeficit</c>, a que já desce o tempo). A luta dura segundos, a forma pode durar dias: fora da luta conta também
-    /// qualquer necessidade do catálogo que já esteja tirando saúde.</summary>
-    private static bool Dying(WorldState world, Npc npc, long nowMs, bool fighting)
+    /// <summary>O que vence a luta e a forma, na ordem em que se atende: a sede e a fome na linha de perigo (<c>TimeRules.CriticalNeedDeficit</c>, a que já desce o tempo). A luta dura
+    /// segundos, a forma pode durar horas: fora da luta conta também a necessidade do catálogo que já tira saúde e o sono crítico, por último.</summary>
+    internal static IReadOnlyList<string> Deadly(WorldState world, Npc npc)
     {
-        long hour = world.CurrentDate.TotalHours;
-        int line = world.Players.Time.CriticalNeedDeficit;
-        return 100 - npc.ThirstAt(hour) >= line || 100 - npc.HungerAt(hour) >= line || !fighting && HomeLife.CostsHealth(world, npc, nowMs);
+        long now = world.CurrentDate.TotalMilliseconds;
+        int line = 100 - world.Players.Time.CriticalNeedDeficit;
+        var list = new List<string>();
+        foreach (string id in Vital)
+            if (HomeLife.Value(world, npc, id, now) <= line) list.Add(id);
+        if (Fighting(world, npc)) return list;
+        if (npc.ExtraNeeds is not null && HomeLife.Catalog(world) is { } catalog)
+            foreach (var def in catalog.Needs)
+                if (HomeLife.Value(world, npc, def.Id, now) < HomeLife.HealthLine(world, def.Id)) list.Add(def.Id);
+        if (CriticalNeeds.RulesOf(world) is { } rules && rules.Below.TryGetValue("sleep", out double tired) && HomeLife.Value(world, npc, "sleep", now) < tired) list.Add("sleep");
+        return list;
     }
+
+    private static readonly string[] Vital = ["thirst", "hunger"];
 }
