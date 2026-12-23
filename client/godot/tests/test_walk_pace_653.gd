@@ -323,3 +323,37 @@ func test_someone_who_stands_still_does_not_redo_the_body_every_frame() -> void:
 	probes[60].force_update_transform()
 	eq(probes[60].redone, 1, "controle: a sonda vê a posição gravada com o mesmo valor")
 	app.queue_free()
+
+
+## Quem anda e vira a esquina refaz o corpo uma vez por quadro, e não uma pela posição e outra pelo giro; vira para o rumo certo, e mil quadros a
+## virar não mudam o tamanho do corpo.
+func test_walking_and_turning_writes_the_body_once_a_frame_and_keeps_its_size() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.clock.tick = 11.0
+	var way: Array = []
+	for i in 20: # degraus: vira 45° a cada célula ou duas
+		way.append([i, i / 2])
+	var walker := S.walk_payload(64, S.xy(way), 0, 0)
+	walker.merge({"currentAction": 2, "actionStartedAtMs": 11 * H, "routeDepartedAtMs": 11 * H, "routeArrivalAtMs": 11 * H + 26000}, true)
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [walker]}))
+	var actor = npcs.nodes[64]
+	var size: Vector3 = actor.scale
+	var turned := 0
+	for f in 600:
+		var yaw: float = actor.rotation.y
+		var walked: Vector3 = actor.position
+		npcs.clock.tick += FRAME * ONE_X
+		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+		if absf(angle_difference(yaw, actor.rotation.y)) > 0.0001:
+			turned += 1
+			check(walked.distance_to(actor.position) < 0.1, "vira sem salto")
+	check(turned > 60, "controle: virou em %d quadros" % turned)
+	check(absf(angle_difference(actor.rotation.y, atan2(actor.walk.heading.x, actor.walk.heading.z))) < 1.0, "olha para onde anda")
+	for k in 1000:
+		actor._place(actor.position, Vector3(sin(k * 2.0), 0.0, cos(k * 2.0)), FRAME)
+	check(actor.scale.distance_to(size) < 0.0001, "o tamanho do corpo é o mesmo: %s e %s" % [size, actor.scale])
+	for k in 60:
+		actor._place(actor.position, Vector3(1, 0, 0), FRAME)
+	check(absf(angle_difference(actor.rotation.y, PI * 0.5)) <= 0.0021, "acaba virado para o rumo certo")
+	app.queue_free()

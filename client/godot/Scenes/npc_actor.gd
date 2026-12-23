@@ -1357,13 +1357,7 @@ func advance_motion(dt: float, plain := false) -> void:
 		if _arrive_at != spread: # #653: o fim da rota é o lugar dele na célula, não o centro dela por dentro de quem já chegou
 			_arrive_at = spread if walk.arriving <= 0.0 else _arrive_at.move_toward(spread, Grid.units(AVOID_MPS) * world_dt)
 		var at: Vector3 = walk.position + avoid * walk.taper + _arrive_at * walk.arriving + aside
-		var stopped: bool = walk.waiting or walk.done
-		if not stopped or at != _on_plane(): # #653: gravar a posição, mesmo igual, refaz a transformação do corpo e de todas as peças
-			position = at
-		if not far_lod and walk.heading.length_squared() > 0.0001:
-			var facing := atan2(walk.heading.x, walk.heading.z)
-			if not stopped or absf(angle_difference(rotation.y, facing)) > 0.001:
-				rotation.y = lerp_angle(rotation.y, facing, minf(1.0, dt * 10.0))
+		_place(at, walk.heading if not far_lod and walk.heading.length_squared() > 0.0001 else Vector3.ZERO, dt)
 		if _has_probe:
 			_on_ground(dt)
 		return
@@ -1375,16 +1369,27 @@ func advance_motion(dt: float, plain := false) -> void:
 		var at := _from.lerp(_to, _t) + avoid * sin(PI * _t) + aside
 		if heading.length() > 0.5: # passo de verdade: desvia para a direita no meio e volta ao lugar no fim
 			at += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
-		if at != _on_plane(): # com o mundo seguro o passo não anda
-			position = at
-		if heading.length() > 0.01 and not far_lod:
-			var facing := atan2(heading.x, heading.z)
-			if absf(angle_difference(rotation.y, facing)) > 0.001:
-				rotation.y = lerp_angle(rotation.y, facing, minf(1.0, dt * 10.0))
+		_place(at, heading if heading.length() > 0.01 and not far_lod else Vector3.ZERO, dt)
 	elif step_aside != Vector3.ZERO: # quem está parado não grava nada: somar zero todo quadro refazia o corpo inteiro da vila parada
 		position += step_aside
 	if _has_probe:
 		_on_ground(dt)
+
+
+const FACED := 0.002 ## radianos (0,1°): daqui para o rumo certo não se vê
+const SCALE_STEP := 0.00001 ## a escala lida de volta da transformação perde a última casa: arredondada, não anda sozinha com o tempo
+
+## #653: a posição e o giro deste quadro numa gravação só, e nenhuma se nada mudou: cada uma, mesmo com o valor igual, refaz a transformação do
+## corpo e de todas as peças. `heading` ZERO: não gira. O corpo só tem giro em Y e escala igual nos três eixos.
+func _place(at: Vector3, heading: Vector3, dt: float) -> void:
+	if heading != Vector3.ZERO:
+		var facing := atan2(heading.x, heading.z)
+		if absf(angle_difference(rotation.y, facing)) > FACED:
+			var yaw := lerp_angle(rotation.y, facing, minf(1.0, dt * 10.0))
+			transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * snappedf(scale.x, SCALE_STEP)), at)
+			return
+	if at != _on_plane():
+		position = at
 
 
 ## À vista ou não, pelo dono da cena; quem está fora do desenho pelo pulo (#782) segue fora até voltar.
