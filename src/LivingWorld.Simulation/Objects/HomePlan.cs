@@ -1046,7 +1046,8 @@ public static class HomePlan
             if (mine) { ledger.ClearSaving(hid.Value); world.CareersChanged(); }
             if (helped > 0) Note(world, partner!, nowMs, Phrase(plan, "helped", who: partner!.GivenName, item: catalog.Find(goal.Buy)?.Name ?? goal.Buy, what: npc.GivenName));
             var parcels = home.Edit!.Parcels;
-            int at = parcels.FindLastIndex(p => p.Id == goal.Buy && !Mine(p));
+            int at = parcels.Count - 1; // sem função anônima: ela alocaria uma captura por desejo do catálogo, comprado ou não (#304)
+            while (at >= 0 && (parcels[at].Id != goal.Buy || Mine(parcels[at]))) at--;
             if (at < 0) continue;
             Retag(world, home, at, npc.Id.Value); // o pedido é do plano: só ele o entrega e o põe no lugar
             world.CareersLedger().MarkGoalBought(hid.Value, day);

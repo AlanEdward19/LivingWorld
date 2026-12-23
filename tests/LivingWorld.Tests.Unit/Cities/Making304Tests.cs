@@ -63,7 +63,7 @@ public class Making304Tests(ITestOutputHelper output)
         foreach (ulong seed in (Environment.GetEnvironmentVariable("LW_304_SEEDS") ?? "275").Split(',').Select(ulong.Parse))
         {
             bool off = Environment.GetEnvironmentVariable("LW_304_OFF") == "1";
-            var run = Couple(body: false, 7, seed, off ? Off : null);
+            var run = Couple(body: false, 7, seed, off ? Off : Environment.GetEnvironmentVariable("LW_304_IDLE") == "1" ? With(b => b["dailyChance"] = 0.0) : null);
             long before = GC.GetTotalAllocatedBytes(true);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             Live(run, days);

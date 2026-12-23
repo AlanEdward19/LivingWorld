@@ -38,7 +38,7 @@ O que dá certo entra no catálogo do mundo (`WorldState.AddKind`): objeto, pre�
 | Loja | a bancada faz a peça para a prateleira; o preço paga as horas e o material |
 | Casa | compra se sente a mesma falta, tem dinheiro e lugar; a peça velha é vendida à loja |
 | Quem sai | vai ao trabalho e à loja no veículo que está em casa; quem o leva deixa os outros a pé |
-| Outro oficial | a primeira cópia demora `copyHoursFactor` vezes mais; depois ele sabe |
+| Outro oficial | a primeira cópia demora `copyHoursFactor` vezes mais; depois ele sabe. Se morre ou deixa a oficina no meio, outro a termina |
 
 Eventos: `PieceInvented`, `PieceTrialFailed`, `PieceCopied`, com aviso no diário. Estado: `WorldState.Makings` (quem, quando, por qual
 falta, a partir de quê, quem sabe, idas no veículo).

@@ -9,7 +9,7 @@ public readonly record struct FurnitureBody(CellCoord Origin, int Width, int Dep
     public IEnumerable<CellCoord> Cells => ObjectFootprint.Cells(Origin.X, Origin.Y, Width, Depth, Facing).Select(c => new CellCoord(c.X, c.Y));
 
     /// <summary>A célula (<paramref name="i"/> à direita, <paramref name="j"/> à frente) da pegada; a fileira do fundo é <c>j = 0</c>.</summary>
-    internal CellCoord At(int i, int j)
+    public CellCoord At(int i, int j)
     {
         var (dx, dy) = ObjectFootprint.Turn(i, j, Facing);
         return new CellCoord(Origin.X + (int)dx, Origin.Y + (int)dy);

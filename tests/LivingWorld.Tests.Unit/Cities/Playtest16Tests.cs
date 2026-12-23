@@ -276,7 +276,7 @@ public class Playtest16Tests
 
     // --- P1.4: o dinheiro circula (ajuda do cônjuge, meta que renova, desejo que nasce da experiência, guardar para algo) ---
 
-    private static Run WithGoals(string itemsJson, int startHour = 19, ulong seed = 275, double? reserve = null)
+    private static Run WithGoals(string itemsJson, int startHour = 19, ulong seed = 275, double? reserve = null, bool making = true)
     {
         var catalog = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
         return Couple(body: false, startHour, seed, root =>
@@ -285,6 +285,7 @@ public class Playtest16Tests
             plan["goals"]!["items"] = System.Text.Json.Nodes.JsonNode.Parse(itemsJson);
             if (reserve is { } keep) plan["goals"]!["reserve"] = keep;
             root["DayPlan"] = plan;
+            if (!making) SandboxFixtures.WithoutMaking304(root);
         });
     }
 
@@ -405,14 +406,18 @@ public class Playtest16Tests
         Assert.True(run.World.Careers.GoalsBought is { Count: > 0 }, "comprou quando o dinheiro chegou");
     }
 
-    [Fact]
-    public void A_goal_with_a_max_count_keeps_renewing_until_the_house_has_enough_and_then_stops()
+    /// <summary>A casa atende um desejo por semana (<c>wishGapDays</c>). #304: a peça inventada na oficina disputa essa vez, então com a invenção a
+    /// segunda poltrona fica para a semana seguinte; os limites são os mesmos.</summary>
+    [Theory]
+    [InlineData(false, 10)]
+    [InlineData(true, 20)]
+    public void A_goal_with_a_max_count_keeps_renewing_until_the_house_has_enough_and_then_stops(bool making, int days)
     {
-        var run = WithGoals(Armchair);
+        var run = WithGoals(Armchair, making: making);
         SetWallet(run.Marina, 3000);
         SetWallet(run.Rafael, 3000);
         int start = Owned(run, "armchair");
-        Measure(run, 10);
+        Measure(run, days);
         int end = Owned(run, "armchair");
         Assert.True(end >= start + 2, $"a casa foi de {start} para {end} poltronas: a meta renova");
         Assert.True(end <= 4, $"parou em {end} poltronas (o dado manda no máximo 3 antes da última compra)");
