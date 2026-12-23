@@ -304,6 +304,7 @@ app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, restored => n
     ScenarioRunner.DefaultSystems(conversationSessions: sessions, chronicles: chronicles, extraordinary: restored.Extraordinary), sink: worldSink));
 app.MapWorldPreviewEndpoints();
 app.MapCultureTechnologyEndpoints(worldHost);
+app.MapCultureEndpoints(worldHost); // #115
 app.MapDesignEndpoints(worldHost);
 LivingWorld.Api.Visual.Observable.EntityEndpoints.MapEntityEndpoints(app, worldHost); // AD-170: ficha genérica por tipo
 app.MapSimulationControlEndpoints();

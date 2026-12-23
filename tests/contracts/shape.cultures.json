@@ -1,0 +1,51 @@
+{
+  "cities": [
+    {
+      "cityId": "string",
+      "cityName": "string",
+      "culture": "number",
+      "distanceToCulture": "number",
+      "neighbours": [
+        {
+          "cityId": "string",
+          "distance": "number"
+        }
+      ],
+      "values": {
+        "abertura": "number",
+        "autoritarismo": "number",
+        "ciencia": "number",
+        "coletivismo": "number",
+        "comercialismo": "number",
+        "igualitarismo": "number",
+        "individualismo": "number",
+        "magia": "number",
+        "militarismo": "number",
+        "religiosidade": "number",
+        "tradicao": "number"
+      },
+      "yearsApart": "number"
+    }
+  ],
+  "cultures": [
+    {
+      "foundedAtMs?": "number",
+      "id": "number",
+      "originCity?": "string",
+      "parent?": "number",
+      "reference": {
+        "abertura": "number",
+        "autoritarismo": "number",
+        "ciencia": "number",
+        "coletivismo": "number",
+        "comercialismo": "number",
+        "igualitarismo": "number",
+        "individualismo": "number",
+        "magia": "number",
+        "militarismo": "number",
+        "religiosidade": "number",
+        "tradicao": "number"
+      }
+    }
+  ]
+}

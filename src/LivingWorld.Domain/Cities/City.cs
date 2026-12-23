@@ -35,14 +35,16 @@ public sealed class City
 
     public AggregatePopulationPool AggregatePool { get; private set; }
 
-    /// <summary>#115: perfil de valores e cultura dominante; <see cref="CityCulture.Empty"/> sem o bloco de cultura.</summary>
+    // SPEC_DEVIATION: design.md prometia estes 2 campos como stub vazio. Sempre a mesma
+    // instância singleton — nenhum estado a carregar, então não afeta round-trip/conservação.
+    public CityGovernment Government => CityGovernment.Empty;
+
+    /// <summary>#115: perfil de valores e cultura dominante; <see cref="CityCulture.Empty"/> sem o bloco de cultura. Fica entre os dois
+    /// de propósito: a ordem dos campos entra no hash, e o mundo sem cultura guarda o de antes.</summary>
     public CityCulture Culture { get; private set; }
 
     public void SetCulture(CityCulture culture) => Culture = culture;
 
-    // SPEC_DEVIATION: design.md prometia estes 2 campos como stub vazio. Sempre a mesma
-    // instância singleton — nenhum estado a carregar, então não afeta round-trip/conservação.
-    public CityGovernment Government => CityGovernment.Empty;
     public CityTechnology Technology => CityTechnology.Empty;
 
     // SPEC_DEVIATION: design.md declara City.ConstructionQueue/BuildingIds, mas a foundation

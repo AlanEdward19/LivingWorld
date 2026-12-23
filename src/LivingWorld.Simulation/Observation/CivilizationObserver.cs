@@ -1,7 +1,9 @@
 using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cultures;
 
 namespace LivingWorld.Simulation.Observation;
 
@@ -52,7 +54,9 @@ public sealed class CivilizationObserver
         foreach (var city in active)
         {
             var group = Group.Of(world, city, aliveByCity.GetValueOrDefault(city.Id) ?? [], byCity.GetValueOrDefault(city.Id), _tally.AgeBandYears);
-            cities.Add(new CitySample(city.Id.ToString(), group.ToMetrics(_tally.AgeBandYears)));
+            var metrics = group.ToMetrics(_tally.AgeBandYears);
+            AddCulture(world, active, city, metrics);
+            cities.Add(new CitySample(city.Id.ToString(), metrics));
             all.Add(group);
         }
 
@@ -60,6 +64,8 @@ public sealed class CivilizationObserver
         long tick = world.CurrentDate.TotalHours;
         long population = all.Materialized + all.Pool;
         worldMetrics["technologies"] = world.Technologies.Count(t => t.AdoptedBy.Count > 0);
+        if (world.CultureModel is not null)
+            worldMetrics["cultures"] = active.Where(c => c.Culture.Dominant is not null).Select(c => c.Culture.Dominant).Distinct().Count();
         worldMetrics["cities_active"] = active.Count;
         worldMetrics["cities_founded"] = world.Cities.Count(c => c.FoundedAtTick > _previousTick && c.FoundedAtTick <= tick);
         worldMetrics["cities_merged"] = merged;
@@ -70,6 +76,18 @@ public sealed class CivilizationObserver
         _previousPopulation = population;
         _previousTick = tick;
         return new WorldYearSample(++_year, tick, worldMetrics, cities);
+    }
+
+    /// <summary>#115: a cultura da maioria, a distância à referência dela e a média até as outras cidades (pontos), e o perfil, um
+    /// valor por eixo do cenário. Sem o bloco de cultura (ou antes da primeira virada de ano) nenhuma chave aparece.</summary>
+    private static void AddCulture(WorldState world, List<City> active, City city, Dictionary<string, double> metrics)
+    {
+        if (world.CultureModel is not { } model || city.Culture is not { Values: { } values, Dominant: { } dominant }) return;
+        metrics["culture"] = dominant;
+        metrics["culture_distance"] = 100 * CultureModel.Distance(values, world.Cultures!.Find(dominant)!.Reference);
+        var others = active.Where(c => c.Id != city.Id && c.Culture.Values is not null).ToList();
+        metrics["culture_distance_neighbours"] = others.Count == 0 ? 0 : 100 * others.Average(o => CultureMechanic.CityDistance(city, o));
+        for (int i = 0; i < values.Length; i++) metrics[$"culture_axis_{model.Rules.Axes[i].Id}"] = model.ToAxisValue(i, values[i]);
     }
 
     private static long CityPopulation(WorldState world, CityId city) =>
