@@ -354,4 +354,20 @@ public class PoolLifeTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.sln"))) dir = dir.Parent;
         return dir!.FullName;
     }
+
+    /// <summary>#212: o mundo gravado antes da regra (sem o campo no JSON) abre sem ela e com o hash de quando foi gravado.</summary>
+    [Fact]
+    public void A_world_saved_before_the_rule_reopens_without_it_and_keeps_its_hash()
+    {
+        var (world, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 7);
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        Assert.True(saved.Remove("PoolLife"), "o mundo de hoje grava a regra");
+        world.UsePoolLife(null);
+
+        var reopened = WorldSnapshot.Deserialize(saved.ToJsonString());
+
+        Assert.Null(reopened.PoolLife);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        Assert.False(System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject().ContainsKey("PoolLife"));
+    }
 }
