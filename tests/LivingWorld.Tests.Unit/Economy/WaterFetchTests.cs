@@ -473,6 +473,45 @@ public sealed class WaterFetchTests
         Assert.Equal(goes, world.Invention!.WaterTripIndex(free.Id.Value) >= 0);
     }
 
+    /// <summary>#1014: com fome e sede urgentes, diante da banca sem água e com comida: compra e come primeiro, e só então vai à fonte. Se a sede
+    /// mata antes de a compra acabar, vai à fonte direto; sem com que pagar a comida, também.</summary>
+    [Theory]
+    [InlineData(0, 50, true)]
+    [InlineData(0, 5, false)] // paga a água, não a comida
+    [InlineData(-1, 50, false)] // a sede já no fim
+    public void Hungry_and_thirsty_at_a_stall_with_food_only_buys_first_and_then_goes_to_the_source(int thirst, long purse, bool buysFirst)
+    {
+        var (world, clock) = ScenarioRunner.Create(17);
+        long now = Now(world);
+        var (home, free, _, _) = Scene(world);
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        var stall = world.Workplaces.First(w => w.City == home.City && w.Prices.ContainsKey(food));
+        foreach (var w in world.Workplaces.Where(w => w.Prices.ContainsKey(food)))
+        {
+            w.SetPrice(Water(world), 1);
+            w.SetPrice(food, 10);
+            w.Withdraw(Water(world), w.Stock.GetValueOrDefault(Water(world)));
+            w.Deposit(food, 500, world.EconomyRules);
+        }
+        Drain(world, home);
+        home.Withdraw(food, home.Stock.GetValueOrDefault(food));
+        free.TryDebitWallet(free.Wallet);
+        free.CreditWallet(new Money(purse));
+        free.MoveTo(stall.Location, now);
+        free.SetHunger(3, now);
+        long survival = (long)Math.Ceiling(100.0 / world.NeedsRules.ThirstDecayPerHour);
+        free.SetThirst(thirst == 0 ? 5 : 0, thirst == 0 ? now : now - survival + 2);
+
+        clock.Run(world, 1);
+        bool OnTheWay() => world.Invention!.WaterTripIndex(free.Id.Value) >= 0;
+        Assert.Equal(!buysFirst, OnTheWay());
+        if (!buysFirst) return;
+        for (int h = 0; h < 4 && !OnTheWay(); h++) clock.Run(world, 1);
+
+        Assert.True(OnTheWay(), "comprou e ficou na banca seca");
+        Assert.True(free.HungerAt(Now(world)) > 50, $"saiu com a fome em {free.HungerAt(Now(world))}: não levou a comida");
+    }
+
     /// <summary>#414 (achado na vila de 100 anos, seed 35): o marido abandonado e só fica sem teto (o abandono despeja quem fica sozinho), com a
     /// despensa sem água. A sede urgente não passava pelo portão da ida à fonte (só para quem tem casa) e ele morria em 33 h, à toa, a duas
     /// células da fonte. Sem teto, a sede leva à fonte do mesmo jeito.</summary>
