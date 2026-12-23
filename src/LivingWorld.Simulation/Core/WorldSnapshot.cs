@@ -132,6 +132,18 @@ public static class WorldSnapshot
         var buildings = node["Buildings"].Deserialize<List<Building>>(JsonOptions)!;
         var nextBuildingId = node["NextBuildingId"]!.Deserialize<long>();
         var cityRules = node["CityRules"].Deserialize<CityRules>(JsonOptions)!;
+        // #659 (AD-421): na planta gravada antes destes campos eles ficam nulos, e não no padrão de hoje: a casa sem posição gravada segue no
+        // mesmo lugar e o mundo reaberto dá o mesmo hash canônico (o campo nulo não é escrito)
+        if (cityRules.Layout is { } layout && node["CityRules"]!["Layout"] is JsonObject saved)
+            cityRules = cityRules with
+            {
+                Layout = layout with
+                {
+                    LaneWidthCells = saved.ContainsKey(nameof(layout.LaneWidthCells)) ? layout.LaneWidthCells : null,
+                    RowGapCells = saved.ContainsKey(nameof(layout.RowGapCells)) ? layout.RowGapCells : null,
+                    SquareMapShare = saved.ContainsKey(nameof(layout.SquareMapShare)) ? layout.SquareMapShare : null,
+                },
+            };
         var cityCatalog = node["CityCatalog"].Deserialize<CityCatalog>(JsonOptions)!;
         var perfRules = node.TryGetPropertyValue("PerfRules", out var perfNode) && perfNode is not null
             ? perfNode.Deserialize<PerfRules>(JsonOptions)!
@@ -405,6 +417,9 @@ public static class WorldSnapshot
                 ? wildRulesNode.Deserialize<LivingWorld.Domain.Ecology.WildlifeRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Wildlife", out var wildNode) && wildNode is not null
                 ? wildNode.Deserialize<LivingWorld.Simulation.Wildlife.WildLedger>(JsonOptions) : null);
+        rehydrated.UsePoolLife( // #212: ausente = quem sai do agregado chega sozinho
+            node.TryGetPropertyValue("PoolLife", out var poolLifeNode) && poolLifeNode is not null
+                ? poolLifeNode.Deserialize<LivingWorld.Domain.Cities.PoolLifeRules>(JsonOptions) : null);
         rehydrated.UseCosmos( // #688: ausente = mundo sem cosmos
             node.TryGetPropertyValue("CosmosRules", out var cosmosNode) && cosmosNode is not null
                 ? cosmosNode.Deserialize<LivingWorld.Domain.Cosmos.CosmosRules>(JsonOptions) : null);
