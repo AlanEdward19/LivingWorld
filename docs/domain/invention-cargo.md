@@ -7,7 +7,8 @@ o mundo e o hash são os de antes. Membro desconhecido ou valor fora da faixa é
 ## Um lugar só
 Cada peça (`CraftedItem`) está num lugar: em casa, com quem a leva (`InventionLedger.HeldItemsOf`), na banca
 (`MarketId`) ou no chão (`Leavings`). Só serve a quem a tem (`Gear`): veículo que saiu de manhã não serve a quem
-ficou. O que vai nas mãos e no recipiente é um inventário só, com o mesmo limite de peso e volume; a ficha da
+ficou, e quem vai ao mercado saindo do trabalho não conta com o cesto que ficou em casa (`Gear.CarrierOf`). Quando a casa
+acaba sem herdeiro, a peça, mesmo exposta à venda, volta para a mão de quem sobrou. O que vai nas mãos e no recipiente é um inventário só, com o mesmo limite de peso e volume; a ficha da
 pessoa (`NpcPackView`) mostra as duas coisas.
 
 ## O que derrama e o que estraga (`Spill`)
@@ -20,7 +21,9 @@ pessoa (`NpcPackView`) mostra as duas coisas.
 ## Material que acaba (`RawMaterials`)
 Madeira, junco, couro, resina e pedra são recursos da economia. Quem faz a peça usa o que tem em casa, compra ou
 colhe, o que custar menos tempo; a colheita sai da árvore do mapa (`TreeLedger`, #243) ou do estoque da célula, que
-volta por crescimento logístico (pedra não volta). Sem material a encomenda espera `MaterialWaitDays` e é largada.
+volta por crescimento logístico (pedra não volta). Se nem somando casa, vendedores e natureza há o bastante (`Enough`), a encomenda não
+abre; se faltar no meio, ela espera `MaterialWaitDays` e é largada. Nos dois casos a pessoa só volta a tentar depois de
+`RetryAfterFailureMonths`.
 O cascalho da obra de rua sai da mesma conta.
 
 ## Pescaria (`FishingOuting`)
