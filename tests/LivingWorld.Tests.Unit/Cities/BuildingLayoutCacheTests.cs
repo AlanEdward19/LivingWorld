@@ -13,9 +13,10 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// ela sai da memória junto com o prédio.</summary>
 public class BuildingLayoutCacheTests
 {
-    /// <summary>Tudo o que <see cref="BuildingLayoutGenerator.GenerateBase"/> lê do prédio.</summary>
-    private static readonly string[] KeyFields =
-        [nameof(Building.Id), nameof(Building.BuildingTypeId), nameof(Building.Orientation), nameof(Building.Shape)];
+    /// <summary>Tudo o que a planta de origem e a porta leem do prédio, achado no código compilado dos geradores.</summary>
+    private static readonly string[] KeyFields = PropertiesRead.Of<Building>(
+        typeof(BuildingLayoutGenerator).GetMethod(nameof(BuildingLayoutGenerator.GenerateBase))!,
+        typeof(BuildingFootprintGenerator).GetMethod(nameof(BuildingFootprintGenerator.Generate), [typeof(Building)])!);
 
     [Fact]
     public void Every_cached_layout_of_the_default_village_is_the_one_generated_from_scratch() =>
@@ -34,6 +35,19 @@ public class BuildingLayoutCacheTests
         AssertEveryLayoutMatches(world);
     }
 
+    /// <summary>Um campo novo lido pelo gerador aparece aqui sozinho: confira se a planta guardada precisa conferi-lo.</summary>
+    [Fact]
+    public void The_layout_reads_only_the_known_fields_of_the_building()
+    {
+        Assert.Equal([nameof(Building.BuildingTypeId), nameof(Building.Id), nameof(Building.Orientation), nameof(Building.Shape)], KeyFields);
+        // Par de mutação: o exame acha o campo lido direto, dentro de outro método e dentro de uma lambda.
+        Assert.Equal([nameof(Building.City), nameof(Building.CompletedAtTick), nameof(Building.Id)],
+            PropertiesRead.Of<Building>(typeof(BuildingLayoutCacheTests).GetMethod(nameof(GeneratorThatReadsMore), BindingFlags.NonPublic | BindingFlags.Static)!));
+    }
+
+    private static long GeneratorThatReadsMore(Building building) => building.Id.Value + Older(building);
+    private static long Older(Building building) => new[] { building }.Where(b => b.City == default).Sum(b => b.CompletedAtTick);
+
     [Fact]
     public void Only_the_lot_can_change_a_field_the_layout_depends_on()
     {
@@ -49,7 +63,18 @@ public class BuildingLayoutCacheTests
     }
 
     [Fact]
-    public void A_building_that_gets_its_lot_gets_the_layout_and_the_door_of_the_new_side()
+    public void A_building_that_gets_its_lot_gets_the_layout_and_the_door_of_the_new_side() => AssertTurnsWithTheLot();
+
+    /// <summary>Par de mutação: com a planta de antes do lote ficando no cache, o teste acima reprova.</summary>
+    [Fact]
+    public void Keeping_the_layout_of_the_old_side_fails_the_check()
+    {
+        BuildingLayoutCache.DefectForTests = BuildingLayoutCache.Defect.KeepsTheOldSide;
+        try { Assert.ThrowsAny<Xunit.Sdk.XunitException>(AssertTurnsWithTheLot); }
+        finally { BuildingLayoutCache.DefectForTests = BuildingLayoutCache.Defect.None; }
+    }
+
+    private static void AssertTurnsWithTheLot()
     {
         var building = new Building(new BuildingId(7), new CityId(Guid.Empty), buildingTypeId: 1, completedAtTick: 0);
         int derived = BuildingFootprintGenerator.DerivedOrientation(building.Id, building.BuildingTypeId);

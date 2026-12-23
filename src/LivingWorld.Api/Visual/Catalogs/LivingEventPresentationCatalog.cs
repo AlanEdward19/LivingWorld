@@ -24,6 +24,12 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
             [WorldEventKind.CrossingWentWrong] = "Uma travessia entre universos deu errado",
+            [WorldEventKind.DeadReturned] = "Uma pessoa morta voltou à vida",
+            [WorldEventKind.EstateReclaimed] = "Um herdeiro prestou contas a quem voltou da morte",
+            [WorldEventKind.GhostNoticed] = "Alguém percebeu um fantasma",
+            [WorldEventKind.HouseAbandoned] = "Uma família deixou uma casa assombrada",
+            [WorldEventKind.GhostDeparted] = "Um fantasma partiu",
+            [WorldEventKind.PastLifeRecalled] = "Uma criança reconheceu algo de outra vida",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",
@@ -151,6 +157,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
+            [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
         };
 
     public static string Describe(WorldEventKind kind) =>

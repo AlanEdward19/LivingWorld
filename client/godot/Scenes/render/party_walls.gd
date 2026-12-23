@@ -84,6 +84,30 @@ func around(id: int) -> Dictionary:
 	return out
 
 
+## #913: o mesmo que `around`, tirado só das plantas da store (`buildings`), sem depender do que já foi desenhado: a casa vista de dentro
+## pergunta uma vez, ao abrir. A planta é uma peça só (retângulo ou L do motor): com `n` células, nenhuma fica a `n` ou mais da primeira;
+## só as plantas de quem pode alcançar a casa são lidas.
+static func near(id: int, buildings: Dictionary) -> Dictionary:
+	var out := {}
+	var info: Dictionary = buildings.get(id, {})
+	if info.get("footprint", []).is_empty():
+		return out
+	var cells := {}
+	var box := Rect2i(info.cell + info.footprint[0].cell, Vector2i.ONE)
+	for entry in info.footprint:
+		cells[info.cell + entry.cell] = true
+		box = box.merge(Rect2i(info.cell + entry.cell, Vector2i.ONE))
+	for other in buildings:
+		var plan: Array = buildings[other].footprint
+		if int(other) == id or plan.is_empty() or not box.grow(plan.size()).has_point(buildings[other].cell + plan[0].cell):
+			continue
+		for entry in plan:
+			var at: Vector2i = buildings[other].cell + entry.cell
+			if box.grow(1).has_point(at) and not cells.has(at) and touches(at, cells):
+				out[at] = int(other)
+	return out
+
+
 ## A célula encosta num vizinho (`beside` = `around`)?
 static func touches(cell: Vector2i, beside: Dictionary) -> bool:
 	for x in range(-1, 2):
