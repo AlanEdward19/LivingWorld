@@ -89,7 +89,7 @@ public class IncomeBudget350Tests
     public void In_fourteen_and_thirty_days_the_pensioner_always_has_money_for_the_market_and_the_light_and_the_other_houses_keep_their_goals()
     {
         ulong[] seeds = [275, 11, 280, 5];
-        var before = seeds.Select(s => Measure(s, budget: false, emptyCity: true)).ToList();
+        var before = seeds.Select(s => Measure(s, budget: false, emptyCity: true, edit: root => SandboxFixtures.WithoutMealsOut349(root))).ToList(); // #349: o controle é o mundo de um mercado só (com o supermercado o dinheiro rende e a ida no aperto quase some: 1 em 4 sementes)
         var after = seeds.Select(s => Measure(s, budget: true, emptyCity: true)).ToList();
 
         Assert.True(before.Sum(m => m.Short30) >= 3, $"o controle quase não foi ao mercado sem dinheiro para o fresco ({string.Join(",", before.Select(m => m.Short30))})");
@@ -134,10 +134,11 @@ public class IncomeBudget350Tests
     private sealed record Counter(WorldState World, Npc Lucia, Household Home, LivingWorld.Domain.Economy.Workplace Store, long Now, long Need, long Price, long BasicPrice);
 
     /// <summary>A Dona Lúcia às 10h do dia 0, sem comida em casa e com <paramref name="money"/> na carteira; a aposentadoria cai no dia seguinte. <c>Need</c>: a comida até ela (mais a linha da compra grande).</summary>
-    private static Counter AtTheCounter(long money, bool budget = true, bool lean = true, bool thrift = true)
+    private static Counter AtTheCounter(long money, bool budget = true, bool lean = true, bool thrift = true, bool oneMarket = false)
     {
         Action<JsonObject>? edit = !budget ? root => SandboxFixtures.WithoutIncomeBudget(root) : lean ? null : root => SandboxFixtures.WithoutLeanBag(root);
         if (!thrift) edit = edit is { } inner ? root => { inner(root); SandboxFixtures.WithoutThrift505(root); } : root => SandboxFixtures.WithoutThrift505(root);
+        if (oneMarket) edit = edit is { } first ? root => { first(root); SandboxFixtures.WithoutMealsOut349(root); } : root => SandboxFixtures.WithoutMealsOut349(root);
         var b = Shortfall360Tests.Penniless(edit);
         var world = b.Run.World;
         if (money > 0) b.Lucia.CreditWallet(new Money(money));
@@ -207,7 +208,7 @@ public class IncomeBudget350Tests
     public void The_trip_brings_home_the_fresh_and_the_basic_the_money_pays()
     {
         // #505 (AD-365): sem a cesta barata do aperto: com ela as 3 unidades frescas custam menos que o preço do balcão e sobra 1 moeda (o fator é medido em FoodKinds505Tests); aqui a conta exata do balcão
-        var c = AtTheCounter(0, lean: false, thrift: false); // #297: a mistura sem `lean` (ver acima); a ida leva o que o balcão decide, com ou sem ele
+        var c = AtTheCounter(0, lean: false, thrift: false, oneMarket: true); // #349: a conta do mercado do bairro (com o supermercado ela traz 15 frescos com as mesmas 31 moedas). // #297: a mistura sem `lean` (ver acima); a ida leva o que o balcão decide, com ou sem ele
         long money = c.Need * c.BasicPrice + 3 * (c.Price - c.BasicPrice);
         c.Lucia.CreditWallet(new Money(money));
         c.Lucia.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, c.Now);

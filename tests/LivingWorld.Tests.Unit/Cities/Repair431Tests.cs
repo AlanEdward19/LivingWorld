@@ -101,7 +101,7 @@ public class Repair431Tests(ITestOutputHelper output)
     [Fact]
     public void On_shift_without_calls_the_tradesman_fixes_his_own_house_and_goes_back_to_the_post()
     {
-        var run = Couple(body: false, startHour: 7, seed: 280, root => Repair(root)["fail"] = new JsonObject { ["atMin"] = 0, ["atMax"] = 0 });
+        var run = Couple(body: false, startHour: 7, seed: 280, root => Repair(SandboxFixtures.WithoutMealsOut349(root))["fail"] = new JsonObject { ["atMin"] = 0, ["atMax"] = 0 }); // #349: na agenda em que ele chega em casa sem fome (com o café fora, ele lancha antes e começa 2,0 h depois)
         var world = run.World;
         var paulo = Tradesman(world);
         while (world.CurrentDate.TotalMilliseconds % DayMs < 11 * Hour) run.Host.Cycle(run.Service); // segunda às 11h, no turno

@@ -119,7 +119,7 @@ public class LongLeisure295Tests
         var days = new List<int>();
         foreach (var seed in new[] { 275UL, 11UL, 280UL })
         {
-            var (median, perWorkday, hours) = Sittings(seed, root => { PlateOfBefore(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutKindLife505(root); }); // #505 (AD-365): sem a validade por tipo (o fresco que passa antes muda o dia das idas ao mercado e, na 275, um dia de trabalho ficou com 9 sentadas cortadas) // #297: a sentada é a da TV e do sofá; arrumar, cozinhar e sair entre dois programas não é trocar de lazer
+            var (median, perWorkday, hours) = Sittings(seed, root => { PlateOfBefore(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutKindLife505(root); SandboxFixtures.WithoutMealsOut349(root); }); // #349: nem a comida de fora (na 275 um dia ficou com 8 sentadas, cortadas pelas idas); #505 (AD-365): sem a validade por tipo (o fresco que passa antes muda o dia das idas ao mercado e, na 275, um dia de trabalho ficou com 9 sentadas cortadas) // #297: a sentada é a da TV e do sofá; arrumar, cozinhar e sair entre dois programas não é trocar de lazer
             days.AddRange(perWorkday);
 
             // antes (AD-258): 4,4 a 4,9 sentadas por pessoa em dia de trabalho, até 8 num dia, mediana 40 a 45 min; agora 3,2 a 3,8, até 7, mediana 65 a 75 min (AD-296). O dia de 7 (semente 11) é

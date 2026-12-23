@@ -1,0 +1,65 @@
+# Comida de fora: lojas, feira, lanchonete e marmita (#349)
+
+> Para humanos. Código: `MealsOut`, `Groceries` (`Ranked`, `FairDue`), `ShoppingLoader.MealsOut`, `CareerWork`, `WorkplacePlacer`.
+> Dado: `Shopping.groceries.stores` e `Shopping.mealsOut` em `scenarios/catalog/home-life.json`; `places` 6–9 em `careers.json`;
+> `Workplaces[]` 6–9 em `scenarios/periods/sandbox-casal.json`. Compra da casa: [groceries](groceries.md).
+
+## O que é
+Antes havia um mercado só, ninguém comia fora e a pausa do turno alimentava de graça. Agora a casa escolhe onde comprar,
+vai à feira do sábado, come fora quando não tem comida, tempo ou disposição, e o turno come da marmita que sai da despensa.
+Sem os blocos no dado, o mundo é o de antes, com o mesmo hash.
+
+## Onde comprar (`groceries.stores`)
+- O custo de uma loja é o **preço da unidade + o caminho** (ida e volta × `minuteCost` 0,75) **dividido pela lista**.
+  A compra grande paga a caminhada de 22 min ao supermercado (preço 2 contra 5); a passada pelo fresco fica no mercado ao lado.
+- `shelfWear` (0,1): o supermercado longe vende o fresco com parte da validade já gasta.
+- **Feira** (`fair`, sábado das 7 às 13): só o fresco (`freshOnly`). Vai a casa a até `nearMin` (15) com menos de `belowDays`
+  (3) dias de fresco, uma vez por feira, e traz até `targetDays` (5). A ida só pelo fresco no sábado cedo espera a feira abrir.
+- O que vai nas lojas novas vem do fornecedor (`Shopping.supply`), pago do caixa delas.
+
+## Comer fora (`mealsOut`)
+Com a fome abaixo de `hungerBelow` (65) e em casa, a pessoa sai para comer por um destes motivos:
+
+| motivo | quando | aviso |
+|---|---|---|
+| `empty` | menos de 0,25 dia de comida em casa | "{who} saiu para comer fora ({place}): não há comida em casa." |
+| `time` | falta menos de `cookMin` (60) até sair para o compromisso | "{who} saiu para comer fora ({place}): não dá tempo de cozinhar." |
+| `tired` | sono abaixo de `tiredBelow` (40), no máximo uma vez a cada `tiredEveryHours` (72) | "{who} saiu para comer fora ({place}): cansaço demais para cozinhar." |
+
+- O lugar é o de menor preço + caminho − o que a refeição dá (`gains` × `pointCoins`), aberto na chegada e a tempo do turno.
+- **Dinheiro**: fica sempre guardada a comida do mercado até a próxima renda (a conta do balcão, #350). A aposentada com
+  pouco compra a comida de dias, não uma refeição.
+- `choresWait`: a louça espera quem está cozinhando agora (quem volta do turno com fome cozinha fora da hora da casa).
+- `takeaway`: traz a refeição de quem ficou em casa com fome. A moeda vai ao caixa e a refeição sai do estoque.
+
+## A marmita (`mealsOut.lunch`)
+- Quem sai para o turno com pausa que mata a fome leva da despensa o primeiro item de `box` que houver: a refeição pronta
+  (`share` 1) ou o cru (0,9 da pausa). Quem trabalha em casa não leva.
+- Sem marmita, compra o almoço perto do trabalho, se tem dinheiro. Sem nada, a pausa não mata a fome (`LunchesMissed`).
+
+## Lugar sem prédio (`Workplaces[].NoBuilding`)
+Caixa, estoque e preço num ponto do mapa, sem casa construída e sem vaga (`MaxVacancies` 0; o carregador recusa outra coisa).
+A feira tem banca no largo só enquanto está aberta; os outros ficam fora do mapa, como o escritório da carreira.
+
+## Para o cliente (contrato, aditivo)
+- `reach` da casa (`errands`): verbos `store:<tipo>` (com `quantity`) e `eatout:<tipo>`, um por lugar aberto na chegada.
+- `career.errand.kind`: `store`, `fair` e `meal`, além de `market`. Recusas com `compras:` ou `fora:` na frente.
+- `food.account`: refeições fora e o que custaram, idas à feira, marmitas e almoços comprados.
+- Godot: a roda **Sair ▸** lista os lugares; a cena de fora diz onde a pessoa está; o painel **O** mostra a comida de fora.
+
+## Números (14 dias)
+| medida | antes | com a #349 |
+|---|---|---|
+| 275/11/280: gasto com comida | 939/1007/946 | 1043/1009/998 |
+| 275/11/280: unidades comidas | 285/283/288 | 356/359/356 |
+| 275/11/280: comida jogada fora | 2/4/2 | 0/3/1 |
+| 275/11/280: fome mínima · média | 21/26/35 · 82 | 21/26/27 · 82 |
+| 275/11/280: refeições fora · idas à feira · marmitas | — | 2/1/2 · 6/5/7 · 77 |
+| 24 sementes: tempo com fome abaixo de 20 | 0,119% | 0,112% |
+| 24 sementes: fome média | 81,6 | 81,4 |
+| 24 sementes: gasto por mundo | 963 | 955 |
+| 24 sementes: comida jogada fora por mundo | 3,5 | 1,3 |
+| 24 sementes: mortes | 0 | 0 |
+
+Comem mais da despensa porque a pausa do turno deixou de ser de graça; o supermercado e a feira seguram o gasto.
+Testes: `MealsOut349Tests`, `client/godot/tests/test_groceries.gd`.

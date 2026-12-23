@@ -51,14 +51,15 @@ public class CityTreasury382Tests
     [InlineData(280UL)]
     public void With_the_city_savings_the_first_pension_falls_on_day_one_and_the_short_pantry_needs_no_tab(ulong seed)
     {
-        var before = Measure(seed, treasury: 0);
+        // #349: o caixa vazio sem os lugares novos: o imposto da venda deles já põe 3 moedas no caixa no dia 1 e a aposentadoria "cai" com 3 ou 4 moedas (o braço com o caixa do período é o de hoje)
+        var before = Measure(seed, treasury: 0, root => SandboxFixtures.WithoutMealsOut349(root));
         var after = Measure(seed, treasury: null);
 
         Assert.True(before.FirstPensionDay > 1, $"semente {seed}: o controle (caixa vazio) não atrasou: {before}");
         // #443 (AD-347): na 275, com a fome antes do cuidado, a segunda ida dela cai no dia 6 às 11:10 (antes, no dia 5 às 19:40), com 9 na carteira e 1,7 dia de comida, e a
         // aposentadoria do dia 8 chega antes de a despensa acabar, sem fiado. O fiado do caixa vazio se mede na 11 e na 280 no mundo de hoje e, na 275, no de antes da #443 (o controle a mais)
         // #505 (AD-365): o fiado se mede sem a cesta barata do aperto (com ela, na 11, a pensionista estica o dinheiro até a aposentadoria do dia 8 sem fiar; o aperto é medido em FoodKinds505Tests)
-        var tab = Measure(seed, treasury: 0, root => { if (seed == 275) EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutThrift505(root); });
+        var tab = Measure(seed, treasury: 0, root => { if (seed == 275) EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutThrift505(SandboxFixtures.WithoutMealsOut349(root)); });
         Assert.True(tab.Tabs >= 1, $"semente {seed}: o controle (caixa vazio) não fiou: {tab}");
         Assert.True(after.FirstPensionDay == 1 && after.FirstPension == 150, $"semente {seed}: a primeira aposentadoria {after} (antes {before})");
         Assert.True(after.Tabs == 0 && after.Loans == 0, $"semente {seed}: fiado {after.Tabs}, empréstimo {after.Loans} (antes {before.Tabs}/{before.Loans})");
@@ -79,6 +80,7 @@ public class CityTreasury382Tests
         {
             root.Remove("Tenancies");
             SandboxFixtures.WithoutHaulChoice(root); // #422: as duas pontas na agenda em que a cadência foi achada (a ida à loja de móveis muda o dia de quem compra); a busca é medida na NpcFetchesFurniture422Tests
+            SandboxFixtures.WithoutMealsOut349(root); // #349: com o supermercado e a feira ela vai ao mercado 3 a 4 vezes em 14 dias com ou sem a espera; a cadência é a do mundo de um mercado só
             if (!gap) SandboxFixtures.WithoutFreshRunGap(root);
         });
         var world = run.World;

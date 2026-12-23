@@ -96,8 +96,9 @@ public class BedCuddle369Tests
     public void The_bedtime_cuddle_is_short_and_weighs_the_morning_shift_so_the_morning_sleep_barely_moves(ulong seed)
     {
         // #393: o carinho da hora de deitar dura ~15 min (não os 45 da #318) e quem tem pouca folga até o turno propõe menos e mais curto; antes, o pior sono às 6 h caía até 9 pontos
-        var (_, cuddled, longest, morning) = Nights(seed, 14);
-        var (_, _, _, controlMorning) = Nights(seed, 14, r => WithoutBedtime(r));
+        // #349: as duas pontas sem a comida de fora: com ela a 5 dá 92 contra 96 (a manhã de quem toma café fora muda nos dois braços), a agenda, não o carinho
+        var (_, cuddled, longest, morning) = Nights(seed, 14, r => SandboxFixtures.WithoutMealsOut349(r));
+        var (_, _, _, controlMorning) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutMealsOut349(r)));
 
         Assert.True(cuddled > 0, "o casal ainda se abraça na hora de deitar");
         Assert.True(longest <= 20, $"o carinho da hora de deitar é curto: {longest:F0} min");

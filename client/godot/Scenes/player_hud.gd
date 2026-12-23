@@ -1372,8 +1372,8 @@ func _someone_home(list: Variant) -> bool:
 	return false
 
 
-const ERRAND_WHERE := {"market": "foi ao mercado", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
-const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
+const ERRAND_WHERE := {"market": "foi ao mercado", "fair": "foi à feira", "store": "foi às compras", "meal": "foi comer fora", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
+const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
 
 
 ## #298: "Marina foi ao mercado — volta às 10:40" (o lugar com nome vem do motor: o posto do dado).
@@ -1382,6 +1382,8 @@ static func errand_message(who: String, errand: Dictionary) -> String:
 	var went := String(ERRAND_WHERE.get(kind, "saiu"))
 	if kind == "doctor" and errand.get("place") != null and String(errand.place) != "":
 		went = "foi ao " + String(errand.place).to_lower()
+	elif kind in ["store", "meal"] and errand.get("place") != null and String(errand.place) != "": # #349: a loja e o lugar de comer com o nome do dado
+		went += " (%s)" % String(errand.place).to_lower()
 	var back := String(errand.get("backText", ""))
 	return "%s %s — volta %s" % [who, went, ("às " + back) if back != "" else "mais tarde"]
 
@@ -2444,6 +2446,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
 const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista
+const STORE_PREFIX := "store:" ## #349: "store:<tipo>": a feira ou a outra loja, com a lista da casa
+const EAT_OUT_PREFIX := "eatout:" ## #349: "eatout:<tipo>": comer fora
 const MARKET_STEPS := [6, 12, 24] ## #298: quantidades prontas na lista do jogador, além da lista da casa (unidades de comida)
 
 
@@ -2508,7 +2512,12 @@ static func market_entries(entry: Dictionary, wallet: int) -> Array:
 static func errand_refusal(verb: String, error: String) -> String:
 	var text := BodyBusy.strip_command(error) # #599: "mercado:", "posto:" e qualquer outro prefixo de comando saem
 	text = text if text.ends_with(".") or text == "" else text + "."
-	return "Não deu para %s: %s" % ["ir ao mercado" if verb in [MARKET_VERB, CRAVING_VERB] else "ir ao posto de saúde", text]
+	var what := "ir ao mercado" if verb in [MARKET_VERB, CRAVING_VERB] else "ir ao posto de saúde"
+	if verb.begins_with(STORE_PREFIX):
+		what = "ir às compras"
+	elif verb.begins_with(EAT_OUT_PREFIX):
+		what = "comer fora"
+	return "Não deu para %s: %s" % [what, text]
 
 
 ## #255: os usos de um objeto como linhas da roda: "Tomar banho · 15 min" (ou "Fila: …" com o corpo ocupado); o ocupado por outra pessoa vem marcado.

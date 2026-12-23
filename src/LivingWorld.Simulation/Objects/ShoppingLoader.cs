@@ -6,17 +6,19 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#298: lê o bloco <c>Shopping</c> (as compras de comida da casa, o fornecedor das lojas, a torneira) com o caminho do campo em cada erro. Ausente = nulo (nada disso roda).</summary>
-public static class ShoppingLoader
+public static partial class ShoppingLoader
 {
     private const string Root = "Shopping";
-    private static readonly string[] TextKeys = ["goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse"];
+    private static readonly string[] TextKeys = ["goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse",
+        "goFair", "goStore", "storedFrom", "eatOutEmpty", "eatOutTime", "eatOutTired", "ateOut", "noMeal", "lunchbox", "lunchBought", "lunchMissed"];
 
     /// <param name="objects">os objetos do catálogo (o alimento e a refeição precisam de descritor)</param>
     /// <param name="spoilage">o bloco <c>Spoilage</c> (as compras de comida guardam na geladeira e no freezer: sem ele, não há conta da comida)</param>
-    public static Result<ShoppingRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, SpoilageRules? spoilage)
+    /// <param name="needs">os ids das necessidades do cenário além das quatro de sempre (o que a refeição de fora pode dar); nulo: só as quatro</param>
+    public static Result<ShoppingRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, SpoilageRules? spoilage, IReadOnlyCollection<string>? needs = null)
     {
         if (node is null) return Result<ShoppingRules?>.Ok(null);
-        if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{groceries?, supply?, tap?, texts?, shortfall?}}");
+        if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{groceries?, supply?, tap?, texts?, shortfall?, mealsOut?}}");
         bool Resource(double id) => objects.Any(x => x.ResourceId == (int)id);
         GroceryRules? groceries = null;
         if (o["groceries"] is { } gn)
@@ -58,7 +60,8 @@ public static class ShoppingLoader
                 waitRain = new GroceryRainWait(above, freshAbove);
             }
 
-            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow, firstBelow);
+            if (Stores(g, (int)loc, out var stores, out double minuteCost, out double shelfWear) is { } e3) return Fail(e3); // #349
+            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow, firstBelow, stores, minuteCost, shelfWear);
         }
 
         var supply = new List<SupplyRule>();
@@ -108,7 +111,10 @@ public static class ShoppingLoader
             if (Shortfall(sfn, groceries, spoilage, Resource, out shortfall) is { } error) return Fail(error);
         }
 
-        return Result<ShoppingRules?>.Ok(new ShoppingRules(groceries, supply, tap, texts, shortfall));
+        MealsOutRules? mealsOut = null;
+        if (o["mealsOut"] is { } mn && MealsOut(mn, groceries, needs, Resource, out mealsOut) is { } wrong) return Fail(wrong); // #349
+
+        return Result<ShoppingRules?>.Ok(new ShoppingRules(groceries, supply, tap, texts, shortfall, mealsOut));
     }
 
     /// <summary>#360 (AD-306): o bloco <c>shortfall</c> (o aperto de dinheiro): o básico barato, o fiado e o pedido de ajuda.</summary>
