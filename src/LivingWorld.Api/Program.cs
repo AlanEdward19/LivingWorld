@@ -1,6 +1,7 @@
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.Authoring;
 using LivingWorld.Api.Conversation;
+using LivingWorld.Api.Cosmos;
 using LivingWorld.Api.Narrative;
 using LivingWorld.Api.NpcDirectory;
 using LivingWorld.Api.Observation;
@@ -325,6 +326,7 @@ app.MapAuthoringEndpoints();
 app.MapWatchlistEndpoints(worldHost);
 app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro
+app.MapCosmosEndpoints(worldHost); // #688: o universo do mundo (só com o bloco Cosmos)
 app.MapObservationScopeEndpoints(worldHost);
 app.MapAdminEndpoints(worldHost, simulationHost);
 simulationHost.OnPauseExpired = pause =>
