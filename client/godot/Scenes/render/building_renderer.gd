@@ -793,6 +793,8 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		for level in floors:
 			var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
 			var lintel_y := level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane
+			if finish == "timber" and lintel_y > wall_top and lintel_y - pane < wall_top: # #575: a viga do beiral não cruza a janela do sótão
+				lintel_y = wall_top + pane + 0.03
 			var attic := lintel_y > wall_top # #540: o andar do sótão só tem janela na empena, onde ela cabe sob o telhado
 			if attic and (not on_gable or minf(Forms.wall_reach(made, true, v - pane * 0.5), Forms.wall_reach(made, true, v + pane * 0.5)) < lintel_y + 0.08):
 				continue

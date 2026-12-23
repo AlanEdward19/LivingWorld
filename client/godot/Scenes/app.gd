@@ -190,6 +190,9 @@ func start_clock_on_entry() -> void:
 		toasts.push("O mundo está parado. " + AppUi.LauncherText.no_admin())
 
 
+var early_world: Dictionary = {} ## #575: o pedido do retrato do mundo que o título já fez (`CursorStream.ask`), ou {}
+
+
 ## `p_transport`: HttpTransport em produção, FakeTransport nos testes.
 func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callable()) -> void:
 	_starts += 1
@@ -223,7 +226,11 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	stream.scope_gone.connect(session.on_scope_gone)
 	# #563: o snapshot do mundo (o maior pedido da entrada) começa a baixar já, numa thread, enquanto a cena e a interface são
 	# montadas (#536: em vários quadros, atrás da tela de entrada) e o catálogo, o calendário com o relógio e a identidade do mundo chegam
-	stream.prefetch("World")
+	if early_world.is_empty():
+		stream.prefetch("World")
+	else: # #575: o título já o pediu (o fundo é a vila do Continuar)
+		stream.adopt("World", "", early_world)
+		early_world = {}
 	set_process(false) # #536: o jogo nasce em vários quadros; o quadro do app só roda com a interface inteira
 	set_process_unhandled_input(false)
 	AppUi.cover(self)
