@@ -41,6 +41,22 @@ public class FireSeatTests
     }
 
     [Fact]
+    public void The_fire_that_warms_the_night_starts_where_they_sleep()
+    {
+        int checked_ = 0;
+        foreach (var house in Homes())
+        {
+            var seat = FireSeat.Of(World, Lit(house, CauseOf(FireCause.Heating)))!;
+            var room = BuildingRooms.Of(house, World.ObjectCatalog!).Floors[seat.Floor].Rooms.FirstOrDefault(r => r.Cells.Contains(seat.Cell));
+            if (room is null || World.ObjectCatalog!.Rooms!.Kinds.First(k => k.Id == room.Kind) is not { } kind) continue;
+            Assert.Contains((int)LivingWorld.Domain.Behavior.ActionType.Sleep, kind.Uses);
+            checked_++;
+        }
+
+        Assert.True(checked_ > 0, "nenhuma casa com quarto");
+    }
+
+    [Fact]
     public void Arson_starts_at_the_street_door_and_what_comes_from_outside_starts_under_the_roof()
     {
         foreach (var house in Homes())

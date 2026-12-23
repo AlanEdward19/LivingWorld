@@ -14,7 +14,7 @@ namespace LivingWorld.Simulation.Fire;
 public sealed record FireSeat(int Floor, CellCoord Cell)
 {
     /// <summary>O lugar sai do que o motor já sabe: a espécie da causa no dado, a mobília e a planta. O fogo de cozinha começa na peça em que se
-    /// prepara comida (o uso que produz algo para a despensa), ou no cômodo onde se come; o de oficina, no cômodo de trabalho; o criminoso, na
+    /// prepara comida (o uso que produz algo para a despensa), ou no cômodo onde se come; o que aquece a noite, no quarto; o de oficina, no cômodo de trabalho; o criminoso, na
     /// porta da rua; o que vem de fora (raio, fagulha do vizinho, desastre, poder), no andar de cima, debaixo do telhado. Função pura do
     /// estado: não muda nada, e o mesmo mundo dá sempre o mesmo lugar. Nulo na lavoura e na mata.</summary>
     public static FireSeat? Of(WorldState world, ActiveFire fire)
@@ -26,6 +26,8 @@ public sealed record FireSeat(int Floor, CellCoord Cell)
         {
             case FireCause.Hearth:
                 return Stove(world, building) ?? RoomFor(world, building, ActionType.Eat) ?? Middle(layout, 0, fire.Id);
+            case FireCause.Heating:
+                return RoomFor(world, building, ActionType.Sleep) ?? Middle(layout, 0, fire.Id);
             case FireCause.Workshop:
                 return RoomFor(world, building, ActionType.Work) ?? Middle(layout, 0, fire.Id);
             case FireCause.Arson when PlayerGround.DoorOf(building) is { } door:

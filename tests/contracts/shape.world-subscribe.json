@@ -441,6 +441,13 @@
             "x": "number",
             "y": "number"
           },
+          "seat?": {
+            "cell": {
+              "x": "number",
+              "y": "number"
+            },
+            "floor": "number"
+          },
           "width": "number"
         }
       ],
