@@ -3,8 +3,8 @@ using LivingWorld.Simulation.Extraordinary.Mechanics;
 
 namespace LivingWorld.Simulation.Extraordinary.Engine;
 
-/// <summary>Uma primitiva que o motor aceita, como um editor a veria (uso interno; a rota
-/// pública é decisão separada).</summary>
+/// <summary>Uma primitiva que o motor aceita, como um editor a veria: é o que
+/// <c>GET /authoring/extraordinary/primitives</c> devolve (#64).</summary>
 public sealed record ExtraordinaryPrimitiveInfo(
     string Mechanic,
     string Head,
