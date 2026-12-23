@@ -289,7 +289,7 @@ public sealed partial class MultiverseService
             if (!InstantGrid.IsDayTurn(world.Calendar, tick)) continue;
             long at = world.CurrentDate.TotalMilliseconds;
             double progress = Math.Round((double)(at - job.FromMs) / Math.Max(1, job.ToMs - job.FromMs), 4);
-            if (aside) (_slice, _sliceLived) = (job with { AtMs = at, Progress = progress }, _sliceLived + 1);
+            if (aside) _slice = job with { AtMs = at, Progress = progress };
             else _job = _job! with { AtMs = at, Progress = progress };
             if (at < job.ToMs && ((aside ? _sliceStop : _cancel) || (sink is null && _calledAway))) // cancelado, ou quem joga abriu uma passagem no caminho
             {
@@ -303,7 +303,12 @@ public sealed partial class MultiverseService
 
         void Step(int ms)
         {
-            if (sink is not null) { clock.Tick(world, ms); return; }
+            if (sink is not null)
+            {
+                clock.Tick(world, ms);
+                if (aside) Interlocked.Increment(ref _sliceLived);
+                return;
+            }
             if (LastHour(world)) Quiet(); // #691: a virada do dia espera a fatia, como no laço
             lock (_library.Gate)
             {

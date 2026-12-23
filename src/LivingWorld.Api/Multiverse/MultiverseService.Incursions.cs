@@ -192,7 +192,7 @@ public sealed partial class MultiverseService
     private Task _slicing = Task.CompletedTask;
     private volatile MultiverseJobView? _slice;
     private volatile bool _sliceStop;
-    private long _sliceDays, _sliceLived; // quantos dias a fatia de hoje pede e quantos já viveu
+    private long _sliceDays, _sliceLived; // quantos dias a fatia de hoje pede, e quantas horas já viveu
 
     private bool Slicing => !_slicing.IsCompleted;
 
@@ -208,7 +208,7 @@ public sealed partial class MultiverseService
     {
         if (!Slicing) return false;
         long hours = world.Calendar.HoursPerDay, hour = world.CurrentDate.TotalHours % hours;
-        return hour == hours - 1 || Interlocked.Read(ref _sliceLived) * hours < _sliceDays * hour;
+        return hour == hours - 1 || Interlocked.Read(ref _sliceLived) < _sliceDays * hour;
     }
 
     private static bool LastHour(WorldState world) => world.CurrentDate.TotalHours % world.Calendar.HoursPerDay == world.Calendar.HoursPerDay - 1;
