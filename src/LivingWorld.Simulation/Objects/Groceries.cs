@@ -411,7 +411,12 @@ public static class Groceries
     private static void Begin(WorldState world, TickContext ctx, Npc npc, HouseFood house, Workplace store, bool big, bool freshOnly, long units, (long AtMs, long BackMs) plan, bool delivery, long nowMs, bool fair = false)
     {
         house.Trip = new GroceryTrip { Npc = npc.Id.Value, Store = store.Id.Value, AtMs = plan.AtMs, BackMs = plan.BackMs, Big = big, FreshOnly = freshOnly, Units = units, Delivery = delivery, Fair = fair };
-        if (fair) house.FairDay = nowMs / DayMs(world) + 1;
+        if (fair)
+        {
+            house.FairDay = nowMs / DayMs(world) + 1;
+            house.Trip.Stall = FairGround.Pick(world, store, npc, plan.AtMs);
+        }
+
         world.FoodChanged();
         if (Cravings.RulesOf(world) is { Buy: > 0 } c && world.FindHousehold(npc.Household!.Value) is { } home && Cravings.Errand(world, npc, home, house, Of(world)!.MinAgeYears, nowMs, alongside: true) is { } want) // #420: a compra de sempre traz também o desejo da gestante
         {

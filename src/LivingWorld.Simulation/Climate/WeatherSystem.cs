@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Climate;
 /// persiste, chuva em frentes, neve, geada, granizo, vento, neve e lama no chão, seca pela chuva da janela), fecha o mês do corpo, abre
 /// o regime do ano no meio do inverno (janeiro; julho no sul) e, no mês do fator, grava o fator de safra de cada região a partir da estação que passou. Quem dorme
 /// ao relento numa noite de geada arrisca morrer de frio. Sem tempo ligado, não faz nada.</summary>
-[LivingCapability("WEATHER", Consumers = ["climate.temperature", "economy.crop", "streets.travel",
+[LivingCapability("WEATHER", Events = [WorldEventKind.WindStorm], Consumers = ["climate.temperature", "economy.crop", "streets.travel",
     "health.outbreak", "population.mortality", "cities.construction", "ecology.fauna", "economy.natural-water", "inspector.climate"])]
 // AD-189: o vento tem direção (a advecção entra na temperatura do dia) e a folhagem sai do calor e da luz (o pasto da fauna lê)
 public sealed class WeatherSystem : ISimulationSystem
@@ -86,12 +86,21 @@ public sealed class WeatherSystem : ISimulationSystem
         double seasonalDay = rules.SeasonalDay(doy, daysInYear);
         var planetDay = PlanetStorms.DayOf(world, day, doy); // #311: nulo sem planeta com atmosfera
         double dustCooling = world.DustCoolingC(ctx.CurrentMs); // #688: 0 sem impacto
+        var windRules = WindDamage.RulesOf(world);
+        Dictionary<int, int>? hurt = null; // #317: só no dia em que o vento passa do limiar
+        int strongest = 0;
         foreach (var row in ledger.Regions)
         {
+            int windBefore = row.WindDecims;
             ulong localState = world.Rng.StreamStateFor("weather", unchecked(day * 1_000_003L + row.Region));
             ulong localWindState = world.Rng.StreamStateFor("weather-wind", unchecked(day * 1_000_003L + row.Region));
             WeatherGenerator.Step(rules, row, shared, WeatherGenerator.Read(ref localState), doy, cal.DaysPerMonth, cal.MonthsPerYear, first,
                 sharedWind, WeatherGenerator.ReadWind(ref localWindState), dustCooling, planetDay);
+            if (windRules is not null && WindDamage.AddedPm(windRules, windBefore, row.WindDecims) is > 0 and var pm)
+            {
+                (hurt ??= []).Add(row.Region, pm);
+                strongest = Math.Max(strongest, row.WindDecims);
+            }
             WeatherGenerator.Foliage(rules, row, seasonalDay, cal.DaysPerMonth, cal.MonthsPerYear, daylight, first);
             if (!WeatherNow.OutdoorWorkable(rules, row)) row.OutdoorLostDays++;
         }
@@ -99,6 +108,7 @@ public sealed class WeatherSystem : ISimulationSystem
         ledger.Day = day;
         ledger.DaylightMinutes = (int)Math.Round(daylight * 60);
         world.TouchWeather();
+        if (hurt is not null) WindDamage.Strike(world, ctx, hurt, strongest);
         Exposure(world, ctx, rules, ledger, day);
     }
 
