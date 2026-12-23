@@ -1304,7 +1304,7 @@ const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
 const LYING_REACH := 0.9 ## #611: unidades do boneco: do meio do corpo deitado à cabeça e aos pés
 func _on_ground() -> void:
 	if ground_zone != null: # no jogo: só nas células com relevo (fora delas o chão é o plano da rota; uma consulta por quadro)
-		_in_relief = not ground_zone.is_empty() and ground_zone.has(Grid.to_cell(position))
+		_in_relief = not ground_zone.is_empty() and (ground_zone.has(Grid.to_cell(position)) or (bare_floor and _lies(base_pose()) and _lies_over_relief()))
 		if not _in_relief:
 			if not is_nan(_ground_y): # #611: saiu da margem: de volta ao plano da rota
 				position.y = _on_plane().y
@@ -1351,6 +1351,15 @@ func _on_ground() -> void:
 	position.y = sum / 3.0 if _rig != null and _rig.active and not lying and not frozen and UseMotion.base_of(now) != UseMotion.KNEEL else high
 	_ground_y = position.y
 	_frozen_at = position
+
+
+## #611: quem dorme numa célula seca passa dela: o tronco ou as pernas vão sobre a quina da vizinha, e o corpo ficava 9 cm no ar.
+func _lies_over_relief() -> bool:
+	var along := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * LYING_REACH * scale.x
+	for part in [-1.0, -0.5, 0.5, 1.0]:
+		if ground_zone.has(Grid.to_cell(position + along * part)):
+			return true
+	return false
 
 
 ## #611: os pontos mais baixos do corpo deitado no chão, por fatia do comprimento e por lado (do ator ao ponto, no mundo). Mede a malha uma
@@ -1449,9 +1458,10 @@ func _apply_posture(effective: String) -> void:
 
 ## #611: o balanço do corpo de quem está de pé (alegre, na conversa, no choro). Com o rig ele dobra os joelhos e o pé fica no chão (subir o
 ## corpo com a perna já esticada erguia os pés 3 cm); na peça em uso e sem o rig o corpo sobe, como antes (descer entraria no assento).
+## Andando, some com a passada: ela já sobe e desce o corpo, e o quadril mais baixo levava a canela de trás ao chão da margem.
 func _bounce(wave: float, height: float) -> float:
 	var up := absf(wave)
-	return (up - 1.0 if _rig != null and _rig.active and not has_use_boxes else up) * height
+	return ((up - 1.0) * (1.0 - _rig.gait) if _rig != null and _rig.active and not has_use_boxes else up) * height
 
 
 func _reset_pose() -> void:

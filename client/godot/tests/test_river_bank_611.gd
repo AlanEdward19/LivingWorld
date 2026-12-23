@@ -156,6 +156,33 @@ func test_the_people_of_the_game_walk_on_the_bank() -> void:
 	app.queue_free()
 
 
+## Atravessar o rio e voltar no passo de verdade, sério e alegre (a postura que balança o corpo): nem a canela no chão, nem o pé no ar.
+func test_crossing_the_river_in_any_mood_keeps_the_legs_out_of_the_bank() -> void:
+	NpcActor.frozen = false
+	var app = await _app()
+	var view = app.world_view
+	var actor = view.npc_nodes[7]
+	actor.set_detail(true)
+	var floor_y := func(p: Vector3) -> float: return _floor(view, p)
+	for posture in ["", "light"]:
+		actor.spec["posture"] = posture
+		var inside := 0.0
+		var part := ""
+		var gap := 0.0
+		for lap in 3:
+			for end: Vector2i in [Vector2i(2, 3), Vector2i(2, 7)]:
+				actor.move_to(end, 4.0 / 0.93)
+				for i in 86:
+					actor.advance(0.05)
+					var r := ClipProbe.probe(actor, floor_y, [], true)
+					gap = maxf(gap, float(r.gap_m))
+					if float(r.floor_m) > inside:
+						inside = float(r.floor_m)
+						part = "%s em %s" % [r.floor_part, actor.position]
+		check(inside <= 0.0 and gap <= 0.02, "postura '%s': %.1f cm dentro do chão (%s), vão %.1f cm" % [posture, inside * 100.0, part, gap * 100.0])
+	app.queue_free()
+
+
 ## O corpo do jogador anda pela posição fina: entra na água e sai, e a altura volta ao plano (a descida não fica nele).
 func test_the_player_body_goes_down_the_bank_and_comes_back_level() -> void:
 	NpcActor.frozen = false
@@ -197,7 +224,7 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 	still.advance(0.05)
 	check(still.position.y < -0.05, "o terreno entrou: assenta sem se mexer (%.3f)" % still.position.y)
 	NpcActor.frozen = false
-	for at: Vector2i in [Vector2i(5, 6), Vector2i(4, 6), Vector2i(4, 5), Vector2i(2, 3)]:
+	for at: Vector2i in [Vector2i(5, 6), Vector2i(4, 6), Vector2i(4, 5), Vector2i(2, 3), Vector2i(5, 7), Vector2i(4, 7)]: # (4, 6) e (5, 7): secas, ao lado da quina
 		for turn in 4:
 			var actor := NpcActor.new()
 			view.npcs.add_child(actor)
@@ -211,7 +238,8 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 				actor.advance(0.05)
 			eq(actor.pose, "sleep", "dorme")
 			var r := ClipProbe.probe(actor, floor_y, [], true)
-			check(float(r.floor_m) <= 0.0, "dormindo em %s virado %d: %.1f cm no chão (%s)" % [at, turn * 90, float(r.floor_m) * 100.0, r.floor_part])
+			check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "dormindo em %s virado %d: %.1f cm no chão (%s), vão %.1f cm" % [at, turn * 90,
+				float(r.floor_m) * 100.0, r.floor_part, float(r.gap_m) * 100.0])
 			actor.free()
 	app.queue_free()
 
