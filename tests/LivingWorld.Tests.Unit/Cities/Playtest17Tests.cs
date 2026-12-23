@@ -16,17 +16,24 @@ namespace LivingWorld.Tests.Unit.Cities;
 public class Playtest17Tests
 {
     /// <summary>Por dia e refeição em que os dois cumpriram o hábito, a distância (minutos) entre o começo das duas.</summary>
-    private static List<(string Habit, long Day, long Min)> MealGaps(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
+    internal static List<(string Habit, long Day, long Min)> MealGaps(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, edit);
         var gaps = new List<(string, long, long)>();
         var seen = new HashSet<(string, long)>();
-        long awayM = long.MinValue, awayR = long.MinValue; // #280: o último instante em que cada um estava fora de casa (trabalho, rua): refeição em que um dos dois saiu/chegou do turno não é "os dois em casa"
+        // #280: o último instante em que um dos dois estava fora de casa, no turno ou em outra saída: refeição em que um dos dois saiu/chegou do turno não é "os dois em casa". #341: a volta de meia hora
+        // que acabou antes da primeira colher não tira a refeição da conta (na 275, com um tempo só, quatro refeições a dois sumiam assim: a caminhada das 17:20 às 17:45 antes do jantar das 18:40)
+        long onShift = long.MinValue, outside = long.MinValue;
         Playtest16Tests.Measure(run, days, w =>
         {
             long d = w.CurrentDate.TotalMilliseconds / (24L * WorldMillis.PerHour);
-            if (!CriticalNeeds.AtHomeNow(w, run.Marina)) awayM = w.CurrentDate.TotalMilliseconds;
-            if (!CriticalNeeds.AtHomeNow(w, run.Rafael)) awayR = w.CurrentDate.TotalMilliseconds;
+            foreach (var n in new[] { run.Marina, run.Rafael })
+            {
+                if (CriticalNeeds.AtHomeNow(w, n)) continue;
+                outside = w.CurrentDate.TotalMilliseconds;
+                if (n.CurrentAction == ActionType.Work || CareerWork.IsAway(w, n)) onShift = outside;
+            }
+
             foreach (var h in new[] { "breakfast", "lunch", "dinner" })
             {
                 if (seen.Contains((h, d))) continue;
@@ -35,8 +42,8 @@ public class Playtest17Tests
                 if (a is { } x && b is { } y && x.Day == d && y.Day == d)
                 {
                     seen.Add((h, d));
-                    long first = Math.Min(x.AtMs, y.AtMs) - 90 * 60_000L;
-                    if (Math.Max(awayM, awayR) >= first) continue; // um deles esteve fora de casa desde antes da primeira colher até a segunda: o intervalo é do turno, não da mesa
+                    long first = Math.Min(x.AtMs, y.AtMs);
+                    if (onShift >= first - 90 * 60_000L || outside >= first) continue; // um deles esteve fora de casa desde antes da primeira colher até a segunda: o intervalo é do turno, não da mesa
                     gaps.Add((h, d, Math.Abs(x.AtMs - y.AtMs) / 60000));
                 }
             }
