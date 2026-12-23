@@ -15,6 +15,9 @@ public sealed partial class PlayerCommandGateway
 
     public MindHub Mind { get; } = new();
 
+    /// <summary>#783: o fantasma que o corpo conduzido vê ou ouve.</summary>
+    public GhostHub Ghosts { get; } = new();
+
     /// <summary>Entra (ou sai, com <paramref name="inside"/> falso) na mente de <paramref name="npcId"/>, ou da pessoa que o jogador possui. 403 se
     /// quem a possui é outro; 404 sem posse.</summary>
     public PlayerReply EnterMind(string playerId, long? npcId, bool inside)

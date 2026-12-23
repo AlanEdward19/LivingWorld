@@ -92,10 +92,14 @@ public static partial class PlayerInteractions
             foreach (var leaving in leavings.OrderBy(l => l.Id))
             {
                 var cell = new CellCoord(leaving.X, leaving.Y);
-                if (leaving.CarrierId >= 0 || Chebyshev(cell, at) > 1) continue;
+                if (leaving.CarrierId >= 0 || Chebyshev(cell, at) > 1 || Cosmos.Landings.StaysPut(world, leaving.Id, npc)) continue;
                 if (Leavings.ClaimKind(world, leaving, npc) is not null) offers.Add(Offer("leaving", leaving.Id, "", ["collect"], cell));
                 else if (steal) offers.Add(Offer("leaving", leaving.Id, "", ["steal"], cell));
             }
+
+        // #697: quem caiu do céu e ninguém achou ainda: levar nos braços, a pé, até uma casa
+        if (inside is null && Cosmos.Landings.Within(world, npc, at) is { Npc: { } fallen } && world.FindNpc(new NpcId(fallen)) is { } child)
+            offers.Add(Offer(FallenKind, fallen, "", ["carry"], child.CurrentLocation));
     }
 
     /// <summary>AD-197k: a mobília do prédio onde o corpo está (a casa dele ou a oficina em que trabalha), pelo catálogo de objetos
@@ -348,6 +352,16 @@ public static partial class PlayerInteractions
         }
         WaterFetch.FillAt(world, npc, world.FindHousehold(npc.Household!.Value)!, hours);
         return Done(offer, verb, world.Invention!.CarriedQuantity(npc.Id.Value, world.EconomyRules.WaterResourceId), 0);
+    }
+
+    private const string FallenKind = "fallen";
+
+    /// <summary>#697: toma nos braços quem caiu: o achado é dele, e a casa também, se tem uma; senão, a de quem a acolher. A entrega é ao chegar lá.</summary>
+    private static Result<InteractionResult> PickUp(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
+    {
+        if (Cosmos.Landings.Within(world, npc, PlayerGround.PoseOf(world, npc)) is not { } fall) return Fail($"{PlayerCommands.Conflict} interact: já não está ali");
+        Cosmos.Strangers.Found(world, ctx, fall, npc);
+        return Done(offer, "carry", 1, 0);
     }
 
     /// <summary>Recolher o espólio de quem é da casa (ou o achado sem dono), como o NPC que vai buscá-lo.</summary>

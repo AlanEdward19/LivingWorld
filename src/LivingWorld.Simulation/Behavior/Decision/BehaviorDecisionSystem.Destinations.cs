@@ -105,7 +105,7 @@ public sealed partial class BehaviorDecisionSystem
             return HomeOf(world, npc) is { } home && home.Location == water ? Key("household", home.Id.Value) : CellKey("water", water);
         if (LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null) return Key("household", npc.Household!.Value.Value); // #176
         if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
-            return LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
+            return LivingWorld.Simulation.Cosmos.Landings.Target(world, npc) is { } fallen ? fallen : LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
                 ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);
         if (RelocationDestinationOf(world, npc) is not null)
             return world.FindHousehold(npc.Household!.Value)?.PendingRelocationCity is { } city ? "city:" + city.Value.ToString() : null;

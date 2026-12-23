@@ -147,6 +147,7 @@ public static class Leavings
             int i = world.Invention.LeavingIndex(id);
             if (i < 0) continue;
             var leaving = world.Invention.Leavings![i];
+            if (Cosmos.Landings.StaysPut(world, id, npc)) continue; // #697: o casco do que caiu do céu
             if (ClaimKind(world, leaving, npc) is { } how) Collect(world, ctx, npc, id, how);
             else MaybeSteal(world, ctx, npc, leaving);
         }
@@ -326,7 +327,7 @@ public static class Leavings
         var ledger = world.Invention!;
         int i = ledger.LeavingIndex(leavingId);
         if (i < 0) return;
-        long dead = ledger.Leavings![i].DeadId;
+        long dead = ledger.Leavings![i].DeadId, itemId = ledger.Leavings[i].ItemId;
         var (units, item) = Take(world, npc, leavingId);
         i = ledger.LeavingIndex(leavingId);
         if (i >= 0 && ledger.Leavings![i].FetcherId >= 0) ledger.PutLeaving(ledger.Leavings[i] with { FetcherId = -1, FetchTick = -1 });
@@ -336,6 +337,7 @@ public static class Leavings
         if (how == "achado") t.LeavingsFound++; else t.LeavingsCollected++;
         t.CollectedUnits += units;
         ctx.LogEvent(WorldEventKind.LeavingsCollected, $"{leavingId}|{npc.Id.Value}|{dead}|{units}|{(item ? 1 : 0)}|{how}", Source);
+        if (item) Cosmos.Landings.OnCollected(world, ctx, npc, leavingId, itemId); // #697: a pedra que caiu do céu
     }
 
     /// <summary>Quem passa e é de outra casa pode levar (AD-150, o furto de sempre): ninguém da casa ali de guarda, o temperamento
