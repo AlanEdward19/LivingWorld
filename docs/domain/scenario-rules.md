@@ -43,7 +43,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Body` | — | corpo da vila | = | = | = | = | = | = | = | = |
 | `Brain` | `Brain` | ligado | = | = | = | = | = | = | = | = |
 | `City` | `Dynamics`, `CityLayout` | sem expansão | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
-| `Climate` | `Climate` | desligado | desligado | próprio | desligado | desligado | próprio | = | = | = |
+| `Climate` | `Climate` | desligado | desligado | próprio | desligado | desligado | próprio | próprio | próprio | próprio |
 | `Combat` | — | da vila | = | = | = | = | = | = | = | = |
 | `Cosmos` | `Cosmos` | sem céu próprio | = | = | = | = | = | próprio | próprio | próprio |
 | `Crime` | `Crime` | ligado | = | = | = | = | = | = | = | = |
@@ -63,8 +63,8 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Population` | `LifeTableBrackets` | a tabela é obrigatória | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Theft` | `Theft` | ligado | = | próprio | = | = | = | = | = | = |
 
-O que salta aos olhos: **a doença só existe na vila de código e nos cenários de teste**. Os mundos do menu têm o clima e a economia da vila,
-mas ninguém adoece neles.
+O que salta aos olhos: **a doença só existe na vila de código e nos cenários de teste**. Os mundos do menu têm o clima do
+planeta deles e a economia da vila, mas ninguém adoece neles.
 
 ## Bens sem uso
 
@@ -73,8 +73,8 @@ bem. O ferro do `test-living-village` era o único órfão: agora é a ferrament
 
 ## Época pronta
 
-O pacote [`epoca-pre-industrial`](../../scenarios/packs/epoca-pre-industrial/pack.json) liga num mundo novo a tábua de vida, a doença, o clima
-e o crédito da vila de código. É escolha de quem cria o mundo; nenhum cenário o usa sozinho.
+O pacote [`epoca-pre-industrial`](../../scenarios/packs/epoca-pre-industrial/pack.json) liga num mundo novo a tábua de vida, a doença e o
+crédito da vila de código. O clima fica o do lugar. É escolha de quem cria o mundo; nenhum cenário o usa sozinho.
 
 Medir um cenário, com ou sem pacotes, em várias seeds:
 `dotnet run -c Release --project src/LivingWorld.Workers -- demography-report 1 20 100 10 scenarios/default.json scenarios/packs/epoca-pre-industrial/pack.json`

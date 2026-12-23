@@ -33,7 +33,7 @@ não mudam (`Default_planet_gives_the_pre_309_daylight_bit_for_bit`, `Optimizati
 | Luz do dia | cos H = −tg φ · tg δ (arco-cosseno por bisseção) na latitude do lugar | `WeatherSystem` → `DaylightMinutes` → nascer do sol do acordar (`Rhythm`, `RestedWake`, `HomeTending`), luz dos cômodos, jornada do campo (`CropSystem`), folhagem, cliente (`sunriseHour`) |
 | Amplitude da estação | inclinação ÷ 23,44° (a das climatologias, medidas na Terra) | `WeatherRules.MeanTempAt`: a média do dia é a média anual + desvio da climatologia × amplitude → toda a temperatura do tempo |
 | Fase e luar | fase = época + dias ÷ lunação; luz = (1 − cos fase) ÷ 2 | **futuro** (#335): visão, medo e caça à noite |
-| Maré | amplitude do dia √(L² + 1 + 2L·cos 2fase) ÷ (L + 1); nível = semidiurna da lua + do sol | **futuro**: oceanos (#312) |
+| Maré | amplitude do dia √(L² + 1 + 2L·cos 2fase) ÷ (L + 1); nível = semidiurna da lua + do sol | maré na costa da cidade ([planet-ocean.md](planet-ocean.md)) |
 
 A forma δ = ε·sen(λ) é a de Cooper (1969): erro &lt; 0,3° na Terra, coerente em qualquer eixo (o máximo é sempre ε). O
 modelo é geométrico (sem refração): o dia sai até ~20 min mais curto que o publicado.
@@ -50,7 +50,7 @@ modelo é geométrico (sem refração): o dia sai até ~20 min mais curto que o 
 
 ## Não entregue (dívida, com issue)
 #335: altura do sol por hora (sombra, luz do quadro), eclipses previsíveis (presságio), luar na decisão (noite clara ×
-escura), céu no contrato do cliente. #312: maré nos oceanos. Sem issue ainda, por fase: estrela (luminosidade) e várias luas, insolação pela distância ao sol (a excentricidade mexe só
+escura), céu no contrato do cliente. Sem issue ainda, por fase: estrela (luminosidade) e várias luas, insolação pela distância ao sol (a excentricidade mexe só
 na data, não no calor), calendário próprio no mundo de código (`ScenarioRunner` segue o padrão).
 
 ## Ver também

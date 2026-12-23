@@ -47,10 +47,22 @@ public static class ScenarioLoaderV2
         return loaded.IsSuccess ? Result<WorldState>.Ok(loaded.Value.World) : Result<WorldState>.Fail(loaded.Error!);
     }
 
+    /// <summary>O tempo que o autor escreveu, no bloco <c>Climate</c> e por cima dele em <c>Rules.Climate</c> (#162): vale mais que o do planeta.</summary>
+    private static System.Text.Json.Nodes.JsonObject? WrittenWeather(string json)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(json);
+        var written = root?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject;
+        if (root?[ScenarioRules.BlockId]?["Climate"]?["Weather"] is not System.Text.Json.Nodes.JsonObject over) return written;
+        var all = written?.DeepClone().AsObject() ?? [];
+        foreach (var (name, value) in over) all[name] = value?.DeepClone();
+        return all;
+    }
+
     private static Result<(WorldState World, WorldClock Clock)> Load(
         string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces, ScenarioRules? codeRules = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
+        if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
         var definitionResult = PeriodDefinitionValidator.Validate(json, codeRules);
         if (!definitionResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(definitionResult.Error!);
@@ -91,6 +103,16 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário. A planta (LoadPlan)
+        // não roda o tempo: não paga por ela
+        var writtenWeather = WrittenWeather(json);
+        // #688 (ADR-0067): a estrela e o corpo do universo do mundo dão a luz e o ar do clima (#311)
+        var litClimate = LivingWorld.Simulation.Cosmos.CosmosClimate.Apply(definition.Climate, rules.Cosmos, definition.Map.Seed, calendar,
+            writtenWeather?["Planet"]?["Atmosphere"] as System.Text.Json.Nodes.JsonObject);
+        if (!litClimate.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(litClimate.Error!);
+        var climateRules = stopAfterWorkplaces ? litClimate.Value
+            : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
+        if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
@@ -100,7 +122,7 @@ public static class ScenarioLoaderV2
             familyRules: rules.Family, bodyRules: rules.Body, perfRules: rules.Perf,
             animalSpeciesRules: rules.AnimalSpecies, plantSpeciesRules: rules.PlantSpecies,
             biomeSeasonTemperatureRules: rules.BiomeSeasonTemperature, combatRules: rules.Combat,
-            diseaseRules: definition.Disease, climateRules: definition.Climate, theftRules: definition.Theft,
+            diseaseRules: definition.Disease, climateRules: climateRules, theftRules: definition.Theft,
             historyRules: rules.History,
             cityRules: definition.City.Rules, cityCatalog: definition.City.Catalog,
             restPlaceCatalog: definition.Behavior.RestPlaceCatalog,
@@ -287,6 +309,7 @@ public static class ScenarioLoaderV2
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
         ExtraordinaryPrevalenceSeeder.Seed(world);
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         LivingWorld.Simulation.Cities.Streets.StreetPavement.Seed(world); // #258: e a rua e a calçada que o cenário declara
 

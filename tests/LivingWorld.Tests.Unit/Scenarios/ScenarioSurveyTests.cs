@@ -83,7 +83,8 @@ public sealed class ScenarioSurveyTests
         var joined = WorldPackMerger.Apply(Payload(scenario), [pack]);
         Assert.True(joined.IsSuccess, joined.Error);
         var (world, code) = (World(joined.Value!.Json), ScenarioRunner.Create(1).World);
-        foreach (string rule in new[] { "Disease", "Climate" }) Assert.Equal(Text(code, rule), Text(world, rule));
+        Assert.Equal(Text(code, "Disease"), Text(world, "Disease"));
+        Assert.Equal(Text(World(Payload(scenario)), "Climate"), Text(world, "Climate")); // o clima é do lugar, não da época
         Assert.Equal(code.EconomyRules.Credit, world.EconomyRules.Credit);
         Assert.Equal(JsonSerializer.Serialize(code.PopulationRules.LifeTable), JsonSerializer.Serialize(world.PopulationRules.LifeTable));
     }

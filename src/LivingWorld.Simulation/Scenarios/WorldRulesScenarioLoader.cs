@@ -105,8 +105,9 @@ public static class WorldRulesScenarioLoader
             if (list.Any(v => v < 0)) return $"{name}: chuva negativa";
         if (rules.Planet is not { } planet) return null;
         if (LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError) return $"Planet.{planetError}";
-        return planet.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError
-            ? $"Planet.Tectonics.{tectonicsError}" : null;
+        if (planet.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)
+            return $"Planet.Tectonics.{tectonicsError}";
+        return LivingWorld.Domain.Atmosphere.PlanetClimate.Validate(planet) is { } climateError ? $"Planet.{climateError}" : null; // #311 e #312: ar e mar
     }
 
     /// <summary>As faixas de cada doença, inteiras (#162): chance e parte em [0,1], dias que não voltam no tempo, estação de doze meses, id único.</summary>

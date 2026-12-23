@@ -236,12 +236,39 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
             Directory.Delete(root, recursive: true);
         }
 
+        var log = new Logged();
+        var library = new PackLibrary(null) { Log = log };
         // e o que nenhum validador previu: o motor lança com o pacote no meio
         var packed = new PackedScenario("{}", [new AppliedPack("azar", 1, "Azar")]);
-        Assert.Equal("pacote 'azar': o mundo não abre com ele: conta impossível", PackLibrary.Guard<int>(packed, () => throw new ArgumentException("conta impossível")).Error);
-        Assert.Equal("pacote 'azar': o mundo não abre com ele: Players.Possession: motivo", PackLibrary.Guard(packed, () => LivingWorld.Domain.Shared.Result<int>.Fail("Players.Possession: motivo")).Error);
-        Assert.Throws<ArgumentException>(() => PackLibrary.Guard<int>(packed with { Packs = [] }, () => throw new ArgumentException("sem pacote, como sempre")));
-        Assert.Throws<OperationCanceledException>(() => PackLibrary.Guard<int>(packed, () => throw new OperationCanceledException()));
+        Assert.Equal("pacote 'azar': o mundo não abre com ele: conta impossível", library.Guard<int>(packed, () => throw new ArgumentException("conta impossível")).Error);
+        Assert.Equal("pacote 'azar': o mundo não abre com ele: Players.Possession: motivo", library.Guard(packed, () => LivingWorld.Domain.Shared.Result<int>.Fail("Players.Possession: motivo")).Error);
+        Assert.Throws<ArgumentException>(() => library.Guard<int>(packed with { Packs = [] }, () => throw new ArgumentException("sem pacote, como sempre")));
+        Assert.Throws<OperationCanceledException>(() => library.Guard<int>(packed, () => throw new OperationCanceledException()));
+        Assert.Throws<OutOfMemoryException>(() => library.Guard<int>(packed, () => throw new OutOfMemoryException()));
+        Assert.Equal("conta impossível", Assert.Single(log.Errors).Message); // #812: a exceção fica no log do servidor; a recusa comum, não
+    }
+
+    private sealed class Logged : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<Exception> Errors { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? error, Func<TState, Exception?, string> text) =>
+            Errors.Add(error!);
+    }
+
+    /// <summary>#812: quem desistiu da prévia não paga o resto dela: a conta para na etapa seguinte, e nada fica guardado pela metade.</summary>
+    [Fact]
+    public void The_preview_stops_between_stages_when_nobody_waits_for_it()
+    {
+        string scenario = WorldCreateEndpointsTests.FullValidScenario(seed: 81210).ToJsonString();
+        using var gone = new CancellationTokenSource();
+        gone.Cancel();
+        Assert.Throws<OperationCanceledException>(() => WorldPreviewEndpoints.PlacedWorkplaces(scenario, draft: false, gone.Token));
+        Assert.True(WorldPreviewEndpoints.PlacedWorkplaces(scenario, draft: false, CancellationToken.None).IsSuccess);
     }
 
     [Fact]

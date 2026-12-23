@@ -112,7 +112,7 @@ internal static class CourtSession
     {
         var rules = world.CrimeRules!.CourtOn!;
         bool grave = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault
-            || (crime.Kind == CrimeKind.Theft && crime.Value >= world.CrimeRules.Justice.GraveTheftValue)
+            || (Justice.IsProperty(crime.Kind) && crime.Value >= world.CrimeRules.Justice.GraveTheftValue)
             || (world.Crime!.RecordOf(accused.Id.Value)?.Convictions ?? 0) >= 2;
         if (!grave || HungerTheft(crime) || world.Crime!.Holds(accused.Id.Value)
             || world.LifeStageRules.LifeStageOf(accused.AgeYears(world.CurrentDate)) == LifeStage.Child) return false;
@@ -153,7 +153,7 @@ internal static class CourtSession
         var rules = world.CrimeRules!.Justice;
         return crime.Kind switch
         {
-            CrimeKind.Theft => HungerTheft(crime) ? crime.Value : crime.Value + (long)(rules.FineMultiple * crime.Value),
+            CrimeKind.Theft or CrimeKind.Damage => HungerTheft(crime) ? crime.Value : crime.Value + (long)(rules.FineMultiple * crime.Value),
             CrimeKind.SexualAssault => world.CrimeRules.SexualViolence!.Fine,
             CrimeKind.Assault or CrimeKind.DomesticAssault => rules.AssaultFine,
             _ => 0,
@@ -172,7 +172,7 @@ internal static class CourtSession
         var rules = world.CrimeRules!.CourtOn!;
         double damage = crime.Kind switch
         {
-            CrimeKind.Theft => crime.Value / (double)Math.Max(1, world.CrimeRules.Justice.GraveTheftValue),
+            CrimeKind.Theft or CrimeKind.Damage => crime.Value / (double)Math.Max(1, world.CrimeRules.Justice.GraveTheftValue),
             CrimeKind.Assault or CrimeKind.DomesticAssault => 0.5 + crime.Value / (2.0 * Math.Max(1, world.CrimeRules.Violence.HarmMean)),
             _ => 2.0,
         };
@@ -187,7 +187,7 @@ internal static class CourtSession
         var degree = gravity >= rules.BanishFrom ? SentenceDegree.Banishment : gravity >= rules.FlogFrom ? SentenceDegree.Flogging
             : gravity >= rules.JailFrom ? SentenceDegree.Jail : gravity >= rules.LabourFrom ? SentenceDegree.Labour : SentenceDegree.Restitution;
         if (HungerTheft(crime) && degree > SentenceDegree.Labour) return SentenceDegree.Labour;
-        if (degree == SentenceDegree.Banishment && !(crime.Kind == CrimeKind.Theft && priors >= rules.BanishAfterConvictions
+        if (degree == SentenceDegree.Banishment && !(Justice.IsProperty(crime.Kind) && priors >= rules.BanishAfterConvictions
             && crime.Value >= world.CrimeRules.Justice.GraveTheftValue)) return SentenceDegree.Flogging;
         return degree;
     }
@@ -312,7 +312,7 @@ internal static class CourtSession
     {
         var rules = world.CrimeRules!.CourtOn!;
         long owed = Owed(world, crime);
-        long toVictim = crime.Kind == CrimeKind.Theft ? Math.Min(owed, crime.Value) : owed;
+        long toVictim = Justice.IsProperty(crime.Kind) ? Math.Min(owed, crime.Value) : owed;
         var city = world.FindCity(new CityId(crime.City));
         bool victimLives = world.FindNpc(new NpcId(crime.Victim)) is { IsAlive: true };
         long paid = Math.Min(city is not null ? owed : victimLives ? toVictim : 0, convict.Wallet.Amount); // sem cidade não há caixa para a multa
