@@ -423,6 +423,9 @@ public static class WorldSnapshot
                 ? skyNode.Deserialize<LivingWorld.Simulation.Cosmos.SkyLedger>(JsonOptions) : null);
         rehydrated.RestoreOpeningPass( // #290: ausente = o mundo já andou
             node.TryGetPropertyValue("OpeningPassMs", out var openingNode) && openingNode is not null ? openingNode.Deserialize<long>(JsonOptions) : null);
+        rehydrated.UsePeriodRules( // #910: ausente = período sem mudança declarada, ou save antigo
+            node.TryGetPropertyValue("PeriodRules", out var periodRulesNode) && periodRulesNode is not null
+                ? periodRulesNode.Deserialize<List<LivingWorld.Simulation.Periods.PeriodTransformationRule>>(JsonOptions) : null);
         rehydrated.RestoreNpcWakes(npcWakes);
         return rehydrated;
     }
