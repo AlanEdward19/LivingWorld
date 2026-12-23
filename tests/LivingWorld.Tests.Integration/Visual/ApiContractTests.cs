@@ -66,7 +66,8 @@ public class ApiContractTests
         };
         // ADR-0073: uso de poder com forma, carga e um disparo com pessoa e célula de alvo
         public static readonly LivingWorld.Api.Visual.Catalogs.PowerVisual Power = new(
-            true, "forma-1", 0.5, 40, 100, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1000, 400, 9, Cell)]));
+            true, "forma-1", 0.5, 40, 100, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1000, 400, 9, Cell)]),
+            new("tether", 4.5, 1000, 1800, 9, Cell, 3));
         public static readonly LivingWorld.Api.Visual.Catalogs.ExtraordinaryNpcVisual Extraordinary = new(
             ["voo"], true, "manifest", 1.2, "#ffffff", "faisca", new("hunger", 1, 2), 0.5, true, 1.5);
     }
@@ -83,7 +84,7 @@ public class ApiContractTests
         private static readonly LivingWorld.Api.Visual.Scope.NpcVisual Npc =
             new(new LivingWorld.Domain.Shared.NpcId(2), Cell, null, null, null,
                 ObservableSample.Extraordinary with { NeedSubstitution = null }, null)
-            { Observable = Observable, Power = new(false, null, 0, 0, 0, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1, 1, null, null)])) };
+            { Observable = Observable, Power = new(false, null, 0, 0, 0, LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Catalogs.PowerCastVisual>.Of([new("efeito-1", 1, 1, null, null)]), new("flight", 0)) };
         private static readonly LivingWorld.Api.Visual.Scope.CityVisual CityItem =
             new(City, "B", Cell, 0, new LivingWorld.Api.Visual.Projection.CellBounds(0, 0, 1, 1))
             { Density = new(0, 0, [new(null, 1)], 0) };

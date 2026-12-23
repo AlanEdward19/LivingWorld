@@ -17,6 +17,16 @@ internal static class PowerRealtimeLoader
     /// <summary>Efeitos que algum sistema lê enquanto a forma está ativa. O resto só age ao ser usado e numa forma não faria nada.</summary>
     private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate"];
 
+    /// <summary>Movimentos que só saem quando o poder é usado: nem poder que age sozinho nem forma os declara.</summary>
+    private static readonly string[] Willed = [AscendMechanic.Key, LeapMechanic.Key, TetherMechanic.Key];
+
+    private static bool IsWilled(string token) => Willed.Any(key => token.StartsWith(key, StringComparison.Ordinal));
+
+    internal static Result<Unit> CheckMode(string id, string mode, IReadOnlyList<string> effects) =>
+        mode is not ("Active" or "Conditional") && effects.FirstOrDefault(IsWilled) is { } token
+            ? Result<Unit>.Fail($"{At(id, "Mode")}: '{token}' só sai por vontade (use Active ou Conditional)")
+            : Result<Unit>.Ok(Unit.Value);
+
     private static string At(string id, string field) => $"Extraordinary.Descriptors[{id}].{field}";
 
     internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast)> Load(JsonObject item, string id)
@@ -80,7 +90,7 @@ internal static class PowerRealtimeLoader
             string at = At(id, $"Forms[{formId}]");
             forms.Add(new PowerFormDescriptor(
                 formId,
-                Tokens(block, at, "Effects", token => Array.Exists(Passive, head => token.StartsWith(head, StringComparison.Ordinal))
+                Tokens(block, at, "Effects", token => !IsWilled(token) && Array.Exists(Passive, head => token.StartsWith(head, StringComparison.Ordinal))
                     ? Known(token, ExtraordinaryMechanicKind.Effect)
                     : $"token '{token}' não vale numa forma (só efeito contínuo: {string.Join(", ", Passive)}); use Powers"),
                 Tokens(block, at, "Powers", static _ => null),

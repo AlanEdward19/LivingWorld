@@ -150,6 +150,8 @@ public static class ExtraordinaryScenarioLoader
         var knownCosts = ValidateTokens(id.Value!, "Costs", costs.Value!, ExtraordinaryMechanicKind.Cost);
         if (!knownCosts.IsSuccess) return Result<PowerDescriptor>.Fail(knownCosts.Error!);
 
+        var willed = PowerRealtimeLoader.CheckMode(id.Value!, mode.Value!, effects.Value!);
+        if (!willed.IsSuccess) return Result<PowerDescriptor>.Fail(willed.Error!);
         var realtime = PowerRealtimeLoader.Load(item, id.Value!); // ADR-0073: Energy, Forms e Cast, opcionais
         if (!realtime.IsSuccess) return Result<PowerDescriptor>.Fail(realtime.Error!);
         var (energy, forms, cast) = realtime.Value;

@@ -66,6 +66,7 @@ public static class PowerEnergy
         }
         if (IsCharging(npc, carrier)) rate += energy.ChargePerSecond * 3600;
         if (PowerEffects.ActiveForm(world, carrier) is { } form) rate -= form.DrainPerSecond * 3600;
+        if (carrier.Runtime?.Air is { } air) rate -= air.EnergyPerSecond * 3600;
         return rate;
     }
 

@@ -543,6 +543,18 @@
             "sex": "string"
           },
           "power?": {
+            "air?": {
+              "anchorBuildingId?": "number",
+              "apex?": "number",
+              "endMs?": "number",
+              "height": "number",
+              "kind": "string",
+              "startMs?": "number",
+              "toCell?": {
+                "x": "number",
+                "y": "number"
+              }
+            },
             "casts": [
               {
                 "durationMs": "number",

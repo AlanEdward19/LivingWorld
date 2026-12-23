@@ -40,7 +40,7 @@ public sealed record PlayerCommandRecord(
     bool Refused = false, string? Reason = null, int? DeltaMs = null, long? Ticks = null, long? UntilMs = null,
     string? Interaction = null, string? Verb = null, int? ResourceId = null, long? Quantity = null,
     Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
-    CharacterSpec? Spec = null, bool? Run = null, int? Seq = null);
+    CharacterSpec? Spec = null, bool? Run = null, int? Seq = null, double? HeightM = null);
 
 /// <summary>Registro de sessões do hospedeiro (AD-196): quem encarnou, agiu, andou, golpeou e saiu, na ordem em que o mundo
 /// aplicou. Fica fora do snapshot e do hash (não é fato do mundo); reaplicar o registro a partir do snapshot do começo reproduz o
@@ -150,6 +150,8 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     private static string? AwayRefusal(WorldState world, Npc npc, ActionType? needs = null)
     {
         if (needs is { } action && PlayerBody.Refusal(world, npc, action) is { } young) return young;
+        if (needs is not (null or ActionType.Travel or ActionType.UsePower) && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null)
+            return $"{PlayerCommands.Conflict} {npc.Name} está no ar: pouse antes"; // ADR-0073
         if (!LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) return null;
         if (world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job)
             return $"{PlayerCommands.Conflict} você está no trabalho até {LivingWorld.Simulation.Careers.CareerWork.Clock(world, job.ReturnMs)}";
@@ -176,6 +178,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} move: {npc.Name} está no ar"); // ADR-0073: no ar só o passo solto
         EndSkipOnCommand(world, playerId);
         var result = PlayerCommands.Move(world, Context(world), npc.Id, playerId, dx, dy);
         if (result.IsSuccess)
@@ -422,7 +425,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Jump => service.Jump(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Interrupt => service.Interrupt(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Go => service.Go(world, record.PlayerId, record.Dx, record.Dy, record.TargetId, null, record.Interaction).IsSuccess,
-                PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy).IsSuccess, // ADR-0073
+                PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy, record.HeightM).IsSuccess, // ADR-0073
                 PlayerCommandKind.Charge => service.Charge(world, record.PlayerId, record.Verb == PlayerService.ChargeOn).IsSuccess,
                 PlayerCommandKind.Form => service.Form(world, record.PlayerId, record.Interaction).IsSuccess,
                 PlayerCommandKind.Release => service.ReleaseDead(world, record.PlayerId).IsSuccess, // #271

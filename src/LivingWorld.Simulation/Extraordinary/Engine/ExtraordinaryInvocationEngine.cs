@@ -26,7 +26,8 @@ public sealed record ExtraordinaryInvocation(
     NpcId TargetId,
     ResolutionResult? Resolution = null,
     CellCoord? TargetCell = null,
-    ExtraordinaryInvocationOrigin Origin = ExtraordinaryInvocationOrigin.Authored);
+    ExtraordinaryInvocationOrigin Origin = ExtraordinaryInvocationOrigin.Authored,
+    double? TargetHeightM = null);
 
 public sealed record ExtraordinaryInvocationResult(
     long InvocationId,
@@ -42,7 +43,7 @@ public static class ExtraordinaryInvocationEngine
 {
     public static Result<ExtraordinaryInvocationResult> InvokeAuthored(
         WorldState world, TickContext ctx, NpcId carrierId, string powerId, NpcId targetId,
-        CellCoord? targetCell = null, ResolutionResult? requestedResolution = null)
+        CellCoord? targetCell = null, ResolutionResult? requestedResolution = null, double? targetHeightM = null)
     {
         // Compatibilidade de contrato: resultados antigos ainda desserializam, mas não têm
         // autoridade. ResolutionCheck sempre é resolvido pelo motor no stream do portador.
@@ -51,7 +52,7 @@ public static class ExtraordinaryInvocationEngine
             world, ctx,
             new ExtraordinaryInvocation(
                 world.NextEventId, carrierId, powerId, targetId, null, targetCell,
-                ExtraordinaryInvocationOrigin.Authored));
+                ExtraordinaryInvocationOrigin.Authored, targetHeightM));
         // Rejeição de validação é zero-state. Uma resolução declarada como falha já pagou seus
         // custos e, portanto, é uma tentativa causal real que precisa reservar o id.
         if (result.IsSuccess || result.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true)

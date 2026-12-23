@@ -596,7 +596,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         if (action == ActionType.Travel && TravelDestinationOf(world, npc, marketIndex) is { } destination && destination != npc.CurrentLocation)
         {
             var extraordinary = ExtraordinaryLocomotion.Resolve(world, npc);
-            if (extraordinary.HasModifier)
+            if (extraordinary.HasModifier && !world.FineTime) // ADR-0073: no passo fino a viagem por poder é em ms, como a de todos
             {
                 var advance = ExtraordinaryLocomotion.Advance(
                     world, npc, destination, now, occupancy, extraordinary, ctx);
@@ -607,8 +607,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
-                if (nowMs - npc.ActionStartedAtMs < Mobility.TravelMs(world, npc, npc.CurrentLocation, destination,
-                        BodyMechanic.MovementCostMultiplier(world, npc))) return false;
+                long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.CurrentLocation, destination);
+                if (nowMs - npc.ActionStartedAtMs < tripMs) return false;
+                LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.PayTrip(world, ctx, npc, tripMs); // ADR-0073: voar ou correr por poder custa
             }
             else
             {

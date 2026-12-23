@@ -93,12 +93,14 @@ public static class PowerForms
         world.UpsertExtraordinaryCarrier(carrier);
         Refresh(world, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{found?.Power.Id}|{formId}|{reason}", PowerRealtimeSystem.SystemName);
+        PowerMobility.CheckHold(world, ctx, npc, hourly: false); // o voo que a forma dava acaba com ela
     }
 
     /// <summary>Remarca o fim da forma: o prazo dela ou quando a energia acaba no saldo de agora, o que vier antes. Evento velho não
     /// confere com o fim gravado e sai sem efeito.</summary>
     internal static void Reschedule(WorldState world, TickContext ctx, Npc npc)
     {
+        PowerMobility.Reschedule(world, ctx, npc); // o voo gasta a mesma reserva
         if (world.CarrierOf(npc.Id) is not { Runtime: { FormId: not null } runtime } carrier || PowerEffects.ActiveForm(world, carrier) is not { } form) return;
         long now = world.CurrentDate.TotalMilliseconds;
         long until = form.DurationMs > 0 ? runtime.FormSinceMs + form.DurationMs : long.MaxValue;

@@ -2,8 +2,8 @@ using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Api.Players;
 
-/// <summary>Usar um poder do corpo: em si (só <c>PowerId</c>), numa pessoa (<c>NpcId</c>) ou numa célula (<c>X</c>, <c>Y</c>).</summary>
-public sealed record PlayerPowerUseRequest(string PowerId, long? NpcId = null, int? X = null, int? Y = null);
+/// <summary>Usar um poder do corpo: em si (só <c>PowerId</c>), numa pessoa (<c>NpcId</c>) ou numa célula (<c>X</c>, <c>Y</c>). <c>Z</c>: altura do voo em metros (0 pousa).</summary>
+public sealed record PlayerPowerUseRequest(string PowerId, long? NpcId = null, int? X = null, int? Y = null, double? Z = null);
 
 /// <summary>Começar (<c>On</c> verdadeiro) ou parar de carregar a energia.</summary>
 public sealed record PlayerPowerChargeRequest(bool On);
@@ -24,7 +24,7 @@ public static class PlayerPowerEndpoints
         });
         app.MapPost("/players/{playerId}/powers/use", (HttpContext http, string playerId, PlayerPowerUseRequest request) =>
             PlayerEndpoints.Run(http, tokens, policy.Required, playerId, gateway,
-                new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: request.NpcId, PowerId: request.PowerId, X: request.X, Y: request.Y)));
+                new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: request.NpcId, PowerId: request.PowerId, X: request.X, Y: request.Y, Z: request.Z)));
         app.MapPost("/players/{playerId}/powers/charge", (HttpContext http, string playerId, PlayerPowerChargeRequest request) =>
             PlayerEndpoints.Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Charge, On: request.On)));
         app.MapPost("/players/{playerId}/powers/form", (HttpContext http, string playerId, PlayerPowerFormRequest request) =>

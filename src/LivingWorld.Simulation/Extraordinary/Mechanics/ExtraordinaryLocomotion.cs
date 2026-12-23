@@ -60,9 +60,10 @@ public static class ExtraordinaryLocomotion
             : (int)Math.Floor(profile.SpeedMultiplier);
         var next = npc.CurrentLocation;
         int steps = 0;
+        double ceiling = profile.CanFly && world.CarrierOf(npc.Id) is { } flyer ? PowerMobility.CeilingM(world, flyer) : 0; // ADR-0073: por cima do prédio mais baixo que o voo
         foreach (var cell in path.Skip(1).Take(budget))
         {
-            if (occupancy.Contains(cell) || world.IsExtraordinaryConstructCell(cell) || IsBuildingCell(world, cell)) break;
+            if (occupancy.Contains(cell) || (world.IsExtraordinaryConstructCell(cell) || IsBuildingCell(world, cell)) && (ceiling <= 0 || !PowerMobility.Clears(world, cell, ceiling))) break;
             next = cell;
             steps++;
         }
@@ -94,7 +95,7 @@ public static class ExtraordinaryLocomotion
         return false;
     }
 
-    private static bool TryPayMovementCosts(
+    internal static bool TryPayMovementCosts(
         WorldState world, Npc npc, long tick, TickContext? ctx)
     {
         var carrier = world.CarrierOf(npc.Id);
@@ -175,7 +176,7 @@ public static class ExtraordinaryLocomotion
         return $"{parsed.Key}:{ExtraordinaryMechanicSupport.ApplyVulnerabilityFactor(parsed.Amount, factor)}";
     }
 
-    private static IReadOnlyList<CellCoord> StraightLine(CellCoord start, CellCoord goal)
+    internal static IReadOnlyList<CellCoord> StraightLine(CellCoord start, CellCoord goal)
     {
         var result = new List<CellCoord> { start };
         int x = start.X;

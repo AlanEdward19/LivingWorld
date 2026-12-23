@@ -42,6 +42,7 @@ public static class PlayerCombat
     /// <summary>Posição do corpo em células (fracionária): a pose fina de quem anda solto, senão o centro da célula da pose.</summary>
     internal static (double X, double Y) Where(WorldState world, Npc npc)
     {
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, npc) is { } arc) return arc; // ADR-0073: no meio de um salto
         var cell = world.AliveNpcIndex.PoseOf(npc) ?? npc.CurrentLocation; // a mesma pose do alcance em células (TravelPose.Reach)
         if (npc.Fine is { } fine && fine.CellX == cell.X && fine.CellY == cell.Y)
             return (fine.X / (double)FinePose.PerCell, fine.Y / (double)FinePose.PerCell);
@@ -53,8 +54,9 @@ public static class PlayerCombat
     {
         var (ax, ay) = Where(world, a);
         var (bx, by) = Where(world, b);
-        double dx = ax - bx, dy = ay - by;
-        return Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM; // a raiz é exata (IEEE): vale na regra de determinismo
+        double dx = (ax - bx) * world.Players.CellM, dy = (ay - by) * world.Players.CellM;
+        double dz = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, a) - LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, b); // ADR-0073: quem voa está longe do chão
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz); // a raiz é exata (IEEE): vale na regra de determinismo
     }
 
     private static bool InReach(WorldState world, Npc a, Npc b) => MetersBetween(world, a, b) <= world.Players.StrikeReachM;

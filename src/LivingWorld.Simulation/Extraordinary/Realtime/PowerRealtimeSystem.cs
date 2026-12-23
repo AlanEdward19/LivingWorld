@@ -29,6 +29,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
                 PowerForms.Reschedule(world, ctx, npc);
             }
             PowerForms.CheckLoss(world, ctx, npc);
+            PowerMobility.CheckHold(world, ctx, npc, hourly: true);
             PowerForms.LearnDue(world, ctx, npc);
         }
     }
@@ -47,5 +48,6 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         if (evt.Payload?.Split('|') is not [var kind, var who, var at, ..] || !long.TryParse(who, out long npcId) || !long.TryParse(at, out long due)) return;
         if (world.FindNpc(new NpcId(npcId)) is not { IsAlive: true } npc) return;
         if (kind == "form") PowerForms.OnDue(world, ctx, npc, due);
+        else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
     }
 }

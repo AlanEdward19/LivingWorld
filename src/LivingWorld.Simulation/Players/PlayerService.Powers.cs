@@ -18,7 +18,7 @@ public sealed partial class PlayerService
         PlayerCommands.ControlledBy(world, playerId) is { } npc ? PowersView.Of(world, Context(world), npc) : null;
 
     /// <summary>Usa um poder em si, numa pessoa ou numa célula. A recusa da vontade (posse comum) entra no registro como a do golpe.</summary>
-    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y)
+    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null)
     {
         var body = BodyFor(world, playerId, ActionType.UsePower);
         if (!body.IsSuccess) return Result<PowerUseResult>.Fail(body.Error!);
@@ -28,12 +28,12 @@ public sealed partial class PlayerService
         CellCoord? cell = x is { } cx && y is { } cy ? new CellCoord(cx, cy) : null;
         string? unwilling = aimed is { } who && who != npc.Id && world.FindNpc(who) is { IsAlive: true } other && PowerCommands.Harms(world, powerId)
             && PowerCommands.UseRefusal(world, ctx, npc, powerId) is null ? PlayerCommands.HarmRefusal(world, npc, other, ctx.CurrentTick) : null;
-        var result = unwilling is null ? PowerCommands.Use(world, ctx, npc, powerId, aimed, cell) : Result<PowerUseResult>.Fail(unwilling);
+        var result = unwilling is null ? PowerCommands.Use(world, ctx, npc, powerId, aimed, cell, heightM) : Result<PowerUseResult>.Fail(unwilling);
         if (result.IsSuccess || unwilling is not null)
         {
             if (result.IsSuccess) EndSkipOnCommand(world, playerId);
             Record(world, playerId, PlayerCommandKind.UsePower, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.UsePower,
-                PowerId: powerId, TargetId: target, Dx: x, Dy: y, Refused: unwilling is not null, Reason: unwilling));
+                PowerId: powerId, TargetId: target, Dx: x, Dy: y, HeightM: heightM, Refused: unwilling is not null, Reason: unwilling));
         }
         return result;
     }

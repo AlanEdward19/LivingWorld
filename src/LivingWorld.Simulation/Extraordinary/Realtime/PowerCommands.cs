@@ -45,16 +45,31 @@ public static class PowerCommands
     }
 
     /// <summary>Usa o poder. Passada a recusa, a tentativa aconteceu (custo e registro): o resultado diz se pegou e, se não, por quê.</summary>
-    public static Result<PowerUseResult> Use(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell)
+    public static Result<PowerUseResult> Use(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? heightM = null)
     {
+        if (Steer(world, ctx, npc, powerId, heightM) is { } steered) return steered;
         if (UseRefusal(world, ctx, npc, powerId) is { } refused) return Result<PowerUseResult>.Fail(refused);
         if (target is { } wanted && world.FindNpc(wanted) is not { IsAlive: true })
             return Result<PowerUseResult>.Fail($"{PlayerCommands.NotFound} npcId: alvo ausente ou morto");
         if (cell is { } at && !world.Map.TryGetCell(at, out _)) return Result<PowerUseResult>.Fail("x, y: fora do mapa");
         StopCharge(world, ctx, npc);
-        var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell);
+        var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
         long ready = world.CarrierOf(npc.Id) is { } after ? PowerCasts.ReadyInMs(world, after, PowerCasts.TimerKey(powerId)) : 0;
         return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, done.IsSuccess, done.Error, ready));
+    }
+
+    /// <summary>Quem já voa por este poder só muda de altura (sem altura, desce): não paga nem recarrega de novo. Nulo se não é o caso.</summary>
+    private static Result<PowerUseResult>? Steer(WorldState world, TickContext ctx, Npc npc, string powerId, double? heightM)
+    {
+        if (PowerMobility.AirOf(world, npc) is not { Kind: LivingWorld.Domain.Extraordinary.PowerAir.Flight } air || air.PowerId != powerId
+            || PowerEffects.Find(world, powerId) is not { } power) return null;
+        foreach (string effect in power.Effects)
+            if (Mechanics.AscendMechanic.Ascend.TryParse(effect, out var ascend))
+            {
+                var turned = PowerMobility.ChangeHeight(world, ctx, npc, ascend, heightM ?? 0);
+                return turned.IsSuccess ? Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0)) : Result<PowerUseResult>.Fail(turned.Error!);
+            }
+        return null;
     }
 
     /// <summary>Começa (parado) ou para de carregar a reserva.</summary>
