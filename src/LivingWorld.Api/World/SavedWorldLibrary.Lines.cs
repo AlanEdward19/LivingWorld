@@ -59,6 +59,7 @@ public sealed partial class SavedWorldLibrary
         lock (Gate)
         {
             if (!_info.ContainsKey(id)) return [];
+            FinishDailySave(wait: true); // #156: o save do dia que ainda se codifica também é um instante
             var line = Open(id).Line;
             var owners = _entries.ToDictionary(e => e.Value.Line, e => e.Key);
             return [.. line.Instants().Select(i => (i.Tick, owners[i.Owner]))];
@@ -92,6 +93,7 @@ public sealed partial class SavedWorldLibrary
         lock (Gate)
         {
             if (!_info.ContainsKey(owner)) return null;
+            FinishDailySave(wait: true);
             var mother = Open(owner);
             return mother.Runner.Read(tick) is { } blocks
                 ? new ForkPlan(owner, tick, _info[owner].Line?.FileId ?? owner, branch, intervention, name, blocks, mother.Line, ColdOf) : null;
@@ -104,6 +106,7 @@ public sealed partial class SavedWorldLibrary
     {
         lock (Gate)
         {
+            FinishDailySave(wait: true); // a mãe pode ser o mundo aberto: a filha confere e grava sobre o que está no banco
             var (plan, world, first) = (built.Plan, built.World, built.First);
             var id = WorldIdentity.WorldIdFor(world.Seed);
             if (_info.ContainsKey(id) || !_info.ContainsKey(plan.Owner)) return null;
@@ -135,6 +138,7 @@ public sealed partial class SavedWorldLibrary
         lock (Gate)
         {
             if (!_info.ContainsKey(id)) return null;
+            FinishDailySave(wait: true);
             if (ms is not { } until) return Open(id).Runner.Read();
             var instant = Instants(id).LastOrDefault(i => i.Tick * WorldMillis.PerHour <= until, (-1, default));
             return instant.Tick < 0 ? null : Open(instant.Owner).Runner.Read(instant.Tick);

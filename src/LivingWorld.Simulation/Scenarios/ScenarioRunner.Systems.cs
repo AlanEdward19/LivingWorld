@@ -51,14 +51,13 @@ public static partial class ScenarioRunner
     /// cref="CourtshipSystem"/> entra antes de <see cref="NatalitySystem"/> (casal formado no
     /// cortejo é quem a natalidade consome via <c>Npc.Spouse</c>).</summary>
     public static IReadOnlyList<ISimulationSystem> DefaultSystems(
-        IReadOnlyList<PeriodTransformationRule>? periodTransformationRules = null,
         ConversationSessionStore? conversationSessions = null,
         ChronicleGenerationSystem? chronicles = null,
         ExtraordinaryScenarioData? extraordinary = null)
     {
         var systems = new List<ISimulationSystem>
         {
-        new PeriodEvolutionSystem(periodTransformationRules ?? []),
+        new PeriodEvolutionSystem(),
         new ClimateYearSystem(),
         new LivingWorld.Simulation.Cosmos.CosmosSystem(), // #688: agenda o que vem do céu (sem o bloco Cosmos, sai na primeira linha)
         new LivingWorld.Simulation.Multiverse.Incursions.IncursionSystem(), // #691: o outro universo que se aproxima (sem o bloco Multiverse, sai na primeira linha)
@@ -130,6 +129,7 @@ public static partial class ScenarioRunner
             systems.Add(new ExtraordinaryPowerStageSystem());
             systems.Add(new ExtraordinaryPassiveTickSystem());
             systems.Add(new LivingWorld.Simulation.Extraordinary.Realtime.PowerRealtimeSystem()); // ADR-0073: energia, formas e combate de poder
+            systems.Add(new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeSystem()); // #217: só eventos agendados
             systems.Add(new DimensionPortalSystem());
             systems.Add(new FaunaDominateSystem());
             systems.Add(new FloraGrowthSystem());

@@ -206,7 +206,7 @@ public sealed partial class WorldState
 
     private HomesByBuilding? _homesByBuilding;
 
-    /// <summary>#516: os domicílios que moram em <paramref name="building"/>, do mais antigo ao mais novo (a família da casa antes de quem veio morar de favor). Índice refeito quando uma casa nasce ou
+    /// <summary>#516: os domicílios que moram em <paramref name="building"/>, na ordem em que chegaram a ele (a família da casa antes de quem veio morar de favor, pela data da mudança). Índice refeito quando uma casa nasce ou
     /// muda (<see cref="Household.LocationVersion"/>). Volátil: sai do estado canônico.</summary>
     internal IReadOnlyList<Household> HouseholdsIn(BuildingId building)
     {
@@ -215,7 +215,7 @@ public sealed partial class WorldState
         if (index is null || index.Version != version)
         {
             var homes = new Dictionary<BuildingId, List<Household>>(_households.Count);
-            foreach (var household in _households.OrderBy(h => h.Id.Value))
+            foreach (var household in _households.OrderBy(h => h.JoinedHomeAtTick ?? long.MinValue).ThenBy(h => h.Id.Value))
                 if (household.Dwelling is { } dwelling)
                 {
                     if (!homes.TryGetValue(dwelling, out var list)) homes[dwelling] = list = new List<Household>(1);
@@ -225,6 +225,17 @@ public sealed partial class WorldState
         }
 
         return index.Homes.TryGetValue(building, out var found) ? found : [];
+    }
+
+    /// <summary>#894: a família vai morar em <paramref name="building"/>. Se já mora outra lá e o dado dá a cada um a sua cama, fica gravado desde quando: quem chegou depois fica com o que sobra.</summary>
+    internal void MoveHousehold(Household household, BuildingId building, LivingWorld.Domain.Geography.CellCoord interior)
+    {
+        bool joins = FindBuilding(building) is { } home && ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is not null
+            && _households.Any(h => h.Dwelling == building && h.Id != household.Id && !h.IsEmpty);
+        household.MoveIn(building, interior);
+        if (!joins) return;
+        household.JoinedHomeAtTick = CurrentDate.TotalHours;
+        Household.TouchLocationVersion();
     }
 
     private sealed record HomesByBuilding(long Version, Dictionary<BuildingId, List<Household>> Homes);
@@ -286,6 +297,24 @@ public sealed partial class WorldState
             if (RemoveRelationship(key)) removed++;
         }
         return removed;
+    }
+
+    /// <summary>#156: o que só vale para quem está no mundo sai com a pessoa para o arquivo frio: a ficha criminal (a linhagem só
+    /// olha a dos vivos), as lembranças de lugar vazio e o que o emigrado sabia fazer (só o vivo ensina, constrói ou segura um
+    /// design; quem morre já esquece na hora). Antes ficavam para sempre e os livros cresciam com a idade do mundo.</summary>
+    internal void ForgetBooksOf(NpcId id)
+    {
+        Invention?.ForgetArchived(id.Value);
+        if (Crime?.RecordOf(id.Value) is { } record)
+        {
+            Crime.Records.Remove(record);
+            CanonicalHashCache.MarkPropertyDirty(nameof(Crime));
+        }
+
+        if (Careers?.OutingsSeen is not { } seen || seen.RemoveAll(outing => outing.Npc == id.Value) == 0) return;
+        if (seen.Count == 0) Careers.OutingsSeen = null;
+        CareersChanged();
+        TrimCareers();
     }
 
     /// <summary>Remove um par orientado (o vínculo esquecido de A por B não apaga o de B por A).</summary>

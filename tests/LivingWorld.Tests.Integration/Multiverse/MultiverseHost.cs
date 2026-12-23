@@ -72,13 +72,19 @@ internal sealed class MultiverseHost : IDisposable
         }
     }
 
-    /// <summary>O laço do mundo: hora a hora, gravando na virada do dia.</summary>
-    public void Live(int days)
+    /// <summary>O laço do mundo: hora a hora, gravando na virada do dia como o <c>TickLoopService</c> (o save do último dia pode ficar por
+    /// confirmar). Com <paramref name="wait"/>, cada save entra no banco antes da hora seguinte.</summary>
+    public void Live(int days, bool wait = false) => LiveHours(days * Day, wait);
+
+    public void LiveHours(int hours, bool wait = false)
     {
-        for (int h = 0; h < days * Day; h++)
+        for (int h = 0; h < hours; h++)
         {
+            Library.FinishDailySave(wait);
             Host.Clock.Tick(World);
-            if (World.CurrentDate.TotalHours % Day == 0) Library.Save(World);
+            if (World.CurrentDate.TotalHours % Day != 0) continue;
+            if (wait) Library.Save(World);
+            else Library.SaveDaily(World);
         }
     }
 
