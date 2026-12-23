@@ -101,6 +101,7 @@ public class CareBeforeLeaving508Tests
                 if (i % 2 != 0) WithoutWorth(r);
                 if (before) SandboxFixtures.WithoutMealsOut349(r);
                 SandboxFixtures.WithoutFoodKinds505(r);
+                SandboxFixtures.WithoutFaith(r); // #305: a roda de domingo é uma ida a mais ao largo (pior dia 6 na semente 3); em 8 sementes com ela, 1 volta em menos de 15 min contra 2 sem
             });
             (i % 2 == 0 ? with : without)[k] = measured;
         });

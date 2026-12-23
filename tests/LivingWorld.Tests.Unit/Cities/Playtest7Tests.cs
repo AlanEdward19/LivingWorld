@@ -88,7 +88,7 @@ public class Playtest7Tests
     [Fact]
     public void Without_the_bedtime_data_the_free_will_body_does_not_go_to_bed_before_the_sleep_is_critical()
     {
-        var (world, clock, _, marina, _) = Playing(startHour: 22, edit: RemoveBedtime);
+        var (world, clock, _, marina, _) = Playing(startHour: 22, edit: r => { SandboxFixtures.WithoutFaith(r); RemoveBedtime(r); }); // #305: sem o plano do dia não há onde pôr a reza
         marina.SetSleep(48, world.CurrentDate.TotalHours);
 
         long limit = 22 * WorldMillis.PerHour + 4 * WorldMillis.PerHour;

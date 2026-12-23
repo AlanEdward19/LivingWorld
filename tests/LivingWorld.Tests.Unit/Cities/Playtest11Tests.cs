@@ -164,7 +164,7 @@ public class Playtest11Tests
     [Fact]
     public void A_cut_light_bill_keeps_the_room_dark_and_the_visitor_in_the_room_lights_it_too_when_the_bill_is_paid()
     {
-        var (world, clock, _, marina, rafael) = Playing(startHour: 21, edit: root => root["NeedCritical"] = new System.Text.Json.Nodes.JsonObject { ["below"] = new System.Text.Json.Nodes.JsonObject { ["bladder"] = 14, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12 } }); // sem payBills: o corpo não paga sozinho
+        var (world, clock, _, marina, rafael) = Playing(startHour: 21, edit: root => SandboxFixtures.WithoutFaith(root)["NeedCritical"] = new System.Text.Json.Nodes.JsonObject { ["below"] = new System.Text.Json.Nodes.JsonObject { ["bladder"] = 14, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12 } }); // #305: sem a reza da noite, que tira a Marina do quarto; sem payBills: o corpo não paga sozinho
         Stand(world, rafael, "quarto");
         Stand(world, marina, "sala");
         var state = world.Careers!.Bills.Single(b => b.Bill == "luz" && b.Household == marina.Household!.Value.Value);

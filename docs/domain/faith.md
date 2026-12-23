@@ -46,8 +46,9 @@ Ninguém gasta o dom do corpo que um jogador conduz: a campainha diz a que a vis
 - `Extraordinary` num catálogo de `CatalogExtends`: sem bloco no cenário vale o do catálogo; com ele, entram só os poderes e as
   respostas de cultura que faltam. Ligar, prevalência e genética geral são sempre do cenário.
 
-## Medido (16 sementes, 30 dias, com e sem o catálogo)
-Fome média 82,60 → 82,64; sono 71,18 → 71,12; diversão 92,76 → 92,85; mortes 0 e 0; horas de doença por mundo 193 → 189.
+## Medido (64 sementes, 30 dias, sem → com o catálogo)
+Fome média 82,59 → 82,55; sono 71,19 → 71,15; diversão 92,75 → 92,76; mortes 1 e 1; horas de doença por mundo 180,6 → 177,1
+(diferença −3,5 ± 7,2, ruído); pares que se gostam 39,2 → 41,2. Por mundo, cerca de 110 rezas, 10 idas à roda, e o dom usado em 1 de cada 5.
 
 ## De fora
-Capela, oferendas, sacerdote e a divindade do mundo grande no sandbox: ver a issue citada no PR da #305.
+Capela, oferendas, sacerdote e a divindade do mundo grande no sandbox: #948.
